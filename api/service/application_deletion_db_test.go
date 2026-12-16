@@ -37,7 +37,7 @@ func TestApplicationDeletionEntryPointsRetainPlacementUntilReport(t *testing.T) 
 					limits.Defaults(),
 					nil,
 					nil,
-					BucketConfig{},
+					nil,
 				)
 				if _, err := server.DeleteResource(
 					ctx,
@@ -199,7 +199,7 @@ func TestPruningIncludesFailedDeletionAfterParentDeletion(t *testing.T) {
 				limits.Defaults(),
 				nil,
 				nil,
-				BucketConfig{},
+				nil,
 			)
 			if _, err := resources.DeleteResource(
 				ctx,

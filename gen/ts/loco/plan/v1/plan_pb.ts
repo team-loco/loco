@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/plan/v1/plan.proto.
  */
 export const file_loco_plan_v1_plan: GenFile = /*@__PURE__*/
-  fileDesc("Chdsb2NvL3BsYW4vdjEvcGxhbi5wcm90bxIMbG9jby5wbGFuLnYxIqcECgxBcHBseVJlcXVlc3QSGQoEZmlsZRgBIAEoDEILukgIegYQARiAgEASIAoOZW52aXJvbm1lbnRfaWQYAiABKAlCCLpIBXIDsAEBEhAKCHJldmlzaW9uGAMgASgDEhsKE2NvbmZpcm1fZGVzdHJ1Y3RpdmUYBCABKAgSFgoOY29uZmlybV9pbXBvcnQYBSABKAgSQAoGaW1hZ2VzGAYgAygLMiYubG9jby5wbGFuLnYxLkFwcGx5UmVxdWVzdC5JbWFnZXNFbnRyeUIIukgFmgECEGQSTwoGYnVpbGRzGAcgAygLMiYubG9jby5wbGFuLnYxLkFwcGx5UmVxdWVzdC5CdWlsZHNFbnRyeUIXukgUmgEREGQiBnIEEAEYPyoFcgOwAQESJQoJcHJvdmlzaW9uGAggAygJQhK6SA+SAQwQZBgBIgZyBBABGD8SMAoGY29tbWl0GAkgASgLMiAubG9jby5kZXBsb3ltZW50LnYxLlNvdXJjZUNvbW1pdBIaChJrZWVwX3NhdmVkX3NvdXJjZXMYCiABKAgSLQoRcmVwb3NpdG9yeV9idWlsZHMYCyADKAlCErpID5IBDBBkGAEiBnIEEAEYPxotCgtJbWFnZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGi0KC0J1aWxkc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEitAEKDUFwcGx5UmVzcG9uc2USEAoIcmV2aXNpb24YASABKAMSLwoKb3BlcmF0aW9ucxgCIAMoCzIbLmxvY28ucGxhbi52MS5QbGFuT3BlcmF0aW9uEjQKC2RlcGxveW1lbnRzGAMgAygLMh8ubG9jby5wbGFuLnYxLlN0YXJ0ZWREZXBsb3ltZW50EioKBmJ1aWxkcxgEIAMoCzIaLmxvY28ucGxhbi52MS5TdGFydGVkQnVpbGQidQoMU3RhcnRlZEJ1aWxkEg8KB3NlcnZpY2UYASABKAkSEAoIYnVpbGRfaWQYAiABKAkSEgoKcmVwb3NpdG9yeRgDIAEoCRIOCgZicmFuY2gYBCABKAkSDgoGY29tbWl0GAUgASgJEg4KBmZvbGRlchgGIAEoCSJMChFTdGFydGVkRGVwbG95bWVudBIPCgdzZXJ2aWNlGAEgASgJEhUKDWRlcGxveW1lbnRfaWQYAyABKAkSDwoHcmVnaW9ucxgEIAMoCSLiAQoMQXBwbHlSZWZ1c2FsEicKBmVycm9ycxgBIAMoCzIXLmxvY28ucGxhbi52MS5QbGFuRXJyb3ISMAoLdW5jb25maXJtZWQYAiADKAsyGy5sb2NvLnBsYW4udjEuUGxhbk9wZXJhdGlvbhIQCghyZXZpc2lvbhgDIAEoAxI2CgZpbWFnZXMYBCADKAsyJi5sb2NvLnBsYW4udjEuQXBwbHlSZWZ1c2FsLkltYWdlc0VudHJ5Gi0KC0ltYWdlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiZgoLUGxhblJlcXVlc3QSGQoEZmlsZRgBIAEoDEILukgIegYQARiAgEASIAoOZW52aXJvbm1lbnRfaWQYAiABKAlCCLpIBXIDsAEBEhoKEmtlZXBfc2F2ZWRfc291cmNlcxgDIAEoCCLhAQoMUGxhblJlc3BvbnNlEhAKCHJldmlzaW9uGAEgASgDEi8KCm9wZXJhdGlvbnMYAiADKAsyGy5sb2NvLnBsYW4udjEuUGxhbk9wZXJhdGlvbhInCgZlcnJvcnMYAyADKAsyFy5sb2NvLnBsYW4udjEuUGxhbkVycm9yEjYKBmltYWdlcxgEIAMoCzImLmxvY28ucGxhbi52MS5QbGFuUmVzcG9uc2UuSW1hZ2VzRW50cnkaLQoLSW1hZ2VzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASLUAQoNUGxhbk9wZXJhdGlvbhItCgRraW5kGAEgASgOMh8ubG9jby5wbGFuLnYxLlBsYW5PcGVyYXRpb25LaW5kEg8KB3NlcnZpY2UYAiABKAkSKgoHY2hhbmdlcxgDIAMoCzIZLmxvY28ucGxhbi52MS5GaWVsZENoYW5nZRITCgtkZXN0cnVjdGl2ZRgEIAEoCBIUCgxuZWVkc19kZXBsb3kYBSABKAgSLAoEdHlwZRgGIAEoDjIeLmxvY28ucmVzb3VyY2UudjEuUmVzb3VyY2VUeXBlIjoKC0ZpZWxkQ2hhbmdlEgwKBHBhdGgYASABKAkSDgoGYmVmb3JlGAIgASgJEg0KBWFmdGVyGAMgASgJIjsKCVBsYW5FcnJvchIPCgdzZXJ2aWNlGAEgASgJEgwKBHBhdGgYAiABKAkSDwoHbWVzc2FnZRgDIAEoCSq4AQoRUGxhbk9wZXJhdGlvbktpbmQSIwofUExBTl9PUEVSQVRJT05fS0lORF9VTlNQRUNJRklFRBAAEh4KGlBMQU5fT1BFUkFUSU9OX0tJTkRfQ1JFQVRFEAESHgoaUExBTl9PUEVSQVRJT05fS0lORF9VUERBVEUQAhIeChpQTEFOX09QRVJBVElPTl9LSU5EX0RFTEVURRADEh4KGlBMQU5fT1BFUkFUSU9OX0tJTkRfSU1QT1JUEAQyjgEKC1BsYW5TZXJ2aWNlEj0KBFBsYW4SGS5sb2NvLnBsYW4udjEuUGxhblJlcXVlc3QaGi5sb2NvLnBsYW4udjEuUGxhblJlc3BvbnNlEkAKBUFwcGx5EhoubG9jby5wbGFuLnYxLkFwcGx5UmVxdWVzdBobLmxvY28ucGxhbi52MS5BcHBseVJlc3BvbnNlQjZaNGdpdGh1Yi5jb20vdGVhbS1sb2NvL2xvY28vZ2VuL2dvL2xvY28vcGxhbi92MTtwbGFudjFiBnByb3RvMw", [file_buf_validate_validate, file_loco_deployment_v1_deployment, file_loco_resource_v1_resource]);
+  fileDesc("Chdsb2NvL3BsYW4vdjEvcGxhbi5wcm90bxIMbG9jby5wbGFuLnYxIqcECgxBcHBseVJlcXVlc3QSGQoEZmlsZRgBIAEoDEILukgIegYQARiAgEASIAoOZW52aXJvbm1lbnRfaWQYAiABKAlCCLpIBXIDsAEBEhAKCHJldmlzaW9uGAMgASgDEhsKE2NvbmZpcm1fZGVzdHJ1Y3RpdmUYBCABKAgSFgoOY29uZmlybV9pbXBvcnQYBSABKAgSQAoGaW1hZ2VzGAYgAygLMiYubG9jby5wbGFuLnYxLkFwcGx5UmVxdWVzdC5JbWFnZXNFbnRyeUIIukgFmgECEGQSTwoGYnVpbGRzGAcgAygLMiYubG9jby5wbGFuLnYxLkFwcGx5UmVxdWVzdC5CdWlsZHNFbnRyeUIXukgUmgEREGQiBnIEEAEYPyoFcgOwAQESJQoJcHJvdmlzaW9uGAggAygJQhK6SA+SAQwQZBgBIgZyBBABGD8SMAoGY29tbWl0GAkgASgLMiAubG9jby5kZXBsb3ltZW50LnYxLlNvdXJjZUNvbW1pdBIaChJrZWVwX3NhdmVkX3NvdXJjZXMYCiABKAgSLQoRcmVwb3NpdG9yeV9idWlsZHMYCyADKAlCErpID5IBDBBkGAEiBnIEEAEYPxotCgtJbWFnZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGi0KC0J1aWxkc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEitAEKDUFwcGx5UmVzcG9uc2USEAoIcmV2aXNpb24YASABKAMSLwoKb3BlcmF0aW9ucxgCIAMoCzIbLmxvY28ucGxhbi52MS5QbGFuT3BlcmF0aW9uEjQKC2RlcGxveW1lbnRzGAMgAygLMh8ubG9jby5wbGFuLnYxLlN0YXJ0ZWREZXBsb3ltZW50EioKBmJ1aWxkcxgEIAMoCzIaLmxvY28ucGxhbi52MS5TdGFydGVkQnVpbGQidQoMU3RhcnRlZEJ1aWxkEg8KB3NlcnZpY2UYASABKAkSEAoIYnVpbGRfaWQYAiABKAkSEgoKcmVwb3NpdG9yeRgDIAEoCRIOCgZicmFuY2gYBCABKAkSDgoGY29tbWl0GAUgASgJEg4KBmZvbGRlchgGIAEoCSJMChFTdGFydGVkRGVwbG95bWVudBIPCgdzZXJ2aWNlGAEgASgJEhUKDWRlcGxveW1lbnRfaWQYAyABKAkSDwoHcmVnaW9ucxgEIAMoCSLiAQoMQXBwbHlSZWZ1c2FsEicKBmVycm9ycxgBIAMoCzIXLmxvY28ucGxhbi52MS5QbGFuRXJyb3ISMAoLdW5jb25maXJtZWQYAiADKAsyGy5sb2NvLnBsYW4udjEuUGxhbk9wZXJhdGlvbhIQCghyZXZpc2lvbhgDIAEoAxI2CgZpbWFnZXMYBCADKAsyJi5sb2NvLnBsYW4udjEuQXBwbHlSZWZ1c2FsLkltYWdlc0VudHJ5Gi0KC0ltYWdlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiZgoLUGxhblJlcXVlc3QSGQoEZmlsZRgBIAEoDEILukgIegYQARiAgEASIAoOZW52aXJvbm1lbnRfaWQYAiABKAlCCLpIBXIDsAEBEhoKEmtlZXBfc2F2ZWRfc291cmNlcxgDIAEoCCLhAQoMUGxhblJlc3BvbnNlEhAKCHJldmlzaW9uGAEgASgDEi8KCm9wZXJhdGlvbnMYAiADKAsyGy5sb2NvLnBsYW4udjEuUGxhbk9wZXJhdGlvbhInCgZlcnJvcnMYAyADKAsyFy5sb2NvLnBsYW4udjEuUGxhbkVycm9yEjYKBmltYWdlcxgEIAMoCzImLmxvY28ucGxhbi52MS5QbGFuUmVzcG9uc2UuSW1hZ2VzRW50cnkaLQoLSW1hZ2VzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASLmAQoNUGxhbk9wZXJhdGlvbhItCgRraW5kGAEgASgOMh8ubG9jby5wbGFuLnYxLlBsYW5PcGVyYXRpb25LaW5kEg8KB3NlcnZpY2UYAiABKAkSKgoHY2hhbmdlcxgDIAMoCzIZLmxvY28ucGxhbi52MS5GaWVsZENoYW5nZRITCgtkZXN0cnVjdGl2ZRgEIAEoCBIUCgxuZWVkc19kZXBsb3kYBSABKAgSLAoEdHlwZRgGIAEoDjIeLmxvY28ucmVzb3VyY2UudjEuUmVzb3VyY2VUeXBlEhAKCHdhcm5pbmdzGAcgAygJIjoKC0ZpZWxkQ2hhbmdlEgwKBHBhdGgYASABKAkSDgoGYmVmb3JlGAIgASgJEg0KBWFmdGVyGAMgASgJIjsKCVBsYW5FcnJvchIPCgdzZXJ2aWNlGAEgASgJEgwKBHBhdGgYAiABKAkSDwoHbWVzc2FnZRgDIAEoCSq4AQoRUGxhbk9wZXJhdGlvbktpbmQSIwofUExBTl9PUEVSQVRJT05fS0lORF9VTlNQRUNJRklFRBAAEh4KGlBMQU5fT1BFUkFUSU9OX0tJTkRfQ1JFQVRFEAESHgoaUExBTl9PUEVSQVRJT05fS0lORF9VUERBVEUQAhIeChpQTEFOX09QRVJBVElPTl9LSU5EX0RFTEVURRADEh4KGlBMQU5fT1BFUkFUSU9OX0tJTkRfSU1QT1JUEAQyjgEKC1BsYW5TZXJ2aWNlEj0KBFBsYW4SGS5sb2NvLnBsYW4udjEuUGxhblJlcXVlc3QaGi5sb2NvLnBsYW4udjEuUGxhblJlc3BvbnNlEkAKBUFwcGx5EhoubG9jby5wbGFuLnYxLkFwcGx5UmVxdWVzdBobLmxvY28ucGxhbi52MS5BcHBseVJlc3BvbnNlQjZaNGdpdGh1Yi5jb20vdGVhbS1sb2NvL2xvY28vZ2VuL2dvL2xvY28vcGxhbi92MTtwbGFudjFiBnByb3RvMw", [file_buf_validate_validate, file_loco_deployment_v1_deployment, file_loco_resource_v1_resource]);
 
 /**
  * @generated from message loco.plan.v1.ApplyRequest
@@ -39,9 +39,10 @@ export type ApplyRequest = Message<"loco.plan.v1.ApplyRequest"> & {
   revision: bigint;
 
   /**
-   * confirm_destructive approves the plan's destructive operations: deleting a service this file
-   * owns and no longer declares, removing a region where a service is running, and stopping a
-   * running service that the file disables in this environment. Apply refuses a plan with
+   * confirm_destructive approves the plan's destructive operations: deleting a service, job or
+   * bucket this file owns and no longer declares (deleting a bucket deletes its objects),
+   * removing a region where a service is running, and stopping a running service that the file
+   * disables in this environment. Apply refuses a plan with
    * destructive operations unless it is set.
    *
    * @generated from field: bool confirm_destructive = 4;
@@ -130,9 +131,10 @@ export type ApplyRequestJson = {
   revision?: string;
 
   /**
-   * confirm_destructive approves the plan's destructive operations: deleting a service this file
-   * owns and no longer declares, removing a region where a service is running, and stopping a
-   * running service that the file disables in this environment. Apply refuses a plan with
+   * confirm_destructive approves the plan's destructive operations: deleting a service, job or
+   * bucket this file owns and no longer declares (deleting a bucket deletes its objects),
+   * removing a region where a service is running, and stopping a running service that the file
+   * disables in this environment. Apply refuses a plan with
    * destructive operations unless it is set.
    *
    * @generated from field: bool confirm_destructive = 4;
@@ -666,11 +668,20 @@ export type PlanOperation = Message<"loco.plan.v1.PlanOperation"> & {
   needsDeploy: boolean;
 
   /**
-   * RESOURCE_TYPE_SERVICE or RESOURCE_TYPE_JOB: the kind of resource the operation acts on.
+   * RESOURCE_TYPE_SERVICE, RESOURCE_TYPE_JOB or RESOURCE_TYPE_BUCKET: the kind of resource the
+   * operation acts on.
    *
    * @generated from field: loco.resource.v1.ResourceType type = 6;
    */
   type: ResourceType;
+
+  /**
+   * warnings say what the operation does to data that its changes do not show, such as the
+   * objects a bucket delete or a shorter expiry rule deletes.
+   *
+   * @generated from field: repeated string warnings = 7;
+   */
+  warnings: string[];
 };
 
 /**
@@ -707,11 +718,20 @@ export type PlanOperationJson = {
   needsDeploy?: boolean;
 
   /**
-   * RESOURCE_TYPE_SERVICE or RESOURCE_TYPE_JOB: the kind of resource the operation acts on.
+   * RESOURCE_TYPE_SERVICE, RESOURCE_TYPE_JOB or RESOURCE_TYPE_BUCKET: the kind of resource the
+   * operation acts on.
    *
    * @generated from field: loco.resource.v1.ResourceType type = 6;
    */
   type?: ResourceTypeJson;
+
+  /**
+   * warnings say what the operation does to data that its changes do not show, such as the
+   * objects a bucket delete or a shorter expiry rule deletes.
+   *
+   * @generated from field: repeated string warnings = 7;
+   */
+  warnings?: string[];
 };
 
 /**

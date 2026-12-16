@@ -64,6 +64,7 @@ type PlanServer struct {
 	silentAfter  time.Duration
 	counts       *configv1.CountLimits
 	purges       *purge.Queue
+	placer       *BucketPlacer
 	// github is nil on a server without the GitHub App.
 	github *githubapp.App
 	builds buildRecorder
@@ -73,7 +74,7 @@ type PlanServer struct {
 
 // NewPlanServer creates a PlanServer; secrets supplies the per-placement size limit the plan
 // checks each service's declared secrets against, github resolves the repositories services
-// build from, and builds starts their builds.
+// build from, builds starts their builds, and placer creates and changes the file's buckets.
 func NewPlanServer(
 	db *pgxpool.Pool,
 	queries genDb.Querier,
@@ -87,8 +88,10 @@ func NewPlanServer(
 	github *githubapp.App,
 	builds BuildConfig,
 	jobs *river.Client[pgx.Tx],
+	placer *BucketPlacer,
 ) *PlanServer {
 	return &PlanServer{
+		placer:       placer,
 		github:       github,
 		builds:       buildRecorder{config: builds, counts: counts},
 		jobs:         jobs,
@@ -177,6 +180,10 @@ func (s *PlanServer) loadPlan(
 	if err == nil {
 		jobs, err = locofile.ResolveJobs(file, env.Slug)
 	}
+	var buckets map[string]locofile.Bucket
+	if err == nil {
+		buckets, err = locofile.ResolveBuckets(file, env.Slug)
+	}
 	mergeSpan.End()
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidLocofile).WithCause(err)
@@ -225,6 +232,7 @@ func (s *PlanServer) loadPlan(
 		Partial:          file.Partial,
 		Services:         services,
 		Jobs:             jobs,
+		Buckets:          buckets,
 		Disabled:         disabledKinds(file, env.Slug),
 		FileEnvironments: locofile.EnvironmentNames(file),
 		Environments:     environmentNames,
@@ -243,6 +251,7 @@ func (s *PlanServer) loadPlan(
 		return nil, fmt.Errorf("compute plan: %w", err)
 	}
 	plan.Errors = append(plan.Errors, nameErrors(plan.Operations, live.resources)...)
+	plan.Errors = append(plan.Errors, s.bucketSizeErrors(plan.Operations)...)
 	if len(plan.Errors) == 0 {
 		roomErrs, roomErr := roomErrors(
 			ctx,
@@ -297,12 +306,29 @@ func nameErrors(operations []configplan.Operation, resources map[string]genDb.Re
 	return errs
 }
 
-// disabledKinds maps each name the file turns off in env to whether it is a job.
-func disabledKinds(file *locofile.File, env string) map[string]bool {
-	disabled := map[string]bool{}
+// bucketSizeErrors reports each bucket the plan creates or changes whose size limit is above the platform cap.
+func (s *PlanServer) bucketSizeErrors(operations []configplan.Operation) []configplan.Error {
+	var errs []configplan.Error
+	for _, op := range operations {
+		if op.Desired.Bucket == nil {
+			continue
+		}
+		if err := s.placer.checkMaxSize(op.Desired.Bucket.MaxSizeBytes); err != nil {
+			errs = append(errs, configplan.Error{Service: op.Service, Path: configplan.PathMaxSize, Err: err})
+		}
+	}
+	return errs
+}
+
+// disabledKinds maps each name the file turns off in env to its resource type.
+func disabledKinds(file *locofile.File, env string) map[string]resourcev1.ResourceType {
+	disabled := map[string]resourcev1.ResourceType{}
 	for _, name := range locofile.Disabled(file, env) {
-		_, isJob := file.Jobs[name]
-		disabled[name] = isJob
+		if _, isJob := file.Jobs[name]; isJob {
+			disabled[name] = resourcev1.ResourceType_RESOURCE_TYPE_JOB
+		} else {
+			disabled[name] = resourcev1.ResourceType_RESOURCE_TYPE_SERVICE
+		}
 	}
 	return disabled
 }
@@ -338,12 +364,12 @@ func (s *PlanServer) checkServiceCount(file *locofile.File) error {
 	if err != nil {
 		return err
 	}
-	declared := len(file.Services) + len(file.Jobs)
+	declared := len(file.Services) + len(file.Jobs) + len(file.Buckets)
 	if declared <= int(limit) {
 		return nil
 	}
 	return limits.ErrLimitReached.Detail(
-		"the file declares %d services and jobs and the limit is %d; "+
+		"the file declares %d services, jobs and buckets and the limit is %d; "+
 			"split it into partials or ask a Loco administrator to raise %s",
 		declared, limit, limits.ServicesPerFile.Env,
 	)
@@ -495,10 +521,14 @@ func (s *PlanServer) liveEnvironment(
 			state.Dockerfile = derefString(source.DockerfilePath)
 			built = built && builtFrom(latest, source)
 		}
+		resourceType, typeErr := resourceTypeProto(string(res.Type))
+		if typeErr != nil {
+			return liveEnvironment{}, typeErr
+		}
 		live.resources[res.Slug] = res
 		live.services = append(live.services, configplan.Service{
 			Name:           res.Slug,
-			Job:            res.Type == genDb.ResourceTypeJob,
+			Type:           resourceType,
 			Partial:        derefString(res.Partial),
 			Built:          built,
 			RunningRegions: deploymentRegions(live.deployments[res.ID]),
@@ -547,6 +577,9 @@ func liveState(
 	}
 	if job := resourceSpec.GetJob(); job != nil {
 		return liveJobState(ctx, queries, res, job, deployments)
+	}
+	if bucket := resourceSpec.GetBucket(); bucket != nil {
+		return liveBucketState(bucket), nil
 	}
 	spec := resourceSpec.GetService()
 
@@ -706,17 +739,11 @@ func planOperationsToProto(operations []configplan.Operation) []*planv1.PlanOper
 			Changes:     changes,
 			Destructive: op.Destructive,
 			NeedsDeploy: op.NeedsDeploy,
-			Type:        operationType(op),
+			Type:        op.Type,
+			Warnings:    op.Warnings,
 		})
 	}
 	return result
-}
-
-func operationType(op configplan.Operation) resourcev1.ResourceType {
-	if op.Job {
-		return resourcev1.ResourceType_RESOURCE_TYPE_JOB
-	}
-	return resourcev1.ResourceType_RESOURCE_TYPE_SERVICE
 }
 
 func planKindToProto(kind configplan.Kind) planv1.PlanOperationKind {

@@ -89,9 +89,10 @@ type ApplyRequest struct {
 	EnvironmentId string                 `protobuf:"bytes,2,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
 	// revision is the environment revision the plan was computed against.
 	Revision int64 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
-	// confirm_destructive approves the plan's destructive operations: deleting a service this file
-	// owns and no longer declares, removing a region where a service is running, and stopping a
-	// running service that the file disables in this environment. Apply refuses a plan with
+	// confirm_destructive approves the plan's destructive operations: deleting a service, job or
+	// bucket this file owns and no longer declares (deleting a bucket deletes its objects),
+	// removing a region where a service is running, and stopping a running service that the file
+	// disables in this environment. Apply refuses a plan with
 	// destructive operations unless it is set.
 	ConfirmDestructive bool `protobuf:"varint,4,opt,name=confirm_destructive,json=confirmDestructive,proto3" json:"confirm_destructive,omitempty"`
 	// confirm_import approves the plan's import operations: existing services in the environment
@@ -669,8 +670,12 @@ type PlanOperation struct {
 	Destructive bool `protobuf:"varint,4,opt,name=destructive,proto3" json:"destructive,omitempty"`
 	// needs_deploy marks a source service with no build: apply cannot start it until loco deploy runs.
 	NeedsDeploy bool `protobuf:"varint,5,opt,name=needs_deploy,json=needsDeploy,proto3" json:"needs_deploy,omitempty"`
-	// RESOURCE_TYPE_SERVICE or RESOURCE_TYPE_JOB: the kind of resource the operation acts on.
-	Type          v11.ResourceType `protobuf:"varint,6,opt,name=type,proto3,enum=loco.resource.v1.ResourceType" json:"type,omitempty"`
+	// RESOURCE_TYPE_SERVICE, RESOURCE_TYPE_JOB or RESOURCE_TYPE_BUCKET: the kind of resource the
+	// operation acts on.
+	Type v11.ResourceType `protobuf:"varint,6,opt,name=type,proto3,enum=loco.resource.v1.ResourceType" json:"type,omitempty"`
+	// warnings say what the operation does to data that its changes do not show, such as the
+	// objects a bucket delete or a shorter expiry rule deletes.
+	Warnings      []string `protobuf:"bytes,7,rep,name=warnings,proto3" json:"warnings,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -745,6 +750,13 @@ func (x *PlanOperation) GetType() v11.ResourceType {
 		return x.Type
 	}
 	return v11.ResourceType(0)
+}
+
+func (x *PlanOperation) GetWarnings() []string {
+	if x != nil {
+		return x.Warnings
+	}
+	return nil
 }
 
 // FieldChange is one field the apply would change. Secret values never appear here.
@@ -936,14 +948,15 @@ const file_loco_plan_v1_plan_proto_rawDesc = "" +
 	"\x06images\x18\x04 \x03(\v2&.loco.plan.v1.PlanResponse.ImagesEntryR\x06images\x1a9\n" +
 	"\vImagesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x8c\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa8\x02\n" +
 	"\rPlanOperation\x123\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1f.loco.plan.v1.PlanOperationKindR\x04kind\x12\x18\n" +
 	"\aservice\x18\x02 \x01(\tR\aservice\x123\n" +
 	"\achanges\x18\x03 \x03(\v2\x19.loco.plan.v1.FieldChangeR\achanges\x12 \n" +
 	"\vdestructive\x18\x04 \x01(\bR\vdestructive\x12!\n" +
 	"\fneeds_deploy\x18\x05 \x01(\bR\vneedsDeploy\x122\n" +
-	"\x04type\x18\x06 \x01(\x0e2\x1e.loco.resource.v1.ResourceTypeR\x04type\"O\n" +
+	"\x04type\x18\x06 \x01(\x0e2\x1e.loco.resource.v1.ResourceTypeR\x04type\x12\x1a\n" +
+	"\bwarnings\x18\a \x03(\tR\bwarnings\"O\n" +
 	"\vFieldChange\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x16\n" +
 	"\x06before\x18\x02 \x01(\tR\x06before\x12\x14\n" +

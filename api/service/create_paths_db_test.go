@@ -36,7 +36,7 @@ func TestDashboardAndLocoYAMLCreateTheSameService(t *testing.T) {
 		limits.Defaults(),
 		nil,
 		nil,
-		BucketConfig{},
+		nil,
 	)
 	deployments := NewDeploymentServer(
 		f.pool,

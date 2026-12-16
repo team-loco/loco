@@ -65,7 +65,9 @@ func newBucketFixture(t *testing.T) *bucketFixture {
 		provider:      provider,
 		resources: NewResourceServer(
 			f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), nil, nil,
-			BucketConfig{MaxSizeBytes: testBucketCap, LinkTTL: time.Hour, Provider: provider},
+			NewBucketPlacer(f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), BucketConfig{
+				MaxSizeBytes: testBucketCap, LinkTTL: time.Hour, Provider: provider,
+			}),
 		),
 		agent: NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, testAgentConfig()),
 	}
@@ -565,7 +567,7 @@ func (b *bucketFixture) serveObjects(t *testing.T, stub *stubS3) {
 	// httptest's certificate names example.com.
 	transport.TLSClientConfig.ServerName = "example.com"
 	client.Transport = transport
-	b.resources.buckets.HTTPClient = client
+	b.resources.placer.config.HTTPClient = client
 }
 
 func TestBucketObjectRequestsUseTheBucketKeysAndMapS3Errors(t *testing.T) {

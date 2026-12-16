@@ -61,8 +61,8 @@ func (s *ResourceServer) GetBucketObjectURL(
 	if err != nil {
 		return nil, err
 	}
-	expires := time.Now().Add(s.buckets.LinkTTL)
-	link, err := client.Link(ctx, req.GetKey(), s.buckets.LinkTTL)
+	expires := time.Now().Add(s.placer.config.LinkTTL)
+	link, err := client.Link(ctx, req.GetKey(), s.placer.config.LinkTTL)
 	if err != nil {
 		return nil, objectError(target, err)
 	}
@@ -124,7 +124,7 @@ func (s *ResourceServer) bucketObjects(
 	if err != nil {
 		return nil, bucketTarget{}, err
 	}
-	client := bucketobjects.New(s.buckets.HTTPClient, bucketobjects.Bucket{
+	client := bucketobjects.New(s.placer.config.HTTPClient, bucketobjects.Bucket{
 		Endpoint: s3Endpoint(
 			spec.GetBucket().GetRegion(),
 			target.appDomain,

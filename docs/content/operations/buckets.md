@@ -1,0 +1,111 @@
+---
+title: "Buckets"
+---
+
+A bucket is S3-compatible object storage in one region: a place for files, called objects, that services, jobs and any S3 client read and write over HTTPS. Every bucket in a region lives in that region's shared object store, with its own name, its own keys and its own size limit.
+
+Declare a bucket in [loco.yaml](../deployment/loco-yaml.md#buckets) and apply the file:
+
+```yaml
+buckets:
+  uploads:
+    region: us-ca-1
+    maxSize: 50Gi
+    expire:
+      - folder: tmp/
+        days: 7
+```
+
+```sh
+loco infra apply --env production
+```
+
+## Connect to a bucket
+
+A bucket provides five outputs. A service or job reads them as `${{ uploads.KEY }}` references in its `env`, and an S3 client connects with them:
+
+| Output | Value |
+|---|---|
+| `S3_ENDPOINT` | the region's S3 endpoint, such as `https://s3.us-ca-1.apps.example.com` |
+| `S3_REGION` | the bucket's region, such as `us-ca-1`, which requests are signed for |
+| `S3_BUCKET` | the bucket's S3 name: its slug and a random suffix, such as `uploads-3fa1b2c4` |
+| `S3_ACCESS_KEY_ID` | the access key |
+| `S3_SECRET_ACCESS_KEY` | the secret key, which reaches the container as a secret and never appears in a plan, a deployment record or `ListResourceOutputs` |
+
+Loco picks the S3 name when it creates the bucket, and the name never changes. Read it from `S3_BUCKET` instead of writing the slug into code.
+
+The bucket answers at its own address, `https://<S3_BUCKET>.s3.<region>.<apps domain>`, such as `https://uploads-3fa1b2c4.s3.us-ca-1.apps.example.com`. S3 clients call this virtual-hosted addressing: give the client `S3_ENDPOINT` and `S3_REGION`, leave path-style addressing off, and name the bucket in each request. Path-style requests, `https://s3.<region>.<apps domain>/<bucket>/<key>`, do not reach the bucket. With boto3, which needs virtual-hosted addressing set for an endpoint outside AWS:
+
+```python
+import os
+
+import boto3
+from botocore.config import Config
+
+s3 = boto3.client(
+    "s3",
+    endpoint_url=os.environ["S3_ENDPOINT"],
+    region_name=os.environ["S3_REGION"],
+    config=Config(s3={"addressing_style": "virtual"}),
+    aws_access_key_id=os.environ["S3_ACCESS_KEY_ID"],
+    aws_secret_access_key=os.environ["S3_SECRET_ACCESS_KEY"],
+)
+s3.put_object(Bucket=os.environ["S3_BUCKET"], Key="tmp/report.csv", Body=b"id,total\n")
+```
+
+With the AWS SDK for JavaScript v3, whose `forcePathStyle` stays at its default, `false`:
+
+```js
+import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+
+const s3 = new S3Client({
+  endpoint: process.env.S3_ENDPOINT,
+  region: process.env.S3_REGION,
+  credentials: {
+    accessKeyId: process.env.S3_ACCESS_KEY_ID,
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY,
+  },
+});
+await s3.send(new PutObjectCommand({ Bucket: process.env.S3_BUCKET, Key: "tmp/report.csv", Body: "id,total\n" }));
+```
+
+Every request needs the keys: a signed S3 request, or a presigned URL made with the keys. There is no public read. The keys reach this one bucket and nothing else: they can list, read, write and delete its objects, and cannot change its settings or reach another bucket.
+
+Print a bucket's outputs in an environment as `KEY=value` lines. The secret key stays empty unless `--reveal` asks for it; revealing needs write access to the bucket and is recorded in the [audit log](audit-log.md):
+
+```sh
+loco resource outputs uploads --env staging
+loco resource outputs uploads --env staging --reveal > .env
+```
+
+## Size limit
+
+`maxSize` caps the bytes a bucket stores, as whole mebibytes, gibibytes or tebibytes such as `500Mi`, `10Gi` or `2Ti`. Without it, the platform's limit applies, 1Ti unless the operator sets [`LOCO_BUCKET_MAX_SIZE_BYTES`](../reference/api-environment.md#buckets). That limit is also the highest `maxSize` a bucket may set; the plan refuses a larger one and names the limit.
+
+Once a bucket holds its limit, the store refuses each write that would pass it with HTTP 400 and the S3 error code `InvalidRequest`. Reads, lists and deletes keep working, and deleting objects or raising `maxSize` makes room again. Lowering `maxSize` below what the bucket holds keeps every object and refuses new writes until the bucket is under the limit; the plan warns about it.
+
+## Rotate keys
+
+```sh
+loco resource rotate-keys uploads --env production
+```
+
+Rotating makes a new pair of keys for the bucket in one environment. The old pair keeps working for 24 hours and then stops; rotating again inside that day stops the old pair at once. Services and jobs that refer to the keys get the new pair on their next deploy; deploy them within the day.
+
+## Status and logs
+
+`loco resource status uploads` shows, for each environment, whether the bucket is ready, its region, its address, its size limit and its expiry rules. `loco resource logs uploads` prints the requests the bucket answered. `scale`, `restart`, `cancel` and the job commands refuse a bucket: Loco runs it and has no replicas to act on.
+
+A bucket's usage numbers, its stored size and object count, lag behind writes by a few minutes.
+
+## Delete a bucket
+
+Deleting a bucket deletes every object in it, and they cannot be recovered. Removing a bucket from loco.yaml plans a delete, which `loco infra apply` and `loco deploy` carry out only with `--confirm-destructive`. `loco resource destroy uploads` deletes the bucket in every environment after a confirmation that names the data loss.
+
+## Limits
+
+- **The region is fixed.** A bucket stays in the region it was created in. A plan that changes `region` is an error; to move objects, create a bucket under a new name in the new region and copy them.
+- **No backups.** The region's store keeps each object on several disks of that region, with no copy in another region and no backup. Keep a copy of anything you cannot recreate.
+- **Expiry runs in the background.** An expired object can stay readable for a while after its expiry time. A rule change that deletes objects sooner needs `--confirm-destructive`, and the plan names the folder and its new age.
+- **Unfinished uploads are deleted.** A multipart upload that is not completed within 1 day is deleted with its parts. Until then its parts do not count toward the size limit.
+- **Some keys are out of reach.** An object whose key starts with `rustfs/admin`, `minio/admin`, `rustfs/rpc`, `node_service.NodeService`, `rustfs/console`, `profile`, `iceberg/v1` or `_iceberg/v1`, followed by `/` or nothing, cannot be read or written. Neither can objects with the keys `health`, `minio/health`, `version`, `license`, `favicon.ico` or the Apple touch icons.

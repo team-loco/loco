@@ -17,12 +17,13 @@ const (
 	keyPartial      = "partial"
 	keyServices     = "services"
 	keyJobs         = "jobs"
+	keyBuckets      = "buckets"
 	keyEnvironments = "environments"
 	keyEnabled      = "enabled"
 )
 
 var (
-	reservedTopLevelKeys = []string{"databases", "caches", "queues", "buckets"}
+	reservedTopLevelKeys = []string{"databases", "caches", "queues"}
 
 	errUnknownKey = errors.New("unknown key")
 
@@ -111,7 +112,7 @@ func rejectReservedKeys(raw map[string]any) error {
 			return &FieldError{Path: key, Err: ErrNotSupportedYet}
 		}
 	}
-	for _, section := range []string{keyServices, keyJobs} {
+	for _, section := range []string{keyServices, keyJobs, keyBuckets} {
 		if err := rejectNestedEnvironments(raw, section); err != nil {
 			return err
 		}

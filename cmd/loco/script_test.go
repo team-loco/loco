@@ -169,8 +169,8 @@ func cmdFakeAPI(ts *testscript.TestScript, neg bool, args []string) {
 		addFakeScope(ts, api, neg, args)
 	default:
 		handlers := []fakeCmd{
-			cmdFakeLogin, cmdFakeJob, cmdFakeGitHub, cmdFakeObservability, cmdFakeEvents, cmdFakeListings,
-			cmdFakeWebhooks,
+			cmdFakeLogin, cmdFakeJob, cmdFakeBucket, cmdFakeGitHub, cmdFakeObservability, cmdFakeEvents,
+			cmdFakeListings, cmdFakeWebhooks,
 		}
 		for _, handle := range handlers {
 			if handle(ts, api, neg, args) {

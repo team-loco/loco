@@ -101,3 +101,33 @@ func TestFormatPlanErrors(t *testing.T) {
 		t.Fatalf("formatPlanErrors() = %q, want %q", got, want)
 	}
 }
+
+func TestFormatPlanPrintsEachOperationsWarnings(t *testing.T) {
+	plan := &planv1.PlanResponse{Operations: []*planv1.PlanOperation{
+		{
+			Kind:    planv1.PlanOperationKind_PLAN_OPERATION_KIND_CREATE,
+			Service: "uploads",
+			Type:    resourcev1.ResourceType_RESOURCE_TYPE_BUCKET,
+			Changes: []*planv1.FieldChange{{Path: "region", After: "us-ca-1"}},
+		},
+		{
+			Kind:        planv1.PlanOperationKind_PLAN_OPERATION_KIND_DELETE,
+			Service:     "exports",
+			Destructive: true,
+			Type:        resourcev1.ResourceType_RESOURCE_TYPE_BUCKET,
+			Warnings:    []string{"deletes every object in the bucket; they cannot be recovered"},
+		},
+	}}
+	got := plainPlan(t, plan)
+	for _, want := range []string{
+		"  + uploads  (bucket)\n      region: us-ca-1\n",
+		"  - exports  (bucket, destructive)\n      deletes every object in the bucket; they cannot be recovered\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("formatPlan() lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Count(got, "deletes every object") != 1 {
+		t.Fatalf("formatPlan() prints a warning the operations do not carry:\n%s", got)
+	}
+}

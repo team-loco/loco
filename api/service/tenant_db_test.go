@@ -132,7 +132,7 @@ func (tn tenant) resource(t *testing.T, workspaceID uuid.UUID, name string, spec
 		limits.Defaults(),
 		nil,
 		nil,
-		BucketConfig{},
+		nil,
 	)
 	created, err := server.CreateResource(tn.owner(t), &resourcev1.CreateResourceRequest{
 		WorkspaceId:   workspaceID.String(),

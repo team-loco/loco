@@ -13,6 +13,7 @@ type File struct {
 	Partial  string             `json:"partial"`
 	Services map[string]Service `json:"services,omitempty"`
 	Jobs     map[string]Job     `json:"jobs,omitempty"`
+	Buckets  map[string]Bucket  `json:"buckets,omitempty"`
 
 	raw map[string]any
 }

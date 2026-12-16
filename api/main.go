@@ -538,6 +538,7 @@ func newDeps(
 	if pushDeploys {
 		gitHubWebhook = service.NewGitHubWebhook(pool, queries, jobs, ac.GitHub.WebhookSecret)
 	}
+	placer := service.NewBucketPlacer(queries, ac.ServiceDefaults, clusterSilentAfter, ac.CountLimits, buckets)
 	return &deps{
 		jobs:               jobs,
 		machine:            machine,
@@ -588,7 +589,7 @@ func newDeps(
 		org:       service.NewOrgServer(pool, queries, ac.Invitations, ac.CountLimits, purges),
 		workspace: service.NewWorkspaceServer(pool, queries, ac.CountLimits, purges),
 		resource: service.NewResourceServer(
-			pool, queries, ac.ServiceDefaults, clusterSilentAfter, ac.CountLimits, clickhouse, purges, buckets,
+			pool, queries, ac.ServiceDefaults, clusterSilentAfter, ac.CountLimits, clickhouse, purges, placer,
 		),
 		deployment: deployment,
 		build:      build,
@@ -624,6 +625,7 @@ func newDeps(
 			gitHubApp,
 			buildConfig,
 			builds.Jobs,
+			placer,
 		),
 		environment: service.NewEnvironmentServer(pool, queries, ac.CountLimits),
 		secret: service.NewSecretServer(

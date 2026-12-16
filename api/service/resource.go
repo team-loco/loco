@@ -98,11 +98,11 @@ type ResourceServer struct {
 	clusterSilentAfter time.Duration
 	counts             *configv1.CountLimits
 	purges             *purge.Queue
-	buckets            BucketConfig
-	placer             *bucketPlacer
+	placer             *BucketPlacer
 }
 
-// NewResourceServer creates a new ResourceServer instance
+// NewResourceServer creates a new ResourceServer instance; placer creates and changes its buckets
+// and reaches their objects.
 func NewResourceServer(
 	db *pgxpool.Pool,
 	queries genDb.Querier,
@@ -111,7 +111,7 @@ func NewResourceServer(
 	counts *configv1.CountLimits,
 	clickhouse *chClient.Client,
 	purges *purge.Queue,
-	buckets BucketConfig,
+	placer *BucketPlacer,
 ) *ResourceServer {
 	return &ResourceServer{
 		clickhouse:         clickhouse,
@@ -122,11 +122,7 @@ func NewResourceServer(
 		defaults:           defaults,
 		clusterSilentAfter: clusterSilentAfter,
 		counts:             counts,
-		buckets:            buckets,
-		placer: &bucketPlacer{
-			queries: queries, provider: buckets.Provider, defaults: defaults, clusterSilentAfter: clusterSilentAfter,
-			counts: counts, maxSizeBytes: buckets.MaxSizeBytes,
-		},
+		placer:             placer,
 	}
 }
 
@@ -218,7 +214,7 @@ func (s *ResourceServer) CreateResource(
 			if getErr != nil {
 				return fmt.Errorf("get bucket resource: %w", getErr)
 			}
-			if bucketErr := s.placer.createBucket(
+			if _, bucketErr := s.placer.createBucket(
 				ctx,
 				qtx,
 				keys,

@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	"github.com/team-loco/loco/internal/locofile"
@@ -67,6 +69,24 @@ type State struct {
 	Regions       map[string]Region
 	Deploy        *locofile.Deploy
 	Job           *Job
+	Bucket        *Bucket
+}
+
+// Type is the kind of resource the state describes.
+func (s State) Type() resourcev1.ResourceType {
+	switch {
+	case s.Job != nil:
+		return resourcev1.ResourceType_RESOURCE_TYPE_JOB
+	case s.Bucket != nil:
+		return resourcev1.ResourceType_RESOURCE_TYPE_BUCKET
+	default:
+		return resourcev1.ResourceType_RESOURCE_TYPE_SERVICE
+	}
+}
+
+// builds reports whether the state runs an image Loco builds from source.
+func (s State) builds() bool {
+	return s.Image == "" && s.Bucket == nil
 }
 
 // buildSource is what a build of the state is made from.
@@ -191,6 +211,11 @@ func flatten(state *State) map[string]string {
 	if state == nil {
 		return map[string]string{}
 	}
+	if state.Bucket != nil {
+		fields := map[string]string{}
+		flattenBucket(state.Bucket, fields)
+		return fields
+	}
 	fields := map[string]string{
 		pathInjectOtel:    strconv.FormatBool(state.Observability.InjectOtel),
 		pathTraceSampling: formatInt(state.Observability.TraceSampling),
@@ -262,6 +287,9 @@ func flatten(state *State) map[string]string {
 }
 
 func diff(before, after *State) []Change {
+	if bucketNotInEnvironment(before, after) {
+		before = nil
+	}
 	beforeFields := flatten(before)
 	afterFields := flatten(after)
 	if after != nil && after.Image != "" {
@@ -285,6 +313,15 @@ func diff(before, after *State) []Change {
 		changes = append(changes, Change{Path: path, Before: beforeFields[path], After: afterFields[path]})
 	}
 	return changes
+}
+
+// bucketNotInEnvironment reports whether after is a bucket the environment does not hold yet,
+// whose before is the state of the resource without this environment's configuration.
+func bucketNotInEnvironment(before, after *State) bool {
+	if before == nil || after == nil {
+		return false
+	}
+	return before.Bucket == nil && after.Bucket != nil
 }
 
 func formatInt(value int32) string {

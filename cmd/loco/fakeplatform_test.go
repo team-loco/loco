@@ -138,6 +138,7 @@ type fakePlatform struct {
 	webhooks    fakeWebhooks
 	workspaces  []*workspacev1.Workspace
 	job         fakeJob
+	bucket      fakeBucket
 	// listedDeployments are the deployments the deployment list and get commands read, in the
 	// list summary's shape: the build identity in Build and no Spec.
 	listedDeployments []*deploymentv1.Deployment

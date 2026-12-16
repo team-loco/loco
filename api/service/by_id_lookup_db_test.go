@@ -45,7 +45,7 @@ func TestByIDLookupsAnswerACallerWithoutAccessTheSameForExistingAndMissingIDs(t 
 		limits.Defaults(),
 		nil,
 		nil,
-		BucketConfig{},
+		nil,
 	)
 	plans := newPlanServer(f)
 	var stream deploymentv1connect.DeploymentServiceWatchDeploymentServerStream

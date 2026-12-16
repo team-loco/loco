@@ -53,7 +53,7 @@ func newOrgDeleteFixture(t *testing.T) *orgDeleteFixture {
 			testClusterSilentAfter,
 			limits.Defaults(), nil,
 			nil,
-			BucketConfig{},
+			nil,
 		),
 	}
 }

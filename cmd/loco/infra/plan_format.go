@@ -89,8 +89,11 @@ func writeOperation(b *strings.Builder, style kindStyle, op *planv1.PlanOperatio
 	marker := lipgloss.NewStyle().Foreground(style.color).Bold(true).Render(style.marker)
 	line := fmt.Sprintf("  %s %s", marker, op.GetService())
 	var notes []string
-	if op.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_JOB {
+	switch op.GetType() {
+	case resourcev1.ResourceType_RESOURCE_TYPE_JOB:
 		notes = append(notes, "job")
+	case resourcev1.ResourceType_RESOURCE_TYPE_BUCKET:
+		notes = append(notes, "bucket")
 	}
 	if op.GetDestructive() {
 		notes = append(notes, "destructive")
@@ -105,6 +108,13 @@ func writeOperation(b *strings.Builder, style kindStyle, op *planv1.PlanOperatio
 	b.WriteString(line + "\n")
 	for _, change := range op.GetChanges() {
 		b.WriteString(changeIndent + formatChange(change) + "\n")
+	}
+	warningStyle := lipgloss.NewStyle().Foreground(ui.Warn).Bold(true)
+	if op.GetDestructive() {
+		warningStyle = warningStyle.Foreground(ui.Bad)
+	}
+	for _, warning := range op.GetWarnings() {
+		b.WriteString(changeIndent + warningStyle.Render(warning) + "\n")
 	}
 }
 

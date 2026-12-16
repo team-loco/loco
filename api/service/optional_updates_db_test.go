@@ -90,7 +90,7 @@ func TestOptionalResourceDescriptionPersistsWithoutName(t *testing.T) {
 		limits.Defaults(),
 		nil,
 		nil,
-		BucketConfig{},
+		nil,
 	)
 	for _, description := range []string{optionalChanged, ""} {
 		_, err := server.UpdateResource(
@@ -258,7 +258,7 @@ func TestOptionalNameOnlyUpdatesPreserveDescriptionsAndOmittedRequests(t *testin
 		limits.Defaults(),
 		nil,
 		nil,
-		BucketConfig{},
+		nil,
 	)
 	workspace := NewWorkspaceServer(f.pool, f.queries, limits.Defaults(), nil)
 	if _, err := environment.UpdateEnvironment(

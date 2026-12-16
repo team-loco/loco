@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"testing"
 
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/observabilityconfig"
@@ -69,8 +71,11 @@ func TestJobScheduleAndPauseChangesMakeAnUpdate(t *testing.T) {
 	job.Paused = true
 	job.Retries = new(int32(2))
 	live := Service{
-		Name: backupJob, Job: true, Partial: testPartial, RunningRegions: []string{testRegion},
-		State: liveJobState(),
+		Name:           backupJob,
+		Type:           resourcev1.ResourceType_RESOURCE_TYPE_JOB,
+		Partial:        testPartial,
+		RunningRegions: []string{testRegion},
+		State:          liveJobState(),
 	}
 	op := onlyOperation(t, compute(t, jobInput(map[string]locofile.Job{backupJob: job}, live)))
 	want := []Change{
@@ -85,8 +90,11 @@ func TestJobScheduleAndPauseChangesMakeAnUpdate(t *testing.T) {
 
 func TestJobMatchingTheFileHasNoOperation(t *testing.T) {
 	live := Service{
-		Name: backupJob, Job: true, Partial: testPartial, RunningRegions: []string{testRegion},
-		State: liveJobState(),
+		Name:           backupJob,
+		Type:           resourcev1.ResourceType_RESOURCE_TYPE_JOB,
+		Partial:        testPartial,
+		RunningRegions: []string{testRegion},
+		State:          liveJobState(),
 	}
 	plan := compute(t, jobInput(map[string]locofile.Job{backupJob: fileJob()}, live))
 	if len(plan.Operations) != 0 || len(plan.Errors) != 0 {
@@ -98,14 +106,22 @@ func TestNameOfAnotherKindIsAnError(t *testing.T) {
 	service := Service{Name: backupJob, Partial: testPartial, RunningRegions: []string{testRegion}, State: liveState()}
 	onlyError(t, compute(t, jobInput(map[string]locofile.Job{backupJob: fileJob()}, service)), ErrKindChanged)
 
-	job := Service{Name: webService, Job: true, Partial: testPartial, State: liveJobState()}
+	job := Service{
+		Name:    webService,
+		Type:    resourcev1.ResourceType_RESOURCE_TYPE_JOB,
+		Partial: testPartial,
+		State:   liveJobState(),
+	}
 	onlyError(t, compute(t, input(map[string]locofile.Service{webService: fileService()}, job)), ErrKindChanged)
 }
 
 func TestJobTheFileDropsIsDeleted(t *testing.T) {
 	live := Service{
-		Name: backupJob, Job: true, Partial: testPartial, RunningRegions: []string{testRegion},
-		State: liveJobState(),
+		Name:           backupJob,
+		Type:           resourcev1.ResourceType_RESOURCE_TYPE_JOB,
+		Partial:        testPartial,
+		RunningRegions: []string{testRegion},
+		State:          liveJobState(),
 	}
 	op := onlyOperation(t, compute(t, jobInput(nil, live)))
 	if op.Kind != KindDelete || !op.Destructive {
@@ -147,19 +163,25 @@ func TestJobScheduleIsCheckedAgainstTheSmallestInterval(t *testing.T) {
 func TestDisablingANameOfAnotherKindIsAnError(t *testing.T) {
 	service := Service{Name: backupJob, Partial: testPartial, RunningRegions: []string{testRegion}, State: liveState()}
 	in := jobInput(nil, service)
-	in.Disabled = map[string]bool{backupJob: true}
+	in.Disabled = map[string]resourcev1.ResourceType{backupJob: resourcev1.ResourceType_RESOURCE_TYPE_JOB}
 	onlyError(t, compute(t, in), ErrKindChanged)
 }
 
 func TestOperationsNameTheirKind(t *testing.T) {
 	live := Service{
-		Name: backupJob, Job: true, Partial: testPartial, RunningRegions: []string{testRegion},
-		State: liveJobState(),
+		Name:           backupJob,
+		Type:           resourcev1.ResourceType_RESOURCE_TYPE_JOB,
+		Partial:        testPartial,
+		RunningRegions: []string{testRegion},
+		State:          liveJobState(),
 	}
-	if op := onlyOperation(t, compute(t, jobInput(nil, live))); !op.Job {
+	if op := onlyOperation(t, compute(t, jobInput(nil, live))); op.Type != resourcev1.ResourceType_RESOURCE_TYPE_JOB {
 		t.Fatalf("delete = %+v, want it marked as a job", op)
 	}
-	if op := onlyOperation(t, compute(t, jobInput(map[string]locofile.Job{backupJob: fileJob()}))); !op.Job {
+	if op := onlyOperation(
+		t,
+		compute(t, jobInput(map[string]locofile.Job{backupJob: fileJob()})),
+	); op.Type != resourcev1.ResourceType_RESOURCE_TYPE_JOB {
 		t.Fatalf("create = %+v, want it marked as a job", op)
 	}
 }

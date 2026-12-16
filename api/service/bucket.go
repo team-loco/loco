@@ -23,6 +23,7 @@ import (
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/appdomain"
+	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
@@ -49,14 +50,6 @@ var (
 	errBucketUnplaced = rpcerr.NewCoded(
 		connect.CodeFailedPrecondition,
 		"the bucket has no cluster in this environment",
-	)
-	errBucketNoAppDomain = rpcerr.NewCoded(
-		connect.CodeFailedPrecondition,
-		"the region's cluster serves no app domain for the bucket's endpoint",
-	)
-	errBucketRegionNotDNS = rpcerr.NewCoded(
-		connect.CodeFailedPrecondition,
-		"the region's code is not a DNS label, which its S3 endpoint's host needs",
 	)
 	errBucketDomain = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
@@ -93,14 +86,26 @@ type BucketConfig struct {
 	Provider secretkeys.Provider
 }
 
-// bucketPlacer creates buckets and places them, for the RPCs and loco.yaml apply alike.
-type bucketPlacer struct {
+// BucketPlacer creates buckets and places them, for the RPCs and loco.yaml apply alike.
+type BucketPlacer struct {
 	queries            genDb.Querier
-	provider           secretkeys.Provider
 	defaults           servicedefaults.Defaults
 	clusterSilentAfter time.Duration
 	counts             *configv1.CountLimits
-	maxSizeBytes       int64
+	config             BucketConfig
+}
+
+// NewBucketPlacer returns the placer the resource and plan servers create and change buckets with.
+func NewBucketPlacer(
+	queries genDb.Querier,
+	defaults servicedefaults.Defaults,
+	clusterSilentAfter time.Duration,
+	counts *configv1.CountLimits,
+	config BucketConfig,
+) *BucketPlacer {
+	return &BucketPlacer{
+		queries: queries, defaults: defaults, clusterSilentAfter: clusterSilentAfter, counts: counts, config: config,
+	}
 }
 
 // reservedBucketPrefixes are the name prefixes S3 keeps for itself. Its reserved suffixes
@@ -134,10 +139,10 @@ func s3Endpoint(region, appDomain string) string {
 }
 
 // checkMaxSize refuses a bucket size limit above the platform cap.
-func (p *bucketPlacer) checkMaxSize(limit *int64) error {
-	if limit != nil && *limit > p.maxSizeBytes {
+func (p *BucketPlacer) checkMaxSize(limit *int64) error {
+	if limit != nil && *limit > p.config.MaxSizeBytes {
 		requested := k8sresource.NewQuantity(*limit, k8sresource.BinarySI)
-		maximum := k8sresource.NewQuantity(p.maxSizeBytes, k8sresource.BinarySI)
+		maximum := k8sresource.NewQuantity(p.config.MaxSizeBytes, k8sresource.BinarySI)
 		return errBucketTooLarge.Detail("%s is above the platform cap of %s", requested, maximum)
 	}
 	return nil
@@ -197,7 +202,7 @@ func authorizeBucketKeys(
 
 // newBucketKeys returns a new access key id of 20 characters and a secret key of 40.
 func newBucketKeys() (string, []byte) {
-	return rand.Text()[:20], []byte((rand.Text() + rand.Text())[:40])
+	return rand.Text()[:20], []byte((rand.Text() + rand.Text())[:configplan.BucketSecretKeyBytes])
 }
 
 // bucketSecretEnv is the env Secret of a bucket's placement: its keys, and its previous keys
@@ -236,8 +241,8 @@ type bucketKeys struct {
 	dek []byte
 }
 
-func (p *bucketPlacer) bucketKeys(ctx context.Context, env genDb.Environment) (bucketKeys, error) {
-	key, dek, err := environmentDEK(ctx, p.queries, p.provider, env.ID)
+func (p *BucketPlacer) bucketKeys(ctx context.Context, env genDb.Environment) (bucketKeys, error) {
+	key, dek, err := environmentDEK(ctx, p.queries, p.config.Provider, env.ID)
 	if err != nil {
 		return bucketKeys{}, err
 	}
@@ -313,33 +318,33 @@ func (k bucketKeys) open(ctx context.Context, q genDb.Querier, name string) ([]b
 
 // createBucket makes a new bucket's keys, its endpoint under its region's cluster and its
 // placement there, inside the transaction that creates the resource.
-func (p *bucketPlacer) createBucket(
+func (p *BucketPlacer) createBucket(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	keys bucketKeys,
 	resource genDb.Resource,
 	spec *deploymentv1.BucketSpec,
 	auditID uuid.UUID,
-) error {
+) (uuid.UUID, error) {
 	clusters, err := eligibleClusters(ctx, qtx, p.clusterSilentAfter, p.defaults.TargetPlatform)
 	if err != nil {
-		return err
+		return uuid.Nil, err
 	}
 	cluster, found := clusterForRegion(clusters, spec.GetRegion())
 	if !found {
-		return errNoActiveCluster.Detail("%s", spec.GetRegion())
+		return uuid.Nil, errNoActiveCluster.Detail("%s", spec.GetRegion())
 	}
 	if len(cluster.Domains) == 0 {
-		return errBucketNoAppDomain.Detail("%s", spec.GetRegion())
+		return uuid.Nil, configplan.ErrBucketNoAppDomain.Detail("%s", spec.GetRegion())
 	}
 	if len(validation.IsDNS1123Label(cluster.Region)) > 0 {
-		return errBucketRegionNotDNS.Detail("%s", cluster.Region)
+		return uuid.Nil, configplan.ErrBucketRegionNotDNS.Detail("%s", cluster.Region)
 	}
 	if err = p.checkMaxSize(spec.MaxSizeBytes); err != nil {
-		return err
+		return uuid.Nil, err
 	}
 	if err = keys.lock(ctx, qtx); err != nil {
-		return err
+		return uuid.Nil, err
 	}
 	accessKeyID, secret := newBucketKeys()
 	defer secretkeys.Zero(secret)
@@ -351,13 +356,13 @@ func (p *bucketPlacer) createBucket(
 		secret,
 		auditID,
 	); err != nil {
-		return err
+		return uuid.Nil, err
 	}
 	name, err := insertBucket(ctx, qtx, genDb.CreateBucketParams{
 		ResourceID: resource.ID, EnvironmentID: keys.env.ID, AccessKeyID: accessKeyID,
 	}, resource.Slug)
 	if err != nil {
-		return err
+		return uuid.Nil, err
 	}
 	appDomain := cluster.Domains[0]
 	label := name + "." + appdomain.S3Label + "." + cluster.Region
@@ -366,7 +371,7 @@ func (p *bucketPlacer) createBucket(
 		DomainSource: genDb.DomainSourceApp, SubdomainLabel: &label, AppDomain: &appDomain,
 	})
 	if err != nil {
-		return fmt.Errorf("insert bucket domain: %w", err)
+		return uuid.Nil, fmt.Errorf("insert bucket domain: %w", err)
 	}
 	return p.placeBucket(
 		ctx,
@@ -401,34 +406,34 @@ func insertBucket(
 
 // placeBucket records a deployment of the bucket's configuration in the environment, with the
 // platform cap as the size limit of a bucket that sets none, and places it on target, so its
-// cluster applies the current limit, expiry rules and keys.
-func (p *bucketPlacer) placeBucket(
+// cluster applies the current limit, expiry rules and keys. It returns the deployment's ID.
+func (p *BucketPlacer) placeBucket(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	resource genDb.Resource,
 	environmentID uuid.UUID,
 	target placementTarget,
 	placed bool,
-) error {
+) (uuid.UUID, error) {
 	config, err := resourceEnvironment(ctx, qtx, resource.ID, environmentID)
 	if err != nil {
-		return err
+		return uuid.Nil, err
 	}
 	spec, err := converter.DeserializeResourceSpec(config.Spec, resource.Type)
 	if err != nil {
-		return fmt.Errorf("decode bucket configuration: %w", err)
+		return uuid.Nil, fmt.Errorf("decode bucket configuration: %w", err)
 	}
 	render, err := newPlacementRenderer(ctx, qtx, resource, environmentID, p.defaults)
 	if err != nil {
-		return err
+		return uuid.Nil, err
 	}
 	_, counts, err := workspaceLimits(ctx, qtx, p.counts, resource.WorkspaceID)
 	if err != nil {
-		return err
+		return uuid.Nil, err
 	}
 	bucket := spec.GetBucket()
 	if bucket.MaxSizeBytes == nil {
-		bucket.MaxSizeBytes = new(p.maxSizeBytes)
+		bucket.MaxSizeBytes = new(p.config.MaxSizeBytes)
 	}
 	requested := uuid.Must(uuid.NewV7())
 	deploymentID, err := createDeployment(ctx, qtx, &counts, newDeployment{
@@ -446,29 +451,29 @@ func (p *bucketPlacer) placeBucket(
 		placed:  placed,
 	})
 	if err != nil {
-		return err
+		return uuid.Nil, err
 	}
-	return recordDeploymentCreated(
+	return deploymentID, recordDeploymentCreated(
 		ctx, qtx, requested, resource, environmentID, deploymentID, []string{target.region},
 		genDb.DeploymentTriggerDeploy,
 	)
 }
 
 // replaceBucket places a bucket again on the cluster that holds it, paused or not.
-func (p *bucketPlacer) replaceBucket(
+func (p *BucketPlacer) replaceBucket(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	resource genDb.Resource,
 	environmentID uuid.UUID,
-) error {
+) (uuid.UUID, error) {
 	placements, err := qtx.ListResourceEnvironmentPlacements(ctx, genDb.ListResourceEnvironmentPlacementsParams{
 		ResourceID: resource.ID, EnvironmentID: environmentID,
 	})
 	if err != nil {
-		return fmt.Errorf("list bucket placements: %w", err)
+		return uuid.Nil, fmt.Errorf("list bucket placements: %w", err)
 	}
 	if len(placements) == 0 {
-		return errBucketUnplaced
+		return uuid.Nil, errBucketUnplaced
 	}
 	target := placementTarget{region: placements[0].Region, clusterID: placements[0].ClusterID}
 	return p.placeBucket(ctx, qtx, resource, environmentID, target, true)
@@ -538,7 +543,7 @@ func (s *ResourceServer) updateBucket(
 	}
 	if req.BucketMaxSizeBytes != nil {
 		changes[fieldMaxSize] = audit.Change{
-			Before: cmp.Or(bucket.GetMaxSizeBytes(), s.placer.maxSizeBytes), After: req.GetBucketMaxSizeBytes(),
+			Before: cmp.Or(bucket.GetMaxSizeBytes(), s.placer.config.MaxSizeBytes), After: req.GetBucketMaxSizeBytes(),
 		}
 		bucket.MaxSizeBytes = req.BucketMaxSizeBytes
 	}
@@ -552,7 +557,7 @@ func (s *ResourceServer) updateBucket(
 	}); err != nil {
 		return nil, fmt.Errorf("store bucket configuration: %w", err)
 	}
-	if err = s.placer.replaceBucket(ctx, qtx, resource, environmentID); err != nil {
+	if _, err = s.placer.replaceBucket(ctx, qtx, resource, environmentID); err != nil {
 		return nil, err
 	}
 	return changes, nil
@@ -610,7 +615,7 @@ func (s *ResourceServer) RotateBucketKeys(
 		}); deleteErr != nil {
 			return fmt.Errorf("delete dropped bucket keys: %w", deleteErr)
 		}
-		if placeErr := s.placer.replaceBucket(ctx, qtx, resource, env.ID); placeErr != nil {
+		if _, placeErr := s.placer.replaceBucket(ctx, qtx, resource, env.ID); placeErr != nil {
 			return placeErr
 		}
 		if bumpErr := bumpEnvironmentRevision(ctx, qtx, env.ID); bumpErr != nil {
