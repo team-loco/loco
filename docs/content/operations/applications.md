@@ -163,7 +163,7 @@ The **Variables** row of the **Environment** group in a resource's settings list
 
 ### Trace sampling
 
-Each resource has one trace sampling rate, the percent of new traces Loco keeps. It defaults to 100. Set it with `observability.traceSampling` in `loco.yaml`, or, for a service deployed from the dashboard, in the **Trace sampling** field of the resource's **Observability** settings. Saving the field redeploys the service. For a service deployed from `loco.yaml`, the settings show the rate read-only.
+Each resource has one trace sampling rate in each environment, the percent of new traces Loco keeps. It defaults to 100. Set it with `observability.traceSampling` in `loco.yaml`, or, for a service deployed from the dashboard, in the **Trace sampling** field of the resource's **Observability** settings. Saving the field redeploys the service. For a service deployed from `loco.yaml`, or with `loco deploy` without a file, the settings show the rate read-only.
 
 ```yaml
 services:

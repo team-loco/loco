@@ -49,3 +49,10 @@ loco deploy --name web --port 8080 --yes
 ```
 
 The CLI uses the default region and resources. Without `--port` the service runs as a worker and takes no traffic; with `--port` it also gets a hostname under an app domain. In a terminal it asks for the service name; without a terminal it uses the directory name unless `--name` is set. Use `--private` to omit a public hostname, or `--image` to deploy a public image. A directory that has a `loco.yaml` deploys this way with `--no-file <name>`, which neither reads nor changes the file and needs a service name. A later deploy from the file plans the deletion of that service when its name matches the file's `partial` and the file does not declare it. To keep service configuration in the repository, write a [`loco.yaml`](../deployment/loco-yaml.md).
+
+Two of these defaults set what the service costs and how much telemetry it sends:
+
+- Replicas: the service runs one replica in its region at all times. The API's [service defaults](../reference/api-environment.md#service-defaults) set `replicas.min` and `replicas.max` to 1, and `replicas.min` cannot be lower than 1, so a service never scales to zero.
+- Tracing: Loco keeps 100 percent of traces. The gateway traces every public request at the service's [trace sampling](../operations/applications.md#trace-sampling) rate, which defaults to 100, and [`injectOtel`](../deployment/loco-yaml.md#observability), on by default, points an instrumented application's OpenTelemetry SDK at Loco with the same rate.
+
+The dashboard shows a service deployed this way read-only. To change either setting, run `loco infra init --name web` to write a `loco.yaml` whose `partial` is the service's name, add the service's `port` and `domains`, set `replicas` or `observability.traceSampling` and `observability.injectOtel`, and deploy from the file. `loco deploy --no-file web` deploys the defaults again.
