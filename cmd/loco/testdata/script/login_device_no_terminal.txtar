@@ -4,7 +4,7 @@ fakeapi device-login approved
 exec loco login --device
 stdout '^Open https://loco\.test/device\?code=ABCD-EFGH to approve this sign-in,$'
 stdout '^or open https://loco\.test/device and enter the code ABCD-EFGH$'
-stdout '^The code expires at \d{1,2}:\d\d[AP]M\.$'
+stdout '^The code expires in 1 minute\.$'
 stdout '^Waiting for approval\.\.\.$'
 stdout 'Authentication successful!'
 stdout 'Organization: acme'

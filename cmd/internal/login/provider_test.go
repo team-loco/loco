@@ -238,3 +238,18 @@ func TestTimeLeft(t *testing.T) {
 		}
 	}
 }
+
+func TestDurationWords(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[time.Duration]string{
+		10 * time.Minute: "10 minutes",
+		60 * time.Second: "1 minute",
+		90 * time.Second: "2 minutes",
+		time.Second:      "1 second",
+		30 * time.Second: "30 seconds",
+	} {
+		if got := durationWords(in); got != want {
+			t.Errorf("durationWords(%s) = %q, want %q", in, got, want)
+		}
+	}
+}

@@ -10,7 +10,7 @@ loco login
 
 The default API host is `https://api.loco.build`; the default dashboard is `https://loco.build`. Follow the sign-in instructions printed by the installed CLI. For noninteractive deployments, configure a [scoped API token in CI](../operations/access.md#deploy-from-ci-with-an-api-token).
 
-With `loco login --device`, the CLI prints a link that opens the approval page with the code filled in, and the page's address with the code to type into it. The code expires 10 minutes after the CLI starts the sign-in; the CLI shows the time left, or the clock time without a terminal, and stops when it runs out. In terminals that support OSC 52 it also copies the code to the clipboard.
+With `loco login --device`, the CLI prints a link that opens the approval page with the code filled in, and the page's address with the code to type into it. The code expires 10 minutes after the CLI starts the sign-in; the CLI shows the time left and stops when it runs out. In terminals that support OSC 52 it also copies the code to the clipboard.
 
 An account that belongs to no organization gets one on its first sign-in from the CLI or the dashboard, named after the account (`Ada's Org`, or `ada@example.com's Org` without a profile name), with a `default` workspace.
 
