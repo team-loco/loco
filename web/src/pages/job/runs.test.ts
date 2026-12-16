@@ -60,8 +60,8 @@ describe("runLogQuery", () => {
 });
 
 describe("logWindow", () => {
-	test("covers a finished run from a minute before its start to two minutes after its end", () => {
-		expect(logWindow(10 * 60_000, 20 * 60_000, 99 * 60_000)).toEqual({ from: 9 * 60_000, to: 22 * 60_000 });
+	test("covers a finished run from a minute before its start to a minute after its end", () => {
+		expect(logWindow(10 * 60_000, 20 * 60_000, 99 * 60_000)).toEqual({ from: 9 * 60_000, to: 21 * 60_000 });
 	});
 
 	test("ends now for a run still going and starts a minute before now for one not started", () => {

@@ -88,11 +88,11 @@ export function triggerLabel(run: JobRun): string {
 
 const LOG_MARGIN_MS = 60_000;
 
-/** The time to read logs over: a minute before the start to two minutes after the end, or now while running. */
+/** The time to read logs over: a minute before the start to a minute after the end, or now while running. */
 export function logWindow(startedMs: number | undefined, finishedMs: number | undefined, nowMs: number) {
 	return {
 		from: (startedMs ?? nowMs) - LOG_MARGIN_MS,
-		to: finishedMs === undefined ? nowMs : finishedMs + LOG_MARGIN_MS * 2,
+		to: finishedMs === undefined ? nowMs : finishedMs + LOG_MARGIN_MS,
 	};
 }
 
