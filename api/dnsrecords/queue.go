@@ -34,17 +34,21 @@ var insertOpts = river.InsertOpts{
 // for nothing.
 type Queue struct {
 	jobs *river.Client[pgx.Tx]
+	opts river.InsertOpts
 }
 
-func NewQueue(jobs *river.Client[pgx.Tx]) *Queue {
-	return &Queue{jobs: jobs}
+// NewQueue queues the runs in queue, the one the periodic runs use.
+func NewQueue(jobs *river.Client[pgx.Tx], queue string) *Queue {
+	opts := insertOpts
+	opts.Queue = queue
+	return &Queue{jobs: jobs, opts: opts}
 }
 
 func (q *Queue) Enqueue(ctx context.Context) error {
 	if q == nil {
 		return nil
 	}
-	if _, err := q.jobs.Insert(ctx, Args{}, &insertOpts); err != nil {
+	if _, err := q.jobs.Insert(ctx, Args{}, &q.opts); err != nil {
 		return fmt.Errorf("queue a DNS records run: %w", err)
 	}
 	return nil

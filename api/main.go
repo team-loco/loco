@@ -539,7 +539,7 @@ func newDeps(
 
 	var dnsQueue *dnsrecords.Queue
 	if dnsPublisher != nil {
-		dnsQueue = dnsrecords.NewQueue(jobs)
+		dnsQueue = dnsrecords.NewQueue(jobs, periodicQueue)
 	}
 	var builds service.GitHubBuilds
 	if gitHubBuilds {
