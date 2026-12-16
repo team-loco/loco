@@ -23,6 +23,13 @@ loco deploy --name web --port 8080 --env production --yes
 
 Use `--region`, `--domain`, `--dockerfile`, or `--context` when needed. `--private` omits the public hostname; `--image` deploys a public image without a source build. `--no-file <name>` ignores a `loco.yaml` in the directory. Check `loco deploy --help` for the installed release's flags.
 
+Tell the user about two defaults that set cost and telemetry volume:
+
+- Every service runs at least one replica in each region at all times; Loco has no scale to zero. The [service defaults](https://docs.loco.build/reference/api-environment/#service-defaults) set `replicas.min` and `replicas.max` to 1, and `replicas.min` cannot be lower than 1.
+- Loco keeps 100 percent of traces. The gateway traces every public request at the service's [trace sampling](https://docs.loco.build/operations/applications/#trace-sampling) rate, 100 by default, and [`injectOtel`](https://docs.loco.build/deployment/loco-yaml/#observability), on by default, sets an instrumented application's OpenTelemetry SDK to the same rate.
+
+To change them, set `replicas` per region and `observability.traceSampling` (0 to 100) or `observability.injectOtel: false` in `loco.yaml`. For a service first deployed without a file, `loco infra init --name <service>` writes a file whose `partial` takes over that service; add its `port` and `domains` before deploying.
+
 ## Configuration in the repository
 
 For multiple services, create `loco.yaml` even when none exists. Run `loco infra init --name <service>` to create a starter file, then define each service under `services` with its own `context`, `dockerfile` or `image`, `port`, and regions as needed. The hosted JSON Schema is [https://loco.build/schemas/loco.v1.json](https://loco.build/schemas/loco.v1.json); `loco infra init` writes its URL into the file for editor validation. Follow the [loco.yaml reference](https://docs.loco.build/deployment/loco-yaml/) for the fields and environment overrides. Run `loco infra validate`, `loco infra plan`, and `loco deploy`. If `loco.yaml` already exists, update it and deploy from the directory that holds it.
