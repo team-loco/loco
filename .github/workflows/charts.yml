@@ -32,6 +32,10 @@ jobs:
         if: github.event_name == 'pull_request'
 
       - uses: ./.github/actions/setup-tools
+        with:
+          dockerhub-login: true
+          dockerhub-username: ${{ vars.DOCKERHUB_USERNAME }}
+          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Lint the charts changed since the comparison base, or every chart for a release, with ct
         env:
           BASE: ${{ steps.base.outputs.sha || github.event.before }}
