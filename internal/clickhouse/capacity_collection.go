@@ -136,8 +136,8 @@ func (c *Client) CapacityConsumers(
 			return CapacityConsumerPage{}, errors.New("invalid consumer sort")
 		}
 		if q.Sort == "name" && len(q.NameIDs) > 0 {
-			column = "transform(id,(SELECT groupArray(Id) FROM capacity_resource_names)," +
-				"(SELECT groupArray(Name) FROM capacity_resource_names),id)"
+			column = "transform(id,(SELECT groupArray(Id) FROM (SELECT Id FROM capacity_resource_names ORDER BY Id))," +
+				"(SELECT groupArray(Name) FROM (SELECT Id,Name FROM capacity_resource_names ORDER BY Id)),id)"
 			if cohorts, err = withCapacityIDs(cohorts, "capacity_resource_names", q.NameIDs, q.Names); err != nil {
 				return CapacityConsumerPage{}, err
 			}
