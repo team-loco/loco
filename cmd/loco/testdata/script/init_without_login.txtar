@@ -1,0 +1,15 @@
+# init reads the API's service defaults and the default region without a login.
+exec loco infra init --name my-app
+stdout 'Created .*loco.yaml'
+fakeapi called GetConfig
+cmp loco.yaml want.yaml
+
+-- want.yaml --
+# yaml-language-server: $schema=https://loco.test/schemas/loco.v1.json
+version: 1
+partial: my-app
+
+services:
+  my-app:
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 2 } }
