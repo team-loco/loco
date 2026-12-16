@@ -71,18 +71,18 @@ export function accountSettingsPath(orgId: string | null, workspaceId: string | 
 	return orgId !== null && workspaceId !== null ? settingsPath(orgId, workspaceId, "personal") : PROFILE_PATH;
 }
 
-const serializeResourceLink = createSerializer({ tab: parseAsString, env: parseAsString });
+const serializeResourceLink = createSerializer({ tab: parseAsString, env: parseAsString, browse: parseAsString });
 
 export function resourcePath(
 	orgId: string,
 	workspaceId: string,
 	resourceId: string,
-	link: { tab?: string; env?: string | null } = {},
+	link: { tab?: string; env?: string | null; browse?: string } = {},
 ): string {
 	return serializeResourceLink(workspacePath(orgId, workspaceId, `resource/${resourceId}`), link);
 }
 
-const RESOURCE_SCOPED_PARAMS = ["run", "runPage", "builds"];
+const RESOURCE_SCOPED_PARAMS = ["run", "runPage", "builds", "browse", "path", "obj"];
 
 /** Where another resource of the same workspace opens while its sibling's page stays: the same sub-path, query and hash, less the parameters that name the old resource's runs and builds. */
 export function switchResourcePath(
@@ -131,6 +131,16 @@ export const NEW_REPOSITORY = "repository";
 
 export function newJobPath(orgId: string, workspaceId: string, params: string | Record<string, string> = {}): string {
 	return `${resourcesPath(orgId, workspaceId)}${serializeNewResource(new URLSearchParams(params), { [NEW_RESOURCE_PARAM]: NEW_JOB })}`;
+}
+
+export const NEW_BUCKET = "bucket";
+
+export function newBucketPath(
+	orgId: string,
+	workspaceId: string,
+	params: string | Record<string, string> = {},
+): string {
+	return `${resourcesPath(orgId, workspaceId)}${serializeNewResource(new URLSearchParams(params), { [NEW_RESOURCE_PARAM]: NEW_BUCKET })}`;
 }
 
 export function draftSearch(search: string | URLSearchParams, draftId: string): string {

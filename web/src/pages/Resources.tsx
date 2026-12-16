@@ -17,13 +17,24 @@ import { useMyScopes } from "@/hooks/useMyScopes";
 import { useOrgLimits } from "@/hooks/useOrgLimits";
 import { listFailure, useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
 import { limitReason, limitUsage } from "@/lib/limits";
-import { DRAFT_PARAM, NEW_JOB, NEW_REPOSITORY, NEW_RESOURCE_PARAM, newJobPath, newResourcePath } from "@/lib/routes";
+import {
+	DRAFT_PARAM,
+	NEW_BUCKET,
+	NEW_JOB,
+	NEW_REPOSITORY,
+	NEW_RESOURCE_PARAM,
+	newBucketPath,
+	newJobPath,
+	newResourcePath,
+} from "@/lib/routes";
 import { NewResourceMenu } from "@/pages/resources/NewResourceMenu";
+import { NewBucket } from "@/pages/resources/NewBucket";
 import { NewJob } from "@/pages/resources/NewJob";
 import { DraftSheet, NewService } from "@/pages/resources/NewService";
 import { EmptyWorkspace } from "@/pages/dashboard/EmptyWorkspace";
 import { ResourcesTable } from "@/pages/resources/ResourcesTable";
 
+const TYPED_KINDS = new Set([NEW_JOB, NEW_BUCKET]);
 const TOTAL_POLL_MS = 15_000;
 const SKELETON_ROWS = 6;
 const RESOURCES_PARAMS = {
@@ -68,10 +79,12 @@ export function Resources() {
 				);
 	const createBlocked = limitReason(usage);
 	const total = (counted.data?.workspace?.resourceCount ?? 0) + drafts.length;
-	const { [DRAFT_PARAM]: draftId } = params;
+	const { [DRAFT_PARAM]: draftId, [NEW_RESOURCE_PARAM]: newKind } = params;
+	const newService = newKind !== null && !TYPED_KINDS.has(newKind);
 	const envParam = active === undefined ? {} : { env: active.slug };
 	const serviceHref = newResourcePath(orgId, workspaceId, envParam);
 	const jobHref = newJobPath(orgId, workspaceId, envParam);
+	const bucketHref = newBucketPath(orgId, workspaceId, envParam);
 
 	const body = (() => {
 		if (failure !== null) {
@@ -113,13 +126,18 @@ export function Resources() {
 				actions={
 					<div className="flex items-center gap-2.5">
 						<LimitedAction reason={createBlocked}>
-							<NewResourceMenu serviceHref={serviceHref} jobHref={jobHref} disabled={createBlocked !== null} />
+							<NewResourceMenu
+								serviceHref={serviceHref}
+								jobHref={jobHref}
+								bucketHref={bucketHref}
+								disabled={createBlocked !== null}
+							/>
 						</LimitedAction>
 					</div>
 				}
 			/>
 			{body}
-			{params[NEW_RESOURCE_PARAM] === NEW_JOB && (
+			{newKind === NEW_JOB && (
 				<NewJob
 					loading={envsLoading}
 					orgId={orgId}
@@ -130,7 +148,21 @@ export function Resources() {
 					}}
 				/>
 			)}
-			{params[NEW_RESOURCE_PARAM] !== null && params[NEW_RESOURCE_PARAM] !== NEW_JOB && (
+			{newKind === NEW_BUCKET && (
+				<NewBucket
+					loading={envsLoading}
+					orgId={orgId}
+					workspaceId={workspaceId}
+					env={active}
+					onClose={() => {
+						void setParams({ [NEW_RESOURCE_PARAM]: null });
+					}}
+					onCreated={(id) => {
+						void setParams({ [NEW_RESOURCE_PARAM]: null, [DRAFT_PARAM]: id });
+					}}
+				/>
+			)}
+			{newService && (
 				<NewService
 					key={workspaceId}
 					loading={envsLoading}

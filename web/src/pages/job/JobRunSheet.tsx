@@ -7,6 +7,7 @@ import { type JobRun, type JobRunAttempt, JobRunOutcome } from "@gen/loco/deploy
 import { getJobRun } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
 import { Button } from "@/components/design/Button";
+import { DetailFact } from "@/components/design/DetailFact";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/components/design/Sheet";
 import { Skeleton } from "@/components/design/Skeleton";
@@ -35,15 +36,6 @@ import {
 
 const ACTIVE_RUN_POLL_MS = 5_000;
 const LOG_LINES = 200;
-
-function Fact({ term, children }: { term: string; children: React.ReactNode }) {
-	return (
-		<div className="grid grid-cols-[110px_minmax(0,1fr)] items-baseline gap-x-4 py-1.5">
-			<dt className="text-fg3">{term}</dt>
-			<dd className="m-0 min-w-0 [overflow-wrap:anywhere]">{children}</dd>
-		</div>
-	);
-}
 
 function AttemptLogs({
 	workspaceId,
@@ -153,8 +145,8 @@ function RunBody({
 			<dl className="m-0 shrink-0 text-[13px]">
 				{run.outcome === JobRunOutcome.MISSED ? (
 					<>
-						<Fact term="Scheduled">{when(run.scheduledAt)}</Fact>
-						<Fact term="Missed because">
+						<DetailFact term="Scheduled">{when(run.scheduledAt)}</DetailFact>
+						<DetailFact term="Missed because">
 							{missedReasonLabel(run.missedReason)}
 							{run.blockedByRunId !== "" && (
 								<>
@@ -169,26 +161,30 @@ function RunBody({
 									</Button>
 								</>
 							)}
-						</Fact>
+						</DetailFact>
 					</>
 				) : (
 					<>
-						<Fact term="Trigger">{triggerLabel(run)}</Fact>
-						<Fact term="Started">
+						<DetailFact term="Trigger">{triggerLabel(run)}</DetailFact>
+						<DetailFact term="Started">
 							{started === undefined
 								? "—"
 								: `${weekdayDateTime(started, pref)} (${timeZone === "" ? "UTC" : timeZone})`}
-						</Fact>
-						<Fact term="Finished">{finishedMs === undefined ? "—" : weekdayDateTime(finishedMs, pref)}</Fact>
-						<Fact term="Duration">{duration === undefined ? "—" : formatDuration(duration, { seconds: true })}</Fact>
+						</DetailFact>
+						<DetailFact term="Finished">
+							{finishedMs === undefined ? "—" : weekdayDateTime(finishedMs, pref)}
+						</DetailFact>
+						<DetailFact term="Duration">
+							{duration === undefined ? "—" : formatDuration(duration, { seconds: true })}
+						</DetailFact>
 					</>
 				)}
-				<Fact term="Region">
+				<DetailFact term="Region">
 					<span className="font-mono text-[12.5px]">{run.region}</span>
-				</Fact>
-				<Fact term="Image">
+				</DetailFact>
+				<DetailFact term="Image">
 					<ImageRef image={image} />
-				</Fact>
+				</DetailFact>
 			</dl>
 			{isActiveOutcome(run.outcome) && (
 				<Button

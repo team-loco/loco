@@ -27,7 +27,7 @@ const views = {
 	},
 	dashboard: {
 		route: `${base}?env=production`,
-		table: "Resources",
+		table: "Services",
 		ready: longName,
 		keyboard: "Replicas",
 		drag: "CPU",

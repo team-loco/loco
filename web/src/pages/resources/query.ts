@@ -1,6 +1,7 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { skipToken, useQuery as useConnectQuery } from "@connectrpc/connect-query";
 import { keepPreviousData } from "@tanstack/react-query";
+import { useState } from "react";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import {
 	ResourceOrder,
@@ -12,7 +13,7 @@ import {
 import { useTokenPage } from "@/hooks/useTokenPage";
 import { resourcesPollMs } from "@/hooks/useWorkspaceDeployments";
 import { tokenPager } from "@/lib/paging";
-import type { Draft } from "@/lib/drafts";
+import { draftSearchFields, type Draft } from "@/lib/drafts";
 import type { Sort } from "@/lib/sort-parser";
 
 import { ALL, DRAFT, NOT_DEPLOYED, STATUS_FILTERS } from "./table";
@@ -51,24 +52,19 @@ export interface DraftFilter {
 	type?: string;
 }
 
-/** The drafts a filter shows: drafts are services with no status, matched by name, image and regions. */
+/** The drafts a filter shows: a draft is a service or a bucket with no status, matched by name, image and regions. */
 export function shownDrafts<T extends { draft: Draft }>(
 	drafts: readonly T[],
 	filter: DraftFilter,
 	regions: (draft: T) => readonly string[] = () => [],
 ): T[] {
 	if (filter.status !== ALL && filter.status !== DRAFT) return [];
-	if (filter.type !== undefined && filter.type !== ALL && filter.type !== "service") return [];
 	const q = filter.query.trim().toLowerCase();
 	return drafts.filter((d) => {
+		if (filter.type !== undefined && filter.type !== ALL && filter.type !== d.draft.type) return false;
 		const names = regions(d);
 		if (filter.region !== ALL && !names.includes(filter.region)) return false;
-		return (
-			q === "" ||
-			[d.draft.name, d.draft.image, d.draft.edits.source?.repository ?? "", ...names].some((f) =>
-				f.toLowerCase().includes(q),
-			)
-		);
+		return q === "" || [d.draft.name, ...draftSearchFields(d.draft), ...names].some((f) => f.toLowerCase().includes(q));
 	});
 }
 
@@ -90,14 +86,26 @@ export function resourcesOrder(sort: Sort<string>, activeId: string | undefined)
 	};
 }
 
-/**
- * A polled page of resources with its total and pager. allRegionsInput is the request the All regions
- * count answers, undefined when the total answers it. A Draft-only list has no next page.
- */
-export function useResourcePage(
+const FACETS_REFRESH_MS = 60_000;
+
+/** The total, facets and All regions count of a set of filters; allRegionsInput is undefined when the total answers the latter. */
+export function useResourceFacets(countInput: ResourcesInput, allRegionsInput: ResourcesInput | undefined) {
+	const counted = useConnectQuery(
+		listWorkspaceResources,
+		{ ...countInput, pageSize: 1, includeTotalCount: true, includeFacets: true },
+		{ placeholderData: keepPreviousData, staleTime: Infinity, refetchInterval: FACETS_REFRESH_MS },
+	);
+	const regionsTotal = useConnectQuery(
+		listWorkspaceResources,
+		allRegionsInput === undefined ? skipToken : { ...allRegionsInput, pageSize: 1, includeTotalCount: true },
+	).data?.totalCount;
+	const total = counted.data?.totalCount;
+	return { total, facets: counted.data?.facets, allRegions: allRegionsInput === undefined ? total : regionsTotal };
+}
+
+/** A polled page of resources with its pager. A Draft-only list has no next page. */
+export function useResourceList(
 	input: ResourcesInput,
-	countInput: ResourcesInput,
-	allRegionsInput: ResourcesInput | undefined,
 	tokens: readonly string[],
 	onTokens: (tokens: string[] | null) => void,
 	draftsOnly: boolean,
@@ -107,17 +115,52 @@ export function useResourcePage(
 		input,
 		tokens,
 		{ placeholderData: keepPreviousData, refetchInterval: (q) => resourcesPollMs(q.state.data?.resources) },
-		countInput,
+		null,
 		() => {
 			onTokens(null);
 		},
 	);
-	const regionsTotal = useConnectQuery(
-		listWorkspaceResources,
-		allRegionsInput === undefined ? skipToken : { ...allRegionsInput, pageSize: 1, includeTotalCount: true },
-	).data?.totalCount;
 	const pager = tokenPager(tokens, draftsOnly ? "" : listed.nextPageToken, (page) => {
 		if (!listed.query.isPlaceholderData) onTokens(page);
 	});
-	return { listed, pager, allRegions: allRegionsInput === undefined ? listed.total : regionsTotal };
+	return { listed, pager };
+}
+
+export type ResourceGroup = ReturnType<typeof useResourceGroup>;
+
+/**
+ * One type's page of resources with that type's own total and its own pager, polled like the resources list; nothing while not wanted.
+ * The page and page size belong to the group, which goes back to the first page when `input` changes.
+ */
+export function useResourceGroup(input: ResourcesInput, wanted: boolean, defaultSize: number) {
+	const resetKey = JSON.stringify(input);
+	const [paging, setPaging] = useState({ key: resetKey, tokens: [] as string[], size: defaultSize });
+	// A changed key drops the stored page, so coming back to an earlier filter opens its first page.
+	if (paging.key !== resetKey) setPaging({ key: resetKey, tokens: [], size: paging.size });
+	const { tokens, size } = paging.key === resetKey ? paging : { tokens: [] as string[], size: paging.size };
+	const query = useConnectQuery(
+		listWorkspaceResources,
+		wanted ? { ...input, pageSize: size, pageToken: tokens.at(-1) ?? "", includeTotalCount: true } : skipToken,
+		{
+			placeholderData: keepPreviousData,
+			refetchInterval: (q) => resourcesPollMs(q.state.data?.resources),
+		},
+	);
+	const settled = query.isSuccess && !query.isPlaceholderData;
+	const emptyLaterPage = settled && tokens.length > 0 && query.data.resources.length === 0;
+	// Deleting a later page's last row leaves its token past the end, so the group steps back to the page before.
+	if (emptyLaterPage) setPaging({ key: resetKey, tokens: tokens.slice(0, -1), size });
+	const pager = tokenPager(tokens, query.data?.nextPageToken ?? "", (next) => {
+		if (!query.isPlaceholderData) setPaging({ key: resetKey, tokens: next ?? [], size });
+	});
+	return {
+		query,
+		resources: query.data?.resources ?? [],
+		total: query.data?.totalCount,
+		pager,
+		size,
+		setSize: (next: number) => {
+			setPaging({ key: resetKey, tokens: [], size: next });
+		},
+	};
 }

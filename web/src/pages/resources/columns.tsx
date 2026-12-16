@@ -38,8 +38,8 @@ function deployedMs(row: ListRow): number {
 	return Math.max(0, ...[...row.cells.values()].map((cell) => cell.deployedMs));
 }
 
-/** The columns of the resources table; status, version and replicas are the selected environment's. */
-export function resourceColumns(): DataColumn<ListRow>[] {
+/** The columns of the resources table, whose first column is headed `nameHeader`; status, version and replicas are the selected environment's. */
+export function resourceColumns(nameHeader = "Resource"): DataColumn<ListRow>[] {
 	return [
 		{
 			id: "status",
@@ -53,7 +53,7 @@ export function resourceColumns(): DataColumn<ListRow>[] {
 		},
 		{
 			id: "name",
-			header: "Resource",
+			header: nameHeader,
 			size: 220,
 			minSize: 160,
 			maxSize: 360,

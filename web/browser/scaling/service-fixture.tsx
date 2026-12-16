@@ -16,7 +16,7 @@ import { EnvironmentSchema, EnvironmentService } from "@gen/loco/environment/v1/
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { ResourceSchema, ResourceService, ResourceType, RegionAvailability } from "@gen/loco/resource/v1/resource_pb";
-import { draftsKey, type Draft } from "@/lib/drafts";
+import { draftsKey, type DraftEdits, type ServiceDraft } from "@/lib/drafts";
 import { renderApp } from "../fixture";
 import { dashboardApi } from "../dashboard/dashboard-fixture";
 import { AppRoutes } from "@/App";
@@ -66,8 +66,8 @@ export const regionInventory = [
 	{ region: EAST, availability: RegionAvailability.AVAILABLE, healthStatus: "degraded" },
 	{ region: OFFLINE, availability: RegionAvailability.OFFLINE, healthStatus: "unhealthy" },
 ];
-export function draft(edits: Draft["edits"] = {}): Draft {
-	return { id: "draft-1", image: IMAGE, name: "shop", slug: "shop", createdMs: 0, edits };
+export function draft(edits: DraftEdits = {}): ServiceDraft {
+	return { type: "service", id: "draft-1", image: IMAGE, name: "shop", slug: "shop", createdMs: 0, edits };
 }
 
 /** Synthetic responses, including rollout snapshots; they do not prove backend persistence. */
@@ -192,7 +192,7 @@ export function serviceFixture() {
 }
 export async function renderService(
 	fixture = serviceFixture(),
-	saved?: Draft,
+	saved?: ServiceDraft,
 	route = `${base}/resources?env=production&new=1`,
 ) {
 	if (saved !== undefined) {
