@@ -5,13 +5,12 @@ import { useEffect } from "react";
 
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 
-const COUNT_REFRESH_MS = 60_000;
-
 /**
  * Loads the page the last of tokens names, or the first page when there are none. The total comes
- * from its own one-row request per set of filters, which stays cached while the list is shown, so
- * paging never counts again; a list that polls refreshes its total once a minute, not on every poll.
- * countInput, input by default, is the request the total and any counts beside it answer.
+ * from a one-row request per set of filters, which paging reuses and which refreshes when the list
+ * mounts. A list that polls counts in each of its own requests instead, so its total and rows match.
+ * countInput, input by default, is the request the total and any counts beside it answer; a polled
+ * list counts its own request, so its countInput may differ from input only in page fields.
  * Pass null when another response already supplies the total.
  * onInvalidTokens, when given, runs while the API rejects tokens, such as an old link's, to go back
  * to the first page; until then the rejection is no error. A request with params, such as an
@@ -25,7 +24,14 @@ export function useTokenPage<M extends DescMethodUnary>(
 	countInput: MessageInitShape<M["input"]> | null = input,
 	onInvalidTokens?: () => void,
 ) {
-	const query = useQuery<M["input"], M["output"]>(schema, withPage(input, { pageToken: tokens.at(-1) ?? "" }), options);
+	const polls = Boolean(options?.refetchInterval);
+	const countsWithRows = countInput !== null && polls;
+	const countsAlone = countInput !== null && !polls;
+	const query = useQuery<M["input"], M["output"]>(
+		schema,
+		withPage(input, { pageToken: tokens.at(-1) ?? "", ...(countsWithRows ? { includeTotalCount: true } : {}) }),
+		options,
+	);
 	const invalid =
 		onInvalidTokens !== undefined &&
 		tokens.length > 0 &&
@@ -39,21 +45,21 @@ export function useTokenPage<M extends DescMethodUnary>(
 		schema,
 		withPage(countInput ?? input, { pageSize: 1, pageToken: "", includeTotalCount: true }),
 		{
-			enabled: countInput !== null && (options?.enabled ?? true),
+			enabled: countsAlone && (options?.enabled ?? true),
 			...(options?.placeholderData === undefined ? {} : { placeholderData: options.placeholderData }),
-			staleTime: Infinity,
-			refetchInterval: options?.refetchInterval ? COUNT_REFRESH_MS : false,
+			...(options?.staleTime === undefined ? {} : { staleTime: options.staleTime }),
 		},
 	);
+	const counts = countsWithRows ? query.data : counted.data;
 	return {
 		query,
 		error: invalid ? null : query.error,
 		/** Whether the list waits for onInvalidTokens to take it to the first page. */
 		resetting: invalid,
 		nextPageToken: (query.data as { nextPageToken: string } | undefined)?.nextPageToken ?? "",
-		total: (counted.data as { totalCount: number } | undefined)?.totalCount,
+		total: (counts as { totalCount: number } | undefined)?.totalCount,
 		/** The response that carried the total, for lists that return more counts beside it. */
-		counts: counted.data,
+		counts,
 	};
 }
 
