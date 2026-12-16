@@ -585,10 +585,6 @@
       "properties": {
         "enabled": {
           "type": "boolean"
-        },
-        "interval": {
-          "type": "string",
-          "pattern": "^([0-9]+(ns|us|µs|ms|s|m|h))+$"
         }
       },
       "additionalProperties": false

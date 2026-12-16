@@ -143,7 +143,7 @@ func TestBuildsQueuedOnAClusterThatDisabledBuildsFail(t *testing.T) {
 func TestRegisterAndHeartbeatRecordTheClusterRoleAndObjectStore(t *testing.T) {
 	t.Parallel()
 	f := newBuildFixture(t)
-	server := NewAgentServer(f.pool, f.queries, nil, f.bucket, nil, testHeartbeatInterval, testAgentConfig(), nil)
+	server := NewAgentServer(f.pool, f.queries, nil, f.bucket, nil, testHeartbeatInterval, testAgentConfig())
 	rpcServer := connect.NewServer()
 	agentv1connect.RegisterAgentServiceHandler(rpcServer, server)
 	transport := connectinprocess.New(rpcServer)

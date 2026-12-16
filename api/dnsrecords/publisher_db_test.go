@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/team-loco/loco/api/db/dbtest"
+	genDb "github.com/team-loco/loco/api/gen/db"
 )
 
 func TestRunPublishesTheRecordsOfTheClustersThatServeApps(t *testing.T) {
@@ -39,7 +40,7 @@ VALUES ($1, $2, 'kubernetes', true, false, $3::cluster_role, ARRAY['apps.test'],
 	insert("eeeee", testOtherRegion, "all", true, []string{"203.0.113.5"}, false)
 
 	kube := fakeClient()
-	if err := NewPublisher(pool, kube, testNamespace).Run(t.Context()); err != nil {
+	if err := NewPublisher(genDb.New(pool), kube, testNamespace).Run(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{testAppsObject, testBucketObject, "wildcard.s3.us-nj-1.apps.test"}

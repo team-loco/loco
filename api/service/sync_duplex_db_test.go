@@ -62,7 +62,7 @@ FROM generate_series(1, $4::int) n`, f.resourceID, f.clusterID, f.requestedBy, b
 		cancel()
 		<-notifierDone
 	}()
-	handler := NewAgentServer(f.pool, f.queries, notifier, bucket, nil, testHeartbeatInterval, testAgentConfig(), nil)
+	handler := NewAgentServer(f.pool, f.queries, notifier, bucket, nil, testHeartbeatInterval, testAgentConfig())
 	rpc := connect.NewServer()
 	agentv1connect.RegisterAgentServiceHandler(rpc, handler)
 	mux := http.NewServeMux()

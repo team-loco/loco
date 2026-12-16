@@ -376,7 +376,7 @@ func TestAVariableRemovedFromTheFileLeavesTheNextDeploymentButItsSecretStaysStor
 	if !slices.ContainsFunc(rows, func(row genDb.ListSecretsRow) bool { return row.Name == stripeName }) {
 		t.Fatalf("stored secrets = %v, want %s kept", rows, stripeName)
 	}
-	server := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, testAgentConfig(), nil)
+	server := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, testAgentConfig())
 	sent := f.sendPending(t, server)
 	if len(sent) != 1 {
 		t.Fatalf("sent %d messages, want 1", len(sent))

@@ -6,21 +6,16 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
-	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/attribute"
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/validation"
-	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/pkg/advisorylock"
 	"github.com/team-loco/loco/api/pkg/tracing"
 	"github.com/team-loco/loco/internal/tracespan"
 )
@@ -46,7 +41,6 @@ var errInvalidNamespace = errors.New("must be a Kubernetes namespace name")
 // Config turns publishing on with the namespace the DNSEndpoint objects go in; an empty namespace turns it off.
 type Config struct {
 	Namespace string
-	Interval  time.Duration
 }
 
 // Enabled reports whether the API publishes DNS records.
@@ -64,47 +58,19 @@ func (c Config) Validate() error {
 
 // Publisher keeps one DNSEndpoint object per record name in a namespace, matching the records the clusters need.
 type Publisher struct {
-	db        *pgxpool.Pool
+	queries   genDb.Querier
 	client    client.Client
 	namespace string
 }
 
-// NewClient returns a Kubernetes client for the DNSEndpoint objects.
-func NewClient(config *rest.Config) (client.Client, error) {
-	kube, err := client.New(config, client.Options{})
-	if err != nil {
-		return nil, fmt.Errorf("create the DNS records client: %w", err)
-	}
-	return kube, nil
+func NewPublisher(queries genDb.Querier, kube client.Client, namespace string) *Publisher {
+	return &Publisher{queries: queries, client: kube, namespace: namespace}
 }
 
-func NewPublisher(db *pgxpool.Pool, kube client.Client, namespace string) *Publisher {
-	return &Publisher{db: db, client: kube, namespace: namespace}
-}
-
-// Run publishes the records the clusters need now. Runs hold a lock in turn, so each reads the clusters after
-// the run before it finished.
+// Run publishes the records the clusters need now.
 func (p *Publisher) Run(ctx context.Context) error {
 	ctx, span := tracing.Start(ctx, publishSpan)
-	var result published
-	err := pgx.BeginTxFunc(ctx, p.db, pgx.TxOptions{}, func(tx pgx.Tx) error {
-		q := genDb.New(tx)
-		if err := q.LockDNSRecords(ctx, advisorylock.DNSRecords); err != nil {
-			return fmt.Errorf("lock the DNS records: %w", err)
-		}
-		rows, err := q.ListDNSClusters(ctx)
-		if err != nil {
-			return fmt.Errorf("list the clusters for DNS records: %w", err)
-		}
-		clusters := make([]Cluster, 0, len(rows))
-		for _, row := range rows {
-			clusters = append(clusters, Cluster{
-				Region: row.Region, Domains: row.Domains, ObjectStore: row.ObjectStore, Addresses: row.GatewayAddresses,
-			})
-		}
-		result, err = p.publish(ctx, Desired(clusters))
-		return err
-	})
+	result, err := p.run(ctx)
 	span.SetAttributes(
 		attribute.Int(recordsAttr, result.records),
 		attribute.Int(appliedAttr, result.applied),
@@ -112,6 +78,20 @@ func (p *Publisher) Run(ctx context.Context) error {
 	)
 	tracespan.End(span, err)
 	return err
+}
+
+func (p *Publisher) run(ctx context.Context) (published, error) {
+	rows, err := p.queries.ListDNSClusters(ctx)
+	if err != nil {
+		return published{}, fmt.Errorf("list the clusters for DNS records: %w", err)
+	}
+	clusters := make([]Cluster, 0, len(rows))
+	for _, row := range rows {
+		clusters = append(clusters, Cluster{
+			Region: row.Region, Domains: row.Domains, ObjectStore: row.ObjectStore, Addresses: row.GatewayAddresses,
+		})
+	}
+	return p.publish(ctx, Desired(clusters))
 }
 
 type published struct {

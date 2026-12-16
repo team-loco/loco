@@ -48,7 +48,6 @@ tests:
   - it: turns on the API's DNS records in the release namespace with a token to reach Kubernetes
     set:
       dns.enabled: true
-      dns.interval: 5m
     template: templates/api-deployment.yaml
     asserts:
       - equal:
@@ -57,9 +56,6 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: LOCO_DNS_NAMESPACE, value: loco-control-plane}
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content: {name: LOCO_DNS_INTERVAL, value: 5m}
 
   - it: gives the API no DNS settings and no Kubernetes token without dns
     template: templates/api-deployment.yaml

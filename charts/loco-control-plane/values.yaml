@@ -314,9 +314,6 @@ gateway:
 # @schema additionalProperties: false
 dns:
   enabled: false
-  # How often the API writes the records (LOCO_DNS_INTERVAL); a changed worker report writes them sooner.
-  # @schema pattern: ^([0-9]+(ns|us|µs|ms|s|m|h))+$
-  interval: 1m
 
 # @schema additionalProperties: false
 certManager:

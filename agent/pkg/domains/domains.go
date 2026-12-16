@@ -25,10 +25,6 @@ const (
 	certificateCondition = "conditions"
 )
 
-// maxAddresses is the most addresses the control plane accepts in a report (agent.proto's
-// gateway_addresses); a longer list would get the whole heartbeat refused.
-const maxAddresses = 16
-
 // dnsAddressTypes are the Gateway address types a DNS record can point at.
 var dnsAddressTypes = []gatewayv1.AddressType{gatewayv1.IPAddressType, gatewayv1.HostnameAddressType}
 
@@ -108,8 +104,7 @@ func publicAddresses(gateway *gatewayv1.Gateway) []string {
 		addresses = append(addresses, address.Value)
 	}
 	slices.Sort(addresses)
-	addresses = slices.Compact(addresses)
-	return addresses[:min(len(addresses), maxAddresses)]
+	return slices.Compact(addresses)
 }
 
 // certifiedNames returns the DNS names of the ready Certificates, or nil when none are configured.

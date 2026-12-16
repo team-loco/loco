@@ -1,7 +1,6 @@
 package domains
 
 import (
-	"fmt"
 	"maps"
 	"slices"
 	"testing"
@@ -239,20 +238,5 @@ func TestReadReportsNoAddressBeforeTheGatewayHasOne(t *testing.T) {
 	}
 	if len(got.Addresses) != 0 {
 		t.Fatalf("addresses = %v, want none", got.Addresses)
-	}
-}
-
-func TestReadReportsAtMostTheAddressesTheControlPlaneAccepts(t *testing.T) {
-	gateway := gatewayWith(bothListeners(readyListener, readyListener))
-	for i := range maxAddresses + 4 {
-		gateway.Status.Addresses = append(gateway.Status.Addresses,
-			gatewayv1.GatewayStatusAddress{Value: fmt.Sprintf("203.0.113.%d", i+10)})
-	}
-	got, err := reporter(t, nil, gateway).Read(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got.Addresses) != maxAddresses {
-		t.Fatalf("reported %d addresses, want %d", len(got.Addresses), maxAddresses)
 	}
 }

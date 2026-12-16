@@ -477,7 +477,7 @@ func newDeps(
 	}
 	var dnsPublisher *dnsrecords.Publisher
 	if ac.DNS.Enabled() {
-		if dnsPublisher, err = newDNSPublisher(ac.DNS.Namespace, pool); err != nil {
+		if dnsPublisher, err = newDNSPublisher(ac.DNS.Namespace, queries); err != nil {
 			return nil, err
 		}
 	}
@@ -537,10 +537,6 @@ func newDeps(
 		return nil, err
 	}
 
-	var dnsQueue *dnsrecords.Queue
-	if dnsPublisher != nil {
-		dnsQueue = dnsrecords.NewQueue(jobs, periodicQueue)
-	}
 	var builds service.GitHubBuilds
 	if gitHubBuilds {
 		builds = service.GitHubBuilds{App: gitHubApp, Jobs: jobs}
@@ -616,7 +612,6 @@ func newDeps(
 			secretKeyProvider,
 			ac.HeartbeatInterval,
 			ac.Agent,
-			dnsQueue,
 		),
 		ingest: service.NewIngestServer(
 			queries,

@@ -18,7 +18,7 @@ import (
 
 func (f *deployFixture) agentServer() *AgentServer {
 	agentConfig := testAgentConfig()
-	return NewAgentServer(f.pool, f.queries, nil, nil, nil, testHeartbeatInterval, agentConfig, nil)
+	return NewAgentServer(f.pool, f.queries, nil, nil, nil, testHeartbeatInterval, agentConfig)
 }
 
 func applied(placementID uuid.UUID, revision int64) *agentv1.Applied {
@@ -323,7 +323,7 @@ func serveSync(
 	sources SourceBucket,
 	cfg AgentConfig,
 ) agentv1connect.AgentServiceClient {
-	server := NewAgentServer(f.pool, f.queries, notifier, sources, nil, testHeartbeatInterval, cfg, nil)
+	server := NewAgentServer(f.pool, f.queries, notifier, sources, nil, testHeartbeatInterval, cfg)
 	rpcServer := connect.NewServer()
 	agentv1connect.RegisterAgentServiceHandler(rpcServer, server)
 	transport := connectinprocess.New(rpcServer)

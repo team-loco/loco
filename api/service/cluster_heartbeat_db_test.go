@@ -101,49 +101,26 @@ func TestAnUnchangedCapabilityReportDoesNotWaitForADeploy(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
-	changed, reportErr := f.queries.UpdateClusterReport(ctx, genDb.UpdateClusterReportParams{
+	if err := f.queries.UpdateClusterReport(ctx, genDb.UpdateClusterReportParams{
 		HasCapacity: true,
 		ID:          f.clusterID, Generation: generation, Role: genDb.ClusterRoleAll,
 		Domains: []string{}, GatewayAddresses: []string{}, Platforms: []string{testPlatform},
-	})
-	if reportErr != nil {
-		t.Fatalf("an unchanged report while a deploy held the cluster: %v", reportErr)
-	}
-	if changed != 0 {
-		t.Fatalf("an unchanged report changed %d rows, want 0", changed)
+	}); err != nil {
+		t.Fatalf("an unchanged report while a deploy held the cluster: %v", err)
 	}
 }
 
-func TestAHeartbeatStoresTheGatewayAddressesAndCountsOnlyAChange(t *testing.T) {
+func TestAHeartbeatStoresItsGatewayAddressesSortedAndDistinct(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	generation, err := f.queries.GetClusterSyncGeneration(t.Context(), f.clusterID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	report := func(addresses ...string) int64 {
-		t.Helper()
-		changed, err := f.queries.UpdateClusterReport(t.Context(), genDb.UpdateClusterReportParams{
-			HasCapacity: true, ID: f.clusterID, Generation: generation, Role: genDb.ClusterRoleAll,
-			Domains: []string{}, GatewayAddresses: addresses, Platforms: []string{testPlatform},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return changed
-	}
 	heartbeat := healthyHeartbeat()
 	heartbeat.GatewayAddresses = []string{testGatewayHost, "203.0.113.7", testGatewayHost}
 	reportCapabilities(t, f.agentServer(), f.clusterID, heartbeat)
 	if got, want := f.gatewayAddresses(t), []string{"203.0.113.7", testGatewayHost}; !slices.Equal(got, want) {
-		t.Fatalf("stored addresses = %v, want %v sorted and distinct", got, want)
+		t.Fatalf("stored addresses = %v, want %v", got, want)
 	}
-	if changed := report("203.0.113.7", testGatewayHost); changed != 0 {
-		t.Fatalf("the same addresses changed %d rows, want 0", changed)
-	}
-	if changed := report("203.0.113.8"); changed != 1 {
-		t.Fatalf("new addresses changed %d rows, want 1", changed)
-	}
+	heartbeat.GatewayAddresses = []string{"203.0.113.8"}
+	reportCapabilities(t, f.agentServer(), f.clusterID, heartbeat)
 	if got := f.gatewayAddresses(t); !slices.Equal(got, []string{"203.0.113.8"}) {
 		t.Fatalf("stored addresses = %v, want [203.0.113.8]", got)
 	}
@@ -202,12 +179,11 @@ func TestAStaleGenerationDoesNotStoreCapabilities(t *testing.T) {
 	var update sync.WaitGroup
 	t.Cleanup(update.Wait)
 	update.Go(func() {
-		_, err := f.queries.UpdateClusterReport(ctx, genDb.UpdateClusterReportParams{
+		updated <- f.queries.UpdateClusterReport(ctx, genDb.UpdateClusterReportParams{
 			HasCapacity: true,
 			ID:          f.clusterID, Generation: stale, Role: genDb.ClusterRoleBuilds,
 			Domains: []string{}, GatewayAddresses: []string{}, Platforms: []string{testPlatform},
 		})
-		updated <- err
 	})
 	dbtest.WaitForLockWaiters(t, f.pool, 1)
 	if err := tx.Commit(t.Context()); err != nil {

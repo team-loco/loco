@@ -285,7 +285,6 @@ capabilities:
 {{- end }}
 {{- if $.Values.dns.enabled }}
 {{- $_ := set $settings "LOCO_DNS_NAMESPACE" $.Release.Namespace }}
-{{- $_ := set $settings "LOCO_DNS_INTERVAL" $.Values.dns.interval }}
 {{- end }}
 {{- if $.Values.registry.enabled }}
 {{- $_ := set $settings "LOCO_REGISTRY_HOST" (include "loco-control-plane.registryHostname" $) }}

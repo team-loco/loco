@@ -552,7 +552,7 @@ func (q *Queries) ListClusterWorkloads(ctx context.Context, clusterID uuid.UUID)
 
 const listDNSClusters = `-- name: ListDNSClusters :many
 SELECT region, domains, object_store, gateway_addresses FROM clusters
-WHERE removed_at IS NULL AND role IN ('apps', 'all') AND cardinality(gateway_addresses) > 0
+WHERE removed_at IS NULL AND role IN ('apps', 'all')
 ORDER BY created_at, id
 `
 
@@ -716,15 +716,6 @@ func (q *Queries) LockClusterRegistration(ctx context.Context, id uuid.UUID) (Lo
 		&i.AgentPublicKey,
 	)
 	return i, err
-}
-
-const lockDNSRecords = `-- name: LockDNSRecords :exec
-SELECT pg_advisory_xact_lock($1::int, 0)
-`
-
-func (q *Queries) LockDNSRecords(ctx context.Context, class int32) error {
-	_, err := q.db.Exec(ctx, lockDNSRecords, class)
-	return err
 }
 
 const markSilentClusters = `-- name: MarkSilentClusters :many
@@ -955,7 +946,7 @@ func (q *Queries) UpdateClusterLifecycle(ctx context.Context, arg UpdateClusterL
 	return err
 }
 
-const updateClusterReport = `-- name: UpdateClusterReport :execrows
+const updateClusterReport = `-- name: UpdateClusterReport :exec
 UPDATE clusters
 SET role = $1::cluster_role,
     domains = $2::text[],
@@ -982,8 +973,8 @@ type UpdateClusterReportParams struct {
 }
 
 // Matches only a changed report from the current stream; an unchanged one takes no lock on the cluster.
-func (q *Queries) UpdateClusterReport(ctx context.Context, arg UpdateClusterReportParams) (int64, error) {
-	result, err := q.db.Exec(ctx, updateClusterReport,
+func (q *Queries) UpdateClusterReport(ctx context.Context, arg UpdateClusterReportParams) error {
+	_, err := q.db.Exec(ctx, updateClusterReport,
 		arg.Role,
 		arg.Domains,
 		arg.ObjectStore,
@@ -993,8 +984,5 @@ func (q *Queries) UpdateClusterReport(ctx context.Context, arg UpdateClusterRepo
 		arg.ID,
 		arg.Generation,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	return err
 }

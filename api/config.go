@@ -76,8 +76,6 @@ const (
 
 	defaultBucketMaxSizeBytes = 1 << 40
 	defaultBucketLinkTTL      = time.Hour
-	// defaultDNSInterval is how often the DNS records are published when no cluster report asks sooner.
-	defaultDNSInterval = time.Minute
 	// maxBucketLinkTTL is the longest a SigV4 signed link can live.
 	maxBucketLinkTTL = 7 * 24 * time.Hour
 
@@ -695,7 +693,6 @@ func newDNSConfig() dnsrecords.Config {
 	if err := cfg.Validate(); err != nil {
 		panic(fmt.Errorf("LOCO_DNS_NAMESPACE: %w", err))
 	}
-	cfg.Interval = envconfig.PositiveDuration("LOCO_DNS_INTERVAL", defaultDNSInterval)
 	return cfg
 }
 

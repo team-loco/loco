@@ -6,9 +6,9 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	kubeconfig "sigs.k8s.io/controller-runtime/pkg/client/config"
 
 	"github.com/team-loco/loco/api/alerts"
@@ -39,6 +39,8 @@ const (
 	alertsInterval = time.Minute
 	// tokenCleanupInterval is how often expired tokens, cluster assertions and sign-in state are deleted.
 	tokenCleanupInterval = time.Minute
+	// dnsRecordsInterval is how often one replica publishes the workers' DNS records.
+	dnsRecordsInterval = time.Minute
 )
 
 // periodicInsertOpts queues no run of a job while another waits, runs or awaits a retry.
@@ -108,7 +110,7 @@ func (h housekeeping) schedule(workers *river.Workers, ac *APIConfig) []*river.P
 		jobs = append(jobs, every[storeMetricsArgs](workers, storeMetricsInterval, h.stores.Run))
 	}
 	if h.dns != nil {
-		jobs = append(jobs, every[dnsrecords.Args](workers, ac.DNS.Interval, h.dns.Run))
+		jobs = append(jobs, every[dnsRecordsArgs](workers, dnsRecordsInterval, h.dns.Run))
 	}
 	return jobs
 }
@@ -195,19 +197,23 @@ type storeMetricsArgs struct{}
 
 func (storeMetricsArgs) Kind() string { return "store_metrics" }
 
+type dnsRecordsArgs struct{}
+
+func (dnsRecordsArgs) Kind() string { return "dns_records" }
+
 type alertsArgs struct{}
 
 func (alertsArgs) Kind() string { return "installation_alerts" }
 
 // newDNSPublisher returns the publisher of the DNS records into namespace.
-func newDNSPublisher(namespace string, pool *pgxpool.Pool) (*dnsrecords.Publisher, error) {
+func newDNSPublisher(namespace string, queries genDb.Querier) (*dnsrecords.Publisher, error) {
 	restConfig, err := kubeconfig.GetConfig()
 	if err != nil {
 		return nil, fmt.Errorf("load the Kubernetes config for DNS records: %w", err)
 	}
-	kube, err := dnsrecords.NewClient(restConfig)
+	kube, err := client.New(restConfig, client.Options{})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("create the DNS records client: %w", err)
 	}
-	return dnsrecords.NewPublisher(pool, kube, namespace), nil
+	return dnsrecords.NewPublisher(queries, kube, namespace), nil
 }

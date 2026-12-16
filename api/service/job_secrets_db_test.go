@@ -14,7 +14,7 @@ func TestJobSendsTheEnvironmentsCurrentSecretValues(t *testing.T) {
 	t.Parallel()
 	f := newJobFixture(t, testJobSchedule)
 	provider := newTestKeyProvider(t, "k1")
-	server := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, testAgentConfig(), nil)
+	server := NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, testAgentConfig())
 	f.storeSecret(t, provider, databaseURLName, "first")
 	f.deployJob(t, &deploymentv1.JobDeploymentSpec{
 		Build: &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
