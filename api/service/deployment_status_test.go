@@ -69,6 +69,8 @@ func TestNextPlacementStatus(t *testing.T) {
 			&agentv1.PlacementStatus{Available: true, Problem: restartsExhausted}},
 		{"used-up restarts outrank health", genDb.PlacementStatusRunning, genDb.PlacementStatusDegraded,
 			&agentv1.PlacementStatus{Available: true, Healthy: true, Problem: restartsExhausted}},
+		{"restarts used up before it ran", genDb.PlacementStatusDeploying, genDb.PlacementStatusFailed,
+			&agentv1.PlacementStatus{Available: true, Problem: restartsExhausted}},
 		{"a deployed revision recovers from used-up restarts", genDb.PlacementStatusDegraded,
 			genDb.PlacementStatusRunning, &agentv1.PlacementStatus{Available: true, Healthy: true}},
 	} {
@@ -97,5 +99,27 @@ func TestDeploymentStatusMapping(t *testing.T) {
 		if deploymentStatuses[tt.status] != tt.phase || isTerminalDeploymentStatus(tt.phase) != tt.terminal {
 			t.Fatalf("mapping %s", tt.status)
 		}
+	}
+}
+
+func TestReportCauseFallsBackToTheStopReason(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		report *agentv1.PlacementStatus
+		want   string
+	}{
+		{"problem names the stop", &agentv1.PlacementStatus{
+			Stopped: deployTimedOut(), Problem: &agentv1.ProblemReport{Reason: string(loco.ProblemDeployTimeout)},
+		}, string(loco.ProblemDeployTimeout)},
+		{"stop without a problem", &agentv1.PlacementStatus{Stopped: deployTimedOut()}, string(loco.ProblemDeployTimeout)},
+		{"problem without a stop", &agentv1.PlacementStatus{
+			Problem: &agentv1.ProblemReport{Reason: string(loco.ProblemRestarting)},
+		}, string(loco.ProblemRestarting)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := reportCause(tt.report).reason; got != tt.want {
+				t.Fatalf("reason = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -357,7 +358,7 @@ func pruneDeploymentHistory(
 }
 
 // retireDeployment takes one region of a deployment out of service: its placement is removed
-// and canceled. A deployment left with no region records deployment.deleted.
+// and canceled unless it failed. A deployment left with no region records deployment.deleted.
 func retireDeployment(ctx context.Context, qtx *genDb.Queries, res genDb.Resource, live liveDeployment) error {
 	before, err := qtx.GetDeploymentByID(ctx, live.ID)
 	if err != nil {
@@ -372,11 +373,14 @@ func retireDeployment(ctx context.Context, qtx *genDb.Queries, res genDb.Resourc
 	if removeErr := removePlacement(ctx, qtx, res.ID, live.EnvironmentID, live.ClusterID); removeErr != nil {
 		return removeErr
 	}
-	status, err := finishDeploymentTransition(ctx, qtx, before)
-	if err != nil {
+	if _, err = finishDeploymentTransition(ctx, qtx, before); err != nil {
 		return fmt.Errorf("recompute retired deployment %s: %w", live.ID, err)
 	}
-	if status.Status != genDb.DeploymentStatusCanceled || status.PreviousStatus == status.Status {
+	remaining, err := listLiveDeploymentsForResource(ctx, qtx, res.ID)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(remaining, func(region liveDeployment) bool { return region.ID == live.ID }) {
 		return nil
 	}
 	return audit.Record(ctx, qtx, audit.Action{

@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"strings"
 	"sync"
 	"time"
 
@@ -1090,11 +1091,13 @@ type transitionCause struct {
 }
 
 // reportCause is why a placement report moves its deployment: the problem the controller
-// reported, which names the reason it stopped the revision when it did.
+// reported, which names the reason it stopped the revision when it did, or else the stop's reason.
 func reportCause(report *agentv1.PlacementStatus) transitionCause {
-	return transitionCause{
-		reason: report.GetProblem().GetReason(), problem: report.GetProblem(), stopped: report.GetStopped(),
+	reason := report.GetProblem().GetReason()
+	if stop := report.GetStopped().GetReason(); reason == "" && stop != agentv1.StopReason_STOP_REASON_UNSPECIFIED {
+		reason = strings.ToLower(strings.TrimPrefix(stop.String(), "STOP_REASON_"))
 	}
+	return transitionCause{reason: reason, problem: report.GetProblem(), stopped: report.GetStopped()}
 }
 
 func (c transitionCause) eventMessage() string {

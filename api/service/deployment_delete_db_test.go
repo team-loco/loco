@@ -71,6 +71,25 @@ func TestDeletingRunningDeploymentFinalizesItsStatus(t *testing.T) {
 	}
 }
 
+func TestDeletingAStoppedDeploymentRecordsItAndKeepsItFailed(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	deploymentID := f.deployAs(t, genDb.DeploymentActorTypeUser, f.userID)
+	f.reportStatus(t, stoppedReport())
+	if status := f.deploymentStatus(t, deploymentID); status != genDb.DeploymentStatusFailed {
+		t.Fatalf("status before delete = %s, want failed", status)
+	}
+	server, ctx := f.deploymentWriter(t)
+	_, err := server.DeleteDeployment(ctx, &deploymentv1.DeleteDeploymentRequest{DeploymentId: deploymentID.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantEnvironmentRecord(t, f, f.resourceID, f.envID, audit.DeploymentDeleted)
+	if status := f.deploymentStatus(t, deploymentID); status != genDb.DeploymentStatusFailed {
+		t.Fatalf("status after delete = %s, want failed", status)
+	}
+}
+
 func TestDeletingSupersededDeploymentPreservesConcurrentReplacement(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
