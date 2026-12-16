@@ -76,7 +76,7 @@ func waitingProblemReason(reason string) loco.ProblemReason {
 	}
 }
 
-// startWindow is the least time a replica without a liveness probe has to become ready before its port check fails.
+// startWindow is the least time to become ready without a liveness probe, as with the port check Loco adds.
 const startWindow = 30 * time.Second
 
 func readinessFailureAt(pod corev1.Pod, status corev1.ContainerStatus) time.Time {
