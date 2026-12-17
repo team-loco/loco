@@ -2,6 +2,7 @@ import { useQuery as useRpcQuery } from "@connectrpc/connect-query";
 import { toast } from "@/lib/toast";
 import { useSessionForm } from "@/hooks/useSessionForm";
 import { ClipboardPasteIcon, InfoIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { cn } from "@/lib/utils";
@@ -9,10 +10,14 @@ import { useQueryState } from "nuqs";
 import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
 import type { DefaultServiceConfig } from "@gen/loco/config/v1/config_pb";
 import { listAppDomains } from "@gen/loco/domain/v1/domain-DomainService_connectquery";
-import type { AppDomain } from "@gen/loco/domain/v1/domain_pb";
+import type { AppDomain, ResourceDomain } from "@gen/loco/domain/v1/domain_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { listSecrets } from "@gen/loco/secret/v1/secret-SecretService_connectquery";
-import { listResourceOutputs, listRegions } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import {
+	getResource,
+	listResourceOutputs,
+	listRegions,
+} from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { VariableReferenceInput } from "@/components/VariableReferenceInput";
 import { referenceGroups } from "@/pages/resource/variables";
@@ -52,7 +57,14 @@ import { useMyScopes } from "@/hooks/useMyScopes";
 import { useTakenKeys, type TakenKeys } from "@/hooks/useTakenKeys";
 import { DotEnvNotes } from "@/components/DotEnvNotes";
 import { dotEnvNotes, parseDotEnv } from "@/lib/dotenv";
-import { draftIsPublic, draftRegions, serviceSizing, type DraftEdits, type ServiceDraft } from "@/lib/drafts";
+import {
+	draftIsPublic,
+	draftRegions,
+	draftsKey,
+	serviceSizing,
+	type DraftEdits,
+	type ServiceDraft,
+} from "@/lib/drafts";
 import {
 	EMPTY_SOURCE,
 	firstSourceError,
@@ -442,10 +454,19 @@ function DraftPanel({
 	const taken = useTakenKeys(workspaceId, draft === undefined ? [] : [draft.name]);
 	const deployment = useServiceDeploy(workspaceId, env, {
 		resumed: draft?.type === "service" ? draft.progress : undefined,
-		onProgress: (progress) => {
-			store.setProgress(draftId, progress);
-		},
+		onProgress: (progress) => store.setProgress(draftId, progress),
+		lockName: `${draftsKey(orgId, workspaceId, env.id)}:${draftId}`,
+		readProgress: () => store.savedProgress(draftId),
 	});
+	// Once the service exists its address is the one it stores, whatever the regions now serve.
+	const stored = useRpcQuery(
+		getResource,
+		{ key: { case: "resourceId", value: deployment.resourceId ?? "" } },
+		{ enabled: deployment.created },
+	);
+	// A service deleted since an earlier attempt reads as not found; the next attempt creates it again.
+	const serviceGone = deployment.created && stored.error instanceof ConnectError && stored.error.code === Code.NotFound;
+	const storedDomain = stored.data?.resource?.domains.find((domain) => domain.environmentId === env.id);
 	const navigate = useNavigate();
 	const [tried, setTried] = useState(false);
 	const [commandOpen, setCommandOpen] = useState(false);
@@ -572,6 +593,10 @@ function DraftPanel({
 				regions={regionsQuery.data.regions}
 				defaultRegion={config.defaultRegion}
 				appDomains={domainsQuery.data?.appDomains ?? []}
+				storedDomain={storedDomain}
+				serviceGone={serviceGone}
+				addressLoading={deployment.created && stored.isPending}
+				addressError={deployment.created && stored.isError && !serviceGone ? stored.error : null}
 				draft={draft}
 				defaults={defaults}
 				sizes={sizeOptions(config.sizeLimits)}
@@ -653,6 +678,10 @@ function ServiceForm({
 	regions,
 	defaultRegion,
 	appDomains,
+	storedDomain,
+	serviceGone,
+	addressLoading,
+	addressError,
 	deployment,
 	resourceHref,
 	tried,
@@ -673,6 +702,14 @@ function ServiceForm({
 	regions: RegionInfo[];
 	defaultRegion: string;
 	appDomains: AppDomain[];
+	/** The address the created service stores. */
+	storedDomain: ResourceDomain | undefined;
+	/** The created service's address is still being read. */
+	addressLoading: boolean;
+	/** The service of an earlier attempt no longer exists. */
+	serviceGone: boolean;
+	/** Why the created service's address could not be read. */
+	addressError: Error | null;
 	deployment: ReturnType<typeof useServiceDeploy>;
 	resourceHref: string | undefined;
 	tried: boolean;
@@ -710,8 +747,7 @@ function ServiceForm({
 		maxReplicas: size.maxReplicas,
 		cpuTarget: size.cpuTarget,
 		isPublic: draftIsPublic(draft),
-		subdomain: edits.subdomain ?? slug,
-		appDomain: served.find((d) => d === edits.appDomain) ?? served[0] ?? "",
+		...address(created && !serviceGone, storedDomain, edits, slug, served),
 		port: edits.port ?? "",
 		vars: edits.vars ?? [],
 		health: edits.health ?? defaultHealth(defaults),
@@ -732,6 +768,8 @@ function ServiceForm({
 	const setHealth = (patch: Partial<HealthForm>) => {
 		set({ health: { ...form.health, ...patch } });
 	};
+	const addressHeld = addressLoading || addressError !== null;
+	const deployHeld = isPending || finished || addressHeld;
 	const blocker = firstError(errors);
 	const footerBlocker = firstError({ ...errors, image: null });
 
@@ -746,7 +784,7 @@ function ServiceForm({
 				if (errors.scaling !== null) setScalingOpen(true);
 				if (errors.env !== null) setVarsOpen(true);
 				if (errors.command !== null) onCommandOpen(true);
-				if (blocker !== null || isPending || finished) return;
+				if (blocker !== null || deployHeld) return;
 				void deploy(form, defaults).then(({ error, resourceId: createdResourceId }) => {
 					if (error === null && createdResourceId !== undefined) {
 						onDeployed(createdResourceId);
@@ -813,10 +851,8 @@ function ServiceForm({
 						</Field>
 					</div>
 				)}
-				<div
-					inert={created}
-					className="flex flex-col py-0! [&>*]:border-b [&>*]:border-line [&>*]:py-5 [&>*:last-child]:border-b-0"
-				>
+				{/* The regions stay editable between attempts; the rest locks once the service exists. */}
+				<div inert={isPending}>
 					<DrawerSection title="Regions">
 						{regionNames.length === 0 ? (
 							<span className="text-[13px] text-fg3">No cluster serves {env.name} yet.</span>
@@ -849,7 +885,11 @@ function ServiceForm({
 							<span className="text-[12.5px] text-bad-fg">{errors.regions}</span>
 						)}
 					</DrawerSection>
-
+				</div>
+				<div
+					inert={created}
+					className="flex flex-col py-0! [&>*]:border-b [&>*]:border-line [&>*]:py-5 [&>*:last-child]:border-b-0"
+				>
 					<DrawerSection
 						title="Networking"
 						actions={
@@ -887,20 +927,26 @@ function ServiceForm({
 							{form.isPublic && (
 								<div className="flex min-w-0 flex-col gap-1.5">
 									<span className="text-[13px] font-medium">Address</span>
-									<AppDomainInput
-										subdomain={form.subdomain}
-										appDomain={form.appDomain}
-										options={appDomains.filter((d) => served.includes(d.domain))}
-										regions={regions}
-										check={check}
-										placeholder={name}
-										onSubdomainChange={(subdomain) => {
-											set({ subdomain });
-										}}
-										onAppDomainChange={(appDomain) => {
-											set({ appDomain });
-										}}
-									/>
+									{addressLoading ? (
+										<Skeleton className="h-9 w-full" />
+									) : (
+										<AppDomainInput
+											subdomain={form.subdomain}
+											appDomain={form.appDomain}
+											options={appDomains.filter(
+												(d) => d.domain === storedDomain?.appDomain || served.includes(d.domain),
+											)}
+											regions={regions}
+											check={check}
+											placeholder={name}
+											onSubdomainChange={(subdomain) => {
+												set({ subdomain });
+											}}
+											onAppDomainChange={(appDomain) => {
+												set({ appDomain });
+											}}
+										/>
+									)}
 									{subdomainError !== null && <span className="text-[12.5px] text-bad-fg">{subdomainError}</span>}
 								</div>
 							)}
@@ -1039,7 +1085,11 @@ function ServiceForm({
 						To <InlineCode>{env.slug}</InlineCode>
 					</span>
 					<FooterError
-						message={(resourceId === undefined && tried ? footerBlocker : null) ?? deployErrorText(deployError)}
+						message={
+							(resourceId === undefined && tried ? footerBlocker : null) ??
+							addressErrorText(addressError) ??
+							deployErrorText(deployError)
+						}
 					/>
 				</span>
 				<Button type="button" variant="destructive-outline" disabled={isPending} onClick={onDiscard}>
@@ -1050,13 +1100,33 @@ function ServiceForm({
 						Open resource
 					</Button>
 				)}
-				<Button type="submit" className="max-w-full" disabled={isPending || finished}>
-					{isPending && <Spinner aria-hidden />}
+				<Button type="submit" className="max-w-full" disabled={deployHeld}>
+					{(isPending || addressLoading) && <Spinner aria-hidden />}
 					<span className="truncate">{retrying ? "Retry deployment" : `Deploy ${name}`}</span>
 				</Button>
 			</SheetFooter>
 		</form>
 	);
+}
+
+/**
+ * The address a service form shows. A created service keeps the address it stored, whatever the regions
+ * now serve; before that the draft's choice among the app domains every selected region serves.
+ */
+function address(
+	created: boolean,
+	stored: ResourceDomain | undefined,
+	edits: DraftEdits,
+	slug: string,
+	served: string[],
+) {
+	const subdomain = stored?.subdomainLabel ?? edits.subdomain ?? slug;
+	if (created) return { subdomain, appDomain: stored?.appDomain ?? edits.appDomain ?? "" };
+	return { subdomain, appDomain: served.find((d) => d === edits.appDomain) ?? served[0] ?? "" };
+}
+
+function addressErrorText(error: Error | null): string | null {
+	return error === null ? null : `Couldn't read the service's address: ${getErrorMessage(error, "Failed")}`;
 }
 
 function deployErrorText(error: DeployError | null): string | null {

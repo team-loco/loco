@@ -32,6 +32,7 @@ import (
 	secretv1 "github.com/team-loco/loco/gen/go/loco/secret/v1"
 	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const (
@@ -339,16 +340,7 @@ func TestRotateBucketKeysKeepsThePreviousPairForADay(t *testing.T) {
 	b := newBucketFixture(t)
 	first := b.reveal(t)
 	b.sendPending(t, b.agent)
-	rotate := func() {
-		t.Helper()
-		if _, err := b.resources.RotateBucketKeys(b.as(t, genDb.ScopeWrite), &resourcev1.RotateBucketKeysRequest{
-			ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(),
-		}); err != nil {
-			t.Fatalf("rotate: %v", err)
-		}
-	}
-
-	rotate()
+	b.rotate(t)
 	second := b.reveal(t)
 	data := sentTo(t, b.sendPending(t, b.agent), b.bucketID).GetEnvSecret().GetData()
 	expires, err := time.Parse(time.RFC3339, string(data[locoControllerV1.BucketPreviousKeysExpireAt]))
@@ -367,13 +359,130 @@ func TestRotateBucketKeysKeepsThePreviousPairForADay(t *testing.T) {
 		t.Fatalf("env secret after a rotation = %v, want %v then %v", data, second, first)
 	}
 
-	rotate()
+	b.endKeyGrace(t)
+	b.rotate(t)
 	third := b.reveal(t)
 	data = sentTo(t, b.sendPending(t, b.agent), b.bucketID).GetEnvSecret().GetData()
 	if string(data[locoControllerV1.BucketAccessKeyID]) != third.GetAccessKeyId() ||
 		string(data[locoControllerV1.BucketPreviousAccessKeyID]) != second.GetAccessKeyId() ||
 		string(data[locoControllerV1.BucketPreviousSecretAccessKey]) != second.GetSecretAccessKey() {
 		t.Fatalf("env secret after a second rotation = %v, want %v then %v and no %v", data, third, second, first)
+	}
+}
+
+func TestListResourceOutputsReportsWhenTheReplacedPairStops(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	previousExpiry := func() *timestamppb.Timestamp {
+		t.Helper()
+		listed, err := b.resources.ListResourceOutputs(b.as(t, genDb.ScopeRead), &resourcev1.ListResourceOutputsRequest{
+			EnvironmentId: b.envID.String(), ResourceId: b.bucketID.String(),
+		})
+		if err != nil || len(listed.GetResources()) != 1 {
+			t.Fatalf("list bucket outputs: %v %v", listed, err)
+		}
+		return listed.GetResources()[0].GetPreviousKeysExpireAt()
+	}
+	if got := previousExpiry(); got != nil {
+		t.Fatalf("previous keys of a new bucket expire at %v, want none", got)
+	}
+
+	b.rotate(t)
+	if until := time.Until(previousExpiry().AsTime()); until < 23*time.Hour || until > 25*time.Hour {
+		t.Fatalf("outputs say previous keys expire in %v, want a day", until)
+	}
+
+	b.endKeyGrace(t)
+	if got := previousExpiry(); got != nil {
+		t.Fatalf("outputs say previous keys expire at %v after the grace, want none", got)
+	}
+}
+
+func TestRotateBucketKeysRefusesARotationWhileTheReplacedPairStillWorks(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	b.rotate(t)
+	current := b.reveal(t)
+	before := b.bucketPlacement(t).DesiredRevision
+
+	if err := b.tryRotate(t, false); !errors.Is(err, errBucketKeysInGrace) {
+		t.Fatalf("rotation inside the grace: %v, want %v", err, errBucketKeysInGrace)
+	}
+	if got := b.reveal(t); got.GetAccessKeyId() != current.GetAccessKeyId() {
+		t.Fatalf("current key after a refused rotation = %s, want %s", got.GetAccessKeyId(), current.GetAccessKeyId())
+	}
+	if after := b.bucketPlacement(t).DesiredRevision; after != before {
+		t.Fatalf("placement revision %d -> %d after a refused rotation, want unchanged", before, after)
+	}
+
+	b.endKeyGrace(t)
+	b.rotate(t)
+}
+
+func TestRotateBucketKeysWithRevokePreviousStopsTheOldKeysAtOnce(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	b.sendPending(t, b.agent)
+	b.rotate(t)
+	b.sendPending(t, b.agent)
+
+	if err := b.tryRotate(t, true); err != nil {
+		t.Fatalf("rotate with revoke_previous inside the grace: %v", err)
+	}
+	b.wantOnlyCurrentKeys(t)
+}
+
+func TestRotateBucketKeysWithRevokePreviousLeavesNothingToWaitFor(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	b.sendPending(t, b.agent)
+
+	if err := b.tryRotate(t, true); err != nil {
+		t.Fatalf("rotate with revoke_previous: %v", err)
+	}
+	b.wantOnlyCurrentKeys(t)
+	if err := b.tryRotate(t, false); err != nil {
+		t.Fatalf("rotate after revoking the old keys: %v", err)
+	}
+}
+
+// wantOnlyCurrentKeys checks that the bucket's next env secret holds its current keys and no previous pair.
+func (b *bucketFixture) wantOnlyCurrentKeys(t *testing.T) {
+	t.Helper()
+	current := b.reveal(t)
+	data := sentTo(t, b.sendPending(t, b.agent), b.bucketID).GetEnvSecret().GetData()
+	if got := string(data[locoControllerV1.BucketAccessKeyID]); got != current.GetAccessKeyId() {
+		t.Fatalf("env secret access key = %q, want %s", got, current.GetAccessKeyId())
+	}
+	if previous, ok := data[locoControllerV1.BucketPreviousAccessKeyID]; ok {
+		t.Fatalf("env secret keeps previous key %q, want none", previous)
+	}
+}
+
+// rotate rotates the bucket's keys as a writer, keeping the replaced keys for the grace.
+func (b *bucketFixture) rotate(t *testing.T) {
+	t.Helper()
+	if err := b.tryRotate(t, false); err != nil {
+		t.Fatalf("rotate: %v", err)
+	}
+}
+
+func (b *bucketFixture) tryRotate(t *testing.T, revokePrevious bool) error {
+	t.Helper()
+	_, err := b.resources.RotateBucketKeys(b.as(t, genDb.ScopeWrite), &resourcev1.RotateBucketKeysRequest{
+		ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(), RevokePrevious: revokePrevious,
+	})
+	return err
+}
+
+// endKeyGrace makes the bucket's previous keys expire, as a day after a rotation does.
+func (b *bucketFixture) endKeyGrace(t *testing.T) {
+	t.Helper()
+	if _, err := b.pool.Exec(t.Context(),
+		`UPDATE buckets SET previous_expires_at = NOW() - interval '1 second'
+		 WHERE resource_id = $1 AND environment_id = $2 AND previous_expires_at IS NOT NULL`, b.bucketID, b.envID,
+	); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -795,16 +904,7 @@ func TestAConsumerKeepsAMatchingKeyPairAcrossRotations(t *testing.T) {
 		t.Fatalf("deploy a consumer: %v", err)
 	}
 	b.sendPending(t, b.agent)
-	rotate := func() {
-		t.Helper()
-		if _, err := b.resources.RotateBucketKeys(b.as(t, genDb.ScopeWrite), &resourcev1.RotateBucketKeysRequest{
-			ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(),
-		}); err != nil {
-			t.Fatalf("rotate: %v", err)
-		}
-	}
-
-	rotate()
+	b.rotate(t)
 	if err := restartResource(t, b.deployFixture, b.envID, "", genDb.ScopeWrite); err != nil {
 		t.Fatalf("restart the consumer: %v", err)
 	}
@@ -817,7 +917,8 @@ func TestAConsumerKeepsAMatchingKeyPairAcrossRotations(t *testing.T) {
 		)
 	}
 
-	rotate()
+	b.endKeyGrace(t)
+	b.rotate(t)
 	if err := restartResource(t, b.deployFixture, b.envID, "", genDb.ScopeWrite); err != nil {
 		t.Fatalf("restart the consumer: %v", err)
 	}
@@ -831,7 +932,8 @@ func TestAConsumerKeepsAMatchingKeyPairAcrossRotations(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("redeploy the consumer: %v", err)
 	}
-	rotate()
+	b.endKeyGrace(t)
+	b.rotate(t)
 	var rows int
 	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM secrets WHERE resource_id = $1 AND name = $2`,
 		b.bucketID, bucketSecretName(b.bucketID, first.GetAccessKeyId())).Scan(&rows); err != nil {
@@ -1018,11 +1120,7 @@ func TestAPausedClusterStillTakesItsBucketsChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := b.bucketPlacement(t).DesiredRevision
-	if _, err := b.resources.RotateBucketKeys(b.as(t, genDb.ScopeWrite), &resourcev1.RotateBucketKeysRequest{
-		ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(),
-	}); err != nil {
-		t.Fatalf("rotate on a paused cluster: %v", err)
-	}
+	b.rotate(t)
 	config, err := b.queries.GetResourceEnvironment(t.Context(), genDb.GetResourceEnvironmentParams{
 		ResourceID: b.bucketID, EnvironmentID: b.envID,
 	})

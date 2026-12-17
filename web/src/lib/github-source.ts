@@ -1,4 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
+import type { CreateDeploymentRequestJson } from "@gen/loco/deployment/v1/deployment_pb";
 import {
 	GitHubUnavailableSchema,
 	InstallationRequiredSchema,
@@ -23,6 +24,10 @@ export interface SourceProgress {
 	buildId: string | undefined;
 	/** The regions the service was created with; a retry keeps them whatever availability becomes. */
 	regions?: string[] | undefined;
+	/** The deployment request being sent, idempotency key included; the next attempt resends it as it is before anything else. */
+	pending?: CreateDeploymentRequestJson | undefined;
+	/** The pending request reached the server, so the deployment exists and nothing creates another. */
+	deployed?: boolean | undefined;
 }
 
 export const EMPTY_PROGRESS: SourceProgress = {
@@ -30,6 +35,8 @@ export const EMPTY_PROGRESS: SourceProgress = {
 	sourceSaved: false,
 	buildId: undefined,
 	regions: undefined,
+	pending: undefined,
+	deployed: undefined,
 };
 
 export const EMPTY_SOURCE: SourceForm = {

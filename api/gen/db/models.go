@@ -1249,6 +1249,8 @@ type Deployment struct {
 	SecretEnv          map[string]string `json:"secretEnv"`
 	ActivitySeq        int64             `json:"activitySeq"`
 	Traceparent        *string           `json:"traceparent"`
+	IdempotencyKey     *string           `json:"idempotencyKey"`
+	RequestHash        []byte            `json:"requestHash"`
 	CreatedAt          time.Time         `json:"createdAt"`
 	StartedAt          *time.Time        `json:"startedAt"`
 	CompletedAt        *time.Time        `json:"completedAt"`
@@ -1324,6 +1326,8 @@ type DeploymentRequest struct {
 	SecretEnv          map[string]string `json:"secretEnv"`
 	ActivitySeq        int64             `json:"activitySeq"`
 	Traceparent        *string           `json:"traceparent"`
+	IdempotencyKey     *string           `json:"idempotencyKey"`
+	RequestHash        []byte            `json:"requestHash"`
 	CreatedAt          time.Time         `json:"createdAt"`
 	StartedAt          *time.Time        `json:"startedAt"`
 	CompletedAt        *time.Time        `json:"completedAt"`

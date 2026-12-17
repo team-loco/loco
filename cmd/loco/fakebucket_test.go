@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/rogpeppe/go-internal/testscript"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	domainv1 "github.com/team-loco/loco/gen/go/loco/domain/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const (
@@ -17,10 +19,19 @@ const (
 	fakeBucketRevealed  = "fake-bucket-revealed-value-000000000000"
 )
 
+// fakePreviousKeysExpiry is when the pair the fake's last rotation replaced stops working.
+var fakePreviousKeysExpiry = time.Date(2099, 1, 2, 3, 4, 5, 0, time.UTC)
+
 // fakeBucket is what the fake records of bucket requests.
 type fakeBucket struct {
 	rotated  []*resourcev1.RotateBucketKeysRequest
 	revealed []*resourcev1.RevealBucketKeysRequest
+}
+
+// inGrace reports whether the pair the last rotation replaced still works: it was kept for the
+// grace, which the fake never ends.
+func (b *fakeBucket) inGrace() bool {
+	return len(b.rotated) > 0 && !b.rotated[len(b.rotated)-1].GetRevokePrevious()
 }
 
 // cmdFakeBucket runs a bucket subcommand of fakeapi and reports whether args named one.
@@ -36,6 +47,12 @@ func cmdFakeBucket(ts *testscript.TestScript, api *fakeAPI, neg bool, args []str
 		requireArgs(ts, false, args, 1, "fakeapi [!] bucket-rotated")
 		if neg == (len(bucket.rotated) > 0) {
 			ts.Fatalf("fakeapi: RotateBucketKeys requests = %v", bucket.rotated)
+		}
+	case "bucket-revoked":
+		requireArgs(ts, false, args, 1, "fakeapi [!] bucket-revoked")
+		last := len(bucket.rotated) > 0 && bucket.rotated[len(bucket.rotated)-1].GetRevokePrevious()
+		if neg == last {
+			ts.Fatalf("fakeapi: last RotateBucketKeys request = %v", bucket.rotated)
 		}
 	case "bucket-revealed":
 		requireArgs(ts, false, args, 1, "fakeapi [!] bucket-revealed")
@@ -82,6 +99,11 @@ func (s *fakeResourceService) RotateBucketKeys(
 ) (*resourcev1.RotateBucketKeysResponse, error) {
 	s.api.mu.Lock()
 	defer s.api.mu.Unlock()
+	if s.api.platform.bucket.inGrace() && !req.GetRevokePrevious() {
+		return nil, connect.NewError(
+			connect.CodeFailedPrecondition, "the keys the last rotation replaced still work",
+		)
+	}
 	s.api.platform.bucket.rotated = append(s.api.platform.bucket.rotated, req)
 	return &resourcev1.RotateBucketKeysResponse{}, nil
 }
@@ -116,8 +138,12 @@ func (s *fakeResourceService) ListResourceOutputs(
 			continue
 		}
 		region := res.GetEnvironments()[0].GetSpec().GetBucket().GetRegion()
+		var previousExpiry *timestamppb.Timestamp
+		if s.api.platform.bucket.inGrace() {
+			previousExpiry = timestamppb.New(fakePreviousKeysExpiry)
+		}
 		resp.Resources = append(resp.Resources, &resourcev1.ResourceOutputs{
-			ResourceId: res.GetId(), ResourceSlug: res.GetSlug(),
+			ResourceId: res.GetId(), ResourceSlug: res.GetSlug(), PreviousKeysExpireAt: previousExpiry,
 			Outputs: []*resourcev1.ResourceOutput{
 				{Key: "S3_ENDPOINT", Value: "https://s3." + region + "." + fakeAppsDomain, BuiltIn: true},
 				{Key: "S3_REGION", Value: region, BuiltIn: true},
