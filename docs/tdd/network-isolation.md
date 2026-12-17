@@ -110,7 +110,7 @@ The `allow-environment` peer selects namespaces by the environment ID label that
 sets on each environment namespace, so it cannot open traffic to another environment, including
 another environment of the same workspace. Namespaces created before this policy carry
 `allow-workspace`, which admitted every environment of the workspace; the controller deletes it
-when it reconciles the namespace's policies.
+after it applies `allow-environment`, so traffic inside the environment is never cut.
 
 ### Per-app gateway policy
 
