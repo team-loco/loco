@@ -123,6 +123,12 @@ func (s *PreviewServer) CreatePreview(
 		if lockErr := lockWorkspaceEnvironments(ctx, qtx, workspaceID); lockErr != nil {
 			return lockErr
 		}
+		// The base may have been deleted since it was read; the lock now keeps it.
+		if _, baseErr := qtx.GetEnvironmentByID(ctx, base.ID); errors.Is(baseErr, pgx.ErrNoRows) {
+			return errPreviewBase.Detail("%s", base.Slug)
+		} else if baseErr != nil {
+			return fmt.Errorf("get base environment: %w", baseErr)
+		}
 		existing, getErr := qtx.GetEnvironmentBySlug(ctx, genDb.GetEnvironmentBySlugParams{
 			WorkspaceID: workspaceID, Slug: slug,
 		})
