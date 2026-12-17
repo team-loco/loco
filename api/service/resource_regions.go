@@ -73,17 +73,13 @@ func (s *ResourceServer) updateRegions(
 	if err != nil {
 		return nil, fmt.Errorf("get environment: %w", err)
 	}
+	defaults := s.defaults
+	if defaults.TargetPlatform, err = s.environmentPlatform(ctx, qtx, res, env.ID); err != nil {
+		return nil, err
+	}
 	live, err := listLiveDeploymentsForEnvironment(ctx, qtx, res.ID, env.ID)
 	if err != nil {
 		return nil, err
-	}
-	defaults := s.defaults
-	if len(live) > 0 {
-		newest, specErr := currentServiceSpec(live[0].Deployment, res.Type)
-		if specErr != nil {
-			return nil, specErr
-		}
-		defaults.TargetPlatform = workloadplatform.Platform(newest.GetPlatform())
 	}
 	// The newest healthy deployment comes first: added regions start from it.
 	slices.SortStableFunc(live, func(a, b liveDeployment) int {
@@ -140,6 +136,29 @@ func (s *ResourceServer) updateRegions(
 		}
 	}
 	return regionTargetChanges(storedSpec.GetService().GetRegions(), targets), nil
+}
+
+// environmentPlatform is the platform of the resource's newest deployment in the environment, live
+// or not, or the install's default when it has none there.
+func (s *ResourceServer) environmentPlatform(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	res genDb.Resource,
+	environmentID uuid.UUID,
+) (workloadplatform.Platform, error) {
+	latest, err := qtx.ListLatestResourceDeployments(ctx, res.ID)
+	if err != nil {
+		return "", fmt.Errorf("list resource deployments: %w", err)
+	}
+	index := slices.IndexFunc(latest, func(d genDb.Deployment) bool { return d.EnvironmentID == environmentID })
+	if index < 0 {
+		return s.defaults.TargetPlatform, nil
+	}
+	newest, err := currentServiceSpec(latest[index], res.Type)
+	if err != nil {
+		return "", err
+	}
+	return workloadplatform.Platform(newest.GetPlatform()), nil
 }
 
 // healthyPlacement reports whether a placement still serves or rolls out.
@@ -317,8 +336,11 @@ func regionTargetFields(targets map[string]*resourcev1.RegionTarget) map[string]
 			"replicas.min": formatReplicas(target.GetMinReplicas()),
 			"replicas.max": formatReplicas(target.GetMaxReplicas()),
 		}
-		if target.GetScalers().GetEnabled() {
-			values["autoscaling.cpuTarget"] = strconv.Itoa(int(target.GetScalers().GetCpuTarget()))
+		if scalers := target.GetScalers(); scalers != nil {
+			values["autoscaling.enabled"] = strconv.FormatBool(scalers.GetEnabled())
+			if scalers.CpuTarget != nil {
+				values["autoscaling.cpuTarget"] = strconv.Itoa(int(scalers.GetCpuTarget()))
+			}
 		}
 		for field, value := range values {
 			if value != "" {

@@ -493,6 +493,26 @@ func TestUpdateResourceRegionsChecksAgainstTheNewestDeploymentsPlatform(t *testi
 	}
 }
 
+func TestUpdateResourceRegionsChecksAgainstTheNewestDeploymentAfterClearingEveryRegion(t *testing.T) {
+	t.Parallel()
+	f := prepareRegionUpdate(t)
+	defaults := testServiceDefaults()
+	defaults.TargetPlatform = workloadplatform.ARM64
+	targets, revision := regionTargets(t, f)
+	saved := proto.CloneOf(targets[testRegion])
+	if err := updateResourceRegionsWith(t, f, defaults, map[string]*resourcev1.RegionTarget{}, revision); err != nil {
+		t.Fatal(err)
+	}
+	if active := f.activeDeployments(t, f.envID); len(active) != 0 {
+		t.Fatalf("live placements after clearing every region = %v", active)
+	}
+	_, revision = regionTargets(t, f)
+	again := map[string]*resourcev1.RegionTarget{otherRegion: saved}
+	if err := updateResourceRegionsWith(t, f, defaults, again, revision); err != nil {
+		t.Fatalf("re-enabling a region of a %s service after clearing every region: %v", testPlatform, err)
+	}
+}
+
 // failPlacement reports the cluster's placement of the resource as stopped by its deploy timeout.
 func (f *deployFixture) failPlacement(t *testing.T, clusterID uuid.UUID) {
 	t.Helper()
@@ -668,6 +688,18 @@ func TestUpdateResourceRegionsRecordsOneUpdateFromTheStoredRegions(t *testing.T)
 				return targets
 			},
 			want: map[string]audit.Change{field(otherRegion, regionFieldCPU): {Before: testRegionCPU, After: biggerCPU}},
+		},
+		{
+			name: "change the CPU target of disabled autoscaling",
+			prepare: func(targets targetMap) targetMap {
+				targets[testRegion].Scalers = &deploymentv1.Scalers{Enabled: false, CpuTarget: new(int32(70))}
+				return targets
+			},
+			edit: func(targets targetMap) targetMap {
+				targets[testRegion].Scalers.CpuTarget = new(int32(80))
+				return targets
+			},
+			want: map[string]audit.Change{field(testRegion, "autoscaling.cpuTarget"): {Before: "70", After: "80"}},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
