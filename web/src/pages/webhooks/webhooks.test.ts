@@ -1,5 +1,4 @@
 import { create } from "@bufbuild/protobuf";
-import formatCases from "../../../../api/webhooks/testdata/format_cases.json";
 import { expect, test } from "bun:test";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import { createQueryOptions } from "@connectrpc/connect-query";
@@ -27,6 +26,10 @@ import {
 	tickStrip,
 	webhookEventGroups,
 } from "./webhooks";
+
+const formatCases = (await Bun.file(
+	new URL("../../../../api/webhooks/testdata/format_cases.json", import.meta.url),
+).json()) as { url: string; format: string }[];
 
 const delivery = (id: string, status: string, lastError = "", attempts = 1) =>
 	create(WebhookDeliverySchema, {
