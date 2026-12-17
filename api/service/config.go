@@ -44,7 +44,6 @@ type ConfigSettings struct {
 	HistoryRetention    *configv1.HistoryRetention
 	DefaultRegion       string
 	DeploymentMode      configv1.DeploymentMode
-	BucketMaxSizeBytes  int64
 }
 
 func NewConfigServer(settings ConfigSettings, queries genDb.Querier) *ConfigServer {
@@ -99,7 +98,6 @@ func (s *ConfigServer) GetConfig(
 		OrgLinks:                   s.orgLinks,
 		CountLimits:                s.settings.CountLimits,
 		SystemRetentionDays:        s.settings.SystemRetentionDays,
-		BucketMaxSizeBytes:         s.settings.BucketMaxSizeBytes,
 		HistoryRetention:           s.settings.HistoryRetention,
 		SizeLimits: &configv1.SizeLimits{
 			MinCpuMillis:   locoControllerV1.MinCPUMillis,

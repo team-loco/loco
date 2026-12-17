@@ -71,12 +71,10 @@ function sizeProblem(text: string): string | null {
 		: "Use a whole number with Mi, Gi or Ti, such as 500Mi, 10Gi or 2Ti.";
 }
 
-function limitHint(own: string, effective: bigint | undefined, loading: boolean): string {
-	if (own !== "") return "Such as 500Mi, 10Gi or 2Ti. Empty the field to use the platform's limit.";
-	if (loading) return "Checking the platform's limit.";
-	return effective === undefined
-		? "Couldn't read the platform's limit."
-		: `The bucket has no limit of its own; the platform's limit of ${formatBinary(Number(effective))} applies.`;
+function limitHint(own: string): string {
+	return own === ""
+		? "The bucket has no limit of its own; only its organization's bucket storage limit applies."
+		: "Such as 500Mi, 10Gi or 2Ti. Empty the field to remove the bucket's own limit.";
 }
 
 /** The settings of a bucket: its size limit, expiry rules, name and description save to the API; its region never changes. */
@@ -133,8 +131,8 @@ export function BucketSettingsView({
 	if (nameEdited && !taken.ready) blocked = "Resource names must load before saving.";
 	else if (problems.some((problem) => problem !== null)) blocked = "Fix the highlighted fields first.";
 
-	// The limit in force once saved: the typed one, or the platform's when the field is emptied.
-	const newLimit = sizeEdited ? (typedBytes ?? storage.platformLimitBytes ?? null) : null;
+	// The bucket's own limit once saved; emptying the field removes it.
+	const newLimit = sizeEdited ? typedBytes : null;
 	const deletions =
 		rulesEdited && rulesProblem === null
 			? deletesSooner(configuredBucket(resource, environmentId)?.expiryRules ?? [], form.rules)
@@ -195,17 +193,13 @@ export function BucketSettingsView({
 					<SettingsBlock
 						id="set-size"
 						title="Size limit"
-						hint="The most the bucket may store. A write past it is refused. Without a limit of its own, the platform's limit applies."
+						hint="The most the bucket may store. A write past it is refused. The organization's bucket storage limit applies to every bucket either way."
 					>
-						<Field
-							label="Limit"
-							hint={limitHint(base.maxSize, storage.limitBytes, storage.limitLoading)}
-							error={sizeError}
-						>
+						<Field label="Limit" hint={limitHint(base.maxSize)} error={sizeError}>
 							<Input
 								value={form.maxSize}
 								className="max-w-48 font-mono"
-								placeholder="Platform limit"
+								placeholder="No limit"
 								autoComplete="off"
 								disabled={disabled}
 								aria-invalid={sizeError !== null}

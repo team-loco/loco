@@ -41,7 +41,6 @@ const (
 	testBucketSlug      = "media"
 	testBucketAppDomain = "apps.test"
 	testBucketS3Domain  = "s3." + testRegion + "." + testBucketAppDomain
-	testBucketCap       = 5 << 30
 )
 
 // bucketFixture is a bucket created through the API in the deploy fixture's workspace.
@@ -69,7 +68,7 @@ func newBucketFixture(t *testing.T) *bucketFixture {
 		resources: NewResourceServer(
 			f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), nil, nil,
 			NewBucketPlacer(f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), BucketConfig{
-				MaxSizeBytes: testBucketCap, LinkTTL: time.Hour, Provider: provider,
+				LinkTTL: time.Hour, Provider: provider,
 			}),
 		),
 		agent: NewAgentServer(f.pool, f.queries, nil, nil, provider, testHeartbeatInterval, testAgentConfig()),
@@ -194,7 +193,7 @@ func TestCreateBucketPlacesItWithItsKeysAndEndpoint(t *testing.T) {
 		t.Fatalf("bucket name = %q, want %s-<8 hex digits>", b.name, testBucketSlug)
 	}
 	want := locoControllerV1.BucketSpec{
-		BucketName: b.name, QuotaBytes: testBucketCap,
+		BucketName:  b.name,
 		ExpiryRules: []locoControllerV1.BucketExpiryRule{{Prefix: "tmp/", Days: 7}},
 	}
 	if got := b.placedBucket(t, b.bucketID); !reflect.DeepEqual(got, &want) {
@@ -866,25 +865,26 @@ func TestABucketDeploymentCannotBeDeletedOrCanceled(t *testing.T) {
 	}
 }
 
-func TestBucketSizeLimitIsCappedAndCanChange(t *testing.T) {
+func TestBucketSizeLimitIsOptionalAndCanChange(t *testing.T) {
 	t.Parallel()
 	b := newBucketFixture(t)
-	_, err := b.createBucket(
+	unlimited, err := b.createBucket(t, "unlimited", &deploymentv1.BucketSpec{Region: testRegion})
+	if err != nil {
+		t.Fatalf("create without a limit: %v", err)
+	}
+	if got := b.placedBucket(t, unlimited).QuotaBytes; got != 0 {
+		t.Fatalf("placed quota of a bucket without a limit = %d, want none", got)
+	}
+	huge, err := b.createBucket(
 		t,
 		"huge",
-		&deploymentv1.BucketSpec{Region: testRegion, MaxSizeBytes: new(int64(testBucketCap + 1))},
+		&deploymentv1.BucketSpec{Region: testRegion, MaxSizeBytes: new(int64(1 << 50))},
 	)
-	if !errors.Is(err, errBucketTooLarge) ||
-		!strings.HasSuffix(err.Error(), ": 5368709121 is above the platform cap of 5Gi") {
-		t.Fatalf("create above the cap: %v, want %v naming the size and the 5Gi cap", err, errBucketTooLarge)
+	if err != nil {
+		t.Fatalf("create with a 1Pi limit: %v", err)
 	}
-	_, err = b.createBucket(
-		t,
-		"double",
-		&deploymentv1.BucketSpec{Region: testRegion, MaxSizeBytes: new(int64(2 * testBucketCap))},
-	)
-	if !strings.HasSuffix(err.Error(), ": 10Gi is above the platform cap of 5Gi") {
-		t.Fatalf("create at twice the cap: %v, want 10Gi is above the platform cap of 5Gi", err)
+	if got := b.placedBucket(t, huge).QuotaBytes; got != 1<<50 {
+		t.Fatalf("placed quota = %d, want 1Pi", got)
 	}
 	limited, err := b.createBucket(
 		t,
@@ -912,14 +912,11 @@ func TestBucketSizeLimitIsCappedAndCanChange(t *testing.T) {
 		})
 		return updateErr
 	}
-	if err = update(testBucketCap + 1); !errors.Is(err, errBucketTooLarge) {
-		t.Fatalf("raise above the cap: %v, want %v", err, errBucketTooLarge)
+	if err = update(1 << 50); err != nil {
+		t.Fatalf("raise the limit: %v", err)
 	}
-	if err = update(testBucketCap); err != nil {
-		t.Fatalf("raise to the cap: %v", err)
-	}
-	if got := b.placedBucket(t, limited).QuotaBytes; got != testBucketCap {
-		t.Fatalf("placed quota after raising = %d, want %d", got, testBucketCap)
+	if got := b.placedBucket(t, limited).QuotaBytes; got != 1<<50 {
+		t.Fatalf("placed quota after raising = %d, want 1Pi", got)
 	}
 	if err = update(1); err != nil {
 		t.Fatalf("lower the limit: %v", err)
@@ -930,8 +927,8 @@ func TestBucketSizeLimitIsCappedAndCanChange(t *testing.T) {
 	if err = update(0); err != nil {
 		t.Fatalf("clear the limit: %v", err)
 	}
-	if got := b.placedBucket(t, limited).QuotaBytes; got != testBucketCap {
-		t.Fatalf("placed quota after clearing = %d, want the platform's %d", got, testBucketCap)
+	if got := b.placedBucket(t, limited).QuotaBytes; got != 0 {
+		t.Fatalf("placed quota after clearing = %d, want none", got)
 	}
 	config, err := b.queries.GetResourceEnvironment(t.Context(), genDb.GetResourceEnvironmentParams{
 		ResourceID: limited, EnvironmentID: b.envID,
@@ -1147,5 +1144,63 @@ func TestABucketReportedReadyIsHealthy(t *testing.T) {
 					ready, statuses[b.bucketID][0].GetStatus(), ready == 1)
 			}
 		})
+	}
+}
+
+func TestAFullOrganizationsBucketPlacementsCarryThePause(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	placement := b.bucketPlacement(t)
+	sent := func() *locoControllerV1.BucketSpec {
+		t.Helper()
+		listed, err := listSyncPlacements(t.Context(), b.queries, placement.ClusterID, []uuid.UUID{placement.ID})
+		if err != nil || len(listed) != 1 {
+			t.Fatalf("list sync placements: %v, %d placements", err, len(listed))
+		}
+		var payload locoControllerV1.PlacementPayload
+		if err = json.Unmarshal(listed[0].DesiredSpec, &payload); err != nil {
+			t.Fatal(err)
+		}
+		return payload.AppSpec.BucketSpec
+	}
+	if sent().OrgStorageFull {
+		t.Fatal("a bucket of an organization never counted was sent paused")
+	}
+	if _, err := b.pool.Exec(t.Context(), `
+INSERT INTO org_bucket_storage (org_id, used_bytes, uncounted_buckets, writes_paused)
+SELECT w.org_id, 1, 0, true FROM workspaces w WHERE w.id = $1`, b.workspaceID(t)); err != nil {
+		t.Fatal(err)
+	}
+	if got := sent(); !got.OrgStorageFull || got.BucketName != b.name {
+		t.Fatalf("sent %+v, want the bucket paused for its organization", got)
+	}
+	if stored := b.placedBucket(t, b.bucketID); stored.OrgStorageFull {
+		t.Fatal("the pause was written into the stored placement, which a redeploy would then keep")
+	}
+}
+
+func TestABucketPlacementThatDoesNotDecodeIsSkippedWhileItsOrganizationIsFull(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	placement := b.bucketPlacement(t)
+	if _, err := b.pool.Exec(t.Context(), `
+INSERT INTO org_bucket_storage (org_id, used_bytes, uncounted_buckets, writes_paused)
+SELECT w.org_id, 1, 0, true FROM workspaces w WHERE w.id = $1`, b.workspaceID(t)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.pool.Exec(
+		t.Context(),
+		`UPDATE placements SET desired_spec = '{}' WHERE id = $1`,
+		placement.ID,
+	); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := listSyncPlacements(t.Context(), b.queries, placement.ClusterID, []uuid.UUID{placement.ID})
+	if err != nil || len(listed) != 0 {
+		t.Fatalf(
+			"list sync placements: %v, %d placements; want the undecodable one skipped without an error",
+			err,
+			len(listed),
+		)
 	}
 }

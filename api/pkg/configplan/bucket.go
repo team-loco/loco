@@ -52,7 +52,7 @@ var (
 )
 
 // Bucket is a bucket's region, expiry rules sorted by folder, and size limit in bytes, nil
-// when the platform's limit applies.
+// for a bucket without a limit of its own.
 type Bucket struct {
 	Region       string
 	Expire       []locofile.BucketExpiryRule

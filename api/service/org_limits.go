@@ -69,6 +69,14 @@ func (s *OrgServer) GetOrgLimits(
 		counts.OrgsPerUser, counts.WorkspacesPerOrg, counts.MembersPerOrg, counts.InvitationsPerOrg = 0, 0, 0, 0
 		result = &orgv1.OrgLimits{Limits: counts}
 	}
+	stored, err := s.queries.GetOrgBucketStorage(ctx, orgID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("get organization bucket storage: %w", err)
+	}
+	result.BucketStorageBytes, result.UncountedBuckets = stored.UsedBytes, stored.UncountedBuckets
+	if stored.UncountedSince != nil {
+		result.UncountedSince = timestamppb.New(*stored.UncountedSince)
+	}
 	return &orgv1.GetOrgLimitsResponse{Limits: result}, nil
 }
 
@@ -166,6 +174,7 @@ func (s *OrgServer) SetOrgLimits(
 			MetricRetentionDays:       row.MetricRetentionDays,
 			ExpiredTokenRetentionDays: row.ExpiredTokenRetentionDays,
 			JobRunHistory:             row.JobRunHistory,
+			BucketStorageGib:          row.BucketStorageGib,
 			Reason:                    req.GetReason(),
 			UpdatedBy:                 updatedBy,
 		})

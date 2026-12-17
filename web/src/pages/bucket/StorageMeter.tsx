@@ -12,11 +12,10 @@ function fill(used: number): string {
 	return used >= WARN_AT ? "bg-warn" : "bg-foreground";
 }
 
-/** What the bucket stores against its size limit. */
+/** What the bucket stores, against its own size limit when it has one. */
 export function StorageMeter({ storage }: { storage: BucketStorage }) {
-	const { sizeBytes, objects, limitBytes, loading, limitLoading } = storage;
-	if (loading || limitLoading)
-		return <Skeleton role="status" aria-label="Loading storage" className="h-[74px] w-full rounded-card" />;
+	const { sizeBytes, objects, limitBytes, loading } = storage;
+	if (loading) return <Skeleton role="status" aria-label="Loading storage" className="h-[74px] w-full rounded-card" />;
 	const limit = limitBytes === undefined ? undefined : Number(limitBytes);
 	const used = sizeBytes === undefined || limit === undefined ? undefined : sizeBytes / limit;
 	return (
@@ -28,7 +27,6 @@ export function StorageMeter({ storage }: { storage: BucketStorage }) {
 				</span>
 				<span className="text-[13px] text-fg3">
 					{objects === undefined ? "" : `${formatCount(objects)} ${objects === 1 ? "object" : "objects"}`}
-					{limit === undefined && (objects === undefined ? "Couldn't read the limit" : ", couldn't read the limit")}
 				</span>
 			</div>
 			{used !== undefined && (

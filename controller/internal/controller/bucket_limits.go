@@ -52,7 +52,8 @@ const (
 	// writesUnknown: no recent usage read counted the bucket, so its keys keep the policy they hold.
 	writesUnknown bucketWrites = iota
 	writesAllowed
-	// writesPaused: the bucket stores its limit or more; its keys read, list and delete only.
+	// writesPaused: the bucket stores its limit or more, or its organization its bucket storage limit;
+	// its keys read, list and delete only.
 	writesPaused
 )
 
@@ -62,6 +63,15 @@ func (w bucketWrites) paused(groupPolicy, bucket string) bool {
 		return groupPolicy == pausedPolicy(bucket)
 	}
 	return w == writesPaused
+}
+
+// pausedReason is why a bucket with paused writes is paused: its organization's limit, which the API
+// decides, wins over its own.
+func pausedReason(spec *locov1alpha1.BucketSpec) locov1alpha1.ProblemReason {
+	if spec.OrgStorageFull {
+		return locov1alpha1.ProblemOrgStorageFull
+	}
+	return locov1alpha1.ProblemBucketFull
 }
 
 // bucketUsage holds the sizes of the pool's newest publication and when the pool counted them.
@@ -105,7 +115,15 @@ func (u *bucketUsage) forget(bucket string) {
 	delete(u.sizes, bucket)
 }
 
+// writes decides the bucket's writes: the API pauses every bucket of a full organization, and a bucket
+// without a limit of its own never pauses itself.
 func (u *bucketUsage) writes(spec *locov1alpha1.BucketSpec, now time.Time) bucketWrites {
+	if spec.OrgStorageFull {
+		return writesPaused
+	}
+	if spec.QuotaBytes == 0 {
+		return writesAllowed
+	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	size, counted := u.sizes[spec.BucketName]
@@ -117,6 +135,21 @@ func (u *bucketUsage) writes(spec *locov1alpha1.BucketSpec, now time.Time) bucke
 	default:
 		return writesAllowed
 	}
+}
+
+// heldWrites decides the bucket's own-limit writes from the last size the controller holds for it, however
+// old: a bucket its organization's pause no longer holds keeps the decision its own limit last made. A
+// controller that has read no size since it started holds none, and the bucket writes until the next read.
+func (u *bucketUsage) heldWrites(spec *locov1alpha1.BucketSpec) bucketWrites {
+	if spec.QuotaBytes == 0 {
+		return writesAllowed
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if size, counted := u.sizes[spec.BucketName]; counted && size >= spec.QuotaBytes {
+		return writesPaused
+	}
+	return writesAllowed
 }
 
 // watchBucketSizes reads every bucket's size from the pool in one call per interval and queues the
@@ -191,33 +224,56 @@ func (r *PlacementReconciler) readBucketUsage(ctx context.Context) (rustfs.Usage
 	return usage, nil
 }
 
-// pauseOutdated reports whether a usage read moved the bucket across its limit since its status last
-// said.
+// pauseOutdated reports whether a usage read or the organization's limit changed the bucket's writes
+// since its status last said.
 func pauseOutdated(app *locov1alpha1.Placement, writes bucketWrites) bool {
-	return writes != writesUnknown && (writes == writesPaused) != writesPausedReported(app)
-}
-
-// writesPausedReported reads the decision the bucket's last reconcile applied from its status. A failed
-// sync's problem replaces it, and the sync's retry applies the decision again.
-func writesPausedReported(app *locov1alpha1.Placement) bool {
-	problem := ptr.Deref(app.Status.Rollout, locov1alpha1.RolloutStatus{}).Problem
-	return problem != nil && problem.Reason == locov1alpha1.ProblemBucketFull
-}
-
-// reportBucketWrites shows on the placement whether the bucket's writes are paused; the bucket stays
-// available, since reads and deletes still work.
-func reportBucketWrites(app *locov1alpha1.Placement, paused bool) {
-	rollout := app.Status.Rollout
-	reported := writesPausedReported(app)
-	switch {
-	case paused && !reported:
-		limit := resource.NewQuantity(app.Spec.BucketSpec.QuotaBytes, resource.BinarySI)
-		rollout.Problem = &locov1alpha1.Problem{
-			Reason: locov1alpha1.ProblemBucketFull,
-			Detail: fmt.Sprintf("The bucket stores its limit of %s or more.", limit),
-			Since:  new(metav1.Now()),
-		}
-	case !paused && reported:
-		rollout.Problem = nil
+	if writes == writesUnknown {
+		return false
 	}
+	var want locov1alpha1.ProblemReason
+	if writes == writesPaused {
+		want = pausedReason(app.Spec.BucketSpec)
+	}
+	return want != writesPausedReported(app)
+}
+
+// writesPausedReported reads why the bucket's last reconcile paused its writes from its status, empty when
+// it did not. A failed sync's problem replaces it, and the sync's retry applies the decision again.
+func writesPausedReported(app *locov1alpha1.Placement) locov1alpha1.ProblemReason {
+	problem := ptr.Deref(app.Status.Rollout, locov1alpha1.RolloutStatus{}).Problem
+	if problem == nil || !pausesWrites(problem.Reason) {
+		return ""
+	}
+	return problem.Reason
+}
+
+// pausesWrites reports whether a problem is a bucket's paused writes, which leave the bucket available.
+func pausesWrites(reason locov1alpha1.ProblemReason) bool {
+	return reason == locov1alpha1.ProblemBucketFull || reason == locov1alpha1.ProblemOrgStorageFull
+}
+
+// reportBucketWrites shows on the placement whether, and why, the bucket's writes are paused; the bucket
+// stays available, since reads and deletes still work.
+func reportBucketWrites(app *locov1alpha1.Placement, paused bool) {
+	var reason locov1alpha1.ProblemReason
+	if paused {
+		reason = pausedReason(app.Spec.BucketSpec)
+	}
+	if reason == writesPausedReported(app) {
+		return
+	}
+	app.Status.Rollout.Problem = nil
+	if reason != "" {
+		app.Status.Rollout.Problem = &locov1alpha1.Problem{
+			Reason: reason, Detail: pausedDetail(app, reason), Since: new(metav1.Now()),
+		}
+	}
+}
+
+func pausedDetail(app *locov1alpha1.Placement, reason locov1alpha1.ProblemReason) string {
+	if reason == locov1alpha1.ProblemOrgStorageFull {
+		return "The organization's buckets together store its bucket storage limit or more."
+	}
+	limit := resource.NewQuantity(app.Spec.BucketSpec.QuotaBytes, resource.BinarySI)
+	return fmt.Sprintf("The bucket stores its limit of %s or more.", limit)
 }

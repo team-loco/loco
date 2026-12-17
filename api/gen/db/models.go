@@ -1383,6 +1383,14 @@ type LiveRegion struct {
 	Status          PlacementStatus `json:"status"`
 }
 
+type OrgBucketStorage struct {
+	OrgID            uuid.UUID  `json:"orgId"`
+	UsedBytes        int64      `json:"usedBytes"`
+	UncountedBuckets int32      `json:"uncountedBuckets"`
+	UncountedSince   *time.Time `json:"uncountedSince"`
+	WritesPaused     bool       `json:"writesPaused"`
+}
+
 type OrgLimitOverride struct {
 	OrgID                     uuid.UUID  `json:"orgId"`
 	WorkspacesPerOrg          *int32     `json:"workspacesPerOrg"`
@@ -1400,6 +1408,7 @@ type OrgLimitOverride struct {
 	MetricRetentionDays       *int32     `json:"metricRetentionDays"`
 	ExpiredTokenRetentionDays *int32     `json:"expiredTokenRetentionDays"`
 	JobRunHistory             *int32     `json:"jobRunHistory"`
+	BucketStorageGib          *int32     `json:"bucketStorageGib"`
 	Reason                    string     `json:"reason"`
 	UpdatedBy                 *uuid.UUID `json:"updatedBy"`
 	UpdatedAt                 time.Time  `json:"updatedAt"`

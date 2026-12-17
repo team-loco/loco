@@ -75,7 +75,7 @@ func (s *bucketSchedule) plan(app *locov1alpha1.Placement, now time.Time) bucket
 
 	// Paused writes are the bucket working as it should, not a failed sync.
 	problem := ptr.Deref(app.Status.Rollout, locov1alpha1.RolloutStatus{}).Problem
-	failed := problem != nil && problem.Reason != locov1alpha1.ProblemBucketFull
+	failed := problem != nil && !pausesWrites(problem.Reason)
 	switch {
 	case !revisionDeployed(app):
 		plan.reason = syncUndeployed

@@ -19,10 +19,15 @@ type BucketSpec struct {
 	BucketName string `json:"bucketName"`
 
 	// QuotaBytes is the most bytes the bucket may store. The controller pauses the bucket's writes once
-	// a size check finds it at or over this.
-	// +required
+	// a size check finds it at or over this. Unset, the bucket has no limit of its own.
+	// +optional
 	// +kubebuilder:validation:Minimum=1
-	QuotaBytes int64 `json:"quotaBytes"`
+	QuotaBytes int64 `json:"quotaBytes,omitempty"`
+
+	// OrgStorageFull pauses the bucket's writes: every bucket of its organization together stores the
+	// organization's bucket storage limit or more.
+	// +optional
+	OrgStorageFull bool `json:"orgStorageFull,omitempty"`
 
 	// ExpiryRules delete objects a number of days after they were written. Where rules overlap,
 	// the one with fewer days wins.

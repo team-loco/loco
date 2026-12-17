@@ -85,6 +85,12 @@ WHERE p.cluster_id = $1 AND (p.desired_deleted OR p.desired_spec IS NOT NULL);
 -- name: ListPlacementsByIDs :many
 SELECT sqlc.embed(placements),
        resource_suspended(placements.resource_id)::boolean AS suspended,
+       EXISTS (
+           SELECT 1 FROM resources r
+           JOIN workspaces w ON w.id = r.workspace_id
+           JOIN org_bucket_storage s ON s.org_id = w.org_id
+           WHERE r.id = placements.resource_id AND r.type = 'bucket' AND s.writes_paused
+       )::boolean AS org_storage_full,
        COALESCE((SELECT d.traceparent FROM deployments d WHERE d.id = placements.deployment_id), '')::text
          AS traceparent
 FROM placements

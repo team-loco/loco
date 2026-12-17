@@ -482,6 +482,75 @@ var _ = Describe("Bucket size limits", func() {
 		Expect(f.app.Status.ReadyReplicas).To(BeEquivalentTo(1), "a synced paused bucket is still served")
 	})
 
+	It("pauses a bucket's writes for its organization's limit and resumes them when the limit lifts", func() {
+		f := newBucketFixture("org-full")
+		_, err := f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		bucket := f.app.Spec.BucketSpec.BucketName
+
+		f.app.Spec.BucketSpec.OrgStorageFull = true
+		f.app.Annotations[locov1alpha1.KeyPlacementRevision] = "2"
+		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+		_, err = f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(f.fake.state().groups[bucketPolicy(bucket)].policy).To(Equal(pausedPolicy(bucket)),
+			"no usage read is needed to pause for the organization")
+		problem := f.app.Status.Rollout.Problem
+		Expect(problem.Reason).To(Equal(locov1alpha1.ProblemOrgStorageFull))
+		Expect(problem.Detail).To(Equal("The organization's buckets together store its bucket storage limit or more."))
+		Expect(f.app.Status.Rollout.Available).To(BeTrue(), "reads and deletes still work")
+
+		f.app.Spec.BucketSpec.OrgStorageFull = false
+		f.app.Annotations[locov1alpha1.KeyPlacementRevision] = "3"
+		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+		_, err = f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(f.fake.state().groups[bucketPolicy(bucket)].policy).To(Equal(bucketPolicy(bucket)),
+			"the bucket's own limit pauses it only after a usage read counts it")
+		Expect(f.app.Status.Rollout.Problem).To(BeNil())
+	})
+
+	It("keeps a bucket over its own limit paused when its organization's pause lifts before a fresh read", func() {
+		f := newBucketFixture("org-and-own")
+		_, err := f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		bucket := f.app.Spec.BucketSpec.BucketName
+		f.fake.setSize(bucket, f.app.Spec.BucketSpec.QuotaBytes)
+		checkSizes(f.r)
+
+		f.app.Spec.BucketSpec.OrgStorageFull = true
+		f.app.Annotations[locov1alpha1.KeyPlacementRevision] = "2"
+		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+		_, err = f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(f.app.Status.Rollout.Problem.Reason).To(Equal(locov1alpha1.ProblemOrgStorageFull))
+
+		f.clock.SetTime(bucketStart.Add(bucketUsageMinAge + time.Hour))
+		f.app.Spec.BucketSpec.OrgStorageFull = false
+		f.app.Annotations[locov1alpha1.KeyPlacementRevision] = "3"
+		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+		_, err = f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(f.fake.state().groups[bucketPolicy(bucket)].policy).To(Equal(pausedPolicy(bucket)),
+			"the last size the controller holds is at the bucket's own limit")
+		Expect(f.app.Status.Rollout.Problem.Reason).To(Equal(locov1alpha1.ProblemBucketFull))
+	})
+
+	It("never pauses a bucket without a limit of its own, whatever it stores", func() {
+		f := newBucketFixture("unlimited")
+		f.app.Spec.BucketSpec.QuotaBytes = 0
+		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+		_, err := f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		bucket := f.app.Spec.BucketSpec.BucketName
+		f.fake.setSize(bucket, 1<<50)
+		Expect(checkSizes(f.r)).To(BeEmpty())
+		_, err = f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(f.fake.state().groups[bucketPolicy(bucket)].policy).To(Equal(bucketPolicy(bucket)))
+		Expect(f.app.Status.Rollout.Problem).To(BeNil())
+	})
+
 	It("keeps a paused bucket paused through an empty usage read and a controller restart", func() {
 		f := newBucketFixture("restart")
 		_, err := f.reconcile()

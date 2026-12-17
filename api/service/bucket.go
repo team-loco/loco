@@ -2,7 +2,6 @@ package service
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -34,7 +33,6 @@ import (
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/rpcerr"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
-	k8sresource "k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/util/validation"
 )
 
@@ -64,10 +62,6 @@ var (
 		connect.CodeAborted,
 		"every bucket name tried is taken; try again",
 	)
-	errBucketTooLarge = rpcerr.NewCoded(
-		connect.CodeInvalidArgument,
-		"the bucket's max size is too large",
-	)
 )
 
 // bucketNameAttempts is how many random names createBucket tries before giving up.
@@ -75,9 +69,6 @@ const bucketNameAttempts = 3
 
 // BucketConfig is what the API creates buckets with and reaches their objects through.
 type BucketConfig struct {
-	// MaxSizeBytes is the most bytes a bucket may store: the limit of a bucket that sets none,
-	// and the highest limit one may set.
-	MaxSizeBytes int64
 	// LinkTTL is how long a link GetBucketObjectURL returns works.
 	LinkTTL time.Duration
 	// HTTPClient carries the API's requests to buckets' S3 endpoints.
@@ -136,16 +127,6 @@ func newBucketName(slug string) string {
 // bucket is the label in front of its host. App domains span regions, so the host names the region.
 func s3Endpoint(region, appDomain string) string {
 	return "https://" + appdomain.S3Label + "." + region + "." + appDomain
-}
-
-// checkMaxSize refuses a bucket size limit above the platform cap.
-func (p *BucketPlacer) checkMaxSize(limit *int64) error {
-	if limit != nil && *limit > p.config.MaxSizeBytes {
-		requested := k8sresource.NewQuantity(*limit, k8sresource.BinarySI)
-		maximum := k8sresource.NewQuantity(p.config.MaxSizeBytes, k8sresource.BinarySI)
-		return errBucketTooLarge.Detail("%s is above the platform cap of %s", requested, maximum)
-	}
-	return nil
 }
 
 // bucketSecretPrefix starts the name of every secrets row that holds a bucket's secret key.
@@ -343,9 +324,6 @@ func (p *BucketPlacer) createBucket(
 	if len(validation.IsDNS1123Label(cluster.Region)) > 0 {
 		return uuid.Nil, configplan.ErrBucketRegionNotDNS.Detail("%s", cluster.Region)
 	}
-	if err = p.checkMaxSize(spec.MaxSizeBytes); err != nil {
-		return uuid.Nil, err
-	}
 	if err = keys.lock(ctx, qtx); err != nil {
 		return uuid.Nil, err
 	}
@@ -407,9 +385,9 @@ func insertBucket(
 	return "", errBucketNameTaken
 }
 
-// placeBucket records a deployment of the bucket's configuration in the environment, with the
-// platform cap as the size limit of a bucket that sets none, and places it on target, so its
-// cluster applies the current limit, expiry rules and keys. It returns the deployment's ID.
+// placeBucket records a deployment of the bucket's configuration in the environment and places it
+// on target, so its cluster applies the current limit, expiry rules and keys. It returns the
+// deployment's ID.
 func (p *BucketPlacer) placeBucket(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -435,9 +413,6 @@ func (p *BucketPlacer) placeBucket(
 		return uuid.Nil, err
 	}
 	bucket := spec.GetBucket()
-	if bucket.MaxSizeBytes == nil {
-		bucket.MaxSizeBytes = new(p.config.MaxSizeBytes)
-	}
 	requested := uuid.Must(uuid.NewV7())
 	deploymentID, err := createDeployment(ctx, qtx, &counts, newDeployment{
 		params: genDb.CreateDeploymentParams{
@@ -524,9 +499,6 @@ func (s *ResourceServer) updateBucket(
 	if resource.Type != genDb.ResourceTypeBucket {
 		return nil, errNotBucket
 	}
-	if err := s.placer.checkMaxSize(req.BucketMaxSizeBytes); err != nil {
-		return nil, err
-	}
 	config, err := resourceEnvironment(ctx, qtx, resource.ID, environmentID)
 	if err != nil {
 		return nil, err
@@ -545,10 +517,7 @@ func (s *ResourceServer) updateBucket(
 		bucket.ExpiryRules = rules.GetRules()
 	}
 	if req.BucketMaxSizeBytes != nil {
-		platform := s.placer.config.MaxSizeBytes
-		changes[fieldMaxSize] = audit.Change{
-			Before: cmp.Or(bucket.GetMaxSizeBytes(), platform), After: cmp.Or(req.GetBucketMaxSizeBytes(), platform),
-		}
+		changes[fieldMaxSize] = audit.Change{Before: bucket.GetMaxSizeBytes(), After: req.GetBucketMaxSizeBytes()}
 		bucket.MaxSizeBytes = nil
 		if req.GetBucketMaxSizeBytes() > 0 {
 			bucket.MaxSizeBytes = req.BucketMaxSizeBytes

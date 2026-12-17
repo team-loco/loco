@@ -251,7 +251,6 @@ func (s *PlanServer) loadPlan(
 		return nil, fmt.Errorf("compute plan: %w", err)
 	}
 	plan.Errors = append(plan.Errors, nameErrors(plan.Operations, live.resources)...)
-	plan.Errors = append(plan.Errors, s.bucketSizeErrors(plan.Operations)...)
 	if len(plan.Errors) == 0 {
 		roomErrs, roomErr := roomErrors(
 			ctx,
@@ -301,20 +300,6 @@ func nameErrors(operations []configplan.Operation, resources map[string]genDb.Re
 			errs = append(errs, configplan.Error{
 				Service: op.Service, Path: "name", Err: ErrResourceNameNotUnique.Detail("%s", op.Service),
 			})
-		}
-	}
-	return errs
-}
-
-// bucketSizeErrors reports each bucket the plan creates or changes whose size limit is above the platform cap.
-func (s *PlanServer) bucketSizeErrors(operations []configplan.Operation) []configplan.Error {
-	var errs []configplan.Error
-	for _, op := range operations {
-		if op.Desired.Bucket == nil {
-			continue
-		}
-		if err := s.placer.checkMaxSize(op.Desired.Bucket.MaxSizeBytes); err != nil {
-			errs = append(errs, configplan.Error{Service: op.Service, Path: configplan.PathMaxSize, Err: err})
 		}
 	}
 	return errs

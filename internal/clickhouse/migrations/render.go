@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"testing/fstest"
 
+	"github.com/team-loco/loco/internal/bucketmetrics"
 	"github.com/team-loco/loco/internal/capacitymetrics"
 	"github.com/team-loco/loco/internal/systemtenant"
 )
@@ -36,6 +37,8 @@ func render(cfg Config) (fs.FS, error) {
 		"CAPACITY_PODS":       capacitymetrics.Pods,
 		"CAPACITY_CPU":        capacitymetrics.CPU,
 		"CAPACITY_MEMORY":     capacitymetrics.Memory,
+		"BUCKET_USAGE":        bucketmetrics.UsageBytes,
+		"BUCKET_ATTRIBUTE":    bucketmetrics.Attribute,
 	}
 	names, err := fs.Glob(files, "*.sql")
 	if err != nil {

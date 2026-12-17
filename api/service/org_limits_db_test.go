@@ -382,3 +382,41 @@ func TestCreateOrgStopsAtTheCreatorsLimit(t *testing.T) {
 	_, err := server.CreateOrg(creator, &orgv1.CreateOrgRequest{Name: new("second")})
 	wantCode(t, err, connect.CodeResourceExhausted)
 }
+
+func TestGetOrgLimitsReportsBucketStorageAgainstItsLimit(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	server := NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil)
+	req := &orgv1.GetOrgLimitsRequest{OrgId: f.organizationID(t)}
+	workspace := genDb.EntityScope{
+		EntityType: genDb.EntityTypeWorkspace, EntityID: f.workspaceID(t), Scope: genDb.ScopeMember,
+	}
+	uncounted, err := server.GetOrgLimits(f.asCreator(t, workspace), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := uncounted.GetLimits(); got.GetBucketStorageBytes() != 0 || got.GetLimits().GetBucketStorageGib() != 1024 {
+		t.Fatalf("before any count: %v, want nothing stored against the 1024 GiB default", got)
+	}
+	if _, err = f.pool.Exec(
+		t.Context(),
+		`INSERT INTO org_bucket_storage (org_id, used_bytes, uncounted_buckets, uncounted_since) VALUES ($1, $2, 1, NOW())`,
+		f.organizationID(t),
+		int64(3<<30),
+	); err != nil {
+		t.Fatal(err)
+	}
+	f.setLimit(t, limits.BucketStorageGiB, 2)
+	for _, ctx := range []context.Context{f.orgAdmin(t), f.asCreator(t, workspace)} {
+		got, getErr := server.GetOrgLimits(ctx, req)
+		if getErr != nil {
+			t.Fatal(getErr)
+		}
+		details := got.GetLimits()
+		counted := details.GetBucketStorageBytes() == 3<<30 && details.GetUncountedBuckets() == 1 &&
+			details.GetUncountedSince() != nil
+		if !counted || details.GetLimits().GetBucketStorageGib() != 2 {
+			t.Fatalf("got %v, want 3 GiB and one uncounted bucket against the 2 GiB override", details)
+		}
+	}
+}

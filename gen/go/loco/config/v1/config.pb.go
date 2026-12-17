@@ -137,11 +137,8 @@ type GetConfigResponse struct {
 	JobDefaults    *DefaultJobConfig `protobuf:"bytes,15,opt,name=job_defaults,json=jobDefaults,proto3" json:"job_defaults,omitempty"`
 	// system_retention_days is how many days the installation scope keeps each signal.
 	SystemRetentionDays int32 `protobuf:"varint,16,opt,name=system_retention_days,json=systemRetentionDays,proto3" json:"system_retention_days,omitempty"`
-	// bucket_max_size_bytes is the most bytes a bucket may store: the limit of a bucket that sets
-	// none, and the highest limit one may set.
-	BucketMaxSizeBytes int64 `protobuf:"varint,17,opt,name=bucket_max_size_bytes,json=bucketMaxSizeBytes,proto3" json:"bucket_max_size_bytes,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *GetConfigResponse) Reset() {
@@ -268,13 +265,6 @@ func (x *GetConfigResponse) GetJobDefaults() *DefaultJobConfig {
 func (x *GetConfigResponse) GetSystemRetentionDays() int32 {
 	if x != nil {
 		return x.SystemRetentionDays
-	}
-	return 0
-}
-
-func (x *GetConfigResponse) GetBucketMaxSizeBytes() int64 {
-	if x != nil {
-		return x.BucketMaxSizeBytes
 	}
 	return 0
 }
@@ -472,8 +462,12 @@ type CountLimits struct {
 	// job_run_history is how many runs a job keeps in each environment; older finished runs
 	// are deleted.
 	JobRunHistory int32 `protobuf:"varint,18,opt,name=job_run_history,json=jobRunHistory,proto3" json:"job_run_history,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// bucket_storage_gib is how many gibibytes every bucket of the organization may store together,
+	// across its workspaces, environments and regions. Past it, every bucket's writes pause; reads
+	// and deletes still work.
+	BucketStorageGib int32 `protobuf:"varint,19,opt,name=bucket_storage_gib,json=bucketStorageGib,proto3" json:"bucket_storage_gib,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *CountLimits) Reset() {
@@ -621,6 +615,13 @@ func (x *CountLimits) GetServicesPerFile() int32 {
 func (x *CountLimits) GetJobRunHistory() int32 {
 	if x != nil {
 		return x.JobRunHistory
+	}
+	return 0
+}
+
+func (x *CountLimits) GetBucketStorageGib() int32 {
+	if x != nil {
+		return x.BucketStorageGib
 	}
 	return 0
 }
@@ -873,7 +874,7 @@ var File_loco_config_v1_config_proto protoreflect.FileDescriptor
 const file_loco_config_v1_config_proto_rawDesc = "" +
 	"\n" +
 	"\x1bloco/config/v1/config.proto\x12\x0eloco.config.v1\x1a\x1egoogle/protobuf/duration.proto\x1a#loco/deployment/v1/deployment.proto\"\x12\n" +
-	"\x10GetConfigRequest\"\xd8\x06\n" +
+	"\x10GetConfigRequest\"\xc2\x06\n" +
 	"\x11GetConfigResponse\x12O\n" +
 	"\x10service_defaults\x18\x01 \x01(\v2$.loco.config.v1.DefaultServiceConfigR\x0fserviceDefaults\x12&\n" +
 	"\x0fmin_cli_version\x18\x02 \x01(\tR\rminCliVersion\x12\x1d\n" +
@@ -891,8 +892,7 @@ const file_loco_config_v1_config_proto_rawDesc = "" +
 	"\x0edefault_region\x18\r \x01(\tR\rdefaultRegion\x12G\n" +
 	"\x0fdeployment_mode\x18\x0e \x01(\x0e2\x1e.loco.config.v1.DeploymentModeR\x0edeploymentMode\x12C\n" +
 	"\fjob_defaults\x18\x0f \x01(\v2 .loco.config.v1.DefaultJobConfigR\vjobDefaults\x122\n" +
-	"\x15system_retention_days\x18\x10 \x01(\x05R\x13systemRetentionDays\x121\n" +
-	"\x15bucket_max_size_bytes\x18\x11 \x01(\x03R\x12bucketMaxSizeBytes\"\xd1\x02\n" +
+	"\x15system_retention_days\x18\x10 \x01(\x05R\x13systemRetentionDaysJ\x04\b\x11\x10\x12R\x15bucket_max_size_bytes\"\xd1\x02\n" +
 	"\x10DefaultJobConfig\x12\x10\n" +
 	"\x03cpu\x18\x01 \x01(\tR\x03cpu\x12\x16\n" +
 	"\x06memory\x18\x02 \x01(\tR\x06memory\x12'\n" +
@@ -905,7 +905,7 @@ const file_loco_config_v1_config_proto_rawDesc = "" +
 	"maxRetries\"\x80\x01\n" +
 	"\x10HistoryRetention\x129\n" +
 	"\x19build_images_per_resource\x18\x01 \x01(\x05R\x16buildImagesPerResource\x121\n" +
-	"\x06events\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x06events\"\xc4\x06\n" +
+	"\x06events\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x06events\"\xf2\x06\n" +
 	"\vCountLimits\x12\"\n" +
 	"\rorgs_per_user\x18\x01 \x01(\x05R\vorgsPerUser\x12,\n" +
 	"\x12workspaces_per_org\x18\x02 \x01(\x05R\x10workspacesPerOrg\x12&\n" +
@@ -924,7 +924,8 @@ const file_loco_config_v1_config_proto_rawDesc = "" +
 	"\x15metric_retention_days\x18\x0f \x01(\x05R\x13metricRetentionDays\x12?\n" +
 	"\x1cexpired_token_retention_days\x18\x10 \x01(\x05R\x19expiredTokenRetentionDays\x12*\n" +
 	"\x11services_per_file\x18\x11 \x01(\x05R\x0fservicesPerFile\x12&\n" +
-	"\x0fjob_run_history\x18\x12 \x01(\x05R\rjobRunHistory\"\xf2\x01\n" +
+	"\x0fjob_run_history\x18\x12 \x01(\x05R\rjobRunHistory\x12,\n" +
+	"\x12bucket_storage_gib\x18\x13 \x01(\x05R\x10bucketStorageGib\"\xf2\x01\n" +
 	"\n" +
 	"SizeLimits\x12$\n" +
 	"\x0emin_cpu_millis\x18\x01 \x01(\x05R\fminCpuMillis\x12$\n" +

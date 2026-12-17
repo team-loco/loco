@@ -134,21 +134,6 @@ test("a size limit is sent in bytes, left out when empty, and blocks Create when
 	});
 });
 
-test("a limit above the platform's shows the API's refusal and keeps the draft", async () => {
-	const fixture = bucketFixture();
-	const refusal = "the bucket's max size is above the platform cap: 2Ti is above the platform cap of 1Ti";
-	fixture.api.on(ResourceService, {
-		createResource: () => {
-			throw new ConnectError(refusal, Code.InvalidArgument);
-		},
-	});
-	await openDraft(fixture);
-	await field("Size limit").fill("2Ti");
-	await submit().click();
-	await expect.element(drawer().getByRole("alert")).toMatchTextContent(new RegExp(refusal.replace("'", "."), "i"));
-	expect(saved()).toHaveLength(1);
-});
-
 test("without a size limit the create request carries none", async () => {
 	const { api } = await openDraft();
 	await submit().click();

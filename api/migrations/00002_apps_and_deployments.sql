@@ -330,6 +330,19 @@ CREATE TABLE buckets (
 -- ListEnvironmentTargets joins an environment's buckets.
 CREATE INDEX idx_buckets_environment ON buckets (environment_id);
 
+-- What every bucket of an organization stored together at the latest complete count, how many of its
+-- placed buckets the latest count missed, and whether its buckets' writes are paused; an organization
+-- without a row stores nothing counted and writes freely.
+CREATE TABLE org_bucket_storage (
+    org_id UUID PRIMARY KEY REFERENCES organizations (id) ON DELETE CASCADE,
+    used_bytes BIGINT NOT NULL CHECK (used_bytes >= 0),
+    uncounted_buckets INT NOT NULL CHECK (uncounted_buckets >= 0),
+    -- since when the count has missed some of the organization's buckets; NULL while it counts them all
+    uncounted_since TIMESTAMPTZ,
+    writes_paused BOOLEAN NOT NULL DEFAULT false,
+    CHECK ((uncounted_buckets = 0) = (uncounted_since IS NULL))
+);
+
 CREATE TABLE
     resource_domains (
         id UUID PRIMARY KEY DEFAULT uuidv7 (),
@@ -629,6 +642,18 @@ CROSS JOIN LATERAL (
         ELSE 'superseded' END::deployment_status AS status
     FROM deployment_regions r WHERE r.deployment_id = d.id
 ) state;
+
+-- Whether a cluster holds the bucket: some revision of its placement applied, even if a later one failed, and
+-- the placement stays. Only such a bucket reports a size, so only its missing size holds an organization paused.
+-- +goose StatementBegin
+CREATE FUNCTION bucket_served (resource UUID, environment UUID) RETURNS BOOLEAN LANGUAGE sql STABLE AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM placements p
+        WHERE p.resource_id = resource AND p.environment_id = environment
+          AND NOT p.desired_deleted AND p.applied_revision > 0
+    )
+$$;
+-- +goose StatementEnd
 
 -- +goose StatementBegin
 CREATE FUNCTION resource_suspended (resource UUID) RETURNS BOOLEAN LANGUAGE sql STABLE AS $$

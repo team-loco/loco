@@ -62,6 +62,8 @@ const (
 )
 
 var expectedTables = []string{
+	"bucket_usage",
+	"bucket_usage_mv",
 	"capacity_points",
 	"capacity_points_mv",
 	VersionTable,

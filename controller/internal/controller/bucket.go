@@ -70,6 +70,11 @@ func NewObjectStoreHTTP() *http.Client {
 func (r *PlacementReconciler) reconcileBucket(ctx context.Context, app *locov1alpha1.Placement) (ctrl.Result, error) {
 	now := r.Clock.Now()
 	writes := r.bucketUsage.writes(app.Spec.BucketSpec, now)
+	if writes == writesUnknown && writesPausedReported(app) == locov1alpha1.ProblemOrgStorageFull {
+		// The organization's pause has lifted before a fresh read: the bucket's own limit decides from the
+		// last size held.
+		writes = r.bucketUsage.heldWrites(app.Spec.BucketSpec)
+	}
 	plan, keys, err := r.planBucketSync(ctx, app, writes, now)
 	if errors.Is(err, errEnvSecretPending) {
 		return ctrl.Result{RequeueAfter: envSecretRequeue}, nil
@@ -249,7 +254,7 @@ func markBucketReady(app *locov1alpha1.Placement, now time.Time) {
 	}
 	rollout.Healthy = true
 	rollout.DeployedRevision = app.Status.ObservedPlacementRevision
-	if !writesPausedReported(app) {
+	if writesPausedReported(app) == "" {
 		rollout.Problem = nil
 	}
 	setBucketReady(app, true)

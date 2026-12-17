@@ -237,13 +237,13 @@ export function BucketForm({
 				</DrawerSection>
 				<DrawerSection title="Size limit">
 					<span className="-mt-1 text-[12.5px] text-fg3">
-						Optional. The most the bucket may store; a write past it is refused. Without one, the platform's limit
-						applies.
+						Optional. The most the bucket may store; a write past it is refused. The organization's bucket storage limit
+						applies to every bucket either way.
 					</span>
 					<Input
 						aria-label="Size limit"
 						className="max-w-48 font-mono"
-						placeholder="Platform limit"
+						placeholder="No limit"
 						autoComplete="off"
 						aria-invalid={maxSize !== "" && parseMaxSize(maxSize) === null}
 						value={maxSize}

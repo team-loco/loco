@@ -153,6 +153,28 @@ func TestBucketUsageDecidesWrites(t *testing.T) {
 	}
 }
 
+func TestOrganizationLimitDecidesWritesWithoutAUsageRead(t *testing.T) {
+	usage := bucketUsage{}
+	now := time.Date(2027, time.January, 4, 10, 0, 0, 0, time.UTC)
+	unlimited := &locov1alpha1.BucketSpec{BucketName: testBucketName}
+	if got := usage.writes(unlimited, now); got != writesAllowed {
+		t.Errorf("a bucket without a limit before any read: %d, want allowed", got)
+	}
+	usage.accept(rustfs.Usage{Sizes: map[string]int64{testBucketName: 1 << 50}, Updated: now})
+	if got := usage.writes(unlimited, now); got != writesAllowed {
+		t.Errorf("a bucket without a limit holding 1 PiB: %d, want allowed", got)
+	}
+	for _, spec := range []*locov1alpha1.BucketSpec{
+		{BucketName: testBucketName, OrgStorageFull: true},
+		{BucketName: testBucketName, QuotaBytes: 1 << 60, OrgStorageFull: true},
+		{BucketName: testOtherBucket, QuotaBytes: 1, OrgStorageFull: true},
+	} {
+		if got := usage.writes(spec, now); got != writesPaused {
+			t.Errorf("%+v: %d, want paused for the organization", spec, got)
+		}
+	}
+}
+
 func TestSyncBucketRevokesOnlyItsOwnOldKeys(t *testing.T) {
 	fake, store := newTestStore(t)
 	other := &locov1alpha1.BucketSpec{BucketName: testOtherBucket, QuotaBytes: 1}
