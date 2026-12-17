@@ -29,7 +29,7 @@ import {
 	type ApiFieldError,
 	type NewResourceForm,
 } from "@/lib/new-resource";
-import { resourceConfiguration } from "@/lib/resource-regions";
+import { configuredRegions, resourceConfiguration } from "@/lib/resource-regions";
 
 export interface DeployError {
 	message: string;
@@ -114,8 +114,8 @@ function deploymentRequest(
 	};
 }
 
-function sameRegions(saved: string[] | undefined, chosen: string[]): boolean {
-	return saved?.length === chosen.length && saved.every((r) => chosen.includes(r));
+function sameRegions(saved: string[], chosen: string[]): boolean {
+	return saved.length === chosen.length && saved.every((r) => chosen.includes(r));
 }
 
 const RESUMED_TEXT = "An earlier attempt created this service. Deploy again to finish it.";
@@ -187,6 +187,7 @@ export function useServiceDeploy(
 		done: SourceProgress,
 	): Promise<{ error: DeployError | null; resourceId: string | undefined }> => {
 		const size = sizing(form, defaults);
+		const isRetry = done.resourceId !== undefined;
 		let step = "create the service";
 		// Each finished step is kept at once, so a reload after it carries on from there.
 		const record = () => {
@@ -237,20 +238,29 @@ export function useServiceDeploy(
 				done.buildId = build.id;
 				record();
 			}
-			if (!sameRegions(done.regions, form.regions)) {
-				step = "save the regions";
+			if (isRetry) {
+				// A retry reads what the API holds rather than what earlier attempts recorded: an attempt whose
+				// answer was lost may have saved regions or started the deployment.
+				step = "read the service";
 				const resources = createClient(ResourceService, transport);
 				const { resource } = await resources.getResource({ key: { case: "resourceId", value: resourceId } });
 				const configuration = resource === undefined ? undefined : resourceConfiguration(resource, env.id);
-				if (configuration === undefined) throw new Error("The API returned no configuration for the service");
-				await resources.updateResource({
-					resourceId,
-					environmentId: env.id,
-					regions: { targets: regionTargets(form, size.replicas) },
-					revision: configuration.revision,
-				});
-				done.regions = form.regions;
-				record();
+				if (resource === undefined || configuration === undefined) {
+					throw new Error("The API returned no configuration for the service");
+				}
+				if (!sameRegions(configuredRegions(resource, env.id), form.regions)) {
+					step = "save the regions";
+					await resources.updateResource({
+						resourceId,
+						environmentId: env.id,
+						regions: { targets: regionTargets(form, size.replicas) },
+						revision: configuration.revision,
+					});
+				}
+				// Where the service runs already, saving the regions rolled them out; a second deployment would repeat it.
+				if (resource.environmentStatuses.some((status) => status.environmentId === env.id)) {
+					return { error: null, resourceId };
+				}
 			}
 			step = "create the deployment";
 			await createClient(DeploymentService, transport).createDeployment(

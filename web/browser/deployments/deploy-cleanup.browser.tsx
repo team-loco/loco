@@ -8,7 +8,7 @@ import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 
 import { EMPTY_SOURCE } from "@/lib/github-source";
-import { EAST, REGION, draft, regionInventory, renderService, serviceFixture } from "../scaling/service-fixture";
+import { EAST, REGION, draft, env, regionInventory, renderService, serviceFixture } from "../scaling/service-fixture";
 import { githubBuild } from "../github/github-fixture";
 
 const deploy = () => page.getByRole("button", { name: "Deploy shop", exact: true });
@@ -74,6 +74,18 @@ test("retrying a failed build keeps the regions the service was created with", a
 					return r;
 				}),
 			}),
+			getResource: () => ({
+				resource: {
+					id: "res-1",
+					environments: [
+						{
+							environmentId: env.id,
+							revision: 1n,
+							spec: { spec: { case: "service", value: { regions: { [REGION]: { enabled: true } } } } },
+						},
+					],
+				},
+			}),
 		})
 		.on(GitHubService, {
 			getSource: () => ({ revision: 5n }),
@@ -114,4 +126,5 @@ test("retrying a failed build keeps the regions the service was created with", a
 	await page.getByRole("button", { name: "Retry deployment", exact: true }).click();
 	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
 	expect(api.requests(DeploymentService, "createDeployment").map((r) => r.regions)).toEqual([[REGION], [REGION]]);
+	expect(api.requests(ResourceService, "updateResource")).toHaveLength(0);
 });

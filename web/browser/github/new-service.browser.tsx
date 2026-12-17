@@ -25,8 +25,17 @@ import { githubBuild } from "./github-fixture";
 const field = (name: string) => page.getByRole("textbox", { name, exact: true });
 const deploy = () => page.getByRole("button", { name: "Deploy shop", exact: true });
 
+/** What the fake API holds for the service: its saved regions and revision, its address, and whether it runs. */
+interface Stored {
+	regions: string[];
+	revision: bigint;
+	address: { subdomainLabel: string; appDomain: string } | undefined;
+	running: boolean;
+}
+
 function fixture() {
 	const base = serviceFixture();
+	const stored: Stored = { regions: [], revision: 1n, address: undefined, running: false };
 	base.api
 		.on(GitHubService, {
 			listInstallations: () => ({ installations: [{ id: 7n, accountLogin: "acme" }], configured: true }),
@@ -42,8 +51,61 @@ function fixture() {
 		})
 		.on(BuildService, {
 			createGitHubBuild: () => create(CreateGitHubBuildResponseSchema, { build: githubBuild() }),
+		})
+		.on(ResourceService, {
+			createResource: (request) => {
+				const spec = request.spec?.spec;
+				stored.regions = spec?.case === "service" ? Object.keys(spec.value.regions) : [];
+				const domain = request.domain;
+				stored.address =
+					domain === undefined
+						? undefined
+						: { subdomainLabel: domain.subdomain ?? "", appDomain: domain.appDomain ?? "" };
+				return { resourceId: "res-1" };
+			},
+			getResource: (request) => {
+				if (request.key.case !== "resourceId") throw new ConnectError("resource not found", Code.NotFound);
+				const { address } = stored;
+				return {
+					resource: {
+						id: "res-1",
+						domains:
+							address === undefined
+								? []
+								: [{ environmentId: env.id, domain: `${address.subdomainLabel}.${address.appDomain}`, ...address }],
+						environments: [
+							{
+								environmentId: env.id,
+								revision: stored.revision,
+								spec: {
+									spec: {
+										case: "service",
+										value: { regions: Object.fromEntries(stored.regions.map((r) => [r, { enabled: true }])) },
+									},
+								},
+							},
+						],
+						environmentStatuses: stored.running ? [{ environmentId: env.id }] : [],
+					},
+				};
+			},
+			updateResource: (request) => {
+				if (request.revision !== stored.revision) {
+					throw new ConnectError("the resource changed since it was loaded", Code.FailedPrecondition);
+				}
+				const targets = Object.entries(request.regions?.targets ?? {});
+				stored.regions = targets.filter(([, target]) => target.enabled).map(([region]) => region);
+				stored.revision += 1n;
+				return { resourceId: "res-1" };
+			},
+		})
+		.on(DeploymentService, {
+			createDeployment: () => {
+				stored.running = true;
+				return { deploymentId: "dep-created" };
+			},
 		});
-	return base;
+	return { ...base, stored };
 }
 
 const summary = () => page.getByRole("button", { name: /^Repository\s*acme\/web/ });
@@ -222,14 +284,9 @@ const CHOSEN = { installationId: "7", repository: "acme/web", branch: "main", fo
 /** A repository service whose address reads as taken once its resource exists. */
 function publicService() {
 	const service = fixture();
-	let created = false;
-	service.api.on(ResourceService, {
-		createResource: () => {
-			created = true;
-			return { resourceId: "res-1" };
-		},
+	service.api.on(DomainService, {
+		checkDomainAvailability: () => ({ isAvailable: service.stored.address === undefined }),
 	});
-	service.api.on(DomainService, { checkDomainAvailability: () => ({ isAvailable: !created }) });
 	return service;
 }
 
@@ -290,7 +347,7 @@ test("while a retry is in flight the button keeps reading Retry deployment", asy
 
 test("a draft that saved what an earlier attempt finished carries on after a reload", async () => {
 	const draft = repositoryDraft({ source: CHOSEN });
-	draft.progress = { resourceId: "res-1", sourceSaved: true, buildId: "build-1", regions: [REGION] };
+	draft.progress = { resourceId: "res-1", sourceSaved: true, buildId: "build-1" };
 	const { api } = await renderService(fixture(), draft);
 	await expect
 		.element(page.getByText("An earlier attempt created this service. Deploy again to finish it."))
@@ -366,7 +423,7 @@ test("each step of a repository deploy is kept as soon as it is done", async () 
 
 test("a draft reloaded right after its service was created saves the source next", async () => {
 	const draft = repositoryDraft({ source: CHOSEN });
-	draft.progress = { resourceId: "res-1", sourceSaved: false, buildId: undefined, regions: [REGION] };
+	draft.progress = { resourceId: "res-1", sourceSaved: false, buildId: undefined };
 	const { api } = await renderService(fixture(), draft);
 	await page.getByRole("button", { name: "Retry deployment", exact: true }).click();
 	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
@@ -514,58 +571,55 @@ test("a repository that cannot be saved opens so it can be changed", async () =>
 
 const regionCard = (region: string) => page.getByRole("button", { name: new RegExp(`^${region}`) });
 
-/** A repository service whose first deployment is held until the test fails it, and whose next one succeeds. */
-function failingFirstDeploy(service: ReturnType<typeof fixture>) {
-	const first = service.api.hold<{ deploymentId: string }>();
-	const calls: string[] = [];
-	let attempts = 0;
-	service.api.on(ResourceService, {
-		getResource: () => ({ resource: { id: "res-1", environments: [{ environmentId: env.id, revision: 3n }] } }),
-		updateResource: () => {
-			calls.push("updateResource");
-			return { resourceId: "res-1" };
-		},
-	});
-	service.api.on(DeploymentService, {
-		createDeployment: async () => {
-			calls.push("createDeployment");
-			attempts += 1;
-			return attempts === 1 ? await first.response : { deploymentId: "dep-created" };
-		},
-	});
-	const fail = () => {
-		first.fail(new ConnectError("no capacity", Code.ResourceExhausted));
-	};
-	return { calls, fail };
+/** Moves the chosen regions from one region to another. */
+async function moveRegion(from: string, to: string) {
+	await regionCard(to).click();
+	await regionCard(from).click();
+	await expect.element(regionCard(from)).toHaveAttribute("aria-pressed", "false");
 }
+
+const noCapacity = () => new ConnectError("no capacity", Code.ResourceExhausted);
+
+const draftsLeft = () => (JSON.parse(localStorage.getItem(key) ?? "[]") as ServiceDraft[]).length;
 
 test("the regions lock only while an attempt runs, and a retry saves the ones chosen since before it deploys there", async () => {
 	const service = fixture();
-	const { calls, fail } = failingFirstDeploy(service);
+	const first = service.api.hold<{ deploymentId: string }>();
+	const savedAtDeploy: string[][] = [];
+	service.api.on(DeploymentService, {
+		createDeployment: async () => {
+			savedAtDeploy.push([...service.stored.regions]);
+			if (savedAtDeploy.length === 1) return await first.response;
+			service.stored.running = true;
+			return { deploymentId: "dep-created" };
+		},
+	});
 	const { api } = await renderService(service, repositoryDraft({ source: CHOSEN }));
 	await deploy().click();
 	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
 	expect(regionCard(EAST).element().closest("[inert]")).not.toBeNull();
-	fail();
+	first.fail(noCapacity());
 	await expect.element(retry()).toBeEnabled();
 	expect(regionCard(EAST).element().closest("[inert]")).toBeNull();
-	await regionCard(EAST).click();
-	await regionCard(REGION).click();
-	await expect.element(regionCard(REGION)).toHaveAttribute("aria-pressed", "false");
+	await moveRegion(REGION, EAST);
 	await retry().click();
 	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
-	expect(calls).toEqual(["createDeployment", "updateResource", "createDeployment"]);
 	const [update] = api.requests(ResourceService, "updateResource");
 	expect(Object.keys(update?.regions?.targets ?? {})).toEqual([EAST]);
 	expect(update?.regions?.targets[EAST]?.enabled).toBe(true);
-	expect(update?.revision).toBe(3n);
+	expect(update?.revision).toBe(1n);
+	expect(savedAtDeploy).toEqual([[REGION], [EAST]]);
 	expect(api.requests(DeploymentService, "createDeployment")[1]?.regions).toEqual([EAST]);
 	expect(api.requests(ResourceService, "createResource")).toHaveLength(1);
 });
 
 test("a retry whose regions cannot serve the reserved address shows the refusal and deploys nothing", async () => {
 	const service = publicService();
-	const { fail } = failingFirstDeploy(service);
+	service.api.on(DeploymentService, {
+		createDeployment: () => {
+			throw noCapacity();
+		},
+	});
 	const refusal = `a cluster the service deploys to does not serve the domain: shop.${DOMAIN} is under ${DOMAIN}, which east (${EAST}) does not serve`;
 	service.api.on(ResourceService, {
 		updateResource: () => {
@@ -574,10 +628,8 @@ test("a retry whose regions cannot serve the reserved address shows the refusal 
 	});
 	const { api } = await renderService(service, repositoryDraft({ isPublic: true, source: CHOSEN }));
 	await deploy().click();
-	fail();
 	await expect.element(retry()).toBeEnabled();
-	await regionCard(EAST).click();
-	await regionCard(REGION).click();
+	await moveRegion(REGION, EAST);
 	await expect.element(page.getByRole("button", { name: `App domain: ${DOMAIN}`, exact: true })).toBeVisible();
 	await retry().click();
 	await expect
@@ -587,4 +639,64 @@ test("a retry whose regions cannot serve the reserved address shows the refusal 
 		);
 	expect(api.requests(ResourceService, "updateResource")).toHaveLength(1);
 	expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+});
+
+test("a reloaded draft whose address edits were lost shows the address the service reserved", async () => {
+	const service = publicService();
+	service.stored.address = { subdomainLabel: "storefront", appDomain: DOMAIN };
+	service.stored.regions = [REGION];
+	const draft = repositoryDraft({ isPublic: true, source: CHOSEN });
+	draft.progress = { resourceId: "res-1", sourceSaved: true, buildId: "build-1" };
+	await renderService(service, draft);
+	await expect.element(field("Subdomain")).toHaveValue("storefront");
+	await expect.element(page.getByRole("button", { name: `App domain: ${DOMAIN}`, exact: true })).toBeVisible();
+});
+
+test.each([
+	{ name: "the same regions", move: false },
+	{ name: "other regions", move: true },
+])("a retry after a lost first-deploy answer with $name deploys only once", async ({ move }) => {
+	const service = fixture();
+	service.api.loseReply(DeploymentService, "createDeployment");
+	const { api } = await renderService(service, repositoryDraft({ source: CHOSEN }));
+	await deploy().click();
+	await expect
+		.element(page.getByRole("alert"))
+		.toMatchTextContent("The service was created and may have been deployed. Check it before deploying again.");
+	if (move) await moveRegion(REGION, EAST);
+	await retry().click();
+	await expect.poll(draftsLeft).toBe(0);
+	expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	expect(api.requests(ResourceService, "updateResource")).toHaveLength(move ? 1 : 0);
+	expect(service.stored.regions).toEqual(move ? [EAST] : [REGION]);
+});
+
+test("a retry after a lost save answer saves the regions chosen again and deploys", async () => {
+	const service = fixture();
+	let attempts = 0;
+	service.api.on(DeploymentService, {
+		createDeployment: () => {
+			attempts += 1;
+			if (attempts === 1) throw noCapacity();
+			service.stored.running = true;
+			return { deploymentId: "dep-created" };
+		},
+	});
+	service.api.loseReply(ResourceService, "updateResource");
+	const { api } = await renderService(service, repositoryDraft({ source: CHOSEN }));
+	await deploy().click();
+	await expect.element(retry()).toBeEnabled();
+	await moveRegion(REGION, EAST);
+	await retry().click();
+	await expect.element(page.getByRole("alert")).toMatchTextContent("Loco couldn't save the regions");
+	expect(service.stored.regions).toEqual([EAST]);
+	await moveRegion(EAST, REGION);
+	await retry().click();
+	await expect.poll(draftsLeft).toBe(0);
+	const updates = api.requests(ResourceService, "updateResource");
+	expect(updates.map((u) => [Object.keys(u.regions?.targets ?? {}), u.revision])).toEqual([
+		[[EAST], 1n],
+		[[REGION], 2n],
+	]);
+	expect(api.requests(DeploymentService, "createDeployment").map((d) => d.regions)).toEqual([[REGION], [REGION]]);
 });

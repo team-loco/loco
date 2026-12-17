@@ -16,7 +16,6 @@ import (
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
-	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/rpcerr"
 	"github.com/team-loco/loco/internal/workloadplatform"
 )
@@ -29,10 +28,8 @@ var (
 	)
 )
 
-// updateRegions saves a service's regions in the environment and validates them the same way
-// whether or not the service has deployed there. Once it has, the save also rolls the regions
-// out from what runs, or last deployed, in the environment; before that, the next deployment
-// reads the saved regions.
+// updateRegions saves a service's regions in the environment, validated the same way whether or
+// not the service runs there. Where it runs, the save also rolls the regions out from what runs.
 func (s *ResourceServer) updateRegions(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -63,9 +60,15 @@ func (s *ResourceServer) updateRegions(
 	if err != nil {
 		return nil, fmt.Errorf("get environment: %w", err)
 	}
-	runtime, active, err := environmentRuntime(ctx, qtx, res.ID, env.ID)
+	live, err := listLiveDeploymentsForResource(ctx, qtx, res.ID)
 	if err != nil {
 		return nil, err
+	}
+	var active []liveDeployment
+	for _, deployment := range live {
+		if deployment.EnvironmentID == env.ID {
+			active = append(active, deployment)
+		}
 	}
 	domains, err := qtx.ListResourceDomains(ctx, res.ID)
 	if err != nil {
@@ -76,11 +79,10 @@ func (s *ResourceServer) updateRegions(
 		return nil, err
 	}
 	defaults := s.defaults
-	var template *deploymentv1.ServiceDeploymentSpec
-	if len(runtime) > 0 {
-		template, err = currentServiceSpec(runtime[0].Deployment, res.Type)
-		if err != nil {
-			return nil, err
+	if len(active) > 0 {
+		template, templateErr := currentServiceSpec(active[0].Deployment, res.Type)
+		if templateErr != nil {
+			return nil, templateErr
 		}
 		defaults.TargetPlatform = workloadplatform.Platform(template.GetPlatform())
 	}
@@ -90,7 +92,8 @@ func (s *ResourceServer) updateRegions(
 			envDomains = append(envDomains, domain)
 		}
 	}
-	state, err := liveState(ctx, qtx, s.defaults, res, config, envDomains, runtime)
+	// liveState reads the image, env and commit from the first live deployment.
+	state, err := liveState(ctx, qtx, s.defaults, res, config, envDomains, active)
 	if err != nil {
 		return nil, err
 	}
@@ -99,9 +102,6 @@ func (s *ResourceServer) updateRegions(
 		Built:          true,
 		RunningRegions: deploymentRegions(active),
 		State:          state,
-	}
-	if len(active) == 0 {
-		current.State.Regions = map[string]configplan.Region{}
 	}
 	desired := state
 	desired.Regions, err = s.desiredRegions(req.GetRegions().GetTargets())
@@ -113,12 +113,7 @@ func (s *ResourceServer) updateRegions(
 		return nil, err
 	}
 	targets := regionClusters(clusters)
-	errs := configplan.ValidateState(res.Slug, desired, targets)
-	if len(desired.Regions) == 0 {
-		noRegions := configplan.Error{Service: res.Slug, Path: configplan.PathRegions, Err: locofile.ErrNoRegions}
-		errs = append(errs, noRegions)
-	}
-	if len(errs) > 0 {
+	if errs := configplan.ValidateState(res.Slug, desired, targets); len(errs) > 0 {
 		reasons := make([]error, 0, len(errs))
 		for _, planErr := range errs {
 			reasons = append(reasons, planErr.Err)
@@ -134,66 +129,24 @@ func (s *ResourceServer) updateRegions(
 	}
 	a.appDomains = appdomain.Served(targets)
 	a.regionTargets = req.GetRegions()
-	// Without a deployment in the environment there is nothing to roll out from.
-	a.provisioning = len(runtime) == 0
+	// With nothing running in the environment, the save is the whole edit and the next deployment
+	// reads the saved regions.
+	a.provisioning = len(active) == 0
 	if !a.provisioning {
-		a.resolved = map[string]varref.Resolved{res.Slug: storedResolution(runtime[0].Deployment)}
-		a.builds = map[string]*deploymentv1.BuildSource{}
-		if len(active) == 0 && desired.Image == "" {
-			a.builds[res.Slug] = template.GetBuild()
-		}
-		if sha := runtime[0].CommitSha; sha != nil {
-			a.commit = &deploymentv1.SourceCommit{Sha: *sha, Dirty: runtime[0].CommitDirty}
+		a.resolved = map[string]varref.Resolved{res.Slug: storedResolution(active[0].Deployment)}
+		if sha := active[0].CommitSha; sha != nil {
+			a.commit = &deploymentv1.SourceCommit{Sha: *sha, Dirty: active[0].CommitDirty}
 		}
 	}
 	op := configplan.Update(current, desired)
+	if a.provisioning {
+		// A save starts nothing, so it records no enabled change.
+		op.Changes = slices.DeleteFunc(op.Changes, func(c configplan.Change) bool { return c.Path == pathEnabled })
+	}
 	if applyErr := a.apply(ctx, qtx, op); applyErr != nil {
 		return nil, applyErr
 	}
 	return planChanges(op), nil
-}
-
-// environmentRuntime is what a region rollout copies in the environment: the deployments live
-// there, or with none live the newest deployment there in its first region. Both are empty when
-// the service never deployed in the environment; deployments in other environments do not count.
-func environmentRuntime(
-	ctx context.Context,
-	qtx *genDb.Queries,
-	resourceID, environmentID uuid.UUID,
-) ([]liveDeployment, []liveDeployment, error) {
-	live, err := listLiveDeploymentsForResource(ctx, qtx, resourceID)
-	if err != nil {
-		return nil, nil, err
-	}
-	var active []liveDeployment
-	for _, deployment := range live {
-		if deployment.EnvironmentID == environmentID {
-			active = append(active, deployment)
-		}
-	}
-	// liveState reads the image, env and commit from its first deployment, which must be
-	// what runs now.
-	if len(active) > 0 {
-		return active, active, nil
-	}
-	latest, err := qtx.ListLatestResourceDeployments(ctx, resourceID)
-	if err != nil {
-		return nil, nil, fmt.Errorf("list resource deployments: %w", err)
-	}
-	index := slices.IndexFunc(latest, func(d genDb.Deployment) bool { return d.EnvironmentID == environmentID })
-	if index < 0 {
-		return nil, nil, nil
-	}
-	placements, err := qtx.ListDeploymentPlacements(ctx, latest[index].ID)
-	if err != nil {
-		return nil, nil, fmt.Errorf("list deployment placements: %w", err)
-	}
-	return []liveDeployment{{
-		Deployment: latest[index],
-		ClusterID:  placements[0].ClusterID,
-		Region:     placements[0].Region,
-		Replicas:   placements[0].DesiredReplicas,
-	}}, nil, nil
 }
 
 func (s *ResourceServer) desiredRegions(

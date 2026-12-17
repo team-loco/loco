@@ -58,16 +58,19 @@ func (a *applier) update(ctx context.Context, qtx *genDb.Queries, op configplan.
 	if domainErr := a.syncDomains(ctx, qtx, res.ID, op.Desired.Domains); domainErr != nil {
 		return domainErr
 	}
-	if eventErr := audit.Record(ctx, qtx, audit.Action{
-		ID:            actionID,
-		Name:          audit.ResourceUpdated,
-		EnvironmentID: new(a.env.ID),
-		WorkspaceID:   new(res.WorkspaceID),
-		Target:        audit.Target{Type: events.SubjectResource, ID: new(res.ID)},
-		Changes:       planChanges(op),
-		Data:          map[string]any{events.FieldPartial: a.partial, events.FieldPaths: changePaths(op)},
-	}); eventErr != nil {
-		return eventErr
+	// UpdateResource records a region edit itself, with the rest of the request's changes.
+	if a.regionTargets == nil {
+		if eventErr := audit.Record(ctx, qtx, audit.Action{
+			ID:            actionID,
+			Name:          audit.ResourceUpdated,
+			EnvironmentID: new(a.env.ID),
+			WorkspaceID:   new(res.WorkspaceID),
+			Target:        audit.Target{Type: events.SubjectResource, ID: new(res.ID)},
+			Changes:       planChanges(op),
+			Data:          map[string]any{events.FieldPartial: a.partial, events.FieldPaths: changePaths(op)},
+		}); eventErr != nil {
+			return eventErr
+		}
 	}
 	if stopErr := a.stopRemovedRegions(ctx, qtx, res, op.Desired.Regions); stopErr != nil {
 		return stopErr

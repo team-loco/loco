@@ -55,6 +55,7 @@ export class FakeApi {
 	readonly #pending: ((error: ConnectError) => void)[] = [];
 	readonly #recorded = new Map<string, unknown[]>();
 	readonly #unreachable = new Set<string>();
+	readonly #lostReplies = new Set<string>();
 
 	on<S extends DescService>(service: S, implementation: Partial<ServiceImpl<S>>): this {
 		this.#implementations.set(service, { ...this.#implementations.get(service), ...implementation });
@@ -64,6 +65,12 @@ export class FakeApi {
 	/** Makes a method's requests fail the way a dropped connection does: the request is recorded and no answer arrives. */
 	unreachable<S extends DescService>(service: S, method: keyof Requests<S> & string): this {
 		this.#unreachable.add(`${service.typeName}/${method}`);
+		return this;
+	}
+
+	/** Makes a method's next call reach the server and run, then fail the way a dropped connection does. */
+	loseReply<S extends DescService>(service: S, method: keyof Requests<S> & string): this {
+		this.#lostReplies.add(`${service.typeName}/${method}`);
 		return this;
 	}
 
@@ -109,10 +116,11 @@ export class FakeApi {
 					})(),
 				};
 			} else calls.push(request.message);
-			if (this.#unreachable.has(`${request.service.typeName}/${request.method.localName}`)) {
-				throw ConnectError.from(new TypeError("Failed to fetch"));
-			}
-			return await next(request);
+			const key = `${request.service.typeName}/${request.method.localName}`;
+			if (this.#unreachable.has(key)) throw ConnectError.from(new TypeError("Failed to fetch"));
+			const response = await next(request);
+			if (this.#lostReplies.delete(key)) throw ConnectError.from(new TypeError("Failed to fetch"));
+			return response;
 		};
 		return createRouterTransport(
 			(router) => {

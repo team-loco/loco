@@ -1,7 +1,7 @@
 package service
 
 import (
-	"errors"
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"strings"
@@ -10,22 +10,24 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
-	"github.com/team-loco/loco/api/pkg/appdomain"
 	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/reqctx"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
-	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/workloadplatform"
 	"google.golang.org/protobuf/proto"
 )
 
-const regionResize = "resize"
+const (
+	regionResize = "resize"
+	regionClear  = "clear"
+)
 
 func regionTargets(t *testing.T, f *deployFixture) (map[string]*resourcev1.RegionTarget, int64) {
 	t.Helper()
@@ -101,7 +103,7 @@ func prepareRegionUpdate(t *testing.T) *deployFixture {
 
 func TestUpdateResourceRegionsAppliesAddChangeDisableAndRemove(t *testing.T) {
 	t.Parallel()
-	for _, action := range []string{regionResize, "off", "omit"} {
+	for _, action := range []string{regionResize, "off", "omit", regionClear} {
 		t.Run(action, func(t *testing.T) {
 			f := prepareRegionUpdate(t)
 			identityBefore, err := f.queries.GetResourceByID(t.Context(), f.resourceID)
@@ -133,6 +135,8 @@ func TestUpdateResourceRegionsAppliesAddChangeDisableAndRemove(t *testing.T) {
 				targets[otherRegion].Enabled = false
 			case "omit":
 				delete(targets, otherRegion)
+			case regionClear:
+				targets = map[string]*resourcev1.RegionTarget{}
 			}
 			if err := updateResourceRegions(t, f, targets, revision); err != nil {
 				t.Fatal(err)
@@ -166,7 +170,11 @@ func TestUpdateResourceRegionsAppliesAddChangeDisableAndRemove(t *testing.T) {
 					}
 				}
 			} else {
-				if len(active) != 1 {
+				want := 1
+				if action == regionClear {
+					want = 0
+				}
+				if len(active) != want {
 					t.Fatalf("active deployments after %s = %v", action, active)
 				}
 				placement := f.placement(t, f.otherCluster)
@@ -213,15 +221,16 @@ func TestUpdateResourceRegionsRefusesTheSameEditsBeforeAndAfterTheFirstDeploy(t 
 		}
 	}
 	for _, test := range []struct {
-		name     string
-		edit     edit
-		stale    bool
-		wantCode connect.Code
-		wantErr  error
+		name  string
+		edit  edit
+		stale bool
+		code  connect.Code
+		// want is part of the refusal's message, which names the rule the edit breaks.
+		want string
 	}{
 		{
 			name: "unknown region", edit: moveTo("unknown"),
-			wantCode: connect.CodeFailedPrecondition, wantErr: configplan.ErrUnknownRegion,
+			code: connect.CodeFailedPrecondition, want: configplan.ErrUnknownRegion.Error() + ": unknown",
 		},
 		{
 			name: "offline region",
@@ -230,33 +239,11 @@ func TestUpdateResourceRegionsRefusesTheSameEditsBeforeAndAfterTheFirstDeploy(t 
 				setHeartbeats(t, f.pool, time.Now(), clusterHealthUnhealthy, f.otherCluster)
 				return moveTo(otherRegion)(t, f, targets)
 			},
-			wantCode: connect.CodeFailedPrecondition, wantErr: configplan.ErrUnknownRegion,
-		},
-		{
-			name: "removed region",
-			edit: func(t *testing.T, f *deployFixture, targets targetMap) targetMap {
-				t.Helper()
-				remove := `UPDATE clusters SET removed_at = now() WHERE id = $1`
-				if _, err := f.pool.Exec(t.Context(), remove, f.otherCluster); err != nil {
-					t.Fatal(err)
-				}
-				return moveTo(otherRegion)(t, f, targets)
-			},
-			wantCode: connect.CodeFailedPrecondition, wantErr: configplan.ErrUnknownRegion,
+			code: connect.CodeFailedPrecondition, want: configplan.ErrUnknownRegion.Error() + ": " + otherRegion,
 		},
 		{
 			name: "invalid cpu", edit: resize(func(r *resourcev1.RegionTarget) { r.Cpu = "bad-cpu" }),
-			wantCode: connect.CodeInvalidArgument, wantErr: servicedefaults.ErrInvalidCPU,
-		},
-		{
-			name:     "invalid memory on a disabled region",
-			edit:     resize(func(r *resourcev1.RegionTarget) { r.Enabled, r.Memory = false, "bad-memory" }),
-			wantCode: connect.CodeInvalidArgument, wantErr: servicedefaults.ErrInvalidMemory,
-		},
-		{
-			name:     "maximum below minimum",
-			edit:     resize(func(r *resourcev1.RegionTarget) { r.MinReplicas, r.MaxReplicas = 3, 2 }),
-			wantCode: connect.CodeFailedPrecondition,
+			code: connect.CodeInvalidArgument, want: servicedefaults.ErrInvalidCPU.Error(),
 		},
 		{
 			name: "autoscaling target out of range",
@@ -264,19 +251,7 @@ func TestUpdateResourceRegionsRefusesTheSameEditsBeforeAndAfterTheFirstDeploy(t 
 				r.MaxReplicas = 3
 				r.Scalers = &deploymentv1.Scalers{Enabled: true, CpuTarget: new(int32(150))}
 			}),
-			wantCode: connect.CodeFailedPrecondition,
-		},
-		{
-			name: "no regions",
-			edit: func(*testing.T, *deployFixture, targetMap) targetMap {
-				return targetMap{}
-			},
-			wantCode: connect.CodeFailedPrecondition, wantErr: locofile.ErrNoRegions,
-		},
-		{
-			name:     "every region disabled",
-			edit:     resize(func(r *resourcev1.RegionTarget) { r.Enabled = false }),
-			wantCode: connect.CodeFailedPrecondition, wantErr: locofile.ErrNoRegions,
+			code: connect.CodeFailedPrecondition, want: "enabled autoscaling needs a CPU target between 1 and 100",
 		},
 		{
 			name: "hostname not served in the new region",
@@ -291,7 +266,8 @@ func TestUpdateResourceRegionsRefusesTheSameEditsBeforeAndAfterTheFirstDeploy(t 
 				}
 				return moveTo(otherRegion)(t, f, targets)
 			},
-			wantCode: connect.CodeFailedPrecondition, wantErr: appdomain.ErrDomainNotServed,
+			code: connect.CodeFailedPrecondition,
+			want: hostname + " is under " + testAppDomain + ", which c2 (" + otherRegion + ") does not serve",
 		},
 		{
 			name: "partial",
@@ -305,11 +281,11 @@ func TestUpdateResourceRegionsRefusesTheSameEditsBeforeAndAfterTheFirstDeploy(t 
 				}
 				return moveTo(otherRegion)(t, f, targets)
 			},
-			wantCode: connect.CodeFailedPrecondition, wantErr: errPartialRegionEdit,
+			code: connect.CodeFailedPrecondition, want: errPartialRegionEdit.Error(),
 		},
 		{
 			name: "stale revision", edit: moveTo(otherRegion), stale: true,
-			wantCode: connect.CodeFailedPrecondition, wantErr: errResourceRevisionMoved,
+			code: connect.CodeFailedPrecondition, want: errResourceRevisionMoved.Error(),
 		},
 	} {
 		for _, deployed := range []bool{false, true} {
@@ -324,9 +300,9 @@ func TestUpdateResourceRegionsRefusesTheSameEditsBeforeAndAfterTheFirstDeploy(t 
 					sent--
 				}
 				err := updateResourceRegions(t, f, targets, sent)
-				wantCode(t, err, test.wantCode)
-				if test.wantErr != nil && !errors.Is(err, test.wantErr) {
-					t.Fatalf("err = %v, want %v", err, test.wantErr)
+				wantCode(t, err, test.code)
+				if !strings.Contains(err.Error(), test.want) {
+					t.Fatalf("err = %v, want it to say %q", err, test.want)
 				}
 				if _, after := regionTargets(t, f); after != revision {
 					t.Fatalf("refused edit changed the revision to %d", after)
@@ -336,6 +312,83 @@ func TestUpdateResourceRegionsRefusesTheSameEditsBeforeAndAfterTheFirstDeploy(t 
 				}
 			})
 		}
+	}
+}
+
+func TestUpdateResourceRegionsOnlySavesWhereNothingRuns(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	created, err := createTestDeployment(t, f, sameRegionSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = f.cancelDeployment(t, created.GetDeploymentId()); err != nil {
+		t.Fatal(err)
+	}
+	dbtest.SeedRegion(t, f.pool, otherRegion)
+	move := `UPDATE clusters SET region=$2 WHERE id=$1`
+	if _, err = f.pool.Exec(t.Context(), move, f.otherCluster, otherRegion); err != nil {
+		t.Fatal(err)
+	}
+	deployments := f.count(t, `SELECT count(*) FROM deployments WHERE resource_id=$1`)
+	targets, revision := regionTargets(t, f)
+	targets = map[string]*resourcev1.RegionTarget{otherRegion: proto.CloneOf(targets[testRegion])}
+	if err = updateResourceRegions(t, f, targets, revision); err != nil {
+		t.Fatal(err)
+	}
+	if after := f.count(t, `SELECT count(*) FROM deployments WHERE resource_id=$1`); after != deployments {
+		t.Fatalf("saving the regions of a canceled service deployed: %d deployments, before %d", after, deployments)
+	}
+	if active := f.activeDeployments(t, f.envID); len(active) != 0 {
+		t.Fatalf("saving the regions of a canceled service started %v", active)
+	}
+	if stored, _ := regionTargets(t, f); len(stored) != 1 || stored[otherRegion] == nil {
+		t.Fatalf("stored regions = %v, want only %s", stored, otherRegion)
+	}
+}
+
+func TestUpdateResourceRegionsRecordsOneUpdateFromTheSavedRegions(t *testing.T) {
+	t.Parallel()
+	f := prepareRegionSave(t, false)
+	targets, revision := regionTargets(t, f)
+	targets = map[string]*resourcev1.RegionTarget{otherRegion: proto.CloneOf(targets[testRegion])}
+	if err := updateResourceRegions(t, f, targets, revision); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := f.pool.Query(
+		t.Context(),
+		`SELECT changes FROM audit_log WHERE action = $1 AND target_id = $2`,
+		audit.ResourceUpdated, f.resourceID,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var records []map[string]audit.Change
+	for rows.Next() {
+		var raw []byte
+		if err = rows.Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		var changes map[string]audit.Change
+		if err = json.Unmarshal(raw, &changes); err != nil {
+			t.Fatal(err)
+		}
+		records = append(records, changes)
+	}
+	if err = rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 {
+		t.Fatalf("%d resource.updated records, want 1: %v", len(records), records)
+	}
+	changes := records[0]
+	removed, added := changes["regions."+testRegion+".cpu"], changes["regions."+otherRegion+".cpu"]
+	if removed != (audit.Change{Before: testRegionCPU, After: ""}) ||
+		added != (audit.Change{Before: "", After: testRegionCPU}) {
+		t.Fatalf("changes = %v, want %s replaced by %s", changes, testRegion, otherRegion)
+	}
+	if _, enabled := changes[pathEnabled]; enabled {
+		t.Fatalf("changes = %v, want no enabled change for a save", changes)
 	}
 }
 

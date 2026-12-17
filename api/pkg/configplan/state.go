@@ -27,6 +27,7 @@ const (
 	pathRouting = "routing"
 	pathDomains = "domains"
 	pathEnv     = "env"
+	pathRegions = "regions"
 	pathEnabled = "enabled"
 	pathDeploy  = "deploy"
 
@@ -35,9 +36,6 @@ const (
 
 	listSeparator = ", "
 )
-
-// PathRegions is the plan path of a service's regions.
-const PathRegions = "regions"
 
 // enabledChange and disabledChange are the one change of a service the environment starts or
 // stops running; the planner emits them outside the field diff.
@@ -273,7 +271,7 @@ func flatten(state *State) map[string]string {
 		flattenJob(state.Job, fields)
 	}
 	for name, region := range state.Regions {
-		prefix := PathRegions + "." + name + "."
+		prefix := pathRegions + "." + name + "."
 		fields[prefix+"cpu"] = region.CPU
 		fields[prefix+"memory"] = region.Memory
 		if state.Job != nil {

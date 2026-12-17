@@ -12,7 +12,11 @@ import { listAppDomains } from "@gen/loco/domain/v1/domain-DomainService_connect
 import type { AppDomain } from "@gen/loco/domain/v1/domain_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { listSecrets } from "@gen/loco/secret/v1/secret-SecretService_connectquery";
-import { listResourceOutputs, listRegions } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import {
+	getResource,
+	listResourceOutputs,
+	listRegions,
+} from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { VariableReferenceInput } from "@/components/VariableReferenceInput";
 import { referenceGroups } from "@/pages/resource/variables";
@@ -697,6 +701,13 @@ function ServiceForm({
 	const regionNames = [...new Set([...regions.map((region) => region.region), ...selected])];
 	const size = serviceSizing(draft, defaults);
 	const served = servedDomains(appDomains, selected);
+	const stored = useRpcQuery(
+		getResource,
+		{ key: { case: "resourceId", value: resourceId ?? "" } },
+		{ enabled: created && resourceId !== undefined },
+	);
+	// The address an attempt reserved, as the API stores it; regions a retry picks don't change it.
+	const reserved = stored.data?.resource?.domains.find((domain) => domain.environmentId === env.id);
 	const form: NewResourceForm = {
 		image,
 		source: edits.source,
@@ -710,9 +721,8 @@ function ServiceForm({
 		maxReplicas: size.maxReplicas,
 		cpuTarget: size.cpuTarget,
 		isPublic: draftIsPublic(draft),
-		subdomain: edits.subdomain ?? slug,
-		// The address an attempt reserved stays the service's whatever regions a retry picks.
-		appDomain: (created ? edits.appDomain : served.find((d) => d === edits.appDomain)) ?? served[0] ?? "",
+		subdomain: created ? (reserved?.subdomainLabel ?? "") : (edits.subdomain ?? slug),
+		appDomain: created ? (reserved?.appDomain ?? "") : (served.find((d) => d === edits.appDomain) ?? served[0] ?? ""),
 		port: edits.port ?? "",
 		vars: edits.vars ?? [],
 		health: edits.health ?? defaultHealth(defaults),
@@ -748,7 +758,6 @@ function ServiceForm({
 				if (errors.env !== null) setVarsOpen(true);
 				if (errors.command !== null) onCommandOpen(true);
 				if (blocker !== null || isPending || finished) return;
-				if (form.isPublic && edits.appDomain !== form.appDomain) set({ appDomain: form.appDomain });
 				void deploy(form, defaults).then(({ error, resourceId: createdResourceId }) => {
 					if (error === null && createdResourceId !== undefined) {
 						onDeployed(createdResourceId);
