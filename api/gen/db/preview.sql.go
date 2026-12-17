@@ -162,10 +162,36 @@ func (q *Queries) InsertPreview(ctx context.Context, arg InsertPreviewParams) (P
 	return i, err
 }
 
+const listEnvironmentDomains = `-- name: ListEnvironmentDomains :many
+SELECT domain FROM resource_domains WHERE environment_id = $1 ORDER BY domain
+`
+
+// The public hostnames of the environment's resources.
+func (q *Queries) ListEnvironmentDomains(ctx context.Context, environmentID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listEnvironmentDomains, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var domain string
+		if err := rows.Scan(&domain); err != nil {
+			return nil, err
+		}
+		items = append(items, domain)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPreviewWorkspaces = `-- name: ListPreviewWorkspaces :many
-SELECT DISTINCT e.workspace_id
+SELECT DISTINCT e.workspace_id, w.org_id
 FROM github_sources s
 JOIN environments e ON e.id = s.environment_id
+JOIN workspaces w ON w.id = e.workspace_id
 WHERE s.installation_id = $1
   AND lower(s.repository) = lower($2)
   AND e.kind = 'standard'
@@ -179,21 +205,26 @@ type ListPreviewWorkspacesParams struct {
 	Base           string `json:"base"`
 }
 
+type ListPreviewWorkspacesRow struct {
+	WorkspaceID uuid.UUID `json:"workspaceId"`
+	OrgID       uuid.UUID `json:"orgId"`
+}
+
 // The workspaces whose environment base builds a service or job from the repository through the
-// installation: those a pull request of the repository makes a preview in.
-func (q *Queries) ListPreviewWorkspaces(ctx context.Context, arg ListPreviewWorkspacesParams) ([]uuid.UUID, error) {
+// installation: those a pull request of the repository makes a preview in, with their organizations.
+func (q *Queries) ListPreviewWorkspaces(ctx context.Context, arg ListPreviewWorkspacesParams) ([]ListPreviewWorkspacesRow, error) {
 	rows, err := q.db.Query(ctx, listPreviewWorkspaces, arg.InstallationID, arg.Repository, arg.Base)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []uuid.UUID
+	var items []ListPreviewWorkspacesRow
 	for rows.Next() {
-		var workspace_id uuid.UUID
-		if err := rows.Scan(&workspace_id); err != nil {
+		var i ListPreviewWorkspacesRow
+		if err := rows.Scan(&i.WorkspaceID, &i.OrgID); err != nil {
 			return nil, err
 		}
-		items = append(items, workspace_id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

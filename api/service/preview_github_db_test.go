@@ -67,7 +67,7 @@ func newPullRequestFixture(t *testing.T) *pullRequestFixture {
 			BaseRef: defaultBranch, Author: pushLogin,
 		}}
 	})
-	worker := NewPullRequestPreviewWorker(f.pool, f.queries, f.server.github)
+	worker := NewPullRequestPreviewWorker(f.pool, f.queries, f.server.github, "")
 	worker.Previews = NewPreviewServer(f.pool, f.queries, limits.Defaults(), nil)
 	worker.Plans, worker.Purges = f.server, mustPurgeQueue(f.pool)
 	return &pullRequestFixture{
@@ -366,5 +366,66 @@ func TestPullRequestPreviewUpdatesOfOnePullRequestRunOneAtATime(t *testing.T) {
 	<-done
 	if _, found := f.preview(t); !found {
 		t.Fatal("the update that waited made no preview")
+	}
+}
+
+func TestPullRequestPreviewCommentSaysWhereThePreviewRunsOrWhyNot(t *testing.T) {
+	t.Parallel()
+	f := newPullRequestFixture(t)
+	f.worker.webURL = "https://dashboard.loco.test"
+	base, err := f.queries.GetEnvironmentByID(t.Context(), f.envID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previews := "previews:\n  base: " + base.Slug + "\n"
+	worker := strings.Replace(
+		repoFileWorker,
+		"    port: 8080\n",
+		"    port: 8080\n    domains: [worker.loco.test]\n",
+		1,
+	)
+	comment := func() string {
+		t.Helper()
+		comments := f.github.Comments(acmeRepo, pullRequestNumber)
+		if len(comments) != 1 || comments[0].Author != githubtest.AppLogin {
+			t.Fatalf("comments = %+v, want the app's one", comments)
+		}
+		body, found := strings.CutPrefix(comments[0].Body, previewCommentMarker+"\n")
+		if !found {
+			t.Fatalf("comment %q does not start with the marker", comments[0].Body)
+		}
+		return body
+	}
+
+	f.pushHead(t, "9999999999999999999999999999999999999999", planFileHeader+worker+previews)
+	f.work(t)
+	link := fmt.Sprintf("[Open in Loco](https://dashboard.loco.test/org/%s/wks/%s/resources?env=%s)",
+		f.tenant.orgID, f.workspaceID(t), previewPR7)
+	want := "**Loco preview** of `9999999`\n\n- Deploying to https://worker-pr-7.loco.test · " + link
+	if got := comment(); got != want {
+		t.Fatalf("comment = %q, want %q", got, want)
+	}
+
+	f.pushHead(t, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "version: 1\nservices: [\n")
+	f.work(t)
+	want = "**Loco preview** of `aaaaaaa`\n\n- Not deployed: " + publicInvalidLocofile + " · " + link
+	if got := comment(); got != want {
+		t.Fatalf("comment of a refused head = %q, want %q", got, want)
+	}
+
+	f.setPullRequest(t, func(pr *githubtest.PullRequest) { pr.State = "closed" })
+	f.work(t)
+	if got := comment(); got != "**Loco preview** deleted: the pull request is closed." {
+		t.Fatalf("comment of the closed pull request = %q", got)
+	}
+}
+
+func TestPullRequestWithoutPreviewsGetsNoComment(t *testing.T) {
+	t.Parallel()
+	f := newPullRequestFixture(t)
+	f.setPullRequest(t, func(pr *githubtest.PullRequest) { pr.Draft = true })
+	f.work(t)
+	if comments := f.github.Comments(acmeRepo, pullRequestNumber); len(comments) != 0 {
+		t.Fatalf("a draft that never had a preview got comments %+v", comments)
 	}
 }

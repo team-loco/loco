@@ -66,7 +66,9 @@ With the GitHub App's webhook set up for push-to-deploy and its **Pull requests*
 
 Updates of one pull request's previews run one at a time across API replicas, and each reads the pull request from GitHub once it starts, so a late delivery cannot bring back a closed pull request's preview. A commit that drops a service removes it from the preview; the environment it copies keeps it.
 
-Pull requests from forks and drafts get no preview: a fork's author could otherwise run their code with the copied secrets. A preview the API refuses, such as one past the workspace's preview limit or with a file whose plan has errors, is logged and tried again at the pull request's next event. A workspace that previews two repositories has one `pr-<number>` per number: while one repository's pull request has it, another repository's pull request with the same number is refused. The audit records of a pull request's preview name the system acting for the pull request's author.
+Pull requests from forks and drafts get no preview: a fork's author could otherwise run their code with the copied secrets. A preview the API refuses, such as one past the workspace's preview limit or with a file whose plan has errors, is tried again at the pull request's next event.
+
+The app keeps one comment on each pull request it previews. For each workspace, the comment gives the commit, the preview's public URLs and a link to it in the dashboard, or the reason the API refused it. When the pull request closes, turns into a draft, or its base branch's `loco.yaml` drops the `previews` block, the comment says the preview was deleted and why. A comment GitHub refuses, such as from an installation that has not accepted the **Pull requests** write permission, is logged and the preview still deploys. A workspace that previews two repositories has one `pr-<number>` per number: while one repository's pull request has it, another repository's pull request with the same number is refused. The audit records of a pull request's preview name the system acting for the pull request's author.
 
 ## Limits and expiry
 

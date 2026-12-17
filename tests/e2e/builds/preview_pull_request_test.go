@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -18,8 +19,8 @@ import (
 
 // TestPullRequestPreviewBuildsTheBranchUntilItCloses deploys a loco.yaml service that builds from
 // a repository, whose default branch turns previews on. Opening a pull request from a branch of
-// the repository builds the branch and runs it in the preview pr-<number>; closing the pull
-// request deletes the preview.
+// the repository builds the branch and runs it in the preview pr-<number> and says so in a comment
+// on the pull request; closing the pull request deletes the preview and says that instead.
 func TestPullRequestPreviewBuildsTheBranchUntilItCloses(t *testing.T) {
 	t.Parallel()
 	const (
@@ -81,6 +82,17 @@ previews:
 			t.Fatalf("%s delivery answered %d (%v), want %d", action, status, deliverErr, http.StatusAccepted)
 		}
 	}
+	// comment is the app's comment on the pull request, or an error until there is exactly one.
+	comment := func(want string) error {
+		comments := p.GitHub.Comments(repository, number)
+		if len(comments) != 1 || comments[0].Author != githubtest.AppLogin {
+			return fmt.Errorf("comments = %+v, want the app's one", comments)
+		}
+		if !strings.Contains(comments[0].Body, want) {
+			return fmt.Errorf("comment = %q, want it to say %q", comments[0].Body, want)
+		}
+		return nil
+	}
 	preview := func(ctx context.Context) (*previewv1.Preview, error) {
 		listed, listErr := p.User.Preview.ListPreviews(ctx, &previewv1.ListPreviewsRequest{WorkspaceId: w.ID})
 		if listErr != nil {
@@ -120,6 +132,9 @@ previews:
 			}
 			return fmt.Errorf("no running deployment of %s in the preview among %v", head[:7], listed.GetDeployments())
 		})
+	if err = comment("**Loco preview** of `" + head[:7] + "`"); err != nil {
+		t.Fatal(err)
+	}
 
 	p.GitHub.UpdateRepo(repository, func(repo *githubtest.Repo) {
 		pr := repo.PullRequests[number]
@@ -132,6 +147,6 @@ previews:
 		if findErr != nil || found != nil {
 			return fmt.Errorf("the preview is still listed: %v (%w)", found, findErr)
 		}
-		return nil
+		return comment("**Loco preview** deleted: the pull request is closed.")
 	})
 }

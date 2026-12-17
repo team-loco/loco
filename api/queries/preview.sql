@@ -44,10 +44,11 @@ ORDER BY environment_id;
 
 -- name: ListPreviewWorkspaces :many
 -- The workspaces whose environment base builds a service or job from the repository through the
--- installation: those a pull request of the repository makes a preview in.
-SELECT DISTINCT e.workspace_id
+-- installation: those a pull request of the repository makes a preview in, with their organizations.
+SELECT DISTINCT e.workspace_id, w.org_id
 FROM github_sources s
 JOIN environments e ON e.id = s.environment_id
+JOIN workspaces w ON w.id = e.workspace_id
 WHERE s.installation_id = sqlc.arg(installation_id)
   AND lower(s.repository) = lower(sqlc.arg(repository))
   AND e.kind = 'standard'
@@ -57,3 +58,7 @@ ORDER BY e.workspace_id;
 -- name: LockPullRequestPreviews :exec
 -- Held for the session: a pull request's preview update spans transactions and GitHub calls.
 SELECT pg_advisory_lock(sqlc.arg(class)::int, hashtext(sqlc.arg(key)::text));
+
+-- name: ListEnvironmentDomains :many
+-- The public hostnames of the environment's resources.
+SELECT domain FROM resource_domains WHERE environment_id = sqlc.arg(environment_id) ORDER BY domain;

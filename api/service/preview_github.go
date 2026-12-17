@@ -31,6 +31,10 @@ const (
 	previewFilePath = "loco.yaml"
 	// pullRequestPreviewAttempts is how often a pull request's preview update runs before it is dropped.
 	pullRequestPreviewAttempts = 5
+	// previewCommentMarker starts the app's comment on a pull request, which says where its
+	// previews run or why they do not.
+	previewCommentMarker = "<!-- loco:preview -->"
+	shortSHALength       = 7
 )
 
 // pullRequestJobs is the update of the pull request's previews, for an action that can change
@@ -76,6 +80,8 @@ type PullRequestPreviewWorker struct {
 	db      *pgxpool.Pool
 	queries genDb.Querier
 	github  *githubapp.App
+	// webURL is the dashboard the pull request's comment links to; empty leaves the links out.
+	webURL string
 	// Previews, Plans and Purges come from the job queue the worker runs on, so main sets them
 	// before the queue starts.
 	Previews *PreviewServer
@@ -84,9 +90,11 @@ type PullRequestPreviewWorker struct {
 }
 
 func NewPullRequestPreviewWorker(
-	db *pgxpool.Pool, queries genDb.Querier, github *githubapp.App,
+	db *pgxpool.Pool, queries genDb.Querier, github *githubapp.App, webURL string,
 ) *PullRequestPreviewWorker {
-	return &PullRequestPreviewWorker{db: db, queries: queries, github: github}
+	return &PullRequestPreviewWorker{
+		db: db, queries: queries, github: github, webURL: strings.TrimSuffix(webURL, "/"),
+	}
 }
 
 func (w *PullRequestPreviewWorker) Work(ctx context.Context, job *river.Job[PullRequestPreviewArgs]) error {
@@ -120,13 +128,18 @@ func (w *PullRequestPreviewWorker) reconcile(ctx context.Context, args PullReque
 		return gitHubJobError(err)
 	}
 	ctx = audit.WithPush(ctx, audit.Push{Login: pr.User.Login, Commit: pr.Head.SHA})
-	if !pr.Open() || pr.Draft || pr.Fork() {
-		return w.tearDown(ctx, args)
+	switch {
+	case !pr.Open():
+		return w.tearDown(ctx, args, "the pull request is closed")
+	case pr.Draft:
+		return w.tearDown(ctx, args, "the pull request is a draft")
+	case pr.Fork():
+		return w.tearDown(ctx, args, "the pull request is from a fork")
 	}
 	settings, err := w.previewSettings(ctx, args, pr.Base.Ref)
 	if err != nil || settings == nil {
 		if err == nil {
-			err = w.tearDown(ctx, args)
+			err = w.tearDown(ctx, args, "the loco.yaml of "+pr.Base.Ref+" has no previews block")
 		}
 		return err
 	}
@@ -140,23 +153,81 @@ func (w *PullRequestPreviewWorker) reconcile(ctx context.Context, args PullReque
 	if err != nil {
 		return fmt.Errorf("list the workspaces previewing %s: %w", args.Repository, err)
 	}
-	for _, workspaceID := range workspaces {
-		err = w.deploy(ctx, workspaceID, settings, file, args, pr)
-		if errors.Is(err, errRevisionMoved) || errors.Is(err, errImagesMoved) {
+	slug := "pr-" + strconv.Itoa(int(pr.Number))
+	previews := make([]previewOutcome, 0, len(workspaces))
+	for _, workspace := range workspaces {
+		domains, deployErr := w.deploy(ctx, workspace.WorkspaceID, settings, file, args, pr, slug)
+		if errors.Is(deployErr, errRevisionMoved) || errors.Is(deployErr, errImagesMoved) {
 			// Something else changed the preview between the plan and the apply: River retries.
-			return err
+			return deployErr
 		}
-		if refusal, refused := pushRefusal(err); refused {
+		outcome := previewOutcome{link: w.previewLink(workspace, slug), domains: domains}
+		if refusal, refused := pushRefusal(deployErr); refused {
 			// The pull request's next event tries again; the other workspaces go on.
-			slog.InfoContext(ctx, "pull request preview refused", "workspaceId", workspaceID,
+			slog.InfoContext(ctx, "pull request preview refused", "workspaceId", workspace.WorkspaceID,
 				"repository", args.Repository, "pullRequest", args.PullRequest, "error", refusal)
-			continue
+			outcome.refusal = refusal.Message()
+		} else if deployErr != nil {
+			return deployErr
 		}
-		if err != nil {
-			return err
-		}
+		previews = append(previews, outcome)
+	}
+	if len(previews) > 0 {
+		w.comment(ctx, args, deployedComment(pr.Head.SHA, previews))
 	}
 	return nil
+}
+
+// previewOutcome is how a pull request's update went in one workspace: the hostnames its preview
+// serves, or why it was refused.
+type previewOutcome struct {
+	link    string
+	domains []string
+	refusal string
+}
+
+// previewLink is the dashboard page of the workspace's preview, or empty without a dashboard.
+func (w *PullRequestPreviewWorker) previewLink(workspace genDb.ListPreviewWorkspacesRow, slug string) string {
+	if w.webURL == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s/org/%s/wks/%s/resources?env=%s", w.webURL, workspace.OrgID, workspace.WorkspaceID, slug)
+}
+
+// deployedComment says, for each workspace, where the pull request's preview of commit runs, or
+// why it was refused.
+func deployedComment(commit string, previews []previewOutcome) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "**Loco preview** of `%s`\n", commit[:min(len(commit), shortSHALength)])
+	for _, preview := range previews {
+		b.WriteString("\n- ")
+		switch {
+		case preview.refusal != "":
+			b.WriteString("Not deployed: " + preview.refusal)
+		case len(preview.domains) == 0:
+			b.WriteString("Deploying, with no public hostname")
+		default:
+			urls := make([]string, 0, len(preview.domains))
+			for _, domain := range preview.domains {
+				urls = append(urls, "https://"+domain)
+			}
+			b.WriteString("Deploying to " + strings.Join(urls, ", "))
+		}
+		if preview.link != "" {
+			b.WriteString(" · [Open in Loco](" + preview.link + ")")
+		}
+	}
+	return b.String()
+}
+
+// comment writes body into the app's comment on the pull request. The previews are already
+// updated, so a comment GitHub refuses is logged, not retried.
+func (w *PullRequestPreviewWorker) comment(ctx context.Context, args PullRequestPreviewArgs, body string) {
+	err := w.github.SetComment(ctx, args.InstallationID, args.Repository, args.PullRequest, previewCommentMarker, body)
+	if err != nil {
+		slog.WarnContext(ctx, "comment on the pull request's previews", "repository", args.Repository,
+			"pullRequest", args.PullRequest, "error", err)
+	}
 }
 
 // previewSettings is the previews block of the loco.yaml at ref, the pull request's base branch;
@@ -189,27 +260,28 @@ func (w *PullRequestPreviewWorker) deploy(
 	file []byte,
 	args PullRequestPreviewArgs,
 	pr githubapp.PullRequest,
-) error {
+	slug string,
+) ([]string, error) {
 	ctx = reqctx.WithPrincipal(ctx, pullRequestPrincipal(workspaceID))
 	env, _, _, err := w.Previews.ensurePreview(ctx, previewTarget{
 		workspaceID: workspaceID,
 		settings:    settings,
-		slug:        "pr-" + strconv.Itoa(int(pr.Number)),
+		slug:        slug,
 		ref:         pr.Head.Ref,
 		repository:  args.Repository,
 		pullRequest: new(pr.Number),
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	builds, err := repositoryBuildNames(file)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// The apply refuses a plan with errors.
 	plan, err := w.Plans.Plan(ctx, &planv1.PlanRequest{File: file, EnvironmentId: env.ID.String()})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	_, err = w.Plans.Apply(ctx, &planv1.ApplyRequest{
 		File:               file,
@@ -221,7 +293,14 @@ func (w *PullRequestPreviewWorker) deploy(
 		RepositoryBuilds:   builds,
 		Commit:             &deploymentv1.SourceCommit{Sha: pr.Head.SHA},
 	})
-	return err
+	if err != nil {
+		return nil, err
+	}
+	domains, err := w.queries.ListEnvironmentDomains(ctx, env.ID)
+	if err != nil {
+		return nil, fmt.Errorf("list the domains of preview %s: %w", env.ID, err)
+	}
+	return domains, nil
 }
 
 // repositoryBuildNames names the services and jobs a preview of file builds from a repository.
@@ -252,8 +331,9 @@ func repositoryBuildNames(file []byte) ([]string, error) {
 	return names, nil
 }
 
-// tearDown deletes the pull request's previews in every workspace.
-func (w *PullRequestPreviewWorker) tearDown(ctx context.Context, args PullRequestPreviewArgs) error {
+// tearDown deletes the pull request's previews in every workspace, and says why in the pull
+// request's comment when it had any.
+func (w *PullRequestPreviewWorker) tearDown(ctx context.Context, args PullRequestPreviewArgs, reason string) error {
 	previews, err := w.queries.ListPullRequestPreviews(ctx, genDb.ListPullRequestPreviewsParams{
 		Repository: args.Repository, PullRequest: args.PullRequest,
 	})
@@ -277,6 +357,9 @@ func (w *PullRequestPreviewWorker) tearDown(ctx context.Context, args PullReques
 		if err != nil {
 			return err
 		}
+	}
+	if len(previews) > 0 {
+		w.comment(ctx, args, "**Loco preview** deleted: "+reason+".")
 	}
 	return nil
 }

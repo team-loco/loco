@@ -339,6 +339,8 @@ type Querier interface {
 	// The buckets among resource_ids in one environment of the workspace, or in every one without it.
 	ListEnvironmentBuckets(ctx context.Context, arg ListEnvironmentBucketsParams) ([]ListEnvironmentBucketsRow, error)
 	ListEnvironmentDeployments(ctx context.Context, arg ListEnvironmentDeploymentsParams) ([]ListEnvironmentDeploymentsRow, error)
+	// The public hostnames of the environment's resources.
+	ListEnvironmentDomains(ctx context.Context, environmentID uuid.UUID) ([]string, error)
 	ListEnvironmentGitHubSources(ctx context.Context, arg ListEnvironmentGitHubSourcesParams) ([]GithubSource, error)
 	ListEnvironmentKeys(ctx context.Context) ([]EnvironmentKey, error)
 	ListEnvironmentResourceDomains(ctx context.Context, arg ListEnvironmentResourceDomainsParams) ([]ResourceDomain, error)
@@ -388,8 +390,8 @@ type Querier interface {
 	ListPlacementSecretEnvs(ctx context.Context, environmentID uuid.UUID) ([]ListPlacementSecretEnvsRow, error)
 	ListPlacementsByIDs(ctx context.Context, arg ListPlacementsByIDsParams) ([]ListPlacementsByIDsRow, error)
 	// The workspaces whose environment base builds a service or job from the repository through the
-	// installation: those a pull request of the repository makes a preview in.
-	ListPreviewWorkspaces(ctx context.Context, arg ListPreviewWorkspacesParams) ([]uuid.UUID, error)
+	// installation: those a pull request of the repository makes a preview in, with their organizations.
+	ListPreviewWorkspaces(ctx context.Context, arg ListPreviewWorkspacesParams) ([]ListPreviewWorkspacesRow, error)
 	// The previews of the pull request, in every workspace.
 	ListPullRequestPreviews(ctx context.Context, arg ListPullRequestPreviewsParams) ([]uuid.UUID, error)
 	ListQueuedClusterBuilds(ctx context.Context, clusterID *uuid.UUID) ([]ListQueuedClusterBuildsRow, error)

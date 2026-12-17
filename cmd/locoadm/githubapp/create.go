@@ -35,6 +35,7 @@ const (
 	apiVersion       = "2022-11-28"
 	maxErrorBodySize = 64 << 10
 	accessRead       = "read"
+	accessWrite      = "write"
 	shutdownTimeout  = 5 * time.Second
 	convertTimeout   = 30 * time.Second
 	// GitHub's longest app name.
@@ -43,10 +44,10 @@ const (
 
 // The permissions api/pkg/githubapp uses: metadata lists repositories, contents reads branches,
 // commits, files and archives and carries push events, members reads the role of the user who
-// connects an organization's installation, and pull_requests reads pull requests and carries their
-// events.
+// connects an organization's installation, and pull_requests reads pull requests, carries their
+// events and writes the comment that says where a pull request's preview runs.
 var permissions = map[string]string{
-	"contents": accessRead, "metadata": accessRead, "members": accessRead, "pull_requests": accessRead,
+	"contents": accessRead, "metadata": accessRead, "members": accessRead, "pull_requests": accessWrite,
 }
 
 var (
