@@ -736,6 +736,8 @@ openbao:
 # @schema skipProperties
 externalDns:
   enabled: false
+  # Object names must be lowercase; without it the chart names its objects after the externalDns alias.
+  nameOverride: external-dns
   sources: [service, crd]
   registry: txt
   # sync deletes the records it owns that no source declares any more, such as an A record a CNAME
