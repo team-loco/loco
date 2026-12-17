@@ -12,9 +12,11 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from opentelemetry import metrics
 
 # `opentelemetry-instrument` (see the Dockerfile) sets up the SDK from the OTEL_*
-# variables Loco injects and instruments FastAPI, botocore and logging.
-logging.basicConfig(level=logging.INFO)
+# variables Loco injects and instruments FastAPI, botocore and logging. The logging
+# instrumentation exports every record through the root logger's OTLP handler, so
+# the app adds no stdout handler: Loco would collect each line a second time.
 log = logging.getLogger("bucket-otel")
+log.setLevel(logging.INFO)
 
 meter = metrics.get_meter("bucket-otel")
 uploads = meter.create_counter(

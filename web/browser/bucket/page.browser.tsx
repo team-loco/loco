@@ -379,16 +379,16 @@ test("an emptied limit removes the bucket's own", async () => {
 		.toBeVisible();
 });
 
-test("a limit below what is stored warns that writes will be refused", async () => {
+test("a limit equal to what is stored warns that writes will be refused", async () => {
 	const fixture = bucketFixture({ maxSizeBytes: 10n * 2n ** 30n });
 	await renderBucket(fixture, "&tab=settings");
-	await sizeField().fill("2Gi");
+	await sizeField().fill("3Gi");
 	await page.getByRole("button", { name: "Save", exact: true }).click();
 	const dialog = page.getByRole("alertdialog");
-	await expect.element(dialog.getByText("Save a limit below what is stored?")).toBeVisible();
+	await expect.element(dialog.getByText("Save a limit at or below what is stored?")).toBeVisible();
 	await expect
 		.element(
-			dialog.getByText("The bucket holds 3 GiB, more than the new limit of 2 GiB. Writes are refused", {
+			dialog.getByText("The bucket holds 3 GiB, at or over the new limit of 3 GiB. Writes are refused", {
 				exact: false,
 			}),
 		)
@@ -396,7 +396,7 @@ test("a limit below what is stored warns that writes will be refused", async () 
 	expect(fixture.api.requests(ResourceService, "updateResource")).toHaveLength(0);
 	await dialog.getByRole("button", { name: "Save", exact: true }).click();
 	await expect.poll(() => fixture.api.requests(ResourceService, "updateResource")).toHaveLength(1);
-	expect(fixture.api.requests(ResourceService, "updateResource")[0]!.bucketMaxSizeBytes).toBe(2n * 2n ** 30n);
+	expect(fixture.api.requests(ResourceService, "updateResource")[0]!.bucketMaxSizeBytes).toBe(3n * 2n ** 30n);
 });
 
 test("a limit above what is stored saves without asking", async () => {
