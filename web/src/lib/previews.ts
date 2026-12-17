@@ -14,3 +14,12 @@ export function previewSource(preview: Preview): string {
 
 /** Hours one Extend adds to a preview's life. */
 export const EXTEND_HOURS = 24;
+
+const HOUR_MS = 3_600_000;
+const MAX_EXTEND_HOURS = 720;
+
+/** The `hours` to ask for so a preview lives EXTEND_HOURS past its current expiry; the API counts from now. */
+export function extendHours(expiresAtMs: number, nowMs: number): number {
+	const left = Math.max(0, Math.ceil((expiresAtMs - nowMs) / HOUR_MS));
+	return Math.min(MAX_EXTEND_HOURS, left + EXTEND_HOURS);
+}

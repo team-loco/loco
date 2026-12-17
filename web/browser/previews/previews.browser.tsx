@@ -107,7 +107,14 @@ test("extends a preview by a day and shows its new expiry", async () => {
 	const f = await setup();
 	await action("pr-7", "Extend by 24 hours");
 	await expect.element(page.getByText("in 1d", { exact: true })).toBeVisible();
-	expect(f.api.requests(PreviewService, "extendPreview")).toMatchObject([{ environmentId: "env-pr-7", hours: 24 }]);
+	expect(f.api.requests(PreviewService, "extendPreview")).toMatchObject([{ environmentId: "env-pr-7", hours: 31 }]);
+});
+
+test("extending a preview with days left adds a day to its expiry, not to now", async () => {
+	const f = await setup(fixture([{ ...pullRequestPreview(), expiresAt: timestampFromMs(Date.now() + 72 * HOUR_MS) }]));
+	await action("pr-7", "Extend by 24 hours");
+	await expect.poll(() => f.api.requests(PreviewService, "extendPreview")).toHaveLength(1);
+	expect(f.api.requests(PreviewService, "extendPreview")[0]).toMatchObject({ hours: 96 });
 });
 
 test("deletes a preview's environment after confirming", async () => {

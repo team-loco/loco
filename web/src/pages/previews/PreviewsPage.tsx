@@ -22,7 +22,7 @@ import { RowMenu } from "@/components/design/RowMenu";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useNow } from "@/hooks/useNow";
 import { toastConnectError } from "@/lib/error-handler";
-import { EXTEND_HOURS, previewSource } from "@/lib/previews";
+import { EXTEND_HOURS, extendHours, previewSource } from "@/lib/previews";
 import { resourcesPath } from "@/lib/routes";
 import { formatRelative, tsMs } from "@/lib/time";
 import { toast } from "@/lib/toast";
@@ -63,7 +63,7 @@ export function PreviewsPage({
 
 	const onExtend = (preview: Preview) => {
 		extend.mutate(
-			{ environmentId: preview.environmentId, hours: EXTEND_HOURS },
+			{ environmentId: preview.environmentId, hours: extendHours(tsMs(preview.expiresAt), Date.now()) },
 			{
 				onSuccess: () => {
 					toast.success(withCode`Extended ${preview.slug}`);
