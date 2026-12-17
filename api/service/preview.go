@@ -21,8 +21,8 @@ import (
 // tearDownPreview deletes a preview environment and everything it runs, in the caller's
 // transaction, which holds the environment's lock. Its placements are marked deleted for the
 // agents to remove, the builds its deploys started are canceled, its buckets are queued for
-// purge, and its deployments go with the environment. The agents drop its namespaces at their next inventory: a deleted environment is
-// never kept. record writes the audit record, as the request's principal or as Loco itself.
+// purge, and its deployments go with the environment. The agents drop its namespaces at their
+// next inventory: a deleted environment is never kept. record writes the audit record, as the request's principal or as Loco itself.
 func tearDownPreview(
 	ctx context.Context,
 	tx pgx.Tx,
