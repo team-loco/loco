@@ -3,7 +3,7 @@ package webhooks_test
 import (
 	"testing"
 
-	"github.com/team-loco/loco/api/db/dbtest"
+	"github.com/team-loco/loco/api/webhooks/webhookstest"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/propagation"
@@ -51,7 +51,7 @@ func TestDeliveriesLinkTheEventAndPropagateOnlyToInstallWebhooks(t *testing.T) {
 	recorder := tracingtest.Record(t)
 	f := newFixture(t)
 	installSecret := newSecret(t)
-	f.seedInstall(t, dbtest.Webhook{URL: installAll, Secret: installSecret, EventTypes: []string{}})
+	f.seedInstall(t, webhookstest.Webhook{URL: installAll, Secret: installSecret, EventTypes: []string{}})
 	install := newReceiver(t, installSecret)
 	f.setURL(t, f.installRows(t)[installAll], install.srv.URL)
 	hook, workspaceSecret := f.webhook(t, f.workspaceID)

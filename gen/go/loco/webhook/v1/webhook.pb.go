@@ -23,6 +23,62 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// WebhookFormat is how a webhook's deliveries are written.
+type WebhookFormat int32
+
+const (
+	WebhookFormat_WEBHOOK_FORMAT_UNSPECIFIED WebhookFormat = 0
+	// Loco's signed JSON event.
+	WebhookFormat_WEBHOOK_FORMAT_GENERIC WebhookFormat = 1
+	// A Slack message, for a Slack incoming webhook or Discord's Slack-compatible endpoint.
+	WebhookFormat_WEBHOOK_FORMAT_SLACK WebhookFormat = 2
+	// A Discord embed, for a Discord webhook.
+	WebhookFormat_WEBHOOK_FORMAT_DISCORD WebhookFormat = 3
+)
+
+// Enum value maps for WebhookFormat.
+var (
+	WebhookFormat_name = map[int32]string{
+		0: "WEBHOOK_FORMAT_UNSPECIFIED",
+		1: "WEBHOOK_FORMAT_GENERIC",
+		2: "WEBHOOK_FORMAT_SLACK",
+		3: "WEBHOOK_FORMAT_DISCORD",
+	}
+	WebhookFormat_value = map[string]int32{
+		"WEBHOOK_FORMAT_UNSPECIFIED": 0,
+		"WEBHOOK_FORMAT_GENERIC":     1,
+		"WEBHOOK_FORMAT_SLACK":       2,
+		"WEBHOOK_FORMAT_DISCORD":     3,
+	}
+)
+
+func (x WebhookFormat) Enum() *WebhookFormat {
+	p := new(WebhookFormat)
+	*p = x
+	return p
+}
+
+func (x WebhookFormat) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WebhookFormat) Descriptor() protoreflect.EnumDescriptor {
+	return file_loco_webhook_v1_webhook_proto_enumTypes[0].Descriptor()
+}
+
+func (WebhookFormat) Type() protoreflect.EnumType {
+	return &file_loco_webhook_v1_webhook_proto_enumTypes[0]
+}
+
+func (x WebhookFormat) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WebhookFormat.Descriptor instead.
+func (WebhookFormat) EnumDescriptor() ([]byte, []int) {
+	return file_loco_webhook_v1_webhook_proto_rawDescGZIP(), []int{0}
+}
+
 type Webhook struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -32,7 +88,9 @@ type Webhook struct {
 	// Set while deliveries are also signed with the secret the last rotation replaced.
 	PreviousSecretExpiresAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=previous_secret_expires_at,json=previousSecretExpiresAt,proto3" json:"previous_secret_expires_at,omitempty"`
 	// An optional label; empty when none was given.
-	Name          string `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`
+	Name string `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`
+	// How deliveries are written, picked from the URL; read-only.
+	Format        WebhookFormat `protobuf:"varint,7,opt,name=format,proto3,enum=loco.webhook.v1.WebhookFormat" json:"format,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -107,6 +165,13 @@ func (x *Webhook) GetName() string {
 		return x.Name
 	}
 	return ""
+}
+
+func (x *Webhook) GetFormat() WebhookFormat {
+	if x != nil {
+		return x.Format
+	}
+	return WebhookFormat_WEBHOOK_FORMAT_UNSPECIFIED
 }
 
 type WebhookDelivery struct {
@@ -1195,7 +1260,7 @@ var File_loco_webhook_v1_webhook_proto protoreflect.FileDescriptor
 
 const file_loco_webhook_v1_webhook_proto_rawDesc = "" +
 	"\n" +
-	"\x1dloco/webhook/v1/webhook.proto\x12\x0floco.webhook.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xf4\x01\n" +
+	"\x1dloco/webhook/v1/webhook.proto\x12\x0floco.webhook.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xac\x02\n" +
 	"\aWebhook\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12\x1f\n" +
@@ -1204,7 +1269,8 @@ const file_loco_webhook_v1_webhook_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12W\n" +
 	"\x1aprevious_secret_expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x17previousSecretExpiresAt\x12\x12\n" +
-	"\x04name\x18\x06 \x01(\tR\x04name\"\x96\x03\n" +
+	"\x04name\x18\x06 \x01(\tR\x04name\x126\n" +
+	"\x06format\x18\a \x01(\x0e2\x1e.loco.webhook.v1.WebhookFormatR\x06format\"\x96\x03\n" +
 	"\x0fWebhookDelivery\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bevent_id\x18\x02 \x01(\tR\aeventId\x12\x1d\n" +
@@ -1305,7 +1371,12 @@ const file_loco_webhook_v1_webhook_proto_rawDesc = "" +
 	"\n" +
 	"webhook_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\twebhookId:m\xbaHj\x1ah\n" +
 	"\rwebhook.scope\x12'set either workspace_id or installation\x1a.this.installation != (this.workspace_id != '')\"\x17\n" +
-	"\x15SendTestEventResponse2\xd8\x06\n" +
+	"\x15SendTestEventResponse*\x81\x01\n" +
+	"\rWebhookFormat\x12\x1e\n" +
+	"\x1aWEBHOOK_FORMAT_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16WEBHOOK_FORMAT_GENERIC\x10\x01\x12\x18\n" +
+	"\x14WEBHOOK_FORMAT_SLACK\x10\x02\x12\x1a\n" +
+	"\x16WEBHOOK_FORMAT_DISCORD\x10\x032\xd8\x06\n" +
 	"\x0eWebhookService\x12^\n" +
 	"\rCreateWebhook\x12%.loco.webhook.v1.CreateWebhookRequest\x1a&.loco.webhook.v1.CreateWebhookResponse\x12[\n" +
 	"\fListWebhooks\x12$.loco.webhook.v1.ListWebhooksRequest\x1a%.loco.webhook.v1.ListWebhooksResponse\x12^\n" +
@@ -1328,60 +1399,63 @@ func file_loco_webhook_v1_webhook_proto_rawDescGZIP() []byte {
 	return file_loco_webhook_v1_webhook_proto_rawDescData
 }
 
+var file_loco_webhook_v1_webhook_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_loco_webhook_v1_webhook_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_loco_webhook_v1_webhook_proto_goTypes = []any{
-	(*Webhook)(nil),                          // 0: loco.webhook.v1.Webhook
-	(*WebhookDelivery)(nil),                  // 1: loco.webhook.v1.WebhookDelivery
-	(*CreateWebhookRequest)(nil),             // 2: loco.webhook.v1.CreateWebhookRequest
-	(*CreateWebhookResponse)(nil),            // 3: loco.webhook.v1.CreateWebhookResponse
-	(*ListWebhooksRequest)(nil),              // 4: loco.webhook.v1.ListWebhooksRequest
-	(*ListWebhooksResponse)(nil),             // 5: loco.webhook.v1.ListWebhooksResponse
-	(*UpdateWebhookRequest)(nil),             // 6: loco.webhook.v1.UpdateWebhookRequest
-	(*UpdateWebhookResponse)(nil),            // 7: loco.webhook.v1.UpdateWebhookResponse
-	(*RotateWebhookSecretRequest)(nil),       // 8: loco.webhook.v1.RotateWebhookSecretRequest
-	(*RotateWebhookSecretResponse)(nil),      // 9: loco.webhook.v1.RotateWebhookSecretResponse
-	(*DeleteWebhookRequest)(nil),             // 10: loco.webhook.v1.DeleteWebhookRequest
-	(*DeleteWebhookResponse)(nil),            // 11: loco.webhook.v1.DeleteWebhookResponse
-	(*ListWebhookDeliveriesRequest)(nil),     // 12: loco.webhook.v1.ListWebhookDeliveriesRequest
-	(*ListWebhookDeliveriesResponse)(nil),    // 13: loco.webhook.v1.ListWebhookDeliveriesResponse
-	(*RedeliverWebhookDeliveryRequest)(nil),  // 14: loco.webhook.v1.RedeliverWebhookDeliveryRequest
-	(*RedeliverWebhookDeliveryResponse)(nil), // 15: loco.webhook.v1.RedeliverWebhookDeliveryResponse
-	(*SendTestEventRequest)(nil),             // 16: loco.webhook.v1.SendTestEventRequest
-	(*SendTestEventResponse)(nil),            // 17: loco.webhook.v1.SendTestEventResponse
-	(*timestamppb.Timestamp)(nil),            // 18: google.protobuf.Timestamp
+	(WebhookFormat)(0),                       // 0: loco.webhook.v1.WebhookFormat
+	(*Webhook)(nil),                          // 1: loco.webhook.v1.Webhook
+	(*WebhookDelivery)(nil),                  // 2: loco.webhook.v1.WebhookDelivery
+	(*CreateWebhookRequest)(nil),             // 3: loco.webhook.v1.CreateWebhookRequest
+	(*CreateWebhookResponse)(nil),            // 4: loco.webhook.v1.CreateWebhookResponse
+	(*ListWebhooksRequest)(nil),              // 5: loco.webhook.v1.ListWebhooksRequest
+	(*ListWebhooksResponse)(nil),             // 6: loco.webhook.v1.ListWebhooksResponse
+	(*UpdateWebhookRequest)(nil),             // 7: loco.webhook.v1.UpdateWebhookRequest
+	(*UpdateWebhookResponse)(nil),            // 8: loco.webhook.v1.UpdateWebhookResponse
+	(*RotateWebhookSecretRequest)(nil),       // 9: loco.webhook.v1.RotateWebhookSecretRequest
+	(*RotateWebhookSecretResponse)(nil),      // 10: loco.webhook.v1.RotateWebhookSecretResponse
+	(*DeleteWebhookRequest)(nil),             // 11: loco.webhook.v1.DeleteWebhookRequest
+	(*DeleteWebhookResponse)(nil),            // 12: loco.webhook.v1.DeleteWebhookResponse
+	(*ListWebhookDeliveriesRequest)(nil),     // 13: loco.webhook.v1.ListWebhookDeliveriesRequest
+	(*ListWebhookDeliveriesResponse)(nil),    // 14: loco.webhook.v1.ListWebhookDeliveriesResponse
+	(*RedeliverWebhookDeliveryRequest)(nil),  // 15: loco.webhook.v1.RedeliverWebhookDeliveryRequest
+	(*RedeliverWebhookDeliveryResponse)(nil), // 16: loco.webhook.v1.RedeliverWebhookDeliveryResponse
+	(*SendTestEventRequest)(nil),             // 17: loco.webhook.v1.SendTestEventRequest
+	(*SendTestEventResponse)(nil),            // 18: loco.webhook.v1.SendTestEventResponse
+	(*timestamppb.Timestamp)(nil),            // 19: google.protobuf.Timestamp
 }
 var file_loco_webhook_v1_webhook_proto_depIdxs = []int32{
-	18, // 0: loco.webhook.v1.Webhook.created_at:type_name -> google.protobuf.Timestamp
-	18, // 1: loco.webhook.v1.Webhook.previous_secret_expires_at:type_name -> google.protobuf.Timestamp
-	18, // 2: loco.webhook.v1.WebhookDelivery.created_at:type_name -> google.protobuf.Timestamp
-	18, // 3: loco.webhook.v1.WebhookDelivery.delivered_at:type_name -> google.protobuf.Timestamp
-	18, // 4: loco.webhook.v1.WebhookDelivery.next_attempt_at:type_name -> google.protobuf.Timestamp
-	0,  // 5: loco.webhook.v1.CreateWebhookResponse.webhook:type_name -> loco.webhook.v1.Webhook
-	0,  // 6: loco.webhook.v1.ListWebhooksResponse.webhooks:type_name -> loco.webhook.v1.Webhook
-	0,  // 7: loco.webhook.v1.UpdateWebhookResponse.webhook:type_name -> loco.webhook.v1.Webhook
-	0,  // 8: loco.webhook.v1.RotateWebhookSecretResponse.webhook:type_name -> loco.webhook.v1.Webhook
-	1,  // 9: loco.webhook.v1.ListWebhookDeliveriesResponse.deliveries:type_name -> loco.webhook.v1.WebhookDelivery
-	2,  // 10: loco.webhook.v1.WebhookService.CreateWebhook:input_type -> loco.webhook.v1.CreateWebhookRequest
-	4,  // 11: loco.webhook.v1.WebhookService.ListWebhooks:input_type -> loco.webhook.v1.ListWebhooksRequest
-	6,  // 12: loco.webhook.v1.WebhookService.UpdateWebhook:input_type -> loco.webhook.v1.UpdateWebhookRequest
-	10, // 13: loco.webhook.v1.WebhookService.DeleteWebhook:input_type -> loco.webhook.v1.DeleteWebhookRequest
-	8,  // 14: loco.webhook.v1.WebhookService.RotateWebhookSecret:input_type -> loco.webhook.v1.RotateWebhookSecretRequest
-	12, // 15: loco.webhook.v1.WebhookService.ListWebhookDeliveries:input_type -> loco.webhook.v1.ListWebhookDeliveriesRequest
-	14, // 16: loco.webhook.v1.WebhookService.RedeliverWebhookDelivery:input_type -> loco.webhook.v1.RedeliverWebhookDeliveryRequest
-	16, // 17: loco.webhook.v1.WebhookService.SendTestEvent:input_type -> loco.webhook.v1.SendTestEventRequest
-	3,  // 18: loco.webhook.v1.WebhookService.CreateWebhook:output_type -> loco.webhook.v1.CreateWebhookResponse
-	5,  // 19: loco.webhook.v1.WebhookService.ListWebhooks:output_type -> loco.webhook.v1.ListWebhooksResponse
-	7,  // 20: loco.webhook.v1.WebhookService.UpdateWebhook:output_type -> loco.webhook.v1.UpdateWebhookResponse
-	11, // 21: loco.webhook.v1.WebhookService.DeleteWebhook:output_type -> loco.webhook.v1.DeleteWebhookResponse
-	9,  // 22: loco.webhook.v1.WebhookService.RotateWebhookSecret:output_type -> loco.webhook.v1.RotateWebhookSecretResponse
-	13, // 23: loco.webhook.v1.WebhookService.ListWebhookDeliveries:output_type -> loco.webhook.v1.ListWebhookDeliveriesResponse
-	15, // 24: loco.webhook.v1.WebhookService.RedeliverWebhookDelivery:output_type -> loco.webhook.v1.RedeliverWebhookDeliveryResponse
-	17, // 25: loco.webhook.v1.WebhookService.SendTestEvent:output_type -> loco.webhook.v1.SendTestEventResponse
-	18, // [18:26] is the sub-list for method output_type
-	10, // [10:18] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	19, // 0: loco.webhook.v1.Webhook.created_at:type_name -> google.protobuf.Timestamp
+	19, // 1: loco.webhook.v1.Webhook.previous_secret_expires_at:type_name -> google.protobuf.Timestamp
+	0,  // 2: loco.webhook.v1.Webhook.format:type_name -> loco.webhook.v1.WebhookFormat
+	19, // 3: loco.webhook.v1.WebhookDelivery.created_at:type_name -> google.protobuf.Timestamp
+	19, // 4: loco.webhook.v1.WebhookDelivery.delivered_at:type_name -> google.protobuf.Timestamp
+	19, // 5: loco.webhook.v1.WebhookDelivery.next_attempt_at:type_name -> google.protobuf.Timestamp
+	1,  // 6: loco.webhook.v1.CreateWebhookResponse.webhook:type_name -> loco.webhook.v1.Webhook
+	1,  // 7: loco.webhook.v1.ListWebhooksResponse.webhooks:type_name -> loco.webhook.v1.Webhook
+	1,  // 8: loco.webhook.v1.UpdateWebhookResponse.webhook:type_name -> loco.webhook.v1.Webhook
+	1,  // 9: loco.webhook.v1.RotateWebhookSecretResponse.webhook:type_name -> loco.webhook.v1.Webhook
+	2,  // 10: loco.webhook.v1.ListWebhookDeliveriesResponse.deliveries:type_name -> loco.webhook.v1.WebhookDelivery
+	3,  // 11: loco.webhook.v1.WebhookService.CreateWebhook:input_type -> loco.webhook.v1.CreateWebhookRequest
+	5,  // 12: loco.webhook.v1.WebhookService.ListWebhooks:input_type -> loco.webhook.v1.ListWebhooksRequest
+	7,  // 13: loco.webhook.v1.WebhookService.UpdateWebhook:input_type -> loco.webhook.v1.UpdateWebhookRequest
+	11, // 14: loco.webhook.v1.WebhookService.DeleteWebhook:input_type -> loco.webhook.v1.DeleteWebhookRequest
+	9,  // 15: loco.webhook.v1.WebhookService.RotateWebhookSecret:input_type -> loco.webhook.v1.RotateWebhookSecretRequest
+	13, // 16: loco.webhook.v1.WebhookService.ListWebhookDeliveries:input_type -> loco.webhook.v1.ListWebhookDeliveriesRequest
+	15, // 17: loco.webhook.v1.WebhookService.RedeliverWebhookDelivery:input_type -> loco.webhook.v1.RedeliverWebhookDeliveryRequest
+	17, // 18: loco.webhook.v1.WebhookService.SendTestEvent:input_type -> loco.webhook.v1.SendTestEventRequest
+	4,  // 19: loco.webhook.v1.WebhookService.CreateWebhook:output_type -> loco.webhook.v1.CreateWebhookResponse
+	6,  // 20: loco.webhook.v1.WebhookService.ListWebhooks:output_type -> loco.webhook.v1.ListWebhooksResponse
+	8,  // 21: loco.webhook.v1.WebhookService.UpdateWebhook:output_type -> loco.webhook.v1.UpdateWebhookResponse
+	12, // 22: loco.webhook.v1.WebhookService.DeleteWebhook:output_type -> loco.webhook.v1.DeleteWebhookResponse
+	10, // 23: loco.webhook.v1.WebhookService.RotateWebhookSecret:output_type -> loco.webhook.v1.RotateWebhookSecretResponse
+	14, // 24: loco.webhook.v1.WebhookService.ListWebhookDeliveries:output_type -> loco.webhook.v1.ListWebhookDeliveriesResponse
+	16, // 25: loco.webhook.v1.WebhookService.RedeliverWebhookDelivery:output_type -> loco.webhook.v1.RedeliverWebhookDeliveryResponse
+	18, // 26: loco.webhook.v1.WebhookService.SendTestEvent:output_type -> loco.webhook.v1.SendTestEventResponse
+	19, // [19:27] is the sub-list for method output_type
+	11, // [11:19] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_loco_webhook_v1_webhook_proto_init() }
@@ -1394,13 +1468,14 @@ func file_loco_webhook_v1_webhook_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_webhook_v1_webhook_proto_rawDesc), len(file_loco_webhook_v1_webhook_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      1,
 			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_loco_webhook_v1_webhook_proto_goTypes,
 		DependencyIndexes: file_loco_webhook_v1_webhook_proto_depIdxs,
+		EnumInfos:         file_loco_webhook_v1_webhook_proto_enumTypes,
 		MessageInfos:      file_loco_webhook_v1_webhook_proto_msgTypes,
 	}.Build()
 	File_loco_webhook_v1_webhook_proto = out.File

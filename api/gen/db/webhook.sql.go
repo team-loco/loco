@@ -241,10 +241,14 @@ SELECT d.id, d.status, w.id AS webhook_id, w.url, w.provider, w.kek_id, w.wrappe
        e.subject_type, e.subject_id, e.reason, e.message, e.request_id, e.traceparent, e.data, '{}'::jsonb AS changes,
        e.recorded_at, ''::text AS source_name, ''::text AS source_email,
        COALESCE(ia.principal_type::text, '')::text AS initiator_type, ia.principal_id AS initiator_id,
-       COALESCE(ia.principal_name, '')::text AS initiator_name, COALESCE(ia.principal_email, '')::text AS initiator_email
+       COALESCE(ia.principal_name, '')::text AS initiator_name, COALESCE(ia.principal_email, '')::text AS initiator_email,
+       event_severity(e.type, e.data)::text AS severity, event_region(e.data)::text AS region,
+       COALESCE(r.name, '')::text AS resource_name, COALESCE(en.name, '')::text AS environment_name
 FROM webhook_deliveries d
 JOIN webhooks w ON w.id = d.webhook_id
 JOIN events e ON e.seq = d.event_seq
+LEFT JOIN resources r ON r.id = e.resource_id
+LEFT JOIN environments en ON en.id = e.environment_id
 LEFT JOIN builds sb ON e.subject_type = 'build' AND sb.id = e.subject_id
 LEFT JOIN deployments sd ON e.subject_type = 'deployment' AND sd.id = e.subject_id
 LEFT JOIN audit_log ia ON ia.id = COALESCE(sb.requested_by_audit_id, sd.requested_by_audit_id)
@@ -254,10 +258,13 @@ SELECT d.id, d.status, w.id, w.url, w.provider, w.kek_id, w.wrapped_dek,
        w.secret, w.previous_secret, w.previous_secret_expires_at, w.kind,
        'audit', a.seq, a.id, a.action, a.org_id, a.workspace_id, a.resource_id, a.environment_id,
        a.principal_type::text, a.principal_id, a.target_type, a.target_id, '', '', a.request_id, a.traceparent,
-       a.data, a.changes, a.occurred_at, a.principal_name, a.principal_email, ''::text, NULL::uuid, ''::text, ''::text
+       a.data, a.changes, a.occurred_at, a.principal_name, a.principal_email, ''::text, NULL::uuid, ''::text, ''::text,
+       'normal', event_region(a.data), COALESCE(r.name, ''), COALESCE(en.name, '')
 FROM webhook_deliveries d
 JOIN webhooks w ON w.id = d.webhook_id
 JOIN audit_log a ON a.seq = d.audit_seq
+LEFT JOIN resources r ON r.id = a.resource_id
+LEFT JOIN environments en ON en.id = a.environment_id
 WHERE d.id = $1
 `
 
@@ -298,11 +305,16 @@ type GetWebhookDeliveryPayloadRow struct {
 	InitiatorID             *uuid.UUID  `json:"initiatorId"`
 	InitiatorName           string      `json:"initiatorName"`
 	InitiatorEmail          string      `json:"initiatorEmail"`
+	Severity                string      `json:"severity"`
+	Region                  string      `json:"region"`
+	ResourceName            string      `json:"resourceName"`
+	EnvironmentName         string      `json:"environmentName"`
 }
 
 // The delivery's event with its producer and, for a build or deployment, the principal that requested
 // it; or its audit record with the principal, the target as subject and its changes. Principals carry
-// the name and email the audit record holds.
+// the name and email the audit record holds. Severity, region and the resource's and environment's
+// current names are what Slack and Discord messages show.
 func (q *Queries) GetWebhookDeliveryPayload(ctx context.Context, id uuid.UUID) (GetWebhookDeliveryPayloadRow, error) {
 	row := q.db.QueryRow(ctx, getWebhookDeliveryPayload, id)
 	var i GetWebhookDeliveryPayloadRow
@@ -343,6 +355,10 @@ func (q *Queries) GetWebhookDeliveryPayload(ctx context.Context, id uuid.UUID) (
 		&i.InitiatorID,
 		&i.InitiatorName,
 		&i.InitiatorEmail,
+		&i.Severity,
+		&i.Region,
+		&i.ResourceName,
+		&i.EnvironmentName,
 	)
 	return i, err
 }

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/team-loco/loco/api/db/dbtest"
+	"github.com/team-loco/loco/api/webhooks/webhookstest"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
@@ -59,11 +59,11 @@ func TestInvitationEventsCarryEmailDetails(t *testing.T) {
 		t.Fatal(err)
 	}
 	secret := webhooksig.NewSecret()
-	if err := dbtest.SeedInstallWebhooks(
+	if err := webhookstest.SeedInstallWebhooks(
 		t.Context(),
 		o.api.pool,
 		newTestKeyProvider(t, "k1"),
-		[]dbtest.Webhook{
+		[]webhookstest.Webhook{
 			{URL: installURL, Secret: secret, EventTypes: []string{audit.InvitationCreated, audit.InvitationResent}},
 		},
 	); err != nil {

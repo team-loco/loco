@@ -19,6 +19,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/webhooksig"
 	"github.com/team-loco/loco/api/webhooks"
+	"github.com/team-loco/loco/api/webhooks/webhookstest"
 	webhookv1 "github.com/team-loco/loco/gen/go/loco/webhook/v1"
 )
 
@@ -263,7 +264,7 @@ func TestWorkspaceWebhookAPIHidesInstallWebhooks(t *testing.T) {
 	f := newWebhookFixture(t)
 	s := NewWebhookServer(f.pool, f.queries, f.provider, false, limits.Defaults())
 	secret := webhooksig.NewSecret()
-	if syncErr := dbtest.SeedInstallWebhooks(t.Context(), f.pool, f.provider, []dbtest.Webhook{
+	if syncErr := webhookstest.SeedInstallWebhooks(t.Context(), f.pool, f.provider, []webhookstest.Webhook{
 		{URL: installURL, Secret: secret, EventTypes: []string{}},
 	}); syncErr != nil {
 		t.Fatalf("sync: %v", syncErr)
@@ -590,7 +591,7 @@ func TestSendTestEventReachesOnlyItsWebhook(t *testing.T) {
 	f := newWebhookFixture(t)
 	s := NewWebhookServer(f.pool, f.queries, f.provider, false, limits.Defaults())
 	secret := webhooksig.NewSecret()
-	if syncErr := dbtest.SeedInstallWebhooks(t.Context(), f.pool, f.provider, []dbtest.Webhook{
+	if syncErr := webhookstest.SeedInstallWebhooks(t.Context(), f.pool, f.provider, []webhookstest.Webhook{
 		{URL: installURL, Secret: secret, EventTypes: []string{}},
 	}); syncErr != nil {
 		t.Fatalf("sync: %v", syncErr)

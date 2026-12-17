@@ -66,6 +66,8 @@ type Config struct {
 	// RetryDelays[n] is the wait after failed attempt n+1; the delivery fails after len(RetryDelays)+1 attempts.
 	// A delivery whose signing secret the key provider cannot open waits RetryDelays[0] without using an attempt.
 	RetryDelays []time.Duration
+	// WebURL is the dashboard Slack and Discord messages link to; empty leaves the link out.
+	WebURL string
 }
 
 func blocked(addr netip.Addr) bool {
@@ -379,7 +381,7 @@ func (w *Worker) send(
 	row genDb.GetWebhookDeliveryPayloadRow,
 	secrets []string,
 ) (int32, error) {
-	body, err := Body(row)
+	body, err := Render(FormatFor(row.Url), row, w.cfg.WebURL)
 	if err != nil {
 		return 0, err
 	}

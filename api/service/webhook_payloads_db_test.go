@@ -15,29 +15,32 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/team-loco/loco/api/audit"
-	"github.com/team-loco/loco/api/db/dbtest"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/webhooksig"
 	"github.com/team-loco/loco/api/sweepers"
 	"github.com/team-loco/loco/api/webhooks"
+	"github.com/team-loco/loco/api/webhooks/webhookstest"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-// Consumers of install webhooks test their handlers against the files in payloadDir.
+// Consumers of install webhooks test their handlers against the files in payloadDir. Each record also has the
+// Slack and Discord messages it renders as, in files named after the format.
 var updatePayloads = flag.Bool("update-payloads", false, "rewrite testdata/webhook-payloads from the API's output")
 
 const (
-	payloadDir  = "testdata/webhook-payloads"
-	payloadTime = "2026-01-02T03:04:05Z"
+	payloadDir    = "testdata/webhook-payloads"
+	payloadTime   = "2026-01-02T03:04:05Z"
+	payloadWebURL = "https://loco.example.com"
 )
 
 var (
-	payloadUUID      = regexp.MustCompile(`"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"`)
+	payloadUUID      = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+	chatFormats      = []webhooks.Format{webhooks.FormatSlack, webhooks.FormatDiscord}
 	payloadTimestamp = regexp.MustCompile(`"\d{4}-\d{2}-\d{2}T[0-9:.]+(?:Z|[+-]\d{2}:\d{2})"`)
 	// payloadVolatile are the numbers that differ between runs, with the value each file holds instead.
 	payloadVolatile = map[string]int{"seq": 1, events.FieldSilentSeconds: 600}
@@ -85,6 +88,9 @@ func TestWebhookPayloadsMatchTheirFiles(t *testing.T) {
 	for name, c := range payloadCases {
 		for _, eventType := range c.types {
 			known[eventType+c.suffix+".json"] = true
+			for _, format := range chatFormats {
+				known[eventType+c.suffix+"."+string(format)+".json"] = true
+			}
 		}
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -108,8 +114,8 @@ func TestWebhookPayloadsMatchTheirFiles(t *testing.T) {
 // seedInstallReceiver adds an install webhook that receives every event.
 func seedInstallReceiver(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	hooks := []dbtest.Webhook{{URL: installURL, Secret: webhooksig.NewSecret(), EventTypes: []string{}}}
-	if err := dbtest.SeedInstallWebhooks(t.Context(), pool, newTestKeyProvider(t, "k1"), hooks); err != nil {
+	hooks := []webhookstest.Webhook{{URL: installURL, Secret: webhooksig.NewSecret(), EventTypes: []string{}}}
+	if err := webhookstest.SeedInstallWebhooks(t.Context(), pool, newTestKeyProvider(t, "k1"), hooks); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -272,13 +278,25 @@ WHERE coalesce(e.type, a.action) = $1`, eventType).Scan(&ids); err != nil {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := normalizePayload(t, body)
-	path := filepath.Join(payloadDir, file+".json")
-	if *updatePayloads {
-		if err = os.MkdirAll(payloadDir, 0o750); err != nil {
+	assertMatchesFile(t, file+".json", body)
+	for _, format := range chatFormats {
+		if body, err = webhooks.Render(format, row, payloadWebURL); err != nil {
 			t.Fatal(err)
 		}
-		if err = os.WriteFile(path, got, 0o600); err != nil {
+		assertMatchesFile(t, file+"."+string(format)+".json", body)
+	}
+}
+
+// assertMatchesFile compares a normalized delivery body with the file named name in payloadDir.
+func assertMatchesFile(t *testing.T, name string, body []byte) {
+	t.Helper()
+	got := normalizePayload(t, body)
+	path := filepath.Join(payloadDir, name)
+	if *updatePayloads {
+		if err := os.MkdirAll(payloadDir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, got, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		return
@@ -301,15 +319,19 @@ func normalizePayload(t *testing.T, body []byte) []byte {
 	if err := json.Unmarshal(body, &payload); err != nil {
 		t.Fatal(err)
 	}
-	// Encoding sorts the keys, so numbering the UUIDs in that order keeps the numbers stable.
-	sorted, err := json.Marshal(payload)
-	if err != nil {
+	// Encoding sorts the keys, so numbering the UUIDs in that order keeps the numbers stable. Chat messages keep
+	// their <, > and & as sent.
+	var encoded bytes.Buffer
+	encoder := json.NewEncoder(&encoded)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(payload); err != nil {
 		t.Fatal(err)
 	}
+	sorted := encoded.Bytes()
 	ids := map[string]string{}
 	sorted = payloadUUID.ReplaceAllFunc(sorted, func(match []byte) []byte {
 		if _, seen := ids[string(match)]; !seen {
-			ids[string(match)] = fmt.Sprintf(`"00000000-0000-4000-8000-%012d"`, len(ids)+1)
+			ids[string(match)] = fmt.Sprintf("00000000-0000-4000-8000-%012d", len(ids)+1)
 		}
 		return []byte(ids[string(match)])
 	})
@@ -318,7 +340,7 @@ func normalizePayload(t *testing.T, body []byte) []byte {
 		sorted = regexp.MustCompile(`"`+field+`":\d+`).ReplaceAll(sorted, fmt.Appendf(nil, `"%s":%d`, field, fixed))
 	}
 	var out bytes.Buffer
-	if err = json.Indent(&out, sorted, "", "  "); err != nil {
+	if err := json.Indent(&out, bytes.TrimSpace(sorted), "", "  "); err != nil {
 		t.Fatal(err)
 	}
 	return append(out.Bytes(), '\n')

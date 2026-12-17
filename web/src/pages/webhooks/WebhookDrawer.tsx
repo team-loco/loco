@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 
 import { WebhookActions } from "./WebhookActions";
 import {
+	FORMAT_LABEL,
 	STATUS_FAILED,
 	STATUS_SUCCEEDED,
 	deliveryDetail,
@@ -186,6 +187,8 @@ function WebhookDetail({
 						<span className="min-w-0 break-all">{webhook.url}</span>
 						<UrlCopy url={webhook.url} />
 					</dd>
+					<dt className="text-fg3">Format</dt>
+					<dd className="m-0">{FORMAT_LABEL[webhook.format]}</dd>
 					<dt className="text-fg3">Events</dt>
 					<dd className="m-0">
 						{webhook.eventTypes.length === 0 ? (

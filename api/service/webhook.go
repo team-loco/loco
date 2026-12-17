@@ -94,7 +94,14 @@ func webhookToProto(w genDb.Webhook) *webhookv1.Webhook {
 		EventTypes:              w.EventTypes,
 		CreatedAt:               timestamppb.New(w.CreatedAt),
 		PreviousSecretExpiresAt: previousExpires,
+		Format:                  webhookFormats[webhooks.FormatFor(w.Url)],
 	}
+}
+
+var webhookFormats = map[webhooks.Format]webhookv1.WebhookFormat{
+	webhooks.FormatGeneric: webhookv1.WebhookFormat_WEBHOOK_FORMAT_GENERIC,
+	webhooks.FormatSlack:   webhookv1.WebhookFormat_WEBHOOK_FORMAT_SLACK,
+	webhooks.FormatDiscord: webhookv1.WebhookFormat_WEBHOOK_FORMAT_DISCORD,
 }
 
 func (s *WebhookServer) CreateWebhook(

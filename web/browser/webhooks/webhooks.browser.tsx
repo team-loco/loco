@@ -3,7 +3,7 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
-import { WebhookSchema, WebhookService } from "@gen/loco/webhook/v1/webhook_pb";
+import { WebhookFormat, WebhookSchema, WebhookService } from "@gen/loco/webhook/v1/webhook_pb";
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -226,6 +226,14 @@ test("webhook row shows a failed delivery and its failing count in the same rend
 	const tick = () => strip.element().querySelector("i")?.getAttribute("title") ?? "";
 	await expect.poll(tick, { timeout: 10_000, interval: 5 }).toMatch(/failed/i);
 	expect(strip.element().getAttribute("aria-label")).toBe("1 recent deliveries, 1 failing in total");
+});
+
+test("drawer shows the format the API picked for the webhook's URL", async () => {
+	const f = fixture();
+	f.state.hooks[0]!.format = WebhookFormat.SLACK;
+	await setup(f);
+	await openDrawer();
+	await expect.element(drawer().getByText("Slack message", { exact: true })).toBeVisible();
 });
 
 test("drawer groups selected events by type and preserves full event names", async () => {

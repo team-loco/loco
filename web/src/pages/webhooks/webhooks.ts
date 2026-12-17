@@ -1,7 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { createConnectQueryKey } from "@connectrpc/connect-query";
 import { listWebhookDeliveries } from "@gen/loco/webhook/v1/webhook-WebhookService_connectquery";
-import type { WebhookDelivery } from "@gen/loco/webhook/v1/webhook_pb";
+import { WebhookFormat, type WebhookDelivery } from "@gen/loco/webhook/v1/webhook_pb";
 import type { QueryClient } from "@tanstack/react-query";
 
 import { pluralize } from "@/lib/format";
@@ -10,6 +10,14 @@ import { formatDuration, formatRelative, maybeTsMs, tsMs } from "@/lib/time";
 import { INSTALLATION_WEBHOOK_EVENT_TYPES, WEBHOOK_EVENT_TYPES } from "../settings/audit-events";
 
 export const DELIVERY_TICKS = 24;
+
+/** What a webhook's deliveries look like, as the API picks it from the URL. */
+export const FORMAT_LABEL: Record<WebhookFormat, string> = {
+	[WebhookFormat.UNSPECIFIED]: "Signed JSON",
+	[WebhookFormat.GENERIC]: "Signed JSON",
+	[WebhookFormat.SLACK]: "Slack message",
+	[WebhookFormat.DISCORD]: "Discord message",
+};
 
 export const STATUS_SUCCEEDED = "succeeded";
 export const STATUS_FAILED = "failed";

@@ -1,0 +1,10 @@
+{
+  "embeds": [
+    {
+      "color": 9145752,
+      "timestamp": "2026-01-02T03:04:05Z",
+      "title": "Cluster health changed: c1 in us-ca-1",
+      "url": "https://loco.example.com/system/clusters/00000000-0000-4000-8000-000000000001"
+    }
+  ]
+}
