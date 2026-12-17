@@ -118,6 +118,10 @@ function sameRegions(a: readonly string[], b: readonly string[]): boolean {
 
 const GONE_TEXT = "The service from the earlier attempt no longer exists. Deploy again to create it.";
 
+function isNotFound(err: unknown): boolean {
+	return err instanceof ConnectError && err.code === Code.NotFound;
+}
+
 const RESUMED_TEXT = "An earlier attempt created this service. Deploy again to finish it.";
 
 /**
@@ -219,6 +223,12 @@ export function useServiceDeploy(
 			setProgress({ ...done });
 			onProgress?.({ ...done });
 		};
+		// The service of an earlier attempt was deleted meanwhile; the next attempt creates it again.
+		const gone = (cause: unknown) => {
+			Object.assign(done, EMPTY_PROGRESS);
+			record();
+			return new Error(GONE_TEXT, { cause });
+		};
 		try {
 			if (done.resourceId === undefined) {
 				const created = await createClient(ResourceService, transport).createResource(
@@ -236,11 +246,8 @@ export function useServiceDeploy(
 				try {
 					loaded = await github.getSource({ resourceId, environmentId: env.id });
 				} catch (err) {
-					if (!(err instanceof ConnectError) || err.code !== Code.NotFound) throw err;
-					// The service of an earlier attempt was deleted meanwhile; the next attempt creates it again.
-					Object.assign(done, EMPTY_PROGRESS);
-					record();
-					throw new Error(GONE_TEXT, { cause: err });
+					if (!isNotFound(err)) throw err;
+					throw gone(err);
 				}
 				await github.setSource({
 					resourceId,
@@ -277,7 +284,11 @@ export function useServiceDeploy(
 				record();
 			}
 			step = "save the regions";
-			await saveRegions(resourceId, form, size);
+			try {
+				await saveRegions(resourceId, form, size);
+			} catch (err) {
+				throw isNotFound(err) ? gone(err) : err;
+			}
 			if (done.deployed) return { error: null, resourceId };
 			step = "create the deployment";
 			// Each request gets its own idempotency key. The server compares a key with the whole request, so a
@@ -346,13 +357,6 @@ export function useServiceDeploy(
 		sourceLocked: progress.sourceSaved,
 		deployError,
 		deploy,
-		/** The service of an earlier attempt was deleted: drop what the attempts finished so the next one creates it again. */
-		forget: () => {
-			setProgress(EMPTY_PROGRESS);
-			onProgress?.(EMPTY_PROGRESS);
-			setRetainedResourceId(undefined);
-			setDeployError({ message: GONE_TEXT, field: null });
-		},
 		clearError: () => {
 			if (retainedResourceId === undefined) setDeployError(null);
 		},

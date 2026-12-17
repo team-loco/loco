@@ -3,7 +3,7 @@ import { toast } from "@/lib/toast";
 import { useSessionForm } from "@/hooks/useSessionForm";
 import { ClipboardPasteIcon, InfoIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { cn } from "@/lib/utils";
 import { useQueryState } from "nuqs";
@@ -458,12 +458,8 @@ function DraftPanel({
 		{ key: { case: "resourceId", value: deployment.resourceId ?? "" } },
 		{ enabled: deployment.created },
 	);
+	// A service deleted since an earlier attempt reads as not found; the next attempt creates it again.
 	const serviceGone = deployment.created && stored.error instanceof ConnectError && stored.error.code === Code.NotFound;
-	const { forget } = deployment;
-	// The query result is the outside signal that the service of an earlier attempt was deleted.
-	useEffect(() => {
-		if (serviceGone) forget();
-	}, [serviceGone, forget]);
 	const storedDomain = stored.data?.resource?.domains.find((domain) => domain.environmentId === env.id);
 	const navigate = useNavigate();
 	const [tried, setTried] = useState(false);
@@ -592,8 +588,9 @@ function DraftPanel({
 				defaultRegion={config.defaultRegion}
 				appDomains={domainsQuery.data?.appDomains ?? []}
 				storedDomain={storedDomain}
+				serviceGone={serviceGone}
 				addressLoading={deployment.created && stored.isPending}
-				addressError={deployment.created && stored.isError ? stored.error : null}
+				addressError={deployment.created && stored.isError && !serviceGone ? stored.error : null}
 				draft={draft}
 				defaults={defaults}
 				sizes={sizeOptions(config.sizeLimits)}
@@ -676,6 +673,7 @@ function ServiceForm({
 	defaultRegion,
 	appDomains,
 	storedDomain,
+	serviceGone,
 	addressLoading,
 	addressError,
 	deployment,
@@ -702,6 +700,8 @@ function ServiceForm({
 	storedDomain: ResourceDomain | undefined;
 	/** The created service's address is still being read. */
 	addressLoading: boolean;
+	/** The service of an earlier attempt no longer exists. */
+	serviceGone: boolean;
 	/** Why the created service's address could not be read. */
 	addressError: Error | null;
 	deployment: ReturnType<typeof useServiceDeploy>;
@@ -741,7 +741,7 @@ function ServiceForm({
 		maxReplicas: size.maxReplicas,
 		cpuTarget: size.cpuTarget,
 		isPublic: draftIsPublic(draft),
-		...address(created, storedDomain, edits, slug, served),
+		...address(created && !serviceGone, storedDomain, edits, slug, served),
 		port: edits.port ?? "",
 		vars: edits.vars ?? [],
 		health: edits.health ?? defaultHealth(defaults),
