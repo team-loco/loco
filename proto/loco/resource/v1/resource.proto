@@ -782,6 +782,9 @@ message ResourceOutputs {
   // For a bucket, when its application keys in the environment were made: at creation or by the
   // last RotateBucketKeys.
   optional google.protobuf.Timestamp keys_created_at = 5;
+  // For a bucket, when the keys the last RotateBucketKeys replaced stop working; unset once they
+  // have. A rotation before then revokes those keys at once.
+  optional google.protobuf.Timestamp previous_keys_expire_at = 6;
 }
 
 // ListResourceOutputsResponse lists every resource of the workspace by slug, or only the one

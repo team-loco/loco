@@ -32,6 +32,8 @@ type environmentTarget struct {
 	resourceType genDb.ResourceType
 	// keysCreatedAt is when a bucket's keys were made.
 	keysCreatedAt *time.Time
+	// previousKeysExpireAt is when the keys a bucket's last rotation replaced stop working.
+	previousKeysExpireAt *time.Time
 }
 
 // listEnvironmentTargets reads every resource of the workspace with its latest deployment in the
@@ -84,6 +86,7 @@ func environmentTargets(rows []genDb.ListEnvironmentTargetsRow) ([]environmentTa
 		targets = append(targets, environmentTarget{
 			id: row.ID, slug: row.Slug, target: target, secretEnv: row.SecretEnv,
 			resourceType: row.Type, keysCreatedAt: row.BucketKeysCreatedAt,
+			previousKeysExpireAt: row.BucketPreviousKeysExpireAt,
 		})
 	}
 	return targets, nil
