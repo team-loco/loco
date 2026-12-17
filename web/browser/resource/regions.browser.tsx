@@ -97,7 +97,7 @@ test("a never-deployed resource saves an added region with the saved region's si
 	await renderResource(fixture, { group: "compute" });
 	await expect.element(page.getByText("The next deploy runs in these regions", { exact: false }).first()).toBeVisible();
 	await toggle(EAST).click();
-	await page.getByRole("button", { name: "Save & redeploy", exact: true }).click();
+	await page.getByRole("button", { name: "Save", exact: true }).click();
 	await expect.poll(() => fixture.api.requests(ResourceService, "updateResource")).toHaveLength(1);
 	const [request] = fixture.api.requests(ResourceService, "updateResource");
 	expect(request?.revision).toBe(7n);
@@ -113,7 +113,7 @@ test("a region save without the environment's settings says so and sends nothing
 	fixture.state.resource.environments = [];
 	await renderResource(fixture, { group: "compute" });
 	await toggle(EAST).click();
-	await page.getByRole("button", { name: "Save & redeploy", exact: true }).click();
+	await page.getByRole("button", { name: "Save", exact: true }).click();
 	await expect
 		.element(page.getByText("Public Shop has no settings in this environment", { exact: false }).first())
 		.toBeVisible();
@@ -135,7 +135,7 @@ test("after every region is cleared, a region turned on takes the service defaul
 	};
 	await renderResource(fixture, { group: "compute" });
 	await toggle(EAST).click();
-	await page.getByRole("button", { name: "Save & redeploy", exact: true }).click();
+	await page.getByRole("button", { name: "Save", exact: true }).click();
 	await expect.poll(() => fixture.api.requests(ResourceService, "updateResource")).toHaveLength(1);
 	const east = fixture.api.requests(ResourceService, "updateResource")[0]?.regions?.targets[EAST];
 	expect([east?.enabled, east?.cpu, east?.memory, east?.minReplicas, east?.maxReplicas]).toEqual([
