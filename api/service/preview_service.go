@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -8,6 +9,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -123,6 +125,13 @@ type previewTarget struct {
 	createdBy   uuid.UUID
 }
 
+// sameAs reports whether preview is the target's: the same ref, and the same pull request.
+func (t previewTarget) sameAs(preview genDb.PreviewEnvironment) bool {
+	return preview.GitRef == t.ref && strings.EqualFold(preview.Repository, t.repository) &&
+		(preview.PullRequest == nil) == (t.pullRequest == nil) &&
+		(t.pullRequest == nil || *preview.PullRequest == *t.pullRequest)
+}
+
 // ensurePreview makes the target's preview, or refreshes the one that exists, and copies the
 // listed secrets of its base into it. It returns the preview's environment and row, and its base.
 func (s *PreviewServer) ensurePreview(
@@ -166,7 +175,7 @@ func (s *PreviewServer) ensurePreview(
 		})
 		if getErr == nil {
 			env = existing
-			return refreshPreview(ctx, qtx, env, base, req.GetRef(), expiresAt, &preview)
+			return refreshPreview(ctx, qtx, env, base, t, expiresAt, &preview)
 		}
 		if !errors.Is(getErr, pgx.ErrNoRows) {
 			return fmt.Errorf("get preview environment: %w", getErr)
@@ -212,13 +221,14 @@ func (s *PreviewServer) ensurePreview(
 	return env, preview, base, s.secrets.writeSecretValues(ctx, env, values)
 }
 
-// refreshPreview points the existing preview of ref at base and moves its expiry to expiresAt.
-// Another ref whose slug hashes the same is refused rather than deployed over it.
+// refreshPreview points the existing preview of t at base and moves its expiry to expiresAt.
+// Another ref's preview that holds the slug, from a ref whose hash is the same or a pull request
+// of another repository with the same number, is refused rather than deployed over.
 func refreshPreview(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	env, base genDb.Environment,
-	ref string,
+	t previewTarget,
 	expiresAt time.Time,
 	preview *genDb.PreviewEnvironment,
 ) error {
@@ -229,8 +239,8 @@ func refreshPreview(
 	if err != nil {
 		return fmt.Errorf("get preview: %w", err)
 	}
-	if before.GitRef != ref {
-		return errPreviewSlugTaken.Detail("%s is the preview of %s", env.Slug, before.GitRef)
+	if !t.sameAs(before) {
+		return errPreviewSlugTaken.Detail("%s is the preview of %s", env.Slug, cmp.Or(before.Repository, before.GitRef))
 	}
 	*preview, err = qtx.RefreshPreview(ctx, genDb.RefreshPreviewParams{
 		EnvironmentID: env.ID, BaseEnvironmentID: base.ID, ExpiresAt: expiresAt,

@@ -12,7 +12,9 @@ import (
 
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/reqctx"
 	"github.com/team-loco/loco/internal/githubtest"
+	"github.com/team-loco/loco/internal/locofile"
 )
 
 const (
@@ -214,5 +216,27 @@ func TestPullRequestWebhookQueuesActionsThatChangeThePreview(t *testing.T) {
 	if status := push.deliver(t, gitHubEventPullRequest, uuid.New(), map[string]any{"action": "opened"},
 		pushSecret); status != http.StatusBadRequest {
 		t.Fatalf("a payload without a number answered %d, want %d", status, http.StatusBadRequest)
+	}
+}
+
+func TestPullRequestPreviewOfAnotherRepositoryWithTheSameNumberIsRefused(t *testing.T) {
+	t.Parallel()
+	f := newPullRequestFixture(t)
+	f.work(t)
+	base, err := f.queries.GetEnvironmentByID(t.Context(), f.envID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := reqctx.WithPrincipal(t.Context(), pullRequestPrincipal(f.workspaceID(t)))
+	_, _, _, err = f.worker.Previews.ensurePreview(ctx, previewTarget{
+		workspaceID: f.workspaceID(t),
+		settings:    &locofile.Previews{Base: base.Slug},
+		slug:        previewPR7,
+		ref:         pullRequestBranch,
+		repository:  "Acme/Api",
+		pullRequest: new(int32(pullRequestNumber)),
+	})
+	if !errors.Is(err, errPreviewSlugTaken) {
+		t.Fatalf("Acme/Api#7 in the workspace of Acme/Web#7's preview: err = %v, want errPreviewSlugTaken", err)
 	}
 }
