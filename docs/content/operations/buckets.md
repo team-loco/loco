@@ -34,7 +34,7 @@ A bucket provides five outputs. A service or job reads them as `${{ uploads.KEY 
 
 Loco picks the S3 name when it creates the bucket, and the name never changes. Read it from `S3_BUCKET` instead of writing the slug into code.
 
-The bucket answers at its own address, `https://<S3_BUCKET>.s3.<region>.<apps domain>`, such as `https://uploads-3fa1b2c4.s3.us-ca-1.apps.example.com`. S3 clients call this virtual-hosted addressing: give the client `S3_ENDPOINT` and `S3_REGION`, leave path-style addressing off, and name the bucket in each request. Path-style requests, `https://s3.<region>.<apps domain>/<bucket>/<key>`, do not reach the bucket. With boto3, which needs virtual-hosted addressing set for an endpoint outside AWS:
+The bucket answers at its own address, `https://<S3_BUCKET>.s3.<region>.<apps domain>`, such as `https://uploads-3fa1b2c4.s3.us-ca-1.apps.example.com`. S3 clients call this virtual-hosted addressing, and it is the only addressing Loco serves: give the client `S3_ENDPOINT` and `S3_REGION`, turn path-style addressing off, and name the bucket in each request. Loco serves no path-style requests, `https://s3.<region>.<apps domain>/<bucket>/<key>`; the region's S3 address has no certificate or route of its own. With boto3, which needs virtual-hosted addressing set for an endpoint outside AWS:
 
 ```python
 import os
@@ -99,7 +99,7 @@ Every bucket of an organization, in all its workspaces, environments and regions
 
 A bucket a cluster serves (one whose placement applied at least once, even if a later change failed) whose size has not reached telemetry in the last 15 minutes, such as one on a cluster whose collector stopped, still lets the others pause the organization, and the organization resumes only once every such bucket's size is known again. After an hour without it, the count takes that bucket's last size from the past day of telemetry instead, and `OrgService.GetOrgLimits` reports `uncounted_buckets` and `uncounted_since` meanwhile. A bucket with no size in that day keeps its organization paused until it reports one. A bucket no cluster serves counts only while it reports a size. When the API cannot read telemetry at all, no bucket's writes change. **Settings > Limits** in the dashboard shows what the organization's buckets store against its limit and how many buckets the latest count missed.
 
-An organization's buckets can keep writing for a while after they cross its limit: up to one 5-minute check, plus the age of the size the check read (a minute or more, and longer on a store with many objects), plus the time the pause takes to reach each cluster.
+An organization's buckets can keep writing for a while after they cross its limit: up to one 5-minute check, plus the age of the size the check read, plus the time the pause takes to reach each cluster. Each store exports its buckets' sizes every 5 minutes, and a size is as old as the store's last scan, which takes about a minute on a small store and about 10 minutes at 10,000 buckets.
 
 Between two checks, writes run at full speed and nothing counts them against the limit, so a bucket can pass its limit by what it writes in that time. The store also counts a write a minute or more after it lands, and later on a store with many objects.
 
@@ -115,7 +115,7 @@ Rotating makes a new pair of keys for the bucket in one environment. The old pai
 
 `loco resource status uploads` shows, for each environment, whether the bucket is ready, its region, its address, its size limit and its expiry rules. `loco resource logs uploads` prints the requests the bucket answered. `scale`, `restart`, `cancel` and the job commands refuse a bucket: Loco runs it and has no replicas to act on.
 
-A bucket's usage numbers, its stored size and object count, lag behind writes by a few minutes.
+A bucket's usage numbers, its stored size and object count, lag behind writes by up to 5 minutes, the store's export interval, plus one scan of the store.
 
 ## Delete a bucket
 

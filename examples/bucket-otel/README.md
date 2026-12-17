@@ -6,7 +6,7 @@ A small FastAPI service that stores files in a Loco bucket and sends traces, met
 
 - A bucket named `files` with a 100Mi size limit (`maxSize`) and one expiry rule: objects under `tmp/` are deleted after 1 day.
 - S3 access with `boto3` and virtual-hosted addressing. `S3_ENDPOINT` is the region's S3 address and names no bucket; `boto3` adds the bucket name (`S3_BUCKET`) to the host of each request. The client signs for `S3_REGION` with the keys Loco puts in the service's environment (`S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`).
-- A refused write answers `507` with a message that the bucket is full. A bucket over its limit refuses writes with S3's `AccessDenied`; the app reports that for write calls only.
+- A refused write answers `507` with a message that the bucket is full. A bucket at or over its limit refuses writes with S3's `AccessDenied`; the app reports that for write calls only.
 - Traces: every request is a span, and every S3 call is a child span (`S3.PutObject`, `S3.GetObject`, ...).
 - Metrics: `bucket_otel.uploads` (counter, by folder), `bucket_otel.upload.size` (histogram, bytes) and the HTTP server metrics of the FastAPI instrumentation.
 - Logs: Python `logging` records, exported over OTLP and linked to the active trace. The app's own records go only there, not to stdout, so each appears once in Loco; uvicorn's startup and access lines still go to stdout.
