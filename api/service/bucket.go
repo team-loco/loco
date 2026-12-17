@@ -193,14 +193,28 @@ func bucketSecretEnv(resourceID uuid.UUID, bucket genDb.Bucket, now time.Time) m
 		locoControllerV1.BucketAccessKeyID:     bucket.AccessKeyID,
 		locoControllerV1.BucketSecretAccessKey: secretRef(bucketSecretName(resourceID, bucket.AccessKeyID)),
 	}
-	if bucket.PreviousExpiresAt != nil && bucket.PreviousExpiresAt.After(now) {
-		env[locoControllerV1.BucketPreviousAccessKeyID] = *bucket.PreviousAccessKeyID
+	if previous, ok := workingPreviousKeys(bucket, now); ok {
+		env[locoControllerV1.BucketPreviousAccessKeyID] = previous.accessKeyID
 		env[locoControllerV1.BucketPreviousSecretAccessKey] = secretRef(
-			bucketSecretName(resourceID, *bucket.PreviousAccessKeyID),
+			bucketSecretName(resourceID, previous.accessKeyID),
 		)
-		env[locoControllerV1.BucketPreviousKeysExpireAt] = bucket.PreviousExpiresAt.UTC().Format(time.RFC3339)
+		env[locoControllerV1.BucketPreviousKeysExpireAt] = previous.expiresAt.UTC().Format(time.RFC3339)
 	}
 	return env
+}
+
+// previousBucketKeys is the key pair a bucket's last rotation replaced.
+type previousBucketKeys struct {
+	accessKeyID string
+	expiresAt   time.Time
+}
+
+// workingPreviousKeys returns the bucket's previous pair while it still works at now.
+func workingPreviousKeys(bucket genDb.Bucket, now time.Time) (previousBucketKeys, bool) {
+	if bucket.PreviousAccessKeyID == nil || bucket.PreviousExpiresAt == nil || !bucket.PreviousExpiresAt.After(now) {
+		return previousBucketKeys{}, false
+	}
+	return previousBucketKeys{accessKeyID: *bucket.PreviousAccessKeyID, expiresAt: *bucket.PreviousExpiresAt}, true
 }
 
 func secretRef(name string) string {
