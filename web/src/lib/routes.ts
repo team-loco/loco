@@ -65,6 +65,10 @@ export function webhooksPath(orgId: string, workspaceId: string, types?: string)
 	return types === undefined ? path : `${path}?${new URLSearchParams({ new: "1", types })}`;
 }
 
+export function previewsPath(orgId: string, workspaceId: string): string {
+	return workspacePath(orgId, workspaceId, "previews");
+}
+
 export const PROFILE_PATH = "/profile";
 
 export function accountSettingsPath(orgId: string | null, workspaceId: string | null): string {

@@ -25,6 +25,7 @@ import { LimitedAction, LimitUsageCount } from "@/components/design/LimitedActio
 import { useEnvironmentCreateBlock } from "@/hooks/useEnvironmentCreateBlock";
 
 import { deleteDescription } from "./environments";
+import { standardEnvironments } from "@/lib/previews";
 import { EnvironmentDialog } from "./EnvironmentDialog";
 import { SettingsCard, SettingsSection } from "./parts";
 
@@ -154,7 +155,8 @@ export function EnvironmentsSection({
 	const lastDeleted = useHeldWhileClosed(deleting, deleting !== null);
 	const secretsQuery = useQuery(listSecrets, { environmentId: deleting?.id ?? "" }, { enabled: deleting !== null });
 
-	const environments = envsQuery.data?.environments ?? [];
+	// Previews have their own page, and the environment limit does not count them.
+	const environments = standardEnvironments(envsQuery.data?.environments ?? []);
 	const { usage, blocked: createBlocked } = useEnvironmentCreateBlock(
 		orgId,
 		workspaceName,

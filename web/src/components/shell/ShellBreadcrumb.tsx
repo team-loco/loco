@@ -24,6 +24,7 @@ import { useInSystem } from "@/hooks/useInSystem";
 import { SystemBreadcrumb } from "./SystemBreadcrumb";
 import { CreateScopeDialog, type ScopeKind } from "./CreateScopeDialog";
 import { ScopeSwitcher } from "./ScopeSwitcher";
+import { standardEnvironments } from "@/lib/previews";
 
 // The workspace switcher lists the newest workspaces; the organization's settings list the rest.
 const SWITCHER_WORKSPACES = 20;
@@ -138,7 +139,12 @@ function EnvironmentSwitcher({
 }) {
 	const { holds } = useMyScopes();
 	const canWrite = holds(workspace.orgId, workspace.id, Scope.WRITE);
-	const { blocked } = useEnvironmentCreateBlock(workspace.orgId, workspace.name, canWrite, environments.length);
+	const { blocked } = useEnvironmentCreateBlock(
+		workspace.orgId,
+		workspace.name,
+		canWrite,
+		standardEnvironments(environments).length,
+	);
 
 	return (
 		<ScopeSwitcher
@@ -167,6 +173,9 @@ function EnvironmentSwitcher({
 	);
 }
 
+// Pages about the whole workspace, where an environment would mean nothing.
+const ENVIRONMENTLESS_PAGES = ["/settings", "/webhooks", "/previews"];
+
 function WorkspaceBreadcrumb() {
 	const { pathname } = useLocation();
 	const { orgs, activeOrgId, activeWorkspaceId } = useOrgWorkspace();
@@ -178,7 +187,7 @@ function WorkspaceBreadcrumb() {
 	const { workspace } = useWorkspace(activeOrgId, activeWorkspaceId);
 	const hasScopeCrumb = org !== undefined || workspace !== undefined;
 	const inWorkspace = matchPath(WORKSPACE_ROUTE, pathname) !== null;
-	const showEnv = inWorkspace && !pathname.endsWith("/settings") && !pathname.endsWith("/webhooks");
+	const showEnv = inWorkspace && !ENVIRONMENTLESS_PAGES.some((page) => pathname.endsWith(page));
 
 	return (
 		<Breadcrumb className="min-w-0 flex-auto overflow-hidden min-[761px]:flex-1 min-[761px]:basis-0">

@@ -3,6 +3,7 @@ import {
 	BoxesIcon,
 	Building2Icon,
 	ChartLineIcon,
+	GitPullRequestIcon,
 	HistoryIcon,
 	KeyRoundIcon,
 	LayoutGridIcon,
@@ -36,6 +37,7 @@ import {
 import { carriedQuery, QUERY_PARSERS, toQuery } from "@/pages/observability/query";
 import {
 	auditPath,
+	previewsPath,
 	secretsPath,
 	webhooksPath,
 	inResourcesSection,
@@ -258,6 +260,13 @@ export function useNavSections(): NavSection[] {
 								keywords: "environment credentials keys",
 								to: withEnv(secretsPath(activeOrgId, activeWorkspaceId), env),
 								active: pathname === secretsPath(activeOrgId, activeWorkspaceId),
+							},
+							{
+								name: "Previews",
+								icon: <GitPullRequestIcon />,
+								keywords: "pull requests ephemeral environments",
+								to: previewsPath(activeOrgId, activeWorkspaceId),
+								active: pathname.endsWith("/previews"),
 							},
 						]
 					: []),
