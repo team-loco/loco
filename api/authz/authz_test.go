@@ -279,17 +279,35 @@ func TestEntityGrantRecordsNoReach(t *testing.T) {
 		{EntityType: queries.EntityTypeOrganization, EntityID: authztest.Org1, Scope: queries.ScopeRead},
 	}
 	ctx, reached := elevated(t, time.Hour)
-	required := queries.EntityScope{EntityType: queries.EntityTypeResource, EntityID: res1UUID, Scope: queries.ScopeRead}
+	required := queries.EntityScope{
+		EntityType: queries.EntityTypeResource,
+		EntityID:   res1UUID,
+		Scope:      queries.ScopeRead,
+	}
 	if err := a.Check(ctx, granted, required); err != nil {
 		t.Fatal(err)
 	}
 	if len(*reached) != 0 {
 		t.Errorf("a member's own grant recorded operator reaches %v", *reached)
 	}
-	if reach, err := a.SystemReach(ctx, granted, required); err != nil || !reach {
-		t.Errorf("SystemReach = %v, %v; want the system scope alone to reach the resource", reach, err)
+	if reach, err := a.SystemReach(ctx, granted, required); err != nil || reach {
+		t.Errorf("SystemReach = %v, %v; want false for a member's own grant", reach, err)
 	}
-	if want := []uuid.UUID{authztest.Org1}; !slices.Equal(*reached, want) {
+	if len(*reached) != 0 {
+		t.Errorf("SystemReach over a member's own grant recorded operator reaches %v", *reached)
+	}
+	if reqctx.OperatorAuthority(ctx) {
+		t.Error("a member's own grant marked operator authority")
+	}
+	other := queries.EntityScope{
+		EntityType: queries.EntityTypeOrganization,
+		EntityID:   org2UUID,
+		Scope:      queries.ScopeRead,
+	}
+	if reach, err := a.SystemReach(ctx, granted, other); err != nil || !reach {
+		t.Errorf("SystemReach = %v, %v; want the system scope to reach another organization", reach, err)
+	}
+	if want := []uuid.UUID{org2UUID}; !slices.Equal(*reached, want) {
 		t.Errorf("SystemReach recorded %v, want %v", *reached, want)
 	}
 }
@@ -300,7 +318,11 @@ func TestUnrecordedReachIsRefused(t *testing.T) {
 	ctx, _ := elevated(t, time.Hour)
 	failed := errors.New("audit write failed")
 	ctx = reqctx.WithReachRecorder(ctx, func(context.Context, uuid.UUID) error { return failed })
-	required := queries.EntityScope{EntityType: queries.EntityTypeOrganization, EntityID: org2UUID, Scope: queries.ScopeRead}
+	required := queries.EntityScope{
+		EntityType: queries.EntityTypeOrganization,
+		EntityID:   org2UUID,
+		Scope:      queries.ScopeRead,
+	}
 	if err := a.Check(ctx, granted, required); !errors.Is(err, failed) {
 		t.Errorf("got %v, want the recorder's failure", err)
 	}

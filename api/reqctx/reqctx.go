@@ -62,7 +62,10 @@ type Elevation struct {
 // Elevated reports whether the request's principal has an elevation that has not ended.
 func Elevated(ctx context.Context) bool {
 	p, ok := PrincipalFrom(ctx)
-	return ok && p.Elevation != nil && time.Now().Before(p.Elevation.EndsAt)
+	if !ok || p.Elevation == nil {
+		return false
+	}
+	return time.Now().Before(p.Elevation.EndsAt)
 }
 
 // ReachRecorder records that the request's elevated principal reached an organization's data.
