@@ -12,7 +12,7 @@ RETURNING *;
 
 -- name: RefreshPreview :one
 UPDATE preview_environments
-SET base_environment_id = $2, expires_at = $3, updated_at = NOW()
+SET base_environment_id = $2, git_ref = $3, expires_at = $4, updated_at = NOW()
 WHERE environment_id = $1
 RETURNING *;
 
@@ -43,16 +43,16 @@ WHERE lower(repository) = lower(sqlc.arg(repository)) AND pull_request = sqlc.ar
 ORDER BY environment_id;
 
 -- name: ListPreviewWorkspaces :many
--- The workspaces whose environment base builds a service or job from the repository through the
--- installation: those a pull request of the repository makes a preview in.
-SELECT DISTINCT e.workspace_id
+-- The standard environments that build a service or job from the repository through the
+-- installation, by workspace and slug: a pull request of the repository makes a preview in each
+-- workspace whose environment is the previews block's base.
+SELECT DISTINCT e.workspace_id, e.slug
 FROM github_sources s
 JOIN environments e ON e.id = s.environment_id
 WHERE s.installation_id = sqlc.arg(installation_id)
   AND lower(s.repository) = lower(sqlc.arg(repository))
   AND e.kind = 'standard'
-  AND e.slug = sqlc.arg(base)
-ORDER BY e.workspace_id;
+ORDER BY e.workspace_id, e.slug;
 
 -- name: LockPullRequestPreviews :exec
 -- Held for the session: a pull request's preview update spans transactions and GitHub calls.

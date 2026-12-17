@@ -2,6 +2,7 @@ package builds
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -63,7 +64,6 @@ previews:
 		Files: map[string]map[string]string{mainBranch: {"loco.yaml": locoFile}, head: {"loco.yaml": locoFile}},
 		PullRequests: map[int32]githubtest.PullRequest{number: {
 			State: "open", HeadRef: branch, HeadSHA: head, HeadRepoID: repoID, BaseRef: mainBranch,
-			Author: owner + "-dev",
 		}},
 	})
 	dir := t.TempDir()
@@ -100,10 +100,18 @@ previews:
 	platform.Eventually(t, pushDeployTimeout, "the preview to run the pull request's head",
 		func(ctx context.Context) error {
 			found, findErr := preview(ctx)
-			if findErr != nil || found == nil {
-				return fmt.Errorf("no preview of the pull request (%w)", findErr)
+			if findErr != nil {
+				return findErr
 			}
-			if found.GetRef() != branch || found.GetRepository() != repository || found.GetPullRequest() != number {
+			if found == nil {
+				return errors.New("no preview of the pull request")
+			}
+			type previewOf struct {
+				ref, repository string
+				pullRequest     int32
+			}
+			if got := (previewOf{found.GetRef(), found.GetRepository(), found.GetPullRequest()}); got !=
+				(previewOf{branch, repository, number}) {
 				return fmt.Errorf("preview = %v, want %s#%d at %s", found, repository, number, branch)
 			}
 			listed, listErr := p.User.Deployment.ListDeployments(ctx, &deploymentv1.ListDeploymentsRequest{
@@ -129,8 +137,11 @@ previews:
 	deliver("closed")
 	platform.Eventually(t, webhookTimeout, "the closed pull request's preview to go", func(ctx context.Context) error {
 		found, findErr := preview(ctx)
-		if findErr != nil || found != nil {
-			return fmt.Errorf("the preview is still listed: %v (%w)", found, findErr)
+		if findErr != nil {
+			return findErr
+		}
+		if found != nil {
+			return fmt.Errorf("the preview is still listed: %v", found)
 		}
 		return nil
 	})

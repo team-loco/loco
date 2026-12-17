@@ -387,9 +387,10 @@ type Querier interface {
 	ListPlacedDeploymentsForRestart(ctx context.Context, arg ListPlacedDeploymentsForRestartParams) ([]Deployment, error)
 	ListPlacementSecretEnvs(ctx context.Context, environmentID uuid.UUID) ([]ListPlacementSecretEnvsRow, error)
 	ListPlacementsByIDs(ctx context.Context, arg ListPlacementsByIDsParams) ([]ListPlacementsByIDsRow, error)
-	// The workspaces whose environment base builds a service or job from the repository through the
-	// installation: those a pull request of the repository makes a preview in.
-	ListPreviewWorkspaces(ctx context.Context, arg ListPreviewWorkspacesParams) ([]uuid.UUID, error)
+	// The standard environments that build a service or job from the repository through the
+	// installation, by workspace and slug: a pull request of the repository makes a preview in each
+	// workspace whose environment is the previews block's base.
+	ListPreviewWorkspaces(ctx context.Context, arg ListPreviewWorkspacesParams) ([]ListPreviewWorkspacesRow, error)
 	// The previews of the pull request, in every workspace.
 	ListPullRequestPreviews(ctx context.Context, arg ListPullRequestPreviewsParams) ([]uuid.UUID, error)
 	ListQueuedClusterBuilds(ctx context.Context, clusterID *uuid.UUID) ([]ListQueuedClusterBuildsRow, error)

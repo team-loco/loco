@@ -74,14 +74,20 @@ type PullRequestEvent struct {
 	Sender struct {
 		Login string `json:"login"`
 	} `json:"sender"`
+	Changes struct {
+		Base *struct{} `json:"base"`
+	} `json:"changes"`
 }
 
 // ChangesPreview reports whether the action can create, update or delete the pull request's
-// preview: it opened, closed or reopened, its head moved, or it left or entered draft.
+// preview: it opened, closed or reopened, its head moved, it left or entered draft, or it was
+// retargeted to another base branch.
 func (e PullRequestEvent) ChangesPreview() bool {
 	switch e.Action {
 	case "opened", "reopened", "synchronize", "closed", "ready_for_review", "converted_to_draft":
 		return true
+	case "edited":
+		return e.Changes.Base != nil
 	}
 	return false
 }

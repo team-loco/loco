@@ -48,6 +48,7 @@ func pullRequestJobs(body []byte) ([]river.InsertManyParams, error) {
 			InstallationID: event.Installation.ID,
 			Repository:     event.Repository.FullName,
 			PullRequest:    event.Number,
+			Sender:         event.Sender.Login,
 		},
 		InsertOpts: &river.InsertOpts{MaxAttempts: pullRequestPreviewAttempts},
 	}}, nil
@@ -59,6 +60,8 @@ type PullRequestPreviewArgs struct {
 	InstallationID int64  `json:"installation_id"`
 	Repository     string `json:"repository"`
 	PullRequest    int32  `json:"pull_request"`
+	// Sender is the GitHub login whose action queued the update.
+	Sender string `json:"sender"`
 }
 
 func (PullRequestPreviewArgs) Kind() string { return "preview_pull_request" }
@@ -106,7 +109,7 @@ func (w *PullRequestPreviewWorker) Work(ctx context.Context, job *river.Job[Pull
 	}()
 	if err = genDb.New(conn).LockPullRequestPreviews(ctx, genDb.LockPullRequestPreviewsParams{
 		Class: advisorylock.PullRequestPreview,
-		Key:   strings.ToLower(job.Args.Repository) + "#" + strconv.Itoa(int(job.Args.PullRequest)),
+		Key:   pullRequestKey(job.Args.Repository, job.Args.PullRequest),
 	}); err != nil {
 		return fmt.Errorf("lock the pull request's previews: %w", err)
 	}
@@ -114,41 +117,54 @@ func (w *PullRequestPreviewWorker) Work(ctx context.Context, job *river.Job[Pull
 }
 
 // reconcile brings the pull request's previews in step with the pull request as GitHub has it now.
+// A repository no workspace previews costs no GitHub calls.
 func (w *PullRequestPreviewWorker) reconcile(ctx context.Context, args PullRequestPreviewArgs) error {
+	candidates, err := w.queries.ListPreviewWorkspaces(ctx, genDb.ListPreviewWorkspacesParams{
+		InstallationID: args.InstallationID, Repository: args.Repository,
+	})
+	if err != nil {
+		return fmt.Errorf("list the workspaces building from %s: %w", args.Repository, err)
+	}
+	previews, err := w.queries.ListPullRequestPreviews(ctx, genDb.ListPullRequestPreviewsParams{
+		Repository: args.Repository, PullRequest: args.PullRequest,
+	})
+	if err != nil {
+		return fmt.Errorf("list the previews of %s#%d: %w", args.Repository, args.PullRequest, err)
+	}
+	if len(candidates) == 0 && len(previews) == 0 {
+		return nil
+	}
 	pr, err := w.github.PullRequest(ctx, args.InstallationID, args.Repository, args.PullRequest)
 	if err != nil {
 		return gitHubJobError(err)
 	}
-	ctx = audit.WithPush(ctx, audit.Push{Login: pr.User.Login, Commit: pr.Head.SHA})
-	if !pr.Open() || pr.Draft || pr.Fork() {
-		return w.tearDown(ctx, args)
+	ctx = audit.WithPush(ctx, audit.Push{Login: args.Sender, Commit: pr.Head.SHA})
+	if !pr.Previewable() {
+		return w.tearDown(ctx, previews)
 	}
 	settings, err := w.previewSettings(ctx, args, pr.Base.Ref)
-	if err != nil || settings == nil {
-		if err == nil {
-			err = w.tearDown(ctx, args)
-		}
+	if err != nil {
 		return err
+	}
+	if settings == nil {
+		return w.tearDown(ctx, previews)
 	}
 	file, err := w.github.File(ctx, args.InstallationID, args.Repository, previewFilePath, pr.Head.SHA)
 	if err != nil {
 		return gitHubJobError(err)
 	}
-	workspaces, err := w.queries.ListPreviewWorkspaces(ctx, genDb.ListPreviewWorkspacesParams{
-		InstallationID: args.InstallationID, Repository: args.Repository, Base: settings.Base,
-	})
-	if err != nil {
-		return fmt.Errorf("list the workspaces previewing %s: %w", args.Repository, err)
-	}
-	for _, workspaceID := range workspaces {
-		err = w.deploy(ctx, workspaceID, settings, file, args, pr)
+	for _, candidate := range candidates {
+		if candidate.Slug != settings.Base {
+			continue
+		}
+		err = w.deploy(ctx, candidate.WorkspaceID, settings, file, args, pr)
 		if errors.Is(err, errRevisionMoved) || errors.Is(err, errImagesMoved) {
 			// Something else changed the preview between the plan and the apply: River retries.
 			return err
 		}
 		if refusal, refused := pushRefusal(err); refused {
 			// The pull request's next event tries again; the other workspaces go on.
-			slog.InfoContext(ctx, "pull request preview refused", "workspaceId", workspaceID,
+			slog.InfoContext(ctx, "pull request preview refused", "workspaceId", candidate.WorkspaceID,
 				"repository", args.Repository, "pullRequest", args.PullRequest, "error", refusal)
 			continue
 		}
@@ -160,7 +176,8 @@ func (w *PullRequestPreviewWorker) reconcile(ctx context.Context, args PullReque
 }
 
 // previewSettings is the previews block of the loco.yaml at ref, the pull request's base branch;
-// nil when the branch has no loco.yaml or no previews block.
+// nil when the branch has no loco.yaml or no previews block. An invalid loco.yaml cancels the job
+// and leaves the previews as they are: the branch's next valid file decides them.
 func (w *PullRequestPreviewWorker) previewSettings(
 	ctx context.Context, args PullRequestPreviewArgs, ref string,
 ) (*locofile.Previews, error) {
@@ -173,9 +190,7 @@ func (w *PullRequestPreviewWorker) previewSettings(
 	}
 	file, err := locofile.Parse(data)
 	if err != nil {
-		slog.InfoContext(ctx, "pull request not previewed: the base branch's loco.yaml is invalid",
-			"repository", args.Repository, "ref", ref, "error", err)
-		return nil, nil
+		return nil, river.JobCancel(fmt.Errorf("the loco.yaml of %s is invalid: %w", ref, err))
 	}
 	return file.Previews, nil
 }
@@ -252,16 +267,10 @@ func repositoryBuildNames(file []byte) ([]string, error) {
 	return names, nil
 }
 
-// tearDown deletes the pull request's previews in every workspace.
-func (w *PullRequestPreviewWorker) tearDown(ctx context.Context, args PullRequestPreviewArgs) error {
-	previews, err := w.queries.ListPullRequestPreviews(ctx, genDb.ListPullRequestPreviewsParams{
-		Repository: args.Repository, PullRequest: args.PullRequest,
-	})
-	if err != nil {
-		return fmt.Errorf("list the previews of %s#%d: %w", args.Repository, args.PullRequest, err)
-	}
+// tearDown deletes the pull request's previews.
+func (w *PullRequestPreviewWorker) tearDown(ctx context.Context, previews []uuid.UUID) error {
 	for _, envID := range previews {
-		err = inTx(ctx, w.db, func(tx pgx.Tx) error {
+		err := inTx(ctx, w.db, func(tx pgx.Tx) error {
 			qtx := genDb.New(tx)
 			if _, lockErr := lockEnvironment(ctx, qtx, envID); errors.Is(lockErr, ErrEnvironmentNotFound) {
 				return nil
@@ -296,9 +305,13 @@ func pullRequestPrincipal(workspaceID uuid.UUID) reqctx.Principal {
 // gitHubJobError cancels the job for an answer GitHub would give again, such as a pull request or
 // file it does not have, and retries it for any other.
 func gitHubJobError(err error) error {
-	githubErr, ok := errors.AsType[*githubapp.Error](err)
-	if ok && !githubErr.Retryable() {
+	if githubapp.Permanent(err) {
 		return river.JobCancel(err)
 	}
 	return err
+}
+
+// pullRequestKey names the pull request NUMBER of the repository OWNER/REPO, ignoring case.
+func pullRequestKey(repository string, number int32) string {
+	return strings.ToLower(repository) + "#" + strconv.Itoa(int(number))
 }

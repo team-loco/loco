@@ -55,9 +55,9 @@ var (
 	ErrInvalidRepository = errors.New("name a repository as OWNER/REPO or a github.com URL")
 
 	errTooManyRedirects = errors.New("GitHub redirected the download too many times")
-	// errFileEncoding means GitHub sent a file's content in an encoding other than base64, as it
-	// does for a file over 1 MB.
-	errFileEncoding = errors.New("GitHub sent the file in an unexpected encoding")
+	// errUnexpectedResponse is an answer GitHub gives again to the same request, but in a shape
+	// the app cannot read: a directory or a file over 1 MB where a file was asked for.
+	errUnexpectedResponse = errors.New("GitHub sent an unexpected response")
 
 	ownerPattern = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`)
 	namePattern  = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
@@ -279,9 +279,6 @@ type PullRequest struct {
 			ID int64 `json:"id"`
 		} `json:"repo"`
 	} `json:"base"`
-	User struct {
-		Login string `json:"login"`
-	} `json:"user"`
 }
 
 // Fork reports whether the pull request's head is in another repository, or in one GitHub has
@@ -293,6 +290,12 @@ func (p PullRequest) Fork() bool {
 // Open reports whether the pull request is open.
 func (p PullRequest) Open() bool {
 	return p.State == "open"
+}
+
+// Previewable reports whether the pull request gets previews: it is open, not a draft, and its
+// head is in the base repository.
+func (p PullRequest) Previewable() bool {
+	return p.Open() && !p.Draft && !p.Fork()
 }
 
 // PullRequest returns the pull request NUMBER of the repository OWNER/REPO, as it is now.
@@ -326,13 +329,22 @@ func (a *App) File(ctx context.Context, installationID int64, fullName, path, re
 		return nil, err
 	}
 	if body.Encoding != "base64" {
-		return nil, fmt.Errorf("%w: %q", errFileEncoding, body.Encoding)
+		return nil, fmt.Errorf("%w: %s comes in the encoding %q", errUnexpectedResponse, path, body.Encoding)
 	}
 	content, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(body.Content, "\n", ""))
 	if err != nil {
-		return nil, fmt.Errorf("decode %s: %w", path, err)
+		return nil, fmt.Errorf("%w: decode %s: %w", errUnexpectedResponse, path, err)
 	}
 	return content, nil
+}
+
+// Permanent reports whether GitHub answers the same request the same way again: a refusal that
+// is not for the rate limit, a timeout or a GitHub fault, or an answer the app cannot read.
+func Permanent(err error) bool {
+	if githubErr, ok := errors.AsType[*Error](err); ok {
+		return !githubErr.Retryable()
+	}
+	return errors.Is(err, errUnexpectedResponse)
 }
 
 // NotFound reports whether err is GitHub answering that what was asked for does not exist.
@@ -525,10 +537,23 @@ func (a *App) do(req *http.Request, out any) error {
 	if resp.StatusCode >= http.StatusBadRequest {
 		return responseError(resp)
 	}
-	if err = json.NewDecoder(io.LimitReader(resp.Body, maxBodySize)).Decode(out); err != nil {
+	err = json.NewDecoder(io.LimitReader(resp.Body, maxBodySize)).Decode(out)
+	if malformedJSON(err) {
+		return fmt.Errorf("%w: decode GitHub response: %w", errUnexpectedResponse, err)
+	}
+	if err != nil {
 		return fmt.Errorf("decode GitHub response: %w", err)
 	}
 	return nil
+}
+
+// malformedJSON reports whether a decode failed on what GitHub sent, not on reading it.
+func malformedJSON(err error) bool {
+	if _, syntax := errors.AsType[*json.SyntaxError](err); syntax {
+		return true
+	}
+	_, wrongType := errors.AsType[*json.UnmarshalTypeError](err)
+	return wrongType
 }
 
 func responseError(resp *http.Response) error {

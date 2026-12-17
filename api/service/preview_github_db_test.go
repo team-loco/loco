@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -14,8 +13,10 @@ import (
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertest"
+	"github.com/riverqueue/river/rivertype"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
@@ -64,7 +65,7 @@ func newPullRequestFixture(t *testing.T) *pullRequestFixture {
 		}
 		repo.PullRequests = map[int32]githubtest.PullRequest{pullRequestNumber: {
 			State: "open", HeadRef: pullRequestBranch, HeadSHA: pullRequestHead, HeadRepoID: acmeRepoID,
-			BaseRef: defaultBranch, Author: pushLogin,
+			BaseRef: defaultBranch,
 		}}
 	})
 	worker := NewPullRequestPreviewWorker(f.pool, f.queries, f.server.github)
@@ -89,12 +90,17 @@ func (f *pullRequestFixture) setPullRequest(t *testing.T, update func(*githubtes
 // work runs the update of pull request 7's previews.
 func (f *pullRequestFixture) work(t *testing.T) {
 	t.Helper()
-	job := &river.Job[PullRequestPreviewArgs]{Args: PullRequestPreviewArgs{
-		InstallationID: acmeInstallation, Repository: acmeRepo, PullRequest: pullRequestNumber,
-	}}
-	if err := f.worker.Work(rivertest.WorkContext(t.Context(), f.server.jobs), job); err != nil {
+	if err := f.tryWork(t.Context(), pushLogin); err != nil {
 		t.Fatalf("work the pull request: %v", err)
 	}
+}
+
+// tryWork runs the update of pull request 7's previews that sender's event queued.
+func (f *pullRequestFixture) tryWork(ctx context.Context, sender string) error {
+	job := &river.Job[PullRequestPreviewArgs]{Args: PullRequestPreviewArgs{
+		InstallationID: acmeInstallation, Repository: acmeRepo, PullRequest: pullRequestNumber, Sender: sender,
+	}}
+	return f.worker.Work(rivertest.WorkContext(ctx, f.server.jobs), job)
 }
 
 // preview returns the workspace's preview pr-7, or false without one.
@@ -209,11 +215,26 @@ func TestPullRequestWebhookQueuesActionsThatChangeThePreview(t *testing.T) {
 			"action": action, "number": pullRequestNumber,
 			"repository":   map[string]any{"full_name": acmeRepo},
 			"installation": map[string]any{"id": acmeInstallation},
+			"sender":       map[string]any{"login": pushLogin},
 		}
 	}
 	if status := push.deliver(t, gitHubEventPullRequest, uuid.New(), payload("labeled"), pushSecret); status !=
 		http.StatusNoContent || queued() != 0 {
 		t.Fatalf("labeled: status %d, %d queued, want %d and none", status, queued(), http.StatusNoContent)
+	}
+	if status := push.deliver(t, gitHubEventPullRequest, uuid.New(), payload("edited"), pushSecret); status !=
+		http.StatusNoContent || queued() != 0 {
+		t.Fatalf("title edited: status %d, %d queued, want %d and none", status, queued(), http.StatusNoContent)
+	}
+	retargeted := payload("edited")
+	retargeted["changes"] = map[string]any{"base": map[string]any{"ref": map[string]any{"from": "develop"}}}
+	if status := push.deliver(t, gitHubEventPullRequest, uuid.New(), retargeted, pushSecret); status !=
+		http.StatusAccepted || queued() != 1 {
+		t.Fatalf("base changed: status %d, %d queued, want %d and one", status, queued(), http.StatusAccepted)
+	}
+	if _, err := f.pool.Exec(t.Context(), "DELETE FROM river_job WHERE kind = $1",
+		PullRequestPreviewArgs{}.Kind()); err != nil {
+		t.Fatal(err)
 	}
 	delivery := uuid.New()
 	for range 2 {
@@ -221,6 +242,14 @@ func TestPullRequestWebhookQueuesActionsThatChangeThePreview(t *testing.T) {
 	}
 	if queued() != 1 {
 		t.Fatalf("a synchronize delivered twice queued %d updates, want 1", queued())
+	}
+	var args PullRequestPreviewArgs
+	if err := f.pool.QueryRow(t.Context(), "SELECT args FROM river_job WHERE kind = $1",
+		PullRequestPreviewArgs{}.Kind()).Scan(&args); err != nil {
+		t.Fatal(err)
+	}
+	if args.Sender != pushLogin {
+		t.Fatalf("queued update's sender = %q, want %q", args.Sender, pushLogin)
 	}
 	if status := push.deliver(t, gitHubEventPullRequest, uuid.New(), map[string]any{"action": "opened"},
 		pushSecret); status != http.StatusBadRequest {
@@ -338,33 +367,151 @@ func TestPullRequestPreviewRetriesAnApplyThePlanRacedWith(t *testing.T) {
 func TestPullRequestPreviewUpdatesOfOnePullRequestRunOneAtATime(t *testing.T) {
 	t.Parallel()
 	f := newPullRequestFixture(t)
+	holder, lock := f.holdPullRequestLock(t)
+	done := make(chan error, 1)
+	go func() { done <- f.tryWork(t.Context(), pushLogin) }()
+	select {
+	case err := <-done:
+		t.Fatalf("the update ran (%v) while another update of the pull request held its lock", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if _, err := holder.Exec(t.Context(), "SELECT pg_advisory_unlock($1::int, hashtext($2::text))",
+		lock.Class, lock.Key); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("work the pull request: %v", err)
+	}
+	if _, found := f.preview(t); !found {
+		t.Fatal("the update that waited made no preview")
+	}
+}
+
+// holdPullRequestLock takes pull request 7's preview lock on a connection the test holds.
+func (f *pullRequestFixture) holdPullRequestLock(
+	t *testing.T,
+) (*pgxpool.Conn, genDb.LockPullRequestPreviewsParams) {
+	t.Helper()
 	holder, err := f.pool.Acquire(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer holder.Release()
+	t.Cleanup(holder.Release)
 	lock := genDb.LockPullRequestPreviewsParams{
-		Class: advisorylock.PullRequestPreview, Key: strings.ToLower(acmeRepo) + "#" + strconv.Itoa(pullRequestNumber),
+		Class: advisorylock.PullRequestPreview, Key: pullRequestKey(acmeRepo, pullRequestNumber),
 	}
 	if err = genDb.New(holder).LockPullRequestPreviews(t.Context(), lock); err != nil {
 		t.Fatal(err)
 	}
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		f.work(t)
-	}()
+	return holder, lock
+}
+
+func TestPullRequestPreviewStopsWaitingForTheLockAtTheJobDeadline(t *testing.T) {
+	t.Parallel()
+	f := newPullRequestFixture(t)
+	f.holdPullRequestLock(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- f.tryWork(ctx, pushLogin) }()
 	select {
-	case <-done:
-		t.Fatal("the update ran while another update of the pull request held its lock")
-	case <-time.After(300 * time.Millisecond):
+	case err := <-done:
+		if err == nil {
+			t.Fatal("the update ran while another update of the pull request held its lock")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the update kept waiting for the lock past its job's deadline")
 	}
-	if _, err = holder.Exec(t.Context(), "SELECT pg_advisory_unlock($1::int, hashtext($2::text))",
-		lock.Class, lock.Key); err != nil {
+}
+
+func TestPullRequestPreviewOfARepositoryNoWorkspacePreviewsCallsNoGitHub(t *testing.T) {
+	t.Parallel()
+	f := newPullRequestFixture(t)
+	before := len(f.github.Grants())
+	job := &river.Job[PullRequestPreviewArgs]{Args: PullRequestPreviewArgs{
+		InstallationID: acmeInstallation, Repository: "Acme/Unpreviewed", PullRequest: 1, Sender: pushLogin,
+	}}
+	if err := f.worker.Work(rivertest.WorkContext(t.Context(), f.server.jobs), job); err != nil {
+		t.Fatalf("work a pull request of a repository no workspace previews: %v", err)
+	}
+	if grants := f.github.Grants()[before:]; len(grants) > 0 {
+		t.Fatalf("GitHub tokens minted for a repository no workspace previews: %v", grants)
+	}
+}
+
+func TestPullRequestPreviewKeepsPreviewsWhenTheBaseFileIsInvalid(t *testing.T) {
+	t.Parallel()
+	f := newPullRequestFixture(t)
+	f.work(t)
+	f.github.UpdateRepo(acmeRepo, func(repo *githubtest.Repo) {
+		repo.Files[defaultBranch][previewFilePath] = "version: [\n"
+	})
+	err := f.tryWork(t.Context(), pushLogin)
+	if _, canceled := errors.AsType[*rivertype.JobCancelError](err); !canceled {
+		t.Fatalf("Work = %v, want the job canceled", err)
+	}
+	if _, found := f.preview(t); !found {
+		t.Fatal("an invalid loco.yaml on the base branch deleted the pull request's preview")
+	}
+}
+
+func TestPullRequestPreviewCancelsAHeadFileGitHubCannotServe(t *testing.T) {
+	t.Parallel()
+	for kind, files := range map[string]map[string]string{
+		"over 1 MB": {previewFilePath: strings.Repeat("#", githubtest.MaxFileContentBytes+1)},
+		"directory": {previewFilePath + "/services.yaml": "services: {}\n"},
+	} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			f := newPullRequestFixture(t)
+			f.github.UpdateRepo(acmeRepo, func(repo *githubtest.Repo) { repo.Files[pullRequestHead] = files })
+			err := f.tryWork(t.Context(), pushLogin)
+			if _, canceled := errors.AsType[*rivertype.JobCancelError](err); !canceled {
+				t.Fatalf("Work = %v, want the job canceled", err)
+			}
+		})
+	}
+}
+
+func TestPullRequestPreviewRecordsTheEventsSender(t *testing.T) {
+	t.Parallel()
+	f := newPullRequestFixture(t)
+	const sender = "pushing-reviewer"
+	if err := f.tryWork(t.Context(), sender); err != nil {
 		t.Fatal(err)
 	}
-	<-done
-	if _, found := f.preview(t); !found {
-		t.Fatal("the update that waited made no preview")
+	env, found := f.preview(t)
+	if !found {
+		t.Fatal("the open pull request has no preview")
+	}
+	var principal string
+	if err := f.pool.QueryRow(t.Context(), `SELECT a.principal_name FROM deployments d
+		JOIN audit_log a ON a.id = d.requested_by_audit_id WHERE d.environment_id = $1`, env.ID,
+	).Scan(&principal); err != nil {
+		t.Fatal(err)
+	}
+	if principal != sender {
+		t.Fatalf("preview deployment requested by %q, want the event's sender %q, not the author %q",
+			principal, sender, pushLogin)
+	}
+}
+
+func TestPullRequestPreviewFollowsARenamedHeadBranch(t *testing.T) {
+	t.Parallel()
+	f := newPullRequestFixture(t)
+	f.work(t)
+	const renamed = "feature/checkout-v2"
+	f.setPullRequest(t, func(pr *githubtest.PullRequest) { pr.HeadRef = renamed })
+	f.work(t)
+	env, found := f.preview(t)
+	if !found {
+		t.Fatal("the pull request lost its preview when its branch was renamed")
+	}
+	preview, err := f.queries.GetPreview(t.Context(), env.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.GitRef != renamed {
+		t.Fatalf("preview ref = %q, want the renamed branch %q", preview.GitRef, renamed)
 	}
 }

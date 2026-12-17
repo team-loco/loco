@@ -68,7 +68,6 @@ type PullRequest struct {
 	HeadSHA    string
 	HeadRepoID int64
 	BaseRef    string
-	Author     string
 }
 
 type Commit struct {
@@ -396,10 +395,7 @@ func (s *Server) installed(
 			writeJSON(w, http.StatusUnauthorized, map[string]string{messageField: "Bad credentials"})
 			return
 		}
-		repo := r.PathValue("repo")
-		outOfScope := repo != "" && len(issued.repositories) > 0 &&
-			!slices.ContainsFunc(issued.repositories, func(name string) bool { return strings.EqualFold(name, repo) })
-		if outOfScope || (permission != permissionMetadata && issued.permission != permission) {
+		if !issued.reads(r.PathValue("repo")) || !issued.has(permission) {
 			writeJSON(
 				w,
 				http.StatusForbidden,
@@ -409,6 +405,20 @@ func (s *Server) installed(
 		}
 		next(w, r, issued.installation, inst)
 	}
+}
+
+// reads reports whether the token reads repo: every repository of its installation when it names
+// none, or one it names.
+func (g grant) reads(repo string) bool {
+	if repo == "" || len(g.repositories) == 0 {
+		return true
+	}
+	return slices.ContainsFunc(g.repositories, func(name string) bool { return strings.EqualFold(name, repo) })
+}
+
+// has reports whether the token has permission; every token reads metadata.
+func (g grant) has(permission string) bool {
+	return permission == permissionMetadata || g.permission == permission
 }
 
 func repoJSON(repo *Repo) map[string]any {
@@ -584,9 +594,18 @@ func (s *Server) contents(w http.ResponseWriter, r *http.Request, _ int64, inst 
 		notFound(w, "Not Found")
 		return
 	}
-	content, ok := repo.Files[r.URL.Query().Get("ref")][r.PathValue("path")]
+	files, path := repo.Files[r.URL.Query().Get("ref")], r.PathValue("path")
+	content, ok := files[path]
+	if !ok && directoryIn(files, path) {
+		writeJSON(w, http.StatusOK, []map[string]any{{"type": "file"}})
+		return
+	}
 	if !ok {
 		notFound(w, "Not Found")
+		return
+	}
+	if len(content) > MaxFileContentBytes {
+		writeJSON(w, http.StatusOK, map[string]any{"encoding": "none", "content": ""})
 		return
 	}
 	encoded := base64.StdEncoding.EncodeToString([]byte(content))
@@ -600,6 +619,20 @@ func (s *Server) contents(w http.ResponseWriter, r *http.Request, _ int64, inst 
 }
 
 const base64LineLength = 60
+
+// MaxFileContentBytes is the largest file whose content GitHub's contents API sends; a larger one
+// comes with the encoding none and no content.
+const MaxFileContentBytes = 1 << 20
+
+// directoryIn reports whether path is a directory of files, which GitHub's contents API lists.
+func directoryIn(files map[string]string, path string) bool {
+	for name := range files {
+		if strings.HasPrefix(name, path+"/") {
+			return true
+		}
+	}
+	return false
+}
 
 func (s *Server) pullRequest(w http.ResponseWriter, r *http.Request, _ int64, inst *installation) {
 	s.mu.Lock()
@@ -622,6 +655,5 @@ func (s *Server) pullRequest(w http.ResponseWriter, r *http.Request, _ int64, in
 	writeJSON(w, http.StatusOK, map[string]any{
 		"number": number, "state": pr.State, "draft": pr.Draft, "head": head,
 		"base": map[string]any{refField: pr.BaseRef, "repo": map[string]any{"id": repo.ID}},
-		"user": map[string]any{loginField: pr.Author},
 	})
 }

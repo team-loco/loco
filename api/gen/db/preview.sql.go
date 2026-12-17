@@ -163,37 +163,41 @@ func (q *Queries) InsertPreview(ctx context.Context, arg InsertPreviewParams) (P
 }
 
 const listPreviewWorkspaces = `-- name: ListPreviewWorkspaces :many
-SELECT DISTINCT e.workspace_id
+SELECT DISTINCT e.workspace_id, e.slug
 FROM github_sources s
 JOIN environments e ON e.id = s.environment_id
 WHERE s.installation_id = $1
   AND lower(s.repository) = lower($2)
   AND e.kind = 'standard'
-  AND e.slug = $3
-ORDER BY e.workspace_id
+ORDER BY e.workspace_id, e.slug
 `
 
 type ListPreviewWorkspacesParams struct {
 	InstallationID int64  `json:"installationId"`
 	Repository     string `json:"repository"`
-	Base           string `json:"base"`
 }
 
-// The workspaces whose environment base builds a service or job from the repository through the
-// installation: those a pull request of the repository makes a preview in.
-func (q *Queries) ListPreviewWorkspaces(ctx context.Context, arg ListPreviewWorkspacesParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listPreviewWorkspaces, arg.InstallationID, arg.Repository, arg.Base)
+type ListPreviewWorkspacesRow struct {
+	WorkspaceID uuid.UUID `json:"workspaceId"`
+	Slug        string    `json:"slug"`
+}
+
+// The standard environments that build a service or job from the repository through the
+// installation, by workspace and slug: a pull request of the repository makes a preview in each
+// workspace whose environment is the previews block's base.
+func (q *Queries) ListPreviewWorkspaces(ctx context.Context, arg ListPreviewWorkspacesParams) ([]ListPreviewWorkspacesRow, error) {
+	rows, err := q.db.Query(ctx, listPreviewWorkspaces, arg.InstallationID, arg.Repository)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []uuid.UUID
+	var items []ListPreviewWorkspacesRow
 	for rows.Next() {
-		var workspace_id uuid.UUID
-		if err := rows.Scan(&workspace_id); err != nil {
+		var i ListPreviewWorkspacesRow
+		if err := rows.Scan(&i.WorkspaceID, &i.Slug); err != nil {
 			return nil, err
 		}
-		items = append(items, workspace_id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -299,7 +303,7 @@ func (q *Queries) LockPullRequestPreviews(ctx context.Context, arg LockPullReque
 
 const refreshPreview = `-- name: RefreshPreview :one
 UPDATE preview_environments
-SET base_environment_id = $2, expires_at = $3, updated_at = NOW()
+SET base_environment_id = $2, git_ref = $3, expires_at = $4, updated_at = NOW()
 WHERE environment_id = $1
 RETURNING environment_id, workspace_id, base_environment_id, repository, git_ref, head_sha, pull_request, status, expires_at, created_at, updated_at
 `
@@ -307,11 +311,17 @@ RETURNING environment_id, workspace_id, base_environment_id, repository, git_ref
 type RefreshPreviewParams struct {
 	EnvironmentID     uuid.UUID `json:"environmentId"`
 	BaseEnvironmentID uuid.UUID `json:"baseEnvironmentId"`
+	GitRef            string    `json:"gitRef"`
 	ExpiresAt         time.Time `json:"expiresAt"`
 }
 
 func (q *Queries) RefreshPreview(ctx context.Context, arg RefreshPreviewParams) (PreviewEnvironment, error) {
-	row := q.db.QueryRow(ctx, refreshPreview, arg.EnvironmentID, arg.BaseEnvironmentID, arg.ExpiresAt)
+	row := q.db.QueryRow(ctx, refreshPreview,
+		arg.EnvironmentID,
+		arg.BaseEnvironmentID,
+		arg.GitRef,
+		arg.ExpiresAt,
+	)
 	var i PreviewEnvironment
 	err := row.Scan(
 		&i.EnvironmentID,
