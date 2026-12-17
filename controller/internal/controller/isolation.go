@@ -26,14 +26,17 @@ import (
 )
 
 const (
-	namespaceAppLabelValue = "true"
-	labelNamespaceName     = "kubernetes.io/metadata.name"
-	labelGatewayName       = "gateway.envoyproxy.io/owning-gateway-name"
-	labelGatewayNamespace  = "gateway.envoyproxy.io/owning-gateway-namespace"
-	labelAppKubernetesName = "app.kubernetes.io/name"
-	policyWorkspaceAccess  = "allow-workspace"
-	policyTelemetryEgress  = "allow-telemetry-egress"
-	policyGatewayEgress    = "allow-gateway-egress"
+	namespaceAppLabelValue  = "true"
+	labelNamespaceName      = "kubernetes.io/metadata.name"
+	labelGatewayName        = "gateway.envoyproxy.io/owning-gateway-name"
+	labelGatewayNamespace   = "gateway.envoyproxy.io/owning-gateway-namespace"
+	labelAppKubernetesName  = "app.kubernetes.io/name"
+	policyEnvironmentAccess = "allow-environment"
+	// policyWorkspaceAccess let every environment of a workspace reach the others. The controller
+	// deletes it from namespaces that still carry it.
+	policyWorkspaceAccess = "allow-workspace"
+	policyTelemetryEgress = "allow-telemetry-egress"
+	policyGatewayEgress   = "allow-gateway-egress"
 )
 
 func environmentNamespaceLabels(app *locov1alpha1.Placement) map[string]string {
@@ -83,18 +86,20 @@ func namespacedPodPeer(
 		WithPodSelector(podSelector)
 }
 
-func workspacePeer(workspaceID string) *networkingv1ac.NetworkPolicyPeerApplyConfiguration {
+// environmentPeer selects every pod in the environment's namespaces, so one environment never
+// reaches another, including another environment of the same workspace.
+func environmentPeer(environmentID string) *networkingv1ac.NetworkPolicyPeerApplyConfiguration {
 	namespaces := metav1ac.LabelSelector().WithMatchLabels(map[string]string{
-		locolabels.LabelWorkspaceID: workspaceID,
-		locolabels.LabelManagedBy:   locolabels.ControllerManagedBy,
-		locolabels.LabelLocoApp:     namespaceAppLabelValue,
+		locolabels.LabelEnvironmentID: environmentID,
+		locolabels.LabelManagedBy:     locolabels.ControllerManagedBy,
+		locolabels.LabelLocoApp:       namespaceAppLabelValue,
 	})
 	return networkingv1ac.NetworkPolicyPeer().
 		WithNamespaceSelector(namespaces).
 		WithPodSelector(metav1ac.LabelSelector())
 }
 
-func (r *PlacementReconciler) workspaceNetworkPolicies(
+func (r *PlacementReconciler) environmentNetworkPolicies(
 	app *locov1alpha1.Placement,
 	exclusions isolation.EgressExclusions,
 ) []*networkingv1ac.NetworkPolicyApplyConfiguration {
@@ -105,14 +110,12 @@ func (r *PlacementReconciler) workspaceNetworkPolicies(
 
 	denyAll := isolation.DenyAllSpec()
 
-	workspaceIngressPeer := workspacePeer(app.Spec.WorkspaceID)
-	workspaceEgressPeer := workspacePeer(app.Spec.WorkspaceID)
-	workspaceIngress := networkingv1ac.NetworkPolicyIngressRule().WithFrom(workspaceIngressPeer)
-	workspaceEgress := networkingv1ac.NetworkPolicyEgressRule().WithTo(workspaceEgressPeer)
-	workspaceAccess := networkingv1ac.NetworkPolicySpec().
+	environmentIngress := networkingv1ac.NetworkPolicyIngressRule().WithFrom(environmentPeer(app.Spec.EnvironmentID))
+	environmentEgress := networkingv1ac.NetworkPolicyEgressRule().WithTo(environmentPeer(app.Spec.EnvironmentID))
+	environmentAccess := networkingv1ac.NetworkPolicySpec().
 		WithPolicyTypes(ingress, egress).
-		WithIngress(workspaceIngress).
-		WithEgress(workspaceEgress)
+		WithIngress(environmentIngress).
+		WithEgress(environmentEgress)
 
 	dnsEgress := isolation.DNSEgressSpec()
 
@@ -132,7 +135,7 @@ func (r *PlacementReconciler) workspaceNetworkPolicies(
 
 	return []*networkingv1ac.NetworkPolicyApplyConfiguration{
 		isolation.NamespacePolicy(isolation.PolicyDefaultDeny, namespace, labels, denyAll),
-		isolation.NamespacePolicy(policyWorkspaceAccess, namespace, labels, workspaceAccess),
+		isolation.NamespacePolicy(policyEnvironmentAccess, namespace, labels, environmentAccess),
 		isolation.NamespacePolicy(isolation.PolicyDNSEgress, namespace, labels, dnsEgress),
 		isolation.NamespacePolicy(policyTelemetryEgress, namespace, labels, telemetryEgress),
 		isolation.NamespacePolicy(policyGatewayEgress, namespace, labels, gatewayEgress),
@@ -149,7 +152,7 @@ func (r *PlacementReconciler) gatewayPeer() *networkingv1ac.NetworkPolicyPeerApp
 	return namespacedPodPeer(r.LocoNamespace, gatewayLabels)
 }
 
-func (r *PlacementReconciler) ensureWorkspaceNetworkPolicies(
+func (r *PlacementReconciler) ensureEnvironmentNetworkPolicies(
 	ctx context.Context,
 	app *locov1alpha1.Placement,
 ) error {
@@ -162,7 +165,10 @@ func (r *PlacementReconciler) ensureWorkspaceNetworkPolicies(
 	if err != nil {
 		return err
 	}
-	policies := r.workspaceNetworkPolicies(app, exclusions)
+	if err := r.deleteWorkspaceAccessPolicy(ctx, app.Namespace); err != nil {
+		return err
+	}
+	policies := r.environmentNetworkPolicies(app, exclusions)
 	for _, policy := range policies {
 		raw, err := json.Marshal(policy)
 		if err != nil {
@@ -199,6 +205,23 @@ func (r *PlacementReconciler) ensureWorkspaceNetworkPolicies(
 		if err := r.Update(ctx, current); err != nil {
 			return cacheBehind(fmt.Errorf("update environment policy %s: %w", desired.Name, err))
 		}
+	}
+	return nil
+}
+
+// deleteWorkspaceAccessPolicy removes allow-workspace, which namespaces created before
+// environments were isolated still carry. Policies add up, so while it stays it reopens every
+// environment of the workspace to this one.
+func (r *PlacementReconciler) deleteWorkspaceAccessPolicy(ctx context.Context, namespace string) error {
+	legacy := &networkingv1.NetworkPolicy{}
+	key := client.ObjectKey{Namespace: namespace, Name: policyWorkspaceAccess}
+	if err := r.Get(ctx, key, legacy); apierrors.IsNotFound(err) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("get policy %s: %w", policyWorkspaceAccess, err)
+	}
+	if err := r.Delete(ctx, legacy); err != nil && !apierrors.IsNotFound(err) {
+		return fmt.Errorf("delete policy %s: %w", policyWorkspaceAccess, err)
 	}
 	return nil
 }

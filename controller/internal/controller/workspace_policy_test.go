@@ -10,16 +10,19 @@ import (
 	locolabels "github.com/team-loco/loco/k8sapi/labels"
 )
 
-func TestWorkspacePolicyAllowsOtherEnvironmentsButNotOtherWorkspaces(t *testing.T) {
+func TestEnvironmentPolicyAllowsOnlyItsOwnEnvironment(t *testing.T) {
 	const otherEnvironment = "another-environment"
 	app := testPlacement()
 	reconciler := &PlacementReconciler{
 
 		Telemetry: testTelemetry(),
 	}
-	policies := reconciler.workspaceNetworkPolicies(app, isolation.EgressExclusions{})
+	policies := reconciler.environmentNetworkPolicies(app, isolation.EgressExclusions{})
 	for _, policy := range policies {
-		if *policy.Name != policyWorkspaceAccess {
+		if *policy.Name == policyWorkspaceAccess {
+			t.Fatal("the controller still writes the workspace access policy")
+		}
+		if *policy.Name != policyEnvironmentAccess {
 			continue
 		}
 		selectors := []map[string]string{
@@ -34,9 +37,9 @@ func TestWorkspacePolicyAllowsOtherEnvironmentsButNotOtherWorkspaces(t *testing.
 				want                   bool
 			}{
 				{app.Spec.WorkspaceID, app.Spec.EnvironmentID, true, true},
-				{app.Spec.WorkspaceID, otherEnvironment, true, true},
+				{app.Spec.WorkspaceID, otherEnvironment, true, false},
 				{"another-workspace", otherEnvironment, true, false},
-				{app.Spec.WorkspaceID, otherEnvironment, false, false},
+				{app.Spec.WorkspaceID, app.Spec.EnvironmentID, false, false},
 			} {
 				namespace := labels.Set{
 					locolabels.LabelWorkspaceID:   tc.workspace,
@@ -53,14 +56,14 @@ func TestWorkspacePolicyAllowsOtherEnvironmentsButNotOtherWorkspaces(t *testing.
 		}
 		return
 	}
-	t.Fatal("workspace access policy missing")
+	t.Fatal("environment access policy missing")
 }
 
 func TestWorkloadsReachTheGatewayThatServesPublicHostnames(t *testing.T) {
 	reconciler := &PlacementReconciler{
 		Telemetry: testTelemetry(), Gateway: testGateway, LocoNamespace: testNamespace,
 	}
-	for _, policy := range reconciler.workspaceNetworkPolicies(testPlacement(), isolation.EgressExclusions{}) {
+	for _, policy := range reconciler.environmentNetworkPolicies(testPlacement(), isolation.EgressExclusions{}) {
 		if *policy.Name != policyGatewayEgress {
 			continue
 		}
