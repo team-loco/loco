@@ -113,6 +113,15 @@ func isPreview(env genDb.Environment) bool {
 	return env.Kind == genDb.EnvironmentKindPreview
 }
 
+// previewSlugOf is env's slug when env is a preview, the form appdomain.Match takes, and empty
+// for a standard environment.
+func previewSlugOf(env genDb.Environment) string {
+	if isPreview(env) {
+		return env.Slug
+	}
+	return ""
+}
+
 // previewSweepBatch bounds the previews one sweep tears down; the next sweep continues.
 const previewSweepBatch = 100
 

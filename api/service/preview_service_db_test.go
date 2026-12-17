@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -220,4 +221,35 @@ func TestExtendPreviewWaitsForTheEnvironmentLock(t *testing.T) {
 	if err = <-done; err != nil {
 		t.Fatalf("ExtendPreview after the sweeper: %v", err)
 	}
+}
+
+func TestPreviewsCopyNoBucketKeys(t *testing.T) {
+	t.Parallel()
+	f := newSecretFixture(t)
+	_, secrets := f.previewServer(t, 5)
+	base, err := f.queries.GetEnvironmentByID(t.Context(), f.environmentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bucketKey := bucketSecretPrefix + "0a1b_KEY"
+	if err = secrets.writeSecretValues(f.owner, base, map[string]string{bucketKey: "bucket-secret"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = secrets.readSecrets(f.owner, base, []string{bucketKey}); !errors.Is(err, errSecretPrefixReserved) {
+		t.Fatalf("readSecrets(%s) err = %v, want errSecretPrefixReserved", bucketKey, err)
+	}
+}
+
+func TestCreatePreviewRefusesASlugAStandardEnvironmentHolds(t *testing.T) {
+	t.Parallel()
+	f := newSecretFixture(t)
+	server, _ := f.previewServer(t, 5)
+	slug := refPreviewSlug("main")
+	if _, err := f.pool.Exec(t.Context(), `
+INSERT INTO environments (workspace_id, slug, name, created_by)
+SELECT workspace_id, $2, $2, created_by FROM environments WHERE id = $1`, f.environmentID, slug); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.createPreview(t, server, previewFile("previews: { base: "+f.baseSlug(t)+" }\n"), "main")
+	wantCode(t, err, connect.CodeAlreadyExists)
 }

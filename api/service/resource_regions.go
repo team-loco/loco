@@ -112,7 +112,7 @@ func (s *ResourceServer) updateRegions(
 		return nil, err
 	}
 	if checkErr := s.checkRegions(
-		ctx, qtx, res.Slug, isPreview(env), desired, targets, defaults.TargetPlatform,
+		ctx, qtx, res.Slug, previewSlugOf(env), desired, targets, defaults.TargetPlatform,
 	); checkErr != nil {
 		return nil, checkErr
 	}
@@ -200,8 +200,7 @@ func newRegionApplier(
 func (s *ResourceServer) checkRegions(
 	ctx context.Context,
 	qtx *genDb.Queries,
-	service string,
-	preview bool,
+	service, preview string,
 	desired configplan.State,
 	targets map[string]*resourcev1.RegionTarget,
 	platform workloadplatform.Platform,

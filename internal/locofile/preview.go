@@ -15,17 +15,19 @@ const (
 )
 
 // PreviewLabel returns the label a service whose label is base takes in the preview
-// environment whose slug is preview: base-<preview>, such as storefront-pr-12. When that is
-// longer than a DNS label allows, base is cut short and followed by a hash of the whole of it.
+// environment whose slug is preview: base-<preview>, such as storefront-pr-12, when that has
+// at most 62 characters. A longer one is cut to exactly 63: the start of base, a hyphen, a hash
+// of the whole of base and the suffix. Unshortened and shortened labels differ in length, so no
+// base's label equals another's shortened one.
 func PreviewLabel(base, preview string) string {
 	suffix := "-" + preview
-	if len(base)+len(suffix) <= maxDomainLabelLength {
+	if len(base)+len(suffix) < maxDomainLabelLength {
 		return base + suffix
 	}
 	sum := sha256.Sum256([]byte(base))
 	hash := hex.EncodeToString(sum[:])[:previewHashLength]
 	keep := maxDomainLabelLength - len(suffix) - len(hash) - 1
-	return strings.TrimRight(base[:keep], "-") + "-" + hash + suffix
+	return base[:keep] + "-" + hash + suffix
 }
 
 // PreviewDomain returns the hostname the preview whose slug is preview serves domain at: its

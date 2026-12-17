@@ -329,7 +329,7 @@ func (s *DomainServer) CheckDomainAvailability(
 		return nil, fmt.Errorf("list clusters: %w", err)
 	}
 	served := appdomain.Served(regionClusters(eligible))
-	if _, _, matchErr := appdomain.Match(req.GetDomain(), served, false); matchErr != nil &&
+	if _, _, matchErr := appdomain.Match(req.GetDomain(), served, ""); matchErr != nil &&
 		!errors.Is(matchErr, appdomain.ErrCustomDomain) {
 		return nil, matchErr
 	}
@@ -348,6 +348,13 @@ func (s *DomainServer) checkResourceDomain(
 	resourceID, environmentID uuid.UUID,
 	hostname string,
 ) (string, string, error) {
+	env, err := queries.GetEnvironmentByID(ctx, environmentID)
+	if err != nil {
+		return "", "", fmt.Errorf("get environment %s: %w", environmentID, err)
+	}
+	if isPreview(env) {
+		return "", "", errPreviewDomain
+	}
 	resource, err := queries.GetResourceByID(ctx, resourceID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", ErrResourceNotFound
@@ -408,11 +415,7 @@ func (s *DomainServer) checkResourceDomain(
 	if err != nil {
 		return "", "", fmt.Errorf("list domain clusters: %w", err)
 	}
-	env, err := queries.GetEnvironmentByID(ctx, environmentID)
-	if err != nil {
-		return "", "", fmt.Errorf("get environment %s: %w", environmentID, err)
-	}
-	return appdomain.Check(hostname, check.clusters, check.targets, isPreview(env))
+	return appdomain.Check(hostname, check.clusters, check.targets, "")
 }
 
 // lockResourceDomains locks the environment that holds the domains and their resource.

@@ -158,6 +158,30 @@ func (q *Queries) InsertPreview(ctx context.Context, arg InsertPreviewParams) (P
 	return i, err
 }
 
+const listEnvironmentDomainNames = `-- name: ListEnvironmentDomainNames :many
+SELECT domain FROM resource_domains WHERE environment_id = $1
+`
+
+func (q *Queries) ListEnvironmentDomainNames(ctx context.Context, environmentID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listEnvironmentDomainNames, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var domain string
+		if err := rows.Scan(&domain); err != nil {
+			return nil, err
+		}
+		items = append(items, domain)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkspacePreviews = `-- name: ListWorkspacePreviews :many
 SELECT p.environment_id, p.workspace_id, p.base_environment_id, p.repository, p.git_ref, p.pull_request, p.expires_at, p.created_at, p.updated_at, e.slug, base.slug AS base_slug
 FROM preview_environments p

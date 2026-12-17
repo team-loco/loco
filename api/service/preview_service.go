@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -99,7 +100,8 @@ func (s *PreviewServer) CreatePreview(
 	base, err := s.queries.GetEnvironmentBySlug(ctx, genDb.GetEnvironmentBySlugParams{
 		WorkspaceID: workspaceID, Slug: file.Previews.Base,
 	})
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && isPreview(base)) {
+	noStandardBase := errors.Is(err, pgx.ErrNoRows) || (err == nil && isPreview(base))
+	if noStandardBase {
 		return nil, errPreviewBase.Detail("%s", file.Previews.Base)
 	}
 	if err != nil {
@@ -192,7 +194,7 @@ func refreshPreview(
 	preview *genDb.PreviewEnvironment,
 ) error {
 	if !isPreview(env) {
-		return fmt.Errorf("environment %s holds the preview slug %s", env.ID, env.Slug)
+		return errStandardHoldsPreviewSlug.Detail("%s", env.Slug)
 	}
 	before, err := qtx.GetPreview(ctx, env.ID)
 	if err != nil {
@@ -324,6 +326,11 @@ func (s *SecretServer) readSecrets(
 	if len(names) == 0 {
 		return values, nil
 	}
+	for _, name := range names {
+		if strings.HasPrefix(name, bucketSecretPrefix) {
+			return nil, errSecretPrefixReserved.Detail("%s", name)
+		}
+	}
 	_, dek, err := environmentDEK(ctx, s.queries, s.provider, env.ID)
 	if err != nil {
 		return nil, err
@@ -369,6 +376,16 @@ func (s *SecretServer) writeSecretValues(ctx context.Context, env genDb.Environm
 var errPreviewSlugTaken = rpcerr.NewCoded(
 	connect.CodeAlreadyExists,
 	"another ref's preview has the same name; deploy this ref's preview after deleting that one",
+)
+
+var errStandardHoldsPreviewSlug = rpcerr.NewCoded(
+	connect.CodeAlreadyExists,
+	"a standard environment of the workspace has the preview's slug",
+)
+
+var errPreviewDomain = rpcerr.NewCoded(
+	connect.CodeFailedPrecondition,
+	"a preview environment takes its domains from its base environment through loco.yaml",
 )
 
 var errPreviewSecretMissing = rpcerr.NewCoded(

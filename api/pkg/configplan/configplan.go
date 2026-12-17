@@ -80,8 +80,8 @@ type Input struct {
 	Images           map[string]ImageResult
 	Sources          map[Source]SourceResult
 	Now              time.Time
-	// Preview says whether the environment is a preview environment.
-	Preview bool
+	// Preview is the slug of the preview environment the plan is for, empty for a standard one.
+	Preview string
 }
 
 // Change is one field an apply would set.
@@ -440,9 +440,9 @@ func Update(current Service, desired State) Operation {
 	}
 }
 
-// ValidateState checks a service's desired state; preview says whether it runs in a preview
-// environment, whose domains take preview labels.
-func ValidateState(name string, desired State, clusters []appdomain.Cluster, preview bool) []Error {
+// ValidateState checks a service's desired state; preview is the slug of the preview
+// environment it runs in, whose domains take preview labels, or empty.
+func ValidateState(name string, desired State, clusters []appdomain.Cluster, preview string) []Error {
 	errs := validateDesired(name, desired)
 	var targets []appdomain.Cluster
 	for _, region := range slices.Sorted(maps.Keys(desired.Regions)) {

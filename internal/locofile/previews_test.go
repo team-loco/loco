@@ -33,6 +33,7 @@ func TestParseRejectsPreviews(t *testing.T) {
 		{"ttl past 30 days", "previews: { base: staging, ttlHours: 721 }\n", ErrPreviewTTL},
 		{"secret name", "previews: { base: staging, secrets: [db-url] }\n", ErrPreviewSecret},
 		{"secret twice", "previews: { base: staging, secrets: [DB, DB] }\n", ErrPreviewSecret},
+		{"bucket key", "previews: { base: staging, secrets: [LOCO_BUCKET_0a1b_KEY] }\n", ErrPreviewSecretReserved},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

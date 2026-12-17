@@ -218,8 +218,11 @@ func (s *PlanServer) loadPlan(
 		environmentNames = append(environmentNames, environment.Slug)
 	}
 	targets := regionClusters(clusters)
+	var domainErrs []configplan.Error
 	if isPreview(env) {
-		previewDomains(services, env.Slug, appdomain.Served(targets))
+		if domainErrs, err = s.previewDomains(ctx, env, services); err != nil {
+			return nil, err
+		}
 	}
 
 	sources, err := s.resolveSources(ctx, env.WorkspaceID, services, jobs)
@@ -251,12 +254,13 @@ func (s *PlanServer) loadPlan(
 		Images:           images,
 		Sources:          sources,
 		Now:              time.Now(),
-		Preview:          isPreview(env),
+		Preview:          previewSlugOf(env),
 	})
 	tracespan.End(computeSpan, err)
 	if err != nil {
 		return nil, fmt.Errorf("compute plan: %w", err)
 	}
+	plan.Errors = append(plan.Errors, domainErrs...)
 	plan.Errors = append(plan.Errors, nameErrors(plan.Operations, live.resources)...)
 	if len(plan.Errors) == 0 {
 		roomErrs, roomErr := roomErrors(
@@ -297,21 +301,43 @@ func overrideKey(env genDb.Environment) string {
 	return env.Slug
 }
 
+// errDomainNotInBase refuses a preview's domain that its base environment does not hold, so a
+// preview only takes hostnames derived from its workspace's own.
+var errDomainNotInBase = errors.New("a preview takes only the domains its base environment holds")
+
 // previewDomains moves each service's domains to the preview's hostname of the same label:
-// storefront.example.com becomes storefront-pr-12.example.com in the preview pr-12. A domain
-// that is not one label under an app domain stays, for the plan to report.
-func previewDomains(services map[string]locofile.Service, preview string, appDomains []string) {
-	for name, service := range services {
+// storefront.example.com becomes storefront-pr-12.example.com in the preview pr-12. It drops
+// and reports each domain the preview's base environment does not hold.
+func (s *PlanServer) previewDomains(
+	ctx context.Context,
+	env genDb.Environment,
+	services map[string]locofile.Service,
+) ([]configplan.Error, error) {
+	preview, err := s.queries.GetPreview(ctx, env.ID)
+	if err != nil {
+		return nil, fmt.Errorf("get preview: %w", err)
+	}
+	held, err := s.queries.ListEnvironmentDomainNames(ctx, preview.BaseEnvironmentID)
+	if err != nil {
+		return nil, fmt.Errorf("list the base environment's domains: %w", err)
+	}
+	var errs []configplan.Error
+	for _, name := range slices.Sorted(maps.Keys(services)) {
+		service := services[name]
 		domains := make([]string, 0, len(service.Domains))
 		for _, domain := range service.Domains {
-			if _, _, err := appdomain.Match(domain, appDomains, false); err == nil {
-				domain = locofile.PreviewDomain(domain, preview)
+			if !slices.Contains(held, domain) {
+				errs = append(errs, configplan.Error{
+					Service: name, Path: "domains", Err: fmt.Errorf("%w: %s", errDomainNotInBase, domain),
+				})
+				continue
 			}
-			domains = append(domains, domain)
+			domains = append(domains, locofile.PreviewDomain(domain, env.Slug))
 		}
 		service.Domains = domains
 		services[name] = service
 	}
+	return errs, nil
 }
 
 // nameErrors reports each service the plan creates whose key is not a valid slug, or whose key,

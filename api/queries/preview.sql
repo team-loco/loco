@@ -35,3 +35,6 @@ ORDER BY p.expires_at, p.environment_id;
 
 -- name: GetEnvironmentBySlug :one
 SELECT * FROM environments WHERE workspace_id = $1 AND slug = $2;
+
+-- name: ListEnvironmentDomainNames :many
+SELECT domain FROM resource_domains WHERE environment_id = $1;
