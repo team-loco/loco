@@ -25,6 +25,7 @@ export function RotateKeysDialog({
 	resource,
 	environmentId,
 	previousKeysExpireAtMs,
+	keysCheck,
 	open,
 	onClose,
 }: {
@@ -32,6 +33,8 @@ export function RotateKeysDialog({
 	environmentId: string;
 	/** When the pair the last rotation replaced stops working; undefined once it has. */
 	previousKeysExpireAtMs: number | undefined;
+	/** Whether the server's answer behind previousKeysExpireAtMs is in, still coming, or failed. */
+	keysCheck: "done" | "checking" | "failed";
 	open: boolean;
 	onClose: () => void;
 }) {
@@ -40,7 +43,9 @@ export function RotateKeysDialog({
 	const rotate = useMutation(rotateBucketKeys);
 	const revokeId = useId();
 	const [revoke, setRevoke] = useState(false);
-	const inGrace = previousKeysExpireAtMs !== undefined;
+	const inGrace = keysCheck === "done" && previousKeysExpireAtMs !== undefined;
+	// Without the server's answer the old keys may still work, so only a revoking rotation can go ahead.
+	const mustRevoke = inGrace || keysCheck === "failed";
 	const close = () => {
 		setRevoke(false);
 		onClose();
@@ -77,10 +82,17 @@ export function RotateKeysDialog({
 			confirmLabel="Rotate keys"
 			pendingLabel="Rotating…"
 			pending={rotate.isPending}
-			confirmDisabled={inGrace && !revoke}
+			confirmDisabled={keysCheck === "checking" || (mustRevoke && !revoke)}
 			onConfirm={() => void confirm()}
 			onClose={close}
 		>
+			{keysCheck === "checking" && <Notice>Checking whether the keys the last rotation replaced still work…</Notice>}
+			{keysCheck === "failed" && (
+				<Notice tone="warn">
+					Loco couldn&apos;t check whether the keys the last rotation replaced still work, so rotating now means
+					revoking the old keys. {revokeEffect}
+				</Notice>
+			)}
 			{inGrace && (
 				<Notice tone="warn">
 					The keys the last rotation replaced still work until{" "}

@@ -154,7 +154,8 @@ export function bucketFixture({
 	});
 	if (scope !== Scope.ADMIN)
 		api.on(TokenService, { getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope }] }) });
-	return fixture;
+	/** The bucket's key state as the fake API holds it; a test changes it to change what the next call answers. */
+	return Object.assign(fixture, { keys });
 }
 
 export type BucketFixture = ReturnType<typeof bucketFixture>;
