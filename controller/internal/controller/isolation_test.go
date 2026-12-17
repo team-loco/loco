@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"context"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	appsv1 "k8s.io/api/apps/v1"
@@ -12,6 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/team-loco/loco/controller/internal/isolation"
 	locolabels "github.com/team-loco/loco/k8sapi/labels"
@@ -71,7 +74,7 @@ func getPolicy(namespace, name string) *networkingv1.NetworkPolicy {
 	return policy
 }
 
-var _ = Describe("Workspace isolation", func() {
+var _ = Describe("Environment isolation", func() {
 	var reconciler *PlacementReconciler
 
 	BeforeEach(func() {
@@ -118,24 +121,55 @@ var _ = Describe("Workspace isolation", func() {
 		Expect(ns.Labels).To(HaveKeyWithValue("unrelated", "kept"))
 	})
 
-	It("creates the workspace policies once for every app in the workspace", func() {
+	It("deletes the workspace access policy an older controller left", func() {
+		app := isolationTestPlacement("ws-legacy", "legacy")
+		namespace := testEnvironmentNamespace(app)
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
+		legacy := &networkingv1.NetworkPolicy{
+			Name:      policyWorkspaceAccess,
+			Namespace: namespace,
+			Labels:    workspaceObjectLabels(app),
+		}
+		Expect(k8sClient.Create(ctx, legacy)).To(Succeed())
+		// Deleting the legacy policy before its replacement exists would cut traffic within
+		// the environment until the replacement is created.
+		replaced := false
+		watching, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+		Expect(err).NotTo(HaveOccurred())
+		reconciler.Client = interceptor.NewClient(watching, interceptor.Funcs{Delete: func(
+			ctx context.Context, underlying client.WithWatch, obj client.Object, opts ...client.DeleteOption,
+		) error {
+			if obj.GetName() == policyWorkspaceAccess {
+				key := client.ObjectKey{Namespace: namespace, Name: policyEnvironmentAccess}
+				replaced = k8sClient.Get(ctx, key, &networkingv1.NetworkPolicy{}) == nil
+			}
+			return underlying.Delete(ctx, obj, opts...)
+		}})
+
+		Expect(reconciler.ensureEnvironmentNetworkPolicies(ctx, app)).To(Succeed())
+		Eventually(policyResourceVersions).WithArguments(namespace).ShouldNot(HaveKey(policyWorkspaceAccess))
+		Expect(policyResourceVersions(namespace)).To(HaveKey(policyEnvironmentAccess))
+		Expect(replaced).To(BeTrue(), "allow-workspace was deleted before allow-environment existed")
+	})
+
+	It("creates the environment policies once for every app in the environment", func() {
 		first := isolationTestPlacement("ws-policies", "policies-first")
 		second := isolationTestPlacement("ws-policies", "policies-second")
 		namespace := testEnvironmentNamespace(first)
 		Expect(ensureTestNamespace(ctx, k8sClient, first)).To(Succeed())
-		Expect(reconciler.ensureWorkspaceNetworkPolicies(ctx, first)).To(Succeed())
+		Expect(reconciler.ensureEnvironmentNetworkPolicies(ctx, first)).To(Succeed())
 
 		versions := policyResourceVersions(namespace)
 		Expect(versions).To(HaveLen(6))
 		Expect(versions).To(HaveKey(isolation.PolicyDefaultDeny))
-		Expect(versions).To(HaveKey(policyWorkspaceAccess))
+		Expect(versions).To(HaveKey(policyEnvironmentAccess))
 		Expect(versions).To(HaveKey(isolation.PolicyDNSEgress))
 		Expect(versions).To(HaveKey(policyTelemetryEgress))
 		Expect(versions).To(HaveKey(policyGatewayEgress))
 		Expect(versions).To(HaveKey(isolation.PolicyInternetEgress))
 
-		Expect(reconciler.ensureWorkspaceNetworkPolicies(ctx, second)).To(Succeed())
-		Expect(reconciler.ensureWorkspaceNetworkPolicies(ctx, first)).To(Succeed())
+		Expect(reconciler.ensureEnvironmentNetworkPolicies(ctx, second)).To(Succeed())
+		Expect(reconciler.ensureEnvironmentNetworkPolicies(ctx, first)).To(Succeed())
 		Expect(policyResourceVersions(namespace)).To(Equal(versions))
 
 		dns := getPolicy(namespace, isolation.PolicyDNSEgress)
@@ -144,13 +178,13 @@ var _ = Describe("Workspace isolation", func() {
 		Expect(dns.Spec.Egress[0].Ports).To(HaveLen(2))
 		Expect(dns.Spec.Egress[0].Ports[0].Port.IntValue()).To(Equal(53))
 
-		access := getPolicy(namespace, policyWorkspaceAccess)
+		access := getPolicy(namespace, policyEnvironmentAccess)
 		Expect(access.Spec.PodSelector.MatchLabels).To(BeEmpty())
 		Expect(access.Spec.Ingress).To(HaveLen(1))
 		Expect(access.Spec.Ingress[0].Ports).To(BeEmpty())
 		Expect(
 			access.Spec.Ingress[0].From[0].NamespaceSelector.MatchLabels,
-		).To(HaveKeyWithValue(locolabels.LabelWorkspaceID, first.Spec.WorkspaceID))
+		).To(HaveKeyWithValue(locolabels.LabelEnvironmentID, first.Spec.EnvironmentID))
 		Expect(access.Spec.Ingress[0].From[0].PodSelector).NotTo(BeNil())
 		Expect(access.Spec.Ingress[0].From).To(HaveLen(1))
 		Expect(access.Spec.Ingress[0].From[0].PodSelector.MatchLabels).To(BeEmpty())
@@ -159,7 +193,7 @@ var _ = Describe("Workspace isolation", func() {
 		Expect(access.Spec.Egress[0].To).To(HaveLen(1))
 		Expect(
 			access.Spec.Egress[0].To[0].NamespaceSelector.MatchLabels,
-		).To(HaveKeyWithValue(locolabels.LabelWorkspaceID, first.Spec.WorkspaceID))
+		).To(HaveKeyWithValue(locolabels.LabelEnvironmentID, first.Spec.EnvironmentID))
 		Expect(access.Spec.Egress[0].To[0].PodSelector).NotTo(BeNil())
 		Expect(access.Spec.Egress[0].To[0].PodSelector.MatchLabels).To(BeEmpty())
 

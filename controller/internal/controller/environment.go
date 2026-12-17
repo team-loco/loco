@@ -37,9 +37,9 @@ func (r *PlacementReconciler) ensureEnvironment(ctx context.Context, app *loco.P
 	if err := tracing.Step(
 		ctx,
 		networkPoliciesSpan,
-		func(ctx context.Context) error { return r.ensureWorkspaceNetworkPolicies(ctx, app) },
+		func(ctx context.Context) error { return r.ensureEnvironmentNetworkPolicies(ctx, app) },
 	); err != nil {
-		return fmt.Errorf("ensure workspace network policies: %w", err)
+		return fmt.Errorf("ensure environment network policies: %w", err)
 	}
 	return nil
 }

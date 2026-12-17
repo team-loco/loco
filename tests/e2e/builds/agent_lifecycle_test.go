@@ -16,7 +16,7 @@ import (
 
 // TestAgentLifecycle checks the enrolled agent's registration, heartbeat and capacity, then deploys
 // an image and follows the placement from the API through the agent to a Ready Application, whose
-// workspace network policy admits only the workspace's own pods.
+// environment network policy admits only the environment's own pods.
 func TestAgentLifecycle(t *testing.T) {
 	t.Parallel()
 

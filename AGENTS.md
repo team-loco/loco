@@ -4,15 +4,15 @@
 
 Loco is a container orchestration platform that simplifies application deployment. Loco's goal is to be an OSS competitor to Vercel and Railway.
 
-Loco turns application configuration into Kubernetes resources. Users deploy source or container images; the control plane records desired state, cluster agents apply `Placement` CRs, and controllers reconcile workloads, services and routing. Loco handles workspace network isolation through NetworkPolicy, ingress through Envoy Gateway, TLS certificates through cert-manager, and logs, metrics and traces through OpenTelemetry.
+Loco turns application configuration into Kubernetes resources. Users deploy source or container images; the control plane records desired state, cluster agents apply `Placement` CRs, and controllers reconcile workloads, services and routing. Loco handles environment network isolation through NetworkPolicy, ingress through Envoy Gateway, TLS certificates through cert-manager, and logs, metrics and traces through OpenTelemetry.
 
 Clients can use infrastructure as code through `loco.yaml`: a declarative file describing services, images or source builds, regions, sizing, domains and environment overrides. `loco infra plan/apply` previews and applies changes; `loco deploy` also builds source services. See [the field reference](docs/content/deployment/loco-yaml.md).
 
 ## Definitions
 
 - **Organization**: Billing boundary; owns workspaces and organization membership.
-- **Workspace**: Network boundary; groups related resources and environments, with its own membership and network isolation from other workspaces.
-- **Environment**: An isolated deployment target within a workspace, such as staging or production, with its own configuration, secrets and deployment history.
+- **Workspace**: Groups related resources and environments, with its own membership.
+- **Environment**: Network boundary; an isolated deployment target within a workspace, such as staging or production, with its own configuration, secrets and deployment history. It cannot reach the other environments of its workspace over the cluster network.
 - **Resource**: A named application component in a workspace, such as a web service or worker; can run in multiple environments and regions.
 - **Resource environment**: A resource's desired runtime defaults in one environment, keyed by resource and environment; regions, sizing, routing, health checks and failure policy are independent across environments.
 - **Build**: A source-to-container-image job; its output image can be deployed to environments.
