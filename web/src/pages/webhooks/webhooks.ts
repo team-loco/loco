@@ -55,9 +55,6 @@ export function formatFor(rawUrl: string): "generic" | "slack" | "discord" {
 	return match[1] === undefined ? "discord" : "slack";
 }
 
-/** The line under the URL field when the URL is a Slack or Discord webhook. */
-export const CHAT_FORMAT_HINT = "Loco will auto-format each event for Discord and Slack webhooks.";
-
 export const STATUS_SUCCEEDED = "succeeded";
 export const STATUS_FAILED = "failed";
 export const STATUS_PENDING = "pending";

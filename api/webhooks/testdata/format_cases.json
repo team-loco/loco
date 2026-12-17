@@ -1,174 +1,45 @@
 [
-	{
-		"url": "https://hooks.slack.com/services/T000/B000/XXXX",
-		"format": "slack"
-	},
-	{
-		"url": "https://HOOKS.slack.com/services/T000/B000/XXXX",
-		"format": "slack"
-	},
-	{
-		"url": "https://hooks.slack-gov.com/services/T000/B000/XXXX",
-		"format": "slack"
-	},
-	{
-		"url": "https://hooks.slack.com:443/services/T000/B000/XXXX",
-		"format": "slack"
-	},
-	{
-		"url": "https://hooks.slack.com/services/",
-		"format": "slack"
-	},
-	{
-		"url": "https://hooks.slack.com/services",
-		"format": "generic"
-	},
-	{
-		"url": "https://hooks.slack.com/triggers/T000/123/abc",
-		"format": "generic"
-	},
-	{
-		"url": "https://discord.com/api/webhooks/123456/tok-en_1",
-		"format": "discord"
-	},
-	{
-		"url": "https://discord.com/api/webhooks/123456/tok-en_1/",
-		"format": "discord"
-	},
-	{
-		"url": "https://DISCORD.com/api/webhooks/123456/token",
-		"format": "discord"
-	},
-	{
-		"url": "https://discordapp.com/api/webhooks/123456/token",
-		"format": "discord"
-	},
-	{
-		"url": "https://canary.discord.com/api/v10/webhooks/123456/token?thread_id=9",
-		"format": "discord"
-	},
-	{
-		"url": "https://discord.com/api/webhooks/123456/token/slack",
-		"format": "slack"
-	},
-	{
-		"url": "https://discord.com/api/webhooks/123456/token/slack/",
-		"format": "slack"
-	},
-	{
-		"url": "https://discord.com/api/webhooks/123456/token/github",
-		"format": "generic"
-	},
-	{
-		"url": "https://discord.com/api/webhooks/abc/token",
-		"format": "generic"
-	},
-	{
-		"url": "https://discord.com/api/webhooks/123456",
-		"format": "generic"
-	},
-	{
-		"url": "https://discord.com/api/webhooks/123456/a%2Fb",
-		"format": "generic"
-	},
-	{
-		"url": "https://discord.com/channels/1/2",
-		"format": "generic"
-	},
-	{
-		"url": "https://hooks.example.com/loco",
-		"format": "generic"
-	},
-	{
-		"url": "https://evil.test/services/hooks.slack.com",
-		"format": "generic"
-	},
-	{
-		"url": "https://hooks.slack.com.evil.test/services/T/B/X",
-		"format": "generic"
-	},
-	{
-		"url": "https://hooks.slack.com@evil.test/services/T/B/X",
-		"format": "generic"
-	},
-	{
-		"url": "https://hooks.slack.com/services/%zz",
-		"format": "generic"
-	},
-	{
-		"url": "https://hooks.slack.com/services/T/B/X#frag",
-		"format": "slack"
-	},
-	{
-		"url": "hooks.slack.com/services/T/B/X",
-		"format": "generic"
-	},
-	{
-		"url": "https://",
-		"format": "generic"
-	},
-	{
-		"url": "",
-		"format": "generic"
-	},
-	{
-		"url": "https://hooks.slack.com\\services/T/B/X",
-		"format": "generic"
-	},
-	{
-		"url": "https://hooks.slack.com/services/T/B/X\n",
-		"format": "generic"
-	},
-	{
-		"url": "https://hooks.slack.com/\tservices/T",
-		"format": "generic"
-	},
-	{
-		"url": "https://hooks.slack.com/./services/T/B/X",
-		"format": "generic"
-	},
-	{
-		"url": "https://hooks.slack.com/services/a/../../x",
-		"format": "slack"
-	},
-	{
-		"url": "https://hooks%2eslack.com/services/T/B/X",
-		"format": "generic"
-	},
-	{
-		"url": "https://discord.com/api/webhooks/1/t%61/slack",
-		"format": "slack"
-	},
-	{
-		"url": "https://hooks.slack.com/services/%E0%A4%A",
-		"format": "generic"
-	},
-	{
-		"url": "https://hooks.slack.com//services/T",
-		"format": "generic"
-	},
-	{
-		"url": "https://hooks.slack.com:abc/services/T/B/X",
-		"format": "generic"
-	},
-	{
-		"url": "https://user@hooks.slack.com/services/T/B/X",
-		"format": "slack"
-	},
-	{
-		"url": "https://hooks.slack.com/services/%FF",
-		"format": "slack"
-	},
-	{
-		"url": "HTTPS://hooks.slack.com/services/T/B/X",
-		"format": "slack"
-	},
-	{
-		"url": "https://hooks.slack.com./services/T/B/X",
-		"format": "generic"
-	},
-	{
-		"url": "https://hooks.slack.com:/services/T/B/X",
-		"format": "slack"
-	}
+	{"url": "https://hooks.slack.com/services/T000/B000/XXXX", "format": "slack"},
+	{"url": "https://HOOKS.slack.com/services/T000/B000/XXXX", "format": "slack"},
+	{"url": "https://hooks.slack-gov.com/services/T000/B000/XXXX", "format": "slack"},
+	{"url": "https://hooks.slack.com:443/services/T000/B000/XXXX", "format": "slack"},
+	{"url": "https://hooks.slack.com/services/", "format": "slack"},
+	{"url": "https://hooks.slack.com/services", "format": "generic"},
+	{"url": "https://hooks.slack.com/triggers/T000/123/abc", "format": "generic"},
+	{"url": "https://discord.com/api/webhooks/123456/tok-en_1", "format": "discord"},
+	{"url": "https://discord.com/api/webhooks/123456/tok-en_1/", "format": "discord"},
+	{"url": "https://DISCORD.com/api/webhooks/123456/token", "format": "discord"},
+	{"url": "https://discordapp.com/api/webhooks/123456/token", "format": "discord"},
+	{"url": "https://canary.discord.com/api/v10/webhooks/123456/token?thread_id=9", "format": "discord"},
+	{"url": "https://discord.com/api/webhooks/123456/token/slack", "format": "slack"},
+	{"url": "https://discord.com/api/webhooks/123456/token/slack/", "format": "slack"},
+	{"url": "https://discord.com/api/webhooks/123456/token/github", "format": "generic"},
+	{"url": "https://discord.com/api/webhooks/abc/token", "format": "generic"},
+	{"url": "https://discord.com/api/webhooks/123456", "format": "generic"},
+	{"url": "https://discord.com/api/webhooks/123456/a%2Fb", "format": "generic"},
+	{"url": "https://discord.com/channels/1/2", "format": "generic"},
+	{"url": "https://hooks.example.com/loco", "format": "generic"},
+	{"url": "https://evil.test/services/hooks.slack.com", "format": "generic"},
+	{"url": "https://hooks.slack.com.evil.test/services/T/B/X", "format": "generic"},
+	{"url": "https://hooks.slack.com@evil.test/services/T/B/X", "format": "generic"},
+	{"url": "https://hooks.slack.com/services/%zz", "format": "generic"},
+	{"url": "https://hooks.slack.com/services/T/B/X#frag", "format": "slack"},
+	{"url": "hooks.slack.com/services/T/B/X", "format": "generic"},
+	{"url": "https://", "format": "generic"},
+	{"url": "", "format": "generic"},
+	{"url": "https://hooks.slack.com\\services/T/B/X", "format": "generic"},
+	{"url": "https://hooks.slack.com/services/T/B/X\n", "format": "generic"},
+	{"url": "https://hooks.slack.com/\tservices/T", "format": "generic"},
+	{"url": "https://hooks.slack.com/./services/T/B/X", "format": "generic"},
+	{"url": "https://hooks.slack.com/services/a/../../x", "format": "slack"},
+	{"url": "https://hooks%2eslack.com/services/T/B/X", "format": "generic"},
+	{"url": "https://discord.com/api/webhooks/1/t%61/slack", "format": "slack"},
+	{"url": "https://hooks.slack.com/services/%E0%A4%A", "format": "generic"},
+	{"url": "https://hooks.slack.com//services/T", "format": "generic"},
+	{"url": "https://hooks.slack.com:abc/services/T/B/X", "format": "generic"},
+	{"url": "https://user@hooks.slack.com/services/T/B/X", "format": "slack"},
+	{"url": "https://hooks.slack.com/services/%FF", "format": "slack"},
+	{"url": "HTTPS://hooks.slack.com/services/T/B/X", "format": "slack"},
+	{"url": "https://hooks.slack.com./services/T/B/X", "format": "generic"},
+	{"url": "https://hooks.slack.com:/services/T/B/X", "format": "slack"}
 ]

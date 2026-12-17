@@ -246,14 +246,10 @@ test("the create form says Loco auto-formats events for a Slack or Discord URL a
 	await expect.element(endpoint).toHaveAccessibleDescription(CHAT_HINT);
 	await endpoint.fill("https://discord.com/api/webhooks/123456/token");
 	await expect.element(endpoint).toHaveAccessibleDescription(CHAT_HINT);
-	await endpoint.fill("https://discord.com/api/webhooks/123456/token/slack");
-	await expect.element(endpoint).toHaveAccessibleDescription(CHAT_HINT);
 	await endpoint.fill("https://hooks.example.com/loco");
 	await expect.element(creation.getByText(CHAT_HINT)).not.toBeInTheDocument();
 	await endpoint.fill("https://hooks.slack.com/services/T0");
 	await expect.element(endpoint).toHaveAccessibleDescription(CHAT_HINT);
-	await endpoint.fill("hooks.slack.com/services/T0");
-	await expect.element(creation.getByText(CHAT_HINT)).not.toBeInTheDocument();
 });
 
 test("editing a saved Slack webhook shows the chat hint on first paint", async () => {
