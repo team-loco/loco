@@ -580,6 +580,24 @@
         "multi-tenant"
       ]
     },
+    "dns": {
+      "type": "object",
+      "properties": {
+        "domains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "externalDns": {
+      "type": "object"
+    },
     "gateway": {
       "type": "object",
       "properties": {

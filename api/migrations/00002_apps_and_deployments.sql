@@ -138,6 +138,8 @@ CREATE TABLE
         domains TEXT[] NOT NULL DEFAULT '{}',
         -- reported by the agent: the cluster runs the shared pool that holds buckets
         object_store BOOLEAN NOT NULL DEFAULT false,
+        -- reported by the agent: the public IPs or hostnames of the cluster's gateway
+        gateway_addresses TEXT[] NOT NULL DEFAULT '{}',
         agent_public_key BYTEA CHECK (octet_length(agent_public_key) = 32),
         join_token_hash TEXT UNIQUE,
         join_token_expires_at TIMESTAMPTZ,
@@ -176,11 +178,20 @@ CREATE TABLE
     );
 
 
+-- A serving cluster is active, not removed and heard from within silent_after_seconds; its DNS records follow it.
+-- +goose StatementBegin
+CREATE FUNCTION cluster_is_serving(active boolean, removed_at timestamptz, heartbeat timestamptz, silent_after_seconds double precision)
+RETURNS boolean LANGUAGE sql AS $$
+    SELECT active AND removed_at IS NULL
+        AND heartbeat >= clock_timestamp() - make_interval(secs => silent_after_seconds);
+$$;
+-- +goose StatementEnd
+
+-- An eligible cluster takes new placements: it is serving and reported itself healthy.
 -- +goose StatementBegin
 CREATE FUNCTION cluster_is_eligible(active boolean, removed_at timestamptz, health text, heartbeat timestamptz, silent_after_seconds double precision)
 RETURNS boolean LANGUAGE sql AS $$
-    SELECT active AND removed_at IS NULL AND health = 'healthy'
-        AND heartbeat >= clock_timestamp() - make_interval(secs => silent_after_seconds);
+    SELECT cluster_is_serving(active, removed_at, heartbeat, silent_after_seconds) AND health = 'healthy';
 $$;
 -- +goose StatementEnd
 
@@ -1066,6 +1077,7 @@ DROP TABLE IF EXISTS cluster_heartbeats;
 DROP TABLE IF EXISTS clusters;
 DROP TABLE IF EXISTS regions;
 DROP FUNCTION IF EXISTS cluster_is_eligible;
+DROP FUNCTION IF EXISTS cluster_is_serving;
 DROP TABLE IF EXISTS environment_keys;
 DROP TABLE IF EXISTS environments;
 DROP TYPE IF EXISTS cluster_role;

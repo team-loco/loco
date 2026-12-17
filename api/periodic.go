@@ -8,9 +8,12 @@ import (
 
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	kubeconfig "sigs.k8s.io/controller-runtime/pkg/client/config"
 
 	"github.com/team-loco/loco/api/alerts"
 	"github.com/team-loco/loco/api/audit"
+	"github.com/team-loco/loco/api/dnsrecords"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
@@ -36,6 +39,8 @@ const (
 	alertsInterval = time.Minute
 	// tokenCleanupInterval is how often expired tokens, cluster assertions and sign-in state are deleted.
 	tokenCleanupInterval = time.Minute
+	// dnsRecordsInterval is how often one replica publishes the workers' DNS records.
+	dnsRecordsInterval = time.Minute
 )
 
 // periodicInsertOpts queues no run of a job while another waits, runs or awaits a retry.
@@ -62,6 +67,7 @@ type housekeeping struct {
 	registry         *sweepers.RegistrySweeper
 	stores           *storemetrics.Collector
 	alerts           *alerts.Evaluator
+	dns              *dnsrecords.Publisher
 }
 
 // schedule adds each job's worker to workers and returns the jobs' schedules.
@@ -102,6 +108,9 @@ func (h housekeeping) schedule(workers *river.Workers, ac *APIConfig) []*river.P
 	}
 	if h.stores != nil {
 		jobs = append(jobs, every[storeMetricsArgs](workers, storeMetricsInterval, h.stores.Run))
+	}
+	if h.dns != nil {
+		jobs = append(jobs, every[dnsRecordsArgs](workers, dnsRecordsInterval, h.dns.Run))
 	}
 	return jobs
 }
@@ -188,6 +197,23 @@ type storeMetricsArgs struct{}
 
 func (storeMetricsArgs) Kind() string { return "store_metrics" }
 
+type dnsRecordsArgs struct{}
+
+func (dnsRecordsArgs) Kind() string { return "dns_records" }
+
 type alertsArgs struct{}
 
 func (alertsArgs) Kind() string { return "installation_alerts" }
+
+// newDNSPublisher returns the publisher of the DNS records of the clusters placements could reach.
+func newDNSPublisher(ac *APIConfig, queries genDb.Querier, silentAfter time.Duration) (*dnsrecords.Publisher, error) {
+	restConfig, err := kubeconfig.GetConfig()
+	if err != nil {
+		return nil, fmt.Errorf("load the Kubernetes config for DNS records: %w", err)
+	}
+	kube, err := client.New(restConfig, client.Options{})
+	if err != nil {
+		return nil, fmt.Errorf("create the DNS records client: %w", err)
+	}
+	return dnsrecords.NewPublisher(queries, kube, ac.DNS, silentAfter, ac.TargetPlatform), nil
+}

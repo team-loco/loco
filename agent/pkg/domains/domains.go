@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"sync"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -25,6 +26,9 @@ const (
 	certificateCondition = "conditions"
 )
 
+// dnsAddressTypes are the Gateway address types a DNS record can point at.
+var dnsAddressTypes = []gatewayv1.AddressType{gatewayv1.IPAddressType, gatewayv1.HostnameAddressType}
+
 var certificateKind = schema.GroupVersionKind{Group: "cert-manager.io", Version: "v1", Kind: "Certificate"}
 
 type Config struct {
@@ -34,9 +38,16 @@ type Config struct {
 	Domains      []string
 }
 
+// Reporter reads what the Gateway serves. A name stays certified while its Certificate exists and lists it,
+// so a renewal that takes the Certificate out of Ready drops no domain.
 type Reporter struct {
 	reader client.Reader
 	config Config
+
+	mu        sync.Mutex
+	certified map[string]bool
+	last      Gateway
+	read      bool
 }
 
 func NewReader(config *rest.Config) (client.Reader, error) {
@@ -52,22 +63,40 @@ func NewReader(config *rest.Config) (client.Reader, error) {
 }
 
 func New(reader client.Reader, config Config) *Reporter {
-	return &Reporter{reader: reader, config: config}
+	return &Reporter{reader: reader, config: config, certified: map[string]bool{}}
 }
 
-func (r *Reporter) Served(ctx context.Context) ([]string, error) {
+// Last returns what the latest successful Read returned, and false before any Read succeeded.
+func (r *Reporter) Last() (Gateway, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.last, r.read
+}
+
+// Gateway is what the worker's Gateway serves: the app domains with ready listeners and certificates, and
+// the public addresses in its status.
+type Gateway struct {
+	Domains   []string
+	Addresses []string
+}
+
+// Read returns what the Gateway serves; a missing Gateway serves nothing.
+func (r *Reporter) Read(ctx context.Context) (Gateway, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	gateway := &gatewayv1.Gateway{}
 	key := client.ObjectKey{Namespace: r.config.Namespace, Name: r.config.Gateway}
 	err := r.reader.Get(ctx, key, gateway)
 	if apierrors.IsNotFound(err) {
-		return nil, nil
+		r.last, r.read = Gateway{}, true
+		return r.last, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("get gateway %s: %w", key, err)
+		return Gateway{}, fmt.Errorf("get gateway %s: %w", key, err)
 	}
 	certified, err := r.certifiedNames(ctx)
 	if err != nil {
-		return nil, err
+		return Gateway{}, err
 	}
 	var served []string
 	for _, domain := range r.config.Domains {
@@ -79,7 +108,22 @@ func (r *Reporter) Served(ctx context.Context) ([]string, error) {
 			served = append(served, domain)
 		}
 	}
-	return served, nil
+	r.last, r.read = Gateway{Domains: served, Addresses: publicAddresses(gateway)}, true
+	return r.last, nil
+}
+
+// publicAddresses returns the sorted IPs and hostnames in the Gateway's status; a named address is
+// private to the implementation and has no DNS meaning.
+func publicAddresses(gateway *gatewayv1.Gateway) []string {
+	var addresses []string
+	for _, address := range gateway.Status.Addresses {
+		if address.Type != nil && !slices.Contains(dnsAddressTypes, *address.Type) {
+			continue
+		}
+		addresses = append(addresses, address.Value)
+	}
+	slices.Sort(addresses)
+	return slices.Compact(addresses)
 }
 
 // certifiedNames returns the DNS names of the ready Certificates, or nil when none are configured.
@@ -99,14 +143,19 @@ func (r *Reporter) certifiedNames(ctx context.Context) ([]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("get certificate %s: %w", key, err)
 		}
-		if !certificateIsReady(certificate) {
-			continue
-		}
 		names, _, err := unstructured.NestedStringSlice(certificate.Object, certificateSpec, certificateDNSNames)
 		if err != nil {
 			return nil, fmt.Errorf("read certificate %s dns names: %w", key, err)
 		}
-		certified = append(certified, names...)
+		ready := certificateIsReady(certificate)
+		for _, name := range names {
+			if ready {
+				r.certified[name] = true
+			}
+			if r.certified[name] {
+				certified = append(certified, name)
+			}
+		}
 	}
 	return certified, nil
 }

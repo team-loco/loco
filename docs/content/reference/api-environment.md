@@ -72,6 +72,8 @@ A dashboard sign-in, `loco login` and `loco login --device` keep their state in 
 | `LOCO_APPLY_ATTEMPTS` | `2` | Times the API sends a deployment a cluster fails to apply before it marks the deployment failed, 1 to 10. |
 | `LOCO_APPLY_RETRY_DELAY` | `300` | Seconds between those sends. |
 | `LOCO_WORKSPACE_NAMESPACE_GRACE` | `24h` | How long an environment keeps its namespace after its last placement leaves a cluster. The agent deletes the namespace once its Applications finish cleanup. Deleted environments are excluded immediately. |
+| `LOCO_DNS_NAMESPACE` | empty | Namespace of the control plane's cluster where the API writes the workers' DNS records as external-dns `DNSEndpoint` objects. Empty writes none. See [DNS records](installation.md#dns-records). |
+| `LOCO_DNS_DOMAINS` | empty | Comma-separated domains the workers' DNS records may be under, required with `LOCO_DNS_NAMESPACE`. The API skips and logs a record for any other name. |
 
 ## Buckets
 

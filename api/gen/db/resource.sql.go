@@ -261,6 +261,7 @@ type ListEligibleClustersRow struct {
 	ObjectStore   bool      `json:"objectStore"`
 }
 
+// ListDNSClusters orders clusters the same way, so a domain's records follow the cluster that takes its placements.
 func (q *Queries) ListEligibleClusters(ctx context.Context, arg ListEligibleClustersParams) ([]ListEligibleClustersRow, error) {
 	rows, err := q.db.Query(ctx, listEligibleClusters, arg.SilentAfterSeconds, arg.Platform)
 	if err != nil {

@@ -39,6 +39,12 @@ message RegisterRequest {
   string region = 9;
   // the worker chart's objectStore.enabled: the cluster runs the shared pool that holds buckets.
   bool object_store = 10;
+  // the public addresses, IPs or hostnames, in the status of the worker's Gateway; the control plane
+  // publishes the cluster's DNS records at them.
+  repeated string gateway_addresses = 11 [(buf.validate.field).repeated.items.string.address = true];
+  // set by an agent that has not read its Gateway yet: the API keeps the cluster's stored domains and
+  // gateway addresses, and ignores domains and gateway_addresses.
+  bool gateway_unread = 12;
 }
 
 // Enrollment binds the agent's public key to the cluster that issued the join token.
@@ -373,6 +379,11 @@ message Heartbeat {
   repeated string domains = 4 [(buf.validate.field).repeated.items.string.hostname = true];
   // the worker chart's objectStore.enabled: the cluster runs the shared pool that holds buckets.
   bool object_store = 5;
+  // the public addresses, IPs or hostnames, in the status of the worker's Gateway.
+  repeated string gateway_addresses = 6 [(buf.validate.field).repeated.items.string.address = true];
+  // set by an agent that has not read its Gateway yet: the API keeps the cluster's stored domains and
+  // gateway addresses, and ignores domains and gateway_addresses.
+  bool gateway_unread = 7;
 }
 
 // AgentCapacity reports cluster resource capacity.

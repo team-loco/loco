@@ -302,6 +302,9 @@ type Querier interface {
 	ListClusterPlacementWindows(ctx context.Context, arg ListClusterPlacementWindowsParams) ([]ListClusterPlacementWindowsRow, error)
 	ListClusterRegions(ctx context.Context, arg ListClusterRegionsParams) ([]ListClusterRegionsRow, error)
 	ListClusterWorkloads(ctx context.Context, clusterID uuid.UUID) ([]ListClusterWorkloadsRow, error)
+	// The clusters that run apps on the platform and are not removed, in the order ListEligibleClusters picks a
+	// region's cluster, each marked serving or not.
+	ListDNSClusters(ctx context.Context, arg ListDNSClustersParams) ([]ListDNSClustersRow, error)
 	// Runtime references protect images; superseded history alone does not keep them.
 	ListDeletableBuildImages(ctx context.Context, arg ListDeletableBuildImagesParams) ([]ListDeletableBuildImagesRow, error)
 	ListDeploymentActivity(ctx context.Context, arg ListDeploymentActivityParams) ([]DeploymentActivity, error)
@@ -313,6 +316,7 @@ type Querier interface {
 	// OFFSET 0 keeps the live check a lookup per region rather than a hash of every live region.
 	ListDeploymentRegionViews(ctx context.Context, deploymentIds []uuid.UUID) ([]ListDeploymentRegionViewsRow, error)
 	ListDisplacedDeployments(ctx context.Context, arg ListDisplacedDeploymentsParams) ([]Deployment, error)
+	// ListDNSClusters orders clusters the same way, so a domain's records follow the cluster that takes its placements.
 	ListEligibleClusters(ctx context.Context, arg ListEligibleClustersParams) ([]ListEligibleClustersRow, error)
 	// The six largest allocations of the workspace's resources in the environment, each row carrying
 	// the totals and count over every resource with an allocation. A resource's allocation sums, over
@@ -590,7 +594,8 @@ type Querier interface {
 	// Cluster queries for agent operations
 	UpdateClusterAgentInfo(ctx context.Context, arg UpdateClusterAgentInfoParams) error
 	UpdateClusterLifecycle(ctx context.Context, arg UpdateClusterLifecycleParams) error
-	// Matches only a changed report from the current stream; an unchanged one takes no lock on the cluster.
+	// Matches only a changed report from the current stream; an unchanged one takes no lock on the cluster. An agent
+	// that has not read its Gateway yet leaves the stored domains and addresses.
 	UpdateClusterReport(ctx context.Context, arg UpdateClusterReportParams) error
 	UpdateEnvironment(ctx context.Context, arg UpdateEnvironmentParams) (Environment, error)
 	UpdateOrgName(ctx context.Context, arg UpdateOrgNameParams) (Organization, error)

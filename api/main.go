@@ -38,6 +38,7 @@ import (
 	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/db"
+	"github.com/team-loco/loco/api/dnsrecords"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/interceptor"
@@ -474,7 +475,14 @@ func newDeps(
 		}
 		registrySweeper = sweepers.NewRegistrySweeper(pool)
 	}
+	var dnsPublisher *dnsrecords.Publisher
+	if ac.DNS.Enabled() {
+		if dnsPublisher, err = newDNSPublisher(ac, queries, clusterSilentAfter); err != nil {
+			return nil, err
+		}
+	}
 	periodic := housekeeping{
+		dns:              dnsPublisher,
 		machine:          machine,
 		queries:          queries,
 		placementWindows: sweepers.NewPlacementWindowSweeper(pool),

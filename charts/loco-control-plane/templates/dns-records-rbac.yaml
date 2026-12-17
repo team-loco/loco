@@ -1,0 +1,40 @@
+{{- if and .Values.externalDns.enabled (not .Values.dns.enabled) }}
+{{- fail "externalDns.enabled needs dns.enabled, which gives it the records to publish" }}
+{{- end }}
+{{- if .Values.externalDns.enabled }}
+{{- $filters := list }}
+{{- range .Values.externalDns.domainFilters }}
+{{- $filters = append $filters (lower . | trimSuffix ".") }}
+{{- end }}
+{{- range .Values.dns.domains }}
+{{- if not (has (lower . | trimSuffix ".") $filters) }}
+{{- fail (printf "externalDns.domainFilters must list %s from dns.domains" .) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if .Values.dns.enabled }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-api-dns-records
+  namespace: {{ .Release.Namespace }}
+rules:
+  # Server-side apply creates a missing object through a patch, which needs create as well.
+  - apiGroups: [externaldns.k8s.io]
+    resources: [dnsendpoints]
+    verbs: [get, list, create, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-api-dns-records
+  namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ .Release.Name }}-api-dns-records
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "loco-control-plane.apiServiceAccount" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

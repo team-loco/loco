@@ -45,6 +45,24 @@ true
 {{- toJson $listeners -}}
 {{- end -}}
 
+{{/* gateway.service, with the listeners' hostnames for external-dns when dns.enabled. */}}
+{{- define "loco-control-plane.gatewayService" -}}
+{{- $service := deepCopy .Values.gateway.service -}}
+{{- if .Values.dns.enabled -}}
+{{- $annotations := $service.annotations | default dict -}}
+{{- if hasKey $annotations "external-dns.kubernetes.io/hostname" -}}
+{{- fail "gateway.service.annotations sets external-dns.kubernetes.io/hostname, which dns.enabled fills from the chart's hostnames" -}}
+{{- end -}}
+{{- $hostnames := list -}}
+{{- range include "loco-control-plane.listeners" . | fromJsonArray -}}
+{{- $hostnames = append $hostnames .hostname -}}
+{{- end -}}
+{{- $_ := set $annotations "external-dns.kubernetes.io/hostname" (join "," $hostnames) -}}
+{{- $_ := set $service "annotations" $annotations -}}
+{{- end -}}
+{{- toYaml $service -}}
+{{- end -}}
+
 {{- define "loco-control-plane.issueCertificate" -}}
 {{- $certManagerTLS := and .Values.certManager.enabled (not .Values.gateway.tlsSecretName) -}}
 {{- if and $certManagerTLS .Values.gateway.create -}}
@@ -264,6 +282,13 @@ capabilities:
 {{- end }}
 {{- with $.Values.deploymentMode }}
 {{- $_ := set $settings "LOCO_DEPLOYMENT_MODE" . }}
+{{- end }}
+{{- if $.Values.dns.enabled }}
+{{- $_ := set $settings "LOCO_DNS_NAMESPACE" $.Release.Namespace }}
+{{- if not $.Values.dns.domains }}
+{{- fail "dns.domains is required when dns.enabled is true" }}
+{{- end }}
+{{- $_ := set $settings "LOCO_DNS_DOMAINS" (join "," $.Values.dns.domains) }}
 {{- end }}
 {{- if $.Values.registry.enabled }}
 {{- $_ := set $settings "LOCO_REGISTRY_HOST" (include "loco-control-plane.registryHostname" $) }}

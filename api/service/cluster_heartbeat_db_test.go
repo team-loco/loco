@@ -104,10 +104,85 @@ func TestAnUnchangedCapabilityReportDoesNotWaitForADeploy(t *testing.T) {
 	if err := f.queries.UpdateClusterReport(ctx, genDb.UpdateClusterReportParams{
 		HasCapacity: true,
 		ID:          f.clusterID, Generation: generation, Role: genDb.ClusterRoleAll,
-		Domains: []string{}, Platforms: []string{testPlatform},
+		Domains: []string{}, GatewayAddresses: []string{}, Platforms: []string{testPlatform},
 	}); err != nil {
 		t.Fatalf("an unchanged report while a deploy held the cluster: %v", err)
 	}
+}
+
+func TestAHeartbeatStoresItsGatewayAddressesSortedAndDistinct(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	heartbeat := healthyHeartbeat()
+	heartbeat.GatewayAddresses = []string{testGatewayHost, "203.0.113.7", testGatewayHost}
+	reportCapabilities(t, f.agentServer(), f.clusterID, heartbeat)
+	if got, want := f.gatewayAddresses(t), []string{"203.0.113.7", testGatewayHost}; !slices.Equal(got, want) {
+		t.Fatalf("stored addresses = %v, want %v", got, want)
+	}
+	heartbeat.GatewayAddresses = []string{"203.0.113.8"}
+	reportCapabilities(t, f.agentServer(), f.clusterID, heartbeat)
+	if got := f.gatewayAddresses(t); !slices.Equal(got, []string{"203.0.113.8"}) {
+		t.Fatalf("stored addresses = %v, want [203.0.113.8]", got)
+	}
+}
+
+func TestAHeartbeatWithManyGatewayAddressesIsAccepted(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	session := newSyncSession(f.agentServer(), f.clusterID, func(*agentv1.SyncResponse) error { return nil })
+	heartbeat := healthyHeartbeat()
+	for i := range 20 {
+		heartbeat.GatewayAddresses = append(heartbeat.GatewayAddresses, fmt.Sprintf("203.0.113.%d", i+10))
+	}
+	if err := session.handle(t.Context(), heartbeatMessage(heartbeat)); err != nil {
+		t.Fatal(err)
+	}
+	if err := applyQueuedReports(t.Context(), session); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.gatewayAddresses(t); len(got) != len(heartbeat.GetGatewayAddresses()) {
+		t.Fatalf(
+			"stored %d addresses, want all %d the heartbeat reported",
+			len(got),
+			len(heartbeat.GetGatewayAddresses()),
+		)
+	}
+}
+
+func TestAnUnreadGatewayKeepsTheStoredDomainsAndAddresses(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	heartbeat := healthyHeartbeat()
+	heartbeat.Domains = []string{"apps.test"}
+	heartbeat.GatewayAddresses = []string{testGatewayHost}
+	reportCapabilities(t, f.agentServer(), f.clusterID, heartbeat)
+	unread := healthyHeartbeat()
+	unread.GatewayUnread = true
+	reportCapabilities(t, f.agentServer(), f.clusterID, unread)
+	if got := f.gatewayAddresses(t); !slices.Equal(got, []string{testGatewayHost}) {
+		t.Fatalf("stored addresses = %v, want [%s] kept", got, testGatewayHost)
+	}
+	var domains []string
+	if err := f.pool.QueryRow(t.Context(), `SELECT domains FROM clusters WHERE id = $1`, f.clusterID).
+		Scan(&domains); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(domains, []string{"apps.test"}) {
+		t.Fatalf("stored domains = %v, want [apps.test] kept", domains)
+	}
+}
+
+const testGatewayHost = "lb.example.net"
+
+func (f *deployFixture) gatewayAddresses(t *testing.T) []string {
+	t.Helper()
+	var addresses []string
+	if err := f.pool.QueryRow(t.Context(),
+		`SELECT gateway_addresses FROM clusters WHERE id = $1`, f.clusterID,
+	).Scan(&addresses); err != nil {
+		t.Fatal(err)
+	}
+	return addresses
 }
 
 func TestAnInvalidHeartbeatChangesNothing(t *testing.T) {
@@ -153,7 +228,7 @@ func TestAStaleGenerationDoesNotStoreCapabilities(t *testing.T) {
 		updated <- f.queries.UpdateClusterReport(ctx, genDb.UpdateClusterReportParams{
 			HasCapacity: true,
 			ID:          f.clusterID, Generation: stale, Role: genDb.ClusterRoleBuilds,
-			Domains: []string{}, Platforms: []string{testPlatform},
+			Domains: []string{}, GatewayAddresses: []string{}, Platforms: []string{testPlatform},
 		})
 	})
 	dbtest.WaitForLockWaiters(t, f.pool, 1)

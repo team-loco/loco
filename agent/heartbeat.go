@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/team-loco/loco/agent/pkg/domains"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 )
 
@@ -25,23 +26,28 @@ func (a *Agent) sendHeartbeats(ctx context.Context, enqueue func(*agentv1.SyncRe
 func (a *Agent) heartbeat(ctx context.Context) *agentv1.Heartbeat {
 	capacity := a.getCapacity(ctx)
 	health := a.getHealth(ctx)
+	gateway, read := a.readGateway(ctx)
 	return &agentv1.Heartbeat{
-		Capacity:    capacity,
-		Health:      health,
-		Role:        a.cfg.Role,
-		Domains:     a.servedDomains(ctx),
-		ObjectStore: a.cfg.ObjectStore,
+		Capacity:         capacity,
+		Health:           health,
+		Role:             a.cfg.Role,
+		Domains:          gateway.Domains,
+		ObjectStore:      a.cfg.ObjectStore,
+		GatewayAddresses: gateway.Addresses,
+		GatewayUnread:    !read,
 	}
 }
 
-// servedDomains returns the app domains the gateway serves.
-func (a *Agent) servedDomains(ctx context.Context) []string {
-	served, err := a.domains.Served(ctx)
-	if err != nil {
-		slog.WarnContext(ctx, "failed to read the domains the gateway serves", "error", err)
-		return nil
+// readGateway returns the app domains and public addresses the gateway serves, and false when the agent
+// has never read them. A failed read reports the last successful one, so a passing API error moves no
+// domain or DNS record.
+func (a *Agent) readGateway(ctx context.Context) (domains.Gateway, bool) {
+	gateway, err := a.domains.Read(ctx)
+	if err == nil {
+		return gateway, true
 	}
-	return served
+	slog.WarnContext(ctx, "failed to read the gateway's domains and addresses; reporting the last read", "error", err)
+	return a.domains.Last()
 }
 
 func (a *Agent) getCapacity(ctx context.Context) *agentv1.AgentCapacity {

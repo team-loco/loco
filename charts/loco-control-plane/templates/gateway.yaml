@@ -44,7 +44,7 @@ spec:
       {{- end }}
       envoyPDB:
         maxUnavailable: 1
-      {{- with .Values.gateway.service }}
+      {{- with include "loco-control-plane.gatewayService" . | fromYaml }}
       envoyService:
         {{- toYaml . | nindent 8 }}
       {{- end }}

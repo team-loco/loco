@@ -2,7 +2,7 @@ apiVersion: v2
 name: loco-control-plane
 description: Helm chart for the regional Loco dashboard, API, observability proxy, OpenBao and ClickHouse
 type: application
-version: 0.12.69
+version: 0.12.70
 dependencies:
     - name: opentelemetry-collector
       version: 0.178.2
@@ -18,6 +18,11 @@ dependencies:
       version: 0.3.13
       repository: https://helm.altinity.com
       condition: clickhouse.enabled
+    - name: external-dns
+      version: 1.24.0
+      repository: https://kubernetes-sigs.github.io/external-dns/
+      alias: externalDns
+      condition: externalDns.enabled
 maintainers:
     - name: nikumar1206
 sources:

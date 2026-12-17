@@ -13363,6 +13363,20 @@
             "type": "boolean",
             "title": "object_store",
             "description": "the worker chart's objectStore.enabled: the cluster runs the shared pool that holds buckets."
+          },
+          "gatewayAddresses": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "address"
+            },
+            "title": "gateway_addresses",
+            "description": "the public addresses, IPs or hostnames, in the status of the worker's Gateway."
+          },
+          "gatewayUnread": {
+            "type": "boolean",
+            "title": "gateway_unread",
+            "description": "set by an agent that has not read its Gateway yet: the API keeps the cluster's stored domains and\n gateway addresses, and ignores domains and gateway_addresses."
           }
         },
         "title": "Heartbeat",
@@ -13926,6 +13940,20 @@
             "type": "boolean",
             "title": "object_store",
             "description": "the worker chart's objectStore.enabled: the cluster runs the shared pool that holds buckets."
+          },
+          "gatewayAddresses": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "address"
+            },
+            "title": "gateway_addresses",
+            "description": "the public addresses, IPs or hostnames, in the status of the worker's Gateway; the control plane\n publishes the cluster's DNS records at them."
+          },
+          "gatewayUnread": {
+            "type": "boolean",
+            "title": "gateway_unread",
+            "description": "set by an agent that has not read its Gateway yet: the API keeps the cluster's stored domains and\n gateway addresses, and ignores domains and gateway_addresses."
           }
         },
         "title": "RegisterRequest",

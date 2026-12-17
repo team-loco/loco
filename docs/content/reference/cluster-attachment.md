@@ -44,7 +44,7 @@ Status reports pending or enrolled clusters, last heartbeats, API and agent vers
 kubectl --context worker-staging get gateway -n loco-system
 ```
 
-Point the application wildcard, such as `*.apps.example.com`, at that address once, or run external-dns. [Regions](regions.md#hostnames) describes the record. Wait for certificates. Application environments can share a worker cluster. Each keeps separate workloads, secrets and deployment history. Loco’s own staging and production installations use separate clusters.
+With [DNS records](installation.md#dns-records) on, the control plane points the application wildcard, such as `*.apps.example.com`, at that address once the agent reports it. Otherwise point it there yourself. [Regions](regions.md#hostnames) describes the record. Wait for certificates. Application environments can share a worker cluster. Each keeps separate workloads, secrets and deployment history. Loco’s own staging and production installations use separate clusters.
 
 ## Renew a pending token
 

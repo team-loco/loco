@@ -23,6 +23,7 @@ const (
 	testGeneration   = 3
 	testHTTPSListen  = "https-apps-0"
 	testHTTPListener = "http-apps-0"
+	testAddress      = "203.0.113.7"
 )
 
 type listenerState struct {
@@ -110,11 +111,11 @@ func reporter(t *testing.T, certificates []string, objects ...client.Object) *Re
 
 func served(t *testing.T, r *Reporter) []string {
 	t.Helper()
-	domains, err := r.Served(t.Context())
+	gateway, err := r.Read(t.Context())
 	if err != nil {
-		t.Fatalf("Served: %v", err)
+		t.Fatalf("Read: %v", err)
 	}
-	return domains
+	return gateway.Domains
 }
 
 func bothListeners(https, http listenerState) map[gatewayv1.SectionName]listenerState {
@@ -206,5 +207,67 @@ func TestServedWithoutAManagedCertificateReliesOnTheListeners(t *testing.T) {
 func TestServedIsEmptyWithoutAGateway(t *testing.T) {
 	if got := served(t, reporter(t, []string{testCertificate})); len(got) != 0 {
 		t.Fatalf("served = %v, want none", got)
+	}
+}
+
+func TestReadReportsTheGatewaysPublicAddressesSorted(t *testing.T) {
+	gateway := gatewayWith(bothListeners(readyListener, readyListener))
+	ip, hostname, named := gatewayv1.IPAddressType, gatewayv1.HostnameAddressType, gatewayv1.NamedAddressType
+	gateway.Status.Addresses = []gatewayv1.GatewayStatusAddress{
+		{Type: &hostname, Value: "lb.example.net"},
+		{Type: &ip, Value: testAddress},
+		{Value: "2001:db8::7"},
+		{Type: &named, Value: "internal-pool"},
+		{Type: &ip, Value: testAddress},
+	}
+	got, err := reporter(t, nil, gateway).Read(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"2001:db8::7", testAddress, "lb.example.net"}
+	if !slices.Equal(got.Addresses, want) {
+		t.Fatalf("addresses = %v, want %v without the named address", got.Addresses, want)
+	}
+}
+
+func TestReadReportsNoAddressBeforeTheGatewayHasOne(t *testing.T) {
+	gateway := gatewayWith(bothListeners(readyListener, readyListener))
+	got, err := reporter(t, nil, gateway).Read(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Addresses) != 0 {
+		t.Fatalf("addresses = %v, want none", got.Addresses)
+	}
+}
+
+func TestServedKeepsADomainWhileItsCertificateRenews(t *testing.T) {
+	gateway := gatewayWith(bothListeners(readyListener, readyListener))
+	cert := certificate(metav1.ConditionTrue, "*."+testDomain)
+	scheme := runtime.NewScheme()
+	if err := gatewayv1.Install(scheme); err != nil {
+		t.Fatal(err)
+	}
+	kube := fake.NewClientBuilder().WithScheme(scheme).WithObjects(gateway, cert).Build()
+	r := New(kube, Config{
+		Namespace: testNamespace, Gateway: testGateway, Certificates: []string{testCertificate},
+		Domains: []string{testDomain},
+	})
+	if got := served(t, r); !slices.Equal(got, []string{testDomain}) {
+		t.Fatalf("served = %v, want [%s] with a ready certificate", got, testDomain)
+	}
+	renewing := certificate(metav1.ConditionFalse, "*."+testDomain)
+	renewing.SetResourceVersion(cert.GetResourceVersion())
+	if err := kube.Update(t.Context(), renewing); err != nil {
+		t.Fatal(err)
+	}
+	if got := served(t, r); !slices.Equal(got, []string{testDomain}) {
+		t.Fatalf("served = %v, want [%s] while the certificate renews", got, testDomain)
+	}
+	if err := kube.Delete(t.Context(), renewing); err != nil {
+		t.Fatal(err)
+	}
+	if got := served(t, r); len(got) != 0 {
+		t.Fatalf("served = %v, want none once the certificate is gone", got)
 	}
 }
