@@ -113,3 +113,6 @@ SELECT e.* FROM environments e
 JOIN preview_environments p ON p.environment_id = e.id
 WHERE p.base_environment_id = $1
 ORDER BY e.id;
+
+-- name: LockWorkspaceResources :exec
+SELECT id FROM resources WHERE workspace_id = $1 ORDER BY id FOR UPDATE;

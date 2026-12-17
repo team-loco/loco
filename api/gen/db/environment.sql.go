@@ -402,6 +402,15 @@ func (q *Queries) LockWorkspaceEnvironments(ctx context.Context, id uuid.UUID) e
 	return err
 }
 
+const lockWorkspaceResources = `-- name: LockWorkspaceResources :exec
+SELECT id FROM resources WHERE workspace_id = $1 ORDER BY id FOR UPDATE
+`
+
+func (q *Queries) LockWorkspaceResources(ctx context.Context, workspaceID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockWorkspaceResources, workspaceID)
+	return err
+}
+
 const markEnvironmentPlacementsDeleted = `-- name: MarkEnvironmentPlacementsDeleted :many
 UPDATE placements
 SET desired_deleted = true,
