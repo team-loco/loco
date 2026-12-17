@@ -597,21 +597,26 @@ export function regionChanges(draft: SettingsDraft, base: Baseline): { rolling: 
 	};
 }
 
-// regionTargets is the full region map to store, or undefined when the draft leaves it alone or
-// no region runs here to size a new one from.
+// regionTargets is the full region map to store, or undefined when the draft leaves it alone.
 export function regionTargets(
 	stored: Record<string, RegionTarget>,
 	draft: SettingsDraft,
 	base: Baseline,
 ): Record<string, RegionTarget> | undefined {
+	if (!regionMapChanged(draft, base)) return undefined;
 	const want = resolved(draft, base);
 	const fallback = Object.values(want.scaling)[0];
-	if (fallback === undefined || !regionMapChanged(draft, base)) return undefined;
+	const saved = Object.values(stored).find((target) => target.enabled);
 	const targets = { ...stored };
 	for (const [name, on] of Object.entries(want.regions)) {
 		const kept = stored[name];
 		if (!on) {
 			if (kept !== undefined) targets[name] = create(RegionTargetSchema, { ...kept, enabled: false });
+			continue;
+		}
+		// Before a deployment there is no size or scaling to edit; a region keeps or copies a saved one.
+		if (fallback === undefined) {
+			targets[name] = create(RegionTargetSchema, { ...(kept ?? saved ?? create(RegionTargetSchema)), enabled: true });
 			continue;
 		}
 		const scaling =

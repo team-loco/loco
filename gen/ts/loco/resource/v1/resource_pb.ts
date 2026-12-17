@@ -1863,7 +1863,9 @@ export type UpdateResourceRequest = Message<"loco.resource.v1.UpdateResourceRequ
   description?: string | undefined;
 
   /**
-   * regions replaces this environment's whole region map; omitted regions are torn down.
+   * regions replaces this environment's whole region map; omitted regions are torn down. Where the
+   * service has a healthy placement in the environment, added and changed regions roll out at once;
+   * elsewhere the next deployment uses them.
    *
    * @generated from field: optional loco.resource.v1.RegionTargets regions = 4;
    */
@@ -1947,7 +1949,9 @@ export type UpdateResourceRequestJson = {
   description?: string;
 
   /**
-   * regions replaces this environment's whole region map; omitted regions are torn down.
+   * regions replaces this environment's whole region map; omitted regions are torn down. Where the
+   * service has a healthy placement in the environment, added and changed regions roll out at once;
+   * elsewhere the next deployment uses them.
    *
    * @generated from field: optional loco.resource.v1.RegionTargets regions = 4;
    */

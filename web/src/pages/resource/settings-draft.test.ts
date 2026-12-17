@@ -353,9 +353,13 @@ describe("regionTargets", () => {
 		}
 	});
 
-	test("needs a running region to size the map from", () => {
+	test("before a deployment, an added region copies a saved region's size and scaling", () => {
+		const saved = { [EAST]: target("250m", 2) };
 		const idle = baseline("shop", "shop", "", [region(EAST, undefined)], [EAST], true, defaults, POLICY);
-		expect(regionTargets(stored, { regions: { [WEST]: true } }, idle)).toBeUndefined();
+		expect(regionTargets(saved, { regions: { [EAST]: false, [WEST]: true } }, idle)).toEqual({
+			[EAST]: target("250m", 2, false),
+			[WEST]: target("250m", 2),
+		});
 	});
 });
 
