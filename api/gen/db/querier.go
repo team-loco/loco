@@ -412,12 +412,11 @@ type Querier interface {
 	ListUndeletedBuildSources(ctx context.Context, maxBuilds int32) ([]ListUndeletedBuildSourcesRow, error)
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error)
 	ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeliveriesParams) ([]ListWebhookDeliveriesRow, error)
-	ListWorkspaceEnvironments(ctx context.Context, workspaceID uuid.UUID) ([]Environment, error)
+	ListWorkspaceEnvironments(ctx context.Context, arg ListWorkspaceEnvironmentsParams) ([]Environment, error)
 	ListWorkspaceMembersWithUserDetails(ctx context.Context, arg ListWorkspaceMembersWithUserDetailsParams) ([]ListWorkspaceMembersWithUserDetailsRow, error)
 	ListWorkspacePlannedResources(ctx context.Context, workspaceID uuid.UUID) ([]Resource, error)
 	ListWorkspaceResourceIDs(ctx context.Context, arg ListWorkspaceResourceIDsParams) ([]uuid.UUID, error)
 	ListWorkspaceResourceSlugs(ctx context.Context, workspaceID uuid.UUID) ([]ListWorkspaceResourceSlugsRow, error)
-	ListWorkspaceResourcesForDeletion(ctx context.Context, workspaceID uuid.UUID) ([]ListWorkspaceResourcesForDeletionRow, error)
 	ListWorkspaceRetention(ctx context.Context, ids []uuid.UUID) ([]ListWorkspaceRetentionRow, error)
 	ListWorkspaceWebhooks(ctx context.Context, workspaceID uuid.UUID) ([]Webhook, error)
 	ListWorkspacesForUser(ctx context.Context, arg ListWorkspacesForUserParams) ([]ListWorkspacesForUserRow, error)
@@ -471,7 +470,7 @@ type Querier interface {
 	LockWorkspaceForCreate(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	LockWorkspaceForDeletion(ctx context.Context, id uuid.UUID) (LockWorkspaceForDeletionRow, error)
 	LockWorkspaceOrganization(ctx context.Context, id uuid.UUID) error
-	LockWorkspaceResources(ctx context.Context, workspaceID uuid.UUID) error
+	LockWorkspaceResources(ctx context.Context, workspaceID uuid.UUID) ([]LockWorkspaceResourcesRow, error)
 	MarkAlertAbsent(ctx context.Context, arg MarkAlertAbsentParams) error
 	MarkBuildImageDeleted(ctx context.Context, id uuid.UUID) (int64, error)
 	MarkBuildRunning(ctx context.Context, arg MarkBuildRunningParams) (int64, error)

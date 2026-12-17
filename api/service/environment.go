@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
@@ -196,14 +195,11 @@ func (s *EnvironmentServer) ListEnvironments(
 		}
 	}
 
-	envs, err := s.queries.ListWorkspaceEnvironments(ctx, workspaceID)
+	envs, err := s.queries.ListWorkspaceEnvironments(ctx, genDb.ListWorkspaceEnvironmentsParams{
+		WorkspaceID: workspaceID, IncludePreviews: req.GetIncludePreviews(),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("list environments: %w", err)
-	}
-	if !req.GetIncludePreviews() {
-		envs = slices.DeleteFunc(envs, func(env genDb.Environment) bool {
-			return env.Kind == genDb.EnvironmentKindPreview
-		})
 	}
 	var deployed map[uuid.UUID]int64
 	if readErr == nil {

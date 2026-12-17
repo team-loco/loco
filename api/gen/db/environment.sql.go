@@ -145,7 +145,7 @@ func (q *Queries) GetEnvironmentByID(ctx context.Context, id uuid.UUID) (Environ
 }
 
 const getPreview = `-- name: GetPreview :one
-SELECT environment_id, workspace_id, base_environment_id, repository, git_ref, head_sha, pull_request, status, expires_at, created_at, updated_at FROM preview_environments WHERE environment_id = $1
+SELECT environment_id, workspace_id, base_environment_id, repository, git_ref, pull_request, expires_at, created_at, updated_at FROM preview_environments WHERE environment_id = $1
 `
 
 func (q *Queries) GetPreview(ctx context.Context, environmentID uuid.UUID) (PreviewEnvironment, error) {
@@ -157,9 +157,7 @@ func (q *Queries) GetPreview(ctx context.Context, environmentID uuid.UUID) (Prev
 		&i.BaseEnvironmentID,
 		&i.Repository,
 		&i.GitRef,
-		&i.HeadSha,
 		&i.PullRequest,
-		&i.Status,
 		&i.ExpiresAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -293,11 +291,18 @@ func (q *Queries) ListExpiredPreviews(ctx context.Context, arg ListExpiredPrevie
 }
 
 const listWorkspaceEnvironments = `-- name: ListWorkspaceEnvironments :many
-SELECT id, workspace_id, slug, name, description, created_by, revision, created_at, updated_at, kind FROM environments WHERE workspace_id = $1 ORDER BY created_at ASC, id ASC
+SELECT id, workspace_id, slug, name, description, created_by, revision, created_at, updated_at, kind FROM environments
+WHERE workspace_id = $1 AND ($2::bool OR kind = 'standard')
+ORDER BY created_at ASC, id ASC
 `
 
-func (q *Queries) ListWorkspaceEnvironments(ctx context.Context, workspaceID uuid.UUID) ([]Environment, error) {
-	rows, err := q.db.Query(ctx, listWorkspaceEnvironments, workspaceID)
+type ListWorkspaceEnvironmentsParams struct {
+	WorkspaceID     uuid.UUID `json:"workspaceId"`
+	IncludePreviews bool      `json:"includePreviews"`
+}
+
+func (q *Queries) ListWorkspaceEnvironments(ctx context.Context, arg ListWorkspaceEnvironmentsParams) ([]Environment, error) {
+	rows, err := q.db.Query(ctx, listWorkspaceEnvironments, arg.WorkspaceID, arg.IncludePreviews)
 	if err != nil {
 		return nil, err
 	}
@@ -399,15 +404,6 @@ FOR NO KEY UPDATE OF e
 
 func (q *Queries) LockWorkspaceEnvironments(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, lockWorkspaceEnvironments, id)
-	return err
-}
-
-const lockWorkspaceResources = `-- name: LockWorkspaceResources :exec
-SELECT id FROM resources WHERE workspace_id = $1 ORDER BY id FOR UPDATE
-`
-
-func (q *Queries) LockWorkspaceResources(ctx context.Context, workspaceID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, lockWorkspaceResources, workspaceID)
 	return err
 }
 

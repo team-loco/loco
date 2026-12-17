@@ -168,7 +168,9 @@ func notifyRemovedPlacements(
 // renamePlacements writes the resource's slug into each of its live placements, so its clusters
 // rename its private Service without a new deployment.
 func renamePlacements(ctx context.Context, qtx *genDb.Queries, resource genDb.Resource) error {
-	environments, err := qtx.ListWorkspaceEnvironments(ctx, resource.WorkspaceID)
+	environments, err := qtx.ListWorkspaceEnvironments(ctx, genDb.ListWorkspaceEnvironmentsParams{
+		WorkspaceID: resource.WorkspaceID, IncludePreviews: true,
+	})
 	if err != nil {
 		return fmt.Errorf("list rename environments: %w", err)
 	}
