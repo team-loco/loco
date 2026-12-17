@@ -290,6 +290,8 @@ type Querier interface {
 	// The records audit_matching selects, newest first. The organization's name comes from the organization,
 	// or from the name a record about a deleted organization holds.
 	ListAuditRecords(ctx context.Context, arg ListAuditRecordsParams) ([]ListAuditRecordsRow, error)
+	// The previews that copy an environment.
+	ListBasePreviews(ctx context.Context, baseEnvironmentID uuid.UUID) ([]Environment, error)
 	ListBuildStatesByIDs(ctx context.Context, ids []uuid.UUID) ([]ListBuildStatesByIDsRow, error)
 	ListBuildTagStates(ctx context.Context, ids []uuid.UUID) ([]ListBuildTagStatesRow, error)
 	ListBuildingDeployments(ctx context.Context, buildID uuid.UUID) ([]Deployment, error)
@@ -326,6 +328,8 @@ type Querier interface {
 	ListDisplacedDeployments(ctx context.Context, arg ListDisplacedDeploymentsParams) ([]Deployment, error)
 	// ListDNSClusters orders clusters the same way, so a domain's records follow the cluster that takes its placements.
 	ListEligibleClusters(ctx context.Context, arg ListEligibleClustersParams) ([]ListEligibleClustersRow, error)
+	// The unfinished builds an environment's deploys started.
+	ListEnvironmentActiveBuilds(ctx context.Context, originEnvironmentID *uuid.UUID) ([]ListEnvironmentActiveBuildsRow, error)
 	// The six largest allocations of the workspace's resources in the environment, each row carrying
 	// the totals and count over every resource with an allocation. A resource's allocation sums, over
 	// its regions, desired replicas times the CPU and memory of the region in its live deployment.

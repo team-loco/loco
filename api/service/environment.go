@@ -302,7 +302,8 @@ func (s *EnvironmentServer) UpdateEnvironment(
 }
 
 // DeleteEnvironment deletes an environment. It refuses a standard environment while it has
-// deployments, and tears a preview down with everything it runs.
+// deployments, and tears down the previews that copy it; a preview is torn down with everything
+// it runs.
 func (s *EnvironmentServer) DeleteEnvironment(
 	ctx context.Context,
 	req *environmentv1.DeleteEnvironmentRequest,
@@ -329,6 +330,9 @@ func (s *EnvironmentServer) DeleteEnvironment(
 		if deployed[envID] > 0 {
 			return ErrEnvironmentInUse
 		}
+		if previewErr := s.tearDownBasePreviews(ctx, tx, envID); previewErr != nil {
+			return previewErr
+		}
 		if deleteErr := qtx.DeleteEnvironment(ctx, envID); deleteErr != nil {
 			return fmt.Errorf("delete environment: %w", deleteErr)
 		}
@@ -345,6 +349,25 @@ func (s *EnvironmentServer) DeleteEnvironment(
 	}
 
 	return &environmentv1.DeleteEnvironmentResponse{}, nil
+}
+
+// tearDownBasePreviews tears down the previews that copy the environment, which cannot be
+// deleted while they do.
+func (s *EnvironmentServer) tearDownBasePreviews(ctx context.Context, tx pgx.Tx, envID uuid.UUID) error {
+	qtx := genDb.New(tx)
+	previews, err := qtx.ListBasePreviews(ctx, envID)
+	if err != nil {
+		return fmt.Errorf("list the environment's previews: %w", err)
+	}
+	for _, preview := range previews {
+		if _, lockErr := lockEnvironment(ctx, qtx, preview.ID); lockErr != nil {
+			return lockErr
+		}
+		if tearErr := tearDownPreview(ctx, tx, s.purges, preview, audit.Record); tearErr != nil {
+			return tearErr
+		}
+	}
+	return nil
 }
 
 // deployedResourceCounts maps each environment to the number of resources with a deployment in

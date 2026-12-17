@@ -37,7 +37,7 @@ services:
           us-ca-1: { replicas: { max: 1 } }
 ```
 
-Each domain of a preview takes its service's label followed by the preview's slug, under the same app domain: `storefront.example.com` becomes `storefront-ref-1a2b3c.example.com`. A label that would pass 63 characters is cut short and followed by 4 characters of its hash. Previews are public, like the environment they copy. Their buckets start empty, and their jobs run on the schedule the file gives them; set `paused: true` under `environments.preview` to stop them.
+Each domain of a preview takes its service's label followed by the preview's slug, under the same app domain: `storefront.example.com` becomes `storefront-ref-1a2b3c.example.com`. A label that would pass 63 characters is cut short and followed by 8 characters of its hash. Previews are public, like the environment they copy. Their buckets start empty, and their jobs run on the schedule the file gives them; set `paused: true` under `environments.preview` to stop them.
 
 ## Deploy a branch
 

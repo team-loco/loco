@@ -80,6 +80,11 @@ func TestPreviewLabelFitsADNSLabel(t *testing.T) {
 	if got == gotOther {
 		t.Errorf("labels that differ past the cut both became %q", got)
 	}
+	// These two collide on 4 hex digits of their hash; 8 tell them apart.
+	colliding := strings.Repeat("a", 53)
+	if PreviewLabel(colliding+"0000000168", "pr-7") == PreviewLabel(colliding+"0000000225", "pr-7") {
+		t.Errorf("labels whose hashes share 4 hex digits got one preview label")
+	}
 	if cut := PreviewLabel(strings.Repeat("a", 52)+"-"+strings.Repeat("b", 10), "pr-1"); strings.Contains(cut, "--") {
 		t.Errorf("PreviewLabel left a hyphen before the hash: %q", cut)
 	}
