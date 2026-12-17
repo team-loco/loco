@@ -89,15 +89,17 @@ WHERE resource_id=$1 AND cluster_id=$2 AND NOT desired_deleted`, id, p.ClusterID
 	}
 	// Each environment is its own network boundary: a workload reaches its own environment's
 	// services but not another environment's, even in the same workspace.
-	reach := func(ctx context.Context, namespace string) error {
-		_, probeErr := p.Kubectl(ctx, "-n", w.Namespace, "exec", "deployment/"+workload, "--",
-			"wget", "-q", "-T", "5", "-O", "/dev/null", "http://"+workload+"."+namespace+".svc.cluster.local/")
+	reach := func(ctx context.Context, from, to string) error {
+		_, probeErr := p.Kubectl(ctx, "-n", from, "exec", "deployment/"+workload, "--",
+			"wget", "-q", "-T", "5", "-O", "/dev/null", "http://"+workload+"."+to+".svc.cluster.local/")
 		return probeErr
 	}
-	platform.Eventually(t, time.Minute, "same-environment private routing", func(ctx context.Context) error {
-		return reach(ctx, w.Namespace)
-	})
-	if reach(t.Context(), previewNamespace) == nil {
+	for _, namespace := range []string{w.Namespace, previewNamespace} {
+		platform.Eventually(t, time.Minute, "same-environment private routing", func(ctx context.Context) error {
+			return reach(ctx, namespace, namespace)
+		})
+	}
+	if reach(t.Context(), w.Namespace, previewNamespace) == nil {
 		t.Fatal("production reaches a service in another environment of its workspace")
 	}
 	w.MustLoco(t, dir, "resource", "scale", app, "--env", platform.Production, "--replicas", "2")

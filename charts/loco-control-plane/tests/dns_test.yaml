@@ -118,6 +118,12 @@ tests:
       externalDns.provider.name: cloudflare
     template: charts/externalDns/templates/deployment.yaml
     asserts:
+      - equal:
+          path: metadata.name
+          value: loco-control-plane-external-dns
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: loco-control-plane-external-dns
       - contains:
           path: spec.template.spec.containers[0].args
           content: --source=service

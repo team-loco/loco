@@ -32,8 +32,7 @@ const (
 	labelGatewayNamespace   = "gateway.envoyproxy.io/owning-gateway-namespace"
 	labelAppKubernetesName  = "app.kubernetes.io/name"
 	policyEnvironmentAccess = "allow-environment"
-	// policyWorkspaceAccess let every environment of a workspace reach the others. The controller
-	// deletes it from namespaces that still carry it.
+	// policyWorkspaceAccess admits every environment of a workspace; the controller deletes it.
 	policyWorkspaceAccess = "allow-workspace"
 	policyTelemetryEgress = "allow-telemetry-egress"
 	policyGatewayEgress   = "allow-gateway-egress"
@@ -203,14 +202,12 @@ func (r *PlacementReconciler) ensureEnvironmentNetworkPolicies(
 			return cacheBehind(fmt.Errorf("update environment policy %s: %w", desired.Name, err))
 		}
 	}
-	// allow-environment exists now, so dropping the legacy policy cuts no traffic inside the
-	// environment.
+	// allow-environment is in place here, so deleting allow-workspace cuts no traffic inside the environment.
 	return r.deleteWorkspaceAccessPolicy(ctx, app.Namespace)
 }
 
-// deleteWorkspaceAccessPolicy removes allow-workspace, which namespaces created before
-// environments were isolated still carry. Policies add up, so while it stays it reopens every
-// environment of the workspace to this one.
+// deleteWorkspaceAccessPolicy removes allow-workspace from the namespace. Policies add up, so while it
+// exists every environment of the workspace reaches this one.
 func (r *PlacementReconciler) deleteWorkspaceAccessPolicy(ctx context.Context, namespace string) error {
 	legacy := &networkingv1.NetworkPolicy{}
 	key := client.ObjectKey{Namespace: namespace, Name: policyWorkspaceAccess}

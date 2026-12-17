@@ -35,10 +35,14 @@ func serveOnce() int {
 	if err != nil {
 		return 1
 	}
+	// The port closes before the reply ends, so a client that has read the reply finds it refusing.
+	if listener.Close() != nil {
+		return 1
+	}
 	if _, err = io.WriteString(conn, "pod\n"); err != nil {
 		return 1
 	}
-	if conn.Close() != nil || listener.Close() != nil {
+	if conn.Close() != nil {
 		return 1
 	}
 	return 0
