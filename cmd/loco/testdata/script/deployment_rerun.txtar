@@ -48,6 +48,9 @@ stderr '(?i)deployment did not run'
 ! exec loco deployment redeploy missing --yes
 stderr '(?i)get deployment missing'
 
+# Each redeploy and rollback sends its own idempotency key.
+fakeapi keyed
+
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
 -- home/.loco/config.yaml --

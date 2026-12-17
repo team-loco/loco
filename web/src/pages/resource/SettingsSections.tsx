@@ -574,14 +574,14 @@ export function RegionsSection({
 			hint={
 				hasDeployment
 					? "Changes apply to this environment. Turning a region off stops the service there."
-					: "Deploy this resource before adding regions."
+					: "Changes apply to this environment. The next deploy runs in these regions."
 			}
 		>
 			<RegionCards aria-label="Regions" value={selected}>
 				{names.map((name) => {
 					const configured = base.regions[name] === true;
 					const info = available.find((region) => region.region === name);
-					const allowed = configured || (hasDeployment && info?.healthStatus === "healthy");
+					const allowed = configured || info?.healthStatus === "healthy";
 					const on = selected.includes(name);
 					const last = on && selected.length === 1;
 					const note = !hasDeployment

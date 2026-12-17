@@ -16,11 +16,14 @@ import type { RegionView } from "./model";
 
 const UP_TO_DATE_TEXT = "Already on the latest commit";
 
+/** A planned deployment with the idempotency key every attempt to create it sends. */
+type KeyedDeploy = BuildDeploy & { idempotencyKey: string };
+
 interface Progress {
 	/** The build already created; a retry deploys it instead of building again. */
 	build: Build | undefined;
 	/** The deployments still to create for that build. */
-	remaining: BuildDeploy[];
+	remaining: KeyedDeploy[];
 	failure: string | null;
 }
 
@@ -61,7 +64,10 @@ export function useDeployLatest(workspaceId: string, resourceId: string, environ
 					setProgress({ ...START, failure: "Couldn't start the build." });
 					return false;
 				}
-				remaining = planBuildDeploys(regions, build.id);
+				remaining = planBuildDeploys(regions, build.id).map((planned) => ({
+					...planned,
+					idempotencyKey: crypto.randomUUID(),
+				}));
 			}
 			const label = `Build ${shortSha(build.gitCommit ?? build.id)}`;
 			if (remaining.length === 0) {
@@ -72,7 +78,7 @@ export function useDeployLatest(workspaceId: string, resourceId: string, environ
 				});
 				return false;
 			}
-			const failed: BuildDeploy[] = [];
+			const failed: KeyedDeploy[] = [];
 			const messages: string[] = [];
 			for (const planned of remaining) {
 				try {
@@ -81,6 +87,7 @@ export function useDeployLatest(workspaceId: string, resourceId: string, environ
 						environmentId,
 						regions: planned.regions,
 						spec: planned.spec,
+						idempotencyKey: planned.idempotencyKey,
 					});
 				} catch (err) {
 					failed.push(planned);

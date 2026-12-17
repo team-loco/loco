@@ -286,7 +286,8 @@ func flatten(state *State) map[string]string {
 	return fields
 }
 
-func diff(before, after *State) []Change {
+// Diff is each field path whose value differs between before and after, in path order.
+func Diff(before, after *State) []Change {
 	if bucketNotInEnvironment(before, after) {
 		before = nil
 	}

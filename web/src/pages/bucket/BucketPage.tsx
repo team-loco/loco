@@ -110,6 +110,12 @@ export function BucketPage({
 	const address = bucketAddress(domain);
 	const endpoint = s3Endpoint(mine?.outputs ?? [], domain);
 
+	// The server decides whether the replaced keys still work, so the dialog reads a fresh answer.
+	const openRotate = () => {
+		void outputsQuery.refetch();
+		setModal("rotate");
+	};
+
 	const handleDelete = async () => {
 		try {
 			await del.mutateAsync({ resourceId: resource.id });
@@ -179,9 +185,7 @@ export function BucketPage({
 							<DropdownMenuItem
 								disabled={!canWrite || bucket === undefined}
 								title={canWrite ? undefined : NEEDS_WRITE}
-								onClick={() => {
-									setModal("rotate");
-								}}
+								onClick={openRotate}
 							>
 								<KeyRoundIcon className="text-fg3" />
 								Rotate keys
@@ -238,9 +242,7 @@ export function BucketPage({
 						nowMs={nowMs}
 						canWrite={canWrite}
 						canDelete={canDelete}
-						onRotate={() => {
-							setModal("rotate");
-						}}
+						onRotate={openRotate}
 						onDelete={() => {
 							setModal("delete");
 						}}
@@ -272,6 +274,8 @@ export function BucketPage({
 				<RotateKeysDialog
 					resource={resource}
 					environmentId={environmentId}
+					previousKeysExpireAtMs={maybeTsMs(mine?.previousKeysExpireAt)}
+					keysCheck={outputsQuery.isFetching ? "checking" : outputsQuery.isError ? "failed" : "done"}
 					open={modal === "rotate"}
 					onClose={() => {
 						setModal(null);

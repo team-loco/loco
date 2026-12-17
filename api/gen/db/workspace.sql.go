@@ -15,7 +15,7 @@ import (
 const countWorkspaceContents = `-- name: CountWorkspaceContents :many
 SELECT w.id,
        (SELECT COUNT(*) FROM resources r WHERE r.workspace_id = w.id)::int AS resource_count,
-       (SELECT COUNT(*) FROM environments e WHERE e.workspace_id = w.id)::int AS environment_count,
+       (SELECT COUNT(*) FROM environments e WHERE e.workspace_id = w.id AND e.kind = 'standard')::int AS environment_count,
        (SELECT COUNT(*) FROM webhooks wh WHERE wh.kind = 'workspace' AND wh.workspace_id = w.id)::int AS webhook_count,
        (SELECT COUNT(DISTINCT us.user_id) FROM user_scopes us
         WHERE us.entity_type = 'workspace' AND us.entity_id = w.id)::int AS member_count
@@ -266,35 +266,6 @@ func (q *Queries) ListWorkspaceMembersWithUserDetails(ctx context.Context, arg L
 			&i.Email,
 			&i.AvatarUrl,
 		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listWorkspaceResourcesForDeletion = `-- name: ListWorkspaceResourcesForDeletion :many
-SELECT id, name FROM resources WHERE workspace_id = $1 ORDER BY id FOR UPDATE
-`
-
-type ListWorkspaceResourcesForDeletionRow struct {
-	ID   uuid.UUID `json:"id"`
-	Name string    `json:"name"`
-}
-
-func (q *Queries) ListWorkspaceResourcesForDeletion(ctx context.Context, workspaceID uuid.UUID) ([]ListWorkspaceResourcesForDeletionRow, error) {
-	rows, err := q.db.Query(ctx, listWorkspaceResourcesForDeletion, workspaceID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListWorkspaceResourcesForDeletionRow
-	for rows.Next() {
-		var i ListWorkspaceResourcesForDeletionRow
-		if err := rows.Scan(&i.ID, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -575,6 +546,35 @@ func (q *Queries) LockWorkspaceForDeletion(ctx context.Context, id uuid.UUID) (L
 	var i LockWorkspaceForDeletionRow
 	err := row.Scan(&i.OrgID, &i.Name)
 	return i, err
+}
+
+const lockWorkspaceResources = `-- name: LockWorkspaceResources :many
+SELECT id, name FROM resources WHERE workspace_id = $1 ORDER BY id FOR UPDATE
+`
+
+type LockWorkspaceResourcesRow struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+}
+
+func (q *Queries) LockWorkspaceResources(ctx context.Context, workspaceID uuid.UUID) ([]LockWorkspaceResourcesRow, error) {
+	rows, err := q.db.Query(ctx, lockWorkspaceResources, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockWorkspaceResourcesRow
+	for rows.Next() {
+		var i LockWorkspaceResourcesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const removeWorkspace = `-- name: RemoveWorkspace :exec

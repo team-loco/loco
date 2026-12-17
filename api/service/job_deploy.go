@@ -242,6 +242,8 @@ func (s *DeploymentServer) deployJob(ctx context.Context, qtx *genDb.Queries, d 
 			CommitDirty:        input.commit.GetDirty(),
 			Trigger:            d.trigger,
 			SourceDeploymentID: sourceID(source),
+			IdempotencyKey:     d.idem.key,
+			RequestHash:        d.idem.hash,
 		},
 		job:      merged,
 		resolved: resolved,

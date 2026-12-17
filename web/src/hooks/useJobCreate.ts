@@ -60,6 +60,7 @@ export function useJobCreate(workspaceId: string, env: Environment) {
 					resourceId,
 					regions: form.regions,
 					environmentId: env.id,
+					idempotencyKey: crypto.randomUUID(),
 					spec: {
 						spec: {
 							case: "job",

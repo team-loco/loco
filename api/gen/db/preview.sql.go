@@ -63,7 +63,7 @@ const extendPreview = `-- name: ExtendPreview :one
 UPDATE preview_environments
 SET expires_at = GREATEST(expires_at, $2::timestamptz), updated_at = NOW()
 WHERE environment_id = $1
-RETURNING environment_id, workspace_id, base_environment_id, repository, git_ref, head_sha, pull_request, status, expires_at, created_at, updated_at
+RETURNING environment_id, workspace_id, base_environment_id, repository, git_ref, pull_request, expires_at, created_at, updated_at
 `
 
 type ExtendPreviewParams struct {
@@ -80,9 +80,7 @@ func (q *Queries) ExtendPreview(ctx context.Context, arg ExtendPreviewParams) (P
 		&i.BaseEnvironmentID,
 		&i.Repository,
 		&i.GitRef,
-		&i.HeadSha,
 		&i.PullRequest,
-		&i.Status,
 		&i.ExpiresAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -122,7 +120,7 @@ INSERT INTO preview_environments (
     environment_id, workspace_id, base_environment_id, repository, git_ref, pull_request, expires_at
 )
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING environment_id, workspace_id, base_environment_id, repository, git_ref, head_sha, pull_request, status, expires_at, created_at, updated_at
+RETURNING environment_id, workspace_id, base_environment_id, repository, git_ref, pull_request, expires_at, created_at, updated_at
 `
 
 type InsertPreviewParams struct {
@@ -152,9 +150,7 @@ func (q *Queries) InsertPreview(ctx context.Context, arg InsertPreviewParams) (P
 		&i.BaseEnvironmentID,
 		&i.Repository,
 		&i.GitRef,
-		&i.HeadSha,
 		&i.PullRequest,
-		&i.Status,
 		&i.ExpiresAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -163,7 +159,7 @@ func (q *Queries) InsertPreview(ctx context.Context, arg InsertPreviewParams) (P
 }
 
 const listWorkspacePreviews = `-- name: ListWorkspacePreviews :many
-SELECT p.environment_id, p.workspace_id, p.base_environment_id, p.repository, p.git_ref, p.head_sha, p.pull_request, p.status, p.expires_at, p.created_at, p.updated_at, e.slug, base.slug AS base_slug
+SELECT p.environment_id, p.workspace_id, p.base_environment_id, p.repository, p.git_ref, p.pull_request, p.expires_at, p.created_at, p.updated_at, e.slug, base.slug AS base_slug
 FROM preview_environments p
 JOIN environments e ON e.id = p.environment_id
 JOIN environments base ON base.id = p.base_environment_id
@@ -192,9 +188,7 @@ func (q *Queries) ListWorkspacePreviews(ctx context.Context, workspaceID uuid.UU
 			&i.PreviewEnvironment.BaseEnvironmentID,
 			&i.PreviewEnvironment.Repository,
 			&i.PreviewEnvironment.GitRef,
-			&i.PreviewEnvironment.HeadSha,
 			&i.PreviewEnvironment.PullRequest,
-			&i.PreviewEnvironment.Status,
 			&i.PreviewEnvironment.ExpiresAt,
 			&i.PreviewEnvironment.CreatedAt,
 			&i.PreviewEnvironment.UpdatedAt,
@@ -215,7 +209,7 @@ const refreshPreview = `-- name: RefreshPreview :one
 UPDATE preview_environments
 SET base_environment_id = $2, expires_at = $3, updated_at = NOW()
 WHERE environment_id = $1
-RETURNING environment_id, workspace_id, base_environment_id, repository, git_ref, head_sha, pull_request, status, expires_at, created_at, updated_at
+RETURNING environment_id, workspace_id, base_environment_id, repository, git_ref, pull_request, expires_at, created_at, updated_at
 `
 
 type RefreshPreviewParams struct {
@@ -233,9 +227,7 @@ func (q *Queries) RefreshPreview(ctx context.Context, arg RefreshPreviewParams) 
 		&i.BaseEnvironmentID,
 		&i.Repository,
 		&i.GitRef,
-		&i.HeadSha,
 		&i.PullRequest,
-		&i.Status,
 		&i.ExpiresAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,

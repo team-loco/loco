@@ -112,7 +112,8 @@ SELECT r.id, r.slug, r.type,
        dom.app_domain AS app_domain,
        b.bucket_name AS bucket_name,
        b.access_key_id AS bucket_access_key_id,
-       b.keys_created_at AS bucket_keys_created_at
+       b.keys_created_at AS bucket_keys_created_at,
+       b.previous_expires_at AS bucket_previous_keys_expire_at
 FROM resources r
 LEFT JOIN LATERAL (
     SELECT dd.spec, dd.secret_env FROM deployments dd
@@ -137,7 +138,8 @@ SELECT r.id, r.slug, r.type,
        dom.app_domain AS app_domain,
        b.bucket_name AS bucket_name,
        b.access_key_id AS bucket_access_key_id,
-       b.keys_created_at AS bucket_keys_created_at
+       b.keys_created_at AS bucket_keys_created_at,
+       b.previous_expires_at AS bucket_previous_keys_expire_at
 FROM resources r
 LEFT JOIN LATERAL (
     SELECT dd.spec, dd.secret_env FROM deployments dd

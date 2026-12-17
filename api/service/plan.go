@@ -190,7 +190,9 @@ func (s *PlanServer) loadPlan(
 		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidLocofile).WithCause(err)
 	}
 
-	environments, err := s.queries.ListWorkspaceEnvironments(ctx, env.WorkspaceID)
+	environments, err := s.queries.ListWorkspaceEnvironments(ctx, genDb.ListWorkspaceEnvironmentsParams{
+		WorkspaceID: env.WorkspaceID,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("list environments: %w", err)
 	}

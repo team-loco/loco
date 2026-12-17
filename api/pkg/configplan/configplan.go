@@ -156,7 +156,7 @@ func Compute(in Input) (Plan, error) {
 			plan.Operations = append(plan.Operations, Operation{
 				Kind:        KindCreate,
 				Service:     name,
-				Changes:     diff(nil, &desired),
+				Changes:     Diff(nil, &desired),
 				NeedsDeploy: desired.builds(),
 				Desired:     desired,
 				Type:        desired.Type(),
@@ -431,7 +431,7 @@ func Update(current Service, desired State) Operation {
 	return Operation{
 		Kind:        KindUpdate,
 		Service:     current.Name,
-		Changes:     withEnabled(current, diff(&current.State, &desired)),
+		Changes:     withEnabled(current, Diff(&current.State, &desired)),
 		Destructive: stopsRunningRegion(current, desired) || deletesSooner,
 		NeedsDeploy: needsBuild(current, desired),
 		Desired:     desired,
@@ -455,6 +455,10 @@ func ValidateState(name string, desired State, clusters []appdomain.Cluster, pre
 				break
 			}
 		}
+	}
+	// A service in no region serves no hostname, so stopping it never depends on the domain's clusters.
+	if len(desired.Regions) == 0 {
+		return errs
 	}
 	for _, domain := range desired.Domains {
 		if _, _, err := appdomain.Check(domain, clusters, targets, preview); err != nil {
