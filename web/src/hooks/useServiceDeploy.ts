@@ -1,10 +1,11 @@
+import { create, fromJson, toJson } from "@bufbuild/protobuf";
 import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { DefaultServiceConfig } from "@gen/loco/config/v1/config_pb";
 import { BuildService } from "@gen/loco/build/v1/build_pb";
-import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
+import { CreateDeploymentRequestSchema, DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { GitHubService } from "@gen/loco/github/v1/github_pb";
 import { DomainSource } from "@gen/loco/domain/v1/domain_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
@@ -13,6 +14,7 @@ import { DOMAIN_AVAILABILITY_KEY } from "@/hooks/useDomainAvailability";
 import { resolveDraftImage } from "@/hooks/useImageCheck";
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
 import { getErrorMessage, serverAnswered } from "@/lib/error-handler";
+import { configuredRegions, resourceConfiguration } from "@/lib/resource-regions";
 import { settleFailedDeploy, unconfirmedDeployText } from "@/lib/first-deploy";
 import {
 	BUILD_OUTPUT_TYPE,
@@ -86,12 +88,13 @@ function deploymentRequest(
 	form: NewResourceForm,
 	{ port, replicas, health }: Sizing,
 	build: { type: string; image?: string; buildId?: string },
+	idempotencyKey: string,
 ) {
 	return {
 		resourceId,
 		regions: form.regions,
 		environmentId: env.id,
-		idempotencyKey: crypto.randomUUID(),
+		idempotencyKey,
 		spec: {
 			spec: {
 				case: "service" as const,
@@ -109,6 +112,22 @@ function deploymentRequest(
 	};
 }
 
+function sameRegions(a: readonly string[], b: readonly string[]): boolean {
+	return a.length === b.length && a.every((region) => b.includes(region));
+}
+
+const GONE_TEXT = "The service from the earlier attempt no longer exists. Deploy again to create it.";
+
+function isNotFound(err: unknown): boolean {
+	return err instanceof ConnectError && err.code === Code.NotFound;
+}
+
+class StorageError extends Error {
+	constructor() {
+		super("Couldn't save the deploy request in this browser; free up site storage and retry");
+	}
+}
+
 const RESUMED_TEXT = "An earlier attempt created this service. Deploy again to finish it.";
 
 /**
@@ -121,7 +140,17 @@ export function useServiceDeploy(
 	{
 		resumed,
 		onProgress,
-	}: { resumed?: SourceProgress | undefined; onProgress?: ((progress: SourceProgress) => void) | undefined } = {},
+		readProgress,
+		lockName,
+	}: {
+		resumed?: SourceProgress | undefined;
+		/** Saves the progress; false when it could not be stored. */
+		onProgress?: ((progress: SourceProgress) => boolean) | undefined;
+		/** The attempts of one draft run one at a time, across tabs, under this name. */
+		lockName?: string | undefined;
+		/** The progress saved now; another tab on the same draft may have moved it since this one loaded. */
+		readProgress?: (() => SourceProgress | undefined) | undefined;
+	} = {},
 ) {
 	const transport = useTransport();
 	const queryClient = useQueryClient();
@@ -145,7 +174,9 @@ export function useServiceDeploy(
 				resourceRequest(workspaceId, env, form, size),
 			);
 			try {
-				await deployments.createDeployment(deploymentRequest(resourceId, env, form, size, { type: "image", image }));
+				await deployments.createDeployment(
+					deploymentRequest(resourceId, env, form, size, { type: "image", image }, crypto.randomUUID()),
+				);
 			} catch (err) {
 				const message = getErrorMessage(err, "Couldn't start the deployment");
 				const field = apiFieldError(err);
@@ -169,6 +200,24 @@ export function useServiceDeploy(
 		}
 	};
 
+	// Saves the form's regions when they differ from the ones the service stores in this environment. A
+	// save whose reply was lost shows as equal on the next attempt, so it is never repeated.
+	const saveRegions = async (resourceId: string, form: NewResourceForm, { replicas }: Sizing) => {
+		const resources = createClient(ResourceService, transport);
+		const { resource } = await resources.getResource({ key: { case: "resourceId", value: resourceId } });
+		const configuration = resource === undefined ? undefined : resourceConfiguration(resource, env.id);
+		if (resource === undefined || configuration === undefined) {
+			throw new Error(`The service has no configuration in ${env.name}`);
+		}
+		if (sameRegions(configuredRegions(resource, env.id), form.regions)) return;
+		await resources.updateResource({
+			resourceId,
+			environmentId: env.id,
+			revision: configuration.revision,
+			regions: { targets: Object.fromEntries(form.regions.map((r) => [r, { enabled: true, ...replicas }])) },
+		});
+	};
+
 	// A service from a repository is created, given its source, built and deployed in turn. Once it has a
 	// build nothing is deleted: a failure leaves the service, source and build logs, and a retry carries on.
 	const attemptSource = async (
@@ -182,7 +231,13 @@ export function useServiceDeploy(
 		// Each finished step is kept at once, so a reload after it carries on from there.
 		const record = () => {
 			setProgress({ ...done });
-			onProgress?.({ ...done });
+			return onProgress?.({ ...done }) !== false;
+		};
+		// The service of an earlier attempt was deleted meanwhile; the next attempt creates it again.
+		const gone = (cause: unknown) => {
+			Object.assign(done, EMPTY_PROGRESS);
+			record();
+			return new Error(GONE_TEXT, { cause });
 		};
 		try {
 			if (done.resourceId === undefined) {
@@ -201,13 +256,8 @@ export function useServiceDeploy(
 				try {
 					loaded = await github.getSource({ resourceId, environmentId: env.id });
 				} catch (err) {
-					if (!(err instanceof ConnectError) || err.code !== Code.NotFound) throw err;
-					// The service of an earlier attempt was deleted meanwhile; the next attempt creates it again.
-					Object.assign(done, EMPTY_PROGRESS);
-					record();
-					throw new Error("The service from the earlier attempt no longer exists. Deploy again to create it.", {
-						cause: err,
-					});
+					if (!isNotFound(err)) throw err;
+					throw gone(err);
 				}
 				await github.setSource({
 					resourceId,
@@ -220,27 +270,71 @@ export function useServiceDeploy(
 			}
 			if (done.buildId === undefined) {
 				step = "start the build";
-				const { build } = await createClient(BuildService, transport).createGitHubBuild({
-					resourceId,
-					environmentId: env.id,
-				});
+				let build;
+				try {
+					({ build } = await createClient(BuildService, transport).createGitHubBuild({
+						resourceId,
+						environmentId: env.id,
+					}));
+				} catch (err) {
+					throw isNotFound(err) ? gone(err) : err;
+				}
 				if (build === undefined) throw new Error("The API returned no build");
 				done.buildId = build.id;
 				record();
 			}
+			const deployments = createClient(DeploymentService, transport);
+			// A request an earlier attempt sent is settled first, resent as it was with its idempotency key, so
+			// a reply that was lost, defaults that changed or another tab never produce a second deployment.
 			step = "create the deployment";
-			await createClient(DeploymentService, transport).createDeployment(
-				deploymentRequest(resourceId, env, form, size, { type: BUILD_OUTPUT_TYPE, buildId: done.buildId }),
+			if (done.pending !== undefined && !done.deployed) {
+				try {
+					await deployments.createDeployment(fromJson(CreateDeploymentRequestSchema, done.pending));
+					done.deployed = true;
+				} catch (err) {
+					// Only a lost reply leaves it unknown whether the deployment exists; any answer means it does not.
+					if (!serverAnswered(err)) throw err;
+				}
+				done.pending = undefined;
+				record();
+			}
+			step = "save the regions";
+			try {
+				await saveRegions(resourceId, form, size);
+			} catch (err) {
+				throw isNotFound(err) ? gone(err) : err;
+			}
+			if (done.deployed) return { error: null, resourceId };
+			step = "create the deployment";
+			// Each request gets its own idempotency key. The server compares a key with the whole request, so a
+			// request is never rebuilt under a key: the regions the user changed between attempts, or defaults
+			// that changed since, would make it a different request.
+			const request = create(
+				CreateDeploymentRequestSchema,
+				deploymentRequest(
+					resourceId,
+					env,
+					form,
+					size,
+					{ type: BUILD_OUTPUT_TYPE, buildId: done.buildId },
+					crypto.randomUUID(),
+				),
 			);
+			done.pending = toJson(CreateDeploymentRequestSchema, request);
+			// Nothing is sent unless the request is kept: a retry has to resend it as it was.
+			if (!record()) throw new StorageError();
+			await deployments.createDeployment(request);
 			return { error: null, resourceId };
 		} catch (err) {
 			const reason = getErrorMessage(err, "Failed");
 			const unconfirmed =
 				step === "create the deployment" && !serverAnswered(err) ? ` ${unconfirmedDeployText("service")}` : "";
 			const message =
-				done.buildId === undefined
-					? `Couldn't ${step}: ${reason}${unconfirmed}`
-					: `The build started, but Loco couldn't ${step}: ${reason}${unconfirmed}`;
+				err instanceof StorageError
+					? err.message
+					: done.buildId === undefined
+						? `Couldn't ${step}: ${reason}${unconfirmed}`
+						: `The build started, but Loco couldn't ${step}: ${reason}${unconfirmed}`;
 			return {
 				error: { message, field: apiFieldError(err), atSource: step === "save the repository" },
 				resourceId: done.resourceId,
@@ -248,21 +342,29 @@ export function useServiceDeploy(
 		}
 	};
 
+	// A second tab on the same draft waits for the first attempt to finish, then reads what it saved.
+	const exclusive = async <T>(run: () => Promise<T>): Promise<T> =>
+		lockName === undefined ? await run() : await navigator.locks.request(lockName, run);
+
 	const deploy = async (form: NewResourceForm, defaults: DefaultServiceConfig) => {
 		setDeployError(null);
 		setIsPending(true);
-		setContinuing(progress.resourceId !== undefined);
-		const done = { ...progress };
-		const result =
-			form.source === undefined
-				? await attempt(form, defaults)
-				: await attemptSource(form, defaults, form.source, done);
-		setRetainedResourceId(result.resourceId);
-		if (form.source !== undefined) {
-			const next = result.error === null ? EMPTY_PROGRESS : done;
-			setProgress(next);
-			onProgress?.(next);
-		}
+		// The progress is saved before the lock is released, so the next tab reads this attempt's result.
+		const result = await exclusive(async () => {
+			const done = { ...(form.source === undefined ? progress : (readProgress?.() ?? progress)) };
+			setContinuing(done.resourceId !== undefined);
+			const finished =
+				form.source === undefined
+					? await attempt(form, defaults)
+					: await attemptSource(form, defaults, form.source, done);
+			setRetainedResourceId(finished.resourceId);
+			if (form.source !== undefined) {
+				const next = finished.error === null ? EMPTY_PROGRESS : done;
+				setProgress(next);
+				onProgress?.(next);
+			}
+			return finished;
+		});
 		setIsPending(false);
 		setDeployError(result.error);
 		void invalidateDeploys(queryClient, transport, workspaceId, result.resourceId);
