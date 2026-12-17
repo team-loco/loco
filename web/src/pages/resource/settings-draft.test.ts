@@ -308,12 +308,19 @@ describe("planSave", () => {
 
 describe("regionTargets", () => {
 	test("leaves the region map alone when the draft does not change it", () => {
-		expect(regionTargets(stored, {}, base)).toBeUndefined();
-		expect(regionTargets(stored, { image: IMAGE, cpu: "250m", scaling: { [EAST]: scaling(2) } }, base)).toBeUndefined();
+		expect(regionTargets(stored, {}, base, defaults)).toBeUndefined();
+		expect(
+			regionTargets(stored, { image: IMAGE, cpu: "250m", scaling: { [EAST]: scaling(2) } }, base, defaults),
+		).toBeUndefined();
 	});
 
 	test("adds a region with the first region's scaling and keeps the rest of the map", () => {
-		const targets = regionTargets({ [EAST]: stored[EAST], [WEST]: stored[WEST] }, { regions: { [SPARE]: true } }, base);
+		const targets = regionTargets(
+			{ [EAST]: stored[EAST], [WEST]: stored[WEST] },
+			{ regions: { [SPARE]: true } },
+			base,
+			defaults,
+		);
 		expect(targets?.[SPARE]).toEqual(target("250m", 2));
 		expect(targets?.[WEST]).toEqual(target("250m", 3));
 	});
@@ -321,31 +328,31 @@ describe("regionTargets", () => {
 	test("adds a region with the scaling the draft sets for every region", () => {
 		const all = { [EAST]: scaling(5), [WEST]: scaling(5) };
 		const running = { [EAST]: stored[EAST], [WEST]: stored[WEST] };
-		const targets = regionTargets(running, { regions: { [SPARE]: true }, scaling: all }, base);
+		const targets = regionTargets(running, { regions: { [SPARE]: true }, scaling: all }, base, defaults);
 		expect([targets?.[EAST]?.minReplicas, targets?.[WEST]?.minReplicas, targets?.[SPARE]?.minReplicas]).toEqual([
 			5, 5, 5,
 		]);
 	});
 
 	test("turns a region off without forgetting its sizing", () => {
-		const targets = regionTargets(stored, { regions: { [WEST]: false } }, base);
+		const targets = regionTargets(stored, { regions: { [WEST]: false } }, base, defaults);
 		expect(targets?.[WEST]).toEqual(target("250m", 3, false));
 		expect(targets?.[SPARE]).toEqual(stored[SPARE]);
 	});
 
 	test("turns a disabled region back on with its stored scaling and the current size", () => {
-		expect(regionTargets(stored, { regions: { [SPARE]: true } }, base)?.[SPARE]).toEqual(target("250m", 4));
+		expect(regionTargets(stored, { regions: { [SPARE]: true } }, base, defaults)?.[SPARE]).toEqual(target("250m", 4));
 	});
 
 	test("applies a size change in every enabled region", () => {
-		const targets = regionTargets(stored, { cpu: "1" }, base);
+		const targets = regionTargets(stored, { cpu: "1" }, base, defaults);
 		expect([targets?.[EAST]?.cpu, targets?.[WEST]?.cpu, targets?.[SPARE]?.cpu]).toEqual(["1", "1", "1"]);
 		expect(targets?.[SPARE]?.enabled).toBe(false);
 	});
 
 	test("sends enabled, changed and disabled autoscaling per region", () => {
 		for (const value of [scaling(1, 5, 60), scaling(2, 4, 80), scaling(3)]) {
-			const east = regionTargets(stored, { scaling: { [EAST]: value } }, base)?.[EAST];
+			const east = regionTargets(stored, { scaling: { [EAST]: value } }, base, defaults)?.[EAST];
 			expect([east?.minReplicas, east?.maxReplicas]).toEqual([value.replicas, value.maxReplicas]);
 			const autoscaled = value.maxReplicas !== value.replicas;
 			expect(east?.scalers?.enabled).toBe(autoscaled);
@@ -353,10 +360,25 @@ describe("regionTargets", () => {
 		}
 	});
 
+	test("with no region to copy, an added region takes the service defaults", () => {
+		const cleared = { [EAST]: create(RegionTargetSchema, { enabled: false }) };
+		const idle = baseline("shop", "shop", "", [region(EAST, undefined)], [], true, defaults, POLICY);
+		expect(regionTargets(cleared, { regions: { [WEST]: true } }, idle, defaults)?.[WEST]).toEqual(
+			create(RegionTargetSchema, {
+				enabled: true,
+				cpu: defaults.cpu,
+				memory: defaults.memory,
+				minReplicas: defaults.minReplicas,
+				maxReplicas: defaults.maxReplicas,
+				scalers: { enabled: false },
+			}),
+		);
+	});
+
 	test("before a deployment, an added region copies a saved region's size and scaling", () => {
 		const saved = { [EAST]: target("250m", 2) };
 		const idle = baseline("shop", "shop", "", [region(EAST, undefined)], [EAST], true, defaults, POLICY);
-		expect(regionTargets(saved, { regions: { [EAST]: false, [WEST]: true } }, idle)).toEqual({
+		expect(regionTargets(saved, { regions: { [EAST]: false, [WEST]: true } }, idle, defaults)).toEqual({
 			[EAST]: target("250m", 2, false),
 			[WEST]: target("250m", 2),
 		});
@@ -662,7 +684,7 @@ describe("validateDraft", () => {
 test("returning to fixed bounds discards an inactive CPU target edit", () => {
 	const draft = { scaling: { [EAST]: scaling(2, 2, defaults.cpuTarget + 1) } };
 	expect(changedCount(draft, base)).toBe(0);
-	expect(regionTargets(stored, draft, base)).toBeUndefined();
+	expect(regionTargets(stored, draft, base, defaults)).toBeUndefined();
 });
 
 test("settings baseline follows configured bounds while the HPA changes the live replica count", () => {

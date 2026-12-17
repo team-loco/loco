@@ -12,6 +12,7 @@ import {
 	updateResource,
 } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { GetResourceEnvResponse, Resource } from "@gen/loco/resource/v1/resource_pb";
+import type { DefaultServiceConfig } from "@gen/loco/config/v1/config_pb";
 
 import { resourceConfiguration } from "@/lib/resource-regions";
 import { getErrorMessage } from "@/lib/error-handler";
@@ -61,6 +62,8 @@ export interface SaveRequest {
 	regions: RegionView[];
 	/** What runs now; the resource updates and domains run only where it differs from the draft. */
 	base: Baseline;
+	/** The service defaults a region takes when nothing saved or running gives it a size. */
+	defaults: DefaultServiceConfig;
 	draft: SettingsDraft;
 	/** Validates the draft against the variables and plan this save uses. */
 	validate: (env: Record<string, string>, hasDeployments: boolean) => DraftErrors;
@@ -100,6 +103,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 		environmentId,
 		regions,
 		base,
+		defaults,
 		draft: raw,
 		validate,
 	}: SaveRequest): Promise<Record<string, string>> => {
@@ -192,7 +196,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 		}
 
 		const spec = configuration?.spec?.spec;
-		const targets = regionTargets(spec?.case === "service" ? spec.value.regions : {}, draft, base);
+		const targets = regionTargets(spec?.case === "service" ? spec.value.regions : {}, draft, base, defaults);
 		if (targets !== undefined) {
 			try {
 				if (configuration === undefined)

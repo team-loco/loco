@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"strings"
 	"testing"
@@ -55,10 +56,22 @@ func updateResourceRegions(
 	revision int64,
 ) error {
 	t.Helper()
+	return updateResourceRegionsWith(t, f, testServiceDefaults(), targets, revision)
+}
+
+// updateResourceRegionsWith saves the region targets through a server with the given defaults.
+func updateResourceRegionsWith(
+	t *testing.T,
+	f *deployFixture,
+	defaults servicedefaults.Defaults,
+	targets map[string]*resourcev1.RegionTarget,
+	revision int64,
+) error {
+	t.Helper()
 	server := NewResourceServer(
 		f.pool,
 		f.queries,
-		testServiceDefaults(),
+		defaults,
 		testClusterSilentAfter,
 		limits.Defaults(),
 		nil,
@@ -267,6 +280,14 @@ func TestUpdateResourceRegionsRefusesTheSameEditsBeforeAndAfterTheFirstDeploy(t 
 			code: connect.CodeFailedPrecondition, want: errRegionDoesNotExist.Error() + ": typo-region",
 		},
 		{
+			name: "disabled target with more minimum than maximum replicas",
+			edit: func(_ *testing.T, _ *deployFixture, targets targetMap) targetMap {
+				targets[otherRegion] = &resourcev1.RegionTarget{Enabled: false, MinReplicas: 5, MaxReplicas: 1}
+				return targets
+			},
+			code: connect.CodeFailedPrecondition, want: "replicas.max (1) must be >= replicas.min (5)",
+		},
+		{
 			name: "invalid cpu", edit: resize(func(r *resourcev1.RegionTarget) { r.Cpu = badCPU }),
 			code: connect.CodeInvalidArgument, want: servicedefaults.ErrInvalidCPU.Error(),
 		},
@@ -446,6 +467,93 @@ func TestUpdateResourceRegionsClearsEveryRegionWhileTheHostnameClusterIsOffline(
 	if active := f.activeDeployments(t, f.envID); len(active) != 0 {
 		t.Fatalf("live placements after clearing every region = %v", active)
 	}
+	if stored, _ := regionTargets(t, f); len(stored) != 0 {
+		t.Fatalf("stored regions after clearing every region = %v", stored)
+	}
+	if updates := resourceUpdates(t, f); len(updates) != 1 {
+		t.Fatalf("%d resource.updated records, want 1: %v", len(updates), updates)
+	}
+}
+
+func TestUpdateResourceRegionsChecksAgainstTheNewestDeploymentsPlatform(t *testing.T) {
+	t.Parallel()
+	f := prepareRegionSave(t, false)
+	if _, err := deployService(t, f, imageService()); err != nil {
+		t.Fatal(err)
+	}
+	f.reportStatus(t, &agentv1.PlacementStatus{Stopped: deployTimedOut()})
+	defaults := testServiceDefaults()
+	defaults.TargetPlatform = workloadplatform.ARM64
+	targets, revision := regionTargets(t, f)
+	if err := updateResourceRegionsWith(t, f, defaults, moveRegion(targets, otherRegion), revision); err != nil {
+		t.Fatalf("saving regions of a %s service whose only deploy failed: %v", testPlatform, err)
+	}
+	if stored, _ := regionTargets(t, f); len(stored) != 1 || stored[otherRegion] == nil {
+		t.Fatalf("stored regions = %v, want only %s", stored, otherRegion)
+	}
+}
+
+// failPlacement reports the cluster's placement of the resource as stopped by its deploy timeout.
+func (f *deployFixture) failPlacement(t *testing.T, clusterID uuid.UUID) {
+	t.Helper()
+	placement := f.placement(t, clusterID)
+	f.agentServer().recordStatus(t.Context(), clusterID, 0, &agentv1.PlacementStatus{
+		PlacementId: placement.ID.String(), ObservedRevision: placement.DesiredRevision, Stopped: deployTimedOut(),
+	})
+}
+
+func TestUpdateResourceRegionsAddsARegionBesideAFailedOne(t *testing.T) {
+	t.Parallel()
+	const thirdRegion = "us-tx-1"
+	f := prepareRegionUpdate(t)
+	targets, revision := regionTargets(t, f)
+	targets[otherRegion] = proto.CloneOf(targets[testRegion])
+	if err := updateResourceRegions(t, f, targets, revision); err != nil {
+		t.Fatal(err)
+	}
+	f.failPlacement(t, f.otherCluster)
+	failed := f.placement(t, f.otherCluster)
+	running := f.placement(t, f.clusterID)
+	dbtest.SeedRegion(t, f.pool, thirdRegion)
+	insert := `
+INSERT INTO clusters(platforms, name, region, provider, is_active, is_default)
+VALUES(ARRAY['linux/amd64'], 'c3', $1, 'kind', true, false) RETURNING id`
+	var third uuid.UUID
+	if err := f.pool.QueryRow(t.Context(), insert, thirdRegion).Scan(&third); err != nil {
+		t.Fatal(err)
+	}
+	setHeartbeats(t, f.pool, time.Now(), clusterHealthHealthy, third)
+
+	targets, revision = regionTargets(t, f)
+	targets[thirdRegion] = proto.CloneOf(targets[testRegion])
+	if err := updateResourceRegions(t, f, targets, revision); err != nil {
+		t.Fatal(err)
+	}
+	byRegion := map[string]liveDeployment{}
+	for _, live := range f.activeDeployments(t, f.envID) {
+		byRegion[live.Region] = live
+	}
+	if b := byRegion[otherRegion]; b.ID != *failed.DeploymentID || b.PlacementStatus != genDb.PlacementStatusFailed {
+		t.Fatalf("%s = %s %s, want the failed deployment %s left as it is",
+			otherRegion, b.ID, b.PlacementStatus, *failed.DeploymentID)
+	}
+	if a := byRegion[testRegion]; a.ID != *running.DeploymentID {
+		t.Fatalf("%s = %s, want the running deployment %s", testRegion, a.ID, *running.DeploymentID)
+	}
+	c, added := byRegion[thirdRegion]
+	if !added || c.ClusterID != third {
+		t.Fatalf("live placements = %v, want one in %s", byRegion, thirdRegion)
+	}
+	image := func(d liveDeployment) string {
+		spec, err := currentServiceSpec(d.Deployment, genDb.ResourceTypeService)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return spec.GetBuild().GetImage()
+	}
+	if image(c) != image(byRegion[testRegion]) {
+		t.Fatalf("%s runs %s, want the running image %s", thirdRegion, image(c), image(byRegion[testRegion]))
+	}
 }
 
 func TestUpdateResourceRegionsIgnoresDeploymentsInOtherEnvironments(t *testing.T) {
@@ -508,44 +616,71 @@ func resourceUpdates(t *testing.T, f *deployFixture) []map[string]audit.Change {
 
 func TestUpdateResourceRegionsRecordsOneUpdateFromTheStoredRegions(t *testing.T) {
 	t.Parallel()
-	cpu := func(region string) string { return "regions." + region + ".cpu" }
+	type targetMap = map[string]*resourcev1.RegionTarget
+	field := func(region, name string) string { return "regions." + region + "." + name }
+	stored := map[string]string{
+		pathEnabled: "true", regionFieldCPU: testRegionCPU, "memory": "64Mi", "replicas.min": "1", "replicas.max": "1",
+	}
+	changes := func(region string, removed bool) map[string]audit.Change {
+		all := map[string]audit.Change{}
+		for name, value := range stored {
+			change := audit.Change{Before: "", After: value}
+			if removed {
+				change = audit.Change{Before: value, After: ""}
+			}
+			all[field(region, name)] = change
+		}
+		return all
+	}
+	moved := changes(testRegion, true)
+	maps.Copy(moved, changes(otherRegion, false))
 	for _, test := range []struct {
 		name     string
 		deployed bool
-		edit     func(targets map[string]*resourcev1.RegionTarget) map[string]*resourcev1.RegionTarget
-		want     map[string]audit.Change
+		// prepare saves targets before the edit under test.
+		prepare func(targets targetMap) targetMap
+		edit    func(targets targetMap) targetMap
+		want    map[string]audit.Change
 	}{
 		{
 			name: "move before the first deploy",
-			edit: func(targets map[string]*resourcev1.RegionTarget) map[string]*resourcev1.RegionTarget {
-				return moveRegion(targets, otherRegion)
-			},
-			want: map[string]audit.Change{
-				cpu(testRegion): {Before: testRegionCPU, After: ""}, cpu(otherRegion): {Before: "", After: testRegionCPU},
-			},
+			edit: func(targets targetMap) targetMap { return moveRegion(targets, otherRegion) },
+			want: moved,
 		},
 		{
 			name: "move while running", deployed: true,
-			edit: func(targets map[string]*resourcev1.RegionTarget) map[string]*resourcev1.RegionTarget {
-				return moveRegion(targets, otherRegion)
-			},
-			want: map[string]audit.Change{
-				cpu(testRegion): {Before: testRegionCPU, After: ""}, cpu(otherRegion): {Before: "", After: testRegionCPU},
-			},
+			edit: func(targets targetMap) targetMap { return moveRegion(targets, otherRegion) },
+			want: moved,
 		},
 		{
 			name: "clear while running", deployed: true,
-			edit: func(map[string]*resourcev1.RegionTarget) map[string]*resourcev1.RegionTarget {
-				return map[string]*resourcev1.RegionTarget{}
+			edit: func(targetMap) targetMap { return targetMap{} },
+			want: changes(testRegion, true),
+		},
+		{
+			name: "resize a disabled target",
+			prepare: func(targets targetMap) targetMap {
+				targets[otherRegion] = &resourcev1.RegionTarget{Enabled: false, Cpu: testRegionCPU}
+				return targets
 			},
-			want: map[string]audit.Change{cpu(testRegion): {Before: testRegionCPU, After: ""}},
+			edit: func(targets targetMap) targetMap {
+				targets[otherRegion].Cpu = biggerCPU
+				return targets
+			},
+			want: map[string]audit.Change{field(otherRegion, regionFieldCPU): {Before: testRegionCPU, After: biggerCPU}},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			f := prepareRegionSave(t, test.deployed)
-			before := len(resourceUpdates(t, f))
 			targets, revision := regionTargets(t, f)
+			if test.prepare != nil {
+				if err := updateResourceRegions(t, f, test.prepare(targets), revision); err != nil {
+					t.Fatal(err)
+				}
+				targets, revision = regionTargets(t, f)
+			}
+			before := len(resourceUpdates(t, f))
 			if err := updateResourceRegions(t, f, test.edit(targets), revision); err != nil {
 				t.Fatal(err)
 			}
@@ -553,13 +688,8 @@ func TestUpdateResourceRegionsRecordsOneUpdateFromTheStoredRegions(t *testing.T)
 			if len(records) != 1 {
 				t.Fatalf("%d resource.updated records, want 1: %v", len(records), records)
 			}
-			for path, want := range test.want {
-				if got := records[0][path]; got != want {
-					t.Fatalf("change %s = %v, want %v (all: %v)", path, got, want, records[0])
-				}
-			}
-			if _, enabled := records[0][pathEnabled]; enabled {
-				t.Fatalf("changes = %v, want no enabled change", records[0])
+			if !reflect.DeepEqual(records[0], test.want) {
+				t.Fatalf("changes = %v, want %v", records[0], test.want)
 			}
 		})
 	}

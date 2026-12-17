@@ -597,11 +597,24 @@ export function regionChanges(draft: SettingsDraft, base: Baseline): { rolling: 
 	};
 }
 
+function defaultTarget(defaults: DefaultServiceConfig): RegionTarget {
+	return create(RegionTargetSchema, {
+		cpu: defaults.cpu,
+		memory: defaults.memory,
+		...scalingSpec({
+			replicas: defaults.minReplicas,
+			maxReplicas: defaults.maxReplicas,
+			cpuTarget: defaults.cpuTarget,
+		}),
+	});
+}
+
 // regionTargets is the full region map to store, or undefined when the draft leaves it alone.
 export function regionTargets(
 	stored: Record<string, RegionTarget>,
 	draft: SettingsDraft,
 	base: Baseline,
+	defaults: DefaultServiceConfig,
 ): Record<string, RegionTarget> | undefined {
 	if (!regionMapChanged(draft, base)) return undefined;
 	const want = resolved(draft, base);
@@ -614,9 +627,11 @@ export function regionTargets(
 			if (kept !== undefined) targets[name] = create(RegionTargetSchema, { ...kept, enabled: false });
 			continue;
 		}
-		// Before a deployment there is no size or scaling to edit; a region keeps or copies a saved one.
+		// With nothing running there is no size or scaling to edit: a region keeps its own, copies an
+		// enabled one, or takes the service defaults.
 		if (fallback === undefined) {
-			targets[name] = create(RegionTargetSchema, { ...(kept ?? saved ?? create(RegionTargetSchema)), enabled: true });
+			const source = [kept, saved].find((target) => target?.cpu) ?? defaultTarget(defaults);
+			targets[name] = create(RegionTargetSchema, { ...source, enabled: true });
 			continue;
 		}
 		const scaling =

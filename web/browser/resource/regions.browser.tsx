@@ -4,7 +4,7 @@ import { RegionAvailability, RegionTargetSchema, ResourceService } from "@gen/lo
 import { expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { openGroup } from "../fixture";
-import { renderResource, settingsFixture, EAST, WEST } from "../settings/settings-fixture";
+import { renderResource, settingsFixture, DEFAULTS, EAST, WEST } from "../settings/settings-fixture";
 
 function regionsFixture() {
 	const fixture = settingsFixture({ publicAccess: true });
@@ -118,4 +118,31 @@ test("a region save without the environment's settings says so and sends nothing
 		.element(page.getByText("Public Shop has no settings in this environment", { exact: false }).first())
 		.toBeVisible();
 	expect(fixture.api.requests(ResourceService, "updateResource")).toHaveLength(0);
+});
+
+test("after every region is cleared, a region turned on takes the service defaults", async () => {
+	const fixture = neverDeployedFixture();
+	const [configuration] = fixture.state.resource.environments;
+	if (configuration?.spec?.spec.case !== "service") throw new Error("the fixture configures a service");
+	configuration.spec.spec.value.regions = {
+		[WEST]: create(RegionTargetSchema, {
+			enabled: false,
+			cpu: "250m",
+			memory: "256Mi",
+			minReplicas: 2,
+			maxReplicas: 2,
+		}),
+	};
+	await renderResource(fixture, { group: "compute" });
+	await toggle(EAST).click();
+	await page.getByRole("button", { name: "Save & redeploy", exact: true }).click();
+	await expect.poll(() => fixture.api.requests(ResourceService, "updateResource")).toHaveLength(1);
+	const east = fixture.api.requests(ResourceService, "updateResource")[0]?.regions?.targets[EAST];
+	expect([east?.enabled, east?.cpu, east?.memory, east?.minReplicas, east?.maxReplicas]).toEqual([
+		true,
+		DEFAULTS.cpu,
+		DEFAULTS.memory,
+		DEFAULTS.minReplicas,
+		DEFAULTS.maxReplicas,
+	]);
 });
