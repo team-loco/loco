@@ -513,6 +513,19 @@ func TestUpdateResourceRegionsChecksAgainstTheNewestDeploymentAfterClearingEvery
 	}
 }
 
+func TestUpdateResourceRegionsFillsTheDefaultsOfATargetWithoutASize(t *testing.T) {
+	t.Parallel()
+	f := prepareRegionSave(t, false)
+	seedDeployment(t, f, `{"routing":{"port":8080},"regions":{"us-ca-1":{"enabled":true}}}`)
+	_, revision := regionTargets(t, f)
+	unsized := map[string]*resourcev1.RegionTarget{
+		testRegion: {Enabled: true}, otherRegion: {Enabled: true},
+	}
+	if err := updateResourceRegions(t, f, unsized, revision); err != nil {
+		t.Fatalf("saving targets that leave their size to the defaults: %v", err)
+	}
+}
+
 // failPlacement reports the cluster's placement of the resource as stopped by its deploy timeout.
 func (f *deployFixture) failPlacement(t *testing.T, clusterID uuid.UUID) {
 	t.Helper()

@@ -246,11 +246,7 @@ func (s *ResourceServer) disabledTargetProblems(
 	if !exists {
 		problems = append(problems, fmt.Errorf("%w: %s", errRegionDoesNotExist, region))
 	}
-	size := s.defaults.Fill(target, nil)
-	if sizeErr := configplan.ValidateSize(configplan.Region{
-		CPU: size.CPU, Memory: size.Memory, MinReplicas: size.MinReplicas, MaxReplicas: size.MaxReplicas,
-		Autoscaling: liveAutoscaling(size.Scalers),
-	}); sizeErr != nil {
+	if sizeErr := configplan.ValidateSize(filledRegion(s.defaults.Fill(target, nil))); sizeErr != nil {
 		problems = append(problems, sizeErr)
 	}
 	return problems, nil
@@ -370,13 +366,15 @@ func (s *ResourceServer) desiredRegions(
 		if !target.GetEnabled() {
 			continue
 		}
-		regions[name] = configplan.Region{
-			CPU:         target.GetCpu(),
-			Memory:      target.GetMemory(),
-			MinReplicas: target.GetMinReplicas(),
-			MaxReplicas: target.GetMaxReplicas(),
-			Autoscaling: liveAutoscaling(target.GetScalers()),
-		}
+		regions[name] = filledRegion(size)
 	}
 	return regions, nil
+}
+
+// filledRegion is a region target as a deployment would run it, with the defaults filled in.
+func filledRegion(size servicedefaults.Resources) configplan.Region {
+	return configplan.Region{
+		CPU: size.CPU, Memory: size.Memory, MinReplicas: size.MinReplicas, MaxReplicas: size.MaxReplicas,
+		Autoscaling: liveAutoscaling(size.Scalers),
+	}
 }
