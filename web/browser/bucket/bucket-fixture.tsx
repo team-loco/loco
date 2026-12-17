@@ -16,17 +16,24 @@ export const NAME = "uploads-3fa1";
 export const ADDRESS = `https://${NAME}.s3.${REGION}.apps.example.test`;
 export const ENDPOINT = `https://s3.${REGION}.apps.example.test`;
 
+function maybeTimestamp(ms: number | undefined) {
+	return ms === undefined ? undefined : timestampFromMs(ms);
+}
+
 /** A bucket named Uploads with one expiry rule, and the fake API a bucket page reads and writes. */
 export function bucketFixture({
 	scope = Scope.ADMIN,
 	maxSizeBytes,
 	stored = { sizeBytes: 3 * 2 ** 30, objects: 1200 },
+	previousKeysExpireMs,
 }: {
 	scope?: Scope;
 	/** The bucket's own size limit. */
 	maxSizeBytes?: bigint;
 	/** What its usage gauges read; none means no usage yet. */
 	stored?: { sizeBytes: number; objects: number } | null;
+	/** When the pair the last rotation replaced stops working; none means no rotation yet. */
+	previousKeysExpireMs?: number;
 } = {}) {
 	const fixture = resourceFixture([REGION]);
 	const { api, state } = fixture;
@@ -65,7 +72,10 @@ export function bucketFixture({
 			},
 		],
 	});
-	const keys = { createdMs: Date.now() - 3 * 86_400_000 };
+	const keys = { createdMs: Date.now() - 3 * 86_400_000, previousExpireMs: previousKeysExpireMs };
+	// As the API does: the previous pair's expiry only while that pair still works.
+	const workingPreviousExpiry = () =>
+		keys.previousExpireMs !== undefined && keys.previousExpireMs > Date.now() ? keys.previousExpireMs : undefined;
 	const outputs = [
 		{ key: "S3_ENDPOINT", value: ENDPOINT, builtIn: true },
 		{ key: "S3_REGION", value: REGION, builtIn: true },
@@ -87,6 +97,7 @@ export function bucketFixture({
 						resourceSlug: "uploads",
 						outputs,
 						keysCreatedAt: timestampFromMs(keys.createdMs),
+						previousKeysExpireAt: maybeTimestamp(workingPreviousExpiry()),
 					},
 				],
 			};
@@ -116,8 +127,13 @@ export function bucketFixture({
 			}
 			return { resourceId: request.resourceId };
 		},
-		rotateBucketKeys: () => {
+		// As the API does: a bucket keeps one previous pair, so a rotation inside its grace must revoke the old keys.
+		rotateBucketKeys: (request) => {
+			const inGrace = workingPreviousExpiry() !== undefined;
+			if (inGrace && !request.revokePrevious)
+				throw new ConnectError("the keys the last rotation replaced still work", Code.FailedPrecondition);
 			keys.createdMs = Date.now();
+			keys.previousExpireMs = request.revokePrevious ? undefined : keys.createdMs + 86_400_000;
 			return {};
 		},
 		revealBucketKeys: () => ({ accessKeyId: KEY_ID, secretAccessKey: "s3cr3t-value" }),

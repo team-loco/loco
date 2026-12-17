@@ -122,8 +122,10 @@ service ResourceService {
 
   // Bucket operations
   // RotateBucketKeys makes a new pair of application keys for a bucket in one environment. The
-  // previous pair keeps working until it expires; resources that refer to the keys get the new
-  // pair on their next deploy.
+  // replaced pair keeps working for 24 hours, or stops at once with revoke_previous; resources
+  // that refer to the keys get the new pair on their next deploy. A bucket keeps one replaced
+  // pair, so while it still works a rotation without revoke_previous fails with
+  // FailedPrecondition.
   rpc RotateBucketKeys(RotateBucketKeysRequest) returns (RotateBucketKeysResponse);
   // RevealBucketKeys returns a bucket's current application keys in one environment, the pair
   // S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY hold. Each call is audited.
@@ -1011,6 +1013,10 @@ message JobPause {
 message RotateBucketKeysRequest {
   string resource_id = 1 [(buf.validate.field).string.uuid = true];
   string environment_id = 2 [(buf.validate.field).string.uuid = true];
+  // revoke_previous stops the keys this rotation replaces at once, and any pair an earlier
+  // rotation replaced, instead of keeping the replaced keys working for 24 hours. Without it, a
+  // rotation while an earlier replaced pair still works fails with FailedPrecondition.
+  bool revoke_previous = 3;
 }
 
 message RotateBucketKeysResponse {}

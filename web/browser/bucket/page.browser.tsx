@@ -143,7 +143,50 @@ test("rotating keys asks first and then calls the API", async () => {
 	expect(fixture.api.requests(ResourceService, "rotateBucketKeys")[0]).toMatchObject({
 		resourceId: "res-1",
 		environmentId: "env-1",
+		revokePrevious: false,
 	});
+});
+
+test("rotating keeps the old keys for 24 hours unless they are revoked now", async () => {
+	const fixture = bucketFixture();
+	await renderBucket(fixture);
+	await more().click();
+	await page.getByRole("menuitem", { name: "Rotate keys", exact: true }).click();
+	await expect
+		.element(page.getByText("The keys this replaces stop working after 24 hours", { exact: false }))
+		.toBeVisible();
+	await page.getByRole("checkbox", { name: "Revoke the old keys now" }).click();
+	await expect.element(page.getByText("The keys in use now stop working immediately", { exact: false })).toBeVisible();
+	await page.getByRole("button", { name: "Rotate keys", exact: true }).click();
+	await expect.poll(() => fixture.api.requests(ResourceService, "rotateBucketKeys")).toHaveLength(1);
+	expect(fixture.api.requests(ResourceService, "rotateBucketKeys")[0]!.revokePrevious).toBe(true);
+	await expect.element(page.getByText("Rotated keys. The old keys stopped working;", { exact: false })).toBeVisible();
+});
+
+test("rotating while the replaced keys still work needs the old keys revoked now", async () => {
+	const fixture = bucketFixture({ previousKeysExpireMs: Date.now() + 3_600_000 });
+	await renderBucket(fixture);
+	await more().click();
+	await page.getByRole("menuitem", { name: "Rotate keys", exact: true }).click();
+	await expect
+		.element(page.getByText("The keys the last rotation replaced still work until", { exact: false }))
+		.toBeVisible();
+	const confirm = page.getByRole("button", { name: "Rotate keys", exact: true });
+	await expect.element(confirm).toBeDisabled();
+	await page.getByRole("checkbox", { name: "Revoke the old keys now" }).click();
+	await confirm.click();
+	await expect.poll(() => fixture.api.requests(ResourceService, "rotateBucketKeys")).toHaveLength(1);
+	expect(fixture.api.requests(ResourceService, "rotateBucketKeys")[0]!.revokePrevious).toBe(true);
+});
+
+test("a replaced pair whose 24 hours have passed brings no warning", async () => {
+	await renderBucket(bucketFixture({ previousKeysExpireMs: Date.now() - 60_000 }));
+	await more().click();
+	await page.getByRole("menuitem", { name: "Rotate keys", exact: true }).click();
+	await expect.element(page.getByRole("button", { name: "Rotate keys", exact: true })).toBeVisible();
+	await expect
+		.element(page.getByText("The keys the last rotation replaced still work until", { exact: false }))
+		.not.toBeInTheDocument();
 });
 
 test("deleting needs the typed name", async () => {

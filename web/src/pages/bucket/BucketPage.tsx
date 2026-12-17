@@ -272,6 +272,7 @@ export function BucketPage({
 				<RotateKeysDialog
 					resource={resource}
 					environmentId={environmentId}
+					previousKeysExpireAtMs={maybeTsMs(mine?.previousKeysExpireAt)}
 					open={modal === "rotate"}
 					onClose={() => {
 						setModal(null);

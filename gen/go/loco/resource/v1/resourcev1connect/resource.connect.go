@@ -353,8 +353,10 @@ type ResourceServiceClient interface {
 	QueryJobActivity(context.Context, *v1.QueryJobActivityRequest) (*v1.QueryJobActivityResponse, error)
 	// Bucket operations
 	// RotateBucketKeys makes a new pair of application keys for a bucket in one environment. The
-	// previous pair keeps working until it expires; resources that refer to the keys get the new
-	// pair on their next deploy.
+	// replaced pair keeps working for 24 hours, or stops at once with revoke_previous; resources
+	// that refer to the keys get the new pair on their next deploy. A bucket keeps one replaced
+	// pair, so while it still works a rotation without revoke_previous fails with
+	// FailedPrecondition.
 	RotateBucketKeys(context.Context, *v1.RotateBucketKeysRequest) (*v1.RotateBucketKeysResponse, error)
 	// RevealBucketKeys returns a bucket's current application keys in one environment, the pair
 	// S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY hold. Each call is audited.
@@ -440,8 +442,10 @@ type ResourceServiceHandler interface {
 	QueryJobActivity(context.Context, *v1.QueryJobActivityRequest) (*v1.QueryJobActivityResponse, error)
 	// Bucket operations
 	// RotateBucketKeys makes a new pair of application keys for a bucket in one environment. The
-	// previous pair keeps working until it expires; resources that refer to the keys get the new
-	// pair on their next deploy.
+	// replaced pair keeps working for 24 hours, or stops at once with revoke_previous; resources
+	// that refer to the keys get the new pair on their next deploy. A bucket keeps one replaced
+	// pair, so while it still works a rotation without revoke_previous fails with
+	// FailedPrecondition.
 	RotateBucketKeys(context.Context, *v1.RotateBucketKeysRequest) (*v1.RotateBucketKeysResponse, error)
 	// RevealBucketKeys returns a bucket's current application keys in one environment, the pair
 	// S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY hold. Each call is audited.
