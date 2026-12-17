@@ -282,6 +282,21 @@ func (q *Queries) ListWorkspacePreviews(ctx context.Context, workspaceID uuid.UU
 	return items, nil
 }
 
+const lockPullRequestPreviews = `-- name: LockPullRequestPreviews :exec
+SELECT pg_advisory_lock($1::int, hashtext($2::text))
+`
+
+type LockPullRequestPreviewsParams struct {
+	Class int32  `json:"class"`
+	Key   string `json:"key"`
+}
+
+// Held for the session: a pull request's preview update spans transactions and GitHub calls.
+func (q *Queries) LockPullRequestPreviews(ctx context.Context, arg LockPullRequestPreviewsParams) error {
+	_, err := q.db.Exec(ctx, lockPullRequestPreviews, arg.Class, arg.Key)
+	return err
+}
+
 const refreshPreview = `-- name: RefreshPreview :one
 UPDATE preview_environments
 SET base_environment_id = $2, expires_at = $3, updated_at = NOW()

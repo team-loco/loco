@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"strings"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/team-loco/loco/api/audit"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/advisorylock"
 	"github.com/team-loco/loco/api/pkg/githubapp"
 	"github.com/team-loco/loco/api/purge"
 	"github.com/team-loco/loco/api/reqctx"
@@ -88,7 +90,31 @@ func NewPullRequestPreviewWorker(
 }
 
 func (w *PullRequestPreviewWorker) Work(ctx context.Context, job *river.Job[PullRequestPreviewArgs]) error {
-	args := job.Args
+	// One update of a pull request's previews runs at a time on every replica, and each reads the
+	// pull request only once it holds the lock, so an update that read an older state cannot
+	// finish after one that read a newer state.
+	pooled, err := w.db.Acquire(ctx)
+	if err != nil {
+		return fmt.Errorf("acquire a connection: %w", err)
+	}
+	// Ending the session releases the lock however the update ends.
+	conn := pooled.Hijack()
+	defer func() {
+		if closeErr := conn.Close(context.WithoutCancel(ctx)); closeErr != nil {
+			slog.WarnContext(ctx, "close the pull request preview lock's connection", "error", closeErr)
+		}
+	}()
+	if err = genDb.New(conn).LockPullRequestPreviews(ctx, genDb.LockPullRequestPreviewsParams{
+		Class: advisorylock.PullRequestPreview,
+		Key:   strings.ToLower(job.Args.Repository) + "#" + strconv.Itoa(int(job.Args.PullRequest)),
+	}); err != nil {
+		return fmt.Errorf("lock the pull request's previews: %w", err)
+	}
+	return w.reconcile(ctx, job.Args)
+}
+
+// reconcile brings the pull request's previews in step with the pull request as GitHub has it now.
+func (w *PullRequestPreviewWorker) reconcile(ctx context.Context, args PullRequestPreviewArgs) error {
 	pr, err := w.github.PullRequest(ctx, args.InstallationID, args.Repository, args.PullRequest)
 	if err != nil {
 		return gitHubJobError(err)
@@ -116,6 +142,10 @@ func (w *PullRequestPreviewWorker) Work(ctx context.Context, job *river.Job[Pull
 	}
 	for _, workspaceID := range workspaces {
 		err = w.deploy(ctx, workspaceID, settings, file, args, pr)
+		if errors.Is(err, errRevisionMoved) || errors.Is(err, errImagesMoved) {
+			// Something else changed the preview between the plan and the apply: River retries.
+			return err
+		}
 		if refusal, refused := pushRefusal(err); refused {
 			// The pull request's next event tries again; the other workspaces go on.
 			slog.InfoContext(ctx, "pull request preview refused", "workspaceId", workspaceID,
@@ -251,12 +281,15 @@ func (w *PullRequestPreviewWorker) tearDown(ctx context.Context, args PullReques
 	return nil
 }
 
-// pullRequestPrincipal is who a pull request's preview deploys as: the system, reading and
-// writing the workspace, which covers making the preview, planning its file and applying it.
+// pullRequestPrincipal is who a pull request's preview deploys as: the system, with every scope
+// of the workspace, which covers making the preview and planning and applying its file. Admin
+// covers the deletes of a commit that drops a service; in a preview a delete only removes the
+// service from the preview, or deletes a resource only the preview runs.
 func pullRequestPrincipal(workspaceID uuid.UUID) reqctx.Principal {
 	return reqctx.Principal{Scopes: []genDb.EntityScope{
 		{EntityType: genDb.EntityTypeWorkspace, EntityID: workspaceID, Scope: genDb.ScopeRead},
 		{EntityType: genDb.EntityTypeWorkspace, EntityID: workspaceID, Scope: genDb.ScopeWrite},
+		{EntityType: genDb.EntityTypeWorkspace, EntityID: workspaceID, Scope: genDb.ScopeAdmin},
 	}}
 }
 

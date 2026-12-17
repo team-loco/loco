@@ -53,3 +53,7 @@ WHERE s.installation_id = sqlc.arg(installation_id)
   AND e.kind = 'standard'
   AND e.slug = sqlc.arg(base)
 ORDER BY e.workspace_id;
+
+-- name: LockPullRequestPreviews :exec
+-- Held for the session: a pull request's preview update spans transactions and GitHub calls.
+SELECT pg_advisory_lock(sqlc.arg(class)::int, hashtext(sqlc.arg(key)::text));

@@ -460,6 +460,8 @@ type Querier interface {
 	LockOrgResources(ctx context.Context, orgID uuid.UUID) error
 	LockOrgWorkspacesForDeletion(ctx context.Context, orgID uuid.UUID) error
 	LockPlacementResource(ctx context.Context, arg LockPlacementResourceParams) (uuid.UUID, error)
+	// Held for the session: a pull request's preview update spans transactions and GitHub calls.
+	LockPullRequestPreviews(ctx context.Context, arg LockPullRequestPreviewsParams) error
 	LockResourceDigests(ctx context.Context, arg LockResourceDigestsParams) error
 	LockResourceDomain(ctx context.Context, id uuid.UUID) (ResourceDomain, error)
 	LockResourceEnvironments(ctx context.Context, id uuid.UUID) error

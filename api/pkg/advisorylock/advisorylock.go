@@ -8,3 +8,6 @@ const DeniedAudit int32 = 0x6c6f0002
 
 // ClusterCapacity is the lock class that orders the deploys admitting replicas to one cluster's free room.
 const ClusterCapacity int32 = 0x6c6f0003
+
+// PullRequestPreview is the lock class that orders the updates of one pull request's previews.
+const PullRequestPreview int32 = 0x6c6f0004

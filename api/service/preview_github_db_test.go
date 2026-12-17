@@ -1,10 +1,17 @@
 package service
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
@@ -12,6 +19,8 @@ import (
 
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/pkg/advisorylock"
+	"github.com/team-loco/loco/api/pkg/imageresolver"
 	"github.com/team-loco/loco/api/reqctx"
 	"github.com/team-loco/loco/internal/githubtest"
 	"github.com/team-loco/loco/internal/locofile"
@@ -155,13 +164,13 @@ func TestPullRequestPreviewBuildsTheBranchWithTheBaseBranchsSettings(t *testing.
 
 func TestPullRequestPreviewSkipsForksAndDrafts(t *testing.T) {
 	t.Parallel()
-	for name, update := range map[string]func(*githubtest.PullRequest){
+	for state, update := range map[string]func(*githubtest.PullRequest){
 		"fork":                  func(pr *githubtest.PullRequest) { pr.HeadRepoID = acmeRepoID + 1 },
 		"deleted fork":          func(pr *githubtest.PullRequest) { pr.HeadRepoID = 0 },
 		"draft":                 func(pr *githubtest.PullRequest) { pr.Draft = true },
 		"base without previews": nil,
 	} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(state, func(t *testing.T) {
 			t.Parallel()
 			f := newPullRequestFixture(t)
 			f.work(t)
@@ -238,5 +247,124 @@ func TestPullRequestPreviewOfAnotherRepositoryWithTheSameNumberIsRefused(t *test
 	})
 	if !errors.Is(err, errPreviewSlugTaken) {
 		t.Fatalf("Acme/Api#7 in the workspace of Acme/Web#7's preview: err = %v, want errPreviewSlugTaken", err)
+	}
+}
+
+const pullRequestExtra = `  extra:
+    image: ghcr.io/acme/extra:1
+    regions:
+      us-ca-1: { cpu: 100m, memory: 64Mi, replicas: { min: 1, max: 1 } }
+`
+
+// pushHead moves pull request 7's head to a new commit whose loco.yaml is file.
+func (f *pullRequestFixture) pushHead(t *testing.T, sha, file string) {
+	t.Helper()
+	f.github.UpdateRepo(acmeRepo, func(repo *githubtest.Repo) {
+		repo.Branches[pullRequestBranch] = githubtest.Commit{SHA: sha, Message: "Move the head"}
+		repo.Files[sha] = map[string]string{previewFilePath: file}
+		pr := repo.PullRequests[pullRequestNumber]
+		pr.HeadSHA = sha
+		repo.PullRequests[pullRequestNumber] = pr
+	})
+}
+
+func (f *pullRequestFixture) resourceExists(t *testing.T, slug string) bool {
+	t.Helper()
+	var count int
+	if err := f.pool.QueryRow(t.Context(), "SELECT count(*) FROM resources WHERE workspace_id = $1 AND slug = $2",
+		f.workspaceID(t), slug).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	return count == 1
+}
+
+func TestPullRequestPreviewDropsAServiceItsHeadNoLongerHas(t *testing.T) {
+	t.Parallel()
+	f := newPullRequestFixture(t)
+	base, err := f.queries.GetEnvironmentByID(t.Context(), f.envID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previews := "previews:\n  base: " + base.Slug + "\n"
+	f.pushHead(t, "8888888888888888888888888888888888888888", planFileHeader+repoFileWorker+pullRequestExtra+previews)
+	f.work(t)
+	if !f.resourceExists(t, "extra") {
+		t.Fatal("the preview did not create the head's extra service")
+	}
+
+	f.pushHead(t, "9999999999999999999999999999999999999999", planFileHeader+repoFileWorker+previews)
+	f.work(t)
+	if f.resourceExists(t, "extra") {
+		t.Fatal("the extra service only the preview ran outlived the commit that dropped it")
+	}
+	if _, saved := f.source(t); !saved {
+		t.Fatal("the base environment lost the worker's source")
+	}
+}
+
+// movingResolver resolves each image to a new digest every time, as a tag pushed between a plan
+// and its apply does.
+type movingResolver struct {
+	mu    sync.Mutex
+	calls int
+}
+
+func (m *movingResolver) Resolve(context.Context, name.Reference) (imageresolver.Result, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.calls++
+	return imageresolver.Result{Digest: fmt.Sprintf("sha256:%064x", m.calls)}, nil
+}
+
+func TestPullRequestPreviewRetriesAnApplyThePlanRacedWith(t *testing.T) {
+	t.Parallel()
+	f := newPullRequestFixture(t)
+	base, err := f.queries.GetEnvironmentByID(t.Context(), f.envID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.pushHead(t, "8888888888888888888888888888888888888888",
+		planFileHeader+repoFileWorker+pullRequestExtra+"previews:\n  base: "+base.Slug+"\n")
+	f.server.resolver = &movingResolver{}
+	job := &river.Job[PullRequestPreviewArgs]{Args: PullRequestPreviewArgs{
+		InstallationID: acmeInstallation, Repository: acmeRepo, PullRequest: pullRequestNumber,
+	}}
+	err = f.worker.Work(rivertest.WorkContext(t.Context(), f.server.jobs), job)
+	if !errors.Is(err, errImagesMoved) {
+		t.Fatalf("Work = %v, want the moved images returned for River to retry", err)
+	}
+}
+
+func TestPullRequestPreviewUpdatesOfOnePullRequestRunOneAtATime(t *testing.T) {
+	t.Parallel()
+	f := newPullRequestFixture(t)
+	holder, err := f.pool.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Release()
+	lock := genDb.LockPullRequestPreviewsParams{
+		Class: advisorylock.PullRequestPreview, Key: strings.ToLower(acmeRepo) + "#" + strconv.Itoa(pullRequestNumber),
+	}
+	if err = genDb.New(holder).LockPullRequestPreviews(t.Context(), lock); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f.work(t)
+	}()
+	select {
+	case <-done:
+		t.Fatal("the update ran while another update of the pull request held its lock")
+	case <-time.After(300 * time.Millisecond):
+	}
+	if _, err = holder.Exec(t.Context(), "SELECT pg_advisory_unlock($1::int, hashtext($2::text))",
+		lock.Class, lock.Key); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	if _, found := f.preview(t); !found {
+		t.Fatal("the update that waited made no preview")
 	}
 }

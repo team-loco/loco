@@ -64,6 +64,8 @@ With the GitHub App's webhook set up for push-to-deploy and its **Pull requests*
 - The `previews` block comes from the `loco.yaml` of the branch the pull request merges into, so a pull request cannot change which environment it copies or which secrets it gets. Without a `loco.yaml` or a `previews` block there, the pull request has no preview.
 - Closing the pull request, merging it or turning it back into a draft deletes the preview. Reopening it or marking it ready makes it again.
 
+Updates of one pull request's previews run one at a time across API replicas, and each reads the pull request from GitHub once it starts, so a late delivery cannot bring back a closed pull request's preview. A commit that drops a service removes it from the preview; the environment it copies keeps it.
+
 Pull requests from forks and drafts get no preview: a fork's author could otherwise run their code with the copied secrets. A preview the API refuses, such as one past the workspace's preview limit or with a file whose plan has errors, is logged and tried again at the pull request's next event. A workspace that previews two repositories has one `pr-<number>` per number: while one repository's pull request has it, another repository's pull request with the same number is refused. The audit records of a pull request's preview name the system acting for the pull request's author.
 
 ## Limits and expiry
