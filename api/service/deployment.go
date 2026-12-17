@@ -342,42 +342,28 @@ func (s *DeploymentServer) CreateDeployment(
 	if err != nil {
 		return nil, err
 	}
-	var response *deploymentv1.CreateDeploymentResponse
-	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		var txErr error
-		response, txErr = s.deployOnce(ctx, qtx, req, resource, env, idem)
-		return txErr
-	})
+	response, err := s.deployOnce(ctx, req, resource, env, idem)
 	if err == nil {
 		return response, nil
 	}
-	// A request with the same key that committed meanwhile answers this one.
-	recorded, lookupErr := recordedDeployment(ctx, s.queries, resource.Type, idem)
-	if lookupErr != nil || recorded != nil {
+	// The request this one repeats may have committed meanwhile; its deployment answers this one.
+	recorded, found, lookupErr := recordedDeployment(ctx, s.queries, resource.Type, idem)
+	if lookupErr != nil || found {
 		return recorded, lookupErr
 	}
 	return nil, err
 }
 
-// deployOnce records the request's deployment in qtx, or returns the one an earlier request with its
-// idempotency key recorded. The key's lock holds a retry until the request it repeats has finished, so
-// the retry finds its deployment before validating anything again.
+// deployOnce resolves the request's image, then records its deployment, or returns the one an earlier
+// request with its idempotency key recorded. The key's lock holds a retry until the request it repeats
+// has finished, so the retry finds that deployment before it records a second one.
 func (s *DeploymentServer) deployOnce(
 	ctx context.Context,
-	qtx *genDb.Queries,
 	req *deploymentv1.CreateDeploymentRequest,
 	resource genDb.Resource,
 	env genDb.Environment,
 	idem idempotency,
 ) (*deploymentv1.CreateDeploymentResponse, error) {
-	if idem.key != nil {
-		if err := lockIdempotencyKey(ctx, qtx, idem); err != nil {
-			return nil, err
-		}
-		if recorded, err := recordedDeployment(ctx, qtx, resource.Type, idem); err != nil || recorded != nil {
-			return recorded, err
-		}
-	}
 	trigger := deploymentTriggersFromProto[req.GetTrigger()]
 	source, err := s.sourceDeployment(ctx, req, resource.ID, env.ID, trigger)
 	if err != nil {
@@ -387,17 +373,35 @@ func (s *DeploymentServer) deployOnce(
 		return nil, err
 	}
 	d := deploymentRequest{req: req, resource: resource, env: env, trigger: trigger, source: source, idem: idem}
-	if d.input, err = s.loadInput(ctx, qtx, d); err != nil {
+	if d.input, err = s.loadInput(ctx, s.queries, d); err != nil {
 		return nil, err
 	}
-	deploymentID, err := s.deploy(ctx, qtx, d)
+	var response *deploymentv1.CreateDeploymentResponse
+	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		if idem.key != nil {
+			if lockErr := lockIdempotencyKey(ctx, qtx, idem); lockErr != nil {
+				return lockErr
+			}
+			recorded, found, lookupErr := recordedDeployment(ctx, qtx, resource.Type, idem)
+			if lookupErr != nil || found {
+				response = recorded
+				return lookupErr
+			}
+		}
+		deploymentID, deployErr := s.deploy(ctx, qtx, d)
+		if deployErr != nil {
+			return deployErr
+		}
+		response = &deploymentv1.CreateDeploymentResponse{
+			DeploymentId: deploymentID.String(),
+			Build:        deploymentBuild(d.input.spec),
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	return &deploymentv1.CreateDeploymentResponse{
-		DeploymentId: deploymentID.String(),
-		Build:        deploymentBuild(d.input.spec),
-	}, nil
+	return response, nil
 }
 
 // deploymentRequest is one deployment of a resource to record in an environment: the request,

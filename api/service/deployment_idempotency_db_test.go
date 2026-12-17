@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/advisorylock"
 	"github.com/team-loco/loco/api/pkg/imageresolver"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 )
@@ -93,51 +94,50 @@ func TestCreateDeploymentWithOneKeyConcurrentlyCreatesOneDeployment(t *testing.T
 	}
 }
 
-// gatedResolver holds its first Resolve until open is closed and fails every later one, as a registry
-// that goes down while the first request is still running.
-type gatedResolver struct {
-	entered, open chan struct{}
-	mu            sync.Mutex
-	calls         int
+// failingResolver is a registry that is down.
+type failingResolver struct{}
+
+func (failingResolver) Resolve(context.Context, name.Reference) (imageresolver.Result, error) {
+	return imageresolver.Result{}, errors.New("registry unavailable")
 }
 
-func (g *gatedResolver) Resolve(context.Context, name.Reference) (imageresolver.Result, error) {
-	g.mu.Lock()
-	g.calls++
-	first := g.calls == 1
-	g.mu.Unlock()
-	if !first {
-		return imageresolver.Result{}, errors.New("registry unavailable")
-	}
-	close(g.entered)
-	<-g.open
-	return imageresolver.Result{Digest: testDigest, Entrypoint: testEntrypoint, Cmd: testCmd}, nil
-}
-
-func waitForAdvisoryLockWaiter(t *testing.T, f *deployFixture) {
+// waitForKeyLocks waits until this database holds count deployment key locks granted and waiting
+// on one.
+func waitForKeyLocks(t *testing.T, f *deployFixture, granted bool, count int) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		var waiting bool
-		err := f.pool.QueryRow(t.Context(),
-			`SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted)`).Scan(&waiting)
+		var n int
+		err := f.pool.QueryRow(t.Context(), `
+SELECT count(*) FROM pg_locks
+WHERE locktype = 'advisory' AND classid = $1 AND granted = $2
+  AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
+			int64(advisorylock.DeploymentKey), granted).Scan(&n)
 		if err != nil {
 			t.Fatalf("read locks: %v", err)
 		}
-		if waiting {
+		if n == count {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatal("the retry never waited on the key's lock")
+	t.Fatalf("never saw %d deployment key locks with granted=%v", count, granted)
 }
 
-func TestCreateDeploymentRetryWaitsForTheRequestItRepeats(t *testing.T) {
+func TestCreateDeploymentRetryDuringTheOriginalNeverCreatesASecondDeployment(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	seedDeployment(t, f, sameRegionSpec)
-	resolver := &gatedResolver{entered: make(chan struct{}), open: make(chan struct{})}
-	release := sync.OnceFunc(func() { close(resolver.open) })
+	// Holding the resource's row stops the original inside its transaction, after it took the key's lock.
+	hold, err := f.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	release := sync.OnceFunc(func() {
+		if rollbackErr := hold.Rollback(context.Background()); rollbackErr != nil {
+			t.Errorf("release resource: %v", rollbackErr)
+		}
+	})
 	var original, retry *deploymentv1.CreateDeploymentResponse
 	var originalErr, retryErr error
 	var wg sync.WaitGroup
@@ -145,14 +145,23 @@ func TestCreateDeploymentRetryWaitsForTheRequestItRepeats(t *testing.T) {
 		release()
 		wg.Wait()
 	})
+	if _, err = hold.Exec(t.Context(), `SELECT 1 FROM resources WHERE id = $1 FOR UPDATE`, f.resourceID); err != nil {
+		t.Fatalf("hold resource: %v", err)
+	}
 	wg.Go(func() {
-		original, originalErr = deployResolving(t, f, resolver, keyedRequest(f, "deploy-1"))
+		original, originalErr = deployRequest(t, f, keyedRequest(f, "deploy-1"))
 	})
-	<-resolver.entered
+	waitForKeyLocks(t, f, true, 1)
+
+	// A retry whose registry call fails while the original runs gets an error, not a deployment.
+	if _, err = deployResolving(t, f, failingResolver{}, keyedRequest(f, "deploy-1")); err == nil {
+		t.Fatal("a retry that could not resolve its image succeeded while the original ran")
+	}
+	// A retry that resolves waits on the key until the original commits, then returns its deployment.
 	wg.Go(func() {
-		retry, retryErr = deployResolving(t, f, resolver, keyedRequest(f, "deploy-1"))
+		retry, retryErr = deployRequest(t, f, keyedRequest(f, "deploy-1"))
 	})
-	waitForAdvisoryLockWaiter(t, f)
+	waitForKeyLocks(t, f, false, 1)
 	release()
 	wg.Wait()
 	if originalErr != nil {
@@ -164,8 +173,13 @@ func TestCreateDeploymentRetryWaitsForTheRequestItRepeats(t *testing.T) {
 	if retry.GetDeploymentId() != original.GetDeploymentId() {
 		t.Fatalf("retry returned %s, want %s", retry.GetDeploymentId(), original.GetDeploymentId())
 	}
-	if resolver.calls != 1 {
-		t.Fatalf("registry calls = %d, want only the original's", resolver.calls)
+	if n := countDeployments(t, f); n != 1 {
+		t.Fatalf("deployments = %d, want 1", n)
+	}
+	// Once the original committed, a retry whose registry is down still gets the deployment.
+	late, err := deployResolving(t, f, failingResolver{}, keyedRequest(f, "deploy-1"))
+	if err != nil || late.GetDeploymentId() != original.GetDeploymentId() {
+		t.Fatalf("late retry = %v, %v; want %s", late, err, original.GetDeploymentId())
 	}
 }
 

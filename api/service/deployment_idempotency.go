@@ -89,35 +89,35 @@ func lockIdempotencyKey(ctx context.Context, qtx *genDb.Queries, idem idempotenc
 	return nil
 }
 
-// recordedDeployment is the answer to the deployment an earlier request with the key created in the
-// resource's environment, or nil when none did.
+// recordedDeployment answers a request with the deployment an earlier request with its idempotency key
+// created in the resource's environment; found is false when none did.
 func recordedDeployment(
 	ctx context.Context,
 	q genDb.Querier,
 	resourceType genDb.ResourceType,
 	idem idempotency,
-) (*deploymentv1.CreateDeploymentResponse, error) {
+) (response *deploymentv1.CreateDeploymentResponse, found bool, err error) {
 	if idem.key == nil {
-		return nil, nil
+		return nil, false, nil
 	}
 	recorded, err := q.GetDeploymentByIdempotencyKey(ctx, genDb.GetDeploymentByIdempotencyKeyParams{
 		ResourceID: idem.resourceID, EnvironmentID: idem.environmentID, IdempotencyKey: *idem.key,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
+		return nil, false, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("get deployment by idempotency key: %w", err)
+		return nil, false, fmt.Errorf("get deployment by idempotency key: %w", err)
 	}
 	if !bytes.Equal(recorded.RequestHash, idem.hash) {
-		return nil, errIdempotencyKeyReused
+		return nil, false, errIdempotencyKeyReused
 	}
 	spec, err := converter.StoredDeploymentSpec(recorded, resourceType)
 	if err != nil {
-		return nil, fmt.Errorf("decode deployment %s: %w", recorded.ID, err)
+		return nil, false, fmt.Errorf("decode deployment %s: %w", recorded.ID, err)
 	}
 	return &deploymentv1.CreateDeploymentResponse{
 		DeploymentId: recorded.ID.String(),
 		Build:        deploymentBuild(spec),
-	}, nil
+	}, true, nil
 }
