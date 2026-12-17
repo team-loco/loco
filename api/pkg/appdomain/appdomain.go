@@ -99,15 +99,16 @@ var previewLabel = regexp.MustCompile(`-pr-[0-9]+$`)
 const previewHashLength = 8
 
 // PreviewLabel returns the label of pull request pr's preview of the service whose label
-// is base: base-pr-<pr>. When that is longer than a DNS label allows, base is cut short and
-// followed by a hash of the whole of it.
+// is base: base-pr-<pr> when that has at most 62 characters. A longer one is cut to exactly
+// 63: the start of base, a hyphen, a hash of the whole of base and the suffix. Unshortened and
+// shortened labels differ in length, so no base's label equals another's shortened one.
 func PreviewLabel(base string, pr int32) string {
 	suffix := "-pr-" + strconv.FormatInt(int64(pr), 10)
-	if len(base)+len(suffix) <= validation.DNS1123LabelMaxLength {
+	if len(base)+len(suffix) < validation.DNS1123LabelMaxLength {
 		return base + suffix
 	}
 	sum := sha256.Sum256([]byte(base))
 	hash := hex.EncodeToString(sum[:])[:previewHashLength]
 	keep := validation.DNS1123LabelMaxLength - len(suffix) - len(hash) - 1
-	return strings.TrimRight(base[:keep], "-") + "-" + hash + suffix
+	return base[:keep] + "-" + hash + suffix
 }
