@@ -122,6 +122,12 @@ function isNotFound(err: unknown): boolean {
 	return err instanceof ConnectError && err.code === Code.NotFound;
 }
 
+class StorageError extends Error {
+	constructor() {
+		super("Couldn't save the deploy request in this browser; free up site storage and retry");
+	}
+}
+
 const RESUMED_TEXT = "An earlier attempt created this service. Deploy again to finish it.";
 
 /**
@@ -135,9 +141,13 @@ export function useServiceDeploy(
 		resumed,
 		onProgress,
 		readProgress,
+		lockName,
 	}: {
 		resumed?: SourceProgress | undefined;
-		onProgress?: ((progress: SourceProgress) => void) | undefined;
+		/** Saves the progress; false when it could not be stored. */
+		onProgress?: ((progress: SourceProgress) => boolean) | undefined;
+		/** The attempts of one draft run one at a time, across tabs, under this name. */
+		lockName?: string | undefined;
 		/** The progress saved now; another tab on the same draft may have moved it since this one loaded. */
 		readProgress?: (() => SourceProgress | undefined) | undefined;
 	} = {},
@@ -221,7 +231,7 @@ export function useServiceDeploy(
 		// Each finished step is kept at once, so a reload after it carries on from there.
 		const record = () => {
 			setProgress({ ...done });
-			onProgress?.({ ...done });
+			return onProgress?.({ ...done }) !== false;
 		};
 		// The service of an earlier attempt was deleted meanwhile; the next attempt creates it again.
 		const gone = (cause: unknown) => {
@@ -260,10 +270,15 @@ export function useServiceDeploy(
 			}
 			if (done.buildId === undefined) {
 				step = "start the build";
-				const { build } = await createClient(BuildService, transport).createGitHubBuild({
-					resourceId,
-					environmentId: env.id,
-				});
+				let build;
+				try {
+					({ build } = await createClient(BuildService, transport).createGitHubBuild({
+						resourceId,
+						environmentId: env.id,
+					}));
+				} catch (err) {
+					throw isNotFound(err) ? gone(err) : err;
+				}
 				if (build === undefined) throw new Error("The API returned no build");
 				done.buildId = build.id;
 				record();
@@ -306,7 +321,8 @@ export function useServiceDeploy(
 				),
 			);
 			done.pending = toJson(CreateDeploymentRequestSchema, request);
-			record();
+			// Nothing is sent unless the request is kept: a retry has to resend it as it was.
+			if (!record()) throw new StorageError();
 			await deployments.createDeployment(request);
 			return { error: null, resourceId };
 		} catch (err) {
@@ -314,9 +330,11 @@ export function useServiceDeploy(
 			const unconfirmed =
 				step === "create the deployment" && !serverAnswered(err) ? ` ${unconfirmedDeployText("service")}` : "";
 			const message =
-				done.buildId === undefined
-					? `Couldn't ${step}: ${reason}${unconfirmed}`
-					: `The build started, but Loco couldn't ${step}: ${reason}${unconfirmed}`;
+				err instanceof StorageError
+					? err.message
+					: done.buildId === undefined
+						? `Couldn't ${step}: ${reason}${unconfirmed}`
+						: `The build started, but Loco couldn't ${step}: ${reason}${unconfirmed}`;
 			return {
 				error: { message, field: apiFieldError(err), atSource: step === "save the repository" },
 				resourceId: done.resourceId,
@@ -324,21 +342,29 @@ export function useServiceDeploy(
 		}
 	};
 
+	// A second tab on the same draft waits for the first attempt to finish, then reads what it saved.
+	const exclusive = async <T>(run: () => Promise<T>): Promise<T> =>
+		lockName === undefined ? await run() : await navigator.locks.request(lockName, run);
+
 	const deploy = async (form: NewResourceForm, defaults: DefaultServiceConfig) => {
 		setDeployError(null);
 		setIsPending(true);
-		const done = { ...(form.source === undefined ? progress : (readProgress?.() ?? progress)) };
-		setContinuing(done.resourceId !== undefined);
-		const result =
-			form.source === undefined
-				? await attempt(form, defaults)
-				: await attemptSource(form, defaults, form.source, done);
-		setRetainedResourceId(result.resourceId);
-		if (form.source !== undefined) {
-			const next = result.error === null ? EMPTY_PROGRESS : done;
-			setProgress(next);
-			onProgress?.(next);
-		}
+		// The progress is saved before the lock is released, so the next tab reads this attempt's result.
+		const result = await exclusive(async () => {
+			const done = { ...(form.source === undefined ? progress : (readProgress?.() ?? progress)) };
+			setContinuing(done.resourceId !== undefined);
+			const finished =
+				form.source === undefined
+					? await attempt(form, defaults)
+					: await attemptSource(form, defaults, form.source, done);
+			setRetainedResourceId(finished.resourceId);
+			if (form.source !== undefined) {
+				const next = finished.error === null ? EMPTY_PROGRESS : done;
+				setProgress(next);
+				onProgress?.(next);
+			}
+			return finished;
+		});
 		setIsPending(false);
 		setDeployError(result.error);
 		void invalidateDeploys(queryClient, transport, workspaceId, result.resourceId);

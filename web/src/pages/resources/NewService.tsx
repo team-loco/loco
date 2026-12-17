@@ -57,7 +57,14 @@ import { useMyScopes } from "@/hooks/useMyScopes";
 import { useTakenKeys, type TakenKeys } from "@/hooks/useTakenKeys";
 import { DotEnvNotes } from "@/components/DotEnvNotes";
 import { dotEnvNotes, parseDotEnv } from "@/lib/dotenv";
-import { draftIsPublic, draftRegions, serviceSizing, type DraftEdits, type ServiceDraft } from "@/lib/drafts";
+import {
+	draftIsPublic,
+	draftRegions,
+	draftsKey,
+	serviceSizing,
+	type DraftEdits,
+	type ServiceDraft,
+} from "@/lib/drafts";
 import {
 	EMPTY_SOURCE,
 	firstSourceError,
@@ -447,9 +454,8 @@ function DraftPanel({
 	const taken = useTakenKeys(workspaceId, draft === undefined ? [] : [draft.name]);
 	const deployment = useServiceDeploy(workspaceId, env, {
 		resumed: draft?.type === "service" ? draft.progress : undefined,
-		onProgress: (progress) => {
-			store.setProgress(draftId, progress);
-		},
+		onProgress: (progress) => store.setProgress(draftId, progress),
+		lockName: `${draftsKey(orgId, workspaceId, env.id)}:${draftId}`,
 		readProgress: () => store.savedProgress(draftId),
 	});
 	// Once the service exists its address is the one it stores, whatever the regions now serve.

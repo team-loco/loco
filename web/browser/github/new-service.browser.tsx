@@ -760,3 +760,81 @@ test("retrying for a service deleted since an earlier attempt drops its pending 
 	await expect.poll(() => api.requests(ResourceService, "createResource")).toHaveLength(1);
 	expect(sentKeys(api)).toEqual(["old-key"]);
 });
+
+test("an attempt waits for another tab's attempt on the same draft and resends what it left pending", async () => {
+	const { api, router } = await renderService(fixture(), repositoryDraft({ source: CHOSEN }));
+	const request = create(CreateDeploymentRequestSchema, {
+		resourceId: "res-1",
+		environmentId: "env-1",
+		regions: [REGION],
+		idempotencyKey: "first-tab-key",
+		spec: {
+			spec: {
+				case: "service",
+				value: { build: { type: "dockerfile", buildId: "build-1" }, regions: { [REGION]: { cpu: "0.25" } } },
+			},
+		},
+	});
+	const [draft] = savedDrafts();
+	if (draft === undefined) throw new Error("The draft was not stored");
+	let finishOtherTab: () => void = () => undefined;
+	const otherTab = new Promise<void>((resolve) => {
+		finishOtherTab = resolve;
+	});
+	let holding: () => void = () => undefined;
+	const held = new Promise<void>((resolve) => {
+		holding = resolve;
+	});
+	void navigator.locks.request(`${key}:${draft.id}`, async () => {
+		holding();
+		await otherTab;
+	});
+	await held;
+	await deploy().click();
+	await expect.element(deploy()).toBeDisabled();
+	expect(api.requests(ResourceService, "createResource")).toHaveLength(0);
+	// The other tab's attempt finishes: its service, build and pending request are stored.
+	draft.progress = {
+		resourceId: "res-1",
+		sourceSaved: true,
+		buildId: "build-1",
+		pending: toJson(CreateDeploymentRequestSchema, request),
+	};
+	localStorage.setItem(key, JSON.stringify([draft]));
+	finishOtherTab();
+	await openedResource(router);
+	expect(sentKeys(api)).toEqual(["first-tab-key"]);
+	expect(api.requests(ResourceService, "createResource")).toHaveLength(0);
+});
+
+test("nothing is sent when the pending request cannot be stored", async () => {
+	const { api } = await renderService(fixture(), repositoryDraft({ source: CHOSEN }));
+	const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+		throw new DOMException("full", "QuotaExceededError");
+	});
+	try {
+		await deploy().click();
+		await expect
+			.element(page.getByRole("alert"))
+			.toMatchTextContent("Couldn't save the deploy request in this browser; free up site storage and retry");
+		expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
+	} finally {
+		write.mockRestore();
+	}
+});
+
+test("a service deleted before its build started is created again on retry", async () => {
+	const draft = repositoryDraft({ source: CHOSEN });
+	draft.progress = { resourceId: "res-gone", sourceSaved: true, buildId: undefined };
+	const service = fixture();
+	const gone = () => {
+		throw new ConnectError("resource not found", Code.NotFound);
+	};
+	service.api.on(ResourceService, { getResource: gone });
+	service.api.on(BuildService, { createGitHubBuild: gone });
+	await renderService(service, draft);
+	await retry().click();
+	await expect.element(page.getByRole("alert")).toMatchTextContent("no longer exists");
+	expect(savedDrafts()[0]?.progress).toEqual({ resourceId: undefined, sourceSaved: false, buildId: undefined });
+	await expect.element(deploy()).toBeEnabled();
+});
