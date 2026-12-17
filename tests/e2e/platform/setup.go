@@ -597,34 +597,14 @@ func (p *Platform) forwardGateway(ctx context.Context) error {
 	if !p.Observability && !p.ApplicationFallback && !p.Buckets {
 		return nil
 	}
-	service, err := p.Kubectl(ctx, "-n", locoNamespace, "get", "services", "-l", gatewaySelector, "-o", "name")
+	service, err := p.GatewayService(ctx)
 	if err != nil {
 		return err
 	}
-	if err := p.startProcess(
-		"gateway-forward",
-		nil,
-		"kubectl",
-		"--context",
-		p.kubeContext,
-		"-n",
-		locoNamespace,
-		"port-forward",
-		"--address",
-		"127.0.0.1",
-		strings.TrimSpace(service),
-		fmt.Sprintf("%d:%d", p.ports.gateway, gatewayHTTPPort),
-		fmt.Sprintf("%d:%d", p.ports.gatewayTLS, gatewayHTTPSPort),
-	); err != nil {
+	if err := p.forwardHost(ctx, "gateway", p.ports.gateway, "service/"+service, gatewayHTTPPort); err != nil {
 		return err
 	}
-	return waitFor(ctx, readyTimeout, "the gateway port-forward", func(ctx context.Context) error {
-		conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", "127.0.0.1:"+strconv.Itoa(p.ports.gateway))
-		if err != nil {
-			return err
-		}
-		return conn.Close()
-	})
+	return p.forwardHost(ctx, "gateway TLS", p.ports.gatewayTLS, "service/"+service, gatewayHTTPSPort)
 }
 
 const gatewaySelector = "gateway.envoyproxy.io/owning-gateway-name=" + gatewayName +

@@ -1,11 +1,14 @@
 package platform
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"syscall"
 	"time"
@@ -22,10 +25,40 @@ type process struct {
 	exit error
 }
 
-// processes are the host processes the run owns.
+// processes are the host processes and port-forwards the run owns.
 type processes struct {
-	mu      sync.Mutex
-	running map[string]*process
+	mu       sync.Mutex
+	running  map[string]*process
+	forwards []hostForward
+}
+
+// hostForward is a port-forward from a fixed host port for the rest of the run.
+type hostForward struct {
+	name     string
+	listener net.Listener
+	forward  *forward
+	stop     context.CancelFunc
+}
+
+// forwardHost forwards host port local to remotePort of target in the loco namespace until the run ends.
+func (p *Platform) forwardHost(ctx context.Context, name string, local int, target string, remotePort int) error {
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:"+strconv.Itoa(local))
+	if err != nil {
+		return err
+	}
+	forwardCtx, stop := context.WithCancel(p.runCtx)
+	f := p.newForward(forwardCtx, locoNamespace, target, remotePort)
+	if err := f.start(listener); err != nil {
+		stop()
+		return errors.Join(fmt.Errorf("forward %s: %w", name, err), listener.Close())
+	}
+	p.processes.mu.Lock()
+	defer p.processes.mu.Unlock()
+	p.processes.forwards = append(
+		p.processes.forwards,
+		hostForward{name: name, listener: listener, forward: f, stop: stop},
+	)
+	return nil
 }
 
 // startProcess starts binary with env added to the run's environment, appending its output to
@@ -115,6 +148,13 @@ func (p *Platform) stopProcesses() {
 	p.processes.mu.Unlock()
 	for _, name := range names {
 		p.stopProcess(name)
+	}
+	for _, h := range p.processes.forwards {
+		h.stop()
+		if err := h.listener.Close(); err != nil {
+			logf("close the %s port-forward: %v", h.name, err)
+		}
+		h.forward.wg.Wait()
 	}
 }
 

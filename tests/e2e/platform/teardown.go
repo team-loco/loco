@@ -2,6 +2,7 @@ package platform
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strings"
 )
@@ -39,10 +40,17 @@ func (p *Platform) dump(ctx context.Context) {
 		}
 		return out
 	}
-	for _, name := range []string{apiProcess, replicaProcess, agentProcess, obsProcess, "gateway-forward"} {
+	for _, name := range []string{apiProcess, replicaProcess, agentProcess, obsProcess} {
 		if data, err := os.ReadFile(p.logPath(name)); err == nil {
 			group(name+" log", tail(string(data)))
 		}
+	}
+	for _, h := range p.processes.forwards {
+		restarts, failures, output := h.forward.report()
+		group(
+			fmt.Sprintf("%s port-forward: %d restarts, %d failed connections", h.name, restarts, failures),
+			tail(output),
+		)
 	}
 	group("compose services", output("docker", "compose", "-p", p.composeProject, "ps", "-a")+
 		output("docker", "compose", "-p", p.composeProject, "logs", "--no-color", "--tail", "200"))
