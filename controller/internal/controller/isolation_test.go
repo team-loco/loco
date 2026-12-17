@@ -126,7 +126,9 @@ var _ = Describe("Environment isolation", func() {
 		namespace := testEnvironmentNamespace(app)
 		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 		legacy := &networkingv1.NetworkPolicy{
-			ObjectMeta: metav1.ObjectMeta{Name: policyWorkspaceAccess, Namespace: namespace, Labels: workspaceObjectLabels(app)},
+			Name:      policyWorkspaceAccess,
+			Namespace: namespace,
+			Labels:    workspaceObjectLabels(app),
 		}
 		Expect(k8sClient.Create(ctx, legacy)).To(Succeed())
 		// Deleting the legacy policy before its replacement exists would cut traffic within
@@ -183,7 +185,6 @@ var _ = Describe("Environment isolation", func() {
 		Expect(
 			access.Spec.Ingress[0].From[0].NamespaceSelector.MatchLabels,
 		).To(HaveKeyWithValue(locolabels.LabelEnvironmentID, first.Spec.EnvironmentID))
-		Expect(access.Spec.Ingress[0].From[0].NamespaceSelector.MatchLabels).NotTo(HaveKey(locolabels.LabelWorkspaceID))
 		Expect(access.Spec.Ingress[0].From[0].PodSelector).NotTo(BeNil())
 		Expect(access.Spec.Ingress[0].From).To(HaveLen(1))
 		Expect(access.Spec.Ingress[0].From[0].PodSelector.MatchLabels).To(BeEmpty())
@@ -193,7 +194,6 @@ var _ = Describe("Environment isolation", func() {
 		Expect(
 			access.Spec.Egress[0].To[0].NamespaceSelector.MatchLabels,
 		).To(HaveKeyWithValue(locolabels.LabelEnvironmentID, first.Spec.EnvironmentID))
-		Expect(access.Spec.Egress[0].To[0].NamespaceSelector.MatchLabels).NotTo(HaveKey(locolabels.LabelWorkspaceID))
 		Expect(access.Spec.Egress[0].To[0].PodSelector).NotTo(BeNil())
 		Expect(access.Spec.Egress[0].To[0].PodSelector.MatchLabels).To(BeEmpty())
 

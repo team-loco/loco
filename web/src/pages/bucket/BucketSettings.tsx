@@ -58,9 +58,9 @@ function limitChanged(text: string, shown: string, own: bigint | undefined): boo
 	return bytes === null || bytes !== own;
 }
 
-/** Whether a bucket that stores `stored` bytes holds more than `limit`; false while either is unknown. */
-function holdsMoreThan(stored: number | undefined, limit: bigint | null): boolean {
-	return stored !== undefined && limit !== null && stored > Number(limit);
+/** Whether a bucket that stores `stored` bytes is at or over `limit`, where writes pause; false while either is unknown. */
+function reachesLimit(stored: number | undefined, limit: bigint | null): boolean {
+	return stored !== undefined && limit !== null && stored >= Number(limit);
 }
 
 /** What is wrong with the size limit text, or null; an empty field removes the bucket's own limit. */
@@ -138,11 +138,11 @@ export function BucketSettingsView({
 			? deletesSooner(configuredBucket(resource, environmentId)?.expiryRules ?? [], form.rules)
 			: [];
 	const stored = storage.sizeBytes;
-	const refusesWrites = holdsMoreThan(stored, newLimit);
+	const refusesWrites = reachesLimit(stored, newLimit);
 	const consequences = refusesWrites
 		? [
 				...deletions,
-				`The bucket holds ${formatBinary(stored ?? 0)}, more than the new limit of ${formatBinary(Number(newLimit))}. Writes are refused until objects are deleted.`,
+				`The bucket holds ${formatBinary(stored ?? 0)}, at or over the new limit of ${formatBinary(Number(newLimit))}. Writes are refused until objects are deleted.`,
 			]
 		: deletions;
 
@@ -304,7 +304,7 @@ export function BucketSettingsView({
 					)}
 					<ConfirmDialog
 						open={confirming}
-						title={deletions.length > 0 ? "Delete objects sooner?" : "Save a limit below what is stored?"}
+						title={deletions.length > 0 ? "Delete objects sooner?" : "Save a limit at or below what is stored?"}
 						description={
 							deletions.length > 0
 								? "These changes delete objects that exist now. Deleted objects cannot be recovered."
