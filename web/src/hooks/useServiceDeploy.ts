@@ -1,10 +1,11 @@
+import { create, fromJson, toJson } from "@bufbuild/protobuf";
 import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { DefaultServiceConfig } from "@gen/loco/config/v1/config_pb";
 import { BuildService } from "@gen/loco/build/v1/build_pb";
-import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
+import { CreateDeploymentRequestSchema, DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { GitHubService } from "@gen/loco/github/v1/github_pb";
 import { DomainSource } from "@gen/loco/domain/v1/domain_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
@@ -127,7 +128,13 @@ export function useServiceDeploy(
 	{
 		resumed,
 		onProgress,
-	}: { resumed?: SourceProgress | undefined; onProgress?: ((progress: SourceProgress) => void) | undefined } = {},
+		readProgress,
+	}: {
+		resumed?: SourceProgress | undefined;
+		onProgress?: ((progress: SourceProgress) => void) | undefined;
+		/** The progress saved now; another tab on the same draft may have moved it since this one loaded. */
+		readProgress?: (() => SourceProgress | undefined) | undefined;
+	} = {},
 ) {
 	const transport = useTransport();
 	const queryClient = useQueryClient();
@@ -254,27 +261,42 @@ export function useServiceDeploy(
 				done.buildId = build.id;
 				record();
 			}
-			step = "save the regions";
-			await saveRegions(resourceId, form, size);
+			const deployments = createClient(DeploymentService, transport);
+			// A request an earlier attempt sent is settled first, resent as it was with its idempotency key, so
+			// a reply that was lost, defaults that changed or another tab never produce a second deployment.
 			step = "create the deployment";
-			// One deploy attempt is one idempotency key, so a retry after a lost reply returns the deployment
-			// the first request made. The regions are part of the request the server compares the key with:
-			// a request with other regions than the one the key was minted for gets a new key.
-			if (done.deploymentKey === undefined || !sameRegions(done.keyedRegions ?? [], form.regions)) {
-				done.deploymentKey = crypto.randomUUID();
-				done.keyedRegions = form.regions;
+			if (done.pending !== undefined && !done.deployed) {
+				try {
+					await deployments.createDeployment(fromJson(CreateDeploymentRequestSchema, done.pending));
+					done.deployed = true;
+				} catch (err) {
+					// Only a lost reply leaves it unknown whether the deployment exists; any answer means it does not.
+					if (!serverAnswered(err)) throw err;
+				}
+				done.pending = undefined;
 				record();
 			}
-			await createClient(DeploymentService, transport).createDeployment(
+			step = "save the regions";
+			await saveRegions(resourceId, form, size);
+			if (done.deployed) return { error: null, resourceId };
+			step = "create the deployment";
+			// Each request gets its own idempotency key. The server compares a key with the whole request, so a
+			// request is never rebuilt under a key: the regions the user changed between attempts, or defaults
+			// that changed since, would make it a different request.
+			const request = create(
+				CreateDeploymentRequestSchema,
 				deploymentRequest(
 					resourceId,
 					env,
 					form,
 					size,
 					{ type: BUILD_OUTPUT_TYPE, buildId: done.buildId },
-					done.deploymentKey,
+					crypto.randomUUID(),
 				),
 			);
+			done.pending = toJson(CreateDeploymentRequestSchema, request);
+			record();
+			await deployments.createDeployment(request);
 			return { error: null, resourceId };
 		} catch (err) {
 			const reason = getErrorMessage(err, "Failed");
@@ -294,8 +316,8 @@ export function useServiceDeploy(
 	const deploy = async (form: NewResourceForm, defaults: DefaultServiceConfig) => {
 		setDeployError(null);
 		setIsPending(true);
-		setContinuing(progress.resourceId !== undefined);
-		const done = { ...progress };
+		const done = { ...(form.source === undefined ? progress : (readProgress?.() ?? progress)) };
+		setContinuing(done.resourceId !== undefined);
 		const result =
 			form.source === undefined
 				? await attempt(form, defaults)

@@ -1,7 +1,7 @@
-import { create } from "@bufbuild/protobuf";
+import { create, toJson } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { BuildService, CreateGitHubBuildResponseSchema } from "@gen/loco/build/v1/build_pb";
-import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
+import { CreateDeploymentRequestSchema, DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { DomainService } from "@gen/loco/domain/v1/domain_pb";
 import { GitHubService } from "@gen/loco/github/v1/github_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
@@ -13,6 +13,7 @@ import { EMPTY_SOURCE } from "@/lib/github-source";
 import type { FakeApi, Held } from "../fixture";
 import {
 	draft as makeDraft,
+	config,
 	DOMAIN,
 	EAST,
 	key,
@@ -514,11 +515,20 @@ async function failedFirstDeploy(
 ) {
 	const service = fixture();
 	prepare(service);
-	service.state.refuse = new ConnectError("region is full", Code.ResourceExhausted);
+	service.state.fullRegions = [REGION];
 	const rendered = await renderService(service, draft);
 	await deploy().click();
 	await expect.element(page.getByRole("alert")).toMatchTextContent("Region is full");
-	service.state.refuse = undefined;
+	return { ...rendered, service };
+}
+
+/** A service whose first deployment reaches the server and whose reply is lost. */
+async function lostFirstReply(draft = repositoryDraft({ source: CHOSEN })) {
+	const service = fixture();
+	service.api.loseReplies(DeploymentService, "createDeployment");
+	const rendered = await renderService(service, draft);
+	await deploy().click();
+	await expect.element(page.getByRole("alert")).toMatchTextContent("may have been deployed");
 	return { ...rendered, service };
 }
 
@@ -527,47 +537,81 @@ async function moveToEast() {
 	await page.getByRole("button", { name: REGION, exact: true }).click();
 }
 
-const sentKeys = (api: FakeApi) =>
-	api.requests(DeploymentService, "createDeployment").map((request) => request.idempotencyKey);
+const sentKeys = (api: FakeApi) => api.requests(DeploymentService, "createDeployment").map((r) => r.idempotencyKey);
+
+const savedDrafts = () => JSON.parse(localStorage.getItem(key) ?? "[]") as ServiceDraft[];
+
+const openedResource = async (router: { state: { location: { pathname: string } } }) => {
+	await expect.poll(() => router.state.location.pathname).toContain("res-1");
+};
 
 test("after a failed first deployment other regions can be picked and the retry deploys there", async () => {
 	const { api, service } = await failedFirstDeploy();
 	await moveToEast();
 	await retry().click();
-	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
+	await expect.poll(() => service.state.log).toEqual(["updateResource", "createDeployment"]);
 	const updates = api.requests(ResourceService, "updateResource");
 	expect(updates).toHaveLength(1);
 	expect(updates[0]).toMatchObject({ resourceId: "res-1", environmentId: "env-1", revision: 1n });
 	expect(Object.keys(updates[0]?.regions?.targets ?? {})).toEqual([EAST]);
-	const [first, second] = api.requests(DeploymentService, "createDeployment");
-	expect(first?.regions).toEqual([REGION]);
-	expect(second?.regions).toEqual([EAST]);
-	expect(second?.idempotencyKey).not.toBe(first?.idempotencyKey);
+	const sent = api.requests(DeploymentService, "createDeployment");
+	expect(sent.map((request) => request.regions)).toEqual([[REGION], [REGION], [EAST]]);
+	expect(sent[1]?.idempotencyKey).toBe(sent[0]?.idempotencyKey);
+	expect(sent[2]?.idempotencyKey).not.toBe(sent[0]?.idempotencyKey);
 	expect(service.state.deployment.placements.map((placement) => placement.region)).toEqual([EAST]);
 });
 
 test("a retry with the same regions sends the same key and saves no regions", async () => {
-	const { api } = await failedFirstDeploy();
+	const { api, service } = await failedFirstDeploy();
+	service.state.fullRegions = [];
 	await retry().click();
-	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
+	await expect.poll(() => service.state.log).toEqual(["createDeployment"]);
 	const [first, second] = sentKeys(api);
 	expect(first).toBeTruthy();
 	expect(second).toBe(first);
+	expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
 	expect(api.requests(ResourceService, "updateResource")).toHaveLength(0);
 });
 
-test("a retry after a lost deployment reply sends the same key and gets the same deployment", async () => {
-	const service = fixture();
-	service.api.loseReplies(DeploymentService, "createDeployment");
-	const { api } = await renderService(service, repositoryDraft({ source: CHOSEN }));
-	await deploy().click();
-	await expect.element(page.getByRole("alert")).toMatchTextContent("may have been deployed");
+test("a retry after a lost deployment reply resends the same request and finishes the deploy", async () => {
+	const { api, service, router } = await lostFirstReply();
 	await retry().click();
-	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
-	const [first, second] = sentKeys(api);
-	expect(second).toBe(first);
-	await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+	await openedResource(router);
+	const [first, second] = api.requests(DeploymentService, "createDeployment");
+	expect(second).toEqual(first);
+	expect(service.state.log).toEqual(["createDeployment"]);
 	expect(service.state.deployment.id).toBe("dep-created");
+});
+
+test("a lost deployment reply, then other regions, makes one deployment and then saves the regions", async () => {
+	const { api, service, router } = await lostFirstReply();
+	await moveToEast();
+	await retry().click();
+	await openedResource(router);
+	expect(sentKeys(api)).toHaveLength(2);
+	expect(sentKeys(api)[1]).toBe(sentKeys(api)[0]);
+	expect(service.state.log).toEqual(["createDeployment", "updateResource"]);
+	expect(Object.keys(api.requests(ResourceService, "updateResource")[0]?.regions?.targets ?? {})).toEqual([EAST]);
+});
+
+test("defaults that changed after a lost reply do not change the request that is resent", async () => {
+	const { api, service, unmount } = await lostFirstReply();
+	const reloaded = savedDrafts()[0];
+	if (reloaded === undefined) throw new Error("The draft was not stored");
+	await unmount();
+	const defaults = config.serviceDefaults;
+	defaults.cpu = "0.5";
+	try {
+		await renderService(service, reloaded);
+		await retry().click();
+		await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
+		const [first, second] = api.requests(DeploymentService, "createDeployment");
+		expect(second).toEqual(first);
+		await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+		expect(service.state.log).toEqual(["createDeployment"]);
+	} finally {
+		defaults.cpu = "0.25";
+	}
 });
 
 test("a retry after a lost region save reads the stored regions and goes on to deploy", async () => {
@@ -577,30 +621,43 @@ test("a retry after a lost region save reads the stored regions and goes on to d
 	await retry().click();
 	await expect.element(page.getByRole("alert")).toMatchTextContent("couldn't save the regions");
 	await retry().click();
-	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
+	await expect.poll(() => service.state.log).toEqual(["updateResource", "createDeployment"]);
 	expect(api.requests(ResourceService, "updateResource")).toHaveLength(1);
 	expect(api.requests(ResourceService, "getResource").length).toBeGreaterThanOrEqual(2);
 	expect(service.state.deployment.placements.map((placement) => placement.region)).toEqual([EAST]);
 });
 
-test("a reloaded draft keeps its key and shows the address its service stores", async () => {
+test("a reloaded draft keeps its pending request and shows the address its service stores", async () => {
 	const draft = repositoryDraft({ source: CHOSEN, isPublic: true, subdomain: "shop-live", appDomain: DOMAIN });
 	const { api, service, unmount } = await failedFirstDeploy(draft);
-	const saved = () => JSON.parse(localStorage.getItem(key) ?? "[]") as ServiceDraft[];
-	const stored = saved()[0]?.progress;
-	expect(stored?.deploymentKey).toBe(sentKeys(api)[0]);
-	await unmount();
-	const reloaded = saved()[0];
+	const reloaded = savedDrafts()[0];
 	if (reloaded === undefined) throw new Error("The draft was not stored");
+	expect(reloaded.progress?.pending?.idempotencyKey).toBe(sentKeys(api)[0]);
 	// The service stores its address, so the reloaded form shows it without the draft's own copy.
 	const { subdomain, appDomain, ...edits } = reloaded.edits;
 	expect([subdomain, appDomain]).toEqual(["shop-live", DOMAIN]);
-	const again = await renderService(service, { ...reloaded, edits });
+	await unmount();
+	await renderService(service, { ...reloaded, edits });
 	await expect.element(page.getByText("shop-live", { exact: false }).first()).toBeVisible();
-	service.state.refuse = undefined;
+	service.state.fullRegions = [];
 	await retry().click();
-	await expect.poll(() => again.api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
-	expect(sentKeys(again.api)[1]).toBe(stored?.deploymentKey);
+	await expect.poll(() => service.state.log).toEqual(["createDeployment"]);
+	expect(sentKeys(api)[1]).toBe(reloaded.progress?.pending?.idempotencyKey);
+});
+
+test("a service whose address cannot be read holds the retry and says why", async () => {
+	const { service, unmount } = await failedFirstDeploy();
+	const reloaded = savedDrafts()[0];
+	if (reloaded === undefined) throw new Error("The draft was not stored");
+	await unmount();
+	service.api.on(ResourceService, {
+		getResource: () => {
+			throw new ConnectError("the database is down", Code.Unavailable);
+		},
+	});
+	await renderService(service, reloaded);
+	await expect.element(page.getByRole("alert")).toMatchTextContent("Couldn't read the service's address");
+	await expect.element(retry()).toBeDisabled();
 });
 
 test("regions that do not serve the service's address are refused and the error is shown", async () => {
@@ -614,10 +671,8 @@ test("regions that do not serve the service's address are refused and the error 
 	});
 	await moveToEast();
 	await retry().click();
-	await expect
-		.element(page.getByRole("alert"))
-		.toMatchTextContent(`The address shop-live.${DOMAIN} is not served in ${EAST}`);
-	expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	await expect.element(page.getByRole("alert")).toMatchTextContent(`is not served in ${EAST}`);
+	expect(api.requests(DeploymentService, "createDeployment").some((r) => r.regions.includes(EAST))).toBe(false);
 });
 
 test("the regions are locked while an attempt runs and the other sections stay locked after it fails", async () => {
@@ -642,4 +697,34 @@ test("the regions are locked while an attempt runs and the other sections stay l
 	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
 	expect(regions().closest("[inert]")).not.toBeNull();
 	held?.release(release);
+});
+
+test("a second tab on the same draft resends the request the first tab left pending", async () => {
+	const { api, router } = await renderService(fixture(), repositoryDraft({ source: CHOSEN }));
+	const request = create(CreateDeploymentRequestSchema, {
+		resourceId: "res-1",
+		environmentId: "env-1",
+		regions: [REGION],
+		idempotencyKey: "first-tab-key",
+		spec: {
+			spec: {
+				case: "service",
+				value: { build: { type: "dockerfile", buildId: "build-1" }, regions: { [REGION]: { cpu: "0.25" } } },
+			},
+		},
+	});
+	// The other tab moved the draft on after this one loaded it.
+	const [other] = savedDrafts();
+	if (other === undefined) throw new Error("The draft was not stored");
+	other.progress = {
+		resourceId: "res-1",
+		sourceSaved: true,
+		buildId: "build-1",
+		pending: toJson(CreateDeploymentRequestSchema, request),
+	};
+	localStorage.setItem(key, JSON.stringify([other]));
+	await deploy().click();
+	await openedResource(router);
+	expect(sentKeys(api)).toEqual(["first-tab-key"]);
+	expect(api.requests(ResourceService, "createResource")).toHaveLength(0);
 });

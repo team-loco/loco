@@ -449,6 +449,7 @@ function DraftPanel({
 		onProgress: (progress) => {
 			store.setProgress(draftId, progress);
 		},
+		readProgress: () => store.savedProgress(draftId),
 	});
 	// Once the service exists its address is the one it stores, whatever the regions now serve.
 	const stored = useRpcQuery(
@@ -585,6 +586,7 @@ function DraftPanel({
 				appDomains={domainsQuery.data?.appDomains ?? []}
 				storedDomain={storedDomain}
 				addressLoading={deployment.created && stored.isPending}
+				addressError={deployment.created && stored.isError ? stored.error : null}
 				draft={draft}
 				defaults={defaults}
 				sizes={sizeOptions(config.sizeLimits)}
@@ -668,6 +670,7 @@ function ServiceForm({
 	appDomains,
 	storedDomain,
 	addressLoading,
+	addressError,
 	deployment,
 	resourceHref,
 	tried,
@@ -692,6 +695,8 @@ function ServiceForm({
 	storedDomain: ResourceDomain | undefined;
 	/** The created service's address is still being read. */
 	addressLoading: boolean;
+	/** Why the created service's address could not be read. */
+	addressError: Error | null;
 	deployment: ReturnType<typeof useServiceDeploy>;
 	resourceHref: string | undefined;
 	tried: boolean;
@@ -729,8 +734,7 @@ function ServiceForm({
 		maxReplicas: size.maxReplicas,
 		cpuTarget: size.cpuTarget,
 		isPublic: draftIsPublic(draft),
-		subdomain: storedDomain?.subdomainLabel ?? edits.subdomain ?? slug,
-		appDomain: storedDomain?.appDomain ?? served.find((d) => d === edits.appDomain) ?? served[0] ?? "",
+		...address(created, storedDomain, edits, slug, served),
 		port: edits.port ?? "",
 		vars: edits.vars ?? [],
 		health: edits.health ?? defaultHealth(defaults),
@@ -751,7 +755,8 @@ function ServiceForm({
 	const setHealth = (patch: Partial<HealthForm>) => {
 		set({ health: { ...form.health, ...patch } });
 	};
-	const deployHeld = isPending || finished || addressLoading;
+	const addressHeld = addressLoading || addressError !== null;
+	const deployHeld = isPending || finished || addressHeld;
 	const blocker = firstError(errors);
 	const footerBlocker = firstError({ ...errors, image: null });
 
@@ -1067,7 +1072,11 @@ function ServiceForm({
 						To <InlineCode>{env.slug}</InlineCode>
 					</span>
 					<FooterError
-						message={(resourceId === undefined && tried ? footerBlocker : null) ?? deployErrorText(deployError)}
+						message={
+							(resourceId === undefined && tried ? footerBlocker : null) ??
+							addressErrorText(addressError) ??
+							deployErrorText(deployError)
+						}
 					/>
 				</span>
 				<Button type="button" variant="destructive-outline" disabled={isPending} onClick={onDiscard}>
@@ -1078,13 +1087,33 @@ function ServiceForm({
 						Open resource
 					</Button>
 				)}
-				<Button type="submit" className="max-w-full" disabled={isPending || finished}>
-					{isPending && <Spinner aria-hidden />}
+				<Button type="submit" className="max-w-full" disabled={deployHeld}>
+					{(isPending || addressLoading) && <Spinner aria-hidden />}
 					<span className="truncate">{retrying ? "Retry deployment" : `Deploy ${name}`}</span>
 				</Button>
 			</SheetFooter>
 		</form>
 	);
+}
+
+/**
+ * The address a service form shows. A created service keeps the address it stored, whatever the regions
+ * now serve; before that the draft's choice among the app domains every selected region serves.
+ */
+function address(
+	created: boolean,
+	stored: ResourceDomain | undefined,
+	edits: DraftEdits,
+	slug: string,
+	served: string[],
+) {
+	const subdomain = stored?.subdomainLabel ?? edits.subdomain ?? slug;
+	if (created) return { subdomain, appDomain: stored?.appDomain ?? edits.appDomain ?? "" };
+	return { subdomain, appDomain: served.find((d) => d === edits.appDomain) ?? served[0] ?? "" };
+}
+
+function addressErrorText(error: Error | null): string | null {
+	return error === null ? null : `Couldn't read the service's address: ${getErrorMessage(error, "Failed")}`;
 }
 
 function deployErrorText(error: DeployError | null): string | null {

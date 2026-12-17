@@ -1,8 +1,9 @@
-import { clone, create } from "@bufbuild/protobuf";
+import { clone, create, toJson } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import {
+	CreateDeploymentRequestSchema,
 	DeploymentSchema,
 	DeploymentSpecSchema,
 	ServiceDeploymentSpecSchema,
@@ -96,11 +97,13 @@ export function serviceFixture() {
 		resources: [] as (typeof resource)[],
 		deployment: create(DeploymentSchema),
 		failed: false,
-		/** When set, createDeployment refuses with it. */
-		refuse: undefined as ConnectError | undefined,
+		/** Regions that cannot take a deployment: createDeployment for one is refused. */
+		fullRegions: [] as string[],
+		/** The calls that changed the service, in order. */
+		log: [] as string[],
 	};
-	/** The deployments createDeployment made, by idempotency key, with the regions each was asked for. */
-	const keyed = new Map<string, { id: string; regions: string[] }>();
+	/** The deployments createDeployment made, by idempotency key, with the whole request each was asked for. */
+	const keyed = new Map<string, { id: string; body: string }>();
 	let created = 0;
 	const api = dashboardApi();
 	const stream = api.hold<never>();
@@ -157,6 +160,7 @@ export function serviceFixture() {
 					throw new ConnectError("revision moved", Code.FailedPrecondition);
 				}
 				if (request.regions !== undefined) spec.value.regions = request.regions.targets;
+				state.log.push("updateResource");
 				configuration.revision += 1n;
 				return { resourceId: resource.id };
 			},
@@ -180,17 +184,21 @@ export function serviceFixture() {
 		.on(DeploymentService, {
 			resolveImage: () => ({ image: PINNED }),
 			createDeployment: (request) => {
-				if (state.refuse !== undefined) throw state.refuse;
+				const body = JSON.stringify(toJson(CreateDeploymentRequestSchema, request));
 				const earlier = keyed.get(request.idempotencyKey);
 				if (earlier !== undefined) {
-					if (earlier.regions.join() !== request.regions.join()) {
+					if (earlier.body !== body) {
 						throw new ConnectError("the key belongs to a different request", Code.InvalidArgument);
 					}
 					return { deploymentId: earlier.id };
 				}
+				if (request.regions.some((region) => state.fullRegions.includes(region))) {
+					throw new ConnectError("region is full", Code.ResourceExhausted);
+				}
+				state.log.push("createDeployment");
 				created += 1;
 				const id = created === 1 ? "dep-created" : `dep-created-${created}`;
-				keyed.set(request.idempotencyKey, { id, regions: request.regions });
+				keyed.set(request.idempotencyKey, { id, body });
 				const status = state.failed ? PlacementStatus.FAILED : PlacementStatus.DEPLOYING;
 				const requested = request.spec?.spec;
 				if (requested?.case !== "service") throw new Error("Expected a service deployment");
