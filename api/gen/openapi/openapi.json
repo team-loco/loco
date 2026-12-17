@@ -17380,7 +17380,7 @@
             "type": "string",
             "title": "idempotency_key",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "A key the client picks once per deploy and resends when it retries that deploy. A request\n whose key an earlier deployment of this resource in this environment recorded creates\n nothing and returns that deployment; the same key with a different request is refused."
+            "description": "A key the client picks once per deploy and resends when it retries that deploy. A request\n whose key an earlier deployment of this resource in this environment recorded creates\n nothing and returns that deployment; the same key with a different request is refused.\n A key is honoured while its deployment exists; history pruning keeps a keyed deployment\n for at least a day."
           }
         },
         "title": "CreateDeploymentRequest",

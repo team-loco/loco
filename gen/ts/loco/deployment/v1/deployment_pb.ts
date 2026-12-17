@@ -1294,6 +1294,8 @@ export type CreateDeploymentRequest = Message<"loco.deployment.v1.CreateDeployme
    * A key the client picks once per deploy and resends when it retries that deploy. A request
    * whose key an earlier deployment of this resource in this environment recorded creates
    * nothing and returns that deployment; the same key with a different request is refused.
+   * A key is honoured while its deployment exists; history pruning keeps a keyed deployment
+   * for at least a day.
    *
    * @generated from field: string idempotency_key = 12;
    */
@@ -1360,6 +1362,8 @@ export type CreateDeploymentRequestJson = {
    * A key the client picks once per deploy and resends when it retries that deploy. A request
    * whose key an earlier deployment of this resource in this environment recorded creates
    * nothing and returns that deployment; the same key with a different request is refused.
+   * A key is honoured while its deployment exists; history pruning keeps a keyed deployment
+   * for at least a day.
    *
    * @generated from field: string idempotency_key = 12;
    */

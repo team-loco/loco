@@ -1,18 +1,29 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/google/go-containerregistry/pkg/name"
+	"github.com/google/uuid"
+
+	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/imageresolver"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 )
 
 func keyedRequest(f *deployFixture, key string) *deploymentv1.CreateDeploymentRequest {
+	return keyedRequestIn(f.resourceID, f.envID, key)
+}
+
+func keyedRequestIn(resourceID, environmentID uuid.UUID, key string) *deploymentv1.CreateDeploymentRequest {
 	return &deploymentv1.CreateDeploymentRequest{
-		ResourceId:    f.resourceID.String(),
+		ResourceId:    resourceID.String(),
 		Regions:       []string{testRegion},
-		EnvironmentId: f.envID.String(),
+		EnvironmentId: environmentID.String(),
 		Spec: &deploymentv1.DeploymentSpec{
 			Spec: &deploymentv1.DeploymentSpec_Service{Service: imageService()},
 		},
@@ -82,6 +93,82 @@ func TestCreateDeploymentWithOneKeyConcurrentlyCreatesOneDeployment(t *testing.T
 	}
 }
 
+// gatedResolver holds its first Resolve until open is closed and fails every later one, as a registry
+// that goes down while the first request is still running.
+type gatedResolver struct {
+	entered, open chan struct{}
+	mu            sync.Mutex
+	calls         int
+}
+
+func (g *gatedResolver) Resolve(context.Context, name.Reference) (imageresolver.Result, error) {
+	g.mu.Lock()
+	g.calls++
+	first := g.calls == 1
+	g.mu.Unlock()
+	if !first {
+		return imageresolver.Result{}, errors.New("registry unavailable")
+	}
+	close(g.entered)
+	<-g.open
+	return imageresolver.Result{Digest: testDigest, Entrypoint: testEntrypoint, Cmd: testCmd}, nil
+}
+
+func waitForAdvisoryLockWaiter(t *testing.T, f *deployFixture) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		var waiting bool
+		err := f.pool.QueryRow(t.Context(),
+			`SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted)`).Scan(&waiting)
+		if err != nil {
+			t.Fatalf("read locks: %v", err)
+		}
+		if waiting {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("the retry never waited on the key's lock")
+}
+
+func TestCreateDeploymentRetryWaitsForTheRequestItRepeats(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	seedDeployment(t, f, sameRegionSpec)
+	resolver := &gatedResolver{entered: make(chan struct{}), open: make(chan struct{})}
+	release := sync.OnceFunc(func() { close(resolver.open) })
+	var original, retry *deploymentv1.CreateDeploymentResponse
+	var originalErr, retryErr error
+	var wg sync.WaitGroup
+	t.Cleanup(func() {
+		release()
+		wg.Wait()
+	})
+	wg.Go(func() {
+		original, originalErr = deployResolving(t, f, resolver, keyedRequest(f, "deploy-1"))
+	})
+	<-resolver.entered
+	wg.Go(func() {
+		retry, retryErr = deployResolving(t, f, resolver, keyedRequest(f, "deploy-1"))
+	})
+	waitForAdvisoryLockWaiter(t, f)
+	release()
+	wg.Wait()
+	if originalErr != nil {
+		t.Fatalf("original deploy: %v", originalErr)
+	}
+	if retryErr != nil {
+		t.Fatalf("retried deploy: %v", retryErr)
+	}
+	if retry.GetDeploymentId() != original.GetDeploymentId() {
+		t.Fatalf("retry returned %s, want %s", retry.GetDeploymentId(), original.GetDeploymentId())
+	}
+	if resolver.calls != 1 {
+		t.Fatalf("registry calls = %d, want only the original's", resolver.calls)
+	}
+}
+
 func TestCreateDeploymentRefusesAKeyWithADifferentRequest(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
@@ -133,6 +220,42 @@ func TestCreateDeploymentWithoutAKeyCreatesEachTime(t *testing.T) {
 	}
 }
 
+func TestCreateDeploymentKeyBelongsToOneResourceAndEnvironment(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	seedDeployment(t, f, sameRegionSpec)
+	first, err := deployRequest(t, f, keyedRequest(f, "deploy-1"))
+	if err != nil {
+		t.Fatalf("first deploy: %v", err)
+	}
+	stagingID := f.addStagingEnvironment(t)
+	otherID := f.addService(t, "other")
+	writeOther := genDb.EntityScope{EntityType: genDb.EntityTypeResource, EntityID: otherID, Scope: genDb.ScopeWrite}
+	seedSpec := `UPDATE resource_environments SET spec = $3 WHERE resource_id = $1 AND environment_id = $2`
+	for _, target := range []struct{ resourceID, environmentID uuid.UUID }{
+		{f.resourceID, stagingID},
+		{otherID, f.envID},
+	} {
+		if _, err = f.pool.Exec(
+			t.Context(),
+			seedSpec,
+			target.resourceID,
+			target.environmentID,
+			sameRegionSpec,
+		); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+		request := keyedRequestIn(target.resourceID, target.environmentID, "deploy-1")
+		other, deployErr := deployRequest(t, f, request, writeOther)
+		if deployErr != nil {
+			t.Fatalf("deploy %s in %s: %v", target.resourceID, target.environmentID, deployErr)
+		}
+		if other.GetDeploymentId() == first.GetDeploymentId() {
+			t.Fatalf("deploy %s in %s returned the first deployment", target.resourceID, target.environmentID)
+		}
+	}
+}
+
 func TestCreateDeploymentRetryReturnsTheDeploymentAfterItsRegionIsRemoved(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
@@ -151,5 +274,63 @@ func TestCreateDeploymentRetryReturnsTheDeploymentAfterItsRegionIsRemoved(t *tes
 	}
 	if second.GetDeploymentId() != first.GetDeploymentId() {
 		t.Fatalf("retry returned %s, want %s", second.GetDeploymentId(), first.GetDeploymentId())
+	}
+}
+
+func TestCreateDeploymentWithAKeyTwiceCreatesOneJobVersion(t *testing.T) {
+	t.Parallel()
+	f := newJobFixture(t, testJobSchedule)
+	before := countDeployments(t, f.deployFixture)
+	build := &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage}
+	request := &deploymentv1.CreateDeploymentRequest{
+		ResourceId:    f.resourceID.String(),
+		EnvironmentId: f.envID.String(),
+		Spec: &deploymentv1.DeploymentSpec{
+			Spec: &deploymentv1.DeploymentSpec_Job{Job: &deploymentv1.JobDeploymentSpec{Build: build}},
+		},
+		IdempotencyKey: "job-1",
+	}
+	first, err := deployRequest(t, f.deployFixture, request, f.workspaceScopes...)
+	if err != nil {
+		t.Fatalf("first deploy: %v", err)
+	}
+	second, err := deployRequest(t, f.deployFixture, request, f.workspaceScopes...)
+	if err != nil {
+		t.Fatalf("retried deploy: %v", err)
+	}
+	if second.GetDeploymentId() != first.GetDeploymentId() ||
+		second.GetBuild().GetImage() != first.GetBuild().GetImage() {
+		t.Fatalf("retry = %v, want %v", second, first)
+	}
+	if n := countDeployments(t, f.deployFixture); n != before+1 {
+		t.Fatalf("deployments = %d, want %d", n, before+1)
+	}
+}
+
+func TestHistoryPruningKeepsAKeyedDeploymentForADay(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	seedDeployment(t, f, sameRegionSpec)
+	keyed, err := deployRequest(t, f, keyedRequest(f, "deploy-1"))
+	if err != nil {
+		t.Fatalf("keyed deploy: %v", err)
+	}
+	f.reportReady(t, f.placement(t, f.clusterID))
+	if _, err = deployRequest(t, f, keyedRequest(f, "")); err != nil {
+		t.Fatalf("next deploy: %v", err)
+	}
+	f.reportReady(t, f.placement(t, f.clusterID))
+	id := uuid.MustParse(keyed.GetDeploymentId())
+	f.pruneHistory(t, 1)
+	if !f.deploymentExists(t, id) {
+		t.Fatal("pruning deleted a keyed deployment created moments ago")
+	}
+	if _, err = f.pool.Exec(t.Context(),
+		`UPDATE deployment_requests SET created_at = NOW() - INTERVAL '25 hours' WHERE id = $1`, id); err != nil {
+		t.Fatalf("age deployment: %v", err)
+	}
+	f.pruneHistory(t, 1)
+	if f.deploymentExists(t, id) {
+		t.Fatal("pruning kept a keyed deployment older than a day")
 	}
 }

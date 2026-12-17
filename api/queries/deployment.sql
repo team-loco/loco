@@ -4,6 +4,9 @@
 INSERT INTO deployment_requests (resource_id, spec, spec_version, environment_id, plain_env, secret_env, requested_by_audit_id, commit_sha, commit_dirty, trigger, source_deployment_id, traceparent, build_id, image_repository, image_digest, image_tag, idempotency_key, request_hash)
 VALUES (sqlc.arg(resource_id), sqlc.arg(spec), sqlc.arg(spec_version), sqlc.arg(environment_id), sqlc.arg(plain_env), sqlc.arg(secret_env), sqlc.arg(requested_by_audit_id), sqlc.narg(commit_sha), sqlc.arg(commit_dirty), sqlc.arg(trigger), sqlc.narg(source_deployment_id), sqlc.narg(traceparent), sqlc.narg(build_id), sqlc.arg(image_repository), sqlc.arg(image_digest), sqlc.arg(image_tag), sqlc.narg(idempotency_key), sqlc.narg(request_hash)) RETURNING id;
 
+-- name: LockDeploymentIdempotencyKey :exec
+SELECT pg_advisory_xact_lock(sqlc.arg(class)::int, hashtext(sqlc.arg(key)::text));
+
 -- name: GetDeploymentByIdempotencyKey :one
 SELECT * FROM deployments
 WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environment_id)
@@ -355,7 +358,8 @@ WHERE d.id = $1;
 
 -- name: PruneDeploymentHistory :execrows
 -- Deletes the resource's deployments in the environment past the newest keep, except unfinished
--- ones, those a region still runs or reports, and those used by an unfinished or held Job for a job run.
+-- ones, those a region still runs or reports, those used by an unfinished or held Job for a job run,
+-- and those whose idempotency key a client may still retry within a day.
 DELETE FROM deployment_requests d
 WHERE d.id IN (
     SELECT old.id FROM deployments old
@@ -364,6 +368,7 @@ WHERE d.id IN (
     OFFSET sqlc.arg(keep)::int
 )
   AND rollout_ended((SELECT status FROM deployments WHERE id = d.id)::text)
+  AND (d.idempotency_key IS NULL OR d.created_at < NOW() - INTERVAL '1 day')
   AND NOT EXISTS (SELECT 1 FROM referenced_deployments used WHERE used.id = d.id);
 
 -- name: LockPlacementResource :one

@@ -1391,6 +1391,20 @@ func (q *Queries) LockDeployment(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const lockDeploymentIdempotencyKey = `-- name: LockDeploymentIdempotencyKey :exec
+SELECT pg_advisory_xact_lock($1::int, hashtext($2::text))
+`
+
+type LockDeploymentIdempotencyKeyParams struct {
+	Class int32  `json:"class"`
+	Key   string `json:"key"`
+}
+
+func (q *Queries) LockDeploymentIdempotencyKey(ctx context.Context, arg LockDeploymentIdempotencyKeyParams) error {
+	_, err := q.db.Exec(ctx, lockDeploymentIdempotencyKey, arg.Class, arg.Key)
+	return err
+}
+
 const lockPlacementResource = `-- name: LockPlacementResource :one
 SELECT r.id FROM resources r JOIN placements p ON p.resource_id = r.id
 WHERE p.id = $1 AND p.cluster_id = $2 FOR UPDATE OF r
@@ -1547,6 +1561,7 @@ WHERE d.id IN (
     OFFSET $3::int
 )
   AND rollout_ended((SELECT status FROM deployments WHERE id = d.id)::text)
+  AND (d.idempotency_key IS NULL OR d.created_at < NOW() - INTERVAL '1 day')
   AND NOT EXISTS (SELECT 1 FROM referenced_deployments used WHERE used.id = d.id)
 `
 
@@ -1557,7 +1572,8 @@ type PruneDeploymentHistoryParams struct {
 }
 
 // Deletes the resource's deployments in the environment past the newest keep, except unfinished
-// ones, those a region still runs or reports, and those used by an unfinished or held Job for a job run.
+// ones, those a region still runs or reports, those used by an unfinished or held Job for a job run,
+// and those whose idempotency key a client may still retry within a day.
 func (q *Queries) PruneDeploymentHistory(ctx context.Context, arg PruneDeploymentHistoryParams) (int64, error) {
 	result, err := q.db.Exec(ctx, pruneDeploymentHistory, arg.ResourceID, arg.EnvironmentID, arg.Keep)
 	if err != nil {

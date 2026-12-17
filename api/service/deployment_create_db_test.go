@@ -94,10 +94,23 @@ func deployRequest(
 	extra ...genDb.EntityScope,
 ) (*deploymentv1.CreateDeploymentResponse, error) {
 	t.Helper()
+	resolver := &fakeResolver{digest: testDigest, entrypoint: testEntrypoint, cmd: testCmd}
+	return deployResolving(t, f, resolver, req, extra...)
+}
+
+// deployResolving is deployRequest with the registry answering through resolver.
+func deployResolving(
+	t *testing.T,
+	f *deployFixture,
+	resolver ImageResolver,
+	req *deploymentv1.CreateDeploymentRequest,
+	extra ...genDb.EntityScope,
+) (*deploymentv1.CreateDeploymentResponse, error) {
+	t.Helper()
 	server := NewDeploymentServer(
 		f.pool,
 		f.queries,
-		&fakeResolver{digest: testDigest, entrypoint: testEntrypoint, cmd: testCmd},
+		resolver,
 		testRegistryHost,
 		testServiceDefaults(),
 		testClusterSilentAfter,

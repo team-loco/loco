@@ -69,7 +69,7 @@ func cmdFakePlatform(ts *testscript.TestScript, api *fakeAPI, neg bool, args []s
 		addFakeResource(ts, api, neg, args)
 	case "deployment":
 		setDeploymentOutcome(ts, api, neg, args)
-	case "restarted", "scaled", "canceled", "created":
+	case "restarted", "scaled", "canceled", "created", "keyed":
 		checkRecorded(ts, api, neg, args)
 	case "built":
 		checkBuilt(ts, api, neg, args)
@@ -175,7 +175,7 @@ func setFakeFlag(ts *testscript.TestScript, api *fakeAPI, neg bool, args []strin
 	api.platform.noAppDomain = true
 }
 
-// checkRecorded checks that the fake recorded the restart, scale or cancel the arguments name.
+// checkRecorded checks that the fake recorded the restart, scale, cancel or deployment the arguments name.
 func checkRecorded(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) {
 	switch args[0] {
 	case "restarted":
@@ -184,13 +184,15 @@ func checkRecorded(ts *testscript.TestScript, api *fakeAPI, neg bool, args []str
 		checkScaled(ts, api, neg, args)
 	case "created":
 		checkCreated(ts, api, neg, args)
+	case "keyed":
+		checkKeyed(ts, api, neg, args)
 	default:
 		checkCanceled(ts, api, neg, args)
 	}
 }
 
 // checkCreated checks that CreateDeployment recorded a request with the trigger and source
-// deployment the arguments name, with the regions they list, and with an idempotency key.
+// deployment the arguments name, and with the regions they list.
 func checkCreated(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) {
 	if len(args) < 3 {
 		ts.Fatalf("usage: [!] fakeapi created <redeploy|rollback> <source deployment id> [<region>...]")
@@ -202,7 +204,7 @@ func checkCreated(ts *testscript.TestScript, api *fakeAPI, neg bool, args []stri
 	defer api.mu.Unlock()
 	for _, req := range api.platform.createdDeployments {
 		if req.GetTrigger() == trigger && req.GetSourceDeploymentId() == args[2] &&
-			slices.Equal(req.GetRegions(), args[3:]) && req.GetIdempotencyKey() != "" {
+			slices.Equal(req.GetRegions(), args[3:]) {
 			if neg {
 				ts.Fatalf("fakeapi: unexpected %s of %s", args[1], args[2])
 			}
@@ -213,6 +215,26 @@ func checkCreated(ts *testscript.TestScript, api *fakeAPI, neg bool, args []stri
 		return
 	}
 	ts.Fatalf("fakeapi: no %s of %s in %v; created: %v", args[1], args[2], args[3:], api.platform.createdDeployments)
+}
+
+// checkKeyed checks that every CreateDeployment request carried an idempotency key and that no two
+// shared one.
+func checkKeyed(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) {
+	requireArgs(ts, neg, args, 1, "fakeapi keyed")
+	api.mu.Lock()
+	defer api.mu.Unlock()
+	seen := map[string]bool{}
+	for _, req := range api.platform.createdDeployments {
+		key := req.GetIdempotencyKey()
+		if key == "" || seen[key] {
+			ts.Fatalf(
+				"fakeapi: idempotency key %q missing or reused; created: %v",
+				key,
+				api.platform.createdDeployments,
+			)
+		}
+		seen[key] = true
+	}
 }
 
 func checkCanceled(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) {
