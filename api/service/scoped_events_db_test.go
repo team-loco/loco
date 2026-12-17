@@ -125,7 +125,11 @@ func newScopedAuditFixture(t *testing.T) *scopedAuditFixture {
 func scopedPrincipal(t *testing.T, entityType genDb.EntityType, entityID uuid.UUID, scope genDb.Scope) context.Context {
 	t.Helper()
 	scopes := []genDb.EntityScope{{EntityType: entityType, EntityID: entityID, Scope: scope}}
-	return reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: scopes})
+	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: scopes})
+	if entityType == genDb.EntityTypeSystem {
+		return elevate(ctx)
+	}
+	return ctx
 }
 
 func TestListEventsUsesNarrowestScopeAndParents(t *testing.T) {

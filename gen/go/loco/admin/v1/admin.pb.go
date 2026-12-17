@@ -10,6 +10,7 @@ import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	durationpb "google.golang.org/protobuf/types/known/durationpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
@@ -489,11 +490,332 @@ func (*RevokeSystemRoleResponse) Descriptor() ([]byte, []int) {
 	return file_loco_admin_v1_admin_proto_rawDescGZIP(), []int{7}
 }
 
+// SystemElevation is a time-boxed break-glass elevation of one user's installation role.
+type SystemElevation struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	StartedAt     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	EndsAt        *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=ends_at,json=endsAt,proto3" json:"ends_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SystemElevation) Reset() {
+	*x = SystemElevation{}
+	mi := &file_loco_admin_v1_admin_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SystemElevation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SystemElevation) ProtoMessage() {}
+
+func (x *SystemElevation) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_admin_v1_admin_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SystemElevation.ProtoReflect.Descriptor instead.
+func (*SystemElevation) Descriptor() ([]byte, []int) {
+	return file_loco_admin_v1_admin_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *SystemElevation) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *SystemElevation) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *SystemElevation) GetStartedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartedAt
+	}
+	return nil
+}
+
+func (x *SystemElevation) GetEndsAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.EndsAt
+	}
+	return nil
+}
+
+type GetSystemElevationRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSystemElevationRequest) Reset() {
+	*x = GetSystemElevationRequest{}
+	mi := &file_loco_admin_v1_admin_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSystemElevationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSystemElevationRequest) ProtoMessage() {}
+
+func (x *GetSystemElevationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_admin_v1_admin_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSystemElevationRequest.ProtoReflect.Descriptor instead.
+func (*GetSystemElevationRequest) Descriptor() ([]byte, []int) {
+	return file_loco_admin_v1_admin_proto_rawDescGZIP(), []int{9}
+}
+
+type GetSystemElevationResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// elevation is unset when the caller has no active elevation.
+	Elevation     *SystemElevation `protobuf:"bytes,1,opt,name=elevation,proto3" json:"elevation,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSystemElevationResponse) Reset() {
+	*x = GetSystemElevationResponse{}
+	mi := &file_loco_admin_v1_admin_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSystemElevationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSystemElevationResponse) ProtoMessage() {}
+
+func (x *GetSystemElevationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_admin_v1_admin_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSystemElevationResponse.ProtoReflect.Descriptor instead.
+func (*GetSystemElevationResponse) Descriptor() ([]byte, []int) {
+	return file_loco_admin_v1_admin_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *GetSystemElevationResponse) GetElevation() *SystemElevation {
+	if x != nil {
+		return x.Elevation
+	}
+	return nil
+}
+
+type StartSystemElevationRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// duration defaults to one hour; at most eight hours.
+	Duration *durationpb.Duration `protobuf:"bytes,1,opt,name=duration,proto3" json:"duration,omitempty"`
+	// reason says why the caller needs to reach organizations' data; each organization's audit
+	// record of the access carries it.
+	Reason        string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartSystemElevationRequest) Reset() {
+	*x = StartSystemElevationRequest{}
+	mi := &file_loco_admin_v1_admin_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartSystemElevationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartSystemElevationRequest) ProtoMessage() {}
+
+func (x *StartSystemElevationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_admin_v1_admin_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartSystemElevationRequest.ProtoReflect.Descriptor instead.
+func (*StartSystemElevationRequest) Descriptor() ([]byte, []int) {
+	return file_loco_admin_v1_admin_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *StartSystemElevationRequest) GetDuration() *durationpb.Duration {
+	if x != nil {
+		return x.Duration
+	}
+	return nil
+}
+
+func (x *StartSystemElevationRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type StartSystemElevationResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Elevation     *SystemElevation       `protobuf:"bytes,1,opt,name=elevation,proto3" json:"elevation,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartSystemElevationResponse) Reset() {
+	*x = StartSystemElevationResponse{}
+	mi := &file_loco_admin_v1_admin_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartSystemElevationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartSystemElevationResponse) ProtoMessage() {}
+
+func (x *StartSystemElevationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_admin_v1_admin_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartSystemElevationResponse.ProtoReflect.Descriptor instead.
+func (*StartSystemElevationResponse) Descriptor() ([]byte, []int) {
+	return file_loco_admin_v1_admin_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *StartSystemElevationResponse) GetElevation() *SystemElevation {
+	if x != nil {
+		return x.Elevation
+	}
+	return nil
+}
+
+type EndSystemElevationRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EndSystemElevationRequest) Reset() {
+	*x = EndSystemElevationRequest{}
+	mi := &file_loco_admin_v1_admin_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EndSystemElevationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EndSystemElevationRequest) ProtoMessage() {}
+
+func (x *EndSystemElevationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_admin_v1_admin_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EndSystemElevationRequest.ProtoReflect.Descriptor instead.
+func (*EndSystemElevationRequest) Descriptor() ([]byte, []int) {
+	return file_loco_admin_v1_admin_proto_rawDescGZIP(), []int{13}
+}
+
+type EndSystemElevationResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EndSystemElevationResponse) Reset() {
+	*x = EndSystemElevationResponse{}
+	mi := &file_loco_admin_v1_admin_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EndSystemElevationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EndSystemElevationResponse) ProtoMessage() {}
+
+func (x *EndSystemElevationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_admin_v1_admin_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EndSystemElevationResponse.ProtoReflect.Descriptor instead.
+func (*EndSystemElevationResponse) Descriptor() ([]byte, []int) {
+	return file_loco_admin_v1_admin_proto_rawDescGZIP(), []int{14}
+}
+
 var File_loco_admin_v1_admin_proto protoreflect.FileDescriptor
 
 const file_loco_admin_v1_admin_proto_rawDesc = "" +
 	"\n" +
-	"\x19loco/admin/v1/admin.proto\x12\rloco.admin.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xcb\x02\n" +
+	"\x19loco/admin/v1/admin.proto\x12\rloco.admin.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xcb\x02\n" +
 	"\x10SystemRoleHolder\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12\x16\n" +
@@ -517,16 +839,36 @@ const file_loco_admin_v1_admin_proto_rawDesc = "" +
 	"\x17GrantSystemRoleResponse\"<\n" +
 	"\x17RevokeSystemRoleRequest\x12!\n" +
 	"\auser_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06userId\"\x1a\n" +
-	"\x18RevokeSystemRoleResponse*V\n" +
+	"\x18RevokeSystemRoleResponse\"\xa9\x01\n" +
+	"\x0fSystemElevation\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\x129\n" +
+	"\n" +
+	"started_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x123\n" +
+	"\aends_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x06endsAt\"\x1b\n" +
+	"\x19GetSystemElevationRequest\"Z\n" +
+	"\x1aGetSystemElevationResponse\x12<\n" +
+	"\televation\x18\x01 \x01(\v2\x1e.loco.admin.v1.SystemElevationR\televation\"\x88\x01\n" +
+	"\x1bStartSystemElevationRequest\x12E\n" +
+	"\bduration\x18\x01 \x01(\v2\x19.google.protobuf.DurationB\x0e\xbaH\v\xaa\x01\b\"\x04\b\x80\xe1\x01*\x00R\bduration\x12\"\n" +
+	"\x06reason\x18\x02 \x01(\tB\n" +
+	"\xbaH\ar\x05\x10\x01\x18\xf4\x03R\x06reason\"\\\n" +
+	"\x1cStartSystemElevationResponse\x12<\n" +
+	"\televation\x18\x01 \x01(\v2\x1e.loco.admin.v1.SystemElevationR\televation\"\x1b\n" +
+	"\x19EndSystemElevationRequest\"\x1c\n" +
+	"\x1aEndSystemElevationResponse*V\n" +
 	"\n" +
 	"SystemRole\x12\x1b\n" +
 	"\x17SYSTEM_ROLE_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10SYSTEM_ROLE_READ\x10\x01\x12\x15\n" +
-	"\x11SYSTEM_ROLE_ADMIN\x10\x022\xbc\x02\n" +
+	"\x11SYSTEM_ROLE_ADMIN\x10\x022\x83\x05\n" +
 	"\x11SystemRoleService\x12`\n" +
 	"\x0fListSystemRoles\x12%.loco.admin.v1.ListSystemRolesRequest\x1a&.loco.admin.v1.ListSystemRolesResponse\x12`\n" +
 	"\x0fGrantSystemRole\x12%.loco.admin.v1.GrantSystemRoleRequest\x1a&.loco.admin.v1.GrantSystemRoleResponse\x12c\n" +
-	"\x10RevokeSystemRole\x12&.loco.admin.v1.RevokeSystemRoleRequest\x1a'.loco.admin.v1.RevokeSystemRoleResponseB8Z6github.com/team-loco/loco/gen/go/loco/admin/v1;adminv1b\x06proto3"
+	"\x10RevokeSystemRole\x12&.loco.admin.v1.RevokeSystemRoleRequest\x1a'.loco.admin.v1.RevokeSystemRoleResponse\x12i\n" +
+	"\x12GetSystemElevation\x12(.loco.admin.v1.GetSystemElevationRequest\x1a).loco.admin.v1.GetSystemElevationResponse\x12o\n" +
+	"\x14StartSystemElevation\x12*.loco.admin.v1.StartSystemElevationRequest\x1a+.loco.admin.v1.StartSystemElevationResponse\x12i\n" +
+	"\x12EndSystemElevation\x12(.loco.admin.v1.EndSystemElevationRequest\x1a).loco.admin.v1.EndSystemElevationResponseB8Z6github.com/team-loco/loco/gen/go/loco/admin/v1;adminv1b\x06proto3"
 
 var (
 	file_loco_admin_v1_admin_proto_rawDescOnce sync.Once
@@ -541,38 +883,57 @@ func file_loco_admin_v1_admin_proto_rawDescGZIP() []byte {
 }
 
 var file_loco_admin_v1_admin_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_loco_admin_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_loco_admin_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_loco_admin_v1_admin_proto_goTypes = []any{
-	(SystemRole)(0),                  // 0: loco.admin.v1.SystemRole
-	(*SystemRoleHolder)(nil),         // 1: loco.admin.v1.SystemRoleHolder
-	(*UnclaimedEmail)(nil),           // 2: loco.admin.v1.UnclaimedEmail
-	(*ListSystemRolesRequest)(nil),   // 3: loco.admin.v1.ListSystemRolesRequest
-	(*ListSystemRolesResponse)(nil),  // 4: loco.admin.v1.ListSystemRolesResponse
-	(*GrantSystemRoleRequest)(nil),   // 5: loco.admin.v1.GrantSystemRoleRequest
-	(*GrantSystemRoleResponse)(nil),  // 6: loco.admin.v1.GrantSystemRoleResponse
-	(*RevokeSystemRoleRequest)(nil),  // 7: loco.admin.v1.RevokeSystemRoleRequest
-	(*RevokeSystemRoleResponse)(nil), // 8: loco.admin.v1.RevokeSystemRoleResponse
-	(*timestamppb.Timestamp)(nil),    // 9: google.protobuf.Timestamp
+	(SystemRole)(0),                      // 0: loco.admin.v1.SystemRole
+	(*SystemRoleHolder)(nil),             // 1: loco.admin.v1.SystemRoleHolder
+	(*UnclaimedEmail)(nil),               // 2: loco.admin.v1.UnclaimedEmail
+	(*ListSystemRolesRequest)(nil),       // 3: loco.admin.v1.ListSystemRolesRequest
+	(*ListSystemRolesResponse)(nil),      // 4: loco.admin.v1.ListSystemRolesResponse
+	(*GrantSystemRoleRequest)(nil),       // 5: loco.admin.v1.GrantSystemRoleRequest
+	(*GrantSystemRoleResponse)(nil),      // 6: loco.admin.v1.GrantSystemRoleResponse
+	(*RevokeSystemRoleRequest)(nil),      // 7: loco.admin.v1.RevokeSystemRoleRequest
+	(*RevokeSystemRoleResponse)(nil),     // 8: loco.admin.v1.RevokeSystemRoleResponse
+	(*SystemElevation)(nil),              // 9: loco.admin.v1.SystemElevation
+	(*GetSystemElevationRequest)(nil),    // 10: loco.admin.v1.GetSystemElevationRequest
+	(*GetSystemElevationResponse)(nil),   // 11: loco.admin.v1.GetSystemElevationResponse
+	(*StartSystemElevationRequest)(nil),  // 12: loco.admin.v1.StartSystemElevationRequest
+	(*StartSystemElevationResponse)(nil), // 13: loco.admin.v1.StartSystemElevationResponse
+	(*EndSystemElevationRequest)(nil),    // 14: loco.admin.v1.EndSystemElevationRequest
+	(*EndSystemElevationResponse)(nil),   // 15: loco.admin.v1.EndSystemElevationResponse
+	(*timestamppb.Timestamp)(nil),        // 16: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),          // 17: google.protobuf.Duration
 }
 var file_loco_admin_v1_admin_proto_depIdxs = []int32{
 	0,  // 0: loco.admin.v1.SystemRoleHolder.configured_role:type_name -> loco.admin.v1.SystemRole
 	0,  // 1: loco.admin.v1.SystemRoleHolder.granted_role:type_name -> loco.admin.v1.SystemRole
-	9,  // 2: loco.admin.v1.SystemRoleHolder.last_active_at:type_name -> google.protobuf.Timestamp
+	16, // 2: loco.admin.v1.SystemRoleHolder.last_active_at:type_name -> google.protobuf.Timestamp
 	0,  // 3: loco.admin.v1.UnclaimedEmail.role:type_name -> loco.admin.v1.SystemRole
 	1,  // 4: loco.admin.v1.ListSystemRolesResponse.holders:type_name -> loco.admin.v1.SystemRoleHolder
 	2,  // 5: loco.admin.v1.ListSystemRolesResponse.unclaimed:type_name -> loco.admin.v1.UnclaimedEmail
 	0,  // 6: loco.admin.v1.GrantSystemRoleRequest.role:type_name -> loco.admin.v1.SystemRole
-	3,  // 7: loco.admin.v1.SystemRoleService.ListSystemRoles:input_type -> loco.admin.v1.ListSystemRolesRequest
-	5,  // 8: loco.admin.v1.SystemRoleService.GrantSystemRole:input_type -> loco.admin.v1.GrantSystemRoleRequest
-	7,  // 9: loco.admin.v1.SystemRoleService.RevokeSystemRole:input_type -> loco.admin.v1.RevokeSystemRoleRequest
-	4,  // 10: loco.admin.v1.SystemRoleService.ListSystemRoles:output_type -> loco.admin.v1.ListSystemRolesResponse
-	6,  // 11: loco.admin.v1.SystemRoleService.GrantSystemRole:output_type -> loco.admin.v1.GrantSystemRoleResponse
-	8,  // 12: loco.admin.v1.SystemRoleService.RevokeSystemRole:output_type -> loco.admin.v1.RevokeSystemRoleResponse
-	10, // [10:13] is the sub-list for method output_type
-	7,  // [7:10] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	16, // 7: loco.admin.v1.SystemElevation.started_at:type_name -> google.protobuf.Timestamp
+	16, // 8: loco.admin.v1.SystemElevation.ends_at:type_name -> google.protobuf.Timestamp
+	9,  // 9: loco.admin.v1.GetSystemElevationResponse.elevation:type_name -> loco.admin.v1.SystemElevation
+	17, // 10: loco.admin.v1.StartSystemElevationRequest.duration:type_name -> google.protobuf.Duration
+	9,  // 11: loco.admin.v1.StartSystemElevationResponse.elevation:type_name -> loco.admin.v1.SystemElevation
+	3,  // 12: loco.admin.v1.SystemRoleService.ListSystemRoles:input_type -> loco.admin.v1.ListSystemRolesRequest
+	5,  // 13: loco.admin.v1.SystemRoleService.GrantSystemRole:input_type -> loco.admin.v1.GrantSystemRoleRequest
+	7,  // 14: loco.admin.v1.SystemRoleService.RevokeSystemRole:input_type -> loco.admin.v1.RevokeSystemRoleRequest
+	10, // 15: loco.admin.v1.SystemRoleService.GetSystemElevation:input_type -> loco.admin.v1.GetSystemElevationRequest
+	12, // 16: loco.admin.v1.SystemRoleService.StartSystemElevation:input_type -> loco.admin.v1.StartSystemElevationRequest
+	14, // 17: loco.admin.v1.SystemRoleService.EndSystemElevation:input_type -> loco.admin.v1.EndSystemElevationRequest
+	4,  // 18: loco.admin.v1.SystemRoleService.ListSystemRoles:output_type -> loco.admin.v1.ListSystemRolesResponse
+	6,  // 19: loco.admin.v1.SystemRoleService.GrantSystemRole:output_type -> loco.admin.v1.GrantSystemRoleResponse
+	8,  // 20: loco.admin.v1.SystemRoleService.RevokeSystemRole:output_type -> loco.admin.v1.RevokeSystemRoleResponse
+	11, // 21: loco.admin.v1.SystemRoleService.GetSystemElevation:output_type -> loco.admin.v1.GetSystemElevationResponse
+	13, // 22: loco.admin.v1.SystemRoleService.StartSystemElevation:output_type -> loco.admin.v1.StartSystemElevationResponse
+	15, // 23: loco.admin.v1.SystemRoleService.EndSystemElevation:output_type -> loco.admin.v1.EndSystemElevationResponse
+	18, // [18:24] is the sub-list for method output_type
+	12, // [12:18] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_loco_admin_v1_admin_proto_init() }
@@ -586,7 +947,7 @@ func file_loco_admin_v1_admin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_admin_v1_admin_proto_rawDesc), len(file_loco_admin_v1_admin_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   8,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

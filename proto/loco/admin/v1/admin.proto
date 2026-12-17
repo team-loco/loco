@@ -3,6 +3,7 @@ syntax = "proto3";
 package loco.admin.v1;
 
 import "buf/validate/validate.proto";
+import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/team-loco/loco/gen/go/loco/admin/v1;adminv1";
@@ -19,6 +20,15 @@ service SystemRoleService {
   // RevokeSystemRole removes a grant made with GrantSystemRole. The user keeps any configured
   // role. It refuses to remove the last system admin.
   rpc RevokeSystemRole(RevokeSystemRoleRequest) returns (RevokeSystemRoleResponse);
+  // GetSystemElevation returns the caller's active break-glass elevation, unset when there is none.
+  rpc GetSystemElevation(GetSystemElevationRequest) returns (GetSystemElevationResponse);
+  // StartSystemElevation lets the caller's installation role reach organizations' data until the
+  // elevation ends. The first reach into each organization writes that organization's
+  // org.operator_accessed audit record. It requires a system role and a signed-in user, and
+  // refuses a caller who is already elevated.
+  rpc StartSystemElevation(StartSystemElevationRequest) returns (StartSystemElevationResponse);
+  // EndSystemElevation ends the caller's active elevation now.
+  rpc EndSystemElevation(EndSystemElevationRequest) returns (EndSystemElevationResponse);
 }
 
 // SystemRole is an installation-wide role. A system reader can read everything in the
@@ -74,3 +84,40 @@ message RevokeSystemRoleRequest {
 }
 
 message RevokeSystemRoleResponse {}
+
+// SystemElevation is a time-boxed break-glass elevation of one user's installation role.
+message SystemElevation {
+  string id = 1;
+  string reason = 2;
+  google.protobuf.Timestamp started_at = 3;
+  google.protobuf.Timestamp ends_at = 4;
+}
+
+message GetSystemElevationRequest {}
+
+message GetSystemElevationResponse {
+  // elevation is unset when the caller has no active elevation.
+  SystemElevation elevation = 1;
+}
+
+message StartSystemElevationRequest {
+  // duration defaults to one hour; at most eight hours.
+  google.protobuf.Duration duration = 1 [(buf.validate.field).duration = {
+    gt: {seconds: 0}
+    lte: {seconds: 28800}
+  }];
+  // reason says why the caller needs to reach organizations' data; each organization's audit
+  // record of the access carries it.
+  string reason = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 500
+  }];
+}
+
+message StartSystemElevationResponse {
+  SystemElevation elevation = 1;
+}
+
+message EndSystemElevationRequest {}
+
+message EndSystemElevationResponse {}

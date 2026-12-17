@@ -10,7 +10,9 @@ const (
 	publicInvalidUserID        = "invalid user id"
 	publicInvalidWorkspaceID   = "invalid workspace_id"
 	publicPermissionDenied     = "permission denied"
-	publicRequestFailed        = "request failed"
-	publicSessionRequired      = "this action requires a signed-in session"
-	publicUnauthorized         = "unauthorized"
+	publicElevationRequired    = "permission denied: elevate your system role to reach this organization's data " +
+		"(locoadm elevate, or System in the dashboard)"
+	publicRequestFailed   = "request failed"
+	publicSessionRequired = "this action requires a signed-in session"
+	publicUnauthorized    = "unauthorized"
 )

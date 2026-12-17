@@ -198,6 +198,8 @@ const (
 	FieldScheduledAt   = "scheduledAt"
 	FieldTo            = "to"
 	FieldCount         = "count"
+	FieldProcedure     = "procedure"
+	FieldElevationID   = "elevationId"
 	FieldGitHubLogin   = "githubLogin"
 	FieldCommit        = "commit"
 )

@@ -47,6 +47,29 @@ CREATE TABLE system_role_grants (
     role system_role NOT NULL
 );
 
+-- One row per break-glass elevation. A system role reaches an organization's data only while its
+-- holder has an elevation whose ends_at is still ahead; ending one early moves ends_at to the end.
+CREATE TABLE system_elevations (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    reason TEXT NOT NULL,
+    started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    ends_at TIMESTAMPTZ NOT NULL,
+    CONSTRAINT system_elevations_ends_after_start CHECK (ends_at > started_at)
+);
+
+CREATE INDEX system_elevations_user_ends_idx ON system_elevations (user_id, ends_at DESC);
+
+-- The organizations an elevation reached. Its first reach into an organization writes that
+-- organization's org.operator_accessed audit record; later reaches find the row and write nothing.
+CREATE TABLE system_elevation_reaches (
+    elevation_id UUID NOT NULL REFERENCES system_elevations(id) ON DELETE CASCADE,
+    org_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    PRIMARY KEY (elevation_id, org_id)
+);
+
+CREATE INDEX system_elevation_reaches_org_idx ON system_elevation_reaches (org_id);
+
 -- session tokens: ephemeral, unlogged, scopes always resolved live from user_scopes
 -- token format: loco_s_<base64url(32 random bytes)>  access token
 --               loco_r_<base64url(32 random bytes)>  refresh token
@@ -167,6 +190,8 @@ DROP TABLE IF EXISTS api_tokens;
 DROP TABLE IF EXISTS used_session_refresh_tokens;
 DROP TABLE IF EXISTS session_tokens;
 DROP TYPE IF EXISTS session_kind;
+DROP TABLE IF EXISTS system_elevation_reaches;
+DROP TABLE IF EXISTS system_elevations;
 DROP TABLE IF EXISTS system_role_grants;
 DROP TABLE IF EXISTS system_role_claims;
 DROP TYPE IF EXISTS system_role;

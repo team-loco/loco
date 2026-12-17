@@ -27,27 +27,27 @@ import (
 
 const operatorReason = "unpaid invoice"
 
-// operatorContext is a request from a user who holds only the installation role.
+// operatorContext is a request from an elevated user who holds only the installation role.
 func operatorContext(t *testing.T, role genDb.Scope) context.Context {
 	t.Helper()
 	id := uuid.New()
-	return reqctx.WithPrincipal(t.Context(), reqctx.Principal{
+	return elevate(reqctx.WithPrincipal(t.Context(), reqctx.Principal{
 		Entity:    genDb.Entity{Type: genDb.EntityTypeUser, ID: id},
 		Scopes:    []genDb.EntityScope{{EntityType: genDb.EntityTypeSystem, Scope: role}},
 		UserID:    id,
 		ActorType: genDb.DeploymentActorTypeUser,
 		ActorID:   id,
 		Method:    genDb.DeploymentMethodWeb,
-	})
+	}))
 }
 
-// withInstallationRole adds the installation role to the principal of ctx.
+// withInstallationRole adds the installation role, elevated, to the principal of ctx.
 func withInstallationRole(ctx context.Context) context.Context {
 	p, _ := reqctx.PrincipalFrom(ctx)
 	p.Scopes = append(slices.Clip(p.Scopes), genDb.EntityScope{
 		EntityType: genDb.EntityTypeSystem, Scope: genDb.ScopeAdmin,
 	})
-	return reqctx.WithPrincipal(ctx, p)
+	return elevate(reqctx.WithPrincipal(ctx, p))
 }
 
 func TestOperatorChangeIsMarkedInTheOrganizationsLog(t *testing.T) {
@@ -418,10 +418,10 @@ func TestDeploymentAuditPreservesAuthorityAcrossSecretReads(t *testing.T) {
 				write = genDb.EntityScope{EntityType: genDb.EntityTypeSystem, Scope: genDb.ScopeAdmin}
 			}
 			scopes = append(scopes, write)
-			ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{
+			ctx := elevate(reqctx.WithPrincipal(t.Context(), reqctx.Principal{
 				ActorType: genDb.DeploymentActorTypeUser, ActorID: f.userID, UserID: f.userID,
 				Method: genDb.DeploymentMethodWeb, Scopes: scopes,
-			})
+			}))
 			server := NewDeploymentServer(
 				f.pool,
 				f.queries,

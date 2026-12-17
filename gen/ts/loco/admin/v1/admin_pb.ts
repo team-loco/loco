@@ -5,15 +5,15 @@
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import { file_buf_validate_validate } from "../../../buf/validate/validate_pb";
-import type { Timestamp, TimestampJson } from "@bufbuild/protobuf/wkt";
-import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { Duration, DurationJson, Timestamp, TimestampJson } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_duration, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file loco/admin/v1/admin.proto.
  */
 export const file_loco_admin_v1_admin: GenFile = /*@__PURE__*/
-  fileDesc("Chlsb2NvL2FkbWluL3YxL2FkbWluLnByb3RvEg1sb2NvLmFkbWluLnYxIvoBChBTeXN0ZW1Sb2xlSG9sZGVyEg8KB3VzZXJfaWQYASABKAkSDQoFZW1haWwYAiABKAkSDgoGaXNzdWVyGAMgASgJEg8KB3N1YmplY3QYBCABKAkSMgoPY29uZmlndXJlZF9yb2xlGAUgASgOMhkubG9jby5hZG1pbi52MS5TeXN0ZW1Sb2xlEi8KDGdyYW50ZWRfcm9sZRgGIAEoDjIZLmxvY28uYWRtaW4udjEuU3lzdGVtUm9sZRIMCgRuYW1lGAcgASgJEjIKDmxhc3RfYWN0aXZlX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJICg5VbmNsYWltZWRFbWFpbBINCgVlbWFpbBgBIAEoCRInCgRyb2xlGAIgASgOMhkubG9jby5hZG1pbi52MS5TeXN0ZW1Sb2xlIhgKFkxpc3RTeXN0ZW1Sb2xlc1JlcXVlc3QifQoXTGlzdFN5c3RlbVJvbGVzUmVzcG9uc2USMAoHaG9sZGVycxgBIAMoCzIfLmxvY28uYWRtaW4udjEuU3lzdGVtUm9sZUhvbGRlchIwCgl1bmNsYWltZWQYAiADKAsyHS5sb2NvLmFkbWluLnYxLlVuY2xhaW1lZEVtYWlsImgKFkdyYW50U3lzdGVtUm9sZVJlcXVlc3QSGQoHdXNlcl9pZBgBIAEoCUIIukgFcgOwAQESMwoEcm9sZRgCIAEoDjIZLmxvY28uYWRtaW4udjEuU3lzdGVtUm9sZUIKukgHggEEEAEgACIZChdHcmFudFN5c3RlbVJvbGVSZXNwb25zZSI0ChdSZXZva2VTeXN0ZW1Sb2xlUmVxdWVzdBIZCgd1c2VyX2lkGAEgASgJQgi6SAVyA7ABASIaChhSZXZva2VTeXN0ZW1Sb2xlUmVzcG9uc2UqVgoKU3lzdGVtUm9sZRIbChdTWVNURU1fUk9MRV9VTlNQRUNJRklFRBAAEhQKEFNZU1RFTV9ST0xFX1JFQUQQARIVChFTWVNURU1fUk9MRV9BRE1JThACMrwCChFTeXN0ZW1Sb2xlU2VydmljZRJgCg9MaXN0U3lzdGVtUm9sZXMSJS5sb2NvLmFkbWluLnYxLkxpc3RTeXN0ZW1Sb2xlc1JlcXVlc3QaJi5sb2NvLmFkbWluLnYxLkxpc3RTeXN0ZW1Sb2xlc1Jlc3BvbnNlEmAKD0dyYW50U3lzdGVtUm9sZRIlLmxvY28uYWRtaW4udjEuR3JhbnRTeXN0ZW1Sb2xlUmVxdWVzdBomLmxvY28uYWRtaW4udjEuR3JhbnRTeXN0ZW1Sb2xlUmVzcG9uc2USYwoQUmV2b2tlU3lzdGVtUm9sZRImLmxvY28uYWRtaW4udjEuUmV2b2tlU3lzdGVtUm9sZVJlcXVlc3QaJy5sb2NvLmFkbWluLnYxLlJldm9rZVN5c3RlbVJvbGVSZXNwb25zZUI4WjZnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2FkbWluL3YxO2FkbWludjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp]);
+  fileDesc("Chlsb2NvL2FkbWluL3YxL2FkbWluLnByb3RvEg1sb2NvLmFkbWluLnYxIvoBChBTeXN0ZW1Sb2xlSG9sZGVyEg8KB3VzZXJfaWQYASABKAkSDQoFZW1haWwYAiABKAkSDgoGaXNzdWVyGAMgASgJEg8KB3N1YmplY3QYBCABKAkSMgoPY29uZmlndXJlZF9yb2xlGAUgASgOMhkubG9jby5hZG1pbi52MS5TeXN0ZW1Sb2xlEi8KDGdyYW50ZWRfcm9sZRgGIAEoDjIZLmxvY28uYWRtaW4udjEuU3lzdGVtUm9sZRIMCgRuYW1lGAcgASgJEjIKDmxhc3RfYWN0aXZlX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJICg5VbmNsYWltZWRFbWFpbBINCgVlbWFpbBgBIAEoCRInCgRyb2xlGAIgASgOMhkubG9jby5hZG1pbi52MS5TeXN0ZW1Sb2xlIhgKFkxpc3RTeXN0ZW1Sb2xlc1JlcXVlc3QifQoXTGlzdFN5c3RlbVJvbGVzUmVzcG9uc2USMAoHaG9sZGVycxgBIAMoCzIfLmxvY28uYWRtaW4udjEuU3lzdGVtUm9sZUhvbGRlchIwCgl1bmNsYWltZWQYAiADKAsyHS5sb2NvLmFkbWluLnYxLlVuY2xhaW1lZEVtYWlsImgKFkdyYW50U3lzdGVtUm9sZVJlcXVlc3QSGQoHdXNlcl9pZBgBIAEoCUIIukgFcgOwAQESMwoEcm9sZRgCIAEoDjIZLmxvY28uYWRtaW4udjEuU3lzdGVtUm9sZUIKukgHggEEEAEgACIZChdHcmFudFN5c3RlbVJvbGVSZXNwb25zZSI0ChdSZXZva2VTeXN0ZW1Sb2xlUmVxdWVzdBIZCgd1c2VyX2lkGAEgASgJQgi6SAVyA7ABASIaChhSZXZva2VTeXN0ZW1Sb2xlUmVzcG9uc2UiigEKD1N5c3RlbUVsZXZhdGlvbhIKCgJpZBgBIAEoCRIOCgZyZWFzb24YAiABKAkSLgoKc3RhcnRlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHZW5kc19hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiGwoZR2V0U3lzdGVtRWxldmF0aW9uUmVxdWVzdCJPChpHZXRTeXN0ZW1FbGV2YXRpb25SZXNwb25zZRIxCgllbGV2YXRpb24YASABKAsyHi5sb2NvLmFkbWluLnYxLlN5c3RlbUVsZXZhdGlvbiJ2ChtTdGFydFN5c3RlbUVsZXZhdGlvblJlcXVlc3QSOwoIZHVyYXRpb24YASABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb25CDrpIC6oBCCIECIDhASoAEhoKBnJlYXNvbhgCIAEoCUIKukgHcgUQARj0AyJRChxTdGFydFN5c3RlbUVsZXZhdGlvblJlc3BvbnNlEjEKCWVsZXZhdGlvbhgBIAEoCzIeLmxvY28uYWRtaW4udjEuU3lzdGVtRWxldmF0aW9uIhsKGUVuZFN5c3RlbUVsZXZhdGlvblJlcXVlc3QiHAoaRW5kU3lzdGVtRWxldmF0aW9uUmVzcG9uc2UqVgoKU3lzdGVtUm9sZRIbChdTWVNURU1fUk9MRV9VTlNQRUNJRklFRBAAEhQKEFNZU1RFTV9ST0xFX1JFQUQQARIVChFTWVNURU1fUk9MRV9BRE1JThACMoMFChFTeXN0ZW1Sb2xlU2VydmljZRJgCg9MaXN0U3lzdGVtUm9sZXMSJS5sb2NvLmFkbWluLnYxLkxpc3RTeXN0ZW1Sb2xlc1JlcXVlc3QaJi5sb2NvLmFkbWluLnYxLkxpc3RTeXN0ZW1Sb2xlc1Jlc3BvbnNlEmAKD0dyYW50U3lzdGVtUm9sZRIlLmxvY28uYWRtaW4udjEuR3JhbnRTeXN0ZW1Sb2xlUmVxdWVzdBomLmxvY28uYWRtaW4udjEuR3JhbnRTeXN0ZW1Sb2xlUmVzcG9uc2USYwoQUmV2b2tlU3lzdGVtUm9sZRImLmxvY28uYWRtaW4udjEuUmV2b2tlU3lzdGVtUm9sZVJlcXVlc3QaJy5sb2NvLmFkbWluLnYxLlJldm9rZVN5c3RlbVJvbGVSZXNwb25zZRJpChJHZXRTeXN0ZW1FbGV2YXRpb24SKC5sb2NvLmFkbWluLnYxLkdldFN5c3RlbUVsZXZhdGlvblJlcXVlc3QaKS5sb2NvLmFkbWluLnYxLkdldFN5c3RlbUVsZXZhdGlvblJlc3BvbnNlEm8KFFN0YXJ0U3lzdGVtRWxldmF0aW9uEioubG9jby5hZG1pbi52MS5TdGFydFN5c3RlbUVsZXZhdGlvblJlcXVlc3QaKy5sb2NvLmFkbWluLnYxLlN0YXJ0U3lzdGVtRWxldmF0aW9uUmVzcG9uc2USaQoSRW5kU3lzdGVtRWxldmF0aW9uEigubG9jby5hZG1pbi52MS5FbmRTeXN0ZW1FbGV2YXRpb25SZXF1ZXN0GikubG9jby5hZG1pbi52MS5FbmRTeXN0ZW1FbGV2YXRpb25SZXNwb25zZUI4WjZnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2FkbWluL3YxO2FkbWludjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_duration, file_google_protobuf_timestamp]);
 
 /**
  * SystemRoleHolder is a user with an installation role, the higher of the configured and the
@@ -334,6 +334,229 @@ export const RevokeSystemRoleResponseSchema: GenMessage<RevokeSystemRoleResponse
   messageDesc(file_loco_admin_v1_admin, 7);
 
 /**
+ * SystemElevation is a time-boxed break-glass elevation of one user's installation role.
+ *
+ * @generated from message loco.admin.v1.SystemElevation
+ */
+export type SystemElevation = Message<"loco.admin.v1.SystemElevation"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string reason = 2;
+   */
+  reason: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp started_at = 3;
+   */
+  startedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp ends_at = 4;
+   */
+  endsAt?: Timestamp | undefined;
+};
+
+/**
+ * SystemElevation is a time-boxed break-glass elevation of one user's installation role.
+ *
+ * @generated from message loco.admin.v1.SystemElevation
+ */
+export type SystemElevationJson = {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id?: string;
+
+  /**
+   * @generated from field: string reason = 2;
+   */
+  reason?: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp started_at = 3;
+   */
+  startedAt?: TimestampJson;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp ends_at = 4;
+   */
+  endsAt?: TimestampJson;
+};
+
+/**
+ * Describes the message loco.admin.v1.SystemElevation.
+ * Use `create(SystemElevationSchema)` to create a new message.
+ */
+export const SystemElevationSchema: GenMessage<SystemElevation, {jsonType: SystemElevationJson}> = /*@__PURE__*/
+  messageDesc(file_loco_admin_v1_admin, 8);
+
+/**
+ * @generated from message loco.admin.v1.GetSystemElevationRequest
+ */
+export type GetSystemElevationRequest = Message<"loco.admin.v1.GetSystemElevationRequest"> & {
+};
+
+/**
+ * @generated from message loco.admin.v1.GetSystemElevationRequest
+ */
+export type GetSystemElevationRequestJson = {
+};
+
+/**
+ * Describes the message loco.admin.v1.GetSystemElevationRequest.
+ * Use `create(GetSystemElevationRequestSchema)` to create a new message.
+ */
+export const GetSystemElevationRequestSchema: GenMessage<GetSystemElevationRequest, {jsonType: GetSystemElevationRequestJson}> = /*@__PURE__*/
+  messageDesc(file_loco_admin_v1_admin, 9);
+
+/**
+ * @generated from message loco.admin.v1.GetSystemElevationResponse
+ */
+export type GetSystemElevationResponse = Message<"loco.admin.v1.GetSystemElevationResponse"> & {
+  /**
+   * elevation is unset when the caller has no active elevation.
+   *
+   * @generated from field: loco.admin.v1.SystemElevation elevation = 1;
+   */
+  elevation?: SystemElevation | undefined;
+};
+
+/**
+ * @generated from message loco.admin.v1.GetSystemElevationResponse
+ */
+export type GetSystemElevationResponseJson = {
+  /**
+   * elevation is unset when the caller has no active elevation.
+   *
+   * @generated from field: loco.admin.v1.SystemElevation elevation = 1;
+   */
+  elevation?: SystemElevationJson;
+};
+
+/**
+ * Describes the message loco.admin.v1.GetSystemElevationResponse.
+ * Use `create(GetSystemElevationResponseSchema)` to create a new message.
+ */
+export const GetSystemElevationResponseSchema: GenMessage<GetSystemElevationResponse, {jsonType: GetSystemElevationResponseJson}> = /*@__PURE__*/
+  messageDesc(file_loco_admin_v1_admin, 10);
+
+/**
+ * @generated from message loco.admin.v1.StartSystemElevationRequest
+ */
+export type StartSystemElevationRequest = Message<"loco.admin.v1.StartSystemElevationRequest"> & {
+  /**
+   * duration defaults to one hour; at most eight hours.
+   *
+   * @generated from field: google.protobuf.Duration duration = 1;
+   */
+  duration?: Duration | undefined;
+
+  /**
+   * reason says why the caller needs to reach organizations' data; each organization's audit
+   * record of the access carries it.
+   *
+   * @generated from field: string reason = 2;
+   */
+  reason: string;
+};
+
+/**
+ * @generated from message loco.admin.v1.StartSystemElevationRequest
+ */
+export type StartSystemElevationRequestJson = {
+  /**
+   * duration defaults to one hour; at most eight hours.
+   *
+   * @generated from field: google.protobuf.Duration duration = 1;
+   */
+  duration?: DurationJson;
+
+  /**
+   * reason says why the caller needs to reach organizations' data; each organization's audit
+   * record of the access carries it.
+   *
+   * @generated from field: string reason = 2;
+   */
+  reason?: string;
+};
+
+/**
+ * Describes the message loco.admin.v1.StartSystemElevationRequest.
+ * Use `create(StartSystemElevationRequestSchema)` to create a new message.
+ */
+export const StartSystemElevationRequestSchema: GenMessage<StartSystemElevationRequest, {jsonType: StartSystemElevationRequestJson}> = /*@__PURE__*/
+  messageDesc(file_loco_admin_v1_admin, 11);
+
+/**
+ * @generated from message loco.admin.v1.StartSystemElevationResponse
+ */
+export type StartSystemElevationResponse = Message<"loco.admin.v1.StartSystemElevationResponse"> & {
+  /**
+   * @generated from field: loco.admin.v1.SystemElevation elevation = 1;
+   */
+  elevation?: SystemElevation | undefined;
+};
+
+/**
+ * @generated from message loco.admin.v1.StartSystemElevationResponse
+ */
+export type StartSystemElevationResponseJson = {
+  /**
+   * @generated from field: loco.admin.v1.SystemElevation elevation = 1;
+   */
+  elevation?: SystemElevationJson;
+};
+
+/**
+ * Describes the message loco.admin.v1.StartSystemElevationResponse.
+ * Use `create(StartSystemElevationResponseSchema)` to create a new message.
+ */
+export const StartSystemElevationResponseSchema: GenMessage<StartSystemElevationResponse, {jsonType: StartSystemElevationResponseJson}> = /*@__PURE__*/
+  messageDesc(file_loco_admin_v1_admin, 12);
+
+/**
+ * @generated from message loco.admin.v1.EndSystemElevationRequest
+ */
+export type EndSystemElevationRequest = Message<"loco.admin.v1.EndSystemElevationRequest"> & {
+};
+
+/**
+ * @generated from message loco.admin.v1.EndSystemElevationRequest
+ */
+export type EndSystemElevationRequestJson = {
+};
+
+/**
+ * Describes the message loco.admin.v1.EndSystemElevationRequest.
+ * Use `create(EndSystemElevationRequestSchema)` to create a new message.
+ */
+export const EndSystemElevationRequestSchema: GenMessage<EndSystemElevationRequest, {jsonType: EndSystemElevationRequestJson}> = /*@__PURE__*/
+  messageDesc(file_loco_admin_v1_admin, 13);
+
+/**
+ * @generated from message loco.admin.v1.EndSystemElevationResponse
+ */
+export type EndSystemElevationResponse = Message<"loco.admin.v1.EndSystemElevationResponse"> & {
+};
+
+/**
+ * @generated from message loco.admin.v1.EndSystemElevationResponse
+ */
+export type EndSystemElevationResponseJson = {
+};
+
+/**
+ * Describes the message loco.admin.v1.EndSystemElevationResponse.
+ * Use `create(EndSystemElevationResponseSchema)` to create a new message.
+ */
+export const EndSystemElevationResponseSchema: GenMessage<EndSystemElevationResponse, {jsonType: EndSystemElevationResponseJson}> = /*@__PURE__*/
+  messageDesc(file_loco_admin_v1_admin, 14);
+
+/**
  * SystemRole is an installation-wide role. A system reader can read everything in the
  * installation; a system admin can also do the installation's administration.
  *
@@ -409,6 +632,39 @@ export const SystemRoleService: GenService<{
     methodKind: "unary";
     input: typeof RevokeSystemRoleRequestSchema;
     output: typeof RevokeSystemRoleResponseSchema;
+  },
+  /**
+   * GetSystemElevation returns the caller's active break-glass elevation, unset when there is none.
+   *
+   * @generated from rpc loco.admin.v1.SystemRoleService.GetSystemElevation
+   */
+  getSystemElevation: {
+    methodKind: "unary";
+    input: typeof GetSystemElevationRequestSchema;
+    output: typeof GetSystemElevationResponseSchema;
+  },
+  /**
+   * StartSystemElevation lets the caller's installation role reach organizations' data until the
+   * elevation ends. The first reach into each organization writes that organization's
+   * org.operator_accessed audit record. It requires a system role and a signed-in user, and
+   * refuses a caller who is already elevated.
+   *
+   * @generated from rpc loco.admin.v1.SystemRoleService.StartSystemElevation
+   */
+  startSystemElevation: {
+    methodKind: "unary";
+    input: typeof StartSystemElevationRequestSchema;
+    output: typeof StartSystemElevationResponseSchema;
+  },
+  /**
+   * EndSystemElevation ends the caller's active elevation now.
+   *
+   * @generated from rpc loco.admin.v1.SystemRoleService.EndSystemElevation
+   */
+  endSystemElevation: {
+    methodKind: "unary";
+    input: typeof EndSystemElevationRequestSchema;
+    output: typeof EndSystemElevationResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_loco_admin_v1_admin, 0);

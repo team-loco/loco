@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -13,6 +14,7 @@ import (
 	"github.com/team-loco/loco/api/authz/authztest"
 	"github.com/team-loco/loco/api/db/dbtest"
 	queries "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/reqctx"
 )
 
 type fakeQueries struct {
@@ -202,11 +204,109 @@ func TestEveryOrgScopeImpliesMembership(t *testing.T) {
 	system := []queries.EntityScope{
 		{EntityType: queries.EntityTypeSystem, EntityID: uuid.Nil, Scope: queries.ScopeRead},
 	}
-	if err := a.Check(t.Context(), system, member); err != nil {
-		t.Errorf("system read denied membership: %v", err)
+	ctx, _ := elevated(t, time.Hour)
+	if err := a.Check(ctx, system, member); err != nil {
+		t.Errorf("elevated system read denied membership: %v", err)
 	}
 }
 
+// elevated is a request context whose principal is elevated for d, with the organizations its
+// checks reach.
+func elevated(t *testing.T, d time.Duration) (context.Context, *[]uuid.UUID) {
+	t.Helper()
+	reached := &[]uuid.UUID{}
+	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{
+		Elevation: &reqctx.Elevation{ID: uuid.New(), EndsAt: time.Now().Add(d)},
+	})
+	ctx = reqctx.WithReachRecorder(ctx, func(_ context.Context, orgID uuid.UUID) error {
+		*reached = append(*reached, orgID)
+		return nil
+	})
+	return ctx, reached
+}
+
+func TestSystemRoleNeedsElevationToReachAnOrganization(t *testing.T) {
+	a := authz.New(&fakeQueries{})
+	granted := []queries.EntityScope{{EntityType: queries.EntityTypeSystem, Scope: queries.ScopeAdmin}}
+	expired, _ := elevated(t, -time.Minute)
+	for name, ctx := range map[string]context.Context{"not elevated": t.Context(), "expired": expired} {
+		for _, required := range []queries.EntityScope{
+			{EntityType: queries.EntityTypeOrganization, EntityID: org2UUID, Scope: queries.ScopeRead},
+			{EntityType: queries.EntityTypeWorkspace, EntityID: authztest.Workspace1, Scope: queries.ScopeRead},
+			{EntityType: queries.EntityTypeResource, EntityID: res1UUID, Scope: queries.ScopeRead},
+		} {
+			if err := a.Check(ctx, granted, required); !errors.Is(err, authz.ErrElevationRequired) {
+				t.Errorf("%s: system admin on %s: got %v, want ErrElevationRequired", name, required.EntityType, err)
+			}
+		}
+		for _, required := range []queries.EntityScope{
+			{EntityType: queries.EntityTypeSystem, Scope: queries.ScopeAdmin},
+			{EntityType: queries.EntityTypeUser, EntityID: authztest.User1, Scope: queries.ScopeRead},
+		} {
+			if err := a.Check(ctx, granted, required); err != nil {
+				t.Errorf("%s: system admin denied the installation's %s: %v", name, required.EntityType, err)
+			}
+		}
+	}
+}
+
+func TestElevatedReachRecordsTheOwningOrganization(t *testing.T) {
+	a := authz.New(&fakeQueries{})
+	granted := []queries.EntityScope{{EntityType: queries.EntityTypeSystem, Scope: queries.ScopeRead}}
+	ctx, reached := elevated(t, time.Hour)
+	for _, required := range []queries.EntityScope{
+		{EntityType: queries.EntityTypeOrganization, EntityID: org2UUID, Scope: queries.ScopeRead},
+		{EntityType: queries.EntityTypeWorkspace, EntityID: authztest.Workspace1, Scope: queries.ScopeRead},
+		{EntityType: queries.EntityTypeResource, EntityID: res1UUID, Scope: queries.ScopeRead},
+		{EntityType: queries.EntityTypeSystem, Scope: queries.ScopeRead},
+	} {
+		if err := a.Check(ctx, granted, required); err != nil {
+			t.Fatalf("elevated system read on %s: %v", required.EntityType, err)
+		}
+	}
+	if want := []uuid.UUID{org2UUID, authztest.Org1, authztest.Org1}; !slices.Equal(*reached, want) {
+		t.Errorf("reached %v, want %v", *reached, want)
+	}
+	if !reqctx.OperatorAuthority(ctx) {
+		t.Error("an elevated reach did not mark operator authority")
+	}
+}
+
+func TestEntityGrantRecordsNoReach(t *testing.T) {
+	a := authz.New(&fakeQueries{})
+	granted := []queries.EntityScope{
+		{EntityType: queries.EntityTypeSystem, Scope: queries.ScopeAdmin},
+		{EntityType: queries.EntityTypeOrganization, EntityID: authztest.Org1, Scope: queries.ScopeRead},
+	}
+	ctx, reached := elevated(t, time.Hour)
+	required := queries.EntityScope{EntityType: queries.EntityTypeResource, EntityID: res1UUID, Scope: queries.ScopeRead}
+	if err := a.Check(ctx, granted, required); err != nil {
+		t.Fatal(err)
+	}
+	if len(*reached) != 0 {
+		t.Errorf("a member's own grant recorded operator reaches %v", *reached)
+	}
+	if reach, err := a.SystemReach(ctx, granted, required); err != nil || !reach {
+		t.Errorf("SystemReach = %v, %v; want the system scope alone to reach the resource", reach, err)
+	}
+	if want := []uuid.UUID{authztest.Org1}; !slices.Equal(*reached, want) {
+		t.Errorf("SystemReach recorded %v, want %v", *reached, want)
+	}
+}
+
+func TestUnrecordedReachIsRefused(t *testing.T) {
+	a := authz.New(&fakeQueries{})
+	granted := []queries.EntityScope{{EntityType: queries.EntityTypeSystem, Scope: queries.ScopeRead}}
+	ctx, _ := elevated(t, time.Hour)
+	failed := errors.New("audit write failed")
+	ctx = reqctx.WithReachRecorder(ctx, func(context.Context, uuid.UUID) error { return failed })
+	required := queries.EntityScope{EntityType: queries.EntityTypeOrganization, EntityID: org2UUID, Scope: queries.ScopeRead}
+	if err := a.Check(ctx, granted, required); !errors.Is(err, failed) {
+		t.Errorf("got %v, want the recorder's failure", err)
+	}
+}
+
+// TestSystemRolesCoverEveryEntity checks an elevated system role.
 func TestSystemRolesCoverEveryEntity(t *testing.T) {
 	a := authz.New(&fakeQueries{})
 	entities := []queries.Entity{
@@ -220,6 +320,7 @@ func TestSystemRolesCoverEveryEntity(t *testing.T) {
 		queries.ScopeRead:  {queries.ScopeMember, queries.ScopeRead},
 		queries.ScopeAdmin: {queries.ScopeMember, queries.ScopeRead, queries.ScopeWrite, queries.ScopeAdmin},
 	}
+	ctx, _ := elevated(t, time.Hour)
 	for role, allowed := range held {
 		granted := []queries.EntityScope{{EntityType: queries.EntityTypeSystem, Scope: role}}
 		for _, entity := range entities {
@@ -227,7 +328,7 @@ func TestSystemRolesCoverEveryEntity(t *testing.T) {
 				queries.ScopeMember, queries.ScopeRead, queries.ScopeWrite, queries.ScopeAdmin,
 			} {
 				required := queries.EntityScope{EntityType: entity.Type, EntityID: entity.ID, Scope: scope}
-				err := a.Check(t.Context(), granted, required)
+				err := a.Check(ctx, granted, required)
 				if slices.Contains(allowed, scope) != (err == nil) {
 					t.Errorf("system %s on %s %s: %v", role, entity.Type, scope, err)
 				}

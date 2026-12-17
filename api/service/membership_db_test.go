@@ -83,7 +83,7 @@ func newMembershipAPIWith(t *testing.T, invitations InvitationConfig) *membershi
 		interceptor.NewContextInterceptor(0).Interceptor(),
 		interceptor.NewAuthInterceptor(machine, auth.NewVerifier(http.DefaultClient, nil), nil, authorizer,
 			auth.StreamConfig{Interval: time.Minute, Timeout: time.Second},
-		).Interceptor(),
+		).Elevations(pool).Interceptor(),
 		validate.NewServerInterceptor(),
 	)
 	orgs := NewOrgServer(pool, queries, invitations, limits.Defaults(), nil)

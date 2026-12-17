@@ -1297,6 +1297,130 @@
         }
       }
     },
+    "/loco.admin.v1.SystemRoleService/EndSystemElevation": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.SystemRoleService"
+        ],
+        "summary": "EndSystemElevation",
+        "description": "EndSystemElevation ends the caller's active elevation now.",
+        "operationId": "loco.admin.v1.SystemRoleService.EndSystemElevation",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.EndSystemElevationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.EndSystemElevationResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.admin.v1.SystemRoleService/GetSystemElevation": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.SystemRoleService"
+        ],
+        "summary": "GetSystemElevation",
+        "description": "GetSystemElevation returns the caller's active break-glass elevation, unset when there is none.",
+        "operationId": "loco.admin.v1.SystemRoleService.GetSystemElevation",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.GetSystemElevationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.GetSystemElevationResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.admin.v1.SystemRoleService/GrantSystemRole": {
       "post": {
         "tags": [
@@ -1476,6 +1600,68 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/loco.admin.v1.RevokeSystemRoleResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.admin.v1.SystemRoleService/StartSystemElevation": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.SystemRoleService"
+        ],
+        "summary": "StartSystemElevation",
+        "description": "StartSystemElevation lets the caller's installation role reach organizations' data until the\n elevation ends. The first reach into each organization writes that organization's\n org.operator_accessed audit record. It requires a system role and a signed-in user, and\n refuses a caller who is already elevated.",
+        "operationId": "loco.admin.v1.SystemRoleService.StartSystemElevation",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.StartSystemElevationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.StartSystemElevationResponse"
                 }
               }
             }
@@ -12019,6 +12205,33 @@
         ],
         "description": "Any JSON value: `null`, number, string, boolean, array, or object."
       },
+      "loco.admin.v1.EndSystemElevationRequest": {
+        "type": "object",
+        "title": "EndSystemElevationRequest",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.EndSystemElevationResponse": {
+        "type": "object",
+        "title": "EndSystemElevationResponse",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.GetSystemElevationRequest": {
+        "type": "object",
+        "title": "GetSystemElevationRequest",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.GetSystemElevationResponse": {
+        "type": "object",
+        "properties": {
+          "elevation": {
+            "title": "elevation",
+            "description": "elevation is unset when the caller has no active elevation.",
+            "$ref": "#/components/schemas/loco.admin.v1.SystemElevation"
+          }
+        },
+        "title": "GetSystemElevationResponse",
+        "additionalProperties": false
+      },
       "loco.admin.v1.GetTraceRequest": {
         "type": "object",
         "properties": {
@@ -12759,6 +12972,36 @@
         "title": "SetUserStatusResponse",
         "additionalProperties": false
       },
+      "loco.admin.v1.StartSystemElevationRequest": {
+        "type": "object",
+        "properties": {
+          "duration": {
+            "title": "duration",
+            "description": "duration defaults to one hour; at most eight hours.\nduration.gt = 0s\nduration.lte = 28800s\n",
+            "$ref": "#/components/schemas/google.protobuf.Duration"
+          },
+          "reason": {
+            "type": "string",
+            "title": "reason",
+            "maxLength": 500,
+            "minLength": 1,
+            "description": "reason says why the caller needs to reach organizations' data; each organization's audit\n record of the access carries it."
+          }
+        },
+        "title": "StartSystemElevationRequest",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.StartSystemElevationResponse": {
+        "type": "object",
+        "properties": {
+          "elevation": {
+            "title": "elevation",
+            "$ref": "#/components/schemas/loco.admin.v1.SystemElevation"
+          }
+        },
+        "title": "StartSystemElevationResponse",
+        "additionalProperties": false
+      },
       "loco.admin.v1.StreamAuditRequest": {
         "type": "object",
         "properties": {
@@ -12972,6 +13215,30 @@
         },
         "title": "SuspendOrgResponse",
         "additionalProperties": false
+      },
+      "loco.admin.v1.SystemElevation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "id"
+          },
+          "reason": {
+            "type": "string",
+            "title": "reason"
+          },
+          "startedAt": {
+            "title": "started_at",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "endsAt": {
+            "title": "ends_at",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          }
+        },
+        "title": "SystemElevation",
+        "additionalProperties": false,
+        "description": "SystemElevation is a time-boxed break-glass elevation of one user's installation role."
       },
       "loco.admin.v1.SystemRole": {
         "type": "string",

@@ -305,6 +305,7 @@ func TestListSystemRolesKeepsADeletedAdminsEntryClaimed(t *testing.T) {
 	}
 }
 
+// TestSystemReaderReadsEveryOrganizationAndChangesNothing checks an elevated reader.
 func TestSystemReaderReadsEveryOrganizationAndChangesNothing(t *testing.T) {
 	t.Parallel()
 	o := newMembershipOrg(t)
@@ -319,6 +320,7 @@ func TestSystemReaderReadsEveryOrganizationAndChangesNothing(t *testing.T) {
 	resourceID := o.sharedResource(t, "api").String()
 	ctx := t.Context()
 	clients := reader.clients
+	elevateUser(t, reader)
 
 	reads := map[string]func() error{
 		"get org": func() error {
@@ -406,6 +408,7 @@ func TestSystemReaderReadsEveryOrganizationAndChangesNothing(t *testing.T) {
 	}
 }
 
+// TestSystemAdminChangesAnOrganizationItDoesNotBelongTo checks an elevated admin.
 func TestSystemAdminChangesAnOrganizationItDoesNotBelongTo(t *testing.T) {
 	t.Parallel()
 	o := newMembershipOrg(t)
@@ -418,6 +421,7 @@ func TestSystemAdminChangesAnOrganizationItDoesNotBelongTo(t *testing.T) {
 		auth.WithSystemRoles(roles))
 	o.api.signIn(t, "sysadmin")
 	ctx := t.Context()
+	elevateUser(t, admin)
 
 	if _, err := admin.clients.Org.UpdateOrg(ctx,
 		&orgv1.UpdateOrgRequest{OrgId: o.orgID, Name: new("renamed")}); err != nil {

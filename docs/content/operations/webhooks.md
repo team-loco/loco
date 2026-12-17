@@ -81,8 +81,8 @@ Audit actions:
 | Group | Audit actions |
 | --- | --- |
 | Users and sessions | `user.created`, `user.updated`, `user.deleted`, `user.suspended`, `user.reinstated`, `session.revoked`, `user_sessions.revoked`, `cli_login.approved`, `cli_login.completed` |
-| System roles | `system_role.claimed`, `system_role.granted`, `system_role.revoked` |
-| Organizations | `org.created`, `org.updated`, `org.deleted`, `org.suspended`, `org.resumed`, `org.limits_changed`, `org_member.added`, `org_member.role_changed`, `org_member.removed` |
+| System roles | `system_role.claimed`, `system_role.granted`, `system_role.revoked`, `system_elevation.started`, `system_elevation.ended` |
+| Organizations | `org.created`, `org.updated`, `org.deleted`, `org.suspended`, `org.resumed`, `org.limits_changed`, `org.operator_accessed`, `org_member.added`, `org_member.role_changed`, `org_member.removed` |
 | Invitations | `invitation.created`, `invitation.resent`, `invitation.claimed`, `invitation.revoked` |
 | Workspaces | `workspace.created`, `workspace.updated`, `workspace.deleted`, `member.added`, `member.removed` |
 | Environments | `environment.created`, `environment.updated`, `environment.deleted` |

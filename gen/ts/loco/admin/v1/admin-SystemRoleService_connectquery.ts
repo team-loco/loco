@@ -27,3 +27,27 @@ export const grantSystemRole = SystemRoleService.method.grantSystemRole;
  * @generated from rpc loco.admin.v1.SystemRoleService.RevokeSystemRole
  */
 export const revokeSystemRole = SystemRoleService.method.revokeSystemRole;
+
+/**
+ * GetSystemElevation returns the caller's active break-glass elevation, unset when there is none.
+ *
+ * @generated from rpc loco.admin.v1.SystemRoleService.GetSystemElevation
+ */
+export const getSystemElevation = SystemRoleService.method.getSystemElevation;
+
+/**
+ * StartSystemElevation lets the caller's installation role reach organizations' data until the
+ * elevation ends. The first reach into each organization writes that organization's
+ * org.operator_accessed audit record. It requires a system role and a signed-in user, and
+ * refuses a caller who is already elevated.
+ *
+ * @generated from rpc loco.admin.v1.SystemRoleService.StartSystemElevation
+ */
+export const startSystemElevation = SystemRoleService.method.startSystemElevation;
+
+/**
+ * EndSystemElevation ends the caller's active elevation now.
+ *
+ * @generated from rpc loco.admin.v1.SystemRoleService.EndSystemElevation
+ */
+export const endSystemElevation = SystemRoleService.method.endSystemElevation;

@@ -838,6 +838,16 @@ func (s *DeploymentServer) ListDeployments(
 		buildID = &id
 	}
 	readable := s.authz.ReadableEntities(p.Scopes)
+	reached := actions.New(actions.ListResources, uuid.Nil)
+	if resourceID != nil {
+		reached = actions.New(actions.GetResource, *resourceID)
+	} else if workspaceID != nil {
+		reached.EntityID = *workspaceID
+	}
+	systemRead, err := s.authz.SystemReach(ctx, p.Scopes, reached)
+	if err != nil {
+		return nil, fmt.Errorf("check operator access: %w", err)
+	}
 	pageSize := normalizePageSize(req.GetPageSize())
 	cursor, cursorErr := decodePositionCursor(req.GetPageToken())
 	if cursorErr != nil {
@@ -853,7 +863,7 @@ func (s *DeploymentServer) ListDeployments(
 			resourceRows, readErr = q.ListResourceDeployments(ctx, genDb.ListResourceDeploymentsParams{
 				ResourceID:      *resourceID,
 				EnvironmentID:   environmentID,
-				SystemRead:      readable.System,
+				SystemRead:      systemRead,
 				OrganizationIds: readable.Organizations,
 				WorkspaceIds:    readable.Workspaces,
 				ResourceIds:     readable.Resources,
@@ -872,7 +882,7 @@ func (s *DeploymentServer) ListDeployments(
 			rows, readErr = q.ListEnvironmentDeployments(ctx, genDb.ListEnvironmentDeploymentsParams{
 				WorkspaceID:     *workspaceID,
 				EnvironmentID:   *environmentID,
-				SystemRead:      readable.System,
+				SystemRead:      systemRead,
 				OrganizationIds: readable.Organizations,
 				WorkspaceIds:    readable.Workspaces,
 				ResourceIds:     readable.Resources,
@@ -913,7 +923,7 @@ func (s *DeploymentServer) ListDeployments(
 	total, err := totalCount(ctx, req.GetIncludeTotalCount(), func(ctx context.Context, limit int32) (int64, error) {
 		return s.queries.CountDeployments(ctx, genDb.CountDeploymentsParams{
 			ResourceID: resourceID, WorkspaceID: workspaceID, EnvironmentID: environmentID,
-			SystemRead: readable.System, OrganizationIds: readable.Organizations,
+			SystemRead: systemRead, OrganizationIds: readable.Organizations,
 			WorkspaceIds: readable.Workspaces, ResourceIds: readable.Resources,
 			Since: since, Until: until, Statuses: statuses, BuildID: buildID, RowLimit: limit,
 		})

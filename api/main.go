@@ -681,7 +681,7 @@ func newRPCServers(
 		errorInterceptor,
 		interceptor.NewContextInterceptor(ac.TrustedProxyHops).Interceptor(),
 		interceptor.NewAuthInterceptor(d.machine, d.verifier, d.resolver, d.authorizer, ac.StreamAuth).
-			WebCookies(auth.NewWebCookies(ac.WebURL, ac.CORSAllowedOrigins)).Interceptor(),
+			WebCookies(auth.NewWebCookies(ac.WebURL, ac.CORSAllowedOrigins)).Elevations(d.pool).Interceptor(),
 		interceptor.NewDeniedInterceptor(d.pool),
 		streamLimiter.Interceptor(),
 		validate.NewServerInterceptor(),

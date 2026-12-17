@@ -171,6 +171,7 @@ func TestOrgAdminChangesRequireAnActiveSuccessor(t *testing.T) {
 			}); err != nil {
 				t.Fatalf("set target status: %v", err)
 			}
+			elevateUser(t, operator)
 			changes := []struct {
 				name string
 				run  func() error

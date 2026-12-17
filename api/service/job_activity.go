@@ -3,15 +3,18 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/team-loco/loco/api/authz/actions"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/converter"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -49,11 +52,24 @@ func (s *ResourceServer) QueryJobActivity(
 	}
 	environmentID := uuid.MustParse(req.GetEnvironmentId())
 	readable := s.authz.ReadableEntities(p.Scopes)
+	systemRead := false
+	if readable.System {
+		env, envErr := s.queries.GetEnvironmentByID(ctx, environmentID)
+		if envErr != nil && !errors.Is(envErr, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("get environment %s: %w", environmentID, envErr)
+		}
+		if envErr == nil {
+			systemRead, err = s.authz.SystemReach(ctx, p.Scopes, actions.New(actions.ListResources, env.WorkspaceID))
+			if err != nil {
+				return nil, fmt.Errorf("check operator access: %w", err)
+			}
+		}
+	}
 	jobs, err := s.queries.ListJobActivityJobs(ctx, genDb.ListJobActivityJobsParams{
 		EnvironmentID:     environmentID,
 		FilterResourceIds: resourceIDs,
 		Region:            req.GetRegion(),
-		SystemRead:        readable.System,
+		SystemRead:        systemRead,
 		OrganizationIds:   readable.Organizations,
 		WorkspaceIds:      readable.Workspaces,
 		ResourceIds:       readable.Resources,

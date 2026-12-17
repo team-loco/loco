@@ -12,6 +12,26 @@ import (
 	"github.com/google/uuid"
 )
 
+const addSystemElevationReach = `-- name: AddSystemElevationReach :execrows
+INSERT INTO system_elevation_reaches (elevation_id, org_id)
+SELECT $1, id FROM organizations WHERE id = $2
+ON CONFLICT DO NOTHING
+`
+
+type AddSystemElevationReachParams struct {
+	ElevationID uuid.UUID `json:"elevationId"`
+	OrgID       uuid.UUID `json:"orgId"`
+}
+
+// Adds nothing for an organization that does not exist.
+func (q *Queries) AddSystemElevationReach(ctx context.Context, arg AddSystemElevationReachParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addSystemElevationReach, arg.ElevationID, arg.OrgID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const addSystemRoleEntries = `-- name: AddSystemRoleEntries :exec
 INSERT INTO system_role_claims (email, role)
 SELECT unnest($1::text[]), $2::system_role
@@ -47,6 +67,45 @@ func (q *Queries) ClaimSystemRole(ctx context.Context, arg ClaimSystemRoleParams
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const endSystemElevation = `-- name: EndSystemElevation :one
+UPDATE system_elevations SET ends_at = NOW()
+WHERE user_id = $1 AND ends_at > NOW()
+RETURNING id, user_id, reason, started_at, ends_at
+`
+
+func (q *Queries) EndSystemElevation(ctx context.Context, userID uuid.UUID) (SystemElevation, error) {
+	row := q.db.QueryRow(ctx, endSystemElevation, userID)
+	var i SystemElevation
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Reason,
+		&i.StartedAt,
+		&i.EndsAt,
+	)
+	return i, err
+}
+
+const getActiveSystemElevation = `-- name: GetActiveSystemElevation :one
+SELECT id, user_id, reason, started_at, ends_at FROM system_elevations
+WHERE user_id = $1 AND ends_at > NOW()
+ORDER BY ends_at DESC
+LIMIT 1
+`
+
+func (q *Queries) GetActiveSystemElevation(ctx context.Context, userID uuid.UUID) (SystemElevation, error) {
+	row := q.db.QueryRow(ctx, getActiveSystemElevation, userID)
+	var i SystemElevation
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Reason,
+		&i.StartedAt,
+		&i.EndsAt,
+	)
+	return i, err
 }
 
 const getSystemRoleSources = `-- name: GetSystemRoleSources :one
@@ -343,4 +402,29 @@ type SetSystemRoleGrantParams struct {
 func (q *Queries) SetSystemRoleGrant(ctx context.Context, arg SetSystemRoleGrantParams) error {
 	_, err := q.db.Exec(ctx, setSystemRoleGrant, arg.UserID, arg.Role)
 	return err
+}
+
+const startSystemElevation = `-- name: StartSystemElevation :one
+INSERT INTO system_elevations (user_id, reason, ends_at)
+VALUES ($1, $2, NOW() + make_interval(secs => $3::bigint))
+RETURNING id, user_id, reason, started_at, ends_at
+`
+
+type StartSystemElevationParams struct {
+	UserID  uuid.UUID `json:"userId"`
+	Reason  string    `json:"reason"`
+	Seconds int64     `json:"seconds"`
+}
+
+func (q *Queries) StartSystemElevation(ctx context.Context, arg StartSystemElevationParams) (SystemElevation, error) {
+	row := q.db.QueryRow(ctx, startSystemElevation, arg.UserID, arg.Reason, arg.Seconds)
+	var i SystemElevation
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Reason,
+		&i.StartedAt,
+		&i.EndsAt,
+	)
+	return i, err
 }

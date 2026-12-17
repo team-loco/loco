@@ -1,0 +1,95 @@
+// Package elevation keeps break-glass elevations of installation roles: an installation role
+// reaches organizations' data only while its holder is elevated, and each elevation's first reach
+// into an organization writes that organization's audit record.
+package elevation
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/team-loco/loco/api/audit"
+	"github.com/team-loco/loco/api/events"
+	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/reqctx"
+)
+
+// DefaultDuration is how long an elevation lasts when the caller names no duration.
+const DefaultDuration = time.Hour
+
+// Load returns p's active elevation, or nil when p has none. Only a signed-in user who holds an
+// installation role can be elevated; an API token never is.
+func Load(ctx context.Context, q genDb.Querier, p reqctx.Principal) (*reqctx.Elevation, error) {
+	if p.ActorType != genDb.DeploymentActorTypeUser || !HoldsSystemRole(p.Scopes) {
+		return nil, nil
+	}
+	row, err := q.GetActiveSystemElevation(ctx, p.UserID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the system elevation of user %s: %w", p.UserID, err)
+	}
+	return &reqctx.Elevation{ID: row.ID, Reason: row.Reason, EndsAt: row.EndsAt}, nil
+}
+
+// HoldsSystemRole reports whether scopes hold an installation role.
+func HoldsSystemRole(scopes []genDb.EntityScope) bool {
+	return slices.ContainsFunc(scopes, func(scope genDb.EntityScope) bool {
+		return scope.EntityType == genDb.EntityTypeSystem
+	})
+}
+
+// NewRecorder returns the reach recorder of one request. The first reach of an elevation into an
+// organization writes the organization's OrgOperatorAccessed record in the same transaction as the
+// reach, so the record exists exactly when the reach does; a later reach writes nothing.
+func NewRecorder(pool *pgxpool.Pool) reqctx.ReachRecorder {
+	type reach struct{ elevation, org uuid.UUID }
+	var mu sync.Mutex
+	recorded := map[reach]bool{}
+	return func(ctx context.Context, orgID uuid.UUID) error {
+		p, ok := reqctx.PrincipalFrom(ctx)
+		if !ok || p.Elevation == nil {
+			return errors.New("a reach needs an elevated principal")
+		}
+		key := reach{elevation: p.Elevation.ID, org: orgID}
+		mu.Lock()
+		defer mu.Unlock()
+		if recorded[key] {
+			return nil
+		}
+		err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			q := genDb.New(tx)
+			added, err := q.AddSystemElevationReach(ctx, genDb.AddSystemElevationReachParams{
+				ElevationID: p.Elevation.ID, OrgID: orgID,
+			})
+			if err != nil {
+				return fmt.Errorf("add the reach: %w", err)
+			}
+			if added == 0 {
+				return nil
+			}
+			data := map[string]any{
+				events.FieldElevationID: p.Elevation.ID,
+				events.FieldReason:      p.Elevation.Reason,
+				events.FieldExpiresAt:   p.Elevation.EndsAt,
+			}
+			if request, ok := reqctx.RequestFrom(ctx); ok {
+				data[events.FieldProcedure] = request.Procedure
+			}
+			return audit.RecordOperatorAccess(ctx, q, orgID, data)
+		})
+		if err != nil {
+			return err
+		}
+		recorded[key] = true
+		return nil
+	}
+}

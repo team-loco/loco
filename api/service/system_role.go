@@ -9,13 +9,16 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/authz/actions"
+	"github.com/team-loco/loco/api/elevation"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/reqctx"
 	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
@@ -24,6 +27,9 @@ var (
 	errAlreadyGranted = rpcerr.NewCoded(connect.CodeAlreadyExists, "user already has this system role grant")
 	errNoRoleGrant    = rpcerr.NewCoded(connect.CodeNotFound, "user has no granted system role")
 	errLastAdmin      = rpcerr.NewCoded(connect.CodeFailedPrecondition, "cannot remove the last system admin")
+	errElevated       = rpcerr.NewCoded(connect.CodeAlreadyExists, "you are already elevated; end it to start another")
+	errNotElevated    = rpcerr.NewCoded(connect.CodeNotFound, "you are not elevated")
+	errElevationUser  = rpcerr.NewCoded(connect.CodePermissionDenied, "only a signed-in user can elevate")
 	errConfiguredRole = rpcerr.NewCoded(
 		connect.CodeFailedPrecondition,
 		"this user claimed an email in LOCO_SYSTEM_ADMINS or LOCO_SYSTEM_READERS; "+
@@ -207,5 +213,123 @@ func systemRoleToProto(role *genDb.SystemRole) adminv1.SystemRole {
 		return adminv1.SystemRole_SYSTEM_ROLE_ADMIN
 	default:
 		return adminv1.SystemRole_SYSTEM_ROLE_READ
+	}
+}
+
+func (s *SystemRoleServer) GetSystemElevation(
+	ctx context.Context,
+	_ *adminv1.GetSystemElevationRequest,
+) (*adminv1.GetSystemElevationResponse, error) {
+	p, err := principalFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !reqctx.Elevated(ctx) {
+		return &adminv1.GetSystemElevationResponse{}, nil
+	}
+	return &adminv1.GetSystemElevationResponse{Elevation: &adminv1.SystemElevation{
+		Id: p.Elevation.ID.String(), Reason: p.Elevation.Reason, EndsAt: timestamppb.New(p.Elevation.EndsAt),
+	}}, nil
+}
+
+func (s *SystemRoleServer) StartSystemElevation(
+	ctx context.Context,
+	req *adminv1.StartSystemElevationRequest,
+) (*adminv1.StartSystemElevationResponse, error) {
+	duration := elevation.DefaultDuration
+	if req.GetDuration() != nil {
+		duration = req.GetDuration().AsDuration()
+	}
+	started, err := s.changeElevation(ctx, audit.SystemElevationStarted, func(
+		ctx context.Context, qtx *genDb.Queries, userID uuid.UUID,
+	) (genDb.SystemElevation, error) {
+		_, err := qtx.GetActiveSystemElevation(ctx, userID)
+		if err == nil {
+			return genDb.SystemElevation{}, errElevated
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return genDb.SystemElevation{}, fmt.Errorf("read the active elevation: %w", err)
+		}
+		return qtx.StartSystemElevation(ctx, genDb.StartSystemElevationParams{
+			UserID: userID, Reason: req.GetReason(), Seconds: int64(duration.Seconds()),
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &adminv1.StartSystemElevationResponse{Elevation: systemElevationToProto(started)}, nil
+}
+
+func (s *SystemRoleServer) EndSystemElevation(
+	ctx context.Context,
+	_ *adminv1.EndSystemElevationRequest,
+) (*adminv1.EndSystemElevationResponse, error) {
+	_, err := s.changeElevation(ctx, audit.SystemElevationEnded, func(
+		ctx context.Context, qtx *genDb.Queries, userID uuid.UUID,
+	) (genDb.SystemElevation, error) {
+		ended, err := qtx.EndSystemElevation(ctx, userID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return genDb.SystemElevation{}, errNotElevated
+		}
+		return ended, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &adminv1.EndSystemElevationResponse{}, nil
+}
+
+// changeElevation runs change on the caller's elevations under the caller's lock, so one user
+// has at most one active elevation, and records action on the elevation change returns.
+func (s *SystemRoleServer) changeElevation(
+	ctx context.Context,
+	action string,
+	change func(ctx context.Context, qtx *genDb.Queries, userID uuid.UUID) (genDb.SystemElevation, error),
+) (genDb.SystemElevation, error) {
+	if err := authorizeSystem(ctx, s.authz, actions.ElevateSystemRole); err != nil {
+		return genDb.SystemElevation{}, err
+	}
+	p, err := principalFrom(ctx)
+	if err != nil {
+		return genDb.SystemElevation{}, err
+	}
+	if p.ActorType != genDb.DeploymentActorTypeUser {
+		return genDb.SystemElevation{}, errElevationUser
+	}
+	var row genDb.SystemElevation
+	err = withTx(ctx, s.pool, func(qtx *genDb.Queries) error {
+		lockedCtx, err := lockUserMutation(ctx, qtx)
+		if err != nil {
+			return err
+		}
+		if err := authorizeSystem(lockedCtx, authz.New(qtx), actions.ElevateSystemRole); err != nil {
+			return err
+		}
+		if row, err = change(lockedCtx, qtx, p.UserID); err != nil {
+			return err
+		}
+		user, err := audit.UserTarget(lockedCtx, qtx, p.UserID)
+		if err != nil {
+			return err
+		}
+		return audit.Record(lockedCtx, qtx, audit.Action{
+			Name:   action,
+			Target: user,
+			Data: map[string]any{
+				events.FieldElevationID: row.ID,
+				events.FieldReason:      row.Reason,
+				events.FieldExpiresAt:   row.EndsAt,
+			},
+		})
+	})
+	return row, err
+}
+
+func systemElevationToProto(row genDb.SystemElevation) *adminv1.SystemElevation {
+	return &adminv1.SystemElevation{
+		Id:        row.ID.String(),
+		Reason:    row.Reason,
+		StartedAt: timestamppb.New(row.StartedAt),
+		EndsAt:    timestamppb.New(row.EndsAt),
 	}
 }

@@ -73,7 +73,7 @@ func check(ctx context.Context, authorizer *authz.Authorizer, p reqctx.Principal
 		return nil
 	}
 	if accessDenied(err) {
-		return connect.NewError(connect.CodePermissionDenied, publicPermissionDenied).WithCause(err)
+		return permissionDenied(err)
 	}
 	return fmt.Errorf("check access: %w", err)
 }
