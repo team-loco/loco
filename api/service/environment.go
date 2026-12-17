@@ -359,10 +359,13 @@ func (s *EnvironmentServer) tearDownBasePreviews(ctx context.Context, tx pgx.Tx,
 	if err != nil {
 		return fmt.Errorf("list the environment's previews: %w", err)
 	}
+	// Every environment before any resource: tearDownPreview locks the workspace's resources.
 	for _, preview := range previews {
 		if _, lockErr := lockEnvironment(ctx, qtx, preview.ID); lockErr != nil {
 			return lockErr
 		}
+	}
+	for _, preview := range previews {
 		if tearErr := tearDownPreview(ctx, tx, s.purges, preview, audit.Record); tearErr != nil {
 			return tearErr
 		}
