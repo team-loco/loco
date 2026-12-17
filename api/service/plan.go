@@ -302,9 +302,8 @@ func previewDomains(services map[string]locofile.Service, preview string, appDom
 	for name, service := range services {
 		domains := make([]string, 0, len(service.Domains))
 		for _, domain := range service.Domains {
-			appDomain, label, err := appdomain.Match(domain, appDomains, false)
-			if err == nil {
-				domain = appdomain.PreviewLabel(label, preview) + "." + appDomain
+			if _, _, err := appdomain.Match(domain, appDomains, false); err == nil {
+				domain = locofile.PreviewDomain(domain, preview)
 			}
 			domains = append(domains, domain)
 		}

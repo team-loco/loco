@@ -134,7 +134,7 @@ func (s *PreviewServer) CreatePreview(
 		})
 		if getErr == nil {
 			env = existing
-			return refreshPreview(ctx, qtx, env, base, expiresAt, &preview)
+			return refreshPreview(ctx, qtx, env, base, req.GetRef(), expiresAt, &preview)
 		}
 		if !errors.Is(getErr, pgx.ErrNoRows) {
 			return fmt.Errorf("get preview environment: %w", getErr)
@@ -181,11 +181,13 @@ func (s *PreviewServer) CreatePreview(
 	return &previewv1.CreatePreviewResponse{Preview: previewToProto(preview, env.Slug, base.Slug)}, nil
 }
 
-// refreshPreview points an existing preview at base and moves its expiry to expiresAt.
+// refreshPreview points the existing preview of ref at base and moves its expiry to expiresAt.
+// Another ref whose slug hashes the same is refused rather than deployed over it.
 func refreshPreview(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	env, base genDb.Environment,
+	ref string,
 	expiresAt time.Time,
 	preview *genDb.PreviewEnvironment,
 ) error {
@@ -195,6 +197,9 @@ func refreshPreview(
 	before, err := qtx.GetPreview(ctx, env.ID)
 	if err != nil {
 		return fmt.Errorf("get preview: %w", err)
+	}
+	if before.GitRef != ref {
+		return errPreviewSlugTaken.Detail("%s is the preview of %s", env.Slug, before.GitRef)
 	}
 	*preview, err = qtx.RefreshPreview(ctx, genDb.RefreshPreviewParams{
 		EnvironmentID: env.ID, BaseEnvironmentID: base.ID, ExpiresAt: expiresAt,
@@ -251,6 +256,10 @@ func (s *PreviewServer) ExtendPreview(
 	var preview genDb.PreviewEnvironment
 	var baseSlug string
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		// The expiry sweeper holds this lock while it reads the expiry and tears the preview down.
+		if _, lockErr := lockEnvironment(ctx, qtx, env.ID); lockErr != nil {
+			return lockErr
+		}
 		before, getErr := qtx.GetPreview(ctx, env.ID)
 		if errors.Is(getErr, pgx.ErrNoRows) {
 			return ErrEnvironmentNotFound
@@ -356,6 +365,11 @@ func (s *SecretServer) writeSecretValues(ctx context.Context, env genDb.Environm
 	}
 	return rpcerr.New(connect.CodeAborted, ErrSecretKeyChanging)
 }
+
+var errPreviewSlugTaken = rpcerr.NewCoded(
+	connect.CodeAlreadyExists,
+	"another ref's preview has the same name; deploy this ref's preview after deleting that one",
+)
 
 var errPreviewSecretMissing = rpcerr.NewCoded(
 	connect.CodeFailedPrecondition,
