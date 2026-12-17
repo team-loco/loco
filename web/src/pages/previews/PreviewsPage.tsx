@@ -107,6 +107,16 @@ export function PreviewsPage({
 		}),
 	});
 
+	let list = <DataTable table={table} label="Previews" />;
+	if (query.isPending)
+		list = (
+			<div className="flex flex-col gap-2 px-5 py-3">
+				<Skeleton className="h-9 w-full" />
+			</div>
+		);
+	else if (query.data === undefined)
+		list = <ErrorState error={query.error} what="previews" rpc={listPreviews} onRetry={query.refetch} />;
+
 	return (
 		<Page className="gap-[22px]">
 			<PageHeader title="Previews" actions={previews.length > 0 ? <DocsButton href={PREVIEW_DOCS} /> : undefined} />
@@ -125,17 +135,7 @@ export function PreviewsPage({
 					</div>
 				</EmptyHero>
 			) : (
-				<Section>
-					{query.isPending ? (
-						<div className="flex flex-col gap-2 px-5 py-3">
-							<Skeleton className="h-9 w-full" />
-						</div>
-					) : query.error !== null ? (
-						<ErrorState error={query.error} what="previews" rpc={listPreviews} onRetry={query.refetch} />
-					) : (
-						<DataTable table={table} label="Previews" />
-					)}
-				</Section>
+				<Section>{list}</Section>
 			)}
 
 			<ConfirmDialog

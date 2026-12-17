@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { PreviewSchema, PreviewService } from "@gen/loco/preview/v1/preview_pb";
@@ -22,12 +23,15 @@ import { FakeApi, renderApp, staticTheme } from "../fixture";
 const HOUR_MS = 3_600_000;
 
 function fixture(previews = [pullRequestPreview(), cliPreview()]) {
-	const state = { previews };
+	const state = { previews, listFails: false };
 	const api = new FakeApi()
 		.on(TokenService, { getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope: Scope.ADMIN }] }) })
 		.on(WorkspaceService, { getWorkspace: () => ({ workspace: { id: "ws-1", name: "shared", orgId: "org-1" } }) })
 		.on(PreviewService, {
-			listPreviews: () => ({ previews: state.previews }),
+			listPreviews: () => {
+				if (state.listFails) throw new ConnectError("unavailable", Code.Unavailable);
+				return { previews: state.previews };
+			},
 			extendPreview: (req) => {
 				state.previews = state.previews.map((p) =>
 					p.environmentId === req.environmentId
@@ -176,22 +180,25 @@ test("the workspace route /previews opens the Previews page", async () => {
 	await expect.element(page.getByRole("link", { name: "pr-7", exact: true })).toBeVisible();
 });
 
-test("deleting a preview reloads the environment list the switcher and settings read", async () => {
+test("deleting or extending a preview reloads the environment list the switcher and settings read", async () => {
 	const f = appFixture();
 	await renderRoutes(f);
 	await expect.element(page.getByRole("link", { name: "ref-1ea399", exact: true })).toBeVisible();
 	const before = f.api.requests(EnvironmentService, "listEnvironments").length;
+	await action("pr-7", "Extend by 24 hours");
+	await expect.poll(() => f.api.requests(EnvironmentService, "listEnvironments").length).toBeGreaterThan(before);
+	const afterExtend = f.api.requests(EnvironmentService, "listEnvironments").length;
 	await action("ref-1ea399", "Delete preview");
 	await page.getByRole("button", { name: "Delete preview", exact: true }).click();
 	await expect.element(page.getByRole("link", { name: "ref-1ea399", exact: true })).not.toBeInTheDocument();
-	await expect.poll(() => f.api.requests(EnvironmentService, "listEnvironments").length).toBeGreaterThan(before);
+	await expect.poll(() => f.api.requests(EnvironmentService, "listEnvironments").length).toBeGreaterThan(afterExtend);
 });
 
-test("extending a preview reloads the environment list", async () => {
-	const f = appFixture();
-	await renderRoutes(f);
+test("a failed reload keeps the loaded previews on screen", async () => {
+	const f = await setup();
 	await expect.element(page.getByRole("link", { name: "pr-7", exact: true })).toBeVisible();
-	const before = f.api.requests(EnvironmentService, "listEnvironments").length;
+	f.state.listFails = true;
 	await action("pr-7", "Extend by 24 hours");
-	await expect.poll(() => f.api.requests(EnvironmentService, "listEnvironments").length).toBeGreaterThan(before);
+	await expect.poll(() => f.api.requests(PreviewService, "listPreviews").length).toBeGreaterThan(1);
+	await expect.element(page.getByRole("link", { name: "pr-7", exact: true })).toBeVisible();
 });
