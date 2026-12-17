@@ -93,8 +93,10 @@ func Match(domain string, appDomains []string) (string, string, error) {
 var previewLabel = regexp.MustCompile(`-pr-[0-9]+$`)
 
 // previewHashLength is how many hex digits of the base label's hash a shortened preview
-// label keeps, so two long labels that share their first characters still differ.
-const previewHashLength = 4
+// label keeps, so two long labels that share their first characters still differ. Two labels
+// whose hashes still match would give their previews one hostname, which the domain's
+// uniqueness refuses for the second.
+const previewHashLength = 8
 
 // PreviewLabel returns the label of pull request pr's preview of the service whose label
 // is base: base-pr-<pr>. When that is longer than a DNS label allows, base is cut short and
