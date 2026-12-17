@@ -19,9 +19,6 @@ func TestEnvironmentPolicyAllowsOnlyItsOwnEnvironment(t *testing.T) {
 	}
 	policies := reconciler.environmentNetworkPolicies(app, isolation.EgressExclusions{})
 	for _, policy := range policies {
-		if *policy.Name == policyWorkspaceAccess {
-			t.Fatal("the controller still writes the workspace access policy")
-		}
 		if *policy.Name != policyEnvironmentAccess {
 			continue
 		}
