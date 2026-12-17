@@ -158,15 +158,3 @@ func secretManifestOutput(program string, args []string) bool {
 	}
 	return false
 }
-
-func stopProcess(cmd *exec.Cmd) error {
-	if err := cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
-		return fmt.Errorf("stop fixture subprocess: %w", err)
-	}
-	err := cmd.Wait()
-	var exit *exec.ExitError
-	if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != -1) {
-		return fmt.Errorf("wait fixture subprocess: %w", err)
-	}
-	return nil
-}

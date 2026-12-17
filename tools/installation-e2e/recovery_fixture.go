@@ -8,14 +8,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"net/url"
-	"os/exec"
 	"regexp"
 	"strconv"
 	"time"
+
+	"github.com/team-loco/loco/internal/portforward"
 )
 
 const (
@@ -29,7 +29,7 @@ const (
 
 func restoreRecovery(ctx context.Context, material exportedMaterial, shares []string) error {
 	var source, restored baoClient
-	var sourceForward, forward *exec.Cmd
+	var sourceForward, forward *portforward.Forward
 	var restoredInitialized bool
 	// Source roots are revoked independently of acceptance cancellation, before fixture deletion.
 	err := execute(ctx, func(ctx context.Context) error {
@@ -187,10 +187,11 @@ func restoreRecovery(ctx context.Context, material exportedMaterial, shares []st
 			_, err := restored.request(ctx, http.MethodPost, "auth/token/revoke-self", nil)
 			cleanup = append(cleanup, err)
 		}
-		for _, process := range []*exec.Cmd{sourceForward, forward} {
-			if process != nil {
-				cleanup = append(cleanup, stopProcess(process))
-			}
+		if sourceForward != nil {
+			cleanup = append(cleanup, stopForward(sourceForward, "OpenBao"))
+		}
+		if forward != nil {
+			cleanup = append(cleanup, stopForward(forward, "restored OpenBao"))
 		}
 		_, err := kubectl(ctx, "delete", "namespace", recoveryNamespace, "--ignore-not-found", "--wait=true")
 		return errors.Join(append(cleanup, err)...)
@@ -203,7 +204,7 @@ func restoreRecovery(ctx context.Context, material exportedMaterial, shares []st
 }
 
 // upgradeSource upgrades and forwards to OpenBao again, since the upgrade can replace the forwarded pod.
-func upgradeSource(ctx context.Context, direct baoClient, source *baoClient, forward **exec.Cmd) error {
+func upgradeSource(ctx context.Context, direct baoClient, source *baoClient, forward **portforward.Forward) error {
 	if err := upgradeToCurrent(ctx); err != nil {
 		return err
 	}
@@ -211,10 +212,11 @@ func upgradeSource(ctx context.Context, direct baoClient, source *baoClient, for
 		"--timeout=300s"); err != nil {
 		return err
 	}
-	if err := stopProcess(*forward); err != nil && !errors.As(err, new(*exec.ExitError)) {
+	err := stopForward(*forward, "OpenBao")
+	*forward = nil
+	if err != nil {
 		return err
 	}
-	var err error
 	*forward, source.endpoint, err = forwardBao(ctx, direct, controlNamespace, "service/"+sourceBao)
 	return err
 }
@@ -283,39 +285,16 @@ func provisionRecovery(ctx context.Context, image, keyID, seal string) error {
 	return err
 }
 
-func forwardBao(ctx context.Context, client baoClient, namespace, target string) (*exec.Cmd, string, error) {
+func forwardBao(ctx context.Context, client baoClient, namespace, target string) (*portforward.Forward, string, error) {
 	remote, err := url.Parse(client.endpoint)
 	if err != nil || remote.Port() == "" {
 		return nil, "", errRecoveryDrill
 	}
-	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:0")
+	forward, err := forwardHost(context.WithoutCancel(ctx), "127.0.0.1:0", namespace, target, remote.Port())
 	if err != nil {
 		return nil, "", err
 	}
-	address := listener.Addr().String()
-	if err = listener.Close(); err != nil {
-		return nil, "", err
-	}
-	_, local, err := net.SplitHostPort(address)
-	if err != nil {
-		return nil, "", err
-	}
-	forward := exec.CommandContext(
-		context.WithoutCancel(ctx),
-		"kubectl",
-		"-n",
-		namespace,
-		"port-forward",
-		target,
-		local+":"+remote.Port(),
-		"--address=127.0.0.1",
-	)
-	forward.Stdout = io.Discard
-	forward.Stderr = io.Discard
-	if err = forward.Start(); err != nil {
-		return nil, "", err
-	}
-	endpoint := remote.Scheme + "://" + address
+	endpoint := remote.Scheme + "://" + forward.Addr().String()
 	probe := baoClient{client: client.client, endpoint: endpoint}
 	// Seal status is available before initialization; authenticated readiness follows init/restore.
 	deadline, cancel := context.WithTimeout(ctx, recoveryReadyTimeout)
@@ -397,7 +376,9 @@ func restartRecovery(ctx context.Context) error {
 	return nil
 }
 
-func restartRestoredBao(ctx context.Context, client baoClient, forward *exec.Cmd) (*exec.Cmd, string, error) {
+func restartRestoredBao(
+	ctx context.Context, client baoClient, forward *portforward.Forward,
+) (*portforward.Forward, string, error) {
 	deadline, cancel := context.WithTimeout(ctx, recoveryReadyTimeout)
 	defer cancel()
 	ticker := time.NewTicker(time.Second)
@@ -421,7 +402,7 @@ func restartRestoredBao(ctx context.Context, client baoClient, forward *exec.Cmd
 		}
 	}
 
-	if err := stopProcess(forward); err != nil {
+	if err := stopForward(forward, "restored OpenBao"); err != nil {
 		return nil, "", err
 	}
 	// container restart invalidates the old port-forward stream; preserve only raft data.

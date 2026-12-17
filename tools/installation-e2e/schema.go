@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -9,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 )
 
 func (f *fixture) prepareSchema(ctx context.Context, databaseURL string) (result error) {
@@ -19,33 +17,12 @@ func (f *fixture) prepareSchema(ctx context.Context, databaseURL string) (result
 	if err != nil {
 		return err
 	}
-	forward := exec.CommandContext(ctx, "kubectl", "-n", fixtureNamespace,
-		"port-forward", "service/postgres", ":"+database.Port(), "--address=127.0.0.1")
-	stdout, err := forward.StdoutPipe()
+	forward, err := forwardHost(ctx, "127.0.0.1:0", fixtureNamespace, "service/postgres", database.Port())
 	if err != nil {
 		return err
 	}
-	var diagnostic boundedOutput
-	forward.Stderr = &diagnostic
-	if err = forward.Start(); err != nil {
-		return err
-	}
-	defer func() {
-		result = errors.Join(result, stopProcess(forward))
-		if result != nil && len(diagnostic.Bytes()) > 0 {
-			result = fmt.Errorf("%w; database port-forward stderr: %s", result, diagnostic.Bytes())
-		}
-	}()
-	scanner := bufio.NewScanner(stdout)
-	if !scanner.Scan() {
-		return errors.New("database port-forward did not start")
-	}
-	address, ok := strings.CutPrefix(scanner.Text(), "Forwarding from ")
-	address, _, found := strings.Cut(address, " -> ")
-	if !ok || !found {
-		return errors.New("unexpected database port-forward response")
-	}
-	database.Host = address
+	defer func() { result = errors.Join(result, stopForward(forward, "database")) }()
+	database.Host = forward.Addr().String()
 	migrate := exec.CommandContext(ctx, "goose", "-dir", filepath.Join(f.root, "api", "migrations"), "up")
 	migrate.Env = append(os.Environ(), "GOOSE_DRIVER=postgres", "GOOSE_DBSTRING="+database.String())
 	if output, migrateErr := migrate.CombinedOutput(); migrateErr != nil {
