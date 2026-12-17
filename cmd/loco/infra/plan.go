@@ -69,11 +69,11 @@ func runPlan(cmd *cobra.Command, path string) error {
 	if err != nil {
 		return err
 	}
-	file, data, err = pinBuilders(filepath.Dir(path), file, data, t.Environment.GetSlug())
+	file, data, err = pinBuilders(filepath.Dir(path), file, data, cmdutil.OverrideKey(t.Environment))
 	if err != nil {
 		return err
 	}
-	if err = warnMultiRegionJobs(os.Stderr, file, []string{t.Environment.GetSlug()}); err != nil {
+	if err = warnMultiRegionJobs(os.Stderr, file, []string{cmdutil.OverrideKey(t.Environment)}); err != nil {
 		return err
 	}
 	plan, err := requestPlan(ctx, t, data, false)

@@ -1,0 +1,42 @@
+# loco preview deploy makes the preview of the ref, then deploys the file to it. The preview
+# resolves the file's preview override: there the worker is disabled, so naming it fails.
+fakeapi plan plan.json
+cd app
+! exec loco preview deploy worker --ref feature/checkout --yes
+stderr 'does not run the service or job in this environment'
+! fakeapi called Plan
+
+exec loco preview deploy --ref feature/checkout --yes
+stdout '^Preview ref-abc123 of feature/checkout expires '
+stdout '^Applied\. Environment revision is now 8\.$'
+fakeapi called CreatePreview
+fakeapi planned loco.yaml
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
+-- app/loco.yaml --
+version: 1
+partial: web
+previews:
+  base: production
+services:
+  api:
+    image: ghcr.io/acme/api:1
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
+  worker:
+    image: ghcr.io/acme/worker:1
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
+    environments:
+      preview:
+        enabled: false
+-- plan.json --
+{"revision": "7"}

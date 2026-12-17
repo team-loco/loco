@@ -256,6 +256,7 @@ func TestSchemaMatchesTypes(t *testing.T) {
 	defs["Bucket"] = reflect.TypeFor[Bucket]()
 	defs["BucketOverride"] = reflect.TypeFor[BucketOverride]()
 	defs["BucketExpiryRule"] = reflect.TypeFor[BucketExpiryRule]()
+	defs["Previews"] = reflect.TypeFor[Previews]()
 
 	for name, goType := range defs {
 		object, found := schema.Defs[name]

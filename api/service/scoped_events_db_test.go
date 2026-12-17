@@ -552,7 +552,7 @@ func TestEnvironmentLifecycleEventsStayInTheirEnvironment(t *testing.T) {
 	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
 	created, err := server.CreateEnvironment(f.owner, &environmentv1.CreateEnvironmentRequest{
 		WorkspaceId: f.workspaceID.String(),
-		Name:        "preview",
+		Name:        "review",
 	})
 	if err != nil {
 		t.Fatal(err)

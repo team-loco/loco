@@ -42,6 +42,7 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/observability/v1/observabilityv1connect"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
+	"github.com/team-loco/loco/gen/go/loco/preview/v1/previewv1connect"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/gen/go/loco/resource/v1/resourcev1connect"
 	"github.com/team-loco/loco/gen/go/loco/secret/v1/secretv1connect"
@@ -195,6 +196,7 @@ func (f *fakeAPI) registerPlatform(mux *http.ServeMux) {
 	resourcev1connect.RegisterResourceServiceHandler(server, &fakeResourceService{api: f})
 	domainv1connect.RegisterDomainServiceHandler(server, &fakeDomainService{api: f})
 	environmentv1connect.RegisterEnvironmentServiceHandler(server, &fakeEnvironmentService{api: f})
+	previewv1connect.RegisterPreviewServiceHandler(server, &fakePreviewService{api: f})
 	auditv1connect.RegisterAuditServiceHandler(server, &fakeAuditService{api: f})
 	buildv1connect.RegisterBuildServiceHandler(server, &fakeBuildService{api: f})
 	githubv1connect.RegisterGitHubServiceHandler(server, &fakeGitHubService{api: f})

@@ -2,6 +2,39 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://loco.build/schemas/loco.v1.json",
   "$defs": {
+    "Previews": {
+      "properties": {
+        "base": {
+          "type": "string",
+          "maxLength": 63,
+          "pattern": "^[a-z]([-a-z0-9]*[a-z0-9])?$",
+          "not": {
+            "const": "preview"
+          },
+          "description": "Slug of the environment every preview copies: its secrets listed under secrets, and the domains its services take."
+        },
+        "ttlHours": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 720,
+          "description": "Hours a preview lives after its last deploy before Loco deletes it. Defaults to 72."
+        },
+        "secrets": {
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "description": "Names of the base environment's secrets each preview copies. A preview has no other secrets."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "base"
+      ]
+    },
     "Job": {
       "properties": {
         "dockerfile": {
@@ -1039,6 +1072,10 @@
       },
       "type": "object",
       "description": "S3-compatible buckets keyed by name, a DNS label no service or job uses. Services and jobs reach one through its outputs, such as ${{ uploads.S3_ENDPOINT }}. The name is the identity: renaming deletes the bucket and its objects and creates an empty one."
+    },
+    "previews": {
+      "$ref": "#/$defs/Previews",
+      "description": "Preview environments made from this file. Each copies the base environment and resolves the preview override key in place of its own slug."
     }
   },
   "additionalProperties": false,

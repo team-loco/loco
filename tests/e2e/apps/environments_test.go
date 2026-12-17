@@ -23,7 +23,7 @@ import (
 func TestEnvironmentsShareAClusterWithIndependentWorkloads(t *testing.T) {
 	t.Parallel()
 	w := p.NewTenant(t)
-	const app, preview = "environment-service", "preview"
+	const app, preview = "environment-service", "review"
 	const markerKey = "ENVIRONMENT_MARKER"
 	const secretKey = "IDENTITY_SECRET"
 	const productionSecret = "production-fixture-secret"

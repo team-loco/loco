@@ -21,6 +21,7 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/observability/v1/observabilityv1connect"
 	"github.com/team-loco/loco/gen/go/loco/org/v1/orgv1connect"
 	"github.com/team-loco/loco/gen/go/loco/plan/v1/planv1connect"
+	"github.com/team-loco/loco/gen/go/loco/preview/v1/previewv1connect"
 	"github.com/team-loco/loco/gen/go/loco/resource/v1/resourcev1connect"
 	"github.com/team-loco/loco/gen/go/loco/secret/v1/secretv1connect"
 	"github.com/team-loco/loco/gen/go/loco/token/v1/tokenv1connect"
@@ -41,6 +42,7 @@ type Clients struct {
 	Deployment         deploymentv1connect.DeploymentServiceClient
 	Domain             domainv1connect.DomainServiceClient
 	Environment        environmentv1connect.EnvironmentServiceClient
+	Preview            previewv1connect.PreviewServiceClient
 	Event              eventv1connect.EventServiceClient
 	GitHub             githubv1connect.GitHubServiceClient
 	EventAdmin         adminv1connect.EventAdminServiceClient
@@ -93,6 +95,7 @@ func NewClients(connectClient *connect.Client) *Clients {
 		Deployment:         deploymentv1connect.NewDeploymentServiceClient(connectClient),
 		Domain:             domainv1connect.NewDomainServiceClient(connectClient),
 		Environment:        environmentv1connect.NewEnvironmentServiceClient(connectClient),
+		Preview:            previewv1connect.NewPreviewServiceClient(connectClient),
 		Event:              eventv1connect.NewEventServiceClient(connectClient),
 		GitHub:             githubv1connect.NewGitHubServiceClient(connectClient),
 		EventAdmin:         adminv1connect.NewEventAdminServiceClient(connectClient),

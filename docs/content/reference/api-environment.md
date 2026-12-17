@@ -302,3 +302,4 @@ The API fills these into a service that leaves the field out. See [loco.yaml](..
 | `LOCO_LIMIT_SERVICES_PER_FILE` | `100` |
 | `LOCO_LIMIT_JOB_RUN_HISTORY` | `1000` |
 | `LOCO_LIMIT_BUCKET_STORAGE_GIB` | `1024` |
+| `LOCO_LIMIT_PREVIEWS_PER_WORKSPACE` | `5` |

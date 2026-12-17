@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/appdomain"
 	"github.com/team-loco/loco/api/purge"
 )
 
@@ -30,7 +32,7 @@ func tearDownPreview(
 	env genDb.Environment,
 	record func(context.Context, genDb.Querier, audit.Action) error,
 ) error {
-	if env.Kind != genDb.EnvironmentKindPreview {
+	if !isPreview(env) {
 		return fmt.Errorf("tear down environment %s: it is not a preview", env.ID)
 	}
 	qtx := genDb.New(tx)
@@ -76,6 +78,14 @@ func tearDownPreview(
 		Target:        audit.Target{Type: events.SubjectEnvironment, ID: new(env.ID), Name: env.Name},
 		Data:          map[string]any{events.FieldName: env.Name},
 	})
+}
+
+// previewSlug matches the slugs of preview environments, which no other environment takes.
+var previewSlug = regexp.MustCompile(`^(` + appdomain.PreviewSlug + `)$`)
+
+// isPreview says whether env is a preview environment.
+func isPreview(env genDb.Environment) bool {
+	return env.Kind == genDb.EnvironmentKindPreview
 }
 
 // previewSweepBatch bounds the previews one sweep tears down; the next sweep continues.

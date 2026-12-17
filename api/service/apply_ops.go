@@ -303,7 +303,7 @@ func (a *applier) createDomain(
 	resourceID uuid.UUID,
 	domain string,
 ) error {
-	appDomain, label, err := appdomain.Match(domain, a.appDomains)
+	appDomain, label, err := appdomain.Match(domain, a.appDomains, isPreview(a.env))
 	if err != nil {
 		return &invalidInputError{public: publicInvalidRequest, err: err}
 	}

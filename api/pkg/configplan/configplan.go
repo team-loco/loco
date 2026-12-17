@@ -80,6 +80,8 @@ type Input struct {
 	Images           map[string]ImageResult
 	Sources          map[Source]SourceResult
 	Now              time.Time
+	// Preview says whether the environment is a preview environment.
+	Preview bool
 }
 
 // Change is one field an apply would set.
@@ -338,7 +340,7 @@ func declaredState(name string, in Input) (State, []Error, error) {
 		errs = append(errs, validateSchedule(name, desired.Job, in.Defaults.JobMinInterval, in.Now)...)
 	}
 	errs = append(errs, setSource(name, &desired, source, autoDeploy, in.Sources)...)
-	return desired, append(errs, ValidateState(name, desired, in.Clusters)...), nil
+	return desired, append(errs, ValidateState(name, desired, in.Clusters, in.Preview)...), nil
 }
 
 // declaredNames returns, sorted, the names of the file's services, jobs and buckets.
@@ -438,7 +440,9 @@ func Update(current Service, desired State) Operation {
 	}
 }
 
-func ValidateState(name string, desired State, clusters []appdomain.Cluster) []Error {
+// ValidateState checks a service's desired state; preview says whether it runs in a preview
+// environment, whose domains take preview labels.
+func ValidateState(name string, desired State, clusters []appdomain.Cluster, preview bool) []Error {
 	errs := validateDesired(name, desired)
 	var targets []appdomain.Cluster
 	for _, region := range slices.Sorted(maps.Keys(desired.Regions)) {
@@ -453,7 +457,7 @@ func ValidateState(name string, desired State, clusters []appdomain.Cluster) []E
 		}
 	}
 	for _, domain := range desired.Domains {
-		if _, _, err := appdomain.Check(domain, clusters, targets); err != nil {
+		if _, _, err := appdomain.Check(domain, clusters, targets, preview); err != nil {
 			errs = append(errs, Error{Service: name, Path: pathDomains, Err: err})
 		}
 	}

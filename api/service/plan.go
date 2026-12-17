@@ -175,14 +175,15 @@ func (s *PlanServer) loadPlan(
 	}
 
 	_, mergeSpan := tracing.Start(ctx, planMergeSpan)
-	services, err := locofile.Resolve(file, env.Slug)
+	key := overrideKey(env)
+	services, err := locofile.Resolve(file, key)
 	var jobs map[string]locofile.Job
 	if err == nil {
-		jobs, err = locofile.ResolveJobs(file, env.Slug)
+		jobs, err = locofile.ResolveJobs(file, key)
 	}
 	var buckets map[string]locofile.Bucket
 	if err == nil {
-		buckets, err = locofile.ResolveBuckets(file, env.Slug)
+		buckets, err = locofile.ResolveBuckets(file, key)
 	}
 	mergeSpan.End()
 	if err != nil {
@@ -210,11 +211,14 @@ func (s *PlanServer) loadPlan(
 		return nil, err
 	}
 
-	environmentNames := make([]string, 0, len(environments))
+	environmentNames := []string{locofile.PreviewEnvironment}
 	for _, environment := range environments {
 		environmentNames = append(environmentNames, environment.Slug)
 	}
 	targets := regionClusters(clusters)
+	if isPreview(env) {
+		previewDomains(services, env.Slug, appdomain.Served(targets))
+	}
 
 	sources, err := s.resolveSources(ctx, env.WorkspaceID, services, jobs)
 	if err != nil {
@@ -233,7 +237,7 @@ func (s *PlanServer) loadPlan(
 		Services:         services,
 		Jobs:             jobs,
 		Buckets:          buckets,
-		Disabled:         disabledKinds(file, env.Slug),
+		Disabled:         disabledKinds(file, key),
 		FileEnvironments: locofile.EnvironmentNames(file),
 		Environments:     environmentNames,
 		Clusters:         targets,
@@ -245,6 +249,7 @@ func (s *PlanServer) loadPlan(
 		Images:           images,
 		Sources:          sources,
 		Now:              time.Now(),
+		Preview:          isPreview(env),
 	})
 	tracespan.End(computeSpan, err)
 	if err != nil {
@@ -279,6 +284,33 @@ func (s *PlanServer) loadPlan(
 		sources:    sources,
 		plan:       plan,
 	}, nil
+}
+
+// overrideKey is the key of the file's environment overrides env resolves: its slug, or
+// locofile.PreviewEnvironment for every preview environment.
+func overrideKey(env genDb.Environment) string {
+	if isPreview(env) {
+		return locofile.PreviewEnvironment
+	}
+	return env.Slug
+}
+
+// previewDomains moves each service's domains to the preview's hostname of the same label:
+// storefront.example.com becomes storefront-pr-12.example.com in the preview pr-12. A domain
+// that is not one label under an app domain stays, for the plan to report.
+func previewDomains(services map[string]locofile.Service, preview string, appDomains []string) {
+	for name, service := range services {
+		domains := make([]string, 0, len(service.Domains))
+		for _, domain := range service.Domains {
+			appDomain, label, err := appdomain.Match(domain, appDomains, false)
+			if err == nil {
+				domain = appdomain.PreviewLabel(label, preview) + "." + appDomain
+			}
+			domains = append(domains, domain)
+		}
+		service.Domains = domains
+		services[name] = service
+	}
 }
 
 // nameErrors reports each service the plan creates whose key is not a valid slug, or whose key,

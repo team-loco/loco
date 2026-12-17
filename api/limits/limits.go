@@ -127,6 +127,11 @@ var (
 		Field: "bucket_storage_gib", Env: "LOCO_LIMIT_BUCKET_STORAGE_GIB", fallback: 1024,
 		override: func(o *genDb.OrgLimitOverride) **int32 { return &o.BucketStorageGib },
 	}
+	PreviewsPerWorkspace = Limit{
+		Field: "previews_per_workspace", Env: "LOCO_LIMIT_PREVIEWS_PER_WORKSPACE", fallback: 5,
+		counted:  "the workspace has %d of %d preview environments",
+		override: func(o *genDb.OrgLimitOverride) **int32 { return &o.PreviewsPerWorkspace },
+	}
 )
 
 // All lists every limit in CountLimits field order.
@@ -135,7 +140,7 @@ var All = []Limit{
 	EnvironmentsPerWorkspace, ResourcesPerWorkspace, WebhooksPerWorkspace, TokensPerEntity,
 	SecretsPerEnvironment, DeploymentHistory, BuildHistory,
 	LogRetentionDays, TraceRetentionDays, MetricRetentionDays, ExpiredTokenRetentionDays,
-	ServicesPerFile, JobRunHistory, BucketStorageGiB,
+	ServicesPerFile, JobRunHistory, BucketStorageGiB, PreviewsPerWorkspace,
 }
 
 // Defaults returns the built-in defaults; environment variables replace them at startup.

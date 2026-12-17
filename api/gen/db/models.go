@@ -1500,6 +1500,7 @@ type OrgLimitOverride struct {
 	Reason                    string     `json:"reason"`
 	UpdatedBy                 *uuid.UUID `json:"updatedBy"`
 	UpdatedAt                 time.Time  `json:"updatedAt"`
+	PreviewsPerWorkspace      *int32     `json:"previewsPerWorkspace"`
 }
 
 type Organization struct {

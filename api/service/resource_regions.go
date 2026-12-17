@@ -146,7 +146,7 @@ func (s *ResourceServer) updateRegions(
 		return nil, clusterErr
 	}
 	targets := regionClusters(clusters)
-	if errs := configplan.ValidateState(res.Slug, desired, targets); len(errs) > 0 {
+	if errs := configplan.ValidateState(res.Slug, desired, targets, isPreview(env)); len(errs) > 0 {
 		return nil, applyRefused(errPlanHasErrors, &planv1.ApplyRefusal{Errors: planErrorsToProto(errs)})
 	}
 	builds := map[string]*deploymentv1.BuildSource{}

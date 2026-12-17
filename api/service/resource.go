@@ -321,7 +321,7 @@ func (s *ResourceServer) createAppDomain(
 		return fmt.Errorf("list domain clusters: %w", err)
 	}
 	hostname := req.GetDomain().GetSubdomain() + "." + req.GetDomain().GetAppDomain()
-	domain, label, err := appdomain.Check(hostname, check.clusters, check.targets)
+	domain, label, err := appdomain.Check(hostname, check.clusters, check.targets, isPreview(env))
 	if err != nil {
 		return fmt.Errorf("check the resource domain: %w", err)
 	}

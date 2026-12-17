@@ -36,6 +36,7 @@ const LIMITS: LimitRow[] = [
 	{ key: "membersPerOrg", label: "Members per organization" },
 	{ key: "invitationsPerOrg", label: "Open invitations per organization" },
 	{ key: "environmentsPerWorkspace", label: "Environments per workspace" },
+	{ key: "previewsPerWorkspace", label: "Preview environments per workspace" },
 	{ key: "resourcesPerWorkspace", label: "Resources per workspace" },
 	{ key: "webhooksPerWorkspace", label: "Webhooks per workspace" },
 	{ key: "tokensPerEntity", label: "API tokens per user, organization, workspace or resource" },

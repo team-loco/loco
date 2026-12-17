@@ -1,0 +1,168 @@
+package service
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/limits"
+	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
+	previewv1 "github.com/team-loco/loco/gen/go/loco/preview/v1"
+	secretv1 "github.com/team-loco/loco/gen/go/loco/secret/v1"
+)
+
+const previewFileHeader = `version: 1
+partial: web
+services:
+  web:
+    image: nginx:1.27
+    regions:
+      us-ca-1: { cpu: 100m, memory: 64Mi, replicas: { min: 1, max: 1 } }
+`
+
+func previewFile(previews string) []byte {
+	return []byte(previewFileHeader + previews)
+}
+
+func (f *secretFixture) previewServer(t *testing.T, previewLimit int32) (*PreviewServer, *SecretServer) {
+	t.Helper()
+	secrets := f.server(t, newTestKeyProvider(t, "k1"))
+	counts := limits.Defaults()
+	limits.PreviewsPerWorkspace.Set(counts, previewLimit)
+	return NewPreviewServer(f.pool, f.queries, counts, secrets), secrets
+}
+
+func (f *secretFixture) baseSlug(t *testing.T) string {
+	t.Helper()
+	env, err := f.queries.GetEnvironmentByID(t.Context(), f.environmentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return env.Slug
+}
+
+func (f *secretFixture) createPreview(
+	t *testing.T, server *PreviewServer, file []byte, ref string,
+) (*previewv1.Preview, error) {
+	t.Helper()
+	res, err := server.CreatePreview(f.owner, &previewv1.CreatePreviewRequest{
+		WorkspaceId: f.workspaceID.String(), File: file, Ref: ref,
+	})
+	return res.GetPreview(), err
+}
+
+func TestCreatePreviewCopiesTheListedSecretsAndRefreshesTheSamePreview(t *testing.T) {
+	t.Parallel()
+	f := newSecretFixture(t)
+	server, secrets := f.previewServer(t, 5)
+	f.set(t, secrets, map[string]string{stripeKey: stripeValue, databaseURL: "postgres://base"})
+	file := previewFile("previews:\n  base: " + f.baseSlug(t) + "\n  ttlHours: 2\n  secrets: [" + stripeKey + "]\n")
+
+	created, err := f.createPreview(t, server, file, "feature/checkout")
+	if err != nil {
+		t.Fatalf("CreatePreview: %v", err)
+	}
+	if created.GetSlug() != refPreviewSlug("feature/checkout") || created.GetBaseSlug() != f.baseSlug(t) ||
+		created.GetRef() != "feature/checkout" || created.GetPullRequest() != 0 {
+		t.Fatalf("preview = %+v", created)
+	}
+	expires := created.GetExpiresAt().AsTime()
+	if until := time.Until(expires); until < time.Hour || until > 2*time.Hour {
+		t.Fatalf("expires in %s, want about 2h", until)
+	}
+	env, err := f.queries.GetEnvironmentByID(t.Context(), uuid.MustParse(created.GetEnvironmentId()))
+	if err != nil || env.Kind != genDb.EnvironmentKindPreview {
+		t.Fatalf("environment = %+v, %v, want a preview", env, err)
+	}
+
+	listed, err := secrets.ListSecrets(f.owner, &secretv1.ListSecretsRequest{EnvironmentId: env.ID.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := listed.GetSecrets(); len(got) != 1 || got[0].GetName() != stripeKey {
+		t.Fatalf("preview secrets = %v, want only %s", got, stripeKey)
+	}
+	// Setting the value the copy holds changes nothing, so the copy holds the base's value.
+	same, err := secrets.SetSecrets(f.owner, &secretv1.SetSecretsRequest{
+		EnvironmentId: env.ID.String(), Values: map[string]string{stripeKey: stripeValue},
+	})
+	if err != nil || same.GetVersions()[0].GetVersion() != 1 {
+		t.Fatalf("set the copied value = %v, %v, want version 1 unchanged", same, err)
+	}
+
+	f.set(t, secrets, map[string]string{stripeKey: "rotated"})
+	again, err := f.createPreview(t, server, file, "feature/checkout")
+	if err != nil {
+		t.Fatalf("CreatePreview again: %v", err)
+	}
+	if again.GetEnvironmentId() != created.GetEnvironmentId() || again.GetExpiresAt().AsTime().Before(expires) {
+		t.Fatalf("again = %+v, want the same preview expiring no sooner", again)
+	}
+	rotated, err := secrets.SetSecrets(f.owner, &secretv1.SetSecretsRequest{
+		EnvironmentId: env.ID.String(), Values: map[string]string{stripeKey: "rotated"},
+	})
+	if err != nil || rotated.GetVersions()[0].GetVersion() != 2 {
+		t.Fatalf("set the rotated value = %v, %v, want version 2 from the second copy", rotated, err)
+	}
+	all, err := server.ListPreviews(f.owner, &previewv1.ListPreviewsRequest{WorkspaceId: f.workspaceID.String()})
+	if err != nil || len(all.GetPreviews()) != 1 {
+		t.Fatalf("ListPreviews = %v, %v, want one preview", all, err)
+	}
+}
+
+func TestCreatePreviewRefusesABadBaseAMissingSecretAndPreviewsPastTheLimit(t *testing.T) {
+	t.Parallel()
+	f := newSecretFixture(t)
+	server, _ := f.previewServer(t, 1)
+	base := f.baseSlug(t)
+
+	if _, err := f.createPreview(t, server, previewFile(""), "main"); !errors.Is(err, errNoPreviews) {
+		t.Fatalf("no previews block: err = %v, want the error", err)
+	}
+	missingBase := previewFile("previews: { base: nowhere }\n")
+	if _, err := f.createPreview(t, server, missingBase, "main"); !errors.Is(err, errPreviewBase) {
+		t.Fatalf("unknown base: err = %v, want the error", err)
+	}
+	missingSecret := previewFile("previews: { base: " + base + ", secrets: [NOT_SET] }\n")
+	if _, err := f.createPreview(t, server, missingSecret, "main"); !errors.Is(err, errPreviewSecretMissing) {
+		t.Fatalf("unset secret: err = %v, want the error", err)
+	}
+	file := previewFile("previews: { base: " + base + " }\n")
+	first, err := f.createPreview(t, server, file, "other")
+	if err != nil {
+		t.Fatalf("first preview: %v", err)
+	}
+	if _, err = f.createPreview(t, server, file, "another"); !errors.Is(err, limits.ErrLimitReached) {
+		t.Fatalf("past the limit: err = %v, want ErrLimitReached", err)
+	}
+
+	extended, err := server.ExtendPreview(f.owner, &previewv1.ExtendPreviewRequest{
+		EnvironmentId: first.GetEnvironmentId(), Hours: 200,
+	})
+	if err != nil || time.Until(extended.GetPreview().GetExpiresAt().AsTime()) < 199*time.Hour {
+		t.Fatalf("ExtendPreview = %v, %v, want about 200h", extended, err)
+	}
+	_, err = server.ExtendPreview(f.owner, &previewv1.ExtendPreviewRequest{
+		EnvironmentId: f.environmentID.String(), Hours: 1,
+	})
+	if !errors.Is(err, errNotPreview) {
+		t.Fatalf("extend a standard environment: err = %v, want the error", err)
+	}
+}
+
+func TestCreateEnvironmentRefusesThePreviewSlugs(t *testing.T) {
+	t.Parallel()
+	f := newSecretFixture(t)
+	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
+	for _, slug := range []string{"preview", "pr-3", "ref-0a1b2c"} {
+		_, err := server.CreateEnvironment(f.owner, &environmentv1.CreateEnvironmentRequest{
+			WorkspaceId: f.workspaceID.String(), Name: "Reserved " + slug, Slug: &slug,
+		})
+		if !errors.Is(err, errReservedEnvironmentSlug) {
+			t.Errorf("CreateEnvironment(%s) err = %v, want errReservedEnvironmentSlug", slug, err)
+		}
+	}
+}

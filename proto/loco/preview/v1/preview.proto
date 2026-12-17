@@ -1,0 +1,81 @@
+syntax = "proto3";
+
+package loco.preview.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/team-loco/loco/gen/go/loco/preview/v1;previewv1";
+
+// PreviewService manages preview environments: copies of a base environment, each deployed from
+// one git ref and deleted when it expires. EnvironmentService.DeleteEnvironment deletes one
+// sooner.
+service PreviewService {
+  // CreatePreview makes the preview of a ref from a loco.yaml file's previews block, or refreshes
+  // the one that exists: it copies the listed secrets from the base environment again and moves
+  // the expiry to ttlHours from now. It deploys nothing; apply the file to the preview's
+  // environment to deploy it. It fails with FAILED_PRECONDITION when the file has no previews
+  // block or its base is not a standard environment of the workspace, and with
+  // RESOURCE_EXHAUSTED when the workspace already has as many previews as its limit allows.
+  rpc CreatePreview(CreatePreviewRequest) returns (CreatePreviewResponse);
+  // ListPreviews lists a workspace's previews, the one expiring soonest first.
+  rpc ListPreviews(ListPreviewsRequest) returns (ListPreviewsResponse);
+  // ExtendPreview moves a preview's expiry to hours from now, unless it is already later.
+  rpc ExtendPreview(ExtendPreviewRequest) returns (ExtendPreviewResponse);
+}
+
+// Preview is a preview environment.
+message Preview {
+  string environment_id = 1;
+  // slug is the environment's slug: pr-<number> for a pull request's preview, ref-<6 hex digits>
+  // for one made from a branch or tag. Its services' domains end in it, such as
+  // storefront-pr-12.example.com.
+  string slug = 2;
+  string base_environment_id = 3;
+  string base_slug = 4;
+  // repository is the owner/name of the GitHub repository a pull request's preview builds;
+  // empty for one made with CreatePreview.
+  string repository = 5;
+  string ref = 6;
+  optional int32 pull_request = 7;
+  google.protobuf.Timestamp expires_at = 8;
+  google.protobuf.Timestamp created_at = 9;
+}
+
+message CreatePreviewRequest {
+  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
+  // file is the loco.yaml file whose previews block configures the preview.
+  bytes file = 2 [(buf.validate.field).bytes = {
+    min_len: 1
+    max_len: 1048576
+  }];
+  // ref is the branch or tag the preview deploys. The same ref always names the same preview.
+  string ref = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
+}
+
+message CreatePreviewResponse {
+  Preview preview = 1;
+}
+
+message ListPreviewsRequest {
+  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message ListPreviewsResponse {
+  repeated Preview previews = 1;
+}
+
+message ExtendPreviewRequest {
+  string environment_id = 1 [(buf.validate.field).string.uuid = true];
+  int32 hours = 2 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 720
+  }];
+}
+
+message ExtendPreviewResponse {
+  Preview preview = 1;
+}

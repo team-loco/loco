@@ -165,7 +165,7 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 		filePath = "current directory"
 		names = nil
 	}
-	environment := t.Environment.GetSlug()
+	environment := cmdutil.OverrideKey(t.Environment)
 	file, data, err = deployBuilders(dir, file, data, environment, local)
 	if err != nil {
 		return err

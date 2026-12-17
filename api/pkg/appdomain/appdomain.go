@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/util/validation"
@@ -34,8 +33,9 @@ func Served(clusters []Cluster) []string {
 
 // Check matches domain against the app domains clusters serve and requires every target
 // cluster to serve the one it matches. It returns the app domain and the label in front of it.
-func Check(domain string, clusters, targets []Cluster) (string, string, error) {
-	matched, label, err := Match(domain, Served(clusters))
+// preview says whether the domain belongs to a preview environment, as Match takes it.
+func Check(domain string, clusters, targets []Cluster, preview bool) (string, string, error) {
+	matched, label, err := Match(domain, Served(clusters), preview)
 	if err != nil {
 		return "", "", err
 	}
@@ -61,9 +61,9 @@ const S3Label = "s3"
 // Match returns the app domain a service domain belongs to and the label in
 // front of it. When app domains nest, the longest suffix wins, so with loco.test and
 // stage.loco.test served, api.stage.loco.test is the label api under stage.loco.test. The
-// domain must be exactly one label under that app domain, other than S3Label and a
-// preview label.
-func Match(domain string, appDomains []string) (string, string, error) {
+// domain must be exactly one label under that app domain, other than S3Label. A preview
+// environment's domain takes a label PreviewLabel makes, and no other environment's does.
+func Match(domain string, appDomains []string, preview bool) (string, string, error) {
 	matched := ""
 	for _, served := range appDomains {
 		if strings.HasSuffix(domain, "."+served) && len(served) > len(matched) {
@@ -83,24 +83,31 @@ func Match(domain string, appDomains []string) (string, string, error) {
 	if label == S3Label {
 		return "", "", ErrReservedLabel.Detail("%s", domain)
 	}
-	if previewLabel.MatchString(label) {
+	if previewLabel.MatchString(label) != preview {
+		if preview {
+			return "", "", ErrNotPreviewLabel.Detail("%s", domain)
+		}
 		return "", "", ErrPreviewLabel.Detail("%s", domain)
 	}
 	return matched, label, nil
 }
 
+// PreviewSlug is the shape of a preview environment's slug: pr-<number> for a pull
+// request's preview, ref-<6 hex digits> for one made from a branch or tag.
+const PreviewSlug = `pr-[0-9]+|ref-[0-9a-f]{6}`
+
 // previewLabel matches the labels PreviewLabel makes, which only preview environments take.
-var previewLabel = regexp.MustCompile(`-pr-[0-9]+$`)
+var previewLabel = regexp.MustCompile(`-(` + PreviewSlug + `)$`)
 
 // previewHashLength is how many hex digits of the base label's hash a shortened preview
 // label keeps, so two long labels that share their first characters still differ.
 const previewHashLength = 4
 
-// PreviewLabel returns the label of pull request pr's preview of the service whose label
-// is base: base-pr-<pr>. When that is longer than a DNS label allows, base is cut short and
-// followed by a hash of the whole of it.
-func PreviewLabel(base string, pr int32) string {
-	suffix := "-pr-" + strconv.FormatInt(int64(pr), 10)
+// PreviewLabel returns the label a service whose label is base takes in the preview
+// environment whose slug is preview: base-<preview>, such as storefront-pr-12. When that is
+// longer than a DNS label allows, base is cut short and followed by a hash of the whole of it.
+func PreviewLabel(base, preview string) string {
+	suffix := "-" + preview
 	if len(base)+len(suffix) <= validation.DNS1123LabelMaxLength {
 		return base + suffix
 	}

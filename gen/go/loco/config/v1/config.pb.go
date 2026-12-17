@@ -466,8 +466,11 @@ type CountLimits struct {
 	// across its workspaces, environments and regions. Past it, every bucket's writes pause; reads
 	// and deletes still work.
 	BucketStorageGib int32 `protobuf:"varint,19,opt,name=bucket_storage_gib,json=bucketStorageGib,proto3" json:"bucket_storage_gib,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// previews_per_workspace is how many preview environments a workspace may have at once. They
+	// do not count toward environments_per_workspace.
+	PreviewsPerWorkspace int32 `protobuf:"varint,20,opt,name=previews_per_workspace,json=previewsPerWorkspace,proto3" json:"previews_per_workspace,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *CountLimits) Reset() {
@@ -622,6 +625,13 @@ func (x *CountLimits) GetJobRunHistory() int32 {
 func (x *CountLimits) GetBucketStorageGib() int32 {
 	if x != nil {
 		return x.BucketStorageGib
+	}
+	return 0
+}
+
+func (x *CountLimits) GetPreviewsPerWorkspace() int32 {
+	if x != nil {
+		return x.PreviewsPerWorkspace
 	}
 	return 0
 }
@@ -905,7 +915,7 @@ const file_loco_config_v1_config_proto_rawDesc = "" +
 	"maxRetries\"\x80\x01\n" +
 	"\x10HistoryRetention\x129\n" +
 	"\x19build_images_per_resource\x18\x01 \x01(\x05R\x16buildImagesPerResource\x121\n" +
-	"\x06events\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x06events\"\xf2\x06\n" +
+	"\x06events\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x06events\"\xa8\a\n" +
 	"\vCountLimits\x12\"\n" +
 	"\rorgs_per_user\x18\x01 \x01(\x05R\vorgsPerUser\x12,\n" +
 	"\x12workspaces_per_org\x18\x02 \x01(\x05R\x10workspacesPerOrg\x12&\n" +
@@ -925,7 +935,8 @@ const file_loco_config_v1_config_proto_rawDesc = "" +
 	"\x1cexpired_token_retention_days\x18\x10 \x01(\x05R\x19expiredTokenRetentionDays\x12*\n" +
 	"\x11services_per_file\x18\x11 \x01(\x05R\x0fservicesPerFile\x12&\n" +
 	"\x0fjob_run_history\x18\x12 \x01(\x05R\rjobRunHistory\x12,\n" +
-	"\x12bucket_storage_gib\x18\x13 \x01(\x05R\x10bucketStorageGib\"\xf2\x01\n" +
+	"\x12bucket_storage_gib\x18\x13 \x01(\x05R\x10bucketStorageGib\x124\n" +
+	"\x16previews_per_workspace\x18\x14 \x01(\x05R\x14previewsPerWorkspace\"\xf2\x01\n" +
 	"\n" +
 	"SizeLimits\x12$\n" +
 	"\x0emin_cpu_millis\x18\x01 \x01(\x05R\fminCpuMillis\x12$\n" +
