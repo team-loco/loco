@@ -107,9 +107,14 @@ Between two checks, writes run at full speed and nothing counts them against the
 
 ```sh
 loco resource rotate-keys uploads --env production
+loco resource rotate-keys uploads --env production --revoke-old
 ```
 
-Rotating makes a new pair of keys for the bucket in one environment. The old pair keeps working for 24 hours and then stops; rotating again inside that day stops the old pair at once. Services and jobs that refer to the keys get the new pair on their next deploy; deploy them within the day.
+Rotating makes a new pair of keys for the bucket in one environment. The old pair keeps working for 24 hours and then stops. Services and jobs that refer to the keys get the new pair on their next deploy; deploy them within the day.
+
+For keys that leaked, use `--revoke-old`, or **Revoke the old keys now** in the console's Rotate keys dialog. The keys in use now stop working immediately, along with any pair an earlier rotation replaced. Services and jobs using this bucket fail until they redeploy with the new keys.
+
+A bucket keeps one replaced pair. While the pair the last rotation replaced still works, a rotation without `--revoke-old` is refused with `FailedPrecondition` and the time that pair stops; the console's dialog requires **Revoke the old keys now**. `ListResourceOutputs` returns that time in `previous_keys_expire_at`. Through the API, `RotateBucketKeys` takes `revoke_previous`.
 
 ## Status and logs
 

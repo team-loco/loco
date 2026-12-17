@@ -359,6 +359,7 @@ func TestRotateBucketKeysKeepsThePreviousPairForADay(t *testing.T) {
 		t.Fatalf("env secret after a rotation = %v, want %v then %v", data, second, first)
 	}
 
+	b.endKeyGrace(t)
 	b.rotate(t)
 	third := b.reveal(t)
 	data = sentTo(t, b.sendPending(t, b.agent), b.bucketID).GetEnvSecret().GetData()
@@ -397,16 +398,81 @@ func TestListResourceOutputsReportsWhenTheReplacedPairStops(t *testing.T) {
 	}
 }
 
-// rotate rotates the bucket's keys as a writer.
-func (b *bucketFixture) rotate(t *testing.T) *resourcev1.RotateBucketKeysResponse {
+func TestRotateBucketKeysRefusesARotationWhileTheReplacedPairStillWorks(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	b.rotate(t)
+	current := b.reveal(t)
+	before := b.bucketPlacement(t).DesiredRevision
+
+	if err := b.tryRotate(t, false); !errors.Is(err, errBucketKeysInGrace) {
+		t.Fatalf("rotation inside the grace: %v, want %v", err, errBucketKeysInGrace)
+	}
+	if got := b.reveal(t); got.GetAccessKeyId() != current.GetAccessKeyId() {
+		t.Fatalf("current key after a refused rotation = %s, want %s", got.GetAccessKeyId(), current.GetAccessKeyId())
+	}
+	if after := b.bucketPlacement(t).DesiredRevision; after != before {
+		t.Fatalf("placement revision %d -> %d after a refused rotation, want unchanged", before, after)
+	}
+
+	b.endKeyGrace(t)
+	b.rotate(t)
+}
+
+func TestRotateBucketKeysWithRevokePreviousStopsTheOldKeysAtOnce(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	b.sendPending(t, b.agent)
+	b.rotate(t)
+	b.sendPending(t, b.agent)
+
+	if err := b.tryRotate(t, true); err != nil {
+		t.Fatalf("rotate with revoke_previous inside the grace: %v", err)
+	}
+	b.wantOnlyCurrentKeys(t)
+}
+
+func TestRotateBucketKeysWithRevokePreviousLeavesNothingToWaitFor(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	b.sendPending(t, b.agent)
+
+	if err := b.tryRotate(t, true); err != nil {
+		t.Fatalf("rotate with revoke_previous: %v", err)
+	}
+	b.wantOnlyCurrentKeys(t)
+	if err := b.tryRotate(t, false); err != nil {
+		t.Fatalf("rotate after revoking the old keys: %v", err)
+	}
+}
+
+// wantOnlyCurrentKeys checks that the bucket's next env secret holds its current keys and no previous pair.
+func (b *bucketFixture) wantOnlyCurrentKeys(t *testing.T) {
 	t.Helper()
-	rotated, err := b.resources.RotateBucketKeys(b.as(t, genDb.ScopeWrite), &resourcev1.RotateBucketKeysRequest{
-		ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(),
-	})
-	if err != nil {
+	current := b.reveal(t)
+	data := sentTo(t, b.sendPending(t, b.agent), b.bucketID).GetEnvSecret().GetData()
+	if got := string(data[locoControllerV1.BucketAccessKeyID]); got != current.GetAccessKeyId() {
+		t.Fatalf("env secret access key = %q, want %s", got, current.GetAccessKeyId())
+	}
+	if previous, ok := data[locoControllerV1.BucketPreviousAccessKeyID]; ok {
+		t.Fatalf("env secret keeps previous key %q, want none", previous)
+	}
+}
+
+// rotate rotates the bucket's keys as a writer, keeping the replaced keys for the grace.
+func (b *bucketFixture) rotate(t *testing.T) {
+	t.Helper()
+	if err := b.tryRotate(t, false); err != nil {
 		t.Fatalf("rotate: %v", err)
 	}
-	return rotated
+}
+
+func (b *bucketFixture) tryRotate(t *testing.T, revokePrevious bool) error {
+	t.Helper()
+	_, err := b.resources.RotateBucketKeys(b.as(t, genDb.ScopeWrite), &resourcev1.RotateBucketKeysRequest{
+		ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(), RevokePrevious: revokePrevious,
+	})
+	return err
 }
 
 // endKeyGrace makes the bucket's previous keys expire, as a day after a rotation does.
@@ -851,6 +917,7 @@ func TestAConsumerKeepsAMatchingKeyPairAcrossRotations(t *testing.T) {
 		)
 	}
 
+	b.endKeyGrace(t)
 	b.rotate(t)
 	if err := restartResource(t, b.deployFixture, b.envID, "", genDb.ScopeWrite); err != nil {
 		t.Fatalf("restart the consumer: %v", err)
@@ -865,6 +932,7 @@ func TestAConsumerKeepsAMatchingKeyPairAcrossRotations(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("redeploy the consumer: %v", err)
 	}
+	b.endKeyGrace(t)
 	b.rotate(t)
 	var rows int
 	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM secrets WHERE resource_id = $1 AND name = $2`,

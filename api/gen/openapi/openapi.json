@@ -9457,7 +9457,7 @@
           "loco.resource.v1.ResourceService"
         ],
         "summary": "RotateBucketKeys",
-        "description": "Bucket operations\n RotateBucketKeys makes a new pair of application keys for a bucket in one environment. The\n previous pair keeps working until it expires; resources that refer to the keys get the new\n pair on their next deploy.",
+        "description": "Bucket operations\n RotateBucketKeys makes a new pair of application keys for a bucket in one environment. The\n replaced pair keeps working for 24 hours, or stops at once with revoke_previous; resources\n that refer to the keys get the new pair on their next deploy. A bucket keeps one replaced\n pair, so while it still works a rotation without revoke_previous fails with\n FailedPrecondition.",
         "operationId": "loco.resource.v1.ResourceService.RotateBucketKeys",
         "parameters": [
           {
@@ -25406,6 +25406,11 @@
             "type": "string",
             "title": "environment_id",
             "format": "uuid"
+          },
+          "revokePrevious": {
+            "type": "boolean",
+            "title": "revoke_previous",
+            "description": "revoke_previous stops the keys this rotation replaces at once, and any pair an earlier\n rotation replaced, instead of keeping the replaced keys working for 24 hours. Without it, a\n rotation while an earlier replaced pair still works fails with FailedPrecondition."
           }
         },
         "title": "RotateBucketKeysRequest",

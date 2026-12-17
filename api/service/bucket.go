@@ -57,6 +57,10 @@ var (
 		connect.CodeInvalidArgument,
 		"a bucket has no deploys: Loco places it when it is created or changed",
 	)
+	errBucketKeysInGrace = rpcerr.NewCoded(
+		connect.CodeFailedPrecondition,
+		"the keys the last rotation replaced still work",
+	)
 	errBucketSecretTaken = errors.New("a secret people set holds the bucket's key name")
 	errBucketNameTaken   = rpcerr.NewCoded(
 		connect.CodeAborted,
@@ -559,8 +563,9 @@ const (
 	fieldMaxSize     = "bucket.maxSizeBytes"
 )
 
-// RotateBucketKeys gives a bucket new application keys in one environment; the previous keys
-// keep working for bucketKeyGrace.
+// RotateBucketKeys gives a bucket new application keys in one environment; the keys it replaces
+// keep working for bucketKeyGrace, or stop at once with revoke_previous. A bucket holds one
+// previous pair, so a rotation while an earlier replaced pair still works needs revoke_previous.
 func (s *ResourceServer) RotateBucketKeys(
 	ctx context.Context,
 	req *resourcev1.RotateBucketKeysRequest,
@@ -587,12 +592,27 @@ func (s *ResourceServer) RotateBucketKeys(
 		if lockErr := lockResource(ctx, qtx, resource.ID); lockErr != nil {
 			return lockErr
 		}
+		bucket, getErr := qtx.GetBucket(ctx, genDb.GetBucketParams{ResourceID: resource.ID, EnvironmentID: env.ID})
+		if getErr != nil {
+			return fmt.Errorf("get bucket: %w", getErr)
+		}
+		now := time.Now()
+		if previous, ok := workingPreviousKeys(bucket, now); ok && !req.GetRevokePrevious() {
+			return errBucketKeysInGrace.Detail(
+				"they work until %s; rotate after then, or revoke them and the current keys now "+
+					"with revoke_previous (loco resource rotate-keys --revoke-old)",
+				previous.expiresAt.UTC().Format(time.RFC3339),
+			)
+		}
 		actionID := uuid.Must(uuid.NewV7())
 		newName := bucketSecretName(resource.ID, accessKeyID)
 		if storeErr := keys.store(ctx, qtx, resource.ID, newName, secret, actionID); storeErr != nil {
 			return storeErr
 		}
-		expires := time.Now().Add(bucketKeyGrace)
+		expires := now.Add(bucketKeyGrace)
+		if req.GetRevokePrevious() {
+			expires = now
+		}
 		rotated, rotateErr := qtx.RotateBucketKeys(ctx, genDb.RotateBucketKeysParams{
 			ResourceID: resource.ID, EnvironmentID: env.ID, AccessKeyID: accessKeyID, PreviousExpiresAt: &expires,
 		})

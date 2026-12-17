@@ -5178,8 +5178,12 @@ type RotateBucketKeysRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ResourceId    string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
 	EnvironmentId string                 `protobuf:"bytes,2,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// revoke_previous stops the keys this rotation replaces at once, and any pair an earlier
+	// rotation replaced, instead of keeping the replaced keys working for 24 hours. Without it, a
+	// rotation while an earlier replaced pair still works fails with FailedPrecondition.
+	RevokePrevious bool `protobuf:"varint,3,opt,name=revoke_previous,json=revokePrevious,proto3" json:"revoke_previous,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *RotateBucketKeysRequest) Reset() {
@@ -5224,6 +5228,13 @@ func (x *RotateBucketKeysRequest) GetEnvironmentId() string {
 		return x.EnvironmentId
 	}
 	return ""
+}
+
+func (x *RotateBucketKeysRequest) GetRevokePrevious() bool {
+	if x != nil {
+		return x.RevokePrevious
+	}
+	return false
 }
 
 type RotateBucketKeysResponse struct {
@@ -6228,11 +6239,12 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x05pause\x18\x06 \x01(\v2\x1a.loco.resource.v1.JobPauseR\x05pause\"\x82\x01\n" +
 	"\bJobPause\x12=\n" +
 	"\tpaused_by\x18\x01 \x01(\v2 .loco.audit.v1.PrincipalSnapshotR\bpausedBy\x127\n" +
-	"\tpaused_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\bpausedAt\"u\n" +
+	"\tpaused_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\bpausedAt\"\x9e\x01\n" +
 	"\x17RotateBucketKeysRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12/\n" +
-	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\"\x1a\n" +
+	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12'\n" +
+	"\x0frevoke_previous\x18\x03 \x01(\bR\x0erevokePrevious\"\x1a\n" +
 	"\x18RotateBucketKeysResponse\"u\n" +
 	"\x17RevealBucketKeysRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
