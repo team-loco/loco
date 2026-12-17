@@ -236,6 +236,25 @@ test("drawer shows the format the API picked for the webhook's URL", async () =>
 	await expect.element(drawer().getByText("Slack message", { exact: true })).toBeVisible();
 });
 
+test("the create form says Loco auto-formats events for a Slack or Discord URL as it is typed", async () => {
+	await setup(fixture(), "?new=1");
+	const creation = page.getByRole("dialog", { name: "New webhook in shared", exact: true });
+	const endpoint = creation.getByRole("textbox", { name: "Endpoint URL", exact: true });
+	const hint = "Loco will auto-format each event for Discord and Slack webhooks.";
+	await endpoint.fill("https://hooks.slack.com/services/T000/B000/XXXX");
+	await expect.element(endpoint).toHaveAccessibleDescription(hint);
+	await endpoint.fill("https://discord.com/api/webhooks/123456/token");
+	await expect.element(endpoint).toHaveAccessibleDescription(hint);
+	await endpoint.fill("https://discord.com/api/webhooks/123456/token/slack");
+	await expect.element(endpoint).toHaveAccessibleDescription(hint);
+	await endpoint.fill("https://hooks.example.com/loco");
+	await expect.element(creation.getByText(hint)).not.toBeInTheDocument();
+	await endpoint.fill("https://hooks.slack.com/services/T0");
+	await expect.element(endpoint).toHaveAccessibleDescription(hint);
+	await endpoint.fill("hooks.slack.com/services/T0");
+	await expect.element(creation.getByText(hint)).not.toBeInTheDocument();
+});
+
 test("drawer groups selected events by type and preserves full event names", async () => {
 	const f = fixture();
 	f.state.hooks[0]!.eventTypes = [

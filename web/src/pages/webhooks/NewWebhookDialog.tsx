@@ -20,6 +20,8 @@ import { cn } from "@/lib/utils";
 
 import {
 	chosenLabel,
+	CHAT_FORMAT_HINT,
+	formatFor,
 	groupCountLabel,
 	isWebhookUrl,
 	isPrivateAddress,
@@ -142,6 +144,7 @@ function NewWebhookForm({
 		urlError = installation ? "Use an http:// or https:// URL without credentials." : "Use an https:// URL.";
 	else if (rejected) urlError = getErrorMessage(mutation.error);
 	const validEndpoint = validUrl && !privateBlocked;
+	const chatFormat = validEndpoint ? formatFor(target) : "generic";
 	const validEvents = mode === "all" || types.size > 0;
 	const ok = validEndpoint && validEvents;
 
@@ -210,7 +213,7 @@ function NewWebhookForm({
 						}}
 					/>
 				</Field>
-				<Field label="Endpoint URL" error={urlError}>
+				<Field label="Endpoint URL" error={urlError} hint={chatFormat === "generic" ? undefined : CHAT_FORMAT_HINT}>
 					<Input
 						autoComplete="off"
 						spellCheck={false}

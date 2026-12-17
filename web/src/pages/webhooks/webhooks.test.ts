@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf";
+import formatCases from "../../../../api/webhooks/testdata/format_cases.json";
 import { expect, test } from "bun:test";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import { createQueryOptions } from "@connectrpc/connect-query";
@@ -14,6 +15,7 @@ import {
 	deliveryLabel,
 	deliveryTick,
 	deliveryWhen,
+	formatFor,
 	eventsSummary,
 	chosenLabel,
 	groupCountLabel,
@@ -222,4 +224,8 @@ test("installation event selection includes alerts, cluster health and system ro
 	expect(types).not.toContain("webhook.test");
 	expect(isWebhookUrl("http://notifier.internal/events", true)).toBe(true);
 	expect(isWebhookUrl("http://notifier.internal/events")).toBe(false);
+});
+
+test("picks the same format as the API for every shared case", () => {
+	for (const c of formatCases) expect(`${c.url} -> ${formatFor(c.url)}`).toBe(`${c.url} -> ${c.format}`);
 });
