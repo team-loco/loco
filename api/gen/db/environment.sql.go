@@ -189,6 +189,77 @@ func (q *Queries) GetWorkspaceDefaultEnvironment(ctx context.Context, workspaceI
 	return i, err
 }
 
+const listBasePreviews = `-- name: ListBasePreviews :many
+SELECT e.id, e.workspace_id, e.slug, e.name, e.description, e.created_by, e.revision, e.created_at, e.updated_at, e.kind FROM environments e
+JOIN preview_environments p ON p.environment_id = e.id
+WHERE p.base_environment_id = $1
+ORDER BY e.id
+`
+
+// The previews that copy an environment.
+func (q *Queries) ListBasePreviews(ctx context.Context, baseEnvironmentID uuid.UUID) ([]Environment, error) {
+	rows, err := q.db.Query(ctx, listBasePreviews, baseEnvironmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Environment
+	for rows.Next() {
+		var i Environment
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.Slug,
+			&i.Name,
+			&i.Description,
+			&i.CreatedBy,
+			&i.Revision,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Kind,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEnvironmentActiveBuilds = `-- name: ListEnvironmentActiveBuilds :many
+SELECT id, resource_id FROM builds
+WHERE origin_environment_id = $1 AND status IN ('awaiting_upload', 'queued', 'running')
+ORDER BY id
+`
+
+type ListEnvironmentActiveBuildsRow struct {
+	ID         uuid.UUID `json:"id"`
+	ResourceID uuid.UUID `json:"resourceId"`
+}
+
+// The unfinished builds an environment's deploys started.
+func (q *Queries) ListEnvironmentActiveBuilds(ctx context.Context, originEnvironmentID *uuid.UUID) ([]ListEnvironmentActiveBuildsRow, error) {
+	rows, err := q.db.Query(ctx, listEnvironmentActiveBuilds, originEnvironmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEnvironmentActiveBuildsRow
+	for rows.Next() {
+		var i ListEnvironmentActiveBuildsRow
+		if err := rows.Scan(&i.ID, &i.ResourceID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listExpiredPreviews = `-- name: ListExpiredPreviews :many
 SELECT environment_id FROM preview_environments
 WHERE expires_at <= $1::timestamptz

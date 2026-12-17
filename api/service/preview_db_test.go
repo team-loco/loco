@@ -188,3 +188,51 @@ func TestPreviewsAreListedOnRequestAndTakeNoEnvironmentSlot(t *testing.T) {
 		t.Errorf("default environment = %v (%v), want a standard one", defaultEnvironment, err)
 	}
 }
+
+func (f *deployFixture) addQueuedBuild(t *testing.T, environmentID uuid.UUID) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	err := f.pool.QueryRow(t.Context(), `
+INSERT INTO builds (platform, resource_id, cluster_id, status, source_type, source_key, source_size,
+                    image_repository, requested_by_audit_id, origin_environment_id)
+VALUES ('linux/amd64', $1, $2, 'queued', 'upload', 'src/' || gen_random_uuid(), 1, 'registry.loco.test/app', $3, $4)
+RETURNING id`, f.resourceID, f.clusterID, f.requestedBy, environmentID).Scan(&id)
+	if err != nil {
+		t.Fatalf("add queued build: %v", err)
+	}
+	return id
+}
+
+func (f *deployFixture) buildStatus(t *testing.T, id uuid.UUID) genDb.BuildStatus {
+	t.Helper()
+	var status genDb.BuildStatus
+	if err := f.pool.QueryRow(t.Context(), "SELECT status FROM builds WHERE id = $1", id).Scan(&status); err != nil {
+		t.Fatal(err)
+	}
+	return status
+}
+
+func TestDeletingABaseEnvironmentTearsDownItsPreviewsAndTheirBuilds(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	staging := f.addStagingEnvironment(t)
+	preview := f.addPreview(t, staging, "pr-9", time.Now().Add(time.Hour))
+	previewBuild := f.addQueuedBuild(t, preview)
+	baseBuild := f.addQueuedBuild(t, f.envID)
+
+	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
+	if _, err := server.DeleteEnvironment(f.tenant.owner(t), &environmentv1.DeleteEnvironmentRequest{
+		EnvironmentId: staging.String(),
+	}); err != nil {
+		t.Fatalf("delete the base of a preview: %v", err)
+	}
+	if f.environmentExists(t, staging) || f.environmentExists(t, preview) {
+		t.Fatal("the base or its preview remains")
+	}
+	if status := f.buildStatus(t, previewBuild); status != genDb.BuildStatusCanceled {
+		t.Errorf("the preview's build is %s, want canceled", status)
+	}
+	if status := f.buildStatus(t, baseBuild); status != genDb.BuildStatusQueued {
+		t.Errorf("another environment's build is %s, want queued", status)
+	}
+}

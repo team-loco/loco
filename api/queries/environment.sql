@@ -100,3 +100,16 @@ LIMIT sqlc.arg(max_previews);
 
 -- name: GetPreview :one
 SELECT * FROM preview_environments WHERE environment_id = $1;
+
+-- name: ListEnvironmentActiveBuilds :many
+-- The unfinished builds an environment's deploys started.
+SELECT id, resource_id FROM builds
+WHERE origin_environment_id = $1 AND status IN ('awaiting_upload', 'queued', 'running')
+ORDER BY id;
+
+-- name: ListBasePreviews :many
+-- The previews that copy an environment.
+SELECT e.* FROM environments e
+JOIN preview_environments p ON p.environment_id = e.id
+WHERE p.base_environment_id = $1
+ORDER BY e.id;
