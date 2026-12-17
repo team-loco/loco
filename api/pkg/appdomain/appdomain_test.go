@@ -43,3 +43,36 @@ func TestMatchRejectsLabelsThatAreNotDNSLabels(t *testing.T) {
 		}
 	}
 }
+
+func TestMatchReservesPreviewLabels(t *testing.T) {
+	for _, label := range []string{"api-pr-1", "api-pr-4021", PreviewLabel(strings.Repeat("a", 63), 7)} {
+		if _, _, err := Match(label+"."+locoTest, []string{locoTest}); !errors.Is(err, ErrPreviewLabel) {
+			t.Errorf("Match(%q) err = %v, want ErrPreviewLabel", label, err)
+		}
+	}
+	for _, label := range []string{"pr-1", "api-pr", "api-pr-1a", "api-pr1"} {
+		if _, _, err := Match(label+"."+locoTest, []string{locoTest}); err != nil {
+			t.Errorf("Match(%q) err = %v, want nil", label, err)
+		}
+	}
+}
+
+func TestPreviewLabelFitsADNSLabel(t *testing.T) {
+	if got := PreviewLabel(apiLabel, 12); got != "api-pr-12" {
+		t.Fatalf("PreviewLabel(api, 12) = %q, want api-pr-12", got)
+	}
+	long := strings.Repeat("a", 60)
+	other := long[:59] + "b"
+	got, gotOther := PreviewLabel(long, 2147483647), PreviewLabel(other, 2147483647)
+	for _, label := range []string{got, gotOther} {
+		if len(label) > 63 || !strings.HasSuffix(label, "-pr-2147483647") {
+			t.Errorf("PreviewLabel = %q, want at most 63 characters ending -pr-2147483647", label)
+		}
+	}
+	if got == gotOther {
+		t.Errorf("labels that differ past the cut both became %q", got)
+	}
+	if cut := PreviewLabel(strings.Repeat("a", 52)+"-"+strings.Repeat("b", 10), 1); strings.Contains(cut, "--") {
+		t.Errorf("PreviewLabel left a hyphen before the hash: %q", cut)
+	}
+}
