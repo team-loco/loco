@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 
 import {
 	chosenLabel,
+	formatFor,
 	groupCountLabel,
 	isWebhookUrl,
 	isPrivateAddress,
@@ -142,6 +143,10 @@ function NewWebhookForm({
 		urlError = installation ? "Use an http:// or https:// URL without credentials." : "Use an https:// URL.";
 	else if (rejected) urlError = getErrorMessage(mutation.error);
 	const validEndpoint = validUrl && !privateBlocked;
+	const chatHint =
+		validEndpoint && formatFor(target) !== "generic"
+			? "Loco will auto-format each event for Discord and Slack webhooks."
+			: undefined;
 	const validEvents = mode === "all" || types.size > 0;
 	const ok = validEndpoint && validEvents;
 
@@ -210,7 +215,7 @@ function NewWebhookForm({
 						}}
 					/>
 				</Field>
-				<Field label="Endpoint URL" error={urlError}>
+				<Field label="Endpoint URL" error={urlError} hint={chatHint}>
 					<Input
 						autoComplete="off"
 						spellCheck={false}

@@ -2,6 +2,7 @@ package webhooks_test
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -20,24 +21,20 @@ const (
 )
 
 func TestFormatForPicksTheReceiversFormat(t *testing.T) {
-	tests := map[string]webhooks.Format{
-		"https://hooks.slack.com/services/T000/B000/XXXX":                      webhooks.FormatSlack,
-		"https://HOOKS.slack.com/services/T000/B000/XXXX":                      webhooks.FormatSlack,
-		"https://hooks.slack-gov.com/services/T000/B000/XXXX":                  webhooks.FormatSlack,
-		"https://hooks.slack.com/triggers/T000/123/abc":                        webhooks.FormatGeneric,
-		"https://discord.com/api/webhooks/123456/tok-en_1":                     webhooks.FormatDiscord,
-		"https://discordapp.com/api/webhooks/123456/token":                     webhooks.FormatDiscord,
-		"https://canary.discord.com/api/v10/webhooks/123456/token?thread_id=9": webhooks.FormatDiscord,
-		"https://discord.com/api/webhooks/123456/token/slack":                  webhooks.FormatSlack,
-		"https://discord.com/api/webhooks/123456/token/github":                 webhooks.FormatGeneric,
-		"https://discord.com/channels/1/2":                                     webhooks.FormatGeneric,
-		"https://hooks.example.com/loco":                                       webhooks.FormatGeneric,
-		"https://evil.test/services/hooks.slack.com":                           webhooks.FormatGeneric,
-		"https://hooks.slack.com.evil.test/services/T/B/X":                     webhooks.FormatGeneric,
+	raw, err := os.ReadFile("testdata/format_cases.json")
+	if err != nil {
+		t.Fatal(err)
 	}
-	for url, want := range tests {
-		if got := webhooks.FormatFor(url); got != want {
-			t.Errorf("FormatFor(%q) = %s, want %s", url, got, want)
+	var cases []struct {
+		URL    string          `json:"url"`
+		Format webhooks.Format `json:"format"`
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		if got := webhooks.FormatFor(c.URL); got != c.Format {
+			t.Errorf("FormatFor(%q) = %s, want %s", c.URL, got, c.Format)
 		}
 	}
 }

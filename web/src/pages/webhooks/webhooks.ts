@@ -19,6 +19,42 @@ export const FORMAT_LABEL: Record<WebhookFormat, string> = {
 	[WebhookFormat.DISCORD]: "Discord message",
 };
 
+const SLACK_HOSTS: ReadonlySet<string> = new Set(["hooks.slack.com", "hooks.slack-gov.com"]);
+const DISCORD_HOSTS: ReadonlySet<string> = new Set([
+	"discord.com",
+	"discordapp.com",
+	"ptb.discord.com",
+	"canary.discord.com",
+]);
+const DISCORD_WEBHOOK_PATH = /^\/api(?:\/v\d+)?\/webhooks\/\d+\/[^/]+(\/slack)?\/?$/;
+
+// Reads the URL the way Go's url.Parse does.
+const URL_PARTS = /^[a-z][a-z0-9+.-]*:\/\/(?:[^/?#@]*@)?([a-z0-9.-]+)(?::\d*)?(\/[^?#]*)?(?:[?#].*)?$/i;
+const BAD_ESCAPE = /%(?![0-9a-f]{2})/i;
+
+function hasControlChar(value: string): boolean {
+	for (let i = 0; i < value.length; i++) {
+		const code = value.charCodeAt(i);
+		if (code < 0x20 || code === 0x7f) return true;
+	}
+	return false;
+}
+
+/** The format the API picks for a webhook URL; mirrors `FormatFor` in api/webhooks/format.go. */
+export function formatFor(rawUrl: string): "generic" | "slack" | "discord" {
+	const parts = hasControlChar(rawUrl) ? null : URL_PARTS.exec(rawUrl);
+	if (parts === null) return "generic";
+	const host = (parts[1] ?? "").toLowerCase();
+	const encodedPath = parts[2] ?? "";
+	if (BAD_ESCAPE.test(encodedPath)) return "generic";
+	const path = encodedPath.replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+	if (SLACK_HOSTS.has(host) && path.startsWith("/services/")) return "slack";
+	if (!DISCORD_HOSTS.has(host)) return "generic";
+	const match = DISCORD_WEBHOOK_PATH.exec(path);
+	if (match === null) return "generic";
+	return match[1] === undefined ? "discord" : "slack";
+}
+
 export const STATUS_SUCCEEDED = "succeeded";
 export const STATUS_FAILED = "failed";
 export const STATUS_PENDING = "pending";

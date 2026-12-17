@@ -14,6 +14,7 @@ import {
 	deliveryLabel,
 	deliveryTick,
 	deliveryWhen,
+	formatFor,
 	eventsSummary,
 	chosenLabel,
 	groupCountLabel,
@@ -25,6 +26,10 @@ import {
 	tickStrip,
 	webhookEventGroups,
 } from "./webhooks";
+
+const formatCases = (await Bun.file(
+	new URL("../../../../api/webhooks/testdata/format_cases.json", import.meta.url),
+).json()) as { url: string; format: string }[];
 
 const delivery = (id: string, status: string, lastError = "", attempts = 1) =>
 	create(WebhookDeliverySchema, {
@@ -222,4 +227,8 @@ test("installation event selection includes alerts, cluster health and system ro
 	expect(types).not.toContain("webhook.test");
 	expect(isWebhookUrl("http://notifier.internal/events", true)).toBe(true);
 	expect(isWebhookUrl("http://notifier.internal/events")).toBe(false);
+});
+
+test("picks the same format as the API for every shared case", () => {
+	for (const c of formatCases) expect(`${c.url} -> ${formatFor(c.url)}`).toBe(`${c.url} -> ${c.format}`);
 });
