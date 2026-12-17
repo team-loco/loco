@@ -108,9 +108,9 @@ deletes when the environment or its workspace is deleted.
 
 The `allow-environment` peer selects namespaces by the environment ID label that the controller
 sets on each environment namespace, so it cannot open traffic to another environment, including
-another environment of the same workspace. Namespaces created before this policy carry
-`allow-workspace`, which admitted every environment of the workspace; the controller deletes it
-after it applies `allow-environment`, so traffic inside the environment is never cut.
+another environment of the same workspace. The controller deletes any `allow-workspace` policy,
+which admits every environment of the workspace, after it applies `allow-environment`, so traffic
+inside the environment is never cut.
 
 ### Per-app gateway policy
 

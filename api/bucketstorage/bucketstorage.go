@@ -24,8 +24,9 @@ const (
 	// Interval is how often the organizations' bucket storage is counted.
 	Interval = 5 * time.Minute
 	// usageWindow is how old a bucket's latest reported size may be and still count. Each worker's
-	// collector reports every bucket's size about once a minute, so a bucket missing from this window sits
-	// on a cluster whose reports stopped.
+	// RustFS exports every bucket's size every five minutes (the worker chart's
+	// objectStore.metricsIntervalSeconds), so a bucket missing from this window sits on a cluster that
+	// missed three reports in a row.
 	usageWindow = 15 * time.Minute
 	// estimateAfter is how long an organization's count may miss some of its buckets before it takes each
 	// missing bucket's last known size, so a paused organization does not wait on a silent cluster forever.
