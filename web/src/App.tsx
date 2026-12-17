@@ -233,15 +233,6 @@ export function AppRoutes() {
 
 					<Route path="/system">
 						<Route
-							path="previews"
-							element={
-								<>
-									<PageTitle title="Previews" />
-									<Previews />
-								</>
-							}
-						/>
-						<Route
 							path="webhooks"
 							element={
 								<>
@@ -399,6 +390,15 @@ export function AppRoutes() {
 								<>
 									<PageTitle title="Secrets" />
 									<Secrets />
+								</>
+							}
+						/>
+						<Route
+							path="previews"
+							element={
+								<>
+									<PageTitle title="Previews" />
+									<Previews />
 								</>
 							}
 						/>

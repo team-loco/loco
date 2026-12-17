@@ -266,7 +266,7 @@ export function useNavSections(): NavSection[] {
 								icon: <GitPullRequestIcon />,
 								keywords: "pull requests ephemeral environments",
 								to: previewsPath(activeOrgId, activeWorkspaceId),
-								active: pathname.endsWith("/previews"),
+								active: pathname === previewsPath(activeOrgId, activeWorkspaceId),
 							},
 						]
 					: []),

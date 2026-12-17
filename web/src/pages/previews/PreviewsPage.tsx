@@ -1,5 +1,8 @@
 import { createConnectQueryKey, useMutation, useQuery } from "@connectrpc/connect-query";
-import { deleteEnvironment } from "@gen/loco/environment/v1/environment-EnvironmentService_connectquery";
+import {
+	deleteEnvironment,
+	listEnvironments,
+} from "@gen/loco/environment/v1/environment-EnvironmentService_connectquery";
 import type { Preview } from "@gen/loco/preview/v1/preview_pb";
 import { extendPreview, listPreviews } from "@gen/loco/preview/v1/preview-PreviewService_connectquery";
 import { useQueryClient } from "@tanstack/react-query";
@@ -48,9 +51,14 @@ export function PreviewsPage({
 	const remove = useMutation(deleteEnvironment);
 	const [deleting, setDeleting] = useState<Preview | null>(null);
 	const now = useNow(CLOCK_TICK_MS).getTime();
-	const listKey = createConnectQueryKey({ schema: listPreviews, input: { workspaceId }, cardinality: "finite" });
 	const refresh = () => {
-		void queryClient.invalidateQueries({ queryKey: listKey });
+		const input = { workspaceId };
+		void queryClient.invalidateQueries({
+			queryKey: createConnectQueryKey({ schema: listPreviews, input, cardinality: "finite" }),
+		});
+		void queryClient.invalidateQueries({
+			queryKey: createConnectQueryKey({ schema: listEnvironments, input, cardinality: "finite" }),
+		});
 	};
 
 	const onExtend = (preview: Preview) => {

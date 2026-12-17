@@ -6,6 +6,11 @@ import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { expect, onTestFinished, test } from "vitest";
 import { page } from "vitest/browser";
+import { AppRoutes } from "@/App";
+import { AuthProvider } from "@/auth/AuthProvider";
+import { ThemeProvider } from "@/lib/ThemeProvider";
+import { OrgService } from "@gen/loco/org/v1/org_pb";
+import { UserService } from "@gen/loco/user/v1/user_pb";
 import { ContextProvider } from "@/context/ContextProvider";
 import { Toaster } from "@/components/design/Sonner";
 import { TooltipProvider } from "@/components/design/Tooltip";
@@ -119,4 +124,67 @@ test("a workspace without previews says how to make one", async () => {
 	await expect
 		.poll(() => page.getByRole("link", { name: "Docs", exact: true }).element().getAttribute("href"))
 		.toMatch(/\/deployment\/previews\/$/);
+});
+
+function appFixture() {
+	const f = fixture();
+	const workspace = { id: "ws-1", name: "shared", orgId: "org-1" };
+	f.api
+		.on(UserService, { whoAmI: () => ({ user: { id: "user-1", name: "Olivia Owner" } }) })
+		.on(OrgService, {
+			listUserOrgs: () => ({ orgs: [{ id: "org-1", name: "acme" }] }),
+			getOrgLimits: () => ({}),
+		})
+		.on(WorkspaceService, {
+			getWorkspace: () => ({ workspace }),
+			listOrgWorkspaces: () => ({ workspaces: [workspace], totalCount: 1 }),
+		})
+		.on(EnvironmentService, {
+			listEnvironments: () => ({
+				environments: [
+					{ id: "env-1", workspaceId: "ws-1", slug: "production", name: "production" },
+					...f.state.previews.map((p) => ({ id: p.environmentId, workspaceId: "ws-1", slug: p.slug, name: p.slug })),
+				],
+			}),
+		});
+	return f;
+}
+
+async function renderRoutes(f: ReturnType<typeof fixture>) {
+	await page.viewport(1280, 900);
+	return await renderApp(
+		<AuthProvider>
+			<ThemeProvider>
+				<Toaster />
+				<AppRoutes />
+			</ThemeProvider>
+		</AuthProvider>,
+		{ api: f.api, route: "/org/org-1/wks/ws-1/previews", path: "*" },
+	);
+}
+
+test("the workspace route /previews opens the Previews page", async () => {
+	await renderRoutes(appFixture());
+	await expect.element(page.getByRole("heading", { name: "Previews", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("link", { name: "pr-7", exact: true })).toBeVisible();
+});
+
+test("deleting a preview reloads the environment list the switcher and settings read", async () => {
+	const f = appFixture();
+	await renderRoutes(f);
+	await expect.element(page.getByRole("link", { name: "ref-1ea399", exact: true })).toBeVisible();
+	const before = f.api.requests(EnvironmentService, "listEnvironments").length;
+	await action("ref-1ea399", "Delete preview");
+	await page.getByRole("button", { name: "Delete preview", exact: true }).click();
+	await expect.element(page.getByRole("link", { name: "ref-1ea399", exact: true })).not.toBeInTheDocument();
+	await expect.poll(() => f.api.requests(EnvironmentService, "listEnvironments").length).toBeGreaterThan(before);
+});
+
+test("extending a preview reloads the environment list", async () => {
+	const f = appFixture();
+	await renderRoutes(f);
+	await expect.element(page.getByRole("link", { name: "pr-7", exact: true })).toBeVisible();
+	const before = f.api.requests(EnvironmentService, "listEnvironments").length;
+	await action("pr-7", "Extend by 24 hours");
+	await expect.poll(() => f.api.requests(EnvironmentService, "listEnvironments").length).toBeGreaterThan(before);
 });
