@@ -183,6 +183,7 @@ type Querier interface {
 	GetClusterSyncGeneration(ctx context.Context, id uuid.UUID) (int64, error)
 	GetDatabaseStats(ctx context.Context) (GetDatabaseStatsRow, error)
 	GetDeploymentByID(ctx context.Context, id uuid.UUID) (Deployment, error)
+	GetDeploymentByIdempotencyKey(ctx context.Context, arg GetDeploymentByIdempotencyKeyParams) (Deployment, error)
 	GetDeploymentEvent(ctx context.Context, id uuid.UUID) (GetDeploymentEventRow, error)
 	GetDeploymentPlacement(ctx context.Context, arg GetDeploymentPlacementParams) (DeploymentRegion, error)
 	GetDeploymentResourceID(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
@@ -427,6 +428,7 @@ type Querier interface {
 	LockClusterSyncGeneration(ctx context.Context, id uuid.UUID) (int64, error)
 	LockDeniedAuditKey(ctx context.Context, arg LockDeniedAuditKeyParams) error
 	LockDeployment(ctx context.Context, id uuid.UUID) error
+	LockDeploymentIdempotencyKey(ctx context.Context, arg LockDeploymentIdempotencyKeyParams) error
 	LockEnvironment(ctx context.Context, id uuid.UUID) (int64, error)
 	LockEnvironmentForUpdate(ctx context.Context, id uuid.UUID) (Environment, error)
 	LockEnvironmentKey(ctx context.Context, environmentID uuid.UUID) (EnvironmentKey, error)
@@ -499,7 +501,8 @@ type Querier interface {
 	// sweeper treats a failed or canceled build's tags like those of a missing row.
 	PruneBuildHistory(ctx context.Context, arg PruneBuildHistoryParams) (int64, error)
 	// Deletes the resource's deployments in the environment past the newest keep, except unfinished
-	// ones, those a region still runs or reports, and those used by an unfinished or held Job for a job run.
+	// ones, those a region still runs or reports, those used by an unfinished or held Job for a job run,
+	// and those whose idempotency key a client may still retry within a day.
 	PruneDeploymentHistory(ctx context.Context, arg PruneDeploymentHistoryParams) (int64, error)
 	// Deletes the job's finished and missed runs in the environment past the newest keep of them,
 	// except each region's newest run that decided its status.
