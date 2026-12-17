@@ -30,6 +30,8 @@ const hook = () =>
 	});
 const failure = () => new ConnectError("", Code.Unavailable);
 
+const CHAT_HINT = "Loco will auto-format each event for Discord and Slack webhooks.";
+
 function fixture(empty = false, installation = false) {
 	const state = { hooks: empty ? [] : [hook()], failReads: false, failSave: false };
 	const response = (offset = 0, size = 25) => ({
@@ -240,19 +242,31 @@ test("the create form says Loco auto-formats events for a Slack or Discord URL a
 	await setup(fixture(), "?new=1");
 	const creation = page.getByRole("dialog", { name: "New webhook in shared", exact: true });
 	const endpoint = creation.getByRole("textbox", { name: "Endpoint URL", exact: true });
-	const hint = "Loco will auto-format each event for Discord and Slack webhooks.";
 	await endpoint.fill("https://hooks.slack.com/services/T000/B000/XXXX");
-	await expect.element(endpoint).toHaveAccessibleDescription(hint);
+	await expect.element(endpoint).toHaveAccessibleDescription(CHAT_HINT);
 	await endpoint.fill("https://discord.com/api/webhooks/123456/token");
-	await expect.element(endpoint).toHaveAccessibleDescription(hint);
+	await expect.element(endpoint).toHaveAccessibleDescription(CHAT_HINT);
 	await endpoint.fill("https://discord.com/api/webhooks/123456/token/slack");
-	await expect.element(endpoint).toHaveAccessibleDescription(hint);
+	await expect.element(endpoint).toHaveAccessibleDescription(CHAT_HINT);
 	await endpoint.fill("https://hooks.example.com/loco");
-	await expect.element(creation.getByText(hint)).not.toBeInTheDocument();
+	await expect.element(creation.getByText(CHAT_HINT)).not.toBeInTheDocument();
 	await endpoint.fill("https://hooks.slack.com/services/T0");
-	await expect.element(endpoint).toHaveAccessibleDescription(hint);
+	await expect.element(endpoint).toHaveAccessibleDescription(CHAT_HINT);
 	await endpoint.fill("hooks.slack.com/services/T0");
-	await expect.element(creation.getByText(hint)).not.toBeInTheDocument();
+	await expect.element(creation.getByText(CHAT_HINT)).not.toBeInTheDocument();
+});
+
+test("editing a saved Slack webhook shows the chat hint on first paint", async () => {
+	const f = fixture();
+	f.state.hooks[0]!.url = "https://hooks.slack.com/services/T000/B000/XXXX";
+	await setup(f);
+	await page.getByRole("button", { name: "Deliveries for https://hooks.slack.com/services/T000/B000/XXXX" }).click();
+	await page.getByRole("button", { name: "Actions for https://hooks.slack.com/services/T000/B000/XXXX" }).click();
+	await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+	const edit = page.getByRole("dialog", { name: "Edit webhook", exact: true });
+	await expect
+		.element(edit.getByRole("textbox", { name: "Endpoint URL", exact: true }))
+		.toHaveAccessibleDescription(CHAT_HINT);
 });
 
 test("drawer groups selected events by type and preserves full event names", async () => {
@@ -507,7 +521,11 @@ test("system admins create installation webhooks and see the signing secret once
 	await page.getByRole("button", { name: "New webhook", exact: true }).first().click();
 	const dialog = page.getByRole("dialog");
 	await expect.element(dialog).toMatchTextContent("New installation webhook");
-	await dialog.getByRole("textbox", { name: "Endpoint URL", exact: true }).fill("http://notifier.internal/events");
+	const endpoint = dialog.getByRole("textbox", { name: "Endpoint URL", exact: true });
+	await endpoint.fill("https://hooks.slack.com/services/T000/B000/XXXX");
+	await expect.element(endpoint).toHaveAccessibleDescription(CHAT_HINT);
+	await endpoint.fill("http://notifier.internal/events");
+	await expect.element(dialog.getByText(CHAT_HINT)).not.toBeInTheDocument();
 	await dialog.getByRole("button", { name: "Choose events", exact: true }).click();
 	await dialog.getByRole("button", { name: "Show installation alerts events" }).click();
 	await dialog.getByRole("checkbox", { name: "alert.firing", exact: true }).click();

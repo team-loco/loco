@@ -146,5 +146,29 @@
 	{
 		"url": "https://hooks.slack.com//services/T",
 		"format": "generic"
+	},
+	{
+		"url": "https://hooks.slack.com:abc/services/T/B/X",
+		"format": "generic"
+	},
+	{
+		"url": "https://user@hooks.slack.com/services/T/B/X",
+		"format": "slack"
+	},
+	{
+		"url": "https://hooks.slack.com/services/%FF",
+		"format": "slack"
+	},
+	{
+		"url": "HTTPS://hooks.slack.com/services/T/B/X",
+		"format": "slack"
+	},
+	{
+		"url": "https://hooks.slack.com./services/T/B/X",
+		"format": "generic"
+	},
+	{
+		"url": "https://hooks.slack.com:/services/T/B/X",
+		"format": "slack"
 	}
 ]

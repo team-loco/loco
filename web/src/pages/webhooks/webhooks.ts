@@ -28,8 +28,10 @@ const DISCORD_HOSTS: ReadonlySet<string> = new Set([
 ]);
 const DISCORD_WEBHOOK_PATH = /^\/api(?:\/v\d+)?\/webhooks\/\d+\/[^/]+(\/slack)?\/?$/;
 
-// Go's url.Parse leaves the path as written; the browser's URL would fold dot segments, backslashes and tabs.
-const URL_PARTS = /^[a-z][a-z0-9+.-]*:\/\/([a-z0-9.-]+)(?::\d*)?(\/[^?#]*)?(?:[?#].*)?$/i;
+// Reads the URL the way Go's url.Parse does.
+const URL_PARTS = /^[a-z][a-z0-9+.-]*:\/\/(?:[^/?#@]*@)?([a-z0-9.-]+)(?::\d*)?(\/[^?#]*)?(?:[?#].*)?$/i;
+const BAD_ESCAPE = /%(?![0-9a-f]{2})/i;
+
 function hasControlChar(value: string): boolean {
 	for (let i = 0; i < value.length; i++) {
 		const code = value.charCodeAt(i);
@@ -43,12 +45,9 @@ export function formatFor(rawUrl: string): "generic" | "slack" | "discord" {
 	const parts = hasControlChar(rawUrl) ? null : URL_PARTS.exec(rawUrl);
 	if (parts === null) return "generic";
 	const host = (parts[1] ?? "").toLowerCase();
-	let path: string;
-	try {
-		path = decodeURIComponent(parts[2] ?? "");
-	} catch {
-		return "generic";
-	}
+	const encodedPath = parts[2] ?? "";
+	if (BAD_ESCAPE.test(encodedPath)) return "generic";
+	const path = encodedPath.replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
 	if (SLACK_HOSTS.has(host) && path.startsWith("/services/")) return "slack";
 	if (!DISCORD_HOSTS.has(host)) return "generic";
 	const match = DISCORD_WEBHOOK_PATH.exec(path);
