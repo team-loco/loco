@@ -29,6 +29,8 @@ CREATE TABLE preview_environments (
 CREATE UNIQUE INDEX preview_environments_pull_request_idx
     ON preview_environments (workspace_id, repository, pull_request) WHERE pull_request IS NOT NULL;
 
+CREATE INDEX preview_environments_workspace_idx ON preview_environments (workspace_id);
+
 CREATE INDEX preview_environments_base_idx ON preview_environments (base_environment_id);
 
 CREATE INDEX preview_environments_expires_at_idx ON preview_environments (expires_at);
