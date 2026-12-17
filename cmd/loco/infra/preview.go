@@ -14,7 +14,10 @@ import (
 	previewv1 "github.com/team-loco/loco/gen/go/loco/preview/v1"
 )
 
-var errNoRef = errors.New("the directory is not on a branch; pass --ref")
+var (
+	errNoRef            = errors.New("the directory is not on a branch; pass --ref")
+	errRefNotCheckedOut = errors.New("check out the ref before deploying its preview")
+)
 
 // BuildPreviewCmd creates the "preview" parent command.
 func BuildPreviewCmd() *cobra.Command {
@@ -45,7 +48,8 @@ storefront-ref-<hash>.example.com. The flags are loco deploy's.
 Examples:
   loco preview deploy
   loco preview deploy --ref feature/checkout --yes`
-	cmd.Flags().String("ref", "", "Branch or tag the preview deploys (default: the current branch)")
+	cmd.Flags().String("ref", "",
+		"Branch or tag the preview deploys, for a checkout on no branch (default: the current branch)")
 	if err := cmd.Flags().MarkHidden("env"); err != nil {
 		panic(err)
 	}
@@ -59,11 +63,15 @@ Examples:
 		if err != nil {
 			return fmt.Errorf("error reading ref flag: %w", err)
 		}
+		commit, err := gitsource.Read(ctx, filepath.Dir(filePath))
+		if err != nil {
+			return err
+		}
+		// The deploy builds the checkout, so a preview named for another branch would run this one's code.
+		if ref != "" && commit.Branch != "" && ref != commit.Branch {
+			return fmt.Errorf("%w: --ref is %s, the checkout is on %s", errRefNotCheckedOut, ref, commit.Branch)
+		}
 		if ref == "" {
-			commit, readErr := gitsource.Read(ctx, filepath.Dir(filePath))
-			if readErr != nil {
-				return readErr
-			}
 			if ref = commit.Branch; ref == "" {
 				return errNoRef
 			}

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -164,5 +165,59 @@ func TestCreateEnvironmentRefusesThePreviewSlugs(t *testing.T) {
 		if !errors.Is(err, errReservedEnvironmentSlug) {
 			t.Errorf("CreateEnvironment(%s) err = %v, want errReservedEnvironmentSlug", slug, err)
 		}
+	}
+}
+
+func TestCreatePreviewRefusesARefWhoseSlugAnotherRefHolds(t *testing.T) {
+	t.Parallel()
+	f := newSecretFixture(t)
+	server, _ := f.previewServer(t, 5)
+	file := previewFile("previews: { base: " + f.baseSlug(t) + " }\n")
+	// Both refs hash to the slug ref-1ea399.
+	if refPreviewSlug("feature/3579") != refPreviewSlug("feature/3835") {
+		t.Fatal("the refs no longer share a slug")
+	}
+	if _, err := f.createPreview(t, server, file, "feature/3579"); err != nil {
+		t.Fatalf("first ref: %v", err)
+	}
+	if _, err := f.createPreview(t, server, file, "feature/3835"); !errors.Is(err, errPreviewSlugTaken) {
+		t.Fatalf("second ref with the same slug: err = %v, want errPreviewSlugTaken", err)
+	}
+}
+
+func TestExtendPreviewWaitsForTheEnvironmentLock(t *testing.T) {
+	t.Parallel()
+	f := newSecretFixture(t)
+	server, _ := f.previewServer(t, 5)
+	created, err := f.createPreview(t, server, previewFile("previews: { base: "+f.baseSlug(t)+" }\n"), "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The sweeper holds the environment's lock while it decides to tear the preview down.
+	sweep, err := f.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sweep.Rollback(context.Background()) }()
+	if _, err = genDb.New(sweep).LockEnvironment(t.Context(), uuid.MustParse(created.GetEnvironmentId())); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, extendErr := server.ExtendPreview(f.owner, &previewv1.ExtendPreviewRequest{
+			EnvironmentId: created.GetEnvironmentId(), Hours: 24,
+		})
+		done <- extendErr
+	}()
+	select {
+	case err = <-done:
+		t.Fatalf("ExtendPreview returned %v while the sweeper held the environment", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err = sweep.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err = <-done; err != nil {
+		t.Fatalf("ExtendPreview after the sweeper: %v", err)
 	}
 }
