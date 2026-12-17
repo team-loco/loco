@@ -2,7 +2,8 @@ import { useQuery as useRpcQuery } from "@connectrpc/connect-query";
 import { toast } from "@/lib/toast";
 import { useSessionForm } from "@/hooks/useSessionForm";
 import { ClipboardPasteIcon, InfoIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { cn } from "@/lib/utils";
 import { useQueryState } from "nuqs";
@@ -457,6 +458,12 @@ function DraftPanel({
 		{ key: { case: "resourceId", value: deployment.resourceId ?? "" } },
 		{ enabled: deployment.created },
 	);
+	const serviceGone = deployment.created && stored.error instanceof ConnectError && stored.error.code === Code.NotFound;
+	const { forget } = deployment;
+	// The query result is the outside signal that the service of an earlier attempt was deleted.
+	useEffect(() => {
+		if (serviceGone) forget();
+	}, [serviceGone, forget]);
 	const storedDomain = stored.data?.resource?.domains.find((domain) => domain.environmentId === env.id);
 	const navigate = useNavigate();
 	const [tried, setTried] = useState(false);

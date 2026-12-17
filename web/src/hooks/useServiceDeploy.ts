@@ -116,6 +116,8 @@ function sameRegions(a: readonly string[], b: readonly string[]): boolean {
 	return a.length === b.length && a.every((region) => b.includes(region));
 }
 
+const GONE_TEXT = "The service from the earlier attempt no longer exists. Deploy again to create it.";
+
 const RESUMED_TEXT = "An earlier attempt created this service. Deploy again to finish it.";
 
 /**
@@ -238,9 +240,7 @@ export function useServiceDeploy(
 					// The service of an earlier attempt was deleted meanwhile; the next attempt creates it again.
 					Object.assign(done, EMPTY_PROGRESS);
 					record();
-					throw new Error("The service from the earlier attempt no longer exists. Deploy again to create it.", {
-						cause: err,
-					});
+					throw new Error(GONE_TEXT, { cause: err });
 				}
 				await github.setSource({
 					resourceId,
@@ -346,6 +346,13 @@ export function useServiceDeploy(
 		sourceLocked: progress.sourceSaved,
 		deployError,
 		deploy,
+		/** The service of an earlier attempt was deleted: drop what the attempts finished so the next one creates it again. */
+		forget: () => {
+			setProgress(EMPTY_PROGRESS);
+			onProgress?.(EMPTY_PROGRESS);
+			setRetainedResourceId(undefined);
+			setDeployError({ message: GONE_TEXT, field: null });
+		},
 		clearError: () => {
 			if (retainedResourceId === undefined) setDeployError(null);
 		},

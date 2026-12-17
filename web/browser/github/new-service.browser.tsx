@@ -728,3 +728,32 @@ test("a second tab on the same draft resends the request the first tab left pend
 	expect(sentKeys(api)).toEqual(["first-tab-key"]);
 	expect(api.requests(ResourceService, "createResource")).toHaveLength(0);
 });
+
+test("a service deleted since an earlier attempt is dropped with its pending request when its address is read", async () => {
+	const draft = repositoryDraft({ source: CHOSEN });
+	draft.progress = {
+		resourceId: "res-gone",
+		sourceSaved: true,
+		buildId: "build-1",
+		pending: toJson(
+			CreateDeploymentRequestSchema,
+			create(CreateDeploymentRequestSchema, { resourceId: "res-gone", idempotencyKey: "old-key" }),
+		),
+	};
+	const service = fixture();
+	service.api.on(ResourceService, {
+		getResource: (request) => {
+			if (request.key.case === "resourceId" && request.key.value === "res-gone") {
+				throw new ConnectError("resource not found", Code.NotFound);
+			}
+			throw new ConnectError("unexpected lookup", Code.Internal);
+		},
+	});
+	const { api } = await renderService(service, draft);
+	await expect.element(page.getByRole("alert")).toMatchTextContent("no longer exists");
+	expect(savedDrafts()[0]?.progress).toEqual({ resourceId: undefined, sourceSaved: false, buildId: undefined });
+	await expect.element(deploy()).toBeEnabled();
+	await deploy().click();
+	await expect.poll(() => api.requests(ResourceService, "createResource")).toHaveLength(1);
+	expect(sentKeys(api).includes("old-key")).toBe(false);
+});
