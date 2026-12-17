@@ -97,7 +97,7 @@ WHERE resource_id=$1 AND cluster_id=$2 AND NOT desired_deleted`, id, p.ClusterID
 	platform.Eventually(t, time.Minute, "same-environment private routing", func(ctx context.Context) error {
 		return reach(ctx, w.Namespace)
 	})
-	if err := reach(t.Context(), previewNamespace); err == nil {
+	if reach(t.Context(), previewNamespace) == nil {
 		t.Fatal("production reaches a service in another environment of its workspace")
 	}
 	w.MustLoco(t, dir, "resource", "scale", app, "--env", platform.Production, "--replicas", "2")
