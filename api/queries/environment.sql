@@ -10,7 +10,7 @@ SELECT * FROM environments WHERE id = $1 FOR UPDATE;
 SELECT * FROM environments WHERE id = $1;
 
 -- name: GetWorkspaceDefaultEnvironment :one
-SELECT * FROM environments WHERE workspace_id = $1 ORDER BY created_at ASC, id ASC LIMIT 1;
+SELECT * FROM environments WHERE workspace_id = $1 AND kind = 'standard' ORDER BY created_at ASC, id ASC LIMIT 1;
 
 -- name: ListWorkspaceEnvironments :many
 SELECT * FROM environments WHERE workspace_id = $1 ORDER BY created_at ASC, id ASC;
@@ -74,3 +74,29 @@ SELECT e.revision FROM environments e
 JOIN workspace_lock w ON w.id = e.workspace_id
 WHERE e.id = $1
 FOR NO KEY UPDATE OF e;
+
+-- name: DeleteEnvironmentDeployments :exec
+DELETE FROM deployment_requests WHERE environment_id = $1;
+
+-- name: MarkEnvironmentPlacementsDeleted :many
+UPDATE placements
+SET desired_deleted = true,
+    desired_spec = NULL,
+    pending_deployment_id = NULL,
+    desired_revision = desired_revision + CASE WHEN desired_deleted THEN 0 ELSE 1 END,
+    applied_error = NULL,
+    retry_after = NULL,
+    apply_attempts = 0,
+    apply_failed = false,
+    updated_at = NOW()
+WHERE environment_id = $1 AND (NOT desired_deleted OR pending_deployment_id IS NOT NULL)
+RETURNING id, cluster_id, desired_revision, resource_id;
+
+-- name: ListExpiredPreviews :many
+SELECT environment_id FROM preview_environments
+WHERE expires_at <= sqlc.arg(now)::timestamptz
+ORDER BY expires_at, environment_id
+LIMIT sqlc.arg(max_previews);
+
+-- name: GetPreview :one
+SELECT * FROM preview_environments WHERE environment_id = $1;

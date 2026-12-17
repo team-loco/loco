@@ -452,6 +452,48 @@ func (ns NullEntityType) Value() (driver.Value, error) {
 	return string(ns.EntityType), nil
 }
 
+type EnvironmentKind string
+
+const (
+	EnvironmentKindStandard EnvironmentKind = "standard"
+	EnvironmentKindPreview  EnvironmentKind = "preview"
+)
+
+func (e *EnvironmentKind) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = EnvironmentKind(s)
+	case string:
+		*e = EnvironmentKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for EnvironmentKind: %T", src)
+	}
+	return nil
+}
+
+type NullEnvironmentKind struct {
+	EnvironmentKind EnvironmentKind `json:"environmentKind"`
+	Valid           bool            `json:"valid"` // Valid is true if EnvironmentKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullEnvironmentKind) Scan(value interface{}) error {
+	if value == nil {
+		ns.EnvironmentKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.EnvironmentKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullEnvironmentKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.EnvironmentKind), nil
+}
+
 type JobMissedReason string
 
 const (
@@ -672,6 +714,51 @@ func (ns NullPlacementStatus) Value() (driver.Value, error) {
 		return nil, nil
 	}
 	return string(ns.PlacementStatus), nil
+}
+
+type PreviewStatus string
+
+const (
+	PreviewStatusPending   PreviewStatus = "pending"
+	PreviewStatusBuilding  PreviewStatus = "building"
+	PreviewStatusDeploying PreviewStatus = "deploying"
+	PreviewStatusReady     PreviewStatus = "ready"
+	PreviewStatusFailed    PreviewStatus = "failed"
+)
+
+func (e *PreviewStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = PreviewStatus(s)
+	case string:
+		*e = PreviewStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for PreviewStatus: %T", src)
+	}
+	return nil
+}
+
+type NullPreviewStatus struct {
+	PreviewStatus PreviewStatus `json:"previewStatus"`
+	Valid         bool          `json:"valid"` // Valid is true if PreviewStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullPreviewStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.PreviewStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.PreviewStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullPreviewStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.PreviewStatus), nil
 }
 
 type PrincipalType string
@@ -1244,15 +1331,16 @@ type DeploymentRequest struct {
 }
 
 type Environment struct {
-	ID          uuid.UUID `json:"id"`
-	WorkspaceID uuid.UUID `json:"workspaceId"`
-	Slug        string    `json:"slug"`
-	Name        string    `json:"name"`
-	Description *string   `json:"description"`
-	CreatedBy   uuid.UUID `json:"createdBy"`
-	Revision    int64     `json:"revision"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	ID          uuid.UUID       `json:"id"`
+	WorkspaceID uuid.UUID       `json:"workspaceId"`
+	Slug        string          `json:"slug"`
+	Name        string          `json:"name"`
+	Description *string         `json:"description"`
+	CreatedBy   uuid.UUID       `json:"createdBy"`
+	Revision    int64           `json:"revision"`
+	CreatedAt   time.Time       `json:"createdAt"`
+	UpdatedAt   time.Time       `json:"updatedAt"`
+	Kind        EnvironmentKind `json:"kind"`
 }
 
 type EnvironmentKey struct {
@@ -1481,6 +1569,20 @@ type PlacementWindow struct {
 	WorkspaceID   uuid.UUID  `json:"workspaceId"`
 	PlacedAt      time.Time  `json:"placedAt"`
 	RemovedAt     *time.Time `json:"removedAt"`
+}
+
+type PreviewEnvironment struct {
+	EnvironmentID     uuid.UUID     `json:"environmentId"`
+	WorkspaceID       uuid.UUID     `json:"workspaceId"`
+	BaseEnvironmentID uuid.UUID     `json:"baseEnvironmentId"`
+	Repository        string        `json:"repository"`
+	GitRef            string        `json:"gitRef"`
+	HeadSha           string        `json:"headSha"`
+	PullRequest       *int32        `json:"pullRequest"`
+	Status            PreviewStatus `json:"status"`
+	ExpiresAt         time.Time     `json:"expiresAt"`
+	CreatedAt         time.Time     `json:"createdAt"`
+	UpdatedAt         time.Time     `json:"updatedAt"`
 }
 
 type ReferencedDeployment struct {

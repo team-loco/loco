@@ -1,0 +1,140 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/team-loco/loco/api/audit"
+	"github.com/team-loco/loco/api/events"
+	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/purge"
+)
+
+// tearDownPreview deletes a preview environment and everything it runs, in the caller's
+// transaction, which holds the environment's lock. Its placements are marked deleted for the
+// agents to remove, its buckets are queued for purge, and its deployments go with the
+// environment. The agents drop its namespaces at their next inventory: a deleted environment is
+// never kept. record writes the audit record, as the request's principal or as Loco itself.
+func tearDownPreview(
+	ctx context.Context,
+	tx pgx.Tx,
+	purges *purge.Queue,
+	env genDb.Environment,
+	record func(context.Context, genDb.Querier, audit.Action) error,
+) error {
+	if env.Kind != genDb.EnvironmentKindPreview {
+		return fmt.Errorf("tear down environment %s: it is not a preview", env.ID)
+	}
+	qtx := genDb.New(tx)
+	removed, err := qtx.MarkEnvironmentPlacementsDeleted(ctx, env.ID)
+	if err != nil {
+		return fmt.Errorf("mark preview placements deleted: %w", err)
+	}
+	byResource := make(map[uuid.UUID][]genDb.MarkPlacementDeletedRow)
+	for _, row := range removed {
+		byResource[row.ResourceID] = append(byResource[row.ResourceID], genDb.MarkPlacementDeletedRow{
+			ID: row.ID, ClusterID: row.ClusterID, DesiredRevision: row.DesiredRevision,
+		})
+	}
+	// Sorted, so concurrent teardowns close placement windows in the same order.
+	resources := slices.SortedFunc(
+		maps.Keys(byResource),
+		func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) },
+	)
+	for _, resourceID := range resources {
+		if err = notifyRemovedPlacements(ctx, qtx, resourceID, byResource[resourceID]); err != nil {
+			return err
+		}
+	}
+	buckets, err := qtx.ListEnvironmentBucketNames(ctx, env.ID)
+	if err != nil {
+		return fmt.Errorf("list preview buckets: %w", err)
+	}
+	for _, job := range purge.Buckets(buckets) {
+		if err = purges.Enqueue(ctx, tx, job); err != nil {
+			return err
+		}
+	}
+	if err = qtx.DeleteEnvironmentDeployments(ctx, env.ID); err != nil {
+		return fmt.Errorf("delete preview deployments: %w", err)
+	}
+	if err = qtx.DeleteEnvironment(ctx, env.ID); err != nil {
+		return fmt.Errorf("delete preview environment: %w", err)
+	}
+	return record(ctx, qtx, audit.Action{
+		Name:          audit.EnvironmentDeleted,
+		EnvironmentID: new(env.ID),
+		WorkspaceID:   new(env.WorkspaceID),
+		Target:        audit.Target{Type: events.SubjectEnvironment, ID: new(env.ID), Name: env.Name},
+		Data:          map[string]any{events.FieldName: env.Name},
+	})
+}
+
+// previewSweepBatch bounds the previews one sweep tears down; the next sweep continues.
+const previewSweepBatch = 100
+
+// PreviewSweeper tears down previews past their expiry.
+type PreviewSweeper struct {
+	db *pgxpool.Pool
+	// Purges queues the purge of an expired preview's buckets. The job queue that the sweeper runs
+	// on creates it, so main sets it before the queue starts.
+	Purges *purge.Queue
+}
+
+// NewPreviewSweeper returns a sweeper of the previews in db.
+func NewPreviewSweeper(db *pgxpool.Pool) *PreviewSweeper {
+	return &PreviewSweeper{db: db}
+}
+
+// Run tears down each expired preview in a transaction of its own, so one failure leaves the
+// others to this run and itself to the next.
+func (s *PreviewSweeper) Run(ctx context.Context) error {
+	now := time.Now()
+	expired, err := genDb.New(s.db).ListExpiredPreviews(
+		ctx, genDb.ListExpiredPreviewsParams{Now: now, MaxPreviews: previewSweepBatch},
+	)
+	if err != nil {
+		return fmt.Errorf("list expired previews: %w", err)
+	}
+	var errs []error
+	for _, envID := range expired {
+		if err = s.expire(ctx, envID, now); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (s *PreviewSweeper) expire(ctx context.Context, envID uuid.UUID, now time.Time) error {
+	return inTx(ctx, s.db, func(tx pgx.Tx) error {
+		qtx := genDb.New(tx)
+		_, err := lockEnvironment(ctx, qtx, envID)
+		if errors.Is(err, ErrEnvironmentNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		// The preview may have been extended or redeployed since it was listed.
+		preview, err := qtx.GetPreview(ctx, envID)
+		if err != nil {
+			return fmt.Errorf("get preview %s: %w", envID, err)
+		}
+		if preview.ExpiresAt.After(now) {
+			return nil
+		}
+		env, err := qtx.GetEnvironmentByID(ctx, envID)
+		if err != nil {
+			return fmt.Errorf("get preview environment %s: %w", envID, err)
+		}
+		return tearDownPreview(ctx, tx, s.Purges, env, audit.RecordSystem)
+	})
+}

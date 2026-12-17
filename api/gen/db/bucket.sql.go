@@ -97,6 +97,30 @@ func (q *Queries) GetBucketWithAppDomain(ctx context.Context, arg GetBucketWithA
 	return i, err
 }
 
+const listEnvironmentBucketNames = `-- name: ListEnvironmentBucketNames :many
+SELECT bucket_name FROM buckets WHERE environment_id = $1
+`
+
+func (q *Queries) ListEnvironmentBucketNames(ctx context.Context, environmentID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listEnvironmentBucketNames, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var bucket_name string
+		if err := rows.Scan(&bucket_name); err != nil {
+			return nil, err
+		}
+		items = append(items, bucket_name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEnvironmentBuckets = `-- name: ListEnvironmentBuckets :many
 SELECT b.resource_id, b.bucket_name
 FROM buckets b

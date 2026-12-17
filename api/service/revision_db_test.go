@@ -24,7 +24,7 @@ func (f *deployFixture) workspaceID(t *testing.T) uuid.UUID {
 
 func getEnvironment(t *testing.T, f *deployFixture) *environmentv1.Environment {
 	t.Helper()
-	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults())
+	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
 	scopes := []genDb.EntityScope{
 		{EntityType: genDb.EntityTypeWorkspace, EntityID: f.workspaceID(t), Scope: genDb.ScopeRead},
 	}
@@ -88,7 +88,7 @@ func TestRejectedScaleLeavesTheRevisionAlone(t *testing.T) {
 
 func updateEnvironment(t *testing.T, f *deployFixture, req *environmentv1.UpdateEnvironmentRequest) {
 	t.Helper()
-	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults())
+	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
 	scopes := []genDb.EntityScope{
 		{EntityType: genDb.EntityTypeWorkspace, EntityID: f.workspaceID(t), Scope: genDb.ScopeWrite},
 	}

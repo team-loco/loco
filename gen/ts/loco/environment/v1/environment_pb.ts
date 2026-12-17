@@ -2,8 +2,8 @@
 // @generated from file loco/environment/v1/environment.proto (package loco.environment.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import { file_buf_validate_validate } from "../../../buf/validate/validate_pb";
 import type { Timestamp, TimestampJson } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/environment/v1/environment.proto.
  */
 export const file_loco_environment_v1_environment: GenFile = /*@__PURE__*/
-  fileDesc("CiVsb2NvL2Vudmlyb25tZW50L3YxL2Vudmlyb25tZW50LnByb3RvEhNsb2NvLmVudmlyb25tZW50LnYxIq8CCgtFbnZpcm9ubWVudBIKCgJpZBgBIAEoCRIUCgx3b3Jrc3BhY2VfaWQYAiABKAkSDAoEc2x1ZxgDIAEoCRIYCgtkZXNjcmlwdGlvbhgEIAEoCUgAiAEBEhIKCmNyZWF0ZWRfYnkYBiABKAkSLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIcmV2aXNpb24YCSABKAMSDAoEbmFtZRgKIAEoCRIRCglkZWxldGFibGUYCyABKAgSHwoXZGVwbG95ZWRfcmVzb3VyY2VfY291bnQYDCABKANCDgoMX2Rlc2NyaXB0aW9uIpgBChhDcmVhdGVFbnZpcm9ubWVudFJlcXVlc3QSHgoMd29ya3NwYWNlX2lkGAEgASgJQgi6SAVyA7ABARIMCgRuYW1lGAIgASgJEiIKC2Rlc2NyaXB0aW9uGAMgASgJQgi6SAVyAxiAAkgAiAEBEhEKBHNsdWcYBSABKAlIAYgBAUIOCgxfZGVzY3JpcHRpb25CBwoFX3NsdWciMwoZQ3JlYXRlRW52aXJvbm1lbnRSZXNwb25zZRIWCg5lbnZpcm9ubWVudF9pZBgBIAEoCSI5ChVHZXRFbnZpcm9ubWVudFJlcXVlc3QSIAoOZW52aXJvbm1lbnRfaWQYASABKAlCCLpIBXIDsAEBIk8KFkdldEVudmlyb25tZW50UmVzcG9uc2USNQoLZW52aXJvbm1lbnQYASABKAsyIC5sb2NvLmVudmlyb25tZW50LnYxLkVudmlyb25tZW50IjkKF0xpc3RFbnZpcm9ubWVudHNSZXF1ZXN0Eh4KDHdvcmtzcGFjZV9pZBgBIAEoCUIIukgFcgOwAQEiUgoYTGlzdEVudmlyb25tZW50c1Jlc3BvbnNlEjYKDGVudmlyb25tZW50cxgBIAMoCzIgLmxvY28uZW52aXJvbm1lbnQudjEuRW52aXJvbm1lbnQijAEKGFVwZGF0ZUVudmlyb25tZW50UmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgBIAEoCUIIukgFcgOwAQESEQoEbmFtZRgCIAEoCUgAiAEBEiIKC2Rlc2NyaXB0aW9uGAMgASgJQgi6SAVyAxiAAkgBiAEBQgcKBV9uYW1lQg4KDF9kZXNjcmlwdGlvbiIzChlVcGRhdGVFbnZpcm9ubWVudFJlc3BvbnNlEhYKDmVudmlyb25tZW50X2lkGAEgASgJIjwKGERlbGV0ZUVudmlyb25tZW50UmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgBIAEoCUIIukgFcgOwAQEiGwoZRGVsZXRlRW52aXJvbm1lbnRSZXNwb25zZTLMBAoSRW52aXJvbm1lbnRTZXJ2aWNlEnIKEUNyZWF0ZUVudmlyb25tZW50Ei0ubG9jby5lbnZpcm9ubWVudC52MS5DcmVhdGVFbnZpcm9ubWVudFJlcXVlc3QaLi5sb2NvLmVudmlyb25tZW50LnYxLkNyZWF0ZUVudmlyb25tZW50UmVzcG9uc2USaQoOR2V0RW52aXJvbm1lbnQSKi5sb2NvLmVudmlyb25tZW50LnYxLkdldEVudmlyb25tZW50UmVxdWVzdBorLmxvY28uZW52aXJvbm1lbnQudjEuR2V0RW52aXJvbm1lbnRSZXNwb25zZRJvChBMaXN0RW52aXJvbm1lbnRzEiwubG9jby5lbnZpcm9ubWVudC52MS5MaXN0RW52aXJvbm1lbnRzUmVxdWVzdBotLmxvY28uZW52aXJvbm1lbnQudjEuTGlzdEVudmlyb25tZW50c1Jlc3BvbnNlEnIKEVVwZGF0ZUVudmlyb25tZW50Ei0ubG9jby5lbnZpcm9ubWVudC52MS5VcGRhdGVFbnZpcm9ubWVudFJlcXVlc3QaLi5sb2NvLmVudmlyb25tZW50LnYxLlVwZGF0ZUVudmlyb25tZW50UmVzcG9uc2UScgoRRGVsZXRlRW52aXJvbm1lbnQSLS5sb2NvLmVudmlyb25tZW50LnYxLkRlbGV0ZUVudmlyb25tZW50UmVxdWVzdBouLmxvY28uZW52aXJvbm1lbnQudjEuRGVsZXRlRW52aXJvbm1lbnRSZXNwb25zZUJEWkJnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2Vudmlyb25tZW50L3YxO2Vudmlyb25tZW50djFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp]);
+  fileDesc("CiVsb2NvL2Vudmlyb25tZW50L3YxL2Vudmlyb25tZW50LnByb3RvEhNsb2NvLmVudmlyb25tZW50LnYxIuMCCgtFbnZpcm9ubWVudBIKCgJpZBgBIAEoCRIUCgx3b3Jrc3BhY2VfaWQYAiABKAkSDAoEc2x1ZxgDIAEoCRIYCgtkZXNjcmlwdGlvbhgEIAEoCUgAiAEBEhIKCmNyZWF0ZWRfYnkYBiABKAkSLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIcmV2aXNpb24YCSABKAMSDAoEbmFtZRgKIAEoCRIRCglkZWxldGFibGUYCyABKAgSHwoXZGVwbG95ZWRfcmVzb3VyY2VfY291bnQYDCABKAMSMgoEa2luZBgNIAEoDjIkLmxvY28uZW52aXJvbm1lbnQudjEuRW52aXJvbm1lbnRLaW5kQg4KDF9kZXNjcmlwdGlvbiKYAQoYQ3JlYXRlRW52aXJvbm1lbnRSZXF1ZXN0Eh4KDHdvcmtzcGFjZV9pZBgBIAEoCUIIukgFcgOwAQESDAoEbmFtZRgCIAEoCRIiCgtkZXNjcmlwdGlvbhgDIAEoCUIIukgFcgMYgAJIAIgBARIRCgRzbHVnGAUgASgJSAGIAQFCDgoMX2Rlc2NyaXB0aW9uQgcKBV9zbHVnIjMKGUNyZWF0ZUVudmlyb25tZW50UmVzcG9uc2USFgoOZW52aXJvbm1lbnRfaWQYASABKAkiOQoVR2V0RW52aXJvbm1lbnRSZXF1ZXN0EiAKDmVudmlyb25tZW50X2lkGAEgASgJQgi6SAVyA7ABASJPChZHZXRFbnZpcm9ubWVudFJlc3BvbnNlEjUKC2Vudmlyb25tZW50GAEgASgLMiAubG9jby5lbnZpcm9ubWVudC52MS5FbnZpcm9ubWVudCJTChdMaXN0RW52aXJvbm1lbnRzUmVxdWVzdBIeCgx3b3Jrc3BhY2VfaWQYASABKAlCCLpIBXIDsAEBEhgKEGluY2x1ZGVfcHJldmlld3MYAiABKAgiUgoYTGlzdEVudmlyb25tZW50c1Jlc3BvbnNlEjYKDGVudmlyb25tZW50cxgBIAMoCzIgLmxvY28uZW52aXJvbm1lbnQudjEuRW52aXJvbm1lbnQijAEKGFVwZGF0ZUVudmlyb25tZW50UmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgBIAEoCUIIukgFcgOwAQESEQoEbmFtZRgCIAEoCUgAiAEBEiIKC2Rlc2NyaXB0aW9uGAMgASgJQgi6SAVyAxiAAkgBiAEBQgcKBV9uYW1lQg4KDF9kZXNjcmlwdGlvbiIzChlVcGRhdGVFbnZpcm9ubWVudFJlc3BvbnNlEhYKDmVudmlyb25tZW50X2lkGAEgASgJIjwKGERlbGV0ZUVudmlyb25tZW50UmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgBIAEoCUIIukgFcgOwAQEiGwoZRGVsZXRlRW52aXJvbm1lbnRSZXNwb25zZSpwCg9FbnZpcm9ubWVudEtpbmQSIAocRU5WSVJPTk1FTlRfS0lORF9VTlNQRUNJRklFRBAAEh0KGUVOVklST05NRU5UX0tJTkRfU1RBTkRBUkQQARIcChhFTlZJUk9OTUVOVF9LSU5EX1BSRVZJRVcQAjLMBAoSRW52aXJvbm1lbnRTZXJ2aWNlEnIKEUNyZWF0ZUVudmlyb25tZW50Ei0ubG9jby5lbnZpcm9ubWVudC52MS5DcmVhdGVFbnZpcm9ubWVudFJlcXVlc3QaLi5sb2NvLmVudmlyb25tZW50LnYxLkNyZWF0ZUVudmlyb25tZW50UmVzcG9uc2USaQoOR2V0RW52aXJvbm1lbnQSKi5sb2NvLmVudmlyb25tZW50LnYxLkdldEVudmlyb25tZW50UmVxdWVzdBorLmxvY28uZW52aXJvbm1lbnQudjEuR2V0RW52aXJvbm1lbnRSZXNwb25zZRJvChBMaXN0RW52aXJvbm1lbnRzEiwubG9jby5lbnZpcm9ubWVudC52MS5MaXN0RW52aXJvbm1lbnRzUmVxdWVzdBotLmxvY28uZW52aXJvbm1lbnQudjEuTGlzdEVudmlyb25tZW50c1Jlc3BvbnNlEnIKEVVwZGF0ZUVudmlyb25tZW50Ei0ubG9jby5lbnZpcm9ubWVudC52MS5VcGRhdGVFbnZpcm9ubWVudFJlcXVlc3QaLi5sb2NvLmVudmlyb25tZW50LnYxLlVwZGF0ZUVudmlyb25tZW50UmVzcG9uc2UScgoRRGVsZXRlRW52aXJvbm1lbnQSLS5sb2NvLmVudmlyb25tZW50LnYxLkRlbGV0ZUVudmlyb25tZW50UmVxdWVzdBouLmxvY28uZW52aXJvbm1lbnQudjEuRGVsZXRlRW52aXJvbm1lbnRSZXNwb25zZUJEWkJnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2Vudmlyb25tZW50L3YxO2Vudmlyb25tZW50djFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp]);
 
 /**
  * Environment represents an isolation boundary within a workspace.
@@ -86,6 +86,11 @@ export type Environment = Message<"loco.environment.v1.Environment"> & {
    * @generated from field: int64 deployed_resource_count = 12;
    */
   deployedResourceCount: bigint;
+
+  /**
+   * @generated from field: loco.environment.v1.EnvironmentKind kind = 13;
+   */
+  kind: EnvironmentKind;
 };
 
 /**
@@ -159,6 +164,11 @@ export type EnvironmentJson = {
    * @generated from field: int64 deployed_resource_count = 12;
    */
   deployedResourceCount?: string;
+
+  /**
+   * @generated from field: loco.environment.v1.EnvironmentKind kind = 13;
+   */
+  kind?: EnvironmentKindJson;
 };
 
 /**
@@ -340,6 +350,13 @@ export type ListEnvironmentsRequest = Message<"loco.environment.v1.ListEnvironme
    * @generated from field: string workspace_id = 1;
    */
   workspaceId: string;
+
+  /**
+   * include_previews lists preview environments too; without it only standard environments are listed.
+   *
+   * @generated from field: bool include_previews = 2;
+   */
+  includePreviews: boolean;
 };
 
 /**
@@ -352,6 +369,13 @@ export type ListEnvironmentsRequestJson = {
    * @generated from field: string workspace_id = 1;
    */
   workspaceId?: string;
+
+  /**
+   * include_previews lists preview environments too; without it only standard environments are listed.
+   *
+   * @generated from field: bool include_previews = 2;
+   */
+  includePreviews?: boolean;
 };
 
 /**
@@ -533,6 +557,44 @@ export const DeleteEnvironmentResponseSchema: GenMessage<DeleteEnvironmentRespon
   messageDesc(file_loco_environment_v1_environment, 10);
 
 /**
+ * EnvironmentKind tells environments people create from previews Loco creates and deletes itself.
+ *
+ * @generated from enum loco.environment.v1.EnvironmentKind
+ */
+export enum EnvironmentKind {
+  /**
+   * @generated from enum value: ENVIRONMENT_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: ENVIRONMENT_KIND_STANDARD = 1;
+   */
+  STANDARD = 1,
+
+  /**
+   * A preview copies a base environment for one git ref and is deleted when it expires or its pull
+   * request closes.
+   *
+   * @generated from enum value: ENVIRONMENT_KIND_PREVIEW = 2;
+   */
+  PREVIEW = 2,
+}
+
+/**
+ * EnvironmentKind tells environments people create from previews Loco creates and deletes itself.
+ *
+ * @generated from enum loco.environment.v1.EnvironmentKind
+ */
+export type EnvironmentKindJson = "ENVIRONMENT_KIND_UNSPECIFIED" | "ENVIRONMENT_KIND_STANDARD" | "ENVIRONMENT_KIND_PREVIEW";
+
+/**
+ * Describes the enum loco.environment.v1.EnvironmentKind.
+ */
+export const EnvironmentKindSchema: GenEnum<EnvironmentKind, EnvironmentKindJson> = /*@__PURE__*/
+  enumDesc(file_loco_environment_v1_environment, 0);
+
+/**
  * EnvironmentService manages environments within a workspace.
  *
  * @generated from service loco.environment.v1.EnvironmentService
@@ -581,7 +643,8 @@ export const EnvironmentService: GenService<{
     output: typeof UpdateEnvironmentResponseSchema;
   },
   /**
-   * DeleteEnvironment deletes an environment (fails if resources are using it).
+   * DeleteEnvironment deletes an environment. A standard environment must have no deployments; a
+   * preview environment is torn down with its deployments, placements and buckets.
    *
    * @generated from rpc loco.environment.v1.EnvironmentService.DeleteEnvironment
    */

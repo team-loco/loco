@@ -91,7 +91,8 @@ type EnvironmentServiceClient interface {
 	ListEnvironments(context.Context, *v1.ListEnvironmentsRequest) (*v1.ListEnvironmentsResponse, error)
 	// UpdateEnvironment updates an environment.
 	UpdateEnvironment(context.Context, *v1.UpdateEnvironmentRequest) (*v1.UpdateEnvironmentResponse, error)
-	// DeleteEnvironment deletes an environment (fails if resources are using it).
+	// DeleteEnvironment deletes an environment. A standard environment must have no deployments; a
+	// preview environment is torn down with its deployments, placements and buckets.
 	DeleteEnvironment(context.Context, *v1.DeleteEnvironmentRequest) (*v1.DeleteEnvironmentResponse, error)
 }
 
@@ -114,7 +115,8 @@ type EnvironmentServiceHandler interface {
 	ListEnvironments(context.Context, *v1.ListEnvironmentsRequest) (*v1.ListEnvironmentsResponse, error)
 	// UpdateEnvironment updates an environment.
 	UpdateEnvironment(context.Context, *v1.UpdateEnvironmentRequest) (*v1.UpdateEnvironmentResponse, error)
-	// DeleteEnvironment deletes an environment (fails if resources are using it).
+	// DeleteEnvironment deletes an environment. A standard environment must have no deployments; a
+	// preview environment is torn down with its deployments, placements and buckets.
 	DeleteEnvironment(context.Context, *v1.DeleteEnvironmentRequest) (*v1.DeleteEnvironmentResponse, error)
 }
 

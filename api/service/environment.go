@@ -3,9 +3,11 @@ package service
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -15,6 +17,7 @@ import (
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/purge"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 	"github.com/team-loco/loco/internal/locofile"
@@ -56,11 +59,17 @@ type EnvironmentServer struct {
 	queries genDb.Querier
 	authz   *authz.Authorizer
 	counts  *configv1.CountLimits
+	purges  *purge.Queue
 }
 
 // NewEnvironmentServer creates a new EnvironmentServer instance.
-func NewEnvironmentServer(db *pgxpool.Pool, queries genDb.Querier, counts *configv1.CountLimits) *EnvironmentServer {
-	return &EnvironmentServer{db: db, queries: queries, authz: authz.New(queries), counts: counts}
+func NewEnvironmentServer(
+	db *pgxpool.Pool,
+	queries genDb.Querier,
+	counts *configv1.CountLimits,
+	purges *purge.Queue,
+) *EnvironmentServer {
+	return &EnvironmentServer{db: db, queries: queries, authz: authz.New(queries), counts: counts, purges: purges}
 }
 
 // CreateEnvironment creates a new environment in a workspace.
@@ -191,6 +200,11 @@ func (s *EnvironmentServer) ListEnvironments(
 	if err != nil {
 		return nil, fmt.Errorf("list environments: %w", err)
 	}
+	if !req.GetIncludePreviews() {
+		envs = slices.DeleteFunc(envs, func(env genDb.Environment) bool {
+			return env.Kind == genDb.EnvironmentKindPreview
+		})
+	}
 	var deployed map[uuid.UUID]int64
 	if readErr == nil {
 		ids := make([]uuid.UUID, len(envs))
@@ -282,7 +296,8 @@ func (s *EnvironmentServer) UpdateEnvironment(
 	}, nil
 }
 
-// DeleteEnvironment deletes an environment, refusing while it has deployments.
+// DeleteEnvironment deletes an environment. It refuses a standard environment while it has
+// deployments, and tears a preview down with everything it runs.
 func (s *EnvironmentServer) DeleteEnvironment(
 	ctx context.Context,
 	req *environmentv1.DeleteEnvironmentRequest,
@@ -294,9 +309,13 @@ func (s *EnvironmentServer) DeleteEnvironment(
 		return nil, err
 	}
 
-	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+	err = inTx(ctx, s.db, func(tx pgx.Tx) error {
+		qtx := genDb.New(tx)
 		if _, lockErr := lockEnvironment(ctx, qtx, envID); lockErr != nil {
 			return lockErr
+		}
+		if existing.Kind == genDb.EnvironmentKindPreview {
+			return tearDownPreview(ctx, tx, s.purges, existing, audit.Record)
 		}
 		deployed, countErr := deployedResourceCounts(ctx, qtx, []uuid.UUID{envID})
 		if countErr != nil {
@@ -344,8 +363,13 @@ func deployedResourceCounts(
 // dbEnvToProto converts a db.Environment to its proto representation, with the number of
 // resources that have a deployment in it.
 func dbEnvToProto(env genDb.Environment, deployedResources int64) *environmentv1.Environment {
+	kind := environmentv1.EnvironmentKind_ENVIRONMENT_KIND_STANDARD
+	if env.Kind == genDb.EnvironmentKindPreview {
+		kind = environmentv1.EnvironmentKind_ENVIRONMENT_KIND_PREVIEW
+	}
 	return &environmentv1.Environment{
-		Deletable:             deployedResources == 0,
+		Kind:                  kind,
+		Deletable:             deployedResources == 0 || env.Kind == genDb.EnvironmentKindPreview,
 		DeployedResourceCount: deployedResources,
 		Id:                    env.ID.String(),
 		WorkspaceId:           env.WorkspaceID.String(),

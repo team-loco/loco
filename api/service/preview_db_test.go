@@ -1,0 +1,190 @@
+package service
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/limits"
+	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
+)
+
+// addPreview creates a preview of base in the fixture's workspace that expires at expiresAt.
+func (f *deployFixture) addPreview(t *testing.T, base uuid.UUID, slug string, expiresAt time.Time) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	err := f.pool.QueryRow(context.Background(), `
+WITH e AS (
+    INSERT INTO environments (workspace_id, slug, name, created_by, kind)
+    SELECT workspace_id, $2, $2, created_by, 'preview' FROM environments WHERE id = $1
+    RETURNING id, workspace_id
+)
+INSERT INTO preview_environments (environment_id, workspace_id, base_environment_id, repository, git_ref, expires_at)
+SELECT id, workspace_id, $1, 'acme/app', 'feature', $3 FROM e
+RETURNING environment_id`, base, slug, expiresAt).Scan(&id)
+	if err != nil {
+		t.Fatalf("add preview %s: %v", slug, err)
+	}
+	return id
+}
+
+func (f *deployFixture) environmentExists(t *testing.T, id uuid.UUID) bool {
+	t.Helper()
+	var exists bool
+	if err := f.pool.QueryRow(context.Background(),
+		"SELECT EXISTS (SELECT 1 FROM environments WHERE id = $1)", id).Scan(&exists); err != nil {
+		t.Fatal(err)
+	}
+	return exists
+}
+
+// livePlacements counts the placements of the environment that are not marked deleted.
+func (f *deployFixture) livePlacements(t *testing.T, environmentID uuid.UUID) int {
+	t.Helper()
+	var count int
+	if err := f.pool.QueryRow(context.Background(),
+		"SELECT count(*) FROM placements WHERE environment_id = $1 AND NOT desired_deleted",
+		environmentID).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	return count
+}
+
+func (f *deployFixture) environmentDeploymentCount(t *testing.T, environmentID uuid.UUID) int {
+	t.Helper()
+	var count int
+	if err := f.pool.QueryRow(context.Background(),
+		"SELECT count(*) FROM deployment_requests WHERE environment_id = $1", environmentID).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	return count
+}
+
+func TestDeletingAPreviewTearsDownItsDeploymentsAndLeavesItsBase(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.markClustersHealthy(t)
+	preview := f.addPreview(t, f.envID, "pr-7", time.Now().Add(time.Hour))
+	if _, err := f.deploy(t.Context(), staticSpec); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := deployServiceIn(t, f, imageService(), preview); err != nil {
+		t.Fatal(err)
+	}
+	if f.livePlacements(t, preview) == 0 {
+		t.Fatal("the preview deployment placed nothing")
+	}
+
+	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
+	if _, err := server.DeleteEnvironment(f.tenant.owner(t), &environmentv1.DeleteEnvironmentRequest{
+		EnvironmentId: preview.String(),
+	}); err != nil {
+		t.Fatalf("delete preview with deployments: %v", err)
+	}
+	if f.environmentExists(t, preview) {
+		t.Error("the preview environment remains")
+	}
+	if n := f.environmentDeploymentCount(t, preview); n != 0 {
+		t.Errorf("%d preview deployments remain", n)
+	}
+	if n := f.livePlacements(t, preview); n != 0 {
+		t.Errorf("%d preview placements are not marked deleted", n)
+	}
+	var deleted int
+	if err := f.pool.QueryRow(t.Context(), "SELECT count(*) FROM placements WHERE environment_id = $1 AND desired_deleted",
+		preview).
+		Scan(&deleted); err != nil ||
+		deleted == 0 {
+		t.Errorf("no preview placement left for the agent to delete (%d, %v)", deleted, err)
+	}
+	if f.livePlacements(t, f.envID) == 0 || f.environmentDeploymentCount(t, f.envID) == 0 {
+		t.Error("deleting the preview removed its base environment's deployment")
+	}
+	// A standard environment with a deployment still refuses deletion.
+	_, err := server.DeleteEnvironment(f.tenant.owner(t), &environmentv1.DeleteEnvironmentRequest{
+		EnvironmentId: f.envID.String(),
+	})
+	wantCode(t, err, ErrEnvironmentInUse.Code())
+}
+
+func TestPreviewSweeperTearsDownOnlyExpiredPreviews(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.markClustersHealthy(t)
+	expired := f.addPreview(t, f.envID, "pr-1", time.Now().Add(-time.Minute))
+	live := f.addPreview(t, f.envID, "pr-2", time.Now().Add(time.Hour))
+	if _, err := deployServiceIn(t, f, imageService(), expired); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := NewPreviewSweeper(f.pool).Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if f.environmentExists(t, expired) {
+		t.Error("the expired preview remains")
+	}
+	if n := f.livePlacements(t, expired); n != 0 {
+		t.Errorf("%d placements of the expired preview are not marked deleted", n)
+	}
+	if !f.environmentExists(t, live) {
+		t.Error("the sweeper deleted a preview that has not expired")
+	}
+	var actor genDb.PrincipalType
+	if err := f.pool.QueryRow(t.Context(), `SELECT principal_type FROM audit_log
+WHERE action = 'environment.deleted' AND environment_id = $1`, expired).Scan(&actor); err != nil {
+		t.Fatalf("read the expiry's audit record: %v", err)
+	}
+	if actor != genDb.PrincipalTypeSystem {
+		t.Errorf("the expiry is recorded as %s, want system", actor)
+	}
+}
+
+func TestPreviewsAreListedOnRequestAndTakeNoEnvironmentSlot(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	workspaceID := f.workspaceID(t)
+	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
+	ctx := f.tenant.owner(t)
+	// The default environment takes one slot; this fills the rest.
+	for range limits.EnvironmentsPerWorkspace.Value(limits.Defaults()) - 2 {
+		if _, err := server.CreateEnvironment(ctx, newEnvironmentRequest(workspaceID.String())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	preview := f.addPreview(t, f.envID, "pr-3", time.Now().Add(time.Hour))
+	if _, err := server.CreateEnvironment(ctx, newEnvironmentRequest(workspaceID.String())); err != nil {
+		t.Fatalf("a preview took the workspace's last environment slot: %v", err)
+	}
+
+	kinds := func(includePreviews bool) map[string]environmentv1.EnvironmentKind {
+		t.Helper()
+		listed, err := server.ListEnvironments(ctx, &environmentv1.ListEnvironmentsRequest{
+			WorkspaceId: workspaceID.String(), IncludePreviews: includePreviews,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := map[string]environmentv1.EnvironmentKind{}
+		for _, env := range listed.GetEnvironments() {
+			found[env.GetId()] = env.GetKind()
+		}
+		return found
+	}
+	if _, listed := kinds(false)[preview.String()]; listed {
+		t.Error("ListEnvironments lists a preview without include_previews")
+	}
+	all := kinds(true)
+	if all[preview.String()] != environmentv1.EnvironmentKind_ENVIRONMENT_KIND_PREVIEW {
+		t.Errorf("preview kind = %v", all[preview.String()])
+	}
+	if all[f.envID.String()] != environmentv1.EnvironmentKind_ENVIRONMENT_KIND_STANDARD {
+		t.Errorf("standard kind = %v", all[f.envID.String()])
+	}
+	defaultEnvironment, err := f.queries.GetWorkspaceDefaultEnvironment(t.Context(), workspaceID)
+	if err != nil || defaultEnvironment.Kind != genDb.EnvironmentKindStandard {
+		t.Errorf("default environment = %v (%v), want a standard one", defaultEnvironment, err)
+	}
+}

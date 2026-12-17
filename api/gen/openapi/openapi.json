@@ -5180,7 +5180,7 @@
           "loco.environment.v1.EnvironmentService"
         ],
         "summary": "DeleteEnvironment",
-        "description": "DeleteEnvironment deletes an environment (fails if resources are using it).",
+        "description": "DeleteEnvironment deletes an environment. A standard environment must have no deployments; a\n preview environment is torn down with its deployments, placements and buckets.",
         "operationId": "loco.environment.v1.EnvironmentService.DeleteEnvironment",
         "parameters": [
           {
@@ -19429,11 +19429,25 @@
             "title": "deployed_resource_count",
             "format": "int64",
             "description": "deployed_resource_count is the number of resources with a deployment in the environment. Set\n wherever deletable is set."
+          },
+          "kind": {
+            "title": "kind",
+            "$ref": "#/components/schemas/loco.environment.v1.EnvironmentKind"
           }
         },
         "title": "Environment",
         "additionalProperties": false,
         "description": "Environment represents an isolation boundary within a workspace."
+      },
+      "loco.environment.v1.EnvironmentKind": {
+        "type": "string",
+        "title": "EnvironmentKind",
+        "enum": [
+          "ENVIRONMENT_KIND_UNSPECIFIED",
+          "ENVIRONMENT_KIND_STANDARD",
+          "ENVIRONMENT_KIND_PREVIEW"
+        ],
+        "description": "EnvironmentKind tells environments people create from previews Loco creates and deletes itself."
       },
       "loco.environment.v1.GetEnvironmentRequest": {
         "type": "object",
@@ -19467,6 +19481,11 @@
             "type": "string",
             "title": "workspace_id",
             "format": "uuid"
+          },
+          "includePreviews": {
+            "type": "boolean",
+            "title": "include_previews",
+            "description": "include_previews lists preview environments too; without it only standard environments are listed."
           }
         },
         "title": "ListEnvironmentsRequest",

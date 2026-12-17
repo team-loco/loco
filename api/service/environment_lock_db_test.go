@@ -95,7 +95,7 @@ func TestCreateEnvironmentWaitsForAWriteToEveryEnvironment(t *testing.T) {
 	if err = lockWorkspaceEnvironments(t.Context(), genDb.New(writer), uuid.MustParse(f.workspaceID)); err != nil {
 		t.Fatal(err)
 	}
-	server := NewEnvironmentServer(f.pool, genDb.New(f.pool), limits.Defaults())
+	server := NewEnvironmentServer(f.pool, genDb.New(f.pool), limits.Defaults(), nil)
 	created := make(chan error, 1)
 	go func() {
 		_, createErr := server.CreateEnvironment(f.owner, newEnvironmentRequest(f.workspaceID))

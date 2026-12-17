@@ -45,3 +45,6 @@ WHERE e.workspace_id = sqlc.arg(workspace_id)
 
 -- name: ListResourceBucketNames :many
 SELECT bucket_name FROM buckets WHERE resource_id = ANY(sqlc.arg(resource_ids)::uuid[]);
+
+-- name: ListEnvironmentBucketNames :many
+SELECT bucket_name FROM buckets WHERE environment_id = $1;
