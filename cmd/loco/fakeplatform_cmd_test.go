@@ -190,7 +190,7 @@ func checkRecorded(ts *testscript.TestScript, api *fakeAPI, neg bool, args []str
 }
 
 // checkCreated checks that CreateDeployment recorded a request with the trigger and source
-// deployment the arguments name, and with the regions they list.
+// deployment the arguments name, with the regions they list, and with an idempotency key.
 func checkCreated(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) {
 	if len(args) < 3 {
 		ts.Fatalf("usage: [!] fakeapi created <redeploy|rollback> <source deployment id> [<region>...]")
@@ -202,7 +202,7 @@ func checkCreated(ts *testscript.TestScript, api *fakeAPI, neg bool, args []stri
 	defer api.mu.Unlock()
 	for _, req := range api.platform.createdDeployments {
 		if req.GetTrigger() == trigger && req.GetSourceDeploymentId() == args[2] &&
-			slices.Equal(req.GetRegions(), args[3:]) {
+			slices.Equal(req.GetRegions(), args[3:]) && req.GetIdempotencyKey() != "" {
 			if neg {
 				ts.Fatalf("fakeapi: unexpected %s of %s", args[1], args[2])
 			}

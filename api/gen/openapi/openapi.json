@@ -17375,6 +17375,12 @@
             "type": "boolean",
             "title": "remove_health_check",
             "description": "remove_health_check clears this environment's health-check default for a new deploy.\n Existing deployments and other environments retain their own settings."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "title": "idempotency_key",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "A key the client picks once per deploy and resends when it retries that deploy. A request\n whose key an earlier deployment of this resource in this environment recorded creates\n nothing and returns that deployment; the same key with a different request is refused."
           }
         },
         "title": "CreateDeploymentRequest",

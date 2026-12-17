@@ -169,6 +169,9 @@ test("a deployment that fails after the build keeps the build and retries only t
 	await page.getByRole("button", { name: "Retry deployment", exact: true }).click();
 	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
 	expect(api.requests(BuildService, "createGitHubBuild")).toHaveLength(1);
+	const [first, retry] = api.requests(DeploymentService, "createDeployment");
+	expect(first?.idempotencyKey).not.toBe("");
+	expect(retry?.idempotencyKey).toBe(first?.idempotencyKey);
 	await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
 });
 

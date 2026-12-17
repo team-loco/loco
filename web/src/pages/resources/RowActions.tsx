@@ -125,6 +125,7 @@ function ResourceActions({ row }: { row: ResourceRow }) {
 				environmentId: to.environmentId,
 				trigger: DeploymentTrigger.ROLLBACK,
 				sourceDeploymentId: to.id,
+				idempotencyKey: crypto.randomUUID(),
 			});
 			setRollback(null);
 			toast.success(withCode`Rolling back ${resource.name} to ${depTag(to)}`);

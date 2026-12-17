@@ -91,6 +91,7 @@ function deploymentRequest(
 		resourceId,
 		regions: form.regions,
 		environmentId: env.id,
+		idempotencyKey: crypto.randomUUID(),
 		spec: {
 			spec: {
 				case: "service" as const,

@@ -1456,8 +1456,12 @@ type CreateDeploymentRequest struct {
 	// remove_health_check clears this environment's health-check default for a new deploy.
 	// Existing deployments and other environments retain their own settings.
 	RemoveHealthCheck bool `protobuf:"varint,11,opt,name=remove_health_check,json=removeHealthCheck,proto3" json:"remove_health_check,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// A key the client picks once per deploy and resends when it retries that deploy. A request
+	// whose key an earlier deployment of this resource in this environment recorded creates
+	// nothing and returns that deployment; the same key with a different request is refused.
+	IdempotencyKey string `protobuf:"bytes,12,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CreateDeploymentRequest) Reset() {
@@ -1544,6 +1548,13 @@ func (x *CreateDeploymentRequest) GetRemoveHealthCheck() bool {
 		return x.RemoveHealthCheck
 	}
 	return false
+}
+
+func (x *CreateDeploymentRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
 }
 
 // CreateDeploymentResponse is the response containing the created deployment ID.
@@ -3649,7 +3660,7 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\rsuperseded_by\x18\f \x01(\tR\fsupersededBy\x124\n" +
 	"\x16previous_deployment_id\x18\r \x01(\tR\x14previousDeploymentIdB\r\n" +
 	"\v_started_atB\x0f\n" +
-	"\r_completed_at\"\x81\a\n" +
+	"\r_completed_at\"\xcb\a\n" +
 	"\x17CreateDeploymentRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12(\n" +
@@ -3660,7 +3671,8 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\atrigger\x18\t \x01(\x0e2%.loco.deployment.v1.DeploymentTriggerB\x0e\xbaH\v\x82\x01\b\x18\x00\x18\x01\x18\x02\x18\x03R\atrigger\x12=\n" +
 	"\x14source_deployment_id\x18\n" +
 	" \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x12sourceDeploymentId\x12.\n" +
-	"\x13remove_health_check\x18\v \x01(\bR\x11removeHealthCheck:\xad\x03\xbaH\xa9\x03\x1a\xf2\x01\n" +
+	"\x13remove_health_check\x18\v \x01(\bR\x11removeHealthCheck\x12H\n" +
+	"\x0fidempotency_key\x18\f \x01(\tB\x1f\xbaH\x1c\xd8\x01\x01r\x172\x15^[A-Za-z0-9_-]{1,64}$R\x0eidempotencyKey:\xad\x03\xbaH\xa9\x03\x1a\xf2\x01\n" +
 	" create_deployment.spec_or_source\x12Ma new deploy needs spec; redeploy and rollback use only their source snapshot\x1a\x7f(this.trigger == 0 || this.trigger == 1) ? has(this.spec) : (!has(this.spec) && !has(this.commit) && !this.remove_health_check)\x1a\xb1\x01\n" +
 	"3create_deployment.remove_health_check_without_check\x127remove_health_check needs a spec without a health_check\x1aA!this.remove_health_check || !has(this.spec.service.health_check)\"v\n" +
 	"\x18CreateDeploymentResponse\x12#\n" +

@@ -338,6 +338,13 @@ func (s *DeploymentServer) CreateDeployment(
 	if env.WorkspaceID != resource.WorkspaceID {
 		return nil, ErrEnvironmentNotFound
 	}
+	idem, err := requestIdempotency(req)
+	if err != nil {
+		return nil, err
+	}
+	if recorded, found, lookupErr := s.recordedDeployment(ctx, resource, env.ID, idem); lookupErr != nil || found {
+		return recorded, lookupErr
+	}
 	trigger := deploymentTriggersFromProto[req.GetTrigger()]
 	source, err := s.sourceDeployment(ctx, req, resourceID, environmentID, trigger)
 	if err != nil {
@@ -346,7 +353,7 @@ func (s *DeploymentServer) CreateDeployment(
 	if err = rejectBucket(resource, errBucketDeploy); err != nil {
 		return nil, err
 	}
-	d := deploymentRequest{req: req, resource: resource, env: env, trigger: trigger, source: source}
+	d := deploymentRequest{req: req, resource: resource, env: env, trigger: trigger, source: source, idem: idem}
 	d.input, err = s.loadInput(ctx, s.queries, d)
 	if err != nil {
 		return nil, err
@@ -357,6 +364,13 @@ func (s *DeploymentServer) CreateDeployment(
 		deploymentID, txErr = s.deploy(ctx, qtx, d)
 		return txErr
 	})
+	if isUniqueViolation(err, pgDeploymentIdempotencyKeyUnique) {
+		// A concurrent request with the same key committed first.
+		recorded, found, recordedErr := s.recordedDeployment(ctx, resource, env.ID, idem)
+		if recordedErr != nil || found {
+			return recorded, recordedErr
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -367,7 +381,8 @@ func (s *DeploymentServer) CreateDeployment(
 }
 
 // deploymentRequest is one deployment of a resource to record in an environment: the request,
-// what triggered it, the deployment a redeploy or rollback copies, and the input loadInput pinned.
+// what triggered it, the deployment a redeploy or rollback copies, the input loadInput pinned, and
+// the request's idempotency key.
 type deploymentRequest struct {
 	req      *deploymentv1.CreateDeploymentRequest
 	resource genDb.Resource
@@ -375,6 +390,7 @@ type deploymentRequest struct {
 	trigger  genDb.DeploymentTrigger
 	source   *genDb.Deployment
 	input    deploymentInput
+	idem     idempotency
 }
 
 // loadInput reads the snapshot a service or job deployment records and pins its image.
@@ -485,6 +501,8 @@ func (s *DeploymentServer) deployService(
 			CommitDirty:        input.commit.GetDirty(),
 			Trigger:            d.trigger,
 			SourceDeploymentID: sourceID(source),
+			IdempotencyKey:     d.idem.key,
+			RequestHash:        d.idem.hash,
 		},
 		service:  mergedServiceSpec,
 		resolved: resolved,

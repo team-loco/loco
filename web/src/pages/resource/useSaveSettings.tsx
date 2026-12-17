@@ -241,6 +241,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 					environmentId,
 					commit: planned.commit,
 					removeHealthCheck: draft.health?.form.enabled === false,
+					idempotencyKey: crypto.randomUUID(),
 				});
 				savedRegions.push(...planned.regions);
 			} catch (err) {

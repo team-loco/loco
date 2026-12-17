@@ -126,8 +126,8 @@ func (q *Queries) CountDeployments(ctx context.Context, arg CountDeploymentsPara
 
 const createDeployment = `-- name: CreateDeployment :one
 
-INSERT INTO deployment_requests (resource_id, spec, spec_version, environment_id, plain_env, secret_env, requested_by_audit_id, commit_sha, commit_dirty, trigger, source_deployment_id, traceparent, build_id, image_repository, image_digest, image_tag)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id
+INSERT INTO deployment_requests (resource_id, spec, spec_version, environment_id, plain_env, secret_env, requested_by_audit_id, commit_sha, commit_dirty, trigger, source_deployment_id, traceparent, build_id, image_repository, image_digest, image_tag, idempotency_key, request_hash)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id
 `
 
 type CreateDeploymentParams struct {
@@ -147,6 +147,8 @@ type CreateDeploymentParams struct {
 	ImageRepository    string            `json:"imageRepository"`
 	ImageDigest        string            `json:"imageDigest"`
 	ImageTag           string            `json:"imageTag"`
+	IdempotencyKey     *string           `json:"idempotencyKey"`
+	RequestHash        []byte            `json:"requestHash"`
 }
 
 // Deployment queries
@@ -168,6 +170,8 @@ func (q *Queries) CreateDeployment(ctx context.Context, arg CreateDeploymentPara
 		arg.ImageRepository,
 		arg.ImageDigest,
 		arg.ImageTag,
+		arg.IdempotencyKey,
+		arg.RequestHash,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -268,7 +272,7 @@ WITH finished AS (
                       AND active.region = r.region AND NOT active.desired_deleted)
     RETURNING r.deployment_id
 )
-SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready FROM deployments d WHERE d.id IN (SELECT deployment_id FROM finished)
+SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.idempotency_key, d.request_hash, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready FROM deployments d WHERE d.id IN (SELECT deployment_id FROM finished)
 `
 
 // The returned deployment projections precede this statement's writes. The next statement sees
@@ -302,6 +306,8 @@ func (q *Queries) FinishReplacedRegions(ctx context.Context, deploymentID uuid.U
 			&i.SecretEnv,
 			&i.ActivitySeq,
 			&i.Traceparent,
+			&i.IdempotencyKey,
+			&i.RequestHash,
 			&i.CreatedAt,
 			&i.StartedAt,
 			&i.CompletedAt,
@@ -320,7 +326,7 @@ func (q *Queries) FinishReplacedRegions(ctx context.Context, deploymentID uuid.U
 }
 
 const getDeploymentByID = `-- name: GetDeploymentByID :one
-SELECT id, resource_id, environment_id, spec, build_id, image_repository, image_digest, image_tag, spec_version, trigger, source_deployment_id, requested_by_audit_id, canceled_by_audit_id, commit_sha, commit_dirty, plain_env, secret_env, activity_seq, traceparent, created_at, started_at, completed_at, updated_at, status, ready FROM deployments WHERE id = $1
+SELECT id, resource_id, environment_id, spec, build_id, image_repository, image_digest, image_tag, spec_version, trigger, source_deployment_id, requested_by_audit_id, canceled_by_audit_id, commit_sha, commit_dirty, plain_env, secret_env, activity_seq, traceparent, idempotency_key, request_hash, created_at, started_at, completed_at, updated_at, status, ready FROM deployments WHERE id = $1
 `
 
 func (q *Queries) GetDeploymentByID(ctx context.Context, id uuid.UUID) (Deployment, error) {
@@ -346,6 +352,55 @@ func (q *Queries) GetDeploymentByID(ctx context.Context, id uuid.UUID) (Deployme
 		&i.SecretEnv,
 		&i.ActivitySeq,
 		&i.Traceparent,
+		&i.IdempotencyKey,
+		&i.RequestHash,
+		&i.CreatedAt,
+		&i.StartedAt,
+		&i.CompletedAt,
+		&i.UpdatedAt,
+		&i.Status,
+		&i.Ready,
+	)
+	return i, err
+}
+
+const getDeploymentByIdempotencyKey = `-- name: GetDeploymentByIdempotencyKey :one
+SELECT id, resource_id, environment_id, spec, build_id, image_repository, image_digest, image_tag, spec_version, trigger, source_deployment_id, requested_by_audit_id, canceled_by_audit_id, commit_sha, commit_dirty, plain_env, secret_env, activity_seq, traceparent, idempotency_key, request_hash, created_at, started_at, completed_at, updated_at, status, ready FROM deployments
+WHERE resource_id = $1 AND environment_id = $2
+  AND idempotency_key = $3::text
+`
+
+type GetDeploymentByIdempotencyKeyParams struct {
+	ResourceID     uuid.UUID `json:"resourceId"`
+	EnvironmentID  uuid.UUID `json:"environmentId"`
+	IdempotencyKey string    `json:"idempotencyKey"`
+}
+
+func (q *Queries) GetDeploymentByIdempotencyKey(ctx context.Context, arg GetDeploymentByIdempotencyKeyParams) (Deployment, error) {
+	row := q.db.QueryRow(ctx, getDeploymentByIdempotencyKey, arg.ResourceID, arg.EnvironmentID, arg.IdempotencyKey)
+	var i Deployment
+	err := row.Scan(
+		&i.ID,
+		&i.ResourceID,
+		&i.EnvironmentID,
+		&i.Spec,
+		&i.BuildID,
+		&i.ImageRepository,
+		&i.ImageDigest,
+		&i.ImageTag,
+		&i.SpecVersion,
+		&i.Trigger,
+		&i.SourceDeploymentID,
+		&i.RequestedByAuditID,
+		&i.CanceledByAuditID,
+		&i.CommitSha,
+		&i.CommitDirty,
+		&i.PlainEnv,
+		&i.SecretEnv,
+		&i.ActivitySeq,
+		&i.Traceparent,
+		&i.IdempotencyKey,
+		&i.RequestHash,
 		&i.CreatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
@@ -426,7 +481,7 @@ func (q *Queries) GetDeploymentResourceID(ctx context.Context, id uuid.UUID) (uu
 }
 
 const getDeploymentView = `-- name: GetDeploymentView :one
-SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready, r.type AS resource_type, r.name AS resource_name,
+SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.idempotency_key, d.request_hash, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready, r.type AS resource_type, r.name AS resource_name,
        rb.principal AS requested_by,
        cb.principal AS canceled_by,
        COALESCE(b.git_commit_message, '')::text AS commit_message
@@ -470,6 +525,8 @@ func (q *Queries) GetDeploymentView(ctx context.Context, id uuid.UUID) (GetDeplo
 		&i.Deployment.SecretEnv,
 		&i.Deployment.ActivitySeq,
 		&i.Deployment.Traceparent,
+		&i.Deployment.IdempotencyKey,
+		&i.Deployment.RequestHash,
 		&i.Deployment.CreatedAt,
 		&i.Deployment.StartedAt,
 		&i.Deployment.CompletedAt,
@@ -486,7 +543,7 @@ func (q *Queries) GetDeploymentView(ctx context.Context, id uuid.UUID) (GetDeplo
 }
 
 const getLiveDeploymentForRegion = `-- name: GetLiveDeploymentForRegion :one
-SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready, l.cluster_id, l.region, l.desired_replicas, l.status AS placement_status
+SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.idempotency_key, d.request_hash, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready, l.cluster_id, l.region, l.desired_replicas, l.status AS placement_status
 FROM live_regions l
 JOIN deployments d ON d.id = l.deployment_id
 WHERE l.resource_id = $1 AND l.environment_id = $2 AND l.region = $3
@@ -531,6 +588,8 @@ func (q *Queries) GetLiveDeploymentForRegion(ctx context.Context, arg GetLiveDep
 		&i.Deployment.SecretEnv,
 		&i.Deployment.ActivitySeq,
 		&i.Deployment.Traceparent,
+		&i.Deployment.IdempotencyKey,
+		&i.Deployment.RequestHash,
 		&i.Deployment.CreatedAt,
 		&i.Deployment.StartedAt,
 		&i.Deployment.CompletedAt,
@@ -546,7 +605,7 @@ func (q *Queries) GetLiveDeploymentForRegion(ctx context.Context, arg GetLiveDep
 }
 
 const listBuildingDeployments = `-- name: ListBuildingDeployments :many
-SELECT id, resource_id, environment_id, spec, build_id, image_repository, image_digest, image_tag, spec_version, trigger, source_deployment_id, requested_by_audit_id, canceled_by_audit_id, commit_sha, commit_dirty, plain_env, secret_env, activity_seq, traceparent, created_at, started_at, completed_at, updated_at, status, ready FROM deployments
+SELECT id, resource_id, environment_id, spec, build_id, image_repository, image_digest, image_tag, spec_version, trigger, source_deployment_id, requested_by_audit_id, canceled_by_audit_id, commit_sha, commit_dirty, plain_env, secret_env, activity_seq, traceparent, idempotency_key, request_hash, created_at, started_at, completed_at, updated_at, status, ready FROM deployments
 WHERE build_id = $1::uuid
  AND status = 'building'
 ORDER BY id
@@ -581,6 +640,8 @@ func (q *Queries) ListBuildingDeployments(ctx context.Context, buildID uuid.UUID
 			&i.SecretEnv,
 			&i.ActivitySeq,
 			&i.Traceparent,
+			&i.IdempotencyKey,
+			&i.RequestHash,
 			&i.CreatedAt,
 			&i.StartedAt,
 			&i.CompletedAt,
@@ -719,7 +780,7 @@ func (q *Queries) ListDeploymentRegionViews(ctx context.Context, deploymentIds [
 }
 
 const listDisplacedDeployments = `-- name: ListDisplacedDeployments :many
-SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready FROM deployments d
+SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.idempotency_key, d.request_hash, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready FROM deployments d
 WHERE d.id IN (
     SELECT p.deployment_id FROM placements p
     WHERE p.resource_id = $1 AND p.environment_id = $2 AND p.region = $3
@@ -770,6 +831,8 @@ func (q *Queries) ListDisplacedDeployments(ctx context.Context, arg ListDisplace
 			&i.SecretEnv,
 			&i.ActivitySeq,
 			&i.Traceparent,
+			&i.IdempotencyKey,
+			&i.RequestHash,
 			&i.CreatedAt,
 			&i.StartedAt,
 			&i.CompletedAt,
@@ -788,7 +851,7 @@ func (q *Queries) ListDisplacedDeployments(ctx context.Context, arg ListDisplace
 }
 
 const listEnvironmentDeployments = `-- name: ListEnvironmentDeployments :many
-SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready, r.type AS resource_type, r.name AS resource_name,
+SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.idempotency_key, d.request_hash, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready, r.type AS resource_type, r.name AS resource_name,
        rb.principal AS requested_by,
        cb.principal AS canceled_by,
        COALESCE(b.git_commit_message, '')::text AS commit_message
@@ -885,6 +948,8 @@ func (q *Queries) ListEnvironmentDeployments(ctx context.Context, arg ListEnviro
 			&i.Deployment.SecretEnv,
 			&i.Deployment.ActivitySeq,
 			&i.Deployment.Traceparent,
+			&i.Deployment.IdempotencyKey,
+			&i.Deployment.RequestHash,
 			&i.Deployment.CreatedAt,
 			&i.Deployment.StartedAt,
 			&i.Deployment.CompletedAt,
@@ -908,7 +973,7 @@ func (q *Queries) ListEnvironmentDeployments(ctx context.Context, arg ListEnviro
 }
 
 const listLiveDeploymentsForEnvironment = `-- name: ListLiveDeploymentsForEnvironment :many
-SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready, l.cluster_id, l.region, l.desired_replicas, l.status AS placement_status
+SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.idempotency_key, d.request_hash, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready, l.cluster_id, l.region, l.desired_replicas, l.status AS placement_status
 FROM live_regions l
 JOIN deployments d ON d.id = l.deployment_id
 WHERE l.environment_id = $1
@@ -952,6 +1017,8 @@ func (q *Queries) ListLiveDeploymentsForEnvironment(ctx context.Context, environ
 			&i.Deployment.SecretEnv,
 			&i.Deployment.ActivitySeq,
 			&i.Deployment.Traceparent,
+			&i.Deployment.IdempotencyKey,
+			&i.Deployment.RequestHash,
 			&i.Deployment.CreatedAt,
 			&i.Deployment.StartedAt,
 			&i.Deployment.CompletedAt,
@@ -974,7 +1041,7 @@ func (q *Queries) ListLiveDeploymentsForEnvironment(ctx context.Context, environ
 }
 
 const listLiveDeploymentsForResource = `-- name: ListLiveDeploymentsForResource :many
-SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready, l.cluster_id, l.region, l.desired_replicas, l.status AS placement_status
+SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.idempotency_key, d.request_hash, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready, l.cluster_id, l.region, l.desired_replicas, l.status AS placement_status
 FROM live_regions l
 JOIN deployments d ON d.id = l.deployment_id
 WHERE l.resource_id = $1
@@ -1018,6 +1085,8 @@ func (q *Queries) ListLiveDeploymentsForResource(ctx context.Context, resourceID
 			&i.Deployment.SecretEnv,
 			&i.Deployment.ActivitySeq,
 			&i.Deployment.Traceparent,
+			&i.Deployment.IdempotencyKey,
+			&i.Deployment.RequestHash,
 			&i.Deployment.CreatedAt,
 			&i.Deployment.StartedAt,
 			&i.Deployment.CompletedAt,
@@ -1040,7 +1109,7 @@ func (q *Queries) ListLiveDeploymentsForResource(ctx context.Context, resourceID
 }
 
 const listPlacedDeploymentsForRestart = `-- name: ListPlacedDeploymentsForRestart :many
-SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready FROM deployments d
+SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.idempotency_key, d.request_hash, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready FROM deployments d
 WHERE EXISTS (
     SELECT 1 FROM placements p WHERE p.deployment_id = d.id
       AND p.resource_id = $1 AND p.environment_id = $2
@@ -1084,6 +1153,8 @@ func (q *Queries) ListPlacedDeploymentsForRestart(ctx context.Context, arg ListP
 			&i.SecretEnv,
 			&i.ActivitySeq,
 			&i.Traceparent,
+			&i.IdempotencyKey,
+			&i.RequestHash,
 			&i.CreatedAt,
 			&i.StartedAt,
 			&i.CompletedAt,
@@ -1102,7 +1173,7 @@ func (q *Queries) ListPlacedDeploymentsForRestart(ctx context.Context, arg ListP
 }
 
 const listResourceDeployments = `-- name: ListResourceDeployments :many
-SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready, r.type AS resource_type, r.name AS resource_name,
+SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_repository, d.image_digest, d.image_tag, d.spec_version, d.trigger, d.source_deployment_id, d.requested_by_audit_id, d.canceled_by_audit_id, d.commit_sha, d.commit_dirty, d.plain_env, d.secret_env, d.activity_seq, d.traceparent, d.idempotency_key, d.request_hash, d.created_at, d.started_at, d.completed_at, d.updated_at, d.status, d.ready, r.type AS resource_type, r.name AS resource_name,
        rb.principal AS requested_by,
        cb.principal AS canceled_by,
        COALESCE(b.git_commit_message, '')::text AS commit_message
@@ -1199,6 +1270,8 @@ func (q *Queries) ListResourceDeployments(ctx context.Context, arg ListResourceD
 			&i.Deployment.SecretEnv,
 			&i.Deployment.ActivitySeq,
 			&i.Deployment.Traceparent,
+			&i.Deployment.IdempotencyKey,
+			&i.Deployment.RequestHash,
 			&i.Deployment.CreatedAt,
 			&i.Deployment.StartedAt,
 			&i.Deployment.CompletedAt,
@@ -1354,7 +1427,7 @@ func (q *Queries) MarkPlacementDeployed(ctx context.Context, arg MarkPlacementDe
 }
 
 const previousLiveDeploymentForCluster = `-- name: PreviousLiveDeploymentForCluster :one
-SELECT previous.id, previous.resource_id, previous.environment_id, previous.spec, previous.build_id, previous.image_repository, previous.image_digest, previous.image_tag, previous.spec_version, previous.trigger, previous.source_deployment_id, previous.requested_by_audit_id, previous.canceled_by_audit_id, previous.commit_sha, previous.commit_dirty, previous.plain_env, previous.secret_env, previous.activity_seq, previous.traceparent, previous.created_at, previous.started_at, previous.completed_at, previous.updated_at, previous.status, previous.ready FROM deployment_regions dp
+SELECT previous.id, previous.resource_id, previous.environment_id, previous.spec, previous.build_id, previous.image_repository, previous.image_digest, previous.image_tag, previous.spec_version, previous.trigger, previous.source_deployment_id, previous.requested_by_audit_id, previous.canceled_by_audit_id, previous.commit_sha, previous.commit_dirty, previous.plain_env, previous.secret_env, previous.activity_seq, previous.traceparent, previous.idempotency_key, previous.request_hash, previous.created_at, previous.started_at, previous.completed_at, previous.updated_at, previous.status, previous.ready FROM deployment_regions dp
 JOIN deployments previous ON previous.id = dp.deployment_id
 JOIN deployments current ON current.id = $1
 WHERE dp.cluster_id = $2
@@ -1397,6 +1470,8 @@ func (q *Queries) PreviousLiveDeploymentForCluster(ctx context.Context, arg Prev
 		&i.SecretEnv,
 		&i.ActivitySeq,
 		&i.Traceparent,
+		&i.IdempotencyKey,
+		&i.RequestHash,
 		&i.CreatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
@@ -1408,7 +1483,7 @@ func (q *Queries) PreviousLiveDeploymentForCluster(ctx context.Context, arg Prev
 }
 
 const previousRunningDeploymentForCluster = `-- name: PreviousRunningDeploymentForCluster :one
-SELECT previous.id, previous.resource_id, previous.environment_id, previous.spec, previous.build_id, previous.image_repository, previous.image_digest, previous.image_tag, previous.spec_version, previous.trigger, previous.source_deployment_id, previous.requested_by_audit_id, previous.canceled_by_audit_id, previous.commit_sha, previous.commit_dirty, previous.plain_env, previous.secret_env, previous.activity_seq, previous.traceparent, previous.created_at, previous.started_at, previous.completed_at, previous.updated_at, previous.status, previous.ready FROM deployment_regions dp
+SELECT previous.id, previous.resource_id, previous.environment_id, previous.spec, previous.build_id, previous.image_repository, previous.image_digest, previous.image_tag, previous.spec_version, previous.trigger, previous.source_deployment_id, previous.requested_by_audit_id, previous.canceled_by_audit_id, previous.commit_sha, previous.commit_dirty, previous.plain_env, previous.secret_env, previous.activity_seq, previous.traceparent, previous.idempotency_key, previous.request_hash, previous.created_at, previous.started_at, previous.completed_at, previous.updated_at, previous.status, previous.ready FROM deployment_regions dp
 JOIN deployments previous ON previous.id = dp.deployment_id
 JOIN deployments current ON current.id = $1
 WHERE dp.cluster_id = $2
@@ -1451,6 +1526,8 @@ func (q *Queries) PreviousRunningDeploymentForCluster(ctx context.Context, arg P
 		&i.SecretEnv,
 		&i.ActivitySeq,
 		&i.Traceparent,
+		&i.IdempotencyKey,
+		&i.RequestHash,
 		&i.CreatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,

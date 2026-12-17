@@ -1,8 +1,13 @@
 -- Deployment queries
 
 -- name: CreateDeployment :one
-INSERT INTO deployment_requests (resource_id, spec, spec_version, environment_id, plain_env, secret_env, requested_by_audit_id, commit_sha, commit_dirty, trigger, source_deployment_id, traceparent, build_id, image_repository, image_digest, image_tag)
-VALUES (sqlc.arg(resource_id), sqlc.arg(spec), sqlc.arg(spec_version), sqlc.arg(environment_id), sqlc.arg(plain_env), sqlc.arg(secret_env), sqlc.arg(requested_by_audit_id), sqlc.narg(commit_sha), sqlc.arg(commit_dirty), sqlc.arg(trigger), sqlc.narg(source_deployment_id), sqlc.narg(traceparent), sqlc.narg(build_id), sqlc.arg(image_repository), sqlc.arg(image_digest), sqlc.arg(image_tag)) RETURNING id;
+INSERT INTO deployment_requests (resource_id, spec, spec_version, environment_id, plain_env, secret_env, requested_by_audit_id, commit_sha, commit_dirty, trigger, source_deployment_id, traceparent, build_id, image_repository, image_digest, image_tag, idempotency_key, request_hash)
+VALUES (sqlc.arg(resource_id), sqlc.arg(spec), sqlc.arg(spec_version), sqlc.arg(environment_id), sqlc.arg(plain_env), sqlc.arg(secret_env), sqlc.arg(requested_by_audit_id), sqlc.narg(commit_sha), sqlc.arg(commit_dirty), sqlc.arg(trigger), sqlc.narg(source_deployment_id), sqlc.narg(traceparent), sqlc.narg(build_id), sqlc.arg(image_repository), sqlc.arg(image_digest), sqlc.arg(image_tag), sqlc.narg(idempotency_key), sqlc.narg(request_hash)) RETURNING id;
+
+-- name: GetDeploymentByIdempotencyKey :one
+SELECT * FROM deployments
+WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environment_id)
+  AND idempotency_key = sqlc.arg(idempotency_key)::text;
 
 -- name: ReserveBuildPlacement :exec
 WITH request AS MATERIALIZED (
