@@ -165,9 +165,6 @@ func (r *PlacementReconciler) ensureEnvironmentNetworkPolicies(
 	if err != nil {
 		return err
 	}
-	if err := r.deleteWorkspaceAccessPolicy(ctx, app.Namespace); err != nil {
-		return err
-	}
 	policies := r.environmentNetworkPolicies(app, exclusions)
 	for _, policy := range policies {
 		raw, err := json.Marshal(policy)
@@ -206,7 +203,9 @@ func (r *PlacementReconciler) ensureEnvironmentNetworkPolicies(
 			return cacheBehind(fmt.Errorf("update environment policy %s: %w", desired.Name, err))
 		}
 	}
-	return nil
+	// allow-environment exists now, so dropping the legacy policy cuts no traffic inside the
+	// environment.
+	return r.deleteWorkspaceAccessPolicy(ctx, app.Namespace)
 }
 
 // deleteWorkspaceAccessPolicy removes allow-workspace, which namespaces created before
