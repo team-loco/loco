@@ -69,6 +69,15 @@ const s3 = new S3Client({
 await s3.send(new PutObjectCommand({ Bucket: process.env.S3_BUCKET, Key: "tmp/report.csv", Body: "id,total\n" }));
 ```
 
+The AWS CLI uses path-style addressing for an endpoint outside AWS, which Loco does not serve: the request goes to the region's S3 address and fails with a certificate error. Set virtual-hosted addressing first, for the default profile or the one you use:
+
+```sh
+aws configure set default.s3.addressing_style virtual
+aws configure set s3.addressing_style virtual --profile loco   # for a named profile
+AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... \
+  aws s3 ls "s3://$S3_BUCKET/" --endpoint-url "$S3_ENDPOINT" --region "$S3_REGION"
+```
+
 Every request needs the keys: a signed S3 request, or a presigned URL made with the keys. There is no public read. The keys reach this one bucket and nothing else: they can list, read, write and delete its objects, and cannot change its settings or reach another bucket.
 
 Print a bucket's outputs in an environment as `KEY=value` lines; read access to the bucket is enough. The secret key stays empty unless `--reveal` asks for it; revealing needs write access to the bucket and is recorded in the [audit log](audit-log.md):

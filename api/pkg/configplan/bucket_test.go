@@ -194,7 +194,7 @@ func TestLoweringABucketsSizeLimitWarnsButKeepsObjects(t *testing.T) {
 	bucket := fileBucket()
 	bucket.MaxSize = tenGi
 	op := onlyOperation(t, compute(t, bucketInput(map[string]locofile.Bucket{uploadsBucket: bucket}, live)))
-	want := []string{"refuses writes while the bucket holds more than 10Gi"}
+	want := []string{"refuses writes while the bucket holds 10Gi or more"}
 	if op.Destructive || !reflect.DeepEqual(op.Warnings, want) {
 		t.Fatalf("operation = %+v, want a non-destructive update warning %v", op, want)
 	}

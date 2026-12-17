@@ -110,7 +110,7 @@ func bucketWarnings(live, declared *Bucket) ([]string, bool) {
 	deletesSooner := len(warnings) > 0
 	if lowersMaxSize(live.MaxSizeBytes, declared.MaxSizeBytes) {
 		warnings = append(warnings, fmt.Sprintf(
-			"refuses writes while the bucket holds more than %s", locofile.SizeLabel(*declared.MaxSizeBytes),
+			"refuses writes while the bucket holds %s or more", locofile.SizeLabel(*declared.MaxSizeBytes),
 		))
 	}
 	return warnings, deletesSooner
