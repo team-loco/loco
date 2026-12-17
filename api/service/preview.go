@@ -19,7 +19,7 @@ import (
 )
 
 // tearDownPreview deletes a preview environment and everything it runs, in the caller's
-// transaction, which holds the environment's lock. Its placements are marked deleted for the
+// transaction, which holds the environment's lock and no resource's. Its placements are marked deleted for the
 // agents to remove, the builds its deploys started are canceled, its buckets are queued for
 // purge, and its deployments go with the environment. The agents drop its namespaces at their
 // next inventory: a deleted environment is never kept. record writes the audit record, as the
@@ -35,6 +35,10 @@ func tearDownPreview(
 		return fmt.Errorf("tear down environment %s: it is not a preview", env.ID)
 	}
 	qtx := genDb.New(tx)
+	// It deletes an environment with deployments, so it holds every resource of the workspace.
+	if err := qtx.LockWorkspaceResources(ctx, env.WorkspaceID); err != nil {
+		return fmt.Errorf("lock workspace resources: %w", err)
+	}
 	removed, err := qtx.MarkEnvironmentPlacementsDeleted(ctx, env.ID)
 	if err != nil {
 		return fmt.Errorf("mark preview placements deleted: %w", err)
