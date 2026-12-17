@@ -587,6 +587,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 								environmentId: environmentId ?? "",
 								regions,
 								base,
+								defaults,
 								draft: saved,
 								validate,
 							});

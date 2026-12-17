@@ -2138,7 +2138,9 @@ type UpdateResourceRequest struct {
 	// The label the dashboard shows: 1 to 63 characters after trimming, unique in the workspace.
 	Name        *string `protobuf:"bytes,2,opt,name=name,proto3,oneof" json:"name,omitempty"`
 	Description *string `protobuf:"bytes,3,opt,name=description,proto3,oneof" json:"description,omitempty"`
-	// regions replaces this environment's whole region map; omitted regions are torn down.
+	// regions replaces this environment's whole region map; omitted regions are torn down. Where the
+	// service has a healthy placement in the environment, added and changed regions roll out at once;
+	// elsewhere the next deployment uses them.
 	Regions *RegionTargets `protobuf:"bytes,4,opt,name=regions,proto3,oneof" json:"regions,omitempty"`
 	// revision is the ResourceEnvironment.revision loaded; a region update fails when it moved.
 	Revision int64 `protobuf:"varint,5,opt,name=revision,proto3" json:"revision,omitempty"`

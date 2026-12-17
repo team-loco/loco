@@ -25674,7 +25674,7 @@
               }
             ],
             "title": "regions",
-            "description": "regions replaces this environment's whole region map; omitted regions are torn down."
+            "description": "regions replaces this environment's whole region map; omitted regions are torn down. Where the\n service has a healthy placement in the environment, added and changed regions roll out at once;\n elsewhere the next deployment uses them."
           },
           "revision": {
             "type": "string",

@@ -521,7 +521,9 @@ message UpdateResourceRequest {
   // The label the dashboard shows: 1 to 63 characters after trimming, unique in the workspace.
   optional string name = 2;
   optional string description = 3 [(buf.validate.field).string.max_len = 256];
-  // regions replaces this environment's whole region map; omitted regions are torn down.
+  // regions replaces this environment's whole region map; omitted regions are torn down. Where the
+  // service has a healthy placement in the environment, added and changed regions roll out at once;
+  // elsewhere the next deployment uses them.
   optional RegionTargets regions = 4;
   // revision is the ResourceEnvironment.revision loaded; a region update fails when it moved.
   int64 revision = 5;
