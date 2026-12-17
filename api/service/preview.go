@@ -20,8 +20,8 @@ import (
 
 // tearDownPreview deletes a preview environment and everything it runs, in the caller's
 // transaction, which holds the environment's lock. Its placements are marked deleted for the
-// agents to remove, its buckets are queued for purge, and its deployments go with the
-// environment. The agents drop its namespaces at their next inventory: a deleted environment is
+// agents to remove, the builds its deploys started are canceled, its buckets are queued for
+// purge, and its deployments go with the environment. The agents drop its namespaces at their next inventory: a deleted environment is
 // never kept. record writes the audit record, as the request's principal or as Loco itself.
 func tearDownPreview(
 	ctx context.Context,
@@ -54,6 +54,25 @@ func tearDownPreview(
 			return err
 		}
 	}
+	// The builds belong to resources the preview leaves; canceled, a queued one never starts.
+	actionID := uuid.Must(uuid.NewV7())
+	builds, err := qtx.ListEnvironmentActiveBuilds(ctx, &env.ID)
+	if err != nil {
+		return fmt.Errorf("list preview builds: %w", err)
+	}
+	for _, build := range builds {
+		_, cancelErr := cancelBuildTx(
+			ctx,
+			qtx,
+			build.ID,
+			build.ResourceID,
+			actionID,
+			"canceled: the preview was deleted",
+		)
+		if cancelErr != nil && !errors.Is(cancelErr, pgx.ErrNoRows) {
+			return cancelErr
+		}
+	}
 	buckets, err := qtx.ListEnvironmentBucketNames(ctx, env.ID)
 	if err != nil {
 		return fmt.Errorf("list preview buckets: %w", err)
@@ -70,6 +89,7 @@ func tearDownPreview(
 		return fmt.Errorf("delete preview environment: %w", err)
 	}
 	return record(ctx, qtx, audit.Action{
+		ID:            actionID,
 		Name:          audit.EnvironmentDeleted,
 		EnvironmentID: new(env.ID),
 		WorkspaceID:   new(env.WorkspaceID),
