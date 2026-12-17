@@ -9457,7 +9457,7 @@
           "loco.resource.v1.ResourceService"
         ],
         "summary": "RotateBucketKeys",
-        "description": "Bucket operations\n RotateBucketKeys makes a new pair of application keys for a bucket in one environment. The\n previous pair keeps working until it expires; resources that refer to the keys get the new\n pair on their next deploy.",
+        "description": "Bucket operations\n RotateBucketKeys makes a new pair of application keys for a bucket in one environment. The\n replaced pair keeps working for 24 hours, or stops at once with revoke_previous; resources\n that refer to the keys get the new pair on their next deploy. A bucket keeps one replaced\n pair, so while it still works a rotation without revoke_previous fails with\n FailedPrecondition.",
         "operationId": "loco.resource.v1.ResourceService.RotateBucketKeys",
         "parameters": [
           {
@@ -17375,6 +17375,12 @@
             "type": "boolean",
             "title": "remove_health_check",
             "description": "remove_health_check clears this environment's health-check default for a new deploy.\n Existing deployments and other environments retain their own settings."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "title": "idempotency_key",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "A key the client picks once per deploy and resends when it retries that deploy. A request\n whose key an earlier deployment of this resource in this environment recorded creates\n nothing and returns that deployment; the same key with a different request is refused.\n A key is honoured while its deployment exists; history pruning keeps a keyed deployment\n for at least a day."
           }
         },
         "title": "CreateDeploymentRequest",
@@ -25125,6 +25131,18 @@
             ],
             "title": "keys_created_at",
             "description": "For a bucket, when its application keys in the environment were made: at creation or by the\n last RotateBucketKeys."
+          },
+          "previousKeysExpireAt": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/google.protobuf.Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "previous_keys_expire_at",
+            "description": "For a bucket, when the keys the last RotateBucketKeys replaced stop working; unset once they\n have. A rotation before then revokes those keys at once."
           }
         },
         "title": "ResourceOutputs",
@@ -25413,6 +25431,11 @@
             "type": "string",
             "title": "environment_id",
             "format": "uuid"
+          },
+          "revokePrevious": {
+            "type": "boolean",
+            "title": "revoke_previous",
+            "description": "revoke_previous stops the keys this rotation replaces at once, and any pair an earlier\n rotation replaced, instead of keeping the replaced keys working for 24 hours. Without it, a\n rotation while an earlier replaced pair still works fails with FailedPrecondition."
           }
         },
         "title": "RotateBucketKeysRequest",
@@ -25676,7 +25699,7 @@
               }
             ],
             "title": "regions",
-            "description": "regions replaces this environment's whole region map; omitted regions are torn down."
+            "description": "regions replaces this environment's whole region map; omitted regions are torn down. Where the\n service has a healthy placement in the environment, added and changed regions roll out at once;\n elsewhere the next deployment uses them."
           },
           "revision": {
             "type": "string",

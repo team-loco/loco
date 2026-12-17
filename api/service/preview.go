@@ -36,7 +36,7 @@ func tearDownPreview(
 	}
 	qtx := genDb.New(tx)
 	// It deletes an environment with deployments, so it holds every resource of the workspace.
-	if err := qtx.LockWorkspaceResources(ctx, env.WorkspaceID); err != nil {
+	if _, err := qtx.LockWorkspaceResources(ctx, env.WorkspaceID); err != nil {
 		return fmt.Errorf("lock workspace resources: %w", err)
 	}
 	removed, err := qtx.MarkEnvironmentPlacementsDeleted(ctx, env.ID)

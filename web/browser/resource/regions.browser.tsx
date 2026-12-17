@@ -1,9 +1,10 @@
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
-import { RegionAvailability, ResourceService } from "@gen/loco/resource/v1/resource_pb";
+import { create } from "@bufbuild/protobuf";
+import { RegionAvailability, RegionTargetSchema, ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { openGroup } from "../fixture";
-import { renderResource, settingsFixture, EAST, WEST } from "../settings/settings-fixture";
+import { renderResource, settingsFixture, DEFAULTS, EAST, WEST } from "../settings/settings-fixture";
 
 function regionsFixture() {
 	const fixture = settingsFixture({ publicAccess: true });
@@ -77,13 +78,71 @@ test("managed resources explain why region edits are disabled", async () => {
 	await expect.element(toggle(EAST)).toBeDisabled();
 });
 
-test("never-deployed resources explain why region edits are disabled", async () => {
+function neverDeployedFixture() {
 	const fixture = regionsFixture();
 	fixture.state.deployments = [];
 	fixture.state.resource.environmentStatuses = [];
+	const [configuration] = fixture.state.resource.environments;
+	if (configuration?.spec?.spec.case !== "service") throw new Error("the fixture configures a service");
+	configuration.revision = 7n;
+	configuration.spec.spec.value.regions = {
+		[WEST]: create(RegionTargetSchema, { enabled: true, cpu: "250m", memory: "256Mi", minReplicas: 2, maxReplicas: 2 }),
+	};
+	fixture.api.on(ResourceService, { updateResource: () => ({}) });
+	return fixture;
+}
+
+test("a never-deployed resource saves an added region with the saved region's size and the loaded revision", async () => {
+	const fixture = neverDeployedFixture();
 	await renderResource(fixture, { group: "compute" });
+	await expect.element(page.getByText("The next deploy runs in these regions", { exact: false }).first()).toBeVisible();
+	await toggle(EAST).click();
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	await expect.poll(() => fixture.api.requests(ResourceService, "updateResource")).toHaveLength(1);
+	const [request] = fixture.api.requests(ResourceService, "updateResource");
+	expect(request?.revision).toBe(7n);
+	const targets = request?.regions?.targets ?? {};
+	expect(Object.keys(targets).toSorted()).toEqual([WEST, EAST].toSorted());
+	for (const target of Object.values(targets))
+		expect([target.enabled, target.cpu, target.memory, target.minReplicas]).toEqual([true, "250m", "256Mi", 2]);
+	expect(fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
+});
+
+test("a region save without the environment's settings says so and sends nothing", async () => {
+	const fixture = neverDeployedFixture();
+	fixture.state.resource.environments = [];
+	await renderResource(fixture, { group: "compute" });
+	await toggle(EAST).click();
+	await page.getByRole("button", { name: "Save", exact: true }).click();
 	await expect
-		.element(page.getByText("Deploy this resource before adding regions", { exact: false }).first())
+		.element(page.getByText("Public Shop has no settings in this environment", { exact: false }).first())
 		.toBeVisible();
-	await expect.element(toggle(EAST)).toBeDisabled();
+	expect(fixture.api.requests(ResourceService, "updateResource")).toHaveLength(0);
+});
+
+test("after every region is cleared, a region turned on takes the service defaults", async () => {
+	const fixture = neverDeployedFixture();
+	const [configuration] = fixture.state.resource.environments;
+	if (configuration?.spec?.spec.case !== "service") throw new Error("the fixture configures a service");
+	configuration.spec.spec.value.regions = {
+		[WEST]: create(RegionTargetSchema, {
+			enabled: false,
+			cpu: "250m",
+			memory: "256Mi",
+			minReplicas: 2,
+			maxReplicas: 2,
+		}),
+	};
+	await renderResource(fixture, { group: "compute" });
+	await toggle(EAST).click();
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	await expect.poll(() => fixture.api.requests(ResourceService, "updateResource")).toHaveLength(1);
+	const east = fixture.api.requests(ResourceService, "updateResource")[0]?.regions?.targets[EAST];
+	expect([east?.enabled, east?.cpu, east?.memory, east?.minReplicas, east?.maxReplicas]).toEqual([
+		true,
+		DEFAULTS.cpu,
+		DEFAULTS.memory,
+		DEFAULTS.minReplicas,
+		DEFAULTS.maxReplicas,
+	]);
 });

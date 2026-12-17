@@ -13,7 +13,9 @@ SELECT * FROM environments WHERE id = $1;
 SELECT * FROM environments WHERE workspace_id = $1 AND kind = 'standard' ORDER BY created_at ASC, id ASC LIMIT 1;
 
 -- name: ListWorkspaceEnvironments :many
-SELECT * FROM environments WHERE workspace_id = $1 ORDER BY created_at ASC, id ASC;
+SELECT * FROM environments
+WHERE workspace_id = $1 AND (sqlc.arg(include_previews)::bool OR kind = 'standard')
+ORDER BY created_at ASC, id ASC;
 
 -- name: UpdateEnvironment :one
 UPDATE environments
@@ -113,6 +115,3 @@ SELECT e.* FROM environments e
 JOIN preview_environments p ON p.environment_id = e.id
 WHERE p.base_environment_id = $1
 ORDER BY e.id;
-
--- name: LockWorkspaceResources :exec
-SELECT id FROM resources WHERE workspace_id = $1 ORDER BY id FOR UPDATE;

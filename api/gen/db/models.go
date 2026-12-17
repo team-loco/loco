@@ -716,51 +716,6 @@ func (ns NullPlacementStatus) Value() (driver.Value, error) {
 	return string(ns.PlacementStatus), nil
 }
 
-type PreviewStatus string
-
-const (
-	PreviewStatusPending   PreviewStatus = "pending"
-	PreviewStatusBuilding  PreviewStatus = "building"
-	PreviewStatusDeploying PreviewStatus = "deploying"
-	PreviewStatusReady     PreviewStatus = "ready"
-	PreviewStatusFailed    PreviewStatus = "failed"
-)
-
-func (e *PreviewStatus) Scan(src interface{}) error {
-	switch s := src.(type) {
-	case []byte:
-		*e = PreviewStatus(s)
-	case string:
-		*e = PreviewStatus(s)
-	default:
-		return fmt.Errorf("unsupported scan type for PreviewStatus: %T", src)
-	}
-	return nil
-}
-
-type NullPreviewStatus struct {
-	PreviewStatus PreviewStatus `json:"previewStatus"`
-	Valid         bool          `json:"valid"` // Valid is true if PreviewStatus is not NULL
-}
-
-// Scan implements the Scanner interface.
-func (ns *NullPreviewStatus) Scan(value interface{}) error {
-	if value == nil {
-		ns.PreviewStatus, ns.Valid = "", false
-		return nil
-	}
-	ns.Valid = true
-	return ns.PreviewStatus.Scan(value)
-}
-
-// Value implements the driver Valuer interface.
-func (ns NullPreviewStatus) Value() (driver.Value, error) {
-	if !ns.Valid {
-		return nil, nil
-	}
-	return string(ns.PreviewStatus), nil
-}
-
 type PrincipalType string
 
 const (
@@ -1249,6 +1204,8 @@ type Deployment struct {
 	SecretEnv          map[string]string `json:"secretEnv"`
 	ActivitySeq        int64             `json:"activitySeq"`
 	Traceparent        *string           `json:"traceparent"`
+	IdempotencyKey     *string           `json:"idempotencyKey"`
+	RequestHash        []byte            `json:"requestHash"`
 	CreatedAt          time.Time         `json:"createdAt"`
 	StartedAt          *time.Time        `json:"startedAt"`
 	CompletedAt        *time.Time        `json:"completedAt"`
@@ -1324,6 +1281,8 @@ type DeploymentRequest struct {
 	SecretEnv          map[string]string `json:"secretEnv"`
 	ActivitySeq        int64             `json:"activitySeq"`
 	Traceparent        *string           `json:"traceparent"`
+	IdempotencyKey     *string           `json:"idempotencyKey"`
+	RequestHash        []byte            `json:"requestHash"`
 	CreatedAt          time.Time         `json:"createdAt"`
 	StartedAt          *time.Time        `json:"startedAt"`
 	CompletedAt        *time.Time        `json:"completedAt"`
@@ -1572,17 +1531,15 @@ type PlacementWindow struct {
 }
 
 type PreviewEnvironment struct {
-	EnvironmentID     uuid.UUID     `json:"environmentId"`
-	WorkspaceID       uuid.UUID     `json:"workspaceId"`
-	BaseEnvironmentID uuid.UUID     `json:"baseEnvironmentId"`
-	Repository        string        `json:"repository"`
-	GitRef            string        `json:"gitRef"`
-	HeadSha           string        `json:"headSha"`
-	PullRequest       *int32        `json:"pullRequest"`
-	Status            PreviewStatus `json:"status"`
-	ExpiresAt         time.Time     `json:"expiresAt"`
-	CreatedAt         time.Time     `json:"createdAt"`
-	UpdatedAt         time.Time     `json:"updatedAt"`
+	EnvironmentID     uuid.UUID `json:"environmentId"`
+	WorkspaceID       uuid.UUID `json:"workspaceId"`
+	BaseEnvironmentID uuid.UUID `json:"baseEnvironmentId"`
+	Repository        string    `json:"repository"`
+	GitRef            string    `json:"gitRef"`
+	PullRequest       *int32    `json:"pullRequest"`
+	ExpiresAt         time.Time `json:"expiresAt"`
+	CreatedAt         time.Time `json:"createdAt"`
+	UpdatedAt         time.Time `json:"updatedAt"`
 }
 
 type ReferencedDeployment struct {

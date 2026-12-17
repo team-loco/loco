@@ -43,6 +43,7 @@ export async function createDeployments(
 				environmentId: d.environmentId,
 				trigger,
 				sourceDeploymentId: d.id,
+				idempotencyKey: crypto.randomUUID(),
 			});
 		} catch (err) {
 			failures.push(`${regions.join(", ")}: ${getErrorMessage(err, "Failed to create deployment")}`);

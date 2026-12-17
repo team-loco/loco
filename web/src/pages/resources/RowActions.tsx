@@ -48,6 +48,8 @@ import { isDraftRow, linkEnvironment, type DraftRow, type ListRow, type Resource
 interface Rollback {
 	target: Deployment;
 	current: Deployment | undefined;
+	/** Sent by every confirm of this rollback, so a retry after a lost reply rolls back once. */
+	idempotencyKey: string;
 }
 
 /** The roll back item of the focus region, shown once the regions' rollback targets load; the menu mounts it only while open. */
@@ -79,7 +81,7 @@ function RollbackItem({
 			disabled={!canWrite}
 			title={canWrite ? undefined : NEEDS_WRITE}
 			onClick={() => {
-				onRollBack({ target, current: focus?.current });
+				onRollBack({ target, current: focus?.current, idempotencyKey: crypto.randomUUID() });
 			}}
 		>
 			<Undo2Icon className="text-fg3" />
@@ -117,7 +119,7 @@ function ResourceActions({ row }: { row: ResourceRow }) {
 		await invalidateDeploys(queryClient, transport, workspaceId, resource.id);
 	};
 
-	const rollBack = async (to: Deployment) => {
+	const rollBack = async ({ target: to, idempotencyKey }: Rollback) => {
 		try {
 			await deploy.mutateAsync({
 				resourceId: resource.id,
@@ -125,6 +127,7 @@ function ResourceActions({ row }: { row: ResourceRow }) {
 				environmentId: to.environmentId,
 				trigger: DeploymentTrigger.ROLLBACK,
 				sourceDeploymentId: to.id,
+				idempotencyKey,
 			});
 			setRollback(null);
 			toast.success(withCode`Rolling back ${resource.name} to ${depTag(to)}`);
@@ -235,7 +238,7 @@ function ResourceActions({ row }: { row: ResourceRow }) {
 						target={rollback.target}
 						current={rollback.current}
 						pending={deploy.isPending}
-						onConfirm={() => void rollBack(rollback.target)}
+						onConfirm={() => void rollBack(rollback)}
 					/>
 				)}
 			</Dialog>
