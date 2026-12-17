@@ -103,10 +103,10 @@ func TestIngress(t *testing.T) {
 		}
 		if !p.Reaches(
 			t,
-			platform.ProbePod{Namespace: w.Namespace, Name: "e2e-workspace-probe-private"},
+			platform.ProbePod{Namespace: w.Namespace, Name: "e2e-environment-probe-private"},
 			serviceURL(t, w, privateID),
 		) {
-			t.Error("a pod in the workspace cannot reach the private app")
+			t.Error("a pod in the environment cannot reach the private app")
 		}
 	})
 

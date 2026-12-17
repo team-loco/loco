@@ -1,4 +1,4 @@
-# TDD: Workspace Network Isolation
+# TDD: Environment Network Isolation
 
 ## Problem
 
@@ -10,15 +10,18 @@ internals, or cloud metadata.
 
 Each environment has one namespace per cluster, named by the `loco-worker` chart value
 `global.workspaceNamespacePrefix` (`loco-ws-` by default) followed by the environment ID. It holds
-that environment's apps and carries the workspace ID label `loco.io/workspace-id`.
+that environment's apps and carries the workspace ID label `loco.io/workspace-id` and the
+environment ID label `loco.io/environment-id`.
 
-- Apps in the namespaces of one workspace's environments can reach each other on any port.
+- Apps in one environment's namespace can reach each other on any port. Apps in other
+  environments, including other environments of the same workspace, cannot.
 - Nothing else can reach an app, except the Envoy Gateway proxies on the app's container
   port when the app has a route.
 - Apps can reach DNS, the telemetry collector's OTLP ports, and public addresses. They
-  cannot reach other workspaces, platform namespaces, private address ranges, or cloud
+  cannot reach other environments, platform namespaces, private address ranges, or cloud
   metadata.
-- Cross-workspace traffic is never allowed and has no configuration option.
+- Cross-environment traffic, and so cross-workspace traffic, is never allowed and has no
+  configuration option.
 
 ---
 
@@ -40,14 +43,14 @@ that environment's apps and carries the workspace ID label `loco.io/workspace-id
 
 | Source | Port | Reason |
 |---|---|---|
-| pods in the workspace's environment namespaces | any | apps of one workspace talking to each other |
+| pods in the environment's namespace | any | apps of one environment talking to each other |
 | Envoy Gateway proxies in `loco-system` | the app's container port, routed apps only | HTTP traffic forwarding |
 
 ### Egress from an environment namespace
 
 | Destination | Port | Reason |
 |---|---|---|
-| pods in the workspace's environment namespaces | any | apps of one workspace talking to each other |
+| pods in the environment's namespace | any | apps of one environment talking to each other |
 | `kube-system` kube-dns pods | 53 UDP + TCP | DNS resolution |
 | `workload-collector` in the observability namespace | 4317, 4318 TCP (`workloadCollector.ports` in the `loco-worker` chart) | traces and metrics |
 | `0.0.0.0/0` and `::/0`, except reserved ranges and the cluster's own ranges (below) | any | external APIs |
@@ -89,22 +92,25 @@ policy is applied on every reconcile, so removing an entry revokes it.
 The controller owns the namespace and creates the policies with server-side apply under
 its field owner, before any workload.
 
-### Workspace policies
+### Environment policies
 
 Fixed names, identical for every app in the namespace, so the apps sharing it apply the
 same object and never overwrite each other. They go away with the namespace, which the agent
-deletes when the workspace is deleted.
+deletes when the environment or its workspace is deleted.
 
 | Policy | Effect |
 |---|---|
 | `default-deny` | all pods, ingress and egress, no rules |
-| `allow-workspace` | all pods, ingress from and egress to every pod in namespaces labelled with the workspace's ID, managed by the controller and marked as Loco app namespaces |
+| `allow-environment` | all pods, ingress from and egress to every pod in namespaces labelled with the environment's ID, managed by the controller and marked as Loco app namespaces |
 | `allow-dns-egress` | egress to kube-dns on 53 UDP and TCP |
 | `allow-telemetry-egress` | egress to `workload-collector` on 4317 and 4318 |
 | `allow-internet-egress` | egress to public addresses, excluding the ranges above |
 
-The `allow-workspace` peer selects namespaces by the workspace ID label that the controller
-sets on each environment namespace, so it cannot open traffic to another workspace.
+The `allow-environment` peer selects namespaces by the environment ID label that the controller
+sets on each environment namespace, so it cannot open traffic to another environment, including
+another environment of the same workspace. Namespaces created before this policy carry
+`allow-workspace`, which admitted every environment of the workspace; the controller deletes it
+when it reconciles the namespace's policies.
 
 ### Per-app gateway policy
 
@@ -124,7 +130,7 @@ ServiceAccount mounts an API token.
 
 ## Out of scope
 
-- Per-app isolation inside a workspace. If needed, an app could opt out of `allow-workspace`
+- Per-app isolation inside an environment. If needed, an app could opt out of `allow-environment`
   with its own deny policy.
 - L7 / HTTP-level policies.
 - Egress to `loco-system` from app pods: apps call the API through its public domain.
