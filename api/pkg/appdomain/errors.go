@@ -23,6 +23,10 @@ var (
 		connect.CodeInvalidArgument,
 		"the label s3 is reserved for the app domain's S3 endpoint",
 	)
+	ErrPreviewLabel = rpcerr.NewCoded(
+		connect.CodeInvalidArgument,
+		"labels ending in -pr- and a number are reserved for preview environments",
+	)
 	ErrInvalidLabel = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
 		"domain label must be an RFC 1123 DNS label: lowercase letters, digits and hyphens, "+
