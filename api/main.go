@@ -530,8 +530,10 @@ func newDeps(
 	buildsEnabled := sourceBucket != nil && ac.RegistryHost != ""
 	webhookConfigured := ac.GitHub != nil && ac.GitHub.WebhookSecret != ""
 	pushDeploys := buildsEnabled && webhookConfigured
+	pullRequestPreviews := service.NewPullRequestPreviewWorker(pool, queries, gitHubApp)
 	if pushDeploys {
 		river.AddWorker(workers, service.NewGitHubPushWorker(pool, buildConfig, ac.CountLimits, deployment))
+		river.AddWorker(workers, pullRequestPreviews)
 	}
 	river.AddWorker(workers, webhooks.NewWorker(
 		queries, secretKeyProvider, ac.Webhooks, workspaceWebhookClient, installWebhookClient,
@@ -556,6 +558,23 @@ func newDeps(
 	}
 	placer := service.NewBucketPlacer(queries, ac.ServiceDefaults, clusterSilentAfter, ac.CountLimits, buckets)
 	secrets := service.NewSecretServer(pool, queries, secretKeyProvider, ac.SecretLimits, ac.CountLimits)
+	plan := service.NewPlanServer(
+		pool,
+		queries,
+		imageResolver,
+		ac.RegistryHost,
+		ac.ServiceDefaults,
+		ac.SecretLimits,
+		clusterSilentAfter,
+		ac.CountLimits,
+		purges,
+		gitHubApp,
+		buildConfig,
+		builds.Jobs,
+		placer,
+	)
+	preview := service.NewPreviewServer(pool, queries, ac.CountLimits, secrets)
+	pullRequestPreviews.Previews, pullRequestPreviews.Plans, pullRequestPreviews.Purges = preview, plan, purges
 	return &deps{
 		jobs:               jobs,
 		machine:            machine,
@@ -628,25 +647,11 @@ func newDeps(
 			ac.Ingest.TokenLifetime,
 			ac.CountLimits,
 		),
-		registry: registryServiceHandler,
-		plan: service.NewPlanServer(
-			pool,
-			queries,
-			imageResolver,
-			ac.RegistryHost,
-			ac.ServiceDefaults,
-			ac.SecretLimits,
-			clusterSilentAfter,
-			ac.CountLimits,
-			purges,
-			gitHubApp,
-			buildConfig,
-			builds.Jobs,
-			placer,
-		),
+		registry:      registryServiceHandler,
+		plan:          plan,
 		environment:   service.NewEnvironmentServer(pool, queries, ac.CountLimits, purges),
 		secret:        secrets,
-		preview:       service.NewPreviewServer(pool, queries, ac.CountLimits, secrets),
+		preview:       preview,
 		observability: service.NewObservabilityServer(clickhouse, authorizer, queries, ac.Observability),
 		github:        service.NewGitHubServer(pool, queries, gitHubApp),
 		gitHubWebhook: gitHubWebhook,

@@ -155,9 +155,9 @@ func TestCreateRegistersTheAppAndWritesItsCredentials(t *testing.T) {
 				CallbackURLs:  []string{"https://app.example.com/github/setup"},
 				SetupURL:      "https://app.example.com/github/setup",
 				Public:        true,
-				DefaultEvents: []string{"push"},
+				DefaultEvents: []string{"push", "pull_request"},
 				DefaultPermissions: map[string]string{
-					"contents": accessRead, "metadata": accessRead, "members": accessRead,
+					"contents": accessRead, "metadata": accessRead, "members": accessRead, "pull_requests": accessRead,
 				},
 			}
 			want.HookAttributes.URL = "https://api.example.com/github/webhook"

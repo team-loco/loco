@@ -42,13 +42,9 @@ func TestGitHubDeploy(t *testing.T) {
 	owner := "e2e-" + platform.RandomHex(4)
 	sha := platform.RandomHex(20)
 	pushed := platform.RandomHex(20)
-	installationID, err := strconv.ParseInt("1"+platform.RandomHex(6), 16, 64)
-	if err != nil {
-		t.Fatal(err)
-	}
 	source := t.TempDir()
 	p.CopyFixture(t, "railpack-app", filepath.Join(source, "app"))
-	p.GitHub.AddInstallation(installationID, owner, &githubtest.Repo{
+	installationID, login := connectGitHub(t, w, owner, &githubtest.Repo{
 		FullName: owner + "/web", DefaultBranch: mainBranch,
 		Branches: map[string]githubtest.Commit{mainBranch: {SHA: sha, Message: "e2e repository commit"}},
 		Archives: map[string][]byte{
@@ -56,23 +52,6 @@ func TestGitHubDeploy(t *testing.T) {
 			pushed: commitArchive(t, source, owner+"-web-"+pushed[:7]),
 		},
 	})
-	code, login := platform.RandomHex(8), owner+"-admin"
-	p.GitHub.AddCode(code, login)
-	p.GitHub.SetRole(owner, login, "admin")
-
-	started, err := p.User.GitHub.StartInstallation(t.Context(), &githubv1.StartInstallationRequest{OrgId: w.OrgID})
-	if err != nil {
-		t.Fatalf("start installation: %v", err)
-	}
-	installURL, err := url.Parse(started.GetInstallUrl())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = p.User.GitHub.CompleteInstallation(t.Context(), &githubv1.CompleteInstallationRequest{
-		State: installURL.Query().Get("state"), InstallationId: installationID, Code: code,
-	}); err != nil {
-		t.Fatalf("complete installation: %v", err)
-	}
 
 	empty := t.TempDir()
 	out := w.MustLoco(t, empty, "deploy", "--repo", "https://github.com/"+owner+"/web", "--root", "app",
@@ -135,6 +114,36 @@ services:
 			return fmt.Errorf("no running push deployment of %s in %v", pushed[:7], listed.GetDeployments())
 		})
 	}
+}
+
+// connectGitHub installs the GitHub App on the account owner of the fake GitHub, with access to
+// repo, and connects the installation to the workspace's organization as an admin of the account.
+// It returns the installation's ID and the admin's login.
+func connectGitHub(t *testing.T, w *platform.Workspace, owner string, repo *githubtest.Repo) (int64, string) {
+	t.Helper()
+	installationID, err := strconv.ParseInt("1"+platform.RandomHex(6), 16, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.GitHub.AddInstallation(installationID, owner, repo)
+	code, login := platform.RandomHex(8), owner+"-admin"
+	p.GitHub.AddCode(code, login)
+	p.GitHub.SetRole(owner, login, "admin")
+
+	started, err := p.User.GitHub.StartInstallation(t.Context(), &githubv1.StartInstallationRequest{OrgId: w.OrgID})
+	if err != nil {
+		t.Fatalf("start installation: %v", err)
+	}
+	installURL, err := url.Parse(started.GetInstallUrl())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = p.User.GitHub.CompleteInstallation(t.Context(), &githubv1.CompleteInstallationRequest{
+		State: installURL.Query().Get("state"), InstallationId: installationID, Code: code,
+	}); err != nil {
+		t.Fatalf("complete installation: %v", err)
+	}
+	return installationID, login
 }
 
 // commitArchive packs dir as a repository host serves a commit: a gzipped tarball of every file

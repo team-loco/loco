@@ -2,7 +2,7 @@
 title: "Preview environments"
 ---
 
-A preview environment runs one branch of an application next to the environment it copies, so a change can be tried at its own URL before it merges. Previews are isolated from every other environment like any environment is, and Loco deletes each one when it expires.
+A preview environment runs one branch of an application next to the environment it copies, so a change can be tried at its own URL before it merges. Previews are made from the CLI, or for each pull request of a GitHub repository. Previews are isolated from every other environment like any environment is, and Loco deletes each one when it expires.
 
 ## Configure previews
 
@@ -55,6 +55,16 @@ loco preview delete ref-1a2b3c --yes
 ```
 
 `list` shows each preview with its ref, base and expiry. `extend` moves an expiry later. `delete` removes a preview now, with its deployments, domains, secrets and bucket objects; `--env ref-1a2b3c` also targets a preview from other commands.
+
+## Pull requests
+
+With the GitHub App's webhook set up for push-to-deploy and its **Pull requests** permission and event ([API environment](../reference/api-environment.md#push-to-deploy)), each open pull request gets a preview `pr-<number>`. It is made in every workspace whose `base` environment builds a service or job from the pull request's repository through the installation. It deploys the `loco.yaml` at the repository's root at the pull request's head:
+
+- A service or job that builds from the pull request's repository builds the pull request's branch; any other builds the branch its file names. Pushes to the pull request's branch rebuild and redeploy the preview, and push-to-deploy leaves its sources alone.
+- The `previews` block comes from the `loco.yaml` of the branch the pull request merges into, so a pull request cannot change which environment it copies or which secrets it gets. Without a `loco.yaml` or a `previews` block there, the pull request has no preview.
+- Closing the pull request, merging it or turning it back into a draft deletes the preview. Reopening it or marking it ready makes it again.
+
+Pull requests from forks and drafts get no preview: a fork's author could otherwise run their code with the copied secrets. A preview the API refuses, such as one past the workspace's preview limit or with a file whose plan has errors, is logged and tried again at the pull request's next event. The audit records of a pull request's preview name the system acting for the pull request's author.
 
 ## Limits and expiry
 

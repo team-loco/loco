@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rsa"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -38,9 +39,12 @@ const (
 
 	permissionMetadata = "metadata"
 	permissionContents = "contents"
-	accessRead         = "read"
-	roleAdmin          = "admin"
-	stateActive        = "active"
+	// permissionPullRequests reads pull requests; GitHub sends pull_request events only to an app
+	// that has it.
+	permissionPullRequests = "pull_requests"
+	accessRead             = "read"
+	roleAdmin              = "admin"
+	stateActive            = "active"
 )
 
 var (
@@ -51,6 +55,9 @@ var (
 	ErrInvalidRepository = errors.New("name a repository as OWNER/REPO or a github.com URL")
 
 	errTooManyRedirects = errors.New("GitHub redirected the download too many times")
+	// errFileEncoding means GitHub sent a file's content in an encoding other than base64, as it
+	// does for a file over 1 MB.
+	errFileEncoding = errors.New("GitHub sent the file in an unexpected encoding")
 
 	ownerPattern = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`)
 	namePattern  = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
@@ -252,6 +259,86 @@ func (a *App) Branch(ctx context.Context, installationID int64, fullName, branch
 		return Commit{}, err
 	}
 	return Commit{SHA: body.Commit.SHA, Message: body.Commit.Commit.Message}, nil
+}
+
+// PullRequest is the state of a pull request that its preview follows.
+type PullRequest struct {
+	Number int32  `json:"number"`
+	State  string `json:"state"`
+	Draft  bool   `json:"draft"`
+	Head   struct {
+		Ref  string `json:"ref"`
+		SHA  string `json:"sha"`
+		Repo *struct {
+			ID int64 `json:"id"`
+		} `json:"repo"`
+	} `json:"head"`
+	Base struct {
+		Ref  string `json:"ref"`
+		Repo struct {
+			ID int64 `json:"id"`
+		} `json:"repo"`
+	} `json:"base"`
+	User struct {
+		Login string `json:"login"`
+	} `json:"user"`
+}
+
+// Fork reports whether the pull request's head is in another repository, or in one GitHub has
+// since deleted.
+func (p PullRequest) Fork() bool {
+	return p.Head.Repo == nil || p.Head.Repo.ID != p.Base.Repo.ID
+}
+
+// Open reports whether the pull request is open.
+func (p PullRequest) Open() bool {
+	return p.State == "open"
+}
+
+// PullRequest returns the pull request NUMBER of the repository OWNER/REPO, as it is now.
+func (a *App) PullRequest(
+	ctx context.Context, installationID int64, fullName string, number int32,
+) (PullRequest, error) {
+	token, err := a.installationToken(ctx, installationID, fullName, permissionPullRequests)
+	if err != nil {
+		return PullRequest{}, err
+	}
+	var pr PullRequest
+	if err = a.get(ctx, token, fmt.Sprintf("/repos/%s/pulls/%d", fullName, number), &pr); err != nil {
+		return PullRequest{}, err
+	}
+	return pr, nil
+}
+
+// File returns the content of the file at path in the repository at ref. A missing file fails
+// with a 404 Error.
+func (a *App) File(ctx context.Context, installationID int64, fullName, path, ref string) ([]byte, error) {
+	token, err := a.installationToken(ctx, installationID, fullName, permissionContents)
+	if err != nil {
+		return nil, err
+	}
+	var body struct {
+		Content  string `json:"content"`
+		Encoding string `json:"encoding"`
+	}
+	query := "/repos/" + fullName + "/contents/" + escapePath(path) + "?ref=" + url.QueryEscape(ref)
+	if err = a.get(ctx, token, query, &body); err != nil {
+		return nil, err
+	}
+	if body.Encoding != "base64" {
+		return nil, fmt.Errorf("%w: %q", errFileEncoding, body.Encoding)
+	}
+	content, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(body.Content, "\n", ""))
+	if err != nil {
+		return nil, fmt.Errorf("decode %s: %w", path, err)
+	}
+	return content, nil
+}
+
+// NotFound reports whether err is GitHub answering that what was asked for does not exist.
+func NotFound(err error) bool {
+	githubErr, ok := errors.AsType[*Error](err)
+	return ok && githubErr.Status == http.StatusNotFound
 }
 
 // Archive opens the gzipped tarball of the commit, following GitHub's redirect to its download

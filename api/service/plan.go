@@ -218,6 +218,11 @@ func (s *PlanServer) loadPlan(
 	targets := regionClusters(clusters)
 	if isPreview(env) {
 		previewDomains(services, env.Slug, appdomain.Served(targets))
+		preview, previewErr := s.queries.GetPreview(ctx, env.ID)
+		if previewErr != nil {
+			return nil, fmt.Errorf("get preview: %w", previewErr)
+		}
+		previewBranches(services, jobs, preview)
 	}
 
 	sources, err := s.resolveSources(ctx, env.WorkspaceID, services, jobs)
@@ -310,6 +315,36 @@ func previewDomains(services map[string]locofile.Service, preview string, appDom
 		}
 		service.Domains = domains
 		services[name] = service
+	}
+}
+
+// previewBranches builds each service and job of a pull request's preview that builds from the
+// pull request's repository from the pull request's branch, and turns its push deploys off: the
+// preview follows the pull request's events instead. A preview from the CLI has no repository and
+// builds the branches the file names.
+func previewBranches(
+	services map[string]locofile.Service,
+	jobs map[string]locofile.Job,
+	preview genDb.PreviewEnvironment,
+) {
+	if preview.Repository == "" {
+		return
+	}
+	fromPullRequest := func(repo string) bool {
+		owner, name, err := githubapp.ParseRepository(repo)
+		return err == nil && strings.EqualFold(owner+"/"+name, preview.Repository)
+	}
+	for name, service := range services {
+		if fromPullRequest(service.Repo) {
+			service.Branch, service.AutoDeploy = preview.GitRef, new(false)
+			services[name] = service
+		}
+	}
+	for name, job := range jobs {
+		if fromPullRequest(job.Repo) {
+			job.Branch, job.AutoDeploy = preview.GitRef, new(false)
+			jobs[name] = job
+		}
 	}
 }
 

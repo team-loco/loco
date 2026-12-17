@@ -35,3 +35,21 @@ ORDER BY p.expires_at, p.environment_id;
 
 -- name: GetEnvironmentBySlug :one
 SELECT * FROM environments WHERE workspace_id = $1 AND slug = $2;
+
+-- name: ListPullRequestPreviews :many
+-- The previews of the pull request, in every workspace.
+SELECT environment_id FROM preview_environments
+WHERE lower(repository) = lower(sqlc.arg(repository)) AND pull_request = sqlc.arg(pull_request)::int
+ORDER BY environment_id;
+
+-- name: ListPreviewWorkspaces :many
+-- The workspaces whose environment base builds a service or job from the repository through the
+-- installation: those a pull request of the repository makes a preview in.
+SELECT DISTINCT e.workspace_id
+FROM github_sources s
+JOIN environments e ON e.id = s.environment_id
+WHERE s.installation_id = sqlc.arg(installation_id)
+  AND lower(s.repository) = lower(sqlc.arg(repository))
+  AND e.kind = 'standard'
+  AND e.slug = sqlc.arg(base)
+ORDER BY e.workspace_id;

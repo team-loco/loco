@@ -42,9 +42,12 @@ const (
 )
 
 // The permissions api/pkg/githubapp uses: metadata lists repositories, contents reads branches,
-// commits and archives and carries push events, and members reads the role of the user who connects
-// an organization's installation.
-var permissions = map[string]string{"contents": accessRead, "metadata": accessRead, "members": accessRead}
+// commits, files and archives and carries push events, members reads the role of the user who
+// connects an organization's installation, and pull_requests reads pull requests and carries their
+// events.
+var permissions = map[string]string{
+	"contents": accessRead, "metadata": accessRead, "members": accessRead, "pull_requests": accessRead,
+}
 
 var (
 	errTimedOut = errors.New("timed out waiting for GitHub to create the app")
@@ -232,7 +235,7 @@ func newManifest(opts options, redirect string) manifest {
 		CallbackURLs:       []string{setup},
 		SetupURL:           setup,
 		Public:             opts.Public,
-		DefaultEvents:      []string{"push"},
+		DefaultEvents:      []string{"push", "pull_request"},
 		DefaultPermissions: permissions,
 	}
 	m.HookAttributes.URL = opts.API + "/github/webhook"

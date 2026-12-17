@@ -162,6 +162,77 @@ func (q *Queries) InsertPreview(ctx context.Context, arg InsertPreviewParams) (P
 	return i, err
 }
 
+const listPreviewWorkspaces = `-- name: ListPreviewWorkspaces :many
+SELECT DISTINCT e.workspace_id
+FROM github_sources s
+JOIN environments e ON e.id = s.environment_id
+WHERE s.installation_id = $1
+  AND lower(s.repository) = lower($2)
+  AND e.kind = 'standard'
+  AND e.slug = $3
+ORDER BY e.workspace_id
+`
+
+type ListPreviewWorkspacesParams struct {
+	InstallationID int64  `json:"installationId"`
+	Repository     string `json:"repository"`
+	Base           string `json:"base"`
+}
+
+// The workspaces whose environment base builds a service or job from the repository through the
+// installation: those a pull request of the repository makes a preview in.
+func (q *Queries) ListPreviewWorkspaces(ctx context.Context, arg ListPreviewWorkspacesParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listPreviewWorkspaces, arg.InstallationID, arg.Repository, arg.Base)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var workspace_id uuid.UUID
+		if err := rows.Scan(&workspace_id); err != nil {
+			return nil, err
+		}
+		items = append(items, workspace_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPullRequestPreviews = `-- name: ListPullRequestPreviews :many
+SELECT environment_id FROM preview_environments
+WHERE lower(repository) = lower($1) AND pull_request = $2::int
+ORDER BY environment_id
+`
+
+type ListPullRequestPreviewsParams struct {
+	Repository  string `json:"repository"`
+	PullRequest int32  `json:"pullRequest"`
+}
+
+// The previews of the pull request, in every workspace.
+func (q *Queries) ListPullRequestPreviews(ctx context.Context, arg ListPullRequestPreviewsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listPullRequestPreviews, arg.Repository, arg.PullRequest)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var environment_id uuid.UUID
+		if err := rows.Scan(&environment_id); err != nil {
+			return nil, err
+		}
+		items = append(items, environment_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkspacePreviews = `-- name: ListWorkspacePreviews :many
 SELECT p.environment_id, p.workspace_id, p.base_environment_id, p.repository, p.git_ref, p.head_sha, p.pull_request, p.status, p.expires_at, p.created_at, p.updated_at, e.slug, base.slug AS base_slug
 FROM preview_environments p
