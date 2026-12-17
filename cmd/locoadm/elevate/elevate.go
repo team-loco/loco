@@ -41,8 +41,9 @@ func Command() *cobra.Command {
 		},
 	}
 	command.Flags().String("host", "", "API host URL")
-	command.Flags().StringVar(&reason, "reason", "", "Why you need organizations' data; each organization's audit log records it")
-	command.Flags().DurationVar(&duration, "for", 0, "How long the elevation lasts, at most 8h (default 1h)")
+	command.Flags().
+		StringVar(&reason, "reason", "", "Why you need organizations' data; each organization's audit log records it")
+	command.Flags().DurationVar(&duration, "for", 0, "How long the elevation lasts, from 1m to 8h (default 1h)")
 	if err := command.MarkFlagRequired("reason"); err != nil {
 		panic(err)
 	}
@@ -85,7 +86,10 @@ func endCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if _, err = login.Clients.SystemRole.EndSystemElevation(cmd.Context(), &adminv1.EndSystemElevationRequest{}); err != nil {
+			if _, err = login.Clients.SystemRole.EndSystemElevation(
+				cmd.Context(),
+				&adminv1.EndSystemElevationRequest{},
+			); err != nil {
 				return fmt.Errorf("unable to end your elevation: %w", err)
 			}
 			_, err = fmt.Fprintln(cmd.OutOrStdout(), "Elevation ended")

@@ -642,10 +642,10 @@ func (x *GetSystemElevationResponse) GetElevation() *SystemElevation {
 
 type StartSystemElevationRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// duration defaults to one hour; at most eight hours.
+	// duration defaults to one hour; at least one minute and at most eight hours.
 	Duration *durationpb.Duration `protobuf:"bytes,1,opt,name=duration,proto3" json:"duration,omitempty"`
 	// reason says why the caller needs to reach organizations' data; each organization's audit
-	// record of the access carries it.
+	// record of the access carries it. It needs a character other than whitespace.
 	Reason        string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -848,11 +848,11 @@ const file_loco_admin_v1_admin_proto_rawDesc = "" +
 	"\aends_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x06endsAt\"\x1b\n" +
 	"\x19GetSystemElevationRequest\"Z\n" +
 	"\x1aGetSystemElevationResponse\x12<\n" +
-	"\televation\x18\x01 \x01(\v2\x1e.loco.admin.v1.SystemElevationR\televation\"\x88\x01\n" +
-	"\x1bStartSystemElevationRequest\x12E\n" +
-	"\bduration\x18\x01 \x01(\v2\x19.google.protobuf.DurationB\x0e\xbaH\v\xaa\x01\b\"\x04\b\x80\xe1\x01*\x00R\bduration\x12\"\n" +
-	"\x06reason\x18\x02 \x01(\tB\n" +
-	"\xbaH\ar\x05\x10\x01\x18\xf4\x03R\x06reason\"\\\n" +
+	"\televation\x18\x01 \x01(\v2\x1e.loco.admin.v1.SystemElevationR\televation\"\x8c\x01\n" +
+	"\x1bStartSystemElevationRequest\x12G\n" +
+	"\bduration\x18\x01 \x01(\v2\x19.google.protobuf.DurationB\x10\xbaH\r\xaa\x01\n" +
+	"\"\x04\b\x80\xe1\x012\x02\b<R\bduration\x12$\n" +
+	"\x06reason\x18\x02 \x01(\tB\f\xbaH\tr\a\x18\xf4\x032\x02\\SR\x06reason\"\\\n" +
 	"\x1cStartSystemElevationResponse\x12<\n" +
 	"\televation\x18\x01 \x01(\v2\x1e.loco.admin.v1.SystemElevationR\televation\"\x1b\n" +
 	"\x19EndSystemElevationRequest\"\x1c\n" +

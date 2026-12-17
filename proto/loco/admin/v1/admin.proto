@@ -101,15 +101,15 @@ message GetSystemElevationResponse {
 }
 
 message StartSystemElevationRequest {
-  // duration defaults to one hour; at most eight hours.
+  // duration defaults to one hour; at least one minute and at most eight hours.
   google.protobuf.Duration duration = 1 [(buf.validate.field).duration = {
-    gt: {seconds: 0}
+    gte: {seconds: 60}
     lte: {seconds: 28800}
   }];
   // reason says why the caller needs to reach organizations' data; each organization's audit
-  // record of the access carries it.
+  // record of the access carries it. It needs a character other than whitespace.
   string reason = 2 [(buf.validate.field).string = {
-    min_len: 1
+    pattern: "\\S"
     max_len: 500
   }];
 }

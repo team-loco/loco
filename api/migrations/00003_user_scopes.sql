@@ -62,13 +62,13 @@ CREATE INDEX system_elevations_user_ends_idx ON system_elevations (user_id, ends
 
 -- The organizations an elevation reached. Its first reach into an organization writes that
 -- organization's org.operator_accessed audit record; later reaches find the row and write nothing.
+-- org_id has no foreign key: a reach is recorded in its own transaction while the request may hold
+-- the organization's row lock, which the key's share lock would wait on.
 CREATE TABLE system_elevation_reaches (
     elevation_id UUID NOT NULL REFERENCES system_elevations(id) ON DELETE CASCADE,
-    org_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    org_id UUID NOT NULL,
     PRIMARY KEY (elevation_id, org_id)
 );
-
-CREATE INDEX system_elevation_reaches_org_idx ON system_elevation_reaches (org_id);
 
 -- session tokens: ephemeral, unlogged, scopes always resolved live from user_scopes
 -- token format: loco_s_<base64url(32 random bytes)>  access token
