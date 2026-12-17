@@ -13,8 +13,8 @@ import (
 
 	"github.com/team-loco/loco/api/alerts"
 	"github.com/team-loco/loco/api/audit"
-	"github.com/team-loco/loco/api/dnsrecords"
 	"github.com/team-loco/loco/api/bucketstorage"
+	"github.com/team-loco/loco/api/dnsrecords"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
@@ -206,6 +206,7 @@ func (storeMetricsArgs) Kind() string { return "store_metrics" }
 type dnsRecordsArgs struct{}
 
 func (dnsRecordsArgs) Kind() string { return "dns_records" }
+
 type bucketStorageArgs struct{}
 
 func (bucketStorageArgs) Kind() string { return "bucket_storage" }
