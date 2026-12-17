@@ -443,7 +443,7 @@ func ValidateState(name string, desired State, clusters []appdomain.Cluster) []E
 	var targets []appdomain.Cluster
 	for _, region := range slices.Sorted(maps.Keys(desired.Regions)) {
 		if err := validateRegion(region, desired.Regions[region], clusters); err != nil {
-			errs = append(errs, Error{Service: name, Path: pathRegions + "." + region, Err: err})
+			errs = append(errs, Error{Service: name, Path: PathRegions + "." + region, Err: err})
 		}
 		for _, cluster := range clusters {
 			if cluster.Region == region {

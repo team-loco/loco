@@ -29,6 +29,7 @@ import {
 	type ApiFieldError,
 	type NewResourceForm,
 } from "@/lib/new-resource";
+import { resourceConfiguration } from "@/lib/resource-regions";
 
 export interface DeployError {
 	message: string;
@@ -45,6 +46,11 @@ function sizing(form: NewResourceForm, defaults: DefaultServiceConfig) {
 }
 
 type Sizing = ReturnType<typeof sizing>;
+
+/** The region targets a service is created or retried with: each chosen region on, at the form's size. */
+function regionTargets(form: NewResourceForm, replicas: Sizing["replicas"]) {
+	return Object.fromEntries(form.regions.map((r) => [r, { enabled: true, ...replicas }]));
+}
 
 function resourceRequest(
 	workspaceId: string,
@@ -72,7 +78,7 @@ function resourceRequest(
 				case: "service" as const,
 				value: {
 					routing: { port },
-					regions: Object.fromEntries(form.regions.map((r) => [r, { enabled: true, ...replicas }])),
+					regions: regionTargets(form, replicas),
 					...health,
 				},
 			},
@@ -106,6 +112,10 @@ function deploymentRequest(
 			},
 		},
 	};
+}
+
+function sameRegions(saved: string[] | undefined, chosen: string[]): boolean {
+	return saved?.length === chosen.length && saved.every((r) => chosen.includes(r));
 }
 
 const RESUMED_TEXT = "An earlier attempt created this service. Deploy again to finish it.";
@@ -225,6 +235,21 @@ export function useServiceDeploy(
 				});
 				if (build === undefined) throw new Error("The API returned no build");
 				done.buildId = build.id;
+				record();
+			}
+			if (!sameRegions(done.regions, form.regions)) {
+				step = "save the regions";
+				const resources = createClient(ResourceService, transport);
+				const { resource } = await resources.getResource({ key: { case: "resourceId", value: resourceId } });
+				const configuration = resource === undefined ? undefined : resourceConfiguration(resource, env.id);
+				if (configuration === undefined) throw new Error("The API returned no configuration for the service");
+				await resources.updateResource({
+					resourceId,
+					environmentId: env.id,
+					regions: { targets: regionTargets(form, size.replicas) },
+					revision: configuration.revision,
+				});
+				done.regions = form.regions;
 				record();
 			}
 			step = "create the deployment";

@@ -10,7 +10,16 @@ import { page } from "vitest/browser";
 
 import type { DraftEdits, ServiceDraft } from "@/lib/drafts";
 import { EMPTY_SOURCE } from "@/lib/github-source";
-import { draft as makeDraft, key, REGION, renderService, serviceFixture } from "../scaling/service-fixture";
+import {
+	DOMAIN,
+	draft as makeDraft,
+	EAST,
+	env,
+	key,
+	REGION,
+	renderService,
+	serviceFixture,
+} from "../scaling/service-fixture";
 import { githubBuild } from "./github-fixture";
 
 const field = (name: string) => page.getByRole("textbox", { name, exact: true });
@@ -281,7 +290,7 @@ test("while a retry is in flight the button keeps reading Retry deployment", asy
 
 test("a draft that saved what an earlier attempt finished carries on after a reload", async () => {
 	const draft = repositoryDraft({ source: CHOSEN });
-	draft.progress = { resourceId: "res-1", sourceSaved: true, buildId: "build-1" };
+	draft.progress = { resourceId: "res-1", sourceSaved: true, buildId: "build-1", regions: [REGION] };
 	const { api } = await renderService(fixture(), draft);
 	await expect
 		.element(page.getByText("An earlier attempt created this service. Deploy again to finish it."))
@@ -357,7 +366,7 @@ test("each step of a repository deploy is kept as soon as it is done", async () 
 
 test("a draft reloaded right after its service was created saves the source next", async () => {
 	const draft = repositoryDraft({ source: CHOSEN });
-	draft.progress = { resourceId: "res-1", sourceSaved: false, buildId: undefined };
+	draft.progress = { resourceId: "res-1", sourceSaved: false, buildId: undefined, regions: [REGION] };
 	const { api } = await renderService(fixture(), draft);
 	await page.getByRole("button", { name: "Retry deployment", exact: true }).click();
 	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
@@ -501,4 +510,81 @@ test("a repository that cannot be saved opens so it can be changed", async () =>
 	await deploy().click();
 	await expect.element(page.getByRole("alert")).toMatchTextContent("Couldn't save the repository");
 	await expect.element(page.getByRole("button", { name: "Branch", exact: true })).toBeVisible();
+});
+
+const regionCard = (region: string) => page.getByRole("button", { name: new RegExp(`^${region}`) });
+
+/** A repository service whose first deployment is held until the test fails it, and whose next one succeeds. */
+function failingFirstDeploy(service: ReturnType<typeof fixture>) {
+	const first = service.api.hold<{ deploymentId: string }>();
+	const calls: string[] = [];
+	let attempts = 0;
+	service.api.on(ResourceService, {
+		getResource: () => ({ resource: { id: "res-1", environments: [{ environmentId: env.id, revision: 3n }] } }),
+		updateResource: () => {
+			calls.push("updateResource");
+			return { resourceId: "res-1" };
+		},
+	});
+	service.api.on(DeploymentService, {
+		createDeployment: async () => {
+			calls.push("createDeployment");
+			attempts += 1;
+			return attempts === 1 ? await first.response : { deploymentId: "dep-created" };
+		},
+	});
+	const fail = () => {
+		first.fail(new ConnectError("no capacity", Code.ResourceExhausted));
+	};
+	return { calls, fail };
+}
+
+test("the regions lock only while an attempt runs, and a retry saves the ones chosen since before it deploys there", async () => {
+	const service = fixture();
+	const { calls, fail } = failingFirstDeploy(service);
+	const { api } = await renderService(service, repositoryDraft({ source: CHOSEN }));
+	await deploy().click();
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	expect(regionCard(EAST).element().closest("[inert]")).not.toBeNull();
+	fail();
+	await expect.element(retry()).toBeEnabled();
+	expect(regionCard(EAST).element().closest("[inert]")).toBeNull();
+	await regionCard(EAST).click();
+	await regionCard(REGION).click();
+	await expect.element(regionCard(REGION)).toHaveAttribute("aria-pressed", "false");
+	await retry().click();
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
+	expect(calls).toEqual(["createDeployment", "updateResource", "createDeployment"]);
+	const [update] = api.requests(ResourceService, "updateResource");
+	expect(Object.keys(update?.regions?.targets ?? {})).toEqual([EAST]);
+	expect(update?.regions?.targets[EAST]?.enabled).toBe(true);
+	expect(update?.revision).toBe(3n);
+	expect(api.requests(DeploymentService, "createDeployment")[1]?.regions).toEqual([EAST]);
+	expect(api.requests(ResourceService, "createResource")).toHaveLength(1);
+});
+
+test("a retry whose regions cannot serve the reserved address shows the refusal and deploys nothing", async () => {
+	const service = publicService();
+	const { fail } = failingFirstDeploy(service);
+	const refusal = `a cluster the service deploys to does not serve the domain: shop.${DOMAIN} is under ${DOMAIN}, which east (${EAST}) does not serve`;
+	service.api.on(ResourceService, {
+		updateResource: () => {
+			throw new ConnectError(refusal, Code.FailedPrecondition);
+		},
+	});
+	const { api } = await renderService(service, repositoryDraft({ isPublic: true, source: CHOSEN }));
+	await deploy().click();
+	fail();
+	await expect.element(retry()).toBeEnabled();
+	await regionCard(EAST).click();
+	await regionCard(REGION).click();
+	await expect.element(page.getByRole("button", { name: `App domain: ${DOMAIN}`, exact: true })).toBeVisible();
+	await retry().click();
+	await expect
+		.element(page.getByRole("alert"))
+		.toMatchTextContent(
+			`Loco couldn't save the regions: A cluster the service deploys to does not serve the domain: shop.${DOMAIN}`,
+		);
+	expect(api.requests(ResourceService, "updateResource")).toHaveLength(1);
+	expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
 });

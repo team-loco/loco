@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -15,6 +16,7 @@ import (
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/rpcerr"
 	"github.com/team-loco/loco/internal/workloadplatform"
 )
@@ -25,12 +27,12 @@ var (
 		connect.CodeFailedPrecondition,
 		"the resource changed since it was loaded",
 	)
-	errRegionTemplateMissing = rpcerr.NewCoded(
-		connect.CodeFailedPrecondition,
-		"deploy this resource before updating its regions",
-	)
 )
 
+// updateRegions saves a service's regions in the environment and validates them the same way
+// whether or not the service has deployed there. Once it has, the save also rolls the regions
+// out from what runs, or last deployed, in the environment; before that, the next deployment
+// reads the saved regions.
 func (s *ResourceServer) updateRegions(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -57,14 +59,11 @@ func (s *ResourceServer) updateRegions(
 	if res.Type != genDb.ResourceTypeService {
 		return nil, errOnlyServiceResources
 	}
-	latest, err := qtx.ListLatestResourceDeployments(ctx, res.ID)
+	env, err := qtx.GetEnvironmentByID(ctx, environmentID)
 	if err != nil {
-		return nil, fmt.Errorf("list resource deployments: %w", err)
+		return nil, fmt.Errorf("get environment: %w", err)
 	}
-	if len(latest) == 0 {
-		return nil, errRegionTemplateMissing
-	}
-	live, err := listLiveDeploymentsForResource(ctx, qtx, res.ID)
+	runtime, active, err := environmentRuntime(ctx, qtx, res.ID, env.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -76,51 +75,24 @@ func (s *ResourceServer) updateRegions(
 	if err != nil {
 		return nil, err
 	}
-	env, err := qtx.GetEnvironmentByID(ctx, environmentID)
-	if err != nil {
-		return nil, fmt.Errorf("get environment: %w", err)
-	}
-
-	index := slices.IndexFunc(latest, func(d genDb.Deployment) bool { return d.EnvironmentID == env.ID })
-	if index < 0 {
-		return nil, errRegionTemplateMissing
-	}
-	var active []liveDeployment
-	for _, deployment := range live {
-		if deployment.EnvironmentID == env.ID {
-			active = append(active, deployment)
-		}
-	}
-	// liveState reads the image, env and commit from its first deployment, which must be
-	// what runs now; with no region live, the newest deployment.
-	runtime := active
-	if len(runtime) == 0 {
-		placements, placementsErr := qtx.ListDeploymentPlacements(ctx, latest[index].ID)
-		if placementsErr != nil {
-			return nil, fmt.Errorf("list deployment placements: %w", placementsErr)
-		}
-		runtime = []liveDeployment{{
-			Deployment: latest[index],
-			ClusterID:  placements[0].ClusterID,
-			Region:     placements[0].Region,
-			Replicas:   placements[0].DesiredReplicas,
-		}}
-	}
-	template, templateErr := currentServiceSpec(runtime[0].Deployment, res.Type)
-	if templateErr != nil {
-		return nil, templateErr
-	}
 	defaults := s.defaults
-	defaults.TargetPlatform = workloadplatform.Platform(template.GetPlatform())
+	var template *deploymentv1.ServiceDeploymentSpec
+	if len(runtime) > 0 {
+		template, err = currentServiceSpec(runtime[0].Deployment, res.Type)
+		if err != nil {
+			return nil, err
+		}
+		defaults.TargetPlatform = workloadplatform.Platform(template.GetPlatform())
+	}
 	var envDomains []genDb.ResourceDomain
 	for _, domain := range domains {
 		if domain.EnvironmentID == env.ID {
 			envDomains = append(envDomains, domain)
 		}
 	}
-	state, stateErr := liveState(ctx, qtx, s.defaults, res, config, envDomains, runtime)
-	if stateErr != nil {
-		return nil, stateErr
+	state, err := liveState(ctx, qtx, s.defaults, res, config, envDomains, runtime)
+	if err != nil {
+		return nil, err
 	}
 	current := configplan.Service{
 		Name:           res.Slug,
@@ -136,26 +108,22 @@ func (s *ResourceServer) updateRegions(
 	if err != nil {
 		return nil, err
 	}
-	clusters, clusterErr := eligibleClusters(
-		ctx,
-		qtx,
-		s.clusterSilentAfter,
-		defaults.TargetPlatform,
-	)
-	if clusterErr != nil {
-		return nil, clusterErr
+	clusters, err := eligibleClusters(ctx, qtx, s.clusterSilentAfter, defaults.TargetPlatform)
+	if err != nil {
+		return nil, err
 	}
 	targets := regionClusters(clusters)
-	if errs := configplan.ValidateState(res.Slug, desired, targets); len(errs) > 0 {
-		return nil, applyRefused(errPlanHasErrors, &planv1.ApplyRefusal{Errors: planErrorsToProto(errs)})
+	errs := configplan.ValidateState(res.Slug, desired, targets)
+	if len(desired.Regions) == 0 {
+		noRegions := configplan.Error{Service: res.Slug, Path: configplan.PathRegions, Err: locofile.ErrNoRegions}
+		errs = append(errs, noRegions)
 	}
-	builds := map[string]*deploymentv1.BuildSource{}
-	if len(active) == 0 && desired.Image == "" {
-		builds[res.Slug] = template.GetBuild()
-	}
-	var commit *deploymentv1.SourceCommit
-	if sha := runtime[0].CommitSha; sha != nil {
-		commit = &deploymentv1.SourceCommit{Sha: *sha, Dirty: runtime[0].CommitDirty}
+	if len(errs) > 0 {
+		reasons := make([]error, 0, len(errs))
+		for _, planErr := range errs {
+			reasons = append(reasons, planErr.Err)
+		}
+		return nil, applyRefused(errors.Join(reasons...), &planv1.ApplyRefusal{Errors: planErrorsToProto(errs)})
 	}
 	a := newApplier(env, organizationID, counts, defaults, s.clusterSilentAfter)
 	a.live = liveEnvironment{
@@ -164,16 +132,68 @@ func (s *ResourceServer) updateRegions(
 		deployments:    map[uuid.UUID][]liveDeployment{res.ID: active},
 		domains:        map[uuid.UUID][]genDb.ResourceDomain{res.ID: envDomains},
 	}
-	a.resolved = map[string]varref.Resolved{res.Slug: storedResolution(runtime[0].Deployment)}
-	a.builds = builds
 	a.appDomains = appdomain.Served(targets)
-	a.commit = commit
 	a.regionTargets = req.GetRegions()
+	// Without a deployment in the environment there is nothing to roll out from.
+	a.provisioning = len(runtime) == 0
+	if !a.provisioning {
+		a.resolved = map[string]varref.Resolved{res.Slug: storedResolution(runtime[0].Deployment)}
+		a.builds = map[string]*deploymentv1.BuildSource{}
+		if len(active) == 0 && desired.Image == "" {
+			a.builds[res.Slug] = template.GetBuild()
+		}
+		if sha := runtime[0].CommitSha; sha != nil {
+			a.commit = &deploymentv1.SourceCommit{Sha: *sha, Dirty: runtime[0].CommitDirty}
+		}
+	}
 	op := configplan.Update(current, desired)
 	if applyErr := a.apply(ctx, qtx, op); applyErr != nil {
 		return nil, applyErr
 	}
 	return planChanges(op), nil
+}
+
+// environmentRuntime is what a region rollout copies in the environment: the deployments live
+// there, or with none live the newest deployment there in its first region. Both are empty when
+// the service never deployed in the environment; deployments in other environments do not count.
+func environmentRuntime(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	resourceID, environmentID uuid.UUID,
+) ([]liveDeployment, []liveDeployment, error) {
+	live, err := listLiveDeploymentsForResource(ctx, qtx, resourceID)
+	if err != nil {
+		return nil, nil, err
+	}
+	var active []liveDeployment
+	for _, deployment := range live {
+		if deployment.EnvironmentID == environmentID {
+			active = append(active, deployment)
+		}
+	}
+	// liveState reads the image, env and commit from its first deployment, which must be
+	// what runs now.
+	if len(active) > 0 {
+		return active, active, nil
+	}
+	latest, err := qtx.ListLatestResourceDeployments(ctx, resourceID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("list resource deployments: %w", err)
+	}
+	index := slices.IndexFunc(latest, func(d genDb.Deployment) bool { return d.EnvironmentID == environmentID })
+	if index < 0 {
+		return nil, nil, nil
+	}
+	placements, err := qtx.ListDeploymentPlacements(ctx, latest[index].ID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("list deployment placements: %w", err)
+	}
+	return []liveDeployment{{
+		Deployment: latest[index],
+		ClusterID:  placements[0].ClusterID,
+		Region:     placements[0].Region,
+		Replicas:   placements[0].DesiredReplicas,
+	}}, nil, nil
 }
 
 func (s *ResourceServer) desiredRegions(

@@ -711,7 +711,8 @@ function ServiceForm({
 		cpuTarget: size.cpuTarget,
 		isPublic: draftIsPublic(draft),
 		subdomain: edits.subdomain ?? slug,
-		appDomain: served.find((d) => d === edits.appDomain) ?? served[0] ?? "",
+		// The address an attempt reserved stays the service's whatever regions a retry picks.
+		appDomain: (created ? edits.appDomain : served.find((d) => d === edits.appDomain)) ?? served[0] ?? "",
 		port: edits.port ?? "",
 		vars: edits.vars ?? [],
 		health: edits.health ?? defaultHealth(defaults),
@@ -747,6 +748,7 @@ function ServiceForm({
 				if (errors.env !== null) setVarsOpen(true);
 				if (errors.command !== null) onCommandOpen(true);
 				if (blocker !== null || isPending || finished) return;
+				if (form.isPublic && edits.appDomain !== form.appDomain) set({ appDomain: form.appDomain });
 				void deploy(form, defaults).then(({ error, resourceId: createdResourceId }) => {
 					if (error === null && createdResourceId !== undefined) {
 						onDeployed(createdResourceId);
@@ -813,10 +815,8 @@ function ServiceForm({
 						</Field>
 					</div>
 				)}
-				<div
-					inert={created}
-					className="flex flex-col py-0! [&>*]:border-b [&>*]:border-line [&>*]:py-5 [&>*:last-child]:border-b-0"
-				>
+				{/* Regions stay editable between attempts; a retry saves them before it deploys. */}
+				<div inert={isPending}>
 					<DrawerSection title="Regions">
 						{regionNames.length === 0 ? (
 							<span className="text-[13px] text-fg3">No cluster serves {env.name} yet.</span>
@@ -849,7 +849,11 @@ function ServiceForm({
 							<span className="text-[12.5px] text-bad-fg">{errors.regions}</span>
 						)}
 					</DrawerSection>
-
+				</div>
+				<div
+					inert={created}
+					className="flex flex-col py-0! [&>*]:border-b [&>*]:border-line [&>*]:py-5 [&>*:last-child]:border-b-0"
+				>
 					<DrawerSection
 						title="Networking"
 						actions={
@@ -890,7 +894,7 @@ function ServiceForm({
 									<AppDomainInput
 										subdomain={form.subdomain}
 										appDomain={form.appDomain}
-										options={appDomains.filter((d) => served.includes(d.domain))}
+										options={appDomains.filter((d) => d.domain === form.appDomain || served.includes(d.domain))}
 										regions={regions}
 										check={check}
 										placeholder={name}

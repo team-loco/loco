@@ -21,7 +21,7 @@ export interface SourceProgress {
 	resourceId: string | undefined;
 	sourceSaved: boolean;
 	buildId: string | undefined;
-	/** The regions the service was created with; a retry keeps them whatever availability becomes. */
+	/** The regions saved for the service in the environment; a retry saves the chosen ones first when they differ. */
 	regions?: string[] | undefined;
 }
 
