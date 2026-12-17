@@ -10,7 +10,16 @@ import { page } from "vitest/browser";
 
 import type { DraftEdits, ServiceDraft } from "@/lib/drafts";
 import { EMPTY_SOURCE } from "@/lib/github-source";
-import { draft as makeDraft, key, REGION, renderService, serviceFixture } from "../scaling/service-fixture";
+import type { FakeApi, Held } from "../fixture";
+import {
+	draft as makeDraft,
+	DOMAIN,
+	EAST,
+	key,
+	REGION,
+	renderService,
+	serviceFixture,
+} from "../scaling/service-fixture";
 import { githubBuild } from "./github-fixture";
 
 const field = (name: string) => page.getByRole("textbox", { name, exact: true });
@@ -213,14 +222,9 @@ const CHOSEN = { installationId: "7", repository: "acme/web", branch: "main", fo
 /** A repository service whose address reads as taken once its resource exists. */
 function publicService() {
 	const service = fixture();
-	let created = false;
-	service.api.on(ResourceService, {
-		createResource: () => {
-			created = true;
-			return { resourceId: "res-1" };
-		},
+	service.api.on(DomainService, {
+		checkDomainAvailability: () => ({ isAvailable: service.state.resources.length === 0 }),
 	});
-	service.api.on(DomainService, { checkDomainAvailability: () => ({ isAvailable: !created }) });
 	return service;
 }
 
@@ -501,4 +505,141 @@ test("a repository that cannot be saved opens so it can be changed", async () =>
 	await deploy().click();
 	await expect.element(page.getByRole("alert")).toMatchTextContent("Couldn't save the repository");
 	await expect.element(page.getByRole("button", { name: "Branch", exact: true })).toBeVisible();
+});
+
+/** A service whose first deployment is refused because its region is full. */
+async function failedFirstDeploy(
+	draft = repositoryDraft({ source: CHOSEN }),
+	prepare: (service: ReturnType<typeof fixture>) => void = () => undefined,
+) {
+	const service = fixture();
+	prepare(service);
+	service.state.refuse = new ConnectError("region is full", Code.ResourceExhausted);
+	const rendered = await renderService(service, draft);
+	await deploy().click();
+	await expect.element(page.getByRole("alert")).toMatchTextContent("Region is full");
+	service.state.refuse = undefined;
+	return { ...rendered, service };
+}
+
+async function moveToEast() {
+	await page.getByRole("button", { name: `${EAST} degraded`, exact: true }).click();
+	await page.getByRole("button", { name: REGION, exact: true }).click();
+}
+
+const sentKeys = (api: FakeApi) =>
+	api.requests(DeploymentService, "createDeployment").map((request) => request.idempotencyKey);
+
+test("after a failed first deployment other regions can be picked and the retry deploys there", async () => {
+	const { api, service } = await failedFirstDeploy();
+	await moveToEast();
+	await retry().click();
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
+	const updates = api.requests(ResourceService, "updateResource");
+	expect(updates).toHaveLength(1);
+	expect(updates[0]).toMatchObject({ resourceId: "res-1", environmentId: "env-1", revision: 1n });
+	expect(Object.keys(updates[0]?.regions?.targets ?? {})).toEqual([EAST]);
+	const [first, second] = api.requests(DeploymentService, "createDeployment");
+	expect(first?.regions).toEqual([REGION]);
+	expect(second?.regions).toEqual([EAST]);
+	expect(second?.idempotencyKey).not.toBe(first?.idempotencyKey);
+	expect(service.state.deployment.placements.map((placement) => placement.region)).toEqual([EAST]);
+});
+
+test("a retry with the same regions sends the same key and saves no regions", async () => {
+	const { api } = await failedFirstDeploy();
+	await retry().click();
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
+	const [first, second] = sentKeys(api);
+	expect(first).toBeTruthy();
+	expect(second).toBe(first);
+	expect(api.requests(ResourceService, "updateResource")).toHaveLength(0);
+});
+
+test("a retry after a lost deployment reply sends the same key and gets the same deployment", async () => {
+	const service = fixture();
+	service.api.loseReplies(DeploymentService, "createDeployment");
+	const { api } = await renderService(service, repositoryDraft({ source: CHOSEN }));
+	await deploy().click();
+	await expect.element(page.getByRole("alert")).toMatchTextContent("may have been deployed");
+	await retry().click();
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
+	const [first, second] = sentKeys(api);
+	expect(second).toBe(first);
+	await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+	expect(service.state.deployment.id).toBe("dep-created");
+});
+
+test("a retry after a lost region save reads the stored regions and goes on to deploy", async () => {
+	const { api, service } = await failedFirstDeploy();
+	api.loseReplies(ResourceService, "updateResource");
+	await moveToEast();
+	await retry().click();
+	await expect.element(page.getByRole("alert")).toMatchTextContent("couldn't save the regions");
+	await retry().click();
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
+	expect(api.requests(ResourceService, "updateResource")).toHaveLength(1);
+	expect(api.requests(ResourceService, "getResource").length).toBeGreaterThanOrEqual(2);
+	expect(service.state.deployment.placements.map((placement) => placement.region)).toEqual([EAST]);
+});
+
+test("a reloaded draft keeps its key and shows the address its service stores", async () => {
+	const draft = repositoryDraft({ source: CHOSEN, isPublic: true, subdomain: "shop-live", appDomain: DOMAIN });
+	const { api, service, unmount } = await failedFirstDeploy(draft);
+	const saved = () => JSON.parse(localStorage.getItem(key) ?? "[]") as ServiceDraft[];
+	const stored = saved()[0]?.progress;
+	expect(stored?.deploymentKey).toBe(sentKeys(api)[0]);
+	await unmount();
+	const reloaded = saved()[0];
+	if (reloaded === undefined) throw new Error("The draft was not stored");
+	// The service stores its address, so the reloaded form shows it without the draft's own copy.
+	const { subdomain, appDomain, ...edits } = reloaded.edits;
+	expect([subdomain, appDomain]).toEqual(["shop-live", DOMAIN]);
+	const again = await renderService(service, { ...reloaded, edits });
+	await expect.element(page.getByText("shop-live", { exact: false }).first()).toBeVisible();
+	service.state.refuse = undefined;
+	await retry().click();
+	await expect.poll(() => again.api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
+	expect(sentKeys(again.api)[1]).toBe(stored?.deploymentKey);
+});
+
+test("regions that do not serve the service's address are refused and the error is shown", async () => {
+	const draft = repositoryDraft({ source: CHOSEN, isPublic: true, subdomain: "shop-live", appDomain: DOMAIN });
+	const { api } = await failedFirstDeploy(draft, (service) => {
+		service.api.on(ResourceService, {
+			updateResource: () => {
+				throw new ConnectError(`The address shop-live.${DOMAIN} is not served in ${EAST}`, Code.FailedPrecondition);
+			},
+		});
+	});
+	await moveToEast();
+	await retry().click();
+	await expect
+		.element(page.getByRole("alert"))
+		.toMatchTextContent(`The address shop-live.${DOMAIN} is not served in ${EAST}`);
+	expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+});
+
+test("the regions are locked while an attempt runs and the other sections stay locked after it fails", async () => {
+	const release = { deploymentId: "dep-created" };
+	let held: Held<typeof release> | undefined;
+	let attempts = 0;
+	const { api } = await failedFirstDeploy(undefined, (service) => {
+		held = service.api.hold();
+		service.api.on(DeploymentService, {
+			createDeployment: async () => {
+				attempts += 1;
+				if (attempts === 1) throw new ConnectError("region is full", Code.ResourceExhausted);
+				if (held === undefined) throw new Error("No held response");
+				return await held.response;
+			},
+		});
+	});
+	const regions = () => page.getByRole("group", { name: "Regions" }).element();
+	expect(regions().closest("[inert]")).toBeNull();
+	expect(field("Port").element().closest("[inert]")).not.toBeNull();
+	await retry().click();
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
+	expect(regions().closest("[inert]")).not.toBeNull();
+	held?.release(release);
 });

@@ -23,6 +23,10 @@ export interface SourceProgress {
 	buildId: string | undefined;
 	/** The regions the service was created with; a retry keeps them whatever availability becomes. */
 	regions?: string[] | undefined;
+	/** The idempotency key of the deployment attempt in progress; every retry of that attempt sends it. */
+	deploymentKey?: string | undefined;
+	/** The regions `deploymentKey` was minted for. */
+	keyedRegions?: string[] | undefined;
 }
 
 export const EMPTY_PROGRESS: SourceProgress = {
@@ -30,6 +34,8 @@ export const EMPTY_PROGRESS: SourceProgress = {
 	sourceSaved: false,
 	buildId: undefined,
 	regions: undefined,
+	deploymentKey: undefined,
+	keyedRegions: undefined,
 };
 
 export const EMPTY_SOURCE: SourceForm = {

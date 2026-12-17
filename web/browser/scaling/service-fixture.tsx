@@ -11,11 +11,17 @@ import {
 	DeploymentStatus,
 	PlacementStatus,
 } from "@gen/loco/deployment/v1/deployment_pb";
-import { DomainService } from "@gen/loco/domain/v1/domain_pb";
+import { DomainService, ResourceDomainSchema } from "@gen/loco/domain/v1/domain_pb";
 import { EnvironmentSchema, EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
-import { ResourceSchema, ResourceService, ResourceType, RegionAvailability } from "@gen/loco/resource/v1/resource_pb";
+import {
+	ResourceEnvironmentSchema,
+	ResourceSchema,
+	ResourceService,
+	ResourceType,
+	RegionAvailability,
+} from "@gen/loco/resource/v1/resource_pb";
 import { draftsKey, type DraftEdits, type ServiceDraft } from "@/lib/drafts";
 import { renderApp } from "../fixture";
 import { dashboardApi } from "../dashboard/dashboard-fixture";
@@ -78,8 +84,24 @@ export function serviceFixture() {
 		name: "shop",
 		slug: "shop",
 		type: ResourceType.SERVICE,
+		environments: [
+			{
+				environmentId: env.id,
+				revision: 1n,
+				spec: { spec: { case: "service", value: { regions: { [REGION]: { enabled: true } } } } },
+			},
+		],
 	});
-	const state = { resources: [] as (typeof resource)[], deployment: create(DeploymentSchema), failed: false };
+	const state = {
+		resources: [] as (typeof resource)[],
+		deployment: create(DeploymentSchema),
+		failed: false,
+		/** When set, createDeployment refuses with it. */
+		refuse: undefined as ConnectError | undefined,
+	};
+	/** The deployments createDeployment made, by idempotency key, with the regions each was asked for. */
+	const keyed = new Map<string, { id: string; regions: string[] }>();
+	let created = 0;
 	const api = dashboardApi();
 	const stream = api.hold<never>();
 	api
@@ -104,8 +126,38 @@ export function serviceFixture() {
 				);
 				return { resources, totalCount: resources.length };
 			},
-			createResource: () => {
+			createResource: (request) => {
 				state.resources = [resource];
+				resource.environments = [
+					create(ResourceEnvironmentSchema, { environmentId: request.environmentId, revision: 1n, spec: request.spec }),
+				];
+				const { domain } = request;
+				resource.domains =
+					domain === undefined
+						? []
+						: [
+								create(ResourceDomainSchema, {
+									id: "domain-1",
+									resourceId: resource.id,
+									environmentId: request.environmentId,
+									domain: `${domain.subdomain}.${domain.appDomain}`,
+									subdomainLabel: domain.subdomain,
+									appDomain: domain.appDomain,
+								}),
+							];
+				return { resourceId: resource.id };
+			},
+			updateResource: (request) => {
+				const configuration = resource.environments.find((item) => item.environmentId === request.environmentId);
+				const spec = configuration?.spec?.spec;
+				if (configuration === undefined || spec?.case !== "service") {
+					throw new ConnectError("resource has no configuration here", Code.NotFound);
+				}
+				if (request.revision !== configuration.revision) {
+					throw new ConnectError("revision moved", Code.FailedPrecondition);
+				}
+				if (request.regions !== undefined) spec.value.regions = request.regions.targets;
+				configuration.revision += 1n;
 				return { resourceId: resource.id };
 			},
 			deleteResource: () => {
@@ -128,6 +180,17 @@ export function serviceFixture() {
 		.on(DeploymentService, {
 			resolveImage: () => ({ image: PINNED }),
 			createDeployment: (request) => {
+				if (state.refuse !== undefined) throw state.refuse;
+				const earlier = keyed.get(request.idempotencyKey);
+				if (earlier !== undefined) {
+					if (earlier.regions.join() !== request.regions.join()) {
+						throw new ConnectError("the key belongs to a different request", Code.InvalidArgument);
+					}
+					return { deploymentId: earlier.id };
+				}
+				created += 1;
+				const id = created === 1 ? "dep-created" : `dep-created-${created}`;
+				keyed.set(request.idempotencyKey, { id, regions: request.regions });
 				const status = state.failed ? PlacementStatus.FAILED : PlacementStatus.DEPLOYING;
 				const requested = request.spec?.spec;
 				if (requested?.case !== "service") throw new Error("Expected a service deployment");
@@ -135,7 +198,7 @@ export function serviceFixture() {
 				service.observability = create(ObservabilityConfigSchema, { injectOtel: true, traceSampling: 100 });
 				const spec = create(DeploymentSpecSchema, { spec: { case: "service", value: service } });
 				state.deployment = create(DeploymentSchema, {
-					id: "dep-created",
+					id,
 					resourceId: resource.id,
 					environmentId: env.id,
 					status: state.failed ? DeploymentStatus.FAILED : DeploymentStatus.DEPLOYING,
@@ -171,7 +234,7 @@ export function serviceFixture() {
 						],
 					})),
 				});
-				return { deploymentId: state.deployment.id };
+				return { deploymentId: id };
 			},
 			listDeployments: () => ({ deployments: state.deployment.id === "" ? [] : [state.deployment] }),
 			getDeployment: () => ({ deployment: state.deployment }),

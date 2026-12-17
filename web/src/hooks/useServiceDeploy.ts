@@ -13,6 +13,7 @@ import { DOMAIN_AVAILABILITY_KEY } from "@/hooks/useDomainAvailability";
 import { resolveDraftImage } from "@/hooks/useImageCheck";
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
 import { getErrorMessage, serverAnswered } from "@/lib/error-handler";
+import { configuredRegions, resourceConfiguration } from "@/lib/resource-regions";
 import { settleFailedDeploy, unconfirmedDeployText } from "@/lib/first-deploy";
 import {
 	BUILD_OUTPUT_TYPE,
@@ -86,12 +87,13 @@ function deploymentRequest(
 	form: NewResourceForm,
 	{ port, replicas, health }: Sizing,
 	build: { type: string; image?: string; buildId?: string },
+	idempotencyKey: string,
 ) {
 	return {
 		resourceId,
 		regions: form.regions,
 		environmentId: env.id,
-		idempotencyKey: crypto.randomUUID(),
+		idempotencyKey,
 		spec: {
 			spec: {
 				case: "service" as const,
@@ -107,6 +109,10 @@ function deploymentRequest(
 			},
 		},
 	};
+}
+
+function sameRegions(a: readonly string[], b: readonly string[]): boolean {
+	return a.length === b.length && a.every((region) => b.includes(region));
 }
 
 const RESUMED_TEXT = "An earlier attempt created this service. Deploy again to finish it.";
@@ -145,7 +151,9 @@ export function useServiceDeploy(
 				resourceRequest(workspaceId, env, form, size),
 			);
 			try {
-				await deployments.createDeployment(deploymentRequest(resourceId, env, form, size, { type: "image", image }));
+				await deployments.createDeployment(
+					deploymentRequest(resourceId, env, form, size, { type: "image", image }, crypto.randomUUID()),
+				);
 			} catch (err) {
 				const message = getErrorMessage(err, "Couldn't start the deployment");
 				const field = apiFieldError(err);
@@ -167,6 +175,24 @@ export function useServiceDeploy(
 			const error = { message: getErrorMessage(err, "Couldn't create the resource"), field: apiFieldError(err) };
 			return { error, resourceId: undefined };
 		}
+	};
+
+	// Saves the form's regions when they differ from the ones the service stores in this environment. A
+	// save whose reply was lost shows as equal on the next attempt, so it is never repeated.
+	const saveRegions = async (resourceId: string, form: NewResourceForm, { replicas }: Sizing) => {
+		const resources = createClient(ResourceService, transport);
+		const { resource } = await resources.getResource({ key: { case: "resourceId", value: resourceId } });
+		const configuration = resource === undefined ? undefined : resourceConfiguration(resource, env.id);
+		if (resource === undefined || configuration === undefined) {
+			throw new Error(`The service has no configuration in ${env.name}`);
+		}
+		if (sameRegions(configuredRegions(resource, env.id), form.regions)) return;
+		await resources.updateResource({
+			resourceId,
+			environmentId: env.id,
+			revision: configuration.revision,
+			regions: { targets: Object.fromEntries(form.regions.map((r) => [r, { enabled: true, ...replicas }])) },
+		});
 	};
 
 	// A service from a repository is created, given its source, built and deployed in turn. Once it has a
@@ -228,9 +254,26 @@ export function useServiceDeploy(
 				done.buildId = build.id;
 				record();
 			}
+			step = "save the regions";
+			await saveRegions(resourceId, form, size);
 			step = "create the deployment";
+			// One deploy attempt is one idempotency key, so a retry after a lost reply returns the deployment
+			// the first request made. The regions are part of the request the server compares the key with:
+			// a request with other regions than the one the key was minted for gets a new key.
+			if (done.deploymentKey === undefined || !sameRegions(done.keyedRegions ?? [], form.regions)) {
+				done.deploymentKey = crypto.randomUUID();
+				done.keyedRegions = form.regions;
+				record();
+			}
 			await createClient(DeploymentService, transport).createDeployment(
-				deploymentRequest(resourceId, env, form, size, { type: BUILD_OUTPUT_TYPE, buildId: done.buildId }),
+				deploymentRequest(
+					resourceId,
+					env,
+					form,
+					size,
+					{ type: BUILD_OUTPUT_TYPE, buildId: done.buildId },
+					done.deploymentKey,
+				),
 			);
 			return { error: null, resourceId };
 		} catch (err) {

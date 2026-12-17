@@ -9,10 +9,14 @@ import { useQueryState } from "nuqs";
 import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
 import type { DefaultServiceConfig } from "@gen/loco/config/v1/config_pb";
 import { listAppDomains } from "@gen/loco/domain/v1/domain-DomainService_connectquery";
-import type { AppDomain } from "@gen/loco/domain/v1/domain_pb";
+import type { AppDomain, ResourceDomain } from "@gen/loco/domain/v1/domain_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { listSecrets } from "@gen/loco/secret/v1/secret-SecretService_connectquery";
-import { listResourceOutputs, listRegions } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import {
+	getResource,
+	listResourceOutputs,
+	listRegions,
+} from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { VariableReferenceInput } from "@/components/VariableReferenceInput";
 import { referenceGroups } from "@/pages/resource/variables";
@@ -446,6 +450,13 @@ function DraftPanel({
 			store.setProgress(draftId, progress);
 		},
 	});
+	// Once the service exists its address is the one it stores, whatever the regions now serve.
+	const stored = useRpcQuery(
+		getResource,
+		{ key: { case: "resourceId", value: deployment.resourceId ?? "" } },
+		{ enabled: deployment.created },
+	);
+	const storedDomain = stored.data?.resource?.domains.find((domain) => domain.environmentId === env.id);
 	const navigate = useNavigate();
 	const [tried, setTried] = useState(false);
 	const [commandOpen, setCommandOpen] = useState(false);
@@ -572,6 +583,8 @@ function DraftPanel({
 				regions={regionsQuery.data.regions}
 				defaultRegion={config.defaultRegion}
 				appDomains={domainsQuery.data?.appDomains ?? []}
+				storedDomain={storedDomain}
+				addressLoading={deployment.created && stored.isPending}
 				draft={draft}
 				defaults={defaults}
 				sizes={sizeOptions(config.sizeLimits)}
@@ -653,6 +666,8 @@ function ServiceForm({
 	regions,
 	defaultRegion,
 	appDomains,
+	storedDomain,
+	addressLoading,
 	deployment,
 	resourceHref,
 	tried,
@@ -673,6 +688,10 @@ function ServiceForm({
 	regions: RegionInfo[];
 	defaultRegion: string;
 	appDomains: AppDomain[];
+	/** The address the created service stores. */
+	storedDomain: ResourceDomain | undefined;
+	/** The created service's address is still being read. */
+	addressLoading: boolean;
 	deployment: ReturnType<typeof useServiceDeploy>;
 	resourceHref: string | undefined;
 	tried: boolean;
@@ -710,8 +729,8 @@ function ServiceForm({
 		maxReplicas: size.maxReplicas,
 		cpuTarget: size.cpuTarget,
 		isPublic: draftIsPublic(draft),
-		subdomain: edits.subdomain ?? slug,
-		appDomain: served.find((d) => d === edits.appDomain) ?? served[0] ?? "",
+		subdomain: storedDomain?.subdomainLabel ?? edits.subdomain ?? slug,
+		appDomain: storedDomain?.appDomain ?? served.find((d) => d === edits.appDomain) ?? served[0] ?? "",
 		port: edits.port ?? "",
 		vars: edits.vars ?? [],
 		health: edits.health ?? defaultHealth(defaults),
@@ -732,6 +751,7 @@ function ServiceForm({
 	const setHealth = (patch: Partial<HealthForm>) => {
 		set({ health: { ...form.health, ...patch } });
 	};
+	const deployHeld = isPending || finished || addressLoading;
 	const blocker = firstError(errors);
 	const footerBlocker = firstError({ ...errors, image: null });
 
@@ -746,7 +766,7 @@ function ServiceForm({
 				if (errors.scaling !== null) setScalingOpen(true);
 				if (errors.env !== null) setVarsOpen(true);
 				if (errors.command !== null) onCommandOpen(true);
-				if (blocker !== null || isPending || finished) return;
+				if (blocker !== null || deployHeld) return;
 				void deploy(form, defaults).then(({ error, resourceId: createdResourceId }) => {
 					if (error === null && createdResourceId !== undefined) {
 						onDeployed(createdResourceId);
@@ -813,10 +833,8 @@ function ServiceForm({
 						</Field>
 					</div>
 				)}
-				<div
-					inert={created}
-					className="flex flex-col py-0! [&>*]:border-b [&>*]:border-line [&>*]:py-5 [&>*:last-child]:border-b-0"
-				>
+				{/* The regions stay editable between attempts; the rest locks once the service exists. */}
+				<div inert={isPending}>
 					<DrawerSection title="Regions">
 						{regionNames.length === 0 ? (
 							<span className="text-[13px] text-fg3">No cluster serves {env.name} yet.</span>
@@ -849,7 +867,11 @@ function ServiceForm({
 							<span className="text-[12.5px] text-bad-fg">{errors.regions}</span>
 						)}
 					</DrawerSection>
-
+				</div>
+				<div
+					inert={created}
+					className="flex flex-col py-0! [&>*]:border-b [&>*]:border-line [&>*]:py-5 [&>*:last-child]:border-b-0"
+				>
 					<DrawerSection
 						title="Networking"
 						actions={
@@ -887,20 +909,26 @@ function ServiceForm({
 							{form.isPublic && (
 								<div className="flex min-w-0 flex-col gap-1.5">
 									<span className="text-[13px] font-medium">Address</span>
-									<AppDomainInput
-										subdomain={form.subdomain}
-										appDomain={form.appDomain}
-										options={appDomains.filter((d) => served.includes(d.domain))}
-										regions={regions}
-										check={check}
-										placeholder={name}
-										onSubdomainChange={(subdomain) => {
-											set({ subdomain });
-										}}
-										onAppDomainChange={(appDomain) => {
-											set({ appDomain });
-										}}
-									/>
+									{addressLoading ? (
+										<Skeleton className="h-9 w-full" />
+									) : (
+										<AppDomainInput
+											subdomain={form.subdomain}
+											appDomain={form.appDomain}
+											options={appDomains.filter(
+												(d) => d.domain === storedDomain?.appDomain || served.includes(d.domain),
+											)}
+											regions={regions}
+											check={check}
+											placeholder={name}
+											onSubdomainChange={(subdomain) => {
+												set({ subdomain });
+											}}
+											onAppDomainChange={(appDomain) => {
+												set({ appDomain });
+											}}
+										/>
+									)}
 									{subdomainError !== null && <span className="text-[12.5px] text-bad-fg">{subdomainError}</span>}
 								</div>
 							)}
