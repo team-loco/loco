@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"context"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	appsv1 "k8s.io/api/apps/v1"
@@ -12,6 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/team-loco/loco/controller/internal/isolation"
 	locolabels "github.com/team-loco/loco/k8sapi/labels"
@@ -126,10 +129,25 @@ var _ = Describe("Environment isolation", func() {
 			ObjectMeta: metav1.ObjectMeta{Name: policyWorkspaceAccess, Namespace: namespace, Labels: workspaceObjectLabels(app)},
 		}
 		Expect(k8sClient.Create(ctx, legacy)).To(Succeed())
+		// Deleting the legacy policy before its replacement exists would cut traffic within
+		// the environment until the replacement is created.
+		replaced := false
+		watching, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+		Expect(err).NotTo(HaveOccurred())
+		reconciler.Client = interceptor.NewClient(watching, interceptor.Funcs{Delete: func(
+			ctx context.Context, underlying client.WithWatch, obj client.Object, opts ...client.DeleteOption,
+		) error {
+			if obj.GetName() == policyWorkspaceAccess {
+				key := client.ObjectKey{Namespace: namespace, Name: policyEnvironmentAccess}
+				replaced = k8sClient.Get(ctx, key, &networkingv1.NetworkPolicy{}) == nil
+			}
+			return underlying.Delete(ctx, obj, opts...)
+		}})
 
 		Expect(reconciler.ensureEnvironmentNetworkPolicies(ctx, app)).To(Succeed())
 		Eventually(policyResourceVersions).WithArguments(namespace).ShouldNot(HaveKey(policyWorkspaceAccess))
 		Expect(policyResourceVersions(namespace)).To(HaveKey(policyEnvironmentAccess))
+		Expect(replaced).To(BeTrue(), "allow-workspace was deleted before allow-environment existed")
 	})
 
 	It("creates the environment policies once for every app in the environment", func() {
