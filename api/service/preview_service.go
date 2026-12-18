@@ -151,12 +151,14 @@ func (s *PreviewServer) ensurePreview(
 	base, err := s.queries.GetEnvironmentBySlug(ctx, genDb.GetEnvironmentBySlugParams{
 		WorkspaceID: t.workspaceID, Slug: t.settings.Base,
 	})
-	noStandardBase := errors.Is(err, pgx.ErrNoRows) || (err == nil && isPreview(base))
-	if noStandardBase {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return env, preview, base, errPreviewBase.Detail("%s", t.settings.Base)
 	}
 	if err != nil {
 		return env, preview, base, fmt.Errorf("get base environment: %w", err)
+	}
+	if isPreview(base) {
+		return env, preview, base, errPreviewBase.Detail("%s", t.settings.Base)
 	}
 	// Read before the preview exists, so a secret the base lacks makes no preview.
 	values, err := s.secrets.readSecrets(ctx, base, t.settings.Secrets)
@@ -227,10 +229,14 @@ func (s *PreviewServer) ensurePreview(
 	if err != nil {
 		return env, preview, base, err
 	}
-	return env, preview, base, s.secrets.writeSecretValues(ctx, env, values)
+	if err = s.secrets.writeSecretValues(ctx, env, values); err != nil {
+		return env, preview, base, err
+	}
+	return env, preview, base, s.secrets.deleteSecretsExcept(ctx, env, t.settings.Secrets)
 }
 
-// refreshPreview points the existing preview of t at base and moves its expiry to expiresAt.
+// refreshPreview points the existing preview of t at base and moves its expiry to expiresAt
+// unless it is later already.
 // Another ref's preview that holds the slug, from a ref whose hash is the same or a pull request
 // of another repository with the same number, is refused rather than deployed over.
 func refreshPreview(
@@ -419,6 +425,35 @@ func (s *SecretServer) writeSecretValues(ctx context.Context, env genDb.Environm
 		}
 	}
 	return rpcerr.New(connect.CodeAborted, ErrSecretKeyChanging)
+}
+
+// deleteSecretsExcept deletes env's own secrets whose names are not in keep.
+func (s *SecretServer) deleteSecretsExcept(ctx context.Context, env genDb.Environment, keep []string) error {
+	target := secretTarget{env: env}
+	return withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		_, revision, err := s.lockTarget(ctx, qtx, target)
+		if errors.Is(err, pgx.ErrNoRows) {
+			// An environment without a key holds no secrets.
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		deleted, err := qtx.DeleteSecretsExcept(ctx, genDb.DeleteSecretsExceptParams{
+			EnvironmentID: env.ID, Keep: append([]string{}, keep...),
+		})
+		if err != nil {
+			return fmt.Errorf("delete unlisted secrets: %w", err)
+		}
+		if len(deleted) == 0 {
+			return nil
+		}
+		if err = bumpEnvironmentRevision(ctx, qtx, env.ID); err != nil {
+			return err
+		}
+		slices.Sort(deleted)
+		return audit.Record(ctx, qtx, target.action(audit.SecretDeleted, deleted, revision+1))
+	})
 }
 
 var errPreviewSlugTaken = rpcerr.NewCoded(

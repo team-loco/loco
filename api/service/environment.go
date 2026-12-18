@@ -40,7 +40,7 @@ var (
 	)
 	errReservedEnvironmentSlug = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
-		"the slugs preview, pr-<number> and ref-<6 hex digits> are reserved for preview environments",
+		"the names and slugs preview, pr-<number> and ref-<6 hex digits> are reserved for preview environments",
 	)
 	ErrEnvironmentNameNotUnique = rpcerr.NewCoded(
 		connect.CodeAlreadyExists,
@@ -103,7 +103,7 @@ func (s *EnvironmentServer) CreateEnvironment(
 	if !validSlug(slug) {
 		return nil, errInvalidEnvironmentSlug
 	}
-	if slug == locofile.PreviewEnvironment || previewSlug.MatchString(slug) {
+	if reservedForPreviews(name) || reservedForPreviews(slug) {
 		return nil, errReservedEnvironmentSlug
 	}
 	desc := req.GetDescription()
@@ -259,6 +259,9 @@ func (s *EnvironmentServer) UpdateEnvironment(
 		if !ok {
 			return nil, errInvalidEnvironmentName
 		}
+		if reservedForPreviews(name) {
+			return nil, errReservedEnvironmentSlug
+		}
 		params.Name = &name
 	}
 
@@ -357,14 +360,20 @@ func (s *EnvironmentServer) tearDownBasePreviews(ctx context.Context, tx pgx.Tx,
 	if err != nil {
 		return fmt.Errorf("list the environment's previews: %w", err)
 	}
-	// Every environment before any resource: tearDownPreview locks the workspace's resources.
+	if len(previews) == 0 {
+		return nil
+	}
+	// Every environment before any resource, as every preview teardown locks them.
 	for _, preview := range previews {
 		if _, lockErr := lockEnvironment(ctx, qtx, preview.ID); lockErr != nil {
 			return lockErr
 		}
 	}
+	if _, err = qtx.LockWorkspaceResources(ctx, previews[0].WorkspaceID); err != nil {
+		return fmt.Errorf("lock workspace resources: %w", err)
+	}
 	for _, preview := range previews {
-		if tearErr := tearDownPreview(ctx, tx, s.purges, preview, audit.Record); tearErr != nil {
+		if tearErr := tearDownLockedPreview(ctx, tx, s.purges, preview, audit.Record); tearErr != nil {
 			return tearErr
 		}
 	}

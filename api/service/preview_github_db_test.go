@@ -70,7 +70,8 @@ func newPullRequestFixture(t *testing.T) *pullRequestFixture {
 		}}
 	})
 	worker := NewPullRequestPreviewWorker(f.pool, f.pool, f.queries, f.server.github)
-	worker.Previews = NewPreviewServer(f.pool, f.queries, limits.Defaults(), nil)
+	secrets := NewSecretServer(f.pool, f.queries, newTestKeyProvider(t, "k1"), testSecretConfig(), testSecretCounts())
+	worker.Previews = NewPreviewServer(f.pool, f.queries, limits.Defaults(), secrets)
 	worker.Plans, worker.Purges = f.server, mustPurgeQueue(f.pool)
 	return &pullRequestFixture{
 		repoPlanFixture: f,

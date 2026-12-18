@@ -135,6 +135,8 @@ type Querier interface {
 	DeleteResourceDomain(ctx context.Context, id uuid.UUID) error
 	DeleteResourceEnvironment(ctx context.Context, arg DeleteResourceEnvironmentParams) (int64, error)
 	DeleteSecrets(ctx context.Context, arg DeleteSecretsParams) ([]string, error)
+	// Deletes the environment's own secrets whose names are not in keep; bucket keys stay.
+	DeleteSecretsExcept(ctx context.Context, arg DeleteSecretsExceptParams) ([]string, error)
 	DeleteSessionForUser(ctx context.Context, arg DeleteSessionForUserParams) error
 	DeleteSessionToken(ctx context.Context, id uuid.UUID) error
 	DeleteSessionTokenByAccessHash(ctx context.Context, accessTokenHash string) error
@@ -340,7 +342,8 @@ type Querier interface {
 	// The buckets among resource_ids in one environment of the workspace, or in every one without it.
 	ListEnvironmentBuckets(ctx context.Context, arg ListEnvironmentBucketsParams) ([]ListEnvironmentBucketsRow, error)
 	ListEnvironmentDeployments(ctx context.Context, arg ListEnvironmentDeploymentsParams) ([]ListEnvironmentDeploymentsRow, error)
-	ListEnvironmentDomainNames(ctx context.Context, environmentID uuid.UUID) ([]string, error)
+	// The domains among the given ones that the environment holds.
+	ListEnvironmentDomainNames(ctx context.Context, arg ListEnvironmentDomainNamesParams) ([]string, error)
 	ListEnvironmentGitHubSources(ctx context.Context, arg ListEnvironmentGitHubSourcesParams) ([]GithubSource, error)
 	ListEnvironmentKeys(ctx context.Context) ([]EnvironmentKey, error)
 	ListEnvironmentResourceDomains(ctx context.Context, arg ListEnvironmentResourceDomainsParams) ([]ResourceDomain, error)
@@ -351,7 +354,8 @@ type Querier interface {
 	// The events events_matching selects, newest first.
 	ListEvents(ctx context.Context, arg ListEventsParams) ([]ListEventsRow, error)
 	ListExistingResourceIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
-	ListExpiredPreviews(ctx context.Context, arg ListExpiredPreviewsParams) ([]uuid.UUID, error)
+	// The previews expired by now that come after the given one in expiry order.
+	ListExpiredPreviews(ctx context.Context, arg ListExpiredPreviewsParams) ([]ListExpiredPreviewsRow, error)
 	ListGitHubInstallations(ctx context.Context, orgID uuid.UUID) ([]GithubInstallation, error)
 	// The sources with auto-deploy on that build the branch of the repository through the installation.
 	ListGitHubPushSources(ctx context.Context, arg ListGitHubPushSourcesParams) ([]GithubSource, error)

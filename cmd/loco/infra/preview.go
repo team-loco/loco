@@ -68,13 +68,13 @@ Examples:
 			return err
 		}
 		// The deploy builds the checkout, so a preview named for another branch would run this one's code.
-		if ref != "" && commit.Branch != "" && ref != commit.Branch {
-			return fmt.Errorf("%w: --ref is %s, the checkout is on %s", errRefNotCheckedOut, ref, commit.Branch)
-		}
-		if ref == "" {
+		switch {
+		case ref == "":
 			if ref = commit.Branch; ref == "" {
 				return errNoRef
 			}
+		case commit.Branch != "" && ref != commit.Branch:
+			return fmt.Errorf("%w: --ref is %s, the checkout is on %s", errRefNotCheckedOut, ref, commit.Branch)
 		}
 		_, data, err := loadLocoFile(filePath)
 		if err != nil {
@@ -240,8 +240,9 @@ func findPreview(cmd *cobra.Command, t cmdutil.Target, ref string) (*environment
 		return nil, fmt.Errorf("list environments: %w", err)
 	}
 	for _, env := range list.GetEnvironments() {
-		if env.GetKind() == environmentv1.EnvironmentKind_ENVIRONMENT_KIND_PREVIEW &&
-			(env.GetSlug() == ref || env.GetId() == ref) {
+		isPreview := env.GetKind() == environmentv1.EnvironmentKind_ENVIRONMENT_KIND_PREVIEW
+		named := env.GetSlug() == ref || env.GetId() == ref
+		if isPreview && named {
 			return env, nil
 		}
 	}

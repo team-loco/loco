@@ -95,8 +95,10 @@ WHERE environment_id = $1 AND (NOT desired_deleted OR pending_deployment_id IS N
 RETURNING id, cluster_id, desired_revision, resource_id;
 
 -- name: ListExpiredPreviews :many
-SELECT environment_id FROM preview_environments
+-- The previews expired by now that come after the given one in expiry order.
+SELECT environment_id, expires_at FROM preview_environments
 WHERE expires_at <= sqlc.arg(now)::timestamptz
+  AND (expires_at, environment_id) > (sqlc.arg(after_expires_at)::timestamptz, sqlc.arg(after_id)::uuid)
 ORDER BY expires_at, environment_id
 LIMIT sqlc.arg(max_previews);
 
