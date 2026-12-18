@@ -61,7 +61,7 @@ func TestDeployStoresWhatItRunsAsWritten(t *testing.T) {
 	service := imageService()
 	service.Env = secretEnvOf([]string{databaseURLName})
 	service.Env[buildModeKey] = releaseMode
-	service.Command = []string{"/bin/server"}
+	service.Command = []string{serverCommand}
 	service.Args = []string{"--port", "8080"}
 	seedDeployment(t, f, sameRegionSpec)
 	if _, err := deployRequest(t, f, &deploymentv1.CreateDeploymentRequest{

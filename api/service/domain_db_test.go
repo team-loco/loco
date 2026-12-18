@@ -568,6 +568,7 @@ func TestDomainRPCUsesTheSelectedEnvironmentsPortAndDomain(t *testing.T) {
 					nil,
 					nil,
 					nil,
+					nil,
 				)
 				response, getErr := resources.GetResource(
 					f.tenant.owner(t),

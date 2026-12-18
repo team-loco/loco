@@ -133,6 +133,7 @@ func TestEligibilityAndRegionsJudgeHeartbeatsOnTheDatabaseClock(t *testing.T) {
 			nil,
 			nil,
 			nil,
+			nil,
 		)
 		regions := listRegions(t, server, f.workspaceReadScopes(t), f.envID.String())
 		available := len(regions) > 0 &&
@@ -210,6 +211,7 @@ func TestClusterEligibilityAgreesAcrossDeploysRegionsAndBuilds(t *testing.T) {
 				testServiceDefaults(),
 				testClusterSilentAfter,
 				limits.Defaults(),
+				nil,
 				nil,
 				nil,
 				nil,

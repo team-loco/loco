@@ -233,6 +233,7 @@ func TestAScaleToAZeroSizeIsRefusedAsInvalid(t *testing.T) {
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 	ctx := reqctx.WithPrincipal(context.Background(), reqctx.Principal{
 		ActorType: genDb.DeploymentActorTypeUser,

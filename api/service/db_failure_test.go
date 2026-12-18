@@ -29,6 +29,7 @@ func TestGetResourceReportsDatabaseFailure(t *testing.T) {
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 	scopes := []genDb.EntityScope{{EntityType: genDb.EntityTypeSystem, EntityID: uuid.Nil, Scope: genDb.ScopeRead}}
 	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: scopes})

@@ -645,6 +645,7 @@ func newDeps(
 		workspace: service.NewWorkspaceServer(pool, queries, ac.CountLimits, purges),
 		resource: service.NewResourceServer(
 			pool, queries, ac.ServiceDefaults, clusterSilentAfter, ac.CountLimits, clickhouse, purges, placer,
+			deployment,
 		),
 		deployment: deployment,
 		build:      build,

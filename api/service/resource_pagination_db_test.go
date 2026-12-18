@@ -30,6 +30,7 @@ func TestResourcePaginationSurvivesDeletingTheCursorRow(t *testing.T) {
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 	page := func(cursor string) ([]*resourcev1.Resource, string) {
 		t.Helper()

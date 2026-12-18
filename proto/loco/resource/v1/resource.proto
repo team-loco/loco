@@ -267,8 +267,8 @@ message ResourceEnvironment {
   deployment.v1.FailurePolicy failure_policy = 5;
   // run_revision increases whenever run changes.
   int64 run_revision = 6;
-  // run is what the resource runs in this environment. GetResource returns it;
-  // ListWorkspaceResources leaves it out.
+  // run is what the resource runs in this environment; a deploy without a spec runs it.
+  // GetResource returns it; ListWorkspaceResources leaves it out.
   RunSettings run = 7;
 }
 
@@ -532,8 +532,8 @@ message UpdateResourceRequest {
   reserved "bucket_max_size_bytes";
   option (buf.validate.message).cel = {
     id: "update_resource.configuration_requires_environment"
-    message: "regions, failure_policy and job require environment_id"
-    expression: "(!has(this.regions) && !has(this.failure_policy) && !has(this.job)) || this.environment_id != ''"
+    message: "regions, failure_policy, job and run require environment_id"
+    expression: "(!has(this.regions) && !has(this.failure_policy) && !has(this.job) && !has(this.run)) || this.environment_id != ''"
   };
   option (buf.validate.message).cel = {
     id: "update_resource.bucket_requires_environment"
@@ -573,6 +573,14 @@ message UpdateResourceRequest {
   // bucket_expiry_rules replaces a bucket's expiry rules in this environment, checked against
   // revision like regions. A bucket's region never changes.
   optional BucketExpiryRules bucket_expiry_rules = 10;
+  // run replaces what a service or job runs in this environment, checked against run_revision and
+  // refused for a resource loco.yaml manages. Where it runs, each running deployment
+  // rolls out again with the new settings; where nothing runs, the save only stores them and the
+  // next deploy runs them.
+  optional RunSettings run = 12;
+  // run_revision is the ResourceEnvironment.run_revision loaded; a run update fails when it moved.
+  // An unset run.build keeps the stored image.
+  int64 run_revision = 13;
 }
 
 // BucketExpiryRules is a bucket's whole list of expiry rules; an empty list removes every rule.

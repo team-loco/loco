@@ -36,6 +36,7 @@ func createKeyedResource(t *testing.T, f *deployFixture, name string, slug *stri
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 	workspaceID := f.workspaceID(t)
 	scopes := []genDb.EntityScope{
@@ -63,6 +64,7 @@ func updateKeys(t *testing.T, f *deployFixture, req *resourcev1.UpdateResourceRe
 		testServiceDefaults(),
 		testClusterSilentAfter,
 		limits.Defaults(),
+		nil,
 		nil,
 		nil,
 		nil,
@@ -143,6 +145,7 @@ func TestCreateResourceChecksTheRegionSizeItWillDeployWith(t *testing.T) {
 		testServiceDefaults(),
 		testClusterSilentAfter,
 		limits.Defaults(),
+		nil,
 		nil,
 		nil,
 		nil,

@@ -987,6 +987,7 @@ func TestSecretsOfAnEnvironmentInAnotherWorkspaceAreNotFound(t *testing.T) {
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 	_, err = resources.ListResourceOutputs(ctx, &resourcev1.ListResourceOutputsRequest{EnvironmentId: other})
 	if code := wireCode(err); code != connect.CodeNotFound {
