@@ -19,7 +19,7 @@ previews:
 | --- | --- |
 | `base` | Slug of the standard environment every preview copies. Required. |
 | `ttlHours` | Hours a preview lives after it was last deployed, from 1 to 720. Defaults to 72. |
-| `secrets` | Names of the base environment's secrets each preview copies. A preview has no other secrets. |
+| `secrets` | Names of the base environment's secrets each preview copies. A preview has no other secrets. Bucket keys, the secrets whose names start with `LOCO_BUCKET_`, are never copied. |
 
 A preview resolves the `preview` key of each service's, job's and bucket's `environments` overrides, whatever its own slug, so one override covers every preview:
 
@@ -37,7 +37,7 @@ services:
           us-ca-1: { replicas: { max: 1 } }
 ```
 
-Each domain of a preview takes its service's label followed by the preview's slug, under the same app domain: `storefront.example.com` becomes `storefront-ref-1a2b3c.example.com`. A label that would pass 63 characters is cut short and followed by 8 characters of its hash. Previews are public, like the environment they copy. Their buckets start empty, and their jobs run on the schedule the file gives them; set `paused: true` under `environments.preview` to stop them.
+Each domain of a preview takes its service's label followed by the preview's slug, under the same app domain: `storefront.example.com` becomes `storefront-ref-1a2b3c.example.com`. When the label and the slug together pass 62 characters, the result has exactly 63: the start of the label, a hyphen, 8 characters of the label's hash and the slug. A preview takes only the domains its base environment holds; the plan refuses any other domain the file gives a service. A preview's domains come from the file alone: the console and `DomainService` refuse to add or change one. Previews are public, like the environment they copy. Their buckets start empty, and their jobs run on the schedule the file gives them; set `paused: true` under `environments.preview` to stop them.
 
 ## Deploy a branch
 
@@ -74,4 +74,4 @@ Pull requests from forks and drafts get no preview: a fork's author could otherw
 
 A workspace has at most 5 previews at once (`LOCO_LIMIT_PREVIEWS_PER_WORKSPACE`; see [count limits](../operations/access.md#count-limits)). Previews do not count toward its environment limit. Every 5 minutes the API deletes the previews whose expiry has passed, the same way `loco preview delete` does, and records each deletion in the audit log with principal `system`. A preview's logs, metrics and traces stay until the organization's retention removes them.
 
-The slugs `preview`, `pr-<number>` and `ref-<6 hex digits>` are reserved for previews, and no domain outside a preview can take a label ending in one. An environment created with the slug `preview` before previews existed keeps it, and its overrides are the ones every preview resolves.
+The slugs `preview`, `pr-<number>` and `ref-<6 hex digits>` are reserved for previews. No domain outside a preview can take a label ending in one, and a preview's domains end in its own slug.

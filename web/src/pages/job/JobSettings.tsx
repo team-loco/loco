@@ -259,6 +259,7 @@ export function JobSettingsView({
 					resourceId: resource.id,
 					environmentId,
 					regions: form.regions,
+					idempotencyKey: crypto.randomUUID(),
 					spec: {
 						spec: {
 							case: "job",

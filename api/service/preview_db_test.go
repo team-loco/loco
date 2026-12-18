@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/pkg/configplan"
 	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 )
 
@@ -186,6 +188,34 @@ func TestPreviewsAreListedOnRequestAndTakeNoEnvironmentSlot(t *testing.T) {
 	defaultEnvironment, err := f.queries.GetWorkspaceDefaultEnvironment(t.Context(), workspaceID)
 	if err != nil || defaultEnvironment.Kind != genDb.EnvironmentKindStandard {
 		t.Errorf("default environment = %v (%v), want a standard one", defaultEnvironment, err)
+	}
+	contents, err := f.queries.CountWorkspaceContents(t.Context(), []uuid.UUID{workspaceID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	standard := len(kinds(false))
+	if len(contents) != 1 || int(contents[0].EnvironmentCount) != standard {
+		t.Errorf("workspace contents = %+v, want %d environments", contents, standard)
+	}
+}
+
+func TestPlanRefusesAPreviewAsAnEnvironmentOverride(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.markClustersHealthy(t)
+	f.addPreview(t, f.envID, "pr-4", time.Now().Add(time.Hour))
+	file := planFileHeader + planFileNew + "    environments:\n      pr-4:\n        env: { LOG_LEVEL: debug }\n"
+
+	resp, err := plan(t, f, file, f.workspaceReadScopes(t))
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	refused := false
+	for _, planErr := range resp.GetErrors() {
+		refused = refused || strings.Contains(planErr.GetMessage(), configplan.ErrUnknownEnvironment.Error())
+	}
+	if !refused {
+		t.Fatalf("plan errors = %v, want the preview pr-4 refused as an environment", resp.GetErrors())
 	}
 }
 

@@ -19,6 +19,10 @@ type File struct {
 	raw map[string]any
 }
 
+// BucketSecretPrefix starts the name of every secret that holds a bucket's key. Such secrets
+// belong to their environment's buckets: no request sets them and no preview copies them.
+const BucketSecretPrefix = "LOCO_BUCKET_"
+
 // PreviewEnvironment is the override key every preview environment resolves, in place of its
 // own slug.
 const PreviewEnvironment = "preview"

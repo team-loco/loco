@@ -172,8 +172,10 @@ export const queryJobActivity = ResourceService.method.queryJobActivity;
 /**
  * Bucket operations
  * RotateBucketKeys makes a new pair of application keys for a bucket in one environment. The
- * previous pair keeps working until it expires; resources that refer to the keys get the new
- * pair on their next deploy.
+ * replaced pair keeps working for 24 hours, or stops at once with revoke_previous; resources
+ * that refer to the keys get the new pair on their next deploy. A bucket keeps one replaced
+ * pair, so while it still works a rotation without revoke_previous fails with
+ * FailedPrecondition.
  *
  * @generated from rpc loco.resource.v1.ResourceService.RotateBucketKeys
  */

@@ -13,11 +13,13 @@ import {
 	setDraftImage,
 	setDraftName,
 	setDraftProgress,
+	storedProgress,
 	type Draft,
 	type BucketEdits,
 	type DraftEdits,
 } from "@/lib/drafts";
-import { useStoredJSON } from "@/lib/storage";
+// eslint-disable-next-line no-restricted-imports -- read when a deploy starts, in an event handler
+import { readStorage, useStoredJSON } from "@/lib/storage";
 
 export function useDrafts(orgId: string, workspaceId: string, environmentId: string | undefined) {
 	const scopes = useMyScopes();
@@ -38,6 +40,8 @@ export function useDrafts(orgId: string, workspaceId: string, environmentId: str
 		setImage: (id: string, image: string) => change((all) => setDraftImage(all, id, image)),
 		setName: (id: string, name: string) => change((all) => setDraftName(all, id, name)),
 		setProgress: (id: string, progress: SourceProgress) => change((all) => setDraftProgress(all, id, progress)),
+		/** The progress saved now, which another tab may have moved on since this one loaded the draft. */
+		savedProgress: (id: string) => (key === null ? undefined : storedProgress(readStorage(key), id)),
 		discard: (id: string) => change((all) => removeDraft(all, id)),
 	};
 }

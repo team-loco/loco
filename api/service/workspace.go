@@ -464,7 +464,7 @@ func (s *WorkspaceServer) DeleteWorkspace(
 		if orgErr != nil {
 			return fmt.Errorf("lock workspace: %w", orgErr)
 		}
-		resources, listErr := qtx.ListWorkspaceResourcesForDeletion(ctx, wsID)
+		resources, listErr := qtx.LockWorkspaceResources(ctx, wsID)
 		if listErr != nil {
 			return fmt.Errorf("list workspace resources: %w", listErr)
 		}

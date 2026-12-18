@@ -2,21 +2,29 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"maps"
 	"slices"
+	"strconv"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/team-loco/loco/api/audit"
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/pkg/appdomain"
+	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/configplan"
+	"github.com/team-loco/loco/api/pkg/converter"
+	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/varref"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/rpcerr"
 	"github.com/team-loco/loco/internal/workloadplatform"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 var (
@@ -25,12 +33,16 @@ var (
 		connect.CodeFailedPrecondition,
 		"the resource changed since it was loaded",
 	)
-	errRegionTemplateMissing = rpcerr.NewCoded(
-		connect.CodeFailedPrecondition,
-		"deploy this resource before updating its regions",
-	)
+	errRegionDoesNotExist = errors.New("no region has this code")
 )
 
+// regionFieldCPU names a region target's CPU in resource.updated.
+const regionFieldCPU = "cpu"
+
+// updateRegions saves a service's region targets in one environment, checked the same way whether
+// or not the service has deployed there. Where the environment has a healthy placement, the edit
+// also rolls out: added and changed regions start from the newest healthy deployment. Elsewhere the
+// next deployment reads the saved targets. Either way, placements in removed regions stop.
 func (s *ResourceServer) updateRegions(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -57,123 +69,291 @@ func (s *ResourceServer) updateRegions(
 	if res.Type != genDb.ResourceTypeService {
 		return nil, errOnlyServiceResources
 	}
-	latest, err := qtx.ListLatestResourceDeployments(ctx, res.ID)
-	if err != nil {
-		return nil, fmt.Errorf("list resource deployments: %w", err)
-	}
-	if len(latest) == 0 {
-		return nil, errRegionTemplateMissing
-	}
-	live, err := listLiveDeploymentsForResource(ctx, qtx, res.ID)
-	if err != nil {
-		return nil, err
-	}
-	domains, err := qtx.ListResourceDomains(ctx, res.ID)
-	if err != nil {
-		return nil, fmt.Errorf("list resource domains: %w", err)
-	}
-	organizationID, counts, err := workspaceLimits(ctx, qtx, s.counts, res.WorkspaceID)
-	if err != nil {
-		return nil, err
-	}
 	env, err := qtx.GetEnvironmentByID(ctx, environmentID)
 	if err != nil {
 		return nil, fmt.Errorf("get environment: %w", err)
 	}
-
-	index := slices.IndexFunc(latest, func(d genDb.Deployment) bool { return d.EnvironmentID == env.ID })
-	if index < 0 {
-		return nil, errRegionTemplateMissing
-	}
-	var active []liveDeployment
-	for _, deployment := range live {
-		if deployment.EnvironmentID == env.ID {
-			active = append(active, deployment)
-		}
-	}
-	// liveState reads the image, env and commit from its first deployment, which must be
-	// what runs now; with no region live, the newest deployment.
-	runtime := active
-	if len(runtime) == 0 {
-		placements, placementsErr := qtx.ListDeploymentPlacements(ctx, latest[index].ID)
-		if placementsErr != nil {
-			return nil, fmt.Errorf("list deployment placements: %w", placementsErr)
-		}
-		runtime = []liveDeployment{{
-			Deployment: latest[index],
-			ClusterID:  placements[0].ClusterID,
-			Region:     placements[0].Region,
-			Replicas:   placements[0].DesiredReplicas,
-		}}
-	}
-	template, templateErr := currentServiceSpec(runtime[0].Deployment, res.Type)
-	if templateErr != nil {
-		return nil, templateErr
-	}
 	defaults := s.defaults
-	defaults.TargetPlatform = workloadplatform.Platform(template.GetPlatform())
+	if defaults.TargetPlatform, err = s.environmentPlatform(ctx, qtx, res, env.ID); err != nil {
+		return nil, err
+	}
+	live, err := listLiveDeploymentsForEnvironment(ctx, qtx, res.ID, env.ID)
+	if err != nil {
+		return nil, err
+	}
+	// The newest healthy deployment comes first: added regions start from it.
+	slices.SortStableFunc(live, func(a, b liveDeployment) int {
+		switch {
+		case healthyPlacement(a) == healthyPlacement(b):
+			return 0
+		case healthyPlacement(a):
+			return -1
+		default:
+			return 1
+		}
+	})
+	domains, err := qtx.ListResourceDomains(ctx, res.ID)
+	if err != nil {
+		return nil, fmt.Errorf("list resource domains: %w", err)
+	}
 	var envDomains []genDb.ResourceDomain
 	for _, domain := range domains {
 		if domain.EnvironmentID == env.ID {
 			envDomains = append(envDomains, domain)
 		}
 	}
-	state, stateErr := liveState(ctx, qtx, s.defaults, res, config, envDomains, runtime)
-	if stateErr != nil {
-		return nil, stateErr
-	}
-	current := configplan.Service{
-		Name:           res.Slug,
-		Built:          true,
-		RunningRegions: deploymentRegions(active),
-		State:          state,
-	}
-	if len(active) == 0 {
-		current.State.Regions = map[string]configplan.Region{}
-	}
-	desired := state
-	desired.Regions, err = s.desiredRegions(req.GetRegions().GetTargets())
+	stored, err := liveState(ctx, qtx, s.defaults, res, config, envDomains, nil)
 	if err != nil {
 		return nil, err
 	}
-	clusters, clusterErr := eligibleClusters(
-		ctx,
-		qtx,
-		s.clusterSilentAfter,
-		defaults.TargetPlatform,
-	)
-	if clusterErr != nil {
-		return nil, clusterErr
+	desired := stored
+	targets := req.GetRegions().GetTargets()
+	if desired.Regions, err = s.desiredRegions(targets); err != nil {
+		return nil, err
 	}
-	targets := regionClusters(clusters)
-	if errs := configplan.ValidateState(res.Slug, desired, targets, isPreview(env)); len(errs) > 0 {
-		return nil, applyRefused(errPlanHasErrors, &planv1.ApplyRefusal{Errors: planErrorsToProto(errs)})
+	if checkErr := s.checkRegions(
+		ctx, qtx, res.Slug, previewSlugOf(env), desired, targets, defaults.TargetPlatform,
+	); checkErr != nil {
+		return nil, checkErr
 	}
-	builds := map[string]*deploymentv1.BuildSource{}
-	if len(active) == 0 && desired.Image == "" {
-		builds[res.Slug] = template.GetBuild()
+	storedSpec, err := converter.DeserializeResourceSpec(config.Spec, res.Type)
+	if err != nil {
+		return nil, fmt.Errorf("resource environment spec: %w", err)
 	}
-	var commit *deploymentv1.SourceCommit
-	if sha := runtime[0].CommitSha; sha != nil {
-		commit = &deploymentv1.SourceCommit{Sha: *sha, Dirty: runtime[0].CommitDirty}
+	if saveErr := saveRegionTargets(ctx, qtx, res, config, storedSpec.GetService(), targets); saveErr != nil {
+		return nil, saveErr
 	}
-	a := newApplier(env, organizationID, counts, defaults, s.clusterSilentAfter)
+
+	organizationID, counts, err := workspaceLimits(ctx, qtx, s.counts, res.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	a := newRegionApplier(env, organizationID, counts, defaults, s.clusterSilentAfter, res, live)
+	if stopErr := a.stopRemovedRegions(ctx, qtx, res, desired.Regions); stopErr != nil {
+		return nil, stopErr
+	}
+	if slices.ContainsFunc(live, healthyPlacement) {
+		if rolloutErr := s.rollOutRegions(ctx, qtx, a, res, config, envDomains, desired.Regions); rolloutErr != nil {
+			return nil, rolloutErr
+		}
+	}
+	return regionTargetChanges(storedSpec.GetService().GetRegions(), targets), nil
+}
+
+// environmentPlatform is the platform of the resource's newest deployment in the environment, live
+// or not, or the install's default when it has none there.
+func (s *ResourceServer) environmentPlatform(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	res genDb.Resource,
+	environmentID uuid.UUID,
+) (workloadplatform.Platform, error) {
+	latest, err := qtx.ListLatestResourceDeployments(ctx, res.ID)
+	if err != nil {
+		return "", fmt.Errorf("list resource deployments: %w", err)
+	}
+	index := slices.IndexFunc(latest, func(d genDb.Deployment) bool { return d.EnvironmentID == environmentID })
+	if index < 0 {
+		return s.defaults.TargetPlatform, nil
+	}
+	newest, err := currentServiceSpec(latest[index], res.Type)
+	if err != nil {
+		return "", err
+	}
+	return workloadplatform.Platform(newest.GetPlatform()), nil
+}
+
+// healthyPlacement reports whether a placement still serves or rolls out.
+func healthyPlacement(placement liveDeployment) bool {
+	return slices.Contains(placementLiveStatuses, placement.PlacementStatus)
+}
+
+// newRegionApplier returns the applier of a region edit: the resource's live placements in the
+// environment, healthy first, and the variables and commit of the first, which added regions run.
+func newRegionApplier(
+	env genDb.Environment,
+	organizationID uuid.UUID,
+	counts limits.Effective,
+	defaults servicedefaults.Defaults,
+	silentAfter time.Duration,
+	res genDb.Resource,
+	live []liveDeployment,
+) *applier {
+	a := newApplier(env, organizationID, counts, defaults, silentAfter)
 	a.live = liveEnvironment{
-		resources:      map[string]genDb.Resource{res.Slug: res},
-		configurations: map[uuid.UUID]genDb.ResourceEnvironment{res.ID: config},
-		deployments:    map[uuid.UUID][]liveDeployment{res.ID: active},
-		domains:        map[uuid.UUID][]genDb.ResourceDomain{res.ID: envDomains},
+		resources:   map[string]genDb.Resource{res.Slug: res},
+		deployments: map[uuid.UUID][]liveDeployment{res.ID: live},
 	}
-	a.resolved = map[string]varref.Resolved{res.Slug: storedResolution(runtime[0].Deployment)}
-	a.builds = builds
-	a.appDomains = appdomain.Served(targets)
-	a.commit = commit
-	a.regionTargets = req.GetRegions()
-	op := configplan.Update(current, desired)
-	if applyErr := a.apply(ctx, qtx, op); applyErr != nil {
-		return nil, applyErr
+	a.scaling = true
+	if len(live) == 0 {
+		return a
 	}
-	return planChanges(op), nil
+	a.resolved = map[string]varref.Resolved{res.Slug: storedResolution(live[0].Deployment)}
+	if sha := live[0].CommitSha; sha != nil {
+		a.commit = &deploymentv1.SourceCommit{Sha: *sha, Dirty: live[0].CommitDirty}
+	}
+	return a
+}
+
+// checkRegions refuses an edit whose enabled regions break a rule the next deployment would, or
+// whose disabled targets name a region that does not exist or carry a size no deployment could use.
+func (s *ResourceServer) checkRegions(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	service, preview string,
+	desired configplan.State,
+	targets map[string]*resourcev1.RegionTarget,
+	platform workloadplatform.Platform,
+) error {
+	clusters, err := eligibleClusters(ctx, qtx, s.clusterSilentAfter, platform)
+	if err != nil {
+		return err
+	}
+	errs := configplan.ValidateState(service, desired, regionClusters(clusters), preview)
+	for _, region := range slices.Sorted(maps.Keys(targets)) {
+		if targets[region].GetEnabled() {
+			continue
+		}
+		problems, checkErr := s.disabledTargetProblems(ctx, qtx, region, targets[region])
+		if checkErr != nil {
+			return checkErr
+		}
+		for _, problem := range problems {
+			errs = append(errs, configplan.Error{Service: service, Path: "regions." + region, Err: problem})
+		}
+	}
+	if len(errs) == 0 {
+		return nil
+	}
+	reasons := make([]error, 0, len(errs))
+	for _, planErr := range errs {
+		reasons = append(reasons, planErr.Err)
+	}
+	return applyRefused(errors.Join(reasons...), &planv1.ApplyRefusal{Errors: planErrorsToProto(errs)})
+}
+
+// disabledTargetProblems are the rules a disabled target breaks: its region must exist, and its
+// size, with the defaults filled in, must pass the checks an enabled one does.
+func (s *ResourceServer) disabledTargetProblems(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	region string,
+	target *resourcev1.RegionTarget,
+) ([]error, error) {
+	var problems []error
+	exists, err := qtx.RegionExists(ctx, region)
+	if err != nil {
+		return nil, fmt.Errorf("check region %s: %w", region, err)
+	}
+	if !exists {
+		problems = append(problems, fmt.Errorf("%w: %s", errRegionDoesNotExist, region))
+	}
+	if sizeErr := configplan.ValidateSize(filledRegion(s.defaults.Fill(target, nil))); sizeErr != nil {
+		problems = append(problems, sizeErr)
+	}
+	return problems, nil
+}
+
+// saveRegionTargets stores the targets as the environment's whole region map and keeps every other
+// field of its configuration.
+func saveRegionTargets(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	res genDb.Resource,
+	config genDb.ResourceEnvironment,
+	stored *resourcev1.ServiceSpec,
+	targets map[string]*resourcev1.RegionTarget,
+) error {
+	spec := proto.CloneOf(stored)
+	spec.Regions = targets
+	data, err := protojson.Marshal(spec)
+	if err != nil {
+		return fmt.Errorf("marshal resource spec: %w", err)
+	}
+	if _, err = qtx.UpdateResourceEnvironmentSpec(ctx, genDb.UpdateResourceEnvironmentSpecParams{
+		ResourceID: res.ID, EnvironmentID: config.EnvironmentID, Spec: data,
+	}); err != nil {
+		return fmt.Errorf("save resource regions: %w", err)
+	}
+	return nil
+}
+
+// rollOutRegions deploys the first of the applier's live placements, the newest healthy one, to
+// each region the edit adds or changes.
+func (s *ResourceServer) rollOutRegions(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	a *applier,
+	res genDb.Resource,
+	config genDb.ResourceEnvironment,
+	envDomains []genDb.ResourceDomain,
+	regions map[string]configplan.Region,
+) error {
+	live := a.live.deployments[res.ID]
+	current, err := liveState(ctx, qtx, s.defaults, res, config, envDomains, live)
+	if err != nil {
+		return err
+	}
+	next := current
+	next.Regions = regions
+	affected := affectedRegions(live, configplan.Diff(&current, &next), slices.Sorted(maps.Keys(regions)))
+	if len(affected) == 0 {
+		return nil
+	}
+	return a.deploy(ctx, qtx, res, next, affected)
+}
+
+// regionTargetChanges is each region target field the edit changes, disabled targets included, as
+// resource.updated records it.
+func regionTargetChanges(before, after map[string]*resourcev1.RegionTarget) map[string]audit.Change {
+	beforeFields, afterFields := regionTargetFields(before), regionTargetFields(after)
+	changes := map[string]audit.Change{}
+	for path, value := range afterFields {
+		if beforeFields[path] != value {
+			changes[path] = audit.Change{Before: beforeFields[path], After: value}
+		}
+	}
+	for path, value := range beforeFields {
+		if _, kept := afterFields[path]; !kept {
+			changes[path] = audit.Change{Before: value, After: ""}
+		}
+	}
+	return changes
+}
+
+// regionTargetFields flattens region targets to the paths resource.updated names, leaving out
+// fields a target does not set.
+func regionTargetFields(targets map[string]*resourcev1.RegionTarget) map[string]string {
+	fields := map[string]string{}
+	for name, target := range targets {
+		prefix := "regions." + name + "."
+		values := map[string]string{
+			pathEnabled:    strconv.FormatBool(target.GetEnabled()),
+			regionFieldCPU: target.GetCpu(),
+			"memory":       target.GetMemory(),
+			"replicas.min": formatReplicas(target.GetMinReplicas()),
+			"replicas.max": formatReplicas(target.GetMaxReplicas()),
+		}
+		if scalers := target.GetScalers(); scalers != nil {
+			values["autoscaling.enabled"] = strconv.FormatBool(scalers.GetEnabled())
+			if scalers.CpuTarget != nil {
+				values["autoscaling.cpuTarget"] = strconv.Itoa(int(scalers.GetCpuTarget()))
+			}
+		}
+		for field, value := range values {
+			if value != "" {
+				fields[prefix+field] = value
+			}
+		}
+	}
+	return fields
+}
+
+func formatReplicas(replicas int32) string {
+	if replicas == 0 {
+		return ""
+	}
+	return strconv.Itoa(int(replicas))
 }
 
 func (s *ResourceServer) desiredRegions(
@@ -188,13 +368,15 @@ func (s *ResourceServer) desiredRegions(
 		if !target.GetEnabled() {
 			continue
 		}
-		regions[name] = configplan.Region{
-			CPU:         target.GetCpu(),
-			Memory:      target.GetMemory(),
-			MinReplicas: target.GetMinReplicas(),
-			MaxReplicas: target.GetMaxReplicas(),
-			Autoscaling: liveAutoscaling(target.GetScalers()),
-		}
+		regions[name] = filledRegion(size)
 	}
 	return regions, nil
+}
+
+// filledRegion is a region target as a deployment would run it, with the defaults filled in.
+func filledRegion(size servicedefaults.Resources) configplan.Region {
+	return configplan.Region{
+		CPU: size.CPU, Memory: size.Memory, MinReplicas: size.MinReplicas, MaxReplicas: size.MaxReplicas,
+		Autoscaling: liveAutoscaling(size.Scalers),
+	}
 }

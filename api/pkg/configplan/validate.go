@@ -50,6 +50,11 @@ func validateRegion(name string, target Region, clusters []appdomain.Cluster) er
 	if !slices.ContainsFunc(clusters, func(cluster appdomain.Cluster) bool { return cluster.Region == name }) {
 		return fmt.Errorf("%w: %s", ErrUnknownRegion, name)
 	}
+	return ValidateSize(target)
+}
+
+// ValidateSize checks a region's size and scaling against the rules the controller applies.
+func ValidateSize(target Region) error {
 	var scalers locoControllerV1.ScalersSpec
 	if target.Autoscaling != nil {
 		scalers = locoControllerV1.ScalersSpec{

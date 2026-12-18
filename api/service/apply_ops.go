@@ -41,7 +41,8 @@ var errNoBuildToDeploy = errors.New("the service has no build to deploy")
 // which deploy them only then; deployed records the services the operations have deployed;
 // provisioning creates services without deploying them.
 type applier struct {
-	regionTargets    *resourcev1.RegionTargets
+	// scaling marks the deployments of a region edit, which record the scale trigger.
+	scaling          bool
 	env              genDb.Environment
 	organizationID   uuid.UUID
 	partial          string
@@ -303,7 +304,7 @@ func (a *applier) createDomain(
 	resourceID uuid.UUID,
 	domain string,
 ) error {
-	appDomain, label, err := appdomain.Match(domain, a.appDomains, isPreview(a.env))
+	appDomain, label, err := appdomain.Match(domain, a.appDomains, previewSlugOf(a.env))
 	if err != nil {
 		return &invalidInputError{public: publicInvalidRequest, err: err}
 	}
@@ -426,7 +427,7 @@ func (a *applier) serviceVersion(
 
 // trigger is what the deployments of this apply record as their cause.
 func (a *applier) trigger() genDb.DeploymentTrigger {
-	if a.regionTargets != nil {
+	if a.scaling {
 		return genDb.DeploymentTriggerScale
 	}
 	return genDb.DeploymentTriggerDeploy

@@ -57,3 +57,6 @@ ORDER BY e.workspace_id, e.slug;
 -- name: LockPullRequestPreviews :exec
 -- Held for the session: a pull request's preview update spans transactions and GitHub calls.
 SELECT pg_advisory_lock(sqlc.arg(class)::int, hashtext(sqlc.arg(key)::text));
+
+-- name: ListEnvironmentDomainNames :many
+SELECT domain FROM resource_domains WHERE environment_id = $1;
