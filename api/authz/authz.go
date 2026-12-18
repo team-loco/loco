@@ -60,14 +60,15 @@ func (a *Authorizer) Check(ctx context.Context, granted []queries.EntityScope, r
 }
 
 // SystemReach reports whether granted reaches required only through a system scope, recording the
-// reach as Check does. A caller whose entity grants cover required gets false and records nothing.
+// reach as Check does. A caller whose entity grants cover required gets false and records nothing,
+// as does one neither covers; a system scope without an elevation gets ErrElevationRequired.
 func (a *Authorizer) SystemReach(
 	ctx context.Context,
 	granted []queries.EntityScope,
 	required queries.EntityScope,
 ) (bool, error) {
 	reached, err := a.checkOne(ctx, granted, required, make(map[queries.Entity][]queries.EntityScope))
-	if denied(err) {
+	if denied(err) && !errors.Is(err, ErrElevationRequired) {
 		return false, nil
 	}
 	return reached, err
@@ -166,7 +167,8 @@ func (a *Authorizer) reach(
 }
 
 // contains reports whether grant covers required, as when bounding one grant by another. A system
-// scope covers every entity there, elevated or not, and reaches nothing.
+// scope covers only the installation's own entities there: an organization's data needs an entity
+// grant on both sides.
 func (a *Authorizer) contains(
 	ctx context.Context,
 	grant queries.EntityScope,
@@ -174,7 +176,7 @@ func (a *Authorizer) contains(
 	parents map[queries.Entity][]queries.EntityScope,
 ) error {
 	if grant.EntityType == queries.EntityTypeSystem {
-		if coversSystem(grant.Scope, required.Scope) {
+		if installationEntity(required) && coversSystem(grant.Scope, required.Scope) {
 			return nil
 		}
 		return ErrInsufficientPermissions

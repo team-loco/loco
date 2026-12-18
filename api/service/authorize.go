@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -122,4 +123,22 @@ func checkAuthority(
 	}
 	reqctx.MarkOperatorAuthority(ctx)
 	return nil
+}
+
+// systemReach is authz.SystemReach for a request: a system scope without an elevation gets the
+// refusal that asks for one.
+func systemReach(
+	ctx context.Context,
+	authorizer *authz.Authorizer,
+	p reqctx.Principal,
+	required genDb.EntityScope,
+) (bool, error) {
+	reached, err := authorizer.SystemReach(ctx, p.Scopes, required)
+	if errors.Is(err, authz.ErrElevationRequired) {
+		return false, permissionDenied(err)
+	}
+	if err != nil {
+		return false, fmt.Errorf("check operator access: %w", err)
+	}
+	return reached, nil
 }

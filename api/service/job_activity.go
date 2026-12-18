@@ -59,9 +59,9 @@ func (s *ResourceServer) QueryJobActivity(
 			return nil, fmt.Errorf("get environment %s: %w", environmentID, envErr)
 		}
 		if envErr == nil {
-			systemRead, err = s.authz.SystemReach(ctx, p.Scopes, actions.New(actions.ListResources, env.WorkspaceID))
+			systemRead, err = systemReach(ctx, s.authz, p, actions.New(actions.ListResources, env.WorkspaceID))
 			if err != nil {
-				return nil, fmt.Errorf("check operator access: %w", err)
+				return nil, err
 			}
 		}
 	}

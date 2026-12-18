@@ -39,9 +39,9 @@ func (s *DeploymentServer) QueryDeploymentBuckets(
 	}
 	readable := s.authz.ReadableEntities(p.Scopes)
 	workspaceID := uuid.MustParse(req.GetWorkspaceId())
-	systemRead, err := s.authz.SystemReach(ctx, p.Scopes, actions.New(actions.ListResources, workspaceID))
+	systemRead, err := systemReach(ctx, s.authz, p, actions.New(actions.ListResources, workspaceID))
 	if err != nil {
-		return nil, fmt.Errorf("check operator access: %w", err)
+		return nil, err
 	}
 	rows, err := s.queries.QueryDeploymentBuckets(ctx, genDb.QueryDeploymentBucketsParams{
 		WorkspaceID:       workspaceID,

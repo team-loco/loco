@@ -844,9 +844,9 @@ func (s *DeploymentServer) ListDeployments(
 	} else if workspaceID != nil {
 		reached.EntityID = *workspaceID
 	}
-	systemRead, err := s.authz.SystemReach(ctx, p.Scopes, reached)
+	systemRead, err := systemReach(ctx, s.authz, p, reached)
 	if err != nil {
-		return nil, fmt.Errorf("check operator access: %w", err)
+		return nil, err
 	}
 	pageSize := normalizePageSize(req.GetPageSize())
 	cursor, cursorErr := decodePositionCursor(req.GetPageToken())

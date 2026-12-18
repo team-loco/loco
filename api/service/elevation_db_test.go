@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/protobuf/types/known/durationpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/auth"
@@ -18,7 +19,9 @@ import (
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/reqctx"
 	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	tokenv1 "github.com/team-loco/loco/gen/go/loco/token/v1"
 	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
 	"github.com/team-loco/loco/internal/rpc"
@@ -305,5 +308,35 @@ func TestReachRecordsWhileTheRequestLocksTheOrganization(t *testing.T) {
 	})
 	if err := elevation.NewRecorder(o.api.pool)(ctx, orgID); err != nil {
 		t.Fatalf("record a reach while the organization is locked: %v", err)
+	}
+}
+
+func TestActivityListingsAskAnUnelevatedOperatorToElevate(t *testing.T) {
+	t.Parallel()
+	f := newJobFixture(t, "*/5 * * * *")
+	var workspaceID uuid.UUID
+	if err := f.pool.QueryRow(t.Context(), `SELECT workspace_id FROM resources WHERE id = $1`, f.resourceID).
+		Scan(&workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{
+		Scopes: []genDb.EntityScope{{EntityType: genDb.EntityTypeSystem, Scope: genDb.ScopeRead}},
+	})
+	start, end := timestamppb.New(time.Now().Add(-time.Hour)), timestamppb.Now()
+	_, listErr := f.deploymentServer().ListDeployments(ctx, &deploymentv1.ListDeploymentsRequest{
+		WorkspaceId: workspaceID.String(), EnvironmentId: f.envID.String(),
+	})
+	_, bucketsErr := f.deploymentServer().QueryDeploymentBuckets(ctx, &deploymentv1.QueryDeploymentBucketsRequest{
+		WorkspaceId: workspaceID.String(), EnvironmentId: f.envID.String(),
+		StartTime: start, EndTime: end, BucketCount: 4,
+	})
+	_, jobsErr := f.resources.QueryJobActivity(ctx, &resourcev1.QueryJobActivityRequest{
+		EnvironmentId: f.envID.String(), StartTime: start, EndTime: end, BucketCount: 4,
+	})
+	for name, err := range map[string]error{"ListDeployments": listErr, "QueryDeploymentBuckets": bucketsErr,
+		"QueryJobActivity": jobsErr} {
+		if !elevationRequired(err) {
+			t.Errorf("%s without an elevation: %v, want a refusal that asks for one", name, err)
+		}
 	}
 }
