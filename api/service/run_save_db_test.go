@@ -239,7 +239,7 @@ func TestDeletingAPreviewDeletesItsStoredSettings(t *testing.T) {
 	if _, err := deployServiceIn(t, f, imageService(), preview); err != nil {
 		t.Fatal(err)
 	}
-	stored := `SELECT count(*) FROM resource_environments WHERE environment_id = $1 AND spec ? 'run'`
+	stored := `SELECT count(*) FROM resource_environments WHERE environment_id = $1 AND run <> '{}'::jsonb`
 	if n := countRows(t, f.pool, stored, preview); n != 1 {
 		t.Fatalf("%d stored run settings in the preview, want 1", n)
 	}
@@ -290,5 +290,49 @@ WHERE resource_id = $1 AND environment_id = $2 AND NOT desired_deleted`, f.resou
 	}
 	if got := f.secrets(t, f.staging); got[databaseURLName] != copyDatabaseURL {
 		t.Fatalf("staging secrets = %v, want the copied %s", got, databaseURLName)
+	}
+}
+
+func TestReapplyingAFileAfterACanceledDeployRunsTheFileAgain(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	f.addOtherRegionCluster(t)
+	withMode := func(mode string) string {
+		return planFileHeader + strings.Replace(applyFileTwoRegions, "    port: 8080\n",
+			"    port: 8080\n    env: { MODE: "+mode+" }\n", 1)
+	}
+	applyOK(t, f, withMode("A"), applyOptions{})
+	f.finishRollouts(t)
+	worker, _ := f.resourceByName(t, applyWorker)
+	b := applyOK(t, f, withMode("B"), applyOptions{}).GetDeployments()[0].GetDeploymentId()
+	f.reportReady(t, f.placementOf(t, worker.ID, f.clusterID))
+	if rollbacks := f.cancelWithRollback(t, b); len(rollbacks) != 1 {
+		t.Fatalf("rollbacks = %v, want one", rollbacks)
+	}
+	if got := storedRunOf(t, f, worker.ID, f.envID).GetEnv()["MODE"]; got != "B" {
+		t.Fatalf("stored MODE after the cancel = %q, want the canceled request's B", got)
+	}
+
+	resp := applyOK(t, f, withMode("A"), applyOptions{})
+	if len(resp.GetDeployments()) != 1 {
+		t.Fatalf("reapplying A = %v, want one deployment", resp)
+	}
+	got, err := getResourceEnv(t, f, worker.ID, f.envID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.GetEnv()["MODE"] != "A" {
+		t.Fatalf("GetResourceEnv after reapplying = %v, want MODE A", got.GetEnv())
+	}
+	deployed, err := f.queries.GetDeploymentByID(
+		t.Context(),
+		uuid.MustParse(resp.GetDeployments()[0].GetDeploymentId()),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deployed.PlainEnv["MODE"] != "A" {
+		t.Fatalf("the reapply deployed MODE=%q, want A", deployed.PlainEnv["MODE"])
 	}
 }
