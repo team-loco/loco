@@ -44,6 +44,16 @@ test("the header shows the bucket and the facts strip its region and expiry rule
 	await expect.element(page.getByText("Healthy")).not.toBeInTheDocument();
 });
 
+test("the bucket header links to and copies its address", async () => {
+	const copy = spyClipboard();
+	await renderBucket(bucketFixture());
+	const link = page.getByRole("link", { name: ADDRESS, exact: true });
+	await expect.element(link).toHaveAttribute("href", ADDRESS);
+	await expect.element(link).toHaveAttribute("target", "_blank");
+	await page.getByRole("button", { name: "Copy bucket address", exact: true }).click();
+	expect(copy).toHaveBeenCalledWith(ADDRESS);
+});
+
 test("a bucket without rules says Off", async () => {
 	const fixture = bucketFixture();
 	const spec = fixture.state.resource.environments[0]!.spec!.spec;
@@ -79,7 +89,10 @@ test("the eye shows and hides the secret key without changing what copy copies",
 test("Copy as loco.yaml copies the env block that references every variable", async () => {
 	const copy = spyClipboard();
 	await renderBucket(bucketFixture());
-	await page.getByRole("button", { name: "Copy as loco.yaml", exact: true }).click();
+	await page.getByRole("button", { name: "Connection details", exact: true }).click();
+	const details = page.getByRole("region", { name: "Connection details", exact: true });
+	await expect.element(details.getByRole("heading", { name: "Connection details", exact: true })).toBeVisible();
+	await details.getByRole("button", { name: "Copy as loco.yaml", exact: true }).click();
 	expect(copy).toHaveBeenLastCalledWith(locoYamlSnippet("uploads"));
 	expect(copy.mock.lastCall?.[0]).toContain("      S3_SECRET_ACCESS_KEY: ${{ uploads.S3_SECRET_ACCESS_KEY }}\n");
 	expect(copy.mock.lastCall?.[0]).toContain("      S3_REGION: ${{ uploads.S3_REGION }}\n");

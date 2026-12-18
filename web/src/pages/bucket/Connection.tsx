@@ -75,12 +75,13 @@ export function Connection({
 	return (
 		<Section
 			id="connection"
-			title="Connection"
+			title="Connection details"
 			card={false}
 			actions={
 				<Button
 					variant="ghost"
 					size="sm"
+					className="bg-panel2 text-foreground"
 					title="The env block for a service, with every variable as a reference"
 					onClick={() => {
 						copy(YAML_KEY, locoYamlSnippet(resource.slug));
