@@ -257,7 +257,7 @@ export function useNavSections(): NavSection[] {
 								icon: <LockKeyholeIcon />,
 								keywords: "environment credentials keys",
 								to: withEnv(secretsPath(activeOrgId, activeWorkspaceId), env),
-								active: pathname.endsWith("/secrets"),
+								active: pathname === secretsPath(activeOrgId, activeWorkspaceId),
 							},
 						]
 					: []),
@@ -268,7 +268,7 @@ export function useNavSections(): NavSection[] {
 								icon: <WebhookIcon />,
 								keywords: "events subscriptions endpoints",
 								to: webhooksPath(activeOrgId, activeWorkspaceId),
-								active: pathname.endsWith("/webhooks"),
+								active: pathname === webhooksPath(activeOrgId, activeWorkspaceId),
 							},
 						]
 					: []),
@@ -282,7 +282,7 @@ export function useNavSections(): NavSection[] {
 					icon: <UsersIcon />,
 					keywords: "members people",
 					to: activeOrgId !== null ? `/org/${activeOrgId}/team` : undefined,
-					active: pathname.endsWith("/team"),
+					active: pathname === `/org/${activeOrgId ?? ""}/team`,
 				},
 				...(audit.visible && activeOrgId !== null
 					? [
