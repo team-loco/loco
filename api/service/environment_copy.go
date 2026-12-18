@@ -44,6 +44,9 @@ var (
 	errCopyKeyChanged = rpcerr.NewCoded(
 		connect.CodeAborted, "an environment's secrets key changed during the copy; try again",
 	)
+	errCopyVariablesChanged = rpcerr.NewCoded(
+		connect.CodeAborted, "the source's variables changed during the copy; try again",
+	)
 )
 
 // AddResource copies a service's or job's settings from another environment of its workspace
@@ -187,9 +190,11 @@ type settingsCopy struct {
 }
 
 // secretCopy holds the data keys of both environments, unwrapped before the transaction, and the
-// names of the secrets the copied resources read. newKey is the target's key to store, for a target
-// the copy creates. The zero value copies no secret.
+// names of the secrets the copied resources read. read is every secret name their variables referred
+// to before the transaction, names those of them the copy carries. newKey is the target's key to
+// store, for a target the copy creates. The zero value copies no secret.
 type secretCopy struct {
+	read      []string
 	names     []string
 	sourceKey []byte
 	targetKey []byte
@@ -214,22 +219,16 @@ func prepareSecretCopy(
 	c settingsCopy,
 	createsTarget bool,
 ) (secretCopy, error) {
-	envs, err := sourceEnvs(ctx, q, c)
+	names, err := storedSecretNames(ctx, q, c.resource, c.source.ID)
 	if err != nil {
-		return secretCopy{}, fmt.Errorf("list secret variables: %w", err)
+		return secretCopy{}, err
 	}
-	var names []string
-	for _, env := range envs {
-		names = append(names, varref.SecretNames(env)...)
-	}
-	slices.Sort(names)
-	names = slices.Compact(names)
 	if len(names) == 0 {
 		return secretCopy{}, nil
 	}
 	source, err := q.GetEnvironmentKey(ctx, c.source.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return secretCopy{}, nil
+		return secretCopy{read: names}, nil
 	}
 	if err != nil {
 		return secretCopy{}, fmt.Errorf("get environment key: %w", err)
@@ -239,7 +238,7 @@ func prepareSecretCopy(
 		return secretCopy{}, keyProviderUnavailable(err)
 	}
 	result := secretCopy{
-		names: names, sourceKey: source.WrappedDek, sourceDEK: sourceDEK, auditID: uuid.Must(uuid.NewV7()),
+		read: names, names: names, sourceKey: source.WrappedDek, sourceDEK: sourceDEK, auditID: uuid.Must(uuid.NewV7()),
 	}
 	if createsTarget {
 		result.targetDEK = secretkeys.NewDEK()
@@ -280,6 +279,16 @@ func copySettings(
 	}
 	if len(copied) == 0 {
 		return nil, nil
+	}
+	// The source's variables can change between preparing the secrets and this copy of them.
+	copiedNames, err := storedSecretNames(ctx, qtx, c.resource, c.target.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range copiedNames {
+		if _, prepared := slices.BinarySearch(c.secrets.read, name); !prepared {
+			return nil, errCopyVariablesChanged
+		}
 	}
 	if err = qtx.CopyGitHubSources(ctx, genDb.CopyGitHubSourcesParams{
 		TargetEnvironmentID: c.target.ID, SourceEnvironmentID: c.source.ID, ResourceIds: copied,
@@ -391,34 +400,40 @@ func sealCopiedSecrets(ctx context.Context, qtx *genDb.Queries, c settingsCopy) 
 	return params, nil
 }
 
-// sourceEnvs is the variables stored as written for the copied resources in the source. One
-// resource and a whole environment are separate statements, so neither runs on a plan made for the
-// other.
-func sourceEnvs(ctx context.Context, q genDb.Querier, c settingsCopy) ([]map[string]string, error) {
+// storedSecretNames is the sorted names of the secrets the variables stored for the resource, or
+// every service and job without one, in the environment refer to. One resource and a whole
+// environment are separate statements, so neither runs on a plan made for the other.
+func storedSecretNames(
+	ctx context.Context,
+	q genDb.Querier,
+	resourceID *uuid.UUID,
+	environmentID uuid.UUID,
+) ([]string, error) {
 	var stored [][]byte
 	var err error
-	if c.resource == nil {
-		stored, err = q.ListEnvironmentStoredEnvs(ctx, c.source.ID)
+	if resourceID == nil {
+		stored, err = q.ListEnvironmentStoredEnvs(ctx, environmentID)
 	} else {
 		stored, err = q.GetResourceStoredEnv(ctx, genDb.GetResourceStoredEnvParams{
-			ResourceID: *c.resource, EnvironmentID: c.source.ID,
+			ResourceID: *resourceID, EnvironmentID: environmentID,
 		})
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list stored variables: %w", err)
 	}
-	envs := make([]map[string]string, 0, len(stored))
+	var names []string
 	for _, data := range stored {
 		var env map[string]string
 		if err = json.Unmarshal(data, &env); err != nil {
 			return nil, fmt.Errorf("decode stored variables: %w", err)
 		}
-		envs = append(envs, env)
+		names = append(names, varref.SecretNames(env)...)
 	}
-	return envs, nil
+	slices.Sort(names)
+	return slices.Compact(names), nil
 }
 
-// copyResourceEnvironments copies the settings of the copied resources, as sourceEnvs reads them.
+// copyResourceEnvironments copies the settings of the copied resources, as storedSecretNames reads them.
 func copyResourceEnvironments(ctx context.Context, qtx *genDb.Queries, c settingsCopy) ([]uuid.UUID, error) {
 	if c.resource == nil {
 		return qtx.CopyEnvironmentResourceEnvironments(ctx, genDb.CopyEnvironmentResourceEnvironmentsParams{

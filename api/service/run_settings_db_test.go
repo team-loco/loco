@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/limits"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"google.golang.org/protobuf/proto"
@@ -408,5 +409,74 @@ func TestAddResourceCopiesTheSecretsTheStoredVariablesRead(t *testing.T) {
 	}
 	if run := storedRunOf(t, f.deployFixture, f.resourceID, f.staging); !proto.Equal(run, saved) {
 		t.Fatalf("staging run settings = %v, want the copied %v", run, saved)
+	}
+}
+
+func TestApplyThatDisablesAServiceKeepsItsStoredSettings(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	applyOK(t, f, planFileHeader+applyFileWorker, applyOptions{})
+	worker, _ := f.resourceByName(t, applyWorker)
+	before := storedRunOf(t, f, worker.ID, f.envID)
+	revision := testResourceConfiguration(t, f.queries, worker.ID, f.envID).RunRevision
+
+	disabled := planFileHeader + applyFileWorker + "    environments:\n      prod:\n        enabled: false\n"
+	applyOK(t, f, disabled, applyOptions{confirmDestructive: true})
+	if got := storedRunOf(t, f, worker.ID, f.envID); !proto.Equal(got, before) {
+		t.Fatalf("stored run settings after disabling = %v, want them kept as %v", got, before)
+	}
+	if after := testResourceConfiguration(t, f.queries, worker.ID, f.envID).RunRevision; after != revision {
+		t.Fatalf("run revision %d -> %d, want unchanged", revision, after)
+	}
+}
+
+func TestAddResourceRefusesVariablesChangedAfterTheSecretsWerePrepared(t *testing.T) {
+	t.Parallel()
+	f := newCopyFixture(t)
+	source, err := f.queries.GetEnvironmentByID(t.Context(), f.envID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := f.queries.GetEnvironmentByID(t.Context(), f.staging)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := settingsCopy{resource: &f.resourceID, source: source, target: target, auditID: uuid.Must(uuid.NewV7())}
+	if c.secrets, err = prepareSecretCopy(t.Context(), f.queries, f.provider, c, false); err != nil {
+		t.Fatal(err)
+	}
+	defer c.secrets.zero()
+	changed := proto.CloneOf(storedRunOf(t, f.deployFixture, f.resourceID, f.envID))
+	changed.Env[copyUnreadSecret] = secretEnvOf([]string{copyUnreadSecret})[copyUnreadSecret]
+	if err = recordRunSettings(t.Context(), f.queries, f.resourceID, f.envID, changed); err != nil {
+		t.Fatal(err)
+	}
+
+	err = withTx(t.Context(), f.pool, func(qtx *genDb.Queries) error {
+		revision, lockErr := lockEnvironment(t.Context(), qtx, f.staging)
+		if lockErr != nil {
+			return lockErr
+		}
+		_, copyErr := copySettings(t.Context(), qtx, limits.Defaults(), c, revision)
+		return copyErr
+	})
+	wantCode(t, err, errCopyVariablesChanged.Code())
+	if n := countRows(
+		t,
+		f.pool,
+		`SELECT count(*) FROM resource_environments WHERE environment_id = $1`,
+		f.staging,
+	); n != 0 {
+		t.Fatalf("the refused copy left %d settings rows in staging", n)
+	}
+	if got := f.secrets(t, f.staging); len(got) != 1 {
+		t.Fatalf("staging secrets after the refused copy = %v, want only its own", got)
+	}
+	if err = f.add(t, f.tenant.owner(t)); err != nil {
+		t.Fatalf("a retried copy: %v", err)
+	}
+	if got := f.secrets(t, f.staging); got[copyUnreadSecret] != "unread" {
+		t.Fatalf("staging secrets after the retry = %v, want %s copied", got, copyUnreadSecret)
 	}
 }

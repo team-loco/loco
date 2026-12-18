@@ -117,8 +117,7 @@ func (a *applier) storeUndeployedRuns(
 	operations []configplan.Operation,
 ) error {
 	for _, op := range operations {
-		configures := op.Kind == configplan.KindCreate || op.Kind == configplan.KindUpdate
-		if !configures || op.Desired.Bucket != nil || a.deployed[op.Service] {
+		if !declaresRun(op) || a.deployed[op.Service] {
 			continue
 		}
 		res := a.live.resources[op.Service]
@@ -131,6 +130,16 @@ func (a *applier) storeUndeployedRuns(
 		}
 	}
 	return nil
+}
+
+// declaresRun reports whether the operation carries the file's run settings for a service or job: a
+// create or update of one. Disabling a service in the environment declares none, so its stored
+// settings stay for the apply that enables it again.
+func declaresRun(op configplan.Operation) bool {
+	if op.Kind != configplan.KindCreate && op.Kind != configplan.KindUpdate {
+		return false
+	}
+	return op.Desired.Bucket == nil && !stopsService(op)
 }
 
 // changesPause reports whether the operation pauses or resumes a job, which its placements
