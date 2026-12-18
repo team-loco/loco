@@ -157,3 +157,12 @@ tests:
       - equal:
           path: spec.configuration.users["default/networks/ip"]
           value: 127.0.0.1/32
+
+  - it: keeps bundled ClickHouse stdout out of a co-located worker's log pipeline
+    template: charts/clickhouse/templates/chi.yaml
+    set:
+      clickhouse.nameOverride: storage-engine
+    asserts:
+      - equal:
+          path: spec.templates.podTemplates[0].metadata.labels["loco.io/platform-log-owner"]
+          value: control-plane
