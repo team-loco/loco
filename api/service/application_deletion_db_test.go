@@ -220,7 +220,13 @@ func TestPruningIncludesFailedDeletionAfterParentDeletion(t *testing.T) {
 			}
 			switch parent {
 			case "environment-parent":
-				_, err := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil).DeleteEnvironment(
+				_, err := NewEnvironmentServer(
+					f.pool,
+					f.queries,
+					testKeys("k1"),
+					limits.Defaults(),
+					nil,
+				).DeleteEnvironment(
 					ctx, &environmentv1.DeleteEnvironmentRequest{EnvironmentId: f.envID.String()},
 				)
 				if err != nil {

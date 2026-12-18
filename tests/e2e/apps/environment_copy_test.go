@@ -27,7 +27,7 @@ func TestEnvironmentCopyCarriesSettingsAndSecretsToTheFirstDeploy(t *testing.T) 
 	production := environmentConfiguration(t, id, w.EnvironmentID)
 
 	created, err := p.User.Environment.CreateEnvironment(t.Context(), &environmentv1.CreateEnvironmentRequest{
-		WorkspaceId: w.ID, Name: "preview", SourceEnvironmentId: new(w.EnvironmentID),
+		WorkspaceId: w.ID, Name: "review", SourceEnvironmentId: new(w.EnvironmentID),
 	})
 	if err != nil {
 		t.Fatal(err)

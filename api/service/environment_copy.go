@@ -36,6 +36,10 @@ var (
 	errAddBucket = rpcerr.NewCoded(
 		connect.CodeInvalidArgument, "a bucket gets settings in an environment by deploying it there",
 	)
+	errCopyPreview = rpcerr.NewCoded(
+		connect.CodeInvalidArgument,
+		"a preview environment can't be copied from or into; previews take their settings from their base environment",
+	)
 	errCopyKeyChanged = rpcerr.NewCoded(
 		connect.CodeAborted, "an environment's secrets key changed during the copy; try again",
 	)
@@ -77,6 +81,9 @@ func (s *EnvironmentServer) AddResource(
 	}
 	if c.target, err = workspaceEnvironment(ctx, s.queries, targetID, resource.WorkspaceID); err != nil {
 		return nil, err
+	}
+	if isPreview(c.source) || isPreview(c.target) {
+		return nil, errCopyPreview
 	}
 	// Refusing before the secrets are prepared keeps a refused copy from creating the target's data key.
 	if err = addResourceRefusal(ctx, s.queries, resource.ID, c); err != nil {

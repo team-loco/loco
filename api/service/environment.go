@@ -194,6 +194,9 @@ func (s *EnvironmentServer) environmentSource(
 	if err != nil {
 		return settingsCopy{}, err
 	}
+	if isPreview(c.source) {
+		return settingsCopy{}, errCopyPreview
+	}
 	c.secrets, err = prepareSecretCopy(ctx, s.queries, s.provider, c, true)
 	if err != nil {
 		return settingsCopy{}, err

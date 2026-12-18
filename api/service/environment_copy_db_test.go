@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
@@ -25,7 +27,7 @@ const (
 	copyUnreadSecret = "UNREAD"
 	copyInstallation = 4463
 	copyDatabaseURL  = "postgres://prod"
-	copyEnvironment  = "preview"
+	copyEnvironment  = "review"
 )
 
 // copyFixture is a service running in production in us-va-1, with a hostname, a GitHub source and
@@ -419,7 +421,7 @@ UPDATE resource_environments SET spec = jsonb_set(spec, '{paused}', 'true'), job
 WHERE resource_id = $1 AND environment_id = $2`, f.resourceID, f.envID, f.requestedBy); err != nil {
 		t.Fatal(err)
 	}
-	server := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults())
+	server := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil)
 	created, err := server.CreateEnvironment(f.tenant.owner(t), &environmentv1.CreateEnvironmentRequest{
 		WorkspaceId: f.workspaceID(t).String(), Name: copyEnvironment, SourceEnvironmentId: new(f.envID.String()),
 	})
@@ -469,5 +471,42 @@ func TestAddResourceWithoutSecretsAdvancesTheTargetRevision(t *testing.T) {
 	}
 	if n := countRows(t, f.pool, `SELECT count(*) FROM environment_keys WHERE environment_id = $1`, f.staging); n != 0 {
 		t.Fatal("a copy without secrets created a data key")
+	}
+}
+
+func TestCopiesRefuseAPreviewEnvironment(t *testing.T) {
+	t.Parallel()
+	f := newCopyFixture(t)
+	preview := f.addPreview(t, f.envID, "pr-1", time.Now().Add(time.Hour))
+	if _, err := f.pool.Exec(t.Context(), `
+INSERT INTO resource_environments (resource_id, environment_id, workspace_id, spec, spec_version)
+SELECT resource_id, $2, workspace_id, spec, spec_version FROM resource_environments
+WHERE resource_id = $1 AND environment_id = $3`, f.resourceID, preview, f.envID); err != nil {
+		t.Fatal(err)
+	}
+	for name, req := range map[string]*environmentv1.AddResourceRequest{
+		"from a preview": {EnvironmentId: f.staging.String(), ResourceId: f.resourceID.String(),
+			SourceEnvironmentId: preview.String()},
+		"into a preview": {EnvironmentId: preview.String(), ResourceId: f.resourceID.String(),
+			SourceEnvironmentId: f.staging.String()},
+	} {
+		_, err := f.environments().AddResource(f.tenant.owner(t), req)
+		wantCode(t, err, connect.CodeInvalidArgument)
+		if !strings.Contains(err.Error(), "can't be copied from or into") {
+			t.Fatalf("AddResource %s = %v, want the preview refusal", name, err)
+		}
+	}
+	if f.resourceEnvironment(t, f.staging) != nil {
+		t.Fatal("a refused copy from a preview gave staging settings")
+	}
+	_, err := f.environments().CreateEnvironment(f.tenant.owner(t), &environmentv1.CreateEnvironmentRequest{
+		WorkspaceId: f.workspace.String(), Name: copyEnvironment, SourceEnvironmentId: new(preview.String()),
+	})
+	wantCode(t, err, connect.CodeInvalidArgument)
+	if !strings.Contains(err.Error(), "can't be copied from or into") {
+		t.Fatalf("CreateEnvironment from a preview = %v, want the preview refusal", err)
+	}
+	if n := countRows(t, f.pool, `SELECT count(*) FROM environments WHERE slug = $1`, copyEnvironment); n != 0 {
+		t.Fatal("a refused copy from a preview created the environment")
 	}
 }
