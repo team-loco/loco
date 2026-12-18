@@ -3,8 +3,12 @@
 package appdomain
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/util/validation"
@@ -57,7 +61,8 @@ const S3Label = "s3"
 // Match returns the app domain a service domain belongs to and the label in
 // front of it. When app domains nest, the longest suffix wins, so with loco.test and
 // stage.loco.test served, api.stage.loco.test is the label api under stage.loco.test. The
-// domain must be exactly one label under that app domain, other than S3Label.
+// domain must be exactly one label under that app domain, other than S3Label and a
+// preview label.
 func Match(domain string, appDomains []string) (string, string, error) {
 	matched := ""
 	for _, served := range appDomains {
@@ -78,5 +83,32 @@ func Match(domain string, appDomains []string) (string, string, error) {
 	if label == S3Label {
 		return "", "", ErrReservedLabel.Detail("%s", domain)
 	}
+	if previewLabel.MatchString(label) {
+		return "", "", ErrPreviewLabel.Detail("%s", domain)
+	}
 	return matched, label, nil
+}
+
+// previewLabel matches the labels PreviewLabel makes, which only preview environments take.
+var previewLabel = regexp.MustCompile(`-pr-[0-9]+$`)
+
+// previewHashLength is how many hex digits of the base label's hash a shortened preview
+// label keeps, so two long labels that share their first characters still differ. Two labels
+// whose hashes still match would give their previews one hostname, which the domain's
+// uniqueness refuses for the second.
+const previewHashLength = 8
+
+// PreviewLabel returns the label of pull request pr's preview of the service whose label
+// is base: base-pr-<pr> when that has at most 62 characters. A longer one is cut to exactly
+// 63: the start of base, a hyphen, a hash of the whole of base and the suffix. Unshortened and
+// shortened labels differ in length, so no base's label equals another's shortened one.
+func PreviewLabel(base string, pr int32) string {
+	suffix := "-pr-" + strconv.FormatInt(int64(pr), 10)
+	if len(base)+len(suffix) < validation.DNS1123LabelMaxLength {
+		return base + suffix
+	}
+	sum := sha256.Sum256([]byte(base))
+	hash := hex.EncodeToString(sum[:])[:previewHashLength]
+	keep := validation.DNS1123LabelMaxLength - len(suffix) - len(hash) - 1
+	return base[:keep] + "-" + hash + suffix
 }
