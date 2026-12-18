@@ -3,7 +3,9 @@ package authz_test
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/authz/authztest"
@@ -14,6 +16,8 @@ import (
 func TestIntersectPreservesReadBetweenSystemPermissions(t *testing.T) {
 	t.Parallel()
 	authorizer := authz.New(nil)
+	// Intersect needs no elevation; the checks of what the grants cover do.
+	ctx, _ := elevated(t, time.Hour)
 	member := queries.EntityScope{
 		EntityType: queries.EntityTypeOrganization,
 		EntityID:   authztest.Org1,
@@ -26,7 +30,7 @@ func TestIntersectPreservesReadBetweenSystemPermissions(t *testing.T) {
 		left := []queries.EntityScope{{EntityType: queries.EntityTypeSystem, Scope: permissions[0]}}
 		right := []queries.EntityScope{{EntityType: queries.EntityTypeSystem, Scope: permissions[1]}}
 		for _, grants := range [][]queries.EntityScope{left, right} {
-			if err := authorizer.Check(t.Context(), grants, member); err != nil {
+			if err := authorizer.Check(ctx, grants, member); err != nil {
 				t.Fatalf("original system grant does not cover organization membership: %v", err)
 			}
 		}
@@ -34,18 +38,18 @@ func TestIntersectPreservesReadBetweenSystemPermissions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := authorizer.Check(t.Context(), common, member); err != nil {
+		if err := authorizer.Check(ctx, common, member); err != nil {
 			t.Fatalf("intersection lost shared organization membership: %v", err)
 		}
 		read := member
 		read.Scope = queries.ScopeRead
-		if err := authorizer.Check(t.Context(), common, read); err != nil {
+		if err := authorizer.Check(ctx, common, read); err != nil {
 			t.Fatalf("intersection lost the read a system admin shares with a system reader: %v", err)
 		}
 		for _, permission := range []queries.Scope{queries.ScopeWrite, queries.ScopeAdmin} {
 			wanted := member
 			wanted.Scope = permission
-			if err := authorizer.Check(t.Context(), common, wanted); !errors.Is(err, authz.ErrInsufficientPermissions) {
+			if err := authorizer.Check(ctx, common, wanted); !errors.Is(err, authz.ErrInsufficientPermissions) {
 				t.Fatalf("intersection permits organization %s: %v", permission, err)
 			}
 		}
@@ -136,5 +140,33 @@ func TestIntersectNarrowsToSharedHierarchyAndPermission(t *testing.T) {
 				t.Fatalf("intersection = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestIntersectDropsAnOrganizationGrantOnlyASystemRoleCovers(t *testing.T) {
+	t.Parallel()
+	authorizer := authz.New(nil)
+	orgAdmin := queries.EntityScope{
+		EntityType: queries.EntityTypeOrganization,
+		EntityID:   authztest.Org1,
+		Scope:      queries.ScopeAdmin,
+	}
+	systemRead := queries.EntityScope{EntityType: queries.EntityTypeSystem, Scope: queries.ScopeRead}
+	systemAdmin := queries.EntityScope{EntityType: queries.EntityTypeSystem, Scope: queries.ScopeAdmin}
+	// A personal token scoped to an organization its owner left, while the owner keeps a system role.
+	common, err := authorizer.Intersect(
+		t.Context(),
+		[]queries.EntityScope{orgAdmin, systemRead},
+		[]queries.EntityScope{systemAdmin},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entityGrant := func(s queries.EntityScope) bool { return s.EntityType != queries.EntityTypeSystem }
+	if slices.ContainsFunc(common, entityGrant) {
+		t.Fatalf("intersection = %+v, want only system grants", common)
+	}
+	if !slices.Contains(common, systemRead) {
+		t.Fatalf("intersection = %+v lost the shared system read", common)
 	}
 }

@@ -298,6 +298,7 @@ func TestAccountDeletionImpactMatchesOwnerReadHierarchy(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
+	elevated := false
 	for _, tc := range []struct {
 		kind  genDb.EntityType
 		id    uuid.UUID
@@ -331,6 +332,11 @@ func TestAccountDeletionImpactMatchesOwnerReadHierarchy(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
+		}
+		if tc.kind == genDb.EntityTypeSystem && !elevated {
+			// An installation role revokes an organization's tokens only while elevated.
+			elevateUser(t, u)
+			elevated = true
 		}
 		got, err := u.clients.User.GetAccountDeletionImpact(t.Context(), &userv1.GetAccountDeletionImpactRequest{})
 		if err != nil {

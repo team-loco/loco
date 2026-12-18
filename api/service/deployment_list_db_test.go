@@ -52,7 +52,8 @@ func (f *deployFixture) listDeployments(
 	if grants != nil {
 		scopes = grants
 	}
-	scoped := reqctx.WithPrincipal(context.Background(), reqctx.Principal{Scopes: scopes})
+	// A system grant reaches the deployments only while elevated.
+	scoped := elevate(reqctx.WithPrincipal(context.Background(), reqctx.Principal{Scopes: scopes}))
 	resp, err := server.ListDeployments(scoped, req)
 	if err != nil {
 		t.Fatalf("list deployments: %v", err)

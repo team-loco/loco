@@ -1,12 +1,19 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
+import { ErrorInfoSchema } from "@gen/google/rpc/error_details_pb";
 import { EntityScopeSchema, EntityType, Scope } from "@gen/loco/token/v1/token_pb";
 import { describe, expect, spyOn, test } from "bun:test";
 
-import { logCaughtError, notFound, resourceMissing, routeKnown, type Route } from "./not-found";
+import { logCaughtError, notFound, refetchUnlessMissing, resourceMissing, routeKnown, type Route } from "./not-found";
 
 const ORG = "org-1";
 const WS = "ws-1";
+
+function elevationRefusal() {
+	return new ConnectError("permission denied", Code.PermissionDenied, undefined, [
+		{ desc: ErrorInfoSchema, value: create(ErrorInfoSchema, { reason: "ELEVATION_REQUIRED", domain: "loco.admin" }) },
+	]);
+}
 
 function scope(entityType: EntityType, entityId: string) {
 	return create(EntityScopeSchema, { entityType, entityId, scope: Scope.READ });
@@ -23,6 +30,15 @@ describe("resourceMissing", () => {
 
 	test("PermissionDenied keeps the error without workspace read", () => {
 		expect(resourceMissing(new ConnectError("denied", Code.PermissionDenied), false)).toBe(false);
+	});
+
+	test("a refusal that asks for an elevation is not missing", () => {
+		expect(resourceMissing(elevationRefusal(), true)).toBe(false);
+	});
+
+	test("a refusal that asks for an elevation is not refetched on focus", () => {
+		expect(refetchUnlessMissing(false)({ state: { error: elevationRefusal() } })).toBe(false);
+		expect(refetchUnlessMissing(false)({ state: { error: new ConnectError("down", Code.Unavailable) } })).toBe(true);
 	});
 
 	test("a malformed resource ID is missing", () => {

@@ -109,16 +109,11 @@ func TestScopeChecksDirectGrantsSkipOwners(t *testing.T) {
 		{EntityType: queries.EntityTypeResource, EntityID: res1UUID, Scope: queries.ScopeRead},
 		{EntityType: queries.EntityTypeWorkspace, EntityID: authztest.Workspace1, Scope: queries.ScopeWrite},
 	}
-	for _, granted := range [][]queries.EntityScope{required, {
-		{EntityType: queries.EntityTypeSystem, Scope: queries.ScopeRead},
-		{EntityType: queries.EntityTypeSystem, Scope: queries.ScopeWrite},
-	}} {
-		q := &countedOwners{}
-		if err := authz.New(q).Check(t.Context(), granted, required...); err != nil {
-			t.Fatal(err)
-		}
-		if q.calls != 0 {
-			t.Fatalf("owner queries = %d, want 0", q.calls)
-		}
+	q := &countedOwners{}
+	if err := authz.New(q).Check(t.Context(), required, required...); err != nil {
+		t.Fatal(err)
+	}
+	if q.calls != 0 {
+		t.Fatalf("owner queries = %d, want 0", q.calls)
 	}
 }

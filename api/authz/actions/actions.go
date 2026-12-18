@@ -357,6 +357,8 @@ var (
 	ListSystemRoles = Action{entityType: db.EntityTypeSystem, scope: db.ScopeRead}
 	// ManageSystemRoles requires system:admin.
 	ManageSystemRoles = Action{entityType: db.EntityTypeSystem, scope: db.ScopeAdmin}
+	// ElevateSystemRole requires system:read, which system admin covers.
+	ElevateSystemRole = Action{entityType: db.EntityTypeSystem, scope: db.ScopeRead}
 
 	// domains
 

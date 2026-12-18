@@ -18,11 +18,12 @@ import (
 	"github.com/team-loco/loco/api/reqctx"
 )
 
-// targetResource and targetUser are events.SubjectResource and events.SubjectUser; an action on a
-// resource is scoped to it.
+// targetResource, targetUser and targetOrganization are events.SubjectResource, events.SubjectUser
+// and events.SubjectOrg; an action on a resource is scoped to it.
 const (
-	targetResource = "resource"
-	targetUser     = "user"
+	targetResource     = "resource"
+	targetUser         = "user"
+	targetOrganization = "organization"
 )
 
 // Masked replaces a secret field's value in Changes.
@@ -97,6 +98,24 @@ func Record(ctx context.Context, q genDb.Querier, a Action) error {
 	who := requestPrincipal(p)
 	who.operator = reqctx.OperatorAuthority(ctx)
 	return write(ctx, q, who, a)
+}
+
+// RecordOperatorAccess writes the request principal's first reach into orgID's data through an
+// elevation, as an OrgOperatorAccessed record in that organization's log. Any procedure, a read
+// included, may record it, so no procedure declares it.
+func RecordOperatorAccess(ctx context.Context, q genDb.Querier, orgID uuid.UUID, data map[string]any) error {
+	p, ok := reqctx.PrincipalFrom(ctx)
+	if !ok {
+		return errNoPrincipal
+	}
+	who := requestPrincipal(p)
+	who.operator = true
+	return write(ctx, q, who, Action{
+		Name:   OrgOperatorAccessed,
+		OrgID:  &orgID,
+		Target: Target{Type: targetOrganization, ID: &orgID},
+		Data:   data,
+	})
 }
 
 // requestPrincipal is who a request's principal is in an audit record.

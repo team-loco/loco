@@ -1656,6 +1656,19 @@ type SessionToken struct {
 	CreatedAt        time.Time   `json:"createdAt"`
 }
 
+type SystemElevation struct {
+	ID        uuid.UUID `json:"id"`
+	UserID    uuid.UUID `json:"userId"`
+	Reason    string    `json:"reason"`
+	StartedAt time.Time `json:"startedAt"`
+	EndsAt    time.Time `json:"endsAt"`
+}
+
+type SystemElevationReach struct {
+	ElevationID uuid.UUID `json:"elevationId"`
+	OrgID       uuid.UUID `json:"orgId"`
+}
+
 type SystemRoleClaim struct {
 	Email     string     `json:"email"`
 	Role      SystemRole `json:"role"`
