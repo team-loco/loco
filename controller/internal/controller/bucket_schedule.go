@@ -39,8 +39,6 @@ const (
 	// syncFirstLook: this controller has not seen the bucket since it started; it reads the keys
 	// and syncs only when the pool may still grant expired ones.
 	syncFirstLook
-	// syncWrites: a usage read moved the bucket across its limit since its status last said.
-	syncWrites
 )
 
 // bucketPlan is what a bucket needs now and when it next needs anything.
@@ -73,9 +71,7 @@ func (s *bucketSchedule) plan(app *locov1alpha1.Placement, now time.Time) bucket
 	last, synced := s.last[app.UID]
 	s.mu.Unlock()
 
-	// Paused writes are the bucket working as it should, not a failed sync.
-	problem := ptr.Deref(app.Status.Rollout, locov1alpha1.RolloutStatus{}).Problem
-	failed := problem != nil && !pausesWrites(problem.Reason)
+	failed := ptr.Deref(app.Status.Rollout, locov1alpha1.RolloutStatus{}).Problem != nil
 	switch {
 	case !revisionDeployed(app):
 		plan.reason = syncUndeployed

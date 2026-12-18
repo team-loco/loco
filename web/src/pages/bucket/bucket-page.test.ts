@@ -1,55 +1,29 @@
 import { create } from "@bufbuild/protobuf";
-import { EnvironmentStatusSchema, ProblemSeverity, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
+import { EnvironmentStatusSchema, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 import { expect, test } from "bun:test";
 
 import { bucketNotice, dayLabel } from "./bucket-page";
 
 const pref = { zone: "utc", clock: "24" } as const;
 
-test("a failing bucket shows its message as a failure and a healthy one only its warning", () => {
-	const status = (value: ResourceStatus, problemSeverity = ProblemSeverity.UNSPECIFIED) =>
+test("only a degraded or unavailable bucket shows its failing region's message", () => {
+	const status = (value: ResourceStatus) =>
 		create(EnvironmentStatusSchema, {
 			status: value,
-			regions: [{ region: "r", message: "down", detail: "why", problemSeverity }],
+			regions: [{ region: "r", status: value, message: "down", detail: "why" }],
 		});
-	const failure = { tone: "bad" as const, message: "down", detail: "why" };
+	const failure = { message: "down", detail: "why" };
 	expect(bucketNotice(status(ResourceStatus.DEGRADED))).toEqual(failure);
 	expect(bucketNotice(status(ResourceStatus.UNAVAILABLE))).toEqual(failure);
 	expect(bucketNotice(status(ResourceStatus.HEALTHY))).toBeNull();
-	expect(bucketNotice(status(ResourceStatus.HEALTHY, ProblemSeverity.ERROR))).toBeNull();
-	expect(bucketNotice(status(ResourceStatus.HEALTHY, ProblemSeverity.WARNING))).toEqual({ ...failure, tone: "warn" });
 	expect(bucketNotice(undefined)).toBeNull();
 });
 
-test("a multi-region bucket shows a failing region's failure over another region's warning", () => {
-	const warning = {
-		region: "a",
-		status: ResourceStatus.HEALTHY,
-		problemSeverity: ProblemSeverity.WARNING,
-		message: "writes paused",
-		detail: "",
-	};
-	const down = {
-		region: "b",
-		status: ResourceStatus.UNAVAILABLE,
-		problemSeverity: ProblemSeverity.ERROR,
-		message: "down",
-		detail: "",
-	};
-	const environment = (status: ResourceStatus, regions: (typeof warning)[]) =>
-		create(EnvironmentStatusSchema, { status, regions });
-	expect(bucketNotice(environment(ResourceStatus.DEGRADED, [warning, down]))).toEqual({
-		tone: "bad",
-		message: "down",
-		detail: "",
-	});
-	expect(
-		bucketNotice(environment(ResourceStatus.HEALTHY, [{ ...down, status: ResourceStatus.HEALTHY }, warning])),
-	).toEqual({
-		tone: "warn",
-		message: "writes paused",
-		detail: "",
-	});
+test("a multi-region bucket shows the failing region, not a healthy one's message", () => {
+	const healthy = { region: "a", status: ResourceStatus.HEALTHY, message: "fine", detail: "" };
+	const down = { region: "b", status: ResourceStatus.UNAVAILABLE, message: "down", detail: "" };
+	const environment = create(EnvironmentStatusSchema, { status: ResourceStatus.DEGRADED, regions: [healthy, down] });
+	expect(bucketNotice(environment)).toEqual({ message: "down", detail: "" });
 });
 
 test("a day is Today within the current day and a date otherwise", () => {

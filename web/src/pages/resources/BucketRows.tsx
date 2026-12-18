@@ -81,7 +81,7 @@ function columns(environmentId: string): DataColumn<ListRow>[] {
 			size: 230,
 			accessorFn: rowName,
 			meta: { primary: true },
-			cell: ({ row }) => <NameCell row={row.original} />,
+			cell: ({ row }) => <NameCell row={row.original} showType={false} />,
 		},
 		{
 			id: "regions",

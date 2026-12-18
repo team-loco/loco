@@ -2,7 +2,7 @@
 title: "Buckets"
 ---
 
-A bucket is S3-compatible object storage in one region: a place for files, called objects, that services, jobs and any S3 client read and write over HTTPS. Every bucket in a region lives in that region's shared object store, with its own name, its own keys and its own size limit.
+A bucket is S3-compatible object storage in one region: a place for files, called objects, that services, jobs and any S3 client read and write over HTTPS. Every bucket in a region lives in that region's shared object store, with its own name and its own keys. A bucket has no size limit of its own; its organization's [bucket storage limit](#organization-bucket-storage) caps all of its buckets together.
 
 Declare a bucket in [loco.yaml](../deployment/loco-yaml.md#buckets) and apply the file:
 
@@ -10,7 +10,6 @@ Declare a bucket in [loco.yaml](../deployment/loco-yaml.md#buckets) and apply th
 buckets:
   uploads:
     region: us-ca-1
-    maxSize: 50Gi
     expire:
       - folder: tmp/
         days: 7
@@ -87,15 +86,11 @@ loco resource outputs uploads --env staging
 loco resource outputs uploads --env staging --reveal > .env
 ```
 
-## Size limit
+## Organization bucket storage
 
-`maxSize` caps the bytes a bucket stores, as whole mebibytes, gibibytes or tebibytes such as `500Mi`, `10Gi` or `2Ti`. It is optional: a bucket without it has no limit of its own, and only its organization's [bucket storage limit](#organization-bucket-storage) holds it. The bucket's settings in the dashboard change the limit too, and emptying the field there removes it.
+Every bucket of an organization, in all its workspaces, environments and regions, counts toward one limit on what they store together: 1 TiB, unless the operator sets [`LOCO_LIMIT_BUCKET_STORAGE_GIB`](../reference/api-environment.md#count-limits) or a system admin overrides it for the organization (`bucket_storage_gib`; see [count limits](access.md#count-limits)). Every 5 minutes the API reads each bucket's latest size from the object store's telemetry and adds up each organization's buckets. Once an organization stores its limit or more, Loco pauses uploads into every one of its buckets: each write, copy and multipart upload fails with HTTP 403 and the S3 error code `AccessDenied`. Reads, lists and deletes keep working. Writes resume within minutes once deletes in any of its buckets, or a higher limit, bring the organization back under.
 
-Loco checks every bucket's size every 5 minutes, unless the operator sets another interval. Once a bucket stores its limit or more, Loco pauses its writes: each write, copy and multipart upload fails with HTTP 403 and the S3 error code `AccessDenied`, and Loco records a `resource.degraded` event with the message "Writes are paused because the bucket is over its size limit.", which `loco resource events` and [webhooks](webhooks.md) show. The bucket stays healthy: its page in the dashboard shows the message as a warning, and the alerts drawer lists it. Reads, lists and deletes keep working. When deletes bring the bucket under its limit, or `maxSize` rises above what it stores, writes resume at the next check and Loco records `resource.recovered`. Lowering `maxSize` below what the bucket holds keeps every object and pauses writes at the next check; the plan warns about it.
-
-### Organization bucket storage
-
-Every bucket of an organization, in all its workspaces, environments and regions, counts toward one limit on what they store together: 1 TiB, unless the operator sets [`LOCO_LIMIT_BUCKET_STORAGE_GIB`](../reference/api-environment.md#count-limits) or a system admin overrides it for the organization (`bucket_storage_gib`; see [count limits](access.md#count-limits)). Every 5 minutes the API reads each bucket's latest size from the object store's telemetry and adds up each organization's buckets. Once an organization stores its limit or more, every one of its buckets pauses its writes the same way a full bucket does, and Loco records `resource.degraded` on each with the message "Writes are paused because the organization's buckets together are over its bucket storage limit.". Reads, lists and deletes keep working. Writes resume within minutes once deletes in any of its buckets, or a higher limit, bring the organization back under.
+A paused bucket stays healthy and records no event: the organization crossed its limit, not the bucket. `OrgService.GetOrgLimits` reports `bucket_writes_paused` while the organization is paused, each bucket's page in the dashboard says that uploads are paused and how to resume them, and **Settings > Limits** shows the organization's bucket storage over its limit.
 
 A bucket a cluster serves (one whose placement applied at least once, even if a later change failed) whose size has not reached telemetry in the last 15 minutes, such as one on a cluster whose collector stopped, still lets the others pause the organization, and the organization resumes only once every such bucket's size is known again. After an hour without it, the count takes that bucket's last size from the past day of telemetry instead, and `OrgService.GetOrgLimits` reports `uncounted_buckets` and `uncounted_since` meanwhile. A bucket with no size in that day keeps its organization paused until it reports one. A bucket no cluster serves counts only while it reports a size. When the API cannot read telemetry at all, no bucket's writes change. **Settings > Limits** in the dashboard shows what the organization's buckets store against its limit and how many buckets the latest count missed.
 
@@ -118,7 +113,7 @@ A bucket keeps one replaced pair. While the pair the last rotation replaced stil
 
 ## Status and logs
 
-`loco resource status uploads` shows, for each environment, whether the bucket is ready, its region, its address, its size limit and its expiry rules. `loco resource logs uploads` prints the requests the bucket answered. `scale`, `restart`, `cancel` and the job commands refuse a bucket: Loco runs it and has no replicas to act on.
+`loco resource status uploads` shows, for each environment, whether the bucket is ready, its region, its address and its expiry rules. `loco resource logs uploads` prints the requests the bucket answered. `scale`, `restart`, `cancel` and the job commands refuse a bucket: Loco runs it and has no replicas to act on.
 
 A bucket's usage numbers, its stored size and object count, lag behind writes by up to 5 minutes, the store's export interval, plus one scan of the store.
 

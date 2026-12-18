@@ -107,7 +107,7 @@ func TestABucketPlacementFetchesNoPullCredential(t *testing.T) {
 		ResourceID:    testResourceID,
 		EnvironmentID: testEnvironmentID,
 		WorkspaceID:   testWorkspaceID,
-		BucketSpec:    &locoControllerV1.BucketSpec{BucketName: "uploads", QuotaBytes: 1},
+		BucketSpec:    &locoControllerV1.BucketSpec{BucketName: "uploads"},
 	})
 
 	if err := a.ApplyPlacement(context.Background(), p); err != nil {

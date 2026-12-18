@@ -3,6 +3,7 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { DeploymentSchema } from "@gen/loco/deployment/v1/deployment_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { OrgService } from "@gen/loco/org/v1/org_pb";
 import { ResourceSchema, ResourceService, ResourceStatus, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 
@@ -23,13 +24,13 @@ function maybeTimestamp(ms: number | undefined) {
 /** A bucket named Uploads with one expiry rule, and the fake API a bucket page reads and writes. */
 export function bucketFixture({
 	scope = Scope.ADMIN,
-	maxSizeBytes,
+	orgFull = false,
 	stored = { sizeBytes: 3 * 2 ** 30, objects: 1200 },
 	previousKeysExpireMs,
 }: {
 	scope?: Scope;
-	/** The bucket's own size limit. */
-	maxSizeBytes?: bigint;
+	/** Whether the organization stores its bucket storage limit or more, which pauses every bucket's uploads. */
+	orgFull?: boolean;
 	/** What its usage gauges read; none means no usage yet. */
 	stored?: { sizeBytes: number; objects: number } | null;
 	/** When the pair the last rotation replaced stops working; none means no rotation yet. */
@@ -42,7 +43,7 @@ export function bucketFixture({
 			id: "dep-bucket",
 			resourceId: "res-1",
 			environmentId: "env-1",
-			spec: { spec: { case: "bucket", value: { region: REGION, maxSizeBytes } } },
+			spec: { spec: { case: "bucket", value: { region: REGION } } },
 		}),
 	];
 	state.resource = create(ResourceSchema, {
@@ -59,7 +60,7 @@ export function bucketFixture({
 				environmentId: "env-1",
 				revision: 3n,
 				spec: {
-					spec: { case: "bucket", value: { region: REGION, expiryRules: [{ prefix: "tmp/", days: 7 }], maxSizeBytes } },
+					spec: { case: "bucket", value: { region: REGION, expiryRules: [{ prefix: "tmp/", days: 7 }] } },
 				},
 			},
 		],
@@ -106,7 +107,7 @@ export function bucketFixture({
 			if (request.name !== undefined) state.resource.name = request.name;
 			if (request.description !== undefined) state.resource.description = request.description;
 			const config = state.resource.environments[0]!;
-			if (request.bucketExpiryRules !== undefined || request.bucketMaxSizeBytes !== undefined) {
+			if (request.bucketExpiryRules !== undefined) {
 				const current = config.spec!.spec;
 				if (current.case !== "bucket") throw new Error("the fixture holds a bucket");
 				config.spec = {
@@ -115,11 +116,7 @@ export function bucketFixture({
 						case: "bucket",
 						value: {
 							...current.value,
-							expiryRules: request.bucketExpiryRules?.rules ?? current.value.expiryRules,
-							maxSizeBytes:
-								request.bucketMaxSizeBytes === 0n
-									? undefined
-									: (request.bucketMaxSizeBytes ?? current.value.maxSizeBytes),
+							expiryRules: request.bucketExpiryRules.rules,
 						},
 					},
 				};
@@ -152,6 +149,7 @@ export function bucketFixture({
 		},
 		queryRequestMetrics: () => ({ buckets: [] }),
 	});
+	api.on(OrgService, { getOrgLimits: () => ({ limits: { bucketWritesPaused: orgFull } }) });
 	if (scope !== Scope.ADMIN)
 		api.on(TokenService, { getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope }] }) });
 	/** The bucket's key state as the fake API holds it; a test changes it to change what the next call answers. */

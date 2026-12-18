@@ -278,9 +278,8 @@ describe("regionProblem", () => {
 		lastGood: undefined,
 	});
 
-	test("makes an incident of an error and not of a warning", () => {
+	test("makes an incident of an error and not of a region without one", () => {
 		expect(regionProblem(view(ProblemSeverity.ERROR))?.message).toBe("said");
-		expect(regionProblem(view(ProblemSeverity.WARNING))).toBeUndefined();
 		expect(regionProblem(view(ProblemSeverity.UNSPECIFIED))).toBeUndefined();
 	});
 });

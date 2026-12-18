@@ -23,10 +23,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
-	"github.com/aws/smithy-go"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/locofile"
@@ -60,14 +58,6 @@ const (
 	objectStore       = "loco-object-store"
 	objectStorePort   = 9000
 	objectStoreSecret = objectStore + "-root"
-	// limitFits is written into a bucket of sizeLimit, and limitPast takes it past the limit.
-	sizeLimit = "1Mi"
-	limitFits = 512 << 10
-	limitPast = 600 << 10
-	// pausedRefusal is the error code of a write into a bucket whose writes are paused.
-	pausedRefusal = "AccessDenied"
-	// limitTimeout covers the store's recount of the bucket and the controller's next usage read.
-	limitTimeout = 5 * time.Minute
 	// adminUsers is a path of RustFS's admin API.
 	adminUsers  = "/rustfs/admin/v3/list-users"
 	usageMetric = "rustfs_bucket_usage_usage_bytes"
@@ -83,7 +73,6 @@ var (
 	errSignatureInLog = errors.New("a log entry holds the signed URL's signature")
 	errNoDownloadLog  = errors.New("no access log of the signed download")
 	errNoUsage        = errors.New("no usage of the bucket")
-	errNoBucketEvent  = errors.New("no such event of the bucket")
 	errNoTraffic      = errors.New("the gateway reports no traffic of the bucket")
 	errReadsBucket    = errors.New("another workspace reads the bucket")
 	errAdminStatus    = errors.New("the object store's admin API refused")
@@ -114,7 +103,7 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 	w := p.NewTenant(t)
 	dir := t.TempDir()
 	started := time.Now()
-	platform.WriteLocoFile(t, dir, bucketFile(t, "1", "2Gi", true))
+	platform.WriteLocoFile(t, dir, bucketFile(t, "1", tmpExpiryDays, true))
 	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
 	bucketID := w.ResourceID(t, bucket)
 	clientID := w.ResourceID(t, bucketClient)
@@ -124,7 +113,7 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 	platform.WriteLocoFile(t, otherDir, locofile.File{
 		Partial:  "other",
 		Services: map[string]locofile.Service{"other": platform.ImageService(p.PublicImage)},
-		Buckets:  map[string]locofile.Bucket{bucket: bucketSpec("")},
+		Buckets:  map[string]locofile.Bucket{bucket: bucketSpec(tmpExpiryDays)},
 	})
 	other.MustLoco(t, otherDir, "deploy", "--yes", "--wait")
 	otherBucketID := other.ResourceID(t, bucket)
@@ -232,15 +221,15 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 		if err := listBucket(t.Context(), old, outputs["S3_BUCKET"]); err != nil {
 			t.Errorf("the old keys after rotating: %v", err)
 		}
-		// Each size change places the bucket again with the keys and grace the API holds.
-		redeployBucket(t, w, dir, bucketID, "2", "3Gi")
+		// Each expiry change places the bucket again with the keys and grace the API holds.
+		redeployBucket(t, w, dir, bucketID, "2", tmpExpiryDays+1)
 		runClient(t, w, clientID, rotated["S3_ACCESS_KEY_ID"])
 		if err := listBucket(t.Context(), old, outputs["S3_BUCKET"]); err != nil {
 			t.Errorf("the old keys after the bucket was placed again within their grace: %v", err)
 		}
 		// The API's grace is a day and no setting shortens it, so the test ends it in the database.
 		shortenKeyGrace(t, bucketID, w.EnvironmentID)
-		redeployBucket(t, w, dir, bucketID, "3", "4Gi")
+		redeployBucket(t, w, dir, bucketID, "3", tmpExpiryDays+2)
 		platform.Eventually(t, bucketReadyTimeout, "the old keys to stop", func(ctx context.Context) error {
 			err := listBucket(ctx, old, outputs["S3_BUCKET"])
 			if isForbidden(err) {
@@ -263,7 +252,7 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 		}
 		otherKeys := s3Client(t, otherOutputs, otherOutputs["S3_ACCESS_KEY_ID"], otherOutputs["S3_SECRET_ACCESS_KEY"])
 		put(t, otherKeys, otherOutputs["S3_BUCKET"], keptKey, keptKey)
-		platform.WriteLocoFile(t, dir, bucketFile(t, "4", "", false))
+		platform.WriteLocoFile(t, dir, bucketFile(t, "4", tmpExpiryDays, false))
 		w.MustLoco(t, dir, "deploy", "--yes", "--wait", "--confirm-destructive")
 		platform.Eventually(t, bucketReadyTimeout, "the bucket, its objects and its keys to be deleted",
 			func(ctx context.Context) error { return bucketGone(ctx, w, store, keys, name) })
@@ -371,14 +360,14 @@ func bucketGone(ctx context.Context, w *platform.Workspace, store rootStore, key
 
 // TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry checks the object RPCs list, link and
 // delete a bucket's objects, that a link downloads from the bucket's own host without credentials
-// and its signature reaches no log, that the size limit pauses writes past it, and that the
-// bucket's logs, request metrics and usage reach its workspace and no other.
+// and its signature reaches no log, and that the bucket's logs, request metrics and usage reach its
+// workspace and no other.
 func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 	t.Parallel()
 	w := p.NewTenant(t)
 	dir := t.TempDir()
 	started := time.Now()
-	file := locofile.File{Partial: bucket, Buckets: map[string]locofile.Bucket{bucket: bucketSpec(sizeLimit)}}
+	file := locofile.File{Partial: bucket, Buckets: map[string]locofile.Bucket{bucket: bucketSpec(tmpExpiryDays)}}
 	platform.WriteLocoFile(t, dir, file)
 	w.MustLoco(t, dir, "deploy", "--yes")
 	bucketID := w.ResourceID(t, bucket)
@@ -449,47 +438,6 @@ func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 		}
 	})
 
-	t.Run("a bucket past its size limit pauses writes until deletes bring it under", func(t *testing.T) {
-		name := outputs["S3_BUCKET"]
-		put(t, keys, name, "fits.bin", strings.Repeat("f", limitFits))
-		put(t, keys, name, "past.bin", strings.Repeat("p", limitPast))
-		paused := time.Now()
-		platform.Eventually(t, limitTimeout, "the bucket's writes to pause", func(ctx context.Context) error {
-			err := putProbe(ctx, keys, name)
-			if refused, ok := errors.AsType[smithy.APIError](err); !ok || refused.ErrorCode() != pausedRefusal ||
-				!isForbidden(err) {
-				return fmt.Errorf("%w %s: a write into a bucket past its limit: %w",
-					errNotForbidden, pausedRefusal, err)
-			}
-			return nil
-		})
-		t.Logf("writes paused %s after the bucket passed its limit", time.Since(paused).Round(time.Second))
-		if body := get(t, keys, name, "fits.bin"); len(body) != limitFits {
-			t.Errorf("read %d bytes of fits.bin while writes are paused, want %d", len(body), limitFits)
-		}
-		if err := listBucket(t.Context(), keys, name); err != nil {
-			t.Errorf("list while writes are paused: %v", err)
-		}
-		platform.Eventually(t, telemetryTimeout, "the paused writes' event", func(ctx context.Context) error {
-			return bucketEvent(ctx, w, bucketID, "resource.degraded", "Writes are paused")
-		})
-		for _, key := range []string{"fits.bin", "past.bin"} {
-			if _, err := keys.DeleteObject(t.Context(), &s3.DeleteObjectInput{
-				Bucket: aws.String(name), Key: aws.String(key),
-			}); err != nil {
-				t.Fatalf("delete %s while writes are paused: %v", key, err)
-			}
-		}
-		resumed := time.Now()
-		platform.Eventually(t, limitTimeout, "the emptied bucket's writes to resume", func(ctx context.Context) error {
-			return putProbe(ctx, keys, name)
-		})
-		t.Logf("writes resumed %s after the bucket was emptied", time.Since(resumed).Round(time.Second))
-		platform.Eventually(t, telemetryTimeout, "the resumed writes' event", func(ctx context.Context) error {
-			return bucketEvent(ctx, w, bucketID, "resource.recovered", "")
-		})
-	})
-
 	t.Run("the signed download's signature reaches no log", func(t *testing.T) {
 		if signature == "" {
 			t.Fatal("the link's subtest left no signature to look for")
@@ -540,19 +488,14 @@ func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 	})
 }
 
-// bucketSpec is a bucket in the run's region that expires tmp/ after tmpExpiryDays, with maxSize
-// when set.
-func bucketSpec(maxSize string) locofile.Bucket {
-	return locofile.Bucket{
-		Region:  p.Region,
-		MaxSize: maxSize,
-		Expire:  []locofile.BucketExpiryRule{{Folder: "tmp/", Days: tmpExpiryDays}},
-	}
+// bucketSpec is a bucket in the run's region that expires tmp/ after days.
+func bucketSpec(days int32) locofile.Bucket {
+	return locofile.Bucket{Region: p.Region, Expire: []locofile.BucketExpiryRule{{Folder: "tmp/", Days: days}}}
 }
 
-// bucketFile is the bucket of maxSize, when withBucket, and a client service with the AWS CLI that
+// bucketFile is the bucket that expires tmp/ after days, when withBucket, and a client service with the AWS CLI that
 // reads its outputs; round changes the service so each round deploys it again.
-func bucketFile(t *testing.T, round, maxSize string, withBucket bool) locofile.File {
+func bucketFile(t *testing.T, round string, days int32, withBucket bool) locofile.File {
 	t.Helper()
 	service := locofile.Service{
 		Image:   p.AWSCLIImage,
@@ -568,7 +511,7 @@ func bucketFile(t *testing.T, round, maxSize string, withBucket bool) locofile.F
 		service.Env[key] = "${{ " + bucket + "." + key + " }}"
 	}
 	service.Env["E2E_GATEWAY_CA"] = p.GatewayCA(t)
-	file.Buckets = map[string]locofile.Bucket{bucket: bucketSpec(maxSize)}
+	file.Buckets = map[string]locofile.Bucket{bucket: bucketSpec(days)}
 	return file
 }
 
@@ -679,11 +622,12 @@ func refusedOnBucket(t *testing.T, own, theirs map[string]string) {
 	}
 }
 
-// redeployBucket deploys the bucket with maxSize and waits for its cluster to apply the placement.
-func redeployBucket(t *testing.T, w *platform.Workspace, dir, bucketID, round, maxSize string) {
+// redeployBucket deploys the bucket that expires tmp/ after days and waits for its cluster to apply the
+// placement.
+func redeployBucket(t *testing.T, w *platform.Workspace, dir, bucketID, round string, days int32) {
 	t.Helper()
 	before := deployedRevision(t, t.Context(), bucketID, w.EnvironmentID)
-	platform.WriteLocoFile(t, dir, bucketFile(t, round, maxSize, true))
+	platform.WriteLocoFile(t, dir, bucketFile(t, round, days, true))
 	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
 	platform.Eventually(
 		t,
@@ -808,31 +752,6 @@ func get(t *testing.T, client *s3.Client, name, key string) string {
 		t.Fatal(err)
 	}
 	return string(body)
-}
-
-// putProbe writes a one-byte object into the bucket.
-func putProbe(ctx context.Context, client *s3.Client, name string) error {
-	_, err := client.PutObject(ctx, &s3.PutObjectInput{
-		Bucket: aws.String(name), Key: aws.String("probe.bin"), Body: strings.NewReader("p"),
-	})
-	return err
-}
-
-// bucketEvent finds an event of the bucket of eventType whose message starts with message.
-func bucketEvent(ctx context.Context, w *platform.Workspace, bucketID, eventType, message string) error {
-	listed, err := p.User.Event.ListEvents(ctx, &eventv1.ListEventsRequest{
-		OrgId: w.OrgID, WorkspaceId: w.ID, ResourceId: bucketID, EnvironmentId: w.EnvironmentID,
-		Filter: &eventv1.EventFilter{Types: []string{eventType}},
-	})
-	if err != nil {
-		return err
-	}
-	for _, event := range listed.GetEvents() {
-		if strings.HasPrefix(event.GetMessage(), message) {
-			return nil
-		}
-	}
-	return fmt.Errorf("%w: %s %q in %v", errNoBucketEvent, eventType, message, listed.GetEvents())
 }
 
 func listBucket(ctx context.Context, client *s3.Client, name string) error {

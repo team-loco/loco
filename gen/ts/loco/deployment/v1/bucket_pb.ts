@@ -11,7 +11,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/deployment/v1/bucket.proto.
  */
 export const file_loco_deployment_v1_bucket: GenFile = /*@__PURE__*/
-  fileDesc("Ch9sb2NvL2RlcGxveW1lbnQvdjEvYnVja2V0LnByb3RvEhJsb2NvLmRlcGxveW1lbnQudjEimwIKCkJ1Y2tldFNwZWMSGQoGcmVnaW9uGAEgASgJQgm6SAZyBBABGD8SuAEKDGV4cGlyeV9ydWxlcxgCIAMoCzIkLmxvY28uZGVwbG95bWVudC52MS5CdWNrZXRFeHBpcnlSdWxlQny6SHm6AXEKIWJ1Y2tldC5leHBpcnlfcnVsZXMudW5pcXVlX3ByZWZpeBImdHdvIGV4cGlyeSBydWxlcyBjb3ZlciB0aGUgc2FtZSBmb2xkZXIaJHRoaXMubWFwKHJ1bGUsIHJ1bGUucHJlZml4KS51bmlxdWUoKZIBAhBkEiQKDm1heF9zaXplX2J5dGVzGAMgASgDQge6SAQiAiAASACIAQFCEQoPX21heF9zaXplX2J5dGVzIuwBChBCdWNrZXRFeHBpcnlSdWxlEr0BCgZwcmVmaXgYASABKAlCrAG6SKgBugGfAQogYnVja2V0LmV4cGlyeV9ydWxlLnByZWZpeF9mb2xkZXISUHByZWZpeCBtdXN0IGJlIGEgZm9sZGVyIHN1Y2ggYXMgdG1wLyBvciBleHBvcnRzLzIwMjYvLCBvciBlbXB0eSBmb3IgZXZlcnkgb2JqZWN0Gil0aGlzID09ICcnIHx8IHRoaXMubWF0Y2hlcygnXihbXi9dKy8pKyQnKXIDGIAIEhgKBGRheXMYAiABKAVCCrpIBxoFGI9OKAFCQlpAZ2l0aHViLmNvbS90ZWFtLWxvY28vbG9jby9nZW4vZ28vbG9jby9kZXBsb3ltZW50L3YxO2RlcGxveW1lbnR2MWIGcHJvdG8z", [file_buf_validate_validate]);
+  fileDesc("Ch9sb2NvL2RlcGxveW1lbnQvdjEvYnVja2V0LnByb3RvEhJsb2NvLmRlcGxveW1lbnQudjEi+AEKCkJ1Y2tldFNwZWMSGQoGcmVnaW9uGAEgASgJQgm6SAZyBBABGD8SuAEKDGV4cGlyeV9ydWxlcxgCIAMoCzIkLmxvY28uZGVwbG95bWVudC52MS5CdWNrZXRFeHBpcnlSdWxlQny6SHm6AXEKIWJ1Y2tldC5leHBpcnlfcnVsZXMudW5pcXVlX3ByZWZpeBImdHdvIGV4cGlyeSBydWxlcyBjb3ZlciB0aGUgc2FtZSBmb2xkZXIaJHRoaXMubWFwKHJ1bGUsIHJ1bGUucHJlZml4KS51bmlxdWUoKZIBAhBkSgQIAxAEUg5tYXhfc2l6ZV9ieXRlcyLsAQoQQnVja2V0RXhwaXJ5UnVsZRK9AQoGcHJlZml4GAEgASgJQqwBukioAboBnwEKIGJ1Y2tldC5leHBpcnlfcnVsZS5wcmVmaXhfZm9sZGVyElBwcmVmaXggbXVzdCBiZSBhIGZvbGRlciBzdWNoIGFzIHRtcC8gb3IgZXhwb3J0cy8yMDI2Lywgb3IgZW1wdHkgZm9yIGV2ZXJ5IG9iamVjdBopdGhpcyA9PSAnJyB8fCB0aGlzLm1hdGNoZXMoJ14oW14vXSsvKSskJylyAxiACBIYCgRkYXlzGAIgASgFQgq6SAcaBRiPTigBQkJaQGdpdGh1Yi5jb20vdGVhbS1sb2NvL2xvY28vZ2VuL2dvL2xvY28vZGVwbG95bWVudC92MTtkZXBsb3ltZW50djFiBnByb3RvMw", [file_buf_validate_validate]);
 
 /**
  * BucketSpec is a bucket's configuration in one environment: its desired configuration and the
@@ -33,15 +33,6 @@ export type BucketSpec = Message<"loco.deployment.v1.BucketSpec"> & {
    * @generated from field: repeated loco.deployment.v1.BucketExpiryRule expiry_rules = 2;
    */
   expiryRules: BucketExpiryRule[];
-
-  /**
-   * The most bytes the bucket may store; once it stores this much, its writes pause until it is
-   * back under. Unset takes the platform default, and the API refuses a value above the platform's
-   * cap.
-   *
-   * @generated from field: optional int64 max_size_bytes = 3;
-   */
-  maxSizeBytes?: bigint | undefined;
 };
 
 /**
@@ -64,15 +55,6 @@ export type BucketSpecJson = {
    * @generated from field: repeated loco.deployment.v1.BucketExpiryRule expiry_rules = 2;
    */
   expiryRules?: BucketExpiryRuleJson[];
-
-  /**
-   * The most bytes the bucket may store; once it stores this much, its writes pause until it is
-   * back under. Unset takes the platform default, and the API refuses a value above the platform's
-   * cap.
-   *
-   * @generated from field: optional int64 max_size_bytes = 3;
-   */
-  maxSizeBytes?: string;
 };
 
 /**

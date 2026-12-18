@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/team-loco/loco/controller/internal/controller"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -180,10 +179,8 @@ func TestOperatorConfigReadsTheObjectStore(t *testing.T) {
 	t.Setenv(envObjectStoreEndpoint, "http://loco-object-store.loco.svc:9000")
 	t.Setenv(envObjectStoreRootSecret, "loco-object-store-root")
 	t.Setenv(envObjectStoreRegion, "us-ca-1")
-	t.Setenv(envObjectStoreUsage, "5m")
 	want := controller.ObjectStoreConfig{
 		Endpoint: "http://loco-object-store.loco.svc:9000", RootSecret: "loco-object-store-root", Region: "us-ca-1",
-		UsageInterval: 5 * time.Minute,
 	}
 	got := newOperatorConfig().ObjectStore
 	if got.HTTP == nil {
@@ -193,7 +190,7 @@ func TestOperatorConfigReadsTheObjectStore(t *testing.T) {
 	if got != want {
 		t.Errorf("ObjectStore = %+v, want %+v", got, want)
 	}
-	for name, value := range map[string]string{envObjectStoreRegion: "", envObjectStoreUsage: "0s"} {
+	for name, value := range map[string]string{envObjectStoreRegion: ""} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv(name, value)
 			defer func() {

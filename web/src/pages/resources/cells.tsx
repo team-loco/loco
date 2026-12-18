@@ -171,11 +171,11 @@ const TYPE_TAG: Partial<Record<ResourceType, string>> = {
 	[ResourceType.BUCKET]: "Bucket",
 };
 
-export function NameCell({ row }: { row: ListRow }) {
+export function NameCell({ row, showType = true }: { row: ListRow; showType?: boolean }) {
 	const { orgId, workspaceId } = useCells();
 	const { search } = useLocation();
 	const draft = isDraftRow(row);
-	const tag = draft ? undefined : TYPE_TAG[row.resource.type];
+	const tag = showType && !draft ? TYPE_TAG[row.resource.type] : undefined;
 	return (
 		<div className="flex min-w-0 flex-col gap-0.5">
 			<div className="flex min-w-0 items-center gap-2">

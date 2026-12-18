@@ -64,33 +64,8 @@ func TestBucketRuleWithAnEmptyFolderCoversEveryObject(t *testing.T) {
 	assert.NoError(t, validateAgainstSchema(t, compileSchema(t), file))
 }
 
-func TestBucketMaxSizeReadsInBytesAndEnvironmentsCanChangeIt(t *testing.T) {
-	file := "version: 1\npartial: api\nbuckets:\n  uploads:\n    region: us-ca-1\n    maxSize: 10Gi\n" +
-		"    environments:\n      staging: { maxSize: 500Mi }\n      qa: { maxSize: null }\n"
-	parsed, err := Parse([]byte(file))
-	require.NoError(t, err)
-	assert.NoError(t, validateAgainstSchema(t, compileSchema(t), file))
-
-	sizes := map[string]*int64{
-		testJobProduction: new(int64(10 << 30)), testJobStaging: new(int64(500 << 20)), "qa": nil,
-	}
-	for env, want := range sizes {
-		buckets, resolveErr := ResolveBuckets(parsed, env)
-		require.NoError(t, resolveErr)
-		got, sizeErr := buckets["uploads"].MaxSizeBytes()
-		require.NoError(t, sizeErr)
-		assert.Equal(t, want, got, env)
-	}
-	largest, err := Bucket{MaxSize: "999999Ti"}.MaxSizeBytes()
-	require.NoError(t, err)
-	assert.Equal(t, new(int64(999999<<40)), largest)
-}
-
 func TestParseRejectsBuckets(t *testing.T) {
-	const (
-		minimalBucket = "version: 1\npartial: api\nbuckets:\n  uploads:\n    region: us-ca-1\n"
-		maxSizePath   = "buckets.uploads.maxSize"
-	)
+	const minimalBucket = "version: 1\npartial: api\nbuckets:\n  uploads:\n    region: us-ca-1\n"
 	tests := []struct {
 		name string
 		yaml string
@@ -123,30 +98,6 @@ func TestParseRejectsBuckets(t *testing.T) {
 			yaml: minimalBucket + "    expire: [{ folder: tmp, days: 1 }]\n",
 			err:  ErrBucketFolder,
 			path: "buckets.uploads.expire.tmp.folder",
-		},
-		{
-			name: "max size in bytes",
-			yaml: minimalBucket + "    maxSize: \"1073741824\"\n",
-			err:  ErrBucketMaxSize,
-			path: maxSizePath,
-		},
-		{
-			name: "max size in decimal units",
-			yaml: minimalBucket + "    maxSize: 10G\n",
-			err:  ErrBucketMaxSize,
-			path: maxSizePath,
-		},
-		{
-			name: "fractional max size",
-			yaml: minimalBucket + "    maxSize: 1.5Gi\n",
-			err:  ErrBucketMaxSize,
-			path: maxSizePath,
-		},
-		{
-			name: "max size too large for bytes",
-			yaml: minimalBucket + "    maxSize: 9999999Ti\n",
-			err:  ErrBucketMaxSize,
-			path: maxSizePath,
 		},
 		{
 			name: "zero days",
@@ -226,26 +177,7 @@ func TestBucketBoundsMatchTheProto(t *testing.T) {
 	assert.EqualValues(t, maxBucketFolder, rules(&deploymentv1.BucketExpiryRule{}, "prefix").GetString().GetMaxLen())
 }
 
-func TestSizeLabel(t *testing.T) {
-	labels := map[int64]string{
-		10 << 30:      "10Gi",
-		500 << 20:     "500Mi",
-		1536 << 20:    "1536Mi",
-		2 << 40:       "2Ti",
-		1_000_000_000: "953.7 MiB",
-		512:           "512.0 B",
-	}
-	for bytes, want := range labels {
-		assert.Equal(t, want, SizeLabel(bytes), "%d bytes", bytes)
-	}
-}
-
 func TestExpiryRuleLabel(t *testing.T) {
 	assert.Equal(t, "tmp/ after 7 days", ExpiryRuleLabel(BucketExpiryRule{Folder: "tmp/", Days: 7}))
 	assert.Equal(t, "every object after 1 day", ExpiryRuleLabel(BucketExpiryRule{Days: 1}))
-}
-
-func TestMaxSizeBytesRefusesAnUnvalidatedSize(t *testing.T) {
-	_, err := Bucket{MaxSize: "10G"}.MaxSizeBytes()
-	assert.ErrorIs(t, err, ErrBucketMaxSize)
 }

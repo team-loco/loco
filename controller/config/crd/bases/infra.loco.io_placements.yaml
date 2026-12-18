@@ -100,15 +100,8 @@ spec:
                   orgStorageFull:
                     description: |-
                       OrgStorageFull pauses the bucket's writes: every bucket of its organization together stores the
-                      organization's bucket storage limit or more.
+                      organization's bucket storage limit or more. Reads, lists and deletes still work.
                     type: boolean
-                  quotaBytes:
-                    description: |-
-                      QuotaBytes is the most bytes the bucket may store. The controller pauses the bucket's writes once
-                      a size check finds it at or over this. Unset, the bucket has no limit of its own.
-                    format: int64
-                    minimum: 1
-                    type: integer
                 required:
                 - bucketName
                 type: object
@@ -687,8 +680,6 @@ spec:
                         - health_check_failing
                         - deploy_timeout
                         - unclean_shutdown
-                        - bucket_full
-                        - org_storage_full
                         type: string
                       replica:
                         type: string
@@ -891,8 +882,6 @@ spec:
                         - health_check_failing
                         - deploy_timeout
                         - unclean_shutdown
-                        - bucket_full
-                        - org_storage_full
                         type: string
                       replica:
                         description: Replica is the replica whose restarts stopped

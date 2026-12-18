@@ -1,5 +1,4 @@
 import {
-	ArrowUpRightIcon,
 	BellIcon,
 	ChevronsUpDownIcon,
 	EllipsisIcon,
@@ -16,7 +15,6 @@ import { switchResourcePath } from "@/lib/routes";
 import type { Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 import type { EnvironmentStatus, Resource } from "@gen/loco/resource/v1/resource_pb";
 
-import { CopyButton } from "@/components/design/CopyButton";
 import { ToggleChip } from "@/components/design/ToggleChip";
 import { Button } from "@/components/design/Button";
 import {
@@ -38,6 +36,7 @@ import { useResourceSearch } from "@/hooks/workspace-resources";
 import { environmentStatus } from "@/lib/resource-status";
 
 import { isDeployed, type RegionView } from "./model";
+import { ResourceAddress } from "./ResourceAddress";
 
 const SWITCHER_PAGE = 25;
 
@@ -199,18 +198,7 @@ export function ResourceHeader({
 					<ResourceStatusBadge status={environment?.status} />
 				</div>
 				{domain !== undefined && (
-					<div className="-mt-1.5 flex min-w-0 items-center gap-2">
-						<a
-							href={`https://${domain.domain}`}
-							target="_blank"
-							rel="noopener noreferrer"
-							className="min-w-0 inline-flex items-center gap-1 font-mono text-[13px] text-fg2 hover:text-foreground"
-						>
-							<span className="truncate">{domain.domain}</span>
-							<ArrowUpRightIcon aria-hidden className="size-3.5 text-fg3" />
-						</a>
-						<CopyButton text={`https://${domain.domain}`} name="Copy resource URL" />
-					</div>
+					<ResourceAddress url={`https://${domain.domain}`} label={domain.domain} copyName="Copy resource URL" />
 				)}
 			</div>
 			<div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">

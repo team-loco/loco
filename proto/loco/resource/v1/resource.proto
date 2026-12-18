@@ -44,13 +44,13 @@ enum ResourceStatus {
   RESOURCE_STATUS_PAUSED = 6;
 }
 
-// ProblemSeverity is how bad a region's problem is. UNSPECIFIED: the region has none. WARNING: the
-// cluster reported a problem the region keeps serving through, such as a bucket over its size
-// limit. ERROR: any other problem.
+// ProblemSeverity is how bad a region's problem is. UNSPECIFIED: the region has none. ERROR: it
+// has one.
 enum ProblemSeverity {
+  reserved 2;
+  reserved "PROBLEM_SEVERITY_WARNING";
   PROBLEM_SEVERITY_UNSPECIFIED = 0;
   PROBLEM_SEVERITY_ERROR = 1;
-  PROBLEM_SEVERITY_WARNING = 2;
 }
 
 // ResourceService manages resource lifecycle and operations.
@@ -501,6 +501,8 @@ message ResourceTypeCount {
 
 // UpdateResourceRequest updates shared identity or one environment's runtime configuration.
 message UpdateResourceRequest {
+  reserved 11;
+  reserved "bucket_max_size_bytes";
   option (buf.validate.message).cel = {
     id: "update_resource.configuration_requires_environment"
     message: "regions, failure_policy and job require environment_id"
@@ -508,8 +510,8 @@ message UpdateResourceRequest {
   };
   option (buf.validate.message).cel = {
     id: "update_resource.bucket_requires_environment"
-    message: "bucket_expiry_rules and bucket_max_size_bytes require environment_id"
-    expression: "(!has(this.bucket_expiry_rules) && !has(this.bucket_max_size_bytes)) || this.environment_id != ''"
+    message: "bucket_expiry_rules requires environment_id"
+    expression: "!has(this.bucket_expiry_rules) || this.environment_id != ''"
   };
   option (buf.validate.message).cel = {
     id: "update_resource.job_without_regions"
@@ -544,9 +546,6 @@ message UpdateResourceRequest {
   // bucket_expiry_rules replaces a bucket's expiry rules in this environment, checked against
   // revision like regions. A bucket's region never changes.
   optional BucketExpiryRules bucket_expiry_rules = 10;
-  // bucket_max_size_bytes replaces a bucket's size limit in this environment, checked against
-  // revision like regions; 0 clears the bucket's own limit, so the platform's applies.
-  optional int64 bucket_max_size_bytes = 11 [(buf.validate.field).int64.gte = 0];
 }
 
 // BucketExpiryRules is a bucket's whole list of expiry rules; an empty list removes every rule.

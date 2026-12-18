@@ -124,7 +124,7 @@ func TestPlacementPerEnvironmentEnqueuesOneLiveAppPerEnvironment(t *testing.T) {
 	bucket.Spec.Type = locov1alpha1.ResourceTypeBucket
 	bucket.Spec.ServiceSpec = nil
 	bucket.Spec.Disk = ""
-	bucket.Spec.BucketSpec = &locov1alpha1.BucketSpec{BucketName: testBucketName, QuotaBytes: 1}
+	bucket.Spec.BucketSpec = &locov1alpha1.BucketSpec{BucketName: testBucketName}
 	kubeClient := fake.NewClientBuilder().
 		WithScheme(scheme).
 		WithObjects(deleting, invalid, live, sibling, elsewhere, bucket).

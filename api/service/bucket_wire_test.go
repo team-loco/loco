@@ -45,11 +45,6 @@ func TestWireValidatesBucketCreation(t *testing.T) {
 	bucketAsJob.Type = resourcev1.ResourceType_RESOURCE_TYPE_JOB
 	noRegion := wireBucket()
 	noRegion.Spec.GetBucket().Region = ""
-	sized := func(bytes int64) *resourcev1.CreateResourceRequest {
-		req := wireBucket()
-		req.Spec.GetBucket().MaxSizeBytes = &bytes
-		return req
-	}
 	tooManyRules := make([]*deploymentv1.BucketExpiryRule, 101)
 	for i := range tooManyRules {
 		tooManyRules[i] = expiryRule(strings.Repeat("a", i+1)+"/", 1)
@@ -64,9 +59,6 @@ func TestWireValidatesBucketCreation(t *testing.T) {
 		"service spec":             {serviceSpec, false},
 		"bucket spec on a job":     {bucketAsJob, false},
 		"no region":                {noRegion, false},
-		"a size":                   {sized(1), true},
-		"zero size":                {sized(0), false},
-		"negative size":            {sized(-1), false},
 		"zero days":                {wireBucket(expiryRule("tmp/", 0)), false},
 		"too many days":            {wireBucket(expiryRule("tmp/", 10000)), false},
 		"prefix without slash":     {wireBucket(expiryRule("tmp", 7)), false},
@@ -115,11 +107,6 @@ func TestWireValidatesBucketUpdatesAndObjects(t *testing.T) {
 			BucketExpiryRules: &resourcev1.BucketExpiryRules{Rules: rules},
 		}
 	}
-	resize := func(environmentID string, bytes int64) *resourcev1.UpdateResourceRequest {
-		return &resourcev1.UpdateResourceRequest{
-			ResourceId: wireResourceID, EnvironmentId: environmentID, BucketMaxSizeBytes: &bytes,
-		}
-	}
 	link := &resourcev1.GetBucketObjectURLRequest{
 		ResourceId:    wireResourceID,
 		EnvironmentId: wireEnvironmentID,
@@ -143,10 +130,6 @@ func TestWireValidatesBucketUpdatesAndObjects(t *testing.T) {
 			update(wireEnvironmentID, expiryRule("tmp/", 7), expiryRule("tmp/", 30)), false,
 		},
 		"update a prefix that is not a folder": {update(wireEnvironmentID, expiryRule("tmp", 7)), false},
-		"resize":                               {resize(wireEnvironmentID, 1<<30), true},
-		"resize without environment":           {resize("", 1<<30), false},
-		"clear the size limit":                 {resize(wireEnvironmentID, 0), true},
-		"resize below zero":                    {resize(wireEnvironmentID, -1), false},
 		"list the top":                         {list("", 0), true},
 		"list a folder by name start":          {list("photos/ca", 50), true},
 		"list from a leading slash":            {list("/photos/", 0), false},
