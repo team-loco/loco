@@ -33,8 +33,10 @@ type authInterceptor struct {
 	authz    *authz.Authorizer
 	streams  auth.StreamConfig
 	cookies  auth.WebCookies
-	// pool reads and records system elevations; without it no principal is elevated.
+	// pool reads system elevations; without it no principal is elevated.
 	pool *pgxpool.Pool
+	// reaches records elevation reaches.
+	reaches *pgxpool.Pool
 }
 
 func NewAuthInterceptor(
@@ -54,9 +56,11 @@ func NewAuthInterceptor(
 }
 
 // Elevations lets a signed-in user's installation role reach organizations' data while they are
-// elevated, recording each reach in pool.
-func (i *authInterceptor) Elevations(pool *pgxpool.Pool) *authInterceptor {
+// elevated, reading elevations from pool and recording each reach through reaches. Requests never
+// hold a reaches connection, so recording a reach cannot wait on the connection its request holds.
+func (i *authInterceptor) Elevations(pool, reaches *pgxpool.Pool) *authInterceptor {
 	i.pool = pool
+	i.reaches = reaches
 	return i
 }
 
@@ -67,7 +71,7 @@ func (i *authInterceptor) elevate(ctx context.Context, p reqctx.Principal) (cont
 		return nil, err
 	}
 	if i.pool != nil {
-		ctx = reqctx.WithReachRecorder(ctx, elevation.NewRecorder(i.pool))
+		ctx = reqctx.WithReachRecorder(ctx, elevation.NewRecorder(i.reaches))
 	}
 	return reqctx.WithPrincipal(ctx, p), nil
 }
