@@ -11,13 +11,14 @@ import {
 	getResourceEnv,
 	updateResource,
 } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import type { GetResourceEnvResponse, Resource } from "@gen/loco/resource/v1/resource_pb";
+import type { GetResourceEnvResponse, Resource, ResourceEnvironment } from "@gen/loco/resource/v1/resource_pb";
 import type { DefaultServiceConfig } from "@gen/loco/config/v1/config_pb";
 
 import { resourceConfiguration } from "@/lib/resource-regions";
 import { getErrorMessage } from "@/lib/error-handler";
 
 import { GROUPS, ROWS, sectionId, type RowId } from "./settings-groups";
+import { currentSources } from "./redeploy";
 import { refreshVariables } from "./variables";
 
 import type { Notice, RegionView } from "./model";
@@ -83,8 +84,13 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 	const transport = useTransport();
 	const queryClient = useQueryClient();
 
-	// The API refuses a stale region map with FAILED_PRECONDITION; only a moved revision means someone else saved first.
-	const revisionMoved = async (err: unknown, resource: Resource, environmentId: string) => {
+	// The API refuses stale settings with FAILED_PRECONDITION; only a moved revision means someone else saved first.
+	const moved = async (
+		err: unknown,
+		resource: Resource,
+		environmentId: string,
+		revisionOf: (configuration: ResourceEnvironment | undefined) => bigint | undefined,
+	) => {
 		if (!(err instanceof ConnectError) || err.code !== Code.FailedPrecondition) return false;
 		try {
 			const latest = await callUnaryMethod(transport, getResource, {
@@ -92,11 +98,17 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 			});
 			const latestConfiguration =
 				latest.resource === undefined ? undefined : resourceConfiguration(latest.resource, environmentId);
-			return latestConfiguration?.revision !== resourceConfiguration(resource, environmentId)?.revision;
+			return revisionOf(latestConfiguration) !== revisionOf(resourceConfiguration(resource, environmentId));
 		} catch {
 			return false;
 		}
 	};
+	const revisionMoved = async (err: unknown, resource: Resource, environmentId: string) =>
+		await moved(err, resource, environmentId, (configuration) => configuration?.revision);
+
+	// The API refuses stale run settings with FAILED_PRECONDITION; only a moved run revision means someone else saved first.
+	const runRevisionMoved = async (err: unknown, resource: Resource, environmentId: string) =>
+		await moved(err, resource, environmentId, (configuration) => configuration?.runRevision);
 
 	const saveAll = async ({
 		resource,
@@ -249,8 +261,40 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 				failed(planned.regions.join(", "), [...SPEC_KEYS, ...DOMAIN_KEYS, ...VARIABLE_KEYS], err);
 			}
 		}
+		// Variables no deployment carries save as the stored settings: where nothing runs the save
+		// only stores them, where something runs the API rolls them out.
+		const storesVariables = sent.length === 0 && variablesChanged(draft);
+		if (storesVariables) {
+			try {
+				if (configuration === undefined)
+					throw new Error(`${resource.name} has no settings in this environment. Reload the page and try again.`);
+				await update.mutateAsync({
+					resourceId,
+					environmentId,
+					runRevision: configuration.runRevision,
+					run: {
+						env: plainEnv(current?.env ?? {}, draft),
+						command: configuration.run?.command ?? [],
+						args: configuration.run?.args ?? [],
+					},
+				});
+				next = omit(next, VARIABLE_KEYS);
+			} catch (err) {
+				if (await runRevisionMoved(err, resource, environmentId)) {
+					await onDone(next, {
+						tone: "warn",
+						title: withCode`${resource.name} changed since you opened it`,
+						message: "Showing its current variables with your changes on top. Check them and save again.",
+					});
+					return {};
+				}
+				failed("Variables", VARIABLE_KEYS, err);
+			}
+		}
 		// Once any deployment saved, the deployment settings clear: the reload shows what each region runs.
-		if (sent.length === 0 || savedRegions.length > 0) next = omit(next, [...SPEC_KEYS, ...VARIABLE_KEYS]);
+		// Variables the stored settings carry clear only once they saved.
+		const deployedKeys = storesVariables ? SPEC_KEYS : [...SPEC_KEYS, ...VARIABLE_KEYS];
+		if (sent.length === 0 || savedRegions.length > 0) next = omit(next, deployedKeys);
 		if (current !== undefined) await refreshVariables(queryClient, resourceId, environmentId);
 
 		if (failures.length > 0) {
@@ -271,8 +315,11 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 			setSaveErrors(sectionErrors);
 			return sectionErrors;
 		}
+		const deployedRegions = storesVariables
+			? currentSources(regions).flatMap((source) => source.regions)
+			: sent.flatMap((d) => d.regions);
 		const { rolling, stopping } =
-			targets === undefined ? { rolling: sent.flatMap((d) => d.regions), stopping: [] } : regionChanges(draft, base);
+			targets === undefined ? { rolling: deployedRegions, stopping: [] } : regionChanges(draft, base);
 		const message =
 			rolling.length + stopping.length === 0 ? (
 				"No redeploy needed."

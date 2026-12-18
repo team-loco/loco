@@ -340,7 +340,7 @@ export function VariablesSection({
 	resourceId,
 	resourceSlug,
 	managed,
-	deployed,
+	configured,
 	differingRegions,
 	environmentId,
 	draft,
@@ -353,11 +353,12 @@ export function VariablesSection({
 	resourceId: string;
 	resourceSlug: string;
 	managed: boolean;
-	deployed: boolean;
+	/** The resource has settings in the environment, where its variables are stored whether or not it runs. */
+	configured: boolean;
 	differingRegions: string[];
 	environmentId: string;
 	draft: SettingsDraft;
-	/** The variables the deployments run, shared with validation and the save plan. */
+	/** The stored variables, shared with validation and the save plan. */
 	envQuery: UseQueryResult<GetResourceEnvResponse, ConnectError>;
 	canWrite: boolean;
 	canReadWorkspace: boolean;
@@ -376,7 +377,7 @@ export function VariablesSection({
 	const stagedEnv = draft.env ?? {};
 	const removedEnv = new Set(draft.removedEnv ?? []);
 	const added = draft.added ?? [];
-	const editable = !managed && deployed && canWrite;
+	const canEditVariables = !managed && configured && canWrite;
 	const current = envQuery.data?.env ?? {};
 	const existing = Object.entries(current).toSorted(([a], [b]) => a.localeCompare(b));
 	const problems = addedProblems(draft, current);
@@ -424,7 +425,7 @@ export function VariablesSection({
 	const navigate = useNavigate();
 	const consumedRef = useRef(false);
 	useEffect(() => {
-		if (consumedRef.current || !editable) return;
+		if (consumedRef.current || !canEditVariables) return;
 		const staged = stagedVariable(location.state);
 		if (staged === undefined) return;
 		consumedRef.current = true;
@@ -445,7 +446,7 @@ export function VariablesSection({
 	return (
 		<SectionBody
 			actions={
-				editable ? (
+				canEditVariables ? (
 					<div className="flex flex-wrap gap-2">
 						<Button
 							variant="outline"
@@ -516,7 +517,7 @@ export function VariablesSection({
 							value={shown}
 							fresh={false}
 							removed={gone}
-							editable={editable}
+							editable={canEditVariables}
 							resolution={resolveReferences(shown, ctx)}
 							problem={undefined}
 							onValue={(next) => {
@@ -542,7 +543,7 @@ export function VariablesSection({
 						value={row.value}
 						fresh
 						removed={false}
-						editable={editable}
+						editable={canEditVariables}
 						resolution={resolveReferences(row.value, ctx)}
 						problem={problems.get(row.id)}
 						onName={(key) => {

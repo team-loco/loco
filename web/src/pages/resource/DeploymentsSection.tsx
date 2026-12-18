@@ -30,6 +30,8 @@ import { formatShortId } from "@/lib/utils";
 
 import { buildStatusStyle, deploymentBuildId } from "./builds";
 import { BuildDetail, BuildsTable } from "./BuildsTable";
+import { DeployStored } from "./DeployStored";
+import { currentSources } from "./redeploy";
 import { DeployLatest } from "./DeployLatest";
 import { canRollBackTo, DEFAULT_PAGE_SIZE, depTag, PAGE_SIZES, REFRESH_MS, tookMs, type RegionView } from "./model";
 import { useResourceBuilds } from "./useBuilds";
@@ -308,11 +310,14 @@ export function DeploymentsSection({
 	nowMs,
 	runs,
 	sourceConfigured = false,
+	storedImage,
 }: {
 	/** A job's runs, shown as the first tab and the one open by default. */
 	runs?: React.ReactNode;
 	/** The resource is configured in the selected environment, so it can have a saved source. */
 	sourceConfigured?: boolean;
+	/** The image the resource's stored settings in the selected environment run, if any. */
+	storedImage?: string | undefined;
 	resourceId: string;
 	resourceName: string;
 	workspaceId: string;
@@ -465,13 +470,15 @@ export function DeploymentsSection({
 							<XIcon className="text-fg3" />
 						</Button>
 					)}
-					{sourceConfigured && environmentId !== undefined && (
-						<DeployLatest
+					{environmentId !== undefined && (
+						<HistoryDeploy
 							workspaceId={workspaceId}
 							resourceId={resourceId}
 							environmentId={environmentId}
 							regions={regions}
 							canWrite={canWrite}
+							sourceConfigured={sourceConfigured}
+							storedImage={storedImage}
 						/>
 					)}
 				</div>
@@ -592,4 +599,25 @@ export function DeploymentsSection({
 			</Dialog>
 		</section>
 	);
+}
+
+/** The deploy action of the history bar: the stored settings where nothing runs and an image is
+ * stored, else the latest commit of a connected repository. */
+function HistoryDeploy({
+	storedImage,
+	sourceConfigured,
+	...scope
+}: {
+	workspaceId: string;
+	resourceId: string;
+	environmentId: string;
+	regions: RegionView[];
+	canWrite: boolean;
+	sourceConfigured: boolean;
+	storedImage: string | undefined;
+}) {
+	const nothingRuns = currentSources(scope.regions).length === 0;
+	if (nothingRuns && storedImage !== undefined) return <DeployStored {...scope} />;
+	if (!sourceConfigured) return null;
+	return <DeployLatest {...scope} />;
 }

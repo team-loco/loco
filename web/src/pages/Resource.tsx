@@ -537,6 +537,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 					)}
 					<DeploymentsSection
 						sourceConfigured={configuration !== undefined}
+						storedImage={configuration?.run?.build?.image}
 						resourceName={resource.name}
 						environmentId={environmentId}
 						nowMs={nowMs}
