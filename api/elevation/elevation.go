@@ -40,6 +40,35 @@ func Load(ctx context.Context, q genDb.Querier, p reqctx.Principal) (*reqctx.Ele
 	return &reqctx.Elevation{ID: row.ID, Reason: row.Reason, EndsAt: row.EndsAt}, nil
 }
 
+// End ends userID's active elevation and returns it, or reports false when the user has none.
+func End(ctx context.Context, q genDb.Querier, userID uuid.UUID) (genDb.SystemElevation, bool, error) {
+	ended, err := q.EndSystemElevation(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return genDb.SystemElevation{}, false, nil
+	}
+	if err != nil {
+		return genDb.SystemElevation{}, false, fmt.Errorf("end the elevation of user %s: %w", userID, err)
+	}
+	return ended, true, nil
+}
+
+// Action is the audit record named name of row, such as audit.SystemElevationEnded.
+func Action(ctx context.Context, q genDb.Querier, name string, row genDb.SystemElevation) (audit.Action, error) {
+	user, err := audit.UserTarget(ctx, q, row.UserID)
+	if err != nil {
+		return audit.Action{}, err
+	}
+	return audit.Action{
+		Name:   name,
+		Target: user,
+		Data: map[string]any{
+			events.FieldElevationID: row.ID,
+			events.FieldReason:      row.Reason,
+			events.FieldExpiresAt:   row.EndsAt,
+		},
+	}, nil
+}
+
 // HoldsSystemRole reports whether scopes hold an installation role.
 func HoldsSystemRole(scopes []genDb.EntityScope) bool {
 	return slices.ContainsFunc(scopes, func(scope genDb.EntityScope) bool {

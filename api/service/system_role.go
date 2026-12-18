@@ -270,8 +270,8 @@ func (s *SystemRoleServer) EndSystemElevation(
 	_, err := s.changeElevation(ctx, audit.SystemElevationEnded, func(
 		ctx context.Context, qtx *genDb.Queries, userID uuid.UUID,
 	) (genDb.SystemElevation, error) {
-		ended, err := qtx.EndSystemElevation(ctx, userID)
-		if errors.Is(err, pgx.ErrNoRows) {
+		ended, ok, err := elevation.End(ctx, qtx, userID)
+		if err == nil && !ok {
 			return genDb.SystemElevation{}, errNotElevated
 		}
 		return ended, err
@@ -319,30 +319,19 @@ func (s *SystemRoleServer) changeElevation(
 
 // endElevation ends userID's active elevation, when there is one, and records that it ended.
 func endElevation(ctx context.Context, qtx *genDb.Queries, userID uuid.UUID) error {
-	ended, err := qtx.EndSystemElevation(ctx, userID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("end the elevation: %w", err)
+	ended, ok, err := elevation.End(ctx, qtx, userID)
+	if err != nil || !ok {
+		return err
 	}
 	return recordElevation(ctx, qtx, audit.SystemElevationEnded, ended)
 }
 
-func recordElevation(ctx context.Context, qtx *genDb.Queries, action string, row genDb.SystemElevation) error {
-	user, err := audit.UserTarget(ctx, qtx, row.UserID)
+func recordElevation(ctx context.Context, qtx *genDb.Queries, name string, row genDb.SystemElevation) error {
+	action, err := elevation.Action(ctx, qtx, name, row)
 	if err != nil {
 		return err
 	}
-	return audit.Record(ctx, qtx, audit.Action{
-		Name:   action,
-		Target: user,
-		Data: map[string]any{
-			events.FieldElevationID: row.ID,
-			events.FieldReason:      row.Reason,
-			events.FieldExpiresAt:   row.EndsAt,
-		},
-	})
+	return audit.Record(ctx, qtx, action)
 }
 
 func systemElevationToProto(row genDb.SystemElevation) *adminv1.SystemElevation {
