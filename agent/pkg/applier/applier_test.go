@@ -452,7 +452,7 @@ func TestApplyPlacementStagesABucketsKeys(t *testing.T) {
 		Type:          locoControllerV1.ResourceTypeBucket,
 		ResourceID:    testResourceID,
 		EnvironmentID: testEnvironmentID,
-		BucketSpec:    &locoControllerV1.BucketSpec{BucketName: "uploads", QuotaBytes: 1 << 30},
+		BucketSpec:    &locoControllerV1.BucketSpec{BucketName: "uploads"},
 	})
 	keys.EnvSecret = &EnvSecret{Revision: 1, Data: map[string][]byte{"S3_SECRET_ACCESS_KEY": []byte("secret")}}
 

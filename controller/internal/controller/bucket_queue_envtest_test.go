@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -35,7 +34,6 @@ var _ = Describe("Bucket queue", func() {
 			LocoNamespace: testNamespace, Gateway: testGateway, Telemetry: testTelemetry(),
 			ObjectStore: ObjectStoreConfig{
 				Endpoint: hung.URL, RootSecret: testRootSecret, Region: testRegion, HTTP: NewObjectStoreHTTP(),
-				UsageInterval: time.Minute,
 			}}
 		Expect(r.SetupWithManager(mgr)).To(Succeed())
 		managerCtx, stop := context.WithCancel(ctx)
@@ -52,7 +50,7 @@ var _ = Describe("Bucket queue", func() {
 				Spec: locov1alpha1.PlacementSpec{
 					PlacementID: "p-" + name, Type: locov1alpha1.ResourceTypeBucket, Region: testRegion,
 					ResourceID: name, WorkspaceID: "ws-hung", EnvironmentID: "env-hung",
-					BucketSpec: &locov1alpha1.BucketSpec{BucketName: name, QuotaBytes: 1},
+					BucketSpec: &locov1alpha1.BucketSpec{BucketName: name},
 				},
 			}
 			Expect(ensureTestNamespace(ctx, k8sClient, bucket)).To(Succeed())

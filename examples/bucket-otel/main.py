@@ -89,15 +89,6 @@ def s3_error(_: Request, e: ClientError):
     code = e.response["Error"]["Code"]
     if code in ("404", "NoSuchKey", "NotFound"):
         return JSONResponse({"error": "not found"}, status_code=404)
-    if code == "AccessDenied" and e.operation_name == "PutObject":
-        log.warning("PutObject refused with AccessDenied")
-        return JSONResponse(
-            {
-                "error": "the write was refused: the bucket is full and its writes are "
-                "paused, or the keys cannot write"
-            },
-            status_code=507,
-        )
     log.error("S3 error %s", code)
     return JSONResponse({"error": f"S3 error {code}"}, status_code=502)
 

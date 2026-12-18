@@ -65,4 +65,4 @@ WITH revised AS (
 SELECT pg_notify('placements', cluster_id::text) FROM (SELECT DISTINCT cluster_id FROM revised) c;
 
 -- name: GetOrgBucketStorage :one
-SELECT used_bytes, uncounted_buckets, uncounted_since FROM org_bucket_storage WHERE org_id = $1;
+SELECT used_bytes, uncounted_buckets, uncounted_since, writes_paused FROM org_bucket_storage WHERE org_id = $1;

@@ -9,7 +9,6 @@ import (
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
 
 	"github.com/google/uuid"
-	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -713,98 +712,10 @@ func (f *resourceStatusFixture) assertQuietRegion(t *testing.T) {
 	}
 }
 
-func bucketFull(since time.Time) *agentv1.ProblemReport {
-	return &agentv1.ProblemReport{Reason: string(loco.ProblemBucketFull), Since: timestamppb.New(since)}
-}
-
-func TestAWarningShowsOnAHealthyRegionUntilItClears(t *testing.T) {
-	t.Parallel()
-	f := newResourceStatusFixture(t)
-	f.deployProduction(t, 1)
-	f.serving(t, f.clusterID, nil)
-	full := time.Now().Add(-3 * time.Hour).Truncate(time.Second)
-	f.serving(t, f.clusterID, bucketFull(full))
-	f.assertProduction(t, resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY, wantRegion{
-		region: testRegion, status: resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY,
-		ready: 1, desired: 1, deployment: deploymentv1.PlacementStatus_PLACEMENT_STATUS_RUNNING,
-		message: testBucketFullMessage,
-	})
-	region := f.environment(t, f.envID).GetRegions()[0]
-	if region.GetProblemSeverity() != resourcev1.ProblemSeverity_PROBLEM_SEVERITY_WARNING {
-		t.Errorf("problem severity = %s, want WARNING", region.GetProblemSeverity())
-	}
-	problems := f.problems(t)
-	if len(problems) != 1 || problems[0].GetMessage() != testBucketFullMessage ||
-		problems[0].GetSeverity() != resourcev1.ProblemSeverity_PROBLEM_SEVERITY_WARNING ||
-		!problems[0].GetSince().AsTime().Equal(full) {
-		t.Errorf("problems = %v, want the warning in %s since %s", problems, testRegion, full)
-	}
-
-	f.serving(t, f.clusterID, nil)
-	f.assertQuietRegion(t)
-}
-
-func TestAnErrorReasonOnAHealthyRegionIsNoWarning(t *testing.T) {
+func TestAProblemOnAHealthyRegionLeavesItQuiet(t *testing.T) {
 	t.Parallel()
 	f := newResourceStatusFixture(t)
 	f.deployProduction(t, 1)
 	f.serving(t, f.clusterID, &agentv1.ProblemReport{Reason: string(loco.ProblemRestarting)})
 	f.assertQuietRegion(t)
-}
-
-func TestAStoredProblemWithoutTheWarningFlagIsNoWarning(t *testing.T) {
-	t.Parallel()
-	f := newResourceStatusFixture(t)
-	f.deployProduction(t, 1)
-	f.serving(t, f.clusterID, bucketFull(time.Now()))
-	if _, err := f.pool.Exec(context.Background(), `UPDATE placements SET rollout = rollout #- '{problem,warning}'
-		WHERE environment_id = $1 AND cluster_id = $2`, f.envID, f.clusterID); err != nil {
-		t.Fatalf("drop the warning flag: %v", err)
-	}
-	f.assertQuietRegion(t)
-}
-
-func TestAWarningOnASilentClusterIsAnError(t *testing.T) {
-	t.Parallel()
-	f := newResourceStatusFixture(t)
-	f.deployProduction(t, 1)
-	f.serving(t, f.clusterID, bucketFull(time.Now()))
-	f.heartbeat(t, f.clusterID, time.Now().Add(-time.Hour), clusterHealthHealthy)
-	region := f.environment(t, f.envID).GetRegions()[0]
-	if region.GetStatus() != resourcev1.ResourceStatus_RESOURCE_STATUS_UNKNOWN ||
-		region.GetProblemSeverity() != resourcev1.ProblemSeverity_PROBLEM_SEVERITY_ERROR ||
-		region.GetMessage() != regionMessageClusterSilent {
-		t.Errorf("region = %v, want an UNKNOWN error with the silent cluster's message", region)
-	}
-}
-
-func TestAnErrorListsBeforeAWarningEachFromItsOwnStart(t *testing.T) {
-	t.Parallel()
-	f := newResourceStatusFixture(t)
-	f.deployTo(t, f.regionCluster, f.envID, statusSecondRegion, 1)
-	f.deployProduction(t, 1)
-	full := time.Now().Add(-3 * time.Hour).Truncate(time.Second)
-	f.serving(t, f.clusterID, bucketFull(full))
-	f.failed(t, f.envID, f.regionCluster)
-	var failedSince time.Time
-	for _, region := range f.environment(t, f.envID).GetRegions() {
-		if region.GetRegion() == statusSecondRegion {
-			failedSince = region.GetStatusSince().AsTime()
-		}
-	}
-	problems := f.problems(t)
-	if len(problems) != 2 {
-		t.Fatalf("problems = %v, want the error and the warning", problems)
-	}
-	failed, warning := problems[0], problems[1]
-	if failed.GetRegion() != statusSecondRegion ||
-		failed.GetSeverity() != resourcev1.ProblemSeverity_PROBLEM_SEVERITY_ERROR ||
-		failedSince.IsZero() || !failed.GetSince().AsTime().Equal(failedSince) {
-		t.Errorf("first problem = %v, want the error in %s since %s", failed, statusSecondRegion, failedSince)
-	}
-	if warning.GetRegion() != testRegion ||
-		warning.GetSeverity() != resourcev1.ProblemSeverity_PROBLEM_SEVERITY_WARNING ||
-		!warning.GetSince().AsTime().Equal(full) {
-		t.Errorf("second problem = %v, want the warning in %s since %s", warning, testRegion, full)
-	}
 }

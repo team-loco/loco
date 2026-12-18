@@ -24,8 +24,6 @@ const (
 	testDesiredReplicas    = 2
 	testStatusMessage      = "A replica keeps restarting. Check its logs."
 	testFailureMessage     = "container exited with code 1"
-	testBucketFullMessage  = "Writes are paused because the bucket is over its size limit. Reads, lists and " +
-		"deletes still work, and writes resume a few minutes after deletes bring it back under the limit."
 )
 
 var testStatusNow = time.Date(2026, time.October, 11, 12, 0, 0, 0, time.UTC)
@@ -205,19 +203,6 @@ func TestRegionStatus(t *testing.T) {
 			message: "The new version did not become healthy within its deploy timeout, so Loco stopped it. " +
 				"Check its replicas and logs, then redeploy.",
 			detail: testFailureMessage,
-		},
-		{
-			name: "bucket over its size limit keeps serving",
-			row: func() regionStatusRow {
-				row := regionRow(genDb.PlacementStatusRunning, 2, healthy)
-				row.Problem = []byte(`{"reason":"bucket_full","detail":"full","warning":true}`)
-				row.ProblemSeverity = new(int32(warningRank))
-				return row
-			},
-			want:     healthy,
-			message:  testBucketFullMessage,
-			detail:   "full",
-			severity: resourcev1.ProblemSeverity_PROBLEM_SEVERITY_WARNING,
 		},
 		{
 			name: "stopped redeploy while the previous replicas still serve",

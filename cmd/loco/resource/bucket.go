@@ -210,7 +210,7 @@ func writeOutputs(stdout, stderr io.Writer, outputs []*resourcev1.ResourceOutput
 	return nil
 }
 
-// renderBucketStatus prints a bucket's state, region, address, size limit and expiry rules in
+// renderBucketStatus prints a bucket's state, region, address and expiry rules in
 // each environment.
 func renderBucketStatus(stdout io.Writer, name string, resource *resourcev1.Resource) error {
 	if err := renderStatusHeader(stdout, "Bucket", name); err != nil {
@@ -228,14 +228,13 @@ func renderBucketStatus(stdout io.Writer, name string, resource *resourcev1.Reso
 		}
 		spec := bucketSpec(resource, environment.GetEnvironmentId())
 		lines := []string{
-			"Region:   " + spec.GetRegion(),
-			"Address:  " + publicURLLabel(resource, environment.GetEnvironmentId()),
-			"Max size: " + maxSizeLabel(spec),
-			"Expiry:   " + expiryLabel(spec.GetExpiryRules()),
+			"Region:  " + spec.GetRegion(),
+			"Address: " + publicURLLabel(resource, environment.GetEnvironmentId()),
+			"Expiry:  " + expiryLabel(spec.GetExpiryRules()),
 		}
 		for _, region := range environment.GetRegions() {
 			if message := region.GetMessage(); message != "" {
-				lines = append(lines, "Message:  "+message)
+				lines = append(lines, "Message: "+message)
 			}
 		}
 		if _, err := lipgloss.Fprintln(stdout, tableMargin.Render(strings.Join(lines, "\n"))); err != nil {
@@ -252,14 +251,6 @@ func bucketSpec(resource *resourcev1.Resource, environmentID string) *deployment
 		}
 	}
 	return nil
-}
-
-// maxSizeLabel is the bucket's size limit. Zero is a bucket, or a spec, without one.
-func maxSizeLabel(spec *deploymentv1.BucketSpec) string {
-	if spec.GetMaxSizeBytes() == 0 {
-		return "none of its own; the organization's bucket storage limit applies"
-	}
-	return locofile.SizeLabel(spec.GetMaxSizeBytes())
 }
 
 // expiryLabel lists the expiry rules, such as "tmp/ after 7 days, every object after 365 days".

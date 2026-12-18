@@ -951,17 +951,12 @@
           "maxItems": 100,
           "description": "Expiry rules, at most one per folder. Where rules overlap, the one with fewer days wins. An expired object can stay readable for a while after it expires."
         },
-        "maxSize": {
-          "type": "string",
-          "pattern": "^[1-9][0-9]{0,5}(Mi|Gi|Ti)$",
-          "description": "The most the bucket may store, as whole mebibytes, gibibytes or tebibytes such as 500Mi, 10Gi or 2Ti. Without it, only the organization's bucket storage limit applies. Once the bucket stores this much, writes pause within minutes until deletes bring it back under; a limit below what the bucket holds keeps its objects and pauses writes."
-        },
         "environments": {
           "additionalProperties": {
             "$ref": "#/$defs/BucketOverride"
           },
           "type": "object",
-          "description": "Per-environment overrides keyed by environment name. A null field removes it; region, expire and maxSize replace the bucket's whole."
+          "description": "Per-environment overrides keyed by environment name. A null field removes it; region and expire replace the bucket's whole."
         }
       },
       "additionalProperties": false,
@@ -990,14 +985,6 @@
           ],
           "maxItems": 100,
           "description": "Replaces the bucket's expiry rules in this environment. [] removes every rule."
-        },
-        "maxSize": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "pattern": "^[1-9][0-9]{0,5}(Mi|Gi|Ti)$",
-          "description": "Size limit of the bucket in this environment. null removes it, and only the organization's bucket storage limit applies."
         }
       },
       "additionalProperties": false,

@@ -47,5 +47,4 @@ var (
 	ErrPreviewTTL            = fmt.Errorf("must be between 1 and %d hours", MaxPreviewTTL)
 	ErrPreviewSecret         = errors.New("must be a secret name, listed once")
 	ErrPreviewSecretReserved = errors.New("names a bucket's key, which no preview copies")
-	ErrBucketMaxSize         = errors.New("must be whole mebibytes, gibibytes or tebibytes, such as 500Mi, 10Gi or 2Ti")
 )

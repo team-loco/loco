@@ -2244,8 +2244,11 @@ type OrgLimits struct {
 	// uncounted_since is when the count began missing some of the organization's buckets; unset while it
 	// counts them all. An hour on, the count takes each missing bucket's last known size.
 	UncountedSince *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=uncounted_since,json=uncountedSince,proto3" json:"uncounted_since,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// bucket_writes_paused is whether every bucket of the organization refuses uploads because the
+	// organization stores its bucket storage limit or more. Reads, lists and deletes still work.
+	BucketWritesPaused bool `protobuf:"varint,9,opt,name=bucket_writes_paused,json=bucketWritesPaused,proto3" json:"bucket_writes_paused,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *OrgLimits) Reset() {
@@ -2332,6 +2335,13 @@ func (x *OrgLimits) GetUncountedSince() *timestamppb.Timestamp {
 		return x.UncountedSince
 	}
 	return nil
+}
+
+func (x *OrgLimits) GetBucketWritesPaused() bool {
+	if x != nil {
+		return x.BucketWritesPaused
+	}
+	return false
 }
 
 // GetOrgLimitsRequest is the request for an organization's count limits.
@@ -2588,7 +2598,7 @@ const file_loco_org_v1_org_proto_rawDesc = "" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\"3\n" +
 	"\x10DeleteOrgRequest\x12\x1f\n" +
 	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\"\x13\n" +
-	"\x11DeleteOrgResponse\"\xf6\x02\n" +
+	"\x11DeleteOrgResponse\"\xa8\x03\n" +
 	"\tOrgLimits\x123\n" +
 	"\x06limits\x18\x01 \x01(\v2\x1b.loco.config.v1.CountLimitsR\x06limits\x12\x1e\n" +
 	"\n" +
@@ -2601,7 +2611,8 @@ const file_loco_org_v1_org_proto_rawDesc = "" +
 	"updated_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x120\n" +
 	"\x14bucket_storage_bytes\x18\x06 \x01(\x03R\x12bucketStorageBytes\x12+\n" +
 	"\x11uncounted_buckets\x18\a \x01(\x05R\x10uncountedBuckets\x12C\n" +
-	"\x0funcounted_since\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x0euncountedSince\"6\n" +
+	"\x0funcounted_since\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x0euncountedSince\x120\n" +
+	"\x14bucket_writes_paused\x18\t \x01(\bR\x12bucketWritesPaused\"6\n" +
 	"\x13GetOrgLimitsRequest\x12\x1f\n" +
 	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\"F\n" +
 	"\x14GetOrgLimitsResponse\x12.\n" +
