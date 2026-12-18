@@ -221,9 +221,10 @@ func (q *Queries) ListEnvironmentDomainNames(ctx context.Context, arg ListEnviro
 }
 
 const listPreviewWorkspaces = `-- name: ListPreviewWorkspaces :many
-SELECT DISTINCT e.workspace_id, e.slug
+SELECT DISTINCT e.workspace_id, w.org_id, e.slug
 FROM github_sources s
 JOIN environments e ON e.id = s.environment_id
+JOIN workspaces w ON w.id = e.workspace_id
 WHERE s.installation_id = $1
   AND lower(s.repository) = lower($2)
   AND e.kind = 'standard'
@@ -237,12 +238,13 @@ type ListPreviewWorkspacesParams struct {
 
 type ListPreviewWorkspacesRow struct {
 	WorkspaceID uuid.UUID `json:"workspaceId"`
+	OrgID       uuid.UUID `json:"orgId"`
 	Slug        string    `json:"slug"`
 }
 
 // The standard environments that build a service or job from the repository through the
-// installation, by workspace and slug: a pull request of the repository makes a preview in each
-// workspace whose environment is the previews block's base.
+// installation, by workspace, organization and slug: a pull request of the repository makes a
+// preview in each workspace whose environment is the previews block's base.
 func (q *Queries) ListPreviewWorkspaces(ctx context.Context, arg ListPreviewWorkspacesParams) ([]ListPreviewWorkspacesRow, error) {
 	rows, err := q.db.Query(ctx, listPreviewWorkspaces, arg.InstallationID, arg.Repository)
 	if err != nil {
@@ -252,7 +254,7 @@ func (q *Queries) ListPreviewWorkspaces(ctx context.Context, arg ListPreviewWork
 	var items []ListPreviewWorkspacesRow
 	for rows.Next() {
 		var i ListPreviewWorkspacesRow
-		if err := rows.Scan(&i.WorkspaceID, &i.Slug); err != nil {
+		if err := rows.Scan(&i.WorkspaceID, &i.OrgID, &i.Slug); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -157,7 +157,7 @@ func TestCreateRegistersTheAppAndWritesItsCredentials(t *testing.T) {
 				Public:        true,
 				DefaultEvents: []string{"push", "pull_request"},
 				DefaultPermissions: map[string]string{
-					"contents": accessRead, "metadata": accessRead, "members": accessRead, "pull_requests": accessRead,
+					"contents": accessRead, "metadata": accessRead, "members": accessRead, "pull_requests": accessWrite,
 				},
 			}
 			want.HookAttributes.URL = "https://api.example.com/github/webhook"

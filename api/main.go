@@ -549,7 +549,7 @@ func newDeps(
 	buildsEnabled := sourceBucket != nil && ac.RegistryHost != ""
 	webhookConfigured := ac.GitHub != nil && ac.GitHub.WebhookSecret != ""
 	pushDeploys := buildsEnabled && webhookConfigured
-	pullRequestPreviews := service.NewPullRequestPreviewWorker(pool, sessionPool, queries, gitHubApp)
+	pullRequestPreviews := service.NewPullRequestPreviewWorker(pool, sessionPool, queries, gitHubApp, ac.WebURL)
 	if pushDeploys {
 		river.AddWorker(workers, service.NewGitHubPushWorker(pool, buildConfig, ac.CountLimits, deployment))
 		river.AddWorker(workers, pullRequestPreviews)

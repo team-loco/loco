@@ -1,10 +1,12 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +20,7 @@ import (
 	"github.com/riverqueue/river/rivertest"
 	"github.com/riverqueue/river/rivertype"
 
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/db"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
@@ -69,7 +72,7 @@ func newPullRequestFixture(t *testing.T) *pullRequestFixture {
 			BaseRef: defaultBranch,
 		}}
 	})
-	worker := NewPullRequestPreviewWorker(f.pool, f.pool, f.queries, f.server.github)
+	worker := NewPullRequestPreviewWorker(f.pool, f.pool, f.queries, f.server.github, "")
 	secrets := NewSecretServer(f.pool, f.queries, newTestKeyProvider(t, "k1"), testSecretConfig(), testSecretCounts())
 	worker.Previews = NewPreviewServer(f.pool, f.queries, limits.Defaults(), secrets)
 	worker.Plans, worker.Purges = f.server, mustPurgeQueue(f.pool)
@@ -78,6 +81,12 @@ func newPullRequestFixture(t *testing.T) *pullRequestFixture {
 		webhook:         NewGitHubWebhook(f.pool, f.queries, f.server.jobs, pushSecret),
 		worker:          worker,
 	}
+}
+
+// closePullRequest closes pull request 7.
+func (f *pullRequestFixture) closePullRequest(t *testing.T) {
+	t.Helper()
+	f.setPullRequest(t, func(pr *githubtest.PullRequest) { pr.State = "closed" })
 }
 
 func (f *pullRequestFixture) setPullRequest(t *testing.T, update func(*githubtest.PullRequest)) {
@@ -163,7 +172,7 @@ func TestPullRequestPreviewBuildsTheBranchWithTheBaseBranchsSettings(t *testing.
 		t.Fatalf("preview deployments = %d (%v), want 1", deployments, err)
 	}
 
-	f.setPullRequest(t, func(pr *githubtest.PullRequest) { pr.State = "closed" })
+	f.closePullRequest(t)
 	f.work(t)
 	if _, found = f.preview(t); found {
 		t.Fatal("the closed pull request kept its preview")
@@ -398,6 +407,69 @@ func TestPullRequestPreviewUpdatesOfOnePullRequestRunOneAtATime(t *testing.T) {
 	}
 }
 
+func TestPullRequestPreviewCommentSaysWhereThePreviewRunsOrWhyNot(t *testing.T) {
+	t.Parallel()
+	f := newPullRequestFixture(t)
+	f.worker.webURL = "https://dashboard.loco.test"
+	base, err := f.queries.GetEnvironmentByID(t.Context(), f.envID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previews := "previews:\n  base: " + base.Slug + "\n"
+	worker := strings.Replace(
+		repoFileWorker,
+		"    port: 8080\n",
+		"    port: 8080\n    domains: [worker.loco.test]\n",
+		1,
+	)
+	// A preview serves the domains of its base.
+	f.apply(t, planFileHeader+worker, nil)
+	comment := func() string {
+		t.Helper()
+		comments := f.github.Comments(acmeRepo, pullRequestNumber)
+		if len(comments) != 1 || comments[0].Author != githubtest.AppLogin {
+			t.Fatalf("comments = %+v, want the app's one", comments)
+		}
+		body, found := strings.CutPrefix(comments[0].Body, previewCommentMarker+"\n")
+		if !found {
+			t.Fatalf("comment %q does not start with the marker", comments[0].Body)
+		}
+		return body
+	}
+
+	f.pushHead(t, "9999999999999999999999999999999999999999", planFileHeader+worker+previews)
+	f.work(t)
+	link := fmt.Sprintf("[Open in Loco](https://dashboard.loco.test/org/%s/wks/%s/resources?env=%s)",
+		f.tenant.orgID, f.workspaceID(t), previewPR7)
+	want := "**Loco preview** of `9999999`\n\n- Deploying to https://worker-pr-7.loco.test · " + link
+	if got := comment(); got != want {
+		t.Fatalf("comment = %q, want %q", got, want)
+	}
+
+	f.pushHead(t, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "version: 1\nservices: [\n")
+	f.work(t)
+	want = "**Loco preview** of `aaaaaaa`\n\n- Not deployed: `" + publicInvalidLocofile + "` · " + link
+	if got := comment(); got != want {
+		t.Fatalf("comment of a refused head = %q, want %q", got, want)
+	}
+
+	f.closePullRequest(t)
+	f.work(t)
+	if got := comment(); got != "**Loco preview** deleted: the pull request is closed." {
+		t.Fatalf("comment of the closed pull request = %q", got)
+	}
+}
+
+func TestPullRequestWithoutPreviewsGetsNoComment(t *testing.T) {
+	t.Parallel()
+	f := newPullRequestFixture(t)
+	f.setPullRequest(t, func(pr *githubtest.PullRequest) { pr.Draft = true })
+	f.work(t)
+	if comments := f.github.Comments(acmeRepo, pullRequestNumber); len(comments) != 0 {
+		t.Fatalf("a draft that never had a preview got comments %+v", comments)
+	}
+}
+
 // holdPullRequestLock takes pull request 7's preview lock on a connection the test holds.
 func (f *pullRequestFixture) holdPullRequestLock(
 	t *testing.T,
@@ -493,6 +565,10 @@ func TestPullRequestPreviewRefusesAHeadWithoutAReadableFile(t *testing.T) {
 			if _, found := f.preview(t); !found {
 				t.Fatal("a head without a readable loco.yaml deleted the preview of the head before it")
 			}
+			comments := f.github.Comments(acmeRepo, pullRequestNumber)
+			if len(comments) != 1 || !strings.Contains(comments[0].Body, "- Not deployed: `the ") {
+				t.Fatalf("comments = %+v, want the app's one saying why the head is not deployed", comments)
+			}
 		})
 	}
 }
@@ -561,6 +637,76 @@ func TestPullRequestPreviewFollowsARenamedHeadBranch(t *testing.T) {
 	}
 }
 
+func TestPullRequestPreviewRefusedBeforeItExistsHasNoDashboardLink(t *testing.T) {
+	t.Parallel()
+	f := newPullRequestFixture(t)
+	f.worker.webURL = "https://dashboard.loco.test"
+	counts := limits.Defaults()
+	limits.PreviewsPerWorkspace.Set(counts, 1)
+	f.worker.Previews = NewPreviewServer(f.pool, f.queries, counts, f.worker.Previews.secrets)
+	base, err := f.queries.GetEnvironmentByID(t.Context(), f.envID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := reqctx.WithPrincipal(t.Context(), pullRequestPrincipal(f.workspaceID(t)))
+	if _, _, _, err = f.worker.Previews.ensurePreview(ctx, previewTarget{
+		workspaceID: f.workspaceID(t), settings: &locofile.Previews{Base: base.Slug},
+		slug: refPreviewSlug("feature/other"), ref: "feature/other",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.work(t)
+	if _, found := f.preview(t); found {
+		t.Fatal("a workspace at its preview limit got a preview")
+	}
+	comments := f.github.Comments(acmeRepo, pullRequestNumber)
+	if len(comments) != 1 {
+		t.Fatalf("comments = %+v, want the app's one", comments)
+	}
+	if body := comments[0].Body; !strings.Contains(body, "Not deployed: ") || strings.Contains(body, "Open in Loco") {
+		t.Fatalf("comment = %q, want the refusal without a link to a preview that does not exist", body)
+	}
+}
+
+func TestPullRequestPreviewCommentQuotesTheRefusal(t *testing.T) {
+	t.Parallel()
+	for refusal, wantLine := range map[string]string{
+		"@octocat *bold* [link](https://x.test)": "- Not deployed: `@octocat *bold* [link](https://x.test)`",
+		"name `web` taken":                       "- Not deployed: ``name `web` taken``",
+		"`web`":                                  "- Not deployed: `` `web` ``",
+		"two\n\nlines":                           "- Not deployed: `two  lines`",
+		" ":                                      "- Not deployed",
+		"\r\n":                                   "- Not deployed",
+	} {
+		got := deployedComment("1234567890", []previewOutcome{{refusal: refusal}})
+		if !strings.HasSuffix(got, wantLine) {
+			t.Errorf("comment of refusal %q = %q, want it to end %q", refusal, got, wantLine)
+		}
+	}
+}
+
+func TestPullRequestPreviewCommentSaysDeletedOnCloseAfterThePreviewExpired(t *testing.T) {
+	t.Parallel()
+	f := newPullRequestFixture(t)
+	f.work(t)
+	env, found := f.preview(t)
+	if !found {
+		t.Fatal("the open pull request has no preview")
+	}
+	ctx := reqctx.WithPrincipal(t.Context(), pullRequestPrincipal(f.workspaceID(t)))
+	if err := inTx(ctx, f.pool, func(tx pgx.Tx) error {
+		return tearDownPreview(ctx, tx, f.worker.Purges, env, audit.Record)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.closePullRequest(t)
+	f.work(t)
+	comments := f.github.Comments(acmeRepo, pullRequestNumber)
+	if len(comments) != 1 || !strings.HasSuffix(comments[0].Body, "deleted: the pull request is closed.") {
+		t.Fatalf("comments = %+v, want the app's one saying the closed pull request's preview is deleted", comments)
+	}
+}
+
 func TestPullRequestPreviewEndsWhenAnotherEnvironmentHoldsItsSlug(t *testing.T) {
 	t.Parallel()
 	for holder, take := range map[string]func(*testing.T, *pullRequestFixture){
@@ -593,6 +739,10 @@ func TestPullRequestPreviewEndsWhenAnotherEnvironmentHoldsItsSlug(t *testing.T) 
 			take(t, f)
 			if err := f.tryWork(t.Context(), pushLogin); err != nil {
 				t.Fatalf("Work = %v, want the refusal logged and the job ended", err)
+			}
+			comments := f.github.Comments(acmeRepo, pullRequestNumber)
+			if len(comments) != 1 || !strings.Contains(comments[0].Body, "Not deployed: `") {
+				t.Fatalf("comments = %+v, want the app's one saying why the preview was not deployed", comments)
 			}
 		})
 	}
@@ -655,5 +805,67 @@ func TestPullRequestPreviewLeavesAWorkspaceTheBaseNoLongerNames(t *testing.T) {
 	if err := f.pool.QueryRow(t.Context(), "SELECT count(*) FROM preview_environments WHERE workspace_id = $1",
 		other).Scan(&previews); err != nil || previews != 1 {
 		t.Fatalf("previews in the new base's workspace = %d (%v), want 1", previews, err)
+	}
+	comments := f.github.Comments(acmeRepo, pullRequestNumber)
+	if len(comments) != 1 || strings.Contains(comments[0].Body, "deleted") {
+		t.Fatalf("comments = %+v, want the app's one on the preview under the new base", comments)
+	}
+}
+
+func TestPullRequestPreviewCommentSaysDeletedWhenNoWorkspaceHasTheBase(t *testing.T) {
+	t.Parallel()
+	f := newPullRequestFixture(t)
+	f.work(t)
+	f.github.UpdateRepo(acmeRepo, func(repo *githubtest.Repo) {
+		repo.Files[defaultBranch][previewFilePath] = planFileHeader + repoFileWorker + "previews:\n  base: nowhere\n"
+	})
+	f.work(t)
+	if _, found := f.preview(t); found {
+		t.Fatal("the preview outlived a base no workspace has")
+	}
+	comments := f.github.Comments(acmeRepo, pullRequestNumber)
+	if want := "deleted: no workspace has the environment nowhere the loco.yaml of " + defaultBranch +
+		" names as the base."; len(comments) != 1 || !strings.HasSuffix(comments[0].Body, want) {
+		t.Fatalf("comments = %+v, want the app's one ending %q", comments, want)
+	}
+}
+
+// workspaceRacingResolver moves the images of the plans one workspace applies, and keeps every
+// other workspace's.
+type workspaceRacingResolver struct {
+	workspace uuid.UUID
+	moving    movingResolver
+}
+
+func (r *workspaceRacingResolver) Resolve(ctx context.Context, ref name.Reference) (imageresolver.Result, error) {
+	principal, _ := reqctx.PrincipalFrom(ctx)
+	for _, scope := range principal.Scopes {
+		if scope.EntityID == r.workspace {
+			return r.moving.Resolve(ctx, ref)
+		}
+	}
+	return imageresolver.Result{Digest: testDigest}, nil
+}
+
+func TestPullRequestPreviewCommentKeepsTheDoneWorkspacesWhenOneRetries(t *testing.T) {
+	t.Parallel()
+	f := newPullRequestFixture(t)
+	base, err := f.queries.GetEnvironmentByID(t.Context(), f.envID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.pushHead(t, "8888888888888888888888888888888888888888",
+		planFileHeader+repoFileWorker+pullRequestExtra+"previews:\n  base: "+base.Slug+"\n")
+	// Workspaces update in the order of their IDs, so the later one races.
+	racing := slices.MaxFunc([]uuid.UUID{f.workspaceID(t), f.cloneWorkspaceBuildingTheWorker(t, base.Slug)},
+		func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+	f.server.resolver = &workspaceRacingResolver{workspace: racing}
+	if err = f.tryWork(t.Context(), pushLogin); !errors.Is(err, errImagesMoved) {
+		t.Fatalf("Work = %v, want the moved images returned for River to retry", err)
+	}
+	comments := f.github.Comments(acmeRepo, pullRequestNumber)
+	if len(comments) != 1 || strings.Count(comments[0].Body, "\n- ") != 1 ||
+		!strings.Contains(comments[0].Body, "- Deploying") {
+		t.Fatalf("comments = %+v, want the app's one on the workspace that deployed", comments)
 	}
 }

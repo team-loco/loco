@@ -398,8 +398,8 @@ type Querier interface {
 	ListPlacementSecretEnvs(ctx context.Context, environmentID uuid.UUID) ([]ListPlacementSecretEnvsRow, error)
 	ListPlacementsByIDs(ctx context.Context, arg ListPlacementsByIDsParams) ([]ListPlacementsByIDsRow, error)
 	// The standard environments that build a service or job from the repository through the
-	// installation, by workspace and slug: a pull request of the repository makes a preview in each
-	// workspace whose environment is the previews block's base.
+	// installation, by workspace, organization and slug: a pull request of the repository makes a
+	// preview in each workspace whose environment is the previews block's base.
 	ListPreviewWorkspaces(ctx context.Context, arg ListPreviewWorkspacesParams) ([]ListPreviewWorkspacesRow, error)
 	// The previews of the pull request, in every workspace.
 	ListPullRequestPreviews(ctx context.Context, arg ListPullRequestPreviewsParams) ([]ListPullRequestPreviewsRow, error)

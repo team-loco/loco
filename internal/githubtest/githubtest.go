@@ -37,17 +37,22 @@ const (
 	permissionMetadata = "metadata"
 	permissionContents = "contents"
 	permissionPulls    = "pull_requests"
+	accessRead         = "read"
+	accessWrite        = "write"
 	commitField        = "commit"
 	fullNameField      = "full_name"
 	refField           = "ref"
 	shaField           = "sha"
+
+	invalidRequest = "Invalid request"
 
 	userTokenPrefix         = "user-"
 	installationTokenPrefix = "inst-"
 )
 
 // Repo is a repository an installation can access. Archives maps a commit SHA to the gzipped
-// tarball the host serves for it, and Files a ref (a branch or SHA) to the files at it by path.
+// tarball the host serves for it, Files a ref (a branch or SHA) to the files at it by path, and
+// Comments a pull request's number to its comments, oldest first.
 type Repo struct {
 	ID            int64
 	FullName      string
@@ -57,7 +62,18 @@ type Repo struct {
 	Archives      map[string][]byte
 	Files         map[string]map[string]string
 	PullRequests  map[int32]PullRequest
+	Comments      map[int32][]Comment
 }
+
+// Comment is a comment on a pull request. The server writes the app's as AppSlug[bot].
+type Comment struct {
+	ID     int64
+	Author string
+	Body   string
+}
+
+// AppLogin is the login GitHub shows for what the app writes.
+const AppLogin = AppSlug + "[bot]"
 
 // PullRequest is a pull request into the repository. HeadRepoID is the ID of the repository its
 // head is in, another one's for a fork.
@@ -104,6 +120,8 @@ type Server struct {
 	OnArchive func()
 	// throttled is how many more archive requests get a rate-limit refusal.
 	throttled int
+	// commentID is the ID of the last comment the server added.
+	commentID int64
 }
 
 // Throttle refuses the next n archive requests for the rate limit, as GitHub does.
@@ -212,6 +230,11 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /repos/{owner}/{repo}/tarball/{sha}", s.installed(permissionContents, s.tarball))
 	mux.HandleFunc("GET /repos/{owner}/{repo}/contents/{path...}", s.installed(permissionContents, s.contents))
 	mux.HandleFunc("GET /repos/{owner}/{repo}/pulls/{number}", s.installed(permissionPulls, s.pullRequest))
+	mux.HandleFunc("GET /repos/{owner}/{repo}/issues/{number}/comments", s.installed(permissionPulls, s.comments))
+	mux.HandleFunc("POST /repos/{owner}/{repo}/issues/{number}/comments",
+		s.installed(permissionPulls, s.writes(s.addComment)))
+	mux.HandleFunc("PATCH /repos/{owner}/{repo}/issues/comments/{id}",
+		s.installed(permissionPulls, s.writes(s.editComment)))
 	mux.HandleFunc("GET /codeload/{id}/{owner}/{repo}/{sha}", s.codeload)
 	return mux
 }
@@ -335,16 +358,20 @@ func (s *Server) Grants() []string {
 			panic(err)
 		}
 		out[index] = strings.Join(issued.repositories, ",") + ":" + issued.permission
+		if issued.write {
+			out[index] += ":" + accessWrite
+		}
 	}
 	return out
 }
 
-// grant is what an installation token may read: one installation, its repositories or only the
-// named ones, and one permission.
+// grant is what an installation token may do: one installation, its repositories or only the
+// named ones, and one permission, read or also written.
 type grant struct {
 	installation int64
 	repositories []string
 	permission   string
+	write        bool
 }
 
 func (s *Server) installationToken(w http.ResponseWriter, r *http.Request) {
@@ -353,7 +380,7 @@ func (s *Server) installationToken(w http.ResponseWriter, r *http.Request) {
 		Permissions  map[string]string `json:"permissions"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&scope); err != nil || len(scope.Permissions) != 1 {
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{messageField: "Invalid request"})
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{messageField: invalidRequest})
 		return
 	}
 	s.mu.Lock()
@@ -369,15 +396,36 @@ func (s *Server) installationToken(w http.ResponseWriter, r *http.Request) {
 	}
 	issued := grant{installation: pathID(r), repositories: scope.Repositories}
 	for permission, access := range scope.Permissions {
-		if access != "read" {
+		// Loco writes only its comment on a pull request.
+		if access != accessRead && (access != accessWrite || permission != permissionPulls) {
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{messageField: "Loco only reads"})
 			return
 		}
-		issued.permission = permission
+		issued.permission, issued.write = permission, access == accessWrite
 	}
 	token := installationTokenPrefix + strconv.Itoa(len(s.tokens))
 	s.tokens[token] = issued
 	writeJSON(w, http.StatusCreated, map[string]string{"token": token})
+}
+
+// writes refuses a request whose token only reads.
+func (s *Server) writes(
+	next func(http.ResponseWriter, *http.Request, int64, *installation),
+) func(http.ResponseWriter, *http.Request, int64, *installation) {
+	return func(w http.ResponseWriter, r *http.Request, id int64, inst *installation) {
+		s.mu.Lock()
+		write := s.tokens[bearer(r)].write
+		s.mu.Unlock()
+		if !write {
+			writeJSON(
+				w,
+				http.StatusForbidden,
+				map[string]string{messageField: "Resource not accessible by integration"},
+			)
+			return
+		}
+		next(w, r, id, inst)
+	}
 }
 
 // installed authenticates the request with an installation token that reads permission, and the
@@ -656,4 +704,98 @@ func (s *Server) pullRequest(w http.ResponseWriter, r *http.Request, _ int64, in
 		"number": number, "state": pr.State, "draft": pr.Draft, "head": head,
 		"base": map[string]any{refField: pr.BaseRef, "repo": map[string]any{"id": repo.ID}},
 	})
+}
+
+// Comments are the comments on the pull request number of the repository fullName, oldest first.
+func (s *Server) Comments(fullName string, number int32) []Comment {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, inst := range s.installations {
+		for _, repo := range inst.repos {
+			if strings.EqualFold(repo.FullName, fullName) {
+				return slices.Clone(repo.Comments[number])
+			}
+		}
+	}
+	return nil
+}
+
+// comments lists a pull request's comments a page at a time, as GitHub does.
+func (s *Server) comments(w http.ResponseWriter, r *http.Request, _ int64, inst *installation) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	repo, number, ok := pullRequestOf(r, inst)
+	if !ok {
+		notFound(w, "Not Found")
+		return
+	}
+	pageNumber, size := page(r)
+	listed := window(repo.Comments[number], pageNumber, size)
+	out := make([]map[string]any, 0, len(listed))
+	for _, comment := range listed {
+		out = append(out, map[string]any{
+			"id": comment.ID, "body": comment.Body, "user": map[string]any{loginField: comment.Author},
+		})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) addComment(w http.ResponseWriter, r *http.Request, _ int64, inst *installation) {
+	var in struct {
+		Body string `json:"body"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{messageField: invalidRequest})
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	repo, number, ok := pullRequestOf(r, inst)
+	if !ok {
+		notFound(w, "Not Found")
+		return
+	}
+	s.commentID++
+	if repo.Comments == nil {
+		repo.Comments = map[int32][]Comment{}
+	}
+	repo.Comments[number] = append(repo.Comments[number], Comment{ID: s.commentID, Author: AppLogin, Body: in.Body})
+	writeJSON(w, http.StatusCreated, map[string]any{"id": s.commentID})
+}
+
+func (s *Server) editComment(w http.ResponseWriter, r *http.Request, _ int64, inst *installation) {
+	var in struct {
+		Body string `json:"body"`
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || json.NewDecoder(r.Body).Decode(&in) != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{messageField: invalidRequest})
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if repo := inst.find(r); repo != nil {
+		for _, comments := range repo.Comments {
+			for i := range comments {
+				// GitHub lets an app edit only what it wrote.
+				if comments[i].ID == id && comments[i].Author == AppLogin {
+					comments[i].Body = in.Body
+					writeJSON(w, http.StatusOK, map[string]any{"id": id})
+					return
+				}
+			}
+		}
+	}
+	notFound(w, "Not Found")
+}
+
+// pullRequestOf is the repository and pull request the path names, if the installation reads it.
+func pullRequestOf(r *http.Request, inst *installation) (*Repo, int32, bool) {
+	repo := inst.find(r)
+	number, err := strconv.ParseInt(r.PathValue("number"), 10, 32)
+	if repo == nil || err != nil {
+		return nil, 0, false
+	}
+	_, ok := repo.PullRequests[int32(number)]
+	return repo, int32(number), ok
 }

@@ -214,8 +214,8 @@ func TestPullRequestAndFile(t *testing.T) {
 	server.AddInstallation(installationID, "acme", &githubtest.Repo{
 		ID: 10, FullName: acmeWeb, Files: map[string]map[string]string{head: {"deploy/loco.yaml": file}},
 		PullRequests: map[int32]githubtest.PullRequest{
-			7: {State: "open", HeadRef: featureBranch, HeadSHA: head, HeadRepoID: 10, BaseRef: mainBranch},
-			8: {State: "open", HeadRef: mainBranch, HeadRepoID: 11, BaseRef: mainBranch},
+			7: {State: stateOpen, HeadRef: featureBranch, HeadSHA: head, HeadRepoID: 10, BaseRef: mainBranch},
+			8: {State: stateOpen, HeadRef: mainBranch, HeadRepoID: 11, BaseRef: mainBranch},
 			9: {State: "closed", HeadRef: "gone", BaseRef: mainBranch},
 		},
 	})
@@ -249,6 +249,49 @@ func TestPullRequestAndFile(t *testing.T) {
 	_, err = app.File(t.Context(), installationID, acmeWeb, "deploy/loco.yaml", mainBranch)
 	if !githubapp.NotFound(err) {
 		t.Fatalf("file at a ref without it: %v, want not found", err)
+	}
+}
+
+// stateOpen is an open pull request's state.
+const stateOpen = "open"
+
+func TestSetCommentEditsOnlyTheAppsComment(t *testing.T) {
+	t.Parallel()
+	server, app := newApp(t)
+	const marker = "<!-- loco:test -->"
+	// More than a page of comments, the app's last, and someone else's that quotes the marker.
+	comments := make([]githubtest.Comment, 0, 121)
+	comments = append(comments, githubtest.Comment{ID: 1, Author: "octocat", Body: marker + "\nnot the app's"})
+	for id := range int64(120) {
+		comments = append(comments, githubtest.Comment{ID: 100 + id, Author: "octocat", Body: "lgtm"})
+	}
+	server.AddInstallation(installationID, "acme", &githubtest.Repo{
+		ID: 10, FullName: acmeWeb,
+		PullRequests: map[int32]githubtest.PullRequest{7: {State: stateOpen, BaseRef: mainBranch}},
+		Comments:     map[int32][]githubtest.Comment{7: comments},
+	})
+
+	for _, body := range []string{"first", "second"} {
+		if err := app.SetComment(t.Context(), installationID, acmeWeb, 7, marker, body); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got := server.Comments(acmeWeb, 7)
+	if len(got) != len(comments)+1 {
+		t.Fatalf("%d comments, want the app's one added to the %d there were", len(got), len(comments))
+	}
+	if got[0].Body != comments[0].Body {
+		t.Errorf("someone else's comment = %q, want it untouched", got[0].Body)
+	}
+	last := got[len(got)-1]
+	if last.Author != githubtest.AppLogin || last.Body != marker+"\nsecond" {
+		t.Errorf("app's comment = %+v, want one comment with the second body", last)
+	}
+	for _, grant := range server.Grants() {
+		if grant != "web:pull_requests:write" {
+			t.Errorf("grant %q, want only pull requests written, of only the repository", grant)
+		}
 	}
 }
 

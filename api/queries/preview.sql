@@ -44,11 +44,12 @@ ORDER BY environment_id;
 
 -- name: ListPreviewWorkspaces :many
 -- The standard environments that build a service or job from the repository through the
--- installation, by workspace and slug: a pull request of the repository makes a preview in each
--- workspace whose environment is the previews block's base.
-SELECT DISTINCT e.workspace_id, e.slug
+-- installation, by workspace, organization and slug: a pull request of the repository makes a
+-- preview in each workspace whose environment is the previews block's base.
+SELECT DISTINCT e.workspace_id, w.org_id, e.slug
 FROM github_sources s
 JOIN environments e ON e.id = s.environment_id
+JOIN workspaces w ON w.id = e.workspace_id
 WHERE s.installation_id = sqlc.arg(installation_id)
   AND lower(s.repository) = lower(sqlc.arg(repository))
   AND e.kind = 'standard'

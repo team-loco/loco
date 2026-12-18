@@ -39,12 +39,15 @@ const (
 
 	permissionMetadata = "metadata"
 	permissionContents = "contents"
-	// permissionPullRequests reads pull requests; GitHub sends pull_request events only to an app
-	// that has it.
+	// permissionPullRequests reads pull requests, and writes the app's comment on them; GitHub
+	// sends pull_request events only to an app that has it.
 	permissionPullRequests = "pull_requests"
 	accessRead             = "read"
-	roleAdmin              = "admin"
-	stateActive            = "active"
+	accessWrite            = "write"
+	// commentsPerPage is the most comments GitHub lists in one page.
+	commentsPerPage = 100
+	roleAdmin       = "admin"
+	stateActive     = "active"
 )
 
 var (
@@ -332,6 +335,73 @@ func (a *App) File(ctx context.Context, installationID int64, fullName, path, re
 	return content, nil
 }
 
+// SetComment makes the app's comment on the pull request NUMBER of OWNER/REPO that starts with
+// marker read marker and then body, adding the comment when the pull request has none. Comments
+// by anyone else are left alone, even one that starts with marker.
+func (a *App) SetComment(
+	ctx context.Context, installationID int64, fullName string, number int32, marker, body string,
+) error {
+	return a.writeComment(ctx, installationID, fullName, number, marker, body, true)
+}
+
+// UpdateComment rewrites the app's comment that starts with marker as SetComment does, and adds
+// none when the pull request has none.
+func (a *App) UpdateComment(
+	ctx context.Context, installationID int64, fullName string, number int32, marker, body string,
+) error {
+	return a.writeComment(ctx, installationID, fullName, number, marker, body, false)
+}
+
+func (a *App) writeComment(
+	ctx context.Context, installationID int64, fullName string, number int32, marker, body string, add bool,
+) error {
+	token, err := a.scopedToken(ctx, installationID, fullName, permissionPullRequests, accessWrite)
+	if err != nil {
+		return err
+	}
+	id, err := a.findComment(ctx, token, fullName, number, marker)
+	if err != nil {
+		return err
+	}
+	if id == 0 && !add {
+		return nil
+	}
+	comment := map[string]string{"body": marker + "\n" + body}
+	var out struct{}
+	if id == 0 {
+		return a.send(ctx, http.MethodPost, token,
+			fmt.Sprintf("/repos/%s/issues/%d/comments", fullName, number), comment, &out)
+	}
+	return a.send(ctx, http.MethodPatch, token,
+		fmt.Sprintf("/repos/%s/issues/comments/%d", fullName, id), comment, &out)
+}
+
+// findComment is the ID of the app's comment on the pull request that starts with marker, or 0.
+func (a *App) findComment(ctx context.Context, token, fullName string, number int32, marker string) (int64, error) {
+	author := a.config.AppSlug + "[bot]"
+	for page := 1; ; page++ {
+		var comments []struct {
+			ID   int64  `json:"id"`
+			Body string `json:"body"`
+			User struct {
+				Login string `json:"login"`
+			} `json:"user"`
+		}
+		path := fmt.Sprintf("/repos/%s/issues/%d/comments?per_page=%d&page=%d", fullName, number, commentsPerPage, page)
+		if err := a.get(ctx, token, path, &comments); err != nil {
+			return 0, err
+		}
+		for _, comment := range comments {
+			if comment.User.Login == author && strings.HasPrefix(comment.Body, marker) {
+				return comment.ID, nil
+			}
+		}
+		if len(comments) < commentsPerPage {
+			return 0, nil
+		}
+	}
+}
+
 // Permanent reports whether GitHub answers the same request the same way again: a refusal that
 // is not for the rate limit, a timeout or a GitHub fault, or an answer the app cannot read.
 func Permanent(err error) bool {
@@ -467,31 +537,30 @@ func (a *App) installationToken(
 	installationID int64,
 	fullName, permission string,
 ) (string, error) {
+	return a.scopedToken(ctx, installationID, fullName, permission, accessRead)
+}
+
+// scopedToken mints a token with only access to permission, of only the repository OWNER/REPO
+// names, or of every repository the installation can access when fullName is empty.
+func (a *App) scopedToken(
+	ctx context.Context,
+	installationID int64,
+	fullName, permission, access string,
+) (string, error) {
 	appToken, err := a.appToken()
 	if err != nil {
 		return "", err
 	}
-	scope := tokenScope{Permissions: map[string]string{permission: accessRead}}
+	scope := tokenScope{Permissions: map[string]string{permission: access}}
 	if fullName != "" {
 		_, name, _ := strings.Cut(fullName, "/")
 		scope.Repositories = []string{name}
 	}
-	encoded, err := json.Marshal(scope)
-	if err != nil {
-		return "", fmt.Errorf("encode token scope: %w", err)
-	}
-	path := fmt.Sprintf("/app/installations/%d/access_tokens", installationID)
-	req, err := a.request(ctx, http.MethodPost, appToken, path)
-	if err != nil {
-		return "", err
-	}
-	req.Body = io.NopCloser(bytes.NewReader(encoded))
-	req.ContentLength = int64(len(encoded))
-	req.Header.Set("Content-Type", "application/json")
 	var body struct {
 		Token string `json:"token"`
 	}
-	if err = a.do(req, &body); err != nil {
+	path := fmt.Sprintf("/app/installations/%d/access_tokens", installationID)
+	if err = a.send(ctx, http.MethodPost, appToken, path, scope, &body); err != nil {
 		return "", err
 	}
 	return body.Token, nil
@@ -501,6 +570,22 @@ func (a *App) installationToken(
 type tokenScope struct {
 	Repositories []string          `json:"repositories,omitempty"`
 	Permissions  map[string]string `json:"permissions"`
+}
+
+// send makes a request whose body is in encoded as JSON.
+func (a *App) send(ctx context.Context, method, token, path string, in, out any) error {
+	encoded, err := json.Marshal(in)
+	if err != nil {
+		return fmt.Errorf("encode GitHub request: %w", err)
+	}
+	req, err := a.request(ctx, method, token, path)
+	if err != nil {
+		return err
+	}
+	req.Body = io.NopCloser(bytes.NewReader(encoded))
+	req.ContentLength = int64(len(encoded))
+	req.Header.Set("Content-Type", "application/json")
+	return a.do(req, out)
 }
 
 func (a *App) get(ctx context.Context, token, path string, out any) error {
