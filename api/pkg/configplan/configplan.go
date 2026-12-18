@@ -41,6 +41,9 @@ type Service struct {
 	RunningRegions []string
 	Elsewhere      bool
 	State          State
+	// RunningState is the state with the image, variables, command and args the service runs, set only
+	// where they differ from the stored ones in State, as after a canceled deploy.
+	RunningState *State
 }
 
 // Running reports whether the service has an active deployment in the environment.
@@ -428,13 +431,32 @@ func Update(current Service, desired State) Operation {
 	return Operation{
 		Kind:        KindUpdate,
 		Service:     current.Name,
-		Changes:     withEnabled(current, Diff(&current.State, &desired)),
+		Changes:     withEnabled(current, runningChanges(current, Diff(&current.State, &desired), desired)),
 		Destructive: stopsRunningRegion(current, desired) || deletesSooner,
 		NeedsDeploy: needsBuild(current, desired),
 		Desired:     desired,
 		Type:        current.Type,
 		Warnings:    warnings,
 	}
+}
+
+// runningChanges adds to changes each path where desired differs from what the service runs, so a
+// file that matches the stored settings still rolls out over a deployment that runs others.
+func runningChanges(current Service, changes []Change, desired State) []Change {
+	if current.RunningState == nil {
+		return changes
+	}
+	known := make(map[string]bool, len(changes))
+	for _, change := range changes {
+		known[change.Path] = true
+	}
+	for _, change := range Diff(current.RunningState, &desired) {
+		if !known[change.Path] {
+			changes = append(changes, change)
+		}
+	}
+	slices.SortFunc(changes, func(a, b Change) int { return strings.Compare(a.Path, b.Path) })
+	return changes
 }
 
 // ValidateState checks a service's desired state; preview is the slug of the preview

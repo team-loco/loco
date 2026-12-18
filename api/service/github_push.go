@@ -407,6 +407,8 @@ func (w *GitHubPushWorker) redeploy(
 	if err != nil {
 		return fmt.Errorf("decode deployment %s: %w", running.deployment.ID, err)
 	}
+	// lockPushTarget holds the environment's lock, which a save of the run settings waits on, so
+	// the push deploys the settings it reads here.
 	stored, err := storedRun(ctx, qtx, resource.ID, env.ID)
 	if err != nil {
 		return err

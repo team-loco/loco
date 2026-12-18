@@ -156,11 +156,11 @@ func (s *ResourceServer) environmentPlatform(
 	if index < 0 {
 		return s.defaults.TargetPlatform, nil
 	}
-	newest, err := currentServiceSpec(latest[index], res.Type)
+	newest, err := converter.StoredDeploymentSpec(latest[index], res.Type)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("decode deployment %s: %w", latest[index].ID, err)
 	}
-	return workloadplatform.Platform(newest.GetPlatform()), nil
+	return workloadplatform.Platform(deploymentPlatform(newest)), nil
 }
 
 // healthyPlacement reports whether a placement still serves or rolls out.

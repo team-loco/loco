@@ -26525,7 +26525,7 @@
         },
         "title": "UpdateResourceRequest",
         "additionalProperties": false,
-        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nupdate_resource.bucket_requires_environment // bucket_expiry_rules requires environment_id\nupdate_resource.configuration_requires_environment // regions, failure_policy, job and run require environment_id\nupdate_resource.job_without_regions // a job's regions are part of job\n"
+        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nupdate_resource.bucket_requires_environment // bucket_expiry_rules requires environment_id\nupdate_resource.configuration_requires_environment // regions, failure_policy, job and run require environment_id\nupdate_resource.job_without_regions // a job's regions are part of job\nupdate_resource.run_alone // run is saved on its own, without regions or job, so one request makes one rollout\n"
       },
       "loco.resource.v1.UpdateResourceResponse": {
         "type": "object",
