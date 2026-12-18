@@ -473,3 +473,32 @@ test("settings without a scope normalize the URL to the workspace", async () => 
 		.toHaveAttribute("aria-pressed", "true");
 	await expect.poll(() => new URLSearchParams(router.state.location.search).get("scope")).toBe("workspace");
 });
+
+test("a new environment copies services from the picked environment, and starts empty by default", async () => {
+	await page.viewport(1280, 900);
+	const api = fixture().on(EnvironmentService, { createEnvironment: () => ({ environmentId: "env-2" }) });
+	await renderConsole(<Settings />, {
+		api,
+		route: `${base}/settings?scope=workspace`,
+		path: "/org/:orgId/wks/:workspaceId/settings",
+	});
+	const createFrom = async (source?: string) => {
+		await page.getByRole("button", { name: "New environment", exact: true }).click();
+		await name().fill("Staging");
+		const picker = page.getByRole("button", { name: "Copy services from", exact: true });
+		await expect.element(picker).toHaveTextContent("Nothing, start empty");
+		if (source !== undefined) {
+			await picker.click();
+			await page.getByRole("option", { name: source, exact: true }).click();
+		}
+		await page.getByRole("button", { name: "Create", exact: true }).click();
+	};
+	await createFrom("Production EU");
+	await expect.poll(() => api.requests(EnvironmentService, "createEnvironment")).toHaveLength(1);
+	await createFrom();
+	await expect.poll(() => api.requests(EnvironmentService, "createEnvironment")).toHaveLength(2);
+	expect(api.requests(EnvironmentService, "createEnvironment").map((r) => [r.name, r.sourceEnvironmentId])).toEqual([
+		["Staging", "env-1"],
+		["Staging", undefined],
+	]);
+});

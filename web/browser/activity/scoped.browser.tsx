@@ -159,6 +159,7 @@ test("a scoped unavailable resource still renders its last log lines", async () 
 					workspaceId: "wks-1",
 					name: "checkout",
 					slug: "checkout",
+					environments: [{ environmentId: "env-1" }],
 					environmentStatuses: [
 						{
 							environmentId: "env-1",

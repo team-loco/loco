@@ -45,6 +45,7 @@ import { activitySearch, buildLogsPath, observabilityPath, resourcesPath, withEn
 import { runtimeEvent } from "@/lib/runtime-events";
 import { NoticeBanner, SecretsChangedNotice } from "@/pages/resource/Banners";
 import { DeploymentsSection } from "@/pages/resource/DeploymentsSection";
+import { NotInEnvironment } from "@/pages/resource/NotInEnvironment";
 import { createDeployments, currentSources, toastRedeploying, type DeploymentSource } from "@/pages/resource/redeploy";
 import { RedeployDialogContent, RollbackDialogContent } from "@/pages/resource/Dialogs";
 import { WARNING_WINDOW_MS, newestFirst, recentWarningCount } from "@/pages/resource/events";
@@ -232,6 +233,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 
 	const environment = environmentStatus(resource, environmentId);
 	const configuration = resourceConfiguration(resource, environmentId ?? "");
+	const notInEnvironment = environmentId !== undefined && configuration === undefined;
 	const domains = resource.domains.filter((domain) => domain.environmentId === environmentId);
 	const regions = buildRegions(resource, deployments, environmentId ?? "", environment, currentDeployments);
 	const deployed = regions.filter(isDeployed);
@@ -497,6 +499,8 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 
 			{error !== null ? (
 				<ErrorState error={error} what="this resource" rpc={getResource} onRetry={refresh} />
+			) : notInEnvironment ? (
+				<NotInEnvironment resource={resource} environmentId={environmentId} onAdded={refresh} />
 			) : view === "overview" ? (
 				<div className="flex flex-col gap-5">
 					{secretsNotice("secrets-notice-ov")}
