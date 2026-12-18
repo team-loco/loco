@@ -319,24 +319,36 @@ func TestActivityListingsAskAnUnelevatedOperatorToElevate(t *testing.T) {
 		Scan(&workspaceID); err != nil {
 		t.Fatal(err)
 	}
-	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{
-		Scopes: []genDb.EntityScope{{EntityType: genDb.EntityTypeSystem, Scope: genDb.ScopeRead}},
-	})
+	systemRead := genDb.EntityScope{EntityType: genDb.EntityTypeSystem, Scope: genDb.ScopeRead}
+	resourceRead := genDb.EntityScope{
+		EntityType: genDb.EntityTypeResource, EntityID: f.resourceID, Scope: genDb.ScopeRead,
+	}
 	start, end := timestamppb.New(time.Now().Add(-time.Hour)), timestamppb.Now()
-	_, listErr := f.deploymentServer().ListDeployments(ctx, &deploymentv1.ListDeploymentsRequest{
-		WorkspaceId: workspaceID.String(), EnvironmentId: f.envID.String(),
-	})
-	_, bucketsErr := f.deploymentServer().QueryDeploymentBuckets(ctx, &deploymentv1.QueryDeploymentBucketsRequest{
-		WorkspaceId: workspaceID.String(), EnvironmentId: f.envID.String(),
-		StartTime: start, EndTime: end, BucketCount: 4,
-	})
-	_, jobsErr := f.resources.QueryJobActivity(ctx, &resourcev1.QueryJobActivityRequest{
-		EnvironmentId: f.envID.String(), StartTime: start, EndTime: end, BucketCount: 4,
-	})
-	for name, err := range map[string]error{"ListDeployments": listErr, "QueryDeploymentBuckets": bucketsErr,
-		"QueryJobActivity": jobsErr} {
+	listings := func(scopes ...genDb.EntityScope) map[string]error {
+		ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: scopes})
+		_, listErr := f.deploymentServer().ListDeployments(ctx, &deploymentv1.ListDeploymentsRequest{
+			WorkspaceId: workspaceID.String(), EnvironmentId: f.envID.String(),
+		})
+		_, bucketsErr := f.deploymentServer().QueryDeploymentBuckets(ctx, &deploymentv1.QueryDeploymentBucketsRequest{
+			WorkspaceId: workspaceID.String(), EnvironmentId: f.envID.String(),
+			StartTime: start, EndTime: end, BucketCount: 4,
+		})
+		_, jobsErr := f.resources.QueryJobActivity(ctx, &resourcev1.QueryJobActivityRequest{
+			EnvironmentId: f.envID.String(), StartTime: start, EndTime: end, BucketCount: 4,
+		})
+		return map[string]error{
+			"ListDeployments": listErr, "QueryDeploymentBuckets": bucketsErr, "QueryJobActivity": jobsErr,
+		}
+	}
+	for name, err := range listings(systemRead) {
 		if !elevationRequired(err) {
 			t.Errorf("%s without an elevation: %v, want a refusal that asks for one", name, err)
+		}
+	}
+	// An operator's own grant on one of the workspace's resources still lists what it covers.
+	for name, err := range listings(systemRead, resourceRead) {
+		if err != nil {
+			t.Errorf("%s with a grant in the workspace: %v", name, err)
 		}
 	}
 }

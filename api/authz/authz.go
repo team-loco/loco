@@ -61,17 +61,55 @@ func (a *Authorizer) Check(ctx context.Context, granted []queries.EntityScope, r
 
 // SystemReach reports whether granted reaches required only through a system scope, recording the
 // reach as Check does. A caller whose entity grants cover required gets false and records nothing,
-// as does one neither covers; a system scope without an elevation gets ErrElevationRequired.
+// as does one neither covers. A system scope without an elevation gets ErrElevationRequired, unless
+// the caller's entity grants cover part of required, which they then list alone.
 func (a *Authorizer) SystemReach(
 	ctx context.Context,
 	granted []queries.EntityScope,
 	required queries.EntityScope,
 ) (bool, error) {
-	reached, err := a.checkOne(ctx, granted, required, make(map[queries.Entity][]queries.EntityScope))
-	if denied(err) && !errors.Is(err, ErrElevationRequired) {
+	parents := make(map[queries.Entity][]queries.EntityScope)
+	reached, err := a.checkOne(ctx, granted, required, parents)
+	if !denied(err) {
+		return reached, err
+	}
+	if !errors.Is(err, ErrElevationRequired) {
 		return false, nil
 	}
-	return reached, err
+	within, withinErr := a.grantsWithin(ctx, granted, required, parents)
+	if withinErr != nil || within {
+		return false, withinErr
+	}
+	return false, err
+}
+
+// grantsWithin reports whether a workspace or resource grant in granted lies inside required's entity.
+func (a *Authorizer) grantsWithin(
+	ctx context.Context,
+	granted []queries.EntityScope,
+	required queries.EntityScope,
+	parents map[queries.Entity][]queries.EntityScope,
+) (bool, error) {
+	target := queries.Entity{Type: required.EntityType, ID: required.EntityID}
+	for _, grant := range granted {
+		if grant.EntityType != queries.EntityTypeWorkspace && grant.EntityType != queries.EntityTypeResource {
+			continue
+		}
+		owners, err := a.parents(ctx, grant, parents)
+		if errors.Is(err, ErrEntityNotFound) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		inside := func(owner queries.EntityScope) bool {
+			return queries.Entity{Type: owner.EntityType, ID: owner.EntityID} == target
+		}
+		if slices.ContainsFunc(owners, inside) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // checkOne is Check for one required scope. When a system scope reaches an organization, it
@@ -91,7 +129,9 @@ func (a *Authorizer) checkOne(
 		return false, refusal(required, missingEntity(ctx, system))
 	case err != nil:
 		return false, err
-	case covered || (system && installationEntity(required)):
+	case covered:
+		return false, nil
+	case system && installationEntity(required):
 		return false, nil
 	case !system:
 		return false, refusal(required, ErrInsufficientPermissions)
