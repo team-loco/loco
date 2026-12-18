@@ -188,3 +188,70 @@ def test_only_the_object_store_route_names_a_bucket(gateway_logs):
 def test_app_access_logs_stay_with_their_route(gateway_logs):
     resource, _ = gateway_logs["storefront.onloco.app"]
     assert resource.get("loco.resource.id") == "r1", resource
+
+
+@pytest.mark.parametrize(
+    ("method", "path"), [("GET", SIGNED_PATH), ("PUT", "/health/live")]
+)
+def test_object_store_traces_keep_timing_without_object_or_tenant_data(
+    tmp_path, method, path
+):
+    relay = collector_relays(
+        render_chart(
+            "loco-worker",
+            {
+                "objectStore": {"enabled": True, "traceSamplingPercent": 1},
+                "workloadCollector": {"enabled": False},
+                "global": {
+                    "platformTelemetry": {
+                        "enabled": True,
+                        "platformOnly": True,
+                        "exporter": {"endpoint": "https://platform.invalid"},
+                    }
+                },
+            },
+        )
+    )["cluster-collector"]
+    traces = relay["service"]["pipelines"]["traces/object_store"]
+    assert traces["exporters"] == ["otlp_http/platform"]
+    assert traces["receivers"] == ["otlp/object_store"]
+    config = pipeline("traces", relay["processors"], traces["processors"])
+    _, build, extract = SIGNALS["traces"]
+    resource = {**pool_pod(0), "loco.workspace.id": "private"}
+    fields = {"method": method, "status_code": "403 Forbidden"}
+    payload = build(
+        {"attributes": attributes(resource)},
+        attributes({**fields, "uri": path, "user_agent": "private"}),
+    )
+    spans = payload["resourceSpans"][0]["scopeSpans"][0]["spans"]
+    request = spans[0]
+    request.update(
+        name="http-request",
+        traceState="vendor=private",
+        status={"message": "private", "code": 2},
+        events=[{"name": "denied", "attributes": attributes({"key": "private"})}],
+    )
+    spans.extend(
+        [
+            {**request, "name": "process_connection"},
+            *(
+                {
+                    **request,
+                    "attributes": attributes({**fields, "method": "GET", "uri": uri}),
+                }
+                for uri in (
+                    "/health/ready",
+                    "/health/live",
+                    "/minio/health/cluster/read?probe=1",
+                )
+            ),
+        ]
+    )
+    with run_collector(tmp_path, config, "cluster-collector") as collector:
+        post_otlp(collector, "traces", payload)
+        [(resource, span)] = read_output(collector, extract, 1)
+    assert flatten(resource["attributes"])["loco.telemetry.scope"] == "platform"
+    assert flatten(span["attributes"]) == fields
+    assert span["status"]["code"] == 2
+    assert not span.get("events")
+    assert "private" not in str((resource, span))

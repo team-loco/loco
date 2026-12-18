@@ -407,6 +407,10 @@ objectStore:
   # RustFS's log level. Every denied request logs one ERROR and one WARN record.
   # @schema enum: [error, warn, info, debug]
   logLevel: warn
+  # Percentage of new HTTP traces sampled by RustFS. Sampled W3C parents take precedence.
+  # Zero disables export, including for sampled parents. Requires platform telemetry.
+  # @schema type: integer; minimum: 0; maximum: 100
+  traceSamplingPercent: 0
   # Seconds between RustFS's metric exports to the cluster collector. Every pod exports three gauges
   # per bucket, which RustFS recomputes every 300 seconds, and the collector keeps the first pod's
   # size and object count: 5.8 million data points a day for 10,000 buckets and 58 million for 100,000.
@@ -894,6 +898,9 @@ nodeCollector:
               - set(resource.attributes["service.instance.id"], resource.attributes["k8s.pod.uid"])
               - delete_matching_keys(resource.attributes, "^k8s\\.(cronjob|daemonset|deployment|job|statefulset)\\.name$")
               - set(cache["record"], ParseJSON(body)) where IsString(body) and IsMatch(body, "^\\s*\\{")
+              # RustFS attaches current and ancestor spans to JSON logs independently of OTLP sampling.
+              - delete_matching_keys(cache["record"], "^(spans?|uri|peer_addr|user_agent|bucket|object|version_id|account)$") where resource.attributes["k8s.container.name"] == "rustfs" and IsMap(cache["record"])
+              - set(body, String(cache["record"])) where resource.attributes["k8s.container.name"] == "rustfs" and IsMap(cache["record"])
               - set(body, cache["record"]["msg"]) where IsString(cache["record"]["msg"])
               - set(trace_id, TraceID(cache["record"]["trace_id"])) where IsString(cache["record"]["trace_id"])
               - set(span_id, SpanID(cache["record"]["span_id"])) where IsString(cache["record"]["span_id"])

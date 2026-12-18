@@ -40,6 +40,14 @@ Ingestion failure diagnostics stay visible on proxy stdout with `loco.telemetry.
 
 The proxy stops its trace provider before stopping ingestion listeners so it can flush telemetry to itself. Requests that finish after the provider has stopped do not export a final ingestion span.
 
+## Trace object store requests
+
+On a worker with `objectStore.enabled` and `global.platformTelemetry.enabled`, set `objectStore.traceSamplingPercent` to an integer from 1 to 100. The default of 0 disables trace export. The setting applies to new traces. RustFS follows a valid W3C `traceparent` sampling decision, so sampled callers can raise the exported volume above the selected percentage.
+
+The cluster collector receives RustFS traces on a separate OTLP/HTTP port, 4319. It keeps HTTP request timing, trace and parent IDs, method and response status. It drops health probes, connection spans, linked spans, span events, object paths, query strings, user agents, status text and vendor trace state. Raw requests can contain sensitive data on the hop from RustFS to the collector. Keep this port private to the pool.
+
+Look for `loco-object-store` in the platform trace destination. With Loco ingest these spans belong to the system workspace. Sharing a trace ID with a caller does not grant its workspace access. The worker enables INFO instrumentation in RustFS’s HTTP module when needed. OTLP log export stays off. Tracing explicitly disables the RustFS JSON stdout mirror, which can include raw request spans even for unsampled requests. This keeps an older node collector from forwarding them during upgrades. The node collector strips current and ancestor spans and top-level request fields (URI, peer address, user agent, bucket, object, version and account) from RustFS JSON logs before platform export. Restrict direct access to pod logs.
+
 ## Excluding platform stdout
 
 When the control-plane chart installs ClickHouse, its collector automatically excludes that service's stdout. The rule uses the ClickHouse chart's service identity, including `clickhouse.nameOverride`. The bundled ClickHouse pods carry the `loco.io/platform-log-owner: control-plane` label so a worker in the same cluster skips their stdout too. External ClickHouse instances need an explicit exclusion. Forwarding storage errors back into the same database can amplify an outage. Excluded records remain in the container logs; metrics and traces keep their existing collection paths.

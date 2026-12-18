@@ -486,6 +486,47 @@ def platform_file_logs(relays, directory):
     return config
 
 
+def test_rustfs_stdout_omits_request_spans(configured_relays, tmp_path):
+    config = platform_file_logs(configured_relays, tmp_path)
+    warning = {
+        "level": "WARN",
+        "message": "request failed",
+        "bucket": "private-bucket",
+        "object": "private-key",
+        "uri": "/private-bucket/private-key",
+        "peer_addr": "private-peer",
+        "reason": "no_policy_allows_action",
+        "request_id": "req-1",
+        "span": {"uri": "/private-key"},
+        "spans": [{"user_agent": "private-agent"}],
+    }
+    write_pod_log(
+        tmp_path,
+        RELEASE_NAMESPACE,
+        [json.dumps(warning)],
+        pod="loco-object-store-0",
+        container="rustfs",
+    )
+    with run_collector(tmp_path, config, "node-collector-agent") as collector:
+        (record,) = read_output(
+            collector,
+            lambda document: [
+                record
+                for resource in document["resourceLogs"]
+                for scope in resource["scopeLogs"]
+                for record in scope["logRecords"]
+            ],
+            1,
+        )
+    assert "private" not in json.dumps(record)
+    assert json.loads(record["body"]["stringValue"]) == {
+        "level": "WARN",
+        "message": "request failed",
+        "reason": "no_policy_allows_action",
+        "request_id": "req-1",
+    }
+
+
 def test_node_logs_keep_correlation_types_and_separate_workloads(
     configured_relays, tmp_path
 ):

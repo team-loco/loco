@@ -28,6 +28,7 @@ import (
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/locofile"
+	"github.com/team-loco/loco/internal/systemtenant"
 	locolabels "github.com/team-loco/loco/k8sapi/labels"
 	"github.com/team-loco/loco/tests/e2e/platform"
 )
@@ -93,6 +94,37 @@ aws s3 ls "s3://$S3_BUCKET/e2e/" | grep -q " $E2E_KEY\$"
 aws s3 rm --only-show-errors "$object"
 [ -z "$(aws s3 ls "s3://$S3_BUCKET/e2e/$E2E_KEY" || true)" ]
 echo ok`
+
+// A sampled W3C request goes straight to RustFS so the parent is known even when
+// the gateway samples independently. The pool is shared by every workspace.
+func TestObjectStoreTracesReachOnlyTheSystemTenant(t *testing.T) {
+	t.Parallel()
+	port := p.PortForward(t, p.Namespace, "service/"+objectStore, objectStorePort)
+	endpoint := "http://127.0.0.1:" + strconv.Itoa(port)
+	traceID, parent := platform.RandomHex(16), platform.RandomHex(8)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, endpoint+"/private-bucket/private-key", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Traceparent", "00-"+traceID+"-"+parent+"-01")
+	req.Header.Set("Tracestate", "vendor=private")
+	status, _, err := fetch(p.AppsClient(t), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status != http.StatusForbidden {
+		t.Fatalf("anonymous object GET returned %d, want 403", status)
+	}
+	waitCount(t, "the denied object request without its path or authorization events", fmt.Sprintf(
+		"SELECT toUInt8(count() = 1 AND countIf(ParentSpanId = '%s' "+
+			"AND WorkspaceId = '%s' AND OrganizationId = '' AND ResourceId = '' "+
+			"AND ServiceName = '%s' AND ResourceAttributes['loco.cluster.id'] = '%s' "+
+			"AND SpanAttributes['method'] = 'GET' AND startsWith(SpanAttributes['status_code'], '403') "+
+			"AND length(SpanAttributes) = 2 AND empty(Events.Name) AND TraceState = '') = 1) "+
+			"FROM otel_traces WHERE TraceId = '%s'",
+		parent, systemtenant.WorkspaceID, objectStore, p.ClusterID, traceID,
+	), func(count int) bool { return count == 1 })
+}
 
 // TestABucketServesTheServiceThatReadsItsOutputs checks a bucket in the shared object store serves
 // the service that reads its outputs, holds its rules, refuses its keys anything but its own
