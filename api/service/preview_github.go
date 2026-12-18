@@ -55,8 +55,11 @@ func (h *GitHubWebhook) pullRequestJobs(ctx context.Context, body []byte) ([]riv
 		Sender:         event.Sender.Login,
 	}
 	candidates, previews, err := previewState(ctx, h.queries, args)
-	if err != nil || len(candidates) == 0 && len(previews) == 0 {
+	if err != nil {
 		return nil, err
+	}
+	if nothingPreviewed := len(candidates) == 0 && len(previews) == 0; nothingPreviewed {
+		return nil, nil
 	}
 	return []river.InsertManyParams{{
 		Args:       args,
@@ -152,8 +155,11 @@ func (w *PullRequestPreviewWorker) Work(ctx context.Context, job *river.Job[Pull
 // A repository no workspace previews costs no GitHub calls.
 func (w *PullRequestPreviewWorker) reconcile(ctx context.Context, args PullRequestPreviewArgs) error {
 	candidates, previews, err := previewState(ctx, w.queries, args)
-	if err != nil || len(candidates) == 0 && len(previews) == 0 {
+	if err != nil {
 		return err
+	}
+	if nothingPreviewed := len(candidates) == 0 && len(previews) == 0; nothingPreviewed {
+		return nil
 	}
 	pr, err := w.github.PullRequest(ctx, args.InstallationID, args.Repository, args.PullRequest)
 	if err != nil {
