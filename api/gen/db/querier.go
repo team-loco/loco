@@ -135,6 +135,8 @@ type Querier interface {
 	DeleteResourceDomain(ctx context.Context, id uuid.UUID) error
 	DeleteResourceEnvironment(ctx context.Context, arg DeleteResourceEnvironmentParams) (int64, error)
 	DeleteSecrets(ctx context.Context, arg DeleteSecretsParams) ([]string, error)
+	// Deletes the environment's own secrets whose names are not in keep; bucket keys stay.
+	DeleteSecretsExcept(ctx context.Context, arg DeleteSecretsExceptParams) ([]string, error)
 	DeleteSessionForUser(ctx context.Context, arg DeleteSessionForUserParams) error
 	DeleteSessionToken(ctx context.Context, id uuid.UUID) error
 	DeleteSessionTokenByAccessHash(ctx context.Context, accessTokenHash string) error
@@ -340,7 +342,8 @@ type Querier interface {
 	// The buckets among resource_ids in one environment of the workspace, or in every one without it.
 	ListEnvironmentBuckets(ctx context.Context, arg ListEnvironmentBucketsParams) ([]ListEnvironmentBucketsRow, error)
 	ListEnvironmentDeployments(ctx context.Context, arg ListEnvironmentDeploymentsParams) ([]ListEnvironmentDeploymentsRow, error)
-	ListEnvironmentDomainNames(ctx context.Context, environmentID uuid.UUID) ([]string, error)
+	// The domains among the given ones that the environment holds.
+	ListEnvironmentDomainNames(ctx context.Context, arg ListEnvironmentDomainNamesParams) ([]string, error)
 	ListEnvironmentGitHubSources(ctx context.Context, arg ListEnvironmentGitHubSourcesParams) ([]GithubSource, error)
 	ListEnvironmentKeys(ctx context.Context) ([]EnvironmentKey, error)
 	ListEnvironmentResourceDomains(ctx context.Context, arg ListEnvironmentResourceDomainsParams) ([]ResourceDomain, error)

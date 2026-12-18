@@ -100,12 +100,14 @@ func (s *PreviewServer) CreatePreview(
 	base, err := s.queries.GetEnvironmentBySlug(ctx, genDb.GetEnvironmentBySlugParams{
 		WorkspaceID: workspaceID, Slug: file.Previews.Base,
 	})
-	noStandardBase := errors.Is(err, pgx.ErrNoRows) || (err == nil && isPreview(base))
-	if noStandardBase {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errPreviewBase.Detail("%s", file.Previews.Base)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get base environment: %w", err)
+	}
+	if isPreview(base) {
+		return nil, errPreviewBase.Detail("%s", file.Previews.Base)
 	}
 	// Read before the preview exists, so a secret the base lacks makes no preview.
 	values, err := s.secrets.readSecrets(ctx, base, file.Previews.Secrets)
@@ -180,10 +182,14 @@ func (s *PreviewServer) CreatePreview(
 	if err = s.secrets.writeSecretValues(ctx, env, values); err != nil {
 		return nil, err
 	}
+	if err = s.secrets.deleteSecretsExcept(ctx, env, file.Previews.Secrets); err != nil {
+		return nil, err
+	}
 	return &previewv1.CreatePreviewResponse{Preview: previewToProto(preview, env.Slug, base.Slug)}, nil
 }
 
-// refreshPreview points the existing preview of ref at base and moves its expiry to expiresAt.
+// refreshPreview points the existing preview of ref at base and moves its expiry to expiresAt
+// unless it is later already.
 // Another ref whose slug hashes the same is refused rather than deployed over it.
 func refreshPreview(
 	ctx context.Context,
@@ -371,6 +377,35 @@ func (s *SecretServer) writeSecretValues(ctx context.Context, env genDb.Environm
 		}
 	}
 	return rpcerr.New(connect.CodeAborted, ErrSecretKeyChanging)
+}
+
+// deleteSecretsExcept deletes env's own secrets whose names are not in keep.
+func (s *SecretServer) deleteSecretsExcept(ctx context.Context, env genDb.Environment, keep []string) error {
+	target := secretTarget{env: env}
+	return withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		_, revision, err := s.lockTarget(ctx, qtx, target)
+		if errors.Is(err, pgx.ErrNoRows) {
+			// An environment without a key holds no secrets.
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		deleted, err := qtx.DeleteSecretsExcept(ctx, genDb.DeleteSecretsExceptParams{
+			EnvironmentID: env.ID, Keep: append([]string{}, keep...),
+		})
+		if err != nil {
+			return fmt.Errorf("delete unlisted secrets: %w", err)
+		}
+		if len(deleted) == 0 {
+			return nil
+		}
+		if err = bumpEnvironmentRevision(ctx, qtx, env.ID); err != nil {
+			return err
+		}
+		slices.Sort(deleted)
+		return audit.Record(ctx, qtx, target.action(audit.SecretDeleted, deleted, revision+1))
+	})
 }
 
 var errPreviewSlugTaken = rpcerr.NewCoded(

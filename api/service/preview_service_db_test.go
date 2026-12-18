@@ -286,3 +286,58 @@ func TestEnvironmentsCannotTakeAPreviewsName(t *testing.T) {
 		t.Fatalf("CreatePreview(main) after the refused names: %v", err)
 	}
 }
+
+func TestRefreshingAPreviewDropsTheSecretsItsFileNoLongerLists(t *testing.T) {
+	t.Parallel()
+	f := newSecretFixture(t)
+	server, secrets := f.previewServer(t, 5)
+	f.set(t, secrets, map[string]string{stripeKey: stripeValue, databaseURL: "postgres://base"})
+	file := func(names string) []byte {
+		return previewFile("previews:\n  base: " + f.baseSlug(t) + "\n  secrets: [" + names + "]\n")
+	}
+	created, err := f.createPreview(t, server, file(stripeKey+", "+databaseURL), "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.createPreview(t, server, file(stripeKey), "main"); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := secrets.ListSecrets(f.owner, &secretv1.ListSecretsRequest{EnvironmentId: created.GetEnvironmentId()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := listed.GetSecrets(); len(got) != 1 || got[0].GetName() != stripeKey {
+		t.Fatalf("preview secrets = %v, want only %s", got, stripeKey)
+	}
+	if _, err = f.createPreview(t, server, file(""), "main"); err != nil {
+		t.Fatal(err)
+	}
+	listed, err = secrets.ListSecrets(f.owner, &secretv1.ListSecretsRequest{EnvironmentId: created.GetEnvironmentId()})
+	if err != nil || len(listed.GetSecrets()) != 0 {
+		t.Fatalf("preview secrets = %v, %v, want none", listed.GetSecrets(), err)
+	}
+}
+
+func TestRefreshingAPreviewKeepsAnExtendedExpiry(t *testing.T) {
+	t.Parallel()
+	f := newSecretFixture(t)
+	server, _ := f.previewServer(t, 5)
+	file := previewFile("previews: { base: " + f.baseSlug(t) + ", ttlHours: 1 }\n")
+	created, err := f.createPreview(t, server, file, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	extended, err := server.ExtendPreview(f.owner, &previewv1.ExtendPreviewRequest{
+		EnvironmentId: created.GetEnvironmentId(), Hours: 48,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := f.createPreview(t, server, file, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := extended.GetPreview().GetExpiresAt().AsTime(); again.GetExpiresAt().AsTime().Before(want) {
+		t.Errorf("the deploy moved the expiry to %s, before the extended %s", again.GetExpiresAt().AsTime(), want)
+	}
+}

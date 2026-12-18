@@ -317,7 +317,16 @@ func (s *PlanServer) previewDomains(
 	if err != nil {
 		return nil, fmt.Errorf("get preview: %w", err)
 	}
-	held, err := s.queries.ListEnvironmentDomainNames(ctx, preview.BaseEnvironmentID)
+	var wanted []string
+	for _, service := range services {
+		wanted = append(wanted, service.Domains...)
+	}
+	if len(wanted) == 0 {
+		return nil, nil
+	}
+	held, err := s.queries.ListEnvironmentDomainNames(ctx, genDb.ListEnvironmentDomainNamesParams{
+		EnvironmentID: preview.BaseEnvironmentID, Domains: wanted,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("list the base environment's domains: %w", err)
 	}
