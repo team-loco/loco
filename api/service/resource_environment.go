@@ -120,11 +120,20 @@ func resourceEnvironmentsToProto(
 		if err != nil {
 			return nil, fmt.Errorf("decode resource environment spec: %w", err)
 		}
+		// A list of settings reads no run settings and leaves them out.
+		var run *resourcev1.RunSettings
+		if config.Run != nil {
+			if run, err = decodeRun(config.Run); err != nil {
+				return nil, err
+			}
+		}
 		result = append(result, &resourcev1.ResourceEnvironment{
 			EnvironmentId: config.EnvironmentID.String(),
 			Spec:          spec,
 			SpecVersion:   config.SpecVersion,
 			Revision:      config.Revision,
+			RunRevision:   config.RunRevision,
+			Run:           run,
 			FailurePolicy: defaults.FailurePolicy(config.RestartPolicy, config.MaxRestarts, config.DeployTimeoutSeconds).
 				Proto(),
 		})

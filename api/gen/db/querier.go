@@ -246,9 +246,9 @@ type Querier interface {
 	GetResourceEnvironmentDomain(ctx context.Context, arg GetResourceEnvironmentDomainParams) (string, error)
 	GetResourceEnvironmentPlacement(ctx context.Context, arg GetResourceEnvironmentPlacementParams) (Placement, error)
 	GetResourceOrganizationSuspension(ctx context.Context, id uuid.UUID) (*string, error)
-	// The secret variables of the resource's latest deployment in the environment that was not
-	// canceled, as ListEnvironmentSecretEnvs reads each one.
-	GetResourceSecretEnv(ctx context.Context, arg GetResourceSecretEnvParams) ([]map[string]string, error)
+	// The variables stored as written for the resource in the environment, as ListEnvironmentStoredEnvs
+	// reads each one.
+	GetResourceStoredEnv(ctx context.Context, arg GetResourceStoredEnvParams) ([][]byte, error)
 	GetResourceWorkspaceID(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	GetRestartTime(ctx context.Context) (time.Time, error)
 	GetSessionByRefreshToken(ctx context.Context, refreshTokenHash string) (GetSessionByRefreshTokenRow, error)
@@ -362,10 +362,8 @@ type Querier interface {
 	ListEnvironmentKeys(ctx context.Context) ([]EnvironmentKey, error)
 	ListEnvironmentResourceDomains(ctx context.Context, arg ListEnvironmentResourceDomainsParams) ([]ResourceDomain, error)
 	ListEnvironmentSecretCiphertexts(ctx context.Context, environmentID uuid.UUID) ([]ListEnvironmentSecretCiphertextsRow, error)
-	// The secret variables of the latest deployment that was not canceled of each service and job
-	// with settings in the environment. An explicit cancel is checked first: it makes the status
-	// canceled, without the view computing it.
-	ListEnvironmentSecretEnvs(ctx context.Context, environmentID uuid.UUID) ([]map[string]string, error)
+	// The variables stored as written for each service and job with settings in the environment.
+	ListEnvironmentStoredEnvs(ctx context.Context, environmentID uuid.UUID) ([][]byte, error)
 	// Every resource of the workspace with what references to it read in the environment: its latest
 	// deployment there that was not canceled, its domain there and, for a bucket, its name and keys.
 	ListEnvironmentTargets(ctx context.Context, arg ListEnvironmentTargetsParams) ([]ListEnvironmentTargetsRow, error)
@@ -425,7 +423,10 @@ type Querier interface {
 	ListResourceDomains(ctx context.Context, resourceID uuid.UUID) ([]ResourceDomain, error)
 	ListResourceDomainsForResources(ctx context.Context, resourceIds []uuid.UUID) ([]ResourceDomain, error)
 	ListResourceEnvironmentPlacements(ctx context.Context, arg ListResourceEnvironmentPlacementsParams) ([]Placement, error)
-	ListResourceEnvironments(ctx context.Context, resourceIds []uuid.UUID) ([]ResourceEnvironment, error)
+	// Leaves run out, as NULL: a list of settings reads no variables. ListResourceEnvironmentsWithRun
+	// reads them.
+	ListResourceEnvironments(ctx context.Context, resourceIds []uuid.UUID) ([]ListResourceEnvironmentsRow, error)
+	ListResourceEnvironmentsWithRun(ctx context.Context, resourceIds []uuid.UUID) ([]ResourceEnvironment, error)
 	ListResourcesByIDs(ctx context.Context, ids []uuid.UUID) ([]Resource, error)
 	ListResourcesRunningOutsideEnvironment(ctx context.Context, arg ListResourcesRunningOutsideEnvironmentParams) ([]uuid.UUID, error)
 	// The placement each of the resources runs in the environment on each cluster: the newest one handed to the
@@ -625,6 +626,8 @@ type Querier interface {
 	SetPlacementPhase(ctx context.Context, arg SetPlacementPhaseParams) (int64, error)
 	SetRegionStatusTime(ctx context.Context, arg SetRegionStatusTimeParams) error
 	SetResourceEnvironmentDeployPolicy(ctx context.Context, arg SetResourceEnvironmentDeployPolicyParams) (int64, error)
+	// Replaces run and counts the change in run_revision; the same run settings write nothing.
+	SetResourceEnvironmentRun(ctx context.Context, arg SetResourceEnvironmentRunParams) (int64, error)
 	SetResourcePartial(ctx context.Context, arg SetResourcePartialParams) error
 	SetSystemRoleGrant(ctx context.Context, arg SetSystemRoleGrantParams) error
 	SetUserStatus(ctx context.Context, arg SetUserStatusParams) (User, error)
