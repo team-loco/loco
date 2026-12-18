@@ -40,6 +40,7 @@ func TestTransferPartialRequiresAdmin(t *testing.T) {
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 
 	cases := map[string][]genDb.EntityScope{

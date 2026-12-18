@@ -63,6 +63,7 @@ func TestListRegionsUsesTheSameEligibleClustersForEveryEnvironment(t *testing.T)
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 	scopes := f.workspaceReadScopes(t)
 
@@ -106,6 +107,7 @@ func TestListRegionsReportsDegradedRegions(t *testing.T) {
 		testServiceDefaults(),
 		testClusterSilentAfter,
 		limits.Defaults(),
+		nil,
 		nil,
 		nil,
 		nil,
@@ -162,6 +164,7 @@ func TestListRegionsReportsOfflineClusters(t *testing.T) {
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 	scopes := f.workspaceReadScopes(t)
 
@@ -199,6 +202,7 @@ func TestListRegionsReportsAFullRegionUntilItsClusterHasRoomAgain(t *testing.T) 
 		testServiceDefaults(),
 		testClusterSilentAfter,
 		limits.Defaults(),
+		nil,
 		nil,
 		nil,
 		nil,
@@ -242,6 +246,7 @@ func TestListRegionsNamesTheClusterDeploysLandOn(t *testing.T) {
 		testServiceDefaults(),
 		testClusterSilentAfter,
 		limits.Defaults(),
+		nil,
 		nil,
 		nil,
 		nil,

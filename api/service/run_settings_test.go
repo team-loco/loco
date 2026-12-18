@@ -17,7 +17,7 @@ func TestSnapshotRunCopiesEveryRunSettingsField(t *testing.T) {
 	want := &resourcev1.RunSettings{
 		Build:   &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
 		Env:     env,
-		Command: []string{"/bin/server"},
+		Command: []string{serverCommand},
 		Args:    []string{"--a"},
 	}
 	for _, snapshot := range []proto.Message{

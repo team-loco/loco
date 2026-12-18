@@ -156,11 +156,11 @@ func (s *ResourceServer) environmentPlatform(
 	if index < 0 {
 		return s.defaults.TargetPlatform, nil
 	}
-	newest, err := currentServiceSpec(latest[index], res.Type)
+	newest, err := converter.StoredDeploymentSpec(latest[index], res.Type)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("decode deployment %s: %w", latest[index].ID, err)
 	}
-	return workloadplatform.Platform(newest.GetPlatform()), nil
+	return workloadplatform.Platform(deploymentPlatform(newest)), nil
 }
 
 // healthyPlacement reports whether a placement still serves or rolls out.
@@ -292,6 +292,15 @@ func (s *ResourceServer) rollOutRegions(
 	live := a.live.deployments[res.ID]
 	current, err := liveState(ctx, qtx, s.defaults, res, config, envDomains, live)
 	if err != nil {
+		return err
+	}
+	// A region edit is no request to run anything new: the added regions run what the newest
+	// healthy deployment runs, with its resolved variables, even where the stored settings differ.
+	snapshot, err := converter.StoredDeploymentSpec(live[0].Deployment, res.Type)
+	if err != nil {
+		return fmt.Errorf("decode deployment %s: %w", live[0].ID, err)
+	}
+	if err = setRunState(ctx, qtx, &current, snapshotRun(snapshot.GetService())); err != nil {
 		return err
 	}
 	next := current

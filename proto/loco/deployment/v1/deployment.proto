@@ -312,7 +312,9 @@ message CreateDeploymentRequest {
       string: {min_len: 1}
     }
   }];
-  // A new deploy supplies spec. Redeploy and rollback load the stored source snapshot.
+  // A new deploy with spec runs it and stores its image, variables, command and args as the
+  // resource's run settings in the environment. A new deploy without spec runs those stored
+  // settings. Redeploy and rollback load the stored source snapshot.
   DeploymentSpec spec = 4;
   string environment_id = 5 [(buf.validate.field).string.uuid = true];
   SourceCommit commit = 7;
@@ -343,9 +345,9 @@ message CreateDeploymentRequest {
   ];
 
   option (buf.validate.message).cel = {
-    id: "create_deployment.spec_or_source"
-    message: "a new deploy needs spec; redeploy and rollback use only their source snapshot"
-    expression: "(this.trigger == 0 || this.trigger == 1) ? has(this.spec) : (!has(this.spec) && !has(this.commit) && !this.remove_health_check)"
+    id: "create_deployment.source_snapshot_only"
+    message: "redeploy and rollback use only their source snapshot"
+    expression: "this.trigger == 0 || this.trigger == 1 || (!has(this.spec) && !has(this.commit) && !this.remove_health_check)"
   };
 
   option (buf.validate.message).cel = {

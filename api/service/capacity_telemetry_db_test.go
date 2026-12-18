@@ -287,6 +287,7 @@ func TestCapacityTelemetryResourceReadsPreserveEnvironmentAndResourceGrants(t *t
 		client,
 		nil,
 		nil,
+		nil,
 	)
 	ctx := reqctx.WithPrincipal(
 		t.Context(),
@@ -400,6 +401,7 @@ func TestResourceAllocationsSearchRankAndPageInTheQuery(t *testing.T) {
 		testClusterSilentAfter,
 		limits.Defaults(),
 		client,
+		nil,
 		nil,
 		nil,
 	)

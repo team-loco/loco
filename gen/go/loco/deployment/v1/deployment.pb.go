@@ -1446,7 +1446,9 @@ type CreateDeploymentRequest struct {
 	// The regions to deploy to; empty uses this environment's enabled regions for a new deploy,
 	// or every region in the source snapshot for redeploy and rollback.
 	Regions []string `protobuf:"bytes,8,rep,name=regions,proto3" json:"regions,omitempty"`
-	// A new deploy supplies spec. Redeploy and rollback load the stored source snapshot.
+	// A new deploy with spec runs it and stores its image, variables, command and args as the
+	// resource's run settings in the environment. A new deploy without spec runs those stored
+	// settings. Redeploy and rollback load the stored source snapshot.
 	Spec          *DeploymentSpec `protobuf:"bytes,4,opt,name=spec,proto3" json:"spec,omitempty"`
 	EnvironmentId string          `protobuf:"bytes,5,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
 	Commit        *SourceCommit   `protobuf:"bytes,7,opt,name=commit,proto3" json:"commit,omitempty"`
@@ -3662,7 +3664,7 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\rsuperseded_by\x18\f \x01(\tR\fsupersededBy\x124\n" +
 	"\x16previous_deployment_id\x18\r \x01(\tR\x14previousDeploymentIdB\r\n" +
 	"\v_started_atB\x0f\n" +
-	"\r_completed_at\"\xcb\a\n" +
+	"\r_completed_at\"\xa6\a\n" +
 	"\x17CreateDeploymentRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12(\n" +
@@ -3674,8 +3676,8 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\x14source_deployment_id\x18\n" +
 	" \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x12sourceDeploymentId\x12.\n" +
 	"\x13remove_health_check\x18\v \x01(\bR\x11removeHealthCheck\x12H\n" +
-	"\x0fidempotency_key\x18\f \x01(\tB\x1f\xbaH\x1c\xd8\x01\x01r\x172\x15^[A-Za-z0-9_-]{1,64}$R\x0eidempotencyKey:\xad\x03\xbaH\xa9\x03\x1a\xf2\x01\n" +
-	" create_deployment.spec_or_source\x12Ma new deploy needs spec; redeploy and rollback use only their source snapshot\x1a\x7f(this.trigger == 0 || this.trigger == 1) ? has(this.spec) : (!has(this.spec) && !has(this.commit) && !this.remove_health_check)\x1a\xb1\x01\n" +
+	"\x0fidempotency_key\x18\f \x01(\tB\x1f\xbaH\x1c\xd8\x01\x01r\x172\x15^[A-Za-z0-9_-]{1,64}$R\x0eidempotencyKey:\x88\x03\xbaH\x84\x03\x1a\xcd\x01\n" +
+	"&create_deployment.source_snapshot_only\x124redeploy and rollback use only their source snapshot\x1amthis.trigger == 0 || this.trigger == 1 || (!has(this.spec) && !has(this.commit) && !this.remove_health_check)\x1a\xb1\x01\n" +
 	"3create_deployment.remove_health_check_without_check\x127remove_health_check needs a spec without a health_check\x1aA!this.remove_health_check || !has(this.spec.service.health_check)\"v\n" +
 	"\x18CreateDeploymentResponse\x12#\n" +
 	"\rdeployment_id\x18\x01 \x01(\tR\fdeploymentId\x125\n" +

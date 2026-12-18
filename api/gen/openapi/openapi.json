@@ -17855,7 +17855,7 @@
           },
           "spec": {
             "title": "spec",
-            "description": "A new deploy supplies spec. Redeploy and rollback load the stored source snapshot.",
+            "description": "A new deploy with spec runs it and stores its image, variables, command and args as the\n resource's run settings in the environment. A new deploy without spec runs those stored\n settings. Redeploy and rollback load the stored source snapshot.",
             "$ref": "#/components/schemas/loco.deployment.v1.DeploymentSpec"
           },
           "environmentId": {
@@ -17897,7 +17897,7 @@
         },
         "title": "CreateDeploymentRequest",
         "additionalProperties": false,
-        "description": "CreateDeploymentRequest is the request to create a new deployment.\ncreate_deployment.remove_health_check_without_check // remove_health_check needs a spec without a health_check\ncreate_deployment.spec_or_source // a new deploy needs spec; redeploy and rollback use only their source snapshot\n"
+        "description": "CreateDeploymentRequest is the request to create a new deployment.\ncreate_deployment.remove_health_check_without_check // remove_health_check needs a spec without a health_check\ncreate_deployment.source_snapshot_only // redeploy and rollback use only their source snapshot\n"
       },
       "loco.deployment.v1.CreateDeploymentResponse": {
         "type": "object",
@@ -25712,7 +25712,7 @@
           },
           "run": {
             "title": "run",
-            "description": "run is what the resource runs in this environment. GetResource returns it;\n ListWorkspaceResources leaves it out.",
+            "description": "run is what the resource runs in this environment; a deploy without a spec runs it.\n GetResource returns it; ListWorkspaceResources leaves it out.",
             "$ref": "#/components/schemas/loco.resource.v1.RunSettings"
           }
         },
@@ -26503,11 +26503,29 @@
             ],
             "title": "bucket_expiry_rules",
             "description": "bucket_expiry_rules replaces a bucket's expiry rules in this environment, checked against\n revision like regions. A bucket's region never changes."
+          },
+          "run": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/loco.resource.v1.RunSettings"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "run",
+            "description": "run replaces what a service or job runs in this environment, checked against run_revision and\n refused for a resource loco.yaml manages. Where it runs, each running deployment\n rolls out again with the new settings; where nothing runs, the save only stores them and the\n next deploy runs them."
+          },
+          "runRevision": {
+            "type": "string",
+            "title": "run_revision",
+            "format": "int64",
+            "description": "run_revision is the ResourceEnvironment.run_revision loaded; a run update fails when it moved.\n An unset run.build keeps the stored image."
           }
         },
         "title": "UpdateResourceRequest",
         "additionalProperties": false,
-        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nupdate_resource.bucket_requires_environment // bucket_expiry_rules requires environment_id\nupdate_resource.configuration_requires_environment // regions, failure_policy and job require environment_id\nupdate_resource.job_without_regions // a job's regions are part of job\n"
+        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nupdate_resource.bucket_requires_environment // bucket_expiry_rules requires environment_id\nupdate_resource.configuration_requires_environment // regions, failure_policy, job and run require environment_id\nupdate_resource.job_without_regions // a job's regions are part of job\nupdate_resource.run_alone // run is saved on its own, without regions or job, so one request makes one rollout\n"
       },
       "loco.resource.v1.UpdateResourceResponse": {
         "type": "object",

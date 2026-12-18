@@ -495,6 +495,7 @@ func TestListResourceOutputsListsBuiltInsVariablesAndUsers(t *testing.T) {
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: f.workspaceReadScopes(t)})
 	resp, err := server.ListResourceOutputs(

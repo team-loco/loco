@@ -32,6 +32,7 @@ func TestBuildingDeploymentImageReadPaths(t *testing.T) {
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 	check := func(want string) {
 		t.Helper()

@@ -18,7 +18,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
-	"google.golang.org/protobuf/proto"
 
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/events"
@@ -394,7 +393,8 @@ func pushCommit(args GitHubPushArgs) githubapp.Commit {
 	return githubapp.Commit{SHA: args.Commit, Message: args.Message}
 }
 
-// redeploy deploys the build to the regions the running deployment holds, with that deployment's spec.
+// redeploy deploys the build to the regions the running deployment holds, with that deployment's
+// spec and the resource's stored variables, command and args.
 func (w *GitHubPushWorker) redeploy(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -407,7 +407,14 @@ func (w *GitHubPushWorker) redeploy(
 	if err != nil {
 		return fmt.Errorf("decode deployment %s: %w", running.deployment.ID, err)
 	}
-	spec = specWithBuild(spec, buildID, running.regions)
+	// lockPushTarget holds the environment's lock, which a save of the run settings waits on, so
+	// the push deploys the settings it reads here.
+	stored, err := storedRun(ctx, qtx, resource.ID, env.ID)
+	if err != nil {
+		return err
+	}
+	build := &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, BuildId: new(buildID.String())}
+	spec = specWithRun(spec, stored, build, running.regions)
 	d := deploymentRequest{
 		req: &deploymentv1.CreateDeploymentRequest{
 			ResourceId: resource.ID.String(), EnvironmentId: env.ID.String(), Regions: running.regions, Spec: spec,
@@ -451,21 +458,6 @@ func runningDeployments(live []liveDeployment) []runningDeployment {
 		running[i].regions = append(running[i].regions, region.Region)
 	}
 	return running
-}
-
-// specWithBuild is the deployment spec for the regions with its image replaced by the build's output.
-func specWithBuild(
-	spec *deploymentv1.DeploymentSpec, buildID uuid.UUID, regions []string,
-) *deploymentv1.DeploymentSpec {
-	spec = proto.CloneOf(spec)
-	build := &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, BuildId: new(buildID.String())}
-	if job := spec.GetJob(); job != nil {
-		job.Build, job.Regions = build, onlyRegions(job.GetRegions(), regions)
-		return spec
-	}
-	service := spec.GetService()
-	service.Build, service.Regions = build, onlyRegions(service.GetRegions(), regions)
-	return spec
 }
 
 func onlyRegions(
