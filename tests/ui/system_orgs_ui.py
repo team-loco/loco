@@ -144,6 +144,7 @@ with session(repo / "tests/ui/out/system-orgs") as browser:
     org_row(page, "ops").click()
     expect(page).to_have_url(f"{ui}/system/orgs/{ops}")
     expect(page.get_by_role("heading", name=re.compile("^ops"))).to_be_visible()
+    expect(page.locator("header").get_by_text("ops", exact=True)).to_be_visible()
     prompt = page.get_by_role("alert").filter(has_text="Elevate to open")
     expect(prompt.get_by_role("button", name="Elevate", exact=True)).to_be_visible()
     page.wait_for_timeout(1000)

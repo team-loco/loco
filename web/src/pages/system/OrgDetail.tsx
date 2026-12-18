@@ -23,7 +23,7 @@ import { formatCount } from "@/lib/format";
 import { notFound, resourceMissing } from "@/lib/not-found";
 import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
 import { workspacePath } from "@/lib/routes";
-import { systemAccess } from "@/lib/system";
+import { orgSummaryRequest, systemAccess } from "@/lib/system";
 import { userLabel } from "@/lib/user";
 
 import { OrgWorkspaces } from "./OrgWorkspaces";
@@ -36,7 +36,6 @@ function orgTeamPath(orgId: string): string {
 }
 
 const MEMBER_PAGE = 25;
-const SUMMARY_SEARCH = 200;
 
 function Unknown() {
 	return <span className="text-fg3">—</span>;
@@ -139,7 +138,7 @@ export function SystemOrgDetail() {
 	const { orgId = "" } = useParams();
 	const admin = systemAccess(useMyScopes().scopes) === "admin";
 	const got = useQuery(getOrg, { orgId }, { retry: false });
-	const found = useQuery(listOrgs, { query: orgId, pageSize: SUMMARY_SEARCH });
+	const found = useQuery(listOrgs, orgSummaryRequest(orgId));
 	const firstWorkspace = useQuery(listOrgWorkspaces, { orgId, pageSize: 1 });
 	// Without an elevation the installation's organization list still names the organization, for Suspend and Resume.
 	const elevate = elevationRequired(got.error);

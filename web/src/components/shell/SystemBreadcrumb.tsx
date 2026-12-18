@@ -1,6 +1,6 @@
 import { useQuery } from "@connectrpc/connect-query";
 import { listClusters } from "@gen/loco/cluster/v1/cluster-ClusterAdminService_connectquery";
-import { getOrg } from "@gen/loco/org/v1/org-OrgService_connectquery";
+import { listOrgs } from "@gen/loco/admin/v1/org-OrgAdminService_connectquery";
 import { Link, matchPath, useLocation } from "react-router";
 
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbSeparator } from "@/components/design/Breadcrumb";
@@ -10,6 +10,7 @@ import {
 	CLUSTERS_PATH,
 	NEW_CLUSTER_PATH,
 	OPERATORS_PATH,
+	orgSummaryRequest,
 	ORGS_PATH,
 	SYSTEM_AUDIT_PATH,
 	SYSTEM_WEBHOOKS_PATH,
@@ -58,7 +59,8 @@ export function SystemBreadcrumb() {
 	const onClusters = atPath(pathname, CLUSTERS_PATH);
 	const onAudit = atPath(pathname, SYSTEM_AUDIT_PATH);
 	const orgId = matchPath(`${ORGS_PATH}/:orgId`, pathname)?.params.orgId;
-	const org = useQuery(getOrg, { orgId: orgId ?? "" }, { enabled: orgId !== undefined });
+	const orgs = useQuery(listOrgs, orgSummaryRequest(orgId ?? ""), { enabled: orgId !== undefined });
+	const orgName = orgs.data?.orgs.find((s) => s.organization?.id === orgId)?.organization?.name;
 	const onOrgs = atPath(pathname, ORGS_PATH);
 	const view = SYSTEM_OBSERVABILITY_VIEWS.find((v) => atPath(pathname, `${SYSTEM_PATH}/${v}`));
 	const page = view === undefined ? (PEOPLE_PAGES[pathname] ?? "Overview") : SYSTEM_VIEW_TITLE[view];
@@ -100,7 +102,7 @@ export function SystemBreadcrumb() {
 						{orgId !== undefined && (
 							<>
 								<Slash />
-								<Crumb>{org.data?.organization?.name ?? orgId}</Crumb>
+								<Crumb>{orgName ?? orgId}</Crumb>
 							</>
 						)}
 					</>
