@@ -43,11 +43,13 @@ type Querier interface {
 	ClaimInvitation(ctx context.Context, arg ClaimInvitationParams) (Invitation, error)
 	ClaimSystemRole(ctx context.Context, arg ClaimSystemRoleParams) (int64, error)
 	ClosePlacementWindow(ctx context.Context, arg ClosePlacementWindowParams) error
+	// Copies the settings of every service and job in the source environment into the target where
+	// they have none. A paused job's pause is recorded by audit_id.
+	CopyEnvironmentResourceEnvironments(ctx context.Context, arg CopyEnvironmentResourceEnvironmentsParams) ([]uuid.UUID, error)
 	// Copies the source environment's GitHub sources of the resources into the target as they are.
 	CopyGitHubSources(ctx context.Context, arg CopyGitHubSourcesParams) error
-	// Copies the settings of the services and jobs in the source environment, or only resource_id's,
-	// into the target where they have none. A paused job's pause is recorded by audit_id.
-	CopyResourceEnvironments(ctx context.Context, arg CopyResourceEnvironmentsParams) ([]uuid.UUID, error)
+	// Copies one service's or job's settings as CopyEnvironmentResourceEnvironments copies each.
+	CopyResourceEnvironment(ctx context.Context, arg CopyResourceEnvironmentParams) ([]uuid.UUID, error)
 	// Counts the records audit_matching selects, at most row_limit of them.
 	CountAuditRecords(ctx context.Context, arg CountAuditRecordsParams) (int64, error)
 	CountBuildsForResource(ctx context.Context, arg CountBuildsForResourceParams) (int64, error)
@@ -244,6 +246,9 @@ type Querier interface {
 	GetResourceEnvironmentDomain(ctx context.Context, arg GetResourceEnvironmentDomainParams) (string, error)
 	GetResourceEnvironmentPlacement(ctx context.Context, arg GetResourceEnvironmentPlacementParams) (Placement, error)
 	GetResourceOrganizationSuspension(ctx context.Context, id uuid.UUID) (*string, error)
+	// The secret variables of the resource's latest deployment in the environment that was not
+	// canceled, as ListEnvironmentSecretEnvs reads each one.
+	GetResourceSecretEnv(ctx context.Context, arg GetResourceSecretEnvParams) ([]map[string]string, error)
 	GetResourceWorkspaceID(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	GetRestartTime(ctx context.Context) (time.Time, error)
 	GetSessionByRefreshToken(ctx context.Context, refreshTokenHash string) (GetSessionByRefreshTokenRow, error)
@@ -357,6 +362,10 @@ type Querier interface {
 	ListEnvironmentKeys(ctx context.Context) ([]EnvironmentKey, error)
 	ListEnvironmentResourceDomains(ctx context.Context, arg ListEnvironmentResourceDomainsParams) ([]ResourceDomain, error)
 	ListEnvironmentSecretCiphertexts(ctx context.Context, environmentID uuid.UUID) ([]ListEnvironmentSecretCiphertextsRow, error)
+	// The secret variables of the latest deployment that was not canceled of each service and job
+	// with settings in the environment. An explicit cancel is checked first: it makes the status
+	// canceled, without the view computing it.
+	ListEnvironmentSecretEnvs(ctx context.Context, environmentID uuid.UUID) ([]map[string]string, error)
 	// Every resource of the workspace with what references to it read in the environment: its latest
 	// deployment there that was not canceled, its domain there and, for a bucket, its name and keys.
 	ListEnvironmentTargets(ctx context.Context, arg ListEnvironmentTargetsParams) ([]ListEnvironmentTargetsRow, error)
@@ -419,9 +428,6 @@ type Querier interface {
 	ListResourceEnvironments(ctx context.Context, resourceIds []uuid.UUID) ([]ResourceEnvironment, error)
 	ListResourcesByIDs(ctx context.Context, ids []uuid.UUID) ([]Resource, error)
 	ListResourcesRunningOutsideEnvironment(ctx context.Context, arg ListResourcesRunningOutsideEnvironmentParams) ([]uuid.UUID, error)
-	// The secret variables of the latest deployment that was not canceled of each service and job
-	// with settings in the environment, or only resource_id's.
-	ListResourcesSecretEnvs(ctx context.Context, arg ListResourcesSecretEnvsParams) ([]map[string]string, error)
 	// The placement each of the resources runs in the environment on each cluster: the newest one handed to the
 	// cluster that has been deployed and is still live, with its reported ready and desired replica counts. A
 	// placement that was never deployed does not count as running: a deploy cancels it.

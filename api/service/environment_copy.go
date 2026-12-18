@@ -206,9 +206,7 @@ func prepareSecretCopy(
 	c settingsCopy,
 	createsTarget bool,
 ) (secretCopy, error) {
-	envs, err := q.ListResourcesSecretEnvs(ctx, genDb.ListResourcesSecretEnvsParams{
-		EnvironmentID: c.source.ID, ResourceID: c.resource,
-	})
+	envs, err := sourceSecretEnvs(ctx, q, c)
 	if err != nil {
 		return secretCopy{}, fmt.Errorf("list secret variables: %w", err)
 	}
@@ -268,10 +266,7 @@ func copySettings(
 	c settingsCopy,
 	revision int64,
 ) ([]uuid.UUID, error) {
-	copied, err := qtx.CopyResourceEnvironments(ctx, genDb.CopyResourceEnvironmentsParams{
-		TargetEnvironmentID: c.target.ID, AuditID: c.auditID, SourceEnvironmentID: c.source.ID,
-		ResourceID: c.resource,
-	})
+	copied, err := copyResourceEnvironments(ctx, qtx, c)
 	if err != nil {
 		return nil, fmt.Errorf("copy settings: %w", err)
 	}
@@ -386,4 +381,29 @@ func sealCopiedSecrets(ctx context.Context, qtx *genDb.Queries, c settingsCopy) 
 		params.FormatVersions = append(params.FormatVersions, secretFormatVersion)
 	}
 	return params, nil
+}
+
+// sourceSecretEnvs is the secret variables of the latest deployments in the source of the copied
+// resources. One resource and a whole environment are separate statements, so neither runs on a
+// plan made for the other.
+func sourceSecretEnvs(ctx context.Context, q genDb.Querier, c settingsCopy) ([]map[string]string, error) {
+	if c.resource == nil {
+		return q.ListEnvironmentSecretEnvs(ctx, c.source.ID)
+	}
+	return q.GetResourceSecretEnv(ctx, genDb.GetResourceSecretEnvParams{
+		ResourceID: *c.resource, EnvironmentID: c.source.ID,
+	})
+}
+
+// copyResourceEnvironments copies the settings of the copied resources, as sourceSecretEnvs reads them.
+func copyResourceEnvironments(ctx context.Context, qtx *genDb.Queries, c settingsCopy) ([]uuid.UUID, error) {
+	if c.resource == nil {
+		return qtx.CopyEnvironmentResourceEnvironments(ctx, genDb.CopyEnvironmentResourceEnvironmentsParams{
+			TargetEnvironmentID: c.target.ID, AuditID: c.auditID, SourceEnvironmentID: c.source.ID,
+		})
+	}
+	return qtx.CopyResourceEnvironment(ctx, genDb.CopyResourceEnvironmentParams{
+		TargetEnvironmentID: c.target.ID, AuditID: c.auditID, SourceEnvironmentID: c.source.ID,
+		ResourceID: *c.resource,
+	})
 }

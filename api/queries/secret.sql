@@ -23,22 +23,32 @@ WHERE environment_id = ANY(sqlc.arg(environment_ids)::uuid[])
 ORDER BY environment_id
 FOR SHARE;
 
--- name: ListResourcesSecretEnvs :many
+-- name: ListEnvironmentSecretEnvs :many
 -- The secret variables of the latest deployment that was not canceled of each service and job
--- with settings in the environment, or only resource_id's.
+-- with settings in the environment. An explicit cancel is checked first: it makes the status
+-- canceled, without the view computing it.
 SELECT d.secret_env
 FROM resource_environments re
 JOIN resources r ON r.id = re.resource_id
 JOIN LATERAL (
     SELECT dd.secret_env FROM deployments dd
-    WHERE dd.resource_id = re.resource_id AND dd.environment_id = re.environment_id AND dd.status <> 'canceled'
+    WHERE dd.resource_id = re.resource_id AND dd.environment_id = re.environment_id
+      AND dd.canceled_by_audit_id IS NULL AND dd.status <> 'canceled'
     ORDER BY dd.created_at DESC, dd.id DESC
     LIMIT 1
 ) d ON true
 WHERE re.environment_id = sqlc.arg(environment_id)
   AND r.type IN ('service', 'job')
-  AND (sqlc.narg(resource_id)::uuid IS NULL OR re.resource_id = sqlc.narg(resource_id))
   AND d.secret_env <> '{}'::jsonb;
+
+-- name: GetResourceSecretEnv :many
+-- The secret variables of the resource's latest deployment in the environment that was not
+-- canceled, as ListEnvironmentSecretEnvs reads each one.
+SELECT dd.secret_env FROM deployments dd
+WHERE dd.resource_id = sqlc.arg(resource_id) AND dd.environment_id = sqlc.arg(environment_id)
+  AND dd.canceled_by_audit_id IS NULL AND dd.status <> 'canceled'
+ORDER BY dd.created_at DESC, dd.id DESC
+LIMIT 1;
 
 -- name: RewrapEnvironmentKey :execrows
 UPDATE environment_keys
