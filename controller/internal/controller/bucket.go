@@ -54,9 +54,6 @@ type ObjectStoreConfig struct {
 	Region string
 	// HTTP is the client of the pool's API.
 	HTTP *http.Client
-	// UsageInterval is how often the controller reads every bucket's size and pauses or resumes the
-	// writes of those that crossed their limit.
-	UsageInterval time.Duration
 }
 
 // NewObjectStoreHTTP returns the client the controller reaches the pool with; a call that hangs
@@ -66,16 +63,10 @@ func NewObjectStoreHTTP() *http.Client {
 }
 
 // reconcileBucket makes the pool hold the bucket, its expiry rules, its policies and the users of its
-// live keys when its schedule says a sync is due or a usage read moved it across its limit.
+// live keys when its schedule says a sync is due.
 func (r *PlacementReconciler) reconcileBucket(ctx context.Context, app *locov1alpha1.Placement) (ctrl.Result, error) {
 	now := r.Clock.Now()
-	writes := r.bucketUsage.writes(app.Spec.BucketSpec, now)
-	if writes == writesUnknown && writesPausedReported(app) == locov1alpha1.ProblemOrgStorageFull {
-		// The organization's pause has lifted before a fresh read: the bucket's own limit decides from the
-		// last size held.
-		writes = r.bucketUsage.heldWrites(app.Spec.BucketSpec)
-	}
-	plan, keys, err := r.planBucketSync(ctx, app, writes, now)
+	plan, keys, err := r.planBucketSync(ctx, app, now)
 	if errors.Is(err, errEnvSecretPending) {
 		return ctrl.Result{RequeueAfter: envSecretRequeue}, nil
 	}
@@ -91,13 +82,11 @@ func (r *PlacementReconciler) reconcileBucket(ctx context.Context, app *locov1al
 		return ctrl.Result{}, err
 	}
 	spec := app.Spec.BucketSpec
-	var paused bool
-	err = tracing.Step(ctx, bucketSyncSpan, func(ctx context.Context) (err error) {
+	err = tracing.Step(ctx, bucketSyncSpan, func(ctx context.Context) error {
 		ctx, cancel := context.WithTimeout(ctx, bucketSyncTimeout)
 		defer cancel()
 		defer r.bucketNames.lock(spec.BucketName)()
-		paused, err = syncBucket(ctx, store, app.Spec.ResourceID, spec, keys.pairs, writes)
-		return err
+		return syncBucket(ctx, store, app.Spec.ResourceID, spec, keys.pairs)
 	})
 	if errors.Is(err, errBucketTaken) {
 		setPlacementProblem(app, locov1alpha1.ProblemConfigError,
@@ -113,23 +102,17 @@ func (r *PlacementReconciler) reconcileBucket(ctx context.Context, app *locov1al
 	}
 	r.bucketSyncs.record(app, now, keys.previousExpiry)
 	markBucketReady(app, now)
-	reportBucketWrites(app, paused)
 	return ctrl.Result{RequeueAfter: r.bucketSyncs.plan(app, now).next.Sub(now)}, nil
 }
 
 // planBucketSync returns what the bucket's schedule asks for now, with its keys when a sync is due. A
-// bucket whose writes must pause or resume syncs now; otherwise a controller's first look at a bucket
-// syncs only when the pool may still grant expired keys.
+// controller's first look at a bucket syncs only when the pool may still grant expired keys.
 func (r *PlacementReconciler) planBucketSync(
 	ctx context.Context,
 	app *locov1alpha1.Placement,
-	writes bucketWrites,
 	now time.Time,
 ) (bucketPlan, bucketKeys, error) {
 	plan := r.bucketSyncs.plan(app, now)
-	if pauseOutdated(app, writes) {
-		plan.reason = syncWrites
-	}
 	if plan.reason == syncNotDue {
 		return plan, bucketKeys{}, nil
 	}
@@ -238,7 +221,6 @@ func (r *PlacementReconciler) deleteBucket(ctx context.Context, app *locov1alpha
 	}
 	if err == nil {
 		r.bucketSyncs.forget(app)
-		r.bucketUsage.forget(app.Spec.BucketSpec.BucketName)
 	}
 	return err
 }
@@ -254,9 +236,7 @@ func markBucketReady(app *locov1alpha1.Placement, now time.Time) {
 	}
 	rollout.Healthy = true
 	rollout.DeployedRevision = app.Status.ObservedPlacementRevision
-	if writesPausedReported(app) == "" {
-		rollout.Problem = nil
-	}
+	rollout.Problem = nil
 	setBucketReady(app, true)
 }
 

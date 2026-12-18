@@ -29,11 +29,7 @@ type BucketSpec struct {
 	// The one region the bucket stores its objects in, fixed once the bucket exists.
 	Region string `protobuf:"bytes,1,opt,name=region,proto3" json:"region,omitempty"`
 	// At most one rule per prefix. Where rules overlap, the one with fewer days wins.
-	ExpiryRules []*BucketExpiryRule `protobuf:"bytes,2,rep,name=expiry_rules,json=expiryRules,proto3" json:"expiry_rules,omitempty"`
-	// The most bytes the bucket may store; once it stores this much, its writes pause until it is
-	// back under. Unset takes the platform default, and the API refuses a value above the platform's
-	// cap.
-	MaxSizeBytes  *int64 `protobuf:"varint,3,opt,name=max_size_bytes,json=maxSizeBytes,proto3,oneof" json:"max_size_bytes,omitempty"`
+	ExpiryRules   []*BucketExpiryRule `protobuf:"bytes,2,rep,name=expiry_rules,json=expiryRules,proto3" json:"expiry_rules,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -80,13 +76,6 @@ func (x *BucketSpec) GetExpiryRules() []*BucketExpiryRule {
 		return x.ExpiryRules
 	}
 	return nil
-}
-
-func (x *BucketSpec) GetMaxSizeBytes() int64 {
-	if x != nil && x.MaxSizeBytes != nil {
-		return *x.MaxSizeBytes
-	}
-	return 0
 }
 
 // BucketExpiryRule deletes the objects under prefix a number of days after they were written.
@@ -148,14 +137,12 @@ var File_loco_deployment_v1_bucket_proto protoreflect.FileDescriptor
 
 const file_loco_deployment_v1_bucket_proto_rawDesc = "" +
 	"\n" +
-	"\x1floco/deployment/v1/bucket.proto\x12\x12loco.deployment.v1\x1a\x1bbuf/validate/validate.proto\"\xbe\x02\n" +
+	"\x1floco/deployment/v1/bucket.proto\x12\x12loco.deployment.v1\x1a\x1bbuf/validate/validate.proto\"\x8d\x02\n" +
 	"\n" +
 	"BucketSpec\x12!\n" +
 	"\x06region\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18?R\x06region\x12\xc5\x01\n" +
 	"\fexpiry_rules\x18\x02 \x03(\v2$.loco.deployment.v1.BucketExpiryRuleB|\xbaHy\xba\x01q\n" +
-	"!bucket.expiry_rules.unique_prefix\x12&two expiry rules cover the same folder\x1a$this.map(rule, rule.prefix).unique()\x92\x01\x02\x10dR\vexpiryRules\x122\n" +
-	"\x0emax_size_bytes\x18\x03 \x01(\x03B\a\xbaH\x04\"\x02 \x00H\x00R\fmaxSizeBytes\x88\x01\x01B\x11\n" +
-	"\x0f_max_size_bytes\"\xfa\x01\n" +
+	"!bucket.expiry_rules.unique_prefix\x12&two expiry rules cover the same folder\x1a$this.map(rule, rule.prefix).unique()\x92\x01\x02\x10dR\vexpiryRulesJ\x04\b\x03\x10\x04R\x0emax_size_bytes\"\xfa\x01\n" +
 	"\x10BucketExpiryRule\x12\xc5\x01\n" +
 	"\x06prefix\x18\x01 \x01(\tB\xac\x01\xbaH\xa8\x01\xba\x01\x9f\x01\n" +
 	" bucket.expiry_rule.prefix_folder\x12Pprefix must be a folder such as tmp/ or exports/2026/, or empty for every object\x1a)this == '' || this.matches('^([^/]+/)+$')r\x03\x18\x80\bR\x06prefix\x12\x1e\n" +
@@ -193,7 +180,6 @@ func file_loco_deployment_v1_bucket_proto_init() {
 	if File_loco_deployment_v1_bucket_proto != nil {
 		return
 	}
-	file_loco_deployment_v1_bucket_proto_msgTypes[0].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

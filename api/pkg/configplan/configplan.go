@@ -309,11 +309,7 @@ func unknownEnvironments(in Input) []Error {
 // errors that stop it.
 func declaredState(name string, in Input) (State, []Error, error) {
 	if bucket, isBucket := in.Buckets[name]; isBucket {
-		desired, err := bucketFileState(bucket)
-		if err != nil {
-			return State{}, nil, fmt.Errorf("bucket %s: %w", name, err)
-		}
-		return desired, nil, nil
+		return bucketFileState(bucket), nil, nil
 	}
 	service, isService := in.Services[name]
 	job := in.Jobs[name]
@@ -425,12 +421,12 @@ func pinnedImage(image string, images map[string]ImageResult) (string, error) {
 }
 
 func Update(current Service, desired State) Operation {
-	warnings, deletesSooner := bucketWarnings(current.State.Bucket, desired.Bucket)
+	warnings := bucketWarnings(current.State.Bucket, desired.Bucket)
 	return Operation{
 		Kind:        KindUpdate,
 		Service:     current.Name,
 		Changes:     withEnabled(current, Diff(&current.State, &desired)),
-		Destructive: stopsRunningRegion(current, desired) || deletesSooner,
+		Destructive: stopsRunningRegion(current, desired) || len(warnings) > 0,
 		NeedsDeploy: needsBuild(current, desired),
 		Desired:     desired,
 		Type:        current.Type,

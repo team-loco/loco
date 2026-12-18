@@ -2158,11 +2158,8 @@ type UpdateResourceRequest struct {
 	// bucket_expiry_rules replaces a bucket's expiry rules in this environment, checked against
 	// revision like regions. A bucket's region never changes.
 	BucketExpiryRules *BucketExpiryRules `protobuf:"bytes,10,opt,name=bucket_expiry_rules,json=bucketExpiryRules,proto3,oneof" json:"bucket_expiry_rules,omitempty"`
-	// bucket_max_size_bytes replaces a bucket's size limit in this environment, checked against
-	// revision like regions; 0 clears the bucket's own limit, so the platform's applies.
-	BucketMaxSizeBytes *int64 `protobuf:"varint,11,opt,name=bucket_max_size_bytes,json=bucketMaxSizeBytes,proto3,oneof" json:"bucket_max_size_bytes,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *UpdateResourceRequest) Reset() {
@@ -2263,13 +2260,6 @@ func (x *UpdateResourceRequest) GetBucketExpiryRules() *BucketExpiryRules {
 		return x.BucketExpiryRules
 	}
 	return nil
-}
-
-func (x *UpdateResourceRequest) GetBucketMaxSizeBytes() int64 {
-	if x != nil && x.BucketMaxSizeBytes != nil {
-		return *x.BucketMaxSizeBytes
-	}
-	return 0
 }
 
 // BucketExpiryRules is a bucket's whole list of expiry rules; an empty list removes every rule.
@@ -5981,7 +5971,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x05count\x18\x02 \x01(\x05R\x05count\"]\n" +
 	"\x11ResourceTypeCount\x122\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1e.loco.resource.v1.ResourceTypeR\x04type\x12\x14\n" +
-	"\x05count\x18\x02 \x01(\x05R\x05count\"\xeb\t\n" +
+	"\x05count\x18\x02 \x01(\x05R\x05count\"\xee\b\n" +
 	"\x15UpdateResourceRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12\x17\n" +
@@ -5994,10 +5984,9 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x0eenvironment_id\x18\b \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\renvironmentId\x120\n" +
 	"\x03job\x18\t \x01(\v2\x19.loco.resource.v1.JobSpecH\x05R\x03job\x88\x01\x01\x12X\n" +
 	"\x13bucket_expiry_rules\x18\n" +
-	" \x01(\v2#.loco.resource.v1.BucketExpiryRulesH\x06R\x11bucketExpiryRules\x88\x01\x01\x12?\n" +
-	"\x15bucket_max_size_bytes\x18\v \x01(\x03B\a\xbaH\x04\"\x02(\x00H\aR\x12bucketMaxSizeBytes\x88\x01\x01:\x9c\x04\xbaH\x98\x04\x1a\xce\x01\n" +
-	"2update_resource.configuration_requires_environment\x126regions, failure_policy and job require environment_id\x1a`(!has(this.regions) && !has(this.failure_policy) && !has(this.job)) || this.environment_id != ''\x1a\xd6\x01\n" +
-	"+update_resource.bucket_requires_environment\x12Dbucket_expiry_rules and bucket_max_size_bytes require environment_id\x1aa(!has(this.bucket_expiry_rules) && !has(this.bucket_max_size_bytes)) || this.environment_id != ''\x1al\n" +
+	" \x01(\v2#.loco.resource.v1.BucketExpiryRulesH\x06R\x11bucketExpiryRules\x88\x01\x01:\xdd\x03\xbaH\xd9\x03\x1a\xce\x01\n" +
+	"2update_resource.configuration_requires_environment\x126regions, failure_policy and job require environment_id\x1a`(!has(this.regions) && !has(this.failure_policy) && !has(this.job)) || this.environment_id != ''\x1a\x97\x01\n" +
+	"+update_resource.bucket_requires_environment\x12+bucket_expiry_rules requires environment_id\x1a;!has(this.bucket_expiry_rules) || this.environment_id != ''\x1al\n" +
 	"#update_resource.job_without_regions\x12\x1fa job's regions are part of job\x1a$!has(this.job) || !has(this.regions)B\a\n" +
 	"\x05_nameB\x0e\n" +
 	"\f_descriptionB\n" +
@@ -6006,8 +5995,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x0f_failure_policyB\a\n" +
 	"\x05_slugB\x06\n" +
 	"\x04_jobB\x16\n" +
-	"\x14_bucket_expiry_rulesB\x18\n" +
-	"\x16_bucket_max_size_bytes\"\xce\x01\n" +
+	"\x14_bucket_expiry_rulesJ\x04\b\v\x10\fR\x15bucket_max_size_bytes\"\xce\x01\n" +
 	"\x11BucketExpiryRules\x12\xb8\x01\n" +
 	"\x05rules\x18\x01 \x03(\v2$.loco.deployment.v1.BucketExpiryRuleB|\xbaHy\xba\x01q\n" +
 	"!bucket.expiry_rules.unique_prefix\x12&two expiry rules cover the same folder\x1a$this.map(rule, rule.prefix).unique()\x92\x01\x02\x10dR\x05rules\"\xb3\x01\n" +

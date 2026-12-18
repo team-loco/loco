@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/team-loco/loco/controller/internal/rustfs"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -32,12 +31,11 @@ func TestSyncBucketSetsRulesPoliciesAndLiveKeys(t *testing.T) {
 	fake, store := newTestStore(t)
 	spec := &locov1alpha1.BucketSpec{
 		BucketName:  testBucketName,
-		QuotaBytes:  1 << 30,
 		ExpiryRules: []locov1alpha1.BucketExpiryRule{{Prefix: "", Days: 30}, {Prefix: "tmp/", Days: 1}},
 	}
 	pairs := []bucketKeyPair{{testCurrentKey, testCurrentSecret}, {testPreviousKey, testPreviousSecret}}
 
-	if _, err := syncBucket(t.Context(), store, testOwner, spec, pairs, writesUnknown); err != nil {
+	if err := syncBucket(t.Context(), store, testOwner, spec, pairs); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
 	state := fake.state()
@@ -78,118 +76,45 @@ func TestSyncBucketSetsRulesPoliciesAndLiveKeys(t *testing.T) {
 	}
 }
 
-func TestSyncBucketPausesAndResumesWrites(t *testing.T) {
+func TestSyncBucketPausesWritesWhileItsOrganizationIsFull(t *testing.T) {
 	fake, store := newTestStore(t)
-	spec := &locov1alpha1.BucketSpec{BucketName: testBucketName, QuotaBytes: 1}
 	keys := []bucketKeyPair{{testCurrentKey, testCurrentSecret}}
 	for _, step := range []struct {
-		writes     bucketWrites
-		wantPaused bool
+		full       bool
+		keys       []bucketKeyPair
 		wantPolicy string
 	}{
-		{writesPaused, true, testGroup + ".readonly"},
-		{writesUnknown, true, testGroup + ".readonly"},
-		{writesAllowed, false, testGroup},
-		{writesUnknown, false, testGroup},
+		{full: true, keys: nil, wantPolicy: ""},
+		{full: true, keys: keys, wantPolicy: pausedPolicy(testBucketName)},
+		{full: false, keys: keys, wantPolicy: testGroup},
+		{full: true, keys: keys, wantPolicy: pausedPolicy(testBucketName)},
 	} {
-		paused, err := syncBucket(t.Context(), store, testOwner, spec, keys, step.writes)
-		if err != nil {
+		spec := &locov1alpha1.BucketSpec{BucketName: testBucketName, OrgStorageFull: step.full}
+		if err := syncBucket(t.Context(), store, testOwner, spec, step.keys); err != nil {
 			t.Fatalf("sync: %v", err)
 		}
-		if got := fake.state().groups[testGroup].policy; paused != step.wantPaused || got != step.wantPolicy {
-			t.Errorf("writes %d: paused %t with policy %s, want %t with %s",
-				step.writes, paused, got, step.wantPaused, step.wantPolicy)
-		}
-	}
-}
-
-func TestABucketWithoutKeysReportsItsPauseAndGrantsItToNewKeys(t *testing.T) {
-	fake, store := newTestStore(t)
-	spec := &locov1alpha1.BucketSpec{BucketName: testBucketName, QuotaBytes: 1}
-	if paused, err := syncBucket(t.Context(), store, testOwner, spec, nil, writesPaused); err != nil || !paused {
-		t.Fatalf("sync without keys: paused %t, %v; want paused", paused, err)
-	}
-	keys := []bucketKeyPair{{testCurrentKey, testCurrentSecret}}
-	if _, err := syncBucket(t.Context(), store, testOwner, spec, keys, writesPaused); err != nil {
-		t.Fatalf("sync with keys: %v", err)
-	}
-	if got := fake.state().groups[testGroup].policy; got != pausedPolicy(testBucketName) {
-		t.Errorf("new keys hold %s, want %s", got, pausedPolicy(testBucketName))
-	}
-}
-
-func TestBucketUsageDecidesWrites(t *testing.T) {
-	usage := bucketUsage{}
-	spec := &locov1alpha1.BucketSpec{BucketName: testBucketName, QuotaBytes: 100}
-	now := time.Date(2027, time.January, 4, 10, 0, 0, 0, time.UTC)
-	if got := usage.writes(spec, now); got != writesUnknown {
-		t.Errorf("before any read: %d, want unknown", got)
-	}
-	sizes := map[int64]bucketWrites{0: writesAllowed, 99: writesAllowed, 100: writesPaused, 101: writesPaused}
-	for size, want := range sizes {
-		now = now.Add(time.Minute)
-		usage.accept(rustfs.Usage{Sizes: map[string]int64{testBucketName: size}, Updated: now})
-		if got := usage.writes(spec, now); got != want {
-			t.Errorf("size %d of 100: %d, want %d", size, got, want)
-		}
-	}
-	now = now.Add(time.Minute)
-	usage.accept(rustfs.Usage{Sizes: map[string]int64{testBucketName: 101}, Updated: now})
-	usage.accept(rustfs.Usage{Sizes: map[string]int64{testBucketName: 0}, Updated: now.Add(-time.Second)})
-	if got := usage.writes(spec, now); got != writesPaused {
-		t.Errorf("after an older publication: %d, want the newer one's paused", got)
-	}
-	if got := usage.writes(spec, now.Add(bucketUsageMinAge+time.Second)); got != writesUnknown {
-		t.Errorf("sizes past their age: %d, want unknown", got)
-	}
-	now = now.Add(time.Hour)
-	usage.accept(rustfs.Usage{Sizes: map[string]int64{testBucketName: 0}, Updated: now})
-	if got := usage.writes(spec, now.Add(bucketUsageMinAge+time.Second)); got != writesAllowed {
-		t.Errorf("an hour-long pass: sizes 31 minutes old are %d, want still counted", got)
-	}
-	usage.accept(rustfs.Usage{Sizes: map[string]int64{testOtherBucket: 1000}, Updated: now.Add(time.Minute)})
-	if got := usage.writes(spec, now.Add(time.Minute)); got != writesUnknown {
-		t.Errorf("a read that did not count the bucket: %d, want unknown", got)
-	}
-}
-
-func TestOrganizationLimitDecidesWritesWithoutAUsageRead(t *testing.T) {
-	usage := bucketUsage{}
-	now := time.Date(2027, time.January, 4, 10, 0, 0, 0, time.UTC)
-	unlimited := &locov1alpha1.BucketSpec{BucketName: testBucketName}
-	if got := usage.writes(unlimited, now); got != writesAllowed {
-		t.Errorf("a bucket without a limit before any read: %d, want allowed", got)
-	}
-	usage.accept(rustfs.Usage{Sizes: map[string]int64{testBucketName: 1 << 50}, Updated: now})
-	if got := usage.writes(unlimited, now); got != writesAllowed {
-		t.Errorf("a bucket without a limit holding 1 PiB: %d, want allowed", got)
-	}
-	for _, spec := range []*locov1alpha1.BucketSpec{
-		{BucketName: testBucketName, OrgStorageFull: true},
-		{BucketName: testBucketName, QuotaBytes: 1 << 60, OrgStorageFull: true},
-		{BucketName: testOtherBucket, QuotaBytes: 1, OrgStorageFull: true},
-	} {
-		if got := usage.writes(spec, now); got != writesPaused {
-			t.Errorf("%+v: %d, want paused for the organization", spec, got)
+		if got := fake.state().groups[testGroup].policy; got != step.wantPolicy {
+			t.Errorf("organization full %t with %d keys: policy %q, want %q",
+				step.full, len(step.keys), got, step.wantPolicy)
 		}
 	}
 }
 
 func TestSyncBucketRevokesOnlyItsOwnOldKeys(t *testing.T) {
 	fake, store := newTestStore(t)
-	other := &locov1alpha1.BucketSpec{BucketName: testOtherBucket, QuotaBytes: 1}
+	other := &locov1alpha1.BucketSpec{BucketName: testOtherBucket}
 	otherKeys := []bucketKeyPair{{testOtherKey, "other-secret"}}
-	if _, err := syncBucket(t.Context(), store, testOtherOwner, other, otherKeys, writesUnknown); err != nil {
+	if err := syncBucket(t.Context(), store, testOtherOwner, other, otherKeys); err != nil {
 		t.Fatalf("sync the other bucket: %v", err)
 	}
-	spec := &locov1alpha1.BucketSpec{BucketName: testBucketName, QuotaBytes: 1}
+	spec := &locov1alpha1.BucketSpec{BucketName: testBucketName}
 	rotating := []bucketKeyPair{{testCurrentKey, testCurrentSecret}, {testPreviousKey, testPreviousSecret}}
-	if _, err := syncBucket(t.Context(), store, testOwner, spec, rotating, writesUnknown); err != nil {
+	if err := syncBucket(t.Context(), store, testOwner, spec, rotating); err != nil {
 		t.Fatalf("sync during the rotation: %v", err)
 	}
 	fake.takeCalls()
 
-	if _, err := syncBucket(t.Context(), store, testOwner, spec, rotating[:1], writesUnknown); err != nil {
+	if err := syncBucket(t.Context(), store, testOwner, spec, rotating[:1]); err != nil {
 		t.Fatalf("sync after the grace period: %v", err)
 	}
 	state := fake.state()
@@ -214,11 +139,11 @@ func TestRemoveBucketDeletesItsDataKeysAndPolicyOnly(t *testing.T) {
 		spec  *locov1alpha1.BucketSpec
 		key   string
 	}{
-		{testOwner, &locov1alpha1.BucketSpec{BucketName: testBucketName, QuotaBytes: 1}, testCurrentKey},
-		{testOtherOwner, &locov1alpha1.BucketSpec{BucketName: testOtherBucket, QuotaBytes: 1}, testOtherKey},
+		{testOwner, &locov1alpha1.BucketSpec{BucketName: testBucketName}, testCurrentKey},
+		{testOtherOwner, &locov1alpha1.BucketSpec{BucketName: testOtherBucket}, testOtherKey},
 	} {
 		pairs := []bucketKeyPair{{bucket.key, "secret"}}
-		if _, err := syncBucket(t.Context(), store, bucket.owner, bucket.spec, pairs, writesUnknown); err != nil {
+		if err := syncBucket(t.Context(), store, bucket.owner, bucket.spec, pairs); err != nil {
 			t.Fatalf("sync %s: %v", bucket.spec.BucketName, err)
 		}
 	}
@@ -253,9 +178,9 @@ func TestRemoveBucketDeletesItsDataKeysAndPolicyOnly(t *testing.T) {
 func TestSyncBucketReportsOnlyTheStatusAndCode(t *testing.T) {
 	fake, store := newTestStore(t)
 	fake.setFailing("PUT bucket?lifecycle", true)
-	spec := &locov1alpha1.BucketSpec{BucketName: testBucketName, QuotaBytes: 1}
+	spec := &locov1alpha1.BucketSpec{BucketName: testBucketName}
 	keys := []bucketKeyPair{{testCurrentKey, testCurrentSecret}}
-	_, err := syncBucket(t.Context(), store, testOwner, spec, keys, writesUnknown)
+	err := syncBucket(t.Context(), store, testOwner, spec, keys)
 	if err == nil || err.Error() != "set expiry rules: rustfs answered 503 SlowDown" {
 		t.Fatalf("error = %v, want the step, status and code", err)
 	}
@@ -263,14 +188,14 @@ func TestSyncBucketReportsOnlyTheStatusAndCode(t *testing.T) {
 
 func TestSyncBucketRefusesABucketOfAnotherResource(t *testing.T) {
 	fake, store := newTestStore(t)
-	spec := &locov1alpha1.BucketSpec{BucketName: testBucketName, QuotaBytes: 1}
+	spec := &locov1alpha1.BucketSpec{BucketName: testBucketName}
 	keys := []bucketKeyPair{{testCurrentKey, testCurrentSecret}}
 	for name, bucket := range map[string]fakeBucket{
 		"tagged for another resource": {owner: testOtherOwner},
 		"untagged with objects":       {objects: 3},
 	} {
 		fake.putBucket(testBucketName, bucket.owner, bucket.objects)
-		_, err := syncBucket(t.Context(), store, testOwner, spec, keys, writesUnknown)
+		err := syncBucket(t.Context(), store, testOwner, spec, keys)
 		if !errors.Is(err, errBucketTaken) {
 			t.Errorf("%s: sync error = %v, want errBucketTaken", name, err)
 		}
@@ -289,8 +214,8 @@ func TestSyncBucketRefusesABucketOfAnotherResource(t *testing.T) {
 func TestSyncBucketClaimsAnEmptyUntaggedBucket(t *testing.T) {
 	fake, store := newTestStore(t)
 	fake.putBucket(testBucketName, "", 0)
-	spec := &locov1alpha1.BucketSpec{BucketName: testBucketName, QuotaBytes: 1}
-	if _, err := syncBucket(t.Context(), store, testOwner, spec, nil, writesUnknown); err != nil {
+	spec := &locov1alpha1.BucketSpec{BucketName: testBucketName}
+	if err := syncBucket(t.Context(), store, testOwner, spec, nil); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
 	if owner := fake.state().buckets[testBucketName].owner; owner != testOwner {
@@ -300,8 +225,8 @@ func TestSyncBucketClaimsAnEmptyUntaggedBucket(t *testing.T) {
 
 func TestRemoveBucketRevokesKeysOutsideTheGroup(t *testing.T) {
 	fake, store := newTestStore(t)
-	spec := &locov1alpha1.BucketSpec{BucketName: testBucketName, QuotaBytes: 1}
-	if _, err := syncBucket(t.Context(), store, testOwner, spec, nil, writesUnknown); err != nil {
+	spec := &locov1alpha1.BucketSpec{BucketName: testBucketName}
+	if err := syncBucket(t.Context(), store, testOwner, spec, nil); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
 	if err := store.PutUser(t.Context(), "stranded", "stranded-secret"); err != nil {
@@ -318,9 +243,9 @@ func TestRemoveBucketRevokesKeysOutsideTheGroup(t *testing.T) {
 func TestSyncBucketLosesAConcurrentClaim(t *testing.T) {
 	fake, store := newTestStore(t)
 	fake.setRival(testOtherOwner)
-	spec := &locov1alpha1.BucketSpec{BucketName: testBucketName, QuotaBytes: 1}
+	spec := &locov1alpha1.BucketSpec{BucketName: testBucketName}
 	keys := []bucketKeyPair{{testCurrentKey, testCurrentSecret}}
-	_, err := syncBucket(t.Context(), store, testOwner, spec, keys, writesUnknown)
+	err := syncBucket(t.Context(), store, testOwner, spec, keys)
 	if !errors.Is(err, errBucketTaken) {
 		t.Fatalf("sync error = %v, want errBucketTaken", err)
 	}
@@ -331,9 +256,9 @@ func TestSyncBucketLosesAConcurrentClaim(t *testing.T) {
 
 func TestRemoveBucketLeavesASameNameGroupAndPolicyWithoutItsBucket(t *testing.T) {
 	fake, store := newTestStore(t)
-	spec := &locov1alpha1.BucketSpec{BucketName: testBucketName, QuotaBytes: 1}
+	spec := &locov1alpha1.BucketSpec{BucketName: testBucketName}
 	otherKeys := []bucketKeyPair{{testOtherKey, "secret"}}
-	if _, err := syncBucket(t.Context(), store, testOtherOwner, spec, otherKeys, writesUnknown); err != nil {
+	if err := syncBucket(t.Context(), store, testOtherOwner, spec, otherKeys); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
 	fake.dropBucket(testBucketName)

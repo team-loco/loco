@@ -378,6 +378,9 @@ message OrgLimits {
   // uncounted_since is when the count began missing some of the organization's buckets; unset while it
   // counts them all. An hour on, the count takes each missing bucket's last known size.
   google.protobuf.Timestamp uncounted_since = 8;
+  // bucket_writes_paused is whether every bucket of the organization refuses uploads because the
+  // organization stores its bucket storage limit or more. Reads, lists and deletes still work.
+  bool bucket_writes_paused = 9;
 }
 
 // GetOrgLimitsRequest is the request for an organization's count limits.

@@ -23,11 +23,11 @@ stdout '^Deployment dep-uploads for uploads in us-ca-1 is running\.$'
 fakeapi applied 7
 
 cd ..
-fakeapi plan resize.json
+fakeapi plan expire.json
 cd app
 exec loco infra plan
 stdout '^  ~ uploads  \(bucket\)$'
-stdout '^      maxSize: 10Gi$'
+stdout '^      expire: \[tmp/ after 7 days\] -> \[tmp/ after 30 days\]$'
 
 cd ..
 fakeapi plan delete.json
@@ -60,7 +60,6 @@ services:
 buckets:
   uploads:
     region: us-ca-1
-    maxSize: 10Gi
     expire:
       - folder: tmp/
         days: 7
@@ -76,16 +75,16 @@ buckets:
   "operations": [
     {"kind": "PLAN_OPERATION_KIND_CREATE", "service": "api", "changes": [{"path": "image", "after": "ghcr.io/acme/api:1"}]},
     {"kind": "PLAN_OPERATION_KIND_CREATE", "service": "uploads", "type": "RESOURCE_TYPE_BUCKET",
-     "changes": [{"path": "expire", "after": "[tmp/ after 7 days]"}, {"path": "maxSize", "after": "10Gi"},
+     "changes": [{"path": "expire", "after": "[tmp/ after 7 days]"},
                  {"path": "region", "after": "us-ca-1"}]}
   ]
 }
--- resize.json --
+-- expire.json --
 {
   "revision": "8",
   "operations": [
     {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "uploads", "type": "RESOURCE_TYPE_BUCKET",
-     "changes": [{"path": "maxSize", "after": "10Gi"}]}
+     "changes": [{"path": "expire", "before": "[tmp/ after 7 days]", "after": "[tmp/ after 30 days]"}]}
   ]
 }
 -- delete.json --

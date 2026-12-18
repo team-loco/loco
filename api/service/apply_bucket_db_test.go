@@ -71,8 +71,8 @@ func TestApplyCreatesABucketBeforeTheServiceThatReadsIt(t *testing.T) {
 	spec := f.bucketPayload(t, bucket)
 	wantRules := []locoControllerV1.BucketExpiryRule{{Prefix: applyBucketFolder, Days: 7}}
 	namedForSlug := strings.HasPrefix(spec.BucketName, applyBucket+"-")
-	if !namedForSlug || !slices.Equal(spec.ExpiryRules, wantRules) || spec.QuotaBytes != 0 {
-		t.Fatalf("bucket spec = %+v, want a name after %s, rules %v and no size limit", spec, applyBucket, wantRules)
+	if !namedForSlug || !slices.Equal(spec.ExpiryRules, wantRules) {
+		t.Fatalf("bucket spec = %+v, want a name after %s and rules %v", spec, applyBucket, wantRules)
 	}
 
 	started := map[string]string{}
@@ -137,61 +137,6 @@ func TestApplyReplacesABucketsExpiryRules(t *testing.T) {
 	}
 }
 
-func TestApplySetsAndRemovesABucketsSizeLimit(t *testing.T) {
-	t.Parallel()
-	f := newDeployFixture(t)
-	f.prepareApply(t)
-	if _, err := applyFile(t, f, applyBucketFile, applyOptions{}, f.applyScopes(t)); err != nil {
-		t.Fatalf("Apply: %v", err)
-	}
-	bucket, _ := f.resourceByName(t, applyBucket)
-
-	limited := strings.Replace(applyBucketFile, "    region: us-ca-1\n", "    region: us-ca-1\n    maxSize: 2Gi\n", 1)
-	change := f.planOneBucketUpdate(t, limited, configplan.PathMaxSize)
-	if change.GetBefore() != "" || change.GetAfter() != "2Gi" {
-		t.Fatalf("change = %v, want maxSize set to 2Gi", change)
-	}
-	if _, err := applyFile(t, f, limited, applyOptions{}, f.applyScopes(t)); err != nil {
-		t.Fatalf("Apply limit: %v", err)
-	}
-	if quota := f.bucketPayload(t, bucket).QuotaBytes; quota != 2<<30 {
-		t.Fatalf("quota = %d, want 2Gi", quota)
-	}
-	if again, err := plan(t, f, limited, f.workspaceReadScopes(t)); err != nil || len(again.GetOperations()) != 0 {
-		t.Fatalf("plan after apply = %v (%v), want no operations", again, err)
-	}
-
-	if _, err := applyFile(t, f, applyBucketFile, applyOptions{}, f.applyScopes(t)); err != nil {
-		t.Fatalf("Apply without a limit: %v", err)
-	}
-	if quota := f.bucketPayload(t, bucket).QuotaBytes; quota != 0 {
-		t.Fatalf("quota = %d, want none once the file sets none", quota)
-	}
-}
-
-func TestPlanAcceptsAnyBucketSizeLimit(t *testing.T) {
-	t.Parallel()
-	f := newDeployFixture(t)
-	f.prepareApply(t)
-	large := strings.Replace(
-		applyBucketFile,
-		"    region: us-ca-1\n",
-		"    region: us-ca-1\n    maxSize: 999999Ti\n",
-		1,
-	)
-	planned, err := plan(t, f, large, f.workspaceReadScopes(t))
-	if err != nil {
-		t.Fatalf("Plan: %v", err)
-	}
-	created := slices.ContainsFunc(planned.GetOperations(), func(op *planv1.PlanOperation) bool {
-		return op.GetService() == applyBucket && op.GetKind() == planv1.PlanOperationKind_PLAN_OPERATION_KIND_CREATE
-	})
-	if len(planned.GetErrors()) != 0 || !created {
-		t.Fatalf("plan = %v, want the bucket created with its limit", planned)
-	}
-}
-
-// planOneBucketUpdate plans file and returns the one change of its one bucket update, at path.
 func (f *deployFixture) planOneBucketUpdate(t *testing.T, file, path string) *planv1.FieldChange {
 	t.Helper()
 	planned, err := plan(t, f, file, f.workspaceReadScopes(t))

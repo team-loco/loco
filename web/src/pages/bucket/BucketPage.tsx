@@ -35,6 +35,7 @@ import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { NEEDS_ADMIN, NEEDS_WRITE, useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
+import { useOrgLimitDetails } from "@/hooks/useOrgLimits";
 import { useWidth } from "@/hooks/useWidth";
 import { workspaceResourcesKey } from "@/hooks/workspace-resources";
 import { bucketAddress, configuredBucket, s3Endpoint } from "@/lib/bucket";
@@ -105,6 +106,7 @@ export function BucketPage({
 	const canDelete = hasWs && holds(activeOrgId, activeWorkspaceId, Scope.ADMIN, resource.id);
 	const status = environmentStatus(resource, environmentId);
 	const notice = bucketNotice(status);
+	const uploadsPaused = useOrgLimitDetails(activeOrgId ?? "")?.bucketWritesPaused === true;
 	const bucket = configuredBucket(resource, envId);
 	const domain = environmentDomain(resource, environmentId);
 	const address = bucketAddress(domain);
@@ -255,6 +257,12 @@ export function BucketPage({
 			)}
 			{tab !== "settings" && environmentId !== undefined && bucket !== undefined && (
 				<>
+					{uploadsPaused && (
+						<Notice tone="warn" title="Uploads are paused">
+							Your organization reached its bucket storage limit, so every bucket in it refuses uploads. Reads, lists
+							and deletes still work. Delete objects, or ask for a higher limit.
+						</Notice>
+					)}
 					{notice !== null && (
 						<Notice tone={notice.tone} detail={notice.detail === "" ? undefined : notice.detail}>
 							{notice.message}

@@ -12,7 +12,7 @@ import { Notice } from "@/components/design/Notice";
 import { SaveBar } from "@/components/design/SaveBar";
 import { NEEDS_ADMIN, NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { useTakenKeys } from "@/hooks/useTakenKeys";
-import { BUCKET_DELETE_TEXT, configuredBucket, formatBinary, maxSizeText, parseMaxSize } from "@/lib/bucket";
+import { BUCKET_DELETE_TEXT, configuredBucket } from "@/lib/bucket";
 import { deletesSooner, rulesFromSpec, rulesToSpec, rulesValid, sameRules, type RuleDraft } from "@/lib/bucket-expiry";
 import { getErrorMessage } from "@/lib/error-handler";
 import { resourceConfiguration } from "@/lib/resource-regions";
@@ -25,10 +25,8 @@ import { SettingsBlock } from "@/pages/resource/SettingsSections";
 
 import { dayLabel } from "./bucket-page";
 import { ExpiryRules } from "./ExpiryRules";
-import { useBucketStorage } from "./useBucketStorage";
 
 const NAV = [
-	{ id: "set-size", label: "Size limit" },
 	{ id: "set-expire", label: "Expire objects" },
 	{ id: "set-region", label: "Region" },
 	{ id: "set-general", label: "General" },
@@ -39,7 +37,6 @@ interface BucketForm {
 	name: string;
 	description: string;
 	rules: RuleDraft[];
-	maxSize: string;
 }
 
 function baseline(resource: Resource, environmentId: string): BucketForm {
@@ -47,37 +44,10 @@ function baseline(resource: Resource, environmentId: string): BucketForm {
 		name: resource.name,
 		description: resource.description ?? "",
 		rules: rulesFromSpec(configuredBucket(resource, environmentId)?.expiryRules ?? []),
-		maxSize: maxSizeText(configuredBucket(resource, environmentId)?.maxSizeBytes),
 	};
 }
 
-/** Whether the typed limit changes the bucket's own: text that is not the shown one and not the same number of bytes. */
-function limitChanged(text: string, shown: string, own: bigint | undefined): boolean {
-	if (text.trim() === shown) return false;
-	const bytes = parseMaxSize(text);
-	return bytes === null || bytes !== own;
-}
-
-/** Whether a bucket that stores `stored` bytes is at or over `limit`, where writes pause; false while either is unknown. */
-function reachesLimit(stored: number | undefined, limit: bigint | null): boolean {
-	return stored !== undefined && limit !== null && stored >= Number(limit);
-}
-
-/** What is wrong with the size limit text, or null; an empty field removes the bucket's own limit. */
-function sizeProblem(text: string): string | null {
-	const typed = text.trim();
-	return typed === "" || parseMaxSize(typed) !== null
-		? null
-		: "Use a whole number with Mi, Gi or Ti, such as 500Mi, 10Gi or 2Ti.";
-}
-
-function limitHint(own: string): string {
-	return own === ""
-		? "The bucket has no limit of its own; only its organization's bucket storage limit applies."
-		: "Such as 500Mi, 10Gi or 2Ti. Empty the field to remove the bucket's own limit.";
-}
-
-/** The settings of a bucket: its size limit, expiry rules, name and description save to the API; its region never changes. */
+/** The settings of a bucket: its expiry rules, name and description save to the API; its region never changes. */
 export function BucketSettingsView({
 	resource,
 	environmentId,
@@ -102,7 +72,6 @@ export function BucketSettingsView({
 	const pref = useTimePreferences();
 	const taken = useTakenKeys(resource.workspaceId, [], [], resource.id);
 	const update = useMutation(updateResource);
-	const storage = useBucketStorage(resource, environmentId);
 	const [confirming, setConfirming] = useState(false);
 	const base = baseline(resource, environmentId);
 	const region = configuredBucket(resource, environmentId)?.region ?? "";
@@ -113,38 +82,24 @@ export function BucketSettingsView({
 	const nameEdited = form.name.trim() !== base.name;
 	const descriptionEdited = form.description.trim() !== base.description;
 	const rulesEdited = !sameRules(form.rules, base.rules);
-	const typedBytes = parseMaxSize(form.maxSize);
-	const sizeEdited = limitChanged(form.maxSize, base.maxSize, configuredBucket(resource, environmentId)?.maxSizeBytes);
-	const sizeError = sizeEdited ? sizeProblem(form.maxSize) : null;
 	const names = [
 		...(nameEdited ? ["Name"] : []),
 		...(descriptionEdited ? ["Description"] : []),
-		...(sizeEdited ? ["Size limit"] : []),
 		...(rulesEdited ? ["Expire objects"] : []),
 	];
 	const nameProblem = nameEdited
 		? (nameError(form.name.trim(), taken.names) ?? derivedSlugError(form.name.trim(), taken.slugs))
 		: null;
 	const rulesProblem = rulesValid(form.rules) ? null : "rules";
-	const problems = [nameProblem, sizeError, rulesProblem];
+	const problems = [nameProblem, rulesProblem];
 	let blocked: string | null = null;
 	if (nameEdited && !taken.ready) blocked = "Resource names must load before saving.";
 	else if (problems.some((problem) => problem !== null)) blocked = "Fix the highlighted fields first.";
 
-	// The bucket's own limit once saved; emptying the field removes it.
-	const newLimit = sizeEdited ? typedBytes : null;
 	const deletions =
 		rulesEdited && rulesProblem === null
 			? deletesSooner(configuredBucket(resource, environmentId)?.expiryRules ?? [], form.rules)
 			: [];
-	const stored = storage.sizeBytes;
-	const refusesWrites = reachesLimit(stored, newLimit);
-	const consequences = refusesWrites
-		? [
-				...deletions,
-				`The bucket holds ${formatBinary(stored ?? 0)}, at or over the new limit of ${formatBinary(Number(newLimit))}. Writes are refused until objects are deleted.`,
-			]
-		: deletions;
 
 	// The one place the update request is built.
 	const save = async () => {
@@ -156,12 +111,11 @@ export function BucketSettingsView({
 				resourceId: resource.id,
 				...(nameEdited ? { name: form.name.trim() } : {}),
 				...(descriptionEdited ? { description: form.description.trim() } : {}),
-				...(rulesEdited || sizeEdited
+				...(rulesEdited
 					? {
 							environmentId,
 							revision: resourceConfiguration(resource, environmentId)?.revision ?? 0n,
-							...(rulesEdited ? { bucketExpiryRules: { rules: rulesToSpec(form.rules) } } : {}),
-							...(sizeEdited ? { bucketMaxSizeBytes: typedBytes ?? 0n } : {}),
+							bucketExpiryRules: { rules: rulesToSpec(form.rules) },
 						}
 					: {}),
 			});
@@ -190,25 +144,6 @@ export function BucketSettingsView({
 			<div className="grid grid-cols-1 items-start gap-8 md:grid-cols-[170px_minmax(0,1fr)]">
 				<SettingsNav sections={NAV} />
 				<div className="flex min-w-0 flex-col">
-					<SettingsBlock
-						id="set-size"
-						title="Size limit"
-						hint="The most the bucket may store. A write past it is refused. The organization's bucket storage limit applies to every bucket either way."
-					>
-						<Field label="Limit" hint={limitHint(base.maxSize)} error={sizeError}>
-							<Input
-								value={form.maxSize}
-								className="max-w-48 font-mono"
-								placeholder="No limit"
-								autoComplete="off"
-								disabled={disabled}
-								aria-invalid={sizeError !== null}
-								onChange={(e) => {
-									patch({ maxSize: e.target.value });
-								}}
-							/>
-						</Field>
-					</SettingsBlock>
 					<SettingsBlock
 						id="set-expire"
 						title="Expire objects"
@@ -297,28 +232,24 @@ export function BucketSettingsView({
 								setError(null);
 							}}
 							onSave={() => {
-								if (consequences.length > 0) setConfirming(true);
+								if (deletions.length > 0) setConfirming(true);
 								else void save();
 							}}
 						/>
 					)}
 					<ConfirmDialog
 						open={confirming}
-						title={deletions.length > 0 ? "Delete objects sooner?" : "Save a limit at or below what is stored?"}
-						description={
-							deletions.length > 0
-								? "These changes delete objects that exist now. Deleted objects cannot be recovered."
-								: "The bucket refuses writes until it holds less than the limit."
-						}
+						title="Delete objects sooner?"
+						description="These changes delete objects that exist now. Deleted objects cannot be recovered."
 						confirmLabel="Save"
-						confirmVariant={deletions.length > 0 ? "destructive" : "default"}
+						confirmVariant="destructive"
 						onConfirm={() => void save()}
 						onClose={() => {
 							setConfirming(false);
 						}}
 					>
 						<ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-[13.5px]">
-							{consequences.map((line) => (
+							{deletions.map((line) => (
 								<li key={line}>{line}</li>
 							))}
 						</ul>

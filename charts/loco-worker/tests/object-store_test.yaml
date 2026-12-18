@@ -421,6 +421,3 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: LOCO_OBJECT_STORE_REGION, value: local-1}
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content: {name: LOCO_OBJECT_STORE_USAGE_INTERVAL, value: 5m}

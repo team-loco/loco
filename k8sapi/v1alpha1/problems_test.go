@@ -7,7 +7,7 @@ func TestProblemMessages(t *testing.T) {
 		ProblemBuildFailed, ProblemApplyFailed, ProblemReconcileFailed, ProblemUnschedulable,
 		ProblemImagePullFailed, ProblemConfigError,
 		ProblemRestarting, ProblemRestartsExhausted, ProblemOutOfMemory, ProblemHealthCheckFailing,
-		ProblemDeployTimeout, ProblemUncleanShutdown, ProblemBucketFull, ProblemOrgStorageFull,
+		ProblemDeployTimeout, ProblemUncleanShutdown,
 	}
 	counts := make(map[ProblemReason]int)
 	for _, problem := range problems {

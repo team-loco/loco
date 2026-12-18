@@ -11,8 +11,7 @@ import (
 
 func testBucketSpec() *deploymentv1.BucketSpec {
 	return &deploymentv1.BucketSpec{
-		Region:       testRegion,
-		MaxSizeBytes: new(int64(10 << 30)),
+		Region: testRegion,
 		ExpiryRules: []*deploymentv1.BucketExpiryRule{
 			{Prefix: "", Days: 365},
 			{Prefix: "tmp/", Days: 7},

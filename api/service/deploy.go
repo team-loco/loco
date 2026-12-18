@@ -546,7 +546,6 @@ func (r placementRenderer) placementSpec(
 		appSpec.Disk = ""
 		appSpec.BucketSpec = &locoControllerV1.BucketSpec{
 			BucketName:  r.bucket.BucketName,
-			QuotaBytes:  deploymentSpec.GetBucket().GetMaxSizeBytes(),
 			ExpiryRules: bucketExpiryRules(deploymentSpec.GetBucket().GetExpiryRules()),
 		}
 

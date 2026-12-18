@@ -86,22 +86,8 @@ func TestDiffRolloutProblemAndScale(t *testing.T) {
 	}
 }
 
-func TestDiffRolloutLogsAWarningProblemAsAWarning(t *testing.T) {
-	for reason, want := range map[loco.ProblemReason]string{
-		loco.ProblemBucketFull: activityWarn,
-		loco.ProblemRestarting: activityError,
-	} {
-		report := &agentv1.PlacementStatus{Problem: &agentv1.ProblemReport{Reason: string(reason)}}
-		entries := diffRollout(rolloutSnapshot{}, report)
-		if len(entries) != 1 || entries[0].Severity != want {
-			t.Errorf("%s problem entries = %+v, want one %s entry", reason, entries, want)
-		}
-	}
-}
-
 func TestRolloutSnapshotStoresWhetherItsProblemIsAWarning(t *testing.T) {
 	for reason, want := range map[loco.ProblemReason]bool{
-		loco.ProblemBucketFull: true,
 		loco.ProblemRestarting: false,
 		"no_such_reason":       false,
 	} {

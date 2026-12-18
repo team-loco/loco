@@ -280,8 +280,8 @@ test("the activity drawer counts and lists the environment's problems from the s
 
 test("a running deployment leaves its warning to the problem card", async () => {
 	const { api, deployments } = drawerApi();
-	const message = "Writes are paused because the bucket is over its size limit.";
-	deployments[2]!.placements[0]!.problem = create(ProblemSchema, { reason: "bucket_full", message });
+	const message = "A replica didn't stop after SIGTERM and was killed.";
+	deployments[2]!.placements[0]!.problem = create(ProblemSchema, { reason: "unclean_shutdown", message });
 	const resource = resources[2]!;
 	api.on(ResourceService, {
 		listEnvironmentProblems: (request) => ({

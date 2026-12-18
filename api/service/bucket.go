@@ -404,7 +404,7 @@ func insertBucket(
 }
 
 // placeBucket records a deployment of the bucket's configuration in the environment and places it
-// on target, so its cluster applies the current limit, expiry rules and keys. It returns the
+// on target, so its cluster applies the current expiry rules and keys. It returns the
 // deployment's ID.
 func (p *BucketPlacer) placeBucket(
 	ctx context.Context,
@@ -500,12 +500,12 @@ func purgeBuckets(
 	return nil
 }
 
-// changesBucket reports whether an UpdateResource sets a bucket's expiry rules or size limit.
+// changesBucket reports whether an UpdateResource sets a bucket's expiry rules.
 func changesBucket(req *resourcev1.UpdateResourceRequest) bool {
-	return req.GetBucketExpiryRules() != nil || req.BucketMaxSizeBytes != nil
+	return req.GetBucketExpiryRules() != nil
 }
 
-// updateBucket checks an UpdateResource of a bucket's expiry rules or size limit against the
+// updateBucket checks an UpdateResource of a bucket's expiry rules against the
 // environment's revision, stores them and places the bucket again on the cluster that holds it.
 func (s *ResourceServer) updateBucket(
 	ctx context.Context,
@@ -529,18 +529,11 @@ func (s *ResourceServer) updateBucket(
 		return nil, fmt.Errorf("decode bucket configuration: %w", err)
 	}
 	bucket := stored.GetBucket()
-	changes := map[string]audit.Change{}
-	if rules := req.GetBucketExpiryRules(); rules != nil {
-		changes[fieldExpiryRules] = audit.Change{Before: bucket.GetExpiryRules(), After: rules.GetRules()}
-		bucket.ExpiryRules = rules.GetRules()
+	rules := req.GetBucketExpiryRules()
+	changes := map[string]audit.Change{
+		fieldExpiryRules: {Before: bucket.GetExpiryRules(), After: rules.GetRules()},
 	}
-	if req.BucketMaxSizeBytes != nil {
-		changes[fieldMaxSize] = audit.Change{Before: bucket.GetMaxSizeBytes(), After: req.GetBucketMaxSizeBytes()}
-		bucket.MaxSizeBytes = nil
-		if req.GetBucketMaxSizeBytes() > 0 {
-			bucket.MaxSizeBytes = req.BucketMaxSizeBytes
-		}
-	}
+	bucket.ExpiryRules = rules.GetRules()
 	specJSON, err := deploymentSpecJSON(bucket)
 	if err != nil {
 		return nil, err
@@ -557,11 +550,8 @@ func (s *ResourceServer) updateBucket(
 	return changes, nil
 }
 
-// Fields of a bucket's changes in resource.updated.
-const (
-	fieldExpiryRules = "bucket.expiryRules"
-	fieldMaxSize     = "bucket.maxSizeBytes"
-)
+// fieldExpiryRules names a bucket's expiry rules change in resource.updated.
+const fieldExpiryRules = "bucket.expiryRules"
 
 // RotateBucketKeys gives a bucket new application keys in one environment; the keys it replaces
 // keep working for bucketKeyGrace, or stop at once with revoke_previous. A bucket holds one

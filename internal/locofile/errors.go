@@ -42,5 +42,4 @@ var (
 	)
 	ErrBucketExpiryDays     = fmt.Errorf("must be between 1 and %d days", MaxBucketExpiryDays)
 	ErrBucketFolderRepeated = errors.New("another rule covers the same folder")
-	ErrBucketMaxSize        = errors.New("must be whole mebibytes, gibibytes or tebibytes, such as 500Mi, 10Gi or 2Ti")
 )
