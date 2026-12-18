@@ -1,10 +1,12 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -672,6 +674,8 @@ func TestPullRequestPreviewCommentQuotesTheRefusal(t *testing.T) {
 		"name `web` taken":                       "- Not deployed: ``name `web` taken``",
 		"`web`":                                  "- Not deployed: `` `web` ``",
 		"two\n\nlines":                           "- Not deployed: `two  lines`",
+		" ":                                      "- Not deployed",
+		"\r\n":                                   "- Not deployed",
 	} {
 		got := deployedComment("1234567890", []previewOutcome{{refusal: refusal}})
 		if !strings.HasSuffix(got, wantLine) {
@@ -804,5 +808,63 @@ func TestPullRequestPreviewLeavesAWorkspaceTheBaseNoLongerNames(t *testing.T) {
 	comments := f.github.Comments(acmeRepo, pullRequestNumber)
 	if len(comments) != 1 || strings.Contains(comments[0].Body, "deleted") {
 		t.Fatalf("comments = %+v, want the app's one on the preview under the new base", comments)
+	}
+}
+
+func TestPullRequestPreviewCommentSaysDeletedWhenNoWorkspaceHasTheBase(t *testing.T) {
+	t.Parallel()
+	f := newPullRequestFixture(t)
+	f.work(t)
+	f.github.UpdateRepo(acmeRepo, func(repo *githubtest.Repo) {
+		repo.Files[defaultBranch][previewFilePath] = planFileHeader + repoFileWorker + "previews:\n  base: nowhere\n"
+	})
+	f.work(t)
+	if _, found := f.preview(t); found {
+		t.Fatal("the preview outlived a base no workspace has")
+	}
+	comments := f.github.Comments(acmeRepo, pullRequestNumber)
+	if want := "deleted: no workspace has the environment nowhere the loco.yaml of " + defaultBranch +
+		" names as the base."; len(comments) != 1 || !strings.HasSuffix(comments[0].Body, want) {
+		t.Fatalf("comments = %+v, want the app's one ending %q", comments, want)
+	}
+}
+
+// workspaceRacingResolver moves the images of the plans one workspace applies, and keeps every
+// other workspace's.
+type workspaceRacingResolver struct {
+	workspace uuid.UUID
+	moving    movingResolver
+}
+
+func (r *workspaceRacingResolver) Resolve(ctx context.Context, ref name.Reference) (imageresolver.Result, error) {
+	principal, _ := reqctx.PrincipalFrom(ctx)
+	for _, scope := range principal.Scopes {
+		if scope.EntityID == r.workspace {
+			return r.moving.Resolve(ctx, ref)
+		}
+	}
+	return imageresolver.Result{Digest: testDigest}, nil
+}
+
+func TestPullRequestPreviewCommentKeepsTheDoneWorkspacesWhenOneRetries(t *testing.T) {
+	t.Parallel()
+	f := newPullRequestFixture(t)
+	base, err := f.queries.GetEnvironmentByID(t.Context(), f.envID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.pushHead(t, "8888888888888888888888888888888888888888",
+		planFileHeader+repoFileWorker+pullRequestExtra+"previews:\n  base: "+base.Slug+"\n")
+	// Workspaces update in the order of their IDs, so the later one races.
+	racing := slices.MaxFunc([]uuid.UUID{f.workspaceID(t), f.cloneWorkspaceBuildingTheWorker(t, base.Slug)},
+		func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+	f.server.resolver = &workspaceRacingResolver{workspace: racing}
+	if err = f.tryWork(t.Context(), pushLogin); !errors.Is(err, errImagesMoved) {
+		t.Fatalf("Work = %v, want the moved images returned for River to retry", err)
+	}
+	comments := f.github.Comments(acmeRepo, pullRequestNumber)
+	if len(comments) != 1 || strings.Count(comments[0].Body, "\n- ") != 1 ||
+		!strings.Contains(comments[0].Body, "- Deploying") {
+		t.Fatalf("comments = %+v, want the app's one on the workspace that deployed", comments)
 	}
 }

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -188,6 +189,10 @@ func (w *PullRequestPreviewWorker) reconcile(ctx context.Context, args PullReque
 	stale := slices.DeleteFunc(slices.Clone(previews), func(preview genDb.ListPullRequestPreviewsRow) bool {
 		return bases[preview.WorkspaceID]
 	})
+	if len(bases) == 0 {
+		return w.retire(ctx, args, stale, "no workspace has the environment "+settings.Base+
+			" the loco.yaml of "+pr.Base.Ref+" names as the base")
+	}
 	if err = w.tearDown(ctx, stale); err != nil {
 		return err
 	}
@@ -209,6 +214,8 @@ func (w *PullRequestPreviewWorker) reconcile(ctx context.Context, args PullReque
 		if refusal == "" {
 			var deployErr error
 			if outcome, deployErr = w.previewIn(ctx, candidate, settings, file, args, pr); deployErr != nil {
+				// River retries the update; the comment keeps what is already done until then.
+				w.commentOutcomes(ctx, args, pr, outcomes)
 				return deployErr
 			}
 		}
@@ -288,7 +295,7 @@ func (w *PullRequestPreviewWorker) previewIn(
 	if refusal, refused := pushRefusal(err); refused {
 		slog.InfoContext(ctx, "pull request preview refused", "workspaceId", candidate.WorkspaceID,
 			"repository", args.Repository, "pullRequest", args.PullRequest, "error", refusal)
-		outcome.refusal = refusal.Message()
+		outcome.refusal = cmp.Or(refusal.Message(), refusal.Code().String())
 		return outcome, nil
 	}
 	return outcome, err
@@ -318,8 +325,10 @@ func deployedComment(commit string, previews []previewOutcome) string {
 	for _, preview := range previews {
 		b.WriteString("\n- ")
 		switch {
-		case preview.refusal != "":
+		case strings.TrimSpace(preview.refusal) != "":
 			b.WriteString("Not deployed: " + codeSpan(preview.refusal))
+		case preview.refusal != "":
+			b.WriteString("Not deployed")
 		case len(preview.domains) == 0:
 			b.WriteString("Deploying, with no public hostname")
 		default:
