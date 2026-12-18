@@ -18,6 +18,7 @@ import (
 	"github.com/riverqueue/river/rivertest"
 	"github.com/riverqueue/river/rivertype"
 
+	"github.com/team-loco/loco/api/db"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/advisorylock"
@@ -68,7 +69,7 @@ func newPullRequestFixture(t *testing.T) *pullRequestFixture {
 			BaseRef: defaultBranch,
 		}}
 	})
-	worker := NewPullRequestPreviewWorker(f.pool, f.queries, f.server.github)
+	worker := NewPullRequestPreviewWorker(f.pool, f.pool, f.queries, f.server.github)
 	worker.Previews = NewPreviewServer(f.pool, f.queries, limits.Defaults(), nil)
 	worker.Plans, worker.Purges = f.server, mustPurgeQueue(f.pool)
 	return &pullRequestFixture{
@@ -210,10 +211,11 @@ func TestPullRequestWebhookQueuesActionsThatChangeThePreview(t *testing.T) {
 		}
 		return count
 	}
+	repository := acmeRepo
 	payload := func(action string) map[string]any {
 		return map[string]any{
 			"action": action, "number": pullRequestNumber,
-			"repository":   map[string]any{"full_name": acmeRepo},
+			"repository":   map[string]any{"full_name": repository},
 			"installation": map[string]any{"id": acmeInstallation},
 			"sender":       map[string]any{"login": pushLogin},
 		}
@@ -244,12 +246,20 @@ func TestPullRequestWebhookQueuesActionsThatChangeThePreview(t *testing.T) {
 		t.Fatalf("a synchronize delivered twice queued %d updates, want 1", queued())
 	}
 	var args PullRequestPreviewArgs
-	if err := f.pool.QueryRow(t.Context(), "SELECT args FROM river_job WHERE kind = $1",
-		PullRequestPreviewArgs{}.Kind()).Scan(&args); err != nil {
+	var queue string
+	if err := f.pool.QueryRow(t.Context(), "SELECT args, queue FROM river_job WHERE kind = $1",
+		PullRequestPreviewArgs{}.Kind()).Scan(&args, &queue); err != nil {
 		t.Fatal(err)
 	}
-	if args.Sender != pushLogin {
-		t.Fatalf("queued update's sender = %q, want %q", args.Sender, pushLogin)
+	if args.Sender != pushLogin || queue != PullRequestPreviewQueue {
+		t.Fatalf("queued update's sender = %q on queue %q, want %q on %q",
+			args.Sender, queue, pushLogin, PullRequestPreviewQueue)
+	}
+	repository = "Acme/Unpreviewed"
+	if status := push.deliver(t, gitHubEventPullRequest, uuid.New(), payload("opened"), pushSecret); status !=
+		http.StatusNoContent || queued() != 1 {
+		t.Fatalf("a repository no workspace previews: status %d, %d queued, want %d and no new one",
+			status, queued(), http.StatusNoContent)
 	}
 	if status := push.deliver(t, gitHubEventPullRequest, uuid.New(), map[string]any{"action": "opened"},
 		pushSecret); status != http.StatusBadRequest {
@@ -409,6 +419,13 @@ func (f *pullRequestFixture) holdPullRequestLock(
 func TestPullRequestPreviewStopsWaitingForTheLockAtTheJobDeadline(t *testing.T) {
 	t.Parallel()
 	f := newPullRequestFixture(t)
+	// The session pool main gives the worker sets no statement timeout, so only the deadline ends the wait.
+	sessions, err := db.NewSessionPool(t.Context(), f.pool.Config().ConnConfig, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(sessions.Close)
+	f.worker.sessions = sessions
 	f.holdPullRequestLock(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 	defer cancel()
@@ -455,21 +472,48 @@ func TestPullRequestPreviewKeepsPreviewsWhenTheBaseFileIsInvalid(t *testing.T) {
 	}
 }
 
-func TestPullRequestPreviewCancelsAHeadFileGitHubCannotServe(t *testing.T) {
+func TestPullRequestPreviewRefusesAHeadWithoutAReadableFile(t *testing.T) {
 	t.Parallel()
+	const head = "8888888888888888888888888888888888888888"
 	for kind, files := range map[string]map[string]string{
+		"no file":   {},
 		"over 1 MB": {previewFilePath: strings.Repeat("#", githubtest.MaxFileContentBytes+1)},
 		"directory": {previewFilePath + "/services.yaml": "services: {}\n"},
 	} {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
 			f := newPullRequestFixture(t)
-			f.github.UpdateRepo(acmeRepo, func(repo *githubtest.Repo) { repo.Files[pullRequestHead] = files })
-			err := f.tryWork(t.Context(), pushLogin)
-			if _, canceled := errors.AsType[*rivertype.JobCancelError](err); !canceled {
-				t.Fatalf("Work = %v, want the job canceled", err)
+			f.work(t)
+			f.github.UpdateRepo(acmeRepo, func(repo *githubtest.Repo) { repo.Files[head] = files })
+			f.setPullRequest(t, func(pr *githubtest.PullRequest) { pr.HeadSHA = head })
+			if err := f.tryWork(t.Context(), pushLogin); err != nil {
+				t.Fatalf("Work = %v, want the refusal logged and the job ended", err)
+			}
+			if _, found := f.preview(t); !found {
+				t.Fatal("a head without a readable loco.yaml deleted the preview of the head before it")
 			}
 		})
+	}
+}
+
+func TestPullRequestPreviewLeavesAMovedBaseBeforeReadingTheHead(t *testing.T) {
+	t.Parallel()
+	f := newPullRequestFixture(t)
+	f.work(t)
+	const otherBase = "production"
+	f.cloneWorkspaceBuildingTheWorker(t, otherBase)
+	const head = "8888888888888888888888888888888888888888"
+	f.github.UpdateRepo(acmeRepo, func(repo *githubtest.Repo) {
+		repo.Files[defaultBranch][previewFilePath] = planFileHeader + repoFileWorker + "previews:\n  base: " +
+			otherBase + "\n"
+		repo.Files[head] = map[string]string{}
+	})
+	f.setPullRequest(t, func(pr *githubtest.PullRequest) { pr.HeadSHA = head })
+	if err := f.tryWork(t.Context(), pushLogin); err != nil {
+		t.Fatalf("Work = %v, want the refusal logged and the job ended", err)
+	}
+	if _, found := f.preview(t); found {
+		t.Fatal("the preview in the workspace the base no longer names outlived a head without a loco.yaml")
 	}
 }
 

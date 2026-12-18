@@ -292,12 +292,6 @@ func (p PullRequest) Open() bool {
 	return p.State == "open"
 }
 
-// Previewable reports whether the pull request gets previews: it is open, not a draft, and its
-// head is in the base repository.
-func (p PullRequest) Previewable() bool {
-	return p.Open() && !p.Draft && !p.Fork()
-}
-
 // PullRequest returns the pull request NUMBER of the repository OWNER/REPO, as it is now.
 func (a *App) PullRequest(
 	ctx context.Context, installationID int64, fullName string, number int32,

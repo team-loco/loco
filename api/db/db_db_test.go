@@ -175,7 +175,7 @@ func TestTransactionPool(t *testing.T) {
 	if parseSessionErr != nil {
 		t.Fatal(parseSessionErr)
 	}
-	sessions, sessionErr := NewSessionPool(t.Context(), sessionConfig)
+	sessions, sessionErr := NewSessionPool(t.Context(), sessionConfig, 0)
 	if sessionErr != nil {
 		t.Fatal(sessionErr)
 	}

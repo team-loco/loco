@@ -92,7 +92,7 @@ func (h *GitHubWebhook) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if event == gitHubEventPush {
 		jobs, err = h.pushJobs(r.Context(), body)
 	} else {
-		jobs, err = pullRequestJobs(body)
+		jobs, err = h.pullRequestJobs(r.Context(), body)
 	}
 	if errors.Is(err, errInvalidPayload) {
 		http.Error(w, "invalid "+event+" payload", http.StatusBadRequest)

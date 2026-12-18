@@ -32,11 +32,15 @@ const (
 	previewFilePath = "loco.yaml"
 	// pullRequestPreviewAttempts is how often a pull request's preview update runs before it is dropped.
 	pullRequestPreviewAttempts = 5
+	// PullRequestPreviewQueue updates pull requests' previews, PullRequestPreviewWorkers at once per
+	// replica. Each update holds a session pool connection while it runs.
+	PullRequestPreviewQueue   = "pull_request_previews"
+	PullRequestPreviewWorkers = 2
 )
 
 // pullRequestJobs is the update of the pull request's previews, for an action that can change
-// them.
-func pullRequestJobs(body []byte) ([]river.InsertManyParams, error) {
+// them in a repository a workspace previews or where the pull request has previews.
+func (h *GitHubWebhook) pullRequestJobs(ctx context.Context, body []byte) ([]river.InsertManyParams, error) {
 	var event githubapp.PullRequestEvent
 	if err := json.Unmarshal(body, &event); err != nil || event.Number <= 0 {
 		return nil, errInvalidPayload
@@ -44,15 +48,39 @@ func pullRequestJobs(body []byte) ([]river.InsertManyParams, error) {
 	if !event.ChangesPreview() {
 		return nil, nil
 	}
+	args := PullRequestPreviewArgs{
+		InstallationID: event.Installation.ID,
+		Repository:     event.Repository.FullName,
+		PullRequest:    event.Number,
+		Sender:         event.Sender.Login,
+	}
+	candidates, previews, err := previewState(ctx, h.queries, args)
+	if err != nil || len(candidates) == 0 && len(previews) == 0 {
+		return nil, err
+	}
 	return []river.InsertManyParams{{
-		Args: PullRequestPreviewArgs{
-			InstallationID: event.Installation.ID,
-			Repository:     event.Repository.FullName,
-			PullRequest:    event.Number,
-			Sender:         event.Sender.Login,
-		},
-		InsertOpts: &river.InsertOpts{MaxAttempts: pullRequestPreviewAttempts},
+		Args:       args,
+		InsertOpts: &river.InsertOpts{Queue: PullRequestPreviewQueue, MaxAttempts: pullRequestPreviewAttempts},
 	}}, nil
+}
+
+// previewState is the workspaces previewing the repository and the pull request's previews.
+func previewState(
+	ctx context.Context, queries genDb.Querier, args PullRequestPreviewArgs,
+) ([]genDb.ListPreviewWorkspacesRow, []genDb.ListPullRequestPreviewsRow, error) {
+	candidates, err := queries.ListPreviewWorkspaces(ctx, genDb.ListPreviewWorkspacesParams{
+		InstallationID: args.InstallationID, Repository: args.Repository,
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("list the workspaces building from %s: %w", args.Repository, err)
+	}
+	previews, err := queries.ListPullRequestPreviews(ctx, genDb.ListPullRequestPreviewsParams{
+		Repository: args.Repository, PullRequest: args.PullRequest,
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("list the previews of %s#%d: %w", args.Repository, args.PullRequest, err)
+	}
+	return candidates, previews, nil
 }
 
 // PullRequestPreviewArgs names a pull request whose previews follow it. The job reads the pull
@@ -77,9 +105,12 @@ func (PullRequestPreviewArgs) Kind() string { return "preview_pull_request" }
 type PullRequestPreviewWorker struct {
 	river.WorkerDefaults[PullRequestPreviewArgs]
 
-	db      *pgxpool.Pool
-	queries genDb.Querier
-	github  *githubapp.App
+	db *pgxpool.Pool
+	// sessions holds each update's advisory lock on a connection of its own, outside any
+	// transaction pooler.
+	sessions *pgxpool.Pool
+	queries  genDb.Querier
+	github   *githubapp.App
 	// Previews, Plans and Purges come from the job queue the worker runs on, so main sets them
 	// before the queue starts.
 	Previews *PreviewServer
@@ -88,16 +119,16 @@ type PullRequestPreviewWorker struct {
 }
 
 func NewPullRequestPreviewWorker(
-	db *pgxpool.Pool, queries genDb.Querier, github *githubapp.App,
+	db, sessions *pgxpool.Pool, queries genDb.Querier, github *githubapp.App,
 ) *PullRequestPreviewWorker {
-	return &PullRequestPreviewWorker{db: db, queries: queries, github: github}
+	return &PullRequestPreviewWorker{db: db, sessions: sessions, queries: queries, github: github}
 }
 
 func (w *PullRequestPreviewWorker) Work(ctx context.Context, job *river.Job[PullRequestPreviewArgs]) error {
 	// One update of a pull request's previews runs at a time on every replica, and each reads the
 	// pull request only once it holds the lock, so an update that read an older state cannot
-	// finish after one that read a newer state.
-	pooled, err := w.db.Acquire(ctx)
+	// finish after one that read a newer state. Only the job's deadline ends the wait.
+	pooled, err := w.sessions.Acquire(ctx)
 	if err != nil {
 		return fmt.Errorf("acquire a connection: %w", err)
 	}
@@ -120,27 +151,16 @@ func (w *PullRequestPreviewWorker) Work(ctx context.Context, job *river.Job[Pull
 // reconcile brings the pull request's previews in step with the pull request as GitHub has it now.
 // A repository no workspace previews costs no GitHub calls.
 func (w *PullRequestPreviewWorker) reconcile(ctx context.Context, args PullRequestPreviewArgs) error {
-	candidates, err := w.queries.ListPreviewWorkspaces(ctx, genDb.ListPreviewWorkspacesParams{
-		InstallationID: args.InstallationID, Repository: args.Repository,
-	})
-	if err != nil {
-		return fmt.Errorf("list the workspaces building from %s: %w", args.Repository, err)
-	}
-	previews, err := w.queries.ListPullRequestPreviews(ctx, genDb.ListPullRequestPreviewsParams{
-		Repository: args.Repository, PullRequest: args.PullRequest,
-	})
-	if err != nil {
-		return fmt.Errorf("list the previews of %s#%d: %w", args.Repository, args.PullRequest, err)
-	}
-	if len(candidates) == 0 && len(previews) == 0 {
-		return nil
+	candidates, previews, err := previewState(ctx, w.queries, args)
+	if err != nil || len(candidates) == 0 && len(previews) == 0 {
+		return err
 	}
 	pr, err := w.github.PullRequest(ctx, args.InstallationID, args.Repository, args.PullRequest)
 	if err != nil {
 		return gitHubJobError(err)
 	}
 	ctx = audit.WithPush(ctx, audit.Push{Login: args.Sender, Commit: pr.Head.SHA})
-	if !pr.Previewable() {
+	if unpreviewable(pr) != "" {
 		return w.tearDown(ctx, previews)
 	}
 	settings, err := w.previewSettings(ctx, args, pr.Base.Ref)
@@ -149,10 +169,6 @@ func (w *PullRequestPreviewWorker) reconcile(ctx context.Context, args PullReque
 	}
 	if settings == nil {
 		return w.tearDown(ctx, previews)
-	}
-	file, err := w.github.File(ctx, args.InstallationID, args.Repository, previewFilePath, pr.Head.SHA)
-	if err != nil {
-		return gitHubJobError(err)
 	}
 	bases := make(map[uuid.UUID]bool, len(candidates))
 	for _, candidate := range candidates {
@@ -167,11 +183,19 @@ func (w *PullRequestPreviewWorker) reconcile(ctx context.Context, args PullReque
 	if err = w.tearDown(ctx, stale); err != nil {
 		return err
 	}
+	file, fileRefusal, err := w.headFile(ctx, args, pr)
+	if err != nil {
+		return err
+	}
 	for _, candidate := range candidates {
 		if candidate.Slug != settings.Base {
 			continue
 		}
-		err = w.deploy(ctx, candidate.WorkspaceID, settings, file, args, pr)
+		if fileRefusal != nil {
+			err = fileRefusal
+		} else {
+			err = w.deploy(ctx, candidate.WorkspaceID, settings, file, args, pr)
+		}
 		if errors.Is(err, errRevisionMoved) || errors.Is(err, errImagesMoved) {
 			// Something else changed the preview between the plan and the apply: River retries.
 			return err
@@ -187,6 +211,37 @@ func (w *PullRequestPreviewWorker) reconcile(ctx context.Context, args PullReque
 		}
 	}
 	return nil
+}
+
+// unpreviewable is why the pull request gets no preview, or empty when it gets one.
+func unpreviewable(pr githubapp.PullRequest) string {
+	switch {
+	case !pr.Open():
+		return "the pull request is closed"
+	case pr.Draft:
+		return "the pull request is a draft"
+	case pr.Fork():
+		return "the pull request is from a fork"
+	}
+	return ""
+}
+
+// headFile is the loco.yaml at the pull request's head. A head without one, or with one GitHub
+// cannot serve as a single file, is a refusal of the preview: the pull request's next push tries
+// again.
+func (w *PullRequestPreviewWorker) headFile(
+	ctx context.Context, args PullRequestPreviewArgs, pr githubapp.PullRequest,
+) ([]byte, *connect.Error, error) {
+	file, err := w.github.File(ctx, args.InstallationID, args.Repository, previewFilePath, pr.Head.SHA)
+	switch {
+	case githubapp.NotFound(err):
+		return nil, connect.NewError(connect.CodeFailedPrecondition,
+			"the pull request's head has no "+previewFilePath), nil
+	case githubapp.Permanent(err):
+		return nil, connect.NewError(connect.CodeFailedPrecondition,
+			"the "+previewFilePath+" at the pull request's head cannot be read as one file of at most 1 MB"), nil
+	}
+	return file, nil, err
 }
 
 // previewSettings is the previews block of the loco.yaml at ref, the pull request's base branch;
