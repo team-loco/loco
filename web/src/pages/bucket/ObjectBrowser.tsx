@@ -1,3 +1,4 @@
+import type { ConnectError } from "@connectrpc/connect";
 import { useInfiniteQuery } from "@connectrpc/connect-query";
 import { keepPreviousData } from "@tanstack/react-query";
 import { listBucketObjects } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
@@ -85,6 +86,7 @@ export function ObjectBrowser({
 }) {
 	const nowMs = useNow(CLOCK_TICK_MS).getTime();
 	const [filter, setFilter] = useState("");
+	const [retry, setRetry] = useState<{ key: string; error: ConnectError } | null>(null);
 	const prefix = path + useDeferredValue(filter).replace(/^\/+/, "");
 	const query = useInfiniteQuery(
 		listBucketObjects,
@@ -102,11 +104,28 @@ export function ObjectBrowser({
 	const crumbs = [{ label: resource.name, path: "" }, ...folderCrumbs(path)];
 	const filtered = filter !== "";
 	const bucketTop = path === "" && !filtered;
-	const failedFirst = query.error !== null && query.data === undefined;
+	const listingKey = JSON.stringify([resource.id, environmentId, prefix]);
+	const error = query.error ?? (retry?.key === listingKey ? retry.error : null);
 
 	let body;
-	if (failedFirst) {
-		body = <ErrorState error={query.error} what="objects" rpc={listBucketObjects} onRetry={query.refetch} />;
+	if (error !== null && query.data === undefined) {
+		body = (
+			<ErrorState
+				error={error}
+				what="objects"
+				rpc={listBucketObjects}
+				onRetry={async () => {
+					// A refetch with no data clears the query's error until it settles.
+					const attempt = { key: listingKey, error };
+					setRetry(attempt);
+					try {
+						await query.refetch();
+					} finally {
+						setRetry((current) => (current === attempt ? null : current));
+					}
+				}}
+			/>
+		);
 	} else if (query.isLoading) {
 		body = (
 			<div role="status" className="flex items-center gap-2.5 px-5 py-6 text-[13px] text-fg3">
