@@ -228,3 +228,11 @@ export function roleChangeBlock(
 	if (removesLastAdmin) return LAST_ADMIN;
 	return undefined;
 }
+
+/**
+ * The installation's organization list filtered to one ID, as text. It names an organization for a System page without
+ * reaching the organization's data, so it needs no elevation.
+ */
+export function orgSummaryRequest(orgId: string) {
+	return { query: orgId, pageSize: 200 };
+}

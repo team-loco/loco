@@ -15,12 +15,14 @@ import (
 	"testing"
 	"time"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
 	authv1 "github.com/team-loco/loco/gen/go/loco/auth/v1"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
 	webhookv1 "github.com/team-loco/loco/gen/go/loco/webhook/v1"
 	"github.com/team-loco/loco/internal/bearer"
 	"github.com/team-loco/loco/internal/rpc"
+	"google.golang.org/protobuf/types/known/durationpb"
 )
 
 const (
@@ -65,6 +67,12 @@ func (p *Platform) signIn(ctx context.Context) error {
 	p.userSession = user
 	p.UserToken = user.Token
 	p.Admin = rpc.ForHost(p.APIURL, admin.Token)
+	// The shared admin reaches into tenants' organizations, which its system role does only while elevated.
+	if _, err = p.Admin.SystemRole.StartSystemElevation(ctx, &adminv1.StartSystemElevationRequest{
+		Reason: "e2e", Duration: durationpb.New(8 * time.Hour),
+	}); err != nil {
+		return fmt.Errorf("elevate the installation admin: %w", err)
+	}
 	hook, err := p.Admin.Webhook.CreateWebhook(ctx, &webhookv1.CreateWebhookRequest{
 		Installation: true, Url: p.Webhook.srv.URL, EventTypes: []string{"build.failed", "alert.firing"},
 	})

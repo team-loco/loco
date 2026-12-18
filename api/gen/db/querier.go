@@ -12,6 +12,8 @@ import (
 )
 
 type Querier interface {
+	// Adds nothing for an organization that does not exist.
+	AddSystemElevationReach(ctx context.Context, arg AddSystemElevationReachParams) (int64, error)
 	AddSystemRoleEntries(ctx context.Context, arg AddSystemRoleEntriesParams) error
 	AddUserScope(ctx context.Context, arg AddUserScopeParams) error
 	AdmitPlacement(ctx context.Context, arg AdmitPlacementParams) error
@@ -143,6 +145,7 @@ type Querier interface {
 	DeleteWebhook(ctx context.Context, arg DeleteWebhookParams) (int64, error)
 	DeleteWebhookDeliveriesBefore(ctx context.Context, arg DeleteWebhookDeliveriesBeforeParams) (int64, error)
 	DeleteWorkspace(ctx context.Context, id uuid.UUID) error
+	EndSystemElevation(ctx context.Context, userID uuid.UUID) (SystemElevation, error)
 	EnrollCluster(ctx context.Context, arg EnrollClusterParams) (EnrollClusterRow, error)
 	// Returns the last seq examined and the number of records deleted.
 	ExpireAuditRecords(ctx context.Context, arg ExpireAuditRecordsParams) ([]int64, error)
@@ -166,6 +169,7 @@ type Querier interface {
 	FoldDeniedAuditRecord(ctx context.Context, arg FoldDeniedAuditRecordParams) (int64, error)
 	GetAPIToken(ctx context.Context, tokenHash string) (GetAPITokenRow, error)
 	GetAPITokenIDByNameAndEntity(ctx context.Context, arg GetAPITokenIDByNameAndEntityParams) (uuid.UUID, error)
+	GetActiveSystemElevation(ctx context.Context, userID uuid.UUID) (SystemElevation, error)
 	// The current name of an action's target, or '' when it has none or no longer exists.
 	GetAuditTargetName(ctx context.Context, arg GetAuditTargetNameParams) (string, error)
 	GetAuditTokenName(ctx context.Context, id uuid.UUID) (string, error)
@@ -596,6 +600,7 @@ type Querier interface {
 	// be stored again.
 	StartAuthStates(ctx context.Context, arg StartAuthStatesParams) (int64, error)
 	StartBuildImageDeletion(ctx context.Context, id uuid.UUID) error
+	StartSystemElevation(ctx context.Context, arg StartSystemElevationParams) (SystemElevation, error)
 	// Records each organization's count, writing only rows that change, and forgets every other organization,
 	// which holds no bucket any more.
 	StoreOrgBucketStorage(ctx context.Context, arg StoreOrgBucketStorageParams) error

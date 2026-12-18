@@ -565,7 +565,7 @@ func (s *ObservabilityServer) authorizeRead(ctx context.Context, scope *observab
 	}
 	err = s.canRead(ctx, p.Scopes, workspace, resources)
 	if accessDenied(err) {
-		return connect.NewError(connect.CodePermissionDenied, publicPermissionDenied).WithCause(err)
+		return permissionDenied(err)
 	}
 	if err != nil {
 		return fmt.Errorf("check access: %w", err)
