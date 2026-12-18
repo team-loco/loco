@@ -249,6 +249,32 @@ func TestSyncSystemRolesRevokesARemovedEmailAndReopensItWhenReadded(t *testing.T
 	}
 }
 
+func TestSyncSystemRolesEndsTheElevationOfARemovedEmail(t *testing.T) {
+	pool := dbtest.NewPool(t)
+	r := adminResolver(t, pool, "open", adminEmail)
+	user, _, err := r.Resolve(t.Context(), identity("admin", adminEmail, true))
+	if err != nil {
+		t.Fatalf("claim: %v", err)
+	}
+	q := genDb.New(pool)
+	elevation, err := q.StartSystemElevation(t.Context(), genDb.StartSystemElevationParams{
+		UserID: user.ID, Reason: "incident 9", Seconds: 3600,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	adminResolver(t, pool, "open")
+	if _, err = q.GetActiveSystemElevation(t.Context(), user.ID); err == nil {
+		t.Error("the elevation outlived the role removed from configuration")
+	}
+	ended := adminEvents(t, pool, audit.SystemElevationEnded)
+	if len(ended) != 1 || ended[0].Subject != user.ID ||
+		ended[0].Data[events.FieldElevationID] != elevation.ID.String() {
+		t.Fatalf("ended events = %+v, want one for elevation %s", ended, elevation.ID)
+	}
+}
+
 func TestResolveConcurrentSignInsClaimOnce(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	r := adminResolver(t, pool, "closed", adminEmail)

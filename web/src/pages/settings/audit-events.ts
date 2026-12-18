@@ -39,6 +39,10 @@ const AUDIT_TYPES: Record<string, AuditType> = {
 		label: "Resumed the organization",
 		category: "organization",
 	},
+	"org.operator_accessed": {
+		label: "Opened the organization’s data as an installation operator",
+		category: "access",
+	},
 	"org.limits_changed": {
 		label: "Changed the organization's limits",
 		category: "organization",

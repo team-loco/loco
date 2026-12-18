@@ -15,6 +15,7 @@ import (
 
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/authz"
+	"github.com/team-loco/loco/api/elevation"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 )
@@ -150,6 +151,9 @@ func SyncSystemRoles(ctx context.Context, pool *pgxpool.Pool, roles SystemRoles)
 
 func revokeConfiguredRole(ctx context.Context, q *genDb.Queries, entry genDb.RemoveSystemRoleEntriesExceptRow) error {
 	if _, err := ApplySystemRole(ctx, q, *entry.UserID); err != nil {
+		return err
+	}
+	if err := elevation.EndAndRecord(ctx, q, *entry.UserID, audit.RecordSystem); err != nil {
 		return err
 	}
 	data := map[string]any{

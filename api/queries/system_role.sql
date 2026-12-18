@@ -79,3 +79,25 @@ ON CONFLICT (user_id) DO UPDATE SET role = EXCLUDED.role;
 
 -- name: RemoveSystemRoleGrant :exec
 DELETE FROM system_role_grants WHERE user_id = $1;
+
+-- name: GetActiveSystemElevation :one
+SELECT * FROM system_elevations
+WHERE user_id = $1 AND ends_at > NOW()
+ORDER BY ends_at DESC
+LIMIT 1;
+
+-- name: StartSystemElevation :one
+INSERT INTO system_elevations (user_id, reason, ends_at)
+VALUES (sqlc.arg('user_id'), sqlc.arg('reason'), NOW() + make_interval(secs => sqlc.arg('seconds')::bigint))
+RETURNING *;
+
+-- name: EndSystemElevation :one
+UPDATE system_elevations SET ends_at = NOW()
+WHERE user_id = $1 AND ends_at > NOW()
+RETURNING *;
+
+-- name: AddSystemElevationReach :execrows
+-- Adds nothing for an organization that does not exist.
+INSERT INTO system_elevation_reaches (elevation_id, org_id)
+SELECT sqlc.arg('elevation_id'), id FROM organizations WHERE id = sqlc.arg('org_id')
+ON CONFLICT DO NOTHING;
