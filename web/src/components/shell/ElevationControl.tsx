@@ -59,17 +59,9 @@ export function ElevationRequired({ className }: { className?: string }) {
 	);
 }
 
-function useRefreshElevation() {
-	const queryClient = useQueryClient();
-	// Every cached page may have been answered with or without the elevation, so all of them reload.
-	return async () => {
-		await queryClient.invalidateQueries();
-	};
-}
-
 function ElevatedBadge({ remaining }: { remaining: number }) {
 	const end = useMutation(endSystemElevation);
-	const refresh = useRefreshElevation();
+	const queryClient = useQueryClient();
 	return (
 		<div role="status" className="mr-2 flex items-center gap-1.5">
 			<Badge tone="warn">
@@ -84,7 +76,8 @@ function ElevatedBadge({ remaining }: { remaining: number }) {
 					end.mutateAsync({}).then(
 						async () => {
 							toast("Elevation ended");
-							await refresh();
+							// Every cached page may have been answered with or without the elevation, so all of them reload.
+							await queryClient.invalidateQueries();
 						},
 						(err: unknown) => {
 							toastConnectError(err, "Failed to end the elevation");
@@ -102,7 +95,7 @@ function ElevateButton({ className }: { className: string }) {
 	const [open, setOpen] = useState(false);
 	const [seconds, setSeconds] = useState<string>(DEFAULT_ELEVATION_SECONDS);
 	const start = useMutation(startSystemElevation);
-	const refresh = useRefreshElevation();
+	const queryClient = useQueryClient();
 	const close = () => {
 		setOpen(false);
 	};
@@ -131,7 +124,7 @@ function ElevateButton({ className }: { className: string }) {
 						async () => {
 							close();
 							toast("Elevated");
-							await refresh();
+							await queryClient.invalidateQueries();
 						},
 						(err: unknown) => {
 							toastConnectError(err, "Failed to elevate");

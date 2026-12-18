@@ -127,7 +127,7 @@ func (s *SystemRoleServer) RevokeSystemRole(
 		if err := qtx.RemoveSystemRoleGrant(ctx, user.ID); err != nil {
 			return "", fmt.Errorf("remove system role grant: %w", err)
 		}
-		if err := endElevation(ctx, qtx, user.ID); err != nil {
+		if err := elevation.EndAndRecord(ctx, qtx, user.ID, audit.Record); err != nil {
 			return "", err
 		}
 		return *sources.GrantedRole, nil
@@ -315,15 +315,6 @@ func (s *SystemRoleServer) changeElevation(
 		return recordElevation(lockedCtx, qtx, action, row)
 	})
 	return row, err
-}
-
-// endElevation ends userID's active elevation, when there is one, and records that it ended.
-func endElevation(ctx context.Context, qtx *genDb.Queries, userID uuid.UUID) error {
-	ended, ok, err := elevation.End(ctx, qtx, userID)
-	if err != nil || !ok {
-		return err
-	}
-	return recordElevation(ctx, qtx, audit.SystemElevationEnded, ended)
 }
 
 func recordElevation(ctx context.Context, qtx *genDb.Queries, name string, row genDb.SystemElevation) error {

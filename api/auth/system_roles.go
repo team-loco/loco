@@ -153,7 +153,7 @@ func revokeConfiguredRole(ctx context.Context, q *genDb.Queries, entry genDb.Rem
 	if _, err := ApplySystemRole(ctx, q, *entry.UserID); err != nil {
 		return err
 	}
-	if err := endElevation(ctx, q, *entry.UserID); err != nil {
+	if err := elevation.EndAndRecord(ctx, q, *entry.UserID, audit.RecordSystem); err != nil {
 		return err
 	}
 	data := map[string]any{
@@ -173,22 +173,6 @@ func revokeConfiguredRole(ctx context.Context, q *genDb.Queries, entry genDb.Rem
 		return fmt.Errorf("record system role revoked for user %s: %w", *entry.UserID, err)
 	}
 	slog.InfoContext(ctx, "revoked system role removed from configuration", "userId", *entry.UserID, "role", entry.Role)
-	return nil
-}
-
-// endElevation ends userID's active elevation, when there is one, and records that Loco ended it.
-func endElevation(ctx context.Context, q *genDb.Queries, userID uuid.UUID) error {
-	ended, ok, err := elevation.End(ctx, q, userID)
-	if err != nil || !ok {
-		return err
-	}
-	action, err := elevation.Action(ctx, q, audit.SystemElevationEnded, ended)
-	if err != nil {
-		return err
-	}
-	if err := audit.RecordSystem(ctx, q, action); err != nil {
-		return fmt.Errorf("record the elevation ended for user %s: %w", userID, err)
-	}
 	return nil
 }
 

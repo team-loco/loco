@@ -74,20 +74,33 @@ func (a *Authorizer) SystemReach(
 	return reached, err
 }
 
-// checkOne is Check for one required scope. It reports whether a system scope reached an
-// organization, which it then records.
+// checkOne is Check for one required scope. When a system scope reaches an organization, it
+// records the reach and reports true; an entity grant or an installation entity reaches nothing.
 func (a *Authorizer) checkOne(
 	ctx context.Context,
 	granted []queries.EntityScope,
 	required queries.EntityScope,
 	parents map[queries.Entity][]queries.EntityScope,
 ) (bool, error) {
-	reached, err := a.reach(ctx, granted, required, parents)
-	if denied(err) {
-		return false, &DeniedError{Required: required, err: err}
-	}
-	if err != nil || reached == uuid.Nil {
+	system := slices.ContainsFunc(granted, func(scope queries.EntityScope) bool {
+		return scope.EntityType == queries.EntityTypeSystem && coversSystem(scope.Scope, required.Scope)
+	})
+	covered, owners, err := a.entityCovers(ctx, granted, required, parents)
+	switch {
+	case errors.Is(err, ErrEntityNotFound):
+		return false, refusal(required, missingEntity(ctx, system))
+	case err != nil:
 		return false, err
+	case covered || (system && installationEntity(required)):
+		return false, nil
+	case !system:
+		return false, refusal(required, ErrInsufficientPermissions)
+	case !reqctx.Elevated(ctx):
+		return false, refusal(required, ErrElevationRequired)
+	}
+	reached := required.EntityID
+	if required.EntityType != queries.EntityTypeOrganization {
+		reached = owners[0].EntityID
 	}
 	reqctx.MarkOperatorAuthority(ctx)
 	if err := reqctx.ReachOrg(ctx, reached); err != nil {
@@ -131,39 +144,6 @@ func (a *Authorizer) Intersect(ctx context.Context, left, right []queries.Entity
 		}
 	}
 	return common, nil
-}
-
-// reach is Check for one required scope without recording. It returns the organization a system
-// scope reached, or uuid.Nil when an entity grant covers required or required is the installation's.
-func (a *Authorizer) reach(
-	ctx context.Context,
-	granted []queries.EntityScope,
-	required queries.EntityScope,
-	parents map[queries.Entity][]queries.EntityScope,
-) (uuid.UUID, error) {
-	system := slices.ContainsFunc(granted, func(scope queries.EntityScope) bool {
-		return scope.EntityType == queries.EntityTypeSystem && coversSystem(scope.Scope, required.Scope)
-	})
-	covered, owners, err := a.entityCovers(ctx, granted, required, parents)
-	if errors.Is(err, ErrEntityNotFound) {
-		return uuid.Nil, missingEntity(ctx, system)
-	}
-	if err != nil || covered {
-		return uuid.Nil, err
-	}
-	if !system {
-		return uuid.Nil, ErrInsufficientPermissions
-	}
-	if installationEntity(required) {
-		return uuid.Nil, nil
-	}
-	if !reqctx.Elevated(ctx) {
-		return uuid.Nil, ErrElevationRequired
-	}
-	if required.EntityType == queries.EntityTypeOrganization {
-		return required.EntityID, nil
-	}
-	return owners[0].EntityID, nil
 }
 
 // contains reports whether grant covers required, as when bounding one grant by another. A system
@@ -215,6 +195,14 @@ func (a *Authorizer) entityCovers(
 		}
 	}
 	return false, owners, nil
+}
+
+// refusal is err as the denial of required, or nil when err is nil.
+func refusal(required queries.EntityScope, err error) error {
+	if err == nil {
+		return nil
+	}
+	return &DeniedError{Required: required, err: err}
 }
 
 // missingEntity answers a check of an entity that does not exist. An elevated system role passes,

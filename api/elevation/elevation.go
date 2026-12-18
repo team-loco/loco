@@ -52,6 +52,28 @@ func End(ctx context.Context, q genDb.Querier, userID uuid.UUID) (genDb.SystemEl
 	return ended, true, nil
 }
 
+// EndAndRecord ends userID's active elevation, when there is one, and records that it ended with
+// record, such as audit.Record or audit.RecordSystem.
+func EndAndRecord(
+	ctx context.Context,
+	q genDb.Querier,
+	userID uuid.UUID,
+	record func(context.Context, genDb.Querier, audit.Action) error,
+) error {
+	ended, ok, err := End(ctx, q, userID)
+	if err != nil || !ok {
+		return err
+	}
+	action, err := Action(ctx, q, audit.SystemElevationEnded, ended)
+	if err != nil {
+		return err
+	}
+	if err := record(ctx, q, action); err != nil {
+		return fmt.Errorf("record the elevation ended for user %s: %w", userID, err)
+	}
+	return nil
+}
+
 // Action is the audit record named name of row, such as audit.SystemElevationEnded.
 func Action(ctx context.Context, q genDb.Querier, name string, row genDb.SystemElevation) (audit.Action, error) {
 	user, err := audit.UserTarget(ctx, q, row.UserID)
