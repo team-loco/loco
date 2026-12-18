@@ -19,9 +19,6 @@ func TestEnvironmentCopyCarriesSettingsAndSecretsToTheFirstDeploy(t *testing.T) 
 	dir := t.TempDir()
 	service := platform.ImageService(p.PublicImage)
 	service.Env = map[string]string{secretKey: "${{ secrets." + secretKey + " }}"}
-	service.Environments = map[string]locofile.Override{platform.Production: {
-		Regions: map[string]locofile.Region{p.Region: {CPU: "500m", Memory: "512Mi"}},
-	}}
 	file := locofile.File{Partial: app, Services: map[string]locofile.Service{app: service}}
 	platform.WriteLocoFile(t, dir, file)
 	w.MustLoco(t, dir, "secret", "set", "--env", platform.Production, secretKey+"="+secretValue)
