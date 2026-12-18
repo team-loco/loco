@@ -27,7 +27,7 @@ CREATE INDEX preview_environments_workspace_idx ON preview_environments (workspa
 
 CREATE INDEX preview_environments_base_idx ON preview_environments (base_environment_id);
 
-CREATE INDEX preview_environments_expires_at_idx ON preview_environments (expires_at);
+CREATE INDEX preview_environments_expires_at_idx ON preview_environments (expires_at, environment_id);
 
 -- The unfinished builds an environment's deploys started, which its teardown cancels.
 CREATE INDEX builds_origin_environment_active_idx ON builds (origin_environment_id)
