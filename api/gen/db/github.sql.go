@@ -35,6 +35,29 @@ func (q *Queries) BumpResourceEnvironmentRevisionIf(ctx context.Context, arg Bum
 	return revision, err
 }
 
+const copyGitHubSources = `-- name: CopyGitHubSources :exec
+INSERT INTO github_sources (resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path,
+                            auto_deploy)
+SELECT g.resource_id, $1, g.installation_id, g.repository, g.branch, g.folder,
+       g.dockerfile_path, g.auto_deploy
+FROM github_sources g
+WHERE g.environment_id = $2
+  AND g.resource_id = ANY($3::uuid[])
+ON CONFLICT (resource_id, environment_id) DO NOTHING
+`
+
+type CopyGitHubSourcesParams struct {
+	TargetEnvironmentID uuid.UUID   `json:"targetEnvironmentId"`
+	SourceEnvironmentID uuid.UUID   `json:"sourceEnvironmentId"`
+	ResourceIds         []uuid.UUID `json:"resourceIds"`
+}
+
+// Copies the source environment's GitHub sources of the resources into the target as they are.
+func (q *Queries) CopyGitHubSources(ctx context.Context, arg CopyGitHubSourcesParams) error {
+	_, err := q.db.Exec(ctx, copyGitHubSources, arg.TargetEnvironmentID, arg.SourceEnvironmentID, arg.ResourceIds)
+	return err
+}
+
 const deleteGitHubDeliveriesBefore = `-- name: DeleteGitHubDeliveriesBefore :execrows
 DELETE FROM github_deliveries
 WHERE created_at < $1

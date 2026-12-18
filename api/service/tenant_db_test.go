@@ -102,7 +102,7 @@ func (tn tenant) defaultEnvironment(t *testing.T, workspaceID uuid.UUID) uuid.UU
 
 func (tn tenant) environment(t *testing.T, workspaceID uuid.UUID, name string) uuid.UUID {
 	t.Helper()
-	server := NewEnvironmentServer(tn.pool, tn.queries, limits.Defaults(), nil)
+	server := NewEnvironmentServer(tn.pool, tn.queries, testKeys("k1"), limits.Defaults(), nil)
 	created, err := server.CreateEnvironment(
 		tn.owner(t),
 		&environmentv1.CreateEnvironmentRequest{WorkspaceId: workspaceID.String(), Name: name},

@@ -11,6 +11,97 @@ import (
 	"github.com/google/uuid"
 )
 
+const copyEnvironmentResourceEnvironments = `-- name: CopyEnvironmentResourceEnvironments :many
+INSERT INTO resource_environments (resource_id, environment_id, workspace_id, spec, spec_version, restart_policy,
+                                   max_restarts, deploy_timeout_seconds, job_paused_audit_id)
+SELECT re.resource_id, $1, re.workspace_id, re.spec, re.spec_version,
+       re.restart_policy, re.max_restarts, re.deploy_timeout_seconds,
+       CASE WHEN (re.spec -> 'paused') = 'true' THEN $2::uuid END
+FROM resource_environments re
+JOIN resources r ON r.id = re.resource_id
+WHERE re.environment_id = $3
+  AND r.type IN ('service', 'job')
+ORDER BY re.resource_id
+ON CONFLICT (resource_id, environment_id) DO NOTHING
+RETURNING resource_id
+`
+
+type CopyEnvironmentResourceEnvironmentsParams struct {
+	TargetEnvironmentID uuid.UUID `json:"targetEnvironmentId"`
+	AuditID             uuid.UUID `json:"auditId"`
+	SourceEnvironmentID uuid.UUID `json:"sourceEnvironmentId"`
+}
+
+// Copies the settings of every service and job in the source environment into the target where
+// they have none. A paused job's pause is recorded by audit_id.
+func (q *Queries) CopyEnvironmentResourceEnvironments(ctx context.Context, arg CopyEnvironmentResourceEnvironmentsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, copyEnvironmentResourceEnvironments, arg.TargetEnvironmentID, arg.AuditID, arg.SourceEnvironmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var resource_id uuid.UUID
+		if err := rows.Scan(&resource_id); err != nil {
+			return nil, err
+		}
+		items = append(items, resource_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const copyResourceEnvironment = `-- name: CopyResourceEnvironment :many
+INSERT INTO resource_environments (resource_id, environment_id, workspace_id, spec, spec_version, restart_policy,
+                                   max_restarts, deploy_timeout_seconds, job_paused_audit_id)
+SELECT re.resource_id, $1, re.workspace_id, re.spec, re.spec_version,
+       re.restart_policy, re.max_restarts, re.deploy_timeout_seconds,
+       CASE WHEN (re.spec -> 'paused') = 'true' THEN $2::uuid END
+FROM resource_environments re
+JOIN resources r ON r.id = re.resource_id
+WHERE re.environment_id = $3
+  AND re.resource_id = $4
+  AND r.type IN ('service', 'job')
+ON CONFLICT (resource_id, environment_id) DO NOTHING
+RETURNING resource_id
+`
+
+type CopyResourceEnvironmentParams struct {
+	TargetEnvironmentID uuid.UUID `json:"targetEnvironmentId"`
+	AuditID             uuid.UUID `json:"auditId"`
+	SourceEnvironmentID uuid.UUID `json:"sourceEnvironmentId"`
+	ResourceID          uuid.UUID `json:"resourceId"`
+}
+
+// Copies one service's or job's settings as CopyEnvironmentResourceEnvironments copies each.
+func (q *Queries) CopyResourceEnvironment(ctx context.Context, arg CopyResourceEnvironmentParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, copyResourceEnvironment,
+		arg.TargetEnvironmentID,
+		arg.AuditID,
+		arg.SourceEnvironmentID,
+		arg.ResourceID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var resource_id uuid.UUID
+		if err := rows.Scan(&resource_id); err != nil {
+			return nil, err
+		}
+		items = append(items, resource_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteResourceEnvironment = `-- name: DeleteResourceEnvironment :execrows
 DELETE FROM resource_environments
 WHERE resource_id = $1 AND environment_id = $2

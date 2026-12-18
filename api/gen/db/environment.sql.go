@@ -67,12 +67,14 @@ func (q *Queries) CountDeployedResourcesByEnvironment(ctx context.Context, envir
 }
 
 const createEnvironment = `-- name: CreateEnvironment :one
-INSERT INTO environments (workspace_id, slug, name, description, created_by)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO environments (id, workspace_id, slug, name, description, created_by)
+VALUES ($1, $2, $3, $4, $5,
+        $6)
 RETURNING id, workspace_id, slug, name, description, created_by, revision, created_at, updated_at, kind
 `
 
 type CreateEnvironmentParams struct {
+	ID          uuid.UUID `json:"id"`
 	WorkspaceID uuid.UUID `json:"workspaceId"`
 	Slug        string    `json:"slug"`
 	Name        string    `json:"name"`
@@ -82,6 +84,7 @@ type CreateEnvironmentParams struct {
 
 func (q *Queries) CreateEnvironment(ctx context.Context, arg CreateEnvironmentParams) (Environment, error) {
 	row := q.db.QueryRow(ctx, createEnvironment,
+		arg.ID,
 		arg.WorkspaceID,
 		arg.Slug,
 		arg.Name,

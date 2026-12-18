@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/environment/v1/environment.proto.
  */
 export const file_loco_environment_v1_environment: GenFile = /*@__PURE__*/
-  fileDesc("CiVsb2NvL2Vudmlyb25tZW50L3YxL2Vudmlyb25tZW50LnByb3RvEhNsb2NvLmVudmlyb25tZW50LnYxIuMCCgtFbnZpcm9ubWVudBIKCgJpZBgBIAEoCRIUCgx3b3Jrc3BhY2VfaWQYAiABKAkSDAoEc2x1ZxgDIAEoCRIYCgtkZXNjcmlwdGlvbhgEIAEoCUgAiAEBEhIKCmNyZWF0ZWRfYnkYBiABKAkSLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIcmV2aXNpb24YCSABKAMSDAoEbmFtZRgKIAEoCRIRCglkZWxldGFibGUYCyABKAgSHwoXZGVwbG95ZWRfcmVzb3VyY2VfY291bnQYDCABKAMSMgoEa2luZBgNIAEoDjIkLmxvY28uZW52aXJvbm1lbnQudjEuRW52aXJvbm1lbnRLaW5kQg4KDF9kZXNjcmlwdGlvbiKYAQoYQ3JlYXRlRW52aXJvbm1lbnRSZXF1ZXN0Eh4KDHdvcmtzcGFjZV9pZBgBIAEoCUIIukgFcgOwAQESDAoEbmFtZRgCIAEoCRIiCgtkZXNjcmlwdGlvbhgDIAEoCUIIukgFcgMYgAJIAIgBARIRCgRzbHVnGAUgASgJSAGIAQFCDgoMX2Rlc2NyaXB0aW9uQgcKBV9zbHVnIjMKGUNyZWF0ZUVudmlyb25tZW50UmVzcG9uc2USFgoOZW52aXJvbm1lbnRfaWQYASABKAkiOQoVR2V0RW52aXJvbm1lbnRSZXF1ZXN0EiAKDmVudmlyb25tZW50X2lkGAEgASgJQgi6SAVyA7ABASJPChZHZXRFbnZpcm9ubWVudFJlc3BvbnNlEjUKC2Vudmlyb25tZW50GAEgASgLMiAubG9jby5lbnZpcm9ubWVudC52MS5FbnZpcm9ubWVudCJTChdMaXN0RW52aXJvbm1lbnRzUmVxdWVzdBIeCgx3b3Jrc3BhY2VfaWQYASABKAlCCLpIBXIDsAEBEhgKEGluY2x1ZGVfcHJldmlld3MYAiABKAgiUgoYTGlzdEVudmlyb25tZW50c1Jlc3BvbnNlEjYKDGVudmlyb25tZW50cxgBIAMoCzIgLmxvY28uZW52aXJvbm1lbnQudjEuRW52aXJvbm1lbnQijAEKGFVwZGF0ZUVudmlyb25tZW50UmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgBIAEoCUIIukgFcgOwAQESEQoEbmFtZRgCIAEoCUgAiAEBEiIKC2Rlc2NyaXB0aW9uGAMgASgJQgi6SAVyAxiAAkgBiAEBQgcKBV9uYW1lQg4KDF9kZXNjcmlwdGlvbiIzChlVcGRhdGVFbnZpcm9ubWVudFJlc3BvbnNlEhYKDmVudmlyb25tZW50X2lkGAEgASgJIjwKGERlbGV0ZUVudmlyb25tZW50UmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgBIAEoCUIIukgFcgOwAQEiGwoZRGVsZXRlRW52aXJvbm1lbnRSZXNwb25zZSpwCg9FbnZpcm9ubWVudEtpbmQSIAocRU5WSVJPTk1FTlRfS0lORF9VTlNQRUNJRklFRBAAEh0KGUVOVklST05NRU5UX0tJTkRfU1RBTkRBUkQQARIcChhFTlZJUk9OTUVOVF9LSU5EX1BSRVZJRVcQAjLMBAoSRW52aXJvbm1lbnRTZXJ2aWNlEnIKEUNyZWF0ZUVudmlyb25tZW50Ei0ubG9jby5lbnZpcm9ubWVudC52MS5DcmVhdGVFbnZpcm9ubWVudFJlcXVlc3QaLi5sb2NvLmVudmlyb25tZW50LnYxLkNyZWF0ZUVudmlyb25tZW50UmVzcG9uc2USaQoOR2V0RW52aXJvbm1lbnQSKi5sb2NvLmVudmlyb25tZW50LnYxLkdldEVudmlyb25tZW50UmVxdWVzdBorLmxvY28uZW52aXJvbm1lbnQudjEuR2V0RW52aXJvbm1lbnRSZXNwb25zZRJvChBMaXN0RW52aXJvbm1lbnRzEiwubG9jby5lbnZpcm9ubWVudC52MS5MaXN0RW52aXJvbm1lbnRzUmVxdWVzdBotLmxvY28uZW52aXJvbm1lbnQudjEuTGlzdEVudmlyb25tZW50c1Jlc3BvbnNlEnIKEVVwZGF0ZUVudmlyb25tZW50Ei0ubG9jby5lbnZpcm9ubWVudC52MS5VcGRhdGVFbnZpcm9ubWVudFJlcXVlc3QaLi5sb2NvLmVudmlyb25tZW50LnYxLlVwZGF0ZUVudmlyb25tZW50UmVzcG9uc2UScgoRRGVsZXRlRW52aXJvbm1lbnQSLS5sb2NvLmVudmlyb25tZW50LnYxLkRlbGV0ZUVudmlyb25tZW50UmVxdWVzdBouLmxvY28uZW52aXJvbm1lbnQudjEuRGVsZXRlRW52aXJvbm1lbnRSZXNwb25zZUJEWkJnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2Vudmlyb25tZW50L3YxO2Vudmlyb25tZW50djFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp]);
+  fileDesc("CiVsb2NvL2Vudmlyb25tZW50L3YxL2Vudmlyb25tZW50LnByb3RvEhNsb2NvLmVudmlyb25tZW50LnYxIuMCCgtFbnZpcm9ubWVudBIKCgJpZBgBIAEoCRIUCgx3b3Jrc3BhY2VfaWQYAiABKAkSDAoEc2x1ZxgDIAEoCRIYCgtkZXNjcmlwdGlvbhgEIAEoCUgAiAEBEhIKCmNyZWF0ZWRfYnkYBiABKAkSLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIcmV2aXNpb24YCSABKAMSDAoEbmFtZRgKIAEoCRIRCglkZWxldGFibGUYCyABKAgSHwoXZGVwbG95ZWRfcmVzb3VyY2VfY291bnQYDCABKAMSMgoEa2luZBgNIAEoDjIkLmxvY28uZW52aXJvbm1lbnQudjEuRW52aXJvbm1lbnRLaW5kQg4KDF9kZXNjcmlwdGlvbiLgAQoYQ3JlYXRlRW52aXJvbm1lbnRSZXF1ZXN0Eh4KDHdvcmtzcGFjZV9pZBgBIAEoCUIIukgFcgOwAQESDAoEbmFtZRgCIAEoCRIiCgtkZXNjcmlwdGlvbhgDIAEoCUIIukgFcgMYgAJIAIgBARIRCgRzbHVnGAUgASgJSAGIAQESLAoVc291cmNlX2Vudmlyb25tZW50X2lkGAYgASgJQgi6SAVyA7ABAUgCiAEBQg4KDF9kZXNjcmlwdGlvbkIHCgVfc2x1Z0IYChZfc291cmNlX2Vudmlyb25tZW50X2lkIjMKGUNyZWF0ZUVudmlyb25tZW50UmVzcG9uc2USFgoOZW52aXJvbm1lbnRfaWQYASABKAkiOQoVR2V0RW52aXJvbm1lbnRSZXF1ZXN0EiAKDmVudmlyb25tZW50X2lkGAEgASgJQgi6SAVyA7ABASJPChZHZXRFbnZpcm9ubWVudFJlc3BvbnNlEjUKC2Vudmlyb25tZW50GAEgASgLMiAubG9jby5lbnZpcm9ubWVudC52MS5FbnZpcm9ubWVudCJTChdMaXN0RW52aXJvbm1lbnRzUmVxdWVzdBIeCgx3b3Jrc3BhY2VfaWQYASABKAlCCLpIBXIDsAEBEhgKEGluY2x1ZGVfcHJldmlld3MYAiABKAgiUgoYTGlzdEVudmlyb25tZW50c1Jlc3BvbnNlEjYKDGVudmlyb25tZW50cxgBIAMoCzIgLmxvY28uZW52aXJvbm1lbnQudjEuRW52aXJvbm1lbnQijAEKGFVwZGF0ZUVudmlyb25tZW50UmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgBIAEoCUIIukgFcgOwAQESEQoEbmFtZRgCIAEoCUgAiAEBEiIKC2Rlc2NyaXB0aW9uGAMgASgJQgi6SAVyAxiAAkgBiAEBQgcKBV9uYW1lQg4KDF9kZXNjcmlwdGlvbiIzChlVcGRhdGVFbnZpcm9ubWVudFJlc3BvbnNlEhYKDmVudmlyb25tZW50X2lkGAEgASgJIjwKGERlbGV0ZUVudmlyb25tZW50UmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgBIAEoCUIIukgFcgOwAQEiGwoZRGVsZXRlRW52aXJvbm1lbnRSZXNwb25zZSJ+ChJBZGRSZXNvdXJjZVJlcXVlc3QSIAoOZW52aXJvbm1lbnRfaWQYASABKAlCCLpIBXIDsAEBEh0KC3Jlc291cmNlX2lkGAIgASgJQgi6SAVyA7ABARInChVzb3VyY2VfZW52aXJvbm1lbnRfaWQYAyABKAlCCLpIBXIDsAEBIhUKE0FkZFJlc291cmNlUmVzcG9uc2UqcAoPRW52aXJvbm1lbnRLaW5kEiAKHEVOVklST05NRU5UX0tJTkRfVU5TUEVDSUZJRUQQABIdChlFTlZJUk9OTUVOVF9LSU5EX1NUQU5EQVJEEAESHAoYRU5WSVJPTk1FTlRfS0lORF9QUkVWSUVXEAIyrgUKEkVudmlyb25tZW50U2VydmljZRJyChFDcmVhdGVFbnZpcm9ubWVudBItLmxvY28uZW52aXJvbm1lbnQudjEuQ3JlYXRlRW52aXJvbm1lbnRSZXF1ZXN0Gi4ubG9jby5lbnZpcm9ubWVudC52MS5DcmVhdGVFbnZpcm9ubWVudFJlc3BvbnNlEmkKDkdldEVudmlyb25tZW50EioubG9jby5lbnZpcm9ubWVudC52MS5HZXRFbnZpcm9ubWVudFJlcXVlc3QaKy5sb2NvLmVudmlyb25tZW50LnYxLkdldEVudmlyb25tZW50UmVzcG9uc2USbwoQTGlzdEVudmlyb25tZW50cxIsLmxvY28uZW52aXJvbm1lbnQudjEuTGlzdEVudmlyb25tZW50c1JlcXVlc3QaLS5sb2NvLmVudmlyb25tZW50LnYxLkxpc3RFbnZpcm9ubWVudHNSZXNwb25zZRJyChFVcGRhdGVFbnZpcm9ubWVudBItLmxvY28uZW52aXJvbm1lbnQudjEuVXBkYXRlRW52aXJvbm1lbnRSZXF1ZXN0Gi4ubG9jby5lbnZpcm9ubWVudC52MS5VcGRhdGVFbnZpcm9ubWVudFJlc3BvbnNlEnIKEURlbGV0ZUVudmlyb25tZW50Ei0ubG9jby5lbnZpcm9ubWVudC52MS5EZWxldGVFbnZpcm9ubWVudFJlcXVlc3QaLi5sb2NvLmVudmlyb25tZW50LnYxLkRlbGV0ZUVudmlyb25tZW50UmVzcG9uc2USYAoLQWRkUmVzb3VyY2USJy5sb2NvLmVudmlyb25tZW50LnYxLkFkZFJlc291cmNlUmVxdWVzdBooLmxvY28uZW52aXJvbm1lbnQudjEuQWRkUmVzb3VyY2VSZXNwb25zZUJEWkJnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2Vudmlyb25tZW50L3YxO2Vudmlyb25tZW50djFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp]);
 
 /**
  * Environment represents an isolation boundary within a workspace.
@@ -207,6 +207,15 @@ export type CreateEnvironmentRequest = Message<"loco.environment.v1.CreateEnviro
    * @generated from field: optional string slug = 5;
    */
   slug?: string | undefined;
+
+  /**
+   * An environment of the workspace to copy from: every service and job with settings there gets
+   * them in the new environment, as AddResource copies them, in the same transaction. Buckets are
+   * not copied.
+   *
+   * @generated from field: optional string source_environment_id = 6;
+   */
+  sourceEnvironmentId?: string | undefined;
 };
 
 /**
@@ -238,6 +247,15 @@ export type CreateEnvironmentRequestJson = {
    * @generated from field: optional string slug = 5;
    */
   slug?: string;
+
+  /**
+   * An environment of the workspace to copy from: every service and job with settings there gets
+   * them in the new environment, as AddResource copies them, in the same transaction. Buckets are
+   * not copied.
+   *
+   * @generated from field: optional string source_environment_id = 6;
+   */
+  sourceEnvironmentId?: string;
 };
 
 /**
@@ -557,6 +575,80 @@ export const DeleteEnvironmentResponseSchema: GenMessage<DeleteEnvironmentRespon
   messageDesc(file_loco_environment_v1_environment, 10);
 
 /**
+ * AddResourceRequest names the resource, the environment to add it to and the one to copy from.
+ *
+ * @generated from message loco.environment.v1.AddResourceRequest
+ */
+export type AddResourceRequest = Message<"loco.environment.v1.AddResourceRequest"> & {
+  /**
+   * @generated from field: string environment_id = 1;
+   */
+  environmentId: string;
+
+  /**
+   * @generated from field: string resource_id = 2;
+   */
+  resourceId: string;
+
+  /**
+   * @generated from field: string source_environment_id = 3;
+   */
+  sourceEnvironmentId: string;
+};
+
+/**
+ * AddResourceRequest names the resource, the environment to add it to and the one to copy from.
+ *
+ * @generated from message loco.environment.v1.AddResourceRequest
+ */
+export type AddResourceRequestJson = {
+  /**
+   * @generated from field: string environment_id = 1;
+   */
+  environmentId?: string;
+
+  /**
+   * @generated from field: string resource_id = 2;
+   */
+  resourceId?: string;
+
+  /**
+   * @generated from field: string source_environment_id = 3;
+   */
+  sourceEnvironmentId?: string;
+};
+
+/**
+ * Describes the message loco.environment.v1.AddResourceRequest.
+ * Use `create(AddResourceRequestSchema)` to create a new message.
+ */
+export const AddResourceRequestSchema: GenMessage<AddResourceRequest, {jsonType: AddResourceRequestJson}> = /*@__PURE__*/
+  messageDesc(file_loco_environment_v1_environment, 11);
+
+/**
+ * AddResourceResponse is the response after adding a resource to an environment.
+ *
+ * @generated from message loco.environment.v1.AddResourceResponse
+ */
+export type AddResourceResponse = Message<"loco.environment.v1.AddResourceResponse"> & {
+};
+
+/**
+ * AddResourceResponse is the response after adding a resource to an environment.
+ *
+ * @generated from message loco.environment.v1.AddResourceResponse
+ */
+export type AddResourceResponseJson = {
+};
+
+/**
+ * Describes the message loco.environment.v1.AddResourceResponse.
+ * Use `create(AddResourceResponseSchema)` to create a new message.
+ */
+export const AddResourceResponseSchema: GenMessage<AddResourceResponse, {jsonType: AddResourceResponseJson}> = /*@__PURE__*/
+  messageDesc(file_loco_environment_v1_environment, 12);
+
+/**
  * EnvironmentKind tells environments people create from previews Loco creates and deletes itself.
  *
  * @generated from enum loco.environment.v1.EnvironmentKind
@@ -652,6 +744,20 @@ export const EnvironmentService: GenService<{
     methodKind: "unary";
     input: typeof DeleteEnvironmentRequestSchema;
     output: typeof DeleteEnvironmentResponseSchema;
+  },
+  /**
+   * AddResource gives a service or job settings in an environment it has none in, copied from
+   * another environment of its workspace: its regions, sizing, routing, health check, failure
+   * policy, job schedule and GitHub source, and the secrets its latest deployment there reads that
+   * the environment lacks. It deploys nothing and copies no domain. It needs write on the resource
+   * and on the workspace.
+   *
+   * @generated from rpc loco.environment.v1.EnvironmentService.AddResource
+   */
+  addResource: {
+    methodKind: "unary";
+    input: typeof AddResourceRequestSchema;
+    output: typeof AddResourceResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_loco_environment_v1_environment, 0);

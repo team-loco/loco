@@ -164,6 +164,41 @@ func (q *Queries) GetEnvironmentTarget(ctx context.Context, arg GetEnvironmentTa
 	return i, err
 }
 
+const getResourceSecretEnv = `-- name: GetResourceSecretEnv :many
+SELECT dd.secret_env FROM deployments dd
+WHERE dd.resource_id = $1 AND dd.environment_id = $2
+  AND dd.canceled_by_audit_id IS NULL AND dd.status <> 'canceled'
+ORDER BY dd.created_at DESC, dd.id DESC
+LIMIT 1
+`
+
+type GetResourceSecretEnvParams struct {
+	ResourceID    uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+}
+
+// The secret variables of the resource's latest deployment in the environment that was not
+// canceled, as ListEnvironmentSecretEnvs reads each one.
+func (q *Queries) GetResourceSecretEnv(ctx context.Context, arg GetResourceSecretEnvParams) ([]map[string]string, error) {
+	rows, err := q.db.Query(ctx, getResourceSecretEnv, arg.ResourceID, arg.EnvironmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []map[string]string
+	for rows.Next() {
+		var secret_env map[string]string
+		if err := rows.Scan(&secret_env); err != nil {
+			return nil, err
+		}
+		items = append(items, secret_env)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertEnvironmentKey = `-- name: InsertEnvironmentKey :one
 INSERT INTO environment_keys (environment_id, provider, kek_id, wrapped_dek, format_version)
 VALUES ($1, $2, $3, $4, $5)
@@ -268,6 +303,45 @@ func (q *Queries) ListEnvironmentSecretCiphertexts(ctx context.Context, environm
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEnvironmentSecretEnvs = `-- name: ListEnvironmentSecretEnvs :many
+SELECT d.secret_env
+FROM resource_environments re
+JOIN resources r ON r.id = re.resource_id
+JOIN LATERAL (
+    SELECT dd.secret_env FROM deployments dd
+    WHERE dd.resource_id = re.resource_id AND dd.environment_id = re.environment_id
+      AND dd.canceled_by_audit_id IS NULL AND dd.status <> 'canceled'
+    ORDER BY dd.created_at DESC, dd.id DESC
+    LIMIT 1
+) d ON true
+WHERE re.environment_id = $1
+  AND r.type IN ('service', 'job')
+  AND d.secret_env <> '{}'::jsonb
+`
+
+// The secret variables of the latest deployment that was not canceled of each service and job
+// with settings in the environment. An explicit cancel is checked first: it makes the status
+// canceled, without the view computing it.
+func (q *Queries) ListEnvironmentSecretEnvs(ctx context.Context, environmentID uuid.UUID) ([]map[string]string, error) {
+	rows, err := q.db.Query(ctx, listEnvironmentSecretEnvs, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []map[string]string
+	for rows.Next() {
+		var secret_env map[string]string
+		if err := rows.Scan(&secret_env); err != nil {
+			return nil, err
+		}
+		items = append(items, secret_env)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -613,6 +687,42 @@ SELECT set_config('lock_timeout', $1::text, true)
 func (q *Queries) SetLockTimeout(ctx context.Context, timeout string) error {
 	_, err := q.db.Exec(ctx, setLockTimeout, timeout)
 	return err
+}
+
+const shareEnvironmentKeys = `-- name: ShareEnvironmentKeys :many
+SELECT environment_id, provider, kek_id, wrapped_dek, format_version, created_at, rewrapped_at FROM environment_keys
+WHERE environment_id = ANY($1::uuid[])
+ORDER BY environment_id
+FOR SHARE
+`
+
+// Holds the environments' keys against a rewrap, in environment order.
+func (q *Queries) ShareEnvironmentKeys(ctx context.Context, environmentIds []uuid.UUID) ([]EnvironmentKey, error) {
+	rows, err := q.db.Query(ctx, shareEnvironmentKeys, environmentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EnvironmentKey
+	for rows.Next() {
+		var i EnvironmentKey
+		if err := rows.Scan(
+			&i.EnvironmentID,
+			&i.Provider,
+			&i.KekID,
+			&i.WrappedDek,
+			&i.FormatVersion,
+			&i.CreatedAt,
+			&i.RewrappedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const upsertBucketSecret = `-- name: UpsertBucketSecret :execrows

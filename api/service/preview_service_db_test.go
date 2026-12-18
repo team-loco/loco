@@ -160,7 +160,7 @@ func TestCreatePreviewRefusesABadBaseAMissingSecretAndPreviewsPastTheLimit(t *te
 func TestCreateEnvironmentRefusesThePreviewSlugs(t *testing.T) {
 	t.Parallel()
 	f := newSecretFixture(t)
-	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
+	server := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil)
 	for _, slug := range []string{"preview", "pr-3", "ref-0a1b2c"} {
 		_, err := server.CreateEnvironment(f.owner, &environmentv1.CreateEnvironmentRequest{
 			WorkspaceId: f.workspaceID.String(), Name: "Reserved " + slug, Slug: &slug,
@@ -259,7 +259,7 @@ SELECT workspace_id, $2, $2, created_by FROM environments WHERE id = $1`, f.envi
 func TestEnvironmentsCannotTakeAPreviewsName(t *testing.T) {
 	t.Parallel()
 	f := newSecretFixture(t)
-	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
+	server := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil)
 	previews, _ := f.previewServer(t, 5)
 	reserved := refPreviewSlug("main")
 	for _, name := range []string{locofile.PreviewEnvironment, "PR-3", reserved} {

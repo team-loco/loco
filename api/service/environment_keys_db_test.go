@@ -17,7 +17,7 @@ func createKeyedEnvironment(
 	t *testing.T, f *secretFixture, workspaceID, name string, slug *string,
 ) (genDb.Environment, error) {
 	t.Helper()
-	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
+	server := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil)
 	created, err := server.CreateEnvironment(f.owner, &environmentv1.CreateEnvironmentRequest{
 		WorkspaceId: workspaceID, Name: name, Slug: slug,
 	})
@@ -85,7 +85,7 @@ func TestEnvironmentNamesAndSlugsAreUniquePerWorkspace(t *testing.T) {
 	_, err = createKeyedEnvironment(t, f, workspaceID, "Other", new("staging"))
 	wantMessage(t, err, connect.CodeAlreadyExists, ErrEnvironmentSlugNotUnique.Error()+": staging")
 
-	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
+	server := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil)
 	update := func(name string) error {
 		_, updateErr := server.UpdateEnvironment(f.owner, &environmentv1.UpdateEnvironmentRequest{
 			EnvironmentId: staging.ID.String(), Name: new(name),

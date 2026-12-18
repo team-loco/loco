@@ -134,6 +134,7 @@ func createWorkspaceInTx(
 	}
 
 	if _, err := qtx.CreateEnvironment(ctx, genDb.CreateEnvironmentParams{
+		ID:          uuid.Must(uuid.NewV7()),
 		WorkspaceID: wsID,
 		Slug:        defaultEnvironmentName,
 		Name:        defaultEnvironmentName,

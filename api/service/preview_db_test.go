@@ -82,7 +82,7 @@ func TestDeletingAPreviewTearsDownItsDeploymentsAndLeavesItsBase(t *testing.T) {
 		t.Fatal("the preview deployment placed nothing")
 	}
 
-	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
+	server := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil)
 	if _, err := server.DeleteEnvironment(f.tenant.owner(t), &environmentv1.DeleteEnvironmentRequest{
 		EnvironmentId: preview.String(),
 	}); err != nil {
@@ -209,7 +209,7 @@ func TestPreviewsAreListedOnRequestAndTakeNoEnvironmentSlot(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	workspaceID := f.workspaceID(t)
-	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
+	server := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil)
 	ctx := f.tenant.owner(t)
 	// The default environment takes one slot; this fills the rest.
 	for range limits.EnvironmentsPerWorkspace.Value(limits.Defaults()) - 2 {
@@ -343,7 +343,7 @@ func TestDeletingABaseEnvironmentTearsDownItsPreviewsAndTheirBuilds(t *testing.T
 	previewBuild := f.addQueuedBuild(t, preview)
 	baseBuild := f.addQueuedBuild(t, f.envID)
 
-	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
+	server := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil)
 	if _, err := server.DeleteEnvironment(f.tenant.owner(t), &environmentv1.DeleteEnvironmentRequest{
 		EnvironmentId: staging.String(),
 	}); err != nil {
