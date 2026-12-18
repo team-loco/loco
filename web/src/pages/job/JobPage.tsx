@@ -53,6 +53,7 @@ import { formatDateTime, formatRelative, maybeTsMs } from "@/lib/time";
 import { toast } from "@/lib/toast";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { DeploymentsSection } from "@/pages/resource/DeploymentsSection";
+import { NotInEnvironment } from "@/pages/resource/NotInEnvironment";
 import { RollbackDialogContent } from "@/pages/resource/Dialogs";
 import { type RegionView, buildRegions, rollbackChoices, specChoices } from "@/pages/resource/model";
 import { createDeployments } from "@/pages/resource/redeploy";
@@ -321,7 +322,10 @@ export function JobPage({
 			{tab === "settings" && environmentId === undefined && (
 				<EmptyState title="No environment">Choose an environment to edit this job's settings.</EmptyState>
 			)}
-			{environmentId !== undefined && settingsOpened && (
+			{environmentId !== undefined && config === undefined && (
+				<NotInEnvironment resource={resource} environmentId={environmentId} onAdded={refresh} />
+			)}
+			{environmentId !== undefined && config !== undefined && settingsOpened && (
 				<div hidden={tab !== "settings"}>
 					<JobSettingsView
 						resource={resource}
@@ -341,7 +345,7 @@ export function JobPage({
 					/>
 				</div>
 			)}
-			{tab !== "settings" && (
+			{tab !== "settings" && config !== undefined && (
 				<>
 					{environmentId !== undefined && (
 						<>

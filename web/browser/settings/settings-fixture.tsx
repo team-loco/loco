@@ -212,7 +212,14 @@ export async function renderResource(
 		route = `${SETTINGS_ROUTE}&group=${group}`,
 		shell = false,
 		scope = Scope.ADMIN,
-	}: { group?: string; route?: string; shell?: boolean; scope?: Scope } = {},
+		environments = [{ id: "env-1", workspaceId: "ws-1", slug: "production", name: "Production" }],
+	}: {
+		group?: string;
+		route?: string;
+		shell?: boolean;
+		scope?: Scope;
+		environments?: { id: string; workspaceId: string; slug: string; name: string }[];
+	} = {},
 ) {
 	fixture.api
 		.on(OrgService, { listUserOrgs: () => ({ orgs: [{ id: "org-1", name: "Acme" }] }) })
@@ -222,9 +229,7 @@ export async function renderResource(
 		})
 		.on(TokenService, { getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope }] }) })
 		.on(EnvironmentService, {
-			listEnvironments: () => ({
-				environments: [{ id: "env-1", workspaceId: "ws-1", slug: "production", name: "Production" }],
-			}),
+			listEnvironments: () => ({ environments }),
 		})
 		.on(ResourceService, {
 			queryJobActivity: () => ({}),

@@ -13,6 +13,7 @@ import { Dialog, DialogBody, DialogContent, DialogFooter } from "@/components/de
 import { Field } from "@/components/design/Field";
 import { withCode } from "@/components/design/InlineCode";
 import { Input } from "@/components/design/Input";
+import { SearchSelect } from "@/components/design/SearchSelect";
 import { Textarea } from "@/components/design/Textarea";
 import { charCount, clampChars } from "@/lib/characters";
 import { toastConnectError } from "@/lib/error-handler";
@@ -20,6 +21,9 @@ import { derivedSlugError, nameError } from "@/lib/slug";
 import { toast } from "@/lib/toast";
 
 const MAX_DESCRIPTION = 256;
+
+/** The source value that starts a new environment empty. */
+const EMPTY_SOURCE = "";
 
 /** Creates an environment (`"new"`) or edits one; closed when `editing` is null. */
 export function EnvironmentDialog({
@@ -86,6 +90,7 @@ function EnvironmentForm({
 	const update = useMutation(updateEnvironment);
 	const [rawName, setRawName] = useState(env?.name ?? "");
 	const [desc, setDesc] = useState(env?.description ?? "");
+	const [source, setSource] = useState(EMPTY_SOURCE);
 	const pending = create.isPending || update.isPending;
 
 	const name = rawName.trim();
@@ -124,6 +129,7 @@ function EnvironmentForm({
 				workspaceId,
 				name,
 				description: description === "" ? undefined : description,
+				sourceEnvironmentId: source === EMPTY_SOURCE ? undefined : source,
 			},
 			{
 				onSuccess: () => {
@@ -172,6 +178,23 @@ function EnvironmentForm({
 							}}
 						/>
 					</Field>
+					{env === undefined && environments.length > 0 && (
+						<Field
+							label="Copy services from"
+							hint="Copies each service's and job's settings and the secrets they read. Nothing deploys, and no domain is copied."
+						>
+							<SearchSelect
+								options={[
+									{ value: EMPTY_SOURCE, label: "Nothing, start empty" },
+									...environments.map((e) => ({ value: e.id, label: e.name })),
+								]}
+								value={source}
+								placeholder="Nothing, start empty"
+								searchPlaceholder="Search environments"
+								onChange={setSource}
+							/>
+						</Field>
+					)}
 				</DialogBody>
 				<DialogFooter>
 					<Button type="button" variant="outline" onClick={onCancel}>
