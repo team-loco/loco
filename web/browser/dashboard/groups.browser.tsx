@@ -201,6 +201,7 @@ test("a bucket row shows its status, region, request rate, size, objects and lat
 	const row = table.getByRole("row").filter({ hasText: "uploads" });
 	await expect.element(row.getByText("Healthy", { exact: true })).toBeVisible();
 	await expect.element(row.getByText("Files people upload", { exact: true })).toBeVisible();
+	await expect.element(row.getByText("Bucket", { exact: true })).not.toBeInTheDocument();
 	await expect.element(row.getByText("us-east-1", { exact: true })).toBeVisible();
 	await expect.element(row.getByText("12.4 GiB", { exact: true })).toBeVisible();
 	await expect.element(row.getByText("48,210 objects", { exact: true })).toBeVisible();
