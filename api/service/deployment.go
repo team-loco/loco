@@ -536,6 +536,9 @@ func (s *DeploymentServer) deployService(
 	if err != nil {
 		return uuid.Nil, err
 	}
+	if err = recordRunSettings(ctx, qtx, lockedResource, d.env.ID, serviceRun(mergedServiceSpec)); err != nil {
+		return uuid.Nil, err
+	}
 	if err = bumpEnvironmentRevision(ctx, qtx, d.env.ID); err != nil {
 		return uuid.Nil, err
 	}

@@ -317,8 +317,8 @@ type ResourceServiceClient interface {
 	ListEnvironmentProblems(context.Context, *v1.ListEnvironmentProblemsRequest) (*v1.ListEnvironmentProblemsResponse, error)
 	// ListRegions lists the regions an environment deploys to.
 	ListRegions(context.Context, *v1.ListRegionsRequest) (*v1.ListRegionsResponse, error)
-	// GetResourceEnv returns the variables a service runs with in an environment as written, the
-	// env map of loco.yaml, with references unresolved. Secret values are never included.
+	// GetResourceEnv returns the variables stored for a service or job in an environment as written,
+	// the env map of loco.yaml, with references unresolved. Secret values are never included.
 	GetResourceEnv(context.Context, *v1.GetResourceEnvRequest) (*v1.GetResourceEnvResponse, error)
 	// ListResourceOutputs lists what each resource of the workspace provides to references in an
 	// environment: its built-in outputs and its variables.
@@ -406,8 +406,8 @@ type ResourceServiceHandler interface {
 	ListEnvironmentProblems(context.Context, *v1.ListEnvironmentProblemsRequest) (*v1.ListEnvironmentProblemsResponse, error)
 	// ListRegions lists the regions an environment deploys to.
 	ListRegions(context.Context, *v1.ListRegionsRequest) (*v1.ListRegionsResponse, error)
-	// GetResourceEnv returns the variables a service runs with in an environment as written, the
-	// env map of loco.yaml, with references unresolved. Secret values are never included.
+	// GetResourceEnv returns the variables stored for a service or job in an environment as written,
+	// the env map of loco.yaml, with references unresolved. Secret values are never included.
 	GetResourceEnv(context.Context, *v1.GetResourceEnvRequest) (*v1.GetResourceEnvResponse, error)
 	// ListResourceOutputs lists what each resource of the workspace provides to references in an
 	// environment: its built-in outputs and its variables.

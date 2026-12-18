@@ -68,6 +68,10 @@ var (
 	)
 	ErrClusterNotFound  = errors.New("cluster not found")
 	errSpecTypeMismatch = errors.New("the spec does not match the resource type")
+	errRunOnCreate      = rpcerr.NewCoded(
+		connect.CodeInvalidArgument,
+		"a new resource has no run settings: set them with UpdateResource or a deploy",
+	)
 
 	errDomainInUse          = rpcerr.NewCoded(connect.CodeAlreadyExists, "domain already in use")
 	errOnlyServiceResources = rpcerr.NewCoded(
@@ -273,6 +277,9 @@ func (s *ResourceServer) newResourceSpec(req *resourcev1.CreateResourceRequest) 
 	default:
 		return "", nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).
 			WithCause(errSpecTypeMismatch)
+	}
+	if storedRun(req.GetSpec()) != nil {
+		return "", nil, errRunOnCreate
 	}
 	if job := req.GetSpec().GetJob(); job != nil {
 		if err := validateJobSpec(job, s.defaults); err != nil {
@@ -1236,8 +1243,8 @@ func (s *ResourceServer) dbResourceToProto(
 	}, nil
 }
 
-// GetResourceEnv returns the variables of the service's live deployment in the environment as
-// written. Secret values never appear there.
+// GetResourceEnv returns the variables stored for the service or job in the environment as
+// written, whether or not anything runs there. Secret values never appear there.
 func (s *ResourceServer) GetResourceEnv(
 	ctx context.Context,
 	req *resourcev1.GetResourceEnvRequest,
@@ -1266,20 +1273,18 @@ func (s *ResourceServer) GetResourceEnv(
 	if env.WorkspaceID != res.WorkspaceID {
 		return nil, ErrEnvironmentNotFound
 	}
-	deployments, err := listLiveDeploymentsForEnvironment(ctx, s.queries, res.ID, env.ID)
+	config, err := resourceEnvironment(ctx, s.queries, res.ID, env.ID)
+	if errors.Is(err, errResourceEnvironmentNotFound) {
+		return &resourcev1.GetResourceEnvResponse{Env: map[string]string{}}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	variables := map[string]string{}
-	if len(deployments) > 0 {
-		deployment := deployments[0]
-		spec, specErr := converter.StoredDeploymentSpec(deployment.Deployment, res.Type)
-		if specErr != nil {
-			return nil, fmt.Errorf("decode spec of deployment %s: %w", deployment.ID, specErr)
-		}
-		maps.Copy(variables, deploymentEnv(spec))
+	spec, err := converter.DeserializeResourceSpec(config.Spec, res.Type)
+	if err != nil {
+		return nil, fmt.Errorf("decode resource environment spec: %w", err)
 	}
-	return &resourcev1.GetResourceEnvResponse{Env: variables}, nil
+	return &resourcev1.GetResourceEnvResponse{Env: storedRun(spec).GetEnv()}, nil
 }
 
 // ListResourceOutputs lists what each resource of the workspace provides to references in the

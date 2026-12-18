@@ -64,6 +64,8 @@ func (s *ResourceServer) updateJobSettings(
 	if err != nil {
 		return nil, fmt.Errorf("decode job configuration: %w", err)
 	}
+	desired = proto.CloneOf(desired)
+	desired.Run = before.GetJob().GetRun()
 	if err = saveJobSettings(ctx, qtx, res.ID, environmentID, desired, &actionID); err != nil {
 		return nil, err
 	}

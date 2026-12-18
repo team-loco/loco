@@ -13,6 +13,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/converter"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"google.golang.org/protobuf/encoding/protojson"
 )
@@ -91,18 +92,18 @@ func (a *applier) update(ctx context.Context, qtx *genDb.Queries, op configplan.
 // updatedSpecJSON is the environment configuration an update writes: a job's as the file
 // declares it, a service's merged with the regions it keeps.
 func (a *applier) updatedSpecJSON(res genDb.Resource, desired configplan.State) ([]byte, error) {
-	if desired.Job != nil {
-		return resourceSpecJSON(desired)
-	}
-	current := &resourcev1.ServiceSpec{}
+	current := &resourcev1.ResourceSpec{}
 	if config, configured := a.live.configurations[res.ID]; configured {
-		currentSpec, err := converter.DeserializeResourceSpec(config.Spec, res.Type)
-		if err != nil {
+		var err error
+		if current, err = converter.DeserializeResourceSpec(config.Spec, res.Type); err != nil {
 			return nil, fmt.Errorf("resource environment spec: %w", err)
 		}
-		current = currentSpec.GetService()
 	}
-	specJSON, err := protojson.Marshal(updatedSpec(current, desired))
+	kept := storedRun(current).GetBuild()
+	if desired.Job != nil {
+		return resourceSpecJSON(desired, kept)
+	}
+	specJSON, err := protojson.Marshal(updatedSpec(current.GetService(), desired, kept))
 	if err != nil {
 		return nil, fmt.Errorf("marshal resource spec: %w", err)
 	}
@@ -119,8 +120,12 @@ func changesPause(op configplan.Operation) bool {
 }
 
 // updatedSpec is the resource spec an update stores.
-func updatedSpec(current *resourcev1.ServiceSpec, desired configplan.State) *resourcev1.ServiceSpec {
-	spec := serviceSpecFor(desired)
+func updatedSpec(
+	current *resourcev1.ServiceSpec,
+	desired configplan.State,
+	kept *deploymentv1.BuildSource,
+) *resourcev1.ServiceSpec {
+	spec := serviceSpecFor(desired, kept)
 	for name, target := range current.GetRegions() {
 		if _, kept := spec.GetRegions()[name]; kept {
 			continue

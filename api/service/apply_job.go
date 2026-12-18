@@ -11,7 +11,7 @@ import (
 )
 
 // jobSpecFor is a job's environment configuration as the file declares it.
-func jobSpecFor(state configplan.State) *resourcev1.JobSpec {
+func jobSpecFor(state configplan.State, kept *deploymentv1.BuildSource) *resourcev1.JobSpec {
 	regions := make(map[string]*resourcev1.RegionTarget, len(state.Regions))
 	for name, region := range state.Regions {
 		regions[name] = &resourcev1.RegionTarget{Enabled: true, Cpu: region.CPU, Memory: region.Memory}
@@ -24,6 +24,7 @@ func jobSpecFor(state configplan.State) *resourcev1.JobSpec {
 		TimeoutSeconds: state.Job.Timeout,
 		Retries:        state.Job.Retries,
 		Observability:  state.Observability.Proto(),
+		Run:            stateRun(state, kept),
 	}
 }
 

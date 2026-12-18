@@ -99,11 +99,11 @@ func TestCreateDeploymentRemovingAHealthCheckChangesOnlyItsEnvironment(t *testin
 	); err != nil {
 		t.Fatal(err)
 	}
-	stagingConfig := testResourceConfiguration(t, f.queries, f.resourceID, staging)
 	stagingDeployment, err := deployServiceIn(t, f, imageService(), staging)
 	if err != nil {
 		t.Fatalf("deploy to staging: %v", err)
 	}
+	stagingConfig := testResourceConfiguration(t, f.queries, f.resourceID, staging)
 	stagingBefore := f.revision(t, staging)
 	productionBefore := f.revision(t, f.envID)
 
@@ -136,7 +136,9 @@ func TestCreateDeploymentRemovingAHealthCheckChangesOnlyItsEnvironment(t *testin
 func TestCreateDeploymentRemovingAnAbsentHealthCheckLeavesTheResource(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	seedDeployment(t, f, sameRegionSpec)
+	if _, err := createDeploymentWith(t, f, sameRegionSpec, imageService()); err != nil {
+		t.Fatal(err)
+	}
 	staging := f.addStagingEnvironment(t)
 	before := testResourceConfiguration(t, f.queries, f.resourceID, f.envID).Revision
 	stagingBefore := f.revision(t, staging)

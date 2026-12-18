@@ -81,8 +81,8 @@ export const listEnvironmentProblems = ResourceService.method.listEnvironmentPro
 export const listRegions = ResourceService.method.listRegions;
 
 /**
- * GetResourceEnv returns the variables a service runs with in an environment as written, the
- * env map of loco.yaml, with references unresolved. Secret values are never included.
+ * GetResourceEnv returns the variables stored for a service or job in an environment as written,
+ * the env map of loco.yaml, with references unresolved. Secret values are never included.
  *
  * @generated from rpc loco.resource.v1.ResourceService.GetResourceEnv
  */

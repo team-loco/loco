@@ -9148,7 +9148,7 @@
           "loco.resource.v1.ResourceService"
         ],
         "summary": "GetResourceEnv",
-        "description": "GetResourceEnv returns the variables a service runs with in an environment as written, the\n env map of loco.yaml, with references unresolved. Secret values are never included.",
+        "description": "GetResourceEnv returns the variables stored for a service or job in an environment as written,\n the env map of loco.yaml, with references unresolved. Secret values are never included.",
         "operationId": "loco.resource.v1.ResourceService.GetResourceEnv",
         "parameters": [
           {
@@ -24478,7 +24478,7 @@
         },
         "title": "GetResourceEnvResponse",
         "additionalProperties": false,
-        "description": "GetResourceEnvResponse holds the variables of the service's active deployment in the\n environment, empty when it has none."
+        "description": "GetResourceEnvResponse holds the variables stored for the service in the environment, whether or\n not anything runs there."
       },
       "loco.resource.v1.GetResourceRequest": {
         "type": "object",
@@ -24676,6 +24676,11 @@
             "title": "observability",
             "description": "Application SDK environment injection defaults to true.",
             "$ref": "#/components/schemas/loco.deployment.v1.ObservabilityConfig"
+          },
+          "run": {
+            "title": "run",
+            "description": "What the job runs here; CreateResource refuses it and UpdateResource.job leaves it as stored.",
+            "$ref": "#/components/schemas/loco.resource.v1.RunSettings"
           }
         },
         "title": "JobSpec",
@@ -26171,6 +26176,47 @@
         "additionalProperties": false,
         "description": "RoutingConfig defines routing configuration for a resource. A service without a port is a\n worker: it gets no Kubernetes Service, no route and no readiness probe.\nrouting.path_prefix_requires_port // path_prefix needs a port: a service without a port receives no traffic\n"
       },
+      "loco.resource.v1.RunSettings": {
+        "type": "object",
+        "properties": {
+          "build": {
+            "title": "build",
+            "description": "The image: a public image pinned by digest, or a build of the resource. Unset until a deploy\n or a save sets one.",
+            "$ref": "#/components/schemas/loco.deployment.v1.BuildSource"
+          },
+          "env": {
+            "type": "object",
+            "title": "env",
+            "additionalProperties": {
+              "type": "string",
+              "title": "value"
+            },
+            "description": "The variables as written, with ${{ secrets.NAME }} and ${{ resource.NAME }} references\n unresolved."
+          },
+          "command": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "title": "command",
+            "maxItems": 100,
+            "description": "command replaces the image entrypoint; without it the image's ENTRYPOINT runs."
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "args",
+            "maxItems": 100,
+            "description": "args replaces the image CMD; without it the image's CMD is passed to the entrypoint."
+          }
+        },
+        "title": "RunSettings",
+        "additionalProperties": false,
+        "description": "RunSettings is what a service or job runs in one environment: its image, variables, command\n and args. Every deploy writes the settings it ran, so they match the last deployment requested,\n rollbacks and redeploys included; a scale or a cancel leaves them."
+      },
       "loco.resource.v1.ScaleResourceRequest": {
         "type": "object",
         "properties": {
@@ -26261,6 +26307,11 @@
             "title": "observability",
             "description": "Application SDK environment injection defaults to true.",
             "$ref": "#/components/schemas/loco.deployment.v1.ObservabilityConfig"
+          },
+          "run": {
+            "title": "run",
+            "description": "What the service runs here; CreateResource refuses it.",
+            "$ref": "#/components/schemas/loco.resource.v1.RunSettings"
           }
         },
         "title": "ServiceSpec",

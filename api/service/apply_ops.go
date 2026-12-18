@@ -118,7 +118,7 @@ func (a *applier) create(ctx context.Context, qtx *genDb.Queries, op configplan.
 		return err
 	}
 	regions := slices.Sorted(maps.Keys(op.Desired.Regions))
-	specJSON, err := resourceSpecJSON(op.Desired)
+	specJSON, err := resourceSpecJSON(op.Desired, nil)
 	if err != nil {
 		return err
 	}
@@ -391,6 +391,13 @@ func (a *applier) deploy(
 	if err != nil {
 		return err
 	}
+	run := serviceRun(version.service)
+	if version.job != nil {
+		run = jobRun(version.job)
+	}
+	if runErr := recordRunSettings(ctx, qtx, res, a.env.ID, run); runErr != nil {
+		return runErr
+	}
 	if bumpErr := bumpEnvironmentRevision(ctx, qtx, a.env.ID); bumpErr != nil {
 		return bumpErr
 	}
@@ -537,11 +544,12 @@ func deploymentSpecJSON(spec proto.Message) ([]byte, error) {
 	return specJSON, nil
 }
 
-// resourceSpecJSON is the environment configuration of a service or job as stored.
-func resourceSpecJSON(state configplan.State) ([]byte, error) {
-	var spec proto.Message = serviceSpecFor(state)
+// resourceSpecJSON is the environment configuration of a service or job as stored; kept is the
+// stored build a service built from source keeps.
+func resourceSpecJSON(state configplan.State, kept *deploymentv1.BuildSource) ([]byte, error) {
+	var spec proto.Message = serviceSpecFor(state, kept)
 	if state.Job != nil {
-		spec = jobSpecFor(state)
+		spec = jobSpecFor(state, kept)
 	}
 	specJSON, err := protojson.Marshal(spec)
 	if err != nil {
@@ -550,7 +558,7 @@ func resourceSpecJSON(state configplan.State) ([]byte, error) {
 	return specJSON, nil
 }
 
-func serviceSpecFor(state configplan.State) *resourcev1.ServiceSpec {
+func serviceSpecFor(state configplan.State, kept *deploymentv1.BuildSource) *resourcev1.ServiceSpec {
 	routing := &resourcev1.RoutingConfig{Port: state.Port}
 	if state.Routing != nil {
 		routing.PathPrefix = state.Routing.PathPrefix
@@ -572,6 +580,7 @@ func serviceSpecFor(state configplan.State) *resourcev1.ServiceSpec {
 		Routing:       routing,
 		HealthCheck:   healthCheckFor(state.Health),
 		Regions:       regions,
+		Run:           stateRun(state, kept),
 	}
 }
 

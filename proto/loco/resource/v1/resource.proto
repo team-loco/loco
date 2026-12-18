@@ -83,8 +83,8 @@ service ResourceService {
   rpc ListEnvironmentProblems(ListEnvironmentProblemsRequest) returns (ListEnvironmentProblemsResponse);
   // ListRegions lists the regions an environment deploys to.
   rpc ListRegions(ListRegionsRequest) returns (ListRegionsResponse);
-  // GetResourceEnv returns the variables a service runs with in an environment as written, the
-  // env map of loco.yaml, with references unresolved. Secret values are never included.
+  // GetResourceEnv returns the variables stored for a service or job in an environment as written,
+  // the env map of loco.yaml, with references unresolved. Secret values are never included.
   rpc GetResourceEnv(GetResourceEnvRequest) returns (GetResourceEnvResponse);
   // ListResourceOutputs lists what each resource of the workspace provides to references in an
   // environment: its built-in outputs and its variables.
@@ -177,6 +177,29 @@ message ServiceSpec {
   optional deployment.v1.HealthCheckConfig health_check = 3; // health check defaults
   // Application SDK environment injection defaults to true.
   deployment.v1.ObservabilityConfig observability = 4;
+  // What the service runs here; CreateResource refuses it.
+  RunSettings run = 5;
+}
+
+// RunSettings is what a service or job runs in one environment: its image, variables, command
+// and args. Every deploy writes the settings it ran, so they match the last deployment requested,
+// rollbacks and redeploys included; a scale or a cancel leaves them.
+message RunSettings {
+  // The image: a public image pinned by digest, or a build of the resource. Unset until a deploy
+  // or a save sets one.
+  deployment.v1.BuildSource build = 1;
+  // The variables as written, with ${{ secrets.NAME }} and ${{ resource.NAME }} references
+  // unresolved.
+  map<string, string> env = 2;
+  // command replaces the image entrypoint; without it the image's ENTRYPOINT runs.
+  repeated string command = 3 [(buf.validate.field).repeated = {
+    max_items: 100
+    items: {
+      string: {min_len: 1}
+    }
+  }];
+  // args replaces the image CMD; without it the image's CMD is passed to the entrypoint.
+  repeated string args = 4 [(buf.validate.field).repeated.max_items = 100];
 }
 
 // JobSpec is the desired runtime configuration of a job in one environment.
@@ -202,6 +225,8 @@ message JobSpec {
   }];
   // Application SDK environment injection defaults to true.
   deployment.v1.ObservabilityConfig observability = 7;
+  // What the job runs here; CreateResource refuses it and UpdateResource.job leaves it as stored.
+  RunSettings run = 8;
 }
 
 // ResourceSpec defines the desired runtime configuration in one environment.
@@ -740,8 +765,8 @@ message GetResourceEnvRequest {
   string environment_id = 2 [(buf.validate.field).string.uuid = true];
 }
 
-// GetResourceEnvResponse holds the variables of the service's active deployment in the
-// environment, empty when it has none.
+// GetResourceEnvResponse holds the variables stored for the service in the environment, whether or
+// not anything runs there.
 message GetResourceEnvResponse {
   map<string, string> env = 1;
 }
