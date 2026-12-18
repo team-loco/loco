@@ -1,4 +1,4 @@
-import { createConnectQueryKey, useMutation } from "@connectrpc/connect-query";
+import { createConnectQueryKey, useMutation, useTransport } from "@connectrpc/connect-query";
 import { type Environment } from "@gen/loco/environment/v1/environment_pb";
 import {
 	createEnvironment,
@@ -15,6 +15,7 @@ import { withCode } from "@/components/design/InlineCode";
 import { Input } from "@/components/design/Input";
 import { SearchSelect } from "@/components/design/SearchSelect";
 import { Textarea } from "@/components/design/Textarea";
+import { invalidateResourceSettings } from "@/hooks/workspace-resources";
 import { charCount, clampChars } from "@/lib/characters";
 import { toastConnectError } from "@/lib/error-handler";
 import { derivedSlugError, nameError } from "@/lib/slug";
@@ -91,6 +92,8 @@ function EnvironmentForm({
 	const [rawName, setRawName] = useState(env?.name ?? "");
 	const [desc, setDesc] = useState(env?.description ?? "");
 	const [source, setSource] = useState(EMPTY_SOURCE);
+	const queryClient = useQueryClient();
+	const transport = useTransport();
 	const pending = create.isPending || update.isPending;
 
 	const name = rawName.trim();
@@ -134,6 +137,8 @@ function EnvironmentForm({
 			{
 				onSuccess: () => {
 					toast.success(withCode`Created ${name}`);
+					// The copy gave the workspace's services and jobs settings in the new environment.
+					if (source !== EMPTY_SOURCE) void invalidateResourceSettings(queryClient, transport, workspaceId);
 					onDone();
 				},
 				onError: (err) => {

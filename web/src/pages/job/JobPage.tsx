@@ -178,8 +178,9 @@ export function JobPage({
 		}
 	};
 
-	// A job runs only where it has settings.
-	const canAct = canWrite && !actions.pending && config !== undefined;
+	// A job runs only where it has settings, and one action at a time.
+	const ready = config !== undefined && !actions.pending;
+	const canAct = canWrite && ready;
 	// Settings mount on first open and stay mounted, only where the job has settings.
 	const showSettings = config !== undefined && settingsOpened;
 	const writeHint = canWrite ? undefined : NEEDS_WRITE;

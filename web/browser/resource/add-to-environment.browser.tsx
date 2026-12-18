@@ -1,4 +1,6 @@
 import { clone, create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { EntityType, Scope } from "@gen/loco/token/v1/token_pb";
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import {
@@ -10,7 +12,7 @@ import {
 	ResourceType,
 } from "@gen/loco/resource/v1/resource_pb";
 import { expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { renderResource, settingsFixture, WEST } from "../settings/settings-fixture";
 
 const PRODUCTION = { id: "env-1", workspaceId: "ws-1", slug: "production", name: "Production" };
@@ -47,6 +49,10 @@ test("a service not in the environment adds itself from the one environment that
 	await renderResource(fixture, { route: OVERVIEW, environments: [PRODUCTION, STAGING] });
 	await expect.element(notIn()).toBeVisible();
 	await expect.element(page.getByText("copied from Staging", { exact: false })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Resource settings", exact: true })).not.toBeInTheDocument();
+	await page.getByRole("button", { name: "More actions", exact: true }).click();
+	await expect.element(page.getByRole("menuitem", { name: "Scale", exact: true })).not.toBeInTheDocument();
+	await userEvent.keyboard("{Escape}");
 	await expect.element(page.getByText("Copy settings from", { exact: true })).not.toBeInTheDocument();
 	await add().click();
 	await expect.poll(() => fixture.api.requests(EnvironmentService, "addResource")).toHaveLength(1);
@@ -110,4 +116,59 @@ test("a job not in the environment adds itself the same way", async () => {
 	await expect.element(notIn()).not.toBeInTheDocument();
 	await expect.element(runNow).toBeEnabled();
 	expect(fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
+});
+
+test("a reader of the workspace sees the state with Add disabled, and sends nothing", async () => {
+	const fixture = notInProduction([STAGING.id]);
+	await renderResource(fixture, {
+		route: OVERVIEW,
+		environments: [PRODUCTION, STAGING],
+		scopes: [{ entityType: EntityType.WORKSPACE, entityId: "ws-1", scope: Scope.READ }],
+	});
+	await expect.element(notIn()).toBeVisible();
+	await expect.element(add()).toBeDisabled();
+	await expect.element(add()).toHaveAttribute("title", "Requires Write on the workspace");
+	expect(fixture.api.requests(EnvironmentService, "addResource")).toHaveLength(0);
+});
+
+test("a refused add says why and can be tried again", async () => {
+	const fixture = notInProduction([STAGING.id]);
+	fixture.api.on(EnvironmentService, {
+		addResource: () => {
+			throw new ConnectError("the resource already has settings in this environment", Code.AlreadyExists);
+		},
+	});
+	await renderResource(fixture, { route: OVERVIEW, environments: [PRODUCTION, STAGING] });
+	await add().click();
+	await expect
+		.element(page.getByText("the resource already has settings in this environment", { exact: false }).first())
+		.toBeVisible();
+	await expect.element(notIn()).toBeVisible();
+	await expect.element(add()).toBeEnabled();
+	await add().click();
+	await expect.poll(() => fixture.api.requests(EnvironmentService, "addResource")).toHaveLength(2);
+});
+
+test("a service with settings in no environment says to deploy it, with nothing to add", async () => {
+	const fixture = notInProduction([]);
+	await renderResource(fixture, { route: OVERVIEW, environments: [PRODUCTION, STAGING] });
+	await expect.element(notIn()).toBeVisible();
+	await expect.element(page.getByText("has settings in no environment", { exact: false })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: /^Add to/ })).not.toBeInTheDocument();
+});
+
+test("a job's settings tab shows the state where the job is not in the environment", async () => {
+	const fixture = notInProduction([STAGING.id]);
+	fixture.state.resource.type = ResourceType.JOB;
+	for (const config of fixture.state.resource.environments)
+		config.spec = {
+			$typeName: "loco.resource.v1.ResourceSpec",
+			spec: { case: "job", value: create(JobSpecSchema, { regions: { [WEST]: { enabled: true } } }) },
+		};
+	await renderResource(fixture, { group: "compute", environments: [PRODUCTION, STAGING] });
+	await expect.element(notIn()).toBeVisible();
+	await expect.element(page.getByText("Settings for Public Shop in Production", { exact: true })).toBeVisible();
+	await add().click();
+	await expect.element(notIn()).not.toBeInTheDocument();
+	await expect.element(page.getByRole("region", { name: "Regions", exact: false }).first()).toBeVisible();
 });

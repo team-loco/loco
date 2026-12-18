@@ -469,6 +469,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 				regions={regions}
 				warnings={recentWarningCount(events, nowMs)}
 				isSettings={view !== "overview"}
+				configured={!notInEnvironment}
 				canRedeploy={canRedeploy}
 				canWrite={canWrite}
 				canDelete={canDelete}

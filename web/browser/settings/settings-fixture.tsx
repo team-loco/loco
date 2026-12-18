@@ -213,12 +213,14 @@ export async function renderResource(
 		shell = false,
 		scope = Scope.ADMIN,
 		environments = [{ id: "env-1", workspaceId: "ws-1", slug: "production", name: "Production" }],
+		scopes = [{ entityType: EntityType.SYSTEM, scope }],
 	}: {
 		group?: string;
 		route?: string;
 		shell?: boolean;
 		scope?: Scope;
 		environments?: { id: string; workspaceId: string; slug: string; name: string }[];
+		scopes?: { entityType: EntityType; entityId?: string; scope: Scope }[];
 	} = {},
 ) {
 	fixture.api
@@ -227,7 +229,7 @@ export async function renderResource(
 		.on(WorkspaceService, {
 			getWorkspace: () => ({ workspace: { id: "ws-1", orgId: "org-1", name: "Shared", slug: "shared" } }),
 		})
-		.on(TokenService, { getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope }] }) })
+		.on(TokenService, { getScopes: () => ({ scopes }) })
 		.on(EnvironmentService, {
 			listEnvironments: () => ({ environments }),
 		})
