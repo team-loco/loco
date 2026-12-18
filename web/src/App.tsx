@@ -50,6 +50,7 @@ const Resources = lazy(async () => ({ default: (await pageImporters.Resources())
 const Resource = lazy(async () => ({ default: (await pageImporters.Resource()).Resource }));
 const Observability = lazy(async () => ({ default: (await pageImporters.Observability()).Observability }));
 const Webhooks = lazy(async () => ({ default: (await pageImporters.Webhooks()).Webhooks }));
+const Previews = lazy(async () => ({ default: (await pageImporters.Previews()).Previews }));
 const Secrets = lazy(async () => ({ default: (await pageImporters.Secrets()).Secrets }));
 const Settings = lazy(async () => ({ default: (await pageImporters.Settings()).Settings }));
 const Team = lazy(async () => ({ default: (await pageImporters.Team()).Team }));
@@ -389,6 +390,15 @@ export function AppRoutes() {
 								<>
 									<PageTitle title="Secrets" />
 									<Secrets />
+								</>
+							}
+						/>
+						<Route
+							path="previews"
+							element={
+								<>
+									<PageTitle title="Previews" />
+									<Previews />
 								</>
 							}
 						/>

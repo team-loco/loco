@@ -3,7 +3,7 @@ import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { page } from "vitest/browser";
-import { renderShell, shellApi } from "./controls-fixture";
+import { base, renderShell, shellApi } from "./controls-fixture";
 
 const openSwitcher = async () => {
 	await page.getByTitle("Switch environment", { exact: true }).click();
@@ -65,4 +65,13 @@ test("the create entry is disabled at the environment limit", async () => {
 			"title",
 			"You've reached the limit of 1 environments in this workspace. Delete one, or ask a Loco admin to raise it.",
 		);
+});
+
+test("a resource whose id ends in previews keeps the environment switcher and leaves the Previews link inactive", async () => {
+	await renderShell(`${base}/resource/previews?env=production`);
+
+	await expect.element(page.getByTitle("Switch environment", { exact: true })).toBeVisible();
+	const link = page.getByRole("link", { name: "Previews", exact: true });
+	await expect.element(link).toBeVisible();
+	await expect.element(link).not.toHaveAttribute("aria-current");
 });

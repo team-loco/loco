@@ -11,19 +11,20 @@ import type { Workspace } from "@gen/loco/workspace/v1/workspace_pb";
 
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbSeparator } from "@/components/design/Breadcrumb";
 import { DropdownMenuItem } from "@/components/design/DropdownMenu";
-import { EnvironmentDialog } from "@/pages/settings/EnvironmentDialog";
 import { useOrgWorkspace, WORKSPACE_STORAGE_KEY } from "@/context/ContextProvider";
-import { writeStorage } from "@/lib/storage";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useEnvironmentCreateBlock } from "@/hooks/useEnvironmentCreateBlock";
+import { useInSystem } from "@/hooks/useInSystem";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useWorkspace } from "@/hooks/useWorkspace";
+import { standardEnvironments } from "@/lib/previews";
 import { orgSettingsPath, settingsPath, switchWorkspacePath, WORKSPACE_ROUTE, workspacePath } from "@/lib/routes";
-import { useInSystem } from "@/hooks/useInSystem";
+import { writeStorage } from "@/lib/storage";
+import { EnvironmentDialog } from "@/pages/settings/EnvironmentDialog";
 
-import { SystemBreadcrumb } from "./SystemBreadcrumb";
 import { CreateScopeDialog, type ScopeKind } from "./CreateScopeDialog";
 import { ScopeSwitcher } from "./ScopeSwitcher";
+import { SystemBreadcrumb } from "./SystemBreadcrumb";
 
 // The workspace switcher lists the newest workspaces; the organization's settings list the rest.
 const SWITCHER_WORKSPACES = 20;
@@ -138,7 +139,12 @@ function EnvironmentSwitcher({
 }) {
 	const { holds } = useMyScopes();
 	const canWrite = holds(workspace.orgId, workspace.id, Scope.WRITE);
-	const { blocked } = useEnvironmentCreateBlock(workspace.orgId, workspace.name, canWrite, environments.length);
+	const { blocked } = useEnvironmentCreateBlock(
+		workspace.orgId,
+		workspace.name,
+		canWrite,
+		standardEnvironments(environments).length,
+	);
 
 	return (
 		<ScopeSwitcher
@@ -167,6 +173,9 @@ function EnvironmentSwitcher({
 	);
 }
 
+// Pages about the whole workspace, where an environment would mean nothing.
+const ENVIRONMENTLESS_PAGES = new Set(["settings", "webhooks", "previews"]);
+
 function WorkspaceBreadcrumb() {
 	const { pathname } = useLocation();
 	const { orgs, activeOrgId, activeWorkspaceId } = useOrgWorkspace();
@@ -177,8 +186,9 @@ function WorkspaceBreadcrumb() {
 	const org = orgs.find((o) => o.id === activeOrgId);
 	const { workspace } = useWorkspace(activeOrgId, activeWorkspaceId);
 	const hasScopeCrumb = org !== undefined || workspace !== undefined;
-	const inWorkspace = matchPath(WORKSPACE_ROUTE, pathname) !== null;
-	const showEnv = inWorkspace && !pathname.endsWith("/settings") && !pathname.endsWith("/webhooks");
+	const workspaceMatch = matchPath(WORKSPACE_ROUTE, pathname);
+	const page = workspaceMatch?.params["*"]?.split("/")[0] ?? "";
+	const showEnv = workspaceMatch !== null && !ENVIRONMENTLESS_PAGES.has(page);
 
 	return (
 		<Breadcrumb className="min-w-0 flex-auto overflow-hidden min-[761px]:flex-1 min-[761px]:basis-0">

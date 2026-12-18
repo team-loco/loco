@@ -1,28 +1,29 @@
-import { withCode } from "@/components/design/InlineCode";
 import { createConnectQueryKey, useMutation, useQuery } from "@connectrpc/connect-query";
 import { type Environment } from "@gen/loco/environment/v1/environment_pb";
 import {
 	deleteEnvironment,
 	listEnvironments,
 } from "@gen/loco/environment/v1/environment-EnvironmentService_connectquery";
+import { listSecrets } from "@gen/loco/secret/v1/secret-SecretService_connectquery";
 import { useQueryClient } from "@tanstack/react-query";
 import { BoxIcon, LockIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import { listSecrets } from "@gen/loco/secret/v1/secret-SecretService_connectquery";
+import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
-import { useState, type ReactNode } from "react";
-import { toast } from "@/lib/toast";
 
-import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { Button } from "@/components/design/Button";
-import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { ConfirmDialog } from "@/components/design/ConfirmDialog";
+import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
+import { withCode } from "@/components/design/InlineCode";
+import { LimitedAction, LimitUsageCount } from "@/components/design/LimitedAction";
 import { Skeleton } from "@/components/design/Skeleton";
-import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
-import { resourcesPath, secretsPath, withEnv } from "@/lib/routes";
+import { useEnvironmentCreateBlock } from "@/hooks/useEnvironmentCreateBlock";
+import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { toastConnectError } from "@/lib/error-handler";
 import { pluralize } from "@/lib/format";
-import { LimitedAction, LimitUsageCount } from "@/components/design/LimitedAction";
-import { useEnvironmentCreateBlock } from "@/hooks/useEnvironmentCreateBlock";
+import { standardEnvironments } from "@/lib/previews";
+import { resourcesPath, secretsPath, withEnv } from "@/lib/routes";
+import { toast } from "@/lib/toast";
 
 import { deleteDescription } from "./environments";
 import { EnvironmentDialog } from "./EnvironmentDialog";
@@ -154,7 +155,8 @@ export function EnvironmentsSection({
 	const lastDeleted = useHeldWhileClosed(deleting, deleting !== null);
 	const secretsQuery = useQuery(listSecrets, { environmentId: deleting?.id ?? "" }, { enabled: deleting !== null });
 
-	const environments = envsQuery.data?.environments ?? [];
+	// Previews have their own page, and the environment limit does not count them.
+	const environments = standardEnvironments(envsQuery.data?.environments ?? []);
 	const { usage, blocked: createBlocked } = useEnvironmentCreateBlock(
 		orgId,
 		workspaceName,
