@@ -33,7 +33,7 @@ The API's client connection pool connects directly to PostgreSQL unless `DATABAS
 | `DATABASE_URL` | required | PostgreSQL connection string. Startup migrations run over it, so use a direct connection. |
 | `DATABASE_POOL_ADDRESS` | unset | Optional transaction pooler address (`host:port`). Ordinary queries use this address with `DATABASE_URL`'s credentials, database and TLS settings. Startup migrations still connect directly. PgBouncer needs `max_prepared_statements > 0`. The API sets a PostgreSQL timeout default for its role in this database; all API replicas must use the same timeout. |
 | `DATABASE_LISTEN_URL` | `DATABASE_URL` | Direct connection for notification listeners, including River, and River migrations. |
-| `DATABASE_MAX_CONNS` | `25` | Largest connection pool size. |
+| `DATABASE_MAX_CONNS` | `25` | Largest connection pool size. Each API replica also opens up to 2 direct connections to record system elevation reaches. |
 | `DATABASE_MIN_CONNS` | `20` | Connections the pool keeps open, so a burst of queries from a page load finds them ready. Must not exceed `DATABASE_MAX_CONNS`; unset, it is 20 or `DATABASE_MAX_CONNS`, whichever is smaller. Each API replica holds this many client connections; a transaction pooler shares fewer PostgreSQL backends among them. |
 | `DATABASE_STATEMENT_TIMEOUT` | `15s` | PostgreSQL `statement_timeout` for ordinary queries. When pooling, recycle PgBouncer server connections after changing it; startup refuses a backend with the old timeout. |
 

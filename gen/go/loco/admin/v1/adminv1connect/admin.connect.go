@@ -33,6 +33,15 @@ const (
 	// SystemRoleServiceRevokeSystemRoleProcedure is the procedure name of the SystemRoleService's
 	// RevokeSystemRole RPC.
 	SystemRoleServiceRevokeSystemRoleProcedure = "/loco.admin.v1.SystemRoleService/RevokeSystemRole"
+	// SystemRoleServiceGetSystemElevationProcedure is the procedure name of the SystemRoleService's
+	// GetSystemElevation RPC.
+	SystemRoleServiceGetSystemElevationProcedure = "/loco.admin.v1.SystemRoleService/GetSystemElevation"
+	// SystemRoleServiceStartSystemElevationProcedure is the procedure name of the SystemRoleService's
+	// StartSystemElevation RPC.
+	SystemRoleServiceStartSystemElevationProcedure = "/loco.admin.v1.SystemRoleService/StartSystemElevation"
+	// SystemRoleServiceEndSystemElevationProcedure is the procedure name of the SystemRoleService's
+	// EndSystemElevation RPC.
+	SystemRoleServiceEndSystemElevationProcedure = "/loco.admin.v1.SystemRoleService/EndSystemElevation"
 )
 
 var (
@@ -57,6 +66,27 @@ var (
 			Procedure:  SystemRoleServiceRevokeSystemRoleProcedure,
 		}
 	})
+	systemRoleServiceGetSystemElevationSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_admin_v1_admin_proto.Services().ByName("SystemRoleService").Methods().ByName("GetSystemElevation"),
+			Procedure:  SystemRoleServiceGetSystemElevationProcedure,
+		}
+	})
+	systemRoleServiceStartSystemElevationSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_admin_v1_admin_proto.Services().ByName("SystemRoleService").Methods().ByName("StartSystemElevation"),
+			Procedure:  SystemRoleServiceStartSystemElevationProcedure,
+		}
+	})
+	systemRoleServiceEndSystemElevationSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_admin_v1_admin_proto.Services().ByName("SystemRoleService").Methods().ByName("EndSystemElevation"),
+			Procedure:  SystemRoleServiceEndSystemElevationProcedure,
+		}
+	})
 )
 
 // SystemRoleServiceClient is a client for the loco.admin.v1.SystemRoleService service.
@@ -70,6 +100,15 @@ type SystemRoleServiceClient interface {
 	// RevokeSystemRole removes a grant made with GrantSystemRole. The user keeps any configured
 	// role. It refuses to remove the last system admin.
 	RevokeSystemRole(context.Context, *v1.RevokeSystemRoleRequest) (*v1.RevokeSystemRoleResponse, error)
+	// GetSystemElevation returns the caller's active break-glass elevation, unset when there is none.
+	GetSystemElevation(context.Context, *v1.GetSystemElevationRequest) (*v1.GetSystemElevationResponse, error)
+	// StartSystemElevation lets the caller's installation role reach organizations' data until the
+	// elevation ends. The first reach into each organization writes that organization's
+	// org.operator_accessed audit record. It requires a system role and a signed-in user, and
+	// refuses a caller who is already elevated.
+	StartSystemElevation(context.Context, *v1.StartSystemElevationRequest) (*v1.StartSystemElevationResponse, error)
+	// EndSystemElevation ends the caller's active elevation now.
+	EndSystemElevation(context.Context, *v1.EndSystemElevationRequest) (*v1.EndSystemElevationResponse, error)
 }
 
 // NewSystemRoleServiceClient constructs a client for the loco.admin.v1.SystemRoleService service.
@@ -89,6 +128,15 @@ type SystemRoleServiceHandler interface {
 	// RevokeSystemRole removes a grant made with GrantSystemRole. The user keeps any configured
 	// role. It refuses to remove the last system admin.
 	RevokeSystemRole(context.Context, *v1.RevokeSystemRoleRequest) (*v1.RevokeSystemRoleResponse, error)
+	// GetSystemElevation returns the caller's active break-glass elevation, unset when there is none.
+	GetSystemElevation(context.Context, *v1.GetSystemElevationRequest) (*v1.GetSystemElevationResponse, error)
+	// StartSystemElevation lets the caller's installation role reach organizations' data until the
+	// elevation ends. The first reach into each organization writes that organization's
+	// org.operator_accessed audit record. It requires a system role and a signed-in user, and
+	// refuses a caller who is already elevated.
+	StartSystemElevation(context.Context, *v1.StartSystemElevationRequest) (*v1.StartSystemElevationResponse, error)
+	// EndSystemElevation ends the caller's active elevation now.
+	EndSystemElevation(context.Context, *v1.EndSystemElevationRequest) (*v1.EndSystemElevationResponse, error)
 }
 
 // RegisterSystemRoleServiceHandler registers svc as the loco.admin.v1.SystemRoleService
@@ -99,6 +147,9 @@ func RegisterSystemRoleServiceHandler(server *connect.Server, svc SystemRoleServ
 		connect.Method{Spec: systemRoleServiceListSystemRolesSpec(), Handler: adapter.listSystemRoles},
 		connect.Method{Spec: systemRoleServiceGrantSystemRoleSpec(), Handler: adapter.grantSystemRole},
 		connect.Method{Spec: systemRoleServiceRevokeSystemRoleSpec(), Handler: adapter.revokeSystemRole},
+		connect.Method{Spec: systemRoleServiceGetSystemElevationSpec(), Handler: adapter.getSystemElevation},
+		connect.Method{Spec: systemRoleServiceStartSystemElevationSpec(), Handler: adapter.startSystemElevation},
+		connect.Method{Spec: systemRoleServiceEndSystemElevationSpec(), Handler: adapter.endSystemElevation},
 	)
 }
 
@@ -115,6 +166,18 @@ func (UnimplementedSystemRoleServiceHandler) GrantSystemRole(context.Context, *v
 
 func (UnimplementedSystemRoleServiceHandler) RevokeSystemRole(context.Context, *v1.RevokeSystemRoleRequest) (*v1.RevokeSystemRoleResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.admin.v1.SystemRoleService.RevokeSystemRole is not implemented")
+}
+
+func (UnimplementedSystemRoleServiceHandler) GetSystemElevation(context.Context, *v1.GetSystemElevationRequest) (*v1.GetSystemElevationResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.admin.v1.SystemRoleService.GetSystemElevation is not implemented")
+}
+
+func (UnimplementedSystemRoleServiceHandler) StartSystemElevation(context.Context, *v1.StartSystemElevationRequest) (*v1.StartSystemElevationResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.admin.v1.SystemRoleService.StartSystemElevation is not implemented")
+}
+
+func (UnimplementedSystemRoleServiceHandler) EndSystemElevation(context.Context, *v1.EndSystemElevationRequest) (*v1.EndSystemElevationResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.admin.v1.SystemRoleService.EndSystemElevation is not implemented")
 }
 
 type systemRoleServiceClient struct {
@@ -140,6 +203,30 @@ func (c *systemRoleServiceClient) GrantSystemRole(ctx context.Context, req *v1.G
 func (c *systemRoleServiceClient) RevokeSystemRole(ctx context.Context, req *v1.RevokeSystemRoleRequest) (*v1.RevokeSystemRoleResponse, error) {
 	var res v1.RevokeSystemRoleResponse
 	if err := c.client.CallUnary(ctx, systemRoleServiceRevokeSystemRoleSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *systemRoleServiceClient) GetSystemElevation(ctx context.Context, req *v1.GetSystemElevationRequest) (*v1.GetSystemElevationResponse, error) {
+	var res v1.GetSystemElevationResponse
+	if err := c.client.CallUnary(ctx, systemRoleServiceGetSystemElevationSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *systemRoleServiceClient) StartSystemElevation(ctx context.Context, req *v1.StartSystemElevationRequest) (*v1.StartSystemElevationResponse, error) {
+	var res v1.StartSystemElevationResponse
+	if err := c.client.CallUnary(ctx, systemRoleServiceStartSystemElevationSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *systemRoleServiceClient) EndSystemElevation(ctx context.Context, req *v1.EndSystemElevationRequest) (*v1.EndSystemElevationResponse, error) {
+	var res v1.EndSystemElevationResponse
+	if err := c.client.CallUnary(ctx, systemRoleServiceEndSystemElevationSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -177,6 +264,42 @@ func (h systemRoleServiceHandler) revokeSystemRole(ctx context.Context, _ connec
 		return err
 	}
 	res, err := h.svc.RevokeSystemRole(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h systemRoleServiceHandler) getSystemElevation(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetSystemElevationRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetSystemElevation(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h systemRoleServiceHandler) startSystemElevation(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.StartSystemElevationRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.StartSystemElevation(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h systemRoleServiceHandler) endSystemElevation(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.EndSystemElevationRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.EndSystemElevation(ctx, &req)
 	if err != nil {
 		return err
 	}

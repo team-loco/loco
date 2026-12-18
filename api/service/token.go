@@ -18,6 +18,7 @@ import (
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/reqctx"
 	"github.com/team-loco/loco/api/tvm"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	tokenv1 "github.com/team-loco/loco/gen/go/loco/token/v1"
@@ -29,6 +30,10 @@ var (
 	ErrInvalidTokenDuration = errors.New("invalid token duration")
 	errUnknownEntityType    = errors.New("request validation admitted an undefined entity type")
 	errUnknownScope         = errors.New("request validation admitted an undefined scope")
+	errTokenElevation       = rpcerr.NewCoded(
+		connect.CodePermissionDenied,
+		"permission denied: an API token gets only the scopes you hold without an elevation",
+	)
 )
 
 // TokenServer implements the TokenService gRPC server
@@ -69,6 +74,9 @@ func (s *TokenServer) CreateToken(
 	if err != nil {
 		return nil, err
 	}
+	// A token outlives the elevation, so its owner and scopes are checked without it.
+	p.Elevation = nil
+	ctx = reqctx.WithPrincipal(ctx, p)
 	entityID, err := parseID("entity_id", req.GetEntityId())
 	if err != nil {
 		return nil, err
@@ -88,7 +96,9 @@ func (s *TokenServer) CreateToken(
 		EntityType: targetEntity.Type,
 		EntityID:   targetEntity.ID,
 		Scope:      required,
-	}); err != nil {
+	}); errors.Is(err, authz.ErrElevationRequired) {
+		return nil, errTokenElevation
+	} else if err != nil {
 		return nil, err
 	}
 
@@ -151,6 +161,9 @@ func (s *TokenServer) CreateToken(
 		return recordTokenEvent(lockedCtx, qtx, audit.TokenCreated, targetEntity, &tokenData.ID, req.GetName())
 	})
 	if err != nil {
+		if errors.Is(err, authz.ErrElevationRequired) {
+			return nil, errTokenElevation
+		}
 		if accessDenied(err) {
 			return nil, connect.NewError(connect.CodePermissionDenied, publicPermissionDenied).WithCause(err)
 		}

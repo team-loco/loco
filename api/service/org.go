@@ -196,10 +196,17 @@ func (s *OrgServer) GetOrg(
 		return nil, fmt.Errorf("get organization: %w", err)
 	}
 
-	// Return NotFound (not PermissionDenied) to prevent org-existence probing. An organization
-	// check never reads the database, so every error here is a denial.
-	if err := s.authz.Check(ctx, p.Scopes, actions.New(actions.GetOrg, org.ID)); err != nil {
+	// Return NotFound (not PermissionDenied) to prevent org-existence probing. An operator who
+	// must elevate first already sees every organization, so their refusal says to elevate.
+	err = s.authz.Check(ctx, p.Scopes, actions.New(actions.GetOrg, org.ID))
+	if errors.Is(err, authz.ErrElevationRequired) {
+		return nil, permissionDenied(err)
+	}
+	if accessDenied(err) {
 		return nil, ErrOrgNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("check access: %w", err)
 	}
 
 	return &orgv1.GetOrgResponse{Organization: orgToProto(org)}, nil

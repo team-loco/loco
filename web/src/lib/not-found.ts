@@ -2,6 +2,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { EntityType, type EntityScope } from "@gen/loco/token/v1/token_pb";
 
 import { hasOrganizationMembership } from "@/hooks/useMyScopes";
+import { elevationRequired } from "@/lib/elevation";
 
 export class PageNotFound extends Error {}
 
@@ -14,16 +15,18 @@ export function logCaughtError(error: unknown, info: { componentStack?: string |
 	console.error(error, info.componentStack);
 }
 
+/** Whether `error` says the address is absent. A refusal that asks for an elevation is not: the entity exists. */
 export function resourceMissing(error: unknown, canReadWorkspace: boolean): boolean {
-	if (!(error instanceof ConnectError)) return false;
+	if (!(error instanceof ConnectError) || elevationRequired(error)) return false;
 	if (error.code === Code.NotFound || error.code === Code.InvalidArgument) return true;
 	return error.code === Code.PermissionDenied && canReadWorkspace;
 }
 
+/** Refetches on focus unless the address is absent or the caller must elevate, which refetches every query itself. */
 export const refetchUnlessMissing =
 	(canReadWorkspace: boolean) =>
 	(query: { state: { error: unknown } }): boolean =>
-		!resourceMissing(query.state.error, canReadWorkspace);
+		!resourceMissing(query.state.error, canReadWorkspace) && !elevationRequired(query.state.error);
 
 export interface Route {
 	orgId: string;

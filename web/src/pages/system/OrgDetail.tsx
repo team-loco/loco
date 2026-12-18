@@ -15,13 +15,15 @@ import { CellText, DataTable, useDataTable, type DataColumn } from "@/components
 import { CopyId } from "@/components/design/CopyId";
 import { Page, PageHeader, PageLoading, Section } from "@/components/design/Page";
 import { Pager } from "@/components/design/Pager";
+import { ElevationRequired } from "@/components/shell/ElevationControl";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useShownPage } from "@/hooks/useTokenPage";
+import { elevationRequired } from "@/lib/elevation";
 import { formatCount } from "@/lib/format";
 import { notFound, resourceMissing } from "@/lib/not-found";
 import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
 import { workspacePath } from "@/lib/routes";
-import { systemAccess } from "@/lib/system";
+import { orgSummaryRequest, systemAccess } from "@/lib/system";
 import { userLabel } from "@/lib/user";
 
 import { OrgWorkspaces } from "./OrgWorkspaces";
@@ -34,7 +36,6 @@ function orgTeamPath(orgId: string): string {
 }
 
 const MEMBER_PAGE = 25;
-const SUMMARY_SEARCH = 200;
 
 function Unknown() {
 	return <span className="text-fg3">—</span>;
@@ -137,18 +138,21 @@ export function SystemOrgDetail() {
 	const { orgId = "" } = useParams();
 	const admin = systemAccess(useMyScopes().scopes) === "admin";
 	const got = useQuery(getOrg, { orgId }, { retry: false });
-	const found = useQuery(listOrgs, { query: orgId, pageSize: SUMMARY_SEARCH });
+	const found = useQuery(listOrgs, orgSummaryRequest(orgId));
 	const firstWorkspace = useQuery(listOrgWorkspaces, { orgId, pageSize: 1 });
-	if (got.isPending) return <PageLoading />;
+	// Without an elevation the installation's organization list still names the organization, for Suspend and Resume.
+	const elevate = elevationRequired(got.error);
+	const listed = elevate ? found : got;
+	if (listed.isPending) return <PageLoading />;
 	if (resourceMissing(got.error, false)) notFound();
-	if (got.error !== null) {
-		return <ErrorCard error={got.error} fallbackMessage="Failed to load the organization" minHeight="min-h-48" />;
+	if (listed.error !== null) {
+		return <ErrorCard error={listed.error} fallbackMessage="Failed to load the organization" minHeight="min-h-48" />;
 	}
-	const org = got.data.organization;
-	if (org === undefined) notFound();
 	// The owners and counts come from the organization list, which matches the ID as text.
 	const summary = found.data?.orgs.find((s) => s.organization?.id === orgId);
 	const counted = summary?.organization;
+	const org = got.data?.organization ?? counted;
+	if (org === undefined) notFound();
 	const workspaceId = firstWorkspace.data?.workspaces[0]?.id;
 	return (
 		<Page>
@@ -209,9 +213,18 @@ export function SystemOrgDetail() {
 					</Fact>
 				</dl>
 			</Section>
-			<OrgWorkspaces key={org.id} orgId={org.id} />
-			<OrgLimitsSection orgId={org.id} admin={admin} />
-			<Members orgId={org.id} total={counted?.memberCount === undefined ? undefined : Number(counted.memberCount)} />
+			{elevate ? (
+				<ElevationRequired />
+			) : (
+				<>
+					<OrgWorkspaces key={org.id} orgId={org.id} />
+					<OrgLimitsSection orgId={org.id} admin={admin} />
+					<Members
+						orgId={org.id}
+						total={counted?.memberCount === undefined ? undefined : Number(counted.memberCount)}
+					/>
+				</>
+			)}
 		</Page>
 	);
 }

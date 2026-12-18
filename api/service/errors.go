@@ -11,6 +11,7 @@ import (
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/internal/logquery"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
@@ -54,6 +55,22 @@ const (
 	imageSizeExceededReason        = "IMAGE_SIZE_EXCEEDED"
 	imagePlatformUnsupportedReason = "IMAGE_PLATFORM_UNSUPPORTED"
 )
+
+// elevationRequiredReason marks a refusal an elevation of the caller's installation role would lift.
+const (
+	elevationErrorDomain    = "loco.admin"
+	elevationRequiredReason = "ELEVATION_REQUIRED"
+)
+
+// permissionDenied is the public refusal of a failed authorization check. A refusal that an
+// elevation would lift says so and carries elevationRequiredReason, so clients can offer one.
+func permissionDenied(err error) *connect.Error {
+	if !errors.Is(err, authz.ErrElevationRequired) {
+		return connect.NewError(connect.CodePermissionDenied, publicPermissionDenied).WithCause(err)
+	}
+	public := connect.NewError(connect.CodePermissionDenied, publicElevationRequired).WithCause(err)
+	return withDetail(public, &errdetails.ErrorInfo{Reason: elevationRequiredReason, Domain: elevationErrorDomain})
+}
 
 // querySyntaxReason marks a rejected query; its ErrorInfo carries the 1-based character position.
 const querySyntaxReason = "QUERY_SYNTAX"
