@@ -1,5 +1,6 @@
 import { historyFixture } from "../deployments/history-fixture";
 import { create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
@@ -96,6 +97,36 @@ test("the dashboard offers its last good rollout and expands the rollback spec c
 	await expect.element(dialog.getByRole("button", { name: /^Only changes/ })).toBeVisible();
 	await userEvent.keyboard("{Escape}");
 	expect(fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
+});
+
+test("a rollback confirmed again after a failure resends its key, and a new rollback picks another", async () => {
+	const fixture = historyFixture();
+	let attempts = 0;
+	fixture.api.on(DeploymentService, {
+		createDeployment: () => {
+			attempts += 1;
+			if (attempts === 1) throw new ConnectError("network error", Code.Unavailable);
+			return { deploymentId: "dep-new" };
+		},
+	});
+	await setup("dashboard", desktop, fixture.api);
+	const rollBack = async () => {
+		await page.getByRole("button", { name: "Actions for history-pilot", exact: true }).click();
+		await page.getByRole("menuitem", { name: /^Roll back\s*to / }).click();
+		const dialog = page.getByRole("dialog", { name: "Roll back history-pilot", exact: true });
+		await dialog.getByRole("button", { name: "Roll back", exact: true }).click();
+		return dialog;
+	};
+	const dialog = await rollBack();
+	await expect.poll(() => fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	await dialog.getByRole("button", { name: "Roll back", exact: true }).click();
+	await expect.element(dialog).not.toBeInTheDocument();
+	await rollBack();
+	await expect.poll(() => fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(3);
+	const [failed, retried, next] = fixture.api.requests(DeploymentService, "createDeployment");
+	expect(failed?.idempotencyKey).not.toBe("");
+	expect(retried?.idempotencyKey).toBe(failed?.idempotencyKey);
+	expect(next?.idempotencyKey).not.toBe(failed?.idempotencyKey);
 });
 
 test("a region selection stays checked and deleting a running resource requires its typed name", async () => {

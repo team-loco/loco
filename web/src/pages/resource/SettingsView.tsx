@@ -224,7 +224,8 @@ export function SettingsView({
 		GroupId,
 		ReturnType<typeof groupChanges>
 	>;
-	const redeploys = regionMapChanged(draft, base) || planned.length > 0;
+	const regionsRollOut = regionMapChanged(draft, base) && regions.some(isDeployed);
+	const redeploys = regionsRollOut || planned.length > 0;
 	const saveErrors = use(SettingsSaveErrorsContext);
 
 	const summaries = Object.fromEntries(

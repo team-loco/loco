@@ -38,7 +38,7 @@ func tearDownPreview(
 	}
 	qtx := genDb.New(tx)
 	// It deletes an environment with deployments, so it holds every resource of the workspace.
-	if err := qtx.LockWorkspaceResources(ctx, env.WorkspaceID); err != nil {
+	if _, err := qtx.LockWorkspaceResources(ctx, env.WorkspaceID); err != nil {
 		return fmt.Errorf("lock workspace resources: %w", err)
 	}
 	removed, err := qtx.MarkEnvironmentPlacementsDeleted(ctx, env.ID)
@@ -111,6 +111,15 @@ var previewSlug = regexp.MustCompile(`^(` + appdomain.PreviewSlug + `)$`)
 // isPreview says whether env is a preview environment.
 func isPreview(env genDb.Environment) bool {
 	return env.Kind == genDb.EnvironmentKindPreview
+}
+
+// previewSlugOf is env's slug when env is a preview, the form appdomain.Match takes, and empty
+// for a standard environment.
+func previewSlugOf(env genDb.Environment) string {
+	if isPreview(env) {
+		return env.Slug
+	}
+	return ""
 }
 
 // previewSweepBatch bounds the previews one sweep tears down; the next sweep continues.

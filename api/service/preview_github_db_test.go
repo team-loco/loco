@@ -409,6 +409,8 @@ func TestPullRequestPreviewCommentSaysWhereThePreviewRunsOrWhyNot(t *testing.T) 
 		"    port: 8080\n    domains: [worker.loco.test]\n",
 		1,
 	)
+	// A preview serves the domains of its base.
+	f.apply(t, planFileHeader+worker, nil)
 	comment := func() string {
 		t.Helper()
 		comments := f.github.Comments(acmeRepo, pullRequestNumber)

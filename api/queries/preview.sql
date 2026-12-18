@@ -59,6 +59,5 @@ ORDER BY e.workspace_id, e.slug;
 -- Held for the session: a pull request's preview update spans transactions and GitHub calls.
 SELECT pg_advisory_lock(sqlc.arg(class)::int, hashtext(sqlc.arg(key)::text));
 
--- name: ListEnvironmentDomains :many
--- The public hostnames of the environment's resources.
-SELECT domain FROM resource_domains WHERE environment_id = sqlc.arg(environment_id) ORDER BY domain;
+-- name: ListEnvironmentDomainNames :many
+SELECT domain FROM resource_domains WHERE environment_id = $1;

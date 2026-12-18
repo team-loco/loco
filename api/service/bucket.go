@@ -31,6 +31,7 @@ import (
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/rpcerr"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 	"k8s.io/apimachinery/pkg/util/validation"
@@ -56,6 +57,10 @@ var (
 	errBucketDeploy = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
 		"a bucket has no deploys: Loco places it when it is created or changed",
+	)
+	errBucketKeysInGrace = rpcerr.NewCoded(
+		connect.CodeFailedPrecondition,
+		"the keys the last rotation replaced still work",
 	)
 	errBucketSecretTaken = errors.New("a secret people set holds the bucket's key name")
 	errBucketNameTaken   = rpcerr.NewCoded(
@@ -130,7 +135,7 @@ func s3Endpoint(region, appDomain string) string {
 }
 
 // bucketSecretPrefix starts the name of every secrets row that holds a bucket's secret key.
-const bucketSecretPrefix = "LOCO_BUCKET_"
+const bucketSecretPrefix = locofile.BucketSecretPrefix
 
 // bucketSecretName is the secrets row that holds the secret key paired with accessKeyID, so a
 // deployment that resolved an access key id keeps reading that pair's secret key.
@@ -193,14 +198,28 @@ func bucketSecretEnv(resourceID uuid.UUID, bucket genDb.Bucket, now time.Time) m
 		locoControllerV1.BucketAccessKeyID:     bucket.AccessKeyID,
 		locoControllerV1.BucketSecretAccessKey: secretRef(bucketSecretName(resourceID, bucket.AccessKeyID)),
 	}
-	if bucket.PreviousExpiresAt != nil && bucket.PreviousExpiresAt.After(now) {
-		env[locoControllerV1.BucketPreviousAccessKeyID] = *bucket.PreviousAccessKeyID
+	if previous, ok := workingPreviousKeys(bucket, now); ok {
+		env[locoControllerV1.BucketPreviousAccessKeyID] = previous.accessKeyID
 		env[locoControllerV1.BucketPreviousSecretAccessKey] = secretRef(
-			bucketSecretName(resourceID, *bucket.PreviousAccessKeyID),
+			bucketSecretName(resourceID, previous.accessKeyID),
 		)
-		env[locoControllerV1.BucketPreviousKeysExpireAt] = bucket.PreviousExpiresAt.UTC().Format(time.RFC3339)
+		env[locoControllerV1.BucketPreviousKeysExpireAt] = previous.expiresAt.UTC().Format(time.RFC3339)
 	}
 	return env
+}
+
+// previousBucketKeys is the key pair a bucket's last rotation replaced.
+type previousBucketKeys struct {
+	accessKeyID string
+	expiresAt   time.Time
+}
+
+// workingPreviousKeys returns the bucket's previous pair while it still works at now.
+func workingPreviousKeys(bucket genDb.Bucket, now time.Time) (previousBucketKeys, bool) {
+	if bucket.PreviousAccessKeyID == nil || bucket.PreviousExpiresAt == nil || !bucket.PreviousExpiresAt.After(now) {
+		return previousBucketKeys{}, false
+	}
+	return previousBucketKeys{accessKeyID: *bucket.PreviousAccessKeyID, expiresAt: *bucket.PreviousExpiresAt}, true
 }
 
 func secretRef(name string) string {
@@ -545,8 +564,9 @@ const (
 	fieldMaxSize     = "bucket.maxSizeBytes"
 )
 
-// RotateBucketKeys gives a bucket new application keys in one environment; the previous keys
-// keep working for bucketKeyGrace.
+// RotateBucketKeys gives a bucket new application keys in one environment; the keys it replaces
+// keep working for bucketKeyGrace, or stop at once with revoke_previous. A bucket holds one
+// previous pair, so a rotation while an earlier replaced pair still works needs revoke_previous.
 func (s *ResourceServer) RotateBucketKeys(
 	ctx context.Context,
 	req *resourcev1.RotateBucketKeysRequest,
@@ -573,12 +593,27 @@ func (s *ResourceServer) RotateBucketKeys(
 		if lockErr := lockResource(ctx, qtx, resource.ID); lockErr != nil {
 			return lockErr
 		}
+		bucket, getErr := qtx.GetBucket(ctx, genDb.GetBucketParams{ResourceID: resource.ID, EnvironmentID: env.ID})
+		if getErr != nil {
+			return fmt.Errorf("get bucket: %w", getErr)
+		}
+		now := time.Now()
+		if previous, ok := workingPreviousKeys(bucket, now); ok && !req.GetRevokePrevious() {
+			return errBucketKeysInGrace.Detail(
+				"they work until %s; rotate after then, or revoke them and the current keys now "+
+					"with revoke_previous (loco resource rotate-keys --revoke-old)",
+				previous.expiresAt.UTC().Format(time.RFC3339),
+			)
+		}
 		actionID := uuid.Must(uuid.NewV7())
 		newName := bucketSecretName(resource.ID, accessKeyID)
 		if storeErr := keys.store(ctx, qtx, resource.ID, newName, secret, actionID); storeErr != nil {
 			return storeErr
 		}
-		expires := time.Now().Add(bucketKeyGrace)
+		expires := now.Add(bucketKeyGrace)
+		if req.GetRevokePrevious() {
+			expires = now
+		}
 		rotated, rotateErr := qtx.RotateBucketKeys(ctx, genDb.RotateBucketKeysParams{
 			ResourceID: resource.ID, EnvironmentID: env.ID, AccessKeyID: accessKeyID, PreviousExpiresAt: &expires,
 		})

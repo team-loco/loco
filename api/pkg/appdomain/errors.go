@@ -29,7 +29,7 @@ var (
 	)
 	ErrNotPreviewLabel = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
-		"a preview environment's domain takes its service's label followed by the preview's slug",
+		"a preview environment's domain takes a label followed by a hyphen and the preview's slug",
 	)
 	ErrInvalidLabel = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,

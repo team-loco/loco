@@ -401,14 +401,22 @@ CREATE TABLE
         activity_seq BIGINT NOT NULL DEFAULT 0,
         -- the W3C trace context of the request that created the deployment
         traceparent TEXT,
+        -- the client's idempotency key for the request that created the deployment, and a SHA-256
+        -- of that request; a retry with the key gets this deployment back
+        idempotency_key TEXT,
+        request_hash BYTEA,
         -- insert time, which orders the deployment_requests of a resource
         created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp (),
         -- when the deployment first became ready
         started_at TIMESTAMPTZ,
         completed_at TIMESTAMPTZ,
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW ()
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
+        CHECK ((idempotency_key IS NULL) = (request_hash IS NULL))
     );
 
+-- One deployment per idempotency key of a resource in an environment.
+CREATE UNIQUE INDEX uniq_deployment_requests_idempotency_key ON deployment_requests (resource_id, environment_id, idempotency_key)
+WHERE idempotency_key IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_deployment_requests_resource_created_id_desc ON deployment_requests (resource_id, created_at DESC, id DESC);
 

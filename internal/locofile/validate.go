@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 const (
@@ -116,9 +117,12 @@ func validatePreviews(previews *Previews) []error {
 		errs = append(errs, &FieldError{Path: keyPreviews + ".ttlHours", Err: ErrPreviewTTL})
 	}
 	for i, name := range previews.Secrets {
-		if !secretNamePattern.MatchString(name) || slices.Contains(previews.Secrets[:i], name) {
-			path := fmt.Sprintf("%s.secrets[%d]", keyPreviews, i)
+		path := fmt.Sprintf("%s.secrets[%d]", keyPreviews, i)
+		switch {
+		case !secretNamePattern.MatchString(name) || slices.Contains(previews.Secrets[:i], name):
 			errs = append(errs, &FieldError{Path: path, Err: ErrPreviewSecret})
+		case strings.HasPrefix(name, BucketSecretPrefix):
+			errs = append(errs, &FieldError{Path: path, Err: ErrPreviewSecretReserved})
 		}
 	}
 	return errs

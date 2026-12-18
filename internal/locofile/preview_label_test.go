@@ -1,6 +1,8 @@
 package locofile
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 	"testing"
 )
@@ -25,8 +27,23 @@ func TestPreviewLabelFitsADNSLabel(t *testing.T) {
 	if PreviewLabel(colliding+"0000000168", "pr-7") == PreviewLabel(colliding+"0000000225", "pr-7") {
 		t.Errorf("labels whose hashes share 4 hex digits got one preview label")
 	}
-	if cut := PreviewLabel(strings.Repeat("a", 52)+"-"+strings.Repeat("b", 10), "pr-1"); strings.Contains(cut, "--") {
-		t.Errorf("PreviewLabel left a hyphen before the hash: %q", cut)
+}
+
+func TestShortenedPreviewLabelsNeverEqualUnshortenedOnes(t *testing.T) {
+	// Another service takes the label a shortened one keeps, cut and hash included.
+	long := strings.Repeat("a", 60)
+	shortened := PreviewLabel(long, "pr-7")
+	sum := sha256.Sum256([]byte(long))
+	keep := len(shortened) - len("-pr-7") - previewHashLength - 1
+	lookalike := long[:keep] + "-" + hex.EncodeToString(sum[:])[:previewHashLength]
+	if got := PreviewLabel(lookalike, "pr-7"); got == shortened {
+		t.Fatalf("PreviewLabel(%q) and PreviewLabel(%q) are both %q", lookalike, long, got)
+	}
+	if len(shortened) != 63 {
+		t.Errorf("shortened label %q has %d characters, want 63", shortened, len(shortened))
+	}
+	if got := PreviewLabel(strings.Repeat("a", 57), "pr-7"); got != strings.Repeat("a", 57)+"-pr-7" {
+		t.Errorf("a 62-character label was shortened to %q", got)
 	}
 }
 

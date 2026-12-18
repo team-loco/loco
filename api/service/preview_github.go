@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -354,10 +355,11 @@ func (w *PullRequestPreviewWorker) deploy(
 	if err != nil {
 		return nil, err
 	}
-	domains, err := w.queries.ListEnvironmentDomains(ctx, env.ID)
+	domains, err := w.queries.ListEnvironmentDomainNames(ctx, env.ID)
 	if err != nil {
 		return nil, fmt.Errorf("list the domains of preview %s: %w", env.ID, err)
 	}
+	slices.Sort(domains)
 	return domains, nil
 }
 

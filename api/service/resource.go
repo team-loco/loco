@@ -308,6 +308,9 @@ func (s *ResourceServer) createAppDomain(
 	if err != nil {
 		return err
 	}
+	if isPreview(env) {
+		return errPreviewDomain
+	}
 	regions := regiontarget.Enabled(req.GetSpec().GetService().GetRegions())
 	check, err := resourceDomainCheck(
 		ctx,
@@ -321,7 +324,7 @@ func (s *ResourceServer) createAppDomain(
 		return fmt.Errorf("list domain clusters: %w", err)
 	}
 	hostname := req.GetDomain().GetSubdomain() + "." + req.GetDomain().GetAppDomain()
-	domain, label, err := appdomain.Check(hostname, check.clusters, check.targets, isPreview(env))
+	domain, label, err := appdomain.Check(hostname, check.clusters, check.targets, "")
 	if err != nil {
 		return fmt.Errorf("check the resource domain: %w", err)
 	}
@@ -1318,6 +1321,7 @@ func (s *ResourceServer) ListResourceOutputs(
 	}
 	targets := references.targets
 	resources := make([]*resourcev1.ResourceOutputs, 0, len(targets))
+	now := time.Now()
 	for _, target := range targets {
 		if target.resourceType == genDb.ResourceTypeJob {
 			continue
@@ -1337,14 +1341,23 @@ func (s *ResourceServer) ListResourceOutputs(
 			outputs = append(outputs, &resourcev1.ResourceOutput{Key: key, Value: resolved[key]})
 		}
 		resources = append(resources, &resourcev1.ResourceOutputs{
-			ResourceId:    target.id.String(),
-			ResourceSlug:  target.slug,
-			Outputs:       outputs,
-			UsedBy:        slices.Sorted(slices.Values(usedBy[target.slug])),
-			KeysCreatedAt: optionalTimestamp(target.keysCreatedAt),
+			ResourceId:           target.id.String(),
+			ResourceSlug:         target.slug,
+			Outputs:              outputs,
+			UsedBy:               slices.Sorted(slices.Values(usedBy[target.slug])),
+			KeysCreatedAt:        optionalTimestamp(target.keysCreatedAt),
+			PreviousKeysExpireAt: previousKeysExpiry(target.previousKeysExpireAt, now),
 		})
 	}
 	return &resourcev1.ListResourceOutputsResponse{Resources: resources}, nil
+}
+
+// previousKeysExpiry is when a bucket's previous keys stop working, while they still work at now.
+func previousKeysExpiry(expiresAt *time.Time, now time.Time) *timestamppb.Timestamp {
+	if expiresAt == nil || !expiresAt.After(now) {
+		return nil
+	}
+	return timestamppb.New(*expiresAt)
 }
 
 // resourceUsers maps each resource's slug to the slugs of the other targets that refer to it.

@@ -7,6 +7,7 @@ import (
 	"os/signal"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/internal/deploywatch"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
@@ -124,6 +125,7 @@ func runDeploymentRerun(
 		Regions:            regions,
 		Trigger:            trigger,
 		SourceDeploymentId: sourceID,
+		IdempotencyKey:     uuid.NewString(),
 	})
 	if err != nil {
 		return fmt.Errorf("create deployment from %s: %w", sourceID, err)

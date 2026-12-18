@@ -15,7 +15,6 @@ import (
 	"github.com/team-loco/loco/api/pkg/converter"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -103,7 +102,7 @@ func (a *applier) updatedSpecJSON(res genDb.Resource, desired configplan.State) 
 		}
 		current = currentSpec.GetService()
 	}
-	specJSON, err := protojson.Marshal(a.updatedSpec(current, desired))
+	specJSON, err := protojson.Marshal(updatedSpec(current, desired))
 	if err != nil {
 		return nil, fmt.Errorf("marshal resource spec: %w", err)
 	}
@@ -119,14 +118,8 @@ func changesPause(op configplan.Operation) bool {
 	)
 }
 
-// updatedSpec is the resource spec an update stores. A region edit replaces only the region map
-// and keeps every other field as stored, instead of rebuilding them from the running deployments.
-func (a *applier) updatedSpec(current *resourcev1.ServiceSpec, desired configplan.State) *resourcev1.ServiceSpec {
-	if a.regionTargets != nil {
-		spec := proto.CloneOf(current)
-		spec.Regions = a.regionTargets.GetTargets()
-		return spec
-	}
+// updatedSpec is the resource spec an update stores.
+func updatedSpec(current *resourcev1.ServiceSpec, desired configplan.State) *resourcev1.ServiceSpec {
 	spec := serviceSpecFor(desired)
 	for name, target := range current.GetRegions() {
 		if _, kept := spec.GetRegions()[name]; kept {

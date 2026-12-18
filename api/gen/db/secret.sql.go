@@ -107,7 +107,8 @@ SELECT r.id, r.slug, r.type,
        dom.app_domain AS app_domain,
        b.bucket_name AS bucket_name,
        b.access_key_id AS bucket_access_key_id,
-       b.keys_created_at AS bucket_keys_created_at
+       b.keys_created_at AS bucket_keys_created_at,
+       b.previous_expires_at AS bucket_previous_keys_expire_at
 FROM resources r
 LEFT JOIN LATERAL (
     SELECT dd.spec, dd.secret_env FROM deployments dd
@@ -129,16 +130,17 @@ type GetEnvironmentTargetParams struct {
 }
 
 type GetEnvironmentTargetRow struct {
-	ID                  uuid.UUID         `json:"id"`
-	Slug                string            `json:"slug"`
-	Type                ResourceType      `json:"type"`
-	DeploymentSpec      []byte            `json:"deploymentSpec"`
-	SecretEnv           map[string]string `json:"secretEnv"`
-	Domain              *string           `json:"domain"`
-	AppDomain           *string           `json:"appDomain"`
-	BucketName          *string           `json:"bucketName"`
-	BucketAccessKeyID   *string           `json:"bucketAccessKeyId"`
-	BucketKeysCreatedAt *time.Time        `json:"bucketKeysCreatedAt"`
+	ID                         uuid.UUID         `json:"id"`
+	Slug                       string            `json:"slug"`
+	Type                       ResourceType      `json:"type"`
+	DeploymentSpec             []byte            `json:"deploymentSpec"`
+	SecretEnv                  map[string]string `json:"secretEnv"`
+	Domain                     *string           `json:"domain"`
+	AppDomain                  *string           `json:"appDomain"`
+	BucketName                 *string           `json:"bucketName"`
+	BucketAccessKeyID          *string           `json:"bucketAccessKeyId"`
+	BucketKeysCreatedAt        *time.Time        `json:"bucketKeysCreatedAt"`
+	BucketPreviousKeysExpireAt *time.Time        `json:"bucketPreviousKeysExpireAt"`
 }
 
 // One resource of the workspace with what references to it read in the environment, as
@@ -157,6 +159,7 @@ func (q *Queries) GetEnvironmentTarget(ctx context.Context, arg GetEnvironmentTa
 		&i.BucketName,
 		&i.BucketAccessKeyID,
 		&i.BucketKeysCreatedAt,
+		&i.BucketPreviousKeysExpireAt,
 	)
 	return i, err
 }
@@ -280,7 +283,8 @@ SELECT r.id, r.slug, r.type,
        dom.app_domain AS app_domain,
        b.bucket_name AS bucket_name,
        b.access_key_id AS bucket_access_key_id,
-       b.keys_created_at AS bucket_keys_created_at
+       b.keys_created_at AS bucket_keys_created_at,
+       b.previous_expires_at AS bucket_previous_keys_expire_at
 FROM resources r
 LEFT JOIN LATERAL (
     SELECT dd.spec, dd.secret_env FROM deployments dd
@@ -302,16 +306,17 @@ type ListEnvironmentTargetsParams struct {
 }
 
 type ListEnvironmentTargetsRow struct {
-	ID                  uuid.UUID         `json:"id"`
-	Slug                string            `json:"slug"`
-	Type                ResourceType      `json:"type"`
-	DeploymentSpec      []byte            `json:"deploymentSpec"`
-	SecretEnv           map[string]string `json:"secretEnv"`
-	Domain              *string           `json:"domain"`
-	AppDomain           *string           `json:"appDomain"`
-	BucketName          *string           `json:"bucketName"`
-	BucketAccessKeyID   *string           `json:"bucketAccessKeyId"`
-	BucketKeysCreatedAt *time.Time        `json:"bucketKeysCreatedAt"`
+	ID                         uuid.UUID         `json:"id"`
+	Slug                       string            `json:"slug"`
+	Type                       ResourceType      `json:"type"`
+	DeploymentSpec             []byte            `json:"deploymentSpec"`
+	SecretEnv                  map[string]string `json:"secretEnv"`
+	Domain                     *string           `json:"domain"`
+	AppDomain                  *string           `json:"appDomain"`
+	BucketName                 *string           `json:"bucketName"`
+	BucketAccessKeyID          *string           `json:"bucketAccessKeyId"`
+	BucketKeysCreatedAt        *time.Time        `json:"bucketKeysCreatedAt"`
+	BucketPreviousKeysExpireAt *time.Time        `json:"bucketPreviousKeysExpireAt"`
 }
 
 // Every resource of the workspace with what references to it read in the environment: its latest
@@ -336,6 +341,7 @@ func (q *Queries) ListEnvironmentTargets(ctx context.Context, arg ListEnvironmen
 			&i.BucketName,
 			&i.BucketAccessKeyID,
 			&i.BucketKeysCreatedAt,
+			&i.BucketPreviousKeysExpireAt,
 		); err != nil {
 			return nil, err
 		}

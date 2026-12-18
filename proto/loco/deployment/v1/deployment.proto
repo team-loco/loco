@@ -332,6 +332,15 @@ message CreateDeploymentRequest {
   // remove_health_check clears this environment's health-check default for a new deploy.
   // Existing deployments and other environments retain their own settings.
   bool remove_health_check = 11;
+  // A key the client picks once per deploy and resends when it retries that deploy. A request
+  // whose key an earlier deployment of this resource in this environment recorded creates
+  // nothing and returns that deployment; the same key with a different request is refused.
+  // A key is honoured while its deployment exists; history pruning keeps a keyed deployment
+  // for at least a day.
+  string idempotency_key = 12 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.pattern = "^[A-Za-z0-9_-]{1,64}$"
+  ];
 
   option (buf.validate.message).cel = {
     id: "create_deployment.spec_or_source"

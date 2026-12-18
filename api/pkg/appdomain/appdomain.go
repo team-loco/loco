@@ -31,8 +31,8 @@ func Served(clusters []Cluster) []string {
 
 // Check matches domain against the app domains clusters serve and requires every target
 // cluster to serve the one it matches. It returns the app domain and the label in front of it.
-// preview says whether the domain belongs to a preview environment, as Match takes it.
-func Check(domain string, clusters, targets []Cluster, preview bool) (string, string, error) {
+// preview is the slug of the preview environment the domain belongs to, as Match takes it.
+func Check(domain string, clusters, targets []Cluster, preview string) (string, string, error) {
 	matched, label, err := Match(domain, Served(clusters), preview)
 	if err != nil {
 		return "", "", err
@@ -59,9 +59,11 @@ const S3Label = "s3"
 // Match returns the app domain a service domain belongs to and the label in
 // front of it. When app domains nest, the longest suffix wins, so with loco.test and
 // stage.loco.test served, api.stage.loco.test is the label api under stage.loco.test. The
-// domain must be exactly one label under that app domain, other than S3Label. A preview
-// environment's domain takes a label locofile.PreviewLabel makes, and no other environment's does.
-func Match(domain string, appDomains []string, preview bool) (string, string, error) {
+// domain must be exactly one label under that app domain, other than S3Label. preview is the
+// slug of the preview environment the domain belongs to, empty for a standard environment. A
+// preview's label ends in a hyphen and its slug, as locofile.PreviewLabel makes it, and a
+// standard environment's label ends in no preview slug.
+func Match(domain string, appDomains []string, preview string) (string, string, error) {
 	matched := ""
 	for _, served := range appDomains {
 		if strings.HasSuffix(domain, "."+served) && len(served) > len(matched) {
@@ -81,11 +83,11 @@ func Match(domain string, appDomains []string, preview bool) (string, string, er
 	if label == S3Label {
 		return "", "", ErrReservedLabel.Detail("%s", domain)
 	}
-	if previewLabel.MatchString(label) != preview {
-		if preview {
-			return "", "", ErrNotPreviewLabel.Detail("%s", domain)
-		}
+	if preview == "" && previewLabel.MatchString(label) {
 		return "", "", ErrPreviewLabel.Detail("%s", domain)
+	}
+	if preview != "" && !strings.HasSuffix(label, "-"+preview) {
+		return "", "", ErrNotPreviewLabel.Detail("%s", domain)
 	}
 	return matched, label, nil
 }
