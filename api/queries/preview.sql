@@ -12,7 +12,7 @@ RETURNING *;
 
 -- name: RefreshPreview :one
 UPDATE preview_environments
-SET base_environment_id = $2, git_ref = $3, expires_at = $4, updated_at = NOW()
+SET base_environment_id = $2, git_ref = $3, expires_at = GREATEST(expires_at, sqlc.arg(expires_at)::timestamptz), updated_at = NOW()
 WHERE environment_id = $1
 RETURNING *;
 
@@ -60,4 +60,11 @@ ORDER BY e.workspace_id, e.slug;
 SELECT pg_advisory_lock(sqlc.arg(class)::int, hashtext(sqlc.arg(key)::text));
 
 -- name: ListEnvironmentDomainNames :many
-SELECT domain FROM resource_domains WHERE environment_id = $1;
+-- The domains among the given ones that the environment holds.
+SELECT domain FROM resource_domains WHERE environment_id = $1 AND domain = ANY(sqlc.arg(domains)::text[]);
+
+-- name: DeleteSecretsExcept :many
+-- Deletes the environment's own secrets whose names are not in keep; bucket keys stay.
+DELETE FROM secrets
+WHERE environment_id = $1 AND resource_id IS NULL AND name <> ALL(sqlc.arg(keep)::text[])
+RETURNING name;

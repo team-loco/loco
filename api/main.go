@@ -491,7 +491,6 @@ func newDeps(
 		machine:          machine,
 		queries:          queries,
 		placementWindows: sweepers.NewPlacementWindowSweeper(pool),
-		previews:         service.NewPreviewSweeper(pool),
 		clusterSilence:   sweepers.NewClusterSilenceSweeper(pool, clusterSilentAfter),
 		alerts:           alerts.New(pool, clickhouse, ac.Alerts),
 		sources:          sourceSweeper,
@@ -547,7 +546,7 @@ func newDeps(
 	if err != nil {
 		return nil, err
 	}
-	periodic.previews.Purges = purges
+	periodic.previews = service.NewPreviewSweeper(pool, purges)
 
 	var builds service.GitHubBuilds
 	if gitHubBuilds {

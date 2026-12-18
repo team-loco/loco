@@ -76,8 +76,10 @@ type housekeeping struct {
 	bucketStorage    *bucketstorage.Enforcer
 }
 
-// schedule adds each job's worker to workers and returns the jobs' schedules.
-func (h housekeeping) schedule(workers *river.Workers, ac *APIConfig) []*river.PeriodicJob {
+// schedule adds each job's worker to workers and returns the jobs' schedules. The preview sweeper
+// needs the purge queue of the job queue these schedules go to, so its job reads h.previews when it
+// runs.
+func (h *housekeeping) schedule(workers *river.Workers, ac *APIConfig) []*river.PeriodicJob {
 	tokenRetention := limits.ExpiredTokenRetentionDays.Value(ac.CountLimits)
 	jobs := []*river.PeriodicJob{
 		every[tokenCleanupArgs](workers, tokenCleanupInterval, func(ctx context.Context) error {
@@ -100,7 +102,9 @@ func (h housekeeping) schedule(workers *river.Workers, ac *APIConfig) []*river.P
 			return nil
 		}),
 		every[placementWindowSweepArgs](workers, placementWindowInterval, h.placementWindows.Run),
-		every[previewSweepArgs](workers, previewSweepInterval, h.previews.Run),
+		every[previewSweepArgs](workers, previewSweepInterval, func(ctx context.Context) error {
+			return h.previews.Run(ctx)
+		}),
 		every[clusterSilenceSweepArgs](workers, ac.HeartbeatInterval, h.clusterSilence.Run),
 		every[alertsArgs](workers, alertsInterval, h.alerts.Run),
 	}

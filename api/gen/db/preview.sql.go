@@ -59,6 +59,38 @@ func (q *Queries) CreatePreviewEnvironment(ctx context.Context, arg CreatePrevie
 	return i, err
 }
 
+const deleteSecretsExcept = `-- name: DeleteSecretsExcept :many
+DELETE FROM secrets
+WHERE environment_id = $1 AND resource_id IS NULL AND name <> ALL($2::text[])
+RETURNING name
+`
+
+type DeleteSecretsExceptParams struct {
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	Keep          []string  `json:"keep"`
+}
+
+// Deletes the environment's own secrets whose names are not in keep; bucket keys stay.
+func (q *Queries) DeleteSecretsExcept(ctx context.Context, arg DeleteSecretsExceptParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, deleteSecretsExcept, arg.EnvironmentID, arg.Keep)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const extendPreview = `-- name: ExtendPreview :one
 UPDATE preview_environments
 SET expires_at = GREATEST(expires_at, $2::timestamptz), updated_at = NOW()
@@ -159,11 +191,17 @@ func (q *Queries) InsertPreview(ctx context.Context, arg InsertPreviewParams) (P
 }
 
 const listEnvironmentDomainNames = `-- name: ListEnvironmentDomainNames :many
-SELECT domain FROM resource_domains WHERE environment_id = $1
+SELECT domain FROM resource_domains WHERE environment_id = $1 AND domain = ANY($2::text[])
 `
 
-func (q *Queries) ListEnvironmentDomainNames(ctx context.Context, environmentID uuid.UUID) ([]string, error) {
-	rows, err := q.db.Query(ctx, listEnvironmentDomainNames, environmentID)
+type ListEnvironmentDomainNamesParams struct {
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	Domains       []string  `json:"domains"`
+}
+
+// The domains among the given ones that the environment holds.
+func (q *Queries) ListEnvironmentDomainNames(ctx context.Context, arg ListEnvironmentDomainNamesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listEnvironmentDomainNames, arg.EnvironmentID, arg.Domains)
 	if err != nil {
 		return nil, err
 	}
@@ -328,7 +366,7 @@ func (q *Queries) LockPullRequestPreviews(ctx context.Context, arg LockPullReque
 
 const refreshPreview = `-- name: RefreshPreview :one
 UPDATE preview_environments
-SET base_environment_id = $2, git_ref = $3, expires_at = $4, updated_at = NOW()
+SET base_environment_id = $2, git_ref = $3, expires_at = GREATEST(expires_at, $4::timestamptz), updated_at = NOW()
 WHERE environment_id = $1
 RETURNING environment_id, workspace_id, base_environment_id, repository, git_ref, pull_request, expires_at, created_at, updated_at
 `

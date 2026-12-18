@@ -411,7 +411,7 @@ func (w *PullRequestPreviewWorker) previewSettings(
 func (w *PullRequestPreviewWorker) deploy(
 	ctx context.Context, env genDb.Environment, file []byte, pr githubapp.PullRequest,
 ) ([]string, error) {
-	builds, err := repositoryBuildNames(file)
+	builds, hostnames, err := previewFileNames(file, env.Slug)
 	if err != nil {
 		return nil, err
 	}
@@ -433,7 +433,12 @@ func (w *PullRequestPreviewWorker) deploy(
 	if err != nil {
 		return nil, err
 	}
-	domains, err := w.queries.ListEnvironmentDomainNames(ctx, env.ID)
+	if len(hostnames) == 0 {
+		return nil, nil
+	}
+	domains, err := w.queries.ListEnvironmentDomainNames(ctx, genDb.ListEnvironmentDomainNamesParams{
+		EnvironmentID: env.ID, Domains: hostnames,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("list the domains of preview %s: %w", env.ID, err)
 	}
@@ -441,32 +446,35 @@ func (w *PullRequestPreviewWorker) deploy(
 	return domains, nil
 }
 
-// repositoryBuildNames names the services and jobs a preview of file builds from a repository.
-func repositoryBuildNames(file []byte) ([]string, error) {
+// previewFileNames names the services and jobs a preview of file builds from a repository, and
+// the hostnames its services ask for in the preview slug.
+func previewFileNames(file []byte, slug string) (builds, hostnames []string, err error) {
 	parsed, err := locofile.Parse(file)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidLocofile).WithCause(err)
+		return nil, nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidLocofile).WithCause(err)
 	}
 	services, err := locofile.Resolve(parsed, locofile.PreviewEnvironment)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidLocofile).WithCause(err)
+		return nil, nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidLocofile).WithCause(err)
 	}
 	jobs, err := locofile.ResolveJobs(parsed, locofile.PreviewEnvironment)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidLocofile).WithCause(err)
+		return nil, nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidLocofile).WithCause(err)
 	}
-	var names []string
 	for name, service := range services {
 		if service.Repo != "" {
-			names = append(names, name)
+			builds = append(builds, name)
+		}
+		for _, domain := range service.Domains {
+			hostnames = append(hostnames, locofile.PreviewDomain(domain, slug))
 		}
 	}
 	for name, job := range jobs {
 		if job.Repo != "" {
-			names = append(names, name)
+			builds = append(builds, name)
 		}
 	}
-	return names, nil
+	return builds, hostnames, nil
 }
 
 // tearDown deletes the pull request's previews.

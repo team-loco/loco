@@ -73,7 +73,8 @@ func newPullRequestFixture(t *testing.T) *pullRequestFixture {
 		}}
 	})
 	worker := NewPullRequestPreviewWorker(f.pool, f.pool, f.queries, f.server.github, "")
-	worker.Previews = NewPreviewServer(f.pool, f.queries, limits.Defaults(), nil)
+	secrets := NewSecretServer(f.pool, f.queries, newTestKeyProvider(t, "k1"), testSecretConfig(), testSecretCounts())
+	worker.Previews = NewPreviewServer(f.pool, f.queries, limits.Defaults(), secrets)
 	worker.Plans, worker.Purges = f.server, mustPurgeQueue(f.pool)
 	return &pullRequestFixture{
 		repoPlanFixture: f,
@@ -642,7 +643,7 @@ func TestPullRequestPreviewRefusedBeforeItExistsHasNoDashboardLink(t *testing.T)
 	f.worker.webURL = "https://dashboard.loco.test"
 	counts := limits.Defaults()
 	limits.PreviewsPerWorkspace.Set(counts, 1)
-	f.worker.Previews = NewPreviewServer(f.pool, f.queries, counts, nil)
+	f.worker.Previews = NewPreviewServer(f.pool, f.queries, counts, f.worker.Previews.secrets)
 	base, err := f.queries.GetEnvironmentByID(t.Context(), f.envID)
 	if err != nil {
 		t.Fatal(err)

@@ -259,30 +259,44 @@ func (q *Queries) ListEnvironmentActiveBuilds(ctx context.Context, originEnviron
 }
 
 const listExpiredPreviews = `-- name: ListExpiredPreviews :many
-SELECT environment_id FROM preview_environments
+SELECT environment_id, expires_at FROM preview_environments
 WHERE expires_at <= $1::timestamptz
+  AND (expires_at, environment_id) > ($2::timestamptz, $3::uuid)
 ORDER BY expires_at, environment_id
-LIMIT $2
+LIMIT $4
 `
 
 type ListExpiredPreviewsParams struct {
-	Now         time.Time `json:"now"`
-	MaxPreviews int32     `json:"maxPreviews"`
+	Now            time.Time `json:"now"`
+	AfterExpiresAt time.Time `json:"afterExpiresAt"`
+	AfterID        uuid.UUID `json:"afterId"`
+	MaxPreviews    int32     `json:"maxPreviews"`
 }
 
-func (q *Queries) ListExpiredPreviews(ctx context.Context, arg ListExpiredPreviewsParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listExpiredPreviews, arg.Now, arg.MaxPreviews)
+type ListExpiredPreviewsRow struct {
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	ExpiresAt     time.Time `json:"expiresAt"`
+}
+
+// The previews expired by now that come after the given one in expiry order.
+func (q *Queries) ListExpiredPreviews(ctx context.Context, arg ListExpiredPreviewsParams) ([]ListExpiredPreviewsRow, error) {
+	rows, err := q.db.Query(ctx, listExpiredPreviews,
+		arg.Now,
+		arg.AfterExpiresAt,
+		arg.AfterID,
+		arg.MaxPreviews,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []uuid.UUID
+	var items []ListExpiredPreviewsRow
 	for rows.Next() {
-		var environment_id uuid.UUID
-		if err := rows.Scan(&environment_id); err != nil {
+		var i ListExpiredPreviewsRow
+		if err := rows.Scan(&i.EnvironmentID, &i.ExpiresAt); err != nil {
 			return nil, err
 		}
-		items = append(items, environment_id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

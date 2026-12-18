@@ -46,7 +46,7 @@ loco preview deploy
 loco preview deploy --ref feature/checkout --yes
 ```
 
-`loco preview deploy` makes the preview of the current branch, and deploys the file to it the way `loco deploy` does, with the same flags: it builds the checkout, and a service that builds from a repository builds the branch its file names. `--ref` names the preview of a checkout that is on no branch, such as a detached HEAD in CI; on a branch, it must name that branch. The same ref always names the same preview, `ref-` followed by 6 hex digits of its hash. When another ref's preview already has that name, the deploy is refused until that preview is deleted. After the deploy it prints each service's preview URL. Every deploy copies the listed secrets from the base environment again and moves the expiry to `ttlHours` from then. A secret the base environment does not have stops the deploy before the preview is made.
+`loco preview deploy` makes the preview of the current branch, and deploys the file to it the way `loco deploy` does, with the same flags: it builds the checkout, and a service that builds from a repository builds the branch its file names. `--ref` names the preview of a checkout that is on no branch, such as a detached HEAD in CI; on a branch, it must name that branch. The same ref always names the same preview, `ref-` followed by 6 hex digits of its hash. When another ref's preview already has that name, the deploy is refused until that preview is deleted. After the deploy it prints each service's preview URL. Every deploy copies the listed secrets from the base environment again, deletes the preview's secrets the file no longer lists, and moves the expiry to `ttlHours` from then unless `extend` already set it later. A secret the base environment does not have stops the deploy before the preview is made.
 
 ```sh
 loco preview list
@@ -63,7 +63,7 @@ With the GitHub App's webhook set up for push-to-deploy and its **Pull requests*
 - A service or job that builds from the pull request's repository builds the pull request's branch; any other builds the branch its file names. Pushes to the pull request's branch rebuild and redeploy the preview, and push-to-deploy leaves its sources alone.
 - The `previews` block comes from the `loco.yaml` of the branch the pull request merges into, so a pull request cannot change which environment it copies or which secrets it gets. Without a `loco.yaml` or a `previews` block there, the pull request has no preview.
 - Closing the pull request, merging it or turning it back into a draft deletes the preview. Reopening it or marking it ready makes it again. Changing the branch it merges into reads the `previews` block of the new branch.
-- Each event that updates the preview moves its expiry to `ttlHours` from then. An open pull request that gets no push for `ttlHours` loses its preview when it expires; its next push makes it again.
+- Each event that updates the preview moves its expiry to `ttlHours` from then, unless `extend` already set it later. An open pull request that gets no push for `ttlHours` loses its preview when it expires; its next push makes it again.
 - A `loco.yaml` on that branch that does not parse leaves the previews as they are until a valid one replaces it.
 - When that branch's `base` names another environment, the pull request's next event deletes its previews in workspaces whose environment `base` no longer names.
 
