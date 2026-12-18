@@ -133,8 +133,25 @@ with session(repo / "tests/ui/out/system-orgs") as browser:
     search.fill("")
     expect(org_row(page, "acme")).to_be_visible()
 
+    # Without an elevation the reader's role does not reach the organization's data: the page says
+    # so and stops asking.
+    lookups = []
+    page.on(
+        "request",
+        lambda r: lookups.append(r.url) if r.url.endswith("/GetOrg") else None,
+    )
     org_row(page, "ops").click()
     expect(page).to_have_url(f"{ui}/system/orgs/{ops}")
+    expect(page.get_by_text(re.compile("elevate your system role"))).to_be_visible()
+    page.wait_for_timeout(1000)
+    assert len(lookups) <= 3, len(lookups)
+    call(
+        state,
+        "loco.admin.v1.SystemRoleService/StartSystemElevation",
+        {"reason": "support ticket 7"},
+        user="reader",
+    )
+    page.reload()
     expect(page.get_by_role("heading", name=re.compile("^ops"))).to_be_visible()
     facts = page.locator("dl")
     expect(

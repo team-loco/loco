@@ -1,6 +1,5 @@
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useWorkspace, WORKSPACE_STALE_MS } from "@/hooks/useWorkspace";
-import { elevationRequired } from "@/lib/elevation";
 import { refetchUnlessMissing, resourceMissing, routeKnown } from "@/lib/not-found";
 import { NotFound, NotFoundBoundary } from "@/pages/NotFound";
 import { useAuth } from "@/auth/AuthProvider";
@@ -70,18 +69,15 @@ export function ProtectedLayout({ children }: ProtectedLayoutProps) {
 	const unlisted = orgs !== undefined && !orgs.some((o) => o.id === orgParam);
 	const orgAccess = orgParam !== undefined && scopes.orgMember(orgParam);
 	const orgLookup = unlisted && orgAccess;
-	// Elevating refetches every query itself, so a refusal that asks for an elevation is not refetched on focus either.
 	const urlOrg = useQuery(
 		getOrg,
 		{ orgId: orgParam ?? "" },
-		{
-			enabled: orgLookup,
-			refetchOnWindowFocus: (query) => refetchUnlessMissing(false)(query) && !elevationRequired(query.state.error),
-		},
+		{ enabled: orgLookup, refetchOnWindowFocus: refetchUnlessMissing(false) },
 	);
 
 	// An organization the caller reaches only through its scopes cannot be told from a missing one until the lookups answer.
-	const orgPending = urlOrg.isPending;
+	// A failed lookup's refetch keeps the route decided: a loader would unmount pages that read the same query, and they refetch it on mount.
+	const orgPending = urlOrg.isPending && urlOrg.errorUpdateCount === 0;
 	const workspacePending = workspaceLookup && urlWorkspace.isPending;
 	const lookupPending = orgPending || workspacePending;
 	// A System address depends on the scopes alone, never on the organization list.
