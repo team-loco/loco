@@ -249,6 +249,24 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 				failed(planned.regions.join(", "), [...SPEC_KEYS, ...DOMAIN_KEYS, ...VARIABLE_KEYS], err);
 			}
 		}
+		// With nothing running there is no deployment to change: the variables save as the stored
+		// settings, which the next deploy runs.
+		if (sent.length === 0 && variablesChanged(draft)) {
+			await attempt("Variables", VARIABLE_KEYS, async () => {
+				if (configuration === undefined)
+					throw new Error(`${resource.name} has no settings in this environment. Reload the page and try again.`);
+				await update.mutateAsync({
+					resourceId,
+					environmentId,
+					runRevision: configuration.runRevision,
+					run: {
+						env: plainEnv(current?.env ?? {}, draft),
+						command: configuration.run?.command ?? [],
+						args: configuration.run?.args ?? [],
+					},
+				});
+			});
+		}
 		// Once any deployment saved, the deployment settings clear: the reload shows what each region runs.
 		if (sent.length === 0 || savedRegions.length > 0) next = omit(next, [...SPEC_KEYS, ...VARIABLE_KEYS]);
 		if (current !== undefined) await refreshVariables(queryClient, resourceId, environmentId);

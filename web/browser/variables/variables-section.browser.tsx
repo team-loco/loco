@@ -24,7 +24,7 @@ function Section() {
 				resourceId="res-1"
 				resourceSlug="web"
 				managed={false}
-				deployed
+				configured
 				differingRegions={[]}
 				environmentId="env-1"
 				draft={draft}
