@@ -351,7 +351,8 @@ type Querier interface {
 	// The events events_matching selects, newest first.
 	ListEvents(ctx context.Context, arg ListEventsParams) ([]ListEventsRow, error)
 	ListExistingResourceIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
-	ListExpiredPreviews(ctx context.Context, arg ListExpiredPreviewsParams) ([]uuid.UUID, error)
+	// The previews expired by now that come after the given one in expiry order.
+	ListExpiredPreviews(ctx context.Context, arg ListExpiredPreviewsParams) ([]ListExpiredPreviewsRow, error)
 	ListGitHubInstallations(ctx context.Context, orgID uuid.UUID) ([]GithubInstallation, error)
 	// The sources with auto-deploy on that build the branch of the repository through the installation.
 	ListGitHubPushSources(ctx context.Context, arg ListGitHubPushSourcesParams) ([]GithubSource, error)

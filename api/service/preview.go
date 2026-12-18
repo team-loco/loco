@@ -35,14 +35,26 @@ func tearDownPreview(
 	env genDb.Environment,
 	record func(context.Context, genDb.Querier, audit.Action) error,
 ) error {
+	// It deletes an environment with deployments, so it holds every resource of the workspace.
+	if _, err := genDb.New(tx).LockWorkspaceResources(ctx, env.WorkspaceID); err != nil {
+		return fmt.Errorf("lock workspace resources: %w", err)
+	}
+	return tearDownLockedPreview(ctx, tx, purges, env, record)
+}
+
+// tearDownLockedPreview is tearDownPreview in a transaction that holds every resource of the
+// preview's workspace.
+func tearDownLockedPreview(
+	ctx context.Context,
+	tx pgx.Tx,
+	purges *purge.Queue,
+	env genDb.Environment,
+	record func(context.Context, genDb.Querier, audit.Action) error,
+) error {
 	if !isPreview(env) {
 		return fmt.Errorf("tear down environment %s: it is not a preview", env.ID)
 	}
 	qtx := genDb.New(tx)
-	// It deletes an environment with deployments, so it holds every resource of the workspace.
-	if _, err := qtx.LockWorkspaceResources(ctx, env.WorkspaceID); err != nil {
-		return fmt.Errorf("lock workspace resources: %w", err)
-	}
 	removed, err := qtx.MarkEnvironmentPlacementsDeleted(ctx, env.ID)
 	if err != nil {
 		return fmt.Errorf("mark preview placements deleted: %w", err)
@@ -131,37 +143,49 @@ func previewSlugOf(env genDb.Environment) string {
 	return ""
 }
 
-// previewSweepBatch bounds the previews one sweep tears down; the next sweep continues.
+// previewSweepBatch is the number of expired previews a sweep lists at a time.
 const previewSweepBatch = 100
+
+// previewSweepMargin is the time before its deadline at which a sweep stops listing previews.
+const previewSweepMargin = time.Minute
 
 // PreviewSweeper tears down previews past their expiry.
 type PreviewSweeper struct {
-	db *pgxpool.Pool
-	// Purges queues the purge of an expired preview's buckets. The job queue that the sweeper runs
-	// on creates it, so main sets it before the queue starts.
-	Purges *purge.Queue
+	db     *pgxpool.Pool
+	purges *purge.Queue
 }
 
-// NewPreviewSweeper returns a sweeper of the previews in db.
-func NewPreviewSweeper(db *pgxpool.Pool) *PreviewSweeper {
-	return &PreviewSweeper{db: db}
+// NewPreviewSweeper returns a sweeper of the previews in db that queues the purge of their
+// buckets on purges.
+func NewPreviewSweeper(db *pgxpool.Pool, purges *purge.Queue) *PreviewSweeper {
+	return &PreviewSweeper{db: db, purges: purges}
 }
 
-// Run tears down each expired preview in a transaction of its own, so one failure leaves the
-// others to this run and itself to the next.
+// Run tears down each expired preview in a transaction of its own, in expiry order, until none
+// is left or ctx's deadline is near. A preview that fails stays for the next run and holds up no
+// other.
 func (s *PreviewSweeper) Run(ctx context.Context) error {
 	now := time.Now()
-	expired, err := genDb.New(s.db).ListExpiredPreviews(
-		ctx, genDb.ListExpiredPreviewsParams{Now: now, MaxPreviews: previewSweepBatch},
-	)
-	if err != nil {
-		return fmt.Errorf("list expired previews: %w", err)
+	deadline, hasDeadline := ctx.Deadline()
+	params := genDb.ListExpiredPreviewsParams{
+		Now: now, AfterExpiresAt: time.Time{}, AfterID: uuid.Nil, MaxPreviews: previewSweepBatch,
 	}
 	var errs []error
-	for _, envID := range expired {
-		if err = s.expire(ctx, envID, now); err != nil {
-			errs = append(errs, err)
+	for !hasDeadline || time.Until(deadline) > previewSweepMargin {
+		expired, err := genDb.New(s.db).ListExpiredPreviews(ctx, params)
+		if err != nil {
+			return errors.Join(append(errs, fmt.Errorf("list expired previews: %w", err))...)
 		}
+		for _, preview := range expired {
+			if err = s.expire(ctx, preview.EnvironmentID, now); err != nil {
+				errs = append(errs, err)
+			}
+		}
+		if len(expired) < previewSweepBatch {
+			break
+		}
+		last := expired[len(expired)-1]
+		params.AfterExpiresAt, params.AfterID = last.ExpiresAt, last.EnvironmentID
 	}
 	return errors.Join(errs...)
 }
@@ -188,6 +212,6 @@ func (s *PreviewSweeper) expire(ctx context.Context, envID uuid.UUID, now time.T
 		if err != nil {
 			return fmt.Errorf("get preview environment %s: %w", envID, err)
 		}
-		return tearDownPreview(ctx, tx, s.Purges, env, audit.RecordSystem)
+		return tearDownPreview(ctx, tx, s.purges, env, audit.RecordSystem)
 	})
 }
