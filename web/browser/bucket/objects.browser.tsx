@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { expect, test, vi } from "vitest";
@@ -36,6 +37,26 @@ test("the gate shows the count and size and lists nothing until asked", async ()
 	expect(requestedPrefixes(api)).toEqual([""]);
 	expect(api.requests(ResourceService, "listBucketObjects")[0]).toMatchObject({ pageSize: 50, environmentId: "env-1" });
 	expect(param("browse")).toBe("1");
+});
+
+test("retry keeps the listing error visible until the response arrives", async () => {
+	const api = bucketApi(store());
+	const held = api.hold<{ objects: [] }>();
+	const error = new ConnectError("storage unavailable", Code.Internal);
+	api.on(ResourceService, {
+		listBucketObjects: async () => {
+			if (requestedPrefixes(api).length === 1) throw error;
+			return await held.response;
+		},
+	});
+	await renderSections(api, { query: "?browse=1" });
+	const alert = page.getByRole("alert").filter({ hasText: "Couldn’t load objects" });
+	await expect.element(alert).toBeVisible();
+	await alert.getByRole("button", { name: "Retry", exact: true }).click();
+	await expect.poll(() => requestedPrefixes(api)).toEqual(["", ""]);
+	await expect.element(alert.getByText("Retrying", { exact: true })).toBeVisible();
+	held.release({ objects: [] });
+	await expect.element(page.getByText("No objects yet")).toBeVisible();
 });
 
 test("a gate without usage data says so instead of showing zeros", async () => {
