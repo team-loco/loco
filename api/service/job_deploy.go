@@ -249,11 +249,9 @@ func (s *DeploymentServer) deployJob(ctx context.Context, qtx *genDb.Queries, d 
 		resolved: resolved,
 		targets:  targets,
 		render:   render.payload,
+		intent:   requestedDeployment,
 	})
 	if err != nil {
-		return uuid.Nil, err
-	}
-	if err = recordRunSettings(ctx, qtx, locked, env.ID, jobRun(merged)); err != nil {
 		return uuid.Nil, err
 	}
 	if err = bumpEnvironmentRevision(ctx, qtx, env.ID); err != nil {

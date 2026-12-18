@@ -180,7 +180,7 @@ func (s *PlanServer) Apply(
 		if started, buildErr = s.startRepositoryBuilds(ctx, tx, a); buildErr != nil {
 			return buildErr
 		}
-		if buildErr = a.deployBuilds(ctx, qtx); buildErr != nil {
+		if buildErr = a.deployBuilds(ctx, qtx, operations); buildErr != nil {
 			return buildErr
 		}
 		if purgeErr := s.purgeDeleted(ctx, tx, planned.env.WorkspaceID, a); purgeErr != nil {

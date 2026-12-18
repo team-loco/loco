@@ -71,3 +71,11 @@ WHERE re.environment_id = sqlc.arg(source_environment_id)
   AND r.type IN ('service', 'job')
 ON CONFLICT (resource_id, environment_id) DO NOTHING
 RETURNING resource_id;
+
+-- name: SetResourceEnvironmentRun :execrows
+-- Replaces spec.run and counts the change in run_revision; the same run settings write nothing.
+UPDATE resource_environments
+SET spec = jsonb_set(spec, '{run}', sqlc.arg(run)::jsonb),
+    run_revision = run_revision + 1, updated_at = NOW()
+WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environment_id)
+    AND spec -> 'run' IS DISTINCT FROM sqlc.arg(run)::jsonb;

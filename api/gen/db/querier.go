@@ -625,6 +625,8 @@ type Querier interface {
 	SetPlacementPhase(ctx context.Context, arg SetPlacementPhaseParams) (int64, error)
 	SetRegionStatusTime(ctx context.Context, arg SetRegionStatusTimeParams) error
 	SetResourceEnvironmentDeployPolicy(ctx context.Context, arg SetResourceEnvironmentDeployPolicyParams) (int64, error)
+	// Replaces spec.run and counts the change in run_revision; the same run settings write nothing.
+	SetResourceEnvironmentRun(ctx context.Context, arg SetResourceEnvironmentRunParams) (int64, error)
 	SetResourcePartial(ctx context.Context, arg SetResourcePartialParams) error
 	SetSystemRoleGrant(ctx context.Context, arg SetSystemRoleGrantParams) error
 	SetUserStatus(ctx context.Context, arg SetUserStatusParams) (User, error)

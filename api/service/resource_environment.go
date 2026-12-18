@@ -125,6 +125,7 @@ func resourceEnvironmentsToProto(
 			Spec:          spec,
 			SpecVersion:   config.SpecVersion,
 			Revision:      config.Revision,
+			RunRevision:   config.RunRevision,
 			FailurePolicy: defaults.FailurePolicy(config.RestartPolicy, config.MaxRestarts, config.DeployTimeoutSeconds).
 				Proto(),
 		})

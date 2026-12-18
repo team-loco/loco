@@ -118,7 +118,7 @@ func (a *applier) create(ctx context.Context, qtx *genDb.Queries, op configplan.
 		return err
 	}
 	regions := slices.Sorted(maps.Keys(op.Desired.Regions))
-	specJSON, err := resourceSpecJSON(op.Desired, nil)
+	specJSON, err := resourceSpecJSON(op.Desired)
 	if err != nil {
 		return err
 	}
@@ -378,6 +378,7 @@ func (a *applier) deploy(
 		resolved: a.resolved[res.Slug],
 		targets:  targets,
 		render:   render.payload,
+		intent:   a.intent(),
 	}
 	if state.Job != nil {
 		version.job, err = a.jobVersion(res, config, state, regions, build)
@@ -390,13 +391,6 @@ func (a *applier) deploy(
 	deploymentID, err := createDeployment(ctx, qtx, &a.counts, version)
 	if err != nil {
 		return err
-	}
-	run := serviceRun(version.service)
-	if version.job != nil {
-		run = jobRun(version.job)
-	}
-	if runErr := recordRunSettings(ctx, qtx, res, a.env.ID, run); runErr != nil {
-		return runErr
 	}
 	if bumpErr := bumpEnvironmentRevision(ctx, qtx, a.env.ID); bumpErr != nil {
 		return bumpErr
@@ -430,6 +424,15 @@ func (a *applier) serviceVersion(
 		return nil, &invalidSpecError{err: err}
 	}
 	return service, nil
+}
+
+// intent is whether the deployments of this apply store what they run: an apply's do, a region
+// edit's rollout does not.
+func (a *applier) intent() deploymentIntent {
+	if a.scaling {
+		return systemDeployment
+	}
+	return requestedDeployment
 }
 
 // trigger is what the deployments of this apply record as their cause.
@@ -518,7 +521,9 @@ func (a *applier) currentBuild(
 	return pinDockerfileBuild(ctx, qtx, res.ID, source, a.defaults.TargetPlatform)
 }
 
-func (a *applier) deployBuilds(ctx context.Context, qtx *genDb.Queries) error {
+// deployBuilds deploys each service with a build the operations did not deploy, then stores the
+// run settings of the services the apply leaves undeployed.
+func (a *applier) deployBuilds(ctx context.Context, qtx *genDb.Queries, operations []configplan.Operation) error {
 	for _, service := range slices.Sorted(maps.Keys(a.builds)) {
 		if a.deployed[service] {
 			continue
@@ -533,7 +538,7 @@ func (a *applier) deployBuilds(ctx context.Context, qtx *genDb.Queries) error {
 			return deployErr
 		}
 	}
-	return nil
+	return a.storeUndeployedRuns(ctx, qtx, operations)
 }
 
 func deploymentSpecJSON(spec proto.Message) ([]byte, error) {
@@ -544,12 +549,11 @@ func deploymentSpecJSON(spec proto.Message) ([]byte, error) {
 	return specJSON, nil
 }
 
-// resourceSpecJSON is the environment configuration of a service or job as stored; kept is the
-// stored build a service built from source keeps.
-func resourceSpecJSON(state configplan.State, kept *deploymentv1.BuildSource) ([]byte, error) {
-	var spec proto.Message = serviceSpecFor(state, kept)
+// resourceSpecJSON is the environment configuration of a service or job as stored.
+func resourceSpecJSON(state configplan.State) ([]byte, error) {
+	var spec proto.Message = serviceSpecFor(state)
 	if state.Job != nil {
-		spec = jobSpecFor(state, kept)
+		spec = jobSpecFor(state)
 	}
 	specJSON, err := protojson.Marshal(spec)
 	if err != nil {
@@ -558,7 +562,7 @@ func resourceSpecJSON(state configplan.State, kept *deploymentv1.BuildSource) ([
 	return specJSON, nil
 }
 
-func serviceSpecFor(state configplan.State, kept *deploymentv1.BuildSource) *resourcev1.ServiceSpec {
+func serviceSpecFor(state configplan.State) *resourcev1.ServiceSpec {
 	routing := &resourcev1.RoutingConfig{Port: state.Port}
 	if state.Routing != nil {
 		routing.PathPrefix = state.Routing.PathPrefix
@@ -580,7 +584,6 @@ func serviceSpecFor(state configplan.State, kept *deploymentv1.BuildSource) *res
 		Routing:       routing,
 		HealthCheck:   healthCheckFor(state.Health),
 		Regions:       regions,
-		Run:           stateRun(state, kept),
 	}
 }
 

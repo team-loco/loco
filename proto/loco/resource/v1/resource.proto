@@ -182,8 +182,8 @@ message ServiceSpec {
 }
 
 // RunSettings is what a service or job runs in one environment: its image, variables, command
-// and args. Every deploy writes the settings it ran, so they match the last deployment requested,
-// rollbacks and redeploys included; a scale or a cancel leaves them.
+// and args. A deploy with a spec, a redeploy or rollback, a push deploy and a loco.yaml apply store
+// what they deploy; a region edit, a scale and a cancel leave them.
 message RunSettings {
   // The image: a public image pinned by digest, or a build of the resource. Unset until a deploy
   // or a save sets one.
@@ -264,10 +264,13 @@ message ResourceEnvironment {
   string environment_id = 1;
   ResourceSpec spec = 2;
   int32 spec_version = 3;
-  // revision increases whenever this environment's desired configuration changes.
+  // revision increases whenever this environment's desired configuration changes, except its run
+  // settings.
   int64 revision = 4;
   // The policy the next deployment snapshots, with installation defaults filled in.
   deployment.v1.FailurePolicy failure_policy = 5;
+  // run_revision increases whenever the run settings, spec's run, change.
+  int64 run_revision = 6;
 }
 
 // EnvironmentStatus is a resource's status in one environment it has an active deployment in.

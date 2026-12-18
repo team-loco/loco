@@ -567,8 +567,8 @@ func (x *ServiceSpec) GetRun() *RunSettings {
 }
 
 // RunSettings is what a service or job runs in one environment: its image, variables, command
-// and args. Every deploy writes the settings it ran, so they match the last deployment requested,
-// rollbacks and redeploys included; a scale or a cancel leaves them.
+// and args. A deploy with a spec, a redeploy or rollback, a push deploy and a loco.yaml apply store
+// what they deploy; a region edit, a scale and a cancel leave them.
 type RunSettings struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The image: a public image pinned by digest, or a build of the resource. Unset until a deploy
@@ -1003,10 +1003,13 @@ type ResourceEnvironment struct {
 	EnvironmentId string                 `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
 	Spec          *ResourceSpec          `protobuf:"bytes,2,opt,name=spec,proto3" json:"spec,omitempty"`
 	SpecVersion   int32                  `protobuf:"varint,3,opt,name=spec_version,json=specVersion,proto3" json:"spec_version,omitempty"`
-	// revision increases whenever this environment's desired configuration changes.
+	// revision increases whenever this environment's desired configuration changes, except its run
+	// settings.
 	Revision int64 `protobuf:"varint,4,opt,name=revision,proto3" json:"revision,omitempty"`
 	// The policy the next deployment snapshots, with installation defaults filled in.
 	FailurePolicy *v1.FailurePolicy `protobuf:"bytes,5,opt,name=failure_policy,json=failurePolicy,proto3" json:"failure_policy,omitempty"`
+	// run_revision increases whenever the run settings, spec's run, change.
+	RunRevision   int64 `protobuf:"varint,6,opt,name=run_revision,json=runRevision,proto3" json:"run_revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1074,6 +1077,13 @@ func (x *ResourceEnvironment) GetFailurePolicy() *v1.FailurePolicy {
 		return x.FailurePolicy
 	}
 	return nil
+}
+
+func (x *ResourceEnvironment) GetRunRevision() int64 {
+	if x != nil {
+		return x.RunRevision
+	}
+	return 0
 }
 
 // EnvironmentStatus is a resource's status in one environment it has an active deployment in.
@@ -5958,13 +5968,14 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\fenvironments\x18\x12 \x03(\v2%.loco.resource.v1.ResourceEnvironmentR\fenvironmentsB\x0e\n" +
 	"\f_descriptionB\n" +
 	"\n" +
-	"\b_partial\"\xf9\x01\n" +
+	"\b_partial\"\x9c\x02\n" +
 	"\x13ResourceEnvironment\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x122\n" +
 	"\x04spec\x18\x02 \x01(\v2\x1e.loco.resource.v1.ResourceSpecR\x04spec\x12!\n" +
 	"\fspec_version\x18\x03 \x01(\x05R\vspecVersion\x12\x1a\n" +
 	"\brevision\x18\x04 \x01(\x03R\brevision\x12H\n" +
-	"\x0efailure_policy\x18\x05 \x01(\v2!.loco.deployment.v1.FailurePolicyR\rfailurePolicy\"\xae\x02\n" +
+	"\x0efailure_policy\x18\x05 \x01(\v2!.loco.deployment.v1.FailurePolicyR\rfailurePolicy\x12!\n" +
+	"\frun_revision\x18\x06 \x01(\x03R\vrunRevision\"\xae\x02\n" +
 	"\x11EnvironmentStatus\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12)\n" +
 	"\x10environment_slug\x18\x02 \x01(\tR\x0fenvironmentSlug\x128\n" +

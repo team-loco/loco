@@ -1535,10 +1535,37 @@ def seed_deployments(state, resource_id, deployments, user="owner", then=()):
                 f"{q(placement_status)},false,{started},{created},{'NOW()' if placement_status in ('failed', 'canceled', 'superseded') else 'NULL'},"
                 f"{q(deployment_id)},{snapshot_sql});"
             )
+    if deployments:
+        rows.append(stored_run_sql(resource_id))
     rows += then
     if rows:
         psql(state, "BEGIN;\n" + "\n".join(rows) + "\nCOMMIT;")
     return ids
+
+
+def stored_run_sql(resource_id):
+    """Stores what the resource's newest deployment in each environment runs as its run settings,
+    as the deploy that created it would have."""
+    return f"""
+WITH latest AS (
+    SELECT DISTINCT ON (environment_id) environment_id, spec, build_id,
+        image_repository || CASE WHEN image_tag <> '' THEN ':' || image_tag ELSE '' END
+            || CASE WHEN image_digest <> '' THEN '@' || image_digest ELSE '' END AS image
+    FROM deployment_requests WHERE resource_id = {sql_literal(resource_id)}
+    ORDER BY environment_id, created_at DESC, id DESC
+)
+UPDATE resource_environments re
+SET spec = re.spec || jsonb_build_object('run', jsonb_strip_nulls(jsonb_build_object(
+        'build', jsonb_strip_nulls(jsonb_build_object(
+            'type', latest.spec -> 'build' -> 'type',
+            'image', NULLIF(latest.image, ''),
+            'buildId', latest.build_id::text)),
+        'env', latest.spec -> 'env',
+        'command', latest.spec -> 'command',
+        'args', latest.spec -> 'args'))),
+    run_revision = re.run_revision + 1
+FROM latest
+WHERE re.resource_id = {sql_literal(resource_id)} AND re.environment_id = latest.environment_id;"""
 
 
 def repo_root():

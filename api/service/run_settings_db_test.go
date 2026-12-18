@@ -1,15 +1,22 @@
 package service
 
 import (
+	"errors"
+	"fmt"
 	"maps"
+	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/converter"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -17,6 +24,7 @@ const (
 	rolledBackValue = "rolled-back"
 	deployedValue   = "deployed"
 	reportCommand   = "/bin/report"
+	editedLogLevel  = "debug"
 )
 
 // storedRunOf is the run settings stored for a resource in an environment.
@@ -72,6 +80,10 @@ func TestDeployStoresWhatItRunsAsWritten(t *testing.T) {
 
 	got := storedRunOf(t, f, f.resourceID, f.envID)
 	wantRun(t, got, service.GetEnv(), service.GetCommand())
+	stored := string(testResourceConfiguration(t, f.queries, f.resourceID, f.envID).Spec)
+	if strings.Contains(stored, stripeValue) || !strings.Contains(stored, "secrets.DATABASE_URL") {
+		t.Fatalf("stored spec = %s, want the secret reference and never its value", stored)
+	}
 	if !slices.Equal(got.GetArgs(), service.GetArgs()) {
 		t.Fatalf("stored args = %v, want %v", got.GetArgs(), service.GetArgs())
 	}
@@ -174,7 +186,194 @@ func TestApplyStoresTheFilesVariables(t *testing.T) {
 	if want := map[string]string{workerLogLevelKey: workerLogLevelValue}; !maps.Equal(got.GetEnv(), want) {
 		t.Fatalf("stored env = %v, want %v", got.GetEnv(), want)
 	}
-	if got.GetBuild().GetImage() == "" {
-		t.Fatalf("stored build = %v, want the file's pinned image", got.GetBuild())
+	if got.GetBuild().GetImage() != pinnedTestImage {
+		t.Fatalf("stored build = %v, want the file's image pinned as %s", got.GetBuild(), pinnedTestImage)
+	}
+}
+
+// deployEnv deploys the test image with one variable set to value and returns the deployment.
+func deployEnv(t *testing.T, f *deployFixture, value string) string {
+	t.Helper()
+	service := imageService()
+	service.Env = map[string]string{buildModeKey: value}
+	created, err := deployService(t, f, service)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return created.GetDeploymentId()
+}
+
+func runRevision(t *testing.T, f *deployFixture) int64 {
+	t.Helper()
+	return testResourceConfiguration(t, f.queries, f.resourceID, f.envID).RunRevision
+}
+
+func TestRedeployStoresTheSnapshotItDeploys(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	seedDeployment(t, f, sameRegionSpec)
+	first := deployEnv(t, f, rolledBackValue)
+	f.finishRollouts(t)
+	deployEnv(t, f, deployedValue)
+
+	if _, err := deployRequest(t, f, &deploymentv1.CreateDeploymentRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
+		Trigger:            deploymentv1.DeploymentTrigger_DEPLOYMENT_TRIGGER_REDEPLOY,
+		SourceDeploymentId: first,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	wantRun(t, storedRunOf(t, f, f.resourceID, f.envID), map[string]string{buildModeKey: rolledBackValue}, nil)
+}
+
+func TestCancelWithRollbackLeavesTheStoredRunSettings(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	_, second, worker, _ := twoRegionRollout(t, f)
+	saved := proto.CloneOf(storedRunOf(t, f, worker.ID, f.envID))
+	saved.Env = map[string]string{workerLogLevelKey: deployedValue}
+	if err := recordRunSettings(t.Context(), f.queries, worker.ID, f.envID, saved); err != nil {
+		t.Fatal(err)
+	}
+	before := testResourceConfiguration(t, f.queries, worker.ID, f.envID).RunRevision
+
+	if rollbacks := f.cancelWithRollback(t, second); len(rollbacks) != 1 {
+		t.Fatalf("rollbacks = %v, want one", rollbacks)
+	}
+	if got := storedRunOf(t, f, worker.ID, f.envID); !proto.Equal(got, saved) {
+		t.Fatalf("stored run settings after the cancel = %v, want %v", got, saved)
+	}
+	if after := testResourceConfiguration(t, f.queries, worker.ID, f.envID).RunRevision; after != before {
+		t.Fatalf("run revision %d -> %d, want unchanged", before, after)
+	}
+}
+
+func TestRegionRolloutLeavesTheStoredRunSettings(t *testing.T) {
+	t.Parallel()
+	f := prepareRegionSave(t, true)
+	deployEnv(t, f, deployedValue)
+	f.finishRollouts(t)
+	saved := &resourcev1.RunSettings{Build: storedRunOf(t, f, f.resourceID, f.envID).GetBuild(),
+		Env: map[string]string{buildModeKey: rolledBackValue}}
+	if err := recordRunSettings(t.Context(), f.queries, f.resourceID, f.envID, saved); err != nil {
+		t.Fatal(err)
+	}
+	deployments := f.count(t, `SELECT count(*) FROM deployments WHERE resource_id = $1`)
+	before := runRevision(t, f)
+
+	targets, revision := regionTargets(t, f)
+	targets[otherRegion] = proto.CloneOf(targets[testRegion])
+	if err := updateResourceRegions(t, f, targets, revision); err != nil {
+		t.Fatal(err)
+	}
+	if after := f.count(t, `SELECT count(*) FROM deployments WHERE resource_id = $1`); after == deployments {
+		t.Fatal("the region edit rolled nothing out")
+	}
+	if got := storedRunOf(t, f, f.resourceID, f.envID); !proto.Equal(got, saved) {
+		t.Fatalf("stored run settings after a region rollout = %v, want %v", got, saved)
+	}
+	if after := runRevision(t, f); after != before {
+		t.Fatalf("run revision %d -> %d, want unchanged", before, after)
+	}
+}
+
+func TestADeployLeavesOpenSettingsFormsValid(t *testing.T) {
+	t.Parallel()
+	f := prepareRegionSave(t, true)
+	deployEnv(t, f, rolledBackValue)
+	f.finishRollouts(t)
+	targets, revision := regionTargets(t, f)
+	before := runRevision(t, f)
+
+	deployEnv(t, f, deployedValue)
+	if after := runRevision(t, f); after <= before {
+		t.Fatalf("run revision %d -> %d, want it to move with the variables", before, after)
+	}
+	if _, now := regionTargets(t, f); now != revision {
+		t.Fatalf("revision %d -> %d after a deploy, want unchanged", revision, now)
+	}
+	targets[otherRegion] = proto.CloneOf(targets[testRegion])
+	if err := updateResourceRegions(t, f, targets, revision); err != nil {
+		t.Fatalf("region save with the revision loaded before the deploy: %v", err)
+	}
+}
+
+func TestGetResourceEnvWithoutSettingsInTheEnvironmentIsEmpty(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	staging := f.addStagingEnvironment(t)
+	if _, err := f.queries.GetResourceEnvironment(t.Context(), genDb.GetResourceEnvironmentParams{
+		ResourceID: f.resourceID, EnvironmentID: staging,
+	}); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("settings in staging: %v, want none", err)
+	}
+	got, err := getResourceEnv(t, f, f.resourceID, staging)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.GetEnv()) != 0 {
+		t.Fatalf("env = %v, want none", got.GetEnv())
+	}
+}
+
+const applyFileSourceWithEnv = `  worker:
+    dockerfile: build/Dockerfile
+    port: 8080
+    env: { LOG_LEVEL: %s }
+    regions:
+      us-ca-1: { cpu: 100m, memory: 64Mi, replicas: { min: 1, max: 1 } }
+`
+
+func TestApplyThatDeploysNothingStoresTheFilesVariables(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	for _, level := range []string{workerLogLevelValue, editedLogLevel} {
+		resp := applyOK(t, f, planFileHeader+fmt.Sprintf(applyFileSourceWithEnv, level), applyOptions{})
+		if len(resp.GetDeployments()) != 0 {
+			t.Fatalf("apply = %v, want no deployments", resp)
+		}
+		worker, _ := f.resourceByName(t, applyWorker)
+		got := storedRunOf(t, f, worker.ID, f.envID)
+		if want := map[string]string{workerLogLevelKey: level}; !maps.Equal(got.GetEnv(), want) {
+			t.Fatalf("stored env = %v, want %v", got.GetEnv(), want)
+		}
+		if got.GetBuild() != nil {
+			t.Fatalf("stored build = %v, want none before the first build", got.GetBuild())
+		}
+	}
+}
+
+func TestApplyStoresOneRunRevisionPerDeploy(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	applyOK(t, f, planFileHeader+applyFileWorker, applyOptions{})
+	worker, _ := f.resourceByName(t, applyWorker)
+	before := testResourceConfiguration(t, f.queries, worker.ID, f.envID).RunRevision
+
+	edited := strings.Replace(applyFileWorker, "LOG_LEVEL: info", "LOG_LEVEL: "+editedLogLevel, 1)
+	if resp := applyOK(t, f, planFileHeader+edited, applyOptions{}); len(resp.GetDeployments()) != 1 {
+		t.Fatalf("apply = %v, want one deployment", resp)
+	}
+	if after := testResourceConfiguration(t, f.queries, worker.ID, f.envID).RunRevision; after != before+1 {
+		t.Fatalf("run revision %d -> %d, want one write", before, after)
+	}
+}
+
+func TestPushDeployStoresTheNewBuild(t *testing.T) {
+	t.Parallel()
+	f := newPushFixture(t)
+	if code := f.push(t, pushPayload("refs/heads/main")); code != http.StatusAccepted {
+		t.Fatalf("push answered %d", code)
+	}
+	f.work(t)
+	builds := f.pushBuilds(t)
+	if len(builds) != 1 {
+		t.Fatalf("builds = %d, want 1", len(builds))
+	}
+	got := storedRunOf(t, f.deployFixture, f.resourceID, f.envID).GetBuild()
+	if got.GetType() != buildSourceTypeDockerfile || got.GetBuildId() != builds[0].ID.String() {
+		t.Fatalf("stored build = %v, want build %s", got, builds[0].ID)
 	}
 }

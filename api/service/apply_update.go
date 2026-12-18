@@ -13,7 +13,6 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/converter"
-	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"google.golang.org/protobuf/encoding/protojson"
 )
@@ -92,22 +91,59 @@ func (a *applier) update(ctx context.Context, qtx *genDb.Queries, op configplan.
 // updatedSpecJSON is the environment configuration an update writes: a job's as the file
 // declares it, a service's merged with the regions it keeps.
 func (a *applier) updatedSpecJSON(res genDb.Resource, desired configplan.State) ([]byte, error) {
-	current := &resourcev1.ResourceSpec{}
-	if config, configured := a.live.configurations[res.ID]; configured {
-		var err error
-		if current, err = converter.DeserializeResourceSpec(config.Spec, res.Type); err != nil {
-			return nil, fmt.Errorf("resource environment spec: %w", err)
-		}
+	current, err := a.storedSpec(res)
+	if err != nil {
+		return nil, err
 	}
-	kept := storedRun(current).GetBuild()
 	if desired.Job != nil {
-		return resourceSpecJSON(desired, kept)
+		spec := jobSpecFor(desired)
+		spec.Run = current.GetJob().GetRun()
+		return deploymentSpecJSON(spec)
 	}
-	specJSON, err := protojson.Marshal(updatedSpec(current.GetService(), desired, kept))
+	specJSON, err := protojson.Marshal(updatedSpec(current.GetService(), desired))
 	if err != nil {
 		return nil, fmt.Errorf("marshal resource spec: %w", err)
 	}
 	return specJSON, nil
+}
+
+// storedSpec is the resource's configuration in the environment when the apply started, empty
+// where it had none.
+func (a *applier) storedSpec(res genDb.Resource) (*resourcev1.ResourceSpec, error) {
+	config, configured := a.live.configurations[res.ID]
+	if !configured {
+		return &resourcev1.ResourceSpec{}, nil
+	}
+	spec, err := converter.DeserializeResourceSpec(config.Spec, res.Type)
+	if err != nil {
+		return nil, fmt.Errorf("resource environment spec: %w", err)
+	}
+	return spec, nil
+}
+
+// storeUndeployedRuns stores the file's run settings for each service and job the operations
+// created or updated without deploying it; a deployment stores its own.
+func (a *applier) storeUndeployedRuns(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	operations []configplan.Operation,
+) error {
+	for _, op := range operations {
+		configures := op.Kind == configplan.KindCreate || op.Kind == configplan.KindUpdate
+		if !configures || op.Desired.Bucket != nil || a.deployed[op.Service] {
+			continue
+		}
+		res := a.live.resources[op.Service]
+		stored, err := a.storedSpec(res)
+		if err != nil {
+			return err
+		}
+		run := stateRun(op.Desired, storedRun(stored).GetBuild())
+		if err = recordRunSettings(ctx, qtx, res.ID, a.env.ID, run); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // changesPause reports whether the operation pauses or resumes a job, which its placements
@@ -120,12 +156,9 @@ func changesPause(op configplan.Operation) bool {
 }
 
 // updatedSpec is the resource spec an update stores.
-func updatedSpec(
-	current *resourcev1.ServiceSpec,
-	desired configplan.State,
-	kept *deploymentv1.BuildSource,
-) *resourcev1.ServiceSpec {
-	spec := serviceSpecFor(desired, kept)
+func updatedSpec(current *resourcev1.ServiceSpec, desired configplan.State) *resourcev1.ServiceSpec {
+	spec := serviceSpecFor(desired)
+	spec.Run = current.GetRun()
 	for name, target := range current.GetRegions() {
 		if _, kept := spec.GetRegions()[name]; kept {
 			continue

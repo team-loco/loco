@@ -25702,12 +25702,18 @@
             "type": "string",
             "title": "revision",
             "format": "int64",
-            "description": "revision increases whenever this environment's desired configuration changes."
+            "description": "revision increases whenever this environment's desired configuration changes, except its run\n settings."
           },
           "failurePolicy": {
             "title": "failure_policy",
             "description": "The policy the next deployment snapshots, with installation defaults filled in.",
             "$ref": "#/components/schemas/loco.deployment.v1.FailurePolicy"
+          },
+          "runRevision": {
+            "type": "string",
+            "title": "run_revision",
+            "format": "int64",
+            "description": "run_revision increases whenever the run settings, spec's run, change."
           }
         },
         "title": "ResourceEnvironment",
@@ -26215,7 +26221,7 @@
         },
         "title": "RunSettings",
         "additionalProperties": false,
-        "description": "RunSettings is what a service or job runs in one environment: its image, variables, command\n and args. Every deploy writes the settings it ran, so they match the last deployment requested,\n rollbacks and redeploys included; a scale or a cancel leaves them."
+        "description": "RunSettings is what a service or job runs in one environment: its image, variables, command\n and args. A deploy with a spec, a redeploy or rollback, a push deploy and a loco.yaml apply store\n what they deploy; a region edit, a scale and a cancel leave them."
       },
       "loco.resource.v1.ScaleResourceRequest": {
         "type": "object",

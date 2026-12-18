@@ -23,6 +23,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/tracing"
 	"github.com/team-loco/loco/api/pkg/varref"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/rpcerr"
 	"github.com/team-loco/loco/internal/tracespan"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -49,6 +50,8 @@ type newDeployment struct {
 	targets        []placementTarget
 	render         func(spec *deploymentv1.DeploymentSpec, deploymentID uuid.UUID, region string) ([]byte, error)
 	restores       bool
+	// intent says whether the deployment stores what it runs as the resource's run settings.
+	intent deploymentIntent
 	// placed marks targets that already hold the resource, such as a bucket's cluster, which takes
 	// the new placement even while paused.
 	placed bool
@@ -118,6 +121,11 @@ func createDeployment(
 	deploymentID, err := qtx.CreateDeployment(ctx, params)
 	if err != nil {
 		return uuid.UUID{}, fmt.Errorf("failed to create deployment: %w", err)
+	}
+	if d.intent == requestedDeployment {
+		if err = recordRunSettings(ctx, qtx, params.ResourceID, params.EnvironmentID, d.runSettings()); err != nil {
+			return uuid.UUID{}, err
+		}
 	}
 
 	spec := withPlainEnv(d.spec(), d.resolved.Plain)
@@ -218,6 +226,14 @@ func (d newDeployment) specJSON() ([]byte, error) {
 		return deploymentSpecJSON(d.job)
 	}
 	return deploymentSpecJSON(d.service)
+}
+
+// runSettings is what a service or job deployment runs, as its resource's run settings store it.
+func (d newDeployment) runSettings() *resourcev1.RunSettings {
+	if d.job != nil {
+		return snapshotRun(d.job)
+	}
+	return snapshotRun(d.service)
 }
 
 func (d newDeployment) build() *deploymentv1.BuildSource {
