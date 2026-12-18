@@ -39,6 +39,7 @@ loco config --help
 | `loco build` | List, inspect, follow and cancel builds |
 | `loco deployment` | List a resource's or the workspace's deployments, show one (following it with `--follow`), and `redeploy` or `rollback` to one |
 | `loco environment` (`env`) | List, create and delete the workspace's environments |
+| `loco preview deploy`, `list`, `extend <name> --hours`, `delete <name>` | Deploy the current branch to its [preview environment](../deployment/previews.md), and list, extend or delete previews |
 | `loco logs [name...]` | Show or follow the logs of every resource in the workspace, or of the named ones |
 | `loco metrics [name...]` | Show the latest CPU, memory, request rate and 5xx error rate of every resource in the workspace, or of the named ones |
 | `loco trace list [name...]`, `loco trace get <trace-id>` | List or follow recent traces of the workspace or of the named resources, and show one trace's spans as a tree |
