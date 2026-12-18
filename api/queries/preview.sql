@@ -12,7 +12,7 @@ RETURNING *;
 
 -- name: RefreshPreview :one
 UPDATE preview_environments
-SET base_environment_id = $2, expires_at = GREATEST(expires_at, sqlc.arg(expires_at)::timestamptz), updated_at = NOW()
+SET base_environment_id = $2, git_ref = $3, expires_at = GREATEST(expires_at, sqlc.arg(expires_at)::timestamptz), updated_at = NOW()
 WHERE environment_id = $1
 RETURNING *;
 
@@ -35,6 +35,28 @@ ORDER BY p.expires_at, p.environment_id;
 
 -- name: GetEnvironmentBySlug :one
 SELECT * FROM environments WHERE workspace_id = $1 AND slug = $2;
+
+-- name: ListPullRequestPreviews :many
+-- The previews of the pull request, in every workspace.
+SELECT environment_id, workspace_id FROM preview_environments
+WHERE lower(repository) = lower(sqlc.arg(repository)) AND pull_request = sqlc.arg(pull_request)::int
+ORDER BY environment_id;
+
+-- name: ListPreviewWorkspaces :many
+-- The standard environments that build a service or job from the repository through the
+-- installation, by workspace and slug: a pull request of the repository makes a preview in each
+-- workspace whose environment is the previews block's base.
+SELECT DISTINCT e.workspace_id, e.slug
+FROM github_sources s
+JOIN environments e ON e.id = s.environment_id
+WHERE s.installation_id = sqlc.arg(installation_id)
+  AND lower(s.repository) = lower(sqlc.arg(repository))
+  AND e.kind = 'standard'
+ORDER BY e.workspace_id, e.slug;
+
+-- name: LockPullRequestPreviews :exec
+-- Held for the session: a pull request's preview update spans transactions and GitHub calls.
+SELECT pg_advisory_lock(sqlc.arg(class)::int, hashtext(sqlc.arg(key)::text));
 
 -- name: ListEnvironmentDomainNames :many
 -- The domains among the given ones that the environment holds.

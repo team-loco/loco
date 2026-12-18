@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
@@ -35,20 +36,38 @@ const (
 	loginField         = "login"
 	permissionMetadata = "metadata"
 	permissionContents = "contents"
+	permissionPulls    = "pull_requests"
 	commitField        = "commit"
+	fullNameField      = "full_name"
+	refField           = "ref"
+	shaField           = "sha"
 
 	userTokenPrefix         = "user-"
 	installationTokenPrefix = "inst-"
 )
 
 // Repo is a repository an installation can access. Archives maps a commit SHA to the gzipped
-// tarball the host serves for it.
+// tarball the host serves for it, and Files a ref (a branch or SHA) to the files at it by path.
 type Repo struct {
+	ID            int64
 	FullName      string
 	DefaultBranch string
 	Private       bool
 	Branches      map[string]Commit
 	Archives      map[string][]byte
+	Files         map[string]map[string]string
+	PullRequests  map[int32]PullRequest
+}
+
+// PullRequest is a pull request into the repository. HeadRepoID is the ID of the repository its
+// head is in, another one's for a fork.
+type PullRequest struct {
+	State      string
+	Draft      bool
+	HeadRef    string
+	HeadSHA    string
+	HeadRepoID int64
+	BaseRef    string
 }
 
 type Commit struct {
@@ -191,6 +210,8 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /repos/{owner}/{repo}/branches", s.installed(permissionContents, s.branches))
 	mux.HandleFunc("GET /repos/{owner}/{repo}/branches/{branch...}", s.installed(permissionContents, s.branch))
 	mux.HandleFunc("GET /repos/{owner}/{repo}/tarball/{sha}", s.installed(permissionContents, s.tarball))
+	mux.HandleFunc("GET /repos/{owner}/{repo}/contents/{path...}", s.installed(permissionContents, s.contents))
+	mux.HandleFunc("GET /repos/{owner}/{repo}/pulls/{number}", s.installed(permissionPulls, s.pullRequest))
 	mux.HandleFunc("GET /codeload/{id}/{owner}/{repo}/{sha}", s.codeload)
 	return mux
 }
@@ -319,7 +340,7 @@ func (s *Server) Grants() []string {
 }
 
 // grant is what an installation token may read: one installation, its repositories or only the
-// named ones, and the metadata or contents permission.
+// named ones, and one permission.
 type grant struct {
 	installation int64
 	repositories []string
@@ -374,10 +395,7 @@ func (s *Server) installed(
 			writeJSON(w, http.StatusUnauthorized, map[string]string{messageField: "Bad credentials"})
 			return
 		}
-		repo := r.PathValue("repo")
-		outOfScope := repo != "" && len(issued.repositories) > 0 &&
-			!slices.ContainsFunc(issued.repositories, func(name string) bool { return strings.EqualFold(name, repo) })
-		if outOfScope || (permission == permissionContents && issued.permission != permissionContents) {
+		if !issued.reads(r.PathValue("repo")) || !issued.has(permission) {
 			writeJSON(
 				w,
 				http.StatusForbidden,
@@ -389,8 +407,22 @@ func (s *Server) installed(
 	}
 }
 
+// reads reports whether the token reads repo: every repository of its installation when it names
+// none, or one it names.
+func (g grant) reads(repo string) bool {
+	if repo == "" || len(g.repositories) == 0 {
+		return true
+	}
+	return slices.ContainsFunc(g.repositories, func(name string) bool { return strings.EqualFold(name, repo) })
+}
+
+// has reports whether the token has permission; every token reads metadata.
+func (g grant) has(permission string) bool {
+	return permission == permissionMetadata || g.permission == permission
+}
+
 func repoJSON(repo *Repo) map[string]any {
-	return map[string]any{"full_name": repo.FullName, "default_branch": repo.DefaultBranch, "private": repo.Private}
+	return map[string]any{fullNameField: repo.FullName, "default_branch": repo.DefaultBranch, "private": repo.Private}
 }
 
 func page(r *http.Request) (int, int) {
@@ -462,7 +494,8 @@ func (s *Server) branches(w http.ResponseWriter, r *http.Request, _ int64, inst 
 	number, size := page(r)
 	out := []map[string]any{}
 	for _, name := range window(names, number, size) {
-		out = append(out, map[string]any{"name": name, commitField: map[string]string{"sha": repo.Branches[name].SHA}})
+		commit := map[string]string{shaField: repo.Branches[name].SHA}
+		out = append(out, map[string]any{"name": name, commitField: commit})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -483,7 +516,7 @@ func (s *Server) branch(w http.ResponseWriter, r *http.Request, _ int64, inst *i
 	writeJSON(w, http.StatusOK, map[string]any{
 		"name": r.PathValue("branch"),
 		commitField: map[string]any{
-			"sha": commit.SHA, commitField: map[string]string{messageField: commit.Message},
+			shaField: commit.SHA, commitField: map[string]string{messageField: commit.Message},
 		},
 	})
 }
@@ -535,4 +568,92 @@ func (s *Server) codeload(w http.ResponseWriter, r *http.Request) {
 	if _, err := w.Write(archive); err != nil {
 		panic(err)
 	}
+}
+
+// UpdateRepo changes the repository fullName of every installation that reads it, under the
+// server's lock.
+func (s *Server) UpdateRepo(fullName string, update func(*Repo)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, inst := range s.installations {
+		for _, repo := range inst.repos {
+			if strings.EqualFold(repo.FullName, fullName) {
+				update(repo)
+			}
+		}
+	}
+}
+
+// contents serves a file at the ref the query names, base64-encoded with a line break every 60
+// characters, as GitHub does.
+func (s *Server) contents(w http.ResponseWriter, r *http.Request, _ int64, inst *installation) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	repo := inst.find(r)
+	if repo == nil {
+		notFound(w, "Not Found")
+		return
+	}
+	files, path := repo.Files[r.URL.Query().Get("ref")], r.PathValue("path")
+	content, ok := files[path]
+	if !ok && directoryIn(files, path) {
+		writeJSON(w, http.StatusOK, []map[string]any{{"type": "file"}})
+		return
+	}
+	if !ok {
+		notFound(w, "Not Found")
+		return
+	}
+	if len(content) > MaxFileContentBytes {
+		writeJSON(w, http.StatusOK, map[string]any{"encoding": "none", "content": ""})
+		return
+	}
+	encoded := base64.StdEncoding.EncodeToString([]byte(content))
+	var lines []string
+	for len(encoded) > base64LineLength {
+		lines, encoded = append(lines, encoded[:base64LineLength]), encoded[base64LineLength:]
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"encoding": "base64", "content": strings.Join(append(lines, encoded), "\n") + "\n",
+	})
+}
+
+const base64LineLength = 60
+
+// MaxFileContentBytes is the largest file whose content GitHub's contents API sends; a larger one
+// comes with the encoding none and no content.
+const MaxFileContentBytes = 1 << 20
+
+// directoryIn reports whether path is a directory of files, which GitHub's contents API lists.
+func directoryIn(files map[string]string, path string) bool {
+	for name := range files {
+		if strings.HasPrefix(name, path+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) pullRequest(w http.ResponseWriter, r *http.Request, _ int64, inst *installation) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	repo := inst.find(r)
+	number, err := strconv.ParseInt(r.PathValue("number"), 10, 32)
+	if repo == nil || err != nil {
+		notFound(w, "Not Found")
+		return
+	}
+	pr, ok := repo.PullRequests[int32(number)]
+	if !ok {
+		notFound(w, "Not Found")
+		return
+	}
+	head := map[string]any{refField: pr.HeadRef, shaField: pr.HeadSHA, "repo": nil}
+	if pr.HeadRepoID != 0 {
+		head["repo"] = map[string]any{"id": pr.HeadRepoID}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"number": number, "state": pr.State, "draft": pr.Draft, "head": head,
+		"base": map[string]any{refField: pr.BaseRef, "repo": map[string]any{"id": repo.ID}},
+	})
 }

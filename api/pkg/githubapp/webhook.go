@@ -59,3 +59,35 @@ func (p Push) Branch() (string, bool) {
 	}
 	return branch, branch != ""
 }
+
+// PullRequestEvent is the part of a pull_request event's payload that queuing its preview reads.
+// The preview reads the pull request itself again from GitHub before it acts.
+type PullRequestEvent struct {
+	Action     string `json:"action"`
+	Number     int32  `json:"number"`
+	Repository struct {
+		FullName string `json:"full_name"`
+	} `json:"repository"`
+	Installation struct {
+		ID int64 `json:"id"`
+	} `json:"installation"`
+	Sender struct {
+		Login string `json:"login"`
+	} `json:"sender"`
+	Changes struct {
+		Base *struct{} `json:"base"`
+	} `json:"changes"`
+}
+
+// ChangesPreview reports whether the action can create, update or delete the pull request's
+// preview: it opened, closed or reopened, its head moved, it left or entered draft, or it was
+// retargeted to another base branch.
+func (e PullRequestEvent) ChangesPreview() bool {
+	switch e.Action {
+	case "opened", "reopened", "synchronize", "closed", "ready_for_review", "converted_to_draft":
+		return true
+	case "edited":
+		return e.Changes.Base != nil
+	}
+	return false
+}

@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/team-loco/loco/api/pkg/githubapp"
@@ -19,6 +20,7 @@ const (
 	installationID = 7
 	mainBranch     = "main"
 	acmeWeb        = "acme/web"
+	featureBranch  = "feature/new"
 )
 
 func newApp(t *testing.T) (*githubtest.Server, *githubapp.App) {
@@ -178,7 +180,7 @@ func TestBranchesAndBranchCommit(t *testing.T) {
 		"acme",
 		&githubtest.Repo{FullName: acmeWeb, Branches: map[string]githubtest.Commit{
 			mainBranch:    {SHA: "1111111111111111111111111111111111111111", Message: "Ship it\n\nBody"},
-			"feature/new": {SHA: "2222222222222222222222222222222222222222", Message: "Try it"},
+			featureBranch: {SHA: "2222222222222222222222222222222222222222", Message: "Try it"},
 		}},
 	)
 
@@ -186,11 +188,11 @@ func TestBranchesAndBranchCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(branches, []string{"feature/new", mainBranch}) || more {
+	if !slices.Equal(branches, []string{featureBranch, mainBranch}) || more {
 		t.Fatalf("branches = %v, more %v", branches, more)
 	}
 
-	commit, err := app.Branch(t.Context(), installationID, acmeWeb, "feature/new")
+	commit, err := app.Branch(t.Context(), installationID, acmeWeb, featureBranch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,6 +202,53 @@ func TestBranchesAndBranchCommit(t *testing.T) {
 	_, err = app.Branch(t.Context(), installationID, acmeWeb, "gone")
 	if status, message := gitHubStatus(t, err); status != http.StatusNotFound || message != "Branch not found" {
 		t.Fatalf("missing branch: %d %q", status, message)
+	}
+}
+
+func TestPullRequestAndFile(t *testing.T) {
+	t.Parallel()
+	server, app := newApp(t)
+	const head = "3333333333333333333333333333333333333333"
+	// Longer than one line of GitHub's base64, so decoding must drop its line breaks.
+	file := "version: 1\npartial: web\n" + strings.Repeat("# padding\n", 10)
+	server.AddInstallation(installationID, "acme", &githubtest.Repo{
+		ID: 10, FullName: acmeWeb, Files: map[string]map[string]string{head: {"deploy/loco.yaml": file}},
+		PullRequests: map[int32]githubtest.PullRequest{
+			7: {State: "open", HeadRef: featureBranch, HeadSHA: head, HeadRepoID: 10, BaseRef: mainBranch},
+			8: {State: "open", HeadRef: mainBranch, HeadRepoID: 11, BaseRef: mainBranch},
+			9: {State: "closed", HeadRef: "gone", BaseRef: mainBranch},
+		},
+	})
+
+	pr, err := app.PullRequest(t.Context(), installationID, acmeWeb, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pr.Number != 7 || !pr.Open() || pr.Fork() || pr.Head.Ref != featureBranch || pr.Head.SHA != head ||
+		pr.Base.Ref != mainBranch {
+		t.Fatalf("pull request = %+v", pr)
+	}
+	for number, want := range map[int32]bool{8: true, 9: true} {
+		other, prErr := app.PullRequest(t.Context(), installationID, acmeWeb, number)
+		if prErr != nil {
+			t.Fatal(prErr)
+		}
+		if other.Fork() != want {
+			t.Errorf("pull request %d fork = %v, want %v (its head is in another or a deleted repository)",
+				number, other.Fork(), want)
+		}
+	}
+
+	got, err := app.File(t.Context(), installationID, acmeWeb, "deploy/loco.yaml", head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != file {
+		t.Fatalf("file = %q, want %q", got, file)
+	}
+	_, err = app.File(t.Context(), installationID, acmeWeb, "deploy/loco.yaml", mainBranch)
+	if !githubapp.NotFound(err) {
+		t.Fatalf("file at a ref without it: %v, want not found", err)
 	}
 }
 

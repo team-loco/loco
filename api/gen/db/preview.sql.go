@@ -220,6 +220,86 @@ func (q *Queries) ListEnvironmentDomainNames(ctx context.Context, arg ListEnviro
 	return items, nil
 }
 
+const listPreviewWorkspaces = `-- name: ListPreviewWorkspaces :many
+SELECT DISTINCT e.workspace_id, e.slug
+FROM github_sources s
+JOIN environments e ON e.id = s.environment_id
+WHERE s.installation_id = $1
+  AND lower(s.repository) = lower($2)
+  AND e.kind = 'standard'
+ORDER BY e.workspace_id, e.slug
+`
+
+type ListPreviewWorkspacesParams struct {
+	InstallationID int64  `json:"installationId"`
+	Repository     string `json:"repository"`
+}
+
+type ListPreviewWorkspacesRow struct {
+	WorkspaceID uuid.UUID `json:"workspaceId"`
+	Slug        string    `json:"slug"`
+}
+
+// The standard environments that build a service or job from the repository through the
+// installation, by workspace and slug: a pull request of the repository makes a preview in each
+// workspace whose environment is the previews block's base.
+func (q *Queries) ListPreviewWorkspaces(ctx context.Context, arg ListPreviewWorkspacesParams) ([]ListPreviewWorkspacesRow, error) {
+	rows, err := q.db.Query(ctx, listPreviewWorkspaces, arg.InstallationID, arg.Repository)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPreviewWorkspacesRow
+	for rows.Next() {
+		var i ListPreviewWorkspacesRow
+		if err := rows.Scan(&i.WorkspaceID, &i.Slug); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPullRequestPreviews = `-- name: ListPullRequestPreviews :many
+SELECT environment_id, workspace_id FROM preview_environments
+WHERE lower(repository) = lower($1) AND pull_request = $2::int
+ORDER BY environment_id
+`
+
+type ListPullRequestPreviewsParams struct {
+	Repository  string `json:"repository"`
+	PullRequest int32  `json:"pullRequest"`
+}
+
+type ListPullRequestPreviewsRow struct {
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	WorkspaceID   uuid.UUID `json:"workspaceId"`
+}
+
+// The previews of the pull request, in every workspace.
+func (q *Queries) ListPullRequestPreviews(ctx context.Context, arg ListPullRequestPreviewsParams) ([]ListPullRequestPreviewsRow, error) {
+	rows, err := q.db.Query(ctx, listPullRequestPreviews, arg.Repository, arg.PullRequest)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPullRequestPreviewsRow
+	for rows.Next() {
+		var i ListPullRequestPreviewsRow
+		if err := rows.Scan(&i.EnvironmentID, &i.WorkspaceID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkspacePreviews = `-- name: ListWorkspacePreviews :many
 SELECT p.environment_id, p.workspace_id, p.base_environment_id, p.repository, p.git_ref, p.pull_request, p.expires_at, p.created_at, p.updated_at, e.slug, base.slug AS base_slug
 FROM preview_environments p
@@ -267,9 +347,24 @@ func (q *Queries) ListWorkspacePreviews(ctx context.Context, workspaceID uuid.UU
 	return items, nil
 }
 
+const lockPullRequestPreviews = `-- name: LockPullRequestPreviews :exec
+SELECT pg_advisory_lock($1::int, hashtext($2::text))
+`
+
+type LockPullRequestPreviewsParams struct {
+	Class int32  `json:"class"`
+	Key   string `json:"key"`
+}
+
+// Held for the session: a pull request's preview update spans transactions and GitHub calls.
+func (q *Queries) LockPullRequestPreviews(ctx context.Context, arg LockPullRequestPreviewsParams) error {
+	_, err := q.db.Exec(ctx, lockPullRequestPreviews, arg.Class, arg.Key)
+	return err
+}
+
 const refreshPreview = `-- name: RefreshPreview :one
 UPDATE preview_environments
-SET base_environment_id = $2, expires_at = GREATEST(expires_at, $3::timestamptz), updated_at = NOW()
+SET base_environment_id = $2, git_ref = $3, expires_at = GREATEST(expires_at, $4::timestamptz), updated_at = NOW()
 WHERE environment_id = $1
 RETURNING environment_id, workspace_id, base_environment_id, repository, git_ref, pull_request, expires_at, created_at, updated_at
 `
@@ -277,11 +372,17 @@ RETURNING environment_id, workspace_id, base_environment_id, repository, git_ref
 type RefreshPreviewParams struct {
 	EnvironmentID     uuid.UUID `json:"environmentId"`
 	BaseEnvironmentID uuid.UUID `json:"baseEnvironmentId"`
+	GitRef            string    `json:"gitRef"`
 	ExpiresAt         time.Time `json:"expiresAt"`
 }
 
 func (q *Queries) RefreshPreview(ctx context.Context, arg RefreshPreviewParams) (PreviewEnvironment, error) {
-	row := q.db.QueryRow(ctx, refreshPreview, arg.EnvironmentID, arg.BaseEnvironmentID, arg.ExpiresAt)
+	row := q.db.QueryRow(ctx, refreshPreview,
+		arg.EnvironmentID,
+		arg.BaseEnvironmentID,
+		arg.GitRef,
+		arg.ExpiresAt,
+	)
 	var i PreviewEnvironment
 	err := row.Scan(
 		&i.EnvironmentID,

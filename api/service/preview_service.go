@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -97,34 +99,80 @@ func (s *PreviewServer) CreatePreview(
 	if file.Previews == nil {
 		return nil, errNoPreviews
 	}
-	base, err := s.queries.GetEnvironmentBySlug(ctx, genDb.GetEnvironmentBySlugParams{
-		WorkspaceID: workspaceID, Slug: file.Previews.Base,
+	env, preview, base, err := s.ensurePreview(ctx, previewTarget{
+		workspaceID: workspaceID,
+		settings:    file.Previews,
+		slug:        refPreviewSlug(req.GetRef()),
+		ref:         req.GetRef(),
+		createdBy:   p.ActorID,
 	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, errPreviewBase.Detail("%s", file.Previews.Base)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("get base environment: %w", err)
-	}
-	if isPreview(base) {
-		return nil, errPreviewBase.Detail("%s", file.Previews.Base)
-	}
-	// Read before the preview exists, so a secret the base lacks makes no preview.
-	values, err := s.secrets.readSecrets(ctx, base, file.Previews.Secrets)
 	if err != nil {
 		return nil, err
 	}
+	return &previewv1.CreatePreviewResponse{Preview: previewToProto(preview, env.Slug, base.Slug)}, nil
+}
+
+// previewTarget is the preview ensurePreview makes or refreshes: its workspace, the file's
+// previews settings, its slug, and the ref, and for a pull request the repository and number, it
+// deploys.
+type previewTarget struct {
+	workspaceID uuid.UUID
+	settings    *locofile.Previews
+	slug        string
+	ref         string
+	repository  string
+	pullRequest *int32
+	createdBy   uuid.UUID
+}
+
+// sameAs reports whether preview is the target's: the same pull request, whatever its branch is
+// called now, or for a preview from the CLI the same ref.
+func (t previewTarget) sameAs(preview genDb.PreviewEnvironment) bool {
+	return previewOf(t.repository, t.pullRequest, t.ref) ==
+		previewOf(preview.Repository, preview.PullRequest, preview.GitRef)
+}
+
+// previewOf names what a preview deploys: a pull request, or the ref of a preview from the CLI.
+func previewOf(repository string, pullRequest *int32, ref string) string {
+	if pullRequest == nil {
+		return "ref " + ref
+	}
+	return pullRequestKey(repository, *pullRequest)
+}
+
+// ensurePreview makes the target's preview, or refreshes the one that exists, and copies the
+// listed secrets of its base into it. It returns the preview's environment and row, and its base.
+func (s *PreviewServer) ensurePreview(
+	ctx context.Context,
+	t previewTarget,
+) (genDb.Environment, genDb.PreviewEnvironment, genDb.Environment, error) {
+	var env genDb.Environment
+	var preview genDb.PreviewEnvironment
+	base, err := s.queries.GetEnvironmentBySlug(ctx, genDb.GetEnvironmentBySlugParams{
+		WorkspaceID: t.workspaceID, Slug: t.settings.Base,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return env, preview, base, errPreviewBase.Detail("%s", t.settings.Base)
+	}
+	if err != nil {
+		return env, preview, base, fmt.Errorf("get base environment: %w", err)
+	}
+	if isPreview(base) {
+		return env, preview, base, errPreviewBase.Detail("%s", t.settings.Base)
+	}
+	// Read before the preview exists, so a secret the base lacks makes no preview.
+	values, err := s.secrets.readSecrets(ctx, base, t.settings.Secrets)
+	if err != nil {
+		return env, preview, base, err
+	}
 	ttl := defaultPreviewTTL
-	if hours := file.Previews.TTLHours; hours != nil {
+	if hours := t.settings.TTLHours; hours != nil {
 		ttl = time.Duration(*hours) * time.Hour
 	}
 	expiresAt := time.Now().Add(ttl)
-	slug := refPreviewSlug(req.GetRef())
 
-	var env genDb.Environment
-	var preview genDb.PreviewEnvironment
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		if lockErr := lockWorkspaceEnvironments(ctx, qtx, workspaceID); lockErr != nil {
+		if lockErr := lockWorkspaceEnvironments(ctx, qtx, t.workspaceID); lockErr != nil {
 			return lockErr
 		}
 		// The base may have been deleted since it was read; the lock now keeps it.
@@ -134,24 +182,24 @@ func (s *PreviewServer) CreatePreview(
 			return fmt.Errorf("get base environment: %w", baseErr)
 		}
 		existing, getErr := qtx.GetEnvironmentBySlug(ctx, genDb.GetEnvironmentBySlugParams{
-			WorkspaceID: workspaceID, Slug: slug,
+			WorkspaceID: t.workspaceID, Slug: t.slug,
 		})
 		if getErr == nil {
 			env = existing
-			return refreshPreview(ctx, qtx, env, base, req.GetRef(), expiresAt, &preview)
+			return refreshPreview(ctx, qtx, env, base, t, expiresAt, &preview)
 		}
 		if !errors.Is(getErr, pgx.ErrNoRows) {
 			return fmt.Errorf("get preview environment: %w", getErr)
 		}
 		if limitErr := checkWorkspaceLimit(
-			ctx, qtx, s.counts, limits.PreviewsPerWorkspace, workspaceID, qtx.CountWorkspacePreviews,
+			ctx, qtx, s.counts, limits.PreviewsPerWorkspace, t.workspaceID, qtx.CountWorkspacePreviews,
 		); limitErr != nil {
 			return limitErr
 		}
 		created, createErr := qtx.CreatePreviewEnvironment(ctx, genDb.CreatePreviewEnvironmentParams{
-			WorkspaceID: workspaceID, Slug: slug, Name: slug, CreatedBy: p.ActorID,
+			WorkspaceID: t.workspaceID, Slug: t.slug, Name: t.slug, CreatedBy: t.createdBy,
 		})
-		if keyErr := environmentKeyConflict(createErr, slug, slug); keyErr != nil {
+		if keyErr := environmentKeyConflict(createErr, t.slug, t.slug); keyErr != nil {
 			return keyErr
 		}
 		if createErr != nil {
@@ -160,9 +208,11 @@ func (s *PreviewServer) CreatePreview(
 		env = created
 		preview, createErr = qtx.InsertPreview(ctx, genDb.InsertPreviewParams{
 			EnvironmentID:     env.ID,
-			WorkspaceID:       workspaceID,
+			WorkspaceID:       t.workspaceID,
 			BaseEnvironmentID: base.ID,
-			GitRef:            req.GetRef(),
+			Repository:        t.repository,
+			GitRef:            t.ref,
+			PullRequest:       t.pullRequest,
 			ExpiresAt:         expiresAt,
 		})
 		if createErr != nil {
@@ -171,31 +221,29 @@ func (s *PreviewServer) CreatePreview(
 		return audit.Record(ctx, qtx, audit.Action{
 			Name:          audit.EnvironmentCreated,
 			EnvironmentID: new(env.ID),
-			WorkspaceID:   new(workspaceID),
+			WorkspaceID:   new(t.workspaceID),
 			Target:        audit.Target{Type: events.SubjectEnvironment, ID: new(env.ID)},
 			Data:          map[string]any{events.FieldName: env.Name, events.FieldExpiresAt: expiresAt},
 		})
 	})
 	if err != nil {
-		return nil, err
+		return env, preview, base, err
 	}
 	if err = s.secrets.writeSecretValues(ctx, env, values); err != nil {
-		return nil, err
+		return env, preview, base, err
 	}
-	if err = s.secrets.deleteSecretsExcept(ctx, env, file.Previews.Secrets); err != nil {
-		return nil, err
-	}
-	return &previewv1.CreatePreviewResponse{Preview: previewToProto(preview, env.Slug, base.Slug)}, nil
+	return env, preview, base, s.secrets.deleteSecretsExcept(ctx, env, t.settings.Secrets)
 }
 
-// refreshPreview points the existing preview of ref at base and moves its expiry to expiresAt
+// refreshPreview points the existing preview of t at base and moves its expiry to expiresAt
 // unless it is later already.
-// Another ref whose slug hashes the same is refused rather than deployed over it.
+// Another ref's preview that holds the slug, from a ref whose hash is the same or a pull request
+// of another repository with the same number, is refused rather than deployed over.
 func refreshPreview(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	env, base genDb.Environment,
-	ref string,
+	t previewTarget,
 	expiresAt time.Time,
 	preview *genDb.PreviewEnvironment,
 ) error {
@@ -206,11 +254,11 @@ func refreshPreview(
 	if err != nil {
 		return fmt.Errorf("get preview: %w", err)
 	}
-	if before.GitRef != ref {
-		return errPreviewSlugTaken.Detail("%s is the preview of %s", env.Slug, before.GitRef)
+	if !t.sameAs(before) {
+		return errPreviewSlugTaken.Detail("%s is the preview of %s", env.Slug, cmp.Or(before.Repository, before.GitRef))
 	}
 	*preview, err = qtx.RefreshPreview(ctx, genDb.RefreshPreviewParams{
-		EnvironmentID: env.ID, BaseEnvironmentID: base.ID, ExpiresAt: expiresAt,
+		EnvironmentID: env.ID, BaseEnvironmentID: base.ID, GitRef: t.ref, ExpiresAt: expiresAt,
 	})
 	if err != nil {
 		return fmt.Errorf("refresh preview: %w", err)

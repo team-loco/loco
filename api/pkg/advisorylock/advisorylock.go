@@ -11,3 +11,6 @@ const ClusterCapacity int32 = 0x6c6f0003
 
 // DeploymentKey is the lock class that orders the CreateDeployment requests carrying one idempotency key.
 const DeploymentKey int32 = 0x6c6f0004
+
+// PullRequestPreview is the lock class that orders the updates of one pull request's previews.
+const PullRequestPreview int32 = 0x6c6f0005

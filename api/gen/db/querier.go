@@ -397,6 +397,12 @@ type Querier interface {
 	ListPlacedDeploymentsForRestart(ctx context.Context, arg ListPlacedDeploymentsForRestartParams) ([]Deployment, error)
 	ListPlacementSecretEnvs(ctx context.Context, environmentID uuid.UUID) ([]ListPlacementSecretEnvsRow, error)
 	ListPlacementsByIDs(ctx context.Context, arg ListPlacementsByIDsParams) ([]ListPlacementsByIDsRow, error)
+	// The standard environments that build a service or job from the repository through the
+	// installation, by workspace and slug: a pull request of the repository makes a preview in each
+	// workspace whose environment is the previews block's base.
+	ListPreviewWorkspaces(ctx context.Context, arg ListPreviewWorkspacesParams) ([]ListPreviewWorkspacesRow, error)
+	// The previews of the pull request, in every workspace.
+	ListPullRequestPreviews(ctx context.Context, arg ListPullRequestPreviewsParams) ([]ListPullRequestPreviewsRow, error)
 	ListQueuedClusterBuilds(ctx context.Context, clusterID *uuid.UUID) ([]ListQueuedClusterBuildsRow, error)
 	// The nodes the clusters' agents listed in their latest capacity reports, and when each last became Ready.
 	ListReportedNodes(ctx context.Context, clusterIds []uuid.UUID) ([]ListReportedNodesRow, error)
@@ -465,6 +471,8 @@ type Querier interface {
 	LockOrgResources(ctx context.Context, orgID uuid.UUID) error
 	LockOrgWorkspacesForDeletion(ctx context.Context, orgID uuid.UUID) error
 	LockPlacementResource(ctx context.Context, arg LockPlacementResourceParams) (uuid.UUID, error)
+	// Held for the session: a pull request's preview update spans transactions and GitHub calls.
+	LockPullRequestPreviews(ctx context.Context, arg LockPullRequestPreviewsParams) error
 	LockResourceDigests(ctx context.Context, arg LockResourceDigestsParams) error
 	LockResourceDomain(ctx context.Context, id uuid.UUID) (ResourceDomain, error)
 	LockResourceEnvironments(ctx context.Context, id uuid.UUID) error

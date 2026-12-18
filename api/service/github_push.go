@@ -28,6 +28,7 @@ import (
 	"github.com/team-loco/loco/api/reqctx"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	"github.com/team-loco/loco/internal/rpcerr"
 )
 
 const (
@@ -40,10 +41,12 @@ const (
 	// maxWebhookBytes is GitHub's cap on a delivery's payload.
 	maxWebhookBytes = 25 << 20
 
-	gitHubEventPush = "push"
+	gitHubEventPush        = "push"
+	gitHubEventPullRequest = "pull_request"
 )
 
-// GitHubWebhook receives GitHub's push deliveries and queues a deploy of each saved source tracking the branch.
+// GitHubWebhook receives GitHub's deliveries: it queues a deploy of each saved source tracking a
+// pushed branch, and an update of a pull request's previews.
 type GitHubWebhook struct {
 	db      *pgxpool.Pool
 	queries genDb.Querier
@@ -75,7 +78,8 @@ func (h *GitHubWebhook) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid signature", http.StatusUnauthorized)
 		return
 	}
-	if r.Header.Get("X-Github-Event") != gitHubEventPush {
+	event := r.Header.Get("X-Github-Event")
+	if event != gitHubEventPush && event != gitHubEventPullRequest {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -84,15 +88,24 @@ func (h *GitHubWebhook) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid delivery ID", http.StatusBadRequest)
 		return
 	}
-	var push githubapp.Push
-	if err = json.Unmarshal(body, &push); err != nil {
-		http.Error(w, "invalid push payload", http.StatusBadRequest)
+	var jobs []river.InsertManyParams
+	if event == gitHubEventPush {
+		jobs, err = h.pushJobs(r.Context(), body)
+	} else {
+		jobs, err = h.pullRequestJobs(r.Context(), body)
+	}
+	if errors.Is(err, errInvalidPayload) {
+		http.Error(w, "invalid "+event+" payload", http.StatusBadRequest)
 		return
 	}
-	queued, err := h.queue(r.Context(), delivery, push)
+	queued := 0
+	if err == nil {
+		queued, err = h.queue(r.Context(), delivery, jobs)
+	}
 	if err != nil {
-		slog.ErrorContext(r.Context(), "failed to queue a GitHub push", "delivery", delivery, "error", err)
-		http.Error(w, "could not queue the push", http.StatusInternalServerError)
+		slog.ErrorContext(r.Context(), "failed to queue a GitHub delivery", "delivery", delivery, "event", event,
+			"error", err)
+		http.Error(w, "could not queue the "+event, http.StatusInternalServerError)
 		return
 	}
 	if queued == 0 {
@@ -102,21 +115,22 @@ func (h *GitHubWebhook) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
-// queue records the delivery and queues a deploy per source tracking the pushed branch, and
-// returns how many it queued: none for a tag, a deleted branch or a delivery seen before.
-func (h *GitHubWebhook) queue(ctx context.Context, delivery uuid.UUID, push githubapp.Push) (int, error) {
+// pushJobs is a deploy per saved source tracking the pushed branch: none for a tag or a deleted
+// branch.
+func (h *GitHubWebhook) pushJobs(ctx context.Context, body []byte) ([]river.InsertManyParams, error) {
+	var push githubapp.Push
+	if err := json.Unmarshal(body, &push); err != nil {
+		return nil, errInvalidPayload
+	}
 	branch, isBranch := push.Branch()
 	if !isBranch {
-		return 0, nil
+		return nil, nil
 	}
 	sources, err := h.queries.ListGitHubPushSources(ctx, genDb.ListGitHubPushSourcesParams{
 		InstallationID: push.Installation.ID, Repository: push.Repository.FullName, Branch: branch,
 	})
 	if err != nil {
-		return 0, fmt.Errorf("list sources tracking the branch: %w", err)
-	}
-	if len(sources) == 0 {
-		return 0, nil
+		return nil, fmt.Errorf("list sources tracking the branch: %w", err)
 	}
 	jobs := make([]river.InsertManyParams, 0, len(sources))
 	for _, source := range sources {
@@ -133,7 +147,16 @@ func (h *GitHubWebhook) queue(ctx context.Context, delivery uuid.UUID, push gith
 			InsertOpts: &river.InsertOpts{MaxAttempts: gitHubPushAttempts},
 		})
 	}
-	err = inTx(ctx, h.db, func(tx pgx.Tx) error {
+	return jobs, nil
+}
+
+// queue records the delivery and queues its jobs, and returns how many it queued: none for a
+// delivery seen before.
+func (h *GitHubWebhook) queue(ctx context.Context, delivery uuid.UUID, jobs []river.InsertManyParams) (int, error) {
+	if len(jobs) == 0 {
+		return 0, nil
+	}
+	err := inTx(ctx, h.db, func(tx pgx.Tx) error {
 		recorded, recordErr := genDb.New(tx).RecordGitHubDelivery(ctx, delivery)
 		if recordErr != nil {
 			return fmt.Errorf("record delivery: %w", recordErr)
@@ -143,7 +166,7 @@ func (h *GitHubWebhook) queue(ctx context.Context, delivery uuid.UUID, push gith
 			return nil
 		}
 		if _, insertErr := h.jobs.InsertManyTx(ctx, tx, jobs); insertErr != nil {
-			return fmt.Errorf("queue push deploys: %w", insertErr)
+			return fmt.Errorf("queue jobs: %w", insertErr)
 		}
 		return nil
 	})
@@ -334,10 +357,14 @@ func pushPrincipal(workspaceID uuid.UUID) reqctx.Principal {
 	}}
 }
 
+// errInvalidPayload means a delivery's body is not the event its header names.
+var errInvalidPayload = errors.New("invalid payload")
+
 // permanentRefusals are the codes of a refusal a retry of the same push meets again.
 var permanentRefusals = []connect.Code{
 	connect.CodeInvalidArgument,
 	connect.CodeFailedPrecondition,
+	connect.CodeAlreadyExists,
 	connect.CodeResourceExhausted,
 	connect.CodeNotFound,
 	connect.CodePermissionDenied,
@@ -346,7 +373,10 @@ var permanentRefusals = []connect.Code{
 
 // pushRefusal returns err as a refusal that fails every retry; a transient error is not one.
 func pushRefusal(err error) (*connect.Error, bool) {
-	refusal, isConnect := errors.AsType[*connect.Error](err)
+	refusal, isConnect := rpcerr.Public(err)
+	if !isConnect {
+		refusal, isConnect = errors.AsType[*connect.Error](err)
+	}
 	if !isConnect {
 		return nil, false
 	}

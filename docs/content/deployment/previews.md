@@ -2,7 +2,7 @@
 title: "Preview environments"
 ---
 
-A preview environment runs one branch of an application next to the environment it copies, so a change can be tried at its own URL before it merges. Previews are isolated from every other environment like any environment is, and Loco deletes each one when it expires.
+A preview environment runs one branch of an application next to the environment it copies, so a change can be tried at its own URL before it merges. Previews are made from the CLI, or for each pull request of a GitHub repository. Previews are isolated from every other environment like any environment is, and Loco deletes each one when it expires.
 
 ## Configure previews
 
@@ -55,6 +55,21 @@ loco preview delete ref-1a2b3c --yes
 ```
 
 `list` shows each preview with its ref, base and expiry. `extend` moves an expiry later. `delete` removes a preview now, with its deployments, domains, secrets and bucket objects; `--env ref-1a2b3c` also targets a preview from other commands.
+
+## Pull requests
+
+With the GitHub App's webhook set up for push-to-deploy and its **Pull requests** permission and event ([API environment](../reference/api-environment.md#push-to-deploy)), each open pull request gets a preview `pr-<number>`. It is made in every workspace whose `base` environment builds a service or job from the pull request's repository through the installation. It deploys the `loco.yaml` at the repository's root at the pull request's head:
+
+- A service or job that builds from the pull request's repository builds the pull request's branch; any other builds the branch its file names. Pushes to the pull request's branch rebuild and redeploy the preview, and push-to-deploy leaves its sources alone.
+- The `previews` block comes from the `loco.yaml` of the branch the pull request merges into, so a pull request cannot change which environment it copies or which secrets it gets. Without a `loco.yaml` or a `previews` block there, the pull request has no preview.
+- Closing the pull request, merging it or turning it back into a draft deletes the preview. Reopening it or marking it ready makes it again. Changing the branch it merges into reads the `previews` block of the new branch.
+- Each event that updates the preview moves its expiry to `ttlHours` from then, unless `extend` already set it later. An open pull request that gets no push for `ttlHours` loses its preview when it expires; its next push makes it again.
+- A `loco.yaml` on that branch that does not parse leaves the previews as they are until a valid one replaces it.
+- When that branch's `base` names another environment, the pull request's next event deletes its previews in workspaces whose environment `base` no longer names.
+
+Updates of one pull request's previews run one at a time across API replicas, and each reads the pull request from GitHub once it starts, so a late delivery cannot bring back a closed pull request's preview. A commit that drops a service removes it from the preview; the environment it copies keeps it.
+
+The pull request's own `loco.yaml` decides what its preview runs, including services and jobs built from other repositories the installation can read, next to the copied secrets. Pull requests from forks and drafts get no preview: a fork's author could otherwise run their code with the copied secrets. A preview the API refuses, such as one past the workspace's preview limit, one whose head has no `loco.yaml` or one larger than 1 MB, with a file whose plan has errors, or whose `pr-<number>` another environment holds, is logged and tried again at the pull request's next event. A workspace that previews two repositories has one `pr-<number>` per number: while one repository's pull request has it, another repository's pull request with the same number is refused. The audit records of a pull request's preview name the system acting for the GitHub user whose action updated it, such as the one who pushed. A repository no workspace previews costs no GitHub requests: its pull request events stop at the webhook.
 
 ## Limits and expiry
 

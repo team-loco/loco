@@ -123,8 +123,8 @@ It opens a page in your browser that sends GitHub the app's settings; create the
 To create the app by hand instead, give it these settings:
 
 - Setup URL and callback URL: `<dashboard URL>/github/setup`, with **Request user authorization (OAuth) during installation** off. After an install, the dashboard has the user authorize the app.
-- Permissions: **Contents** (read) and **Metadata** (read) on repositories, and **Members** (read) on organizations. Only an admin of the account the app is installed on can connect it, and **Members** lets the API check that user's role.
-- Webhook and the **Push** event, as [push-to-deploy](#push-to-deploy) describes.
+- Permissions: **Contents** (read), **Metadata** (read) and **Pull requests** (read) on repositories, and **Members** (read) on organizations. Only an admin of the account the app is installed on can connect it, and **Members** lets the API check that user's role.
+- Webhook and the **Push** and **Pull request** events, as [push-to-deploy](#push-to-deploy) and [pull request previews](../deployment/previews.md#pull-requests) describe.
 
 | Variable | Default | Effect |
 | --- | --- | --- |
@@ -143,7 +143,7 @@ With `LOCO_GITHUB_WEBHOOK_SECRET` set, the API receives the app's webhook delive
 
 1. Turn **Webhook** on and set the webhook URL to `<API URL>/github/webhook`, where the API URL is the address the CLI uses (`https://<dashboard host>/api/github/webhook` when the dashboard and the API share a hostname).
 2. Set the content type to `application/json` and the webhook secret to the value of `LOCO_GITHUB_WEBHOOK_SECRET`.
-3. Under **Permissions & events**, subscribe to the **Push** event. The app's existing **Contents** permission (read) covers it.
+3. Under **Permissions & events**, subscribe to the **Push** event. The app's existing **Contents** permission (read) covers it. For [pull request previews](../deployment/previews.md#pull-requests), also grant **Pull requests** (read) and subscribe to the **Pull request** event; each installation then accepts the new permission on GitHub before its pull requests get previews.
 
 A push to a branch builds the pushed commit and deploys it to every service and job whose saved repository source tracks that repository and branch with auto-deploy on, in the source's environment. It deploys to the regions that run the resource there, the way the dashboard's deploy of a saved source does, and deploys nothing to an environment where the resource does not run. A push deploys nothing once the resource has a build in that environment requested after the push arrived, such as a later push that ran first. A push the API refuses, for example when no cluster accepts builds, shows as a failed build of the pushed commit with the refusal as its message and `build.failed` reason `push_refused`. The deploy resolves the variables of the deployment it replaces with read access to the resource's workspace, since the pusher has no Loco identity; the pushed code runs with those variables either way. Auto-deploy is on for a new source; `autoDeploy: false` in [`loco.yaml`](../deployment/loco-yaml.md#deploy-from-github), or `GitHubService.SetSource` with `auto_deploy: false` for a service no file manages, turns it off. Tag pushes, branch deletions and other events deploy nothing.
 
