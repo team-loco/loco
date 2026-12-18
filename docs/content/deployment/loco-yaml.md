@@ -189,14 +189,12 @@ A bucket stores files, called objects, that programs read and write with the S3 
 buckets:
   uploads:
     region: us-ca-1
-    maxSize: 50Gi
     expire:
       - folder: tmp/
         days: 7
       - days: 365
     environments:
       staging:
-        maxSize: 5Gi
         expire:
           - days: 30
 services:
@@ -216,12 +214,11 @@ services:
 |---|---|---|
 | `region` | yes | The region that stores the bucket's objects. Its cluster must serve an app domain, which gives the bucket its endpoint, and its code must be a DNS label. Once the bucket exists in an environment its region is fixed: a plan that changes it is an error. |
 | `expire` | no | Expiry rules, at most 100. Each deletes objects `days` days (1 to 9999) after they were written. `folder` limits a rule to the objects under a folder such as `tmp/` or `exports/2026/`: names ending in `/`, without a leading `/`. A rule without `folder` covers every object. Two rules cannot name the same folder; where rules overlap, the one with fewer days wins. |
-| `maxSize` | no | The most the bucket may store, as whole mebibytes, gibibytes or tebibytes such as `500Mi`, `10Gi` or `2Ti`. Without it, the bucket has no limit of its own, and only its organization's bucket storage limit applies. Writes past the limit are refused; see [Size limit](../operations/buckets.md#size-limit). |
-| `environments.<name>` | no | `region`, `expire` or `maxSize` for one environment. Each replaces the bucket's whole value, so `expire: []` removes every rule there and `maxSize: null` removes the bucket's own limit. |
+| `environments.<name>` | no | `region` or `expire` for one environment. Each replaces the bucket's whole value, so `expire: []` removes every rule there. |
 
-A bucket has no `enabled`: every environment the file is applied to gets it. Loco picks the endpoint, the S3 bucket name and the keys; [Buckets](../operations/buckets.md) describes them, how an S3 client connects, and their limits.
+A bucket has no `enabled` and no size limit: every environment the file is applied to gets it, and its organization's [bucket storage limit](../operations/buckets.md#organization-bucket-storage) caps all of its buckets together. Loco picks the endpoint, the S3 bucket name and the keys; [Buckets](../operations/buckets.md) describes them, how an S3 client connects, and their limits.
 
-A new bucket is a create in the plan, a change of its rules or size limit an update, and a bucket the file no longer declares a delete. The plan shows a size limit as `maxSize`; removing it shows `(removed)`, and the bucket has no limit of its own after the apply. Deleting a bucket deletes every object in it; the plan says so and the apply needs `--confirm-destructive`. So does a rule change that deletes objects sooner than the bucket does now: a rule for a folder no rule covered, or fewer days than the rules that cover its folder; the plan names the folder and the new age. Lowering `maxSize` keeps every object, and the plan says the bucket refuses writes while it holds the new limit or more. Renaming a bucket deletes it and creates an empty one. A bucket made in the dashboard or with the API belongs to no partial: a file that does not declare it leaves it alone, and a file that declares it imports it, keeping its objects, with `--confirm-import`. A service or job that refers to a bucket the same apply creates deploys with the new bucket's values.
+A new bucket is a create in the plan, a change of its rules an update, and a bucket the file no longer declares a delete. Deleting a bucket deletes every object in it; the plan says so and the apply needs `--confirm-destructive`. So does a rule change that deletes objects sooner than the bucket does now: a rule for a folder no rule covered, or fewer days than the rules that cover its folder; the plan names the folder and the new age. Renaming a bucket deletes it and creates an empty one. A bucket made in the dashboard or with the API belongs to no partial: a file that does not declare it leaves it alone, and a file that declares it imports it, keeping its objects, with `--confirm-import`. A service or job that refers to a bucket the same apply creates deploys with the new bucket's values.
 
 Services, jobs and buckets share one set of names: a key under `buckets:` cannot also be a key under `services:` or `jobs:`. A bucket provides the outputs `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`. `S3_SECRET_ACCESS_KEY` reaches the container as a secret; the plan and the deployment record keep a reference to it, never the value.
 

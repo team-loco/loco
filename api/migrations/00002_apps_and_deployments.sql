@@ -724,12 +724,6 @@ SELECT l.resource_id,
        l.status AS placement_status,
        l.desired_replicas,
        COALESCE((SELECT r.snapshot->'problem' FROM deployment_regions r WHERE r.deployment_id = l.deployment_id AND r.cluster_id = l.cluster_id), 'null'::jsonb)::jsonb AS problem,
-       -- Whether the placement's reported problem is a warning, and when that problem started.
-       COALESCE(p.pending_deployment_id IS NULL AND p.reported_deployment_id = p.deployment_id
-                AND (p.rollout->'problem'->>'warning')::boolean, false)::boolean AS problem_warning,
-       CASE WHEN p.pending_deployment_id IS NULL AND p.reported_deployment_id = p.deployment_id
-            THEN to_timestamp((p.rollout->'problem'->'since'->>'seconds')::double precision)
-       END AS problem_since,
        (p.id IS NOT NULL)::boolean AS placed,
        p.deployment_id AS placed_deployment_id,
        COALESCE(p.ready_replicas, 0)::int AS ready_replicas,
@@ -848,15 +842,13 @@ $$;
 
 -- +goose StatementBegin
 -- The severity of a region's problem, 0 the worst, or NULL when the region has none: unavailable
--- or degraded, then a failed placement, then a cluster Loco cannot trust, then a
--- warning its cluster reports.
-CREATE FUNCTION region_problem (status TEXT, placement placement_status, warning BOOLEAN)
+-- or degraded, then a failed placement, then a cluster Loco cannot trust.
+CREATE FUNCTION region_problem (status TEXT, placement placement_status)
 RETURNS INT LANGUAGE sql IMMUTABLE AS $$
     SELECT CASE
         WHEN status IN ('RESOURCE_STATUS_UNAVAILABLE', 'RESOURCE_STATUS_DEGRADED') THEN 0
         WHEN placement = 'failed' THEN 1
         WHEN status = 'RESOURCE_STATUS_UNKNOWN' THEN 2
-        WHEN warning THEN 3
     END
 $$;
 -- +goose StatementEnd

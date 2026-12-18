@@ -17,7 +17,7 @@ import { useBucketCreate } from "@/hooks/useBucketCreate";
 import { useDrafts } from "@/hooks/useDrafts";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useTakenKeys } from "@/hooks/useTakenKeys";
-import { BUCKET_KEYS, parseMaxSize } from "@/lib/bucket";
+import { BUCKET_KEYS } from "@/lib/bucket";
 import { blockedNotice } from "@/lib/new-resource";
 import { rulesValid, ruleProblems, type RuleDraft } from "@/lib/bucket-expiry";
 import { bucketRegion, type BucketDraft, type BucketEdits } from "@/lib/drafts";
@@ -135,11 +135,8 @@ export function NewBucket({
 	);
 }
 
-const SIZE_PROBLEM = "Use a whole number with Mi, Gi or Ti, such as 500Mi, 10Gi or 2Ti.";
-
-function blocker(region: string, rules: readonly RuleDraft[], maxSize: string): string | null {
+function blocker(region: string, rules: readonly RuleDraft[]): string | null {
 	if (region === "") return "Pick a region.";
-	if (maxSize !== "" && parseMaxSize(maxSize) === null) return SIZE_PROBLEM;
 	const problems = ruleProblems(rules);
 	if (problems.some((p) => p.days)) return "Enter a number of days for each rule.";
 	if (problems.some((p) => p.duplicate)) return "Two rules cover the same folder.";
@@ -174,9 +171,7 @@ export function BucketForm({
 	const region = bucketRegion(draft, defaultRegion);
 	const rules = draft.edits.rules ?? NO_RULES;
 	const regionNames = [...new Set([...regions.map((info) => info.region), ...(region === "" ? [] : [region])])];
-	const maxSize = draft.edits.maxSize ?? "";
-	const limit = parseMaxSize(maxSize);
-	const problem = blocker(region, rules, maxSize);
+	const problem = blocker(region, rules);
 	const edit = (edits: BucketEdits) => {
 		clearError();
 		onEdit(edits);
@@ -194,7 +189,6 @@ export function BucketForm({
 					description: draft.edits.description ?? "",
 					region,
 					rules,
-					...(limit === null ? {} : { maxSizeBytes: limit }),
 				}).then((id) => {
 					if (id !== undefined) onCreated(id);
 				});
@@ -234,24 +228,6 @@ export function BucketForm({
 						</RegionCards>
 					)}
 					<span className="text-[12.5px] text-fg3">Objects are stored here. A bucket lives in one region.</span>
-				</DrawerSection>
-				<DrawerSection title="Size limit">
-					<span className="-mt-1 text-[12.5px] text-fg3">
-						Optional. The most the bucket may store; a write past it is refused. The organization's bucket storage limit
-						applies to every bucket either way.
-					</span>
-					<Input
-						aria-label="Size limit"
-						className="max-w-48 font-mono"
-						placeholder="No limit"
-						autoComplete="off"
-						aria-invalid={maxSize !== "" && parseMaxSize(maxSize) === null}
-						value={maxSize}
-						onChange={(e) => {
-							edit({ maxSize: e.target.value });
-						}}
-					/>
-					<span className="text-[12.5px] text-fg3">Such as 500Mi, 10Gi or 2Ti.</span>
 				</DrawerSection>
 				<DrawerSection title="Expire objects">
 					<span className="-mt-1 text-[12.5px] text-fg3">

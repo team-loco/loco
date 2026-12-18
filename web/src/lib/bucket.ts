@@ -46,7 +46,7 @@ export function configuredBucket(resource: Resource, environmentId: string): Buc
 
 const BINARY_UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
 
-/** A byte count in binary units, as the size limit is set, such as "953.7 MiB" or "10 GiB". */
+/** A byte count in binary units, such as "953.7 MiB" or "10 GiB". */
 export function formatBinary(bytes: number): string {
 	let value = bytes;
 	let unit = 0;
@@ -56,27 +56,6 @@ export function formatBinary(bytes: number): string {
 	}
 	const text = unit === 0 ? value.toFixed(0) : value.toFixed(1).replace(/\.0$/, "");
 	return `${text} ${BINARY_UNITS[unit] ?? ""}`;
-}
-
-const SIZE_UNITS = { Mi: 2n ** 20n, Gi: 2n ** 30n, Ti: 2n ** 40n } as const;
-const SIZE_TEXT = /^(\d{1,6})(Mi|Gi|Ti)$/;
-
-/** A size limit as loco.yaml writes it: whole Mi, Gi or Ti above zero, up to six digits, such as 500Mi, 10Gi or 2Ti; null for other text. */
-export function parseMaxSize(text: string): bigint | null {
-	const match = SIZE_TEXT.exec(text.trim());
-	const unit = match?.[2] as keyof typeof SIZE_UNITS | undefined;
-	const bytes = match === null || unit === undefined ? 0n : BigInt(match[1] ?? "0") * SIZE_UNITS[unit];
-	return bytes === 0n ? null : bytes;
-}
-
-/** A size limit as the field shows it: loco.yaml's text when the size is whole in a unit, else readable. */
-export function maxSizeText(bytes: bigint | undefined): string {
-	if (bytes === undefined) return "";
-	for (const unit of ["Ti", "Gi", "Mi"] as const) {
-		const size = SIZE_UNITS[unit];
-		if (bytes % size === 0n && bytes / size <= 999_999n) return `${bytes / size}${unit}`;
-	}
-	return formatBinary(Number(bytes));
 }
 
 /** The bucket's address under its region's app domain, `<name>.s3.<region>.<apps domain>`, as a URL; null when it has none. */

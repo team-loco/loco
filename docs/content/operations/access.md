@@ -152,7 +152,7 @@ The API caps how many of each thing can exist, so one account cannot fill the co
 | Services | `loco.yaml` file in one plan or apply | 100 | `LOCO_LIMIT_SERVICES_PER_FILE` |
 | Bucket storage, in GiB | organization, every bucket together | 1024 | `LOCO_LIMIT_BUCKET_STORAGE_GIB` |
 
-Bucket storage refuses no create: once every bucket of an organization together stores its limit or more, they all pause their writes until the organization is back under; see [organization bucket storage](buckets.md#organization-bucket-storage).
+Bucket storage refuses no create: once every bucket of an organization together stores its limit or more, they all pause their uploads until the organization is back under; see [organization bucket storage](buckets.md#organization-bucket-storage).
 
 An invitation is refused while the organization is at its member or open-invitation limit. A user signing in with an open invitation to an organization at its member limit signs in without joining it, and the invitation stays open until it expires.
 

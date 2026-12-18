@@ -74,7 +74,6 @@ func TestJobApplicationValidate(t *testing.T) {
 func validBucket() *BucketSpec {
 	return &BucketSpec{
 		BucketName: "uploads",
-		QuotaBytes: 10 << 30,
 		ExpiryRules: []BucketExpiryRule{
 			{Prefix: "", Days: 365},
 			{Prefix: "tmp/", Days: 7},
@@ -93,8 +92,6 @@ func TestBucketPlacementValidate(t *testing.T) {
 		"shortest name":      func(s *PlacementSpec) { s.BucketSpec.BucketName = "a1b" },
 		"longest name":       func(s *PlacementSpec) { s.BucketSpec.BucketName = strings.Repeat("a", 63) },
 		"hyphen inside name": func(s *PlacementSpec) { s.BucketSpec.BucketName = "my-uploads-2" },
-		"one byte quota":     func(s *PlacementSpec) { s.BucketSpec.QuotaBytes = 1 },
-		"no quota":           func(s *PlacementSpec) { s.BucketSpec.QuotaBytes = 0 },
 		"longest multibyte prefix": func(s *PlacementSpec) {
 			s.BucketSpec.ExpiryRules[1].Prefix = strings.Repeat("桶", 1023) + "/"
 		},
@@ -120,7 +117,6 @@ func TestBucketPlacementValidate(t *testing.T) {
 		"dotted name":             func(s *PlacementSpec) { s.BucketSpec.BucketName = "my.uploads" },
 		"name starts with hyphen": func(s *PlacementSpec) { s.BucketSpec.BucketName = "-uploads" },
 		"underscore in name":      func(s *PlacementSpec) { s.BucketSpec.BucketName = "my_uploads" },
-		"negative quota":          func(s *PlacementSpec) { s.BucketSpec.QuotaBytes = -1 },
 		"prefix too long": func(s *PlacementSpec) {
 			s.BucketSpec.ExpiryRules[1].Prefix = strings.Repeat("桶", 1024) + "/"
 		},

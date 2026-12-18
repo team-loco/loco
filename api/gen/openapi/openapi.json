@@ -17499,15 +17499,6 @@
             "title": "expiry_rules",
             "maxItems": 100,
             "description": "At most one rule per prefix. Where rules overlap, the one with fewer days wins.\nbucket.expiry_rules.unique_prefix // two expiry rules cover the same folder\n"
-          },
-          "maxSizeBytes": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "title": "max_size_bytes",
-            "format": "int64",
-            "description": "The most bytes the bucket may store; once it stores this much, its writes pause until it is\n back under. Unset takes the platform default, and the API refuses a value above the platform's\n cap.\nint64.gt = 0\n"
           }
         },
         "title": "BucketSpec",
@@ -22909,6 +22900,11 @@
             "title": "uncounted_since",
             "description": "uncounted_since is when the count began missing some of the organization's buckets; unset while it\n counts them all. An hour on, the count takes each missing bucket's last known size.",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "bucketWritesPaused": {
+            "type": "boolean",
+            "title": "bucket_writes_paused",
+            "description": "bucket_writes_paused is whether every bucket of the organization refuses uploads because the\n organization stores its bucket storage limit or more. Reads, lists and deletes still work."
           }
         },
         "title": "OrgLimits",
@@ -24853,10 +24849,9 @@
         "title": "ProblemSeverity",
         "enum": [
           "PROBLEM_SEVERITY_UNSPECIFIED",
-          "PROBLEM_SEVERITY_ERROR",
-          "PROBLEM_SEVERITY_WARNING"
+          "PROBLEM_SEVERITY_ERROR"
         ],
-        "description": "ProblemSeverity is how bad a region's problem is. UNSPECIFIED: the region has none. WARNING: the\n cluster reported a problem the region keeps serving through, such as a bucket over its size\n limit. ERROR: any other problem."
+        "description": "ProblemSeverity is how bad a region's problem is. UNSPECIFIED: the region has none. ERROR: it\n has one."
       },
       "loco.resource.v1.QueryJobActivityRequest": {
         "type": "object",
@@ -26022,20 +26017,11 @@
             ],
             "title": "bucket_expiry_rules",
             "description": "bucket_expiry_rules replaces a bucket's expiry rules in this environment, checked against\n revision like regions. A bucket's region never changes."
-          },
-          "bucketMaxSizeBytes": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "title": "bucket_max_size_bytes",
-            "format": "int64",
-            "description": "bucket_max_size_bytes replaces a bucket's size limit in this environment, checked against\n revision like regions; 0 clears the bucket's own limit, so the platform's applies.\nint64.gte = 0\n"
           }
         },
         "title": "UpdateResourceRequest",
         "additionalProperties": false,
-        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nupdate_resource.bucket_requires_environment // bucket_expiry_rules and bucket_max_size_bytes require environment_id\nupdate_resource.configuration_requires_environment // regions, failure_policy and job require environment_id\nupdate_resource.job_without_regions // a job's regions are part of job\n"
+        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nupdate_resource.bucket_requires_environment // bucket_expiry_rules requires environment_id\nupdate_resource.configuration_requires_environment // regions, failure_policy and job require environment_id\nupdate_resource.job_without_regions // a job's regions are part of job\n"
       },
       "loco.resource.v1.UpdateResourceResponse": {
         "type": "object",

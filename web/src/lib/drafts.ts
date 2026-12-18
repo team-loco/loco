@@ -10,8 +10,6 @@ export interface BucketEdits {
 	description?: string;
 	region?: string;
 	rules?: RuleDraft[];
-	/** The size limit as typed, such as 10Gi; empty or missing sets none of the bucket's own. */
-	maxSize?: string;
 }
 
 interface DraftBase {

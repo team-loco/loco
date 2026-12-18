@@ -55,9 +55,6 @@ const (
 	abortUploadDays = 1
 )
 
-// errUsageShape is a usage answer that is not the JSON object RustFS 1.0.7 sends.
-var errUsageShape = errors.New("unexpected usage document")
-
 // errorCode is the shape of an S3 error code; anything else in a response is never repeated.
 var errorCode = regexp.MustCompile(`^[A-Za-z]{1,64}$`)
 
@@ -171,100 +168,6 @@ func (c *Client) DeleteBucket(ctx context.Context, bucket string) error {
 		return nil
 	}
 	return err
-}
-
-// Usage is the bytes each bucket stores as the pool's scanner last counted them, and when it did; a
-// bucket the scanner has not counted is missing, and a pool that never finished counting has a zero
-// Updated.
-type Usage struct {
-	Sizes   map[string]int64
-	Updated time.Time
-}
-
-// BucketUsage reads every bucket's size in one call. RustFS sends about 1 KB per bucket, so the
-// answer is decoded one bucket at a time instead of held whole.
-func (c *Client) BucketUsage(ctx context.Context) (Usage, error) {
-	resp, err := c.send(ctx, http.MethodGet, adminPrefix+"/datausageinfo", nil, "", nil)
-	if err != nil {
-		return Usage{}, err
-	}
-	defer resp.Body.Close()
-	usage, err := decodeUsage(json.NewDecoder(resp.Body))
-	if err != nil {
-		return Usage{}, fmt.Errorf("decode usage: %w", err)
-	}
-	return usage, nil
-}
-
-func decodeUsage(decoder *json.Decoder) (Usage, error) {
-	usage := Usage{Sizes: map[string]int64{}}
-	if err := expectDelim(decoder, '{'); err != nil {
-		return Usage{}, err
-	}
-	for decoder.More() {
-		field, err := decoder.Token()
-		if err != nil {
-			return Usage{}, err
-		}
-		switch field {
-		case "last_update":
-			var updated *struct {
-				Seconds int64 `json:"secs_since_epoch"`
-				Nanos   int64 `json:"nanos_since_epoch"`
-			}
-			if err := decoder.Decode(&updated); err != nil {
-				return Usage{}, err
-			}
-			if updated != nil {
-				usage.Updated = time.Unix(updated.Seconds, updated.Nanos)
-			}
-		case "buckets_usage":
-			if err := decodeSizes(decoder, usage.Sizes); err != nil {
-				return Usage{}, err
-			}
-		default:
-			if err := decoder.Decode(&json.RawMessage{}); err != nil {
-				return Usage{}, err
-			}
-		}
-	}
-	return usage, nil
-}
-
-func decodeSizes(decoder *json.Decoder, sizes map[string]int64) error {
-	if err := expectDelim(decoder, '{'); err != nil {
-		return err
-	}
-	for decoder.More() {
-		token, err := decoder.Token()
-		if err != nil {
-			return err
-		}
-		bucket, ok := token.(string)
-		if !ok {
-			return fmt.Errorf("%w: bucket name %v", errUsageShape, token)
-		}
-		var entry struct {
-			Size int64 `json:"size"`
-		}
-		if err := decoder.Decode(&entry); err != nil {
-			return err
-		}
-		sizes[bucket] = entry.Size
-	}
-	_, err := decoder.Token()
-	return err
-}
-
-func expectDelim(decoder *json.Decoder, want json.Delim) error {
-	token, err := decoder.Token()
-	if err != nil {
-		return err
-	}
-	if token != want {
-		return fmt.Errorf("%w: want %v, got %v", errUsageShape, want, token)
-	}
-	return nil
 }
 
 // SetLifecycle makes the bucket expire exactly rules and abort uploads left unfinished for

@@ -13,19 +13,25 @@ import (
 )
 
 const getOrgBucketStorage = `-- name: GetOrgBucketStorage :one
-SELECT used_bytes, uncounted_buckets, uncounted_since FROM org_bucket_storage WHERE org_id = $1
+SELECT used_bytes, uncounted_buckets, uncounted_since, writes_paused FROM org_bucket_storage WHERE org_id = $1
 `
 
 type GetOrgBucketStorageRow struct {
 	UsedBytes        int64      `json:"usedBytes"`
 	UncountedBuckets int32      `json:"uncountedBuckets"`
 	UncountedSince   *time.Time `json:"uncountedSince"`
+	WritesPaused     bool       `json:"writesPaused"`
 }
 
 func (q *Queries) GetOrgBucketStorage(ctx context.Context, orgID uuid.UUID) (GetOrgBucketStorageRow, error) {
 	row := q.db.QueryRow(ctx, getOrgBucketStorage, orgID)
 	var i GetOrgBucketStorageRow
-	err := row.Scan(&i.UsedBytes, &i.UncountedBuckets, &i.UncountedSince)
+	err := row.Scan(
+		&i.UsedBytes,
+		&i.UncountedBuckets,
+		&i.UncountedSince,
+		&i.WritesPaused,
+	)
 	return i, err
 }
 

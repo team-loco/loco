@@ -28,60 +28,57 @@ func pausedPolicy(bucket string) string {
 	return bucketPolicy(bucket) + ".readonly"
 }
 
-// syncBucket makes the pool hold the bucket with the spec's rules and no quota, and give exactly
-// the live key pairs access to it, with writes unless writes pauses them. It returns whether the
-// keys' writes are paused; unknown writes keep the policy the group holds. It reads and changes only
-// what this bucket owns: its bucket, its policies, its group and that group's members.
+// syncBucket makes the pool hold the bucket with the spec's rules, and give exactly
+// the live key pairs access to it, with writes unless its organization's bucket storage limit pauses
+// them. It reads and changes only what this bucket owns: its bucket, its policies, its group and that
+// group's members.
 func syncBucket(
 	ctx context.Context,
 	store *rustfs.Client,
 	owner string,
 	spec *locov1alpha1.BucketSpec,
 	pairs []bucketKeyPair,
-	writes bucketWrites,
-) (bool, error) {
+) error {
 	bucket := spec.BucketName
 	group := bucketPolicy(bucket)
 	if err := claimBucket(ctx, store, bucket, owner); err != nil {
-		return false, err
+		return err
 	}
 	if err := store.SetLifecycle(ctx, bucket, spec.ExpiryRules); err != nil {
-		return false, fmt.Errorf("set expiry rules: %w", err)
+		return fmt.Errorf("set expiry rules: %w", err)
 	}
 	if err := store.PutPolicy(ctx, bucketPolicy(bucket), bucket, true); err != nil {
-		return false, fmt.Errorf("store the bucket policy: %w", err)
+		return fmt.Errorf("store the bucket policy: %w", err)
 	}
 	if err := store.PutPolicy(ctx, pausedPolicy(bucket), bucket, false); err != nil {
-		return false, fmt.Errorf("store the bucket's paused policy: %w", err)
+		return fmt.Errorf("store the bucket's paused policy: %w", err)
 	}
 	live := make([]string, 0, len(pairs))
 	for _, pair := range pairs {
 		if err := store.PutUser(ctx, pair.accessKeyID, pair.secretAccessKey); err != nil {
-			return false, fmt.Errorf("add application keys: %w", err)
+			return fmt.Errorf("add application keys: %w", err)
 		}
 		live = append(live, pair.accessKeyID)
 	}
 	if len(live) > 0 {
 		if err := store.AddGroupMembers(ctx, group, live); err != nil {
-			return false, fmt.Errorf("group application keys: %w", err)
+			return fmt.Errorf("group application keys: %w", err)
 		}
 	}
 	current, err := store.Group(ctx, group)
 	if err != nil {
-		return false, fmt.Errorf("read the key group: %w", err)
+		return fmt.Errorf("read the key group: %w", err)
 	}
-	// A bucket without keys reports the decision too, and gets its group with that policy once keys arrive.
-	paused := writes.paused(current.Policy, bucket)
 	policy := bucketPolicy(bucket)
-	if paused {
+	if spec.OrgStorageFull {
 		policy = pausedPolicy(bucket)
 	}
 	if len(live) > 0 && current.Policy != policy {
 		if err := store.SetGroupPolicy(ctx, group, policy); err != nil {
-			return false, fmt.Errorf("grant application keys: %w", err)
+			return fmt.Errorf("grant application keys: %w", err)
 		}
 	}
-	return paused, revokeMembers(ctx, store, current.Members, live)
+	return revokeMembers(ctx, store, current.Members, live)
 }
 
 // claimBucket creates the bucket tagged with its owner, or checks that an existing one is the

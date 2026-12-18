@@ -1,7 +1,6 @@
 package locofile
 
 import (
-	"fmt"
 	"regexp"
 	"strconv"
 )
@@ -13,12 +12,6 @@ const (
 	maxBucketFolder      = 1024
 )
 
-// bucketMaxSizePattern is a size in whole mebibytes, gibibytes or tebibytes, such as 500Mi, 10Gi
-// or 2Ti; six digits keep the largest within int64 bytes.
-var bucketMaxSizePattern = regexp.MustCompile(`^([1-9][0-9]{0,5})(Mi|Gi|Ti)$`)
-
-var bucketSizeShifts = map[string]int{"Mi": 20, "Gi": 30, "Ti": 40}
-
 // bucketFolderPattern is a folder: names separated and ended by "/", without a leading "/".
 var bucketFolderPattern = regexp.MustCompile(`^([^/]+/)+$`)
 
@@ -26,15 +19,13 @@ var bucketFolderPattern = regexp.MustCompile(`^([^/]+/)+$`)
 type Bucket struct {
 	Region       string                    `json:"region"`
 	Expire       []BucketExpiryRule        `json:"expire,omitempty"`
-	MaxSize      string                    `json:"maxSize,omitempty"`
 	Environments map[string]BucketOverride `json:"environments,omitempty"`
 }
 
 // BucketOverride is the part of a bucket that one environment changes.
 type BucketOverride struct {
-	Region  string             `json:"region,omitempty"`
-	Expire  []BucketExpiryRule `json:"expire,omitempty"`
-	MaxSize string             `json:"maxSize,omitempty"`
+	Region string             `json:"region,omitempty"`
+	Expire []BucketExpiryRule `json:"expire,omitempty"`
 }
 
 // BucketExpiryRule deletes the objects under Folder, or every object when Folder is empty, Days
@@ -47,43 +38,6 @@ type BucketExpiryRule struct {
 // ResolveBuckets returns every bucket as it applies to env, like Resolve does for services.
 func ResolveBuckets(file *File, env string) (map[string]Bucket, error) {
 	return resolve(file, env, keyBuckets, validateBucket)
-}
-
-// MaxSizeBytes is the bucket's size limit in bytes, or nil when the file sets none.
-func (b Bucket) MaxSizeBytes() (*int64, error) {
-	if b.MaxSize == "" {
-		return nil, nil
-	}
-	match := bucketMaxSizePattern.FindStringSubmatch(b.MaxSize)
-	if match == nil {
-		return nil, fmt.Errorf("maxSize %q: %w", b.MaxSize, ErrBucketMaxSize)
-	}
-	count, err := strconv.ParseInt(match[1], 10, 64)
-	if err != nil {
-		return nil, fmt.Errorf("maxSize %q: %w", b.MaxSize, err)
-	}
-	return new(count << bucketSizeShifts[match[2]]), nil
-}
-
-// SizeLabel writes a byte count the way loco.yaml writes sizes, such as 10Gi, or rounded, such as
-// 953.7 MiB, when it is no whole number of a binary unit.
-func SizeLabel(bytes int64) string {
-	for _, unit := range []struct {
-		suffix string
-		shift  int
-	}{{"Ti", 40}, {"Gi", 30}, {"Mi", 20}, {"Ki", 10}} {
-		if size := int64(1) << unit.shift; bytes >= size && bytes%size == 0 {
-			return strconv.FormatInt(bytes/size, 10) + unit.suffix
-		}
-	}
-	names := []string{"B", "KiB", "MiB", "GiB", "TiB", "PiB"}
-	value := float64(bytes)
-	unit := 0
-	for value >= 1024 && unit < len(names)-1 {
-		value /= 1024
-		unit++
-	}
-	return strconv.FormatFloat(value, 'f', 1, 64) + " " + names[unit]
 }
 
 // ExpiryRuleLabel reads like "tmp/ after 7 days" or "every object after 1 day".
@@ -111,9 +65,6 @@ func validateBucket(path string, bucket Bucket) []error {
 	var errs []error
 	if bucket.Region == "" {
 		errs = append(errs, &FieldError{Path: path + ".region", Err: ErrBucketRegion})
-	}
-	if bucket.MaxSize != "" && !bucketMaxSizePattern.MatchString(bucket.MaxSize) {
-		errs = append(errs, &FieldError{Path: path + ".maxSize", Err: ErrBucketMaxSize})
 	}
 	if len(bucket.Expire) > MaxBucketExpiryRules {
 		errs = append(errs, &FieldError{Path: path + ".expire", Err: ErrBucketExpiryRules})

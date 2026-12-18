@@ -22,9 +22,7 @@ func liveBucketState(spec *deploymentv1.BucketSpec) configplan.State {
 		rules = append(rules, locofile.BucketExpiryRule{Folder: rule.GetPrefix(), Days: rule.GetDays()})
 	}
 	return configplan.State{
-		Bucket: &configplan.Bucket{
-			Region: spec.GetRegion(), Expire: configplan.SortedExpiryRules(rules), MaxSizeBytes: spec.MaxSizeBytes,
-		},
+		Bucket: &configplan.Bucket{Region: spec.GetRegion(), Expire: configplan.SortedExpiryRules(rules)},
 	}
 }
 
