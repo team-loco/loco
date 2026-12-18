@@ -283,15 +283,19 @@ func copySettings(
 	}); err != nil {
 		return nil, fmt.Errorf("copy GitHub sources: %w", err)
 	}
-	if err = copySecrets(ctx, qtx, counts, c, revision); err != nil {
+	// A plan computed before the copy must not apply over it.
+	if err = bumpEnvironmentRevision(ctx, qtx, c.target.ID); err != nil {
+		return nil, err
+	}
+	if err = copySecrets(ctx, qtx, counts, c, revision+1); err != nil {
 		return nil, err
 	}
 	return copied, nil
 }
 
 // copySecrets re-encrypts the secrets the copy reads that the target lacks under the target's
-// data key. Both keys are held in environment order against a rewrap, and must be the ones the
-// copy unwrapped.
+// data key, in the target at revision. Both keys are held in environment order against a rewrap,
+// and must be the ones the copy unwrapped.
 func copySecrets(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -336,10 +340,7 @@ func copySecrets(
 	if err = qtx.UpsertSecrets(ctx, params); err != nil {
 		return fmt.Errorf("store secrets: %w", err)
 	}
-	if err = bumpEnvironmentRevision(ctx, qtx, c.target.ID); err != nil {
-		return err
-	}
-	action := secretTarget{env: c.target}.action(audit.SecretSet, params.Names, revision+1)
+	action := secretTarget{env: c.target}.action(audit.SecretSet, params.Names, revision)
 	action.ID = s.auditID
 	action.Data[events.FieldFrom] = c.source.ID
 	return audit.Record(ctx, qtx, action)

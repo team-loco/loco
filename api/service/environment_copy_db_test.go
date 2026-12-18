@@ -451,3 +451,23 @@ WHERE resource_id = $1 AND environment_id = $2`, f.resourceID, f.envID, f.reques
 		t.Fatalf("the copied pause is recorded by %s, want the environment.created record %s", pausedBy, createdBy)
 	}
 }
+
+func TestAddResourceWithoutSecretsAdvancesTheTargetRevision(t *testing.T) {
+	t.Parallel()
+	f := &copyFixture{deployFixture: prepareRegionSave(t, false), provider: testKeys("k1")}
+	f.staging = f.addStagingEnvironment(t)
+	before := f.revision(t, f.staging)
+	if err := f.add(t, f.tenant.owner(t)); err != nil {
+		t.Fatal(err)
+	}
+	if after := f.revision(t, f.staging); after != before+1 {
+		t.Fatalf(
+			"staging revision = %d after the copy, want %d so an older plan does not apply over it",
+			after,
+			before+1,
+		)
+	}
+	if n := countRows(t, f.pool, `SELECT count(*) FROM environment_keys WHERE environment_id = $1`, f.staging); n != 0 {
+		t.Fatal("a copy without secrets created a data key")
+	}
+}
