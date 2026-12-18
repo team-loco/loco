@@ -63,7 +63,7 @@ With the GitHub App's webhook set up for push-to-deploy and its **Pull requests*
 - A service or job that builds from the pull request's repository builds the pull request's branch; any other builds the branch its file names. Pushes to the pull request's branch rebuild and redeploy the preview, and push-to-deploy leaves its sources alone.
 - The `previews` block comes from the `loco.yaml` of the branch the pull request merges into, so a pull request cannot change which environment it copies or which secrets it gets. Without a `loco.yaml` or a `previews` block there, the pull request has no preview.
 - Closing the pull request, merging it or turning it back into a draft deletes the preview. Reopening it or marking it ready makes it again. Changing the branch it merges into reads the `previews` block of the new branch.
-- Each event that updates the preview moves its expiry to `ttlHours` from then. An open pull request that gets no push for `ttlHours` loses its preview when it expires; its next push makes it again.
+- Each event that updates the preview moves its expiry to `ttlHours` from then, unless `extend` already set it later. An open pull request that gets no push for `ttlHours` loses its preview when it expires; its next push makes it again.
 - A `loco.yaml` on that branch that does not parse leaves the previews as they are until a valid one replaces it.
 - When that branch's `base` names another environment, the pull request's next event deletes its previews in workspaces whose environment `base` no longer names.
 
