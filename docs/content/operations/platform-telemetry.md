@@ -42,7 +42,7 @@ The proxy stops its trace provider before stopping ingestion listeners so it can
 
 ## Excluding platform stdout
 
-When the control-plane chart installs ClickHouse, its collector automatically excludes that service's stdout. The rule uses the ClickHouse chart's service identity, including `clickhouse.nameOverride`. No automatic storage rule is added for an external ClickHouse or in the worker chart. Forwarding storage errors back into the same database can amplify an outage. Excluded records remain in the container logs; metrics and traces keep their existing collection paths.
+When the control-plane chart installs ClickHouse, its collector automatically excludes that service's stdout. The rule uses the ClickHouse chart's service identity, including `clickhouse.nameOverride`. The bundled ClickHouse pods carry the `loco.io/platform-log-owner: control-plane` label so a worker in the same cluster skips their stdout too. External ClickHouse instances need an explicit exclusion. Forwarding storage errors back into the same database can amplify an outage. Excluded records remain in the container logs; metrics and traces keep their existing collection paths.
 
 Set `platformTelemetry.logs.exclude` for the control plane or `global.platformTelemetry.logs.exclude` for workers. Each entry is an [OTTL filter condition](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/filterprocessor); any matching condition drops the platform log record after Kubernetes identity and structured fields are attached. Workload log pipelines are separate.
 

@@ -507,6 +507,9 @@ clickhouse:
   clickhouse:
     # keep in sync with the loco_obs.* grants in clickhouse.clickhouse.users below
     database: loco_obs
+    # A worker sharing this cluster must respect the control plane’s storage log exclusion.
+    podLabels:
+      loco.io/platform-log-owner: control-plane
     image:
       repository: altinity/clickhouse-server
       tag: "26.3.33.10001.altinitystable@sha256:5bd62b50208bae1d065de7685b0b0a1812f267d1a179aabb15f97c78aed47d1a"
