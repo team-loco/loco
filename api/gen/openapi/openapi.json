@@ -5304,7 +5304,7 @@
           "loco.environment.v1.EnvironmentService"
         ],
         "summary": "AddResource",
-        "description": "AddResource gives a service or job settings in an environment it has none in, copied from\n another environment of its workspace: its regions, sizing, routing, health check, failure\n policy, job schedule and GitHub source, and the secrets its latest deployment there reads that\n the environment lacks. It deploys nothing and copies no domain. It needs write on the resource\n and on the workspace.",
+        "description": "AddResource gives a service or job settings in an environment it has none in, copied from\n another environment of its workspace: its regions, sizing, routing, health check, failure\n policy, job schedule, image, variables, command, args and GitHub source, and the secrets its\n variables there read that the environment lacks. It deploys nothing and copies no domain. It needs write on the resource\n and on the workspace.",
         "operationId": "loco.environment.v1.EnvironmentService.AddResource",
         "parameters": [
           {

@@ -420,3 +420,26 @@ func TestOnlyGetResourceReturnsTheRunSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestAddResourceCopiesTheSecretsTheStoredVariablesRead(t *testing.T) {
+	t.Parallel()
+	f := newCopyFixture(t)
+	saved := proto.CloneOf(storedRunOf(t, f.deployFixture, f.resourceID, f.envID))
+	saved.Env = secretEnvOf([]string{copyUnreadSecret})
+	if err := recordRunSettings(t.Context(), f.queries, f.resourceID, f.envID, saved); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.add(t, f.tenant.owner(t)); err != nil {
+		t.Fatal(err)
+	}
+	got := f.secrets(t, f.staging)
+	if _, copied := got[copyUnreadSecret]; !copied {
+		t.Fatalf("staging secrets = %v, want %s, which the stored variables read", got, copyUnreadSecret)
+	}
+	if _, copied := got[databaseURLName]; copied {
+		t.Fatalf("staging secrets = %v, want no %s, which only the deployment reads", got, databaseURLName)
+	}
+	if run := storedRunOf(t, f.deployFixture, f.resourceID, f.staging); !proto.Equal(run, saved) {
+		t.Fatalf("staging run settings = %v, want the copied %v", run, saved)
+	}
+}

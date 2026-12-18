@@ -164,34 +164,33 @@ func (q *Queries) GetEnvironmentTarget(ctx context.Context, arg GetEnvironmentTa
 	return i, err
 }
 
-const getResourceSecretEnv = `-- name: GetResourceSecretEnv :many
-SELECT dd.secret_env FROM deployments dd
-WHERE dd.resource_id = $1 AND dd.environment_id = $2
-  AND dd.canceled_by_audit_id IS NULL AND dd.status <> 'canceled'
-ORDER BY dd.created_at DESC, dd.id DESC
-LIMIT 1
+const getResourceStoredEnv = `-- name: GetResourceStoredEnv :many
+SELECT (spec -> 'run' -> 'env')::jsonb AS env
+FROM resource_environments
+WHERE resource_id = $1 AND environment_id = $2
+  AND spec -> 'run' -> 'env' IS NOT NULL
 `
 
-type GetResourceSecretEnvParams struct {
+type GetResourceStoredEnvParams struct {
 	ResourceID    uuid.UUID `json:"resourceId"`
 	EnvironmentID uuid.UUID `json:"environmentId"`
 }
 
-// The secret variables of the resource's latest deployment in the environment that was not
-// canceled, as ListEnvironmentSecretEnvs reads each one.
-func (q *Queries) GetResourceSecretEnv(ctx context.Context, arg GetResourceSecretEnvParams) ([]map[string]string, error) {
-	rows, err := q.db.Query(ctx, getResourceSecretEnv, arg.ResourceID, arg.EnvironmentID)
+// The variables stored as written for the resource in the environment, as ListEnvironmentStoredEnvs
+// reads each one.
+func (q *Queries) GetResourceStoredEnv(ctx context.Context, arg GetResourceStoredEnvParams) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, getResourceStoredEnv, arg.ResourceID, arg.EnvironmentID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []map[string]string
+	var items [][]byte
 	for rows.Next() {
-		var secret_env map[string]string
-		if err := rows.Scan(&secret_env); err != nil {
+		var env []byte
+		if err := rows.Scan(&env); err != nil {
 			return nil, err
 		}
-		items = append(items, secret_env)
+		items = append(items, env)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -310,38 +309,29 @@ func (q *Queries) ListEnvironmentSecretCiphertexts(ctx context.Context, environm
 	return items, nil
 }
 
-const listEnvironmentSecretEnvs = `-- name: ListEnvironmentSecretEnvs :many
-SELECT d.secret_env
+const listEnvironmentStoredEnvs = `-- name: ListEnvironmentStoredEnvs :many
+SELECT (re.spec -> 'run' -> 'env')::jsonb AS env
 FROM resource_environments re
 JOIN resources r ON r.id = re.resource_id
-JOIN LATERAL (
-    SELECT dd.secret_env FROM deployments dd
-    WHERE dd.resource_id = re.resource_id AND dd.environment_id = re.environment_id
-      AND dd.canceled_by_audit_id IS NULL AND dd.status <> 'canceled'
-    ORDER BY dd.created_at DESC, dd.id DESC
-    LIMIT 1
-) d ON true
 WHERE re.environment_id = $1
   AND r.type IN ('service', 'job')
-  AND d.secret_env <> '{}'::jsonb
+  AND re.spec -> 'run' -> 'env' IS NOT NULL
 `
 
-// The secret variables of the latest deployment that was not canceled of each service and job
-// with settings in the environment. An explicit cancel is checked first: it makes the status
-// canceled, without the view computing it.
-func (q *Queries) ListEnvironmentSecretEnvs(ctx context.Context, environmentID uuid.UUID) ([]map[string]string, error) {
-	rows, err := q.db.Query(ctx, listEnvironmentSecretEnvs, environmentID)
+// The variables stored as written for each service and job with settings in the environment.
+func (q *Queries) ListEnvironmentStoredEnvs(ctx context.Context, environmentID uuid.UUID) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, listEnvironmentStoredEnvs, environmentID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []map[string]string
+	var items [][]byte
 	for rows.Next() {
-		var secret_env map[string]string
-		if err := rows.Scan(&secret_env); err != nil {
+		var env []byte
+		if err := rows.Scan(&env); err != nil {
 			return nil, err
 		}
-		items = append(items, secret_env)
+		items = append(items, env)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

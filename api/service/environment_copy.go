@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -46,7 +47,7 @@ var (
 )
 
 // AddResource copies a service's or job's settings from another environment of its workspace
-// into one where it has none, with the secrets its latest deployment there reads. It deploys nothing.
+// into one where it has none, with the secrets its stored variables there read. It deploys nothing.
 func (s *EnvironmentServer) AddResource(
 	ctx context.Context,
 	req *environmentv1.AddResourceRequest,
@@ -203,7 +204,7 @@ func (c secretCopy) zero() {
 	secretkeys.Zero(c.targetDEK)
 }
 
-// prepareSecretCopy reads the secrets the latest deployments of the resources in the source read,
+// prepareSecretCopy reads the secrets the stored variables of the resources in the source read,
 // and unwraps the data keys to copy them with: one key provider call per environment, before any
 // lock is taken. A target environment the copy creates gets a new data key, wrapped here.
 func prepareSecretCopy(
@@ -213,7 +214,7 @@ func prepareSecretCopy(
 	c settingsCopy,
 	createsTarget bool,
 ) (secretCopy, error) {
-	envs, err := sourceSecretEnvs(ctx, q, c)
+	envs, err := sourceEnvs(ctx, q, c)
 	if err != nil {
 		return secretCopy{}, fmt.Errorf("list secret variables: %w", err)
 	}
@@ -390,19 +391,34 @@ func sealCopiedSecrets(ctx context.Context, qtx *genDb.Queries, c settingsCopy) 
 	return params, nil
 }
 
-// sourceSecretEnvs is the secret variables of the latest deployments in the source of the copied
-// resources. One resource and a whole environment are separate statements, so neither runs on a
-// plan made for the other.
-func sourceSecretEnvs(ctx context.Context, q genDb.Querier, c settingsCopy) ([]map[string]string, error) {
+// sourceEnvs is the variables stored as written for the copied resources in the source. One
+// resource and a whole environment are separate statements, so neither runs on a plan made for the
+// other.
+func sourceEnvs(ctx context.Context, q genDb.Querier, c settingsCopy) ([]map[string]string, error) {
+	var stored [][]byte
+	var err error
 	if c.resource == nil {
-		return q.ListEnvironmentSecretEnvs(ctx, c.source.ID)
+		stored, err = q.ListEnvironmentStoredEnvs(ctx, c.source.ID)
+	} else {
+		stored, err = q.GetResourceStoredEnv(ctx, genDb.GetResourceStoredEnvParams{
+			ResourceID: *c.resource, EnvironmentID: c.source.ID,
+		})
 	}
-	return q.GetResourceSecretEnv(ctx, genDb.GetResourceSecretEnvParams{
-		ResourceID: *c.resource, EnvironmentID: c.source.ID,
-	})
+	if err != nil {
+		return nil, err
+	}
+	envs := make([]map[string]string, 0, len(stored))
+	for _, data := range stored {
+		var env map[string]string
+		if err = json.Unmarshal(data, &env); err != nil {
+			return nil, fmt.Errorf("decode stored variables: %w", err)
+		}
+		envs = append(envs, env)
+	}
+	return envs, nil
 }
 
-// copyResourceEnvironments copies the settings of the copied resources, as sourceSecretEnvs reads them.
+// copyResourceEnvironments copies the settings of the copied resources, as sourceEnvs reads them.
 func copyResourceEnvironments(ctx context.Context, qtx *genDb.Queries, c settingsCopy) ([]uuid.UUID, error) {
 	if c.resource == nil {
 		return qtx.CopyEnvironmentResourceEnvironments(ctx, genDb.CopyEnvironmentResourceEnvironmentsParams{
