@@ -53,6 +53,7 @@ import { formatDateTime, formatRelative, maybeTsMs } from "@/lib/time";
 import { toast } from "@/lib/toast";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { DeploymentsSection } from "@/pages/resource/DeploymentsSection";
+import { NotInEnvironment } from "@/pages/resource/NotInEnvironment";
 import { RollbackDialogContent } from "@/pages/resource/Dialogs";
 import { type RegionView, buildRegions, rollbackChoices, specChoices } from "@/pages/resource/model";
 import { createDeployments } from "@/pages/resource/redeploy";
@@ -177,7 +178,11 @@ export function JobPage({
 		}
 	};
 
-	const canAct = canWrite && !actions.pending && environmentId !== undefined;
+	// A job runs only where it has settings, and one action at a time.
+	const ready = config !== undefined && !actions.pending;
+	const canAct = canWrite && ready;
+	// Settings mount on first open and stay mounted, only where the job has settings.
+	const showSettings = config !== undefined && settingsOpened;
 	const writeHint = canWrite ? undefined : NEEDS_WRITE;
 	const snapshot = jobSnapshot(environment);
 	const chartRange = runsRange ?? DEFAULT_RANGE;
@@ -321,11 +326,14 @@ export function JobPage({
 			{tab === "settings" && environmentId === undefined && (
 				<EmptyState title="No environment">Choose an environment to edit this job's settings.</EmptyState>
 			)}
-			{environmentId !== undefined && settingsOpened && (
+			{environmentId !== undefined && config === undefined && (
+				<NotInEnvironment resource={resource} environmentId={environmentId} onAdded={refresh} />
+			)}
+			{showSettings && (
 				<div hidden={tab !== "settings"}>
 					<JobSettingsView
 						resource={resource}
-						environmentId={environmentId}
+						environmentId={envId}
 						config={config}
 						version={version}
 						image={runningImage}
@@ -341,7 +349,7 @@ export function JobPage({
 					/>
 				</div>
 			)}
-			{tab !== "settings" && (
+			{tab !== "settings" && config !== undefined && (
 				<>
 					{environmentId !== undefined && (
 						<>

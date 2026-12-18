@@ -149,6 +149,7 @@ export function ResourceHeader({
 	regions,
 	warnings,
 	isSettings,
+	configured,
 	canRedeploy,
 	canWrite,
 	canDelete,
@@ -168,6 +169,8 @@ export function ResourceHeader({
 	regions: RegionView[];
 	warnings: number;
 	isSettings: boolean;
+	/** Whether the resource has settings in the environment; without them there is nothing to edit or scale. */
+	configured: boolean;
 	canRedeploy: boolean;
 	canWrite: boolean;
 	canDelete: boolean;
@@ -231,15 +234,17 @@ export function ResourceHeader({
 					)}
 				</Button>
 				<div className="flex items-center gap-2">
-					<ToggleChip
-						variant="button"
-						className="h-7.5 px-2.5 text-[12.5px]"
-						pressed={isSettings}
-						onPressedChange={onSettings}
-					>
-						<Settings2Icon />
-						Resource settings
-					</ToggleChip>
+					{configured && (
+						<ToggleChip
+							variant="button"
+							className="h-7.5 px-2.5 text-[12.5px]"
+							pressed={isSettings}
+							onPressedChange={onSettings}
+						>
+							<Settings2Icon />
+							Resource settings
+						</ToggleChip>
+					)}
 					<DropdownMenu>
 						<DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="More actions" />}>
 							<EllipsisIcon />
@@ -267,12 +272,14 @@ export function ResourceHeader({
 								</MenuIcon>
 								Restart
 							</DropdownMenuItem>
-							<DropdownMenuItem className={MENU_ITEM} onClick={onScale}>
-								<MenuIcon>
-									<ChevronsUpDownIcon />
-								</MenuIcon>
-								Scale
-							</DropdownMenuItem>
+							{configured && (
+								<DropdownMenuItem className={MENU_ITEM} onClick={onScale}>
+									<MenuIcon>
+										<ChevronsUpDownIcon />
+									</MenuIcon>
+									Scale
+								</DropdownMenuItem>
+							)}
 							<DropdownMenuItem className={MENU_ITEM} disabled={primary === undefined} onClick={onViewSpec}>
 								<MenuIcon>
 									<FileCodeIcon />

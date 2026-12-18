@@ -4,7 +4,7 @@ import { OrgService } from "@gen/loco/org/v1/org_pb";
 import { page } from "vitest/browser";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
+import { EnvironmentKind, EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { EventService } from "@gen/loco/event/v1/event_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { SecretService } from "@gen/loco/secret/v1/secret_pb";
@@ -211,7 +211,15 @@ export async function renderResource(
 		group = "source",
 		route = `${SETTINGS_ROUTE}&group=${group}`,
 		shell = false,
-	}: { group?: string; route?: string; shell?: boolean } = {},
+		environments = [{ id: "env-1", workspaceId: "ws-1", slug: "production", name: "Production" }],
+		scopes = [{ entityType: EntityType.SYSTEM, scope: Scope.ADMIN }],
+	}: {
+		group?: string;
+		route?: string;
+		shell?: boolean;
+		environments?: { id: string; workspaceId: string; slug: string; name: string; kind?: EnvironmentKind }[];
+		scopes?: { entityType: EntityType; entityId?: string; scope: Scope }[];
+	} = {},
 ) {
 	fixture.api
 		.on(OrgService, { listUserOrgs: () => ({ orgs: [{ id: "org-1", name: "Acme" }] }) })
@@ -219,11 +227,9 @@ export async function renderResource(
 		.on(WorkspaceService, {
 			getWorkspace: () => ({ workspace: { id: "ws-1", orgId: "org-1", name: "Shared", slug: "shared" } }),
 		})
-		.on(TokenService, { getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope: Scope.ADMIN }] }) })
+		.on(TokenService, { getScopes: () => ({ scopes }) })
 		.on(EnvironmentService, {
-			listEnvironments: () => ({
-				environments: [{ id: "env-1", workspaceId: "ws-1", slug: "production", name: "Production" }],
-			}),
+			listEnvironments: () => ({ environments }),
 		})
 		.on(ResourceService, {
 			queryJobActivity: () => ({}),
