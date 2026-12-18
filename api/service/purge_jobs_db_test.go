@@ -43,6 +43,7 @@ func purgeServers(t *testing.T, f *orgDeleteFixture) (*OrgServer, *WorkspaceServ
 		NewResourceServer(
 			f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), nil, queue,
 			nil,
+			nil,
 		)
 }
 

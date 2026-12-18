@@ -99,10 +99,12 @@ type ResourceServer struct {
 	counts             *configv1.CountLimits
 	purges             *purge.Queue
 	placer             *BucketPlacer
+	// deployments pins the images run settings name and rolls saved run settings out.
+	deployments *DeploymentServer
 }
 
 // NewResourceServer creates a new ResourceServer instance; placer creates and changes its buckets
-// and reaches their objects.
+// and reaches their objects, and deployments rolls out the run settings it saves.
 func NewResourceServer(
 	db *pgxpool.Pool,
 	queries genDb.Querier,
@@ -112,6 +114,7 @@ func NewResourceServer(
 	clickhouse *chClient.Client,
 	purges *purge.Queue,
 	placer *BucketPlacer,
+	deployments *DeploymentServer,
 ) *ResourceServer {
 	return &ResourceServer{
 		clickhouse:         clickhouse,
@@ -123,6 +126,7 @@ func NewResourceServer(
 		clusterSilentAfter: clusterSilentAfter,
 		counts:             counts,
 		placer:             placer,
+		deployments:        deployments,
 	}
 }
 
@@ -479,6 +483,12 @@ func (s *ResourceServer) UpdateResource(
 		return nil, err
 	}
 
+	var pinned *deploymentv1.BuildSource
+	if req.GetRun() != nil {
+		if pinned, err = s.pinRunBuild(ctx, resourceID, req); err != nil {
+			return nil, err
+		}
+	}
 	metadataChanged := req.Name != nil || req.Description != nil || req.Slug != nil
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
 		environmentID, lockErr := lockResourceUpdate(ctx, qtx, resourceID, req, metadataChanged)
@@ -516,6 +526,13 @@ func (s *ResourceServer) UpdateResource(
 				return updateErr
 			}
 			maps.Copy(changes, regionChanges)
+		}
+		if req.GetRun() != nil {
+			runChanges, updateErr := s.updateRun(ctx, qtx, resource, req, pinned)
+			if updateErr != nil {
+				return updateErr
+			}
+			maps.Copy(changes, runChanges)
 		}
 		if policy := req.GetFailurePolicy(); policy != nil {
 			policyChanges, updateErr := updateFailurePolicy(ctx, qtx, resource, environmentID, policy)
@@ -633,7 +650,7 @@ func lockResourceUpdate(
 	req *resourcev1.UpdateResourceRequest,
 	metadataChanged bool,
 ) (uuid.UUID, error) {
-	changesPlacements := req.GetRegions() != nil || req.GetJob() != nil || changesBucket(req)
+	changesPlacements := req.GetRegions() != nil || req.GetJob() != nil || req.GetRun() != nil || changesBucket(req)
 	if changesPlacements {
 		if err := ensureOrganizationActive(ctx, qtx, resourceID); err != nil {
 			return uuid.Nil, err

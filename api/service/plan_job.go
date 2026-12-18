@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"maps"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/configplan"
@@ -32,6 +31,7 @@ func liveJobState(
 	ctx context.Context,
 	queries genDb.Querier,
 	res genDb.Resource,
+	config genDb.ResourceEnvironment,
 	spec *resourcev1.JobSpec,
 	deployments []liveDeployment,
 ) (configplan.State, error) {
@@ -51,6 +51,9 @@ func liveJobState(
 			state.Regions[region] = configplan.JobRegion(target.GetCpu(), target.GetMemory())
 		}
 	}
+	if err := setStoredRunState(ctx, queries, &state, config); err != nil {
+		return configplan.State{}, err
+	}
 	if len(deployments) == 0 {
 		return state, nil
 	}
@@ -62,12 +65,6 @@ func liveJobState(
 	job := deploymentSpec.GetJob()
 	deployedSchedule(state.Job, job)
 	state.Observability = observabilityconfig.Resolve(spec.GetObservability(), job.GetObservability())
-	state.Command = job.GetCommand()
-	state.Args = job.GetArgs()
-	state.Env = maps.Clone(job.GetEnv())
-	if err = setLiveSource(ctx, queries, &state, job.GetBuild()); err != nil {
-		return configplan.State{}, fmt.Errorf("deployment %s build: %w", newest.ID, err)
-	}
 	return state, nil
 }
 

@@ -91,6 +91,7 @@ func TestOptionalResourceDescriptionPersistsWithoutName(t *testing.T) {
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 	for _, description := range []string{optionalChanged, ""} {
 		_, err := server.UpdateResource(
@@ -256,6 +257,7 @@ func TestOptionalNameOnlyUpdatesPreserveDescriptionsAndOmittedRequests(t *testin
 		testServiceDefaults(),
 		testClusterSilentAfter,
 		limits.Defaults(),
+		nil,
 		nil,
 		nil,
 		nil,

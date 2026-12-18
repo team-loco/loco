@@ -306,6 +306,7 @@ func TestAFailedRolloutLeavesTheServiceOpenToChanges(t *testing.T) {
 				f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), nil,
 				nil,
 				nil,
+				nil,
 			)
 			_, err := server.UpdateResource(f.rolloutContext(t), &resourcev1.UpdateResourceRequest{
 				ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Name: new("Renamed"),

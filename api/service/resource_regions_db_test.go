@@ -77,6 +77,7 @@ func updateResourceRegionsWith(
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 	ctx := reqctx.WithPrincipal(
 		t.Context(),
@@ -964,6 +965,7 @@ func TestRegionUpdatesRetainDeploymentPlatformAfterTargetChanges(t *testing.T) {
 				defaults,
 				testClusterSilentAfter,
 				limits.Defaults(),
+				nil,
 				nil,
 				nil,
 				nil,

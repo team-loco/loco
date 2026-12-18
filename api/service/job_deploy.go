@@ -210,6 +210,9 @@ func (s *DeploymentServer) deployJob(ctx context.Context, qtx *genDb.Queries, d 
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("decode resource environment spec: %w", err)
 	}
+	if err = checkRunRevision(config, input.runRevision); err != nil {
+		return uuid.Nil, err
+	}
 	if len(regions) == 0 {
 		regions = regiontarget.Enabled(resourceSpec.GetJob().GetRegions())
 	}

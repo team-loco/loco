@@ -417,16 +417,30 @@ type deploymentRequest struct {
 	idem     idempotency
 }
 
-// loadInput reads the snapshot a service or job deployment records and pins its image.
+// loadInput reads the snapshot a service or job deployment records and pins its image. A deploy
+// without a spec runs the resource's stored run settings.
 func (s *DeploymentServer) loadInput(
 	ctx context.Context,
 	q genDb.Querier,
 	d deploymentRequest,
 ) (deploymentInput, error) {
-	if d.resource.Type == genDb.ResourceTypeJob {
-		return s.loadJobDeploymentInput(ctx, q, d.req, d.source, d.resource)
+	req := d.req
+	var runRevision int64
+	if d.source == nil && req.GetSpec() == nil {
+		spec, revision, err := storedDeploymentSpec(ctx, q, d.resource, d.env.ID)
+		if err != nil {
+			return deploymentInput{}, err
+		}
+		req = proto.CloneOf(req)
+		req.Spec, runRevision = spec, revision
 	}
-	return s.loadDeploymentInput(ctx, q, d.req, d.source, d.resource)
+	load := s.loadDeploymentInput
+	if d.resource.Type == genDb.ResourceTypeJob {
+		load = s.loadJobDeploymentInput
+	}
+	input, err := load(ctx, q, req, d.source, d.resource)
+	input.runRevision = runRevision
+	return input, err
 }
 
 // deploy records the deployment of a service or job in qtx.
@@ -471,6 +485,9 @@ func (s *DeploymentServer) deployService(
 	resourceSpec, err := converter.DeserializeResourceSpec(config.Spec, lockedResource.Type)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("decode resource environment spec: %w", err)
+	}
+	if err = checkRunRevision(config, input.runRevision); err != nil {
+		return uuid.Nil, err
 	}
 	render, err := newPlacementRenderer(ctx, qtx, lockedResource, d.env.ID, s.defaults)
 	if err != nil {
@@ -604,6 +621,9 @@ type deploymentInput struct {
 	spec     *deploymentv1.DeploymentSpec
 	commit   *deploymentv1.SourceCommit
 	platform workloadplatform.Platform
+	// runRevision is the run_revision of the stored settings a deploy without a spec runs, 0 for
+	// a deploy with a spec.
+	runRevision int64
 }
 
 // lockDeploymentInput holds the runtime's lock order before reading metadata used by its snapshot.

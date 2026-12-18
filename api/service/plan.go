@@ -538,7 +538,7 @@ func (s *PlanServer) liveEnvironment(
 	if err != nil {
 		return liveEnvironment{}, fmt.Errorf("list latest builds: %w", err)
 	}
-	configurations, err := s.queries.ListResourceEnvironments(ctx, ids)
+	configurations, err := s.queries.ListResourceEnvironmentsWithRun(ctx, ids)
 	if err != nil {
 		return liveEnvironment{}, fmt.Errorf("list resource environments: %w", err)
 	}
@@ -561,7 +561,7 @@ func (s *PlanServer) liveEnvironment(
 	}
 	for _, config := range configurations {
 		if config.EnvironmentID == env.ID {
-			live.configurations[config.ResourceID] = genDb.ResourceEnvironment(config)
+			live.configurations[config.ResourceID] = config
 		} else {
 			live.elsewhere[config.ResourceID] = true
 		}
@@ -664,7 +664,7 @@ func liveState(
 		return configplan.State{}, fmt.Errorf("resource spec: %w", err)
 	}
 	if job := resourceSpec.GetJob(); job != nil {
-		return liveJobState(ctx, queries, res, job, deployments)
+		return liveJobState(ctx, queries, res, config, job, deployments)
 	}
 	if bucket := resourceSpec.GetBucket(); bucket != nil {
 		return liveBucketState(bucket), nil
@@ -691,6 +691,9 @@ func liveState(
 	}
 	for _, domain := range domains {
 		state.Domains = append(state.Domains, domain.Domain)
+	}
+	if err = setStoredRunState(ctx, queries, &state, config); err != nil {
+		return configplan.State{}, err
 	}
 	for region, target := range spec.GetRegions() {
 		if !target.GetEnabled() {
@@ -732,8 +735,6 @@ func liveState(
 			continue
 		}
 		state.Observability = observabilityconfig.Resolve(spec.GetObservability(), service.GetObservability())
-		state.Command = service.GetCommand()
-		state.Args = service.GetArgs()
 		state.Port = service.Port
 		state.Routing = nil
 		if service.Port != nil {
@@ -744,10 +745,6 @@ func liveState(
 			state.Routing = &configplan.Routing{PathPrefix: path, IdleTimeout: timeout}
 		}
 		state.Health = liveHealth(service.GetHealthCheck())
-		if sourceErr := setLiveSource(ctx, queries, &state, service.GetBuild()); sourceErr != nil {
-			return configplan.State{}, fmt.Errorf("deployment %s build: %w", deployment.ID, sourceErr)
-		}
-		state.Env = service.GetEnv()
 	}
 	if len(deployments) > 0 {
 		maps.DeleteFunc(state.Regions, func(region string, _ configplan.Region) bool {
@@ -755,6 +752,36 @@ func liveState(
 		})
 	}
 	return state, nil
+}
+
+// setStoredRunState sets the state's image or build source, variables, command and args from the
+// run settings stored in config.
+func setStoredRunState(
+	ctx context.Context,
+	queries genDb.Querier,
+	state *configplan.State,
+	config genDb.ResourceEnvironment,
+) error {
+	run, err := decodeRun(config.Run)
+	if err != nil {
+		return err
+	}
+	return setRunState(ctx, queries, state, run)
+}
+
+// setRunState sets the state's image or build source, variables, command and args from run
+// settings.
+func setRunState(
+	ctx context.Context,
+	queries genDb.Querier,
+	state *configplan.State,
+	run *resourcev1.RunSettings,
+) error {
+	state.Command, state.Args, state.Env = run.GetCommand(), run.GetArgs(), maps.Clone(run.GetEnv())
+	if err := setLiveSource(ctx, queries, state, run.GetBuild()); err != nil {
+		return fmt.Errorf("stored build: %w", err)
+	}
+	return nil
 }
 
 // setLiveSource sets the state's image, or the Dockerfile and context of the build it runs.

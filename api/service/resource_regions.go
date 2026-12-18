@@ -294,6 +294,15 @@ func (s *ResourceServer) rollOutRegions(
 	if err != nil {
 		return err
 	}
+	// A region edit is no request to run anything new: the added regions run what the newest
+	// healthy deployment runs, with its resolved variables, even where the stored settings differ.
+	snapshot, err := converter.StoredDeploymentSpec(live[0].Deployment, res.Type)
+	if err != nil {
+		return fmt.Errorf("decode deployment %s: %w", live[0].ID, err)
+	}
+	if err = setRunState(ctx, qtx, &current, snapshotRun(snapshot.GetService())); err != nil {
+		return err
+	}
 	next := current
 	next.Regions = regions
 	affected := affectedRegions(live, configplan.Diff(&current, &next), slices.Sorted(maps.Keys(regions)))

@@ -72,6 +72,7 @@ func (f *deployFixture) scaleWorker(t *testing.T, req *resourcev1.ScaleResourceR
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 	if _, err := server.ScaleResource(ctx, req); err != nil {
 		t.Fatalf("scale: %v", err)

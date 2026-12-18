@@ -32,6 +32,7 @@ func getResourceEnv(
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 	ctx := reqctx.WithPrincipal(context.Background(), reqctx.Principal{Scopes: f.workspaceReadScopes(t)})
 	resp, err := server.GetResourceEnv(ctx, &resourcev1.GetResourceEnvRequest{

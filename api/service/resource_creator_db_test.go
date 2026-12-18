@@ -24,6 +24,7 @@ func TestCreateResourceReturnsTheCredentialActor(t *testing.T) {
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 	for _, credential := range []genDb.DeploymentActorType{
 		genDb.DeploymentActorTypeUser, genDb.DeploymentActorTypeApiToken,

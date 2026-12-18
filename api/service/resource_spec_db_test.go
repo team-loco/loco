@@ -37,6 +37,7 @@ func TestGetResourceFailsOnCorruptSpec(t *testing.T) {
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 	ctx = reqctx.WithPrincipal(ctx, reqctx.Principal{UserID: f.userID, Scopes: scopes})
 	req := &resourcev1.GetResourceRequest{
@@ -65,6 +66,7 @@ func TestCreateResourceRejectsNonServiceType(t *testing.T) {
 		testServiceDefaults(),
 		testClusterSilentAfter,
 		limits.Defaults(),
+		nil,
 		nil,
 		nil,
 		nil,
