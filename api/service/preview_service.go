@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -125,11 +124,19 @@ type previewTarget struct {
 	createdBy   uuid.UUID
 }
 
-// sameAs reports whether preview is the target's: the same ref, and the same pull request.
+// sameAs reports whether preview is the target's: the same pull request, whatever its branch is
+// called now, or for a preview from the CLI the same ref.
 func (t previewTarget) sameAs(preview genDb.PreviewEnvironment) bool {
-	return preview.GitRef == t.ref && strings.EqualFold(preview.Repository, t.repository) &&
-		(preview.PullRequest == nil) == (t.pullRequest == nil) &&
-		(t.pullRequest == nil || *preview.PullRequest == *t.pullRequest)
+	return previewOf(t.repository, t.pullRequest, t.ref) ==
+		previewOf(preview.Repository, preview.PullRequest, preview.GitRef)
+}
+
+// previewOf names what a preview deploys: a pull request, or the ref of a preview from the CLI.
+func previewOf(repository string, pullRequest *int32, ref string) string {
+	if pullRequest == nil {
+		return "ref " + ref
+	}
+	return pullRequestKey(repository, *pullRequest)
 }
 
 // ensurePreview makes the target's preview, or refreshes the one that exists, and copies the
@@ -243,7 +250,7 @@ func refreshPreview(
 		return errPreviewSlugTaken.Detail("%s is the preview of %s", env.Slug, cmp.Or(before.Repository, before.GitRef))
 	}
 	*preview, err = qtx.RefreshPreview(ctx, genDb.RefreshPreviewParams{
-		EnvironmentID: env.ID, BaseEnvironmentID: base.ID, ExpiresAt: expiresAt,
+		EnvironmentID: env.ID, BaseEnvironmentID: base.ID, GitRef: t.ref, ExpiresAt: expiresAt,
 	})
 	if err != nil {
 		return fmt.Errorf("refresh preview: %w", err)

@@ -58,9 +58,9 @@ var (
 	ErrInvalidRepository = errors.New("name a repository as OWNER/REPO or a github.com URL")
 
 	errTooManyRedirects = errors.New("GitHub redirected the download too many times")
-	// errFileEncoding means GitHub sent a file's content in an encoding other than base64, as it
-	// does for a file over 1 MB.
-	errFileEncoding = errors.New("GitHub sent the file in an unexpected encoding")
+	// errUnexpectedResponse is an answer GitHub gives again to the same request, but in a shape
+	// the app cannot read: a directory or a file over 1 MB where a file was asked for.
+	errUnexpectedResponse = errors.New("GitHub sent an unexpected response")
 
 	ownerPattern = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`)
 	namePattern  = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
@@ -282,9 +282,6 @@ type PullRequest struct {
 			ID int64 `json:"id"`
 		} `json:"repo"`
 	} `json:"base"`
-	User struct {
-		Login string `json:"login"`
-	} `json:"user"`
 }
 
 // Fork reports whether the pull request's head is in another repository, or in one GitHub has
@@ -329,11 +326,11 @@ func (a *App) File(ctx context.Context, installationID int64, fullName, path, re
 		return nil, err
 	}
 	if body.Encoding != "base64" {
-		return nil, fmt.Errorf("%w: %q", errFileEncoding, body.Encoding)
+		return nil, fmt.Errorf("%w: %s comes in the encoding %q", errUnexpectedResponse, path, body.Encoding)
 	}
 	content, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(body.Content, "\n", ""))
 	if err != nil {
-		return nil, fmt.Errorf("decode %s: %w", path, err)
+		return nil, fmt.Errorf("%w: decode %s: %w", errUnexpectedResponse, path, err)
 	}
 	return content, nil
 }
@@ -344,6 +341,20 @@ func (a *App) File(ctx context.Context, installationID int64, fullName, path, re
 func (a *App) SetComment(
 	ctx context.Context, installationID int64, fullName string, number int32, marker, body string,
 ) error {
+	return a.writeComment(ctx, installationID, fullName, number, marker, body, true)
+}
+
+// UpdateComment rewrites the app's comment that starts with marker as SetComment does, and adds
+// none when the pull request has none.
+func (a *App) UpdateComment(
+	ctx context.Context, installationID int64, fullName string, number int32, marker, body string,
+) error {
+	return a.writeComment(ctx, installationID, fullName, number, marker, body, false)
+}
+
+func (a *App) writeComment(
+	ctx context.Context, installationID int64, fullName string, number int32, marker, body string, add bool,
+) error {
 	token, err := a.scopedToken(ctx, installationID, fullName, permissionPullRequests, accessWrite)
 	if err != nil {
 		return err
@@ -351,6 +362,9 @@ func (a *App) SetComment(
 	id, err := a.findComment(ctx, token, fullName, number, marker)
 	if err != nil {
 		return err
+	}
+	if id == 0 && !add {
+		return nil
 	}
 	comment := map[string]string{"body": marker + "\n" + body}
 	var out struct{}
@@ -386,6 +400,15 @@ func (a *App) findComment(ctx context.Context, token, fullName string, number in
 			return 0, nil
 		}
 	}
+}
+
+// Permanent reports whether GitHub answers the same request the same way again: a refusal that
+// is not for the rate limit, a timeout or a GitHub fault, or an answer the app cannot read.
+func Permanent(err error) bool {
+	if githubErr, ok := errors.AsType[*Error](err); ok {
+		return !githubErr.Retryable()
+	}
+	return errors.Is(err, errUnexpectedResponse)
 }
 
 // NotFound reports whether err is GitHub answering that what was asked for does not exist.
@@ -593,10 +616,23 @@ func (a *App) do(req *http.Request, out any) error {
 	if resp.StatusCode >= http.StatusBadRequest {
 		return responseError(resp)
 	}
-	if err = json.NewDecoder(io.LimitReader(resp.Body, maxBodySize)).Decode(out); err != nil {
+	err = json.NewDecoder(io.LimitReader(resp.Body, maxBodySize)).Decode(out)
+	if malformedJSON(err) {
+		return fmt.Errorf("%w: decode GitHub response: %w", errUnexpectedResponse, err)
+	}
+	if err != nil {
 		return fmt.Errorf("decode GitHub response: %w", err)
 	}
 	return nil
+}
+
+// malformedJSON reports whether a decode failed on what GitHub sent, not on reading it.
+func malformedJSON(err error) bool {
+	if _, syntax := errors.AsType[*json.SyntaxError](err); syntax {
+		return true
+	}
+	_, wrongType := errors.AsType[*json.UnmarshalTypeError](err)
+	return wrongType
 }
 
 func responseError(resp *http.Response) error {

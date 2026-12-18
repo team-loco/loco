@@ -357,10 +357,10 @@ func pushPrincipal(workspaceID uuid.UUID) reqctx.Principal {
 	}}
 }
 
-// permanentRefusals are the codes of a refusal a retry of the same push meets again.
 // errInvalidPayload means a delivery's body is not the event its header names.
 var errInvalidPayload = errors.New("invalid payload")
 
+// permanentRefusals are the codes of a refusal a retry of the same push meets again.
 var permanentRefusals = []connect.Code{
 	connect.CodeInvalidArgument,
 	connect.CodeFailedPrecondition,
