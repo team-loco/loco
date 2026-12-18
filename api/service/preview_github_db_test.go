@@ -653,3 +653,108 @@ func TestPullRequestPreviewCommentSaysDeletedOnCloseAfterThePreviewExpired(t *te
 		t.Fatalf("comments = %+v, want the app's one saying the closed pull request's preview is deleted", comments)
 	}
 }
+
+func TestPullRequestPreviewEndsWhenAnotherEnvironmentHoldsItsSlug(t *testing.T) {
+	t.Parallel()
+	for holder, take := range map[string]func(*testing.T, *pullRequestFixture){
+		"standard environment": func(t *testing.T, f *pullRequestFixture) {
+			t.Helper()
+			if _, err := f.pool.Exec(t.Context(), `INSERT INTO environments (workspace_id, slug, name, created_by)
+				SELECT workspace_id, $2, $2, created_by FROM environments WHERE id = $1`, f.envID, previewPR7); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"another repository's preview": func(t *testing.T, f *pullRequestFixture) {
+			t.Helper()
+			base, err := f.queries.GetEnvironmentByID(t.Context(), f.envID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx := reqctx.WithPrincipal(t.Context(), pullRequestPrincipal(f.workspaceID(t)))
+			if _, _, _, err = f.worker.Previews.ensurePreview(ctx, previewTarget{
+				workspaceID: f.workspaceID(t), settings: &locofile.Previews{Base: base.Slug},
+				slug: previewPR7, ref: pullRequestBranch, repository: "Acme/Api",
+				pullRequest: new(int32(pullRequestNumber)),
+			}); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(holder, func(t *testing.T) {
+			t.Parallel()
+			f := newPullRequestFixture(t)
+			take(t, f)
+			if err := f.tryWork(t.Context(), pushLogin); err != nil {
+				t.Fatalf("Work = %v, want the refusal logged and the job ended", err)
+			}
+			comments := f.github.Comments(acmeRepo, pullRequestNumber)
+			if len(comments) != 1 || !strings.Contains(comments[0].Body, "Not deployed: `") {
+				t.Fatalf("comments = %+v, want the app's one saying why the preview was not deployed", comments)
+			}
+		})
+	}
+}
+
+// cloneWorkspaceBuildingTheWorker makes a second workspace of the fixture's organization whose
+// standard environment slug runs the worker from Acme/Web, and returns the workspace.
+func (f *pullRequestFixture) cloneWorkspaceBuildingTheWorker(t *testing.T, slug string) uuid.UUID {
+	t.Helper()
+	var workspaceID uuid.UUID
+	err := f.pool.QueryRow(t.Context(), `
+		WITH ws AS (
+			INSERT INTO workspaces (org_id, name, created_by)
+			SELECT org_id, name || '-b', created_by FROM workspaces WHERE id = $1 RETURNING id
+		), env AS (
+			INSERT INTO environments (workspace_id, slug, name, created_by)
+			SELECT ws.id, $3, $3, e.created_by FROM ws, environments e WHERE e.id = $2 RETURNING id, workspace_id
+		), res AS (
+			INSERT INTO resources (workspace_id, slug, name, type, description, created_by)
+			SELECT env.workspace_id, r.slug, r.name, r.type, r.description, r.created_by
+			FROM env, resources r WHERE r.workspace_id = $1 AND r.slug = $4 RETURNING id, workspace_id
+		), re AS (
+			INSERT INTO resource_environments (resource_id, environment_id, workspace_id, spec, spec_version)
+			SELECT res.id, env.id, res.workspace_id, x.spec, x.spec_version
+			FROM res, env, resource_environments x JOIN resources r ON r.id = x.resource_id
+			WHERE x.environment_id = $2 AND r.slug = $4 RETURNING resource_id, environment_id
+		)
+		INSERT INTO github_sources (resource_id, environment_id, installation_id, repository, branch, folder)
+		SELECT re.resource_id, re.environment_id, s.installation_id, s.repository, s.branch, s.folder
+		FROM re, github_sources s JOIN resources r ON r.id = s.resource_id
+		WHERE s.environment_id = $2 AND r.slug = $4
+		RETURNING (SELECT workspace_id FROM res)`,
+		f.workspaceID(t), f.envID, slug, applyWorker).Scan(&workspaceID)
+	if err != nil {
+		t.Fatalf("clone the workspace: %v", err)
+	}
+	return workspaceID
+}
+
+func TestPullRequestPreviewLeavesAWorkspaceTheBaseNoLongerNames(t *testing.T) {
+	t.Parallel()
+	f := newPullRequestFixture(t)
+	f.work(t)
+	if _, found := f.preview(t); !found {
+		t.Fatal("the open pull request has no preview under the first base")
+	}
+	const otherBase = "production"
+	other := f.cloneWorkspaceBuildingTheWorker(t, otherBase)
+	f.github.UpdateRepo(acmeRepo, func(repo *githubtest.Repo) {
+		repo.Files[defaultBranch][previewFilePath] = planFileHeader + repoFileWorker + "previews:\n  base: " +
+			otherBase + "\n"
+	})
+	if err := f.tryWork(t.Context(), pushLogin); err != nil {
+		t.Logf("the preview under the new base: %v", err)
+	}
+	if _, found := f.preview(t); found {
+		t.Fatal("the preview in the workspace the base no longer names outlived the base's change")
+	}
+	var previews int
+	if err := f.pool.QueryRow(t.Context(), "SELECT count(*) FROM preview_environments WHERE workspace_id = $1",
+		other).Scan(&previews); err != nil || previews != 1 {
+		t.Fatalf("previews in the new base's workspace = %d (%v), want 1", previews, err)
+	}
+	comments := f.github.Comments(acmeRepo, pullRequestNumber)
+	if len(comments) != 1 || strings.Contains(comments[0].Body, "deleted") {
+		t.Fatalf("comments = %+v, want the app's one on the preview under the new base", comments)
+	}
+}

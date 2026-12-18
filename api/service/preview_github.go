@@ -149,18 +149,31 @@ func (w *PullRequestPreviewWorker) reconcile(ctx context.Context, args PullReque
 	}
 	ctx = audit.WithPush(ctx, audit.Push{Login: args.Sender, Commit: pr.Head.SHA})
 	if reason := unpreviewable(pr); reason != "" {
-		return w.tearDown(ctx, args, previews, reason)
+		return w.retire(ctx, args, previews, reason)
 	}
 	settings, err := w.previewSettings(ctx, args, pr.Base.Ref)
 	if err != nil {
 		return err
 	}
 	if settings == nil {
-		return w.tearDown(ctx, args, previews, "the loco.yaml of "+pr.Base.Ref+" has no previews block")
+		return w.retire(ctx, args, previews, "the loco.yaml of "+pr.Base.Ref+" has no previews block")
 	}
 	file, err := w.github.File(ctx, args.InstallationID, args.Repository, previewFilePath, pr.Head.SHA)
 	if err != nil {
 		return gitHubJobError(err)
+	}
+	bases := make(map[uuid.UUID]bool, len(candidates))
+	for _, candidate := range candidates {
+		if candidate.Slug == settings.Base {
+			bases[candidate.WorkspaceID] = true
+		}
+	}
+	// A workspace whose environment the base no longer names keeps no preview of the pull request.
+	stale := slices.DeleteFunc(slices.Clone(previews), func(preview genDb.ListPullRequestPreviewsRow) bool {
+		return bases[preview.WorkspaceID]
+	})
+	if err = w.tearDown(ctx, stale); err != nil {
+		return err
 	}
 	var outcomes []previewOutcome
 	for _, candidate := range candidates {
@@ -391,12 +404,10 @@ func repositoryBuildNames(file []byte) ([]string, error) {
 	return names, nil
 }
 
-// tearDown deletes the pull request's previews, and says why in the app's comment on the pull
-// request when it has one, even when every preview was deleted or expired before.
-func (w *PullRequestPreviewWorker) tearDown(
-	ctx context.Context, args PullRequestPreviewArgs, previews []uuid.UUID, reason string,
-) error {
-	for _, envID := range previews {
+// tearDown deletes the pull request's previews.
+func (w *PullRequestPreviewWorker) tearDown(ctx context.Context, previews []genDb.ListPullRequestPreviewsRow) error {
+	for _, preview := range previews {
+		envID := preview.EnvironmentID
 		err := inTx(ctx, w.db, func(tx pgx.Tx) error {
 			qtx := genDb.New(tx)
 			if _, lockErr := lockEnvironment(ctx, qtx, envID); errors.Is(lockErr, ErrEnvironmentNotFound) {
@@ -413,6 +424,17 @@ func (w *PullRequestPreviewWorker) tearDown(
 		if err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// retire deletes every preview of the pull request, and says why in the app's comment on the pull
+// request when it has one, even when every preview was deleted or expired before.
+func (w *PullRequestPreviewWorker) retire(
+	ctx context.Context, args PullRequestPreviewArgs, previews []genDb.ListPullRequestPreviewsRow, reason string,
+) error {
+	if err := w.tearDown(ctx, previews); err != nil {
+		return err
 	}
 	comment(ctx, args, w.github.UpdateComment, "**Loco preview** deleted: "+reason+".")
 	return nil

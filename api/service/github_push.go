@@ -364,6 +364,7 @@ var errInvalidPayload = errors.New("invalid payload")
 var permanentRefusals = []connect.Code{
 	connect.CodeInvalidArgument,
 	connect.CodeFailedPrecondition,
+	connect.CodeAlreadyExists,
 	connect.CodeResourceExhausted,
 	connect.CodeNotFound,
 	connect.CodePermissionDenied,

@@ -394,7 +394,7 @@ type Querier interface {
 	// preview in each workspace whose environment is the previews block's base.
 	ListPreviewWorkspaces(ctx context.Context, arg ListPreviewWorkspacesParams) ([]ListPreviewWorkspacesRow, error)
 	// The previews of the pull request, in every workspace.
-	ListPullRequestPreviews(ctx context.Context, arg ListPullRequestPreviewsParams) ([]uuid.UUID, error)
+	ListPullRequestPreviews(ctx context.Context, arg ListPullRequestPreviewsParams) ([]ListPullRequestPreviewsRow, error)
 	ListQueuedClusterBuilds(ctx context.Context, clusterID *uuid.UUID) ([]ListQueuedClusterBuildsRow, error)
 	// The nodes the clusters' agents listed in their latest capacity reports, and when each last became Ready.
 	ListReportedNodes(ctx context.Context, clusterIds []uuid.UUID) ([]ListReportedNodesRow, error)
