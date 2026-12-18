@@ -166,7 +166,7 @@ export function SettingsView({
 	const configQuery = useQuery(getConfig, {});
 	const sizes = sizeOptions(configQuery.data?.sizeLimits);
 	const managed = resource.partial !== undefined;
-	// A source is saved per environment the resource is configured in.
+	// A source and run settings are saved per environment the resource is configured in.
 	const sourceConfigured = resourceConfiguration(resource, environmentId) !== undefined;
 	const sourceQuery = useQuery(
 		getSource,
@@ -343,7 +343,7 @@ export function SettingsView({
 				resourceId={resource.id}
 				resourceSlug={resource.slug}
 				managed={managed}
-				deployed={deployed}
+				configured={sourceConfigured}
 				differingRegions={regionsWithDifferentVariables(regions)}
 				environmentId={environmentId}
 				draft={draft}

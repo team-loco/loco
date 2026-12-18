@@ -30,6 +30,8 @@ import { formatShortId } from "@/lib/utils";
 
 import { buildStatusStyle, deploymentBuildId } from "./builds";
 import { BuildDetail, BuildsTable } from "./BuildsTable";
+import { DeployStored } from "./DeployStored";
+import { currentSources } from "./redeploy";
 import { DeployLatest } from "./DeployLatest";
 import { canRollBackTo, DEFAULT_PAGE_SIZE, depTag, PAGE_SIZES, REFRESH_MS, tookMs, type RegionView } from "./model";
 import { useResourceBuilds } from "./useBuilds";
@@ -308,11 +310,14 @@ export function DeploymentsSection({
 	nowMs,
 	runs,
 	sourceConfigured = false,
+	storedImage,
 }: {
 	/** A job's runs, shown as the first tab and the one open by default. */
 	runs?: React.ReactNode;
 	/** The resource is configured in the selected environment, so it can have a saved source. */
 	sourceConfigured?: boolean;
+	/** The image the resource's stored settings in the selected environment run, if any. */
+	storedImage?: string | undefined;
 	resourceId: string;
 	resourceName: string;
 	workspaceId: string;
@@ -437,6 +442,9 @@ export function DeploymentsSection({
 		};
 	};
 
+	// Where nothing runs, a deploy runs the stored settings.
+	const nothingRuns = currentSources(regions).length === 0;
+	const deploysStored = nothingRuns && storedImage !== undefined;
 	return (
 		<section aria-label="History" className="flex min-w-0 flex-col gap-2.5">
 			<Tabs
@@ -465,15 +473,25 @@ export function DeploymentsSection({
 							<XIcon className="text-fg3" />
 						</Button>
 					)}
-					{sourceConfigured && environmentId !== undefined && (
-						<DeployLatest
-							workspaceId={workspaceId}
-							resourceId={resourceId}
-							environmentId={environmentId}
-							regions={regions}
-							canWrite={canWrite}
-						/>
-					)}
+					{environmentId !== undefined &&
+						(deploysStored ? (
+							<DeployStored
+								workspaceId={workspaceId}
+								resourceId={resourceId}
+								environmentId={environmentId}
+								canWrite={canWrite}
+							/>
+						) : (
+							sourceConfigured && (
+								<DeployLatest
+									workspaceId={workspaceId}
+									resourceId={resourceId}
+									environmentId={environmentId}
+									regions={regions}
+									canWrite={canWrite}
+								/>
+							)
+						))}
 				</div>
 				{runs !== undefined && (
 					<TabsContent value="runs" className="mt-2.5 min-w-0">
