@@ -3,6 +3,7 @@ import { useEnvironments } from "@/hooks/useEnvironment";
 import { useInSystem } from "@/hooks/useInSystem";
 import { AlertsDrawer } from "./AlertsDrawer";
 import { CommandMenu } from "./CommandMenu";
+import { ElevationControl } from "./ElevationControl";
 import { ShellBreadcrumb } from "./ShellBreadcrumb";
 import { SidebarToggle } from "./SidebarToggle";
 import { SystemActivityDrawer } from "./SystemActivityDrawer";
@@ -21,6 +22,7 @@ export function TopBar() {
 			{!system && <CommandMenu />}
 			{/* Each environment gets its own activity drawer, which starts watching for deploys when it mounts. */}
 			<div className="flex justify-end min-[761px]:flex-1 min-[761px]:basis-0">
+				<ElevationControl inSystem={system} />
 				{system && <SystemActivityDrawer />}
 				{!system && active !== undefined && (
 					<AlertsDrawer key={`${activeWorkspaceId ?? ""}/${active.id}`} environment={active} />

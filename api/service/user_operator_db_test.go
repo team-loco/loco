@@ -177,6 +177,7 @@ func TestOperatorsPreviewAndSystemAdminDeletesAnotherAccount(t *testing.T) {
 	_, err = f.admin.clients.User.DeleteUser(ctx, del)
 	wantOperatorCode(t, "delete of the only administrator", err, connect.CodeFailedPrecondition)
 
+	elevateUser(t, f.admin)
 	if _, err = f.admin.clients.Org.DeleteOrg(ctx, &orgv1.DeleteOrgRequest{OrgId: org.GetOrgId()}); err != nil {
 		t.Fatalf("delete organization: %v", err)
 	}

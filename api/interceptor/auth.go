@@ -8,9 +8,11 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/authz"
+	"github.com/team-loco/loco/api/elevation"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/reqctx"
 	"github.com/team-loco/loco/api/tvm"
@@ -31,6 +33,10 @@ type authInterceptor struct {
 	authz    *authz.Authorizer
 	streams  auth.StreamConfig
 	cookies  auth.WebCookies
+	// pool reads system elevations; without it no principal is elevated.
+	pool *pgxpool.Pool
+	// reaches records elevation reaches.
+	reaches *pgxpool.Pool
 }
 
 func NewAuthInterceptor(
@@ -47,6 +53,27 @@ func NewAuthInterceptor(
 		authz:    authorizer,
 		streams:  streams,
 	}
+}
+
+// Elevations lets a signed-in user's installation role reach organizations' data while they are
+// elevated, reading elevations from pool and recording each reach through reaches. Requests never
+// hold a reaches connection, so recording a reach cannot wait on the connection its request holds.
+func (i *authInterceptor) Elevations(pool, reaches *pgxpool.Pool) *authInterceptor {
+	i.pool = pool
+	i.reaches = reaches
+	return i
+}
+
+// elevate attaches p's active elevation and the request's reach recorder.
+func (i *authInterceptor) elevate(ctx context.Context, p reqctx.Principal) (context.Context, error) {
+	p, err := i.reloadElevation(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	if i.pool != nil {
+		ctx = reqctx.WithReachRecorder(ctx, elevation.NewRecorder(i.reaches))
+	}
+	return reqctx.WithPrincipal(ctx, p), nil
 }
 
 // WebCookies enables dashboard cookie authentication on this interceptor.
@@ -113,7 +140,10 @@ func (i *authInterceptor) authenticate(
 		return nil, connect.NewError(connect.CodeUnauthenticated, publicUnauthorized).WithCause(errWebCookie)
 	}
 
-	c := reqctx.WithPrincipal(ctx, principal)
+	c, err := i.elevate(ctx, principal)
+	if err != nil {
+		return nil, err
+	}
 
 	slog.DebugContext(
 		c,
@@ -160,7 +190,7 @@ func (i *authInterceptor) authenticateProviderToken(
 		return nil, connect.NewError(connect.CodeInternal, auth.ErrResolve.Error()).WithCause(err)
 	}
 
-	c := reqctx.WithPrincipal(ctx, reqctx.Principal{
+	c, err := i.elevate(ctx, reqctx.Principal{
 		Entity:    genDb.Entity{Type: genDb.EntityTypeUser, ID: user.ID},
 		Scopes:    scopes,
 		Token:     token,
@@ -169,6 +199,9 @@ func (i *authInterceptor) authenticateProviderToken(
 		UserID:    user.ID,
 		Method:    genDb.DeploymentMethodWeb,
 	})
+	if err != nil {
+		return nil, err
+	}
 	return auth.WithLogin(c, auth.Login{Identity: identity, ClaimedOrgs: claimed}), nil
 }
 
@@ -215,7 +248,7 @@ func (i *authInterceptor) revalidate(ctx context.Context, original reqctx.Princi
 		if err != nil {
 			return reqctx.Principal{}, fmt.Errorf("read stream scopes: %w", err)
 		}
-		return original, nil
+		return i.reloadElevation(ctx, original)
 	}
 	current, err := i.machine.ValidateToken(ctx, original.Token)
 	if errors.Is(err, tvm.ErrInvalidExpiredToken) {
@@ -229,5 +262,18 @@ func (i *authInterceptor) revalidate(ctx context.Context, original reqctx.Princi
 		current.Method != original.Method {
 		return reqctx.Principal{}, connect.NewError(connect.CodeUnauthenticated, publicUnauthorized)
 	}
-	return current, nil
+	return i.reloadElevation(ctx, current)
+}
+
+// reloadElevation gives p the elevation it has now. A stream rechecks its principal through it, so
+// a stream that reaches an organization through an elevation stops when the elevation ends.
+func (i *authInterceptor) reloadElevation(ctx context.Context, p reqctx.Principal) (reqctx.Principal, error) {
+	if i.pool == nil {
+		return p, nil
+	}
+	var err error
+	if p.Elevation, err = elevation.Load(ctx, genDb.New(i.pool), p); err != nil {
+		return reqctx.Principal{}, fmt.Errorf("read elevation: %w", err)
+	}
+	return p, nil
 }

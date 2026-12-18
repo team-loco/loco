@@ -60,6 +60,13 @@ const (
 	WebhookUpdated        = "webhook.updated"
 	WebhookDeleted        = "webhook.deleted"
 	WebhookSecretRotated  = "webhook.secret_rotated"
+
+	// SystemElevationStarted and SystemElevationEnded record a break-glass elevation of an
+	// installation role; OrgOperatorAccessed is an elevation's first reach into an organization.
+	SystemElevationStarted = "system_elevation.started"
+	SystemElevationEnded   = "system_elevation.ended"
+	OrgOperatorAccessed    = "org.operator_accessed"
+
 	// WebhookTest is matched by name in the audit_log_enqueue_webhooks trigger
 	// (migrations/00004_events.sql); update it too.
 	WebhookTest                = "webhook.test"
@@ -99,6 +106,9 @@ var Actions = []string{
 	SystemRoleClaimed,
 	SystemRoleGranted,
 	SystemRoleRevoked,
+	SystemElevationStarted,
+	SystemElevationEnded,
+	OrgOperatorAccessed,
 	CLILoginApproved,
 	CLILoginCompleted,
 	OrgCreated,

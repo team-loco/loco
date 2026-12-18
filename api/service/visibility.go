@@ -36,6 +36,9 @@ func authorizeVisible(
 	if !accessDenied(err) {
 		return fmt.Errorf("check access: %w", err)
 	}
+	if errors.Is(err, authz.ErrElevationRequired) {
+		return permissionDenied(err)
+	}
 	for _, scope := range visibleScopes {
 		visible := required
 		visible.Scope = scope
