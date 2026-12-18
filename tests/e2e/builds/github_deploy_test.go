@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -119,8 +120,14 @@ services:
 // connectGitHub installs the GitHub App on the account owner of the fake GitHub, with access to
 // repo, and connects the installation to the workspace's organization as an admin of the account.
 // It returns the installation's ID and the admin's login.
+// gitHubConnecting serializes connectGitHub: the API keeps one pending connection per user, and
+// every test connects as p.User.
+var gitHubConnecting sync.Mutex
+
 func connectGitHub(t *testing.T, w *platform.Workspace, owner string, repo *githubtest.Repo) (int64, string) {
 	t.Helper()
+	gitHubConnecting.Lock()
+	defer gitHubConnecting.Unlock()
 	installationID, err := strconv.ParseInt("1"+platform.RandomHex(6), 16, 64)
 	if err != nil {
 		t.Fatal(err)
