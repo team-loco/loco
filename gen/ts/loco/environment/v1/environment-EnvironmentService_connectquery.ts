@@ -41,3 +41,14 @@ export const updateEnvironment = EnvironmentService.method.updateEnvironment;
  * @generated from rpc loco.environment.v1.EnvironmentService.DeleteEnvironment
  */
 export const deleteEnvironment = EnvironmentService.method.deleteEnvironment;
+
+/**
+ * AddResource gives a service or job settings in an environment it has none in, copied from
+ * another environment of its workspace: its regions, sizing, routing, health check, failure
+ * policy, job schedule and GitHub source, and the secrets its latest deployment there reads that
+ * the environment lacks. It deploys nothing and copies no domain. It needs write on the resource
+ * and on the workspace.
+ *
+ * @generated from rpc loco.environment.v1.EnvironmentService.AddResource
+ */
+export const addResource = EnvironmentService.method.addResource;

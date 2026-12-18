@@ -36,7 +36,7 @@ func TestByIDLookupsAnswerACallerWithoutAccessTheSameForExistingAndMissingIDs(t 
 	domainID := domains.domainID(t, testDomain)
 	deploymentID := created.GetDeploymentId()
 	deployments, _ := f.deploymentWriter(t)
-	environments := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
+	environments := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil)
 	resources := NewResourceServer(
 		f.pool,
 		f.queries,

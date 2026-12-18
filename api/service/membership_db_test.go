@@ -570,7 +570,7 @@ func TestListOrgWorkspacesCountsContentsOfReadableWorkspaces(t *testing.T) {
 	}
 	sharedID := uuid.MustParse(o.shared)
 	if _, err := o.api.queries.CreateEnvironment(ctx, genDb.CreateEnvironmentParams{
-		WorkspaceID: sharedID, Slug: stagingName, Name: stagingName,
+		ID: uuid.Must(uuid.NewV7()), WorkspaceID: sharedID, Slug: stagingName, Name: stagingName,
 	}); err != nil {
 		t.Fatalf("create environment: %v", err)
 	}

@@ -40,3 +40,20 @@ WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environm
 -- name: DeleteResourceEnvironment :execrows
 DELETE FROM resource_environments
 WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environment_id);
+
+-- name: CopyResourceEnvironments :many
+-- Copies the settings of the services and jobs in the source environment, or only resource_id's,
+-- into the target where they have none. A paused job's pause is recorded by audit_id.
+INSERT INTO resource_environments (resource_id, environment_id, workspace_id, spec, spec_version, restart_policy,
+                                   max_restarts, deploy_timeout_seconds, job_paused_audit_id)
+SELECT re.resource_id, sqlc.arg(target_environment_id), re.workspace_id, re.spec, re.spec_version,
+       re.restart_policy, re.max_restarts, re.deploy_timeout_seconds,
+       CASE WHEN (re.spec -> 'paused') = 'true' THEN sqlc.arg(audit_id)::uuid END
+FROM resource_environments re
+JOIN resources r ON r.id = re.resource_id
+WHERE re.environment_id = sqlc.arg(source_environment_id)
+  AND r.type IN ('service', 'job')
+  AND (sqlc.narg(resource_id)::uuid IS NULL OR re.resource_id = sqlc.narg(resource_id))
+ORDER BY re.resource_id
+ON CONFLICT (resource_id, environment_id) DO NOTHING
+RETURNING resource_id;

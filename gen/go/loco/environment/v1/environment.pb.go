@@ -223,9 +223,13 @@ type CreateEnvironmentRequest struct {
 	Name        string  `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	Description *string `protobuf:"bytes,3,opt,name=description,proto3,oneof" json:"description,omitempty"`
 	// A DNS label, unique in the workspace, that never changes. If omitted, it is derived from name.
-	Slug          *string `protobuf:"bytes,5,opt,name=slug,proto3,oneof" json:"slug,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Slug *string `protobuf:"bytes,5,opt,name=slug,proto3,oneof" json:"slug,omitempty"`
+	// An environment of the workspace to copy from: every service and job with settings there gets
+	// them in the new environment, as AddResource copies them, in the same transaction. Buckets are
+	// not copied.
+	SourceEnvironmentId *string `protobuf:"bytes,6,opt,name=source_environment_id,json=sourceEnvironmentId,proto3,oneof" json:"source_environment_id,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *CreateEnvironmentRequest) Reset() {
@@ -282,6 +286,13 @@ func (x *CreateEnvironmentRequest) GetDescription() string {
 func (x *CreateEnvironmentRequest) GetSlug() string {
 	if x != nil && x.Slug != nil {
 		return *x.Slug
+	}
+	return ""
+}
+
+func (x *CreateEnvironmentRequest) GetSourceEnvironmentId() string {
+	if x != nil && x.SourceEnvironmentId != nil {
+		return *x.SourceEnvironmentId
 	}
 	return ""
 }
@@ -709,6 +720,104 @@ func (*DeleteEnvironmentResponse) Descriptor() ([]byte, []int) {
 	return file_loco_environment_v1_environment_proto_rawDescGZIP(), []int{10}
 }
 
+// AddResourceRequest names the resource, the environment to add it to and the one to copy from.
+type AddResourceRequest struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	EnvironmentId       string                 `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	ResourceId          string                 `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	SourceEnvironmentId string                 `protobuf:"bytes,3,opt,name=source_environment_id,json=sourceEnvironmentId,proto3" json:"source_environment_id,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *AddResourceRequest) Reset() {
+	*x = AddResourceRequest{}
+	mi := &file_loco_environment_v1_environment_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AddResourceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AddResourceRequest) ProtoMessage() {}
+
+func (x *AddResourceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_environment_v1_environment_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AddResourceRequest.ProtoReflect.Descriptor instead.
+func (*AddResourceRequest) Descriptor() ([]byte, []int) {
+	return file_loco_environment_v1_environment_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *AddResourceRequest) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
+}
+
+func (x *AddResourceRequest) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+func (x *AddResourceRequest) GetSourceEnvironmentId() string {
+	if x != nil {
+		return x.SourceEnvironmentId
+	}
+	return ""
+}
+
+// AddResourceResponse is the response after adding a resource to an environment.
+type AddResourceResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AddResourceResponse) Reset() {
+	*x = AddResourceResponse{}
+	mi := &file_loco_environment_v1_environment_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AddResourceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AddResourceResponse) ProtoMessage() {}
+
+func (x *AddResourceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_environment_v1_environment_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AddResourceResponse.ProtoReflect.Descriptor instead.
+func (*AddResourceResponse) Descriptor() ([]byte, []int) {
+	return file_loco_environment_v1_environment_proto_rawDescGZIP(), []int{12}
+}
+
 var File_loco_environment_v1_environment_proto protoreflect.FileDescriptor
 
 const file_loco_environment_v1_environment_proto_rawDesc = "" +
@@ -731,14 +840,16 @@ const file_loco_environment_v1_environment_proto_rawDesc = "" +
 	"\tdeletable\x18\v \x01(\bR\tdeletable\x126\n" +
 	"\x17deployed_resource_count\x18\f \x01(\x03R\x15deployedResourceCount\x128\n" +
 	"\x04kind\x18\r \x01(\x0e2$.loco.environment.v1.EnvironmentKindR\x04kindB\x0e\n" +
-	"\f_description\"\xbe\x01\n" +
+	"\f_description\"\x9b\x02\n" +
 	"\x18CreateEnvironmentRequest\x12+\n" +
 	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12/\n" +
 	"\vdescription\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x02H\x00R\vdescription\x88\x01\x01\x12\x17\n" +
-	"\x04slug\x18\x05 \x01(\tH\x01R\x04slug\x88\x01\x01B\x0e\n" +
+	"\x04slug\x18\x05 \x01(\tH\x01R\x04slug\x88\x01\x01\x12A\n" +
+	"\x15source_environment_id\x18\x06 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01H\x02R\x13sourceEnvironmentId\x88\x01\x01B\x0e\n" +
 	"\f_descriptionB\a\n" +
-	"\x05_slug\"B\n" +
+	"\x05_slugB\x18\n" +
+	"\x16_source_environment_id\"B\n" +
 	"\x19CreateEnvironmentResponse\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\"H\n" +
 	"\x15GetEnvironmentRequest\x12/\n" +
@@ -760,17 +871,24 @@ const file_loco_environment_v1_environment_proto_rawDesc = "" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\"K\n" +
 	"\x18DeleteEnvironmentRequest\x12/\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\"\x1b\n" +
-	"\x19DeleteEnvironmentResponse*p\n" +
+	"\x19DeleteEnvironmentResponse\"\xae\x01\n" +
+	"\x12AddResourceRequest\x12/\n" +
+	"\x0eenvironment_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12)\n" +
+	"\vresource_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
+	"resourceId\x12<\n" +
+	"\x15source_environment_id\x18\x03 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x13sourceEnvironmentId\"\x15\n" +
+	"\x13AddResourceResponse*p\n" +
 	"\x0fEnvironmentKind\x12 \n" +
 	"\x1cENVIRONMENT_KIND_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19ENVIRONMENT_KIND_STANDARD\x10\x01\x12\x1c\n" +
-	"\x18ENVIRONMENT_KIND_PREVIEW\x10\x022\xcc\x04\n" +
+	"\x18ENVIRONMENT_KIND_PREVIEW\x10\x022\xae\x05\n" +
 	"\x12EnvironmentService\x12r\n" +
 	"\x11CreateEnvironment\x12-.loco.environment.v1.CreateEnvironmentRequest\x1a..loco.environment.v1.CreateEnvironmentResponse\x12i\n" +
 	"\x0eGetEnvironment\x12*.loco.environment.v1.GetEnvironmentRequest\x1a+.loco.environment.v1.GetEnvironmentResponse\x12o\n" +
 	"\x10ListEnvironments\x12,.loco.environment.v1.ListEnvironmentsRequest\x1a-.loco.environment.v1.ListEnvironmentsResponse\x12r\n" +
 	"\x11UpdateEnvironment\x12-.loco.environment.v1.UpdateEnvironmentRequest\x1a..loco.environment.v1.UpdateEnvironmentResponse\x12r\n" +
-	"\x11DeleteEnvironment\x12-.loco.environment.v1.DeleteEnvironmentRequest\x1a..loco.environment.v1.DeleteEnvironmentResponseBDZBgithub.com/team-loco/loco/gen/go/loco/environment/v1;environmentv1b\x06proto3"
+	"\x11DeleteEnvironment\x12-.loco.environment.v1.DeleteEnvironmentRequest\x1a..loco.environment.v1.DeleteEnvironmentResponse\x12`\n" +
+	"\vAddResource\x12'.loco.environment.v1.AddResourceRequest\x1a(.loco.environment.v1.AddResourceResponseBDZBgithub.com/team-loco/loco/gen/go/loco/environment/v1;environmentv1b\x06proto3"
 
 var (
 	file_loco_environment_v1_environment_proto_rawDescOnce sync.Once
@@ -785,7 +903,7 @@ func file_loco_environment_v1_environment_proto_rawDescGZIP() []byte {
 }
 
 var file_loco_environment_v1_environment_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_loco_environment_v1_environment_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_loco_environment_v1_environment_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_loco_environment_v1_environment_proto_goTypes = []any{
 	(EnvironmentKind)(0),              // 0: loco.environment.v1.EnvironmentKind
 	(*Environment)(nil),               // 1: loco.environment.v1.Environment
@@ -799,11 +917,13 @@ var file_loco_environment_v1_environment_proto_goTypes = []any{
 	(*UpdateEnvironmentResponse)(nil), // 9: loco.environment.v1.UpdateEnvironmentResponse
 	(*DeleteEnvironmentRequest)(nil),  // 10: loco.environment.v1.DeleteEnvironmentRequest
 	(*DeleteEnvironmentResponse)(nil), // 11: loco.environment.v1.DeleteEnvironmentResponse
-	(*timestamppb.Timestamp)(nil),     // 12: google.protobuf.Timestamp
+	(*AddResourceRequest)(nil),        // 12: loco.environment.v1.AddResourceRequest
+	(*AddResourceResponse)(nil),       // 13: loco.environment.v1.AddResourceResponse
+	(*timestamppb.Timestamp)(nil),     // 14: google.protobuf.Timestamp
 }
 var file_loco_environment_v1_environment_proto_depIdxs = []int32{
-	12, // 0: loco.environment.v1.Environment.created_at:type_name -> google.protobuf.Timestamp
-	12, // 1: loco.environment.v1.Environment.updated_at:type_name -> google.protobuf.Timestamp
+	14, // 0: loco.environment.v1.Environment.created_at:type_name -> google.protobuf.Timestamp
+	14, // 1: loco.environment.v1.Environment.updated_at:type_name -> google.protobuf.Timestamp
 	0,  // 2: loco.environment.v1.Environment.kind:type_name -> loco.environment.v1.EnvironmentKind
 	1,  // 3: loco.environment.v1.GetEnvironmentResponse.environment:type_name -> loco.environment.v1.Environment
 	1,  // 4: loco.environment.v1.ListEnvironmentsResponse.environments:type_name -> loco.environment.v1.Environment
@@ -812,13 +932,15 @@ var file_loco_environment_v1_environment_proto_depIdxs = []int32{
 	6,  // 7: loco.environment.v1.EnvironmentService.ListEnvironments:input_type -> loco.environment.v1.ListEnvironmentsRequest
 	8,  // 8: loco.environment.v1.EnvironmentService.UpdateEnvironment:input_type -> loco.environment.v1.UpdateEnvironmentRequest
 	10, // 9: loco.environment.v1.EnvironmentService.DeleteEnvironment:input_type -> loco.environment.v1.DeleteEnvironmentRequest
-	3,  // 10: loco.environment.v1.EnvironmentService.CreateEnvironment:output_type -> loco.environment.v1.CreateEnvironmentResponse
-	5,  // 11: loco.environment.v1.EnvironmentService.GetEnvironment:output_type -> loco.environment.v1.GetEnvironmentResponse
-	7,  // 12: loco.environment.v1.EnvironmentService.ListEnvironments:output_type -> loco.environment.v1.ListEnvironmentsResponse
-	9,  // 13: loco.environment.v1.EnvironmentService.UpdateEnvironment:output_type -> loco.environment.v1.UpdateEnvironmentResponse
-	11, // 14: loco.environment.v1.EnvironmentService.DeleteEnvironment:output_type -> loco.environment.v1.DeleteEnvironmentResponse
-	10, // [10:15] is the sub-list for method output_type
-	5,  // [5:10] is the sub-list for method input_type
+	12, // 10: loco.environment.v1.EnvironmentService.AddResource:input_type -> loco.environment.v1.AddResourceRequest
+	3,  // 11: loco.environment.v1.EnvironmentService.CreateEnvironment:output_type -> loco.environment.v1.CreateEnvironmentResponse
+	5,  // 12: loco.environment.v1.EnvironmentService.GetEnvironment:output_type -> loco.environment.v1.GetEnvironmentResponse
+	7,  // 13: loco.environment.v1.EnvironmentService.ListEnvironments:output_type -> loco.environment.v1.ListEnvironmentsResponse
+	9,  // 14: loco.environment.v1.EnvironmentService.UpdateEnvironment:output_type -> loco.environment.v1.UpdateEnvironmentResponse
+	11, // 15: loco.environment.v1.EnvironmentService.DeleteEnvironment:output_type -> loco.environment.v1.DeleteEnvironmentResponse
+	13, // 16: loco.environment.v1.EnvironmentService.AddResource:output_type -> loco.environment.v1.AddResourceResponse
+	11, // [11:17] is the sub-list for method output_type
+	5,  // [5:11] is the sub-list for method input_type
 	5,  // [5:5] is the sub-list for extension type_name
 	5,  // [5:5] is the sub-list for extension extendee
 	0,  // [0:5] is the sub-list for field type_name
@@ -838,7 +960,7 @@ func file_loco_environment_v1_environment_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_environment_v1_environment_proto_rawDesc), len(file_loco_environment_v1_environment_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   11,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

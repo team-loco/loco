@@ -39,6 +39,9 @@ const (
 	// EnvironmentServiceDeleteEnvironmentProcedure is the procedure name of the EnvironmentService's
 	// DeleteEnvironment RPC.
 	EnvironmentServiceDeleteEnvironmentProcedure = "/loco.environment.v1.EnvironmentService/DeleteEnvironment"
+	// EnvironmentServiceAddResourceProcedure is the procedure name of the EnvironmentService's
+	// AddResource RPC.
+	EnvironmentServiceAddResourceProcedure = "/loco.environment.v1.EnvironmentService/AddResource"
 )
 
 var (
@@ -77,6 +80,13 @@ var (
 			Procedure:  EnvironmentServiceDeleteEnvironmentProcedure,
 		}
 	})
+	environmentServiceAddResourceSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_environment_v1_environment_proto.Services().ByName("EnvironmentService").Methods().ByName("AddResource"),
+			Procedure:  EnvironmentServiceAddResourceProcedure,
+		}
+	})
 )
 
 // EnvironmentServiceClient is a client for the loco.environment.v1.EnvironmentService service.
@@ -94,6 +104,12 @@ type EnvironmentServiceClient interface {
 	// DeleteEnvironment deletes an environment. A standard environment must have no deployments; a
 	// preview environment is torn down with its deployments, placements and buckets.
 	DeleteEnvironment(context.Context, *v1.DeleteEnvironmentRequest) (*v1.DeleteEnvironmentResponse, error)
+	// AddResource gives a service or job settings in an environment it has none in, copied from
+	// another environment of its workspace: its regions, sizing, routing, health check, failure
+	// policy, job schedule and GitHub source, and the secrets its latest deployment there reads that
+	// the environment lacks. It deploys nothing and copies no domain. It needs write on the resource
+	// and on the workspace.
+	AddResource(context.Context, *v1.AddResourceRequest) (*v1.AddResourceResponse, error)
 }
 
 // NewEnvironmentServiceClient constructs a client for the loco.environment.v1.EnvironmentService
@@ -118,6 +134,12 @@ type EnvironmentServiceHandler interface {
 	// DeleteEnvironment deletes an environment. A standard environment must have no deployments; a
 	// preview environment is torn down with its deployments, placements and buckets.
 	DeleteEnvironment(context.Context, *v1.DeleteEnvironmentRequest) (*v1.DeleteEnvironmentResponse, error)
+	// AddResource gives a service or job settings in an environment it has none in, copied from
+	// another environment of its workspace: its regions, sizing, routing, health check, failure
+	// policy, job schedule and GitHub source, and the secrets its latest deployment there reads that
+	// the environment lacks. It deploys nothing and copies no domain. It needs write on the resource
+	// and on the workspace.
+	AddResource(context.Context, *v1.AddResourceRequest) (*v1.AddResourceResponse, error)
 }
 
 // RegisterEnvironmentServiceHandler registers svc as the loco.environment.v1.EnvironmentService
@@ -130,6 +152,7 @@ func RegisterEnvironmentServiceHandler(server *connect.Server, svc EnvironmentSe
 		connect.Method{Spec: environmentServiceListEnvironmentsSpec(), Handler: adapter.listEnvironments},
 		connect.Method{Spec: environmentServiceUpdateEnvironmentSpec(), Handler: adapter.updateEnvironment},
 		connect.Method{Spec: environmentServiceDeleteEnvironmentSpec(), Handler: adapter.deleteEnvironment},
+		connect.Method{Spec: environmentServiceAddResourceSpec(), Handler: adapter.addResource},
 	)
 }
 
@@ -154,6 +177,10 @@ func (UnimplementedEnvironmentServiceHandler) UpdateEnvironment(context.Context,
 
 func (UnimplementedEnvironmentServiceHandler) DeleteEnvironment(context.Context, *v1.DeleteEnvironmentRequest) (*v1.DeleteEnvironmentResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.environment.v1.EnvironmentService.DeleteEnvironment is not implemented")
+}
+
+func (UnimplementedEnvironmentServiceHandler) AddResource(context.Context, *v1.AddResourceRequest) (*v1.AddResourceResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.environment.v1.EnvironmentService.AddResource is not implemented")
 }
 
 type environmentServiceClient struct {
@@ -195,6 +222,14 @@ func (c *environmentServiceClient) UpdateEnvironment(ctx context.Context, req *v
 func (c *environmentServiceClient) DeleteEnvironment(ctx context.Context, req *v1.DeleteEnvironmentRequest) (*v1.DeleteEnvironmentResponse, error) {
 	var res v1.DeleteEnvironmentResponse
 	if err := c.client.CallUnary(ctx, environmentServiceDeleteEnvironmentSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *environmentServiceClient) AddResource(ctx context.Context, req *v1.AddResourceRequest) (*v1.AddResourceResponse, error) {
+	var res v1.AddResourceResponse
+	if err := c.client.CallUnary(ctx, environmentServiceAddResourceSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -256,6 +291,18 @@ func (h environmentServiceHandler) deleteEnvironment(ctx context.Context, _ conn
 		return err
 	}
 	res, err := h.svc.DeleteEnvironment(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h environmentServiceHandler) addResource(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.AddResourceRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.AddResource(ctx, &req)
 	if err != nil {
 		return err
 	}

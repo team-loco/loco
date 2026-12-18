@@ -22,6 +22,12 @@ service EnvironmentService {
   // DeleteEnvironment deletes an environment. A standard environment must have no deployments; a
   // preview environment is torn down with its deployments, placements and buckets.
   rpc DeleteEnvironment(DeleteEnvironmentRequest) returns (DeleteEnvironmentResponse);
+  // AddResource gives a service or job settings in an environment it has none in, copied from
+  // another environment of its workspace: its regions, sizing, routing, health check, failure
+  // policy, job schedule and GitHub source, and the secrets its latest deployment there reads that
+  // the environment lacks. It deploys nothing and copies no domain. It needs write on the resource
+  // and on the workspace.
+  rpc AddResource(AddResourceRequest) returns (AddResourceResponse);
 }
 
 // Environment represents an isolation boundary within a workspace.
@@ -64,6 +70,10 @@ message CreateEnvironmentRequest {
   optional string description = 3 [(buf.validate.field).string.max_len = 256];
   // A DNS label, unique in the workspace, that never changes. If omitted, it is derived from name.
   optional string slug = 5;
+  // An environment of the workspace to copy from: every service and job with settings there gets
+  // them in the new environment, as AddResource copies them, in the same transaction. Buckets are
+  // not copied.
+  optional string source_environment_id = 6 [(buf.validate.field).string.uuid = true];
 }
 
 // CreateEnvironmentResponse contains the created environment ID.
@@ -113,3 +123,13 @@ message DeleteEnvironmentRequest {
 
 // DeleteEnvironmentResponse is the response after deleting an environment.
 message DeleteEnvironmentResponse {}
+
+// AddResourceRequest names the resource, the environment to add it to and the one to copy from.
+message AddResourceRequest {
+  string environment_id = 1 [(buf.validate.field).string.uuid = true];
+  string resource_id = 2 [(buf.validate.field).string.uuid = true];
+  string source_environment_id = 3 [(buf.validate.field).string.uuid = true];
+}
+
+// AddResourceResponse is the response after adding a resource to an environment.
+message AddResourceResponse {}

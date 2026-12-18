@@ -81,3 +81,14 @@ ON CONFLICT (id) DO NOTHING;
 -- name: DeleteGitHubDeliveriesBefore :execrows
 DELETE FROM github_deliveries
 WHERE created_at < sqlc.arg(cutoff);
+
+-- name: CopyGitHubSources :exec
+-- Copies the source environment's GitHub sources of the resources into the target as they are.
+INSERT INTO github_sources (resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path,
+                            auto_deploy)
+SELECT g.resource_id, sqlc.arg(target_environment_id), g.installation_id, g.repository, g.branch, g.folder,
+       g.dockerfile_path, g.auto_deploy
+FROM github_sources g
+WHERE g.environment_id = sqlc.arg(source_environment_id)
+  AND g.resource_id = ANY(sqlc.arg(resource_ids)::uuid[])
+ON CONFLICT (resource_id, environment_id) DO NOTHING;

@@ -16,6 +16,7 @@ import (
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/purge"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
@@ -58,21 +59,26 @@ var (
 
 // EnvironmentServer implements the EnvironmentService gRPC server.
 type EnvironmentServer struct {
-	db      *pgxpool.Pool
-	queries genDb.Querier
-	authz   *authz.Authorizer
-	counts  *configv1.CountLimits
-	purges  *purge.Queue
+	db       *pgxpool.Pool
+	queries  genDb.Querier
+	authz    *authz.Authorizer
+	provider secretkeys.Provider
+	counts   *configv1.CountLimits
+	purges   *purge.Queue
 }
 
-// NewEnvironmentServer creates a new EnvironmentServer instance.
+// NewEnvironmentServer creates a new EnvironmentServer instance; provider wraps the data keys of
+// the secrets a copy between environments re-encrypts.
 func NewEnvironmentServer(
 	db *pgxpool.Pool,
 	queries genDb.Querier,
+	provider secretkeys.Provider,
 	counts *configv1.CountLimits,
 	purges *purge.Queue,
 ) *EnvironmentServer {
-	return &EnvironmentServer{db: db, queries: queries, authz: authz.New(queries), counts: counts, purges: purges}
+	return &EnvironmentServer{
+		db: db, queries: queries, authz: authz.New(queries), provider: provider, counts: counts, purges: purges,
+	}
 }
 
 // CreateEnvironment creates a new environment in a workspace.
@@ -107,6 +113,11 @@ func (s *EnvironmentServer) CreateEnvironment(
 		return nil, errReservedEnvironmentSlug
 	}
 	desc := req.GetDescription()
+	c, err := s.environmentSource(ctx, req, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer c.secrets.zero()
 	var env genDb.Environment
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
 		if limitErr := checkWorkspaceLimit(
@@ -119,6 +130,7 @@ func (s *EnvironmentServer) CreateEnvironment(
 			return lockErr
 		}
 		created, createErr := qtx.CreateEnvironment(ctx, genDb.CreateEnvironmentParams{
+			ID:          c.target.ID,
 			WorkspaceID: workspaceID,
 			Slug:        slug,
 			Name:        name,
@@ -132,12 +144,21 @@ func (s *EnvironmentServer) CreateEnvironment(
 			return fmt.Errorf("insert environment: %w", createErr)
 		}
 		env = created
+		data := map[string]any{events.FieldName: env.Name}
+		if c.source.ID != uuid.Nil {
+			c.target = env
+			data[events.FieldFrom] = c.source.ID
+			if _, copyErr := copySettings(ctx, qtx, s.counts, c, env.Revision); copyErr != nil {
+				return copyErr
+			}
+		}
 		return audit.Record(ctx, qtx, audit.Action{
+			ID:            c.auditID,
 			Name:          audit.EnvironmentCreated,
 			EnvironmentID: new(env.ID),
 			WorkspaceID:   new(workspaceID),
 			Target:        audit.Target{Type: events.SubjectEnvironment, ID: new(env.ID)},
-			Data:          map[string]any{events.FieldName: env.Name},
+			Data:          data,
 		})
 	})
 	if err != nil {
@@ -147,6 +168,33 @@ func (s *EnvironmentServer) CreateEnvironment(
 	return &environmentv1.CreateEnvironmentResponse{
 		EnvironmentId: env.ID.String(),
 	}, nil
+}
+
+// environmentSource is the copy a new environment starts from: the new environment's ID, and the
+// environment to copy every service and job from when the request names one, with the secrets
+// they read prepared.
+func (s *EnvironmentServer) environmentSource(
+	ctx context.Context,
+	req *environmentv1.CreateEnvironmentRequest,
+	workspaceID uuid.UUID,
+) (settingsCopy, error) {
+	c := settingsCopy{
+		target:  genDb.Environment{ID: uuid.Must(uuid.NewV7()), WorkspaceID: workspaceID},
+		auditID: uuid.Must(uuid.NewV7()),
+	}
+	if req.SourceEnvironmentId == nil {
+		return c, nil
+	}
+	var err error
+	c.source, err = workspaceEnvironment(ctx, s.queries, uuid.MustParse(req.GetSourceEnvironmentId()), workspaceID)
+	if err != nil {
+		return settingsCopy{}, err
+	}
+	c.secrets, err = prepareSecretCopy(ctx, s.queries, s.provider, c, true)
+	if err != nil {
+		return settingsCopy{}, err
+	}
+	return c, nil
 }
 
 // GetEnvironment retrieves an environment by ID.

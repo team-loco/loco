@@ -385,6 +385,49 @@ func (q *Queries) ListPlacementSecretEnvs(ctx context.Context, environmentID uui
 	return items, nil
 }
 
+const listResourcesSecretEnvs = `-- name: ListResourcesSecretEnvs :many
+SELECT d.secret_env
+FROM resource_environments re
+JOIN resources r ON r.id = re.resource_id
+JOIN LATERAL (
+    SELECT dd.secret_env FROM deployments dd
+    WHERE dd.resource_id = re.resource_id AND dd.environment_id = re.environment_id AND dd.status <> 'canceled'
+    ORDER BY dd.created_at DESC, dd.id DESC
+    LIMIT 1
+) d ON true
+WHERE re.environment_id = $1
+  AND r.type IN ('service', 'job')
+  AND ($2::uuid IS NULL OR re.resource_id = $2)
+  AND d.secret_env <> '{}'::jsonb
+`
+
+type ListResourcesSecretEnvsParams struct {
+	EnvironmentID uuid.UUID  `json:"environmentId"`
+	ResourceID    *uuid.UUID `json:"resourceId"`
+}
+
+// The secret variables of the latest deployment that was not canceled of each service and job
+// with settings in the environment, or only resource_id's.
+func (q *Queries) ListResourcesSecretEnvs(ctx context.Context, arg ListResourcesSecretEnvsParams) ([]map[string]string, error) {
+	rows, err := q.db.Query(ctx, listResourcesSecretEnvs, arg.EnvironmentID, arg.ResourceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []map[string]string
+	for rows.Next() {
+		var secret_env map[string]string
+		if err := rows.Scan(&secret_env); err != nil {
+			return nil, err
+		}
+		items = append(items, secret_env)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSecretCiphertexts = `-- name: ListSecretCiphertexts :many
 SELECT name, version, nonce, ciphertext, format_version, resource_id
 FROM secrets
@@ -613,6 +656,42 @@ SELECT set_config('lock_timeout', $1::text, true)
 func (q *Queries) SetLockTimeout(ctx context.Context, timeout string) error {
 	_, err := q.db.Exec(ctx, setLockTimeout, timeout)
 	return err
+}
+
+const shareEnvironmentKeys = `-- name: ShareEnvironmentKeys :many
+SELECT environment_id, provider, kek_id, wrapped_dek, format_version, created_at, rewrapped_at FROM environment_keys
+WHERE environment_id = ANY($1::uuid[])
+ORDER BY environment_id
+FOR SHARE
+`
+
+// Holds the environments' keys against a rewrap, in environment order.
+func (q *Queries) ShareEnvironmentKeys(ctx context.Context, environmentIds []uuid.UUID) ([]EnvironmentKey, error) {
+	rows, err := q.db.Query(ctx, shareEnvironmentKeys, environmentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EnvironmentKey
+	for rows.Next() {
+		var i EnvironmentKey
+		if err := rows.Scan(
+			&i.EnvironmentID,
+			&i.Provider,
+			&i.KekID,
+			&i.WrappedDek,
+			&i.FormatVersion,
+			&i.CreatedAt,
+			&i.RewrappedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const upsertBucketSecret = `-- name: UpsertBucketSecret :execrows

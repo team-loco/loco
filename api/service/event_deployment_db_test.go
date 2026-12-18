@@ -27,8 +27,13 @@ func observeDeploymentEvents(t *testing.T, f *scopedAuditFixture) uuid.UUID {
 	t.Helper()
 	principal, _ := reqctx.PrincipalFrom(f.owner)
 	env, err := f.queries.CreateEnvironment(t.Context(), genDb.CreateEnvironmentParams{
-		WorkspaceID: f.workspaceID, Slug: defaultEnvironmentName, Name: defaultEnvironmentName,
-		CreatedBy: principal.Entity.ID,
+		ID: uuid.Must(
+			uuid.NewV7(),
+		),
+		WorkspaceID: f.workspaceID,
+		Slug:        defaultEnvironmentName,
+		Name:        defaultEnvironmentName,
+		CreatedBy:   principal.Entity.ID,
 	})
 	if err != nil {
 		t.Fatal(err)

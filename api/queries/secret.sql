@@ -16,6 +16,30 @@ SET LOCAL lock_timeout TO DEFAULT;
 -- name: LockEnvironmentKey :one
 SELECT * FROM environment_keys WHERE environment_id = $1 FOR UPDATE;
 
+-- name: ShareEnvironmentKeys :many
+-- Holds the environments' keys against a rewrap, in environment order.
+SELECT * FROM environment_keys
+WHERE environment_id = ANY(sqlc.arg(environment_ids)::uuid[])
+ORDER BY environment_id
+FOR SHARE;
+
+-- name: ListResourcesSecretEnvs :many
+-- The secret variables of the latest deployment that was not canceled of each service and job
+-- with settings in the environment, or only resource_id's.
+SELECT d.secret_env
+FROM resource_environments re
+JOIN resources r ON r.id = re.resource_id
+JOIN LATERAL (
+    SELECT dd.secret_env FROM deployments dd
+    WHERE dd.resource_id = re.resource_id AND dd.environment_id = re.environment_id AND dd.status <> 'canceled'
+    ORDER BY dd.created_at DESC, dd.id DESC
+    LIMIT 1
+) d ON true
+WHERE re.environment_id = sqlc.arg(environment_id)
+  AND r.type IN ('service', 'job')
+  AND (sqlc.narg(resource_id)::uuid IS NULL OR re.resource_id = sqlc.narg(resource_id))
+  AND d.secret_env <> '{}'::jsonb;
+
 -- name: RewrapEnvironmentKey :execrows
 UPDATE environment_keys
 SET provider = sqlc.arg(provider),

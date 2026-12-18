@@ -668,7 +668,7 @@ func newDeps(
 		),
 		registry:      registryServiceHandler,
 		plan:          plan,
-		environment:   service.NewEnvironmentServer(pool, queries, ac.CountLimits, purges),
+		environment:   service.NewEnvironmentServer(pool, queries, secretKeyProvider, ac.CountLimits, purges),
 		secret:        secrets,
 		preview:       preview,
 		observability: service.NewObservabilityServer(clickhouse, authorizer, queries, ac.Observability),

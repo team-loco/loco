@@ -1,6 +1,7 @@
 -- name: CreateEnvironment :one
-INSERT INTO environments (workspace_id, slug, name, description, created_by)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO environments (id, workspace_id, slug, name, description, created_by)
+VALUES (sqlc.arg(id), sqlc.arg(workspace_id), sqlc.arg(slug), sqlc.arg(name), sqlc.narg(description),
+        sqlc.arg(created_by))
 RETURNING *;
 
 -- name: LockEnvironmentForUpdate :one

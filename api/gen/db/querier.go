@@ -43,6 +43,11 @@ type Querier interface {
 	ClaimInvitation(ctx context.Context, arg ClaimInvitationParams) (Invitation, error)
 	ClaimSystemRole(ctx context.Context, arg ClaimSystemRoleParams) (int64, error)
 	ClosePlacementWindow(ctx context.Context, arg ClosePlacementWindowParams) error
+	// Copies the source environment's GitHub sources of the resources into the target as they are.
+	CopyGitHubSources(ctx context.Context, arg CopyGitHubSourcesParams) error
+	// Copies the settings of the services and jobs in the source environment, or only resource_id's,
+	// into the target where they have none. A paused job's pause is recorded by audit_id.
+	CopyResourceEnvironments(ctx context.Context, arg CopyResourceEnvironmentsParams) ([]uuid.UUID, error)
 	// Counts the records audit_matching selects, at most row_limit of them.
 	CountAuditRecords(ctx context.Context, arg CountAuditRecordsParams) (int64, error)
 	CountBuildsForResource(ctx context.Context, arg CountBuildsForResourceParams) (int64, error)
@@ -414,6 +419,9 @@ type Querier interface {
 	ListResourceEnvironments(ctx context.Context, resourceIds []uuid.UUID) ([]ResourceEnvironment, error)
 	ListResourcesByIDs(ctx context.Context, ids []uuid.UUID) ([]Resource, error)
 	ListResourcesRunningOutsideEnvironment(ctx context.Context, arg ListResourcesRunningOutsideEnvironmentParams) ([]uuid.UUID, error)
+	// The secret variables of the latest deployment that was not canceled of each service and job
+	// with settings in the environment, or only resource_id's.
+	ListResourcesSecretEnvs(ctx context.Context, arg ListResourcesSecretEnvsParams) ([]map[string]string, error)
 	// The placement each of the resources runs in the environment on each cluster: the newest one handed to the
 	// cluster that has been deployed and is still live, with its reported ready and desired replica counts. A
 	// placement that was never deployed does not count as running: a deploy cancels it.
@@ -614,6 +622,8 @@ type Querier interface {
 	SetResourcePartial(ctx context.Context, arg SetResourcePartialParams) error
 	SetSystemRoleGrant(ctx context.Context, arg SetSystemRoleGrantParams) error
 	SetUserStatus(ctx context.Context, arg SetUserStatusParams) (User, error)
+	// Holds the environments' keys against a rewrap, in environment order.
+	ShareEnvironmentKeys(ctx context.Context, environmentIds []uuid.UUID) ([]EnvironmentKey, error)
 	// Stores the entries of one new sign-in after deleting the sign-ins older than the newest keep, and
 	// stores none of them while any of their keys is live. An expired row counts as absent, so its key can
 	// be stored again.

@@ -18,7 +18,7 @@ func TestResourceReaderListsTheEnvironmentsOfTheirResourcesWorkspace(t *testing.
 	f := newDeployFixture(t)
 	workspaceID := f.workspaceID(t)
 	otherResource := f.tenant.resource(t, f.tenant.workspace(t, "other"), "elsewhere", &resourcev1.ServiceSpec{})
-	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
+	server := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil)
 	list := func(scopes []genDb.EntityScope) ([]*environmentv1.Environment, error) {
 		ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: scopes})
 		resp, listErr := server.ListEnvironments(ctx, &environmentv1.ListEnvironmentsRequest{
@@ -64,7 +64,7 @@ func TestResourceReaderListsTheEnvironmentsOfTheirResourcesWorkspace(t *testing.
 func TestListEnvironmentsReportsWhetherDeleteWouldSucceed(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
+	server := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil)
 	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: f.workspaceReadScopes(t)})
 	listed := func() *environmentv1.Environment {
 		resp, err := server.ListEnvironments(ctx, &environmentv1.ListEnvironmentsRequest{

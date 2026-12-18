@@ -5298,6 +5298,68 @@
         }
       }
     },
+    "/loco.environment.v1.EnvironmentService/AddResource": {
+      "post": {
+        "tags": [
+          "loco.environment.v1.EnvironmentService"
+        ],
+        "summary": "AddResource",
+        "description": "AddResource gives a service or job settings in an environment it has none in, copied from\n another environment of its workspace: its regions, sizing, routing, health check, failure\n policy, job schedule and GitHub source, and the secrets its latest deployment there reads that\n the environment lacks. It deploys nothing and copies no domain. It needs write on the resource\n and on the workspace.",
+        "operationId": "loco.environment.v1.EnvironmentService.AddResource",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.environment.v1.AddResourceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.environment.v1.AddResourceResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.environment.v1.EnvironmentService/CreateEnvironment": {
       "post": {
         "tags": [
@@ -19765,6 +19827,35 @@
         "additionalProperties": false,
         "description": "UpdateResourceDomainResponse is the response containing the updated resource domain ID."
       },
+      "loco.environment.v1.AddResourceRequest": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "sourceEnvironmentId": {
+            "type": "string",
+            "title": "source_environment_id",
+            "format": "uuid"
+          }
+        },
+        "title": "AddResourceRequest",
+        "additionalProperties": false,
+        "description": "AddResourceRequest names the resource, the environment to add it to and the one to copy from."
+      },
+      "loco.environment.v1.AddResourceResponse": {
+        "type": "object",
+        "title": "AddResourceResponse",
+        "additionalProperties": false,
+        "description": "AddResourceResponse is the response after adding a resource to an environment."
+      },
       "loco.environment.v1.CreateEnvironmentRequest": {
         "type": "object",
         "properties": {
@@ -19793,6 +19884,15 @@
             ],
             "title": "slug",
             "description": "A DNS label, unique in the workspace, that never changes. If omitted, it is derived from name."
+          },
+          "sourceEnvironmentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "source_environment_id",
+            "format": "uuid",
+            "description": "An environment of the workspace to copy from: every service and job with settings there gets\n them in the new environment, as AddResource copies them, in the same transaction. Buckets are\n not copied."
           }
         },
         "title": "CreateEnvironmentRequest",

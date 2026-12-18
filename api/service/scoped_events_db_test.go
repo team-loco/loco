@@ -553,7 +553,7 @@ func (i eventPrincipalInjector) Interceptor(next connect.ServerFunc) connect.Ser
 func TestEnvironmentLifecycleEventsStayInTheirEnvironment(t *testing.T) {
 	t.Parallel()
 	f := newScopedAuditFixture(t)
-	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
+	server := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil)
 	created, err := server.CreateEnvironment(f.owner, &environmentv1.CreateEnvironmentRequest{
 		WorkspaceId: f.workspaceID.String(),
 		Name:        "review",
