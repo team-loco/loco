@@ -45,12 +45,26 @@ func recordRunSettings(
 	return nil
 }
 
-// storedRun is the run settings of a service or job in one environment's configuration.
-func storedRun(spec *resourcev1.ResourceSpec) *resourcev1.RunSettings {
-	if job := spec.GetJob(); job != nil {
-		return job.GetRun()
+// storedRun is the run settings stored for the resource in the environment.
+func storedRun(
+	ctx context.Context,
+	q genDb.Querier,
+	resourceID, environmentID uuid.UUID,
+) (*resourcev1.RunSettings, error) {
+	config, err := resourceEnvironment(ctx, q, resourceID, environmentID)
+	if err != nil {
+		return nil, err
 	}
-	return spec.GetService().GetRun()
+	return decodeRun(config.Run)
+}
+
+// decodeRun decodes the run column of a resource's settings in one environment.
+func decodeRun(data []byte) (*resourcev1.RunSettings, error) {
+	run := &resourcev1.RunSettings{}
+	if err := protojson.Unmarshal(data, run); err != nil {
+		return nil, fmt.Errorf("decode run settings: %w", err)
+	}
+	return run, nil
 }
 
 // snapshotRun is the run settings a service or job deployment snapshot carries: each RunSettings

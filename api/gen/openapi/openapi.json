@@ -9643,7 +9643,7 @@
           "loco.resource.v1.ResourceService"
         ],
         "summary": "ListWorkspaceResources",
-        "description": "ListWorkspaceResources lists, searches, filters, sorts and counts the resources of a workspace.\n A caller who cannot list the workspace gets the resources of it that GetResource would return,\n with every count over those alone; one who can read none of them is denied. Listed\n environments leave out their run settings; GetResource returns them.",
+        "description": "ListWorkspaceResources lists, searches, filters, sorts and counts the resources of a workspace.\n A caller who cannot list the workspace gets the resources of it that GetResource would return,\n with every count over those alone; one who can read none of them is denied. Listed\n environments leave out their run settings.",
         "operationId": "loco.resource.v1.ResourceService.ListWorkspaceResources",
         "parameters": [
           {
@@ -24676,11 +24676,6 @@
             "title": "observability",
             "description": "Application SDK environment injection defaults to true.",
             "$ref": "#/components/schemas/loco.deployment.v1.ObservabilityConfig"
-          },
-          "run": {
-            "title": "run",
-            "description": "What the job runs here; CreateResource refuses it and UpdateResource.job leaves it as stored.",
-            "$ref": "#/components/schemas/loco.resource.v1.RunSettings"
           }
         },
         "title": "JobSpec",
@@ -25702,7 +25697,7 @@
             "type": "string",
             "title": "revision",
             "format": "int64",
-            "description": "revision increases whenever this environment's desired configuration changes, except its run\n settings."
+            "description": "revision increases whenever spec changes."
           },
           "failurePolicy": {
             "title": "failure_policy",
@@ -25713,7 +25708,12 @@
             "type": "string",
             "title": "run_revision",
             "format": "int64",
-            "description": "run_revision increases whenever the run settings, spec's run, change."
+            "description": "run_revision increases whenever run changes."
+          },
+          "run": {
+            "title": "run",
+            "description": "run is what the resource runs in this environment. GetResource returns it;\n ListWorkspaceResources leaves it out.",
+            "$ref": "#/components/schemas/loco.resource.v1.RunSettings"
           }
         },
         "title": "ResourceEnvironment",
@@ -26313,11 +26313,6 @@
             "title": "observability",
             "description": "Application SDK environment injection defaults to true.",
             "$ref": "#/components/schemas/loco.deployment.v1.ObservabilityConfig"
-          },
-          "run": {
-            "title": "run",
-            "description": "What the service runs here; CreateResource refuses it.",
-            "$ref": "#/components/schemas/loco.resource.v1.RunSettings"
           }
         },
         "title": "ServiceSpec",

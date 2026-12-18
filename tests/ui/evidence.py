@@ -1555,14 +1555,14 @@ WITH latest AS (
     ORDER BY environment_id, created_at DESC, id DESC
 )
 UPDATE resource_environments re
-SET spec = re.spec || jsonb_build_object('run', jsonb_strip_nulls(jsonb_build_object(
+SET run = jsonb_strip_nulls(jsonb_build_object(
         'build', jsonb_strip_nulls(jsonb_build_object(
             'type', latest.spec -> 'build' -> 'type',
             'image', NULLIF(latest.image, ''),
             'buildId', latest.build_id::text)),
         'env', latest.spec -> 'env',
         'command', latest.spec -> 'command',
-        'args', latest.spec -> 'args'))),
+        'args', latest.spec -> 'args')),
     run_revision = re.run_revision + 1
 FROM latest
 WHERE re.resource_id = {sql_literal(resource_id)} AND re.environment_id = latest.environment_id;"""

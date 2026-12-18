@@ -561,7 +561,7 @@ func (s *PlanServer) liveEnvironment(
 	}
 	for _, config := range configurations {
 		if config.EnvironmentID == env.ID {
-			live.configurations[config.ResourceID] = config
+			live.configurations[config.ResourceID] = genDb.ResourceEnvironment(config)
 		} else {
 			live.elsewhere[config.ResourceID] = true
 		}

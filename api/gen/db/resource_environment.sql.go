@@ -7,14 +7,15 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
 
 const copyEnvironmentResourceEnvironments = `-- name: CopyEnvironmentResourceEnvironments :many
-INSERT INTO resource_environments (resource_id, environment_id, workspace_id, spec, spec_version, restart_policy,
-                                   max_restarts, deploy_timeout_seconds, job_paused_audit_id)
-SELECT re.resource_id, $1, re.workspace_id, re.spec, re.spec_version,
+INSERT INTO resource_environments (resource_id, environment_id, workspace_id, spec, spec_version, run,
+                                   restart_policy, max_restarts, deploy_timeout_seconds, job_paused_audit_id)
+SELECT re.resource_id, $1, re.workspace_id, re.spec, re.spec_version, re.run,
        re.restart_policy, re.max_restarts, re.deploy_timeout_seconds,
        CASE WHEN (re.spec -> 'paused') = 'true' THEN $2::uuid END
 FROM resource_environments re
@@ -55,9 +56,9 @@ func (q *Queries) CopyEnvironmentResourceEnvironments(ctx context.Context, arg C
 }
 
 const copyResourceEnvironment = `-- name: CopyResourceEnvironment :many
-INSERT INTO resource_environments (resource_id, environment_id, workspace_id, spec, spec_version, restart_policy,
-                                   max_restarts, deploy_timeout_seconds, job_paused_audit_id)
-SELECT re.resource_id, $1, re.workspace_id, re.spec, re.spec_version,
+INSERT INTO resource_environments (resource_id, environment_id, workspace_id, spec, spec_version, run,
+                                   restart_policy, max_restarts, deploy_timeout_seconds, job_paused_audit_id)
+SELECT re.resource_id, $1, re.workspace_id, re.spec, re.spec_version, re.run,
        re.restart_policy, re.max_restarts, re.deploy_timeout_seconds,
        CASE WHEN (re.spec -> 'paused') = 'true' THEN $2::uuid END
 FROM resource_environments re
@@ -121,7 +122,7 @@ func (q *Queries) DeleteResourceEnvironment(ctx context.Context, arg DeleteResou
 }
 
 const getResourceEnvironment = `-- name: GetResourceEnvironment :one
-SELECT resource_id, environment_id, workspace_id, spec, spec_version, revision, run_revision, restart_policy, max_restarts, deploy_timeout_seconds, job_paused_audit_id, created_at, updated_at FROM resource_environments
+SELECT resource_id, environment_id, workspace_id, spec, spec_version, revision, run, run_revision, restart_policy, max_restarts, deploy_timeout_seconds, job_paused_audit_id, created_at, updated_at FROM resource_environments
 WHERE resource_id = $1 AND environment_id = $2
 `
 
@@ -140,6 +141,7 @@ func (q *Queries) GetResourceEnvironment(ctx context.Context, arg GetResourceEnv
 		&i.Spec,
 		&i.SpecVersion,
 		&i.Revision,
+		&i.Run,
 		&i.RunRevision,
 		&i.RestartPolicy,
 		&i.MaxRestarts,
@@ -152,13 +154,76 @@ func (q *Queries) GetResourceEnvironment(ctx context.Context, arg GetResourceEnv
 }
 
 const listResourceEnvironments = `-- name: ListResourceEnvironments :many
-SELECT resource_id, environment_id, workspace_id, spec, spec_version, revision, run_revision, restart_policy, max_restarts, deploy_timeout_seconds, job_paused_audit_id, created_at, updated_at FROM resource_environments
+SELECT resource_id, environment_id, workspace_id, spec, spec_version, revision, NULL::jsonb AS run,
+       run_revision, restart_policy, max_restarts, deploy_timeout_seconds, job_paused_audit_id,
+       created_at, updated_at
+FROM resource_environments
 WHERE resource_id = ANY($1::uuid[])
 ORDER BY resource_id, environment_id
 `
 
-func (q *Queries) ListResourceEnvironments(ctx context.Context, resourceIds []uuid.UUID) ([]ResourceEnvironment, error) {
+type ListResourceEnvironmentsRow struct {
+	ResourceID           uuid.UUID  `json:"resourceId"`
+	EnvironmentID        uuid.UUID  `json:"environmentId"`
+	WorkspaceID          uuid.UUID  `json:"workspaceId"`
+	Spec                 []byte     `json:"spec"`
+	SpecVersion          int32      `json:"specVersion"`
+	Revision             int64      `json:"revision"`
+	Run                  []byte     `json:"run"`
+	RunRevision          int64      `json:"runRevision"`
+	RestartPolicy        *string    `json:"restartPolicy"`
+	MaxRestarts          *int32     `json:"maxRestarts"`
+	DeployTimeoutSeconds *int32     `json:"deployTimeoutSeconds"`
+	JobPausedAuditID     *uuid.UUID `json:"jobPausedAuditId"`
+	CreatedAt            time.Time  `json:"createdAt"`
+	UpdatedAt            time.Time  `json:"updatedAt"`
+}
+
+// Leaves run out, as NULL: a list of settings reads no variables. ListResourceEnvironmentsWithRun
+// reads them.
+func (q *Queries) ListResourceEnvironments(ctx context.Context, resourceIds []uuid.UUID) ([]ListResourceEnvironmentsRow, error) {
 	rows, err := q.db.Query(ctx, listResourceEnvironments, resourceIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListResourceEnvironmentsRow
+	for rows.Next() {
+		var i ListResourceEnvironmentsRow
+		if err := rows.Scan(
+			&i.ResourceID,
+			&i.EnvironmentID,
+			&i.WorkspaceID,
+			&i.Spec,
+			&i.SpecVersion,
+			&i.Revision,
+			&i.Run,
+			&i.RunRevision,
+			&i.RestartPolicy,
+			&i.MaxRestarts,
+			&i.DeployTimeoutSeconds,
+			&i.JobPausedAuditID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listResourceEnvironmentsWithRun = `-- name: ListResourceEnvironmentsWithRun :many
+SELECT resource_id, environment_id, workspace_id, spec, spec_version, revision, run, run_revision, restart_policy, max_restarts, deploy_timeout_seconds, job_paused_audit_id, created_at, updated_at FROM resource_environments
+WHERE resource_id = ANY($1::uuid[])
+ORDER BY resource_id, environment_id
+`
+
+func (q *Queries) ListResourceEnvironmentsWithRun(ctx context.Context, resourceIds []uuid.UUID) ([]ResourceEnvironment, error) {
+	rows, err := q.db.Query(ctx, listResourceEnvironmentsWithRun, resourceIds)
 	if err != nil {
 		return nil, err
 	}
@@ -173,6 +238,7 @@ func (q *Queries) ListResourceEnvironments(ctx context.Context, resourceIds []uu
 			&i.Spec,
 			&i.SpecVersion,
 			&i.Revision,
+			&i.Run,
 			&i.RunRevision,
 			&i.RestartPolicy,
 			&i.MaxRestarts,
@@ -224,10 +290,9 @@ func (q *Queries) SetResourceEnvironmentDeployPolicy(ctx context.Context, arg Se
 
 const setResourceEnvironmentRun = `-- name: SetResourceEnvironmentRun :execrows
 UPDATE resource_environments
-SET spec = jsonb_set(spec, '{run}', $1::jsonb),
-    run_revision = run_revision + 1, updated_at = NOW()
+SET run = $1, run_revision = run_revision + 1, updated_at = NOW()
 WHERE resource_id = $2 AND environment_id = $3
-    AND spec -> 'run' IS DISTINCT FROM $1::jsonb
+    AND run IS DISTINCT FROM $1::jsonb
 `
 
 type SetResourceEnvironmentRunParams struct {
@@ -236,7 +301,7 @@ type SetResourceEnvironmentRunParams struct {
 	EnvironmentID uuid.UUID `json:"environmentId"`
 }
 
-// Replaces spec.run and counts the change in run_revision; the same run settings write nothing.
+// Replaces run and counts the change in run_revision; the same run settings write nothing.
 func (q *Queries) SetResourceEnvironmentRun(ctx context.Context, arg SetResourceEnvironmentRunParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setResourceEnvironmentRun, arg.Run, arg.ResourceID, arg.EnvironmentID)
 	if err != nil {
@@ -284,7 +349,7 @@ SET spec = EXCLUDED.spec, spec_version = EXCLUDED.spec_version,
     job_paused_audit_id = CASE WHEN (EXCLUDED.spec -> 'paused') = 'true'
         THEN COALESCE(resource_environments.job_paused_audit_id, EXCLUDED.job_paused_audit_id) END,
     revision = resource_environments.revision + 1, updated_at = NOW()
-RETURNING resource_id, environment_id, workspace_id, spec, spec_version, revision, run_revision, restart_policy, max_restarts, deploy_timeout_seconds, job_paused_audit_id, created_at, updated_at
+RETURNING resource_id, environment_id, workspace_id, spec, spec_version, revision, run, run_revision, restart_policy, max_restarts, deploy_timeout_seconds, job_paused_audit_id, created_at, updated_at
 `
 
 type UpsertResourceEnvironmentParams struct {
@@ -315,6 +380,7 @@ func (q *Queries) UpsertResourceEnvironment(ctx context.Context, arg UpsertResou
 		&i.Spec,
 		&i.SpecVersion,
 		&i.Revision,
+		&i.Run,
 		&i.RunRevision,
 		&i.RestartPolicy,
 		&i.MaxRestarts,

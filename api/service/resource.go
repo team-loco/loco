@@ -68,10 +68,6 @@ var (
 	)
 	ErrClusterNotFound  = errors.New("cluster not found")
 	errSpecTypeMismatch = errors.New("the spec does not match the resource type")
-	errRunOnCreate      = rpcerr.NewCoded(
-		connect.CodeInvalidArgument,
-		"a new resource has no run settings: set them with UpdateResource or a deploy",
-	)
 
 	errDomainInUse          = rpcerr.NewCoded(connect.CodeAlreadyExists, "domain already in use")
 	errOnlyServiceResources = rpcerr.NewCoded(
@@ -278,9 +274,6 @@ func (s *ResourceServer) newResourceSpec(req *resourcev1.CreateResourceRequest) 
 		return "", nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).
 			WithCause(errSpecTypeMismatch)
 	}
-	if storedRun(req.GetSpec()) != nil {
-		return "", nil, errRunOnCreate
-	}
 	if job := req.GetSpec().GetJob(); job != nil {
 		if err := validateJobSpec(job, s.defaults); err != nil {
 			return "", nil, err
@@ -409,7 +402,7 @@ func (s *ResourceServer) GetResource(
 		return nil, fmt.Errorf("derive resource status: %w", err)
 	}
 
-	configs, err := s.queries.ListResourceEnvironments(ctx, []uuid.UUID{res.ID})
+	configs, err := s.queries.ListResourceEnvironmentsWithRun(ctx, []uuid.UUID{res.ID})
 	if err != nil {
 		return nil, fmt.Errorf("list resource environments: %w", err)
 	}
@@ -1273,18 +1266,14 @@ func (s *ResourceServer) GetResourceEnv(
 	if env.WorkspaceID != res.WorkspaceID {
 		return nil, ErrEnvironmentNotFound
 	}
-	config, err := resourceEnvironment(ctx, s.queries, res.ID, env.ID)
+	run, err := storedRun(ctx, s.queries, res.ID, env.ID)
 	if errors.Is(err, errResourceEnvironmentNotFound) {
 		return &resourcev1.GetResourceEnvResponse{Env: map[string]string{}}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	spec, err := converter.DeserializeResourceSpec(config.Spec, res.Type)
-	if err != nil {
-		return nil, fmt.Errorf("decode resource environment spec: %w", err)
-	}
-	return &resourcev1.GetResourceEnvResponse{Env: storedRun(spec).GetEnv()}, nil
+	return &resourcev1.GetResourceEnvResponse{Env: run.GetEnv()}, nil
 }
 
 // ListResourceOutputs lists what each resource of the workspace provides to references in the

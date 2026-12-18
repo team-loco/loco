@@ -25,20 +25,20 @@ FOR SHARE;
 
 -- name: ListEnvironmentStoredEnvs :many
 -- The variables stored as written for each service and job with settings in the environment.
-SELECT (re.spec -> 'run' -> 'env')::jsonb AS env
+SELECT (re.run -> 'env')::jsonb AS env
 FROM resource_environments re
 JOIN resources r ON r.id = re.resource_id
 WHERE re.environment_id = sqlc.arg(environment_id)
   AND r.type IN ('service', 'job')
-  AND re.spec -> 'run' -> 'env' IS NOT NULL;
+  AND re.run ? 'env';
 
 -- name: GetResourceStoredEnv :many
 -- The variables stored as written for the resource in the environment, as ListEnvironmentStoredEnvs
 -- reads each one.
-SELECT (spec -> 'run' -> 'env')::jsonb AS env
+SELECT (run -> 'env')::jsonb AS env
 FROM resource_environments
 WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environment_id)
-  AND spec -> 'run' -> 'env' IS NOT NULL;
+  AND run ? 'env';
 
 -- name: RewrapEnvironmentKey :execrows
 UPDATE environment_keys

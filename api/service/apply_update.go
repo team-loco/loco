@@ -91,34 +91,22 @@ func (a *applier) update(ctx context.Context, qtx *genDb.Queries, op configplan.
 // updatedSpecJSON is the environment configuration an update writes: a job's as the file
 // declares it, a service's merged with the regions it keeps.
 func (a *applier) updatedSpecJSON(res genDb.Resource, desired configplan.State) ([]byte, error) {
-	current, err := a.storedSpec(res)
-	if err != nil {
-		return nil, err
-	}
 	if desired.Job != nil {
-		spec := jobSpecFor(desired)
-		spec.Run = current.GetJob().GetRun()
-		return deploymentSpecJSON(spec)
+		return resourceSpecJSON(desired)
 	}
-	specJSON, err := protojson.Marshal(updatedSpec(current.GetService(), desired))
+	current := &resourcev1.ServiceSpec{}
+	if config, configured := a.live.configurations[res.ID]; configured {
+		currentSpec, err := converter.DeserializeResourceSpec(config.Spec, res.Type)
+		if err != nil {
+			return nil, fmt.Errorf("resource environment spec: %w", err)
+		}
+		current = currentSpec.GetService()
+	}
+	specJSON, err := protojson.Marshal(updatedSpec(current, desired))
 	if err != nil {
 		return nil, fmt.Errorf("marshal resource spec: %w", err)
 	}
 	return specJSON, nil
-}
-
-// storedSpec is the resource's configuration in the environment when the apply started, empty
-// where it had none.
-func (a *applier) storedSpec(res genDb.Resource) (*resourcev1.ResourceSpec, error) {
-	config, configured := a.live.configurations[res.ID]
-	if !configured {
-		return &resourcev1.ResourceSpec{}, nil
-	}
-	spec, err := converter.DeserializeResourceSpec(config.Spec, res.Type)
-	if err != nil {
-		return nil, fmt.Errorf("resource environment spec: %w", err)
-	}
-	return spec, nil
 }
 
 // storeUndeployedRuns stores the file's run settings for each service and job the operations
@@ -134,12 +122,11 @@ func (a *applier) storeUndeployedRuns(
 			continue
 		}
 		res := a.live.resources[op.Service]
-		stored, err := a.storedSpec(res)
+		stored, err := storedRun(ctx, qtx, res.ID, a.env.ID)
 		if err != nil {
 			return err
 		}
-		run := stateRun(op.Desired, storedRun(stored).GetBuild())
-		if err = recordRunSettings(ctx, qtx, res.ID, a.env.ID, run); err != nil {
+		if err = recordRunSettings(ctx, qtx, res.ID, a.env.ID, stateRun(op.Desired, stored.GetBuild())); err != nil {
 			return err
 		}
 	}
@@ -158,7 +145,6 @@ func changesPause(op configplan.Operation) bool {
 // updatedSpec is the resource spec an update stores.
 func updatedSpec(current *resourcev1.ServiceSpec, desired configplan.State) *resourcev1.ServiceSpec {
 	spec := serviceSpecFor(desired)
-	spec.Run = current.GetRun()
 	for name, target := range current.GetRegions() {
 		if _, kept := spec.GetRegions()[name]; kept {
 			continue

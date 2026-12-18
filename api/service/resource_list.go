@@ -370,7 +370,8 @@ func (s *ResourceServer) listedResources(ctx context.Context, keys []resourceKey
 	}
 	configsByResource := make(map[uuid.UUID][]genDb.ResourceEnvironment, len(ids))
 	for _, config := range configs {
-		configsByResource[config.ResourceID] = append(configsByResource[config.ResourceID], config)
+		configsByResource[config.ResourceID] = append(configsByResource[config.ResourceID],
+			genDb.ResourceEnvironment(config))
 	}
 	statuses, err := s.environmentStatuses(ctx, ids)
 	if err != nil {
@@ -397,16 +398,6 @@ func (s *ResourceServer) listedResources(ctx context.Context, keys []resourceKey
 		)
 		if protoErr != nil {
 			return nil, protoErr
-		}
-		// A page holds every environment of up to a page of resources; GetResource returns the
-		// variables, image and command of one.
-		for _, environment := range resource.GetEnvironments() {
-			if service := environment.GetSpec().GetService(); service != nil {
-				service.Run = nil
-			}
-			if job := environment.GetSpec().GetJob(); job != nil {
-				job.Run = nil
-			}
 		}
 		byID[dbResource.ID] = resource
 	}

@@ -423,7 +423,10 @@ type Querier interface {
 	ListResourceDomains(ctx context.Context, resourceID uuid.UUID) ([]ResourceDomain, error)
 	ListResourceDomainsForResources(ctx context.Context, resourceIds []uuid.UUID) ([]ResourceDomain, error)
 	ListResourceEnvironmentPlacements(ctx context.Context, arg ListResourceEnvironmentPlacementsParams) ([]Placement, error)
-	ListResourceEnvironments(ctx context.Context, resourceIds []uuid.UUID) ([]ResourceEnvironment, error)
+	// Leaves run out, as NULL: a list of settings reads no variables. ListResourceEnvironmentsWithRun
+	// reads them.
+	ListResourceEnvironments(ctx context.Context, resourceIds []uuid.UUID) ([]ListResourceEnvironmentsRow, error)
+	ListResourceEnvironmentsWithRun(ctx context.Context, resourceIds []uuid.UUID) ([]ResourceEnvironment, error)
 	ListResourcesByIDs(ctx context.Context, ids []uuid.UUID) ([]Resource, error)
 	ListResourcesRunningOutsideEnvironment(ctx context.Context, arg ListResourcesRunningOutsideEnvironmentParams) ([]uuid.UUID, error)
 	// The placement each of the resources runs in the environment on each cluster: the newest one handed to the
@@ -623,7 +626,7 @@ type Querier interface {
 	SetPlacementPhase(ctx context.Context, arg SetPlacementPhaseParams) (int64, error)
 	SetRegionStatusTime(ctx context.Context, arg SetRegionStatusTimeParams) error
 	SetResourceEnvironmentDeployPolicy(ctx context.Context, arg SetResourceEnvironmentDeployPolicyParams) (int64, error)
-	// Replaces spec.run and counts the change in run_revision; the same run settings write nothing.
+	// Replaces run and counts the change in run_revision; the same run settings write nothing.
 	SetResourceEnvironmentRun(ctx context.Context, arg SetResourceEnvironmentRunParams) (int64, error)
 	SetResourcePartial(ctx context.Context, arg SetResourcePartialParams) error
 	SetSystemRoleGrant(ctx context.Context, arg SetSystemRoleGrantParams) error

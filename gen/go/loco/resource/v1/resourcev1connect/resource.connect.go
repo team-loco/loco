@@ -302,7 +302,7 @@ type ResourceServiceClient interface {
 	// ListWorkspaceResources lists, searches, filters, sorts and counts the resources of a workspace.
 	// A caller who cannot list the workspace gets the resources of it that GetResource would return,
 	// with every count over those alone; one who can read none of them is denied. Listed
-	// environments leave out their run settings; GetResource returns them.
+	// environments leave out their run settings.
 	ListWorkspaceResources(context.Context, *v1.ListWorkspaceResourcesRequest) (*v1.ListWorkspaceResourcesResponse, error)
 	// ListOrgResources lists, newest first, the resources across an organization's workspaces that the
 	// caller can read: every resource of a workspace it reads, and the resources granted to it directly.
@@ -392,7 +392,7 @@ type ResourceServiceHandler interface {
 	// ListWorkspaceResources lists, searches, filters, sorts and counts the resources of a workspace.
 	// A caller who cannot list the workspace gets the resources of it that GetResource would return,
 	// with every count over those alone; one who can read none of them is denied. Listed
-	// environments leave out their run settings; GetResource returns them.
+	// environments leave out their run settings.
 	ListWorkspaceResources(context.Context, *v1.ListWorkspaceResourcesRequest) (*v1.ListWorkspaceResourcesResponse, error)
 	// ListOrgResources lists, newest first, the resources across an organization's workspaces that the
 	// caller can read: every resource of a workspace it reads, and the resources granted to it directly.

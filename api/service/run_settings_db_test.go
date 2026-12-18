@@ -9,11 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/pkg/converter"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"google.golang.org/protobuf/proto"
@@ -30,17 +28,11 @@ const (
 // storedRunOf is the run settings stored for a resource in an environment.
 func storedRunOf(t *testing.T, f *deployFixture, resourceID, environmentID uuid.UUID) *resourcev1.RunSettings {
 	t.Helper()
-	res, err := f.queries.GetResourceByID(t.Context(), resourceID)
+	run, err := storedRun(t.Context(), f.queries, resourceID, environmentID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	spec, err := converter.DeserializeResourceSpec(
-		testResourceConfiguration(t, f.queries, resourceID, environmentID).Spec, res.Type,
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return storedRun(spec)
+	return run
 }
 
 // wantRun checks the stored run settings of a deploy of the test image.
@@ -80,9 +72,9 @@ func TestDeployStoresWhatItRunsAsWritten(t *testing.T) {
 
 	got := storedRunOf(t, f, f.resourceID, f.envID)
 	wantRun(t, got, service.GetEnv(), service.GetCommand())
-	stored := string(testResourceConfiguration(t, f.queries, f.resourceID, f.envID).Spec)
+	stored := string(testResourceConfiguration(t, f.queries, f.resourceID, f.envID).Run)
 	if strings.Contains(stored, stripeValue) || !strings.Contains(stored, "secrets.DATABASE_URL") {
-		t.Fatalf("stored spec = %s, want the secret reference and never its value", stored)
+		t.Fatalf("stored run settings = %s, want the secret reference and never its value", stored)
 	}
 	if !slices.Equal(got.GetArgs(), service.GetArgs()) {
 		t.Fatalf("stored args = %v, want %v", got.GetArgs(), service.GetArgs())
@@ -154,23 +146,8 @@ func TestJobDeployStoresItsRunSettingsAndASettingsEditKeepsThem(t *testing.T) {
 
 	f.updateSettings(t, func(spec *resourcev1.JobSpec) {
 		spec.Schedule = testNightlySchedule
-		spec.Run = &resourcev1.RunSettings{Env: map[string]string{"IGNORED": "1"}}
 	})
 	wantRun(t, storedRunOf(t, f.deployFixture, f.resourceID, f.envID), env, []string{reportCommand})
-}
-
-func TestCreateResourceRefusesRunSettings(t *testing.T) {
-	t.Parallel()
-	f := newDeployFixture(t)
-	server := NewResourceServer(f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter,
-		nil, nil, nil, nil)
-	_, _, err := server.newResourceSpec(&resourcev1.CreateResourceRequest{
-		Type: resourcev1.ResourceType_RESOURCE_TYPE_SERVICE,
-		Spec: &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Service{Service: &resourcev1.ServiceSpec{
-			Run: &resourcev1.RunSettings{Env: map[string]string{buildModeKey: releaseMode}},
-		}}},
-	})
-	wantCode(t, err, connect.CodeInvalidArgument)
 }
 
 func TestApplyStoresTheFilesVariables(t *testing.T) {
@@ -393,13 +370,7 @@ func TestOnlyGetResourceReturnsTheRunSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if env := got.GetResource().GetEnvironments()[0].GetSpec().
-		GetService().
-		GetRun().
-		GetEnv(); !maps.Equal(
-		env,
-		run.GetEnv(),
-	) {
+	if env := got.GetResource().GetEnvironments()[0].GetRun().GetEnv(); !maps.Equal(env, run.GetEnv()) {
 		t.Fatalf("GetResource run env = %v, want %v", env, run.GetEnv())
 	}
 	listed, err := f.server().ListWorkspaceResources(f.ctx, &resourcev1.ListWorkspaceResourcesRequest{
@@ -410,12 +381,8 @@ func TestOnlyGetResourceReturnsTheRunSettings(t *testing.T) {
 	}
 	for _, resource := range listed.GetResources() {
 		for _, environment := range resource.GetEnvironments() {
-			if environment.GetSpec().GetService().GetRun() != nil {
-				t.Fatalf(
-					"listed %s carries run settings %v",
-					resource.GetSlug(),
-					environment.GetSpec().GetService().GetRun(),
-				)
+			if environment.GetRun() != nil {
+				t.Fatalf("listed %s carries run settings %v", resource.GetSlug(), environment.GetRun())
 			}
 		}
 	}

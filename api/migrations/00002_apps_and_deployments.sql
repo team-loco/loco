@@ -235,9 +235,11 @@ CREATE TABLE resource_environments (
     workspace_id UUID NOT NULL,
     spec JSONB NOT NULL,
     spec_version INT NOT NULL,
-    -- increases whenever the settings except spec.run change, which their forms check
+    -- increases whenever spec changes, which the region and job settings forms check
     revision BIGINT NOT NULL DEFAULT 1,
-    -- increases whenever spec.run, what the resource runs, changes
+    -- what a service or job runs: RunSettings, its image, variables as written, command and args
+    run JSONB NOT NULL DEFAULT '{}',
+    -- increases whenever run changes
     run_revision BIGINT NOT NULL DEFAULT 1,
     restart_policy TEXT,
     max_restarts INT,

@@ -165,10 +165,10 @@ func (q *Queries) GetEnvironmentTarget(ctx context.Context, arg GetEnvironmentTa
 }
 
 const getResourceStoredEnv = `-- name: GetResourceStoredEnv :many
-SELECT (spec -> 'run' -> 'env')::jsonb AS env
+SELECT (run -> 'env')::jsonb AS env
 FROM resource_environments
 WHERE resource_id = $1 AND environment_id = $2
-  AND spec -> 'run' -> 'env' IS NOT NULL
+  AND run ? 'env'
 `
 
 type GetResourceStoredEnvParams struct {
@@ -310,12 +310,12 @@ func (q *Queries) ListEnvironmentSecretCiphertexts(ctx context.Context, environm
 }
 
 const listEnvironmentStoredEnvs = `-- name: ListEnvironmentStoredEnvs :many
-SELECT (re.spec -> 'run' -> 'env')::jsonb AS env
+SELECT (re.run -> 'env')::jsonb AS env
 FROM resource_environments re
 JOIN resources r ON r.id = re.resource_id
 WHERE re.environment_id = $1
   AND r.type IN ('service', 'job')
-  AND re.spec -> 'run' -> 'env' IS NOT NULL
+  AND re.run ? 'env'
 `
 
 // The variables stored as written for each service and job with settings in the environment.
