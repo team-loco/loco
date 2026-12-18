@@ -115,3 +115,16 @@ test("the phone sidebar closes after navigation", async () => {
 	await expect.poll(() => router.state.location.pathname).toBe(`${base}/resources`);
 	await expect.element(sheet).not.toBeInTheDocument();
 });
+
+test("a resource named like a page leaves that page's link inactive", async () => {
+	for (const [slug, name] of [
+		["secrets", "Secrets"],
+		["webhooks", "Webhooks"],
+		["team", "Team"],
+	] as const) {
+		await renderShell(`${base}/resource/${slug}?env=production`);
+		const link = sidebar().getByRole("link", { name, exact: true });
+		await expect.element(link).toBeVisible();
+		await expect.element(link).not.toHaveAttribute("aria-current");
+	}
+});
