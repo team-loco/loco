@@ -16,6 +16,7 @@ import { Input } from "@/components/design/Input";
 import { SearchSelect } from "@/components/design/SearchSelect";
 import { Textarea } from "@/components/design/Textarea";
 import { invalidateResourceSettings } from "@/hooks/workspace-resources";
+import { standardEnvironments } from "@/lib/previews";
 import { charCount, clampChars } from "@/lib/characters";
 import { toastConnectError } from "@/lib/error-handler";
 import { derivedSlugError, nameError } from "@/lib/slug";
@@ -191,7 +192,7 @@ function EnvironmentForm({
 							<SearchSelect
 								options={[
 									{ value: EMPTY_SOURCE, label: "Nothing, start empty" },
-									...environments.map((e) => ({ value: e.id, label: e.name })),
+									...standardEnvironments(environments).map((e) => ({ value: e.id, label: e.name })),
 								]}
 								value={source}
 								placeholder="Nothing, start empty"

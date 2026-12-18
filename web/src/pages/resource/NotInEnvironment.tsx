@@ -1,5 +1,6 @@
 import { useMutation, useTransport } from "@connectrpc/connect-query";
 import { addResource } from "@gen/loco/environment/v1/environment-EnvironmentService_connectquery";
+import { EnvironmentKind } from "@gen/loco/environment/v1/environment_pb";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,6 +17,7 @@ import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { invalidateResourceSettings } from "@/hooks/workspace-resources";
+import { standardEnvironments } from "@/lib/previews";
 import { toastConnectError } from "@/lib/error-handler";
 import { toast } from "@/lib/toast";
 
@@ -48,7 +50,11 @@ export function NotInEnvironment({
 		);
 
 	const target = environments.find((env) => env.id === environmentId);
-	const sources = environments.filter((env) => resource.environments.some((c) => c.environmentId === env.id));
+	// Previews take their settings from their base environment; they are never copied from or into.
+	const targetIsPreview = target?.kind === EnvironmentKind.PREVIEW;
+	const sources = targetIsPreview
+		? []
+		: standardEnvironments(environments).filter((env) => resource.environments.some((c) => c.environmentId === env.id));
 	const sourceId = picked ?? sources[0]?.id;
 	const targetName = target?.name ?? "this environment";
 	const inWorkspace = activeOrgId !== null && activeWorkspaceId !== null;
@@ -94,7 +100,12 @@ export function NotInEnvironment({
 	return (
 		<Section>
 			<EmptyState title={withCode`Not in ${targetName} yet`} action={action}>
-				{sources.length === 0 ? (
+				{targetIsPreview ? (
+					<>
+						A preview takes its settings from its base environment. Deploy <InlineCode>{resource.name}</InlineCode>{" "}
+						there to run it in this preview.
+					</>
+				) : sources.length === 0 ? (
 					<>
 						<InlineCode>{resource.name}</InlineCode> has settings in no environment. Deploy it with{" "}
 						<InlineCode>loco deploy</InlineCode>.

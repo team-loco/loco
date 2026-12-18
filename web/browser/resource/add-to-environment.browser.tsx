@@ -2,7 +2,7 @@ import { clone, create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { EntityType, Scope } from "@gen/loco/token/v1/token_pb";
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
-import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
+import { EnvironmentKind, EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import {
 	JobSpecSchema,
 	RegionAvailability,
@@ -17,7 +17,8 @@ import { renderResource, settingsFixture, WEST } from "../settings/settings-fixt
 
 const PRODUCTION = { id: "env-1", workspaceId: "ws-1", slug: "production", name: "Production" };
 const STAGING = { id: "env-2", workspaceId: "ws-1", slug: "staging", name: "Staging" };
-const PREVIEW = { id: "env-3", workspaceId: "ws-1", slug: "preview", name: "Preview" };
+const PREVIEW = { id: "env-3", workspaceId: "ws-1", slug: "qa", name: "Preview" };
+const PULL_REQUEST = { id: "env-4", workspaceId: "ws-1", slug: "pr-7", name: "pr-7", kind: EnvironmentKind.PREVIEW };
 const OVERVIEW = "/org/org-1/wks/ws-1/resource/res-1?env=production";
 
 /** A service with settings only in the given environments, none in production, and no deployment. */
@@ -171,4 +172,27 @@ test("a job's settings tab shows the state where the job is not in the environme
 	await add().click();
 	await expect.element(notIn()).not.toBeInTheDocument();
 	await expect.element(page.getByRole("region", { name: "Regions", exact: false }).first()).toBeVisible();
+});
+
+test("a preview environment is never a source of the copy", async () => {
+	const fixture = notInProduction([STAGING.id, PULL_REQUEST.id]);
+	await renderResource(fixture, { route: OVERVIEW, environments: [PRODUCTION, STAGING, PULL_REQUEST] });
+	await expect.element(page.getByText("copied from Staging", { exact: false })).toBeVisible();
+	await expect.element(page.getByText("Copy settings from", { exact: true })).not.toBeInTheDocument();
+	await add().click();
+	await expect.poll(() => fixture.api.requests(EnvironmentService, "addResource")).toHaveLength(1);
+	expect(fixture.api.requests(EnvironmentService, "addResource")[0]?.sourceEnvironmentId).toBe(STAGING.id);
+});
+
+test("a preview environment's page offers no add", async () => {
+	const fixture = notInProduction([STAGING.id]);
+	await renderResource(fixture, {
+		route: "/org/org-1/wks/ws-1/resource/res-1?env=pr-7",
+		environments: [PRODUCTION, STAGING, PULL_REQUEST],
+	});
+	await expect.element(page.getByText("Not in pr-7 yet", { exact: true })).toBeVisible();
+	await expect
+		.element(page.getByText("A preview takes its settings from its base environment", { exact: false }))
+		.toBeVisible();
+	await expect.element(page.getByRole("button", { name: /^Add to/ })).not.toBeInTheDocument();
 });
