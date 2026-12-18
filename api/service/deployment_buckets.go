@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/team-loco/loco/api/authz/actions"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 )
@@ -37,8 +38,13 @@ func (s *DeploymentServer) QueryDeploymentBuckets(
 		return nil, connect.NewError(connect.CodeInvalidArgument, "invalid end_time").WithCause(err)
 	}
 	readable := s.authz.ReadableEntities(p.Scopes)
+	workspaceID := uuid.MustParse(req.GetWorkspaceId())
+	systemRead, err := systemReach(ctx, s.authz, p, actions.New(actions.ListResources, workspaceID))
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.queries.QueryDeploymentBuckets(ctx, genDb.QueryDeploymentBucketsParams{
-		WorkspaceID:       uuid.MustParse(req.GetWorkspaceId()),
+		WorkspaceID:       workspaceID,
 		EnvironmentID:     uuid.MustParse(req.GetEnvironmentId()),
 		FilterResourceIds: resourceIDs,
 		Since:             req.GetStartTime().AsTime(),
@@ -46,7 +52,7 @@ func (s *DeploymentServer) QueryDeploymentBuckets(
 		BucketCount:       req.GetBucketCount(),
 		GroupByResource:   req.GetGroupByResource(),
 		MaxDeployments:    req.GetMaxDeployments(),
-		SystemRead:        readable.System,
+		SystemRead:        systemRead,
 		OrganizationIds:   readable.Organizations,
 		WorkspaceIds:      readable.Workspaces,
 		ResourceIds:       readable.Resources,

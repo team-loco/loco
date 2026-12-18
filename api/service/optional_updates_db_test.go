@@ -23,11 +23,11 @@ const (
 
 func optionalSettingsContext(t *testing.T) context.Context {
 	t.Helper()
-	return reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: []genDb.EntityScope{
+	return elevate(reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: []genDb.EntityScope{
 		{EntityType: genDb.EntityTypeSystem, Scope: genDb.ScopeAdmin},
 		{EntityType: genDb.EntityTypeSystem, Scope: genDb.ScopeWrite},
 		{EntityType: genDb.EntityTypeSystem, Scope: genDb.ScopeRead},
-	}})
+	}}))
 }
 
 func optionalAuditCount(t *testing.T, f *deployFixture) int {

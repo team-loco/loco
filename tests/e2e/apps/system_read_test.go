@@ -150,22 +150,47 @@ func TestGrantedSystemAdminRenamesAnOrganizationItDoesNotBelongTo(t *testing.T) 
 		t.Fatal(err)
 	}
 	admin := signInLifecycleUser(t, "system-admin-grantee@test.local")
-	if _, err := p.Admin.SystemRole.GrantSystemRole(t.Context(), &adminv1.GrantSystemRoleRequest{
+	if _, err = p.Admin.SystemRole.GrantSystemRole(t.Context(), &adminv1.GrantSystemRoleRequest{
 		UserId: admin.id, Role: adminv1.SystemRole_SYSTEM_ROLE_ADMIN,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if _, err := p.Admin.SystemRole.RevokeSystemRole(context.Background(), &adminv1.RevokeSystemRoleRequest{
+		if _, revokeErr := p.Admin.SystemRole.RevokeSystemRole(context.Background(), &adminv1.RevokeSystemRoleRequest{
 			UserId: admin.id,
-		}); err != nil {
-			t.Errorf("revoke system admin: %v", err)
+		}); revokeErr != nil {
+			t.Errorf("revoke system admin: %v", revokeErr)
 		}
 	})
 
-	if _, err := admin.session.Org.UpdateOrg(t.Context(),
-		&orgv1.UpdateOrgRequest{OrgId: org.GetOrgId(), Name: new("e2e-system-admin-renamed")}); err != nil {
-		t.Fatalf("UpdateOrg as a system admin who is not a member: %v", err)
+	rename := func(name string) error {
+		_, renameErr := admin.session.Org.UpdateOrg(
+			t.Context(),
+			&orgv1.UpdateOrgRequest{OrgId: org.GetOrgId(), Name: new(name)},
+		)
+		return renameErr
+	}
+	if err = rename("e2e-system-admin-unelevated"); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("UpdateOrg as an unelevated system admin: %v, want permission_denied", err)
+	}
+	if _, err = admin.session.SystemRole.StartSystemElevation(t.Context(), &adminv1.StartSystemElevationRequest{
+		Reason: "e2e rename",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"e2e-system-admin-renamed", "e2e-system-admin-renamed-again"} {
+		if err = rename(name); err != nil {
+			t.Fatalf("UpdateOrg as an elevated system admin who is not a member: %v", err)
+		}
+	}
+	accesses, err := owner.session.Audit.ListAudit(t.Context(), &auditv1.ListAuditRequest{
+		OrgId: org.GetOrgId(), Actions: []string{"org.operator_accessed"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if records := accesses.GetRecords(); len(records) != 1 || records[0].GetPrincipal().GetId() != admin.id {
+		t.Fatalf("operator accesses in the owner's audit log = %v, want one by %s", records, admin.id)
 	}
 }
 

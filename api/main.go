@@ -32,6 +32,7 @@ import (
 	"github.com/rs/cors"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/metric/noop"
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	"github.com/team-loco/loco/api/alerts"
@@ -213,6 +214,11 @@ func run() (err error) {
 		return err
 	}
 	defer pool.Close()
+	reachPool, err := db.NewPool(context.Background(), reachPoolConfig(ac.Database), noop.NewMeterProvider())
+	if err != nil {
+		return err
+	}
+	defer reachPool.Close()
 	sessionPool, err := db.NewSessionPool(context.Background(), ac.DatabaseListenConfig)
 	if err != nil {
 		return err
@@ -244,6 +250,7 @@ func run() (err error) {
 	if err != nil {
 		return err
 	}
+	d.reaches = reachPool
 	// stopJobs ends running jobs within the soft stop timeout; the signal context would cancel them.
 	if err = d.jobs.Start(context.WithoutCancel(ctx)); err != nil {
 		return fmt.Errorf("start job queue: %w", err)
@@ -296,8 +303,19 @@ func run() (err error) {
 	return errors.Join(shutdownErr, <-served)
 }
 
+// reachPoolConns bounds the connections that record elevation reaches.
+const reachPoolConns = 2
+
+// reachPoolConfig connects straight to PostgreSQL, past any transaction pooler, so recording a
+// reach never waits for a connection a request holds while it waits for the reach.
+func reachPoolConfig(database db.Config) db.Config {
+	return db.Config{URL: database.URL, MaxConns: reachPoolConns, StatementTimeout: database.StatementTimeout}
+}
+
 type deps struct {
-	pool               *pgxpool.Pool
+	pool *pgxpool.Pool
+	// reaches records elevation reaches on connections no request holds.
+	reaches            *pgxpool.Pool
 	jobs               *river.Client[pgx.Tx]
 	machine            *tvm.VendingMachine
 	queries            *genDb.Queries
@@ -681,7 +699,9 @@ func newRPCServers(
 		errorInterceptor,
 		interceptor.NewContextInterceptor(ac.TrustedProxyHops).Interceptor(),
 		interceptor.NewAuthInterceptor(d.machine, d.verifier, d.resolver, d.authorizer, ac.StreamAuth).
-			WebCookies(auth.NewWebCookies(ac.WebURL, ac.CORSAllowedOrigins)).Interceptor(),
+			WebCookies(auth.NewWebCookies(ac.WebURL, ac.CORSAllowedOrigins)).
+			Elevations(d.pool, d.reaches).
+			Interceptor(),
 		interceptor.NewDeniedInterceptor(d.pool),
 		streamLimiter.Interceptor(),
 		validate.NewServerInterceptor(),

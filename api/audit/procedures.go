@@ -56,8 +56,10 @@ func deniedActionName(procedure string) (string, bool) {
 // declared maps each state-changing RPC to the audit actions it records. Read-only RPCs and those
 // in notAudited are not listed.
 var declared = map[string][]string{
-	adminv1connect.SystemRoleServiceGrantSystemRoleProcedure:  {SystemRoleGranted},
-	adminv1connect.SystemRoleServiceRevokeSystemRoleProcedure: {SystemRoleRevoked},
+	adminv1connect.SystemRoleServiceGrantSystemRoleProcedure:      {SystemRoleGranted},
+	adminv1connect.SystemRoleServiceRevokeSystemRoleProcedure:     {SystemRoleRevoked},
+	adminv1connect.SystemRoleServiceStartSystemElevationProcedure: {SystemElevationStarted},
+	adminv1connect.SystemRoleServiceEndSystemElevationProcedure:   {SystemElevationEnded},
 
 	authv1connect.AuthServiceApproveCLILoginProcedure:    {CLILoginApproved},
 	authv1connect.AuthServiceApproveDeviceLoginProcedure: {CLILoginApproved},

@@ -13,6 +13,7 @@ var notInDashboard = []string{
 	"user.created", "user.updated", "user.deleted", "user.suspended", "user.reinstated",
 	"session.revoked", "user_sessions.revoked",
 	"system_role.claimed", "system_role.granted", "system_role.revoked",
+	"system_elevation.started", "system_elevation.ended",
 	"cli_login.approved", "cli_login.completed",
 	"cluster.registered", "cluster.created", "cluster.join_token_issued", "cluster.paused", "cluster.resumed",
 	"cluster.removed", "cluster.restored",
