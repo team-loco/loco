@@ -111,7 +111,9 @@ func (s *ResourceServer) updateRegions(
 	if desired.Regions, err = s.desiredRegions(targets); err != nil {
 		return nil, err
 	}
-	if checkErr := s.checkRegions(ctx, qtx, res.Slug, desired, targets, defaults.TargetPlatform); checkErr != nil {
+	if checkErr := s.checkRegions(
+		ctx, qtx, res.Slug, previewSlugOf(env), desired, targets, defaults.TargetPlatform,
+	); checkErr != nil {
 		return nil, checkErr
 	}
 	storedSpec, err := converter.DeserializeResourceSpec(config.Spec, res.Type)
@@ -198,7 +200,7 @@ func newRegionApplier(
 func (s *ResourceServer) checkRegions(
 	ctx context.Context,
 	qtx *genDb.Queries,
-	service string,
+	service, preview string,
 	desired configplan.State,
 	targets map[string]*resourcev1.RegionTarget,
 	platform workloadplatform.Platform,
@@ -207,7 +209,7 @@ func (s *ResourceServer) checkRegions(
 	if err != nil {
 		return err
 	}
-	errs := configplan.ValidateState(service, desired, regionClusters(clusters))
+	errs := configplan.ValidateState(service, desired, regionClusters(clusters), preview)
 	for _, region := range slices.Sorted(maps.Keys(targets)) {
 		if targets[region].GetEnabled() {
 			continue

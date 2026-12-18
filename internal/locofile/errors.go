@@ -40,6 +40,11 @@ var (
 	ErrBucketFolder        = errors.New(
 		"must be a folder such as tmp/ or exports/2026/: names ending in /, without a leading /",
 	)
-	ErrBucketExpiryDays     = fmt.Errorf("must be between 1 and %d days", MaxBucketExpiryDays)
-	ErrBucketFolderRepeated = errors.New("another rule covers the same folder")
+	ErrBucketExpiryDays      = fmt.Errorf("must be between 1 and %d days", MaxBucketExpiryDays)
+	ErrBucketFolderRepeated  = errors.New("another rule covers the same folder")
+	ErrPreviewBaseRequired   = errors.New("base is required: the environment every preview copies")
+	ErrPreviewBase           = errors.New("must name a standard environment, not preview")
+	ErrPreviewTTL            = fmt.Errorf("must be between 1 and %d hours", MaxPreviewTTL)
+	ErrPreviewSecret         = errors.New("must be a secret name, listed once")
+	ErrPreviewSecretReserved = errors.New("names a bucket's key, which no preview copies")
 )

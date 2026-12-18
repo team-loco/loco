@@ -20,6 +20,7 @@ INSERT INTO org_limit_overrides (
     expired_token_retention_days,
     job_run_history,
     bucket_storage_gib,
+    previews_per_workspace,
     reason,
     updated_by
 )
@@ -41,6 +42,7 @@ VALUES (
     sqlc.narg('expired_token_retention_days'),
     sqlc.narg('job_run_history'),
     sqlc.narg('bucket_storage_gib'),
+    sqlc.narg('previews_per_workspace'),
     sqlc.arg('reason'),
     sqlc.narg('updated_by')
 )
@@ -61,6 +63,7 @@ ON CONFLICT (org_id) DO UPDATE SET
     expired_token_retention_days = EXCLUDED.expired_token_retention_days,
     job_run_history = EXCLUDED.job_run_history,
     bucket_storage_gib = EXCLUDED.bucket_storage_gib,
+    previews_per_workspace = EXCLUDED.previews_per_workspace,
     reason = EXCLUDED.reason,
     updated_by = EXCLUDED.updated_by,
     updated_at = NOW()

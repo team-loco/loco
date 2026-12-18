@@ -19,6 +19,7 @@ import (
 	"github.com/team-loco/loco/cmd/internal/sourcebuild"
 	"github.com/team-loco/loco/cmd/internal/sourcepack"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
+	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
 	"github.com/team-loco/loco/internal/locofile"
 )
@@ -165,7 +166,7 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 		filePath = "current directory"
 		names = nil
 	}
-	environment := t.Environment.GetSlug()
+	environment := cmdutil.OverrideKey(t.Environment)
 	file, data, err = deployBuilders(dir, file, data, environment, local)
 	if err != nil {
 		return err
@@ -244,7 +245,7 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 	if writeErr := writeApplied(os.Stdout, applied); writeErr != nil {
 		return writeErr
 	}
-	if reachErr := writeReachability(os.Stdout, resolved); reachErr != nil || !wait {
+	if reachErr := writeReachability(os.Stdout, resolved, t.Environment); reachErr != nil || !wait {
 		return reachErr
 	}
 	return waitRunning(ctx, t, os.Stdout, applied.GetDeployments())
@@ -450,7 +451,7 @@ func buildServices(
 	return builds, nil
 }
 
-func writeReachability(w io.Writer, resolved resolvedFile) error {
+func writeReachability(w io.Writer, resolved resolvedFile, env *environmentv1.Environment) error {
 	services := resolved.services
 	var b strings.Builder
 	for _, name := range slices.Sorted(maps.Keys(resolved.jobs)) {
@@ -467,7 +468,12 @@ func writeReachability(w io.Writer, resolved resolvedFile) error {
 	}
 	for _, name := range slices.Sorted(maps.Keys(services)) {
 		if domains := services[name].Domains; len(domains) > 0 {
-			fmt.Fprintf(&b, "%s: https://%s\n", name, domains[0])
+			domain := domains[0]
+			// The API serves a preview's domains at the preview's own hostnames.
+			if env.GetKind() == environmentv1.EnvironmentKind_ENVIRONMENT_KIND_PREVIEW {
+				domain = locofile.PreviewDomain(domain, env.GetSlug())
+			}
+			fmt.Fprintf(&b, "%s: https://%s\n", name, domain)
 			continue
 		}
 		if services[name].Port == nil {

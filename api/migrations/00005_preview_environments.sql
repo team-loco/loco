@@ -10,7 +10,8 @@ CREATE TABLE preview_environments (
     workspace_id UUID NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
     -- the standard environment the preview copies; deleting it tears its previews down
     base_environment_id UUID NOT NULL REFERENCES environments (id),
-    -- owner/name of the GitHub repository and the branch the preview builds
+    -- owner/name of the GitHub repository a pull request preview builds, empty for one made from the
+    -- CLI; git_ref is the branch or tag it deploys
     repository TEXT NOT NULL,
     git_ref TEXT NOT NULL,
     -- the pull request the preview belongs to; NULL for a preview created from a branch

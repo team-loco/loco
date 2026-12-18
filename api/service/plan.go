@@ -175,14 +175,15 @@ func (s *PlanServer) loadPlan(
 	}
 
 	_, mergeSpan := tracing.Start(ctx, planMergeSpan)
-	services, err := locofile.Resolve(file, env.Slug)
+	key := overrideKey(env)
+	services, err := locofile.Resolve(file, key)
 	var jobs map[string]locofile.Job
 	if err == nil {
-		jobs, err = locofile.ResolveJobs(file, env.Slug)
+		jobs, err = locofile.ResolveJobs(file, key)
 	}
 	var buckets map[string]locofile.Bucket
 	if err == nil {
-		buckets, err = locofile.ResolveBuckets(file, env.Slug)
+		buckets, err = locofile.ResolveBuckets(file, key)
 	}
 	mergeSpan.End()
 	if err != nil {
@@ -212,11 +213,17 @@ func (s *PlanServer) loadPlan(
 		return nil, err
 	}
 
-	environmentNames := make([]string, 0, len(environments))
+	environmentNames := []string{locofile.PreviewEnvironment}
 	for _, environment := range environments {
 		environmentNames = append(environmentNames, environment.Slug)
 	}
 	targets := regionClusters(clusters)
+	var domainErrs []configplan.Error
+	if isPreview(env) {
+		if domainErrs, err = s.previewDomains(ctx, env, services); err != nil {
+			return nil, err
+		}
+	}
 
 	sources, err := s.resolveSources(ctx, env.WorkspaceID, services, jobs)
 	if err != nil {
@@ -235,7 +242,7 @@ func (s *PlanServer) loadPlan(
 		Services:         services,
 		Jobs:             jobs,
 		Buckets:          buckets,
-		Disabled:         disabledKinds(file, env.Slug),
+		Disabled:         disabledKinds(file, key),
 		FileEnvironments: locofile.EnvironmentNames(file),
 		Environments:     environmentNames,
 		Clusters:         targets,
@@ -247,11 +254,13 @@ func (s *PlanServer) loadPlan(
 		Images:           images,
 		Sources:          sources,
 		Now:              time.Now(),
+		Preview:          previewSlugOf(env),
 	})
 	tracespan.End(computeSpan, err)
 	if err != nil {
 		return nil, fmt.Errorf("compute plan: %w", err)
 	}
+	plan.Errors = append(plan.Errors, domainErrs...)
 	plan.Errors = append(plan.Errors, nameErrors(plan.Operations, live.resources)...)
 	if len(plan.Errors) == 0 {
 		roomErrs, roomErr := roomErrors(
@@ -281,6 +290,63 @@ func (s *PlanServer) loadPlan(
 		sources:    sources,
 		plan:       plan,
 	}, nil
+}
+
+// overrideKey is the key of the file's environment overrides env resolves: its slug, or
+// locofile.PreviewEnvironment for every preview environment.
+func overrideKey(env genDb.Environment) string {
+	if isPreview(env) {
+		return locofile.PreviewEnvironment
+	}
+	return env.Slug
+}
+
+// errDomainNotInBase refuses a preview's domain that its base environment does not hold, so a
+// preview only takes hostnames derived from its workspace's own.
+var errDomainNotInBase = errors.New("a preview takes only the domains its base environment holds")
+
+// previewDomains moves each service's domains to the preview's hostname of the same label:
+// storefront.example.com becomes storefront-pr-12.example.com in the preview pr-12. It drops
+// and reports each domain the preview's base environment does not hold.
+func (s *PlanServer) previewDomains(
+	ctx context.Context,
+	env genDb.Environment,
+	services map[string]locofile.Service,
+) ([]configplan.Error, error) {
+	preview, err := s.queries.GetPreview(ctx, env.ID)
+	if err != nil {
+		return nil, fmt.Errorf("get preview: %w", err)
+	}
+	var wanted []string
+	for _, service := range services {
+		wanted = append(wanted, service.Domains...)
+	}
+	if len(wanted) == 0 {
+		return nil, nil
+	}
+	held, err := s.queries.ListEnvironmentDomainNames(ctx, genDb.ListEnvironmentDomainNamesParams{
+		EnvironmentID: preview.BaseEnvironmentID, Domains: wanted,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list the base environment's domains: %w", err)
+	}
+	var errs []configplan.Error
+	for _, name := range slices.Sorted(maps.Keys(services)) {
+		service := services[name]
+		domains := make([]string, 0, len(service.Domains))
+		for _, domain := range service.Domains {
+			if !slices.Contains(held, domain) {
+				errs = append(errs, configplan.Error{
+					Service: name, Path: "domains", Err: fmt.Errorf("%w: %s", errDomainNotInBase, domain),
+				})
+				continue
+			}
+			domains = append(domains, locofile.PreviewDomain(domain, env.Slug))
+		}
+		service.Domains = domains
+		services[name] = service
+	}
+	return errs, nil
 }
 
 // nameErrors reports each service the plan creates whose key is not a valid slug, or whose key,

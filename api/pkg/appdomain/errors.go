@@ -25,7 +25,11 @@ var (
 	)
 	ErrPreviewLabel = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
-		"labels ending in -pr- and a number are reserved for preview environments",
+		"labels ending in -pr- and a number, or -ref- and 6 hex digits, are reserved for preview environments",
+	)
+	ErrNotPreviewLabel = rpcerr.NewCoded(
+		connect.CodeInvalidArgument,
+		"a preview environment's domain takes a label followed by a hyphen and the preview's slug",
 	)
 	ErrInvalidLabel = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,

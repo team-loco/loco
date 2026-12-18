@@ -160,7 +160,7 @@ func TestOrgLimitOverrideRaisesAndLowersACap(t *testing.T) {
 	}
 
 	f.setLimit(t, limits.EnvironmentsPerWorkspace, environmentsInSeeded)
-	wantCode(t, create("preview"), connect.CodeResourceExhausted)
+	wantCode(t, create("review"), connect.CodeResourceExhausted)
 	count, err := f.queries.CountWorkspaceEnvironments(t.Context(), f.workspaceID(t))
 	if err != nil || count != environmentsInSeeded+1 {
 		t.Fatalf("environments = %d (%v): lowering the limit must delete nothing", count, err)
@@ -170,7 +170,7 @@ func TestOrgLimitOverrideRaisesAndLowersACap(t *testing.T) {
 	if len(cleared.GetOverridden()) != 0 {
 		t.Fatalf("overridden = %v after clearing, want none", cleared.GetOverridden())
 	}
-	if err = create("preview"); err != nil {
+	if err = create("review"); err != nil {
 		t.Fatalf("create under the install default: %v", err)
 	}
 }

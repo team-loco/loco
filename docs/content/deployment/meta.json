@@ -3,7 +3,8 @@
   "pages": [
     "modes",
     "loco-yaml",
-    "environments"
+    "environments",
+    "previews"
   ],
   "defaultOpen": true
 }

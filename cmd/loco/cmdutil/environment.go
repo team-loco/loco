@@ -11,11 +11,21 @@ import (
 	"github.com/team-loco/loco/cmd/internal/ui"
 	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 	"github.com/team-loco/loco/gen/go/loco/environment/v1/environmentv1connect"
+	"github.com/team-loco/loco/internal/locofile"
 )
 
 const envVarEnvironment = "LOCO_ENV"
 
 var errNoEnvironments = errors.New("the workspace has no environments; create one with loco environment create")
+
+// OverrideKey is the key of loco.yaml's environment overrides env resolves: its slug, or
+// preview for every preview environment.
+func OverrideKey(env *environmentv1.Environment) string {
+	if env.GetKind() == environmentv1.EnvironmentKind_ENVIRONMENT_KIND_PREVIEW {
+		return locofile.PreviewEnvironment
+	}
+	return env.GetSlug()
+}
 
 // EnvironmentChosen reports whether --env or LOCO_ENV names an environment.
 func EnvironmentChosen(cmd *cobra.Command) bool {
@@ -39,7 +49,8 @@ func ResolveEnvironment(
 		name = os.Getenv(envVarEnvironment)
 	}
 
-	req := &environmentv1.ListEnvironmentsRequest{WorkspaceId: workspaceID}
+	// Only a name can pick a preview; the only-environment rule and the picker leave them out.
+	req := &environmentv1.ListEnvironmentsRequest{WorkspaceId: workspaceID, IncludePreviews: name != ""}
 
 	resp, err := client.ListEnvironments(ctx, req)
 	if err != nil {

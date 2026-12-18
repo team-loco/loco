@@ -66,6 +66,7 @@ type Querier interface {
 	CountWebhookDeliveries(ctx context.Context, arg CountWebhookDeliveriesParams) (CountWebhookDeliveriesRow, error)
 	CountWorkspaceContents(ctx context.Context, workspaceIds []uuid.UUID) ([]CountWorkspaceContentsRow, error)
 	CountWorkspaceEnvironments(ctx context.Context, workspaceID uuid.UUID) (int64, error)
+	CountWorkspacePreviews(ctx context.Context, workspaceID uuid.UUID) (int64, error)
 	CountWorkspaceResources(ctx context.Context, workspaceID uuid.UUID) (int64, error)
 	CountWorkspaceWebhooks(ctx context.Context, workspaceID uuid.UUID) (int64, error)
 	CountWorkspacesForUser(ctx context.Context, arg CountWorkspacesForUserParams) (int64, error)
@@ -92,6 +93,7 @@ type Querier interface {
 	CreateOrg(ctx context.Context, arg CreateOrgParams) (Organization, error)
 	// Organization queries
 	CreateOrganization(ctx context.Context, arg CreateOrganizationParams) (CreateOrganizationRow, error)
+	CreatePreviewEnvironment(ctx context.Context, arg CreatePreviewEnvironmentParams) (Environment, error)
 	CreatePullRegistryCredential(ctx context.Context, arg CreatePullRegistryCredentialParams) (int64, error)
 	// Resource queries
 	CreateResource(ctx context.Context, arg CreateResourceParams) (uuid.UUID, error)
@@ -135,6 +137,8 @@ type Querier interface {
 	DeleteResourceDomain(ctx context.Context, id uuid.UUID) error
 	DeleteResourceEnvironment(ctx context.Context, arg DeleteResourceEnvironmentParams) (int64, error)
 	DeleteSecrets(ctx context.Context, arg DeleteSecretsParams) ([]string, error)
+	// Deletes the environment's own secrets whose names are not in keep; bucket keys stay.
+	DeleteSecretsExcept(ctx context.Context, arg DeleteSecretsExceptParams) ([]string, error)
 	DeleteSessionForUser(ctx context.Context, arg DeleteSessionForUserParams) error
 	DeleteSessionToken(ctx context.Context, id uuid.UUID) error
 	DeleteSessionTokenByAccessHash(ctx context.Context, accessTokenHash string) error
@@ -152,6 +156,7 @@ type Querier interface {
 	// Locks each build's resource before the build, in resource id order.
 	ExpireAwaitingUploadBuilds(ctx context.Context, arg ExpireAwaitingUploadBuildsParams) ([]ExpireAwaitingUploadBuildsRow, error)
 	ExtendInvitation(ctx context.Context, arg ExtendInvitationParams) (Invitation, error)
+	ExtendPreview(ctx context.Context, arg ExtendPreviewParams) (PreviewEnvironment, error)
 	FailAwaitingBuild(ctx context.Context, arg FailAwaitingBuildParams) (uuid.UUID, error)
 	// Locks each build's resource before the build, in resource id order.
 	FailClusterBuilds(ctx context.Context, arg FailClusterBuildsParams) ([]FailClusterBuildsRow, error)
@@ -196,6 +201,7 @@ type Querier interface {
 	GetEnrolledCluster(ctx context.Context, id uuid.UUID) (GetEnrolledClusterRow, error)
 	GetEnrolledClusterByKey(ctx context.Context, clusterKey *uuid.UUID) (GetEnrolledClusterByKeyRow, error)
 	GetEnvironmentByID(ctx context.Context, id uuid.UUID) (Environment, error)
+	GetEnvironmentBySlug(ctx context.Context, arg GetEnvironmentBySlugParams) (Environment, error)
 	GetEnvironmentKey(ctx context.Context, environmentID uuid.UUID) (EnvironmentKey, error)
 	// One resource of the workspace with what references to it read in the environment, as
 	// ListEnvironmentTargets reads each one.
@@ -268,6 +274,7 @@ type Querier interface {
 	// has deleted or would delete; at a tie it skips, since pruning may have kept another region's run. A still_running time names the run whose Job was still going, when that
 	// run is saved. Returns, per reason, the first and last new time and how many there are.
 	InsertMissedJobRuns(ctx context.Context, arg InsertMissedJobRunsParams) ([]InsertMissedJobRunsRow, error)
+	InsertPreview(ctx context.Context, arg InsertPreviewParams) (PreviewEnvironment, error)
 	IsBuildDigestLive(ctx context.Context, arg IsBuildDigestLiveParams) (IsBuildDigestLiveRow, error)
 	IsLiveRegion(ctx context.Context, region string) (bool, error)
 	IsOrgMember(ctx context.Context, arg IsOrgMemberParams) (bool, error)
@@ -339,6 +346,8 @@ type Querier interface {
 	// The buckets among resource_ids in one environment of the workspace, or in every one without it.
 	ListEnvironmentBuckets(ctx context.Context, arg ListEnvironmentBucketsParams) ([]ListEnvironmentBucketsRow, error)
 	ListEnvironmentDeployments(ctx context.Context, arg ListEnvironmentDeploymentsParams) ([]ListEnvironmentDeploymentsRow, error)
+	// The domains among the given ones that the environment holds.
+	ListEnvironmentDomainNames(ctx context.Context, arg ListEnvironmentDomainNamesParams) ([]string, error)
 	ListEnvironmentGitHubSources(ctx context.Context, arg ListEnvironmentGitHubSourcesParams) ([]GithubSource, error)
 	ListEnvironmentKeys(ctx context.Context) ([]EnvironmentKey, error)
 	ListEnvironmentResourceDomains(ctx context.Context, arg ListEnvironmentResourceDomainsParams) ([]ResourceDomain, error)
@@ -420,6 +429,7 @@ type Querier interface {
 	ListWorkspaceEnvironments(ctx context.Context, arg ListWorkspaceEnvironmentsParams) ([]Environment, error)
 	ListWorkspaceMembersWithUserDetails(ctx context.Context, arg ListWorkspaceMembersWithUserDetailsParams) ([]ListWorkspaceMembersWithUserDetailsRow, error)
 	ListWorkspacePlannedResources(ctx context.Context, workspaceID uuid.UUID) ([]Resource, error)
+	ListWorkspacePreviews(ctx context.Context, workspaceID uuid.UUID) ([]ListWorkspacePreviewsRow, error)
 	ListWorkspaceResourceIDs(ctx context.Context, arg ListWorkspaceResourceIDsParams) ([]uuid.UUID, error)
 	ListWorkspaceResourceSlugs(ctx context.Context, workspaceID uuid.UUID) ([]ListWorkspaceResourceSlugsRow, error)
 	ListWorkspaceRetention(ctx context.Context, ids []uuid.UUID) ([]ListWorkspaceRetentionRow, error)
@@ -544,6 +554,7 @@ type Querier interface {
 	RecordGitHubDelivery(ctx context.Context, id uuid.UUID) (int64, error)
 	RecordRegionFinish(ctx context.Context, arg RecordRegionFinishParams) error
 	ReencryptSecrets(ctx context.Context, arg ReencryptSecretsParams) (int64, error)
+	RefreshPreview(ctx context.Context, arg RefreshPreviewParams) (PreviewEnvironment, error)
 	RegionExists(ctx context.Context, code string) (bool, error)
 	RemoveAllScopesForUserOnEntity(ctx context.Context, arg RemoveAllScopesForUserOnEntityParams) error
 	RemoveOrgMember(ctx context.Context, arg RemoveOrgMemberParams) error

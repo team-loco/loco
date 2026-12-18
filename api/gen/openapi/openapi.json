@@ -8336,6 +8336,192 @@
         }
       }
     },
+    "/loco.preview.v1.PreviewService/CreatePreview": {
+      "post": {
+        "tags": [
+          "loco.preview.v1.PreviewService"
+        ],
+        "summary": "CreatePreview",
+        "description": "CreatePreview makes the preview of a ref from a loco.yaml file's previews block, or refreshes\n the one that exists: it copies the listed secrets from the base environment again and moves\n the expiry to ttlHours from now. It deploys nothing; apply the file to the preview's\n environment to deploy it. It fails with FAILED_PRECONDITION when the file has no previews\n block or its base is not a standard environment of the workspace, and with\n RESOURCE_EXHAUSTED when the workspace already has as many previews as its limit allows.",
+        "operationId": "loco.preview.v1.PreviewService.CreatePreview",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.preview.v1.CreatePreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.preview.v1.CreatePreviewResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.preview.v1.PreviewService/ExtendPreview": {
+      "post": {
+        "tags": [
+          "loco.preview.v1.PreviewService"
+        ],
+        "summary": "ExtendPreview",
+        "description": "ExtendPreview moves a preview's expiry to hours from now, unless it is already later.",
+        "operationId": "loco.preview.v1.PreviewService.ExtendPreview",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.preview.v1.ExtendPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.preview.v1.ExtendPreviewResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.preview.v1.PreviewService/ListPreviews": {
+      "post": {
+        "tags": [
+          "loco.preview.v1.PreviewService"
+        ],
+        "summary": "ListPreviews",
+        "description": "ListPreviews lists a workspace's previews, the one expiring soonest first.",
+        "operationId": "loco.preview.v1.PreviewService.ListPreviews",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.preview.v1.ListPreviewsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.preview.v1.ListPreviewsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.registry.v1.RegistryService/IssuePullCredential": {
       "post": {
         "tags": [
@@ -17151,6 +17337,12 @@
             "title": "bucket_storage_gib",
             "format": "int32",
             "description": "bucket_storage_gib is how many gibibytes every bucket of the organization may store together,\n across its workspaces, environments and regions. Past it, every bucket's writes pause; reads\n and deletes still work."
+          },
+          "previewsPerWorkspace": {
+            "type": "integer",
+            "title": "previews_per_workspace",
+            "format": "int32",
+            "description": "previews_per_workspace is how many preview environments a workspace may have at once. They\n do not count toward environments_per_workspace."
           }
         },
         "title": "CountLimits",
@@ -23636,6 +23828,148 @@
         "additionalProperties": false,
         "description": "StartedDeployment is a deployment an apply created for a runtime change."
       },
+      "loco.preview.v1.CreatePreviewRequest": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "title": "workspace_id",
+            "format": "uuid"
+          },
+          "file": {
+            "type": "string",
+            "title": "file",
+            "format": "byte",
+            "description": "file is the loco.yaml file whose previews block configures the preview.\nbytes.max_len = 1048576\nbytes.min_len = 1\n"
+          },
+          "ref": {
+            "type": "string",
+            "title": "ref",
+            "maxLength": 255,
+            "minLength": 1,
+            "description": "ref is the branch or tag the preview deploys. The same ref always names the same preview."
+          }
+        },
+        "title": "CreatePreviewRequest",
+        "additionalProperties": false
+      },
+      "loco.preview.v1.CreatePreviewResponse": {
+        "type": "object",
+        "properties": {
+          "preview": {
+            "title": "preview",
+            "$ref": "#/components/schemas/loco.preview.v1.Preview"
+          }
+        },
+        "title": "CreatePreviewResponse",
+        "additionalProperties": false
+      },
+      "loco.preview.v1.ExtendPreviewRequest": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "hours": {
+            "type": "integer",
+            "title": "hours",
+            "maximum": 720,
+            "minimum": 1,
+            "format": "int32"
+          }
+        },
+        "title": "ExtendPreviewRequest",
+        "additionalProperties": false
+      },
+      "loco.preview.v1.ExtendPreviewResponse": {
+        "type": "object",
+        "properties": {
+          "preview": {
+            "title": "preview",
+            "$ref": "#/components/schemas/loco.preview.v1.Preview"
+          }
+        },
+        "title": "ExtendPreviewResponse",
+        "additionalProperties": false
+      },
+      "loco.preview.v1.ListPreviewsRequest": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "title": "workspace_id",
+            "format": "uuid"
+          }
+        },
+        "title": "ListPreviewsRequest",
+        "additionalProperties": false
+      },
+      "loco.preview.v1.ListPreviewsResponse": {
+        "type": "object",
+        "properties": {
+          "previews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.preview.v1.Preview"
+            },
+            "title": "previews"
+          }
+        },
+        "title": "ListPreviewsResponse",
+        "additionalProperties": false
+      },
+      "loco.preview.v1.Preview": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "slug",
+            "description": "slug is the environment's slug: pr-\u003cnumber\u003e for a pull request's preview, ref-\u003c6 hex digits\u003e\n for one made from a branch or tag. Its services' domains end in it, such as\n storefront-pr-12.example.com."
+          },
+          "baseEnvironmentId": {
+            "type": "string",
+            "title": "base_environment_id"
+          },
+          "baseSlug": {
+            "type": "string",
+            "title": "base_slug"
+          },
+          "repository": {
+            "type": "string",
+            "title": "repository",
+            "description": "repository is the owner/name of the GitHub repository a pull request's preview builds;\n empty for one made with CreatePreview."
+          },
+          "ref": {
+            "type": "string",
+            "title": "ref"
+          },
+          "pullRequest": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "title": "pull_request",
+            "format": "int32"
+          },
+          "expiresAt": {
+            "title": "expires_at",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "createdAt": {
+            "title": "created_at",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          }
+        },
+        "title": "Preview",
+        "additionalProperties": false,
+        "description": "Preview is a preview environment."
+      },
       "loco.registry.v1.IssuePullCredentialRequest": {
         "type": "object",
         "properties": {
@@ -28097,6 +28431,10 @@
     {
       "name": "loco.plan.v1.PlanService",
       "description": "PlanService diffs a loco.yaml file against an environment."
+    },
+    {
+      "name": "loco.preview.v1.PreviewService",
+      "description": "PreviewService manages preview environments: copies of a base environment, each deployed from\n one git ref and deleted when it expires. EnvironmentService.DeleteEnvironment deletes one\n sooner."
     },
     {
       "name": "loco.registry.v1.RegistryService",

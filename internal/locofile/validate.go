@@ -2,8 +2,10 @@ package locofile
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 const (
@@ -18,9 +20,14 @@ const (
 	MinDeployTimeout = 60
 	MaxDeployTimeout = 3600
 	MaxTraceSampling = 100
+	MaxPreviewTTL    = 720
 )
 
-var dnsLabelPattern = regexp.MustCompile(`^[a-z]([-a-z0-9]*[a-z0-9])?$`)
+var (
+	dnsLabelPattern = regexp.MustCompile(`^[a-z]([-a-z0-9]*[a-z0-9])?$`)
+	// secretNamePattern is the name SecretService accepts.
+	secretNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+)
 
 // validate checks the file's structure: required keys, name shapes and the merged service for
 // every environment the file names. Limits on resources belong to the API.
@@ -74,6 +81,7 @@ func validate(file *File) error {
 		}
 		errs = append(errs, validateBucket(path, file.Buckets[name])...)
 	}
+	errs = append(errs, validatePreviews(file.Previews)...)
 	if len(errs) > 0 {
 		return errors.Join(errs...)
 	}
@@ -90,6 +98,34 @@ func validate(file *File) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+func validatePreviews(previews *Previews) []error {
+	if previews == nil {
+		return nil
+	}
+	var errs []error
+	switch {
+	case previews.Base == "":
+		errs = append(errs, &FieldError{Path: keyPreviews + ".base", Err: ErrPreviewBaseRequired})
+	case !IsDNSLabel(previews.Base):
+		errs = append(errs, &FieldError{Path: keyPreviews + ".base", Err: ErrInvalidName})
+	case previews.Base == PreviewEnvironment:
+		errs = append(errs, &FieldError{Path: keyPreviews + ".base", Err: ErrPreviewBase})
+	}
+	if outOfRange(previews.TTLHours, 1, MaxPreviewTTL) {
+		errs = append(errs, &FieldError{Path: keyPreviews + ".ttlHours", Err: ErrPreviewTTL})
+	}
+	for i, name := range previews.Secrets {
+		path := fmt.Sprintf("%s.secrets[%d]", keyPreviews, i)
+		switch {
+		case !secretNamePattern.MatchString(name) || slices.Contains(previews.Secrets[:i], name):
+			errs = append(errs, &FieldError{Path: path, Err: ErrPreviewSecret})
+		case strings.HasPrefix(name, BucketSecretPrefix):
+			errs = append(errs, &FieldError{Path: path, Err: ErrPreviewSecretReserved})
+		}
+	}
+	return errs
 }
 
 func validateService(path string, service Service) []error {

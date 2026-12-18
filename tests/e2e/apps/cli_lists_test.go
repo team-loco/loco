@@ -20,10 +20,10 @@ const deploymentsCommand = "deployment"
 func TestCLIListsFollowTheEnvironment(t *testing.T) {
 	t.Parallel()
 	w := p.NewTenant(t)
-	const app, preview = "e2e-cli-lists", "preview"
+	const app, qa = "e2e-cli-lists", "qa"
 	if _, err := p.User.Environment.CreateEnvironment(
 		t.Context(),
-		&environmentv1.CreateEnvironmentRequest{WorkspaceId: w.ID, Name: preview},
+		&environmentv1.CreateEnvironmentRequest{WorkspaceId: w.ID, Name: qa},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestCLIListsFollowTheEnvironment(t *testing.T) {
 	}
 
 	environments := w.MustLoco(t, dir, "environment", "list").Stdout
-	for _, name := range []string{platform.Production, preview} {
+	for _, name := range []string{platform.Production, qa} {
 		if !strings.Contains(environments, name) {
 			t.Errorf("environment list lacks %q:\n%s", name, environments)
 		}
@@ -65,8 +65,8 @@ func TestCLIListsFollowTheEnvironment(t *testing.T) {
 	if out := in(platform.Production, "resource", "list", "--status", "healthy"); !strings.Contains(out, app) {
 		t.Errorf("resource list --status healthy lacks %s:\n%s", app, out)
 	}
-	if out := in(preview, "r", "list", "--status", "healthy"); strings.Contains(out, app) {
-		t.Errorf("resource list in %s shows %s as healthy:\n%s", preview, app, out)
+	if out := in(qa, "r", "list", "--status", "healthy"); strings.Contains(out, app) {
+		t.Errorf("resource list in %s shows %s as healthy:\n%s", qa, app, out)
 	}
 
 	var deployments deploymentv1.ListDeploymentsResponse
@@ -79,8 +79,8 @@ func TestCLIListsFollowTheEnvironment(t *testing.T) {
 		t.Fatalf("deployments list -o json=%q: %v", listJSON, err)
 	}
 	id := deployments.GetDeployments()[0].GetId()
-	if out := in(preview, deploymentsCommand, "list"); strings.Contains(out, id) {
-		t.Errorf("deployments list in %s shows the %s deployment:\n%s", preview, platform.Production, out)
+	if out := in(qa, deploymentsCommand, "list"); strings.Contains(out, id) {
+		t.Errorf("deployments list in %s shows the %s deployment:\n%s", qa, platform.Production, out)
 	}
 	if out := w.MustLoco(t, dir, deploymentsCommand, "get", id).Stdout; !strings.Contains(out, p.PublicImage) {
 		t.Errorf("deployments get lacks the image %s:\n%s", p.PublicImage, out)

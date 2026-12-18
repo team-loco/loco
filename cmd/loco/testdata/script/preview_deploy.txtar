@@ -1,0 +1,59 @@
+# loco preview deploy makes the preview of the ref, then deploys the file to it. The preview
+# resolves the file's preview override: there the worker is disabled, so naming it fails. It
+# prints the preview's hostname of each domain, and refuses a --ref the checkout is not on.
+env GIT_CONFIG_NOSYSTEM=1
+env GIT_AUTHOR_NAME=Loco
+env GIT_AUTHOR_EMAIL=loco@loco.test
+env GIT_COMMITTER_NAME=Loco
+env GIT_COMMITTER_EMAIL=loco@loco.test
+fakeapi plan plan.json
+cd app
+exec git init -q -b main
+exec git add .
+exec git commit -q -m 'Add the API'
+! exec loco preview deploy --ref feature/checkout --yes
+stderr 'Check out the ref before deploying its preview: --ref is feature/checkout, the checkout is on main'
+! fakeapi called CreatePreview
+
+exec git checkout -q -b feature/checkout
+! exec loco preview deploy worker --ref feature/checkout --yes
+stderr 'does not run the service or job in this environment'
+! fakeapi called Plan
+
+exec loco preview deploy --ref feature/checkout --yes
+stdout '^Preview ref-abc123 of feature/checkout expires '
+stdout '^Applied\. Environment revision is now 8\.$'
+stdout '^api: https://api-ref-abc123\.loco\.test$'
+fakeapi called CreatePreview
+fakeapi planned loco.yaml
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
+-- app/loco.yaml --
+version: 1
+partial: web
+previews:
+  base: production
+services:
+  api:
+    image: ghcr.io/acme/api:1
+    port: 8080
+    domains: [api.loco.test]
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
+  worker:
+    image: ghcr.io/acme/worker:1
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
+    environments:
+      preview:
+        enabled: false
+-- plan.json --
+{"revision": "7"}

@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
+	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 	githubv1 "github.com/team-loco/loco/gen/go/loco/github/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
 	"github.com/team-loco/loco/gen/go/loco/plan/v1/planv1connect"
@@ -81,7 +82,7 @@ func (s *fakePlanService) Plan(
 	); err != nil {
 		return nil, err
 	}
-	if req.GetEnvironmentId() != fakeEnvironmentID {
+	if !f.plannable(req.GetEnvironmentId()) {
 		return nil, rpcerr.New(connect.CodeNotFound, errFakeUnknownEnvironment)
 	}
 	f.mu.Lock()
@@ -105,7 +106,7 @@ func (s *fakePlanService) Apply(
 	); err != nil {
 		return nil, err
 	}
-	if req.GetEnvironmentId() != fakeEnvironmentID {
+	if !f.plannable(req.GetEnvironmentId()) {
 		return nil, rpcerr.New(connect.CodeNotFound, errFakeUnknownEnvironment)
 	}
 	f.mu.Lock()
@@ -274,4 +275,17 @@ func fakeApplyRefused(refusal *planv1.ApplyRefusal) error {
 	}
 	refused = refused.WithDetail(detail)
 	return refused
+}
+
+// plannable reports whether the fake plans and applies to the environment: the default one, or a
+// preview CreatePreview made.
+func (f *fakeAPI) plannable(environmentID string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, env := range f.platform.environments {
+		if env.GetId() == environmentID && env.GetKind() == environmentv1.EnvironmentKind_ENVIRONMENT_KIND_PREVIEW {
+			return true
+		}
+	}
+	return environmentID == fakeEnvironmentID
 }

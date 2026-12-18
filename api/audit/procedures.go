@@ -16,6 +16,7 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/ingest/v1/ingestv1connect"
 	"github.com/team-loco/loco/gen/go/loco/org/v1/orgv1connect"
 	"github.com/team-loco/loco/gen/go/loco/plan/v1/planv1connect"
+	"github.com/team-loco/loco/gen/go/loco/preview/v1/previewv1connect"
 	"github.com/team-loco/loco/gen/go/loco/registry/v1/registryv1connect"
 	"github.com/team-loco/loco/gen/go/loco/resource/v1/resourcev1connect"
 	"github.com/team-loco/loco/gen/go/loco/secret/v1/secretv1connect"
@@ -126,7 +127,13 @@ var declared = map[string][]string{
 	resourcev1connect.ResourceServiceRevealBucketKeysProcedure:   {ResourceKeysRevealed},
 	resourcev1connect.ResourceServiceDeleteBucketObjectProcedure: {BucketObjectDeleted},
 
-	secretv1connect.SecretServiceSetSecretsProcedure:                {SecretSet},
+	secretv1connect.SecretServiceSetSecretsProcedure: {SecretSet},
+	previewv1connect.PreviewServiceCreatePreviewProcedure: {
+		EnvironmentCreated,
+		EnvironmentUpdated,
+		SecretSet,
+	},
+	previewv1connect.PreviewServiceExtendPreviewProcedure:           {EnvironmentUpdated},
 	secretv1connect.SecretServiceDeleteSecretsProcedure:             {SecretDeleted},
 	adminv1connect.SecretAdminServiceRewrapEnvironmentKeysProcedure: {SecretKeyRewrapped},
 

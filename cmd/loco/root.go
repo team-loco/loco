@@ -76,6 +76,7 @@ func NewRootCmd(env Env) *cobra.Command {
 	root.AddCommand(resource.BuildBuildCmd())
 	root.AddCommand(resource.BuildDeploymentCmd())
 	root.AddCommand(environment.BuildEnvironmentCmd())
+	root.AddCommand(infra.BuildPreviewCmd())
 	root.AddCommand(resource.BuildLogsCmd())
 	root.AddCommand(metrics.BuildMetricsCmd())
 	root.AddCommand(trace.BuildTraceCmd())

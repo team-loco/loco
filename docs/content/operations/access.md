@@ -144,7 +144,8 @@ The API caps how many of each thing can exist, so one account cannot fill the co
 | Workspaces | organization | 100 | `LOCO_LIMIT_WORKSPACES_PER_ORG` |
 | Members | organization | 500 | `LOCO_LIMIT_MEMBERS_PER_ORG` |
 | Open invitations | organization | 100 | `LOCO_LIMIT_INVITATIONS_PER_ORG` |
-| Environments | workspace | 10 | `LOCO_LIMIT_ENVIRONMENTS_PER_WORKSPACE` |
+| Environments | workspace, preview environments aside | 10 | `LOCO_LIMIT_ENVIRONMENTS_PER_WORKSPACE` |
+| Preview environments | workspace | 5 | `LOCO_LIMIT_PREVIEWS_PER_WORKSPACE` |
 | Resources | workspace | 100 | `LOCO_LIMIT_RESOURCES_PER_WORKSPACE` |
 | Webhooks | workspace | 20 | `LOCO_LIMIT_WEBHOOKS_PER_WORKSPACE` |
 | API tokens | user, organization, workspace or resource that owns them | 50 | `LOCO_LIMIT_TOKENS_PER_ENTITY` |

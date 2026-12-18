@@ -72,6 +72,7 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/observability/v1/observabilityv1connect"
 	"github.com/team-loco/loco/gen/go/loco/org/v1/orgv1connect"
 	planv1connect "github.com/team-loco/loco/gen/go/loco/plan/v1/planv1connect"
+	"github.com/team-loco/loco/gen/go/loco/preview/v1/previewv1connect"
 	"github.com/team-loco/loco/gen/go/loco/registry/v1/registryv1connect"
 	"github.com/team-loco/loco/gen/go/loco/resource/v1/resourcev1connect"
 	"github.com/team-loco/loco/gen/go/loco/secret/v1/secretv1connect"
@@ -350,6 +351,7 @@ type deps struct {
 	plan          *service.PlanServer
 	environment   *service.EnvironmentServer
 	secret        *service.SecretServer
+	preview       *service.PreviewServer
 	observability *service.ObservabilityServer
 	github        *service.GitHubServer
 	// gitHubWebhook is nil unless push-to-deploy is configured.
@@ -570,6 +572,7 @@ func newDeps(
 		gitHubWebhook = service.NewGitHubWebhook(pool, queries, jobs, ac.GitHub.WebhookSecret)
 	}
 	placer := service.NewBucketPlacer(queries, ac.ServiceDefaults, clusterSilentAfter, ac.CountLimits, buckets)
+	secrets := service.NewSecretServer(pool, queries, secretKeyProvider, ac.SecretLimits, ac.CountLimits)
 	return &deps{
 		jobs:               jobs,
 		machine:            machine,
@@ -658,10 +661,9 @@ func newDeps(
 			builds.Jobs,
 			placer,
 		),
-		environment: service.NewEnvironmentServer(pool, queries, ac.CountLimits, purges),
-		secret: service.NewSecretServer(
-			pool, queries, secretKeyProvider, ac.SecretLimits, ac.CountLimits,
-		),
+		environment:   service.NewEnvironmentServer(pool, queries, ac.CountLimits, purges),
+		secret:        secrets,
+		preview:       service.NewPreviewServer(pool, queries, ac.CountLimits, secrets),
 		observability: service.NewObservabilityServer(clickhouse, authorizer, queries, ac.Observability),
 		github:        service.NewGitHubServer(pool, queries, gitHubApp),
 		gitHubWebhook: gitHubWebhook,
@@ -744,6 +746,7 @@ func registerHandlers(mux *http.ServeMux, baseServer, authenticatedServer *conne
 	planv1connect.RegisterPlanServiceHandler(authenticatedServer, d.plan)
 	environmentv1connect.RegisterEnvironmentServiceHandler(authenticatedServer, d.environment)
 	secretv1connect.RegisterSecretServiceHandler(authenticatedServer, d.secret)
+	previewv1connect.RegisterPreviewServiceHandler(authenticatedServer, d.preview)
 	adminv1connect.RegisterSecretAdminServiceHandler(authenticatedServer, d.secret)
 	observabilityv1connect.RegisterObservabilityServiceHandler(authenticatedServer, d.observability)
 	adminv1connect.RegisterObservabilityAdminServiceHandler(

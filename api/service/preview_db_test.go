@@ -280,6 +280,38 @@ func TestPlanRefusesAPreviewAsAnEnvironmentOverride(t *testing.T) {
 	}
 }
 
+const previewWorkerFile = planFileHeader + `  worker:
+    image: nginx:1.27
+    port: 8080
+    domains: [worker.loco.test]
+    env: { LOG_LEVEL: warn }
+    regions:
+      us-ca-1: { cpu: 100m, memory: 64Mi, replicas: { min: 1, max: 1 } }
+    environments:
+      preview:
+        env: { LOG_LEVEL: trace }
+`
+
+func TestApplyingToAPreviewResolvesThePreviewOverrideAndItsHostnames(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	preview := f.addPreview(t, f.envID, "pr-7", time.Now().Add(time.Hour))
+
+	applyOK(t, f, previewWorkerFile, applyOptions{})
+	applyOK(t, f, previewWorkerFile, applyOptions{environmentID: preview})
+
+	base := f.workerPayload(t, f.clusterID).AppSpec.ServiceSpec
+	if base.Routing.HostName != applyWorkerDomain || base.Deployment.Env["LOG_LEVEL"] != "warn" {
+		t.Fatalf("base spec = %+v, want worker.loco.test and LOG_LEVEL warn", base)
+	}
+	copied := f.workerPayloadIn(t, f.clusterID, preview).AppSpec.ServiceSpec
+	if copied.Routing.HostName != "worker-pr-7.loco.test" || copied.Deployment.Env["LOG_LEVEL"] != "trace" {
+		t.Fatalf("preview spec = %+v, want worker-pr-7.loco.test and LOG_LEVEL trace", copied)
+	}
+	wantCleanPlanIn(t, f, preview, previewWorkerFile)
+}
+
 func (f *deployFixture) addQueuedBuild(t *testing.T, environmentID uuid.UUID) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID

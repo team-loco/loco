@@ -112,6 +112,9 @@ message CountLimits {
   // across its workspaces, environments and regions. Past it, every bucket's writes pause; reads
   // and deletes still work.
   int32 bucket_storage_gib = 19;
+  // previews_per_workspace is how many preview environments a workspace may have at once. They
+  // do not count toward environments_per_workspace.
+  int32 previews_per_workspace = 20;
 }
 
 // SizeLimits are the inclusive bounds a service's CPU, memory and replica counts must

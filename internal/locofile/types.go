@@ -14,8 +14,25 @@ type File struct {
 	Services map[string]Service `json:"services,omitempty"`
 	Jobs     map[string]Job     `json:"jobs,omitempty"`
 	Buckets  map[string]Bucket  `json:"buckets,omitempty"`
+	Previews *Previews          `json:"previews,omitempty"`
 
 	raw map[string]any
+}
+
+// BucketSecretPrefix starts the name of every secret that holds a bucket's key. Such secrets
+// belong to their environment's buckets: no request sets them and no preview copies them.
+const BucketSecretPrefix = "LOCO_BUCKET_"
+
+// PreviewEnvironment is the override key every preview environment resolves, in place of its
+// own slug.
+const PreviewEnvironment = "preview"
+
+// Previews configures the preview environments made from the file: the environment each one
+// copies, how long it lives and the secrets it copies from that environment.
+type Previews struct {
+	Base     string   `json:"base"`
+	TTLHours *int32   `json:"ttlHours,omitempty"`
+	Secrets  []string `json:"secrets,omitempty"`
 }
 
 // Service is one deployable unit of the workspace.

@@ -38,6 +38,10 @@ var (
 		"environment slug must be 1 to 63 lowercase letters, digits and hyphens, "+
 			"starting with a letter and ending with a letter or digit, and not localhost or resource-<UUID>",
 	)
+	errReservedEnvironmentSlug = rpcerr.NewCoded(
+		connect.CodeInvalidArgument,
+		"the names and slugs preview, pr-<number> and ref-<6 hex digits> are reserved for preview environments",
+	)
 	ErrEnvironmentNameNotUnique = rpcerr.NewCoded(
 		connect.CodeAlreadyExists,
 		"environment name already exists in this workspace",
@@ -98,6 +102,9 @@ func (s *EnvironmentServer) CreateEnvironment(
 	}
 	if !validSlug(slug) {
 		return nil, errInvalidEnvironmentSlug
+	}
+	if reservedForPreviews(name) || reservedForPreviews(slug) {
+		return nil, errReservedEnvironmentSlug
 	}
 	desc := req.GetDescription()
 	var env genDb.Environment
@@ -252,6 +259,9 @@ func (s *EnvironmentServer) UpdateEnvironment(
 		if !ok {
 			return nil, errInvalidEnvironmentName
 		}
+		if reservedForPreviews(name) {
+			return nil, errReservedEnvironmentSlug
+		}
 		params.Name = &name
 	}
 
@@ -311,7 +321,7 @@ func (s *EnvironmentServer) DeleteEnvironment(
 		if _, lockErr := lockEnvironment(ctx, qtx, envID); lockErr != nil {
 			return lockErr
 		}
-		if existing.Kind == genDb.EnvironmentKindPreview {
+		if isPreview(existing) {
 			return tearDownPreview(ctx, tx, s.purges, existing, audit.Record)
 		}
 		deployed, countErr := deployedResourceCounts(ctx, qtx, []uuid.UUID{envID})
@@ -392,12 +402,12 @@ func deployedResourceCounts(
 // resources that have a deployment in it.
 func dbEnvToProto(env genDb.Environment, deployedResources int64) *environmentv1.Environment {
 	kind := environmentv1.EnvironmentKind_ENVIRONMENT_KIND_STANDARD
-	if env.Kind == genDb.EnvironmentKindPreview {
+	if isPreview(env) {
 		kind = environmentv1.EnvironmentKind_ENVIRONMENT_KIND_PREVIEW
 	}
 	return &environmentv1.Environment{
 		Kind:                  kind,
-		Deletable:             deployedResources == 0 || env.Kind == genDb.EnvironmentKindPreview,
+		Deletable:             deployedResources == 0 || isPreview(env),
 		DeployedResourceCount: deployedResources,
 		Id:                    env.ID.String(),
 		WorkspaceId:           env.WorkspaceID.String(),

@@ -176,6 +176,7 @@ func (s *OrgServer) SetOrgLimits(
 			ExpiredTokenRetentionDays: row.ExpiredTokenRetentionDays,
 			JobRunHistory:             row.JobRunHistory,
 			BucketStorageGib:          row.BucketStorageGib,
+			PreviewsPerWorkspace:      row.PreviewsPerWorkspace,
 			Reason:                    req.GetReason(),
 			UpdatedBy:                 updatedBy,
 		})

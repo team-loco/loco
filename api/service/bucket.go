@@ -31,6 +31,7 @@ import (
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/rpcerr"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 	"k8s.io/apimachinery/pkg/util/validation"
@@ -134,7 +135,7 @@ func s3Endpoint(region, appDomain string) string {
 }
 
 // bucketSecretPrefix starts the name of every secrets row that holds a bucket's secret key.
-const bucketSecretPrefix = "LOCO_BUCKET_"
+const bucketSecretPrefix = locofile.BucketSecretPrefix
 
 // bucketSecretName is the secrets row that holds the secret key paired with accessKeyID, so a
 // deployment that resolved an access key id keeps reading that pair's secret key.
