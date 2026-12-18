@@ -103,8 +103,11 @@ test("a job not in the environment adds itself the same way", async () => {
 		};
 	await renderResource(fixture, { route: OVERVIEW, environments: [PRODUCTION, STAGING] });
 	await expect.element(notIn()).toBeVisible();
+	const runNow = page.getByRole("button", { name: "Run now", exact: true });
+	await expect.element(runNow).toBeDisabled();
 	await add().click();
 	await expect.poll(() => fixture.api.requests(EnvironmentService, "addResource")).toHaveLength(1);
 	await expect.element(notIn()).not.toBeInTheDocument();
+	await expect.element(runNow).toBeEnabled();
 	expect(fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
 });
