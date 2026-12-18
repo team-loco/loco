@@ -35,7 +35,8 @@ export const listEnvironments = EnvironmentService.method.listEnvironments;
 export const updateEnvironment = EnvironmentService.method.updateEnvironment;
 
 /**
- * DeleteEnvironment deletes an environment (fails if resources are using it).
+ * DeleteEnvironment deletes an environment. A standard environment must have no deployments; a
+ * preview environment is torn down with its deployments, placements and buckets.
  *
  * @generated from rpc loco.environment.v1.EnvironmentService.DeleteEnvironment
  */

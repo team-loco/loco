@@ -86,7 +86,7 @@ func TestCreateEnvironmentRecordsTheCredentialActor(t *testing.T) {
 				ctx = creationTokenContext(t, f, genDb.EntityTypeWorkspace, f.workspaceID, genDb.ScopeWrite)
 			}
 			principal, _ := reqctx.PrincipalFrom(ctx)
-			server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults())
+			server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
 			request := &environmentv1.CreateEnvironmentRequest{
 				WorkspaceId: f.workspaceID.String(), Name: "automated",
 			}

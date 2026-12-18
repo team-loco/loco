@@ -6,6 +6,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/purge"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 	"github.com/team-loco/loco/internal/locofile"
@@ -56,11 +58,17 @@ type EnvironmentServer struct {
 	queries genDb.Querier
 	authz   *authz.Authorizer
 	counts  *configv1.CountLimits
+	purges  *purge.Queue
 }
 
 // NewEnvironmentServer creates a new EnvironmentServer instance.
-func NewEnvironmentServer(db *pgxpool.Pool, queries genDb.Querier, counts *configv1.CountLimits) *EnvironmentServer {
-	return &EnvironmentServer{db: db, queries: queries, authz: authz.New(queries), counts: counts}
+func NewEnvironmentServer(
+	db *pgxpool.Pool,
+	queries genDb.Querier,
+	counts *configv1.CountLimits,
+	purges *purge.Queue,
+) *EnvironmentServer {
+	return &EnvironmentServer{db: db, queries: queries, authz: authz.New(queries), counts: counts, purges: purges}
 }
 
 // CreateEnvironment creates a new environment in a workspace.
@@ -187,7 +195,9 @@ func (s *EnvironmentServer) ListEnvironments(
 		}
 	}
 
-	envs, err := s.queries.ListWorkspaceEnvironments(ctx, workspaceID)
+	envs, err := s.queries.ListWorkspaceEnvironments(ctx, genDb.ListWorkspaceEnvironmentsParams{
+		WorkspaceID: workspaceID, IncludePreviews: req.GetIncludePreviews(),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("list environments: %w", err)
 	}
@@ -282,7 +292,9 @@ func (s *EnvironmentServer) UpdateEnvironment(
 	}, nil
 }
 
-// DeleteEnvironment deletes an environment, refusing while it has deployments.
+// DeleteEnvironment deletes an environment. It refuses a standard environment while it has
+// deployments, and tears down the previews that copy it; a preview is torn down with everything
+// it runs.
 func (s *EnvironmentServer) DeleteEnvironment(
 	ctx context.Context,
 	req *environmentv1.DeleteEnvironmentRequest,
@@ -294,9 +306,13 @@ func (s *EnvironmentServer) DeleteEnvironment(
 		return nil, err
 	}
 
-	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+	err = inTx(ctx, s.db, func(tx pgx.Tx) error {
+		qtx := genDb.New(tx)
 		if _, lockErr := lockEnvironment(ctx, qtx, envID); lockErr != nil {
 			return lockErr
+		}
+		if existing.Kind == genDb.EnvironmentKindPreview {
+			return tearDownPreview(ctx, tx, s.purges, existing, audit.Record)
 		}
 		deployed, countErr := deployedResourceCounts(ctx, qtx, []uuid.UUID{envID})
 		if countErr != nil {
@@ -304,6 +320,9 @@ func (s *EnvironmentServer) DeleteEnvironment(
 		}
 		if deployed[envID] > 0 {
 			return ErrEnvironmentInUse
+		}
+		if previewErr := s.tearDownBasePreviews(ctx, tx, envID); previewErr != nil {
+			return previewErr
 		}
 		if deleteErr := qtx.DeleteEnvironment(ctx, envID); deleteErr != nil {
 			return fmt.Errorf("delete environment: %w", deleteErr)
@@ -321,6 +340,34 @@ func (s *EnvironmentServer) DeleteEnvironment(
 	}
 
 	return &environmentv1.DeleteEnvironmentResponse{}, nil
+}
+
+// tearDownBasePreviews tears down the previews that copy the environment, which cannot be
+// deleted while they do.
+func (s *EnvironmentServer) tearDownBasePreviews(ctx context.Context, tx pgx.Tx, envID uuid.UUID) error {
+	qtx := genDb.New(tx)
+	previews, err := qtx.ListBasePreviews(ctx, envID)
+	if err != nil {
+		return fmt.Errorf("list the environment's previews: %w", err)
+	}
+	if len(previews) == 0 {
+		return nil
+	}
+	// Every environment before any resource, as every preview teardown locks them.
+	for _, preview := range previews {
+		if _, lockErr := lockEnvironment(ctx, qtx, preview.ID); lockErr != nil {
+			return lockErr
+		}
+	}
+	if _, err = qtx.LockWorkspaceResources(ctx, previews[0].WorkspaceID); err != nil {
+		return fmt.Errorf("lock workspace resources: %w", err)
+	}
+	for _, preview := range previews {
+		if tearErr := tearDownLockedPreview(ctx, tx, s.purges, preview, audit.Record); tearErr != nil {
+			return tearErr
+		}
+	}
+	return nil
 }
 
 // deployedResourceCounts maps each environment to the number of resources with a deployment in
@@ -344,8 +391,13 @@ func deployedResourceCounts(
 // dbEnvToProto converts a db.Environment to its proto representation, with the number of
 // resources that have a deployment in it.
 func dbEnvToProto(env genDb.Environment, deployedResources int64) *environmentv1.Environment {
+	kind := environmentv1.EnvironmentKind_ENVIRONMENT_KIND_STANDARD
+	if env.Kind == genDb.EnvironmentKindPreview {
+		kind = environmentv1.EnvironmentKind_ENVIRONMENT_KIND_PREVIEW
+	}
 	return &environmentv1.Environment{
-		Deletable:             deployedResources == 0,
+		Kind:                  kind,
+		Deletable:             deployedResources == 0 || env.Kind == genDb.EnvironmentKindPreview,
 		DeployedResourceCount: deployedResources,
 		Id:                    env.ID.String(),
 		WorkspaceId:           env.WorkspaceID.String(),

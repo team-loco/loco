@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -68,7 +69,7 @@ func (q *Queries) CountDeployedResourcesByEnvironment(ctx context.Context, envir
 const createEnvironment = `-- name: CreateEnvironment :one
 INSERT INTO environments (workspace_id, slug, name, description, created_by)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING id, workspace_id, slug, name, description, created_by, revision, created_at, updated_at
+RETURNING id, workspace_id, slug, name, description, created_by, revision, created_at, updated_at, kind
 `
 
 type CreateEnvironmentParams struct {
@@ -98,6 +99,7 @@ func (q *Queries) CreateEnvironment(ctx context.Context, arg CreateEnvironmentPa
 		&i.Revision,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Kind,
 	)
 	return i, err
 }
@@ -111,8 +113,17 @@ func (q *Queries) DeleteEnvironment(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const deleteEnvironmentDeployments = `-- name: DeleteEnvironmentDeployments :exec
+DELETE FROM deployment_requests WHERE environment_id = $1
+`
+
+func (q *Queries) DeleteEnvironmentDeployments(ctx context.Context, environmentID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteEnvironmentDeployments, environmentID)
+	return err
+}
+
 const getEnvironmentByID = `-- name: GetEnvironmentByID :one
-SELECT id, workspace_id, slug, name, description, created_by, revision, created_at, updated_at FROM environments WHERE id = $1
+SELECT id, workspace_id, slug, name, description, created_by, revision, created_at, updated_at, kind FROM environments WHERE id = $1
 `
 
 func (q *Queries) GetEnvironmentByID(ctx context.Context, id uuid.UUID) (Environment, error) {
@@ -128,12 +139,34 @@ func (q *Queries) GetEnvironmentByID(ctx context.Context, id uuid.UUID) (Environ
 		&i.Revision,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Kind,
+	)
+	return i, err
+}
+
+const getPreview = `-- name: GetPreview :one
+SELECT environment_id, workspace_id, base_environment_id, repository, git_ref, pull_request, expires_at, created_at, updated_at FROM preview_environments WHERE environment_id = $1
+`
+
+func (q *Queries) GetPreview(ctx context.Context, environmentID uuid.UUID) (PreviewEnvironment, error) {
+	row := q.db.QueryRow(ctx, getPreview, environmentID)
+	var i PreviewEnvironment
+	err := row.Scan(
+		&i.EnvironmentID,
+		&i.WorkspaceID,
+		&i.BaseEnvironmentID,
+		&i.Repository,
+		&i.GitRef,
+		&i.PullRequest,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
 
 const getWorkspaceDefaultEnvironment = `-- name: GetWorkspaceDefaultEnvironment :one
-SELECT id, workspace_id, slug, name, description, created_by, revision, created_at, updated_at FROM environments WHERE workspace_id = $1 ORDER BY created_at ASC, id ASC LIMIT 1
+SELECT id, workspace_id, slug, name, description, created_by, revision, created_at, updated_at, kind FROM environments WHERE workspace_id = $1 AND kind = 'standard' ORDER BY created_at ASC, id ASC LIMIT 1
 `
 
 func (q *Queries) GetWorkspaceDefaultEnvironment(ctx context.Context, workspaceID uuid.UUID) (Environment, error) {
@@ -149,16 +182,21 @@ func (q *Queries) GetWorkspaceDefaultEnvironment(ctx context.Context, workspaceI
 		&i.Revision,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Kind,
 	)
 	return i, err
 }
 
-const listWorkspaceEnvironments = `-- name: ListWorkspaceEnvironments :many
-SELECT id, workspace_id, slug, name, description, created_by, revision, created_at, updated_at FROM environments WHERE workspace_id = $1 ORDER BY created_at ASC, id ASC
+const listBasePreviews = `-- name: ListBasePreviews :many
+SELECT e.id, e.workspace_id, e.slug, e.name, e.description, e.created_by, e.revision, e.created_at, e.updated_at, e.kind FROM environments e
+JOIN preview_environments p ON p.environment_id = e.id
+WHERE p.base_environment_id = $1
+ORDER BY e.id
 `
 
-func (q *Queries) ListWorkspaceEnvironments(ctx context.Context, workspaceID uuid.UUID) ([]Environment, error) {
-	rows, err := q.db.Query(ctx, listWorkspaceEnvironments, workspaceID)
+// The previews that copy an environment.
+func (q *Queries) ListBasePreviews(ctx context.Context, baseEnvironmentID uuid.UUID) ([]Environment, error) {
+	rows, err := q.db.Query(ctx, listBasePreviews, baseEnvironmentID)
 	if err != nil {
 		return nil, err
 	}
@@ -176,6 +214,127 @@ func (q *Queries) ListWorkspaceEnvironments(ctx context.Context, workspaceID uui
 			&i.Revision,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Kind,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEnvironmentActiveBuilds = `-- name: ListEnvironmentActiveBuilds :many
+SELECT id, resource_id FROM builds
+WHERE origin_environment_id = $1 AND status IN ('awaiting_upload', 'queued', 'running')
+ORDER BY id
+`
+
+type ListEnvironmentActiveBuildsRow struct {
+	ID         uuid.UUID `json:"id"`
+	ResourceID uuid.UUID `json:"resourceId"`
+}
+
+// The unfinished builds an environment's deploys started.
+func (q *Queries) ListEnvironmentActiveBuilds(ctx context.Context, originEnvironmentID *uuid.UUID) ([]ListEnvironmentActiveBuildsRow, error) {
+	rows, err := q.db.Query(ctx, listEnvironmentActiveBuilds, originEnvironmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEnvironmentActiveBuildsRow
+	for rows.Next() {
+		var i ListEnvironmentActiveBuildsRow
+		if err := rows.Scan(&i.ID, &i.ResourceID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listExpiredPreviews = `-- name: ListExpiredPreviews :many
+SELECT environment_id, expires_at FROM preview_environments
+WHERE expires_at <= $1::timestamptz
+  AND (expires_at, environment_id) > ($2::timestamptz, $3::uuid)
+ORDER BY expires_at, environment_id
+LIMIT $4
+`
+
+type ListExpiredPreviewsParams struct {
+	Now            time.Time `json:"now"`
+	AfterExpiresAt time.Time `json:"afterExpiresAt"`
+	AfterID        uuid.UUID `json:"afterId"`
+	MaxPreviews    int32     `json:"maxPreviews"`
+}
+
+type ListExpiredPreviewsRow struct {
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	ExpiresAt     time.Time `json:"expiresAt"`
+}
+
+// The previews expired by now that come after the given one in expiry order.
+func (q *Queries) ListExpiredPreviews(ctx context.Context, arg ListExpiredPreviewsParams) ([]ListExpiredPreviewsRow, error) {
+	rows, err := q.db.Query(ctx, listExpiredPreviews,
+		arg.Now,
+		arg.AfterExpiresAt,
+		arg.AfterID,
+		arg.MaxPreviews,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListExpiredPreviewsRow
+	for rows.Next() {
+		var i ListExpiredPreviewsRow
+		if err := rows.Scan(&i.EnvironmentID, &i.ExpiresAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWorkspaceEnvironments = `-- name: ListWorkspaceEnvironments :many
+SELECT id, workspace_id, slug, name, description, created_by, revision, created_at, updated_at, kind FROM environments
+WHERE workspace_id = $1 AND ($2::bool OR kind = 'standard')
+ORDER BY created_at ASC, id ASC
+`
+
+type ListWorkspaceEnvironmentsParams struct {
+	WorkspaceID     uuid.UUID `json:"workspaceId"`
+	IncludePreviews bool      `json:"includePreviews"`
+}
+
+func (q *Queries) ListWorkspaceEnvironments(ctx context.Context, arg ListWorkspaceEnvironmentsParams) ([]Environment, error) {
+	rows, err := q.db.Query(ctx, listWorkspaceEnvironments, arg.WorkspaceID, arg.IncludePreviews)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Environment
+	for rows.Next() {
+		var i Environment
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.Slug,
+			&i.Name,
+			&i.Description,
+			&i.CreatedBy,
+			&i.Revision,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Kind,
 		); err != nil {
 			return nil, err
 		}
@@ -208,7 +367,7 @@ func (q *Queries) LockEnvironment(ctx context.Context, id uuid.UUID) (int64, err
 }
 
 const lockEnvironmentForUpdate = `-- name: LockEnvironmentForUpdate :one
-SELECT id, workspace_id, slug, name, description, created_by, revision, created_at, updated_at FROM environments WHERE id = $1 FOR UPDATE
+SELECT id, workspace_id, slug, name, description, created_by, revision, created_at, updated_at, kind FROM environments WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockEnvironmentForUpdate(ctx context.Context, id uuid.UUID) (Environment, error) {
@@ -224,6 +383,7 @@ func (q *Queries) LockEnvironmentForUpdate(ctx context.Context, id uuid.UUID) (E
 		&i.Revision,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Kind,
 	)
 	return i, err
 }
@@ -261,13 +421,60 @@ func (q *Queries) LockWorkspaceEnvironments(ctx context.Context, id uuid.UUID) e
 	return err
 }
 
+const markEnvironmentPlacementsDeleted = `-- name: MarkEnvironmentPlacementsDeleted :many
+UPDATE placements
+SET desired_deleted = true,
+    desired_spec = NULL,
+    pending_deployment_id = NULL,
+    desired_revision = desired_revision + CASE WHEN desired_deleted THEN 0 ELSE 1 END,
+    applied_error = NULL,
+    retry_after = NULL,
+    apply_attempts = 0,
+    apply_failed = false,
+    updated_at = NOW()
+WHERE environment_id = $1 AND (NOT desired_deleted OR pending_deployment_id IS NOT NULL)
+RETURNING id, cluster_id, desired_revision, resource_id
+`
+
+type MarkEnvironmentPlacementsDeletedRow struct {
+	ID              uuid.UUID `json:"id"`
+	ClusterID       uuid.UUID `json:"clusterId"`
+	DesiredRevision int64     `json:"desiredRevision"`
+	ResourceID      uuid.UUID `json:"resourceId"`
+}
+
+func (q *Queries) MarkEnvironmentPlacementsDeleted(ctx context.Context, environmentID uuid.UUID) ([]MarkEnvironmentPlacementsDeletedRow, error) {
+	rows, err := q.db.Query(ctx, markEnvironmentPlacementsDeleted, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MarkEnvironmentPlacementsDeletedRow
+	for rows.Next() {
+		var i MarkEnvironmentPlacementsDeletedRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ClusterID,
+			&i.DesiredRevision,
+			&i.ResourceID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateEnvironment = `-- name: UpdateEnvironment :one
 UPDATE environments
 SET name = COALESCE($2, name),
     description = COALESCE($3, description),
     updated_at = NOW()
 WHERE id = $1
-RETURNING id, workspace_id, slug, name, description, created_by, revision, created_at, updated_at
+RETURNING id, workspace_id, slug, name, description, created_by, revision, created_at, updated_at, kind
 `
 
 type UpdateEnvironmentParams struct {
@@ -289,6 +496,7 @@ func (q *Queries) UpdateEnvironment(ctx context.Context, arg UpdateEnvironmentPa
 		&i.Revision,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Kind,
 	)
 	return i, err
 }

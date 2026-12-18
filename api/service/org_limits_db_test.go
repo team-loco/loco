@@ -136,7 +136,7 @@ func TestConcurrentWorkspaceCreatesStopAtTheLimit(t *testing.T) {
 func TestOrgLimitOverrideRaisesAndLowersACap(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults())
+	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
 	ctx := f.orgAdmin(t)
 	create := func(name string) error {
 		_, err := server.CreateEnvironment(ctx, &environmentv1.CreateEnvironmentRequest{

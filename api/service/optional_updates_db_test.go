@@ -46,7 +46,7 @@ func TestOptionalEnvironmentDescriptionAndRequiredFields(t *testing.T) {
 	if _, err := f.pool.Exec(ctx, "UPDATE environments SET description='before' WHERE id=$1", f.envID); err != nil {
 		t.Fatal(err)
 	}
-	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults())
+	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
 	if _, err := server.UpdateEnvironment(
 		ctx,
 		&environmentv1.UpdateEnvironmentRequest{EnvironmentId: f.envID.String(), Description: new("")},
@@ -249,7 +249,7 @@ func TestOptionalNameOnlyUpdatesPreserveDescriptionsAndOmittedRequests(t *testin
 			t.Fatal(err)
 		}
 	}
-	environment := NewEnvironmentServer(f.pool, f.queries, limits.Defaults())
+	environment := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
 	resource := NewResourceServer(
 		f.pool,
 		f.queries,

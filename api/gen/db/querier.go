@@ -116,6 +116,7 @@ type Querier interface {
 	DeleteClusterHeartbeat(ctx context.Context, clusterID uuid.UUID) error
 	DeleteClusterRegistryCredentials(ctx context.Context, clusterID uuid.UUID) error
 	DeleteEnvironment(ctx context.Context, id uuid.UUID) error
+	DeleteEnvironmentDeployments(ctx context.Context, environmentID uuid.UUID) error
 	DeleteEventsBefore(ctx context.Context, arg DeleteEventsBeforeParams) (int64, error)
 	DeleteExpiredAPITokenByName(ctx context.Context, arg DeleteExpiredAPITokenByNameParams) error
 	// Tokens without an organization override, personal tokens included, use the install default retention.
@@ -223,6 +224,7 @@ type Querier interface {
 	GetOrganizationByID(ctx context.Context, id uuid.UUID) (GetOrganizationByIDRow, error)
 	GetOrganizationIDByWorkspaceID(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	GetPlacementTraceparent(ctx context.Context, id uuid.UUID) (*string, error)
+	GetPreview(ctx context.Context, environmentID uuid.UUID) (PreviewEnvironment, error)
 	GetRegistryGrant(ctx context.Context, arg GetRegistryGrantParams) (GetRegistryGrantRow, error)
 	GetResourceByID(ctx context.Context, id uuid.UUID) (Resource, error)
 	GetResourceBySlugAndWorkspace(ctx context.Context, arg GetResourceBySlugAndWorkspaceParams) (Resource, error)
@@ -288,6 +290,8 @@ type Querier interface {
 	// The records audit_matching selects, newest first. The organization's name comes from the organization,
 	// or from the name a record about a deleted organization holds.
 	ListAuditRecords(ctx context.Context, arg ListAuditRecordsParams) ([]ListAuditRecordsRow, error)
+	// The previews that copy an environment.
+	ListBasePreviews(ctx context.Context, baseEnvironmentID uuid.UUID) ([]Environment, error)
 	ListBuildStatesByIDs(ctx context.Context, ids []uuid.UUID) ([]ListBuildStatesByIDsRow, error)
 	ListBuildTagStates(ctx context.Context, ids []uuid.UUID) ([]ListBuildTagStatesRow, error)
 	ListBuildingDeployments(ctx context.Context, buildID uuid.UUID) ([]Deployment, error)
@@ -324,11 +328,14 @@ type Querier interface {
 	ListDisplacedDeployments(ctx context.Context, arg ListDisplacedDeploymentsParams) ([]Deployment, error)
 	// ListDNSClusters orders clusters the same way, so a domain's records follow the cluster that takes its placements.
 	ListEligibleClusters(ctx context.Context, arg ListEligibleClustersParams) ([]ListEligibleClustersRow, error)
+	// The unfinished builds an environment's deploys started.
+	ListEnvironmentActiveBuilds(ctx context.Context, originEnvironmentID *uuid.UUID) ([]ListEnvironmentActiveBuildsRow, error)
 	// The six largest allocations of the workspace's resources in the environment, each row carrying
 	// the totals and count over every resource with an allocation. A resource's allocation sums, over
 	// its regions, desired replicas times the CPU and memory of the region in its live deployment.
 	// resource_ids limits the resources; NULL reads every resource of the workspace.
 	ListEnvironmentAllocation(ctx context.Context, arg ListEnvironmentAllocationParams) ([]ListEnvironmentAllocationRow, error)
+	ListEnvironmentBucketNames(ctx context.Context, environmentID uuid.UUID) ([]string, error)
 	// The buckets among resource_ids in one environment of the workspace, or in every one without it.
 	ListEnvironmentBuckets(ctx context.Context, arg ListEnvironmentBucketsParams) ([]ListEnvironmentBucketsRow, error)
 	ListEnvironmentDeployments(ctx context.Context, arg ListEnvironmentDeploymentsParams) ([]ListEnvironmentDeploymentsRow, error)
@@ -342,6 +349,8 @@ type Querier interface {
 	// The events events_matching selects, newest first.
 	ListEvents(ctx context.Context, arg ListEventsParams) ([]ListEventsRow, error)
 	ListExistingResourceIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
+	// The previews expired by now that come after the given one in expiry order.
+	ListExpiredPreviews(ctx context.Context, arg ListExpiredPreviewsParams) ([]ListExpiredPreviewsRow, error)
 	ListGitHubInstallations(ctx context.Context, orgID uuid.UUID) ([]GithubInstallation, error)
 	// The sources with auto-deploy on that build the branch of the repository through the installation.
 	ListGitHubPushSources(ctx context.Context, arg ListGitHubPushSourcesParams) ([]GithubSource, error)
@@ -408,12 +417,11 @@ type Querier interface {
 	ListUndeletedBuildSources(ctx context.Context, maxBuilds int32) ([]ListUndeletedBuildSourcesRow, error)
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error)
 	ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeliveriesParams) ([]ListWebhookDeliveriesRow, error)
-	ListWorkspaceEnvironments(ctx context.Context, workspaceID uuid.UUID) ([]Environment, error)
+	ListWorkspaceEnvironments(ctx context.Context, arg ListWorkspaceEnvironmentsParams) ([]Environment, error)
 	ListWorkspaceMembersWithUserDetails(ctx context.Context, arg ListWorkspaceMembersWithUserDetailsParams) ([]ListWorkspaceMembersWithUserDetailsRow, error)
 	ListWorkspacePlannedResources(ctx context.Context, workspaceID uuid.UUID) ([]Resource, error)
 	ListWorkspaceResourceIDs(ctx context.Context, arg ListWorkspaceResourceIDsParams) ([]uuid.UUID, error)
 	ListWorkspaceResourceSlugs(ctx context.Context, workspaceID uuid.UUID) ([]ListWorkspaceResourceSlugsRow, error)
-	ListWorkspaceResourcesForDeletion(ctx context.Context, workspaceID uuid.UUID) ([]ListWorkspaceResourcesForDeletionRow, error)
 	ListWorkspaceRetention(ctx context.Context, ids []uuid.UUID) ([]ListWorkspaceRetentionRow, error)
 	ListWorkspaceWebhooks(ctx context.Context, workspaceID uuid.UUID) ([]Webhook, error)
 	ListWorkspacesForUser(ctx context.Context, arg ListWorkspacesForUserParams) ([]ListWorkspacesForUserRow, error)
@@ -467,10 +475,12 @@ type Querier interface {
 	LockWorkspaceForCreate(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	LockWorkspaceForDeletion(ctx context.Context, id uuid.UUID) (LockWorkspaceForDeletionRow, error)
 	LockWorkspaceOrganization(ctx context.Context, id uuid.UUID) error
+	LockWorkspaceResources(ctx context.Context, workspaceID uuid.UUID) ([]LockWorkspaceResourcesRow, error)
 	MarkAlertAbsent(ctx context.Context, arg MarkAlertAbsentParams) error
 	MarkBuildImageDeleted(ctx context.Context, id uuid.UUID) (int64, error)
 	MarkBuildRunning(ctx context.Context, arg MarkBuildRunningParams) (int64, error)
 	MarkBuildSourceDeleted(ctx context.Context, id uuid.UUID) error
+	MarkEnvironmentPlacementsDeleted(ctx context.Context, environmentID uuid.UUID) ([]MarkEnvironmentPlacementsDeletedRow, error)
 	MarkPlacementApplied(ctx context.Context, arg MarkPlacementAppliedParams) error
 	MarkPlacementDeleted(ctx context.Context, arg MarkPlacementDeletedParams) ([]MarkPlacementDeletedRow, error)
 	MarkPlacementDeployed(ctx context.Context, arg MarkPlacementDeployedParams) (int64, error)

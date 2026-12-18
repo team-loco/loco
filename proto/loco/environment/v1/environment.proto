@@ -19,7 +19,8 @@ service EnvironmentService {
   rpc ListEnvironments(ListEnvironmentsRequest) returns (ListEnvironmentsResponse);
   // UpdateEnvironment updates an environment.
   rpc UpdateEnvironment(UpdateEnvironmentRequest) returns (UpdateEnvironmentResponse);
-  // DeleteEnvironment deletes an environment (fails if resources are using it).
+  // DeleteEnvironment deletes an environment. A standard environment must have no deployments; a
+  // preview environment is torn down with its deployments, placements and buckets.
   rpc DeleteEnvironment(DeleteEnvironmentRequest) returns (DeleteEnvironmentResponse);
 }
 
@@ -43,6 +44,16 @@ message Environment {
   // deployed_resource_count is the number of resources with a deployment in the environment. Set
   // wherever deletable is set.
   int64 deployed_resource_count = 12;
+  EnvironmentKind kind = 13;
+}
+
+// EnvironmentKind tells environments people create from previews Loco creates and deletes itself.
+enum EnvironmentKind {
+  ENVIRONMENT_KIND_UNSPECIFIED = 0;
+  ENVIRONMENT_KIND_STANDARD = 1;
+  // A preview copies a base environment for one git ref and is deleted when it expires or its pull
+  // request closes.
+  ENVIRONMENT_KIND_PREVIEW = 2;
 }
 
 // CreateEnvironmentRequest is the request to create a new environment.
@@ -73,6 +84,8 @@ message GetEnvironmentResponse {
 // ListEnvironmentsRequest is the request to list environments in a workspace.
 message ListEnvironmentsRequest {
   string workspace_id = 1 [(buf.validate.field).string.uuid = true];
+  // include_previews lists preview environments too; without it only standard environments are listed.
+  bool include_previews = 2;
 }
 
 // ListEnvironmentsResponse contains the list of environments.

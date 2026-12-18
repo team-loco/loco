@@ -42,6 +42,8 @@ const (
 	tokenCleanupInterval = time.Minute
 	// dnsRecordsInterval is how often one replica publishes the workers' DNS records.
 	dnsRecordsInterval = time.Minute
+	// previewSweepInterval is how often expired preview environments are torn down.
+	previewSweepInterval = 5 * time.Minute
 )
 
 // periodicInsertOpts queues no run of a job while another waits, runs or awaits a retry.
@@ -63,6 +65,7 @@ type housekeeping struct {
 	machine          *tvm.VendingMachine
 	queries          genDb.Querier
 	placementWindows *sweepers.PlacementWindowSweeper
+	previews         *service.PreviewSweeper
 	clusterSilence   *sweepers.ClusterSilenceSweeper
 	sources          *sweepers.SourceSweeper
 	images           *sweepers.ImageSweeper
@@ -73,8 +76,10 @@ type housekeeping struct {
 	bucketStorage    *bucketstorage.Enforcer
 }
 
-// schedule adds each job's worker to workers and returns the jobs' schedules.
-func (h housekeeping) schedule(workers *river.Workers, ac *APIConfig) []*river.PeriodicJob {
+// schedule adds each job's worker to workers and returns the jobs' schedules. The preview sweeper
+// needs the purge queue of the job queue these schedules go to, so its job reads h.previews when it
+// runs.
+func (h *housekeeping) schedule(workers *river.Workers, ac *APIConfig) []*river.PeriodicJob {
 	tokenRetention := limits.ExpiredTokenRetentionDays.Value(ac.CountLimits)
 	jobs := []*river.PeriodicJob{
 		every[tokenCleanupArgs](workers, tokenCleanupInterval, func(ctx context.Context) error {
@@ -97,6 +102,9 @@ func (h housekeeping) schedule(workers *river.Workers, ac *APIConfig) []*river.P
 			return nil
 		}),
 		every[placementWindowSweepArgs](workers, placementWindowInterval, h.placementWindows.Run),
+		every[previewSweepArgs](workers, previewSweepInterval, func(ctx context.Context) error {
+			return h.previews.Run(ctx)
+		}),
 		every[clusterSilenceSweepArgs](workers, ac.HeartbeatInterval, h.clusterSilence.Run),
 		every[alertsArgs](workers, alertsInterval, h.alerts.Run),
 	}
@@ -178,6 +186,10 @@ func (webhookRetentionArgs) Kind() string { return "webhook_delivery_retention" 
 type gitHubDeliveryRetentionArgs struct{}
 
 func (gitHubDeliveryRetentionArgs) Kind() string { return "github_delivery_retention" }
+
+type previewSweepArgs struct{}
+
+func (previewSweepArgs) Kind() string { return "preview_sweep" }
 
 type placementWindowSweepArgs struct{}
 

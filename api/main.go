@@ -558,6 +558,7 @@ func newDeps(
 	if err != nil {
 		return nil, err
 	}
+	periodic.previews = service.NewPreviewSweeper(pool, purges)
 
 	var builds service.GitHubBuilds
 	if gitHubBuilds {
@@ -657,7 +658,7 @@ func newDeps(
 			builds.Jobs,
 			placer,
 		),
-		environment: service.NewEnvironmentServer(pool, queries, ac.CountLimits),
+		environment: service.NewEnvironmentServer(pool, queries, ac.CountLimits, purges),
 		secret: service.NewSecretServer(
 			pool, queries, secretKeyProvider, ac.SecretLimits, ac.CountLimits,
 		),

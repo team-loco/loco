@@ -89,7 +89,7 @@ SELECT COUNT(*) FROM invitations
 WHERE org_id = $1 AND claimed_at IS NULL AND revoked_at IS NULL AND expires_at > NOW();
 
 -- name: CountWorkspaceEnvironments :one
-SELECT COUNT(*) FROM environments WHERE workspace_id = $1;
+SELECT COUNT(*) FROM environments WHERE workspace_id = $1 AND kind = 'standard';
 
 -- name: CountWorkspaceResources :one
 SELECT COUNT(*) FROM resources WHERE workspace_id = $1;

@@ -36,7 +36,7 @@ func TestDeleteEnvironmentRefusesADeploymentThatCommitsWhileItWaits(t *testing.T
 	if err = lockWorkspaceEnvironments(ctx, qtx, workspaceID); err != nil {
 		t.Fatal(err)
 	}
-	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults())
+	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
 	scopes := []genDb.EntityScope{
 		{EntityType: genDb.EntityTypeWorkspace, EntityID: workspaceID, Scope: genDb.ScopeAdmin},
 	}
@@ -65,7 +65,7 @@ func TestDeletingTheLastConfiguredEnvironmentKeepsTheResourceDiscoverable(t *tes
 	staging := f.addStagingEnvironment(t)
 	workspaceID := f.workspaceID(t)
 	ctx := f.tenant.owner(t)
-	environments := NewEnvironmentServer(f.pool, f.queries, limits.Defaults())
+	environments := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
 	if _, err := environments.DeleteEnvironment(ctx, &environmentv1.DeleteEnvironmentRequest{
 		EnvironmentId: f.envID.String(),
 	}); err != nil {

@@ -73,7 +73,7 @@ func (q *Queries) CountOrgsCreatedBy(ctx context.Context, createdBy *uuid.UUID) 
 }
 
 const countWorkspaceEnvironments = `-- name: CountWorkspaceEnvironments :one
-SELECT COUNT(*) FROM environments WHERE workspace_id = $1
+SELECT COUNT(*) FROM environments WHERE workspace_id = $1 AND kind = 'standard'
 `
 
 func (q *Queries) CountWorkspaceEnvironments(ctx context.Context, workspaceID uuid.UUID) (int64, error) {

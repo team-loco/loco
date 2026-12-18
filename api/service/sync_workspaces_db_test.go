@@ -219,7 +219,7 @@ WHERE environment_id = $1 AND cluster_id = $2`, staging, f.clusterID); err != ni
 	check(f.envID.String(), staging.String())
 	// Historical windows survive deletion for telemetry access.
 	admin := reqctx.WithPrincipal(ctx, reqctx.Principal{UserID: f.userID, Scopes: f.adminScopes(t)})
-	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults())
+	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
 	_, err := server.DeleteEnvironment(admin, &environmentv1.DeleteEnvironmentRequest{EnvironmentId: staging.String()})
 	if err != nil {
 		t.Fatal(err)
