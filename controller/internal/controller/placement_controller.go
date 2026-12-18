@@ -47,7 +47,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
-	"sigs.k8s.io/controller-runtime/pkg/source"
 	v1Gateway "sigs.k8s.io/gateway-api/apis/v1"
 	gatewayac "sigs.k8s.io/gateway-api/applyconfiguration/apis/v1"
 
@@ -125,11 +124,9 @@ type PlacementReconciler struct {
 	// Clock is the time job schedules run against; SetupWithManager defaults it to the real clock.
 	Clock clock.PassiveClock
 
-	ObjectStore  ObjectStoreConfig
-	bucketSyncs  bucketSchedule
-	bucketUsage  bucketUsage
-	bucketEvents chan event.GenericEvent
-	bucketNames  bucketNameLocks
+	ObjectStore ObjectStoreConfig
+	bucketSyncs bucketSchedule
+	bucketNames bucketNameLocks
 }
 
 // +kubebuilder:rbac:groups=infra.loco.io,resources=placements,verbs=get;list;watch;create;update;patch;delete
@@ -1117,13 +1114,9 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if err := indexPodPlacements(context.Background(), mgr.GetFieldIndexer()); err != nil {
 		return err
 	}
-	r.bucketEvents = make(chan event.GenericEvent, bucketWorkers)
 	if r.ObjectStore.Endpoint != "" {
 		if err := mgr.Add(manager.RunnableFunc(r.ensureObjectStoreRoot)); err != nil {
 			return fmt.Errorf("add the object store's root keys: %w", err)
-		}
-		if err := mgr.Add(manager.RunnableFunc(r.watchBucketSizes)); err != nil {
-			return fmt.Errorf("add the bucket size check: %w", err)
 		}
 	}
 	if err := r.setupEnvironmentController(mgr); err != nil {
@@ -1184,7 +1177,6 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	// Buckets have their own queue and workers, so a hung pool never delays an app's reconcile.
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&locov1alpha1.Placement{}, builder.WithPredicates(placementChanged, isBucket)).
-		WatchesRawSource(source.Channel(r.bucketEvents, &handler.EnqueueRequestForObject{})).
 		WithOptions(crcontroller.Options{MaxConcurrentReconciles: bucketWorkers}).
 		Named("bucket-placement").
 		Complete(r)

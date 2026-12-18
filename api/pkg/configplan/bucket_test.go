@@ -20,7 +20,6 @@ const (
 	// fileBucketRules is how a plan shows fileBucket's expiry rules.
 	fileBucketRules = "[every object after 365 days, tmp/ after 7 days]"
 	tmpFolder       = "tmp/"
-	tenGi           = "10Gi"
 	// tmpSooner is the warning of fileBucket's tmp/ rule where it deletes sooner.
 	tmpSooner = "deletes the objects under tmp/ older than 7 days; they cannot be recovered"
 )
@@ -86,36 +85,6 @@ func TestBucketRuleChangeIsAnUpdateThatKeepsTheBucket(t *testing.T) {
 	}}
 	if !reflect.DeepEqual(op.Changes, want) {
 		t.Fatalf("changes = %+v, want %+v", op.Changes, want)
-	}
-}
-
-func TestBucketSizeLimitChangeIsAnUpdate(t *testing.T) {
-	limited := liveBucket(testRegion, fileBucket().Expire...)
-	limited.State.Bucket.MaxSizeBytes = new(int64(10 << 30))
-	tests := []struct {
-		name    string
-		maxSize string
-		want    Change
-	}{
-		{name: "raised", maxSize: "2Ti", want: Change{Path: PathMaxSize, Before: tenGi, After: "2Ti"}},
-		{name: "unset", maxSize: "", want: Change{Path: PathMaxSize, Before: tenGi}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			bucket := fileBucket()
-			bucket.MaxSize = tt.maxSize
-			op := onlyOperation(t, compute(t, bucketInput(map[string]locofile.Bucket{uploadsBucket: bucket}, limited)))
-			if op.Kind != KindUpdate || op.Destructive {
-				t.Fatalf("operation = %+v, want a non-destructive update", op)
-			}
-			if !reflect.DeepEqual(op.Changes, []Change{tt.want}) {
-				t.Fatalf("changes = %+v, want %+v", op.Changes, []Change{tt.want})
-			}
-			want, err := bucket.MaxSizeBytes()
-			if err != nil || !reflect.DeepEqual(op.Desired.Bucket.MaxSizeBytes, want) {
-				t.Fatalf("desired limit = %v, want %v (%v)", op.Desired.Bucket.MaxSizeBytes, want, err)
-			}
-		})
 	}
 }
 
@@ -185,18 +154,6 @@ func TestBucketRuleThatDeletesSoonerIsDestructive(t *testing.T) {
 				t.Fatalf("operation = %+v, want a destructive update warning %v", op, tt.want)
 			}
 		})
-	}
-}
-
-func TestLoweringABucketsSizeLimitWarnsButKeepsObjects(t *testing.T) {
-	live := liveBucket(testRegion, fileBucket().Expire...)
-	live.State.Bucket.MaxSizeBytes = new(int64(50 << 30))
-	bucket := fileBucket()
-	bucket.MaxSize = tenGi
-	op := onlyOperation(t, compute(t, bucketInput(map[string]locofile.Bucket{uploadsBucket: bucket}, live)))
-	want := []string{"refuses writes while the bucket holds 10Gi or more"}
-	if op.Destructive || !reflect.DeepEqual(op.Warnings, want) {
-		t.Fatalf("operation = %+v, want a non-destructive update warning %v", op, want)
 	}
 }
 

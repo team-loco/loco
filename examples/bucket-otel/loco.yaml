@@ -3,7 +3,6 @@ partial: bucket-otel
 buckets:
   files:
     region: us-ca-1
-    maxSize: 100Mi
     expire:
       - folder: tmp/
         days: 1

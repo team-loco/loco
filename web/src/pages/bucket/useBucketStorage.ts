@@ -3,21 +3,19 @@ import { useQueries } from "@tanstack/react-query";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
-import { BUCKET_METRICS, configuredBucket, latestGauge } from "@/lib/bucket";
+import { BUCKET_METRICS, latestGauge } from "@/lib/bucket";
 import { HOUR_MS } from "@/lib/obs-time";
 
 const GAUGE_SPAN_MS = 6 * HOUR_MS;
 
-/** What a bucket stores now and the most it may store. */
+/** What a bucket stores now. */
 export interface BucketStorage {
 	loading: boolean;
 	sizeBytes: number | undefined;
 	objects: number | undefined;
-	/** The bucket's own size limit; undefined for a bucket without one, which only its organization's limit holds. */
-	limitBytes: bigint | undefined;
 }
 
-/** The bucket's stored size and object count from its usage gauges, and its own size limit. */
+/** The bucket's stored size and object count from its usage gauges. */
 export function useBucketStorage(resource: Resource, environmentId: string): BucketStorage {
 	const transport = useTransport();
 	const [size, objects] = useQueries({
@@ -36,6 +34,5 @@ export function useBucketStorage(resource: Resource, environmentId: string): Buc
 		loading: size?.isLoading === true || objects?.isLoading === true,
 		sizeBytes: latestGauge(size?.data),
 		objects: latestGauge(objects?.data),
-		limitBytes: configuredBucket(resource, environmentId)?.maxSizeBytes,
 	};
 }

@@ -67,10 +67,9 @@ test("the menu offers a bucket and the dialog asks only for a name that is free"
 	await expect.element(next).toBeEnabled();
 });
 
-test("the draft shows a region, a size limit, expiry rules and the variables the bucket provides", async () => {
+test("the draft shows a region, expiry rules and the variables the bucket provides", async () => {
 	await openDraft();
 	await expect.element(page.getByRole("heading", { name: "Region", exact: true })).toBeVisible();
-	await expect.element(page.getByRole("heading", { name: "Size limit", exact: true })).toBeVisible();
 	await expect.element(page.getByRole("heading", { name: "Expire objects", exact: true })).toBeVisible();
 	await expect.element(page.getByRole("heading", { name: "Variables it provides", exact: true })).toBeVisible();
 	const home = page.getByRole("button", { name: `Store in ${REGION}`, exact: true });
@@ -116,30 +115,6 @@ test("an invalid rule blocks Create, and a valid draft creates the bucket and op
 	await expect.poll(() => router.state.location.pathname).toBe(`${base}/resource/res-1`);
 	expect(search(router, "env")).toBe("production");
 	expect(saved()).toEqual([]);
-});
-
-test("a size limit is sent in bytes, left out when empty, and blocks Create when it is not a size", async () => {
-	const { api } = await openDraft();
-	await field("Size limit").fill("10GB");
-	await submit().click();
-	await expect
-		.element(drawer().getByRole("alert"))
-		.toHaveTextContent("Use a whole number with Mi, Gi or Ti, such as 500Mi, 10Gi or 2Ti.");
-	expect(api.requests(ResourceService, "createResource")).toHaveLength(0);
-	await field("Size limit").fill("10Gi");
-	await submit().click();
-	await expect.poll(() => api.requests(ResourceService, "createResource")).toHaveLength(1);
-	expect(api.requests(ResourceService, "createResource")[0]).toMatchObject({
-		spec: { spec: { case: "bucket", value: { maxSizeBytes: 10n * 2n ** 30n } } },
-	});
-});
-
-test("without a size limit the create request carries none", async () => {
-	const { api } = await openDraft();
-	await submit().click();
-	await expect.poll(() => api.requests(ResourceService, "createResource")).toHaveLength(1);
-	const [request] = api.requests(ResourceService, "createResource");
-	expect(request?.spec?.spec.case === "bucket" && request.spec.spec.value.maxSizeBytes).toBeUndefined();
 });
 
 test("a failed create shows its error in the footer and keeps the draft", async () => {

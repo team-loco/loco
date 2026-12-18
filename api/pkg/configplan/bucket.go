@@ -22,9 +22,6 @@ const PathExpire = "expire"
 // PathRegion is the plan path of a bucket's region.
 const PathRegion = "region"
 
-// PathMaxSize is the plan path of a bucket's size limit.
-const PathMaxSize = "maxSize"
-
 // BucketSecretKeyBytes is the length of a bucket's secret access key, which the API makes.
 const BucketSecretKeyBytes = 40
 
@@ -51,22 +48,14 @@ var (
 	)
 )
 
-// Bucket is a bucket's region, expiry rules sorted by folder, and size limit in bytes, nil
-// for a bucket without a limit of its own.
+// Bucket is a bucket's region and expiry rules sorted by folder.
 type Bucket struct {
-	Region       string
-	Expire       []locofile.BucketExpiryRule
-	MaxSizeBytes *int64
+	Region string
+	Expire []locofile.BucketExpiryRule
 }
 
-func bucketFileState(bucket locofile.Bucket) (State, error) {
-	maxSize, err := bucket.MaxSizeBytes()
-	if err != nil {
-		return State{}, err
-	}
-	return State{Bucket: &Bucket{
-		Region: bucket.Region, Expire: SortedExpiryRules(bucket.Expire), MaxSizeBytes: maxSize,
-	}}, nil
+func bucketFileState(bucket locofile.Bucket) State {
+	return State{Bucket: &Bucket{Region: bucket.Region, Expire: SortedExpiryRules(bucket.Expire)}}
 }
 
 // SortedExpiryRules returns the rules ordered by folder, so two lists of the same rules compare equal.
@@ -83,18 +72,14 @@ func flattenBucket(bucket *Bucket, fields map[string]string) {
 		rules = append(rules, locofile.ExpiryRuleLabel(rule))
 	}
 	fields[PathExpire] = formatList(rules)
-	if bucket.MaxSizeBytes != nil {
-		fields[PathMaxSize] = locofile.SizeLabel(*bucket.MaxSizeBytes)
-	}
 }
 
-// bucketWarnings says what a change of a bucket's expiry rules or size limit does to its objects,
-// and reports whether it deletes objects sooner than the bucket does now: a declared rule with
-// fewer days than every live rule that covers its folder, or a rule where none did. A bucket the
-// environment does not hold yet gets no warnings.
-func bucketWarnings(live, declared *Bucket) ([]string, bool) {
+// bucketWarnings says which objects a change of a bucket's expiry rules deletes sooner than the
+// bucket does now: a declared rule with fewer days than every live rule that covers its folder, or a
+// rule where none did. A bucket the environment does not hold yet gets no warnings.
+func bucketWarnings(live, declared *Bucket) []string {
 	if live == nil || declared == nil {
-		return nil, false
+		return nil
 	}
 	var warnings []string
 	for _, rule := range declared.Expire {
@@ -107,13 +92,7 @@ func bucketWarnings(live, declared *Bucket) ([]string, bool) {
 			locofile.DaysLabel(rule.Days),
 		))
 	}
-	deletesSooner := len(warnings) > 0
-	if lowersMaxSize(live.MaxSizeBytes, declared.MaxSizeBytes) {
-		warnings = append(warnings, fmt.Sprintf(
-			"refuses writes while the bucket holds %s or more", locofile.SizeLabel(*declared.MaxSizeBytes),
-		))
-	}
-	return warnings, deletesSooner
+	return warnings
 }
 
 // expiryAge is the fewest days after which rules delete the objects under folder, from the rules
@@ -136,15 +115,6 @@ func expiredObjects(folder string) string {
 		return "every object"
 	}
 	return "the objects under " + folder
-}
-
-// lowersMaxSize reports whether declared sets a lower limit than live, where nil is the platform's
-// limit, the highest a bucket may set.
-func lowersMaxSize(live, declared *int64) bool {
-	if declared == nil {
-		return false
-	}
-	return live == nil || *declared < *live
 }
 
 // deleteWarnings says what deleting service does to its data: a bucket's objects go with it.

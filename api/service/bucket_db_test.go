@@ -21,7 +21,6 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/configplan"
-	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/varref"
 	"github.com/team-loco/loco/api/purge"
@@ -967,95 +966,6 @@ func TestABucketDeploymentCannotBeDeletedOrCanceled(t *testing.T) {
 	}
 }
 
-func TestBucketSizeLimitIsOptionalAndCanChange(t *testing.T) {
-	t.Parallel()
-	b := newBucketFixture(t)
-	unlimited, err := b.createBucket(t, "unlimited", &deploymentv1.BucketSpec{Region: testRegion})
-	if err != nil {
-		t.Fatalf("create without a limit: %v", err)
-	}
-	if got := b.placedBucket(t, unlimited).QuotaBytes; got != 0 {
-		t.Fatalf("placed quota of a bucket without a limit = %d, want none", got)
-	}
-	huge, err := b.createBucket(
-		t,
-		"huge",
-		&deploymentv1.BucketSpec{Region: testRegion, MaxSizeBytes: new(int64(1 << 50))},
-	)
-	if err != nil {
-		t.Fatalf("create with a 1Pi limit: %v", err)
-	}
-	if got := b.placedBucket(t, huge).QuotaBytes; got != 1<<50 {
-		t.Fatalf("placed quota = %d, want 1Pi", got)
-	}
-	limited, err := b.createBucket(
-		t,
-		"small",
-		&deploymentv1.BucketSpec{Region: testRegion, MaxSizeBytes: new(int64(1 << 20))},
-	)
-	if err != nil {
-		t.Fatalf("create with a limit: %v", err)
-	}
-	if got := b.placedBucket(t, limited).QuotaBytes; got != 1<<20 {
-		t.Fatalf("placed quota = %d, want %d", got, 1<<20)
-	}
-
-	update := func(limit int64) error {
-		t.Helper()
-		config, getErr := b.queries.GetResourceEnvironment(t.Context(), genDb.GetResourceEnvironmentParams{
-			ResourceID: limited, EnvironmentID: b.envID,
-		})
-		if getErr != nil {
-			t.Fatal(getErr)
-		}
-		_, updateErr := b.resources.UpdateResource(b.as(t, genDb.ScopeWrite), &resourcev1.UpdateResourceRequest{
-			ResourceId: limited.String(), EnvironmentId: b.envID.String(), Revision: config.Revision,
-			BucketMaxSizeBytes: &limit,
-		})
-		return updateErr
-	}
-	if err = update(1 << 50); err != nil {
-		t.Fatalf("raise the limit: %v", err)
-	}
-	if got := b.placedBucket(t, limited).QuotaBytes; got != 1<<50 {
-		t.Fatalf("placed quota after raising = %d, want 1Pi", got)
-	}
-	if err = update(1); err != nil {
-		t.Fatalf("lower the limit: %v", err)
-	}
-	if got := b.placedBucket(t, limited).QuotaBytes; got != 1 {
-		t.Fatalf("placed quota after lowering = %d, want 1", got)
-	}
-	if err = update(0); err != nil {
-		t.Fatalf("clear the limit: %v", err)
-	}
-	if got := b.placedBucket(t, limited).QuotaBytes; got != 0 {
-		t.Fatalf("placed quota after clearing = %d, want none", got)
-	}
-	config, err := b.queries.GetResourceEnvironment(t.Context(), genDb.GetResourceEnvironmentParams{
-		ResourceID: limited, EnvironmentID: b.envID,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	spec, err := converter.DeserializeResourceSpec(config.Spec, genDb.ResourceTypeBucket)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if own := spec.GetBucket(); own.MaxSizeBytes != nil {
-		t.Fatalf("the bucket's own limit after clearing = %d, want none", own.GetMaxSizeBytes())
-	}
-	var changed int
-	if err = b.pool.QueryRow(t.Context(),
-		`SELECT count(*) FROM audit_log WHERE resource_id = $1 AND changes ? $2`, limited, fieldMaxSize,
-	).Scan(&changed); err != nil {
-		t.Fatal(err)
-	}
-	if changed != 3 {
-		t.Fatalf("%d audited size changes, want 3", changed)
-	}
-}
-
 func TestABucketNameNeverLandsOnTwoBuckets(t *testing.T) {
 	t.Parallel()
 	b := newBucketFixture(t)
@@ -1127,18 +1037,19 @@ func TestAPausedClusterStillTakesItsBucketsChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	limit := int64(1 << 20)
+	rule := &deploymentv1.BucketExpiryRule{Prefix: "exports/", Days: 3}
 	if _, err = b.resources.UpdateResource(b.as(t, genDb.ScopeWrite), &resourcev1.UpdateResourceRequest{
 		ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(), Revision: config.Revision,
-		BucketMaxSizeBytes: &limit,
+		BucketExpiryRules: &resourcev1.BucketExpiryRules{Rules: []*deploymentv1.BucketExpiryRule{rule}},
 	}); err != nil {
-		t.Fatalf("resize on a paused cluster: %v", err)
+		t.Fatalf("change expiry rules on a paused cluster: %v", err)
 	}
 	if after := b.bucketPlacement(t).DesiredRevision; after < before+2 {
 		t.Fatalf("placement revision %d -> %d, want both changes placed", before, after)
 	}
-	if got := b.placedBucket(t, b.bucketID).QuotaBytes; got != limit {
-		t.Fatalf("placed quota = %d, want %d", got, limit)
+	want := []locoControllerV1.BucketExpiryRule{{Prefix: "exports/", Days: 3}}
+	if got := b.placedBucket(t, b.bucketID).ExpiryRules; !slices.Equal(got, want) {
+		t.Fatalf("placed expiry rules = %v, want %v", got, want)
 	}
 }
 

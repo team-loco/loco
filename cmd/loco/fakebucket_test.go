@@ -65,7 +65,7 @@ func cmdFakeBucket(ts *testscript.TestScript, api *fakeAPI, neg bool, args []str
 	return true
 }
 
-// addFakeBucket adds a healthy bucket in region with two expiry rules and a 10Gi limit, addressed
+// addFakeBucket adds a healthy bucket in region with two expiry rules, addressed
 // the way the API addresses one.
 func addFakeBucket(platform *fakePlatform, name, region string) {
 	platform.addResource(name)
@@ -76,9 +76,8 @@ func addFakeBucket(platform *fakePlatform, name, region string) {
 	res.Environments = []*resourcev1.ResourceEnvironment{{
 		EnvironmentId: fakeEnvironmentID,
 		Spec: &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Bucket{Bucket: &deploymentv1.BucketSpec{
-			Region:       region,
-			ExpiryRules:  []*deploymentv1.BucketExpiryRule{{Prefix: "tmp/", Days: 7}, {Days: 365}},
-			MaxSizeBytes: new(int64(10 << 30)),
+			Region:      region,
+			ExpiryRules: []*deploymentv1.BucketExpiryRule{{Prefix: "tmp/", Days: 7}, {Days: 365}},
 		}}},
 	}}
 	res.EnvironmentStatuses = []*resourcev1.EnvironmentStatus{

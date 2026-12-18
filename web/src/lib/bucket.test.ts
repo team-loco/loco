@@ -9,8 +9,6 @@ import {
 	formatBinary,
 	latestGauge,
 	locoYamlSnippet,
-	maxSizeText,
-	parseMaxSize,
 	regionEndpoint,
 	s3Endpoint,
 	ttfbMillis,
@@ -53,23 +51,7 @@ test("a bucket's address is its URL and the region's endpoint is that address wi
 	expect(regionEndpoint(null)).toBeNull();
 });
 
-test("a size limit is whole Mi, Gi or Ti of at most six digits", () => {
-	expect(parseMaxSize("10Gi")).toBe(10n * 2n ** 30n);
-	expect(parseMaxSize(" 500Mi ")).toBe(500n * 2n ** 20n);
-	expect(parseMaxSize("2Ti")).toBe(2n * 2n ** 40n);
-	for (const text of ["", "0Gi", "0Mi", "10", "10G", "1.5Gi", "10gi", "1000000Gi", "-1Gi", "10GiB"])
-		expect(parseMaxSize(text)).toBeNull();
-});
-
-test("a size limit shows in the largest unit that holds it whole", () => {
-	expect(maxSizeText(undefined)).toBe("");
-	expect(maxSizeText(10n * 2n ** 30n)).toBe("10Gi");
-	expect(maxSizeText(1024n * 2n ** 20n)).toBe("1Gi");
-	expect(maxSizeText(500n * 2n ** 20n)).toBe("500Mi");
-	expect(maxSizeText(1000n * 1000n * 1000n)).toBe("953.7 MiB");
-});
-
-test("stored bytes read in binary units like the limit", () => {
+test("stored bytes read in binary units", () => {
 	expect(formatBinary(0)).toBe("0 B");
 	expect(formatBinary(1536)).toBe("1.5 KiB");
 	expect(formatBinary(10 * 2 ** 30)).toBe("10 GiB");

@@ -13,8 +13,6 @@ export interface BucketCreateForm {
 	description: string;
 	region: string;
 	rules: readonly RuleDraft[];
-	/** The bucket's own size limit in bytes; without one, only its organization's limit holds it. */
-	maxSizeBytes?: bigint;
 }
 
 /** Creates a bucket in the environment; resolves to its id, or undefined with `error` set. */
@@ -38,7 +36,7 @@ export function useBucketCreate(workspaceId: string, env: Environment) {
 				spec: {
 					spec: {
 						case: "bucket",
-						value: { region: form.region, expiryRules: rulesToSpec(form.rules), maxSizeBytes: form.maxSizeBytes },
+						value: { region: form.region, expiryRules: rulesToSpec(form.rules) },
 					},
 				},
 			});
