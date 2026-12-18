@@ -4,7 +4,7 @@ import { OrgService } from "@gen/loco/org/v1/org_pb";
 import { page } from "vitest/browser";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
+import { EnvironmentKind, EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { EventService } from "@gen/loco/event/v1/event_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { SecretService } from "@gen/loco/secret/v1/secret_pb";
@@ -217,7 +217,7 @@ export async function renderResource(
 		group?: string;
 		route?: string;
 		shell?: boolean;
-		environments?: { id: string; workspaceId: string; slug: string; name: string }[];
+		environments?: { id: string; workspaceId: string; slug: string; name: string; kind?: EnvironmentKind }[];
 		scopes?: { entityType: EntityType; entityId?: string; scope: Scope }[];
 	} = {},
 ) {
