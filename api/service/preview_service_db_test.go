@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 	previewv1 "github.com/team-loco/loco/gen/go/loco/preview/v1"
 	secretv1 "github.com/team-loco/loco/gen/go/loco/secret/v1"
+	"github.com/team-loco/loco/internal/locofile"
 )
 
 const previewFileHeader = `version: 1
@@ -252,4 +254,35 @@ SELECT workspace_id, $2, $2, created_by FROM environments WHERE id = $1`, f.envi
 	}
 	_, err := f.createPreview(t, server, previewFile("previews: { base: "+f.baseSlug(t)+" }\n"), "main")
 	wantCode(t, err, connect.CodeAlreadyExists)
+}
+
+func TestEnvironmentsCannotTakeAPreviewsName(t *testing.T) {
+	t.Parallel()
+	f := newSecretFixture(t)
+	server := NewEnvironmentServer(f.pool, f.queries, limits.Defaults(), nil)
+	previews, _ := f.previewServer(t, 5)
+	reserved := refPreviewSlug("main")
+	for _, name := range []string{locofile.PreviewEnvironment, "PR-3", reserved} {
+		slug := "standard-" + strings.ToLower(name)
+		_, err := server.CreateEnvironment(f.owner, &environmentv1.CreateEnvironmentRequest{
+			WorkspaceId: f.workspaceID.String(), Name: name, Slug: &slug,
+		})
+		if !errors.Is(err, errReservedEnvironmentSlug) {
+			t.Errorf("CreateEnvironment(name %s) err = %v, want errReservedEnvironmentSlug", name, err)
+		}
+	}
+	_, err := server.UpdateEnvironment(f.owner, &environmentv1.UpdateEnvironmentRequest{
+		EnvironmentId: f.environmentID.String(), Name: &reserved,
+	})
+	if !errors.Is(err, errReservedEnvironmentSlug) {
+		t.Errorf("UpdateEnvironment(name %s) err = %v, want errReservedEnvironmentSlug", reserved, err)
+	}
+	if _, err = f.createPreview(
+		t,
+		previews,
+		previewFile("previews: { base: "+f.baseSlug(t)+" }\n"),
+		"main",
+	); err != nil {
+		t.Fatalf("CreatePreview(main) after the refused names: %v", err)
+	}
 }

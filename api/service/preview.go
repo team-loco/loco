@@ -7,6 +7,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -18,6 +19,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/appdomain"
 	"github.com/team-loco/loco/api/purge"
+	"github.com/team-loco/loco/internal/locofile"
 )
 
 // tearDownPreview deletes a preview environment and everything it runs, in the caller's
@@ -107,6 +109,13 @@ func tearDownPreview(
 
 // previewSlug matches the slugs of preview environments, which no other environment takes.
 var previewSlug = regexp.MustCompile(`^(` + appdomain.PreviewSlug + `)$`)
+
+// reservedForPreviews says whether a standard environment's name or slug would take one only
+// previews take. Names compare without case, as their uniqueness does.
+func reservedForPreviews(key string) bool {
+	key = strings.ToLower(key)
+	return key == locofile.PreviewEnvironment || previewSlug.MatchString(key)
+}
 
 // isPreview says whether env is a preview environment.
 func isPreview(env genDb.Environment) bool {

@@ -40,7 +40,7 @@ var (
 	)
 	errReservedEnvironmentSlug = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
-		"the slugs preview, pr-<number> and ref-<6 hex digits> are reserved for preview environments",
+		"the names and slugs preview, pr-<number> and ref-<6 hex digits> are reserved for preview environments",
 	)
 	ErrEnvironmentNameNotUnique = rpcerr.NewCoded(
 		connect.CodeAlreadyExists,
@@ -103,7 +103,7 @@ func (s *EnvironmentServer) CreateEnvironment(
 	if !validSlug(slug) {
 		return nil, errInvalidEnvironmentSlug
 	}
-	if slug == locofile.PreviewEnvironment || previewSlug.MatchString(slug) {
+	if reservedForPreviews(name) || reservedForPreviews(slug) {
 		return nil, errReservedEnvironmentSlug
 	}
 	desc := req.GetDescription()
@@ -258,6 +258,9 @@ func (s *EnvironmentServer) UpdateEnvironment(
 		name, ok := label(req.GetName())
 		if !ok {
 			return nil, errInvalidEnvironmentName
+		}
+		if reservedForPreviews(name) {
+			return nil, errReservedEnvironmentSlug
 		}
 		params.Name = &name
 	}
