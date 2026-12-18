@@ -146,6 +146,10 @@ func (s *EnvironmentServer) CreateEnvironment(
 		env = created
 		data := map[string]any{events.FieldName: env.Name}
 		if c.source.ID != uuid.Nil {
+			// The workspace's environments are locked: a source deleted since it was read stays deleted.
+			if _, sourceErr := workspaceEnvironment(ctx, qtx, c.source.ID, workspaceID); sourceErr != nil {
+				return sourceErr
+			}
 			c.target = env
 			data[events.FieldFrom] = c.source.ID
 			if _, copyErr := copySettings(ctx, qtx, s.counts, c, env.Revision); copyErr != nil {

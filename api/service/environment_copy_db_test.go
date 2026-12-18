@@ -391,3 +391,63 @@ func countRows(t *testing.T, pool *pgxpool.Pool, query string, args ...any) int 
 	}
 	return n
 }
+
+func TestAddResourceRefusedCreatesNoDataKeyInTheTarget(t *testing.T) {
+	t.Parallel()
+	f := newCopyFixture(t)
+	dev := f.addEnvironment(t, "dev")
+	if _, err := f.pool.Exec(t.Context(), `
+INSERT INTO resource_environments (resource_id, environment_id, workspace_id, spec, spec_version)
+SELECT resource_id, $2, workspace_id, spec, spec_version FROM resource_environments
+WHERE resource_id = $1 AND environment_id = $3`, f.resourceID, dev, f.envID); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.environments().AddResource(f.tenant.owner(t), &environmentv1.AddResourceRequest{
+		EnvironmentId: dev.String(), ResourceId: f.resourceID.String(), SourceEnvironmentId: f.envID.String(),
+	})
+	wantCode(t, err, connect.CodeAlreadyExists)
+	if n := countRows(t, f.pool, `SELECT count(*) FROM environment_keys WHERE environment_id = $1`, dev); n != 0 {
+		t.Fatal("a refused copy created the target environment's data key")
+	}
+}
+
+func TestCreateEnvironmentFromASourceWithoutSecretsCopiesAPausedJob(t *testing.T) {
+	t.Parallel()
+	f, copied := newSourceEnvironment(t)
+	if _, err := f.pool.Exec(t.Context(), `
+UPDATE resource_environments SET spec = jsonb_set(spec, '{paused}', 'true'), job_paused_audit_id = $3
+WHERE resource_id = $1 AND environment_id = $2`, f.resourceID, f.envID, f.requestedBy); err != nil {
+		t.Fatal(err)
+	}
+	server := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults())
+	created, err := server.CreateEnvironment(f.tenant.owner(t), &environmentv1.CreateEnvironmentRequest{
+		WorkspaceId: f.workspaceID(t).String(), Name: copyEnvironment, SourceEnvironmentId: new(f.envID.String()),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview := uuid.MustParse(created.GetEnvironmentId())
+	for _, id := range copied {
+		testResourceConfiguration(t, f.queries, id, preview)
+	}
+	if n := countRows(t, f.pool, `SELECT count(*) FROM environment_keys WHERE environment_id = $1`, preview); n != 0 {
+		t.Fatal("a copy without secrets created a data key")
+	}
+	if n := countRows(t, f.pool, `SELECT count(*) FROM secrets WHERE environment_id = $1`, preview); n != 0 {
+		t.Fatalf("a copy without secrets wrote %d secrets", n)
+	}
+	var pausedBy, createdBy uuid.UUID
+	if err = f.pool.QueryRow(t.Context(),
+		`SELECT job_paused_audit_id FROM resource_environments WHERE resource_id = $1 AND environment_id = $2`,
+		f.resourceID, preview).Scan(&pausedBy); err != nil {
+		t.Fatalf("the copied job is not paused: %v", err)
+	}
+	if err = f.pool.QueryRow(t.Context(),
+		`SELECT id FROM audit_log WHERE action = $1 AND environment_id = $2`, audit.EnvironmentCreated, preview).
+		Scan(&createdBy); err != nil {
+		t.Fatal(err)
+	}
+	if pausedBy != createdBy {
+		t.Fatalf("the copied pause is recorded by %s, want the environment.created record %s", pausedBy, createdBy)
+	}
+}

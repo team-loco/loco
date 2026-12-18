@@ -78,6 +78,10 @@ func (s *EnvironmentServer) AddResource(
 	if c.target, err = workspaceEnvironment(ctx, s.queries, targetID, resource.WorkspaceID); err != nil {
 		return nil, err
 	}
+	// Refusing before the secrets are prepared keeps a refused copy from creating the target's data key.
+	if err = addResourceRefusal(ctx, s.queries, resource.ID, c); err != nil {
+		return nil, err
+	}
 	if c.secrets, err = prepareSecretCopy(ctx, s.queries, s.provider, c, false); err != nil {
 		return nil, err
 	}
@@ -92,7 +96,10 @@ func (s *EnvironmentServer) AddResource(
 			return copyErr
 		}
 		if len(copied) == 0 {
-			return addResourceRefusal(ctx, qtx, resource.ID, c.target.ID)
+			if refusal := addResourceRefusal(ctx, qtx, resource.ID, c); refusal != nil {
+				return refusal
+			}
+			return fmt.Errorf("copy of resource %s copied nothing", resource.ID)
 		}
 		return audit.Record(ctx, qtx, audit.Action{
 			ID:            c.auditID,
@@ -116,27 +123,48 @@ func workspaceEnvironment(
 	id, workspaceID uuid.UUID,
 ) (genDb.Environment, error) {
 	env, err := q.GetEnvironmentByID(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && env.WorkspaceID != workspaceID {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return genDb.Environment{}, ErrEnvironmentNotFound
 	}
 	if err != nil {
 		return genDb.Environment{}, fmt.Errorf("get environment: %w", err)
 	}
+	if env.WorkspaceID != workspaceID {
+		return genDb.Environment{}, ErrEnvironmentNotFound
+	}
 	return env, nil
 }
 
-// addResourceRefusal says why a copy of one resource copied nothing.
-func addResourceRefusal(ctx context.Context, qtx *genDb.Queries, resourceID, targetID uuid.UUID) error {
-	_, err := qtx.GetResourceEnvironment(ctx, genDb.GetResourceEnvironmentParams{
-		ResourceID: resourceID, EnvironmentID: targetID,
-	})
-	if err == nil {
+// addResourceRefusal is why a copy of one resource copies nothing: the target already has its
+// settings, or the source has none. It is nil when the copy can run.
+func addResourceRefusal(ctx context.Context, q genDb.Querier, resourceID uuid.UUID, c settingsCopy) error {
+	configured := func(environmentID uuid.UUID) (bool, error) {
+		_, err := q.GetResourceEnvironment(ctx, genDb.GetResourceEnvironmentParams{
+			ResourceID: resourceID, EnvironmentID: environmentID,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, fmt.Errorf("get resource environment: %w", err)
+		}
+		return true, nil
+	}
+	inTarget, err := configured(c.target.ID)
+	if err != nil {
+		return err
+	}
+	if inTarget {
 		return errAddResourceConfigured
 	}
-	if errors.Is(err, pgx.ErrNoRows) {
+	inSource, err := configured(c.source.ID)
+	if err != nil {
+		return err
+	}
+	if !inSource {
 		return errAddResourceUnconfigured
 	}
-	return fmt.Errorf("get resource environment: %w", err)
+	return nil
 }
 
 // settingsCopy copies the settings of services and jobs from one environment into another: one
