@@ -180,6 +180,8 @@ export function JobPage({
 
 	// A job runs only where it has settings.
 	const canAct = canWrite && !actions.pending && config !== undefined;
+	// Settings mount on first open and stay mounted, only where the job has settings.
+	const showSettings = config !== undefined && settingsOpened;
 	const writeHint = canWrite ? undefined : NEEDS_WRITE;
 	const snapshot = jobSnapshot(environment);
 	const chartRange = runsRange ?? DEFAULT_RANGE;
@@ -326,11 +328,11 @@ export function JobPage({
 			{environmentId !== undefined && config === undefined && (
 				<NotInEnvironment resource={resource} environmentId={environmentId} onAdded={refresh} />
 			)}
-			{environmentId !== undefined && config !== undefined && settingsOpened && (
+			{showSettings && (
 				<div hidden={tab !== "settings"}>
 					<JobSettingsView
 						resource={resource}
-						environmentId={environmentId}
+						environmentId={envId}
 						config={config}
 						version={version}
 						image={runningImage}
