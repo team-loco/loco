@@ -45,7 +45,7 @@ export function Observability() {
 	if (activeOrgId === null || activeWorkspaceId === null) return null;
 
 	return (
-		<Page className="max-w-[1440px] gap-4">
+		<Page className="gap-4">
 			<ObsProvider key={view} orgId={activeOrgId} workspaceId={activeWorkspaceId} view={view}>
 				<ViewBody view={view} />
 			</ObsProvider>

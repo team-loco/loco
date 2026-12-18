@@ -625,7 +625,7 @@ export function DataTable<T extends RowData>({
 						))}
 					{!loading && rows.length === 0 && empty !== null && (
 						<TableRow role="row" className={cn(ROW, "hover:bg-transparent")}>
-							<TableCell role="cell" className="col-span-full p-0 whitespace-normal">
+							<TableCell role="cell" className="sticky left-0 col-span-full w-[100cqw] p-0 whitespace-normal">
 								{empty}
 							</TableCell>
 						</TableRow>
