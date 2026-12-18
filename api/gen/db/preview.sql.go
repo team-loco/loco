@@ -226,7 +226,7 @@ func (q *Queries) ListPreviewWorkspaces(ctx context.Context, arg ListPreviewWork
 }
 
 const listPullRequestPreviews = `-- name: ListPullRequestPreviews :many
-SELECT environment_id FROM preview_environments
+SELECT environment_id, workspace_id FROM preview_environments
 WHERE lower(repository) = lower($1) AND pull_request = $2::int
 ORDER BY environment_id
 `
@@ -236,20 +236,25 @@ type ListPullRequestPreviewsParams struct {
 	PullRequest int32  `json:"pullRequest"`
 }
 
+type ListPullRequestPreviewsRow struct {
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	WorkspaceID   uuid.UUID `json:"workspaceId"`
+}
+
 // The previews of the pull request, in every workspace.
-func (q *Queries) ListPullRequestPreviews(ctx context.Context, arg ListPullRequestPreviewsParams) ([]uuid.UUID, error) {
+func (q *Queries) ListPullRequestPreviews(ctx context.Context, arg ListPullRequestPreviewsParams) ([]ListPullRequestPreviewsRow, error) {
 	rows, err := q.db.Query(ctx, listPullRequestPreviews, arg.Repository, arg.PullRequest)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []uuid.UUID
+	var items []ListPullRequestPreviewsRow
 	for rows.Next() {
-		var environment_id uuid.UUID
-		if err := rows.Scan(&environment_id); err != nil {
+		var i ListPullRequestPreviewsRow
+		if err := rows.Scan(&i.EnvironmentID, &i.WorkspaceID); err != nil {
 			return nil, err
 		}
-		items = append(items, environment_id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

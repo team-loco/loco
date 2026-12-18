@@ -38,7 +38,7 @@ SELECT * FROM environments WHERE workspace_id = $1 AND slug = $2;
 
 -- name: ListPullRequestPreviews :many
 -- The previews of the pull request, in every workspace.
-SELECT environment_id FROM preview_environments
+SELECT environment_id, workspace_id FROM preview_environments
 WHERE lower(repository) = lower(sqlc.arg(repository)) AND pull_request = sqlc.arg(pull_request)::int
 ORDER BY environment_id;
 

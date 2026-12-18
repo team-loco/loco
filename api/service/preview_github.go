@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -153,6 +154,19 @@ func (w *PullRequestPreviewWorker) reconcile(ctx context.Context, args PullReque
 	if err != nil {
 		return gitHubJobError(err)
 	}
+	bases := make(map[uuid.UUID]bool, len(candidates))
+	for _, candidate := range candidates {
+		if candidate.Slug == settings.Base {
+			bases[candidate.WorkspaceID] = true
+		}
+	}
+	// A workspace whose environment the base no longer names keeps no preview of the pull request.
+	stale := slices.DeleteFunc(slices.Clone(previews), func(preview genDb.ListPullRequestPreviewsRow) bool {
+		return bases[preview.WorkspaceID]
+	})
+	if err = w.tearDown(ctx, stale); err != nil {
+		return err
+	}
 	for _, candidate := range candidates {
 		if candidate.Slug != settings.Base {
 			continue
@@ -268,8 +282,9 @@ func repositoryBuildNames(file []byte) ([]string, error) {
 }
 
 // tearDown deletes the pull request's previews.
-func (w *PullRequestPreviewWorker) tearDown(ctx context.Context, previews []uuid.UUID) error {
-	for _, envID := range previews {
+func (w *PullRequestPreviewWorker) tearDown(ctx context.Context, previews []genDb.ListPullRequestPreviewsRow) error {
+	for _, preview := range previews {
+		envID := preview.EnvironmentID
 		err := inTx(ctx, w.db, func(tx pgx.Tx) error {
 			qtx := genDb.New(tx)
 			if _, lockErr := lockEnvironment(ctx, qtx, envID); errors.Is(lockErr, ErrEnvironmentNotFound) {
