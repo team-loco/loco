@@ -15,11 +15,7 @@ export function EmptyState({
 }) {
 	return (
 		<div data-slot="empty-state" className="flex flex-col items-center gap-3 px-6 py-7 text-center text-[13px]">
-			{icon !== undefined && (
-				<span className="mb-1 flex size-12 items-center justify-center rounded-[12px] bg-background text-fg2 ring-1 ring-line [&_svg]:size-5">
-					{icon}
-				</span>
-			)}
+			{icon !== undefined && <span className="mb-1 text-fg2 [&_svg]:size-5">{icon}</span>}
 			<div className="flex max-w-full flex-col items-center gap-2">
 				<span className="text-[13.5px] font-medium">{title}</span>
 				{query !== undefined && query !== "" && (
