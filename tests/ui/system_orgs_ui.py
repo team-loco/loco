@@ -133,8 +133,9 @@ with session(repo / "tests/ui/out/system-orgs") as browser:
     search.fill("")
     expect(org_row(page, "acme")).to_be_visible()
 
-    # Without an elevation the reader's role does not reach the organization's data: the page says
-    # so and stops asking.
+    # Without an elevation the reader's role does not reach the organization's data. The page still
+    # names the organization from the installation's list and offers an elevation, and so does its
+    # workspace, which does not claim to be missing.
     lookups = []
     page.on(
         "request",
@@ -142,16 +143,23 @@ with session(repo / "tests/ui/out/system-orgs") as browser:
     )
     org_row(page, "ops").click()
     expect(page).to_have_url(f"{ui}/system/orgs/{ops}")
-    expect(page.get_by_text(re.compile("elevate your system role"))).to_be_visible()
+    expect(page.get_by_role("heading", name=re.compile("^ops"))).to_be_visible()
+    prompt = page.get_by_role("alert").filter(has_text="Elevate to open")
+    expect(prompt.get_by_role("button", name="Elevate", exact=True)).to_be_visible()
     page.wait_for_timeout(1000)
     assert len(lookups) <= 3, len(lookups)
+    page.goto(f"{ui}/org/{ops}/wks/{state['workspaces']['ops/main']}")
+    expect(prompt.get_by_role("button", name="Elevate", exact=True)).to_be_visible()
+    expect(
+        page.get_by_role("heading", name="Page not found", exact=True)
+    ).to_have_count(0)
     call(
         state,
         "loco.admin.v1.SystemRoleService/StartSystemElevation",
         {"reason": "support ticket 7"},
         user="reader",
     )
-    page.reload()
+    page.goto(f"{ui}/system/orgs/{ops}")
     expect(page.get_by_role("heading", name=re.compile("^ops"))).to_be_visible()
     facts = page.locator("dl")
     expect(
@@ -181,8 +189,15 @@ with session(repo / "tests/ui/out/system-orgs") as browser:
     assert not [e for e in errors if e], errors
     context.close()
 
-    # An admin overrides a limit with a reason, then returns it to the install default.
+    # An admin who has not elevated can still suspend an organization it is not a member of.
     context, page, errors = open_page(browser, user="admin", state=state)
+    page.goto(f"{ui}/system/orgs/{state['orgs']['acme']['id']}")
+    expect(page.get_by_role("heading", name=re.compile("^acme"))).to_contain_text(
+        "Active"
+    )
+    expect(page.get_by_role("button", name="Suspend", exact=True)).to_be_enabled()
+
+    # An admin overrides a limit with a reason, then returns it to the install default.
     page.goto(f"{ui}/system/orgs/{ops}")
     default = limit_row(page, MEMBERS).inner_text()
     limit_menu(page, MEMBERS, "Override")

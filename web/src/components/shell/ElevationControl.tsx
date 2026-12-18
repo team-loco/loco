@@ -10,6 +10,7 @@ import { useState } from "react";
 
 import { Badge } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
+import { EmptyHero } from "@/components/design/EmptyHero";
 import { Field } from "@/components/design/Field";
 import { SegmentedChoice } from "@/components/design/SegmentedChoice";
 import { useMyScopes } from "@/hooks/useMyScopes";
@@ -36,7 +37,26 @@ export function ElevationControl({ inSystem }: { inSystem: boolean }) {
 	const remaining = elevationRemainingMs(elevation.data?.elevation, now);
 	if (!holder || elevation.isPending) return null;
 	if (remaining > 0) return <ElevatedBadge remaining={remaining} />;
-	return inSystem ? <ElevateButton /> : null;
+	return inSystem ? <ElevateButton className="mr-2" /> : null;
+}
+
+/** Takes the place of an organization's data that the caller's installation role reaches only while elevated. */
+export function ElevationRequired({ className }: { className?: string }) {
+	return (
+		<EmptyHero
+			role="alert"
+			className={className}
+			art={
+				<span className="flex size-11 items-center justify-center rounded-xl bg-warn-bg text-warn-fg">
+					<ShieldAlertIcon className="size-5" aria-hidden />
+				</span>
+			}
+			title="Elevate to open this organization"
+			subtitle="Your system role reaches an organization's data only while you are elevated. Its members see your first access in their audit log, with your reason."
+		>
+			<ElevateButton className="mt-2" />
+		</EmptyHero>
+	);
 }
 
 function useRefreshElevation() {
@@ -78,7 +98,7 @@ function ElevatedBadge({ remaining }: { remaining: number }) {
 	);
 }
 
-function ElevateButton() {
+function ElevateButton({ className }: { className: string }) {
 	const [open, setOpen] = useState(false);
 	const [seconds, setSeconds] = useState<string>(DEFAULT_ELEVATION_SECONDS);
 	const start = useMutation(startSystemElevation);
@@ -91,7 +111,7 @@ function ElevateButton() {
 			<Button
 				variant="outline"
 				size="sm"
-				className="mr-2"
+				className={className}
 				onClick={() => {
 					setOpen(true);
 				}}

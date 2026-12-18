@@ -1,5 +1,6 @@
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useWorkspace, WORKSPACE_STALE_MS } from "@/hooks/useWorkspace";
+import { elevationRequired } from "@/lib/elevation";
 import { refetchUnlessMissing, resourceMissing, routeKnown } from "@/lib/not-found";
 import { NotFound, NotFoundBoundary } from "@/pages/NotFound";
 import { useAuth } from "@/auth/AuthProvider";
@@ -8,6 +9,7 @@ import { ClaimedOrgsBanner } from "@/components/ClaimedOrgsBanner";
 import { ErrorCard } from "@/components/ErrorCard";
 import { PageLoading } from "@/components/design/Page";
 import { AppShell } from "@/components/shell/AppShell";
+import { ElevationRequired } from "@/components/shell/ElevationControl";
 import { KeyboardShortcutsProvider } from "@/components/shell/KeyboardShortcuts";
 import { CommandPaletteProvider } from "@/components/shell/CommandMenu";
 import { AppLoading } from "@/context/AppLoader";
@@ -98,6 +100,10 @@ export function ProtectedLayout({ children }: ProtectedLayoutProps) {
 				scopes.scopes,
 			));
 	const routeNotFound = systemAbsent || (routeDecided && routeAbsent);
+	// An installation role reaches an organization's data only while elevated; its pages would each fail the same way.
+	// System pages show what the installation's own reads answer.
+	const orgRefused = elevationRequired(urlOrg.error) || elevationRequired(urlWorkspace.error);
+	const needsElevation = !systemRoute && orgRefused;
 
 	if (signedOut) {
 		return (
@@ -121,7 +127,9 @@ export function ProtectedLayout({ children }: ProtectedLayoutProps) {
 						<NotFound unknownWorkspace />
 					) : (
 						<NotFoundBoundary path={pathname}>
-							<AppShell>{routeLoading ? <PageLoading /> : children}</AppShell>
+							<AppShell>
+								{needsElevation ? <ElevationRequired className="m-6" /> : routeLoading ? <PageLoading /> : children}
+							</AppShell>
 						</NotFoundBoundary>
 					)}
 				</CommandPaletteProvider>
