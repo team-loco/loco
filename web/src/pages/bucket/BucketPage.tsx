@@ -45,6 +45,7 @@ import { resourcesPath, withEnv } from "@/lib/routes";
 import { maybeTsMs } from "@/lib/time";
 import { toast } from "@/lib/toast";
 import { useTimePreferences } from "@/lib/useTimePreferences";
+import { ResourceAddress } from "@/pages/resource/ResourceAddress";
 import { Switcher } from "@/pages/resource/ResourceHeader";
 
 import { BucketSettingsView } from "./BucketSettings";
@@ -157,7 +158,7 @@ export function BucketPage({
 							<ResourceStatusBadge status={status?.status} />
 						)}
 					</div>
-					{address !== null && <span className="font-mono text-[12.5px] break-all text-fg2">{address}</span>}
+					{address !== null && <ResourceAddress url={address} copyName="Copy bucket address" />}
 					{(resource.description ?? "") !== "" && <p className="m-0 text-[13.5px] text-fg2">{resource.description}</p>}
 				</div>
 				<div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
