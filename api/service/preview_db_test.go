@@ -2,11 +2,13 @@ package service
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
@@ -102,6 +104,7 @@ func TestDeletingAPreviewTearsDownItsDeploymentsAndLeavesItsBase(t *testing.T) {
 		deleted == 0 {
 		t.Errorf("no preview placement left for the agent to delete (%d, %v)", deleted, err)
 	}
+	f.acknowledgeTombstones(t, preview)
 	if f.livePlacements(t, f.envID) == 0 || f.environmentDeploymentCount(t, f.envID) == 0 {
 		t.Error("deleting the preview removed its base environment's deployment")
 	}
@@ -110,6 +113,63 @@ func TestDeletingAPreviewTearsDownItsDeploymentsAndLeavesItsBase(t *testing.T) {
 		EnvironmentId: f.envID.String(),
 	})
 	wantCode(t, err, ErrEnvironmentInUse.Code())
+}
+
+// acknowledgeTombstones has each cluster acknowledge the deletion of the environment's placements
+// it is sent, and fails unless that removes them.
+func (f *deployFixture) acknowledgeTombstones(t *testing.T, environmentID uuid.UUID) {
+	t.Helper()
+	rows, err := f.pool.Query(t.Context(), `SELECT id, cluster_id, desired_revision FROM placements
+WHERE environment_id = $1 AND desired_deleted`, environmentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tombstones, err := pgx.CollectRows(rows, pgx.RowToStructByPos[genDb.DeleteAppliedPlacementParams])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tombstone := range tombstones {
+		sent, listErr := f.queries.ListClusterPlacementRevisions(t.Context(), tombstone.ClusterID)
+		if listErr != nil {
+			t.Fatal(listErr)
+		}
+		if !slices.ContainsFunc(sent, func(r genDb.ListClusterPlacementRevisionsRow) bool {
+			return r.ID == tombstone.ID && r.DesiredDeleted
+		}) {
+			t.Errorf("cluster %s is not sent the deletion of placement %s", tombstone.ClusterID, tombstone.ID)
+		}
+		removed, ackErr := f.queries.DeleteAppliedPlacement(t.Context(), tombstone)
+		if ackErr != nil || removed != 1 {
+			t.Errorf("acknowledging placement %s's deletion removed %d (%v)", tombstone.ID, removed, ackErr)
+		}
+	}
+}
+
+func TestPreviewSweeperPassesPreviewsItCannotTearDown(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	// A preview row over a standard environment fails every teardown. More of them than one batch
+	// expired before the preview that can go.
+	if _, err := f.pool.Exec(t.Context(), `
+WITH e AS (
+    INSERT INTO environments (workspace_id, slug, name, created_by)
+    SELECT workspace_id, 'broken-' || n, 'broken-' || n, created_by
+    FROM environments, generate_series(1, $2::int) n WHERE id = $1
+    RETURNING id, workspace_id
+)
+INSERT INTO preview_environments (environment_id, workspace_id, base_environment_id, repository, git_ref, expires_at)
+SELECT id, workspace_id, $1, 'acme/app', 'feature', NOW() - interval '1 day' FROM e`,
+		f.envID, previewSweepBatch+1); err != nil {
+		t.Fatal(err)
+	}
+	expired := f.addPreview(t, f.envID, "pr-1", time.Now().Add(-time.Minute))
+
+	if err := NewPreviewSweeper(f.pool, nil).Run(t.Context()); err == nil {
+		t.Error("the sweep reported no error for the previews it could not tear down")
+	}
+	if f.environmentExists(t, expired) {
+		t.Error("previews that fail their teardown kept a later expired preview")
+	}
 }
 
 func TestPreviewSweeperTearsDownOnlyExpiredPreviews(t *testing.T) {
@@ -122,12 +182,13 @@ func TestPreviewSweeperTearsDownOnlyExpiredPreviews(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := NewPreviewSweeper(f.pool).Run(t.Context()); err != nil {
+	if err := NewPreviewSweeper(f.pool, nil).Run(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if f.environmentExists(t, expired) {
 		t.Error("the expired preview remains")
 	}
+	f.acknowledgeTombstones(t, expired)
 	if n := f.livePlacements(t, expired); n != 0 {
 		t.Errorf("%d placements of the expired preview are not marked deleted", n)
 	}
