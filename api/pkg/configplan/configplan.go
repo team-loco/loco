@@ -422,11 +422,12 @@ func pinnedImage(image string, images map[string]ImageResult) (string, error) {
 
 func Update(current Service, desired State) Operation {
 	warnings := bucketWarnings(current.State.Bucket, desired.Bucket)
+	deletesSooner := len(warnings) > 0
 	return Operation{
 		Kind:        KindUpdate,
 		Service:     current.Name,
 		Changes:     withEnabled(current, Diff(&current.State, &desired)),
-		Destructive: stopsRunningRegion(current, desired) || len(warnings) > 0,
+		Destructive: stopsRunningRegion(current, desired) || deletesSooner,
 		NeedsDeploy: needsBuild(current, desired),
 		Desired:     desired,
 		Type:        current.Type,
