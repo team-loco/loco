@@ -907,6 +907,11 @@
         },
         "storageClassName": {
           "type": "string"
+        },
+        "traceSamplingPercent": {
+          "type": "integer",
+          "maximum": 100,
+          "minimum": 0
         }
       },
       "additionalProperties": false

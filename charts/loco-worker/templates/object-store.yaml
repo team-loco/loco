@@ -3,6 +3,7 @@
 {{- fail "objectStore.enabled needs cluster.role apps or all: the Placement controller creates its buckets" }}
 {{- end }}
 {{- $store := .Values.objectStore }}
+{{- $tracing := include "loco-worker.objectStoreTracing" . }}
 {{- $name := include "loco-worker.objectStore" . }}
 {{- $nodes := int $store.nodes }}
 {{- $disks := int $store.disksPerNode }}
@@ -151,7 +152,7 @@ spec:
               value: {{ $store.staleUploadsExpiry | quote }}
             - name: RUSTFS_API_STALE_UPLOADS_CLEANUP_INTERVAL
               value: {{ $store.staleUploadsCleanupInterval | quote }}
-            # An empty log directory sends logs to stdout, where the node collector reads them.
+            # Keep local log files off the data volume.
             - name: RUSTFS_OBS_LOG_DIRECTORY
               value: ""
             - name: RUSTFS_OBS_LOGGER_LEVEL
@@ -159,7 +160,21 @@ spec:
             - name: RUSTFS_OBS_LOGS_EXPORT_ENABLED
               value: "false"
             - name: RUSTFS_OBS_TRACES_EXPORT_ENABLED
+              value: {{ $tracing | default "false" | quote }}
+            {{- if $tracing }}
+            # Pin the production mirror default. Older node collectors could forward raw request spans.
+            - name: RUSTFS_OBS_LOG_STDOUT_ENABLED
               value: "false"
+            # RustFS creates its HTTP spans at INFO. Keep the configured level for other modules.
+            {{- if has $store.logLevel (list "warn" "error") }}
+            - name: RUST_LOG
+              value: {{ printf "%s,rustfs::server::http=info" $store.logLevel | quote }}
+            {{- end }}
+            - name: RUSTFS_OBS_SAMPLE_RATIO
+              value: {{ divf $store.traceSamplingPercent 100 | quote }}
+            - name: RUSTFS_OBS_TRACE_ENDPOINT
+              value: "http://cluster-collector-platform.{{ .Values.clusterCollector.namespaceOverride }}.svc:{{ include "loco-worker.objectStoreTracePort" . }}/v1/traces"
+            {{- end }}
             - name: RUSTFS_OBS_SERVICE_NAME
               value: {{ $name | quote }}
             - name: POD_NAME
@@ -297,6 +312,10 @@ spec:
       ports:
         - protocol: TCP
           port: {{ include "loco-worker.platformOTLPPort" . }}
+        {{- if $tracing }}
+        - protocol: TCP
+          port: {{ include "loco-worker.objectStoreTracePort" . }}
+        {{- end }}
     {{- end }}
 ---
 # Every bucket's virtual-hosted name, <bucket>.s3.<region>.<apps domain>, reaches the pool over HTTPS only.

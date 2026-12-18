@@ -146,6 +146,9 @@
 {{- $_ := set $config.receivers "prometheus/capacity" (include "loco-worker.capacityScrape" .root | fromYaml) -}}
 {{- $_ := set $config.service.pipelines "metrics/capacity" (dict "receivers" (list "prometheus/capacity") "processors" (list "memory_limiter" "resource/platform")) -}}
 {{- $_ := set $config.service.pipelines "traces/platform" (dict "receivers" (list "otlp/platform") "processors" (list "memory_limiter" "resource/platform")) -}}
+{{- if include "loco-worker.objectStoreTracing" .root -}}
+{{- include "loco-worker.objectStoreTracePipeline" (dict "config" $config "root" .root) -}}
+{{- end -}}
 {{- $_ := set $config.receivers.k8s_cluster "collection_interval" $settings.collectionInterval -}}
 {{- $_ := set $config.receivers.k8s_cluster "node_conditions_to_report" $settings.nodeConditions -}}
 {{- $_ := set $config.receivers.k8s_cluster "allocatable_types_to_report" $settings.allocatableTypes -}}
@@ -170,12 +173,12 @@
 {{- end -}}
 {{- end -}}
 {{- if $settings.platformOnly -}}
-{{- $pipelines := pick $config.service.pipelines "metrics/platform" "metrics/capacity" "metrics/self" "logs/platform" "traces/platform" -}}
+{{- $pipelines := pick $config.service.pipelines "metrics/platform" "metrics/capacity" "metrics/self" "logs/platform" "traces/platform" "traces/object_store" -}}
 {{- $_ := set $config.service "pipelines" $pipelines -}}
 {{- end -}}
 {{- end -}}
 {{- range $name, $pipeline := $config.service.pipelines -}}
-{{- $_ := set $pipeline "exporters" (list (ternary $platformExporter $exporterName (or (hasSuffix "/platform" $name) (has $name (list "metrics/capacity" "metrics/self"))))) -}}
+{{- $_ := set $pipeline "exporters" (list (ternary $platformExporter $exporterName (or (hasSuffix "/platform" $name) (has $name (list "metrics/capacity" "metrics/self" "traces/object_store"))))) -}}
 {{- end -}}
 {{- toYaml $config -}}
 {{- end -}}
@@ -233,4 +236,30 @@
 {{- $_ := set $transform "log_statements" (list $resourceGroup (dict "context" "log" "conditions" $marked "statements" $record)) -}}
 {{- $_ := set $transform "trace_statements" (list $resourceGroup (dict "context" "span" "conditions" $marked "statements" $record)) -}}
 {{- toYaml $transform -}}
+{{- end -}}
+
+{{/* Keep raw RustFS traces off the general OTLP endpoint, including during rolling upgrades. */}}
+{{- define "loco-worker.objectStoreTracePipeline" -}}
+{{- $address := printf "${env:MY_POD_IP}:%s" (include "loco-worker.objectStoreTracePort" .root) -}}
+{{- $_ := set .config.receivers "otlp/object_store" (dict "protocols" (dict "http" (dict "endpoint" $address))) -}}
+{{- $processors := `
+filter/object_store_http:
+  error_mode: propagate
+  trace_conditions:
+    - 'span.name != "http-request"'
+    - 'IsMatch(span.attributes["method"], "^(GET|HEAD)$") and IsMatch(span.attributes["uri"], "^(/health(/(live|ready))?|/minio/health/(live|ready|cluster(/read)?))([?].*)?$")'
+    - 'not IsMatch(span.attributes["method"], "^(GET|HEAD|POST|PUT|DELETE|OPTIONS|PATCH)$")'
+    - 'Len(span.links) > 0'
+    - 'spanevent.name != nil'
+transform/object_store_http:
+  error_mode: propagate
+  trace_statements:
+    - 'keep_keys(resource.attributes, ["service.name", "service.version", "k8s.pod.name"])'
+    - 'keep_keys(span.attributes, ["method", "status_code"])'
+    - 'set(span.status.message, "")'
+    - 'set(span.trace_state, "")'
+    - 'set(span.kind, SPAN_KIND_SERVER)'
+` | fromYaml -}}
+{{- $_ := merge .config.processors $processors -}}
+{{- $_ := set .config.service.pipelines "traces/object_store" (dict "receivers" (list "otlp/object_store") "processors" (list "memory_limiter" "filter/object_store_http" "transform/object_store_http" "resource/platform")) -}}
 {{- end -}}

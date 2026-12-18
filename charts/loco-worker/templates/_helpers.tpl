@@ -127,6 +127,16 @@ app.kubernetes.io/name: loco-build-controller
       {{- toYaml . | nindent 6 }}
 {{- end -}}
 
+{{- define "loco-worker.objectStoreTracing" -}}
+{{- if and .Values.objectStore.enabled .Values.global.platformTelemetry.enabled (gt (int .Values.objectStore.traceSamplingPercent) 0) -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{- define "loco-worker.objectStoreTracePort" -}}
+4319
+{{- end -}}
+
 {{- define "loco-worker.platformOTLPPort" -}}
 4318
 {{- end -}}

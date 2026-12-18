@@ -12,5 +12,6 @@ objectStore:
       memory: 256Mi
     limits:
       memory: 1Gi
+  traceSamplingPercent: 1
   # Bucket usage reaches the API within a test's wait.
   metricsIntervalSeconds: 15
