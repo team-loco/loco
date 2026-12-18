@@ -650,14 +650,13 @@ func lockResourceUpdate(
 	req *resourcev1.UpdateResourceRequest,
 	metadataChanged bool,
 ) (uuid.UUID, error) {
-	changesPlacements := req.GetRegions() != nil || req.GetJob() != nil || req.GetRun() != nil || changesBucket(req)
-	if changesPlacements {
+	if changesPlacements(req) {
 		if err := ensureOrganizationActive(ctx, qtx, resourceID); err != nil {
 			return uuid.Nil, err
 		}
 	}
 	var environmentID uuid.UUID
-	if changesPlacements || req.GetFailurePolicy() != nil {
+	if changesPlacements(req) || req.GetFailurePolicy() != nil {
 		var err error
 		environmentID, err = parseID("environment_id", req.GetEnvironmentId())
 		if err != nil {
@@ -680,6 +679,17 @@ func lockResourceUpdate(
 		}
 	}
 	return environmentID, nil
+}
+
+// changesPlacements reports whether the update can change what runs: regions, job settings, run
+// settings or a bucket's rules.
+func changesPlacements(req *resourcev1.UpdateResourceRequest) bool {
+	switch {
+	case req.GetRegions() != nil, req.GetJob() != nil, req.GetRun() != nil:
+		return true
+	default:
+		return changesBucket(req)
+	}
 }
 
 func updateResourceMetadata(

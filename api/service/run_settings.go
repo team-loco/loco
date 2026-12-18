@@ -67,7 +67,11 @@ func storedDeploymentSpec(
 		copySameNamedFields(run, job)
 		return &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Job{Job: job}}, config.RunRevision, nil
 	}
-	service := &deploymentv1.ServiceDeploymentSpec{Port: spec.GetService().GetRouting().Port}
+	// A private service stores no routing, and a deploy of it carries no port.
+	service := &deploymentv1.ServiceDeploymentSpec{}
+	if routing := spec.GetService().GetRouting(); routing != nil {
+		service.Port = routing.Port
+	}
 	copySameNamedFields(run, service)
 	return &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Service{Service: service}},
 		config.RunRevision, nil

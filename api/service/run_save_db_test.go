@@ -1,12 +1,15 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"strings"
 	"testing"
 	"time"
 
+	"buf.build/go/protovalidate"
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -136,7 +139,9 @@ func TestDeployWithoutASpecNeedsAStoredImage(t *testing.T) {
 	_, err := deployRequest(t, f, &deploymentv1.CreateDeploymentRequest{
 		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
 	})
-	wantCode(t, err, connect.CodeFailedPrecondition)
+	if !errors.Is(err, errNothingToDeploy) {
+		t.Fatalf("deploy without a spec or a stored image: %v, want %v", err, errNothingToDeploy)
+	}
 }
 
 func TestSavingRunSettingsChecksTheRunRevision(t *testing.T) {
@@ -169,9 +174,9 @@ func TestSavingRunSettingsResolvesSecretsInTheirEnvironment(t *testing.T) {
 	if err := saveRun(t, f, f.envID, run); err != nil {
 		t.Fatalf("save in the environment that has the secret: %v", err)
 	}
-	stored := string(testResourceConfiguration(t, f.queries, f.resourceID, f.envID).Spec)
-	if strings.Contains(stored, stripeValue) {
-		t.Fatalf("stored spec %s carries the secret value", stored)
+	stored := string(testResourceConfiguration(t, f.queries, f.resourceID, f.envID).Run)
+	if strings.Contains(stored, stripeValue) || !strings.Contains(stored, "secrets."+databaseURLName) {
+		t.Fatalf("stored run settings %s, want the secret reference and never its value", stored)
 	}
 }
 
@@ -216,7 +221,7 @@ func TestPushDeployRunsTheStoredVariables(t *testing.T) {
 	}
 }
 
-func TestPlanComparesTheFileWithTheStoredVariables(t *testing.T) {
+func TestPlanComparesTheFileWithTheStoredAndTheRunningVariables(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	f.prepareApply(t)
@@ -228,20 +233,32 @@ func TestPlanComparesTheFileWithTheStoredVariables(t *testing.T) {
 		t.Fatal(err)
 	}
 	edited := strings.Replace(applyFileWorker, "LOG_LEVEL: info", "LOG_LEVEL: "+editedLogLevel, 1)
-	wantCleanPlan(t, f, planFileHeader+edited)
+	for _, file := range []string{applyFileWorker, edited} {
+		resp, err := plan(t, f, planFileHeader+file, f.workspaceReadScopes(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ops := resp.GetOperations()
+		if len(ops) != 1 || len(ops[0].GetChanges()) != 1 ||
+			ops[0].GetChanges()[0].GetPath() != "env."+workerLogLevelKey {
+			t.Fatalf("plan of %q = %v, want one update of %s: the file differs from the stored or the running value",
+				file, ops, workerLogLevelKey)
+		}
+	}
 }
 
-func TestDeletingAPreviewDeletesItsStoredSettings(t *testing.T) {
+func TestDeletingAPreviewDeletesTheRunSettingsSavedThere(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	f.markClustersHealthy(t)
 	preview := f.addPreview(t, f.envID, "pr-9", time.Now().Add(time.Hour))
-	if _, err := deployServiceIn(t, f, imageService(), preview); err != nil {
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO resource_environments
+(resource_id, environment_id, workspace_id, spec, spec_version) VALUES ($1, $2, $3, $4, 1)`,
+		f.resourceID, preview, f.workspaceID(t), []byte(sameRegionSpec)); err != nil {
 		t.Fatal(err)
 	}
-	stored := `SELECT count(*) FROM resource_environments WHERE environment_id = $1 AND run <> '{}'::jsonb`
-	if n := countRows(t, f.pool, stored, preview); n != 1 {
-		t.Fatalf("%d stored run settings in the preview, want 1", n)
+	if err := saveRun(t, f, preview, imageRun(map[string]string{buildModeKey: releaseMode})); err != nil {
+		t.Fatalf("save run settings in the preview: %v", err)
 	}
 	server := NewEnvironmentServer(f.pool, f.queries, nil, limits.Defaults(), nil)
 	if _, err := server.DeleteEnvironment(f.tenant.owner(t), &environmentv1.DeleteEnvironmentRequest{
@@ -249,12 +266,8 @@ func TestDeletingAPreviewDeletesItsStoredSettings(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if n := countRows(
-		t,
-		f.pool,
-		`SELECT count(*) FROM resource_environments WHERE environment_id = $1`,
-		preview,
-	); n != 0 {
+	remaining := `SELECT count(*) FROM resource_environments WHERE environment_id = $1`
+	if n := countRows(t, f.pool, remaining, preview); n != 0 {
 		t.Fatalf("%d settings rows of the deleted preview remain", n)
 	}
 }
@@ -334,5 +347,200 @@ func TestReapplyingAFileAfterACanceledDeployRunsTheFileAgain(t *testing.T) {
 	}
 	if deployed.PlainEnv["MODE"] != "A" {
 		t.Fatalf("the reapply deployed MODE=%q, want A", deployed.PlainEnv["MODE"])
+	}
+}
+
+func TestDeployWithoutASpecOfAPrivateServiceCarriesNoPort(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	seedDeployment(
+		t,
+		f,
+		`{"regions":{"us-ca-1":{"enabled":true,"cpu":"100m","memory":"128Mi","minReplicas":1,"maxReplicas":1}}}`,
+	)
+	if err := saveRun(t, f, f.envID, imageRun(map[string]string{buildModeKey: releaseMode})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := deployRequest(t, f, &deploymentv1.CreateDeploymentRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
+	}); err != nil {
+		t.Fatalf("deploy a private service without a spec: %v", err)
+	}
+	if port := desiredPayload(t, f).AppSpec.ServiceSpec.Deployment.Port; port != nil {
+		t.Fatalf("placed port %d, want none", *port)
+	}
+}
+
+func TestJobRunSettingsSaveAndDeployWithoutASpec(t *testing.T) {
+	t.Parallel()
+	f := newJobFixture(t, testJobSchedule)
+	f.deployJob(t, &deploymentv1.JobDeploymentSpec{
+		Build: &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
+		Env:   map[string]string{buildModeKey: rolledBackValue},
+	})
+	saved := imageRun(map[string]string{buildModeKey: deployedValue})
+	if err := saveRun(t, f.deployFixture, f.envID, saved); err != nil {
+		t.Fatalf("save a deployed job's run settings: %v", err)
+	}
+	if got := f.jobSpec(t).Container.Env[buildModeKey]; got != deployedValue {
+		t.Fatalf("the job runs %s=%q after the save, want %q", buildModeKey, got, deployedValue)
+	}
+	before := f.count(t, resourceDeploymentsQuery)
+	if _, err := deployRequest(t, f.deployFixture, &deploymentv1.CreateDeploymentRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
+	}, f.workspaceScopes...); err != nil {
+		t.Fatalf("deploy the job without a spec: %v", err)
+	}
+	if after := f.count(t, resourceDeploymentsQuery); after != before+1 {
+		t.Fatalf("deployments %d -> %d, want one", before, after)
+	}
+	if got := f.jobSpec(t).Container.Env[buildModeKey]; got != deployedValue {
+		t.Fatalf("the job's deploy runs %s=%q, want the stored %q", buildModeKey, got, deployedValue)
+	}
+}
+
+func TestReapplyingTheCanceledFileRunsItAgain(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	f.addOtherRegionCluster(t)
+	withMode := func(mode string) string {
+		return planFileHeader + strings.Replace(applyFileTwoRegions, "    port: 8080\n",
+			"    port: 8080\n    env: { MODE: "+mode+" }\n", 1)
+	}
+	applyOK(t, f, withMode("A"), applyOptions{})
+	f.finishRollouts(t)
+	worker, _ := f.resourceByName(t, applyWorker)
+	b := applyOK(t, f, withMode("B"), applyOptions{}).GetDeployments()[0].GetDeploymentId()
+	f.reportReady(t, f.placementOf(t, worker.ID, f.clusterID))
+	if rollbacks := f.cancelWithRollback(t, b); len(rollbacks) != 1 {
+		t.Fatalf("rollbacks = %v, want one", rollbacks)
+	}
+
+	resp := applyOK(t, f, withMode("B"), applyOptions{})
+	if len(resp.GetDeployments()) != 1 {
+		t.Fatalf("reapplying the canceled B = %v, want one deployment over the A that runs", resp)
+	}
+	deployed, err := f.queries.GetDeploymentByID(
+		t.Context(),
+		uuid.MustParse(resp.GetDeployments()[0].GetDeploymentId()),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deployed.PlainEnv["MODE"] != "B" {
+		t.Fatalf("the reapply deployed MODE=%q, want B", deployed.PlainEnv["MODE"])
+	}
+}
+
+func TestSavingUnchangedRunSettingsDeploysNothing(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	seedDeployment(t, f, sameRegionSpec)
+	deployEnv(t, f, deployedValue)
+	f.finishRollouts(t)
+	before, revision := f.count(t, resourceDeploymentsQuery), runRevision(t, f)
+	if err := saveRun(t, f, f.envID, imageRun(map[string]string{buildModeKey: deployedValue})); err != nil {
+		t.Fatal(err)
+	}
+	if after := f.count(t, resourceDeploymentsQuery); after != before {
+		t.Fatalf("deployments %d -> %d after saving what is stored, want none", before, after)
+	}
+	if after := runRevision(t, f); after != revision {
+		t.Fatalf("run revision %d -> %d, want unchanged", revision, after)
+	}
+}
+
+func TestRunSettingsSaveAloneWithoutRegionsOrJob(t *testing.T) {
+	t.Parallel()
+	run := &resourcev1.RunSettings{Env: map[string]string{buildModeKey: releaseMode}}
+	for _, req := range []*resourcev1.UpdateResourceRequest{
+		{ResourceId: uuid.NewString(), EnvironmentId: uuid.NewString(), Run: run, Regions: &resourcev1.RegionTargets{}},
+		{ResourceId: uuid.NewString(), EnvironmentId: uuid.NewString(), Run: run, Job: &resourcev1.JobSpec{}},
+	} {
+		if err := protovalidate.Validate(req); err == nil || !strings.Contains(err.Error(), "run is saved on its own") {
+			t.Fatalf("validate %v = %v, want the run-alone rule", req, err)
+		}
+	}
+	alone := &resourcev1.UpdateResourceRequest{ResourceId: uuid.NewString(), EnvironmentId: uuid.NewString(), Run: run}
+	if err := protovalidate.Validate(alone); err != nil {
+		t.Fatalf("validate a run save alone: %v", err)
+	}
+}
+
+// holdRunSave saves run settings in a transaction that holds the environment's lock, as a save
+// does, and returns its commit.
+func holdRunSave(t *testing.T, f *deployFixture, run *resourcev1.RunSettings) func() {
+	t.Helper()
+	tx, err := f.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	qtx := genDb.New(tx)
+	if _, err = lockEnvironment(t.Context(), qtx, f.envID); err != nil {
+		t.Fatal(err)
+	}
+	if err = recordRunSettings(t.Context(), qtx, f.resourceID, f.envID, run); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		if commitErr := tx.Commit(context.Background()); commitErr != nil {
+			t.Error(commitErr)
+		}
+	}
+}
+
+func TestDeployWithoutASpecRacingASaveIsRefused(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	seedDeployment(t, f, sameRegionSpec)
+	if err := saveRun(t, f, f.envID, imageRun(map[string]string{buildModeKey: rolledBackValue})); err != nil {
+		t.Fatal(err)
+	}
+	saved := storedRunOf(t, f, f.resourceID, f.envID)
+	saved.Env = map[string]string{buildModeKey: deployedValue}
+	commit := holdRunSave(t, f, saved)
+	done := make(chan error, 1)
+	go func() {
+		_, err := deployRequest(t, f, &deploymentv1.CreateDeploymentRequest{
+			ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
+		})
+		done <- err
+	}()
+	time.Sleep(200 * time.Millisecond)
+	commit()
+	if err := <-done; !errors.Is(err, errRunRevisionMoved) {
+		t.Fatalf("deploy that read the settings before a save committed: %v, want %v", err, errRunRevisionMoved)
+	}
+}
+
+func TestPushDeployRacingASaveRunsTheSavedVariables(t *testing.T) {
+	t.Parallel()
+	f := newPushFixture(t)
+	f.push(t, pushPayload("refs/heads/main"))
+	jobs := f.queuedJobs(t)
+	if len(jobs) != 1 {
+		t.Fatalf("queued pushes = %d, want 1", len(jobs))
+	}
+	saved := proto.CloneOf(storedRunOf(t, f.deployFixture, f.resourceID, f.envID))
+	saved.Env = map[string]string{buildModeKey: deployedValue}
+	commit := holdRunSave(t, f.deployFixture, saved)
+	done := make(chan error, 1)
+	go func() { done <- f.run(t, jobs[0]) }()
+	time.Sleep(200 * time.Millisecond)
+	commit()
+	if err := <-done; err != nil {
+		t.Fatalf("push: %v", err)
+	}
+	deployments := f.pushDeployments(t)
+	if len(deployments) != 1 {
+		t.Fatalf("push deployments = %d, want 1", len(deployments))
+	}
+	spec, err := converter.StoredDeploymentSpec(deployments[0], genDb.ResourceTypeService)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := spec.GetService().GetEnv(); !maps.Equal(got, saved.GetEnv()) {
+		t.Fatalf("push deployed env %v, want the save it waited for, %v", got, saved.GetEnv())
 	}
 }

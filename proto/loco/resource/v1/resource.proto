@@ -541,6 +541,11 @@ message UpdateResourceRequest {
     expression: "!has(this.bucket_expiry_rules) || this.environment_id != ''"
   };
   option (buf.validate.message).cel = {
+    id: "update_resource.run_alone"
+    message: "run is saved on its own, without regions or job, so one request makes one rollout"
+    expression: "!has(this.run) || (!has(this.regions) && !has(this.job))"
+  };
+  option (buf.validate.message).cel = {
     id: "update_resource.job_without_regions"
     message: "a job's regions are part of job"
     expression: "!has(this.job) || !has(this.regions)"

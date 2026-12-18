@@ -90,6 +90,9 @@ func (s *ResourceServer) updateRun(
 	}
 	run := proto.CloneOf(req.GetRun())
 	run.Build = storedBuild(pinned)
+	if proto.Equal(run, before) {
+		return map[string]audit.Change{}, nil
+	}
 	if err = s.checkRun(ctx, qtx, res, environmentID, spec, run); err != nil {
 		return nil, err
 	}

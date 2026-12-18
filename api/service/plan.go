@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/authz/actions"
@@ -593,6 +594,10 @@ func (s *PlanServer) liveEnvironment(
 		if stateErr != nil {
 			return liveEnvironment{}, fmt.Errorf("resource %s: %w", res.Slug, stateErr)
 		}
+		running, runningErr := runningState(ctx, s.queries, res, state, live.deployments[res.ID])
+		if runningErr != nil {
+			return liveEnvironment{}, fmt.Errorf("resource %s: %w", res.Slug, runningErr)
+		}
 		// A source service's state always has a context, so an empty one means no deployment named its build.
 		sourceUnknown := state.Image == "" && state.Context == ""
 		if built && sourceUnknown {
@@ -622,6 +627,7 @@ func (s *PlanServer) liveEnvironment(
 			RunningRegions: deploymentRegions(live.deployments[res.ID]),
 			Elsewhere:      live.elsewhere[res.ID],
 			State:          state,
+			RunningState:   running,
 		})
 	}
 	return live, nil
@@ -752,6 +758,36 @@ func liveState(
 		})
 	}
 	return state, nil
+}
+
+// runningState is state with the run settings the newest live deployment runs, or nil where they
+// match the stored ones state holds or nothing runs.
+func runningState(
+	ctx context.Context,
+	queries genDb.Querier,
+	res genDb.Resource,
+	state configplan.State,
+	deployments []liveDeployment,
+) (*configplan.State, error) {
+	if len(deployments) == 0 || res.Type == genDb.ResourceTypeBucket {
+		return nil, nil
+	}
+	snapshot, err := converter.StoredDeploymentSpec(deployments[0].Deployment, res.Type)
+	if err != nil {
+		return nil, fmt.Errorf("deployment %s spec: %w", deployments[0].ID, err)
+	}
+	var running proto.Message = snapshot.GetService()
+	if job := snapshot.GetJob(); job != nil {
+		running = job
+	}
+	runs := state
+	if err = setRunState(ctx, queries, &runs, snapshotRun(running)); err != nil {
+		return nil, err
+	}
+	if len(configplan.Diff(&state, &runs)) == 0 {
+		return nil, nil
+	}
+	return &runs, nil
 }
 
 // setStoredRunState sets the state's image or build source, variables, command and args from the
