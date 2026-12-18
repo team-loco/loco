@@ -398,6 +398,16 @@ func (s *ResourceServer) listedResources(ctx context.Context, keys []resourceKey
 		if protoErr != nil {
 			return nil, protoErr
 		}
+		// A page holds every environment of up to a page of resources; GetResource returns the
+		// variables, image and command of one.
+		for _, environment := range resource.GetEnvironments() {
+			if service := environment.GetSpec().GetService(); service != nil {
+				service.Run = nil
+			}
+			if job := environment.GetSpec().GetJob(); job != nil {
+				job.Run = nil
+			}
+		}
 		byID[dbResource.ID] = resource
 	}
 	resources := make([]*resourcev1.Resource, 0, len(ids))

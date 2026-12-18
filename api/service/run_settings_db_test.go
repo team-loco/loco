@@ -377,3 +377,46 @@ func TestPushDeployStoresTheNewBuild(t *testing.T) {
 		t.Fatalf("stored build = %v, want build %s", got, builds[0].ID)
 	}
 }
+
+func TestOnlyGetResourceReturnsTheRunSettings(t *testing.T) {
+	t.Parallel()
+	f := newResourceStatusFixture(t)
+	f.deployProduction(t, 1)
+	run := &resourcev1.RunSettings{Env: map[string]string{buildModeKey: releaseMode}}
+	if err := recordRunSettings(t.Context(), f.queries, f.resourceID, f.envID, run); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := f.server().GetResource(f.ctx, &resourcev1.GetResourceRequest{
+		Key: &resourcev1.GetResourceRequest_ResourceId{ResourceId: f.resourceID.String()},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env := got.GetResource().GetEnvironments()[0].GetSpec().
+		GetService().
+		GetRun().
+		GetEnv(); !maps.Equal(
+		env,
+		run.GetEnv(),
+	) {
+		t.Fatalf("GetResource run env = %v, want %v", env, run.GetEnv())
+	}
+	listed, err := f.server().ListWorkspaceResources(f.ctx, &resourcev1.ListWorkspaceResourcesRequest{
+		WorkspaceId: f.workspaceID.String(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, resource := range listed.GetResources() {
+		for _, environment := range resource.GetEnvironments() {
+			if environment.GetSpec().GetService().GetRun() != nil {
+				t.Fatalf(
+					"listed %s carries run settings %v",
+					resource.GetSlug(),
+					environment.GetSpec().GetService().GetRun(),
+				)
+			}
+		}
+	}
+}
