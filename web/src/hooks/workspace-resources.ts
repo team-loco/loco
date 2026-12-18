@@ -2,7 +2,7 @@ import { keepPreviousData, queryOptions, useQuery, type QueryClient } from "@tan
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createClient, type Transport } from "@connectrpc/connect";
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
-import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import { getResource, listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import {
 	ListWorkspaceResourcesResponseSchema,
@@ -45,6 +45,16 @@ export async function invalidateWorkspaceResources(
 			await queryClient.invalidateQueries({ queryKey });
 		}),
 	);
+}
+
+/** Refreshes every view of the workspace's resources after their settings changed in an environment. */
+export async function invalidateResourceSettings(queryClient: QueryClient, transport: Transport, workspaceId: string) {
+	await Promise.all([
+		invalidateWorkspaceResources(queryClient, transport, workspaceId),
+		queryClient.invalidateQueries({
+			queryKey: createConnectQueryKey({ schema: getResource, cardinality: undefined, transport }),
+		}),
+	]);
 }
 
 function allPagesKey(transport: Transport, workspaceId: string) {
