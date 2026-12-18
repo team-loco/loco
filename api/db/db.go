@@ -139,16 +139,17 @@ func Named(name, sql string) string {
 	return sqlcNamePrefix + name + " \n" + sql
 }
 
-// NewSessionPool is reserved for session-scoped operations: migration locks and
-// River's dedicated LISTEN connection. No connections are kept warm.
-func NewSessionPool(ctx context.Context, config *pgx.ConnConfig) (*pgxpool.Pool, error) {
+// NewSessionPool is reserved for session-scoped operations: migration locks, River's dedicated
+// LISTEN connection, and lockHolders more connections that hold advisory locks across
+// transactions. No connections are kept warm.
+func NewSessionPool(ctx context.Context, config *pgx.ConnConfig, lockHolders int32) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(config.ConnString())
 	if err != nil {
 		return nil, err
 	}
 	cfg.ConnConfig = config.Copy()
 	cfg.ConnConfig.RuntimeParams[statementTimeoutParam] = "0"
-	cfg.MaxConns = 2
+	cfg.MaxConns = 2 + lockHolders
 	cfg.MinConns = 0
 	cfg.MaxConnIdleTime = maxConnIdleTime
 	return pgxpool.NewWithConfig(ctx, cfg)

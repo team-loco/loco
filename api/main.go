@@ -214,7 +214,9 @@ func run() (err error) {
 		return err
 	}
 	defer pool.Close()
-	sessionPool, err := db.NewSessionPool(context.Background(), ac.DatabaseListenConfig)
+	sessionPool, err := db.NewSessionPool(
+		context.Background(), ac.DatabaseListenConfig, service.PullRequestPreviewWorkers,
+	)
 	if err != nil {
 		return err
 	}
@@ -530,7 +532,7 @@ func newDeps(
 	buildsEnabled := sourceBucket != nil && ac.RegistryHost != ""
 	webhookConfigured := ac.GitHub != nil && ac.GitHub.WebhookSecret != ""
 	pushDeploys := buildsEnabled && webhookConfigured
-	pullRequestPreviews := service.NewPullRequestPreviewWorker(pool, queries, gitHubApp, ac.WebURL)
+	pullRequestPreviews := service.NewPullRequestPreviewWorker(pool, sessionPool, queries, gitHubApp, ac.WebURL)
 	if pushDeploys {
 		river.AddWorker(workers, service.NewGitHubPushWorker(pool, buildConfig, ac.CountLimits, deployment))
 		river.AddWorker(workers, pullRequestPreviews)
