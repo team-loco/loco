@@ -93,7 +93,8 @@ async function setup(f = fixture()) {
 
 async function action(slug: string, name: string) {
 	await page.getByRole("button", { name: `Actions for ${slug}`, exact: true }).click();
-	await page.getByRole("menuitem", { name, exact: true }).click();
+	const menu = page.getByRole("menu", { name: `Actions for ${slug}`, exact: true });
+	await menu.getByRole("menuitem", { name, exact: true }).click();
 }
 
 test("lists each preview with what it runs, the environment it copies and when it expires", async () => {
