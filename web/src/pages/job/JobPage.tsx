@@ -178,7 +178,8 @@ export function JobPage({
 		}
 	};
 
-	const canAct = canWrite && !actions.pending && environmentId !== undefined;
+	// A job runs only where it has settings.
+	const canAct = canWrite && !actions.pending && config !== undefined;
 	const writeHint = canWrite ? undefined : NEEDS_WRITE;
 	const snapshot = jobSnapshot(environment);
 	const chartRange = runsRange ?? DEFAULT_RANGE;
