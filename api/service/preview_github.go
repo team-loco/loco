@@ -183,19 +183,21 @@ func (w *PullRequestPreviewWorker) reconcile(ctx context.Context, args PullReque
 	if err = w.tearDown(ctx, stale); err != nil {
 		return err
 	}
-	file, fileRefusal, err := w.headFile(ctx, args, pr)
+	file, refusal, err := w.headFile(ctx, args, pr)
 	if err != nil {
 		return err
+	}
+	if refusal != "" {
+		// The pull request's next push tries again.
+		slog.InfoContext(ctx, "pull request preview refused", "repository", args.Repository,
+			"pullRequest", args.PullRequest, "error", refusal)
+		return nil
 	}
 	for _, candidate := range candidates {
 		if candidate.Slug != settings.Base {
 			continue
 		}
-		if fileRefusal != nil {
-			err = fileRefusal
-		} else {
-			err = w.deploy(ctx, candidate.WorkspaceID, settings, file, args, pr)
-		}
+		err = w.deploy(ctx, candidate.WorkspaceID, settings, file, args, pr)
 		if errors.Is(err, errRevisionMoved) || errors.Is(err, errImagesMoved) {
 			// Something else changed the preview between the plan and the apply: River retries.
 			return err
@@ -226,22 +228,19 @@ func unpreviewable(pr githubapp.PullRequest) string {
 	return ""
 }
 
-// headFile is the loco.yaml at the pull request's head. A head without one, or with one GitHub
-// cannot serve as a single file, is a refusal of the preview: the pull request's next push tries
-// again.
+// headFile is the loco.yaml at the pull request's head, or why the pull request gets no preview:
+// its head has none, or one GitHub cannot serve as a single file.
 func (w *PullRequestPreviewWorker) headFile(
 	ctx context.Context, args PullRequestPreviewArgs, pr githubapp.PullRequest,
-) ([]byte, *connect.Error, error) {
-	file, err := w.github.File(ctx, args.InstallationID, args.Repository, previewFilePath, pr.Head.SHA)
+) (file []byte, refusal string, err error) {
+	file, err = w.github.File(ctx, args.InstallationID, args.Repository, previewFilePath, pr.Head.SHA)
 	switch {
 	case githubapp.NotFound(err):
-		return nil, connect.NewError(connect.CodeFailedPrecondition,
-			"the pull request's head has no "+previewFilePath), nil
+		return nil, "the pull request's head has no " + previewFilePath, nil
 	case githubapp.Permanent(err):
-		return nil, connect.NewError(connect.CodeFailedPrecondition,
-			"the "+previewFilePath+" at the pull request's head cannot be read as one file of at most 1 MB"), nil
+		return nil, "the " + previewFilePath + " at the pull request's head cannot be read as one file of at most 1 MB", nil
 	}
-	return file, nil, err
+	return file, "", err
 }
 
 // previewSettings is the previews block of the loco.yaml at ref, the pull request's base branch;
