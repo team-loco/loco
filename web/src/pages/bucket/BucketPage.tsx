@@ -264,7 +264,7 @@ export function BucketPage({
 						</Notice>
 					)}
 					{notice !== null && (
-						<Notice tone={notice.tone} detail={notice.detail === "" ? undefined : notice.detail}>
+						<Notice tone="bad" detail={notice.detail === "" ? undefined : notice.detail}>
 							{notice.message}
 						</Notice>
 					)}

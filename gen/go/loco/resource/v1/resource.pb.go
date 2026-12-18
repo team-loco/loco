@@ -160,15 +160,13 @@ func (ResourceStatus) EnumDescriptor() ([]byte, []int) {
 	return file_loco_resource_v1_resource_proto_rawDescGZIP(), []int{1}
 }
 
-// ProblemSeverity is how bad a region's problem is. UNSPECIFIED: the region has none. WARNING: the
-// cluster reported a problem the region keeps serving through, such as a bucket over its size
-// limit. ERROR: any other problem.
+// ProblemSeverity is how bad a region's problem is. UNSPECIFIED: the region has none. ERROR: it
+// has one.
 type ProblemSeverity int32
 
 const (
 	ProblemSeverity_PROBLEM_SEVERITY_UNSPECIFIED ProblemSeverity = 0
 	ProblemSeverity_PROBLEM_SEVERITY_ERROR       ProblemSeverity = 1
-	ProblemSeverity_PROBLEM_SEVERITY_WARNING     ProblemSeverity = 2
 )
 
 // Enum value maps for ProblemSeverity.
@@ -176,12 +174,10 @@ var (
 	ProblemSeverity_name = map[int32]string{
 		0: "PROBLEM_SEVERITY_UNSPECIFIED",
 		1: "PROBLEM_SEVERITY_ERROR",
-		2: "PROBLEM_SEVERITY_WARNING",
 	}
 	ProblemSeverity_value = map[string]int32{
 		"PROBLEM_SEVERITY_UNSPECIFIED": 0,
 		"PROBLEM_SEVERITY_ERROR":       1,
-		"PROBLEM_SEVERITY_WARNING":     2,
 	}
 )
 
@@ -6293,11 +6289,10 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x18RESOURCE_STATUS_DEGRADED\x10\x03\x12\x1f\n" +
 	"\x1bRESOURCE_STATUS_UNAVAILABLE\x10\x04\x12\x1b\n" +
 	"\x17RESOURCE_STATUS_UNKNOWN\x10\x05\x12\x1a\n" +
-	"\x16RESOURCE_STATUS_PAUSED\x10\x06*m\n" +
+	"\x16RESOURCE_STATUS_PAUSED\x10\x06*o\n" +
 	"\x0fProblemSeverity\x12 \n" +
 	"\x1cPROBLEM_SEVERITY_UNSPECIFIED\x10\x00\x12\x1a\n" +
-	"\x16PROBLEM_SEVERITY_ERROR\x10\x01\x12\x1c\n" +
-	"\x18PROBLEM_SEVERITY_WARNING\x10\x02*\xed\x01\n" +
+	"\x16PROBLEM_SEVERITY_ERROR\x10\x01\"\x04\b\x02\x10\x02*\x18PROBLEM_SEVERITY_WARNING*\xed\x01\n" +
 	"\rResourceOrder\x12\x1e\n" +
 	"\x1aRESOURCE_ORDER_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13RESOURCE_ORDER_NAME\x10\x01\x12\x19\n" +

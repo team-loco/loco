@@ -7,14 +7,13 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
 import {
-	ProblemSeverity,
 	ResourceService,
 	ResourceStatus,
 	EnvironmentStatusSchema,
 	type ListResourceOutputsResponse,
 	type Resource,
 } from "@gen/loco/resource/v1/resource_pb";
-import { Scope } from "@gen/loco/token/v1/token_pb";
+import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { page } from "vitest/browser";
 
@@ -280,30 +279,6 @@ test("a failing bucket shows its status and the message", async () => {
 	await expect.element(page.getByText("The storage server is not answering.", { exact: true })).toBeVisible();
 });
 
-test("a healthy bucket shows the warning its region reports", async () => {
-	const fixture = bucketFixture();
-	fixture.state.resource.environmentStatuses = [
-		create(EnvironmentStatusSchema, {
-			environmentId: "env-1",
-			environmentSlug: "production",
-			status: ResourceStatus.HEALTHY,
-			regions: [
-				{
-					region: REGION,
-					status: ResourceStatus.HEALTHY,
-					problemSeverity: ProblemSeverity.WARNING,
-					message: "The region serves the bucket through a problem.",
-					detail: "The cluster reports a warning.",
-				},
-			],
-		}),
-	];
-	await renderBucket(fixture);
-	const notice = page.getByRole("note").filter({ hasText: "The region serves the bucket through a problem." });
-	await expect.element(notice).toBeVisible();
-	await expect.element(notice.getByText("The cluster reports a warning.")).toBeVisible();
-});
-
 test("settings save edited and added rules with the bucket's own region and revision", async () => {
 	const fixture = bucketFixture();
 	await renderBucket(fixture, "&tab=settings");
@@ -435,6 +410,24 @@ test("a bucket in a full organization stays healthy and says uploads are paused"
 	await expect.element(note.getByText("Delete objects, or ask for a higher limit.", { exact: false })).toBeVisible();
 	await expect.element(page.getByText("Healthy", { exact: true })).not.toBeInTheDocument();
 	await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+});
+
+test("a caller with a scope on the workspace alone sees the uploads note", async () => {
+	const fixture = bucketFixture({ orgFull: true });
+	fixture.api.on(TokenService, {
+		getScopes: () => ({ scopes: [{ entityType: EntityType.WORKSPACE, entityId: "ws-1", scope: Scope.READ }] }),
+	});
+	await renderBucket(fixture);
+	await expect.element(page.getByRole("note").filter({ hasText: "Uploads are paused" })).toBeVisible();
+});
+
+test("a caller with a scope on the bucket alone sees the uploads note", async () => {
+	const fixture = bucketFixture({ orgFull: true });
+	fixture.api.on(TokenService, {
+		getScopes: () => ({ scopes: [{ entityType: EntityType.RESOURCE, entityId: "res-1", scope: Scope.READ }] }),
+	});
+	await renderBucket(fixture);
+	await expect.element(page.getByRole("note").filter({ hasText: "Uploads are paused" })).toBeVisible();
 });
 
 test("a bucket in an organization under its limit shows no uploads note", async () => {

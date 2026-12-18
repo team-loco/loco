@@ -24563,10 +24563,9 @@
         "title": "ProblemSeverity",
         "enum": [
           "PROBLEM_SEVERITY_UNSPECIFIED",
-          "PROBLEM_SEVERITY_ERROR",
-          "PROBLEM_SEVERITY_WARNING"
+          "PROBLEM_SEVERITY_ERROR"
         ],
-        "description": "ProblemSeverity is how bad a region's problem is. UNSPECIFIED: the region has none. WARNING: the\n cluster reported a problem the region keeps serving through, such as a bucket over its size\n limit. ERROR: any other problem."
+        "description": "ProblemSeverity is how bad a region's problem is. UNSPECIFIED: the region has none. ERROR: it\n has one."
       },
       "loco.resource.v1.QueryJobActivityRequest": {
         "type": "object",

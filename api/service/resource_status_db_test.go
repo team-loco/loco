@@ -712,7 +712,7 @@ func (f *resourceStatusFixture) assertQuietRegion(t *testing.T) {
 	}
 }
 
-func TestAnErrorReasonOnAHealthyRegionIsNoWarning(t *testing.T) {
+func TestAProblemOnAHealthyRegionLeavesItQuiet(t *testing.T) {
 	t.Parallel()
 	f := newResourceStatusFixture(t)
 	f.deployProduction(t, 1)
