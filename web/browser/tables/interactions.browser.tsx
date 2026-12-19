@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Audit } from "@/pages/Audit";
 import { Dashboard } from "@/pages/Dashboard";
+import { Observability } from "@/pages/Observability";
 import { Organizations } from "@/pages/Organizations";
 import { Resource } from "@/pages/Resource";
 import { Resources } from "@/pages/Resources";
@@ -140,6 +141,7 @@ async function setup(view: View, shared = views[view].route as string) {
 		<Routes>
 			<Route index element={<Dashboard />} />
 			<Route path="resources" element={<Resources />} />
+			<Route path="observability" element={<Observability />} />
 			<Route path="resource/:resourceId" element={<Resource />} />
 			<Route path="settings" element={<Settings />} />
 			<Route path="webhooks" element={<Webhooks />} />
@@ -168,6 +170,21 @@ async function setup(view: View, shared = views[view].route as string) {
 	await expect.element(tableFor(view).getByRole("row").filter({ hasText: views[view].ready }).first()).toBeVisible();
 	return result;
 }
+
+test("workspace observability and resource pages share the same content edges", async () => {
+	const { api, router } = await setup("resources");
+	api.on(ObservabilityService, { listTraces: () => ({}), queryTraceBuckets: () => ({}) });
+	await page.viewport(1800, 900);
+	const edges = (title: RegExp) => {
+		const header = page.getByRole("heading", { level: 1, name: title }).element().parentElement!;
+		const { left, right } = header.getBoundingClientRect();
+		return [left, right];
+	};
+	const resourceEdges = edges(/^Resources/);
+	await router.navigate(`${base}/observability?view=traces&env=production`);
+	await expect.element(page.getByRole("heading", { name: "Traces", level: 1 })).toBeVisible();
+	expect(edges(/^Traces$/)).toEqual(resourceEdges);
+});
 
 async function dragColumn(table: ReturnType<typeof page.getByRole>, label: string, dx: number) {
 	const handle = table.getByRole("separator", { name: `Resize ${label}`, exact: true });

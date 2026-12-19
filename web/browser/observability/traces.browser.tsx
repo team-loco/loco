@@ -43,6 +43,33 @@ test("trace list keeps root names and paths, descending time, totals and keyboar
 	await expect.element(drawer()).toBeVisible();
 });
 
+test("the empty trace list keeps its filter content in view while its columns scroll", async () => {
+	await page.viewport(390, 844);
+	onTestFinished(async () => {
+		await page.viewport(1280, 720);
+	});
+	const { api } = traceApi();
+	api.on(ObservabilityService, { listTraces: () => ({}), queryTraceBuckets: () => ({}) });
+	const filter = `span:${"checkout-".repeat(60)}missing`;
+	await renderTraces(api, `&q=${filter}`);
+	const table = page.getByRole("table", { name: "Traces", exact: true });
+	const clear = table.getByRole("button", { name: "Clear filters", exact: true });
+	await expect.element(clear).toBeVisible();
+	const scroller = table.element().parentElement!;
+	const content = [table.getByText(filter, { exact: true }), clear];
+	const contentFits = () => {
+		const bounds = scroller.getBoundingClientRect();
+		return content.every((item) => {
+			const { left, right } = item.element().getBoundingClientRect();
+			return left >= bounds.left && right <= bounds.right;
+		});
+	};
+	expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
+	expect(contentFits()).toBe(true);
+	scroller.scrollLeft = scroller.scrollWidth;
+	expect(contentFits()).toBe(true);
+});
+
 test("reopening a trace requests late spans and whole-trace reads keep environment scope without resource filters", async () => {
 	const { api, spans } = traceApi();
 	await renderTraces(api);

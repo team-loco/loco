@@ -7,7 +7,7 @@ import { InstallationObsProvider } from "../observability/context";
 /** Loco's own logs, metrics or traces, read through the installation scope. */
 export function SystemObservability({ view }: { view: SystemObservabilityView }) {
 	return (
-		<Page className="max-w-[1440px] gap-4">
+		<Page className="gap-4">
 			<InstallationObsProvider key={view} view={view}>
 				<ViewBody view={view} />
 			</InstallationObsProvider>

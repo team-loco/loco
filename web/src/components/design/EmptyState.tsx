@@ -19,7 +19,7 @@ export function EmptyState({
 			<div className="flex max-w-full flex-col items-center gap-2">
 				<span className="text-[13.5px] font-medium">{title}</span>
 				{query !== undefined && query !== "" && (
-					<span className="max-w-[520px] truncate rounded-sm bg-panel2 px-2 py-0.5 font-mono text-[12px] text-fg2">
+					<span className="max-w-[min(520px,100%)] truncate rounded-sm bg-panel2 px-2 py-0.5 font-mono text-[12px] text-fg2">
 						{query}
 					</span>
 				)}
