@@ -406,8 +406,9 @@ test("while a retry is pending the form is locked except a source that is not sa
 	await expect.element(page.getByRole("button", { name: "Retry deployment", exact: true })).toBeVisible();
 	await expect.element(field("Name")).toBeDisabled();
 	expect(field("Port").element().closest("[inert]")).not.toBeNull();
-	expect(page.getByRole("button", { name: "Branch", exact: true }).element().closest("[inert]")).toBeNull();
-	await expect.element(page.getByRole("button", { name: "Branch", exact: true })).toBeEnabled();
+	const branch = page.getByRole("button", { name: "Branch", exact: true });
+	await expect.element(branch).toBeEnabled();
+	expect(branch.element().closest("[inert]")).toBeNull();
 });
 
 test("a repository outside the loaded list is picked by typing OWNER/REPO and kept when it is not listed", async () => {
