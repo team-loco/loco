@@ -378,6 +378,7 @@ func (a *applier) deploy(
 		resolved: a.resolved[res.Slug],
 		targets:  targets,
 		render:   render.payload,
+		intent:   a.intent(),
 	}
 	if state.Job != nil {
 		version.job, err = a.jobVersion(res, config, state, regions, build)
@@ -423,6 +424,15 @@ func (a *applier) serviceVersion(
 		return nil, &invalidSpecError{err: err}
 	}
 	return service, nil
+}
+
+// intent is whether the deployments of this apply store what they run: an apply's do, a region
+// edit's rollout does not.
+func (a *applier) intent() deploymentIntent {
+	if a.scaling {
+		return systemDeployment
+	}
+	return requestedDeployment
 }
 
 // trigger is what the deployments of this apply record as their cause.
@@ -511,7 +521,9 @@ func (a *applier) currentBuild(
 	return pinDockerfileBuild(ctx, qtx, res.ID, source, a.defaults.TargetPlatform)
 }
 
-func (a *applier) deployBuilds(ctx context.Context, qtx *genDb.Queries) error {
+// deployBuilds deploys each service with a build the operations did not deploy, then stores the
+// run settings of the services the apply leaves undeployed.
+func (a *applier) deployBuilds(ctx context.Context, qtx *genDb.Queries, operations []configplan.Operation) error {
 	for _, service := range slices.Sorted(maps.Keys(a.builds)) {
 		if a.deployed[service] {
 			continue
@@ -526,7 +538,7 @@ func (a *applier) deployBuilds(ctx context.Context, qtx *genDb.Queries) error {
 			return deployErr
 		}
 	}
-	return nil
+	return a.storeUndeployedRuns(ctx, qtx, operations)
 }
 
 func deploymentSpecJSON(spec proto.Message) ([]byte, error) {

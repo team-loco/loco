@@ -67,7 +67,8 @@ service ResourceService {
 
   // ListWorkspaceResources lists, searches, filters, sorts and counts the resources of a workspace.
   // A caller who cannot list the workspace gets the resources of it that GetResource would return,
-  // with every count over those alone; one who can read none of them is denied.
+  // with every count over those alone; one who can read none of them is denied. Listed
+  // environments leave out their run settings.
   rpc ListWorkspaceResources(ListWorkspaceResourcesRequest) returns (ListWorkspaceResourcesResponse);
   // ListOrgResources lists, newest first, the resources across an organization's workspaces that the
   // caller can read: every resource of a workspace it reads, and the resources granted to it directly.
@@ -83,8 +84,8 @@ service ResourceService {
   rpc ListEnvironmentProblems(ListEnvironmentProblemsRequest) returns (ListEnvironmentProblemsResponse);
   // ListRegions lists the regions an environment deploys to.
   rpc ListRegions(ListRegionsRequest) returns (ListRegionsResponse);
-  // GetResourceEnv returns the variables a service runs with in an environment as written, the
-  // env map of loco.yaml, with references unresolved. Secret values are never included.
+  // GetResourceEnv returns the variables stored for a service or job in an environment as written,
+  // the env map of loco.yaml, with references unresolved. Secret values are never included.
   rpc GetResourceEnv(GetResourceEnvRequest) returns (GetResourceEnvResponse);
   // ListResourceOutputs lists what each resource of the workspace provides to references in an
   // environment: its built-in outputs and its variables.
@@ -179,6 +180,27 @@ message ServiceSpec {
   deployment.v1.ObservabilityConfig observability = 4;
 }
 
+// RunSettings is what a service or job runs in one environment: its image, variables, command
+// and args. A deploy with a spec, a redeploy or rollback, a push deploy and a loco.yaml apply store
+// what they deploy; a region edit, a scale and a cancel leave them.
+message RunSettings {
+  // The image: a public image pinned by digest, or a build of the resource. Unset until a deploy
+  // or a save sets one.
+  deployment.v1.BuildSource build = 1;
+  // The variables as written, with ${{ secrets.NAME }} and ${{ resource.NAME }} references
+  // unresolved.
+  map<string, string> env = 2;
+  // command replaces the image entrypoint; without it the image's ENTRYPOINT runs.
+  repeated string command = 3 [(buf.validate.field).repeated = {
+    max_items: 100
+    items: {
+      string: {min_len: 1}
+    }
+  }];
+  // args replaces the image CMD; without it the image's CMD is passed to the entrypoint.
+  repeated string args = 4 [(buf.validate.field).repeated.max_items = 100];
+}
+
 // JobSpec is the desired runtime configuration of a job in one environment.
 message JobSpec {
   // key = region name. Each region runs the schedule on its own: a job in two regions runs twice
@@ -239,10 +261,15 @@ message ResourceEnvironment {
   string environment_id = 1;
   ResourceSpec spec = 2;
   int32 spec_version = 3;
-  // revision increases whenever this environment's desired configuration changes.
+  // revision increases whenever spec changes.
   int64 revision = 4;
   // The policy the next deployment snapshots, with installation defaults filled in.
   deployment.v1.FailurePolicy failure_policy = 5;
+  // run_revision increases whenever run changes.
+  int64 run_revision = 6;
+  // run is what the resource runs in this environment. GetResource returns it;
+  // ListWorkspaceResources leaves it out.
+  RunSettings run = 7;
 }
 
 // EnvironmentStatus is a resource's status in one environment it has an active deployment in.
@@ -740,8 +767,8 @@ message GetResourceEnvRequest {
   string environment_id = 2 [(buf.validate.field).string.uuid = true];
 }
 
-// GetResourceEnvResponse holds the variables of the service's active deployment in the
-// environment, empty when it has none.
+// GetResourceEnvResponse holds the variables stored for the service in the environment, whether or
+// not anything runs there.
 message GetResourceEnvResponse {
   map<string, string> env = 1;
 }

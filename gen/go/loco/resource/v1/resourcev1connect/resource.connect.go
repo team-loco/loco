@@ -301,7 +301,8 @@ type ResourceServiceClient interface {
 	DeleteResource(context.Context, *v1.DeleteResourceRequest) (*v1.DeleteResourceResponse, error)
 	// ListWorkspaceResources lists, searches, filters, sorts and counts the resources of a workspace.
 	// A caller who cannot list the workspace gets the resources of it that GetResource would return,
-	// with every count over those alone; one who can read none of them is denied.
+	// with every count over those alone; one who can read none of them is denied. Listed
+	// environments leave out their run settings.
 	ListWorkspaceResources(context.Context, *v1.ListWorkspaceResourcesRequest) (*v1.ListWorkspaceResourcesResponse, error)
 	// ListOrgResources lists, newest first, the resources across an organization's workspaces that the
 	// caller can read: every resource of a workspace it reads, and the resources granted to it directly.
@@ -317,8 +318,8 @@ type ResourceServiceClient interface {
 	ListEnvironmentProblems(context.Context, *v1.ListEnvironmentProblemsRequest) (*v1.ListEnvironmentProblemsResponse, error)
 	// ListRegions lists the regions an environment deploys to.
 	ListRegions(context.Context, *v1.ListRegionsRequest) (*v1.ListRegionsResponse, error)
-	// GetResourceEnv returns the variables a service runs with in an environment as written, the
-	// env map of loco.yaml, with references unresolved. Secret values are never included.
+	// GetResourceEnv returns the variables stored for a service or job in an environment as written,
+	// the env map of loco.yaml, with references unresolved. Secret values are never included.
 	GetResourceEnv(context.Context, *v1.GetResourceEnvRequest) (*v1.GetResourceEnvResponse, error)
 	// ListResourceOutputs lists what each resource of the workspace provides to references in an
 	// environment: its built-in outputs and its variables.
@@ -390,7 +391,8 @@ type ResourceServiceHandler interface {
 	DeleteResource(context.Context, *v1.DeleteResourceRequest) (*v1.DeleteResourceResponse, error)
 	// ListWorkspaceResources lists, searches, filters, sorts and counts the resources of a workspace.
 	// A caller who cannot list the workspace gets the resources of it that GetResource would return,
-	// with every count over those alone; one who can read none of them is denied.
+	// with every count over those alone; one who can read none of them is denied. Listed
+	// environments leave out their run settings.
 	ListWorkspaceResources(context.Context, *v1.ListWorkspaceResourcesRequest) (*v1.ListWorkspaceResourcesResponse, error)
 	// ListOrgResources lists, newest first, the resources across an organization's workspaces that the
 	// caller can read: every resource of a workspace it reads, and the resources granted to it directly.
@@ -406,8 +408,8 @@ type ResourceServiceHandler interface {
 	ListEnvironmentProblems(context.Context, *v1.ListEnvironmentProblemsRequest) (*v1.ListEnvironmentProblemsResponse, error)
 	// ListRegions lists the regions an environment deploys to.
 	ListRegions(context.Context, *v1.ListRegionsRequest) (*v1.ListRegionsResponse, error)
-	// GetResourceEnv returns the variables a service runs with in an environment as written, the
-	// env map of loco.yaml, with references unresolved. Secret values are never included.
+	// GetResourceEnv returns the variables stored for a service or job in an environment as written,
+	// the env map of loco.yaml, with references unresolved. Secret values are never included.
 	GetResourceEnv(context.Context, *v1.GetResourceEnvRequest) (*v1.GetResourceEnvResponse, error)
 	// ListResourceOutputs lists what each resource of the workspace provides to references in an
 	// environment: its built-in outputs and its variables.

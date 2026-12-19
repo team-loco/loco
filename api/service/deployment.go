@@ -532,6 +532,7 @@ func (s *DeploymentServer) deployService(
 		resolved: resolved,
 		targets:  targets,
 		render:   render.payload,
+		intent:   requestedDeployment,
 	})
 	if err != nil {
 		return uuid.Nil, err

@@ -40,7 +40,8 @@ export const deleteResource = ResourceService.method.deleteResource;
 /**
  * ListWorkspaceResources lists, searches, filters, sorts and counts the resources of a workspace.
  * A caller who cannot list the workspace gets the resources of it that GetResource would return,
- * with every count over those alone; one who can read none of them is denied.
+ * with every count over those alone; one who can read none of them is denied. Listed
+ * environments leave out their run settings.
  *
  * @generated from rpc loco.resource.v1.ResourceService.ListWorkspaceResources
  */
@@ -81,8 +82,8 @@ export const listEnvironmentProblems = ResourceService.method.listEnvironmentPro
 export const listRegions = ResourceService.method.listRegions;
 
 /**
- * GetResourceEnv returns the variables a service runs with in an environment as written, the
- * env map of loco.yaml, with references unresolved. Secret values are never included.
+ * GetResourceEnv returns the variables stored for a service or job in an environment as written,
+ * the env map of loco.yaml, with references unresolved. Secret values are never included.
  *
  * @generated from rpc loco.resource.v1.ResourceService.GetResourceEnv
  */

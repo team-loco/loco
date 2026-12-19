@@ -370,7 +370,8 @@ func (s *ResourceServer) listedResources(ctx context.Context, keys []resourceKey
 	}
 	configsByResource := make(map[uuid.UUID][]genDb.ResourceEnvironment, len(ids))
 	for _, config := range configs {
-		configsByResource[config.ResourceID] = append(configsByResource[config.ResourceID], config)
+		configsByResource[config.ResourceID] = append(configsByResource[config.ResourceID],
+			genDb.ResourceEnvironment(config))
 	}
 	statuses, err := s.environmentStatuses(ctx, ids)
 	if err != nil {

@@ -6,7 +6,7 @@ A resource runs with **variables**: names and values such as `LOG_LEVEL=info` th
 
 ## Variables
 
-Variables are plain configuration. Loco stores them as written, records them with each deployment, and shows them to anyone who can read the resource. Set them in the `env` map of [loco.yaml](../deployment/loco-yaml.md#variables-and-secrets), or in the **Variables** section of a resource's settings in the dashboard. Saving a change there redeploys every region of the environment.
+Variables are plain configuration. Loco stores them as written for the resource in each environment, beside its image, command and args, records them with each deployment, and shows them to anyone who can read the resource. A deploy, a redeploy or rollback of a chosen deployment, a push deploy and a `loco.yaml` apply store the variables they ask for. A region edit, a scale and a cancel leave them, so after a cancel the stored variables are those of the canceled deploy while the previous deployment runs. Set them in the `env` map of [loco.yaml](../deployment/loco-yaml.md#variables-and-secrets), or in the **Variables** section of a resource's settings in the dashboard. Saving a change there redeploys every region of the environment.
 
 ## Secrets
 

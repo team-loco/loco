@@ -106,8 +106,8 @@ type EnvironmentServiceClient interface {
 	DeleteEnvironment(context.Context, *v1.DeleteEnvironmentRequest) (*v1.DeleteEnvironmentResponse, error)
 	// AddResource gives a service or job settings in an environment it has none in, copied from
 	// another environment of its workspace: its regions, sizing, routing, health check, failure
-	// policy, job schedule and GitHub source, and the secrets its latest deployment there reads that
-	// the environment lacks. It deploys nothing and copies no domain. It needs write on the resource
+	// policy, job schedule, image, variables, command, args and GitHub source, and the secrets its
+	// variables there read that the environment lacks. It deploys nothing and copies no domain. It needs write on the resource
 	// and on the workspace.
 	AddResource(context.Context, *v1.AddResourceRequest) (*v1.AddResourceResponse, error)
 }
@@ -136,8 +136,8 @@ type EnvironmentServiceHandler interface {
 	DeleteEnvironment(context.Context, *v1.DeleteEnvironmentRequest) (*v1.DeleteEnvironmentResponse, error)
 	// AddResource gives a service or job settings in an environment it has none in, copied from
 	// another environment of its workspace: its regions, sizing, routing, health check, failure
-	// policy, job schedule and GitHub source, and the secrets its latest deployment there reads that
-	// the environment lacks. It deploys nothing and copies no domain. It needs write on the resource
+	// policy, job schedule, image, variables, command, args and GitHub source, and the secrets its
+	// variables there read that the environment lacks. It deploys nothing and copies no domain. It needs write on the resource
 	// and on the workspace.
 	AddResource(context.Context, *v1.AddResourceRequest) (*v1.AddResourceResponse, error)
 }

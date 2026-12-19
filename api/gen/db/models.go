@@ -1594,6 +1594,8 @@ type ResourceEnvironment struct {
 	Spec                 []byte     `json:"spec"`
 	SpecVersion          int32      `json:"specVersion"`
 	Revision             int64      `json:"revision"`
+	Run                  []byte     `json:"run"`
+	RunRevision          int64      `json:"runRevision"`
 	RestartPolicy        *string    `json:"restartPolicy"`
 	MaxRestarts          *int32     `json:"maxRestarts"`
 	DeployTimeoutSeconds *int32     `json:"deployTimeoutSeconds"`
