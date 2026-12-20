@@ -12,7 +12,7 @@ import { page, userEvent } from "vitest/browser";
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
 import { WorkspaceService, WorkspaceSchema } from "@gen/loco/workspace/v1/workspace_pb";
-import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
+import { EnvironmentKind, EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { UserService } from "@gen/loco/user/v1/user_pb";
 import { WebhookService } from "@gen/loco/webhook/v1/webhook_pb";
@@ -472,4 +472,42 @@ test("settings without a scope normalize the URL to the workspace", async () => 
 		)
 		.toHaveAttribute("aria-pressed", "true");
 	await expect.poll(() => new URLSearchParams(router.state.location.search).get("scope")).toBe("workspace");
+});
+
+test("a new environment copies services from the picked environment, and starts empty by default", async () => {
+	await page.viewport(1280, 900);
+	const api = fixture().on(EnvironmentService, {
+		createEnvironment: () => ({ environmentId: "env-2" }),
+		listEnvironments: () => ({
+			environments: [
+				{ id: "env-1", workspaceId: "ws-1", name: "Production EU", slug: "production" },
+				{ id: "env-p", workspaceId: "ws-1", name: "pr-7", slug: "pr-7", kind: EnvironmentKind.PREVIEW },
+			],
+		}),
+	});
+	await renderConsole(<Settings />, {
+		api,
+		route: `${base}/settings?scope=workspace`,
+		path: "/org/:orgId/wks/:workspaceId/settings",
+	});
+	const createFrom = async (source?: string) => {
+		await page.getByRole("button", { name: "New environment", exact: true }).click();
+		await name().fill("Staging");
+		const picker = page.getByRole("button", { name: "Copy services from", exact: true });
+		await expect.element(picker).toHaveTextContent("Nothing, start empty");
+		if (source !== undefined) {
+			await picker.click();
+			await expect.element(page.getByRole("option", { name: "pr-7", exact: true })).not.toBeInTheDocument();
+			await page.getByRole("option", { name: source, exact: true }).click();
+		}
+		await page.getByRole("button", { name: "Create", exact: true }).click();
+	};
+	await createFrom("Production EU");
+	await expect.poll(() => api.requests(EnvironmentService, "createEnvironment")).toHaveLength(1);
+	await createFrom();
+	await expect.poll(() => api.requests(EnvironmentService, "createEnvironment")).toHaveLength(2);
+	expect(api.requests(EnvironmentService, "createEnvironment").map((r) => [r.name, r.sourceEnvironmentId])).toEqual([
+		["Staging", "env-1"],
+		["Staging", undefined],
+	]);
 });

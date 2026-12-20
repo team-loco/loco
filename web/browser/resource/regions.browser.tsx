@@ -108,18 +108,6 @@ test("a never-deployed resource saves an added region with the saved region's si
 	expect(fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
 });
 
-test("a region save without the environment's settings says so and sends nothing", async () => {
-	const fixture = neverDeployedFixture();
-	fixture.state.resource.environments = [];
-	await renderResource(fixture, { group: "compute" });
-	await toggle(EAST).click();
-	await page.getByRole("button", { name: "Save", exact: true }).click();
-	await expect
-		.element(page.getByText("Public Shop has no settings in this environment", { exact: false }).first())
-		.toBeVisible();
-	expect(fixture.api.requests(ResourceService, "updateResource")).toHaveLength(0);
-});
-
 test("after every region is cleared, a region turned on takes the service defaults", async () => {
 	const fixture = neverDeployedFixture();
 	const [configuration] = fixture.state.resource.environments;

@@ -40,6 +40,12 @@ export const resources = [longName, lastName].map((name, i) =>
 		slug: name,
 		name,
 		type: ResourceType.SERVICE,
+		environments: [
+			{
+				environmentId: "env-1",
+				spec: { spec: { case: "service", value: { regions: { "us-ca-1": { enabled: true } } } } },
+			},
+		],
 		environmentStatuses: [
 			{
 				environmentId: "env-1",

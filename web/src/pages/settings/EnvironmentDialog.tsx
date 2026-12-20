@@ -1,4 +1,4 @@
-import { createConnectQueryKey, useMutation } from "@connectrpc/connect-query";
+import { createConnectQueryKey, useMutation, useTransport } from "@connectrpc/connect-query";
 import { type Environment } from "@gen/loco/environment/v1/environment_pb";
 import {
 	createEnvironment,
@@ -13,13 +13,19 @@ import { Dialog, DialogBody, DialogContent, DialogFooter } from "@/components/de
 import { Field } from "@/components/design/Field";
 import { withCode } from "@/components/design/InlineCode";
 import { Input } from "@/components/design/Input";
+import { SearchSelect } from "@/components/design/SearchSelect";
 import { Textarea } from "@/components/design/Textarea";
+import { invalidateResourceSettings } from "@/hooks/workspace-resources";
+import { standardEnvironments } from "@/lib/previews";
 import { charCount, clampChars } from "@/lib/characters";
 import { toastConnectError } from "@/lib/error-handler";
 import { derivedSlugError, nameError } from "@/lib/slug";
 import { toast } from "@/lib/toast";
 
 const MAX_DESCRIPTION = 256;
+
+/** The source value that starts a new environment empty. */
+const EMPTY_SOURCE = "";
 
 /** Creates an environment (`"new"`) or edits one; closed when `editing` is null. */
 export function EnvironmentDialog({
@@ -86,6 +92,9 @@ function EnvironmentForm({
 	const update = useMutation(updateEnvironment);
 	const [rawName, setRawName] = useState(env?.name ?? "");
 	const [desc, setDesc] = useState(env?.description ?? "");
+	const [source, setSource] = useState(EMPTY_SOURCE);
+	const queryClient = useQueryClient();
+	const transport = useTransport();
 	const pending = create.isPending || update.isPending;
 
 	const name = rawName.trim();
@@ -124,10 +133,13 @@ function EnvironmentForm({
 				workspaceId,
 				name,
 				description: description === "" ? undefined : description,
+				sourceEnvironmentId: source === EMPTY_SOURCE ? undefined : source,
 			},
 			{
 				onSuccess: () => {
 					toast.success(withCode`Created ${name}`);
+					// The copy gave the workspace's services and jobs settings in the new environment.
+					if (source !== EMPTY_SOURCE) void invalidateResourceSettings(queryClient, transport, workspaceId);
 					onDone();
 				},
 				onError: (err) => {
@@ -172,6 +184,23 @@ function EnvironmentForm({
 							}}
 						/>
 					</Field>
+					{env === undefined && environments.length > 0 && (
+						<Field
+							label="Copy services from"
+							hint="Copies each service's and job's settings, including image, variables and command, and the secrets they read. Nothing deploys, and no domain is copied."
+						>
+							<SearchSelect
+								options={[
+									{ value: EMPTY_SOURCE, label: "Nothing, start empty" },
+									...standardEnvironments(environments).map((e) => ({ value: e.id, label: e.name })),
+								]}
+								value={source}
+								placeholder="Nothing, start empty"
+								searchPlaceholder="Search environments"
+								onChange={setSource}
+							/>
+						</Field>
+					)}
 				</DialogBody>
 				<DialogFooter>
 					<Button type="button" variant="outline" onClick={onCancel}>

@@ -211,8 +211,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 		const targets = regionTargets(spec?.case === "service" ? spec.value.regions : {}, draft, base, defaults);
 		if (targets !== undefined) {
 			try {
-				if (configuration === undefined)
-					throw new Error(`${resource.name} has no settings in this environment. Reload the page and try again.`);
+				if (configuration === undefined) throw new Error(`${resource.name} is not in this environment yet.`);
 				await update.mutateAsync({ resourceId, environmentId, regions: { targets }, revision: configuration.revision });
 				next = omit(next, REGION_MAP_KEYS);
 			} catch (err) {
