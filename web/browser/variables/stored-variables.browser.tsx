@@ -3,9 +3,14 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { DeploymentSchema, DeploymentService, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
-import { RegionTargetSchema, ResourceService, RunSettingsSchema } from "@gen/loco/resource/v1/resource_pb";
+import {
+	RegionAvailability,
+	RegionTargetSchema,
+	ResourceService,
+	RunSettingsSchema,
+} from "@gen/loco/resource/v1/resource_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
-import { WEST, discard, renderResource, settingsFixture } from "../settings/settings-fixture";
+import { EAST, WEST, discard, openGroup, renderResource, settingsFixture } from "../settings/settings-fixture";
 
 const value = (name: string) => page.getByLabelText(`Value of ${name}`, { exact: true });
 const variables = () => page.getByRole("region", { name: /^Variables/ });
@@ -166,4 +171,27 @@ test("a service with nothing stored to run offers no deploy of its settings", as
 
 	await expect.element(page.getByText("to create the first deployment of", { exact: false })).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Deploy", exact: true })).not.toBeInTheDocument();
+});
+
+test("variables and regions save separately", async () => {
+	const { fixture } = storedFixture();
+	fixture.api.on(ResourceService, {
+		listRegions: () => ({
+			regions: [WEST, EAST].map((region) => ({
+				region,
+				healthStatus: "healthy",
+				availability: RegionAvailability.AVAILABLE,
+			})),
+		}),
+	});
+	await renderResource(fixture, { group: "compute" });
+
+	await page.getByRole("button", { name: `Run in ${EAST}`, exact: true }).click();
+	await openGroup("Environment");
+	await value("LOG_LEVEL").fill("debug");
+	await saveButton().click();
+	await expect
+		.element(page.getByText("Save variables and region, size and scaling changes separately", { exact: true }))
+		.toBeVisible();
+	expect(fixture.api.requests(ResourceService, "updateResource")).toHaveLength(0);
 });
