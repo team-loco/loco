@@ -7,6 +7,7 @@ export function DeployButton({
 	label,
 	pending,
 	disabled = false,
+	className,
 	failureTitle,
 	failure,
 	onClick,
@@ -14,13 +15,14 @@ export function DeployButton({
 	label: string;
 	pending: boolean;
 	disabled?: boolean;
+	className?: string;
 	failureTitle: string;
 	failure: string | null;
 	onClick: () => void;
 }) {
 	return (
 		<>
-			<Button type="button" size="sm" className="ml-auto" disabled={pending || disabled} onClick={onClick}>
+			<Button type="button" size="sm" className={className} disabled={pending || disabled} onClick={onClick}>
 				{pending && <Spinner aria-hidden />}
 				{label}
 			</Button>

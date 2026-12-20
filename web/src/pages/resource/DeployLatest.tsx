@@ -37,6 +37,7 @@ function DeployLatestButton({ workspaceId, resourceId, environmentId, regions }:
 	const latest = useDeployLatest(workspaceId, resourceId, environmentId, regions);
 	return (
 		<DeployButton
+			className="ml-auto"
 			label={latest.retrying ? "Retry deployment" : "Deploy latest"}
 			pending={latest.pending}
 			failureTitle="Deploy latest didn't finish"

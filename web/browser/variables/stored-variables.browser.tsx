@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
-import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
+import { DeploymentSchema, DeploymentService, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { RegionTargetSchema, ResourceService, RunSettingsSchema } from "@gen/loco/resource/v1/resource_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import { WEST, discard, renderResource, settingsFixture } from "../settings/settings-fixture";
@@ -119,10 +119,13 @@ test("variables of a resource loco.yaml manages stay read-only where nothing run
 	await expect.element(variables().getByRole("button", { name: "Add", exact: true })).not.toBeInTheDocument();
 });
 
-test("a service that runs nowhere deploys its stored settings once", async () => {
+test("a service that runs nowhere deploys its stored settings once, from its empty state", async () => {
 	const { fixture } = storedFixture();
 	await renderResource(fixture, { route: OVERVIEW });
 
+	await expect.element(page.getByText("saved settings, or run", { exact: false })).toBeVisible();
+	await expect.element(page.getByText("to create the first deployment of", { exact: false })).not.toBeInTheDocument();
+	await expect.element(page.getByRole("button", { name: "Deploy", exact: true })).toHaveLength(1);
 	await page.getByRole("button", { name: "Deploy", exact: true }).click();
 	await expect.element(page.getByText("Deploying the saved settings", { exact: true })).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Deploying", exact: true })).toBeDisabled();
@@ -132,11 +135,28 @@ test("a service that runs nowhere deploys its stored settings once", async () =>
 	expect(request?.idempotencyKey).not.toBe("");
 });
 
+test("a first rollout on its way leaves the stored settings' Deploy disabled", async () => {
+	const { fixture } = storedFixture();
+	fixture.state.deployments = [
+		create(DeploymentSchema, {
+			id: "dep-first",
+			resourceId: "res-1",
+			environmentId: "env-1",
+			status: DeploymentStatus.BUILDING,
+			placements: [{ region: WEST, live: false }],
+		}),
+	];
+	await renderResource(fixture, { route: OVERVIEW });
+
+	await expect.element(page.getByRole("button", { name: "Deploying", exact: true })).toBeDisabled();
+	expect(fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
+});
+
 test("a read-only viewer gets no deploy of the stored settings", async () => {
 	const { fixture } = storedFixture();
 	await renderResource(fixture, { route: OVERVIEW, scope: Scope.READ });
 
-	await expect.element(page.getByRole("tab", { name: "Deployments", exact: true })).toBeVisible();
+	await expect.element(page.getByText("saved settings, or run", { exact: false })).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Deploy", exact: true })).not.toBeInTheDocument();
 });
 
@@ -144,6 +164,6 @@ test("a service with nothing stored to run offers no deploy of its settings", as
 	const fixture = settingsFixture({ deployed: false });
 	await renderResource(fixture, { route: OVERVIEW });
 
-	await expect.element(page.getByRole("tab", { name: "Deployments", exact: true })).toBeVisible();
+	await expect.element(page.getByText("to create the first deployment of", { exact: false })).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Deploy", exact: true })).not.toBeInTheDocument();
 });

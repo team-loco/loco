@@ -16,12 +16,12 @@ interface Scope {
 }
 
 /** Deploys the resource's stored image, variables, command and args where nothing runs. */
-export function DeployStored({ canWrite, ...scope }: Scope & { canWrite: boolean }) {
+export function DeployStored({ canWrite, ...scope }: Scope & { canWrite: boolean; rolling: boolean }) {
 	if (!canWrite) return null;
 	return <DeployStoredButton {...scope} />;
 }
 
-function DeployStoredButton({ workspaceId, resourceId, environmentId }: Scope) {
+function DeployStoredButton({ workspaceId, resourceId, environmentId, rolling }: Scope & { rolling: boolean }) {
 	const transport = useTransport();
 	const queryClient = useQueryClient();
 	const deploy = useMutation(createDeployment);
@@ -29,9 +29,9 @@ function DeployStoredButton({ workspaceId, resourceId, environmentId }: Scope) {
 	const [key] = useState(() => crypto.randomUUID());
 	return (
 		<DeployButton
-			label={deploy.isSuccess ? "Deploying" : "Deploy"}
+			label={deploy.isSuccess || rolling ? "Deploying" : "Deploy"}
 			pending={deploy.isPending}
-			disabled={deploy.isSuccess}
+			disabled={deploy.isSuccess || rolling}
 			failureTitle="Deploy didn't start"
 			failure={deploy.error === null ? null : getErrorMessage(deploy.error, "Couldn't create the deployment")}
 			onClick={() => {
