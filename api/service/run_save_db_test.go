@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -542,5 +543,88 @@ func TestPushDeployRacingASaveRunsTheSavedVariables(t *testing.T) {
 	}
 	if got := spec.GetService().GetEnv(); !maps.Equal(got, saved.GetEnv()) {
 		t.Fatalf("push deployed env %v, want the save it waited for, %v", got, saved.GetEnv())
+	}
+}
+
+func TestApplyRollsOutTheRegionThatRunsOtherVariables(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	f.addOtherRegionCluster(t)
+	withMode := func(mode string) string {
+		return planFileHeader + strings.Replace(applyFileTwoRegions, "    port: 8080\n",
+			"    port: 8080\n    env: { MODE: "+mode+" }\n", 1)
+	}
+	const oldMode, newMode = "previous", "current"
+	applyOK(t, f, withMode(oldMode), applyOptions{})
+	f.finishRollouts(t)
+	worker, _ := f.resourceByName(t, applyWorker)
+	service := imageService()
+	service.Env = map[string]string{"MODE": newMode}
+	f.resourceID = worker.ID
+	if _, err := deployService(t, f, service); err != nil {
+		t.Fatalf("deploy MODE=new to %s only: %v", testRegion, err)
+	}
+
+	resp := applyOK(t, f, withMode(newMode), applyOptions{})
+	if len(resp.GetDeployments()) != 1 || !slices.Contains(resp.GetDeployments()[0].GetRegions(), otherRegion) {
+		t.Fatalf("apply of MODE=new = %v, want a rollout to %s, which still runs MODE=old", resp, otherRegion)
+	}
+}
+
+func TestARegionRolloutRunsTheRunningBuildOverAStoredImage(t *testing.T) {
+	t.Parallel()
+	f := prepareRegionSave(t, false)
+	build := f.addSucceededBuild(t, "svc", testDockerfile, ".")
+	if _, err := deployService(t, f, &deploymentv1.ServiceDeploymentSpec{
+		Build: &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, BuildId: new(build.String())},
+		Port:  new(int32(8080)),
+	}); err != nil {
+		t.Fatalf("deploy the build: %v", err)
+	}
+	f.finishRollouts(t)
+	canceled, err := deployService(t, f, imageService())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = f.cancelDeployment(t, canceled.GetDeploymentId()); err != nil {
+		t.Fatal(err)
+	}
+	if got := storedRunOf(t, f, f.resourceID, f.envID).GetBuild().GetType(); got != buildSourceTypeImage {
+		t.Fatalf("stored build type = %q, want the canceled image", got)
+	}
+
+	targets, revision := regionTargets(t, f)
+	targets[otherRegion] = proto.CloneOf(targets[testRegion])
+	if err = updateResourceRegions(t, f, targets, revision); err != nil {
+		t.Fatal(err)
+	}
+	var buildID *uuid.UUID
+	if err = f.pool.QueryRow(t.Context(), `SELECT d.build_id FROM deployment_requests d
+JOIN placements p ON p.deployment_id = d.id WHERE p.resource_id = $1 AND p.region = $2`,
+		f.resourceID, otherRegion).Scan(&buildID); err != nil {
+		t.Fatal(err)
+	}
+	if buildID == nil || *buildID != build {
+		t.Fatalf("%s runs build %v, want the running build %s", otherRegion, buildID, build)
+	}
+}
+
+func TestJobRunSettingsSaveKeepsTheStoredSchedule(t *testing.T) {
+	t.Parallel()
+	f := newJobFixture(t, testJobSchedule)
+	f.deployJob(t, &deploymentv1.JobDeploymentSpec{
+		Build: &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
+	})
+	settings, _ := f.settings(t)
+	settings.Schedule = testNightlySchedule
+	if err := saveJobSettings(t.Context(), f.queries, f.resourceID, f.envID, settings, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveRun(t, f.deployFixture, f.envID, imageRun(map[string]string{buildModeKey: releaseMode})); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.jobSpec(t).Schedule; got != testNightlySchedule {
+		t.Fatalf("the save's version runs schedule %q, want the stored %q", got, testNightlySchedule)
 	}
 }

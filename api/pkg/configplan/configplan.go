@@ -41,9 +41,10 @@ type Service struct {
 	RunningRegions []string
 	Elsewhere      bool
 	State          State
-	// RunningState is the state with the image, variables, command and args the service runs, set only
-	// where they differ from the stored ones in State, as after a canceled deploy.
-	RunningState *State
+	// RunningStates are the states with the image, variables, command and args each live
+	// deployment runs, one per deployment whose run settings differ from the stored ones in State,
+	// as after a canceled deploy or a deploy to some regions only.
+	RunningStates []State
 }
 
 // Running reports whether the service has an active deployment in the environment.
@@ -440,19 +441,20 @@ func Update(current Service, desired State) Operation {
 	}
 }
 
-// runningChanges adds to changes each path where desired differs from what the service runs, so a
-// file that matches the stored settings still rolls out over a deployment that runs others.
+// runningChanges adds to changes each path where desired differs from what any live deployment of
+// the service runs, so a file that matches the stored settings still rolls out over a region that
+// runs others.
 func runningChanges(current Service, changes []Change, desired State) []Change {
-	if current.RunningState == nil {
-		return changes
-	}
 	known := make(map[string]bool, len(changes))
 	for _, change := range changes {
 		known[change.Path] = true
 	}
-	for _, change := range Diff(current.RunningState, &desired) {
-		if !known[change.Path] {
-			changes = append(changes, change)
+	for _, running := range current.RunningStates {
+		for _, change := range Diff(&running, &desired) {
+			if !known[change.Path] {
+				known[change.Path] = true
+				changes = append(changes, change)
+			}
 		}
 	}
 	slices.SortFunc(changes, func(a, b Change) int { return strings.Compare(a.Path, b.Path) })

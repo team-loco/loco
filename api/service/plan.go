@@ -594,7 +594,7 @@ func (s *PlanServer) liveEnvironment(
 		if stateErr != nil {
 			return liveEnvironment{}, fmt.Errorf("resource %s: %w", res.Slug, stateErr)
 		}
-		running, runningErr := runningState(ctx, s.queries, res, state, live.deployments[res.ID])
+		running, runningErr := runningStates(ctx, s.queries, res, state, live.deployments[res.ID])
 		if runningErr != nil {
 			return liveEnvironment{}, fmt.Errorf("resource %s: %w", res.Slug, runningErr)
 		}
@@ -627,7 +627,7 @@ func (s *PlanServer) liveEnvironment(
 			RunningRegions: deploymentRegions(live.deployments[res.ID]),
 			Elsewhere:      live.elsewhere[res.ID],
 			State:          state,
-			RunningState:   running,
+			RunningStates:  running,
 		})
 	}
 	return live, nil
@@ -760,34 +760,42 @@ func liveState(
 	return state, nil
 }
 
-// runningState is state with the run settings the newest live deployment runs, or nil where they
-// match the stored ones state holds or nothing runs.
-func runningState(
+// runningStates is state with the run settings of each live deployment, one per deployment whose
+// settings differ from the stored ones state holds.
+func runningStates(
 	ctx context.Context,
 	queries genDb.Querier,
 	res genDb.Resource,
 	state configplan.State,
 	deployments []liveDeployment,
-) (*configplan.State, error) {
-	if len(deployments) == 0 || res.Type == genDb.ResourceTypeBucket {
+) ([]configplan.State, error) {
+	if res.Type == genDb.ResourceTypeBucket {
 		return nil, nil
 	}
-	snapshot, err := converter.StoredDeploymentSpec(deployments[0].Deployment, res.Type)
-	if err != nil {
-		return nil, fmt.Errorf("deployment %s spec: %w", deployments[0].ID, err)
+	var states []configplan.State
+	seen := map[uuid.UUID]bool{}
+	for _, deployment := range deployments {
+		if seen[deployment.ID] {
+			continue
+		}
+		seen[deployment.ID] = true
+		snapshot, err := converter.StoredDeploymentSpec(deployment.Deployment, res.Type)
+		if err != nil {
+			return nil, fmt.Errorf("deployment %s spec: %w", deployment.ID, err)
+		}
+		var running proto.Message = snapshot.GetService()
+		if job := snapshot.GetJob(); job != nil {
+			running = job
+		}
+		runs := state
+		if err = setRunState(ctx, queries, &runs, snapshotRun(running)); err != nil {
+			return nil, err
+		}
+		if len(configplan.Diff(&state, &runs)) > 0 {
+			states = append(states, runs)
+		}
 	}
-	var running proto.Message = snapshot.GetService()
-	if job := snapshot.GetJob(); job != nil {
-		running = job
-	}
-	runs := state
-	if err = setRunState(ctx, queries, &runs, snapshotRun(running)); err != nil {
-		return nil, err
-	}
-	if len(configplan.Diff(&state, &runs)) == 0 {
-		return nil, nil
-	}
-	return &runs, nil
+	return states, nil
 }
 
 // setStoredRunState sets the state's image or build source, variables, command and args from the
@@ -814,6 +822,8 @@ func setRunState(
 	run *resourcev1.RunSettings,
 ) error {
 	state.Command, state.Args, state.Env = run.GetCommand(), run.GetArgs(), maps.Clone(run.GetEnv())
+	// The run's build replaces the source the state held, an image or a build alike.
+	state.Image, state.Dockerfile, state.Context = "", "", ""
 	if err := setLiveSource(ctx, queries, state, run.GetBuild()); err != nil {
 		return fmt.Errorf("stored build: %w", err)
 	}

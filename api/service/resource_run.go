@@ -157,6 +157,11 @@ func (s *ResourceServer) rollOutRun(
 			return fmt.Errorf("decode deployment %s: %w", running.deployment.ID, decodeErr)
 		}
 		spec := specWithRun(snapshot, run, pinned, running.regions)
+		if job := spec.GetJob(); job != nil {
+			// A save changes what the job runs, never when: its schedule, timeout, retries and
+			// sizes come from the stored job settings, not from a version a cancel may have left.
+			job.Schedule, job.TimeZone, job.TimeoutSeconds, job.Retries, job.Regions = nil, "", nil, nil, nil
+		}
 		input := deploymentInput{spec: spec, platform: workloadplatform.Platform(deploymentPlatform(spec))}
 		// The commit describes the image, so it stays only while the image does.
 		sha := running.deployment.CommitSha
