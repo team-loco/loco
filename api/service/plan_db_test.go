@@ -13,6 +13,7 @@ import (
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/reqctx"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -81,6 +82,7 @@ func (f *deployFixture) addResource(t *testing.T, name, partial string) {
 		testServiceDefaults(),
 		testClusterSilentAfter,
 		limits.Defaults(),
+		nil,
 		nil,
 		nil,
 		nil,
@@ -270,6 +272,13 @@ SELECT resource_id, $3, $2, id, $5, '{"app_spec":{}}' FROM d`
 	}
 	if _, err := f.pool.Exec(context.Background(), insert, args...); err != nil {
 		t.Fatalf("run build for %s: %v", resourceName, err)
+	}
+	// The deploy that runs a build stores it as the resource's run settings.
+	res, _ := f.resourceByName(t, resourceName)
+	run := &resourcev1.RunSettings{Build: &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile,
+		Image: testRegistryHost + "/" + resourceName + "@" + testDigest, BuildId: new(buildID.String())}}
+	if err := recordRunSettings(t.Context(), f.queries, res.ID, f.envID, run); err != nil {
+		t.Fatal(err)
 	}
 }
 

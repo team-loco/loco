@@ -52,6 +52,7 @@ func newJobFixture(t *testing.T, schedule string) *jobFixture {
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 	scopes := []genDb.EntityScope{
 		{EntityType: genDb.EntityTypeWorkspace, EntityID: workspaceID, Scope: genDb.ScopeWrite},

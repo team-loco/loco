@@ -261,6 +261,7 @@ func deploymentActorClients(
 			nil,
 			nil,
 			nil,
+			nil,
 		),
 	)
 	mux := http.NewServeMux()

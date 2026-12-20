@@ -163,6 +163,7 @@ func (f *resourceStatusFixture) server() *ResourceServer {
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 }
 

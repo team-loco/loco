@@ -107,6 +107,7 @@ func newMembershipAPIWith(t *testing.T, invitations InvitationConfig) *membershi
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 	resourcev1connect.RegisterResourceServiceHandler(server, resources)
 	mux := http.NewServeMux()

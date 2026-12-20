@@ -134,7 +134,7 @@ func (f *copyFixture) add(t *testing.T, ctx context.Context) error {
 func (f *copyFixture) resourceEnvironment(t *testing.T, environmentID uuid.UUID) *resourcev1.ResourceEnvironment {
 	t.Helper()
 	server := NewResourceServer(f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(),
-		nil, nil, nil)
+		nil, nil, nil, nil)
 	res, err := server.GetResource(f.tenant.owner(t), &resourcev1.GetResourceRequest{
 		Key: &resourcev1.GetResourceRequest_ResourceId{ResourceId: f.resourceID.String()},
 	})

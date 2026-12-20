@@ -4,11 +4,15 @@ import (
 	"context"
 	"fmt"
 
+	"connectrpc.com/connect/v2"
+
 	"github.com/google/uuid"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/configplan"
+	"github.com/team-loco/loco/api/pkg/converter"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	"github.com/team-loco/loco/internal/rpcerr"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
@@ -23,6 +27,64 @@ const (
 	systemDeployment deploymentIntent = iota
 	requestedDeployment
 )
+
+var errRunRevisionMoved = rpcerr.NewCoded(
+	connect.CodeFailedPrecondition,
+	"the resource's run settings changed since they were loaded",
+)
+
+var errNothingToDeploy = rpcerr.NewCoded(
+	connect.CodeFailedPrecondition,
+	"no image is saved for this resource in the environment: deploy with a spec or save an image first",
+)
+
+// storedDeploymentSpec is the request a deploy without a spec makes: the run settings stored for
+// the resource in the environment, with everything else left to the stored configuration, and the
+// run_revision it read them at.
+func storedDeploymentSpec(
+	ctx context.Context,
+	q genDb.Querier,
+	res genDb.Resource,
+	environmentID uuid.UUID,
+) (*deploymentv1.DeploymentSpec, int64, error) {
+	config, err := resourceEnvironment(ctx, q, res.ID, environmentID)
+	if err != nil {
+		return nil, 0, err
+	}
+	spec, err := converter.DeserializeResourceSpec(config.Spec, res.Type)
+	if err != nil {
+		return nil, 0, fmt.Errorf("decode resource environment spec: %w", err)
+	}
+	run, err := decodeRun(config.Run)
+	if err != nil {
+		return nil, 0, err
+	}
+	if run.GetBuild() == nil {
+		return nil, 0, errNothingToDeploy
+	}
+	if res.Type == genDb.ResourceTypeJob {
+		job := &deploymentv1.JobDeploymentSpec{}
+		copySameNamedFields(run, job)
+		return &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Job{Job: job}}, config.RunRevision, nil
+	}
+	// A private service stores no routing, and a deploy of it carries no port.
+	service := &deploymentv1.ServiceDeploymentSpec{}
+	if routing := spec.GetService().GetRouting(); routing != nil {
+		service.Port = routing.Port
+	}
+	copySameNamedFields(run, service)
+	return &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Service{Service: service}},
+		config.RunRevision, nil
+}
+
+// checkRunRevision refuses a deploy of stored settings that a save replaced after the deploy read
+// them, before the deploy stores its older copy over the save; loaded is 0 for a deploy with a spec.
+func checkRunRevision(config genDb.ResourceEnvironment, loaded int64) error {
+	if loaded != 0 && config.RunRevision != loaded {
+		return errRunRevisionMoved
+	}
+	return nil
+}
 
 // recordRunSettings stores run as what the resource runs in the environment. Run settings equal to
 // the stored ones write nothing. A change moves run_revision, never the revision the region and job
@@ -67,24 +129,62 @@ func decodeRun(data []byte) (*resourcev1.RunSettings, error) {
 	return run, nil
 }
 
-// snapshotRun is the run settings a service or job deployment snapshot carries: each RunSettings
-// field copied from the snapshot field of the same name, and the image without the entrypoint and
-// cmd its pin read from the image config, which the next pin reads again.
+// snapshotRun is the run settings a service or job deployment snapshot carries.
 func snapshotRun(snapshot proto.Message) *resourcev1.RunSettings {
 	run := &resourcev1.RunSettings{}
-	source, target := snapshot.ProtoReflect(), run.ProtoReflect()
+	copySameNamedFields(snapshot, run)
+	run.Build = storedBuild(run.GetBuild())
+	return run
+}
+
+// storedBuild is a pinned image as run settings store it, without the entrypoint and cmd its pin
+// read from the image config, which the next pin reads again.
+func storedBuild(pinned *deploymentv1.BuildSource) *deploymentv1.BuildSource {
+	if pinned == nil {
+		return nil
+	}
+	build := proto.CloneOf(pinned)
+	build.Entrypoint, build.Cmd = nil, nil
+	return build
+}
+
+// copySameNamedFields sets each field of to that from also has, by name, to a deep copy of from's
+// value, and clears it where from leaves it unset. A run settings field and the deployment
+// snapshot field of the same name hold the same type.
+func copySameNamedFields(from, to proto.Message) {
+	source, target := proto.CloneOf(from).ProtoReflect(), to.ProtoReflect()
 	fields := target.Descriptor().Fields()
 	for i := range fields.Len() {
 		field := fields.Get(i)
-		if from := source.Descriptor().Fields().ByName(field.Name()); from != nil && source.Has(from) {
-			target.Set(field, source.Get(from))
+		sourceField := source.Descriptor().Fields().ByName(field.Name())
+		switch {
+		case sourceField == nil:
+		case source.Has(sourceField):
+			target.Set(field, source.Get(sourceField))
+		default:
+			target.Clear(field)
 		}
 	}
-	run = proto.CloneOf(run)
-	if run.GetBuild() != nil {
-		run.Build.Entrypoint, run.Build.Cmd = nil, nil
+}
+
+// specWithRun is a deployment snapshot that runs run with build, the pinned image, in the regions.
+func specWithRun(
+	snapshot *deploymentv1.DeploymentSpec,
+	run *resourcev1.RunSettings,
+	build *deploymentv1.BuildSource,
+	regions []string,
+) *deploymentv1.DeploymentSpec {
+	spec := proto.CloneOf(snapshot)
+	build = proto.CloneOf(build)
+	if job := spec.GetJob(); job != nil {
+		copySameNamedFields(run, job)
+		job.Build, job.Regions = build, onlyRegions(job.GetRegions(), regions)
+		return spec
 	}
-	return run
+	service := spec.GetService()
+	copySameNamedFields(run, service)
+	service.Build, service.Regions = build, onlyRegions(service.GetRegions(), regions)
+	return spec
 }
 
 // stateRun is the run settings loco.yaml declares for a service or job: its image, which the plan
