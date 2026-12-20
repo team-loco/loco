@@ -27,6 +27,7 @@ import { InlineCode, InlineCodeList, withCode } from "@/components/design/Inline
 import { PageCommands, type PageCommand } from "@/components/shell/CommandMenu";
 import { Dialog } from "@/components/design/Dialog";
 import { EmptyState } from "@/components/design/EmptyState";
+import { NotDeployedYet } from "@/pages/resource/NotDeployedYet";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Page, Section } from "@/components/design/Page";
 import { useOrgWorkspace } from "@/context/ContextProvider";
@@ -529,10 +530,15 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 						/>
 					) : (
 						<Section>
-							<EmptyState title="Not deployed yet">
-								Run <InlineCode>loco deploy</InlineCode> to create the first deployment of{" "}
-								<InlineCode>{resource.name}</InlineCode>.
-							</EmptyState>
+							<NotDeployedYet
+								name={resource.name}
+								workspaceId={resource.workspaceId}
+								resourceId={resource.id}
+								environmentId={environmentId}
+								storedImage={configuration?.run?.build?.image}
+								regions={regions}
+								canWrite={canWrite}
+							/>
 						</Section>
 					)}
 					<DeploymentsSection

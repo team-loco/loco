@@ -1,11 +1,9 @@
 import { useQuery } from "@connectrpc/connect-query";
 import { getSource } from "@gen/loco/github/v1/github-GitHubService_connectquery";
 
-import { Button } from "@/components/design/Button";
-import { Notice } from "@/components/design/Notice";
-import { Spinner } from "@/components/design/Spinner";
 import { toast } from "@/lib/toast";
 
+import { DeployButton } from "./DeployButton";
 import type { RegionView } from "./model";
 import { currentSources } from "./redeploy";
 import { useDeployLatest } from "./useDeployLatest";
@@ -38,26 +36,17 @@ export function DeployLatest({ canWrite, ...scope }: Scope & { canWrite: boolean
 function DeployLatestButton({ workspaceId, resourceId, environmentId, regions }: Scope) {
 	const latest = useDeployLatest(workspaceId, resourceId, environmentId, regions);
 	return (
-		<>
-			<Button
-				type="button"
-				size="sm"
-				className="ml-auto"
-				disabled={latest.pending}
-				onClick={() => {
-					void latest.deployLatest().then((deployed) => {
-						if (deployed) toast.success("Building and deploying the latest commit");
-					});
-				}}
-			>
-				{latest.pending && <Spinner aria-hidden />}
-				{latest.retrying ? "Retry deployment" : "Deploy latest"}
-			</Button>
-			{latest.failure !== null && (
-				<Notice tone="bad" title="Deploy latest didn't finish" className="basis-full">
-					{latest.failure}
-				</Notice>
-			)}
-		</>
+		<DeployButton
+			className="ml-auto"
+			label={latest.retrying ? "Retry deployment" : "Deploy latest"}
+			pending={latest.pending}
+			failureTitle="Deploy latest didn't finish"
+			failure={latest.failure}
+			onClick={() => {
+				void latest.deployLatest().then((deployed) => {
+					if (deployed) toast.success("Building and deploying the latest commit");
+				});
+			}}
+		/>
 	);
 }

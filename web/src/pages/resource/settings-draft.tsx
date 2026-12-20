@@ -415,6 +415,9 @@ export function validateDraft(
 	else if (regionMapChanged(draft, base) && hasDeployments)
 		errors.regions =
 			"Save region, size and scaling changes separately from image, port, health, observability and domain changes";
+	// Each save rolls out once: variables and regions in one save would make two rollouts.
+	else if (regionMapChanged(draft, base) && variablesChanged(draft))
+		errors.regions = "Save variables and region, size and scaling changes separately";
 	if (domainsChange(draft, base) === "add") {
 		if (draft.appDomain === undefined || !served.includes(draft.appDomain))
 			errors.appDomain = "No app domain is served in every region";
