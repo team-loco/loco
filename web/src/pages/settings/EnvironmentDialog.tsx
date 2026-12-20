@@ -187,7 +187,7 @@ function EnvironmentForm({
 					{env === undefined && environments.length > 0 && (
 						<Field
 							label="Copy services from"
-							hint="Copies each service's and job's settings and the secrets they read. Nothing deploys, and no domain is copied."
+							hint="Copies each service's and job's settings, including image, variables and command, and the secrets they read. Nothing deploys, and no domain is copied."
 						>
 							<SearchSelect
 								options={[

@@ -112,8 +112,8 @@ export function NotInEnvironment({
 					</>
 				) : (
 					<>
-						Add <InlineCode>{resource.name}</InlineCode> with its regions, sizing, health check, GitHub source and the
-						secrets it reads, copied from{" "}
+						Add <InlineCode>{resource.name}</InlineCode> with its image, variables, command, regions, sizing, health
+						check, GitHub source and the secrets it reads, copied from{" "}
 						{sources.length === 1 ? <InlineCode>{sources[0]?.name ?? ""}</InlineCode> : "the environment you choose"}.
 						Nothing deploys and no domain is copied.
 					</>

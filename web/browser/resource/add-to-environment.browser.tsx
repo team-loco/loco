@@ -8,6 +8,7 @@ import {
 	RegionAvailability,
 	RegionTargetSchema,
 	ResourceEnvironmentSchema,
+	RunSettingsSchema,
 	ResourceService,
 	ResourceType,
 } from "@gen/loco/resource/v1/resource_pb";
@@ -195,4 +196,21 @@ test("a preview environment's page offers no add", async () => {
 		.element(page.getByText("A preview takes its settings from its base environment", { exact: false }))
 		.toBeVisible();
 	await expect.element(page.getByRole("button", { name: /^Add to/ })).not.toBeInTheDocument();
+});
+
+test("after Add, the overview deploys the copied saved settings without a spec", async () => {
+	const fixture = notInProduction([STAGING.id]);
+	const [stored] = fixture.state.resource.environments;
+	if (stored === undefined) throw new Error("the fixture configures staging");
+	stored.run = create(RunSettingsSchema, {
+		build: { type: "image", image: "registry.example.com/echo:1" },
+		env: { LOG_LEVEL: "info" },
+	});
+	await renderResource(fixture, { route: OVERVIEW, environments: [PRODUCTION, STAGING] });
+	await add().click();
+	await expect.element(page.getByText("saved settings, or run", { exact: false })).toBeVisible();
+	await page.getByRole("button", { name: "Deploy", exact: true }).click();
+	await expect.poll(() => fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	const [request] = fixture.api.requests(DeploymentService, "createDeployment");
+	expect([request?.resourceId, request?.environmentId, request?.spec]).toEqual(["res-1", PRODUCTION.id, undefined]);
 });
