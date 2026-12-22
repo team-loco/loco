@@ -494,7 +494,7 @@ builds:
   # @schema additionalProperties: false
   railpackImage:
     repository: ghcr.io/railwayapp/railpack-frontend
-    tag: v0.46.0@sha256:b2641e852dd1240afe6758370deccf2c79676f19394fbacdc1a4500a61613f7a
+    tag: v0.46.1@sha256:b496b103f716c43992c61bb525411f505942136811c336b30329421a038a59ef
     pullPolicy: IfNotPresent
   timeout: 30m
   ttlAfterFinished: 10m
