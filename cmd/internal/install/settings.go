@@ -28,7 +28,7 @@ func (c *Cluster) checkSettings(ctx context.Context, directory Directory, releas
 		if !ok {
 			continue
 		}
-		file := step.Release + yamlExtension
+		file := step.Release
 		for _, path := range placeholders("", values) {
 			unset = append(unset, fmt.Sprintf("%s: %s holds an example.com hostname", file, path))
 		}

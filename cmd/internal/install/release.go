@@ -52,6 +52,9 @@ func LoadRelease(ctx context.Context, version, file string) (Release, error) {
 	if release.Version == "" {
 		return Release{}, errors.New("release.json has no version")
 	}
+	if file == "" && release.Version != strings.TrimPrefix(version, "v") {
+		return Release{}, fmt.Errorf("the platform bundle of %s holds release %s", version, release.Version)
+	}
 	if err = platformrelease.ValidateImages(release.Images); err != nil {
 		return Release{}, fmt.Errorf("release.json: %w", err)
 	}

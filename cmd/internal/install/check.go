@@ -9,14 +9,17 @@ import (
 	"time"
 
 	"github.com/Masterminds/semver/v3"
+	modsemver "golang.org/x/mod/semver"
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/chart/common"
 	chartutil "helm.sh/helm/v4/pkg/chart/common/util"
 	chart "helm.sh/helm/v4/pkg/chart/v2"
+	helmcommon "helm.sh/helm/v4/pkg/release/common"
 	helmrelease "helm.sh/helm/v4/pkg/release/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/yaml"
 
@@ -27,14 +30,26 @@ var helmReleaseResource = schema.GroupVersionResource{
 	Group: "helm.toolkit.fluxcd.io", Version: "v2", Resource: "helmreleases",
 }
 
-// CheckVersion fails when the cluster runs another Loco version, which only an upgrade may change.
+// CheckVersion fails when the cluster runs another Loco version, which only an upgrade may change. A version
+// whose Loco charts never finished installing is not running, and a newer one may take over.
 func (c *Cluster) CheckVersion(release Release) error {
 	for _, step := range Steps() {
-		installed, _, _, err := c.Installed(step.Release)
+		installed, _, found, err := c.Installed(step.Release)
 		if err != nil {
 			return err
 		}
-		if installed != "" && installed != release.Version {
+		if !found || installed == "" || installed == release.Version {
+			continue
+		}
+		if older(release.Version, installed) {
+			return fmt.Errorf(
+				"cannot install Loco %s over %s of the later Loco %s", release.Version, step.Release, installed)
+		}
+		finished, err := c.finished(step)
+		if err != nil {
+			return err
+		}
+		if finished && !step.prerequisite() {
 			return fmt.Errorf(
 				"%s is installed at Loco %s, not %s; run locoadm upgrade",
 				step.Release,
@@ -44,6 +59,38 @@ func (c *Cluster) CheckVersion(release Release) error {
 		}
 	}
 	return nil
+}
+
+// older compares published versions; builds of a commit have no order.
+func older(version, installed string) bool {
+	version, installed = "v"+version, "v"+installed
+	if modsemver.Prerelease(version)+modsemver.Prerelease(installed) != "" {
+		return false
+	}
+	return modsemver.Compare(version, installed) < 0
+}
+
+// finished reports whether any revision of a release was deployed.
+func (c *Cluster) finished(step Step) (bool, error) {
+	configuration, err := c.helm(step.Namespace)
+	if err != nil {
+		return false, err
+	}
+	revisions, err := configuration.Releases.History(step.Release)
+	if err != nil {
+		return false, fmt.Errorf("read the history of Helm release %s: %w", step.Release, err)
+	}
+	for _, revision := range revisions {
+		record, ok := revision.(*helmrelease.Release)
+		if !ok {
+			return false, fmt.Errorf("read Helm release %s: unexpected record %T", step.Release, revision)
+		}
+		if status := record.Info.Status; status == helmcommon.StatusDeployed ||
+			status == helmcommon.StatusSuperseded {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // Check runs every check an installation and an upgrade share, and changes nothing.
@@ -67,18 +114,6 @@ func (c *Cluster) Check(ctx context.Context, directory Directory, release Releas
 			return err
 		}
 	}
-	for _, object := range directory.Objects {
-		if object.GetKind() != kindSecret {
-			continue
-		}
-		secret, err := secretOf(object)
-		if err != nil {
-			return err
-		}
-		if err = c.checkSecret(ctx, secret); err != nil {
-			return err
-		}
-	}
 	return nil
 }
 
@@ -92,16 +127,12 @@ func (c *Cluster) checkFlux(ctx context.Context) error {
 		return fmt.Errorf("list Flux HelmReleases: %w", err)
 	}
 	for _, item := range releases.Items {
-		var spec struct {
-			Spec struct {
-				ReleaseName string `json:"releaseName"`
-			} `json:"spec"`
-		}
-		if err = fromUnstructured(item.Object, &spec); err != nil {
-			return fmt.Errorf("read Flux HelmRelease %s/%s: %w", item.GetNamespace(), item.GetName(), err)
+		releaseName, _, nameErr := unstructured.NestedString(item.Object, "spec", "releaseName")
+		if nameErr != nil {
+			return fmt.Errorf("read Flux HelmRelease %s/%s: %w", item.GetNamespace(), item.GetName(), nameErr)
 		}
 		if loco := []string{ControlPlane, Worker}; slices.Contains(loco, item.GetName()) ||
-			slices.Contains(loco, spec.Spec.ReleaseName) {
+			slices.Contains(loco, releaseName) {
 			return fmt.Errorf(
 				"flux HelmRelease %s/%s manages Loco on this cluster; change it in its Git repository",
 				item.GetNamespace(),
@@ -121,18 +152,14 @@ func (c *Cluster) checkStep(ctx context.Context, step Step, directory Directory,
 	if err != nil {
 		return err
 	}
-	switch {
-	case found && record.Labels[versionLabel] != "":
+	external, err := c.external(ctx, step, record, release)
+	if err != nil || external {
+		return err
+	}
+	if found {
 		if err = checkPending(record); err != nil {
 			return err
 		}
-	case step.prerequisite():
-		existing, existingErr := c.existing(ctx, step, release)
-		if existingErr != nil || existing {
-			return existingErr
-		}
-	case found:
-		return fmt.Errorf("release %s in namespace %s was not installed by locoadm", step.Release, step.Namespace)
 	}
 	strategy := action.DryRunClient
 	if step.prerequisite() && !found {
@@ -140,6 +167,32 @@ func (c *Cluster) checkStep(ctx context.Context, step Step, directory Directory,
 	}
 	_, err = c.render(ctx, step, directory.Values[step.Release], release, strategy)
 	return err
+}
+
+// external reports whether the cluster runs the chart's software without locoadm. It fails when Loco cannot use
+// it, and when a Helm release locoadm did not install has the chart's name. The record is nil without one.
+func (c *Cluster) external(
+	ctx context.Context,
+	step Step,
+	record *helmrelease.Release,
+	release Release,
+) (bool, error) {
+	if record != nil && record.Labels[versionLabel] != "" {
+		return false, nil
+	}
+	if step.prerequisite() {
+		if existing, err := c.existing(ctx, step, release); err != nil || existing {
+			return existing, err
+		}
+	}
+	if record != nil {
+		return false, fmt.Errorf(
+			"locoadm did not install Helm release %s in namespace %s, and cannot replace it",
+			step.Release,
+			step.Namespace,
+		)
+	}
+	return false, nil
 }
 
 // checkPending fails while the operation Helm recorded may still be running. Every operation ends within
@@ -244,7 +297,10 @@ func supported(release, version, pinned string) error {
 	}
 	oldest := semver.New(want.Major(), want.Minor()-min(want.Minor(), 1), 0, "", "")
 	have, err := semver.NewVersion(version)
-	if err != nil || have.LessThan(oldest) || have.Major() != want.Major() {
+	if err != nil {
+		return fmt.Errorf("its version label %q is not a version", version)
+	}
+	if have.LessThan(oldest) || have.Major() != want.Major() {
 		return fmt.Errorf("it is older than v%s or not a v%d release", oldest, want.Major())
 	}
 	return nil

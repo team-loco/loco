@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"helm.sh/helm/v4/pkg/chart/v2/loader"
@@ -15,12 +14,13 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/yaml"
+
+	"github.com/team-loco/loco/internal/platformrelease"
 )
 
 const (
 	kindNamespace = "Namespace"
 	kindSecret    = "Secret"
-	yamlExtension = ".yaml"
 	yamlBuffer    = 4096
 )
 
@@ -46,9 +46,12 @@ func ReadDirectory(path string) (Directory, error) {
 		return Directory{}, err
 	}
 	for _, file := range files {
-		release := strings.TrimSuffix(filepath.Base(file), yamlExtension)
-		if !slices.ContainsFunc(Steps(), func(step Step) bool { return step.Release == release }) {
+		release := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
+		if _, ok := platformrelease.Lookup(release); !ok {
 			return Directory{}, fmt.Errorf("read %s: no chart Loco installs has that name", file)
+		}
+		if directory.Values[release] != nil {
+			return Directory{}, fmt.Errorf("read %s: the directory has two values files for %s", file, release)
 		}
 		data, readErr := os.ReadFile(file)
 		if readErr != nil {
@@ -93,7 +96,8 @@ func yamlFiles(path string) ([]string, error) {
 	}
 	var files []string
 	for _, entry := range entries {
-		if !entry.IsDir() && filepath.Ext(entry.Name()) == yamlExtension {
+		extension := filepath.Ext(entry.Name())
+		if isYAML := extension == ".yaml" || extension == ".yml"; isYAML && !entry.IsDir() {
 			files = append(files, filepath.Join(path, entry.Name()))
 		}
 	}
@@ -107,8 +111,10 @@ func secretObjects(data []byte) ([]*unstructured.Unstructured, error) {
 		return nil, errors.New("the file is not valid Kubernetes YAML")
 	}
 	for _, object := range objects {
+		core, kind := object.GetAPIVersion() == "v1", object.GetKind()
+		applied := core && (kind == kindNamespace || kind == kindSecret)
 		switch {
-		case object.GetAPIVersion() != "v1" || object.GetKind() != kindNamespace && object.GetKind() != kindSecret:
+		case !applied:
 			return nil, fmt.Errorf("%s %s is neither a Namespace nor a Secret", object.GetKind(), object.GetName())
 		case object.GetName() == "":
 			return nil, fmt.Errorf("a %s has no name", object.GetKind())

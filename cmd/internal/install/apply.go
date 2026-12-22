@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"helm.sh/helm/v4/pkg/kube"
 	helmcommon "helm.sh/helm/v4/pkg/release/common"
 	helmrelease "helm.sh/helm/v4/pkg/release/v1"
+	"helm.sh/helm/v4/pkg/storage/driver"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -40,11 +42,9 @@ func (c *Cluster) Apply(ctx context.Context, step Step, values map[string]any, r
 	if err != nil {
 		return err
 	}
-	if step.prerequisite() && (!found || record.Labels[versionLabel] == "") {
-		existing, existingErr := c.existing(ctx, step, release)
-		if existingErr != nil || existing {
-			return existingErr
-		}
+	external, err := c.external(ctx, step, record, release)
+	if err != nil || external {
+		return err
 	}
 	if found {
 		if err = checkPending(record); err != nil {
@@ -69,7 +69,7 @@ func (c *Cluster) Apply(ctx context.Context, step Step, values map[string]any, r
 			return sameErr
 		}
 	}
-	if step.appliesCRDs {
+	if step.AppliesCRDs {
 		for _, crd := range content.CRDObjects() {
 			if err = c.applyCRDs(ctx, crd.File.Data); err != nil {
 				return err
@@ -103,7 +103,7 @@ func installChart(
 	labels map[string]string,
 ) error {
 	install := action.NewInstall(configuration)
-	install.ReleaseName, install.Namespace, install.CreateNamespace = step.Release, step.Namespace, true
+	install.ReleaseName, install.Namespace = step.Release, step.Namespace
 	install.SkipCRDs = true
 	install.WaitStrategy, install.WaitForJobs, install.Timeout = kube.LegacyStrategy, true, chartTimeout
 	install.Labels = labels
@@ -128,21 +128,32 @@ func upgradeChart(
 	return err
 }
 
-// rollback returns a release to its last deployed revision, if it has one.
+// rollback returns a release whose newest revision failed to its last deployed one, if it has one.
 func rollback(configuration *action.Configuration, step Step) error {
 	last, found, err := lastRevision(configuration, step.Release)
-	if err != nil || !found || last.Info.Status == helmcommon.StatusDeployed {
+	if err != nil {
 		return err
 	}
+	if !found || last.Info.Status == helmcommon.StatusDeployed {
+		return nil
+	}
 	previous, err := configuration.Releases.Deployed(step.Release)
+	if errors.Is(err, driver.ErrNoDeployedReleases) {
+		return nil
+	}
 	if err != nil {
-		// No revision has worked; the failed one stays for the next run to finish.
-		return nil //nolint:nilerr // nothing to roll back to
+		return fmt.Errorf("read the deployed revision of %s: %w", step.Release, err)
 	}
 	record, ok := previous.(*helmrelease.Release)
 	if !ok {
 		return fmt.Errorf("read Helm release %s: unexpected record %T", step.Release, previous)
 	}
+	fmt.Fprintf(
+		os.Stderr,
+		"%s failed; rolling back to revision %d. Ctrl-C does not stop the rollback.\n",
+		step.Release,
+		record.Version,
+	)
 	undo := action.NewRollback(configuration)
 	undo.Version, undo.MaxHistory = record.Version, maxRevisions
 	undo.WaitStrategy, undo.WaitForJobs, undo.Timeout = kube.LegacyStrategy, true, chartTimeout
@@ -187,6 +198,10 @@ func deployed(record *helmrelease.Release, values, fixed map[string]any, release
 }
 
 func sameJSON(a, b map[string]any) (bool, error) {
+	// Helm reads empty values back as nil.
+	if len(a) == 0 && len(b) == 0 {
+		return true, nil
+	}
 	first, err := json.Marshal(a)
 	if err != nil {
 		return false, err

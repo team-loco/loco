@@ -7,12 +7,15 @@ import (
 	"log/slog"
 
 	"helm.sh/helm/v4/pkg/action"
+	"helm.sh/helm/v4/pkg/kube"
 	helmrelease "helm.sh/helm/v4/pkg/release/v1"
 	"helm.sh/helm/v4/pkg/storage/driver"
 	"k8s.io/cli-runtime/pkg/genericclioptions"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
+
+	"github.com/team-loco/loco/internal/platformrelease"
 )
 
 const (
@@ -36,6 +39,8 @@ type Cluster struct {
 
 // Connect loads kubeContext from the kubeconfig.
 func Connect(kubeContext string) (*Cluster, error) {
+	// Helm's default is the name of the binary, so a renamed locoadm would conflict with itself.
+	kube.ManagedFieldsManager = fieldManager
 	cluster := &Cluster{context: kubeContext, artifacts: map[string][]byte{}}
 	var err error
 	if cluster.config, err = cluster.flags("").ToRESTConfig(); err != nil {
@@ -76,21 +81,19 @@ func (c *Cluster) helm(namespace string) (*action.Configuration, error) {
 // Installed reads a release from Helm's records: the Loco version that installed it and its values.
 // The version is empty when locoadm did not install the release.
 func (c *Cluster) Installed(release string) (version string, userValues map[string]any, ok bool, err error) {
-	for _, step := range Steps() {
-		if step.Release != release {
-			continue
-		}
-		configuration, helmErr := c.helm(step.Namespace)
-		if helmErr != nil {
-			return "", nil, false, helmErr
-		}
-		record, found, recordErr := lastRevision(configuration, release)
-		if recordErr != nil || !found {
-			return "", nil, false, recordErr
-		}
-		return record.Labels[versionLabel], record.Config, true, nil
+	chart, known := platformrelease.Lookup(release)
+	if !known {
+		return "", nil, false, fmt.Errorf("unknown release %s", release)
 	}
-	return "", nil, false, fmt.Errorf("unknown release %s", release)
+	configuration, err := c.helm(chart.Namespace)
+	if err != nil {
+		return "", nil, false, err
+	}
+	record, found, err := lastRevision(configuration, release)
+	if err != nil || !found {
+		return "", nil, false, err
+	}
+	return record.Labels[versionLabel], record.Config, true, nil
 }
 
 // lastRevision returns the newest revision of a release, if Helm has one.

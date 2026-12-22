@@ -23,6 +23,9 @@ import (
 )
 
 const (
+	// sealSecret holds the key OpenBao encrypts its storage with.
+	sealSecret = "openbao-seal"
+
 	establishTimeout  = time.Minute
 	establishInterval = 500 * time.Millisecond
 )
@@ -32,65 +35,127 @@ var (
 	crdResource       = apiextensionsv1.SchemeGroupVersion.WithResource("customresourcedefinitions")
 )
 
-// ApplyObjects applies the Namespaces, those of Loco and cert-manager included, then creates the Secrets. It
-// never changes a Secret that exists: one with other data is an error.
-func (c *Cluster) ApplyObjects(ctx context.Context, objects []*unstructured.Unstructured) error {
+// ApplyObjects applies the Namespaces of the directory and of every chart it installs, then creates the Secrets
+// and updates those that differ. It never replaces the seal key.
+func (c *Cluster) ApplyObjects(ctx context.Context, directory Directory) error {
 	system, err := decodeObjects(namespaces.LocoSystem)
 	if err != nil {
 		return err
 	}
-	certManager := &unstructured.Unstructured{}
-	certManager.SetAPIVersion("v1")
-	certManager.SetKind(kindNamespace)
-	certManager.SetName(platformrelease.CertManager)
-	for _, object := range slices.Concat(system, []*unstructured.Unstructured{certManager}, objects) {
+	for _, step := range Steps() {
+		if step.Namespace == platformrelease.Namespace || !step.Enabled(directory) {
+			continue
+		}
+		namespace := &unstructured.Unstructured{}
+		namespace.SetAPIVersion("v1")
+		namespace.SetKind(kindNamespace)
+		namespace.SetName(step.Namespace)
+		if err = c.applyNamespace(ctx, namespace); err != nil {
+			return err
+		}
+	}
+	// loco-system is last: an apply removes the labels a manifest leaves out, and its own must stay.
+	for _, object := range slices.Concat(directory.Objects, system) {
 		if object.GetKind() != kindNamespace {
 			continue
 		}
-		if _, err = c.dynamic.Resource(namespaceResource).
-			Apply(ctx, object.GetName(), object, metav1.ApplyOptions{FieldManager: fieldManager, Force: true}); err != nil {
-			return fmt.Errorf("apply Namespace %s: %w", object.GetName(), err)
+		if err = c.applyNamespace(ctx, object); err != nil {
+			return err
 		}
 	}
-	for _, object := range objects {
+	for _, object := range directory.Objects {
 		if object.GetKind() != kindSecret {
 			continue
 		}
-		secret, secretErr := secretOf(object)
-		if secretErr != nil {
-			return secretErr
-		}
-		_, err = c.client.CoreV1().Secrets(secret.Namespace).
-			Create(ctx, secret, metav1.CreateOptions{FieldManager: fieldManager})
-		if apierrors.IsAlreadyExists(err) {
-			err = c.checkSecret(ctx, secret)
-		} else if err != nil {
-			err = secretError("create", secret, err)
-		}
-		if err != nil {
+		if err = c.applySecret(ctx, object); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// checkSecret fails when the cluster holds the Secret with other data. A missing Secret passes.
-func (c *Cluster) checkSecret(ctx context.Context, secret *corev1.Secret) error {
-	current, err := c.client.CoreV1().Secrets(secret.Namespace).Get(ctx, secret.Name, metav1.GetOptions{})
-	if apierrors.IsNotFound(err) {
+func (c *Cluster) applyNamespace(ctx context.Context, namespace *unstructured.Unstructured) error {
+	if _, err := c.dynamic.Resource(namespaceResource).Apply(
+		ctx,
+		namespace.GetName(),
+		namespace,
+		metav1.ApplyOptions{FieldManager: fieldManager, Force: true},
+	); err != nil {
+		return fmt.Errorf("apply Namespace %s: %w", namespace.GetName(), err)
+	}
+	return nil
+}
+
+func (c *Cluster) applySecret(ctx context.Context, object *unstructured.Unstructured) error {
+	secret, current, err := c.compareSecret(ctx, object)
+	if err != nil {
+		return err
+	}
+	client := c.client.CoreV1().Secrets(secret.Namespace)
+	if current == nil {
+		if _, err = client.Create(ctx, secret, metav1.CreateOptions{FieldManager: fieldManager}); err != nil {
+			return secretError("create", secret, err)
+		}
 		return nil
 	}
-	if err != nil {
-		return secretError("read", secret, err)
+	if sameSecret(current, secret) {
+		return nil
 	}
-	if current.Type != secret.Type || !maps.EqualFunc(current.Data, secret.Data, bytes.Equal) {
-		return fmt.Errorf(
-			"the cluster's Secret %s/%s differs from the directory's; make the file match the cluster",
+	current.Type, current.Data = secret.Type, secret.Data
+	if _, err = client.Update(ctx, current, metav1.UpdateOptions{FieldManager: fieldManager}); err != nil {
+		return secretError("update", secret, err)
+	}
+	return nil
+}
+
+// ChangedSecrets names the Secrets on the cluster that differ from the directory's, which ApplyObjects would
+// update. A different seal key is an error.
+func (c *Cluster) ChangedSecrets(ctx context.Context, directory Directory) ([]string, error) {
+	var changed []string
+	for _, object := range directory.Objects {
+		if object.GetKind() != kindSecret {
+			continue
+		}
+		secret, current, err := c.compareSecret(ctx, object)
+		if err != nil {
+			return nil, err
+		}
+		if current != nil && !sameSecret(current, secret) {
+			changed = append(changed, secret.Namespace+"/"+secret.Name)
+		}
+	}
+	return changed, nil
+}
+
+// compareSecret returns the Secret in a manifest and the cluster's, which is nil when it has none. It refuses
+// another seal key, which would make every secret Loco stores unreadable.
+func (c *Cluster) compareSecret(
+	ctx context.Context,
+	object *unstructured.Unstructured,
+) (secret, current *corev1.Secret, err error) {
+	if secret, err = secretOf(object); err != nil {
+		return nil, nil, err
+	}
+	current, err = c.client.CoreV1().Secrets(secret.Namespace).Get(ctx, secret.Name, metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return secret, nil, nil
+	}
+	if err != nil {
+		return nil, nil, secretError("read", secret, err)
+	}
+	if secret.Namespace == platformrelease.Namespace && secret.Name == sealSecret && !sameSecret(current, secret) {
+		return nil, nil, fmt.Errorf(
+			"the cluster's Secret %s/%s holds another seal key; the secrets Loco stores are unreadable without it, "+
+				"so put the cluster's key in the file",
 			secret.Namespace,
 			secret.Name,
 		)
 	}
-	return nil
+	return secret, current, nil
+}
+
+func sameSecret(a, b *corev1.Secret) bool {
+	return a.Type == b.Type && maps.EqualFunc(a.Data, b.Data, bytes.Equal)
 }
 
 // secretError reports only the reason of an API error, whose message can quote the Secret.

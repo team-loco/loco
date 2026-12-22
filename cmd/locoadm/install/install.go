@@ -3,6 +3,7 @@ package install
 import (
 	"cmp"
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -54,10 +55,21 @@ func run(
 	if err := cluster.Check(ctx, directory, release); err != nil {
 		return err
 	}
-	if err := cluster.ApplyObjects(ctx, directory.Objects); err != nil {
+	changed, err := cluster.ChangedSecrets(ctx, directory)
+	if err != nil {
 		return err
 	}
-	if err := cluster.ApplyCRDs(ctx, release); err != nil {
+	if len(changed) > 0 {
+		return fmt.Errorf(
+			"these Secrets on the cluster differ from the directory's: %s; run locoadm upgrade %s to apply the change",
+			strings.Join(changed, ", "),
+			cmd.Flags().Arg(0),
+		)
+	}
+	if err = cluster.ApplyObjects(ctx, directory); err != nil {
+		return err
+	}
+	if err = cluster.ApplyCRDs(ctx, release); err != nil {
 		return err
 	}
 	for _, step := range install.Steps() {
@@ -65,18 +77,18 @@ func run(
 			continue
 		}
 		if step.Release == install.Worker {
-			if err := prepareWorker(cmd, cluster, directory, name); err != nil {
+			if err = prepareWorker(cmd, cluster, directory, name); err != nil {
 				return err
 			}
 		}
-		if _, err := fmt.Fprintln(cmd.OutOrStdout(), "Installing", step.Release); err != nil {
+		if _, err = fmt.Fprintln(cmd.OutOrStdout(), "Installing", step.Release); err != nil {
 			return err
 		}
-		if err := cluster.Apply(ctx, step, directory.Values[step.Release], release); err != nil {
+		if err = cluster.Apply(ctx, step, directory.Values[step.Release], release); err != nil {
 			return err
 		}
 	}
-	_, err := fmt.Fprintf(cmd.OutOrStdout(), "Loco %s is installed\n", release.Version)
+	_, err = fmt.Fprintf(cmd.OutOrStdout(), "Loco %s is installed\n", release.Version)
 	return err
 }
 
