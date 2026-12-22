@@ -64,10 +64,8 @@ function SidebarProvider({ style, className, ...props }: React.ComponentProps<ty
 /** A drag handle on the sidebar's right edge; the pointer is captured so the drag survives leaving the 7px strip. */
 function SidebarResizer() {
 	const ctx = use(SidebarWidthContext);
-	const { isMobile } = useSidebar();
 	const [drag, setDrag] = useState<{ startX: number; startWidth: number } | null>(null);
-	// The sidebar of a phone is a drawer with its own fixed width.
-	if (ctx === null || isMobile) return null;
+	if (ctx === null) return null;
 	const { width, setWidth, setResizing } = ctx;
 	const end = () => {
 		if (drag !== null) setWidth(width);
@@ -128,7 +126,7 @@ function Sidebar({ className, children, ...props }: React.ComponentProps<typeof 
 			{...props}
 		>
 			{children}
-			<SidebarResizer />
+			{!isMobile && <SidebarResizer />}
 		</SidebarBase>
 	);
 }
