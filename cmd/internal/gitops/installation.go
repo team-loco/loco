@@ -6,6 +6,7 @@ import (
 	"path"
 	"strings"
 
+	"helm.sh/helm/v4/pkg/chart/v2/loader"
 	"sigs.k8s.io/yaml"
 )
 
@@ -69,20 +70,7 @@ func mergeValues(base, overrides []byte) ([]byte, error) {
 	if err := yaml.Unmarshal(overrides, &layer); err != nil {
 		return nil, err
 	}
-	merge(values, layer)
-	return yaml.Marshal(values)
-}
-
-func merge(values, overrides map[string]any) {
-	for key, override := range overrides {
-		existing, exists := values[key].(map[string]any)
-		nested, isMap := override.(map[string]any)
-		if exists && isMap {
-			merge(existing, nested)
-		} else {
-			values[key] = override
-		}
-	}
+	return yaml.Marshal(loader.MergeMaps(values, layer))
 }
 
 func installationReadme(options InitOptions) []byte {
