@@ -2,14 +2,14 @@ apiVersion: v2
 name: loco-worker
 description: "Loco worker cluster: agent, controllers, Envoy Gateway and OpenTelemetry collectors"
 type: application
-version: 0.4.59
+version: 0.4.60
 dependencies:
     - name: metrics-server
       version: 3.14.0
       repository: https://kubernetes-sigs.github.io/metrics-server/
       condition: metrics-server.enabled
     - name: gateway-helm
-      version: 1.10.0
+      version: 1.10.1
       repository: oci://docker.io/envoyproxy
       condition: gateway-helm.enabled
     - name: opentelemetry-collector
