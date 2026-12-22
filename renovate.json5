@@ -6,6 +6,9 @@
   prConcurrentLimit: 50,
   prHourlyLimit: 0,
   rebaseWhen: "conflicted",
+  // A bad release is usually fixed or withdrawn within three days. Registries such as ghcr.io report no release date, and an update without one does not wait. bunfig.toml makes bun install refuse packages younger than its own limit; lint:versions keeps the two equal.
+  minimumReleaseAge: "3 days",
+  minimumReleaseAgeBehaviour: "timestamp-optional",
   platformCommit: "enabled",
   // Matches the RENOVATE_TOKEN owner, who authors the API commits; any other author marks a branch as edited.
   gitAuthor: "Nikhil Kumar <96546721+nikumar1206@users.noreply.github.com>",
@@ -170,16 +173,6 @@
       rangeStrategy: "bump",
     },
     {
-      description: "bunfig.toml blocks packages younger than this, so the bun install in an update PR fails on a newer release; lint:versions keeps the two equal",
-      matchManagers: ["bun"],
-      minimumReleaseAge: "3 days",
-    },
-    {
-      description: "Lock file maintenance has no release timestamp, so the stability-days check never passes; bunfig.toml's minimumReleaseAge still applies when bun regenerates bun.lock",
-      matchUpdateTypes: ["lockFileMaintenance"],
-      minimumReleaseAge: null,
-    },
-    {
       groupName: "javascript",
       matchManagers: ["bun"],
       matchUpdateTypes: ["minor", "patch"],
@@ -232,12 +225,6 @@
       matchManagers: ["mise"],
       matchDepNames: ["infisical", "/^github:/", "/^go:/"],
       extractVersion: "^v?(?<version>.*)$",
-    },
-    {
-      description: "A github: tool can publish its release assets after the tag, and mise lock fails until they reach it: infisical 0.45.0 had none an hour after its tag. One lock error aborts the whole Renovate run, lock file maintenance included",
-      matchManagers: ["mise"],
-      matchDepNames: ["infisical", "/^github:/"],
-      minimumReleaseAge: "1 day",
     },
     {
       description: "One PR moves a postgres image in the compose files and the workflows together",
