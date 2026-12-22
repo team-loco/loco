@@ -40,6 +40,16 @@
   },
   packageRules: [
     {
+      description: "Rewrites the integrity hash of the Scalar script in the API docs to match the new version; renovate.yml allows this command",
+      matchFileNames: ["api/docs.html"],
+      postUpgradeTasks: {
+        commands: ["go run ./tools/scriptsri -write api/docs.html"],
+        fileFilters: ["api/docs.html"],
+        executionMode: "branch",
+        installTools: { golang: {} },
+      },
+    },
+    {
       groupName: "metrics-server",
       matchPackageNames: ["metrics-server", "registry.k8s.io/metrics-server/metrics-server"],
     },
@@ -246,7 +256,7 @@
     },
     {
       customType: "regex",
-      description: "The API docs load Scalar from the CDN without bundling it. Renovate cannot recompute the script's integrity hash, so lint:sri fails the update until mise run fix:sri refreshes it",
+      description: "The API docs load Scalar from the CDN without bundling it",
       managerFilePatterns: ["/^api/docs\\.html$/"],
       matchStrings: ["https://cdn\\.jsdelivr\\.net/npm/(?<depName>@scalar/api-reference)@(?<currentValue>[^/]+)/"],
       datasourceTemplate: "npm",

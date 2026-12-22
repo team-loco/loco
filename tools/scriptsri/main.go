@@ -1,7 +1,6 @@
 // Command scriptsri checks that every external script in an HTML file carries
 // the sha384 integrity hash of the file its URL serves, or rewrites the
-// hashes with -write. Renovate moves the version in a script URL but cannot
-// recompute the hash, so the check fails a bump until -write runs.
+// hashes with -write. Renovate runs -write after it moves a script version.
 package main
 
 import (

@@ -41,3 +41,4 @@ jobs:
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           RENOVATE_DRY_RUN: ${{ inputs.dryRun && 'full' || null }}
           LOG_LEVEL: ${{ inputs.logLevel || 'info' }}
+          RENOVATE_ALLOWED_COMMANDS: '["^go run \\./tools/scriptsri -write api/docs\\.html$"]'
