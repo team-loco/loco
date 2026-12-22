@@ -191,6 +191,11 @@ def check_scoped_user(browser):
                 route.continue_()
                 return
             body = route.request.post_data_json
+            if method == "ListResourceAllocations":
+                status = 200 if set(body.get("resourceIds", [])) <= {rid} else 403
+                recorded.append({"method": method, "body": body, "status": status})
+                route.fulfill(status=status, json={})
+                return
             if method in telemetry:
                 scope = body["scope"]
                 named = scope.get("resourceIds") or []
@@ -297,6 +302,11 @@ with session(out) as browser:
                     return
                 assert method.startswith(("Get", "List", "WhoAmI", "Query")), method
                 body = route.request.post_data_json
+                if method in ("QueryMetrics", "ListResourceAllocations"):
+                    # They read ClickHouse, which this stack does not run.
+                    recorded.append({"method": method, "body": body, "status": 200})
+                    route.fulfill(json={})
+                    return
                 response = route.fetch()
                 recorded.append(
                     {"method": method, "body": body, "status": response.status}
