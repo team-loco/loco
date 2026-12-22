@@ -61,6 +61,8 @@ var (
 const auditLimit = 32 << 20
 const auditSocket = "/tmp/installation-audit.sock"
 const helmExecutable = "helm"
+const cliStdout = "CLI output (stdout)"
+const cliStderr = "CLI output (stderr)"
 const kubectlExecutable = "kubectl"
 
 type auditKey struct{}

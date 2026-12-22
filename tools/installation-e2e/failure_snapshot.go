@@ -91,11 +91,17 @@ type snapshotContainer struct {
 func (f *fixture) failureSnapshot(ctx context.Context, phase string) {
 	counts := map[string]int{}
 	var controlPlane []snapshotObject
-	for _, args := range [][]string{
+	queries := [][]string{
 		{kubectlGet, "pods,jobs,builds,events", "--all-namespaces"},
 		{kubectlGet, "nodes"},
-		{kubectlGet, "kustomizations,helmreleases,ocirepositories", "--all-namespaces"},
-	} {
+	}
+	if f.flux {
+		queries = append(
+			queries,
+			[]string{kubectlGet, "kustomizations,helmreleases,ocirepositories", "--all-namespaces"},
+		)
+	}
+	for _, args := range queries {
 		args = append(args, "-o", "json")
 		invocation := append([]string{"--kubeconfig", f.kubeconfig}, args...)
 		cmd := exec.CommandContext(ctx, kubectlExecutable, invocation...)

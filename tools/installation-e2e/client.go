@@ -50,7 +50,7 @@ var (
 const (
 	fixtureEmail    = "dev@loco.test"
 	fixturePassword = "loco-dev"
-	// Endpoints match the Flux fixture chart values.
+	// Endpoints match the fixture chart values.
 	fixtureIssuerHost      = "dex.installation-fixtures.svc.cluster.local"
 	fixtureIssuer          = "http://" + fixtureIssuerHost + ":5556/dex"
 	fixtureAPIURL          = "http://api.installation.test"
@@ -98,57 +98,30 @@ func clientAcceptance(ctx context.Context) (result error) {
 }
 
 func clientFlow(ctx context.Context, audit *leakAudit, hostname string) error {
+	operatorPhase(phaseInterrupt)
+	if err := interruptInstall(ctx); err != nil {
+		return err
+	}
 	operatorPhase(phaseControlPlane)
-	if err := reconcilePlatform(ctx, "./control-plane"); err != nil {
+	if err := installBaseline(ctx, audit); err != nil {
 		return err
-	}
-	if err := provisionIssuer(ctx); err != nil {
-		return err
-	}
-	if err := configureGatewayDNS(ctx, false); err != nil {
-		return err
-	}
-	operatorPhase(phasePreLoginAudit)
-	if checkErr := audit.inspect(ctx, "before login"); checkErr != nil {
-		return checkErr
-	}
-	operatorPhase(phaseLogin)
-	if checkErr := signIn(ctx, approveDeviceCode); checkErr != nil {
-		return checkErr
 	}
 	operatorPhase(phasePostLoginAudit)
-	if checkErr := audit.inspect(ctx, "login complete"); checkErr != nil {
-		return checkErr
+	if err := audit.inspect(ctx, "login complete"); err != nil {
+		return err
 	}
-	if checkErr := requireAdminsClaimed(ctx); checkErr != nil {
-		return checkErr
+	if err := requireAdminsClaimed(ctx); err != nil {
+		return err
 	}
 	operatorPhase(phaseWorkers)
-	if _, targetErr := locoadm(ctx, "cluster", "list"); targetErr != nil {
-		return fmt.Errorf("saved login target: %w", targetErr)
+	if err := waitVersions(ctx, baselineVersion); err != nil {
+		return err
 	}
-	if checkErr := createFluxWorker(ctx, "staging", false); checkErr != nil {
-		return checkErr
+	if err := configureGatewayDNS(ctx, true); err != nil {
+		return err
 	}
-	if checkErr := switchRepository(ctx, "/installation/previous"); checkErr != nil {
-		return checkErr
-	}
-	if _, checkErr := kubectl(
-		ctx,
-		"-n",
-		workerNamespace,
-		"rollout",
-		"status",
-		"deployment/loco-worker-agent",
-		"--timeout=300s",
-	); checkErr != nil {
-		return checkErr
-	}
-	if dnsErr := configureGatewayDNS(ctx, true); dnsErr != nil {
-		return dnsErr
-	}
-	if checkErr := audit.inspect(ctx, "workers attached"); checkErr != nil {
-		return checkErr
+	if err := audit.inspect(ctx, "workers attached"); err != nil {
+		return err
 	}
 	before, err := identitySnapshot(ctx)
 	if err != nil {
@@ -175,22 +148,21 @@ func clientFlow(ctx context.Context, audit *leakAudit, hostname string) error {
 	if err = requireAdminsClaimed(ctx); err != nil {
 		return err
 	}
-	if err = requireReleaseReported(ctx, "staging"); err != nil {
+	if err = waitVersions(ctx, headVersion); err != nil {
 		return err
 	}
-	if err = createFluxWorker(ctx, "post-upgrade", true); err != nil {
+	// The API caps a join token's lifetime; 72 hours is above the default and below the cap.
+	if _, err = locoadm(ctx, "cluster", clusterCreateCommand, "--name", "post-upgrade", "--region", fixtureRegion,
+		"--ttl", "72h", "-o", secretOutputFormat); err != nil {
 		return err
 	}
 	operatorPhase(phaseWorkloads)
-	if checkErr := deployFixture(ctx, hostname); checkErr != nil {
-		return checkErr
+	if err = deployFixture(ctx, hostname); err != nil {
+		return err
 	}
 	// The build controller creates namespace policies before its first real Build Job.
 	operatorPhase(phaseNetworkPolicy)
-	if checkErr := probeNetworkPolicy(ctx); checkErr != nil {
-		return checkErr
-	}
-	return nil
+	return probeNetworkPolicy(ctx)
 }
 
 func requireAdminsClaimed(ctx context.Context) error {
@@ -285,8 +257,8 @@ func signIn(ctx context.Context, approve func(context.Context, string) error) (r
 		cmd.Stderr = &stderr
 		transcript := io.Discard
 		if audit, auditing := ctx.Value(auditKey{}).(*leakAudit); auditing {
-			cmd.Stderr = io.MultiWriter(&stderr, auditWriter{audit, "CLI output (stderr)"})
-			transcript = auditWriter{audit, "CLI output (stdout)"}
+			cmd.Stderr = io.MultiWriter(&stderr, auditWriter{audit, cliStderr})
+			transcript = auditWriter{audit, cliStdout}
 		}
 		approvalStarted := false
 		loginErr := devicelogin.Run(ctx, cmd, transcript, func(ctx context.Context, code string) error {
@@ -507,7 +479,7 @@ services:
 		"--host",
 		fixtureAPIURL,
 		"--worker",
-		"staging",
+		installationName,
 		"--environment",
 		environmentID,
 	); verifyErr != nil {

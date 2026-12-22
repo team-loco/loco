@@ -1,20 +1,31 @@
 # Installation acceptance
 
-`mise run e2e:installation` installs a platform bundle through Flux on a disposable kind cluster, upgrades it, and runs the public operator and application commands. `tools/installation-e2e` owns the runner; this directory owns its external fixtures.
+Two suites install Loco on a disposable kind cluster. `tools/installation-e2e` owns the runner; this directory owns its external fixtures: PostgreSQL, an identity provider, a registry and S3 buckets.
 
-The runner generates its repository with `locoadm init --single-cluster --name installation` and deep-merges the per-release overrides under `values/`. Fixture credentials and external-service settings live alongside those overrides. Enrollment and upgrade each publish the generated repository with the selected bundle digest and entry point.
+- `mise run e2e:installation` installs and upgrades with `locoadm install` and `locoadm upgrade`, then runs the public operator and application commands.
+- `mise run e2e:installation-flux` installs the newest published release through Flux, upgrades it to the checkout and checks that the platform is healthy.
 
-The baseline is the newest stable published release. Its bundle must have the v2 `control-plane`, `worker` and `all` entry points. The head supplies the upgrade bundle. Both generations use digest-pinned artifacts. Selection reads the latest stable release with `gh api` and checks only its bundle. Missing v2 entry points fail the test with an error naming the release version. The checkout supplies the API image and Goose migrations for both phases. A baseline-only Flux patch pins that image by digest in the published control-plane chart.
+Both write their settings with `locoadm init --single-cluster --name installation`, deep-merge the per-release overrides under `values/` into them and add the registry Secrets of `values/secrets.yaml`. An operator pod in the cluster runs every command; fixture DNS points at cloud-provider-kind LoadBalancers, including wildcard application routing. `locoadm` runs `install` and `upgrade` with an empty `PATH`, so neither can start another program.
 
-Flux reconciles the bundle's control-plane entry point, then its combined entry point after registration. The operator uses the CLI from the same published release for the baseline phase. Its downloaded binary is checked against that release’s checksum manifest. It signs in with the device flow and a verified Dex identity under closed signup. `locoadm cluster create --kube-context fixture` writes the join-token Secret directly through its Kubernetes client; the token stays outside the configuration artifact. Secret encryption and Flux decryption belong to operator tooling and are outside this test.
+## `locoadm install` and `locoadm upgrade`
 
-The fixture activates the head CLI after the upgrade reconciles.
+The runner publishes the checkout with `release:local` and writes two release files. `head.json` is version 0.2.0. `baseline.json` is version 0.1.0: the same images, with the two Loco charts published again under a lower chart version. An upgrade between them exercises the version rules, chart upgrades and the survival of identities and credentials, and cannot find a break between two real releases.
 
-Upgrade checks compare agent identity, seal material and initialization material before and after reconciliation. A transit ciphertext created before the upgrade must decrypt afterwards, and the ingest signing key must retain its public identity. A fresh operator login and a 72-hour token issuance exercise the upgraded CLI against the running API.
+The first `install` gets a SIGINT while the control-plane chart installs, and the second finishes the installation. While it waits for DNS, the runner creates the certificate issuer and the control plane's DNS records, then approves the command's device sign-in through a verified Dex identity under closed signup. A secret audit runs before the sign-in, after it, after the worker attaches and at the end. It searches command output, subprocess arguments, operator files and Helm's records for the values of every credential Secret.
 
-The application workflow builds source, checks CA-verified HTTPS and enforces build-network isolation. With `DOCKER_HUB_MIRROR` set, the head worker's `builds.buildkitdConfig` mirrors `docker.io` to that address and `builds.privateEgress` lets build pods reach it, so the source build pulls its Docker Hub base images from the mirror and from Docker Hub only for an image the mirror lacks. `locoadm verify` creates its own source service and checks secret and log delivery. Fixture DNS points at cloud-provider-kind LoadBalancers, including wildcard application routing.
+`upgrade` runs without a directory and keeps the installed values. A transit ciphertext created before the upgrade must decrypt afterwards, the ingest signing key must keep its public identity, and the agent identity, seal material, initialization material and ClickHouse credentials must be unchanged. The API and the agent must report the installed version before and after. A fresh sign-in and a 72-hour join token exercise the CLI against the upgraded API.
+
+The application workflow builds source, checks CA-verified HTTPS and enforces build-network isolation. With `DOCKER_HUB_MIRROR` set, the worker's `builds.buildkitdConfig` mirrors `docker.io` to that address and `builds.privateEgress` lets build pods reach it. `locoadm verify` creates its own source service and checks secret and log delivery. Last, `locoadm upgrade` with changed control-plane values turns on TLS, and the gateways must accept TLS 1.3 with HTTP/2 only.
 
 Recovery exports ciphertext to separate throwaway age custodians. A disposable OpenBao instance restores the raft snapshot with the exported seal key, restarts to exercise auto-unseal, decrypts an existing ciphertext and signs data with the original ingest identity. Temporary roots are revoked and disposable resources are removed after success or failure.
+
+## Flux
+
+The baseline is the newest stable published release, read with `gh api`. Its bundle must have the `control-plane`, `worker` and `all` entry points; otherwise the suite fails with the release's version. The checkout supplies the API image and Goose migrations for both phases, through a Flux patch on the baseline's control-plane chart. After the upgrade the suite recreates the ClickHouse database from the checkout's migrations.
+
+After the upgrade every platform workload must run its current revision with all replicas ready, the worker must send a heartbeat under the same registration and agent key, and the OpenBao and ClickHouse credentials must be unchanged. The three copies of the system ingest token must keep their UIDs: a collector pod that starts while its copy is missing cannot run.
+
+## Running
 
 The kind cluster has one control-plane node and two workers. Every node reports the host's CPUs, so each adds that many schedulable CPUs without adding real CPU; the three nodes leave room for the platform's CPU requests and the source build pod.
 

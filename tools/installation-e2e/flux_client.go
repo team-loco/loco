@@ -48,7 +48,8 @@ func fluxAcceptance(ctx context.Context) (result error) {
 		return err
 	}
 	operatorPhase(phaseWorkers)
-	if err = createFluxWorker(ctx, fluxWorker, false); err != nil {
+	if _, err = locoadm(ctx, "cluster", clusterCreateCommand, "--name", fluxWorker, "--region", fixtureRegion,
+		"--kube-context", "fixture"); err != nil {
 		return err
 	}
 	if err = switchRepository(ctx, "/installation/previous"); err != nil {

@@ -1,5 +1,5 @@
 api:
-  registry: {auth: static}
+  registry: {auth: static, service: "registry.installation.localhost:5000"}
   env:
     AUTH_ISSUERS: '[{"name":"installation","issuer":"http://dex.installation-fixtures.svc.cluster.local:5556/dex","audience":"loco","web":{"clientId":"loco","scopes":"openid profile email"}}]'
     AUTH_SIGNUP_MODE: closed

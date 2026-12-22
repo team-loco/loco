@@ -13,12 +13,15 @@ import (
 )
 
 func (f *fixture) releases(ctx context.Context) (string, string, error) {
-	previous, err := publishedBaseline(ctx, "ghcr.io/team-loco/loco/platform")
-	if err != nil {
-		return "", "", err
+	previous, version := "", headVersion
+	if f.flux {
+		var err error
+		if previous, err = publishedBaseline(ctx, "ghcr.io/team-loco/loco/platform"); err != nil {
+			return "", "", err
+		}
+		fmt.Println("Published upgrade baseline:", previous)
 	}
-	fmt.Println("Published upgrade baseline:", previous)
-	if err = f.pullPrebuilt(ctx); err != nil {
+	if err := f.pullPrebuilt(ctx); err != nil {
 		return "", "", err
 	}
 	fmt.Println("Publishing head charts and images")
@@ -26,7 +29,10 @@ func (f *fixture) releases(ctx context.Context) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	if err = f.buildLocoadm(ctx, f.version); err != nil {
+	if f.flux {
+		version = f.version
+	}
+	if err = f.buildLocoadm(ctx, version); err != nil {
 		return "", "", err
 	}
 	return previous, current, nil

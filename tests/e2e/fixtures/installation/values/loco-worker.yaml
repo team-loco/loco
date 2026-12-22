@@ -3,8 +3,6 @@ envoyProxy:
 metrics-server:
   enabled: true
   args: [--kubelet-insecure-tls]
-agent:
-  joinToken: {existingSecret: loco-worker-enrollment}
 builds:
   privateEgress: {{ .PrivateEgress | json }}
   pushSecretName: loco-registry-push

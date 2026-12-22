@@ -205,7 +205,7 @@ func restoreRecovery(ctx context.Context, material exportedMaterial, shares []st
 
 // upgradeSource upgrades and forwards to OpenBao again, since the upgrade can replace the forwarded pod.
 func upgradeSource(ctx context.Context, direct baoClient, source *baoClient, forward **portforward.Forward) error {
-	if err := upgradeToCurrent(ctx); err != nil {
+	if err := upgradePlatform(ctx); err != nil {
 		return err
 	}
 	if _, err := kubectl(ctx, "-n", controlNamespace, "rollout", "status", "statefulset/"+sourceBao,

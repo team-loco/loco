@@ -14,6 +14,7 @@ const (
 	phaseUnknown         = "unknown"
 	phasePrefix          = "installation-e2e phase: "
 	phasePreflight       = "preflight"
+	phaseInterrupt       = "interrupt"
 	phaseControlPlane    = "control-plane"
 	phaseAdminStatus     = "admin-status"
 	phasePreLoginAudit   = "pre-login-audit"
@@ -38,7 +39,7 @@ const (
 
 // knownPhases are the phases operatorOutput reports from the operator's stderr.
 var knownPhases = []string{
-	phasePreflight, phaseControlPlane, phaseAdminStatus, phasePreLoginAudit, phaseLogin,
+	phasePreflight, phaseInterrupt, phaseControlPlane, phaseAdminStatus, phasePreLoginAudit, phaseLogin,
 	phaseLoginApprove, phaseLoginApproved, phasePostLoginAudit, phaseWorkers, phaseUpgrade, phaseReady,
 	phaseFreshHome, phaseWorkloads, phaseSourceDeploy, phaseSourceHTTPS, phaseSourceVerify,
 	phaseNetworkPolicy, phaseRecovery, phaseTLSMinimum, phaseCompletionAudit,

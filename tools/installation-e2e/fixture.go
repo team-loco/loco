@@ -257,6 +257,12 @@ func (f *fixture) acceptance(ctx context.Context) error {
 		filepath.Join(f.dir, "locoadm"), "operator:/usr/local/bin/locoadm"); err != nil {
 		return err
 	}
+	if !f.flux {
+		if _, err := command(ctx, f.root, nil, "kubectl", "-n", fixtureNamespace, "cp",
+			f.operatorFiles(), "operator:"+operatorFiles); err != nil {
+			return err
+		}
+	}
 	fmt.Println("Running public operator and application workflow")
 	return f.runOperator(ctx)
 }

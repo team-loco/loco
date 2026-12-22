@@ -107,9 +107,9 @@ func command(ctx context.Context, dir string, input []byte, program string, args
 		cmd.Stderr = &stderr
 		err = cmd.Run()
 		if !privateOutput {
-			audit.capture("CLI output (stdout)", stdout.Bytes())
+			audit.capture(cliStdout, stdout.Bytes())
 		}
-		audit.capture("CLI output (stderr)", stderr.Bytes())
+		audit.capture(cliStderr, stderr.Bytes())
 		if err != nil && program == locoadmExecutable && len(args) > 0 && args[0] == "verify" {
 			category := verificationFailureUnknown
 			if !stderr.exceeded {
