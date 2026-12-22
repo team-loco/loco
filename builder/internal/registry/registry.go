@@ -134,8 +134,11 @@ func (c *Client) RestoreCache(ref, dir string, maxBytes int64) error {
 	if err != nil {
 		return fmt.Errorf("create cache layout: %w", err)
 	}
+	if err := restoreLayers(img, dir); err != nil {
+		return err
+	}
 	annotations := map[string]string{annotationRef: cacheRefName}
-	if err := path.AppendImage(img, layout.WithAnnotations(annotations)); err != nil {
+	if err := path.AppendImage(layerless{img}, layout.WithAnnotations(annotations)); err != nil {
 		return fmt.Errorf("write cache layout: %w", err)
 	}
 	return nil
