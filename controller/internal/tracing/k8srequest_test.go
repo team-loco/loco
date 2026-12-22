@@ -31,7 +31,7 @@ func TestTraceRequestsLabelsClientSpans(t *testing.T) {
 		},
 		{
 			name: "discovery", method: http.MethodGet, path: "/apis/apps/v1",
-			span: "HTTP GET",
+			span: http.MethodGet,
 			attrs: map[attribute.Key]string{
 				k8sVerbAttr: "", k8sResourceAttr: "", "k8s.namespace.name": "", objectNameAttr: "",
 			},

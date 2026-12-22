@@ -136,7 +136,7 @@ func TestStartTracingExportsOverOTLP(t *testing.T) {
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("purge HTTP error = %v, want cancellation", err)
 	}
-	for _, name := range []string{"river.work", "HTTP GET"} {
+	for _, name := range []string{"river.work", http.MethodGet} {
 		found := false
 		for _, recorded := range recorder.Ended() {
 			if recorded.Name() == name {
