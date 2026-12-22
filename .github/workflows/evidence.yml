@@ -58,9 +58,6 @@ jobs:
         with:
           go-cache: web
           image-cache: true
-          dockerhub-login: true
-          dockerhub-username: ${{ vars.DOCKERHUB_USERNAME }}
-          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - uses: ./.github/actions/setup-playwright
 

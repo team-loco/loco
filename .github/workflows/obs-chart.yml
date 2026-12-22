@@ -2,9 +2,6 @@ name: Observability Chart
 
 on:
   workflow_call:
-    secrets:
-      DOCKERHUB_TOKEN:
-        required: false
 
 permissions:
   contents: read
@@ -22,9 +19,6 @@ jobs:
         with:
           go-cache: obs-chart
           image-cache: true
-          dockerhub-login: true
-          dockerhub-username: ${{ vars.DOCKERHUB_USERNAME }}
-          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Check that every ClickHouse table the chart creates has a TTL
         run: mise run test:obs-retention
 

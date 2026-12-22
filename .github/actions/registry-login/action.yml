@@ -1,15 +1,7 @@
 name: Registry login
-description: Log in to a container registry with three attempts and backoff.
+description: Log in to the container registry with three attempts and backoff.
 
 inputs:
-  registry:
-    description: Registry to log in to.
-    required: false
-    default: ghcr.io
-  username:
-    description: Registry user.
-    required: false
-    default: ${{ github.actor }}
   password:
     description: Registry token.
     required: true
@@ -20,7 +12,6 @@ runs:
     # No logout step: these jobs run on disposable runners.
     - shell: bash
       env:
-        REGISTRY: ${{ inputs.registry }}
-        REGISTRY_USER: ${{ inputs.username }}
+        REGISTRY_USER: ${{ github.actor }}
         REGISTRY_PASSWORD: ${{ inputs.password }}
       run: bash "$GITHUB_ACTION_PATH/login.sh"
