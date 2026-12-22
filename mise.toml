@@ -15,7 +15,7 @@ buf = "1.76.0"
 "go:connectrpc.com/protoc-gen-connect-openapi" = "0.31.0"
 "github:sqlc-dev/sqlc" = "1.31.1"
 "github:pressly/goose" = "3.30.2"
-yq = "4.54.3"
+yq = "4.55.1"
 "github:kubernetes-sigs/controller-tools" = { version = "0.23.0", bin = "controller-gen" }
 kustomize = "5.8.3"
 
