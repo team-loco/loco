@@ -2,6 +2,7 @@ package gitops
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,9 +16,10 @@ import (
 type credentialObject struct {
 	Kind     string `json:"kind"`
 	Metadata struct {
-		Name      string            `json:"name"`
-		Namespace string            `json:"namespace"`
-		Labels    map[string]string `json:"labels"`
+		Name        string            `json:"name"`
+		Namespace   string            `json:"namespace"`
+		Labels      map[string]string `json:"labels"`
+		Annotations map[string]string `json:"annotations"`
 	} `json:"metadata"`
 	StringData map[string]string `json:"stringData"`
 }
@@ -30,13 +32,27 @@ func initCredentials(t *testing.T) map[string]credentialObject {
 	if err := Init(options); err != nil {
 		t.Fatal(err)
 	}
+	if err := fs.WalkDir(os.DirFS(options.Output), ".", func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil || entry.IsDir() {
+			return walkErr
+		}
+		data, err := os.ReadFile(filepath.Join(options.Output, path))
+		if strings.Contains(string(data), "example-") {
+			t.Errorf("%s keeps an example credential", path)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	config := filepath.Join(options.Output, "clusters", controlPlaneCluster, "config")
 	var kustomization struct {
 		Resources []string `json:"resources"`
 	}
 	readValues(t, filepath.Join(config, "kustomization.yaml"), &kustomization)
 	objects := map[string]credentialObject{}
-	for _, name := range []string{"clickhouse-credentials.yaml", "system-ingest-token.yaml"} {
+	for _, name := range []string{
+		"clickhouse-credentials.yaml", "collector-namespaces.yaml", "system-ingest-token.yaml",
+	} {
 		if !slices.Contains(kustomization.Resources, name) {
 			t.Errorf("kustomization.yaml lists %v, without %s", kustomization.Resources, name)
 		}
@@ -114,7 +130,11 @@ func TestInitCredentialsMatchTheControlPlaneChart(t *testing.T) {
 		chart.NodeCollector.Namespace:    "privileged",
 		chart.ClusterCollector.Namespace: "restricted",
 	} {
-		labels := objects["Namespace//"+name].Metadata.Labels
+		metadata := objects["Namespace//"+name].Metadata
+		if metadata.Annotations["kustomize.toolkit.fluxcd.io/prune"] != "disabled" {
+			t.Errorf("Flux prunes Namespace %s and its queue volumes when the file is removed", name)
+		}
+		labels := metadata.Labels
 		if labels["pod-security.kubernetes.io/enforce"] != podSecurity ||
 			labels["pod-security.kubernetes.io/enforce-version"] != "latest" {
 			t.Errorf("Namespace %s has labels %v, want Pod Security %s", name, labels, podSecurity)

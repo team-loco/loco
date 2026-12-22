@@ -3,5 +3,6 @@ kind: Kustomization
 resources:
   - api-env.yaml
   - clickhouse-credentials.yaml
+  - collector-namespaces.yaml
   - openbao-seal.yaml
   - system-ingest-token.yaml
