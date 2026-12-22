@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.15,<3.16"
-# dependencies = ["playwright==1.65.0"]
+# dependencies = ["playwright==1.66.1"]
 # ///
 import argparse
 import base64

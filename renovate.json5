@@ -33,7 +33,7 @@
     mise: "2026.11.5",
   },
   pep723: {
-    managerFilePatterns: ["/^\\.agents/skills/.+\\.py$/"],
+    managerFilePatterns: ["/^\\.agents/skills/.+\\.py$/", "/^tests/ui/evidence\\.py$/"],
   },
   abandonmentThreshold: "6 months",
   osvVulnerabilityAlerts: true,
