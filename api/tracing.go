@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/otelconnect"
@@ -70,15 +71,20 @@ func traceStreamingRPC(_ context.Context, spec connect.Spec) bool {
 }
 
 // withServerTracing continues the caller's trace when trustParent is set; otherwise each request
-// starts its own trace linked to the caller's span.
+// starts its own trace linked to the caller's span. Spans omit the request's query.
 func withServerTracing(next http.Handler, trustParent bool) http.Handler {
-	handler := otelhttp.NewHandler(next, defaultServiceName,
+	withQuery := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, r.URL.RawQuery, _ = strings.Cut(r.RequestURI, "?")
+		next.ServeHTTP(w, r)
+	})
+	handler := otelhttp.NewHandler(withQuery, defaultServiceName,
 		otelhttp.WithFilter(traceHTTPRequest),
 		otelhttp.WithPublicEndpointFn(func(*http.Request) bool { return !trustParent }),
 	)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx := otelsetup.WithHTTPRequestContext(r.Context())
-		handler.ServeHTTP(w, r.WithContext(ctx))
+		r = r.Clone(otelsetup.WithHTTPRequestContext(r.Context()))
+		r.URL.RawQuery = ""
+		handler.ServeHTTP(w, r)
 	})
 }
 

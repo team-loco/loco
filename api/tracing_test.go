@@ -306,6 +306,40 @@ func TestRPCSpanContinuesTheCallerWhenItsParentIsTrusted(t *testing.T) {
 	}
 }
 
+func TestServerSpansOmitTheQuery(t *testing.T) {
+	recorder := recordGlobalSpans(t)
+	const query = "value=visitor-data"
+	var received string
+	srv := httptest.NewServer(withServerTracing(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		received = r.URL.RawQuery
+	}), false))
+	t.Cleanup(srv.Close)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/page?"+query, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if closeErr := resp.Body.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	srv.Close()
+	if received != query {
+		t.Errorf("handler query = %q, want %q", received, query)
+	}
+	spans := recorder.Ended()
+	if len(spans) != 1 {
+		t.Fatalf("spans = %v, want one HTTP span", spanNames(spans))
+	}
+	for _, attr := range spans[0].Attributes() {
+		if strings.Contains(attr.Value.String(), "visitor-data") {
+			t.Errorf("span attribute %s = %q holds the query", attr.Key, attr.Value.String())
+		}
+	}
+}
+
 func TestUntracedRoutesRecordNoSpans(t *testing.T) {
 	recorder := recordGlobalSpans(t)
 	srv := newTracedServer(t, noop.NewMeterProvider(), &publicConfig{}, false)
