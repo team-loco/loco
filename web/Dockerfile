@@ -1,6 +1,6 @@
 # Build context is the repository root, not web/ — the UI imports generated
 # TypeScript from gen/ts, and bun workspaces hoist node_modules to the root.
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a AS dependencies
+FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS dependencies
 
 WORKDIR /app
 
