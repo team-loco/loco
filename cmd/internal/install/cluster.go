@@ -39,8 +39,8 @@ type Cluster struct {
 
 // Connect loads kubeContext from the kubeconfig.
 func Connect(kubeContext string) (*Cluster, error) {
-	// Helm's default is the name of the binary, so a renamed locoadm would conflict with itself.
-	kube.ManagedFieldsManager = fieldManager
+	// The helm command owns the fields it applies under this name. Under another one, helm rollback conflicts.
+	kube.ManagedFieldsManager = "helm"
 	cluster := &Cluster{context: kubeContext, artifacts: map[string][]byte{}}
 	var err error
 	if cluster.config, err = cluster.flags("").ToRESTConfig(); err != nil {

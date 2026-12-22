@@ -24,6 +24,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/types"
 	"github.com/stretchr/testify/require"
 	"helm.sh/helm/v4/pkg/action"
+	"helm.sh/helm/v4/pkg/kube"
 	helmcommon "helm.sh/helm/v4/pkg/release/common"
 	helmrelease "helm.sh/helm/v4/pkg/release/v1"
 	appsv1 "k8s.io/api/apps/v1"
@@ -182,6 +183,33 @@ spec:
 	version, _, _, err := cluster.Installed(ControlPlane)
 	require.NoError(t, err)
 	require.Equal(t, firstVersion, version)
+}
+
+func TestHelmRollbackRestoresTheEarlierPinsAndVersion(t *testing.T) {
+	cluster := connect(t)
+	first, next := publish(t, firstVersion, nil), publish(t, nextVersion, nil)
+	next.Commit = strings.Repeat("c", 40)
+	install(t, cluster, controlPlane(), first)
+	upgrade := func() {
+		require.NoError(t, cluster.Apply(t.Context(), controlPlaneStep(t), nil, next))
+		require.Contains(t, rendered(t, cluster), "sha-"+next.Commit)
+	}
+	upgrade()
+
+	// The helm command applies under its own name.
+	manager := kube.ManagedFieldsManager
+	kube.ManagedFieldsManager = "helm"
+	undo := action.NewRollback(helm(t, cluster))
+	undo.WaitStrategy = kube.HookOnlyStrategy
+	err := undo.Run(ControlPlane)
+	kube.ManagedFieldsManager = manager
+	require.NoError(t, err)
+
+	require.Contains(t, rendered(t, cluster), "sha-"+first.Commit)
+	version, _, _, err := cluster.Installed(ControlPlane)
+	require.NoError(t, err)
+	require.Equal(t, firstVersion, version)
+	upgrade()
 }
 
 func TestInterruptedInstallFinishesOnTheNextRun(t *testing.T) {
