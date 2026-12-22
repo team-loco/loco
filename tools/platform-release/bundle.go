@@ -2,10 +2,11 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/team-loco/loco/internal/platformrelease"
 )
 
 const (
@@ -40,7 +41,7 @@ type releaseFiles = map[string][]byte
 
 var charts = []string{"loco-worker", "loco-control-plane"}
 
-var images = []string{imageAgent, imageController, "builder", "obs-proxy", imageAPI, "ui"}
+var images = platformrelease.Images
 
 var dockerfiles = map[string]string{
 	imageAgent:      "agent/Dockerfile",
@@ -172,8 +173,7 @@ func buildBundle(manifest releaseManifest, ns object) (releaseFiles, error) {
 		},
 	})
 	crds := []object{}
-	for _, name := range []string{placementsName, buildsName, gatewayName} {
-		sourceName := "loco-" + name + "-crd"
+	for _, sourceName := range platformrelease.CRDs {
 		ref, err := source(sourceName, manifest.Artifacts[sourceName], layerType)
 		if err != nil {
 			return nil, err
@@ -198,8 +198,15 @@ func buildBundle(manifest releaseManifest, ns object) (releaseFiles, error) {
 		crds = append(crds, ref, custom)
 	}
 	writeLayer(crdsName, crds)
-	helmRelease := func(name, chart, namespace string, values object, dependencies []string) ([]object, error) {
-		ref, err := source(name+"-chart", manifest.Artifacts[chart], helmLayerType)
+	if err := platformrelease.ValidateImages(manifest.Images); err != nil {
+		return nil, err
+	}
+	helmRelease := func(name string, dependencies []string) ([]object, error) {
+		index := slices.IndexFunc(platformrelease.Charts, func(chart platformrelease.Chart) bool {
+			return chart.Release == name
+		})
+		chart := platformrelease.Charts[index]
+		ref, err := source(name+"-chart", manifest.Artifacts[chart.Artifact], helmLayerType)
 		if err != nil {
 			return nil, err
 		}
@@ -230,11 +237,11 @@ func buildBundle(manifest releaseManifest, ns object) (releaseFiles, error) {
 				fieldInterval:        "5m",
 				"serviceAccountName": reconcilerAccount,
 				"releaseName":        name,
-				"targetNamespace":    namespace,
+				"targetNamespace":    chart.Namespace,
 				"chartRef":           object{fieldKind: kindOCIRepository, fieldName: name + "-chart"},
 				"dependsOn":          depends,
 				"valuesFrom":         valuesFrom,
-				"values":             values,
+				"values":             chart.Values(manifest.CoreCommit, manifest.Images),
 				"install": object{
 					"createNamespace": false,
 					crdsName:          "Skip",
@@ -246,92 +253,34 @@ func buildBundle(manifest releaseManifest, ns object) (releaseFiles, error) {
 		)
 		fields(hr, fieldMetadata)["labels"] = labels
 		fields(hr, fieldMetadata)["annotations"] = annotations
+		if chart.AppliesCRDs {
+			spec := fields(hr, "spec")
+			fields(spec, "install")[crdsName] = "Create"
+			fields(spec, "upgrade")[crdsName] = "CreateReplace"
+		}
 		return []object{ref, hr}, nil
 	}
-	ownedCRDs := func(objects []object) {
-		spec := fields(objects[1], "spec")
-		fields(spec, "install")[crdsName] = "Create"
-		fields(spec, "upgrade")[crdsName] = "CreateReplace"
-	}
-	cert, err := helmRelease(
-		certManagerName,
-		"cert-manager-chart",
-		certManagerName,
-		object{crdsName: object{fieldEnabled: true, "keep": true}},
-		nil,
-	)
+	cert, err := helmRelease(platformrelease.CertManager, nil)
 	if err != nil {
 		return nil, err
 	}
-	ownedCRDs(cert)
-	gateway, err := helmRelease(
-		"envoy-gateway",
-		"gateway-chart",
-		"loco-system",
-		object{
-			crdsName: object{fieldEnabled: false},
-			"config": object{
-				"envoyGateway": object{
-					"extensionApis": object{"enableBackend": true},
-					"provider": object{
-						"type":       "Kubernetes",
-						"kubernetes": object{"deploy": object{"type": "GatewayNamespace"}},
-					},
-				},
-			},
-		},
-		nil,
-	)
+	gateway, err := helmRelease(platformrelease.EnvoyGateway, nil)
 	if err != nil {
 		return nil, err
 	}
 	writeLayer(infraLayer, append(cert, gateway...))
-	pinned := map[string]object{}
-	for name, reference := range manifest.Images {
-		repository, digest, ok := strings.Cut(reference, "@")
-		if !ok || !digestPattern.MatchString(digest) {
-			return nil, errors.New("image reference must contain a sha256 digest")
-		}
-		pinned[name] = object{"repository": repository, "tag": "sha-" + manifest.CoreCommit + "@" + digest}
-	}
-	for _, name := range images {
-		if pinned[name] == nil {
-			return nil, fmt.Errorf("missing image %s", name)
-		}
-	}
-	cp, err := helmRelease(
-		"loco-control-plane",
-		"loco-control-plane",
-		"loco-system",
-		object{
-			imageAPI:   object{fieldImage: pinned[imageAPI], "releaseVersion": manifest.Version},
-			"ui":       object{fieldImage: pinned["ui"]},
-			"obsProxy": object{fieldImage: pinned["obs-proxy"]},
-		},
-		[]string{certManagerName, "envoy-gateway"},
-	)
+	infra := []string{platformrelease.CertManager, platformrelease.EnvoyGateway}
+	cp, err := helmRelease(platformrelease.ControlPlane, infra)
 	if err != nil {
 		return nil, err
 	}
-	ownedCRDs(cp)
 	writeLayer(controlPlaneName, cp)
-	worker, err := helmRelease(
-		"loco-worker",
-		"loco-worker",
-		"loco-system",
-		object{
-			imageAgent:      object{fieldImage: pinned[imageAgent], "releaseVersion": manifest.Version},
-			imageController: object{fieldImage: pinned[imageController]},
-			buildsName:      object{"builderImage": pinned["builder"]},
-			gatewayChart:    object{fieldEnabled: false},
-		},
-		[]string{certManagerName, "envoy-gateway"},
-	)
+	worker, err := helmRelease(platformrelease.Worker, infra)
 	if err != nil {
 		return nil, err
 	}
 	writeLayer(workerLayer, worker)
-	postgres, err := helmRelease(cloudNativePG, cloudNativePGChart, "cnpg-system", object{}, nil)
+	postgres, err := helmRelease(platformrelease.CloudNativePG, nil)
 	if err != nil {
 		return nil, err
 	}
