@@ -11,16 +11,23 @@ func Command() *cobra.Command {
 	var options gitops.InitOptions
 	command := &cobra.Command{
 		Use:   "init",
-		Short: "Scaffold an operator GitOps repository with plaintext bootstrap Secrets",
+		Short: "Write the Helm values and plaintext Secrets of a new installation",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := gitops.Init(options); err != nil {
 				return err
 			}
-			_, err := fmt.Fprintln(cmd.OutOrStdout(), "GitOps repository written to", options.Output)
+			written := "Installation files"
+			if options.Flux {
+				written = "GitOps repository"
+			}
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s written to %s\n", written, options.Output)
 			return err
 		},
 	}
+	command.Flags().BoolVar(&options.Flux, "flux", false, "Write a GitOps repository that installs Loco through Flux")
+	command.Flags().StringVar(
+		&options.Bundle, "bundle", "", "Platform OCI reference pinned by SHA-256 digest, required with --flux")
 	command.Flags().
 		BoolVar(&options.SingleCluster, "single-cluster", false, "Run the control plane and worker on one cluster")
 	command.Flags().StringVar(&options.Name, "name", "local", "Cluster directory name for --single-cluster")
@@ -34,14 +41,14 @@ func Command() *cobra.Command {
 		&options.Postgres,
 		"postgres",
 		false,
-		"Run the API database on a CloudNativePG cluster the bundle installs, in place of DATABASE_URL",
+		"Run the API database on a CloudNativePG cluster the installation runs, in place of DATABASE_URL",
 	)
 	flags := []struct {
 		name  string
 		value *string
 		help  string
 	}{
-		{"output", &options.Output, "New directory for the operator repository"},
+		{"output", &options.Output, "New directory for the files"},
 		{"api", &options.API, "Public API URL"},
 		{"web", &options.Web, "Public dashboard URL"},
 		{"domain", &options.Domain, "Worker application domain"},
@@ -51,7 +58,6 @@ func Command() *cobra.Command {
 			"Region code of the worker and the control plane, such as us-ca-1; locoadm cluster create prints it",
 		},
 		{"admin", &options.Admin, "First system administrator's verified email"},
-		{"bundle", &options.Bundle, "Platform OCI reference pinned by SHA-256 digest"},
 		{"api-env-file", &options.APIEnvFile, "Environment file for the plaintext API Secret"},
 	}
 	for _, flag := range flags {

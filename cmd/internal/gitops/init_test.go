@@ -34,6 +34,7 @@ func readSecret(t *testing.T, path string) map[string]string {
 
 const (
 	controlPlaneCluster = "control-plane"
+	workerCluster       = "worker"
 	testAdmin           = "admin@test.local"
 	testDomain          = "apps.test"
 )
@@ -53,6 +54,7 @@ func testOptions(t *testing.T, env string) InitOptions {
 		Domain:     testDomain,
 		Region:     "test-east",
 		Admin:      testAdmin,
+		Flux:       true,
 		Bundle:     "oci://registry.test/platform@sha256:" + strings.Repeat("a", 64),
 		APIEnvFile: path,
 	}
@@ -78,7 +80,7 @@ func TestInitWritesFreshSecretsAndBothReconciliationLayers(t *testing.T) {
 	if err != nil || !strings.Contains(string(readme), "encrypt them before committing") {
 		t.Fatalf("missing encryption guidance: %v", err)
 	}
-	for _, role := range []string{"control-plane", "worker"} {
+	for _, role := range []string{controlPlaneCluster, workerCluster} {
 		data, readErr := os.ReadFile(
 			filepath.Join(
 				options.Output,
@@ -139,6 +141,7 @@ func TestInitSingleCluster(t *testing.T) {
 		Domain:        testDomain,
 		Region:        "local",
 		Admin:         testAdmin,
+		Flux:          true,
 		Bundle:        "oci://registry.test/platform@sha256:" + strings.Repeat("a", 64),
 		APIEnvFile:    env,
 		SingleCluster: true,
