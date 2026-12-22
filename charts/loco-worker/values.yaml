@@ -252,7 +252,7 @@ metrics-server:
   fullnameOverride: loco-metrics-server
   image:
     repository: registry.k8s.io/metrics-server/metrics-server
-    tag: v0.9.0@sha256:d9862115e7c7881280d3d75ca26bda8ffc0fc213315979575bf23ce9826205c0
+    tag: v0.9.2@sha256:4d9d1c00911c693b5c17f5306c76955822a9c4b822ae6e8d37ff6829b5eadbd1
   replicas: 2
   podDisruptionBudget:
     enabled: true
@@ -487,7 +487,7 @@ builds:
   # @schema additionalProperties: false
   buildkitImage:
     repository: moby/buildkit
-    tag: v0.34.2-rootless@sha256:c8252268760e1baba80780d63d738ef9f260fb7c7c0973c78494cb9ddd99eda1
+    tag: v0.35.2-rootless@sha256:0d706fe3ed5604c894881c3c2b15a15f786f90520c3e40d3954b93c03db52585
     pullPolicy: IfNotPresent
   # The Railpack frontend image also carries the railpack CLI: the prepare step runs it, and
   # BuildKit loads the same digest as the frontend, so one pin moves both.
@@ -591,7 +591,7 @@ nodeCollector:
       drop: [ALL]
   initContainers:
     - name: state-permissions
-      image: &busyboxImage busybox:1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
+      image: &busyboxImage busybox:1.38.0@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
       command: [chown, -R, '{{ .Values.securityContext.runAsUser }}:{{ .Values.securityContext.runAsGroup }}', &logCheckpointDirectory /var/lib/otelcol, *exporterQueueDirectory]
       securityContext:
         runAsUser: 0
@@ -651,7 +651,7 @@ nodeCollector:
       readOnly: true
   image: &collectorImage
     repository: "otel/opentelemetry-collector-contrib"
-    tag: "0.165.0@sha256:e40d61f10c9a617cca1ffd1be4d7e2b3a4b0f0001798ff07e58cabe82e618cea"
+    tag: "0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0"
   # The collector chart sets GOMEMLIMIT to 80% of the memory limit.
   resources:
     requests:
@@ -715,7 +715,7 @@ nodeCollector:
           - id: multiline-source-remove
             type: remove
             field: attributes["loco.multiline.source"]
-      kubeletstats:
+      kubelet_stats:
         collection_interval: &collectionInterval 60s
         auth_type: "serviceAccount"
         endpoint: "https://${env:OTEL_K8S_NODE_IP}:10250"
@@ -989,7 +989,7 @@ nodeCollector:
           receivers: [otlp]
           processors: [memory_limiter, resource/strip_tenancy, transform/sdk_resource, k8s_attributes/connection, transform/replica, transform/workload_logs, resource/region]
         metrics:
-          receivers: [kubeletstats]
+          receivers: [kubelet_stats]
           processors: [memory_limiter, k8s_attributes/pod_uid, transform/replica, resource/region]
         traces:
           receivers: [otlp, jaeger, zipkin]

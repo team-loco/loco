@@ -109,7 +109,7 @@ def test_control_plane_node_collector_reads_only_kubelet_stats_and_may_read_noth
         if document["kind"] == "ClusterRole"
         and "node-collector" in document["metadata"]["name"]
     )
-    receiver = dict(node["receivers"]["kubeletstats"], collection_interval="1s")
+    receiver = dict(node["receivers"]["kubelet_stats"], collection_interval="1s")
     receiver["k8s_api_config"] = {"auth_type": "kubeConfig"}
     service_account = tmp_path / "serviceaccount"
     service_account.mkdir()
@@ -134,13 +134,13 @@ def test_control_plane_node_collector_reads_only_kubelet_stats_and_may_read_noth
     with fake_kubelet(tmp_path) as (port, requested), fake_kubernetes(tmp_path, nodes):
         receiver["endpoint"] = f"https://host.docker.internal:{port}"
         config = {
-            "receivers": {"kubeletstats": receiver},
+            "receivers": {"kubelet_stats": receiver},
             "exporters": {
                 "file": {"path": "/data/output.json", "flush_interval": "100ms"}
             },
             "service": {
                 "pipelines": {
-                    "metrics": {"receivers": ["kubeletstats"], "exporters": ["file"]}
+                    "metrics": {"receivers": ["kubelet_stats"], "exporters": ["file"]}
                 }
             },
         }

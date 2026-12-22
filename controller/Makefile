@@ -130,7 +130,7 @@ GOLANGCI_LINT = golangci-lint
 ## Tool Versions
 
 # renovate: datasource=go depName=sigs.k8s.io/controller-runtime/tools/setup-envtest
-ENVTEST_VERSION ?= v0.25.2
+ENVTEST_VERSION ?= v0.25.3
 
 #ENVTEST_K8S_VERSION is the version of Kubernetes to use for setting up ENVTEST binaries (i.e. 1.31)
 ENVTEST_K8S_VERSION ?= $(shell v='$(call gomodver,k8s.io/api)'; \

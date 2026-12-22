@@ -210,7 +210,7 @@ Each collector reads its own metrics every `global.platformTelemetry.collectionI
 
 `global.platformTelemetry.logs.enabled: false` disables platform stdout forwarding while retaining platform metrics, events and controller SDK telemetry. It does not disable application logs or authenticated OTLP log ingestion.
 
-`platformOnly: true` with `workloadCollector.enabled: false` keeps only the platform pipelines. Names, units and availability follow the pinned [kubelet statistics](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/v0.165.0/receiver/kubeletstatsreceiver) and [cluster](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/v0.165.0/receiver/k8sclusterreceiver) receivers.
+`platformOnly: true` with `workloadCollector.enabled: false` keeps only the platform pipelines. Names, units and availability follow the pinned [kubelet statistics](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/v0.167.0/receiver/kubeletstatsreceiver) and [cluster](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/v0.167.0/receiver/k8sclusterreceiver) receivers.
 
 ```sh
 mise run test:collectors
