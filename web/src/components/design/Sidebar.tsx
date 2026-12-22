@@ -126,7 +126,7 @@ function Sidebar({ className, children, ...props }: React.ComponentProps<typeof 
 			{...props}
 		>
 			{children}
-			<SidebarResizer />
+			{!isMobile && <SidebarResizer />}
 		</SidebarBase>
 	);
 }

@@ -8,6 +8,7 @@ import {
 	SheetTitle as SheetTitleBase,
 } from "@/components/ui/sheet";
 import { layoutNumber, useLayout } from "@/lib/layout";
+import { useHandleSize } from "@/lib/useHandleSize";
 import { cn } from "@/lib/utils";
 
 const sheetWidths = {
@@ -37,13 +38,18 @@ function SheetResizeHandle({
 }) {
 	const dragRef = useRef<number | null>(null);
 	const current = (el: HTMLElement) => el.parentElement?.getBoundingClientRect().width ?? MIN_WIDTH;
+	const { ref, size } = useHandleSize();
+	const max = size === null ? undefined : size.viewport - 2 * EDGE_GAP;
 	return (
 		<div
+			ref={ref}
 			role="separator"
 			aria-orientation="vertical"
 			aria-label="Resize drawer"
-			aria-valuenow={width}
-			aria-valuemin={MIN_WIDTH}
+			aria-valuenow={size?.width}
+			// A window narrower than the minimum draws the drawer at its own width.
+			aria-valuemin={Math.min(MIN_WIDTH, max ?? MIN_WIDTH)}
+			aria-valuemax={max}
 			title="Drag to resize, double-click to reset"
 			tabIndex={0}
 			onKeyDown={(event) => {

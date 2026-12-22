@@ -132,8 +132,8 @@ const tableFor = (view: View) => page.getByRole("table", { name: views[view].tab
 const width = (table: ReturnType<typeof page.getByRole>, label: string) =>
 	table.getByRole("columnheader", { name: label, exact: true }).element().getBoundingClientRect().width;
 
-async function setup(view: View, shared = views[view].route as string) {
-	await page.viewport(1280, 900);
+async function setup(view: View, shared = views[view].route as string, screen = { width: 1280, height: 900 }) {
+	await page.viewport(screen.width, screen.height);
 	localStorage.setItem("loco:active-org:v1", "org-1");
 	localStorage.setItem("loco:active-workspace:v1", "wks-1");
 	let path = "/org/:orgId/wks/:workspaceId/*";
@@ -243,7 +243,34 @@ async function resizeAndRemount<T>(
 	return restored;
 }
 
+test("the pinned column's handle stops at half a narrow table", async () => {
+	await setup("resources", views.resources.route, { width: 390, height: 844 });
+	const handle = tableFor("resources").getByRole("separator").first();
+	const header = handle.element().closest("th")!;
+	const box = handle.element().closest('[data-slot="data-table"]')!;
+	const overHalf = (px: number) => px - Math.round(box.clientWidth / 2);
+	const reported = (name: string) => Number(handle.element().getAttribute(name));
+	await expect.poll(() => overHalf(reported("aria-valuemax"))).toBe(0);
+	handle.element().focus();
+	await userEvent.keyboard("{ArrowRight}".repeat(20));
+	await expect.poll(() => overHalf(header.offsetWidth)).toBe(0);
+	await expect.poll(() => overHalf(reported("aria-valuenow"))).toBe(0);
+	await userEvent.keyboard("{ArrowLeft}");
+	await expect.poll(() => overHalf(header.offsetWidth)).toBe(-16);
+});
+
 for (const view of Object.keys(views) as View[]) {
+	test(`${view}: each resize handle reports its column's drawn width within its bounds`, async () => {
+		await setup(view);
+		const table = tableFor(view);
+		for (const handle of table.getByRole("separator").elements()) {
+			const header = handle.closest("th")!;
+			await expect.poll(() => Number(handle.getAttribute("aria-valuenow"))).toBe(header.offsetWidth);
+			expect(Number(handle.getAttribute("aria-valuemax"))).toBeGreaterThanOrEqual(header.offsetWidth);
+			expect(Number(handle.getAttribute("aria-valuemin"))).toBeLessThanOrEqual(header.offsetWidth);
+		}
+	});
+
 	test(`${view}: keyboard and pointer resizing survive remount on the real page`, async () => {
 		const rendered = await setup(view);
 		const table = tableFor(view);

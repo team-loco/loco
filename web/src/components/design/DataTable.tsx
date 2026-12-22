@@ -445,6 +445,8 @@ function DataTableHead<T extends RowData>({
 					width={width}
 					min={column.columnDef.minSize ?? MIN_WIDTH}
 					max={maxOf(column)}
+					// The pinned first column, unless it fills the table.
+					halfTable={pin === "start" && !grow}
 					onWidth={(value) => {
 						column.table.setColumnSizing((prev) => ({
 							...prev,

@@ -108,6 +108,14 @@ test("the command trigger works with a closed sidebar and on a phone, restores f
 	await page.viewport(390, 844);
 	await expect.element(search()).toBeVisible();
 	await expect.element(search().getByText("Search or jump to…")).not.toBeVisible();
+	await page
+		.elementLocator(document.querySelector('[data-slot="top-bar"]')!)
+		.getByRole("button", { name: "Open sidebar" })
+		.click();
+	await expect.element(page.getByRole("dialog")).toBeVisible();
+	await expect.element(page.getByRole("separator", { name: "Resize sidebar" })).not.toBeInTheDocument();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 	await search().click();
 	await expect.element(query()).toHaveFocus();
 	await userEvent.keyboard("{Escape}");

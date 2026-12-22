@@ -92,7 +92,8 @@ export function TraceLogPanel({
 	};
 	const clamp = (n: number) => Math.max(MIN_HEIGHT, Math.min(620, n));
 	const capped = wide && bodyHeight > 0;
-	const shownHeight = clamp(capped ? Math.min(height, 0.65 * bodyHeight) : height);
+	const tallest = capped ? clamp(0.65 * bodyHeight) : 620;
+	const shownHeight = Math.min(clamp(height), tallest);
 	return (
 		<section
 			ref={panelRef}
@@ -110,7 +111,7 @@ export function TraceLogPanel({
 					aria-orientation="horizontal"
 					aria-valuenow={Math.round(shownHeight)}
 					aria-valuemin={MIN_HEIGHT}
-					aria-valuemax={620}
+					aria-valuemax={Math.round(tallest)}
 					tabIndex={0}
 					className="absolute inset-x-0 -top-1 z-10 h-2 cursor-row-resize touch-none focus-visible:ring-2 focus-visible:ring-ring"
 					onPointerDown={(e) => {
