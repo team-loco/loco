@@ -1,15 +1,15 @@
 dependencies:
 - name: opentelemetry-collector
   repository: https://open-telemetry.github.io/opentelemetry-helm-charts
-  version: 0.178.2
+  version: 0.185.0
 - name: opentelemetry-collector
   repository: https://open-telemetry.github.io/opentelemetry-helm-charts
-  version: 0.178.2
+  version: 0.185.0
 - name: clickhouse
   repository: https://helm.altinity.com
   version: 0.3.13
 - name: external-dns
   repository: https://kubernetes-sigs.github.io/external-dns/
   version: 1.24.0
-digest: sha256:89eae3b6341a03dc38c38c7f49386c15734f0afd7b07eb5d5b6e502e53a664b3
-generated: "2026-12-16T13:40:23.220351-05:00"
+digest: sha256:4d8340b604f1e40bb229919fe92b0ff94eba498f8d8c7a98591c0506643898d1
+generated: "2026-12-22T03:50:39.08505532Z"

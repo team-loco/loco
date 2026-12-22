@@ -860,7 +860,7 @@ nodeCollector:
           max_interval: 30s
           max_elapsed_time: 0s
     receivers:
-      kubeletstats:
+      kubelet_stats:
         auth_type: serviceAccount
         endpoint: https://${env:OTEL_K8S_NODE_IP}:10250
         insecure_skip_verify: true
@@ -933,7 +933,7 @@ nodeCollector:
     service:
       pipelines:
         metrics:
-          receivers: [kubeletstats]
+          receivers: [kubelet_stats]
           processors: [memory_limiter, k8s_attributes/pod_uid, filter/platform_namespace, transform/replica, resource/platform]
           exporters: [otlp_http]
         logs:

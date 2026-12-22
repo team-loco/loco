@@ -714,7 +714,7 @@ nodeCollector:
           - id: multiline-source-remove
             type: remove
             field: attributes["loco.multiline.source"]
-      kubeletstats:
+      kubelet_stats:
         collection_interval: &collectionInterval 60s
         auth_type: "serviceAccount"
         endpoint: "https://${env:OTEL_K8S_NODE_IP}:10250"
@@ -988,7 +988,7 @@ nodeCollector:
           receivers: [otlp]
           processors: [memory_limiter, resource/strip_tenancy, transform/sdk_resource, k8s_attributes/connection, transform/replica, transform/workload_logs, resource/region]
         metrics:
-          receivers: [kubeletstats]
+          receivers: [kubelet_stats]
           processors: [memory_limiter, k8s_attributes/pod_uid, transform/replica, resource/region]
         traces:
           receivers: [otlp, jaeger, zipkin]
