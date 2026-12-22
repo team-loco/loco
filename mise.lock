@@ -456,63 +456,63 @@ url = "https://github.com/losisin/helm-values-schema-json/releases/download/v2.6
 url_api = "https://api.github.com/repos/losisin/helm-values-schema-json/releases/assets/527481509"
 
 [[tools."github:pressly/goose"]]
-version = "3.29.0"
+version = "3.30.2"
 backend = "github:pressly/goose"
-specifiers = ["3.29.0"]
+specifiers = ["3.30.2"]
 
 [tools."github:pressly/goose"."platforms.linux-arm64"]
-checksum = "sha256:efdb8f97176df746cf3970ed40810816a51927da0600b152ac4359ae2b7c0e12"
+checksum = "sha256:405956e6af9cfc4d585423eadccdce74c337b51d632986c83bbeeb763d235730"
 checksum_source = "mise-versions"
-url = "https://github.com/pressly/goose/releases/download/v3.29.0/goose_linux_arm64"
-url_api = "https://api.github.com/repos/pressly/goose/releases/assets/631395872"
+url = "https://github.com/pressly/goose/releases/download/v3.30.2/goose_linux_arm64"
+url_api = "https://api.github.com/repos/pressly/goose/releases/assets/792805635"
 
 [tools."github:pressly/goose"."platforms.linux-arm64-musl"]
-checksum = "sha256:efdb8f97176df746cf3970ed40810816a51927da0600b152ac4359ae2b7c0e12"
+checksum = "sha256:405956e6af9cfc4d585423eadccdce74c337b51d632986c83bbeeb763d235730"
 checksum_source = "mise-versions"
-url = "https://github.com/pressly/goose/releases/download/v3.29.0/goose_linux_arm64"
-url_api = "https://api.github.com/repos/pressly/goose/releases/assets/631395872"
+url = "https://github.com/pressly/goose/releases/download/v3.30.2/goose_linux_arm64"
+url_api = "https://api.github.com/repos/pressly/goose/releases/assets/792805635"
 
 [tools."github:pressly/goose"."platforms.linux-x64"]
-checksum = "sha256:cc56e2f75532a4dd52f5ef2d31db0121e91079a9c2617bc0ad4e04e2d41c228b"
+checksum = "sha256:82d5818c1f33a28396822ce6bbaa18d05ee1c4591ed4b2257a2395743f2d12b5"
 checksum_source = "mise-versions"
-url = "https://github.com/pressly/goose/releases/download/v3.29.0/goose_linux_x86_64"
-url_api = "https://api.github.com/repos/pressly/goose/releases/assets/631396017"
+url = "https://github.com/pressly/goose/releases/download/v3.30.2/goose_linux_x86_64"
+url_api = "https://api.github.com/repos/pressly/goose/releases/assets/792805464"
 
 [tools."github:pressly/goose"."platforms.linux-x64-baseline"]
-checksum = "sha256:cc56e2f75532a4dd52f5ef2d31db0121e91079a9c2617bc0ad4e04e2d41c228b"
+checksum = "sha256:82d5818c1f33a28396822ce6bbaa18d05ee1c4591ed4b2257a2395743f2d12b5"
 checksum_source = "mise-versions"
-url = "https://github.com/pressly/goose/releases/download/v3.29.0/goose_linux_x86_64"
-url_api = "https://api.github.com/repos/pressly/goose/releases/assets/631396017"
+url = "https://github.com/pressly/goose/releases/download/v3.30.2/goose_linux_x86_64"
+url_api = "https://api.github.com/repos/pressly/goose/releases/assets/792805464"
 
 [tools."github:pressly/goose"."platforms.linux-x64-musl"]
-checksum = "sha256:cc56e2f75532a4dd52f5ef2d31db0121e91079a9c2617bc0ad4e04e2d41c228b"
+checksum = "sha256:82d5818c1f33a28396822ce6bbaa18d05ee1c4591ed4b2257a2395743f2d12b5"
 checksum_source = "mise-versions"
-url = "https://github.com/pressly/goose/releases/download/v3.29.0/goose_linux_x86_64"
-url_api = "https://api.github.com/repos/pressly/goose/releases/assets/631396017"
+url = "https://github.com/pressly/goose/releases/download/v3.30.2/goose_linux_x86_64"
+url_api = "https://api.github.com/repos/pressly/goose/releases/assets/792805464"
 
 [tools."github:pressly/goose"."platforms.linux-x64-musl-baseline"]
-checksum = "sha256:cc56e2f75532a4dd52f5ef2d31db0121e91079a9c2617bc0ad4e04e2d41c228b"
+checksum = "sha256:82d5818c1f33a28396822ce6bbaa18d05ee1c4591ed4b2257a2395743f2d12b5"
 checksum_source = "mise-versions"
-url = "https://github.com/pressly/goose/releases/download/v3.29.0/goose_linux_x86_64"
-url_api = "https://api.github.com/repos/pressly/goose/releases/assets/631396017"
+url = "https://github.com/pressly/goose/releases/download/v3.30.2/goose_linux_x86_64"
+url_api = "https://api.github.com/repos/pressly/goose/releases/assets/792805464"
 
 [tools."github:pressly/goose"."platforms.macos-arm64"]
-checksum = "sha256:c5bdc393d32052d59aa2df313a897770218dbecffa96da871a40c386e4124624"
+checksum = "sha256:3254eac36eb103683f097594974af043033fc2e63553c745678b327fbf26e892"
 checksum_source = "mise-versions"
-url = "https://github.com/pressly/goose/releases/download/v3.29.0/goose_darwin_arm64"
-url_api = "https://api.github.com/repos/pressly/goose/releases/assets/631396019"
+url = "https://github.com/pressly/goose/releases/download/v3.30.2/goose_darwin_arm64"
+url_api = "https://api.github.com/repos/pressly/goose/releases/assets/792805466"
 
 [tools."github:pressly/goose"."platforms.macos-x64"]
-checksum = "sha256:5770899121697b69a7c05fe9483f9bd4c6447e92fb3373b0933d1909e0449b62"
+checksum = "sha256:28340a6e48349b6178d23c3f6b7e7a53bb3fa4442741b9c5b0bd73c5e5d22b9e"
 checksum_source = "mise-versions"
-url = "https://github.com/pressly/goose/releases/download/v3.29.0/goose_darwin_x86_64"
-url_api = "https://api.github.com/repos/pressly/goose/releases/assets/631395874"
+url = "https://github.com/pressly/goose/releases/download/v3.30.2/goose_darwin_x86_64"
+url_api = "https://api.github.com/repos/pressly/goose/releases/assets/792805637"
 
 [tools."github:pressly/goose"."platforms.macos-x64-baseline"]
-checksum = "sha256:5770899121697b69a7c05fe9483f9bd4c6447e92fb3373b0933d1909e0449b62"
+checksum = "sha256:28340a6e48349b6178d23c3f6b7e7a53bb3fa4442741b9c5b0bd73c5e5d22b9e"
 checksum_source = "mise-versions"
-url = "https://github.com/pressly/goose/releases/download/v3.29.0/goose_darwin_x86_64"
-url_api = "https://api.github.com/repos/pressly/goose/releases/assets/631395874"
+url = "https://github.com/pressly/goose/releases/download/v3.30.2/goose_darwin_x86_64"
+url_api = "https://api.github.com/repos/pressly/goose/releases/assets/792805637"
 
 [[tools."github:project-zot/zot"]]
 version = "2.1.23"
