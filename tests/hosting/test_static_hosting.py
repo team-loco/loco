@@ -352,6 +352,7 @@ def test_missing_files_are_static_not_found_pages(url, path):
 
 class NotFound(NamedTuple):
     page: object
+    scheme: str
     width: int
     problems: list
 
@@ -400,7 +401,7 @@ def not_found(browser, request):
         ),
     )
     navigate(page, url)
-    yield NotFound(page, width, problems)
+    yield NotFound(page, scheme, width, problems)
     page.close()
 
 
@@ -416,6 +417,20 @@ def test_not_found_page_shows_the_way_back(not_found, tmp_path):
     assert page.get_by_text(NOT_FOUND_HEADING).is_visible()
     assert page.get_by_role("link", name="Go to dashboard").is_visible()
     page.screenshot(path=tmp_path / "not-found.png")
+
+
+def test_not_found_page_follows_the_color_scheme(not_found):
+    # The page runs no script, so its stylesheet alone follows the browser.
+    dark = not_found.page.evaluate(
+        """() => {
+            const canvas = document.createElement("canvas").getContext("2d");
+            canvas.fillStyle = getComputedStyle(document.body).backgroundColor;
+            canvas.fillRect(0, 0, 1, 1);
+            const [red, green, blue, alpha] = canvas.getImageData(0, 0, 1, 1).data;
+            return alpha === 255 && red + green + blue < 384;
+        }"""
+    )
+    assert dark == (not_found.scheme == "dark")
 
 
 def test_not_found_page_fits_the_viewport(not_found):
