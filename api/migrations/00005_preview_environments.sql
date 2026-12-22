@@ -34,7 +34,22 @@ CREATE INDEX preview_environments_expires_at_idx ON preview_environments (expire
 CREATE INDEX builds_origin_environment_active_idx ON builds (origin_environment_id)
     WHERE status IN ('awaiting_upload', 'queued', 'running');
 
+-- An organization's override of how many preview environments each of its workspaces may have.
+ALTER TABLE org_limit_overrides ADD COLUMN previews_per_workspace INT CHECK (previews_per_workspace > 0);
+
+-- A pull_request event finds the previews of its pull request across workspaces.
+CREATE INDEX preview_environments_repository_idx
+    ON preview_environments (lower(repository), pull_request) WHERE pull_request IS NOT NULL;
+
+-- A push or pull_request event finds the sources building from its repository through the
+-- installation; the index also serves the installation's foreign key.
+CREATE INDEX github_sources_repository_idx ON github_sources (installation_id, lower(repository));
+DROP INDEX idx_github_sources_installation;
+
 -- +goose Down
+CREATE INDEX idx_github_sources_installation ON github_sources (installation_id);
+DROP INDEX IF EXISTS github_sources_repository_idx;
+ALTER TABLE org_limit_overrides DROP COLUMN IF EXISTS previews_per_workspace;
 DROP TABLE IF EXISTS preview_environments;
 DROP INDEX IF EXISTS builds_origin_environment_active_idx;
 ALTER TABLE environments DROP COLUMN IF EXISTS kind;
