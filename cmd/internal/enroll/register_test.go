@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -81,11 +82,13 @@ func (f *fakeAPI) CreateCluster(
 	}
 	region := req.GetRegion()
 	if spec := req.GetNewRegion(); spec != nil {
-		number := 1
-		for slices.Contains(f.regions, fmt.Sprintf("%s-%s-%d", spec.GetCountry(), spec.GetSubdivision(), number)) {
-			number++
+		prefix, highest := spec.GetCountry()+"-"+spec.GetSubdivision()+"-", 0
+		for _, code := range f.regions {
+			if number, err := strconv.Atoi(strings.TrimPrefix(code, prefix)); err == nil {
+				highest = max(highest, number)
+			}
 		}
-		region = fmt.Sprintf("%s-%s-%d", spec.GetCountry(), spec.GetSubdivision(), number)
+		region = prefix + strconv.Itoa(highest+1)
 		f.regions = append(f.regions, region)
 	} else if region != localRegion && !slices.Contains(f.regions, region) {
 		return nil, connect.NewError(connect.CodeNotFound, "region has no cluster")
@@ -234,6 +237,19 @@ func TestEnrolledWorkerGetsNoToken(t *testing.T) {
 	}
 }
 
+func TestEnrolledWorkerIsFoundBehindOthersWithItsName(t *testing.T) {
+	enrolled := registered(func(c *clusterv1.Cluster) { c.Id, c.ClusterKey = thisCluster, thisCluster })
+	f := newFixture(t, []string{california},
+		registered(pending), registered(func(c *clusterv1.Cluster) { c.Id = otherCluster }), enrolled)
+	enrolled.AgentKeyFingerprint = new(f.storeAgentKey(t))
+	if err := f.run(t); err != nil {
+		t.Fatal(err)
+	}
+	if f.api.issued != 0 {
+		t.Fatalf("issued %d tokens to an enrolled worker", f.api.issued)
+	}
+}
+
 func TestWorkerWithoutItsEnrolledKeyGetsAToken(t *testing.T) {
 	for name, stored := range map[string]bool{"key missing": false, "key replaced": true} {
 		t.Run(name, func(t *testing.T) {
@@ -246,8 +262,11 @@ func TestWorkerWithoutItsEnrolledKeyGetsAToken(t *testing.T) {
 			if err := f.run(t); err != nil {
 				t.Fatal(err)
 			}
-			if f.api.created != 0 || f.delivered() == "" || f.delivered() != f.api.tokens[existingID] {
-				t.Fatalf("created %d, delivered %q", f.api.created, f.delivered())
+			if f.api.created != 0 {
+				t.Fatalf("made %d new registrations, want the existing one", f.api.created)
+			}
+			if want := f.api.tokens[existingID]; want == "" || f.delivered() != want {
+				t.Fatalf("delivered %q, want the registration's token %q", f.delivered(), want)
 			}
 		})
 	}
@@ -276,7 +295,7 @@ func TestRegistrationStopsBeforeChangingAnything(t *testing.T) {
 			[]*clusterv1.Cluster{registered(func(c *clusterv1.Cluster) {
 				c.ClusterKey, c.RemovedAt = thisCluster, timestamppb.Now()
 			})},
-			[]string{"cluster restore " + existingID},
+			[]string{"cluster restore " + existingID, "cluster resume " + existingID},
 		},
 		{
 			"two pending registrations", regions,
@@ -343,12 +362,12 @@ func TestRemovedPendingRegistrationIsReplaced(t *testing.T) {
 	}
 }
 
-func TestCheckFirstRegion(t *testing.T) {
+func TestCheckRegionCode(t *testing.T) {
 	for region, valid := range map[string]bool{
-		"us-ca-1": true, "local-1": true, "us-ca-2": false, "us-ca-01": false, "california": false, "US-ca-1": false,
+		"us-ca-1": true, "local-1": true, "us-ca-2": true, "us-ca-01": false, "california": false, "US-ca-1": false,
 	} {
-		if err := CheckFirstRegion(Target{Region: region}); (err == nil) != valid {
-			t.Errorf("CheckFirstRegion(%s) = %v, want valid %t", region, err, valid)
+		if err := CheckRegionCode(Target{Region: region}); (err == nil) != valid {
+			t.Errorf("CheckRegionCode(%s) = %v, want valid %t", region, err, valid)
 		}
 	}
 }

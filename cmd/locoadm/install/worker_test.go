@@ -2,12 +2,16 @@ package install
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,9 +46,13 @@ const (
 	testContext = "worker"
 	testCode    = "TEST-CODE"
 	tokenKey    = "token"
+	valueRegion = "region"
+	kubeVersion = "apiVersion"
+	kubeKind    = "kind"
 	freshToken  = "signed-in"
 	joinToken   = "loco_j_test"
 	testRegion  = "us-ca-1"
+	laterRegion = "us-ca-3"
 	webHost     = "app.example.test"
 	gatewayIP   = "203.0.113.10"
 	appsHost    = "*.apps.example.test"
@@ -136,6 +144,8 @@ func (f *fakeAPI) CreateCluster(
 type fakeKubernetes struct {
 	hostnames, addresses []string
 	writes               atomic.Int32
+	// controlPlane has Helm record an installed control plane.
+	controlPlane bool
 	// secrets holds the data of every Secret written, by path.
 	secrets sync.Map
 	// listFailures is how many Gateway lists fail before one succeeds.
@@ -175,16 +185,45 @@ func (f *fakeKubernetes) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		//nolint:errcheck,errchkjson // the client under test reports a broken response
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"kind": "GatewayList", "apiVersion": "gateway.networking.k8s.io/v1",
+			kubeKind: "GatewayList", kubeVersion: "gateway.networking.k8s.io/v1",
 			"items": []any{map[string]any{
-				"kind": "Gateway", "apiVersion": "gateway.networking.k8s.io/v1",
+				kubeKind: "Gateway", kubeVersion: "gateway.networking.k8s.io/v1",
 				"spec":   map[string]any{"listeners": listeners},
 				"status": map[string]any{"addresses": addresses},
 			}},
 		})
+	case "/api/v1/namespaces/loco-system/secrets":
+		items := []any{}
+		if f.controlPlane {
+			items = append(items, helmRecord())
+		}
+		//nolint:errcheck,errchkjson // the client under test reports a broken response
+		_ = json.NewEncoder(w).Encode(map[string]any{kubeKind: "SecretList", kubeVersion: "v1", "items": items})
 	default:
 		w.WriteHeader(http.StatusNotFound)
 		fmt.Fprint(w, `{"kind":"Status","apiVersion":"v1","status":"Failure","code":404,"reason":"NotFound"}`)
+	}
+}
+
+// helmRecord is the Secret Helm keeps for an installed control plane.
+func helmRecord() map[string]any {
+	record := &bytes.Buffer{}
+	compressed := gzip.NewWriter(record)
+	fmt.Fprintf(compressed, `{"name":%q,"version":1,"info":{"status":"deployed"}}`, install.ControlPlane)
+	if err := compressed.Close(); err != nil {
+		panic(err)
+	}
+	return map[string]any{
+		"metadata": map[string]any{
+			"name": "sh.helm.release.v1." + install.ControlPlane + ".v1",
+			"labels": map[string]any{
+				"owner":   "helm",
+				"name":    install.ControlPlane,
+				"version": "1",
+				"status":  "deployed",
+			},
+		},
+		"data": map[string][]byte{"release": []byte(base64.StdEncoding.EncodeToString(record.Bytes()))},
 	}
 }
 
@@ -224,14 +263,14 @@ func workerDirectory(api, region string) install.Directory {
 	return install.Directory{Name: testRegion, Values: map[string]map[string]any{install.Worker: {
 		"env":    map[string]any{"CONTROL_PLANE_URL": api},
 		"agent":  map[string]any{"joinToken": map[string]any{"existingSecret": "worker-token", "secretKey": tokenKey}},
-		"global": map[string]any{"region": region, "domain": map[string]any{"apps": []any{"apps.example.test"}}},
+		"global": map[string]any{valueRegion: region, "domain": map[string]any{"apps": []any{"apps.example.test"}}},
 	}}}
 }
 
 func singleCluster(api string, publishDNS bool) install.Directory {
 	directory := workerDirectory(api, testRegion)
 	directory.Values[install.ControlPlane] = map[string]any{
-		"dns": map[string]any{"enabled": publishDNS}, "platformTelemetry": map[string]any{"region": testRegion},
+		"dns": map[string]any{"enabled": publishDNS}, "platformTelemetry": map[string]any{valueRegion: testRegion},
 	}
 	return directory
 }
@@ -289,9 +328,11 @@ func TestWorkerRegistersAfterSigningIn(t *testing.T) {
 			if err := registerWorker(command, cluster, directory, directory.Name); err != nil {
 				t.Fatal(err)
 			}
-			if api.signIns != 1 || api.created != 1 || kubernetes.writes.Load() != 1 {
-				t.Fatalf("sign-ins %d, registrations %d, writes %d; want one each",
-					api.signIns, api.created, kubernetes.writes.Load())
+			if api.signIns != 1 {
+				t.Fatalf("signed in %d times, want once", api.signIns)
+			}
+			if api.created != 1 || kubernetes.writes.Load() != 1 {
+				t.Fatalf("registrations %d, writes %d; want one each", api.created, kubernetes.writes.Load())
 			}
 			delivered, _ := kubernetes.secrets.Load("/api/v1/namespaces/loco-system/secrets/worker-token")
 			if delivered != joinToken {
@@ -315,6 +356,54 @@ func TestWorkerWhoseAgentReadsNoTokenIsRefused(t *testing.T) {
 	err := checkWorker(command, connectTo(t, kubernetes), directory, directory.Name)
 	if !errors.Is(err, errNoTokenSecret) || api.created != 0 {
 		t.Fatalf("err = %v, registrations %d", err, api.created)
+	}
+}
+
+func TestSingleClusterCheckAsksOnlyAnAPIThatAnswers(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		installed, answer bool
+		region, want      string
+	}{
+		{name: "API answers", installed: true, answer: true, region: laterRegion, want: "platformTelemetry.region"},
+		{name: "API is down", installed: true, region: laterRegion},
+		{name: "no control plane", region: laterRegion},
+		{name: "no control plane and no region code", region: "california", want: "platformTelemetry.region"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api, kubernetes := &fakeAPI{}, &fakeKubernetes{controlPlane: tc.installed}
+			endpoint, _ := clitest.Endpoint(t, api.register)
+			backend, err := url.Parse(endpoint)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rpcs := httputil.NewSingleHostReverseProxy(backend)
+			public := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.URL.Path != "/readyz":
+					rpcs.ServeHTTP(w, r)
+				case !tc.answer:
+					w.WriteHeader(http.StatusServiceUnavailable)
+				}
+			}))
+			defer public.Close()
+			directory := singleCluster(public.URL, false)
+			directory.Values[install.Worker]["global"] = map[string]any{valueRegion: tc.region}
+			command, _ := testCommand(t, t.Context())
+			err = checkWorker(command, connectTo(t, kubernetes), directory, directory.Name)
+			if (tc.want == "") != (err == nil) {
+				t.Fatalf("err = %v, want one naming %q", err, tc.want)
+			}
+			if err != nil && !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want one naming %q", err, tc.want)
+			}
+			if asked := api.signIns > 0; asked != tc.answer {
+				t.Fatalf("asked the API: %t, want %t", asked, tc.answer)
+			}
+			if kubernetes.writes.Load() != 0 {
+				t.Fatal("the check changed the cluster")
+			}
+		})
 	}
 }
 
@@ -355,9 +444,13 @@ func TestAwaitControlPlanePrintsRecordsUntilTheAPIAnswers(t *testing.T) {
 				}
 				return
 			}
-			if rows != 2 || !strings.Contains(output.String(), "app.example.test  A     203.0.113.10") ||
-				!strings.Contains(output.String(), "app.example.test  AAAA  2001:db8::1") {
-				t.Fatalf("records = %s", output)
+			if rows != 2 {
+				t.Fatalf("records = %s, want one per address of %s", output, webHost)
+			}
+			for _, want := range []string{webHost + "  A     " + gatewayIP, webHost + "  AAAA  2001:db8::1"} {
+				if !strings.Contains(output.String(), want) {
+					t.Errorf("records %s lack %q", output, want)
+				}
 			}
 		})
 	}
@@ -372,8 +465,11 @@ func TestInterruptedWaitNamesTheCommandToRerun(t *testing.T) {
 	}))
 	defer api.Close()
 	command, _ := testCommand(t, ctx)
+	if err := command.Flags().Set("device", "true"); err != nil {
+		t.Fatal(err)
+	}
 	err := awaitControlPlane(command, connectTo(t, &fakeKubernetes{}), singleCluster(api.URL, false))
-	if err == nil || !strings.Contains(err.Error(), "run install ./us-ca-1 --kube-context "+testContext) {
+	if err == nil || !strings.Contains(err.Error(), "run install ./us-ca-1 --kube-context "+testContext+" --device") {
 		t.Fatalf("err = %v, want the command to rerun", err)
 	}
 }
@@ -393,6 +489,7 @@ func TestAwaitControlPlaneOutlastsGatewayProblems(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"list Gateways", "no Gateway on this cluster serves 127.0.0.1"} {
+		want = "it answers HTTP 503; " + want
 		if !strings.Contains(output.String(), want) {
 			t.Errorf("output %q lacks %q", output, want)
 		}

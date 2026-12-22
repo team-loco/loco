@@ -26,27 +26,33 @@ var errNoTokenSecret = errors.New(
 		"loco-worker.yaml to the Secret install writes, such as " + enroll.TokenSecret + ", without agent.joinToken.value",
 )
 
-// checkWorker stops an installation whose worker could not be registered, before anything changes. A cluster
-// that has yet to get its control plane has no API to ask, so only the region is checked.
+// checkWorker stops an installation whose worker could not be registered, before anything changes. A control
+// plane on this cluster that does not answer cannot be asked; Plan then runs once the installation repaired it.
 func checkWorker(cmd *cobra.Command, cluster *install.Cluster, directory install.Directory, name string) error {
 	if _, installsWorker := directory.Values[install.Worker]; !installsWorker {
 		return nil
 	}
-	if _, singleCluster := directory.Values[install.ControlPlane]; !singleCluster {
-		_, err := planWorker(cmd, cluster, directory, name)
+	api, err := apiURL(directory)
+	if err != nil {
 		return err
 	}
-	if _, err := apiURL(directory); err != nil {
+	_, singleCluster := directory.Values[install.ControlPlane]
+	if !singleCluster {
+		_, err = planWorker(cmd, cluster, directory, name)
 		return err
 	}
 	_, _, installed, err := cluster.Installed(install.ControlPlane)
-	if err != nil || installed {
+	if err != nil {
 		return err
 	}
-	if tokenSecret(directory).Name == "" {
+	if installed && readiness(cmd.Context(), readinessClient(), api) == "" {
+		_, err = planWorker(cmd, cluster, directory, name)
+		return err
+	}
+	if !installed && tokenSecret(directory).Name == "" {
 		return errNoTokenSecret
 	}
-	return enroll.CheckFirstRegion(target(directory, name))
+	return enroll.CheckRegionCode(target(directory, name))
 }
 
 // registerWorker registers the cluster as name and delivers its join token.
@@ -133,7 +139,7 @@ func signIn(cmd *cobra.Command, directory install.Directory) (*rpc.Clients, erro
 	}
 	web := text(directory.Values[install.ControlPlane], "api", "env", "WEB_URL")
 	err = login.Run(ctx, login.Options{
-		Command: commandLine(cmd),
+		Command: withoutDevice(cmd),
 		Version: cmd.Root().Version,
 		APIHost: api,
 		WebHost: strings.TrimRight(web, "/"),
@@ -181,8 +187,16 @@ func text(values map[string]any, path ...string) string {
 	return value
 }
 
-// commandLine is the running command without its sign-in mode, for errors that ask for a rerun.
+// commandLine is the running command, for errors that ask for a rerun.
 func commandLine(cmd *cobra.Command) string {
+	if cmd.Flags().Changed("device") {
+		return withoutDevice(cmd) + " --device"
+	}
+	return withoutDevice(cmd)
+}
+
+// withoutDevice is commandLine without --device, which sign-in errors add themselves.
+func withoutDevice(cmd *cobra.Command) string {
 	words := append([]string{cmd.CommandPath()}, cmd.Flags().Args()...)
 	cmd.Flags().Visit(func(flag *pflag.Flag) {
 		if flag.Name != "device" {

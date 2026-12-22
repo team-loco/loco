@@ -12,12 +12,18 @@ import (
 // localRegion is the development region, which the API creates on demand.
 const localRegion = "local-1"
 
-var regionCode = regexp.MustCompile(`^(([a-z0-9]+)-([a-z0-9]+))-([0-9]+)$`)
+var regionCode = regexp.MustCompile(`^(([a-z0-9]+)-([a-z0-9]+))-([1-9][0-9]*)$`)
 
-// CheckFirstRegion fails unless an API without any region would create the target's region for its first cluster.
-func CheckFirstRegion(target Target) error {
-	_, err := newRegion(target, nil)
-	return err
+// CheckRegionCode fails when the target's region is no code the API builds. Whether the API would build that
+// code next depends on the registered regions, which Plan reads.
+func CheckRegionCode(target Target) error {
+	if target.Region == localRegion || regionCode.MatchString(target.Region) {
+		return nil
+	}
+	return fmt.Errorf(
+		"region %q is not a country, a state or province and a number, such as us-ca-1; set %s to such a code",
+		target.Region, target.RegionSettings,
+	)
 }
 
 // newRegion returns the country and subdivision from which the API builds the target's region, or nil when
@@ -30,10 +36,7 @@ func newRegion(target Target, known []string) (*clusterv1.NewRegion, error) {
 	}
 	parts := regionCode.FindStringSubmatch(region)
 	if parts == nil {
-		return nil, fmt.Errorf(
-			"region %q is not a country, a state or province and a number, such as us-ca-1; set %s to such a code",
-			region, target.RegionSettings,
-		)
+		return nil, CheckRegionCode(target)
 	}
 	highest := 0
 	for _, code := range known {

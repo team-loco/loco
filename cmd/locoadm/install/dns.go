@@ -50,19 +50,18 @@ func awaitControlPlane(cmd *cobra.Command, cluster *install.Cluster, directory i
 	if err != nil {
 		return err
 	}
-	client := rpc.NewHTTPClient()
-	client.Timeout = readinessTimeout
+	client := readinessClient()
 	recordsShown := publishesDNS(directory)
 	var shown string
 	for {
-		problem := readiness(ctx, client, api+"/readyz")
+		problem := readiness(ctx, client, api)
 		if problem == "" {
 			return nil
 		}
 		if !recordsShown {
 			serving, gatewayErr := gatewayServing(ctx, cluster.Config(), parsed.Hostname())
 			if gatewayErr != nil {
-				problem = gatewayErr.Error()
+				problem += "; " + gatewayErr.Error()
 			} else {
 				fmt.Fprintln(out, "Create these DNS records:")
 				if err = printRecords(cmd, serving); err != nil {
@@ -111,9 +110,15 @@ func publishesDNS(directory install.Directory) bool {
 	return err == nil && enabled
 }
 
+func readinessClient() *http.Client {
+	client := rpc.NewHTTPClient()
+	client.Timeout = readinessTimeout
+	return client
+}
+
 // readiness asks the API's readiness URL and returns why it does not answer, or "" when it does.
-func readiness(ctx context.Context, client *http.Client, address string) string {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, http.NoBody)
+func readiness(ctx context.Context, client *http.Client, api string) string {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, api+"/readyz", http.NoBody)
 	if err != nil {
 		return err.Error()
 	}

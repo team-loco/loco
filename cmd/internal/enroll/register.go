@@ -97,46 +97,43 @@ func (r *Registration) Apply(ctx context.Context) (string, error) {
 	return created.GetClusterId(), r.worker.Deliver(ctx, created.GetClusterId(), created.GetJoinToken())
 }
 
-// match returns the registration of the physical cluster key under name, a pending one under name, or nil.
+// match returns the registration of the physical cluster key, a pending one under name, or nil.
 func match(clusters []*clusterv1.Cluster, name, key string) (*clusterv1.Cluster, error) {
-	var pending, elsewhere *clusterv1.Cluster
 	for _, cluster := range clusters {
-		removed := cluster.GetRemovedAt() != nil
-		if cluster.GetClusterKey() == key {
-			if removed {
-				return nil, fmt.Errorf(
-					"this Kubernetes cluster is registered as %s, which was removed; run locoadm cluster restore %s",
-					cluster.GetName(), cluster.GetId(),
-				)
-			}
-			if cluster.GetName() != name {
-				return nil, fmt.Errorf(
-					"this Kubernetes cluster is already registered as %s; pass --name %[1]s", cluster.GetName(),
-				)
-			}
-			return cluster, nil
-		}
-		if removed || cluster.GetName() != name {
+		switch {
+		case cluster.GetClusterKey() != key:
 			continue
+		case cluster.GetRemovedAt() != nil:
+			return nil, fmt.Errorf(
+				"this Kubernetes cluster is registered as %s, which was removed; run locoadm cluster restore %s "+
+					"and locoadm cluster resume %[2]s, then run the same command again",
+				cluster.GetName(), cluster.GetId(),
+			)
+		case cluster.GetName() != name:
+			return nil, fmt.Errorf(
+				"this Kubernetes cluster is already registered as %s; pass --name %[1]s", cluster.GetName(),
+			)
 		}
-		if cluster.GetClusterKey() != "" {
-			elsewhere = cluster
+		return cluster, nil
+	}
+	var pending *clusterv1.Cluster
+	for _, cluster := range clusters {
+		switch {
+		case cluster.GetName() != name || cluster.GetRemovedAt() != nil:
 			continue
-		}
-		if pending != nil {
+		case cluster.GetClusterKey() != "":
+			return nil, fmt.Errorf(
+				"%s is the name of cluster %s, which runs on a different Kubernetes cluster; pass another --name, "+
+					"or, if that cluster is gone, run locoadm cluster pause %[2]s and locoadm cluster remove %[2]s",
+				name, cluster.GetId(),
+			)
+		case pending != nil:
 			return nil, fmt.Errorf(
 				"clusters %s and %s are both named %s and wait to enroll; pause and remove one with "+
 					"locoadm cluster pause and locoadm cluster remove", pending.GetId(), cluster.GetId(), name,
 			)
 		}
 		pending = cluster
-	}
-	if elsewhere != nil {
-		return nil, fmt.Errorf(
-			"%s is the name of cluster %s, which runs on a different Kubernetes cluster; pass another --name, "+
-				"or, if that cluster is gone, run locoadm cluster pause %[2]s and locoadm cluster remove %[2]s",
-			name, elsewhere.GetId(),
-		)
 	}
 	return pending, nil
 }
