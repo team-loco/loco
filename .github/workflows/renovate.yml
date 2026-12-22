@@ -2,8 +2,8 @@ name: Renovate
 
 on:
   schedule:
-    # Monday 06:00 America/Los_Angeles
-    - cron: "0 13 * * 1"
+    # 13:00 UTC on days 1, 4, 7, ... 31 of each month
+    - cron: "0 13 */3 * *"
   workflow_dispatch:
     inputs:
       logLevel:

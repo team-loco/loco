@@ -35,7 +35,7 @@
   },
   lockFileMaintenance: {
     enabled: true,
-    description: "Moves the transitive versions in bun.lock and uv.lock, which no package file update reaches. The default schedule, before 4am on Monday, never matches renovate.yml's Monday 06:00 run",
+    description: "Moves the transitive versions in bun.lock and uv.lock, which no package file update reaches. The default schedule, before 4am on Monday, never matches renovate.yml's 13:00 UTC runs",
     schedule: ["at any time"],
   },
   packageRules: [
