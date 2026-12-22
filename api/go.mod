@@ -5,10 +5,10 @@ go 1.27.5
 require (
 	buf.build/go/protovalidate v1.4.1
 	charm.land/log/v2 v2.0.1
-	connectrpc.com/connect/v2 v2.0.2
+	connectrpc.com/connect/v2 v2.2.0
 	connectrpc.com/cors v0.1.0
 	connectrpc.com/grpcreflect/v2 v2.0.0
-	connectrpc.com/otelconnect v0.12.0
+	connectrpc.com/otelconnect v0.12.1
 	connectrpc.com/validate v0.9.0
 	github.com/aws/aws-sdk-go-v2 v1.47.8
 	github.com/aws/aws-sdk-go-v2/credentials v1.20.17
@@ -75,6 +75,7 @@ require (
 	github.com/charmbracelet/x/windows v0.2.2 // indirect
 	github.com/clipperhouse/displaywidth v0.11.0 // indirect
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
+	github.com/coder/websocket v1.8.15 // indirect
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
 	github.com/docker/cli v29.7.2+incompatible // indirect
 	github.com/docker/docker-credential-helpers v0.9.3 // indirect
