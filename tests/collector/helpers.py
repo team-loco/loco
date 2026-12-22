@@ -3,6 +3,7 @@ import os
 import select
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -66,8 +67,14 @@ def render_chart(chart, overrides):
             "-f",
             str(values),
         ]
-        output = subprocess.check_output(command, text=True)
-    return parse_documents(output)
+        result = subprocess.run(command, capture_output=True, text=True)
+    if result.returncode != 0:
+        # pytest reports stderr when a test fails.
+        sys.stderr.write(result.stderr)
+        raise subprocess.CalledProcessError(
+            result.returncode, command, result.stdout, result.stderr
+        )
+    return parse_documents(result.stdout)
 
 
 def quantity(value):
