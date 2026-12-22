@@ -21,6 +21,12 @@
       matchStrings: ["(?:^|\\n)version: (?<version>[^\\s]+)"],
       bumpType: "patch",
     },
+    {
+      name: "gateway CRD bundle version",
+      filePatterns: ["/^{{#each upgrades}}{{#if (equals depName 'gateway-helm')}}tools\\/platform-release\\/crds\\.yaml{{/if}}{{/each}}$/"],
+      matchStrings: ["(?:^|\\n)gateway: (?<version>[^\\s]+)"],
+      bumpType: "patch",
+    },
   ],
   constraints: {
     mise: "2026.11.5",
@@ -76,7 +82,7 @@
     {
       description: "The Gateway API CRDs a cluster runs come from the gateway-helm chart (mise run crds:apply), so the Go types move only with it. gateway-helm 1.10.x ships the v1.6 CRDs; raise allowedVersions in the gateway-helm update that ships a newer bundle",
       groupName: "gateway api",
-      matchDepNames: ["sigs.k8s.io/gateway-api", "gateway-helm"],
+      matchDepNames: ["sigs.k8s.io/gateway-api", "gateway-helm", "github.com/envoyproxy/gateway"],
     },
     {
       matchDatasources: ["go"],
