@@ -59,19 +59,16 @@ func awaitControlPlane(cmd *cobra.Command, cluster *install.Cluster, directory i
 		if problem == "" {
 			return nil
 		}
-		if !recordsShown && ctx.Err() == nil {
+		if !recordsShown {
 			serving, gatewayErr := gatewayServing(ctx, cluster.Config(), parsed.Hostname())
-			if gatewayErr != nil && ctx.Err() == nil {
-				return gatewayErr
-			}
-			if len(serving.addresses) > 0 {
+			if gatewayErr != nil {
+				problem = gatewayErr.Error()
+			} else {
 				fmt.Fprintln(out, "Create these DNS records:")
 				if err = printRecords(cmd, serving); err != nil {
 					return err
 				}
 				recordsShown = true
-			} else {
-				problem = "its gateway has no address yet"
 			}
 		}
 		if problem != shown && ctx.Err() == nil {
@@ -97,11 +94,8 @@ func showWorkerRecords(cmd *cobra.Command, cluster *install.Cluster, directory i
 	}
 	serving, err := gatewayServing(cmd.Context(), cluster.Config(), "*."+domains[0])
 	if err != nil {
-		return err
-	}
-	if len(serving.addresses) == 0 {
 		_, err = fmt.Fprintf(cmd.OutOrStdout(),
-			"The gateway of *.%s has no address yet; to print its DNS records, run %s\n", domains[0], commandLine(cmd))
+			"The DNS records for applications are not known yet: %v; to print them, run %s\n", err, commandLine(cmd))
 		return err
 	}
 	heading := "Create these DNS records for applications:"
@@ -140,7 +134,7 @@ func readiness(ctx context.Context, client *http.Client, address string) string 
 	return "it does not accept connections"
 }
 
-// gatewayServing finds the Gateway with a listener for hostname; it is empty when the cluster has none.
+// gatewayServing finds the Gateway with a listener for hostname and fails until it has an address.
 func gatewayServing(ctx context.Context, config *rest.Config, hostname string) (gateway, error) {
 	client, err := dynamic.NewForConfig(config)
 	if err != nil {
@@ -155,11 +149,15 @@ func gatewayServing(ctx context.Context, config *rest.Config, hostname string) (
 			hostnames: fields(item.Object, "hostname", "spec", "listeners"),
 			addresses: fields(item.Object, "value", "status", "addresses"),
 		}
-		if slices.Contains(found.hostnames, hostname) {
-			return found, nil
+		if !slices.Contains(found.hostnames, hostname) {
+			continue
 		}
+		if len(found.addresses) == 0 {
+			return gateway{}, fmt.Errorf("the Gateway of %s has no address", hostname)
+		}
+		return found, nil
 	}
-	return gateway{}, nil
+	return gateway{}, fmt.Errorf("no Gateway on this cluster serves %s", hostname)
 }
 
 // fields returns the distinct values of field in the objects listed at path.

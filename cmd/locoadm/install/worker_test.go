@@ -41,6 +41,8 @@ const (
 	freshToken  = "signed-in"
 	joinToken   = "loco_j_test"
 	testRegion  = "us-ca-1"
+	webHost     = "app.example.test"
+	gatewayIP   = "203.0.113.10"
 	appsHost    = "*.apps.example.test"
 )
 
@@ -131,6 +133,8 @@ func (f *fakeAPI) CreateCluster(
 type fakeKubernetes struct {
 	hostnames, addresses []string
 	writes               atomic.Int32
+	// listFailures is how many Gateway lists fail before one succeeds.
+	listFailures atomic.Int32
 }
 
 func (f *fakeKubernetes) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -147,6 +151,10 @@ func (f *fakeKubernetes) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			`{"kind":"Namespace","apiVersion":"v1","metadata":{"uid":"11111111-1111-4111-8111-111111111111"}}`,
 		)
 	case "/apis/gateway.networking.k8s.io/v1/gateways":
+		if f.listFailures.Add(-1) >= 0 {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 		listeners, addresses := []any{}, []any{}
 		for _, hostname := range f.hostnames {
 			listeners = append(listeners, map[string]any{"hostname": hostname})
@@ -304,8 +312,8 @@ func TestAwaitControlPlanePrintsRecordsUntilTheAPIAnswers(t *testing.T) {
 			}))
 			defer api.Close()
 			cluster := connectTo(t, &fakeKubernetes{
-				hostnames: []string{"127.0.0.1", "app.example.test", "app.example.test"},
-				addresses: []string{"203.0.113.10", "2001:db8::1"},
+				hostnames: []string{"127.0.0.1", webHost, webHost},
+				addresses: []string{gatewayIP, "2001:db8::1"},
 			})
 			command, output := testCommand(t, t.Context())
 			if err := awaitControlPlane(command, cluster, singleCluster(api.URL, publishDNS)); err != nil {
@@ -341,6 +349,27 @@ func TestInterruptedWaitNamesTheCommandToRerun(t *testing.T) {
 	}
 }
 
+func TestAwaitControlPlaneOutlastsGatewayProblems(t *testing.T) {
+	var asked atomic.Int32
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if asked.Add(1) < 3 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}))
+	defer api.Close()
+	kubernetes := &fakeKubernetes{hostnames: []string{webHost}, addresses: []string{gatewayIP}}
+	kubernetes.listFailures.Store(1)
+	command, output := testCommand(t, t.Context())
+	if err := awaitControlPlane(command, connectTo(t, kubernetes), singleCluster(api.URL, false)); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"list Gateways", "no Gateway on this cluster serves 127.0.0.1"} {
+		if !strings.Contains(output.String(), want) {
+			t.Errorf("output %q lacks %q", output, want)
+		}
+	}
+}
+
 func TestWorkerRecords(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
@@ -349,8 +378,8 @@ func TestWorkerRecords(t *testing.T) {
 		want      string
 	}{
 		{"load balancer hostname", []string{"lb.example.net"}, workerDirectory("", ""), appsHost + "  CNAME  lb.example.net"},
-		{"no address yet", nil, workerDirectory("", ""), "no address yet"},
-		{"published by Loco", []string{"203.0.113.10"}, singleCluster("", true), ""},
+		{"no address yet", nil, workerDirectory("", ""), "the Gateway of " + appsHost + " has no address"},
+		{"published by Loco", []string{gatewayIP}, singleCluster("", true), ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cluster := connectTo(t, &fakeKubernetes{hostnames: []string{appsHost}, addresses: tc.addresses})
