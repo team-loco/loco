@@ -22,10 +22,11 @@ func TestTruncateMessageStartsOnARuneBoundary(t *testing.T) {
 	}
 }
 
-func TestFailureMessageNamesTheTerminationReason(t *testing.T) {
+func TestFailureMessageSaysWhenAStepRanOutOfMemory(t *testing.T) {
 	for reason, want := range map[string]string{
-		"OOMKilled": "fetch step failed with exit code 137 (OOMKilled): source extracted",
-		"Error":     "fetch step failed with exit code 137: source extracted",
+		"OOMKilled":  "fetch step ran out of memory: source extracted",
+		"StartError": "fetch step failed with exit code 137: source extracted",
+		"Error":      "fetch step failed with exit code 137: source extracted",
 	} {
 		pod := &corev1.Pod{Status: corev1.PodStatus{InitContainerStatuses: []corev1.ContainerStatus{{
 			Name: buildContainerFetch,

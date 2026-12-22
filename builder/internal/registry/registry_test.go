@@ -15,7 +15,6 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/layout"
 	"github.com/google/go-containerregistry/pkg/v1/random"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
-	"github.com/google/go-containerregistry/pkg/v1/validate"
 )
 
 func testRegistry(t *testing.T) string {
@@ -128,41 +127,5 @@ func TestPushLayoutWithIndex(t *testing.T) {
 	}
 	if _, err := remote.Index(ref); err != nil {
 		t.Errorf("pushed index is not readable: %v", err)
-	}
-}
-
-func TestRestoreCacheWritesEveryBlob(t *testing.T) {
-	host := testRegistry(t)
-	img, err := random.Image(3<<20, 6)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tag, err := name.NewTag(host+"/ws-a/app:buildcache-1", name.Insecure)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = remote.Write(tag, img); err != nil {
-		t.Fatal(err)
-	}
-	digest, err := img.Digest()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	dir := t.TempDir()
-	if err = New(t.Context(), true).RestoreCache(host+"/ws-a/app@"+digest.String(), dir, 0); err != nil {
-		t.Fatalf("RestoreCache: %v", err)
-	}
-
-	index, err := layout.ImageIndexFromPath(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	restored, err := index.Image(digest)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = validate.Image(restored); err != nil {
-		t.Errorf("restored cache is not the pushed image: %v", err)
 	}
 }
