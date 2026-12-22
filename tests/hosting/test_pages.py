@@ -18,9 +18,7 @@ SITE = ROOT / "docs/site"
 
 
 def git(*args):
-    return subprocess.run(
-        ["git", *args], cwd=ROOT, check=True, capture_output=True, text=True
-    ).stdout
+    return subprocess.check_output(["git", *args], cwd=ROOT, text=True)
 
 
 CURRENT, PREVIOUS = git("tag", "--list", "v*", "--sort=-v:refname").split()[:2]
