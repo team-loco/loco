@@ -3,9 +3,9 @@ module github.com/team-loco/loco/tools/terminal-evidence
 go 1.27.5
 
 require (
+	charm.land/cvt v1.0.1
 	github.com/charmbracelet/ultraviolet v0.0.0-20261125122737-8ed499892fb4
-	github.com/charmbracelet/x/ansi v0.11.10
-	github.com/charmbracelet/x/vt v0.1.0
+	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/creack/pty v1.1.25-0.20260601142114-9246436fffe8
 	golang.org/x/image v0.48.0
 	golang.org/x/sys v0.50.0

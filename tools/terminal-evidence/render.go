@@ -12,9 +12,9 @@ import (
 	"os"
 	"runtime"
 
+	"charm.land/cvt"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/charmbracelet/x/vt"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/gofont/gomono"
 	"golang.org/x/image/font/gofont/gomonobold"
@@ -40,7 +40,7 @@ const (
 	padding    = 24
 )
 
-func savePNG(path string, screen *vt.Emulator, theme terminalTheme) (resultErr error) {
+func savePNG(path string, screen *cvt.Emulator, theme terminalTheme) (resultErr error) {
 	img, err := render(screen, theme)
 	if err != nil {
 		return err
@@ -115,7 +115,7 @@ func fontFace(data []byte, index int) (font.Face, error) {
 	return opentype.NewFace(f, &opentype.FaceOptions{Size: fontSize, DPI: 72, Hinting: font.HintingNone})
 }
 
-func render(screen *vt.Emulator, theme terminalTheme) (*image.RGBA, error) {
+func render(screen *cvt.Emulator, theme terminalTheme) (*image.RGBA, error) {
 	fs, err := loadFaces()
 	if err != nil {
 		return nil, fmt.Errorf("load terminal fonts: %w", err)

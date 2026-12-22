@@ -13,12 +13,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/charmbracelet/x/vt"
+	"charm.land/cvt"
 	"github.com/creack/pty"
 	"golang.org/x/sys/unix"
 )
 
-func capture(ctx context.Context, opts captureOptions, theme terminalTheme) (screen *vt.Emulator, resultErr error) {
+func capture(ctx context.Context, opts captureOptions, theme terminalTheme) (screen *cvt.Emulator, resultErr error) {
 	ctx, cancel := context.WithTimeout(ctx, opts.timeout)
 	defer cancel()
 
@@ -28,7 +28,7 @@ func capture(ctx context.Context, opts captureOptions, theme terminalTheme) (scr
 	}
 	defer func() { resultErr = errors.Join(resultErr, os.RemoveAll(scratch)) }()
 
-	em := vt.NewEmulator(opts.cols, opts.rows)
+	em := cvt.NewEmulator(opts.cols, opts.rows)
 	em.SetDefaultForegroundColor(theme.foreground)
 	em.SetDefaultBackgroundColor(theme.background)
 	em.SetForegroundColor(theme.foreground)
@@ -110,7 +110,7 @@ func capture(ctx context.Context, opts captureOptions, theme terminalTheme) (scr
 }
 
 // Keep reading even if the child stops accepting replies, so terminal parsing cannot block.
-func forwardReplies(fd int, em *vt.Emulator) error {
+func forwardReplies(fd int, em *cvt.Emulator) error {
 	buf := make([]byte, 4096)
 	var writeErr error
 	for {
