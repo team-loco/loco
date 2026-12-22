@@ -487,7 +487,7 @@ builds:
   # @schema additionalProperties: false
   buildkitImage:
     repository: moby/buildkit
-    tag: v0.34.2-rootless@sha256:c8252268760e1baba80780d63d738ef9f260fb7c7c0973c78494cb9ddd99eda1
+    tag: v0.35.2-rootless@sha256:0d706fe3ed5604c894881c3c2b15a15f786f90520c3e40d3954b93c03db52585
     pullPolicy: IfNotPresent
   # The Railpack frontend image also carries the railpack CLI: the prepare step runs it, and
   # BuildKit loads the same digest as the frontend, so one pin moves both.
