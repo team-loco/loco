@@ -1,21 +1,168 @@
 package install
 
 import (
-	"errors"
+	"fmt"
+	"strings"
 
+	"connectrpc.com/connect/v2"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
+	"github.com/team-loco/loco/cmd/internal/auth"
+	"github.com/team-loco/loco/cmd/internal/enroll"
+	"github.com/team-loco/loco/cmd/internal/host"
 	"github.com/team-loco/loco/cmd/internal/install"
+	"github.com/team-loco/loco/cmd/internal/keychain"
+	"github.com/team-loco/loco/cmd/internal/login"
+	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
+	"github.com/team-loco/loco/internal/rpc"
 )
 
-var errWorkerUnsupported = errors.New("installing a worker is not implemented")
-
-// awaitControlPlane returns once the control plane on this cluster answers at its public address.
-func awaitControlPlane(_ *cobra.Command, _ *install.Cluster, _ install.Directory) error {
-	return errWorkerUnsupported
+// checkWorker stops an installation whose worker could not be registered, before anything changes. A cluster
+// that has yet to get its control plane has no API to ask, so only the region is checked.
+func checkWorker(cmd *cobra.Command, cluster *install.Cluster, directory install.Directory, name string) error {
+	if _, installsWorker := directory.Values[install.Worker]; !installsWorker {
+		return nil
+	}
+	if _, singleCluster := directory.Values[install.ControlPlane]; !singleCluster {
+		_, err := planWorker(cmd, cluster, directory, name)
+		return err
+	}
+	if _, err := apiURL(directory); err != nil {
+		return err
+	}
+	_, _, installed, err := cluster.Installed(install.ControlPlane)
+	if err != nil || installed {
+		return err
+	}
+	return enroll.CheckFirstRegion(target(directory, name))
 }
 
 // registerWorker registers the cluster as name and delivers its join token.
-func registerWorker(_ *cobra.Command, _ *install.Cluster, _ install.Directory, _ string) error {
-	return errWorkerUnsupported
+func registerWorker(cmd *cobra.Command, cluster *install.Cluster, directory install.Directory, name string) error {
+	plan, err := planWorker(cmd, cluster, directory, name)
+	if err != nil {
+		return err
+	}
+	id, err := plan.Apply(cmd.Context())
+	if err != nil {
+		return err
+	}
+	state := "delivered its join token"
+	if plan.Enrolled {
+		state = "already enrolled"
+	}
+	_, err = fmt.Fprintf(cmd.OutOrStdout(), "Worker %s is registered as %s: %s\n", name, id, state)
+	return err
+}
+
+func planWorker(
+	cmd *cobra.Command,
+	cluster *install.Cluster,
+	directory install.Directory,
+	name string,
+) (*enroll.Registration, error) {
+	clients, err := signIn(cmd, directory)
+	if err != nil {
+		return nil, err
+	}
+	kubeContext, err := cmd.Flags().GetString("kube-context")
+	if err != nil {
+		return nil, err
+	}
+	worker, err := enroll.NewWorker(cluster.Config(), kubeContext, enroll.Namespace, enroll.TokenSecret)
+	if err != nil {
+		return nil, err
+	}
+	return enroll.Plan(cmd.Context(), clients, worker, target(directory, name))
+}
+
+// signIn returns clients for the stored session, or signs in as locoadm login does when the API accepts none.
+func signIn(cmd *cobra.Command, directory install.Directory) (*rpc.Clients, error) {
+	ctx := cmd.Context()
+	api, err := apiURL(directory)
+	if err != nil {
+		return nil, err
+	}
+	store, err := keychain.ForCurrentUser()
+	if err != nil {
+		return nil, err
+	}
+	if token, tokenErr := auth.FreshToken(ctx, api, store); tokenErr == nil {
+		clients := rpc.ForHost(api, token.Token)
+		_, err = clients.User.WhoAmI(ctx, &userv1.WhoAmIRequest{})
+		if err == nil {
+			return clients, nil
+		}
+		if connect.CodeOf(err) != connect.CodeUnauthenticated {
+			return nil, fmt.Errorf("check the session at %s: %w", api, err)
+		}
+		if err = store.Delete(); err != nil {
+			return nil, fmt.Errorf("delete the session %s refused: %w", api, err)
+		}
+	}
+	device, err := cmd.Flags().GetBool("device")
+	if err != nil {
+		return nil, err
+	}
+	web := text(directory.Values[install.ControlPlane], "api", "env", "WEB_URL")
+	err = login.Run(ctx, login.Options{
+		Command: commandLine(cmd),
+		Version: cmd.Root().Version,
+		APIHost: api,
+		WebHost: strings.TrimRight(web, "/"),
+		// A worker's values hold no dashboard URL; the API names its own in a device sign-in.
+		Device: device || web == "",
+		Store:  store,
+	})
+	if err != nil {
+		return nil, err
+	}
+	token, err := auth.FreshToken(ctx, api, store)
+	if err != nil {
+		return nil, err
+	}
+	return rpc.ForHost(api, token.Token), nil
+}
+
+func apiURL(directory install.Directory) (string, error) {
+	api := text(directory.Values[install.Worker], "env", "CONTROL_PLANE_URL")
+	if _, err := host.ParseURL("env.CONTROL_PLANE_URL in loco-worker.yaml", api); err != nil {
+		return "", err
+	}
+	return strings.TrimRight(api, "/"), nil
+}
+
+func target(directory install.Directory, name string) enroll.Target {
+	region := text(directory.Values[install.Worker], "global", "region")
+	settings := []string{"global.region in loco-worker.yaml"}
+	controlPlane := directory.Values[install.ControlPlane]
+	if text(controlPlane, "platformTelemetry", "region") != "" {
+		settings = append(settings, "platformTelemetry.region in loco-control-plane.yaml")
+	}
+	if text(controlPlane, "defaultRegion") != "" {
+		settings = append(settings, "defaultRegion in loco-control-plane.yaml")
+	}
+	return enroll.Target{Name: name, Region: region, RegionSettings: strings.Join(settings, " and ")}
+}
+
+// text is the string at path in values, or "" when values hold none there.
+func text(values map[string]any, path ...string) string {
+	value, found, err := unstructured.NestedString(values, path...)
+	if err != nil || !found {
+		return ""
+	}
+	return value
+}
+
+// commandLine is the running command without its sign-in mode, for errors that ask for a rerun.
+func commandLine(cmd *cobra.Command) string {
+	words := append([]string{cmd.CommandPath()}, cmd.Flags().Args()...)
+	cmd.Flags().Visit(func(flag *pflag.Flag) {
+		if flag.Name != "device" {
+			words = append(words, "--"+flag.Name, flag.Value.String())
+		}
+	})
+	return strings.Join(words, " ")
 }
