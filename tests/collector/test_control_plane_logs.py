@@ -222,8 +222,6 @@ def test_control_plane_config_is_valid_and_uses_the_selected_exporter(
             "--config=/conf/collector.yaml",
         ],
         check=True,
-        capture_output=True,
-        text=True,
     )
 
 

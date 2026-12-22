@@ -66,12 +66,8 @@ def render_chart(chart, overrides):
             "-f",
             str(values),
         ]
-        result = subprocess.run(command, capture_output=True, text=True)
-    if result.returncode != 0:
-        raise subprocess.CalledProcessError(
-            result.returncode, command, result.stdout, result.stderr
-        )
-    return parse_documents(result.stdout)
+        output = subprocess.check_output(command, text=True)
+    return parse_documents(output)
 
 
 def quantity(value):
@@ -103,10 +99,9 @@ class Collector(NamedTuple):
     directory: Path
 
 
-def docker(*args):
-    return subprocess.check_output(
-        ["docker", *args], text=True, stderr=subprocess.STDOUT
-    ).strip()
+def docker(*args, **options):
+    # stderr passes through: pytest reports it when a test fails.
+    return subprocess.check_output(["docker", *args], text=True, **options).strip()
 
 
 @contextmanager
@@ -143,7 +138,10 @@ def wait_for(collector, check):
     """Return check()'s first truthy result, failing with the collector's logs at the deadline."""
     deadline = time.monotonic() + TIMEOUT_SECONDS
     while not (result := check()):
-        assert time.monotonic() < deadline, docker("logs", collector.name)
+        # A collector logs to stderr, so its logs need both streams.
+        assert time.monotonic() < deadline, docker(
+            "logs", collector.name, stderr=subprocess.STDOUT
+        )
         time.sleep(POLL_SECONDS)
     return result
 

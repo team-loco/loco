@@ -73,7 +73,6 @@ def fake_kubelet(directory):
             str(directory / "kubelet.crt"),
         ],
         check=True,
-        capture_output=True,
     )
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(directory / "kubelet.crt", directory / "kubelet.key")
