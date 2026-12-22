@@ -84,6 +84,13 @@ jobs:
           dockerhub-username: ${{ vars.DOCKERHUB_USERNAME }}
           dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+      # The agent's race build is the binary TestSyncAdmitsReportsWhileBuildCommandsFillTheResponseWindow
+      # starts; the test finds its packages compiled.
+      - name: Build tests
+        run: |
+          go -C agent test -race -c -o /dev/null .
+          go -C api test -cover -c -o /dev/null ./...
+
       - name: Start Postgres
         run: |
           export PGBOUNCER_IMAGE=$(yq '.postgres.pooler.image' charts/loco-control-plane/values.yaml)
