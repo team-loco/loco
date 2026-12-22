@@ -33,7 +33,7 @@
     },
   ],
   constraints: {
-    mise: "2026.11.5",
+    mise: "2026.12.14",
   },
   pep723: {
     managerFilePatterns: ["/^\\.agents/skills/.+\\.py$/", "/^tests/ui/evidence\\.py$/"],
