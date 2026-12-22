@@ -82,6 +82,16 @@ func Init(options InitOptions) error {
 		options.Admin,
 		"registry.example.com",
 		cmp.Or(options.Registry, "registry.example.com"),
+		"example-operator-password",
+		randomHex(),
+		"example-migrator-password",
+		randomHex(),
+		"example-ingest-password",
+		randomHex(),
+		"example-reader-password",
+		randomHex(),
+		"example-token",
+		randomHex(),
 	)
 	if err := copyExample(options, repository, pin, replacements); err != nil {
 		return err
@@ -111,16 +121,6 @@ func Init(options InitOptions) error {
 			return writeErr
 		}
 	}
-	generated, generateErr := credentials()
-	if generateErr != nil {
-		return generateErr
-	}
-	for name, data := range generated {
-		path := filepath.Join(options.Output, "clusters", "control-plane", "config", name)
-		if writeErr := os.WriteFile(path, data, 0600); writeErr != nil {
-			return writeErr
-		}
-	}
 	if options.Postgres {
 		if err := bundledPostgres(options.Output); err != nil {
 			return err
@@ -135,6 +135,13 @@ func Init(options InitOptions) error {
 		return singleCluster(options)
 	}
 	return nil
+}
+
+// randomHex returns 32 random bytes as 64 hex characters.
+func randomHex() string {
+	data := make([]byte, 32)
+	_, _ = rand.Read(data)
+	return hex.EncodeToString(data)
 }
 
 const fieldName = "name"
