@@ -22,8 +22,8 @@ export function stagingProxy(config: ProxyConfig) {
 			decompress: false,
 			signal: request.signal,
 		});
-		const responseHeaders = new Headers(response.headers);
-		responseHeaders.delete("set-cookie");
-		return new Response(response.body, { status: response.status, headers: responseHeaders });
+		const proxied = new Response(response.body, response);
+		proxied.headers.delete("set-cookie");
+		return proxied;
 	};
 }
