@@ -52,7 +52,7 @@ func HandleError(w io.Writer, styles fang.Styles, err error) {
 }
 
 // plainFirstWord matches an error whose first word fang can title-case: not a path, file name or identifier.
-var plainFirstWord = regexp.MustCompile(`^[a-z']+:?(\s|$)`)
+var plainFirstWord = regexp.MustCompile(`^[a-z']+[:,]?(\s|$)`)
 
 func displayError(err error) error {
 	connectErr, ok := errors.AsType[*connect.Error](err)

@@ -41,13 +41,14 @@ func TestErrorsCapitalizeOnlyAPlainFirstWord(t *testing.T) {
 	for message, want := range map[string]string{
 		"open the file":                "Open the file.",
 		"error: no such file":          "Error: no such file.",
+		"output, domain are required":  "Output, domain are required.",
 		"/private/tmp/x is not a file": "/private/tmp/x is not a file.",
 		"loco.yaml has no services":    "loco.yaml has no services.",
 		"DATABASE_URL is empty":        "DATABASE_URL is empty.",
 	} {
 		var output bytes.Buffer
 		command := &cobra.Command{RunE: func(*cobra.Command, []string) error { return errors.New(message) }}
-		command.SetArgs(nil)
+		command.SetArgs([]string{})
 		command.SetErr(&output)
 		if err := fang.Execute(t.Context(), command, fang.WithErrorHandler(HandleError)); err == nil {
 			t.Fatal("the command did not fail")
