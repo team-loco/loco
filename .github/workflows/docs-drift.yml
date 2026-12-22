@@ -118,5 +118,6 @@ jobs:
             The check is advisory: a finding never fails the pull request. Do not post code
             review findings, style notes or speculative additions.
           claude_args: |
+            --permission-mode default
             --allowedTools "Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh pr edit:*)"
             --max-turns 80
