@@ -118,12 +118,13 @@ export function regionGroups(clusters: readonly Cluster[]): RegionGroup[] {
 	return groups.toSorted((a, b) => worst(a) - worst(b) || a.region.localeCompare(b.region));
 }
 
-const SEMVER = /^v?(\d+)\.(\d+)\.(\d+)$/;
+const SEMVER = /^v?(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/;
 
-function semver(version: string): [number, number, number] | undefined {
+/** The parts of X.Y.Z or X.Y.Z-rc.N in order of weight; a release sorts after its candidates. */
+function semver(version: string): number[] | undefined {
 	const match = SEMVER.exec(version);
 	if (match === null) return undefined;
-	return [Number(match[1]), Number(match[2]), Number(match[3])];
+	return [Number(match[1]), Number(match[2]), Number(match[3]), match[4] === undefined ? Infinity : Number(match[4])];
 }
 
 /** Whether the agent runs an older release than the API; false when either is not a release version. */

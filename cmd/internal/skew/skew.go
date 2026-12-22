@@ -2,6 +2,7 @@
 package skew
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -15,6 +16,10 @@ const (
 	Unsupported Skew = "unsupported"
 	Ahead       Skew = "ahead"
 	Unknown     Skew = "unknown"
+)
+
+var releasePattern = regexp.MustCompile(
+	`^v(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})(-rc\.(0|[1-9]\d{0,8}))?$`,
 )
 
 // Between compares an agent with its API: an agent supports its API's minor version and the one before.
@@ -40,10 +45,9 @@ func canonical(version string) string {
 	return "v" + strings.TrimPrefix(version, "v")
 }
 
-// released reports whether version is a plain vX.Y.Z.
+// released reports whether version is vX.Y.Z or its release candidate vX.Y.Z-rc.N.
 func released(version string) bool {
-	return semver.IsValid(version) && semver.Prerelease(version) == "" && semver.Build(version) == "" &&
-		semver.Canonical(version) == version
+	return releasePattern.MatchString(version)
 }
 
 func minor(version string) int {

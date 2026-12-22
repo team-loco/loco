@@ -241,8 +241,10 @@ func requireReleaseReported(ctx context.Context, worker string) error {
 			return fmt.Errorf("%w: API reports %q, installed %q", errReleaseNotReported, status.APIVersion, release)
 		}
 		for _, cluster := range status.Clusters {
-			if cluster.Cluster.Name == worker && cluster.Cluster.AgentVersion == string(release) &&
-				cluster.VersionSkew == "supported" {
+			if cluster.Cluster.Name != worker {
+				continue
+			}
+			if cluster.Cluster.AgentVersion == string(release) && cluster.VersionSkew == "supported" {
 				return nil
 			}
 		}
