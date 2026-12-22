@@ -146,7 +146,7 @@ start_control_plane() {
 }
 
 # The ingest proxy exports its own metrics every second to itself, under the system tenant.
-proxy_system_token=obs-stack-system-token
+proxy_system_token=$(openssl rand -hex 32)
 proxy_own_metrics=(SYSTEM_INGEST_TOKEN="$proxy_system_token"
 	OTEL_EXPORTER_OTLP_METRICS_ENDPOINT="http://127.0.0.1:$ingest_http_port/v1/metrics"
 	OTEL_EXPORTER_OTLP_METRICS_HEADERS="Authorization=Bearer%20$proxy_system_token" OTEL_METRIC_EXPORT_INTERVAL=1000)

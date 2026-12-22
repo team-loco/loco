@@ -58,7 +58,7 @@ func (p *Platform) StopAPIReplica() {
 }
 
 // SystemIngestToken authenticates the API's and proxy's own telemetry to the proxy.
-const SystemIngestToken = "e2e-system-ingest-token" //nolint:gosec // a fixed test credential
+const SystemIngestToken = "e2e-system-ingest-token-0123456789" //nolint:gosec // a fixed test credential
 
 func (p *Platform) startAPI(ctx context.Context, name string, port int) error {
 	dev, err := readEnvFile(filepath.Join(p.root, "dev", "api.env"))

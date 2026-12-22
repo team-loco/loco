@@ -117,7 +117,7 @@ func Load() *Config {
 		),
 		IngestRetryAfter: ttlEnv("INGEST_RETRY_AFTER", defaultIngestRetryAfter),
 
-		SystemIngestToken:   envconfig.String("SYSTEM_INGEST_TOKEN", ""),
+		SystemIngestToken:   systemIngestTokenEnv(),
 		SystemRetentionDays: envconfig.PositiveInt32("SYSTEM_RETENTION_DAYS", defaultSystemRetentionDays),
 	}
 	if err := cfg.MigrationLock().Validate(); err != nil {

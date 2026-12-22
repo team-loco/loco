@@ -37,3 +37,14 @@ func ttlEnv(name string, fallback time.Duration) time.Duration {
 	}
 	return ttl
 }
+
+const minSystemIngestTokenLength = 32
+
+// systemIngestTokenEnv returns SYSTEM_INGEST_TOKEN, or "" when it is unset, which admits no system sender.
+func systemIngestTokenEnv() string {
+	token := envconfig.String("SYSTEM_INGEST_TOKEN", "")
+	if token != "" && len(token) < minSystemIngestTokenLength {
+		panic(fmt.Sprintf("SYSTEM_INGEST_TOKEN must be at least %d characters", minSystemIngestTokenLength))
+	}
+	return token
+}
