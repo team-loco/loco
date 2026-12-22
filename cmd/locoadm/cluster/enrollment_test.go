@@ -94,7 +94,7 @@ func TestContextEnrollmentChecksNamespaceAndExpiry(t *testing.T) {
 		missing, expired bool
 		message          string
 	}{
-		{name: "missing namespace", missing: true, message: "bootstrap Flux first"},
+		{name: "missing namespace", missing: true, message: "run locoadm install, or bootstrap Flux"},
 		{name: "expired", expired: true, message: "cluster join-token " + testClusterID + " --kube-context worker"},
 		{name: "server echoes credentials", message: "Kubernetes HTTP 403"},
 	} {
