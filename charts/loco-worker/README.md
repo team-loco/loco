@@ -8,7 +8,7 @@ The agent answers its readiness probe on port `agent.probePort` (8081): `/readyz
 
 ## Resources
 
-The Go runtime sets `GOMAXPROCS` from the container CPU limit, rounding a limit below 2 up to 2. The agent, both controllers, the builder's fetch and push steps and the OpenTelemetry collectors have a CPU limit of at least 2; Envoy, Envoy Gateway and the metrics server have none. The agent, the controllers and the builder set no Go memory limit. Envoy Gateway gets `GOMEMLIMIT` equal to its memory limit, the collector chart sets 80% of each collector's, and the metrics server has none. Each build's BuildKit step requests 1 CPU and 1Gi and may use 4 CPUs and 4Gi.
+The Go runtime sets `GOMAXPROCS` from the container CPU limit, rounding a limit below 2 up to 2. The agent, both controllers, the builder's fetch and push steps and the OpenTelemetry collectors have a CPU limit of at least 2; Envoy, Envoy Gateway and the metrics server have none. The agent, the controllers and the builder set no Go memory limit. Envoy Gateway gets `GOMEMLIMIT` equal to its memory limit, the collector chart sets 80% of each collector's, and the metrics server has none. Each build's BuildKit step requests 1 CPU and 1Gi and may use 4 CPUs and 4Gi. Its fetch step may use 1Gi of memory, because source and cache files that wait for a slow disk count toward the limit.
 
 ## Application rollouts
 

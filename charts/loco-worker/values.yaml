@@ -524,7 +524,8 @@ builds:
         memory: 64Mi
       limits:
         cpu: "2"
-        memory: 256Mi
+        # File data that waits for the disk counts toward this limit.
+        memory: 1Gi
     # @schema skipProperties
     prepare:
       requests:

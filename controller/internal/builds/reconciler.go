@@ -41,6 +41,7 @@ const (
 	maxBuildMessageLength  = 1024
 	buildCacheLagRequeue   = time.Second
 	jobReasonDeadline      = "DeadlineExceeded"
+	reasonOOMKilled        = "OOMKilled"
 	buildMessageWaiting    = "waiting for the build pod to start"
 	buildMessageRunning    = "building"
 	buildMessageSucceeded  = "build succeeded"
@@ -192,6 +193,7 @@ func (r *Reconciler) observeJob(
 			return ctrl.Result{}, err
 		}
 		observeBuildStage(build, pod)
+		logFailure(ctx, build, pod)
 		message := r.failureMessage(cond, pod)
 		finishBuild(build, locov1alpha1.BuildPhaseFailed, message)
 		return ctrl.Result{}, nil
@@ -383,6 +385,20 @@ func waitingContainerMessage(status corev1.ContainerStatus) string {
 	return message
 }
 
+// logFailure records the Kubernetes reasons that the build's message leaves out.
+func logFailure(ctx context.Context, build *locov1alpha1.Build, pod *corev1.Pod) {
+	if pod == nil {
+		return
+	}
+	attrs := []any{"namespace", build.Namespace, "name", build.Name, "podReason", pod.Status.Reason}
+	for _, status := range allContainerStatuses(pod) {
+		if ended := status.State.Terminated; ended != nil && ended.ExitCode != 0 {
+			attrs = append(attrs, slog.Group(status.Name, "reason", ended.Reason, "exitCode", ended.ExitCode))
+		}
+	}
+	slog.WarnContext(ctx, "build pod failed", attrs...)
+}
+
 func (r *Reconciler) failureMessage(cond *batchv1.JobCondition, pod *corev1.Pod) string {
 	if cond.Reason == jobReasonDeadline {
 		message := fmt.Sprintf("build did not finish within %s", r.Config.Timeout.Duration)
@@ -403,6 +419,9 @@ func (r *Reconciler) failureMessage(cond *batchv1.JobCondition, pod *corev1.Pod)
 				continue
 			}
 			message := fmt.Sprintf("%s step failed with exit code %d", status.Name, terminated.ExitCode)
+			if terminated.Reason == reasonOOMKilled {
+				message = status.Name + " step ran out of memory"
+			}
 			if terminated.Message != "" {
 				message += ": " + terminated.Message
 			}
