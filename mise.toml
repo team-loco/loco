@@ -178,7 +178,7 @@ description = "Check that each CDN script in the API docs carries the integrity 
 run = "go run ./tools/scriptsri api/docs.html"
 
 [tasks."fix:sri"]
-description = "Rewrite the integrity hashes of the CDN scripts in the API docs, after Renovate moves a script version"
+description = "Rewrite the integrity hashes of the CDN scripts in the API docs"
 run = "go run ./tools/scriptsri -write api/docs.html"
 
 [tasks."lint:actions"]
