@@ -73,8 +73,9 @@ runs:
         if enabled is not None:
             tools = {name: tools[name] for name in enabled.split(",") if name}
         print("helm=" + str("helm" in tools).lower())
-        digest = hashlib.sha256(open("mise.lock", "rb").read())
-        digest.update(json.dumps([tools, config["settings"]], sort_keys=True).encode())
+        lock = tomllib.load(open("mise.lock", "rb"))["tools"]
+        locked = {name: lock[name] for name in tools}
+        digest = hashlib.sha256(json.dumps([tools, locked, config["settings"]], sort_keys=True).encode())
         version = re.search(r"version: (\d+\.\d+\.\d+)\n", open(".github/actions/setup-tools/action.yml").read()).group(1)
         digest.update(version.encode())
         print("dir=" + os.path.expanduser("~/.local/share/mise"))
@@ -170,6 +171,7 @@ runs:
         } >> "$GITHUB_OUTPUT"
 
     - if: inputs.go-cache != '' && github.ref == 'refs/heads/main'
+      id: go-build-save
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.go-build.outputs.paths }}
@@ -184,6 +186,17 @@ runs:
         key: ${{ steps.go-build.outputs.prefix }}${{ hashFiles('**/go.sum') }}
         restore-keys: |
           ${{ steps.go-build.outputs.prefix }}
+
+    # Go deletes entries with an mtime over five days old; a job that saves the cache lets it drop them.
+    - if: inputs.go-cache != '' && (github.ref != 'refs/heads/main' || steps.go-build-save.outputs.cache-hit == 'true')
+      shell: bash
+      env:
+        CACHE_PATHS: ${{ steps.go-build.outputs.paths }}
+      run: |
+        while read -r path; do
+          mkdir -p "$path"
+          find "$path" -type f -exec touch {} +
+        done <<< "$CACHE_PATHS"
 
     # The cache holds the amd64 image of each pinned index, with the index and its attestation
     # manifests. Saving pulls them through a Zot syncing on demand from the public registry;
