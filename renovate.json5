@@ -84,6 +84,19 @@
       allowedVersions: "<1.7.0",
     },
     {
+      description: "Kubernetes 0.38 builds on structured-merge-diff v7, and gateway-api's apply configurations, which the controller imports, build on v6 through v1.7.1. Raise allowedVersions together with gateway-api's, to a gateway-api release built on v7",
+      matchDatasources: ["go"],
+      matchPackageNames: ["k8s.io/**"],
+      matchCurrentVersion: "/^v0\\.37\\./",
+      allowedVersions: "<0.38.0",
+    },
+    {
+      description: "controller-runtime 0.26 requires Kubernetes 0.38, so its limit rises with the one above",
+      matchDatasources: ["go"],
+      matchPackageNames: ["sigs.k8s.io/controller-runtime"],
+      allowedVersions: "<0.26.0",
+    },
+    {
       description: "api reaches the Kubernetes libraries only through its replace of k8sapi, so its indirect entries move with the group",
       matchManagers: ["gomod"],
       matchDepTypes: ["indirect"],
