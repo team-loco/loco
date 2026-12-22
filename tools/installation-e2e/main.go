@@ -43,6 +43,7 @@ func run() error {
 	options := flag.NewFlagSet(suiteName, flag.ContinueOnError)
 	options.SetOutput(io.Discard)
 	client := options.Bool("client", false, "Run operator acceptance inside the fixture pod")
+	flux := options.Bool("flux", false, "Upgrade the newest published release to the checkout through Flux")
 	keep := options.Bool("no-teardown", false, "Keep this suite's kind cluster for inspection")
 	skip := options.Bool("skip-build", false, "Reuse this suite's built images and binaries")
 	timeout := options.Duration("timeout", hostTimeout, "Maximum duration of host setup and acceptance")
@@ -58,6 +59,9 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if *client {
+		if *flux {
+			return fluxAcceptance(ctx)
+		}
 		return clientAcceptance(ctx)
 	}
 	ctx, cancel := context.WithTimeout(ctx, *timeout)
@@ -69,7 +73,7 @@ func run() error {
 	if _, checkErr := os.Stat(filepath.Join(root, "mise.toml")); checkErr != nil {
 		return errSuiteDirectory
 	}
-	fixture, err := newFixture(ctx, root, *skip, os.Getenv("E2E_IMAGES"), os.Getenv("DOCKER_HUB_MIRROR"))
+	fixture, err := newFixture(ctx, root, *skip, *flux, os.Getenv("E2E_IMAGES"), os.Getenv("DOCKER_HUB_MIRROR"))
 	if err != nil {
 		return err
 	}

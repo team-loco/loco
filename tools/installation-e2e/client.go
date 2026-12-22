@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -354,6 +355,7 @@ func identitySnapshot(ctx context.Context) (string, error) {
 			Metadata struct {
 				Name      string `json:"name"`
 				Namespace string `json:"namespace"`
+				UID       string `json:"uid"`
 			} `json:"metadata"`
 			Data map[string]string `json:"data"`
 		} `json:"items"`
@@ -367,9 +369,15 @@ func identitySnapshot(ctx context.Context) (string, error) {
 	// Resource versions and deployment rollout metadata may change; credential bytes may not.
 	values := make(map[string]map[string]string)
 	for _, item := range result.Items {
+		key := item.Metadata.Namespace + "/" + item.Metadata.Name
 		if item.Metadata.Namespace == controlNamespace &&
-			(item.Metadata.Name == "loco-control-plane-openbao-init" || item.Metadata.Name == "openbao-seal") {
-			values[item.Metadata.Namespace+"/"+item.Metadata.Name] = item.Data
+			(item.Metadata.Name == "loco-control-plane-openbao-init" || item.Metadata.Name == "openbao-seal" ||
+				strings.HasPrefix(item.Metadata.Name, "loco-clickhouse-")) {
+			values[key] = item.Data
+		}
+		// A collector pod started while its token copy is gone cannot run, so the copies must never be recreated.
+		if item.Metadata.Name == "loco-control-plane-system-ingest-token" {
+			values[key] = map[string]string{"uid": item.Metadata.UID, "token": item.Data["token"]}
 		}
 	}
 	agent, err := kubectl(ctx, "-n",

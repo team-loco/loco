@@ -327,6 +327,10 @@ run = "python tools/platform-release/verify.py"
 description = "Install and upgrade through Flux, preserve platform state, then sign in, issue an encrypted join token and verify source deployment; accepts --no-teardown and --skip-build"
 run = "go run ./tools/installation-e2e"
 
+[tasks."e2e:installation-flux"]
+description = "Upgrade the newest published release to this checkout through Flux and check that the platform is ready and kept its identities; accepts --no-teardown and --skip-build"
+run = "go run ./tools/installation-e2e --flux"
+
 [tasks."stack:install"]
 description = "Install this checkout's control plane and local worker through locoadm"
 env = { _.source = "dev/stack.sh" }

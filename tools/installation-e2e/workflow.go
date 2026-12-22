@@ -23,6 +23,7 @@ const (
 	phasePostLoginAudit  = "post-login-audit"
 	phaseWorkers         = "workers"
 	phaseUpgrade         = "upgrade"
+	phaseReady           = "ready"
 	phaseFreshHome       = "fresh-home"
 	phaseReleaseVersion  = "release-version"
 	phaseWorkloads       = "workloads"
@@ -38,14 +39,14 @@ const (
 // knownPhases are the phases operatorOutput reports from the operator's stderr.
 var knownPhases = []string{
 	phasePreflight, phaseControlPlane, phaseAdminStatus, phasePreLoginAudit, phaseLogin,
-	phaseLoginApprove, phaseLoginApproved, phasePostLoginAudit, phaseWorkers, phaseUpgrade,
-	phaseFreshHome, phaseReleaseVersion, phaseWorkloads, phaseSourceDeploy, phaseSourceHTTPS, phaseSourceVerify,
+	phaseLoginApprove, phaseLoginApproved, phasePostLoginAudit, phaseWorkers, phaseUpgrade, phaseReady,
+	phaseFreshHome, phaseWorkloads, phaseSourceDeploy, phaseSourceHTTPS, phaseSourceVerify,
 	phaseNetworkPolicy, phaseRecovery, phaseTLSMinimum, phaseCompletionAudit,
 }
 
 var errOperatorOutputLimit = errors.New("operator output exceeded capture limit")
 
-func operatorWorkflow(ctx context.Context, dir string) ([]byte, string, error) {
+func operatorWorkflow(ctx context.Context, dir string, flux bool) ([]byte, string, error) {
 	cmd := exec.CommandContext(
 		ctx,
 		"kubectl",
@@ -56,6 +57,7 @@ func operatorWorkflow(ctx context.Context, dir string) ([]byte, string, error) {
 		"--",
 		"installation-e2e",
 		"--client",
+		fmt.Sprintf("--flux=%t", flux),
 	)
 	cmd.Dir = dir
 	// Keep stdout private on failure; stderr carries the operator and kubectl diagnostics.
