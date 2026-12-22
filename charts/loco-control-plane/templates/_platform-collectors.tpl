@@ -30,7 +30,7 @@ true
 {{- end -}}
 {{- if $node -}}
 {{- $_ := set $config.service "pipelines" (pick $config.service.pipelines "logs" "metrics") -}}
-{{- $_ := set $config.receivers.kubeletstats "collection_interval" $settings.collectionInterval -}}
+{{- $_ := set $config.receivers.kubelet_stats "collection_interval" $settings.collectionInterval -}}
 {{- if $settings.logs.enabled -}}
 {{- $extensions = append $extensions "file_storage" -}}
 {{- $feedback := index $config.processors "filter/platform_feedback" -}}
@@ -39,10 +39,10 @@ true
 {{- $storageName := include "clickhouse.name" . -}}
 {{- $_ := set $feedback "log_conditions" (append $feedback.log_conditions (printf "resource.attributes[\"service.name\"] == %s" ($storageName | toJson))) -}}
 {{- end -}}
-{{- $_ := set $config "receivers" (pick $config.receivers "file_log" "kubeletstats") -}}
+{{- $_ := set $config "receivers" (pick $config.receivers "file_log" "kubelet_stats") -}}
 {{- else -}}
 {{- $_ := set $config.service "pipelines" (pick $config.service.pipelines "metrics") -}}
-{{- $_ := set $config "receivers" (pick $config.receivers "kubeletstats") -}}
+{{- $_ := set $config "receivers" (pick $config.receivers "kubelet_stats") -}}
 {{- end -}}
 {{- else -}}
 {{- $proxy := printf "%s-obs-proxy-ingest" $root.Release.Name -}}

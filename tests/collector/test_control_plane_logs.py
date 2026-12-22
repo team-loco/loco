@@ -69,7 +69,7 @@ def test_control_plane_log_opt_out_keeps_node_metrics_cluster_state_and_events()
     node = control_plane_config(documents, "node-collector")
     cluster = control_plane_config(documents, "cluster-collector")
     assert set(node["service"]["pipelines"]) == {"metrics", "metrics/self"}
-    assert set(node["receivers"]) == {"kubeletstats", "otlp/self"}
+    assert set(node["receivers"]) == {"kubelet_stats", "otlp/self"}
     assert set(cluster["service"]["pipelines"]) == {"metrics", "logs", "metrics/self"}
     assert set(cluster["receivers"]) == {"k8s_cluster", "k8sobjects", "otlp/self"}
     assert any(document["kind"] == "DaemonSet" for document in documents)
@@ -112,7 +112,7 @@ def test_control_plane_collector_delegation_retains_sdk_exports():
         (
             "node-collector",
             "nodeCollector",
-            {"file_log", "kubeletstats", "otlp/self"},
+            {"file_log", "kubelet_stats", "otlp/self"},
             {"logs", "metrics", "metrics/self"},
         ),
         (

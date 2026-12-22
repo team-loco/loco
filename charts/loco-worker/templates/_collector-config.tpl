@@ -105,8 +105,8 @@
 {{- $receivers := list "k8s_cluster" -}}
 {{- if eq .name "nodeCollector" -}}
 {{/* One kubelet receiver fans out to the disjoint platform and workload namespace filters. */}}
-{{- $receivers = list "kubeletstats" -}}
-{{- $_ := set $config.receivers.kubeletstats "collection_interval" $settings.collectionInterval -}}
+{{- $receivers = list "kubelet_stats" -}}
+{{- $_ := set $config.receivers.kubelet_stats "collection_interval" $settings.collectionInterval -}}
 {{/* Checkpoints resume known files; new files include startup logs already on disk. */}}
 {{- $_ := set (index $config.receivers "file_log") "start_at" "beginning" -}}
 {{/* One file receiver fans out to disjoint platform and workload namespace filters. */}}

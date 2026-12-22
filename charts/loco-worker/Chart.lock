@@ -4,15 +4,15 @@ dependencies:
   version: 3.14.0
 - name: gateway-helm
   repository: oci://docker.io/envoyproxy
-  version: 1.10.0
+  version: 1.10.1
 - name: opentelemetry-collector
   repository: https://open-telemetry.github.io/opentelemetry-helm-charts
-  version: 0.178.2
+  version: 0.185.0
 - name: opentelemetry-collector
   repository: https://open-telemetry.github.io/opentelemetry-helm-charts
-  version: 0.178.2
+  version: 0.185.0
 - name: opentelemetry-collector
   repository: https://open-telemetry.github.io/opentelemetry-helm-charts
-  version: 0.178.2
-digest: sha256:b4de239d1952722f7d0fa6f37125736b443ff7a01543244e3c526820a49e1c36
-generated: "2026-11-27T22:40:51.157644-08:00"
+  version: 0.185.0
+digest: sha256:4150ccde4de24a78683978dbce3f5d8afa5c6c14bdb415aa5a41fadb2bc45195
+generated: "2026-12-22T16:32:01.406348-05:00"
