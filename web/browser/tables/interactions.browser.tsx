@@ -244,6 +244,17 @@ async function resizeAndRemount<T>(
 }
 
 for (const view of Object.keys(views) as View[]) {
+	test(`${view}: each resize handle reports its column's drawn width within its bounds`, async () => {
+		await setup(view);
+		const table = tableFor(view);
+		for (const handle of table.getByRole("separator").elements()) {
+			const header = handle.closest("th")!;
+			await expect.poll(() => Number(handle.getAttribute("aria-valuenow"))).toBe(header.offsetWidth);
+			expect(Number(handle.getAttribute("aria-valuemax"))).toBeGreaterThanOrEqual(header.offsetWidth);
+			expect(Number(handle.getAttribute("aria-valuemin"))).toBeLessThanOrEqual(header.offsetWidth);
+		}
+	});
+
 	test(`${view}: keyboard and pointer resizing survive remount on the real page`, async () => {
 		const rendered = await setup(view);
 		const table = tableFor(view);

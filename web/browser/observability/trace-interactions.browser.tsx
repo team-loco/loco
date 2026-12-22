@@ -22,6 +22,10 @@ test("drawer and span details resize with pointer and keyboard, persist, and cla
 	await expect.element(drawer()).toBeVisible();
 	const grip = drawer().getByRole("separator", { name: "Resize drawer", exact: true });
 	const width = drawer().element().getBoundingClientRect().width;
+	// An untouched drawer has no saved width; its handle reports the drawn one, inside the window's bounds.
+	await expect.element(grip).toHaveAttribute("aria-valuenow", String(Math.round(width)));
+	await expect.element(grip).toHaveAttribute("aria-valuemin", "380");
+	await expect.element(grip).toHaveAttribute("aria-valuemax", "1264");
 	await drag(grip.element(), 200, 0);
 	await expect.poll(() => drawer().element().getBoundingClientRect().width).toBeLessThan(width - 150);
 	await grip.dblClick();
@@ -59,6 +63,7 @@ test("bottom panel drag reports its rendered height, reaches the minimum, and le
 	await drag(resize.element(), 0, -900);
 	const maximum = Number(resize.element().getAttribute("aria-valuenow"));
 	expect(Math.abs(panel.element().getBoundingClientRect().height - maximum)).toBeLessThanOrEqual(1);
+	await expect.element(resize).toHaveAttribute("aria-valuemax", String(maximum));
 	await drag(resize.element(), 0, 100);
 	await expect.element(resize).toHaveAttribute("aria-valuenow", String(maximum - 100));
 	expect(Math.abs(panel.element().getBoundingClientRect().height - (maximum - 100))).toBeLessThanOrEqual(1);

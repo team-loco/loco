@@ -1,5 +1,6 @@
 import { useRef } from "react";
 
+import { useHandleSize } from "@/lib/useHandleSize";
 import { cn } from "@/lib/utils";
 
 export function ColumnResizeHandle({
@@ -38,14 +39,19 @@ export function ColumnResizeHandle({
 		onDrag(null);
 		if (commit) onWidth(drag.value);
 	};
+	const { ref, size } = useHandleSize();
+	const now = size?.width ?? width;
+	// A column that fills the table can be drawn wider than `max`, and one without a cap stretches past the window.
+	const valueMax = Math.max(now, Number.isFinite(max) ? max : (size?.viewport ?? now));
 	return (
 		<div
+			ref={ref}
 			role="separator"
 			aria-orientation="vertical"
 			aria-label={`Resize ${label}`}
-			aria-valuenow={width}
+			aria-valuenow={now}
 			aria-valuemin={min}
-			aria-valuemax={Number.isFinite(max) ? max : undefined}
+			aria-valuemax={valueMax}
 			tabIndex={0}
 			onKeyDown={(event) => {
 				if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
