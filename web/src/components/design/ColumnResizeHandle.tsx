@@ -11,6 +11,7 @@ export function ColumnResizeHandle({
 	onWidth,
 	onDrag,
 	atStart = false,
+	halfTable = false,
 	className,
 }: {
 	label: string;
@@ -23,12 +24,17 @@ export function ColumnResizeHandle({
 	onDrag: (value: number | null) => void;
 	/** Sits on the column's left edge, so dragging left widens it: for the last column, which grows leftward. */
 	atStart?: boolean;
+	/** The column is drawn no wider than half its data table. */
+	halfTable?: boolean;
 	className?: string;
 }) {
 	const direction = atStart ? -1 : 1;
 	const dragRef = useRef<{ x: number; width: number; value: number } | null>(null);
 	const measured = (handle: Element) => handle.parentElement?.getBoundingClientRect().width ?? width;
-	const clamp = (value: number) => Math.min(max, Math.max(min, Math.round(value)));
+	const { ref, size } = useHandleSize();
+	const cap = halfTable && size !== null ? Math.min(max, Math.round(size.table / 2)) : max;
+	const floor = Math.min(min, cap);
+	const clamp = (value: number) => Math.min(cap, Math.max(floor, Math.round(value)));
 	const resize = (value: number) => {
 		onWidth(clamp(value));
 	};
@@ -39,10 +45,9 @@ export function ColumnResizeHandle({
 		onDrag(null);
 		if (commit) onWidth(drag.value);
 	};
-	const { ref, size } = useHandleSize();
 	const now = size?.width ?? width;
 	// A column that fills the table can be drawn wider than `max`, and one without a cap stretches past the window.
-	const valueMax = Math.max(now, Number.isFinite(max) ? max : (size?.viewport ?? now));
+	const valueMax = Math.max(now, Number.isFinite(cap) ? cap : (size?.viewport ?? now));
 	return (
 		<div
 			ref={ref}
@@ -50,7 +55,7 @@ export function ColumnResizeHandle({
 			aria-orientation="vertical"
 			aria-label={`Resize ${label}`}
 			aria-valuenow={now}
-			aria-valuemin={min}
+			aria-valuemin={floor}
 			aria-valuemax={valueMax}
 			tabIndex={0}
 			onKeyDown={(event) => {
