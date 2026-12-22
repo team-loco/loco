@@ -219,29 +219,26 @@ spec:
 // configuration, and so the control-plane release, wait for it, and turns on postgres.enabled.
 func bundledPostgres(files map[string][]byte) error {
 	const loco = "bases/control-plane/loco.yaml"
-	var result bytes.Buffer
-	decoder := yamlv3.NewDecoder(bytes.NewReader(files[loco]))
-	for {
-		var document map[string]any
-		if err := decoder.Decode(&document); errors.Is(err, io.EOF) {
-			break
-		} else if err != nil {
-			return err
+	waits := false
+	documents, err := renderYAML(files[loco], func(document map[string]any) {
+		metadata, ok := document["metadata"].(map[string]any)
+		if !ok || metadata[fieldName] != "loco-cluster-config" {
+			return
 		}
-		if metadata, ok := document["metadata"].(map[string]any); ok && metadata[fieldName] == "loco-cluster-config" {
-			spec, isMap := document["spec"].(map[string]any)
-			dependencies, isList := spec["dependsOn"].([]any)
-			if !isMap || !isList {
-				return errors.New("loco-cluster-config has no dependsOn list")
-			}
+		spec, isMap := document["spec"].(map[string]any)
+		dependencies, isList := spec["dependsOn"].([]any)
+		if isMap && isList {
 			spec["dependsOn"] = append(dependencies, map[string]any{fieldName: "loco-postgres-operator"})
+			waits = true
 		}
-		if err := writeDocument(&result, document); err != nil {
-			return err
-		}
+	})
+	if err != nil {
+		return err
 	}
-	result.WriteString(postgresOperator)
-	files[loco] = result.Bytes()
+	if !waits {
+		return errors.New("loco-cluster-config has no dependsOn list")
+	}
+	files[loco] = append(documents, postgresOperator...)
 	return edit(files, "bases/control-plane/values/values.yaml", func(values map[string]any) error {
 		values["postgres"] = map[string]any{"enabled": true}
 		return nil

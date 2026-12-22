@@ -37,7 +37,7 @@ func TestInitWritesInstallationDirectories(t *testing.T) {
 			t.Parallel()
 			options := installationOptions(t)
 			options.SingleCluster, options.Name = test.single, single
-			options.Postgres, options.Registry = true, "images.test"
+			options.Postgres, options.Registry = true, testRegistry
 			if err := Init(options); err != nil {
 				t.Fatal(err)
 			}

@@ -2,6 +2,7 @@ package gitops
 
 import (
 	"encoding/base64"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,6 +38,7 @@ const (
 	workerCluster       = "worker"
 	testAdmin           = "admin@test.local"
 	testDomain          = "apps.test"
+	testRegistry        = "images.test"
 )
 
 // testOptions writes env as the API environment file and returns init options for a fresh output.
@@ -241,7 +243,7 @@ func TestInitPostgresWaitsForTheOperator(t *testing.T) {
 func TestInitRegistryPointsBothReleasesAtTheBundledRegistry(t *testing.T) {
 	t.Parallel()
 	options := testOptions(t, "AUTH_ISSUERS=[]\n")
-	options.Registry = "images.test"
+	options.Registry = testRegistry
 	if err := Init(options); err != nil {
 		t.Fatal(err)
 	}
@@ -284,5 +286,37 @@ func readValues(t *testing.T, path string, into any) {
 	}
 	if err = yaml.Unmarshal(data, into); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestInitWritesNoNullDocuments(t *testing.T) {
+	t.Parallel()
+	for _, flux := range []bool{false, true} {
+		for _, single := range []bool{false, true} {
+			options := testOptions(t, "AUTH_ISSUERS=[]\n")
+			options.SingleCluster, options.Name = single, controlPlaneCluster
+			options.Postgres, options.Registry = true, testRegistry
+			if !flux {
+				options.Flux, options.Bundle = false, ""
+			}
+			if err := Init(options); err != nil {
+				t.Fatal(err)
+			}
+			output := os.DirFS(options.Output)
+			if err := fs.WalkDir(output, ".", func(path string, entry fs.DirEntry, err error) error {
+				if err != nil || entry.IsDir() {
+					return err
+				}
+				data, err := fs.ReadFile(output, path)
+				for document := range strings.SplitSeq(string(data), "---\n") {
+					if strings.TrimSpace(document) == "null" {
+						t.Errorf("flux=%v single=%v: %s holds a null document", flux, single, path)
+					}
+				}
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }
