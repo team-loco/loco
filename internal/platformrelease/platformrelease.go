@@ -56,6 +56,16 @@ var Charts = []Chart{
 	{Release: Worker, Namespace: Namespace, Artifact: "loco-worker"},
 }
 
+// Lookup returns the chart a Helm release installs.
+func Lookup(release string) (Chart, bool) {
+	for _, chart := range Charts {
+		if chart.Release == release {
+			return chart, true
+		}
+	}
+	return Chart{}, false
+}
+
 var digestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 // ValidateImages requires a digest-pinned reference for every image.

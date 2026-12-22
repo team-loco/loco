@@ -41,8 +41,6 @@ type releaseFiles = map[string][]byte
 
 var charts = []string{"loco-worker", "loco-control-plane"}
 
-var images = platformrelease.Images
-
 var dockerfiles = map[string]string{
 	imageAgent:      "agent/Dockerfile",
 	imageController: "controller/Dockerfile",
@@ -202,10 +200,10 @@ func buildBundle(manifest releaseManifest, ns object) (releaseFiles, error) {
 		return nil, err
 	}
 	helmRelease := func(name string, dependencies []string) ([]object, error) {
-		index := slices.IndexFunc(platformrelease.Charts, func(chart platformrelease.Chart) bool {
-			return chart.Release == name
-		})
-		chart := platformrelease.Charts[index]
+		chart, ok := platformrelease.Lookup(name)
+		if !ok {
+			return nil, errors.New("unknown chart " + name)
+		}
 		ref, err := source(name+"-chart", manifest.Artifacts[chart.Artifact], helmLayerType)
 		if err != nil {
 			return nil, err

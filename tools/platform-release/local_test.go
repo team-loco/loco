@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/team-loco/loco/internal/platformrelease"
 )
 
 func localFixture(t *testing.T) (*tool, *registryFixture) {
@@ -26,7 +28,7 @@ func localFixture(t *testing.T) (*tool, *registryFixture) {
 			},
 		},
 	)
-	for _, name := range images {
+	for _, name := range platformrelease.Images {
 		repository := fixture.registry.repository + "-" + name
 		fixture.manifests[repository+"@0.0.0-local.g"+strings.Repeat("b", 12)] = data
 		fixture.manifests[repository+"@sha-"+strings.Repeat("b", 40)] = data
@@ -40,7 +42,7 @@ func TestLocalReleaseOverlapsBuildsAndPushes(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(tool.root, "overlap"), nil, 0o644))
 	manifest, err := tool.localRelease(fixture.registry, localOptions{address: fixtureAddress})
 	require.NoError(t, err)
-	require.Len(t, manifest.Images, len(images))
+	require.Len(t, manifest.Images, len(platformrelease.Images))
 	require.Len(t, manifest.Artifacts, 8)
 	require.Contains(t, manifest.Bundle, "@sha256:")
 	builds, pushes := 0, 0
@@ -61,8 +63,8 @@ func TestLocalReleaseOverlapsBuildsAndPushes(t *testing.T) {
 			}
 		}
 	}
-	require.Equal(t, len(images), builds)
-	require.Equal(t, len(images), pushes)
+	require.Equal(t, len(platformrelease.Images), builds)
+	require.Equal(t, len(platformrelease.Images), pushes)
 	_, err = os.Stat(config)
 	require.True(t, os.IsNotExist(err))
 	for _, reference := range manifest.Images {
@@ -77,7 +79,7 @@ func TestLocalReleaseKeepsUnchangedChartDigestsAcrossCommits(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Setenv("LOCO_RELEASE_TEST_HEAD", strings.Repeat("c", 40))
-	for _, name := range images {
+	for _, name := range platformrelease.Images {
 		repository := fixture.registry.repository + "-" + name
 		fixture.manifests[repository+"@0.0.0-local.g"+strings.Repeat("c", 12)] =
 			fixture.manifests[repository+"@0.0.0-local.g"+strings.Repeat("b", 12)]
@@ -107,7 +109,7 @@ func TestLocalReleaseUsesPrebuiltImages(t *testing.T) {
 			}
 		}
 	}
-	require.Equal(t, len(images), tags)
+	require.Equal(t, len(platformrelease.Images), tags)
 }
 
 func TestLocalReleaseCacheBuildsOnlyChangedInputs(t *testing.T) {
@@ -164,7 +166,7 @@ func TestPublishedReleaseVerifiesEveryImageAndPublishesNothing(t *testing.T) {
 	}
 	manifest, err := tool.mainRelease(strings.Repeat("b", 40), fixture.registry)
 	require.NoError(t, err)
-	require.Len(t, manifest.Images, len(images))
+	require.Len(t, manifest.Images, len(platformrelease.Images))
 	require.Equal(t, 0, fixture.writes)
 	verified := 0
 	for _, args := range commandCalls(t, tool.root) {
@@ -175,7 +177,7 @@ func TestPublishedReleaseVerifiesEveryImageAndPublishesNothing(t *testing.T) {
 			require.Contains(t, args, strings.Repeat("b", 40))
 		}
 	}
-	require.Equal(t, len(images), verified)
+	require.Equal(t, len(platformrelease.Images), verified)
 }
 
 func TestVersionChecksRejectStaleCRDs(t *testing.T) {

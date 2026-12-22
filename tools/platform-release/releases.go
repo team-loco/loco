@@ -6,6 +6,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/team-loco/loco/internal/platformrelease"
 )
 
 const mainCommits = 50
@@ -88,7 +90,7 @@ func (t *tool) published(commit string, r *registry, ref string) (releaseManifes
 		}
 		manifest.Artifacts[name] = r.host + "/" + names[name] + "@" + digest
 	}
-	for _, name := range images {
+	for _, name := range platformrelease.Images {
 		repository := r.repository + "-" + name
 		digest, err := r.manifest(t.ctx, repository, "sha-"+commit, false)
 		if err != nil {
@@ -185,7 +187,7 @@ func (t *tool) newestPublishedCommit(r *registry) (string, error) {
 	}
 	for commit := range strings.FieldsSeq(commits) {
 		complete := true
-		for _, name := range images {
+		for _, name := range platformrelease.Images {
 			found, err := r.manifest(t.ctx, r.repository+"-"+name, "sha-"+commit, true)
 			if err != nil {
 				return "", err
