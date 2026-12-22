@@ -5,7 +5,6 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
-	"strings"
 
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
 )
@@ -39,7 +38,7 @@ func newRegion(target Target, known []string) (*clusterv1.NewRegion, error) {
 	highest := 0
 	for _, code := range known {
 		registered := regionCode.FindStringSubmatch(code)
-		if !strings.HasPrefix(code, parts[1]+"-") || registered == nil {
+		if len(registered) == 0 || registered[1] != parts[1] {
 			continue
 		}
 		number, err := strconv.Atoi(registered[4])

@@ -17,7 +17,9 @@ func workerFor(ctx context.Context, kubeContext, namespace, name string) (*enrol
 	if err != nil {
 		return nil, fmt.Errorf("load worker context: %w", err)
 	}
-	worker, err := enroll.NewWorker(config, kubeContext, namespace, name)
+	worker, err := enroll.NewWorker(
+		config, kubeContext, enroll.SecretKey{Namespace: namespace, Name: name, Key: enroll.TokenKey},
+	)
 	if err != nil {
 		return nil, err
 	}

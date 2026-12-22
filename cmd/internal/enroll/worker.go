@@ -6,7 +6,6 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -14,7 +13,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/types"
+	applycorev1 "k8s.io/client-go/applyconfigurations/core/v1"
 	coreclient "k8s.io/client-go/kubernetes/typed/core/v1"
 	"k8s.io/client-go/rest"
 
@@ -34,28 +33,34 @@ const (
 	agentPrivateKey = "private-key"
 )
 
-// Worker is the Kubernetes side of an enrollment.
-type Worker struct {
-	client                   *coreclient.CoreV1Client
-	context, namespace, name string
+// SecretKey is where a worker's agent reads its join token.
+type SecretKey struct {
+	Namespace, Name, Key string
 }
 
-// NewWorker reaches the cluster of kubeContext, whose join token is the Secret namespace/name.
-func NewWorker(config *rest.Config, kubeContext, namespace, name string) (*Worker, error) {
+// Worker is the Kubernetes side of an enrollment.
+type Worker struct {
+	client  *coreclient.CoreV1Client
+	context string
+	token   SecretKey
+}
+
+// NewWorker reaches the cluster of kubeContext, whose agent reads its join token from token.
+func NewWorker(config *rest.Config, kubeContext string, token SecretKey) (*Worker, error) {
 	client, err := coreclient.NewForConfig(config)
 	if err != nil {
 		return nil, fmt.Errorf("initialize worker client: %w", err)
 	}
-	return &Worker{client: client, context: kubeContext, namespace: namespace, name: name}, nil
+	return &Worker{client: client, context: kubeContext, token: token}, nil
 }
 
 // CheckNamespace fails when the namespace of the join-token Secret is missing.
 func (w *Worker) CheckNamespace(ctx context.Context) error {
-	_, err := w.client.Namespaces().Get(ctx, w.namespace, metav1.GetOptions{})
+	_, err := w.client.Namespaces().Get(ctx, w.token.Namespace, metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
 		return fmt.Errorf(
 			"namespace %s is missing in context %s; run locoadm install, or bootstrap Flux when Flux installs this worker",
-			w.namespace,
+			w.token.Namespace,
 			w.context,
 		)
 	}
@@ -72,19 +77,11 @@ func (w *Worker) Deliver(ctx context.Context, id string, token *clusterv1.JoinTo
 			"join token has expired; re-run locoadm cluster join-token %s --kube-context %s", id, w.context,
 		)
 	}
-	secret := &corev1.Secret{
-		Type: corev1.SecretTypeOpaque,
-		Data: map[string][]byte{TokenKey: []byte(token.GetToken())},
-	}
-	secret.APIVersion, secret.Kind = "v1", "Secret"
-	secret.Name, secret.Namespace = w.name, w.namespace
-	data, err := json.Marshal(secret)
-	if err != nil {
-		return err
-	}
-	force := true
-	_, err = w.client.Secrets(w.namespace).
-		Patch(ctx, w.name, types.ApplyPatchType, data, metav1.PatchOptions{FieldManager: "locoadm", Force: &force})
+	secret := applycorev1.Secret(w.token.Name, w.token.Namespace).
+		WithType(corev1.SecretTypeOpaque).
+		WithData(map[string][]byte{w.token.Key: []byte(token.GetToken())})
+	_, err := w.client.Secrets(w.token.Namespace).
+		Apply(ctx, secret, metav1.ApplyOptions{FieldManager: "locoadm", Force: true})
 	if err != nil {
 		return kubernetesError("apply worker join-token Secret", err)
 	}
@@ -103,7 +100,7 @@ func (w *Worker) clusterKey(ctx context.Context) (string, error) {
 // keyFingerprint is the fingerprint the API reports for the agent key stored in the cluster, or ""
 // when the cluster stores none.
 func (w *Worker) keyFingerprint(ctx context.Context) (string, error) {
-	secret, err := w.client.Secrets(w.namespace).Get(ctx, agentKeySecret, metav1.GetOptions{})
+	secret, err := w.client.Secrets(w.token.Namespace).Get(ctx, agentKeySecret, metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
 		return "", nil
 	}
@@ -112,7 +109,7 @@ func (w *Worker) keyFingerprint(ctx context.Context) (string, error) {
 	}
 	key := secret.Data[agentPrivateKey]
 	if len(key) != ed25519.PrivateKeySize {
-		return "", fmt.Errorf("agent key Secret %s/%s holds no valid key", w.namespace, agentKeySecret)
+		return "", fmt.Errorf("agent key Secret %s/%s holds no valid key", w.token.Namespace, agentKeySecret)
 	}
 	public := sha256.Sum256(key[ed25519.PrivateKeySize-ed25519.PublicKeySize:])
 	return hex.EncodeToString(public[:]), nil

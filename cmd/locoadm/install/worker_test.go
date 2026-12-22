@@ -4,17 +4,20 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
 	"connectrpc.com/connect/v2"
 	"github.com/spf13/cobra"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 
@@ -38,6 +41,7 @@ import (
 const (
 	testContext = "worker"
 	testCode    = "TEST-CODE"
+	tokenKey    = "token"
 	freshToken  = "signed-in"
 	joinToken   = "loco_j_test"
 	testRegion  = "us-ca-1"
@@ -56,7 +60,6 @@ type fakeAPI struct {
 	clusterv1connect.UnimplementedClusterAdminServiceHandler
 	clusterv1connect.UnimplementedRegionAdminServiceHandler
 	accepted string
-	regions  []*clusterv1.Region
 	signIns  int
 	created  int
 }
@@ -115,8 +118,8 @@ func (*fakeAPI) ListClusters(
 	return &clusterv1.ListClustersResponse{}, nil
 }
 
-func (f *fakeAPI) ListRegions(context.Context, *clusterv1.ListRegionsRequest) (*clusterv1.ListRegionsResponse, error) {
-	return &clusterv1.ListRegionsResponse{Regions: f.regions}, nil
+func (*fakeAPI) ListRegions(context.Context, *clusterv1.ListRegionsRequest) (*clusterv1.ListRegionsResponse, error) {
+	return &clusterv1.ListRegionsResponse{}, nil
 }
 
 func (f *fakeAPI) CreateCluster(
@@ -133,6 +136,8 @@ func (f *fakeAPI) CreateCluster(
 type fakeKubernetes struct {
 	hostnames, addresses []string
 	writes               atomic.Int32
+	// secrets holds the data of every Secret written, by path.
+	secrets sync.Map
 	// listFailures is how many Gateway lists fail before one succeeds.
 	listFailures atomic.Int32
 }
@@ -141,6 +146,12 @@ func (f *fakeKubernetes) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if r.Method != http.MethodGet {
 		f.writes.Add(1)
+		var secret corev1.Secret
+		if err := json.NewDecoder(r.Body).Decode(&secret); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		f.secrets.Store(r.URL.Path, string(secret.Data[tokenKey]))
 		fmt.Fprint(w, `{"kind":"Secret","apiVersion":"v1"}`)
 		return
 	}
@@ -212,6 +223,7 @@ func testCommand(t *testing.T, ctx context.Context) (*cobra.Command, *bytes.Buff
 func workerDirectory(api, region string) install.Directory {
 	return install.Directory{Name: testRegion, Values: map[string]map[string]any{install.Worker: {
 		"env":    map[string]any{"CONTROL_PLANE_URL": api},
+		"agent":  map[string]any{"joinToken": map[string]any{"existingSecret": "worker-token", "secretKey": tokenKey}},
 		"global": map[string]any{"region": region, "domain": map[string]any{"apps": []any{"apps.example.test"}}},
 	}}}
 }
@@ -281,11 +293,28 @@ func TestWorkerRegistersAfterSigningIn(t *testing.T) {
 				t.Fatalf("sign-ins %d, registrations %d, writes %d; want one each",
 					api.signIns, api.created, kubernetes.writes.Load())
 			}
+			delivered, _ := kubernetes.secrets.Load("/api/v1/namespaces/loco-system/secrets/worker-token")
+			if delivered != joinToken {
+				t.Fatalf("the Secret the chart mounts holds %v, want the join token", delivered)
+			}
 			if strings.Contains(output.String(), joinToken) ||
 				!strings.Contains(output.String(), "delivered its join token") {
 				t.Fatalf("output = %q", output)
 			}
 		})
+	}
+}
+
+func TestWorkerWhoseAgentReadsNoTokenIsRefused(t *testing.T) {
+	api, kubernetes := &fakeAPI{}, &fakeKubernetes{}
+	endpoint, session := clitest.Endpoint(t, api.register)
+	api.accepted = session
+	directory := workerDirectory(endpoint, testRegion)
+	delete(directory.Values[install.Worker], "agent")
+	command, _ := testCommand(t, t.Context())
+	err := checkWorker(command, connectTo(t, kubernetes), directory, directory.Name)
+	if !errors.Is(err, errNoTokenSecret) || api.created != 0 {
+		t.Fatalf("err = %v, registrations %d", err, api.created)
 	}
 }
 

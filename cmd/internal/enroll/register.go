@@ -2,9 +2,7 @@ package enroll
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/google/uuid"
 
@@ -48,7 +46,7 @@ func Plan(ctx context.Context, clients *rpc.Clients, worker *Worker, target Targ
 	}
 	plan := &Registration{clients: clients, worker: worker, target: target}
 	if found == nil {
-		plan.create, err = createRequest(ctx, clients, target, requestID(listed.GetClusters(), target.Name, key))
+		plan.create, err = createRequest(ctx, clients, target)
 		return plan, err
 	}
 	if found.GetRegion() != target.Region {
@@ -90,33 +88,13 @@ func (r *Registration) Apply(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("register cluster %s: %w", r.create.GetName(), err)
 	}
 	if created.GetRegion() != r.target.Region {
-		return "", r.undo(ctx, created)
-	}
-	if created.GetJoinToken() == nil {
-		return "", errors.New("the cluster enrolled while it was being registered; run the command again")
-	}
-	return created.GetClusterId(), r.worker.Deliver(ctx, created.GetClusterId(), created.GetJoinToken())
-}
-
-// undo removes a registration that another one, landing after Plan, pushed into the wrong region.
-func (r *Registration) undo(ctx context.Context, created *clusterv1.CreateClusterResponse) error {
-	id := created.GetClusterId()
-	_, err := r.clients.ClusterAdmin.PauseCluster(ctx, &clusterv1.PauseClusterRequest{ClusterId: id})
-	if err == nil {
-		_, err = r.clients.ClusterAdmin.RemoveCluster(ctx, &clusterv1.RemoveClusterRequest{ClusterId: id})
-	}
-	if err != nil {
-		return fmt.Errorf(
-			"another registration took region %s, so the API registered cluster %s in %s; run locoadm cluster pause "+
-				"%[2]s and locoadm cluster remove %[2]s, then run the same command again to join %[1]s: %[4]w",
-			r.target.Region, id, created.GetRegion(), err,
+		return "", fmt.Errorf(
+			"the API registered cluster %s in region %s, not %s; run locoadm cluster pause %[1]s and "+
+				"locoadm cluster remove %[1]s, then run the same command again",
+			created.GetClusterId(), created.GetRegion(), r.target.Region,
 		)
 	}
-	return fmt.Errorf(
-		"another registration took region %s while this cluster was being registered; its registration in %s was "+
-			"removed, and the code %[2]s stays taken; run the same command again to join %[1]s, or set %s to a new region",
-		r.target.Region, created.GetRegion(), r.target.RegionSettings,
-	)
+	return created.GetClusterId(), r.worker.Deliver(ctx, created.GetClusterId(), created.GetJoinToken())
 }
 
 // match returns the registration of the physical cluster key under name, a pending one under name, or nil.
@@ -169,7 +147,6 @@ func createRequest(
 	ctx context.Context,
 	clients *rpc.Clients,
 	target Target,
-	id string,
 ) (*clusterv1.CreateClusterRequest, error) {
 	listed, err := clients.RegionAdmin.ListRegions(ctx, &clusterv1.ListRegionsRequest{})
 	if err != nil {
@@ -179,28 +156,15 @@ func createRequest(
 	for _, known := range listed.GetRegions() {
 		codes = append(codes, known.GetCode())
 	}
-	request := &clusterv1.CreateClusterRequest{RequestId: id, Name: target.Name}
+	request := &clusterv1.CreateClusterRequest{RequestId: uuid.NewString(), Name: target.Name}
 	created, err := newRegion(target, codes)
 	if err != nil {
 		return nil, err
 	}
 	if created == nil {
 		request.Target = &clusterv1.CreateClusterRequest_Region{Region: target.Region}
-		return request, nil
+	} else {
+		request.Target = &clusterv1.CreateClusterRequest_NewRegion{NewRegion: created}
 	}
-	request.Target = &clusterv1.CreateClusterRequest_NewRegion{NewRegion: created}
 	return request, nil
-}
-
-// requestID is the same for every attempt to register one physical cluster under one name, so the API
-// returns the first attempt's registration to the others. The API refuses the ID of a removed registration,
-// so each removal under the name changes it.
-func requestID(clusters []*clusterv1.Cluster, name, key string) string {
-	removed := 0
-	for _, cluster := range clusters {
-		if cluster.GetName() == name && cluster.GetRemovedAt() != nil {
-			removed++
-		}
-	}
-	return uuid.NewSHA1(uuid.NameSpaceOID, []byte(key+"/"+name+"/"+strconv.Itoa(removed))).String()
 }

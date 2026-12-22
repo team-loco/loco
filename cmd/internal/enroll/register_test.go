@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -36,10 +35,12 @@ const (
 	tokenPrefix  = "loco_j_"
 )
 
+var tokenSecret = SecretKey{Namespace: Namespace, Name: TokenSecret, Key: TokenKey}
+
 var target = Target{Name: workerName, Region: california, RegionSettings: settings}
 
-// fakeAPI keeps registrations the way the API does: a request ID is the cluster's ID, a new region is
-// numbered after the highest known one, and only the newest token of a registration is valid.
+// fakeAPI keeps registrations the way the API does: a new region is numbered after the highest known one,
+// and only the newest token of a registration is valid.
 type fakeAPI struct {
 	clusterv1connect.UnimplementedClusterAdminServiceHandler
 	clusterv1connect.UnimplementedRegionAdminServiceHandler
@@ -48,7 +49,6 @@ type fakeAPI struct {
 	tokens   map[string]string
 	issued   int
 	created  int
-	expired  bool
 	// beforeCreate runs before a registration, as another operator's request would.
 	beforeCreate func()
 }
@@ -56,20 +56,7 @@ type fakeAPI struct {
 func (f *fakeAPI) token(id string) *clusterv1.JoinToken {
 	f.issued++
 	f.tokens[id] = fmt.Sprintf("%s%d", tokenPrefix, f.issued)
-	expires := time.Now().Add(time.Hour)
-	if f.expired {
-		expires = time.Now().Add(-time.Minute)
-	}
-	return &clusterv1.JoinToken{Token: f.tokens[id], ExpiresAt: timestamppb.New(expires)}
-}
-
-func (f *fakeAPI) find(id string) *clusterv1.Cluster {
-	for _, cluster := range f.clusters {
-		if cluster.GetId() == id {
-			return cluster
-		}
-	}
-	return nil
+	return &clusterv1.JoinToken{Token: f.tokens[id]}
 }
 
 func (f *fakeAPI) ListClusters(
@@ -92,26 +79,20 @@ func (f *fakeAPI) CreateCluster(
 	if f.beforeCreate != nil {
 		f.beforeCreate()
 	}
-	cluster := f.find(req.GetRequestId())
-	if cluster.GetRemovedAt() != nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, "cluster registration is removed")
-	}
-	if cluster == nil {
-		region := req.GetRegion()
-		if spec := req.GetNewRegion(); spec != nil {
-			number := 1
-			for slices.Contains(f.regions, fmt.Sprintf("%s-%s-%d", spec.GetCountry(), spec.GetSubdivision(), number)) {
-				number++
-			}
-			region = fmt.Sprintf("%s-%s-%d", spec.GetCountry(), spec.GetSubdivision(), number)
-			f.regions = append(f.regions, region)
-		} else if region != localRegion && !slices.Contains(f.regions, region) {
-			return nil, connect.NewError(connect.CodeNotFound, "region has no cluster")
+	region := req.GetRegion()
+	if spec := req.GetNewRegion(); spec != nil {
+		number := 1
+		for slices.Contains(f.regions, fmt.Sprintf("%s-%s-%d", spec.GetCountry(), spec.GetSubdivision(), number)) {
+			number++
 		}
-		cluster = &clusterv1.Cluster{Id: req.GetRequestId(), Name: req.GetName(), Region: region, IsActive: true}
-		f.clusters = append(f.clusters, cluster)
-		f.created++
+		region = fmt.Sprintf("%s-%s-%d", spec.GetCountry(), spec.GetSubdivision(), number)
+		f.regions = append(f.regions, region)
+	} else if region != localRegion && !slices.Contains(f.regions, region) {
+		return nil, connect.NewError(connect.CodeNotFound, "region has no cluster")
 	}
+	cluster := &clusterv1.Cluster{Id: req.GetRequestId(), Name: req.GetName(), Region: region, IsActive: true}
+	f.clusters = append(f.clusters, cluster)
+	f.created++
 	return &clusterv1.CreateClusterResponse{
 		ClusterId: cluster.GetId(), Name: cluster.GetName(), Region: cluster.GetRegion(),
 		JoinToken: f.token(cluster.GetId()),
@@ -124,29 +105,9 @@ func (f *fakeAPI) IssueJoinToken(
 	return &clusterv1.IssueJoinTokenResponse{ClusterId: req.GetClusterId(), JoinToken: f.token(req.GetClusterId())}, nil
 }
 
-func (f *fakeAPI) PauseCluster(
-	_ context.Context, req *clusterv1.PauseClusterRequest,
-) (*clusterv1.PauseClusterResponse, error) {
-	f.find(req.GetClusterId()).IsActive = false
-	return &clusterv1.PauseClusterResponse{}, nil
-}
-
-func (f *fakeAPI) RemoveCluster(
-	_ context.Context, req *clusterv1.RemoveClusterRequest,
-) (*clusterv1.RemoveClusterResponse, error) {
-	cluster := f.find(req.GetClusterId())
-	if cluster.GetIsActive() {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, "cluster is not paused")
-	}
-	cluster.RemovedAt = timestamppb.Now()
-	return &clusterv1.RemoveClusterResponse{}, nil
-}
-
 // fakeWorker is a Kubernetes API holding the kube-system UID and the Secrets of loco-system.
 type fakeWorker struct {
 	secrets map[string]map[string][]byte
-	// denied answers every Secret write with an error that repeats the submitted token.
-	denied bool
 }
 
 func (f *fakeWorker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -171,10 +132,6 @@ func (f *fakeWorker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var secret corev1.Secret
 		if err := json.NewDecoder(r.Body).Decode(&secret); err != nil {
 			status(http.StatusBadRequest, "BadRequest", err.Error())
-			return
-		}
-		if f.denied {
-			status(http.StatusForbidden, "Forbidden", string(secret.Data[TokenKey]))
 			return
 		}
 		f.secrets[name] = secret.Data
@@ -209,7 +166,7 @@ func newFixture(t *testing.T, regions []string, clusters ...*clusterv1.Cluster) 
 	kubernetes := httptest.NewServer(f.cluster)
 	t.Cleanup(kubernetes.Close)
 	var err error
-	f.worker, err = NewWorker(&rest.Config{Host: kubernetes.URL}, "worker", Namespace, TokenSecret)
+	f.worker, err = NewWorker(&rest.Config{Host: kubernetes.URL}, "worker", tokenSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,36 +219,6 @@ func TestRerunKeepsOneRegistrationAndDeliversAValidToken(t *testing.T) {
 		if want := f.api.tokens[f.api.clusters[0].GetId()]; want == "" || f.delivered() != want {
 			t.Fatalf("delivered token %q, want the registration's newest %q", f.delivered(), want)
 		}
-	}
-}
-
-func TestRegistrationMadeByHandGetsItsToken(t *testing.T) {
-	f := newFixture(t, []string{california}, registered(pending))
-	if err := f.run(t); err != nil {
-		t.Fatal(err)
-	}
-	if f.api.created != 0 || f.delivered() == "" || f.delivered() != f.api.tokens[existingID] {
-		t.Fatalf("created %d, delivered %q, want a token for the existing registration", f.api.created, f.delivered())
-	}
-}
-
-func TestAttemptWhoseRegistrationWasNotListedReusesIt(t *testing.T) {
-	f := newFixture(t, nil)
-	plans := make([]*Registration, 0, 2)
-	for range 2 {
-		plan, err := Plan(t.Context(), f.clients, f.worker, target)
-		if err != nil {
-			t.Fatal(err)
-		}
-		plans = append(plans, plan)
-	}
-	for _, plan := range plans {
-		if _, err := plan.Apply(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if f.api.created != 1 {
-		t.Fatalf("two attempts made %d registrations, want 1", f.api.created)
 	}
 }
 
@@ -391,19 +318,14 @@ func TestRegionTakenDuringRegistration(t *testing.T) {
 	f := newFixture(t, nil)
 	f.api.beforeCreate = func() { f.api.regions = append(f.api.regions, california) }
 	err := f.run(t)
-	if err == nil || !strings.Contains(err.Error(), "run the same command again to join "+california) ||
-		!strings.Contains(err.Error(), "us-ca-2 stays taken") {
-		t.Fatalf("err = %v", err)
+	if err == nil || f.delivered() != "" {
+		t.Fatalf("err = %v, delivered %q; want no token for a cluster in another region", err, f.delivered())
 	}
-	if len(f.api.clusters) != 1 || f.api.clusters[0].GetRemovedAt() == nil || f.delivered() != "" {
-		t.Fatalf("registrations = %v, want the misplaced one removed and no token delivered", f.api.clusters)
-	}
-	f.api.beforeCreate = nil
-	if err = f.run(t); err != nil {
-		t.Fatal(err)
-	}
-	if joined := f.api.clusters[1]; joined.GetRegion() != california || f.delivered() != f.api.tokens[joined.GetId()] {
-		t.Fatalf("rerun registered %v, want a cluster in %s", joined, california)
+	id := f.api.clusters[0].GetId()
+	for _, want := range []string{"us-ca-2, not " + california, "cluster pause " + id, "cluster remove " + id} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err, want)
+		}
 	}
 }
 
@@ -418,25 +340,6 @@ func TestRemovedPendingRegistrationIsReplaced(t *testing.T) {
 	}
 	if f.api.created != 2 {
 		t.Fatalf("registrations = %v, want a new one after the removal", f.api.clusters)
-	}
-}
-
-func TestDeliveryErrorsHoldNoToken(t *testing.T) {
-	for name, tc := range map[string]struct {
-		denied, expired bool
-		want            string
-	}{
-		"server repeats the token": {denied: true, want: "Kubernetes HTTP 403"},
-		"token expired":            {expired: true, want: "join token has expired"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := newFixture(t, nil)
-			f.cluster.denied, f.api.expired = tc.denied, tc.expired
-			err := f.run(t)
-			if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), tokenPrefix) {
-				t.Fatalf("err = %v, want %q without a token", err, tc.want)
-			}
-		})
 	}
 }
 

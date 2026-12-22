@@ -1,6 +1,8 @@
 package install
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -19,6 +21,11 @@ import (
 	"github.com/team-loco/loco/internal/rpc"
 )
 
+var errNoTokenSecret = errors.New(
+	"the worker has not enrolled and its agent would read no join token; set agent.joinToken.existingSecret in " +
+		"loco-worker.yaml to the Secret install writes, such as " + enroll.TokenSecret + ", without agent.joinToken.value",
+)
+
 // checkWorker stops an installation whose worker could not be registered, before anything changes. A cluster
 // that has yet to get its control plane has no API to ask, so only the region is checked.
 func checkWorker(cmd *cobra.Command, cluster *install.Cluster, directory install.Directory, name string) error {
@@ -35,6 +42,9 @@ func checkWorker(cmd *cobra.Command, cluster *install.Cluster, directory install
 	_, _, installed, err := cluster.Installed(install.ControlPlane)
 	if err != nil || installed {
 		return err
+	}
+	if tokenSecret(directory).Name == "" {
+		return errNoTokenSecret
 	}
 	return enroll.CheckFirstRegion(target(directory, name))
 }
@@ -67,15 +77,30 @@ func planWorker(
 	if err != nil {
 		return nil, err
 	}
+	token := tokenSecret(directory)
 	kubeContext, err := cmd.Flags().GetString("kube-context")
 	if err != nil {
 		return nil, err
 	}
-	worker, err := enroll.NewWorker(cluster.Config(), kubeContext, enroll.Namespace, enroll.TokenSecret)
+	worker, err := enroll.NewWorker(cluster.Config(), kubeContext, token)
 	if err != nil {
 		return nil, err
 	}
-	return enroll.Plan(cmd.Context(), clients, worker, target(directory, name))
+	plan, err := enroll.Plan(cmd.Context(), clients, worker, target(directory, name))
+	if err == nil && !plan.Enrolled && token.Name == "" {
+		return nil, errNoTokenSecret
+	}
+	return plan, err
+}
+
+// tokenSecret is the Secret the worker chart mounts for the agent. Its name is empty when the chart mounts none.
+func tokenSecret(directory install.Directory) enroll.SecretKey {
+	values := directory.Values[install.Worker]
+	return enroll.SecretKey{
+		Namespace: enroll.Namespace,
+		Name:      text(values, "agent", "joinToken", "existingSecret"),
+		Key:       cmp.Or(text(values, "agent", "joinToken", "secretKey"), enroll.TokenKey),
+	}
 }
 
 // signIn returns clients for the stored session, or signs in as locoadm login does when the API accepts none.
