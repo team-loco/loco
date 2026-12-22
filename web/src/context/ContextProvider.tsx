@@ -4,7 +4,8 @@ import { useNavigate, useParams } from "react-router";
 import type { Organization } from "@gen/loco/org/v1/org_pb";
 import type { Workspace } from "@gen/loco/workspace/v1/workspace_pb";
 
-import { removeStorage, useStoredValue, writeStorage } from "@/lib/storage";
+import { removeStorage, writeStorage } from "@/lib/storage";
+import { useStoredValue } from "@/lib/useStorage";
 
 export const ORG_STORAGE_KEY = "loco:active-org:v1";
 export const WORKSPACE_STORAGE_KEY = "loco:active-workspace:v1";

@@ -3,7 +3,7 @@ import { useId } from "react";
 import { Switch } from "@/components/design/Switch";
 import { RadioGroup, RadioCard } from "@/components/design/RadioGroup";
 import { ModeIcon, ThemePreview } from "@/components/design/ThemePreview";
-import { useStoredValue } from "@/lib/storage";
+import { useStoredValue } from "@/lib/useStorage";
 import { colorThemes, modes, soundsKey } from "@/lib/theme";
 import { toast, toastsKey } from "@/lib/toast";
 import { useTheme } from "@/lib/use-theme";

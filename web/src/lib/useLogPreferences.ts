@@ -1,4 +1,4 @@
-import { useStoredValue } from "./storage";
+import { useStoredValue } from "./useStorage";
 
 export function useLogPreferences() {
 	const [parsedJson, setParsedJson] = useStoredValue("loco:logs:parsed-json", "off");

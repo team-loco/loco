@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 
-import { useStoredJSON } from "@/lib/storage";
+import { useStoredJSON } from "@/lib/useStorage";
 
 /**
  * A dialog's fields, kept in the tab's session so a page load such as a connection round-trip brings them back.

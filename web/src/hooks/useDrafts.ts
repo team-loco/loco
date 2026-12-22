@@ -19,7 +19,8 @@ import {
 	type DraftEdits,
 } from "@/lib/drafts";
 // eslint-disable-next-line no-restricted-imports -- read when a deploy starts, in an event handler
-import { readStorage, useStoredJSON } from "@/lib/storage";
+import { readStorage } from "@/lib/storage";
+import { useStoredJSON } from "@/lib/useStorage";
 
 export function useDrafts(orgId: string, workspaceId: string, environmentId: string | undefined) {
 	const scopes = useMyScopes();

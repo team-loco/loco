@@ -1,4 +1,4 @@
-import { useStoredJSON } from "./storage";
+import { useStoredJSON } from "./useStorage";
 
 /** Every size the viewer sets (sidebar, drawers, trace panes, table columns), in one localStorage entry. */
 const LAYOUT_KEY = "loco-layout";
