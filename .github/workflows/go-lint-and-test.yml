@@ -84,8 +84,7 @@ jobs:
           dockerhub-username: ${{ vars.DOCKERHUB_USERNAME }}
           dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # The agent's race build is the binary TestSyncAdmitsReportsWhileBuildCommandsFillTheResponseWindow
-      # starts; the test finds its packages compiled.
+      # An api/service test builds the agent with -race and finds its packages compiled here.
       - name: Build tests
         run: |
           go -C agent test -race -c -o /dev/null .

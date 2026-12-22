@@ -187,9 +187,7 @@ runs:
         restore-keys: |
           ${{ steps.go-build.outputs.prefix }}
 
-    # The go command deletes cache entries whose mtime is over five days old, and a restored archive
-    # keeps the mtimes it was saved with. A job that saves the cache keeps them, so the archive it
-    # saves holds only entries in use.
+    # Go deletes entries with an mtime over five days old; a job that saves the cache lets it drop them.
     - if: inputs.go-cache != '' && (github.ref != 'refs/heads/main' || steps.go-build-save.outputs.cache-hit == 'true')
       shell: bash
       env:
