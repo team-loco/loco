@@ -35,7 +35,7 @@
 		"cronstrue": "3.51.0",
 		"d3-geo": "^3.1.2",
 		"lucide-react": "^1.70.0",
-		"motion": "^14.10.1",
+		"motion": "^15.0.3",
 		"nuqs": "^2.10.3",
 		"react": "^19.3.1",
 		"react-day-picker": "^10.0.2",
