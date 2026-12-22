@@ -409,7 +409,7 @@ postgres:
   # @schema additionalProperties: false
   pooler:
     enabled: true
-    image: ghcr.io/cloudnative-pg/pgbouncer:1.26.1@sha256:9f648625e11f67f5171f1edd31648c7d02a1a4a5e1b8adf7d4a9db30dce8c22b
+    image: ghcr.io/cloudnative-pg/pgbouncer:1.26.2@sha256:8de393efefa500815547af9008474a8af5ae7b1d50ef2197a027443c345d7b28
     # @schema minimum: 1
     instances: 2
     # Maximum PostgreSQL backends per PgBouncer instance, for the API database.
