@@ -52,7 +52,7 @@ ARG PUBLIC_WEB_URL=https://loco.build
 RUN bun run build dashboard "$DOCS_ENVIRONMENT" && \
     sed -e "s|https://loco.build|${PUBLIC_WEB_URL}|g" -e "s|https://api.loco.build|${PUBLIC_API_URL}|g" content/skills.md > /skills.md
 
-FROM ghcr.io/static-web-server/static-web-server:2.44.1@sha256:94618e3d17802265a21926217e6f9e7832b311b6fbf5933684001739fafed06a
+FROM ghcr.io/static-web-server/static-web-server:2.44.4@sha256:9816c7236b4ff2b591f0866870943efd56887803bf6fd4e7d7195790933b58d9
 
 COPY --from=docs-builder /app/docs/.sws.toml /etc/sws.toml
 COPY --from=builder /app/web/dist /public
