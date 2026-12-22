@@ -7,8 +7,8 @@ require (
 	github.com/charmbracelet/x/ansi v0.11.10
 	github.com/charmbracelet/x/vt v0.1.0
 	github.com/creack/pty v1.1.25-0.20260601142114-9246436fffe8
-	golang.org/x/image v0.48.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/image v0.49.0
+	golang.org/x/sys v0.51.0
 )
 
 require (
@@ -25,5 +25,5 @@ require (
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/xo/terminfo v1.0.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 )
