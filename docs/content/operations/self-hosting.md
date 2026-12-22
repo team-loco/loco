@@ -18,6 +18,10 @@ Self-hosting runs Loco's control plane and worker software on operator-managed K
 
 The control-plane chart is `charts/loco-control-plane`; the worker chart is `charts/loco-worker`. The platform bundle pins charts, CRDs and images by digest. Use its `./control-plane`, `./worker` or `./all` entry point, and add `./postgres-operator` for the bundled PostgreSQL. Customer workloads continue through the API, agent and `Placement` resources.
 
+## Supported browsers
+
+The dashboard and the documentation site support Chrome and Edge 123, Safari 17.5, Firefox 128 and newer versions.
+
 ## Application worker requirements
 
 Application workers require Kubernetes 1.35 or newer and support for [pod user namespaces](https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/). Use Linux with idmapped mount support on the kubelet and pod volume filesystems (normally Linux 6.3 or newer), a compatible OCI runtime such as runc 1.2 or newer, and containerd 2.0 or newer or CRI-O 1.25 or newer.
