@@ -1,0 +1,42 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: loco-obs-control-plane
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/enforce-version: latest
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: loco-obs-control-plane-cluster
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: loco-control-plane-system-ingest-token
+  namespace: loco-system
+type: Opaque
+stringData:
+  token: example-token
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: loco-control-plane-system-ingest-token
+  namespace: loco-obs-control-plane
+type: Opaque
+stringData:
+  token: example-token
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: loco-control-plane-system-ingest-token
+  namespace: loco-obs-control-plane-cluster
+type: Opaque
+stringData:
+  token: example-token

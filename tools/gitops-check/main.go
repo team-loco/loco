@@ -101,11 +101,27 @@ spec:
 		return validationErr
 	}
 	for _, args := range chartCommands {
-		if _, err := command(ctx, root, nil, "helm", args...); err != nil {
+		if err := checkStableRender(ctx, root, args); err != nil {
 			return err
 		}
 	}
 	return checkCombinedCharts(ctx, root, filepath.Join(scratch, "combined"))
+}
+
+// checkStableRender fails when two renders of the same values differ, as they do when a template generates a value.
+func checkStableRender(ctx context.Context, root string, args []string) error {
+	first, err := command(ctx, root, nil, "helm", args...)
+	if err != nil {
+		return err
+	}
+	second, err := command(ctx, root, nil, "helm", args...)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(first, second) {
+		return fmt.Errorf("two renders of chart %s with the same values differ", args[1])
+	}
+	return nil
 }
 
 func command(ctx context.Context, dir string, input []byte, name string, args ...string) ([]byte, error) {

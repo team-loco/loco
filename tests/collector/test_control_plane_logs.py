@@ -152,20 +152,21 @@ def test_control_plane_config_is_valid_and_uses_the_selected_exporter(
             == "http://loco-control-plane-system-ingest.platform-test.svc"
         )
         assert exporter["auth"] == {"authenticator": "bearertokenauth/exporter"}
-        secrets = [
-            document
-            for document in documents
-            if document["kind"] == "Secret"
-            and document["metadata"]["name"].endswith("-system-ingest-token")
-        ]
-        assert len(secrets) == 3
-        assert len({secret["data"]["token"] for secret in secrets}) == 1
         workload = next(
             document
             for document in documents
             if document["kind"] in ("DaemonSet", "StatefulSet")
             and document["metadata"]["name"]
             == name + ("-agent" if name == "node-collector" else "")
+        )
+        token_volume = next(
+            volume
+            for volume in workload["spec"]["template"]["spec"]["volumes"]
+            if volume["name"] == "exporter-token"
+        )
+        assert (
+            token_volume["secret"]["secretName"]
+            == "loco-control-plane-system-ingest-token"
         )
         labels = workload["spec"]["template"]["metadata"]["labels"]
         policy = next(

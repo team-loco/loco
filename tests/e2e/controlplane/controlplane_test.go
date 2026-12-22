@@ -89,6 +89,13 @@ type chartValues struct {
 		} `json:"snapshots"`
 	} `json:"openbao"`
 	ClickHouse struct {
+		FullnameOverride string `json:"fullnameOverride"`
+		Operator         struct {
+			FullnameOverride string `json:"fullnameOverride"`
+			Secret           struct {
+				Username string `json:"username"`
+			} `json:"secret"`
+		} `json:"operator"`
 		ClickHouse struct {
 			Users []struct {
 				Name               string   `json:"name"`
@@ -205,6 +212,7 @@ func install(t *testing.T) *controlPlane {
 		"LOCO_IMAGE_RETENTION":           "0",
 		"LOCO_SECRETS_TRANSIT_CACHE_TTL": "1s",
 	})
+	cp.applyCredentials(t)
 	cp.upgrade(t)
 
 	selector := "gateway.envoyproxy.io/owning-gateway-name=" + cp.values.Gateway.Name
@@ -215,6 +223,35 @@ func install(t *testing.T) *controlPlane {
 		"-o", "jsonpath={.items[0].metadata.name}"))
 	cp.gateway = "http://127.0.0.1:" + strconv.Itoa(c.PortForward(t, cp.namespace, "service/"+cp.service, 80))
 	return cp
+}
+
+// applyCredentials creates the ClickHouse Secrets, the collector namespaces and the system ingest
+// token copies the chart reads.
+func (cp *controlPlane) applyCredentials(t *testing.T) {
+	t.Helper()
+	credential := func(name string) string {
+		return persisted(t, name, func() string { return platform.RandomHex(32) })
+	}
+	clickHouse := cp.values.ClickHouse
+	operator := clickHouse.Operator
+	applySecret(t, cp.namespace, operator.FullnameOverride, map[string]string{
+		"username":  operator.Secret.Username,
+		passwordKey: credential(operator.FullnameOverride),
+	})
+	for _, user := range clickHouse.ClickHouse.Users {
+		password := credential(user.PasswordSecretName)
+		applySecret(t, cp.namespace, user.PasswordSecretName, map[string]string{
+			passwordKey: password,
+			"url": fmt.Sprintf("clickhouse://%s:%s@clickhouse-%s.%s.svc:9000",
+				user.Name, password, clickHouse.FullnameOverride, cp.namespace),
+		})
+	}
+	node, cluster := cp.values.NodeCollector.NamespaceOverride, cp.values.ClusterCollector.NamespaceOverride
+	c.MustApply(t, namespace(node, "privileged")+"---\n"+namespace(cluster, "restricted"))
+	token := release + "-system-ingest-token"
+	for _, target := range []string{cp.namespace, node, cluster} {
+		applySecret(t, target, token, map[string]string{"token": credential(token)})
+	}
 }
 
 // loadImages pulls the images E2E_IMAGES names, or builds them, and loads them into the cluster.

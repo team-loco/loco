@@ -1,0 +1,6 @@
+patches:
+  - target: {kind: Secret, name: loco-control-plane-system-ingest-token}
+    patch: |
+      - op: add
+        path: /metadata/annotations
+        value: {helm.sh/resource-policy: keep}

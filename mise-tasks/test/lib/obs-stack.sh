@@ -42,8 +42,17 @@ wait_for() {
 	return 1
 }
 
+# secret_value prints key $2 of the credential Secret $1 the control-plane chart names, with this run's credential.
+credential=$(openssl rand -hex 32)
 secret_value() {
-	yq "select(.kind == \"Secret\" and .metadata.name == \"$1\") | .data.$2 | @base64d" <<<"$control_plane_manifest"
+	if [ "$2" != url ]; then
+		echo "$credential"
+		return
+	fi
+	local user
+	user=$(SECRET="$1" yq '.clickhouse.clickhouse.users[] | select(.password_secret_name == strenv(SECRET)) | .name' \
+		"$control_plane_chart/values.yaml")
+	echo "clickhouse://$user:$credential@clickhouse:9000"
 }
 
 collector_config() {

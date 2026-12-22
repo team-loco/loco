@@ -111,6 +111,16 @@ func Init(options InitOptions) error {
 			return writeErr
 		}
 	}
+	generated, generateErr := credentials()
+	if generateErr != nil {
+		return generateErr
+	}
+	for name, data := range generated {
+		path := filepath.Join(options.Output, "clusters", "control-plane", "config", name)
+		if writeErr := os.WriteFile(path, data, 0600); writeErr != nil {
+			return writeErr
+		}
+	}
 	if options.Postgres {
 		if err := bundledPostgres(options.Output); err != nil {
 			return err
