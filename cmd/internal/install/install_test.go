@@ -33,6 +33,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
+	"sigs.k8s.io/yaml"
 
 	"github.com/team-loco/loco/internal/platformrelease"
 )
@@ -153,9 +154,28 @@ spec: {clusterIP: 1.2.3.4, ports: [{port: 80}]}
 `})
 	next.Commit = strings.Repeat("c", 40)
 
-	err := cluster.Apply(t.Context(), controlPlaneStep(t), controlPlane().Values[ControlPlane], next)
+	pods := cluster.client.CoreV1().Pods(platformrelease.Namespace)
+	pod := &corev1.Pod{}
+	require.NoError(t, yaml.UnmarshalStrict([]byte(`
+metadata: {name: ui, labels: {app: loco-control-plane-ui}}
+spec:
+  securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - {name: ui, image: ui, securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}}
+`), pod))
+	pod, err := pods.Create(t.Context(), pod, metav1.CreateOptions{})
+	require.NoError(t, err)
+	pod.Status.ContainerStatuses = []corev1.ContainerStatus{{
+		Name:  "ui",
+		State: corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "ImagePullBackOff"}},
+	}}
+	_, err = pods.UpdateStatus(t.Context(), pod, metav1.UpdateOptions{})
+	require.NoError(t, err)
+
+	err = cluster.Apply(t.Context(), controlPlaneStep(t), controlPlane().Values[ControlPlane], next)
 
 	require.ErrorContains(t, err, "clusterIP")
+	require.ErrorContains(t, err, "pod ui container ui: ImagePullBackOff")
 	require.ErrorContains(t, err, "back on its previous revision")
 	require.Contains(t, rendered(t, cluster), "sha-"+first.Commit)
 	require.Equal(t, helmcommon.StatusDeployed, revision(t, cluster).Info.Status)

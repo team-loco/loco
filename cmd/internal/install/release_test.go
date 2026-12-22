@@ -2,10 +2,13 @@ package install
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/team-loco/loco/internal/platformrelease"
@@ -39,6 +42,30 @@ func TestLoadReleaseRequiresPinnedArtifactsAndImages(t *testing.T) {
 			require.Equal(t, release, loaded)
 		})
 	}
+}
+
+func TestLoadReleaseReadsThePublishedVersion(t *testing.T) {
+	t.Parallel()
+	release := publish(t, firstVersion, nil)
+	data, err := json.Marshal(release)
+	require.NoError(t, err)
+	mux := http.NewServeMux()
+	for _, tag := range []string{"v1.0.0", "v1.1.0"} {
+		mux.HandleFunc("/download/"+tag+"/release.json", func(w http.ResponseWriter, _ *http.Request) {
+			_, writeErr := w.Write(data)
+			assert.NoError(t, writeErr)
+		})
+	}
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+
+	loaded, err := loadRelease(t.Context(), server.URL, "v1.0.0", "")
+	require.NoError(t, err)
+	require.Equal(t, release, loaded)
+	_, err = loadRelease(t.Context(), server.URL, "v1.1.0", "")
+	require.ErrorContains(t, err, "the release.json of v1.1.0 is for version 1.0.0")
+	_, err = loadRelease(t.Context(), server.URL, "v1.2.0", "")
+	require.ErrorContains(t, err, "the Loco release v1.2.0 has no release.json; pass --release")
 }
 
 func TestUnpublishedBuildNeedsAReleaseFile(t *testing.T) {

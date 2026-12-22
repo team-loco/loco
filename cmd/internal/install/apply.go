@@ -210,14 +210,13 @@ func sameJSON(a, b map[string]any) (bool, error) {
 	return bytes.Equal(first, second), err
 }
 
-// unready names the release's containers that are not running, and why.
+// unready names the containers in the chart's namespace that are not running, and why.
 func (c *Cluster) unready(ctx context.Context, step Step) error {
 	ctx, cancel := context.WithTimeout(ctx, diagnoseTimeout)
 	defer cancel()
-	pods, err := c.client.CoreV1().Pods(step.Namespace).
-		List(ctx, metav1.ListOptions{LabelSelector: "app.kubernetes.io/instance=" + step.Release})
+	pods, err := c.client.CoreV1().Pods(step.Namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return fmt.Errorf("list the Pods of %s: %w", step.Release, err)
+		return fmt.Errorf("list the Pods in %s: %w", step.Namespace, err)
 	}
 	var problems []error
 	for _, pod := range pods.Items {
