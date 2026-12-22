@@ -12525,8 +12525,15 @@
         "properties": {
           "orgId": {
             "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
             "title": "org_id",
-            "format": "uuid",
             "description": "Empty lists every organization's records and the installation's, which needs installation admin."
           },
           "installationOnly": {
@@ -12549,19 +12556,40 @@
           },
           "workspaceId": {
             "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
             "title": "workspace_id",
-            "format": "uuid",
             "description": "The workspace's records and the organization's own, which belong to no workspace."
           },
           "resourceId": {
             "type": "string",
-            "title": "resource_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "resource_id"
           },
           "environmentId": {
             "type": "string",
-            "title": "environment_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "environment_id"
           },
           "startTime": {
             "title": "start_time",
@@ -12594,18 +12622,32 @@
           },
           "actorId": {
             "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
             "title": "actor_id",
-            "format": "uuid",
             "description": "Only records this principal (a user or an API token) acted in."
           },
           "actorType": {
             "type": "string",
-            "title": "actor_type",
-            "enum": [
-              "user",
-              "api_token",
-              "system"
+            "anyOf": [
+              {
+                "enum": [
+                  "user",
+                  "api_token",
+                  "system"
+                ]
+              },
+              {
+                "const": ""
+              }
             ],
+            "title": "actor_type",
             "description": "Only records of principals of this type: user, api_token or system. Loco itself is the\n system principal, which has no ID."
           },
           "requestId": {
@@ -12616,8 +12658,15 @@
           },
           "targetId": {
             "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
             "title": "target_id",
-            "format": "uuid",
             "description": "Only records about the target with this ID."
           }
         },
@@ -12660,8 +12709,15 @@
         "properties": {
           "orgId": {
             "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
             "title": "org_id",
-            "format": "uuid",
             "description": "Empty lists the events of every organization and the installation, which needs system read."
           },
           "installationOnly": {
@@ -12684,18 +12740,39 @@
           },
           "workspaceId": {
             "type": "string",
-            "title": "workspace_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "workspace_id"
           },
           "resourceId": {
             "type": "string",
-            "title": "resource_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "resource_id"
           },
           "environmentId": {
             "type": "string",
-            "title": "environment_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "environment_id"
           },
           "startTime": {
             "title": "start_time",
@@ -12748,8 +12825,15 @@
           },
           "deploymentId": {
             "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
             "title": "deployment_id",
-            "format": "uuid",
             "description": "Only events of this deployment. Authorized by the scope the other fields name."
           }
         },
@@ -13008,7 +13092,7 @@
           "params"
         ],
         "additionalProperties": false,
-        "description": "metrics.group_exclusive // group_by excludes sum_pods\nmetrics.top_groups // top_groups needs group_by\n"
+        "description": "group_by excludes sum_pods\ntop_groups needs group_by\n"
       },
       "loco.admin.v1.QueryTraceBucketsRequest": {
         "type": "object",
@@ -13086,8 +13170,15 @@
         "properties": {
           "environmentId": {
             "type": "string",
-            "title": "environment_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "environment_id"
           },
           "newDek": {
             "type": "boolean",
@@ -13260,8 +13351,15 @@
           },
           "orgId": {
             "type": "string",
-            "title": "org_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "org_id"
           },
           "installationOnly": {
             "type": "boolean",
@@ -13269,18 +13367,39 @@
           },
           "workspaceId": {
             "type": "string",
-            "title": "workspace_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "workspace_id"
           },
           "resourceId": {
             "type": "string",
-            "title": "resource_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "resource_id"
           },
           "environmentId": {
             "type": "string",
-            "title": "environment_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "environment_id"
           },
           "startTime": {
             "title": "start_time",
@@ -13300,17 +13419,31 @@
           },
           "actorId": {
             "type": "string",
-            "title": "actor_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "actor_id"
           },
           "actorType": {
             "type": "string",
-            "title": "actor_type",
-            "enum": [
-              "user",
-              "api_token",
-              "system"
-            ]
+            "anyOf": [
+              {
+                "enum": [
+                  "user",
+                  "api_token",
+                  "system"
+                ]
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "actor_type"
           },
           "requestId": {
             "type": "string",
@@ -13319,8 +13452,15 @@
           },
           "targetId": {
             "type": "string",
-            "title": "target_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "target_id"
           }
         },
         "title": "StreamAuditRequest",
@@ -13354,23 +13494,51 @@
           },
           "orgId": {
             "type": "string",
-            "title": "org_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "org_id"
           },
           "workspaceId": {
             "type": "string",
-            "title": "workspace_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "workspace_id"
           },
           "resourceId": {
             "type": "string",
-            "title": "resource_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "resource_id"
           },
           "environmentId": {
             "type": "string",
-            "title": "environment_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "environment_id"
           },
           "startTime": {
             "title": "start_time",
@@ -13409,8 +13577,15 @@
           },
           "deploymentId": {
             "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
             "title": "deployment_id",
-            "format": "uuid",
             "description": "Only events of this deployment. Authorized by the scope the other fields name."
           }
         },
@@ -14540,8 +14715,15 @@
           },
           "organizationId": {
             "type": "string",
-            "title": "organization_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "organization_id"
           },
           "registryCredential": {
             "type": "string",
@@ -15047,19 +15229,40 @@
           },
           "workspaceId": {
             "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
             "title": "workspace_id",
-            "format": "uuid",
             "description": "The workspace's records and the organization's own, which belong to no workspace."
           },
           "resourceId": {
             "type": "string",
-            "title": "resource_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "resource_id"
           },
           "environmentId": {
             "type": "string",
-            "title": "environment_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "environment_id"
           },
           "startTime": {
             "title": "start_time",
@@ -15092,18 +15295,32 @@
           },
           "actorId": {
             "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
             "title": "actor_id",
-            "format": "uuid",
             "description": "Only records this principal (a user or an API token) acted in."
           },
           "actorType": {
             "type": "string",
-            "title": "actor_type",
-            "enum": [
-              "user",
-              "api_token",
-              "system"
+            "anyOf": [
+              {
+                "enum": [
+                  "user",
+                  "api_token",
+                  "system"
+                ]
+              },
+              {
+                "const": ""
+              }
             ],
+            "title": "actor_type",
             "description": "Only records of principals of this type: user, api_token or system. Loco itself is the\n system principal, which has no ID."
           },
           "requestId": {
@@ -15114,8 +15331,15 @@
           },
           "targetId": {
             "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
             "title": "target_id",
-            "format": "uuid",
             "description": "Only records about the target with this ID."
           }
         },
@@ -15239,18 +15463,39 @@
           },
           "workspaceId": {
             "type": "string",
-            "title": "workspace_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "workspace_id"
           },
           "resourceId": {
             "type": "string",
-            "title": "resource_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "resource_id"
           },
           "environmentId": {
             "type": "string",
-            "title": "environment_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "environment_id"
           },
           "startTime": {
             "title": "start_time",
@@ -15270,17 +15515,31 @@
           },
           "actorId": {
             "type": "string",
-            "title": "actor_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "actor_id"
           },
           "actorType": {
             "type": "string",
-            "title": "actor_type",
-            "enum": [
-              "user",
-              "api_token",
-              "system"
-            ]
+            "anyOf": [
+              {
+                "enum": [
+                  "user",
+                  "api_token",
+                  "system"
+                ]
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "actor_type"
           },
           "requestId": {
             "type": "string",
@@ -15289,8 +15548,15 @@
           },
           "targetId": {
             "type": "string",
-            "title": "target_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "target_id"
           }
         },
         "title": "StreamAuditRequest",
@@ -15872,7 +16138,7 @@
             "title": "dockerfile_path",
             "maxLength": 1024,
             "minLength": 1,
-            "description": "dockerfile_path is the Dockerfile to build with, relative to context; unset builds with Railpack.\nbuild.dockerfile_path // dockerfile_path must be a relative path inside the build context\n"
+            "description": "dockerfile_path is the Dockerfile to build with, relative to context; unset builds with Railpack.\ndockerfile_path must be a relative path inside the build context\n"
           },
           "sourceSize": {
             "type": "string",
@@ -15884,7 +16150,7 @@
             "type": "string",
             "title": "context",
             "maxLength": 1024,
-            "description": "context is the build context directory relative to the uploaded source; \".\" when empty.\nbuild.context // context must be '.' or a relative directory inside the uploaded source\n"
+            "description": "context is the build context directory relative to the uploaded source; \".\" when empty.\ncontext must be '.' or a relative directory inside the uploaded source\n"
           },
           "gitCommit": {
             "type": [
@@ -16806,7 +17072,7 @@
           "clusterId": {
             "type": "string",
             "title": "cluster_id",
-            "description": "A cluster's ID, or control-plane.\ncluster_id.known_form // cluster_id must be a cluster ID or control-plane\n"
+            "description": "A cluster's ID, or control-plane.\ncluster_id must be a cluster ID or control-plane\n"
           },
           "query": {
             "type": "string",
@@ -16945,7 +17211,7 @@
           "clusterId": {
             "type": "string",
             "title": "cluster_id",
-            "description": "One cluster's ID, or control-plane; empty lists the control plane and every cluster not removed.\ncluster_id.known_form // cluster_id must be a cluster ID or control-plane\n"
+            "description": "One cluster's ID, or control-plane; empty lists the control plane and every cluster not removed.\ncluster_id must be a cluster ID or control-plane\n"
           }
         },
         "title": "ListTelemetryFreshnessRequest",
@@ -17721,7 +17987,7 @@
             "type": "string",
             "title": "prefix",
             "maxLength": 1024,
-            "description": "A folder: names separated and ended by \"/\", without a leading \"/\", such as \"tmp/\" or\n \"exports/2026/\". Empty covers every object.\nbucket.expiry_rule.prefix_folder // prefix must be a folder such as tmp/ or exports/2026/, or empty for every object\n"
+            "description": "A folder: names separated and ended by \"/\", without a leading \"/\", such as \"tmp/\" or\n \"exports/2026/\". Empty covers every object.\nprefix must be a folder such as tmp/ or exports/2026/, or empty for every object\n"
           },
           "days": {
             "type": "integer",
@@ -17752,7 +18018,7 @@
             },
             "title": "expiry_rules",
             "maxItems": 100,
-            "description": "At most one rule per prefix. Where rules overlap, the one with fewer days wins.\nbucket.expiry_rules.unique_prefix // two expiry rules cover the same folder\n"
+            "description": "At most one rule per prefix. Where rules overlap, the one with fewer days wins.\ntwo expiry rules cover the same folder\n"
           }
         },
         "title": "BucketSpec",
@@ -17770,8 +18036,15 @@
           },
           "image": {
             "type": "string",
+            "anyOf": [
+              {
+                "pattern": "^([a-z0-9\\-._]+(:[0-9]+)?(/[a-z0-9\\-._]+)*)(:[a-z0-9\\-._]+)?(@sha256:[a-f0-9]{64})?$"
+              },
+              {
+                "const": ""
+              }
+            ],
             "title": "image",
-            "pattern": "^([a-z0-9\\-._]+(:[0-9]+)?(/[a-z0-9\\-._]+)*)(:[a-z0-9\\-._]+)?(@sha256:[a-f0-9]{64})?$",
             "description": "final image or pre-built"
           },
           "buildId": {
@@ -17880,8 +18153,15 @@
           },
           "sourceDeploymentId": {
             "type": "string",
-            "title": "source_deployment_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "source_deployment_id"
           },
           "removeHealthCheck": {
             "type": "boolean",
@@ -17890,14 +18170,21 @@
           },
           "idempotencyKey": {
             "type": "string",
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+              },
+              {
+                "const": ""
+              }
+            ],
             "title": "idempotency_key",
-            "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "A key the client picks once per deploy and resends when it retries that deploy. A request\n whose key an earlier deployment of this resource in this environment recorded creates\n nothing and returns that deployment; the same key with a different request is refused.\n A key is honoured while its deployment exists; history pruning keeps a keyed deployment\n for at least a day."
           }
         },
         "title": "CreateDeploymentRequest",
         "additionalProperties": false,
-        "description": "CreateDeploymentRequest is the request to create a new deployment.\ncreate_deployment.remove_health_check_without_check // remove_health_check needs a spec without a health_check\ncreate_deployment.source_snapshot_only // redeploy and rollback use only their source snapshot\n"
+        "description": "CreateDeploymentRequest is the request to create a new deployment.\nremove_health_check needs a spec without a health_check\nredeploy and rollback use only their source snapshot\n"
       },
       "loco.deployment.v1.CreateDeploymentResponse": {
         "type": "object",
@@ -18847,8 +19134,15 @@
         "properties": {
           "resourceId": {
             "type": "string",
-            "title": "resource_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "resource_id"
           },
           "pageSize": {
             "type": "integer",
@@ -18865,13 +19159,27 @@
           },
           "environmentId": {
             "type": "string",
-            "title": "environment_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "environment_id"
           },
           "workspaceId": {
             "type": "string",
-            "title": "workspace_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "workspace_id"
           },
           "startTime": {
             "title": "start_time",
@@ -18898,8 +19206,15 @@
           },
           "buildId": {
             "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
             "title": "build_id",
-            "format": "uuid",
             "description": "Lists only deployments whose spec builds from this build."
           },
           "view": {
@@ -18910,7 +19225,7 @@
         },
         "title": "ListDeploymentsRequest",
         "additionalProperties": false,
-        "description": "ListDeploymentsRequest is the request to list deployments.\nlist_deployments.scope // provide resource_id or workspace_id with environment_id\nlist_deployments.window // start_time must precede end_time\n"
+        "description": "ListDeploymentsRequest is the request to list deployments.\nprovide resource_id or workspace_id with environment_id\nstart_time must precede end_time\n"
       },
       "loco.deployment.v1.ListDeploymentsResponse": {
         "type": "object",
@@ -19110,7 +19425,7 @@
           "endTime"
         ],
         "additionalProperties": false,
-        "description": "QueryDeploymentBucketsRequest splits [start_time, end_time), at most 30 days, into bucket_count equal\n buckets by deployment creation time.\nquery_deployment_buckets.group_by_resource // group_by_resource requires resource_ids\nquery_deployment_buckets.window // start_time must precede end_time\nquery_deployment_buckets.window_length // the window spans at most 30 days\n"
+        "description": "QueryDeploymentBucketsRequest splits [start_time, end_time), at most 30 days, into bucket_count equal\n buckets by deployment creation time.\ngroup_by_resource requires resource_ids\nstart_time must precede end_time\nthe window spans at most 30 days\n"
       },
       "loco.deployment.v1.QueryDeploymentBucketsResponse": {
         "type": "object",
@@ -19180,7 +19495,7 @@
         },
         "title": "RegionDeploymentTarget",
         "additionalProperties": false,
-        "description": "RegionDeploymentTarget is the sizing of one region of a deployment. Omitted fields default\n from the environment's region target.\nreplicas.min_lte_max // min_replicas must be \u003c= max_replicas\n"
+        "description": "RegionDeploymentTarget is the sizing of one region of a deployment. Omitted fields default\n from the environment's region target.\nmin_replicas must be \u003c= max_replicas\n"
       },
       "loco.deployment.v1.Replica": {
         "type": "object",
@@ -19387,7 +19702,7 @@
         },
         "title": "Scalers",
         "additionalProperties": false,
-        "description": "Scalers defines autoscaling configuration.\nscalers.target_required // enabled autoscaling needs a CPU target between 1 and 100\n"
+        "description": "Scalers defines autoscaling configuration.\nenabled autoscaling needs a CPU target between 1 and 100\n"
       },
       "loco.deployment.v1.ServiceDeploymentSpec": {
         "type": "object",
@@ -19488,7 +19803,7 @@
           "build"
         ],
         "additionalProperties": false,
-        "description": "ServiceDeploymentSpec is the deployment specification for SERVICE type resources.\nservice_deployment.health_check_requires_port // health_check needs a port: the HTTP check probes the service port\n"
+        "description": "ServiceDeploymentSpec is the deployment specification for SERVICE type resources.\nhealth_check needs a port: the HTTP check probes the service port\n"
       },
       "loco.deployment.v1.ServiceRouting": {
         "type": "object",
@@ -19701,7 +20016,7 @@
         },
         "title": "DomainInput",
         "additionalProperties": false,
-        "description": "DomainInput specifies domain configuration for a resource.\napp.app_domain_required // app_domain is required for app domains\napp.subdomain_required // subdomain is required for app domains\n"
+        "description": "DomainInput specifies domain configuration for a resource.\napp_domain is required for app domains\nsubdomain is required for app domains\n"
       },
       "loco.domain.v1.DomainSource": {
         "type": "string",
@@ -20351,18 +20666,39 @@
           },
           "workspaceId": {
             "type": "string",
-            "title": "workspace_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "workspace_id"
           },
           "resourceId": {
             "type": "string",
-            "title": "resource_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "resource_id"
           },
           "environmentId": {
             "type": "string",
-            "title": "environment_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "environment_id"
           },
           "startTime": {
             "title": "start_time",
@@ -20420,8 +20756,15 @@
           },
           "deploymentId": {
             "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
             "title": "deployment_id",
-            "format": "uuid",
             "description": "Only events of this deployment. Authorized by the scope the other fields name."
           }
         },
@@ -20500,18 +20843,39 @@
           },
           "workspaceId": {
             "type": "string",
-            "title": "workspace_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "workspace_id"
           },
           "resourceId": {
             "type": "string",
-            "title": "resource_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "resource_id"
           },
           "environmentId": {
             "type": "string",
-            "title": "environment_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "environment_id"
           },
           "startTime": {
             "title": "start_time",
@@ -20549,8 +20913,15 @@
           },
           "deploymentId": {
             "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
             "title": "deployment_id",
-            "format": "uuid",
             "description": "Only events of this deployment. Authorized by the scope the other fields name."
           }
         },
@@ -20928,7 +21299,7 @@
             "type": "string",
             "title": "folder",
             "maxLength": 1024,
-            "description": "\".\" or empty for the repository root.\nsource.folder // folder must be '.' or a relative directory inside the repository\n"
+            "description": "\".\" or empty for the repository root.\nfolder must be '.' or a relative directory inside the repository\n"
           },
           "dockerfilePath": {
             "type": [
@@ -20938,7 +21309,7 @@
             "title": "dockerfile_path",
             "maxLength": 1024,
             "minLength": 1,
-            "description": "source.dockerfile_path // dockerfile_path must be a relative path inside the folder\n"
+            "description": "dockerfile_path must be a relative path inside the folder\n"
           },
           "autoDeploy": {
             "type": [
@@ -21347,7 +21718,7 @@
           "endTime"
         ],
         "additionalProperties": false,
-        "description": "ListTracesParams is the query ListTraces runs, shared by the workspace and installation services.\nattribute_keys.trace_ids // attribute_keys and include_attribute_keys need trace_ids\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
+        "description": "ListTracesParams is the query ListTraces runs, shared by the workspace and installation services.\nattribute_keys and include_attribute_keys need trace_ids\nstart_time must be before or equal to end_time\n"
       },
       "loco.observability.v1.ListTracesRequest": {
         "type": "object",
@@ -21628,7 +21999,7 @@
           "endTime"
         ],
         "additionalProperties": false,
-        "description": "QueryLogBucketsParams is the query QueryLogBuckets runs, shared by the workspace and\n installation services.\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
+        "description": "QueryLogBucketsParams is the query QueryLogBuckets runs, shared by the workspace and\n installation services.\nstart_time must be before or equal to end_time\n"
       },
       "loco.observability.v1.QueryLogBucketsRequest": {
         "type": "object",
@@ -21712,7 +22083,7 @@
           "endTime"
         ],
         "additionalProperties": false,
-        "description": "QueryLogsParams is the query QueryLogs runs, shared by the workspace and installation services.\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
+        "description": "QueryLogsParams is the query QueryLogs runs, shared by the workspace and installation services.\nstart_time must be before or equal to end_time\n"
       },
       "loco.observability.v1.QueryLogsRequest": {
         "type": "object",
@@ -21790,7 +22161,7 @@
           "aggregation": {
             "type": "string",
             "title": "aggregation",
-            "description": "Aggregation function (\"avg\", \"sum\", \"min\", \"max\", \"p50\", \"p95\", \"p99\", \"rate\", \"increase\"). rate is\n the per-second increase of a monotonic sum or of a histogram's observation count. increase is the\n same count's recorded increments summed per bucket, each in the bucket of the sample that recorded it;\n it reads samples before end_time, so back-to-back ranges count each increment once.\naggregation.valid_values // aggregation must be one of: avg, sum, min, max, p50, p95, p99, rate, increase\n"
+            "description": "Aggregation function (\"avg\", \"sum\", \"min\", \"max\", \"p50\", \"p95\", \"p99\", \"rate\", \"increase\"). rate is\n the per-second increase of a monotonic sum or of a histogram's observation count. increase is the\n same count's recorded increments summed per bucket, each in the bucket of the sample that recorded it;\n it reads samples before end_time, so back-to-back ranges count each increment once.\naggregation must be one of: avg, sum, min, max, p50, p95, p99, rate, increase\n"
           },
           "region": {
             "type": "string",
@@ -21845,7 +22216,7 @@
           "endTime"
         ],
         "additionalProperties": false,
-        "description": "QueryMetricsParams is the query QueryMetrics runs, shared by the workspace and installation services.\nmetrics.region_filter // set region or regions, not both\nmetrics.sum_pods_gauge // sum_pods requires avg aggregation\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
+        "description": "QueryMetricsParams is the query QueryMetrics runs, shared by the workspace and installation services.\nset region or regions, not both\nsum_pods requires avg aggregation\nstart_time must be before or equal to end_time\n"
       },
       "loco.observability.v1.QueryMetricsRequest": {
         "type": "object",
@@ -21875,7 +22246,7 @@
           "params"
         ],
         "additionalProperties": false,
-        "description": "QueryMetricsRequest specifies a metrics query with aggregation parameters.\nby_pod.needs_one_resource // by_pod needs exactly one resource_id\nmetrics.pod_grouping // by_pod cannot combine resources or sum pods\n"
+        "description": "QueryMetricsRequest specifies a metrics query with aggregation parameters.\nby_pod needs exactly one resource_id\nby_pod cannot combine resources or sum pods\n"
       },
       "loco.observability.v1.QueryMetricsResponse": {
         "type": "object",
@@ -21958,7 +22329,7 @@
           "endTime"
         ],
         "additionalProperties": false,
-        "description": "time_range.start_lte_end // start_time must be before or equal to end_time\n"
+        "description": "start_time must be before or equal to end_time\n"
       },
       "loco.observability.v1.QueryRequestMetricsResponse": {
         "type": "object",
@@ -22004,7 +22375,7 @@
           "endTime"
         ],
         "additionalProperties": false,
-        "description": "QueryTraceBucketsParams is the query QueryTraceBuckets runs, shared by the workspace and\n installation services.\ntime_range.start_lte_end // start_time must be before or equal to end_time\n"
+        "description": "QueryTraceBucketsParams is the query QueryTraceBuckets runs, shared by the workspace and\n installation services.\nstart_time must be before or equal to end_time\n"
       },
       "loco.observability.v1.QueryTraceBucketsRequest": {
         "type": "object",
@@ -22202,8 +22573,15 @@
           },
           "environmentId": {
             "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
             "title": "environment_id",
-            "format": "uuid",
             "description": "Empty environment selects every environment in the workspace."
           }
         },
@@ -22232,7 +22610,7 @@
         },
         "title": "TailLogsParams",
         "additionalProperties": false,
-        "description": "TailLogsParams is the query TailLogs follows, shared by the workspace and installation services.\ntail.cursor_or_start // cursor and start_time cannot both be set\n"
+        "description": "TailLogsParams is the query TailLogs follows, shared by the workspace and installation services.\ncursor and start_time cannot both be set\n"
       },
       "loco.observability.v1.TailLogsRequest": {
         "type": "object",
@@ -22302,7 +22680,7 @@
           "scope"
         ],
         "additionalProperties": false,
-        "description": "TailTracesRequest names the traces TailTraces follows.\ntail_traces.cursor_or_start // cursor and start_time cannot both be set\n"
+        "description": "TailTracesRequest names the traces TailTraces follows.\ncursor and start_time cannot both be set\n"
       },
       "loco.observability.v1.TailTracesResponse": {
         "type": "object",
@@ -22643,7 +23021,8 @@
           },
           "httpStatusCode": {
             "type": "integer",
-            "title": "http_status_code"
+            "title": "http_status_code",
+            "minimum": 0
           },
           "httpPath": {
             "type": "string",
@@ -22989,8 +23368,15 @@
           },
           "workspaceId": {
             "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
             "title": "workspace_id",
-            "format": "uuid",
             "description": "Only members with access to this workspace, organization admins included; no invitations."
           }
         },
@@ -23628,6 +24014,11 @@
           },
           "builds": {
             "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 63,
+              "minLength": 1
+            },
             "title": "builds",
             "maxProperties": 100,
             "additionalProperties": {
@@ -24116,7 +24507,7 @@
             },
             "title": "rules",
             "maxItems": 100,
-            "description": "At most one rule per prefix.\nbucket.expiry_rules.unique_prefix // two expiry rules cover the same folder\n"
+            "description": "At most one rule per prefix.\ntwo expiry rules cover the same folder\n"
           }
         },
         "title": "BucketExpiryRules",
@@ -24233,7 +24624,7 @@
           "spec"
         ],
         "additionalProperties": false,
-        "description": "CreateResourceRequest is the request to create a new resource.\ncreate_resource.domain_only_on_service // only services take a domain: jobs receive no traffic and Loco assigns a bucket's endpoint\ncreate_resource.domain_requires_port // domain needs spec.service.routing.port: a service without a port receives no traffic\ncreate_resource.spec_matches_type // spec must match type: service for SERVICE, job for JOB, bucket for BUCKET\n"
+        "description": "CreateResourceRequest is the request to create a new resource.\nonly services take a domain: jobs receive no traffic and Loco assigns a bucket's endpoint\ndomain needs spec.service.routing.port: a service without a port receives no traffic\nspec must match type: service for SERVICE, job for JOB, bucket for BUCKET\n"
       },
       "loco.resource.v1.CreateResourceResponse": {
         "type": "object",
@@ -24699,7 +25090,7 @@
             "type": "string",
             "title": "prefix",
             "maxLength": 1024,
-            "description": "The folder, ending in \"/\" and empty for the top of the bucket, optionally followed by the\n start of the names to list in it: \"photos/\" lists photos/, \"photos/ca\" lists the entries of\n photos/ whose names start with \"ca\".\nlist_bucket_objects.prefix_relative // prefix must not start with /\n"
+            "description": "The folder, ending in \"/\" and empty for the top of the bucket, optionally followed by the\n start of the names to list in it: \"photos/\" lists photos/, \"photos/ca\" lists the entries of\n photos/ whose names start with \"ca\".\nprefix must not start with /\n"
           },
           "pageSize": {
             "type": "integer",
@@ -24777,8 +25168,15 @@
           },
           "resourceId": {
             "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
             "title": "resource_id",
-            "format": "uuid",
             "description": "Only this resource's problems, also in resource_count; empty for every resource."
           }
         },
@@ -24991,8 +25389,15 @@
           },
           "environmentId": {
             "type": "string",
-            "title": "environment_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "environment_id"
           },
           "query": {
             "type": "string",
@@ -25093,8 +25498,15 @@
           },
           "resourceId": {
             "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
             "title": "resource_id",
-            "format": "uuid",
             "description": "resource_id lists only that resource and needs read on it; without it the call lists every\n resource and needs read on the workspace. With it, only variables that reference nothing\n outside the resource are listed, and used_by stays empty."
           }
         },
@@ -25147,8 +25559,15 @@
           },
           "environmentId": {
             "type": "string",
-            "title": "environment_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "environment_id"
           },
           "status": {
             "title": "status",
@@ -25196,8 +25615,15 @@
           },
           "sortEnvironmentId": {
             "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
             "title": "sort_environment_id",
-            "format": "uuid",
             "description": "The environment whose status, size and deployment time the STATUS, SIZE and DEPLOYED orders\n read, while query, the filters and the facets follow environment_id. Empty sorts by\n environment_id, or across environments without it."
           },
           "resourceIds": {
@@ -25213,7 +25639,7 @@
         },
         "title": "ListWorkspaceResourcesRequest",
         "additionalProperties": false,
-        "description": "ListWorkspaceResourcesRequest is the request to list resources. A resource's regions are the\n regions its live deployments run in and the enabled regions of its desired configurations. environment_id scopes\n the status, live regions, image and size that query, the filters, the facets and the order read;\n without it they read every environment, and a resource matches a status or region any\n environment has.\nresources.environment_scoped_requires_environment // environment_scoped needs environment_id\nresources.status_or_not_deployed // status and not_deployed are mutually exclusive\n"
+        "description": "ListWorkspaceResourcesRequest is the request to list resources. A resource's regions are the\n regions its live deployments run in and the enabled regions of its desired configurations. environment_id scopes\n the status, live regions, image and size that query, the filters, the facets and the order read;\n without it they read every environment, and a resource matches a status or region any\n environment has.\nenvironment_scoped needs environment_id\nstatus and not_deployed are mutually exclusive\n"
       },
       "loco.resource.v1.ListWorkspaceResourcesResponse": {
         "type": "object",
@@ -25336,7 +25762,7 @@
           "endTime"
         ],
         "additionalProperties": false,
-        "description": "query_job_activity.window // start_time must precede end_time\nquery_job_activity.window_length // the window spans at most 30 days\n"
+        "description": "start_time must precede end_time\nthe window spans at most 30 days\n"
       },
       "loco.resource.v1.QueryJobActivityResponse": {
         "type": "object",
@@ -26180,7 +26606,7 @@
         },
         "title": "RoutingConfig",
         "additionalProperties": false,
-        "description": "RoutingConfig defines routing configuration for a resource. A service without a port is a\n worker: it gets no Kubernetes Service, no route and no readiness probe.\nrouting.path_prefix_requires_port // path_prefix needs a port: a service without a port receives no traffic\n"
+        "description": "RoutingConfig defines routing configuration for a resource. A service without a port is a\n worker: it gets no Kubernetes Service, no route and no readiness probe.\npath_prefix needs a port: a service without a port receives no traffic\n"
       },
       "loco.resource.v1.RunSettings": {
         "type": "object",
@@ -26317,7 +26743,7 @@
         },
         "title": "ServiceSpec",
         "additionalProperties": false,
-        "description": "ServiceSpec is the desired runtime configuration of a service in one environment.\nservice.health_check_requires_port // health_check needs routing.port: the HTTP check probes the service port\n"
+        "description": "ServiceSpec is the desired runtime configuration of a service in one environment.\nhealth_check needs routing.port: the HTTP check probes the service port\n"
       },
       "loco.resource.v1.SetJobPausedRequest": {
         "type": "object",
@@ -26477,8 +26903,15 @@
           },
           "environmentId": {
             "type": "string",
-            "title": "environment_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "environment_id"
           },
           "job": {
             "oneOf": [
@@ -26525,7 +26958,7 @@
         },
         "title": "UpdateResourceRequest",
         "additionalProperties": false,
-        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nupdate_resource.bucket_requires_environment // bucket_expiry_rules requires environment_id\nupdate_resource.configuration_requires_environment // regions, failure_policy, job and run require environment_id\nupdate_resource.job_without_regions // a job's regions are part of job\nupdate_resource.run_alone // run is saved on its own, without regions or job, so one request makes one rollout\n"
+        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nbucket_expiry_rules requires environment_id\nregions, failure_policy, job and run require environment_id\na job's regions are part of job\nrun is saved on its own, without regions or job, so one request makes one rollout\n"
       },
       "loco.resource.v1.UpdateResourceResponse": {
         "type": "object",
@@ -26691,6 +27124,10 @@
           },
           "values": {
             "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            },
             "title": "values",
             "minProperties": 1,
             "additionalProperties": {
@@ -26807,7 +27244,7 @@
             },
             "title": "scopes",
             "minItems": 1,
-            "description": "token.scopes.unique // scopes must be unique\n"
+            "description": "scopes must be unique\n"
           },
           "expiresInSec": {
             "type": "string",
@@ -27154,8 +27591,15 @@
           },
           "userId": {
             "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
             "title": "user_id",
-            "format": "uuid",
             "description": "The account to preview; empty means the caller's."
           }
         },
@@ -27240,8 +27684,15 @@
         "properties": {
           "userId": {
             "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
             "title": "user_id",
-            "format": "uuid",
             "description": "The account whose sessions to list; empty means the caller's."
           }
         },
@@ -27284,8 +27735,15 @@
           },
           "userId": {
             "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
             "title": "user_id",
-            "format": "uuid",
             "description": "The account that owns the session; empty means the caller's."
           }
         },
@@ -27358,7 +27816,7 @@
               "null"
             ],
             "title": "avatar_url",
-            "description": "user.avatar_url // must be empty or a valid URI\n"
+            "description": "must be empty or a valid URI\n"
           },
           "name": {
             "type": [
@@ -27473,8 +27931,15 @@
           },
           "workspaceId": {
             "type": "string",
-            "title": "workspace_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "workspace_id"
           },
           "url": {
             "type": "string",
@@ -27501,7 +27966,7 @@
         },
         "title": "CreateWebhookRequest",
         "additionalProperties": false,
-        "description": "webhook.scope // set either workspace_id or installation\n"
+        "description": "set either workspace_id or installation\n"
       },
       "loco.webhook.v1.CreateWebhookResponse": {
         "type": "object",
@@ -27528,8 +27993,15 @@
           },
           "workspaceId": {
             "type": "string",
-            "title": "workspace_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "workspace_id"
           },
           "webhookId": {
             "type": "string",
@@ -27539,7 +28011,7 @@
         },
         "title": "DeleteWebhookRequest",
         "additionalProperties": false,
-        "description": "webhook.scope // set either workspace_id or installation\n"
+        "description": "set either workspace_id or installation\n"
       },
       "loco.webhook.v1.DeleteWebhookResponse": {
         "type": "object",
@@ -27556,8 +28028,15 @@
           },
           "workspaceId": {
             "type": "string",
-            "title": "workspace_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "workspace_id"
           },
           "webhookId": {
             "type": "string",
@@ -27577,12 +28056,19 @@
           },
           "status": {
             "type": "string",
-            "title": "status",
-            "enum": [
-              "pending",
-              "succeeded",
-              "failed"
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "succeeded",
+                  "failed"
+                ]
+              },
+              {
+                "const": ""
+              }
             ],
+            "title": "status",
             "description": "Only deliveries with this status; empty lists every status."
           },
           "failing": {
@@ -27598,7 +28084,7 @@
         },
         "title": "ListWebhookDeliveriesRequest",
         "additionalProperties": false,
-        "description": "ListWebhookDeliveriesRequest lists a webhook's deliveries, newest first.\nwebhook.scope // set either workspace_id or installation\n"
+        "description": "ListWebhookDeliveriesRequest lists a webhook's deliveries, newest first.\nset either workspace_id or installation\n"
       },
       "loco.webhook.v1.ListWebhookDeliveriesResponse": {
         "type": "object",
@@ -27648,13 +28134,20 @@
           },
           "workspaceId": {
             "type": "string",
-            "title": "workspace_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "workspace_id"
           }
         },
         "title": "ListWebhooksRequest",
         "additionalProperties": false,
-        "description": "webhook.scope // set either workspace_id or installation\n"
+        "description": "set either workspace_id or installation\n"
       },
       "loco.webhook.v1.ListWebhooksResponse": {
         "type": "object",
@@ -27680,8 +28173,15 @@
           },
           "workspaceId": {
             "type": "string",
-            "title": "workspace_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "workspace_id"
           },
           "webhookId": {
             "type": "string",
@@ -27696,7 +28196,7 @@
         },
         "title": "RedeliverWebhookDeliveryRequest",
         "additionalProperties": false,
-        "description": "webhook.scope // set either workspace_id or installation\n"
+        "description": "set either workspace_id or installation\n"
       },
       "loco.webhook.v1.RedeliverWebhookDeliveryResponse": {
         "type": "object",
@@ -27713,8 +28213,15 @@
           },
           "workspaceId": {
             "type": "string",
-            "title": "workspace_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "workspace_id"
           },
           "webhookId": {
             "type": "string",
@@ -27732,7 +28239,7 @@
         },
         "title": "RotateWebhookSecretRequest",
         "additionalProperties": false,
-        "description": "webhook.scope // set either workspace_id or installation\n"
+        "description": "set either workspace_id or installation\n"
       },
       "loco.webhook.v1.RotateWebhookSecretResponse": {
         "type": "object",
@@ -27759,8 +28266,15 @@
           },
           "workspaceId": {
             "type": "string",
-            "title": "workspace_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "workspace_id"
           },
           "webhookId": {
             "type": "string",
@@ -27770,7 +28284,7 @@
         },
         "title": "SendTestEventRequest",
         "additionalProperties": false,
-        "description": "webhook.scope // set either workspace_id or installation\n"
+        "description": "set either workspace_id or installation\n"
       },
       "loco.webhook.v1.SendTestEventResponse": {
         "type": "object",
@@ -27787,8 +28301,15 @@
           },
           "workspaceId": {
             "type": "string",
-            "title": "workspace_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "workspace_id"
           },
           "webhookId": {
             "type": "string",
@@ -27821,7 +28342,7 @@
         },
         "title": "UpdateWebhookRequest",
         "additionalProperties": false,
-        "description": "webhook.scope // set either workspace_id or installation\n"
+        "description": "set either workspace_id or installation\n"
       },
       "loco.webhook.v1.UpdateWebhookResponse": {
         "type": "object",

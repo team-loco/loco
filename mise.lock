@@ -658,9 +658,9 @@ checksum = "sha256:830cfc7aa9cac957f03908131bee2a0e0e5d5b22f1596e2b5dcdd8740e1ee
 url = "https://dl.google.com/go/go1.27.5.darwin-amd64.tar.gz"
 
 [[tools."go:connectrpc.com/protoc-gen-connect-openapi"]]
-version = "0.30.0"
+version = "0.31.0"
 backend = "go:connectrpc.com/protoc-gen-connect-openapi"
-specifiers = ["0.30.0"]
+specifiers = ["0.31.0"]
 
 [[tools."go:golang.org/x/vuln/cmd/govulncheck"]]
 version = "1.9.0"
