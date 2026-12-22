@@ -20,7 +20,7 @@ The control-plane chart is `charts/loco-control-plane`; the worker chart is `cha
 
 ## Supported browsers
 
-The dashboard and the documentation site support Chrome and Edge 123, Safari 17.5, Firefox 128 and newer versions.
+The dashboard supports Chrome and Edge 123, Safari 17.5, Firefox 128 and newer versions.
 
 ## Application worker requirements
 
