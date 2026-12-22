@@ -13,7 +13,8 @@
   dockerfile: {
     ignorePaths: ["**/node_modules/**", "gen/ts/node_modules/**"],
   },
-  postUpdateOptions: ["gomodTidy", "gomodUpdateImportPaths"],
+  // The other modules reach the root module and k8sapi through replace directives; gomodTidyAll also tidies them.
+  postUpdateOptions: ["gomodTidyAll", "gomodUpdateImportPaths"],
   bumpVersions: [
     {
       name: "chart version",
@@ -107,21 +108,6 @@
       matchManagers: ["gomod"],
       matchDepTypes: ["indirect"],
       matchPackageNames: ["k8s.io/**", "sigs.k8s.io/**"],
-      enabled: true,
-    },
-    {
-      description: "The other modules reach the root module's requirements through its replace, so their indirect entries move with the root module's direct ones; otherwise their go.sum lacks the new version and the build fails",
-      matchManagers: ["gomod"],
-      matchDepTypes: ["indirect"],
-      matchPackageNames: [
-        "buf.build/gen/go/bufbuild/protovalidate/**",
-        "github.com/go-jose/go-jose/**",
-        "github.com/google/uuid",
-        "github.com/santhosh-tekuri/jsonschema/**",
-        "github.com/stretchr/testify",
-        "go.opentelemetry.io/collector/**",
-        "go.yaml.in/yaml/**",
-      ],
       enabled: true,
     },
     {
@@ -242,9 +228,9 @@
       dependencyDashboardApproval: true,
     },
     {
-      description: "Infisical and the github: backend tools tag their releases with a v prefix. Renovate passes the tag to mise lock, which then writes it into mise.toml",
+      description: "Infisical and the github: and go: backend tools tag their releases with a v prefix. Renovate passes the tag to mise lock, which then writes it into mise.toml",
       matchManagers: ["mise"],
-      matchDepNames: ["infisical", "/^github:/"],
+      matchDepNames: ["infisical", "/^github:/", "/^go:/"],
       extractVersion: "^v?(?<version>.*)$",
     },
     {
