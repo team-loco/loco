@@ -132,7 +132,7 @@ func (u Updater) download(ctx context.Context, tag string) ([]byte, error) {
 		return nil, fmt.Errorf("no %s release for %s", u.binary, u.goarch)
 	}
 	asset := u.binary + "-" + u.goos + "-" + u.goarch
-	base, err := url.JoinPath(u.releasesURL, "download", tag)
+	base, err := url.JoinPath(u.releasesURL, "download", url.PathEscape(tag))
 	if err != nil {
 		return nil, fmt.Errorf("could not build release url: %w", err)
 	}

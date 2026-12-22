@@ -97,7 +97,7 @@ func reportNewerRelease(ctx context.Context, w io.Writer, releasesURL, current s
 	if hint == "" {
 		return
 	}
-	changelog, err := url.JoinPath(releasesURL, "tag", latest)
+	changelog, err := url.JoinPath(releasesURL, "tag", url.PathEscape(latest))
 	if err != nil {
 		slog.Debug("could not build changelog url", "error", err)
 		return

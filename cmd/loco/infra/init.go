@@ -21,10 +21,7 @@ import (
 	"github.com/team-loco/loco/internal/locofile"
 )
 
-const (
-	initConfigTimeout = 5 * time.Second
-	initFileMode      = 0o644
-)
+const initConfigTimeout = 5 * time.Second
 
 var (
 	errConfigExists    = errors.New(locofile.FileName + " already exists. Use --force to overwrite")
@@ -121,7 +118,7 @@ func initCmdFunc(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(locofile.FileName, data, initFileMode); err != nil {
+	if err := writeProjectFile(locofile.FileName, data); err != nil {
 		return fmt.Errorf("failed to write %s: %w", locofile.FileName, err)
 	}
 
@@ -131,6 +128,16 @@ func initCmdFunc(cmd *cobra.Command) error {
 		style.Render("loco infra validate"))
 
 	return nil
+}
+
+// writeProjectFile writes a file the user commits and shares, with the permissions their umask sets.
+func writeProjectFile(path string, data []byte) error {
+	file, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	_, err = file.Write(data)
+	return errors.Join(err, file.Close())
 }
 
 func fetchConfig(cmd *cobra.Command) (*configv1.GetConfigResponse, error) {
