@@ -2,9 +2,6 @@ name: Go Lint and Tests
 
 on:
   workflow_call:
-    secrets:
-      DOCKERHUB_TOKEN:
-        required: false
     inputs:
       modules:
         description: JSON list of the directories of the Go modules the changes affect.
@@ -80,9 +77,6 @@ jobs:
         with:
           go-cache: test-api
           image-cache: true
-          dockerhub-login: true
-          dockerhub-username: ${{ vars.DOCKERHUB_USERNAME }}
-          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       # An api/service test builds the agent with -race and finds its packages compiled here.
       - name: Build tests
