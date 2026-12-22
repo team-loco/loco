@@ -273,7 +273,7 @@ func startKeySpan(ctx context.Context, name, key string) (context.Context, trace
 }
 
 func (t *Client) keyPath(operation, key string) string {
-	return t.mount + pathSep + operation + pathSep + url.PathEscape(key)
+	return t.mount + pathSep + operation + pathSep + key
 }
 
 type statusError struct {
@@ -298,7 +298,8 @@ func (t *Client) send(ctx context.Context, method, path, token string, body, out
 		}
 		reader = bytes.NewReader(encoded)
 	}
-	endpoint := t.base.JoinPath(apiVersion, path)
+	endpoint := *t.base
+	endpoint.Path = pathSep + apiVersion + pathSep + path
 	request, err := http.NewRequestWithContext(ctx, method, endpoint.String(), reader)
 	if err != nil {
 		return fmt.Errorf("build request: %w", err)

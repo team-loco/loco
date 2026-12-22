@@ -299,6 +299,26 @@ func TestTransitConfigValidate(t *testing.T) {
 	}
 }
 
+func TestRequestPathHoldsTheConfiguredMount(t *testing.T) {
+	for _, mount := range []string{"team/transit", "50%", "team%2Ftransit", "a b"} {
+		t.Run(mount, func(t *testing.T) {
+			fake := transittest.New(t)
+			cfg := transitConfig(fake.Server().URL)
+			cfg.Mount = mount
+			if err := cfg.Validate(); err != nil {
+				t.Fatalf("validate: %v", err)
+			}
+			if _, err := testKey(newTestClient(t, cfg)).KeyID(t.Context()); err == nil {
+				t.Fatal("key id from a mount the server lacks succeeded")
+			}
+			path := "/v1/" + mount + "/keys/" + transittest.Key
+			if got := fake.Count(path); got != 1 {
+				t.Fatalf("requests to %s = %d, want 1", path, got)
+			}
+		})
+	}
+}
+
 func TestNewClientRejectsAMissingCAFile(t *testing.T) {
 	cfg := transitConfig("https://bao.loco.test:8200")
 	cfg.CAFile = filepath.Join(t.TempDir(), "missing.pem")

@@ -54,8 +54,8 @@ const (
 	leaseFile    = "lease.json"
 	lockFile     = "lock"
 	idBytes      = 4
-	dirMode      = 0o755
-	fileMode     = 0o644
+	dirMode      = 0o700
+	fileMode     = 0o600
 )
 
 // Share waits up to shareWait for an earlier release of the same shared lease, checking every sharePoll.
