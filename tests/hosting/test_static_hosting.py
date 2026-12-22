@@ -57,8 +57,9 @@ DOCS_PAGE = f"http://{UI_HOST}{DOCS}/getting-started/install/"
 
 
 def docker(*args):
+    # pytest reports stderr, which carries the build log, when a test fails.
     result = subprocess.run(
-        ["docker", *args], cwd=ROOT, check=True, capture_output=True, text=True
+        ["docker", *args], cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True
     )
     return result.stdout.strip()
 
