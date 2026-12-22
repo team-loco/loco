@@ -317,8 +317,6 @@ jobs:
       packages: read
       security-events: write
     uses: ./.github/workflows/osv.yml
-    secrets:
-      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
     with:
       images: ${{ needs.images.outputs.images }}
 
@@ -459,8 +457,6 @@ jobs:
             image: ui
             tag_suffix: -staging
     uses: ./.github/workflows/build-push.yml
-    secrets:
-      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
     with:
       image_name: ${{ github.repository }}-${{ matrix.image }}
       tag_suffix: ${{ matrix.tag_suffix || '' }}

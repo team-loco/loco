@@ -2,9 +2,6 @@ name: OSV
 
 on:
   workflow_call:
-    secrets:
-      DOCKERHUB_TOKEN:
-        required: false
     inputs:
       images:
         description: Prebuilt images, with * standing for the image name; empty builds them here.
@@ -210,11 +207,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: ./.github/actions/setup-tools
+        id: tools
         if: env.SCAN == 'true'
         with:
-          dockerhub-login: true
-          dockerhub-username: ${{ vars.DOCKERHUB_USERNAME }}
-          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
+          dockerhub-mirror: true
 
       - uses: ./.github/actions/registry-login
         if: env.SCAN == 'true' && inputs.images != ''
@@ -225,6 +221,7 @@ jobs:
         if: env.SCAN == 'true' && inputs.images == ''
         with:
           driver-opts: image=moby/buildkit:v0.34.2@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe
+          buildkitd-config-inline: ${{ steps.tools.outputs.buildkitd-config }}
 
       - name: Pull or build the image
         if: env.SCAN == 'true'

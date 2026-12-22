@@ -55,7 +55,8 @@ jobs:
         with:
           go-cache: images-${{ matrix.arch }}
           image-cache: ${{ matrix.arch == 'amd64' }}
-          dockerhub-login: true
+          dockerhub-mirror: ${{ matrix.arch == 'arm64' }}
+          dockerhub-login: ${{ matrix.arch == 'amd64' }}
           dockerhub-username: ${{ vars.DOCKERHUB_USERNAME }}
           dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
 
