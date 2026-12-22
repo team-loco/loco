@@ -67,7 +67,7 @@ func TestUpgradeRefusalsChangeNothing(t *testing.T) {
 		},
 		"ClickHouse password": {
 			next, map[string]string{clickHouse: replaced, seal: kept, apiEnv: replaced},
-			"loco-system/loco-clickhouse-ingest: the passwords of Loco's own ClickHouse cannot be changed",
+			"cannot change loco-system/loco-clickhouse-ingest: the passwords of Loco's own ClickHouse stay as installed",
 		},
 		"downgrade": {
 			older, map[string]string{clickHouse: kept, seal: kept, apiEnv: replaced},

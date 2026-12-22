@@ -28,7 +28,7 @@ type Versions struct {
 func (v Versions) CheckInstalled(release, installed string) error {
 	switch skew.Between(v.Target, installed) {
 	case skew.Ahead:
-		return fmt.Errorf("%s runs %s, newer than %s, and locoadm upgrade does not downgrade. "+
+		return fmt.Errorf("cannot downgrade %s from %s to %s. "+
 			"To undo the last upgrade of this chart, run: helm rollback %s --namespace %s\n"+
 			"Database migrations stay applied; each release keeps them compatible with the release before it",
 			release, installed, v.Target, release, platformrelease.Namespace)
@@ -140,8 +140,11 @@ func (i Installation) With(path string) (Directory, error) {
 	}
 	for _, release := range []string{ControlPlane, Worker} {
 		if directory.Values[release] != nil && i.Versions[release] == "" {
-			return Directory{}, fmt.Errorf("%s holds values for %s, which is not installed; run locoadm install",
-				path, release)
+			return Directory{}, fmt.Errorf(
+				"%s holds values for %s, which is not installed; run locoadm install",
+				path,
+				release,
+			)
 		}
 	}
 	values := maps.Clone(i.Values)

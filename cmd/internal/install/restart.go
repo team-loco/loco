@@ -64,7 +64,7 @@ func (c *Cluster) CheckReplaceable(ctx context.Context, changed []string) error 
 		}
 	}
 	if len(refused) > 0 {
-		return fmt.Errorf("%s: the passwords of Loco's own ClickHouse cannot be changed after installation; "+
+		return fmt.Errorf("cannot change %s: the passwords of Loco's own ClickHouse stay as installed; "+
 			"put the old value back in the file that holds the Secret", strings.Join(refused, ", "))
 	}
 	return nil

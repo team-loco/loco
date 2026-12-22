@@ -214,7 +214,11 @@ func TestClickHousePasswordsCannotChange(t *testing.T) {
 
 	createClickHouse(t, cluster, "renamed")
 	err := cluster.CheckReplaceable(ctx, changed)
-	require.ErrorContains(t, err, "loco-system/renamed, loco-system/loco-clickhouse-operator: the passwords")
+	require.ErrorContains(
+		t,
+		err,
+		"cannot change loco-system/renamed, loco-system/loco-clickhouse-operator: the passwords",
+	)
 	require.NoError(t, cluster.CheckReplaceable(ctx, changed[:1]))
 }
 
