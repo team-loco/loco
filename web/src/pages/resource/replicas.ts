@@ -9,7 +9,7 @@ import { maybeTsMs } from "@/lib/time";
 
 import { regionDeployment, type RegionView } from "./model";
 
-/** Two collection intervals of the worker's kubelet_stats receiver. */
+/** Two collection intervals of the worker's kubeletstats receiver. */
 const USAGE_FRESH_MS = 120_000;
 
 /** The region's ready and desired replicas of its live deployment's current revision. */
