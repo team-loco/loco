@@ -1,6 +1,8 @@
 # Platform delivery with Flux
 
-Flux installs and upgrades Loco's platform software on control-plane and worker clusters. Each cluster reconciles its own configuration from an operator-owned repository. Core publishes versioned charts, images and an OCI platform bundle; CI holds no kubeconfig.
+Operators install Loco with `locoadm install` and `locoadm upgrade`, or let Flux reconcile the same charts from a repository that `locoadm init --flux` writes. Loco's own clusters and local development use Flux. This document describes that path.
+
+Flux installs and upgrades the platform software on control-plane and worker clusters. Each cluster reconciles its own configuration from an operator-owned repository. Core publishes versioned charts, images and an OCI platform bundle; CI holds no kubeconfig.
 
 Customer workloads follow the API → agent → `Placement` path. Flux owns platform resources, including their CRDs, and leaves customer applications to Loco's controllers.
 
@@ -37,7 +39,7 @@ clusters/<name>/
     issuer.yaml                    optional operator-supplied issuer
 ```
 
-Core ships a working control-plane and worker example in `examples/gitops/`. `locoadm init` renders that layout from flags and generates Loco's bootstrap secrets. Chart defaults provide shared values; operators override them per cluster. There is no shared values directory in core.
+Core ships a working control-plane and worker example in `examples/gitops/`. `locoadm init --flux` renders that layout from flags and generates Loco's bootstrap secrets. Chart defaults provide shared values; operators override them per cluster. There is no shared values directory in core.
 
 ## Versioned bundle
 
@@ -72,7 +74,7 @@ The CNI must run before Flux and enforce NetworkPolicy. Provisioning owns it.
 
 Both Loco charts publish `values.schema.json`. Typed values expose operator-tuned API settings: `api.limits.*` maps to the `LOCO_*` count-limit settings in `api/config.go` and internal limits; `api.defaults.*` and retention settings expose their corresponding API configuration. Chart lint and delivery validation reject invalid values.
 
-Setup Jobs have `ttlSecondsAfterFinished`. The OpenBao setup Job initializes OpenBao and configures its API access. Helm renders ClickHouse credential Secrets, reuses existing data through `lookup`, and retains them on uninstall. Chart consumers read those credentials from Secrets.
+Setup Jobs have `ttlSecondsAfterFinished`. The OpenBao setup Job initializes OpenBao and configures its API access. `locoadm init` generates the ClickHouse credentials and the system ingest token, and the control-plane chart references those Secrets by name.
 
 The first administrator is listed in `api.systemAdmins` and claims access by signing in with `locoadm login`. Read each worker gateway’s load balancer address with `kubectl get gateway -n loco-system` or through its provider. Point the apps wildcard at that address once, or run external-dns.
 
@@ -88,14 +90,14 @@ With SOPS, operators install it themselves, select cluster and offline recipient
 | OpenBao static seal key | `locoadm init` | Operator secret delivery and offline custody |
 | OpenBao KMS/transit credentials | Operator | Operator secret delivery or workload identity |
 | OpenBao recovery shares and root token | Chart setup Job | Cluster custody; `locoadm recovery export` for offline custody |
-| ClickHouse users and passwords | Chart templates | Existing Secret data or generated passwords |
+| ClickHouse users and passwords, system ingest token | `locoadm init` | Operator secret delivery |
 | DNS-01 token | Operator | Operator secret delivery |
 | Worker join token | `locoadm cluster create` | Direct Kubernetes Secret application |
 | Agent identity key | Agent | Cluster Secret; never Git |
 | Worker registry pull/push credentials | Operator, static mode only | Operator secret delivery; token mode needs none |
 | Ingest token | API, fetched by agent | Never Git |
 
-`locoadm` generates the static seal key and join tokens. OpenBao auto-unseals with a static key by default; KMS and transit are supported alternatives. Retain the seal key with recovery material because snapshots require it.
+`locoadm` generates the static seal key, the ClickHouse credentials, the system ingest token and join tokens. OpenBao auto-unseals with a static key by default; KMS and transit are supported alternatives. Retain the seal key with recovery material because snapshots require it.
 
 ## Enrollment
 
@@ -112,7 +114,7 @@ The command prints a plaintext Secret manifest for direct application to the wor
 
 | Command | Responsibility |
 |---|---|
-| `init` | Scaffold the repo once from flags, generate a seal key and write plaintext Secret files with encryption guidance |
+| `init --flux` | Scaffold the repo once from flags, generate credentials and write plaintext Secret files with encryption guidance |
 | `cluster create`, `cluster join-token` | Register workers and deliver tokens with `--kube-context`; accept TTL and optional `-o secret` output |
 | `cluster list/pause/resume/remove/restore` | Manage API cluster records |
 | `login` | Sign in using `--api` and `--web` |
@@ -142,7 +144,7 @@ mise run dev
 mise run dev:deploy
 ```
 
-`dev` starts kind and the compose fixtures for Postgres, registry, S3 and Dex, installs pinned Flux controllers, builds and pushes the platform bundle with `release:local`, and runs `locoadm init --single-cluster` into its state directory on first start. It deep-merges `dev/flux/values/` overrides into the generated release values and publishes the repository as an OCI artifact. `dev:deploy` updates its bundle digest and preserves generated values and Secrets. It waits for Flux health, signs in automatically, and registers and enrolls the worker. The UI runs on the host at port 5173 for hot reload. Fixtures, automatic login and the state directory use the local-stack harness.
+`dev` starts kind and the compose fixtures for Postgres, registry, S3 and Dex, installs pinned Flux controllers, builds and pushes the platform bundle with `release:local`, and runs `locoadm init --flux --single-cluster` into its state directory on first start. It deep-merges `dev/flux/values/` overrides into the generated release values and publishes the repository as an OCI artifact. `dev:deploy` updates its bundle digest and preserves generated values and Secrets. It waits for Flux health, signs in automatically, and registers and enrolls the worker. The UI runs on the host at port 5173 for hot reload. Fixtures, automatic login and the state directory use the local-stack harness.
 
 `dev:deploy` rebuilds changed images, pushes a bundle and reconciles Flux. `dev:deploy --suspend` pauses Flux for a release to permit direct Helm iteration. Local development exercises the same bundle layers and dependencies as deployed clusters.
 
@@ -150,4 +152,4 @@ mise run dev:deploy
 
 Chart and bundle changes run `flux build` over `examples/gitops/`, render chart values with their schemas, and validate resources with kubeconform, including schemas for the installed CRDs. CI needs neither a kubeconfig nor decryption keys; examples contain plain placeholder Secrets.
 
-The installation e2e test installs bundle N−1 through Flux, upgrades to N, and checks that the agent identity key, OpenBao data and ClickHouse credentials survive. It then exercises login, cluster creation and verification. Local validation checks startup, automatic login and enrollment, changed-image deployment and Flux reconciliation.
+The Flux installation e2e test installs the newest published bundle, upgrades to the checkout's, and checks that every platform workload is ready, the worker keeps its registration, and the agent key, OpenBao keys and ClickHouse credentials are unchanged. Login, source deployment, verification and recovery run in the `locoadm install` e2e test. Local validation checks startup, automatic login and enrollment, changed-image deployment and Flux reconciliation.

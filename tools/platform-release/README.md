@@ -77,7 +77,7 @@ Worker values set `agent.joinToken.existingSecret`, `global.region` and `global.
 
 ## Releases from source
 
-`locoadm` installs from a local `release.json` when the installation file sets `release.manifest`. Two tasks print one for an unreleased commit.
+`locoadm install` and `locoadm upgrade` read a local `release.json` with `--release FILE`. Two tasks print one for an unreleased commit.
 
 `release:main` resolves a commit on `main` from what CI already published: the chart and CRD bundle versions its source pins and its `sha-<commit>` images. Without `--commit` it takes the newest of the last 50 first-parent commits of `origin/main` whose six images are all published. It verifies each image's attestation like the bundle publisher, needs `gh` signed in, and publishes nothing.
 

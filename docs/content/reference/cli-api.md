@@ -15,7 +15,9 @@ loco config --help
 | Command | Purpose |
 | --- | --- |
 | `locoadm update` | Update the installed operator CLI |
-| `locoadm init` | Write the Helm values and plaintext Secrets of a new installation, or with `--flux` a GitOps repository |
+| `locoadm init` | Write the Helm values and plaintext Secrets of a new [installation](installation.md#write-the-settings), or a Flux repository with `--flux` |
+| `locoadm install DIR --kube-context CONTEXT [--name CLUSTER] [--release FILE] [--device]` | [Install](installation.md#install) the control plane, a worker or both on a cluster |
+| `locoadm upgrade [DIR] --kube-context CONTEXT [--release FILE] [--allow-unknown-version]` | [Upgrade](installation.md#upgrade) the Loco charts on a cluster |
 | `locoadm github-app create --api URL --web URL --name NAME --output FILE [--org ORG] [--public]` | Create the [GitHub App](api-environment.md#github) and write its credentials to a new API environment file |
 | `locoadm status --host API_URL` | Read clusters, enrollment, heartbeats, version skew and unclaimed admins from the API |
 | `locoadm login` | Sign in with explicit `--api` and `--web` URLs with the same session as `loco login`; a configured email's first sign-in gives it its installation role |
@@ -94,23 +96,11 @@ The stream ends once the deployment is canceled or superseded. A failed deployme
 
 `ListDeployments` returns summaries by default: deployment identity, status, placements and a compact `build` identity. Set `view` to `DEPLOYMENT_LIST_VIEW_FULL` when a client needs each deployment’s immutable runtime `spec`, such as its environment variables and region sizing. `GetDeployment` and `WatchDeployment` include the full spec and current replicas; both list views omit replicas.
 
-## Operator repository
+## Installation files
 
-`locoadm init` writes one directory per cluster with complete Helm values and plaintext Secrets. `locoadm init --flux` writes the [GitOps example](https://github.com/team-loco/loco/tree/main/examples/gitops) to a new directory instead. For the repository, supply public API and dashboard URLs, an application domain, administrator email, a digest-pinned bundle, and an API environment file:
+`locoadm init` writes the settings and Secrets of a new installation to a new directory; [Installation](installation.md#write-the-settings) describes the files, and [`--flux`](installation.md#install-through-flux) writes a repository for Flux instead.
 
-```sh
-locoadm init --flux --output ./fleet \
-  --api https://api.example.com --web https://app.example.com \
-  --domain apps.example.com --region us-ca-1 --admin admin@example.com \
-  --bundle oci://ghcr.io/team-loco/loco/platform@sha256:BUNDLE_DIGEST \
-  --api-env-file ./api.env
-```
-
-With `--flux`, `--single-cluster --name local` creates one `clusters/local/` directory using the bundle’s `./all` entry point, with values for both releases. Without `--single-cluster`, the repository contains a control plane and a staging worker.
-
-The command generates the static seal key and writes it and the supplied API environment as plaintext Kubernetes Secret files. Encrypt these files before committing, or deliver the named Secrets through External Secrets. The generated README describes optional encryption with operator-installed SOPS. Review chart values, provide infrastructure credentials and bootstrap Flux separately. Deliver the worker join token with `locoadm cluster create --kube-context WORKER`; the agent waits for the mounted token.
-
-`locoadm cluster create` and `cluster join-token` accept `--kube-context CONTEXT` to write the token directly to the worker and print only a confirmation. Bootstrap Flux first; the bundle must create the target namespace. `--ttl` sets its lifetime. `-o secret` prints a plaintext Kubernetes Secret manifest for operator-managed delivery and is mutually exclusive with `--kube-context`. Default output is JSON. `--namespace` defaults to `loco-system`; `--secret-name` defaults to `loco-agent-join-token`. For an expired pending token, re-run `cluster join-token CLUSTER_UUID --kube-context CONTEXT`.
+`locoadm cluster create` and `cluster join-token` accept `--kube-context CONTEXT` to write the token directly to the worker and print only a confirmation. The target namespace must exist. `--ttl` sets its lifetime. `-o secret` prints a plaintext Kubernetes Secret manifest for operator-managed delivery and is mutually exclusive with `--kube-context`. Default output is JSON. `--namespace` defaults to `loco-system`; `--secret-name` defaults to `loco-agent-join-token`. For an expired pending token, re-run `cluster join-token CLUSTER_UUID --kube-context CONTEXT`.
 
 ```sh
 locoadm cluster create --name worker-staging --country us --subdivision ca --kube-context worker-staging
