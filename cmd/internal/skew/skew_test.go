@@ -49,3 +49,22 @@ func TestBetween(t *testing.T) {
 		}
 	}
 }
+
+func TestSameMinor(t *testing.T) {
+	t.Parallel()
+	const base = "1.2.3"
+	for _, tc := range []struct {
+		a, b string
+		want bool
+	}{
+		{base, "v1.2.9", true},
+		{base, "1.2.0-rc.1", true},
+		{base, "1.3.3", false},
+		{base, "2.2.3", false},
+		{"0.0.0-local.gaaaaaaaaaaaa", "0.0.0-local.gaaaaaaaaaaaa", false},
+	} {
+		if got := SameMinor(tc.a, tc.b); got != tc.want {
+			t.Errorf("SameMinor(%q, %q) = %t, want %t", tc.a, tc.b, got, tc.want)
+		}
+	}
+}

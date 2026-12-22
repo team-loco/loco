@@ -41,6 +41,12 @@ func Between(api, agent string) Skew {
 	return Supported
 }
 
+// SameMinor reports whether two releases share their major and minor version.
+func SameMinor(a, b string) bool {
+	a, b = canonical(a), canonical(b)
+	return released(a) && released(b) && semver.MajorMinor(a) == semver.MajorMinor(b)
+}
+
 func canonical(version string) string {
 	return "v" + strings.TrimPrefix(version, "v")
 }
