@@ -41,6 +41,7 @@ const (
 	maxBuildMessageLength  = 1024
 	buildCacheLagRequeue   = time.Second
 	jobReasonDeadline      = "DeadlineExceeded"
+	terminatedReasonError  = "Error"
 	buildMessageWaiting    = "waiting for the build pod to start"
 	buildMessageRunning    = "building"
 	buildMessageSucceeded  = "build succeeded"
@@ -403,6 +404,9 @@ func (r *Reconciler) failureMessage(cond *batchv1.JobCondition, pod *corev1.Pod)
 				continue
 			}
 			message := fmt.Sprintf("%s step failed with exit code %d", status.Name, terminated.ExitCode)
+			if terminated.Reason != "" && terminated.Reason != terminatedReasonError {
+				message += " (" + terminated.Reason + ")"
+			}
 			if terminated.Message != "" {
 				message += ": " + terminated.Message
 			}
