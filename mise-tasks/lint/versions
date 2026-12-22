@@ -77,9 +77,9 @@ if [[ $ruff_target != "py$python_major$python_minor" ]]; then
 	status=1
 fi
 bun_release_age=$(yq -p toml -oy '.install.minimumReleaseAge' bunfig.toml)
-renovate_release_age=$(bun -e 'const config = Bun.JSON5.parse(await Bun.file("renovate.json5").text()); console.log(config.packageRules.find((rule) => rule.matchManagers?.includes("bun") && rule.minimumReleaseAge)?.minimumReleaseAge)')
+renovate_release_age=$(bun -e 'const config = Bun.JSON5.parse(await Bun.file("renovate.json5").text()); console.log(config.minimumReleaseAge)')
 if [[ $renovate_release_age != "$bun_release_age" ]]; then
-	echo "renovate.json5: the bun minimumReleaseAge is $renovate_release_age, but bunfig.toml sets $bun_release_age"
+	echo "renovate.json5: minimumReleaseAge is $renovate_release_age, but bunfig.toml sets $bun_release_age"
 	status=1
 fi
 if [[ $status -eq 0 ]]; then
