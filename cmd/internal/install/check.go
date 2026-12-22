@@ -1,0 +1,288 @@
+package install
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/Masterminds/semver/v3"
+	"helm.sh/helm/v4/pkg/action"
+	"helm.sh/helm/v4/pkg/chart/common"
+	chartutil "helm.sh/helm/v4/pkg/chart/common/util"
+	chart "helm.sh/helm/v4/pkg/chart/v2"
+	helmrelease "helm.sh/helm/v4/pkg/release/v1"
+	appsv1 "k8s.io/api/apps/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"sigs.k8s.io/yaml"
+
+	"github.com/team-loco/loco/internal/platformrelease"
+)
+
+var helmReleaseResource = schema.GroupVersionResource{
+	Group: "helm.toolkit.fluxcd.io", Version: "v2", Resource: "helmreleases",
+}
+
+// CheckVersion fails when the cluster runs another Loco version, which only an upgrade may change.
+func (c *Cluster) CheckVersion(release Release) error {
+	for _, step := range Steps() {
+		installed, _, _, err := c.Installed(step.Release)
+		if err != nil {
+			return err
+		}
+		if installed != "" && installed != release.Version {
+			return fmt.Errorf(
+				"%s is installed at Loco %s, not %s; run locoadm upgrade",
+				step.Release,
+				installed,
+				release.Version,
+			)
+		}
+	}
+	return nil
+}
+
+// Check runs every check an installation and an upgrade share, and changes nothing.
+func (c *Cluster) Check(ctx context.Context, directory Directory, release Release) error {
+	if err := c.checkFlux(ctx); err != nil {
+		return err
+	}
+	if err := c.checkSettings(ctx, directory, release); err != nil {
+		return err
+	}
+	for _, step := range Steps() {
+		if !step.Enabled(directory) {
+			continue
+		}
+		if err := c.checkStep(ctx, step, directory, release); err != nil {
+			return err
+		}
+	}
+	for _, artifact := range platformrelease.CRDs {
+		if _, err := c.artifact(ctx, release, artifact); err != nil {
+			return err
+		}
+	}
+	for _, object := range directory.Objects {
+		if object.GetKind() != kindSecret {
+			continue
+		}
+		secret, err := secretOf(object)
+		if err != nil {
+			return err
+		}
+		if err = c.checkSecret(ctx, secret); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkFlux fails when a Flux HelmRelease owns a Loco chart, which would undo what locoadm installs.
+func (c *Cluster) checkFlux(ctx context.Context) error {
+	releases, err := c.dynamic.Resource(helmReleaseResource).List(ctx, metav1.ListOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("list Flux HelmReleases: %w", err)
+	}
+	for _, item := range releases.Items {
+		var spec struct {
+			Spec struct {
+				ReleaseName string `json:"releaseName"`
+			} `json:"spec"`
+		}
+		if err = fromUnstructured(item.Object, &spec); err != nil {
+			return fmt.Errorf("read Flux HelmRelease %s/%s: %w", item.GetNamespace(), item.GetName(), err)
+		}
+		if loco := []string{ControlPlane, Worker}; slices.Contains(loco, item.GetName()) ||
+			slices.Contains(loco, spec.Spec.ReleaseName) {
+			return fmt.Errorf(
+				"flux HelmRelease %s/%s manages Loco on this cluster; change it in its Git repository",
+				item.GetNamespace(),
+				item.GetName(),
+			)
+		}
+	}
+	return nil
+}
+
+func (c *Cluster) checkStep(ctx context.Context, step Step, directory Directory, release Release) error {
+	configuration, err := c.helm(step.Namespace)
+	if err != nil {
+		return err
+	}
+	record, found, err := lastRevision(configuration, step.Release)
+	if err != nil {
+		return err
+	}
+	switch {
+	case found && record.Labels[versionLabel] != "":
+		if err = checkPending(record); err != nil {
+			return err
+		}
+	case step.prerequisite():
+		existing, existingErr := c.existing(ctx, step, release)
+		if existingErr != nil || existing {
+			return existingErr
+		}
+	case found:
+		return fmt.Errorf("release %s in namespace %s was not installed by locoadm", step.Release, step.Namespace)
+	}
+	strategy := action.DryRunClient
+	if step.prerequisite() && !found {
+		strategy = action.DryRunServer
+	}
+	_, err = c.render(ctx, step, directory.Values[step.Release], release, strategy)
+	return err
+}
+
+// checkPending fails while the operation Helm recorded may still be running. Every operation ends within
+// chartTimeout, so an older one was killed.
+func checkPending(record *helmrelease.Release) error {
+	started := record.Info.LastDeployed
+	if !record.Info.Status.IsPending() || time.Since(started) >= chartTimeout {
+		return nil
+	}
+	return fmt.Errorf(
+		"an operation on %s that started at %s may still be running; if it was killed, run this again after %s",
+		record.Name,
+		started.Local().Format(time.TimeOnly),
+		started.Add(chartTimeout).Local().Format(time.TimeOnly),
+	)
+}
+
+// render renders a chart with the operator's values and returns its manifest. The server strategy also checks
+// that no object of the chart exists; the client strategy works before the chart's CRDs are installed.
+func (c *Cluster) render(
+	ctx context.Context,
+	step Step,
+	values map[string]any,
+	release Release,
+	strategy action.DryRunStrategy,
+) (string, error) {
+	content, err := c.chart(ctx, step, release)
+	if err != nil {
+		return "", err
+	}
+	configuration, err := c.helm(step.Namespace)
+	if err != nil {
+		return "", err
+	}
+	version, err := c.client.Discovery().ServerVersion()
+	if err != nil {
+		return "", fmt.Errorf("read the cluster's Kubernetes version: %w", err)
+	}
+	install := action.NewInstall(configuration)
+	install.ReleaseName, install.Namespace = step.Release, step.Namespace
+	install.DryRunStrategy = strategy
+	install.KubeVersion = &common.KubeVersion{
+		Version: version.GitVersion, Major: version.Major, Minor: version.Minor,
+	}
+	rendered, err := install.RunWithContext(ctx, content, fixValues(content, values, step.Values(release)))
+	if err != nil {
+		return "", fmt.Errorf("%s cannot be installed: %w", step.Release, err)
+	}
+	record, ok := rendered.(*helmrelease.Release)
+	if !ok {
+		return "", fmt.Errorf("render %s: unexpected record %T", step.Release, rendered)
+	}
+	return record.Manifest, nil
+}
+
+// existing reports whether the cluster runs a prerequisite locoadm did not install, and fails when Loco
+// cannot use it.
+func (c *Cluster) existing(ctx context.Context, step Step, release Release) (bool, error) {
+	content, err := c.chart(ctx, step, release)
+	if err != nil {
+		return false, err
+	}
+	deployments, err := c.client.AppsV1().Deployments("").
+		List(ctx, metav1.ListOptions{LabelSelector: "app.kubernetes.io/name=" + content.Name()})
+	if err != nil {
+		return false, fmt.Errorf("list %s Deployments: %w", step.Release, err)
+	}
+	for _, deployment := range deployments.Items {
+		version := deployment.Labels["app.kubernetes.io/version"]
+		if err = supported(step.Release, version, content.AppVersion()); err == nil &&
+			step.Release == platformrelease.EnvoyGateway {
+			err = c.checkGatewayMode(ctx, deployment, content, step.Values(release))
+		}
+		if err == nil && deployment.Status.AvailableReplicas == 0 {
+			err = errors.New("it has no available replicas")
+		}
+		if err != nil {
+			return false, fmt.Errorf(
+				"%s %s in namespace %s was not installed by locoadm and Loco cannot use it: %w",
+				step.Release,
+				version,
+				deployment.Namespace,
+				err,
+			)
+		}
+	}
+	return len(deployments.Items) > 0, nil
+}
+
+// supported checks the version of a prerequisite locoadm did not install against the one it would install.
+// cert-manager supports a minor version until the second one after it: https://cert-manager.io/docs/releases/.
+func supported(release, version, pinned string) error {
+	if release != platformrelease.CertManager {
+		if strings.TrimPrefix(version, "v") != strings.TrimPrefix(pinned, "v") {
+			return fmt.Errorf("its version is not %s", pinned)
+		}
+		return nil
+	}
+	want, err := semver.NewVersion(pinned)
+	if err != nil {
+		return fmt.Errorf("read pinned version %s: %w", pinned, err)
+	}
+	oldest := semver.New(want.Major(), want.Minor()-min(want.Minor(), 1), 0, "", "")
+	have, err := semver.NewVersion(version)
+	if err != nil || have.LessThan(oldest) || have.Major() != want.Major() {
+		return fmt.Errorf("it is older than v%s or not a v%d release", oldest, want.Major())
+	}
+	return nil
+}
+
+// checkGatewayMode compares the settings Loco's Gateways depend on with a running Envoy Gateway's.
+func (c *Cluster) checkGatewayMode(
+	ctx context.Context,
+	deployment appsv1.Deployment,
+	content *chart.Chart,
+	values map[string]any,
+) error {
+	config, err := c.client.CoreV1().ConfigMaps(deployment.Namespace).
+		Get(ctx, "envoy-gateway-config", metav1.GetOptions{})
+	if err != nil {
+		return fmt.Errorf("read its configuration: %w", err)
+	}
+	var have common.Values
+	if err = yaml.Unmarshal([]byte(config.Data["envoy-gateway.yaml"]), &have); err != nil {
+		return fmt.Errorf("read its configuration: %w", err)
+	}
+	want, err := chartutil.CoalesceValues(content, values)
+	if err != nil {
+		return err
+	}
+	for _, setting := range []string{
+		"gateway.controllerName", "provider.type", "provider.kubernetes.deploy.type", "extensionApis.enableBackend",
+	} {
+		expected, wantErr := want.PathValue("config.envoyGateway." + setting)
+		if wantErr != nil {
+			return wantErr
+		}
+		if actual, haveErr := have.PathValue(setting); haveErr != nil || actual != expected {
+			return fmt.Errorf("its %s is not %v", setting, expected)
+		}
+	}
+	if _, err = have.Table("provider.kubernetes.watch"); err == nil {
+		return errors.New("its provider.kubernetes.watch is set, so it does not watch every namespace")
+	}
+	return nil
+}

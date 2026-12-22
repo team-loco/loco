@@ -1,6 +1,28 @@
 package install
 
-import "k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"helm.sh/helm/v4/pkg/chart/v2/loader"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/yaml"
+)
+
+const (
+	kindNamespace = "Namespace"
+	kindSecret    = "Secret"
+	yamlExtension = ".yaml"
+	yamlBuffer    = 4096
+)
 
 // Directory is the installation locoadm init writes for one cluster.
 type Directory struct {
@@ -13,6 +35,132 @@ type Directory struct {
 }
 
 // ReadDirectory reads the values files and Secret manifests in path.
-func ReadDirectory(_ string) (Directory, error) {
-	return Directory{}, errNotImplemented
+func ReadDirectory(path string) (Directory, error) {
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return Directory{}, err
+	}
+	directory := Directory{Name: filepath.Base(absolute), Values: map[string]map[string]any{}}
+	files, err := yamlFiles(path)
+	if err != nil {
+		return Directory{}, err
+	}
+	for _, file := range files {
+		release := strings.TrimSuffix(filepath.Base(file), yamlExtension)
+		if !slices.ContainsFunc(Steps(), func(step Step) bool { return step.Release == release }) {
+			return Directory{}, fmt.Errorf("read %s: no chart Loco installs has that name", file)
+		}
+		data, readErr := os.ReadFile(file)
+		if readErr != nil {
+			return Directory{}, readErr
+		}
+		values, valuesErr := loader.LoadValues(bytes.NewReader(data))
+		if valuesErr != nil {
+			return Directory{}, fmt.Errorf("read %s: %w", file, valuesErr)
+		}
+		directory.Values[release] = values
+	}
+	if directory.Values[ControlPlane] == nil && directory.Values[Worker] == nil {
+		return Directory{}, fmt.Errorf(
+			"read %s: it has neither %s.yaml nor %s.yaml; write one with locoadm init",
+			path,
+			ControlPlane,
+			Worker,
+		)
+	}
+	secrets, err := yamlFiles(filepath.Join(path, "secrets"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return Directory{}, err
+	}
+	for _, file := range secrets {
+		data, readErr := os.ReadFile(file)
+		if readErr != nil {
+			return Directory{}, readErr
+		}
+		objects, objectsErr := secretObjects(data)
+		if objectsErr != nil {
+			return Directory{}, fmt.Errorf("read %s: %w", file, objectsErr)
+		}
+		directory.Objects = append(directory.Objects, objects...)
+	}
+	return directory, nil
+}
+
+func yamlFiles(path string) ([]string, error) {
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, entry := range entries {
+		if !entry.IsDir() && filepath.Ext(entry.Name()) == yamlExtension {
+			files = append(files, filepath.Join(path, entry.Name()))
+		}
+	}
+	return files, nil
+}
+
+// secretObjects decodes Namespaces and Secrets. Its errors leave out the decoder's own, which quote the file.
+func secretObjects(data []byte) ([]*unstructured.Unstructured, error) {
+	objects, err := decodeObjects(data)
+	if err != nil {
+		return nil, errors.New("the file is not valid Kubernetes YAML")
+	}
+	for _, object := range objects {
+		switch {
+		case object.GetAPIVersion() != "v1" || object.GetKind() != kindNamespace && object.GetKind() != kindSecret:
+			return nil, fmt.Errorf("%s %s is neither a Namespace nor a Secret", object.GetKind(), object.GetName())
+		case object.GetName() == "":
+			return nil, fmt.Errorf("a %s has no name", object.GetKind())
+		case object.GetKind() == kindNamespace:
+			continue
+		case object.GetNamespace() == "":
+			return nil, fmt.Errorf("the Secret %s has no namespace", object.GetName())
+		}
+		if _, err = secretOf(object); err != nil {
+			return nil, err
+		}
+	}
+	return objects, nil
+}
+
+func decodeObjects(data []byte) ([]*unstructured.Unstructured, error) {
+	decoder := yaml.NewYAMLOrJSONDecoder(bytes.NewReader(data), yamlBuffer)
+	var objects []*unstructured.Unstructured
+	for {
+		content := map[string]any{}
+		err := decoder.Decode(&content)
+		if errors.Is(err, io.EOF) {
+			return objects, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if len(content) > 0 {
+			objects = append(objects, &unstructured.Unstructured{Object: content})
+		}
+	}
+}
+
+// secretOf returns the Secret as the API server stores it, with stringData merged into data.
+func secretOf(object *unstructured.Unstructured) (*corev1.Secret, error) {
+	secret := &corev1.Secret{}
+	if err := fromUnstructured(object.Object, secret); err != nil {
+		return nil, fmt.Errorf("the Secret %s/%s has invalid fields", object.GetNamespace(), object.GetName())
+	}
+	if secret.Data == nil {
+		secret.Data = map[string][]byte{}
+	}
+	for key, value := range secret.StringData {
+		secret.Data[key] = []byte(value)
+	}
+	secret.StringData = nil
+	if secret.Type == "" {
+		secret.Type = corev1.SecretTypeOpaque
+	}
+	return secret, nil
+}
+
+func fromUnstructured(content map[string]any, into any) error {
+	return runtime.DefaultUnstructuredConverter.FromUnstructured(content, into)
 }

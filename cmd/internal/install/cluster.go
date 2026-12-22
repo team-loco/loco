@@ -9,30 +9,44 @@ import (
 	"helm.sh/helm/v4/pkg/action"
 	helmrelease "helm.sh/helm/v4/pkg/release/v1"
 	"helm.sh/helm/v4/pkg/storage/driver"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/cli-runtime/pkg/genericclioptions"
+	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 )
 
-// versionLabel is the Helm release label holding the Loco version that installed a chart.
-const versionLabel = "platform.loco.io/release"
-
-var errNotImplemented = errors.New("not implemented")
+const (
+	// versionLabel is the Helm release label holding the Loco version that installed a chart.
+	versionLabel = "platform.loco.io/release"
+	fieldManager = "locoadm"
+	// clientQPS and clientBurst fit the bursts of reads Helm makes while it waits for a chart.
+	clientQPS   = 50
+	clientBurst = 300
+)
 
 // Cluster is the Kubernetes cluster behind one kubeconfig context.
 type Cluster struct {
 	context string
 	config  *rest.Config
+	client  kubernetes.Interface
+	dynamic dynamic.Interface
+	// artifacts holds pulled artifacts by reference: the checks and the installation read the same ones.
+	artifacts map[string][]byte
 }
 
 // Connect loads kubeContext from the kubeconfig.
 func Connect(kubeContext string) (*Cluster, error) {
-	cluster := &Cluster{context: kubeContext}
-	config, err := cluster.flags("").ToRESTConfig()
-	if err != nil {
+	cluster := &Cluster{context: kubeContext, artifacts: map[string][]byte{}}
+	var err error
+	if cluster.config, err = cluster.flags("").ToRESTConfig(); err != nil {
 		return nil, fmt.Errorf("load Kubernetes context %s: %w", kubeContext, err)
 	}
-	cluster.config = config
+	if cluster.client, err = kubernetes.NewForConfig(cluster.config); err != nil {
+		return nil, fmt.Errorf("initialize Kubernetes client: %w", err)
+	}
+	if cluster.dynamic, err = dynamic.NewForConfig(cluster.config); err != nil {
+		return nil, fmt.Errorf("initialize Kubernetes client: %w", err)
+	}
 	return cluster, nil
 }
 
@@ -42,6 +56,11 @@ func (c *Cluster) flags(namespace string) *genericclioptions.ConfigFlags {
 	flags := genericclioptions.NewConfigFlags(true)
 	flags.Context = &c.context
 	flags.Namespace = &namespace
+	flags.WrapConfigFn = func(config *rest.Config) *rest.Config {
+		config.QPS, config.Burst = clientQPS, clientBurst
+		config.WarningHandler = rest.NoWarnings{}
+		return config
+	}
 	return flags
 }
 
@@ -65,8 +84,8 @@ func (c *Cluster) Installed(release string) (version string, userValues map[stri
 		if helmErr != nil {
 			return "", nil, false, helmErr
 		}
-		record, recordErr := lastRelease(configuration, release)
-		if recordErr != nil || record == nil {
+		record, found, recordErr := lastRevision(configuration, release)
+		if recordErr != nil || !found {
 			return "", nil, false, recordErr
 		}
 		return record.Labels[versionLabel], record.Config, true, nil
@@ -74,38 +93,31 @@ func (c *Cluster) Installed(release string) (version string, userValues map[stri
 	return "", nil, false, fmt.Errorf("unknown release %s", release)
 }
 
-// lastRelease returns the newest revision of a release, or nil when Helm has none.
-func lastRelease(configuration *action.Configuration, name string) (*helmrelease.Release, error) {
+// lastRevision returns the newest revision of a release, if Helm has one.
+func lastRevision(configuration *action.Configuration, name string) (*helmrelease.Release, bool, error) {
 	found, err := configuration.Releases.Last(name)
 	if errors.Is(err, driver.ErrReleaseNotFound) {
-		return nil, nil
+		return nil, false, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read Helm release %s: %w", name, err)
+		return nil, false, fmt.Errorf("read Helm release %s: %w", name, err)
 	}
 	record, ok := found.(*helmrelease.Release)
 	if !ok {
-		return nil, fmt.Errorf("read Helm release %s: unexpected record %T", name, found)
+		return nil, false, fmt.Errorf("read Helm release %s: unexpected record %T", name, found)
 	}
-	return record, nil
+	return record, true, nil
 }
 
-// Check runs every check that can stop an installation and changes nothing.
-func (*Cluster) Check(_ context.Context, _ Directory, _ Release) error {
-	return errNotImplemented
-}
-
-// ApplyObjects applies Namespaces and creates Secrets. It never changes a Secret that exists.
-func (*Cluster) ApplyObjects(_ context.Context, _ []*unstructured.Unstructured) error {
-	return errNotImplemented
-}
-
-// ApplyCRDs applies the release's Loco and Gateway API CRDs.
-func (*Cluster) ApplyCRDs(_ context.Context, _ Release) error {
-	return errNotImplemented
-}
-
-// Apply installs or upgrades one chart and waits for it. A failed upgrade is rolled back.
-func (*Cluster) Apply(_ context.Context, _ Step, _ map[string]any, _ Release) error {
-	return errNotImplemented
+func (c *Cluster) artifact(ctx context.Context, release Release, name string) ([]byte, error) {
+	reference := release.Artifacts[name]
+	if data, ok := c.artifacts[reference]; ok {
+		return data, nil
+	}
+	data, err := pullLayer(ctx, reference)
+	if err != nil {
+		return nil, err
+	}
+	c.artifacts[reference] = data
+	return data, nil
 }

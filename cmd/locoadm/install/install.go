@@ -48,6 +48,9 @@ func run(
 	name string,
 ) error {
 	ctx := cmd.Context()
+	if err := cluster.CheckVersion(release); err != nil {
+		return err
+	}
 	if err := cluster.Check(ctx, directory, release); err != nil {
 		return err
 	}
@@ -66,7 +69,10 @@ func run(
 				return err
 			}
 		}
-		if err := cluster.Apply(ctx, step, step.Values(directory.Values[step.Release], release), release); err != nil {
+		if _, err := fmt.Fprintln(cmd.OutOrStdout(), "Installing", step.Release); err != nil {
+			return err
+		}
+		if err := cluster.Apply(ctx, step, directory.Values[step.Release], release); err != nil {
 			return err
 		}
 	}

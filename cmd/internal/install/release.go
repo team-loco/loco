@@ -1,6 +1,29 @@
 package install
 
-import "context"
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+	"strings"
+
+	"github.com/google/go-containerregistry/pkg/name"
+	"github.com/google/go-containerregistry/pkg/v1/remote"
+	"golang.org/x/mod/semver"
+
+	"github.com/team-loco/loco/internal/platformrelease"
+)
+
+const (
+	platformBundle  = "ghcr.io/team-loco/loco/platform"
+	releaseManifest = "release.json"
+)
 
 // Release is a published Loco version: release.json's digest-pinned charts, CRDs and images.
 type Release struct {
@@ -11,6 +34,111 @@ type Release struct {
 }
 
 // LoadRelease reads release.json from file or, when file is empty, from the published platform bundle of version.
-func LoadRelease(_ context.Context, _, _ string) (Release, error) {
-	return Release{}, errNotImplemented
+func LoadRelease(ctx context.Context, version, file string) (Release, error) {
+	var data []byte
+	var err error
+	if file != "" {
+		data, err = os.ReadFile(file)
+	} else {
+		data, err = publishedRelease(ctx, version)
+	}
+	if err != nil {
+		return Release{}, err
+	}
+	var release Release
+	if err = json.Unmarshal(data, &release); err != nil {
+		return Release{}, fmt.Errorf("read release.json: %w", err)
+	}
+	if release.Version == "" {
+		return Release{}, errors.New("release.json has no version")
+	}
+	if err = platformrelease.ValidateImages(release.Images); err != nil {
+		return Release{}, fmt.Errorf("release.json: %w", err)
+	}
+	artifacts := platformrelease.CRDs
+	for _, chart := range platformrelease.Charts {
+		artifacts = append(slices.Clip(artifacts), chart.Artifact)
+	}
+	for _, artifact := range artifacts {
+		if _, err = name.NewDigest(release.Artifacts[artifact]); err != nil {
+			return Release{}, fmt.Errorf("release.json: artifact %s has no digest-pinned reference", artifact)
+		}
+	}
+	return release, nil
+}
+
+func publishedRelease(ctx context.Context, version string) ([]byte, error) {
+	if !semver.IsValid(version) || semver.Prerelease(version) != "" {
+		return nil, fmt.Errorf("locoadm %s is not a published release; pass --release", version)
+	}
+	data, err := pullLayer(ctx, platformBundle+":"+strings.TrimPrefix(version, "v"))
+	if err != nil {
+		return nil, err
+	}
+	files, err := archiveFiles(data)
+	if err != nil {
+		return nil, fmt.Errorf("read platform bundle %s: %w", version, err)
+	}
+	manifest, ok := files[releaseManifest]
+	if !ok {
+		return nil, fmt.Errorf("platform bundle %s has no release.json", version)
+	}
+	return manifest, nil
+}
+
+// pullLayer downloads the only layer of a public artifact and verifies its digest. The registry client uses
+// plain HTTP only for hosts on this machine or a private network.
+func pullLayer(ctx context.Context, reference string) ([]byte, error) {
+	data, err := func() ([]byte, error) {
+		ref, err := name.ParseReference(reference)
+		if err != nil {
+			return nil, err
+		}
+		image, err := remote.Image(ref, remote.WithContext(ctx))
+		if err != nil {
+			return nil, err
+		}
+		layers, err := image.Layers()
+		if err != nil {
+			return nil, err
+		}
+		if len(layers) != 1 {
+			return nil, fmt.Errorf("it has %d layers, want 1", len(layers))
+		}
+		reader, err := layers[0].Compressed()
+		if err != nil {
+			return nil, err
+		}
+		defer reader.Close()
+		return io.ReadAll(reader)
+	}()
+	if err != nil {
+		return nil, fmt.Errorf("pull %s: %w", reference, err)
+	}
+	return data, nil
+}
+
+// archiveFiles returns the regular files of a gzipped tar archive by path.
+func archiveFiles(data []byte) (map[string][]byte, error) {
+	compressed, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	reader := tar.NewReader(compressed)
+	files := map[string][]byte{}
+	for {
+		header, err := reader.Next()
+		if errors.Is(err, io.EOF) {
+			return files, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if header.Typeflag != tar.TypeReg {
+			continue
+		}
+		if files[header.Name], err = io.ReadAll(reader); err != nil {
+			return nil, err
+		}
+	}
 }
