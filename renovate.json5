@@ -91,6 +91,12 @@
       allowedVersions: "<0.38.0",
     },
     {
+      description: "controller-runtime 0.26 requires Kubernetes 0.38, so its limit rises with the one above",
+      matchDatasources: ["go"],
+      matchPackageNames: ["sigs.k8s.io/controller-runtime"],
+      allowedVersions: "<0.26.0",
+    },
+    {
       description: "api reaches the Kubernetes libraries only through its replace of k8sapi, so its indirect entries move with the group",
       matchManagers: ["gomod"],
       matchDepTypes: ["indirect"],
