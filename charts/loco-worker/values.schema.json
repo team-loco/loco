@@ -90,6 +90,9 @@
         "registryCredentialCheckInterval": {
           "type": "string"
         },
+        "releaseVersion": {
+          "type": "string"
+        },
         "syncOutboundBuffer": {
           "type": "integer"
         }

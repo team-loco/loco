@@ -74,6 +74,7 @@ describe("agentBehind", () => {
 	test("is false when a version is not a release", () => {
 		expect(agentBehind("(devel)", "v0.0.1")).toBe(false);
 		expect(agentBehind("v0.0.2", "sha-abc")).toBe(false);
+		expect(agentBehind("0.0.2", "0.0.0-local.gaaaaaaaaaaaa")).toBe(false);
 		expect(agentBehind("v0.0.2", undefined)).toBe(false);
 	});
 });

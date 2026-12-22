@@ -118,7 +118,7 @@ export function regionGroups(clusters: readonly Cluster[]): RegionGroup[] {
 	return groups.toSorted((a, b) => worst(a) - worst(b) || a.region.localeCompare(b.region));
 }
 
-const SEMVER = /^v?(\d+)\.(\d+)\.(\d+)/;
+const SEMVER = /^v?(\d+)\.(\d+)\.(\d+)$/;
 
 function semver(version: string): [number, number, number] | undefined {
 	const match = SEMVER.exec(version);

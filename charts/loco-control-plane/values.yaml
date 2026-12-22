@@ -28,6 +28,8 @@ api:
     repository: ghcr.io/team-loco/loco-api
     # @schema required; minLength: 1
     tag: ""
+  # Loco release the API reports (LOCO_RELEASE_VERSION); empty reports the image's build version.
+  releaseVersion: ""
   imagePullPolicy: Always
   # @schema minimum: 0
   replicaCount: 2

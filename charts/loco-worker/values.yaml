@@ -150,6 +150,8 @@ agent:
     repository: ghcr.io/team-loco/loco-agent
     # @schema required; minLength: 1
     tag: ""
+  # Loco release the agent reports (LOCO_RELEASE_VERSION); empty reports the image's build version.
+  releaseVersion: ""
   imagePullPolicy: Always
   inventoryInterval: 10m
   # Port the agent serves pod reservations on for the cluster collector to scrape.

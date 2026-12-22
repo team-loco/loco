@@ -246,6 +246,7 @@ See [installation alerts](../operations/alerts.md) for the rules these threshold
 
 | Variable | Default | Effect |
 | --- | --- | --- |
+| `LOCO_RELEASE_VERSION` | the image's build version | Loco release the API reports as its version. The release bundle sets it through the control-plane chart value `api.releaseVersion`. |
 | `MIN_CLI_VERSION` | empty | Oldest `loco` version the API supports, such as `v0.0.61`. Older CLIs print an update hint. |
 | `LOCO_SCHEMA_URL` | `https://loco.build/schemas/loco.v1.json` | loco.yaml JSON schema that `loco infra init` references. |
 | `LOCO_DEFAULT_REGION` | empty | Region code new services default to, such as `us-ca-1`. Ignored while no cluster has it; see [regions](regions.md#default-region). |

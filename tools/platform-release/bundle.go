@@ -9,30 +9,31 @@ import (
 )
 
 const (
-	kindKustomization  = "Kustomization"
-	kindOCIRepository  = "OCIRepository"
-	imageAgent         = "agent"
-	imageAPI           = "api"
-	artifactsName      = "artifacts"
-	placementsName     = "placements"
-	certManagerName    = "cert-manager"
-	controlPlaneName   = "control-plane"
-	crdsName           = "crds"
-	postgresLayer      = "postgres-operator"
-	cloudNativePG      = "cloudnative-pg"
-	cloudNativePGChart = cloudNativePG + "-chart"
-	infraLayer         = "infra"
-	namespacesLayer    = "namespaces"
-	workerLayer        = "worker"
-	imageController    = "controller"
-	fieldDigest        = "digest"
-	fieldEnabled       = "enabled"
-	fieldImage         = "image"
-	fieldInterval      = "interval"
-	fieldMediaType     = "mediaType"
-	fieldNamespace     = "namespace"
-	fluxNamespace      = "flux-system"
-	reconcilerAccount  = "platform-reconciler"
+	kindKustomization   = "Kustomization"
+	kindOCIRepository   = "OCIRepository"
+	imageAgent          = "agent"
+	imageAPI            = "api"
+	artifactsName       = "artifacts"
+	placementsName      = "placements"
+	certManagerName     = "cert-manager"
+	controlPlaneName    = "control-plane"
+	crdsName            = "crds"
+	postgresLayer       = "postgres-operator"
+	cloudNativePG       = "cloudnative-pg"
+	cloudNativePGChart  = cloudNativePG + "-chart"
+	infraLayer          = "infra"
+	namespacesLayer     = "namespaces"
+	workerLayer         = "worker"
+	imageController     = "controller"
+	fieldDigest         = "digest"
+	fieldEnabled        = "enabled"
+	fieldImage          = "image"
+	fieldInterval       = "interval"
+	fieldMediaType      = "mediaType"
+	fieldNamespace      = "namespace"
+	fieldReleaseVersion = "releaseVersion"
+	fluxNamespace       = "flux-system"
+	reconcilerAccount   = "platform-reconciler"
 )
 
 type object = map[string]any
@@ -304,7 +305,7 @@ func buildBundle(manifest releaseManifest, ns object) (releaseFiles, error) {
 		"loco-control-plane",
 		"loco-system",
 		object{
-			imageAPI:   object{fieldImage: pinned[imageAPI]},
+			imageAPI:   object{fieldImage: pinned[imageAPI], fieldReleaseVersion: manifest.Version},
 			"ui":       object{fieldImage: pinned["ui"]},
 			"obsProxy": object{fieldImage: pinned["obs-proxy"]},
 		},
@@ -320,7 +321,7 @@ func buildBundle(manifest releaseManifest, ns object) (releaseFiles, error) {
 		"loco-worker",
 		"loco-system",
 		object{
-			imageAgent:      object{fieldImage: pinned[imageAgent]},
+			imageAgent:      object{fieldImage: pinned[imageAgent], fieldReleaseVersion: manifest.Version},
 			imageController: object{fieldImage: pinned[imageController]},
 			buildsName:      object{"builderImage": pinned["builder"]},
 			gatewayChart:    object{fieldEnabled: false},

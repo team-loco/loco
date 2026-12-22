@@ -40,6 +40,15 @@ tests:
           path: spec.template.spec.containers[0].envFrom
           value: [{secretRef: {name: loco-api-env}}]
 
+  - it: reports the release it was installed from
+    set:
+      api.releaseVersion: 1.2.3
+    template: templates/api-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_RELEASE_VERSION, value: 1.2.3}
+
   - it: listens on the configured port
     set:
       api.port: 9000

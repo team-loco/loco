@@ -277,6 +277,9 @@ capabilities:
 {{- $_ := set $settings "LOCO_MAX_STREAMS" $.Values.api.streams.maxPerReplica }}
 {{- $_ := set $settings "LOCO_MAX_CALLER_STREAMS" $.Values.api.streams.maxPerCaller }}
 {{- $_ := set $settings "LOCO_SYSTEM_RETENTION_DAYS" $.Values.platformTelemetry.retentionDays }}
+{{- with $.Values.api.releaseVersion }}
+{{- $_ := set $settings "LOCO_RELEASE_VERSION" . }}
+{{- end }}
 {{- with $.Values.defaultRegion }}
 {{- $_ := set $settings "LOCO_DEFAULT_REGION" . }}
 {{- end }}

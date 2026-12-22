@@ -37,6 +37,10 @@ spec:
                 - ALL
           imagePullPolicy: {{ .Values.agent.imagePullPolicy }}
           env:
+            {{- with .Values.agent.releaseVersion }}
+            - name: LOCO_RELEASE_VERSION
+              value: {{ . | quote }}
+            {{- end }}
             - name: LOCO_AGENT_KEY_SECRET
               value: {{ include "loco-worker.agentKeySecret" . | quote }}
             - name: LOCO_ASSERTION_LIFETIME
