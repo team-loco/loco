@@ -12,6 +12,7 @@ const unknownVersion = "(devel)";
 const linkedVersion = process.env["VERSION"] ?? "";
 const version = linkedVersion === "" ? unknownVersion : linkedVersion;
 const plugins = [tailwind, envPlugin];
+const production = { "process.env.NODE_ENV": JSON.stringify("production") };
 const themeScript = "theme.js";
 const spaFallback = "spa.html";
 
@@ -62,7 +63,7 @@ const result = await Bun.build({
 	entrypoints: ["./index.html", ...Object.keys(entries)],
 	files: entries,
 	plugins,
-	define: { "process.env.NODE_ENV": JSON.stringify("production") },
+	define: production,
 	minify: true,
 	splitting: true,
 	reactCompiler: true,
@@ -78,6 +79,7 @@ await Bun.build({
 	outdir,
 	naming: themeScript,
 	format: "iife",
+	define: production,
 	minify: true,
 	throw: true,
 });

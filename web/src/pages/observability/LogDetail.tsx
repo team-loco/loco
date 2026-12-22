@@ -35,7 +35,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useCopy } from "@/hooks/useCopy";
 import { AROUND_MS, aroundWindow, MINUTE_MS } from "@/lib/obs-time";
 import { resourcePath } from "@/lib/routes";
-import { useStoredValue } from "@/lib/storage";
+import { useStoredValue } from "@/lib/useStorage";
 import { formatFullTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 

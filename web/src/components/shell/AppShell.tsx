@@ -4,7 +4,7 @@ import { PageLoading } from "@/components/design/Page";
 import { SidebarInset, SidebarProvider } from "@/components/design/Sidebar";
 import { TooltipProvider } from "@/components/design/Tooltip";
 import { pageImporters } from "@/lib/lazy-pages";
-import { useStoredValue } from "@/lib/storage";
+import { useStoredValue } from "@/lib/useStorage";
 
 import { AppSidebar } from "./AppSidebar";
 import { SuspensionBanner } from "./SuspensionBanner";

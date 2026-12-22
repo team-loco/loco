@@ -51,7 +51,7 @@ import { useInSystem } from "@/hooks/useInSystem";
 import { SYSTEM_PATH, SYSTEM_RETURN_KEY, systemAccess } from "@/lib/system";
 import { expandOrgLink } from "@/lib/org-links";
 import { colorThemes, parseColorTheme } from "@/lib/theme";
-import { useStoredValue } from "@/lib/storage";
+import { useStoredValue } from "@/lib/useStorage";
 import { userLabel } from "@/lib/user";
 import { cn } from "@/lib/utils";
 import { useTheme } from "@/lib/use-theme";

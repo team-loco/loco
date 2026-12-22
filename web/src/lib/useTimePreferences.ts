@@ -1,4 +1,4 @@
-import { useStoredValue } from "./storage";
+import { useStoredValue } from "./useStorage";
 
 export function useTimePreferences() {
 	const [zone, setZone] = useStoredValue("loco-tz", "local");

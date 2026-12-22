@@ -14,7 +14,7 @@ import { KeyboardShortcutsProvider } from "@/components/shell/KeyboardShortcuts"
 import { CommandPaletteProvider } from "@/components/shell/CommandMenu";
 import { AppLoading } from "@/context/AppLoader";
 import { ContextProvider, ORG_STORAGE_KEY, pickActive, WORKSPACE_STORAGE_KEY } from "@/context/ContextProvider";
-import { useStoredValue } from "@/lib/storage";
+import { useStoredValue } from "@/lib/useStorage";
 import { inSystem, systemAccess } from "@/lib/system";
 import { getOrg, listUserOrgs } from "@gen/loco/org/v1/org-OrgService_connectquery";
 import { Scope } from "@gen/loco/token/v1/token_pb";

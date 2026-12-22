@@ -19,7 +19,7 @@ import { Kbd } from "@/components/design/Kbd";
 import { formatCount } from "@/lib/format";
 import { formatRelative } from "@/lib/time";
 import { attributeGroup } from "@/lib/attribute-groups";
-import { useStoredJSON } from "@/lib/storage";
+import { useStoredJSON } from "@/lib/useStorage";
 import { cn } from "@/lib/utils";
 
 import { type ObsResource, useObs } from "./context";
