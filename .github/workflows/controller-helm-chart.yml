@@ -41,7 +41,7 @@ jobs:
     name: Test Helm Chart
     runs-on: ubuntu-latest
     env:
-      MISE_ENABLE_TOOLS: go,helm,kubectl,kind,yq,github:project-zot/zot
+      MISE_ENABLE_TOOLS: go,helm,kubectl,kind,yq,github:project-zot/zot,flux2,gh,github:pressly/goose
       CONTROLLER_IMAGE: loco-controller
       IMAGE_TAG: ci
     steps:

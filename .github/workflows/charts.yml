@@ -65,7 +65,7 @@ jobs:
       contents: read
       packages: read
     env:
-      MISE_ENABLE_TOOLS: go,helm,kubectl,kind,yq,github:project-zot/zot
+      MISE_ENABLE_TOOLS: go,helm,kubectl,kind,yq,github:project-zot/zot,flux2,gh,github:pressly/goose
       E2E_RUN_ID: ci
       E2E_IMAGES: ${{ inputs.images }}
       E2E_VERSION: ${{ inputs.images != '' && format('sha-{0}', github.sha) || 'e2e' }}
