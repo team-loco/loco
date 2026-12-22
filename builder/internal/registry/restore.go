@@ -3,20 +3,18 @@ package registry
 import (
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 
 	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"github.com/team-loco/loco/builder/internal/diskcopy"
 	"golang.org/x/sync/errgroup"
 )
 
 const (
 	restoreWorkers = 4
-	// flushBytes bounds the unwritten file data of one layer, which counts toward the container's memory limit.
-	flushBytes = 8 << 20
-	blobPerm   = 0o644
-	blobsPerm  = 0o755
+	blobPerm       = 0o644
+	blobsPerm      = 0o755
 )
 
 // layerless is an image whose layers the layout already holds.
@@ -65,18 +63,9 @@ func restoreLayer(layer v1.Layer, file string) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(copyFlushed(out, body), out.Close())
-}
-
-// copyFlushed copies body to out and writes it to disk every flushBytes.
-func copyFlushed(out *os.File, body io.Reader) error {
-	for {
-		n, err := io.Copy(out, io.LimitReader(body, flushBytes))
-		if err != nil || n == 0 {
-			return err
-		}
-		if err := out.Sync(); err != nil {
-			return err
-		}
+	_, err = diskcopy.Copy(out, body)
+	if err == nil {
+		err = out.Sync()
 	}
+	return errors.Join(err, out.Close())
 }

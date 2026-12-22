@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 
+	"github.com/team-loco/loco/builder/internal/diskcopy"
 	"github.com/team-loco/loco/internal/archivepath"
 )
 
@@ -164,7 +165,7 @@ func (e *extractor) file(name string, hdr *tar.Header, body io.Reader) error {
 	if err != nil {
 		return fmt.Errorf("create %q: %w", name, err)
 	}
-	n, copyErr := io.Copy(f, io.LimitReader(body, hdr.Size))
+	n, copyErr := diskcopy.Copy(f, io.LimitReader(body, hdr.Size))
 	closeErr := f.Close()
 	if copyErr != nil {
 		return fmt.Errorf("write %q: %w", name, copyErr)
