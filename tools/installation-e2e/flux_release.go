@@ -20,6 +20,7 @@ func (f *fixture) releases(ctx context.Context) (string, string, error) {
 			return "", "", err
 		}
 		fmt.Println("Published upgrade baseline:", previous)
+		version = f.version
 	}
 	if err := f.pullPrebuilt(ctx); err != nil {
 		return "", "", err
@@ -28,9 +29,6 @@ func (f *fixture) releases(ctx context.Context) (string, string, error) {
 	current, err := f.release(ctx)
 	if err != nil {
 		return "", "", err
-	}
-	if f.flux {
-		version = f.version
 	}
 	if err = f.buildLocoadm(ctx, version); err != nil {
 		return "", "", err

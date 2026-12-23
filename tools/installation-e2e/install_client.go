@@ -38,11 +38,7 @@ func installationDirectory() string { return filepath.Join(operatorFiles, instal
 // platformCommand runs locoadm with an empty PATH.
 func platformCommand(ctx context.Context, args ...string) (*exec.Cmd, *boundedOutput) {
 	cmd := exec.CommandContext(ctx, locoadmExecutable, append(args, "--kube-context", "fixture")...)
-	for _, entry := range os.Environ() {
-		if !strings.HasPrefix(entry, "PATH=") {
-			cmd.Env = append(cmd.Env, entry)
-		}
-	}
+	cmd.Env = append(os.Environ(), "PATH=")
 	var stderr boundedOutput
 	cmd.Stderr = &stderr
 	if audit, ok := ctx.Value(auditKey{}).(*leakAudit); ok {
@@ -136,29 +132,14 @@ func installBaseline(ctx context.Context, audit *leakAudit) error {
 }
 
 func publishControlPlane(ctx context.Context) error {
-	if err := waitObject(ctx, "cert-manager", "deployment/cert-manager-webhook"); err != nil {
-		return err
-	}
 	if err := provisionIssuer(ctx); err != nil {
 		return err
 	}
-	if err := waitObject(ctx, controlNamespace, "gateway/"+controlPlaneRelease); err != nil {
+	if _, err := kubectl(ctx, "-n", controlNamespace, "wait", "--for=create", "gateway/"+controlPlaneRelease,
+		"--timeout="+installTimeout.String()); err != nil {
 		return err
 	}
 	return configureGatewayDNS(ctx, false)
-}
-
-func waitObject(ctx context.Context, namespace, object string) error {
-	for {
-		if _, err := kubectl(ctx, "-n", namespace, kubectlGet, object); err == nil {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("wait for %s: %w", object, ctx.Err())
-		case <-time.After(platformPoll):
-		}
-	}
 }
 
 // upgradePlatform runs locoadm upgrade to the checkout's release. Without a directory it keeps the installed values.

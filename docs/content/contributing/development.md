@@ -88,4 +88,4 @@ mise run e2e:installation --skip-build
 mise run e2e:installation-flux
 ```
 
-Both generate their settings with `locoadm init --single-cluster` and merge the overrides in `tests/e2e/fixtures/installation/values/` into them. `e2e:installation` publishes the checkout's Loco charts twice, as release 0.1.0 under a lower chart version and as release 0.2.0, with the same images. `e2e:installation-flux` applies the checkout's Goose migrations and runs the checkout's API image in both phases, because migrations can change between releases. Each suite of a checkout owns its kind cluster; `--no-teardown` keeps it for inspection and `--skip-build` reuses its images. Default cleanup removes fixtures after success or failure.
+The [fixture README](https://github.com/team-loco/loco/blob/main/tests/e2e/fixtures/installation/README.md) describes what each suite checks. Each suite of a checkout owns its kind cluster; `--no-teardown` keeps it for inspection and `--skip-build` reuses its images. Default cleanup removes fixtures after success or failure.
