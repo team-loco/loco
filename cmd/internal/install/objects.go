@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"maps"
 	"path"
-	"slices"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -26,6 +25,9 @@ const (
 	// sealSecret holds the key OpenBao encrypts its storage with.
 	sealSecret = "openbao-seal"
 
+	// systemFieldManager owns the labels Loco sets on loco-system.
+	systemFieldManager = "locoadm-system"
+
 	establishTimeout  = time.Minute
 	establishInterval = 500 * time.Millisecond
 )
@@ -35,31 +37,34 @@ var (
 	crdResource       = apiextensionsv1.SchemeGroupVersion.WithResource("customresourcedefinitions")
 )
 
-// ApplyObjects applies the Namespaces of the directory and of every chart it installs, then creates the Secrets
-// and updates those that differ. It never replaces the seal key.
+// ApplyObjects creates the namespace of every chart the directory installs and applies the directory's Namespaces,
+// then creates the Secrets and updates those that differ. It never replaces the seal key.
 func (c *Cluster) ApplyObjects(ctx context.Context, directory Directory) error {
+	for _, step := range Steps() {
+		if !step.Enabled(directory) {
+			continue
+		}
+		namespace := &corev1.Namespace{Name: step.Namespace}
+		_, err := c.client.CoreV1().Namespaces().Create(ctx, namespace, metav1.CreateOptions{})
+		if err != nil && !apierrors.IsAlreadyExists(err) {
+			return fmt.Errorf("create Namespace %s: %w", step.Namespace, err)
+		}
+	}
+	for _, object := range directory.Objects {
+		if object.GetKind() != kindNamespace {
+			continue
+		}
+		if err := c.applyNamespace(ctx, object, fieldManager); err != nil {
+			return err
+		}
+	}
 	system, err := decodeObjects(namespaces.LocoSystem)
 	if err != nil {
 		return err
 	}
-	for _, step := range Steps() {
-		if step.Namespace == platformrelease.Namespace || !step.Enabled(directory) {
-			continue
-		}
-		namespace := &unstructured.Unstructured{}
-		namespace.SetAPIVersion("v1")
-		namespace.SetKind(kindNamespace)
-		namespace.SetName(step.Namespace)
-		if err = c.applyNamespace(ctx, namespace); err != nil {
-			return err
-		}
-	}
-	// loco-system is last: an apply removes the labels a manifest leaves out, and its own must stay.
-	for _, object := range slices.Concat(directory.Objects, system) {
-		if object.GetKind() != kindNamespace {
-			continue
-		}
-		if err = c.applyNamespace(ctx, object); err != nil {
+	// Loco's labels win over the directory's, and its own field manager leaves the directory's other labels alone.
+	for _, object := range system {
+		if err = c.applyNamespace(ctx, object, systemFieldManager); err != nil {
 			return err
 		}
 	}
@@ -74,12 +79,12 @@ func (c *Cluster) ApplyObjects(ctx context.Context, directory Directory) error {
 	return nil
 }
 
-func (c *Cluster) applyNamespace(ctx context.Context, namespace *unstructured.Unstructured) error {
+func (c *Cluster) applyNamespace(ctx context.Context, namespace *unstructured.Unstructured, manager string) error {
 	if _, err := c.dynamic.Resource(namespaceResource).Apply(
 		ctx,
 		namespace.GetName(),
 		namespace,
-		metav1.ApplyOptions{FieldManager: fieldManager, Force: true},
+		metav1.ApplyOptions{FieldManager: manager, Force: true},
 	); err != nil {
 		return fmt.Errorf("apply Namespace %s: %w", namespace.GetName(), err)
 	}

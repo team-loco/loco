@@ -422,6 +422,23 @@ func TestChangedSecretsAreNamedAndUpdated(t *testing.T) {
 	require.Equal(t, "replacement", secretValue(t, cluster, "loco-api-env"))
 }
 
+func TestOperatorNamespaceLabelsSurviveARunWithoutTheirFiles(t *testing.T) {
+	cluster := connect(t)
+	directory := controlPlane()
+	for _, name := range []string{platformrelease.Namespace, platformrelease.CertManager} {
+		labeled := namespace(t, name)
+		labeled.SetLabels(map[string]string{"team": "platform"})
+		directory.Objects = append(directory.Objects, labeled)
+	}
+	require.NoError(t, cluster.ApplyObjects(t.Context(), directory))
+	require.NoError(t, cluster.ApplyObjects(t.Context(), controlPlane()))
+	for _, name := range []string{platformrelease.Namespace, platformrelease.CertManager} {
+		current, err := cluster.client.CoreV1().Namespaces().Get(t.Context(), name, metav1.GetOptions{})
+		require.NoError(t, err)
+		require.Equal(t, "platform", current.Labels["team"], name)
+	}
+}
+
 func TestSealKeyIsNeverReplaced(t *testing.T) {
 	cluster := connect(t)
 	require.NoError(t, cluster.ApplyObjects(t.Context(), Directory{Objects: []*unstructured.Unstructured{
