@@ -103,7 +103,7 @@ func TestInstallFinishesOnceAndRecordsOnlyOperatorValues(t *testing.T) {
 	cluster := connect(t)
 	release := publish(t, firstVersion, nil)
 	directory := controlPlane()
-	directory.Values[ControlPlane]["postgres"] = map[string]any{"enabled": true}
+	directory.Values[ControlPlane]["postgres"] = map[string]any{enabledValue: true}
 	directory.Values[ControlPlane]["api"] = map[string]any{
 		"image": map[string]any{"tag": "stale"}, "releaseVersion": "stale", replicaCount: 3,
 	}
@@ -136,7 +136,7 @@ func TestInstallFinishesOnceAndRecordsOnlyOperatorValues(t *testing.T) {
 	require.Equal(
 		t,
 		map[string]any{
-			"postgres": map[string]any{"enabled": true},
+			"postgres": map[string]any{enabledValue: true},
 			"api":      map[string]any{"image": map[string]any{}, replicaCount: 3.0},
 		},
 		values,
@@ -767,6 +767,15 @@ func publish(t *testing.T, version string, templates map[string]string) Release 
 			name = "gateway-helm"
 			files["values.yaml"] = "config: {envoyGateway: {gateway: " +
 				"{controllerName: gateway.envoyproxy.io/gatewayclass-controller}}}"
+		case Worker:
+			files["values.yaml"] = "metrics-server: {enabled: true}"
+			files["templates/metrics.yaml"] = `
+{{ if (index .Values "metrics-server").enabled }}
+apiVersion: apiregistration.k8s.io/v1
+kind: APIService
+metadata: {name: v1beta1.metrics.k8s.io}
+{{ end }}
+`
 		case ControlPlane:
 			files["values.yaml"] = "api: {replicaCount: 2}"
 			files["templates/values.yaml"] = `

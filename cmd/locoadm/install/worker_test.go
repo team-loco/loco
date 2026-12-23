@@ -524,6 +524,30 @@ func TestRefusedWorkerLeavesTheClusterUnchanged(t *testing.T) {
 	}
 }
 
+func TestInstallChecksTheNodesBeforeItChangesTheCluster(t *testing.T) {
+	kubernetes := &fakeKubernetes{}
+	cluster := connectTo(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/nodes":
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"kind":"NodeList","apiVersion":"v1","items":[{"metadata":{"name":"worker-1"}}]}`)
+		case "/api/v1/namespaces/default/pods":
+			w.WriteHeader(http.StatusForbidden)
+		default:
+			kubernetes.ServeHTTP(w, r)
+		}
+	}))
+	command, _ := testCommand(t, t.Context())
+	directory := singleCluster("https://api.example.test", false)
+	err := run(command, cluster, directory, testRelease(t), directory.Name)
+	if err == nil || !strings.Contains(err.Error(), "create a test Pod") {
+		t.Fatalf("err = %v, want the refused test Pod", err)
+	}
+	if writes := kubernetes.writes.Load(); writes != 0 {
+		t.Fatalf("the installation wrote to the cluster %d times before the check", writes)
+	}
+}
+
 func TestSingleClusterWorkerWaitsForTheAPI(t *testing.T) {
 	api := &fakeAPI{}
 	endpoint, session := clitest.Endpoint(t, api.register)

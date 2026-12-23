@@ -69,6 +69,11 @@ func run(
 	if err = checkWorker(cmd, cluster, directory, name); err != nil {
 		return err
 	}
+	if err = cluster.CheckNodes(ctx, directory, func(message string) {
+		fmt.Fprintln(cmd.OutOrStdout(), message)
+	}); err != nil {
+		return err
+	}
 	if err = cluster.ApplyObjects(ctx, directory); err != nil {
 		return err
 	}
