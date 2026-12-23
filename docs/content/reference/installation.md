@@ -2,19 +2,46 @@
 title: "Installation"
 ---
 
-`locoadm` installs Loco on Kubernetes with three commands. `init` writes the settings and Secrets of a new installation to a directory, `install` installs them on a cluster, and `upgrade` moves a cluster to a newer version. They need `locoadm` and a kubeconfig context with cluster-admin rights, and no `helm`, `kubectl` or `flux` binary.
+`locoadm` installs Loco on Kubernetes with three commands: `init` writes the settings and Secrets of a new installation to a directory, `install` installs them on a cluster, and `upgrade` moves a cluster to a newer version. It needs a kubeconfig context with cluster-admin rights, and no `helm`, `kubectl` or `flux` binary.
 
-```sh
-locoadm init --output ./loco \
-  --api https://api.example.com --web https://app.example.com \
-  --domain apps.example.com --region us-ca-1 --admin admin@example.com \
-  --api-env-file ./api.env
-locoadm install ./loco/control-plane --kube-context control-plane
-locoadm install ./loco/worker --kube-context worker --name worker-1
-locoadm upgrade --kube-context control-plane
-```
+1. Install `locoadm`:
 
-Loco's charts can also be installed [through Flux](#install-through-flux) or [with other tools](#install-the-charts-with-other-tools).
+   ```sh
+   curl -fsSL https://loco.build/install.sh | sh -s -- --binary locoadm
+   ```
+
+2. [Prepare the infrastructure](#prepare-infrastructure) and put its credentials in `api.env`, such as:
+
+   ```text
+   DATABASE_URL=postgresql://loco:PASSWORD@postgres.example.com:5432/loco
+   AUTH_ISSUERS=[{"name":"example","issuer":"https://login.example.com","audience":"CLIENT_ID","web":{"clientId":"CLIENT_ID","scopes":"openid profile email"}}]
+   LOCO_REGISTRY_HOST=registry.example.com
+   LOCO_SOURCE_BUCKET=loco-source
+   LOCO_SOURCE_BUCKET_REGION=us-west-2
+   LOCO_SOURCE_BUCKET_ACCESS_KEY_ID=ACCESS_KEY_ID
+   LOCO_SOURCE_BUCKET_SECRET_ACCESS_KEY=SECRET_ACCESS_KEY
+   ```
+
+3. Write the settings:
+
+   ```sh
+   locoadm init --output ./loco \
+     --api https://api.example.com --web https://app.example.com \
+     --domain apps.example.com --region us-ca-1 --admin admin@example.com \
+     --api-env-file ./api.env
+   ```
+
+4. [Edit the files](#write-the-settings): replace the remaining `example.com` hostnames and set the certificate solvers in both values files. `install` refuses to run until you do.
+
+5. [Install](#install) the control plane, create its DNS records, and install a worker once the API answers over HTTPS:
+
+   ```sh
+   locoadm install ./loco/control-plane --kube-context control-plane
+   curl -f https://api.example.com/readyz
+   locoadm install ./loco/worker --kube-context worker --name worker-1
+   ```
+
+To move to a newer version later, run [`locoadm upgrade`](#upgrade). Loco's charts can also be installed [through Flux](#install-through-flux) or [with other tools](#install-the-charts-with-other-tools).
 
 ## Prepare infrastructure
 
@@ -35,7 +62,7 @@ The API exchanges the sign-in code and sets Loco session cookies. The control-pl
 
 ## Write the settings
 
-`locoadm init` takes the public URLs, the app domain, the first administrator's email and an environment file with the API credentials you supply, such as `DATABASE_URL`, `AUTH_ISSUERS` and the source bucket's keys. [API environment](api-environment.md) lists them. To deploy from GitHub, run `locoadm github-app create` first and add the lines of the file it writes to `./api.env`; see [GitHub](api-environment.md#github).
+`locoadm init` takes the public URLs, the app domain, the first administrator's email and the `api.env` file. [API environment](api-environment.md) lists every variable the file can set. To deploy from GitHub, run `locoadm github-app create` first and add the lines of the file it writes to `./api.env`; see [GitHub](api-environment.md#github).
 
 `--domain` is the app domain services are named under. `--region` is the worker's region code. It also becomes the control plane's `platformTelemetry.region`, which [platform telemetry](../operations/platform-telemetry.md) requires; platform telemetry is on by default. `init` writes one directory per cluster:
 
@@ -83,9 +110,15 @@ Leave `DATABASE_POOL_ADDRESS` unset for direct connections. The chart supplies i
 
 Only ordinary API queries use the transaction pooler. Startup migrations and notification listeners always use direct connections. See [database environment settings](api-environment.md#database) for pool sizes, prepared statements and query timeouts.
 
+### External registry
+
+The generated values set the registry mode to `token`: the registry must send clients to the API's `/registry/token` endpoint and verify the tokens the API signs, as [registry access](architecture.md#registry-access) describes. Set its hostname in three places: `LOCO_REGISTRY_HOST` in `api.env`, `api.registry.service` in the control-plane values and `env.LOCO_REGISTRY_HOST` in the worker values. `api.registry.service` is the service name the registry asks tokens for.
+
+For a registry with fixed passwords, set `api.registry.auth` and the worker's `registry.auth` to `static`, put `LOCO_REGISTRY_USERNAME` and `LOCO_REGISTRY_PASSWORD` in `api.env`, and add push and pull Secrets to the worker's `secrets/`, named by `builds.pushSecretName` and `registry.pullSecretName`.
+
 ### Bundled registry
 
-`--registry registry.example.com` runs a zot registry for build images in the control plane, served at that hostname through the control-plane Gateway on a listener with its own certificate. It sets `registry.enabled` and `registry.hostname` in the control-plane values and the registry hostname in `api.registry.service` and the worker's `LOCO_REGISTRY_HOST`. The generated values already set `api.registry.auth: token` and the worker's `registry.auth: token`, which the bundled registry requires: workers and builds get short-lived tokens from the API, and no registry password exists. Leave `LOCO_REGISTRY_USERNAME` and `LOCO_REGISTRY_PASSWORD` out of the API environment file. Point the hostname's DNS at the control-plane Gateway, which [DNS records](#dns-records) does for you, and add it to the DNS-01 solver's zone. Images go to a 50Gi volume of the default StorageClass; for an S3-compatible bucket, set `registry.storage.type: s3` and `registry.storage.s3` as the [control-plane chart README](https://github.com/team-loco/loco/blob/main/charts/loco-control-plane/README.md#bundled-registry) describes.
+`--registry registry.example.com` runs a zot registry for build images in the control plane, served at that hostname through the control-plane Gateway on a listener with its own certificate. It sets `registry.enabled` and `registry.hostname` in the control-plane values and the registry hostname in `api.registry.service` and the worker's `LOCO_REGISTRY_HOST`. The generated values already set `api.registry.auth: token` and the worker's `registry.auth: token`, which the bundled registry requires: workers and builds get short-lived tokens from the API, and no registry password exists. Leave `LOCO_REGISTRY_HOST`, `LOCO_REGISTRY_USERNAME` and `LOCO_REGISTRY_PASSWORD` out of the API environment file. Point the hostname's DNS at the control-plane Gateway, which [DNS records](#dns-records) does for you, and add it to the DNS-01 solver's zone. Images go to a 50Gi volume of the default StorageClass; for an S3-compatible bucket, set `registry.storage.type: s3` and `registry.storage.s3` as the [control-plane chart README](https://github.com/team-loco/loco/blob/main/charts/loco-control-plane/README.md#bundled-registry) describes.
 
 ### Bucket object store
 
@@ -166,7 +199,7 @@ It checks the cluster before it changes anything, and stops with the reason when
 
 If the command is interrupted, run it again and it finishes the installation. If it was killed while it installed a chart, the rerun refuses to continue until 15 minutes after that chart's installation started, then takes over.
 
-Point the API, dashboard and ingest hostnames at the control-plane gateway, or turn on [DNS records](#dns-records). Then install a worker:
+When the control plane is installed, the command prints the DNS records of its hostnames. Create them, unless [DNS records](#dns-records) publishes them for you. Wait until the API answers over HTTPS, which `curl -f https://api.example.com/readyz` checks, then install a worker:
 
 ```sh
 locoadm install ./loco/worker --kube-context worker --name worker-1
@@ -263,6 +296,8 @@ The repository has `releases/control-plane.yaml`, staging and production worker 
 
 Encrypt the files under `config/` before committing them, or deliver the named Secrets through External Secrets. Loco does not depend on SOPS. If you use it, set `spec.decryption` on `loco-cluster-config`, put the cluster's key in `flux-system` before the first reconciliation and keep an offline recipient.
 
+For a control plane and worker on one cluster, add `--single-cluster --name local`. The repository then has one directory, `clusters/local/`, with the values of both charts; it uses the bundle's `./all` entry point.
+
 Each cluster runs its own Flux, version 2.10 or later, against its own directory and with its own deploy key:
 
 ```sh
@@ -270,7 +305,7 @@ flux bootstrap git --url=ssh://git@example.com/operator/fleet \
   --branch=main --path=clusters/control-plane --private-key-file=./deploy.key
 ```
 
-Bootstrap a worker the same way. Once the bundle has created `loco-system`, [sign in](#sign-in), then register the worker and deliver its join token:
+Bootstrap a worker the same way with `--path=clusters/worker-staging`, or a single cluster with `--path=clusters/local`. Once the bundle has created `loco-system`, [sign in](#sign-in), then register the worker and deliver its join token:
 
 ```sh
 locoadm cluster create --name worker-staging --country us --subdivision ca --kube-context worker-staging
@@ -294,28 +329,37 @@ Each release's `release.json` pins its charts, CRDs and images by digest. Every 
 | `loco-control-plane` | `loco-system` | `loco-control-plane` | `api.image`, `ui.image`, `obsProxy.image` |
 | `loco-worker` | `loco-system` | `loco-worker` | `agent.image`, `controller.image`, `builds.builderImage`, `gateway-helm.enabled: false` |
 
-With Helm 4 and `jq`, prepare a cluster from the directory that holds `loco/`:
+With Helm 4 and `jq`, prepare the control-plane cluster from the directory that holds `loco/`. `context` is the cluster's kubeconfig context and `directory` holds its settings:
 
 ```sh
 version=X.Y.Z
+context=control-plane
+directory=loco/control-plane
 source=https://raw.githubusercontent.com/team-loco/loco/v$version
 curl -fsSLO https://github.com/team-loco/loco/releases/download/v$version/release.json
 chart() { jq -r --arg name "$1" '"oci://" + .artifacts[$name]' release.json; }
 
-kubectl create namespace cert-manager
-kubectl apply -f "$source/manifests/namespaces/loco-system.yaml"
-kubectl apply -f loco/control-plane/secrets
-kubectl apply --server-side \
+kubectl --context "$context" create namespace cert-manager
+kubectl --context "$context" apply -f "$source/manifests/namespaces/loco-system.yaml"
+[ -z "$(ls "$directory/secrets")" ] || kubectl --context "$context" apply -f "$directory/secrets"
+kubectl --context "$context" apply --server-side \
   -f "$source/controller/config/crd/bases/infra.loco.io_placements.yaml" \
   -f "$source/controller/config/crd/bases/infra.loco.io_builds.yaml"
-helm show crds "$(chart gateway-chart)" | kubectl apply --server-side -f -
-helm upgrade --install cert-manager "$(chart cert-manager-chart)" \
+helm show crds "$(chart gateway-chart)" | kubectl --context "$context" apply --server-side -f -
+helm --kube-context "$context" upgrade --install cert-manager "$(chart cert-manager-chart)" \
   --namespace cert-manager --set crds.enabled=true --wait
-helm upgrade --install envoy-gateway "$(chart gateway-chart)" \
+helm --kube-context "$context" upgrade --install envoy-gateway "$(chart gateway-chart)" \
   --namespace loco-system --set crds.enabled=false \
   --set config.envoyGateway.extensionApis.enableBackend=true \
   --set config.envoyGateway.provider.type=Kubernetes \
   --set config.envoyGateway.provider.kubernetes.deploy.type=GatewayNamespace --wait
+```
+
+With the [bundled PostgreSQL](#bundled-postgresql), install its operator on the control-plane cluster:
+
+```sh
+helm --kube-context "$context" upgrade --install cloudnative-pg "$(chart cloudnative-pg-chart)" \
+  --namespace cnpg-system --create-namespace --wait
 ```
 
 Then install the control plane with its pinned images:
@@ -325,25 +369,29 @@ jq '.coreCommit as $commit | .images
   | map_values(split("@") | {repository: .[0], tag: "sha-\($commit)@\(.[1])"})
   | {api: {image: .api}, ui: {image: .ui}, obsProxy: {image: .["obs-proxy"]}}' \
   release.json > control-plane-images.json
-helm upgrade --install loco-control-plane "$(chart loco-control-plane)" \
-  --namespace loco-system --values loco/control-plane/loco-control-plane.yaml \
+helm --kube-context "$context" upgrade --install loco-control-plane "$(chart loco-control-plane)" \
+  --namespace loco-system --values "$directory/loco-control-plane.yaml" \
   --values control-plane-images.json --wait=legacy --wait-for-jobs --timeout 15m
 ```
 
-Prepare a worker cluster the same way with its own `secrets/`, [sign in](#sign-in), register it and install the worker chart:
+Prepare a worker cluster with the first block, with `context=worker` and `directory=loco/worker`. [Sign in](#sign-in), register the worker and install its chart:
 
 ```sh
-locoadm cluster create --name worker-1 --country us --subdivision ca --kube-context worker
+locoadm cluster create --name worker-1 --country us --subdivision ca --kube-context "$context"
 jq '.coreCommit as $commit | .images
   | map_values(split("@") | {repository: .[0], tag: "sha-\($commit)@\(.[1])"})
   | {agent: {image: .agent}, controller: {image: .controller},
      builds: {builderImage: .builder}, "gateway-helm": {enabled: false}}' \
   release.json > worker-images.json
-helm upgrade --install loco-worker "$(chart loco-worker)" \
-  --namespace loco-system --values loco/worker/loco-worker.yaml \
+helm --kube-context "$context" upgrade --install loco-worker "$(chart loco-worker)" \
+  --namespace loco-system --values "$directory/loco-worker.yaml" \
   --values worker-images.json --wait=legacy --timeout 15m
 ```
 
-To upgrade, repeat the `curl`, CRD, `jq` and `helm` commands with the new version. Helm does not update the CRDs inside a chart, so apply the control-plane chart's first: `helm show crds "$(chart loco-control-plane)" | kubectl apply --server-side -f -`.
+To upgrade, repeat the `curl`, CRD, `jq` and `helm` commands with the new version. Helm does not update the CRDs inside a chart, so apply the control-plane chart's before its upgrade:
+
+```sh
+helm show crds "$(chart loco-control-plane)" | kubectl --context "$context" apply --server-side -f -
+```
 
 The control-plane chart names its OpenBao setup Job after Helm's revision number. A tool that renders every revision as 1, as Argo CD does, must delete the finished Job before it applies a changed one.
