@@ -50,12 +50,12 @@ builds:
 
 A source service without a Dockerfile builds with Railpack, which needs internet access from the build pod: its prepare step downloads mise from the mise releases while Railpack writes the build plan, and BuildKit pulls the Railpack frontend and the builder and runtime images the plan names from `ghcr.io`. The `loco-worker` value `builds.railpackImage` pins the Railpack release by digest. The prepare step runs the `railpack` CLI from that image and BuildKit loads the same digest as the frontend, so both move together. The prepare step has the same internet egress as the rest of the build pod while it reads the app's source.
 
-The plan Railpack writes names more images by tag, and BuildKit resolves those tags when the build runs. Railpack has no setting that replaces these images or pins them by digest: the builder and runtime tags carry the mise version compiled into the Railpack release, which is `core/mise/version.txt` at the release's tag in the [Railpack repository](https://github.com/railwayapp/railpack). Railpack `v0.46.0` names:
+The plan Railpack writes names more images by tag, and BuildKit resolves those tags when the build runs. Railpack has no setting that replaces these images or pins them by digest: the builder and runtime tags carry the mise version compiled into the Railpack release, which is `core/mise/version.txt` at the release's tag in the [Railpack repository](https://github.com/railwayapp/railpack). Railpack `v0.46.2` names:
 
 | Image | Pulled for |
 | --- | --- |
-| `ghcr.io/railwayapp/railpack-builder:mise-2026.12.3` | the steps that install tools with mise |
-| `ghcr.io/railwayapp/railpack-runtime:mise-2026.12.3` | the base of the final image, unless the app's `railpack.json` sets `deploy.base` |
+| `ghcr.io/railwayapp/railpack-builder:mise-2026.12.12` | the steps that install tools with mise |
+| `ghcr.io/railwayapp/railpack-runtime:mise-2026.12.12` | the base of the final image, unless the app's `railpack.json` sets `deploy.base` |
 | `dunglas/frankenphp:php<version>-trixie` and `composer:latest` | PHP apps |
 
 An app's `railpack.json` can name further images. To list the images one app's plan names, run the pinned `railpack` CLI on its source, with the tag from your `builds.railpackImage.tag`:
@@ -66,7 +66,7 @@ docker run --rm -v "$PWD:/app:ro" -e HOME=/tmp --entrypoint /railpack \
   plan /app | jq -r '.. | .image? // empty' | sort -u
 ```
 
-To hold these images fixed, copy each one under the same path and tag into a registry you control, for example `registry-cache.internal:5000/railwayapp/railpack-builder:mise-2026.12.3`, and list that registry as a mirror of `ghcr.io` (and of `docker.io` for the PHP images, as above):
+To hold these images fixed, copy each one under the same path and tag into a registry you control, for example `registry-cache.internal:5000/railwayapp/railpack-builder:mise-2026.12.12`, and list that registry as a mirror of `ghcr.io` (and of `docker.io` for the PHP images, as above):
 
 ```yaml
 builds:
