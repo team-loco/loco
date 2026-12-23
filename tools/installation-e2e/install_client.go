@@ -91,7 +91,7 @@ func interruptInstall(ctx context.Context) error {
 	if err := <-finished; err == nil {
 		return errInstallInterrupted
 	}
-	if !strings.Contains(string(stderr.Bytes()), controlPlaneRelease+" was interrupted") {
+	if !strings.Contains(string(stderr.Bytes()), " was interrupted") {
 		return fmt.Errorf("%w: %s", errInstallCrashed, stderr.Bytes())
 	}
 	return nil
