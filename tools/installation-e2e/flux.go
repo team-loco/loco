@@ -65,6 +65,7 @@ func (f *fixture) installFlux(
 		"run",
 		"./locoadm",
 		"init",
+		"--flux",
 		"--single-cluster",
 		"--name",
 		repo.Cluster,

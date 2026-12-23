@@ -2,6 +2,7 @@ package gitops
 
 import (
 	"encoding/base64"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,8 +35,10 @@ func readSecret(t *testing.T, path string) map[string]string {
 
 const (
 	controlPlaneCluster = "control-plane"
+	workerCluster       = "worker"
 	testAdmin           = "admin@test.local"
 	testDomain          = "apps.test"
+	testRegistry        = "images.test"
 )
 
 // testOptions writes env as the API environment file and returns init options for a fresh output.
@@ -53,6 +56,7 @@ func testOptions(t *testing.T, env string) InitOptions {
 		Domain:     testDomain,
 		Region:     "test-east",
 		Admin:      testAdmin,
+		Flux:       true,
 		Bundle:     "oci://registry.test/platform@sha256:" + strings.Repeat("a", 64),
 		APIEnvFile: path,
 	}
@@ -78,7 +82,7 @@ func TestInitWritesFreshSecretsAndBothReconciliationLayers(t *testing.T) {
 	if err != nil || !strings.Contains(string(readme), "encrypt them before committing") {
 		t.Fatalf("missing encryption guidance: %v", err)
 	}
-	for _, role := range []string{"control-plane", "worker"} {
+	for _, role := range []string{controlPlaneCluster, workerCluster} {
 		data, readErr := os.ReadFile(
 			filepath.Join(
 				options.Output,
@@ -139,6 +143,7 @@ func TestInitSingleCluster(t *testing.T) {
 		Domain:        testDomain,
 		Region:        "local",
 		Admin:         testAdmin,
+		Flux:          true,
 		Bundle:        "oci://registry.test/platform@sha256:" + strings.Repeat("a", 64),
 		APIEnvFile:    env,
 		SingleCluster: true,
@@ -238,7 +243,7 @@ func TestInitPostgresWaitsForTheOperator(t *testing.T) {
 func TestInitRegistryPointsBothReleasesAtTheBundledRegistry(t *testing.T) {
 	t.Parallel()
 	options := testOptions(t, "AUTH_ISSUERS=[]\n")
-	options.Registry = "images.test"
+	options.Registry = testRegistry
 	if err := Init(options); err != nil {
 		t.Fatal(err)
 	}
@@ -281,5 +286,37 @@ func readValues(t *testing.T, path string, into any) {
 	}
 	if err = yaml.Unmarshal(data, into); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestInitWritesNoNullDocuments(t *testing.T) {
+	t.Parallel()
+	for _, flux := range []bool{false, true} {
+		for _, single := range []bool{false, true} {
+			options := testOptions(t, "AUTH_ISSUERS=[]\n")
+			options.SingleCluster, options.Name = single, controlPlaneCluster
+			options.Postgres, options.Registry = true, testRegistry
+			if !flux {
+				options.Flux, options.Bundle = false, ""
+			}
+			if err := Init(options); err != nil {
+				t.Fatal(err)
+			}
+			output := os.DirFS(options.Output)
+			if err := fs.WalkDir(output, ".", func(path string, entry fs.DirEntry, err error) error {
+				if err != nil || entry.IsDir() {
+					return err
+				}
+				data, err := fs.ReadFile(output, path)
+				for document := range strings.SplitSeq(string(data), "---\n") {
+					if strings.TrimSpace(document) == "null" {
+						t.Errorf("flux=%v single=%v: %s holds a null document", flux, single, path)
+					}
+				}
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }

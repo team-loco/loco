@@ -23,10 +23,10 @@ The API exchanges the sign-in code and sets Loco session cookies. The control-pl
 
 ## Scaffold the repository
 
-Supply a published bundle digest and an environment file containing operator-supplied API credentials:
+`locoadm init --flux` writes the operator repository. Supply a published bundle digest and an environment file containing operator-supplied API credentials:
 
 ```sh
-locoadm init --output ./fleet \
+locoadm init --flux --output ./fleet \
   --api https://api.example.com --web https://app.example.com \
   --domain apps.example.com --region us-ca-1 --admin admin@example.com \
   --bundle oci://ghcr.io/team-loco/loco/platform@sha256:BUNDLE_DIGEST \
@@ -37,13 +37,13 @@ To deploy from GitHub, run `locoadm github-app create` first and add the lines o
 
 `--domain` is the app domain services are named under. `--region` is the worker's region code. It also becomes the control plane's `platformTelemetry.region`, which [platform telemetry](../operations/platform-telemetry.md) requires; platform telemetry is on by default. For a control plane and worker on one cluster, add `--single-cluster --name local`. Bootstrap Flux against `clusters/local/`; the combined base selects `./all` and supplies both releases’ values. Each release runs its own collectors; see [platform telemetry](../operations/platform-telemetry.md#configure-it).
 
-`init` generates a static OpenBao seal key, the ClickHouse credentials and the system ingest token, and writes them and the API environment as plaintext Secret files with mode `0600` in the control-plane cluster's `config/` directory. `collector-namespaces.yaml` creates `loco-obs-control-plane` and `loco-obs-control-plane-cluster`, and `system-ingest-token.yaml` puts a copy of the token in each. Encrypt these files before committing, or deliver the named Secrets through External Secrets. Core has no SOPS dependency; the generated README documents operator-managed encryption and Flux decryption. Join tokens are applied directly to worker clusters. Review the generated values and supply storage, database, OIDC, registry and DNS credentials, and the [certificate solvers](#configure-certificate-solvers), before reconciliation. Chart defaults define shared settings; each cluster overrides them in `values/`.
+`init --flux` generates a static OpenBao seal key, the ClickHouse credentials and the system ingest token, and writes them and the API environment as plaintext Secret files with mode `0600` in the control-plane cluster's `config/` directory. `collector-namespaces.yaml` creates `loco-obs-control-plane` and `loco-obs-control-plane-cluster`, and `system-ingest-token.yaml` puts a copy of the token in each. Encrypt these files before committing, or deliver the named Secrets through External Secrets. Core has no SOPS dependency; the generated README documents operator-managed encryption and Flux decryption. Join tokens are applied directly to worker clusters. Review the generated values and supply storage, database, OIDC, registry and DNS credentials, and the [certificate solvers](#configure-certificate-solvers), before reconciliation. Chart defaults define shared settings; each cluster overrides them in `values/`.
 
 The repository has `releases/control-plane.yaml`, staging and production worker cohorts, and shared role defaults under `bases/`, and one directory under `clusters/` per cluster. Each cluster kustomization selects exactly one release cohort file, references a role base and provides a small values file with endpoints, domains, administrator and region settings. Staging can follow stable releases through a semver range. Production pins an exact bundle digest.
 
 ### Bundled PostgreSQL
 
-`--postgres` runs the API database on a CloudNativePG cluster in the control-plane namespace instead of an operator-supplied `DATABASE_URL`. It adds the Flux Kustomization `loco-postgres` to `bases/control-plane/loco.yaml`, which applies the bundle's `./postgres-operator` entry point: the CloudNativePG operator in `cnpg-system`. `loco-cluster-config` then waits for `loco-postgres-operator`, so the control-plane release starts after the operator's CRDs and webhooks exist. It also sets `postgres.enabled: true` in the control-plane base values. Leave `DATABASE_URL` out of the API environment file; the API reads it from the cluster's `loco-control-plane-postgres-app` Secret.
+`--postgres` runs the API database on a CloudNativePG cluster in the control-plane namespace instead of an operator-supplied `DATABASE_URL`. With `--flux`, it adds the Flux Kustomization `loco-postgres` to `bases/control-plane/loco.yaml`, which applies the bundle's `./postgres-operator` entry point: the CloudNativePG operator in `cnpg-system`. `loco-cluster-config` then waits for `loco-postgres-operator`, so the control-plane release starts after the operator's CRDs and webhooks exist. It also sets `postgres.enabled: true` in the control-plane values. Leave `DATABASE_URL` out of the API environment file; the API reads it from the cluster's `loco-control-plane-postgres-app` Secret.
 
 The cluster runs two instances on 10Gi volumes of the default StorageClass. Set `postgres.instances`, `postgres.storage` and `postgres.resources` in the control-plane values to change them. The bundled PostgreSQL has no backups yet; back it up yourself, for example with `pg_dump`. The [control-plane chart README](https://github.com/team-loco/loco/blob/main/charts/loco-control-plane/README.md#bundled-postgresql) describes extra databases for other services. Without `--postgres`, add the same Kustomization, dependency and value to an existing repository to switch to the bundled database; the new database starts empty.
 

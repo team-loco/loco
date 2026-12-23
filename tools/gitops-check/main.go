@@ -10,9 +10,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+)
+
+const (
+	controlPlaneChart = "loco-control-plane"
+	workerChart       = "loco-worker"
 )
 
 func main() {
@@ -20,7 +26,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	fmt.Println("GitOps examples pass Flux, chart values and Kubernetes schema validation")
+	fmt.Println("GitOps examples and locoadm init output pass Flux, chart values and Kubernetes schema validation")
 }
 
 func check(ctx context.Context, root string) error {
@@ -50,8 +56,8 @@ func check(ctx context.Context, root string) error {
 	}
 	example := filepath.Join(root, "examples", "gitops")
 	clusters := []struct{ name, chart string }{
-		{"control-plane", "loco-control-plane"},
-		{"worker-staging", "loco-worker"},
+		{"control-plane", controlPlaneChart},
+		{"worker-staging", workerChart},
 	}
 	synthetic := []byte(`apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -86,9 +92,9 @@ spec:
 		return listErr
 	}
 	for _, path := range cohorts {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
+		data, readErr := os.ReadFile(path)
+		if readErr != nil {
+			return readErr
 		}
 		resources.Write(data)
 		resources.WriteString("\n---\n")
@@ -101,11 +107,14 @@ spec:
 		return validationErr
 	}
 	for _, args := range chartCommands {
-		if err := checkStableRender(ctx, root, args); err != nil {
+		if err = checkStableRender(ctx, root, args); err != nil {
 			return err
 		}
 	}
-	return checkCombinedCharts(ctx, root, filepath.Join(scratch, "combined"))
+	if err = checkCombinedCharts(ctx, root, filepath.Join(scratch, "combined")); err != nil {
+		return err
+	}
+	return checkInstallations(ctx, root, scratch)
 }
 
 // checkStableRender fails when two renders of the same values differ, as they do when a template generates a value.
@@ -203,45 +212,65 @@ func strictSchema(value any) {
 }
 
 func checkSingleCluster(ctx context.Context, root, scratch, spec string, resources *bytes.Buffer) error {
-	env := filepath.Join(scratch, "api.env")
-	if err := os.WriteFile(env, []byte("DATABASE_URL=postgres://fixture\n"), 0600); err != nil {
-		return err
-	}
 	output := filepath.Join(scratch, "combined")
-	if _, err := command(
-		ctx,
-		root,
-		nil,
-		"go",
-		"-C",
-		"cmd",
-		"run",
-		"./locoadm",
-		"init",
-		"--single-cluster",
-		"--name",
-		"combined",
-		"--output",
-		output,
-		"--api",
-		"https://api.test",
-		"--web",
-		"https://console.test",
-		"--domain",
-		"apps.test",
-		"--region",
-		"us-ca-1",
-		"--admin",
-		"admin@test.local",
-		"--bundle",
-		"oci://registry.test/platform@sha256:"+strings.Repeat("a", 64),
-		"--api-env-file",
-		env,
-	); err != nil {
+	if err := initialize(ctx, root, scratch, output, "--single-cluster", "--name", "combined",
+		"--flux", "--bundle", "oci://registry.test/platform@sha256:"+strings.Repeat("a", 64)); err != nil {
 		return err
 	}
 	cluster := filepath.Join(output, "clusters", "combined")
 	return buildCluster(ctx, root, spec, output, cluster, resources)
+}
+
+// initialize runs locoadm init with flags added to the settings every installation needs.
+func initialize(ctx context.Context, root, scratch, output string, flags ...string) error {
+	env := filepath.Join(scratch, "api.env")
+	if err := os.WriteFile(env, []byte("DATABASE_URL=postgres://fixture\n"), 0600); err != nil {
+		return err
+	}
+	args := []string{
+		"-C", "cmd", "run", "./locoadm", "init",
+		"--output", output,
+		"--api", "https://api.test",
+		"--web", "https://console.test",
+		"--domain", "apps.test",
+		"--region", "us-ca-1",
+		"--admin", "admin@test.local",
+		"--api-env-file", env,
+	}
+	_, err := command(ctx, root, nil, "go", append(args, flags...)...)
+	return err
+}
+
+// checkInstallations renders both charts with the values locoadm init writes for every combination of its flags.
+func checkInstallations(ctx context.Context, root, scratch string) error {
+	combinations := [][]string{nil}
+	for _, flags := range [][]string{
+		{"--single-cluster", "--name", "installation"}, {"--postgres"}, {"--registry", "registry.test"},
+	} {
+		for _, combination := range combinations {
+			combinations = append(combinations, slices.Concat(combination, flags))
+		}
+	}
+	for i, flags := range combinations {
+		output := filepath.Join(scratch, fmt.Sprintf("installation-%d", i))
+		if err := initialize(ctx, root, scratch, output, flags...); err != nil {
+			return err
+		}
+		for _, chart := range []string{controlPlaneChart, workerChart} {
+			values, err := filepath.Glob(filepath.Join(output, "*", chart+".yaml"))
+			if err != nil {
+				return err
+			}
+			if len(values) != 1 {
+				return fmt.Errorf("locoadm init %v writes %d %s values files, want one", flags, len(values), chart)
+			}
+			args := append(chartArgs(root, chart, values[0]), "--set-json", solvers)
+			if _, err = command(ctx, root, nil, "helm", args...); err != nil {
+				return fmt.Errorf("locoadm init %v: %w", flags, err)
+			}
+		}
+	}
+	return nil
 }
 
 // buildCluster checks a cluster's release cohort and appends its rendered Flux kustomizations to resources.
@@ -273,14 +302,16 @@ func buildCluster(ctx context.Context, root, spec, repo, cluster string, resourc
 	return nil
 }
 
+// solvers is the certificate setting locoadm init leaves to the operator.
+const solvers = `certManager.issuer.solvers=[{"dns01":{"webhook":{"groupName":"acme.test","solverName":"check"}}}]`
+
 func checkCombinedCharts(ctx context.Context, root, output string) error {
 	issuers := 0
 	for _, role := range []string{"control-plane", "worker"} {
 		chart := "loco-" + role
 		args := chartArgs(root, chart, filepath.Join(output, "bases", role, "values", "values.yaml"),
 			filepath.Join(output, "clusters", "combined", "values", chart+".yaml"))
-		args = append(args, "--set-json",
-			`certManager.issuer.solvers=[{"dns01":{"webhook":{"groupName":"acme.test","solverName":"check"}}}]`)
+		args = append(args, "--set-json", solvers)
 		rendered, err := command(ctx, root, nil, "helm", args...)
 		if err != nil {
 			return err
@@ -294,18 +325,19 @@ func checkCombinedCharts(ctx context.Context, root, output string) error {
 	return nil
 }
 
-func chartArgs(root, chart, base, values string) []string {
+func chartArgs(root, chart string, values ...string) []string {
 	args := []string{
 		"template",
 		chart,
 		filepath.Join(root, "charts", chart),
 		"--namespace",
 		"loco-system",
-		"-f", base,
-		"-f", values,
+	}
+	for _, path := range values {
+		args = append(args, "-f", path)
 	}
 	components := []string{"api.image.tag", "ui.image.tag", "obsProxy.image.tag"}
-	if chart == "loco-worker" {
+	if chart == workerChart {
 		components = []string{"agent.image.tag", "controller.image.tag", "builds.builderImage.tag"}
 		args = append(args, "--set", "gateway-helm.enabled=false")
 	}

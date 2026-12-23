@@ -351,7 +351,7 @@ func (cfg config) initializeRepo(ctx context.Context, repo operatorrepo.Reposito
 	if err = cfg.render("dev/flux/values/api.env", env); err != nil {
 		return err
 	}
-	if _, err = cfg.locoadm(ctx, "init", "--single-cluster", "--name", repo.Cluster,
+	if _, err = cfg.locoadm(ctx, "init", "--flux", "--single-cluster", "--name", repo.Cluster,
 		"--output", repo.Path, "--api", cfg.apiURL(), "--web", cfg.WebURL,
 		"--domain", "apps."+cfg.Domain, "--region", localIdentity, "--admin", "dev@loco.test",
 		"--bundle", "oci://"+bundle, "--api-env-file", env); err != nil {

@@ -345,6 +345,9 @@ platform-release:
   pull_request:
     - "tests/pyproject.toml"
     - "tests/uv.lock"
+    # test:gitops renders the charts with the values locoadm init writes.
+    - "cmd/internal/gitops/**"
+    - "cmd/locoadm/initialize/**"
     - "examples/gitops/**"
     - "charts/**"
     - "controller/config/crd/bases/**"
