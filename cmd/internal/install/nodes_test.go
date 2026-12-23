@@ -83,9 +83,8 @@ func TestNodeCheckNamesTheNodeAndTheCause(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			cluster := connect(t)
 			addNode(t, cluster, testNode, "Talos", nil)
-			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-			defer cancel()
-			result := checkNodes(ctx, cluster)
+			cluster.nodeCheckTimeout = 5 * time.Second
+			result := checkNodes(t.Context(), cluster)
 			test.prepare(t, cluster, &testPods(t, cluster, 1)[0])
 
 			err := <-result
@@ -111,9 +110,8 @@ func TestEachNodeKindGetsItsOwnResult(t *testing.T) {
 			cluster := connect(t)
 			addNode(t, cluster, testNode, "Talos", nil)
 			addNode(t, cluster, otherNode, "Ubuntu", nil)
-			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-			defer cancel()
-			result := checkNodes(ctx, cluster)
+			cluster.nodeCheckTimeout = 5 * time.Second
+			result := checkNodes(t.Context(), cluster)
 			for _, pod := range testPods(t, cluster, 2) {
 				node := allowedNodes(&pod)[0]
 				bind(t, cluster, &pod, node)

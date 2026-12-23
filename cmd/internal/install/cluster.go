@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/kube"
@@ -35,13 +36,17 @@ type Cluster struct {
 	dynamic dynamic.Interface
 	// artifacts holds pulled artifacts by reference: the checks and the installation read the same ones.
 	artifacts map[string][]byte
+	// nodeCheckTimeout bounds how long CheckNodes waits for its Pods.
+	nodeCheckTimeout time.Duration
 }
 
 // Connect loads kubeContext from the kubeconfig.
 func Connect(kubeContext string) (*Cluster, error) {
 	// The helm command owns the fields it applies under this name. Under another one, helm rollback conflicts.
 	kube.ManagedFieldsManager = "helm"
-	cluster := &Cluster{context: kubeContext, artifacts: map[string][]byte{}}
+	cluster := &Cluster{
+		context: kubeContext, artifacts: map[string][]byte{}, nodeCheckTimeout: nodeCheckTimeout,
+	}
 	var err error
 	if cluster.config, err = cluster.flags("").ToRESTConfig(); err != nil {
 		return nil, fmt.Errorf("load Kubernetes context %s: %w", kubeContext, err)

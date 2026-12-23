@@ -71,15 +71,13 @@ func (c *Cluster) CheckNodes(ctx context.Context, directory Directory, report fu
 		}
 		names = append(names, pod.Name)
 	}
-	bounded, cancel := context.WithTimeout(ctx, nodeCheckTimeout)
-	defer cancel()
 	problems := make([]error, len(names))
 	var waiting sync.WaitGroup
 	for index, name := range names {
-		waiting.Go(func() { problems[index] = c.awaitSandbox(bounded, name) })
+		waiting.Go(func() { problems[index] = c.awaitSandbox(ctx, name) })
 	}
 	waiting.Wait()
-	if errors.Is(ctx.Err(), context.Canceled) {
+	if ctx.Err() != nil {
 		return fmt.Errorf("the check of the nodes was interrupted: %w", ctx.Err())
 	}
 	return errors.Join(problems...)
@@ -149,30 +147,37 @@ func nodeCheckPod(nodes []string, labels map[string]string) *corev1.Pod {
 // awaitSandbox waits until a test Pod's sandbox runs, and otherwise says why it does not.
 func (c *Cluster) awaitSandbox(ctx context.Context, name string) error {
 	pod, refusal := &corev1.Pod{}, ""
-	err := wait.PollUntilContextCancel(ctx, nodeCheckInterval, true, func(ctx context.Context) (bool, error) {
-		current, err := c.client.CoreV1().Pods(metav1.NamespaceDefault).Get(ctx, name, metav1.GetOptions{})
-		if err != nil {
-			return false, err
-		}
-		pod = current
-		if podCondition(pod, corev1.PodReadyToStartContainers).Status == corev1.ConditionTrue {
-			return true, nil
-		}
-		events, err := c.client.CoreV1().Events(metav1.NamespaceDefault).List(ctx, metav1.ListOptions{
-			FieldSelector: "reason=FailedCreatePodSandBox,involvedObject.name=" + name,
-		})
-		if err != nil {
-			return false, err
-		}
-		for _, event := range events.Items {
-			refusal = event.Message
-		}
-		return false, nil
-	})
+	// Requests use ctx, because one that starts at the poll's deadline fails without a Pod to report.
+	err := wait.PollUntilContextTimeout(
+		ctx,
+		nodeCheckInterval,
+		c.nodeCheckTimeout,
+		true,
+		func(context.Context) (bool, error) {
+			current, err := c.client.CoreV1().Pods(metav1.NamespaceDefault).Get(ctx, name, metav1.GetOptions{})
+			if err != nil {
+				return false, err
+			}
+			pod = current
+			if podCondition(pod, corev1.PodReadyToStartContainers).Status == corev1.ConditionTrue {
+				return true, nil
+			}
+			events, err := c.client.CoreV1().Events(metav1.NamespaceDefault).List(ctx, metav1.ListOptions{
+				FieldSelector: "reason=FailedCreatePodSandBox,involvedObject.name=" + name,
+			})
+			if err != nil {
+				return false, err
+			}
+			for _, event := range events.Items {
+				refusal = event.Message
+			}
+			return false, nil
+		},
+	)
 	if err == nil {
 		return nil
 	}
-	if ctx.Err() == nil {
+	if !wait.Interrupted(err) {
 		return fmt.Errorf("read the test Pod %s: %w", name, err)
 	}
 	if pod.Spec.NodeName == "" {
@@ -184,7 +189,7 @@ func (c *Cluster) awaitSandbox(ctx context.Context, name string) error {
 	}
 	if strings.Contains(refusal, "unshare") || strings.Contains(refusal, "user namespace") {
 		return fmt.Errorf(
-			"node %s cannot start a Pod in its own user namespace, as every app on Loco runs; %s: %s",
+			"node %s cannot start a Pod in its own user namespace, as every app on Loco runs; %s. The kubelet reported: %s",
 			pod.Spec.NodeName,
 			userNamespacesHelp,
 			refusal,
