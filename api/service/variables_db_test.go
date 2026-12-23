@@ -233,6 +233,33 @@ func TestADeploySavesItsPort(t *testing.T) {
 	}
 }
 
+func TestARollbackSavesTheSourcesPort(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	seedDeployment(t, f, sameRegionSpec)
+	first, err := deployService(t, f, imageService())
+	if err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	f.finishRollouts(t)
+	next := imageService()
+	next.Port = new(int32(9191))
+	if _, err = deployService(t, f, next); err != nil {
+		t.Fatalf("deploy another port: %v", err)
+	}
+	f.finishRollouts(t)
+	if _, err = deployRequest(t, f, &deploymentv1.CreateDeploymentRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Regions: []string{testRegion},
+		Trigger:            deploymentv1.DeploymentTrigger_DEPLOYMENT_TRIGGER_ROLLBACK,
+		SourceDeploymentId: first.GetDeploymentId(),
+	}); err != nil {
+		t.Fatalf("roll back: %v", err)
+	}
+	if got := f.savedService(t).GetRouting().GetPort(); got != imageService().GetPort() {
+		t.Fatalf("saved port = %d, want %d", got, imageService().GetPort())
+	}
+}
+
 func TestSavingVariablesKeepsTheSavedPort(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)

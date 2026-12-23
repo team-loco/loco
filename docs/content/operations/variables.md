@@ -6,7 +6,7 @@ A resource runs with **variables**: names and values such as `LOG_LEVEL=info` th
 
 ## Variables
 
-Variables are plain configuration. Loco stores them as written for the resource in each environment, beside its image, command and args, records them with each deployment, and shows them to anyone who can read the resource. A deploy, a redeploy or rollback of a chosen deployment, a push deploy and a `loco.yaml` apply store the variables they ask for. A region edit, a scale and a cancel leave them, so after a cancel the stored variables are those of the canceled deploy while the previous deployment runs. Set them in the `env` map of [loco.yaml](../deployment/loco-yaml.md#variables-and-secrets), in the **Variables** section of a resource's settings in the dashboard, or with `UpdateResource`'s `run`, which replaces the image, variables, command and args and checks `run_revision`. A resource a `loco.yaml` partial manages takes its variables only from the file. A save redeploys every region where the resource runs in the environment; where nothing runs, it only stores them and the next deploy runs them.
+Variables are plain configuration. Loco stores them as written for the resource in each environment, beside its image, command and args, records them with each deployment, and shows them to anyone who can read the resource. A deploy, a redeploy or rollback of a chosen deployment, a push deploy and a `loco.yaml` apply store the variables they ask for. A deploy with its own settings, a redeploy, a rollback and an apply store the port too. A region edit, a scale and a cancel leave them, so after a cancel the stored variables are those of the canceled deploy while the previous deployment runs. Set them in the `env` map of [loco.yaml](../deployment/loco-yaml.md#variables-and-secrets), in the **Variables** section of a resource's settings in the dashboard, or with `UpdateResource`'s `run`, which replaces the image, variables, command and args and checks `run_revision`. A resource a `loco.yaml` partial manages takes its variables only from the file. A save redeploys every region where the resource runs in the environment; where nothing runs, it only stores them and the next deploy runs them.
 
 ## Secrets
 
@@ -38,8 +38,8 @@ A variable can also refer to an output of another resource in the workspace as `
 | Output | Value |
 |---|---|
 | `PRIVATE_HOST` | the resource's slug, such as `api` |
-| `PORT` | its port; only a resource with a port provides it |
-| `PRIVATE_URL` | `http://<slug>:<port>`; only a resource with a port provides it |
+| `PORT` | the port saved for it in the environment; only a resource with a port provides it |
+| `PRIVATE_URL` | `http://<slug>:<port>` with its saved port; only a resource with a port provides it |
 | `PUBLIC_URL` | `https://` and its domain in the environment; only a resource with a domain provides it |
 
 A [bucket](buckets.md#connect-to-a-bucket) provides `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` in place of these. `S3_SECRET_ACCESS_KEY` reaches the container as a secret, like a `${{ secrets.NAME }}` reference.
