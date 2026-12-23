@@ -390,10 +390,11 @@ helm --kube-context "$context" upgrade --install loco-worker "$(chart loco-worke
   --values worker-images.json --wait=legacy --timeout 15m
 ```
 
-To upgrade, repeat the `curl`, CRD, `jq` and `helm` commands with the new version. Helm does not update the CRDs inside a chart, so apply the control-plane chart's before its upgrade:
+To upgrade, repeat the `curl`, CRD, `jq` and `helm` commands with the new version. Helm does not update the CRDs inside a chart, so apply the control-plane chart's before its upgrade. `--force-conflicts` takes over the fields Helm set when it installed them:
 
 ```sh
-helm show crds "$(chart loco-control-plane)" | kubectl --context "$context" apply --server-side -f -
+helm show crds "$(chart loco-control-plane)" \
+  | kubectl --context "$context" apply --server-side --force-conflicts -f -
 ```
 
 The control-plane chart names its OpenBao setup Job after Helm's revision number. A tool that renders every revision as 1, as Argo CD does, must delete the finished Job before it applies a changed one.
