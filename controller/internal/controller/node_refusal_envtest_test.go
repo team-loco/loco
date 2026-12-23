@@ -40,6 +40,13 @@ func refuseSandbox(r *PlacementReconciler, pod *corev1.Pod, at time.Time) {
 	r.placementForPodEvent(ctx, recorded)
 }
 
+func startPull(r *PlacementReconciler, pod *corev1.Pod, at time.Time) {
+	r.placementForPodEvent(ctx, &eventsv1.Event{
+		Namespace: pod.Namespace, Reason: pullReasonPulling, DeprecatedLastTimestamp: metav1.NewTime(at),
+		Regarding: corev1.ObjectReference{Kind: podKind, Name: pod.Name, UID: pod.UID},
+	})
+}
+
 func replicaNamed(app *locov1alpha1.Placement, name string) locov1alpha1.ReplicaStatus {
 	GinkgoHelper()
 	for _, replica := range app.Status.Rollout.Replicas {
@@ -88,6 +95,42 @@ var _ = Describe("Replica whose node cannot start it", func() {
 		Expect(app.Status.Rollout.Stopped).NotTo(BeNil())
 		Expect(app.Status.Rollout.Stopped.Reason).To(Equal(locov1alpha1.ProblemDeployTimeout))
 		Expect(app.Status.Rollout.Problem.Detail).To(Equal("not healthy within 10 min: " + detailNodeCannotStart))
+	})
+
+	It("reports the image pull of a replica whose sandbox started after a failure", func() {
+		app := deadlineApp("refused-recovered", 1)
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
+		Expect(k8sClient.Create(ctx, app)).To(Succeed())
+		reconcileStuckApp(r, app)
+		pod := createReplica(app, "refused-recovered-replica")
+		now := time.Now()
+		setSandbox(pod, corev1.ConditionFalse, now.Add(-time.Minute))
+		refuseSandbox(r, pod, now.Add(-30*time.Second))
+		startPull(r, pod, now)
+		reconcileStuckApp(r, app)
+		Expect(replicaNamed(app, pod.Name).State).To(Equal(locov1alpha1.ReplicaPulling))
+		Expect(replicaNamed(app, pod.Name).Detail).To(BeEmpty())
+	})
+
+	It("keeps a problem with its own cause when the deploy times out", func() {
+		app := deadlineApp("refused-problem", 2)
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
+		Expect(k8sClient.Create(ctx, app)).To(Succeed())
+		reconcileStuckApp(r, app)
+		refused := createReplica(app, "refused-problem-refused")
+		now := time.Now()
+		setSandbox(refused, corev1.ConditionFalse, now.Add(-time.Minute))
+		refuseSandbox(r, refused, now)
+		misconfigured := createReplica(app, "refused-problem-config")
+		setWaiting(misconfigured, reasonCreateContainerConfigError, kubeletConfigMessage)
+		reconcileStuckApp(r, app)
+		Expect(replicaNamed(app, refused.Name).Detail).To(Equal(detailNodeCannotStart))
+
+		passDeadline(app)
+		reconcileStuckApp(r, app)
+		Expect(app.Status.Rollout.Problem.Reason).To(Equal(locov1alpha1.ProblemDeployTimeout))
+		Expect(app.Status.Rollout.Problem.Detail).To(ContainSubstring(kubeletConfigMessage))
+		Expect(app.Status.Rollout.Problem.Detail).NotTo(ContainSubstring(detailNodeCannotStart))
 	})
 
 	It("explains a replica added to a running service until its sandbox starts", func() {
