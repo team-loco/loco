@@ -3,6 +3,7 @@ package controller
 import (
 	"cmp"
 	"context"
+	"slices"
 	"sort"
 	"time"
 
@@ -287,7 +288,13 @@ func observeDeadline(
 	if rollout.Stopped != nil || now.Before(rollout.Deadline.At.Time) {
 		return
 	}
-	rollout.Stopped = timedOutRevision(revision, timeoutSeconds, rollout.Problem, now)
+	problem := rollout.Problem
+	if problem == nil && slices.ContainsFunc(rollout.Replicas, func(replica locov1alpha1.ReplicaStatus) bool {
+		return replica.PlacementRevision == revision && replica.Detail == detailNodeCannotStart
+	}) {
+		problem = &locov1alpha1.Problem{Detail: detailNodeCannotStart}
+	}
+	rollout.Stopped = timedOutRevision(revision, timeoutSeconds, problem, now)
 	rollout.Available = false
 	rollout.Healthy = false
 	rollout.HealthyAt = nil

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -123,6 +124,7 @@ func BenchmarkCachedPodEventMemory(b *testing.B) {
 	for _, tt := range []struct{ name, reason, note string }{
 		{"ignored", "Started", "Started container web"},
 		{"readiness", reasonUnhealthy, kubeletReadinessFailed + " HTTP probe failed with statuscode: 503"},
+		{"sandbox", reasonSandboxFailed, "Failed to create pod sandbox: " + strings.Repeat("e", 2048)},
 	} {
 		b.Run(tt.name, func(b *testing.B) {
 			for range b.N {
@@ -139,7 +141,7 @@ func BenchmarkCachedPodEventMemory(b *testing.B) {
 						ResourceVersion: strconv.Itoa(1000000 + i),
 						UID:             types.UID(fmt.Sprintf("0d6c1f0e-8a3b-4f7c-9e2d-%012d", i)),
 						Reason:          tt.reason,
-						Note:            tt.note,
+						Note:            tt.note + strconv.Itoa(i),
 						EventTime:       metav1.NowMicro(),
 						Regarding:       corev1.ObjectReference{Kind: podKind, Name: pod, UID: types.UID(pod)},
 					})

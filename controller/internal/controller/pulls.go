@@ -15,6 +15,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
+	"github.com/team-loco/loco/internal/clip"
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
@@ -33,7 +34,14 @@ const (
 	kubeletReadinessFailed = "Readiness probe failed:"
 )
 
-// podEvent holds the newest image pull, liveness kill and readiness probe failure the kubelet reported for a pod.
+// reasonSandboxFailed is the event the kubelet records each time a pod's sandbox does not start.
+const reasonSandboxFailed = "FailedCreatePodSandBox"
+
+// maxSandboxNoteBytes bounds the text of a cached sandbox failure; the kubelet sends any length.
+const maxSandboxNoteBytes = 256
+
+// podEvent holds the newest image pull, liveness kill, readiness probe failure and sandbox failure the kubelet
+// reported for a pod.
 type podEvent struct {
 	uid               types.UID
 	pull              string
@@ -41,6 +49,7 @@ type podEvent struct {
 	livenessKill      metav1.Time
 	readinessFailure  string
 	readinessFailedAt metav1.Time
+	sandboxFailedAt   metav1.Time
 }
 
 type podEventKind int
@@ -50,6 +59,7 @@ const (
 	podEventPull
 	podEventLivenessKill
 	podEventReadinessFailure
+	podEventSandboxFailure
 )
 
 // kindOfPodEvent is what a kubelet event tells about a replica; a failed pull is left to the
@@ -64,6 +74,8 @@ func kindOfPodEvent(e *eventsv1.Event) podEventKind {
 		return podEventLivenessKill
 	case e.Reason == reasonUnhealthy && strings.HasPrefix(e.Note, kubeletReadinessFailed):
 		return podEventReadinessFailure
+	case e.Reason == reasonSandboxFailed:
+		return podEventSandboxFailure
 	default:
 		return podEventIgnored
 	}
@@ -81,6 +93,10 @@ func trimPodEvent(obj any) (any, error) {
 		return trimmed, nil
 	}
 	trimmed.CreationTimestamp, trimmed.Reason, trimmed.Note = e.CreationTimestamp, e.Reason, e.Note
+	if e.Reason == reasonSandboxFailed {
+		// The clone frees the rest of the text.
+		trimmed.Note = strings.Clone(clip.Bytes(e.Note, maxSandboxNoteBytes))
+	}
 	trimmed.Regarding = corev1.ObjectReference{Kind: e.Regarding.Kind, Name: e.Regarding.Name, UID: e.Regarding.UID}
 	trimmed.EventTime, trimmed.DeprecatedLastTimestamp = e.EventTime, e.DeprecatedLastTimestamp
 	if e.Series != nil {
@@ -138,6 +154,9 @@ func (r *PlacementReconciler) placementForPodEvent(ctx context.Context, obj clie
 		recorded.livenessKill = at
 	case kind == podEventReadinessFailure && at.After(recorded.readinessFailedAt.Time):
 		recorded.readinessFailure, recorded.readinessFailedAt = e.Note, at
+	case kind == podEventSandboxFailure && at.After(recorded.sandboxFailedAt.Time):
+		recorded.sandboxFailedAt = at
+		slog.WarnContext(ctx, "node could not start a replica", "pod", key, "node", pod.Spec.NodeName, "error", e.Note)
 	case kind == podEventPull && at.After(recorded.pulledAt.Time):
 		recorded.pull, recorded.pulledAt = e.Reason, at
 	default:
@@ -162,6 +181,20 @@ func (e podEvent) currentReadinessFailure(pod *corev1.Pod) string {
 		}
 	}
 	return e.readinessFailure
+}
+
+// sandboxFailing is whether the pod's sandbox failed to start and has not run since. A later pull proves that it
+// ran: Kubernetes 1.35 leaves PodReadyToStartContainers false until the pull ends.
+func (e podEvent) sandboxFailing(pod *corev1.Pod) bool {
+	if e.sandboxFailedAt.IsZero() || e.pulledAt.After(e.sandboxFailedAt.Time) {
+		return false
+	}
+	for _, condition := range pod.Status.Conditions {
+		if condition.Type == corev1.PodReadyToStartContainers {
+			return condition.Status != corev1.ConditionTrue && !e.sandboxFailedAt.Before(&condition.LastTransitionTime)
+		}
+	}
+	return true
 }
 
 func eventTime(e *eventsv1.Event) metav1.Time {

@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -204,6 +205,12 @@ func TestTrimPodEventKeepsOnlyWhatTheExplanationsRead(t *testing.T) {
 	want.Regarding = corev1.ObjectReference{Kind: podKind, Name: "replica"}
 	if got := trimmedPodEvent(t, full); !equality.Semantic.DeepEqual(got, want) {
 		t.Fatalf("trimmed = %+v, want %+v", got, want)
+	}
+
+	refused := full.DeepCopy()
+	refused.Reason, refused.Note = reasonSandboxFailed, strings.Repeat("e", 4096)
+	if got := trimmedPodEvent(t, refused); got.Note != strings.Repeat("e", maxSandboxNoteBytes) {
+		t.Fatalf("sandbox failure kept %d bytes of text, want %d", len(got.Note), maxSandboxNoteBytes)
 	}
 
 	created := full.DeepCopy()
