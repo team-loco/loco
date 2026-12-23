@@ -33,7 +33,28 @@ const (
 	releaseMode       = "release"
 )
 
-// referencedResource records a deployment of another service on referencedPort with the variables env.
+// saveSettings stores the port and variables another service has in the fixture's environment.
+func (f *deployFixture) saveSettings(t *testing.T, id uuid.UUID, port int32, env map[string]string) {
+	t.Helper()
+	spec, err := protojson.Marshal(&resourcev1.ServiceSpec{Routing: &resourcev1.RoutingConfig{Port: &port}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := protojson.Marshal(&resourcev1.RunSettings{Env: env})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.pool.Exec(t.Context(), `INSERT INTO resource_environments
+		(resource_id, environment_id, workspace_id, spec, spec_version, run)
+		SELECT id, $2, workspace_id, $3, 1, $4 FROM resources WHERE id = $1
+		ON CONFLICT (resource_id, environment_id) DO UPDATE SET spec = EXCLUDED.spec, run = EXCLUDED.run`,
+		id, f.envID, spec, run); err != nil {
+		t.Fatalf("save settings: %v", err)
+	}
+}
+
+// referencedResource records a deployment of another service on referencedPort with the variables
+// env, and stores both as its settings.
 func (f *deployFixture) referencedResource(t *testing.T, env map[string]string, resolved varref.Resolved) uuid.UUID {
 	t.Helper()
 	ctx := context.Background()
@@ -55,6 +76,7 @@ func (f *deployFixture) referencedResource(t *testing.T, env map[string]string, 
 	if err != nil {
 		t.Fatalf("deploy %s: %v", referencedService, err)
 	}
+	f.saveSettings(t, id, referencedPort, env)
 	insert := insertAppDomain
 	if _, err = f.pool.Exec(ctx, insert, id, f.envID, referencedDomain); err != nil {
 		t.Fatalf("domain of %s: %v", referencedService, err)
@@ -166,6 +188,54 @@ func TestCreateDeploymentResolvesReferencesToSecretsAndOtherResources(t *testing
 	}
 	if len(data) != 1 || string(data[databaseURL]) != "postgres://u:"+plaintextValue+"@"+dbHostValue {
 		t.Fatalf("env secret data = %v, want %s rendered with the password", data, databaseURL)
+	}
+}
+
+func TestAReferenceReadsTheVariablesAndPortSavedForAResourceThatNeverDeployed(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	api := f.otherResource(t, referencedService)
+	f.saveSettings(t, api, referencedPort, map[string]string{dbHostName: dbHostValue})
+
+	resp, err := f.deployVariables(t, api, map[string]string{
+		apiURLName: ref(referencedService, varref.PrivateURL),
+		dbHostName: ref(referencedService, dbHostName),
+	})
+	if err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	deployment, err := f.queries.GetDeploymentByID(t.Context(), uuid.MustParse(resp.GetDeploymentId()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{apiURLName: "http://" + referencedService + ":9090", dbHostName: dbHostValue}
+	if !maps.Equal(deployment.PlainEnv, want) {
+		t.Fatalf("deployment env = %v, want %v", deployment.PlainEnv, want)
+	}
+}
+
+func TestADeploySavesItsPortForReferences(t *testing.T) {
+	t.Parallel()
+	for name, port := range map[string]*int32{"another port": new(int32(9191)), "no port": nil} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newDeployFixture(t)
+			seedDeployment(t, f, sameRegionSpec)
+			service := imageService()
+			service.Port = port
+			if _, err := deployService(t, f, service); err != nil {
+				t.Fatalf("deploy: %v", err)
+			}
+			targets, err := listEnvironmentTargets(t.Context(), f.queries, f.workspaceID(t), f.envID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, target := range targets {
+				if target.id == f.resourceID && target.target.Port != service.GetPort() {
+					t.Fatalf("referenced port = %d, want %d", target.target.Port, service.GetPort())
+				}
+			}
+		})
 	}
 }
 

@@ -554,6 +554,9 @@ func (s *DeploymentServer) deployService(
 	if err != nil {
 		return uuid.Nil, err
 	}
+	if err = savePort(ctx, qtx, config, resourceSpec.GetService(), mergedServiceSpec); err != nil {
+		return uuid.Nil, err
+	}
 	if err = bumpEnvironmentRevision(ctx, qtx, d.env.ID); err != nil {
 		return uuid.Nil, err
 	}
@@ -562,6 +565,37 @@ func (s *DeploymentServer) deployService(
 		return uuid.Nil, err
 	}
 	return deploymentID, nil
+}
+
+// savePort stores the port a deployment runs with in the environment's configuration, beside the
+// run settings the deployment stores. A private service stores no routing.
+func savePort(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	config genDb.ResourceEnvironment,
+	spec *resourcev1.ServiceSpec,
+	deployed *deploymentv1.ServiceDeploymentSpec,
+) error {
+	stored := spec.GetRouting()
+	if stored.GetPort() == deployed.GetPort() {
+		return nil
+	}
+	spec.Routing = nil
+	if deployed.Port != nil {
+		spec.Routing = &resourcev1.RoutingConfig{
+			Port: deployed.Port, PathPrefix: stored.GetPathPrefix(), IdleTimeout: stored.GetIdleTimeout(),
+		}
+	}
+	data, err := protojson.Marshal(spec)
+	if err != nil {
+		return fmt.Errorf("marshal resource spec: %w", err)
+	}
+	if _, err = qtx.UpdateResourceEnvironmentSpec(ctx, genDb.UpdateResourceEnvironmentSpecParams{
+		ResourceID: config.ResourceID, EnvironmentID: config.EnvironmentID, Spec: data,
+	}); err != nil {
+		return fmt.Errorf("save the service's port: %w", err)
+	}
+	return nil
 }
 
 // removeHealthCheck clears only this environment's default. Existing deployments keep their snapshots.

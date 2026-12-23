@@ -813,14 +813,14 @@ message ResourceOutput {
   bool secret = 4;
 }
 
-// ResourceOutputs is what one resource provides in the environment, read from its latest
-// deployment there and its domain there.
+// ResourceOutputs is what one resource provides in the environment, read from the port, variables
+// and domain stored for it there.
 message ResourceOutputs {
   string resource_id = 1;
   // resource_slug is the name references use: ${{ <slug>.KEY }}.
   string resource_slug = 2;
   repeated ResourceOutput outputs = 3;
-  // used_by holds the slugs of the resources whose latest deployment refers to this resource.
+  // used_by holds the slugs of the resources whose stored variables refer to this resource.
   repeated string used_by = 4;
   // For a bucket, when its application keys in the environment were made: at creation or by the
   // last RotateBucketKeys.

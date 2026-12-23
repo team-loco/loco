@@ -28,7 +28,6 @@ type environmentTarget struct {
 	id           uuid.UUID
 	slug         string
 	target       varref.Target
-	secretEnv    map[string]string
 	resourceType genDb.ResourceType
 	// keysCreatedAt is when a bucket's keys were made.
 	keysCreatedAt *time.Time
@@ -36,7 +35,7 @@ type environmentTarget struct {
 	previousKeysExpireAt *time.Time
 }
 
-// listEnvironmentTargets reads every resource of the workspace with its latest deployment in the
+// listEnvironmentTargets reads every resource of the workspace with what it stores for the
 // environment.
 func listEnvironmentTargets(
 	ctx context.Context,
@@ -66,13 +65,17 @@ func environmentTargets(rows []genDb.ListEnvironmentTargetsRow) ([]environmentTa
 		if row.Domain != nil {
 			target.PublicHost = *row.Domain
 		}
-		if row.DeploymentSpec != nil {
-			spec, specErr := converter.DeserializeDeploymentSpec(row.DeploymentSpec, row.Type)
+		if row.Spec != nil {
+			spec, specErr := converter.DeserializeResourceSpec(row.Spec, row.Type)
 			if specErr != nil {
-				return nil, fmt.Errorf("decode the latest deployment of %s: %w", row.Slug, specErr)
+				return nil, fmt.Errorf("decode the configuration of %s: %w", row.Slug, specErr)
 			}
-			target.Port = spec.GetService().GetPort()
-			target.Env = deploymentEnv(spec)
+			run, runErr := decodeRun(row.Run)
+			if runErr != nil {
+				return nil, fmt.Errorf("%s: %w", row.Slug, runErr)
+			}
+			target.Port = spec.GetService().GetRouting().GetPort()
+			target.Env = run.GetEnv()
 			if row.BucketName != nil {
 				target.Bucket = &varref.Bucket{
 					Endpoint:      s3Endpoint(spec.GetBucket().GetRegion(), *row.AppDomain),
@@ -84,9 +87,8 @@ func environmentTargets(rows []genDb.ListEnvironmentTargetsRow) ([]environmentTa
 			}
 		}
 		targets = append(targets, environmentTarget{
-			id: row.ID, slug: row.Slug, target: target, secretEnv: row.SecretEnv,
-			resourceType: row.Type, keysCreatedAt: row.BucketKeysCreatedAt,
-			previousKeysExpireAt: row.BucketPreviousKeysExpireAt,
+			id: row.ID, slug: row.Slug, target: target, resourceType: row.Type,
+			keysCreatedAt: row.BucketKeysCreatedAt, previousKeysExpireAt: row.BucketPreviousKeysExpireAt,
 		})
 	}
 	return targets, nil
@@ -177,12 +179,4 @@ func withPlainEnv(spec *deploymentv1.DeploymentSpec, env map[string]string) *dep
 		job.Env = env
 	}
 	return clone
-}
-
-// deploymentEnv is the variables a deployment of any resource type runs with, as written.
-func deploymentEnv(spec *deploymentv1.DeploymentSpec) map[string]string {
-	if job := spec.GetJob(); job != nil {
-		return job.GetEnv()
-	}
-	return spec.GetService().GetEnv()
 }

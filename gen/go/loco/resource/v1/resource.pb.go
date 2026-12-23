@@ -3762,15 +3762,15 @@ func (x *ResourceOutput) GetSecret() bool {
 	return false
 }
 
-// ResourceOutputs is what one resource provides in the environment, read from its latest
-// deployment there and its domain there.
+// ResourceOutputs is what one resource provides in the environment, read from the port, variables
+// and domain stored for it there.
 type ResourceOutputs struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	ResourceId string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
 	// resource_slug is the name references use: ${{ <slug>.KEY }}.
 	ResourceSlug string            `protobuf:"bytes,2,opt,name=resource_slug,json=resourceSlug,proto3" json:"resource_slug,omitempty"`
 	Outputs      []*ResourceOutput `protobuf:"bytes,3,rep,name=outputs,proto3" json:"outputs,omitempty"`
-	// used_by holds the slugs of the resources whose latest deployment refers to this resource.
+	// used_by holds the slugs of the resources whose stored variables refer to this resource.
 	UsedBy []string `protobuf:"bytes,4,rep,name=used_by,json=usedBy,proto3" json:"used_by,omitempty"`
 	// For a bucket, when its application keys in the environment were made: at creation or by the
 	// last RotateBucketKeys.
