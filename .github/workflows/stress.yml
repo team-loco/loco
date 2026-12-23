@@ -47,6 +47,8 @@ jobs:
         with:
           go-cache: stress
 
+      - run: mise run helm:deps
+
       - name: Stress the packages this pull request changes
         if: github.event_name == 'pull_request'
         env:

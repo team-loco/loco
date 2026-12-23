@@ -13,6 +13,7 @@ import (
 	"buf.build/go/protovalidate"
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
+	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/converter"
@@ -470,7 +471,7 @@ func TestRunSettingsSaveAloneWithoutRegionsOrJob(t *testing.T) {
 }
 
 // holdRunSave saves run settings in a transaction that holds the environment's lock, as a save
-// does, and returns its commit.
+// does. The function it returns waits until another transaction waits for that lock, then commits.
 func holdRunSave(t *testing.T, f *deployFixture, run *resourcev1.RunSettings) func() {
 	t.Helper()
 	tx, err := f.pool.Begin(t.Context())
@@ -485,6 +486,7 @@ func holdRunSave(t *testing.T, f *deployFixture, run *resourcev1.RunSettings) fu
 		t.Fatal(err)
 	}
 	return func() {
+		dbtest.WaitForLockWaiters(t, f.pool, 1)
 		if commitErr := tx.Commit(context.Background()); commitErr != nil {
 			t.Error(commitErr)
 		}
@@ -508,7 +510,6 @@ func TestDeployWithoutASpecRacingASaveIsRefused(t *testing.T) {
 		})
 		done <- err
 	}()
-	time.Sleep(200 * time.Millisecond)
 	commit()
 	if err := <-done; !errors.Is(err, errRunRevisionMoved) {
 		t.Fatalf("deploy that read the settings before a save committed: %v, want %v", err, errRunRevisionMoved)
@@ -528,7 +529,6 @@ func TestPushDeployRacingASaveRunsTheSavedVariables(t *testing.T) {
 	commit := holdRunSave(t, f.deployFixture, saved)
 	done := make(chan error, 1)
 	go func() { done <- f.run(t, jobs[0]) }()
-	time.Sleep(200 * time.Millisecond)
 	commit()
 	if err := <-done; err != nil {
 		t.Fatalf("push: %v", err)
