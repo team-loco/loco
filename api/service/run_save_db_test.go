@@ -13,6 +13,7 @@ import (
 	"buf.build/go/protovalidate"
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
+	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/converter"
@@ -484,15 +485,8 @@ func holdRunSave(t *testing.T, f *deployFixture, run *resourcev1.RunSettings) fu
 	if err = recordRunSettings(t.Context(), qtx, f.resourceID, f.envID, run); err != nil {
 		t.Fatal(err)
 	}
-	holder := tx.Conn().PgConn().PID()
 	return func() {
-		for blocked := false; !blocked; time.Sleep(10 * time.Millisecond) {
-			if blockedErr := f.pool.QueryRow(t.Context(),
-				"SELECT EXISTS (SELECT FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid)))", holder,
-			).Scan(&blocked); blockedErr != nil {
-				t.Fatal(blockedErr)
-			}
-		}
+		dbtest.WaitForLockWaiters(t, f.pool, 1)
 		if commitErr := tx.Commit(context.Background()); commitErr != nil {
 			t.Error(commitErr)
 		}
