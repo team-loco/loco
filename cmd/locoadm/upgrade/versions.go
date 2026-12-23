@@ -56,11 +56,11 @@ func checkVersions(
 	if installed.Versions[install.Worker] == rules.Target && address == recorded {
 		return nil
 	}
-	api, err := controlPlaneVersion(ctx, address)
+	config, err := rpc.ForHost(address, "").Config.GetConfig(ctx, &configv1.GetConfigRequest{})
 	if err != nil {
-		return fmt.Errorf("check the control plane's version: %w", err)
+		return fmt.Errorf("read the version of the control plane at %s: %w", address, err)
 	}
-	return rules.CheckControlPlane(api, installed.Versions[install.Worker])
+	return rules.CheckControlPlane(config.GetApiVersion(), installed.Versions[install.Worker])
 }
 
 // registeredWorkers lists the workers of the control plane that runs with values.
@@ -111,12 +111,4 @@ func session(ctx context.Context, hostname, web string) (*rpc.Clients, error) {
 	}
 	return nil, fmt.Errorf("no session for %s; run\nlocoadm login --api %s --web %s\nand then this command again",
 		hostname, api, cmp.Or(web, "DASHBOARD_URL"))
-}
-
-func controlPlaneVersion(ctx context.Context, address string) (string, error) {
-	config, err := rpc.ForHost(address, "").Config.GetConfig(ctx, &configv1.GetConfigRequest{})
-	if err != nil {
-		return "", fmt.Errorf("read the version of %s: %w", address, err)
-	}
-	return config.GetApiVersion(), nil
 }

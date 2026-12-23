@@ -2,6 +2,7 @@ package install
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -57,18 +58,14 @@ func (c *Cluster) stampChecksums(ctx context.Context, namespace, manifest string
 			return "", false, fmt.Errorf("read %s %s: %w", node.GetKind(), node.GetName(), readErr)
 		}
 		var workload struct {
-			Metadata metav1.ObjectMeta `json:"metadata"`
-			Spec     struct {
+			Spec struct {
 				Template corev1.PodTemplateSpec `json:"template"`
 			} `json:"spec"`
 		}
 		if err = json.Unmarshal(data, &workload); err != nil {
 			return "", false, fmt.Errorf("read %s %s: %w", node.GetKind(), node.GetName(), err)
 		}
-		space := workload.Metadata.Namespace
-		if space == "" {
-			space = namespace
-		}
+		space := cmp.Or(node.GetNamespace(), namespace)
 		if sets[space] == nil {
 			if sets[space], err = c.operatorSecrets(ctx, space); err != nil {
 				return "", false, err

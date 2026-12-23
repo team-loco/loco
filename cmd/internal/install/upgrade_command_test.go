@@ -3,8 +3,10 @@ package install_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -36,15 +38,16 @@ func upgradeCommand(t *testing.T, release install.Release, args ...string) (stri
 	return out.String(), err
 }
 
-// writeDirectory writes an installation directory with one Secret per entry of secrets.
+// writeDirectory writes an installation directory with one Secret per entry of secrets, such as "key: value".
 func writeDirectory(t *testing.T, values string, secrets map[string]string) string {
 	t.Helper()
 	path := t.TempDir()
 	require.NoError(t, os.Mkdir(filepath.Join(path, "secrets"), 0700))
 	require.NoError(t, os.WriteFile(filepath.Join(path, "loco-control-plane.yaml"), []byte(values), 0600))
-	for name, value := range secrets {
-		require.NoError(t, os.WriteFile(filepath.Join(path, "secrets", name+".yaml"),
-			[]byte(install.SecretManifest(name, value)), 0600))
+	for name, data := range secrets {
+		require.NoError(t, os.WriteFile(filepath.Join(path, "secrets", name+".yaml"), fmt.Appendf(nil,
+			"{apiVersion: v1, kind: Secret, metadata: {name: %s, namespace: loco-system}, stringData: {%s}}",
+			name, data), 0600))
 	}
 	return path
 }
@@ -220,9 +223,10 @@ func TestFailedUpgradeNamesOnlyTheChartsItChanged(t *testing.T) {
 	require.Equal(t, "Upgrading loco-control-plane\n", out)
 }
 
-func TestUpgradeReusesThePrerequisitesSettings(t *testing.T) {
+func TestUpgradeReusesTheInstalledSettings(t *testing.T) {
 	first, next := install.Publish(t, "1.0.0"), install.Publish(t, "1.0.1")
-	path := writeDirectory(t, "{}", nil)
+	next.Commit = strings.Repeat("c", 40)
+	path := writeDirectory(t, "api: {replicaCount: 3}", nil)
 	// The cert-manager chart refuses settings it does not know.
 	require.NoError(t, os.WriteFile(filepath.Join(path, "cert-manager.yaml"), []byte("replicaCount: 2"), 0600))
 	fixture := install.NewInstalled(t, path, first, "")
@@ -230,6 +234,8 @@ func TestUpgradeReusesThePrerequisitesSettings(t *testing.T) {
 	out, err := upgradeCommand(t, next)
 	require.NoError(t, err)
 	require.Contains(t, out, "Loco 1.0.1 is installed")
+	require.Contains(t, fixture.Values(t), "sha-"+next.Commit)
+	require.Contains(t, fixture.Values(t), "replicas=3")
 	version, values := fixture.CertManager(t)
 	require.Equal(t, "1.0.1", version)
 	require.Equal(t, map[string]any{"replicaCount": 2.0}, values)

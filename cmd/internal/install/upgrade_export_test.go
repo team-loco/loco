@@ -47,13 +47,6 @@ spec:
 	return publish(t, version, templates)
 }
 
-// SecretManifest returns a Secret in loco-system with data, such as "key: value, other: value".
-func SecretManifest(name, data string) string {
-	return fmt.Sprintf(
-		"{apiVersion: v1, kind: Secret, metadata: {name: %s, namespace: loco-system}, stringData: {%s}}",
-		name, data)
-}
-
 // PublishBroken publishes a release whose control-plane chart the API server refuses.
 func PublishBroken(t *testing.T, version string) Release {
 	t.Helper()

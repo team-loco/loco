@@ -164,7 +164,7 @@ func TestWorkerUpgradeAsksItsControlPlaneWithoutASession(t *testing.T) {
 
 	api.down = true
 	require.ErrorContains(t, check(t, nextMinor, worker(address)),
-		"check the control plane's version")
+		"read the version of the control plane at "+address)
 }
 
 func TestFailedUpgradeSaysWhatStaysUpgraded(t *testing.T) {

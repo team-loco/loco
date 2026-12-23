@@ -64,32 +64,6 @@ spec: {releaseName: loco-control-plane}
 	require.ErrorContains(t, err, "flux HelmRelease foreign/platform manages Loco")
 }
 
-func TestUpgradeReusesTheOperatorsSettingsWithTheNewReleasesPins(t *testing.T) {
-	cluster := connect(t)
-	first := publish(t, firstVersion, nil)
-	directory := controlPlane()
-	directory.Values[ControlPlane][apiKey] = map[string]any{replicaCount: 3}
-	directory.Values[platformrelease.CertManager] = map[string]any{replicaCount: 2}
-	install(t, cluster, directory, first)
-
-	installed, err := cluster.Installation(t.Context())
-	require.NoError(t, err)
-	require.Equal(t, map[string]string{ControlPlane: firstVersion}, installed.Versions)
-	require.InDelta(t, 2, installed.Values[platformrelease.CertManager][replicaCount], 0)
-	next := publish(t, nextVersion, nil)
-	next.Commit = strings.Repeat("c", 40)
-	reused := Directory{Values: installed.Values}
-	require.NoError(t, cluster.Check(t.Context(), reused, next))
-	require.NoError(t, cluster.Apply(t.Context(), controlPlaneStep(t), reused.Values[ControlPlane], next, func() {}))
-
-	require.Contains(t, rendered(t, cluster), "sha-"+next.Commit)
-	require.NotContains(t, rendered(t, cluster), first.Commit)
-	require.Contains(t, rendered(t, cluster), "replicas=3")
-	installed, err = cluster.Installation(t.Context())
-	require.NoError(t, err)
-	require.Equal(t, map[string]string{ControlPlane: nextVersion}, installed.Versions)
-}
-
 // chartValues returns the control-plane values locoadm init writes, with the settings it leaves unset.
 func chartValues(t *testing.T) map[string]any {
 	t.Helper()
