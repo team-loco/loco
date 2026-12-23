@@ -2,6 +2,8 @@ package skew
 
 import "testing"
 
+const local = "0.0.0-local.gaaaaaaaaaaaa"
+
 func TestBetween(t *testing.T) {
 	t.Parallel()
 	const (
@@ -9,7 +11,6 @@ func TestBetween(t *testing.T) {
 		commit    = "sha-40b035286d141b97dcce0b6b323a506cd420ed8d"
 		next      = "1.3.0"
 		candidate = "1.3.0-rc.1"
-		local     = "0.0.0-local.gaaaaaaaaaaaa"
 	)
 	for _, tc := range []struct {
 		api, agent string
@@ -47,5 +48,37 @@ func TestBetween(t *testing.T) {
 		if got := Between(tc.api, tc.agent); got != tc.want {
 			t.Errorf("Between(%q, %q) = %s, want %s", tc.api, tc.agent, got, tc.want)
 		}
+	}
+}
+
+func TestSameMinor(t *testing.T) {
+	t.Parallel()
+	const base = "1.2.3"
+	for _, tc := range []struct {
+		a, b string
+		want bool
+	}{
+		{base, "v1.2.9", true},
+		{base, "1.2.0-rc.1", true},
+		{base, "1.3.3", false},
+		{base, "2.2.3", false},
+		{local, local, false},
+	} {
+		if got := SameMinor(tc.a, tc.b); got != tc.want {
+			t.Errorf("SameMinor(%q, %q) = %t, want %t", tc.a, tc.b, got, tc.want)
+		}
+	}
+}
+
+func TestNewMajorAndNextMinor(t *testing.T) {
+	t.Parallel()
+	const base = "1.2.3"
+	for to, want := range map[string]bool{"1.9.0": false, "2.0.0": true, local: false} {
+		if got := NewMajor(base, to); got != want {
+			t.Errorf("NewMajor(%q, %q) = %t, want %t", base, to, got, want)
+		}
+	}
+	if got := NextMinor("v1.9.3"); got != "1.10" {
+		t.Errorf("NextMinor(v1.9.3) = %s, want 1.10", got)
 	}
 }

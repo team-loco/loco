@@ -106,28 +106,35 @@ func older(version, installed string) bool {
 
 // finished reports whether any revision of a release was deployed.
 func (c *Cluster) finished(step Step) (bool, error) {
+	revisions, err := c.finishedRevisions(step)
+	return len(revisions) > 0, err
+}
+
+// finishedRevisions returns the recorded revisions of a release that were deployed.
+func (c *Cluster) finishedRevisions(step Step) ([]*helmrelease.Release, error) {
 	configuration, err := c.helm(step.Namespace)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	revisions, err := configuration.Releases.History(step.Release)
 	if errors.Is(err, driver.ErrReleaseNotFound) {
-		return false, nil
+		return nil, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("read the history of Helm release %s: %w", step.Release, err)
+		return nil, fmt.Errorf("read the history of Helm release %s: %w", step.Release, err)
 	}
+	var finished []*helmrelease.Release
 	for _, revision := range revisions {
 		record, ok := revision.(*helmrelease.Release)
 		if !ok {
-			return false, fmt.Errorf("read Helm release %s: unexpected record %T", step.Release, revision)
+			return nil, fmt.Errorf("read Helm release %s: unexpected record %T", step.Release, revision)
 		}
 		if status := record.Info.Status; status == helmcommon.StatusDeployed ||
 			status == helmcommon.StatusSuperseded {
-			return true, nil
+			finished = append(finished, record)
 		}
 	}
-	return false, nil
+	return finished, nil
 }
 
 // Check runs every check an installation and an upgrade share, and changes nothing.

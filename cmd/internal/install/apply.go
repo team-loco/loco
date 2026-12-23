@@ -31,9 +31,11 @@ const (
 )
 
 // Apply installs or upgrades one chart with the operator's values and waits for it. It skips a chart already
-// deployed with these values, and a prerequisite the cluster runs without locoadm. A failed upgrade of a
-// working release is rolled back.
-func (c *Cluster) Apply(ctx context.Context, step Step, values map[string]any, release Release) error {
+// deployed with these values and Secrets, and a prerequisite the cluster runs without locoadm. A failed upgrade of a
+// working release is rolled back. It calls begin before it changes the chart, and not when it skips one.
+func (c *Cluster) Apply(
+	ctx context.Context, step Step, values map[string]any, release Release, begin func(),
+) error {
 	configuration, err := c.helm(step.Namespace)
 	if err != nil {
 		return err
@@ -64,11 +66,12 @@ func (c *Cluster) Apply(ctx context.Context, step Step, values map[string]any, r
 	fixed := step.Values(release)
 	values = fixValues(content, values, fixed)
 	if found {
-		same, sameErr := deployed(record, values, fixed, release)
+		same, sameErr := c.deployed(ctx, record, values, fixed, release)
 		if sameErr != nil || same {
 			return sameErr
 		}
 	}
+	begin()
 	if step.AppliesCRDs {
 		for _, crd := range content.CRDObjects() {
 			crds, decodeErr := decodeObjects(crd.File.Data)
@@ -83,11 +86,12 @@ func (c *Cluster) Apply(ctx context.Context, step Step, values map[string]any, r
 	bounded, cancel := context.WithTimeout(ctx, chartTimeout)
 	defer cancel()
 	labels := map[string]string{versionLabel: release.Version}
+	renderer := checksums{bounded, c, step.Namespace}
 	var upgraded *helmrelease.Release
 	if found {
-		upgraded, err = upgradeChart(bounded, configuration, step, content, values, labels)
+		upgraded, err = upgradeChart(bounded, configuration, step, content, values, labels, renderer)
 	} else {
-		err = installChart(bounded, configuration, step, content, values, labels)
+		err = installChart(bounded, configuration, step, content, values, labels, renderer)
 	}
 	if err == nil {
 		return nil
@@ -109,12 +113,14 @@ func installChart(
 	content *chart.Chart,
 	values map[string]any,
 	labels map[string]string,
+	renderer checksums,
 ) error {
 	install := action.NewInstall(configuration)
 	install.ReleaseName, install.Namespace = step.Release, step.Namespace
 	install.SkipCRDs = true
 	install.WaitStrategy, install.WaitForJobs, install.Timeout = kube.LegacyStrategy, true, chartTimeout
 	install.Labels = labels
+	install.PostRenderer, install.PostRenderStrategy = renderer, action.PostRenderStrategyNoHooks
 	_, err := install.RunWithContext(ctx, content, values)
 	return err
 }
@@ -127,12 +133,14 @@ func upgradeChart(
 	content *chart.Chart,
 	values map[string]any,
 	labels map[string]string,
+	renderer checksums,
 ) (*helmrelease.Release, error) {
 	upgrade := action.NewUpgrade(configuration)
 	upgrade.Namespace, upgrade.ResetValues, upgrade.MaxHistory = step.Namespace, true, maxRevisions
 	upgrade.SkipCRDs = true
 	upgrade.WaitStrategy, upgrade.WaitForJobs, upgrade.Timeout = kube.LegacyStrategy, true, chartTimeout
 	upgrade.Labels = labels
+	upgrade.PostRenderer, upgrade.PostRenderStrategy = renderer, action.PostRenderStrategyNoHooks
 	result, err := upgrade.RunWithContext(ctx, step.Release, content, values)
 	revision, ok := result.(*helmrelease.Release)
 	if !ok {
@@ -202,15 +210,26 @@ func without(values, fixed map[string]any) map[string]any {
 	return kept
 }
 
-// deployed reports whether a revision finished with this version, these values and these fixed settings.
-func deployed(record *helmrelease.Release, values, fixed map[string]any, release Release) (bool, error) {
+// deployed reports whether a revision finished with this version, these values, these fixed settings and the
+// Secrets on the cluster.
+func (c *Cluster) deployed(
+	ctx context.Context,
+	record *helmrelease.Release,
+	values, fixed map[string]any,
+	release Release,
+) (bool, error) {
 	if record.Info.Status != helmcommon.StatusDeployed || record.Labels[versionLabel] != release.Version {
 		return false, nil
 	}
 	if same, err := sameJSON(record.Config, values); err != nil || !same {
 		return false, err
 	}
-	return sameJSON(record.Chart.Values, loader.MergeMaps(record.Chart.Values, fixed))
+	same, err := sameJSON(record.Chart.Values, loader.MergeMaps(record.Chart.Values, fixed))
+	if err != nil || !same {
+		return false, err
+	}
+	_, changed, err := c.stampChecksums(ctx, record.Namespace, record.Manifest)
+	return !changed, err
 }
 
 func sameJSON(a, b map[string]any) (bool, error) {

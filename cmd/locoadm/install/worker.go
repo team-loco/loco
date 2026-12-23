@@ -14,7 +14,6 @@ import (
 
 	"github.com/team-loco/loco/cmd/internal/auth"
 	"github.com/team-loco/loco/cmd/internal/enroll"
-	"github.com/team-loco/loco/cmd/internal/host"
 	"github.com/team-loco/loco/cmd/internal/install"
 	"github.com/team-loco/loco/cmd/internal/keychain"
 	"github.com/team-loco/loco/cmd/internal/login"
@@ -34,7 +33,7 @@ func checkWorker(cmd *cobra.Command, cluster *install.Cluster, directory install
 	if _, installsWorker := directory.Values[install.Worker]; !installsWorker {
 		return nil
 	}
-	api, err := apiURL(directory)
+	api, err := install.ControlPlaneURL(directory.Values[install.Worker])
 	if err != nil {
 		return err
 	}
@@ -121,7 +120,7 @@ func tokenSecret(directory install.Directory) enroll.SecretKey {
 // signIn returns clients for the stored session, or signs in as locoadm login does when the API accepts none.
 func signIn(cmd *cobra.Command, directory install.Directory) (*rpc.Clients, error) {
 	ctx := cmd.Context()
-	api, err := apiURL(directory)
+	api, err := install.ControlPlaneURL(directory.Values[install.Worker])
 	if err != nil {
 		return nil, err
 	}
@@ -164,14 +163,6 @@ func signIn(cmd *cobra.Command, directory install.Directory) (*rpc.Clients, erro
 		return nil, err
 	}
 	return rpc.ForHost(api, token.Token), nil
-}
-
-func apiURL(directory install.Directory) (string, error) {
-	api := text(directory.Values[install.Worker], "env", "CONTROL_PLANE_URL")
-	if _, err := host.ParseURL("env.CONTROL_PLANE_URL in loco-worker.yaml", api); err != nil {
-		return "", err
-	}
-	return strings.TrimRight(api, "/"), nil
 }
 
 func target(directory install.Directory, name string) enroll.Target {

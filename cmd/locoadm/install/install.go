@@ -62,7 +62,7 @@ func run(
 		return err
 	}
 	if len(changed) > 0 {
-		if _, err = fmt.Fprintln(cmd.OutOrStdout(), "Updating Secrets", strings.Join(changed, ", ")); err != nil {
+		if _, err = fmt.Fprintln(cmd.OutOrStdout(), "Updating Secrets:", strings.Join(changed, ", ")); err != nil {
 			return err
 		}
 	}
@@ -84,10 +84,9 @@ func run(
 				return err
 			}
 		}
-		if _, err = fmt.Fprintln(cmd.OutOrStdout(), "Installing", step.Release); err != nil {
-			return err
-		}
-		if err = cluster.Apply(ctx, step, directory.Values[step.Release], release); err != nil {
+		if err = cluster.Apply(ctx, step, directory.Values[step.Release], release, func() {
+			fmt.Fprintln(cmd.OutOrStdout(), "Installing", step.Release)
+		}); err != nil {
 			return err
 		}
 	}
