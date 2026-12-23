@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"io"
 	"log/slog"
+	"regexp"
 	"strings"
 
 	"charm.land/fang/v2"
@@ -43,8 +44,15 @@ func HandleError(w io.Writer, styles fang.Styles, err error) {
 		slog.Debug("command ended without a message", "code", exitErr.Code)
 		return
 	}
-	fang.DefaultErrorHandler(w, styles, displayError(err))
+	err = displayError(err)
+	if !plainFirstWord.MatchString(err.Error()) {
+		styles.ErrorText = styles.ErrorText.UnsetTransform()
+	}
+	fang.DefaultErrorHandler(w, styles, err)
 }
+
+// plainFirstWord matches an error whose first word fang can title-case: not a path, file name or identifier.
+var plainFirstWord = regexp.MustCompile(`^[a-z']+[:,]?(\s|$)`)
 
 func displayError(err error) error {
 	connectErr, ok := errors.AsType[*connect.Error](err)
