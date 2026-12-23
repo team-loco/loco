@@ -295,7 +295,8 @@ func (s *ResourceServer) rollOutRegions(
 		return err
 	}
 	// A region edit is no request to run anything new: the added regions run what the newest
-	// healthy deployment runs, with its resolved variables, even where the stored settings differ.
+	// healthy deployment runs, with its resolved variables and its buckets' current keys, even where
+	// the stored settings differ.
 	snapshot, err := converter.StoredDeploymentSpec(live[0].Deployment, res.Type)
 	if err != nil {
 		return fmt.Errorf("decode deployment %s: %w", live[0].ID, err)
@@ -308,6 +309,10 @@ func (s *ResourceServer) rollOutRegions(
 	affected := affectedRegions(live, configplan.Diff(&current, &next), slices.Sorted(maps.Keys(regions)))
 	if len(affected) == 0 {
 		return nil
+	}
+	a.resolved[res.Slug], err = withCurrentBucketKeys(ctx, qtx, config.EnvironmentID, a.resolved[res.Slug])
+	if err != nil {
+		return err
 	}
 	return a.deploy(ctx, qtx, res, next, affected)
 }

@@ -1128,6 +1128,10 @@ func (s *ResourceServer) redeployRegions(
 			return targetErr
 		}
 		source := plan.source[0]
+		resolved, resolveErr := withCurrentBucketKeys(ctx, qtx, environmentID, storedResolution(source.Deployment))
+		if resolveErr != nil {
+			return resolveErr
+		}
 		deploymentID, deployErr := createDeployment(ctx, qtx, &counts, newDeployment{
 			params: genDb.CreateDeploymentParams{
 				ResourceID:         res.ID,
@@ -1140,7 +1144,7 @@ func (s *ResourceServer) redeployRegions(
 			},
 			service:  plan.service,
 			job:      plan.job,
-			resolved: storedResolution(source.Deployment),
+			resolved: resolved,
 			targets:  targets,
 			render:   render.payload,
 		})

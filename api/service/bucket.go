@@ -143,6 +143,17 @@ func bucketSecretName(resourceID uuid.UUID, accessKeyID string) string {
 	return bucketSecretPrefix + hex.EncodeToString(resourceID[:]) + "_" + accessKeyID
 }
 
+// parseBucketSecretName returns the bucket and access key ID in a name bucketSecretName made.
+func parseBucketSecretName(name string) (uuid.UUID, string, bool) {
+	rest, isBucket := strings.CutPrefix(name, bucketSecretPrefix)
+	id, accessKeyID, found := strings.Cut(rest, "_")
+	if !isBucket || !found {
+		return uuid.Nil, "", false
+	}
+	bucketID, err := uuid.Parse(id)
+	return bucketID, accessKeyID, err == nil
+}
+
 var errBucketKeysDenied = rpcerr.NewCoded(
 	connect.CodePermissionDenied,
 	"reading a bucket's secret key needs write on the bucket",
@@ -184,6 +195,51 @@ func authorizeBucketKeys(
 		return errBucketKeysDenied.Detail("%s", bucket.Slug)
 	}
 	return nil
+}
+
+// withCurrentBucketKeys returns resolved with every bucket key pair in it replaced by the pair its
+// bucket has in the environment. Each pair that changes needs the access a deploy that reads it needs.
+func withCurrentBucketKeys(
+	ctx context.Context, q genDb.Querier, environmentID uuid.UUID, resolved varref.Resolved,
+) (varref.Resolved, error) {
+	var replacements []string
+	moved := map[string]string{}
+	for _, name := range varref.SecretNames(resolved.Secret) {
+		bucketID, accessKeyID, ok := parseBucketSecretName(name)
+		if !ok {
+			continue
+		}
+		bucket, err := q.GetBucket(ctx, genDb.GetBucketParams{ResourceID: bucketID, EnvironmentID: environmentID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return varref.Resolved{}, fmt.Errorf("get bucket: %w", err)
+		}
+		if bucket.AccessKeyID != accessKeyID {
+			replacements = append(replacements, accessKeyID, bucket.AccessKeyID)
+			moved[name] = secretRef(bucketSecretName(bucketID, bucket.AccessKeyID))
+		}
+	}
+	if len(replacements) == 0 {
+		return resolved, nil
+	}
+	if err := authorizeBucketKeys(ctx, q, environmentID, moved); err != nil {
+		return varref.Resolved{}, err
+	}
+	// A pair's secret name ends in its access key ID, so replacing the ID moves both halves.
+	replacer := strings.NewReplacer(replacements...)
+	current := varref.Resolved{
+		Plain: make(map[string]string, len(resolved.Plain)), Secret: make(map[string]string, len(resolved.Secret)),
+		Resources: resolved.Resources,
+	}
+	for key, value := range resolved.Plain {
+		current.Plain[key] = replacer.Replace(value)
+	}
+	for key, value := range resolved.Secret {
+		current.Secret[key] = replacer.Replace(value)
+	}
+	return current, nil
 }
 
 // newBucketKeys returns a new access key id of 20 characters and a secret key of 40.

@@ -1214,3 +1214,146 @@ SELECT w.org_id, 1, 0, true FROM workspaces w WHERE w.id = $1`, b.workspaceID(t)
 		)
 	}
 }
+
+// asConsumerWriter is a caller with write on the consumer and bucketScope on the bucket.
+func (b *bucketFixture) asConsumerWriter(t *testing.T, bucketScope genDb.Scope) context.Context {
+	t.Helper()
+	return reqctx.WithPrincipal(t.Context(), reqctx.Principal{
+		UserID: b.userID,
+		Scopes: []genDb.EntityScope{
+			{EntityType: genDb.EntityTypeResource, EntityID: b.resourceID, Scope: genDb.ScopeWrite},
+			{EntityType: genDb.EntityTypeResource, EntityID: b.bucketID, Scope: bucketScope},
+		},
+		ActorType: genDb.DeploymentActorTypeUser, Method: genDb.DeploymentMethodWeb,
+	})
+}
+
+func TestScalingAConsumerMovesItToTheBucketsCurrentKeys(t *testing.T) {
+	t.Parallel()
+	changes := map[string]struct {
+		job  bool
+		make func(*testing.T, *bucketFixture, context.Context) error
+	}{
+		"service replicas": {make: func(t *testing.T, b *bucketFixture, ctx context.Context) error {
+			t.Helper()
+			_, err := b.resources.ScaleResource(ctx, &resourcev1.ScaleResourceRequest{
+				ResourceId: b.resourceID.String(), EnvironmentId: b.envID.String(), Replicas: new(int32(2)),
+			})
+			return err
+		}},
+		"service region size": {make: func(t *testing.T, b *bucketFixture, ctx context.Context) error {
+			t.Helper()
+			targets, revision := regionTargets(t, b.deployFixture)
+			targets[testRegion].Cpu = biggerCPU
+			_, err := b.resources.UpdateResource(ctx, &resourcev1.UpdateResourceRequest{
+				ResourceId: b.resourceID.String(), EnvironmentId: b.envID.String(), Revision: revision,
+				Regions: &resourcev1.RegionTargets{Targets: targets},
+			})
+			return err
+		}},
+		"job memory": {job: true, make: func(t *testing.T, b *bucketFixture, ctx context.Context) error {
+			t.Helper()
+			_, err := b.resources.ScaleResource(ctx, &resourcev1.ScaleResourceRequest{
+				ResourceId: b.resourceID.String(), EnvironmentId: b.envID.String(), Memory: new("512Mi"),
+			})
+			return err
+		}},
+		"job schedule": {job: true, make: func(t *testing.T, b *bucketFixture, ctx context.Context) error {
+			t.Helper()
+			job := &jobFixture{deployFixture: b.deployFixture, ctx: ctx}
+			spec, revision := job.settings(t)
+			spec.Schedule = testNightlySchedule
+			_, err := b.resources.UpdateResource(ctx, &resourcev1.UpdateResourceRequest{
+				ResourceId: b.resourceID.String(), EnvironmentId: b.envID.String(), Revision: revision, Job: spec,
+			})
+			return err
+		}},
+	}
+	for name, change := range changes {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			b := newBucketFixture(t)
+			env := map[string]string{
+				consumerKeyVar:    ref(testBucketSlug, varref.S3AccessKeyID),
+				consumerSecretVar: ref(testBucketSlug, varref.S3SecretAccessKey),
+			}
+			if change.job {
+				b.deployJobConsumer(t, env)
+			} else if _, err := b.deployConsumer(t, genDb.ScopeWrite, env); err != nil {
+				t.Fatalf("deploy a consumer: %v", err)
+			}
+			b.finishRollouts(t)
+			b.rotate(t)
+
+			err := change.make(t, b, b.asConsumerWriter(t, genDb.ScopeRead))
+			if !errors.Is(err, errBucketKeysDenied) {
+				t.Fatalf("change without write on the bucket = %v, want %v", err, errBucketKeysDenied)
+			}
+			if err = change.make(t, b, b.asConsumerWriter(t, genDb.ScopeWrite)); err != nil {
+				t.Fatal(err)
+			}
+			current := b.reveal(t)
+			got, err := b.queries.GetDeploymentByID(t.Context(), b.liveDeployment(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantSecret := secretRef(bucketSecretName(b.bucketID, current.GetAccessKeyId()))
+			if got.PlainEnv[consumerKeyVar] != current.GetAccessKeyId() ||
+				got.SecretEnv[consumerSecretVar] != wantSecret {
+				t.Fatalf("consumer runs with %v and %v, want the pair of %s",
+					got.PlainEnv, got.SecretEnv, current.GetAccessKeyId())
+			}
+		})
+	}
+}
+
+func TestScalingNeedsWriteOnlyOnBucketsWhoseKeysChanged(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	if _, err := b.createBucket(t, "archive", &deploymentv1.BucketSpec{Region: testRegion}); err != nil {
+		t.Fatalf("create a second bucket: %v", err)
+	}
+	seedDeployment(t, b.deployFixture, sameRegionSpec)
+	service := imageService()
+	service.Env = map[string]string{
+		consumerSecretVar: ref(testBucketSlug, varref.S3SecretAccessKey),
+		"ARCHIVE_SECRET":  ref("archive", varref.S3SecretAccessKey),
+	}
+	if _, err := deployRequest(t, b.deployFixture, &deploymentv1.CreateDeploymentRequest{
+		ResourceId: b.resourceID.String(), EnvironmentId: b.envID.String(), Regions: []string{testRegion},
+		Spec: &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Service{Service: service}},
+	}, append(b.workspaceReadScopes(t),
+		genDb.EntityScope{EntityType: genDb.EntityTypeWorkspace, EntityID: b.workspaceID(t), Scope: genDb.ScopeWrite},
+	)...); err != nil {
+		t.Fatalf("deploy a consumer: %v", err)
+	}
+	b.finishRollouts(t)
+	b.rotate(t)
+	if _, err := b.resources.ScaleResource(b.asConsumerWriter(t, genDb.ScopeWrite), &resourcev1.ScaleResourceRequest{
+		ResourceId: b.resourceID.String(), EnvironmentId: b.envID.String(), Replicas: new(int32(2)),
+	}); err != nil {
+		t.Fatalf("scale with write on the rotated bucket only: %v", err)
+	}
+}
+
+// deployJobConsumer points the fixture at a job deployed with env.
+func (b *bucketFixture) deployJobConsumer(t *testing.T, env map[string]string) {
+	t.Helper()
+	b.markClustersHealthy(t)
+	created, err := b.resources.CreateResource(b.as(t, genDb.ScopeWrite), &resourcev1.CreateResourceRequest{
+		WorkspaceId: b.workspaceID(t).String(), Name: "nightly", Type: resourcev1.ResourceType_RESOURCE_TYPE_JOB,
+		EnvironmentId: b.envID.String(),
+		Spec:          &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Job{Job: testJobSpec()}},
+	})
+	if err != nil {
+		t.Fatalf("create job: %v", err)
+	}
+	b.resourceID = uuid.MustParse(created.GetResourceId())
+	job := &jobFixture{deployFixture: b.deployFixture, workspaceScopes: []genDb.EntityScope{
+		{EntityType: genDb.EntityTypeWorkspace, EntityID: b.workspaceID(t), Scope: genDb.ScopeRead},
+		{EntityType: genDb.EntityTypeWorkspace, EntityID: b.workspaceID(t), Scope: genDb.ScopeWrite},
+	}}
+	job.deployJob(t, &deploymentv1.JobDeploymentSpec{
+		Build: &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage}, Env: env,
+	})
+}
