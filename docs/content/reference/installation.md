@@ -81,7 +81,7 @@ For a control plane and worker on one cluster, add `--single-cluster --name loca
 
 `init` generates a static OpenBao seal key, the ClickHouse credentials and the system ingest token, and writes them and the API environment as plaintext Secret files with mode `0600`. Keep the directory private, and encrypt the Secrets before committing it. Keep an offline copy of `secrets/openbao-seal.yaml`: without its key, nobody can read the secrets Loco stores.
 
-Before installing, set the [certificate solvers](#configure-certificate-solvers) in both values files, set `api.registry.service` in the control-plane values for an [external registry](#external-registry), and add any Secret the values name to `secrets/`. `install` applies every Namespace and Secret in that directory.
+Before installing, set the [certificate solvers](#configure-certificate-solvers) in each values file that has `solvers: []`, set `api.registry.service` in the control-plane values for an [external registry](#external-registry), and add any Secret the values name to `secrets/`. `install` applies every Namespace and Secret in that directory.
 
 ### Bundled PostgreSQL
 
