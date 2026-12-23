@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -471,6 +472,11 @@ func testRelease(t *testing.T) install.Release {
 	}
 	for artifact, file := range artifacts {
 		content := fmt.Sprintf("apiVersion: v2\nname: %s\nversion: 1.0.0\n", filepath.Dir(file))
+		if slices.Contains(platformrelease.CRDs, artifact) {
+			content = fmt.Sprintf(
+				"apiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\nmetadata: {name: %s}\n", artifact,
+			)
+		}
 		data := &bytes.Buffer{}
 		compressed := gzip.NewWriter(data)
 		archive := tar.NewWriter(compressed)
