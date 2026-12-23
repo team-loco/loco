@@ -64,7 +64,8 @@ const (
 	fixtureKubernetesPort  = "443"
 )
 
-func clientAcceptance(ctx context.Context) (result error) {
+// auditedAcceptance runs flow and searches everything it printed, ran and stored for the installation's secrets.
+func auditedAcceptance(ctx context.Context, flow func(context.Context, *leakAudit) error) (result error) {
 	operatorPhase(phasePreflight)
 	audit := newLeakAudit()
 	stopAudit, err := audit.listen(auditSocket)
@@ -85,19 +86,10 @@ func clientAcceptance(ctx context.Context) (result error) {
 	}()
 	ctx, cancel := context.WithTimeout(ctx, clientTimeout)
 	defer cancel()
-	hostname := "build-" + uuid.NewString() + "." + fixtureAppsDomain
-	if err := clientFlow(ctx, audit, hostname); err != nil {
-		return err
-	}
-	operatorPhase(phaseTLSMinimum)
-	if err := verifyTLSMinimum(ctx, hostname); err != nil {
-		return err
-	}
-	fmt.Println("Installation passed: sign-in, source build, HTTPS, preserved identity and recovery.")
-	return nil
+	return flow(ctx, audit)
 }
 
-func clientFlow(ctx context.Context, audit *leakAudit, hostname string) error {
+func clientFlow(ctx context.Context, audit *leakAudit) error {
 	operatorPhase(phaseInterrupt)
 	if err := interruptInstall(ctx); err != nil {
 		return err
@@ -123,12 +115,49 @@ func clientFlow(ctx context.Context, audit *leakAudit, hostname string) error {
 	if err := audit.inspect(ctx, "workers attached"); err != nil {
 		return err
 	}
+	operatorPhase(phaseUpgrade)
+	if err := upgradeKeepingState(ctx, func(ctx context.Context) error { return upgradePlatform(ctx) }); err != nil {
+		return err
+	}
+	if err := waitVersions(ctx, headVersion); err != nil {
+		return err
+	}
+	if err := signInAgain(ctx); err != nil {
+		return err
+	}
+	// The API caps a join token's lifetime; 72 hours is above the default and below the cap.
+	if _, err := locoadm(ctx, "cluster", clusterCreateCommand, "--name", "post-upgrade", "--region", fixtureRegion,
+		"--ttl", "72h", "-o", secretOutputFormat); err != nil {
+		return err
+	}
+	hostname, err := deployFixture(ctx)
+	if err != nil {
+		return err
+	}
+	// The build controller creates namespace policies before its first real Build Job.
+	operatorPhase(phaseNetworkPolicy)
+	if err = probeNetworkPolicy(ctx); err != nil {
+		return err
+	}
+	operatorPhase(phaseSecretChange)
+	if err = changeAPIEnvironment(ctx); err != nil {
+		return err
+	}
+	operatorPhase(phaseTLSMinimum)
+	if err = verifyTLSMinimum(ctx, hostname); err != nil {
+		return err
+	}
+	fmt.Println("Installation passed: sign-in, source build, HTTPS, preserved identity and recovery.")
+	return nil
+}
+
+// upgradeKeepingState runs upgrade inside the recovery drill and requires the same credentials and identities after it.
+func upgradeKeepingState(ctx context.Context, upgrade func(context.Context) error) error {
 	before, err := identitySnapshot(ctx)
 	if err != nil {
 		return err
 	}
-	operatorPhase(phaseUpgrade)
-	if err = recoveryDrill(ctx); err != nil {
+	if err = recoveryDrill(ctx, upgrade); err != nil {
 		return err
 	}
 	after, err := identitySnapshot(ctx)
@@ -138,31 +167,19 @@ func clientFlow(ctx context.Context, audit *leakAudit, hostname string) error {
 	if before != after {
 		return errReapplyIdentityChanged
 	}
+	return nil
+}
+
+// signInAgain signs in from an empty home directory.
+func signInAgain(ctx context.Context) error {
 	operatorPhase(phaseFreshHome)
-	if err = os.Setenv("HOME", "/tmp/operator-second"); err != nil {
+	if err := os.Setenv("HOME", "/tmp/operator-second"); err != nil {
 		return err
 	}
-	if err = signIn(ctx, approveDeviceCode); err != nil {
+	if err := signIn(ctx, approveDeviceCode); err != nil {
 		return err
 	}
-	if err = requireAdminsClaimed(ctx); err != nil {
-		return err
-	}
-	if err = waitVersions(ctx, headVersion); err != nil {
-		return err
-	}
-	// The API caps a join token's lifetime; 72 hours is above the default and below the cap.
-	if _, err = locoadm(ctx, "cluster", clusterCreateCommand, "--name", "post-upgrade", "--region", fixtureRegion,
-		"--ttl", "72h", "-o", secretOutputFormat); err != nil {
-		return err
-	}
-	operatorPhase(phaseWorkloads)
-	if err = deployFixture(ctx, hostname); err != nil {
-		return err
-	}
-	// The build controller creates namespace policies before its first real Build Job.
-	operatorPhase(phaseNetworkPolicy)
-	return probeNetworkPolicy(ctx)
+	return requireAdminsClaimed(ctx)
 }
 
 func requireAdminsClaimed(ctx context.Context) error {
@@ -312,6 +329,16 @@ func fixtureIDToken(ctx context.Context, issuer string) (string, error) {
 	return token, nil
 }
 
+// retainedCredential reports whether the Secret, as namespace/name, holds a credential an upgrade must keep.
+func retainedCredential(key string) bool {
+	switch key {
+	case controlNamespace + "/loco-control-plane-openbao-init", controlNamespace + "/openbao-seal":
+		return true
+	default:
+		return strings.HasPrefix(key, controlNamespace+"/loco-clickhouse-")
+	}
+}
+
 func identitySnapshot(ctx context.Context) (string, error) {
 	data, err := kubectl(ctx, "get",
 		"secrets",
@@ -342,9 +369,7 @@ func identitySnapshot(ctx context.Context) (string, error) {
 	values := make(map[string]map[string]string)
 	for _, item := range result.Items {
 		key := item.Metadata.Namespace + "/" + item.Metadata.Name
-		if item.Metadata.Namespace == controlNamespace &&
-			(item.Metadata.Name == "loco-control-plane-openbao-init" || item.Metadata.Name == "openbao-seal" ||
-				strings.HasPrefix(item.Metadata.Name, "loco-clickhouse-")) {
+		if retainedCredential(key) {
 			values[key] = item.Data
 		}
 		// A collector pod started while its token copy is gone cannot run, so the copies must never be recreated.
@@ -381,7 +406,14 @@ func identitySnapshot(ctx context.Context) (string, error) {
 	return hex.EncodeToString(digest[:]), nil
 }
 
-func deployFixture(ctx context.Context, hostname string) error {
+// deployFixture builds and deploys an application from source, and returns its hostname.
+func deployFixture(ctx context.Context) (string, error) {
+	operatorPhase(phaseWorkloads)
+	hostname := "build-" + uuid.NewString() + "." + fixtureAppsDomain
+	return hostname, deployApplication(ctx, hostname)
+}
+
+func deployApplication(ctx context.Context, hostname string) error {
 	app := "/fixture/build-app"
 	organization, checkErr := command(ctx, "", nil, "loco", "org", "create", "installation-e2e")
 	if checkErr != nil {

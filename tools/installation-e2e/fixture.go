@@ -58,8 +58,10 @@ const (
 
 type fixture struct {
 	root, dir, name, kubeconfig, registryURL string
-	apiImage                                 registryname.Digest
-	skip                                     bool
+	apiImage, agentImage                     registryname.Digest
+	// commit is the checkout's commit, as its release.json names it.
+	commit string
+	skip   bool
 	// flux upgrades the newest published release through Flux and runs only the checks that path needs.
 	flux    bool
 	version string

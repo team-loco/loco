@@ -18,6 +18,7 @@ import (
 var (
 	errInstallFinished    = errors.New("locoadm install finished before the interruption")
 	errInstallInterrupted = errors.New("the interrupted locoadm install reported success")
+	errInstallCrashed     = errors.New("locoadm install did not report the interruption")
 	errReleaseNotPending  = errors.New("the control-plane chart never started installing")
 	errVersions           = errors.New("the API and the worker's agent do not report the installed version")
 )
@@ -34,7 +35,7 @@ const (
 
 func installationDirectory() string { return filepath.Join(operatorFiles, installationName) }
 
-// platformCommand runs locoadm with an empty PATH, so it cannot start helm, kubectl or flux.
+// platformCommand runs locoadm with an empty PATH.
 func platformCommand(ctx context.Context, args ...string) (*exec.Cmd, *boundedOutput) {
 	cmd := exec.CommandContext(ctx, locoadmExecutable, append(args, "--kube-context", "fixture")...)
 	for _, entry := range os.Environ() {
@@ -94,7 +95,10 @@ func interruptInstall(ctx context.Context) error {
 	if err := <-finished; err == nil {
 		return errInstallInterrupted
 	}
-	return ctx.Err()
+	if !strings.Contains(string(stderr.Bytes()), controlPlaneRelease+" was interrupted") {
+		return fmt.Errorf("%w: %s", errInstallCrashed, stderr.Bytes())
+	}
+	return nil
 }
 
 // installBaseline runs locoadm install to the end. Beside it, the fixture publishes the DNS records the command
@@ -173,33 +177,43 @@ func waitVersions(ctx context.Context, version string) error {
 	ctx, cancel := context.WithTimeout(ctx, platformReadyTimeout)
 	defer cancel()
 	for {
-		output, err := locoadm(ctx, "status", "--host", fixtureAPIURL)
-		var status struct {
-			APIVersion string `json:"apiVersion"`
-			Clusters   []struct {
-				Cluster struct {
-					Name         string `json:"name"`
-					AgentVersion string `json:"agentVersion"`
-				} `json:"cluster"`
-			} `json:"clusters"`
-		}
-		if err == nil {
-			err = json.Unmarshal(output, &status)
-		}
-		agent := ""
-		for _, item := range status.Clusters {
-			if item.Cluster.Name == installationName {
-				agent = item.Cluster.AgentVersion
-			}
-		}
-		if err == nil && status.APIVersion == version && agent == version {
+		reported, err := reportedVersions(ctx)
+		if reported == (platformVersions{api: version, agent: version}) {
 			return nil
 		}
 		select {
 		case <-ctx.Done():
-			return errors.Join(
-				fmt.Errorf("%w: want %s, API %q, agent %q", errVersions, version, status.APIVersion, agent), err)
+			return errors.Join(fmt.Errorf("%w: want %s, got %+v", errVersions, version, reported), err)
 		case <-time.After(platformPoll):
 		}
 	}
+}
+
+// platformVersions is what the API and the worker's agent report.
+type platformVersions struct{ api, agent string }
+
+func reportedVersions(ctx context.Context) (platformVersions, error) {
+	output, err := locoadm(ctx, "status", "--host", fixtureAPIURL)
+	if err != nil {
+		return platformVersions{}, err
+	}
+	var status struct {
+		APIVersion string `json:"apiVersion"`
+		Clusters   []struct {
+			Cluster struct {
+				Name         string `json:"name"`
+				AgentVersion string `json:"agentVersion"`
+			} `json:"cluster"`
+		} `json:"clusters"`
+	}
+	if err = json.Unmarshal(output, &status); err != nil {
+		return platformVersions{}, err
+	}
+	reported := platformVersions{api: status.APIVersion}
+	for _, item := range status.Clusters {
+		if item.Cluster.Name == installationName {
+			reported.agent = item.Cluster.AgentVersion
+		}
+	}
+	return reported, nil
 }

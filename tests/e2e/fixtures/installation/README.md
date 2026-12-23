@@ -3,19 +3,19 @@
 Two suites install Loco on a disposable kind cluster. `tools/installation-e2e` owns the runner; this directory owns its external fixtures: PostgreSQL, an identity provider, a registry and S3 buckets.
 
 - `mise run e2e:installation` installs and upgrades with `locoadm install` and `locoadm upgrade`, then runs the public operator and application commands.
-- `mise run e2e:installation-flux` installs the newest published release through Flux, upgrades it to the checkout and checks that the platform is healthy.
+- `mise run e2e:installation-flux` installs the newest published release through Flux, upgrades it to the checkout and checks its identities, credentials and a source deploy.
 
-Both write their settings with `locoadm init --single-cluster --name installation`, deep-merge the per-release overrides under `values/` into them and add the registry Secrets of `values/secrets.yaml`. An operator pod in the cluster runs every command; fixture DNS points at cloud-provider-kind LoadBalancers, including wildcard application routing. `locoadm` runs `install` and `upgrade` with an empty `PATH`, so neither can start another program.
+Both write their settings with `locoadm init --single-cluster --name installation`, deep-merge the per-release overrides under `values/` into them and add the registry Secrets of `values/secrets.yaml`. An operator pod in the cluster runs every command; fixture DNS points at cloud-provider-kind LoadBalancers, including wildcard application routing. `locoadm` runs `install` and `upgrade` with an empty `PATH`. A secret audit searches command output, subprocess arguments, operator files and Helm's records for the values of every credential Secret, after the worker attaches and at the end.
 
 ## `locoadm install` and `locoadm upgrade`
 
 The runner publishes the checkout with `release:local` and writes two release files. `head.json` is version 0.2.0. `baseline.json` is version 0.1.0: the same images, with the two Loco charts published again under a lower chart version. An upgrade between them exercises the version rules, chart upgrades and the survival of identities and credentials, and cannot find a break between two real releases.
 
-The first `install` gets a SIGINT while the control-plane chart installs, and the second finishes the installation. While it waits for DNS, the runner creates the certificate issuer and the control plane's DNS records, then approves the command's device sign-in through a verified Dex identity under closed signup. A secret audit runs before the sign-in, after it, after the worker attaches and at the end. It searches command output, subprocess arguments, operator files and Helm's records for the values of every credential Secret.
+The first `install` gets a SIGINT while the control-plane chart installs and must report the interruption. The second finishes the installation. While it waits for DNS, the runner creates the certificate issuer and the control plane's DNS records, then approves the command's device sign-in through a verified Dex identity under closed signup. The secret audit also runs before and after the sign-in.
 
 `upgrade` runs without a directory and keeps the installed values. A transit ciphertext created before the upgrade must decrypt afterwards, the ingest signing key must keep its public identity, and the agent identity, seal material, initialization material and ClickHouse credentials must be unchanged. The API and the agent must report the installed version before and after. A fresh sign-in and a 72-hour join token exercise the CLI against the upgraded API.
 
-The application workflow builds source, checks CA-verified HTTPS and enforces build-network isolation. With `DOCKER_HUB_MIRROR` set, the worker's `builds.buildkitdConfig` mirrors `docker.io` to that address and `builds.privateEgress` lets build pods reach it. `locoadm verify` creates its own source service and checks secret and log delivery. Last, `locoadm upgrade` with changed control-plane values turns on TLS, and the gateways must accept TLS 1.3 with HTTP/2 only.
+The application workflow builds source, checks CA-verified HTTPS and enforces build-network isolation. With `DOCKER_HUB_MIRROR` set, the worker's `builds.buildkitdConfig` mirrors `docker.io` to that address and `builds.privateEgress` lets build pods reach it. `locoadm verify` creates its own source service and checks secret and log delivery. An upgrade whose only change is one variable added to the API environment and one removed must reach the running API. Last, `locoadm upgrade` with changed control-plane values turns on TLS, and the gateways must accept TLS 1.3 with HTTP/2 only.
 
 Recovery exports ciphertext to separate throwaway age custodians. A disposable OpenBao instance restores the raft snapshot with the exported seal key, restarts to exercise auto-unseal, decrypts an existing ciphertext and signs data with the original ingest identity. Temporary roots are revoked and disposable resources are removed after success or failure.
 
@@ -23,7 +23,12 @@ Recovery exports ciphertext to separate throwaway age custodians. A disposable O
 
 The baseline is the newest stable published release, read with `gh api`. Its bundle must have the `control-plane`, `worker` and `all` entry points; otherwise the suite fails with the release's version. The checkout supplies the API image and Goose migrations for both phases, through a Flux patch on the baseline's control-plane chart. After the upgrade the suite recreates the ClickHouse database from the checkout's migrations.
 
-After the upgrade every platform workload must run its current revision with all replicas ready, the worker must send a heartbeat under the same registration and agent key, and the OpenBao and ClickHouse credentials must be unchanged. The three copies of the system ingest token must keep their UIDs: a collector pod that starts while its copy is missing cannot run.
+After the upgrade every platform workload must run its current revision with all replicas ready, the API and the agent must run the checkout's image digests, and the worker must send a heartbeat under the same registration and agent key, and the OpenBao and ClickHouse credentials must be unchanged. The three copies of the system ingest token must keep their UIDs. The recovery checks above run around this upgrade too, followed by a fresh sign-in and a source deploy served over HTTPS.
+
+## Not covered
+
+- A control plane and a worker on separate clusters, and a second worker.
+- The Helm commands of the installation guide.
 
 ## Running
 

@@ -89,6 +89,8 @@ func (f *fixture) configureClient(ctx context.Context, previous, current, image 
 		return deleteErr
 	}
 	parameters := map[string]any{
+		"APIImage":       f.bundled(f.apiImage),
+		"AgentImage":     f.bundled(f.agentImage),
 		"Previous":       previous,
 		"Current":        current,
 		"Image":          image,

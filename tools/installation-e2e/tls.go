@@ -20,17 +20,10 @@ var (
 	errTLS12Accepted    = errors.New("gateway accepted a TLS 1.2 handshake")
 	errNoHTTP2          = errors.New("gateway did not negotiate HTTP/2")
 	errEnvoyPorts       = errors.New("worker Envoy Service does not serve TCP 443 without UDP 443")
-	errSecretUnchanged  = errors.New("locoadm upgrade did not apply the changed API environment")
 	errTLSFixtureValues = errors.New("TLS fixture values are missing an expected key")
 )
 
-const (
-	changedVariable = "E2E_CHANGED"
-	changedValue    = "changed"
-)
-
-// verifyTLSMinimum turns TLS on with locoadm upgrade, new values and a changed Secret. It runs last, because it
-// changes the API URL.
+// verifyTLSMinimum turns TLS on with locoadm upgrade and new values. It changes the API URL.
 func verifyTLSMinimum(ctx context.Context, hostname string) (result error) {
 	roots, err := fixtureRoots(ctx)
 	if err != nil {
@@ -49,13 +42,7 @@ func verifyTLSMinimum(ctx context.Context, hostname string) (result error) {
 	if err = os.WriteFile(path, []byte(values), 0600); err != nil {
 		return err
 	}
-	if err = changeAPIEnvironment(); err != nil {
-		return err
-	}
 	if err = upgradePlatform(ctx, installationDirectory()); err != nil {
-		return err
-	}
-	if err = requireAPIEnvironmentChanged(ctx); err != nil {
 		return err
 	}
 	if err := configureGatewayDNS(ctx, false); err != nil {
@@ -74,40 +61,6 @@ func verifyTLSMinimum(ctx context.Context, hostname string) (result error) {
 		}
 	}
 	return requireNoHTTP3(ctx)
-}
-
-// changeAPIEnvironment adds a variable to the API environment Secret in the installation's directory.
-func changeAPIEnvironment() error {
-	path := filepath.Join(installationDirectory(), "secrets", "api-env.yaml")
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	var secret map[string]any
-	if err = yaml.Unmarshal(data, &secret); err != nil {
-		return err
-	}
-	variables, ok := secret["stringData"].(map[string]any)
-	if !ok {
-		return errSecretUnchanged
-	}
-	variables[changedVariable] = changedValue
-	if data, err = yaml.Marshal(secret); err != nil {
-		return err
-	}
-	return os.WriteFile(path, data, 0600)
-}
-
-func requireAPIEnvironmentChanged(ctx context.Context) error {
-	output, err := kubectl(ctx, "-n", controlNamespace, kubectlGet, "secret", "loco-api-env", "-o",
-		`go-template={{index .data "`+changedVariable+`" | base64decode}}`)
-	if err != nil {
-		return err
-	}
-	if string(output) != changedValue {
-		return errSecretUnchanged
-	}
-	return nil
 }
 
 // requireNoHTTP3 checks that the worker's Envoy Service serves TCP 443 and, with HTTP/3 off, no UDP 443.

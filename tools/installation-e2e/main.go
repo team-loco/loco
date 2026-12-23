@@ -60,9 +60,9 @@ func run() error {
 	defer stop()
 	if *client {
 		if *flux {
-			return fluxAcceptance(ctx)
+			return auditedAcceptance(ctx, fluxFlow)
 		}
-		return clientAcceptance(ctx)
+		return auditedAcceptance(ctx, clientFlow)
 	}
 	ctx, cancel := context.WithTimeout(ctx, *timeout)
 	defer cancel()

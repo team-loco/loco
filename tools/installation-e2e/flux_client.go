@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 )
@@ -13,80 +14,93 @@ var (
 	errWorkloadsNotReady = errors.New("platform workloads are not ready after the upgrade")
 	errWorkerNotEnrolled = errors.New("the worker is not enrolled and heartbeating")
 	errClusterChanged    = errors.New("the upgrade replaced the worker's registration")
+	errNotCheckout       = errors.New("the upgrade did not reach the checkout's images")
 )
 
 const (
-	fluxWorker           = "staging"
 	platformReadyTimeout = 5 * time.Minute
 	platformPoll         = 5 * time.Second
 )
 
-// fluxAcceptance installs the published release through Flux, enrolls its worker, upgrades to the
-// checkout's bundle and checks that the platform is healthy and kept its identities and credentials.
-func fluxAcceptance(ctx context.Context) (result error) {
-	operatorPhase(phasePreflight)
-	// The image's kubectl wrapper reports its arguments to this socket.
-	stopAudit, err := newLeakAudit().listen(auditSocket)
-	if err != nil {
-		return err
-	}
-	defer func() { result = errors.Join(result, stopAudit()) }()
-	ctx, cancel := context.WithTimeout(ctx, clientTimeout)
-	defer cancel()
+// fluxFlow installs the published release through Flux, enrolls its worker and upgrades to the checkout's bundle.
+func fluxFlow(ctx context.Context, audit *leakAudit) error {
 	operatorPhase(phaseControlPlane)
-	if err = reconcilePlatform(ctx, "./control-plane"); err != nil {
+	if err := reconcilePlatform(ctx, "./control-plane"); err != nil {
 		return err
 	}
-	if err = provisionIssuer(ctx); err != nil {
+	if err := provisionIssuer(ctx); err != nil {
 		return err
 	}
-	if err = configureGatewayDNS(ctx, false); err != nil {
+	if err := configureGatewayDNS(ctx, false); err != nil {
 		return err
 	}
 	operatorPhase(phaseLogin)
-	if err = signIn(ctx, approveDeviceCode); err != nil {
+	if err := signIn(ctx, approveDeviceCode); err != nil {
 		return err
 	}
 	operatorPhase(phaseWorkers)
-	if _, err = locoadm(ctx, "cluster", clusterCreateCommand, "--name", fluxWorker, "--region", fixtureRegion,
+	if _, err := locoadm(ctx, "cluster", clusterCreateCommand, "--name", installationName, "--region", fixtureRegion,
 		"--kube-context", "fixture"); err != nil {
 		return err
 	}
-	if err = switchRepository(ctx, "/installation/previous"); err != nil {
+	if err := switchRepository(ctx, "/installation/previous"); err != nil {
+		return err
+	}
+	if err := configureGatewayDNS(ctx, true); err != nil {
 		return err
 	}
 	enrolled, err := waitWorkerHeartbeat(ctx, time.Time{})
 	if err != nil {
 		return err
 	}
-	before, err := identitySnapshot(ctx)
-	if err != nil {
+	if err = audit.inspect(ctx, "workers attached"); err != nil {
 		return err
 	}
 	operatorPhase(phaseUpgrade)
-	if err = upgradeToCurrent(ctx); err != nil {
+	if err = upgradeKeepingState(ctx, upgradeToCheckout); err != nil {
 		return err
 	}
-	upgraded := time.Now()
-	operatorPhase(phaseReady)
-	if err = waitPlatformReady(ctx); err != nil {
-		return err
-	}
-	after, err := identitySnapshot(ctx)
-	if err != nil {
-		return err
-	}
-	if before != after {
-		return errReapplyIdentityChanged
-	}
-	reenrolled, err := waitWorkerHeartbeat(ctx, upgraded)
+	reenrolled, err := waitWorkerHeartbeat(ctx, time.Now())
 	if err != nil {
 		return err
 	}
 	if enrolled != reenrolled {
 		return errClusterChanged
 	}
-	fmt.Println("Flux installation passed: published release upgraded, platform ready, identities preserved.")
+	if err = signInAgain(ctx); err != nil {
+		return err
+	}
+	if _, err = deployFixture(ctx); err != nil {
+		return err
+	}
+	fmt.Println("Flux installation passed: published release upgraded, state preserved, source build served.")
+	return nil
+}
+
+// upgradeToCheckout upgrades through Flux and requires every workload ready, with the checkout's API and agent.
+func upgradeToCheckout(ctx context.Context) error {
+	if err := upgradeToCurrent(ctx); err != nil {
+		return err
+	}
+	if err := waitPlatformReady(ctx); err != nil {
+		return err
+	}
+	for component, deployment := range map[string]string{
+		"api": "loco-control-plane-api", "agent": "loco-worker-agent",
+	} {
+		want, err := os.ReadFile("/installation/" + component + "-image")
+		if err != nil {
+			return err
+		}
+		running, err := kubectl(ctx, "-n", controlNamespace, kubectlGet, "deployment", deployment,
+			"-o", "jsonpath={.spec.template.spec.containers[*].image}")
+		if err != nil {
+			return err
+		}
+		if string(running) != string(want) {
+			return fmt.Errorf("%w: %s runs %s, want %s", errNotCheckout, deployment, running, want)
+		}
+	}
 	return nil
 }
 
@@ -130,8 +144,10 @@ func enrolledWorker(ctx context.Context, since time.Time) (workerRegistration, e
 		return workerRegistration{}, err
 	}
 	for _, item := range status.Clusters {
-		if item.Cluster.Name == fluxWorker && item.Enrollment == "enrolled" &&
-			item.Cluster.LastHeartbeat.After(since) {
+		if item.Cluster.Name != installationName {
+			continue
+		}
+		if item.Enrollment == "enrolled" && item.Cluster.LastHeartbeat.After(since) {
 			return workerRegistration{item.Cluster.ID, item.Cluster.AgentKeyFingerprint}, nil
 		}
 	}
@@ -195,7 +211,8 @@ func pendingWorkloads(ctx context.Context) ([]string, error) {
 		if item.Kind == "DaemonSet" {
 			want, ready, updated = status.DesiredNumberScheduled, status.NumberReady, status.UpdatedNumberScheduled
 		}
-		if status.ObservedGeneration != item.Metadata.Generation || ready < want || updated < want {
+		observed := status.ObservedGeneration == item.Metadata.Generation
+		if !observed || min(ready, updated) < want {
 			pending = append(pending, fmt.Sprintf("%s/%s/%s %d of %d ready",
 				item.Metadata.Namespace, item.Kind, item.Metadata.Name, ready, want))
 		}
