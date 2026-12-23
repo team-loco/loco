@@ -10,8 +10,8 @@ require (
 	charm.land/lipgloss/v2 v2.1.1
 	connectrpc.com/connect/v2 v2.2.0
 	filippo.io/age v1.3.2
-	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/Masterminds/semver/v3 v3.5.0
+	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/charmbracelet/x/term v0.2.2
 	github.com/creack/pty v1.1.25-0.20260601142114-9246436fffe8
 	github.com/google/go-containerregistry v0.22.1
