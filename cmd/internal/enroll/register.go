@@ -17,6 +17,8 @@ type Target struct {
 	Name, Region string
 	// RegionSettings names the values that hold Region and their files, for errors.
 	RegionSettings string
+	// Login is the command that signs in as another account, for errors.
+	Login string
 }
 
 // Registration is what the API needs to do before a worker can enroll.
@@ -42,7 +44,7 @@ func Plan(ctx context.Context, clients *rpc.Clients, worker *Worker, target Targ
 	}
 	listed, err := clients.ClusterAdmin.ListClusters(ctx, &clusterv1.ListClustersRequest{})
 	if err != nil {
-		return nil, apiError(ctx, clients, "list clusters", err)
+		return nil, apiError(ctx, clients, target.Login, "list clusters", err)
 	}
 	found, err := match(listed.GetClusters(), target.Name, key)
 	if err != nil {
@@ -83,13 +85,13 @@ func (r *Registration) Apply(ctx context.Context) (string, error) {
 			&clusterv1.IssueJoinTokenRequest{ClusterId: r.clusterID},
 		)
 		if err != nil {
-			return "", apiError(ctx, r.clients, "issue join token", err)
+			return "", apiError(ctx, r.clients, r.target.Login, "issue join token", err)
 		}
 		return r.clusterID, r.worker.Deliver(ctx, r.clusterID, issued.GetJoinToken())
 	}
 	created, err := r.clients.ClusterAdmin.CreateCluster(ctx, r.create)
 	if err != nil {
-		return "", apiError(ctx, r.clients, "register cluster "+r.create.GetName(), err)
+		return "", apiError(ctx, r.clients, r.target.Login, "register cluster "+r.create.GetName(), err)
 	}
 	if created.GetRegion() != r.target.Region {
 		return "", fmt.Errorf(
@@ -101,13 +103,13 @@ func (r *Registration) Apply(ctx context.Context) (string, error) {
 	return created.GetClusterId(), r.worker.Deliver(ctx, created.GetClusterId(), created.GetJoinToken())
 }
 
-// apiError names the signed-in account when the API denies it the operation, since every run reuses the session.
-func apiError(ctx context.Context, clients *rpc.Clients, operation string, err error) error {
+// apiError names the signed-in account and the command login when the API denies the account the operation.
+func apiError(ctx context.Context, clients *rpc.Clients, login, operation string, err error) error {
 	if connect.CodeOf(err) == connect.CodePermissionDenied {
 		if signedIn, whoErr := clients.User.WhoAmI(ctx, &userv1.WhoAmIRequest{}); whoErr == nil {
 			return fmt.Errorf(
-				"%s: the signed-in account %s is not a system admin; run loco logout, then run the same command "+
-					"again and sign in as one: %w", operation, signedIn.GetUser().GetEmail(), err,
+				"%s: the signed-in account %s is not a system admin; sign in as one with %s, then run the same "+
+					"command again: %w", operation, signedIn.GetUser().GetEmail(), login, err,
 			)
 		}
 	}
@@ -165,7 +167,7 @@ func createRequest(
 ) (*clusterv1.CreateClusterRequest, error) {
 	listed, err := clients.RegionAdmin.ListRegions(ctx, &clusterv1.ListRegionsRequest{})
 	if err != nil {
-		return nil, apiError(ctx, clients, "list regions", err)
+		return nil, apiError(ctx, clients, target.Login, "list regions", err)
 	}
 	codes := make([]string, 0, len(listed.GetRegions()))
 	for _, known := range listed.GetRegions() {

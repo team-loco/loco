@@ -410,19 +410,25 @@ func TestWorkerWhoseAgentReadsNoTokenIsRefused(t *testing.T) {
 	}
 }
 
-func TestDeniedAccountIsNamedWithTheWayToSignOut(t *testing.T) {
+func TestDeniedAccountIsNamedWithTheWayToSignInAgain(t *testing.T) {
 	api := &fakeAPI{denied: true}
 	endpoint, session := clitest.Endpoint(t, api.register)
 	api.accepted = session
-	directory := workerDirectory(endpoint, testRegion)
-	command, _ := testCommand(t, t.Context())
-	err := checkWorker(command, connectTo(t, &fakeKubernetes{}), directory, directory.Name)
-	if err == nil {
-		t.Fatal("an account the API denies passed the check")
-	}
-	for _, want := range []string{testAccount, "loco logout"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("err = %v, want it to name %q", err, want)
+	cluster, single := connectTo(t, &fakeKubernetes{}), singleCluster(endpoint, false)
+	single.Values[install.ControlPlane]["api"] = map[string]any{"env": map[string]any{"WEB_URL": "https://" + webHost}}
+	for login, directory := range map[string]install.Directory{
+		"locoadm login,": workerDirectory(endpoint, testRegion),
+		"locoadm login --api " + endpoint + " --web https://" + webHost + ",": single,
+	} {
+		command, _ := testCommand(t, t.Context())
+		_, err := planWorker(command, cluster, directory, directory.Name)
+		if err == nil {
+			t.Fatal("an account the API denies got a plan")
+		}
+		for _, want := range []string{testAccount, login} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("err = %v, want it to name %q", err, want)
+			}
 		}
 	}
 }

@@ -184,7 +184,11 @@ func target(directory install.Directory, name string) enroll.Target {
 	if text(controlPlane, "defaultRegion") != "" {
 		settings = append(settings, "defaultRegion in loco-control-plane.yaml")
 	}
-	return enroll.Target{Name: name, Region: region, RegionSettings: strings.Join(settings, " and ")}
+	signIn := "locoadm login"
+	if web := text(controlPlane, "api", "env", "WEB_URL"); web != "" {
+		signIn += " --api " + text(directory.Values[install.Worker], "env", "CONTROL_PLANE_URL") + " --web " + web
+	}
+	return enroll.Target{Name: name, Region: region, RegionSettings: strings.Join(settings, " and "), Login: signIn}
 }
 
 // text is the string at path in values, or "" when values hold none there.
