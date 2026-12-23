@@ -33,7 +33,11 @@ const (
 	kubeletReadinessFailed = "Readiness probe failed:"
 )
 
-// podEvent holds the newest image pull, liveness kill and readiness probe failure the kubelet reported for a pod.
+// reasonSandboxFailed is the event the kubelet records each time a pod's sandbox does not start.
+const reasonSandboxFailed = "FailedCreatePodSandBox"
+
+// podEvent holds the newest image pull, liveness kill, readiness probe failure and sandbox failure the kubelet
+// reported for a pod.
 type podEvent struct {
 	uid               types.UID
 	pull              string
@@ -41,6 +45,7 @@ type podEvent struct {
 	livenessKill      metav1.Time
 	readinessFailure  string
 	readinessFailedAt metav1.Time
+	sandboxFailedAt   metav1.Time
 }
 
 type podEventKind int
@@ -50,6 +55,7 @@ const (
 	podEventPull
 	podEventLivenessKill
 	podEventReadinessFailure
+	podEventSandboxFailure
 )
 
 // kindOfPodEvent is what a kubelet event tells about a replica; a failed pull is left to the
@@ -64,6 +70,8 @@ func kindOfPodEvent(e *eventsv1.Event) podEventKind {
 		return podEventLivenessKill
 	case e.Reason == reasonUnhealthy && strings.HasPrefix(e.Note, kubeletReadinessFailed):
 		return podEventReadinessFailure
+	case e.Reason == reasonSandboxFailed:
+		return podEventSandboxFailure
 	default:
 		return podEventIgnored
 	}
@@ -138,6 +146,9 @@ func (r *PlacementReconciler) placementForPodEvent(ctx context.Context, obj clie
 		recorded.livenessKill = at
 	case kind == podEventReadinessFailure && at.After(recorded.readinessFailedAt.Time):
 		recorded.readinessFailure, recorded.readinessFailedAt = e.Note, at
+	case kind == podEventSandboxFailure && at.After(recorded.sandboxFailedAt.Time):
+		recorded.sandboxFailedAt = at
+		slog.WarnContext(ctx, "node could not start a replica", "pod", key, "node", pod.Spec.NodeName, "error", e.Note)
 	case kind == podEventPull && at.After(recorded.pulledAt.Time):
 		recorded.pull, recorded.pulledAt = e.Reason, at
 	default:
@@ -162,6 +173,19 @@ func (e podEvent) currentReadinessFailure(pod *corev1.Pod) string {
 		}
 	}
 	return e.readinessFailure
+}
+
+// sandboxFailing is whether the pod's sandbox failed to start and has not run since.
+func (e podEvent) sandboxFailing(pod *corev1.Pod) bool {
+	if e.sandboxFailedAt.IsZero() {
+		return false
+	}
+	for _, condition := range pod.Status.Conditions {
+		if condition.Type == corev1.PodReadyToStartContainers {
+			return condition.Status != corev1.ConditionTrue && !e.sandboxFailedAt.Before(&condition.LastTransitionTime)
+		}
+	}
+	return true
 }
 
 func eventTime(e *eventsv1.Event) metav1.Time {

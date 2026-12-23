@@ -21,6 +21,7 @@ const exitSIGTERM = 143
 
 const (
 	detailWaitingForReadiness = "waiting for readiness"
+	detailNodeCannotStart     = "the replica's node could not start it"
 	reasonContainerCreating   = "ContainerCreating"
 	reasonPodInitializing     = "PodInitializing"
 )
@@ -112,8 +113,12 @@ func classifyReplica(pod *corev1.Pod, events *podEvent, now time.Time) loco.Repl
 			if status.State.Waiting != nil {
 				result.Detail = status.State.Waiting.Message
 				reason := status.State.Waiting.Reason
-				if (reason == reasonContainerCreating || reason == reasonPodInitializing) && events != nil &&
-					events.pull == pullReasonPulling {
+				creating := reason == reasonContainerCreating || reason == reasonPodInitializing
+				switch {
+				case !creating || events == nil:
+				case events.sandboxFailing(pod):
+					result.Detail = detailNodeCannotStart
+				case events.pull == pullReasonPulling:
 					result.State = loco.ReplicaPulling
 					result.StateSince = events.pulledAt.DeepCopy()
 				}

@@ -123,6 +123,8 @@ func BenchmarkCachedPodEventMemory(b *testing.B) {
 	for _, tt := range []struct{ name, reason, note string }{
 		{"ignored", "Started", "Started container web"},
 		{"readiness", reasonUnhealthy, kubeletReadinessFailed + " HTTP probe failed with statuscode: 503"},
+		{"sandbox", reasonSandboxFailed, "Failed to create pod sandbox: rpc error: code = Unknown desc = " +
+			"failed to start noop process for unshare: fork/exec /proc/self/exe: no space left on device"},
 	} {
 		b.Run(tt.name, func(b *testing.B) {
 			for range b.N {
