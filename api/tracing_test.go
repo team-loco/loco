@@ -136,7 +136,7 @@ func TestStartTracingExportsOverOTLP(t *testing.T) {
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("purge HTTP error = %v, want cancellation", err)
 	}
-	for _, name := range []string{"river.work", "HTTP GET"} {
+	for _, name := range []string{"river.work", http.MethodGet} {
 		found := false
 		for _, recorded := range recorder.Ended() {
 			if recorded.Name() == name {
@@ -302,6 +302,33 @@ func TestRPCSpanContinuesTheCallerWhenItsParentIsTrusted(t *testing.T) {
 		isRPC := span.Name() == configv1connect.ConfigServiceGetConfigProcedure[1:]
 		if !isRPC && span.Parent().SpanID().String() != testParentSpan {
 			t.Errorf("HTTP span parent = %s, want the caller's span %s", span.Parent().SpanID(), testParentSpan)
+		}
+	}
+}
+
+func TestServerSpansOmitTheQuery(t *testing.T) {
+	recorder := recordGlobalSpans(t)
+	srv := httptest.NewServer(withServerTracing(http.NotFoundHandler(), false))
+	t.Cleanup(srv.Close)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/page?value=visitor-data", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if closeErr := resp.Body.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	srv.Close()
+	spans := recorder.Ended()
+	if len(spans) != 1 {
+		t.Fatalf("spans = %v, want one HTTP span", spanNames(spans))
+	}
+	for _, attr := range spans[0].Attributes() {
+		if strings.Contains(attr.Value.String(), "visitor-data") {
+			t.Errorf("span attribute %s = %q holds the query", attr.Key, attr.Value.String())
 		}
 	}
 }

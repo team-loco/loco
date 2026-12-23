@@ -10,6 +10,8 @@ import (
 	"connectrpc.com/otelconnect"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
 	"github.com/team-loco/loco/internal/envconfig"
@@ -70,11 +72,12 @@ func traceStreamingRPC(_ context.Context, spec connect.Spec) bool {
 }
 
 // withServerTracing continues the caller's trace when trustParent is set; otherwise each request
-// starts its own trace linked to the caller's span.
+// starts its own trace linked to the caller's span. Spans record an empty query.
 func withServerTracing(next http.Handler, trustParent bool) http.Handler {
 	handler := otelhttp.NewHandler(next, defaultServiceName,
 		otelhttp.WithFilter(traceHTTPRequest),
 		otelhttp.WithPublicEndpointFn(func(*http.Request) bool { return !trustParent }),
+		otelhttp.WithSpanOptions(trace.WithAttributes(semconv.URLQuery(""))),
 	)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := otelsetup.WithHTTPRequestContext(r.Context())
