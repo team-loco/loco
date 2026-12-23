@@ -7,15 +7,28 @@ import (
 	"maps"
 	"strings"
 
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+
+	"github.com/team-loco/loco/cmd/internal/host"
 	"github.com/team-loco/loco/cmd/internal/skew"
+	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
 	"github.com/team-loco/loco/internal/platformrelease"
 )
 
 // AllowUnknownVersionFlag lets an upgrade continue when two versions have no order.
 const AllowUnknownVersionFlag = "allow-unknown-version"
 
-// RegisteredWorker is a worker cluster the API knows and the version its agent reports.
-type RegisteredWorker struct{ ID, Name, Version string }
+// ControlPlaneURL is the API address a worker's values name.
+func ControlPlaneURL(worker map[string]any) (string, error) {
+	api, _, err := unstructured.NestedString(worker, "env", "CONTROL_PLANE_URL")
+	if err != nil {
+		return "", err
+	}
+	if _, err = host.ParseURL("env.CONTROL_PLANE_URL in loco-worker.yaml", api); err != nil {
+		return "", err
+	}
+	return strings.TrimRight(api, "/"), nil
+}
 
 // Versions decides whether an upgrade to Target is allowed.
 type Versions struct {
@@ -45,17 +58,21 @@ func (v Versions) NeedsWorkers(installed string) bool {
 }
 
 // CheckWorkers refuses a control-plane upgrade that leaves a worker more than one minor version behind.
-func (v Versions) CheckWorkers(workers []RegisteredWorker) error {
+func (v Versions) CheckWorkers(workers []*clusterv1.Cluster) error {
 	var behind []string
 	var unknown error
 	for _, worker := range workers {
-		switch skew.Between(v.Target, worker.Version) {
+		version := worker.GetAgentVersion()
+		if worker.GetRemovedAt() != nil || version == "" {
+			continue
+		}
+		switch skew.Between(v.Target, version) {
 		case skew.Unsupported:
 			behind = append(behind, fmt.Sprintf(
 				"%s runs %s: upgrade it first or, if it is gone, run locoadm cluster remove %s",
-				worker.Name, worker.Version, worker.ID))
+				worker.GetName(), version, worker.GetId()))
 		case skew.Unknown:
-			unknown = errors.Join(unknown, v.unknown("worker "+worker.Name, worker.Version))
+			unknown = errors.Join(unknown, v.unknown("worker "+worker.GetName(), version))
 		case skew.Supported, skew.Ahead:
 		}
 	}

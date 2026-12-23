@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
 )
 
 const (
@@ -65,7 +67,10 @@ func TestControlPlaneUpgradeLeavesNoWorkerTooFarBehind(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			workers := []RegisteredWorker{{"id-east", "east", tc.east}, {"id-west", "west", tc.west}}
+			workers := []*clusterv1.Cluster{
+				{Id: "id-east", Name: "east", AgentVersion: &tc.east},
+				{Id: "id-west", Name: "west", AgentVersion: &tc.west},
+			}
 			requireRule(t, Versions{Target: next}.CheckWorkers(workers), tc.want)
 			requireRule(t, Versions{Target: next, AllowUnknown: true}.CheckWorkers(workers), tc.wantWithFlag)
 		})

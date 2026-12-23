@@ -44,7 +44,7 @@ type gateway struct {
 // it prints the DNS records the operator creates, unless dns.enabled has Loco publish them.
 func awaitControlPlane(cmd *cobra.Command, cluster *install.Cluster, directory install.Directory) error {
 	ctx, out := cmd.Context(), cmd.OutOrStdout()
-	api, err := apiURL(directory)
+	api, err := install.ControlPlaneURL(directory.Values[install.Worker])
 	if err != nil {
 		return err
 	}
