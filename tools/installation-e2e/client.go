@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -143,6 +144,10 @@ func clientFlow(ctx context.Context, audit *leakAudit) error {
 	if err = changeAPIEnvironment(ctx); err != nil {
 		return err
 	}
+	operatorPhase(phaseRollback)
+	if err = rollBack(ctx); err != nil {
+		return err
+	}
 	operatorPhase(phaseTLSMinimum)
 	if err = verifyTLSMinimum(ctx, hostname); err != nil {
 		return err
@@ -160,6 +165,36 @@ func upgradeKeepingState(ctx context.Context, upgrade func(context.Context) erro
 	if err = recoveryDrill(ctx, upgrade); err != nil {
 		return err
 	}
+	return requireIdentity(ctx, before)
+}
+
+// rollBack undoes the upgrade with Helm, which must restore the baseline version and keep credentials and identities.
+func rollBack(ctx context.Context) error {
+	before, err := identitySnapshot(ctx)
+	if err != nil {
+		return err
+	}
+	for _, release := range slices.Backward(platformCharts) {
+		if _, err = command(
+			ctx,
+			"",
+			nil,
+			helmExecutable,
+			"rollback",
+			release,
+			"--namespace",
+			controlNamespace,
+		); err != nil {
+			return err
+		}
+	}
+	if err = waitVersions(ctx, baselineVersion); err != nil {
+		return err
+	}
+	return requireIdentity(ctx, before)
+}
+
+func requireIdentity(ctx context.Context, before string) error {
 	after, err := identitySnapshot(ctx)
 	if err != nil {
 		return err

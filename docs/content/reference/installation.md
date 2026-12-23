@@ -254,6 +254,17 @@ The API supports agents at its own minor version and the preceding minor. `upgra
 
 A chart upgrade that fails is rolled back, and the command reports why. If `locoadm` is killed while it upgrades a chart, a rerun refuses to continue until 15 minutes after that chart's upgrade started, then takes over.
 
+### Undo an upgrade
+
+`locoadm upgrade` does not downgrade. To return to the version and settings before the last upgrade, roll the charts back with Helm 4, the workers first and then the control plane:
+
+```sh
+helm --kube-context worker rollback loco-worker --namespace loco-system
+helm --kube-context control-plane rollback loco-control-plane --namespace loco-system
+```
+
+Database migrations stay applied; each release keeps them compatible with the release before it. Secrets that `upgrade` changed keep their new values.
+
 ### Change settings and Secrets
 
 Edit the values files or the files in `secrets/`, such as `api-env.yaml` for the API environment, then pass the directory to `upgrade`. It works with or without a new version:

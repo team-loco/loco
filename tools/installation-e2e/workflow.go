@@ -29,6 +29,7 @@ const (
 	phaseReleaseVersion  = "release-version"
 	phaseWorkloads       = "workloads"
 	phaseSecretChange    = "secret-change"
+	phaseRollback        = "rollback"
 	phaseSourceDeploy    = "source-deploy"
 	phaseSourceHTTPS     = "source-https"
 	phaseSourceVerify    = "source-verify"
@@ -43,7 +44,7 @@ var knownPhases = []string{
 	phasePreflight, phaseInterrupt, phaseControlPlane, phaseAdminStatus, phasePreLoginAudit, phaseLogin,
 	phaseLoginApprove, phaseLoginApproved, phasePostLoginAudit, phaseWorkers, phaseUpgrade, phaseReady,
 	phaseFreshHome, phaseWorkloads, phaseSourceDeploy, phaseSourceHTTPS, phaseSourceVerify,
-	phaseNetworkPolicy, phaseSecretChange, phaseRecovery, phaseTLSMinimum, phaseCompletionAudit,
+	phaseNetworkPolicy, phaseSecretChange, phaseRollback, phaseRecovery, phaseTLSMinimum, phaseCompletionAudit,
 }
 
 var errOperatorOutputLimit = errors.New("operator output exceeded capture limit")
