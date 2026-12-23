@@ -2,6 +2,8 @@ package install
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 
 const (
 	testNode      = "worker-1"
+	otherNode     = "worker-2"
 	enabledValue  = "enabled"
 	sysctlSetting = "user.max_user_namespaces"
 )
@@ -23,7 +26,7 @@ const (
 func TestNodesAreCheckedOncePerKind(t *testing.T) {
 	cluster := connect(t)
 	addNode(t, cluster, testNode, "Talos", nil)
-	addNode(t, cluster, "worker-2", "Talos", nil)
+	addNode(t, cluster, otherNode, "Talos", nil)
 	addNode(t, cluster, "ubuntu", "Ubuntu", nil)
 	addNode(t, cluster, "cordoned", "Debian", func(node *corev1.Node) { node.Spec.Unschedulable = true })
 	addNode(t, cluster, "tainted", "Flatcar", func(node *corev1.Node) {
@@ -37,13 +40,14 @@ func TestNodesAreCheckedOncePerKind(t *testing.T) {
 	names := map[string]bool{}
 	for _, pod := range pods {
 		require.False(t, *pod.Spec.HostUsers)
-		terms := pod.Spec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms
-		for _, term := range terms {
-			names[term.MatchFields[0].Values[0]] = true
+		require.False(t, pod.Spec.Containers[0].Resources.Limits.Cpu().IsZero())
+		require.False(t, pod.Spec.Containers[0].Resources.Limits.Memory().IsZero())
+		for _, name := range allowedNodes(&pod) {
+			names[name] = true
 		}
 		setCondition(t, cluster, &pod, corev1.PodReadyToStartContainers, corev1.ConditionTrue, "")
 	}
-	require.Equal(t, map[string]bool{testNode: true, "worker-2": true, "ubuntu": true}, names)
+	require.Equal(t, map[string]bool{testNode: true, otherNode: true, "ubuntu": true}, names)
 	require.NoError(t, <-result)
 	requireDeleted(t, cluster)
 }
@@ -58,17 +62,17 @@ func TestNodeCheckNamesTheNodeAndTheCause(t *testing.T) {
 	}{
 		{"user namespaces are off", func(t *testing.T, c *Cluster, pod *corev1.Pod) {
 			t.Helper()
-			bind(t, c, pod)
+			bind(t, c, pod, testNode)
 			refuse(t, c, pod, "failed to start noop process for unshare: no space left on device")
 		}, []string{"node worker-1 cannot start", sysctlSetting, "no space left on device"}, "in time"},
 		{"the runtime has no user namespaces", func(t *testing.T, c *Cluster, pod *corev1.Pod) {
 			t.Helper()
-			bind(t, c, pod)
+			bind(t, c, pod, testNode)
 			refuse(t, c, pod, "can't set `spec.hostUsers: false`, runtime does not support user namespaces")
 		}, []string{"node worker-1 cannot start", "containerd 2.0"}, "in time"},
 		{"the network plugin fails", func(t *testing.T, c *Cluster, pod *corev1.Pod) {
 			t.Helper()
-			bind(t, c, pod)
+			bind(t, c, pod, testNode)
 			refuse(t, c, pod, "failed to setup network for sandbox")
 		}, []string{"node worker-1 did not start", "failed to setup network for sandbox"}, sysctlSetting},
 		{"no node has room", func(t *testing.T, c *Cluster, pod *corev1.Pod) {
@@ -94,6 +98,77 @@ func TestNodeCheckNamesTheNodeAndTheCause(t *testing.T) {
 	}
 }
 
+func TestEachNodeKindGetsItsOwnResult(t *testing.T) {
+	const unshare = "failed to start noop process for unshare"
+	for _, test := range []struct {
+		name    string
+		refused []string
+	}{
+		{"one refused", []string{testNode}},
+		{"both refused", []string{testNode, otherNode}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			cluster := connect(t)
+			addNode(t, cluster, testNode, "Talos", nil)
+			addNode(t, cluster, otherNode, "Ubuntu", nil)
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			result := checkNodes(ctx, cluster)
+			for _, pod := range testPods(t, cluster, 2) {
+				node := allowedNodes(&pod)[0]
+				bind(t, cluster, &pod, node)
+				if slices.Contains(test.refused, node) {
+					refuse(t, cluster, &pod, unshare+" on "+node)
+					continue
+				}
+				current, err := cluster.client.CoreV1().Pods(pod.Namespace).
+					Get(t.Context(), pod.Name, metav1.GetOptions{})
+				require.NoError(t, err)
+				setCondition(t, cluster, current, corev1.PodReadyToStartContainers, corev1.ConditionTrue, "")
+			}
+
+			err := <-result
+			for _, node := range test.refused {
+				require.ErrorContains(t, err, "node "+node+" cannot start")
+				require.ErrorContains(t, err, unshare+" on "+node)
+			}
+			require.Equal(t, len(test.refused), strings.Count(err.Error(), "\n")+1, err)
+		})
+	}
+}
+
+func TestNodeCheckLeavesAnotherRunsPods(t *testing.T) {
+	cluster := connect(t)
+	addNode(t, cluster, testNode, "Talos", nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	first := checkNodes(ctx, cluster)
+	other := testPods(t, cluster, 1)[0]
+	second := checkNodes(t.Context(), cluster)
+	for _, pod := range testPods(t, cluster, 2) {
+		if pod.Name != other.Name {
+			setCondition(t, cluster, &pod, corev1.PodReadyToStartContainers, corev1.ConditionTrue, "")
+		}
+	}
+	require.NoError(t, <-second)
+	left := testPods(t, cluster, 1)[0]
+	require.Equal(t, other.Name, left.Name)
+	require.Nil(t, left.DeletionTimestamp)
+	cancel()
+	require.ErrorIs(t, <-first, context.Canceled)
+}
+
+func TestNodeCheckSaysWhenNoNodeTakesApps(t *testing.T) {
+	cluster := connect(t)
+	addNode(t, cluster, testNode, "Talos", func(node *corev1.Node) { node.Spec.Unschedulable = true })
+	var reported []string
+	require.NoError(t, cluster.CheckNodes(t.Context(), worker(), func(message string) {
+		reported = append(reported, message)
+	}))
+	require.Len(t, reported, 1)
+	require.Contains(t, reported[0], "No node accepts apps yet")
+}
+
 func TestInterruptedNodeCheckDeletesItsPods(t *testing.T) {
 	cluster := connect(t)
 	addNode(t, cluster, testNode, "Talos", nil)
@@ -109,7 +184,7 @@ func TestInterruptedNodeCheckDeletesItsPods(t *testing.T) {
 func TestNodesAreNotCheckedWithoutAWorkerToInstall(t *testing.T) {
 	cluster := connect(t)
 	addNode(t, cluster, testNode, "Talos", nil)
-	unexpected := func() { t.Error("the check created Pods") }
+	unexpected := func(message string) { t.Error("the check ran: " + message) }
 	require.NoError(t, cluster.CheckNodes(t.Context(), controlPlane(), unexpected))
 
 	require.NoError(t, helm(t, cluster).Releases.Create(&helmrelease.Release{
@@ -158,7 +233,7 @@ spec:
 func TestUnreadyMetricsServerNamesTheSetting(t *testing.T) {
 	cluster := connect(t)
 	pods := cluster.client.CoreV1().Pods(platformrelease.Namespace)
-	pod := nodeCheckPod([]string{testNode})
+	pod := nodeCheckPod([]string{testNode}, nil)
 	pod.Spec.Containers[0].Name = metricsServer
 	pod, err := pods.Create(t.Context(), pod, metav1.CreateOptions{})
 	require.NoError(t, err)
@@ -205,7 +280,7 @@ func addNode(t *testing.T, cluster *Cluster, name, image string, change func(*co
 
 func checkNodes(ctx context.Context, cluster *Cluster) <-chan error {
 	result := make(chan error, 1)
-	go func() { result <- cluster.CheckNodes(ctx, worker(), func() {}) }()
+	go func() { result <- cluster.CheckNodes(ctx, worker(), func(string) {}) }()
 	return result
 }
 
@@ -240,10 +315,20 @@ func requireDeleted(t *testing.T, cluster *Cluster) {
 	}
 }
 
-func bind(t *testing.T, cluster *Cluster, pod *corev1.Pod) {
+// allowedNodes are the nodes a test Pod may run on.
+func allowedNodes(pod *corev1.Pod) []string {
+	terms := pod.Spec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms
+	names := make([]string, 0, len(terms))
+	for _, term := range terms {
+		names = append(names, term.MatchFields[0].Values[0])
+	}
+	return names
+}
+
+func bind(t *testing.T, cluster *Cluster, pod *corev1.Pod, node string) {
 	t.Helper()
 	require.NoError(t, cluster.client.CoreV1().Pods(pod.Namespace).Bind(t.Context(), &corev1.Binding{
-		Name: pod.Name, Target: corev1.ObjectReference{Kind: "Node", Name: testNode},
+		Name: pod.Name, Target: corev1.ObjectReference{Kind: "Node", Name: node},
 	}, metav1.CreateOptions{}))
 }
 

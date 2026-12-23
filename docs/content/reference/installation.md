@@ -241,7 +241,7 @@ It checks the cluster before it changes anything, and stops with the reason when
 - the worker chart would install metrics-server and the cluster already serves `metrics.k8s.io`
 - a Secret in the cluster holds different data than its file and a Loco chart has finished installing; change it with [`upgrade`](#change-settings-and-secrets)
 
-Before the first installation of a worker, it also starts a test Pod with its own user namespace in the `default` namespace, on one node for each combination of OS image, kernel and container runtime, and deletes it. It stops when a Pod does not start within a minute, and names the node and the reason. It skips cordoned and tainted nodes, and does not check nodes you add later.
+Before the first installation of a worker, it also starts a test Pod with its own user namespace in the `default` namespace, on one node for each combination of OS image, kernel and container runtime, and deletes it. It stops when a Pod does not start within a minute, and names the node and the reason. It skips cordoned and tainted nodes. When no other node exists, it says that it checked none and continues. It does not check nodes you add later.
 
 If the first installation fails because of a wrong setting, such as `DATABASE_URL` in `secrets/api-env.yaml`, correct the file and run `install` again. Until a Loco chart has finished installing, it applies the changed Secrets.
 

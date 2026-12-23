@@ -7,10 +7,13 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/rand"
 	"k8s.io/apimachinery/pkg/util/wait"
 
 	"github.com/team-loco/loco/internal/platformrelease"
@@ -20,15 +23,16 @@ const (
 	nodeCheckLabel    = "platform.loco.io/node-check"
 	nodeCheckTimeout  = time.Minute
 	nodeCheckInterval = time.Second
+	nodeCheckIDLength = 8
 
 	userNamespacesHelp = "set the sysctl user.max_user_namespaces to 11255 on every node, on Talos in machine.sysctls " +
 		"or, from v1.14, in a SysctlConfig document; nodes also need Linux 6.3 and containerd 2.0 or CRI-O 1.25, or newer"
 )
 
 // CheckNodes fails when a node cannot start a Pod in its own user namespace, as every app runs. It starts one Pod
-// per combination of OS image, kernel and container runtime, and deletes them. It calls begin before it creates
-// them, and does nothing without a worker to install or once one was installed.
-func (c *Cluster) CheckNodes(ctx context.Context, directory Directory, begin func()) (err error) {
+// per combination of OS image, kernel and container runtime, and deletes them. It reports what it checks, and does
+// nothing without a worker to install or once one was installed.
+func (c *Cluster) CheckNodes(ctx context.Context, directory Directory, report func(string)) (err error) {
 	if directory.Values[Worker] == nil {
 		return nil
 	}
@@ -41,20 +45,27 @@ func (c *Cluster) CheckNodes(ctx context.Context, directory Directory, begin fun
 	if err != nil {
 		return err
 	}
-	begin()
+	if len(kinds) == 0 {
+		report("No node accepts apps yet, so install did not check whether nodes can run them")
+		return nil
+	}
+	report("Checking that the nodes can run apps")
 	client := c.client.CoreV1().Pods(metav1.NamespaceDefault)
+	// Another run's Pods carry another value.
+	labels := map[string]string{nodeCheckLabel: rand.String(nodeCheckIDLength)}
+	selector := metav1.FormatLabelSelector(metav1.SetAsLabelSelector(labels))
 	defer func() {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), diagnoseTimeout)
 		defer cancel()
 		if deleteErr := client.DeleteCollection(
-			cleanup, metav1.DeleteOptions{}, metav1.ListOptions{LabelSelector: nodeCheckLabel},
+			cleanup, metav1.DeleteOptions{}, metav1.ListOptions{LabelSelector: selector},
 		); deleteErr != nil {
-			err = errors.Join(err, fmt.Errorf("delete the test Pods labeled %s: %w", nodeCheckLabel, deleteErr))
+			err = errors.Join(err, fmt.Errorf("delete the test Pods labeled %s: %w", selector, deleteErr))
 		}
 	}()
 	var names []string
 	for _, nodes := range kinds {
-		pod, createErr := client.Create(ctx, nodeCheckPod(nodes), metav1.CreateOptions{})
+		pod, createErr := client.Create(ctx, nodeCheckPod(nodes, labels), metav1.CreateOptions{})
 		if createErr != nil {
 			return fmt.Errorf("create a test Pod: %w", createErr)
 		}
@@ -62,10 +73,12 @@ func (c *Cluster) CheckNodes(ctx context.Context, directory Directory, begin fun
 	}
 	bounded, cancel := context.WithTimeout(ctx, nodeCheckTimeout)
 	defer cancel()
-	var problems []error
-	for _, name := range names {
-		problems = append(problems, c.awaitSandbox(bounded, name))
+	problems := make([]error, len(names))
+	var waiting sync.WaitGroup
+	for index, name := range names {
+		waiting.Go(func() { problems[index] = c.awaitSandbox(bounded, name) })
 	}
+	waiting.Wait()
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return fmt.Errorf("the check of the nodes was interrupted: %w", ctx.Err())
 	}
@@ -95,16 +108,19 @@ func (c *Cluster) nodeKinds(ctx context.Context) (map[[3]string][]string, error)
 }
 
 // nodeCheckPod may run on any of nodes. Its image is never pulled, because only its sandbox has to start.
-func nodeCheckPod(nodes []string) *corev1.Pod {
+func nodeCheckPod(nodes []string, labels map[string]string) *corev1.Pod {
 	terms := make([]corev1.NodeSelectorTerm, 0, len(nodes))
 	for _, node := range nodes {
 		terms = append(terms, corev1.NodeSelectorTerm{MatchFields: []corev1.NodeSelectorRequirement{{
 			Key: metav1.ObjectNameField, Operator: corev1.NodeSelectorOpIn, Values: []string{node},
 		}}})
 	}
+	resources := corev1.ResourceList{
+		corev1.ResourceCPU: resource.MustParse("10m"), corev1.ResourceMemory: resource.MustParse("16Mi"),
+	}
 	return &corev1.Pod{
 		GenerateName: "loco-node-check-",
-		Labels:       map[string]string{nodeCheckLabel: "true"},
+		Labels:       labels,
 		Spec: corev1.PodSpec{
 			HostUsers:                    new(false),
 			AutomountServiceAccountToken: new(false),
@@ -118,8 +134,9 @@ func nodeCheckPod(nodes []string) *corev1.Pod {
 			},
 			Containers: []corev1.Container{{
 				Name:            "check",
-				Image:           "loco-node-check",
+				Image:           "loco-node-check:none",
 				ImagePullPolicy: corev1.PullNever,
+				Resources:       corev1.ResourceRequirements{Requests: resources, Limits: resources},
 				SecurityContext: &corev1.SecurityContext{
 					AllowPrivilegeEscalation: new(false),
 					Capabilities:             &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}},

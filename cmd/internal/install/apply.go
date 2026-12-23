@@ -282,8 +282,7 @@ func (c *Cluster) unready(ctx context.Context, step Step) error {
 		problems = append(problems, errors.New(
 			"metrics-server is ready once it reads metrics from a kubelet; the likely cause is kubelet serving "+
 				"certificates the cluster CA did not sign. Sign them with that CA, or skip their verification with "+
-				"metrics-server.args: [--kubelet-insecure-tls] in loco-worker.yaml. If the cluster already serves "+
-				"metrics.k8s.io, set metrics-server.enabled: false",
+				"metrics-server.args: [--kubelet-insecure-tls] in loco-worker.yaml",
 		))
 	}
 	return errors.Join(problems...)
