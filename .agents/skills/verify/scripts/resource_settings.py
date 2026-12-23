@@ -22,7 +22,7 @@ label = f"Verified {slug}"
 
 with session(out) as browser:
     context, page, errors = open_page(browser, state=state)
-    page.goto(base + "?env=production&tab=settings")
+    page.goto(base + "?env=production&tab=settings&group=general")
     name_input = page.locator("#set-general").get_by_role(
         "textbox", name="Name", exact=True
     )

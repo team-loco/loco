@@ -12,7 +12,7 @@ A service's settings page lets its team rename it, change its image, start comma
 ## How to get to it (user POV)
 
 - From a service's overview, choose `Resource settings`.
-- Open `/org/<org>/wks/<workspace>/resource/<resource>?env=production&tab=settings`.
+- Open `/org/<org>/wks/<workspace>/resource/<resource>?env=production&tab=settings&group=general`.
 - Choose a section in the left list, such as `General` or `Health check`, to scroll to it.
 - CLI: `loco resource status <slug> --output json` reads the stored service. `loco resource scale <slug>` changes scaling.
 
@@ -23,7 +23,7 @@ Preconditions:
 - An instance runs on `tests/ui/fixtures/deployment-history/scenario.json`, and the doctor commands succeed.
 - `seed_settings_resource(state, "<prefix>")` from `tests/ui/settings_fixture.py` seeds a running service in `acme/shared` and returns its slug, its ID and its settings URL.
 
-- **Open settings.** `page.goto(base + "?env=production&tab=settings")`. The `textbox` named `Name` inside `#set-general` holds the slug.
+- **Open settings.** `page.goto(base + "?env=production&tab=settings&group=general")`. The `textbox` named `Name` inside `#set-general` holds the slug.
 - **Rename.** `name_input.fill(label)`, then click `get_by_role("button", name="Save", exact=True)` inside `expect_rpc(page, "UpdateResource", lambda body: body.get("name") == label)`. The response is OK, `Saved <label>` shows, and `1 unsaved change` hides.
 - **Reload.** `page.reload()`. The level-1 heading reads the new label.
 - **Read back.** `sql(state, "SELECT name FROM resources WHERE id='<id>';")` returns the label. `loco resource status <slug> --output json` exits 0, and its output contains the label.
