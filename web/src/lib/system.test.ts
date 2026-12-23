@@ -71,9 +71,19 @@ describe("agentBehind", () => {
 		expect(agentBehind("v0.0.218", "v0.0.219")).toBe(false);
 	});
 
+	test("orders release candidates", () => {
+		expect(agentBehind("1.3.0-rc.10", "1.3.0-rc.2")).toBe(true);
+		expect(agentBehind("1.3.0-rc.2", "1.3.0-rc.10")).toBe(false);
+		expect(agentBehind("1.3.0", "1.3.0-rc.1")).toBe(true);
+		expect(agentBehind("1.3.0-rc.1", "1.3.0")).toBe(false);
+		expect(agentBehind("1.3.0-rc.1", "1.2.9")).toBe(true);
+		expect(agentBehind("1.2.9", "1.3.0-rc.1")).toBe(false);
+	});
+
 	test("is false when a version is not a release", () => {
 		expect(agentBehind("(devel)", "v0.0.1")).toBe(false);
 		expect(agentBehind("v0.0.2", "sha-abc")).toBe(false);
+		expect(agentBehind("0.0.2", "0.0.0-local.gaaaaaaaaaaaa")).toBe(false);
 		expect(agentBehind("v0.0.2", undefined)).toBe(false);
 	});
 });

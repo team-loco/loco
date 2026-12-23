@@ -119,6 +119,18 @@ func TestParseAgentConfigReadsTheEnvironment(t *testing.T) {
 	}
 }
 
+func TestAgentReportsTheReleaseItWasInstalledFrom(t *testing.T) {
+	env := agentEnv()
+	env[envReleaseVersion] = "1.2.3"
+	cfg, err := parseAgentConfig(lookup(env), testAgentVersion)
+	if err != nil {
+		t.Fatalf("parseAgentConfig: %v", err)
+	}
+	if cfg.AgentVersion != "1.2.3" {
+		t.Errorf("agent version = %q, want 1.2.3", cfg.AgentVersion)
+	}
+}
+
 func TestParseAgentConfigRejectsMissingValues(t *testing.T) {
 	required := []string{
 		envControlPlaneURL,

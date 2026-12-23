@@ -39,6 +39,7 @@ var (
 	errReapplyIdentityChanged = errors.New(
 		"repeat apply replaced installation credentials or worker identity",
 	)
+	errReleaseNotReported       = errors.New("installed release is not reported")
 	errStagingEnvironmentCreate = errors.New("create staging environment failed")
 	errUnrestrictedProbeFailed  = errors.New("unrestricted fixture cannot reach the Kubernetes API")
 	errWorkerIdentityIncomplete = errors.New("worker identity is incomplete")
@@ -54,6 +55,7 @@ const (
 	fixtureAPIURL          = "http://api.installation.test"
 	fixtureClient          = "loco"
 	clientTimeout          = 45 * time.Minute
+	agentReportTimeout     = time.Minute
 	fixtureWorkloadTimeout = 5 * time.Minute
 	httpsReadyTimeout      = 2 * time.Minute
 	fixtureResponseLimit   = 1 << 20
@@ -172,6 +174,9 @@ func clientFlow(ctx context.Context, audit *leakAudit, hostname string) error {
 	if err = requireAdminsClaimed(ctx); err != nil {
 		return err
 	}
+	if err = requireReleaseReported(ctx, "staging"); err != nil {
+		return err
+	}
 	if err = createFluxWorker(ctx, "post-upgrade", true); err != nil {
 		return err
 	}
@@ -200,6 +205,55 @@ func requireAdminsClaimed(ctx context.Context) error {
 		return errAdminsUnclaimed
 	}
 	return nil
+}
+
+// requireReleaseReported checks that the API and worker's agent report the release the cluster runs.
+func requireReleaseReported(ctx context.Context, worker string) error {
+	operatorPhase(phaseReleaseVersion)
+	release, err := kubectl(ctx, "-n", "flux-system", "get", "helmrelease", controlPlaneRelease,
+		"-o", `jsonpath={.metadata.labels.platform\.loco\.io/release}`)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, agentReportTimeout)
+	defer cancel()
+	retry := time.NewTicker(time.Second)
+	defer retry.Stop()
+	for {
+		output, statusErr := locoadm(ctx, "status", "--host", fixtureAPIURL)
+		if statusErr != nil {
+			return fmt.Errorf("read versions from the API: %w", statusErr)
+		}
+		var status struct {
+			APIVersion string `json:"apiVersion"`
+			Clusters   []struct {
+				Cluster struct {
+					Name         string `json:"name"`
+					AgentVersion string `json:"agentVersion"`
+				} `json:"cluster"`
+				VersionSkew string `json:"versionSkew"`
+			} `json:"clusters"`
+		}
+		if err = json.Unmarshal(output, &status); err != nil {
+			return fmt.Errorf("read versions from the API: %w", err)
+		}
+		if status.APIVersion != string(release) {
+			return fmt.Errorf("%w: API reports %q, installed %q", errReleaseNotReported, status.APIVersion, release)
+		}
+		for _, cluster := range status.Clusters {
+			if cluster.Cluster.Name != worker {
+				continue
+			}
+			if cluster.Cluster.AgentVersion == string(release) && cluster.VersionSkew == "supported" {
+				return nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("%w: worker %s never reported %q", errReleaseNotReported, worker, release)
+		case <-retry.C:
+		}
+	}
 }
 
 // signIn keeps installation diagnostics and credential auditing at the CLI boundary.

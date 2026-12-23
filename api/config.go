@@ -367,7 +367,7 @@ func newAPIConfig() *APIConfig {
 		Agent:                 agentConfig,
 		Ingest:                ingestConfig,
 		Purge:                 newPurgeConfig(),
-		Version:               buildinfo.Version(version),
+		Version:               envconfig.String("LOCO_RELEASE_VERSION", buildinfo.Version(version)),
 		Env:                   envconfig.String("APP_ENV", ""),
 		TrustedProxyHops:      int(nonNegativeInt32Env("LOCO_TRUSTED_PROXY_HOPS", 0)),
 		Database:              database,

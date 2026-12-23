@@ -449,6 +449,9 @@
           },
           "additionalProperties": false
         },
+        "releaseVersion": {
+          "type": "string"
+        },
         "replicaCount": {
           "type": "integer",
           "minimum": 0

@@ -32,6 +32,14 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].readinessProbe.httpGet
           value: {path: /readyz, port: probes}
+  - it: reports the release it was installed from
+    set:
+      agent.releaseVersion: 1.2.3
+    template: templates/agent-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_RELEASE_VERSION, value: 1.2.3}
   - it: exports agent metrics to the cluster collector by default
     template: templates/agent-deployment.yaml
     asserts:

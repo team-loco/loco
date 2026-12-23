@@ -21,6 +21,7 @@ import (
 	"github.com/team-loco/loco/api/sweepers"
 	"github.com/team-loco/loco/api/webhooks"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
+	"github.com/team-loco/loco/internal/buildinfo"
 	chClient "github.com/team-loco/loco/internal/clickhouse"
 	"github.com/team-loco/loco/internal/envconfig"
 	"github.com/team-loco/loco/internal/workloadplatform"
@@ -117,6 +118,17 @@ func clearAPIConfigEnv(t *testing.T) {
 	t.Setenv(transitMethodEnv, transit.AuthToken)
 	t.Setenv(transitAuthEnv, testTransitAuth)
 	t.Setenv(ingestKeyEnv, testIngestKey)
+}
+
+func TestAPIReportsTheReleaseItWasInstalledFrom(t *testing.T) {
+	clearAPIConfigEnv(t)
+	if got, want := newAPIConfig().Version, buildinfo.Version(version); got != want {
+		t.Errorf("version without a release = %q, want the build version %q", got, want)
+	}
+	t.Setenv("LOCO_RELEASE_VERSION", "1.2.3")
+	if got := newAPIConfig().Version; got != "1.2.3" {
+		t.Errorf("version = %q, want 1.2.3", got)
+	}
 }
 
 func TestNewAPIConfigReadsObservability(t *testing.T) {

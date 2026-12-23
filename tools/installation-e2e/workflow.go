@@ -24,6 +24,7 @@ const (
 	phaseWorkers         = "workers"
 	phaseUpgrade         = "upgrade"
 	phaseFreshHome       = "fresh-home"
+	phaseReleaseVersion  = "release-version"
 	phaseWorkloads       = "workloads"
 	phaseSourceDeploy    = "source-deploy"
 	phaseSourceHTTPS     = "source-https"
@@ -38,7 +39,7 @@ const (
 var knownPhases = []string{
 	phasePreflight, phaseControlPlane, phaseAdminStatus, phasePreLoginAudit, phaseLogin,
 	phaseLoginApprove, phaseLoginApproved, phasePostLoginAudit, phaseWorkers, phaseUpgrade,
-	phaseFreshHome, phaseWorkloads, phaseSourceDeploy, phaseSourceHTTPS, phaseSourceVerify,
+	phaseFreshHome, phaseReleaseVersion, phaseWorkloads, phaseSourceDeploy, phaseSourceHTTPS, phaseSourceVerify,
 	phaseNetworkPolicy, phaseRecovery, phaseTLSMinimum, phaseCompletionAudit,
 }
 

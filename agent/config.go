@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -43,6 +44,7 @@ const (
 	envReconnectBaseDelay       = "LOCO_RECONNECT_BASE_DELAY"
 	envReconnectMaxDelay        = "LOCO_RECONNECT_MAX_DELAY"
 	envHealthyStreamDuration    = "LOCO_HEALTHY_STREAM_DURATION"
+	envReleaseVersion           = "LOCO_RELEASE_VERSION"
 	envLogLevel                 = "LOG_LEVEL"
 	envGateway                  = "LOCO_GATEWAY"
 	envCertificates             = "LOCO_CERTIFICATES"
@@ -142,7 +144,7 @@ func newAgentConfig() *Config {
 
 func parseAgentConfig(getenv func(string) string, agentVersion string) (*Config, error) {
 	cfg := &Config{
-		AgentVersion:  agentVersion,
+		AgentVersion:  cmp.Or(getenv(envReleaseVersion), agentVersion),
 		Kubeconfig:    getenv(envKubeconfig),
 		JoinToken:     getenv(envJoinToken),
 		JoinTokenFile: getenv(envJoinTokenFile),

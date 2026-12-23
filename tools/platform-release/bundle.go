@@ -304,7 +304,7 @@ func buildBundle(manifest releaseManifest, ns object) (releaseFiles, error) {
 		"loco-control-plane",
 		"loco-system",
 		object{
-			imageAPI:   object{fieldImage: pinned[imageAPI]},
+			imageAPI:   object{fieldImage: pinned[imageAPI], "releaseVersion": manifest.Version},
 			"ui":       object{fieldImage: pinned["ui"]},
 			"obsProxy": object{fieldImage: pinned["obs-proxy"]},
 		},
@@ -320,7 +320,7 @@ func buildBundle(manifest releaseManifest, ns object) (releaseFiles, error) {
 		"loco-worker",
 		"loco-system",
 		object{
-			imageAgent:      object{fieldImage: pinned[imageAgent]},
+			imageAgent:      object{fieldImage: pinned[imageAgent], "releaseVersion": manifest.Version},
 			imageController: object{fieldImage: pinned[imageController]},
 			buildsName:      object{"builderImage": pinned["builder"]},
 			gatewayChart:    object{fieldEnabled: false},
