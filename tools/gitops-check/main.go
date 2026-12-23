@@ -233,6 +233,7 @@ func initialize(ctx context.Context, root, scratch, output string, flags ...stri
 		"--api", "https://api.test",
 		"--web", "https://console.test",
 		"--domain", "apps.test",
+		"--ingest", "ingest.test",
 		"--region", "us-ca-1",
 		"--admin", "admin@test.local",
 		"--api-env-file", env,

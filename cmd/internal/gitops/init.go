@@ -23,11 +23,14 @@ import (
 	"github.com/team-loco/loco/cmd/internal/dotenv"
 	"github.com/team-loco/loco/cmd/internal/host"
 	example "github.com/team-loco/loco/examples/gitops"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/yaml"
 )
 
 type InitOptions struct {
 	Output, API, Web, Domain, Region, Admin, APIEnvFile string
+	// Ingest is the hostname the control plane receives worker telemetry on.
+	Ingest string
 	// Flux writes a GitOps repository for Flux, which pins Bundle, in place of files for locoadm install.
 	Flux          bool
 	Bundle        string
@@ -61,6 +64,9 @@ func Init(options InitOptions) error {
 	if options.Output == "" || options.Domain == "" || options.Region == "" || options.Admin == "" {
 		return errors.New("output, domain, region and admin are required")
 	}
+	if err = checkHostnames(options); err != nil {
+		return err
+	}
 	repository, pin, err := parseBundle(options)
 	if err != nil {
 		return err
@@ -84,6 +90,8 @@ func Init(options InitOptions) error {
 		webURL.Hostname(),
 		"apps.example.com",
 		options.Domain,
+		"ingest.example.com",
+		options.Ingest,
 		"us-ca-1",
 		options.Region,
 		"admin@example.com",
@@ -143,6 +151,21 @@ func Init(options InitOptions) error {
 		return writeInstallation(files, options)
 	}
 	return write(options.Output, files)
+}
+
+// checkHostnames fails when a hostname flag holds anything else, such as a URL.
+func checkHostnames(options InitOptions) error {
+	hostnames := []struct{ flag, value string }{{"--domain", options.Domain}, {"--ingest", options.Ingest}}
+	if options.Registry != "" {
+		hostnames = append(hostnames, struct{ flag, value string }{"--registry", options.Registry})
+	}
+	for _, hostname := range hostnames {
+		if len(validation.IsDNS1123Subdomain(hostname.value)) > 0 {
+			return fmt.Errorf(
+				"set %s to a lowercase hostname without a scheme, port or path, not %q", hostname.flag, hostname.value)
+		}
+	}
+	return nil
 }
 
 // parseBundle splits the bundle reference --flux pins into its repository and digest.

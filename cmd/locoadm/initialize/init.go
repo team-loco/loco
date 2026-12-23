@@ -53,6 +53,11 @@ func Command() *cobra.Command {
 		{"web", &options.Web, "Public dashboard URL"},
 		{"domain", &options.Domain, "Worker application domain"},
 		{
+			"ingest",
+			&options.Ingest,
+			"Public hostname of the control plane that workers send logs, metrics and traces to, such as ingest.example.com",
+		},
+		{
 			"region",
 			&options.Region,
 			"Region code of the worker and the control plane, such as us-ca-1; locoadm cluster create prints it",

@@ -59,6 +59,9 @@ func TestInitWritesInstallationDirectories(t *testing.T) {
 				if strings.Contains(string(data), "example-") {
 					t.Errorf("%s keeps an example credential", path)
 				}
+				if strings.Contains(string(data), "example.com") {
+					t.Errorf("%s keeps an example hostname", path)
+				}
 				return err
 			}); err != nil {
 				t.Fatal(err)
@@ -131,6 +134,27 @@ func TestInitWritesInstallationDirectories(t *testing.T) {
 				t.Errorf("worker values lack a base or cluster setting: %+v", worker)
 			}
 		})
+	}
+}
+
+func TestInstallationReadmeNamesTheSettingsLeftToTheOperator(t *testing.T) {
+	t.Parallel()
+	for _, registry := range []string{"", testRegistry} {
+		options := installationOptions(t)
+		options.Registry = registry
+		if err := Init(options); err != nil {
+			t.Fatal(err)
+		}
+		readme, err := os.ReadFile(filepath.Join(options.Output, "README.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(readme), SolversURL) {
+			t.Errorf("registry %q: README does not link the certificate solver example:\n%s", registry, readme)
+		}
+		if named := strings.Contains(string(readme), "api.registry.service"); named != (registry == "") {
+			t.Errorf("registry %q: README names api.registry.service: %v", registry, named)
+		}
 	}
 }
 

@@ -354,7 +354,7 @@ func (cfg config) initializeRepo(ctx context.Context, repo operatorrepo.Reposito
 	if _, err = cfg.locoadm(ctx, "init", "--flux", "--single-cluster", "--name", repo.Cluster,
 		"--output", repo.Path, "--api", cfg.apiURL(), "--web", cfg.WebURL,
 		"--domain", "apps."+cfg.Domain, "--region", localIdentity, "--admin", "dev@loco.test",
-		"--bundle", "oci://"+bundle, "--api-env-file", env); err != nil {
+		"--ingest", "ingest."+cfg.Domain, "--bundle", "oci://"+bundle, "--api-env-file", env); err != nil {
 		return err
 	}
 	path := filepath.Join(cfg.State, "fixture-resources.yaml")

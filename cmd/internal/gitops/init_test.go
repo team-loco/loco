@@ -39,6 +39,7 @@ const (
 	testAdmin           = "admin@test.local"
 	testDomain          = "apps.test"
 	testRegistry        = "images.test"
+	testIngest          = "ingest.test"
 )
 
 // testOptions writes env as the API environment file and returns init options for a fresh output.
@@ -54,6 +55,7 @@ func testOptions(t *testing.T, env string) InitOptions {
 		API:        "https://api.test",
 		Web:        "https://web.test",
 		Domain:     testDomain,
+		Ingest:     testIngest,
 		Region:     "test-east",
 		Admin:      testAdmin,
 		Flux:       true,
@@ -141,6 +143,7 @@ func TestInitSingleCluster(t *testing.T) {
 		API:           "http://api.test:8000",
 		Web:           "http://web.test:5173",
 		Domain:        testDomain,
+		Ingest:        testIngest,
 		Region:        "local",
 		Admin:         testAdmin,
 		Flux:          true,
@@ -240,7 +243,7 @@ func TestInitPostgresWaitsForTheOperator(t *testing.T) {
 	}
 }
 
-func TestInitRegistryPointsBothReleasesAtTheBundledRegistry(t *testing.T) {
+func TestInitRegistryPointsTheControlPlaneAtTheBundledRegistry(t *testing.T) {
 	t.Parallel()
 	options := testOptions(t, "AUTH_ISSUERS=[]\n")
 	options.Registry = testRegistry
@@ -269,12 +272,56 @@ func TestInitRegistryPointsBothReleasesAtTheBundledRegistry(t *testing.T) {
 	if control.API.Registry.Service != options.Registry {
 		t.Errorf("api.registry.service is %q, want %q", control.API.Registry.Service, options.Registry)
 	}
+}
+
+func TestInitPointsBothReleasesAtTheIngestHostname(t *testing.T) {
+	t.Parallel()
+	options := testOptions(t, "AUTH_ISSUERS=[]\n")
+	if err := Init(options); err != nil {
+		t.Fatal(err)
+	}
+	var control struct {
+		ObsProxy struct {
+			Ingest struct {
+				Hostname string `json:"hostname"`
+			} `json:"ingest"`
+		} `json:"obsProxy"`
+	}
+	readValues(t, filepath.Join(options.Output, "clusters", controlPlaneCluster, "values", "loco-control-plane.yaml"),
+		&control)
+	if control.ObsProxy.Ingest.Hostname != testIngest {
+		t.Errorf("obsProxy.ingest.hostname is %q, want %q", control.ObsProxy.Ingest.Hostname, testIngest)
+	}
 	var worker struct {
-		Env map[string]string `json:"env"`
+		Global struct {
+			Exporter struct {
+				Endpoint string `json:"endpoint"`
+			} `json:"exporter"`
+		} `json:"global"`
 	}
 	readValues(t, filepath.Join(options.Output, "clusters", "worker-staging", "values", "loco-worker.yaml"), &worker)
-	if worker.Env["LOCO_REGISTRY_HOST"] != options.Registry {
-		t.Errorf("worker LOCO_REGISTRY_HOST is %q, want %q", worker.Env["LOCO_REGISTRY_HOST"], options.Registry)
+	if want := "https://" + testIngest; worker.Global.Exporter.Endpoint != want {
+		t.Errorf("global.exporter.endpoint is %q, want %q", worker.Global.Exporter.Endpoint, want)
+	}
+}
+
+func TestInitRejectsAnythingButAHostname(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		flag  string
+		value string
+		set   func(options *InitOptions, value string)
+	}{
+		{"--ingest", "", func(options *InitOptions, value string) { options.Ingest = value }},
+		{"--ingest", "https://ingest.test", func(options *InitOptions, value string) { options.Ingest = value }},
+		{"--domain", "*.apps.test", func(options *InitOptions, value string) { options.Domain = value }},
+		{"--registry", "https://images.test", func(options *InitOptions, value string) { options.Registry = value }},
+	} {
+		options := testOptions(t, "AUTH_ISSUERS=[]\n")
+		test.set(&options, test.value)
+		if err := Init(options); err == nil || !strings.Contains(err.Error(), test.flag) {
+			t.Errorf("%s %q: error %v, want one naming the flag", test.flag, test.value, err)
+		}
 	}
 }
 
