@@ -296,7 +296,7 @@ Edit the values files or the files in `secrets/`, such as `api-env.yaml` for the
 locoadm upgrade ./loco/control-plane --kube-context control-plane
 ```
 
-A chart without a values file in the directory keeps its installed values. `upgrade` updates the Secrets whose files changed, prints their names and rolls out the workloads that read them. When neither the version, the settings nor the Secrets changed, it adds no Helm revision. Without a directory it changes no Secret.
+A chart without a values file in the directory keeps its installed values. A chart with a values file that is not installed is left out; `upgrade` ends with the `locoadm install` command that adds it. `upgrade` updates the Secrets whose files changed, prints their names and rolls out the workloads that read them. When neither the version, the settings nor the Secrets changed, it adds no Helm revision. Without a directory it changes no Secret.
 
 Some Secrets cannot change after installation. `upgrade` stops before it changes anything when one of these differs from the cluster; put the old value back in its file:
 
