@@ -50,6 +50,36 @@ Provide Kubernetes with its CNI, PostgreSQL or a StorageClass for the [bundled P
 
 The control plane and each worker run on their own cluster, or together on one. Keep the staging and production installations of Loco on separate clusters. A team’s user environments can share worker clusters within one installation.
 
+### Worker nodes
+
+Every app Pod runs in its own Linux user namespace. Worker nodes need Kubernetes 1.35, Linux 6.3 and containerd 2.0 or CRI-O 1.25, or newer, and a kernel that allows user namespaces; see [application worker requirements](../operations/self-hosting.md#application-worker-requirements).
+
+Talos allows none by default. [Set the sysctl](https://docs.siderolabs.com/kubernetes-guides/security/usernamespace) in the machine configuration of every worker node:
+
+```yaml
+machine:
+  sysctls:
+    user.max_user_namespaces: "11255"
+```
+
+From Talos 1.14, use a `SysctlConfig` document:
+
+```yaml
+apiVersion: v1alpha1
+kind: SysctlConfig
+params:
+  user.max_user_namespaces: "11255"
+```
+
+The worker chart installs metrics-server, which verifies the kubelets' serving certificates against the cluster CA. On Talos and kubeadm, each kubelet signs its own by default, and metrics-server then never becomes ready. Have the cluster CA sign them, as [Talos describes](https://docs.siderolabs.com/kubernetes-guides/monitoring-and-observability/deploy-metrics-server), or skip the verification in `loco-worker.yaml`:
+
+```yaml
+metrics-server:
+  args: [--kubelet-insecure-tls]
+```
+
+If the cluster already serves `metrics.k8s.io`, as K3s does, set `metrics-server.enabled: false`.
+
 ### Register the dashboard with your identity provider
 
 Register an OpenID Connect client for authorization code with PKCE. Set `WEB_URL` to the dashboard origin, such as `https://app.example.com`, and register that origin followed by `/auth/callback` as the redirect URI. Use a provider that verifies administrator email addresses.
@@ -208,7 +238,10 @@ It checks the cluster before it changes anything, and stops with the reason when
 - Flux manages Loco on the cluster
 - another version of Loco is installed; use [`upgrade`](#upgrade)
 - a value still holds an `example.com` hostname, or the certificate solvers are empty
+- the worker chart would install metrics-server and the cluster already serves `metrics.k8s.io`
 - a Secret in the cluster holds different data than its file and a Loco chart has finished installing; change it with [`upgrade`](#change-settings-and-secrets)
+
+Before the first installation of a worker, it also starts a test Pod with its own user namespace in the `default` namespace, on one node for each combination of OS image, kernel and container runtime, and deletes it. It stops when a Pod does not start within a minute, and names the node and the reason. It skips cordoned and tainted nodes, and does not check nodes you add later.
 
 If the first installation fails because of a wrong setting, such as `DATABASE_URL` in `secrets/api-env.yaml`, correct the file and run `install` again. Until a Loco chart has finished installing, it applies the changed Secrets.
 
