@@ -372,7 +372,10 @@ func (s *DeploymentServer) deployOnce(
 	if err = rejectBucket(resource, errBucketDeploy); err != nil {
 		return nil, err
 	}
-	d := deploymentRequest{req: req, resource: resource, env: env, trigger: trigger, source: source, idem: idem}
+	d := deploymentRequest{
+		req: req, resource: resource, env: env, trigger: trigger, source: source, idem: idem,
+		savesPort: req.GetSpec() != nil || source != nil,
+	}
 	if d.input, err = s.loadInput(ctx, s.queries, d); err != nil {
 		return nil, err
 	}
@@ -406,15 +409,17 @@ func (s *DeploymentServer) deployOnce(
 
 // deploymentRequest is one deployment of a resource to record in an environment: the request,
 // what triggered it, the deployment a redeploy or rollback copies, the input loadInput pinned, and
-// the request's idempotency key.
+// the request's idempotency key. savesPort stores the port in the environment's configuration; a
+// deploy of the stored settings, and a rollout that copies a running deployment, leave the stored one.
 type deploymentRequest struct {
-	req      *deploymentv1.CreateDeploymentRequest
-	resource genDb.Resource
-	env      genDb.Environment
-	trigger  genDb.DeploymentTrigger
-	source   *genDb.Deployment
-	input    deploymentInput
-	idem     idempotency
+	req       *deploymentv1.CreateDeploymentRequest
+	resource  genDb.Resource
+	env       genDb.Environment
+	trigger   genDb.DeploymentTrigger
+	source    *genDb.Deployment
+	input     deploymentInput
+	idem      idempotency
+	savesPort bool
 }
 
 // loadInput reads the snapshot a service or job deployment records and pins its image. A deploy
@@ -554,6 +559,11 @@ func (s *DeploymentServer) deployService(
 	if err != nil {
 		return uuid.Nil, err
 	}
+	if d.savesPort {
+		if err = savePort(ctx, qtx, config, resourceSpec.GetService(), mergedServiceSpec); err != nil {
+			return uuid.Nil, err
+		}
+	}
 	if err = bumpEnvironmentRevision(ctx, qtx, d.env.ID); err != nil {
 		return uuid.Nil, err
 	}
@@ -562,6 +572,35 @@ func (s *DeploymentServer) deployService(
 		return uuid.Nil, err
 	}
 	return deploymentID, nil
+}
+
+// savePort stores the port a deployment runs with in the environment's configuration, beside the
+// run settings the deployment stores. A deployment without a port clears only the port: the next one
+// with a port uses the stored routing and health check.
+func savePort(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	config genDb.ResourceEnvironment,
+	spec *resourcev1.ServiceSpec,
+	deployed *deploymentv1.ServiceDeploymentSpec,
+) error {
+	if spec.GetRouting().GetPort() == deployed.GetPort() {
+		return nil
+	}
+	if spec.GetRouting() == nil {
+		spec.Routing = &resourcev1.RoutingConfig{}
+	}
+	spec.Routing.Port = deployed.Port
+	data, err := protojson.Marshal(spec)
+	if err != nil {
+		return fmt.Errorf("marshal resource spec: %w", err)
+	}
+	if _, err = qtx.UpdateResourceEnvironmentSpec(ctx, genDb.UpdateResourceEnvironmentSpecParams{
+		ResourceID: config.ResourceID, EnvironmentID: config.EnvironmentID, Spec: data,
+	}); err != nil {
+		return fmt.Errorf("save the service's port: %w", err)
+	}
+	return nil
 }
 
 // removeHealthCheck clears only this environment's default. Existing deployments keep their snapshots.

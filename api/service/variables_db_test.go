@@ -9,9 +9,12 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
+	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/uuid"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/pkg/converter"
+	"github.com/team-loco/loco/api/pkg/imageresolver"
 	"github.com/team-loco/loco/api/pkg/varref"
 	"github.com/team-loco/loco/api/reqctx"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -33,7 +36,25 @@ const (
 	releaseMode       = "release"
 )
 
-// referencedResource records a deployment of another service on referencedPort with the variables env.
+// saveSettings stores the port and variables another service has in the fixture's environment.
+func (f *deployFixture) saveSettings(t *testing.T, id uuid.UUID, port int32, env map[string]string) {
+	t.Helper()
+	spec, err := protojson.Marshal(&resourcev1.ServiceSpec{Routing: &resourcev1.RoutingConfig{Port: &port}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.queries.UpsertResourceEnvironment(t.Context(), genDb.UpsertResourceEnvironmentParams{
+		ResourceID: id, EnvironmentID: f.envID, WorkspaceID: f.workspaceID(t), Spec: spec, SpecVersion: 1,
+	}); err != nil {
+		t.Fatalf("save spec: %v", err)
+	}
+	if err = recordRunSettings(t.Context(), f.queries, id, f.envID, &resourcev1.RunSettings{Env: env}); err != nil {
+		t.Fatalf("save run: %v", err)
+	}
+}
+
+// referencedResource records a deployment of another service on referencedPort with the variables
+// env, and stores both as its settings.
 func (f *deployFixture) referencedResource(t *testing.T, env map[string]string, resolved varref.Resolved) uuid.UUID {
 	t.Helper()
 	ctx := context.Background()
@@ -55,6 +76,7 @@ func (f *deployFixture) referencedResource(t *testing.T, env map[string]string, 
 	if err != nil {
 		t.Fatalf("deploy %s: %v", referencedService, err)
 	}
+	f.saveSettings(t, id, referencedPort, env)
 	insert := insertAppDomain
 	if _, err = f.pool.Exec(ctx, insert, id, f.envID, referencedDomain); err != nil {
 		t.Fatalf("domain of %s: %v", referencedService, err)
@@ -167,6 +189,135 @@ func TestCreateDeploymentResolvesReferencesToSecretsAndOtherResources(t *testing
 	if len(data) != 1 || string(data[databaseURL]) != "postgres://u:"+plaintextValue+"@"+dbHostValue {
 		t.Fatalf("env secret data = %v, want %s rendered with the password", data, databaseURL)
 	}
+}
+
+func TestAReferenceReadsTheVariablesAndPortSavedForAResourceThatNeverDeployed(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	api := f.otherResource(t, referencedService)
+	f.saveSettings(t, api, referencedPort, map[string]string{dbHostName: dbHostValue})
+
+	resp, err := f.deployVariables(t, api, map[string]string{
+		apiURLName: ref(referencedService, varref.PrivateURL),
+		dbHostName: ref(referencedService, dbHostName),
+	})
+	if err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	deployment, err := f.queries.GetDeploymentByID(t.Context(), uuid.MustParse(resp.GetDeploymentId()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{apiURLName: "http://" + referencedService + ":9090", dbHostName: dbHostValue}
+	if !maps.Equal(deployment.PlainEnv, want) {
+		t.Fatalf("deployment env = %v, want %v", deployment.PlainEnv, want)
+	}
+}
+
+func TestADeploySavesItsPort(t *testing.T) {
+	t.Parallel()
+	for scenario, port := range map[string]*int32{"another port": new(int32(9191)), "no port": nil} {
+		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
+			f := newDeployFixture(t)
+			seedDeployment(t, f, sameRegionSpec)
+			service := imageService()
+			service.Port = port
+			if _, err := deployService(t, f, service); err != nil {
+				t.Fatalf("deploy: %v", err)
+			}
+			if got := f.savedService(t).GetRouting().GetPort(); got != service.GetPort() {
+				t.Fatalf("saved port = %d, want %d", got, service.GetPort())
+			}
+		})
+	}
+}
+
+func TestARollbackSavesTheSourcesPort(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	seedDeployment(t, f, sameRegionSpec)
+	first, err := deployService(t, f, imageService())
+	if err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	f.finishRollouts(t)
+	next := imageService()
+	next.Port = new(int32(9191))
+	if _, err = deployService(t, f, next); err != nil {
+		t.Fatalf("deploy another port: %v", err)
+	}
+	f.finishRollouts(t)
+	if _, err = deployRequest(t, f, &deploymentv1.CreateDeploymentRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Regions: []string{testRegion},
+		Trigger:            deploymentv1.DeploymentTrigger_DEPLOYMENT_TRIGGER_ROLLBACK,
+		SourceDeploymentId: first.GetDeploymentId(),
+	}); err != nil {
+		t.Fatalf("roll back: %v", err)
+	}
+	if got := f.savedService(t).GetRouting().GetPort(); got != imageService().GetPort() {
+		t.Fatalf("saved port = %d, want %d", got, imageService().GetPort())
+	}
+}
+
+func TestSavingVariablesKeepsTheSavedPort(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	seedDeployment(t, f, sameRegionSpec)
+	if _, err := deployService(t, f, imageService()); err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	f.finishRollouts(t)
+	seedDeployment(t, f, strings.Replace(sameRegionSpec, "8080", "9191", 1))
+	before := f.count(t, resourceDeploymentsQuery)
+
+	if err := saveRun(t, f, f.envID, imageRun(map[string]string{buildModeKey: releaseMode})); err != nil {
+		t.Fatal(err)
+	}
+	if after := f.count(t, resourceDeploymentsQuery); after != before+1 {
+		t.Fatalf("deployments %d -> %d, want one rollout", before, after)
+	}
+	if got := f.savedService(t).GetRouting().GetPort(); got != 9191 {
+		t.Fatalf("saved port = %d, want 9191", got)
+	}
+}
+
+// resolverFunc runs before the image of a deploy resolves.
+type resolverFunc func()
+
+func (f resolverFunc) Resolve(context.Context, name.Reference) (imageresolver.Result, error) {
+	f()
+	return imageresolver.Result{Digest: testDigest, Entrypoint: testEntrypoint, Cmd: testCmd}, nil
+}
+
+func TestADeployOfTheSavedSettingsKeepsAPortSavedMeanwhile(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	seedDeployment(t, f, sameRegionSpec)
+	if err := recordRunSettings(t.Context(), f.queries, f.resourceID, f.envID, imageRun(nil)); err != nil {
+		t.Fatal(err)
+	}
+	saveAnotherPort := resolverFunc(func() {
+		seedDeployment(t, f, strings.Replace(sameRegionSpec, "8080", "9191", 1))
+	})
+	if _, err := deployResolving(t, f, saveAnotherPort, &deploymentv1.CreateDeploymentRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Regions: []string{testRegion},
+	}); err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	if got := f.savedService(t).GetRouting().GetPort(); got != 9191 {
+		t.Fatalf("saved port = %d, want 9191", got)
+	}
+}
+
+func (f *deployFixture) savedService(t *testing.T) *resourcev1.ServiceSpec {
+	t.Helper()
+	config := testResourceConfiguration(t, f.queries, f.resourceID, f.envID)
+	spec, err := converter.DeserializeResourceSpec(config.Spec, genDb.ResourceTypeService)
+	if err != nil {
+		t.Fatalf("decode settings: %v", err)
+	}
+	return spec.GetService()
 }
 
 func TestSecretValuesAreStoredOnlyAsCiphertext(t *testing.T) {

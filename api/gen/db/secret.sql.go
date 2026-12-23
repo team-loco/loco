@@ -101,8 +101,8 @@ func (q *Queries) GetEnvironmentKey(ctx context.Context, environmentID uuid.UUID
 
 const getEnvironmentTarget = `-- name: GetEnvironmentTarget :one
 SELECT r.id, r.slug, r.type,
-       d.spec AS deployment_spec,
-       d.secret_env AS secret_env,
+       re.spec AS spec,
+       re.run AS run,
        dom.domain AS domain,
        dom.app_domain AS app_domain,
        b.bucket_name AS bucket_name,
@@ -110,12 +110,8 @@ SELECT r.id, r.slug, r.type,
        b.keys_created_at AS bucket_keys_created_at,
        b.previous_expires_at AS bucket_previous_keys_expire_at
 FROM resources r
-LEFT JOIN LATERAL (
-    SELECT dd.spec, dd.secret_env FROM deployments dd
-    WHERE dd.resource_id = r.id AND dd.environment_id = $1 AND dd.status <> 'canceled'
-    ORDER BY dd.created_at DESC, dd.id DESC
-    LIMIT 1
-) d ON true
+LEFT JOIN resource_environments re
+    ON re.resource_id = r.id AND re.environment_id = $1
 LEFT JOIN resource_domains dom
     ON dom.resource_id = r.id AND dom.environment_id = $1
 LEFT JOIN buckets b
@@ -130,17 +126,17 @@ type GetEnvironmentTargetParams struct {
 }
 
 type GetEnvironmentTargetRow struct {
-	ID                         uuid.UUID         `json:"id"`
-	Slug                       string            `json:"slug"`
-	Type                       ResourceType      `json:"type"`
-	DeploymentSpec             []byte            `json:"deploymentSpec"`
-	SecretEnv                  map[string]string `json:"secretEnv"`
-	Domain                     *string           `json:"domain"`
-	AppDomain                  *string           `json:"appDomain"`
-	BucketName                 *string           `json:"bucketName"`
-	BucketAccessKeyID          *string           `json:"bucketAccessKeyId"`
-	BucketKeysCreatedAt        *time.Time        `json:"bucketKeysCreatedAt"`
-	BucketPreviousKeysExpireAt *time.Time        `json:"bucketPreviousKeysExpireAt"`
+	ID                         uuid.UUID    `json:"id"`
+	Slug                       string       `json:"slug"`
+	Type                       ResourceType `json:"type"`
+	Spec                       []byte       `json:"spec"`
+	Run                        []byte       `json:"run"`
+	Domain                     *string      `json:"domain"`
+	AppDomain                  *string      `json:"appDomain"`
+	BucketName                 *string      `json:"bucketName"`
+	BucketAccessKeyID          *string      `json:"bucketAccessKeyId"`
+	BucketKeysCreatedAt        *time.Time   `json:"bucketKeysCreatedAt"`
+	BucketPreviousKeysExpireAt *time.Time   `json:"bucketPreviousKeysExpireAt"`
 }
 
 // One resource of the workspace with what references to it read in the environment, as
@@ -152,8 +148,8 @@ func (q *Queries) GetEnvironmentTarget(ctx context.Context, arg GetEnvironmentTa
 		&i.ID,
 		&i.Slug,
 		&i.Type,
-		&i.DeploymentSpec,
-		&i.SecretEnv,
+		&i.Spec,
+		&i.Run,
 		&i.Domain,
 		&i.AppDomain,
 		&i.BucketName,
@@ -341,8 +337,8 @@ func (q *Queries) ListEnvironmentStoredEnvs(ctx context.Context, environmentID u
 
 const listEnvironmentTargets = `-- name: ListEnvironmentTargets :many
 SELECT r.id, r.slug, r.type,
-       d.spec AS deployment_spec,
-       d.secret_env AS secret_env,
+       re.spec AS spec,
+       re.run AS run,
        dom.domain AS domain,
        dom.app_domain AS app_domain,
        b.bucket_name AS bucket_name,
@@ -350,12 +346,8 @@ SELECT r.id, r.slug, r.type,
        b.keys_created_at AS bucket_keys_created_at,
        b.previous_expires_at AS bucket_previous_keys_expire_at
 FROM resources r
-LEFT JOIN LATERAL (
-    SELECT dd.spec, dd.secret_env FROM deployments dd
-    WHERE dd.resource_id = r.id AND dd.environment_id = $1 AND dd.status <> 'canceled'
-    ORDER BY dd.created_at DESC, dd.id DESC
-    LIMIT 1
-) d ON true
+LEFT JOIN resource_environments re
+    ON re.resource_id = r.id AND re.environment_id = $1
 LEFT JOIN resource_domains dom
     ON dom.resource_id = r.id AND dom.environment_id = $1
 LEFT JOIN buckets b
@@ -370,21 +362,21 @@ type ListEnvironmentTargetsParams struct {
 }
 
 type ListEnvironmentTargetsRow struct {
-	ID                         uuid.UUID         `json:"id"`
-	Slug                       string            `json:"slug"`
-	Type                       ResourceType      `json:"type"`
-	DeploymentSpec             []byte            `json:"deploymentSpec"`
-	SecretEnv                  map[string]string `json:"secretEnv"`
-	Domain                     *string           `json:"domain"`
-	AppDomain                  *string           `json:"appDomain"`
-	BucketName                 *string           `json:"bucketName"`
-	BucketAccessKeyID          *string           `json:"bucketAccessKeyId"`
-	BucketKeysCreatedAt        *time.Time        `json:"bucketKeysCreatedAt"`
-	BucketPreviousKeysExpireAt *time.Time        `json:"bucketPreviousKeysExpireAt"`
+	ID                         uuid.UUID    `json:"id"`
+	Slug                       string       `json:"slug"`
+	Type                       ResourceType `json:"type"`
+	Spec                       []byte       `json:"spec"`
+	Run                        []byte       `json:"run"`
+	Domain                     *string      `json:"domain"`
+	AppDomain                  *string      `json:"appDomain"`
+	BucketName                 *string      `json:"bucketName"`
+	BucketAccessKeyID          *string      `json:"bucketAccessKeyId"`
+	BucketKeysCreatedAt        *time.Time   `json:"bucketKeysCreatedAt"`
+	BucketPreviousKeysExpireAt *time.Time   `json:"bucketPreviousKeysExpireAt"`
 }
 
-// Every resource of the workspace with what references to it read in the environment: its latest
-// deployment there that was not canceled, its domain there and, for a bucket, its name and keys.
+// Every resource of the workspace with what references to it read in the environment: its stored
+// configuration and run settings, its domain there and, for a bucket, its name and keys.
 func (q *Queries) ListEnvironmentTargets(ctx context.Context, arg ListEnvironmentTargetsParams) ([]ListEnvironmentTargetsRow, error) {
 	rows, err := q.db.Query(ctx, listEnvironmentTargets, arg.EnvironmentID, arg.WorkspaceID)
 	if err != nil {
@@ -398,8 +390,8 @@ func (q *Queries) ListEnvironmentTargets(ctx context.Context, arg ListEnvironmen
 			&i.ID,
 			&i.Slug,
 			&i.Type,
-			&i.DeploymentSpec,
-			&i.SecretEnv,
+			&i.Spec,
+			&i.Run,
 			&i.Domain,
 			&i.AppDomain,
 			&i.BucketName,
@@ -486,6 +478,58 @@ func (q *Queries) ListSecretCiphertexts(ctx context.Context, arg ListSecretCiphe
 			&i.Ciphertext,
 			&i.FormatVersion,
 			&i.ResourceID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSecretReaders = `-- name: ListSecretReaders :many
+SELECT r.id, r.slug, r.type, d.secret_env
+FROM resources r
+JOIN LATERAL (
+    SELECT dd.secret_env FROM deployments dd
+    WHERE dd.resource_id = r.id AND dd.environment_id = $1 AND dd.status <> 'canceled'
+    ORDER BY dd.created_at DESC, dd.id DESC
+    LIMIT 1
+) d ON d.secret_env <> '{}'::jsonb
+WHERE r.workspace_id = $2
+ORDER BY r.slug
+`
+
+type ListSecretReadersParams struct {
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	WorkspaceID   uuid.UUID `json:"workspaceId"`
+}
+
+type ListSecretReadersRow struct {
+	ID        uuid.UUID         `json:"id"`
+	Slug      string            `json:"slug"`
+	Type      ResourceType      `json:"type"`
+	SecretEnv map[string]string `json:"secretEnv"`
+}
+
+// The resources of the workspace whose latest deployment in the environment that was not canceled
+// reads a secret, with the variables that read one.
+func (q *Queries) ListSecretReaders(ctx context.Context, arg ListSecretReadersParams) ([]ListSecretReadersRow, error) {
+	rows, err := q.db.Query(ctx, listSecretReaders, arg.EnvironmentID, arg.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSecretReadersRow
+	for rows.Next() {
+		var i ListSecretReadersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Type,
+			&i.SecretEnv,
 		); err != nil {
 			return nil, err
 		}

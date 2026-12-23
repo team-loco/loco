@@ -364,8 +364,8 @@ type Querier interface {
 	ListEnvironmentSecretCiphertexts(ctx context.Context, environmentID uuid.UUID) ([]ListEnvironmentSecretCiphertextsRow, error)
 	// The variables stored as written for each service and job with settings in the environment.
 	ListEnvironmentStoredEnvs(ctx context.Context, environmentID uuid.UUID) ([][]byte, error)
-	// Every resource of the workspace with what references to it read in the environment: its latest
-	// deployment there that was not canceled, its domain there and, for a bucket, its name and keys.
+	// Every resource of the workspace with what references to it read in the environment: its stored
+	// configuration and run settings, its domain there and, for a bucket, its name and keys.
 	ListEnvironmentTargets(ctx context.Context, arg ListEnvironmentTargetsParams) ([]ListEnvironmentTargetsRow, error)
 	// The events events_matching selects, newest first.
 	ListEvents(ctx context.Context, arg ListEventsParams) ([]ListEventsRow, error)
@@ -437,6 +437,9 @@ type Querier interface {
 	// environment is in its resource's workspace, so the environments lead to the buckets by index.
 	ListScopeBuckets(ctx context.Context, arg ListScopeBucketsParams) ([]ListScopeBucketsRow, error)
 	ListSecretCiphertexts(ctx context.Context, arg ListSecretCiphertextsParams) ([]ListSecretCiphertextsRow, error)
+	// The resources of the workspace whose latest deployment in the environment that was not canceled
+	// reads a secret, with the variables that read one.
+	ListSecretReaders(ctx context.Context, arg ListSecretReadersParams) ([]ListSecretReadersRow, error)
 	ListSecretSizes(ctx context.Context, environmentID uuid.UUID) ([]ListSecretSizesRow, error)
 	// Who last set each secret: the user, or the entity that owns the token that set it.
 	ListSecrets(ctx context.Context, environmentID uuid.UUID) ([]ListSecretsRow, error)

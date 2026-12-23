@@ -3422,8 +3422,8 @@ export const ResourceOutputSchema: GenMessage<ResourceOutput, {jsonType: Resourc
   messageDesc(file_loco_resource_v1_resource, 44);
 
 /**
- * ResourceOutputs is what one resource provides in the environment, read from its latest
- * deployment there and its domain there.
+ * ResourceOutputs is what one resource provides in the environment, read from the port, variables
+ * and domain stored for it there.
  *
  * @generated from message loco.resource.v1.ResourceOutputs
  */
@@ -3446,7 +3446,7 @@ export type ResourceOutputs = Message<"loco.resource.v1.ResourceOutputs"> & {
   outputs: ResourceOutput[];
 
   /**
-   * used_by holds the slugs of the resources whose latest deployment refers to this resource.
+   * used_by holds the slugs of the resources whose stored variables refer to this resource.
    *
    * @generated from field: repeated string used_by = 4;
    */
@@ -3470,8 +3470,8 @@ export type ResourceOutputs = Message<"loco.resource.v1.ResourceOutputs"> & {
 };
 
 /**
- * ResourceOutputs is what one resource provides in the environment, read from its latest
- * deployment there and its domain there.
+ * ResourceOutputs is what one resource provides in the environment, read from the port, variables
+ * and domain stored for it there.
  *
  * @generated from message loco.resource.v1.ResourceOutputs
  */
@@ -3494,7 +3494,7 @@ export type ResourceOutputsJson = {
   outputs?: ResourceOutputJson[];
 
   /**
-   * used_by holds the slugs of the resources whose latest deployment refers to this resource.
+   * used_by holds the slugs of the resources whose stored variables refer to this resource.
    *
    * @generated from field: repeated string used_by = 4;
    */

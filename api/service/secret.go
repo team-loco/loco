@@ -397,21 +397,21 @@ type secretUser struct {
 }
 
 func secretUsers(ctx context.Context, q genDb.Querier, env genDb.Environment) ([]secretUser, error) {
-	targets, err := listEnvironmentTargets(ctx, q, env.WorkspaceID, env.ID)
+	rows, err := q.ListSecretReaders(ctx, genDb.ListSecretReadersParams{
+		WorkspaceID: env.WorkspaceID, EnvironmentID: env.ID,
+	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list secret readers: %w", err)
 	}
-	users := make([]secretUser, 0, len(targets))
-	for _, target := range targets {
-		if names := varref.SecretNames(target.secretEnv); len(names) > 0 {
-			resourceType, typeErr := resourceTypeProto(string(target.resourceType))
-			if typeErr != nil {
-				return nil, typeErr
-			}
-			users = append(users, secretUser{
-				id: target.id, slug: target.slug, resourceType: resourceType, secrets: names,
-			})
+	users := make([]secretUser, 0, len(rows))
+	for _, row := range rows {
+		resourceType, typeErr := resourceTypeProto(string(row.Type))
+		if typeErr != nil {
+			return nil, typeErr
 		}
+		users = append(users, secretUser{
+			id: row.ID, slug: row.Slug, resourceType: resourceType, secrets: varref.SecretNames(row.SecretEnv),
+		})
 	}
 	return users, nil
 }
