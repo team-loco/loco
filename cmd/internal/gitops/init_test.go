@@ -274,37 +274,6 @@ func TestInitRegistryPointsTheControlPlaneAtTheBundledRegistry(t *testing.T) {
 	}
 }
 
-func TestInitPointsBothReleasesAtTheIngestHostname(t *testing.T) {
-	t.Parallel()
-	options := testOptions(t, "AUTH_ISSUERS=[]\n")
-	if err := Init(options); err != nil {
-		t.Fatal(err)
-	}
-	var control struct {
-		ObsProxy struct {
-			Ingest struct {
-				Hostname string `json:"hostname"`
-			} `json:"ingest"`
-		} `json:"obsProxy"`
-	}
-	readValues(t, filepath.Join(options.Output, "clusters", controlPlaneCluster, "values", "loco-control-plane.yaml"),
-		&control)
-	if control.ObsProxy.Ingest.Hostname != testIngest {
-		t.Errorf("obsProxy.ingest.hostname is %q, want %q", control.ObsProxy.Ingest.Hostname, testIngest)
-	}
-	var worker struct {
-		Global struct {
-			Exporter struct {
-				Endpoint string `json:"endpoint"`
-			} `json:"exporter"`
-		} `json:"global"`
-	}
-	readValues(t, filepath.Join(options.Output, "clusters", "worker-staging", "values", "loco-worker.yaml"), &worker)
-	if want := "https://" + testIngest; worker.Global.Exporter.Endpoint != want {
-		t.Errorf("global.exporter.endpoint is %q, want %q", worker.Global.Exporter.Endpoint, want)
-	}
-}
-
 func TestInitRejectsAnythingButAHostname(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {

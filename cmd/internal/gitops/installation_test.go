@@ -102,6 +102,11 @@ func TestInitWritesInstallationDirectories(t *testing.T) {
 						Service string `json:"service"`
 					} `json:"registry"`
 				} `json:"api"`
+				ObsProxy struct {
+					Ingest struct {
+						Hostname string `json:"hostname"`
+					} `json:"ingest"`
+				} `json:"obsProxy"`
 				Postgres struct {
 					Enabled bool `json:"enabled"`
 				} `json:"postgres"`
@@ -117,6 +122,9 @@ func TestInitWritesInstallationDirectories(t *testing.T) {
 			if !control.Postgres.Enabled || !control.Registry.Enabled {
 				t.Errorf("control-plane values do not run PostgreSQL and the registry: %+v", control)
 			}
+			if control.ObsProxy.Ingest.Hostname != testIngest {
+				t.Errorf("obsProxy.ingest.hostname is %q, want %q", control.ObsProxy.Ingest.Hostname, testIngest)
+			}
 			var worker struct {
 				Global struct {
 					Region   string `json:"region"`
@@ -129,9 +137,11 @@ func TestInitWritesInstallationDirectories(t *testing.T) {
 				} `json:"global"`
 			}
 			readValues(t, filepath.Join(options.Output, test.worker, "loco-worker.yaml"), &worker)
-			if worker.Global.Region != options.Region || worker.Global.Exporter.Endpoint == "" ||
-				!worker.Global.Exporter.IngestToken.Enabled {
+			if worker.Global.Region != options.Region || !worker.Global.Exporter.IngestToken.Enabled {
 				t.Errorf("worker values lack a base or cluster setting: %+v", worker)
+			}
+			if endpoint := worker.Global.Exporter.Endpoint; endpoint != "https://"+testIngest {
+				t.Errorf("global.exporter.endpoint is %q, want https://%s", endpoint, testIngest)
 			}
 		})
 	}
