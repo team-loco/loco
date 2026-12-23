@@ -105,6 +105,7 @@ depends = ["test:*"]
 
 [tasks."test:cli"]
 description = "Test the loco and locoadm CLIs"
+depends = ["helm:deps"]
 dir = "cmd"
 run = "go test -v -coverprofile=coverage.out ./..."
 

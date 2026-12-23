@@ -11,6 +11,7 @@ import (
 	"github.com/team-loco/loco/cmd/locoadm/elevate"
 	"github.com/team-loco/loco/cmd/locoadm/githubapp"
 	"github.com/team-loco/loco/cmd/locoadm/initialize"
+	"github.com/team-loco/loco/cmd/locoadm/install"
 	"github.com/team-loco/loco/cmd/locoadm/login"
 	"github.com/team-loco/loco/cmd/locoadm/org"
 	"github.com/team-loco/loco/cmd/locoadm/recovery"
@@ -25,7 +26,7 @@ func NewRootCmd() *cobra.Command {
 		Use:   "locoadm",
 		Short: "The CLI for operating a Loco installation",
 	}
-	root.AddCommand(initialize.Command(), status.Command())
+	root.AddCommand(initialize.Command(), install.Command(), status.Command())
 	root.AddCommand(admin.BuildAdminCmd(), elevate.Command())
 	root.AddCommand(cluster.BuildClusterCmd(), region.BuildRegionCmd())
 	root.AddCommand(login.Command(), update.Command("locoadm"))

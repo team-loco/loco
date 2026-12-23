@@ -29,6 +29,9 @@ const (
 	ReleasesURL    = "https://github.com/team-loco/loco/releases"
 )
 
+// ErrNotPublished means a release or one of its assets does not exist.
+var ErrNotPublished = errors.New("not published")
+
 type Updater struct {
 	binary      string
 	client      *http.Client
@@ -132,16 +135,11 @@ func (u Updater) download(ctx context.Context, tag string) ([]byte, error) {
 		return nil, fmt.Errorf("no %s release for %s", u.binary, u.goarch)
 	}
 	asset := u.binary + "-" + u.goos + "-" + u.goarch
-	base, err := url.JoinPath(u.releasesURL, "download", url.PathEscape(tag))
-	if err != nil {
-		return nil, fmt.Errorf("could not build release url: %w", err)
-	}
-
-	binary, err := u.fetch(ctx, base+"/"+asset)
+	binary, err := u.Asset(ctx, tag, asset)
 	if err != nil {
 		return nil, err
 	}
-	checksums, err := u.fetch(ctx, base+"/checksums.txt")
+	checksums, err := u.Asset(ctx, tag, "checksums.txt")
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +154,12 @@ func (u Updater) download(ctx context.Context, tag string) ([]byte, error) {
 	return binary, nil
 }
 
-func (u Updater) fetch(ctx context.Context, rawURL string) ([]byte, error) {
+// Asset downloads one file of the release tagged tag.
+func (u Updater) Asset(ctx context.Context, tag, name string) ([]byte, error) {
+	rawURL, err := url.JoinPath(u.releasesURL, "download", url.PathEscape(tag), url.PathEscape(name))
+	if err != nil {
+		return nil, fmt.Errorf("could not build release url: %w", err)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, fmt.Errorf("could not build request for %s: %w", rawURL, err)
@@ -170,6 +173,9 @@ func (u Updater) fetch(ctx context.Context, rawURL string) ([]byte, error) {
 			slog.Debug("could not close response body", "url", rawURL, "error", closeErr)
 		}
 	}()
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, fmt.Errorf("could not download %s: %w", rawURL, ErrNotPublished)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("could not download %s: %s", rawURL, resp.Status)
 	}

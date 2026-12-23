@@ -21,6 +21,8 @@ var (
 	)
 	// testInputs are files outside a module that its test task reads.
 	testInputs = map[string]filter{
+		// The install tests render both charts.
+		"cmd": mustFilter("charts/loco-worker/**", "charts/loco-control-plane/**"),
 		"observability-proxy": mustFilter(
 			"mise-tasks/test/counter-metrics", "mise-tasks/test/lib/testres.sh",
 			"charts/loco-worker/values.yaml", "charts/loco-control-plane/values.yaml",
