@@ -211,6 +211,20 @@ locoadm install ./loco/worker --kube-context worker --name worker-1
 
 With a single cluster, `locoadm install ./loco/local --kube-context CONTEXT` installs the control plane, prints the DNS records to create, waits until the API answers and continues with the worker. You can quit while it waits and run the same command again later.
 
+### Add another worker
+
+Copy the worker's directory, Secrets included:
+
+```sh
+cp -R loco/worker loco/worker-2
+```
+
+In `loco/worker-2/loco-worker.yaml`, set `global.region` to the new worker's region and `global.domain.apps` to its app domain. If the control plane has `dns.enabled`, add the app domain to its [`dns.domains`](#dns-records). Then install the worker under its own name:
+
+```sh
+locoadm install ./loco/worker-2 --kube-context worker-2 --name worker-2
+```
+
 ## Sign in
 
 ```sh
