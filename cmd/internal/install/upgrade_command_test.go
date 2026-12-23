@@ -79,7 +79,7 @@ func TestUpgradeRefusalsChangeNothing(t *testing.T) {
 		},
 		"new minor without a session for the directory's hostname": {
 			minor, installed, "api.new.test",
-			"no session for api.new.test; sign in with locoadm login --api https://api.new.test --web https://app.new.test",
+			"no session for api.new.test; run\nlocoadm login --api https://api.new.test --web https://app.new.test\n",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -195,7 +195,7 @@ func TestUpgradeNamesTheCommandsThatFinishAnInstallation(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(path, "loco-worker.yaml"), []byte("{}"), 0600))
 	_, err := upgradeCommand(t, release, path)
 	require.ErrorContains(t, err, "loco-worker, which is not installed; run locoadm upgrade without "+path+
-		", then locoadm install "+path)
+		", then locoadm install "+path+" to add it")
 }
 
 func TestUpgradeReusesThePrerequisitesSettings(t *testing.T) {

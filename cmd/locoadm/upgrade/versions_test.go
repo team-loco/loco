@@ -130,7 +130,7 @@ func TestControlPlaneUpgradeStopsWhenItsWorkersAreUnknown(t *testing.T) {
 			"controlPlaneHostname": "api.other.test", "api": map[string]any{"env": map[string]any{"WEB_URL": web}},
 		}}
 		require.ErrorContains(t, checkVersions(t.Context(), rules, installed, settings),
-			"no session for api.other.test; sign in with locoadm login "+want)
+			"no session for api.other.test; run\nlocoadm login "+want+"\n")
 	}
 	require.Equal(t, calls, api.calls)
 }

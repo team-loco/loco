@@ -109,7 +109,7 @@ func session(ctx context.Context, hostname, web string) (*rpc.Clients, error) {
 	if address, parseErr := url.Parse(web); parseErr == nil && address.Hostname() == hostname {
 		api += "/api"
 	}
-	return nil, fmt.Errorf("no session for %s; sign in with locoadm login --api %s --web %s",
+	return nil, fmt.Errorf("no session for %s; run\nlocoadm login --api %s --web %s\nand then this command again",
 		hostname, api, cmp.Or(web, "DASHBOARD_URL"))
 }
 

@@ -45,7 +45,7 @@ func (v Versions) CheckInstalled(release, installed, undo string) error {
 		if undo == "" {
 			return errors.New(refusal)
 		}
-		return fmt.Errorf("%s. To return this chart to the version before it, run: %s\n"+
+		return fmt.Errorf("%s. To return this chart to the version before it, run\n%s\n"+
 			"Database migrations stay applied; each release keeps them compatible with the release before it",
 			refusal, undo)
 	case skew.Unknown:
@@ -77,7 +77,7 @@ func (v Versions) CheckWorkers(installed string, workers []*clusterv1.Cluster) e
 				continue
 			}
 			behind = append(behind, fmt.Sprintf(
-				"%s runs %s: upgrade it with locoadm %s first or, if it is gone, run locoadm cluster remove %s",
+				"%s runs %s: upgrade it with locoadm %s first (if it is gone, run locoadm cluster remove %s)",
 				worker.GetName(), version, installed, worker.GetId()))
 		case skew.Unknown:
 			unknown = errors.Join(unknown, v.unknown("worker "+worker.GetName(), version))
@@ -138,7 +138,7 @@ func (v Versions) unknown(subject, version string) error {
 	if v.AllowUnknown {
 		return nil
 	}
-	return fmt.Errorf("cannot compare %q, the version of %s, with %s; to upgrade anyway, pass --%s",
+	return fmt.Errorf("cannot compare %q, the version of %s, with %s; pass --%s to upgrade anyway",
 		version, subject, v.Target, AllowUnknownVersionFlag)
 }
 
@@ -223,7 +223,8 @@ func (i Installation) With(path string) (Directory, error) {
 	for _, release := range []string{ControlPlane, Worker} {
 		if directory.Values[release] != nil && i.Versions[release] == "" {
 			return Directory{}, fmt.Errorf(
-				"%s holds values for %s, which is not installed; run locoadm upgrade without %s, then locoadm install %s",
+				"%s holds values for %s, which is not installed; "+
+					"run locoadm upgrade without %s, then locoadm install %s to add it",
 				path,
 				release,
 				path,
