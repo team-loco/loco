@@ -1,6 +1,7 @@
 package upgrade
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -19,10 +20,16 @@ import (
 
 const apiTimeout = 30 * time.Second
 
-// checkVersions applies the version rules. It asks the API only for what this cluster's Helm records do not say.
-func checkVersions(ctx context.Context, rules install.Versions, installed install.Installation) error {
+// checkVersions applies the version rules to an upgrade with the given values. It asks the API only
+// for what this cluster's Helm records do not say.
+func checkVersions(
+	ctx context.Context,
+	rules install.Versions,
+	installed install.Installation,
+	values map[string]map[string]any,
+) error {
 	for release, version := range installed.Versions {
-		if err := rules.CheckInstalled(release, version); err != nil {
+		if err := rules.CheckInstalled(release, version, installed.Undo[release]); err != nil {
 			return err
 		}
 	}
@@ -32,20 +39,28 @@ func checkVersions(ctx context.Context, rules install.Versions, installed instal
 		if !rules.NeedsWorkers(version) {
 			return nil
 		}
-		workers, err := registeredWorkers(ctx, installed.Values[install.ControlPlane])
+		workers, err := registeredWorkers(ctx, values[install.ControlPlane])
 		if err != nil {
 			return fmt.Errorf("check the versions of the registered workers: %w", err)
 		}
-		return rules.CheckWorkers(workers)
+		return rules.CheckWorkers(version, workers)
 	}
-	if installed.Versions[install.Worker] == rules.Target {
+	address, err := install.ControlPlaneURL(values[install.Worker])
+	if err != nil {
+		return err
+	}
+	recorded, err := install.ControlPlaneURL(installed.Values[install.Worker])
+	if err != nil {
+		return err
+	}
+	if installed.Versions[install.Worker] == rules.Target && address == recorded {
 		return nil
 	}
-	api, err := controlPlaneVersion(ctx, installed.Values[install.Worker])
+	api, err := controlPlaneVersion(ctx, address)
 	if err != nil {
 		return fmt.Errorf("check the control plane's version: %w", err)
 	}
-	return rules.CheckControlPlane(api)
+	return rules.CheckControlPlane(api, installed.Versions[install.Worker])
 }
 
 // registeredWorkers lists the workers of the control plane values configure.
@@ -54,7 +69,11 @@ func registeredWorkers(ctx context.Context, values map[string]any) ([]*clusterv1
 	if err != nil {
 		return nil, err
 	}
-	clients, err := session(ctx, hostname)
+	web, _, err := unstructured.NestedString(values, "api", "env", "WEB_URL")
+	if err != nil {
+		return nil, err
+	}
+	clients, err := session(ctx, hostname, web)
 	if err != nil {
 		return nil, err
 	}
@@ -65,8 +84,9 @@ func registeredWorkers(ctx context.Context, values map[string]any) ([]*clusterv1
 	return listed.GetClusters(), nil
 }
 
-// session returns clients for the stored login when it is a login to the API at hostname.
-func session(ctx context.Context, hostname string) (*rpc.Clients, error) {
+// session returns clients for the stored login when it is a login to the API at hostname. web is the dashboard's
+// address.
+func session(ctx context.Context, hostname, web string) (*rpc.Clients, error) {
 	store, err := keychain.ForCurrentUser()
 	if err != nil {
 		return nil, err
@@ -84,14 +104,16 @@ func session(ctx context.Context, hostname string) (*rpc.Clients, error) {
 			return rpc.ForHost(stored.Host, token.Token), nil
 		}
 	}
-	return nil, fmt.Errorf("no session for %s; sign in with locoadm login --api https://%s", hostname, hostname)
+	api := "https://" + hostname
+	// A dashboard on the API's own hostname leaves the API its /api path.
+	if address, parseErr := url.Parse(web); parseErr == nil && address.Hostname() == hostname {
+		api += "/api"
+	}
+	return nil, fmt.Errorf("no session for %s; sign in with locoadm login --api %s --web %s",
+		hostname, api, cmp.Or(web, "DASHBOARD_URL"))
 }
 
-func controlPlaneVersion(ctx context.Context, values map[string]any) (string, error) {
-	address, err := install.ControlPlaneURL(values)
-	if err != nil {
-		return "", err
-	}
+func controlPlaneVersion(ctx context.Context, address string) (string, error) {
 	config, err := rpc.ForHost(address, "").Config.GetConfig(ctx, &configv1.GetConfigRequest{})
 	if err != nil {
 		return "", fmt.Errorf("read the version of %s: %w", address, err)

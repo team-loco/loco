@@ -39,7 +39,7 @@ func Command() *cobra.Command {
 				return err
 			}
 			rules := install.Versions{Target: release.Version, AllowUnknown: allowUnknown}
-			if err = checkVersions(cmd.Context(), rules, installed); err != nil {
+			if err = checkVersions(cmd.Context(), rules, installed, directory.Values); err != nil {
 				return err
 			}
 			return run(cmd, cluster, directory, release)
@@ -88,13 +88,6 @@ func run(
 			return stopped(upgraded, release, err)
 		}
 		upgraded = append(upgraded, step.Release)
-	}
-	restarted, err := cluster.RestartReaders(ctx, directory.Objects)
-	if err != nil {
-		return stopped(upgraded, release, err)
-	}
-	if len(restarted) > 0 {
-		fmt.Fprintln(out, "Restarted to read changed Secrets:", strings.Join(restarted, ", "))
 	}
 	_, err = fmt.Fprintf(out, "Loco %s is installed\n", release.Version)
 	return err

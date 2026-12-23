@@ -90,6 +90,12 @@ func registered(name, version string) *clusterv1.Cluster {
 	return &clusterv1.Cluster{Id: "id-" + name, Name: name, AgentVersion: &version}
 }
 
+// check checks an upgrade that keeps the installed settings.
+func check(t *testing.T, target string, installed install.Installation) error {
+	t.Helper()
+	return checkVersions(t.Context(), install.Versions{Target: target}, installed, installed.Values)
+}
+
 func TestControlPlaneUpgradeAsksForItsWorkers(t *testing.T) {
 	removed := registered("gone", installedVersion)
 	removed.RemovedAt = timestamppb.Now()
@@ -97,11 +103,11 @@ func TestControlPlaneUpgradeAsksForItsWorkers(t *testing.T) {
 	api := &fakeAPI{clusters: []*clusterv1.Cluster{registered("west", nextMinor), removed, pending}}
 	installed := controlPlane(t, serve(t, api))
 
-	require.NoError(t, checkVersions(t.Context(), install.Versions{Target: twoMinors}, installed))
+	require.NoError(t, check(t, twoMinors, installed))
 
 	api.clusters = append(api.clusters, registered("east", installedVersion))
-	require.ErrorContains(t, checkVersions(t.Context(), install.Versions{Target: twoMinors}, installed),
-		"east runs 0.1.0")
+	require.ErrorContains(t, check(t, twoMinors, installed),
+		"its workers to Loco 0.2 first")
 }
 
 func TestControlPlaneUpgradeStopsWhenItsWorkersAreUnknown(t *testing.T) {
@@ -110,14 +116,22 @@ func TestControlPlaneUpgradeStopsWhenItsWorkersAreUnknown(t *testing.T) {
 	rules := install.Versions{Target: nextMinor, AllowUnknown: true}
 	require.ErrorContains(
 		t,
-		checkVersions(t.Context(), rules, installed),
+		checkVersions(t.Context(), rules, installed, installed.Values),
 		"check the versions of the registered workers",
 	)
 
-	installed.Values[install.ControlPlane]["controlPlaneHostname"] = "api.other.test"
 	calls := api.calls
-	require.ErrorContains(t, checkVersions(t.Context(), rules, installed),
-		"no session for api.other.test; sign in with locoadm login --api https://api.other.test")
+	for web, want := range map[string]string{
+		"https://app.other.test": "--api https://api.other.test --web https://app.other.test",
+		"https://api.other.test": "--api https://api.other.test/api --web https://api.other.test",
+		"":                       "--api https://api.other.test --web DASHBOARD_URL",
+	} {
+		settings := map[string]map[string]any{install.ControlPlane: {
+			"controlPlaneHostname": "api.other.test", "api": map[string]any{"env": map[string]any{"WEB_URL": web}},
+		}}
+		require.ErrorContains(t, checkVersions(t.Context(), rules, installed, settings),
+			"no session for api.other.test; sign in with locoadm login "+want)
+	}
 	require.Equal(t, calls, api.calls)
 }
 
@@ -125,9 +139,9 @@ func TestPatchesAndSettingsNeedNoAPI(t *testing.T) {
 	api := &fakeAPI{down: true}
 	address := serve(t, api)
 	for _, target := range []string{installedVersion, "0.1.1"} {
-		require.NoError(t, checkVersions(t.Context(), install.Versions{Target: target}, controlPlane(t, address)))
+		require.NoError(t, check(t, target, controlPlane(t, address)))
 	}
-	require.NoError(t, checkVersions(t.Context(), install.Versions{Target: installedVersion}, worker(address)))
+	require.NoError(t, check(t, installedVersion, worker(address)))
 	require.Zero(t, api.calls)
 }
 
@@ -135,12 +149,19 @@ func TestWorkerUpgradeAsksItsControlPlaneWithoutASession(t *testing.T) {
 	api := &fakeAPI{version: nextMinor}
 	address := serve(t, api)
 	t.Setenv("HOME", t.TempDir())
-	require.NoError(t, checkVersions(t.Context(), install.Versions{Target: nextMinor}, worker(address)))
-	require.ErrorContains(t, checkVersions(t.Context(), install.Versions{Target: twoMinors}, worker(address)),
-		"upgrade the control plane first")
+	require.NoError(t, check(t, nextMinor, worker(address)))
+	require.ErrorContains(t, check(t, twoMinors, worker(address)),
+		"upgrade this worker with locoadm 0.2.0 first")
+
+	moved := worker("http://old.invalid")
+	require.NoError(t, checkVersions(t.Context(), install.Versions{Target: nextMinor}, moved, worker(address).Values))
+	api.version = "0.0.9"
+	require.ErrorContains(t, checkVersions(
+		t.Context(), install.Versions{Target: installedVersion}, moved, worker(address).Values,
+	), "upgrade the control plane first")
 
 	api.down = true
-	require.ErrorContains(t, checkVersions(t.Context(), install.Versions{Target: nextMinor}, worker(address)),
+	require.ErrorContains(t, check(t, nextMinor, worker(address)),
 		"check the control plane's version")
 }
 

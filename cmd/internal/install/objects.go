@@ -96,6 +96,7 @@ func (c *Cluster) applySecret(ctx context.Context, object *unstructured.Unstruct
 	if err != nil {
 		return err
 	}
+	metav1.SetMetaDataLabel(&secret.ObjectMeta, operatorLabel, "true")
 	client := c.client.CoreV1().Secrets(secret.Namespace)
 	if current == nil {
 		if _, err = client.Create(ctx, secret, metav1.CreateOptions{FieldManager: fieldManager}); err != nil {
@@ -103,9 +104,10 @@ func (c *Cluster) applySecret(ctx context.Context, object *unstructured.Unstruct
 		}
 		return nil
 	}
-	if sameSecret(current, secret) {
+	if sameSecret(current, secret) && current.Labels[operatorLabel] == "true" {
 		return nil
 	}
+	metav1.SetMetaDataLabel(&current.ObjectMeta, operatorLabel, "true")
 	current.Type, current.Data = secret.Type, secret.Data
 	if _, err = client.Update(ctx, current, metav1.UpdateOptions{FieldManager: fieldManager}); err != nil {
 		return secretError("update", secret, err)

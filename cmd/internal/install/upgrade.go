@@ -12,7 +12,6 @@ import (
 	"github.com/team-loco/loco/cmd/internal/host"
 	"github.com/team-loco/loco/cmd/internal/skew"
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
-	"github.com/team-loco/loco/internal/platformrelease"
 )
 
 // AllowUnknownVersionFlag lets an upgrade continue when two versions have no order.
@@ -37,14 +36,18 @@ type Versions struct {
 	AllowUnknown bool
 }
 
-// CheckInstalled refuses to downgrade release from the installed version.
-func (v Versions) CheckInstalled(release, installed string) error {
+// CheckInstalled refuses to downgrade release from the installed version. undo is the command that returns it to an
+// older version, if there is one.
+func (v Versions) CheckInstalled(release, installed, undo string) error {
 	switch skew.Between(v.Target, installed) {
 	case skew.Ahead:
-		return fmt.Errorf("cannot downgrade %s from %s to %s. "+
-			"To undo the last upgrade of this chart, run: helm rollback %s --namespace %s\n"+
+		refusal := fmt.Sprintf("cannot downgrade %s from %s to %s", release, installed, v.Target)
+		if undo == "" {
+			return errors.New(refusal)
+		}
+		return fmt.Errorf("%s. To return this chart to the version before it, run: %s\n"+
 			"Database migrations stay applied; each release keeps them compatible with the release before it",
-			release, installed, v.Target, release, platformrelease.Namespace)
+			refusal, undo)
 	case skew.Unknown:
 		return v.unknown(release, installed)
 	default:
@@ -57,9 +60,10 @@ func (v Versions) NeedsWorkers(installed string) bool {
 	return installed != v.Target && !skew.SameMinor(installed, v.Target)
 }
 
-// CheckWorkers refuses a control-plane upgrade that leaves a worker more than one minor version behind.
-func (v Versions) CheckWorkers(workers []*clusterv1.Cluster) error {
-	var behind []string
+// CheckWorkers refuses upgrading a control plane from installed when that leaves a worker more than one
+// minor version behind.
+func (v Versions) CheckWorkers(installed string, workers []*clusterv1.Cluster) error {
+	var refused, behind []string
 	var unknown error
 	for _, worker := range workers {
 		version := worker.GetAgentVersion()
@@ -68,27 +72,41 @@ func (v Versions) CheckWorkers(workers []*clusterv1.Cluster) error {
 		}
 		switch skew.Between(v.Target, version) {
 		case skew.Unsupported:
+			refused = append(refused, worker.GetName())
+			if skew.SameMinor(installed, version) || skew.Between(installed, version) == skew.Ahead {
+				continue
+			}
 			behind = append(behind, fmt.Sprintf(
-				"%s runs %s: upgrade it first or, if it is gone, run locoadm cluster remove %s",
-				worker.GetName(), version, worker.GetId()))
+				"%s runs %s: upgrade it with locoadm %s first or, if it is gone, run locoadm cluster remove %s",
+				worker.GetName(), version, installed, worker.GetId()))
 		case skew.Unknown:
 			unknown = errors.Join(unknown, v.unknown("worker "+worker.GetName(), version))
 		case skew.Supported, skew.Ahead:
 		}
 	}
-	if len(behind) > 0 {
+	switch {
+	case len(refused) == 0:
+		return unknown
+	case skew.NewMajor(installed, v.Target):
+		return fmt.Errorf("cannot upgrade the control plane from %s to %s: "+
+			"a new major version is not supported while workers are registered: %s",
+			installed, v.Target, strings.Join(refused, ", "))
+	case len(behind) > 0:
 		return fmt.Errorf("a control plane on %s supports workers at most one minor version behind it\n%s",
 			v.Target, strings.Join(behind, "\n"))
+	default:
+		return fmt.Errorf("a control plane on %s supports workers at most one minor version behind it: "+
+			"upgrade the control plane and then its workers to Loco %s first", v.Target, skew.NextMinor(installed))
 	}
-	return unknown
 }
 
-// CheckControlPlane refuses a worker version its control plane, at version api, does not support.
-func (v Versions) CheckControlPlane(api string) error {
+// CheckControlPlane refuses upgrading a worker from installed to a version its control plane, at version api, does
+// not support.
+func (v Versions) CheckControlPlane(api, installed string) error {
 	switch skew.Between(api, v.Target) {
 	case skew.Ahead:
-		return fmt.Errorf("the control plane runs %s, and a worker cannot run ahead of it at %s: "+
-			"upgrade the control plane first", api, v.Target)
+		return fmt.Errorf("the control plane runs %s, and a worker cannot run ahead of it at %s: %s",
+			api, v.Target, v.before(api, installed))
 	case skew.Unsupported:
 		return fmt.Errorf("the control plane runs %s, and a worker at %s is more than one minor version behind it: "+
 			"use locoadm %s", api, v.Target, api)
@@ -96,6 +114,23 @@ func (v Versions) CheckControlPlane(api string) error {
 		return v.unknown("the control plane", api)
 	default:
 		return nil
+	}
+}
+
+// before names what comes before upgrading a worker from installed to a target its control plane, at version api, has
+// not reached.
+func (v Versions) before(api, installed string) string {
+	switch {
+	case skew.NewMajor(api, v.Target):
+		return "a new major version is not supported while workers are registered"
+	case skew.Between(api, installed) == skew.Ahead:
+		return "upgrade the control plane first"
+	case !skew.SameMinor(api, installed):
+		return "upgrade this worker with locoadm " + api + " first"
+	case skew.Between(v.Target, api) == skew.Unsupported:
+		return "upgrade the control plane and then this worker to Loco " + skew.NextMinor(api) + " first"
+	default:
+		return "upgrade the control plane first"
 	}
 }
 
@@ -113,6 +148,8 @@ type Installation struct {
 	Values map[string]map[string]any
 	// Versions holds the Loco version of each installed Loco release.
 	Versions map[string]string
+	// Undo holds the command that returns a Loco release to its last older version, if Helm still has one.
+	Undo map[string]string
 }
 
 // Installation reads the Loco releases on the cluster. It fails when there are none, and when
@@ -121,7 +158,9 @@ func (c *Cluster) Installation(ctx context.Context) (Installation, error) {
 	if err := c.checkFlux(ctx); err != nil {
 		return Installation{}, err
 	}
-	found := Installation{Values: map[string]map[string]any{}, Versions: map[string]string{}}
+	found := Installation{
+		Values: map[string]map[string]any{}, Versions: map[string]string{}, Undo: map[string]string{},
+	}
 	for _, step := range Steps() {
 		release := step.Release
 		version, values, ok, err := c.Installed(release)
@@ -130,6 +169,10 @@ func (c *Cluster) Installation(ctx context.Context) (Installation, error) {
 		}
 		if !ok {
 			continue
+		}
+		// Helm reads empty values back as nil, which means a chart is not installed.
+		if values == nil {
+			values = map[string]any{}
 		}
 		if step.prerequisite() {
 			if version != "" {
@@ -141,11 +184,33 @@ func (c *Cluster) Installation(ctx context.Context) (Installation, error) {
 			return Installation{}, fmt.Errorf("%s on %s was not installed by locoadm", release, c.context)
 		}
 		found.Values[release], found.Versions[release] = values, version
+		if found.Undo[release], err = c.undo(step, version); err != nil {
+			return Installation{}, err
+		}
 	}
 	if len(found.Versions) == 0 {
 		return Installation{}, fmt.Errorf("no Loco installation on %s; run locoadm install", c.context)
 	}
 	return found, nil
+}
+
+// undo returns the command that rolls a release back to its newest revision older than version, or "" without one.
+func (c *Cluster) undo(step Step, version string) (string, error) {
+	revisions, err := c.finishedRevisions(step)
+	if err != nil {
+		return "", err
+	}
+	revision := 0
+	for _, record := range revisions {
+		if older(record.Labels[versionLabel], version) {
+			revision = max(revision, record.Version)
+		}
+	}
+	if revision == 0 {
+		return "", nil
+	}
+	return fmt.Sprintf("helm rollback %s %d --namespace %s --kube-context %s",
+		step.Release, revision, step.Namespace, c.context), nil
 }
 
 // With returns the installation with the settings in the directory at path replacing the installed ones. A chart
@@ -158,9 +223,11 @@ func (i Installation) With(path string) (Directory, error) {
 	for _, release := range []string{ControlPlane, Worker} {
 		if directory.Values[release] != nil && i.Versions[release] == "" {
 			return Directory{}, fmt.Errorf(
-				"%s holds values for %s, which is not installed; run locoadm install",
+				"%s holds values for %s, which is not installed; run locoadm upgrade without %s, then locoadm install %s",
 				path,
 				release,
+				path,
+				path,
 			)
 		}
 	}

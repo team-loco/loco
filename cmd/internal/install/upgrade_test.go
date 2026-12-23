@@ -16,6 +16,7 @@ const (
 	localBuild  = "0.0.0-local.gaaaaaaaaaaaa"
 	otherBuild  = "0.0.0-local.gbbbbbbbbbbbb"
 
+	laggard   = "south"
 	needsFlag = "--allow-unknown-version"
 )
 
@@ -30,7 +31,7 @@ func requireRule(t *testing.T, err error, want string) {
 
 func TestUpgradeNeverDowngrades(t *testing.T) {
 	t.Parallel()
-	const undo = "helm rollback loco-control-plane --namespace loco-system"
+	const undo = "helm rollback loco-control-plane 1"
 	for _, tc := range []struct{ installed, target, want, wantWithFlag string }{
 		{installed: current, target: current},
 		{installed: current, target: "v" + current},
@@ -48,20 +49,106 @@ func TestUpgradeNeverDowngrades(t *testing.T) {
 	} {
 		t.Run(tc.installed+" to "+tc.target, func(t *testing.T) {
 			t.Parallel()
-			requireRule(t, Versions{Target: tc.target}.CheckInstalled(ControlPlane, tc.installed), tc.want)
+			requireRule(t, Versions{Target: tc.target}.CheckInstalled(ControlPlane, tc.installed, undo), tc.want)
 			allowed := Versions{Target: tc.target, AllowUnknown: true}
-			requireRule(t, allowed.CheckInstalled(ControlPlane, tc.installed), tc.wantWithFlag)
+			requireRule(t, allowed.CheckInstalled(ControlPlane, tc.installed, undo), tc.wantWithFlag)
 		})
 	}
 }
 
-func TestControlPlaneUpgradeLeavesNoWorkerTooFarBehind(t *testing.T) {
+// step upgrades the control plane or the worker to a version.
+type step struct{ chart, version string }
+
+// check applies the rules to one step from the versions a control plane and its worker run.
+func (s step) check(control, worker string) error {
+	rules := Versions{Target: s.version}
+	if s.chart == Worker {
+		if err := rules.CheckInstalled(Worker, worker, ""); err != nil {
+			return err
+		}
+		return rules.CheckControlPlane(control, worker)
+	}
+	if err := rules.CheckInstalled(ControlPlane, control, ""); err != nil {
+		return err
+	}
+	if !rules.NeedsWorkers(control) {
+		return nil
+	}
+	return rules.CheckWorkers(control, []*clusterv1.Cluster{{Id: "id-south", Name: laggard, AgentVersion: &worker}})
+}
+
+func TestRefusedUpgradeNamesARouteTheRulesAccept(t *testing.T) {
 	t.Parallel()
-	const blocked = "west runs 1.1.9: upgrade it first or, if it is gone, run locoadm cluster remove id-west"
+	const (
+		oneOne, oneTwo, oneThree = "1.1.0", "1.2.0", "1.3.0"
+		oneFour, major           = "1.4.0", "2.0.0"
+	)
+	for name, tc := range map[string]struct {
+		control, worker string
+		refused         step
+		want            string
+		// route is what want says to do; empty when it says there is none.
+		route []step
+	}{
+		"control plane with a worker behind it": {
+			oneTwo, oneOne, step{ControlPlane, oneThree},
+			"south runs 1.1.0: upgrade it with locoadm 1.2.0 first or, if it is gone, run locoadm cluster remove id-south",
+			[]step{{Worker, oneTwo}, {ControlPlane, oneThree}},
+		},
+		"control plane two minors ahead": {
+			oneOne, oneOne, step{ControlPlane, oneThree},
+			"upgrade the control plane and then its workers to Loco 1.2 first",
+			[]step{{ControlPlane, oneTwo}, {Worker, oneTwo}, {ControlPlane, oneThree}},
+		},
+		"control plane to a new major": {
+			oneFour, oneFour, step{ControlPlane, major},
+			"a new major version is not supported while workers are registered: south", nil,
+		},
+		"worker behind a control plane that is not there yet": {
+			oneTwo, oneOne, step{Worker, oneThree}, "upgrade this worker with locoadm 1.2.0 first",
+			[]step{{Worker, oneTwo}, {ControlPlane, oneThree}, {Worker, oneThree}},
+		},
+		"worker level with its control plane": {
+			oneTwo, oneTwo, step{Worker, oneThree}, "upgrade the control plane first",
+			[]step{{ControlPlane, oneThree}, {Worker, oneThree}},
+		},
+		"worker two minors ahead": {
+			oneTwo, oneTwo, step{Worker, oneFour}, "upgrade the control plane and then this worker to Loco 1.3 first",
+			[]step{{ControlPlane, oneThree}, {Worker, oneThree}, {ControlPlane, oneFour}, {Worker, oneFour}},
+		},
+		"worker moved to an older control plane": {
+			oneTwo, oneThree, step{Worker, oneThree}, "upgrade the control plane first",
+			[]step{{ControlPlane, oneThree}, {Worker, oneThree}},
+		},
+		"worker to a new major": {
+			oneFour, oneFour, step{Worker, major},
+			"a new major version is not supported while workers are registered", nil,
+		},
+		"worker too old for its control plane": {
+			oneFour, oneOne, step{Worker, oneTwo}, "use locoadm 1.4.0", []step{{Worker, oneFour}},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			require.ErrorContains(t, tc.refused.check(tc.control, tc.worker), tc.want)
+			control, worker := tc.control, tc.worker
+			for _, next := range tc.route {
+				require.NoError(t, next.check(control, worker), "%s to %s", next.chart, next.version)
+				if next.chart == Worker {
+					worker = next.version
+				} else {
+					control = next.version
+				}
+			}
+		})
+	}
+}
+
+func TestWorkersWithoutAComparableVersion(t *testing.T) {
+	t.Parallel()
+	const blocked = "south runs 1.1.9"
 	for name, tc := range map[string]struct{ east, west, want, wantWithFlag string }{
 		"one minor behind":  {east: current, west: "1.2.0"},
-		"two minors behind": {east: current, west: twoBehind, want: blocked, wantWithFlag: blocked},
-		"older major":       {east: current, west: "0.3.0", want: "west runs 0.3.0", wantWithFlag: "west runs 0.3.0"},
 		"commit build":      {east: current, west: commitBuild, want: needsFlag},
 		"commit and behind": {east: commitBuild, west: twoBehind, want: blocked, wantWithFlag: blocked},
 	} {
@@ -69,10 +156,10 @@ func TestControlPlaneUpgradeLeavesNoWorkerTooFarBehind(t *testing.T) {
 			t.Parallel()
 			workers := []*clusterv1.Cluster{
 				{Id: "id-east", Name: "east", AgentVersion: &tc.east},
-				{Id: "id-west", Name: "west", AgentVersion: &tc.west},
+				{Id: "id-south", Name: laggard, AgentVersion: &tc.west},
 			}
-			requireRule(t, Versions{Target: next}.CheckWorkers(workers), tc.want)
-			requireRule(t, Versions{Target: next, AllowUnknown: true}.CheckWorkers(workers), tc.wantWithFlag)
+			requireRule(t, Versions{Target: next}.CheckWorkers(current, workers), tc.want)
+			requireRule(t, Versions{Target: next, AllowUnknown: true}.CheckWorkers(current, workers), tc.wantWithFlag)
 		})
 	}
 }
@@ -111,8 +198,12 @@ func TestWorkerStaysWithinItsControlPlane(t *testing.T) {
 	} {
 		t.Run(tc.target+" under "+tc.api, func(t *testing.T) {
 			t.Parallel()
-			requireRule(t, Versions{Target: tc.target}.CheckControlPlane(tc.api), tc.want)
-			requireRule(t, Versions{Target: tc.target, AllowUnknown: true}.CheckControlPlane(tc.api), tc.wantWithFlag)
+			requireRule(t, Versions{Target: tc.target}.CheckControlPlane(tc.api, next), tc.want)
+			requireRule(
+				t,
+				Versions{Target: tc.target, AllowUnknown: true}.CheckControlPlane(tc.api, next),
+				tc.wantWithFlag,
+			)
 		})
 	}
 }

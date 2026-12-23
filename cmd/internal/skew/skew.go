@@ -2,6 +2,7 @@
 package skew
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -44,7 +45,25 @@ func Between(api, agent string) Skew {
 // SameMinor reports whether two releases share their major and minor version.
 func SameMinor(a, b string) bool {
 	a, b = canonical(a), canonical(b)
-	return released(a) && released(b) && semver.MajorMinor(a) == semver.MajorMinor(b)
+	if !released(a) || !released(b) {
+		return false
+	}
+	return semver.MajorMinor(a) == semver.MajorMinor(b)
+}
+
+// NewMajor reports whether going from one release to another changes the major version.
+func NewMajor(from, to string) bool {
+	from, to = canonical(from), canonical(to)
+	if !released(from) || !released(to) {
+		return false
+	}
+	return semver.Major(from) != semver.Major(to)
+}
+
+// NextMinor returns the minor version after a release's, such as 1.3 for 1.2.3.
+func NextMinor(version string) string {
+	version = canonical(version)
+	return fmt.Sprintf("%s.%d", strings.TrimPrefix(semver.Major(version), "v"), minor(version)+1)
 }
 
 func canonical(version string) string {

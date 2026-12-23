@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 	"helm.sh/helm/v4/pkg/action"
@@ -12,17 +11,13 @@ import (
 	helmcommon "helm.sh/helm/v4/pkg/release/common"
 	helmrelease "helm.sh/helm/v4/pkg/release/v1"
 	appsv1 "k8s.io/api/apps/v1"
-	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/team-loco/loco/internal/platformrelease"
 )
 
-const (
-	apiKey    = "api"
-	bystander = "bystander"
-)
+const apiKey = "api"
 
 func TestInstallationNeedsALocoadmInstall(t *testing.T) {
 	cluster := connect(t)
@@ -39,7 +34,9 @@ func TestInstallationNeedsALocoadmInstall(t *testing.T) {
 
 func TestInstallationStopsOnAClusterFluxManages(t *testing.T) {
 	cluster := connect(t)
-	require.NoError(t, cluster.applyCRDs(t.Context(), crd("helmreleases", helmReleaseResource.Group, "v2")))
+	require.NoError(t, cluster.applyCRDs(t.Context(), []*unstructured.Unstructured{
+		object(t, string(crd("helmreleases", helmReleaseResource.Group, "v2"))),
+	}))
 	releases := cluster.dynamic.Resource(helmReleaseResource).Namespace(foreignSpace)
 	_, err := releases.Create(t.Context(), object(t, `
 apiVersion: helm.toolkit.fluxcd.io/v2
@@ -84,9 +81,9 @@ func TestUpgradeReusesTheOperatorsSettingsWithTheNewReleasesPins(t *testing.T) {
 // chartValues returns the control-plane values locoadm init writes, with the settings it leaves unset.
 func chartValues(t *testing.T) map[string]any {
 	t.Helper()
-	return loader.MergeMaps(initialize(t).Values[ControlPlane], map[string]any{
-		"certManager": map[string]any{"issuer": map[string]any{"type": "selfSigned"}},
-	})
+	settings, err := loader.LoadValues(strings.NewReader("certManager: {issuer: {type: selfSigned}}"))
+	require.NoError(t, err)
+	return loader.MergeMaps(initialize(t).Values[ControlPlane], settings)
 }
 
 // apiDeployment renders the API's Deployment from this checkout's control-plane chart.
@@ -122,94 +119,56 @@ func TestRealChartTakesPinsOnlyFromTheNewRelease(t *testing.T) {
 	require.Contains(t, secretsRead(deployment.Spec.Template.Spec), "loco-api-env")
 }
 
-func TestChangedDatabaseURLRestartsTheAPIOnce(t *testing.T) {
-	cluster := connect(t)
-	ctx := t.Context()
-	const unchanged = "unchanged"
-	objects := func(databaseURL string) []*unstructured.Unstructured {
-		env := secret(t, platformrelease.Namespace, "loco-api-env", "")
-		env.Object["stringData"] = map[string]any{"DATABASE_URL": databaseURL}
-		return []*unstructured.Unstructured{env, secret(t, platformrelease.Namespace, unchanged, "same")}
-	}
-	apply := func(databaseURL string) {
-		require.NoError(t, cluster.ApplyObjects(ctx, Directory{Objects: objects(databaseURL)}))
-	}
-	apply("postgres://old")
-	// Kubernetes keeps creation times in whole seconds.
-	time.Sleep(time.Second)
-	api := start(t, cluster, apiDeployment(t, cluster, chartValues(t), locoRelease(t)))
-	other := api.DeepCopy()
-	other.ObjectMeta = metav1.ObjectMeta{Name: bystander, Namespace: api.Namespace}
-	labels := map[string]string{"app": bystander}
-	other.Spec.Selector, other.Spec.Template.Labels = &metav1.LabelSelector{MatchLabels: labels}, labels
-	other.Spec.Template.Spec.Containers[0].EnvFrom = []corev1.EnvFromSource{{SecretRef: &corev1.SecretEnvSource{
-		Name: unchanged,
-	}}}
-	other = start(t, cluster, other)
-
-	restarted, err := cluster.RestartReaders(ctx, objects("postgres://old"))
+func TestRealChartsOnlyGainTheChecksum(t *testing.T) {
+	cluster, release := connect(t), locoRelease(t)
+	require.NoError(t, cluster.ApplyObjects(t.Context(), Directory{Objects: []*unstructured.Unstructured{
+		secret(t, platformrelease.Namespace, "loco-api-env", "value"),
+	}}))
+	manifest, err := cluster.render(
+		t.Context(), controlPlaneStep(t), chartValues(t), release, action.DryRunClient)
 	require.NoError(t, err)
-	require.Empty(t, restarted)
 
-	// A run killed here has changed the Secret and restarted nothing; the next one sees no difference.
-	apply("postgres://new")
-	changed, err := cluster.ChangedSecrets(ctx, Directory{Objects: objects("postgres://new")})
+	stamped, changed, err := cluster.stampChecksums(t.Context(), platformrelease.Namespace, manifest)
 	require.NoError(t, err)
-	require.Empty(t, changed)
+	require.True(t, changed)
 
-	result := make(chan error, 1)
-	go func() {
-		var restartErr error
-		restarted, restartErr = cluster.RestartReaders(ctx, objects("postgres://new"))
-		result <- restartErr
-	}()
-	deployments := cluster.client.AppsV1().Deployments(platformrelease.Namespace)
-	require.Eventually(t, func() bool {
-		current, getErr := deployments.Get(ctx, api.Name, metav1.GetOptions{})
-		return getErr == nil && current.Spec.Template.Annotations[restartedAt] != ""
-	}, time.Minute, 100*time.Millisecond)
-	select {
-	case err = <-result:
-		t.Fatalf("returned before the new Pods were ready: %v", err)
-	case <-time.After(2 * rolloutInterval):
-	}
-	ready(t, cluster, api.Name)
-	require.NoError(t, <-result)
-	require.Equal(t, []string{platformrelease.Namespace + "/" + api.Name}, restarted)
-	untouched, err := deployments.Get(ctx, other.Name, metav1.GetOptions{})
+	before, err := decodeObjects([]byte(manifest))
 	require.NoError(t, err)
-	require.NotContains(t, untouched.Spec.Template.Annotations, restartedAt)
-
-	pods := cluster.client.CoreV1().Pods(platformrelease.Namespace)
-	var now int64
-	require.NoError(t, pods.Delete(ctx, api.Name, metav1.DeleteOptions{GracePeriodSeconds: &now}))
-	startPod(t, cluster, api)
-	restarted, err = cluster.RestartReaders(ctx, objects("postgres://new"))
+	after, err := decodeObjects([]byte(stamped))
 	require.NoError(t, err)
-	require.Empty(t, restarted)
+	marked := takeChecksums(t, after)
+	takeChecksums(t, before)
+	require.Contains(t, marked, "Deployment loco-control-plane-api")
+	require.Equal(t, before, after)
 }
 
-func TestPodCreatedInTheSecondOfTheWriteIsStale(t *testing.T) {
-	cluster := connect(t)
-	reader := start(t, cluster, apiDeployment(t, cluster, chartValues(t), locoRelease(t)))
-	pod, err := cluster.client.CoreV1().Pods(reader.Namespace).Get(t.Context(), reader.Name, metav1.GetOptions{})
-	require.NoError(t, err)
-	written := pod.CreationTimestamp.Time
-	item := workload{ObjectMeta: reader.ObjectMeta}
-	item.Spec.Selector = reader.Spec.Selector
-	for limit, want := range map[time.Time]bool{
-		written.Add(-time.Second): false, written: true, written.Add(time.Second): true,
-	} {
-		stale, staleErr := cluster.podsUpTo(t.Context(), item, limit)
-		require.NoError(t, staleErr)
-		require.Equal(t, want, stale, limit.Sub(written))
+// takeChecksums removes the checksums from Pod templates, with annotations left empty, and names their owners.
+func takeChecksums(t *testing.T, objects []*unstructured.Unstructured) []string {
+	t.Helper()
+	path := strings.Split("spec.template.metadata.annotations", ".")
+	var marked []string
+	for _, object := range objects {
+		annotations, found, err := unstructured.NestedStringMap(object.Object, path...)
+		require.NoError(t, err)
+		if !found {
+			continue
+		}
+		if annotations[checksumAnnotation] != "" {
+			marked = append(marked, object.GetKind()+" "+object.GetName())
+		}
+		delete(annotations, checksumAnnotation)
+		unstructured.RemoveNestedField(object.Object, path...)
+		if len(annotations) > 0 {
+			require.NoError(t, unstructured.SetNestedStringMap(object.Object, annotations, path...))
+		}
 	}
+	return marked
 }
 
 func TestClickHousePasswordsCannotChange(t *testing.T) {
 	cluster := connect(t)
 	ctx := t.Context()
-	changed := []string{"loco-system/loco-api-env", "loco-system/renamed", "loco-system/loco-clickhouse-operator"}
+	changed := []string{"loco-system/unrelated", "loco-system/renamed", "loco-system/loco-clickhouse-operator"}
 	require.NoError(t, cluster.CheckReplaceable(ctx, changed))
 
 	createClickHouse(t, cluster, "renamed")
@@ -220,49 +179,4 @@ func TestClickHousePasswordsCannotChange(t *testing.T) {
 		"cannot change loco-system/renamed, loco-system/loco-clickhouse-operator: the passwords",
 	)
 	require.NoError(t, cluster.CheckReplaceable(ctx, changed[:1]))
-}
-
-// start creates the Deployment and one Pod of it, which envtest has no controller to create.
-func start(t *testing.T, cluster *Cluster, deployment *appsv1.Deployment) *appsv1.Deployment {
-	t.Helper()
-	created, err := cluster.client.AppsV1().Deployments(platformrelease.Namespace).
-		Create(t.Context(), deployment, metav1.CreateOptions{})
-	require.NoError(t, err)
-	startPod(t, cluster, created)
-	t.Cleanup(func() {
-		var now int64
-		require.NoError(t, cluster.client.CoreV1().Pods(created.Namespace).
-			Delete(context.Background(), created.Name, metav1.DeleteOptions{GracePeriodSeconds: &now}))
-	})
-	return created
-}
-
-func startPod(t *testing.T, cluster *Cluster, deployment *appsv1.Deployment) {
-	t.Helper()
-	pod := &corev1.Pod{
-		ObjectMeta: *deployment.Spec.Template.ObjectMeta.DeepCopy(), Spec: deployment.Spec.Template.Spec,
-	}
-	pod.Name = deployment.Name
-	pod.Spec.ServiceAccountName = ""
-	_, err := cluster.client.CoreV1().Pods(deployment.Namespace).Create(t.Context(), pod, metav1.CreateOptions{})
-	require.NoError(t, err)
-}
-
-// ready reports the Deployment's rollout as finished.
-func ready(t *testing.T, cluster *Cluster, name string) {
-	t.Helper()
-	deployments := cluster.client.AppsV1().Deployments(platformrelease.Namespace)
-	current, err := deployments.Get(t.Context(), name, metav1.GetOptions{})
-	require.NoError(t, err)
-	replicas := *current.Spec.Replicas
-	current.Status = appsv1.DeploymentStatus{
-		ObservedGeneration: current.Generation,
-		Replicas:           replicas, UpdatedReplicas: replicas, ReadyReplicas: replicas, AvailableReplicas: replicas,
-		Conditions: []appsv1.DeploymentCondition{
-			{Type: appsv1.DeploymentAvailable, Status: corev1.ConditionTrue},
-			{Type: appsv1.DeploymentProgressing, Status: corev1.ConditionTrue, Reason: "NewReplicaSetAvailable"},
-		},
-	}
-	_, err = deployments.UpdateStatus(t.Context(), current, metav1.UpdateOptions{})
-	require.NoError(t, err)
 }
