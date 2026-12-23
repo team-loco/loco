@@ -272,14 +272,16 @@ A chart upgrade that fails is rolled back, and the command reports why. If `loco
 
 ### Undo an upgrade
 
-`locoadm upgrade` does not downgrade. To return to an earlier version and its settings, find the revision to restore with Helm 4; `helm history` lists each revision's chart version:
+`locoadm upgrade` does not downgrade. To return to an earlier version and its settings, list the revisions Helm keeps of each chart:
 
 ```sh
-helm --kube-context worker history loco-worker --namespace loco-system
-helm --kube-context control-plane history loco-control-plane --namespace loco-system
+kubectl --context worker get secrets --namespace loco-system \
+  -l owner=helm,name=loco-worker -L version,status,platform.loco.io/release
+kubectl --context control-plane get secrets --namespace loco-system \
+  -l owner=helm,name=loco-control-plane -L version,status,platform.loco.io/release
 ```
 
-Roll the workers back first, then the control plane, each to its own revision:
+`RELEASE` is the Loco version and `VERSION` the revision. Pick the newest `superseded` revision of the version to restore. Roll the workers back with Helm 4 first, then the control plane, each to its own revision:
 
 ```sh
 helm --kube-context worker rollback loco-worker REVISION --namespace loco-system

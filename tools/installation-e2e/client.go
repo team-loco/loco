@@ -114,22 +114,18 @@ func clientFlow(ctx context.Context, audit *leakAudit) error {
 	if err := audit.inspect(ctx, "workers attached"); err != nil {
 		return err
 	}
-	baseline, err := chartRevisions(ctx)
-	if err != nil {
-		return err
-	}
 	operatorPhase(phaseUpgrade)
-	if err = upgradeKeepingState(ctx, func(ctx context.Context) error { return upgradePlatform(ctx) }); err != nil {
+	if err := upgradeKeepingState(ctx, func(ctx context.Context) error { return upgradePlatform(ctx) }); err != nil {
 		return err
 	}
-	if err = waitVersions(ctx, headVersion); err != nil {
+	if err := waitVersions(ctx, headVersion); err != nil {
 		return err
 	}
-	if err = signInAgain(ctx); err != nil {
+	if err := signInAgain(ctx); err != nil {
 		return err
 	}
 	// The API caps a join token's lifetime; 72 hours is above the default and below the cap.
-	if _, err = locoadm(ctx, "cluster", clusterCreateCommand, "--name", "post-upgrade", "--region", fixtureRegion,
+	if _, err := locoadm(ctx, "cluster", clusterCreateCommand, "--name", "post-upgrade", "--region", fixtureRegion,
 		"--ttl", "72h", "-o", secretOutputFormat); err != nil {
 		return err
 	}
@@ -147,7 +143,7 @@ func clientFlow(ctx context.Context, audit *leakAudit) error {
 		return err
 	}
 	operatorPhase(phaseRollback)
-	if err = rollBack(ctx, baseline); err != nil {
+	if err = rollBack(ctx); err != nil {
 		return err
 	}
 	operatorPhase(phaseTLSMinimum)
@@ -170,14 +166,20 @@ func upgradeKeepingState(ctx context.Context, upgrade func(context.Context) erro
 	return requireIdentity(ctx, before)
 }
 
-// rollBack returns the Loco charts to their revisions in baseline, which must restore the baseline version and keep
-// credentials and identities.
-func rollBack(ctx context.Context, baseline map[string]string) error {
+// rollBack returns the Loco charts to their baseline revisions, found by the version label on Helm's records. That must
+// restore the baseline version and keep credentials and identities.
+func rollBack(ctx context.Context) error {
 	before, err := identitySnapshot(ctx)
 	if err != nil {
 		return err
 	}
 	for _, release := range slices.Backward(platformCharts) {
+		revision, revisionErr := kubectl(ctx, "-n", controlNamespace, kubectlGet, "secrets",
+			"-l", "owner=helm,status=superseded,name="+release+",platform.loco.io/release="+baselineVersion,
+			"-o", "jsonpath={.items[-1:].metadata.labels.version}")
+		if revisionErr != nil {
+			return revisionErr
+		}
 		if _, err = command(
 			ctx,
 			"",
@@ -185,7 +187,7 @@ func rollBack(ctx context.Context, baseline map[string]string) error {
 			helmExecutable,
 			"rollback",
 			release,
-			baseline[release],
+			string(revision),
 			"--namespace",
 			controlNamespace,
 		); err != nil {
