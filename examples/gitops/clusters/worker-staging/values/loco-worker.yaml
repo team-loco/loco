@@ -16,4 +16,3 @@ certManager:
               key: api-token
 env:
   CONTROL_PLANE_URL: https://api.example.com
-  LOCO_REGISTRY_HOST: registry.example.com

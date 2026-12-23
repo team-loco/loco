@@ -287,7 +287,7 @@ api:
 
 `registry.storage.s3.endpoint` is empty for AWS S3, in `registry.storage.s3.region`; any other endpoint is addressed by path. Images go under `registry.storage.s3.rootDirectory` (`/registry`) in `registry.storage.s3.bucket`, and the Secret `registry.storage.s3.existingSecret.name` holds the access key ID and secret access key under `accessKeyIdKey` (`access-key-id`) and `secretAccessKeyKey` (`secret-access-key`). Either way the registry runs one replica: zot keeps its metadata on local disk. In S3 mode that disk is an emptyDir, and zot rebuilds the metadata by scanning the bucket when it restarts. Every six hours it deletes blobs no image has referenced for an hour.
 
-Worker clusters use the same settings as for any token-mode registry: the `loco-worker` values `registry.auth: token` and `env.LOCO_REGISTRY_HOST: <registry.hostname>`. The registry's NetworkPolicy admits only the Gateway's Envoy pods, and the API's admits the registry for the key fetch.
+Worker clusters set the `loco-worker` value `registry.auth: token`, as for any token-mode registry. The registry's NetworkPolicy admits only the Gateway's Envoy pods, and the API's admits the registry for the key fetch.
 
 Raising `api.registry.transitKeyVersion` restarts the registry, which fetches the key again. If the registry restarted before every API replica served the new version, restart it again after the API rollout: `kubectl rollout restart deployment/<release>-registry -n <namespace>`.
 

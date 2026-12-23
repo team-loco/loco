@@ -12,5 +12,3 @@ api:
     LOCO_REGISTRY_HOST: registry.{{ .Domain }}:{{ .RegistryPort }}
     LOCO_REGISTRY_URL: http://registry.{{ .Domain }}:{{ .RegistryPort }}
 certManager: {enabled: false}
-obsProxy:
-  ingest: {hostname: ingest.{{ .Domain }}}

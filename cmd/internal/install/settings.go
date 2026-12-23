@@ -12,6 +12,8 @@ import (
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/chart/common"
 	"helm.sh/helm/v4/pkg/chart/v2/loader"
+
+	"github.com/team-loco/loco/cmd/internal/gitops"
 )
 
 const solversPath = "certManager.issuer.solvers"
@@ -40,7 +42,7 @@ func (c *Cluster) checkSettings(ctx context.Context, directory Directory, releas
 			return err
 		}
 		if missing {
-			unset = append(unset, fmt.Sprintf("%s: %s is empty", file, solversPath))
+			unset = append(unset, fmt.Sprintf("%s: %s is empty; see %s", file, solversPath, gitops.SolversURL))
 		}
 	}
 	if len(unset) > 0 {

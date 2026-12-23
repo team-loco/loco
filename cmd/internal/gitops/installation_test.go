@@ -59,6 +59,9 @@ func TestInitWritesInstallationDirectories(t *testing.T) {
 				if strings.Contains(string(data), "example-") {
 					t.Errorf("%s keeps an example credential", path)
 				}
+				if strings.Contains(string(data), "example.com") {
+					t.Errorf("%s keeps an example hostname", path)
+				}
 				return err
 			}); err != nil {
 				t.Fatal(err)
@@ -99,6 +102,11 @@ func TestInitWritesInstallationDirectories(t *testing.T) {
 						Service string `json:"service"`
 					} `json:"registry"`
 				} `json:"api"`
+				ObsProxy struct {
+					Ingest struct {
+						Hostname string `json:"hostname"`
+					} `json:"ingest"`
+				} `json:"obsProxy"`
 				Postgres struct {
 					Enabled bool `json:"enabled"`
 				} `json:"postgres"`
@@ -114,6 +122,9 @@ func TestInitWritesInstallationDirectories(t *testing.T) {
 			if !control.Postgres.Enabled || !control.Registry.Enabled {
 				t.Errorf("control-plane values do not run PostgreSQL and the registry: %+v", control)
 			}
+			if control.ObsProxy.Ingest.Hostname != testIngest {
+				t.Errorf("obsProxy.ingest.hostname is %q, want %q", control.ObsProxy.Ingest.Hostname, testIngest)
+			}
 			var worker struct {
 				Global struct {
 					Region   string `json:"region"`
@@ -126,11 +137,34 @@ func TestInitWritesInstallationDirectories(t *testing.T) {
 				} `json:"global"`
 			}
 			readValues(t, filepath.Join(options.Output, test.worker, "loco-worker.yaml"), &worker)
-			if worker.Global.Region != options.Region || worker.Global.Exporter.Endpoint == "" ||
-				!worker.Global.Exporter.IngestToken.Enabled {
+			if worker.Global.Region != options.Region || !worker.Global.Exporter.IngestToken.Enabled {
 				t.Errorf("worker values lack a base or cluster setting: %+v", worker)
 			}
+			if endpoint := worker.Global.Exporter.Endpoint; endpoint != "https://"+testIngest {
+				t.Errorf("global.exporter.endpoint is %q, want https://%s", endpoint, testIngest)
+			}
 		})
+	}
+}
+
+func TestInstallationReadmeNamesTheSettingsLeftToTheOperator(t *testing.T) {
+	t.Parallel()
+	for _, registry := range []string{"", testRegistry} {
+		options := installationOptions(t)
+		options.Registry = registry
+		if err := Init(options); err != nil {
+			t.Fatal(err)
+		}
+		readme, err := os.ReadFile(filepath.Join(options.Output, "README.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(readme), SolversURL) {
+			t.Errorf("registry %q: README does not link the certificate solver example:\n%s", registry, readme)
+		}
+		if named := strings.Contains(string(readme), "api.registry.service"); named != (registry == "") {
+			t.Errorf("registry %q: README names api.registry.service: %v", registry, named)
+		}
 	}
 }
 

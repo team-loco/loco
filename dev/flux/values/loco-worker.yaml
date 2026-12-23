@@ -11,7 +11,5 @@ registry:
 global:
   exporter:
     endpoint: http://ingest.{{ .Domain }}:{{ .AppPort }}
-env:
-  LOCO_REGISTRY_HOST: registry.{{ .Domain }}:{{ .RegistryPort }}
 certManager:
   issuer: {create: true, name: local-apps, kind: ClusterIssuer, type: selfSigned}

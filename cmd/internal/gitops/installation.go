@@ -10,6 +10,9 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
+// SolversURL is the documentation of the certificate solvers an operator configures.
+const SolversURL = "https://docs.loco.build/reference/installation#configure-certificate-solvers"
+
 // writeInstallation writes the directories locoadm install reads: for each cluster in the repository, one complete
 // values file per Helm release and the cluster's manifests under secrets/.
 func writeInstallation(repository map[string][]byte, options InitOptions) error {
@@ -84,10 +87,9 @@ cannot be read.
 
 Before installing:
 
-1. Replace the example.com hostnames left in the values files.
-2. Set certManager.issuer.solvers in %s
-   to the ACME solver for your DNS provider. Add any Secret the solver reads to secrets/, in the
-   cert-manager namespace.
+%s- Set certManager.issuer.solvers in %s
+  to the ACME solver for your DNS provider, and add the Secret it reads to secrets/. Example:
+  ` + SolversURL + `
 
 Then run, from this directory:
 
@@ -95,6 +97,11 @@ Then run, from this directory:
 
 See https://docs.loco.build/reference/installation for every setting.
 `
+	registry := ""
+	if options.Registry == "" {
+		registry = "- Set api.registry.service in loco-control-plane.yaml to the service name your registry\n" +
+			"  requests tokens for.\n"
+	}
 	if options.SingleCluster {
 		return fmt.Appendf(nil, readme,
 			fmt.Sprintf(`One cluster runs the control plane and the worker:
@@ -103,6 +110,7 @@ See https://docs.loco.build/reference/installation for every setting.
 - %[1]s/loco-worker.yaml: Helm values of the worker
 - %[1]s/secrets/: Kubernetes manifests applied to the cluster`, options.Name),
 			options.Name,
+			registry,
 			options.Name+"/loco-control-plane.yaml",
 			"    locoadm install ./"+options.Name+" --kube-context CONTEXT")
 	}
@@ -113,6 +121,7 @@ See https://docs.loco.build/reference/installation for every setting.
 - worker/loco-worker.yaml: Helm values of the worker
 - control-plane/secrets/ and worker/secrets/: Kubernetes manifests applied to that cluster`,
 		"control-plane",
+		registry,
 		"both values files",
 		`    locoadm install ./control-plane --kube-context CONTROL_PLANE_CONTEXT
     locoadm install ./worker --kube-context WORKER_CONTEXT`)
