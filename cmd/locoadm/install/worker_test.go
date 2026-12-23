@@ -315,6 +315,14 @@ func singleCluster(api string, publishDNS bool) install.Directory {
 	return directory
 }
 
+// controlPlaneDirectory installs only a control plane, at appsHost.
+func controlPlaneDirectory(publishDNS bool) install.Directory {
+	directory := singleCluster("", publishDNS)
+	delete(directory.Values, install.Worker)
+	directory.Values[install.ControlPlane]["controlPlaneHostname"] = appsHost
+	return directory
+}
+
 // captureStdout returns what run prints to the process's stdout, where the sign-in writes.
 func captureStdout(t *testing.T, run func()) string {
 	t.Helper()
@@ -655,7 +663,7 @@ func TestInterruptedWaitNamesTheCommandToRerun(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "run "+want) {
 		t.Fatalf("err = %v, want the command to rerun", err)
 	}
-	err = showWorkerRecords(command, cluster, workerDirectory("", ""), time.Minute)
+	err = showRecords(command, cluster, workerDirectory("", ""), time.Minute)
 	if err == nil || !strings.Contains(err.Error(), "run "+want) {
 		t.Fatalf("err = %v, want the command to rerun", err)
 	}
@@ -683,7 +691,7 @@ func TestAwaitControlPlaneOutlastsGatewayProblems(t *testing.T) {
 	}
 }
 
-func TestWorkerRecords(t *testing.T) {
+func TestRecordsOfAFinishedInstallation(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		addresses []string
@@ -695,6 +703,8 @@ func TestWorkerRecords(t *testing.T) {
 			appsHost + "  CNAME  lb.example.net", 0},
 		{"late address", []string{gatewayIP}, workerDirectory("", ""), appsHost + "  A  " + gatewayIP, 1},
 		{"no address yet", nil, workerDirectory("", ""), "the Gateway of " + appsHost + " has no address; to print them", 0},
+		{"control plane", []string{gatewayIP}, controlPlaneDirectory(false), appsHost + "  A  " + gatewayIP, 1},
+		{"control plane published by Loco", []string{gatewayIP}, controlPlaneDirectory(true), "", 0},
 		{"published by Loco", []string{gatewayIP}, singleCluster("", true), "", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -702,7 +712,7 @@ func TestWorkerRecords(t *testing.T) {
 			kubernetes.listFailures.Store(tc.failures)
 			cluster := connectTo(t, kubernetes)
 			command, output := testCommand(t, t.Context())
-			if err := showWorkerRecords(command, cluster, tc.directory, 3*time.Second); err != nil {
+			if err := showRecords(command, cluster, tc.directory, 3*time.Second); err != nil {
 				t.Fatal(err)
 			}
 			if !strings.Contains(output.String(), tc.want) || (tc.want == "") != (output.Len() == 0) {

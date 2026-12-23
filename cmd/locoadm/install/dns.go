@@ -84,52 +84,63 @@ func awaitControlPlane(cmd *cobra.Command, cluster *install.Cluster, directory i
 	}
 }
 
-// showWorkerRecords prints the records of the worker's applications, unless dns.enabled has Loco publish them.
-// It waits up to timeout for the Gateway's address.
-func showWorkerRecords(
+// showRecords prints the records of the worker's applications, or of the control plane when no worker is installed,
+// unless dns.enabled has Loco publish them. It waits up to timeout for the Gateway's address.
+func showRecords(
 	cmd *cobra.Command,
 	cluster *install.Cluster,
 	directory install.Directory,
 	timeout time.Duration,
 ) error {
 	ctx, out := cmd.Context(), cmd.OutOrStdout()
-	domains, _, err := unstructured.NestedStringSlice(directory.Values[install.Worker], "global", "domain", "apps")
+	hostname, records, err := recordsToShow(directory)
 	if err != nil {
-		return fmt.Errorf("read global.domain.apps in loco-worker.yaml: %w", err)
+		return err
 	}
-	if len(domains) == 0 || publishesDNS(directory) {
+	if hostname == "" || publishesDNS(directory) {
 		return nil
 	}
 	expired := time.After(timeout)
-	serving, err := gatewayServing(ctx, cluster.Config(), "*."+domains[0])
+	serving, err := gatewayServing(ctx, cluster.Config(), hostname)
 	if err != nil && ctx.Err() == nil {
-		fmt.Fprintf(out, "Waiting up to %s for the DNS records for applications: %v\n", timeout, err)
+		fmt.Fprintf(out, "Waiting up to %s for the %s: %v\n", timeout, records, err)
 	}
 	for err != nil {
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf(
-				"stopped waiting for the DNS records for applications; to print them, run %s",
-				commandLine(cmd),
-			)
+			return fmt.Errorf("stopped waiting for the %s; to print them, run %s", records, commandLine(cmd))
 		case <-expired:
-			_, err = fmt.Fprintf(
-				out,
-				"The DNS records for applications are not known yet: %v; to print them, run %s\n",
-				err,
-				commandLine(cmd),
-			)
+			_, err = fmt.Fprintf(out,
+				"The %s are not known yet: %v; to print them, run %s\n", records, err, commandLine(cmd))
 			return err
 		case <-time.After(readinessInterval):
-			serving, err = gatewayServing(ctx, cluster.Config(), "*."+domains[0])
+			serving, err = gatewayServing(ctx, cluster.Config(), hostname)
 		}
 	}
-	heading := "Create these DNS records for applications:"
-	if _, singleCluster := directory.Values[install.ControlPlane]; !singleCluster {
-		heading = "Create these DNS records for applications, unless the control plane has dns.enabled:"
+	_, hasControlPlane := directory.Values[install.ControlPlane]
+	if hasControlPlane {
+		fmt.Fprintf(out, "Create these %s:\n", records)
+	} else {
+		fmt.Fprintf(out, "Create these %s, unless the control plane has dns.enabled:\n", records)
 	}
-	fmt.Fprintln(out, heading)
 	return printRecords(cmd, serving)
+}
+
+// recordsToShow names a hostname of the Gateway a finished installation needs records for, and those records.
+func recordsToShow(directory install.Directory) (hostname, records string, err error) {
+	worker, hasWorker := directory.Values[install.Worker]
+	if !hasWorker {
+		controlPlane := directory.Values[install.ControlPlane]
+		return text(controlPlane, "controlPlaneHostname"), "DNS records for the control plane", nil
+	}
+	domains, _, err := unstructured.NestedStringSlice(worker, "global", "domain", "apps")
+	if err != nil {
+		return "", "", fmt.Errorf("read global.domain.apps in loco-worker.yaml: %w", err)
+	}
+	if len(domains) > 0 {
+		hostname = "*." + domains[0]
+	}
+	return hostname, "DNS records for applications", nil
 }
 
 func publishesDNS(directory install.Directory) bool {
