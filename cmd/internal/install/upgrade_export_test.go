@@ -54,10 +54,28 @@ func SecretManifest(name, data string) string {
 		name, data)
 }
 
-// NewInstalled installs the directory at path. With clickHouse, a ClickHouse installation reads that Secret.
-func NewInstalled(t *testing.T, path string, release Release, clickHouse string) Installed {
+// PublishBroken publishes a release whose control-plane chart the API server refuses.
+func PublishBroken(t *testing.T, version string) Release {
+	t.Helper()
+	return publish(t, version, map[string]string{"service.yaml": brokenService})
+}
+
+// RunCertManager runs a cert-manager that locoadm did not install.
+func RunCertManager(t *testing.T, cluster *Cluster) {
+	t.Helper()
+	deploy(t, cluster, platformrelease.CertManager, certManagerVersion, 1)
+}
+
+// NewInstalled installs the directory at path on a prepared cluster. With clickHouse, a ClickHouse installation reads
+// that Secret.
+func NewInstalled(
+	t *testing.T, path string, release Release, clickHouse string, prepare ...func(*testing.T, *Cluster),
+) Installed {
 	t.Helper()
 	cluster := connect(t)
+	for _, step := range prepare {
+		step(t, cluster)
+	}
 	runStatefulSets(t, cluster)
 	directory, err := ReadDirectory(path)
 	require.NoError(t, err)
@@ -66,6 +84,16 @@ func NewInstalled(t *testing.T, path string, release Release, clickHouse string)
 		createClickHouse(t, cluster, clickHouse)
 	}
 	return Installed{cluster}
+}
+
+// CheckInstall runs the checks locoadm install makes on what the cluster holds.
+func (i Installed) CheckInstall(t *testing.T, path string, release Release) error {
+	t.Helper()
+	require.NoError(t, i.cluster.CheckVersion(release))
+	directory, err := ReadDirectory(path)
+	require.NoError(t, err)
+	_, err = i.cluster.CheckSecrets(t.Context(), directory)
+	return err
 }
 
 // Values returns what the control-plane chart rendered.

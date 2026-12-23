@@ -39,7 +39,7 @@ func checkVersions(
 		if !rules.NeedsWorkers(version) {
 			return nil
 		}
-		workers, err := registeredWorkers(ctx, values[install.ControlPlane])
+		workers, err := registeredWorkers(ctx, installed.Values[install.ControlPlane])
 		if err != nil {
 			return fmt.Errorf("check the versions of the registered workers: %w", err)
 		}
@@ -63,7 +63,7 @@ func checkVersions(
 	return rules.CheckControlPlane(api, installed.Versions[install.Worker])
 }
 
-// registeredWorkers lists the workers of the control plane values configure.
+// registeredWorkers lists the workers of the control plane that runs with values.
 func registeredWorkers(ctx context.Context, values map[string]any) ([]*clusterv1.Cluster, error) {
 	hostname, _, err := unstructured.NestedString(values, "controlPlaneHostname")
 	if err != nil {

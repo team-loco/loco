@@ -24,6 +24,7 @@ const (
 	installedVersion = "0.1.0"
 	nextMinor        = "0.2.0"
 	twoMinors        = "0.3.0"
+	hostnameSetting  = "controlPlaneHostname"
 )
 
 var errDown = errors.New("down")
@@ -72,7 +73,7 @@ func controlPlane(t *testing.T, address string) install.Installation {
 	return install.Installation{
 		Versions: map[string]string{install.ControlPlane: installedVersion},
 		Values: map[string]map[string]any{
-			install.ControlPlane: {"controlPlaneHostname": parsed.Hostname()},
+			install.ControlPlane: {hostnameSetting: parsed.Hostname()},
 		},
 	}
 }
@@ -126,10 +127,11 @@ func TestControlPlaneUpgradeStopsWhenItsWorkersAreUnknown(t *testing.T) {
 		"https://api.other.test": "--api https://api.other.test/api --web https://api.other.test",
 		"":                       "--api https://api.other.test --web DASHBOARD_URL",
 	} {
-		settings := map[string]map[string]any{install.ControlPlane: {
-			"controlPlaneHostname": "api.other.test", "api": map[string]any{"env": map[string]any{"WEB_URL": web}},
+		installed.Values = map[string]map[string]any{install.ControlPlane: {
+			hostnameSetting: "api.other.test", "api": map[string]any{"env": map[string]any{"WEB_URL": web}},
 		}}
-		require.ErrorContains(t, checkVersions(t.Context(), rules, installed, settings),
+		moved := map[string]map[string]any{install.ControlPlane: {hostnameSetting: "api.new.test"}}
+		require.ErrorContains(t, checkVersions(t.Context(), rules, installed, moved),
 			"no session for api.other.test; run\nlocoadm login "+want+"\n")
 	}
 	require.Equal(t, calls, api.calls)

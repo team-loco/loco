@@ -184,7 +184,7 @@ spec:
 	_, err = pods.UpdateStatus(t.Context(), pod, metav1.UpdateOptions{})
 	require.NoError(t, err)
 
-	err = cluster.Apply(t.Context(), controlPlaneStep(t), controlPlane().Values[ControlPlane], next)
+	err = cluster.Apply(t.Context(), controlPlaneStep(t), controlPlane().Values[ControlPlane], next, func() {})
 
 	require.ErrorContains(t, err, "clusterIP")
 	require.ErrorContains(t, err, "pod ui container ui: ImagePullBackOff")
@@ -219,7 +219,7 @@ func TestFailedUpgradeLeavesAnotherRunsRevisionAlone(t *testing.T) {
 	t.Cleanup(server.Close)
 	next.Artifacts[ControlPlane] = strings.Replace(reference, host, strings.TrimPrefix(server.URL, "http://"), 1)
 
-	require.Error(t, cluster.Apply(t.Context(), controlPlaneStep(t), nil, next))
+	require.Error(t, cluster.Apply(t.Context(), controlPlaneStep(t), nil, next, func() {}))
 
 	last := revision(t, cluster)
 	require.Equal(t, 2, last.Version)
@@ -249,7 +249,7 @@ func TestHelmRollbackRestoresTheEarlierPinsAndVersion(t *testing.T) {
 	next.Commit = strings.Repeat("c", 40)
 	install(t, cluster, controlPlane(), first)
 	upgrade := func() {
-		require.NoError(t, cluster.Apply(t.Context(), controlPlaneStep(t), nil, next))
+		require.NoError(t, cluster.Apply(t.Context(), controlPlaneStep(t), nil, next, func() {}))
 		require.Contains(t, rendered(t, cluster), "sha-"+next.Commit)
 	}
 	upgrade()
@@ -286,7 +286,7 @@ spec:
 	defer cancel()
 	step, result := controlPlaneStep(t), make(chan error, 1)
 	go func() {
-		result <- cluster.Apply(ctx, step, nil, release)
+		result <- cluster.Apply(ctx, step, nil, release, func() {})
 	}()
 	jobs := cluster.client.BatchV1().Jobs(platformrelease.Namespace)
 	var job *batchv1.Job
@@ -314,7 +314,7 @@ spec:
 	}
 	_, err := jobs.UpdateStatus(t.Context(), job, metav1.UpdateOptions{})
 	require.NoError(t, err)
-	require.NoError(t, cluster.Apply(t.Context(), controlPlaneStep(t), nil, release))
+	require.NoError(t, cluster.Apply(t.Context(), controlPlaneStep(t), nil, release, func() {}))
 	require.Equal(t, helmcommon.StatusDeployed, revision(t, cluster).Info.Status)
 }
 
@@ -332,7 +332,7 @@ func TestKilledInstallIsTakenOverOnceItCannotBeRunning(t *testing.T) {
 	setPending(started)
 	for _, err := range []error{
 		cluster.Check(t.Context(), controlPlane(), release),
-		cluster.Apply(t.Context(), controlPlaneStep(t), nil, release),
+		cluster.Apply(t.Context(), controlPlaneStep(t), nil, release, func() {}),
 	} {
 		require.ErrorContains(t, err, started.Format(time.TimeOnly))
 		require.ErrorContains(t, err, started.Add(chartTimeout).Format(time.TimeOnly))
@@ -521,7 +521,7 @@ func TestAFirstInstallTakesACorrectedSecret(t *testing.T) {
 		return result
 	}
 	require.NoError(t, cluster.ApplyObjects(t.Context(), directory("wrong")))
-	require.Error(t, cluster.Apply(t.Context(), controlPlaneStep(t), nil, broken))
+	require.Error(t, cluster.Apply(t.Context(), controlPlaneStep(t), nil, broken, func() {}))
 
 	changed, err := cluster.CheckSecrets(t.Context(), directory("corrected"))
 	require.NoError(t, err)
@@ -630,7 +630,10 @@ func install(t *testing.T, cluster *Cluster, directory Directory, release Releas
 	require.NoError(t, cluster.ApplyCRDs(t.Context(), release))
 	for _, candidate := range Steps() {
 		if candidate.Enabled(directory) {
-			require.NoError(t, cluster.Apply(t.Context(), candidate, directory.Values[candidate.Release], release))
+			require.NoError(
+				t,
+				cluster.Apply(t.Context(), candidate, directory.Values[candidate.Release], release, func() {}),
+			)
 		}
 	}
 }

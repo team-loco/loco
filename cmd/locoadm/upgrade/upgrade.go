@@ -29,8 +29,9 @@ func Command() *cobra.Command {
 				return err
 			}
 			directory := install.Directory{Values: installed.Values}
+			var missing []string
 			if len(args) == 1 {
-				if directory, err = installed.With(args[0]); err != nil {
+				if directory, missing, err = installed.With(args[0]); err != nil {
 					return err
 				}
 			}
@@ -42,7 +43,14 @@ func Command() *cobra.Command {
 			if err = checkVersions(cmd.Context(), rules, installed, directory.Values); err != nil {
 				return err
 			}
-			return run(cmd, cluster, directory, release)
+			if err = run(cmd, cluster, directory, release); err != nil {
+				return err
+			}
+			for _, chart := range missing {
+				fmt.Fprintf(cmd.OutOrStdout(), "%s is not installed; to add it, run\n"+
+					"locoadm install %s --kube-context %s\n", chart, args[0], kubeContext)
+			}
+			return nil
 		},
 	}
 	command.Flags().StringVar(&kubeContext, "kube-context", "", "Kubernetes context of the cluster to upgrade")
@@ -83,11 +91,13 @@ func run(
 		if !step.Enabled(directory) {
 			continue
 		}
-		fmt.Fprintln(out, "Upgrading", step.Release)
-		if err = cluster.Apply(ctx, step, directory.Values[step.Release], release); err != nil {
-			return stopped(upgraded, release, err)
+		before := upgraded
+		if err = cluster.Apply(ctx, step, directory.Values[step.Release], release, func() {
+			fmt.Fprintln(out, "Upgrading", step.Release)
+			upgraded = append(upgraded, step.Release)
+		}); err != nil {
+			return stopped(before, release, err)
 		}
-		upgraded = append(upgraded, step.Release)
 	}
 	_, err = fmt.Fprintf(out, "Loco %s is installed\n", release.Version)
 	return err

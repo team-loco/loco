@@ -14,6 +14,12 @@ import (
 	"github.com/team-loco/loco/cmd/locoadm/upgrade"
 )
 
+const (
+	apiEnv   = "loco-api-env"
+	kept     = "key: original"
+	replaced = "key: replacement"
+)
+
 // upgradeCommand runs locoadm upgrade against the test cluster and returns its output.
 func upgradeCommand(t *testing.T, release install.Release, args ...string) (string, error) {
 	t.Helper()
@@ -45,12 +51,9 @@ func writeDirectory(t *testing.T, values string, secrets map[string]string) stri
 
 func TestUpgradeRefusalsChangeNothing(t *testing.T) {
 	const (
-		kept       = "key: original"
-		replaced   = "key: replacement"
-		values     = "api: {replicaCount: 3}\n"
+		values     = "{controlPlaneHostname: api.loco.test, api: {env: {WEB_URL: 'https://app.loco.test'}}}"
 		clickHouse = "loco-clickhouse-ingest"
 		seal       = "openbao-seal"
-		apiEnv     = "loco-api-env"
 	)
 	installed := map[string]string{clickHouse: kept, seal: kept, apiEnv: kept}
 	older, first := install.Publish(t, "0.9.0"), install.Publish(t, "1.0.0")
@@ -61,32 +64,29 @@ func TestUpgradeRefusalsChangeNothing(t *testing.T) {
 	for name, test := range map[string]struct {
 		release install.Release
 		secrets map[string]string
-		// hostname is the control plane's in the directory.
-		hostname string
-		want     string
+		want    string
 	}{
 		"seal key": {
-			next, map[string]string{clickHouse: kept, seal: replaced, apiEnv: replaced}, "",
+			next, map[string]string{clickHouse: kept, seal: replaced, apiEnv: replaced},
 			"loco-system/openbao-seal holds another seal key",
 		},
 		"ClickHouse password": {
-			next, map[string]string{clickHouse: replaced, seal: kept, apiEnv: replaced}, "",
+			next, map[string]string{clickHouse: replaced, seal: kept, apiEnv: replaced},
 			"cannot change loco-system/loco-clickhouse-ingest: the passwords of Loco's own ClickHouse stay as installed",
 		},
 		"downgrade": {
-			older, map[string]string{clickHouse: kept, seal: kept, apiEnv: replaced}, "",
+			older, map[string]string{clickHouse: kept, seal: kept, apiEnv: replaced},
 			"cannot downgrade loco-control-plane from 1.0.0 to 0.9.0",
 		},
-		"new minor without a session for the directory's hostname": {
-			minor, installed, "api.new.test",
-			"no session for api.new.test; run\nlocoadm login --api https://api.new.test --web https://app.new.test\n",
+		"new minor without a session for the installed control plane": {
+			minor, installed,
+			"no session for api.loco.test; run\nlocoadm login --api https://api.loco.test --web https://app.loco.test\n",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			before := fixture.Versions(t)
-			settings := "api: {replicaCount: 4, env: {WEB_URL: 'https://app.new.test'}}\n" +
-				"controlPlaneHostname: '" + test.hostname + "'\n"
-			_, err := upgradeCommand(t, test.release, writeDirectory(t, settings, test.secrets))
+			moved := "{controlPlaneHostname: api.new.test, api: {env: {WEB_URL: 'https://app.new.test'}}}"
+			_, err := upgradeCommand(t, test.release, writeDirectory(t, moved, test.secrets))
 			require.ErrorContains(t, err, test.want)
 			require.NotContains(t, err.Error(), "helm rollback")
 			require.Equal(t, before, fixture.Versions(t))
@@ -98,13 +98,13 @@ func TestUpgradeAppliesSettingsAndSecretsAtTheSameVersion(t *testing.T) {
 	release := install.Publish(t, "1.0.0")
 	fixture := install.NewInstalled(
 		t,
-		writeDirectory(t, "{}", map[string]string{"loco-api-env": "key: original"}),
+		writeDirectory(t, "{}", map[string]string{apiEnv: kept}),
 		release,
 		"",
 	)
 
 	out, err := upgradeCommand(t, release,
-		writeDirectory(t, "api: {replicaCount: 4}\n", map[string]string{"loco-api-env": "key: replacement"}))
+		writeDirectory(t, "api: {replicaCount: 4}\n", map[string]string{apiEnv: replaced}))
 	require.NoError(t, err)
 	require.Contains(t, out, "Updating Secrets: loco-system/loco-api-env\n")
 	require.NotContains(t, out, "replacement")
@@ -118,7 +118,7 @@ func TestUpgradeAppliesSettingsAndSecretsAtTheSameVersion(t *testing.T) {
 
 func TestUpgradeRollsOutOnlyThePodsThatReadAChangedSecret(t *testing.T) {
 	const (
-		reader, bystander = "loco-api-env", "bystander"
+		reader, bystander = apiEnv, "bystander"
 		optional, unread  = "optional", "unread"
 	)
 	release := install.Publish(t, "1.0.0", reader, bystander, optional)
@@ -188,14 +188,36 @@ func TestDowngradeNamesTheRevisionOfTheOlderVersion(t *testing.T) {
 		"helm rollback loco-control-plane 1 --namespace loco-system --kube-context "+install.TestContext)
 }
 
-func TestUpgradeNamesTheCommandsThatFinishAnInstallation(t *testing.T) {
+func TestUpgradeLeavesAChartThatIsNotInstalledToInstall(t *testing.T) {
 	release := install.Publish(t, "1.0.0")
-	install.NewInstalled(t, writeDirectory(t, "{}", nil), release, "")
-	path := writeDirectory(t, "{}", nil)
-	require.NoError(t, os.WriteFile(filepath.Join(path, "loco-worker.yaml"), []byte("{}"), 0600))
-	_, err := upgradeCommand(t, release, path)
-	require.ErrorContains(t, err, "loco-worker, which is not installed; run locoadm upgrade without "+path+
-		", then locoadm install "+path+" to add it")
+	fixture := install.NewInstalled(
+		t, writeDirectory(t, "{}", map[string]string{apiEnv: kept}), release, "")
+	path := writeDirectory(t, "{}", map[string]string{apiEnv: replaced})
+	// Checking these values would refuse the example hostname.
+	require.NoError(t, os.WriteFile(filepath.Join(path, "loco-worker.yaml"),
+		[]byte("env: {CONTROL_PLANE_URL: 'https://api.example.com'}"), 0600))
+	require.ErrorContains(t, fixture.CheckInstall(t, path, release), "run locoadm upgrade")
+
+	out, err := upgradeCommand(t, release, path)
+	require.NoError(t, err)
+	require.Contains(t, out, "loco-worker is not installed; to add it, run\nlocoadm install "+path+
+		" --kube-context "+install.TestContext+"\n")
+	require.NoError(t, fixture.CheckInstall(t, path, release))
+}
+
+func TestFailedUpgradeNamesOnlyTheChartsItChanged(t *testing.T) {
+	first := install.Publish(t, "1.0.0")
+	install.NewInstalled(t, writeDirectory(t, "{}", nil), first, "", install.RunCertManager)
+	broken := install.PublishBroken(t, "1.0.1")
+
+	out, err := upgradeCommand(t, broken)
+	require.ErrorContains(t, err, "left on Loco 1.0.1: envoy-gateway\n")
+	require.Equal(t, "Upgrading envoy-gateway\nUpgrading loco-control-plane\n", out)
+
+	out, err = upgradeCommand(t, broken)
+	require.ErrorContains(t, err, "loco-control-plane failed")
+	require.NotContains(t, err.Error(), "left on Loco")
+	require.Equal(t, "Upgrading loco-control-plane\n", out)
 }
 
 func TestUpgradeReusesThePrerequisitesSettings(t *testing.T) {

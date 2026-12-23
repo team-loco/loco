@@ -32,8 +32,10 @@ const (
 
 // Apply installs or upgrades one chart with the operator's values and waits for it. It skips a chart already
 // deployed with these values and Secrets, and a prerequisite the cluster runs without locoadm. A failed upgrade of a
-// working release is rolled back.
-func (c *Cluster) Apply(ctx context.Context, step Step, values map[string]any, release Release) error {
+// working release is rolled back. It calls begin before it changes the chart, and not when it skips one.
+func (c *Cluster) Apply(
+	ctx context.Context, step Step, values map[string]any, release Release, begin func(),
+) error {
 	configuration, err := c.helm(step.Namespace)
 	if err != nil {
 		return err
@@ -69,6 +71,7 @@ func (c *Cluster) Apply(ctx context.Context, step Step, values map[string]any, r
 			return sameErr
 		}
 	}
+	begin()
 	if step.AppliesCRDs {
 		for _, crd := range content.CRDObjects() {
 			crds, decodeErr := decodeObjects(crd.File.Data)

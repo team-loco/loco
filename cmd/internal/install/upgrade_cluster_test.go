@@ -32,6 +32,18 @@ func TestInstallationNeedsALocoadmInstall(t *testing.T) {
 	require.ErrorContains(t, err, "was not installed by locoadm")
 }
 
+func TestInstallationNeedsAControlPlaneThatFinishedInstalling(t *testing.T) {
+	cluster := connect(t)
+	install(t, cluster, controlPlane(), publish(t, firstVersion, nil))
+	record := revision(t, cluster)
+	record.SetStatus(helmcommon.StatusFailed, "failed")
+	require.NoError(t, helm(t, cluster).Releases.Update(record))
+
+	_, err := cluster.Installation(t.Context())
+	require.ErrorContains(t, err, "never finished installing; run locoadm install <dir> --kube-context "+testContext)
+	require.NoError(t, cluster.CheckVersion(publish(t, nextVersion, nil)))
+}
+
 func TestInstallationStopsOnAClusterFluxManages(t *testing.T) {
 	cluster := connect(t)
 	require.NoError(t, cluster.applyCRDs(t.Context(), []*unstructured.Unstructured{
@@ -68,7 +80,7 @@ func TestUpgradeReusesTheOperatorsSettingsWithTheNewReleasesPins(t *testing.T) {
 	next.Commit = strings.Repeat("c", 40)
 	reused := Directory{Values: installed.Values}
 	require.NoError(t, cluster.Check(t.Context(), reused, next))
-	require.NoError(t, cluster.Apply(t.Context(), controlPlaneStep(t), reused.Values[ControlPlane], next))
+	require.NoError(t, cluster.Apply(t.Context(), controlPlaneStep(t), reused.Values[ControlPlane], next, func() {}))
 
 	require.Contains(t, rendered(t, cluster), "sha-"+next.Commit)
 	require.NotContains(t, rendered(t, cluster), first.Commit)

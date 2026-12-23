@@ -92,7 +92,8 @@ func TestRefusedUpgradeNamesARouteTheRulesAccept(t *testing.T) {
 	}{
 		"control plane with a worker behind it": {
 			oneTwo, oneOne, step{ControlPlane, oneThree},
-			"south runs 1.1.0: upgrade it with locoadm 1.2.0 first (if it is gone, run locoadm cluster remove id-south)",
+			"south runs 1.1.0: upgrade it with locoadm 1.2.0 first. If it is gone, run locoadm cluster pause id-south and " +
+				"locoadm cluster remove id-south, with --force if it still has workloads",
 			[]step{{Worker, oneTwo}, {ControlPlane, oneThree}},
 		},
 		"control plane two minors ahead": {

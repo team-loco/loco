@@ -7,6 +7,7 @@ import (
 	"maps"
 	"strings"
 
+	helmrelease "helm.sh/helm/v4/pkg/release/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/team-loco/loco/cmd/internal/host"
@@ -77,7 +78,8 @@ func (v Versions) CheckWorkers(installed string, workers []*clusterv1.Cluster) e
 				continue
 			}
 			behind = append(behind, fmt.Sprintf(
-				"%s runs %s: upgrade it with locoadm %s first (if it is gone, run locoadm cluster remove %s)",
+				"%s runs %s: upgrade it with locoadm %s first. If it is gone, run locoadm cluster pause %[4]s and "+
+					"locoadm cluster remove %[4]s, with --force if it still has workloads",
 				worker.GetName(), version, installed, worker.GetId()))
 		case skew.Unknown:
 			unknown = errors.Join(unknown, v.unknown("worker "+worker.GetName(), version))
@@ -183,10 +185,16 @@ func (c *Cluster) Installation(ctx context.Context) (Installation, error) {
 		if version == "" {
 			return Installation{}, fmt.Errorf("%s on %s was not installed by locoadm", release, c.context)
 		}
-		found.Values[release], found.Versions[release] = values, version
-		if found.Undo[release], err = c.undo(step, version); err != nil {
+		revisions, err := c.finishedRevisions(step)
+		if err != nil {
 			return Installation{}, err
 		}
+		if release == ControlPlane && len(revisions) == 0 {
+			return Installation{}, fmt.Errorf("%s on %s never finished installing; "+
+				"run locoadm install <dir> --kube-context %[2]s to finish it", release, c.context)
+		}
+		found.Values[release], found.Versions[release] = values, version
+		found.Undo[release] = c.undo(step, version, revisions)
 	}
 	if len(found.Versions) == 0 {
 		return Installation{}, fmt.Errorf("no Loco installation on %s; run locoadm install", c.context)
@@ -195,11 +203,7 @@ func (c *Cluster) Installation(ctx context.Context) (Installation, error) {
 }
 
 // undo returns the command that rolls a release back to its newest revision older than version, or "" without one.
-func (c *Cluster) undo(step Step, version string) (string, error) {
-	revisions, err := c.finishedRevisions(step)
-	if err != nil {
-		return "", err
-	}
+func (c *Cluster) undo(step Step, version string, revisions []*helmrelease.Release) string {
 	revision := 0
 	for _, record := range revisions {
 		if older(record.Labels[versionLabel], version) {
@@ -207,33 +211,27 @@ func (c *Cluster) undo(step Step, version string) (string, error) {
 		}
 	}
 	if revision == 0 {
-		return "", nil
+		return ""
 	}
 	return fmt.Sprintf("helm rollback %s %d --namespace %s --kube-context %s",
-		step.Release, revision, step.Namespace, c.context), nil
+		step.Release, revision, step.Namespace, c.context)
 }
 
 // With returns the installation with the settings in the directory at path replacing the installed ones. A chart
-// without a values file there keeps its installed settings.
-func (i Installation) With(path string) (Directory, error) {
-	directory, err := ReadDirectory(path)
-	if err != nil {
-		return Directory{}, err
+// without a values file there keeps its installed settings. The values of a Loco chart that is not installed are left
+// out, and missing names it.
+func (i Installation) With(path string) (directory Directory, missing []string, err error) {
+	if directory, err = ReadDirectory(path); err != nil {
+		return Directory{}, nil, err
 	}
 	for _, release := range []string{ControlPlane, Worker} {
 		if directory.Values[release] != nil && i.Versions[release] == "" {
-			return Directory{}, fmt.Errorf(
-				"%s holds values for %s, which is not installed; "+
-					"run locoadm upgrade without %s, then locoadm install %s to add it",
-				path,
-				release,
-				path,
-				path,
-			)
+			delete(directory.Values, release)
+			missing = append(missing, release)
 		}
 	}
 	values := maps.Clone(i.Values)
 	maps.Copy(values, directory.Values)
 	directory.Values = values
-	return directory, nil
+	return directory, missing, nil
 }
