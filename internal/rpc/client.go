@@ -63,12 +63,12 @@ type Clients struct {
 	Observability      observabilityv1connect.ObservabilityServiceClient
 }
 
-// NewHTTPClient creates an HTTP client with HTTP/2 support enabled.
+// NewHTTPClient creates an HTTP client with HTTP/2 support that reads HTTP_PROXY, HTTPS_PROXY and NO_PROXY.
 func NewHTTPClient() *http.Client {
 	protocols := new(http.Protocols)
 	protocols.SetHTTP1(true)
 	protocols.SetHTTP2(true)
-	return &http.Client{Transport: &http.Transport{Protocols: protocols}}
+	return &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, Protocols: protocols}}
 }
 
 var defaultHTTPClient = NewHTTPClient()
