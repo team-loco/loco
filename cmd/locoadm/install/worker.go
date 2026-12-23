@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 
 	"connectrpc.com/connect/v2"
 	"github.com/spf13/cobra"
@@ -18,6 +19,7 @@ import (
 	"github.com/team-loco/loco/cmd/internal/keychain"
 	"github.com/team-loco/loco/cmd/internal/login"
 	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
+	"github.com/team-loco/loco/internal/platformrelease"
 	"github.com/team-loco/loco/internal/rpc"
 )
 
@@ -69,8 +71,12 @@ func registerWorker(cmd *cobra.Command, cluster *install.Cluster, directory inst
 	if plan.Enrolled {
 		state = "already enrolled"
 	}
-	_, err = fmt.Fprintf(cmd.OutOrStdout(), "Worker %s is registered as %s: %s\n", name, id, state)
-	return err
+	fmt.Fprintf(cmd.OutOrStdout(), "Worker %s is registered as %s: %s\n", name, id, state)
+	if plan.Paused {
+		fmt.Fprintf(cmd.OutOrStdout(),
+			"Worker %s is paused and takes no workloads; to change that, run locoadm cluster resume %s\n", name, id)
+	}
+	return nil
 }
 
 func planWorker(
@@ -93,17 +99,20 @@ func planWorker(
 		return nil, err
 	}
 	plan, err := enroll.Plan(cmd.Context(), clients, worker, target(directory, name))
-	if err == nil && !plan.Enrolled && token.Name == "" {
+	if err != nil {
+		return nil, err
+	}
+	if !plan.Enrolled && token.Name == "" {
 		return nil, errNoTokenSecret
 	}
-	return plan, err
+	return plan, nil
 }
 
 // tokenSecret is the Secret the worker chart mounts for the agent. Its name is empty when the chart mounts none.
 func tokenSecret(directory install.Directory) enroll.SecretKey {
 	values := directory.Values[install.Worker]
 	return enroll.SecretKey{
-		Namespace: enroll.Namespace,
+		Namespace: platformrelease.Namespace,
 		Name:      text(values, "agent", "joinToken", "existingSecret"),
 		Key:       cmp.Or(text(values, "agent", "joinToken", "secretKey"), enroll.TokenKey),
 	}
@@ -203,5 +212,15 @@ func withoutDevice(cmd *cobra.Command) string {
 			words = append(words, "--"+flag.Name, flag.Value.String())
 		}
 	})
+	for index, word := range words[1:] {
+		if strings.ContainsFunc(word, special) {
+			words[index+1] = "'" + strings.ReplaceAll(word, "'", `'\''`) + "'"
+		}
+	}
 	return strings.Join(words, " ")
+}
+
+// special reports whether a shell may read r as more than itself.
+func special(r rune) bool {
+	return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("-_./:@%+=,", r)
 }

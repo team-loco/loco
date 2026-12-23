@@ -21,6 +21,7 @@ import (
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
 	"github.com/team-loco/loco/gen/go/loco/cluster/v1/clusterv1connect"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
+	"github.com/team-loco/loco/internal/platformrelease"
 	"github.com/team-loco/loco/internal/rpc"
 )
 
@@ -154,7 +155,7 @@ func (op operation) command() *cobra.Command {
 		command.Flags().StringVarP(&output, "output", "o", "json", "Output format: json or secret")
 		command.MarkFlagsMutuallyExclusive("kube-context", "output")
 		command.Flags().
-			StringVar(&namespace, "namespace", enroll.Namespace, "Namespace of the worker join-token Secret")
+			StringVar(&namespace, "namespace", platformrelease.Namespace, "Namespace of the worker join-token Secret")
 		command.Flags().
 			StringVar(&secretName, "secret-name", enroll.TokenSecret, "Name of the worker join-token Secret")
 	}

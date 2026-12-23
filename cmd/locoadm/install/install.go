@@ -92,7 +92,7 @@ func run(
 		}
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "Loco %s is installed\n", release.Version)
-	return showWorkerRecords(cmd, cluster, directory)
+	return showWorkerRecords(cmd, cluster, directory, recordsTimeout)
 }
 
 func prepareWorker(cmd *cobra.Command, cluster *install.Cluster, directory install.Directory, name string) error {

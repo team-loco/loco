@@ -21,8 +21,6 @@ import (
 )
 
 const (
-	// Namespace is where the worker chart is installed.
-	Namespace = "loco-system"
 	// TokenSecret is the join-token Secret the worker values name in agent.joinToken.existingSecret.
 	TokenSecret = "loco-agent-join-token" //nolint:gosec // a Secret name
 	// TokenKey is the key of the token in TokenSecret.

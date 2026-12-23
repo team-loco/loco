@@ -1,6 +1,7 @@
 package install
 
 import (
+	"archive/tar"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -8,6 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -18,8 +21,16 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect/v2"
+	ociname "github.com/google/go-containerregistry/pkg/name"
+	"github.com/google/go-containerregistry/pkg/registry"
+	"github.com/google/go-containerregistry/pkg/v1/empty"
+	"github.com/google/go-containerregistry/pkg/v1/mutate"
+	"github.com/google/go-containerregistry/pkg/v1/remote"
+	"github.com/google/go-containerregistry/pkg/v1/static"
+	"github.com/google/go-containerregistry/pkg/v1/types"
 	"github.com/spf13/cobra"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/client-go/tools/clientcmd"
@@ -40,11 +51,14 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/user/v1/userv1connect"
 	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
 	"github.com/team-loco/loco/gen/go/loco/workspace/v1/workspacev1connect"
+	"github.com/team-loco/loco/internal/platformrelease"
 )
 
 const (
 	testContext = "worker"
 	testCode    = "TEST-CODE"
+	testAccount = "member@example.test"
+	testID      = "00000000-0000-7000-8000-000000000001"
 	tokenKey    = "token"
 	valueRegion = "region"
 	kubeVersion = "apiVersion"
@@ -67,9 +81,12 @@ type fakeAPI struct {
 	workspacev1connect.UnimplementedWorkspaceServiceHandler
 	clusterv1connect.UnimplementedClusterAdminServiceHandler
 	clusterv1connect.UnimplementedRegionAdminServiceHandler
+	clusters []*clusterv1.Cluster
 	accepted string
-	signIns  int
-	created  int
+	// denied refuses every cluster request, as the API does for an account without the system admin role.
+	denied  bool
+	signIns int
+	created int
 }
 
 func (f *fakeAPI) register(server *connect.Server) {
@@ -107,7 +124,7 @@ func (f *fakeAPI) WhoAmI(ctx context.Context, _ *userv1.WhoAmIRequest) (*userv1.
 	if !ok || info.RequestHeader().Get("Authorization") != "Bearer "+f.accepted {
 		return nil, connect.NewError(connect.CodeUnauthenticated, "session is revoked")
 	}
-	return &userv1.WhoAmIResponse{User: &userv1.User{Id: "user"}}, nil
+	return &userv1.WhoAmIResponse{User: &userv1.User{Id: "user", Email: testAccount}}, nil
 }
 
 func (*fakeAPI) ListUserOrgs(context.Context, *orgv1.ListUserOrgsRequest) (*orgv1.ListUserOrgsResponse, error) {
@@ -120,10 +137,21 @@ func (*fakeAPI) ListOrgWorkspaces(
 	return &workspacev1.ListOrgWorkspacesResponse{Workspaces: []*workspacev1.Workspace{{Id: "ws", Name: "Main"}}}, nil
 }
 
-func (*fakeAPI) ListClusters(
+func (f *fakeAPI) ListClusters(
 	context.Context, *clusterv1.ListClustersRequest,
 ) (*clusterv1.ListClustersResponse, error) {
-	return &clusterv1.ListClustersResponse{}, nil
+	if f.denied {
+		return nil, connect.NewError(connect.CodePermissionDenied, "permission denied")
+	}
+	return &clusterv1.ListClustersResponse{Clusters: f.clusters}, nil
+}
+
+func (*fakeAPI) IssueJoinToken(
+	_ context.Context, req *clusterv1.IssueJoinTokenRequest,
+) (*clusterv1.IssueJoinTokenResponse, error) {
+	return &clusterv1.IssueJoinTokenResponse{
+		ClusterId: req.GetClusterId(), JoinToken: &clusterv1.JoinToken{Token: joinToken},
+	}, nil
 }
 
 func (*fakeAPI) ListRegions(context.Context, *clusterv1.ListRegionsRequest) (*clusterv1.ListRegionsResponse, error) {
@@ -192,7 +220,19 @@ func (f *fakeKubernetes) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				"status": map[string]any{"addresses": addresses},
 			}},
 		})
-	case "/api/v1/namespaces/loco-system/secrets":
+	case "/api":
+		fmt.Fprint(w, `{"kind":"APIVersions","versions":["v1"]}`)
+	case "/api/v1":
+		fmt.Fprint(w, `{"kind":"APIResourceList","groupVersion":"v1","resources":[]}`)
+	case "/apis":
+		fmt.Fprint(w, `{"kind":"APIGroupList","apiVersion":"v1","groups":[]}`)
+	case "/version":
+		fmt.Fprint(w, `{"major":"1","minor":"37","gitVersion":"v1.37.0"}`)
+	case "/apis/apps/v1/deployments":
+		fmt.Fprint(w, `{"kind":"DeploymentList","apiVersion":"apps/v1","items":[]}`)
+	case "/api/v1/namespaces/loco-system/secrets",
+		"/api/v1/namespaces/cert-manager/secrets",
+		"/api/v1/namespaces/cnpg-system/secrets":
 		items := []any{}
 		if f.controlPlane {
 			items = append(items, helmRecord())
@@ -350,13 +390,163 @@ func TestWorkerWhoseAgentReadsNoTokenIsRefused(t *testing.T) {
 	api, kubernetes := &fakeAPI{}, &fakeKubernetes{}
 	endpoint, session := clitest.Endpoint(t, api.register)
 	api.accepted = session
-	directory := workerDirectory(endpoint, testRegion)
-	delete(directory.Values[install.Worker], "agent")
-	command, _ := testCommand(t, t.Context())
-	err := checkWorker(command, connectTo(t, kubernetes), directory, directory.Name)
-	if !errors.Is(err, errNoTokenSecret) || api.created != 0 {
-		t.Fatalf("err = %v, registrations %d", err, api.created)
+	cluster := connectTo(t, kubernetes)
+	for name, directory := range map[string]install.Directory{
+		"worker": workerDirectory(endpoint, testRegion), "fresh single cluster": singleCluster(endpoint, false),
+	} {
+		delete(directory.Values[install.Worker], "agent")
+		command, _ := testCommand(t, t.Context())
+		if err := checkWorker(command, cluster, directory, directory.Name); !errors.Is(err, errNoTokenSecret) {
+			t.Errorf("%s: err = %v, want %v", name, err, errNoTokenSecret)
+		}
 	}
+}
+
+func TestDeniedAccountIsNamedWithTheWayToSignOut(t *testing.T) {
+	api := &fakeAPI{denied: true}
+	endpoint, session := clitest.Endpoint(t, api.register)
+	api.accepted = session
+	directory := workerDirectory(endpoint, testRegion)
+	command, _ := testCommand(t, t.Context())
+	err := checkWorker(command, connectTo(t, &fakeKubernetes{}), directory, directory.Name)
+	if err == nil {
+		t.Fatal("an account the API denies passed the check")
+	}
+	for _, want := range []string{testAccount, "loco logout"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %v, want it to name %q", err, want)
+		}
+	}
+}
+
+func TestPausedWorkerIsRegisteredAndNamed(t *testing.T) {
+	for name, active := range map[string]bool{"paused": false, "active": true} {
+		t.Run(name, func(t *testing.T) {
+			api := &fakeAPI{clusters: []*clusterv1.Cluster{
+				{Id: testID, Name: testRegion, Region: testRegion, IsActive: active},
+			}}
+			endpoint, session := clitest.Endpoint(t, api.register)
+			api.accepted = session
+			directory := workerDirectory(endpoint, testRegion)
+			command, output := testCommand(t, t.Context())
+			if err := registerWorker(command, connectTo(t, &fakeKubernetes{}), directory, directory.Name); err != nil {
+				t.Fatal(err)
+			}
+			if named := strings.Contains(output.String(), "locoadm cluster resume "+testID); named == active {
+				t.Fatalf("active %t, output = %q", active, output)
+			}
+		})
+	}
+}
+
+// testRelease publishes charts without objects to a registry of its own.
+func testRelease(t *testing.T) install.Release {
+	t.Helper()
+	server := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
+	t.Cleanup(server.Close)
+	release := install.Release{Version: "v0.0.1", Artifacts: map[string]string{}, Images: map[string]string{}}
+	for _, image := range platformrelease.Images {
+		release.Images[image] = "registry.example.test/" + image + "@sha256:" + strings.Repeat("a", 64)
+	}
+	artifacts := map[string]string{}
+	for _, name := range platformrelease.CRDs {
+		artifacts[name] = "crd.yaml"
+	}
+	for _, chart := range platformrelease.Charts {
+		artifacts[chart.Artifact] = chart.Release + "/Chart.yaml"
+	}
+	for artifact, file := range artifacts {
+		content := fmt.Sprintf("apiVersion: v2\nname: %s\nversion: 1.0.0\n", filepath.Dir(file))
+		data := &bytes.Buffer{}
+		compressed := gzip.NewWriter(data)
+		archive := tar.NewWriter(compressed)
+		if err := archive.WriteHeader(&tar.Header{Name: file, Mode: 0600, Size: int64(len(content))}); err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprint(archive, content)
+		if err := errors.Join(archive.Close(), compressed.Close()); err != nil {
+			t.Fatal(err)
+		}
+		image, err := mutate.AppendLayers(empty.Image, static.NewLayer(data.Bytes(), types.OCILayer))
+		if err != nil {
+			t.Fatal(err)
+		}
+		digest, err := image.Digest()
+		if err != nil {
+			t.Fatal(err)
+		}
+		reference, err := ociname.NewDigest(
+			strings.TrimPrefix(server.URL, "http://") + "/" + artifact + "@" + digest.String(),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = remote.Write(reference, image); err != nil {
+			t.Fatal(err)
+		}
+		release.Artifacts[artifact] = reference.String()
+	}
+	return release
+}
+
+func TestRefusedWorkerLeavesTheClusterUnchanged(t *testing.T) {
+	api, kubernetes := &fakeAPI{}, &fakeKubernetes{}
+	endpoint, session := clitest.Endpoint(t, api.register)
+	api.accepted = session
+	command, _ := testCommand(t, t.Context())
+	directory := workerDirectory(endpoint, laterRegion)
+	err := run(command, connectTo(t, kubernetes), directory, testRelease(t), directory.Name)
+	if err == nil || !strings.Contains(err.Error(), "global.region") {
+		t.Fatalf("err = %v, want the region's setting", err)
+	}
+	if writes := kubernetes.writes.Load(); writes != 0 {
+		t.Fatalf("the refused installation wrote to the cluster %d times", writes)
+	}
+}
+
+func TestSingleClusterWorkerWaitsForTheAPI(t *testing.T) {
+	api := &fakeAPI{}
+	endpoint, session := clitest.Endpoint(t, api.register)
+	api.accepted = session
+	var asked atomic.Int32
+	public := serveAPI(t, endpoint, func() bool { return asked.Add(1) > 1 })
+	store, err := keychain.ForCurrentUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = store.Set(
+		keychain.UserToken{Host: public, Token: session, ExpiresAt: time.Now().Add(time.Hour)},
+	); err != nil {
+		t.Fatal(err)
+	}
+	command, output := testCommand(t, t.Context())
+	directory := singleCluster(public, false)
+	if err = prepareWorker(command, connectTo(t, &fakeKubernetes{}), directory, directory.Name); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output.String(), "Waiting for "+public) || api.created != 1 {
+		t.Fatalf("registrations %d, output = %q", api.created, output)
+	}
+}
+
+// serveAPI puts a readiness URL in front of the API at endpoint and returns the public URL.
+func serveAPI(t *testing.T, endpoint string, ready func() bool) string {
+	t.Helper()
+	backend, err := url.Parse(endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rpcs := httputil.NewSingleHostReverseProxy(backend)
+	public := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path != "/readyz":
+			rpcs.ServeHTTP(w, r)
+		case !ready():
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}))
+	t.Cleanup(public.Close)
+	return public.URL
 }
 
 func TestSingleClusterCheckAsksOnlyAnAPIThatAnswers(t *testing.T) {
@@ -368,37 +558,24 @@ func TestSingleClusterCheckAsksOnlyAnAPIThatAnswers(t *testing.T) {
 		{name: "API answers", installed: true, answer: true, region: laterRegion, want: "platformTelemetry.region"},
 		{name: "API is down", installed: true, region: laterRegion},
 		{name: "no control plane", region: laterRegion},
+		{name: "another installation answers", answer: true, region: laterRegion},
 		{name: "no control plane and no region code", region: "california", want: "platformTelemetry.region"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			api, kubernetes := &fakeAPI{}, &fakeKubernetes{controlPlane: tc.installed}
 			endpoint, _ := clitest.Endpoint(t, api.register)
-			backend, err := url.Parse(endpoint)
-			if err != nil {
-				t.Fatal(err)
-			}
-			rpcs := httputil.NewSingleHostReverseProxy(backend)
-			public := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				switch {
-				case r.URL.Path != "/readyz":
-					rpcs.ServeHTTP(w, r)
-				case !tc.answer:
-					w.WriteHeader(http.StatusServiceUnavailable)
-				}
-			}))
-			defer public.Close()
-			directory := singleCluster(public.URL, false)
+			directory := singleCluster(serveAPI(t, endpoint, func() bool { return tc.answer }), false)
 			directory.Values[install.Worker]["global"] = map[string]any{valueRegion: tc.region}
 			command, _ := testCommand(t, t.Context())
-			err = checkWorker(command, connectTo(t, kubernetes), directory, directory.Name)
+			err := checkWorker(command, connectTo(t, kubernetes), directory, directory.Name)
 			if (tc.want == "") != (err == nil) {
 				t.Fatalf("err = %v, want one naming %q", err, tc.want)
 			}
 			if err != nil && !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err = %v, want one naming %q", err, tc.want)
 			}
-			if asked := api.signIns > 0; asked != tc.answer {
-				t.Fatalf("asked the API: %t, want %t", asked, tc.answer)
+			if asked := api.signIns > 0; asked != (tc.installed && tc.answer) {
+				t.Fatalf("asked the API: %t, want %t", asked, !asked)
 			}
 			if kubernetes.writes.Load() != 0 {
 				t.Fatal("the check changed the cluster")
@@ -465,11 +642,21 @@ func TestInterruptedWaitNamesTheCommandToRerun(t *testing.T) {
 	}))
 	defer api.Close()
 	command, _ := testCommand(t, ctx)
-	if err := command.Flags().Set("device", "true"); err != nil {
+	if err := errors.Join(
+		command.Flags().Set("device", "true"), command.Flags().Set("release", "my release.json"),
+	); err != nil {
 		t.Fatal(err)
 	}
-	err := awaitControlPlane(command, connectTo(t, &fakeKubernetes{}), singleCluster(api.URL, false))
-	if err == nil || !strings.Contains(err.Error(), "run install ./us-ca-1 --kube-context "+testContext+" --device") {
+	cluster, want := connectTo(
+		t,
+		&fakeKubernetes{},
+	), "install ./us-ca-1 --kube-context worker --release 'my release.json' --device"
+	err := awaitControlPlane(command, cluster, singleCluster(api.URL, false))
+	if err == nil || !strings.Contains(err.Error(), "run "+want) {
+		t.Fatalf("err = %v, want the command to rerun", err)
+	}
+	err = showWorkerRecords(command, cluster, workerDirectory("", ""), time.Minute)
+	if err == nil || !strings.Contains(err.Error(), "run "+want) {
 		t.Fatalf("err = %v, want the command to rerun", err)
 	}
 }
@@ -502,15 +689,20 @@ func TestWorkerRecords(t *testing.T) {
 		addresses []string
 		directory install.Directory
 		want      string
+		failures  int32
 	}{
-		{"load balancer hostname", []string{"lb.example.net"}, workerDirectory("", ""), appsHost + "  CNAME  lb.example.net"},
-		{"no address yet", nil, workerDirectory("", ""), "the Gateway of " + appsHost + " has no address"},
-		{"published by Loco", []string{gatewayIP}, singleCluster("", true), ""},
+		{"load balancer hostname", []string{"lb.example.net"}, workerDirectory("", ""),
+			appsHost + "  CNAME  lb.example.net", 0},
+		{"late address", []string{gatewayIP}, workerDirectory("", ""), appsHost + "  A  " + gatewayIP, 1},
+		{"no address yet", nil, workerDirectory("", ""), "the Gateway of " + appsHost + " has no address; to print them", 0},
+		{"published by Loco", []string{gatewayIP}, singleCluster("", true), "", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cluster := connectTo(t, &fakeKubernetes{hostnames: []string{appsHost}, addresses: tc.addresses})
+			kubernetes := &fakeKubernetes{hostnames: []string{appsHost}, addresses: tc.addresses}
+			kubernetes.listFailures.Store(tc.failures)
+			cluster := connectTo(t, kubernetes)
 			command, output := testCommand(t, t.Context())
-			if err := showWorkerRecords(command, cluster, tc.directory); err != nil {
+			if err := showWorkerRecords(command, cluster, tc.directory, 3*time.Second); err != nil {
 				t.Fatal(err)
 			}
 			if !strings.Contains(output.String(), tc.want) || (tc.want == "") != (output.Len() == 0) {

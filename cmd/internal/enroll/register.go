@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 
+	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
+	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
 	"github.com/team-loco/loco/internal/rpc"
 )
 
@@ -25,6 +27,8 @@ type Registration struct {
 
 	// Enrolled reports that the API holds the agent key the cluster stores.
 	Enrolled bool
+	// Paused reports that the registration takes no workloads.
+	Paused bool
 	// clusterID is the registration that needs a new token; empty when create registers one.
 	clusterID string
 	create    *clusterv1.CreateClusterRequest
@@ -38,7 +42,7 @@ func Plan(ctx context.Context, clients *rpc.Clients, worker *Worker, target Targ
 	}
 	listed, err := clients.ClusterAdmin.ListClusters(ctx, &clusterv1.ListClustersRequest{})
 	if err != nil {
-		return nil, fmt.Errorf("list clusters: %w", err)
+		return nil, apiError(ctx, clients, "list clusters", err)
 	}
 	found, err := match(listed.GetClusters(), target.Name, key)
 	if err != nil {
@@ -55,7 +59,7 @@ func Plan(ctx context.Context, clients *rpc.Clients, worker *Worker, target Targ
 			found.GetId(), found.GetRegion(), target.Region, target.RegionSettings,
 		)
 	}
-	plan.clusterID = found.GetId()
+	plan.clusterID, plan.Paused = found.GetId(), !found.GetIsActive()
 	if found.GetAgentKeyFingerprint() == "" {
 		return plan, nil
 	}
@@ -79,13 +83,13 @@ func (r *Registration) Apply(ctx context.Context) (string, error) {
 			&clusterv1.IssueJoinTokenRequest{ClusterId: r.clusterID},
 		)
 		if err != nil {
-			return "", fmt.Errorf("issue join token: %w", err)
+			return "", apiError(ctx, r.clients, "issue join token", err)
 		}
 		return r.clusterID, r.worker.Deliver(ctx, r.clusterID, issued.GetJoinToken())
 	}
 	created, err := r.clients.ClusterAdmin.CreateCluster(ctx, r.create)
 	if err != nil {
-		return "", fmt.Errorf("register cluster %s: %w", r.create.GetName(), err)
+		return "", apiError(ctx, r.clients, "register cluster "+r.create.GetName(), err)
 	}
 	if created.GetRegion() != r.target.Region {
 		return "", fmt.Errorf(
@@ -95,6 +99,19 @@ func (r *Registration) Apply(ctx context.Context) (string, error) {
 		)
 	}
 	return created.GetClusterId(), r.worker.Deliver(ctx, created.GetClusterId(), created.GetJoinToken())
+}
+
+// apiError names the signed-in account when the API denies it the operation, since every run reuses the session.
+func apiError(ctx context.Context, clients *rpc.Clients, operation string, err error) error {
+	if connect.CodeOf(err) == connect.CodePermissionDenied {
+		if signedIn, whoErr := clients.User.WhoAmI(ctx, &userv1.WhoAmIRequest{}); whoErr == nil {
+			return fmt.Errorf(
+				"%s: the signed-in account %s is not a system admin; run loco logout, then run the same command "+
+					"again and sign in as one: %w", operation, signedIn.GetUser().GetEmail(), err,
+			)
+		}
+	}
+	return fmt.Errorf("%s: %w", operation, err)
 }
 
 // match returns the registration of the physical cluster key, a pending one under name, or nil.
@@ -123,9 +140,10 @@ func match(clusters []*clusterv1.Cluster, name, key string) (*clusterv1.Cluster,
 			continue
 		case cluster.GetClusterKey() != "":
 			return nil, fmt.Errorf(
-				"%s is the name of cluster %s, which runs on a different Kubernetes cluster; pass another --name, "+
+				"the name %s belongs to cluster %s, which runs on a different Kubernetes cluster; pass another --name, "+
 					"or, if that cluster is gone, run locoadm cluster pause %[2]s and locoadm cluster remove %[2]s",
-				name, cluster.GetId(),
+				name,
+				cluster.GetId(),
 			)
 		case pending != nil:
 			return nil, fmt.Errorf(
@@ -147,7 +165,7 @@ func createRequest(
 ) (*clusterv1.CreateClusterRequest, error) {
 	listed, err := clients.RegionAdmin.ListRegions(ctx, &clusterv1.ListRegionsRequest{})
 	if err != nil {
-		return nil, fmt.Errorf("list regions: %w", err)
+		return nil, apiError(ctx, clients, "list regions", err)
 	}
 	codes := make([]string, 0, len(listed.GetRegions()))
 	for _, known := range listed.GetRegions() {

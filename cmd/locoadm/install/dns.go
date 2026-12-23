@@ -27,6 +27,8 @@ import (
 const (
 	readinessInterval = 2 * time.Second
 	readinessTimeout  = 10 * time.Second
+	// recordsTimeout is how long a finished installation waits for a load balancer's address.
+	recordsTimeout = 2 * time.Minute
 )
 
 var gatewayResource = schema.GroupVersionResource{
@@ -83,7 +85,14 @@ func awaitControlPlane(cmd *cobra.Command, cluster *install.Cluster, directory i
 }
 
 // showWorkerRecords prints the records of the worker's applications, unless dns.enabled has Loco publish them.
-func showWorkerRecords(cmd *cobra.Command, cluster *install.Cluster, directory install.Directory) error {
+// It waits up to timeout for the Gateway's address.
+func showWorkerRecords(
+	cmd *cobra.Command,
+	cluster *install.Cluster,
+	directory install.Directory,
+	timeout time.Duration,
+) error {
+	ctx, out := cmd.Context(), cmd.OutOrStdout()
 	domains, _, err := unstructured.NestedStringSlice(directory.Values[install.Worker], "global", "domain", "apps")
 	if err != nil {
 		return fmt.Errorf("read global.domain.apps in loco-worker.yaml: %w", err)
@@ -91,17 +100,35 @@ func showWorkerRecords(cmd *cobra.Command, cluster *install.Cluster, directory i
 	if len(domains) == 0 || publishesDNS(directory) {
 		return nil
 	}
-	serving, err := gatewayServing(cmd.Context(), cluster.Config(), "*."+domains[0])
-	if err != nil {
-		_, err = fmt.Fprintf(cmd.OutOrStdout(),
-			"The DNS records for applications are not known yet: %v; to print them, run %s\n", err, commandLine(cmd))
-		return err
+	expired := time.After(timeout)
+	serving, err := gatewayServing(ctx, cluster.Config(), "*."+domains[0])
+	if err != nil && ctx.Err() == nil {
+		fmt.Fprintf(out, "Waiting up to %s for the DNS records for applications: %v\n", timeout, err)
+	}
+	for err != nil {
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf(
+				"stopped waiting for the DNS records for applications; to print them, run %s",
+				commandLine(cmd),
+			)
+		case <-expired:
+			_, err = fmt.Fprintf(
+				out,
+				"The DNS records for applications are not known yet: %v; to print them, run %s\n",
+				err,
+				commandLine(cmd),
+			)
+			return err
+		case <-time.After(readinessInterval):
+			serving, err = gatewayServing(ctx, cluster.Config(), "*."+domains[0])
+		}
 	}
 	heading := "Create these DNS records for applications:"
 	if _, singleCluster := directory.Values[install.ControlPlane]; !singleCluster {
 		heading = "Create these DNS records for applications, unless the control plane has dns.enabled:"
 	}
-	fmt.Fprintln(cmd.OutOrStdout(), heading)
+	fmt.Fprintln(out, heading)
 	return printRecords(cmd, serving)
 }
 

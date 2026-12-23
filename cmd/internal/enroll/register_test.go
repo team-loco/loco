@@ -23,6 +23,7 @@ import (
 	"github.com/team-loco/loco/cmd/internal/clitest"
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
 	"github.com/team-loco/loco/gen/go/loco/cluster/v1/clusterv1connect"
+	"github.com/team-loco/loco/internal/platformrelease"
 	"github.com/team-loco/loco/internal/rpc"
 )
 
@@ -36,7 +37,7 @@ const (
 	tokenPrefix  = "loco_j_"
 )
 
-var tokenSecret = SecretKey{Namespace: Namespace, Name: TokenSecret, Key: TokenKey}
+var tokenSecret = SecretKey{Namespace: platformrelease.Namespace, Name: TokenSecret, Key: TokenKey}
 
 var target = Target{Name: workerName, Region: california, RegionSettings: settings}
 
