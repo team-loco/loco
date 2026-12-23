@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/team-loco/loco/cmd/internal/install"
+	"github.com/team-loco/loco/cmd/internal/keychain"
 	"github.com/team-loco/loco/cmd/locoadm/upgrade"
 )
 
@@ -62,6 +63,7 @@ func TestUpgradeRefusalsChangeNothing(t *testing.T) {
 	older, first := install.Publish(t, "0.9.0"), install.Publish(t, "1.0.0")
 	next, minor := install.Publish(t, "1.0.1"), install.Publish(t, "1.1.0")
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv(keychain.StoreEnvVar, "file")
 	fixture := install.NewInstalled(t, writeDirectory(t, values, installed), first, clickHouse)
 
 	for name, test := range map[string]struct {
