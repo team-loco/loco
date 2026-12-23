@@ -328,7 +328,7 @@ description = "Install and upgrade this checkout with locoadm, check that platfo
 run = "go run ./tools/installation-e2e"
 
 [tasks."e2e:installation-flux"]
-description = "Upgrade the newest published release to this checkout through Flux and check that the platform is ready and kept its identities; accepts --no-teardown and --skip-build"
+description = "Upgrade the newest published release to this checkout through Flux, check that platform state survives, then verify source deployment and recovery; accepts --no-teardown and --skip-build"
 run = "go run ./tools/installation-e2e --flux"
 
 [tasks."stack:install"]

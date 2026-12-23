@@ -195,7 +195,9 @@ It checks the cluster before it changes anything, and stops with the reason when
 - Flux manages Loco on the cluster
 - another version of Loco is installed; use [`upgrade`](#upgrade)
 - a value still holds an `example.com` hostname, or the certificate solvers are empty
-- a Secret in the cluster holds different data than its file; change it with [`upgrade`](#change-settings-and-secrets)
+- a Secret in the cluster holds different data than its file and a Loco chart has finished installing; change it with [`upgrade`](#change-settings-and-secrets)
+
+If the first installation fails because of a wrong setting, such as `DATABASE_URL` in `secrets/api-env.yaml`, correct the file and run `install` again. Until a Loco chart has finished installing, it applies the changed Secrets.
 
 If the command is interrupted, run it again and it finishes the installation. If it was killed while it installed a chart, the rerun refuses to continue until 15 minutes after that chart's installation started, then takes over.
 

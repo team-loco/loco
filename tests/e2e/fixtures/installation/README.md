@@ -23,7 +23,7 @@ Recovery exports ciphertext to separate throwaway age custodians. A disposable O
 
 The baseline is the newest stable published release, read with `gh api`. Its bundle must have the `control-plane`, `worker` and `all` entry points; otherwise the suite fails with the release's version. The checkout supplies the API image and Goose migrations for both phases, through a Flux patch on the baseline's control-plane chart. After the upgrade the suite recreates the ClickHouse database from the checkout's migrations.
 
-After the upgrade every platform workload must run its current revision with all replicas ready, the API and the agent must run the checkout's image digests and report its release, the worker must send a heartbeat under the same registration and agent key, and the OpenBao and ClickHouse credentials must be unchanged. The three copies of the system ingest token must keep their UIDs. The recovery checks above run around this upgrade too, followed by a fresh sign-in and a source deploy served over HTTPS.
+After the upgrade every platform workload must run its current revision with all replicas ready, the API and the agent must run the checkout's image digests and report its release, the worker must send a heartbeat under the same registration and agent key, and the OpenBao and ClickHouse credentials must be unchanged. The three copies of the system ingest token must keep their UIDs. The recovery checks above run around this upgrade too, followed by a fresh sign-in, a source deploy served over HTTPS and `locoadm verify`.
 
 ## Not covered
 

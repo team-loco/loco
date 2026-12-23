@@ -83,6 +83,7 @@ func upgradeToCheckout(ctx context.Context) error {
 	if err := upgradeToCurrent(ctx); err != nil {
 		return err
 	}
+	operatorPhase(phaseReady)
 	if err := waitPlatformReady(ctx); err != nil {
 		return err
 	}

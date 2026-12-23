@@ -79,7 +79,7 @@ func interruptInstall(ctx context.Context) error {
 		}
 		select {
 		case err = <-finished:
-			return fmt.Errorf("%w: %w: %s", errInstallFinished, err, stderr.Bytes())
+			return errors.Join(fmt.Errorf("%w: %s", errInstallFinished, stderr.Bytes()), err)
 		case <-ctx.Done():
 			return errors.Join(errReleaseNotPending, <-finished)
 		case <-time.After(time.Second):

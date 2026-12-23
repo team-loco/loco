@@ -80,7 +80,7 @@ CI runs it on the packages a ready pull request changes, reporting failures with
 
 ## Installation end-to-end suite
 
-`e2e:installation` installs the checkout with `locoadm install`, interrupts it and runs it again, upgrades it with `locoadm upgrade`, checks retained identities and encryption keys, then exercises login, source deployment, verification and recovery. `e2e:installation-flux` installs the newest published release through Flux, upgrades it to the checkout and checks that the platform is ready and kept its identities and credentials. CI runs both, each on its own cluster.
+`e2e:installation` installs the checkout with `locoadm install`, interrupts it and runs it again, upgrades it with `locoadm upgrade`, checks retained identities and encryption keys, then exercises login, source deployment, verification and recovery. `e2e:installation-flux` installs the newest published release through Flux, upgrades it to the checkout, checks that the platform is ready and kept its identities and credentials, runs the recovery checks, then signs in again, deploys from source and runs `locoadm verify`. CI runs both, each on its own cluster.
 
 ```sh
 mise run e2e:installation --no-teardown
