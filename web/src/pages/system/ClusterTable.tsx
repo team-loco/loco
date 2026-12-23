@@ -132,7 +132,7 @@ function columns(
 		{
 			id: "agent",
 			header: "Agent",
-			size: 120,
+			size: 190,
 			minSize: 100,
 			meta: { grow: true },
 			cell: ({ row: { original: r } }) => <AgentVersion cluster={r.cluster} apiVersion={apiVersion} />,
