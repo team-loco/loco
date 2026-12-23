@@ -77,7 +77,8 @@ func fluxFlow(ctx context.Context, audit *leakAudit) error {
 	return nil
 }
 
-// upgradeToCheckout upgrades through Flux and requires every workload ready, with the checkout's API and agent.
+// upgradeToCheckout upgrades through Flux and requires every workload ready, with the checkout's API and agent
+// reporting the release.
 func upgradeToCheckout(ctx context.Context) error {
 	if err := upgradeToCurrent(ctx); err != nil {
 		return err
@@ -101,7 +102,12 @@ func upgradeToCheckout(ctx context.Context) error {
 			return fmt.Errorf("%w: %s runs %s, want %s", errNotCheckout, deployment, running, want)
 		}
 	}
-	return nil
+	release, err := kubectl(ctx, "-n", "flux-system", kubectlGet, "helmrelease", controlPlaneRelease,
+		"-o", `jsonpath={.metadata.labels.platform\.loco\.io/release}`)
+	if err != nil {
+		return err
+	}
+	return waitVersions(ctx, string(release))
 }
 
 // workerRegistration is what an enrolled worker must keep across an upgrade.

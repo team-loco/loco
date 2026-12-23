@@ -26,7 +26,6 @@ const (
 	phaseUpgrade         = "upgrade"
 	phaseReady           = "ready"
 	phaseFreshHome       = "fresh-home"
-	phaseReleaseVersion  = "release-version"
 	phaseWorkloads       = "workloads"
 	phaseSecretChange    = "secret-change"
 	phaseRollback        = "rollback"

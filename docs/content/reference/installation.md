@@ -264,20 +264,27 @@ locoadm upgrade --kube-context worker
 
 `upgrade` keeps the values each chart was installed with. A control-plane upgrade to a new minor or major version checks the registered workers first, so [sign in](#sign-in) before it; a patch upgrade needs no session.
 
-The API supports agents at its own minor version and the preceding minor. `upgrade` refuses a control-plane version that leaves a worker further behind, a worker version ahead of its control plane, and an older version than the installed one. Versions other than `X.Y.Z` and `X.Y.Z-rc.N`, such as development builds, cannot be compared; `--allow-unknown-version` upgrades anyway and skips no other check. `locoadm status` reports enrollment, heartbeats, version skew and unclaimed administrators from the API.
+The API supports agents at its own minor version and the preceding minor. `upgrade` refuses a control-plane version that leaves a worker further behind, a new major version while workers are registered, a worker version ahead of its control plane, and an older version than the installed one. Versions other than `X.Y.Z` and `X.Y.Z-rc.N`, such as development builds, cannot be compared; `--allow-unknown-version` upgrades anyway and skips no other check. `locoadm status` reports enrollment, heartbeats, version skew and unclaimed administrators from the API.
 
 A chart upgrade that fails is rolled back, and the command reports why. If `locoadm` is killed while it upgrades a chart, a rerun refuses to continue until 15 minutes after that chart's upgrade started, then takes over.
 
 ### Undo an upgrade
 
-`locoadm upgrade` does not downgrade. To return to the version and settings before the last upgrade, roll the charts back with Helm 4, the workers first and then the control plane:
+`locoadm upgrade` does not downgrade. To return to an earlier version and its settings, find the revision to restore with Helm 4; `helm history` lists each revision's chart version:
 
 ```sh
-helm --kube-context worker rollback loco-worker --namespace loco-system
-helm --kube-context control-plane rollback loco-control-plane --namespace loco-system
+helm --kube-context worker history loco-worker --namespace loco-system
+helm --kube-context control-plane history loco-control-plane --namespace loco-system
 ```
 
-Database migrations stay applied; each release keeps them compatible with the release before it. Secrets that `upgrade` changed keep their new values.
+Roll the workers back first, then the control plane, each to its own revision:
+
+```sh
+helm --kube-context worker rollback loco-worker REVISION --namespace loco-system
+helm --kube-context control-plane rollback loco-control-plane REVISION --namespace loco-system
+```
+
+Database changes stay in place; each release keeps them compatible with the release before it. Secrets that `upgrade` changed keep their new values.
 
 ### Change settings and Secrets
 
@@ -287,7 +294,7 @@ Edit the values files or the files in `secrets/`, such as `api-env.yaml` for the
 locoadm upgrade ./loco/control-plane --kube-context control-plane
 ```
 
-A chart without a values file in the directory keeps its installed values. `upgrade` updates the Secrets whose files changed, prints their names and restarts the workloads that read them. Without a directory it changes no Secret.
+A chart without a values file in the directory keeps its installed values. `upgrade` updates the Secrets whose files changed, prints their names and rolls out the workloads that read them. When neither the version, the settings nor the Secrets changed, it adds no Helm revision. Without a directory it changes no Secret.
 
 Some Secrets cannot change after installation. `upgrade` stops before it changes anything when one of these differs from the cluster; put the old value back in its file:
 
