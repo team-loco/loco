@@ -2,6 +2,7 @@ package config
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -192,12 +193,13 @@ func TestLoadReadsIngestAuthSettings(t *testing.T) {
 	t.Setenv("INGEST_CLOCK_SKEW", "2m")
 	t.Setenv("INGEST_MAX_RECORD_LATENESS", "3h")
 	t.Setenv("INGEST_RETRY_AFTER", "10s")
-	t.Setenv("SYSTEM_INGEST_TOKEN", "system-token")
+	systemToken := strings.Repeat("s", minSystemIngestTokenLength)
+	t.Setenv("SYSTEM_INGEST_TOKEN", systemToken)
 	t.Setenv("SYSTEM_RETENTION_DAYS", "14")
 	overridden := Load()
 	wantGate.ClockSkew = 2 * time.Minute
 	wantGate.MaxRecordLateness = 3 * time.Hour
-	wantGate.SystemToken = "system-token"
+	wantGate.SystemToken = systemToken
 	wantGate.SystemRetentionDays = 14
 	if overridden.IngestGate() != wantGate {
 		t.Fatal("IngestGate() does not carry the overridden settings")
@@ -205,6 +207,17 @@ func TestLoadReadsIngestAuthSettings(t *testing.T) {
 	if got := overridden.IngestService().RetryAfter; got != 10*time.Second {
 		t.Fatalf("RetryAfter = %s, want 10s", got)
 	}
+}
+
+func TestLoadRefusesAShortSystemIngestToken(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("SYSTEM_INGEST_TOKEN", strings.Repeat("s", 31))
+	defer func() {
+		if got := recover(); got != "SYSTEM_INGEST_TOKEN must be at least 32 characters" {
+			t.Fatalf("Load panicked with %v", got)
+		}
+	}()
+	Load()
 }
 
 func TestLoadReadsIngestSettings(t *testing.T) {

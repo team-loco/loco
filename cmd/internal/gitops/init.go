@@ -82,6 +82,16 @@ func Init(options InitOptions) error {
 		options.Admin,
 		"registry.example.com",
 		cmp.Or(options.Registry, "registry.example.com"),
+		"example-operator-password",
+		randomHex(),
+		"example-migrator-password",
+		randomHex(),
+		"example-ingest-password",
+		randomHex(),
+		"example-reader-password",
+		randomHex(),
+		"example-token",
+		randomHex(),
 	)
 	if err := copyExample(options, repository, pin, replacements); err != nil {
 		return err
@@ -125,6 +135,13 @@ func Init(options InitOptions) error {
 		return singleCluster(options)
 	}
 	return nil
+}
+
+// randomHex returns 32 random bytes as 64 hex characters.
+func randomHex() string {
+	data := make([]byte, 32)
+	_, _ = rand.Read(data)
+	return hex.EncodeToString(data)
 }
 
 const fieldName = "name"

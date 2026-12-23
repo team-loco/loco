@@ -77,7 +77,7 @@ builds:
 
 BuildKit tries the mirror first and falls back to `ghcr.io` when the mirror lacks an image. A mirror does not make Railpack builds work offline: the prepare step downloads mise, and the build steps download the app's language runtimes with mise.
 
-The control-plane chart generates missing ClickHouse credentials and preserves existing ones. OpenBao supports static, KMS or transit auto-unseal. Keep the seal material, recovery shares and snapshots under separate backup and custody procedures. External ClickHouse and OpenBao remain supported through their chart settings.
+`locoadm init` generates the ClickHouse credentials and the system ingest token as Secrets, and the control-plane chart references them by name. OpenBao supports static, KMS or transit auto-unseal. Keep the seal material, recovery shares and snapshots under separate backup and custody procedures. External ClickHouse and OpenBao remain supported through their chart settings.
 
 The worker chart enables branded application error pages when `env.CONTROL_PLANE_URL` uses HTTPS and the API certificate is trusted by Envoy's system roots. Upgrade the control plane before enabling the worker fallback.
 

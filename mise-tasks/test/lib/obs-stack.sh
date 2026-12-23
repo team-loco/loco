@@ -42,8 +42,17 @@ wait_for() {
 	return 1
 }
 
+# secret_value prints key $2 of the credential Secret $1 the control-plane chart names, with this run's credential.
+credential=$(openssl rand -hex 32)
 secret_value() {
-	yq "select(.kind == \"Secret\" and .metadata.name == \"$1\") | .data.$2 | @base64d" <<<"$control_plane_manifest"
+	if [ "$2" != url ]; then
+		echo "$credential"
+		return
+	fi
+	local user
+	user=$(SECRET="$1" yq '.clickhouse.clickhouse.users[] | select(.password_secret_name == strenv(SECRET)) | .name' \
+		"$control_plane_chart/values.yaml")
+	echo "clickhouse://$user:$credential@clickhouse:9000"
 }
 
 collector_config() {
@@ -137,7 +146,7 @@ start_control_plane() {
 }
 
 # The ingest proxy exports its own metrics every second to itself, under the system tenant.
-proxy_system_token=obs-stack-system-token
+proxy_system_token=$(openssl rand -hex 32)
 proxy_own_metrics=(SYSTEM_INGEST_TOKEN="$proxy_system_token"
 	OTEL_EXPORTER_OTLP_METRICS_ENDPOINT="http://127.0.0.1:$ingest_http_port/v1/metrics"
 	OTEL_EXPORTER_OTLP_METRICS_HEADERS="Authorization=Bearer%20$proxy_system_token" OTEL_METRIC_EXPORT_INTERVAL=1000)

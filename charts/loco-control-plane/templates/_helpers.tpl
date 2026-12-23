@@ -155,11 +155,13 @@ key: {{ required (printf "%s.key is required" .path) .secret.key | quote }}
 {{- printf "%s-api" .Release.Name -}}
 {{- end -}}
 
+{{/* Fails when the cluster lacks the Secret; rendering without a cluster passes. namespace defaults to the release's. */}}
 {{- define "loco-control-plane.requireSecret" -}}
 {{- $name := required (printf "%s is required" .path) .name -}}
+{{- $namespace := .namespace | default .root.Release.Namespace -}}
 {{- if lookup "v1" "Namespace" "" .root.Release.Namespace -}}
-{{- if not (lookup "v1" "Secret" .root.Release.Namespace $name) -}}
-{{- fail (printf "%s names Secret %s, which does not exist in namespace %s" .path $name .root.Release.Namespace) -}}
+{{- if not (lookup "v1" "Secret" $namespace $name) -}}
+{{- fail (printf "%s names Secret %s, which does not exist in namespace %s" .path $name $namespace) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

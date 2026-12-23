@@ -2,6 +2,10 @@
 {{- if not .Values.obsProxy.enabled }}
 {{- fail "clickhouse.enabled requires obsProxy.enabled" }}
 {{- end }}
+{{- include "loco-control-plane.requireSecret" (dict "root" . "name" .Values.clickhouse.operator.fullnameOverride "path" "clickhouse.operator.fullnameOverride") }}
+{{- range .Values.clickhouse.clickhouse.users }}
+{{- include "loco-control-plane.requireSecret" (dict "root" $ "name" .password_secret_name "path" (printf "clickhouse.clickhouse.users[%s].password_secret_name" .name)) }}
+{{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

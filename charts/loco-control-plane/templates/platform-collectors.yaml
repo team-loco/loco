@@ -1,5 +1,5 @@
 {{- $root := . -}}
-{{- $active := list -}}
+{{- $collectorNamespaces := list -}}
 {{- if and (hasKey .Subcharts "nodeCollector") (hasKey .Subcharts "clusterCollector") -}}
 {{- if eq .Values.nodeCollector.namespaceOverride .Values.clusterCollector.namespaceOverride -}}
 {{- fail "nodeCollector and clusterCollector must use different namespaces" -}}
@@ -10,7 +10,6 @@
 {{- fail (printf "%s.enabled requires platformTelemetry.enabled" $name) -}}
 {{- end -}}
 {{- if hasKey $root.Subcharts $name -}}
-{{- $active = append $active $name -}}
 {{- $collector := index $root.Subcharts $name -}}
 {{- $namespace := required (printf "%s.namespaceOverride is required" $name) $collector.Values.namespaceOverride -}}
 {{- if eq $namespace $root.Release.Namespace -}}
@@ -26,17 +25,7 @@
 {{- fail "clusterCollector requires one StatefulSet replica with autoscaling disabled" -}}
 {{- end -}}
 {{- end -}}
----
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: {{ $namespace }}
-  annotations:
-    # Retain queue claims when collection is disabled or delegated.
-    helm.sh/resource-policy: keep
-  labels:
-    pod-security.kubernetes.io/enforce: {{ ternary "privileged" "restricted" (eq $name "nodeCollector") }}
-    pod-security.kubernetes.io/enforce-version: latest
+{{- $collectorNamespaces = append $collectorNamespaces $namespace }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -59,7 +48,11 @@ spec:
   policyTypes: [Ingress]
 {{ end }}
 {{ end }}
-{{- if and $active (include "loco-control-plane.systemIngest" .) }}
+{{- if include "loco-control-plane.systemIngest" . }}
+{{- range prepend $collectorNamespaces .Release.Namespace }}
+{{- include "loco-control-plane.requireSecret" (dict "root" $root "name" (include "loco-control-plane.systemIngestSecret" $root) "path" "platformTelemetry" "namespace" .) }}
+{{- end }}
+{{- if $collectorNamespaces }}
 ---
 apiVersion: v1
 kind: Service
@@ -73,4 +66,5 @@ spec:
     - name: otlp-http
       port: 80
       targetPort: otlp-http
+{{- end }}
 {{- end }}

@@ -112,6 +112,15 @@ func (f *fixture) installFlux(
 	if err = repo.AddResources(resources); err != nil {
 		return "", "", err
 	}
+	// The baseline release owns the token copies, and Helm deletes what the head chart leaves out
+	// unless the live object carries the keep policy.
+	keep, err := os.ReadFile(filepath.Join(overrides, "keep-token.yaml"))
+	if err != nil {
+		return "", "", err
+	}
+	if err = operatorrepo.Merge(repo.Config("kustomization.yaml"), keep); err != nil {
+		return "", "", err
+	}
 	apiEnv, err := os.ReadFile(repo.Config("api-env.yaml"))
 	if err != nil {
 		return "", "", err

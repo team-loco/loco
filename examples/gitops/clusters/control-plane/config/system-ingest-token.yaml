@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: loco-control-plane-system-ingest-token
+  namespace: loco-system
+type: Opaque
+stringData:
+  token: example-token
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: loco-control-plane-system-ingest-token
+  namespace: loco-obs-control-plane
+type: Opaque
+stringData:
+  token: example-token
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: loco-control-plane-system-ingest-token
+  namespace: loco-obs-control-plane-cluster
+type: Opaque
+stringData:
+  token: example-token

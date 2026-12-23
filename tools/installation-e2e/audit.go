@@ -449,7 +449,7 @@ func sensitiveSecretField(key string) bool {
 	return normalized == "url" || normalized == "database-url" || normalized == ".dockerconfigjson"
 }
 
-// Chart-generated credential Secrets belong in Helm history; values and other fields do not.
+// The credential Secrets the published baseline's chart renders belong in Helm history; values and other fields do not.
 func auditRelease(data []byte) ([]byte, error) {
 	var release map[string]any
 	if err := json.Unmarshal(data, &release); err != nil {
@@ -488,8 +488,8 @@ func auditRelease(data []byte) ([]byte, error) {
 	return json.Marshal(release)
 }
 
-// The control-plane chart generates ClickHouse credentials and the system ingest token, which it
-// copies into each collector namespace.
+// The published baseline's control-plane chart renders the ClickHouse credentials and the system
+// ingest token, with a copy in each collector namespace.
 func chartGeneratedSecret(resource map[string]any) bool {
 	metadata, ok := resource["metadata"].(map[string]any)
 	if !ok {

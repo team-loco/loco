@@ -10,7 +10,7 @@ templates:
   - templates/gateway-tracing-collector.yaml
   - templates/api-deployment.yaml
   - templates/obs-proxy-ingest-deployment.yaml
-  - templates/platform-telemetry-token.yaml
+  - templates/platform-collectors.yaml
 tests:
   - it: exports nothing while platform telemetry is off
     set:
@@ -26,16 +26,9 @@ tests:
           content: {name: SYSTEM_INGEST_TOKEN}
           any: true
         template: templates/obs-proxy-ingest-deployment.yaml
-      - hasDocuments: {count: 0}
-        template: templates/platform-telemetry-token.yaml
 
-  - it: sends the API's telemetry to the proxy's system ingest with a chart-managed token by default
+  - it: sends the API's telemetry to the proxy's system ingest with the installation's token by default
     asserts:
-      - containsDocument: {kind: Secret, apiVersion: v1, name: loco-control-plane-system-ingest-token}
-        template: templates/platform-telemetry-token.yaml
-      - isNotEmpty:
-          path: data.token
-        template: templates/platform-telemetry-token.yaml
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: SYSTEM_INGEST_TOKEN, valueFrom: {secretKeyRef: {name: loco-control-plane-system-ingest-token, key: token}}}
@@ -75,14 +68,12 @@ tests:
           content: {name: SYSTEM_INGEST_TOKEN}
           any: true
         template: templates/obs-proxy-ingest-deployment.yaml
-      - hasDocuments: {count: 0}
-        template: templates/platform-telemetry-token.yaml
 
   - it: needs the observability proxy without an endpoint
     set:
       platformTelemetry.enabled: true
       obsProxy.enabled: false
-    template: templates/platform-telemetry-token.yaml
+    template: templates/platform-collectors.yaml
     asserts:
       - failedTemplate:
           errorPattern: "platformTelemetry without exporter.endpoint requires obsProxy.enabled"
