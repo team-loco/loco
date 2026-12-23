@@ -105,7 +105,7 @@ loco resource rotate-keys uploads --env production
 loco resource rotate-keys uploads --env production --revoke-old
 ```
 
-Rotating makes a new pair of keys for the bucket in one environment. The old pair keeps working for 24 hours and then stops. Services and jobs that refer to the keys get the new pair on their next deploy; deploy them within the day.
+Rotating makes a new pair of keys for the bucket in one environment. The old pair keeps working for 24 hours and then stops. Services and jobs that refer to the keys get the new pair on their next deploy, and a service also gets it when you scale it or change its regions; deploy them within the day. A scale or region change that moves a service to the new pair needs write access to the bucket, as a deploy does.
 
 For keys that leaked, use `--revoke-old`, or **Revoke the old keys now** in the console's Rotate keys dialog. The keys in use now stop working immediately, along with any pair an earlier rotation replaced. Services and jobs using this bucket fail until they redeploy with the new keys.
 

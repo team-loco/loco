@@ -1214,3 +1214,71 @@ SELECT w.org_id, 1, 0, true FROM workspaces w WHERE w.id = $1`, b.workspaceID(t)
 		)
 	}
 }
+
+// asConsumerWriter is a caller with write on the consumer and bucketScope on the bucket.
+func (b *bucketFixture) asConsumerWriter(t *testing.T, bucketScope genDb.Scope) context.Context {
+	t.Helper()
+	return reqctx.WithPrincipal(t.Context(), reqctx.Principal{
+		UserID: b.userID,
+		Scopes: []genDb.EntityScope{
+			{EntityType: genDb.EntityTypeResource, EntityID: b.resourceID, Scope: genDb.ScopeWrite},
+			{EntityType: genDb.EntityTypeResource, EntityID: b.bucketID, Scope: bucketScope},
+		},
+		ActorType: genDb.DeploymentActorTypeUser, Method: genDb.DeploymentMethodWeb,
+	})
+}
+
+func TestScalingAConsumerMovesItToTheBucketsCurrentKeys(t *testing.T) {
+	t.Parallel()
+	changes := map[string]func(*testing.T, *bucketFixture, genDb.Scope) error{
+		"replicas": func(t *testing.T, b *bucketFixture, scope genDb.Scope) error {
+			t.Helper()
+			_, err := b.resources.ScaleResource(b.asConsumerWriter(t, scope), &resourcev1.ScaleResourceRequest{
+				ResourceId: b.resourceID.String(), EnvironmentId: b.envID.String(), Replicas: new(int32(2)),
+			})
+			return err
+		},
+		"region size": func(t *testing.T, b *bucketFixture, scope genDb.Scope) error {
+			t.Helper()
+			targets, revision := regionTargets(t, b.deployFixture)
+			targets[testRegion].Cpu = biggerCPU
+			_, err := b.resources.UpdateResource(b.asConsumerWriter(t, scope), &resourcev1.UpdateResourceRequest{
+				ResourceId: b.resourceID.String(), EnvironmentId: b.envID.String(), Revision: revision,
+				Regions: &resourcev1.RegionTargets{Targets: targets},
+			})
+			return err
+		},
+	}
+	for name, change := range changes {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			b := newBucketFixture(t)
+			if _, err := b.deployConsumer(t, genDb.ScopeWrite, map[string]string{
+				consumerKeyVar:    ref(testBucketSlug, varref.S3AccessKeyID),
+				consumerSecretVar: ref(testBucketSlug, varref.S3SecretAccessKey),
+			}); err != nil {
+				t.Fatalf("deploy a consumer: %v", err)
+			}
+			b.finishRollouts(t)
+			b.rotate(t)
+
+			if err := change(t, b, genDb.ScopeRead); !errors.Is(err, errBucketKeysDenied) {
+				t.Fatalf("change without write on the bucket = %v, want %v", err, errBucketKeysDenied)
+			}
+			if err := change(t, b, genDb.ScopeWrite); err != nil {
+				t.Fatal(err)
+			}
+			current := b.reveal(t)
+			got, err := b.queries.GetDeploymentByID(t.Context(), b.liveDeployment(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantSecret := secretRef(bucketSecretName(b.bucketID, current.GetAccessKeyId()))
+			if got.PlainEnv[consumerKeyVar] != current.GetAccessKeyId() ||
+				got.SecretEnv[consumerSecretVar] != wantSecret {
+				t.Fatalf("consumer runs with %v and %v, want the pair of %s",
+					got.PlainEnv, got.SecretEnv, current.GetAccessKeyId())
+			}
+		})
+	}
+}
