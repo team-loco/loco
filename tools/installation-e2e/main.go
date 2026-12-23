@@ -43,6 +43,7 @@ func run() error {
 	options := flag.NewFlagSet(suiteName, flag.ContinueOnError)
 	options.SetOutput(io.Discard)
 	client := options.Bool("client", false, "Run operator acceptance inside the fixture pod")
+	flux := options.Bool("flux", false, "Upgrade the newest published release to the checkout through Flux")
 	keep := options.Bool("no-teardown", false, "Keep this suite's kind cluster for inspection")
 	skip := options.Bool("skip-build", false, "Reuse this suite's built images and binaries")
 	timeout := options.Duration("timeout", hostTimeout, "Maximum duration of host setup and acceptance")
@@ -58,7 +59,10 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if *client {
-		return clientAcceptance(ctx)
+		if *flux {
+			return auditedAcceptance(ctx, fluxFlow)
+		}
+		return auditedAcceptance(ctx, clientFlow)
 	}
 	ctx, cancel := context.WithTimeout(ctx, *timeout)
 	defer cancel()
@@ -69,7 +73,7 @@ func run() error {
 	if _, checkErr := os.Stat(filepath.Join(root, "mise.toml")); checkErr != nil {
 		return errSuiteDirectory
 	}
-	fixture, err := newFixture(ctx, root, *skip, os.Getenv("E2E_IMAGES"), os.Getenv("DOCKER_HUB_MIRROR"))
+	fixture, err := newFixture(ctx, root, *skip, *flux, os.Getenv("E2E_IMAGES"), os.Getenv("DOCKER_HUB_MIRROR"))
 	if err != nil {
 		return err
 	}
@@ -103,9 +107,9 @@ func command(ctx context.Context, dir string, input []byte, program string, args
 		cmd.Stderr = &stderr
 		err = cmd.Run()
 		if !privateOutput {
-			audit.capture("CLI output (stdout)", stdout.Bytes())
+			audit.capture(cliStdout, stdout.Bytes())
 		}
-		audit.capture("CLI output (stderr)", stderr.Bytes())
+		audit.capture(cliStderr, stderr.Bytes())
 		if err != nil && program == locoadmExecutable && len(args) > 0 && args[0] == "verify" {
 			category := verificationFailureUnknown
 			if !stderr.exceeded {

@@ -30,6 +30,8 @@ const fluxSource = "source"
 const fixtureRepoSource = "loco-fixture-config"
 const platformKustomization = "loco"
 
+var platformCharts = []string{controlPlaneRelease, "loco-worker"}
+
 // platformWait matches the timeout of the operator repository's loco Kustomization, which waits for every layer.
 const platformWait = "--timeout=30m"
 
@@ -48,65 +50,25 @@ func (f *fixture) installFlux(
 	}
 	repo := operatorrepo.Repository{
 		Path:    filepath.Join(f.dir, "repo"),
-		Cluster: "installation",
+		Cluster: installationName,
 		Source:  fixtureRepoSource,
 	}
 	if err := os.RemoveAll(repo.Path); err != nil {
 		return "", "", err
 	}
-	overrides := filepath.Join(f.root, "tests", "e2e", "fixtures", "installation", "values")
-	if _, err := command(
-		ctx,
-		f.root,
-		nil,
-		"go",
-		"-C",
-		"cmd",
-		"run",
-		"./locoadm",
-		"init",
-		"--flux",
-		"--single-cluster",
-		"--name",
-		repo.Cluster,
-		outputFlag,
-		repo.Path,
-		"--api",
-		"http://api.installation.test",
-		"--web",
-		"http://console.installation.test",
-		"--domain",
-		fixtureAppsDomain,
-		"--region",
-		fixtureRegion,
-		"--admin",
-		fixtureEmail,
-		"--bundle",
-		"oci://"+previous,
-		"--api-env-file",
-		filepath.Join(overrides, "api.env"),
-	); err != nil {
+	if err := f.initialize(ctx, repo.Path, "--flux", "--bundle", "oci://"+previous); err != nil {
 		return "", "", err
 	}
-	for _, release := range []string{"loco-control-plane", "loco-worker"} {
-		data, err := renderFixtureFile(
-			filepath.Join(overrides, release+".yaml"),
-			map[string]any{
-				"PrivateEgress": allowances,
-				"AppDomains":    []string{fixtureAppsDomain, fixtureOtherAppsDomain},
-			},
-		)
+	for _, release := range platformCharts {
+		values, err := f.releaseOverrides(release, allowances)
 		if err != nil {
 			return "", "", err
 		}
-		if err = operatorrepo.Merge(repo.Values(release), data); err != nil {
+		if err = operatorrepo.Merge(repo.Values(release), values); err != nil {
 			return "", "", err
 		}
 	}
-	resources, err := renderFixtureFile(filepath.Join(overrides, "secrets.yaml"), map[string]any{
-		"PushAuth": base64.StdEncoding.EncodeToString([]byte(fixtureBuilder + ":" + fixturePushPassword)),
-		"PullAuth": base64.StdEncoding.EncodeToString([]byte("nodes:loco-dev-nodes")),
-	})
+	resources, err := f.registrySecrets()
 	if err != nil {
 		return "", "", err
 	}
@@ -115,7 +77,7 @@ func (f *fixture) installFlux(
 	}
 	// The baseline release owns the token copies, and Helm deletes what the head chart leaves out
 	// unless the live object carries the keep policy.
-	keep, err := os.ReadFile(filepath.Join(overrides, "keep-token.yaml"))
+	keep, err := os.ReadFile(filepath.Join(f.overrides(), "keep-token.yaml"))
 	if err != nil {
 		return "", "", err
 	}
@@ -133,16 +95,12 @@ func (f *fixture) installFlux(
 	if err = f.prepareSchema(ctx, strings.TrimSpace(string(databaseURL))); err != nil {
 		return "", "", err
 	}
-	publish := f.publishRepo
-	if f.dockerHubMirror != "" {
-		publish = f.publishHead
-	}
-	upgraded, err := publish(ctx, repo, current, "./all")
+	upgraded, err := f.publishRepo(ctx, repo, current, "./all")
 	if err != nil {
 		return "", "", err
 	}
 	// Publish the unmodified head config first. Only the baseline chart needs an API image override.
-	override, err := renderFixtureFile(filepath.Join(overrides, "baseline-api.yaml"), map[string]any{
+	override, err := renderFixtureFile(filepath.Join(f.overrides(), "baseline-api.yaml"), map[string]any{
 		"Repository": f.apiImage.Context().Name(),
 		"Digest":     f.apiImage.DigestStr(),
 	})
@@ -176,38 +134,6 @@ func (f *fixture) installFlux(
 		}
 	}
 	return enrolled, upgraded, nil
-}
-
-// publishHead publishes the operator repository for the head bundle with its worker's BuildKit
-// pulling Docker Hub images through the Docker Hub mirror, and leaves the repository as it found
-// it. Only the head worker runs the source build.
-func (f *fixture) publishHead(
-	ctx context.Context,
-	repo operatorrepo.Repository,
-	reference, entry string,
-) (string, error) {
-	values := repo.Values("loco-worker")
-	baseline, err := os.ReadFile(values)
-	if err != nil {
-		return "", err
-	}
-	config := fmt.Sprintf(
-		"[registry.\"docker.io\"]\n  mirrors = [%q]\n[registry.%q]\n  http = true\n",
-		f.dockerHubMirror, f.dockerHubMirror,
-	)
-	head, err := json.Marshal(map[string]any{"builds": map[string]any{"buildkitdConfig": config}})
-	if err != nil {
-		return "", err
-	}
-	if err = operatorrepo.Merge(values, head); err != nil {
-		return "", err
-	}
-	published, err := f.publishRepo(ctx, repo, reference, entry)
-	if err != nil {
-		return "", err
-	}
-	restoreErr := os.WriteFile(values, baseline, 0o600) //nolint:gosec // repo.Values names a run directory file.
-	return published, restoreErr
 }
 
 func (f *fixture) publishRepo(
@@ -334,27 +260,4 @@ func upgradeToCurrent(ctx context.Context) error {
 	}
 	_, err = kubectl(ctx, "-n", controlNamespace, "rollout", "status", ingest, "--timeout=300s")
 	return err
-}
-
-func createFluxWorker(ctx context.Context, name string, head bool) error {
-	args := []string{
-		"cluster",
-		clusterCreateCommand,
-		"--name",
-		name,
-		"--region",
-		fixtureRegion,
-		"--secret-name",
-		"loco-worker-enrollment",
-	}
-	if head {
-		args = append(args, "--ttl", "72h", "-o", secretOutputFormat)
-	} else {
-		args = append(args, "--kube-context", "fixture")
-	}
-	_, err := locoadm(ctx, args...)
-	if err != nil {
-		return err
-	}
-	return nil
 }

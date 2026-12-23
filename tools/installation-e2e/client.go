@@ -16,6 +16,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -39,7 +41,6 @@ var (
 	errReapplyIdentityChanged = errors.New(
 		"repeat apply replaced installation credentials or worker identity",
 	)
-	errReleaseNotReported       = errors.New("installed release is not reported")
 	errStagingEnvironmentCreate = errors.New("create staging environment failed")
 	errUnrestrictedProbeFailed  = errors.New("unrestricted fixture cannot reach the Kubernetes API")
 	errWorkerIdentityIncomplete = errors.New("worker identity is incomplete")
@@ -49,13 +50,12 @@ var (
 const (
 	fixtureEmail    = "dev@loco.test"
 	fixturePassword = "loco-dev"
-	// Endpoints match the Flux fixture chart values.
+	// Endpoints match the fixture chart values.
 	fixtureIssuerHost      = "dex.installation-fixtures.svc.cluster.local"
 	fixtureIssuer          = "http://" + fixtureIssuerHost + ":5556/dex"
 	fixtureAPIURL          = "http://api.installation.test"
 	fixtureClient          = "loco"
 	clientTimeout          = 45 * time.Minute
-	agentReportTimeout     = time.Minute
 	fixtureWorkloadTimeout = 5 * time.Minute
 	httpsReadyTimeout      = 2 * time.Minute
 	fixtureResponseLimit   = 1 << 20
@@ -63,7 +63,8 @@ const (
 	fixtureKubernetesPort  = "443"
 )
 
-func clientAcceptance(ctx context.Context) (result error) {
+// auditedAcceptance runs flow and searches everything it printed, ran and stored for the installation's secrets.
+func auditedAcceptance(ctx context.Context, flow func(context.Context, *leakAudit) error) (result error) {
 	operatorPhase(phasePreflight)
 	audit := newLeakAudit()
 	stopAudit, err := audit.listen(auditSocket)
@@ -84,79 +85,122 @@ func clientAcceptance(ctx context.Context) (result error) {
 	}()
 	ctx, cancel := context.WithTimeout(ctx, clientTimeout)
 	defer cancel()
-	hostname := "build-" + uuid.NewString() + "." + fixtureAppsDomain
-	if err := clientFlow(ctx, audit, hostname); err != nil {
+	return flow(ctx, audit)
+}
+
+func clientFlow(ctx context.Context, audit *leakAudit) error {
+	operatorPhase(phaseInterrupt)
+	if err := interruptInstall(ctx); err != nil {
+		return err
+	}
+	operatorPhase(phaseControlPlane)
+	if err := installBaseline(ctx, audit); err != nil {
+		return err
+	}
+	operatorPhase(phasePostLoginAudit)
+	if err := audit.inspect(ctx, "login complete"); err != nil {
+		return err
+	}
+	if err := requireAdminsClaimed(ctx); err != nil {
+		return err
+	}
+	operatorPhase(phaseWorkers)
+	if err := waitVersions(ctx, baselineVersion); err != nil {
+		return err
+	}
+	if err := configureGatewayDNS(ctx, true); err != nil {
+		return err
+	}
+	if err := audit.inspect(ctx, "workers attached"); err != nil {
+		return err
+	}
+	operatorPhase(phaseUpgrade)
+	if err := upgradeKeepingState(ctx, func(ctx context.Context) error { return upgradePlatform(ctx) }); err != nil {
+		return err
+	}
+	if err := waitVersions(ctx, headVersion); err != nil {
+		return err
+	}
+	if err := signInAgain(ctx); err != nil {
+		return err
+	}
+	// The API caps a join token's lifetime; 72 hours is above the default and below the cap.
+	if _, err := locoadm(ctx, "cluster", clusterCreateCommand, "--name", "post-upgrade", "--region", fixtureRegion,
+		"--ttl", "72h", "-o", secretOutputFormat); err != nil {
+		return err
+	}
+	hostname, err := deployFixture(ctx)
+	if err != nil {
+		return err
+	}
+	// The build controller creates namespace policies before its first real Build Job.
+	operatorPhase(phaseNetworkPolicy)
+	if err = probeNetworkPolicy(ctx); err != nil {
+		return err
+	}
+	operatorPhase(phaseSecretChange)
+	if err = changeAPIEnvironment(ctx); err != nil {
+		return err
+	}
+	operatorPhase(phaseRollback)
+	if err = rollBack(ctx); err != nil {
 		return err
 	}
 	operatorPhase(phaseTLSMinimum)
-	if err := verifyTLSMinimum(ctx, hostname); err != nil {
+	if err = verifyTLSMinimum(ctx, hostname); err != nil {
 		return err
 	}
 	fmt.Println("Installation passed: sign-in, source build, HTTPS, preserved identity and recovery.")
 	return nil
 }
 
-func clientFlow(ctx context.Context, audit *leakAudit, hostname string) error {
-	operatorPhase(phaseControlPlane)
-	if err := reconcilePlatform(ctx, "./control-plane"); err != nil {
-		return err
-	}
-	if err := provisionIssuer(ctx); err != nil {
-		return err
-	}
-	if err := configureGatewayDNS(ctx, false); err != nil {
-		return err
-	}
-	operatorPhase(phasePreLoginAudit)
-	if checkErr := audit.inspect(ctx, "before login"); checkErr != nil {
-		return checkErr
-	}
-	operatorPhase(phaseLogin)
-	if checkErr := signIn(ctx, approveDeviceCode); checkErr != nil {
-		return checkErr
-	}
-	operatorPhase(phasePostLoginAudit)
-	if checkErr := audit.inspect(ctx, "login complete"); checkErr != nil {
-		return checkErr
-	}
-	if checkErr := requireAdminsClaimed(ctx); checkErr != nil {
-		return checkErr
-	}
-	operatorPhase(phaseWorkers)
-	if _, targetErr := locoadm(ctx, "cluster", "list"); targetErr != nil {
-		return fmt.Errorf("saved login target: %w", targetErr)
-	}
-	if checkErr := createFluxWorker(ctx, "staging", false); checkErr != nil {
-		return checkErr
-	}
-	if checkErr := switchRepository(ctx, "/installation/previous"); checkErr != nil {
-		return checkErr
-	}
-	if _, checkErr := kubectl(
-		ctx,
-		"-n",
-		workerNamespace,
-		"rollout",
-		"status",
-		"deployment/loco-worker-agent",
-		"--timeout=300s",
-	); checkErr != nil {
-		return checkErr
-	}
-	if dnsErr := configureGatewayDNS(ctx, true); dnsErr != nil {
-		return dnsErr
-	}
-	if checkErr := audit.inspect(ctx, "workers attached"); checkErr != nil {
-		return checkErr
-	}
+// upgradeKeepingState runs upgrade inside the recovery drill and requires the same credentials and identities after it.
+func upgradeKeepingState(ctx context.Context, upgrade func(context.Context) error) error {
 	before, err := identitySnapshot(ctx)
 	if err != nil {
 		return err
 	}
-	operatorPhase(phaseUpgrade)
-	if err = recoveryDrill(ctx); err != nil {
+	if err = recoveryDrill(ctx, upgrade); err != nil {
 		return err
 	}
+	return requireIdentity(ctx, before)
+}
+
+// rollBack returns the Loco charts to their baseline revisions, found by the version label on Helm's records. That must
+// restore the baseline version and keep credentials and identities.
+func rollBack(ctx context.Context) error {
+	before, err := identitySnapshot(ctx)
+	if err != nil {
+		return err
+	}
+	for _, release := range slices.Backward(platformCharts) {
+		revision, revisionErr := kubectl(ctx, "-n", controlNamespace, kubectlGet, "secrets",
+			"-l", "owner=helm,status=superseded,name="+release+",platform.loco.io/release="+baselineVersion,
+			"-o", "jsonpath={.items[-1:].metadata.labels.version}")
+		if revisionErr != nil {
+			return revisionErr
+		}
+		if _, err = command(
+			ctx,
+			"",
+			nil,
+			helmExecutable,
+			"rollback",
+			release,
+			string(revision),
+			"--namespace",
+			controlNamespace,
+		); err != nil {
+			return err
+		}
+	}
+	if err = waitVersions(ctx, baselineVersion); err != nil {
+		return err
+	}
+	return requireIdentity(ctx, before)
+}
+
+func requireIdentity(ctx context.Context, before string) error {
 	after, err := identitySnapshot(ctx)
 	if err != nil {
 		return err
@@ -164,32 +208,19 @@ func clientFlow(ctx context.Context, audit *leakAudit, hostname string) error {
 	if before != after {
 		return errReapplyIdentityChanged
 	}
-	operatorPhase(phaseFreshHome)
-	if err = os.Setenv("HOME", "/tmp/operator-second"); err != nil {
-		return err
-	}
-	if err = signIn(ctx, approveDeviceCode); err != nil {
-		return err
-	}
-	if err = requireAdminsClaimed(ctx); err != nil {
-		return err
-	}
-	if err = requireReleaseReported(ctx, "staging"); err != nil {
-		return err
-	}
-	if err = createFluxWorker(ctx, "post-upgrade", true); err != nil {
-		return err
-	}
-	operatorPhase(phaseWorkloads)
-	if checkErr := deployFixture(ctx, hostname); checkErr != nil {
-		return checkErr
-	}
-	// The build controller creates namespace policies before its first real Build Job.
-	operatorPhase(phaseNetworkPolicy)
-	if checkErr := probeNetworkPolicy(ctx); checkErr != nil {
-		return checkErr
-	}
 	return nil
+}
+
+// signInAgain signs in from an empty home directory.
+func signInAgain(ctx context.Context) error {
+	operatorPhase(phaseFreshHome)
+	if err := os.Setenv("HOME", "/tmp/operator-second"); err != nil {
+		return err
+	}
+	if err := signIn(ctx, approveDeviceCode); err != nil {
+		return err
+	}
+	return requireAdminsClaimed(ctx)
 }
 
 func requireAdminsClaimed(ctx context.Context) error {
@@ -205,55 +236,6 @@ func requireAdminsClaimed(ctx context.Context) error {
 		return errAdminsUnclaimed
 	}
 	return nil
-}
-
-// requireReleaseReported checks that the API and worker's agent report the release the cluster runs.
-func requireReleaseReported(ctx context.Context, worker string) error {
-	operatorPhase(phaseReleaseVersion)
-	release, err := kubectl(ctx, "-n", "flux-system", "get", "helmrelease", controlPlaneRelease,
-		"-o", `jsonpath={.metadata.labels.platform\.loco\.io/release}`)
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(ctx, agentReportTimeout)
-	defer cancel()
-	retry := time.NewTicker(time.Second)
-	defer retry.Stop()
-	for {
-		output, statusErr := locoadm(ctx, "status", "--host", fixtureAPIURL)
-		if statusErr != nil {
-			return fmt.Errorf("read versions from the API: %w", statusErr)
-		}
-		var status struct {
-			APIVersion string `json:"apiVersion"`
-			Clusters   []struct {
-				Cluster struct {
-					Name         string `json:"name"`
-					AgentVersion string `json:"agentVersion"`
-				} `json:"cluster"`
-				VersionSkew string `json:"versionSkew"`
-			} `json:"clusters"`
-		}
-		if err = json.Unmarshal(output, &status); err != nil {
-			return fmt.Errorf("read versions from the API: %w", err)
-		}
-		if status.APIVersion != string(release) {
-			return fmt.Errorf("%w: API reports %q, installed %q", errReleaseNotReported, status.APIVersion, release)
-		}
-		for _, cluster := range status.Clusters {
-			if cluster.Cluster.Name != worker {
-				continue
-			}
-			if cluster.Cluster.AgentVersion == string(release) && cluster.VersionSkew == "supported" {
-				return nil
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("%w: worker %s never reported %q", errReleaseNotReported, worker, release)
-		case <-retry.C:
-		}
-	}
 }
 
 // signIn keeps installation diagnostics and credential auditing at the CLI boundary.
@@ -284,8 +266,8 @@ func signIn(ctx context.Context, approve func(context.Context, string) error) (r
 		cmd.Stderr = &stderr
 		transcript := io.Discard
 		if audit, auditing := ctx.Value(auditKey{}).(*leakAudit); auditing {
-			cmd.Stderr = io.MultiWriter(&stderr, auditWriter{audit, "CLI output (stderr)"})
-			transcript = auditWriter{audit, "CLI output (stdout)"}
+			cmd.Stderr = io.MultiWriter(&stderr, auditWriter{audit, cliStderr})
+			transcript = auditWriter{audit, cliStdout}
 		}
 		approvalStarted := false
 		loginErr := devicelogin.Run(ctx, cmd, transcript, func(ctx context.Context, code string) error {
@@ -339,6 +321,16 @@ func fixtureIDToken(ctx context.Context, issuer string) (string, error) {
 	return token, nil
 }
 
+// retainedCredential reports whether the Secret, as namespace/name, holds a credential an upgrade must keep.
+func retainedCredential(key string) bool {
+	switch key {
+	case controlNamespace + "/loco-control-plane-openbao-init", controlNamespace + "/openbao-seal":
+		return true
+	default:
+		return strings.HasPrefix(key, controlNamespace+"/loco-clickhouse-")
+	}
+}
+
 func identitySnapshot(ctx context.Context) (string, error) {
 	data, err := kubectl(ctx, "get",
 		"secrets",
@@ -354,6 +346,7 @@ func identitySnapshot(ctx context.Context) (string, error) {
 			Metadata struct {
 				Name      string `json:"name"`
 				Namespace string `json:"namespace"`
+				UID       string `json:"uid"`
 			} `json:"metadata"`
 			Data map[string]string `json:"data"`
 		} `json:"items"`
@@ -367,9 +360,13 @@ func identitySnapshot(ctx context.Context) (string, error) {
 	// Resource versions and deployment rollout metadata may change; credential bytes may not.
 	values := make(map[string]map[string]string)
 	for _, item := range result.Items {
-		if item.Metadata.Namespace == controlNamespace &&
-			(item.Metadata.Name == "loco-control-plane-openbao-init" || item.Metadata.Name == "openbao-seal") {
-			values[item.Metadata.Namespace+"/"+item.Metadata.Name] = item.Data
+		key := item.Metadata.Namespace + "/" + item.Metadata.Name
+		if retainedCredential(key) {
+			values[key] = item.Data
+		}
+		// A collector pod started while its token copy is gone cannot run, so the copies must never be recreated.
+		if item.Metadata.Name == "loco-control-plane-system-ingest-token" {
+			values[key] = map[string]string{"uid": item.Metadata.UID, "token": item.Data["token"]}
 		}
 	}
 	agent, err := kubectl(ctx, "-n",
@@ -401,7 +398,14 @@ func identitySnapshot(ctx context.Context) (string, error) {
 	return hex.EncodeToString(digest[:]), nil
 }
 
-func deployFixture(ctx context.Context, hostname string) error {
+// deployFixture builds and deploys an application from source, and returns its hostname.
+func deployFixture(ctx context.Context) (string, error) {
+	operatorPhase(phaseWorkloads)
+	hostname := "build-" + uuid.NewString() + "." + fixtureAppsDomain
+	return hostname, deployApplication(ctx, hostname)
+}
+
+func deployApplication(ctx context.Context, hostname string) error {
 	app := "/fixture/build-app"
 	organization, checkErr := command(ctx, "", nil, "loco", "org", "create", "installation-e2e")
 	if checkErr != nil {
@@ -499,7 +503,7 @@ services:
 		"--host",
 		fixtureAPIURL,
 		"--worker",
-		"staging",
+		installationName,
 		"--environment",
 		environmentID,
 	); verifyErr != nil {

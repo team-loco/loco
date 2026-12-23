@@ -2,11 +2,11 @@
 title: "Cluster enrollment"
 ---
 
-Cluster enrollment binds a worker's agent identity to its API registration. Flux installs the worker software; `locoadm` registers the cluster and issues the single-use join token.
+Cluster enrollment binds a worker's agent identity to its API registration. `locoadm install` registers the cluster, delivers the single-use join token and installs the worker software. With Flux, `locoadm cluster create` does the first two.
 
 ## Register a worker
 
-Bootstrap the worker’s Flux against its repository directory first and wait for the bundle to create `loco-system`. Sign in as a system administrator, then deliver the one-time join-token Secret directly to the worker:
+[`locoadm install`](installation.md#install) registers a worker in the region its `global.region` names and delivers its token. For a worker that Flux installs, wait for the bundle to create `loco-system`, sign in as a system administrator, then deliver the one-time join-token Secret directly to the worker:
 
 ```sh
 locoadm login --api https://api.example.com --web https://app.example.com
@@ -17,17 +17,17 @@ The command creates the cluster's region from its country and state or province,
 
 The agent reports its chart's `global.region` when it registers, and the API refuses a registration from a chart that names another region.
 
-`--kube-context` creates or updates the Secret through the Kubernetes client and prints only a confirmation and the region. A missing namespace fails with instructions to bootstrap Flux first. `-o secret` prints a plaintext Kubernetes Secret manifest for operator-managed delivery and cannot be combined with `--kube-context`. `--namespace` defaults to `loco-system`; `--secret-name` defaults to `loco-agent-join-token`. Reference that Secret through the worker chart's `agent.joinToken.existingSecret`. The token is bootstrap material outside the operator repository. Core requires no SOPS executable or recipient flags.
+`--kube-context` creates or updates the Secret through the Kubernetes client and prints only a confirmation and the region. A missing namespace fails with instructions to run `locoadm install`, or to bootstrap Flux when Flux installs the worker. `-o secret` prints a plaintext Kubernetes Secret manifest for operator-managed delivery and cannot be combined with `--kube-context`. `--namespace` defaults to `loco-system`; `--secret-name` defaults to `loco-agent-join-token`. Reference that Secret through the worker chart's `agent.joinToken.existingSecret`. The token is bootstrap material outside the operator repository. Core requires no SOPS executable or recipient flags.
 
 Default output is the JSON API response, including the token. Keep both forms out of logs.
 
 Tokens default to one hour. A positive `--ttl` is capped by `LOCO_CLUSTER_JOIN_TOKEN_MAX_TTL`, which defaults to seven days. Operators configure the default through `LOCO_CLUSTER_JOIN_TOKEN_TTL`. The API stores a hash of each token and accepts it once.
 
-For fully unattended installs, an encrypted token committed to the worker configuration is an option. Use a longer `--ttl`, encrypt the manifest with operator tooling, add its resource entry and configure Flux decryption. Remove the spent file after enrollment.
+For fully unattended installs through Flux, an encrypted token committed to the worker configuration is an option. Use a longer `--ttl`, encrypt the manifest with operator tooling, add its resource entry and configure Flux decryption. Remove the spent file after enrollment.
 
 ## Reconcile and inspect
 
-Provision any decryption key your chosen Secret tooling requires. The bundle's worker entry point waits for infrastructure and cluster configuration. The agent reads the mounted token file and retries enrollment with backoff while the token is missing, empty or rejected. Its retained identity supports restarts without another join token. An agent whose key the API enrolled but whose cluster ID never reached its key Secret recovers the cluster ID by signing with that key, also without a join token.
+Provision any decryption key your chosen Secret tooling requires. The agent reads the mounted token file and retries enrollment with backoff while the token is missing, empty or rejected. Its retained identity supports restarts without another join token. An agent whose key the API enrolled but whose cluster ID never reached its key Secret recovers the cluster ID by signing with that key, also without a join token.
 
 When the API rejects the agent's stored cluster ID, because the cluster was removed or the API lost its registration, the agent enrolls with the mounted join token and saves the cluster ID that enrollment returns. Without a token, or with one the API rejects, it keeps retrying and logs a warning. Restore a removed cluster with `locoadm cluster restore CLUSTER_UUID`; it keeps its agent key and needs no token. Register a lost cluster again with `locoadm cluster create --kube-context`, which delivers a new token to the waiting agent.
 
@@ -66,4 +66,4 @@ locoadm region list
 
 The dashboard's **System** area shows the same clusters to users with a system role: switch it on in the user menu. **Overview** lists every cluster by region with its state, last heartbeat and agent version, problems first, and **Clusters** adds a row menu for system admins to issue a join token, pause, resume, remove and restore a cluster. **Add cluster** creates a cluster and shows its join token, masked until revealed, with the commands that give it to the worker chart. A cluster is *not reporting* when its agent has missed three heartbeats.
 
-Cluster pause, resume, remove and restore are also API operations. Removing an API registration does not provision or destroy Kubernetes infrastructure. Manage the cluster and its software through the operator's infrastructure and Flux workflows.
+Cluster pause, resume, remove and restore are also API operations. Removing an API registration does not provision or destroy Kubernetes infrastructure. Manage the cluster and its software through the operator's own infrastructure tools.

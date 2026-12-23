@@ -16,7 +16,7 @@ mise run dev
 
 `dev` checks Docker with `mise run doctor` before starting the platform. If `DOCKER_HOST` is unset, it uses the OrbStack socket when available. Team members can run `infisical login` once to supply `GH_OAUTH_CLIENT_ID` and `GH_OAUTH_CLIENT_SECRET` for Dex’s GitHub connector. `dev` checks access with `infisical sm secrets export` and injects the credentials with `infisical sm run`. These variables can also be exported directly. Without credentials, the stack starts with password login and prints a message about the missing GitHub button.
 
-`dev` runs `locoadm init --single-cluster` on the first start to generate an operator repository under the stack state directory’s `repo/`. It deep-merges `dev/flux/values/loco-control-plane.yaml` and `loco-worker.yaml` into the generated per-release values. Each publish merges current fixture overrides into those values and preserves fields outside the overrides. Generated Secrets persist across starts. Flux runs in kind and pulls the platform bundle and generated repository from the local registry. Postgres, Dex, the registry and source bucket use `dev/compose.local.yaml`. OpenBao and ClickHouse run in Kubernetes. Device login and worker enrollment run automatically. Sign in as `dev@loco.test` with password `loco-dev`.
+`dev` runs `locoadm init --flux --single-cluster` on the first start to generate an operator repository under the stack state directory’s `repo/`. It deep-merges `dev/flux/values/loco-control-plane.yaml` and `loco-worker.yaml` into the generated per-release values. Each publish merges current fixture overrides into those values and preserves fields outside the overrides. Generated Secrets persist across starts. Flux runs in kind and pulls the platform bundle and generated repository from the local registry. Postgres, Dex, the registry and source bucket use `dev/compose.local.yaml`. OpenBao and ClickHouse run in Kubernetes. Device login and worker enrollment run automatically. Sign in as `dev@loco.test` with password `loco-dev`.
 
 Each worktree receives an isolated stack slot, private kubeconfig and credential home. Run `mise run stack` for its URLs. Slot N adds 100×N to the base ports: API 8000, dashboard 5173, Dex 5556 and apps 8443. The dashboard runs at `http://loco-dev-N.localhost:<port>` and the API at `http://api.loco-dev-N.localhost:<port>`; slot 0 drops the `-N`. Open the dashboard at that address, not at `localhost`, or the browser drops the sign-in cookies. Platform state and the image cache live beneath the shared git directory's `loco-stacks/state/<slot>/`.
 
@@ -80,11 +80,12 @@ CI runs it on the packages a ready pull request changes, reporting failures with
 
 ## Installation end-to-end suite
 
-The installation suite uses Flux to install the newest stable published release and upgrade to the head bundle, checks retained identities and encryption keys, then exercises login, enrollment, source deployment, verification and recovery.
+`e2e:installation` installs the checkout with `locoadm install`, interrupts it and runs it again, upgrades it with `locoadm upgrade`, checks retained identities and encryption keys, then exercises login, source deployment, verification and recovery. `e2e:installation-flux` installs the newest published release through Flux, upgrades it to the checkout, checks that the platform is ready and kept its identities and credentials, runs the recovery checks, then signs in again, deploys from source and runs `locoadm verify`. CI runs both, each on its own cluster.
 
 ```sh
 mise run e2e:installation --no-teardown
 mise run e2e:installation --skip-build
+mise run e2e:installation-flux
 ```
 
-The installation fixture runs `locoadm init --single-cluster` and merges `tests/e2e/fixtures/installation/values/` overrides into the generated repository. The fixture registry holds that repository and digest-pinned charts, images and CRDs. The published baseline must have the bundle v2 entry points; otherwise the suite fails with the release version. The published baseline and the head bundle are pinned by digest. Both phases use the checkout’s API image and Goose migrations. The baseline overrides the API image in the published chart, then Flux upgrades to the checkout’s bundle. Each checkout owns its kind cluster; `--no-teardown` keeps it for inspection and `--skip-build` reuses its images. Default cleanup removes fixtures after success or failure.
+The [fixture README](https://github.com/team-loco/loco/blob/main/tests/e2e/fixtures/installation/README.md) describes what each suite checks. Each suite of a checkout owns its kind cluster; `--no-teardown` keeps it for inspection and `--skip-build` reuses its images. Default cleanup removes fixtures after success or failure.

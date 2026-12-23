@@ -14,6 +14,8 @@ metadata: {name: installation, namespace: installation-fixtures}
 data:
   previous: {{ .Previous | quote }}
   current: {{ .Current | quote }}
+  api-image: {{ .APIImage | quote }}
+  agent-image: {{ .AgentImage | quote }}
   kubeconfig: |
     apiVersion: v1
     kind: Config

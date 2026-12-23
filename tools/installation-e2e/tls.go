@@ -4,10 +4,11 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -22,57 +23,26 @@ var (
 	errTLSFixtureValues = errors.New("TLS fixture values are missing an expected key")
 )
 
-// Upgrade after recovery so the HTTP recovery fixture can finish before its API URL changes.
+// verifyTLSMinimum turns TLS on with locoadm upgrade and new values. It changes the API URL.
 func verifyTLSMinimum(ctx context.Context, hostname string) (result error) {
 	roots, err := fixtureRoots(ctx)
 	if err != nil {
 		return err
 	}
-	data, err := kubectl(ctx, "-n", "flux-system", "get", "configmap", "loco-control-plane-values", "-o", "json")
+	path := filepath.Join(installationDirectory(), controlPlaneRelease+".yaml")
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	var values struct {
-		Data map[string]string `json:"data"`
-	}
-	if err = json.Unmarshal(data, &values); err != nil {
-		return err
-	}
-	source, err := tlsControlPlaneValues(values.Data["values.yaml"])
+	values, err := tlsControlPlaneValues(string(data))
 	if err != nil {
 		return err
 	}
-	patch, err := json.Marshal(map[string]any{fluxData: map[string]string{"values.yaml": source}})
-	if err != nil {
+	//nolint:gosec // The path is fixed inside the operator pod.
+	if err = os.WriteFile(path, []byte(values), 0600); err != nil {
 		return err
 	}
-	if _, err = kubectl(
-		ctx,
-		"-n",
-		"flux-system",
-		"patch",
-		"configmap",
-		"loco-control-plane-values",
-		"--type=merge",
-		"--patch",
-		string(patch),
-	); err != nil {
-		return err
-	}
-	// Suspend the fixture config source while testing an explicit operator values change.
-	if _, err = command(ctx, "", nil, "flux", "suspend", "kustomization", "loco-cluster-config"); err != nil {
-		return err
-	}
-	if _, err = command(
-		ctx,
-		"",
-		nil,
-		"flux",
-		"reconcile",
-		"helmrelease",
-		"loco-control-plane",
-		"--timeout=10m",
-	); err != nil {
+	if err = upgradePlatform(ctx, installationDirectory()); err != nil {
 		return err
 	}
 	if err := configureGatewayDNS(ctx, false); err != nil {

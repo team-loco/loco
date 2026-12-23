@@ -55,7 +55,12 @@ func (f *fixture) configureClient(ctx context.Context, previous, current, image 
 			"port": int(mirror.Port()),
 		})
 	}
-	previous, current, err := f.installFlux(ctx, allowances, previous, current)
+	var err error
+	if f.flux {
+		previous, current, err = f.installFlux(ctx, allowances, previous, current)
+	} else {
+		err = f.prepareInstallation(ctx, allowances)
+	}
 	if err != nil {
 		return err
 	}
@@ -84,6 +89,8 @@ func (f *fixture) configureClient(ctx context.Context, previous, current, image 
 		return deleteErr
 	}
 	parameters := map[string]any{
+		"APIImage":       f.bundled(f.apiImage),
+		"AgentImage":     f.bundled(f.agentImage),
 		"Previous":       previous,
 		"Current":        current,
 		"Image":          image,

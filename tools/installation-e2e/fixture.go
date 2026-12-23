@@ -58,9 +58,13 @@ const (
 
 type fixture struct {
 	root, dir, name, kubeconfig, registryURL string
-	apiImage                                 registryname.Digest
-	skip                                     bool
-	version                                  string
+	apiImage, agentImage                     registryname.Digest
+	// commit is the checkout's commit, as its release.json names it.
+	commit string
+	skip   bool
+	// flux upgrades the newest published release through Flux and runs only the checks that path needs.
+	flux    bool
+	version string
 	// images names prebuilt images, with * standing for the image name.
 	images string
 	// dockerHubMirror is the address of a registry mirroring Docker Hub, which CI serves from its cache.
@@ -74,9 +78,17 @@ type fixture struct {
 
 // newFixture claims the run's lease, which releases the leftovers of runs whose owner is gone,
 // and records the run's kind cluster under it.
-func newFixture(ctx context.Context, root string, skip bool, images, dockerHubMirror string) (*fixture, error) {
+func newFixture(
+	ctx context.Context,
+	root string,
+	skip, flux bool,
+	images, dockerHubMirror string,
+) (*fixture, error) {
 	digest := sha256.Sum256([]byte(root))
 	name := "loco-installation-" + hex.EncodeToString(digest[:4])
+	if flux {
+		name += "-flux"
+	}
 	directory := filepath.Join(root, "tests", "e2e", "runs", name)
 	if checkErr := os.MkdirAll(directory, 0700); checkErr != nil {
 		return nil, checkErr
@@ -99,6 +111,7 @@ func newFixture(ctx context.Context, root string, skip bool, images, dockerHubMi
 		name:            name,
 		kubeconfig:      filepath.Join(directory, "kubeconfig"),
 		skip:            skip,
+		flux:            flux,
 		version:         "0.0.0-e2e.head",
 		images:          images,
 		dockerHubMirror: dockerHubMirror,
@@ -246,12 +259,18 @@ func (f *fixture) acceptance(ctx context.Context) error {
 		filepath.Join(f.dir, "locoadm"), "operator:/usr/local/bin/locoadm"); err != nil {
 		return err
 	}
+	if !f.flux {
+		if _, err := command(ctx, f.root, nil, "kubectl", "-n", fixtureNamespace, "cp",
+			f.operatorFiles(), "operator:"+operatorFiles); err != nil {
+			return err
+		}
+	}
 	fmt.Println("Running public operator and application workflow")
 	return f.runOperator(ctx)
 }
 
 func (f *fixture) runOperator(ctx context.Context) error {
-	out, phase, err := operatorWorkflow(ctx, f.root)
+	out, phase, err := operatorWorkflow(ctx, f.root, f.flux)
 	if err != nil {
 		inspection, cancel := context.WithTimeout(context.WithoutCancel(ctx), failureSnapshotTimeout)
 		defer cancel()

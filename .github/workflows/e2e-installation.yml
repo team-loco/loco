@@ -15,12 +15,20 @@ permissions:
 jobs:
 
   installation:
-    name: Installation E2E
+    name: Installation E2E${{ matrix.suffix }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
       contents: read
       packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - task: e2e:installation
+            suffix: ""
+          - task: e2e:installation-flux
+            suffix: " (Flux)"
     env:
       MISE_ENABLE_TOOLS: go,helm,kubectl,kind,yq,github:project-zot/zot,flux2,gh,github:pressly/goose
     steps:
@@ -33,8 +41,8 @@ jobs:
         if: inputs.images != ''
         with:
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Install the newest published bundle and upgrade with Flux
+      - name: Run the installation suite
         env:
           GH_TOKEN: ${{ github.token }}
           E2E_IMAGES: ${{ inputs.images }}
-        run: mise run e2e:installation
+        run: mise run ${{ matrix.task }}

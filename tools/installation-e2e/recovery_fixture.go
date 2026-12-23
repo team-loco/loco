@@ -27,7 +27,12 @@ const (
 	recoveryReadyTimeout = 2 * time.Minute
 )
 
-func restoreRecovery(ctx context.Context, material exportedMaterial, shares []string) error {
+func restoreRecovery(
+	ctx context.Context,
+	upgrade func(context.Context) error,
+	material exportedMaterial,
+	shares []string,
+) error {
 	var source, restored baoClient
 	var sourceForward, forward *portforward.Forward
 	var restoredInitialized bool
@@ -115,10 +120,10 @@ func restoreRecovery(ctx context.Context, material exportedMaterial, shares []st
 		if err != nil {
 			return err
 		}
-		upgrade := func(ctx context.Context) error {
-			return upgradeSource(ctx, direct, &source, &sourceForward)
+		upgradeAndForward := func(ctx context.Context) error {
+			return upgradeSource(ctx, upgrade, direct, &source, &sourceForward)
 		}
-		if err = recoveryProof(ctx, source, &source, upgrade, paths[0], paths[1]); err != nil {
+		if err = recoveryProof(ctx, source, &source, upgradeAndForward, paths[0], paths[1]); err != nil {
 			return err
 		}
 
@@ -203,9 +208,15 @@ func restoreRecovery(ctx context.Context, material exportedMaterial, shares []st
 	return nil
 }
 
-// upgradeSource upgrades and forwards to OpenBao again, since the upgrade can replace the forwarded pod.
-func upgradeSource(ctx context.Context, direct baoClient, source *baoClient, forward **portforward.Forward) error {
-	if err := upgradeToCurrent(ctx); err != nil {
+// upgradeSource runs upgrade, which can replace the forwarded pod, and forwards to OpenBao again.
+func upgradeSource(
+	ctx context.Context,
+	upgrade func(context.Context) error,
+	direct baoClient,
+	source *baoClient,
+	forward **portforward.Forward,
+) error {
+	if err := upgrade(ctx); err != nil {
 		return err
 	}
 	if _, err := kubectl(ctx, "-n", controlNamespace, "rollout", "status", "statefulset/"+sourceBao,

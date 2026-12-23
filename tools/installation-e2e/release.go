@@ -35,6 +35,7 @@ func (f *fixture) release(ctx context.Context) (string, error) {
 	}
 	var manifest struct {
 		Version string            `json:"version"`
+		Commit  string            `json:"coreCommit"`
 		Images  map[string]string `json:"images"`
 	}
 	if err = json.Unmarshal(output, &manifest); err != nil {
@@ -47,7 +48,11 @@ func (f *fixture) release(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("fixture release API digest: %w", err)
 	}
-	f.version = manifest.Version
+	f.agentImage, err = registryname.NewDigest(manifest.Images["agent"])
+	if err != nil {
+		return "", fmt.Errorf("fixture release agent digest: %w", err)
+	}
+	f.version, f.commit = manifest.Version, manifest.Commit
 	tag, err := registryname.NewTag(
 		strings.TrimPrefix(f.registryURL, "http://") + "/platform/loco/platform:" + f.version,
 	)
@@ -59,6 +64,11 @@ func (f *fixture) release(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return registryHost + "/platform/loco/platform@" + descriptor.Digest.String(), nil
+}
+
+// bundled is the image reference the checkout's bundle gives a chart.
+func (f *fixture) bundled(image registryname.Digest) string {
+	return image.Context().Name() + ":sha-" + f.commit + "@" + image.DigestStr()
 }
 
 func (f *fixture) releaseManifest(ctx context.Context) ([]byte, error) {

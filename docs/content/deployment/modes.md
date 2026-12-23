@@ -31,7 +31,7 @@ A dedicated installation gives one customer a Loco-operated platform. Use the in
 
 Your team operates the control plane, Kubernetes clusters, networking, certificates, registry, database, and observability. Your team also owns upgrades, backups, capacity, and incident response.
 
-Start with the [self-hosting guide](../operations/self-hosting.md). [Installation](../reference/installation.md) scaffolds the platform repository with `locoadm init` and installs it through Flux.
+Start with the [self-hosting guide](../operations/self-hosting.md). [Installation](../reference/installation.md) covers `locoadm init`, `install` and `upgrade`, and installing through Flux.
 
 ## Environments within a mode
 

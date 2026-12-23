@@ -37,7 +37,9 @@ type exportedMaterial struct {
 	GenerateRootToken string `json:"generateRootToken"`
 }
 
-func recoveryDrill(ctx context.Context) (err error) {
+// recoveryDrill exports recovery material, proves that a ciphertext and the ingest signing key outlive upgrade, and
+// restores OpenBao from the export.
+func recoveryDrill(ctx context.Context, upgrade func(context.Context) error) (err error) {
 	directory, err := os.MkdirTemp("", "loco-recovery-")
 	if err != nil {
 		return err
@@ -98,7 +100,7 @@ func recoveryDrill(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
-	return restoreRecovery(ctx, material, shares)
+	return restoreRecovery(ctx, upgrade, material, shares)
 }
 
 func decryptRecovery(directory string, identities []*age.X25519Identity) (exportedMaterial, []string, error) {

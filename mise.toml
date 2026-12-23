@@ -324,8 +324,12 @@ depends = ["helm:deps"]
 run = "python tools/platform-release/verify.py"
 
 [tasks."e2e:installation"]
-description = "Install and upgrade through Flux, preserve platform state, then sign in, issue an encrypted join token and verify source deployment; accepts --no-teardown and --skip-build"
+description = "Install and upgrade this checkout with locoadm, check that platform state survives, then verify source deployment and recovery; accepts --no-teardown and --skip-build"
 run = "go run ./tools/installation-e2e"
+
+[tasks."e2e:installation-flux"]
+description = "Upgrade the newest published release to this checkout through Flux, check that platform state survives, then verify source deployment and recovery; accepts --no-teardown and --skip-build"
+run = "go run ./tools/installation-e2e --flux"
 
 [tasks."stack:install"]
 description = "Install this checkout's control plane and local worker through locoadm"
