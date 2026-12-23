@@ -470,7 +470,7 @@ func TestRunSettingsSaveAloneWithoutRegionsOrJob(t *testing.T) {
 }
 
 // holdRunSave saves run settings in a transaction that holds the environment's lock, as a save
-// does, and returns its commit.
+// does. The function it returns waits until another transaction waits for that lock, then commits.
 func holdRunSave(t *testing.T, f *deployFixture, run *resourcev1.RunSettings) func() {
 	t.Helper()
 	tx, err := f.pool.Begin(t.Context())
@@ -484,7 +484,15 @@ func holdRunSave(t *testing.T, f *deployFixture, run *resourcev1.RunSettings) fu
 	if err = recordRunSettings(t.Context(), qtx, f.resourceID, f.envID, run); err != nil {
 		t.Fatal(err)
 	}
+	holder := tx.Conn().PgConn().PID()
 	return func() {
+		for blocked := false; !blocked; time.Sleep(10 * time.Millisecond) {
+			if blockedErr := f.pool.QueryRow(t.Context(),
+				"SELECT EXISTS (SELECT FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid)))", holder,
+			).Scan(&blocked); blockedErr != nil {
+				t.Fatal(blockedErr)
+			}
+		}
 		if commitErr := tx.Commit(context.Background()); commitErr != nil {
 			t.Error(commitErr)
 		}
@@ -508,7 +516,6 @@ func TestDeployWithoutASpecRacingASaveIsRefused(t *testing.T) {
 		})
 		done <- err
 	}()
-	time.Sleep(200 * time.Millisecond)
 	commit()
 	if err := <-done; !errors.Is(err, errRunRevisionMoved) {
 		t.Fatalf("deploy that read the settings before a save committed: %v, want %v", err, errRunRevisionMoved)
@@ -528,7 +535,6 @@ func TestPushDeployRacingASaveRunsTheSavedVariables(t *testing.T) {
 	commit := holdRunSave(t, f.deployFixture, saved)
 	done := make(chan error, 1)
 	go func() { done <- f.run(t, jobs[0]) }()
-	time.Sleep(200 * time.Millisecond)
 	commit()
 	if err := <-done; err != nil {
 		t.Fatalf("push: %v", err)
