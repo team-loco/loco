@@ -129,7 +129,8 @@ func (f *fixture) initialize(ctx context.Context, output string, extra ...string
 	_, err := command(ctx, f.root, nil, "go", append([]string{
 		"-C", "cmd", "run", "./locoadm", "init", "--single-cluster", "--name", installationName, outputFlag, output,
 		"--api", fixtureAPIURL, "--web", "http://" + fixtureWebHost, "--domain", fixtureAppsDomain,
-		"--region", fixtureRegion, "--admin", fixtureEmail, "--api-env-file", filepath.Join(f.overrides(), "api.env"),
+		"--ingest", fixtureIngestHost, "--region", fixtureRegion, "--admin", fixtureEmail,
+		"--api-env-file", filepath.Join(f.overrides(), "api.env"),
 	}, extra...)...)
 	return err
 }

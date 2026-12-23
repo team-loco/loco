@@ -15,7 +15,5 @@ global:
     apps: {{ .AppDomains | json }}
   exporter:
     endpoint: http://ingest.installation.test
-env:
-  LOCO_REGISTRY_HOST: registry.installation.localhost:5000
 certManager:
   issuer: {create: false, name: installation-ca, kind: ClusterIssuer}

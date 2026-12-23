@@ -19,5 +19,3 @@ openbao:
       region: us-east-1
       bucket: backups
       existingSecret: {name: fixture-inputs}
-obsProxy:
-  ingest: {hostname: ingest.installation.test}
