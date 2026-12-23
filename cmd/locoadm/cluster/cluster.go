@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/team-loco/loco/cmd/internal/enroll"
 	"github.com/team-loco/loco/cmd/internal/gitops"
 	"google.golang.org/protobuf/types/known/durationpb"
 
@@ -20,6 +21,7 @@ import (
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
 	"github.com/team-loco/loco/gen/go/loco/cluster/v1/clusterv1connect"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
+	"github.com/team-loco/loco/internal/platformrelease"
 	"github.com/team-loco/loco/internal/rpc"
 )
 
@@ -152,9 +154,10 @@ func (op operation) command() *cobra.Command {
 		command.Flags().Duration("ttl", 0, "Join-token lifetime; omission uses the API default")
 		command.Flags().StringVarP(&output, "output", "o", "json", "Output format: json or secret")
 		command.MarkFlagsMutuallyExclusive("kube-context", "output")
-		command.Flags().StringVar(&namespace, "namespace", "loco-system", "Namespace of the worker join-token Secret")
 		command.Flags().
-			StringVar(&secretName, "secret-name", "loco-agent-join-token", "Name of the worker join-token Secret")
+			StringVar(&namespace, "namespace", platformrelease.Namespace, "Namespace of the worker join-token Secret")
+		command.Flags().
+			StringVar(&secretName, "secret-name", enroll.TokenSecret, "Name of the worker join-token Secret")
 	}
 	command.RunE = func(cmd *cobra.Command, args []string) error {
 		if tokenCommand {
@@ -170,13 +173,13 @@ func (op operation) command() *cobra.Command {
 				return fmt.Errorf("invalid cluster ID: %w", err)
 			}
 		}
-		var worker *workerEnrollment
+		var worker *enroll.Worker
 		if tokenCommand && cmd.Flags().Changed("kube-context") {
 			if kubeContext == "" {
 				return errors.New("kube-context must not be empty")
 			}
 			var err error
-			worker, err = enrollmentClient(cmd.Context(), kubeContext, namespace, secretName)
+			worker, err = workerFor(cmd.Context(), kubeContext, namespace, secretName)
 			if err != nil {
 				return err
 			}
@@ -209,7 +212,7 @@ func (op operation) command() *cobra.Command {
 				return errors.New("cluster is enrolled; no join token was issued")
 			}
 			if worker != nil {
-				if err = worker.apply(cmd.Context(), clusterID, token); err != nil {
+				if err = worker.Deliver(cmd.Context(), clusterID, token); err != nil {
 					return err
 				}
 				_, err = fmt.Fprintf(
@@ -223,7 +226,11 @@ func (op operation) command() *cobra.Command {
 				)
 				return err
 			}
-			data, encodeErr := gitops.Secret(namespace, secretName, map[string]string{"join-token": token.GetToken()})
+			data, encodeErr := gitops.Secret(
+				namespace,
+				secretName,
+				map[string]string{enroll.TokenKey: token.GetToken()},
+			)
 			if encodeErr != nil {
 				return encodeErr
 			}

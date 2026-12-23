@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/team-loco/loco/cmd/internal/install"
+	"github.com/team-loco/loco/cmd/internal/login"
 )
 
 func Command() *cobra.Command {
@@ -35,6 +36,7 @@ func Command() *cobra.Command {
 	command.Flags().StringVar(&kubeContext, "kube-context", "", "Kubernetes context of the cluster to install on")
 	command.Flags().StringVar(&name, "name", "", "Worker cluster name; defaults to the directory's name")
 	command.Flags().StringVar(&releaseFile, "release", "", "Local release.json to install")
+	login.AddFlags(command)
 	if err := command.MarkFlagRequired("kube-context"); err != nil {
 		panic(err)
 	}
@@ -64,6 +66,9 @@ func run(
 			return err
 		}
 	}
+	if err = checkWorker(cmd, cluster, directory, name); err != nil {
+		return err
+	}
 	if err = cluster.ApplyObjects(ctx, directory); err != nil {
 		return err
 	}
@@ -86,8 +91,8 @@ func run(
 			return err
 		}
 	}
-	_, err = fmt.Fprintf(cmd.OutOrStdout(), "Loco %s is installed\n", release.Version)
-	return err
+	fmt.Fprintf(cmd.OutOrStdout(), "Loco %s is installed\n", release.Version)
+	return showRecords(cmd, cluster, directory, recordsTimeout)
 }
 
 func prepareWorker(cmd *cobra.Command, cluster *install.Cluster, directory install.Directory, name string) error {

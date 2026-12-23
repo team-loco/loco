@@ -18,6 +18,13 @@ import (
 // Session serves register's handlers at LOCO_HOST, stores a login in a fresh HOME and returns its token.
 func Session(t *testing.T, register func(*connect.Server)) string {
 	t.Helper()
+	_, token := Endpoint(t, register)
+	return token
+}
+
+// Endpoint is Session that also returns the API's URL.
+func Endpoint(t *testing.T, register func(*connect.Server)) (url, token string) {
+	t.Helper()
 	server := connect.NewServer()
 	register(server)
 	mux := http.NewServeMux()
@@ -33,9 +40,9 @@ func Session(t *testing.T, register func(*connect.Server)) string {
 		t.Fatal(err)
 	}
 	credential := rand.Text()
-	token := keychain.UserToken{Host: endpoint.URL, Token: credential, ExpiresAt: time.Now().Add(time.Hour)}
-	if err := store.Set(token); err != nil {
+	login := keychain.UserToken{Host: endpoint.URL, Token: credential, ExpiresAt: time.Now().Add(time.Hour)}
+	if err := store.Set(login); err != nil {
 		t.Fatal(err)
 	}
-	return credential
+	return endpoint.URL, credential
 }
