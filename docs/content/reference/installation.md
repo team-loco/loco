@@ -199,13 +199,15 @@ It checks the cluster before it changes anything, and stops with the reason when
 
 If the command is interrupted, run it again and it finishes the installation. If it was killed while it installed a chart, the rerun refuses to continue until 15 minutes after that chart's installation started, then takes over.
 
-When the control plane is installed, the command prints the DNS records of its hostnames. Create them, unless [DNS records](#dns-records) publishes them for you. Wait until the API answers over HTTPS, which `curl -f https://api.example.com/readyz` checks, then install a worker:
+When the control plane is installed, the command waits up to two minutes for the load balancer's address and prints the DNS records of the control plane's hostnames. If the address is not known by then, run the command again later to print them. With [`dns.enabled`](#dns-records) it prints nothing; Loco publishes the records.
+
+Create the records and wait until the API answers over HTTPS, which `curl -f https://api.example.com/readyz` checks, then install a worker:
 
 ```sh
 locoadm install ./loco/worker --kube-context worker --name worker-1
 ```
 
-`install` signs you in when no session exists, registers the cluster under `--name`, which defaults to the directory's name, delivers its join token and installs the worker chart. [Cluster enrollment](cluster-attachment.md) describes registration and tokens.
+`install` signs you in when no session exists, registers the cluster under `--name`, which defaults to the directory's name, delivers its join token and installs the worker chart. It then prints the DNS records of the app domains; create them unless the control plane has `dns.enabled`. [Cluster enrollment](cluster-attachment.md) describes registration and tokens.
 
 With a single cluster, `locoadm install ./loco/local --kube-context CONTEXT` installs the control plane, prints the DNS records to create, waits until the API answers and continues with the worker. You can quit while it waits and run the same command again later.
 
@@ -326,8 +328,8 @@ Each release's `release.json` pins its charts, CRDs and images by digest. Every 
 | `cert-manager` | `cert-manager` | `cert-manager-chart` | `crds.enabled` |
 | `envoy-gateway` | `loco-system` | `gateway-chart` | the four settings in the commands below |
 | `cloudnative-pg`, with `postgres.enabled` | `cnpg-system` | `cloudnative-pg-chart` | none |
-| `loco-control-plane` | `loco-system` | `loco-control-plane` | `api.image`, `ui.image`, `obsProxy.image` |
-| `loco-worker` | `loco-system` | `loco-worker` | `agent.image`, `controller.image`, `builds.builderImage`, `gateway-helm.enabled: false` |
+| `loco-control-plane` | `loco-system` | `loco-control-plane` | `api.image`, `api.releaseVersion`, `ui.image`, `obsProxy.image` |
+| `loco-worker` | `loco-system` | `loco-worker` | `agent.image`, `agent.releaseVersion`, `controller.image`, `builds.builderImage`, `gateway-helm.enabled: false` |
 
 With Helm 4 and `jq`, prepare the control-plane cluster from the directory that holds `loco/`. `context` is the cluster's kubeconfig context and `directory` holds its settings:
 
@@ -362,12 +364,12 @@ helm --kube-context "$context" upgrade --install cloudnative-pg "$(chart cloudna
   --namespace cnpg-system --create-namespace --wait
 ```
 
-Then install the control plane with its pinned images:
+Then install the control plane with its pinned images and the version it reports:
 
 ```sh
-jq '.coreCommit as $commit | .images
+jq '.version as $version | .coreCommit as $commit | .images
   | map_values(split("@") | {repository: .[0], tag: "sha-\($commit)@\(.[1])"})
-  | {api: {image: .api}, ui: {image: .ui}, obsProxy: {image: .["obs-proxy"]}}' \
+  | {api: {image: .api, releaseVersion: $version}, ui: {image: .ui}, obsProxy: {image: .["obs-proxy"]}}' \
   release.json > control-plane-images.json
 helm --kube-context "$context" upgrade --install loco-control-plane "$(chart loco-control-plane)" \
   --namespace loco-system --values "$directory/loco-control-plane.yaml" \
@@ -378,9 +380,9 @@ Prepare a worker cluster with the first block, with `context=worker` and `direct
 
 ```sh
 locoadm cluster create --name worker-1 --country us --subdivision ca --kube-context "$context"
-jq '.coreCommit as $commit | .images
+jq '.version as $version | .coreCommit as $commit | .images
   | map_values(split("@") | {repository: .[0], tag: "sha-\($commit)@\(.[1])"})
-  | {agent: {image: .agent}, controller: {image: .controller},
+  | {agent: {image: .agent, releaseVersion: $version}, controller: {image: .controller},
      builds: {builderImage: .builder}, "gateway-helm": {enabled: false}}' \
   release.json > worker-images.json
 helm --kube-context "$context" upgrade --install loco-worker "$(chart loco-worker)" \
