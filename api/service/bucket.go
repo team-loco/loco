@@ -198,11 +198,12 @@ func authorizeBucketKeys(
 }
 
 // withCurrentBucketKeys returns resolved with every bucket key pair in it replaced by the pair its
-// bucket has in the environment. Moving to another pair needs the access a deploy that reads it needs.
+// bucket has in the environment. Each pair that changes needs the access a deploy that reads it needs.
 func withCurrentBucketKeys(
 	ctx context.Context, q genDb.Querier, environmentID uuid.UUID, resolved varref.Resolved,
 ) (varref.Resolved, error) {
 	var replacements []string
+	moved := map[string]string{}
 	for _, name := range varref.SecretNames(resolved.Secret) {
 		bucketID, accessKeyID, ok := parseBucketSecretName(name)
 		if !ok {
@@ -217,10 +218,14 @@ func withCurrentBucketKeys(
 		}
 		if bucket.AccessKeyID != accessKeyID {
 			replacements = append(replacements, accessKeyID, bucket.AccessKeyID)
+			moved[name] = secretRef(bucketSecretName(bucketID, bucket.AccessKeyID))
 		}
 	}
 	if len(replacements) == 0 {
 		return resolved, nil
+	}
+	if err := authorizeBucketKeys(ctx, q, environmentID, moved); err != nil {
+		return varref.Resolved{}, err
 	}
 	// A pair's secret name ends in its access key ID, so replacing the ID moves both halves.
 	replacer := strings.NewReplacer(replacements...)
@@ -233,9 +238,6 @@ func withCurrentBucketKeys(
 	}
 	for key, value := range resolved.Secret {
 		current.Secret[key] = replacer.Replace(value)
-	}
-	if err := authorizeBucketKeys(ctx, q, environmentID, current.Secret); err != nil {
-		return varref.Resolved{}, err
 	}
 	return current, nil
 }
