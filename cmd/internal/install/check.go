@@ -36,6 +36,10 @@ var helmReleaseResource = schema.GroupVersionResource{
 	Group: "helm.toolkit.fluxcd.io", Version: "v2", Resource: "helmreleases",
 }
 
+var apiServiceResource = schema.GroupVersionResource{
+	Group: "apiregistration.k8s.io", Version: "v1", Resource: "apiservices",
+}
+
 // CheckVersion fails when the cluster runs another Loco version, which only an upgrade may change. A version
 // whose Loco charts never finished installing is not running, and a newer one may take over.
 func (c *Cluster) CheckVersion(release Release) error {
@@ -262,8 +266,45 @@ func (c *Cluster) checkStep(ctx context.Context, step Step, directory Directory,
 	if step.prerequisite() && !found {
 		strategy = action.DryRunServer
 	}
-	_, err = c.render(ctx, step, directory.Values[step.Release], release, strategy)
-	return err
+	manifest, err := c.render(ctx, step, directory.Values[step.Release], release, strategy)
+	if err != nil {
+		return err
+	}
+	return c.checkAPIServices(ctx, step, manifest)
+}
+
+// checkAPIServices fails when the cluster serves an API that a chart's manifest also registers, such as
+// metrics.k8s.io, through an APIService the chart does not own.
+func (c *Cluster) checkAPIServices(ctx context.Context, step Step, manifest string) error {
+	objects, err := decodeObjects([]byte(manifest))
+	if err != nil {
+		return fmt.Errorf("read the objects of %s: %w", step.Release, err)
+	}
+	for _, object := range objects {
+		if object.GetKind() != "APIService" {
+			continue
+		}
+		current, getErr := c.dynamic.Resource(apiServiceResource).Get(ctx, object.GetName(), metav1.GetOptions{})
+		if apierrors.IsNotFound(getErr) {
+			continue
+		}
+		if getErr != nil {
+			return fmt.Errorf("read APIService %s: %w", object.GetName(), getErr)
+		}
+		owner := current.GetAnnotations()
+		if owner["meta.helm.sh/release-name"] == step.Release &&
+			owner["meta.helm.sh/release-namespace"] == step.Namespace {
+			continue
+		}
+		return fmt.Errorf(
+			"the cluster already has APIService %s, which %s did not install; set metrics-server.enabled: false in "+
+				"%s.yaml to use it, or delete it if nothing serves it",
+			object.GetName(),
+			step.Release,
+			step.Release,
+		)
+	}
+	return nil
 }
 
 // checkSolverSecrets fails when a cert-manager in another namespace would look there for a Secret that a solver

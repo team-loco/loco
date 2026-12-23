@@ -28,6 +28,8 @@ const (
 	diagnoseTimeout = 15 * time.Second
 	// maxRevisions is how many revisions of a release Helm keeps.
 	maxRevisions = 10
+
+	metricsServer = "metrics-server"
 )
 
 // Apply installs or upgrades one chart with the operator's values and waits for it. It skips a chart already
@@ -245,7 +247,7 @@ func sameJSON(a, b map[string]any) (bool, error) {
 	return bytes.Equal(first, second), err
 }
 
-// unready names the containers in the chart's namespace that are not running, and why.
+// unready names the containers in the chart's namespace that are not running or not ready, and why.
 func (c *Cluster) unready(ctx context.Context, step Step) error {
 	ctx, cancel := context.WithTimeout(ctx, diagnoseTimeout)
 	defer cancel()
@@ -254,6 +256,7 @@ func (c *Cluster) unready(ctx context.Context, step Step) error {
 		return fmt.Errorf("list the Pods in %s: %w", step.Namespace, err)
 	}
 	var problems []error
+	metricsUnready := false
 	for _, pod := range pods.Items {
 		for _, condition := range pod.Status.Conditions {
 			if condition.Type == corev1.PodScheduled && condition.Status == corev1.ConditionFalse {
@@ -269,7 +272,19 @@ func (c *Cluster) unready(ctx context.Context, step Step) error {
 					strings.TrimSuffix(waiting.Reason+": "+waiting.Message, ": "),
 				))
 			}
+			if status.State.Running != nil && !status.Ready {
+				problems = append(problems, fmt.Errorf("pod %s container %s is not ready", pod.Name, status.Name))
+				metricsUnready = metricsUnready || status.Name == metricsServer
+			}
 		}
+	}
+	if metricsUnready {
+		problems = append(problems, errors.New(
+			"metrics-server is ready once it reads metrics from a kubelet; the likely cause is kubelet serving "+
+				"certificates the cluster CA did not sign. Sign them with that CA, or skip their verification with "+
+				"metrics-server.args: [--kubelet-insecure-tls] in loco-worker.yaml. If the cluster already serves "+
+				"metrics.k8s.io, set metrics-server.enabled: false",
+		))
 	}
 	return errors.Join(problems...)
 }
