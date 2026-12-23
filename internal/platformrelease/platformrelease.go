@@ -84,7 +84,7 @@ func ValidateImages(images map[string]string) error {
 
 // Values returns the values a release sets on the chart, which override an operator's. The images have
 // passed ValidateImages.
-func (c Chart) Values(commit string, images map[string]string) map[string]any {
+func (c Chart) Values(version, commit string, images map[string]string) map[string]any {
 	image := func(name string) map[string]any {
 		repository, digest, _ := strings.Cut(images[name], "@")
 		return map[string]any{"repository": repository, "tag": "sha-" + commit + "@" + digest}
@@ -107,13 +107,13 @@ func (c Chart) Values(commit string, images map[string]string) map[string]any {
 		}
 	case ControlPlane:
 		return map[string]any{
-			"api":      map[string]any{fieldImage: image(imageAPI)},
+			"api":      map[string]any{fieldImage: image(imageAPI), "releaseVersion": version},
 			"ui":       map[string]any{fieldImage: image(imageUI)},
 			"obsProxy": map[string]any{fieldImage: image(imageObsProxy)},
 		}
 	case Worker:
 		return map[string]any{
-			"agent":        map[string]any{fieldImage: image(imageAgent)},
+			"agent":        map[string]any{fieldImage: image(imageAgent), "releaseVersion": version},
 			"controller":   map[string]any{fieldImage: image(imageController)},
 			"builds":       map[string]any{"builderImage": image(imageBuilder)},
 			"gateway-helm": map[string]any{fieldEnabled: false},

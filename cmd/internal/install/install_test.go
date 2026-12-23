@@ -105,7 +105,7 @@ func TestInstallFinishesOnceAndRecordsOnlyOperatorValues(t *testing.T) {
 	directory := controlPlane()
 	directory.Values[ControlPlane]["postgres"] = map[string]any{"enabled": true}
 	directory.Values[ControlPlane]["api"] = map[string]any{
-		"image": map[string]any{"tag": "stale"}, replicaCount: 3,
+		"image": map[string]any{"tag": "stale"}, "releaseVersion": "stale", replicaCount: 3,
 	}
 	solver := secret(t, platformrelease.CertManager, "dns-token", "token")
 	directory.Objects = []*unstructured.Unstructured{
@@ -127,7 +127,7 @@ func TestInstallFinishesOnceAndRecordsOnlyOperatorValues(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, served)
 	require.Contains(t, rendered(t, cluster), "sha-"+release.Commit)
-	require.Contains(t, rendered(t, cluster), "replicas=3")
+	require.Contains(t, rendered(t, cluster), "replicas=3 version="+firstVersion)
 
 	version, values, found, err := cluster.Installed(ControlPlane)
 	require.NoError(t, err)
@@ -770,7 +770,8 @@ func publish(t *testing.T, version string, templates map[string]string) Release 
 apiVersion: v1
 kind: ConfigMap
 metadata: {name: loco-control-plane}
-data: {values: "{{ .Values.api.image.tag }} replicas={{ .Values.api.replicaCount }}"}
+data:
+  values: "{{ .Values.api.image.tag }} replicas={{ .Values.api.replicaCount }} version={{ .Values.api.releaseVersion }}"
 `
 			for file, content := range templates {
 				files["templates/"+file] = content

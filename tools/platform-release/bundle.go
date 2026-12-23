@@ -239,7 +239,7 @@ func buildBundle(manifest releaseManifest, ns object) (releaseFiles, error) {
 				"chartRef":           object{fieldKind: kindOCIRepository, fieldName: name + "-chart"},
 				"dependsOn":          depends,
 				"valuesFrom":         valuesFrom,
-				"values":             chart.Values(manifest.CoreCommit, manifest.Images),
+				"values":             chart.Values(manifest.Version, manifest.CoreCommit, manifest.Images),
 				"install": object{
 					"createNamespace": false,
 					crdsName:          "Skip",
