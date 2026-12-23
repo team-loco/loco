@@ -16,6 +16,7 @@ import (
 	chart "helm.sh/helm/v4/pkg/chart/v2"
 	helmcommon "helm.sh/helm/v4/pkg/release/common"
 	helmrelease "helm.sh/helm/v4/pkg/release/v1"
+	"helm.sh/helm/v4/pkg/storage/driver"
 	appsv1 "k8s.io/api/apps/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -26,6 +27,11 @@ import (
 	"github.com/team-loco/loco/internal/platformrelease"
 )
 
+const (
+	gatewayVersion = "gateway.networking.k8s.io/bundle-version"
+	gatewayChannel = "gateway.networking.k8s.io/channel"
+)
+
 var helmReleaseResource = schema.GroupVersionResource{
 	Group: "helm.toolkit.fluxcd.io", Version: "v2", Resource: "helmreleases",
 }
@@ -34,22 +40,25 @@ var helmReleaseResource = schema.GroupVersionResource{
 // whose Loco charts never finished installing is not running, and a newer one may take over.
 func (c *Cluster) CheckVersion(release Release) error {
 	for _, step := range Steps() {
-		installed, _, found, err := c.Installed(step.Release)
+		installed, _, _, err := c.Installed(step.Release)
 		if err != nil {
 			return err
 		}
-		if !found || installed == "" || installed == release.Version {
+		if installed == "" || installed == release.Version {
 			continue
 		}
 		if older(release.Version, installed) {
 			return fmt.Errorf(
 				"cannot install Loco %s over %s of the later Loco %s", release.Version, step.Release, installed)
 		}
+		if step.prerequisite() {
+			continue
+		}
 		finished, err := c.finished(step)
 		if err != nil {
 			return err
 		}
-		if finished && !step.prerequisite() {
+		if finished {
 			return fmt.Errorf(
 				"%s is installed at Loco %s, not %s; run locoadm upgrade",
 				step.Release,
@@ -59,6 +68,31 @@ func (c *Cluster) CheckVersion(release Release) error {
 		}
 	}
 	return nil
+}
+
+// CheckSecrets names the Secrets on the cluster that differ from the directory's. Until a Loco chart has finished
+// installing, ApplyObjects may correct them; after that only an upgrade may.
+func (c *Cluster) CheckSecrets(ctx context.Context, directory Directory) ([]string, error) {
+	changed, err := c.ChangedSecrets(ctx, directory)
+	if err != nil || len(changed) == 0 {
+		return nil, err
+	}
+	for _, step := range Steps() {
+		if step.prerequisite() {
+			continue
+		}
+		finished, finishedErr := c.finished(step)
+		if finishedErr != nil {
+			return nil, finishedErr
+		}
+		if finished {
+			return nil, fmt.Errorf(
+				"these Secrets on the cluster differ from the directory's: %s; run locoadm upgrade to apply the change",
+				strings.Join(changed, ", "),
+			)
+		}
+	}
+	return changed, nil
 }
 
 // older compares published versions; builds of a commit have no order.
@@ -77,6 +111,9 @@ func (c *Cluster) finished(step Step) (bool, error) {
 		return false, err
 	}
 	revisions, err := configuration.Releases.History(step.Release)
+	if errors.Is(err, driver.ErrReleaseNotFound) {
+		return false, nil
+	}
 	if err != nil {
 		return false, fmt.Errorf("read the history of Helm release %s: %w", step.Release, err)
 	}
@@ -109,12 +146,62 @@ func (c *Cluster) Check(ctx context.Context, directory Directory, release Releas
 			return err
 		}
 	}
+	return c.checkCRDs(ctx, release)
+}
+
+// checkCRDs downloads the release's CRDs, and fails when the cluster has Gateway API CRDs that applying them would
+// downgrade.
+func (c *Cluster) checkCRDs(ctx context.Context, release Release) error {
 	for _, artifact := range platformrelease.CRDs {
-		if _, err := c.artifact(ctx, release, artifact); err != nil {
+		crds, err := c.crds(ctx, release, artifact)
+		if err != nil {
 			return err
+		}
+		for _, crd := range crds {
+			current, getErr := c.dynamic.Resource(crdResource).Get(ctx, crd.GetName(), metav1.GetOptions{})
+			if apierrors.IsNotFound(getErr) {
+				continue
+			}
+			if getErr != nil {
+				return fmt.Errorf("read CRD %s: %w", crd.GetName(), getErr)
+			}
+			if err = checkGatewayCRD(current, crd); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
+}
+
+func checkGatewayCRD(current, want *unstructured.Unstructured) error {
+	have, need := current.GetAnnotations(), want.GetAnnotations()
+	if have[gatewayVersion] == "" || appliedByLocoadm(current) {
+		return nil
+	}
+	newer := modsemver.Compare(have[gatewayVersion], need[gatewayVersion]) > 0
+	otherChannel := have[gatewayChannel] == "experimental" && need[gatewayChannel] != "experimental"
+	if newer || otherChannel {
+		return fmt.Errorf(
+			"the cluster's CRD %s is from Gateway API %s (%s channel), and Loco would replace it with %s (%s channel)",
+			current.GetName(),
+			have[gatewayVersion],
+			have[gatewayChannel],
+			need[gatewayVersion],
+			need[gatewayChannel],
+		)
+	}
+	return nil
+}
+
+// appliedByLocoadm reports whether locoadm set a CRD's current Gateway API version and channel.
+func appliedByLocoadm(crd *unstructured.Unstructured) bool {
+	return slices.ContainsFunc(crd.GetManagedFields(), func(entry metav1.ManagedFieldsEntry) bool {
+		if entry.Manager != fieldManager || entry.FieldsV1 == nil {
+			return false
+		}
+		fields := entry.FieldsV1.GetRawString()
+		return strings.Contains(fields, `"f:`+gatewayVersion+`"`) && strings.Contains(fields, `"f:`+gatewayChannel+`"`)
+	})
 }
 
 // checkFlux fails when a Flux HelmRelease owns a Loco chart, which would undo what locoadm installs.
@@ -153,8 +240,11 @@ func (c *Cluster) checkStep(ctx context.Context, step Step, directory Directory,
 		return err
 	}
 	external, err := c.external(ctx, step, record, release)
-	if err != nil || external {
+	if err != nil {
 		return err
+	}
+	if external {
+		return c.checkSolverSecrets(ctx, step, directory)
 	}
 	if found {
 		if err = checkPending(record); err != nil {
@@ -167,6 +257,47 @@ func (c *Cluster) checkStep(ctx context.Context, step Step, directory Directory,
 	}
 	_, err = c.render(ctx, step, directory.Values[step.Release], release, strategy)
 	return err
+}
+
+// checkSolverSecrets fails when a cert-manager in another namespace would look there for a Secret that a solver
+// names, because the directory's solver Secrets go to the cert-manager namespace.
+func (c *Cluster) checkSolverSecrets(ctx context.Context, step Step, directory Directory) error {
+	if step.Release != platformrelease.CertManager {
+		return nil
+	}
+	deployments, err := c.deployments(ctx, step.Release)
+	if err != nil {
+		return err
+	}
+	elsewhere := slices.IndexFunc(deployments, func(deployment appsv1.Deployment) bool {
+		return deployment.Namespace != step.Namespace
+	})
+	if elsewhere < 0 {
+		return nil
+	}
+	for _, release := range []string{ControlPlane, Worker} {
+		solvers, pathErr := common.Values(directory.Values[release]).PathValue(solversPath)
+		if pathErr == nil && solverSecrets(solvers) {
+			return fmt.Errorf(
+				"%s: a solver in %s names a Secret, which the cluster's cert-manager reads from its own namespace %s, not %s",
+				release,
+				solversPath,
+				deployments[elsewhere].Namespace,
+				step.Namespace,
+			)
+		}
+	}
+	return nil
+}
+
+// deployments lists the Deployments of a chart in every namespace.
+func (c *Cluster) deployments(ctx context.Context, chartName string) ([]appsv1.Deployment, error) {
+	list, err := c.client.AppsV1().Deployments("").
+		List(ctx, metav1.ListOptions{LabelSelector: "app.kubernetes.io/name=" + chartName})
+	if err != nil {
+		return nil, fmt.Errorf("list %s Deployments: %w", chartName, err)
+	}
+	return list.Items, nil
 }
 
 // external reports whether the cluster runs the chart's software without locoadm. It fails when Loco cannot use
@@ -255,12 +386,11 @@ func (c *Cluster) existing(ctx context.Context, step Step, release Release) (boo
 	if err != nil {
 		return false, err
 	}
-	deployments, err := c.client.AppsV1().Deployments("").
-		List(ctx, metav1.ListOptions{LabelSelector: "app.kubernetes.io/name=" + content.Name()})
+	deployments, err := c.deployments(ctx, content.Name())
 	if err != nil {
-		return false, fmt.Errorf("list %s Deployments: %w", step.Release, err)
+		return false, err
 	}
-	for _, deployment := range deployments.Items {
+	for _, deployment := range deployments {
 		version := deployment.Labels["app.kubernetes.io/version"]
 		if err = supported(step.Release, version, content.AppVersion()); err == nil &&
 			step.Release == platformrelease.EnvoyGateway {
@@ -279,7 +409,7 @@ func (c *Cluster) existing(ctx context.Context, step Step, release Release) (boo
 			)
 		}
 	}
-	return len(deployments.Items) > 0, nil
+	return len(deployments) > 0, nil
 }
 
 // supported checks the version of a prerequisite locoadm did not install against the one it would install.

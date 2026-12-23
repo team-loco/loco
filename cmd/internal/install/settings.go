@@ -32,6 +32,9 @@ func (c *Cluster) checkSettings(ctx context.Context, directory Directory, releas
 		for _, path := range placeholders("", values) {
 			unset = append(unset, fmt.Sprintf("%s: %s holds an example.com hostname", file, path))
 		}
+		if step.prerequisite() {
+			continue
+		}
 		missing, err := c.missingSolvers(ctx, step, values, release)
 		if err != nil {
 			return err
@@ -44,6 +47,21 @@ func (c *Cluster) checkSettings(ctx context.Context, directory Directory, releas
 		return errors.New("set these values before installing:\n" + strings.Join(unset, "\n"))
 	}
 	return nil
+}
+
+// solverSecrets reports whether a solver of the operator's values names a Secret, such as an API token.
+func solverSecrets(value any) bool {
+	switch current := value.(type) {
+	case []any:
+		return slices.ContainsFunc(current, solverSecrets)
+	case map[string]any:
+		for key, nested := range current {
+			if strings.HasSuffix(key, "SecretRef") || solverSecrets(nested) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // placeholders returns the paths of the strings holding an example.com hostname, in order.

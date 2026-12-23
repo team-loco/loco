@@ -148,7 +148,8 @@ func (c *Cluster) compareSecret(
 	if err != nil {
 		return nil, nil, secretError("read", secret, err)
 	}
-	if secret.Namespace == platformrelease.Namespace && secret.Name == sealSecret && !sameSecret(current, secret) {
+	isSealKey := secret.Namespace == platformrelease.Namespace && secret.Name == sealSecret
+	if isSealKey && !sameSecret(current, secret) {
 		return nil, nil, fmt.Errorf(
 			"the cluster's Secret %s/%s holds another seal key; the secrets Loco stores are unreadable without it, "+
 				"so put the cluster's key in the file",
@@ -174,36 +175,47 @@ func secretError(verb string, secret *corev1.Secret, err error) error {
 
 // ApplyCRDs applies the release's Loco and Gateway API CRDs.
 func (c *Cluster) ApplyCRDs(ctx context.Context, release Release) error {
-	for _, name := range platformrelease.CRDs {
-		data, err := c.artifact(ctx, release, name)
+	for _, artifact := range platformrelease.CRDs {
+		crds, err := c.crds(ctx, release, artifact)
 		if err != nil {
 			return err
 		}
-		files, err := archiveFiles(data)
-		if err != nil {
-			return fmt.Errorf("read %s: %w", name, err)
-		}
-		for file, content := range files {
-			if path.Base(file) == "kustomization.yaml" {
-				continue
-			}
-			if err = c.applyCRDs(ctx, content); err != nil {
-				return err
-			}
+		if err = c.applyCRDs(ctx, crds); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-// applyCRDs applies the CRDs in a manifest and waits until the API server serves them.
-func (c *Cluster) applyCRDs(ctx context.Context, manifest []byte) error {
-	crds, err := decodeObjects(manifest)
+// crds returns the CRDs in one of the release's artifacts.
+func (c *Cluster) crds(ctx context.Context, release Release, artifact string) ([]*unstructured.Unstructured, error) {
+	data, err := c.artifact(ctx, release, artifact)
 	if err != nil {
-		return fmt.Errorf("read CRDs: %w", err)
+		return nil, err
 	}
+	files, err := archiveFiles(data)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", artifact, err)
+	}
+	var crds []*unstructured.Unstructured
+	for file, content := range files {
+		if path.Base(file) == "kustomization.yaml" {
+			continue
+		}
+		objects, decodeErr := decodeObjects(content)
+		if decodeErr != nil {
+			return nil, fmt.Errorf("read %s of %s: %w", file, artifact, decodeErr)
+		}
+		crds = append(crds, objects...)
+	}
+	return crds, nil
+}
+
+// applyCRDs applies CRDs and waits until the API server serves them.
+func (c *Cluster) applyCRDs(ctx context.Context, crds []*unstructured.Unstructured) error {
 	client := c.dynamic.Resource(crdResource)
 	for _, crd := range crds {
-		if _, err = client.Apply(
+		if _, err := client.Apply(
 			ctx,
 			crd.GetName(),
 			crd,
@@ -213,7 +225,7 @@ func (c *Cluster) applyCRDs(ctx context.Context, manifest []byte) error {
 		}
 	}
 	for _, crd := range crds {
-		err = wait.PollUntilContextTimeout(
+		err := wait.PollUntilContextTimeout(
 			ctx, establishInterval, establishTimeout, true,
 			func(ctx context.Context) (bool, error) {
 				current, getErr := client.Get(ctx, crd.GetName(), metav1.GetOptions{})

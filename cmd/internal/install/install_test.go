@@ -8,10 +8,14 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -22,6 +26,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/google/go-containerregistry/pkg/v1/static"
 	"github.com/google/go-containerregistry/pkg/v1/types"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/kube"
@@ -49,13 +54,24 @@ const (
 	replicaCount       = "replicaCount"
 )
 
+// brokenService passes a dry run and is refused when it is created.
+const brokenService = `
+apiVersion: v1
+kind: Service
+metadata: {name: broken}
+spec: {clusterIP: 1.2.3.4, ports: [{port: 80}]}
+`
+
 func TestMain(m *testing.M) {
 	os.Exit(run(m))
 }
 
 // run starts one API server for the package's tests, which reset it between them.
 func run(m *testing.M) int {
-	environment := &envtest.Environment{DownloadBinaryAssets: os.Getenv("KUBEBUILDER_ASSETS") == ""}
+	environment := &envtest.Environment{
+		DownloadBinaryAssets:        os.Getenv("KUBEBUILDER_ASSETS") == "",
+		DownloadBinaryAssetsVersion: "v1.37.0",
+	}
 	if _, err := environment.Start(); err != nil {
 		log.Print(err)
 		return 1
@@ -147,12 +163,7 @@ func TestFailedUpgradeRestoresThePreviousRevision(t *testing.T) {
 	first := publish(t, firstVersion, nil)
 	install(t, cluster, controlPlane(), first)
 	// The API server rejects the Service after Helm has recorded the upgrade.
-	next := publish(t, nextVersion, map[string]string{"broken.yaml": `
-apiVersion: v1
-kind: Service
-metadata: {name: broken}
-spec: {clusterIP: 1.2.3.4, ports: [{port: 80}]}
-`})
+	next := publish(t, nextVersion, map[string]string{"broken.yaml": brokenService})
 	next.Commit = strings.Repeat("c", 40)
 
 	pods := cluster.client.CoreV1().Pods(platformrelease.Namespace)
@@ -183,6 +194,53 @@ spec:
 	version, _, _, err := cluster.Installed(ControlPlane)
 	require.NoError(t, err)
 	require.Equal(t, firstVersion, version)
+}
+
+func TestFailedUpgradeLeavesAnotherRunsRevisionAlone(t *testing.T) {
+	cluster := connect(t)
+	first, next := publish(t, firstVersion, nil), publish(t, nextVersion, nil)
+	install(t, cluster, controlPlane(), first)
+	// The chart download comes after the check for a pending operation and before the upgrade.
+	reference := next.Artifacts[ControlPlane]
+	host, _, _ := strings.Cut(reference, "/")
+	target, err := url.Parse("http://" + host)
+	require.NoError(t, err)
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	var otherRun sync.Once
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		otherRun.Do(func() {
+			record := revision(t, cluster)
+			record.Version++
+			record.Info.Status, record.Info.LastDeployed = helmcommon.StatusPendingUpgrade, time.Now()
+			assert.NoError(t, helm(t, cluster).Releases.Create(record))
+		})
+		proxy.ServeHTTP(w, request)
+	}))
+	t.Cleanup(server.Close)
+	next.Artifacts[ControlPlane] = strings.Replace(reference, host, strings.TrimPrefix(server.URL, "http://"), 1)
+
+	require.Error(t, cluster.Apply(t.Context(), controlPlaneStep(t), nil, next))
+
+	last := revision(t, cluster)
+	require.Equal(t, 2, last.Version)
+	require.Equal(t, helmcommon.StatusPendingUpgrade, last.Info.Status)
+}
+
+func TestRollbackIgnoresAnotherRunsRevisionWithTheSameNumber(t *testing.T) {
+	cluster := connect(t)
+	install(t, cluster, controlPlane(), publish(t, firstVersion, nil))
+	other := revision(t, cluster)
+	other.Version, other.Info.Status = 2, helmcommon.StatusFailed
+	require.NoError(t, helm(t, cluster).Releases.Create(other))
+	mine := *other
+	info := *other.Info
+	info.LastDeployed = info.LastDeployed.Add(time.Second)
+	mine.Info = &info
+
+	require.NoError(t, rollback(helm(t, cluster), &mine))
+	require.Equal(t, 2, revision(t, cluster).Version)
+	require.ErrorContains(t, rollback(helm(t, cluster), other), "back on its previous revision")
+	require.Equal(t, 3, revision(t, cluster).Version)
 }
 
 func TestHelmRollbackRestoresTheEarlierPinsAndVersion(t *testing.T) {
@@ -311,6 +369,12 @@ func TestApplyLeavesAPrerequisiteTheClusterRunsAlone(t *testing.T) {
 	require.False(t, found)
 }
 
+func TestCheckAcceptsValuesForAPrerequisite(t *testing.T) {
+	directory := controlPlane()
+	directory.Values[platformrelease.CertManager] = map[string]any{replicaCount: 2}
+	require.NoError(t, connect(t).Check(t.Context(), directory, publish(t, firstVersion, nil)))
+}
+
 func TestCheckRefusesAClusterItCannotUse(t *testing.T) {
 	const gatewayConfig = `
 gateway: {controllerName: gateway.envoyproxy.io/gatewayclass-controller}
@@ -335,6 +399,22 @@ provider: {type: Kubernetes, kubernetes: {deploy: {type: %s}}}
 		{"cert-manager one minor behind", func(t *testing.T, c *Cluster) {
 			t.Helper()
 			deploy(t, c, platformrelease.CertManager, "v1.21.3", 1)
+		}, ""},
+		{"cert-manager elsewhere with a solver Secret", func(t *testing.T, c *Cluster) {
+			t.Helper()
+			deploy(t, c, platformrelease.CertManager, certManagerVersion, 1)
+		}, "reads from its own namespace foreign, not cert-manager"},
+		{"newer Gateway API", func(t *testing.T, c *Cluster) {
+			t.Helper()
+			gatewayCRD(t, c, "v1.9.0", "standard")
+		}, "is from Gateway API v1.9.0 (standard channel), and Loco would replace it with v1.5.0 (standard channel)"},
+		{"experimental Gateway API", func(t *testing.T, c *Cluster) {
+			t.Helper()
+			gatewayCRD(t, c, "v1.5.0", "experimental")
+		}, "is from Gateway API v1.5.0 (experimental channel)"},
+		{"older Gateway API", func(t *testing.T, c *Cluster) {
+			t.Helper()
+			gatewayCRD(t, c, "v1.4.0", "standard")
 		}, ""},
 		{"old cert-manager", func(t *testing.T, c *Cluster) {
 			t.Helper()
@@ -375,7 +455,9 @@ provider: {type: Kubernetes, kubernetes: {deploy: {type: %s}}}
 		}, "locoadm did not install Helm release cert-manager in namespace cert-manager"},
 		{"Flux", func(t *testing.T, c *Cluster) {
 			t.Helper()
-			require.NoError(t, c.applyCRDs(t.Context(), crd("helmreleases", helmReleaseResource.Group, "v2")))
+			require.NoError(t, c.applyCRDs(t.Context(), []*unstructured.Unstructured{
+				object(t, string(crd("helmreleases", helmReleaseResource.Group, "v2"))),
+			}))
 			_, err := c.dynamic.Resource(helmReleaseResource).Namespace(foreignSpace).Create(
 				t.Context(),
 				object(t, `{apiVersion: helm.toolkit.fluxcd.io/v2, kind: Helmreleases, metadata: {name: platform}, `+
@@ -392,7 +474,15 @@ provider: {type: Kubernetes, kubernetes: {deploy: {type: %s}}}
 		t.Run(test.name, func(t *testing.T) {
 			cluster := connect(t)
 			test.prepare(t, cluster)
-			err := cluster.Check(t.Context(), controlPlane(), publish(t, firstVersion, nil))
+			directory := controlPlane()
+			if strings.Contains(test.name, "solver Secret") {
+				directory.Values[ControlPlane]["certManager"] = map[string]any{"issuer": map[string]any{
+					"solvers": []any{map[string]any{"dns01": map[string]any{"cloudflare": map[string]any{
+						"apiTokenSecretRef": map[string]any{"name": "dns", "key": "token"},
+					}}}},
+				}}
+			}
+			err := cluster.Check(t.Context(), directory, publish(t, firstVersion, nil))
 			if test.want == "" {
 				require.NoError(t, err)
 				return
@@ -422,6 +512,27 @@ func TestChangedSecretsAreNamedAndUpdated(t *testing.T) {
 	require.Equal(t, "replacement", secretValue(t, cluster, "loco-api-env"))
 }
 
+func TestAFirstInstallTakesACorrectedSecret(t *testing.T) {
+	cluster := connect(t)
+	broken := publish(t, firstVersion, map[string]string{"broken.yaml": brokenService})
+	directory := func(value string) Directory {
+		result := controlPlane()
+		result.Objects = []*unstructured.Unstructured{secret(t, platformrelease.Namespace, "loco-api-env", value)}
+		return result
+	}
+	require.NoError(t, cluster.ApplyObjects(t.Context(), directory("wrong")))
+	require.Error(t, cluster.Apply(t.Context(), controlPlaneStep(t), nil, broken))
+
+	changed, err := cluster.CheckSecrets(t.Context(), directory("corrected"))
+	require.NoError(t, err)
+	require.Equal(t, []string{"loco-system/loco-api-env"}, changed)
+	install(t, cluster, directory("corrected"), publish(t, firstVersion, nil))
+	require.Equal(t, "corrected", secretValue(t, cluster, "loco-api-env"))
+
+	_, err = cluster.CheckSecrets(t.Context(), directory("later"))
+	require.ErrorContains(t, err, "loco-system/loco-api-env; run locoadm upgrade")
+}
+
 func TestOperatorNamespaceLabelsSurviveARunWithoutTheirFiles(t *testing.T) {
 	cluster := connect(t)
 	directory := controlPlane()
@@ -446,7 +557,7 @@ func TestSealKeyIsNeverReplaced(t *testing.T) {
 	}}))
 	replacement := []*unstructured.Unstructured{secret(t, platformrelease.Namespace, sealSecret, "replacement")}
 
-	_, changedErr := cluster.ChangedSecrets(t.Context(), Directory{Objects: replacement})
+	_, changedErr := cluster.CheckSecrets(t.Context(), Directory{Objects: replacement})
 	for _, err := range []error{changedErr, cluster.ApplyObjects(t.Context(), Directory{Objects: replacement})} {
 		require.ErrorContains(t, err, "holds another seal key")
 		require.NotContains(t, err.Error(), "original")
@@ -475,7 +586,10 @@ func connect(t *testing.T) *Cluster {
 		if !apierrors.IsAlreadyExists(err) {
 			require.NoError(t, err)
 		}
-		all, now := metav1.ListOptions{}, metav1.DeleteOptions{}
+		background := metav1.DeletePropagationBackground
+		all, now := metav1.ListOptions{}, metav1.DeleteOptions{PropagationPolicy: &background}
+		require.NoError(t, cluster.client.CoreV1().Pods(name).DeleteCollection(ctx, now, all))
+		require.NoError(t, cluster.client.BatchV1().Jobs(name).DeleteCollection(ctx, now, all))
 		require.NoError(t, cluster.client.CoreV1().Secrets(name).DeleteCollection(ctx, now, all))
 		require.NoError(t, cluster.client.CoreV1().ConfigMaps(name).DeleteCollection(ctx, now, all))
 		require.NoError(t, cluster.client.AppsV1().Deployments(name).DeleteCollection(ctx, now, all))
@@ -510,6 +624,8 @@ func install(t *testing.T, cluster *Cluster, directory Directory, release Releas
 	t.Helper()
 	require.NoError(t, cluster.CheckVersion(release))
 	require.NoError(t, cluster.Check(t.Context(), directory, release))
+	_, err := cluster.CheckSecrets(t.Context(), directory)
+	require.NoError(t, err)
 	require.NoError(t, cluster.ApplyObjects(t.Context(), directory))
 	require.NoError(t, cluster.ApplyCRDs(t.Context(), release))
 	for _, candidate := range Steps() {
@@ -589,6 +705,30 @@ spec:
 `, plural, group, version, strings.ToUpper(plural[:1])+plural[1:])
 }
 
+// gatewayManifest is the CRD in the loco-gateway-crd artifact publish pushes.
+func gatewayManifest(version, channel string) string {
+	return strings.Replace(
+		string(crd("loco-gateway-crds", "test.loco", "v1")),
+		"metadata: {",
+		fmt.Sprintf("metadata: {annotations: {%s: %s, %s: %s}, ", gatewayVersion, version, gatewayChannel, channel),
+		1,
+	)
+}
+
+// gatewayCRD applies a Gateway API CRD as another tool until the test ends.
+func gatewayCRD(t *testing.T, cluster *Cluster, version, channel string) {
+	t.Helper()
+	manifest := object(t, gatewayManifest(version, channel))
+	_, err := cluster.dynamic.Resource(crdResource).Apply(
+		t.Context(), manifest.GetName(), manifest, metav1.ApplyOptions{FieldManager: "kubectl", Force: true},
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		restored := []*unstructured.Unstructured{object(t, gatewayManifest("v1.5.0", "standard"))}
+		require.NoError(t, cluster.applyCRDs(context.Background(), restored))
+	})
+}
+
 // publish pushes a release of small charts to a registry. The control-plane chart also holds templates.
 func publish(t *testing.T, version string, templates map[string]string) Release {
 	t.Helper()
@@ -601,8 +741,12 @@ func publish(t *testing.T, version string, templates map[string]string) Release 
 	}
 	server := registryServer(t)
 	for _, artifact := range platformrelease.CRDs {
+		manifest := string(crd(artifact+"s", "test.loco", "v1"))
+		if artifact == "loco-gateway-crd" {
+			manifest = gatewayManifest("v1.5.0", "standard")
+		}
 		release.Artifacts[artifact] = push(t, server, artifact, archive(t, map[string]string{
-			"crd.yaml":           string(crd(artifact+"s", "test.loco", "v1")),
+			"crd.yaml":           manifest,
 			"kustomization.yaml": "kind: Kustomization",
 		}))
 	}
@@ -613,6 +757,9 @@ func publish(t *testing.T, version string, templates map[string]string) Release 
 		name := chart.Release
 		files := map[string]string{"values.yaml": "{}", "templates/NOTES.txt": ""}
 		switch chart.Release {
+		case platformrelease.CertManager:
+			files["values.schema.json"] = `{"additionalProperties": false, ` +
+				`"properties": {"crds": {}, "global": {}, "replicaCount": {}}}`
 		case platformrelease.EnvoyGateway:
 			name = "gateway-helm"
 			files["values.yaml"] = "config: {envoyGateway: {gateway: " +

@@ -71,7 +71,11 @@ func (c *Cluster) Apply(ctx context.Context, step Step, values map[string]any, r
 	}
 	if step.AppliesCRDs {
 		for _, crd := range content.CRDObjects() {
-			if err = c.applyCRDs(ctx, crd.File.Data); err != nil {
+			crds, decodeErr := decodeObjects(crd.File.Data)
+			if decodeErr != nil {
+				return fmt.Errorf("read %s of %s: %w", crd.Name, step.Release, decodeErr)
+			}
+			if err = c.applyCRDs(ctx, crds); err != nil {
 				return err
 			}
 		}
@@ -79,10 +83,11 @@ func (c *Cluster) Apply(ctx context.Context, step Step, values map[string]any, r
 	bounded, cancel := context.WithTimeout(ctx, chartTimeout)
 	defer cancel()
 	labels := map[string]string{versionLabel: release.Version}
-	if !found {
-		err = installChart(bounded, configuration, step, content, values, labels)
+	var upgraded *helmrelease.Release
+	if found {
+		upgraded, err = upgradeChart(bounded, configuration, step, content, values, labels)
 	} else {
-		err = upgradeChart(bounded, configuration, step, content, values, labels)
+		err = installChart(bounded, configuration, step, content, values, labels)
 	}
 	if err == nil {
 		return nil
@@ -91,7 +96,10 @@ func (c *Cluster) Apply(ctx context.Context, step Step, values map[string]any, r
 		return fmt.Errorf("%s was interrupted: %w", step.Release, ctx.Err())
 	}
 	err = errors.Join(fmt.Errorf("%s failed: %w", step.Release, err), c.unready(ctx, step))
-	return errors.Join(err, rollback(configuration, step))
+	if upgraded == nil {
+		return err
+	}
+	return errors.Join(err, rollback(configuration, upgraded))
 }
 
 func installChart(
@@ -111,6 +119,7 @@ func installChart(
 	return err
 }
 
+// upgradeChart returns the revision it attempted, also when it fails. The revision is nil when Helm made none.
 func upgradeChart(
 	ctx context.Context,
 	configuration *action.Configuration,
@@ -118,49 +127,56 @@ func upgradeChart(
 	content *chart.Chart,
 	values map[string]any,
 	labels map[string]string,
-) error {
+) (*helmrelease.Release, error) {
 	upgrade := action.NewUpgrade(configuration)
 	upgrade.Namespace, upgrade.ResetValues, upgrade.MaxHistory = step.Namespace, true, maxRevisions
 	upgrade.SkipCRDs = true
 	upgrade.WaitStrategy, upgrade.WaitForJobs, upgrade.Timeout = kube.LegacyStrategy, true, chartTimeout
 	upgrade.Labels = labels
-	_, err := upgrade.RunWithContext(ctx, step.Release, content, values)
-	return err
+	result, err := upgrade.RunWithContext(ctx, step.Release, content, values)
+	revision, ok := result.(*helmrelease.Release)
+	if !ok {
+		return nil, err
+	}
+	return revision, err
 }
 
-// rollback returns a release whose newest revision failed to its last deployed one, if it has one.
-func rollback(configuration *action.Configuration, step Step) error {
-	last, found, err := lastRevision(configuration, step.Release)
+// rollback undoes a failed upgrade by returning to the last deployed revision, if there is one. It does nothing
+// when the newest revision is another run's.
+func rollback(configuration *action.Configuration, failed *helmrelease.Release) error {
+	last, found, err := lastRevision(configuration, failed.Name)
 	if err != nil {
 		return err
 	}
-	if !found || last.Info.Status == helmcommon.StatusDeployed {
+	// Another run can record the same number when this upgrade failed before Helm stored it.
+	recorded := found && last.Version == failed.Version
+	if !recorded || !last.Info.LastDeployed.Equal(failed.Info.LastDeployed) {
 		return nil
 	}
-	previous, err := configuration.Releases.Deployed(step.Release)
+	previous, err := configuration.Releases.Deployed(failed.Name)
 	if errors.Is(err, driver.ErrNoDeployedReleases) {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("read the deployed revision of %s: %w", step.Release, err)
+		return fmt.Errorf("read the deployed revision of %s: %w", failed.Name, err)
 	}
 	record, ok := previous.(*helmrelease.Release)
 	if !ok {
-		return fmt.Errorf("read Helm release %s: unexpected record %T", step.Release, previous)
+		return fmt.Errorf("read Helm release %s: unexpected record %T", failed.Name, previous)
 	}
 	fmt.Fprintf(
 		os.Stderr,
 		"%s failed; rolling back to revision %d. Ctrl-C does not stop the rollback.\n",
-		step.Release,
+		failed.Name,
 		record.Version,
 	)
 	undo := action.NewRollback(configuration)
 	undo.Version, undo.MaxHistory = record.Version, maxRevisions
 	undo.WaitStrategy, undo.WaitForJobs, undo.Timeout = kube.LegacyStrategy, true, chartTimeout
-	if err = undo.Run(step.Release); err != nil {
-		return fmt.Errorf("roll back %s to revision %d: %w", step.Release, record.Version, err)
+	if err = undo.Run(failed.Name); err != nil {
+		return fmt.Errorf("roll back %s to revision %d: %w", failed.Name, record.Version, err)
 	}
-	return fmt.Errorf("%s is back on its previous revision", step.Release)
+	return fmt.Errorf("%s is back on its previous revision", failed.Name)
 }
 
 // fixValues makes the fixed settings the chart's own defaults and returns the operator's values without them,

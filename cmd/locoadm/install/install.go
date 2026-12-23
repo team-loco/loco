@@ -55,16 +55,14 @@ func run(
 	if err := cluster.Check(ctx, directory, release); err != nil {
 		return err
 	}
-	changed, err := cluster.ChangedSecrets(ctx, directory)
+	changed, err := cluster.CheckSecrets(ctx, directory)
 	if err != nil {
 		return err
 	}
 	if len(changed) > 0 {
-		return fmt.Errorf(
-			"these Secrets on the cluster differ from the directory's: %s; run locoadm upgrade %s to apply the change",
-			strings.Join(changed, ", "),
-			cmd.Flags().Arg(0),
-		)
+		if _, err = fmt.Fprintln(cmd.OutOrStdout(), "Updating Secrets", strings.Join(changed, ", ")); err != nil {
+			return err
+		}
 	}
 	if err = cluster.ApplyObjects(ctx, directory); err != nil {
 		return err
