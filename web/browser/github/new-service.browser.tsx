@@ -998,3 +998,38 @@ test("a port filled in while its field has focus keeps the focus, and the field 
 	await field("Port").click();
 	await expect.element(field("Port")).toHaveFocus();
 });
+
+test("a repository without a Dockerfile path takes one start command", async () => {
+	const base = fixture();
+	const { api } = base;
+	const source = { installationId: "7", repository: "acme/web", branch: "main", folder: ".", dockerfilePath: "" };
+	await renderService(base, repositoryDraft({ source }));
+	const row = page.getByRole("button", { name: /^Start command/ });
+	await expect.element(row).toMatchTextContent("Detected during the build");
+	await row.click();
+	await expect.element(field("Start command")).toHaveAttribute("placeholder", "Detected during the build");
+	await field("Start command").fill("npm run serve");
+	await expect.element(row).toMatchTextContent("npm run serve");
+	await deploy().click();
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	expect(api.requests(DeploymentService, "createDeployment")[0]?.spec?.spec.value).toMatchObject({
+		command: [],
+		args: ["npm run serve"],
+	});
+});
+
+test("a repository with a Dockerfile path keeps the command and arguments", async () => {
+	const source = {
+		installationId: "7",
+		repository: "acme/web",
+		branch: "main",
+		folder: ".",
+		dockerfilePath: "Dockerfile",
+	};
+	await renderService(fixture(), repositoryDraft({ source }));
+	const row = page.getByRole("button", { name: /^Start command/ });
+	await expect.element(row).toMatchTextContent("Image default");
+	await row.click();
+	await expect.element(page.getByRole("group", { name: "Arguments", exact: true })).toBeVisible();
+	await expect.element(field("Start command")).not.toBeInTheDocument();
+});

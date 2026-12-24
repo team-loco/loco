@@ -16,7 +16,7 @@ import {
 	type SourceCommit,
 	type BuildSource,
 } from "@gen/loco/deployment/v1/deployment_pb";
-import { RegionTargetSchema, type RegionTarget } from "@gen/loco/resource/v1/resource_pb";
+import { RegionTargetSchema, type RegionTarget, type RunSettings } from "@gen/loco/resource/v1/resource_pb";
 
 import { getServiceSpec, regionTarget, specForRegions } from "@/lib/deployment-utils";
 import { isEnvKey } from "@/lib/dotenv";
@@ -186,10 +186,13 @@ export function baseline(
 	defaults: DefaultServiceConfig,
 	failurePolicy: FailurePolicy | undefined,
 	storedHealth?: HealthCheckConfig,
+	storedRun?: RunSettings,
 ): Baseline {
 	const templateView = templateRegion(regions);
 	const template = templateView?.current;
 	const svc = template === undefined ? undefined : getServiceSpec(template);
+	// What runs, or what the next deployment runs while nothing does.
+	const run = svc ?? storedRun;
 	const size = regionTarget(svc, templateView?.name);
 	const deployed = deployedRegions(regions);
 	const running = deployed.flatMap((r) => (r.current === undefined ? [] : [r.current]));
@@ -201,7 +204,7 @@ export function baseline(
 		name,
 		description,
 		image: svc?.build?.image ?? "",
-		build: svc?.build,
+		build: run?.build,
 		...failurePolicySettings(failurePolicy, defaults),
 		observability: observabilitySettings(svc === undefined ? defaults.observability : svc.observability),
 		cpu: size?.cpu ?? "",
@@ -216,8 +219,8 @@ export function baseline(
 		},
 		healthDefaultDelay: defaults.healthCheck?.initialDelaySeconds ?? 0,
 		healthStored: storedHealth !== undefined,
-		command: svc?.command ?? [],
-		args: svc?.args ?? [],
+		command: run?.command ?? [],
+		args: run?.args ?? [],
 		scaling: Object.fromEntries(
 			deployed.map((r) => {
 				const spec = regionTarget(r.current === undefined ? undefined : getServiceSpec(r.current), r.name);

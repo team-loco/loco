@@ -172,6 +172,11 @@ func (in *BuildStatus) DeepCopyInto(out *BuildStatus) {
 		in, out := &in.StageSince, &out.StageSince
 		*out = (*in).DeepCopy()
 	}
+	if in.StartCommand != nil {
+		in, out := &in.StartCommand, &out.StartCommand
+		*out = new(string)
+		**out = **in
+	}
 	if in.StartedAt != nil {
 		in, out := &in.StartedAt, &out.StartedAt
 		*out = (*in).DeepCopy()

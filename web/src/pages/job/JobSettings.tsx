@@ -14,7 +14,6 @@ import type { JobSpec, Resource } from "@gen/loco/resource/v1/resource_pb";
 
 import { DangerZone } from "@/components/design/DangerZone";
 import { EmptyState } from "@/components/design/EmptyState";
-import { CommandFields } from "@/components/design/CommandFields";
 import { Field } from "@/components/design/Field";
 import { PartialError } from "@/components/design/ErrorState";
 import { InlineCode } from "@/components/design/InlineCode";
@@ -22,9 +21,11 @@ import { Input } from "@/components/design/Input";
 import { Notice } from "@/components/design/Notice";
 import { SaveBar } from "@/components/design/SaveBar";
 import { Skeleton } from "@/components/design/Skeleton";
+import { StartCommandFields } from "@/components/design/StartCommandFields";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { resolveDraftImage, useImageCheck } from "@/hooks/useImageCheck";
 import { NEEDS_ADMIN, NEEDS_WRITE } from "@/hooks/useMyScopes";
+import { useRailpackStart } from "@/hooks/useRailpackStart";
 import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { jobSettingsErrors, mergeVars, regionSizes, type JobCreateForm, type JobSize } from "@/lib/job-form";
 import { joinImage, splitImage } from "@/lib/image";
@@ -162,6 +163,7 @@ export function JobSettingsView({
 	const form: JobSettingsForm = { ...base, ...edits };
 	const imageEdited = form.image !== base.image;
 	const imageCheck = useImageCheck(resource.workspaceId, imageEdited ? form.image : "");
+	const railpack = useRailpackStart(imageEdited ? undefined : build);
 	const nameEdited = form.name.trim() !== base.name;
 	const taken = useTakenKeys(resource.workspaceId, nameEdited ? [form.name] : [], [], resource.id);
 	const descriptionEdited = form.description !== base.description;
@@ -352,9 +354,12 @@ export function JobSettingsView({
 						title="Start command"
 						hint="What each run executes. The run succeeds when it exits with code 0."
 					>
-						<CommandFields
+						<StartCommandFields
+							job
 							defaults={imageEdited ? imageCheck.defaults : build}
+							railpack={railpack}
 							value={form}
+							saved={base}
 							errors={errors}
 							disabled={disabled}
 							onChange={patch}

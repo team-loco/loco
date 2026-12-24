@@ -126,6 +126,8 @@ type Build struct {
 	Stage string `protobuf:"bytes,29,opt,name=stage,proto3" json:"stage,omitempty"`
 	// OWNER/REPO for a build of a saved GitHub source; its git_* fields name the commit.
 	GitRepository *string `protobuf:"bytes,30,opt,name=git_repository,json=gitRepository,proto3,oneof" json:"git_repository,omitempty"`
+	// The line a Railpack image runs by default: empty when none was detected, unset when none is recorded.
+	StartCommand  *string `protobuf:"bytes,31,opt,name=start_command,json=startCommand,proto3,oneof" json:"start_command,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -338,6 +340,13 @@ func (x *Build) GetStage() string {
 func (x *Build) GetGitRepository() string {
 	if x != nil && x.GitRepository != nil {
 		return *x.GitRepository
+	}
+	return ""
+}
+
+func (x *Build) GetStartCommand() string {
+	if x != nil && x.StartCommand != nil {
+		return *x.StartCommand
 	}
 	return ""
 }
@@ -1048,7 +1057,7 @@ var File_loco_build_v1_build_proto protoreflect.FileDescriptor
 
 const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\n" +
-	"\x19loco/build/v1/build.proto\x12\rloco.build.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\"\x8c\v\n" +
+	"\x19loco/build/v1/build.proto\x12\rloco.build.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\"\xc8\v\n" +
 	"\x05Build\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vresource_id\x18\x02 \x01(\tR\n" +
@@ -1088,7 +1097,8 @@ const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\x19image_deletion_started_at\x18\x1c \x01(\v2\x1a.google.protobuf.TimestampH\n" +
 	"R\x16imageDeletionStartedAt\x88\x01\x01\x12\x14\n" +
 	"\x05stage\x18\x1d \x01(\tR\x05stage\x12*\n" +
-	"\x0egit_repository\x18\x1e \x01(\tH\vR\rgitRepository\x88\x01\x01B\r\n" +
+	"\x0egit_repository\x18\x1e \x01(\tH\vR\rgitRepository\x88\x01\x01\x12(\n" +
+	"\rstart_command\x18\x1f \x01(\tH\fR\fstartCommand\x88\x01\x01B\r\n" +
 	"\v_cluster_idB\x12\n" +
 	"\x10_dockerfile_pathB\x0f\n" +
 	"\r_image_digestB\r\n" +
@@ -1100,7 +1110,8 @@ const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\x13_git_commit_messageB\x18\n" +
 	"\x16_origin_environment_idB\x1c\n" +
 	"\x1a_image_deletion_started_atB\x11\n" +
-	"\x0f_git_repository\"\x13\n" +
+	"\x0f_git_repositoryB\x10\n" +
+	"\x0e_start_command\"\x13\n" +
 	"\x11BuildsUnavailable\"\xd4\a\n" +
 	"\x12CreateBuildRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +

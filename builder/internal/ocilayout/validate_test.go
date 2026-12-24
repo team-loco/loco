@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -188,7 +189,7 @@ func TestBuiltImagePlatformMustMatchTarget(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		config := &v1.ConfigFile{OS: testOS, Architecture: arch}
+		config := &v1.ConfigFile{OS: testOS, Architecture: arch, Config: v1.Config{Cmd: []string{arch}}}
 		image, err := mutate.ConfigFile(empty.Image, config)
 		if err != nil {
 			t.Fatal(err)
@@ -197,9 +198,12 @@ func TestBuiltImagePlatformMustMatchTarget(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, target := range []workloadplatform.Platform{workloadplatform.AMD64, workloadplatform.ARM64} {
-			err := ValidatePlatform(dir, target)
+			got, err := PlatformConfig(dir, target)
 			if (err == nil) != (arch == target.Architecture()) {
 				t.Fatalf("%s output for %s: %v", arch, target, err)
+			}
+			if err == nil && !slices.Equal(got.Cmd, []string{arch}) {
+				t.Fatalf("%s output has CMD %q", arch, got.Cmd)
 			}
 		}
 	}
@@ -246,7 +250,7 @@ func TestBuiltImageDescriptorAndConfigMustSupportTarget(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		err = ValidatePlatform(dir, workloadplatform.ARM64)
+		_, err = PlatformConfig(dir, workloadplatform.ARM64)
 		if (err == nil) != tc.valid {
 			t.Fatalf("descriptor=%s config=%s extra-wrong=%v: %v", tc.descriptor, tc.config, tc.extraWrongVariant, err)
 		}

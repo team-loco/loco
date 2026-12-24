@@ -21,6 +21,8 @@ import (
 const (
 	terminationLogPerm = 0o600
 	isolationTimeout   = 30 * time.Second
+	// Kubernetes divides 12 KiB among all containers of a pod; this leaves room for six.
+	maxTerminationMessage = 2048
 )
 
 // result is the termination message the controller parses; keep it in sync with
@@ -28,6 +30,8 @@ const (
 type result struct {
 	ImageDigest string `json:"imageDigest"`
 	CacheDigest string `json:"cacheDigest,omitempty"`
+	// Cmd is the CMD of the pushed image.
+	Cmd []string `json:"cmd,omitempty"`
 }
 
 var version string
@@ -100,7 +104,8 @@ func push(ctx context.Context, cfg pushConfig) error {
 	if err != nil {
 		return fmt.Errorf("validate image: %w", err)
 	}
-	if err = ocilayout.ValidatePlatform(cfg.ImageDir, workloadplatform.Platform(cfg.Platform)); err != nil {
+	imageConfig, err := ocilayout.PlatformConfig(cfg.ImageDir, workloadplatform.Platform(cfg.Platform))
+	if err != nil {
 		return err
 	}
 	slog.InfoContext(ctx, "image validated", "bytes", imageBytes)
@@ -111,7 +116,7 @@ func push(ctx context.Context, cfg pushConfig) error {
 		return err
 	}
 	slog.InfoContext(ctx, "image pushed", "ref", cfg.ImageRef, "digest", imageDigest.String())
-	out := result{ImageDigest: imageDigest.String()}
+	out := result{ImageDigest: imageDigest.String(), Cmd: imageConfig.Cmd}
 
 	if cfg.CacheRef != "" {
 		cacheDigest, cacheErr := pushCache(ctx, client, cfg.CacheDir, cfg.CacheRef, cfg.MaxCacheBytes)
@@ -121,14 +126,28 @@ func push(ctx context.Context, cfg pushConfig) error {
 		out.CacheDigest = cacheDigest
 	}
 
-	encoded, err := json.Marshal(out)
+	encoded, err := encodeResult(ctx, out)
 	if err != nil {
-		return fmt.Errorf("encode result: %w", err)
+		return err
 	}
 	if err := os.WriteFile(cfg.TerminationLog, encoded, terminationLogPerm); err != nil {
 		return fmt.Errorf("write %s: %w", cfg.TerminationLog, err)
 	}
 	return nil
+}
+
+// encodeResult leaves out a CMD that does not fit the termination message.
+func encodeResult(ctx context.Context, out result) ([]byte, error) {
+	encoded, err := json.Marshal(out)
+	if err == nil && len(encoded) > maxTerminationMessage {
+		slog.WarnContext(ctx, "image CMD is too long to report", "bytes", len(encoded), "limit", maxTerminationMessage)
+		out.Cmd = nil
+		encoded, err = json.Marshal(out)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("encode result: %w", err)
+	}
+	return encoded, nil
 }
 
 func pushCache(ctx context.Context, client *registry.Client, dir, ref string, maxBytes int64) (string, error) {

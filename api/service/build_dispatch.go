@@ -623,6 +623,7 @@ func buildFinishParams(status *agentv1.BuildStatus) (genDb.FinishBuildParams, st
 		if digest := status.GetImageDigest(); digest != "" {
 			params.Status = genDb.BuildStatusSucceeded
 			params.ImageDigest = &digest
+			params.StartCommand = status.StartCommand
 			params.Message = cmp.Or(status.GetMessage(), buildSucceededMessage)
 			if cache := status.GetCacheDigest(); cache != "" {
 				params.CacheDigest = &cache

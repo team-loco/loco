@@ -343,6 +343,7 @@ func statusOf(build *locoControllerV1.Build) (*agentv1.BuildStatus, bool) {
 	if phase == agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED {
 		status.ImageDigest = build.Status.ImageDigest
 		status.CacheDigest = build.Status.CacheDigest
+		status.StartCommand = build.Status.StartCommand
 	}
 	return status, true
 }

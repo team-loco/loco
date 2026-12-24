@@ -745,7 +745,9 @@ type BuildStatus struct {
 	Stage       string                 `protobuf:"bytes,6,opt,name=stage,proto3" json:"stage,omitempty"`
 	StageSince  *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=stage_since,json=stageSince,proto3" json:"stage_since,omitempty"`
 	// When the build finished, for a succeeded, failed or canceled build.
-	FinishedAt    *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	FinishedAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	// The start command of a succeeded Railpack build; see Build.start_command.
+	StartCommand  *string `protobuf:"bytes,9,opt,name=start_command,json=startCommand,proto3,oneof" json:"start_command,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -834,6 +836,13 @@ func (x *BuildStatus) GetFinishedAt() *timestamppb.Timestamp {
 		return x.FinishedAt
 	}
 	return nil
+}
+
+func (x *BuildStatus) GetStartCommand() string {
+	if x != nil && x.StartCommand != nil {
+		return *x.StartCommand
+	}
+	return ""
 }
 
 type Applied struct {
@@ -2833,7 +2842,7 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\x12job_deployment_ids\x18\x04 \x03(\tB\x0f\xbaH\f\x92\x01\t\x10d\"\x05r\x03\xb0\x01\x01R\x10jobDeploymentIds\"p\n" +
 	"\x0eInventoryBuild\x12#\n" +
 	"\bbuild_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\abuildId\x129\n" +
-	"\x05phase\x18\x02 \x01(\x0e2\x19.loco.agent.v1.BuildPhaseB\b\xbaH\x05\x82\x01\x02\x10\x01R\x05phase\"\xab\x03\n" +
+	"\x05phase\x18\x02 \x01(\x0e2\x19.loco.agent.v1.BuildPhaseB\b\xbaH\x05\x82\x01\x02\x10\x01R\x05phase\"\xf1\x03\n" +
 	"\vBuildStatus\x12#\n" +
 	"\bbuild_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\abuildId\x12;\n" +
 	"\x05phase\x18\x02 \x01(\x0e2\x19.loco.agent.v1.BuildPhaseB\n" +
@@ -2845,7 +2854,9 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\vstage_since\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"stageSince\x12;\n" +
 	"\vfinished_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"finishedAt\"z\n" +
+	"finishedAt\x122\n" +
+	"\rstart_command\x18\t \x01(\tB\b\xbaH\x05r\x03\x18\x80 H\x00R\fstartCommand\x88\x01\x01B\x10\n" +
+	"\x0e_start_command\"z\n" +
 	"\aApplied\x12!\n" +
 	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\x12\x14\n" +
@@ -3181,6 +3192,7 @@ func file_loco_agent_v1_agent_proto_init() {
 		(*SyncRequest_JobRun)(nil),
 		(*SyncRequest_JobMissed)(nil),
 	}
+	file_loco_agent_v1_agent_proto_msgTypes[7].OneofWrappers = []any{}
 	file_loco_agent_v1_agent_proto_msgTypes[12].OneofWrappers = []any{}
 	file_loco_agent_v1_agent_proto_msgTypes[17].OneofWrappers = []any{
 		(*SyncResponse_Apply)(nil),

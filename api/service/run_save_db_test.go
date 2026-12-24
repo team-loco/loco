@@ -119,7 +119,9 @@ func TestDeployWithoutASpecRunsTheStoredSettings(t *testing.T) {
 	f := newDeployFixture(t)
 	seedDeployment(t, f, sameRegionSpec)
 	env := map[string]string{buildModeKey: releaseMode}
-	if err := saveRun(t, f, f.envID, imageRun(env)); err != nil {
+	run := imageRun(env)
+	run.Args = []string{"npm run worker"}
+	if err := saveRun(t, f, f.envID, run); err != nil {
 		t.Fatal(err)
 	}
 
@@ -131,6 +133,9 @@ func TestDeployWithoutASpecRunsTheStoredSettings(t *testing.T) {
 	deployed := desiredPayload(t, f).AppSpec.ServiceSpec.Deployment
 	if !maps.Equal(deployed.Env, env) || !strings.HasSuffix(deployed.Image, testDigest) {
 		t.Fatalf("placed env %v and image %s, want the stored %v pinned by digest", deployed.Env, deployed.Image, env)
+	}
+	if !slices.Equal(deployed.Args, run.GetArgs()) {
+		t.Fatalf("placed args %v, want the stored %v", deployed.Args, run.GetArgs())
 	}
 }
 

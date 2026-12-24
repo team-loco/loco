@@ -14249,6 +14249,15 @@
             "title": "finished_at",
             "description": "When the build finished, for a succeeded, failed or canceled build.",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "startCommand": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "start_command",
+            "maxLength": 4096,
+            "description": "The start command of a succeeded Railpack build; see Build.start_command."
           }
         },
         "title": "BuildStatus",
@@ -16386,6 +16395,14 @@
             ],
             "title": "git_repository",
             "description": "OWNER/REPO for a build of a saved GitHub source; its git_* fields name the commit."
+          },
+          "startCommand": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "start_command",
+            "description": "The line a Railpack image runs by default: empty when none was detected, unset when none is recorded."
           }
         },
         "title": "Build",

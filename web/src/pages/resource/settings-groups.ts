@@ -1,4 +1,6 @@
 import type { SizeOptions } from "@/lib/sizing";
+import type { RailpackQuery } from "@/hooks/useRailpackStart";
+import { startSummary } from "@/lib/start-command";
 import { cpuWith, memoryWith, type SizeOption } from "@/lib/sizing";
 
 import type { Baseline, SettingsDraft } from "./settings-draft";
@@ -13,6 +15,8 @@ export interface SummaryInput {
 	sizes: SizeOptions;
 	/** The saved GitHub source, as "repository on branch". */
 	source: string | undefined;
+	/** What is known of how the image starts. */
+	railpack: RailpackQuery;
 	/** Hostnames the resource answers on in this environment. */
 	hostnames: readonly string[];
 	worker: boolean;
@@ -39,6 +43,12 @@ function plural(count: number, noun: string): string {
 	return `${count.toString()} ${noun}${count === 1 ? "" : "s"}`;
 }
 
+/** The start command of an image Railpack did not build, once its build is read. */
+function imageStart({ loading, error }: RailpackQuery): string {
+	if (loading) return "Loading";
+	return error === null ? "The image's own" : "Unavailable";
+}
+
 export const ROWS = {
 	image: {
 		label: "Deploy from",
@@ -50,11 +60,7 @@ export const ROWS = {
 		label: "Start command",
 		fields: ["command", "args"],
 		errors: ["command"],
-		summary: ({ want }) => {
-			const words = [...want.command, ...want.args];
-			if (words.length > 0) return words.join(" ");
-			return "The image's own";
-		},
+		summary: ({ want, railpack }) => startSummary(want, railpack.start, imageStart(railpack)),
 	},
 	regions: {
 		label: "Regions",

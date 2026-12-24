@@ -6,7 +6,7 @@ import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery
 import type { RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 
 import { RegionCard, RegionCards } from "@/components/design/RegionCards";
-import { CommandFields } from "@/components/design/CommandFields";
+import { StartCommandFields } from "@/components/design/StartCommandFields";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Field } from "@/components/design/Field";
 import { Input } from "@/components/design/Input";
@@ -19,6 +19,8 @@ import { Switch } from "@/components/design/Switch";
 import { useImageCheck } from "@/hooks/useImageCheck";
 import { joinImage, parseImage, splitImage } from "@/lib/image";
 import type { HealthForm, Scaling } from "@/lib/new-resource";
+import type { RailpackQuery } from "@/hooks/useRailpackStart";
+import { isStartLine, type CommandValue } from "@/lib/start-command";
 import { cpuWith, memoryWith, type SizeOptions } from "@/lib/sizing";
 
 import {
@@ -170,6 +172,15 @@ export function ImageSection({ draft, base, errors, locked, describedBy, onChang
 	);
 }
 
+/** How the container starts, and whether a shell runs it once that is known. */
+function commandHint(value: CommandValue, { start, loading, error }: RailpackQuery): string {
+	const text = "How the container starts.";
+	if (loading || error !== null) return text;
+	if (start === undefined || !isStartLine(value))
+		return `${text} Loco passes each entry to the program as one argument, without a shell.`;
+	return start.state === "undecided" ? text : `${text} The line runs in a bash shell.`;
+}
+
 export function CommandSection({
 	draft,
 	base,
@@ -178,18 +189,23 @@ export function CommandSection({
 	describedBy,
 	onChange,
 	workspaceId,
+	railpack,
 }: SectionProps & {
 	workspaceId: string;
+	railpack: RailpackQuery;
 }) {
 	const image = draft.image ?? base.image;
 	const imageEdited = image !== base.image;
 	const imageCheck = useImageCheck(workspaceId, imageEdited ? image : "");
 	const defaults = imageEdited ? imageCheck.defaults : base.build;
+	const value = { command: draft.command ?? base.command, args: draft.args ?? base.args };
 	return (
-		<SectionBody hint="How the container starts. Loco passes each entry to the program as one argument, without a shell.">
-			<CommandFields
-				value={{ command: draft.command ?? base.command, args: draft.args ?? base.args }}
+		<SectionBody hint={commandHint(value, railpack)}>
+			<StartCommandFields
+				value={value}
+				saved={base}
 				defaults={defaults}
+				railpack={railpack}
 				errors={{ command: errors.command }}
 				disabled={locked}
 				describedBy={describedBy}

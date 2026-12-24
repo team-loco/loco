@@ -44,7 +44,7 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { SoonTag } from "@/components/design/SoonTag";
 import { AutoscalingSwitch, autoscales, ScalingFields } from "@/components/design/ScalingFields";
 import { Switch } from "@/components/design/Switch";
-import { CommandFields, type CommandValue } from "@/components/design/CommandFields";
+import { CommandFields } from "@/components/design/CommandFields";
 import { SegmentedChoice } from "@/components/design/SegmentedChoice";
 import { Spinner } from "@/components/design/Spinner";
 import { Textarea } from "@/components/design/Textarea";
@@ -74,12 +74,12 @@ import {
 	MEMBERS_ONLY_TEXT,
 	UNAVAILABLE_TEXT,
 	type SourceForm,
+	sourceDockerfile,
 } from "@/lib/github-source";
 import { useInstallations } from "@/hooks/useGitHubConnect";
 import { getErrorMessage } from "@/lib/error-handler";
 import { DRAFT_PARAM, resourcePath } from "@/lib/routes";
 import {
-	commandSummary,
 	blockedNotice,
 	firstError,
 	imageError,
@@ -96,6 +96,7 @@ import {
 } from "@/lib/new-resource";
 import { sizeOptions, type SizeOptions } from "@/lib/sizing";
 import { derivedSlugError, nameError, slug as slugOf } from "@/lib/slug";
+import { startSummary, type CommandValue, type RailpackStart } from "@/lib/start-command";
 import { useServiceDeploy, type DeployError } from "@/hooks/useServiceDeploy";
 import { SourceFields } from "@/pages/resource/SourceFields";
 import { BucketForm } from "./NewBucket";
@@ -766,6 +767,7 @@ function ServiceForm({
 		command: edits.command ?? [],
 		args: edits.args ?? [],
 	};
+	const mayUseRailpack = edits.source !== undefined && sourceDockerfile(edits.source) === undefined;
 	// A service from a repository that an attempt created owns the address it reserved.
 	const own = created ? [`${form.subdomain}.${form.appDomain}`] : [];
 	const check = useDomainAvailability(form.isPublic ? form.subdomain : "", form.appDomain, own);
@@ -1091,6 +1093,7 @@ function ServiceForm({
 
 					<CommandSection
 						value={form}
+						railpack={mayUseRailpack}
 						open={commandOpen}
 						apiError={apiError}
 						formError={errors.command}
@@ -1353,6 +1356,7 @@ const ENV_CELL =
 
 function CommandSection({
 	value,
+	railpack,
 	open,
 	apiError,
 	formError,
@@ -1360,16 +1364,25 @@ function CommandSection({
 	onChange,
 }: {
 	value: CommandValue;
+	/** The repository names no Dockerfile, so Railpack builds it unless its folder has one. */
+	railpack: boolean;
 	open: boolean;
 	apiError: (field: ApiField) => string | null;
 	formError: string | null;
 	onOpenChange: (open: boolean) => void;
 	onChange: (patch: Partial<CommandValue>) => void;
 }) {
+	const start: RailpackStart | undefined = railpack ? { state: "undecided", ended: false } : undefined;
 	return (
-		<CollapsibleRow title="Start command" summary={commandSummary(value)} open={open} onOpenChange={onOpenChange}>
+		<CollapsibleRow
+			title="Start command"
+			summary={startSummary(value, start, "Image default")}
+			open={open}
+			onOpenChange={onOpenChange}
+		>
 			<CommandFields
 				value={value}
+				railpack={start}
 				errors={{ command: formError ?? apiError("command"), args: apiError("args") }}
 				onChange={onChange}
 			/>

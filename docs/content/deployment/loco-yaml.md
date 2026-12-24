@@ -101,6 +101,24 @@ Each field is a list of strings, one entry per word. Loco runs the program direc
 | `command` | `command` alone; the image's `CMD` is dropped |
 | Both | `command` with `args` |
 
+### Railpack builds
+
+An image that Railpack builds has the entrypoint `/bin/bash -c`, and its `CMD` is the start command Railpack detected, such as `npm start`. `args` therefore replaces the whole start command; it does not add words to it. Write the command as one entry, which runs as a shell line:
+
+```yaml
+services:
+  worker:
+    args: ["npm run worker"]
+```
+
+Bash runs only the first entry, so `args: [npm, run, worker]` runs `npm` alone. Without `args`, each build uses the command it detects. When Railpack detects none, the container exits at once, so set `args`. `command` replaces the shell too.
+
+`loco build get <build-id>` prints the start command a build detected, or `None detected`. With `-o json` it is `startCommand`: an empty string when Railpack found none, and absent for a Dockerfile build and for a build that did not record one. The dashboard shows it in the settings of a service or job as one **Start command** box. With `command` or several `args` set, it shows the **Command** and **Arguments** fields.
+
+`args` stays set when a service switches between Railpack and a Dockerfile, where it replaces the Dockerfile's `CMD`. Update it with the switch.
+
+### Limits and overrides
+
 Kubernetes replaces `$(NAME)` in either field with the value of the container's environment variable `NAME`, and `$$(NAME)` becomes the literal text `$(NAME)`. Each field takes at most 100 entries, and a `command` entry cannot be empty. An environment override replaces a whole list, and `null` removes it. A change rolls out a new deployment without rebuilding the image, and `loco infra plan` shows each list with its entries quoted.
 
 ## Health checks

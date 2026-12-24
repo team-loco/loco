@@ -70,6 +70,8 @@ message Build {
   string stage = 29;
   // OWNER/REPO for a build of a saved GitHub source; its git_* fields name the commit.
   optional string git_repository = 30;
+  // The line a Railpack image runs by default: empty when none was detected, unset when none is recorded.
+  optional string start_command = 31;
 }
 
 message BuildsUnavailable {}

@@ -228,6 +228,10 @@ func TestCLIRailpackDeploy(t *testing.T) {
 	if !regexp.MustCompile(`(?m)^Builder: +Railpack$`).MatchString(response) {
 		t.Errorf("loco build get does not name Railpack:\n%s", response)
 	}
+	stored := w.MustLoco(t, dir, "build", "get", listBuilds(t, w, dir, app)[0].ID, "-o", "json").Stdout
+	if !regexp.MustCompile(`"startCommand": ?"[^"]*(npm|node)[^"]*"`).MatchString(stored) {
+		t.Errorf("the build records no detected start command:\n%s", stored)
+	}
 	id := w.ResourceID(t, app)
 	served, err := p.Kubectl(t.Context(), "-n", w.Namespace, "exec", "deployment/resource-"+id, "--",
 		"node", "-e", `fetch("http://127.0.0.1:8080/").then(r => r.text()).then(t => process.stdout.write(t))`)

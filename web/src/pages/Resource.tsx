@@ -252,6 +252,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 		defaults,
 		configuration?.failurePolicy,
 		configuration?.spec?.spec.case === "service" ? configuration.spec.spec.value.healthCheck : undefined,
+		configuration?.run,
 	);
 	const canWrite = hasWs && holds(activeOrgId, activeWorkspaceId, Scope.WRITE, resourceId);
 	const canDelete = hasWs && holds(activeOrgId, activeWorkspaceId, Scope.ADMIN, resourceId);
