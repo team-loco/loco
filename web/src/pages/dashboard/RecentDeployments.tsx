@@ -14,7 +14,7 @@ import { DeploymentListView, DeploymentStatus } from "@gen/loco/deployment/v1/de
 import { Button } from "@/components/design/Button";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { DeploymentMessageCell, DeploymentWhen } from "@/components/design/DeploymentOrigin";
-import { RegionChip } from "@/components/design/PlacementChips";
+import { RegionChips } from "@/components/design/PlacementChips";
 import { EmptyState } from "@/components/design/EmptyState";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
@@ -157,13 +157,7 @@ function rolloutColumns({
 				}}
 			/>
 		),
-		region: (rollout) => (
-			<span className="flex flex-wrap gap-1">
-				{[...new Set(rollout.deployments.flatMap(deploymentRegions))].toSorted().map((region) => (
-					<RegionChip key={region}>{region}</RegionChip>
-				))}
-			</span>
-		),
+		region: (rollout) => <RegionChips regions={[...new Set(rollout.deployments.flatMap(deploymentRegions))]} />,
 		deployment: (rollout) => (
 			<CellText text={deploymentRef(rollout.deployments[0]!)} className="font-mono text-[12.5px]" />
 		),

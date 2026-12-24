@@ -1,6 +1,7 @@
 import { type Deployment, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { KeyRoundIcon } from "lucide-react";
 import { CellText } from "./DataTable";
+import { RegionChips } from "./PlacementChips";
 import { DeploymentStatusBadge } from "./StatusBadge";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { formatRelative, formatStarted, readyMs } from "@/lib/time";
@@ -70,7 +71,7 @@ export function DeploymentStatusCell({ deployment }: { deployment: Deployment })
 }
 
 export function DeploymentRegionsCell({ deployment }: { deployment: Deployment }) {
-	return <CellText text={deploymentRegions(deployment).join(", ")} className="font-mono text-[12px] text-fg2" />;
+	return <RegionChips regions={deploymentRegions(deployment)} />;
 }
 
 export function DeploymentMessageCell({ message }: { message: string }) {

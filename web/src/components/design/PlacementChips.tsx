@@ -19,6 +19,17 @@ export function RegionChip({ title, children }: { title?: string; children: Reac
 	);
 }
 
+/** One chip per region name. */
+export function RegionChips({ regions }: { regions: readonly string[] }) {
+	return (
+		<span className="flex flex-wrap gap-1">
+			{regions.map((region) => (
+				<RegionChip key={region}>{region}</RegionChip>
+			))}
+		</span>
+	);
+}
+
 /** One chip per region of a deployment: its state glyph and its name. */
 export function PlacementChips({
 	placements,
