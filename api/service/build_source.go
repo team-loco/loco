@@ -72,7 +72,8 @@ func pinBuildSource(
 	case buildSourceTypeDockerfile:
 		return pinDockerfileBuild(ctx, builds, resourceID, src, platform)
 	case buildSourceTypeImage:
-		return pinPublicImage(ctx, resolver, registryHost, src)
+		pinned, _, err := pinPublicImage(ctx, resolver, registryHost, src)
+		return pinned, err
 	default:
 		unsupported := fmt.Errorf("unsupported build type %q: use \"dockerfile\" or \"image\"", sourceType)
 		return nil, connect.NewError(connect.CodeInvalidArgument, "Unsupported build type. Use dockerfile or image.").
@@ -168,24 +169,25 @@ func buildImage(build genDb.Build) string {
 	return build.ImageRepository + ":" + loco.BuildImageTagPrefix + build.ID.String()
 }
 
+// pinPublicImage returns the image pinned to the digest it has now, and the port it exposes, or 0.
 func pinPublicImage(
 	ctx context.Context,
 	resolver ImageResolver,
 	registryHost string,
 	src *deploymentv1.BuildSource,
-) (*deploymentv1.BuildSource, error) {
+) (_ *deploymentv1.BuildSource, port int32, _ error) {
 	if src.GetBuildId() != "" {
-		return nil, errImageBuildIDSet
+		return nil, 0, errImageBuildIDSet
 	}
 	image := src.GetImage()
 	if image == "" {
-		return nil, errImageRequired
+		return nil, 0, errImageRequired
 	}
 
 	ref, err := name.ParseReference(image)
 	if err != nil {
 		invalid := fmt.Errorf("invalid image reference %q: %w", image, err)
-		return nil, fieldError(
+		return nil, 0, fieldError(
 			"image",
 			"Invalid image reference. Use a repository with a tag or digest.", imageReferenceInvalidReason,
 		).WithCause(invalid)
@@ -194,14 +196,14 @@ func pinPublicImage(
 	repository := ref.Context()
 	imageHost := repository.RegistryStr()
 	if registryHost != "" && strings.EqualFold(imageHost, registryHost) {
-		return nil, errImageFromLocoRegistry
+		return nil, 0, errImageFromLocoRegistry
 	}
 
 	result, err := resolver.Resolve(ctx, ref)
 	if err != nil {
 		slog.WarnContext(ctx, "failed to resolve image", "image", image, "error", err)
 		message, reason := imageResolutionFailure(image, err)
-		return nil, fieldError("image", message, reason).WithCause(err)
+		return nil, 0, fieldError("image", message, reason).WithCause(err)
 	}
 
 	pinned := repository.Name()
@@ -214,7 +216,7 @@ func pinPublicImage(
 		Image:      pinned,
 		Entrypoint: result.Entrypoint,
 		Cmd:        result.Cmd,
-	}, nil
+	}, result.Port, nil
 }
 
 func imageResolutionFailure(image string, err error) (message, reason string) {

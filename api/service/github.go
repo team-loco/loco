@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path"
 	"strconv"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/team-loco/loco/api/authz/actions"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/exposedport"
 	"github.com/team-loco/loco/api/pkg/githubapp"
 	githubv1 "github.com/team-loco/loco/gen/go/loco/github/v1"
 	"github.com/team-loco/loco/internal/bearer"
@@ -319,6 +321,32 @@ func (s *GitHubServer) ResolveRepository(
 		return nil, err
 	}
 	return &githubv1.ResolveRepositoryResponse{Repository: repositoryProto(repo, installationID)}, nil
+}
+
+func (s *GitHubServer) GetExposedPort(
+	ctx context.Context,
+	req *githubv1.GetExposedPortRequest,
+) (*githubv1.GetExposedPortResponse, error) {
+	orgID, err := s.workspaceOrg(ctx, req.GetWorkspaceId())
+	if err != nil {
+		return nil, err
+	}
+	installationID, repo, err := resolveRepository(ctx, s.queries, s.app, orgID, req.GetRepository())
+	if err != nil {
+		return nil, err
+	}
+	file := path.Join(req.GetFolder(), dockerfileOrDefault(req.GetDockerfilePath()))
+	dockerfile, err := s.app.File(ctx, installationID, repo.FullName, file, req.GetBranch())
+	if githubapp.NotFound(err) {
+		return &githubv1.GetExposedPortResponse{}, nil
+	}
+	if githubapp.Permanent(err) {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, "Loco cannot read "+file).WithCause(err)
+	}
+	if err != nil {
+		return nil, gitHubCallError(err)
+	}
+	return &githubv1.GetExposedPortResponse{Port: exposedport.FromDockerfile(string(dockerfile))}, nil
 }
 
 func (s *GitHubServer) GetSource(

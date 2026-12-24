@@ -246,6 +246,7 @@ export function useServiceDeploy(
 				);
 				done.resourceId = created.resourceId;
 				done.regions = form.regions;
+				done.port = form.port;
 				record();
 			}
 			const resourceId = done.resourceId;

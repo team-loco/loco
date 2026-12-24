@@ -30,6 +30,8 @@ service GitHubService {
   // fails with FAILED_PRECONDITION and an InstallationRequired detail when no installation of the
   // workspace's organization can access it. Workspace read is required.
   rpc ResolveRepository(ResolveRepositoryRequest) returns (ResolveRepositoryResponse);
+  // GetExposedPort returns the port the last stage of a source's Dockerfile exposes; workspace read is required.
+  rpc GetExposedPort(GetExposedPortRequest) returns (GetExposedPortResponse);
   // GetSource returns the repository a service builds from in one environment; resource read is required.
   rpc GetSource(GetSourceRequest) returns (GetSourceResponse);
   // SetSource saves the repository a service builds from in one environment, read through an
@@ -156,6 +158,45 @@ message ResolveRepositoryRequest {
 
 message ResolveRepositoryResponse {
   Repository repository = 1;
+}
+
+message GetExposedPortRequest {
+  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
+  // OWNER/REPO or a github.com URL.
+  string repository = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 1024
+  }];
+  string branch = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
+  // "." or empty for the repository root.
+  string folder = 4 [
+    (buf.validate.field).string.max_len = 1024,
+    (buf.validate.field).cel = {
+      id: "source.folder"
+      message: "folder must be '.' or a relative directory inside the repository"
+      expression: "this == '' || this == '.' || (!this.startsWith('/') && !this.endsWith('/') && !this.split('/').exists(p, p == '..' || p == '.' || p == ''))"
+    }
+  ];
+  // Relative to folder; unset reads the Dockerfile at the folder's root.
+  optional string dockerfile_path = 5 [
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 1024
+    },
+    (buf.validate.field).cel = {
+      id: "source.dockerfile_path"
+      message: "dockerfile_path must be a relative path inside the folder"
+      expression: "!this.startsWith('/') && !this.endsWith('/') && !this.split('/').exists(p, p == '..' || p == '.' || p == '')"
+    }
+  ];
+}
+
+message GetExposedPortResponse {
+  // The lowest TCP port written as a number; 0 when there is none, or the branch has no Dockerfile there.
+  int32 port = 1;
 }
 
 message GetSourceRequest {

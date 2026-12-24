@@ -680,6 +680,8 @@ message ResolveImageResponse {
   repeated string entrypoint = 2;
   // The API sets this from the image config.
   repeated string cmd = 3;
+  // The lowest TCP port the image exposes; 0 when it exposes none or its platforms expose different ones.
+  int32 port = 4;
 }
 
 // SourceCommit is client-reported metadata, not a verified source identity.

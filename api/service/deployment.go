@@ -282,7 +282,7 @@ func (s *DeploymentServer) ResolveImage(
 		return nil, err
 	}
 	source := &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: req.GetImage()}
-	pinned, err := pinPublicImage(ctx, s.resolver, s.registryHost, source)
+	pinned, port, err := pinPublicImage(ctx, s.resolver, s.registryHost, source)
 	if err != nil {
 		return nil, err
 	}
@@ -290,6 +290,7 @@ func (s *DeploymentServer) ResolveImage(
 		Image:      pinned.GetImage(),
 		Entrypoint: pinned.GetEntrypoint(),
 		Cmd:        pinned.GetCmd(),
+		Port:       port,
 	}, nil
 }
 

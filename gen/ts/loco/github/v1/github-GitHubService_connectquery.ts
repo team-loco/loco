@@ -54,6 +54,13 @@ export const listBranches = GitHubService.method.listBranches;
 export const resolveRepository = GitHubService.method.resolveRepository;
 
 /**
+ * GetExposedPort returns the port the last stage of a source's Dockerfile exposes; workspace read is required.
+ *
+ * @generated from rpc loco.github.v1.GitHubService.GetExposedPort
+ */
+export const getExposedPort = GitHubService.method.getExposedPort;
+
+/**
  * GetSource returns the repository a service builds from in one environment; resource read is required.
  *
  * @generated from rpc loco.github.v1.GitHubService.GetSource

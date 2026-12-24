@@ -491,7 +491,7 @@ func (s *PlanServer) resolveImages(
 
 func (s *PlanServer) resolveImage(ctx context.Context, image string) configplan.ImageResult {
 	src := &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: image}
-	pinned, err := pinPublicImage(ctx, s.resolver, s.registryHost, src)
+	pinned, _, err := pinPublicImage(ctx, s.resolver, s.registryHost, src)
 	if err != nil {
 		if public, ok := errors.AsType[*connect.Error](err); ok {
 			err = errors.New(public.Message())

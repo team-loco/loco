@@ -41,6 +41,9 @@ const (
 	// GitHubServiceResolveRepositoryProcedure is the procedure name of the GitHubService's
 	// ResolveRepository RPC.
 	GitHubServiceResolveRepositoryProcedure = "/loco.github.v1.GitHubService/ResolveRepository"
+	// GitHubServiceGetExposedPortProcedure is the procedure name of the GitHubService's GetExposedPort
+	// RPC.
+	GitHubServiceGetExposedPortProcedure = "/loco.github.v1.GitHubService/GetExposedPort"
 	// GitHubServiceGetSourceProcedure is the procedure name of the GitHubService's GetSource RPC.
 	GitHubServiceGetSourceProcedure = "/loco.github.v1.GitHubService/GetSource"
 	// GitHubServiceSetSourceProcedure is the procedure name of the GitHubService's SetSource RPC.
@@ -92,6 +95,13 @@ var (
 			Procedure:  GitHubServiceResolveRepositoryProcedure,
 		}
 	})
+	gitHubServiceGetExposedPortSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_github_v1_github_proto.Services().ByName("GitHubService").Methods().ByName("GetExposedPort"),
+			Procedure:  GitHubServiceGetExposedPortProcedure,
+		}
+	})
 	gitHubServiceGetSourceSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -136,6 +146,8 @@ type GitHubServiceClient interface {
 	// fails with FAILED_PRECONDITION and an InstallationRequired detail when no installation of the
 	// workspace's organization can access it. Workspace read is required.
 	ResolveRepository(context.Context, *v1.ResolveRepositoryRequest) (*v1.ResolveRepositoryResponse, error)
+	// GetExposedPort returns the port the last stage of a source's Dockerfile exposes; workspace read is required.
+	GetExposedPort(context.Context, *v1.GetExposedPortRequest) (*v1.GetExposedPortResponse, error)
 	// GetSource returns the repository a service builds from in one environment; resource read is required.
 	GetSource(context.Context, *v1.GetSourceRequest) (*v1.GetSourceResponse, error)
 	// SetSource saves the repository a service builds from in one environment, read through an
@@ -172,6 +184,8 @@ type GitHubServiceHandler interface {
 	// fails with FAILED_PRECONDITION and an InstallationRequired detail when no installation of the
 	// workspace's organization can access it. Workspace read is required.
 	ResolveRepository(context.Context, *v1.ResolveRepositoryRequest) (*v1.ResolveRepositoryResponse, error)
+	// GetExposedPort returns the port the last stage of a source's Dockerfile exposes; workspace read is required.
+	GetExposedPort(context.Context, *v1.GetExposedPortRequest) (*v1.GetExposedPortResponse, error)
 	// GetSource returns the repository a service builds from in one environment; resource read is required.
 	GetSource(context.Context, *v1.GetSourceRequest) (*v1.GetSourceResponse, error)
 	// SetSource saves the repository a service builds from in one environment, read through an
@@ -192,6 +206,7 @@ func RegisterGitHubServiceHandler(server *connect.Server, svc GitHubServiceHandl
 		connect.Method{Spec: gitHubServiceListRepositoriesSpec(), Handler: adapter.listRepositories},
 		connect.Method{Spec: gitHubServiceListBranchesSpec(), Handler: adapter.listBranches},
 		connect.Method{Spec: gitHubServiceResolveRepositorySpec(), Handler: adapter.resolveRepository},
+		connect.Method{Spec: gitHubServiceGetExposedPortSpec(), Handler: adapter.getExposedPort},
 		connect.Method{Spec: gitHubServiceGetSourceSpec(), Handler: adapter.getSource},
 		connect.Method{Spec: gitHubServiceSetSourceSpec(), Handler: adapter.setSource},
 		connect.Method{Spec: gitHubServiceDeleteSourceSpec(), Handler: adapter.deleteSource},
@@ -223,6 +238,10 @@ func (UnimplementedGitHubServiceHandler) ListBranches(context.Context, *v1.ListB
 
 func (UnimplementedGitHubServiceHandler) ResolveRepository(context.Context, *v1.ResolveRepositoryRequest) (*v1.ResolveRepositoryResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.github.v1.GitHubService.ResolveRepository is not implemented")
+}
+
+func (UnimplementedGitHubServiceHandler) GetExposedPort(context.Context, *v1.GetExposedPortRequest) (*v1.GetExposedPortResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.github.v1.GitHubService.GetExposedPort is not implemented")
 }
 
 func (UnimplementedGitHubServiceHandler) GetSource(context.Context, *v1.GetSourceRequest) (*v1.GetSourceResponse, error) {
@@ -284,6 +303,14 @@ func (c *gitHubServiceClient) ListBranches(ctx context.Context, req *v1.ListBran
 func (c *gitHubServiceClient) ResolveRepository(ctx context.Context, req *v1.ResolveRepositoryRequest) (*v1.ResolveRepositoryResponse, error) {
 	var res v1.ResolveRepositoryResponse
 	if err := c.client.CallUnary(ctx, gitHubServiceResolveRepositorySpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *gitHubServiceClient) GetExposedPort(ctx context.Context, req *v1.GetExposedPortRequest) (*v1.GetExposedPortResponse, error) {
+	var res v1.GetExposedPortResponse
+	if err := c.client.CallUnary(ctx, gitHubServiceGetExposedPortSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -381,6 +408,18 @@ func (h gitHubServiceHandler) resolveRepository(ctx context.Context, _ connect.S
 		return err
 	}
 	res, err := h.svc.ResolveRepository(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h gitHubServiceHandler) getExposedPort(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetExposedPortRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetExposedPort(ctx, &req)
 	if err != nil {
 		return err
 	}

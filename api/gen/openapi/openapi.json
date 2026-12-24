@@ -6021,6 +6021,68 @@
         }
       }
     },
+    "/loco.github.v1.GitHubService/GetExposedPort": {
+      "post": {
+        "tags": [
+          "loco.github.v1.GitHubService"
+        ],
+        "summary": "GetExposedPort",
+        "description": "GetExposedPort returns the port the last stage of a source's Dockerfile exposes; workspace read is required.",
+        "operationId": "loco.github.v1.GitHubService.GetExposedPort",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.github.v1.GetExposedPortRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.github.v1.GetExposedPortResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.github.v1.GitHubService/GetSource": {
       "post": {
         "tags": [
@@ -19669,6 +19731,12 @@
             },
             "title": "cmd",
             "description": "The API sets this from the image config."
+          },
+          "port": {
+            "type": "integer",
+            "title": "port",
+            "format": "int32",
+            "description": "The lowest TCP port the image exposes; 0 when it exposes none or its platforms expose different ones."
           }
         },
         "title": "ResolveImageResponse",
@@ -21025,6 +21093,60 @@
           }
         },
         "title": "DeleteSourceResponse",
+        "additionalProperties": false
+      },
+      "loco.github.v1.GetExposedPortRequest": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "title": "workspace_id",
+            "format": "uuid"
+          },
+          "repository": {
+            "type": "string",
+            "title": "repository",
+            "maxLength": 1024,
+            "minLength": 1,
+            "description": "OWNER/REPO or a github.com URL."
+          },
+          "branch": {
+            "type": "string",
+            "title": "branch",
+            "maxLength": 255,
+            "minLength": 1
+          },
+          "folder": {
+            "type": "string",
+            "title": "folder",
+            "maxLength": 1024,
+            "description": "\".\" or empty for the repository root.\nfolder must be '.' or a relative directory inside the repository\n"
+          },
+          "dockerfilePath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "dockerfile_path",
+            "maxLength": 1024,
+            "minLength": 1,
+            "description": "Relative to folder; unset reads the Dockerfile at the folder's root.\ndockerfile_path must be a relative path inside the folder\n"
+          }
+        },
+        "title": "GetExposedPortRequest",
+        "additionalProperties": false
+      },
+      "loco.github.v1.GetExposedPortResponse": {
+        "type": "object",
+        "properties": {
+          "port": {
+            "type": "integer",
+            "title": "port",
+            "format": "int32",
+            "description": "The lowest TCP port written as a number; 0 when there is none, or the branch has no Dockerfile there."
+          }
+        },
+        "title": "GetExposedPortResponse",
         "additionalProperties": false
       },
       "loco.github.v1.GetSourceRequest": {

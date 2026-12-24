@@ -52,6 +52,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useDomainAvailability } from "@/hooks/useDomainAvailability";
 import { useImageCheck } from "@/hooks/useImageCheck";
 import { useDrafts } from "@/hooks/useDrafts";
+import { useExposedPort } from "@/hooks/useExposedPort";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useTakenKeys, type TakenKeys } from "@/hooks/useTakenKeys";
@@ -734,6 +735,17 @@ function ServiceForm({
 	const regionNames = [...new Set([...regions.map((region) => region.region), ...selected])];
 	const size = serviceSizing(draft, defaults);
 	const served = servedDomains(appDomains, selected);
+	const imageCheck = useImageCheck(env.workspaceId, image);
+	const chosenPort = edits.port ?? draft.progress?.port;
+	const portOpen = chosenPort === undefined;
+	const dockerfile = useExposedPort(env.workspaceId, portOpen ? edits.source : undefined);
+	const portSource = edits.source === undefined ? "image" : "Dockerfile";
+	const exposed =
+		edits.source === undefined ? { reading: imageCheck.checking, port: imageCheck.defaults?.port ?? 0 } : dockerfile;
+	const autofilledPort = portOpen && exposed.port > 0 ? exposed.port.toString() : undefined;
+	const [openedWithPort] = useState(autofilledPort);
+	const portIsNew = autofilledPort !== undefined && autofilledPort !== openedWithPort;
+	const readingPort = portOpen && exposed.reading;
 	const form: NewResourceForm = {
 		image,
 		source: edits.source,
@@ -748,13 +760,12 @@ function ServiceForm({
 		cpuTarget: size.cpuTarget,
 		isPublic: draftIsPublic(draft),
 		...address(created && !serviceGone, storedDomain, edits, slug, served),
-		port: edits.port ?? "",
+		port: chosenPort ?? autofilledPort ?? "",
 		vars: edits.vars ?? [],
 		health: edits.health ?? defaultHealth(defaults),
 		command: edits.command ?? [],
 		args: edits.args ?? [],
 	};
-	const imageCheck = useImageCheck(env.workspaceId, image);
 	// A service from a repository that an attempt created owns the address it reserved.
 	const own = created ? [`${form.subdomain}.${form.appDomain}`] : [];
 	const check = useDomainAvailability(form.isPublic ? form.subdomain : "", form.appDomain, own);
@@ -769,7 +780,7 @@ function ServiceForm({
 		set({ health: { ...form.health, ...patch } });
 	};
 	const addressHeld = addressLoading || addressError !== null;
-	const deployHeld = isPending || finished || addressHeld;
+	const deployHeld = isPending || finished || addressHeld || readingPort;
 	const blocker = firstError(errors);
 	const footerBlocker = firstError({ ...errors, image: null });
 
@@ -909,19 +920,25 @@ function ServiceForm({
 						<span className="-mt-1 text-[12.5px] text-fg3">
 							{form.isPublic ? (
 								"Gets an HTTPS address on an app domain."
+							) : readingPort ? (
+								"With a port, it gets an address inside the workspace."
 							) : form.port === "" ? (
 								"Without a port, this runs as a worker with no internal address."
 							) : (
 								<>
 									Reachable at <InlineCode>{`http://${slug}`}</InlineCode> inside the workspace in{" "}
 									<InlineCode>{env.name}</InlineCode>.
+									{autofilledPort !== undefined && " Clear the port to run a worker, which has no address."}
 								</>
 							)}
 						</span>
+						{dockerfile.failed && (
+							<span className="text-[12.5px] text-fg3">Couldn&apos;t read the port from the Dockerfile.</span>
+						)}
 						<div
 							className={cn(
 								"grid grid-cols-1 items-start gap-x-4 gap-y-3",
-								form.isPublic && "sm:grid-cols-[minmax(0,1fr)_110px]",
+								form.isPublic && "sm:grid-cols-[minmax(0,1fr)_126px]",
 							)}
 						>
 							{form.isPublic && (
@@ -969,22 +986,33 @@ function ServiceForm({
 											<InfoIcon className="size-3.5" />
 										</PopoverTrigger>
 										<PopoverContent side="top" align="start" aria-label="Container port" className="w-64 text-[12.5px]">
-											The port your application listens on inside the container.
+											The port your application listens on inside the container. Loco fills it in when the image or
+											Dockerfile declares one with <InlineCode>EXPOSE</InlineCode>.
 										</PopoverContent>
 									</Popover>
 								}
+								hint={autofilledPort !== undefined ? `From the ${portSource}` : undefined}
 								error={shown(errors.port, "port") ?? apiError("port")}
-								className="w-[110px] max-w-full [&>span]:items-center [&>span]:justify-start [&>span]:gap-1.5"
+								className="w-[126px] max-w-full [&>span]:items-center [&>span]:justify-start [&>span]:gap-1.5"
 							>
-								<Input
-									value={form.port}
-									inputMode="numeric"
-									className="font-mono"
-									aria-invalid={shown(errors.port, "port") !== null || apiError("port") !== null}
-									onChange={(e) => {
-										set({ port: e.target.value.replace(NON_DIGITS_RE, "") });
-									}}
-								/>
+								<div className="relative">
+									<Input
+										value={form.port}
+										inputMode="numeric"
+										className="font-mono"
+										aria-invalid={shown(errors.port, "port") !== null || apiError("port") !== null}
+										onChange={(e) => {
+											set({ port: e.target.value.replace(NON_DIGITS_RE, "") });
+										}}
+									/>
+									{portIsNew && (
+										<span
+											key={autofilledPort}
+											aria-hidden
+											className="pointer-events-none absolute inset-0 rounded-control border border-info opacity-0 motion-safe:animate-[border-fade_1.2s_ease-out]"
+										/>
+									)}
+								</div>
 							</Field>
 						</div>
 					</DrawerSection>
@@ -1084,6 +1112,7 @@ function ServiceForm({
 					<span>
 						To <InlineCode>{env.slug}</InlineCode>
 					</span>
+					{readingPort && <span role="status">{`Reading the port from the ${portSource}…`}</span>}
 					<FooterError
 						message={
 							(resourceId === undefined && tried ? footerBlocker : null) ??
@@ -1101,7 +1130,7 @@ function ServiceForm({
 					</Button>
 				)}
 				<Button type="submit" className="max-w-full" disabled={deployHeld}>
-					{(isPending || addressLoading) && <Spinner aria-hidden />}
+					{(isPending || addressLoading || readingPort) && <Spinner aria-hidden />}
 					<span className="truncate">{retrying ? "Retry deployment" : `Deploy ${name}`}</span>
 				</Button>
 			</SheetFooter>

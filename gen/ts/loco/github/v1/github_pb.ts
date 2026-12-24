@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/github/v1/github.proto.
  */
 export const file_loco_github_v1_github: GenFile = /*@__PURE__*/
-  fileDesc("Chtsb2NvL2dpdGh1Yi92MS9naXRodWIucHJvdG8SDmxvY28uZ2l0aHViLnYxIhMKEUdpdEh1YlVuYXZhaWxhYmxlIhYKFEluc3RhbGxhdGlvblJlcXVpcmVkImEKDEluc3RhbGxhdGlvbhIKCgJpZBgBIAEoAxIVCg1hY2NvdW50X2xvZ2luGAIgASgJEi4KCmNyZWF0ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wImEKClJlcG9zaXRvcnkSEQoJZnVsbF9uYW1lGAEgASgJEhYKDmRlZmF1bHRfYnJhbmNoGAIgASgJEg8KB3ByaXZhdGUYAyABKAgSFwoPaW5zdGFsbGF0aW9uX2lkGAQgASgDIoMBCgZTb3VyY2USEgoKcmVwb3NpdG9yeRgBIAEoCRIOCgZicmFuY2gYAiABKAkSDgoGZm9sZGVyGAMgASgJEhwKD2RvY2tlcmZpbGVfcGF0aBgEIAEoCUgAiAEBEhMKC2F1dG9fZGVwbG95GAUgASgIQhIKEF9kb2NrZXJmaWxlX3BhdGgiNAoYU3RhcnRJbnN0YWxsYXRpb25SZXF1ZXN0EhgKBm9yZ19pZBgBIAEoCUIIukgFcgOwAQEidwoZU3RhcnRJbnN0YWxsYXRpb25SZXNwb25zZRITCgtpbnN0YWxsX3VybBgBIAEoCRIuCgpleHBpcmVzX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1hdXRob3JpemVfdXJsGAMgASgJIm4KG0NvbXBsZXRlSW5zdGFsbGF0aW9uUmVxdWVzdBIWCgVzdGF0ZRgBIAEoCUIHukgEcgIQARIgCg9pbnN0YWxsYXRpb25faWQYAiABKANCB7pIBCICIAASFQoEY29kZRgDIAEoCUIHukgEcgIQASJiChxDb21wbGV0ZUluc3RhbGxhdGlvblJlc3BvbnNlEg4KBm9yZ19pZBgBIAEoCRIyCgxpbnN0YWxsYXRpb24YAiABKAsyHC5sb2NvLmdpdGh1Yi52MS5JbnN0YWxsYXRpb24iNAoYTGlzdEluc3RhbGxhdGlvbnNSZXF1ZXN0EhgKBm9yZ19pZBgBIAEoCUIIukgFcgOwAQEiZAoZTGlzdEluc3RhbGxhdGlvbnNSZXNwb25zZRIzCg1pbnN0YWxsYXRpb25zGAEgAygLMhwubG9jby5naXRodWIudjEuSW5zdGFsbGF0aW9uEhIKCmNvbmZpZ3VyZWQYAiABKAgibwoXTGlzdFJlcG9zaXRvcmllc1JlcXVlc3QSHgoMd29ya3NwYWNlX2lkGAEgASgJQgi6SAVyA7ABARIgCg9pbnN0YWxsYXRpb25faWQYAiABKANCB7pIBCICIAASEgoKcGFnZV90b2tlbhgDIAEoCSJlChhMaXN0UmVwb3NpdG9yaWVzUmVzcG9uc2USMAoMcmVwb3NpdG9yaWVzGAEgAygLMhoubG9jby5naXRodWIudjEuUmVwb3NpdG9yeRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiaQoTTGlzdEJyYW5jaGVzUmVxdWVzdBIeCgx3b3Jrc3BhY2VfaWQYASABKAlCCLpIBXIDsAEBEh4KCnJlcG9zaXRvcnkYAiABKAlCCrpIB3IFEAEYgAgSEgoKcGFnZV90b2tlbhgDIAEoCSJBChRMaXN0QnJhbmNoZXNSZXNwb25zZRIQCghicmFuY2hlcxgBIAMoCRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiWgoYUmVzb2x2ZVJlcG9zaXRvcnlSZXF1ZXN0Eh4KDHdvcmtzcGFjZV9pZBgBIAEoCUIIukgFcgOwAQESHgoKcmVwb3NpdG9yeRgCIAEoCUIKukgHcgUQARiACCJLChlSZXNvbHZlUmVwb3NpdG9yeVJlc3BvbnNlEi4KCnJlcG9zaXRvcnkYASABKAsyGi5sb2NvLmdpdGh1Yi52MS5SZXBvc2l0b3J5IlMKEEdldFNvdXJjZVJlcXVlc3QSHQoLcmVzb3VyY2VfaWQYASABKAlCCLpIBXIDsAEBEiAKDmVudmlyb25tZW50X2lkGAIgASgJQgi6SAVyA7ABASJNChFHZXRTb3VyY2VSZXNwb25zZRImCgZzb3VyY2UYASABKAsyFi5sb2NvLmdpdGh1Yi52MS5Tb3VyY2USEAoIcmV2aXNpb24YAiABKAMi0QUKEFNldFNvdXJjZVJlcXVlc3QSHQoLcmVzb3VyY2VfaWQYASABKAlCCLpIBXIDsAEBEiAKDmVudmlyb25tZW50X2lkGAIgASgJQgi6SAVyA7ABARIQCghyZXZpc2lvbhgDIAEoAxIeCgpyZXBvc2l0b3J5GAQgASgJQgq6SAdyBRABGIAIEhoKBmJyYW5jaBgFIAEoCUIKukgHcgUQARj/ARL9AQoGZm9sZGVyGAYgASgJQuwBukjoAboB3wEKDXNvdXJjZS5mb2xkZXISQGZvbGRlciBtdXN0IGJlICcuJyBvciBhIHJlbGF0aXZlIGRpcmVjdG9yeSBpbnNpZGUgdGhlIHJlcG9zaXRvcnkaiwF0aGlzID09ICcnIHx8IHRoaXMgPT0gJy4nIHx8ICghdGhpcy5zdGFydHNXaXRoKCcvJykgJiYgIXRoaXMuZW5kc1dpdGgoJy8nKSAmJiAhdGhpcy5zcGxpdCgnLycpLmV4aXN0cyhwLCBwID09ICcuLicgfHwgcCA9PSAnLicgfHwgcCA9PSAnJykpcgMYgAgS7wEKD2RvY2tlcmZpbGVfcGF0aBgHIAEoCULQAbpIzAG6AcEBChZzb3VyY2UuZG9ja2VyZmlsZV9wYXRoEjlkb2NrZXJmaWxlX3BhdGggbXVzdCBiZSBhIHJlbGF0aXZlIHBhdGggaW5zaWRlIHRoZSBmb2xkZXIabCF0aGlzLnN0YXJ0c1dpdGgoJy8nKSAmJiAhdGhpcy5lbmRzV2l0aCgnLycpICYmICF0aGlzLnNwbGl0KCcvJykuZXhpc3RzKHAsIHAgPT0gJy4uJyB8fCBwID09ICcuJyB8fCBwID09ICcnKXIFEAEYgAhIAIgBARIYCgthdXRvX2RlcGxveRgIIAEoCEgBiAEBQhIKEF9kb2NrZXJmaWxlX3BhdGhCDgoMX2F1dG9fZGVwbG95Ik0KEVNldFNvdXJjZVJlc3BvbnNlEiYKBnNvdXJjZRgBIAEoCzIWLmxvY28uZ2l0aHViLnYxLlNvdXJjZRIQCghyZXZpc2lvbhgCIAEoAyJoChNEZWxldGVTb3VyY2VSZXF1ZXN0Eh0KC3Jlc291cmNlX2lkGAEgASgJQgi6SAVyA7ABARIgCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIIukgFcgOwAQESEAoIcmV2aXNpb24YAyABKAMiKAoURGVsZXRlU291cmNlUmVzcG9uc2USEAoIcmV2aXNpb24YASABKAMygQcKDUdpdEh1YlNlcnZpY2USaAoRU3RhcnRJbnN0YWxsYXRpb24SKC5sb2NvLmdpdGh1Yi52MS5TdGFydEluc3RhbGxhdGlvblJlcXVlc3QaKS5sb2NvLmdpdGh1Yi52MS5TdGFydEluc3RhbGxhdGlvblJlc3BvbnNlEnEKFENvbXBsZXRlSW5zdGFsbGF0aW9uEisubG9jby5naXRodWIudjEuQ29tcGxldGVJbnN0YWxsYXRpb25SZXF1ZXN0GiwubG9jby5naXRodWIudjEuQ29tcGxldGVJbnN0YWxsYXRpb25SZXNwb25zZRJoChFMaXN0SW5zdGFsbGF0aW9ucxIoLmxvY28uZ2l0aHViLnYxLkxpc3RJbnN0YWxsYXRpb25zUmVxdWVzdBopLmxvY28uZ2l0aHViLnYxLkxpc3RJbnN0YWxsYXRpb25zUmVzcG9uc2USZQoQTGlzdFJlcG9zaXRvcmllcxInLmxvY28uZ2l0aHViLnYxLkxpc3RSZXBvc2l0b3JpZXNSZXF1ZXN0GigubG9jby5naXRodWIudjEuTGlzdFJlcG9zaXRvcmllc1Jlc3BvbnNlElkKDExpc3RCcmFuY2hlcxIjLmxvY28uZ2l0aHViLnYxLkxpc3RCcmFuY2hlc1JlcXVlc3QaJC5sb2NvLmdpdGh1Yi52MS5MaXN0QnJhbmNoZXNSZXNwb25zZRJoChFSZXNvbHZlUmVwb3NpdG9yeRIoLmxvY28uZ2l0aHViLnYxLlJlc29sdmVSZXBvc2l0b3J5UmVxdWVzdBopLmxvY28uZ2l0aHViLnYxLlJlc29sdmVSZXBvc2l0b3J5UmVzcG9uc2USUAoJR2V0U291cmNlEiAubG9jby5naXRodWIudjEuR2V0U291cmNlUmVxdWVzdBohLmxvY28uZ2l0aHViLnYxLkdldFNvdXJjZVJlc3BvbnNlElAKCVNldFNvdXJjZRIgLmxvY28uZ2l0aHViLnYxLlNldFNvdXJjZVJlcXVlc3QaIS5sb2NvLmdpdGh1Yi52MS5TZXRTb3VyY2VSZXNwb25zZRJZCgxEZWxldGVTb3VyY2USIy5sb2NvLmdpdGh1Yi52MS5EZWxldGVTb3VyY2VSZXF1ZXN0GiQubG9jby5naXRodWIudjEuRGVsZXRlU291cmNlUmVzcG9uc2VCOlo4Z2l0aHViLmNvbS90ZWFtLWxvY28vbG9jby9nZW4vZ28vbG9jby9naXRodWIvdjE7Z2l0aHVidjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp]);
+  fileDesc("Chtsb2NvL2dpdGh1Yi92MS9naXRodWIucHJvdG8SDmxvY28uZ2l0aHViLnYxIhMKEUdpdEh1YlVuYXZhaWxhYmxlIhYKFEluc3RhbGxhdGlvblJlcXVpcmVkImEKDEluc3RhbGxhdGlvbhIKCgJpZBgBIAEoAxIVCg1hY2NvdW50X2xvZ2luGAIgASgJEi4KCmNyZWF0ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wImEKClJlcG9zaXRvcnkSEQoJZnVsbF9uYW1lGAEgASgJEhYKDmRlZmF1bHRfYnJhbmNoGAIgASgJEg8KB3ByaXZhdGUYAyABKAgSFwoPaW5zdGFsbGF0aW9uX2lkGAQgASgDIoMBCgZTb3VyY2USEgoKcmVwb3NpdG9yeRgBIAEoCRIOCgZicmFuY2gYAiABKAkSDgoGZm9sZGVyGAMgASgJEhwKD2RvY2tlcmZpbGVfcGF0aBgEIAEoCUgAiAEBEhMKC2F1dG9fZGVwbG95GAUgASgIQhIKEF9kb2NrZXJmaWxlX3BhdGgiNAoYU3RhcnRJbnN0YWxsYXRpb25SZXF1ZXN0EhgKBm9yZ19pZBgBIAEoCUIIukgFcgOwAQEidwoZU3RhcnRJbnN0YWxsYXRpb25SZXNwb25zZRITCgtpbnN0YWxsX3VybBgBIAEoCRIuCgpleHBpcmVzX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1hdXRob3JpemVfdXJsGAMgASgJIm4KG0NvbXBsZXRlSW5zdGFsbGF0aW9uUmVxdWVzdBIWCgVzdGF0ZRgBIAEoCUIHukgEcgIQARIgCg9pbnN0YWxsYXRpb25faWQYAiABKANCB7pIBCICIAASFQoEY29kZRgDIAEoCUIHukgEcgIQASJiChxDb21wbGV0ZUluc3RhbGxhdGlvblJlc3BvbnNlEg4KBm9yZ19pZBgBIAEoCRIyCgxpbnN0YWxsYXRpb24YAiABKAsyHC5sb2NvLmdpdGh1Yi52MS5JbnN0YWxsYXRpb24iNAoYTGlzdEluc3RhbGxhdGlvbnNSZXF1ZXN0EhgKBm9yZ19pZBgBIAEoCUIIukgFcgOwAQEiZAoZTGlzdEluc3RhbGxhdGlvbnNSZXNwb25zZRIzCg1pbnN0YWxsYXRpb25zGAEgAygLMhwubG9jby5naXRodWIudjEuSW5zdGFsbGF0aW9uEhIKCmNvbmZpZ3VyZWQYAiABKAgibwoXTGlzdFJlcG9zaXRvcmllc1JlcXVlc3QSHgoMd29ya3NwYWNlX2lkGAEgASgJQgi6SAVyA7ABARIgCg9pbnN0YWxsYXRpb25faWQYAiABKANCB7pIBCICIAASEgoKcGFnZV90b2tlbhgDIAEoCSJlChhMaXN0UmVwb3NpdG9yaWVzUmVzcG9uc2USMAoMcmVwb3NpdG9yaWVzGAEgAygLMhoubG9jby5naXRodWIudjEuUmVwb3NpdG9yeRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiaQoTTGlzdEJyYW5jaGVzUmVxdWVzdBIeCgx3b3Jrc3BhY2VfaWQYASABKAlCCLpIBXIDsAEBEh4KCnJlcG9zaXRvcnkYAiABKAlCCrpIB3IFEAEYgAgSEgoKcGFnZV90b2tlbhgDIAEoCSJBChRMaXN0QnJhbmNoZXNSZXNwb25zZRIQCghicmFuY2hlcxgBIAMoCRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiWgoYUmVzb2x2ZVJlcG9zaXRvcnlSZXF1ZXN0Eh4KDHdvcmtzcGFjZV9pZBgBIAEoCUIIukgFcgOwAQESHgoKcmVwb3NpdG9yeRgCIAEoCUIKukgHcgUQARiACCJLChlSZXNvbHZlUmVwb3NpdG9yeVJlc3BvbnNlEi4KCnJlcG9zaXRvcnkYASABKAsyGi5sb2NvLmdpdGh1Yi52MS5SZXBvc2l0b3J5IvkEChVHZXRFeHBvc2VkUG9ydFJlcXVlc3QSHgoMd29ya3NwYWNlX2lkGAEgASgJQgi6SAVyA7ABARIeCgpyZXBvc2l0b3J5GAIgASgJQgq6SAdyBRABGIAIEhoKBmJyYW5jaBgDIAEoCUIKukgHcgUQARj/ARL9AQoGZm9sZGVyGAQgASgJQuwBukjoAboB3wEKDXNvdXJjZS5mb2xkZXISQGZvbGRlciBtdXN0IGJlICcuJyBvciBhIHJlbGF0aXZlIGRpcmVjdG9yeSBpbnNpZGUgdGhlIHJlcG9zaXRvcnkaiwF0aGlzID09ICcnIHx8IHRoaXMgPT0gJy4nIHx8ICghdGhpcy5zdGFydHNXaXRoKCcvJykgJiYgIXRoaXMuZW5kc1dpdGgoJy8nKSAmJiAhdGhpcy5zcGxpdCgnLycpLmV4aXN0cyhwLCBwID09ICcuLicgfHwgcCA9PSAnLicgfHwgcCA9PSAnJykpcgMYgAgS7wEKD2RvY2tlcmZpbGVfcGF0aBgFIAEoCULQAbpIzAG6AcEBChZzb3VyY2UuZG9ja2VyZmlsZV9wYXRoEjlkb2NrZXJmaWxlX3BhdGggbXVzdCBiZSBhIHJlbGF0aXZlIHBhdGggaW5zaWRlIHRoZSBmb2xkZXIabCF0aGlzLnN0YXJ0c1dpdGgoJy8nKSAmJiAhdGhpcy5lbmRzV2l0aCgnLycpICYmICF0aGlzLnNwbGl0KCcvJykuZXhpc3RzKHAsIHAgPT0gJy4uJyB8fCBwID09ICcuJyB8fCBwID09ICcnKXIFEAEYgAhIAIgBAUISChBfZG9ja2VyZmlsZV9wYXRoIiYKFkdldEV4cG9zZWRQb3J0UmVzcG9uc2USDAoEcG9ydBgBIAEoBSJTChBHZXRTb3VyY2VSZXF1ZXN0Eh0KC3Jlc291cmNlX2lkGAEgASgJQgi6SAVyA7ABARIgCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIIukgFcgOwAQEiTQoRR2V0U291cmNlUmVzcG9uc2USJgoGc291cmNlGAEgASgLMhYubG9jby5naXRodWIudjEuU291cmNlEhAKCHJldmlzaW9uGAIgASgDItEFChBTZXRTb3VyY2VSZXF1ZXN0Eh0KC3Jlc291cmNlX2lkGAEgASgJQgi6SAVyA7ABARIgCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIIukgFcgOwAQESEAoIcmV2aXNpb24YAyABKAMSHgoKcmVwb3NpdG9yeRgEIAEoCUIKukgHcgUQARiACBIaCgZicmFuY2gYBSABKAlCCrpIB3IFEAEY/wES/QEKBmZvbGRlchgGIAEoCULsAbpI6AG6Ad8BCg1zb3VyY2UuZm9sZGVyEkBmb2xkZXIgbXVzdCBiZSAnLicgb3IgYSByZWxhdGl2ZSBkaXJlY3RvcnkgaW5zaWRlIHRoZSByZXBvc2l0b3J5GosBdGhpcyA9PSAnJyB8fCB0aGlzID09ICcuJyB8fCAoIXRoaXMuc3RhcnRzV2l0aCgnLycpICYmICF0aGlzLmVuZHNXaXRoKCcvJykgJiYgIXRoaXMuc3BsaXQoJy8nKS5leGlzdHMocCwgcCA9PSAnLi4nIHx8IHAgPT0gJy4nIHx8IHAgPT0gJycpKXIDGIAIEu8BCg9kb2NrZXJmaWxlX3BhdGgYByABKAlC0AG6SMwBugHBAQoWc291cmNlLmRvY2tlcmZpbGVfcGF0aBI5ZG9ja2VyZmlsZV9wYXRoIG11c3QgYmUgYSByZWxhdGl2ZSBwYXRoIGluc2lkZSB0aGUgZm9sZGVyGmwhdGhpcy5zdGFydHNXaXRoKCcvJykgJiYgIXRoaXMuZW5kc1dpdGgoJy8nKSAmJiAhdGhpcy5zcGxpdCgnLycpLmV4aXN0cyhwLCBwID09ICcuLicgfHwgcCA9PSAnLicgfHwgcCA9PSAnJylyBRABGIAISACIAQESGAoLYXV0b19kZXBsb3kYCCABKAhIAYgBAUISChBfZG9ja2VyZmlsZV9wYXRoQg4KDF9hdXRvX2RlcGxveSJNChFTZXRTb3VyY2VSZXNwb25zZRImCgZzb3VyY2UYASABKAsyFi5sb2NvLmdpdGh1Yi52MS5Tb3VyY2USEAoIcmV2aXNpb24YAiABKAMiaAoTRGVsZXRlU291cmNlUmVxdWVzdBIdCgtyZXNvdXJjZV9pZBgBIAEoCUIIukgFcgOwAQESIAoOZW52aXJvbm1lbnRfaWQYAiABKAlCCLpIBXIDsAEBEhAKCHJldmlzaW9uGAMgASgDIigKFERlbGV0ZVNvdXJjZVJlc3BvbnNlEhAKCHJldmlzaW9uGAEgASgDMuIHCg1HaXRIdWJTZXJ2aWNlEmgKEVN0YXJ0SW5zdGFsbGF0aW9uEigubG9jby5naXRodWIudjEuU3RhcnRJbnN0YWxsYXRpb25SZXF1ZXN0GikubG9jby5naXRodWIudjEuU3RhcnRJbnN0YWxsYXRpb25SZXNwb25zZRJxChRDb21wbGV0ZUluc3RhbGxhdGlvbhIrLmxvY28uZ2l0aHViLnYxLkNvbXBsZXRlSW5zdGFsbGF0aW9uUmVxdWVzdBosLmxvY28uZ2l0aHViLnYxLkNvbXBsZXRlSW5zdGFsbGF0aW9uUmVzcG9uc2USaAoRTGlzdEluc3RhbGxhdGlvbnMSKC5sb2NvLmdpdGh1Yi52MS5MaXN0SW5zdGFsbGF0aW9uc1JlcXVlc3QaKS5sb2NvLmdpdGh1Yi52MS5MaXN0SW5zdGFsbGF0aW9uc1Jlc3BvbnNlEmUKEExpc3RSZXBvc2l0b3JpZXMSJy5sb2NvLmdpdGh1Yi52MS5MaXN0UmVwb3NpdG9yaWVzUmVxdWVzdBooLmxvY28uZ2l0aHViLnYxLkxpc3RSZXBvc2l0b3JpZXNSZXNwb25zZRJZCgxMaXN0QnJhbmNoZXMSIy5sb2NvLmdpdGh1Yi52MS5MaXN0QnJhbmNoZXNSZXF1ZXN0GiQubG9jby5naXRodWIudjEuTGlzdEJyYW5jaGVzUmVzcG9uc2USaAoRUmVzb2x2ZVJlcG9zaXRvcnkSKC5sb2NvLmdpdGh1Yi52MS5SZXNvbHZlUmVwb3NpdG9yeVJlcXVlc3QaKS5sb2NvLmdpdGh1Yi52MS5SZXNvbHZlUmVwb3NpdG9yeVJlc3BvbnNlEl8KDkdldEV4cG9zZWRQb3J0EiUubG9jby5naXRodWIudjEuR2V0RXhwb3NlZFBvcnRSZXF1ZXN0GiYubG9jby5naXRodWIudjEuR2V0RXhwb3NlZFBvcnRSZXNwb25zZRJQCglHZXRTb3VyY2USIC5sb2NvLmdpdGh1Yi52MS5HZXRTb3VyY2VSZXF1ZXN0GiEubG9jby5naXRodWIudjEuR2V0U291cmNlUmVzcG9uc2USUAoJU2V0U291cmNlEiAubG9jby5naXRodWIudjEuU2V0U291cmNlUmVxdWVzdBohLmxvY28uZ2l0aHViLnYxLlNldFNvdXJjZVJlc3BvbnNlElkKDERlbGV0ZVNvdXJjZRIjLmxvY28uZ2l0aHViLnYxLkRlbGV0ZVNvdXJjZVJlcXVlc3QaJC5sb2NvLmdpdGh1Yi52MS5EZWxldGVTb3VyY2VSZXNwb25zZUI6WjhnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2dpdGh1Yi92MTtnaXRodWJ2MWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_timestamp]);
 
 /**
  * GitHubUnavailable marks the error of a call to a server without a GitHub App.
@@ -779,6 +779,116 @@ export const ResolveRepositoryResponseSchema: GenMessage<ResolveRepositoryRespon
   messageDesc(file_loco_github_v1_github, 16);
 
 /**
+ * @generated from message loco.github.v1.GetExposedPortRequest
+ */
+export type GetExposedPortRequest = Message<"loco.github.v1.GetExposedPortRequest"> & {
+  /**
+   * @generated from field: string workspace_id = 1;
+   */
+  workspaceId: string;
+
+  /**
+   * OWNER/REPO or a github.com URL.
+   *
+   * @generated from field: string repository = 2;
+   */
+  repository: string;
+
+  /**
+   * @generated from field: string branch = 3;
+   */
+  branch: string;
+
+  /**
+   * "." or empty for the repository root.
+   *
+   * @generated from field: string folder = 4;
+   */
+  folder: string;
+
+  /**
+   * Relative to folder; unset reads the Dockerfile at the folder's root.
+   *
+   * @generated from field: optional string dockerfile_path = 5;
+   */
+  dockerfilePath?: string | undefined;
+};
+
+/**
+ * @generated from message loco.github.v1.GetExposedPortRequest
+ */
+export type GetExposedPortRequestJson = {
+  /**
+   * @generated from field: string workspace_id = 1;
+   */
+  workspaceId?: string;
+
+  /**
+   * OWNER/REPO or a github.com URL.
+   *
+   * @generated from field: string repository = 2;
+   */
+  repository?: string;
+
+  /**
+   * @generated from field: string branch = 3;
+   */
+  branch?: string;
+
+  /**
+   * "." or empty for the repository root.
+   *
+   * @generated from field: string folder = 4;
+   */
+  folder?: string;
+
+  /**
+   * Relative to folder; unset reads the Dockerfile at the folder's root.
+   *
+   * @generated from field: optional string dockerfile_path = 5;
+   */
+  dockerfilePath?: string;
+};
+
+/**
+ * Describes the message loco.github.v1.GetExposedPortRequest.
+ * Use `create(GetExposedPortRequestSchema)` to create a new message.
+ */
+export const GetExposedPortRequestSchema: GenMessage<GetExposedPortRequest, {jsonType: GetExposedPortRequestJson}> = /*@__PURE__*/
+  messageDesc(file_loco_github_v1_github, 17);
+
+/**
+ * @generated from message loco.github.v1.GetExposedPortResponse
+ */
+export type GetExposedPortResponse = Message<"loco.github.v1.GetExposedPortResponse"> & {
+  /**
+   * The lowest TCP port written as a number; 0 when there is none, or the branch has no Dockerfile there.
+   *
+   * @generated from field: int32 port = 1;
+   */
+  port: number;
+};
+
+/**
+ * @generated from message loco.github.v1.GetExposedPortResponse
+ */
+export type GetExposedPortResponseJson = {
+  /**
+   * The lowest TCP port written as a number; 0 when there is none, or the branch has no Dockerfile there.
+   *
+   * @generated from field: int32 port = 1;
+   */
+  port?: number;
+};
+
+/**
+ * Describes the message loco.github.v1.GetExposedPortResponse.
+ * Use `create(GetExposedPortResponseSchema)` to create a new message.
+ */
+export const GetExposedPortResponseSchema: GenMessage<GetExposedPortResponse, {jsonType: GetExposedPortResponseJson}> = /*@__PURE__*/
+  messageDesc(file_loco_github_v1_github, 18);
+
+/**
  * @generated from message loco.github.v1.GetSourceRequest
  */
 export type GetSourceRequest = Message<"loco.github.v1.GetSourceRequest"> & {
@@ -813,7 +923,7 @@ export type GetSourceRequestJson = {
  * Use `create(GetSourceRequestSchema)` to create a new message.
  */
 export const GetSourceRequestSchema: GenMessage<GetSourceRequest, {jsonType: GetSourceRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 17);
+  messageDesc(file_loco_github_v1_github, 19);
 
 /**
  * @generated from message loco.github.v1.GetSourceResponse
@@ -858,7 +968,7 @@ export type GetSourceResponseJson = {
  * Use `create(GetSourceResponseSchema)` to create a new message.
  */
 export const GetSourceResponseSchema: GenMessage<GetSourceResponse, {jsonType: GetSourceResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 18);
+  messageDesc(file_loco_github_v1_github, 20);
 
 /**
  * @generated from message loco.github.v1.SetSourceRequest
@@ -971,7 +1081,7 @@ export type SetSourceRequestJson = {
  * Use `create(SetSourceRequestSchema)` to create a new message.
  */
 export const SetSourceRequestSchema: GenMessage<SetSourceRequest, {jsonType: SetSourceRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 19);
+  messageDesc(file_loco_github_v1_github, 21);
 
 /**
  * @generated from message loco.github.v1.SetSourceResponse
@@ -1008,7 +1118,7 @@ export type SetSourceResponseJson = {
  * Use `create(SetSourceResponseSchema)` to create a new message.
  */
 export const SetSourceResponseSchema: GenMessage<SetSourceResponse, {jsonType: SetSourceResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 20);
+  messageDesc(file_loco_github_v1_github, 22);
 
 /**
  * @generated from message loco.github.v1.DeleteSourceRequest
@@ -1059,7 +1169,7 @@ export type DeleteSourceRequestJson = {
  * Use `create(DeleteSourceRequestSchema)` to create a new message.
  */
 export const DeleteSourceRequestSchema: GenMessage<DeleteSourceRequest, {jsonType: DeleteSourceRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 21);
+  messageDesc(file_loco_github_v1_github, 23);
 
 /**
  * @generated from message loco.github.v1.DeleteSourceResponse
@@ -1086,7 +1196,7 @@ export type DeleteSourceResponseJson = {
  * Use `create(DeleteSourceResponseSchema)` to create a new message.
  */
 export const DeleteSourceResponseSchema: GenMessage<DeleteSourceResponse, {jsonType: DeleteSourceResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 22);
+  messageDesc(file_loco_github_v1_github, 24);
 
 /**
  * GitHubService connects organizations to the Loco GitHub App and saves the repository each
@@ -1162,6 +1272,16 @@ export const GitHubService: GenService<{
     methodKind: "unary";
     input: typeof ResolveRepositoryRequestSchema;
     output: typeof ResolveRepositoryResponseSchema;
+  },
+  /**
+   * GetExposedPort returns the port the last stage of a source's Dockerfile exposes; workspace read is required.
+   *
+   * @generated from rpc loco.github.v1.GitHubService.GetExposedPort
+   */
+  getExposedPort: {
+    methodKind: "unary";
+    input: typeof GetExposedPortRequestSchema;
+    output: typeof GetExposedPortResponseSchema;
   },
   /**
    * GetSource returns the repository a service builds from in one environment; resource read is required.
