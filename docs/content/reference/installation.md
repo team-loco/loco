@@ -360,6 +360,8 @@ locoadm recovery export --context control-plane --namespace loco-system \
   --share-recipient SECOND_CUSTODIAN_AGE_RECIPIENT
 ```
 
+Each recipient is the public half of a post-quantum [age](https://age-encryption.org) key and starts with `age1pq1`. Each custodian creates a key with `age-keygen` from age 1.4.0 or later and keeps the private half. A recipient that starts with `age1` but not `age1pq1` is refused.
+
 Supply one distinct recipient per configured recovery share, in share order, plus a separate material recipient. Match the chart's share count. `--seal-secret` defaults to `openbao-seal`; pass an empty name for KMS or transit auto-unseal. `--init-secret` defaults to `loco-control-plane-openbao-init`.
 
 Only ciphertext reaches the new output directory. `material.age` contains the static seal key, when selected, and generate-root token; each `share-N.age` belongs to one custodian. Source Secrets remain intact. Verify restoration before removing source material. Preserve PostgreSQL backups, OpenBao snapshots, volumes and external-service backups through their respective backup procedures.

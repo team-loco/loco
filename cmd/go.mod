@@ -9,7 +9,7 @@ require (
 	charm.land/fang/v2 v2.1.0
 	charm.land/lipgloss/v2 v2.1.1
 	connectrpc.com/connect/v2 v2.2.0
-	filippo.io/age v1.3.2
+	filippo.io/age v1.4.0
 	github.com/Masterminds/semver/v3 v3.5.0
 	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/charmbracelet/x/term v0.2.2

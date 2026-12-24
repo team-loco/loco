@@ -46,9 +46,10 @@ func Command() *cobra.Command {
 		StringVar(&initName, "init-secret", "loco-control-plane-openbao-init", "OpenBao initialization Secret")
 	export.Flags().StringVar(&options.Output, "output", "", "New directory for encrypted recovery files")
 	export.Flags().
-		StringVar(&options.Recipient, "recipient", "", "Age X25519 recipient for seal material and the generate-root token")
+		StringVar(&options.Recipient, "recipient", "",
+			"Post-quantum age recipient (age1pq1...) for seal material and the generate-root token")
 	export.Flags().StringArrayVar(&options.ShareRecipients, "share-recipient", nil,
-		"Distinct age X25519 recipient for each share; repeat in share order",
+		"Distinct post-quantum age recipient (age1pq1...) for each share; repeat in share order",
 	)
 	for _, flag := range []string{"context", "output", "recipient", "share-recipient"} {
 		if err := export.MarkFlagRequired(flag); err != nil {
