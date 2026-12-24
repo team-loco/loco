@@ -3,6 +3,7 @@ package bucketobjects
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -135,5 +136,37 @@ func TestLinkInABucketTheStoreLacksIsNotReady(t *testing.T) {
 	_, err := client.Link(t.Context(), "docs/a.txt", time.Hour)
 	if !errors.Is(err, ErrNotReady) || errors.Is(err, ErrNotFound) {
 		t.Fatalf("link err = %v, want ErrNotReady and not ErrNotFound", err)
+	}
+}
+
+// partStore holds one part and records the time each request may take.
+type partStore struct {
+	limits map[string]time.Duration
+}
+
+func (s *partStore) RoundTrip(req *http.Request) (*http.Response, error) {
+	deadline, _ := req.Context().Deadline()
+	s.limits[req.Method] = time.Until(deadline)
+	body := `<ListPartsResult><Part><PartNumber>1</PartNumber><ETag>e</ETag><Size>5</Size></Part></ListPartsResult>`
+	if req.Method == http.MethodPost {
+		body = `<CompleteMultipartUploadResult><ETag>e</ETag></CompleteMultipartUploadResult>`
+	}
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+}
+
+func TestJoiningThePartsOfAnUploadHasLongerThanOtherRequests(t *testing.T) {
+	store := &partStore{limits: map[string]time.Duration{}}
+	client := New(&http.Client{Transport: store, Timeout: 15 * time.Second}, Bucket{
+		Endpoint:        testEndpoint,
+		Region:          "us-test-1",
+		Name:            testName,
+		AccessKeyID:     "AKIDEXAMPLE",
+		SecretAccessKey: "secret",
+	})
+	if err := client.CompleteUpload(t.Context(), "docs/a.txt", "upload-1", 5); err != nil {
+		t.Fatal(err)
+	}
+	if store.limits[http.MethodGet] > 15*time.Second || store.limits[http.MethodPost] < time.Minute {
+		t.Errorf("time limits = %v, want at most 15s to list and over a minute to complete", store.limits)
 	}
 }

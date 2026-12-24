@@ -82,6 +82,8 @@ func (s *ResourceServer) CompleteBucketUpload(
 	if err != nil {
 		return nil, err
 	}
+	// The upload is completed and recorded even when its caller disconnects.
+	ctx = context.WithoutCancel(ctx)
 	if err = client.CompleteUpload(ctx, req.GetKey(), req.GetUploadId(), req.GetSizeBytes()); err != nil {
 		return nil, objectError(target, err)
 	}

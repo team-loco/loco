@@ -82,6 +82,8 @@ func (s *ResourceServer) DeleteBucketObject(
 	if err != nil {
 		return nil, err
 	}
+	// The object is deleted and the delete recorded even when its caller disconnects.
+	ctx = context.WithoutCancel(ctx)
 	if err = client.Delete(ctx, req.GetKey()); err != nil {
 		return nil, objectError(target, err)
 	}

@@ -104,6 +104,9 @@ func (s *fakeResourceService) CompleteBucketUpload(
 	}
 	objects[req.GetKey()] = content
 	delete(platform.bucket.uploads, req.GetUploadId())
+	if platform.bucket.storeMode == storeModeLoseCompletion {
+		return nil, connect.NewError(connect.CodeInternal, "the answer was lost")
+	}
 	return &resourcev1.CompleteBucketUploadResponse{}, nil
 }
 
@@ -116,12 +119,12 @@ func (s *fakeResourceService) AbortBucketUpload(
 	}
 	s.api.mu.Lock()
 	defer s.api.mu.Unlock()
+	// Deleting an upload that is gone succeeds, as in the API.
 	if _, err := s.api.platform.bucketUpload(
 		req.GetResourceId(), req.GetEnvironmentId(), req.GetKey(), req.GetUploadId(),
-	); err != nil {
-		return nil, err
+	); err == nil {
+		delete(s.api.platform.bucket.uploads, req.GetUploadId())
 	}
-	delete(s.api.platform.bucket.uploads, req.GetUploadId())
 	return &resourcev1.AbortBucketUploadResponse{}, nil
 }
 
@@ -138,6 +141,9 @@ func (f *fakeAPI) handleStorePart(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	f.mu.Lock()
+	release := f.platform.bucket.release
+	f.mu.Unlock()
 	mode, err := f.storePart(query, int32(part), body)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -149,6 +155,8 @@ func (f *fakeAPI) handleStorePart(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, "<Error><Code>AccessDenied</Code></Error>")
 	case storeModeHang:
 		<-r.Context().Done()
+	case storeModeHold:
+		<-release
 	default:
 	}
 }

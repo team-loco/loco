@@ -37,6 +37,10 @@ const (
 
 	storeModeRefuse     = "refuse"
 	storeModeRefuseOnce = "refuse-once"
+	// storeModeHold answers a part once the script sets another mode.
+	storeModeHold = "hold"
+	// storeModeLoseCompletion makes the object of a completed upload and answers with an error.
+	storeModeLoseCompletion = "lose-completion"
 )
 
 var (
@@ -77,8 +81,25 @@ func cmdFakeObjects(ts *testscript.TestScript, api *fakeAPI, neg bool, args []st
 			objects[fmt.Sprintf("%s%04d.txt", args[3], i)] = []byte("x")
 		}
 	case "store-mode":
-		requireArgs(ts, neg, args, 2, "fakeapi store-mode ok|short|hang|refuse|refuse-once")
+		requireArgs(ts, neg, args, 2, "fakeapi store-mode ok|short|hang|refuse|refuse-once|hold|lose-completion")
+		if api.platform.bucket.release != nil {
+			close(api.platform.bucket.release)
+		}
+		api.platform.bucket.release = make(chan struct{})
 		api.platform.bucket.storeMode = args[1]
+	case "calls":
+		requireArgs(ts, neg, args, 3, "fakeapi calls <method> <count>")
+		count, err := strconv.Atoi(args[2])
+		ts.Check(err)
+		calls := 0
+		for _, call := range api.calls {
+			if call.method == args[1] {
+				calls++
+			}
+		}
+		if calls != count {
+			ts.Fatalf("fakeapi: %s was called %d times, want %d", args[1], calls, count)
+		}
 	case "unfinished-upload":
 		requireArgs(ts, false, args, 1, "fakeapi [!] unfinished-upload")
 		if neg == (len(api.platform.bucket.uploads) > 0) {

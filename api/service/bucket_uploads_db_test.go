@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"encoding/xml"
 	"fmt"
 	"io"
@@ -33,6 +34,8 @@ type stubUploads struct {
 	object      string
 	completed   bool
 	aborted     bool
+	// completing runs before the object is made.
+	completing func()
 }
 
 func (s *stubUploads) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -109,6 +112,9 @@ func (s *stubUploads) complete(w http.ResponseWriter, body []byte) {
 		}
 		s.object += s.parts[part.PartNumber-1]
 	}
+	if s.completing != nil {
+		s.completing()
+	}
 	s.completed = true
 	writeStub(w, `<CompleteMultipartUploadResult><ETag>etag</ETag></CompleteMultipartUploadResult>`)
 }
@@ -173,8 +179,11 @@ func TestBucketUploadStoresThePartsSentToItsSignedURLs(t *testing.T) {
 		connect.CodeFailedPrecondition || store.completed {
 		t.Fatalf("complete with a wrong size: %v, completed %v, want FailedPrecondition", err, store.completed)
 	}
-	if _, err = b.resources.CompleteBucketUpload(ctx, b.completeUpload(testUploadKey, 7)); err != nil {
-		t.Fatalf("complete: %v", err)
+	caller, disconnect := context.WithCancel(ctx)
+	defer disconnect()
+	store.completing = disconnect
+	if _, err = b.resources.CompleteBucketUpload(caller, b.completeUpload(testUploadKey, 7)); err != nil {
+		t.Fatalf("complete for a caller that disconnects meanwhile: %v", err)
 	}
 	if store.object != "abcdefg" {
 		t.Fatalf("object = %q, want the parts in order", store.object)

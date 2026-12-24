@@ -31,6 +31,9 @@ var (
 	ErrUploadSize = errors.New("uploaded parts have the wrong size")
 )
 
+// completeTimeout bounds joining the parts of an upload, which takes the store longer the more there are.
+const completeTimeout = 2 * time.Minute
+
 // Bucket is one bucket under its region's S3 endpoint.
 type Bucket struct {
 	// Endpoint is the base URL that requests address the bucket under, as <name>.<endpoint host>.
@@ -44,6 +47,7 @@ type Bucket struct {
 // Client reaches one bucket.
 type Client struct {
 	s3   *s3.Client
+	http *http.Client
 	name string
 }
 
@@ -62,7 +66,7 @@ func New(httpClient *http.Client, bucket Bucket) *Client {
 		RequestChecksumCalculation: aws.RequestChecksumCalculationWhenRequired,
 		ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired,
 	})
-	return &Client{s3: client, name: bucket.Name}
+	return &Client{s3: client, http: httpClient, name: bucket.Name}
 }
 
 // Object is one object of a listing.
@@ -165,9 +169,7 @@ func (c *Client) SignParts(
 	urls := make([]string, 0, count)
 	for part := first; part < first+count; part++ {
 		signed, err := presigner.PresignUploadPart(ctx, &s3.UploadPartInput{
-			Bucket: aws.String(
-				c.name,
-			),
+			Bucket:     aws.String(c.name),
 			Key:        aws.String(key),
 			UploadId:   aws.String(uploadID),
 			PartNumber: aws.Int32(part),
@@ -200,10 +202,12 @@ func (c *Client) CompleteUpload(ctx context.Context, key, uploadID string, size 
 	if stored != size || len(parts) == 0 {
 		return fmt.Errorf("%w: %d bytes in %d parts, want %d bytes", ErrUploadSize, stored, len(parts), size)
 	}
+	slow := *c.http
+	slow.Timeout = completeTimeout
 	_, err := c.s3.CompleteMultipartUpload(ctx, &s3.CompleteMultipartUploadInput{
 		Bucket: aws.String(c.name), Key: aws.String(key), UploadId: aws.String(uploadID),
 		MultipartUpload: &types.CompletedMultipartUpload{Parts: parts},
-	})
+	}, func(options *s3.Options) { options.HTTPClient = &slow })
 	return classify(err)
 }
 

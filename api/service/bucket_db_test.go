@@ -828,6 +828,8 @@ type stubS3 struct {
 	objects map[string]string
 	hosts   []string
 	keyIDs  []string
+	// deleting runs before an object is deleted.
+	deleting func()
 }
 
 func (s *stubS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -860,6 +862,7 @@ func (s *stubS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(http.StatusOK)
 	case r.Method == http.MethodDelete:
+		s.deleting()
 		delete(s.objects, key)
 		w.WriteHeader(http.StatusNoContent)
 	default:
@@ -956,10 +959,20 @@ func TestBucketObjectRequestsUseTheBucketKeysAndMapS3Errors(t *testing.T) {
 		t.Fatalf("link to a missing object: %v, want NotFound", err)
 	}
 
-	if _, err = b.resources.DeleteBucketObject(ctx, &resourcev1.DeleteBucketObjectRequest{
+	caller, disconnect := context.WithCancel(ctx)
+	defer disconnect()
+	stub.deleting = disconnect
+	if _, err = b.resources.DeleteBucketObject(caller, &resourcev1.DeleteBucketObjectRequest{
 		ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(), Key: testObjectKey,
 	}); err != nil {
-		t.Fatalf("delete: %v", err)
+		t.Fatalf("delete for a caller that disconnects meanwhile: %v", err)
+	}
+	var key string
+	if err = b.pool.QueryRow(t.Context(),
+		`SELECT data->>'key' FROM audit_log WHERE action = $1 AND target_id = $2`,
+		audit.BucketObjectDeleted, b.bucketID,
+	).Scan(&key); err != nil || key != testObjectKey {
+		t.Fatalf("audited the delete of %q, %v", key, err)
 	}
 	if _, held := stub.objects[testObjectKey]; held {
 		t.Fatal("the object survived its delete")

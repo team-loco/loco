@@ -5,13 +5,12 @@ cp cat.png 'pictures/my été.png'
 
 exec loco bucket upload uploads 'pictures/my été.png'
 stdout '^Uploaded pictures/my été\.png to my été\.png in uploads \(10 B\)\.$'
+! stderr .
 exec loco bucket download uploads 'my été.png' -
 cmp stdout cat.png
 exec loco bucket upload uploads cat.png photos/
 stdout '^Uploaded cat\.png to photos/cat\.png in uploads '
 fakeapi object uploads production photos/cat.png
-exec loco bucket upload uploads cat.png photos/dog.png
-fakeapi object uploads production photos/dog.png
 
 # a file of more parts than one call signs arrives in order and replaces the object that was there.
 exec loco bucket upload uploads long.txt photos/cat.png
@@ -24,8 +23,10 @@ stdout '\(0 B\)'
 fakeapi object uploads production empty.txt
 
 # a part the store refuses is sent again to a new URL.
+fakeapi calls SignBucketUploadParts 5
 fakeapi store-mode refuse-once
 exec loco bucket upload uploads cat.png again.png
+fakeapi calls SignBucketUploadParts 7
 exec loco bucket download uploads again.png -
 cmp stdout cat.png
 ! fakeapi unfinished-upload
@@ -39,16 +40,27 @@ stderr 'no such file or directory'
 # Ctrl-C stores nothing and deletes the parts.
 [!windows] fakeapi store-mode hang
 [!windows] ! exec loco bucket upload uploads cat.png photos/cat.png &up&
-[!windows] fakeapi wait StoreUpload 147
+[!windows] fakeapi wait StoreUpload 144
 [!windows] kill -INT up
 [!windows] wait up
 [!windows] stderr '(?i)upload canceled'
 [!windows] ! fakeapi unfinished-upload
 
-# so does a file that changes during the upload.
+# a file that changes while every part arrives stores nothing.
+[!windows] fakeapi store-mode hold
+[!windows] ! exec loco bucket upload uploads growing.txt &growing&
+[!windows] fakeapi wait StoreUpload 145
+[!windows] cp long.txt growing.txt
+[!windows] fakeapi store-mode ok
+[!windows] wait growing
+[!windows] stderr '(?i)the file changed during the upload'
+[!windows] ! fakeapi unfinished-upload
+! fakeapi object uploads production growing.txt
+
+# so does a file that changes while the store refuses a part.
 [!windows] fakeapi store-mode refuse
 [!windows] ! exec loco bucket upload uploads changing.txt &changing&
-[!windows] fakeapi wait StoreUpload 148
+[!windows] fakeapi wait StoreUpload 147
 [!windows] cp long.txt changing.txt
 [!windows] wait changing
 [!windows] stderr '(?i)the file changed during the upload'
@@ -56,6 +68,18 @@ stderr 'no such file or directory'
 fakeapi store-mode ok
 exec loco bucket download uploads photos/cat.png -
 cmp stdout long.txt
+
+# a terminal shows how much has been sent.
+[!windows] exec terminal 200 bucket upload uploads cat.png
+[!windows] stdout 'Sent 10 B of 10 B'
+
+# an upload whose last answer is lost may have finished, and the error names the command that shows it.
+fakeapi store-mode lose-completion
+! exec loco bucket upload uploads cat.png 'my photos/lost.png'
+stderr '(?i)the upload may have finished'
+stderr 'loco\s+bucket\s+list\s+uploads\s+''my\s+photos/''\s+--env\s+production'
+fakeapi object uploads production 'my photos/lost.png'
+fakeapi store-mode ok
 
 # an API refusal stops the upload with its reason and deletes the parts.
 fakeapi fail SignBucketUploadParts failed_precondition
@@ -67,6 +91,8 @@ stderr '(?i)upload cat\.png to uploads: .*SignBucketUploadParts'
 -- cat.png --
 meow-meow
 -- changing.txt --
+meow
+-- growing.txt --
 meow
 -- empty.txt --
 -- long.txt --
