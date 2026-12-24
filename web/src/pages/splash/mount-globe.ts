@@ -85,19 +85,15 @@ export function mountGlobe(host: HTMLElement, world: World): () => void {
 	if (ctx === null) return () => undefined;
 	ctx.scale(dpr, dpr);
 
-	const style = getComputedStyle(host);
-	const css = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
-	const rgb = (color: string): Rgb => {
-		ctx.fillStyle = "#000";
-		ctx.fillStyle = color;
-		const resolved = ctx.fillStyle;
-		if (typeof resolved !== "string") return [0, 0, 0];
-		if (resolved.startsWith("#")) return [1, 3, 5].map((i) => parseInt(resolved.slice(i, i + 2), 16));
-		return (resolved.match(/[\d.]+/g) ?? ["0", "0", "0"]).slice(0, 3).map(Number);
+	// Custom properties compute to their raw text, such as `light-dark(…)`; `color` computes to an rgb value.
+	canvas.style.forcedColorAdjust = "none";
+	const rgb = (token: string): Rgb => {
+		canvas.style.color = `var(${token})`;
+		return (getComputedStyle(canvas).color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
 	};
-	const ink = rgb(css("--fg", "#1b1b1a"));
-	const paper = rgb(css("--bg", "#fff"));
-	const brand = rgb(css("--brand", "#2455eb"));
+	const ink = rgb("--fg");
+	const paper = rgb("--bg");
+	const brand = rgb("--brand");
 	const mix = (c: Rgb, percent: number) => `rgba(${c.join(",")},${String(percent / 100)})`;
 	const over = (percent: number) =>
 		`rgb(${ink.map((v, i) => Math.round((v * percent) / 100 + (paper[i] ?? 0) * (1 - percent / 100))).join(",")})`;
