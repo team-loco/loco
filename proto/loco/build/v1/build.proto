@@ -139,8 +139,13 @@ message GetBuildResponse {
 message ListBuildsRequest {
   option (buf.validate.message).cel = {
     id: "list_builds.scope"
-    message: "provide resource_id, or workspace_id with origin_environment_id"
-    expression: "(this.resource_id != '' && this.workspace_id == '') || (this.resource_id == '' && this.workspace_id != '' && has(this.origin_environment_id))"
+    message: "provide exactly one of resource_id and workspace_id"
+    expression: "(this.resource_id != '') != (this.workspace_id != '')"
+  };
+  option (buf.validate.message).cel = {
+    id: "list_builds.environment"
+    message: "workspace_id requires origin_environment_id"
+    expression: "this.workspace_id == '' || has(this.origin_environment_id)"
   };
   option (buf.validate.message).cel = {
     id: "list_builds.resource_ids"

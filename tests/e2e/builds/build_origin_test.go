@@ -63,6 +63,13 @@ func TestBuildOriginDoesNotBindItsImageToAnEnvironment(t *testing.T) {
 	if err != nil || len(production.GetBuilds()) != 0 {
 		t.Fatalf("production build history = %v, error %v; staging origin must stay distinct", production, err)
 	}
+	staged, err := p.User.Build.ListBuilds(t.Context(), &buildv1.ListBuildsRequest{
+		WorkspaceId: w.ID, OriginEnvironmentId: &originID,
+	})
+	if err != nil || len(staged.GetBuilds()) != 1 || staged.GetBuilds()[0].GetId() != build.GetId() ||
+		staged.GetBuilds()[0].GetResourceName() != app {
+		t.Fatalf("staging environment builds = %v, error %v", staged, err)
+	}
 	all, err := p.User.Build.ListBuilds(t.Context(), &buildv1.ListBuildsRequest{ResourceId: resourceID})
 	if err != nil || len(all.GetBuilds()) != 1 || all.GetBuilds()[0].GetId() != build.GetId() {
 		t.Fatalf("builds after reuse = %v, error %v; production must not rebuild", all, err)

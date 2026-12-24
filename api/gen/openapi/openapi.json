@@ -16792,7 +16792,7 @@
         },
         "title": "ListBuildsRequest",
         "additionalProperties": false,
-        "description": "ListBuildsRequest lists the builds of one resource, or of one environment of a workspace.\nresource_ids requires workspace_id\nprovide resource_id, or workspace_id with origin_environment_id\n"
+        "description": "ListBuildsRequest lists the builds of one resource, or of one environment of a workspace.\nworkspace_id requires origin_environment_id\nresource_ids requires workspace_id\nprovide exactly one of resource_id and workspace_id\n"
       },
       "loco.build.v1.ListBuildsResponse": {
         "type": "object",

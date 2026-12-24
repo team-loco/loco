@@ -1184,7 +1184,7 @@ const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\x0fGetBuildRequest\x12#\n" +
 	"\bbuild_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\abuildId\">\n" +
 	"\x10GetBuildResponse\x12*\n" +
-	"\x05build\x18\x01 \x01(\v2\x14.loco.build.v1.BuildR\x05build\"\xae\x06\n" +
+	"\x05build\x18\x01 \x01(\v2\x14.loco.build.v1.BuildR\x05build\"\xcd\x06\n" +
 	"\x11ListBuildsRequest\x12,\n" +
 	"\vresource_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12'\n" +
@@ -1196,8 +1196,9 @@ const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\x13include_total_count\x18\x05 \x01(\bR\x11includeTotalCount\x12.\n" +
 	"\fworkspace_id\x18\x06 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\vworkspaceId\x12I\n" +
 	"\bstatuses\x18\a \x03(\x0e2\x1a.loco.build.v1.BuildStatusB\x11\xbaH\x0e\x92\x01\v\x18\x01\"\a\x82\x01\x04\x10\x01 \x00R\bstatuses\x124\n" +
-	"\fresource_ids\x18\b \x03(\tB\x11\xbaH\x0e\x92\x01\v\x10d\x18\x01\"\x05r\x03\xb0\x01\x01R\vresourceIds:\xe4\x02\xbaH\xe0\x02\x1a\xe4\x01\n" +
-	"\x11list_builds.scope\x12?provide resource_id, or workspace_id with origin_environment_id\x1a\x8d\x01(this.resource_id != '' && this.workspace_id == '') || (this.resource_id == '' && this.workspace_id != '' && has(this.origin_environment_id))\x1aw\n" +
+	"\fresource_ids\x18\b \x03(\tB\x11\xbaH\x0e\x92\x01\v\x10d\x18\x01\"\x05r\x03\xb0\x01\x01R\vresourceIds:\x83\x03\xbaH\xff\x02\x1a\x7f\n" +
+	"\x11list_builds.scope\x123provide exactly one of resource_id and workspace_id\x1a5(this.resource_id != '') != (this.workspace_id != '')\x1a\x82\x01\n" +
+	"\x17list_builds.environment\x12+workspace_id requires origin_environment_id\x1a:this.workspace_id == '' || has(this.origin_environment_id)\x1aw\n" +
 	"\x18list_builds.resource_ids\x12\"resource_ids requires workspace_id\x1a7size(this.resource_ids) == 0 || this.workspace_id != ''B\x18\n" +
 	"\x16_origin_environment_id\"\x8b\x01\n" +
 	"\x12ListBuildsResponse\x12,\n" +
