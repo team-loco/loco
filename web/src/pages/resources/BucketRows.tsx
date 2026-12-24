@@ -112,7 +112,7 @@ function columns(environmentId: string): DataColumn<ListRow>[] {
 			header: "Latency, p95",
 			size: 110,
 			enableSorting: false,
-			meta: { fit: true },
+			meta: { fit: true, defaultHidden: true },
 			cell: ({ row }) => <UsageOf row={row.original}>{(id) => <LatencyCell id={id} />}</UsageOf>,
 		},
 		{

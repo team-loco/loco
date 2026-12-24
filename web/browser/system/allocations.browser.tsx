@@ -9,7 +9,7 @@ import { ObservabilityService } from "@gen/loco/observability/v1/observability_p
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import { Route, Routes } from "react-router";
 import { expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { SystemOrgDetail } from "@/pages/system/OrgDetail";
 import { Resources } from "@/pages/Resources";
 import { renderConsole } from "../fixture";
@@ -110,6 +110,10 @@ test("workspace allocation sorting resets paging and resource search preserves w
 	await expect.element(table.getByRole("row")).toHaveLength(2);
 	await table.getByRole("link", { name: "shared", exact: true }).click();
 	const resources = page.getByRole("table", { name: "Resources", exact: true });
+	await resources.getByRole("button", { name: "Add a column", exact: true }).click();
+	await page.getByRole("option", { name: "CPU", exact: true }).click();
+	await page.getByRole("option", { name: "Memory", exact: true }).click();
+	await userEvent.keyboard("{Escape}");
 	await expect.element(resources.getByRole("columnheader", { name: "CPU", exact: true })).toBeVisible();
 	const row = resources.getByRole("row").filter({ hasText: "capacity-api" });
 	await expect.element(row).toMatchTextContent("0.125 vCPU");

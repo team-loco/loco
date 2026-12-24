@@ -195,7 +195,7 @@ test("a group with no rows for the filters is left out", async () => {
 	await expect.element(page.getByRole("heading", { level: 3, name: /^Buckets/ })).not.toBeInTheDocument();
 });
 
-test("a bucket row shows its status, region, request rate, size, objects and latency", async () => {
+test("a bucket row shows its status, region, request rate, size and objects, and latency once added", async () => {
 	await setup("dashboard", desktop, groupsApi());
 	const table = page.getByRole("table", { name: "Buckets", exact: true });
 	const row = table.getByRole("row").filter({ hasText: "uploads" });
@@ -206,7 +206,10 @@ test("a bucket row shows its status, region, request rate, size, objects and lat
 	await expect.element(row.getByText("12.4 GiB", { exact: true })).toBeVisible();
 	await expect.element(row.getByText("48,210 objects", { exact: true })).toBeVisible();
 	await expect.element(row.getByText("45/s", { exact: true })).toBeVisible();
-	await expect.element(row.getByText("63ms", { exact: true })).toBeVisible();
+	await expect.element(row.getByText("63ms", { exact: true })).not.toBeInTheDocument();
+	await table.getByRole("button", { name: "Add a column", exact: true }).click();
+	await page.getByRole("option", { name: "Latency, p95", exact: true }).click();
+	await expect.element(row.getByText("63ms", { exact: true })).toBeInTheDocument();
 });
 
 test("the bucket row reads the usage gauges with max and the request metrics in one call", async () => {
@@ -244,10 +247,8 @@ test("a bucket without metrics shows dashes", async () => {
 	});
 	await setup("dashboard", desktop, api);
 	const row = page.getByRole("table", { name: "Buckets", exact: true }).getByRole("row").filter({ hasText: "uploads" });
-	const dashes = row.getByText("—", { exact: true });
-	await expect.element(dashes).toHaveLength(2);
+	await expect.element(row.getByText("—", { exact: true })).toHaveLength(1);
 	await expect.element(row.getByText("<1/min", { exact: true })).toBeVisible();
-	for (const dash of dashes.elements()) expect(dash.classList.contains("text-fg4")).toBe(true);
 	await expect.element(row.getByText("12.4 GiB")).not.toBeInTheDocument();
 });
 

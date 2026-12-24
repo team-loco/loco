@@ -1,7 +1,7 @@
 import { createContext, use } from "react";
 import { ImageRef } from "@/components/design/ImageRef";
 import { Link, useLocation } from "react-router";
-import type { Deployment, DeploymentBucket } from "@gen/loco/deployment/v1/deployment_pb";
+import type { DeploymentBucket } from "@gen/loco/deployment/v1/deployment_pb";
 import type { AllocationCoverage } from "@gen/loco/capacity/v1/capacity_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceType, type ResourceReservation } from "@gen/loco/resource/v1/resource_pb";
@@ -12,9 +12,7 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { Sparkline } from "@/components/design/Sparkline";
 import { ROLLOUT_STYLE, StatusBadge, resourceStatusStyle } from "@/components/design/StatusBadge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
-import { deploymentMessage } from "@/hooks/deployment-watch";
 import { deployMarkers } from "@/lib/deploy-markers";
-import { deploymentImage } from "@/lib/deployment-utils";
 import { DRAFT_NOTE } from "@/lib/drafts";
 import { HOUR_MS } from "@/lib/obs-time";
 import { reservationLabel } from "@/lib/reservation";
@@ -141,9 +139,10 @@ export function BucketSizeCell({ id }: { id: string }) {
 	);
 }
 
-/** The image a service runs; a bucket runs none. */
+/** The image a service runs, or the image or repository a draft names; a bucket runs none. */
 export function VersionCell({ row }: { row: ListRow }) {
 	const cell = useActiveCell(row);
+	if (isDraftRow(row)) return <ImageCell row={row} />;
 	return cell === undefined || cell.image === "" || cell.bucketRegion !== undefined ? (
 		<Mono text={null} />
 	) : (
@@ -225,28 +224,10 @@ export function Regions({ row }: { row: ListRow }) {
 	);
 }
 
-/** The newest loaded deployment of the selected environment; a row keeps its deployments newest first. */
-function useLastDeployment(row: ListRow): Deployment | undefined {
-	const { active } = useCells();
-	return row.deployments.find((d) => d.environmentId === active?.id);
-}
-
-export function LastDeployCell({ row }: { row: ListRow }) {
-	const last = useLastDeployment(row);
-	if (isDraftRow(row)) return <ImageCell row={row} />;
-	if (last === undefined) return <span className="text-fg4">—</span>;
-	const message = deploymentMessage(last);
-	return (
-		<div className="flex min-w-0 flex-col gap-0.5">
-			<ImageRef image={deploymentImage(last)} />
-			<CellText text={message !== "" ? message : "Running"} className="text-[12.5px] text-fg3" />
-		</div>
-	);
-}
-
 export function DeployedCell({ row }: { row: ListRow }) {
-	const { nowMs } = useCells();
-	const last = useLastDeployment(row);
+	const { nowMs, active } = useCells();
+	// A row keeps its deployments newest first.
+	const last = row.deployments.find((d) => d.environmentId === active?.id);
 	const deployedMs = last === undefined ? undefined : readyMs(last);
 	return <>{deployedMs === undefined ? "—" : formatRelative(deployedMs, nowMs, { past: true })}</>;
 }

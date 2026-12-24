@@ -5,7 +5,6 @@ import {
 	Created,
 	DeployedCell,
 	ImageCell,
-	LastDeployCell,
 	Mono,
 	NameCell,
 	Regions,
@@ -29,7 +28,7 @@ function reservedColumn(memory: boolean): DataColumn<ListRow> {
 		size: 170,
 		minSize: 130,
 		enableSorting: false,
-		meta: { label: memory ? "Memory" : "CPU" },
+		meta: { label: memory ? "Memory" : "CPU", defaultHidden: true },
 		cell: ({ row }) => <ReservationCell row={row.original} memory={memory} />,
 	};
 }
@@ -59,7 +58,7 @@ export function resourceColumns(nameHeader = "Resource"): DataColumn<ListRow>[] 
 			maxSize: 360,
 			accessorFn: rowName,
 			enableHiding: false,
-			meta: { primary: true, fit: true },
+			meta: { primary: true, fit: true, fitMax: 260 },
 			cell: ({ row }) => <NameCell row={row.original} />,
 		},
 		{
@@ -92,26 +91,17 @@ export function resourceColumns(nameHeader = "Resource"): DataColumn<ListRow>[] 
 			maxSize: 140,
 			accessorFn: (row) => row.replicas?.min ?? 0,
 			sortDescFirst: true,
-			meta: { fit: true },
+			meta: { fit: true, defaultHidden: true },
 			cell: ({ row }) => <ReplicasCell row={row.original} />,
 		},
 		{
 			id: "traffic",
 			header: "Traffic, last hour",
-			size: 116,
+			size: 150,
 			minSize: 110,
 			enableSorting: false,
+			meta: { grow: true },
 			cell: ({ row }) => <TrafficCell row={row.original} />,
-		},
-		{
-			id: "last",
-			header: "Last deploy",
-			size: 140,
-			minSize: 100,
-			maxSize: 200,
-			enableSorting: false,
-			meta: { fit: true },
-			cell: ({ row }) => <LastDeployCell row={row.original} />,
 		},
 		{
 			id: "deploy",
@@ -131,7 +121,7 @@ export function resourceColumns(nameHeader = "Resource"): DataColumn<ListRow>[] 
 			minSize: 72,
 			maxSize: 110,
 			enableSorting: false,
-			meta: { fit: true },
+			meta: { fit: true, defaultHidden: true },
 			cell: () => <SoonTag />,
 		},
 		{
@@ -160,7 +150,7 @@ export function resourceColumns(nameHeader = "Resource"): DataColumn<ListRow>[] 
 			maxSize: 200,
 			accessorFn: (row) => row.createdMs,
 			sortDescFirst: true,
-			meta: { fit: true },
+			meta: { fit: true, defaultHidden: true },
 			cell: ({ row: { original: row } }) => (
 				<Created ms={row.createdMs} by={isDraftRow(row) ? "" : row.resource.createdBy} />
 			),

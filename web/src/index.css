@@ -349,21 +349,32 @@
 	}
 }
 
-/* Content scrolling under the pinned last column fades out into the row's colour while more lies to the right. */
-[data-slot="data-table"]:is([data-scroll="start"], [data-scroll="middle"]) [data-pin="end"] {
+/* Content scrolling under a pinned column fades out into the row's colour while more lies beyond it. */
+[data-slot="data-table"]:is([data-scroll="start"], [data-scroll="middle"]) [data-pin="end"],
+[data-slot="data-table"]:is([data-scroll="middle"], [data-scroll="end"]) [data-pin="start"] {
 	overflow: visible;
 }
 
-[data-slot="data-table"]:is([data-scroll="start"], [data-scroll="middle"]) [data-pin="end"]::after {
+[data-slot="data-table"]:is([data-scroll="start"], [data-scroll="middle"]) [data-pin="end"]::after,
+[data-slot="data-table"]:is([data-scroll="middle"], [data-scroll="end"]) [data-pin="start"]::after {
 	content: "";
 	position: absolute;
 	inset-block: 1px;
-	right: 100%;
 	width: 32px;
 	background:
-		linear-gradient(to right, transparent, var(--row-tint)),
-		linear-gradient(to right, transparent, var(--card-bg, var(--panel)));
+		linear-gradient(var(--fade-to), transparent, var(--row-tint)),
+		linear-gradient(var(--fade-to), transparent, var(--card-bg, var(--panel)));
 	pointer-events: none;
+}
+
+[data-slot="data-table"] [data-pin="end"]::after {
+	--fade-to: to right;
+	right: 100%;
+}
+
+[data-slot="data-table"] [data-pin="start"]::after {
+	--fade-to: to left;
+	left: 100%;
 }
 
 [data-slot="data-table"][data-scroll]::-webkit-scrollbar {
@@ -383,10 +394,6 @@
 	[data-slot="data-table"] {
 		scrollbar-width: thin;
 	}
-}
-
-[data-slot="data-table"]:is([data-scroll="middle"], [data-scroll="end"]) [data-pin="start"] {
-	box-shadow: 1px 0 0 var(--line);
 }
 
 /* A row's tint; pinned cells layer it over their opaque background so they match the rest of the row. */
