@@ -2239,7 +2239,8 @@ type UpdateResourceRequest struct {
 	// failure_policy changes only this environment's next deployment.
 	FailurePolicy *v1.FailurePolicy `protobuf:"bytes,6,opt,name=failure_policy,json=failurePolicy,proto3,oneof" json:"failure_policy,omitempty"`
 	// A new slug: a DNS label other than localhost and resource-<UUID>, unique in the workspace.
-	// Resources that loco.yaml manages keep the slug the file names them by.
+	// Resources that loco.yaml manages keep the slug the file names them by, and so does a resource
+	// that the variables of another refer to in an environment that is not a preview.
 	Slug          *string `protobuf:"bytes,7,opt,name=slug,proto3,oneof" json:"slug,omitempty"`
 	EnvironmentId string  `protobuf:"bytes,8,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
 	// job replaces a job's settings in this environment, checked against revision like

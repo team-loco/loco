@@ -297,7 +297,8 @@ type ResourceServiceClient interface {
 	GetResource(context.Context, *v1.GetResourceRequest) (*v1.GetResourceResponse, error)
 	// UpdateResource updates a resource configuration.
 	UpdateResource(context.Context, *v1.UpdateResourceRequest) (*v1.UpdateResourceResponse, error)
-	// DeleteResource deletes a resource.
+	// DeleteResource deletes a resource. It fails while the variables of another resource refer to it
+	// in an environment that is not a preview.
 	DeleteResource(context.Context, *v1.DeleteResourceRequest) (*v1.DeleteResourceResponse, error)
 	// ListWorkspaceResources lists, searches, filters, sorts and counts the resources of a workspace.
 	// A caller who cannot list the workspace gets the resources of it that GetResource would return,
@@ -387,7 +388,8 @@ type ResourceServiceHandler interface {
 	GetResource(context.Context, *v1.GetResourceRequest) (*v1.GetResourceResponse, error)
 	// UpdateResource updates a resource configuration.
 	UpdateResource(context.Context, *v1.UpdateResourceRequest) (*v1.UpdateResourceResponse, error)
-	// DeleteResource deletes a resource.
+	// DeleteResource deletes a resource. It fails while the variables of another resource refer to it
+	// in an environment that is not a preview.
 	DeleteResource(context.Context, *v1.DeleteResourceRequest) (*v1.DeleteResourceResponse, error)
 	// ListWorkspaceResources lists, searches, filters, sorts and counts the resources of a workspace.
 	// A caller who cannot list the workspace gets the resources of it that GetResource would return,

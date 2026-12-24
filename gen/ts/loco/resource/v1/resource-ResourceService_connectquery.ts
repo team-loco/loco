@@ -31,7 +31,8 @@ export const getResource = ResourceService.method.getResource;
 export const updateResource = ResourceService.method.updateResource;
 
 /**
- * DeleteResource deletes a resource.
+ * DeleteResource deletes a resource. It fails while the variables of another resource refer to it
+ * in an environment that is not a preview.
  *
  * @generated from rpc loco.resource.v1.ResourceService.DeleteResource
  */

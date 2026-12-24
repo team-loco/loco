@@ -228,7 +228,8 @@ func Compute(in Input) (Plan, error) {
 	slices.SortFunc(plan.Operations, func(a, b Operation) int {
 		return strings.Compare(a.Service, b.Service)
 	})
-	resolved, refErrs := ResolveReferences(in.References, in.SecretSizes, in.MaxSecretBytes, plan.Desired)
+	references := withoutDeleted(in.References, plan.Operations)
+	resolved, refErrs := ResolveReferences(references, in.SecretSizes, in.MaxSecretBytes, plan.Desired)
 	plan.Resolved = resolved
 	plan.Errors = append(plan.Errors, refErrs...)
 
@@ -238,6 +239,17 @@ func Compute(in Input) (Plan, error) {
 		plan.Resolved = nil
 	}
 	return plan, nil
+}
+
+// withoutDeleted is references without the resources the operations delete.
+func withoutDeleted(references varref.Environment, operations []Operation) varref.Environment {
+	resources := maps.Clone(references.Resources)
+	for _, op := range operations {
+		if op.Kind == KindDelete {
+			delete(resources, op.Service)
+		}
+	}
+	return varref.Environment{Secrets: references.Secrets, Resources: resources}
 }
 
 // ResolveReferences resolves the variables of every desired service and job against the

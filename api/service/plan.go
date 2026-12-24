@@ -268,6 +268,7 @@ func (s *PlanServer) loadPlan(
 	}
 	plan.Errors = append(plan.Errors, domainErrs...)
 	plan.Errors = append(plan.Errors, nameErrors(plan.Operations, live.resources)...)
+	plan.Errors = append(plan.Errors, deleteErrors(plan, disabledKinds(file, key), references.targets)...)
 	if len(plan.Errors) == 0 {
 		roomErrs, roomErr := roomErrors(
 			ctx,
@@ -404,6 +405,32 @@ func nameErrors(operations []configplan.Operation, resources map[string]genDb.Re
 			errs = append(errs, configplan.Error{
 				Service: op.Service, Path: "name", Err: ErrResourceNameNotUnique.Detail("%s", op.Service),
 			})
+		}
+	}
+	return errs
+}
+
+// deleteErrors reports each service the plan deletes that the stored variables of a resource the
+// file does not declare refer to. The plan resolves the variables of those it declares.
+func deleteErrors(
+	plan configplan.Plan,
+	disabled map[string]resourcev1.ResourceType,
+	targets []environmentTarget,
+) []configplan.Error {
+	deleted := map[string]bool{}
+	for _, op := range plan.Operations {
+		deleted[op.Service] = op.Kind == configplan.KindDelete
+	}
+	users := resourceUsers(slices.DeleteFunc(slices.Clone(targets), func(target environmentTarget) bool {
+		_, inFile := plan.Desired[target.slug]
+		_, off := disabled[target.slug]
+		return inFile || off || deleted[target.slug]
+	}))
+	var errs []configplan.Error
+	for _, op := range plan.Operations {
+		if deleted[op.Service] && len(users[op.Service]) > 0 {
+			inUse := ErrResourceInUse.Detail("%s", strings.Join(users[op.Service], ", "))
+			errs = append(errs, configplan.Error{Service: op.Service, Err: inUse})
 		}
 	}
 	return errs

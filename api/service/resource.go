@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	chClient "github.com/team-loco/loco/internal/clickhouse"
@@ -56,6 +57,10 @@ var (
 	errInvalidResourceName = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
 		"resource name must be 1 to 63 characters and not blank",
+	)
+	ErrResourceInUse = rpcerr.NewCoded(
+		connect.CodeFailedPrecondition,
+		"variables of other resources refer to this resource; remove the references first",
 	)
 	errInvalidResourceSlug = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
@@ -702,6 +707,11 @@ func updateResourceMetadata(
 	if reslug && resource.Partial != nil {
 		return errManagedResourceSlug.Detail("partial %s", *resource.Partial)
 	}
+	if reslug {
+		if err := checkUnreferenced(ctx, qtx, resource); err != nil {
+			return err
+		}
+	}
 	_, err := qtx.UpdateResource(ctx, params)
 	if keyErr := resourceKeyConflict(err, derefString(params.Name), derefString(params.Slug)); keyErr != nil {
 		return keyErr
@@ -767,6 +777,9 @@ func (s *ResourceServer) DeleteResource(
 		}
 		if lockErr := lockResource(ctx, qtx, resourceID); lockErr != nil {
 			return lockErr
+		}
+		if useErr := checkUnreferenced(ctx, qtx, res); useErr != nil {
+			return useErr
 		}
 		if removeErr := removeResourcePlacements(ctx, qtx, res.ID); removeErr != nil {
 			return removeErr
@@ -1396,6 +1409,30 @@ func resourceUsers(targets []environmentTarget) map[string][]string {
 		}
 	}
 	return users
+}
+
+// checkUnreferenced refuses to take the slug of res away while the stored variables of another
+// resource refer to it. The caller holds the locks of the workspace's environments, which every
+// write of variables takes.
+func checkUnreferenced(ctx context.Context, qtx *genDb.Queries, res genDb.Resource) error {
+	rows, err := qtx.ListReferenceCandidates(ctx, res.ID)
+	if err != nil {
+		return fmt.Errorf("list references to the resource: %w", err)
+	}
+	var users []string
+	for _, row := range rows {
+		run, runErr := decodeRun(row.Run)
+		if runErr != nil {
+			return fmt.Errorf("%s: %w", row.Slug, runErr)
+		}
+		if slices.Contains(varref.ReferencedResources(run.GetEnv()), res.Slug) {
+			users = append(users, row.Slug+" in "+row.EnvironmentSlug)
+		}
+	}
+	if len(users) > 0 {
+		return ErrResourceInUse.Detail("%s", strings.Join(users, ", "))
+	}
+	return nil
 }
 
 // resourceTarget reads one resource of the environment's workspace as references in the
