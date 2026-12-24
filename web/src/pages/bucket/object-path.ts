@@ -66,11 +66,23 @@ export function sizeWithBytes(bytes: bigint): string {
 	return `${formatBinary(Number(bytes))} (${formatCount(Number(bytes))} bytes)`;
 }
 
-/** How long a link made at `nowMs` works until `expiresMs`, such as "1 hour" or "15 minutes"; null when the API gave no expiry. */
+/** The lifetimes a person picks for a link; the API allows a minute to 7 days. */
+export const LINK_LIFETIMES = [
+	{ value: "3600", label: "1 hour" },
+	{ value: "86400", label: "1 day" },
+	{ value: "604800", label: "7 days" },
+] as const;
+
+export const DEFAULT_LINK_SECONDS = "3600";
+
+/** How long a link made at `nowMs` works until `expiresMs`, such as "15 minutes", "1 hour" or "7 days"; null when the API gave no expiry. */
 export function linkLifetime(expiresMs: number | undefined, nowMs: number): string | null {
 	if (expiresMs === undefined) return null;
 	const minutes = Math.max(1, Math.round((expiresMs - nowMs) / 60_000));
-	return minutes % 60 === 0 ? pluralize(minutes / 60, "hour") : pluralize(minutes, "minute");
+	// The browser's clock can differ from the API's by minutes, so a longer lifetime rounds to its larger unit.
+	if (minutes < 55) return pluralize(minutes, "minute");
+	const hours = Math.round(minutes / 60);
+	return hours < 24 ? pluralize(hours, "hour") : pluralize(Math.round(hours / 24), "day");
 }
 
 /** The name of the last path segment of a key. */

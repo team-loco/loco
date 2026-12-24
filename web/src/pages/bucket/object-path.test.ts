@@ -74,6 +74,10 @@ test("a link says how long it works from the expiry the API gave", () => {
 	expect(linkLifetime(now + 7_200_000, now)).toBe("2 hours");
 	expect(linkLifetime(now + 15 * 60_000, now)).toBe("15 minutes");
 	expect(linkLifetime(now + 60_000, now)).toBe("1 minute");
+	expect(linkLifetime(now + 86_400_000, now)).toBe("1 day");
+	expect(linkLifetime(now + 7 * 86_400_000, now)).toBe("7 days");
+	expect(linkLifetime(now + 7 * 86_400_000 - 90_000, now)).toBe("7 days");
+	expect(linkLifetime(now + 3_600_000 + 90_000, now)).toBe("1 hour");
 	expect(linkLifetime(undefined, now)).toBeNull();
 });
 

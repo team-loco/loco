@@ -74,7 +74,7 @@ const bucketNameAttempts = 3
 
 // BucketConfig is what the API creates buckets with and reaches their objects through.
 type BucketConfig struct {
-	// LinkTTL is how long a link GetBucketObjectURL returns works.
+	// LinkTTL is how long a link GetBucketObjectURL returns works when the request sets no lifetime.
 	LinkTTL time.Duration
 	// HTTPClient carries the API's requests to buckets' S3 endpoints.
 	HTTPClient *http.Client

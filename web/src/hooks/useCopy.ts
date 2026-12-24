@@ -1,12 +1,15 @@
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "@/lib/toast";
 
+/** What the toast says once the text is copied; a function reads what loaded with a promised text. */
+type ToastText = ReactNode | (() => ReactNode);
+
 export function useCopy(
 	resetMs = 1200,
-): [string | null, (key: string, text: string | Promise<string>, toastText?: ReactNode, description?: string) => void] {
+): [string | null, (key: string, text: string | Promise<string>, toastText?: ToastText, description?: string) => void] {
 	const [copied, setCopied] = useState<string | null>(null);
 	const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-	const copy = async (key: string, text: string | Promise<string>, toastText?: ReactNode, description?: string) => {
+	const copy = async (key: string, text: string | Promise<string>, toastText?: ToastText, description?: string) => {
 		try {
 			// navigator.clipboard is undefined outside secure contexts, so the call itself can throw.
 			// Safari accepts a write only during the click, so text still loading goes in as a promise.
@@ -26,7 +29,8 @@ export function useCopy(
 			toast.error("Couldn't copy. Allow clipboard access or copy it by hand.");
 			return;
 		}
-		if (toastText !== undefined) toast.success(toastText, description === undefined ? {} : { description });
+		const message = typeof toastText === "function" ? toastText() : toastText;
+		if (message !== undefined) toast.success(message, description === undefined ? {} : { description });
 		setCopied(key);
 		if (timerRef.current !== null) clearTimeout(timerRef.current);
 		timerRef.current = setTimeout(() => {

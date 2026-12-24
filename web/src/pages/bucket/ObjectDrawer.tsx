@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/design/Button";
 import { DetailFact } from "@/components/design/DetailFact";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
+import { SegmentedChoice } from "@/components/design/SegmentedChoice";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/components/design/Sheet";
 import { useCopy } from "@/hooks/useCopy";
 import { NEEDS_WRITE } from "@/hooks/useMyScopes";
@@ -21,7 +22,14 @@ import { toast } from "@/lib/toast";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
 import { ObjectIcon } from "./ObjectIcon";
-import { type ObjectEntry, baseName, linkLifetime, sizeWithBytes } from "./object-path";
+import {
+	DEFAULT_LINK_SECONDS,
+	LINK_LIFETIMES,
+	type ObjectEntry,
+	baseName,
+	linkLifetime,
+	sizeWithBytes,
+} from "./object-path";
 
 const COPY_KEY = "link";
 
@@ -59,6 +67,7 @@ export function ObjectDrawer({
 	const remove = useMutation(deleteBucketObject);
 	const [copied, copy] = useCopy();
 	const [confirming, setConfirming] = useState(false);
+	const [linkSeconds, setLinkSeconds] = useState<string>(DEFAULT_LINK_SECONDS);
 	const key = objectKey ?? "";
 	const name = baseName(key);
 	const request = { resourceId, environmentId, key };
@@ -79,14 +88,20 @@ export function ObjectDrawer({
 			toastConnectError(error, "Couldn't create a link to download this object");
 		}
 	};
-	const copyLink = async () => {
-		try {
-			const { url, expiresAt } = await link.mutateAsync(request);
-			const lifetime = linkLifetime(maybeTsMs(expiresAt), Date.now());
-			copy(COPY_KEY, url, lifetime === null ? "Copied a link" : `Copied a link that works for ${lifetime}`);
-		} catch (error) {
-			toastConnectError(error, "Couldn't create a link to this object");
-		}
+	const copyLink = () => {
+		let copiedText = "Copied a link";
+		const makeLink = async () => {
+			try {
+				const { url, expiresAt } = await link.mutateAsync({ ...request, lifetime: { seconds: BigInt(linkSeconds) } });
+				const lifetime = linkLifetime(maybeTsMs(expiresAt), Date.now());
+				if (lifetime !== null) copiedText = `Copied a link that works for ${lifetime}`;
+				return url;
+			} catch (error) {
+				toastConnectError(error, "Couldn't create a link to this object");
+				throw error;
+			}
+		};
+		copy(COPY_KEY, makeLink(), () => copiedText);
 	};
 	const confirmDelete = async () => {
 		try {
@@ -179,21 +194,23 @@ export function ObjectDrawer({
 						</dl>
 						<section className="flex flex-col gap-2">
 							<h3 className="m-0 text-[13px] font-normal text-fg3">Link</h3>
-							<span className="text-[13px]">A signed link that expires on its own</span>
-							<Button
-								variant="outline"
-								size="sm"
-								className="self-start"
-								disabled={link.isPending}
-								onClick={() => {
-									void copyLink();
-								}}
-							>
-								<LinkIcon />
-								{copied === COPY_KEY ? "Copied" : "Copy link"}
-							</Button>
+							<div className="flex flex-wrap items-center gap-2">
+								<span className="text-[13px]">Works for</span>
+								<SegmentedChoice
+									label="Link lifetime"
+									className="flex w-max"
+									options={LINK_LIFETIMES}
+									value={linkSeconds}
+									onChange={setLinkSeconds}
+								/>
+								<Button variant="outline" size="sm" disabled={link.isPending} onClick={copyLink}>
+									<LinkIcon />
+									{copied === COPY_KEY ? "Copied" : "Copy link"}
+								</Button>
+							</div>
 							<span className="text-[12.5px] text-fg3">
-								Anyone with the link can read this object until it expires.
+								Anyone with the link can read this object until the link expires. It stops sooner if the object is
+								deleted, or within 24 hours of the bucket&apos;s keys being rotated.
 							</span>
 						</section>
 						<Button

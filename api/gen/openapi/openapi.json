@@ -8900,7 +8900,7 @@
           "loco.resource.v1.ResourceService"
         ],
         "summary": "GetBucketObjectURL",
-        "description": "GetBucketObjectURL returns a link that downloads one object without credentials until\n expires_at.",
+        "description": "GetBucketObjectURL returns a link that downloads one object without credentials until\n expires_at. The bucket's current keys sign it, so it stops earlier when a rotation retires\n them: 24 hours after the rotation, or at once with revoke_previous.",
         "operationId": "loco.resource.v1.ResourceService.GetBucketObjectURL",
         "parameters": [
           {
@@ -24743,6 +24743,11 @@
             "title": "key",
             "maxLength": 1024,
             "minLength": 1
+          },
+          "lifetime": {
+            "title": "lifetime",
+            "description": "lifetime is how long the link works: at least one minute and at most 7 days, the longest a\n signed S3 URL can last. Unset uses the installation's default, one hour unless it sets another.\nduration.gte = 60s\nduration.lte = 604800s\n",
+            "$ref": "#/components/schemas/google.protobuf.Duration"
           }
         },
         "title": "GetBucketObjectURLRequest",
