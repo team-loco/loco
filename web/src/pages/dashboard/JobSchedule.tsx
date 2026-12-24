@@ -15,7 +15,7 @@ import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { configuredJob, isManualJob } from "@/lib/job";
 import { resourcePath, resourcesPath } from "@/lib/routes";
-import { formatRelative, maybeTsMs } from "@/lib/time";
+import { DAY_MS, formatRelative, maybeTsMs } from "@/lib/time";
 import { OutcomeBadge } from "@/pages/job/OutcomeBadge";
 import { useJobActivity } from "@/pages/job/useJobActivity";
 
@@ -25,7 +25,6 @@ const ROWS = 10;
 /** The API's largest page; jobs beyond it are not looked at. */
 const JOBS_LOAD = 100;
 const POLL_MS = 30_000;
-const DAY_MS = 86_400_000;
 
 const PENDING = <Skeleton className="h-3 w-16" />;
 

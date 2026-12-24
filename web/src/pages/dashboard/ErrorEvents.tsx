@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/design/EmptyState";
 import { ErrorState } from "@/components/design/ErrorState";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Section } from "@/components/design/Page";
+import { formatTotal } from "@/lib/paging";
 import { runtimeEvent } from "@/lib/runtime-events";
 import { observabilityPath } from "@/lib/routes";
 import { DAY_MS, formatRelative, msToTimestamp, tsMs } from "@/lib/time";
@@ -19,7 +20,6 @@ import { eventCause } from "@/pages/observability/events";
 import type { DashboardScope } from "./widgets";
 
 const ROWS = 5;
-const COUNT_CAP = 10_000;
 const POLL_MS = 30_000;
 
 /** What happened, then the cause or the producer's own words when it gave any. */
@@ -95,7 +95,7 @@ export function ErrorEvents({ scope }: { scope: DashboardScope }) {
 	return (
 		<Section
 			title="Error events"
-			count={total !== undefined && total > COUNT_CAP ? "10,000+" : total}
+			count={total === undefined ? undefined : formatTotal(total)}
 			actions={
 				<Button variant="outline" size="sm" nativeButton={false} render={<Link to={eventsHref} />}>
 					View all

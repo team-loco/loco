@@ -38,24 +38,23 @@ function sharedBy(d: Deployment): { key: string; gapMs: number } | undefined {
 export function groupRollouts(newestFirst: readonly Deployment[], more: boolean): Rollout[] {
 	const oldest = newestFirst.at(-1);
 	const boundaryMs = tsMs(oldest?.createdAt);
-	const open = new Map<string, { rollout: Rollout; resources: Set<string> }>();
+	const open = new Map<string, Rollout>();
 	const rollouts: Rollout[] = [];
 	for (const d of newestFirst) {
 		const shared = sharedBy(d);
 		const createdMs = tsMs(d.createdAt);
 		const group = shared === undefined ? undefined : open.get(shared.key);
-		const newResource = group !== undefined && !group.resources.has(d.resourceId);
-		const withinGap = tsMs(group?.rollout.deployments.at(-1)?.createdAt) - createdMs <= (shared?.gapMs ?? 0);
+		const newResource = group?.deployments.every((o) => o.resourceId !== d.resourceId) === true;
+		const withinGap = tsMs(group?.deployments.at(-1)?.createdAt) - createdMs <= (shared?.gapMs ?? 0);
 		const joins = newResource && withinGap;
-		const rollout = joins ? group.rollout : { id: d.id, deployments: [], cut: false };
+		const rollout = joins ? group : { id: d.id, deployments: [], cut: false };
 		rollout.id = d.id;
 		rollout.deployments.push(d);
 		const nearBoundary = shared !== undefined && createdMs - boundaryMs <= shared.gapMs;
 		rollout.cut = more && nearBoundary;
-		if (joins) group.resources.add(d.resourceId);
-		else {
+		if (!joins) {
 			rollouts.push(rollout);
-			if (shared !== undefined) open.set(shared.key, { rollout, resources: new Set([d.resourceId]) });
+			if (shared !== undefined) open.set(shared.key, rollout);
 		}
 	}
 	return rollouts.toSorted((a, b) => shownMs(b) - shownMs(a));
