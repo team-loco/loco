@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	"google.golang.org/protobuf/types/known/durationpb"
 )
 
 // BuildBucketCmd creates the "bucket" parent command.
@@ -70,10 +71,14 @@ func resolveBucket(cmd *cobra.Command, name string) (bucketTarget, error) {
 	return bucketTarget{Target: t, bucket: bucket}, nil
 }
 
-// objectURL asks the API for a signed URL that downloads key.
-func (t bucketTarget) objectURL(cmd *cobra.Command, key string) (*resourcev1.GetBucketObjectURLResponse, error) {
+// objectURL asks the API for a signed URL that downloads key for lifetime, or for the API's default when nil.
+func (t bucketTarget) objectURL(
+	cmd *cobra.Command,
+	key string,
+	lifetime *durationpb.Duration,
+) (*resourcev1.GetBucketObjectURLResponse, error) {
 	return t.Clients.Resource.GetBucketObjectURL(cmd.Context(), &resourcev1.GetBucketObjectURLRequest{
-		ResourceId: t.bucket.GetId(), EnvironmentId: t.Environment.GetId(), Key: key,
+		ResourceId: t.bucket.GetId(), EnvironmentId: t.Environment.GetId(), Key: key, Lifetime: lifetime,
 	})
 }
 
