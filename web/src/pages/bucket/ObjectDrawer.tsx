@@ -17,19 +17,12 @@ import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/compo
 import { useCopy } from "@/hooks/useCopy";
 import { NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { toastConnectError } from "@/lib/error-handler";
-import { formatDateTime, formatRelative, maybeTsMs } from "@/lib/time";
+import { formatDateTime, formatRelative } from "@/lib/time";
 import { toast } from "@/lib/toast";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
 import { ObjectIcon } from "./ObjectIcon";
-import {
-	DEFAULT_LINK_SECONDS,
-	LINK_LIFETIMES,
-	type ObjectEntry,
-	baseName,
-	linkLifetime,
-	sizeWithBytes,
-} from "./object-path";
+import { DEFAULT_LINK_SECONDS, LINK_LIFETIMES, type ObjectEntry, baseName, sizeWithBytes } from "./object-path";
 
 const COPY_KEY = "link";
 
@@ -89,19 +82,17 @@ export function ObjectDrawer({
 		}
 	};
 	const copyLink = () => {
-		let copiedText = "Copied a link";
+		const lifetime = LINK_LIFETIMES.find((option) => option.value === linkSeconds)!.label;
 		const makeLink = async () => {
 			try {
-				const { url, expiresAt } = await link.mutateAsync({ ...request, lifetime: { seconds: BigInt(linkSeconds) } });
-				const lifetime = linkLifetime(maybeTsMs(expiresAt), Date.now());
-				if (lifetime !== null) copiedText = `Copied a link that works for ${lifetime}`;
+				const { url } = await link.mutateAsync({ ...request, lifetime: { seconds: BigInt(linkSeconds) } });
 				return url;
 			} catch (error) {
 				toastConnectError(error, "Couldn't create a link to this object");
 				throw error;
 			}
 		};
-		copy(COPY_KEY, makeLink(), () => copiedText);
+		copy(COPY_KEY, makeLink(), `Copied a link that works for ${lifetime}`);
 	};
 	const confirmDelete = async () => {
 		try {

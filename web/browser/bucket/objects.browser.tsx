@@ -172,7 +172,7 @@ test("Download opens its window in the click and sends it to a link of the API's
 	expect(requests[0]?.lifetime).toBeUndefined();
 });
 
-test("Copy link asks for the picked lifetime and says how long the API's link works", async () => {
+test("Copy link asks for the picked lifetime and says how long the link works", async () => {
 	const api = bucketApi(store(), { objects: 5, sizeBytes: 9000 });
 	const { written } = spyWrites();
 	await renderSections(api, { query: "?browse=1&obj=readme.txt" });
@@ -202,7 +202,7 @@ test("Copy link starts the clipboard write in the click, before the API answers"
 	expect(written).toEqual([]);
 	held.release({ url: "https://s3.test/late" });
 	await expect.poll(() => written).toEqual(["https://s3.test/late"]);
-	await expect.element(page.getByText("Copied a link", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("Copied a link that works for 1 hour")).toBeVisible();
 });
 
 test("a link the API refuses shows one error and copies nothing", async () => {

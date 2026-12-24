@@ -1,7 +1,7 @@
 import type { BucketObject, ListBucketObjectsResponse } from "@gen/loco/resource/v1/resource_pb";
 
 import { formatBinary } from "@/lib/bucket";
-import { formatCount, pluralize } from "@/lib/format";
+import { formatCount } from "@/lib/format";
 import { maybeTsMs } from "@/lib/time";
 
 export const OBJECT_PAGE_SIZE = 50;
@@ -74,16 +74,6 @@ export const LINK_LIFETIMES = [
 ] as const;
 
 export const DEFAULT_LINK_SECONDS = "3600";
-
-/** How long a link made at `nowMs` works until `expiresMs`, such as "15 minutes", "1 hour" or "7 days"; null when the API gave no expiry. */
-export function linkLifetime(expiresMs: number | undefined, nowMs: number): string | null {
-	if (expiresMs === undefined) return null;
-	const minutes = Math.max(1, Math.round((expiresMs - nowMs) / 60_000));
-	// The browser's clock can differ from the API's by minutes, so a longer lifetime rounds to its larger unit.
-	if (minutes < 55) return pluralize(minutes, "minute");
-	const hours = Math.round(minutes / 60);
-	return hours < 24 ? pluralize(hours, "hour") : pluralize(Math.round(hours / 24), "day");
-}
 
 /** The name of the last path segment of a key. */
 export function baseName(key: string): string {
