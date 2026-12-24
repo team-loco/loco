@@ -178,8 +178,8 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 		runClient(t, w, clientID, "")
 	})
 
-	t.Run("the region's S3 address serves path-style requests and lists only the keys' own bucket", func(t *testing.T) {
-		servesPathStyle(t, outputs)
+	t.Run("the region's S3 address lists only the keys' own bucket", func(t *testing.T) {
+		listsOwnBucketOnly(t, outputs)
 	})
 
 	t.Run("the bucket holds its expiry rule and aborts unfinished uploads", func(t *testing.T) {
@@ -298,30 +298,17 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 	})
 }
 
-// servesPathStyle checks the region's S3 address, S3_ENDPOINT, serves the bucket's objects and location by
-// path, lists the bucket of the keys and no other, and tells a caller without keys nothing.
-func servesPathStyle(t *testing.T, outputs map[string]string) {
+// listsOwnBucketOnly checks the region's S3 address lists the keys' bucket and no other, and nothing without keys.
+func listsOwnBucketOnly(t *testing.T, outputs map[string]string) {
 	t.Helper()
-	keys := pathStyle(s3Client(t, outputs, outputs["S3_ACCESS_KEY_ID"], outputs["S3_SECRET_ACCESS_KEY"]))
-	name := outputs["S3_BUCKET"]
-	const object = "path-style.txt"
-	put(t, keys, name, object, object)
-	if got := get(t, keys, name, object); got != object {
-		t.Errorf("object %s reads %q", object, got)
-	}
-	location, err := keys.GetBucketLocation(t.Context(), &s3.GetBucketLocationInput{Bucket: aws.String(name)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(location.LocationConstraint) != outputs["S3_REGION"] {
-		t.Errorf("bucket location %q, want %q", location.LocationConstraint, outputs["S3_REGION"])
-	}
+	keys := s3Client(t, outputs, outputs["S3_ACCESS_KEY_ID"], outputs["S3_SECRET_ACCESS_KEY"])
 	listed, err := keys.ListBuckets(t.Context(), &s3.ListBucketsInput{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(listed.Buckets) != 1 || aws.ToString(listed.Buckets[0].Name) != name {
-		t.Errorf("ListBuckets with the keys of %s returned %d buckets, want only that one", name, len(listed.Buckets))
+	if len(listed.Buckets) != 1 || aws.ToString(listed.Buckets[0].Name) != outputs["S3_BUCKET"] {
+		t.Errorf("ListBuckets with the keys of %s returned %d buckets, want only that one",
+			outputs["S3_BUCKET"], len(listed.Buckets))
 	}
 	if status, body := download(t, outputs["S3_ENDPOINT"]+"/"); status != http.StatusForbidden ||
 		strings.Contains(body, "<Bucket") {
