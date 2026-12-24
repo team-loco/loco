@@ -41,11 +41,12 @@ import { useMultiTenant } from "@/hooks/useMultiTenant";
 import { deployMarkers, MARKER_DEPLOYMENTS } from "@/lib/deploy-markers";
 import { pluralize } from "@/lib/format";
 import { bytesToMi, formatCpu, formatMemory } from "@/lib/quantity";
-import { observabilityPath, resourcesPath } from "@/lib/routes";
+import { observabilityPath, resourcePath, resourcesPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 import { trafficResourceName } from "./traffic-names";
 import { useDeletedResourceNames } from "./useDeletedResourceNames";
+import type { DashboardScope } from "./widgets";
 
 const TOP = 5;
 const PERCENT = 100;
@@ -362,11 +363,11 @@ interface TrafficCardSpec {
 	warnOnRise: boolean;
 }
 
-const TRAFFIC_CARDS: TrafficCardSpec[] = [
-	{ label: "Requests", field: "requests", format: formatCompact, warnOnRise: false },
-	{ label: "Errors", field: "errors", format: formatCompact, warnOnRise: true },
-	{ label: "Bandwidth out", field: "bytes", format: formatBytes, warnOnRise: false },
-];
+const TRAFFIC_CARDS: Record<"requests" | "errors" | "bandwidth", TrafficCardSpec> = {
+	requests: { label: "Requests", field: "requests", format: formatCompact, warnOnRise: false },
+	errors: { label: "Errors", field: "errors", format: formatCompact, warnOnRise: true },
+	bandwidth: { label: "Bandwidth out", field: "bytes", format: formatBytes, warnOnRise: false },
+};
 
 function TrafficCard({
 	spec,
@@ -480,6 +481,7 @@ function TrafficCard({
 }
 
 const rangeParser = parseAsStringLiteral(RANGES).withDefault("24h").withOptions({ history: "replace" });
+
 /** The live resources of the workspace among ids, by ID; undefined while they load. */
 function useResourceNames(workspaceId: string, ids: readonly string[]): ReadonlyMap<string, string> | undefined {
 	const transport = useTransport();
@@ -495,47 +497,43 @@ function useResourceNames(workspaceId: string, ids: readonly string[]): Readonly
 	return new Map(queries.flatMap((q) => (q.data?.resources ?? []).map((r) => [r.id, r.name] as const)));
 }
 
-export function Totals({
-	hrefFor,
-	orgId,
-	workspaceId,
-	environmentId,
-	envName,
-	nowMs,
-	actions,
-}: {
-	hrefFor: (id: string) => string;
-	orgId: string;
-	workspaceId: string;
-	environmentId: string;
-	envName: string;
-	nowMs: number;
-	actions?: ReactNode;
-}) {
-	const [requestedRange, setRange] = useQueryState("range", rangeParser.withOptions({ history: "replace" }));
+/** The requested range, or 24h when the workspace no longer keeps metrics that far back. */
+function useRange({ orgId, workspaceId }: DashboardScope) {
+	const [requested, setRange] = useQueryState("range", rangeParser);
 	const retentionMs = useTelemetryRetention("metricDays", orgId, workspaceId);
 	const ranges = RANGES.filter((r) => retentionMs === undefined || RANGE_DAYS[r] * DAY_MS <= retentionMs);
 	// Retention is at least a day, so 24h is always offered.
-	const range = ranges.includes(requestedRange) ? requestedRange : "24h";
-	useEffect(() => {
-		if (requestedRange !== range) void setRange(range);
-	}, [requestedRange, range, setRange]);
-	const multiTenant = useMultiTenant();
+	const range = ranges.includes(requested) ? requested : "24h";
+	return { range, requested, ranges, setRange, retentionKnown: retentionMs !== undefined };
+}
+
+/** The traffic of the range and of the one before it, shared by every widget that reads it. */
+function useTraffic(scope: DashboardScope) {
+	const { workspaceId, environmentId, nowMs } = scope;
+	const { range, retentionKnown } = useRange(scope);
 	const spanMs = RANGE_DAYS[range] * DAY_MS;
 	const stepMs = stepSeconds(spanMs) * 1000;
-	const scope = {
-		workspaceId,
-		environmentId,
-		resourceIds: [],
-		spanMs,
-		enabled: retentionMs !== undefined,
-	};
-	const traffic = useTrafficCounts(scope);
+	const query = { workspaceId, environmentId, resourceIds: [], spanMs, enabled: retentionKnown };
+	const traffic = useTrafficCounts(query);
 	const priorEndMs = Math.floor(nowMs / stepMs) * stepMs - spanMs;
-	const prior = useTrafficCounts({ ...scope, endMs: priorEndMs });
+	const prior = useTrafficCounts({ ...query, endMs: priorEndMs });
 	const timeWindow = { startMs: traffic.endMs - spanMs, endMs: traffic.endMs };
-	const loading = retentionMs === undefined || traffic.isLoading;
+	const loading = !retentionKnown || traffic.isLoading;
 	const state = loading ? "loading" : traffic.error !== null ? "error" : "ready";
+	return { range, spanMs, stepMs, traffic, prior, timeWindow, state } as const;
+}
+
+function useAllocation({ workspaceId, environmentId }: DashboardScope) {
+	return useQuery(getEnvironmentAllocation, { workspaceId, environmentId }, { refetchInterval: ALLOCATION_POLL_MS });
+}
+
+function hrefForResource({ orgId, workspaceId, envSlug }: DashboardScope) {
+	return (id: string) => resourcePath(orgId, workspaceId, id, { env: envSlug });
+}
+
+export function TrafficWidget({ scope, type }: { scope: DashboardScope; type: keyof typeof TRAFFIC_CARDS }) {
+	const { orgId, workspaceId, environmentId, envSlug, nowMs } = scope;
+	const { range, spanMs, stepMs, traffic, prior, timeWindow, state } = useTraffic(scope);
 	const trafficIds = [...new Set([...traffic.points, ...prior.points].map((p) => p.resourceId))].toSorted();
 	const names = useResourceNames(workspaceId, trafficIds);
 	const gone = names !== undefined && trafficIds.some((id) => !names.has(id));
@@ -552,36 +550,71 @@ export function Totals({
 		},
 		{ enabled: state === "ready" },
 	).data?.buckets;
-	const allocation = useQuery(
-		getEnvironmentAllocation,
-		{ workspaceId, environmentId },
-		{ refetchInterval: ALLOCATION_POLL_MS },
+	return (
+		<TrafficCard
+			spec={TRAFFIC_CARDS[type]}
+			current={traffic.points}
+			prior={prior.points}
+			stepMs={stepMs}
+			timeWindow={timeWindow}
+			range={range}
+			state={state}
+			names={names}
+			deleted={deleted}
+			hrefFor={hrefForResource(scope)}
+			moreHref={observabilityPath(orgId, workspaceId, "metrics", { env: envSlug, range: spanMs })}
+			buckets={buckets ?? []}
+			nowMs={nowMs}
+		/>
 	);
-	const metricsHref = observabilityPath(orgId, workspaceId, "metrics", { env: envName, range: spanMs });
-	const resourcesHref = `${resourcesPath(orgId, workspaceId)}?${new URLSearchParams({ env: envName }).toString()}`;
+}
+
+export function AllocatedWidget({ scope }: { scope: DashboardScope }) {
+	const { orgId, workspaceId, envSlug } = scope;
+	const allocation = useAllocation(scope);
+	return (
+		<AllocatedCard
+			value={allocation.data}
+			failed={allocation.error !== null}
+			hrefFor={hrefForResource(scope)}
+			moreHref={`${resourcesPath(orgId, workspaceId)}?${new URLSearchParams({ env: envSlug }).toString()}`}
+		/>
+	);
+}
+
+/** Spend shows only on hosted installations. */
+export function SpendWidget() {
+	return useMultiTenant() === true ? <SoonCard label="Spend" /> : null;
+}
+
+/** The section around the totals, with the range they share and what failed to load. */
+export function Overview({ scope, children }: { scope: DashboardScope; children: ReactNode }) {
+	const { range, requested, ranges, setRange } = useRange(scope);
+	useEffect(() => {
+		if (requested !== range) void setRange(range);
+	}, [requested, range, setRange]);
+	const { traffic } = useTraffic(scope);
+	const allocation = useAllocation(scope);
 	return (
 		<Section
 			title="Overview"
 			card={false}
 			actions={
-				<>
-					<ToggleGroup
-						variant="segmented"
-						aria-label="Time range"
-						value={[range]}
-						onValueChange={(values) => {
-							const next = RANGES.find((r) => r === values[0]);
-							if (next !== undefined) void setRange(next);
-						}}
-					>
-						{ranges.map((r) => (
-							<ToggleGroupItem key={r} value={r}>
-								{r}
-							</ToggleGroupItem>
-						))}
-					</ToggleGroup>
-					{actions}
-				</>
+				<ToggleGroup
+					variant="segmented"
+					aria-label="Time range"
+					value={[range]}
+					onValueChange={(values) => {
+						const next = RANGES.find((r) => r === values[0]);
+						if (next !== undefined) void setRange(next);
+					}}
+				>
+					{ranges.map((r) => (
+						<ToggleGroupItem key={r} value={r}>
+							{r}
+						</ToggleGroupItem>
+					))}
+				</ToggleGroup>
 			}
 		>
 			{traffic.error !== null && (
@@ -604,31 +637,7 @@ export function Totals({
 				aria-label="Totals"
 				className="grid grid-cols-[repeat(auto-fit,minmax(min(180px,100%),1fr))] gap-2.5 sm:auto-rows-[minmax(178px,auto)]"
 			>
-				{TRAFFIC_CARDS.map((spec) => (
-					<TrafficCard
-						key={spec.label}
-						spec={spec}
-						current={traffic.points}
-						prior={prior.points}
-						stepMs={stepMs}
-						timeWindow={timeWindow}
-						range={range}
-						state={state}
-						names={names}
-						deleted={deleted}
-						hrefFor={hrefFor}
-						moreHref={metricsHref}
-						buckets={buckets ?? []}
-						nowMs={nowMs}
-					/>
-				))}
-				{multiTenant === true && <SoonCard label="Spend" />}
-				<AllocatedCard
-					value={allocation.data}
-					failed={allocation.error !== null}
-					hrefFor={hrefFor}
-					moreHref={resourcesHref}
-				/>
+				{children}
 			</section>
 		</Section>
 	);

@@ -148,7 +148,7 @@ test("each group lists its own page of its own type and takes its count from tha
 	await expect.element(headings.nth(1)).toMatchTextContent(/^Jobs\s*1$/);
 	await expect.element(headings.nth(2)).toMatchTextContent(/^Buckets\s*1$/);
 	const listed = api.requests(ResourceService, "listWorkspaceResources");
-	const groupRequest = (type: ResourceType) => listed.filter((r) => r.type === type);
+	const groupRequest = (type: ResourceType) => listed.filter((r) => r.type === type && r.includeTotalCount);
 	expect(groupRequest(ResourceType.SERVICE)).toMatchObject([{ pageSize: 25, includeTotalCount: true }]);
 	expect(groupRequest(ResourceType.JOB)).toMatchObject([{ pageSize: 10, includeTotalCount: true }]);
 	expect(groupRequest(ResourceType.BUCKET)).toMatchObject([{ pageSize: 10, includeTotalCount: true }]);

@@ -1,63 +1,205 @@
-import { ArrowRightIcon } from "lucide-react";
+import { ArrowRightIcon, ChevronRightIcon } from "lucide-react";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
+import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQuery } from "@connectrpc/connect-query";
 import { keepPreviousData } from "@tanstack/react-query";
+import { flexRender } from "@tanstack/react-table";
 import {
 	listDeployments,
 	queryDeploymentBuckets,
 } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
+import { DeploymentListView, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
 
 import { Button } from "@/components/design/Button";
-import { DataTable, useDataTable } from "@/components/design/DataTable";
+import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { DeploymentMessageCell, DeploymentWhen } from "@/components/design/DeploymentOrigin";
+import { RegionChips } from "@/components/design/PlacementChips";
 import { EmptyState } from "@/components/design/EmptyState";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
-import { isInFlight } from "@/lib/deployment-utils";
+import { DeploymentStatusBadge } from "@/components/design/StatusBadge";
+import { deploymentMessage } from "@/hooks/deployment-watch";
+import {
+	deploymentHeadline,
+	deploymentRef,
+	deploymentRegions,
+	deploymentTrigger,
+	isInFlight,
+} from "@/lib/deployment-utils";
 import { resourcePath, withEnv, workspacePath } from "@/lib/routes";
 import { msToTimestamp } from "@/lib/time";
+import { cn } from "@/lib/utils";
 
 import {
 	ALL_DEPLOYMENTS,
 	DEPLOYMENT_FILTERS,
-	DEPLOYMENT_LIMIT,
+	DEPLOYMENT_LOAD,
 	DEPLOYMENT_WINDOW_MS,
+	ROLLOUT_ROWS,
 	deploymentCounts,
 	filterStatuses,
 } from "./deployment-rows";
 import { InlineCode } from "@/components/design/InlineCode";
 import { deploymentColumns, type DeploymentRow } from "@/pages/deployments/columns";
 
-const POLL_MS = 5000;
-const IDLE_POLL_MS = 15_000;
+import { failuresFirst, groupRollouts, rolloutProgress, rolloutReady, rolloutStatus, type Rollout } from "./rollouts";
+import type { DashboardScope } from "./widgets";
+
+// Each poll reads DEPLOYMENT_LOAD deployments, and deploy events refetch the list as they happen.
+const POLL_MS = 10_000;
+const IDLE_POLL_MS = 30_000;
 
 const DEPLOYS_VALUES = [ALL_DEPLOYMENTS, ...DEPLOYMENT_FILTERS.map((f) => f.value)];
 const deploysParser = parseAsStringLiteral(DEPLOYS_VALUES)
 	.withDefault(ALL_DEPLOYMENTS)
 	.withOptions({ history: "replace" });
 
-export function RecentDeployments({
-	orgId,
-	workspaceId,
-	environmentId,
-	envSlug,
-	envName,
-	nowMs,
+/** A rollout's summary row, one resource of an opened rollout, or a rollout of one resource. */
+interface Row extends DeploymentRow {
+	rollout?: Rollout;
+	member?: boolean;
+}
+
+/** Whether the opened row's deployment is one of this rollout's. */
+function isOpen(rollout: Rollout, openId: string | null): boolean {
+	return rollout.deployments.some((d) => d.id === openId);
+}
+
+function rolloutRows(rollout: Rollout, openId: string | null): Row[] {
+	const lead = rollout.deployments[0]!;
+	if (rollout.deployments.length === 1 && !rollout.cut) return [{ deployment: lead }];
+	const summary = { deployment: lead, rollout };
+	if (!isOpen(rollout, openId)) return [summary];
+	return [summary, ...failuresFirst(rollout.deployments).map((deployment) => ({ deployment, member: true }))];
+}
+
+/** The commit message of a deploy or push; what any other action did. */
+function rolloutTitle(rollout: Rollout): string {
+	const lead = rollout.deployments[0]!;
+	const message = lead.commit?.message ?? "";
+	const ships = deploymentTrigger(lead) === "Deploy" || deploymentTrigger(lead) === "Push";
+	return ships && message !== "" ? message : deploymentHeadline(lead);
+}
+
+/** The first problem among the resources, failed ones first; the title when there is none. */
+function rolloutMessage(rollout: Rollout): string {
+	const problem = failuresFirst(rollout.deployments)
+		.map(deploymentMessage)
+		.find((message) => message !== "");
+	return problem ?? rolloutTitle(rollout);
+}
+
+/** The resources of a rollout: how many are done, or under a status filter how many are listed. */
+function RolloutResources({
+	rollout,
+	filtered,
+	open,
+	onToggle,
 }: {
-	orgId: string;
-	workspaceId: string;
-	environmentId: string;
-	envSlug: string;
-	envName: string;
-	nowMs: number;
+	rollout: Rollout;
+	/** The status filter's name; undefined when every status is listed. */
+	filtered: string | undefined;
+	open: boolean;
+	onToggle: () => void;
 }) {
+	const { done, failed } = rolloutProgress(rollout);
+	const total = `${rollout.deployments.length.toString()}${rollout.cut ? "+" : ""}`;
+	return (
+		<span className="flex min-w-0 items-center gap-1.5">
+			<Button
+				variant="ghost"
+				size="icon-xs"
+				aria-expanded={open}
+				aria-label={`${open ? "Hide" : "Show"} the resources of ${rolloutTitle(rollout)}`}
+				onClick={onToggle}
+			>
+				<ChevronRightIcon className={cn("transition-transform", open && "rotate-90")} />
+			</Button>
+			<span className="flex min-w-0 flex-col gap-px">
+				<span className="truncate text-[13px] font-medium">
+					{filtered === undefined ? `${done.toString()} of ${total} done` : `${total} ${filtered}`}
+				</span>
+				{filtered === undefined && failed > 0 && (
+					<span className="truncate text-[11px] text-bad-fg">{failed.toString()} failed</span>
+				)}
+			</span>
+		</span>
+	);
+}
+
+function rolloutColumns({
+	hrefOf,
+	nowMs,
+	filtered,
+	openId,
+	onToggle,
+}: {
+	hrefOf: (row: Row) => string;
+	nowMs: number;
+	filtered: string | undefined;
+	openId: string | null;
+	onToggle: (rollout: Rollout) => void;
+}): DataColumn<Row>[] {
+	const cells: Partial<Record<string, (rollout: Rollout) => ReactNode>> = {
+		status: (rollout) => {
+			const status = rolloutStatus(rollout);
+			return <DeploymentStatusBadge phase={status} superseded={status === DeploymentStatus.SUPERSEDED} />;
+		},
+		resource: (rollout) => (
+			<RolloutResources
+				rollout={rollout}
+				filtered={filtered}
+				open={isOpen(rollout, openId)}
+				onToggle={() => {
+					onToggle(rollout);
+				}}
+			/>
+		),
+		region: (rollout) => <RegionChips regions={[...new Set(rollout.deployments.flatMap(deploymentRegions))]} />,
+		deployment: (rollout) => (
+			<CellText text={deploymentRef(rollout.deployments[0]!)} className="font-mono text-[12.5px]" />
+		),
+		message: (rollout) => <DeploymentMessageCell message={rolloutMessage(rollout)} />,
+		when: (rollout) => <DeploymentWhen deployment={rolloutReady(rollout)} nowMs={nowMs} />,
+	};
+	return deploymentColumns<Row>(hrefOf, nowMs).map((column) => {
+		const summary = cells[column.id];
+		const single = column.cell;
+		if (summary === undefined) return column;
+		return {
+			...column,
+			cell: (context): ReactNode => {
+				const { rollout, member } = context.row.original;
+				if (rollout !== undefined) return summary(rollout);
+				const cell = flexRender(single, context);
+				const indented = member === true && column.id === "resource";
+				return indented ? <span className="flex min-w-0 pl-[30px]">{cell}</span> : cell;
+			},
+		};
+	});
+}
+
+export function RecentDeployments({ scope }: { scope: DashboardScope }) {
+	const { orgId, workspaceId, environmentId, envSlug, envName, nowMs } = scope;
 	const navigate = useNavigate();
 	const [filter, setFilter] = useQueryState("deploys", deploysParser.withOptions({ history: "replace" }));
+	const [openId, setOpenId] = useState<string | null>(null);
+	const toggle = (rollout: Rollout) => {
+		setOpenId((open) => (isOpen(rollout, open) ? null : rollout.deployments[0]!.id));
+	};
 	const startTime = msToTimestamp(nowMs - DEPLOYMENT_WINDOW_MS);
 	const listed = useQuery(
 		listDeployments,
-		{ workspaceId, environmentId, startTime, pageSize: DEPLOYMENT_LIMIT, statuses: filterStatuses(filter) },
+		{
+			workspaceId,
+			environmentId,
+			startTime,
+			pageSize: DEPLOYMENT_LOAD,
+			view: DeploymentListView.SUMMARY,
+			statuses: filterStatuses(filter),
+		},
 		{
 			placeholderData: keepPreviousData,
 			refetchInterval: (q) => (q.state.data?.deployments.some((d) => isInFlight(d.status)) ? POLL_MS : IDLE_POLL_MS),
@@ -66,18 +208,29 @@ export function RecentDeployments({
 	const counted = useQuery(
 		queryDeploymentBuckets,
 		{ workspaceId, environmentId, startTime, endTime: msToTimestamp(nowMs), bucketCount: 1 },
-		{ placeholderData: keepPreviousData, refetchInterval: IDLE_POLL_MS },
+		{
+			placeholderData: keepPreviousData,
+			refetchInterval: listed.data?.deployments.some((d) => isInFlight(d.status)) ? POLL_MS : IDLE_POLL_MS,
+		},
 	);
 	const bucket = counted.data?.buckets[0];
 	const total = counted.data === undefined ? undefined : (bucket?.deploymentCount ?? 0);
 	const counts = deploymentCounts(bucket?.statusCounts ?? []);
-	const rows = (listed.data?.deployments ?? []).map((deployment) => ({ deployment }));
+	const rows = groupRollouts(listed.data?.deployments ?? [], (listed.data?.nextPageToken ?? "") !== "")
+		.slice(0, ROLLOUT_ROWS)
+		.flatMap((rollout) => rolloutRows(rollout, openId));
 	const error = listed.error ?? counted.error;
-	const hrefOf = (row: DeploymentRow) => resourcePath(orgId, workspaceId, row.deployment.resourceId, { env: envSlug });
+	const hrefOf = (row: Row) => resourcePath(orgId, workspaceId, row.deployment.resourceId, { env: envSlug });
 	const table = useDataTable("dashboard-deployments", {
-		columns: deploymentColumns(hrefOf, nowMs),
+		columns: rolloutColumns({
+			hrefOf,
+			nowMs,
+			filtered: DEPLOYMENT_FILTERS.find((f) => f.value === filter)?.label.toLowerCase(),
+			openId,
+			onToggle: toggle,
+		}),
 		data: rows,
-		getRowId: (row) => row.deployment.id,
+		getRowId: (row) => (row.rollout === undefined ? row.deployment.id : `rollout-${row.rollout.id}`),
 	});
 
 	const toolbar = (
@@ -141,8 +294,13 @@ export function RecentDeployments({
 					label="Deployments"
 					loading={listed.isPending}
 					className="[--row-h:66px]"
-					onRowClick={(row) => void navigate(hrefOf(row.original))}
+					onRowClick={(row) => {
+						const { rollout } = row.original;
+						if (rollout === undefined) void navigate(hrefOf(row.original));
+						else toggle(rollout);
+					}}
 					rowAction="navigate"
+					rowClassName={(row) => cn(row.original.rollout !== undefined && "[&_[data-slot=nav-arrow]]:hidden")}
 					empty={<EmptyState title="No deployments with this status." />}
 				/>
 			)}

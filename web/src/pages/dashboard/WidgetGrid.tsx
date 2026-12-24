@@ -1,0 +1,48 @@
+import { ErrorEvents } from "./ErrorEvents";
+import { JobSchedule } from "./JobSchedule";
+import { RecentDeployments } from "./RecentDeployments";
+import { AllocatedWidget, Overview, SpendWidget, TrafficWidget } from "./Totals";
+import { widgetRuns, type DashboardScope, type Widget, type WidgetType } from "./widgets";
+
+function WidgetView({ type, scope }: { type: WidgetType; scope: DashboardScope }) {
+	switch (type) {
+		case "requests":
+		case "errors":
+		case "bandwidth":
+			return <TrafficWidget scope={scope} type={type} />;
+		case "spend":
+			return <SpendWidget />;
+		case "allocated":
+			return <AllocatedWidget scope={scope} />;
+		case "errorEvents":
+			return <ErrorEvents scope={scope} />;
+		case "deployments":
+			return <RecentDeployments scope={scope} />;
+		case "jobs":
+			return <JobSchedule scope={scope} />;
+	}
+}
+
+/** The widgets in their order: totals share the Overview section, and a half-width widget with no neighbour fills its row. */
+export function WidgetGrid({ widgets, scope }: { widgets: readonly Widget[]; scope: DashboardScope }) {
+	return widgetRuns(widgets).map((run) => {
+		const key = run.widgets[0]!.type;
+		if (run.size === "quarter")
+			return (
+				<Overview key={key} scope={scope}>
+					{run.widgets.map((widget) => (
+						<WidgetView key={widget.type} type={widget.type} scope={scope} />
+					))}
+				</Overview>
+			);
+		return (
+			<div key={key} className="flex flex-wrap items-start gap-x-6 gap-y-14">
+				{run.widgets.map((widget) => (
+					<div key={widget.type} className={run.size === "half" ? "min-w-0 flex-[1_1_420px]" : "w-full min-w-0"}>
+						<WidgetView type={widget.type} scope={scope} />
+					</div>
+				))}
+			</div>
+		);
+	});
+}

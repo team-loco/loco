@@ -16,7 +16,7 @@ export interface DeploymentRow {
 	deployment: Deployment;
 }
 
-export function deploymentColumns(hrefOf: (row: DeploymentRow) => string, nowMs: number): DataColumn<DeploymentRow>[] {
+export function deploymentColumns<T extends DeploymentRow>(hrefOf: (row: T) => string, nowMs: number): DataColumn<T>[] {
 	return [
 		{
 			id: "status",

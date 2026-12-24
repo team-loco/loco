@@ -32,6 +32,8 @@ const deployments = dashboardDeployments.map((deployment, i) =>
 	create(DeploymentSchema, {
 		...deployment,
 		resourceName: resources[i]!.name,
+		// Far enough apart to be two rollouts, so each has its own row.
+		createdAt: timestampFromMs(Date.now() - 3_600_000 * (i + 1)),
 		requestedBy: create(PrincipalSnapshotSchema, { id: "user-1", name: "Olivia Owner", type: "user" }),
 	}),
 );
