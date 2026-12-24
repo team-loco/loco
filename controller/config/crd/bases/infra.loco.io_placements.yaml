@@ -55,13 +55,11 @@ spec:
                     - message: bucketName is immutable
                       rule: self == oldSelf
                   corsRules:
-                    description: |-
-                      CORSRules let pages of other websites use the bucket from the browser. The first rule that
-                      matches a request answers it.
+                    description: CORSRules let websites use the bucket from the browser;
+                      the first rule that matches a request answers it.
                     items:
-                      description: |-
-                        BucketCORSRule lets pages of Origins send Methods with RequestHeaders to the bucket and read
-                        ExposedHeaders of its answers.
+                      description: BucketCORSRule lets pages of Origins send requests
+                        to the bucket and read its answers.
                       properties:
                         exposedHeaders:
                           items:

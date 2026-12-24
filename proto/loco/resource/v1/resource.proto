@@ -539,8 +539,13 @@ message UpdateResourceRequest {
   };
   option (buf.validate.message).cel = {
     id: "update_resource.bucket_requires_environment"
-    message: "bucket_expiry_rules and bucket_cors_rules require environment_id"
-    expression: "(!has(this.bucket_expiry_rules) && !has(this.bucket_cors_rules)) || this.environment_id != ''"
+    message: "bucket_expiry_rules requires environment_id"
+    expression: "!has(this.bucket_expiry_rules) || this.environment_id != ''"
+  };
+  option (buf.validate.message).cel = {
+    id: "update_resource.bucket_cors_requires_environment"
+    message: "bucket_cors_rules requires environment_id"
+    expression: "!has(this.bucket_cors_rules) || this.environment_id != ''"
   };
   option (buf.validate.message).cel = {
     id: "update_resource.run_alone"

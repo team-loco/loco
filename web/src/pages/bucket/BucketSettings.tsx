@@ -14,7 +14,7 @@ import { SaveBar } from "@/components/design/SaveBar";
 import { NEEDS_ADMIN, NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { BUCKET_DELETE_TEXT, configuredBucket } from "@/lib/bucket";
-import { corsDraft, corsToSpec, corsValid, type CorsDraft } from "@/lib/bucket-cors";
+import { corsDraft, corsMissesOrigin, corsToSpec, corsValid, type CorsDraft } from "@/lib/bucket-cors";
 import { deletesSooner, rulesFromSpec, rulesToSpec, rulesValid, sameRules, type RuleDraft } from "@/lib/bucket-expiry";
 import { getErrorMessage } from "@/lib/error-handler";
 import { resourceConfiguration } from "@/lib/resource-regions";
@@ -105,6 +105,7 @@ export function BucketSettingsView({
 	const problems = [nameProblem, rulesProblem, corsProblem];
 	let blocked: string | null = null;
 	if (nameEdited && !taken.ready) blocked = "Resource names must load before saving.";
+	else if (corsMissesOrigin(form.cors)) blocked = "Enter an origin for each CORS rule, or remove the rule.";
 	else if (problems.some((problem) => problem !== null)) blocked = "Fix the highlighted fields first.";
 
 	const deletions =

@@ -6161,7 +6161,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x05count\x18\x02 \x01(\x05R\x05count\"]\n" +
 	"\x11ResourceTypeCount\x122\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1e.loco.resource.v1.ResourceTypeR\x04type\x12\x14\n" +
-	"\x05count\x18\x02 \x01(\x05R\x05count\"\xb2\f\n" +
+	"\x05count\x18\x02 \x01(\x05R\x05count\"\x96\r\n" +
 	"\x15UpdateResourceRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12\x17\n" +
@@ -6177,9 +6177,10 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	" \x01(\v2#.loco.resource.v1.BucketExpiryRulesH\x06R\x11bucketExpiryRules\x88\x01\x01\x124\n" +
 	"\x03run\x18\f \x01(\v2\x1d.loco.resource.v1.RunSettingsH\aR\x03run\x88\x01\x01\x12!\n" +
 	"\frun_revision\x18\r \x01(\x03R\vrunRevision\x12R\n" +
-	"\x11bucket_cors_rules\x18\x0e \x01(\v2!.loco.resource.v1.BucketCorsRulesH\bR\x0fbucketCorsRules\x88\x01\x01:\xd6\x05\xbaH\xd2\x05\x1a\xe5\x01\n" +
-	"2update_resource.configuration_requires_environment\x12;regions, failure_policy, job and run require environment_id\x1ar(!has(this.regions) && !has(this.failure_policy) && !has(this.job) && !has(this.run)) || this.environment_id != ''\x1a\xce\x01\n" +
-	"+update_resource.bucket_requires_environment\x12@bucket_expiry_rules and bucket_cors_rules require environment_id\x1a](!has(this.bucket_expiry_rules) && !has(this.bucket_cors_rules)) || this.environment_id != ''\x1a\xa8\x01\n" +
+	"\x11bucket_cors_rules\x18\x0e \x01(\v2!.loco.resource.v1.BucketCorsRulesH\bR\x0fbucketCorsRules\x88\x01\x01:\xba\x06\xbaH\xb6\x06\x1a\xe5\x01\n" +
+	"2update_resource.configuration_requires_environment\x12;regions, failure_policy, job and run require environment_id\x1ar(!has(this.regions) && !has(this.failure_policy) && !has(this.job) && !has(this.run)) || this.environment_id != ''\x1a\x97\x01\n" +
+	"+update_resource.bucket_requires_environment\x12+bucket_expiry_rules requires environment_id\x1a;!has(this.bucket_expiry_rules) || this.environment_id != ''\x1a\x98\x01\n" +
+	"0update_resource.bucket_cors_requires_environment\x12)bucket_cors_rules requires environment_id\x1a9!has(this.bucket_cors_rules) || this.environment_id != ''\x1a\xa8\x01\n" +
 	"\x19update_resource.run_alone\x12Qrun is saved on its own, without regions or job, so one request makes one rollout\x1a8!has(this.run) || (!has(this.regions) && !has(this.job))\x1al\n" +
 	"#update_resource.job_without_regions\x12\x1fa job's regions are part of job\x1a$!has(this.job) || !has(this.regions)B\a\n" +
 	"\x05_nameB\x0e\n" +

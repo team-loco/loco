@@ -8,9 +8,9 @@ import { Field, FieldError } from "@/components/design/Field";
 import { Input } from "@/components/design/Input";
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/design/InputGroup";
 import { ToggleChip } from "@/components/design/ToggleChip";
-import { CORS_METHODS, corsDraft, corsProblems, type CorsDraft } from "@/lib/bucket-cors";
+import { CORS_METHODS, corsDraft, corsProblems, MAX_CORS_RULES, type CorsDraft } from "@/lib/bucket-cors";
 
-/** The websites that may use a bucket from the browser. A new rule starts from the API's `defaults`, so an origin alone completes it. */
+/** A bucket's CORS rules; a new one starts from the API's `defaults`, so an origin alone completes it. */
 export function CorsRules({
 	rules,
 	defaults,
@@ -22,10 +22,13 @@ export function CorsRules({
 	onChange: (rules: CorsDraft[]) => void;
 	disabled: boolean;
 }) {
+	const full = rules.length >= MAX_CORS_RULES;
 	return (
 		<div className="flex flex-col gap-2.5">
 			{rules.length === 0 && (
-				<p className="m-0 text-[12.5px] text-fg3">No origins. Browsers block every website from using this bucket.</p>
+				<p className="m-0 text-[12.5px] text-fg3">
+					No CORS rules. Browsers block every website from using this bucket.
+				</p>
 			)}
 			{rules.length > 0 && (
 				<ul className="m-0 flex list-none flex-col divide-y divide-line rounded-control border border-line p-0">
@@ -45,18 +48,19 @@ export function CorsRules({
 					))}
 				</ul>
 			)}
-			<div>
+			<div className="flex items-center gap-2.5">
 				<Button
 					variant="ghost"
 					size="sm"
-					disabled={disabled || defaults === undefined}
+					disabled={disabled || defaults === undefined || full}
 					onClick={() => {
 						if (defaults !== undefined) onChange([...rules, corsDraft(defaults)]);
 					}}
 				>
 					<PlusIcon />
-					Add origin
+					Add CORS rule
 				</Button>
+				{full && <span className="text-[12.5px] text-fg3">A bucket holds at most {MAX_CORS_RULES} CORS rules.</span>}
 			</div>
 		</div>
 	);
@@ -76,15 +80,16 @@ function CorsRule({
 	onRemove: () => void;
 }) {
 	const [open, setOpen] = useState(false);
+	const [originsEdited, setOriginsEdited] = useState(false);
 	const { origins, ...details } = corsProblems(rule);
-	const untouched = rule.origins === "";
+	const originsProblem = originsEdited || rule.origins !== "" ? origins : undefined;
 	return (
 		<li className="flex flex-col gap-2.5 p-2.5">
 			<div className="flex items-start gap-2">
 				<Field
 					label="Allowed origins"
 					hint="Separate several with commas. * allows every website."
-					error={untouched ? undefined : origins}
+					error={originsProblem}
 					className="flex-1"
 				>
 					<Input
@@ -92,8 +97,9 @@ function CorsRule({
 						placeholder="https://app.example.com"
 						value={rule.origins}
 						disabled={disabled}
-						aria-invalid={(!untouched && origins !== undefined) || undefined}
+						aria-invalid={originsProblem !== undefined || undefined}
 						onChange={(e) => {
+							setOriginsEdited(true);
 							onChange({ origins: e.target.value });
 						}}
 					/>
@@ -102,7 +108,7 @@ function CorsRule({
 					variant="ghost"
 					size="icon-sm"
 					className="mt-6"
-					aria-label={`Remove ${untouched ? "empty origin" : rule.origins}`}
+					aria-label={`Remove CORS rule ${rule.origins}`.trimEnd()}
 					disabled={disabled}
 					onClick={onRemove}
 				>
@@ -110,8 +116,8 @@ function CorsRule({
 				</Button>
 			</div>
 			<CollapsibleRow
-				title="Methods and headers"
-				summary=""
+				title="Methods, headers and max age"
+				summary={rule.methods.join(" ")}
 				open={open || Object.keys(details).length > 0}
 				onOpenChange={setOpen}
 			>

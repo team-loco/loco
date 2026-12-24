@@ -144,7 +144,7 @@ func (x *BucketExpiryRule) GetDays() int32 {
 }
 
 // BucketCorsRule lets pages of its origins send requests to the bucket and read the answers. The
-// requests still need the bucket's keys or a signed URL. A field left unset takes the value of
+// requests still need the bucket's keys or a signed link. A field left unset takes the value of
 // GetConfig's bucket_cors_defaults when it is saved.
 type BucketCorsRule struct {
 	state protoimpl.MessageState `protogen:"open.v1"`

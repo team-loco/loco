@@ -2,6 +2,10 @@ import { create } from "@bufbuild/protobuf";
 import { BucketCorsRuleSchema, type BucketCorsRule } from "@gen/loco/deployment/v1/bucket_pb";
 
 export const CORS_METHODS = ["GET", "HEAD", "PUT", "POST", "DELETE"];
+export const MAX_CORS_RULES = 10;
+const MAX_ORIGINS = 20;
+const MAX_ORIGIN_LENGTH = 255;
+const MAX_HEADERS = 20;
 const MAX_AGE_LIMIT = 86_400;
 
 /** A CORS rule as typed: origins and headers as text separated by commas or spaces, the max age in seconds as text. */
@@ -35,6 +39,7 @@ function origins(text: string): string[] {
 const ORIGIN =
 	/^([*]|[a-z][a-z0-9+.-]*:\/\/([a-z0-9._-]+(:([0-9]{1,5}|[*]))?|[a-z0-9._-]*[*][a-z0-9._-]*(:[0-9]{1,5})?))$/;
 const HEADER = /^[A-Za-z0-9._-]{1,100}$/;
+const TOO_MANY_HEADERS = `Enter at most ${MAX_HEADERS} headers.`;
 
 export interface CorsProblems {
 	origins?: string;
@@ -50,13 +55,24 @@ export function corsProblems(rule: CorsDraft): CorsProblems {
 	if (typed.length === 0) problems.origins = "Enter an origin such as https://app.example.com.";
 	else if (!typed.every((origin) => ORIGIN.test(origin)))
 		problems.origins = "Use origins such as https://app.example.com, with no path and at most one *.";
+	else if (typed.some((origin) => origin.length > MAX_ORIGIN_LENGTH))
+		problems.origins = `Use origins of at most ${MAX_ORIGIN_LENGTH} characters.`;
+	else if (typed.length > MAX_ORIGINS) problems.origins = `Enter at most ${MAX_ORIGINS} origins in one rule.`;
 	if (rule.methods.length === 0) problems.methods = "Choose at least one method.";
-	if (!entries(rule.requestHeaders).every((header) => header === "*" || HEADER.test(header)))
+	const requested = entries(rule.requestHeaders);
+	if (!requested.every((header) => header === "*" || HEADER.test(header)))
 		problems.requestHeaders = "Use header names such as content-type, or * for any header.";
-	if (!entries(rule.exposedHeaders).every((header) => HEADER.test(header)))
+	else if (requested.length > MAX_HEADERS) problems.requestHeaders = TOO_MANY_HEADERS;
+	const exposed = entries(rule.exposedHeaders);
+	if (!exposed.every((header) => HEADER.test(header)))
 		problems.exposedHeaders = "Use header names such as ETag. * is not allowed here.";
+	else if (exposed.length > MAX_HEADERS) problems.exposedHeaders = TOO_MANY_HEADERS;
 	if (Number(rule.maxAge) > MAX_AGE_LIMIT) problems.maxAge = "Enter at most 86400 seconds, which is one day.";
 	return problems;
+}
+
+export function corsMissesOrigin(rules: readonly CorsDraft[]): boolean {
+	return rules.some((rule) => entries(rule.origins).length === 0);
 }
 
 export function corsValid(rules: readonly CorsDraft[]): boolean {

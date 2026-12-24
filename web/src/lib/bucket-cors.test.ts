@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { BucketCorsRuleSchema } from "@gen/loco/deployment/v1/bucket_pb";
 import { expect, test } from "bun:test";
 
-import { corsDraft, corsProblems, corsToSpec, corsValid, type CorsDraft } from "./bucket-cors";
+import { corsDraft, corsMissesOrigin, corsProblems, corsToSpec, corsValid, type CorsDraft } from "./bucket-cors";
 
 const draft: CorsDraft = {
 	origins: "https://app.example.com",
@@ -42,4 +42,26 @@ test("each field the API would refuse is named", () => {
 	expect(Object.keys(corsProblems({ ...draft, exposedHeaders: "*" }))).toEqual(["exposedHeaders"]);
 	expect(Object.keys(corsProblems({ ...draft, maxAge: "86401" }))).toEqual(["maxAge"]);
 	expect(corsValid([draft, { ...draft, origins: "*" }])).toBe(true);
+	expect(corsMissesOrigin([draft, { ...draft, origins: " , " }])).toBe(true);
+	expect(corsMissesOrigin([draft])).toBe(false);
+});
+
+test("each list and origin stops at the API's limit", () => {
+	const list = (count: number, entry: (i: number) => string) =>
+		Array.from({ length: count }, (_, i) => entry(i)).join(", ");
+	const origin = (i: number) => `https://a${i}.test`;
+	const header = (i: number) => `x-header-${i}`;
+	const long = (length: number) => "https://".padEnd(length, "a");
+	const atLimits = {
+		...draft,
+		origins: list(20, origin),
+		requestHeaders: list(20, header),
+		exposedHeaders: list(20, header),
+	};
+	expect(corsProblems(atLimits)).toEqual({});
+	expect(corsProblems({ ...draft, origins: long(255) })).toEqual({});
+	expect(corsProblems({ ...draft, origins: long(256) }).origins).toBe("Use origins of at most 255 characters.");
+	expect(corsProblems({ ...draft, origins: list(21, origin) }).origins).toBe("Enter at most 20 origins in one rule.");
+	expect(corsProblems({ ...draft, requestHeaders: list(21, header) }).requestHeaders).toBe("Enter at most 20 headers.");
+	expect(corsProblems({ ...draft, exposedHeaders: list(21, header) }).exposedHeaders).toBe("Enter at most 20 headers.");
 });

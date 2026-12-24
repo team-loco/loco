@@ -57,8 +57,7 @@ type BucketExpiryRule struct {
 	Days   int32  `json:"days"`
 }
 
-// BucketCORSRule lets pages of Origins use the bucket from the browser. The API fills the fields a rule
-// leaves out.
+// BucketCORSRule lets pages of Origins use the bucket from the browser; the API fills the other fields.
 type BucketCORSRule struct {
 	Origins        []string `json:"origins"`
 	Methods        []string `json:"methods,omitempty"`
@@ -136,7 +135,7 @@ func validateCORSRule(path string, rule BucketCORSRule) []error {
 	}
 	check("origins", len(rule.Origins) > 0 && len(rule.Origins) <= MaxBucketOrigins, ErrBucketOrigins)
 	check("origins", every(rule.Origins, validOrigin), ErrBucketOrigin)
-	check("methods", every(rule.Methods, func(method string) bool {
+	check("methods", len(rule.Methods) <= len(bucketMethods) && every(rule.Methods, func(method string) bool {
 		return slices.Contains(bucketMethods, method)
 	}), ErrBucketMethod)
 	check("requestHeaders", len(rule.RequestHeaders) <= MaxBucketHeaders, ErrBucketHeaders)

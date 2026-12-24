@@ -100,7 +100,7 @@ The bucket's current keys sign the link, and Loco keeps no list of links. A link
 
 ## Use a bucket from the browser
 
-A browser lets a web page send requests to a bucket and read the answers only when the bucket names the page's website. These are the bucket's CORS (cross-origin resource sharing) rules. A new bucket has none, so browsers block every website. Add an origin under **Browser access** in the bucket's settings, or in loco.yaml:
+A browser lets a web page send requests to a bucket and read the answers only when the bucket names the page's website. These are the bucket's CORS (cross-origin resource sharing) rules. A new bucket has none, so browsers block every website. Add a CORS rule with the website's origin under **Browser access** in the bucket's settings, or in loco.yaml:
 
 ```yaml
 buckets:
@@ -112,7 +112,7 @@ buckets:
 
 An origin is a scheme, a host and an optional port, as the browser's address bar shows them without the path. One `*` can stand for part of the host or for the port, such as `https://*.example.com` or `http://localhost:*`, and an origin of `*` alone allows every website. The other settings of a rule have defaults, which suit uploads and downloads; [loco.yaml](../deployment/loco-yaml.md#buckets) lists them.
 
-A rule gives a page no access of its own: each request still needs the bucket's keys or a presigned URL. Keep the keys on the server, sign a URL there, and let the page upload to it. With the client from [Connect to a bucket](#connect-to-a-bucket), the server signs an upload that works for 10 minutes:
+A rule gives a page no access of its own: each request still needs the bucket's keys or a signed link, which S3 tools call a presigned URL. Keep the keys on the server, make the link there, and let the page upload to it. With the client from [Connect to a bucket](#connect-to-a-bucket), the server makes an upload link that works for 10 minutes:
 
 ```js
 import { PutObjectCommand } from "@aws-sdk/client-s3";
@@ -122,7 +122,7 @@ const command = new PutObjectCommand({ Bucket: process.env.S3_BUCKET, Key: "phot
 const url = await getSignedUrl(s3, command, { expiresIn: 600 });
 ```
 
-The page sends the file to that URL:
+The page sends the file to that link:
 
 ```js
 const response = await fetch(url, { method: "PUT", body: file });

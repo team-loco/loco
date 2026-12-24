@@ -18044,7 +18044,7 @@
         },
         "title": "BucketCorsRule",
         "additionalProperties": false,
-        "description": "BucketCorsRule lets pages of its origins send requests to the bucket and read the answers. The\n requests still need the bucket's keys or a signed URL. A field left unset takes the value of\n GetConfig's bucket_cors_defaults when it is saved."
+        "description": "BucketCorsRule lets pages of its origins send requests to the bucket and read the answers. The\n requests still need the bucket's keys or a signed link. A field left unset takes the value of\n GetConfig's bucket_cors_defaults when it is saved."
       },
       "loco.deployment.v1.BucketExpiryRule": {
         "type": "object",
@@ -27066,7 +27066,7 @@
         },
         "title": "UpdateResourceRequest",
         "additionalProperties": false,
-        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nbucket_expiry_rules and bucket_cors_rules require environment_id\nregions, failure_policy, job and run require environment_id\na job's regions are part of job\nrun is saved on its own, without regions or job, so one request makes one rollout\n"
+        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nbucket_cors_rules requires environment_id\nbucket_expiry_rules requires environment_id\nregions, failure_policy, job and run require environment_id\na job's regions are part of job\nrun is saved on its own, without regions or job, so one request makes one rollout\n"
       },
       "loco.resource.v1.UpdateResourceResponse": {
         "type": "object",

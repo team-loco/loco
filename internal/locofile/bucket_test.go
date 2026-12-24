@@ -147,6 +147,12 @@ func TestParseRejectsBuckets(t *testing.T) {
 			path: "buckets.uploads.cors.1.methods",
 		},
 		{
+			name: "CORS methods over the limit",
+			yaml: minimalBucket + "    cors: [{ origins: [\"*\"], methods: [GET, GET, GET, GET, GET, GET] }]\n",
+			err:  ErrBucketMethod,
+			path: "buckets.uploads.cors.1.methods",
+		},
+		{
 			name: "CORS request header with a partial wildcard",
 			yaml: minimalBucket + "    cors: [{ origins: [\"*\"], requestHeaders: [\"x-amz-*\"] }]\n",
 			err:  ErrBucketRequestHeader,

@@ -290,6 +290,30 @@ func TestBucketSecretKeysAreHiddenFromTheSecretsPage(t *testing.T) {
 // testOrigin is a website a test lets use a bucket from the browser.
 const testOrigin = "https://app.example.com"
 
+// testExposedHeader is the response header a CORS rule exposes by default.
+const testExposedHeader = "ETag"
+
+func TestCreateBucketFillsItsCORSDefaults(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	id, err := b.createBucket(t, "photos", &deploymentv1.BucketSpec{
+		Region: testRegion, CorsRules: []*deploymentv1.BucketCorsRule{{Origins: []string{testOrigin}}},
+	})
+	if err != nil {
+		t.Fatalf("create bucket: %v", err)
+	}
+	want := []locoControllerV1.BucketCORSRule{{
+		Origins:        []string{testOrigin},
+		Methods:        []string{http.MethodGet, http.MethodHead, http.MethodPut, http.MethodPost},
+		RequestHeaders: []string{"*"},
+		ExposedHeaders: []string{testExposedHeader},
+		MaxAgeSeconds:  3600,
+	}}
+	if got := b.placedBucket(t, id).CORSRules; !reflect.DeepEqual(got, want) {
+		t.Fatalf("placed CORS rules = %+v, want %+v", got, want)
+	}
+}
+
 func TestUpdateBucketCORSRulesFillsDefaultsAndLeavesExpiryAlone(t *testing.T) {
 	t.Parallel()
 	b := newBucketFixture(t)
@@ -313,12 +337,10 @@ func TestUpdateBucketCORSRulesFillsDefaultsAndLeavesExpiryAlone(t *testing.T) {
 		ExpiryRules: []locoControllerV1.BucketExpiryRule{{Prefix: "tmp/", Days: 7}},
 		CORSRules: []locoControllerV1.BucketCORSRule{
 			{
-				Origins: []string{
-					testOrigin,
-				},
+				Origins:        []string{testOrigin},
 				Methods:        []string{http.MethodGet, http.MethodHead, http.MethodPut, http.MethodPost},
 				RequestHeaders: []string{"*"},
-				ExposedHeaders: []string{"ETag"},
+				ExposedHeaders: []string{testExposedHeader},
 				MaxAgeSeconds:  3600,
 			},
 			{

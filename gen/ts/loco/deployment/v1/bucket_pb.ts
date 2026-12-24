@@ -129,7 +129,7 @@ export const BucketExpiryRuleSchema: GenMessage<BucketExpiryRule, {jsonType: Buc
 
 /**
  * BucketCorsRule lets pages of its origins send requests to the bucket and read the answers. The
- * requests still need the bucket's keys or a signed URL. A field left unset takes the value of
+ * requests still need the bucket's keys or a signed link. A field left unset takes the value of
  * GetConfig's bucket_cors_defaults when it is saved.
  *
  * @generated from message loco.deployment.v1.BucketCorsRule
@@ -172,7 +172,7 @@ export type BucketCorsRule = Message<"loco.deployment.v1.BucketCorsRule"> & {
 
 /**
  * BucketCorsRule lets pages of its origins send requests to the bucket and read the answers. The
- * requests still need the bucket's keys or a signed URL. A field left unset takes the value of
+ * requests still need the bucket's keys or a signed link. A field left unset takes the value of
  * GetConfig's bucket_cors_defaults when it is saved.
  *
  * @generated from message loco.deployment.v1.BucketCorsRule

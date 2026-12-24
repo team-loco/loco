@@ -333,8 +333,7 @@ func holdsRules(t *testing.T, store rootStore, name string) {
 	}
 }
 
-// answersBrowsers checks the bucket answers a page of the allowed origin through the gateway, its
-// preflight without credentials and its signed upload, and grants another origin nothing.
+// answersBrowsers checks an unsigned preflight and a signed upload from an allowed and a refused origin.
 func answersBrowsers(t *testing.T, outputs map[string]string) {
 	t.Helper()
 	presigner := s3.NewPresignClient(
@@ -410,6 +409,19 @@ func refusesBucketCalls(t *testing.T, keys *s3.Client, bucketName string) {
 					Expiration: &s3types.LifecycleExpiration{Days: aws.Int32(1)},
 				}}},
 			})
+			return err
+		}(),
+		"PutBucketCors": func() error {
+			_, err := keys.PutBucketCors(t.Context(), &s3.PutBucketCorsInput{
+				Bucket: name,
+				CORSConfiguration: &s3types.CORSConfiguration{CORSRules: []s3types.CORSRule{{
+					AllowedOrigins: []string{"*"}, AllowedMethods: []string{http.MethodGet},
+				}}},
+			})
+			return err
+		}(),
+		"DeleteBucketCors": func() error {
+			_, err := keys.DeleteBucketCors(t.Context(), &s3.DeleteBucketCorsInput{Bucket: name})
 			return err
 		}(),
 		"PutBucketTagging": func() error {

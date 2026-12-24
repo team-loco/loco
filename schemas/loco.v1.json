@@ -1034,6 +1034,7 @@
             ]
           },
           "type": "array",
+          "maxItems": 5,
           "description": "Methods a page may send. Without it, the API's default: reading and uploading objects."
         },
         "requestHeaders": {

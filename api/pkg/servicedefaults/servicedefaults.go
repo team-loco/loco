@@ -55,8 +55,7 @@ type Defaults struct {
 // bucketCORSMaxAge is how many seconds a browser reuses a bucket's answer to a preflight request.
 const bucketCORSMaxAge = 3600
 
-// BucketCORS is what a bucket's CORS rule takes for each field it leaves unset: reading and
-// uploading objects with any request header. Browsers need ETag to complete a multipart upload.
+// BucketCORS is what a CORS rule takes for each unset field; browsers need ETag to finish a multipart upload.
 func BucketCORS() *deploymentv1.BucketCorsRule {
 	return &deploymentv1.BucketCorsRule{
 		Methods:        []string{http.MethodGet, http.MethodHead, http.MethodPut, http.MethodPost},

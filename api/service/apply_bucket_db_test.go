@@ -151,7 +151,7 @@ func TestApplySetsABucketsCORSRules(t *testing.T) {
 	}
 	rules := f.bucketPayload(t, bucket).CORSRules
 	if len(rules) != 1 || !slices.Equal(rules[0].Origins, []string{testOrigin}) ||
-		!slices.Equal(rules[0].ExposedHeaders, []string{"ETag"}) {
+		!slices.Equal(rules[0].ExposedHeaders, []string{testExposedHeader}) {
 		t.Fatalf("placed CORS rules = %+v, want the file's origin with the defaults", rules)
 	}
 	again, err := plan(t, f, allowed, f.workspaceReadScopes(t))

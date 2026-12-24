@@ -21,8 +21,7 @@ import (
 // PathExpire is the plan path of a bucket's expiry rules.
 const PathExpire = "expire"
 
-// PathCORS is the plan path of a bucket's CORS rules; each rule's fields follow it by its number, such as
-// cors.1.origins.
+// PathCORS starts the plan path of each field of a bucket's CORS rules, such as cors.1.origins.
 const PathCORS = "cors"
 
 // PathRegion is the plan path of a bucket's region.

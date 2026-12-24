@@ -31,8 +31,7 @@ type BucketSpec struct {
 	// +listMapKey=prefix
 	ExpiryRules []BucketExpiryRule `json:"expiryRules,omitempty"`
 
-	// CORSRules let pages of other websites use the bucket from the browser. The first rule that
-	// matches a request answers it.
+	// CORSRules let websites use the bucket from the browser; the first rule that matches a request answers it.
 	// +optional
 	// +kubebuilder:validation:MaxItems=10
 	// +listType=atomic
@@ -56,8 +55,7 @@ type BucketExpiryRule struct {
 	Days int32 `json:"days"`
 }
 
-// BucketCORSRule lets pages of Origins send Methods with RequestHeaders to the bucket and read
-// ExposedHeaders of its answers.
+// BucketCORSRule lets pages of Origins send requests to the bucket and read its answers.
 type BucketCORSRule struct {
 	// Origins are each scheme://host[:port] with at most one "*", or "*" for every website.
 	// +required
