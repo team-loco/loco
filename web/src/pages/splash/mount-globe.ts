@@ -86,6 +86,7 @@ export function mountGlobe(host: HTMLElement, world: World): () => void {
 	ctx.scale(dpr, dpr);
 
 	// Custom properties compute to their raw text, such as `light-dark(…)`; `color` computes to an rgb value.
+	canvas.style.forcedColorAdjust = "none";
 	const rgb = (token: string): Rgb => {
 		canvas.style.color = `var(${token})`;
 		return (getComputedStyle(canvas).color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
