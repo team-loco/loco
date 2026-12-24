@@ -47,7 +47,9 @@ SIGNED_PATH = (
     f"&X-Amz-Signature={SIGNATURE}"
 )
 BUCKET_HOST = "uploads.s3.local-1.onloco.app"
+S3_ADDRESS = "s3.local-1.onloco.app"
 POOL_ROUTE = f"httproute/{RELEASE_NAMESPACE}/loco-object-store/rule/0/match/0/*_s3_local-1_onloco_app"
+S3_ADDRESS_ROUTE = f"httproute/{RELEASE_NAMESPACE}/loco-object-store/rule/0/match/0/s3_local-1_onloco_app"
 FALLBACK_ROUTE = (
     "httproute/loco-worker-fallback/application-fallback/rule/0/match/0/*_onloco_app"
 )
@@ -176,6 +178,54 @@ def test_bucket_access_logs_carry_their_bucket_and_no_workspace(gateway_logs):
     assert "loco.workspace.id" not in resource, resource
     assert "loco.telemetry.scope" not in resource, resource
     assert record["authority"] == BUCKET_HOST, record
+
+
+def test_path_style_access_logs_carry_the_bucket_of_their_path(path_style_buckets):
+    assert path_style_buckets == {
+        "/uploads" + SIGNED_PATH: "uploads",
+        "/uploads?list-type=2": "uploads",
+        "/uploads": "uploads",
+        "/": None,
+        "/?x-id=ListBuckets": None,
+    }
+
+
+@pytest.fixture(scope="module")
+def path_style_buckets(worker_relays, tmp_path_factory):
+    """Send access logs of requests to the bare S3 address through tenancy; map each path to its bucket."""
+    _, payload, records = SIGNALS["logs"]
+    processors = worker_relays["workload-collector"]["processors"]
+    config = pipeline(
+        "logs", processors, ["transform/envoy_tenancy", "groupbyattrs/tenancy"]
+    )
+    resource = {"attributes": attributes({GATEWAY_LABEL: "loco"})}
+    paths = [
+        "/uploads" + SIGNED_PATH,
+        "/uploads?list-type=2",
+        "/uploads",
+        "/",
+        "/?x-id=ListBuckets",
+    ]
+    with run_collector(
+        tmp_path_factory.mktemp("path-style-logs"), config, "workload-collector"
+    ) as collector:
+        for index, path in enumerate(paths):
+            record = attributes(
+                {
+                    "route_name": S3_ADDRESS_ROUTE,
+                    "authority": S3_ADDRESS,
+                    "path": path,
+                    "request_id": str(index),
+                }
+            )
+            post_otlp(collector, "logs", payload(resource, record))
+        received = read_output(collector, records, len(paths))
+    return {
+        paths[int(flatten(record["attributes"])["request_id"])]: flatten(
+            resource["attributes"]
+        ).get("loco.resource.id")
+        for resource, record in received
+    }
 
 
 def test_only_the_object_store_route_names_a_bucket(gateway_logs):

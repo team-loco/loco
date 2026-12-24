@@ -328,18 +328,19 @@ tests:
           path: spec.egress
           count: 3
 
-  - it: routes every bucket's host to the pool over HTTPS, dropping forwarded hosts
+  - it: routes the S3 address and every bucket's host to the pool over HTTPS, dropping forwarded hosts
     template: templates/object-store.yaml
     documentSelector: {path: kind, value: HTTPRoute}
     asserts:
-      - equal:
+      - notExists:
           path: spec.hostnames
-          value: ["*.s3.local-1.onloco.app", "*.s3.local-1.onloco.build"]
       - equal:
           path: spec.parentRefs
           value:
             - {name: eg, sectionName: https-s3-0}
+            - {name: eg, sectionName: https-s3-endpoint-0}
             - {name: eg, sectionName: https-s3-1}
+            - {name: eg, sectionName: https-s3-endpoint-1}
       - equal:
           path: spec.rules[0].filters[0].requestHeaderModifier.remove
           value: [X-Forwarded-Host, Forwarded]
@@ -408,9 +409,20 @@ tests:
             tls:
               mode: Terminate
               certificateRefs: [{name: loco-worker-s3-onloco.app-tls, kind: Secret, group: ""}]
+      - contains:
+          path: spec.listeners
+          content:
+            name: https-s3-endpoint-0
+            hostname: s3.local-1.onloco.app
+            protocol: HTTPS
+            port: 443
+            allowedRoutes: {namespaces: {from: Same}}
+            tls:
+              mode: Terminate
+              certificateRefs: [{name: loco-worker-s3-onloco.app-endpoint-tls, kind: Secret, group: ""}]
       - lengthEqual:
           path: spec.listeners
-          count: 6
+          count: 8
 
   - it: issues a wildcard certificate for each apps domain's bucket hosts
     template: templates/cm-cert.yaml
@@ -423,6 +435,17 @@ tests:
           path: spec.secretName
           value: loco-worker-s3-onloco.build-tls
 
+  - it: issues a certificate of its own for each apps domain's S3 address
+    template: templates/cm-cert.yaml
+    documentSelector: {path: metadata.name, value: loco-worker-s3-onloco.build-endpoint}
+    asserts:
+      - equal:
+          path: spec.dnsNames
+          value: [s3.local-1.onloco.build]
+      - equal:
+          path: spec.secretName
+          value: loco-worker-s3-onloco.build-endpoint-tls
+
   - it: refuses an existing app certificate without one for the bucket hosts
     set:
       certManager.existingTLSSecret: apps-wildcard
@@ -431,7 +454,7 @@ tests:
           errorPattern: "needs objectStore.existingTLSSecret"
         template: templates/gateway.yaml
 
-  - it: serves the bucket hosts from the operator's Secret
+  - it: serves the S3 address and the bucket hosts from the operator's Secret
     set:
       certManager.existingTLSSecret: apps-wildcard
       objectStore.existingTLSSecret: s3-wildcard
@@ -441,6 +464,19 @@ tests:
           content:
             name: https-s3-0
             hostname: "*.s3.local-1.onloco.app"
+            protocol: HTTPS
+            port: 443
+            allowedRoutes: {namespaces: {from: Same}}
+            tls:
+              mode: Terminate
+              certificateRefs: [{name: s3-wildcard, kind: Secret, group: ""}]
+        template: templates/gateway.yaml
+        documentSelector: {path: kind, value: Gateway}
+      - contains:
+          path: spec.listeners
+          content:
+            name: https-s3-endpoint-0
+            hostname: s3.local-1.onloco.app
             protocol: HTTPS
             port: 443
             allowedRoutes: {namespaces: {from: Same}}

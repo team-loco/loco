@@ -46,6 +46,23 @@ spec:
     commonName: {{ $wildcard | quote }}
     dnsNames:
         - {{ $wildcard | quote }}
+{{- $endpoint := include "loco-worker.objectStoreDomain" (list $ $domain) }}
+---
+# Envoy Gateway serves listeners whose certificates share a name over HTTP/1.1 only, so the bare S3
+# address has a certificate of its own.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+    name: {{ printf "%s-endpoint" (include "loco-worker.objectStoreCertificate" (list $ $domain)) }}
+    namespace: {{ $.Release.Namespace }}
+spec:
+    secretName: {{ include "loco-worker.objectStoreEndpointTLSSecret" (list $ $domain) }}
+    issuerRef:
+        name: {{ $.Values.certManager.issuer.name }}
+        kind: {{ $.Values.certManager.issuer.kind }}
+    commonName: {{ $endpoint | quote }}
+    dnsNames:
+        - {{ $endpoint | quote }}
 {{- end }}
 {{- end }}
 {{- end }}

@@ -318,7 +318,8 @@ spec:
         {{- end }}
     {{- end }}
 ---
-# Every bucket's virtual-hosted name, <bucket>.s3.<region>.<apps domain>, reaches the pool over HTTPS only.
+# The S3 address s3.<region>.<apps domain> and every bucket's own <bucket>.s3.<region>.<apps domain> reach the
+# pool over HTTPS only. The route takes its hostnames from its listeners: a route lists at most 16.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -329,14 +330,12 @@ spec:
     {{- range $index, $domain := .Values.global.domain.apps }}
     - name: {{ include "loco-worker.gateway" $ }}
       sectionName: {{ printf "https-s3-%d" $index }}
-    {{- end }}
-  hostnames:
-    {{- range $domains }}
-    - {{ printf "*.%s" . | quote }}
+    - name: {{ include "loco-worker.gateway" $ }}
+      sectionName: {{ printf "https-s3-endpoint-%d" $index }}
     {{- end }}
   rules:
     - filters:
-        # RustFS takes the bucket from the Host header, which Envoy passes on unchanged; a client's
+        # RustFS takes the bucket from the Host header or the path, which Envoy passes on unchanged; a client's
         # forwarding headers never reach it.
         - type: RequestHeaderModifier
           requestHeaderModifier:
