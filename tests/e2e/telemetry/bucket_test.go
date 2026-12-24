@@ -193,7 +193,15 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 	})
 
 	t.Run("browsers may use the bucket from its allowed origin only", func(t *testing.T) {
-		answersBrowsers(t, outputs)
+		keys := s3Client(t, outputs, outputs["S3_ACCESS_KEY_ID"], outputs["S3_SECRET_ACCESS_KEY"])
+		for style, client := range map[string]*s3.Client{
+			"at the bucket's address":    keys,
+			"at the region's S3 address": pathStyle(keys),
+		} {
+			t.Run(style, func(t *testing.T) {
+				answersBrowsers(t, client, outputs["S3_BUCKET"])
+			})
+		}
 	})
 
 	t.Run("the keys reach objects only", func(t *testing.T) {
@@ -357,12 +365,10 @@ func holdsRules(t *testing.T, store rootStore, name string) {
 }
 
 // answersBrowsers checks an unsigned preflight and a signed upload from an allowed and a refused origin.
-func answersBrowsers(t *testing.T, outputs map[string]string) {
+func answersBrowsers(t *testing.T, client *s3.Client, name string) {
 	t.Helper()
-	presigner := s3.NewPresignClient(
-		s3Client(t, outputs, outputs["S3_ACCESS_KEY_ID"], outputs["S3_SECRET_ACCESS_KEY"]))
-	upload, err := presigner.PresignPutObject(t.Context(), &s3.PutObjectInput{
-		Bucket: aws.String(outputs["S3_BUCKET"]), Key: aws.String("e2e/browser.txt"),
+	upload, err := s3.NewPresignClient(client).PresignPutObject(t.Context(), &s3.PutObjectInput{
+		Bucket: aws.String(name), Key: aws.String("e2e/browser.txt"),
 	})
 	if err != nil {
 		t.Fatal(err)
