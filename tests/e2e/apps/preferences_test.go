@@ -12,9 +12,10 @@ import (
 func TestPreferencesFollowTheSignedInPerson(t *testing.T) {
 	t.Parallel()
 	w := p.NewTenant(t)
-	person := inviteLifecycleUser(t, p.User, w.OrgID, "preferences@test.local")
+	const email = "preferences@test.local"
+	person := inviteLifecycleUser(t, p.User, w.OrgID, email)
 	grantLifecycleWorkspace(t, w.ID, person.id, "read")
-	environments, err := person.web.Environment.ListEnvironments(t.Context(),
+	environments, err := person.session.Environment.ListEnvironments(t.Context(),
 		&environmentv1.ListEnvironmentsRequest{WorkspaceId: w.ID})
 	if err != nil || len(environments.GetEnvironments()) == 0 {
 		t.Fatalf("list environments = %v, %v", environments, err)
@@ -25,7 +26,7 @@ func TestPreferencesFollowTheSignedInPerson(t *testing.T) {
 		Id: "requests", Columns: 6, RangeSeconds: new(int32(3600)),
 		Settings: &userv1.DashboardWidget_Requests{Requests: &userv1.RequestsWidget{}},
 	}}}
-	if _, err = person.web.User.UpdatePreferences(t.Context(), &userv1.UpdatePreferencesRequest{
+	if _, err = person.session.User.UpdatePreferences(t.Context(), &userv1.UpdatePreferencesRequest{
 		Account:       &userv1.AccountPreferences{ColorMode: userv1.ColorMode_COLOR_MODE_DARK.Enum()},
 		EnvironmentId: environment,
 		Environment:   &userv1.EnvironmentPreferences{Dashboard: layout},
@@ -34,7 +35,8 @@ func TestPreferencesFollowTheSignedInPerson(t *testing.T) {
 	}
 
 	// A second sign-in of the same person reads what the first saved.
-	got, err := person.session.User.GetPreferences(
+	second := signInLifecycleUser(t, email)
+	got, err := second.session.User.GetPreferences(
 		t.Context(),
 		&userv1.GetPreferencesRequest{EnvironmentId: environment},
 	)
