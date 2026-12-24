@@ -27,9 +27,20 @@ import { ObservabilityService } from "@gen/loco/observability/v1/observability_p
 import { Code, ConnectError } from "@connectrpc/connect";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { NewJob } from "@/pages/resources/NewJob";
 import { Resource } from "@/pages/Resource";
-import { FakeApi, renderApp, renderConsole } from "../fixture";
+import type { JobDraft } from "@/lib/drafts";
+import { FakeApi, renderConsole } from "../fixture";
+import {
+	base as draftBase,
+	config as serviceConfig,
+	EAST,
+	key,
+	PINNED,
+	REGION,
+	renderService,
+	serviceFixture,
+	WORKSPACE,
+} from "../scaling/service-fixture";
 
 const env = create(EnvironmentSchema, { id: "env-1", workspaceId: "ws-1", name: "Production", slug: "production" });
 const base = "/org/org-1/wks/ws-1";
@@ -143,26 +154,6 @@ function jobApi() {
 		.on(ObservabilityService, { queryMetrics: () => ({}) });
 }
 const field = (name: string) => page.getByRole("textbox", { name, exact: true });
-async function form(api = jobApi()) {
-	return await renderApp(
-		<NewJob orgId="org-1" workspaceId="ws-1" env={env} loading={false} onClose={() => undefined} />,
-		{ api },
-	);
-}
-
-test("the schedule describes its time and warns only when more than one region is selected", async () => {
-	await form();
-	await field("Container image").fill("example.invalid/backup:1");
-	await field("Schedule (optional)").fill("0 3 * * *");
-	await expect.element(page.getByText("At 03:00", { exact: true })).toBeVisible();
-	const warning = page.getByText("so it must be safe to run more than once", { exact: false });
-	await expect.element(warning).not.toBeInTheDocument();
-	await page.getByRole("button", { name: "us-va-1", exact: true }).click();
-	await expect.element(warning).toBeVisible();
-	await page.getByRole("button", { name: "us-va-1", exact: true }).click();
-	await expect.element(warning).not.toBeInTheDocument();
-});
-
 /** Holds every lookup of a resource by slug, the check of whether a name is taken, until released. */
 function holdNameLookups(api: FakeApi) {
 	const held = api.hold<{ resource: undefined }>();
@@ -185,18 +176,6 @@ async function lookedUp(api: FakeApi, slug: string) {
 		)
 		.toBe(true);
 }
-
-test("creation waits for workspace names before enabling submission", async () => {
-	const api = jobApi();
-	const held = holdNameLookups(api);
-	await form(api);
-	await field("Container image").fill("example.invalid/other:1");
-	await lookedUp(api, "other");
-	const submit = page.getByRole("button", { name: "Create job", exact: true });
-	await expect.element(submit).toBeDisabled();
-	held.release({ resource: undefined });
-	await expect.element(submit).toBeEnabled();
-});
 
 test("job settings wait for workspace names before allowing a rename", async () => {
 	const api = jobApi();
@@ -302,49 +281,238 @@ test("a manual Job displays Manual and queues Run now", async () => {
 	expect(triggered).toBe(true);
 });
 
-async function createJob(failDeployment: (api: FakeApi) => void) {
-	const api = jobApi().on(ResourceService, {
-		createResource: () => ({ resourceId: "job-new" }),
-		deleteResource: () => ({}),
+const IMAGE = "example.invalid/nightly:1";
+const jobDefaults = {
+	cpu: "100m",
+	memory: "128Mi",
+	timeoutSeconds: 300,
+	retries: 0,
+	maxTimeoutSeconds: 3600,
+	maxRetries: 5,
+};
+
+function draftFixture() {
+	const fixture = serviceFixture();
+	const created = new Set<string>();
+	fixture.api.on(ConfigService, { getConfig: () => ({ ...serviceConfig, jobDefaults }) }).on(ResourceService, {
+		createResource: () => {
+			created.add("job-new");
+			return { resourceId: "job-new" };
+		},
+		deleteResource: (request) => {
+			created.delete(request.resourceId);
+			return {};
+		},
+		getResource: (request) => {
+			if (request.key.case === "resourceId" && created.has(request.key.value)) return { resource };
+			throw new ConnectError("resource not found", Code.NotFound);
+		},
 	});
-	failDeployment(api);
-	await form(api);
-	await field("Container image").fill("example.invalid/nightly:1");
-	await page.getByRole("button", { name: "Create job", exact: true }).click();
-	return api;
+	return { ...fixture, created };
 }
 
-test("a job whose first deploy the API rejected is removed again", async () => {
-	const api = await createJob((fake) => {
-		fake.on(DeploymentService, {
-			createDeployment: () => {
-				throw new ConnectError("no capacity", Code.Internal);
+function draft(edits: JobDraft["edits"] = {}): JobDraft {
+	return { type: "job", id: "draft-1", image: IMAGE, name: "nightly", slug: "nightly", createdMs: 0, edits };
+}
+const saved = () => JSON.parse(localStorage.getItem(key) ?? "[]") as JobDraft[];
+const search = (router: { state: { location: { search: string } } }, param: string) =>
+	new URLSearchParams(router.state.location.search).get(param);
+const drawer = () => page.getByRole("dialog", { name: "nightly", exact: true });
+const deploy = () => page.getByRole("button", { name: "Deploy nightly", exact: true });
+const section = (name: string) => page.getByRole("button", { name: new RegExp(`^${name}`) });
+
+async function openDraft(edits: JobDraft["edits"] = {}, fixture = draftFixture()) {
+	localStorage.setItem(key, JSON.stringify([draft(edits)]));
+	const result = await renderService(fixture, undefined, `${draftBase}/resources?env=production&draft=draft-1`);
+	await expect.element(deploy()).toBeEnabled();
+	return { ...result, ...fixture };
+}
+
+test("New job asks for the image and name, and Continue opens a draft that survives a reload", async () => {
+	const fixture = draftFixture();
+	const first = await renderService(fixture, undefined, `${draftBase}/resources?env=production`);
+	await page.getByRole("button", { name: "New resource", exact: true }).click();
+	await page.getByRole("menuitem", { name: "New job", exact: true }).click();
+	const ask = page.getByRole("dialog", { name: "New job", exact: true });
+	const next = ask.getByRole("button", { name: "Continue", exact: true });
+	await expect.element(next).toBeDisabled();
+	await field("Container image").fill("Not An Image");
+	await expect.element(ask.getByText("Use registry/repository:tag or an @sha256 digest.")).toBeVisible();
+	await field("Container image").fill(IMAGE);
+	await expect.element(field("Name")).toHaveValue("nightly");
+	await expect.element(ask.getByRole("textbox")).toHaveLength(2);
+	await expect.element(ask.getByRole("button", { name: "Repository", exact: true })).not.toBeInTheDocument();
+	await next.click();
+	await expect.element(drawer()).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: "Schedule", exact: true })).toBeVisible();
+	const [stored] = saved();
+	expect(stored).toMatchObject({ type: "job", image: IMAGE, name: "nightly", slug: "nightly" });
+	expect(search(first.router, "draft")).toBe(stored?.id);
+	expect(fixture.api.requests(ResourceService, "createResource")).toHaveLength(0);
+	await field("Schedule (optional)").fill("0 3 * * *");
+	await first.unmount();
+	await renderService(draftFixture(), undefined, `${draftBase}/resources?env=production&draft=${stored?.id}`);
+	await expect.element(field("Schedule (optional)")).toHaveValue("0 3 * * *");
+	await expect.element(field("Container image")).toHaveValue(IMAGE);
+});
+
+test("the resources table and the dashboard list a job draft as a job", async () => {
+	localStorage.setItem(key, JSON.stringify([draft()]));
+	const list = await renderService(draftFixture(), undefined, `${draftBase}/resources?env=production`);
+	const row = page
+		.getByRole("table", { name: "Resources", exact: true })
+		.getByRole("row")
+		.filter({ hasText: "nightly" });
+	await expect.element(row).toMatchTextContent("Job");
+	await expect.element(row).toMatchTextContent("Not deployed yet");
+	await list.unmount();
+	for (const query of ["env=production", "env=production&status=draft", "env=production&type=job"]) {
+		const view = await renderService(draftFixture(), undefined, `${draftBase}?${query}`);
+		const jobs = page.getByRole("table", { name: "Jobs", exact: true });
+		await expect.element(jobs.getByRole("row").filter({ hasText: "nightly" })).toMatchTextContent("Draft");
+		await expect.element(page.getByRole("table", { name: "Services", exact: true })).not.toBeInTheDocument();
+		await view.unmount();
+	}
+});
+
+test("the draft's settings reach the new job and its first deployment", async () => {
+	const { api, router } = await openDraft();
+	await field("Description").fill("Copies the database");
+	await field("Schedule (optional)").fill("0 3 * * *");
+	await expect.element(page.getByText("At 03:00", { exact: true })).toBeVisible();
+	await field("Time zone").fill("Europe/Berlin");
+	const warning = page.getByText("so it must be safe to run more than once", { exact: false });
+	await expect.element(warning).not.toBeInTheDocument();
+	await page.getByRole("button", { name: EAST, exact: true }).click();
+	await expect.element(warning).toBeVisible();
+	await section("Size of a run").click();
+	page.getByRole("slider", { name: "CPU", exact: true }).element().focus();
+	await userEvent.keyboard("{End}");
+	await section("Variables").click();
+	await page.getByRole("button", { name: "Add variable", exact: true }).click();
+	await page.getByRole("textbox", { name: "Name", exact: true }).fill("TARGET");
+	await page.getByRole("textbox", { name: "Value of TARGET", exact: true }).fill("s3");
+	await section("Start command").click();
+	await page.getByRole("button", { name: "Add command entry", exact: true }).click();
+	await page.getByRole("textbox", { name: "Command 1", exact: true }).fill("backup");
+	await section("Retries and time limit").click();
+	await field("Retries").fill("2");
+	await field("Time limit (seconds)").fill("600");
+	await deploy().click();
+	await expect.poll(() => router.state.location.pathname).toBe(`${draftBase}/resource/job-new`);
+	expect(search(router, "env")).toBe("production");
+	const size = { cpu: "2", memory: "128Mi" };
+	const settings = { schedule: "0 3 * * *", timeZone: "Europe/Berlin", retries: 2, timeoutSeconds: 600 };
+	expect(api.requests(ResourceService, "createResource")).toMatchObject([
+		{
+			workspaceId: WORKSPACE,
+			environmentId: "env-1",
+			name: "nightly",
+			description: "Copies the database",
+			type: ResourceType.JOB,
+			spec: { spec: { case: "job", value: { ...settings, regions: { [REGION]: size, [EAST]: size } } } },
+		},
+	]);
+	expect(api.requests(DeploymentService, "createDeployment")).toMatchObject([
+		{
+			resourceId: "job-new",
+			regions: [REGION, EAST],
+			spec: {
+				spec: {
+					case: "job",
+					value: {
+						...settings,
+						build: { type: "image", image: PINNED },
+						regions: { [REGION]: size, [EAST]: size },
+						env: { TARGET: "s3" },
+						command: ["backup"],
+					},
+				},
 			},
-		});
+		},
+	]);
+	expect(saved()).toEqual([]);
+});
+
+test("discarding a job draft removes it and closes the panel", async () => {
+	const { router } = await openDraft();
+	await page.getByRole("button", { name: "Discard draft", exact: true }).click();
+	await page.getByRole("alertdialog").getByRole("button", { name: "Discard draft", exact: true }).click();
+	await expect.poll(() => saved()).toEqual([]);
+	await expect.poll(() => search(router, "draft")).toBe(null);
+});
+
+test("Deploy opens the section with an invalid value and creates nothing", async () => {
+	const { api } = await openDraft({ retries: "9", command: [""] });
+	await deploy().click();
+	await expect.element(drawer().getByRole("alert").first()).toBeVisible();
+	await expect.element(field("Retries")).toHaveValue("9");
+	await expect.element(page.getByText("A command entry can't be empty").first()).toBeVisible();
+	await expect.element(page.getByText("Retries is between 0 and 5.").first()).toBeVisible();
+	expect(api.requests(ResourceService, "createResource")).toHaveLength(0);
+});
+
+test("a name another resource holds blocks Deploy", async () => {
+	const fixture = draftFixture();
+	fixture.api.on(ResourceService, { getResource: () => ({ resource: { ...resource, name: "nightly" } }) });
+	const { api } = await openDraft({}, fixture);
+	await expect.element(page.getByText("already uses this name or slug", { exact: false })).toBeVisible();
+	await deploy().click();
+	await expect
+		.element(drawer().getByRole("alert").filter({ hasText: "nightly already uses this name or slug." }))
+		.toBeVisible();
+	expect(api.requests(ResourceService, "createResource")).toHaveLength(0);
+});
+
+test("a rejected deploy removes the job, keeps the draft and can be retried", async () => {
+	const fixture = draftFixture();
+	let failing = true;
+	fixture.api.on(DeploymentService, {
+		createDeployment: () => {
+			if (failing) throw new ConnectError("no capacity", Code.Internal);
+			return { deploymentId: "dep-job" };
+		},
 	});
-	await expect.element(page.getByRole("alert")).toMatchTextContent("Couldn't create the job");
+	const { api, created, router } = await openDraft({}, fixture);
+	await deploy().click();
+	await expect
+		.element(drawer().getByRole("alert"))
+		.toMatchTextContent(`Couldn't deploy ${IMAGE}: [internal] no capacity`);
+	expect([...created]).toEqual([]);
 	expect(api.requests(ResourceService, "deleteResource")).toHaveLength(1);
-	await expect.element(page.getByRole("link", { name: "Open it", exact: true })).not.toBeInTheDocument();
+	expect(saved()[0]?.retained).toBeUndefined();
+	failing = false;
+	await deploy().click();
+	await expect.poll(() => router.state.location.pathname).toBe(`${draftBase}/resource/job-new`);
+	expect([...created]).toEqual(["job-new"]);
 });
 
-test("a job whose first deploy got no answer is kept and cannot be created again", async () => {
-	const api = await createJob((fake) => {
-		fake.unreachable(DeploymentService, "createDeployment");
-	});
-	const alert = page.getByRole("alert");
-	await expect.element(alert).toMatchTextContent("Couldn't confirm the deployment");
-	await expect.element(alert).toMatchTextContent("The job was created and may have been deployed.");
-	await expect.element(alert).not.toMatchTextContent("exists without a deployment");
-	expect(api.requests(ResourceService, "deleteResource")).toHaveLength(0);
-	await expect.element(page.getByRole("link", { name: "Open it", exact: true })).toBeVisible();
-	await expect.element(page.getByRole("button", { name: "Create job", exact: true })).toBeDisabled();
-	expect(api.requests(ResourceService, "createResource")).toHaveLength(1);
+test("a deploy with no answer keeps the job, and the draft cannot create another after a reload", async () => {
+	const fixture = draftFixture();
+	fixture.api.unreachable(DeploymentService, "createDeployment");
+	const first = await openDraft({}, fixture);
+	await deploy().click();
+	await expect
+		.element(drawer().getByRole("alert"))
+		.toMatchTextContent("The job was created and may have been deployed.");
+	expect(fixture.api.requests(ResourceService, "deleteResource")).toHaveLength(0);
+	await expect.element(deploy()).toBeDisabled();
+	await first.unmount();
+	await renderService(fixture, undefined, `${draftBase}/resources?env=production&draft=draft-1`);
+	await expect
+		.element(drawer().getByRole("alert"))
+		.toHaveTextContent("The job was created and may have been deployed. Check it before deploying again.");
+	await expect.element(deploy()).toBeDisabled();
+	await expect
+		.element(drawer().getByRole("link", { name: "Open resource", exact: true }))
+		.toHaveAttribute("href", `${draftBase}/resource/job-new?env=production`);
+	expect(fixture.api.requests(ResourceService, "createResource")).toHaveLength(1);
 });
 
-test("a job left behind by a rejected deploy whose removal failed says it has no deployment", async () => {
-	const api = jobApi()
+test("a job whose removal failed has no deployment, and the draft deploys again once it is deleted", async () => {
+	const fixture = draftFixture();
+	fixture.api
 		.on(ResourceService, {
-			createResource: () => ({ resourceId: "job-new" }),
 			deleteResource: () => {
 				throw new ConnectError("down", Code.Unavailable);
 			},
@@ -354,8 +522,12 @@ test("a job left behind by a rejected deploy whose removal failed says it has no
 				throw new ConnectError("no capacity", Code.Internal);
 			},
 		});
-	await form(api);
-	await field("Container image").fill("example.invalid/nightly:1");
-	await page.getByRole("button", { name: "Create job", exact: true }).click();
-	await expect.element(page.getByRole("alert")).toMatchTextContent("The job exists without a deployment.");
+	const first = await openDraft({}, fixture);
+	await deploy().click();
+	await expect.element(drawer().getByRole("alert")).toMatchTextContent("The job exists without a deployment.");
+	await expect.element(deploy()).toBeDisabled();
+	await first.unmount();
+	fixture.created.clear();
+	await renderService(fixture, undefined, `${draftBase}/resources?env=production&draft=draft-1`);
+	await expect.element(deploy()).toBeEnabled();
 });

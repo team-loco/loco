@@ -54,9 +54,10 @@ export function runsInSeveralRegions(regions: readonly string[]): boolean {
 	return regions.length > 1;
 }
 
-/** The fields of a new job: its settings, name, image and variables. */
+/** The fields of a new job: its settings, name, description, image and variables. */
 export interface JobCreateForm extends JobSettings {
 	name: string;
+	description: string;
 	image: string;
 	vars: EnvRow[];
 }

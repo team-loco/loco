@@ -8,37 +8,46 @@ import { ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb
 import { resolveDraftImage } from "@/hooks/useImageCheck";
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
 import { getErrorMessage } from "@/lib/error-handler";
-import { settleFailedDeploy, type FailedDeploy } from "@/lib/first-deploy";
+import type { RetainedJob } from "@/lib/drafts";
+import { settleFailedDeploy, unconfirmedDeployText } from "@/lib/first-deploy";
 import { jobDeploymentSpec, regionSizes, type JobCreateForm } from "@/lib/job-form";
 import { envVars } from "@/lib/new-resource";
 
+const RETAINED_TEXT = {
+	unconfirmed: unconfirmedDeployText("job"),
+	left: "The job exists without a deployment.",
+};
+
+/** What a job that a deploy attempt left behind tells its draft. */
+export function retainedJobText({ failure }: RetainedJob): string {
+	return RETAINED_TEXT[failure];
+}
+
 /**
  * Creates the job in the environment and deploys its first version. An error the API sent back for the deploy
- * removes the job; a deploy with no answer keeps it.
+ * removes the job; a deploy with no answer keeps it. `onRetain` saves the job while its deploy is unfinished.
  */
-export function useJobCreate(workspaceId: string, env: Environment) {
+export function useJobCreate(workspaceId: string, env: Environment, onRetain: (job: RetainedJob | undefined) => void) {
 	const transport = useTransport();
 	const queryClient = useQueryClient();
 	const [isPending, setIsPending] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const [retainedResourceId, setRetainedResourceId] = useState<string>();
-	const [failure, setFailure] = useState<Exclude<FailedDeploy, "removed">>();
 
 	const create = async (form: JobCreateForm): Promise<string | undefined> => {
-		if (retainedResourceId !== undefined) return undefined;
 		setError(null);
-		setFailure(undefined);
 		setIsPending(true);
 		let resourceId: string | undefined;
 		try {
 			const { image } = await resolveDraftImage(queryClient, transport, workspaceId, form.image);
 			const sizes = regionSizes(form, {}, true);
 			const resources = createClient(ResourceService, transport);
+			const description = form.description.trim();
 			({ resourceId } = await resources.createResource({
 				workspaceId,
 				environmentId: env.id,
 				name: form.name,
 				type: ResourceType.JOB,
+				...(description === "" ? {} : { description }),
 				spec: {
 					spec: {
 						case: "job",
@@ -55,6 +64,7 @@ export function useJobCreate(workspaceId: string, env: Environment) {
 				},
 			}));
 			const created = resourceId;
+			onRetain({ resourceId: created, failure: "unconfirmed" });
 			try {
 				await createClient(DeploymentService, transport).createDeployment({
 					resourceId,
@@ -73,12 +83,16 @@ export function useJobCreate(workspaceId: string, env: Environment) {
 					err,
 					async () => await resources.deleteResource({ resourceId: created }),
 				);
-				if (outcome === "removed") resourceId = undefined;
-				else {
-					setRetainedResourceId(resourceId);
-					setFailure(outcome);
+				const message = getErrorMessage(err, "Couldn't start the deployment");
+				if (outcome === "removed") {
+					resourceId = undefined;
+					onRetain(undefined);
+					setError(`Couldn't deploy ${form.image.trim()}: ${message}`);
+				} else {
+					onRetain({ resourceId: created, failure: outcome });
+					setError(`${message} ${RETAINED_TEXT[outcome]}`);
 				}
-				throw err;
+				return undefined;
 			}
 			return resourceId;
 		} catch (err) {
@@ -92,15 +106,10 @@ export function useJobCreate(workspaceId: string, env: Environment) {
 
 	return {
 		isPending,
-		/** A create is running or its job is kept. */
-		locked: isPending || retainedResourceId !== undefined,
 		error,
-		/** The job exists after a failed deploy; creating again would only find its name taken. */
-		retainedResourceId,
-		failure,
 		create,
 		clearError: () => {
-			if (retainedResourceId === undefined) setError(null);
+			setError(null);
 		},
 	};
 }

@@ -52,7 +52,7 @@ export interface DraftFilter {
 	type?: string;
 }
 
-/** The drafts a filter shows: a draft is a service or a bucket with no status, matched by name, image and regions. */
+/** The drafts a filter shows: a draft is a resource with no status, matched by name, image and regions. */
 export function shownDrafts<T extends { draft: Draft }>(
 	drafts: readonly T[],
 	filter: DraftFilter,

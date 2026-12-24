@@ -13,7 +13,7 @@ import { Sparkline } from "@/components/design/Sparkline";
 import { ROLLOUT_STYLE, StatusBadge, resourceStatusStyle } from "@/components/design/StatusBadge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { deployMarkers } from "@/lib/deploy-markers";
-import { DRAFT_NOTE } from "@/lib/drafts";
+import { DRAFT_NOTE, draftRepository, type Draft } from "@/lib/drafts";
 import { HOUR_MS } from "@/lib/obs-time";
 import { reservationLabel } from "@/lib/reservation";
 import { draftSearch, resourcePath } from "@/lib/routes";
@@ -113,7 +113,7 @@ export function StatusCell({ row }: { row: ListRow }) {
 export function ImageCell({ row }: { row: ListRow }) {
 	if (isDraftRow(row)) {
 		if (row.draft.type === "bucket") return <Mono text={null} />;
-		return row.draft.edits.source === undefined ? <ImageRef image={row.draft.image} /> : <Mono text={row.image} />;
+		return draftRepository(row.draft) === undefined ? <ImageRef image={row.draft.image} /> : <Mono text={row.image} />;
 	}
 	return <ImageRef image={row.image} />;
 }
@@ -170,11 +170,18 @@ const TYPE_TAG: Partial<Record<ResourceType, string>> = {
 	[ResourceType.BUCKET]: "Bucket",
 };
 
+const DRAFT_TYPE: Record<Draft["type"], ResourceType> = {
+	service: ResourceType.SERVICE,
+	job: ResourceType.JOB,
+	bucket: ResourceType.BUCKET,
+};
+
 export function NameCell({ row, showType = true }: { row: ListRow; showType?: boolean }) {
 	const { orgId, workspaceId } = useCells();
 	const { search } = useLocation();
 	const draft = isDraftRow(row);
-	const tag = showType && !draft ? TYPE_TAG[row.resource.type] : undefined;
+	const type = isDraftRow(row) ? DRAFT_TYPE[row.draft.type] : row.resource.type;
+	const tag = showType ? TYPE_TAG[type] : undefined;
 	return (
 		<div className="flex min-w-0 flex-col gap-0.5">
 			<div className="flex min-w-0 items-center gap-2">

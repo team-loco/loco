@@ -71,7 +71,7 @@ export function ResourceGroups({
 		if (stalePage) void setState({ page: null });
 	}, [stalePage, setState]);
 	const showServicesGroup = wants("service");
-	const showJobsGroup = wants("job") && !view.draftsOnly;
+	const showJobsGroup = wants("job");
 	const showBucketsGroup = wants("bucket");
 	const services = useResourceGroup(
 		view.listInput(ResourceType.SERVICE, GROUP_PAGE_SIZES.service),
@@ -80,7 +80,7 @@ export function ResourceGroups({
 	);
 	const jobs = useResourceGroup(
 		view.listInput(ResourceType.JOB, GROUP_PAGE_SIZES.job),
-		showJobsGroup,
+		showJobsGroup && !view.draftsOnly,
 		GROUP_PAGE_SIZES.job,
 	);
 	const buckets = useResourceGroup(
@@ -90,10 +90,11 @@ export function ResourceGroups({
 	);
 	const drafts = shownDrafts(view.drafts, view.filter);
 	const serviceDrafts = drafts.filter((row) => row.draft.type === "service");
+	const jobDrafts = drafts.filter((row) => row.draft.type === "job");
 	const bucketDrafts = drafts.filter((row) => row.draft.type === "bucket");
 	const listed = [
 		showServicesGroup && !view.draftsOnly && services,
-		showJobsGroup && jobs,
+		showJobsGroup && !view.draftsOnly && jobs,
 		showBucketsGroup && !view.draftsOnly && buckets,
 	].filter((group) => group !== false);
 	const loading = listed.some((group) => group.query.isPending);
@@ -115,7 +116,7 @@ export function ResourceGroups({
 				<>
 					{showServicesGroup && <ServicesGroup view={view} group={services} drafts={serviceDrafts} />}
 					{showJobsGroup && environment !== undefined && (
-						<JobsGroup view={view} environment={environment} group={jobs} />
+						<JobsGroup view={view} environment={environment} group={jobs} drafts={jobDrafts} />
 					)}
 					{showBucketsGroup && environment !== undefined && (
 						<BucketsGroup view={view} environment={environment} group={buckets} drafts={bucketDrafts} />

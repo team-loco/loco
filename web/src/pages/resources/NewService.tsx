@@ -64,6 +64,7 @@ import {
 	draftsKey,
 	serviceSizing,
 	type DraftEdits,
+	type ImageDraft,
 	type ServiceDraft,
 } from "@/lib/drafts";
 import {
@@ -100,6 +101,7 @@ import { startSummary, type CommandValue, type RailpackStart } from "@/lib/start
 import { useServiceDeploy, type DeployError } from "@/hooks/useServiceDeploy";
 import { SourceFields } from "@/pages/resource/SourceFields";
 import { BucketForm } from "./NewBucket";
+import { JobForm } from "./JobForm";
 import { TypeChip } from "./TypeChip";
 import { DiscardDraftDialog } from "./DiscardDraftDialog";
 import { DrawerSection, FooterError } from "./DrawerSection";
@@ -127,10 +129,6 @@ interface DialogForm {
 	editedName: string | null;
 }
 const EMPTY_FORM: DialogForm = { image: "", source: EMPTY_SOURCE, editedName: null };
-
-function formKey(workspaceId: string): string {
-	return `loco:new-service:${workspaceId}`;
-}
 
 function parseForm(value: unknown): DialogForm {
 	if (typeof value !== "object" || value === null) return EMPTY_FORM;
@@ -163,7 +161,14 @@ const API_FIELD_LABEL: Record<ApiField, string> = {
 };
 const COMMAND_FIELDS: ReadonlySet<ApiField> = new Set(["command", "args"]);
 
-export function NewService({
+const DIALOG_COPY = {
+	service: { title: "New resource", placeholder: "ghcr.io/acme/web:1.4.2", formKey: "new-service" },
+	job: { title: "New job", placeholder: "ghcr.io/acme/backup:1.4.2", formKey: "new-job" },
+};
+
+/** The dialog that starts a service or job draft; only a service can build from a repository. */
+export function NewImageResource({
+	type,
 	orgId,
 	workspaceId,
 	env,
@@ -173,6 +178,7 @@ export function NewService({
 	onClose,
 	onCreated,
 }: {
+	type: ImageDraft["type"];
 	orgId: string;
 	workspaceId: string;
 	env: Environment | undefined;
@@ -186,9 +192,11 @@ export function NewService({
 	const scopes = useMyScopes();
 	const configured = useInstallations(orgId).data?.configured !== false;
 	const repositoryBlocked = repositoryBlockedReason(scopes.isLoading, configured, scopes.orgMember(orgId));
-	const kind = repositoryBlocked === null ? requestedKind : "image";
+	const choosesSource = type === "service";
+	const kind = choosesSource && repositoryBlocked === null ? requestedKind : "image";
+	const copy = DIALOG_COPY[type];
 	// The dialog edits its own copy, saved to the tab's session when storage allows.
-	const [form, updateForm, clearForm] = useSessionForm(formKey(workspaceId), parseForm);
+	const [form, updateForm, clearForm] = useSessionForm(`loco:${copy.formKey}:${workspaceId}`, parseForm);
 	const { image, source, editedName } = form;
 	const editForm = (patch: (current: DialogForm) => Partial<DialogForm>) => {
 		updateForm((current) => ({ ...current, ...patch(current) }));
@@ -209,7 +217,7 @@ export function NewService({
 			}}
 		>
 			<DialogContent
-				title="New resource"
+				title={copy.title}
 				titleClassName="text-[20px] font-normal tracking-[-0.02em]"
 				size="form"
 				top
@@ -217,8 +225,8 @@ export function NewService({
 			>
 				<ImageStep
 					kind={kind}
-					onKind={onKind}
-					repositoryBlocked={repositoryBlocked}
+					sourceChoice={choosesSource ? { onKind, repositoryBlocked } : undefined}
+					placeholder={copy.placeholder}
 					orgId={orgId}
 					workspaceId={workspaceId}
 					env={env}
@@ -238,15 +246,17 @@ export function NewService({
 					}}
 					onContinue={() => {
 						const id = crypto.randomUUID();
-						const draft: ServiceDraft = {
-							type: "service",
+						const base = {
 							id,
 							image: kind === "image" ? image.trim() : "",
 							name: name.trim(),
 							slug: slugOf(name),
 							createdMs: Date.now(),
-							edits: kind === "image" ? {} : { source },
 						};
+						const draft: ImageDraft =
+							type === "job"
+								? { ...base, type, edits: {} }
+								: { ...base, type, edits: kind === "image" ? {} : { source } };
 						if (store.create(draft)) {
 							clearForm();
 							continuedRef.current = true;
@@ -261,8 +271,8 @@ export function NewService({
 
 function ImageStep({
 	kind,
-	onKind,
-	repositoryBlocked,
+	sourceChoice,
+	placeholder,
 	orgId,
 	workspaceId,
 	env,
@@ -277,8 +287,9 @@ function ImageStep({
 	onContinue,
 }: {
 	kind: ServiceKind;
-	onKind: (kind: ServiceKind) => void;
-	repositoryBlocked: string | null;
+	/** Set when the resource can also build from a repository. */
+	sourceChoice: { onKind: (kind: ServiceKind) => void; repositoryBlocked: string | null } | undefined;
+	placeholder: string;
 	orgId: string;
 	workspaceId: string;
 	env: Environment | undefined;
@@ -327,22 +338,28 @@ function ImageStep({
 			}}
 		>
 			<DialogBody>
-				<SegmentedChoice
-					label="Source"
-					options={kindOptions(repositoryBlocked)}
-					value={kind}
-					onChange={(next) => {
-						onKind(next === "repository" ? "repository" : "image");
-					}}
-				/>
-				{repositoryBlocked !== null && <p className="m-0 text-[12.5px] text-fg3">{repositoryBlocked}</p>}
+				{sourceChoice !== undefined && (
+					<>
+						<SegmentedChoice
+							label="Source"
+							options={kindOptions(sourceChoice.repositoryBlocked)}
+							value={kind}
+							onChange={(next) => {
+								sourceChoice.onKind(next === "repository" ? "repository" : "image");
+							}}
+						/>
+						{sourceChoice.repositoryBlocked !== null && (
+							<p className="m-0 text-[12.5px] text-fg3">{sourceChoice.repositoryBlocked}</p>
+						)}
+					</>
+				)}
 				{fromImage && (
 					<Field label="Container image" hint="A public image. Private registries aren't supported yet." error={shown}>
 						<Input
 							autoFocus
 							value={image}
 							className="h-9 font-mono"
-							placeholder="ghcr.io/acme/web:1.4.2"
+							placeholder={placeholder}
 							autoComplete="off"
 							spellCheck={false}
 							aria-invalid={shown !== null}
@@ -460,14 +477,19 @@ function DraftPanel({
 		lockName: `${draftsKey(orgId, workspaceId, env.id)}:${draftId}`,
 		readProgress: () => store.savedProgress(draftId),
 	});
+	const retained = draft?.type === "job" ? draft.retained : undefined;
+	const createdId = deployment.created ? deployment.resourceId : retained?.resourceId;
 	// Once the service exists its address is the one it stores, whatever the regions now serve.
 	const stored = useRpcQuery(
 		getResource,
-		{ key: { case: "resourceId", value: deployment.resourceId ?? "" } },
-		{ enabled: deployment.created },
+		{ key: { case: "resourceId", value: createdId ?? "" } },
+		{ enabled: createdId !== undefined },
 	);
-	// A service deleted since an earlier attempt reads as not found; the next attempt creates it again.
-	const serviceGone = deployment.created && stored.error instanceof ConnectError && stored.error.code === Code.NotFound;
+	// A resource deleted since an earlier attempt reads as not found; the next attempt creates it again.
+	const gone = stored.error instanceof ConnectError && stored.error.code === Code.NotFound;
+	const serviceGone = deployment.created && gone;
+	const retainedJob = gone ? undefined : retained;
+	const locked = deployment.created || retainedJob !== undefined;
 	const storedDomain = stored.data?.resource?.domains.find((domain) => domain.environmentId === env.id);
 	const navigate = useNavigate();
 	const [tried, setTried] = useState(false);
@@ -494,7 +516,7 @@ function DraftPanel({
 						<SheetTitle className="m-0 flex min-w-0 text-[22px] font-normal tracking-[-0.02em]">
 							<InlineInput
 								aria-label="Name"
-								disabled={deployment.created}
+								disabled={locked}
 								value={nameText ?? draft.name}
 								size={Math.max(6, (nameText ?? draft.name).length + 1)}
 								maxLength={MAX_NAME_LENGTH}
@@ -525,7 +547,7 @@ function DraftPanel({
 				{draft !== undefined && (
 					<InlineInput
 						aria-label="Description"
-						disabled={deployment.created}
+						disabled={locked}
 						placeholder="Add a description"
 						value={draft.edits.description ?? ""}
 						autoComplete="off"
@@ -580,6 +602,44 @@ function DraftPanel({
 					onCreated={(resourceId) => {
 						store.discard(draft.id);
 						toast.success(withCode`Created ${draft.name}`);
+						void navigate(resourcePath(orgId, workspaceId, resourceId, { env: env.slug }));
+					}}
+					onDiscard={() => {
+						setDiscarding(true);
+					}}
+				/>
+			);
+		}
+		if (draft.type === "job") {
+			if (config.jobDefaults === undefined) return null;
+			return (
+				<JobForm
+					env={env}
+					draft={draft}
+					retained={retainedJob}
+					retainedHref={
+						retainedJob === undefined
+							? undefined
+							: resourcePath(orgId, workspaceId, retainedJob.resourceId, { env: env.slug })
+					}
+					defaults={config.jobDefaults}
+					sizes={sizeOptions(config.sizeLimits)}
+					regions={regionsQuery.data.regions}
+					defaultRegion={config.defaultRegion}
+					holder={taken.holder(draft)}
+					namesReady={taken.ready}
+					namesProblem={taken.problem}
+					onImage={(image) => {
+						if (!store.setImage(draft.id, image)) toast.error("Couldn't save changes to this draft");
+					}}
+					onEdit={(edits) => {
+						persist(store.editJob(draft.id, edits));
+					}}
+					onRetain={(job) => {
+						persist(store.setRetained(draft.id, job));
+					}}
+					onDeployed={(resourceId) => {
+						store.discard(draft.id);
 						void navigate(resourcePath(orgId, workspaceId, resourceId, { env: env.slug }));
 					}}
 					onDiscard={() => {
@@ -1354,7 +1414,7 @@ function variablesSummary(count: number): string {
 const ENV_CELL =
 	"h-9.5 min-w-0 flex-1 rounded-none border-0 bg-transparent font-mono focus-visible:bg-panel focus-visible:ring-0 dark:bg-transparent dark:focus-visible:bg-panel";
 
-function CommandSection({
+export function CommandSection({
 	value,
 	railpack,
 	open,
