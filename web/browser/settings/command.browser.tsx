@@ -199,6 +199,7 @@ test("with nothing deployed, a start command saves for the next deployment and k
 		runRevision: 3n,
 		run: { env: { LOG_LEVEL: "info" }, command: [], args: ["npm run worker"] },
 	});
+	expect(fixture.api.requests(ResourceService, "updateResource")[0]?.run?.build).toBeUndefined();
 	await expect.element(field("Start command")).toHaveValue("npm run worker");
 });
 

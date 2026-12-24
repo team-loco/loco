@@ -17,7 +17,7 @@ import {
 	type Deployment,
 } from "@gen/loco/deployment/v1/deployment_pb";
 
-import { RegionTargetSchema, type RegionTarget } from "@gen/loco/resource/v1/resource_pb";
+import { RegionTargetSchema, ServiceSpecSchema, type RegionTarget } from "@gen/loco/resource/v1/resource_pb";
 
 import { getServiceSpec } from "@/lib/deployment-utils";
 import type { HealthForm } from "@/lib/new-resource";
@@ -383,6 +383,26 @@ describe("regionTargets", () => {
 			[WEST]: target("250m", 2),
 		});
 	});
+
+	test("before a deployment, a size change reaches every enabled region and keeps the rest of each", () => {
+		const saved = { [EAST]: target("250m", 2), [WEST]: target("1", 3), [SPARE]: target("250m", 4, false) };
+		const service = create(ServiceSpecSchema, { regions: saved });
+		const views = [region(EAST, undefined), region(WEST, undefined), region(SPARE, undefined)];
+		const idle = baseline("shop", "shop", "", views, [EAST, WEST], true, defaults, POLICY, service);
+		expect([idle.cpu, idle.memory]).toEqual(["250m", saved[EAST].memory]);
+		expect(regionTargets(saved, { memory: "1Gi" }, idle, defaults)).toEqual({
+			[EAST]: create(RegionTargetSchema, { ...saved[EAST], memory: "1Gi" }),
+			[WEST]: create(RegionTargetSchema, { ...saved[WEST], memory: "1Gi" }),
+			[SPARE]: saved[SPARE],
+		});
+		expect(regionTargets(saved, { cpu: "500m" }, idle, defaults)?.[WEST]).toEqual(target("500m", 3));
+	});
+});
+
+test("observability a service stores in part takes the rest from the defaults", () => {
+	const service = create(ServiceSpecSchema, { observability: { traceSampling: 5 } });
+	const idle = baseline("shop", "shop", "", [region(EAST, undefined)], [EAST], true, defaults, POLICY, service);
+	expect(idle.observability).toEqual({ injectOtel: true, traceSampling: "5" });
 });
 
 test("port and observability edits need a deployment to carry them", () => {
@@ -803,7 +823,17 @@ describe("health check switch", () => {
 			timeoutSeconds: 1,
 			failureThreshold: 2,
 		});
-		const b = baseline("shop", "shop", "", allOff, [EAST, WEST], true, checked, POLICY, storedCheck);
+		const b = baseline(
+			"shop",
+			"shop",
+			"",
+			allOff,
+			[EAST, WEST],
+			true,
+			checked,
+			POLICY,
+			create(ServiceSpecSchema, { healthCheck: storedCheck }),
+		);
 		expect(b.health).toMatchObject({ enabled: true, path: "/stored" });
 		const draft = { health: switchHealth(undefined, b, false) };
 		expect(planned(allOff, draft, b)).toEqual([
@@ -889,7 +919,17 @@ describe("health check switch", () => {
 			timeoutSeconds: 1,
 			failureThreshold: 2,
 		});
-		const idleBase = baseline("shop", "shop", "", idle, [EAST], true, checked, POLICY, storedCheck);
+		const idleBase = baseline(
+			"shop",
+			"shop",
+			"",
+			idle,
+			[EAST],
+			true,
+			checked,
+			POLICY,
+			create(ServiceSpecSchema, { healthCheck: storedCheck }),
+		);
 		expect(idleBase.health).toEqual({ enabled: true, path: "/ready", interval: "9", timeout: "1", failAfter: "2" });
 	});
 });

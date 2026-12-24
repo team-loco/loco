@@ -149,8 +149,9 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 			}
 		};
 
+		const runs = regions.some(isDeployed);
 		// Where nothing runs, a changed image or command saves with the stored settings, which hold the variables too.
-		const containerStored = !regions.some(isDeployed) && CONTAINER_KEYS.some((key) => draft[key] !== undefined);
+		const containerStored = !runs && CONTAINER_KEYS.some((key) => draft[key] !== undefined);
 		let current: GetResourceEnvResponse | undefined;
 		if (variablesChanged(draft) || containerStored) {
 			try {
@@ -323,7 +324,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 			? currentSources(regions).flatMap((source) => source.regions)
 			: sent.flatMap((d) => d.regions);
 		const { rolling, stopping } =
-			targets === undefined ? { rolling: deployedRegions, stopping: [] } : regionChanges(draft, base);
+			targets !== undefined && runs ? regionChanges(draft, base) : { rolling: deployedRegions, stopping: [] };
 		const message =
 			rolling.length + stopping.length === 0 ? (
 				"No redeploy needed."

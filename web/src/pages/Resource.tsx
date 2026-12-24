@@ -252,9 +252,8 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 		domains.length > 0,
 		defaults,
 		configuration?.failurePolicy,
-		storedService?.healthCheck,
+		storedService,
 		configuration?.run,
-		storedService?.routing?.port,
 	);
 	const canWrite = hasWs && holds(activeOrgId, activeWorkspaceId, Scope.WRITE, resourceId);
 	const canDelete = hasWs && holds(activeOrgId, activeWorkspaceId, Scope.ADMIN, resourceId);
