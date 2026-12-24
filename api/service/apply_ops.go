@@ -220,6 +220,11 @@ func (a *applier) delete(ctx context.Context, qtx *genDb.Queries, op configplan.
 			return a.removeFromEnvironment(ctx, qtx, res)
 		}
 	}
+	// The plan refuses a delete that breaks a reference in its own environment.
+	planned := func(row genDb.ListReferenceCandidatesRow) bool { return row.EnvironmentID == a.env.ID }
+	if err := checkUnreferenced(ctx, qtx, res.ID, planned); err != nil {
+		return err
+	}
 	if res.Type == genDb.ResourceTypeBucket {
 		if err := purgeBuckets(ctx, a.tx, qtx, a.purges, []uuid.UUID{res.ID}); err != nil {
 			return err

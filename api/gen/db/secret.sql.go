@@ -442,9 +442,9 @@ func (q *Queries) ListPlacementSecretEnvs(ctx context.Context, environmentID uui
 }
 
 const listReferenceCandidates = `-- name: ListReferenceCandidates :many
-SELECT r.slug, e.slug AS environment_slug, re.run
+SELECT target.slug AS target_slug, r.id, r.slug, e.id AS environment_id, e.slug AS environment_slug, re.run
 FROM resources target
-JOIN resources r ON r.workspace_id = target.workspace_id AND r.id <> target.id
+JOIN resources r ON r.workspace_id = target.workspace_id
 JOIN resource_environments re ON re.resource_id = r.id
 JOIN environments e ON e.id = re.environment_id AND e.kind = 'standard'
 WHERE target.id = $1
@@ -453,14 +453,17 @@ ORDER BY r.slug, e.slug
 `
 
 type ListReferenceCandidatesRow struct {
-	Slug            string `json:"slug"`
-	EnvironmentSlug string `json:"environmentSlug"`
-	Run             []byte `json:"run"`
+	TargetSlug      string    `json:"targetSlug"`
+	ID              uuid.UUID `json:"id"`
+	Slug            string    `json:"slug"`
+	EnvironmentID   uuid.UUID `json:"environmentId"`
+	EnvironmentSlug string    `json:"environmentSlug"`
+	Run             []byte    `json:"run"`
 }
 
-// The other resources of the workspace whose stored variables hold "<slug>." of the resource in an
-// environment that is not a preview, with their run settings. Every reference to the resource holds
-// that text; so can a value that is no reference.
+// The resources of the workspace, itself included, whose stored variables hold "<slug>." of the
+// resource in an environment that is not a preview, with their run settings. Every reference to the
+// resource holds that text; so can a value that is no reference.
 func (q *Queries) ListReferenceCandidates(ctx context.Context, resourceID uuid.UUID) ([]ListReferenceCandidatesRow, error) {
 	rows, err := q.db.Query(ctx, listReferenceCandidates, resourceID)
 	if err != nil {
@@ -470,7 +473,14 @@ func (q *Queries) ListReferenceCandidates(ctx context.Context, resourceID uuid.U
 	var items []ListReferenceCandidatesRow
 	for rows.Next() {
 		var i ListReferenceCandidatesRow
-		if err := rows.Scan(&i.Slug, &i.EnvironmentSlug, &i.Run); err != nil {
+		if err := rows.Scan(
+			&i.TargetSlug,
+			&i.ID,
+			&i.Slug,
+			&i.EnvironmentID,
+			&i.EnvironmentSlug,
+			&i.Run,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

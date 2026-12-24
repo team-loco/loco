@@ -2003,7 +2003,7 @@ export type UpdateResourceRequest = Message<"loco.resource.v1.UpdateResourceRequ
   /**
    * A new slug: a DNS label other than localhost and resource-<UUID>, unique in the workspace.
    * Resources that loco.yaml manages keep the slug the file names them by, and so does a resource
-   * that the variables of another refer to in an environment that is not a preview.
+   * that variables refer to in an environment that is not a preview.
    *
    * @generated from field: optional string slug = 7;
    */
@@ -2100,7 +2100,7 @@ export type UpdateResourceRequestJson = {
   /**
    * A new slug: a DNS label other than localhost and resource-<UUID>, unique in the workspace.
    * Resources that loco.yaml manages keep the slug the file names them by, and so does a resource
-   * that the variables of another refer to in an environment that is not a preview.
+   * that variables refer to in an environment that is not a preview.
    *
    * @generated from field: optional string slug = 7;
    */

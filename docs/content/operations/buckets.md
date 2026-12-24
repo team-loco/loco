@@ -119,7 +119,7 @@ A bucket's usage numbers, its stored size and object count, lag behind writes by
 
 ## Delete a bucket
 
-Deleting a bucket deletes every object in it, and they cannot be recovered. Removing a bucket from loco.yaml plans a delete, which `loco infra apply` and `loco deploy` carry out only with `--confirm-destructive`. `loco resource destroy uploads` deletes the bucket in every environment after a confirmation that names the data loss.
+Deleting a bucket deletes every object in it, and they cannot be recovered. Removing a bucket from loco.yaml plans a delete, which `loco infra apply` and `loco deploy` carry out only with `--confirm-destructive`. `loco resource destroy uploads` deletes the bucket in every environment after a confirmation that names the data loss. Both fail while the variables of another resource refer to the bucket, and name that resource.
 
 ## Limits
 

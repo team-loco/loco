@@ -86,14 +86,46 @@ func TestAReferencedResourceKeepsItsSlugAndIsNotDeleted(t *testing.T) {
 
 	mentions := map[string]string{consumerVariable: "http://" + target.Slug + ".example.com"}
 	f.saveSettingsIn(t, consumer, stagingID, mentions)
-	f.saveSettingsIn(t, f.resourceID, f.envID, refers)
 	preview := f.addPreview(t, f.envID, "pr-7", time.Now().Add(time.Hour))
 	f.saveSettingsIn(t, consumer, preview, refers)
-	if err = updateKeys(t, f, &resourcev1.UpdateResourceRequest{Slug: new(testNewSlug)}); err != nil {
-		t.Fatalf("rename with only its own, a preview's and a plain mention left: %v", err)
+	f.saveSettingsIn(t, f.resourceID, f.envID, refers)
+	err = updateKeys(t, f, &resourcev1.UpdateResourceRequest{Slug: new(testNewSlug)})
+	if !errors.Is(err, ErrResourceInUse) {
+		t.Fatalf("change the slug its own variables refer to: %v, want %v", err, ErrResourceInUse)
 	}
 	if err = f.deleteResource(t); err != nil {
-		t.Fatalf("delete: %v", err)
+		t.Fatalf("delete with only its own, a preview's and a plain mention left: %v", err)
+	}
+}
+
+func TestResourceInUseNamesAtMostTenUsers(t *testing.T) {
+	t.Parallel()
+	if err := resourceInUse(nil); err != nil {
+		t.Fatalf("no users: %v", err)
+	}
+	err := resourceInUse(slices.Repeat([]string{consumerName}, maxNamedUsers+2))
+	if !errors.Is(err, ErrResourceInUse) || strings.Count(err.Error(), consumerName) != maxNamedUsers ||
+		!strings.Contains(err.Error(), "and 2 more") {
+		t.Fatalf("twelve users: %v, want ten named and 2 more", err)
+	}
+}
+
+func TestApplyRefusesToDeleteAServiceAnotherEnvironmentRefersTo(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	f.addResource(t, planOld, planPartial)
+	stagingID := f.addStagingEnvironment(t)
+	consumer := f.otherResource(t, consumerName)
+	f.saveSettingsIn(t, consumer, stagingID, map[string]string{consumerVariable: ref(planOld, varref.PrivateHost)})
+
+	opts := applyOptions{confirmDestructive: true}
+	_, err := applyFile(t, f, emptyServicesFile, opts, f.adminScopes(t))
+	if !errors.Is(err, ErrResourceInUse) || !strings.Contains(err.Error(), consumerName+" in "+stagingName) {
+		t.Fatalf("Apply: %v, want %v naming %s in %s", err, ErrResourceInUse, consumerName, stagingName)
+	}
+	if !f.hasResource(t, planOld) {
+		t.Fatal("the refused apply deleted the service")
 	}
 }
 

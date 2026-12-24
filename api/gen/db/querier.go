@@ -416,9 +416,9 @@ type Querier interface {
 	// The previews of the pull request, in every workspace.
 	ListPullRequestPreviews(ctx context.Context, arg ListPullRequestPreviewsParams) ([]ListPullRequestPreviewsRow, error)
 	ListQueuedClusterBuilds(ctx context.Context, clusterID *uuid.UUID) ([]ListQueuedClusterBuildsRow, error)
-	// The other resources of the workspace whose stored variables hold "<slug>." of the resource in an
-	// environment that is not a preview, with their run settings. Every reference to the resource holds
-	// that text; so can a value that is no reference.
+	// The resources of the workspace, itself included, whose stored variables hold "<slug>." of the
+	// resource in an environment that is not a preview, with their run settings. Every reference to the
+	// resource holds that text; so can a value that is no reference.
 	ListReferenceCandidates(ctx context.Context, resourceID uuid.UUID) ([]ListReferenceCandidatesRow, error)
 	// The nodes the clusters' agents listed in their latest capacity reports, and when each last became Ready.
 	ListReportedNodes(ctx context.Context, clusterIds []uuid.UUID) ([]ListReportedNodesRow, error)

@@ -26899,7 +26899,7 @@
               "null"
             ],
             "title": "slug",
-            "description": "A new slug: a DNS label other than localhost and resource-\u003cUUID\u003e, unique in the workspace.\n Resources that loco.yaml manages keep the slug the file names them by, and so does a resource\n that the variables of another refer to in an environment that is not a preview."
+            "description": "A new slug: a DNS label other than localhost and resource-\u003cUUID\u003e, unique in the workspace.\n Resources that loco.yaml manages keep the slug the file names them by, and so does a resource\n that variables refer to in an environment that is not a preview."
           },
           "environmentId": {
             "type": "string",

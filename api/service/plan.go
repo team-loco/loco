@@ -410,27 +410,35 @@ func nameErrors(operations []configplan.Operation, resources map[string]genDb.Re
 	return errs
 }
 
-// deleteErrors reports each service the plan deletes that the stored variables of a resource the
-// file does not declare refer to. The plan resolves the variables of those it declares.
+// deleteErrors reports each service the plan deletes that the stored variables of a resource outside
+// the file refer to. The file holds the variables of a service it declares, one it turns off
+// included, and the plan resolves those of each service it turns on.
 func deleteErrors(
 	plan configplan.Plan,
 	disabled map[string]resourcev1.ResourceType,
 	targets []environmentTarget,
 ) []configplan.Error {
-	deleted := map[string]bool{}
+	planned := map[string]bool{}
+	for name := range plan.Desired {
+		planned[name] = true
+	}
+	for name := range disabled {
+		planned[name] = true
+	}
+	var deleted []string
 	for _, op := range plan.Operations {
-		deleted[op.Service] = op.Kind == configplan.KindDelete
+		if op.Kind == configplan.KindDelete {
+			planned[op.Service] = true
+			deleted = append(deleted, op.Service)
+		}
 	}
 	users := resourceUsers(slices.DeleteFunc(slices.Clone(targets), func(target environmentTarget) bool {
-		_, inFile := plan.Desired[target.slug]
-		_, off := disabled[target.slug]
-		return inFile || off || deleted[target.slug]
+		return planned[target.slug]
 	}))
 	var errs []configplan.Error
-	for _, op := range plan.Operations {
-		if deleted[op.Service] && len(users[op.Service]) > 0 {
-			inUse := ErrResourceInUse.Detail("%s", strings.Join(users[op.Service], ", "))
-			errs = append(errs, configplan.Error{Service: op.Service, Err: inUse})
+	for _, name := range deleted {
+		if err := resourceInUse(users[name]); err != nil {
+			errs = append(errs, configplan.Error{Service: name, Err: err})
 		}
 	}
 	return errs
