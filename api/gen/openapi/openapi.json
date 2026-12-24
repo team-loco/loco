@@ -16527,6 +16527,10 @@
             ],
             "title": "start_command",
             "description": "The line a Railpack image runs by default: empty when none was detected, unset when none is recorded."
+          },
+          "resourceName": {
+            "type": "string",
+            "title": "resource_name"
           }
         },
         "title": "Build",
@@ -16717,8 +16721,15 @@
         "properties": {
           "resourceId": {
             "type": "string",
-            "title": "resource_id",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "resource_id"
           },
           "pageSize": {
             "type": "integer",
@@ -16738,16 +16749,50 @@
             ],
             "title": "origin_environment_id",
             "format": "uuid",
-            "description": "When set, return only builds initiated from this environment; omitted returns all origins."
+            "description": "With resource_id: when set, only builds started for this environment. With workspace_id: the\n environment whose builds are listed; a build with no recorded origin environment is in none."
           },
           "includeTotalCount": {
             "type": "boolean",
             "title": "include_total_count",
             "description": "Sets total_count in the response."
+          },
+          "workspaceId": {
+            "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "workspace_id",
+            "description": "Lists the builds of the workspace's resources that the caller can read."
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.build.v1.BuildStatus"
+            },
+            "title": "statuses",
+            "uniqueItems": true,
+            "description": "Lists only builds in these statuses; empty lists every status."
+          },
+          "resourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "resource_ids",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "description": "With workspace_id, lists only these resources' builds; empty lists every resource."
           }
         },
         "title": "ListBuildsRequest",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "ListBuildsRequest lists the builds of one resource, or of one environment of a workspace.\nresource_ids requires workspace_id\nprovide resource_id, or workspace_id with origin_environment_id\n"
       },
       "loco.build.v1.ListBuildsResponse": {
         "type": "object",

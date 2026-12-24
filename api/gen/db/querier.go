@@ -56,6 +56,7 @@ type Querier interface {
 	CountDeployedResourcesByEnvironment(ctx context.Context, environmentIds []uuid.UUID) ([]CountDeployedResourcesByEnvironmentRow, error)
 	CountDeployments(ctx context.Context, arg CountDeploymentsParams) (int64, error)
 	CountEntityAPITokens(ctx context.Context, arg CountEntityAPITokensParams) (int64, error)
+	CountEnvironmentBuilds(ctx context.Context, arg CountEnvironmentBuildsParams) (int64, error)
 	// The events per value of each facet key, over the newest row_limit events the scope selects.
 	CountEventFacets(ctx context.Context, arg CountEventFacetsParams) ([]CountEventFacetsRow, error)
 	// Counts the events events_matching selects, at most row_limit of them.
@@ -356,6 +357,8 @@ type Querier interface {
 	ListEnvironmentBucketNames(ctx context.Context, environmentID uuid.UUID) ([]string, error)
 	// The buckets among resource_ids in one environment of the workspace, or in every one without it.
 	ListEnvironmentBuckets(ctx context.Context, arg ListEnvironmentBucketsParams) ([]ListEnvironmentBucketsRow, error)
+	// The builds started for one environment of the workspace, of the resources the caller can read.
+	ListEnvironmentBuilds(ctx context.Context, arg ListEnvironmentBuildsParams) ([]ListEnvironmentBuildsRow, error)
 	ListEnvironmentDeployments(ctx context.Context, arg ListEnvironmentDeploymentsParams) ([]ListEnvironmentDeploymentsRow, error)
 	// The domains among the given ones that the environment holds.
 	ListEnvironmentDomainNames(ctx context.Context, arg ListEnvironmentDomainNamesParams) ([]string, error)

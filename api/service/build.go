@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -550,22 +551,11 @@ func (s *BuildServer) GetBuild(
 	return &buildv1.GetBuildResponse{Build: buildProto}, nil
 }
 
+// ListBuilds lists the builds of a resource, or those of a workspace environment the caller can read.
 func (s *BuildServer) ListBuilds(
 	ctx context.Context,
 	req *buildv1.ListBuildsRequest,
 ) (*buildv1.ListBuildsResponse, error) {
-	resourceID, err := parseID("resource_id", req.GetResourceId())
-	if err != nil {
-		return nil, err
-	}
-
-	if authErr := authorize(ctx, s.authz, actions.ListBuilds, resourceID); authErr != nil {
-		return nil, authErr
-	}
-
-	requestedPageSize := req.GetPageSize()
-	pageSize := normalizePageSize(requestedPageSize)
-
 	cursor, cursorErr := decodePositionCursor(req.GetPageToken())
 	if cursorErr != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidPageToken).WithCause(cursorErr)
@@ -580,9 +570,33 @@ func (s *BuildServer) ListBuilds(
 		originEnvironmentID = &originID
 	}
 
+	if req.GetWorkspaceId() != "" {
+		return s.listEnvironmentBuilds(ctx, req, *originEnvironmentID, cursor)
+	}
+	return s.listResourceBuilds(ctx, req, originEnvironmentID, cursor)
+}
+
+func (s *BuildServer) listResourceBuilds(
+	ctx context.Context,
+	req *buildv1.ListBuildsRequest,
+	originEnvironmentID *uuid.UUID,
+	cursor positionCursor,
+) (*buildv1.ListBuildsResponse, error) {
+	resourceID, err := parseID("resource_id", req.GetResourceId())
+	if err != nil {
+		return nil, err
+	}
+
+	if authErr := authorize(ctx, s.authz, actions.ListBuilds, resourceID); authErr != nil {
+		return nil, authErr
+	}
+
+	pageSize := normalizePageSize(req.GetPageSize())
+	statuses := buildStatusNames(req.GetStatuses())
 	rows, err := s.queries.ListBuildsForResource(ctx, genDb.ListBuildsForResourceParams{
 		ResourceID:          resourceID,
 		OriginEnvironmentID: originEnvironmentID,
+		Statuses:            statuses,
 		Limit:               pageSize + 1,
 		PageToken:           cursor.ID,
 		PageCreatedAt:       cursor.CreatedAt,
@@ -590,27 +604,100 @@ func (s *BuildServer) ListBuilds(
 	if err != nil {
 		return nil, fmt.Errorf("list builds of resource %s: %w", resourceID, err)
 	}
-	rows, token := trimPage(rows, pageSize, func(b genDb.Build) (uuid.UUID, time.Time) { return b.ID, b.CreatedAt })
-
-	builds, err := s.buildsProto(ctx, rows)
-	if err != nil {
-		return nil, err
-	}
 
 	total, err := totalCount(ctx, req.GetIncludeTotalCount(), func(ctx context.Context, limit int32) (int64, error) {
 		return s.queries.CountBuildsForResource(ctx, genDb.CountBuildsForResourceParams{
-			ResourceID: resourceID, OriginEnvironmentID: originEnvironmentID, Limit: limit,
+			ResourceID: resourceID, OriginEnvironmentID: originEnvironmentID, Statuses: statuses, Limit: limit,
 		})
 	})
 	if err != nil {
 		return nil, fmt.Errorf("count builds of resource %s: %w", resourceID, err)
 	}
 
-	return &buildv1.ListBuildsResponse{
-		Builds:        builds,
-		NextPageToken: token,
-		TotalCount:    total,
-	}, nil
+	return s.buildPage(ctx, rows, pageSize, total)
+}
+
+// listEnvironmentBuilds grants access as ListDeployments does for a workspace environment: the
+// queries keep the resources the caller can read, so the request itself is never denied for them.
+func (s *BuildServer) listEnvironmentBuilds(
+	ctx context.Context,
+	req *buildv1.ListBuildsRequest,
+	environmentID uuid.UUID,
+	cursor positionCursor,
+) (*buildv1.ListBuildsResponse, error) {
+	p, err := principalFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	workspaceID, err := parseID("workspace_id", req.GetWorkspaceId())
+	if err != nil {
+		return nil, err
+	}
+	var filterResourceIDs []uuid.UUID
+	for _, raw := range req.GetResourceIds() {
+		id, parseErr := parseID("resource_ids", raw)
+		if parseErr != nil {
+			return nil, parseErr
+		}
+		filterResourceIDs = append(filterResourceIDs, id)
+	}
+
+	readable := s.authz.ReadableEntities(p.Scopes)
+	systemRead, err := systemReach(ctx, s.authz, p, actions.New(actions.ListResources, workspaceID))
+	if err != nil {
+		return nil, err
+	}
+
+	pageSize := normalizePageSize(req.GetPageSize())
+	statuses := buildStatusNames(req.GetStatuses())
+	found, err := s.queries.ListEnvironmentBuilds(ctx, genDb.ListEnvironmentBuildsParams{
+		WorkspaceID:       workspaceID,
+		EnvironmentID:     environmentID,
+		SystemRead:        systemRead,
+		OrganizationIds:   readable.Organizations,
+		WorkspaceIds:      readable.Workspaces,
+		ResourceIds:       readable.Resources,
+		FilterResourceIds: filterResourceIDs,
+		Statuses:          statuses,
+		PageSize:          pageSize + 1,
+		PageToken:         cursor.ID,
+		PageCreatedAt:     cursor.CreatedAt,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list builds of environment %s: %w", environmentID, err)
+	}
+	rows := make([]genDb.Build, len(found))
+	for i, row := range found {
+		rows[i] = row.Build
+	}
+
+	total, err := totalCount(ctx, req.GetIncludeTotalCount(), func(ctx context.Context, limit int32) (int64, error) {
+		return s.queries.CountEnvironmentBuilds(ctx, genDb.CountEnvironmentBuildsParams{
+			WorkspaceID: workspaceID, EnvironmentID: environmentID,
+			SystemRead: systemRead, OrganizationIds: readable.Organizations,
+			WorkspaceIds: readable.Workspaces, ResourceIds: readable.Resources,
+			FilterResourceIds: filterResourceIDs, Statuses: statuses, RowLimit: limit,
+		})
+	})
+	if err != nil {
+		return nil, fmt.Errorf("count builds of environment %s: %w", environmentID, err)
+	}
+
+	return s.buildPage(ctx, rows, pageSize, total)
+}
+
+// buildPage answers with the first pageSize of rows, which hold one more row when a page follows.
+func (s *BuildServer) buildPage(
+	ctx context.Context,
+	rows []genDb.Build,
+	pageSize, total int32,
+) (*buildv1.ListBuildsResponse, error) {
+	rows, token := trimPage(rows, pageSize, func(b genDb.Build) (uuid.UUID, time.Time) { return b.ID, b.CreatedAt })
+	builds, err := s.buildsProto(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
+	return &buildv1.ListBuildsResponse{Builds: builds, NextPageToken: token, TotalCount: total}, nil
 }
 
 func (s *BuildServer) CancelBuild(
@@ -728,23 +815,23 @@ func (s *BuildServer) getBuild(ctx context.Context, rawID string) (genDb.Build, 
 	return build, nil
 }
 
-func buildStatusToProto(status genDb.BuildStatus) buildv1.BuildStatus {
-	switch status {
-	case genDb.BuildStatusAwaitingUpload:
-		return buildv1.BuildStatus_BUILD_STATUS_AWAITING_UPLOAD
-	case genDb.BuildStatusQueued:
-		return buildv1.BuildStatus_BUILD_STATUS_QUEUED
-	case genDb.BuildStatusRunning:
-		return buildv1.BuildStatus_BUILD_STATUS_RUNNING
-	case genDb.BuildStatusSucceeded:
-		return buildv1.BuildStatus_BUILD_STATUS_SUCCEEDED
-	case genDb.BuildStatusFailed:
-		return buildv1.BuildStatus_BUILD_STATUS_FAILED
-	case genDb.BuildStatusCanceled:
-		return buildv1.BuildStatus_BUILD_STATUS_CANCELED
-	default:
-		return buildv1.BuildStatus_BUILD_STATUS_UNSPECIFIED
+var buildStatuses = map[genDb.BuildStatus]buildv1.BuildStatus{
+	genDb.BuildStatusAwaitingUpload: buildv1.BuildStatus_BUILD_STATUS_AWAITING_UPLOAD,
+	genDb.BuildStatusQueued:         buildv1.BuildStatus_BUILD_STATUS_QUEUED,
+	genDb.BuildStatusRunning:        buildv1.BuildStatus_BUILD_STATUS_RUNNING,
+	genDb.BuildStatusSucceeded:      buildv1.BuildStatus_BUILD_STATUS_SUCCEEDED,
+	genDb.BuildStatusFailed:         buildv1.BuildStatus_BUILD_STATUS_FAILED,
+	genDb.BuildStatusCanceled:       buildv1.BuildStatus_BUILD_STATUS_CANCELED,
+}
+
+func buildStatusNames(statuses []buildv1.BuildStatus) []string {
+	var names []string
+	for name, status := range buildStatuses {
+		if slices.Contains(statuses, status) {
+			names = append(names, string(name))
+		}
 	}
+	return names
 }
 
 func (s *BuildServer) buildProto(ctx context.Context, b genDb.Build) (*buildv1.Build, error) {
@@ -755,10 +842,13 @@ func (s *BuildServer) buildProto(ctx context.Context, b genDb.Build) (*buildv1.B
 	return out[0], nil
 }
 
-// buildsProto reads the principals of the audit records that requested and canceled each build.
+// buildsProto reads each build's resource name and the principals of the audit records that
+// requested and canceled it.
 func (s *BuildServer) buildsProto(ctx context.Context, rows []genDb.Build) ([]*buildv1.Build, error) {
 	ids := make([]uuid.UUID, 0, len(rows))
+	resourceIDs := make([]uuid.UUID, 0, len(rows))
 	for _, b := range rows {
+		resourceIDs = append(resourceIDs, b.ResourceID)
 		ids = append(ids, b.RequestedByAuditID)
 		if b.CanceledByAuditID != nil {
 			ids = append(ids, *b.CanceledByAuditID)
@@ -774,9 +864,18 @@ func (s *BuildServer) buildsProto(ctx context.Context, rows []genDb.Build) ([]*b
 			return nil, err
 		}
 	}
+	resources, err := s.queries.ListResourcesByIDs(ctx, resourceIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list build resources: %w", err)
+	}
+	names := make(map[uuid.UUID]string, len(resources))
+	for _, resource := range resources {
+		names[resource.ID] = resource.Name
+	}
 	out := make([]*buildv1.Build, len(rows))
 	for i, b := range rows {
 		out[i] = buildToProto(b)
+		out[i].ResourceName = names[b.ResourceID]
 		out[i].RequestedBy = snapshots[b.RequestedByAuditID]
 		if b.CanceledByAuditID != nil {
 			out[i].CanceledBy = snapshots[*b.CanceledByAuditID]
@@ -788,7 +887,7 @@ func (s *BuildServer) buildsProto(ctx context.Context, rows []genDb.Build) ([]*b
 func buildToProto(b genDb.Build) *buildv1.Build {
 	id := b.ID.String()
 	resourceID := b.ResourceID.String()
-	status := buildStatusToProto(b.Status)
+	status := buildStatuses[b.Status]
 	createdAt := timestamppb.New(b.CreatedAt)
 	startedAt := optionalTimestamp(b.StartedAt)
 	finishedAt := optionalTimestamp(b.FinishedAt)

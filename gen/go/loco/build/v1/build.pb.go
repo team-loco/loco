@@ -128,6 +128,7 @@ type Build struct {
 	GitRepository *string `protobuf:"bytes,30,opt,name=git_repository,json=gitRepository,proto3,oneof" json:"git_repository,omitempty"`
 	// The line a Railpack image runs by default: empty when none was detected, unset when none is recorded.
 	StartCommand  *string `protobuf:"bytes,31,opt,name=start_command,json=startCommand,proto3,oneof" json:"start_command,omitempty"`
+	ResourceName  string  `protobuf:"bytes,32,opt,name=resource_name,json=resourceName,proto3" json:"resource_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -347,6 +348,13 @@ func (x *Build) GetGitRepository() string {
 func (x *Build) GetStartCommand() string {
 	if x != nil && x.StartCommand != nil {
 		return *x.StartCommand
+	}
+	return ""
+}
+
+func (x *Build) GetResourceName() string {
+	if x != nil {
+		return x.ResourceName
 	}
 	return ""
 }
@@ -728,17 +736,25 @@ func (x *GetBuildResponse) GetBuild() *Build {
 	return nil
 }
 
+// ListBuildsRequest lists the builds of one resource, or of one environment of a workspace.
 type ListBuildsRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	ResourceId string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
 	PageSize   int32                  `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	PageToken  string                 `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
-	// When set, return only builds initiated from this environment; omitted returns all origins.
+	// With resource_id: when set, only builds started for this environment. With workspace_id: the
+	// environment whose builds are listed; a build with no recorded origin environment is in none.
 	OriginEnvironmentId *string `protobuf:"bytes,4,opt,name=origin_environment_id,json=originEnvironmentId,proto3,oneof" json:"origin_environment_id,omitempty"`
 	// Sets total_count in the response.
 	IncludeTotalCount bool `protobuf:"varint,5,opt,name=include_total_count,json=includeTotalCount,proto3" json:"include_total_count,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Lists the builds of the workspace's resources that the caller can read.
+	WorkspaceId string `protobuf:"bytes,6,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	// Lists only builds in these statuses; empty lists every status.
+	Statuses []BuildStatus `protobuf:"varint,7,rep,packed,name=statuses,proto3,enum=loco.build.v1.BuildStatus" json:"statuses,omitempty"`
+	// With workspace_id, lists only these resources' builds; empty lists every resource.
+	ResourceIds   []string `protobuf:"bytes,8,rep,name=resource_ids,json=resourceIds,proto3" json:"resource_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListBuildsRequest) Reset() {
@@ -804,6 +820,27 @@ func (x *ListBuildsRequest) GetIncludeTotalCount() bool {
 		return x.IncludeTotalCount
 	}
 	return false
+}
+
+func (x *ListBuildsRequest) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *ListBuildsRequest) GetStatuses() []BuildStatus {
+	if x != nil {
+		return x.Statuses
+	}
+	return nil
+}
+
+func (x *ListBuildsRequest) GetResourceIds() []string {
+	if x != nil {
+		return x.ResourceIds
+	}
+	return nil
 }
 
 type ListBuildsResponse struct {
@@ -1057,7 +1094,7 @@ var File_loco_build_v1_build_proto protoreflect.FileDescriptor
 
 const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\n" +
-	"\x19loco/build/v1/build.proto\x12\rloco.build.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\"\xc8\v\n" +
+	"\x19loco/build/v1/build.proto\x12\rloco.build.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\"\xed\v\n" +
 	"\x05Build\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vresource_id\x18\x02 \x01(\tR\n" +
@@ -1098,7 +1135,8 @@ const file_loco_build_v1_build_proto_rawDesc = "" +
 	"R\x16imageDeletionStartedAt\x88\x01\x01\x12\x14\n" +
 	"\x05stage\x18\x1d \x01(\tR\x05stage\x12*\n" +
 	"\x0egit_repository\x18\x1e \x01(\tH\vR\rgitRepository\x88\x01\x01\x12(\n" +
-	"\rstart_command\x18\x1f \x01(\tH\fR\fstartCommand\x88\x01\x01B\r\n" +
+	"\rstart_command\x18\x1f \x01(\tH\fR\fstartCommand\x88\x01\x01\x12#\n" +
+	"\rresource_name\x18  \x01(\tR\fresourceNameB\r\n" +
 	"\v_cluster_idB\x12\n" +
 	"\x10_dockerfile_pathB\x0f\n" +
 	"\r_image_digestB\r\n" +
@@ -1146,16 +1184,21 @@ const file_loco_build_v1_build_proto_rawDesc = "" +
 	"\x0fGetBuildRequest\x12#\n" +
 	"\bbuild_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\abuildId\">\n" +
 	"\x10GetBuildResponse\x12*\n" +
-	"\x05build\x18\x01 \x01(\v2\x14.loco.build.v1.BuildR\x05build\"\x93\x02\n" +
-	"\x11ListBuildsRequest\x12)\n" +
-	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
+	"\x05build\x18\x01 \x01(\v2\x14.loco.build.v1.BuildR\x05build\"\xae\x06\n" +
+	"\x11ListBuildsRequest\x12,\n" +
+	"\vresource_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12'\n" +
 	"\tpage_size\x18\x02 \x01(\x05B\n" +
 	"\xbaH\a\x1a\x05\x18\xc8\x01(\x00R\bpageSize\x12\x1d\n" +
 	"\n" +
 	"page_token\x18\x03 \x01(\tR\tpageToken\x12A\n" +
 	"\x15origin_environment_id\x18\x04 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01H\x00R\x13originEnvironmentId\x88\x01\x01\x12.\n" +
-	"\x13include_total_count\x18\x05 \x01(\bR\x11includeTotalCountB\x18\n" +
+	"\x13include_total_count\x18\x05 \x01(\bR\x11includeTotalCount\x12.\n" +
+	"\fworkspace_id\x18\x06 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\vworkspaceId\x12I\n" +
+	"\bstatuses\x18\a \x03(\x0e2\x1a.loco.build.v1.BuildStatusB\x11\xbaH\x0e\x92\x01\v\x18\x01\"\a\x82\x01\x04\x10\x01 \x00R\bstatuses\x124\n" +
+	"\fresource_ids\x18\b \x03(\tB\x11\xbaH\x0e\x92\x01\v\x10d\x18\x01\"\x05r\x03\xb0\x01\x01R\vresourceIds:\xe4\x02\xbaH\xe0\x02\x1a\xe4\x01\n" +
+	"\x11list_builds.scope\x12?provide resource_id, or workspace_id with origin_environment_id\x1a\x8d\x01(this.resource_id != '' && this.workspace_id == '') || (this.resource_id == '' && this.workspace_id != '' && has(this.origin_environment_id))\x1aw\n" +
+	"\x18list_builds.resource_ids\x12\"resource_ids requires workspace_id\x1a7size(this.resource_ids) == 0 || this.workspace_id != ''B\x18\n" +
 	"\x16_origin_environment_id\"\x8b\x01\n" +
 	"\x12ListBuildsResponse\x12,\n" +
 	"\x06builds\x18\x01 \x03(\v2\x14.loco.build.v1.BuildR\x06builds\x12&\n" +
@@ -1235,26 +1278,27 @@ var file_loco_build_v1_build_proto_depIdxs = []int32{
 	15, // 8: loco.build.v1.CreateBuildResponse.upload_expires_at:type_name -> google.protobuf.Timestamp
 	1,  // 9: loco.build.v1.StartBuildResponse.build:type_name -> loco.build.v1.Build
 	1,  // 10: loco.build.v1.GetBuildResponse.build:type_name -> loco.build.v1.Build
-	1,  // 11: loco.build.v1.ListBuildsResponse.builds:type_name -> loco.build.v1.Build
-	1,  // 12: loco.build.v1.CreateGitHubBuildResponse.build:type_name -> loco.build.v1.Build
-	1,  // 13: loco.build.v1.CancelBuildResponse.build:type_name -> loco.build.v1.Build
-	3,  // 14: loco.build.v1.BuildService.CreateBuild:input_type -> loco.build.v1.CreateBuildRequest
-	5,  // 15: loco.build.v1.BuildService.StartBuild:input_type -> loco.build.v1.StartBuildRequest
-	7,  // 16: loco.build.v1.BuildService.GetBuild:input_type -> loco.build.v1.GetBuildRequest
-	9,  // 17: loco.build.v1.BuildService.ListBuilds:input_type -> loco.build.v1.ListBuildsRequest
-	13, // 18: loco.build.v1.BuildService.CancelBuild:input_type -> loco.build.v1.CancelBuildRequest
-	11, // 19: loco.build.v1.BuildService.CreateGitHubBuild:input_type -> loco.build.v1.CreateGitHubBuildRequest
-	4,  // 20: loco.build.v1.BuildService.CreateBuild:output_type -> loco.build.v1.CreateBuildResponse
-	6,  // 21: loco.build.v1.BuildService.StartBuild:output_type -> loco.build.v1.StartBuildResponse
-	8,  // 22: loco.build.v1.BuildService.GetBuild:output_type -> loco.build.v1.GetBuildResponse
-	10, // 23: loco.build.v1.BuildService.ListBuilds:output_type -> loco.build.v1.ListBuildsResponse
-	14, // 24: loco.build.v1.BuildService.CancelBuild:output_type -> loco.build.v1.CancelBuildResponse
-	12, // 25: loco.build.v1.BuildService.CreateGitHubBuild:output_type -> loco.build.v1.CreateGitHubBuildResponse
-	20, // [20:26] is the sub-list for method output_type
-	14, // [14:20] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	0,  // 11: loco.build.v1.ListBuildsRequest.statuses:type_name -> loco.build.v1.BuildStatus
+	1,  // 12: loco.build.v1.ListBuildsResponse.builds:type_name -> loco.build.v1.Build
+	1,  // 13: loco.build.v1.CreateGitHubBuildResponse.build:type_name -> loco.build.v1.Build
+	1,  // 14: loco.build.v1.CancelBuildResponse.build:type_name -> loco.build.v1.Build
+	3,  // 15: loco.build.v1.BuildService.CreateBuild:input_type -> loco.build.v1.CreateBuildRequest
+	5,  // 16: loco.build.v1.BuildService.StartBuild:input_type -> loco.build.v1.StartBuildRequest
+	7,  // 17: loco.build.v1.BuildService.GetBuild:input_type -> loco.build.v1.GetBuildRequest
+	9,  // 18: loco.build.v1.BuildService.ListBuilds:input_type -> loco.build.v1.ListBuildsRequest
+	13, // 19: loco.build.v1.BuildService.CancelBuild:input_type -> loco.build.v1.CancelBuildRequest
+	11, // 20: loco.build.v1.BuildService.CreateGitHubBuild:input_type -> loco.build.v1.CreateGitHubBuildRequest
+	4,  // 21: loco.build.v1.BuildService.CreateBuild:output_type -> loco.build.v1.CreateBuildResponse
+	6,  // 22: loco.build.v1.BuildService.StartBuild:output_type -> loco.build.v1.StartBuildResponse
+	8,  // 23: loco.build.v1.BuildService.GetBuild:output_type -> loco.build.v1.GetBuildResponse
+	10, // 24: loco.build.v1.BuildService.ListBuilds:output_type -> loco.build.v1.ListBuildsResponse
+	14, // 25: loco.build.v1.BuildService.CancelBuild:output_type -> loco.build.v1.CancelBuildResponse
+	12, // 26: loco.build.v1.BuildService.CreateGitHubBuild:output_type -> loco.build.v1.CreateGitHubBuildResponse
+	21, // [21:27] is the sub-list for method output_type
+	15, // [15:21] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_loco_build_v1_build_proto_init() }
