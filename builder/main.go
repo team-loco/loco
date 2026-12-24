@@ -136,19 +136,15 @@ func push(ctx context.Context, cfg pushConfig) error {
 	return nil
 }
 
-// encodeResult leaves out a CMD that would make the message longer than Kubernetes keeps, since a
-// truncated message fails the build.
+// encodeResult leaves out a CMD that does not fit the termination message.
 func encodeResult(ctx context.Context, out result) ([]byte, error) {
 	encoded, err := json.Marshal(out)
+	if err == nil && len(encoded) > maxTerminationMessage {
+		slog.WarnContext(ctx, "image CMD is too long to report", "bytes", len(encoded), "limit", maxTerminationMessage)
+		out.Cmd = nil
+		encoded, err = json.Marshal(out)
+	}
 	if err != nil {
-		return nil, fmt.Errorf("encode result: %w", err)
-	}
-	if len(encoded) <= maxTerminationMessage {
-		return encoded, nil
-	}
-	slog.WarnContext(ctx, "image CMD is too long to report", "bytes", len(encoded), "limit", maxTerminationMessage)
-	out.Cmd = nil
-	if encoded, err = json.Marshal(out); err != nil {
 		return nil, fmt.Errorf("encode result: %w", err)
 	}
 	return encoded, nil
