@@ -1,3 +1,4 @@
+import { ClockFormat } from "@gen/loco/user/v1/preferences_pb";
 import { create } from "@bufbuild/protobuf";
 import { LogLevel, LogEntrySchema, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { expect, test } from "vitest";
@@ -113,7 +114,7 @@ test("bottom panel resizes with keys, collapses, persists and navigates tabs wit
 
 test("span hover and selection preserve mounted logs and their scroll position", async () => {
 	const { api, spans } = logsApi();
-	localStorage.setItem("loco-clock", "12");
+	api.preferences.account.clockFormat = ClockFormat.CLOCK_FORMAT_12_HOUR;
 	api.on(ObservabilityService, {
 		queryLogs: () => ({
 			entries: Array.from({ length: 33 }, (_, i) =>

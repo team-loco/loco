@@ -11,7 +11,6 @@ export function SettingsSection(props: {
 	id?: string;
 	title: string;
 	count?: ReactNode;
-	meta?: ReactNode;
 	actions?: ReactNode;
 	children: ReactNode;
 }) {

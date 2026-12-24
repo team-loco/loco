@@ -1,3 +1,4 @@
+import { LogDetailView } from "@gen/loco/user/v1/preferences_pb";
 import { ObservabilityAdminService as ObservabilityService } from "@gen/loco/admin/v1/observability_pb";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
@@ -19,7 +20,11 @@ const code = () => detail().getByRole("code").last();
 
 const now = Date.now();
 
-async function setup(route = "/system/logs?live=0", extraAttributes: Record<string, string> = {}) {
+async function setup(
+	route = "/system/logs?live=0",
+	extraAttributes: Record<string, string> = {},
+	account?: FakeApi["preferences"]["account"],
+) {
 	const entries = (
 		[
 			["handled request", request],
@@ -58,13 +63,15 @@ async function setup(route = "/system/logs?live=0", extraAttributes: Record<stri
 		.on(ConfigService, { getConfig: () => ({ systemRetentionDays: 7 }) })
 		.on(ClusterAdminService, { listClusters: () => ({ clusters: [] }) })
 		.on(ObservabilityService, { queryLogs: () => ({ entries }), queryLogBuckets: () => ({ buckets: [] }) });
-	return await renderApp(
+	Object.assign(api.preferences.account, account);
+	const rendered = await renderApp(
 		<ThemeContext value={staticTheme}>
 			<SystemObservability view="logs" />
 			<Toaster />
 		</ThemeContext>,
 		{ api, route },
 	);
+	return { ...rendered, api };
 }
 
 async function openLog(body = "handled request") {
@@ -107,7 +114,7 @@ test("parsed JSON preserves large integers, copies both forms and restores the p
 	onTestFinished(() => {
 		copy.mockRestore();
 	});
-	const { router, unmount } = await setup();
+	const { api, router, unmount } = await setup();
 	await openLog();
 	const toggle = () => detail().getByRole("button", { name: "Parsed JSON", exact: true });
 	await expect.element(toggle()).toHaveAttribute("aria-pressed", "false");
@@ -119,8 +126,9 @@ test("parsed JSON preserves large integers, copies both forms and restores the p
 	expect(copy.mock.lastCall![0]).toContain('"id": 9007199254740993');
 	expect(JSON.parse(copy.mock.lastCall![0])).toMatchObject({ log_attributes: { request: { path: "/ListOrgs" } } });
 	const shared = router.state.location.pathname + router.state.location.search;
+	await expect.poll(() => api.preferences.account.logParsedJson).toBe(true);
 	await unmount();
-	await setup(shared);
+	await setup(shared, {}, api.preferences.account);
 	await expect.element(toggle()).toHaveAttribute("aria-pressed", "true");
 	await toggle().click();
 	await expect.poll(() => code().element().textContent).toBe(original);
@@ -136,14 +144,13 @@ for (const body of ["plain text log", "malformed JSON log"])
 	});
 
 test("plain text log lines keep the Attributes and JSON toggle and its stored view", async () => {
-	localStorage.setItem("loco:log-drawer-view", "json");
-	await setup();
+	const { api } = await setup(undefined, {}, { logDetailView: LogDetailView.JSON });
 	await lines().getByRole("row").filter({ hasText: "plain text log" }).click();
 	const view = detail().getByRole("group", { name: "Detail view" });
 	await expect.element(view.getByRole("button", { name: "JSON", exact: true })).toHaveAttribute("aria-pressed", "true");
 	await view.getByRole("button", { name: "Attributes", exact: true }).click();
 	await expect.element(detail().getByRole("textbox", { name: "Filter attributes" })).toBeVisible();
-	expect(localStorage.getItem("loco:log-drawer-view")).toBe("attributes");
+	await expect.poll(() => api.preferences.account.logDetailView).toBe(LogDetailView.ATTRIBUTES);
 });
 
 test("column search suggests loaded log attributes without colliding with fixed columns", async () => {

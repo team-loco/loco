@@ -1,7 +1,11 @@
-import { useStoredValue } from "./useStorage";
+import { ClockFormat, TimeDisplay } from "@gen/loco/user/v1/preferences_pb";
+
+import { useAccountPreferences } from "./preferences";
 
 export function useTimePreferences() {
-	const [zone, setZone] = useStoredValue("loco-tz", "local");
-	const [clock, setClock] = useStoredValue("loco-clock", "24");
-	return { zone: zone === "utc" ? "utc" : "local", clock: clock === "12" ? "12" : "24", setZone, setClock } as const;
+	const account = useAccountPreferences();
+	return {
+		zone: account?.timeDisplay === TimeDisplay.UTC ? "utc" : "local",
+		clock: account?.clockFormat === ClockFormat.CLOCK_FORMAT_12_HOUR ? "12" : "24",
+	} as const;
 }

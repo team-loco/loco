@@ -395,7 +395,6 @@ export function buildBackendQuery(tokens: Token[], text: string, scopedResourceI
 	};
 }
 
-const PINNED_KEY_PREFIX = "loco:pinned-queries:v1";
 const RECENT_KEY_PREFIX = "loco:recent-queries:v1";
 const RECENT_VIEWS = new Set<ObservabilityView>(["logs", "metrics", "traces"]);
 const RECENT_KEEP = 8;
@@ -404,10 +403,6 @@ const RECENT_SHOWN = 5;
 export interface RecentQuery {
 	q: string;
 	ts: number;
-}
-
-export function pinnedQueries(v: unknown): string[] {
-	return Array.isArray(v) && v.every((x) => typeof x === "string") ? v : [];
 }
 
 function isRecentQuery(x: unknown): x is RecentQuery {
@@ -422,10 +417,6 @@ export function recentQueries(v: unknown): RecentQuery[] {
 
 export function recentKey(orgId: string, workspaceId: string, view: ObservabilityView): string | null {
 	return RECENT_VIEWS.has(view) ? `${RECENT_KEY_PREFIX}:${orgId}/${workspaceId}:${view}` : null;
-}
-
-export function pinnedKey(orgId: string, workspaceId: string, view: ObservabilityView): string {
-	return `${PINNED_KEY_PREFIX}:${orgId}/${workspaceId}:${view}`;
 }
 
 export function recentQuery(view: ObservabilityView, tokens: Token[], text: string): string {

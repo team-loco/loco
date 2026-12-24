@@ -1,28 +1,29 @@
+import { ColorMode, ColorTheme as StoredColorTheme } from "@gen/loco/user/v1/preferences_pb";
+
 import { readStorage, removeStorage, writeStorage } from "./storage";
 
 export const modes = [
-	{ id: "system", name: "System" },
-	{ id: "light", name: "Light" },
-	{ id: "dark", name: "Dark" },
+	{ id: "system", name: "System", stored: ColorMode.SYSTEM },
+	{ id: "light", name: "Light", stored: ColorMode.LIGHT },
+	{ id: "dark", name: "Dark", stored: ColorMode.DARK },
 ] as const;
 export type Mode = (typeof modes)[number]["id"];
 export type ResolvedTheme = Exclude<Mode, "system">;
 
 export const colorThemes = [
-	{ id: "loco", name: "Loco" },
-	{ id: "catppuccin", name: "Catppuccin" },
-	{ id: "rose-pine", name: "Rosé Pine" },
-	{ id: "solarized", name: "Solarized" },
-	{ id: "neobrutal", name: "Neobrutalism" },
-	{ id: "paper", name: "GitHub" },
-	{ id: "mint", name: "Mint" },
+	{ id: "loco", name: "Loco", stored: StoredColorTheme.LOCO },
+	{ id: "catppuccin", name: "Catppuccin", stored: StoredColorTheme.CATPPUCCIN },
+	{ id: "rose-pine", name: "Rosé Pine", stored: StoredColorTheme.ROSE_PINE },
+	{ id: "solarized", name: "Solarized", stored: StoredColorTheme.SOLARIZED },
+	{ id: "neobrutal", name: "Neobrutalism", stored: StoredColorTheme.NEOBRUTAL },
+	{ id: "paper", name: "GitHub", stored: StoredColorTheme.PAPER },
+	{ id: "mint", name: "Mint", stored: StoredColorTheme.MINT },
 ] as const;
 export type ColorTheme = (typeof colorThemes)[number]["id"];
 export const defaultColorTheme = "loco" satisfies ColorTheme;
 
 const modeKey = "loco:mode:v1";
 const colorKey = "loco:color:v1";
-export const soundsKey = "loco:sounds:v1";
 const darkQuery = "(prefers-color-scheme: dark)";
 
 export function parseMode(value: string | null): Mode {
@@ -41,6 +42,7 @@ export function parseColorTheme(value: string | null): ColorTheme {
 	return colorThemes.find((theme) => theme.id === value)?.id ?? defaultColorTheme;
 }
 
+/** The colour theme and mode the page last showed, for its first paint. */
 export function readColorTheme(): ColorTheme {
 	return parseColorTheme(readStorage(colorKey));
 }
@@ -59,10 +61,6 @@ export function storeMode(mode: Mode): void {
 		return;
 	}
 	writeStorage(modeKey, mode);
-}
-
-export function soundsEnabled(): boolean {
-	return readStorage(soundsKey) !== "off";
 }
 
 export function systemPrefersDark(): boolean {

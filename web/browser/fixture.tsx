@@ -1,5 +1,5 @@
 import { shareRecentAnswers } from "@/lib/query-policy";
-import type { DescService, MessageShape } from "@bufbuild/protobuf";
+import { create, type DescService, type MessageInitShape, type MessageShape } from "@bufbuild/protobuf";
 import {
 	Code,
 	ConnectError,
@@ -8,7 +8,17 @@ import {
 	type ServiceImpl,
 	type Transport,
 } from "@connectrpc/connect";
-import { TransportProvider } from "@connectrpc/connect-query";
+import { createConnectQueryKey, TransportProvider } from "@connectrpc/connect-query";
+import { getPreferences } from "@gen/loco/user/v1/user-UserService_connectquery";
+import { UserService } from "@gen/loco/user/v1/user_pb";
+import {
+	type AccountPreferencesSchema,
+	ColorMode,
+	ColorTheme,
+	GetPreferencesResponseSchema,
+	type WorkspacePreferences,
+	WorkspacePreferencesSchema,
+} from "@gen/loco/user/v1/preferences_pb";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NuqsAdapter } from "nuqs/adapters/react-router/v8";
 import type { ReactNode } from "react";
@@ -56,6 +66,30 @@ export class FakeApi {
 	readonly #recorded = new Map<string, unknown[]>();
 	readonly #unreachable = new Set<string>();
 	readonly #lostReplies = new Map<string, number>();
+	/** What the signed-in person saved: UpdatePreferences adds to it and GetPreferences returns it. */
+	readonly preferences: {
+		account: MessageInitShape<typeof AccountPreferencesSchema>;
+		workspaces: Map<string, WorkspacePreferences>;
+	} = { account: { colorMode: ColorMode.SYSTEM, colorTheme: ColorTheme.LOCO }, workspaces: new Map() };
+
+	constructor() {
+		this.on(UserService, {
+			getPreferences: ({ workspaceId }) => ({
+				account: this.preferences.account,
+				workspace: workspaceId === "" ? undefined : (this.preferences.workspaces.get(workspaceId) ?? {}),
+			}),
+			updatePreferences: ({ account, workspaceId, workspace }) => {
+				this.preferences.account = { ...this.preferences.account, ...account };
+				if (workspace !== undefined) {
+					this.preferences.workspaces.set(workspaceId, {
+						...(this.preferences.workspaces.get(workspaceId) ?? create(WorkspacePreferencesSchema)),
+						...workspace,
+					});
+				}
+				return {};
+			},
+		});
+	}
 
 	on<S extends DescService>(service: S, implementation: Partial<ServiceImpl<S>>): this {
 		this.#implementations.set(service, { ...this.#implementations.get(service), ...implementation });
@@ -178,6 +212,11 @@ export async function renderApp(
 		api.releaseAll();
 		queryClient.clear();
 	});
+	const transport = api.transport();
+	queryClient.setQueryData(
+		createConnectQueryKey({ schema: getPreferences, input: {}, transport, cardinality: "finite" }),
+		create(GetPreferencesResponseSchema, { account: api.preferences.account }),
+	);
 	const url = new URL(route, location.origin);
 	history.replaceState(null, "", `${location.pathname}${url.search}${url.hash}`);
 	const router = createMemoryRouter(
@@ -206,7 +245,7 @@ export async function renderApp(
 		window.removeEventListener("popstate", onPopState);
 	});
 	const screen = await render(
-		<TransportProvider transport={api.transport()}>
+		<TransportProvider transport={transport}>
 			<QueryClientProvider client={queryClient}>
 				<RouterProvider router={router} />
 			</QueryClientProvider>

@@ -3,9 +3,9 @@ import { useId } from "react";
 import { Switch } from "@/components/design/Switch";
 import { RadioGroup, RadioCard } from "@/components/design/RadioGroup";
 import { ModeIcon, ThemePreview } from "@/components/design/ThemePreview";
-import { useStoredValue } from "@/lib/useStorage";
-import { colorThemes, modes, soundsKey } from "@/lib/theme";
-import { toast, toastsKey } from "@/lib/toast";
+import { useAccountPreferences, useSaveAccountPreferences } from "@/lib/preferences";
+import { colorThemes, modes } from "@/lib/theme";
+import { toast } from "@/lib/toast";
 import { useTheme } from "@/lib/use-theme";
 
 import { SettingsCard, SettingsSection } from "./parts";
@@ -16,15 +16,15 @@ const label = "text-[13px] font-medium";
 
 export function AppearanceSection() {
 	const { mode, setMode, color, setColor } = useTheme();
-	const [sounds, setSounds] = useStoredValue(soundsKey, "on");
-	const [toasts, setToasts] = useStoredValue(toastsKey, "on");
+	const account = useAccountPreferences();
+	const save = useSaveAccountPreferences();
 	const modeLabelId = useId();
 	const colorLabelId = useId();
 	const soundsLabelId = useId();
 	const toastsLabelId = useId();
 
 	return (
-		<SettingsSection title="Appearance" meta="saved in browser">
+		<SettingsSection title="Appearance">
 			<SettingsCard className="flex flex-col gap-5 px-5 py-[18px]">
 				<div className="flex flex-col gap-2.5">
 					<span id={modeLabelId} className={label}>
@@ -79,10 +79,10 @@ export function AppearanceSection() {
 						<span className="text-[12.5px] text-fg3">Play a sound when the mode switches between light and dark.</span>
 					</span>
 					<Switch
-						checked={sounds !== "off"}
+						checked={account?.sounds !== false}
 						aria-labelledby={soundsLabelId}
 						onCheckedChange={(checked: boolean) => {
-							setSounds(checked ? "on" : "off");
+							save({ sounds: checked });
 						}}
 					/>
 				</div>
@@ -93,12 +93,18 @@ export function AppearanceSection() {
 						</span>
 					</span>
 					<Switch
-						checked={toasts !== "off"}
+						checked={account?.toasts !== false}
 						aria-labelledby={toastsLabelId}
 						onCheckedChange={(checked: boolean) => {
-							setToasts(checked ? "on" : "off");
-							if (checked) toast.success("Toasts are on");
-							else toast.dismiss();
+							if (!checked) toast.dismiss();
+							save(
+								{ toasts: checked },
+								{
+									onSuccess: () => {
+										if (checked) toast.success("Toasts are on");
+									},
+								},
+							);
 						}}
 					/>
 				</div>

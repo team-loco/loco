@@ -1,4 +1,5 @@
-import { useLogPreferences } from "@/lib/useLogPreferences";
+import { useAccountPreferences, useSaveAccountPreferences } from "@/lib/preferences";
+import { LogDetailView } from "@gen/loco/user/v1/preferences_pb";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { withCode } from "@/components/design/InlineCode";
 import { useState, type ElementType, type ReactNode } from "react";
@@ -35,7 +36,6 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useCopy } from "@/hooks/useCopy";
 import { AROUND_MS, aroundWindow, MINUTE_MS } from "@/lib/obs-time";
 import { resourcePath } from "@/lib/routes";
-import { useStoredValue } from "@/lib/useStorage";
 import { formatFullTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
@@ -142,9 +142,9 @@ export function LogDetail({
 	const { tokens, text, setQuery, goTo, orgId, workspaceId, resourceById } = useObs();
 	const [attrQ, setAttrQ] = useState("");
 	const [locoOpen, setLocoOpen] = useState(false);
-	const { parsedJson: preferParsedJson, setParsedJson } = useLogPreferences();
-	const [view, setView] = useStoredValue("loco:log-drawer-view", "attributes");
-	const [wrapJson, setWrapJson] = useStoredValue("loco:log-drawer-json-wrap", "on");
+	const account = useAccountPreferences();
+	const save = useSaveAccountPreferences();
+	const view = account?.logDetailView === LogDetailView.JSON ? "json" : "attributes";
 	const structured = row.json !== null;
 	const showJson = !structured && view === "json";
 	const [copied, copy] = useCopy();
@@ -167,7 +167,7 @@ export function LogDetail({
 	};
 	const originalJson = logJson(row, timePref);
 	const parsedJson = parsedLogJson(originalJson);
-	const showParsed = preferParsedJson && parsedJson !== null;
+	const showParsed = account?.logParsedJson === true && parsedJson !== null;
 	const json = showParsed ? parsedJson : originalJson;
 	const msgText = logMessageText(row);
 
@@ -367,7 +367,8 @@ export function LogDetail({
 								aria-label="Detail view"
 								value={[view]}
 								onValueChange={(v: string[]) => {
-									if (v[0] !== undefined) setView(v[0]);
+									if (v[0] === undefined) return;
+									save({ logDetailView: v[0] === "json" ? LogDetailView.JSON : LogDetailView.ATTRIBUTES });
 								}}
 							>
 								<ToggleGroupItem value="attributes">Attributes</ToggleGroupItem>
@@ -387,7 +388,7 @@ export function LogDetail({
 										: "Preview JSON objects and arrays inside string attributes. Turn off to see the original values."
 								}
 								onPressedChange={(pressed) => {
-									setParsedJson(pressed);
+									save({ logParsedJson: pressed });
 								}}
 							>
 								Parsed JSON
@@ -413,9 +414,9 @@ export function LogDetail({
 							onCopy={() => {
 								copy("json", json, showParsed ? "Copied parsed JSON" : "Copied as JSON");
 							}}
-							wrap={wrapJson === "on"}
+							wrap={account?.logWrapJson !== false}
 							onWrap={(wrap) => {
-								setWrapJson(wrap ? "on" : "off");
+								save({ logWrapJson: wrap });
 							}}
 						>
 							<Code code={json} language="json" />

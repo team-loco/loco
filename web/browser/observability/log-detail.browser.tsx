@@ -1,3 +1,4 @@
+import { LogDetailView } from "@gen/loco/user/v1/preferences_pb";
 import { create } from "@bufbuild/protobuf";
 import { LogEntrySchema, LogLevel } from "@gen/loco/observability/v1/observability_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
@@ -104,7 +105,7 @@ for (const body of ['{"msg":"Structured line","status":200,"cached":true}', ""])
 				spanId: "00f067aa0ba902b7",
 			}),
 		]);
-		localStorage.setItem("loco:log-drawer-view", "json");
+		api.preferences.account.logDetailView = LogDetailView.JSON;
 		await renderControls(api);
 		await page
 			.getByRole("region", { name: "Log lines" })
@@ -116,7 +117,7 @@ for (const body of ['{"msg":"Structured line","status":200,"cached":true}', ""])
 			await expect.element(detail().getByRole("group", { name: "Detail view" })).not.toBeInTheDocument();
 			await expect.element(detail().getByRole("heading", { name: "Attributes", exact: true })).toBeVisible();
 			await expect.element(detail().getByRole("textbox", { name: "Filter attributes" })).toBeVisible();
-			expect(localStorage.getItem("loco:log-drawer-view")).toBe("json");
+			expect(api.preferences.account.logDetailView).toBe(LogDetailView.JSON);
 			await expect.element(detail().getByText("00f067aa0ba902b7", { exact: true })).toBeVisible();
 		}
 		const message = detail().getByRole("region", { name: "Message", exact: true });

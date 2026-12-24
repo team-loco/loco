@@ -1,16 +1,17 @@
 import { useId } from "react";
 
 import { Switch } from "@/components/design/Switch";
-import { useLogPreferences } from "@/lib/useLogPreferences";
+import { useAccountPreferences, useSaveAccountPreferences } from "@/lib/preferences";
 
 import { SettingsCard, SettingsSection } from "./parts";
 
 export function LogsSection() {
-	const { parsedJson, setParsedJson } = useLogPreferences();
+	const parsedJson = useAccountPreferences()?.logParsedJson === true;
+	const save = useSaveAccountPreferences();
 	const labelId = useId();
 	const descriptionId = useId();
 	return (
-		<SettingsSection title="Logs" meta="saved in browser">
+		<SettingsSection title="Logs">
 			<SettingsCard className="flex items-center justify-between gap-4 px-5 py-[18px]">
 				<span className="flex min-w-0 flex-col gap-0.5">
 					<span id={labelId} className="text-[13px] font-medium">
@@ -22,7 +23,9 @@ export function LogsSection() {
 				</span>
 				<Switch
 					checked={parsedJson}
-					onCheckedChange={setParsedJson}
+					onCheckedChange={(checked: boolean) => {
+						save({ logParsedJson: checked });
+					}}
 					aria-labelledby={labelId}
 					aria-describedby={descriptionId}
 				/>

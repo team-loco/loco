@@ -41,8 +41,6 @@ DB_USER = "evidence"
 DB_PASSWORD = "evidence"
 DB_NAME = "evidence"
 SESSION_PREFIX = "loco_s_"
-MODE_KEY = "loco:mode:v1"
-COLOR_KEY = "loco:color:v1"
 SESSION_COOKIE = "loco_session"
 REFRESH_COOKIE = "loco_refresh"
 THEMES = ("light", "dark")
@@ -2413,11 +2411,19 @@ def capture(browser, state, shot, theme, narrow, target):
     context.clock.install(time=now)
     if "permissions" in shot:
         context.grant_permissions(shot["permissions"], origin=state["ui_url"])
-    script = f"localStorage.setItem({json.dumps(MODE_KEY)}, {json.dumps(theme)});"
+    script = ""
     if user is not None:
         authenticate(context, state, user["token"])
     if "color" in shot:
-        script += f"localStorage.setItem({json.dumps(COLOR_KEY)}, {json.dumps(shot['color'])});"
+        color = "COLOR_THEME_" + shot["color"].upper().replace("-", "_")
+
+        def with_color(route):
+            response = route.fetch()
+            body = response.json()
+            body["account"]["colorTheme"] = color
+            route.fulfill(response=response, json=body)
+
+        context.route("**/loco.user.v1.UserService/GetPreferences", with_color)
     if "root_font" in shot:
         script += f"document.addEventListener('DOMContentLoaded', () => {{ document.documentElement.style.fontSize = '{shot['root_font']}px'; }});"
     context.add_init_script(script)
