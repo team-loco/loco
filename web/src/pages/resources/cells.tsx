@@ -139,9 +139,10 @@ export function BucketSizeCell({ id }: { id: string }) {
 	);
 }
 
-/** The image a service runs; a bucket runs none. */
+/** The image a service runs, or the image or repository a draft names; a bucket runs none. */
 export function VersionCell({ row }: { row: ListRow }) {
 	const cell = useActiveCell(row);
+	if (isDraftRow(row)) return <ImageCell row={row} />;
 	return cell === undefined || cell.image === "" || cell.bucketRegion !== undefined ? (
 		<Mono text={null} />
 	) : (
