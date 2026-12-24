@@ -12,6 +12,9 @@ metadata:
 spec:
   instances: {{ .instances }}
   imageName: {{ .image | quote }}
+  primaryUpdateMethod: switchover
+  # Above 0, a stopping primary refuses new connections while it waits this long for open ones to close.
+  smartShutdownTimeout: 0
   storage:
     size: {{ .storage.size | quote }}
     {{- with .storage.storageClass }}
@@ -117,6 +120,8 @@ spec:
       max_db_connections: {{ .pooler.maxConnections | quote }}
       max_prepared_statements: "200"
       server_idle_timeout: "60"
+      # PgBouncer fails every query for this many seconds after one refused login; its default is 15.
+      server_login_retry: "1"
   template:
     spec:
       affinity:

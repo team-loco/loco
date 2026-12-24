@@ -391,7 +391,7 @@ obsProxy:
 # @schema additionalProperties: false
 postgres:
   enabled: false
-  image: ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie@sha256:c8caac9817d2b5e5e66297a3ccf86d9fcbd68f097aa6cc00161d83f9635e88cc
+  image: ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie@sha256:ab3f69f6704b134a409636e74c0f7f6c6550826511687d9ae720ff0488612da0
   # @schema minimum: 1
   instances: 2
   # Namespace of the CloudNativePG operator, which the network policy admits.

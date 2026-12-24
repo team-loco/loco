@@ -37,6 +37,12 @@ tests:
           path: spec.instances
           value: 3
       - equal:
+          path: spec.primaryUpdateMethod
+          value: switchover
+      - equal:
+          path: spec.smartShutdownTimeout
+          value: 0
+      - equal:
           path: spec.bootstrap
           value: {initdb: {database: loco, owner: loco}}
       - equal:
@@ -163,7 +169,7 @@ tests:
           value: transaction
       - equal:
           path: spec.pgbouncer.parameters
-          value: {max_client_conn: "200", default_pool_size: "7", max_db_connections: "7", max_prepared_statements: "200", server_idle_timeout: "60"}
+          value: {max_client_conn: "200", default_pool_size: "7", max_db_connections: "7", max_prepared_statements: "200", server_idle_timeout: "60", server_login_retry: "1"}
       - matchRegex:
           path: spec.pgbouncer.image
           pattern: ^ghcr\.io/cloudnative-pg/pgbouncer:[^@]+@sha256:[a-f0-9]{64}$
