@@ -355,28 +355,26 @@
 	overflow: visible;
 }
 
-[data-slot="data-table"]:is([data-scroll="start"], [data-scroll="middle"]) [data-pin="end"]::after {
-	content: "";
-	position: absolute;
-	inset-block: 1px;
-	right: 100%;
-	width: 32px;
-	background:
-		linear-gradient(to right, transparent, var(--row-tint)),
-		linear-gradient(to right, transparent, var(--card-bg, var(--panel)));
-	pointer-events: none;
-}
-
+[data-slot="data-table"]:is([data-scroll="start"], [data-scroll="middle"]) [data-pin="end"]::after,
 [data-slot="data-table"]:is([data-scroll="middle"], [data-scroll="end"]) [data-pin="start"]::after {
 	content: "";
 	position: absolute;
 	inset-block: 1px;
-	left: 100%;
 	width: 32px;
 	background:
-		linear-gradient(to left, transparent, var(--row-tint)),
-		linear-gradient(to left, transparent, var(--card-bg, var(--panel)));
+		linear-gradient(var(--fade-to), transparent, var(--row-tint)),
+		linear-gradient(var(--fade-to), transparent, var(--card-bg, var(--panel)));
 	pointer-events: none;
+}
+
+[data-slot="data-table"] [data-pin="end"]::after {
+	--fade-to: to right;
+	right: 100%;
+}
+
+[data-slot="data-table"] [data-pin="start"]::after {
+	--fade-to: to left;
+	left: 100%;
 }
 
 [data-slot="data-table"][data-scroll]::-webkit-scrollbar {
