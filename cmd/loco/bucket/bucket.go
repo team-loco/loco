@@ -47,17 +47,22 @@ func addTargetFlags(cmd *cobra.Command) {
 	cmdutil.AddEnvironmentFlag(cmd)
 }
 
+// resolveEnvironment finds the workspace and environment the command's flags select.
+func resolveEnvironment(cmd *cobra.Command) (cmdutil.Target, error) {
+	t, err := cmdutil.ResolveTarget(cmd.Context(), cmd)
+	if err != nil {
+		return cmdutil.Target{}, err
+	}
+	return t.WithEnvironment(cmd.Context(), cmd, false)
+}
+
 // resolveBucket finds the bucket called name and the environment the command's flags select.
 func resolveBucket(cmd *cobra.Command, name string) (bucketTarget, error) {
-	ctx := cmd.Context()
-	t, err := cmdutil.ResolveTarget(ctx, cmd)
+	t, err := resolveEnvironment(cmd)
 	if err != nil {
 		return bucketTarget{}, err
 	}
-	if t, err = t.WithEnvironment(ctx, cmd, false); err != nil {
-		return bucketTarget{}, err
-	}
-	bucket, err := t.Bucket(ctx, name)
+	bucket, err := t.Bucket(cmd.Context(), name)
 	if err != nil {
 		return bucketTarget{}, err
 	}
@@ -71,8 +76,7 @@ func (t bucketTarget) objectURL(cmd *cobra.Command, key string) (*resourcev1.Get
 	})
 }
 
-// printable returns key as it is, or quoted when it holds characters that could move the cursor or
-// break a table.
+// printable returns key, quoted when it holds characters that could move the cursor or break a table.
 func printable(key string) string {
 	if strings.ContainsFunc(key, func(r rune) bool { return !unicode.IsPrint(r) }) {
 		return strconv.Quote(key)

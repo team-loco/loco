@@ -3,6 +3,7 @@ package bucket
 import (
 	"fmt"
 
+	"connectrpc.com/connect/v2"
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -17,6 +18,9 @@ func newCreateCmd() *cobra.Command {
 		Long: `Create a bucket in one environment. Its objects are stored in the region --region names, which
 cannot be changed later; loco region list shows the regions.
 
+A name is taken once in a workspace. To add a bucket that exists in one environment to another, declare
+it in loco.yaml and run loco infra apply --env <environment> --confirm-import.
+
 --env or LOCO_ENV names the environment; a workspace with a single environment uses it.`,
 		Example: `  loco bucket create uploads --region us-ca-1
   loco bucket create uploads --region us-ca-1 --env staging`,
@@ -24,11 +28,8 @@ cannot be changed later; loco region list shows the regions.
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			name := args[0]
-			t, err := cmdutil.ResolveTarget(ctx, cmd)
+			t, err := resolveEnvironment(cmd)
 			if err != nil {
-				return err
-			}
-			if t, err = t.WithEnvironment(ctx, cmd, false); err != nil {
 				return err
 			}
 			resp, err := t.Clients.Resource.CreateResource(ctx, &resourcev1.CreateResourceRequest{
@@ -41,6 +42,11 @@ cannot be changed later; loco region list shows the regions.
 					Bucket: &deploymentv1.BucketSpec{Region: region},
 				}},
 			})
+			if connect.CodeOf(err) == connect.CodeAlreadyExists {
+				return fmt.Errorf("create bucket %s: %w; if it is a bucket in another environment, declare it in "+
+					"loco.yaml and run loco infra apply --env %s --confirm-import to add it to this one",
+					name, err, t.Environment.GetSlug())
+			}
 			if err != nil {
 				return fmt.Errorf("create bucket %s: %w", name, err)
 			}

@@ -2,6 +2,7 @@ package resource
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -15,6 +16,13 @@ const (
 	resourceTypePrefix   = "RESOURCE_TYPE_"
 	resourceStatusPrefix = "RESOURCE_STATUS_"
 )
+
+// listableTypes are the types --type takes.
+var listableTypes = []resourcev1.ResourceType{
+	resourcev1.ResourceType_RESOURCE_TYPE_SERVICE,
+	resourcev1.ResourceType_RESOURCE_TYPE_JOB,
+	resourcev1.ResourceType_RESOURCE_TYPE_BUCKET,
+}
 
 func newListCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -65,10 +73,7 @@ func runList(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	if resourceType != resourcev1.ResourceType_RESOURCE_TYPE_UNSPECIFIED &&
-		resourceType != resourcev1.ResourceType_RESOURCE_TYPE_SERVICE &&
-		resourceType != resourcev1.ResourceType_RESOURCE_TYPE_JOB &&
-		resourceType != resourcev1.ResourceType_RESOURCE_TYPE_BUCKET {
+	if typeName != "" && !slices.Contains(listableTypes, resourceType) {
 		return fmt.Errorf("invalid --type %q", typeName)
 	}
 	status, err := parseEnum[resourcev1.ResourceStatus](

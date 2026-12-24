@@ -45,7 +45,7 @@ const (
 	bucketReadyTimeout = 5 * time.Minute
 	// usageTimeout covers RustFS's 300-second recompute of bucket usage and its export.
 	usageTimeout = 8 * time.Minute
-	// tmpExpiryDays is the expiry rule every test bucket holds for tmp/.
+	// tmpExpiryDays is the expiry rule for tmp/ of a bucket the tests declare in loco.yaml.
 	tmpExpiryDays = 7
 	// abortUploadDays is the age at which every bucket aborts an unfinished multipart upload.
 	abortUploadDays = 1

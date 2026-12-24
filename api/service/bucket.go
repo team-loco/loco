@@ -647,7 +647,7 @@ func (s *ResourceServer) RotateBucketKeys(
 		if previous, ok := workingPreviousKeys(bucket, now); ok && !req.GetRevokePrevious() {
 			return errBucketKeysInGrace.Detail(
 				"they work until %s; rotate after then, or revoke them and the current keys now "+
-					"with revoke_previous (loco resource rotate-keys --revoke-old)",
+					"with revoke_previous (loco bucket rotate-keys --revoke-old)",
 				previous.expiresAt.UTC().Format(time.RFC3339),
 			)
 		}

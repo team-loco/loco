@@ -1,6 +1,6 @@
 # loco bucket link prints a link to an object and loco bucket delete deletes one after asking.
 fakeapi bucket uploads us-ca-1
-fakeapi object 'photos/my cat.png' meow
+fakeapi object uploads production 'photos/my cat.png' meow
 
 exec loco bucket link uploads 'photos/my cat.png'
 stdout '^http://.*key=photos%2Fmy\+cat\.png$'
@@ -13,15 +13,15 @@ stderr '(?i)link to photos/dog\.png in uploads: object not found'
 # deleting asks first, needs --yes without a terminal, and refuses a key the bucket does not hold.
 ! exec loco bucket delete uploads 'photos/my cat.png'
 stderr '(?i)pass --yes to confirm without a prompt'
-fakeapi object 'photos/my cat.png'
+fakeapi object uploads production 'photos/my cat.png'
 ! exec loco bucket delete uploads photos/ --yes
 stderr '(?i)delete photos/ from uploads: object not found'
 ! fakeapi called DeleteBucketObject
 exec loco bucket delete uploads 'photos/my cat.png' --yes
 stdout '^Deleted photos/my cat\.png from uploads in production\.$'
-! fakeapi object 'photos/my cat.png'
+! fakeapi object uploads production 'photos/my cat.png'
 
-fakeapi object a.txt a
+fakeapi object uploads production a.txt a
 exec loco bucket delete uploads a.txt -y -o json
 stdout '^\{\}$'
 

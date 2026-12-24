@@ -17,7 +17,7 @@ var (
 
 // Bucket returns the workspace's bucket called name.
 func (t Target) Bucket(ctx context.Context, name string) (*resourcev1.Resource, error) {
-	resource, err := t.Service(ctx, name)
+	resource, err := t.resource(ctx, "bucket", name)
 	if err != nil {
 		return nil, err
 	}

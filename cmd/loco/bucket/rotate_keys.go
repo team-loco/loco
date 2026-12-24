@@ -85,8 +85,7 @@ Examples:
 	return cmd
 }
 
-// refuseInsideGrace fails while the keys the bucket's last rotation replaced still work, before
-// the prompt; the API refuses that rotation too.
+// refuseInsideGrace fails before the prompt while the keys the last rotation replaced still work.
 func refuseInsideGrace(ctx context.Context, t bucketTarget, name string) error {
 	outputs, err := t.Clients.Resource.ListResourceOutputs(ctx, &resourcev1.ListResourceOutputsRequest{
 		EnvironmentId: t.Environment.GetId(), ResourceId: t.bucket.GetId(),

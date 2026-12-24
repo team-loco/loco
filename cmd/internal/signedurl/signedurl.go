@@ -25,8 +25,7 @@ func (e *StatusError) Error() string {
 	return "the storage service answered " + e.Detail
 }
 
-// Do sends req and returns a successful response, whose body the caller closes. Its errors leave out
-// the URL, whose signature grants access to the object.
+// Do sends req and returns a successful response; its errors leave out the URL, which grants access.
 func Do(client *http.Client, req *http.Request) (*http.Response, error) {
 	resp, err := client.Do(req) //nolint:gosec // The API the user signed in to chose the URL.
 	if err != nil {

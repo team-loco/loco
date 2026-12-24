@@ -1,0 +1,35 @@
+# each loco bucket command acts on the bucket it names in the environment --env names, and no other.
+fakeapi environment staging
+fakeapi bucket media us-ca-1
+fakeapi bucket uploads us-ca-1
+fakeapi object media staging a.txt media-staging
+fakeapi object uploads production a.txt uploads-production
+fakeapi object uploads staging a.txt uploads-staging
+
+exec loco bucket list uploads --env staging
+stdout '^a\.txt +15 B '
+exec loco bucket download uploads a.txt - --env staging
+stdout '^uploads-staging$'
+env LOCO_ENV=production
+exec loco bucket download uploads a.txt -
+stdout '^uploads-production$'
+env LOCO_ENV=
+
+exec loco bucket delete uploads a.txt --env staging --yes
+stdout '^Deleted a\.txt from uploads in staging\.$'
+! fakeapi object uploads staging a.txt
+fakeapi object uploads production a.txt
+fakeapi object media staging a.txt
+
+exec loco bucket rotate-keys uploads --env staging --yes
+fakeapi bucket-rotated uploads staging
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

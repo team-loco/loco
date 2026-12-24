@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -13,7 +16,9 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/rogpeppe/go-internal/testscript"
+	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	"github.com/team-loco/loco/internal/rpcerr"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -29,53 +34,58 @@ const (
 	storeModeHang  = "hang"
 )
 
-var fakeObjectTime = time.Date(2026, 12, 1, 9, 30, 0, 0, time.UTC)
+var (
+	fakeObjectTime = time.Date(2026, 12, 1, 9, 30, 0, 0, time.UTC)
+	gzipMagic      = []byte{0x1f, 0x8b}
+)
 
-// cmdFakeObjects runs a fakeapi subcommand about a bucket's objects and reports whether args named one.
+// cmdFakeObjects runs a fakeapi subcommand about buckets' objects and reports whether args named one.
 func cmdFakeObjects(ts *testscript.TestScript, api *fakeAPI, neg bool, args []string) bool {
 	api.mu.Lock()
 	defer api.mu.Unlock()
-	bucket := &api.platform.bucket
 	switch args[0] {
 	case "object":
-		if len(args) != 2 && len(args) != 3 {
-			ts.Fatalf("usage: fakeapi [!] object <key> [content]; quote escapes as in Go")
+		if len(args) != 4 && len(args) != 5 {
+			ts.Fatalf("usage: fakeapi [!] object <bucket> <environment> <key> [content]; quote escapes as in Go")
 		}
-		key, err := strconv.Unquote(`"` + args[1] + `"`)
+		key, err := strconv.Unquote(`"` + args[3] + `"`)
 		ts.Check(err)
-		checkOrAddObject(ts, bucket, neg, key, args[2:])
+		objects := scriptObjects(ts, api.platform, args)
+		if len(args) == 5 {
+			objects[key] = []byte(args[4])
+		} else if _, held := objects[key]; held == neg {
+			ts.Fatalf("fakeapi: bucket holds %q: %v", key, held)
+		}
+	case "gzip-object":
+		requireArgs(ts, neg, args, 5, "fakeapi gzip-object <bucket> <environment> <key> <content>")
+		var stored bytes.Buffer
+		w := gzip.NewWriter(&stored)
+		_, err := w.Write([]byte(args[4]))
+		ts.Check(errors.Join(err, w.Close()))
+		scriptObjects(ts, api.platform, args)[args[3]] = stored.Bytes()
 	case "objects":
-		requireArgs(ts, neg, args, 3, "fakeapi objects <folder> <count>")
-		count, err := strconv.Atoi(args[2])
+		requireArgs(ts, neg, args, 5, "fakeapi objects <bucket> <environment> <folder> <count>")
+		count, err := strconv.Atoi(args[4])
 		ts.Check(err)
+		objects := scriptObjects(ts, api.platform, args)
 		for i := range count {
-			bucket.put(fmt.Sprintf("%s%04d.txt", args[1], i), []byte("x"))
+			objects[fmt.Sprintf("%s%04d.txt", args[3], i)] = []byte("x")
 		}
 	case "store-mode":
 		requireArgs(ts, neg, args, 2, "fakeapi store-mode ok|short|hang")
-		bucket.storeMode = args[1]
+		api.platform.bucket.storeMode = args[1]
 	default:
 		return false
 	}
 	return true
 }
 
-// checkOrAddObject stores key with the content, or checks whether the bucket holds it without one.
-func checkOrAddObject(ts *testscript.TestScript, bucket *fakeBucket, neg bool, key string, content []string) {
-	if len(content) == 1 {
-		bucket.put(key, []byte(content[0]))
-		return
-	}
-	if _, held := bucket.objects[key]; held == neg {
-		ts.Fatalf("fakeapi: bucket holds %q: %v", key, held)
-	}
-}
-
-func (b *fakeBucket) put(key string, content []byte) {
-	if b.objects == nil {
-		b.objects = map[string][]byte{}
-	}
-	b.objects[key] = content
+// scriptObjects returns the objects of the bucket args[1] in the environment args[2].
+func scriptObjects(ts *testscript.TestScript, platform *fakePlatform, args []string) map[string][]byte {
+	place := bucketPlace(ts, platform, args[1], args[2])
+	objects, err := platform.bucketObjects(place.bucketID, place.environmentID)
+	ts.Check(err)
+	return objects
 }
 
 func (s *fakeResourceService) CreateResource(
@@ -87,7 +97,17 @@ func (s *fakeResourceService) CreateResource(
 	}
 	s.api.mu.Lock()
 	defer s.api.mu.Unlock()
-	addFakeBucket(s.api.platform, req.GetSlug(), req.GetSpec().GetBucket().GetRegion())
+	platform := s.api.platform
+	place := slices.IndexFunc(platform.environments, func(env *environmentv1.Environment) bool {
+		return env.GetId() == req.GetEnvironmentId()
+	})
+	if req.GetWorkspaceId() != fakeWorkspaceID || place < 0 {
+		return nil, rpcerr.New(connect.CodeNotFound, errFakeEnvironmentNotFound)
+	}
+	if platform.resourceBySlug(req.GetSlug()) != nil {
+		return nil, connect.NewError(connect.CodeAlreadyExists, "resource slug already exists in this workspace")
+	}
+	addFakeBucket(platform, req.GetSlug(), req.GetSpec().GetBucket().GetRegion(), platform.environments[place])
 	return &resourcev1.CreateResourceResponse{ResourceId: s.api.platform.resourceBySlug(req.GetSlug()).GetId()}, nil
 }
 
@@ -100,7 +120,10 @@ func (s *fakeResourceService) ListBucketObjects(
 	}
 	s.api.mu.Lock()
 	defer s.api.mu.Unlock()
-	objects := s.api.platform.bucket.objects
+	objects, err := s.api.platform.bucketObjects(req.GetResourceId(), req.GetEnvironmentId())
+	if err != nil {
+		return nil, err
+	}
 	// A folder's objects by key, and each subfolder once by its prefix.
 	names := map[string]bool{}
 	for key := range objects {
@@ -141,10 +164,17 @@ func (s *fakeResourceService) GetBucketObjectURL(
 	}
 	s.api.mu.Lock()
 	defer s.api.mu.Unlock()
-	if _, held := s.api.platform.bucket.objects[req.GetKey()]; !held {
+	objects, err := s.api.platform.bucketObjects(req.GetResourceId(), req.GetEnvironmentId())
+	if err != nil {
+		return nil, err
+	}
+	if _, held := objects[req.GetKey()]; !held {
 		return nil, connect.NewError(connect.CodeNotFound, "object not found")
 	}
-	query := url.Values{"key": {req.GetKey()}, "X-Amz-Signature": {fakeSignature}}
+	query := url.Values{
+		"bucket": {req.GetResourceId()}, "env": {req.GetEnvironmentId()},
+		"key": {req.GetKey()}, "X-Amz-Signature": {fakeSignature},
+	}
 	return &resourcev1.GetBucketObjectURLResponse{
 		Url: s.api.platform.baseURL + fakeStorePath + "?" + query.Encode(), ExpiresAt: timestamppb.New(fakeObjectTime),
 	}, nil
@@ -159,7 +189,11 @@ func (s *fakeResourceService) DeleteBucketObject(
 	}
 	s.api.mu.Lock()
 	defer s.api.mu.Unlock()
-	delete(s.api.platform.bucket.objects, req.GetKey())
+	objects, err := s.api.platform.bucketObjects(req.GetResourceId(), req.GetEnvironmentId())
+	if err != nil {
+		return nil, err
+	}
+	delete(objects, req.GetKey())
 	return &resourcev1.DeleteBucketObjectResponse{}, nil
 }
 
@@ -172,27 +206,36 @@ func (s *fakeResourceService) recordObjectCall(ctx context.Context, method strin
 
 // handleStore answers the signed URLs GetBucketObjectURL returns.
 func (f *fakeAPI) handleStore(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
 	f.mu.Lock()
 	mode := f.platform.bucket.storeMode
-	content := f.platform.bucket.objects[r.URL.Query().Get("key")]
+	objects, err := f.platform.bucketObjects(query.Get("bucket"), query.Get("env"))
+	content := objects[query.Get("key")]
 	f.mu.Unlock()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
 
+	if bytes.HasPrefix(content, gzipMagic) {
+		w.Header().Set("Content-Encoding", "gzip")
+	}
 	w.Header().Set("Content-Length", strconv.Itoa(len(content)))
-	if r.URL.Query().Get("X-Amz-Signature") != fakeSignature {
+	if query.Get("X-Amz-Signature") != fakeSignature {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
 	if mode == storeModeShort || mode == storeModeHang {
 		content = content[:len(content)/2]
 	}
-	if _, err := w.Write(content); err != nil {
+	if _, err = w.Write(content); err != nil {
 		return
 	}
-	if err := http.NewResponseController(w).Flush(); err != nil {
+	if err = http.NewResponseController(w).Flush(); err != nil {
 		return
 	}
 	f.mu.Lock()
-	err := f.record(connect.Spec{Procedure: "/" + fakeStoreDownload}, "")
+	err = f.record(connect.Spec{Procedure: "/" + fakeStoreDownload}, "")
 	f.mu.Unlock()
 	if err == nil && mode == storeModeHang {
 		<-r.Context().Done()

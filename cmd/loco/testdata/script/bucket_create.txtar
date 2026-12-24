@@ -11,9 +11,15 @@ stdout 'Region:  us-ca-1'
 exec loco bucket create media --region us-ca-1 -o json
 stdout '^\{"resourceId":"[0-9a-f-]+"\}$'
 
-fakeapi fail CreateResource already_exists
-! exec loco bucket create uploads --region us-ca-1
-stderr '(?i)create bucket uploads: '
+# a name is taken once in the workspace, and the error says how to add the bucket to the environment.
+fakeapi environment staging
+! exec loco bucket create uploads --region us-ca-1 --env staging
+stderr '(?i)create bucket uploads: .*already exists'
+stderr 'loco\s+infra\s+apply\s+--env\s+staging\s+--confirm-import'
+exec loco bucket create drafts --region us-ca-1 --env staging
+stdout '^Created bucket drafts in staging, '
+exec loco bucket list drafts --env staging
+stdout '^No objects in drafts\.$'
 
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
