@@ -24,7 +24,6 @@ import (
 	"github.com/team-loco/loco/cmd/internal/dotenv"
 	"github.com/team-loco/loco/cmd/internal/host"
 	example "github.com/team-loco/loco/examples/gitops"
-	"helm.sh/helm/v4/pkg/chart/v2/loader"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/yaml"
 )
@@ -471,18 +470,11 @@ func homelab(files map[string][]byte) error {
 		"loco-control-plane": controlPlaneDir + "/values/loco-control-plane.yaml",
 		"loco-worker":        workerDir + "/values/loco-worker.yaml",
 	} {
-		data, err := homelabFiles.ReadFile("homelab/" + chart + ".yaml")
+		sizing, err := homelabFiles.ReadFile("homelab/" + chart + ".yaml")
 		if err != nil {
 			return err
 		}
-		var sizing map[string]any
-		if err = yaml.Unmarshal(data, &sizing); err != nil {
-			return err
-		}
-		if err = edit(files, values, func(current map[string]any) error {
-			maps.Copy(current, loader.MergeMaps(current, sizing))
-			return nil
-		}); err != nil {
+		if files[values], err = mergeValues(files[values], sizing); err != nil {
 			return err
 		}
 	}

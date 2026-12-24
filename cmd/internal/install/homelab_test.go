@@ -6,7 +6,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"helm.sh/helm/v4/pkg/action"
-	"helm.sh/helm/v4/pkg/chart/v2/loader"
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
@@ -28,7 +27,7 @@ func TestHomelabKeepsObservabilityWithinTwoCPUsAndFourGiB(t *testing.T) {
 	cpu, memory := resource.Quantity{}, resource.Quantity{}
 	for _, step := range []Step{controlPlaneStep(t), {worker}} {
 		manifest, err := cluster.render(
-			t.Context(), step, homelabValues(t, directory, step.Release), release, action.DryRunClient)
+			t.Context(), step, chartValues(t, directory, step.Release), release, action.DryRunClient)
 		require.NoError(t, err)
 		objects, err := decodeObjects([]byte(manifest))
 		require.NoError(t, err)
@@ -47,7 +46,7 @@ func TestHomelabKeepsObservabilityWithinTwoCPUsAndFourGiB(t *testing.T) {
 
 func TestHomelabKeepsSevenDaysOfMetricsAndWholeNumberClickHouseSettings(t *testing.T) {
 	cluster, release := connect(t), locoRelease(t)
-	values := homelabValues(t, initialize(t, true), ControlPlane)
+	values := chartValues(t, initialize(t, true), ControlPlane)
 
 	env := map[string]string{}
 	for _, variable := range apiDeployment(t, cluster, values, release).Spec.Template.Spec.Containers[0].Env {
@@ -73,14 +72,6 @@ func TestHomelabKeepsSevenDaysOfMetricsAndWholeNumberClickHouseSettings(t *testi
 			}
 		}
 	}
-}
-
-// homelabValues returns the values locoadm init --homelab writes for chart, with the settings it leaves unset.
-func homelabValues(t *testing.T, directory Directory, chart string) map[string]any {
-	t.Helper()
-	settings, err := loader.LoadValues(strings.NewReader("certManager: {issuer: {type: selfSigned}}"))
-	require.NoError(t, err)
-	return loader.MergeMaps(directory.Values[chart], settings)
 }
 
 // observability reports whether object stores or collects logs, metrics or traces.

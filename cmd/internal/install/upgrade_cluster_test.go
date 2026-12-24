@@ -64,12 +64,12 @@ spec: {releaseName: loco-control-plane}
 	require.ErrorContains(t, err, "flux HelmRelease foreign/platform manages Loco")
 }
 
-// chartValues returns the control-plane values locoadm init writes, with the settings it leaves unset.
-func chartValues(t *testing.T) map[string]any {
+// chartValues returns the values directory holds for chart, with the settings locoadm init leaves unset.
+func chartValues(t *testing.T, directory Directory, chart string) map[string]any {
 	t.Helper()
 	settings, err := loader.LoadValues(strings.NewReader("certManager: {issuer: {type: selfSigned}}"))
 	require.NoError(t, err)
-	return loader.MergeMaps(initialize(t, false).Values[ControlPlane], settings)
+	return loader.MergeMaps(directory.Values[chart], settings)
 }
 
 // apiDeployment renders the API's Deployment from this checkout's control-plane chart.
@@ -95,7 +95,8 @@ func TestRealChartTakesPinsOnlyFromTheNewRelease(t *testing.T) {
 	next := first
 	next.Commit = strings.Repeat("c", 40)
 	// A Helm record holding the first release's pins beside the operator's settings.
-	record := loader.MergeMaps(chartValues(t), controlPlaneStep(t).Values(first))
+	values := chartValues(t, initialize(t, false), ControlPlane)
+	record := loader.MergeMaps(values, controlPlaneStep(t).Values(first))
 	record = loader.MergeMaps(record, map[string]any{apiKey: map[string]any{replicaCount: 3}})
 
 	deployment := apiDeployment(t, cluster, record, next)
@@ -110,8 +111,8 @@ func TestRealChartsOnlyGainTheChecksum(t *testing.T) {
 	require.NoError(t, cluster.ApplyObjects(t.Context(), Directory{Objects: []*unstructured.Unstructured{
 		secret(t, platformrelease.Namespace, "loco-api-env", "value"),
 	}}))
-	manifest, err := cluster.render(
-		t.Context(), controlPlaneStep(t), chartValues(t), release, action.DryRunClient)
+	values := chartValues(t, initialize(t, false), ControlPlane)
+	manifest, err := cluster.render(t.Context(), controlPlaneStep(t), values, release, action.DryRunClient)
 	require.NoError(t, err)
 
 	stamped, changed, err := cluster.stampChecksums(t.Context(), platformrelease.Namespace, manifest)
