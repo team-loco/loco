@@ -36,7 +36,7 @@ test("the dashboard bounds its deployment history queries", async () => {
 				.some((r) => r.groupByResource && r.resourceIds.length > 0),
 		)
 		.toBe(true);
-	expect(api.requests(DeploymentService, "queryDeploymentBuckets").some((r) => r.bucketCount === 1)).toBe(true);
+	expect(api.requests(DeploymentService, "queryDeploymentBuckets").some((r) => r.bucketCount === 49)).toBe(true);
 	const listed = api.requests(DeploymentService, "listDeployments");
 	expect(listed.length).toBeGreaterThan(0);
 	for (const request of listed) {

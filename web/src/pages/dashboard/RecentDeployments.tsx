@@ -1,4 +1,4 @@
-import { ArrowRightIcon, ChevronRightIcon } from "lucide-react";
+import { ArrowRightIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
@@ -30,13 +30,19 @@ import {
 } from "@/lib/deployment-utils";
 import { resourcePath, withEnv, workspacePath } from "@/lib/routes";
 import { msToTimestamp } from "@/lib/time";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { cn } from "@/lib/utils";
 
+import { DeploymentActivity, halfHourLabel } from "./DeploymentActivity";
 import {
+	ACTIVITY_BARS,
 	ALL_DEPLOYMENTS,
+	HALF_HOUR_MS,
+	activityBars,
+	activityWindow,
+	shiftBuckets,
 	DEPLOYMENT_FILTERS,
 	DEPLOYMENT_LOAD,
-	DEPLOYMENT_WINDOW_MS,
 	ROLLOUT_ROWS,
 	deploymentCounts,
 	filterStatuses,
@@ -189,13 +195,19 @@ export function RecentDeployments({ scope }: { scope: DashboardScope }) {
 	const toggle = (rollout: Rollout) => {
 		setOpenId((open) => (isOpen(rollout, open) ? null : rollout.deployments[0]!.id));
 	};
-	const startTime = msToTimestamp(nowMs - DEPLOYMENT_WINDOW_MS);
+	const [picked, setPicked] = useState<number | null>(null);
+	const pref = useTimePreferences();
+	const day = activityWindow(nowMs);
+	const selected = picked !== null && picked >= day.startMs ? picked : null;
+	const startTime = msToTimestamp(selected ?? day.startMs);
+	const endTime = selected === null ? undefined : msToTimestamp(selected + HALF_HOUR_MS);
 	const listed = useQuery(
 		listDeployments,
 		{
 			workspaceId,
 			environmentId,
 			startTime,
+			endTime,
 			pageSize: DEPLOYMENT_LOAD,
 			view: DeploymentListView.SUMMARY,
 			statuses: filterStatuses(filter),
@@ -205,21 +217,42 @@ export function RecentDeployments({ scope }: { scope: DashboardScope }) {
 			refetchInterval: (q) => (q.state.data?.deployments.some((d) => isInFlight(d.status)) ? POLL_MS : IDLE_POLL_MS),
 		},
 	);
-	const counted = useQuery(
+	const pollMs = listed.data?.deployments.some((d) => isInFlight(d.status)) ? POLL_MS : IDLE_POLL_MS;
+	const charted = useQuery(
 		queryDeploymentBuckets,
-		{ workspaceId, environmentId, startTime, endTime: msToTimestamp(nowMs), bucketCount: 1 },
 		{
-			placeholderData: keepPreviousData,
-			refetchInterval: listed.data?.deployments.some((d) => isInFlight(d.status)) ? POLL_MS : IDLE_POLL_MS,
+			workspaceId,
+			environmentId,
+			startTime: msToTimestamp(day.startMs),
+			endTime: msToTimestamp(day.endMs),
+			bucketCount: ACTIVITY_BARS,
+		},
+		{
+			meta: { startMs: day.startMs },
+			// Kept buckets are numbered from the start of the window they were asked for.
+			placeholderData: (previous, previousQuery) => {
+				const from = Number(previousQuery?.meta?.["startMs"] ?? day.startMs);
+				return (
+					previous && { ...previous, buckets: shiftBuckets(previous.buckets, (day.startMs - from) / HALF_HOUR_MS) }
+				);
+			},
+			refetchInterval: pollMs,
 		},
 	);
-	const bucket = counted.data?.buckets[0];
-	const total = counted.data === undefined ? undefined : (bucket?.deploymentCount ?? 0);
-	const counts = deploymentCounts(bucket?.statusCounts ?? []);
+	const bars = activityBars(charted.data?.buckets ?? [], day.startMs);
+	const picks = charted.data?.buckets.filter(
+		(b) => selected === null || b.index === (selected - day.startMs) / HALF_HOUR_MS,
+	);
+	const total = picks?.reduce((sum, b) => sum + b.deploymentCount, 0);
+	const counts = deploymentCounts(picks?.flatMap((b) => b.statusCounts) ?? []);
 	const rows = groupRollouts(listed.data?.deployments ?? [], (listed.data?.nextPageToken ?? "") !== "")
 		.slice(0, ROLLOUT_ROWS)
 		.flatMap((rollout) => rolloutRows(rollout, openId));
-	const error = listed.error ?? counted.error;
+	const error = listed.error ?? charted.error;
+	// A failed refresh leaves the loaded rows in place.
+	const nothingToShow = listed.data === undefined || rows.length === 0;
+	const noRows = total === 0 && rows.length === 0;
+	const quietDay = noRows && selected === null;
 	const hrefOf = (row: Row) => resourcePath(orgId, workspaceId, row.deployment.resourceId, { env: envSlug });
 	const table = useDataTable("dashboard-deployments", {
 		columns: rolloutColumns({
@@ -272,14 +305,14 @@ export function RecentDeployments({ scope }: { scope: DashboardScope }) {
 
 	return (
 		<Section title="Deployments" count={total} actions={actions} filters={toolbar}>
-			{error !== null ? (
+			{error !== null && nothingToShow ? (
 				<ErrorState
 					error={error}
 					what="deployments"
 					rpc={listDeployments}
-					onRetry={async () => await Promise.all([listed.refetch(), counted.refetch()])}
+					onRetry={async () => await Promise.all([listed.refetch(), charted.refetch()])}
 				/>
-			) : total === 0 && rows.length === 0 ? (
+			) : quietDay ? (
 				<EmptyState
 					title={
 						<>
@@ -288,21 +321,39 @@ export function RecentDeployments({ scope }: { scope: DashboardScope }) {
 					}
 				/>
 			) : (
-				<DataTable
-					table={table}
+				<>
+					{charted.data !== undefined && <DeploymentActivity bars={bars} selected={selected} onSelect={setPicked} />}
+					{selected !== null && (
+						<div className="px-3 pt-2">
+							<Button
+								variant="outline"
+								size="sm"
+								aria-label={`Show the whole day, not only ${halfHourLabel(selected, pref)}`}
+								onClick={() => {
+									setPicked(null);
+								}}
+							>
+								<span className="font-mono">{halfHourLabel(selected, pref)}</span>
+								<XIcon />
+							</Button>
+						</div>
+					)}
+					<DataTable
+						table={table}
 
-					label="Deployments"
-					loading={listed.isPending}
-					className="[--row-h:66px]"
-					onRowClick={(row) => {
-						const { rollout } = row.original;
-						if (rollout === undefined) void navigate(hrefOf(row.original));
-						else toggle(rollout);
-					}}
-					rowAction="navigate"
-					rowClassName={(row) => cn(row.original.rollout !== undefined && "[&_[data-slot=nav-arrow]]:hidden")}
-					empty={<EmptyState title="No deployments with this status." />}
-				/>
+						label="Deployments"
+						loading={listed.isPending}
+						className="[--row-h:66px]"
+						onRowClick={(row) => {
+							const { rollout } = row.original;
+							if (rollout === undefined) void navigate(hrefOf(row.original));
+							else toggle(rollout);
+						}}
+						rowAction="navigate"
+						rowClassName={(row) => cn(row.original.rollout !== undefined && "[&_[data-slot=nav-arrow]]:hidden")}
+						empty={<EmptyState title="No deployments with this status." />}
+					/>
+				</>
 			)}
 		</Section>
 	);
