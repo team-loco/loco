@@ -381,7 +381,7 @@ test("the draft's settings reach the new job and its first deployment", async ()
 	await field("Description").fill("Copies the database");
 	await field("Schedule (optional)").fill("0 3 * * *");
 	await expect.element(page.getByText("At 03:00", { exact: true })).toBeVisible();
-	await field("Time zone").fill("Europe/Berlin");
+	await page.getByRole("combobox", { name: "Time zone", exact: true }).fill("Europe/Berlin");
 	const warning = page.getByText("so it must be safe to run more than once", { exact: false });
 	await expect.element(warning).not.toBeInTheDocument();
 	await page.getByRole("button", { name: EAST, exact: true }).click();
@@ -482,9 +482,7 @@ test("a rejected deploy removes the job, keeps the draft and can be retried", as
 	});
 	const { api, created, router } = await openDraft({}, fixture);
 	await deploy().click();
-	await expect
-		.element(drawer().getByRole("alert"))
-		.toMatchTextContent(`Couldn't deploy ${IMAGE}: [internal] no capacity`);
+	await expect.element(drawer().getByRole("alert")).toMatchTextContent(`Couldn't deploy ${IMAGE}: No capacity.`);
 	expect([...created]).toEqual([]);
 	expect(api.requests(ResourceService, "deleteResource")).toHaveLength(1);
 	expect(saved()[0]?.retained).toBeUndefined();
