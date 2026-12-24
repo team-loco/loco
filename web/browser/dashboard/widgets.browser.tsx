@@ -193,6 +193,7 @@ test("error events show the environment's last day and open in Events", async ()
 		.requests(EventService, "listEvents")
 		.find((r) => r.filter?.severities.includes("error") === true)!;
 	expect(request.environmentId).toBe("env-1");
+	expect(request.readableResources).toBe(true);
 	expect(request.startTime).toBeDefined();
 	await row.getByText("search").click();
 	await expect.poll(() => router.state.location.pathname).toMatch(/\/observability$/);

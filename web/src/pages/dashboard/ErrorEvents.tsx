@@ -74,6 +74,7 @@ export function ErrorEvents({ scope }: { scope: DashboardScope }) {
 			workspaceId,
 			environmentId,
 			startTime: msToTimestamp(nowMs - DAY_MS),
+			readableResources: true,
 			filter: { severities: ["error"] },
 			pageSize: ROWS,
 			includeTotalCount: true,
