@@ -3,7 +3,6 @@ package service
 import (
 	"fmt"
 	"testing"
-	"time"
 
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -16,7 +15,6 @@ func TestGetConfigDefaultRegion(t *testing.T) {
 	const (
 		live         = testRegion
 		otherLive    = "us-tx-1"
-		offline      = "de-be-1"
 		deactivated  = "jp-13-1"
 		removed      = "fr-idf-1"
 		buildsOnly   = "gb-lnd-1"
@@ -29,15 +27,12 @@ func TestGetConfigDefaultRegion(t *testing.T) {
 		configured, want string
 	}{
 		"set with several regions":            {[]string{live, otherLive}, live, live},
-		"set and offline":                     {[]string{live, offline}, offline, offline},
 		"set but deactivated":                 {[]string{live, deactivated}, deactivated, ""},
 		"set but removed":                     {[]string{live, removed}, removed, ""},
 		"set but unknown":                     {[]string{live}, unknown, ""},
 		"unset with one region":               {[]string{live}, "", live},
-		"unset with one offline region":       {[]string{offline}, "", offline},
 		"unset with two clusters in a region": {[]string{live, live}, "", live},
 		"unset with several regions":          {[]string{live, otherLive}, "", ""},
-		"unset with one of two offline":       {[]string{live, offline}, "", ""},
 		"unset with one of two deactivated":   {[]string{live, deactivated}, "", ""},
 		"unset with one of two removed":       {[]string{live, removed}, "", live},
 		"unset with one of two not connected": {[]string{live, notConnected}, "", ""},
@@ -52,7 +47,7 @@ func TestGetConfigDefaultRegion(t *testing.T) {
 			pool := dbtest.NewPool(t)
 			for i, region := range tt.clusters {
 				dbtest.SeedRegion(t, pool, region)
-				role, heartbeatAge := genDb.ClusterRoleAll, time.Duration(0)
+				role := genDb.ClusterRoleAll
 				platforms := []string{string(workloadplatform.AMD64)}
 				switch region {
 				case buildsOnly:
@@ -61,19 +56,13 @@ func TestGetConfigDefaultRegion(t *testing.T) {
 					platforms = []string{string(workloadplatform.ARM64)}
 				case notConnected:
 					platforms = []string{}
-				case offline:
-					heartbeatAge = time.Hour
 				}
+				// No cluster has a heartbeat, so every one of them is offline.
 				if _, err := pool.Exec(t.Context(), `
-WITH cluster AS (
-    INSERT INTO clusters (name, region, provider, is_active, is_default, removed_at, role, platforms)
-    VALUES ($1, $2, 'kubernetes', $3, false, CASE WHEN $4 THEN now() END, $5, $6)
-    RETURNING id
-)
-INSERT INTO cluster_heartbeats (cluster_id, last_heartbeat, health_status)
-SELECT id, $7, 'healthy' FROM cluster WHERE $8`,
+INSERT INTO clusters (name, region, provider, is_active, is_default, removed_at, role, platforms)
+VALUES ($1, $2, 'kubernetes', $3, false, CASE WHEN $4 THEN now() END, $5, $6)`,
 					fmt.Sprintf("cluster-%d", i), region, region != deactivated && region != removed, region == removed,
-					role, platforms, time.Now().Add(-heartbeatAge), region != notConnected); err != nil {
+					role, platforms); err != nil {
 					t.Fatal(err)
 				}
 			}

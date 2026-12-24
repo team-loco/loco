@@ -22,12 +22,6 @@ const configAPIVersion = "v1.2.4"
 // noRegions is the database of an installation no worker has joined.
 type noRegions struct{ genDb.Querier }
 
-func (noRegions) ListClusterRegions(
-	context.Context, genDb.ListClusterRegionsParams,
-) ([]genDb.ListClusterRegionsRow, error) {
-	return nil, nil
-}
-
 func (noRegions) ListAdminRegions(context.Context) ([]genDb.ListAdminRegionsRow, error) {
 	return nil, nil
 }
