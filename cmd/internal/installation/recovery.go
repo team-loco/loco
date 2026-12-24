@@ -18,7 +18,7 @@ import (
 
 var (
 	errRecoveryRecipients = errors.New(
-		"provide one distinct post-quantum age recipient per recovery share and a separate material recipient",
+		"provide one distinct post-quantum age recipient (age1pq1...) per recovery share and a separate material recipient",
 	)
 	errRecoveryExport = errors.New("encrypted recovery export failed; use a new output directory when retrying")
 )

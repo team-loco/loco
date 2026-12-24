@@ -119,3 +119,26 @@ func TestRecoveryRequiresDistinctShareRecipientsBeforeWriting(t *testing.T) {
 		t.Fatal("invalid recipient input mutated filesystem")
 	}
 }
+
+func TestRecoveryRefusesX25519RecipientsBeforeWriting(t *testing.T) {
+	const x25519 = "age1c42gx8lv66txe2l8crngenjlaskjwt07fw69vavgaa6ffpj6lg8qwej4zk"
+	identity, err := age.GenerateHybridIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hybrid := identity.Recipient().String()
+	for name, options := range map[string]RecoveryExport{
+		"material": {Recipient: x25519, ShareRecipients: []string{hybrid}},
+		"share":    {Recipient: hybrid, ShareRecipients: []string{x25519}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			options.Output = filepath.Join(t.TempDir(), "export")
+			if err := writeRecovery(options, recoveryMaterial{}, []string{"a"}); err == nil {
+				t.Fatal("accepted an X25519 recipient")
+			}
+			if _, err := os.Stat(options.Output); !os.IsNotExist(err) {
+				t.Fatal("refused recipient mutated filesystem")
+			}
+		})
+	}
+}
