@@ -46,8 +46,8 @@ const (
 	bucketClient = "e2e-bucket-client"
 	// bucketReadyTimeout covers the controller's setup of the bucket in the shared object store.
 	bucketReadyTimeout = 5 * time.Minute
-	// usageTimeout covers RustFS's 300-second recompute of bucket usage and its export.
-	usageTimeout = 8 * time.Minute
+	// usageTimeout covers two of RustFS's 300-second usage samples; the first can miss a new bucket.
+	usageTimeout = 12 * time.Minute
 	// tmpExpiryDays is the expiry rule for tmp/ of a bucket the tests declare in loco.yaml.
 	tmpExpiryDays = 7
 	// allowedOrigin is the website every test bucket lets use it from the browser; refusedOrigin is one
@@ -603,22 +603,7 @@ func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 		if err := signedDownloadLogged(t.Context(), w, "", bucketID, started); err != nil {
 			t.Errorf("the workspace's logs of every environment: %v", err)
 		}
-		logs, err := bucketLogs(t.Context(), w, w.EnvironmentID, bucketID, started)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, entry := range logs.GetEntries() {
-			if text := fmt.Sprint(
-				entry.GetBody(),
-				entry.GetLogAttributes(),
-				entry.GetResourceAttributes(),
-			); strings.Contains(
-				text,
-				signature,
-			) {
-				t.Errorf("%v: %s", errSignatureInLog, text)
-			}
-		}
+		noLogHolds(t, w, bucketID, started, signature)
 	})
 
 	t.Run("a path-style request reaches the bucket's logs", func(t *testing.T) {
@@ -659,6 +644,21 @@ func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 			t.Error(err)
 		}
 	})
+}
+
+// noLogHolds fails the test for each of the bucket's log entries since started that holds signature.
+func noLogHolds(t *testing.T, w *platform.Workspace, bucketID string, started time.Time, signature string) {
+	t.Helper()
+	logs, err := bucketLogs(t.Context(), w, w.EnvironmentID, bucketID, started)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range logs.GetEntries() {
+		text := fmt.Sprint(entry.GetBody(), entry.GetLogAttributes(), entry.GetResourceAttributes())
+		if strings.Contains(text, signature) {
+			t.Errorf("%v: %s", errSignatureInLog, text)
+		}
+	}
 }
 
 // bucketSpec is a bucket in the run's region that expires tmp/ after days and lets allowedOrigin use it.
