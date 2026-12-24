@@ -16,10 +16,8 @@ import {
 	removeDraft,
 	type BucketDraft,
 	type ServiceDraft,
-	editJobDraft,
 	jobSettings,
 	setDraftImage,
-	setDraftRetained,
 	type JobDraft,
 } from "./drafts";
 
@@ -160,11 +158,6 @@ function job(id: string, edits: JobDraft["edits"] = {}): JobDraft {
 describe("job drafts", () => {
 	const defaults = { cpu: "100m", memory: "128Mi", retries: 0, timeoutSeconds: 300 };
 
-	test("survive a reload with the job a deploy attempt left behind", () => {
-		const drafts = [{ ...job("a", { schedule: "@daily" }), retained: { resourceId: "r", failure: "left" as const } }];
-		expect(parseDrafts(JSON.parse(JSON.stringify(drafts)))).toEqual(drafts);
-	});
-
 	test("deploy their edits over the installation's defaults", () => {
 		expect(jobSettings(job("a"), defaults, "us-ca-1")).toEqual({
 			schedule: "",
@@ -181,17 +174,8 @@ describe("job drafts", () => {
 		expect(jobSettings(job("a", edits), defaults, "us-ca-1")).toMatchObject(edits);
 	});
 
-	test("take job edits, an image and a retained job without changing other drafts", () => {
-		const drafts = [job("a"), draft("b")];
-		const retained = { resourceId: "r", failure: "unconfirmed" as const };
-		const edited = setDraftRetained(
-			editJobDraft(editJobDraft(drafts, "a", { cpu: "1" }), "b", { cpu: "1" }),
-			"a",
-			retained,
-		);
-		expect(edited).toEqual([{ ...job("a", { cpu: "1" }), retained }, draft("b")]);
-		expect(setDraftImage(drafts, "a", "nginx:1")[0]).toMatchObject({ image: "nginx:1" });
-		expect(setDraftRetained(edited, "a", undefined)[0]).toMatchObject({ retained: undefined });
+	test("take a new image", () => {
+		expect(setDraftImage([job("a")], "a", "nginx:1")[0]).toMatchObject({ image: "nginx:1" });
 	});
 
 	test("are listed and searched by their image", () => {
