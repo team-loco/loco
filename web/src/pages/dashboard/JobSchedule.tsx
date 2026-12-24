@@ -1,0 +1,183 @@
+import { useQuery } from "@connectrpc/connect-query";
+import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
+import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import { type JobActivity, type Resource, ResourceOrder, ResourceType } from "@gen/loco/resource/v1/resource_pb";
+import { keepPreviousData } from "@tanstack/react-query";
+import { ArrowRightIcon } from "lucide-react";
+import { Link, useNavigate } from "react-router";
+
+import { Button } from "@/components/design/Button";
+import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
+import { EmptyState } from "@/components/design/EmptyState";
+import { ErrorState } from "@/components/design/ErrorState";
+import { InlineCode } from "@/components/design/InlineCode";
+import { Section } from "@/components/design/Page";
+import { StatusBadge } from "@/components/design/StatusBadge";
+import type { StatusStyle } from "@/components/design/StatusBadge";
+import { configuredJob, isManualJob } from "@/lib/job";
+import { resourcePath, resourcesPath } from "@/lib/routes";
+import { formatRelative, maybeTsMs } from "@/lib/time";
+import { MARK_LABEL, runKind, type MarkKind } from "@/pages/job/chart";
+import { useJobActivity } from "@/pages/job/useJobActivity";
+
+import type { DashboardScope } from "./widgets";
+
+const ROWS = 10;
+/** The API's largest page; jobs beyond it are not looked at. */
+const JOBS_LOAD = 100;
+const POLL_MS = 30_000;
+const DAY_MS = 86_400_000;
+
+const RUN_GLYPH: Record<MarkKind, StatusStyle["glyph"]> = {
+	ok: "ok",
+	retry: "warn",
+	fail: "err",
+	missed: "warn",
+	stopped: "off",
+	active: "spin",
+};
+
+function LastRun({ run, href }: { run: JobRun | undefined; href: string }) {
+	if (run === undefined) return <span className="text-fg3">No runs yet</span>;
+	const kind = runKind(run);
+	return (
+		<Link to={`${href}&run=${run.id}`} aria-label={`Open the last run: ${MARK_LABEL[kind]}`}>
+			<StatusBadge label={MARK_LABEL[kind]} glyph={RUN_GLYPH[kind]} />
+		</Link>
+	);
+}
+
+function nextText(resource: Resource, environmentId: string, activity: JobActivity | undefined, nowMs: number): string {
+	if (configuredJob(resource, environmentId)?.paused === true) return "Paused";
+	const next = maybeTsMs(activity?.nextRuns[0]);
+	return next === undefined ? "—" : formatRelative(next, nowMs);
+}
+
+function columns(
+	environmentId: string,
+	activities: ReadonlyMap<string, JobActivity>,
+	hrefOf: (resource: Resource) => string,
+	nowMs: number,
+): DataColumn<Resource>[] {
+	return [
+		{
+			id: "name",
+			header: "Job",
+			size: 180,
+			minSize: 90,
+			meta: { primary: true },
+			cell: ({ row: { original: job } }) => (
+				<CellText text={job.name} className="text-[14px] font-medium text-foreground" />
+			),
+		},
+		{
+			id: "last",
+			header: "Last run",
+			size: 150,
+			minSize: 100,
+			meta: { grow: true },
+			cell: ({ row: { original: job } }) => (
+				<LastRun run={activities.get(job.id)?.lastFinishedRun} href={hrefOf(job)} />
+			),
+		},
+		{
+			id: "next",
+			header: "Next run",
+			size: 110,
+			minSize: 80,
+			meta: { align: "end" },
+			cell: ({ row: { original: job } }) => (
+				<span className="font-mono text-[12px] whitespace-nowrap text-fg3">
+					{nextText(job, environmentId, activities.get(job.id), nowMs)}
+				</span>
+			),
+		},
+	];
+}
+
+/** The environment's scheduled jobs, each with how its last run went and when it runs next. */
+export function JobSchedule({ scope }: { scope: DashboardScope }) {
+	const { orgId, workspaceId, environmentId, envSlug, envName, nowMs } = scope;
+	const navigate = useNavigate();
+	const listed = useQuery(
+		listWorkspaceResources,
+		{
+			workspaceId,
+			environmentId,
+			environmentScoped: true,
+			type: ResourceType.JOB,
+			orderBy: ResourceOrder.NAME,
+			pageSize: JOBS_LOAD,
+		},
+		{ placeholderData: keepPreviousData, refetchInterval: POLL_MS },
+	);
+	const scheduled = (listed.data?.resources ?? []).filter((job) => {
+		const config = configuredJob(job, environmentId);
+		return config !== undefined && !isManualJob(config.schedule);
+	});
+	const jobs = scheduled.slice(0, ROWS);
+	const more = (listed.data?.nextPageToken ?? "") !== "";
+	const { query: activity } = useJobActivity({
+		environmentId,
+		resourceIds: jobs.map((job) => job.id),
+		windowMs: DAY_MS,
+		bucketCount: 1,
+		nowMs,
+	});
+	const activities = new Map((activity.data?.jobs ?? []).map((job) => [job.resourceId, job]));
+	const hrefOf = (job: Resource) => resourcePath(orgId, workspaceId, job.id, { env: envSlug });
+	const table = useDataTable("dashboard-job-schedule", {
+		columns: columns(environmentId, activities, hrefOf, nowMs),
+		data: jobs,
+		getRowId: (job) => job.id,
+	});
+	const error = listed.error ?? activity.error;
+	const count = listed.data === undefined ? undefined : `${scheduled.length.toString()}${more ? "+" : ""}`;
+	return (
+		<Section
+			title="Jobs"
+			count={count}
+			actions={
+				<Button
+					variant="outline"
+					size="sm"
+					nativeButton={false}
+					render={
+						<Link
+							to={`${resourcesPath(orgId, workspaceId)}?${new URLSearchParams({ env: envSlug, type: "job" }).toString()}`}
+						/>
+					}
+				>
+					View all
+					<ArrowRightIcon />
+				</Button>
+			}
+		>
+			{error !== null ? (
+				<ErrorState
+					error={error}
+					what="jobs"
+					rpc={listWorkspaceResources}
+					onRetry={async () => await Promise.all([listed.refetch(), activity.refetch()])}
+				/>
+			) : listed.data !== undefined && jobs.length === 0 ? (
+				<EmptyState
+					title={
+						<>
+							No scheduled jobs in <InlineCode>{envName}</InlineCode>
+						</>
+					}
+				/>
+			) : (
+				<DataTable
+					table={table}
+					label="Scheduled jobs"
+					loading={listed.isPending}
+					skeletonRows={3}
+					rowAction="navigate"
+					onRowClick={(row) => void navigate(hrefOf(row.original))}
+				/>
+			)}
+		</Section>
+	);
+}
