@@ -28,6 +28,10 @@ func (noRegions) ListClusterRegions(
 	return nil, nil
 }
 
+func (noRegions) ListAdminRegions(context.Context) ([]genDb.ListAdminRegionsRow, error) {
+	return nil, nil
+}
+
 func TestGetConfigReturnsTheConfiguredDefaults(t *testing.T) {
 	t.Parallel()
 	defaults := testServiceDefaults()

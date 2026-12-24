@@ -59,29 +59,43 @@ func NewConfigServer(settings ConfigSettings, queries genDb.Querier) *ConfigServ
 	}
 }
 
-// liveDefaultRegion returns LOCO_DEFAULT_REGION when ListRegions lists it, the only region ListRegions
-// lists when the setting is empty, and "" otherwise.
+// liveDefaultRegion returns the configured region, or the installation's only one, while ListRegions lists it.
 func (s *ConfigServer) liveDefaultRegion(ctx context.Context) (string, error) {
-	regions, err := s.queries.ListClusterRegions(ctx, genDb.ListClusterRegionsParams{
+	region := s.settings.DefaultRegion
+	if region == "" {
+		var err error
+		if region, err = s.onlyRegion(ctx); region == "" || err != nil {
+			return "", err
+		}
+	}
+	listed, err := s.queries.ListClusterRegions(ctx, genDb.ListClusterRegionsParams{
 		Platform: string(s.settings.ServiceDefaults.TargetPlatform),
 	})
 	if err != nil {
 		return "", fmt.Errorf("list cluster regions: %w", err)
 	}
-	configured := s.settings.DefaultRegion
-	if configured == "" {
-		if len(regions) == 1 {
-			return regions[0].Region, nil
-		}
-		return "", nil
+	if slices.ContainsFunc(listed, func(r genDb.ListClusterRegionsRow) bool { return r.Region == region }) {
+		return region, nil
 	}
-	if !slices.ContainsFunc(regions, func(r genDb.ListClusterRegionsRow) bool { return r.Region == configured }) {
+	if s.settings.DefaultRegion != "" {
 		s.warnDefaultRegion.Do(func() {
-			slog.WarnContext(ctx, "LOCO_DEFAULT_REGION is not a live region; ignoring it", "region", configured)
+			slog.WarnContext(ctx, "LOCO_DEFAULT_REGION is not a live region; ignoring it", "region", region)
 		})
+	}
+	return "", nil
+}
+
+// onlyRegion returns the one region that has clusters, deactivated ones included, or "".
+func (s *ConfigServer) onlyRegion(ctx context.Context) (string, error) {
+	regions, err := s.queries.ListAdminRegions(ctx)
+	if err != nil {
+		return "", fmt.Errorf("list regions: %w", err)
+	}
+	regions = slices.DeleteFunc(regions, func(r genDb.ListAdminRegionsRow) bool { return r.ClusterCount == 0 })
+	if len(regions) != 1 {
 		return "", nil
 	}
-	return configured, nil
+	return regions[0].Code, nil
 }
 
 func (s *ConfigServer) GetConfig(

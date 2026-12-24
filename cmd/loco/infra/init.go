@@ -26,7 +26,7 @@ const initConfigTimeout = 5 * time.Second
 var (
 	errConfigExists    = errors.New(locofile.FileName + " already exists. Use --force to overwrite")
 	errNoDefaultRegion = errors.New(
-		"no default region: set LOCO_DEFAULT_REGION on the API to a live region code",
+		"no default region: attach a worker, or with several regions set LOCO_DEFAULT_REGION on the API",
 	)
 	errNoSchemaURL = errors.New("the API reports no schema URL")
 	errNoAppDomain = errors.New("no cluster of the environment serves an app domain in the region")

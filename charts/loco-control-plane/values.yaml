@@ -237,7 +237,7 @@ platformTelemetry:
 # Gateway namespace where the Envoy Gateway is deployed
 gatewayNamespace: loco-system
 controlPlaneHostname: api.loco.build
-# Region code new services default to (the API's LOCO_DEFAULT_REGION); empty uses the only region.
+# Region code new services default to (the API's LOCO_DEFAULT_REGION); empty uses the only region with a cluster.
 defaultRegion: ""
 # Who runs this install (the API's LOCO_DEPLOYMENT_MODE); empty leaves the API's default, self-hosted.
 # @schema enum: ["", "self-hosted", "dedicated", "multi-tenant"]
