@@ -16,7 +16,12 @@ import {
 	type SourceCommit,
 	type BuildSource,
 } from "@gen/loco/deployment/v1/deployment_pb";
-import { RegionTargetSchema, type RegionTarget, type RunSettings } from "@gen/loco/resource/v1/resource_pb";
+import {
+	RegionTargetSchema,
+	type RegionTarget,
+	type RunSettings,
+	type ServiceSpec,
+} from "@gen/loco/resource/v1/resource_pb";
 
 import { getServiceSpec, regionTarget, specForRegions } from "@/lib/deployment-utils";
 import { isEnvKey } from "@/lib/dotenv";
@@ -41,6 +46,8 @@ import { currentSources } from "./redeploy";
 // The other spec fields redeploy its regions.
 export const REGION_MAP_KEYS = ["regions", "scaling", "cpu", "memory"] as const;
 
+export const PORT_NEEDS_DEPLOY = "The port can be changed once the service is deployed.";
+export const OBSERVABILITY_NEEDS_DEPLOY = "The observability settings can be changed once the service is deployed.";
 const IMAGE_BUILD = "image";
 const WHOLE = /^\d+$/;
 // The bounds the API enforces on a health check.
@@ -89,11 +96,17 @@ export interface ObservabilitySettings {
 	traceSampling: string;
 }
 
-function observabilitySettings(config: ObservabilityConfig | undefined): ObservabilitySettings {
-	if (config?.injectOtel === undefined || config.traceSampling === undefined) {
+/** The settings of `config`, with each one it leaves out taken from `fallback`. */
+function observabilitySettings(
+	config: ObservabilityConfig | undefined,
+	fallback?: ObservabilityConfig,
+): ObservabilitySettings {
+	const injectOtel = config?.injectOtel ?? fallback?.injectOtel;
+	const traceSampling = config?.traceSampling ?? fallback?.traceSampling;
+	if (injectOtel === undefined || traceSampling === undefined) {
 		throw new Error("The API returned incomplete observability settings");
 	}
-	return { injectOtel: config.injectOtel, traceSampling: config.traceSampling.toString() };
+	return { injectOtel, traceSampling: traceSampling.toString() };
 }
 
 /**
@@ -185,7 +198,7 @@ export function baseline(
 	isPublic: boolean,
 	defaults: DefaultServiceConfig,
 	failurePolicy: FailurePolicy | undefined,
-	storedHealth?: HealthCheckConfig,
+	storedService?: ServiceSpec,
 	storedRun?: RunSettings,
 ): Baseline {
 	const templateView = templateRegion(regions);
@@ -193,23 +206,27 @@ export function baseline(
 	const svc = template === undefined ? undefined : getServiceSpec(template);
 	// What runs, or what the next deployment runs while nothing does.
 	const run = svc ?? storedRun;
-	const size = regionTarget(svc, templateView?.name);
+	const size =
+		svc === undefined ? storedTarget(storedService?.regions ?? {}, defaults) : regionTarget(svc, templateView?.name);
 	const deployed = deployedRegions(regions);
 	const running = deployed.flatMap((r) => (r.current === undefined ? [] : [r.current]));
 	// The switch is on while any deployment with a port, or the resource itself, has a check.
-	const check = running.map((d) => getServiceSpec(d)?.healthCheck).find(Boolean) ?? storedHealth;
+	const check = running.map((d) => getServiceSpec(d)?.healthCheck).find(Boolean) ?? storedService?.healthCheck;
 	const health = check ?? defaults.healthCheck;
 	return {
 		slug,
 		name,
 		description,
-		image: svc?.build?.image ?? "",
+		image: run?.build?.image ?? "",
 		build: run?.build,
 		...failurePolicySettings(failurePolicy, defaults),
-		observability: observabilitySettings(svc === undefined ? defaults.observability : svc.observability),
+		observability:
+			svc === undefined
+				? observabilitySettings(storedService?.observability, defaults.observability)
+				: observabilitySettings(svc.observability),
 		cpu: size?.cpu ?? "",
 		memory: size?.memory ?? "",
-		port: svc?.port?.toString() ?? "",
+		port: (svc === undefined ? storedService?.routing?.port : svc.port)?.toString() ?? "",
 		health: {
 			enabled: check !== undefined,
 			path: health?.path ?? "",
@@ -218,7 +235,7 @@ export function baseline(
 			failAfter: health?.failureThreshold.toString() ?? "",
 		},
 		healthDefaultDelay: defaults.healthCheck?.initialDelaySeconds ?? 0,
-		healthStored: storedHealth !== undefined,
+		healthStored: storedService?.healthCheck !== undefined,
 		command: run?.command ?? [],
 		args: run?.args ?? [],
 		scaling: Object.fromEntries(
@@ -401,6 +418,7 @@ export function validateDraft(
 	if (draft.port !== undefined) {
 		const portInvalid = next.port.trim() === "" ? "Enter a port number" : portRangeError(next.port);
 		if (portInvalid !== null) errors.port = portInvalid;
+		if (!regions.some(isDeployed)) errors.port = PORT_NEEDS_DEPLOY;
 	}
 	if (draft.health?.form.enabled === true) Object.assign(errors, healthErrors(draft.health.form));
 	if (draft.health !== undefined && !servesPort(regions))
@@ -414,6 +432,7 @@ export function validateDraft(
 		errors.deployTimeout = "Whole seconds, at least 1";
 	if (draft.observability !== undefined && !percent(next.observability.traceSampling))
 		errors.traceSampling = "A whole number from 0 to 100";
+	if (draft.observability !== undefined && !regions.some(isDeployed)) errors.traceSampling = OBSERVABILITY_NEEDS_DEPLOY;
 	if (!Object.values(next.regions).some(Boolean)) errors.regions = "Keep at least one region";
 	else if (regionMapChanged(draft, base) && hasDeployments)
 		errors.regions =
@@ -483,6 +502,11 @@ function servesPort(regions: RegionView[]): boolean {
 	return currentSources(regions).some(({ deployment }) => getServiceSpec(deployment)?.port !== undefined);
 }
 
+/** The build that runs a public image. */
+export function imageBuild(image: string): BuildSource {
+	return create(BuildSourceSchema, { type: IMAGE_BUILD, image: image.trim() });
+}
+
 function applyDraft(
 	spec: DeploymentSpec,
 	draft: SettingsDraft,
@@ -493,9 +517,7 @@ function applyDraft(
 	if (next.spec.case !== "service") return next;
 	const svc = next.spec.value;
 	const want = resolved(draft, base);
-	if (draft.image !== undefined && want.image.trim() !== (svc.build?.image ?? "")) {
-		svc.build = create(BuildSourceSchema, { type: IMAGE_BUILD, image: want.image.trim() });
-	}
+	if (draft.image !== undefined && want.image.trim() !== (svc.build?.image ?? "")) svc.build = imageBuild(draft.image);
 	if (draft.port !== undefined) svc.port = Number(want.port.trim());
 	if (draft.observability !== undefined)
 		svc.observability = create(ObservabilityConfigSchema, {
@@ -615,6 +637,11 @@ function defaultTarget(defaults: DefaultServiceConfig): RegionTarget {
 	});
 }
 
+/** What a region without its own size takes before a deployment: an enabled stored region's target, or the service defaults. */
+function storedTarget(stored: Record<string, RegionTarget>, defaults: DefaultServiceConfig): RegionTarget {
+	return Object.values(stored).find((target) => target.enabled && target.cpu !== "") ?? defaultTarget(defaults);
+}
+
 // regionTargets is the full region map to store, or undefined when the draft leaves it alone.
 export function regionTargets(
 	stored: Record<string, RegionTarget>,
@@ -625,7 +652,6 @@ export function regionTargets(
 	if (!regionMapChanged(draft, base)) return undefined;
 	const want = resolved(draft, base);
 	const fallback = Object.values(want.scaling)[0];
-	const saved = Object.values(stored).find((target) => target.enabled);
 	const targets = { ...stored };
 	for (const [name, on] of Object.entries(want.regions)) {
 		const kept = stored[name];
@@ -633,11 +659,15 @@ export function regionTargets(
 			if (kept !== undefined) targets[name] = create(RegionTargetSchema, { ...kept, enabled: false });
 			continue;
 		}
-		// With nothing running there is no size or scaling to edit: a region keeps its own, copies an
-		// enabled one, or takes the service defaults.
+		// With nothing running there is no scaling to edit, and a region keeps the size the draft leaves alone.
 		if (fallback === undefined) {
-			const source = [kept, saved].find((target) => target?.cpu) ?? defaultTarget(defaults);
-			targets[name] = create(RegionTargetSchema, { ...source, enabled: true });
+			const source = kept?.cpu ? kept : storedTarget(stored, defaults);
+			targets[name] = create(RegionTargetSchema, {
+				...source,
+				enabled: true,
+				cpu: draft.cpu ?? source.cpu,
+				memory: draft.memory ?? source.memory,
+			});
 			continue;
 		}
 		const scaling =

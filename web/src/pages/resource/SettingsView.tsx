@@ -335,6 +335,7 @@ export function SettingsView({
 				regions={regionsQuery.data?.regions ?? []}
 				served={served}
 				worker={worker}
+				deployed={deployed}
 				onDomainsChanged={() => {
 					onSaved({
 						tone: "info",
@@ -361,7 +362,7 @@ export function SettingsView({
 				onChange={change}
 			/>
 		),
-		observability: <ObservabilitySection {...props} />,
+		observability: <ObservabilitySection {...props} deployed={deployed} />,
 		deployment: <DeploymentSection {...props} />,
 	};
 

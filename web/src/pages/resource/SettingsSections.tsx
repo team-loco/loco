@@ -24,6 +24,7 @@ import { isStartLine, type CommandValue } from "@/lib/start-command";
 import { cpuWith, memoryWith, type SizeOptions } from "@/lib/sizing";
 
 import {
+	OBSERVABILITY_NEEDS_DEPLOY,
 	RESTART_CHOICES,
 	editHealth,
 	switchHealth,
@@ -527,10 +528,19 @@ export function DeploymentSection({ draft, base, errors, locked, describedBy, on
 	);
 }
 
-export function ObservabilitySection({ draft, base, errors, locked, describedBy, onChange }: SectionProps) {
+export function ObservabilitySection({
+	draft,
+	base,
+	errors,
+	locked: readOnly,
+	describedBy,
+	onChange,
+	deployed,
+}: SectionProps & { deployed: boolean }) {
+	const locked = readOnly || !deployed;
 	const next = draft.observability ?? base.observability;
 	return (
-		<SectionBody hint="Changes apply on the next rollout.">
+		<SectionBody hint={deployed ? "Changes apply on the next rollout." : OBSERVABILITY_NEEDS_DEPLOY}>
 			<div className="flex items-start justify-between gap-4">
 				<div className="flex min-w-0 flex-col gap-1">
 					<label htmlFor="observability-injectOtel" className="text-[13.5px] font-medium">
