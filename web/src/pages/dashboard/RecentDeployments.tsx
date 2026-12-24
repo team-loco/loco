@@ -177,8 +177,11 @@ function rolloutColumns({
 		return {
 			...column,
 			cell: (context): ReactNode => {
-				const { rollout } = context.row.original;
-				return rollout === undefined ? flexRender(single, context) : summary(rollout);
+				const { rollout, member } = context.row.original;
+				if (rollout !== undefined) return summary(rollout);
+				const cell = flexRender(single, context);
+				const indented = member === true && column.id === "resource";
+				return indented ? <span className="flex min-w-0 pl-[30px]">{cell}</span> : cell;
 			},
 		};
 	});
@@ -303,12 +306,7 @@ export function RecentDeployments({ scope }: { scope: DashboardScope }) {
 						else toggle(rollout);
 					}}
 					rowAction="navigate"
-					rowClassName={(row) =>
-						cn(
-							row.original.rollout !== undefined && "[&_[data-slot=nav-arrow]]:hidden",
-							row.original.member === true && "bg-bg2",
-						)
-					}
+					rowClassName={(row) => cn(row.original.rollout !== undefined && "[&_[data-slot=nav-arrow]]:hidden")}
 					empty={<EmptyState title="No deployments with this status." />}
 				/>
 			)}
