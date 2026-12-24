@@ -250,16 +250,15 @@ describe("URL state", () => {
 		status: true,
 		version: true,
 		regions: true,
-		"reserved-cpu": true,
-		"reserved-memory": true,
-		replicas: true,
+		"reserved-cpu": false,
+		"reserved-memory": false,
+		replicas: false,
 		traffic: true,
-		last: true,
 		deploy: true,
-		cost: true,
+		cost: false,
 		address: false,
 		image: false,
-		created: true,
+		created: false,
 	};
 	const parsers = tableParsers(columns);
 	const load = createLoader(parsers, { urlKeys: FILTER_URL_KEYS });
@@ -281,12 +280,10 @@ describe("URL state", () => {
 			sort: { id: "created", desc: true },
 			page: ["t1", "t2"],
 			size: 50 as const,
-			cols: { ...shown, version: false, cost: false, image: true },
+			cols: { ...shown, version: false, replicas: true, image: true },
 		};
 		const written = serialize(state);
-		expect(new URLSearchParams(written).get("cols")).toBe(
-			"status,regions,reserved-cpu,reserved-memory,replicas,traffic,last,deploy,image,created",
-		);
+		expect(new URLSearchParams(written).get("cols")).toBe("status,regions,replicas,traffic,deploy,image");
 		expect(load(written)).toEqual(state);
 	});
 

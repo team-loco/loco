@@ -12,9 +12,7 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { Sparkline } from "@/components/design/Sparkline";
 import { ROLLOUT_STYLE, StatusBadge, resourceStatusStyle } from "@/components/design/StatusBadge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
-import { deploymentMessage } from "@/hooks/deployment-watch";
 import { deployMarkers } from "@/lib/deploy-markers";
-import { deploymentImage } from "@/lib/deployment-utils";
 import { DRAFT_NOTE } from "@/lib/drafts";
 import { HOUR_MS } from "@/lib/obs-time";
 import { reservationLabel } from "@/lib/reservation";
@@ -229,19 +227,6 @@ export function Regions({ row }: { row: ListRow }) {
 function useLastDeployment(row: ListRow): Deployment | undefined {
 	const { active } = useCells();
 	return row.deployments.find((d) => d.environmentId === active?.id);
-}
-
-export function LastDeployCell({ row }: { row: ListRow }) {
-	const last = useLastDeployment(row);
-	if (isDraftRow(row)) return <ImageCell row={row} />;
-	if (last === undefined) return <span className="text-fg4">—</span>;
-	const message = deploymentMessage(last);
-	return (
-		<div className="flex min-w-0 flex-col gap-0.5">
-			<ImageRef image={deploymentImage(last)} />
-			<CellText text={message !== "" ? message : "Running"} className="text-[12.5px] text-fg3" />
-		</div>
-	);
 }
 
 export function DeployedCell({ row }: { row: ListRow }) {

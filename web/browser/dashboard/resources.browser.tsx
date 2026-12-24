@@ -46,13 +46,15 @@ test("the dashboard bounds its deployment history queries", async () => {
 });
 
 test.each(["dashboard", "resources"] as const)(
-	"the %s table shows traffic, last deploy and deployment time",
+	"the %s table shows its main columns without scrolling",
 	async (view) => {
 		await setup(view, desktop);
 		const table = resourcesTable();
-		for (const name of ["Traffic, last hour", "Last deploy", "Deployed"])
+		for (const name of ["Status", "Version", "Region", "Traffic, last hour", "Deployed"])
 			await expect.element(table.getByRole("columnheader", { name, exact: true })).toBeVisible();
 		await expect.element(table.getByRole("row").filter({ hasText: longName })).toMatchTextContent(/1h ago/);
+		const scroller = table.element().parentElement!;
+		expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
 	},
 );
 
@@ -97,14 +99,14 @@ test.each(["dashboard", "resources"] as const)(
 		const api = dashboardApi().on(ResourceService, {
 			listWorkspaceResources: () => ({ resources: [twoRegions], totalCount: 1 }),
 		});
-		await setup(view, desktop, api);
+		await setup(view, desktop, api, "?env=production&cols=status,replicas");
 		const row = resourcesTable().getByRole("row").filter({ hasText: longName });
 		await expect.element(row).toBeVisible();
 		await expect.element(row).toMatchTextContent("3/4");
 	},
 );
 
-test("last deploy shows the newest deployment when regions run different ones", async () => {
+test("deployed shows the newest deployment when regions run different ones", async () => {
 	const deployment = (id: string, region: string, tag: string, ageMs: number) =>
 		create(DeploymentSchema, {
 			id,
@@ -163,7 +165,6 @@ test("last deploy shows the newest deployment when regions run different ones", 
 		});
 	await setup("dashboard", desktop, api);
 	const row = resourcesTable().getByRole("row").filter({ hasText: longName });
-	await expect.element(row.getByText("application:v2", { exact: true })).toBeVisible();
 	await expect.element(row).toMatchTextContent(/1h ago/);
 });
 
@@ -219,7 +220,7 @@ test("the status, version and replicas columns follow the selected environment",
 		.on(ResourceService, {
 			listWorkspaceResources: () => ({ resources: [staged], totalCount: 1 }),
 		});
-	await setup("dashboard", desktop, api, "?env=staging");
+	await setup("dashboard", desktop, api, "?env=staging&cols=status,version,replicas");
 	const table = resourcesTable();
 	for (const name of ["Status", "Version", "Replicas"])
 		await expect.element(table.getByRole("columnheader", { name, exact: true })).toBeVisible();

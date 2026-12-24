@@ -61,8 +61,8 @@ test("dashboard: name sorting sends descending order", async () => {
 		.toMatchObject({ orderBy: ResourceOrder.NAME, descending: true });
 });
 
-test("resources: the default Created column sends descending creation order", async () => {
-	const result = await renderShell(`${base}/resources?env=production`, shellApi());
+test("resources: the Created column sends descending creation order", async () => {
+	const result = await renderShell(`${base}/resources?env=production&cols=status,created`, shellApi());
 	const table = page.getByRole("table", { name: "Resources", exact: true });
 	const button = page.getByRole("button", { name: "Created", exact: true });
 	button.element().focus();
