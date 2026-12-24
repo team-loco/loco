@@ -46,8 +46,8 @@ const (
 	bucketClient = "e2e-bucket-client"
 	// bucketReadyTimeout covers the controller's setup of the bucket in the shared object store.
 	bucketReadyTimeout = 5 * time.Minute
-	// usageTimeout covers RustFS's 300-second recompute of bucket usage and its export.
-	usageTimeout = 8 * time.Minute
+	// usageTimeout covers two of RustFS's 300-second usage samples; the first can miss a new bucket.
+	usageTimeout = 12 * time.Minute
 	// tmpExpiryDays is the expiry rule for tmp/ of a bucket the tests declare in loco.yaml.
 	tmpExpiryDays = 7
 	// allowedOrigin is the website every test bucket lets use it from the browser; refusedOrigin is one
