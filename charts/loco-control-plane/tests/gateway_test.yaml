@@ -268,6 +268,7 @@ tests:
             ingress:
               - from: [{ipBlock: {cidr: 192.0.2.0/24}}, {ipBlock: {cidr: "2001:db8::/32"}}]
                 ports: [{protocol: TCP, port: 10443}]
+              - ports: [{protocol: TCP, port: 19001}]
         documentSelector: {path: kind, value: NetworkPolicy}
 
   - it: accepts connections without a PROXY header during the switch

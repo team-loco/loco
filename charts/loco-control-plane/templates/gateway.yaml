@@ -121,7 +121,8 @@ spec:
                 values:
                   {{- toYaml (.namespaces | default (list $.Release.Namespace)) | nindent 18 }}
     {{- end }}
-{{- if or .Values.gateway.tls.minVersion .Values.gateway.proxyProtocol.mode $policyHeaders }}
+{{- $clientSettings := or .Values.gateway.tls.minVersion .Values.gateway.proxyProtocol.mode }}
+{{- if or $clientSettings $policyHeaders }}
 ---
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: ClientTrafficPolicy
@@ -176,5 +177,9 @@ spec:
         # Envoy Gateway's proxy pods listen on a listener's port plus 10000.
         - protocol: TCP
           port: {{ ternary 10443 10080 (not (empty (include "loco-control-plane.servesTLS" .))) }}
+    # Envoy's metrics.
+    - ports:
+        - protocol: TCP
+          port: 19001
 {{- end }}
 {{- end }}

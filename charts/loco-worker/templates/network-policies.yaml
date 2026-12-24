@@ -4,7 +4,11 @@ metadata:
   name: default-deny-ingress
   namespace: {{ .Release.Namespace }}
 spec:
-  podSelector: {}
+  # Each chart admits traffic to the proxies of its own Gateway: a control plane in this namespace has another.
+  podSelector:
+    matchExpressions:
+      - key: gateway.envoyproxy.io/owning-gateway-name
+        operator: DoesNotExist
   policyTypes:
     - Ingress
 ---
@@ -16,8 +20,8 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/component: proxy
-      app.kubernetes.io/managed-by: envoy-gateway
+      gateway.envoyproxy.io/owning-gateway-name: {{ include "loco-worker.gateway" . }}
+      gateway.envoyproxy.io/owning-gateway-namespace: {{ .Release.Namespace }}
   policyTypes:
     - Ingress
   ingress:
@@ -26,6 +30,10 @@ spec:
         - protocol: TCP
           port: {{ . }}
         {{- end }}
+        {{- if .Values.envoyProxy.http3 }}
+        - protocol: UDP
+          port: {{ include "loco-worker.gatewayPodPort" (include "loco-worker.gatewayHTTPSPort" .) }}
+        {{- end }}
       {{- if .Values.envoyProxy.proxyProtocol.mode }}
       from:
         {{- range .Values.envoyProxy.proxyProtocol.trustedCIDRs }}
@@ -33,12 +41,6 @@ spec:
             cidr: {{ . | quote }}
         {{- end }}
       {{- end }}
-    {{- if .Values.envoyProxy.http3 }}
-    # QUIC connections carry no PROXY header.
-    - ports:
-        - protocol: UDP
-          port: {{ include "loco-worker.gatewayPodPort" (include "loco-worker.gatewayHTTPSPort" .) }}
-    {{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

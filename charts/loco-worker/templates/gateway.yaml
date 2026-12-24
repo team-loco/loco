@@ -172,6 +172,9 @@ spec:
                     port: {{ $collectorPort }}
                 resourceAttributes:
                   service.name: {{ .Values.envoyProxy.serviceName | quote }}
+{{- if and .Values.envoyProxy.http3 .Values.envoyProxy.proxyProtocol.mode }}
+{{- fail "envoyProxy.http3 and envoyProxy.proxyProtocol.mode cannot both be set: Envoy reads no PROXY header on HTTP/3's UDP listener and refuses it" }}
+{{- end }}
 {{- $clientSettings := or .Values.envoyProxy.http3 .Values.envoyProxy.tls.minVersion .Values.envoyProxy.proxyProtocol.mode }}
 {{- if or $clientSettings .Values.envoyProxy.envoyHeaders }}
 ---

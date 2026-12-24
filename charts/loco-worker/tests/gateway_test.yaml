@@ -355,9 +355,9 @@ tests:
       - containsDocument: {kind: ClientTrafficPolicy, apiVersion: gateway.envoyproxy.io/v1alpha1}
         not: true
         template: templates/gateway.yaml
-      - equal:
-          path: spec.ingress
-          value: [{ports: [{protocol: TCP, port: 10080}, {protocol: TCP, port: 10443}]}]
+      - notContains:
+          path: spec.ingress[0].ports
+          content: {protocol: UDP, port: 10443}
         template: templates/network-policies.yaml
         documentSelector: {path: metadata.name, value: allow-gateway-proxy-ingress}
 
@@ -378,15 +378,14 @@ tests:
         template: templates/gateway.yaml
         documentSelector: {path: kind, value: ClientTrafficPolicy}
       - contains:
-          path: spec.ingress
-          content: {ports: [{protocol: UDP, port: 10443}]}
+          path: spec.ingress[0].ports
+          content: {protocol: UDP, port: 10443}
         template: templates/network-policies.yaml
         documentSelector: {path: metadata.name, value: allow-gateway-proxy-ingress}
 
   - it: admits only the trusted load balancer when it reads the PROXY protocol
     set:
       envoyProxy.proxyProtocol: {mode: required, trustedCIDRs: [192.0.2.0/24]}
-      envoyProxy.http3: true
     asserts:
       - equal:
           path: spec.proxyProtocol.optional
@@ -398,7 +397,6 @@ tests:
           value:
             - from: [{ipBlock: {cidr: 192.0.2.0/24}}]
               ports: [{protocol: TCP, port: 10080}, {protocol: TCP, port: 10443}]
-            - ports: [{protocol: UDP, port: 10443}]
         template: templates/network-policies.yaml
         documentSelector: {path: metadata.name, value: allow-gateway-proxy-ingress}
 
@@ -411,6 +409,15 @@ tests:
       - equal:
           path: spec.proxyProtocol.optional
           value: true
+
+  - it: refuses the PROXY protocol together with HTTP/3
+    set:
+      envoyProxy.proxyProtocol: {mode: optional, trustedCIDRs: [192.0.2.0/24]}
+      envoyProxy.http3: true
+    template: templates/gateway.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: envoyProxy.http3 and envoyProxy.proxyProtocol.mode cannot both be set
 
   - it: refuses the PROXY protocol from any address
     set:

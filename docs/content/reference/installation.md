@@ -245,15 +245,23 @@ gateway:
       example.com/load-balancer-proxy-protocol: v2
 ```
 
-The annotation is your provider's own:
+The annotations are your provider's own. The first makes the load balancer send the header; the second makes its Service report a hostname, which in-cluster connections need:
 
-| Load balancer | Annotation on the Service |
-|---|---|
-| Akamai (Linode) NodeBalancer | `service.beta.kubernetes.io/linode-loadbalancer-default-proxy-protocol: v2` |
-| AWS Network Load Balancer, through the AWS Load Balancer Controller | `service.beta.kubernetes.io/aws-load-balancer-proxy-protocol: "*"` |
-| DigitalOcean Load Balancer | `service.beta.kubernetes.io/do-loadbalancer-enable-proxy-protocol: "true"` |
+| Load balancer | PROXY header | Hostname |
+|---|---|---|
+| Akamai (Linode) NodeBalancer | `service.beta.kubernetes.io/linode-loadbalancer-default-proxy-protocol: v2` | `service.beta.kubernetes.io/linode-loadbalancer-hostname-only-ingress: "true"` |
+| AWS Network Load Balancer with `ip` targets, through the AWS Load Balancer Controller | `service.beta.kubernetes.io/aws-load-balancer-proxy-protocol: "*"` | reported without an annotation |
+| DigitalOcean Load Balancer | `service.beta.kubernetes.io/do-loadbalancer-enable-proxy-protocol: "true"` | `service.beta.kubernetes.io/do-loadbalancer-hostname`, set to a DNS name of your own that points at the load balancer |
 
-A PROXY header is believed as it stands, so only the load balancer may reach the gateway. A NetworkPolicy admits the `trustedCIDRs` alone to the gateway's TCP ports, which also closes its node ports to everyone else. That needs a CNI that enforces NetworkPolicy, and `externalTrafficPolicy: Local` on the Service, which is Envoy Gateway's default: with `Cluster`, a connection can reach the gateway from a node's address. Pods in the cluster must reach the gateway's hostnames through the load balancer too. If its Service reports an IP address, Kubernetes may send their connections straight to the gateway, where the policy drops them; have the provider report a hostname instead.
+An AWS Network Load Balancer with `instance` targets keeps the client's address by default and needs none of this.
+
+**Hostname.** When the Service reports an IP address, Kubernetes sends connections from inside the cluster to that address straight to the gateway, without a PROXY header, and the policy below drops them. That cuts off a worker's agent on the control plane's cluster, apps that call each other's public hostnames, and image pulls from the bundled registry. Make the Service report a hostname before you set `proxyProtocol`.
+
+**Trusted addresses.** Envoy believes any PROXY header, so only the load balancer may reach the gateway. A NetworkPolicy admits only the `trustedCIDRs` to the gateway's listeners, through its node ports too. The ranges must not contain pod addresses, or an app could name any client: with the AWS VPC CNI, pods share the VPC's subnets, so list the load balancer's own subnets and run no pods in them. The policy needs a CNI that enforces NetworkPolicy, and `externalTrafficPolicy: Local` on the Service, which is Envoy Gateway's default: with `Cluster`, a connection can reach the gateway from a node's address.
+
+**HTTP/3.** The worker chart refuses `envoyProxy.http3` together with `envoyProxy.proxyProtocol`, since Envoy cannot read the header over UDP.
+
+When the control plane and a worker share a cluster, upgrade both charts to a release with `proxyProtocol` before you set it on either.
 
 A gateway that requires the header refuses a load balancer that sends none, and a gateway that does not read it refuses one that does. Turn it on in this order, checking after each step that the dashboard loads:
 
