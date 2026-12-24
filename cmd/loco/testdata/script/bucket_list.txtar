@@ -1,0 +1,60 @@
+# loco bucket list shows one folder of a bucket, every page of it up to --limit.
+fakeapi bucket uploads us-ca-1
+
+exec loco bucket list uploads
+stdout '^No objects in uploads\.$'
+
+fakeapi object uploads production readme.txt hello
+fakeapi object uploads production 'photos/été 1.png' 12345678
+fakeapi object uploads production photos/2026/cat.png meow
+fakeapi object uploads production 'photos/\x1b[2Jevil\n.txt' x
+
+exec loco bucket list uploads
+stdout '^NAME +SIZE +MODIFIED$'
+stdout '^photos/ +- +-$'
+stdout '^readme\.txt +5 B +2026-12-01T09:30:00Z$'
+! stdout cat.png
+
+# a folder works with and without its last slash, and a name with control characters prints quoted.
+exec loco bucket list uploads photos
+cp stdout with-folder
+stdout '^photos/2026/ +- +-$'
+stdout '^photos/été 1\.png +8 B '
+stdout '^"photos/\\x1b\[2Jevil\\n\.txt" +1 B '
+exec loco bucket list uploads photos/
+cmp stdout with-folder
+exec loco bucket list uploads nothing
+stdout '^No objects in folder nothing/ of uploads\.$'
+
+exec loco bucket list uploads photos -o json
+stdout '"folders":\["photos/2026/"\]'
+stdout '"key":"photos/été 1\.png",\s?"sizeBytes":"8"'
+
+# the API serves 50 entries a page.
+fakeapi objects uploads production many/ 120
+exec loco bucket list uploads many
+stdout -count=100 '^many/\d+\.txt '
+stderr '^Showing the first 100; pass a higher --limit to see more\.$'
+exec loco bucket list uploads many --limit 120
+stdout -count=120 '^many/\d+\.txt '
+! stderr .
+! exec loco bucket list uploads --limit 0
+stderr '(?i)--limit must be at least 1'
+
+! exec loco bucket list
+stderr '(?i)name the bucket whose objects to list; loco resource list --type bucket lists the buckets'
+fakeapi resource web
+! exec loco bucket list web
+stderr '(?i)web is not a bucket'
+! exec loco bucket list missing
+stderr '(?i)bucket "missing" not found'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

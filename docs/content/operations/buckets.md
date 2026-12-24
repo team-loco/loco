@@ -19,6 +19,36 @@ buckets:
 loco infra apply --env production
 ```
 
+Or create one without a file. The region cannot be changed later; `loco region list` shows the regions:
+
+```sh
+loco bucket create uploads --region us-ca-1 --env production
+```
+
+`loco bucket create` refuses a name the workspace already uses in any environment. To add a bucket to another environment, declare it in `loco.yaml` and apply the file there; `--confirm-import` lets the file take over a bucket made without one. The bucket gets its own objects and keys in each environment:
+
+```sh
+loco infra apply --env staging --confirm-import
+```
+
+## Work with objects
+
+`loco bucket` lists, downloads, links and deletes the objects of a bucket in one environment:
+
+```sh
+loco bucket list uploads photos/2026
+loco bucket download uploads photos/2026/cat.png
+loco bucket link uploads photos/2026/cat.png
+loco bucket delete uploads photos/2026/cat.png
+```
+
+- `list` shows the subfolders and objects of one folder, each object with its size and the time it was written. A folder with more than 50 entries comes in groups of 50, each listing its subfolders before its objects. It stops after 100 entries unless `--limit` asks for more.
+- `download` saves the object in the current directory under the last part of its name, or at the path given after it. `-` writes it to standard output. The file appears once the whole object has arrived; a download that fails or is canceled leaves no partial file and keeps the file that was there. A file it replaces keeps its permissions, and a symbolic link keeps pointing to the file, which is replaced.
+- `link` prints a URL that downloads the object without keys until the time it names. Anyone with the link can use it.
+- `delete` asks first; `--yes` skips the question. A deleted object cannot be recovered.
+
+Listing, downloading and linking need read access to the bucket, and deleting needs write access. Downloads come straight from the region's object store, and the CLI never receives the bucket's keys for them. The dashboard's bucket page browses, links and deletes objects too.
+
 ## Connect to a bucket
 
 A bucket provides five outputs. A service or job reads them as `${{ uploads.KEY }}` references in its `env`, and an S3 client connects with them:
@@ -113,8 +143,8 @@ Between two checks, writes run at full speed and nothing counts them against the
 ## Rotate keys
 
 ```sh
-loco resource rotate-keys uploads --env production
-loco resource rotate-keys uploads --env production --revoke-old
+loco bucket rotate-keys uploads --env production
+loco bucket rotate-keys uploads --env production --revoke-old
 ```
 
 Rotating makes a new pair of keys for the bucket in one environment. The old pair keeps working for 24 hours and then stops. Services and jobs that refer to the keys get the new pair on their next deploy; deploy them within the day. Scaling one, changing a service's regions or changing a job's settings also moves it to the new pair, in the regions that change redeploys. Moving to the new pair needs write access to the bucket, as a deploy does.

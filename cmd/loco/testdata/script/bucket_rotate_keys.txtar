@@ -1,0 +1,32 @@
+# loco bucket rotate-keys replaces a bucket's keys.
+fakeapi bucket uploads us-ca-1
+
+# rotating keys asks first and says how long the old keys work.
+! exec loco bucket rotate-keys uploads
+stderr '(?i)pass --yes to confirm without a prompt'
+! fakeapi bucket-rotated
+exec loco bucket rotate-keys uploads --yes
+stdout '^Rotated the keys of uploads in production\. The old keys stop working in 24 hours; deploy the services and jobs that use them before then\.$'
+fakeapi bucket-rotated
+! fakeapi bucket-revoked
+
+# a rotation while the replaced keys still work is refused unless --revoke-old stops them now.
+! exec loco bucket rotate-keys uploads --yes
+stderr '(?i)the keys the last rotation of uploads replaced still work until 2099-01-02T03:04:05Z'
+stderr 'revoke-old to stop them and the current keys now'
+! fakeapi bucket-revoked
+! exec loco bucket rotate-keys uploads --revoke-old
+stderr '(?i)pass --yes to confirm without a prompt'
+exec loco bucket rotate-keys uploads --revoke-old --yes
+stdout '^Rotated the keys of uploads in production\. The old keys stopped working; services and jobs using this bucket fail until they redeploy with the new keys\.$'
+fakeapi bucket-revoked
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

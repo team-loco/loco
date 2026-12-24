@@ -1,0 +1,101 @@
+# loco bucket download saves one object, whole or not at all, and only at the chosen path.
+fakeapi bucket uploads us-ca-1
+fakeapi object uploads production 'photos/my été.png' meow-meow
+mkdir pictures
+
+exec loco bucket download uploads 'photos/my été.png'
+stdout '^Downloaded photos/my été\.png to my été\.png \(9 B\)\.$'
+grep '^meow-meow$' 'my été.png'
+exec loco bucket download uploads 'photos/my été.png' pictures
+grep '^meow-meow$' 'pictures/my été.png'
+exec loco bucket download uploads 'photos/my été.png' pictures/cat.png
+grep '^meow-meow$' pictures/cat.png
+exec loco bucket download uploads 'photos/my été.png' -
+stdout '^meow-meow$'
+! stdout Downloaded
+! exists -
+
+# an object stored compressed arrives as it is stored.
+fakeapi gzip-object uploads production page.html.gz meow
+exec loco bucket download uploads page.html.gz
+[!windows] exec gunzip -c page.html.gz
+[!windows] stdout '^meow$'
+
+# an empty object is whole.
+fakeapi object uploads production empty.txt ''
+exec loco bucket download uploads empty.txt
+stdout '\(0 B\)'
+exists empty.txt
+
+# a name that is no file name needs a path, and never leaves the chosen directory.
+fakeapi object uploads production a/.. evil
+! exec loco bucket download uploads a/.. pictures
+stderr '(?i)the object name a/\.\. does not end in a file name; pass the file to save it as'
+fakeapi object uploads production folder/ evil
+! exec loco bucket download uploads folder/
+stderr '(?i)does not end in a file name'
+exec loco bucket download uploads a/.. evil.txt
+grep '^evil$' evil.txt
+fakeapi object uploads production ../../escape.txt out
+exec loco bucket download uploads ../../escape.txt pictures
+exists pictures/escape.txt
+
+# a path that cannot become the object's file is refused before the download.
+fakeapi object uploads production docs/pictures meow
+! exec loco bucket download uploads docs/pictures
+stderr '(?i)pictures is a directory'
+[!windows] ! exec loco bucket download uploads empty.txt /dev/null
+[!windows] stderr '(?i)/dev/null is not a regular file'
+[symlink] symlink dangling -> nowhere
+[symlink] ! exec loco bucket download uploads empty.txt dangling
+[symlink] stderr '(?i)dangling is a symbolic link to a file that does not exist'
+
+# a replaced file keeps its permissions, and a symbolic link to it stays a link.
+[!windows] chmod 640 evil.txt
+[symlink] symlink link.txt -> evil.txt
+[symlink] exec loco bucket download uploads docs/pictures link.txt
+[symlink] grep '^meow$' evil.txt
+[!windows] [symlink] exec ls -l evil.txt link.txt
+[!windows] [symlink] stdout '^-rw-r-----.*evil\.txt$'
+[!windows] [symlink] stdout '^l.*link\.txt'
+
+# a transfer that ends early fails and leaves the file that was there.
+fakeapi store-mode short
+! exec loco bucket download uploads 'photos/my été.png' pictures/escape.txt
+stderr '(?i)the transfer stopped after 4 B'
+! stderr 5ec2e7
+grep '^out$' pictures/escape.txt
+! exec loco bucket download uploads 'photos/my été.png' -
+stderr '(?i)the transfer stopped after 4 B'
+
+# Ctrl-C does too, and no partial file stays behind.
+[!windows] fakeapi store-mode hang
+[!windows] ! exec loco bucket download uploads 'photos/my été.png' pictures/escape.txt &dl&
+[!windows] fakeapi wait StoreDownload 12
+[!windows] kill -INT dl
+[!windows] wait dl
+[!windows] stderr '(?i)download canceled'
+grep '^out$' pictures/escape.txt
+exec ls -A pictures
+cmp stdout pictures-list
+fakeapi store-mode ok
+
+! exec loco bucket download uploads photos/dog.png
+stderr '(?i)download photos/dog\.png from uploads: object not found'
+! exists dog.png
+! exec loco bucket download uploads empty.txt missing/
+stderr 'no such file or directory'
+
+-- pictures-list --
+cat.png
+escape.txt
+my été.png
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

@@ -46,7 +46,7 @@ const (
 	bucketReadyTimeout = 5 * time.Minute
 	// usageTimeout covers RustFS's 300-second recompute of bucket usage and its export.
 	usageTimeout = 8 * time.Minute
-	// tmpExpiryDays is the expiry rule every test bucket holds for tmp/.
+	// tmpExpiryDays is the expiry rule for tmp/ of a bucket the tests declare in loco.yaml.
 	tmpExpiryDays = 7
 	// abortUploadDays is the age at which every bucket aborts an unfinished multipart upload.
 	abortUploadDays = 1
@@ -242,7 +242,7 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 	})
 
 	t.Run("rotated keys work at once and old keys until their grace ends", func(t *testing.T) {
-		w.MustLoco(t, dir, "resource", "rotate-keys", bucket, "--yes")
+		w.MustLoco(t, dir, "bucket", "rotate-keys", bucket, "--yes")
 		rotated := bucketOutputs(t, w, dir)
 		if rotated["S3_ACCESS_KEY_ID"] == outputs["S3_ACCESS_KEY_ID"] {
 			t.Fatal("rotating kept the access key")
@@ -400,12 +400,10 @@ func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 	w := p.NewTenant(t)
 	dir := t.TempDir()
 	started := time.Now()
-	file := locofile.File{Partial: bucket, Buckets: map[string]locofile.Bucket{bucket: bucketSpec(tmpExpiryDays)}}
-	platform.WriteLocoFile(t, dir, file)
-	w.MustLoco(t, dir, "deploy", "--yes")
+	w.MustLoco(t, dir, "bucket", "create", bucket, "--region", p.Region)
 	bucketID := w.ResourceID(t, bucket)
 	waitBucketReady(t, w, bucketID)
-	t.Logf("bucket ready %s after the deploy started", time.Since(started).Round(time.Second))
+	t.Logf("bucket ready %s after its create started", time.Since(started).Round(time.Second))
 	outputs := bucketOutputs(t, w, dir)
 	keys := s3Client(t, outputs, outputs["S3_ACCESS_KEY_ID"], outputs["S3_SECRET_ACCESS_KEY"])
 	marker := platform.RandomHex(8)
@@ -421,6 +419,22 @@ func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 			if !slices.Equal(folders, want[0]) || !slices.Equal(objects, want[1]) {
 				t.Errorf("prefix %q: folders %v, objects %v, want %v", prefix, folders, objects, want)
 			}
+		}
+	})
+
+	t.Run("loco bucket lists, downloads and deletes an object", func(t *testing.T) {
+		key := "cli/a+b é%20.txt"
+		put(t, keys, outputs["S3_BUCKET"], key, marker)
+		if listed := w.MustLoco(t, dir, "bucket", "list", bucket, "cli"); !strings.Contains(listed.Stdout, key) {
+			t.Errorf("loco bucket list printed no %s:\n%s", key, listed.Output())
+		}
+		downloaded := w.Loco(t.Context(), dir, p.AppsEnv(), "bucket", "download", bucket, key, "-")
+		if downloaded.Err != nil || downloaded.Stdout != marker {
+			t.Errorf("loco bucket download: %v, want %s:\n%s", downloaded.Err, marker, downloaded.Output())
+		}
+		w.MustLoco(t, dir, "bucket", "delete", bucket, key, "--yes")
+		if _, objects := listObjects(t, bucketID, w.EnvironmentID, "cli/"); len(objects) != 0 {
+			t.Errorf("objects after loco bucket delete: %v", objects)
 		}
 	})
 

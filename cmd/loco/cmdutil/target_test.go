@@ -18,6 +18,7 @@ const (
 	testTargetWorkspaceID = "00000000-0000-7000-8000-000000000010"
 	testTargetServiceID   = "00000000-0000-7000-8000-000000000011"
 	testTargetService     = "web"
+	testDeniedService     = "denied"
 )
 
 type namedResources struct {
@@ -29,6 +30,9 @@ func (namedResources) GetResource(
 	req *resourcev1.GetResourceRequest,
 ) (*resourcev1.GetResourceResponse, error) {
 	key := req.GetSlugKey()
+	if key.GetSlug() == testDeniedService {
+		return nil, connect.NewError(connect.CodePermissionDenied, "read required")
+	}
 	if key.GetWorkspaceId() != testTargetWorkspaceID || key.GetSlug() != testTargetService {
 		return nil, connect.NewError(connect.CodeNotFound, "resource not found")
 	}
@@ -70,5 +74,13 @@ func TestTargetServiceReportsAMissingService(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), `"api"`) {
 		t.Fatalf("Service(%q) error = %q, want it to name the service", "api", err)
+	}
+}
+
+func TestTargetServiceKeepsTheReasonOfARefusedLookup(t *testing.T) {
+	target := newServiceTarget(t)
+	_, err := target.Service(t.Context(), testDeniedService)
+	if connect.CodeOf(err) != connect.CodePermissionDenied || strings.Contains(err.Error(), "not found") {
+		t.Errorf("Service(%q) error = %v, want a refusal that is not a missing service", testDeniedService, err)
 	}
 }

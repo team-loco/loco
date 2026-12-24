@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"connectrpc.com/connect/v2"
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/internal/auth"
 	"github.com/team-loco/loco/cmd/internal/session"
@@ -108,13 +109,21 @@ func ResolveTelemetryScope(ctx context.Context, cmd *cobra.Command, names []stri
 
 // Service returns the workspace's service called name.
 func (t Target) Service(ctx context.Context, name string) (*resourcev1.Resource, error) {
+	return t.resource(ctx, "service", name)
+}
+
+// resource returns the workspace's resource called name; its errors call it a kind.
+func (t Target) resource(ctx context.Context, kind, name string) (*resourcev1.Resource, error) {
 	nameKey := &resourcev1.GetResourceSlugKey{WorkspaceId: t.WorkspaceID, Slug: name}
 	req := &resourcev1.GetResourceRequest{
 		Key: &resourcev1.GetResourceRequest_SlugKey{SlugKey: nameKey},
 	}
 	resp, err := t.Clients.Resource.GetResource(ctx, req)
+	if connect.CodeOf(err) == connect.CodeNotFound {
+		return nil, fmt.Errorf("%s %q not found: %w", kind, name, err)
+	}
 	if err != nil {
-		return nil, fmt.Errorf("service %q not found: %w", name, err)
+		return nil, fmt.Errorf("get %s %q: %w", kind, name, err)
 	}
 	return resp.GetResource(), nil
 }

@@ -1,6 +1,9 @@
-# loco resource shows a bucket, prints its outputs, rotates its keys and destroys it, and the
+# loco resource lists and shows a bucket, prints its outputs and destroys it, and the
 # commands for replicas, deployments and runs refuse one.
 fakeapi bucket uploads us-ca-1
+
+exec loco resource list --type bucket
+stdout '^uploads +bucket +healthy '
 
 exec loco resource status uploads
 stdout 'Bucket Status'
@@ -33,26 +36,6 @@ fakeapi bucket-revealed
 exec loco resource logs uploads
 stdout 'GET /healthz 200'
 fakeapi called QueryLogs 'Bearer test-token'
-
-# rotating keys asks first and says how long the old keys work.
-! exec loco resource rotate-keys uploads
-stderr '(?i)pass --yes to confirm without a prompt'
-! fakeapi bucket-rotated
-exec loco resource rotate-keys uploads --yes
-stdout '^Rotated the keys of uploads in production\. The old keys stop working in 24 hours; deploy the services and jobs that use them before then\.$'
-fakeapi bucket-rotated
-! fakeapi bucket-revoked
-
-# a rotation while the replaced keys still work is refused unless --revoke-old stops them now.
-! exec loco resource rotate-keys uploads --yes
-stderr '(?i)the keys the last rotation of uploads replaced still work until 2099-01-02T03:04:05Z'
-stderr 'revoke-old to stop them and the current keys now'
-! fakeapi bucket-revoked
-! exec loco resource rotate-keys uploads --revoke-old
-stderr '(?i)pass --yes to confirm without a prompt'
-exec loco resource rotate-keys uploads --revoke-old --yes
-stdout '^Rotated the keys of uploads in production\. The old keys stopped working; services and jobs using this bucket fail until they redeploy with the new keys\.$'
-fakeapi bucket-revoked
 
 ! exec loco resource scale uploads --replicas 2
 stderr '(?i)uploads is a bucket; Loco runs it and it has no replicas, deployments or runs of its own to act on'

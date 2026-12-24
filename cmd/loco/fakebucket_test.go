@@ -2,13 +2,16 @@ package main
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/rogpeppe/go-internal/testscript"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	domainv1 "github.com/team-loco/loco/gen/go/loco/domain/v1"
+	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	"github.com/team-loco/loco/internal/rpcerr"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -26,6 +29,39 @@ var fakePreviousKeysExpiry = time.Date(2099, 1, 2, 3, 4, 5, 0, time.UTC)
 type fakeBucket struct {
 	rotated  []*resourcev1.RotateBucketKeysRequest
 	revealed []*resourcev1.RevealBucketKeysRequest
+	// objects are the contents of each bucket in each environment by key.
+	objects map[fakeBucketPlace]map[string][]byte
+	// storeMode is how the store answers a download; empty is storeModeOK.
+	storeMode string
+}
+
+// fakeBucketPlace is one bucket in one environment.
+type fakeBucketPlace struct {
+	bucketID, environmentID string
+}
+
+// bucketObjects returns the objects of a bucket in an environment, or an error when either is unknown.
+func (p *fakePlatform) bucketObjects(bucketID, environmentID string) (map[string][]byte, error) {
+	isBucket := slices.ContainsFunc(p.resources, func(res *resourcev1.Resource) bool {
+		return res.GetId() == bucketID && res.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_BUCKET
+	})
+	if !isBucket {
+		return nil, rpcerr.New(connect.CodeNotFound, errFakeResourceNotFound)
+	}
+	isEnvironment := slices.ContainsFunc(p.environments, func(env *environmentv1.Environment) bool {
+		return env.GetId() == environmentID
+	})
+	if !isEnvironment {
+		return nil, rpcerr.New(connect.CodeNotFound, errFakeEnvironmentNotFound)
+	}
+	place := fakeBucketPlace{bucketID: bucketID, environmentID: environmentID}
+	if p.bucket.objects == nil {
+		p.bucket.objects = map[fakeBucketPlace]map[string][]byte{}
+	}
+	if p.bucket.objects[place] == nil {
+		p.bucket.objects[place] = map[string][]byte{}
+	}
+	return p.bucket.objects[place], nil
 }
 
 // inGrace reports whether the pair the last rotation replaced still works: it was kept for the
@@ -42,12 +78,9 @@ func cmdFakeBucket(ts *testscript.TestScript, api *fakeAPI, neg bool, args []str
 	switch args[0] {
 	case "bucket":
 		requireArgs(ts, neg, args, 3, "fakeapi bucket <name> <region>")
-		addFakeBucket(api.platform, args[1], args[2])
+		addFakeBucket(api.platform, args[1], args[2], api.platform.environments[0])
 	case "bucket-rotated":
-		requireArgs(ts, false, args, 1, "fakeapi [!] bucket-rotated")
-		if neg == (len(bucket.rotated) > 0) {
-			ts.Fatalf("fakeapi: RotateBucketKeys requests = %v", bucket.rotated)
-		}
+		checkRotated(ts, api.platform, neg, args)
 	case "bucket-revoked":
 		requireArgs(ts, false, args, 1, "fakeapi [!] bucket-revoked")
 		last := len(bucket.rotated) > 0 && bucket.rotated[len(bucket.rotated)-1].GetRevokePrevious()
@@ -65,16 +98,43 @@ func cmdFakeBucket(ts *testscript.TestScript, api *fakeAPI, neg bool, args []str
 	return true
 }
 
+// checkRotated checks that keys were rotated, last those of the bucket and environment args name.
+func checkRotated(ts *testscript.TestScript, platform *fakePlatform, neg bool, args []string) {
+	if len(args) != 1 && len(args) != 3 {
+		ts.Fatalf("usage: fakeapi [!] bucket-rotated [<bucket> <environment>]")
+	}
+	rotated := platform.bucket.rotated
+	held := len(rotated) > 0
+	if held && len(args) == 3 {
+		last := rotated[len(rotated)-1]
+		place := fakeBucketPlace{bucketID: last.GetResourceId(), environmentID: last.GetEnvironmentId()}
+		held = place == bucketPlace(ts, platform, args[1], args[2])
+	}
+	if neg == held {
+		ts.Fatalf("fakeapi: RotateBucketKeys requests = %v", rotated)
+	}
+}
+
+// bucketPlace is the bucket and environment a script names.
+func bucketPlace(ts *testscript.TestScript, platform *fakePlatform, bucket, environment string) fakeBucketPlace {
+	bucketID, isBucket := platform.resourceID(bucket)
+	environmentID, isEnvironment := platform.environmentID(environment)
+	if !isBucket || !isEnvironment {
+		ts.Fatalf("fakeapi: unknown bucket %q or environment %q", bucket, environment)
+	}
+	return fakeBucketPlace{bucketID: bucketID, environmentID: environmentID}
+}
+
 // addFakeBucket adds a healthy bucket in region with two expiry rules, addressed
 // the way the API addresses one.
-func addFakeBucket(platform *fakePlatform, name, region string) {
+func addFakeBucket(platform *fakePlatform, name, region string, env *environmentv1.Environment) {
 	platform.addResource(name)
 	res := platform.resourceBySlug(name)
 	res.Type = resourcev1.ResourceType_RESOURCE_TYPE_BUCKET
 	host := fakeBucketName + ".s3." + region + "." + fakeAppsDomain
-	res.Domains = []*domainv1.ResourceDomain{{EnvironmentId: fakeEnvironmentID, Domain: host}}
+	res.Domains = []*domainv1.ResourceDomain{{EnvironmentId: env.GetId(), Domain: host}}
 	res.Environments = []*resourcev1.ResourceEnvironment{{
-		EnvironmentId: fakeEnvironmentID,
+		EnvironmentId: env.GetId(),
 		Spec: &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Bucket{Bucket: &deploymentv1.BucketSpec{
 			Region:      region,
 			ExpiryRules: []*deploymentv1.BucketExpiryRule{{Prefix: "tmp/", Days: 7}, {Days: 365}},
@@ -82,8 +142,8 @@ func addFakeBucket(platform *fakePlatform, name, region string) {
 	}}
 	res.EnvironmentStatuses = []*resourcev1.EnvironmentStatus{
 		{
-			EnvironmentId:   fakeEnvironmentID,
-			EnvironmentSlug: fakeEnvironmentName,
+			EnvironmentId:   env.GetId(),
+			EnvironmentSlug: env.GetSlug(),
 			Status:          resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY,
 			Regions: []*resourcev1.RegionStatus{
 				{Region: region, Status: resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY},
@@ -98,6 +158,9 @@ func (s *fakeResourceService) RotateBucketKeys(
 ) (*resourcev1.RotateBucketKeysResponse, error) {
 	s.api.mu.Lock()
 	defer s.api.mu.Unlock()
+	if _, err := s.api.platform.bucketObjects(req.GetResourceId(), req.GetEnvironmentId()); err != nil {
+		return nil, err
+	}
 	if s.api.platform.bucket.inGrace() && !req.GetRevokePrevious() {
 		return nil, connect.NewError(
 			connect.CodeFailedPrecondition, "the keys the last rotation replaced still work",
