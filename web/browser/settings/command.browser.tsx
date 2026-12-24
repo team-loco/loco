@@ -5,7 +5,13 @@ import { page, userEvent } from "vitest/browser";
 import { BuildService, BuildStatus } from "@gen/loco/build/v1/build_pb";
 import { DeploymentService, JobDeploymentSpecSchema } from "@gen/loco/deployment/v1/deployment_pb";
 import { GitHubService } from "@gen/loco/github/v1/github_pb";
-import { ResourceType, ResourceSpecSchema } from "@gen/loco/resource/v1/resource_pb";
+import {
+	RegionTargetSchema,
+	ResourceService,
+	ResourceType,
+	ResourceSpecSchema,
+	RunSettingsSchema,
+} from "@gen/loco/resource/v1/resource_pb";
 import {
 	DIGEST,
 	WEST,
@@ -137,6 +143,38 @@ test("an edited line survives a build that fails to load again", async () => {
 	await expect.poll(() => queryClient.isFetching()).toBe(0);
 	await expect.element(field("Start command")).toHaveValue("npm run worker");
 	await expect.element(page.getByText("Couldn’t load the start command")).not.toBeInTheDocument();
+});
+
+test("with nothing deployed, a start command saves for the next deployment and keeps the variables", async () => {
+	const fixture = settingsFixture({ deployed: false });
+	const environment = fixture.state.resource.environments[0];
+	const service = environment?.spec?.spec;
+	if (environment === undefined || service?.case !== "service") throw new Error("Missing environment fixture");
+	service.value.regions = { [WEST]: create(RegionTargetSchema, { enabled: true, cpu: "100m", memory: "128Mi" }) };
+	const storeRun = (args: string[]) => {
+		const build = { type: "dockerfile", buildId: "build-1" };
+		environment.run = create(RunSettingsSchema, { build, env: { LOG_LEVEL: "info" }, args });
+	};
+	storeRun([]);
+	environment.runRevision = 3n;
+	fixture.api.on(BuildService, { getBuild: () => ({ build: builtBy({ startCommand: "npm start" }) }) });
+	fixture.api.on(ResourceService, {
+		updateResource: ({ run }) => {
+			storeRun(run?.args ?? []);
+			return {};
+		},
+	});
+	await renderSettings(fixture);
+	await expect.element(field("Start command")).toHaveValue("npm start");
+	await field("Start command").fill("npm run worker");
+	await page.getByRole("button", { name: /^Save/ }).click();
+	await expect.element(discard()).not.toBeInTheDocument();
+	expect(fixture.api.requests(ResourceService, "updateResource")).toHaveLength(1);
+	expect(fixture.api.requests(ResourceService, "updateResource")[0]).toMatchObject({
+		runRevision: 3n,
+		run: { env: { LOG_LEVEL: "info" }, command: [], args: ["npm run worker"] },
+	});
+	await expect.element(field("Start command")).toHaveValue("npm run worker");
 });
 
 test("overrides of a Railpack service that are not one line stay in the two fields", async () => {

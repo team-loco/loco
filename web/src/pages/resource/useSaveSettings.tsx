@@ -21,7 +21,7 @@ import { GROUPS, ROWS, sectionId, type RowId } from "./settings-groups";
 import { currentSources } from "./redeploy";
 import { refreshVariables } from "./variables";
 
-import type { Notice, RegionView } from "./model";
+import { isDeployed, type Notice, type RegionView } from "./model";
 import {
 	FAILURE_POLICY_KEYS,
 	REGION_MAP_KEYS,
@@ -46,11 +46,14 @@ const SECTION_IDS = Object.fromEntries([
 	...Object.keys(GROUPS.general.plain ?? {}).map((field) => [field, sectionId("general")]),
 ]) as Partial<Record<keyof SettingsDraft, string>>;
 
-const SPEC_KEYS = ["image", "port", "health", "observability", "command", "args"] as const;
+const SPEC_KEYS = ["image", "port", "health", "observability"] as const;
 
 const DOMAIN_KEYS = ["isPublic", "subdomain", "appDomain"] as const;
 
-const VARIABLE_KEYS = ["added", "env", "removedEnv"] as const;
+const COMMAND_KEYS = ["command", "args"] as const;
+
+/** The draft fields the stored run settings carry. */
+const RUN_KEYS = ["added", "env", "removedEnv", ...COMMAND_KEYS] as const;
 
 function omit(draft: SettingsDraft, keys: readonly (keyof SettingsDraft)[]): SettingsDraft {
 	return Object.fromEntries(Object.entries(draft).filter(([k]) => !keys.some((key) => key === k)));
@@ -145,8 +148,10 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 			}
 		};
 
+		// Where nothing runs, a changed command saves with the stored settings, which hold the variables too.
+		const commandStored = !regions.some(isDeployed) && COMMAND_KEYS.some((key) => draft[key] !== undefined);
 		let current: GetResourceEnvResponse | undefined;
-		if (variablesChanged(draft)) {
+		if (variablesChanged(draft) || commandStored) {
 			try {
 				current = await callUnaryMethod(transport, getResourceEnv, { resourceId, environmentId });
 			} catch (err) {
@@ -257,13 +262,13 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 				});
 				savedRegions.push(...planned.regions);
 			} catch (err) {
-				failed(planned.regions.join(", "), [...SPEC_KEYS, ...DOMAIN_KEYS, ...VARIABLE_KEYS], err);
+				failed(planned.regions.join(", "), [...SPEC_KEYS, ...DOMAIN_KEYS, ...RUN_KEYS], err);
 			}
 		}
-		// Variables no deployment carries save as the stored settings: where nothing runs the save
+		// Variables and commands no deployment carries save as the stored settings: where nothing runs the save
 		// only stores them, where something runs the API rolls them out.
-		const storesVariables = sent.length === 0 && variablesChanged(draft);
-		if (storesVariables) {
+		const storesRun = sent.length === 0 && (variablesChanged(draft) || commandStored);
+		if (storesRun) {
 			try {
 				if (configuration === undefined)
 					throw new Error(`${resource.name} has no settings in this environment. Reload the page and try again.`);
@@ -273,26 +278,26 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 					runRevision: configuration.runRevision,
 					run: {
 						env: plainEnv(current?.env ?? {}, draft),
-						command: configuration.run?.command ?? [],
-						args: configuration.run?.args ?? [],
+						command: draft.command ?? configuration.run?.command ?? [],
+						args: draft.args ?? configuration.run?.args ?? [],
 					},
 				});
-				next = omit(next, VARIABLE_KEYS);
+				next = omit(next, RUN_KEYS);
 			} catch (err) {
 				if (await runRevisionMoved(err, resource, environmentId)) {
 					await onDone(next, {
 						tone: "warn",
 						title: withCode`${resource.name} changed since you opened it`,
-						message: "Showing its current variables with your changes on top. Check them and save again.",
+						message: "Showing its current settings with your changes on top. Check them and save again.",
 					});
 					return {};
 				}
-				failed("Variables", VARIABLE_KEYS, err);
+				failed(commandStored ? "Start command and variables" : "Variables", RUN_KEYS, err);
 			}
 		}
 		// Once any deployment saved, the deployment settings clear: the reload shows what each region runs.
-		// Variables the stored settings carry clear only once they saved.
-		const deployedKeys = storesVariables ? SPEC_KEYS : [...SPEC_KEYS, ...VARIABLE_KEYS];
+		// What the stored settings carry clears only once they saved.
+		const deployedKeys = storesRun ? SPEC_KEYS : [...SPEC_KEYS, ...RUN_KEYS];
 		if (sent.length === 0 || savedRegions.length > 0) next = omit(next, deployedKeys);
 		if (current !== undefined) await refreshVariables(queryClient, resourceId, environmentId);
 
@@ -314,7 +319,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 			setSaveErrors(sectionErrors);
 			return sectionErrors;
 		}
-		const deployedRegions = storesVariables
+		const deployedRegions = storesRun
 			? currentSources(regions).flatMap((source) => source.regions)
 			: sent.flatMap((d) => d.regions);
 		const { rolling, stopping } =
