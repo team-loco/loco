@@ -65,6 +65,7 @@ import {
 	serviceSizing,
 	type DraftEdits,
 	type ImageDraft,
+	type RetainedJob,
 	type ServiceDraft,
 } from "@/lib/drafts";
 import {
@@ -473,7 +474,9 @@ function DraftPanel({
 		lockName: `${draftsKey(orgId, workspaceId, env.id)}:${draftId}`,
 		readProgress: () => store.savedProgress(draftId),
 	});
-	const retained = draft?.type === "job" ? draft.retained : undefined;
+	// Holds the retained job when browser storage refuses it.
+	const [unsavedJob, setUnsavedJob] = useState<RetainedJob>();
+	const retained = draft?.type === "job" ? (draft.retained ?? unsavedJob) : undefined;
 	const createdId = deployment.created ? deployment.resourceId : retained?.resourceId;
 	// Once the service exists its address is the one it stores, whatever the regions now serve.
 	const stored = useRpcQuery(
@@ -634,7 +637,9 @@ function DraftPanel({
 						persist(store.editJob(draft.id, edits));
 					}}
 					onRetain={(job) => {
-						persist(store.setRetained(draft.id, job));
+						const saved = store.setRetained(draft.id, job);
+						persist(saved);
+						setUnsavedJob(saved ? undefined : job);
 					}}
 					onDeployed={(resourceId) => {
 						store.discard(draft.id);

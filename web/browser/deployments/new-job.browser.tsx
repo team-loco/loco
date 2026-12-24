@@ -26,7 +26,8 @@ import { UserService } from "@gen/loco/user/v1/user_pb";
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { expect, test } from "vitest";
+import { toast } from "sonner";
+import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Resource } from "@/pages/Resource";
 import type { JobDraft } from "@/lib/drafts";
@@ -42,6 +43,11 @@ import {
 	serviceFixture,
 	WORKSPACE,
 } from "../scaling/service-fixture";
+
+// A toast outlives its test and covers the footer of the next draft panel.
+afterEach(() => {
+	toast.dismiss();
+});
 
 const env = create(EnvironmentSchema, { id: "env-1", workspaceId: "ws-1", name: "Production", slug: "production" });
 const base = "/org/org-1/wks/ws-1";
@@ -320,6 +326,7 @@ const search = (router: { state: { location: { search: string } } }, param: stri
 	new URLSearchParams(router.state.location.search).get(param);
 const drawer = () => page.getByRole("dialog", { name: "nightly", exact: true });
 const deploy = () => page.getByRole("button", { name: "Deploy nightly", exact: true });
+const east = () => page.getByRole("button", { name: `${EAST} degraded`, exact: true });
 const section = (name: string) => page.getByRole("button", { name: new RegExp(`^${name}`) });
 
 async function openDraft(edits: JobDraft["edits"] = {}, fixture = draftFixture()) {
@@ -384,11 +391,11 @@ test("the draft's settings reach the new job and its first deployment", async ()
 	await page.getByRole("combobox", { name: "Time zone", exact: true }).fill("Europe/Berlin");
 	const warning = page.getByText("so it must be safe to run more than once", { exact: false });
 	await expect.element(warning).not.toBeInTheDocument();
-	await page.getByRole("button", { name: EAST, exact: true }).click();
+	await east().click();
 	await expect.element(warning).toBeVisible();
-	await page.getByRole("button", { name: EAST, exact: true }).click();
+	await east().click();
 	await expect.element(warning).not.toBeInTheDocument();
-	await page.getByRole("button", { name: EAST, exact: true }).click();
+	await east().click();
 	await section("Size of a run").click();
 	page.getByRole("slider", { name: "CPU", exact: true }).element().focus();
 	await userEvent.keyboard("{End}");
@@ -635,4 +642,17 @@ test("the Draft filter of the dashboard lists no deployed resource", async () =>
 		await expect.element(row(table, name)).not.toBeInTheDocument();
 		await expect.element(row(table, drafted)).toBeVisible();
 	}
+});
+
+test("a job left behind stays on its draft when browser storage refuses to save it", async () => {
+	const fixture = draftFixture();
+	fixture.api.unreachable(DeploymentService, "createDeployment");
+	await openDraft({}, fixture);
+	const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+		throw new DOMException("full", "QuotaExceededError");
+	});
+	await deploy().click();
+	await expect.element(drawer().getByRole("link", { name: "Open resource", exact: true })).toBeVisible();
+	await expect.element(deploy()).toBeDisabled();
+	full.mockRestore();
 });
