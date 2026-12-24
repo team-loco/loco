@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20261204210525-474a40234d2e.2
 	connectrpc.com/connect/v2 v2.2.0
-	filippo.io/age v1.3.2
+	filippo.io/age v1.4.0
 	github.com/ClickHouse/clickhouse-go/v2 v2.53.0
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/google/go-containerregistry v0.22.1

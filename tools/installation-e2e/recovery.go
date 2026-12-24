@@ -65,7 +65,7 @@ func recoveryDrill(ctx context.Context, upgrade func(context.Context) error) (er
 	if count == 0 {
 		return errRecoveryDrill
 	}
-	identities := make([]*age.X25519Identity, count+1)
+	identities := make([]*age.HybridIdentity, count+1)
 	contextName, err := kubectl(ctx, "config", "current-context")
 	if err != nil {
 		return err
@@ -83,7 +83,7 @@ func recoveryDrill(ctx context.Context, upgrade func(context.Context) error) (er
 		output,
 	}
 	for i := range identities {
-		identities[i], err = age.GenerateX25519Identity()
+		identities[i], err = age.GenerateHybridIdentity()
 		if err != nil {
 			return errRecoveryDrill
 		}
@@ -103,7 +103,7 @@ func recoveryDrill(ctx context.Context, upgrade func(context.Context) error) (er
 	return restoreRecovery(ctx, upgrade, material, shares)
 }
 
-func decryptRecovery(directory string, identities []*age.X25519Identity) (exportedMaterial, []string, error) {
+func decryptRecovery(directory string, identities []*age.HybridIdentity) (exportedMaterial, []string, error) {
 	var material exportedMaterial
 	shares := make([]string, 0, len(identities)-1)
 	for i, identity := range identities {

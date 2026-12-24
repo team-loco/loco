@@ -33,11 +33,11 @@ func TestRecoveryExportReadsOnlyTheSelectedSecrets(t *testing.T) {
 		{"invalid-shares", sealSecretName, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			owner, err := age.GenerateX25519Identity()
+			owner, err := age.GenerateHybridIdentity()
 			if err != nil {
 				t.Fatal(err)
 			}
-			custodian, err := age.GenerateX25519Identity()
+			custodian, err := age.GenerateHybridIdentity()
 			if err != nil {
 				t.Fatal(err)
 			}

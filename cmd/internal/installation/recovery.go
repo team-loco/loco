@@ -18,7 +18,7 @@ import (
 
 var (
 	errRecoveryRecipients = errors.New(
-		"provide one distinct age X25519 recipient per recovery share and a separate material recipient",
+		"provide one distinct post-quantum age recipient (age1pq1...) per recovery share and a separate material recipient",
 	)
 	errRecoveryExport = errors.New("encrypted recovery export failed; use a new output directory when retrying")
 )
@@ -38,14 +38,14 @@ func writeRecovery(options RecoveryExport, material recoveryMaterial, shares []s
 	if len(shares) == 0 || len(options.ShareRecipients) != len(shares) || options.Output == "" {
 		return errRecoveryRecipients
 	}
-	owner, err := age.ParseX25519Recipient(options.Recipient)
+	owner, err := age.ParseHybridRecipient(options.Recipient)
 	if err != nil {
 		return errRecoveryRecipients
 	}
-	recipients := []*age.X25519Recipient{owner}
+	recipients := []*age.HybridRecipient{owner}
 	seen := map[string]bool{owner.String(): true}
 	for _, value := range options.ShareRecipients {
-		recipient, parseErr := age.ParseX25519Recipient(value)
+		recipient, parseErr := age.ParseHybridRecipient(value)
 		if parseErr != nil || seen[recipient.String()] {
 			return errRecoveryRecipients
 		}

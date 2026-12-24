@@ -19,15 +19,15 @@ const (
 )
 
 func TestRecoveryExportSeparatesEncryptedShares(t *testing.T) {
-	owner, err := age.GenerateX25519Identity()
+	owner, err := age.GenerateHybridIdentity()
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := age.GenerateX25519Identity()
+	first, err := age.GenerateHybridIdentity()
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := age.GenerateX25519Identity()
+	second, err := age.GenerateHybridIdentity()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestRecoveryExportSeparatesEncryptedShares(t *testing.T) {
 	}
 	for _, item := range []struct {
 		name     string
-		identity *age.X25519Identity
+		identity *age.HybridIdentity
 		expected string
 	}{
 		{"material.age", owner, sealCanary},
@@ -63,7 +63,7 @@ func TestRecoveryExportSeparatesEncryptedShares(t *testing.T) {
 		if err != nil || info.Mode().Perm() != 0600 {
 			t.Fatalf("export permissions: %v %v", info, err)
 		}
-		for _, identity := range []*age.X25519Identity{owner, first, second} {
+		for _, identity := range []*age.HybridIdentity{owner, first, second} {
 			if identity == item.identity {
 				continue
 			}
@@ -102,7 +102,7 @@ func TestRecoveryExportSeparatesEncryptedShares(t *testing.T) {
 }
 
 func TestRecoveryRequiresDistinctShareRecipientsBeforeWriting(t *testing.T) {
-	identity, err := age.GenerateX25519Identity()
+	identity, err := age.GenerateHybridIdentity()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,5 +117,28 @@ func TestRecoveryRequiresDistinctShareRecipientsBeforeWriting(t *testing.T) {
 	}
 	if _, err := os.Stat(output); !os.IsNotExist(err) {
 		t.Fatal("invalid recipient input mutated filesystem")
+	}
+}
+
+func TestRecoveryRefusesX25519RecipientsBeforeWriting(t *testing.T) {
+	const x25519 = "age1c42gx8lv66txe2l8crngenjlaskjwt07fw69vavgaa6ffpj6lg8qwej4zk"
+	identity, err := age.GenerateHybridIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hybrid := identity.Recipient().String()
+	for name, options := range map[string]RecoveryExport{
+		"material": {Recipient: x25519, ShareRecipients: []string{hybrid}},
+		"share":    {Recipient: hybrid, ShareRecipients: []string{x25519}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			options.Output = filepath.Join(t.TempDir(), "export")
+			if err := writeRecovery(options, recoveryMaterial{}, []string{"a"}); err == nil {
+				t.Fatal("accepted an X25519 recipient")
+			}
+			if _, err := os.Stat(options.Output); !os.IsNotExist(err) {
+				t.Fatal("refused recipient mutated filesystem")
+			}
+		})
 	}
 }
