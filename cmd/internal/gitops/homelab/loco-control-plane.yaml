@@ -1,0 +1,63 @@
+# Sizing for a small cluster, such as a homelab: one replica of each service, observability within
+# 2 CPUs and 4 GiB of requests, and 7 days of metrics.
+ui:
+  replicaCount: 1
+api:
+  replicaCount: 1
+  limits:
+    metricRetentionDays: 7
+platformTelemetry:
+  retentionDays: 7
+gateway:
+  replicaCount: 1
+  autoscaling:
+    enabled: false
+  tracing:
+    collector:
+      resources:
+        requests: {cpu: 25m, memory: 64Mi}
+obsProxy:
+  ingest:
+    replicaCount: 1
+    autoscaling:
+      enabled: false
+    resources:
+      requests: {cpu: 50m, memory: 128Mi}
+postgres:
+  instances: 1
+  pooler:
+    instances: 1
+openbao:
+  replicas: 1
+clickhouse:
+  clickhouse:
+    resources:
+      requests: {cpu: 500m, memory: 2Gi}
+      limits: {cpu: "2", memory: 2Gi}
+    # The API reads only system.metric_log; the rest are written for operators debugging ClickHouse.
+    disabledSystemLogs:
+      - query_log
+      - part_log
+      - text_log
+      - asynchronous_metric_log
+      - error_log
+      - latency_log
+      - query_metric_log
+      - background_schedule_pool_log
+    # Caches sized for a 2 GiB server; the defaults are 5 GiB each. Helm writes unquoted large numbers in
+    # exponent form, such as 2.68435456e+08.
+    settings:
+      mark_cache_size: "268435456"
+      index_mark_cache_size: "67108864"
+      primary_index_cache_size: "134217728"
+    profiles:
+      default:
+        max_threads: "2"
+        max_bytes_before_external_group_by: "268435456"
+        max_bytes_before_external_sort: "268435456"
+nodeCollector:
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+clusterCollector:
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}

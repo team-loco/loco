@@ -14,7 +14,7 @@ import (
 
 func TestCheckListsEverySettingInitLeavesUnset(t *testing.T) {
 	cluster, release := connect(t), locoRelease(t)
-	directory := initialize(t)
+	directory := initialize(t, false)
 
 	err := cluster.Check(t.Context(), directory, release)
 	require.EqualError(t, err, `set these values before installing:
@@ -48,8 +48,8 @@ func TestPlaceholdersNameThePathOfEachHostname(t *testing.T) {
 	)
 }
 
-// initialize returns the single-cluster directory locoadm init writes.
-func initialize(t *testing.T) Directory {
+// initialize returns the single-cluster directory locoadm init writes, with the homelab sizing when homelab is set.
+func initialize(t *testing.T, homelab bool) Directory {
 	t.Helper()
 	base := t.TempDir()
 	env := filepath.Join(base, "api.env")
@@ -58,7 +58,7 @@ func initialize(t *testing.T) Directory {
 	require.NoError(t, gitops.Init(gitops.InitOptions{
 		Output: output, API: "https://api.loco.test", Web: "https://app.loco.test", Domain: "apps.loco.test",
 		Ingest: "ingest.loco.test", Region: "us-ca-1", Admin: "admin@loco.test", APIEnvFile: env,
-		SingleCluster: true, Name: "west",
+		SingleCluster: true, Name: "west", Homelab: homelab,
 	}))
 	directory, err := ReadDirectory(filepath.Join(output, "west"))
 	require.NoError(t, err)

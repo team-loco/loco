@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"crypto/rand"
+	"embed"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -23,6 +24,7 @@ import (
 	"github.com/team-loco/loco/cmd/internal/dotenv"
 	"github.com/team-loco/loco/cmd/internal/host"
 	example "github.com/team-loco/loco/examples/gitops"
+	"helm.sh/helm/v4/pkg/chart/v2/loader"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/yaml"
 )
@@ -40,7 +42,12 @@ type InitOptions struct {
 	// Registry, when set, is the hostname of a registry the control-plane chart runs.
 	Registry string
 	Name     string
+	// Homelab sizes the installation for a small cluster.
+	Homelab bool
 }
+
+//go:embed homelab
+var homelabFiles embed.FS
 
 const (
 	controlPlaneDir = "clusters/control-plane"
@@ -139,6 +146,11 @@ func Init(options InitOptions) error {
 	}
 	if options.Registry != "" {
 		if err = bundledRegistry(files, options.Registry); err != nil {
+			return err
+		}
+	}
+	if options.Homelab {
+		if err = homelab(files); err != nil {
 			return err
 		}
 	}
@@ -450,6 +462,30 @@ func writeDocument(output *bytes.Buffer, document any) error {
 	}
 	output.Write(encoded)
 	output.WriteString("---\n")
+	return nil
+}
+
+// homelab merges the homelab sizing into each chart's values.
+func homelab(files map[string][]byte) error {
+	for chart, values := range map[string]string{
+		"loco-control-plane": controlPlaneDir + "/values/loco-control-plane.yaml",
+		"loco-worker":        workerDir + "/values/loco-worker.yaml",
+	} {
+		data, err := homelabFiles.ReadFile("homelab/" + chart + ".yaml")
+		if err != nil {
+			return err
+		}
+		var sizing map[string]any
+		if err = yaml.Unmarshal(data, &sizing); err != nil {
+			return err
+		}
+		if err = edit(files, values, func(current map[string]any) error {
+			maps.Copy(current, loader.MergeMaps(current, sizing))
+			return nil
+		}); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

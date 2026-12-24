@@ -69,7 +69,7 @@ func chartValues(t *testing.T) map[string]any {
 	t.Helper()
 	settings, err := loader.LoadValues(strings.NewReader("certManager: {issuer: {type: selfSigned}}"))
 	require.NoError(t, err)
-	return loader.MergeMaps(initialize(t).Values[ControlPlane], settings)
+	return loader.MergeMaps(initialize(t, false).Values[ControlPlane], settings)
 }
 
 // apiDeployment renders the API's Deployment from this checkout's control-plane chart.

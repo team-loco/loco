@@ -43,6 +43,13 @@ func Command() *cobra.Command {
 		false,
 		"Run the API database on a CloudNativePG cluster the installation runs, in place of DATABASE_URL",
 	)
+	command.Flags().BoolVar(
+		&options.Homelab,
+		"homelab",
+		false,
+		"Size the installation for a small cluster: one replica of each service, "+
+			"observability within 2 CPUs and 4 GiB of requests, and 7 days of metrics",
+	)
 	flags := []struct {
 		name  string
 		value *string

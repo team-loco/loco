@@ -166,3 +166,35 @@ tests:
       - equal:
           path: spec.templates.podTemplates[0].metadata.labels["loco.io/platform-log-owner"]
           value: control-plane
+
+  - it: removes the system log tables listed in disabledSystemLogs
+    template: charts/clickhouse/templates/chi.yaml
+    set:
+      clickhouse.clickhouse.disabledSystemLogs: [query_log, asynchronous_metric_log]
+    asserts:
+      - matchRegex:
+          path: spec.configuration.files["config.d/extra_config.xml"]
+          pattern: <query_log remove="1"/>
+      - matchRegex:
+          path: spec.configuration.files["config.d/extra_config.xml"]
+          pattern: <asynchronous_metric_log remove="1"/>
+      - notMatchRegex:
+          path: spec.configuration.files["config.d/extra_config.xml"]
+          pattern: <query_log replace="1">
+      - notMatchRegex:
+          path: spec.configuration.files["config.d/extra_config.xml"]
+          pattern: <asynchronous_metric_log>
+      - matchRegex:
+          path: spec.configuration.files["config.d/extra_config.xml"]
+          pattern: <part_log replace="1">
+      - matchRegex:
+          path: spec.configuration.files["config.d/extra_config.xml"]
+          pattern: <metric_log>
+
+  - it: refuses to disable system.metric_log, which the API reads
+    template: charts/clickhouse/templates/chi.yaml
+    set:
+      clickhouse.clickhouse.disabledSystemLogs: [metric_log]
+    asserts:
+      - failedTemplate:
+          errorPattern: cannot list metric_log

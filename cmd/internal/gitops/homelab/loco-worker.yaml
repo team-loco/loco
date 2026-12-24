@@ -1,0 +1,25 @@
+# Sizing for a small cluster, such as a homelab: one replica of each service and observability
+# requests shared with the control plane's 2 CPUs and 4 GiB.
+envoyProxy:
+  replicas: 1
+  autoscaling:
+    enabled: false
+metrics-server:
+  replicas: 1
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+controller:
+  replicas: 1
+builds:
+  controller:
+    replicas: 1
+nodeCollector:
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+workloadCollector:
+  replicaCount: 1
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+clusterCollector:
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}

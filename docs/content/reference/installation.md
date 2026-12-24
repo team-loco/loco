@@ -113,6 +113,17 @@ For a control plane and worker on one cluster, add `--single-cluster --name loca
 
 Before installing, set the [certificate solvers](#configure-certificate-solvers) in each values file that has `solvers: []`, set `api.registry.service` in the control-plane values for an [external registry](#external-registry), and add any Secret the values name to `secrets/`. `install` applies every Namespace and Secret in that directory.
 
+### Homelab sizing
+
+`--homelab` sizes an installation for a small cluster, such as two home servers. It merges these settings into both values files:
+
+- One replica of the API, dashboard, gateways, observability proxy, OpenBao, PostgreSQL, PgBouncer, controllers and metrics-server.
+- Observability requests of at most 2 CPUs and 4 GiB on two nodes: ClickHouse requests 500m and 2Gi and is limited to 2Gi, with smaller caches and two threads per query, and each collector requests 50m and 128Mi.
+- 7 days of metrics for every workspace and for the system tenant.
+- ClickHouse writes no system log tables besides `system.metric_log`, which the API reads.
+
+With `--single-cluster --postgres --registry`, the whole installation then requests about 2.2 CPUs and 5.4 GiB, against 4.6 CPUs and 10.6 GiB without `--homelab`. Each setting is an ordinary value in `loco-control-plane.yaml` or `loco-worker.yaml`; edit it there.
+
 ### Bundled PostgreSQL
 
 `--postgres` runs the API database on a CloudNativePG cluster in the control-plane namespace instead of an operator-supplied `DATABASE_URL`. It sets `postgres.enabled: true` in the control-plane values, and `install` then installs the CloudNativePG operator in `cnpg-system` before the control plane. With `--flux` it also adds the Kustomization `loco-postgres` to `bases/control-plane/loco.yaml`, which applies the bundle's `./postgres-operator` entry point. Leave `DATABASE_URL` out of the API environment file; the API reads it from the cluster's `loco-control-plane-postgres-app` Secret.

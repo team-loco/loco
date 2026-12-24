@@ -550,6 +550,8 @@ clickhouse:
       enabled: true
       storageClass: ""
     systemLogRetentionDays: 3
+    # System log tables the server does not write. The API reads system.metric_log, so it cannot be listed.
+    disabledSystemLogs: []
     keeperConfig: |
       <keeper_server>
         <tcp_port>9181</tcp_port>
@@ -581,7 +583,12 @@ clickhouse:
         <merge_tree>
           <non_replicated_deduplication_window>10000</non_replicated_deduplication_window>
         </merge_tree>
+        {{- $disabled := $.Values.clickhouse.disabledSystemLogs }}
+        {{- if has "metric_log" $disabled }}
+        {{- fail "clickhouse.clickhouse.disabledSystemLogs cannot list metric_log, which the API reads" }}
+        {{- end }}
         {{- range list "query_log" "part_log" }}
+        {{- if not (has . $disabled) }}
         <{{ . }} replace="1">
           <database>system</database>
           <table>{{ . }}</table>
@@ -590,15 +597,21 @@ clickhouse:
           <flush_interval_milliseconds>7500</flush_interval_milliseconds>
         </{{ . }}>
         {{- end }}
+        {{- end }}
         <query_thread_log remove="1"/>
         <trace_log remove="1"/>
         <processors_profile_log remove="1"/>
         <asynchronous_metrics_update_period_s>60</asynchronous_metrics_update_period_s>
         <opentelemetry_span_log remove="1"/>
         {{- range list "text_log" "metric_log" "asynchronous_metric_log" "error_log" "latency_log" "query_metric_log" "query_views_log" "asynchronous_insert_log" "s3queue_log" "backup_log" "crash_log" "background_schedule_pool_log" "delta_lake_metadata_log" "iceberg_metadata_log" }}
+        {{- if not (has . $disabled) }}
         <{{ . }}>
           <ttl>event_date + INTERVAL {{ $.Values.clickhouse.systemLogRetentionDays }} DAY DELETE</ttl>
         </{{ . }}>
+        {{- end }}
+        {{- end }}
+        {{- range $disabled }}
+        <{{ . }} remove="1"/>
         {{- end }}
       </clickhouse>
     # Every OTLP batch is an insert; logging each one would grow system.query_log with ingest volume.
