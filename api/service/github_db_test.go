@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"testing"
 
@@ -17,6 +18,7 @@ import (
 	githubv1 "github.com/team-loco/loco/gen/go/loco/github/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/githubtest"
+	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/rpc"
 )
 
@@ -307,6 +309,75 @@ func TestGitHubListsRepositoriesAndBranches(t *testing.T) {
 	if got := branches.GetBranches(); len(got) != 1 || got[0] != defaultBranch {
 		t.Fatalf("branches = %v", got)
 	}
+}
+
+func TestGitHubExposedPortReadsTheDockerfileTheSourceBuilds(t *testing.T) {
+	t.Parallel()
+	f := newGitHubFixture(t)
+	if err := f.connect(t, f.owner(t), f.orgID, acmeInstallation); err != nil {
+		t.Fatal(err)
+	}
+	const (
+		exposing      = "FROM scratch\nEXPOSE "
+		otherBranch   = "dev"
+		emptyFolder   = "idle"
+		sourcesFolder = "railpack"
+		brokenFolder  = "broken"
+		largeFolder   = "large"
+	)
+	dockerfile := func(folder string) string { return path.Join(folder, locofile.DefaultDockerfile) }
+	f.github.UpdateRepo(acmeRepo, func(repo *githubtest.Repo) {
+		repo.Files = map[string]map[string]string{
+			defaultBranch: {
+				dockerfile("."):                    exposing + "8080\n",
+				dockerfile(sourceFolder):           exposing + "3000\n",
+				dockerfile(sourceFolder + "/prod"): exposing + "9000\n",
+				dockerfile(emptyFolder):            "FROM scratch",
+				dockerfile(brokenFolder):           "not a Dockerfile\n",
+				dockerfile(largeFolder):            strings.Repeat("#", githubtest.MaxFileContentBytes+1),
+				sourcesFolder + "/index.js":        "",
+			},
+			otherBranch: {dockerfile("."): exposing + "8081\n"},
+		}
+	})
+	for name, tt := range map[string]struct {
+		branch, folder string
+		dockerfile     *string
+		want           int32
+	}{
+		"root":              {branch: defaultBranch, folder: ".", want: 8080},
+		"empty folder":      {branch: defaultBranch, want: 8080},
+		"folder":            {branch: defaultBranch, folder: sourceFolder, want: 3000},
+		"path in a folder":  {branch: defaultBranch, folder: sourceFolder, dockerfile: new(dockerfile("prod")), want: 9000},
+		"other branch":      {branch: otherBranch, want: 8081},
+		"nothing exposed":   {branch: defaultBranch, folder: emptyFolder},
+		"no Dockerfile":     {branch: defaultBranch, folder: sourcesFolder},
+		"no such branch":    {branch: "gone"},
+		"a directory":       {branch: defaultBranch, folder: sourceFolder, dockerfile: new("prod")},
+		"an unreadable one": {branch: defaultBranch, folder: brokenFolder},
+		"a large one":       {branch: defaultBranch, folder: largeFolder},
+	} {
+		got, err := f.server.GetExposedPort(f.owner(t), &githubv1.GetExposedPortRequest{
+			WorkspaceId: f.workspaceID.String(), Repository: acmeShortName,
+			Branch: tt.branch, Folder: tt.folder, DockerfilePath: tt.dockerfile,
+		})
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if got.GetPort() != tt.want || (got.Port != nil) != (tt.want != 0) {
+			t.Errorf("%s: port = %v, want %d", name, got.Port, tt.want)
+		}
+	}
+
+	_, err := f.server.GetExposedPort(f.owner(t), &githubv1.GetExposedPortRequest{
+		WorkspaceId: f.workspaceID.String(), Repository: "elsewhere/web", Branch: defaultBranch,
+	})
+	requireInstallationRequired(t, err)
+	_, err = f.server.GetExposedPort(t.Context(), &githubv1.GetExposedPortRequest{
+		WorkspaceId: f.workspaceID.String(), Repository: acmeShortName, Branch: defaultBranch,
+	})
+	requireCode(t, err, connect.CodeUnauthenticated, "a call without a principal")
 }
 
 func (f *gitHubFixture) getSource(t *testing.T) *githubv1.GetSourceResponse {

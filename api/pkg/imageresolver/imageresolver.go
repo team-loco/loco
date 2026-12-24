@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"slices"
@@ -18,6 +19,7 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel/attribute"
 
+	"github.com/team-loco/loco/api/pkg/exposedport"
 	"github.com/team-loco/loco/api/pkg/tracing"
 	"github.com/team-loco/loco/internal/tracespan"
 )
@@ -34,6 +36,8 @@ type Result struct {
 	Digest     string
 	Entrypoint []string
 	Cmd        []string
+	// Port is the lowest TCP port the image exposes, or 0.
+	Port int32
 }
 
 type Resolver struct {
@@ -91,7 +95,12 @@ func (r *Resolver) resolve(ctx context.Context, ref name.Reference) (Result, err
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{Digest: desc.Digest.String(), Entrypoint: config.Entrypoint, Cmd: config.Cmd}, nil
+	return Result{
+		Digest:     desc.Digest.String(),
+		Entrypoint: config.Entrypoint,
+		Cmd:        config.Cmd,
+		Port:       exposedport.FromImage(config.ExposedPorts),
+	}, nil
 }
 
 // SizeLimitError contains only byte counts, safe to expose to API callers.
@@ -132,7 +141,7 @@ func checkSize(img v1.Image, limit int64) error {
 	return nil
 }
 
-// Check every eligible variant and keep only the command defaults they share.
+// Check every eligible variant and keep only the command and port defaults they share.
 func checkIndex(index v1.ImageIndex, limit int64, platform workloadplatform.Platform) (v1.Config, error) {
 	manifest, err := index.IndexManifest()
 	if err != nil {
@@ -172,6 +181,9 @@ func checkIndex(index v1.ImageIndex, limit int64, platform workloadplatform.Plat
 			}
 			if !slices.Equal(shared.Cmd, config.Cmd) {
 				shared.Cmd = nil
+			}
+			if !maps.Equal(shared.ExposedPorts, config.ExposedPorts) {
+				shared.ExposedPorts = nil
 			}
 		}
 		found = true

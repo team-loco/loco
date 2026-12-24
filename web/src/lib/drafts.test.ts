@@ -7,6 +7,7 @@ import {
 	draftSearchFields,
 	setDraftDescription,
 	draftIsPublic,
+	draftPort,
 	draftRegions,
 	draftSource,
 	draftSizing,
@@ -93,6 +94,15 @@ describe("draft placement", () => {
 			maxReplicas: 3,
 			cpuTarget: 65,
 		});
+	});
+
+	test("a port is undecided until edited or created with, and an emptied one stays empty", () => {
+		const created = { resourceId: "res-1", sourceSaved: false, buildId: undefined };
+		expect(draftPort(draft("a"))).toBeUndefined();
+		expect(draftPort({ ...draft("a"), edits: { port: "8080" } })).toBe("8080");
+		expect(draftPort({ ...draft("a"), edits: { port: "" } })).toBe("");
+		expect(draftPort({ ...draft("a"), progress: { ...created, port: "3000" } })).toBe("3000");
+		expect(draftPort({ ...draft("a"), progress: created })).toBe("");
 	});
 
 	test("a draft is public until switched to internal", () => {

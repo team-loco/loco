@@ -3397,7 +3397,10 @@ type ResolveImageResponse struct {
 	// The API sets this from the image config.
 	Entrypoint []string `protobuf:"bytes,2,rep,name=entrypoint,proto3" json:"entrypoint,omitempty"`
 	// The API sets this from the image config.
-	Cmd           []string `protobuf:"bytes,3,rep,name=cmd,proto3" json:"cmd,omitempty"`
+	Cmd []string `protobuf:"bytes,3,rep,name=cmd,proto3" json:"cmd,omitempty"`
+	// The lowest TCP port the image config exposes, as the default for a new service; unset when it
+	// exposes none.
+	Port          *int32 `protobuf:"varint,4,opt,name=port,proto3,oneof" json:"port,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3451,6 +3454,13 @@ func (x *ResolveImageResponse) GetCmd() []string {
 		return x.Cmd
 	}
 	return nil
+}
+
+func (x *ResolveImageResponse) GetPort() int32 {
+	if x != nil && x.Port != nil {
+		return *x.Port
+	}
+	return 0
 }
 
 // SourceCommit is client-reported metadata, not a verified source identity.
@@ -3835,13 +3845,15 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\bprevious\x18\x02 \x01(\v2\x1e.loco.deployment.v1.DeploymentR\bprevious\"a\n" +
 	"\x13ResolveImageRequest\x12+\n" +
 	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12\x1d\n" +
-	"\x05image\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05image\"^\n" +
+	"\x05image\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05image\"\x80\x01\n" +
 	"\x14ResolveImageResponse\x12\x14\n" +
 	"\x05image\x18\x01 \x01(\tR\x05image\x12\x1e\n" +
 	"\n" +
 	"entrypoint\x18\x02 \x03(\tR\n" +
 	"entrypoint\x12\x10\n" +
-	"\x03cmd\x18\x03 \x03(\tR\x03cmd\"v\n" +
+	"\x03cmd\x18\x03 \x03(\tR\x03cmd\x12\x17\n" +
+	"\x04port\x18\x04 \x01(\x05H\x00R\x04port\x88\x01\x01B\a\n" +
+	"\x05_port\"v\n" +
 	"\fSourceCommit\x126\n" +
 	"\x03sha\x18\x01 \x01(\tB$\xbaH!r\x1f2\x1d^([0-9a-f]{40}|[0-9a-f]{64})$R\x03sha\x12\x14\n" +
 	"\x05dirty\x18\x02 \x01(\bR\x05dirty\x12\x18\n" +
@@ -4077,6 +4089,7 @@ func file_loco_deployment_v1_deployment_proto_init() {
 	file_loco_deployment_v1_deployment_proto_msgTypes[9].OneofWrappers = []any{}
 	file_loco_deployment_v1_deployment_proto_msgTypes[10].OneofWrappers = []any{}
 	file_loco_deployment_v1_deployment_proto_msgTypes[26].OneofWrappers = []any{}
+	file_loco_deployment_v1_deployment_proto_msgTypes[39].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

@@ -52,6 +52,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useDomainAvailability } from "@/hooks/useDomainAvailability";
 import { useImageCheck } from "@/hooks/useImageCheck";
 import { useDrafts } from "@/hooks/useDrafts";
+import { useExposedPort } from "@/hooks/useExposedPort";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useTakenKeys, type TakenKeys } from "@/hooks/useTakenKeys";
@@ -59,6 +60,7 @@ import { DotEnvNotes } from "@/components/DotEnvNotes";
 import { dotEnvNotes, parseDotEnv } from "@/lib/dotenv";
 import {
 	draftIsPublic,
+	draftPort,
 	draftRegions,
 	draftsKey,
 	serviceSizing,
@@ -734,6 +736,13 @@ function ServiceForm({
 	const regionNames = [...new Set([...regions.map((region) => region.region), ...selected])];
 	const size = serviceSizing(draft, defaults);
 	const served = servedDomains(appDomains, selected);
+	const imageCheck = useImageCheck(env.workspaceId, image);
+	const chosenPort = draftPort(draft);
+	const portOpen = chosenPort === undefined;
+	const dockerfile = useExposedPort(env.workspaceId, portOpen ? edits.source : undefined);
+	const exposed = edits.source === undefined ? imageCheck.defaults?.port : dockerfile.port;
+	// Deploying before the default is known would create a worker.
+	const detectingPort = portOpen && (imageCheck.checking || dockerfile.checking);
 	const form: NewResourceForm = {
 		image,
 		source: edits.source,
@@ -748,13 +757,12 @@ function ServiceForm({
 		cpuTarget: size.cpuTarget,
 		isPublic: draftIsPublic(draft),
 		...address(created && !serviceGone, storedDomain, edits, slug, served),
-		port: edits.port ?? "",
+		port: chosenPort ?? exposed?.toString() ?? "",
 		vars: edits.vars ?? [],
 		health: edits.health ?? defaultHealth(defaults),
 		command: edits.command ?? [],
 		args: edits.args ?? [],
 	};
-	const imageCheck = useImageCheck(env.workspaceId, image);
 	// A service from a repository that an attempt created owns the address it reserved.
 	const own = created ? [`${form.subdomain}.${form.appDomain}`] : [];
 	const check = useDomainAvailability(form.isPublic ? form.subdomain : "", form.appDomain, own);
@@ -769,7 +777,7 @@ function ServiceForm({
 		set({ health: { ...form.health, ...patch } });
 	};
 	const addressHeld = addressLoading || addressError !== null;
-	const deployHeld = isPending || finished || addressHeld;
+	const deployHeld = isPending || finished || addressHeld || detectingPort;
 	const blocker = firstError(errors);
 	const footerBlocker = firstError({ ...errors, image: null });
 
@@ -909,6 +917,8 @@ function ServiceForm({
 						<span className="-mt-1 text-[12.5px] text-fg3">
 							{form.isPublic ? (
 								"Gets an HTTPS address on an app domain."
+							) : detectingPort ? (
+								"Checking which port it exposes…"
 							) : form.port === "" ? (
 								"Without a port, this runs as a worker with no internal address."
 							) : (
@@ -969,10 +979,12 @@ function ServiceForm({
 											<InfoIcon className="size-3.5" />
 										</PopoverTrigger>
 										<PopoverContent side="top" align="start" aria-label="Container port" className="w-64 text-[12.5px]">
-											The port your application listens on inside the container.
+											The port your application listens on inside the container. Defaults to the port its image or
+											Dockerfile exposes.
 										</PopoverContent>
 									</Popover>
 								}
+								hint={portOpen && exposed !== undefined ? "From EXPOSE" : undefined}
 								error={shown(errors.port, "port") ?? apiError("port")}
 								className="w-[110px] max-w-full [&>span]:items-center [&>span]:justify-start [&>span]:gap-1.5"
 							>
@@ -1101,7 +1113,7 @@ function ServiceForm({
 					</Button>
 				)}
 				<Button type="submit" className="max-w-full" disabled={deployHeld}>
-					{(isPending || addressLoading) && <Spinner aria-hidden />}
+					{(isPending || addressLoading || detectingPort) && <Spinner aria-hidden />}
 					<span className="truncate">{retrying ? "Retry deployment" : `Deploy ${name}`}</span>
 				</Button>
 			</SheetFooter>

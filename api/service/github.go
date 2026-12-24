@@ -1,12 +1,15 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
+	"path"
 	"strconv"
 	"time"
 
@@ -21,9 +24,11 @@ import (
 	"github.com/team-loco/loco/api/authz/actions"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/exposedport"
 	"github.com/team-loco/loco/api/pkg/githubapp"
 	githubv1 "github.com/team-loco/loco/gen/go/loco/github/v1"
 	"github.com/team-loco/loco/internal/bearer"
+	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
 
@@ -319,6 +324,43 @@ func (s *GitHubServer) ResolveRepository(
 		return nil, err
 	}
 	return &githubv1.ResolveRepositoryResponse{Repository: repositoryProto(repo, installationID)}, nil
+}
+
+func (s *GitHubServer) GetExposedPort(
+	ctx context.Context,
+	req *githubv1.GetExposedPortRequest,
+) (*githubv1.GetExposedPortResponse, error) {
+	orgID, err := s.workspaceOrg(ctx, req.GetWorkspaceId())
+	if err != nil {
+		return nil, err
+	}
+	installationID, repo, err := resolveRepository(ctx, s.queries, s.app, orgID, req.GetRepository())
+	if err != nil {
+		return nil, err
+	}
+	file := path.Join(req.GetFolder(), cmp.Or(req.GetDockerfilePath(), locofile.DefaultDockerfile))
+	dockerfile, err := s.app.File(ctx, installationID, repo.FullName, file, req.GetBranch())
+	if githubapp.Permanent(err) {
+		// No such file, or a directory or other content that is no Dockerfile.
+		return &githubv1.GetExposedPortResponse{}, nil
+	}
+	if err != nil {
+		return nil, gitHubCallError(err)
+	}
+	port, err := exposedport.FromDockerfile(dockerfile)
+	if err != nil {
+		// The build reports what is wrong with the file; it only has no default here.
+		slog.DebugContext(ctx, "no exposed port", "repository", repo.FullName, "path", file, "error", err)
+	}
+	return &githubv1.GetExposedPortResponse{Port: portIfAny(port)}, nil
+}
+
+// portIfAny is the port, or nil for 0, which means none was found.
+func portIfAny(port int32) *int32 {
+	if port == 0 {
+		return nil
+	}
+	return &port
 }
 
 func (s *GitHubServer) GetSource(

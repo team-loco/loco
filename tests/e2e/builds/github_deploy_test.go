@@ -52,7 +52,14 @@ func TestGitHubDeploy(t *testing.T) {
 			sha:    commitArchive(t, source, owner+"-web-"+sha[:7]),
 			pushed: commitArchive(t, source, owner+"-web-"+pushed[:7]),
 		},
+		Files: map[string]map[string]string{mainBranch: {"web/Dockerfile": "FROM scratch\nEXPOSE 8080\n"}},
 	})
+	exposed, err := p.User.GitHub.GetExposedPort(t.Context(), &githubv1.GetExposedPortRequest{
+		WorkspaceId: w.ID, Repository: owner + "/web", Branch: mainBranch, Folder: "web",
+	})
+	if err != nil || exposed.GetPort() != 8080 {
+		t.Fatalf("exposed port = %v, %v; want 8080", exposed, err)
+	}
 
 	empty := t.TempDir()
 	out := w.MustLoco(t, empty, "deploy", "--repo", "https://github.com/"+owner+"/web", "--root", "app",

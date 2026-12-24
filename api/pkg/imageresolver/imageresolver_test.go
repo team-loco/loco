@@ -174,7 +174,7 @@ func TestResolveTagAndDigestUsesDigest(t *testing.T) {
 		t.Fatalf("resolve: %v", err)
 	}
 	if digest.Digest != pinnedDigest.String() {
-		t.Fatalf("digest = %s, want %s", digest, pinnedDigest)
+		t.Fatalf("digest = %s, want %s", digest.Digest, pinnedDigest)
 	}
 }
 
@@ -504,11 +504,19 @@ func TestResolveCommandDefaults(t *testing.T) {
 	resolver := New(10*time.Second, 1<<30, workloadplatform.AMD64)
 	command := []string{"/app/server", "an entry with spaces"}
 	args := []string{"--port=8080", "", "--name=hello world"}
+	web := map[string]struct{}{"8443/tcp": {}, "8080/tcp": {}}
 	tests := []struct {
 		name                  string
 		configs               []v1.Config
 		wantCommand, wantArgs []string
+		wantPort              int32
 	}{
+		{name: "port", configs: []v1.Config{{ExposedPorts: web}}, wantPort: 8080},
+		{name: "ports agree", configs: []v1.Config{{ExposedPorts: web}, {ExposedPorts: web}}, wantPort: 8080},
+		{
+			name:    "ports differ",
+			configs: []v1.Config{{ExposedPorts: web}, {ExposedPorts: map[string]struct{}{"3000/tcp": {}}}},
+		},
 		{name: "single", configs: []v1.Config{{Entrypoint: command, Cmd: args}}, wantCommand: command, wantArgs: args},
 		{name: "none", configs: []v1.Config{{}}},
 		{
@@ -577,6 +585,9 @@ func TestResolveCommandDefaults(t *testing.T) {
 				}
 				if !slices.Equal(got.Entrypoint, tt.wantCommand) || !slices.Equal(got.Cmd, tt.wantArgs) {
 					t.Fatalf("defaults = %q, %q; want %q, %q", got.Entrypoint, got.Cmd, tt.wantCommand, tt.wantArgs)
+				}
+				if got.Port != tt.wantPort {
+					t.Fatalf("port = %d, want %d", got.Port, tt.wantPort)
 				}
 			})
 		}

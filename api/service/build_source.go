@@ -177,15 +177,33 @@ func pinPublicImage(
 	if src.GetBuildId() != "" {
 		return nil, errImageBuildIDSet
 	}
-	image := src.GetImage()
+	pinned, result, err := resolvePublicImage(ctx, resolver, registryHost, src.GetImage())
+	if err != nil {
+		return nil, err
+	}
+	return &deploymentv1.BuildSource{
+		Type:       buildSourceTypeImage,
+		Image:      pinned,
+		Entrypoint: result.Entrypoint,
+		Cmd:        result.Cmd,
+	}, nil
+}
+
+// resolvePublicImage looks a public image up in its registry and returns its reference with the
+// digest it has now.
+func resolvePublicImage(
+	ctx context.Context,
+	resolver ImageResolver,
+	registryHost, image string,
+) (string, imageresolver.Result, error) {
 	if image == "" {
-		return nil, errImageRequired
+		return "", imageresolver.Result{}, errImageRequired
 	}
 
 	ref, err := name.ParseReference(image)
 	if err != nil {
 		invalid := fmt.Errorf("invalid image reference %q: %w", image, err)
-		return nil, fieldError(
+		return "", imageresolver.Result{}, fieldError(
 			"image",
 			"Invalid image reference. Use a repository with a tag or digest.", imageReferenceInvalidReason,
 		).WithCause(invalid)
@@ -194,14 +212,14 @@ func pinPublicImage(
 	repository := ref.Context()
 	imageHost := repository.RegistryStr()
 	if registryHost != "" && strings.EqualFold(imageHost, registryHost) {
-		return nil, errImageFromLocoRegistry
+		return "", imageresolver.Result{}, errImageFromLocoRegistry
 	}
 
 	result, err := resolver.Resolve(ctx, ref)
 	if err != nil {
 		slog.WarnContext(ctx, "failed to resolve image", "image", image, "error", err)
 		message, reason := imageResolutionFailure(image, err)
-		return nil, fieldError("image", message, reason).WithCause(err)
+		return "", imageresolver.Result{}, fieldError("image", message, reason).WithCause(err)
 	}
 
 	pinned := repository.Name()
@@ -209,12 +227,7 @@ func pinPublicImage(
 		pinned += ":" + tag
 	}
 	pinned += "@" + result.Digest
-	return &deploymentv1.BuildSource{
-		Type:       buildSourceTypeImage,
-		Image:      pinned,
-		Entrypoint: result.Entrypoint,
-		Cmd:        result.Cmd,
-	}, nil
+	return pinned, result, nil
 }
 
 func imageResolutionFailure(image string, err error) (message, reason string) {
