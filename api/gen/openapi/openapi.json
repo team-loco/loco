@@ -28861,7 +28861,7 @@
         },
         "title": "UpdatePreferencesRequest",
         "additionalProperties": false,
-        "description": "UpdatePreferencesRequest changes the settings that are set and keeps every other one. The scopes\n need the access GetPreferencesRequest names.\nenvironment and reset_dashboard need environment_id\nset environment or reset_dashboard, not both\nworkspace needs workspace_id\n"
+        "description": "UpdatePreferencesRequest changes the settings that are set and keeps every other one. The scopes\n need the access GetPreferencesRequest names.\nenvironment needs environment_id\nset environment or reset_dashboard, not both\nreset_dashboard needs environment_id\nworkspace needs workspace_id\n"
       },
       "loco.user.v1.UpdatePreferencesResponse": {
         "type": "object",

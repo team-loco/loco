@@ -41,6 +41,10 @@ staticPasswords:
     username: deletion-impact
     userID: a57041af-3f55-466e-b07d-c0990de70380
     hash: "$2y$10$vfSi9m1OEnaluYBI3vRm1.Wi6fm//wfdPE4aN.IvABgykcA.5NBsi"
+  - email: preferences@test.local
+    username: preferences
+    userID: 5b0f6c1e-2d47-4a0b-9c3e-71f2ad86e4b9
+    hash: "$2y$10$vfSi9m1OEnaluYBI3vRm1.Wi6fm//wfdPE4aN.IvABgykcA.5NBsi"
   - email: human-operations@test.local
     username: human-operations
     userID: 61e7ff3d-5c6d-406f-ba4f-78da028f029a

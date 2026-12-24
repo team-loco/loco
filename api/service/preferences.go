@@ -218,10 +218,18 @@ func defaultWorkspacePreferences() *userv1.WorkspacePreferences {
 // defaultEnvironmentPreferences lays the dashboard out with every widget that answers what is
 // happening in the environment without choosing a resource or a query first.
 func defaultEnvironmentPreferences() *userv1.EnvironmentPreferences {
-	widgets := slices.DeleteFunc(defaultWidgets(), func(widget *userv1.DashboardWidget) bool {
-		return widget.GetLatency() != nil || widget.GetResourceChart() != nil || widget.GetLogs() != nil
-	})
+	widgets := slices.DeleteFunc(defaultWidgets(), addedByHand)
 	return &userv1.EnvironmentPreferences{Dashboard: &userv1.DashboardLayout{Widgets: widgets}}
+}
+
+// addedByHand reports whether a widget appears on a dashboard only once the person adds it.
+func addedByHand(widget *userv1.DashboardWidget) bool {
+	switch widget.GetSettings().(type) {
+	case *userv1.DashboardWidget_Latency, *userv1.DashboardWidget_ResourceChart, *userv1.DashboardWidget_Logs:
+		return true
+	default:
+		return false
+	}
 }
 
 const (

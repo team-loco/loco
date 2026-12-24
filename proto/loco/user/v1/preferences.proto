@@ -57,8 +57,13 @@ message UpdatePreferencesRequest {
   };
   option (buf.validate.message).cel = {
     id: "update_preferences.environment_id"
-    message: "environment and reset_dashboard need environment_id"
-    expression: "(!has(this.environment) && !this.reset_dashboard) || this.environment_id != ''"
+    message: "environment needs environment_id"
+    expression: "!has(this.environment) || this.environment_id != ''"
+  };
+  option (buf.validate.message).cel = {
+    id: "update_preferences.reset_dashboard_environment_id"
+    message: "reset_dashboard needs environment_id"
+    expression: "!this.reset_dashboard || this.environment_id != ''"
   };
   option (buf.validate.message).cel = {
     id: "update_preferences.reset_dashboard"

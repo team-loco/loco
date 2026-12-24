@@ -112,14 +112,15 @@ func TestPreferencesReturnDefaultsUntilChanged(t *testing.T) {
 	o.owner.updatePreferences(t, saveWidgets(environment, got.GetWidgetDefaults()...))
 
 	account := o.owner.preferences(t, "", "")
-	if account.GetWorkspace() != nil || account.GetEnvironment() != nil || account.GetWidgetDefaults() != nil {
-		t.Errorf("a request naming no workspace or environment returned them: %v", account)
+	if alone := (&userv1.GetPreferencesResponse{Account: want}); !proto.Equal(account, alone) {
+		t.Errorf("a request naming no workspace or environment returned %v, want %v", account, alone)
 	}
 }
 
 func TestUpdatePreferencesKeepsTheSettingsItLeavesOut(t *testing.T) {
 	t.Parallel()
 	o := newMembershipOrg(t)
+	initial := o.owner.preferences(t, "", "").GetAccount()
 	const rounds = 20
 	var writers sync.WaitGroup
 	for _, change := range []*userv1.AccountPreferences{
@@ -139,12 +140,12 @@ func TestUpdatePreferencesKeepsTheSettingsItLeavesOut(t *testing.T) {
 	writers.Wait()
 
 	account := o.owner.preferences(t, "", "").GetAccount()
-	if account.GetColorMode() != userv1.ColorMode_COLOR_MODE_DARK ||
-		account.GetClockFormat() != userv1.ClockFormat_CLOCK_FORMAT_12_HOUR || account.GetSounds() {
-		t.Errorf("after three concurrent writers, account = %v", account)
-	}
-	if !account.GetToasts() || account.GetColorTheme() != userv1.ColorTheme_COLOR_THEME_LOCO {
-		t.Errorf("a setting nobody changed left its default: %v", account)
+	want := proto.CloneOf(initial)
+	want.ColorMode = userv1.ColorMode_COLOR_MODE_DARK.Enum()
+	want.ClockFormat = userv1.ClockFormat_CLOCK_FORMAT_12_HOUR.Enum()
+	want.Sounds = new(false)
+	if !proto.Equal(account, want) {
+		t.Errorf("after three concurrent writers, account = %v, want %v", account, want)
 	}
 
 	o.owner.updatePreferences(t, pinLogs(o.shared, "level:error"))
@@ -369,22 +370,22 @@ func TestUpdatePreferencesRefusesInvalidSettings(t *testing.T) {
 	}
 	narrow := cpuChart("narrow", resource)
 	narrow.Columns = 2
+	layoutAndReset := saveWidgets(environment, cpuChart("a", resource))
+	layoutAndReset.ResetDashboard = true
 	for name, req := range map[string]*userv1.UpdatePreferencesRequest{
 		"unknown mode": {Account: &userv1.AccountPreferences{ColorMode: userv1.ColorMode(99).Enum()}},
 		"unset theme": {Account: &userv1.AccountPreferences{
 			ColorTheme: userv1.ColorTheme_COLOR_THEME_UNSPECIFIED.Enum(),
 		}},
-		"pins without a workspace":      pinLogs("", "level:error"),
-		"the same pin twice":            pinLogs(o.shared, "level:error", "level:error"),
-		"layout without an environment": saveWidgets(""),
-		"31 widgets":                    saveWidgets(environment, tooMany...),
-		"two widgets with one id":       saveWidgets(environment, cpuChart("a", resource), cpuChart("a", resource)),
-		"a widget narrower than 3":      saveWidgets(environment, narrow),
-		"a widget of no kind":           saveWidgets(environment, &userv1.DashboardWidget{Id: "a", Columns: 3}),
-		"reset without an environment":  {ResetDashboard: true},
-		"a layout together with a reset": {
-			EnvironmentId: environment, ResetDashboard: true, Environment: &userv1.EnvironmentPreferences{},
-		},
+		"pins without a workspace":       pinLogs("", "level:error"),
+		"the same pin twice":             pinLogs(o.shared, "level:error", "level:error"),
+		"layout without an environment":  saveWidgets(""),
+		"31 widgets":                     saveWidgets(environment, tooMany...),
+		"two widgets with one id":        saveWidgets(environment, cpuChart("a", resource), cpuChart("a", resource)),
+		"a widget narrower than 3":       saveWidgets(environment, narrow),
+		"a widget of no kind":            saveWidgets(environment, &userv1.DashboardWidget{Id: "a", Columns: 3}),
+		"reset without an environment":   {ResetDashboard: true},
+		"a layout together with a reset": layoutAndReset,
 		// What a JSON client's unknown setting or value decodes to.
 		"no setting": {Account: &userv1.AccountPreferences{}},
 		"no scope":   {},

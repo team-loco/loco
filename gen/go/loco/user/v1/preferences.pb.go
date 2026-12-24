@@ -1974,16 +1974,17 @@ const file_loco_user_v1_preferences_proto_rawDesc = "" +
 	"\aaccount\x18\x01 \x01(\v2 .loco.user.v1.AccountPreferencesR\aaccount\x12@\n" +
 	"\tworkspace\x18\x02 \x01(\v2\".loco.user.v1.WorkspacePreferencesR\tworkspace\x12F\n" +
 	"\venvironment\x18\x03 \x01(\v2$.loco.user.v1.EnvironmentPreferencesR\venvironment\x12F\n" +
-	"\x0fwidget_defaults\x18\x04 \x03(\v2\x1d.loco.user.v1.DashboardWidgetR\x0ewidgetDefaults\"\x97\x06\n" +
+	"\x0fwidget_defaults\x18\x04 \x03(\v2\x1d.loco.user.v1.DashboardWidgetR\x0ewidgetDefaults\"\xf8\x06\n" +
 	"\x18UpdatePreferencesRequest\x12:\n" +
 	"\aaccount\x18\x01 \x01(\v2 .loco.user.v1.AccountPreferencesR\aaccount\x12.\n" +
 	"\fworkspace_id\x18\x02 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\vworkspaceId\x12@\n" +
 	"\tworkspace\x18\x03 \x01(\v2\".loco.user.v1.WorkspacePreferencesR\tworkspace\x122\n" +
 	"\x0eenvironment_id\x18\x04 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\renvironmentId\x12F\n" +
 	"\venvironment\x18\x05 \x01(\v2$.loco.user.v1.EnvironmentPreferencesR\venvironment\x12'\n" +
-	"\x0freset_dashboard\x18\x06 \x01(\bR\x0eresetDashboard:\xa7\x03\xbaH\xa3\x03\x1ap\n" +
-	"\x1fupdate_preferences.workspace_id\x12\x1cworkspace needs workspace_id\x1a/!has(this.workspace) || this.workspace_id != ''\x1a\xa8\x01\n" +
-	"!update_preferences.environment_id\x123environment and reset_dashboard need environment_id\x1aN(!has(this.environment) && !this.reset_dashboard) || this.environment_id != ''\x1a\x83\x01\n" +
+	"\x0freset_dashboard\x18\x06 \x01(\bR\x0eresetDashboard:\x88\x04\xbaH\x84\x04\x1ap\n" +
+	"\x1fupdate_preferences.workspace_id\x12\x1cworkspace needs workspace_id\x1a/!has(this.workspace) || this.workspace_id != ''\x1az\n" +
+	"!update_preferences.environment_id\x12 environment needs environment_id\x1a3!has(this.environment) || this.environment_id != ''\x1a\x8d\x01\n" +
+	"1update_preferences.reset_dashboard_environment_id\x12$reset_dashboard needs environment_id\x1a2!this.reset_dashboard || this.environment_id != ''\x1a\x83\x01\n" +
 	"\"update_preferences.reset_dashboard\x12,set environment or reset_dashboard, not both\x1a/!has(this.environment) || !this.reset_dashboard\"\x1b\n" +
 	"\x19UpdatePreferencesResponse\"\xbe\x05\n" +
 	"\x12AccountPreferences\x12M\n" +
