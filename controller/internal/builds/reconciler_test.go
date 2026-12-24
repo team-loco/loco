@@ -554,6 +554,34 @@ var _ = Describe("Build reconcile", Ordered, func() {
 		Expect(build.Status.Phase).To(Equal(locov1alpha1.BuildPhaseSucceeded))
 	})
 
+	DescribeTable("records the start command of a Railpack build",
+		func(name, dockerfile, cmd string, want *string) {
+			r := testReconciler()
+			build := testBuild(name)
+			build.Spec.DockerfilePath = dockerfile
+			Expect(k8sClient.Create(ctx, build)).To(Succeed())
+			reconcileBuild(r, build)
+			job := buildJobFor(build)
+			result := fmt.Sprintf(`{"imageDigest":%q%s}`, testImageDigest, cmd)
+			createBuildPod(job, corev1.PodStatus{
+				Phase:             corev1.PodSucceeded,
+				ContainerStatuses: []corev1.ContainerStatus{terminated(buildContainerPush, 0, result)},
+			})
+
+			original := build.DeepCopy()
+			observeBuildJob(r, build, withCondition(job, batchv1.JobComplete, ""))
+			Expect(r.patchBuildStatus(ctx, build, original)).To(Succeed())
+			reconcileBuild(r, build)
+			Expect(build.Status.Phase).To(Equal(locov1alpha1.BuildPhaseSucceeded))
+			Expect(build.Status.StartCommand).To(Equal(want))
+		},
+		Entry("detected", "start-detected", "", `,"cmd":["npm start"]`, new("npm start")),
+		Entry("none detected", "start-none", "", `,"cmd":["/bin/bash"]`, new("")),
+		Entry("not reported", "start-unreported", "", "", nil),
+		Entry("with a NUL byte", "start-nul", "", `,"cmd":["npm\u0000start"]`, nil),
+		Entry("of a Dockerfile build", "start-dockerfile", "Dockerfile", `,"cmd":["serve"]`, nil),
+	)
+
 	It("reads the finished pod from the API server when the cache is behind", func() {
 		r := testReconciler()
 		build := testBuild("stale-pod-cache")

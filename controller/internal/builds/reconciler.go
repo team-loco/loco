@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -76,8 +77,9 @@ type Reconciler struct {
 // buildResult is the termination message the builder writes; keep it in sync with
 // result in builder/main.go.
 type buildResult struct {
-	ImageDigest string `json:"imageDigest"`
-	CacheDigest string `json:"cacheDigest"`
+	ImageDigest string   `json:"imageDigest"`
+	CacheDigest string   `json:"cacheDigest"`
+	Cmd         []string `json:"cmd"`
 }
 
 // +kubebuilder:rbac:groups=infra.loco.io,namespace=loco-builds,resources=builds,verbs=get;list;watch
@@ -251,6 +253,9 @@ func (r *Reconciler) completeBuild(
 	}
 	build.Status.ImageDigest = result.ImageDigest
 	build.Status.CacheDigest = result.CacheDigest
+	if railpackBuild(build) {
+		build.Status.StartCommand = railpackStartCommand(result.Cmd)
+	}
 	finishBuild(build, locov1alpha1.BuildPhaseSucceeded, buildMessageSucceeded)
 	return ctrl.Result{}, nil
 }
@@ -467,6 +472,22 @@ func parsePushResult(message string) (buildResult, error) {
 		return buildResult{}, fmt.Errorf("push step reported an invalid cache digest %q", result.CacheDigest)
 	}
 	return result, nil
+}
+
+// railpackNoStartCommand is the CMD Railpack gives an image whose start command it did not detect.
+const railpackNoStartCommand = "/bin/bash"
+
+// railpackStartCommand is the shell line a Railpack image passes to its entrypoint, /bin/bash -c.
+// A line with a NUL byte cannot run, and Postgres cannot store it.
+func railpackStartCommand(cmd []string) *string {
+	if len(cmd) != 1 || strings.ContainsRune(cmd[0], 0) {
+		return nil
+	}
+	command := cmd[0]
+	if command == railpackNoStartCommand {
+		command = ""
+	}
+	return &command
 }
 
 func finishBuild(build *locov1alpha1.Build, phase, message string) {

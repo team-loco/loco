@@ -221,6 +221,30 @@ func TestBuildStatusMovesTheBuildThroughItsPhases(t *testing.T) {
 	}
 }
 
+func TestBuildKeepsTheStartCommandItDetected(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	session, _ := f.dispatchSession()
+	for name, detected := range map[string]*string{
+		"detected":      new("npm start && echo done"),
+		"none detected": new(""),
+		"not reported":  nil,
+	} {
+		id := f.queued(t)
+		succeeded := buildStatus(id, agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED)
+		succeeded.ImageDigest = testImageDigest
+		succeeded.StartCommand = detected
+		if err := session.handleBuildStatus(f.ctx, succeeded); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		build := f.get(t, id)
+		wantStatus(t, build, buildv1.BuildStatus_BUILD_STATUS_SUCCEEDED)
+		if (build.StartCommand == nil) != (detected == nil) || build.GetStartCommand() != succeeded.GetStartCommand() {
+			t.Errorf("%s: start command = %v, want %v", name, build.StartCommand, detected)
+		}
+	}
+}
+
 func TestSucceededWithoutADigestFailsTheBuild(t *testing.T) {
 	t.Parallel()
 	f := newBuildFixture(t)

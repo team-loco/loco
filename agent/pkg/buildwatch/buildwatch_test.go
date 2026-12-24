@@ -286,6 +286,7 @@ func TestStatusIsForwardedWhenItChanges(t *testing.T) {
 	succeeded := build(buildName(testBuildID), testBuildID, locoControllerV1.BuildPhaseSucceeded)
 	succeeded.Status.ImageDigest = testDigest
 	succeeded.Status.CacheDigest = testCache
+	succeeded.Status.StartCommand = new("npm start")
 	finished := metav1.NewTime(time.Date(2026, 10, 6, 12, 0, 0, 0, time.UTC))
 	succeeded.Status.FinishedAt = &finished
 	w.observe(succeeded)
@@ -294,6 +295,9 @@ func TestStatusIsForwardedWhenItChanges(t *testing.T) {
 	}
 	if got[2].GetImageDigest() != testDigest || got[2].GetCacheDigest() != testCache {
 		t.Fatalf("success = %v, want both digests", got[2])
+	}
+	if got[2].GetStartCommand() != "npm start" {
+		t.Fatalf("start command = %q, want npm start", got[2].GetStartCommand())
 	}
 	if !got[2].GetFinishedAt().AsTime().Equal(finished.Time) {
 		t.Fatalf("success finished at %v, want %s", got[2].GetFinishedAt(), finished.Time)

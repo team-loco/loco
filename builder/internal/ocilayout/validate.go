@@ -102,28 +102,30 @@ func checkBlob(root *os.Root, name string) (int64, error) {
 	return n, nil
 }
 
-// ValidatePlatform checks the image BuildKit produced before it can be published as a successful build.
-func ValidatePlatform(dir string, platform workloadplatform.Platform) error {
+// PlatformConfig checks that the image BuildKit produced is for platform, before it can be published
+// as a successful build, and returns what a container of it runs with.
+func PlatformConfig(dir string, platform workloadplatform.Platform) (v1.Config, error) {
 	index, err := layout.ImageIndexFromPath(dir)
 	if err != nil {
-		return fmt.Errorf("read built image: %w", err)
+		return v1.Config{}, fmt.Errorf("read built image: %w", err)
 	}
-	supported, err := indexSupportsPlatform(index, platform)
+	config, err := indexConfig(index, platform)
 	if err != nil {
-		return err
+		return v1.Config{}, err
 	}
-	if !supported {
-		return fmt.Errorf("built image has no %s variant", platform)
+	if config == nil {
+		return v1.Config{}, fmt.Errorf("built image has no %s variant", platform)
 	}
-	return nil
+	return *config, nil
 }
 
-func indexSupportsPlatform(index v1.ImageIndex, platform workloadplatform.Platform) (bool, error) {
+// indexConfig returns the config of the last image for platform in the index, or nil without one.
+func indexConfig(index v1.ImageIndex, platform workloadplatform.Platform) (*v1.Config, error) {
 	manifest, err := index.IndexManifest()
 	if err != nil {
-		return false, fmt.Errorf("read built image index: %w", err)
+		return nil, fmt.Errorf("read built image index: %w", err)
 	}
-	found := false
+	var found *v1.Config
 	for _, descriptor := range manifest.Manifests {
 		if declared := descriptor.Platform; declared != nil &&
 			(declared.OS != "linux" || declared.Architecture != platform.Architecture()) {
@@ -132,16 +134,16 @@ func indexSupportsPlatform(index v1.ImageIndex, platform workloadplatform.Platfo
 		if descriptor.MediaType.IsIndex() {
 			child, readErr := index.ImageIndex(descriptor.Digest)
 			if readErr != nil {
-				return false, fmt.Errorf("read built child index: %w", readErr)
+				return nil, fmt.Errorf("read built child index: %w", readErr)
 			}
-			supported, checkErr := indexSupportsPlatform(child, platform)
+			config, checkErr := indexConfig(child, platform)
 			if checkErr != nil {
-				return false, checkErr
+				return nil, checkErr
 			}
-			if !supported {
-				return false, fmt.Errorf("built child index has no %s variant", platform)
+			if config == nil {
+				return nil, fmt.Errorf("built child index has no %s variant", platform)
 			}
-			found = true
+			found = config
 			continue
 		}
 		if !descriptor.MediaType.IsImage() {
@@ -149,16 +151,16 @@ func indexSupportsPlatform(index v1.ImageIndex, platform workloadplatform.Platfo
 		}
 		image, readErr := index.Image(descriptor.Digest)
 		if readErr != nil {
-			return false, fmt.Errorf("read built image manifest: %w", readErr)
+			return nil, fmt.Errorf("read built image manifest: %w", readErr)
 		}
 		config, configErr := image.ConfigFile()
 		if configErr != nil {
-			return false, fmt.Errorf("read built image configuration: %w", configErr)
+			return nil, fmt.Errorf("read built image configuration: %w", configErr)
 		}
 		if config.OS != "linux" || config.Architecture != platform.Architecture() {
-			return false, fmt.Errorf("built image targets %s/%s, expected %s", config.OS, config.Architecture, platform)
+			return nil, fmt.Errorf("built image targets %s/%s, expected %s", config.OS, config.Architecture, platform)
 		}
-		found = true
+		found = &config.Config
 	}
 	return found, nil
 }

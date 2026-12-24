@@ -93,6 +93,11 @@ type BuildStatus struct {
 	// +optional
 	CacheDigest string `json:"cacheDigest,omitempty"`
 
+	// StartCommand is the shell line a Railpack image runs by default; empty when Railpack detected none.
+	// +optional
+	// +kubebuilder:validation:MaxLength=4096
+	StartCommand *string `json:"startCommand,omitempty"`
+
 	// +optional
 	Message string `json:"message,omitempty"`
 

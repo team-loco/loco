@@ -142,6 +142,11 @@ spec:
               stageSince:
                 format: date-time
                 type: string
+              startCommand:
+                description: StartCommand is the shell line a Railpack image runs
+                  by default; empty when Railpack detected none.
+                maxLength: 4096
+                type: string
               startedAt:
                 format: date-time
                 type: string

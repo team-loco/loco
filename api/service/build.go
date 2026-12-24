@@ -816,6 +816,7 @@ func buildToProto(b genDb.Build) *buildv1.Build {
 		GitBranch:              b.GitBranch,
 		GitCommitMessage:       b.GitCommitMessage,
 		GitRepository:          b.GitRepository,
+		StartCommand:           b.StartCommand,
 	}
 	if b.OriginEnvironmentID != nil {
 		originID := b.OriginEnvironmentID.String()
