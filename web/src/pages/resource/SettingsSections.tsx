@@ -7,18 +7,20 @@ import type { RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 
 import { RegionCard, RegionCards } from "@/components/design/RegionCards";
 import { CommandFields } from "@/components/design/CommandFields";
-import { ErrorState } from "@/components/design/ErrorState";
+import { ErrorState, PartialError } from "@/components/design/ErrorState";
 import { Field } from "@/components/design/Field";
 import { Input } from "@/components/design/Input";
 import { SegmentedChoice } from "@/components/design/SegmentedChoice";
 import { SliderValue, StepSlider, stepLabel } from "@/components/design/StepSlider";
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/design/InputGroup";
 import { AutoscalingSwitch, ScalingFields } from "@/components/design/ScalingFields";
+import { Skeleton } from "@/components/design/Skeleton";
 import { SoonTag } from "@/components/design/SoonTag";
 import { Switch } from "@/components/design/Switch";
 import { useImageCheck } from "@/hooks/useImageCheck";
 import { joinImage, parseImage, splitImage } from "@/lib/image";
 import type { HealthForm, Scaling } from "@/lib/new-resource";
+import { isStartLine, type RailpackStart } from "@/lib/start-command";
 import { cpuWith, memoryWith, type SizeOptions } from "@/lib/sizing";
 
 import {
@@ -178,18 +180,55 @@ export function CommandSection({
 	describedBy,
 	onChange,
 	workspaceId,
+	railpack,
+	loading,
+	loadError,
+	onRetry,
 }: SectionProps & {
 	workspaceId: string;
+	/** Set when Railpack built the image. */
+	railpack: RailpackStart | undefined;
+	/** The build of the image is still being read. */
+	loading: boolean;
+	/** Why the build of the image could not be read. */
+	loadError: Error | null;
+	onRetry: () => Promise<unknown>;
 }) {
 	const image = draft.image ?? base.image;
 	const imageEdited = image !== base.image;
 	const imageCheck = useImageCheck(workspaceId, imageEdited ? image : "");
 	const defaults = imageEdited ? imageCheck.defaults : base.build;
+	if (loading) {
+		return (
+			<SectionBody>
+				<Skeleton className="h-16 w-full" />
+			</SectionBody>
+		);
+	}
+	if (loadError !== null) {
+		return (
+			<PartialError
+				title="Couldn’t load the start command"
+				detail="The build of this image is unavailable."
+				error={loadError}
+				onRetry={onRetry}
+			/>
+		);
+	}
+	const oneLine =
+		railpack !== undefined && isStartLine({ command: draft.command ?? base.command, args: draft.args ?? base.args });
 	return (
-		<SectionBody hint="How the container starts. Loco passes each entry to the program as one argument, without a shell.">
+		<SectionBody
+			hint={
+				oneLine
+					? "How the container starts. The line runs in a bash shell."
+					: "How the container starts. Loco passes each entry to the program as one argument, without a shell."
+			}
+		>
 			<CommandFields
 				value={{ command: draft.command ?? base.command, args: draft.args ?? base.args }}
 				defaults={defaults}
+				railpack={railpack}
 				errors={{ command: errors.command }}
 				disabled={locked}
 				describedBy={describedBy}

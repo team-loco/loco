@@ -242,12 +242,6 @@ export function firstError(errors: FormErrors): ReactNode {
 	return ordered.find((e) => e !== null) ?? null;
 }
 
-/** The start command as one line, or "Image default" when neither field is set. */
-export function commandSummary(value: Pick<NewResourceForm, "command" | "args">): string {
-	const words = [...value.command, ...value.args];
-	return words.length === 0 ? "Image default" : words.join(" ");
-}
-
 /** Whether the form sends a health check: switched on with a path. */
 export function checksHealth(health: HealthForm): boolean {
 	return health.enabled && health.path !== "";

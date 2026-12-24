@@ -16,7 +16,6 @@ import {
 	healthCheckSpec,
 	scalingSpec,
 	imageError,
-	commandSummary,
 	mergeEnv,
 	nameFromImage,
 	portRangeError,
@@ -201,11 +200,6 @@ test("apiFieldError maps a validation violation to the field it names", () => {
 	expect(apiFieldError(err)).toEqual({ field: "interval", message: "Must be greater than or equal to 1" });
 	expect(apiFieldError(new ConnectError("name is taken", Code.AlreadyExists))).toBeNull();
 	expect(apiFieldError(new Error("offline"))).toBeNull();
-});
-
-test("commandSummary joins the entries or names the image default", () => {
-	expect(commandSummary({ command: [], args: [] })).toBe("Image default");
-	expect(commandSummary({ command: ["/http-echo"], args: ["-text=hi"] })).toBe("/http-echo -text=hi");
 });
 
 test("imageError asks for an image reference before the drawer opens", () => {

@@ -1,4 +1,5 @@
 import type { SizeOptions } from "@/lib/sizing";
+import { startSummary, type RailpackStart } from "@/lib/start-command";
 import { cpuWith, memoryWith, type SizeOption } from "@/lib/sizing";
 
 import type { Baseline, SettingsDraft } from "./settings-draft";
@@ -13,6 +14,8 @@ export interface SummaryInput {
 	sizes: SizeOptions;
 	/** The saved GitHub source, as "repository on branch". */
 	source: string | undefined;
+	/** Set when Railpack built the image. */
+	railpack: RailpackStart | undefined;
 	/** Hostnames the resource answers on in this environment. */
 	hostnames: readonly string[];
 	worker: boolean;
@@ -50,11 +53,7 @@ export const ROWS = {
 		label: "Start command",
 		fields: ["command", "args"],
 		errors: ["command"],
-		summary: ({ want }) => {
-			const words = [...want.command, ...want.args];
-			if (words.length > 0) return words.join(" ");
-			return "The image's own";
-		},
+		summary: ({ want, railpack }) => startSummary(want, railpack, "The image's own"),
 	},
 	regions: {
 		label: "Regions",

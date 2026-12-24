@@ -25,6 +25,7 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { resolveDraftImage, useImageCheck } from "@/hooks/useImageCheck";
 import { NEEDS_ADMIN, NEEDS_WRITE } from "@/hooks/useMyScopes";
+import { useRailpackStart } from "@/hooks/useRailpackStart";
 import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { jobSettingsErrors, mergeVars, regionSizes, type JobCreateForm, type JobSize } from "@/lib/job-form";
 import { joinImage, splitImage } from "@/lib/image";
@@ -162,6 +163,7 @@ export function JobSettingsView({
 	const form: JobSettingsForm = { ...base, ...edits };
 	const imageEdited = form.image !== base.image;
 	const imageCheck = useImageCheck(resource.workspaceId, imageEdited ? form.image : "");
+	const railpack = useRailpackStart(imageEdited ? undefined : build);
 	const nameEdited = form.name.trim() !== base.name;
 	const taken = useTakenKeys(resource.workspaceId, nameEdited ? [form.name] : [], [], resource.id);
 	const descriptionEdited = form.description !== base.description;
@@ -352,13 +354,25 @@ export function JobSettingsView({
 						title="Start command"
 						hint="What each run executes. The run succeeds when it exits with code 0."
 					>
-						<CommandFields
-							defaults={imageEdited ? imageCheck.defaults : build}
-							value={form}
-							errors={errors}
-							disabled={disabled}
-							onChange={patch}
-						/>
+						{railpack.loading ? (
+							<Skeleton className="h-16 w-full" />
+						) : railpack.error === null ? (
+							<CommandFields
+								defaults={imageEdited ? imageCheck.defaults : build}
+								railpack={railpack.start}
+								value={form}
+								errors={errors}
+								disabled={disabled}
+								onChange={patch}
+							/>
+						) : (
+							<PartialError
+								title="Couldn’t load the start command"
+								detail="The build of this image is unavailable."
+								error={railpack.error}
+								onRetry={railpack.refetch}
+							/>
+						)}
 					</SettingsBlock>
 					<SettingsBlock id="set-env" title="Variables" hint="Available to every run.">
 						<fieldset disabled={disabled} className="m-0 min-w-0 border-0 p-0">
