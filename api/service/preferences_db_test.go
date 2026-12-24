@@ -13,17 +13,6 @@ import (
 	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
 )
 
-func (o *membershipOrg) defaultEnvironment(t *testing.T, workspaceID string) string {
-	t.Helper()
-	var id uuid.UUID
-	err := o.api.pool.QueryRow(t.Context(),
-		"SELECT id FROM environments WHERE workspace_id = $1", workspaceID).Scan(&id)
-	if err != nil {
-		t.Fatalf("default environment: %v", err)
-	}
-	return id.String()
-}
-
 func (o *membershipOrg) grantResource(t *testing.T, user membershipUser, resourceID uuid.UUID, scope genDb.Scope) {
 	t.Helper()
 	if err := o.api.queries.AddUserScope(t.Context(), genDb.AddUserScopeParams{
@@ -79,7 +68,7 @@ func cpuChart(id string, resourceID uuid.UUID) *userv1.DashboardWidget {
 func TestPreferencesReturnDefaultsUntilChanged(t *testing.T) {
 	t.Parallel()
 	o := newMembershipOrg(t)
-	environment := o.defaultEnvironment(t, o.shared)
+	environment := testDefaultEnvironment(t, o.api.queries, uuid.MustParse(o.shared)).String()
 
 	got := o.owner.preferences(t, o.shared, environment)
 	want := &userv1.AccountPreferences{
@@ -173,7 +162,7 @@ func TestUpdatePreferencesKeepsTheSettingsItLeavesOut(t *testing.T) {
 func TestDashboardLayoutSavesReplacesAndResets(t *testing.T) {
 	t.Parallel()
 	o := newMembershipOrg(t)
-	environment := o.defaultEnvironment(t, o.shared)
+	environment := testDefaultEnvironment(t, o.api.queries, uuid.MustParse(o.shared)).String()
 	resource := o.sharedResource(t, "svc")
 	initial := o.owner.preferences(t, "", environment).GetEnvironment()
 
@@ -200,7 +189,7 @@ func TestDashboardLayoutSavesReplacesAndResets(t *testing.T) {
 func TestWorkspacePreferencesNeedAReadableResource(t *testing.T) {
 	t.Parallel()
 	o := newMembershipOrg(t)
-	environment := o.defaultEnvironment(t, o.shared)
+	environment := testDefaultEnvironment(t, o.api.queries, uuid.MustParse(o.shared)).String()
 	resource := o.sharedResource(t, "svc")
 	sibling := o.sibling
 
@@ -304,7 +293,7 @@ func TestPreferencesBelongToTheSignedInPerson(t *testing.T) {
 func TestUpdatePreferencesIsAllOrNothing(t *testing.T) {
 	t.Parallel()
 	o := newMembershipOrg(t)
-	foreign := o.defaultEnvironment(t, o.sibling)
+	foreign := testDefaultEnvironment(t, o.api.queries, uuid.MustParse(o.sibling)).String()
 	req := pinLogs(o.shared, "level:error")
 	req.Account = &userv1.AccountPreferences{Sounds: new(false)}
 	req.EnvironmentId = foreign
@@ -314,7 +303,7 @@ func TestUpdatePreferencesIsAllOrNothing(t *testing.T) {
 	}
 
 	// The environment is written last, so a failure there must undo the account and the pins.
-	req.EnvironmentId = o.defaultEnvironment(t, o.shared)
+	req.EnvironmentId = testDefaultEnvironment(t, o.api.queries, uuid.MustParse(o.shared)).String()
 	if _, err := o.api.pool.Exec(t.Context(), `ALTER TABLE user_preferences
 		ADD CONSTRAINT refuse_environments CHECK (environment_id IS NULL)`); err != nil {
 		t.Fatal(err)
@@ -331,7 +320,7 @@ func TestUpdatePreferencesIsAllOrNothing(t *testing.T) {
 func TestPreferencesGoWithTheirOwner(t *testing.T) {
 	t.Parallel()
 	o := newMembershipOrg(t)
-	environment := o.defaultEnvironment(t, o.shared)
+	environment := testDefaultEnvironment(t, o.api.queries, uuid.MustParse(o.shared)).String()
 	stored := func() int {
 		t.Helper()
 		var count int
@@ -362,7 +351,7 @@ func TestPreferencesGoWithTheirOwner(t *testing.T) {
 func TestUpdatePreferencesRefusesInvalidSettings(t *testing.T) {
 	t.Parallel()
 	o := newMembershipOrg(t)
-	environment := o.defaultEnvironment(t, o.shared)
+	environment := testDefaultEnvironment(t, o.api.queries, uuid.MustParse(o.shared)).String()
 	resource := uuid.New()
 	tooMany := make([]*userv1.DashboardWidget, 31)
 	for i := range tooMany {
