@@ -46,7 +46,7 @@ loco bucket delete uploads photos/2026/cat.png
 - `upload` stores one file under its own name, under the object name given after it, or in a folder when that name ends in `/`. It replaces an object with the same name without asking, once the whole file has arrived. An upload that fails, is canceled or whose file changes meanwhile stores nothing. If the answer to its last step is lost, the object may have been stored: the error says so and names the command that lists its folder, where the object's time shows whether it is new. A file can hold up to 5 TiB, and its upload has a day to finish: the store deletes unfinished uploads after that.
 - `list` shows the subfolders and objects of one folder, each object with its size and the time it was written. A folder with more than 50 entries comes in groups of 50, each listing its subfolders before its objects. It stops after 100 entries unless `--limit` asks for more.
 - `download` saves the object in the current directory under the last part of its name, or at the path given after it. `-` writes it to standard output. The file appears once the whole object has arrived; a download that fails or is canceled leaves no partial file and keeps the file that was there. A file it replaces keeps its permissions, and a symbolic link keeps pointing to the file, which is replaced.
-- `link` prints a URL that downloads the object without keys until the time it names. Anyone with the link can use it.
+- `link` prints a URL that downloads the object without keys until the time it names. Anyone with the link can use it. `--lifetime` sets [how long it works](#share-an-object).
 - `delete` asks first; `--yes` skips the question. A deleted object cannot be recovered.
 
 Listing, downloading and linking need read access to the bucket, and uploading and deleting need write access. Uploads and downloads go straight to and from the region's object store, and the CLI never receives the bucket's keys for them. The dashboard's bucket page browses, links and deletes objects too.
@@ -126,6 +126,12 @@ loco resource outputs uploads --env staging --reveal > .env
 ## Share an object
 
 Open an object in the console, pick how long the link works, such as 1 hour, 1 day or 7 days, and choose **Copy link**. Anyone with the link can read that object without keys or a Loco account until the link expires. Read access to the bucket is enough to make one.
+
+With the CLI, `loco bucket link` prints the link and the time it expires. `--lifetime` takes a duration in hours, minutes or seconds, from 1 minute to 7 days (`168h`):
+
+```sh
+loco bucket link uploads photos/2026/cat.png --lifetime 24h
+```
 
 Through the API, `GetBucketObjectURL` takes a `lifetime` from 1 minute to 7 days, the longest a signed S3 URL can last, and returns the link with its `expires_at`. Without a `lifetime` the link works for 1 hour, unless the operator sets [`LOCO_BUCKET_LINK_TTL`](../reference/api-environment.md#buckets).
 

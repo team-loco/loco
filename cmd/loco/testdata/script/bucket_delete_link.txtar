@@ -7,6 +7,13 @@ stdout '^http://.*key=photos%2Fmy\+cat\.png$'
 stderr '^The link works until 2026-12-01T09:30:00Z\.$'
 exec loco bucket link uploads 'photos/my cat.png' -o json
 stdout '"url":"http://.*"expiresAt":"2026-12-01T09:30:00Z"'
+
+# --lifetime sets how long the link works, and the API refuses one outside its limits.
+exec loco bucket link uploads 'photos/my cat.png' --lifetime 24h
+stderr '^The link works until 2026-12-02T09:30:00Z\.$'
+! exec loco bucket link uploads 'photos/my cat.png' --lifetime 0s
+stderr '(?i)link to photos/my cat\.png in uploads: validation error: lifetime: must be greater than or equal to 60s'
+
 ! exec loco bucket link uploads photos/dog.png
 stderr '(?i)link to photos/dog\.png in uploads: object not found'
 

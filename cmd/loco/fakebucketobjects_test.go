@@ -202,9 +202,16 @@ func (s *fakeResourceService) GetBucketObjectURL(
 	if _, held := objects[req.GetKey()]; !held {
 		return nil, connect.NewError(connect.CodeNotFound, "object not found")
 	}
+	// The default lifetime ends at fakeObjectTime.
+	lifetime := req.GetLifetime().AsDuration()
+	if req.GetLifetime() != nil && lifetime < time.Minute {
+		return nil, connect.NewError(connect.CodeInvalidArgument,
+			"validation error: lifetime: must be greater than or equal to 60s and less than or equal to 604800s")
+	}
 	query := storeQuery(req.GetResourceId(), req.GetEnvironmentId(), req.GetKey())
 	return &resourcev1.GetBucketObjectURLResponse{
-		Url: s.api.platform.baseURL + fakeStorePath + "?" + query.Encode(), ExpiresAt: timestamppb.New(fakeObjectTime),
+		Url:       s.api.platform.baseURL + fakeStorePath + "?" + query.Encode(),
+		ExpiresAt: timestamppb.New(fakeObjectTime.Add(lifetime)),
 	}, nil
 }
 

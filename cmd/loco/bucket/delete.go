@@ -32,7 +32,7 @@ func newDeleteCmd() *cobra.Command {
 				return err
 			}
 			// Deleting a key the bucket does not hold succeeds, so a mistyped one is caught here.
-			if _, err = t.objectURL(cmd, key); err != nil {
+			if _, err = t.objectURL(cmd, key, nil); err != nil {
 				return fmt.Errorf("delete %s from %s: %w", printable(key), name, err)
 			}
 			environment := t.Environment.GetSlug()

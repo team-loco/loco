@@ -100,7 +100,7 @@ func downloadURL(cmd *cobra.Command, name, key string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	link, err := t.objectURL(cmd, key)
+	link, err := t.objectURL(cmd, key, nil)
 	return link.GetUrl(), downloadError(name, key, err)
 }
 
