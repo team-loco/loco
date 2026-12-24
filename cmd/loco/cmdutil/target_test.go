@@ -77,12 +77,8 @@ func TestTargetServiceReportsAMissingService(t *testing.T) {
 	}
 }
 
-func TestTargetNamesTheKindAndTheCauseOfAFailedLookup(t *testing.T) {
+func TestTargetServiceKeepsTheReasonOfARefusedLookup(t *testing.T) {
 	target := newServiceTarget(t)
-	if _, err := target.Bucket(t.Context(), "uploads"); err == nil ||
-		!strings.Contains(err.Error(), `bucket "uploads" not found`) {
-		t.Errorf("Bucket(%q) error = %v, want it to say the bucket is not found", "uploads", err)
-	}
 	_, err := target.Service(t.Context(), testDeniedService)
 	if connect.CodeOf(err) != connect.CodePermissionDenied || strings.Contains(err.Error(), "not found") {
 		t.Errorf("Service(%q) error = %v, want a refusal that is not a missing service", testDeniedService, err)

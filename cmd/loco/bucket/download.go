@@ -163,12 +163,22 @@ func replacedFile(path string) (string, fs.FileInfo, error) {
 
 // fetchFile downloads url beside path and renames it there once whole, so path never holds a part.
 func fetchFile(ctx context.Context, url, path string, existing fs.FileInfo) (int64, error) {
+	mode := fs.FileMode(0o666)
+	if existing != nil {
+		mode = 0o600
+	}
 	partial := filepath.Join(filepath.Dir(path), ".loco-download-"+rand.Text())
-	file, err := createPartial(partial, existing)
+	file, err := os.OpenFile(partial, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return 0, err
 	}
-	size, err := fetch(ctx, url, file)
+	if existing != nil {
+		err = os.Chmod(partial, existing.Mode().Perm())
+	}
+	var size int64
+	if err == nil {
+		size, err = fetch(ctx, url, file)
+	}
 	err = errors.Join(err, file.Close())
 	if err == nil {
 		err = os.Rename(partial, path)
@@ -177,21 +187,6 @@ func fetchFile(ctx context.Context, url, path string, existing fs.FileInfo) (int
 		return 0, errors.Join(err, os.Remove(partial))
 	}
 	return size, nil
-}
-
-// createPartial creates path with the permissions of the existing file, or the default ones without one.
-func createPartial(path string, existing fs.FileInfo) (*os.File, error) {
-	if existing == nil {
-		return os.Create(path)
-	}
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	if err = os.Chmod(path, existing.Mode().Perm()); err != nil {
-		return nil, errors.Join(err, file.Close(), os.Remove(path))
-	}
-	return file, nil
 }
 
 // fetch writes the object at url to out; a body shorter than its Content-Length is an error.
