@@ -47,7 +47,9 @@ SIGNED_PATH = (
     f"&X-Amz-Signature={SIGNATURE}"
 )
 BUCKET_HOST = "uploads.s3.local-1.onloco.app"
+S3_ADDRESS = "s3.local-1.onloco.app"
 POOL_ROUTE = f"httproute/{RELEASE_NAMESPACE}/loco-object-store/rule/0/match/0/*_s3_local-1_onloco_app"
+S3_ADDRESS_ROUTE = f"httproute/{RELEASE_NAMESPACE}/loco-object-store/rule/0/match/0/s3_local-1_onloco_app"
 FALLBACK_ROUTE = (
     "httproute/loco-worker-fallback/application-fallback/rule/0/match/0/*_onloco_app"
 )
@@ -138,36 +140,38 @@ def test_other_platform_metrics_pass_whatever_their_name(kept_metrics):
     assert kept_metrics["loco-controller-0"] == set(UNREAD[:1]), kept_metrics
 
 
-@pytest.fixture(scope="module")
-def gateway_logs(worker_relays, tmp_path_factory):
-    """Send the gateway's access logs of a bucket request and an app request through tenancy."""
+def through_tenancy(worker_relays, directory, requests):
+    """Send the gateway's access log of each (route, host, path) through tenancy; return (resource, record) pairs."""
     _, payload, records = SIGNALS["logs"]
     processors = worker_relays["workload-collector"]["processors"]
     config = pipeline(
         "logs", processors, ["transform/envoy_tenancy", "groupbyattrs/tenancy"]
     )
     resource = {"attributes": attributes({GATEWAY_LABEL: "loco"})}
-    with run_collector(
-        tmp_path_factory.mktemp("gateway-logs"), config, "workload-collector"
-    ) as collector:
-        for route, host in [
-            (POOL_ROUTE, BUCKET_HOST),
-            (APP_ROUTE, "storefront.onloco.app"),
-            (APP_ROUTE, "invoices.s3.local-1.onloco.app"),
-            (FALLBACK_ROUTE, "receipts.s3.local-1.onloco.app"),
-        ]:
-            record = attributes(
-                {"route_name": route, "authority": host, "path": SIGNED_PATH}
-            )
+    with run_collector(directory, config, "workload-collector") as collector:
+        for route, host, path in requests:
+            record = attributes({"route_name": route, "authority": host, "path": path})
             post_otlp(collector, "logs", payload(resource, record))
-        received = read_output(collector, records, 4)
-    return {
-        flatten(record["attributes"])["authority"]: (
-            flatten(resource["attributes"]),
-            flatten(record["attributes"]),
-        )
+        received = read_output(collector, records, len(requests))
+    return [
+        (flatten(resource["attributes"]), flatten(record["attributes"]))
         for resource, record in received
-    }
+    ]
+
+
+@pytest.fixture(scope="module")
+def gateway_logs(worker_relays, tmp_path_factory):
+    logs = through_tenancy(
+        worker_relays,
+        tmp_path_factory.mktemp("gateway-logs"),
+        [
+            (POOL_ROUTE, BUCKET_HOST, SIGNED_PATH),
+            (APP_ROUTE, "storefront.onloco.app", SIGNED_PATH),
+            (APP_ROUTE, "invoices.s3.local-1.onloco.app", SIGNED_PATH),
+            (FALLBACK_ROUTE, "receipts.s3.local-1.onloco.app", SIGNED_PATH),
+        ],
+    )
+    return {record["authority"]: (resource, record) for resource, record in logs}
 
 
 def test_bucket_access_logs_carry_their_bucket_and_no_workspace(gateway_logs):
@@ -176,6 +180,23 @@ def test_bucket_access_logs_carry_their_bucket_and_no_workspace(gateway_logs):
     assert "loco.workspace.id" not in resource, resource
     assert "loco.telemetry.scope" not in resource, resource
     assert record["authority"] == BUCKET_HOST, record
+
+
+def test_path_style_access_logs_carry_the_bucket_of_their_path(worker_relays, tmp_path):
+    paths = ["/uploads/a.txt", "/uploads?list-type=2", "/uploads", "/", "/?x-id=List"]
+    logs = through_tenancy(
+        worker_relays,
+        tmp_path,
+        [(S3_ADDRESS_ROUTE, S3_ADDRESS, path) for path in paths],
+    )
+    buckets = {record["path"]: item.get("loco.resource.id") for item, record in logs}
+    assert buckets == {
+        "/uploads/a.txt": "uploads",
+        "/uploads?list-type=2": "uploads",
+        "/uploads": "uploads",
+        "/": None,
+        "/?x-id=List": None,
+    }
 
 
 def test_only_the_object_store_route_names_a_bucket(gateway_logs):

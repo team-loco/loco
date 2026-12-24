@@ -5,7 +5,6 @@ from pathlib import PurePosixPath
 from typing import Annotated
 
 import boto3
-from botocore.config import Config
 from botocore.exceptions import ClientError, ConnectionError, HTTPClientError
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -33,7 +32,6 @@ s3 = boto3.client(
     region_name=os.environ["S3_REGION"],
     aws_access_key_id=os.environ["S3_ACCESS_KEY_ID"],
     aws_secret_access_key=os.environ["S3_SECRET_ACCESS_KEY"],
-    config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}),
 )
 
 app = FastAPI()

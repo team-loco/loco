@@ -46,6 +46,22 @@ spec:
     commonName: {{ $wildcard | quote }}
     dnsNames:
         - {{ $wildcard | quote }}
+{{- $endpoint := include "loco-worker.objectStoreDomain" (list $ $domain) }}
+---
+# Two listeners whose certificates share a name lose HTTP/2 in Envoy Gateway.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+    name: {{ printf "%s-endpoint" (include "loco-worker.objectStoreCertificate" (list $ $domain)) }}
+    namespace: {{ $.Release.Namespace }}
+spec:
+    secretName: {{ include "loco-worker.objectStoreEndpointTLSSecret" (list $ $domain) }}
+    issuerRef:
+        name: {{ $.Values.certManager.issuer.name }}
+        kind: {{ $.Values.certManager.issuer.kind }}
+    commonName: {{ $endpoint | quote }}
+    dnsNames:
+        - {{ $endpoint | quote }}
 {{- end }}
 {{- end }}
 {{- end }}

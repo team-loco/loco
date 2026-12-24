@@ -177,7 +177,7 @@ loco-object-store
 9000
 {{- end -}}
 
-{{/* The pool's S3 domain under one apps domain: s3.<region>.<apps domain>; buckets are its subdomains. */}}
+{{/* The pool's S3 domain under one apps domain, s3.<region>.<apps domain>: path-style requests go to it and virtual-hosted ones to its subdomains. */}}
 {{- define "loco-worker.objectStoreDomain" -}}
 {{- $root := index . 0 -}}
 {{- $region := $root.Values.global.region -}}
@@ -197,8 +197,13 @@ loco-object-store
 {{- if $values.objectStore.existingTLSSecret -}}
 {{- $values.objectStore.existingTLSSecret -}}
 {{- else if $values.certManager.existingTLSSecret -}}
-{{- fail "objectStore.enabled with certManager.existingTLSSecret needs objectStore.existingTLSSecret, a Secret covering *.s3.<region>.<app domain>" -}}
+{{- fail "objectStore.enabled with certManager.existingTLSSecret needs objectStore.existingTLSSecret, a Secret covering s3.<region>.<app domain> and *.s3.<region>.<app domain>" -}}
 {{- else -}}
 {{- printf "%s-tls" (include "loco-worker.objectStoreCertificate" .) -}}
 {{- end -}}
+{{- end -}}
+
+{{/* The Secret of the bare S3 address's certificate: objectStore.existingTLSSecret, else the chart's own Certificate. */}}
+{{- define "loco-worker.objectStoreEndpointTLSSecret" -}}
+{{- default (printf "%s-endpoint-tls" (include "loco-worker.objectStoreCertificate" .)) (index . 0).Values.objectStore.existingTLSSecret -}}
 {{- end -}}

@@ -63,26 +63,31 @@ A bucket provides five outputs. A service or job reads them as `${{ uploads.KEY 
 
 Loco picks the S3 name when it creates the bucket, and the name never changes. Read it from `S3_BUCKET` instead of writing the slug into code.
 
-The bucket answers at its own address, `https://<S3_BUCKET>.s3.<region>.<apps domain>`, such as `https://uploads-3fa1b2c4.s3.us-ca-1.apps.example.com`. S3 clients call this virtual-hosted addressing, and it is the only addressing Loco serves: give the client `S3_ENDPOINT` and `S3_REGION`, turn path-style addressing off, and name the bucket in each request. Loco serves no path-style requests, `https://s3.<region>.<apps domain>/<bucket>/<key>`; the region's S3 address has no certificate or route of its own. With boto3, which needs virtual-hosted addressing set for an endpoint outside AWS:
+Give any S3 client `S3_ENDPOINT`, `S3_REGION` and the keys, and name the bucket in each request; every other setting can stay at its default. With boto3:
 
 ```python
 import os
 
 import boto3
-from botocore.config import Config
 
 s3 = boto3.client(
     "s3",
     endpoint_url=os.environ["S3_ENDPOINT"],
     region_name=os.environ["S3_REGION"],
-    config=Config(s3={"addressing_style": "virtual"}),
     aws_access_key_id=os.environ["S3_ACCESS_KEY_ID"],
     aws_secret_access_key=os.environ["S3_SECRET_ACCESS_KEY"],
 )
 s3.put_object(Bucket=os.environ["S3_BUCKET"], Key="tmp/report.csv", Body=b"id,total\n")
 ```
 
-With the AWS SDK for JavaScript v3, whose `forcePathStyle` stays at its default, `false`:
+With the AWS CLI:
+
+```sh
+AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... \
+  aws s3 ls "s3://$S3_BUCKET/" --endpoint-url "$S3_ENDPOINT" --region "$S3_REGION"
+```
+
+With the AWS SDK for JavaScript v3:
 
 ```js
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
@@ -98,16 +103,16 @@ const s3 = new S3Client({
 await s3.send(new PutObjectCommand({ Bucket: process.env.S3_BUCKET, Key: "tmp/report.csv", Body: "id,total\n" }));
 ```
 
-The AWS CLI uses path-style addressing for an endpoint outside AWS, which Loco does not serve: the request goes to the region's S3 address and fails with a certificate error. Set virtual-hosted addressing first, for the default profile or the one you use:
+A bucket answers at two addresses, both over HTTPS only, and a client can use either:
 
-```sh
-aws configure set default.s3.addressing_style virtual
-aws configure set s3.addressing_style virtual --profile loco   # for a named profile
-AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... \
-  aws s3 ls "s3://$S3_BUCKET/" --endpoint-url "$S3_ENDPOINT" --region "$S3_REGION"
-```
+| Addressing | Address |
+|---|---|
+| Path-style | `https://s3.<region>.<apps domain>/<S3_BUCKET>/<key>`, such as `https://s3.us-ca-1.apps.example.com/uploads-3fa1b2c4/tmp/report.csv` |
+| Virtual-hosted | `https://<S3_BUCKET>.s3.<region>.<apps domain>/<key>`, such as `https://uploads-3fa1b2c4.s3.us-ca-1.apps.example.com/tmp/report.csv` |
 
-Every request needs the keys: a signed S3 request, or a presigned URL made with the keys. There is no public read. The keys reach this one bucket and nothing else: they can list, read, write and delete its objects, and cannot change its settings or reach another bucket.
+With `S3_ENDPOINT` set, boto3 and the AWS CLI use path-style addressing by default and the JavaScript SDK virtual-hosted. A presigned URL carries the address its client uses.
+
+Every request needs the keys: a signed S3 request, or a presigned URL made with the keys. There is no public read. The keys reach this one bucket and nothing else: they can list, read, write and delete its objects and read its location, and cannot change its settings or reach another bucket. Listing buckets returns this bucket only.
 
 Print a bucket's outputs in an environment as `KEY=value` lines; read access to the bucket is enough. The secret key stays empty unless `--reveal` asks for it; revealing needs write access to the bucket and is recorded in the [audit log](audit-log.md):
 
@@ -202,4 +207,4 @@ Deleting a bucket deletes every object in it, and they cannot be recovered. Remo
 - **No backups.** The region's store keeps each object on several disks of that region, with no copy in another region and no backup. Keep a copy of anything you cannot recreate.
 - **Expiry runs in the background.** An expired object can stay readable for a while after its expiry time. A rule change that deletes objects sooner needs `--confirm-destructive`, and the plan names the folder and its new age.
 - **Unfinished uploads are deleted.** A multipart upload that is not completed within 1 day is deleted with its parts. Until then its parts do not count toward the bucket's size.
-- **Some keys are out of reach.** An object whose key starts with `rustfs/admin`, `minio/admin`, `rustfs/rpc`, `node_service.NodeService`, `rustfs/console`, `profile`, `iceberg/v1` or `_iceberg/v1`, followed by `/` or nothing, cannot be read or written. Neither can objects with the keys `health`, `minio/health`, `version`, `license`, `favicon.ico` or the Apple touch icons.
+- **Some keys need path-style addressing.** At the bucket's own address, an object whose key starts with `rustfs/admin`, `minio/admin`, `rustfs/rpc`, `node_service.NodeService`, `rustfs/console`, `profile`, `iceberg/v1` or `_iceberg/v1`, followed by `/` or nothing, cannot be read or written. Neither can objects with the keys `health`, `favicon.ico` or the Apple touch icons. Path-style requests reach all of them.

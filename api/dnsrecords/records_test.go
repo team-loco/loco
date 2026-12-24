@@ -8,6 +8,7 @@ import (
 
 const (
 	testAppsWildcard   = "*.apps.test"
+	testS3Address      = "s3.us-ca-1.apps.test"
 	testBucketWildcard = "*.s3.us-ca-1.apps.test"
 	testAppsObject     = "wildcard.apps.test"
 	testBucketObject   = "wildcard.s3.us-ca-1.apps.test"
@@ -129,7 +130,7 @@ func TestDesired(t *testing.T) {
 			refused: []string{"*.badapps.test"},
 		},
 		{
-			name: "an object store adds the region's bucket wildcard under each domain",
+			name: "an object store adds the region's S3 address and bucket wildcard under each domain",
 			clusters: []Cluster{{
 				Region: testRegion, Domains: []string{testDomain, "other.test"}, ObjectStore: true,
 				Addresses: []string{testHostname},
@@ -139,6 +140,8 @@ func TestDesired(t *testing.T) {
 				{Name: "*.other.test", Type: TypeCNAME, Targets: []string{testHostname}},
 				{Name: testBucketWildcard, Type: TypeCNAME, Targets: []string{testHostname}},
 				{Name: "*.s3.us-ca-1.other.test", Type: TypeCNAME, Targets: []string{testHostname}},
+				{Name: testS3Address, Type: TypeCNAME, Targets: []string{testHostname}},
+				{Name: "s3.us-ca-1.other.test", Type: TypeCNAME, Targets: []string{testHostname}},
 			},
 		},
 		{
@@ -163,6 +166,7 @@ func TestDesired(t *testing.T) {
 			want: []Record{
 				{Name: testAppsWildcard, Type: TypeA, Targets: []string{testIPSecond}},
 				{Name: testBucketWildcard, Type: TypeA, Targets: []string{testIPSecond}},
+				{Name: testS3Address, Type: TypeA, Targets: []string{testIPSecond}},
 			},
 		},
 		{
@@ -183,6 +187,8 @@ func TestDesired(t *testing.T) {
 				{Name: testAppsWildcard, Type: TypeA, Targets: []string{testIPFirst}},
 				{Name: testBucketWildcard, Type: TypeA, Targets: []string{testIPFirst}},
 				{Name: "*.s3.us-nj-1.apps.test", Type: TypeA, Targets: []string{testIPSecond}},
+				{Name: testS3Address, Type: TypeA, Targets: []string{testIPFirst}},
+				{Name: "s3.us-nj-1.apps.test", Type: TypeA, Targets: []string{testIPSecond}},
 			},
 		},
 		{
@@ -199,6 +205,7 @@ func TestDesired(t *testing.T) {
 			want: []Record{
 				{Name: testAppsWildcard, Type: TypeA, Targets: []string{testIPFirst}},
 				{Name: testBucketWildcard, Type: TypeA, Targets: []string{testIPSecond}},
+				{Name: testS3Address, Type: TypeA, Targets: []string{testIPSecond}},
 			},
 		},
 		{
@@ -223,6 +230,7 @@ func TestDesired(t *testing.T) {
 			want: []Record{
 				{Name: testAppsWildcard, Type: TypeA, Targets: []string{testIPFirst}},
 				{Name: testBucketWildcard, Type: TypeA, Targets: []string{testIPFirst}},
+				{Name: testS3Address, Type: TypeA, Targets: []string{testIPFirst}},
 			},
 		},
 		{
@@ -245,6 +253,7 @@ func TestDesired(t *testing.T) {
 			want: []Record{
 				{Name: testAppsWildcard, Type: TypeA, Targets: []string{testIPSecond}},
 				{Name: testBucketWildcard, Type: TypeA, Targets: []string{testIPSecond}},
+				{Name: testS3Address, Type: TypeA, Targets: []string{testIPSecond}},
 			},
 		},
 		{

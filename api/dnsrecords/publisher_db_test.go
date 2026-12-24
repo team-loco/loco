@@ -95,7 +95,9 @@ func TestRunPublishesOnlyTheClustersPlacementsCanReach(t *testing.T) {
 
 	kube := fakeClient()
 	runPublisher(t, pool, kube)
-	want := []string{testAppsObject, testBucketObject, "wildcard.s3.us-nj-1.apps.test"}
+	want := []string{
+		testS3Address, "s3.us-nj-1.apps.test", testAppsObject, testBucketObject, "wildcard.s3.us-nj-1.apps.test",
+	}
 	if got := endpointNames(t, kube); !slices.Equal(got, want) {
 		t.Fatalf("objects = %v, want %v", got, want)
 	}
@@ -106,6 +108,7 @@ func TestRunPublishesOnlyTheClustersPlacementsCanReach(t *testing.T) {
 			recordTypeField: TypeCNAME,
 			targetsField:    []any{testHostname},
 		},
+		testS3Address: {dnsNameField: testS3Address, recordTypeField: TypeCNAME, targetsField: []any{testHostname}},
 		"wildcard.s3.us-nj-1.apps.test": {
 			dnsNameField: "*.s3.us-nj-1.apps.test", recordTypeField: TypeA, targetsField: []any{"203.0.113.5"},
 		},

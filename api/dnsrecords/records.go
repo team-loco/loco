@@ -1,5 +1,5 @@
-// Package dnsrecords publishes the DNS records that point the app and bucket wildcards at the workers'
-// gateways, as external-dns DNSEndpoint objects in the control plane's cluster.
+// Package dnsrecords publishes the DNS records that point the app wildcards, the S3 addresses and the bucket
+// wildcards at the workers' gateways, as external-dns DNSEndpoint objects in the control plane's cluster.
 package dnsrecords
 
 import (
@@ -53,9 +53,10 @@ type Plan struct {
 // Desired returns the records the clusters need, sorted by name and type. clusters is in placement order.
 // Serving clusters claim names first, in that order; a name no serving cluster claims stays with the newest
 // cluster that reports it, so a paused or silent cluster keeps its records until a serving one takes them.
-// Each app domain's wildcard goes to its first claimant, and each region's bucket wildcard to the region's
-// first claimant that runs an object store, the only clusters that hold buckets. A cluster with no address
-// a record may point at claims nothing. Only names under allowed are published.
+// Each app domain's wildcard goes to its first claimant. Each region's S3 address and bucket wildcard, which
+// does not match the address, go to the region's first claimant that runs an object store, the only clusters
+// that hold buckets. A cluster with no address a record may point at claims nothing. Only names under allowed
+// are published.
 func Desired(clusters []Cluster, allowed []string) Plan {
 	var plan Plan
 	owners := map[string][]string{}
@@ -83,7 +84,9 @@ func Desired(clusters []Cluster, allowed []string) Plan {
 			domain = normalize(domain)
 			claim(wildcardPrefix+domain, targets)
 			if bucketRegion {
-				claim(wildcardPrefix+appdomain.S3Label+"."+cluster.Region+"."+domain, targets)
+				endpoint := appdomain.S3Label + "." + cluster.Region + "." + domain
+				claim(endpoint, targets)
+				claim(wildcardPrefix+endpoint, targets)
 			}
 		}
 	}

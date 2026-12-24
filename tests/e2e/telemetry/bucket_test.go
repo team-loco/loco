@@ -78,26 +78,31 @@ var (
 	errKeysWork       = errors.New("the keys still work")
 	errSignatureInLog = errors.New("a log entry holds the signed URL's signature")
 	errNoDownloadLog  = errors.New("no access log of the signed download")
+	errNoPathStyleLog = errors.New("no access log of the path-style request")
 	errNoUsage        = errors.New("no usage of the bucket")
 	errNoTraffic      = errors.New("the gateway reports no traffic of the bucket")
 	errReadsBucket    = errors.New("another workspace reads the bucket")
 	errAdminStatus    = errors.New("the object store's admin API refused")
 )
 
-// clientScript puts, gets, lists and deletes an object with the AWS CLI, virtual-hosted, through
-// the endpoint, region, bucket and keys of the service's bucket outputs.
+// clientScript puts, gets, lists and deletes an object and reads the bucket's location with the AWS CLI,
+// with its default addressing, which is path-style, and virtual-hosted, through the endpoint, region,
+// bucket and keys of the service's bucket outputs.
 const clientScript = `printf '%s\n' "$E2E_GATEWAY_CA" > /tmp/e2e-ca.pem
-printf '[default]\ns3 =\n  addressing_style = virtual\n' > /tmp/e2e-aws-config
 export AWS_CONFIG_FILE=/tmp/e2e-aws-config AWS_CA_BUNDLE=/tmp/e2e-ca.pem \
   AWS_ACCESS_KEY_ID="$S3_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$S3_SECRET_ACCESS_KEY" \
   AWS_REGION="$S3_REGION" AWS_ENDPOINT_URL_S3="$S3_ENDPOINT"
 object="s3://$S3_BUCKET/e2e/$E2E_KEY"
 printf '%s' "$E2E_KEY" > /tmp/e2e-object
-aws s3 cp --only-show-errors /tmp/e2e-object "$object"
-[ "$(aws s3 cp --only-show-errors "$object" -)" = "$E2E_KEY" ]
-aws s3 ls "s3://$S3_BUCKET/e2e/" | grep -q " $E2E_KEY\$"
-aws s3 rm --only-show-errors "$object"
-[ -z "$(aws s3 ls "s3://$S3_BUCKET/e2e/$E2E_KEY" || true)" ]
+for style in auto virtual; do
+  printf '[default]\ns3 =\n  addressing_style = %s\n' "$style" > /tmp/e2e-aws-config
+  aws s3 cp --only-show-errors /tmp/e2e-object "$object"
+  [ "$(aws s3 cp --only-show-errors "$object" -)" = "$E2E_KEY" ]
+  aws s3 ls "s3://$S3_BUCKET/e2e/" | grep -q " $E2E_KEY\$"
+  aws s3 rm --only-show-errors "$object"
+  [ -z "$(aws s3 ls "s3://$S3_BUCKET/e2e/$E2E_KEY" || true)" ]
+  [ "$(aws s3api get-bucket-location --bucket "$S3_BUCKET" --output text)" = "$S3_REGION" ]
+done
 echo ok`
 
 // A sampled W3C request goes straight to RustFS so the parent is known even when
@@ -177,6 +182,10 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 		runClient(t, w, clientID, "")
 	})
 
+	t.Run("the region's S3 address lists only the keys' own bucket", func(t *testing.T) {
+		listsOwnBucketOnly(t, outputs)
+	})
+
 	t.Run("the bucket holds its expiry rule and aborts unfinished uploads", func(t *testing.T) {
 		holdsRules(t, store, outputs["S3_BUCKET"])
 	})
@@ -208,17 +217,11 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 			adminUsers, "/minio/admin/v3/list-users", "/rustfs/rpc/read_file", "/node_service.NodeService/Ping",
 			"/rustfs/console/", "/profile", "/iceberg/v1/config", "/_iceberg/v1/config",
 		} {
-			if status, body := store.get(
-				t,
-				host+path,
-			); status != http.StatusNotFound ||
-				strings.Contains(body, "<Error>") {
-				t.Errorf(
-					"%s through the gateway with the root keys: HTTP %d %s, want the gateway's 404",
-					path,
-					status,
-					body,
-				)
+			for _, target := range []string{host + path, outputs["S3_ENDPOINT"] + path} {
+				status, body := store.get(t, target)
+				if status != http.StatusNotFound || strings.Contains(body, "<Error>") {
+					t.Errorf("%s with the root keys: HTTP %d %s, want the gateway's 404", target, status, body)
+				}
 			}
 		}
 		keys := s3Client(t, outputs, outputs["S3_ACCESS_KEY_ID"], outputs["S3_SECRET_ACCESS_KEY"])
@@ -301,6 +304,24 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 			t.Errorf("the other bucket's object reads %q after the delete", got)
 		}
 	})
+}
+
+// listsOwnBucketOnly checks the region's S3 address lists the keys' bucket and no other, and nothing without keys.
+func listsOwnBucketOnly(t *testing.T, outputs map[string]string) {
+	t.Helper()
+	keys := s3Client(t, outputs, outputs["S3_ACCESS_KEY_ID"], outputs["S3_SECRET_ACCESS_KEY"])
+	listed, err := keys.ListBuckets(t.Context(), &s3.ListBucketsInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed.Buckets) != 1 || aws.ToString(listed.Buckets[0].Name) != outputs["S3_BUCKET"] {
+		t.Errorf("ListBuckets with the keys of %s returned %d buckets, want only that one",
+			outputs["S3_BUCKET"], len(listed.Buckets))
+	}
+	if status, body := download(t, outputs["S3_ENDPOINT"]+"/"); status != http.StatusForbidden ||
+		strings.Contains(body, "<Bucket") {
+		t.Errorf("the S3 address without keys: HTTP %d %s, want 403 naming no bucket", status, body)
+	}
 }
 
 // holdsRules checks the bucket expires tmp/ after tmpExpiryDays and aborts unfinished uploads after
@@ -586,6 +607,26 @@ func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 		}
 	})
 
+	t.Run("a path-style request reaches the bucket's logs", func(t *testing.T) {
+		const object = "docs/a.txt"
+		if got := get(t, pathStyle(keys), outputs["S3_BUCKET"], object); got != marker {
+			t.Fatalf("object %s reads %q, want %q", object, got, marker)
+		}
+		platform.Eventually(t, telemetryTimeout, "the access log of the path-style request",
+			func(ctx context.Context) error {
+				logs, err := bucketLogs(ctx, w, w.EnvironmentID, bucketID, started)
+				if err != nil {
+					return err
+				}
+				for _, entry := range logs.GetEntries() {
+					if strings.HasPrefix(entry.GetLogAttributes()["path"], "/"+outputs["S3_BUCKET"]+"/"+object) {
+						return nil
+					}
+				}
+				return errNoPathStyleLog
+			})
+	})
+
 	t.Run("the bucket's requests reach its metrics", func(t *testing.T) {
 		platform.Eventually(t, telemetryTimeout, "the bucket's request metrics", func(ctx context.Context) error {
 			return bucketTraffic(ctx, w, bucketID, started)
@@ -851,6 +892,11 @@ func s3Client(t *testing.T, outputs map[string]string, accessKey, secretKey stri
 		Credentials:      credentials.NewStaticCredentialsProvider(accessKey, secretKey, ""),
 		RetryMaxAttempts: 1,
 	})
+}
+
+// pathStyle is client with its requests sent to the region's S3 address, the bucket in the path.
+func pathStyle(client *s3.Client) *s3.Client {
+	return s3.New(client.Options(), func(o *s3.Options) { o.UsePathStyle = true })
 }
 
 func put(t *testing.T, client *s3.Client, name, key, body string) {

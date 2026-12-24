@@ -287,7 +287,8 @@ func (p *Platform) gatewayTLSSecret(ctx context.Context) error {
 	}
 	if _, err := p.Command(ctx, "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
 		"-subj", "/CN=*."+appDomain,
-		"-addext", "subjectAltName=DNS:*."+appDomain+",DNS:*.s3."+clusterRegion+"."+appDomain,
+		"-addext", "subjectAltName=DNS:*."+appDomain+
+			",DNS:s3."+clusterRegion+"."+appDomain+",DNS:*.s3."+clusterRegion+"."+appDomain,
 		"-keyout", key, "-out", cert); err != nil {
 		return err
 	}

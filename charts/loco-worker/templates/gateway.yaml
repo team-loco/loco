@@ -67,6 +67,19 @@ spec:
           - name: {{ include "loco-worker.objectStoreTLSSecret" (list $ $domain) }}
             kind: Secret
             group: ""
+    - name: https-s3-endpoint-{{ $index }}
+      hostname: {{ include "loco-worker.objectStoreDomain" (list $ $domain) | quote }}
+      protocol: HTTPS
+      port: {{ include "loco-worker.gatewayHTTPSPort" $ }}
+      allowedRoutes:
+        namespaces:
+          from: Same
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: {{ include "loco-worker.objectStoreEndpointTLSSecret" (list $ $domain) }}
+            kind: Secret
+            group: ""
     {{- end }}
     {{- end }}
 {{- $collectorService := include "loco-worker.collectorService" . }}
