@@ -431,10 +431,19 @@ func observationResult(ctx context.Context, next observationDeadline) ctrl.Resul
 	return ctrl.Result{RequeueAfter: max(time.Until(next.at), time.Nanosecond)}
 }
 
+// observePlacementRevision records the revision the status describes. A new revision starts without
+// the verdicts on the one before it.
 func observePlacementRevision(app *locov1alpha1.Placement) {
 	revision, ok := app.PlacementRevision()
 	if !ok {
 		return
+	}
+	if rollout := app.Status.Rollout; rollout != nil && app.Status.ObservedPlacementRevision != revision {
+		rollout.Available = false
+		rollout.Healthy = false
+		rollout.HealthyAt = nil
+		rollout.Stopped = nil
+		rollout.Problem = nil
 	}
 	app.Status.ObservedPlacementRevision = revision
 	app.Status.ObservedDeploymentID = app.Spec.DeploymentID
