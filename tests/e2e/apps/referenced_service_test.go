@@ -23,21 +23,21 @@ func TestAReferencedServiceIsDeletedOnlyAfterTheReference(t *testing.T) {
 	platform.WriteLocoFile(t, dir, file)
 	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
 
-	refused := func(args ...string) {
+	refused := func(reason string, args ...string) {
 		t.Helper()
 		result := w.Loco(t.Context(), dir, nil, args...)
-		if result.Err == nil || !strings.Contains(result.Output(), consumer) {
-			t.Fatalf("loco %s: %v, want a refusal naming %s:\n%s",
-				strings.Join(args, " "), result.Err, consumer, result.Output())
+		if result.Err == nil || !strings.Contains(result.Output(), reason) {
+			t.Fatalf("loco %s: %v, want a refusal with %q:\n%s",
+				strings.Join(args, " "), result.Err, reason, result.Output())
 		}
 		if _, err := w.Resource(t.Context(), producer); err != nil {
 			t.Fatalf("%s after the refusal: %v", producer, err)
 		}
 	}
-	refused("resource", "destroy", producer, "--yes")
+	refused(consumer+" in "+platform.Production, "resource", "destroy", producer, "--yes")
 	delete(file.Services, producer)
 	platform.WriteLocoFile(t, dir, file)
-	refused("deploy", "--yes", "--confirm-destructive")
+	refused("API_HOST refers to", "deploy", "--yes", "--confirm-destructive")
 
 	web.Env = nil
 	file.Services[consumer] = web

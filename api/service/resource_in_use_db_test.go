@@ -127,6 +127,16 @@ func TestApplyRefusesToDeleteAServiceAnotherEnvironmentRefersTo(t *testing.T) {
 	if !f.hasResource(t, planOld) {
 		t.Fatal("the refused apply deleted the service")
 	}
+
+	turnedOff := plannedDeletionFile + strings.Replace(plannedConsumer, "${{ old.PRIVATE_HOST }}", "none", 1) +
+		"    environments: { " + stagingName + ": { enabled: false } }\n"
+	f.setPartial(t, consumerName)
+	if _, err = applyFile(t, f, turnedOff, opts, f.adminScopes(t)); err != nil {
+		t.Fatalf("Apply with %s turned off in %s: %v", consumerName, stagingName, err)
+	}
+	if f.hasResource(t, planOld) {
+		t.Fatal("the service remains after the apply that dropped it")
+	}
 }
 
 func planErrorOf(resp *planv1.PlanResponse, service, text string) bool {

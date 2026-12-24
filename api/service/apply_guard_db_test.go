@@ -32,10 +32,11 @@ const (
 	lockTimeout       = 2 * time.Second
 )
 
-func (f *deployFixture) setPartial(t *testing.T, name, partial string) {
+// setPartial gives the named resource to planPartial.
+func (f *deployFixture) setPartial(t *testing.T, name string) {
 	t.Helper()
 	update := `UPDATE resources SET partial = $2 WHERE slug = $1`
-	if _, err := f.pool.Exec(context.Background(), update, name, partial); err != nil {
+	if _, err := f.pool.Exec(context.Background(), update, name, planPartial); err != nil {
 		t.Fatalf("set partial of %s: %v", name, err)
 	}
 }
@@ -171,7 +172,7 @@ func TestApplyDeleteInOneEnvironmentKeepsTheOther(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	f.prepareApply(t)
-	f.setPartial(t, planSvc, planPartial)
+	f.setPartial(t, planSvc)
 	stagingID := f.addStagingEnvironment(t)
 
 	ctx := context.Background()
@@ -220,7 +221,7 @@ func TestApplyDeleteKeepsAServiceAnotherEnvironmentStartedAfterThePlan(t *testin
 	t.Parallel()
 	f := newDeployFixture(t)
 	f.prepareApply(t)
-	f.setPartial(t, planSvc, planPartial)
+	f.setPartial(t, planSvc)
 	stagingID := f.addStagingEnvironment(t)
 	ctx := context.Background()
 	if _, err := f.deploy(ctx, staticSpec); err != nil {
@@ -307,7 +308,7 @@ func TestApplyAndTransferPartialDoNotDeadlock(t *testing.T) {
 		t.Run("apply first "+strconv.FormatBool(applyFirst), func(t *testing.T) {
 			f := newDeployFixture(t)
 			f.prepareApply(t)
-			f.setPartial(t, planSvc, planPartial)
+			f.setPartial(t, planSvc)
 			f.useLockTimeout(t)
 			release := f.holdResourceLock(t)
 
