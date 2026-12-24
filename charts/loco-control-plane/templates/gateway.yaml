@@ -121,6 +121,10 @@ spec:
                 values:
                   {{- toYaml (.namespaces | default (list $.Release.Namespace)) | nindent 18 }}
     {{- end }}
+{{- $trafficPolicies := list .Values.gateway.service.externalTrafficPolicy (dig "patch" "value" "spec" "externalTrafficPolicy" "" .Values.gateway.service) }}
+{{- if and .Values.gateway.proxyProtocol.mode (has "Cluster" $trafficPolicies) }}
+{{- fail "gateway.proxyProtocol.mode needs gateway.service.externalTrafficPolicy: Local: with Cluster, trustedCIDRs cannot tell the load balancer from other clients" }}
+{{- end }}
 {{- $clientSettings := or .Values.gateway.tls.minVersion .Values.gateway.proxyProtocol.mode }}
 {{- if or $clientSettings $policyHeaders }}
 ---
@@ -153,7 +157,6 @@ spec:
     {{- end }}
   {{- end }}
 {{- end }}
-{{- if .Values.gateway.proxyProtocol.mode }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -168,18 +171,15 @@ spec:
   policyTypes:
     - Ingress
   ingress:
-    - from:
+    - ports:
+        # Envoy Gateway's proxy pods listen on a listener's port plus 10000.
+        - protocol: TCP
+          port: {{ ternary 10443 10080 (not (empty (include "loco-control-plane.servesTLS" .))) }}
+      {{- if .Values.gateway.proxyProtocol.mode }}
+      from:
         {{- range .Values.gateway.proxyProtocol.trustedCIDRs }}
         - ipBlock:
             cidr: {{ . | quote }}
         {{- end }}
-      ports:
-        # Envoy Gateway's proxy pods listen on a listener's port plus 10000.
-        - protocol: TCP
-          port: {{ ternary 10443 10080 (not (empty (include "loco-control-plane.servesTLS" .))) }}
-    # Envoy's metrics.
-    - ports:
-        - protocol: TCP
-          port: 19001
-{{- end }}
+      {{- end }}
 {{- end }}

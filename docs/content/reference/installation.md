@@ -257,11 +257,11 @@ An AWS Network Load Balancer with `instance` targets keeps the client's address 
 
 **Hostname.** When the Service reports an IP address, Kubernetes sends connections from inside the cluster to that address straight to the gateway, without a PROXY header, and the policy below drops them. That cuts off a worker's agent on the control plane's cluster, apps that call each other's public hostnames, and image pulls from the bundled registry. Make the Service report a hostname before you set `proxyProtocol`.
 
-**Trusted addresses.** Envoy believes any PROXY header, so only the load balancer may reach the gateway. A NetworkPolicy admits only the `trustedCIDRs` to the gateway's listeners, through its node ports too. The ranges must not contain pod addresses, or an app could name any client: with the AWS VPC CNI, pods share the VPC's subnets, so list the load balancer's own subnets and run no pods in them. The policy needs a CNI that enforces NetworkPolicy, and `externalTrafficPolicy: Local` on the Service, which is Envoy Gateway's default: with `Cluster`, a connection can reach the gateway from a node's address.
+**Trusted addresses.** Envoy believes any PROXY header, so only the load balancer may reach the gateway. A NetworkPolicy admits only the `trustedCIDRs` to the gateway's listeners, through its node ports too. The ranges must not contain pod addresses, or an app could name any client: with the AWS VPC CNI, pods share the VPC's subnets, so list the load balancer's own subnets and run no pods in them. The policy needs a CNI that enforces NetworkPolicy. The Service must use `externalTrafficPolicy: Local`, Envoy Gateway's default; both charts refuse `proxyProtocol` with `Cluster`.
 
 **HTTP/3.** The worker chart refuses `envoyProxy.http3` together with `envoyProxy.proxyProtocol`, since Envoy cannot read the header over UDP.
 
-When the control plane and a worker share a cluster, upgrade both charts to a release with `proxyProtocol` before you set it on either.
+When the control plane and a worker share a cluster, upgrade both charts to a release with `proxyProtocol` before you set it on either. Turn it off before you roll either chart back to a release without it.
 
 A gateway that requires the header refuses a load balancer that sends none, and a gateway that does not read it refuses one that does. Turn it on in this order, checking after each step that the dashboard loads:
 

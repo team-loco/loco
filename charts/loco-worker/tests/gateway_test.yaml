@@ -419,6 +419,24 @@ tests:
       - failedTemplate:
           errorPattern: envoyProxy.http3 and envoyProxy.proxyProtocol.mode cannot both be set
 
+  - it: refuses the PROXY protocol with a Service that hides the load balancer's address
+    set:
+      envoyProxy.proxyProtocol: {mode: optional, trustedCIDRs: [192.0.2.0/24]}
+      envoyProxy.service.externalTrafficPolicy: Cluster
+    template: templates/gateway.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "externalTrafficPolicy: Local"
+
+  - it: refuses the PROXY protocol with a Service patch that hides the load balancer's address
+    set:
+      envoyProxy.proxyProtocol: {mode: optional, trustedCIDRs: [192.0.2.0/24]}
+      envoyProxy.service.patch: {type: StrategicMerge, value: {spec: {externalTrafficPolicy: Cluster}}}
+    template: templates/gateway.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "externalTrafficPolicy: Local"
+
   - it: refuses the PROXY protocol from any address
     set:
       envoyProxy.proxyProtocol.mode: required

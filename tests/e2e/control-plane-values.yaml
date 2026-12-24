@@ -13,7 +13,7 @@ gateway:
     enabled: false
   service:
     type: NodePort
-    externalTrafficPolicy: Cluster
+    externalTrafficPolicy: Local
     patch:
       type: StrategicMerge
       value:

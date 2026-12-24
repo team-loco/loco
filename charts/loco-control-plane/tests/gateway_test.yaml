@@ -268,7 +268,6 @@ tests:
             ingress:
               - from: [{ipBlock: {cidr: 192.0.2.0/24}}, {ipBlock: {cidr: "2001:db8::/32"}}]
                 ports: [{protocol: TCP, port: 10443}]
-              - ports: [{protocol: TCP, port: 19001}]
         documentSelector: {path: kind, value: NetworkPolicy}
 
   - it: accepts connections without a PROXY header during the switch
@@ -294,8 +293,28 @@ tests:
       - notExists:
           path: spec.proxyProtocol
         documentSelector: {path: kind, value: ClientTrafficPolicy}
-      - containsDocument: {kind: NetworkPolicy, apiVersion: networking.k8s.io/v1, any: true}
-        not: true
+      - equal:
+          path: spec.ingress
+          value: [{ports: [{protocol: TCP, port: 10443}]}]
+        documentSelector: {path: kind, value: NetworkPolicy}
+
+  - it: refuses the PROXY protocol with a Service that hides the load balancer's address
+    set:
+      gateway.proxyProtocol: {mode: optional, trustedCIDRs: [192.0.2.0/24]}
+      gateway.service.externalTrafficPolicy: Cluster
+    template: templates/gateway.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "externalTrafficPolicy: Local"
+
+  - it: refuses the PROXY protocol with a Service patch that hides the load balancer's address
+    set:
+      gateway.proxyProtocol: {mode: optional, trustedCIDRs: [192.0.2.0/24]}
+      gateway.service.patch: {type: StrategicMerge, value: {spec: {externalTrafficPolicy: Cluster}}}
+    template: templates/gateway.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "externalTrafficPolicy: Local"
 
   - it: refuses the PROXY protocol from any address
     set:

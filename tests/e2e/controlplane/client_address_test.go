@@ -14,13 +14,17 @@ import (
 )
 
 // checkClientAddress writes secrets through the Gateway with a forged X-Forwarded-For. The audit
-// log names the client in the connection's PROXY header, or the connection's own address without one.
+// log names the client in the connection's PROXY header. Without one it names the Envoy pod, whose
+// address Envoy appends for a loopback connection such as the port-forward's.
 //
 //nolint:thelper // a step of TestControlPlane
 func (cp *controlPlane) checkClientAddress(t *testing.T) {
+	envoyIP := c.MustKubectl(t, "-n", cp.namespace, "get", "pods",
+		"-l", "gateway.envoyproxy.io/owning-gateway-name="+cp.values.Gateway.Name,
+		"-o", "jsonpath={.items[*].status.podIP}")
 	for _, tc := range []struct{ secret, proxyHeader, want string }{
 		{"PROXY_HEADER", "PROXY TCP4 203.0.113.9 192.0.2.1 40000 80\r\n", "203.0.113.9"},
-		{"NO_PROXY_HEADER", "", "127.0.0.1"},
+		{"NO_PROXY_HEADER", "", envoyIP},
 	} {
 		body, err := json.Marshal(map[string]any{
 			"environmentId": cp.secrets.environment,
