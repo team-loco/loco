@@ -34,9 +34,9 @@ export function CorsRules({
 				<ul className="m-0 flex list-none flex-col divide-y divide-line rounded-control border border-line p-0">
 					{rules.map((rule, index) => (
 						<CorsRule
-							key={index}
+							key={rule.id}
 							rule={rule}
-							defaults={defaults && corsDraft(defaults)}
+							defaults={defaults && corsDraft(defaults, "defaults")}
 							disabled={disabled}
 							onChange={(change) => {
 								onChange(rules.map((current, i) => (i === index ? { ...current, ...change } : current)));
@@ -54,7 +54,7 @@ export function CorsRules({
 					size="sm"
 					disabled={disabled || defaults === undefined || full}
 					onClick={() => {
-						if (defaults !== undefined) onChange([...rules, corsDraft(defaults)]);
+						if (defaults !== undefined) onChange([...rules, corsDraft(defaults, crypto.randomUUID())]);
 					}}
 				>
 					<PlusIcon />

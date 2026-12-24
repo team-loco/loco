@@ -14,7 +14,7 @@ import { SaveBar } from "@/components/design/SaveBar";
 import { NEEDS_ADMIN, NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { BUCKET_DELETE_TEXT, configuredBucket } from "@/lib/bucket";
-import { corsDraft, corsMissesOrigin, corsToSpec, corsValid, type CorsDraft } from "@/lib/bucket-cors";
+import { corsDraft, corsMissesOrigin, corsToSpec, corsValid, sameCors, type CorsDraft } from "@/lib/bucket-cors";
 import { deletesSooner, rulesFromSpec, rulesToSpec, rulesValid, sameRules, type RuleDraft } from "@/lib/bucket-expiry";
 import { getErrorMessage } from "@/lib/error-handler";
 import { resourceConfiguration } from "@/lib/resource-regions";
@@ -50,7 +50,7 @@ function baseline(resource: Resource, environmentId: string): BucketForm {
 		name: resource.name,
 		description: resource.description ?? "",
 		rules: rulesFromSpec(bucket?.expiryRules ?? []),
-		cors: (bucket?.corsRules ?? []).map(corsDraft),
+		cors: (bucket?.corsRules ?? []).map((rule, index) => corsDraft(rule, String(index))),
 	};
 }
 
@@ -90,7 +90,7 @@ export function BucketSettingsView({
 	const nameEdited = form.name.trim() !== base.name;
 	const descriptionEdited = form.description.trim() !== base.description;
 	const rulesEdited = !sameRules(form.rules, base.rules);
-	const corsEdited = JSON.stringify(form.cors) !== JSON.stringify(base.cors);
+	const corsEdited = !sameCors(form.cors, base.cors);
 	const names = [
 		...(nameEdited ? ["Name"] : []),
 		...(descriptionEdited ? ["Description"] : []),

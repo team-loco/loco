@@ -2,9 +2,18 @@ import { create } from "@bufbuild/protobuf";
 import { BucketCorsRuleSchema } from "@gen/loco/deployment/v1/bucket_pb";
 import { expect, test } from "bun:test";
 
-import { corsDraft, corsMissesOrigin, corsProblems, corsToSpec, corsValid, type CorsDraft } from "./bucket-cors";
+import {
+	corsDraft,
+	corsMissesOrigin,
+	corsProblems,
+	corsToSpec,
+	corsValid,
+	sameCors,
+	type CorsDraft,
+} from "./bucket-cors";
 
 const draft: CorsDraft = {
+	id: "0",
 	origins: "https://app.example.com",
 	methods: ["GET", "PUT"],
 	requestHeaders: "*",
@@ -31,7 +40,9 @@ test("a stored rule survives editing unchanged", () => {
 		exposedHeaders: ["ETag"],
 		maxAgeSeconds: 60,
 	});
-	expect(corsToSpec([corsDraft(stored)])).toEqual([stored]);
+	expect(corsToSpec([corsDraft(stored, "0")])).toEqual([stored]);
+	expect(sameCors([corsDraft(stored, "0")], [corsDraft(stored, "1")])).toBe(true);
+	expect(sameCors([draft], [{ ...draft, origins: "*" }])).toBe(false);
 });
 
 test("each field the API would refuse is named", () => {

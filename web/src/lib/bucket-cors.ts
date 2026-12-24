@@ -10,6 +10,8 @@ const MAX_AGE_LIMIT = 86_400;
 
 /** A CORS rule as typed: origins and headers as text separated by commas or spaces, the max age in seconds as text. */
 export interface CorsDraft {
+	/** Tells the form's rows apart; never sent. */
+	id: string;
 	origins: string;
 	methods: readonly string[];
 	requestHeaders: string;
@@ -17,8 +19,9 @@ export interface CorsDraft {
 	maxAge: string;
 }
 
-export function corsDraft(rule: BucketCorsRule): CorsDraft {
+export function corsDraft(rule: BucketCorsRule, id: string): CorsDraft {
 	return {
+		id,
 		origins: rule.origins.join(", "),
 		methods: rule.methods,
 		requestHeaders: rule.requestHeaders.join(", "),
@@ -69,6 +72,11 @@ export function corsProblems(rule: CorsDraft): CorsProblems {
 	else if (exposed.length > MAX_HEADERS) problems.exposedHeaders = TOO_MANY_HEADERS;
 	if (Number(rule.maxAge) > MAX_AGE_LIMIT) problems.maxAge = "Enter at most 86400 seconds, which is one day.";
 	return problems;
+}
+
+export function sameCors(a: readonly CorsDraft[], b: readonly CorsDraft[]): boolean {
+	const typed = (rules: readonly CorsDraft[]) => JSON.stringify(rules.map((rule) => ({ ...rule, id: "" })));
+	return typed(a) === typed(b);
 }
 
 export function corsMissesOrigin(rules: readonly CorsDraft[]): boolean {

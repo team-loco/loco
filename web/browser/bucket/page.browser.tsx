@@ -436,6 +436,27 @@ test("a rule without an origin says so in the save bar, and in the field once it
 	await expect.element(missing).toBeVisible();
 });
 
+test("removing a CORS rule leaves the next one as it was", async () => {
+	await renderBucket(bucketFixture(), "&tab=settings");
+	const add = page.getByRole("button", { name: "Add CORS rule", exact: true });
+	await add.click();
+	await add.click();
+	const first = page.getByLabelText("Allowed origins").first();
+	await first.fill("https://app.example.com");
+	await first.fill("");
+	const missing = page.getByText("Enter an origin such as https://app.example.com.");
+	await expect.element(missing).toBeVisible();
+	await page
+		.getByRole("button", { name: /^Methods, headers and max age/ })
+		.first()
+		.click();
+	await expect.element(page.getByLabelText("Request headers")).toBeVisible();
+	await page.getByRole("button", { name: "Remove CORS rule", exact: true }).first().click();
+	await expect.element(page.getByLabelText("Allowed origins")).toHaveValue("");
+	await expect.element(missing).not.toBeInTheDocument();
+	await expect.element(page.getByLabelText("Request headers")).not.toBeInTheDocument();
+});
+
 test("a bucket with ten CORS rules takes no more", async () => {
 	const fixture = bucketFixture();
 	const config = fixture.state.resource.environments[0]!.spec!.spec;

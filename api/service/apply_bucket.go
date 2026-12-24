@@ -84,8 +84,8 @@ func (a *applier) createBucket(ctx context.Context, qtx *genDb.Queries, op confi
 	})
 }
 
-// updateBucket adds an existing bucket to the environment, or stores its new expiry rules there and
-// places it again on the cluster that holds it.
+// updateBucket adds an existing bucket to the environment, or stores its new expiry and CORS rules
+// there and places it again on the cluster that holds it.
 func (a *applier) updateBucket(
 	ctx context.Context,
 	qtx *genDb.Queries,

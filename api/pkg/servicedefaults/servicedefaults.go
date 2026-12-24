@@ -78,9 +78,7 @@ func FillBucketCORS(rules []*deploymentv1.BucketCorsRule) {
 		if len(rule.GetExposedHeaders()) == 0 {
 			rule.ExposedHeaders = defaults.GetExposedHeaders()
 		}
-		if rule.MaxAgeSeconds == nil {
-			rule.MaxAgeSeconds = defaults.MaxAgeSeconds
-		}
+		rule.MaxAgeSeconds = cmp.Or(rule.MaxAgeSeconds, defaults.MaxAgeSeconds)
 	}
 }
 

@@ -372,13 +372,13 @@ func answersBrowsers(t *testing.T, outputs map[string]string) {
 		if exposed := headers.Get("Access-Control-Expose-Headers"); method == http.MethodPut && exposed != "ETag" {
 			t.Errorf("the upload exposes %q, want ETag", exposed)
 		}
-		_, headers = send(method, refusedOrigin)
+		status, headers = send(method, refusedOrigin)
+		if method == http.MethodOptions && status != http.StatusForbidden {
+			t.Errorf("preflight from another origin: HTTP %d, want 403", status)
+		}
 		if granted := headers.Values("Access-Control-Allow-Origin"); len(granted) > 0 {
 			t.Errorf("%s from another origin: Access-Control-Allow-Origin %q, want none", method, granted)
 		}
-	}
-	if status, _ := send(http.MethodOptions, refusedOrigin); status != http.StatusForbidden {
-		t.Errorf("preflight from another origin: HTTP %d, want 403", status)
 	}
 }
 
