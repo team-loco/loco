@@ -101,6 +101,7 @@ const AUDIT_TYPES: Record<string, AuditType> = {
 	"resource.keys_rotated": { label: "Rotated a bucket's keys", category: "deploys" },
 	"resource.keys_revealed": { label: "Revealed a bucket's keys", category: "deploys" },
 	"job_run.cancel_requested": { label: "Canceled a job run", category: "deploys" },
+	"bucket_object.uploaded": { label: "Uploaded a bucket object", category: "deploys" },
 	"bucket_object.deleted": { label: "Deleted a bucket object", category: "deploys" },
 	"deployment.requested": { label: "Deployed", category: "deploys" },
 	"deployment.cancel_requested": { label: "Canceled a deployment", category: "deploys" },

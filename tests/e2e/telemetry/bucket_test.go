@@ -10,6 +10,8 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -492,9 +494,15 @@ func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 		}
 	})
 
-	t.Run("loco bucket lists, downloads and deletes an object", func(t *testing.T) {
+	t.Run("loco bucket uploads, lists, downloads and deletes an object", func(t *testing.T) {
 		key := "cli/a+b é%20.txt"
-		put(t, keys, outputs["S3_BUCKET"], key, marker)
+		if err := os.WriteFile(filepath.Join(dir, "upload.txt"), []byte(marker), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		uploaded := w.Loco(t.Context(), dir, p.AppsEnv(), "bucket", "upload", bucket, "upload.txt", key)
+		if uploaded.Err != nil {
+			t.Fatalf("loco bucket upload: %v:\n%s", uploaded.Err, uploaded.Output())
+		}
 		if listed := w.MustLoco(t, dir, "bucket", "list", bucket, "cli"); !strings.Contains(listed.Stdout, key) {
 			t.Errorf("loco bucket list printed no %s:\n%s", key, listed.Output())
 		}

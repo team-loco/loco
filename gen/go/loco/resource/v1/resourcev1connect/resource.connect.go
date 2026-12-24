@@ -101,6 +101,18 @@ const (
 	// ResourceServiceDeleteBucketObjectProcedure is the procedure name of the ResourceService's
 	// DeleteBucketObject RPC.
 	ResourceServiceDeleteBucketObjectProcedure = "/loco.resource.v1.ResourceService/DeleteBucketObject"
+	// ResourceServiceCreateBucketUploadProcedure is the procedure name of the ResourceService's
+	// CreateBucketUpload RPC.
+	ResourceServiceCreateBucketUploadProcedure = "/loco.resource.v1.ResourceService/CreateBucketUpload"
+	// ResourceServiceSignBucketUploadPartsProcedure is the procedure name of the ResourceService's
+	// SignBucketUploadParts RPC.
+	ResourceServiceSignBucketUploadPartsProcedure = "/loco.resource.v1.ResourceService/SignBucketUploadParts"
+	// ResourceServiceCompleteBucketUploadProcedure is the procedure name of the ResourceService's
+	// CompleteBucketUpload RPC.
+	ResourceServiceCompleteBucketUploadProcedure = "/loco.resource.v1.ResourceService/CompleteBucketUpload"
+	// ResourceServiceAbortBucketUploadProcedure is the procedure name of the ResourceService's
+	// AbortBucketUpload RPC.
+	ResourceServiceAbortBucketUploadProcedure = "/loco.resource.v1.ResourceService/AbortBucketUpload"
 )
 
 var (
@@ -286,6 +298,34 @@ var (
 			Procedure:  ResourceServiceDeleteBucketObjectProcedure,
 		}
 	})
+	resourceServiceCreateBucketUploadSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("CreateBucketUpload"),
+			Procedure:  ResourceServiceCreateBucketUploadProcedure,
+		}
+	})
+	resourceServiceSignBucketUploadPartsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("SignBucketUploadParts"),
+			Procedure:  ResourceServiceSignBucketUploadPartsProcedure,
+		}
+	})
+	resourceServiceCompleteBucketUploadSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("CompleteBucketUpload"),
+			Procedure:  ResourceServiceCompleteBucketUploadProcedure,
+		}
+	})
+	resourceServiceAbortBucketUploadSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("AbortBucketUpload"),
+			Procedure:  ResourceServiceAbortBucketUploadProcedure,
+		}
+	})
 )
 
 // ResourceServiceClient is a client for the loco.resource.v1.ResourceService service.
@@ -371,6 +411,22 @@ type ResourceServiceClient interface {
 	GetBucketObjectURL(context.Context, *v1.GetBucketObjectURLRequest) (*v1.GetBucketObjectURLResponse, error)
 	// DeleteBucketObject deletes one object. Deleting a key that does not exist succeeds.
 	DeleteBucketObject(context.Context, *v1.DeleteBucketObjectRequest) (*v1.DeleteBucketObjectResponse, error)
+	// CreateBucketUpload starts an upload of one object. The caller sends the object's bytes to the
+	// URLs SignBucketUploadParts returns, in parts of part_size_bytes and a last part with the rest,
+	// then calls CompleteBucketUpload. An empty object is one empty part. An upload neither completed
+	// nor aborted is deleted after a day. While the organization's bucket storage is full, every
+	// upload RPC but AbortBucketUpload fails with FailedPrecondition.
+	CreateBucketUpload(context.Context, *v1.CreateBucketUploadRequest) (*v1.CreateBucketUploadResponse, error)
+	// SignBucketUploadParts returns one URL for each of a run of parts. An HTTP PUT to a URL stores
+	// that part without credentials, replacing one stored before, for 15 minutes. Call it again for a
+	// URL that expired or whose key was revoked.
+	SignBucketUploadParts(context.Context, *v1.SignBucketUploadPartsRequest) (*v1.SignBucketUploadPartsResponse, error)
+	// CompleteBucketUpload makes the object out of the uploaded parts, replacing an object with the
+	// same key. It fails with FailedPrecondition when the parts do not add up to size_bytes.
+	CompleteBucketUpload(context.Context, *v1.CompleteBucketUploadRequest) (*v1.CompleteBucketUploadResponse, error)
+	// AbortBucketUpload deletes an unfinished upload and its parts. Aborting one that does not exist
+	// succeeds.
+	AbortBucketUpload(context.Context, *v1.AbortBucketUploadRequest) (*v1.AbortBucketUploadResponse, error)
 }
 
 // NewResourceServiceClient constructs a client for the loco.resource.v1.ResourceService service.
@@ -462,6 +518,22 @@ type ResourceServiceHandler interface {
 	GetBucketObjectURL(context.Context, *v1.GetBucketObjectURLRequest) (*v1.GetBucketObjectURLResponse, error)
 	// DeleteBucketObject deletes one object. Deleting a key that does not exist succeeds.
 	DeleteBucketObject(context.Context, *v1.DeleteBucketObjectRequest) (*v1.DeleteBucketObjectResponse, error)
+	// CreateBucketUpload starts an upload of one object. The caller sends the object's bytes to the
+	// URLs SignBucketUploadParts returns, in parts of part_size_bytes and a last part with the rest,
+	// then calls CompleteBucketUpload. An empty object is one empty part. An upload neither completed
+	// nor aborted is deleted after a day. While the organization's bucket storage is full, every
+	// upload RPC but AbortBucketUpload fails with FailedPrecondition.
+	CreateBucketUpload(context.Context, *v1.CreateBucketUploadRequest) (*v1.CreateBucketUploadResponse, error)
+	// SignBucketUploadParts returns one URL for each of a run of parts. An HTTP PUT to a URL stores
+	// that part without credentials, replacing one stored before, for 15 minutes. Call it again for a
+	// URL that expired or whose key was revoked.
+	SignBucketUploadParts(context.Context, *v1.SignBucketUploadPartsRequest) (*v1.SignBucketUploadPartsResponse, error)
+	// CompleteBucketUpload makes the object out of the uploaded parts, replacing an object with the
+	// same key. It fails with FailedPrecondition when the parts do not add up to size_bytes.
+	CompleteBucketUpload(context.Context, *v1.CompleteBucketUploadRequest) (*v1.CompleteBucketUploadResponse, error)
+	// AbortBucketUpload deletes an unfinished upload and its parts. Aborting one that does not exist
+	// succeeds.
+	AbortBucketUpload(context.Context, *v1.AbortBucketUploadRequest) (*v1.AbortBucketUploadResponse, error)
 }
 
 // RegisterResourceServiceHandler registers svc as the loco.resource.v1.ResourceService
@@ -495,6 +567,10 @@ func RegisterResourceServiceHandler(server *connect.Server, svc ResourceServiceH
 		connect.Method{Spec: resourceServiceListBucketObjectsSpec(), Handler: adapter.listBucketObjects},
 		connect.Method{Spec: resourceServiceGetBucketObjectURLSpec(), Handler: adapter.getBucketObjectURL},
 		connect.Method{Spec: resourceServiceDeleteBucketObjectSpec(), Handler: adapter.deleteBucketObject},
+		connect.Method{Spec: resourceServiceCreateBucketUploadSpec(), Handler: adapter.createBucketUpload},
+		connect.Method{Spec: resourceServiceSignBucketUploadPartsSpec(), Handler: adapter.signBucketUploadParts},
+		connect.Method{Spec: resourceServiceCompleteBucketUploadSpec(), Handler: adapter.completeBucketUpload},
+		connect.Method{Spec: resourceServiceAbortBucketUploadSpec(), Handler: adapter.abortBucketUpload},
 	)
 }
 
@@ -603,6 +679,22 @@ func (UnimplementedResourceServiceHandler) GetBucketObjectURL(context.Context, *
 
 func (UnimplementedResourceServiceHandler) DeleteBucketObject(context.Context, *v1.DeleteBucketObjectRequest) (*v1.DeleteBucketObjectResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.DeleteBucketObject is not implemented")
+}
+
+func (UnimplementedResourceServiceHandler) CreateBucketUpload(context.Context, *v1.CreateBucketUploadRequest) (*v1.CreateBucketUploadResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.CreateBucketUpload is not implemented")
+}
+
+func (UnimplementedResourceServiceHandler) SignBucketUploadParts(context.Context, *v1.SignBucketUploadPartsRequest) (*v1.SignBucketUploadPartsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.SignBucketUploadParts is not implemented")
+}
+
+func (UnimplementedResourceServiceHandler) CompleteBucketUpload(context.Context, *v1.CompleteBucketUploadRequest) (*v1.CompleteBucketUploadResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.CompleteBucketUpload is not implemented")
+}
+
+func (UnimplementedResourceServiceHandler) AbortBucketUpload(context.Context, *v1.AbortBucketUploadRequest) (*v1.AbortBucketUploadResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.AbortBucketUpload is not implemented")
 }
 
 type resourceServiceClient struct {
@@ -812,6 +904,38 @@ func (c *resourceServiceClient) GetBucketObjectURL(ctx context.Context, req *v1.
 func (c *resourceServiceClient) DeleteBucketObject(ctx context.Context, req *v1.DeleteBucketObjectRequest) (*v1.DeleteBucketObjectResponse, error) {
 	var res v1.DeleteBucketObjectResponse
 	if err := c.client.CallUnary(ctx, resourceServiceDeleteBucketObjectSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *resourceServiceClient) CreateBucketUpload(ctx context.Context, req *v1.CreateBucketUploadRequest) (*v1.CreateBucketUploadResponse, error) {
+	var res v1.CreateBucketUploadResponse
+	if err := c.client.CallUnary(ctx, resourceServiceCreateBucketUploadSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *resourceServiceClient) SignBucketUploadParts(ctx context.Context, req *v1.SignBucketUploadPartsRequest) (*v1.SignBucketUploadPartsResponse, error) {
+	var res v1.SignBucketUploadPartsResponse
+	if err := c.client.CallUnary(ctx, resourceServiceSignBucketUploadPartsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *resourceServiceClient) CompleteBucketUpload(ctx context.Context, req *v1.CompleteBucketUploadRequest) (*v1.CompleteBucketUploadResponse, error) {
+	var res v1.CompleteBucketUploadResponse
+	if err := c.client.CallUnary(ctx, resourceServiceCompleteBucketUploadSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *resourceServiceClient) AbortBucketUpload(ctx context.Context, req *v1.AbortBucketUploadRequest) (*v1.AbortBucketUploadResponse, error) {
+	var res v1.AbortBucketUploadResponse
+	if err := c.client.CallUnary(ctx, resourceServiceAbortBucketUploadSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -1125,6 +1249,54 @@ func (h resourceServiceHandler) deleteBucketObject(ctx context.Context, _ connec
 		return err
 	}
 	res, err := h.svc.DeleteBucketObject(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h resourceServiceHandler) createBucketUpload(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CreateBucketUploadRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.CreateBucketUpload(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h resourceServiceHandler) signBucketUploadParts(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SignBucketUploadPartsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.SignBucketUploadParts(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h resourceServiceHandler) completeBucketUpload(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CompleteBucketUploadRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.CompleteBucketUpload(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h resourceServiceHandler) abortBucketUpload(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.AbortBucketUploadRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.AbortBucketUpload(ctx, &req)
 	if err != nil {
 		return err
 	}

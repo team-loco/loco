@@ -25,6 +25,8 @@ const defaultObjectPage = 50
 const (
 	publicBucketNotReady = "the bucket is not ready yet; try again in a minute"
 	publicObjectNotFound = "object not found"
+	publicUploadNotFound = "upload not found; it was completed or aborted, or it is more than a day old"
+	publicUploadSize     = "the uploaded parts do not add up to the object's size"
 )
 
 // ListBucketObjects lists one folder of a bucket in one environment.
@@ -83,8 +85,28 @@ func (s *ResourceServer) DeleteBucketObject(
 	if err = client.Delete(ctx, req.GetKey()); err != nil {
 		return nil, objectError(target, err)
 	}
-	err = audit.Record(ctx, s.queries, audit.Action{
-		Name:          audit.BucketObjectDeleted,
+	err = s.recordObject(ctx, audit.BucketObjectDeleted, target, map[string]any{fieldObjectKey: req.GetKey()})
+	if err != nil {
+		return nil, err
+	}
+	return &resourcev1.DeleteBucketObjectResponse{}, nil
+}
+
+// The data of the bucket_object audit actions.
+const (
+	fieldObjectKey  = "key"
+	fieldObjectSize = "size_bytes"
+)
+
+// recordObject records an audit action on one object of target.
+func (s *ResourceServer) recordObject(
+	ctx context.Context,
+	name string,
+	target bucketTarget,
+	data map[string]any,
+) error {
+	return audit.Record(ctx, s.queries, audit.Action{
+		Name:          name,
 		EnvironmentID: new(target.env.ID),
 		ResourceID:    new(target.resource.ID),
 		Target: audit.Target{
@@ -92,16 +114,9 @@ func (s *ResourceServer) DeleteBucketObject(
 			ID:   new(target.resource.ID),
 			Name: target.resource.Name,
 		},
-		Data: map[string]any{fieldObjectKey: req.GetKey()},
+		Data: data,
 	})
-	if err != nil {
-		return nil, err
-	}
-	return &resourcev1.DeleteBucketObjectResponse{}, nil
 }
-
-// fieldObjectKey names the deleted object in bucket_object.deleted.
-const fieldObjectKey = "key"
 
 // bucketObjects authorizes action on the bucket and returns a client for its endpoint with its
 // current keys.
@@ -150,6 +165,10 @@ func objectError(target bucketTarget, err error) error {
 	switch {
 	case errors.Is(err, bucketobjects.ErrNotFound):
 		return connect.NewError(connect.CodeNotFound, publicObjectNotFound).WithCause(err)
+	case errors.Is(err, bucketobjects.ErrUploadNotFound):
+		return connect.NewError(connect.CodeNotFound, publicUploadNotFound).WithCause(err)
+	case errors.Is(err, bucketobjects.ErrUploadSize):
+		return connect.NewError(connect.CodeFailedPrecondition, publicUploadSize).WithCause(err)
 	case errors.Is(err, bucketobjects.ErrNotReady) && settingUp:
 		return connect.NewError(connect.CodeUnavailable, publicBucketNotReady).WithCause(err)
 	}

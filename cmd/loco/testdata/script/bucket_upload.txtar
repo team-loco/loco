@@ -1,0 +1,87 @@
+# loco bucket upload stores one file, whole or not at all.
+fakeapi bucket uploads us-ca-1
+mkdir pictures
+cp cat.png 'pictures/my été.png'
+
+exec loco bucket upload uploads 'pictures/my été.png'
+stdout '^Uploaded pictures/my été\.png to my été\.png in uploads \(10 B\)\.$'
+exec loco bucket download uploads 'my été.png' -
+cmp stdout cat.png
+exec loco bucket upload uploads cat.png photos/
+stdout '^Uploaded cat\.png to photos/cat\.png in uploads '
+fakeapi object uploads production photos/cat.png
+exec loco bucket upload uploads cat.png photos/dog.png
+fakeapi object uploads production photos/dog.png
+
+# a file of more parts than one call signs arrives in order and replaces the object that was there.
+exec loco bucket upload uploads long.txt photos/cat.png
+exec loco bucket download uploads photos/cat.png -
+cmp stdout long.txt
+
+# an empty file is an empty object.
+exec loco bucket upload uploads empty.txt
+stdout '\(0 B\)'
+fakeapi object uploads production empty.txt
+
+# a part the store refuses is sent again to a new URL.
+fakeapi store-mode refuse-once
+exec loco bucket upload uploads cat.png again.png
+exec loco bucket download uploads again.png -
+cmp stdout cat.png
+! fakeapi unfinished-upload
+
+# only a regular file can be uploaded.
+! exec loco bucket upload uploads pictures
+stderr '(?i)pictures is not a regular file'
+! exec loco bucket upload uploads missing.png
+stderr 'no such file or directory'
+
+# Ctrl-C stores nothing and deletes the parts.
+[!windows] fakeapi store-mode hang
+[!windows] ! exec loco bucket upload uploads cat.png photos/cat.png &up&
+[!windows] fakeapi wait StoreUpload 147
+[!windows] kill -INT up
+[!windows] wait up
+[!windows] stderr '(?i)upload canceled'
+[!windows] ! fakeapi unfinished-upload
+
+# so does a file that changes during the upload.
+[!windows] fakeapi store-mode refuse
+[!windows] ! exec loco bucket upload uploads changing.txt &changing&
+[!windows] fakeapi wait StoreUpload 148
+[!windows] cp long.txt changing.txt
+[!windows] wait changing
+[!windows] stderr '(?i)the file changed during the upload'
+[!windows] ! fakeapi unfinished-upload
+fakeapi store-mode ok
+exec loco bucket download uploads photos/cat.png -
+cmp stdout long.txt
+
+# an API refusal stops the upload with its reason and deletes the parts.
+fakeapi fail SignBucketUploadParts failed_precondition
+! exec loco bucket upload uploads cat.png refused.png
+stderr '(?i)upload cat\.png to uploads: .*SignBucketUploadParts'
+! fakeapi object uploads production refused.png
+! fakeapi unfinished-upload
+
+-- cat.png --
+meow-meow
+-- changing.txt --
+meow
+-- empty.txt --
+-- long.txt --
+00-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow
+01-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow
+02-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow
+03-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow
+04-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow
+05-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow-meow
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

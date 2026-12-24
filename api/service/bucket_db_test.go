@@ -874,7 +874,7 @@ func writeStub(w http.ResponseWriter, body string) {
 }
 
 // serveObjects sends every request the API makes to a bucket host to stub.
-func (b *bucketFixture) serveObjects(t *testing.T, stub *stubS3) {
+func (b *bucketFixture) serveObjects(t *testing.T, stub http.Handler) {
 	t.Helper()
 	server := httptest.NewTLSServer(stub)
 	t.Cleanup(server.Close)
