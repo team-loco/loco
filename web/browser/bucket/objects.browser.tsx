@@ -173,38 +173,65 @@ test("Download opens its window in the click and sends it to a link of the API's
 	expect(requests[0]?.lifetime).toBeUndefined();
 });
 
-test("Copy link asks for the picked lifetime and says how long the link works", async () => {
+test("Copy link starts from the API's default lifetime, asks for the picked one and names it", async () => {
 	const api = bucketApi(store(), { objects: 5, sizeBytes: 9000 });
+	api.on(ConfigService, { getConfig: () => ({ bucketLinkLifetime: { seconds: 900n } }) });
 	const { written } = spyWrites();
 	await renderSections(api, { query: "?browse=1&obj=readme.txt" });
 	const drawer = page.getByRole("dialog");
 	const choice = (name: string) => drawer.getByRole("button", { name, exact: true });
 	const lifetimes = () =>
 		api.requests(ResourceService, "getBucketObjectURL").map((request) => request.lifetime?.seconds);
-	await expect.element(choice("1 hour")).toHaveAttribute("aria-pressed", "true");
+	await expect.element(choice("15 minutes")).toHaveAttribute("aria-pressed", "true");
+	await expect.element(choice("1 hour")).toBeVisible();
 	await drawer.getByRole("button", { name: "Copy link" }).click();
-	await expect.element(page.getByText("Copied a link that works for 1 hour")).toBeVisible();
+	await expect.element(page.getByText("Copied a link to readme.txt that works for 15 minutes")).toBeVisible();
 	expect(written).toEqual(["https://s3.test/readme.txt?signature=abc"]);
-	expect(lifetimes()).toEqual([3600n]);
+	expect(lifetimes()).toEqual([900n]);
 	await choice("7 days").click();
 	await drawer.getByRole("button", { name: /^(Copy link|Copied)$/ }).click();
-	await expect.element(page.getByText("Copied a link that works for 7 days")).toBeVisible();
-	expect(lifetimes()).toEqual([3600n, 604800n]);
+	await expect.element(page.getByText("Copied a link to readme.txt that works for 7 days")).toBeVisible();
+	expect(lifetimes()).toEqual([900n, 604800n]);
 });
 
-test("Copy link starts from the API's default lifetime", async () => {
+test("without the API's default, a link starts from 1 hour", async () => {
 	const api = bucketApi(store(), { objects: 5, sizeBytes: 9000 });
-	api.on(ConfigService, { getConfig: () => ({ bucketLinkLifetime: { seconds: 900n } }) });
+	api.on(ConfigService, {
+		getConfig: () => {
+			throw new ConnectError("config is unavailable", Code.Unavailable);
+		},
+	});
 	spyWrites();
 	await renderSections(api, { query: "?browse=1&obj=readme.txt" });
 	const drawer = page.getByRole("dialog");
 	await expect
-		.element(drawer.getByRole("button", { name: "15 minutes", exact: true }))
+		.element(drawer.getByRole("button", { name: "1 hour", exact: true }))
 		.toHaveAttribute("aria-pressed", "true");
-	await expect.element(drawer.getByRole("button", { name: "1 hour", exact: true })).toBeVisible();
 	await drawer.getByRole("button", { name: "Copy link" }).click();
-	await expect.element(page.getByText("Copied a link that works for 15 minutes")).toBeVisible();
-	expect(api.requests(ResourceService, "getBucketObjectURL")[0]?.lifetime?.seconds).toBe(900n);
+	await expect.element(page.getByText("Copied a link to readme.txt that works for 1 hour")).toBeVisible();
+	expect(api.requests(ResourceService, "getBucketObjectURL")[0]?.lifetime?.seconds).toBe(3600n);
+});
+
+test("every lifetime stays inside the drawer on a narrow screen with large text", async () => {
+	const { innerWidth, innerHeight } = window;
+	document.documentElement.style.fontSize = "20px";
+	onTestFinished(async () => {
+		document.documentElement.style.fontSize = "";
+		await page.viewport(innerWidth, innerHeight);
+	});
+	await page.viewport(320, 800);
+	const api = bucketApi(store(), { objects: 5, sizeBytes: 9000 });
+	api.on(ConfigService, { getConfig: () => ({ bucketLinkLifetime: { seconds: 900n } }) });
+	await renderSections(api, { query: "?browse=1&obj=readme.txt" });
+	const drawer = page.getByRole("dialog");
+	const right = (name: string) =>
+		drawer.getByRole("button", { name, exact: true }).element().getBoundingClientRect().right;
+	await expect.element(drawer.getByRole("button", { name: "15 minutes", exact: true })).toBeVisible();
+	const edge = () => drawer.element().getBoundingClientRect().right;
+	for (const name of ["15 minutes", "1 hour", "1 day", "7 days", "Copy link"]) {
+		await expect.poll(() => right(name) <= edge(), { message: name }).toBe(true);
+	}
+	expect(edge()).toBeLessThanOrEqual(320);
 });
 
 test("the next object starts from the default lifetime and does not read as copied", async () => {
@@ -236,7 +263,7 @@ test("Copy link starts the clipboard write in the click, before the API answers"
 	expect(written).toEqual([]);
 	held.release({ url: "https://s3.test/late" });
 	await expect.poll(() => written).toEqual(["https://s3.test/late"]);
-	await expect.element(page.getByText("Copied a link that works for 1 hour")).toBeVisible();
+	await expect.element(page.getByText("Copied a link to readme.txt that works for 1 hour")).toBeVisible();
 });
 
 test("a link the API refuses shows one error and copies nothing", async () => {

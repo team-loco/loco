@@ -79,7 +79,7 @@ A dashboard sign-in, `loco login` and `loco login --device` keep their state in 
 
 | Variable | Default | Effect |
 | --- | --- | --- |
-| `LOCO_BUCKET_LINK_TTL` | `1h` | How long a download link to a bucket object works when `GetBucketObjectURL` is called without a `lifetime`, as the console's **Download** does, and the lifetime the console offers first for **Copy link**. From `1m` to `168h`. |
+| `LOCO_BUCKET_LINK_TTL` | `1h` | Default lifetime of a download link to a bucket object, from `1m` to `168h`. It applies when `GetBucketObjectURL` is called without a `lifetime`, as the console's **Download** does, and the console preselects it for **Copy link**. It is not a maximum: a request may ask for up to 7 days. |
 
 ## Builds and images
 

@@ -5,13 +5,16 @@ import { LinkIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/design/Button";
+import { InlineCode } from "@/components/design/InlineCode";
 import { SegmentedChoice } from "@/components/design/SegmentedChoice";
 import { useCopy } from "@/hooks/useCopy";
 import { toastConnectError } from "@/lib/error-handler";
 
-import { linkLifetimes } from "./object-path";
+import { baseName, linkLifetimes } from "./object-path";
 
-/** Copies a signed link to one object that works for the picked lifetime. Mounted per object, so a pick stays with its object. */
+const HOUR_SECONDS = 3600n;
+
+/** Copies a signed link to one object that works for the picked lifetime. */
 export function ObjectLink({
 	resourceId,
 	environmentId,
@@ -27,22 +30,30 @@ export function ObjectLink({
 		},
 	});
 	const [copied, copy] = useCopy();
-	const defaultLifetime = useQuery(getConfig, {}).data?.bucketLinkLifetime?.seconds;
+	const config = useQuery(getConfig, {});
+	const defaultLifetime = config.data?.bucketLinkLifetime?.seconds ?? (config.isError ? HOUR_SECONDS : undefined);
 	const [picked, setPicked] = useState<string>();
 	const lifetimes = linkLifetimes(defaultLifetime === undefined ? undefined : Number(defaultLifetime));
 	const lifetime = lifetimes.find((option) => option.value === (picked ?? defaultLifetime?.toString()));
 
-	const copyLink = (seconds: string, label: string) => {
+	const copyLink = () => {
+		if (lifetime === undefined) return;
 		const makeLink = async () => {
 			const { url } = await link.mutateAsync({
 				resourceId,
 				environmentId,
 				key: objectKey,
-				lifetime: { seconds: BigInt(seconds) },
+				lifetime: { seconds: BigInt(lifetime.value) },
 			});
 			return url;
 		};
-		copy("link", makeLink(), `Copied a link that works for ${label}`);
+		copy(
+			"link",
+			makeLink(),
+			<>
+				Copied a link to <InlineCode>{baseName(objectKey)}</InlineCode> that works for {lifetime.label}
+			</>,
+		);
 	};
 	return (
 		<section className="flex flex-col gap-2">
@@ -51,19 +62,12 @@ export function ObjectLink({
 				<span className="text-[13px]">Works for</span>
 				<SegmentedChoice
 					label="Link lifetime"
-					className="flex w-max"
+					className="flex w-max max-w-full flex-wrap"
 					options={lifetimes}
 					value={lifetime?.value ?? ""}
 					onChange={setPicked}
 				/>
-				<Button
-					variant="outline"
-					size="sm"
-					disabled={link.isPending || lifetime === undefined}
-					onClick={() => {
-						if (lifetime !== undefined) copyLink(lifetime.value, lifetime.label);
-					}}
-				>
+				<Button variant="outline" size="sm" disabled={link.isPending || lifetime === undefined} onClick={copyLink}>
 					<LinkIcon />
 					{copied === null ? "Copy link" : "Copied"}
 				</Button>

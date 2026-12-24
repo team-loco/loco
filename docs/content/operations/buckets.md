@@ -96,6 +96,7 @@ The bucket's current keys sign the link, and Loco keeps no list of links. A link
 
 - **The bucket's keys are rotated.** The link stops with the keys that signed it, 24 hours after [the rotation](#rotate-keys), or at once with `--revoke-old`. This is the way to stop a link early while keeping the object, and it stops every link to the bucket's objects.
 - **The object is deleted**, by a person, a client or an expiry rule. A new object under the same key is readable through the link.
+- **The bucket is deleted**, with its objects and keys.
 
 ## Organization bucket storage
 
