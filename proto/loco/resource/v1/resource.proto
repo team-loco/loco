@@ -539,8 +539,8 @@ message UpdateResourceRequest {
   };
   option (buf.validate.message).cel = {
     id: "update_resource.bucket_requires_environment"
-    message: "bucket_expiry_rules requires environment_id"
-    expression: "!has(this.bucket_expiry_rules) || this.environment_id != ''"
+    message: "bucket_expiry_rules and bucket_cors_rules require environment_id"
+    expression: "(!has(this.bucket_expiry_rules) && !has(this.bucket_cors_rules)) || this.environment_id != ''"
   };
   option (buf.validate.message).cel = {
     id: "update_resource.run_alone"
@@ -588,6 +588,9 @@ message UpdateResourceRequest {
   // run_revision is the ResourceEnvironment.run_revision loaded; a run update fails when it moved.
   // An unset run.build keeps the stored image.
   int64 run_revision = 13;
+  // bucket_cors_rules replaces a bucket's CORS rules in this environment, checked against revision
+  // like regions.
+  optional BucketCorsRules bucket_cors_rules = 14;
 }
 
 // BucketExpiryRules is a bucket's whole list of expiry rules; an empty list removes every rule.
@@ -601,6 +604,11 @@ message BucketExpiryRules {
       expression: "this.map(rule, rule.prefix).unique()"
     }
   ];
+}
+
+// BucketCorsRules is a bucket's whole list of CORS rules; an empty list removes every rule.
+message BucketCorsRules {
+  repeated deployment.v1.BucketCorsRule rules = 1 [(buf.validate.field).repeated.max_items = 10];
 }
 
 // RegionTargets is one environment's desired region map, keyed by region name.

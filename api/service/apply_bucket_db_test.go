@@ -137,6 +137,40 @@ func TestApplyReplacesABucketsExpiryRules(t *testing.T) {
 	}
 }
 
+func TestApplySetsABucketsCORSRules(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	if _, err := applyFile(t, f, applyBucketFile, applyOptions{}, f.applyScopes(t)); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	bucket, _ := f.resourceByName(t, applyBucket)
+	allowed := applyBucketFile + "    cors:\n      - origins: [" + testOrigin + "]\n"
+	if _, err := applyFile(t, f, allowed, applyOptions{}, f.applyScopes(t)); err != nil {
+		t.Fatalf("Apply CORS rules: %v", err)
+	}
+	rules := f.bucketPayload(t, bucket).CORSRules
+	if len(rules) != 1 || !slices.Equal(rules[0].Origins, []string{testOrigin}) ||
+		!slices.Equal(rules[0].ExposedHeaders, []string{"ETag"}) {
+		t.Fatalf("placed CORS rules = %+v, want the file's origin with the defaults", rules)
+	}
+	again, err := plan(t, f, allowed, f.workspaceReadScopes(t))
+	if err != nil || len(again.GetOperations()) != 0 {
+		t.Fatalf("plan after apply = %v (%v), want no operations", again, err)
+	}
+	moved := strings.Replace(allowed, testOrigin, "https://www.example.com", 1)
+	change := f.planOneBucketUpdate(t, moved, configplan.PathCORS+".1.origins")
+	if change.GetBefore() != "["+testOrigin+"]" || change.GetAfter() != "[https://www.example.com]" {
+		t.Fatalf("change = %v, want the old and new origin", change)
+	}
+	if _, err = applyFile(t, f, applyBucketFile, applyOptions{}, f.applyScopes(t)); err != nil {
+		t.Fatalf("Apply without CORS rules: %v", err)
+	}
+	if left := f.bucketPayload(t, bucket).CORSRules; len(left) != 0 {
+		t.Fatalf("CORS rules after the file dropped them = %+v, want none", left)
+	}
+}
+
 func (f *deployFixture) planOneBucketUpdate(t *testing.T, file, path string) *planv1.FieldChange {
 	t.Helper()
 	planned, err := plan(t, f, file, f.workspaceReadScopes(t))

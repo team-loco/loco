@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"net/http"
 
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -49,6 +50,39 @@ type Defaults struct {
 	JobTimeout int32
 	// JobMinInterval is the shortest time a job's schedule may leave between two runs.
 	JobMinInterval int32
+}
+
+// bucketCORSMaxAge is how many seconds a browser reuses a bucket's answer to a preflight request.
+const bucketCORSMaxAge = 3600
+
+// BucketCORS is what a bucket's CORS rule takes for each field it leaves unset: reading and
+// uploading objects with any request header. Browsers need ETag to complete a multipart upload.
+func BucketCORS() *deploymentv1.BucketCorsRule {
+	return &deploymentv1.BucketCorsRule{
+		Methods:        []string{http.MethodGet, http.MethodHead, http.MethodPut, http.MethodPost},
+		RequestHeaders: []string{"*"},
+		ExposedHeaders: []string{"ETag"},
+		MaxAgeSeconds:  new(int32(bucketCORSMaxAge)),
+	}
+}
+
+// FillBucketCORS sets the fields rules leave unset to the defaults.
+func FillBucketCORS(rules []*deploymentv1.BucketCorsRule) {
+	for _, rule := range rules {
+		defaults := BucketCORS()
+		if len(rule.GetMethods()) == 0 {
+			rule.Methods = defaults.GetMethods()
+		}
+		if len(rule.GetRequestHeaders()) == 0 {
+			rule.RequestHeaders = defaults.GetRequestHeaders()
+		}
+		if len(rule.GetExposedHeaders()) == 0 {
+			rule.ExposedHeaders = defaults.GetExposedHeaders()
+		}
+		if rule.MaxAgeSeconds == nil {
+			rule.MaxAgeSeconds = defaults.MaxAgeSeconds
+		}
+	}
 }
 
 // Resources is what a deployment runs with in one region.

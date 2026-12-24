@@ -62,7 +62,7 @@ func NewObjectStoreHTTP() *http.Client {
 	return &http.Client{Timeout: bucketHTTPTimeout}
 }
 
-// reconcileBucket makes the pool hold the bucket, its expiry rules, its policies and the users of its
+// reconcileBucket makes the pool hold the bucket, its expiry and CORS rules, its policies and the users of its
 // live keys when its schedule says a sync is due.
 func (r *PlacementReconciler) reconcileBucket(ctx context.Context, app *locov1alpha1.Placement) (ctrl.Result, error) {
 	now := r.Clock.Now()

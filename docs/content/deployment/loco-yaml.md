@@ -193,6 +193,8 @@ buckets:
       - folder: tmp/
         days: 7
       - days: 365
+    cors:
+      - origins: [https://app.example.com]
     environments:
       staging:
         expire:
@@ -214,7 +216,13 @@ services:
 |---|---|---|
 | `region` | yes | The region that stores the bucket's objects. Its cluster must serve an app domain, which gives the bucket its endpoint, and its code must be a DNS label. Once the bucket exists in an environment its region is fixed: a plan that changes it is an error. |
 | `expire` | no | Expiry rules, at most 100. Each deletes objects `days` days (1 to 9999) after they were written. `folder` limits a rule to the objects under a folder such as `tmp/` or `exports/2026/`: names ending in `/`, without a leading `/`. A rule without `folder` covers every object. Two rules cannot name the same folder; where rules overlap, the one with fewer days wins. |
-| `environments.<name>` | no | `region` or `expire` for one environment. Each replaces the bucket's whole value, so `expire: []` removes every rule there. |
+| `cors` | no | The websites whose pages may [use the bucket from the browser](../operations/buckets.md#use-a-bucket-from-the-browser), at most 10 rules. The first rule that matches a request answers it. Without a rule, browsers block every page. |
+| `cors[].origins` | yes | 1 to 20 origins: `scheme://host[:port]` in lowercase, with no path and at most one `*`, or `*` alone for every website. |
+| `cors[].methods` | no | Any of `GET`, `HEAD`, `PUT`, `POST` and `DELETE`. Default: all but `DELETE`. |
+| `cors[].requestHeaders` | no | Headers a page may send, at most 20: whole names, or `*` for any. Default: `*`. |
+| `cors[].exposedHeaders` | no | Response headers a page may read, at most 20 whole names. Default: `ETag`, which a multipart upload needs. |
+| `cors[].maxAgeSeconds` | no | Seconds a browser may reuse the bucket's answer to a preflight request, 0 to 86400. Default: 3600. |
+| `environments.<name>` | no | `region`, `expire` or `cors` for one environment. Each replaces the bucket's whole value, so `expire: []` or `cors: []` removes every rule there. |
 
 A bucket has no `enabled` and no size limit: every environment the file is applied to gets it, and its organization's [bucket storage limit](../operations/buckets.md#organization-bucket-storage) caps all of its buckets together. Loco picks the endpoint, the S3 bucket name and the keys; [Buckets](../operations/buckets.md) describes them, how an S3 client connects, and their limits.
 

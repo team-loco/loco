@@ -951,12 +951,20 @@
           "maxItems": 100,
           "description": "Expiry rules, at most one per folder. Where rules overlap, the one with fewer days wins. An expired object can stay readable for a while after it expires."
         },
+        "cors": {
+          "items": {
+            "$ref": "#/$defs/BucketCORSRule"
+          },
+          "type": "array",
+          "maxItems": 10,
+          "description": "Websites whose pages may use the bucket from the browser. The first rule that matches a request answers it. Without a rule, browsers block every page."
+        },
         "environments": {
           "additionalProperties": {
             "$ref": "#/$defs/BucketOverride"
           },
           "type": "object",
-          "description": "Per-environment overrides keyed by environment name. A null field removes it; region and expire replace the bucket's whole."
+          "description": "Per-environment overrides keyed by environment name. A null field removes it; region, expire and cors replace the bucket's whole."
         }
       },
       "additionalProperties": false,
@@ -985,10 +993,79 @@
           ],
           "maxItems": 100,
           "description": "Replaces the bucket's expiry rules in this environment. [] removes every rule."
+        },
+        "cors": {
+          "items": {
+            "$ref": "#/$defs/BucketCORSRule"
+          },
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 10,
+          "description": "Replaces the bucket's CORS rules in this environment. [] removes every rule."
         }
       },
       "additionalProperties": false,
       "type": "object"
+    },
+    "BucketCORSRule": {
+      "properties": {
+        "origins": {
+          "items": {
+            "type": "string",
+            "maxLength": 255,
+            "pattern": "^([*]|[a-z][a-z0-9+.-]*://([a-z0-9._-]+(:([0-9]{1,5}|[*]))?|[a-z0-9._-]*[*][a-z0-9._-]*(:[0-9]{1,5})?))$"
+          },
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "description": "Websites the rule covers: scheme://host[:port] in lowercase, such as https://app.example.com, with no path and at most one *, or * alone for every website."
+        },
+        "methods": {
+          "items": {
+            "type": "string",
+            "enum": [
+              "GET",
+              "HEAD",
+              "PUT",
+              "POST",
+              "DELETE"
+            ]
+          },
+          "type": "array",
+          "description": "Methods a page may send. Without it, the API's default: reading and uploading objects."
+        },
+        "requestHeaders": {
+          "items": {
+            "type": "string",
+            "pattern": "^([*]|[A-Za-z0-9._-]{1,100})$"
+          },
+          "type": "array",
+          "maxItems": 20,
+          "description": "Headers a page may send, or * for any. Without it, the API's default: any header."
+        },
+        "exposedHeaders": {
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]{1,100}$"
+          },
+          "type": "array",
+          "maxItems": 20,
+          "description": "Response headers a page may read. Without it, the API's default: ETag, which a multipart upload needs."
+        },
+        "maxAgeSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400,
+          "description": "Seconds a browser may reuse the bucket's answer to a preflight request. Without it, the API's default."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "origins"
+      ]
     },
     "BucketExpiryRule": {
       "properties": {

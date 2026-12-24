@@ -78,6 +78,9 @@ func addFakeBucket(platform *fakePlatform, name, region string) {
 		Spec: &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Bucket{Bucket: &deploymentv1.BucketSpec{
 			Region:      region,
 			ExpiryRules: []*deploymentv1.BucketExpiryRule{{Prefix: "tmp/", Days: 7}, {Days: 365}},
+			CorsRules: []*deploymentv1.BucketCorsRule{
+				{Origins: []string{"https://app.loco.test", "http://localhost:*"}},
+			},
 		}}},
 	}}
 	res.EnvironmentStatuses = []*resourcev1.EnvironmentStatus{

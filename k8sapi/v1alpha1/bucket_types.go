@@ -31,6 +31,13 @@ type BucketSpec struct {
 	// +listMapKey=prefix
 	ExpiryRules []BucketExpiryRule `json:"expiryRules,omitempty"`
 
+	// CORSRules let pages of other websites use the bucket from the browser. The first rule that
+	// matches a request answers it.
+	// +optional
+	// +kubebuilder:validation:MaxItems=10
+	// +listType=atomic
+	CORSRules []BucketCORSRule `json:"corsRules,omitempty"`
+
 	// EnvSecretRef names the staged Secret that holds the bucket user's keys.
 	EnvSecretRef *EnvSecretRef `json:"envSecretRef,omitempty"`
 }
@@ -47,4 +54,45 @@ type BucketExpiryRule struct {
 	// +kubebuilder:validation:Minimum=1
 	// +kubebuilder:validation:Maximum=9999
 	Days int32 `json:"days"`
+}
+
+// BucketCORSRule lets pages of Origins send Methods with RequestHeaders to the bucket and read
+// ExposedHeaders of its answers.
+type BucketCORSRule struct {
+	// Origins are each scheme://host[:port] with at most one "*", or "*" for every website.
+	// +required
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=20
+	// +kubebuilder:validation:items:MaxLength=255
+	// +kubebuilder:validation:items:Pattern=`^([*]|[a-z][a-z0-9+.-]*://([a-z0-9._-]+(:([0-9]{1,5}|[*]))?|[a-z0-9._-]*[*][a-z0-9._-]*(:[0-9]{1,5})?))$`
+	// +listType=atomic
+	Origins []string `json:"origins"`
+
+	// +required
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=5
+	// +kubebuilder:validation:items:Enum=GET;HEAD;PUT;POST;DELETE
+	// +listType=atomic
+	Methods []string `json:"methods"`
+
+	// RequestHeaders are header names, or "*" for any.
+	// +optional
+	// +kubebuilder:validation:MaxItems=20
+	// +kubebuilder:validation:items:MaxLength=100
+	// +kubebuilder:validation:items:Pattern=`^([*]|[A-Za-z0-9._-]+)$`
+	// +listType=atomic
+	RequestHeaders []string `json:"requestHeaders,omitempty"`
+
+	// +optional
+	// +kubebuilder:validation:MaxItems=20
+	// +kubebuilder:validation:items:MaxLength=100
+	// +kubebuilder:validation:items:Pattern=`^[A-Za-z0-9._-]+$`
+	// +listType=atomic
+	ExposedHeaders []string `json:"exposedHeaders,omitempty"`
+
+	// MaxAgeSeconds is how long a browser may reuse the answer to a preflight request.
+	// +required
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=86400
+	MaxAgeSeconds int32 `json:"maxAgeSeconds"`
 }

@@ -83,7 +83,7 @@ func newBucketFixture(t *testing.T) *bucketFixture {
 		EnvironmentId: f.envID.String(),
 		Spec: &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Bucket{Bucket: &deploymentv1.BucketSpec{
 			Region:      testRegion,
-			ExpiryRules: []*deploymentv1.BucketExpiryRule{{Prefix: "tmp/", Days: 7}},
+			ExpiryRules: []*deploymentv1.BucketExpiryRule{{Prefix: applyBucketFolder, Days: 7}},
 		}}},
 	})
 	if err != nil {
@@ -284,6 +284,70 @@ func TestBucketSecretKeysAreHiddenFromTheSecretsPage(t *testing.T) {
 	}
 	if keys := b.reveal(t); len(keys.GetSecretAccessKey()) != 40 {
 		t.Fatalf("bucket key after the refused edits = %q", keys.GetSecretAccessKey())
+	}
+}
+
+// testOrigin is a website a test lets use a bucket from the browser.
+const testOrigin = "https://app.example.com"
+
+func TestUpdateBucketCORSRulesFillsDefaultsAndLeavesExpiryAlone(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	update := func(rules ...*deploymentv1.BucketCorsRule) {
+		t.Helper()
+		config, err := b.queries.GetResourceEnvironment(t.Context(), genDb.GetResourceEnvironmentParams{
+			ResourceID: b.bucketID, EnvironmentID: b.envID,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = b.resources.UpdateResource(b.as(t, genDb.ScopeWrite), &resourcev1.UpdateResourceRequest{
+			ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(), Revision: config.Revision,
+			BucketCorsRules: &resourcev1.BucketCorsRules{Rules: rules},
+		}); err != nil {
+			t.Fatalf("update CORS rules: %v", err)
+		}
+	}
+	want := locoControllerV1.BucketSpec{
+		BucketName:  b.name,
+		ExpiryRules: []locoControllerV1.BucketExpiryRule{{Prefix: "tmp/", Days: 7}},
+		CORSRules: []locoControllerV1.BucketCORSRule{
+			{
+				Origins: []string{
+					testOrigin,
+				},
+				Methods:        []string{http.MethodGet, http.MethodHead, http.MethodPut, http.MethodPost},
+				RequestHeaders: []string{"*"},
+				ExposedHeaders: []string{"ETag"},
+				MaxAgeSeconds:  3600,
+			},
+			{
+				Origins: []string{"*"}, Methods: []string{http.MethodGet},
+				RequestHeaders: []string{"range"}, ExposedHeaders: []string{"x-amz-meta-owner"}, MaxAgeSeconds: 0,
+			},
+		},
+	}
+	update(
+		&deploymentv1.BucketCorsRule{Origins: []string{testOrigin}},
+		&deploymentv1.BucketCorsRule{
+			Origins: []string{"*"}, Methods: []string{http.MethodGet}, RequestHeaders: []string{"range"},
+			ExposedHeaders: []string{"x-amz-meta-owner"}, MaxAgeSeconds: new(int32(0)),
+		},
+	)
+	if got := b.placedBucket(t, b.bucketID); !reflect.DeepEqual(got, &want) {
+		t.Fatalf("placed bucket = %+v, want %+v", got, want)
+	}
+	var recorded string
+	if err := b.pool.QueryRow(t.Context(), `SELECT changes->'bucket.corsRules'->'after'->0->'origins'->>0
+FROM audit_log WHERE action = 'resource.updated' AND target_id = $1`, b.bucketID).Scan(&recorded); err != nil ||
+		recorded != testOrigin {
+		t.Fatalf("audited origin = %q (%v), want %s", recorded, err, testOrigin)
+	}
+
+	update()
+	want.CORSRules = nil
+	if got := b.placedBucket(t, b.bucketID); !reflect.DeepEqual(got, &want) {
+		t.Fatalf("placed bucket after removing every rule = %+v, want %+v", got, want)
 	}
 }
 

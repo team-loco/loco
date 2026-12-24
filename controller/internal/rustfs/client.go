@@ -215,6 +215,37 @@ type abortUpload struct {
 	DaysAfterInitiation int32 `xml:"DaysAfterInitiation"`
 }
 
+// SetCORS makes the bucket answer browsers by exactly rules; with none it holds no CORS configuration.
+func (c *Client) SetCORS(ctx context.Context, bucket string, rules []locov1alpha1.BucketCORSRule) error {
+	if len(rules) == 0 {
+		_, err := c.do(ctx, http.MethodDelete, "/"+bucket+"?cors", nil, "", nil)
+		return err
+	}
+	config := corsConfiguration{Rules: make([]corsRule, 0, len(rules))}
+	for _, rule := range rules {
+		config.Rules = append(config.Rules, corsRule(rule))
+	}
+	body, err := xml.Marshal(config)
+	if err != nil {
+		return fmt.Errorf("encode CORS rules: %w", err)
+	}
+	_, err = c.do(ctx, http.MethodPut, "/"+bucket+"?cors", body, typeXML, nil)
+	return err
+}
+
+type corsConfiguration struct {
+	XMLName xml.Name   `xml:"CORSConfiguration"`
+	Rules   []corsRule `xml:"CORSRule"`
+}
+
+type corsRule struct {
+	Origins        []string `xml:"AllowedOrigin"`
+	Methods        []string `xml:"AllowedMethod"`
+	RequestHeaders []string `xml:"AllowedHeader"`
+	ExposedHeaders []string `xml:"ExposeHeader"`
+	MaxAgeSeconds  int32    `xml:"MaxAgeSeconds"`
+}
+
 // PutPolicy stores the canned policy name, which allows object reads, deletes, listing and aborting
 // uploads on bucket and nothing else, and with writes also object writes and multipart uploads.
 func (c *Client) PutPolicy(ctx context.Context, name, bucket string, writes bool) error {

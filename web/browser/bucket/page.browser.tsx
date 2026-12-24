@@ -392,6 +392,64 @@ test("a rule with no days or a folder another rule covers blocks saving", async 
 	expect(fixture.api.requests(ResourceService, "updateResource")).toHaveLength(0);
 });
 
+test("an origin alone lets a website use the bucket, with the API's defaults for the rest", async () => {
+	const fixture = bucketFixture();
+	await renderBucket(fixture, "&tab=settings");
+	await expect
+		.element(page.getByText("No origins. Browsers block every website from using this bucket."))
+		.toBeVisible();
+	await page.getByRole("button", { name: "Add origin", exact: true }).click();
+	await expect.element(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+	await expect.element(page.getByLabelText("Request headers")).not.toBeInTheDocument();
+	await page.getByLabelText("Allowed origins").fill("https://app.example.com/");
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	await expect.poll(() => fixture.api.requests(ResourceService, "updateResource")).toHaveLength(1);
+	const request = fixture.api.requests(ResourceService, "updateResource")[0]!;
+	expect([request.environmentId, request.revision]).toEqual(["env-1", 3n]);
+	expect(request.bucketExpiryRules).toBeUndefined();
+	const [rule] = request.bucketCorsRules!.rules;
+	expect(rule).toMatchObject({
+		origins: ["https://app.example.com"],
+		methods: ["GET", "HEAD", "PUT", "POST"],
+		requestHeaders: ["*"],
+		exposedHeaders: ["ETag"],
+		maxAgeSeconds: 3600,
+	});
+	await expect.element(page.getByRole("button", { name: "Save", exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByLabelText("Allowed origins")).toHaveValue("https://app.example.com");
+	await page.getByRole("button", { name: "Remove https://app.example.com", exact: true }).click();
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	await expect.poll(() => fixture.api.requests(ResourceService, "updateResource")).toHaveLength(2);
+	expect(fixture.api.requests(ResourceService, "updateResource")[1]!.bucketCorsRules?.rules).toEqual([]);
+});
+
+test("methods, headers and max age change behind their own row, and a wrong one blocks saving", async () => {
+	const fixture = bucketFixture();
+	await renderBucket(fixture, "&tab=settings");
+	await page.getByRole("button", { name: "Add origin", exact: true }).click();
+	await page.getByLabelText("Allowed origins").fill("app.example.com");
+	await expect
+		.element(page.getByText("Use origins such as https://app.example.com, with no path and at most one *."))
+		.toBeVisible();
+	await page.getByLabelText("Allowed origins").fill("https://*.example.com, http://localhost:3000");
+	await page.getByRole("button", { name: "Methods and headers", exact: true }).click();
+	await page.getByRole("button", { name: "POST", exact: true }).click();
+	await page.getByRole("button", { name: "DELETE", exact: true }).click();
+	await page.getByLabelText("Request headers").fill("x-amz-*");
+	await expect.element(page.getByText("Use header names such as content-type, or * for any header.")).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+	await page.getByLabelText("Request headers").fill("content-type");
+	await page.getByRole("textbox", { name: "Max age" }).fill("60");
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	await expect.poll(() => fixture.api.requests(ResourceService, "updateResource")).toHaveLength(1);
+	expect(fixture.api.requests(ResourceService, "updateResource")[0]!.bucketCorsRules?.rules[0]).toMatchObject({
+		origins: ["https://*.example.com", "http://localhost:3000"],
+		methods: ["GET", "HEAD", "PUT", "DELETE"],
+		requestHeaders: ["content-type"],
+		maxAgeSeconds: 60,
+	});
+});
+
 test("renaming saves the name and leaves the bucket configuration alone", async () => {
 	const fixture = bucketFixture();
 	await renderBucket(fixture, "&tab=settings");

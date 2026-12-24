@@ -563,6 +563,7 @@ func (r placementRenderer) placementSpec(
 		appSpec.BucketSpec = &locoControllerV1.BucketSpec{
 			BucketName:  r.bucket.BucketName,
 			ExpiryRules: bucketExpiryRules(deploymentSpec.GetBucket().GetExpiryRules()),
+			CORSRules:   bucketCORSRules(deploymentSpec.GetBucket().GetCorsRules()),
 		}
 
 	default:

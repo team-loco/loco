@@ -8,6 +8,7 @@ stdout 'production  Healthy'
 stdout 'Region:  us-ca-1'
 stdout 'Address: https://uploads-1a2b3c4d\.s3\.us-ca-1\.apps\.loco\.test'
 stdout 'Expiry:  tmp/ after 7 days, every object after 365 days'
+stdout 'CORS:    https://app\.loco\.test, http://localhost:\*'
 
 # the outputs come from the bucket alone, which read on the bucket is enough for.
 exec loco resource outputs uploads

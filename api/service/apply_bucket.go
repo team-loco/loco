@@ -224,5 +224,5 @@ func bucketSpecFor(bucket *configplan.Bucket) *deploymentv1.BucketSpec {
 	for _, rule := range bucket.Expire {
 		rules = append(rules, &deploymentv1.BucketExpiryRule{Prefix: rule.Folder, Days: rule.Days})
 	}
-	return &deploymentv1.BucketSpec{Region: bucket.Region, ExpiryRules: rules}
+	return &deploymentv1.BucketSpec{Region: bucket.Region, ExpiryRules: rules, CorsRules: bucket.CORS}
 }

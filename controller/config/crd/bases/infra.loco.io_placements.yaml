@@ -54,6 +54,72 @@ spec:
                     x-kubernetes-validations:
                     - message: bucketName is immutable
                       rule: self == oldSelf
+                  corsRules:
+                    description: |-
+                      CORSRules let pages of other websites use the bucket from the browser. The first rule that
+                      matches a request answers it.
+                    items:
+                      description: |-
+                        BucketCORSRule lets pages of Origins send Methods with RequestHeaders to the bucket and read
+                        ExposedHeaders of its answers.
+                      properties:
+                        exposedHeaders:
+                          items:
+                            maxLength: 100
+                            pattern: ^[A-Za-z0-9._-]+$
+                            type: string
+                          maxItems: 20
+                          type: array
+                          x-kubernetes-list-type: atomic
+                        maxAgeSeconds:
+                          description: MaxAgeSeconds is how long a browser may reuse
+                            the answer to a preflight request.
+                          format: int32
+                          maximum: 86400
+                          minimum: 0
+                          type: integer
+                        methods:
+                          items:
+                            enum:
+                            - GET
+                            - HEAD
+                            - PUT
+                            - POST
+                            - DELETE
+                            type: string
+                          maxItems: 5
+                          minItems: 1
+                          type: array
+                          x-kubernetes-list-type: atomic
+                        origins:
+                          description: Origins are each scheme://host[:port] with
+                            at most one "*", or "*" for every website.
+                          items:
+                            maxLength: 255
+                            pattern: ^([*]|[a-z][a-z0-9+.-]*://([a-z0-9._-]+(:([0-9]{1,5}|[*]))?|[a-z0-9._-]*[*][a-z0-9._-]*(:[0-9]{1,5})?))$
+                            type: string
+                          maxItems: 20
+                          minItems: 1
+                          type: array
+                          x-kubernetes-list-type: atomic
+                        requestHeaders:
+                          description: RequestHeaders are header names, or "*" for
+                            any.
+                          items:
+                            maxLength: 100
+                            pattern: ^([*]|[A-Za-z0-9._-]+)$
+                            type: string
+                          maxItems: 20
+                          type: array
+                          x-kubernetes-list-type: atomic
+                      required:
+                      - maxAgeSeconds
+                      - methods
+                      - origins
+                      type: object
+                    maxItems: 10
+                    type: array
+                    x-kubernetes-list-type: atomic
                   envSecretRef:
                     description: EnvSecretRef names the staged Secret that holds the
                       bucket user's keys.
