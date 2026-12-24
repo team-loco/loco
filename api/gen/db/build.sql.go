@@ -969,12 +969,8 @@ type ListEnvironmentBuildsParams struct {
 	PageSize          int32       `json:"pageSize"`
 }
 
-type ListEnvironmentBuildsRow struct {
-	Build Build `json:"build"`
-}
-
 // The builds started for one environment of the workspace, of the resources the caller can read.
-func (q *Queries) ListEnvironmentBuilds(ctx context.Context, arg ListEnvironmentBuildsParams) ([]ListEnvironmentBuildsRow, error) {
+func (q *Queries) ListEnvironmentBuilds(ctx context.Context, arg ListEnvironmentBuildsParams) ([]Build, error) {
 	rows, err := q.db.Query(ctx, listEnvironmentBuilds,
 		arg.WorkspaceID,
 		arg.EnvironmentID,
@@ -992,41 +988,41 @@ func (q *Queries) ListEnvironmentBuilds(ctx context.Context, arg ListEnvironment
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListEnvironmentBuildsRow
+	var items []Build
 	for rows.Next() {
-		var i ListEnvironmentBuildsRow
+		var i Build
 		if err := rows.Scan(
-			&i.Build.ID,
-			&i.Build.ResourceID,
-			&i.Build.OriginEnvironmentID,
-			&i.Build.ClusterID,
-			&i.Build.Status,
-			&i.Build.SourceType,
-			&i.Build.Stage,
-			&i.Build.SourceKey,
-			&i.Build.SourceSize,
-			&i.Build.DockerfilePath,
-			&i.Build.Context,
-			&i.Build.GitCommit,
-			&i.Build.GitBranch,
-			&i.Build.GitCommitMessage,
-			&i.Build.GitRepository,
-			&i.Build.ImageRepository,
-			&i.Build.Platform,
-			&i.Build.ImageDigest,
-			&i.Build.CacheDigest,
-			&i.Build.Message,
-			&i.Build.RequestedByAuditID,
-			&i.Build.CanceledByAuditID,
-			&i.Build.Traceparent,
-			&i.Build.CreatedAt,
-			&i.Build.StartedAt,
-			&i.Build.FinishedAt,
-			&i.Build.SourceDeletedAt,
-			&i.Build.ImageDeletionStartedAt,
-			&i.Build.ImageDeletionAttemptedAt,
-			&i.Build.ImageDeletedAt,
-			&i.Build.StartCommand,
+			&i.ID,
+			&i.ResourceID,
+			&i.OriginEnvironmentID,
+			&i.ClusterID,
+			&i.Status,
+			&i.SourceType,
+			&i.Stage,
+			&i.SourceKey,
+			&i.SourceSize,
+			&i.DockerfilePath,
+			&i.Context,
+			&i.GitCommit,
+			&i.GitBranch,
+			&i.GitCommitMessage,
+			&i.GitRepository,
+			&i.ImageRepository,
+			&i.Platform,
+			&i.ImageDigest,
+			&i.CacheDigest,
+			&i.Message,
+			&i.RequestedByAuditID,
+			&i.CanceledByAuditID,
+			&i.Traceparent,
+			&i.CreatedAt,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.SourceDeletedAt,
+			&i.ImageDeletionStartedAt,
+			&i.ImageDeletionAttemptedAt,
+			&i.ImageDeletedAt,
+			&i.StartCommand,
 		); err != nil {
 			return nil, err
 		}

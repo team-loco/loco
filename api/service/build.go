@@ -633,13 +633,9 @@ func (s *BuildServer) listEnvironmentBuilds(
 	if err != nil {
 		return nil, err
 	}
-	var filterResourceIDs []uuid.UUID
-	for _, raw := range req.GetResourceIds() {
-		id, parseErr := parseID("resource_ids", raw)
-		if parseErr != nil {
-			return nil, parseErr
-		}
-		filterResourceIDs = append(filterResourceIDs, id)
+	filterResourceIDs, err := parseIDs("resource_ids", req.GetResourceIds())
+	if err != nil {
+		return nil, err
 	}
 
 	readable := s.authz.ReadableEntities(p.Scopes)
@@ -650,7 +646,7 @@ func (s *BuildServer) listEnvironmentBuilds(
 
 	pageSize := normalizePageSize(req.GetPageSize())
 	statuses := buildStatusNames(req.GetStatuses())
-	found, err := s.queries.ListEnvironmentBuilds(ctx, genDb.ListEnvironmentBuildsParams{
+	rows, err := s.queries.ListEnvironmentBuilds(ctx, genDb.ListEnvironmentBuildsParams{
 		WorkspaceID:       workspaceID,
 		EnvironmentID:     environmentID,
 		SystemRead:        systemRead,
@@ -665,10 +661,6 @@ func (s *BuildServer) listEnvironmentBuilds(
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list builds of environment %s: %w", environmentID, err)
-	}
-	rows := make([]genDb.Build, len(found))
-	for i, row := range found {
-		rows[i] = row.Build
 	}
 
 	total, err := totalCount(ctx, req.GetIncludeTotalCount(), func(ctx context.Context, limit int32) (int64, error) {

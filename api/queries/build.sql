@@ -36,7 +36,7 @@ SELECT COUNT(*) FROM (
 
 -- name: ListEnvironmentBuilds :many
 -- The builds started for one environment of the workspace, of the resources the caller can read.
-SELECT sqlc.embed(b) FROM builds b
+SELECT b.* FROM builds b
 JOIN resources r ON r.id = b.resource_id
 JOIN workspaces w ON w.id = r.workspace_id
 WHERE r.workspace_id = sqlc.arg('workspace_id')
