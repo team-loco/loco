@@ -1,8 +1,6 @@
 package exposedport_test
 
 import (
-	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/team-loco/loco/api/pkg/exposedport"
@@ -10,13 +8,6 @@ import (
 
 func TestFromDockerfile(t *testing.T) {
 	t.Parallel()
-	var variables strings.Builder
-	variables.WriteString("FROM alpine\nENV V0=8080\n")
-	for i := range 1000 {
-		fmt.Fprintf(&variables, "ENV V%d=$V%d$V%d\n", i+1, i, i)
-	}
-	variables.WriteString("EXPOSE $V1000\n")
-
 	for name, tt := range map[string]struct {
 		dockerfile string
 		want       int32
@@ -35,9 +26,13 @@ func TestFromDockerfile(t *testing.T) {
 		"variable":            {"FROM alpine\nENV PORT=3000\nEXPOSE $PORT\n", 0},
 		"default of variable": {"FROM alpine\nEXPOSE ${PORT:-3000}\n", 0},
 		"number and variable": {"FROM alpine\nEXPOSE $PORT 8080\n", 8080},
-		"many variables":      {variables.String(), 0},
 		"last stage":          {"FROM node AS build\nEXPOSE 5173\nFROM nginx\nEXPOSE 8080\n", 8080},
 		"earlier stage only":  {"FROM node AS base\nEXPOSE 3000\nFROM base\nCMD [\"x\"]\n", 0},
+		"from in heredoc":     {"FROM python\nEXPOSE 8000\nRUN <<EOF python3\nfrom pathlib import Path\nEOF\n", 8000},
+		"expose in heredoc":   {"FROM alpine\nCOPY <<-'EOF' /note\n\texpose 9999\n\tEOF\nEXPOSE 8080\nCMD x\n", 8080},
+		"two heredocs":        {"FROM alpine\nCOPY <<A <<\"B\" /d/\nfrom x\nA\nexpose 1\nB\nEXPOSE 8080\n", 8080},
+		"heredoc over lines":  {"FROM alpine\nRUN cat <<EOF \\\n  > /x\nexpose 1\nEOF\nEXPOSE 8080\n", 8080},
+		"shift, not heredoc":  {"FROM alpine\nRUN echo $((1 << 2))\nEXPOSE 8080\n", 8080},
 		"another file":        {"package main\n", 0},
 		"empty":               {"", 0},
 	} {

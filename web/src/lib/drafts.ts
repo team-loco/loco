@@ -131,10 +131,7 @@ export function defaultRegions(defaultRegion: string): string[] {
 	return defaultRegion === "" ? [] : [defaultRegion];
 }
 
-/**
- * The port a service draft deploys with. The port its image or Dockerfile exposes is the default until the
- * port is edited, and an emptied port stays empty: the service is a worker. Undefined when nothing has decided it.
- */
+/** The port someone chose for the draft or its service was created with, empty for a worker; undefined while it is open. */
 export function draftPort(draft: ServiceDraft): string | undefined {
 	if (draft.edits.port !== undefined) return draft.edits.port;
 	return draft.progress?.resourceId === undefined ? undefined : (draft.progress.port ?? "");

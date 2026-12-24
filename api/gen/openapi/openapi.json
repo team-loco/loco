@@ -6027,7 +6027,7 @@
           "loco.github.v1.GitHubService"
         ],
         "summary": "GetExposedPort",
-        "description": "GetExposedPort returns the port the last stage of a source's Dockerfile declares with EXPOSE, as\n the default for a new service. It fails with FAILED_PRECONDITION when the file cannot be read.\n Workspace read is required.",
+        "description": "GetExposedPort returns the port the last stage of a source's Dockerfile exposes; workspace read is required.",
         "operationId": "loco.github.v1.GitHubService.GetExposedPort",
         "parameters": [
           {
@@ -19731,7 +19731,7 @@
             "type": "integer",
             "title": "port",
             "format": "int32",
-            "description": "The lowest TCP port the image config exposes, as the default for a new service; 0 when it\n exposes none or its platforms expose different ones."
+            "description": "The lowest TCP port the image exposes; 0 when it exposes none or its platforms expose different ones."
           }
         },
         "title": "ResolveImageResponse",

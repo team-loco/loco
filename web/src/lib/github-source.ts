@@ -24,7 +24,7 @@ export interface SourceProgress {
 	buildId: string | undefined;
 	/** The regions the service was created with; a retry keeps them whatever availability becomes. */
 	regions?: string[] | undefined;
-	/** The port the service was created with, empty for a worker; a retry keeps it whatever the Dockerfile now exposes. */
+	/** The port the service was created with, empty for a worker; a retry keeps it. */
 	port?: string | undefined;
 	/** The deployment request being sent, idempotency key included; the next attempt resends it as it is before anything else. */
 	pending?: CreateDeploymentRequestJson | undefined;

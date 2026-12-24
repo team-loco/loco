@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -93,7 +94,7 @@ func sourceOfBuild(build genDb.Build) buildSourceKey {
 		repository: derefString(build.GitRepository),
 		branch:     derefString(build.GitBranch),
 		folder:     build.Context,
-		dockerfile: dockerfileOrDefault(build.DockerfilePath),
+		dockerfile: dockerfileOrDefault(derefString(build.DockerfilePath)),
 	}
 }
 
@@ -104,15 +105,12 @@ func sourceOfSaved(source genDb.GithubSource, commit string) buildSourceKey {
 		repository: source.Repository,
 		branch:     source.Branch,
 		folder:     source.Folder,
-		dockerfile: dockerfileOrDefault(source.DockerfilePath),
+		dockerfile: dockerfileOrDefault(derefString(source.DockerfilePath)),
 	}
 }
 
-func dockerfileOrDefault(dockerfile *string) string {
-	if dockerfile == nil {
-		return locofile.DefaultDockerfile
-	}
-	return *dockerfile
+func dockerfileOrDefault(dockerfile string) string {
+	return cmp.Or(dockerfile, locofile.DefaultDockerfile)
 }
 
 func (s *BuildServer) CreateGitHubBuild(

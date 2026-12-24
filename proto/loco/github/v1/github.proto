@@ -30,9 +30,7 @@ service GitHubService {
   // fails with FAILED_PRECONDITION and an InstallationRequired detail when no installation of the
   // workspace's organization can access it. Workspace read is required.
   rpc ResolveRepository(ResolveRepositoryRequest) returns (ResolveRepositoryResponse);
-  // GetExposedPort returns the port the last stage of a source's Dockerfile declares with EXPOSE, as
-  // the default for a new service. It fails with FAILED_PRECONDITION when the file cannot be read.
-  // Workspace read is required.
+  // GetExposedPort returns the port the last stage of a source's Dockerfile exposes; workspace read is required.
   rpc GetExposedPort(GetExposedPortRequest) returns (GetExposedPortResponse);
   // GetSource returns the repository a service builds from in one environment; resource read is required.
   rpc GetSource(GetSourceRequest) returns (GetSourceResponse);

@@ -3098,8 +3098,7 @@ export type ResolveImageResponse = Message<"loco.deployment.v1.ResolveImageRespo
   cmd: string[];
 
   /**
-   * The lowest TCP port the image config exposes, as the default for a new service; 0 when it
-   * exposes none or its platforms expose different ones.
+   * The lowest TCP port the image exposes; 0 when it exposes none or its platforms expose different ones.
    *
    * @generated from field: int32 port = 4;
    */
@@ -3130,8 +3129,7 @@ export type ResolveImageResponseJson = {
   cmd?: string[];
 
   /**
-   * The lowest TCP port the image config exposes, as the default for a new service; 0 when it
-   * exposes none or its platforms expose different ones.
+   * The lowest TCP port the image exposes; 0 when it exposes none or its platforms expose different ones.
    *
    * @generated from field: int32 port = 4;
    */

@@ -3398,8 +3398,7 @@ type ResolveImageResponse struct {
 	Entrypoint []string `protobuf:"bytes,2,rep,name=entrypoint,proto3" json:"entrypoint,omitempty"`
 	// The API sets this from the image config.
 	Cmd []string `protobuf:"bytes,3,rep,name=cmd,proto3" json:"cmd,omitempty"`
-	// The lowest TCP port the image config exposes, as the default for a new service; 0 when it
-	// exposes none or its platforms expose different ones.
+	// The lowest TCP port the image exposes; 0 when it exposes none or its platforms expose different ones.
 	Port          int32 `protobuf:"varint,4,opt,name=port,proto3" json:"port,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

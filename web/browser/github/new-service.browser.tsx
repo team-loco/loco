@@ -964,23 +964,6 @@ test("the port of a container image defaults to the one the image exposes", asyn
 	expect(api.requests(GitHubService, "getExposedPort")).toHaveLength(0);
 });
 
-test("an image read only when deploying still gives the service its port", async () => {
-	const service = fixture();
-	let reads = 0;
-	service.api.on(DeploymentService, {
-		resolveImage: ({ image }) => {
-			reads += 1;
-			if (reads === 1) throw new ConnectError("the registry is down", Code.Unavailable);
-			return { image: `${image}@sha256:${"a".repeat(64)}`, port: 9090 };
-		},
-	});
-	const { api } = await renderService(service, makeDraft({ isPublic: false }));
-	await expect.element(page.getByText("Couldn't read the port from the image.")).toBeVisible();
-	await expect.element(field("Port")).toHaveValue("");
-	await deploy().click();
-	await expect.poll(() => sentPorts(api)).toEqual({ created: [9090], deployed: [9090] });
-});
-
 test("opening a draft again reads its Dockerfile again without holding the deploy", async () => {
 	const service = fixture();
 	const held = service.api.hold<{ port: number }>();

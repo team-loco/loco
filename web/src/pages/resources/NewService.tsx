@@ -742,14 +742,11 @@ function ServiceForm({
 	const dockerfile = useExposedPort(env.workspaceId, portOpen ? edits.source : undefined);
 	const portSource = edits.source === undefined ? "image" : "Dockerfile";
 	const exposed =
-		edits.source === undefined
-			? { reading: imageCheck.checking, failed: imageCheck.error !== null, port: imageCheck.defaults?.port ?? 0 }
-			: dockerfile;
+		edits.source === undefined ? { reading: imageCheck.checking, port: imageCheck.defaults?.port ?? 0 } : dockerfile;
 	const autofilledPort = portOpen && exposed.port > 0 ? exposed.port.toString() : undefined;
 	const [openedWithPort] = useState(autofilledPort);
 	const portIsNew = autofilledPort !== undefined && autofilledPort !== openedWithPort;
 	const readingPort = portOpen && exposed.reading;
-	const portUnread = portOpen && exposed.failed;
 	const form: NewResourceForm = {
 		image,
 		source: edits.source,
@@ -800,7 +797,7 @@ function ServiceForm({
 				if (errors.env !== null) setVarsOpen(true);
 				if (errors.command !== null) onCommandOpen(true);
 				if (blocker !== null || deployHeld) return;
-				void deploy(form, defaults, portOpen).then(({ error, resourceId: createdResourceId }) => {
+				void deploy(form, defaults).then(({ error, resourceId: createdResourceId }) => {
 					if (error === null && createdResourceId !== undefined) {
 						onDeployed(createdResourceId);
 						return;
@@ -936,13 +933,13 @@ function ServiceForm({
 								</>
 							)}
 						</span>
-						{portUnread && (
-							<span className="text-[12.5px] text-fg3">{`Couldn't read the port from the ${portSource}.`}</span>
+						{dockerfile.failed && (
+							<span className="text-[12.5px] text-fg3">Couldn&apos;t read the port from the Dockerfile.</span>
 						)}
 						<div
 							className={cn(
 								"grid grid-cols-1 items-start gap-x-4 gap-y-3",
-								form.isPublic && "sm:grid-cols-[minmax(0,1fr)_110px]",
+								form.isPublic && "sm:grid-cols-[minmax(0,1fr)_126px]",
 							)}
 						>
 							{form.isPublic && (
@@ -997,7 +994,7 @@ function ServiceForm({
 								}
 								hint={autofilledPort !== undefined ? `From the ${portSource}` : undefined}
 								error={shown(errors.port, "port") ?? apiError("port")}
-								className="w-[110px] max-w-full [&>span]:items-center [&>span]:justify-start [&>span]:gap-1.5"
+								className="w-[126px] max-w-full [&>span]:items-center [&>span]:justify-start [&>span]:gap-1.5"
 							>
 								<div className="relative">
 									<Input

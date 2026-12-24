@@ -1,7 +1,6 @@
 package service
 
 import (
-	"cmp"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -27,7 +26,6 @@ import (
 	"github.com/team-loco/loco/api/pkg/githubapp"
 	githubv1 "github.com/team-loco/loco/gen/go/loco/github/v1"
 	"github.com/team-loco/loco/internal/bearer"
-	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
 
@@ -337,7 +335,7 @@ func (s *GitHubServer) GetExposedPort(
 	if err != nil {
 		return nil, err
 	}
-	file := path.Join(req.GetFolder(), cmp.Or(req.GetDockerfilePath(), locofile.DefaultDockerfile))
+	file := path.Join(req.GetFolder(), dockerfileOrDefault(req.GetDockerfilePath()))
 	dockerfile, err := s.app.File(ctx, installationID, repo.FullName, file, req.GetBranch())
 	if githubapp.NotFound(err) {
 		return &githubv1.GetExposedPortResponse{}, nil

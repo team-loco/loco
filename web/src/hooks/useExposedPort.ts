@@ -8,10 +8,7 @@ import { firstSourceError, sourceErrors, sourceFields, type SourceForm } from "@
 const SOURCE_SETTLE_MS = 600;
 const LOOKUP_TIMEOUT_MS = 10_000;
 
-/**
- * The port the Dockerfile of a repository declares with EXPOSE, 0 for none, read once the source settles. A
- * branch moves, so each mount reads it again; `reading` covers only the first read of a source.
- */
+/** The port a repository's Dockerfile exposes, or 0; each mount reads it again, and `reading` covers only the first read. */
 export function useExposedPort(workspaceId: string, source: SourceForm | undefined) {
 	const transport = useTransport();
 	const readable = source !== undefined && firstSourceError(sourceErrors(source)) === null;
