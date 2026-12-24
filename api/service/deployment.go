@@ -281,15 +281,16 @@ func (s *DeploymentServer) ResolveImage(
 	if err = authorize(ctx, s.authz, actions.CreateResource, workspaceID); err != nil {
 		return nil, err
 	}
-	pinned, result, err := resolvePublicImage(ctx, s.resolver, s.registryHost, req.GetImage())
+	source := &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: req.GetImage()}
+	pinned, port, err := pinPublicImage(ctx, s.resolver, s.registryHost, source)
 	if err != nil {
 		return nil, err
 	}
 	return &deploymentv1.ResolveImageResponse{
-		Image:      pinned,
-		Entrypoint: result.Entrypoint,
-		Cmd:        result.Cmd,
-		Port:       portIfAny(result.Port),
+		Image:      pinned.GetImage(),
+		Entrypoint: pinned.GetEntrypoint(),
+		Cmd:        pinned.GetCmd(),
+		Port:       port,
 	}, nil
 }
 

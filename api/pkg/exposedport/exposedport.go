@@ -3,139 +3,44 @@
 package exposedport
 
 import (
-	"bytes"
-	"errors"
-	"fmt"
 	"iter"
 	"maps"
 	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/moby/buildkit/frontend/dockerfile/instructions"
-	"github.com/moby/buildkit/frontend/dockerfile/parser"
-	"github.com/moby/buildkit/frontend/dockerfile/shell"
 )
-
-var errNoStage = errors.New("the Dockerfile has no FROM")
 
 // FromImage returns the lowest TCP port of an image config's exposed ports, or 0 when it has none.
 func FromImage(exposed map[string]struct{}) int32 {
 	return lowestTCP(maps.Keys(exposed))
 }
 
-// FromDockerfile returns the lowest TCP port that the image of the Dockerfile's last stage exposes,
-// or 0 when there is none, including the ports of the earlier stages it is built from. Ports an
-// external base image exposes are not in the Dockerfile and are not looked up.
-func FromDockerfile(dockerfile []byte) (int32, error) {
-	parsed, err := parser.Parse(bytes.NewReader(dockerfile))
-	if err != nil {
-		return 0, fmt.Errorf("parse Dockerfile: %w", err)
-	}
-	stages, globals, err := instructions.Parse(parsed.AST, nil)
-	if err != nil {
-		return 0, fmt.Errorf("parse Dockerfile: %w", err)
-	}
-	if len(stages) == 0 {
-		return 0, errNoStage
-	}
-	reader := &stageReader{lex: shell.NewLex(parsed.EscapeToken), stages: stages, globals: variables{}}
-	for _, global := range globals {
-		if err = reader.args(global, reader.globals, nil); err != nil {
-			return 0, err
-		}
-	}
-	ports, _, err := reader.read(len(stages) - 1)
-	if err != nil {
-		return 0, err
-	}
-	return lowestTCP(slices.Values(ports)), nil
-}
-
-// variables are the values of ARG and ENV names.
-type variables map[string]string
-
-func (v variables) Get(name string) (string, bool) {
-	value, ok := v[name]
-	return value, ok
-}
-
-func (v variables) Keys() []string {
-	return slices.Collect(maps.Keys(v))
-}
-
-type stageReader struct {
-	lex     *shell.Lex
-	stages  []instructions.Stage
-	globals variables
-}
-
-// read returns the EXPOSE entries of the stage's image and its environment, which a stage built
-// from it inherits.
-func (r *stageReader) read(index int) ([]string, variables, error) {
-	stage := r.stages[index]
-	var ports []string
-	env := variables{}
-	// A stage is built only from an earlier one; its own name as its base is an external image.
-	if base, ok := instructions.HasStage(r.stages[:index], stage.BaseName); ok {
-		var err error
-		if ports, env, err = r.read(base); err != nil {
-			return nil, nil, err
-		}
-	}
-	// scope also holds the ARGs, which the stages built from this one do not inherit.
-	scope := maps.Clone(env)
-	for _, command := range stage.Commands {
-		switch c := command.(type) {
-		case *instructions.ArgCommand:
-			if err := r.args(*c, scope, env); err != nil {
-				return nil, nil, err
-			}
-		case *instructions.EnvCommand:
-			// Every value of one ENV reads the variables as they were before it.
-			set := variables{}
-			for _, pair := range c.Env {
-				value, _, err := r.lex.ProcessWord(pair.Value, scope)
-				if err != nil {
-					return nil, nil, fmt.Errorf("expand ENV %s: %w", pair.Key, err)
-				}
-				set[pair.Key] = value
-			}
-			maps.Copy(scope, set)
-			maps.Copy(env, set)
-		case *instructions.ExposeCommand:
-			for _, spec := range c.Ports {
-				words, err := r.lex.ProcessWords(spec, scope)
-				if err != nil {
-					return nil, nil, fmt.Errorf("expand EXPOSE %s: %w", spec, err)
-				}
-				ports = append(ports, words...)
-			}
-		}
-	}
-	return ports, env, nil
-}
-
-// args sets the names an ARG declares: to its default, or to the value of the global ARG it repeats.
-// An ENV of the same name wins.
-func (r *stageReader) args(command instructions.ArgCommand, scope, env variables) error {
-	for _, arg := range command.Args {
-		if _, ok := env[arg.Key]; ok {
+// FromDockerfile returns the lowest TCP port the Dockerfile's last stage exposes as a number, or 0
+// when it has none. Variables and the ports of the stage's base are not read.
+func FromDockerfile(dockerfile string) int32 {
+	var exposed []string
+	var instruction string
+	continued := false
+	for line := range strings.Lines(dockerfile) {
+		line = strings.TrimSpace(line)
+		// Docker drops blank and comment lines inside a continued instruction.
+		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		if arg.Value == nil {
-			if value, ok := r.globals[arg.Key]; ok {
-				scope[arg.Key] = value
-			}
-			continue
+		text, more := strings.CutSuffix(line, `\`)
+		words := strings.Fields(text)
+		if !continued && len(words) > 0 {
+			instruction, words = strings.ToUpper(words[0]), words[1:]
 		}
-		value, _, err := r.lex.ProcessWord(*arg.Value, scope)
-		if err != nil {
-			return fmt.Errorf("expand ARG %s: %w", arg.Key, err)
+		continued = more
+		switch instruction {
+		case "FROM":
+			exposed = nil
+		case "EXPOSE":
+			exposed = append(exposed, words...)
 		}
-		scope[arg.Key] = value
 	}
-	return nil
+	return lowestTCP(slices.Values(exposed))
 }
 
 func lowestTCP(specs iter.Seq[string]) int32 {

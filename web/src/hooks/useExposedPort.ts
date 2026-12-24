@@ -6,10 +6,11 @@ import { GitHubService } from "@gen/loco/github/v1/github_pb";
 import { firstSourceError, sourceErrors, sourceFields, type SourceForm } from "@/lib/github-source";
 
 const SOURCE_SETTLE_MS = 600;
+const LOOKUP_TIMEOUT_MS = 10_000;
 
 /**
- * The port the Dockerfile of a repository declares with EXPOSE, read once the source settles. It is only a
- * default, so a failed read counts as no port; saving the source reports what is wrong with it.
+ * The port the Dockerfile of a repository declares with EXPOSE, 0 for none, read once the source settles. A
+ * branch moves, so each mount reads it again; `reading` covers only the first read of a source.
  */
 export function useExposedPort(workspaceId: string, source: SourceForm | undefined) {
 	const transport = useTransport();
@@ -25,11 +26,13 @@ export function useExposedPort(workspaceId: string, source: SourceForm | undefin
 		queryFn: async ({ signal }) => {
 			await new Promise((resolve) => setTimeout(resolve, SOURCE_SETTLE_MS));
 			signal.throwIfAborted();
-			return await createClient(GitHubService, transport).getExposedPort(input ?? {}, { signal });
+			return await createClient(GitHubService, transport).getExposedPort(input ?? {}, {
+				signal,
+				timeoutMs: LOOKUP_TIMEOUT_MS,
+			});
 		},
 		enabled: input !== undefined,
-		staleTime: Number.POSITIVE_INFINITY,
 		retry: false,
 	});
-	return { checking: query.isFetching, port: query.data?.port };
+	return { reading: query.isLoading, failed: query.isLoadingError, port: query.data?.port ?? 0 };
 }

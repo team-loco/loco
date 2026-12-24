@@ -1039,8 +1039,8 @@ func (x *GetExposedPortRequest) GetDockerfilePath() string {
 
 type GetExposedPortResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Unset when the branch has no readable Dockerfile there, or it exposes no TCP port.
-	Port          *int32 `protobuf:"varint,1,opt,name=port,proto3,oneof" json:"port,omitempty"`
+	// The lowest TCP port written as a number; 0 when there is none, or the branch has no Dockerfile there.
+	Port          int32 `protobuf:"varint,1,opt,name=port,proto3" json:"port,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1076,8 +1076,8 @@ func (*GetExposedPortResponse) Descriptor() ([]byte, []int) {
 }
 
 func (x *GetExposedPortResponse) GetPort() int32 {
-	if x != nil && x.Port != nil {
-		return *x.Port
+	if x != nil {
+		return x.Port
 	}
 	return 0
 }
@@ -1540,10 +1540,9 @@ const file_loco_github_v1_github_proto_rawDesc = "" +
 	"\rsource.folder\x12@folder must be '.' or a relative directory inside the repository\x1a\x8b\x01this == '' || this == '.' || (!this.startsWith('/') && !this.endsWith('/') && !this.split('/').exists(p, p == '..' || p == '.' || p == ''))r\x03\x18\x80\bR\x06folder\x12\xff\x01\n" +
 	"\x0fdockerfile_path\x18\x05 \x01(\tB\xd0\x01\xbaH\xcc\x01\xba\x01\xc1\x01\n" +
 	"\x16source.dockerfile_path\x129dockerfile_path must be a relative path inside the folder\x1al!this.startsWith('/') && !this.endsWith('/') && !this.split('/').exists(p, p == '..' || p == '.' || p == '')r\x05\x10\x01\x18\x80\bH\x00R\x0edockerfilePath\x88\x01\x01B\x12\n" +
-	"\x10_dockerfile_path\":\n" +
-	"\x16GetExposedPortResponse\x12\x17\n" +
-	"\x04port\x18\x01 \x01(\x05H\x00R\x04port\x88\x01\x01B\a\n" +
-	"\x05_port\"n\n" +
+	"\x10_dockerfile_path\",\n" +
+	"\x16GetExposedPortResponse\x12\x12\n" +
+	"\x04port\x18\x01 \x01(\x05R\x04port\"n\n" +
 	"\x10GetSourceRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12/\n" +
@@ -1676,7 +1675,6 @@ func file_loco_github_v1_github_proto_init() {
 	}
 	file_loco_github_v1_github_proto_msgTypes[4].OneofWrappers = []any{}
 	file_loco_github_v1_github_proto_msgTypes[17].OneofWrappers = []any{}
-	file_loco_github_v1_github_proto_msgTypes[18].OneofWrappers = []any{}
 	file_loco_github_v1_github_proto_msgTypes[21].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

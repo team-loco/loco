@@ -165,11 +165,12 @@ export function useServiceDeploy(
 	const attempt = async (
 		form: NewResourceForm,
 		defaults: DefaultServiceConfig,
+		portOpen: boolean,
 	): Promise<{ error: DeployError | null; resourceId: string | undefined }> => {
-		const size = sizing(form, defaults);
 		try {
 			const deployments = createClient(DeploymentService, transport);
-			const { image } = await resolveDraftImage(queryClient, transport, workspaceId, form.image);
+			const { image, port } = await resolveDraftImage(queryClient, transport, workspaceId, form.image);
+			const size = sizing(portOpen && port > 0 ? { ...form, port: port.toString() } : form, defaults);
 			const { resourceId } = await createClient(ResourceService, transport).createResource(
 				resourceRequest(workspaceId, env, form, size),
 			);
@@ -347,7 +348,8 @@ export function useServiceDeploy(
 	const exclusive = async <T>(run: () => Promise<T>): Promise<T> =>
 		lockName === undefined ? await run() : await navigator.locks.request(lockName, run);
 
-	const deploy = async (form: NewResourceForm, defaults: DefaultServiceConfig) => {
+	/** `portOpen` says nobody chose the port, so an image's own port applies even when the form could not read it. */
+	const deploy = async (form: NewResourceForm, defaults: DefaultServiceConfig, portOpen: boolean) => {
 		setDeployError(null);
 		setIsPending(true);
 		// The progress is saved before the lock is released, so the next tab reads this attempt's result.
@@ -356,7 +358,7 @@ export function useServiceDeploy(
 			setContinuing(done.resourceId !== undefined);
 			const finished =
 				form.source === undefined
-					? await attempt(form, defaults)
+					? await attempt(form, defaults, portOpen)
 					: await attemptSource(form, defaults, form.source, done);
 			setRetainedResourceId(finished.resourceId);
 			if (form.source !== undefined) {

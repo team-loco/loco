@@ -1,5 +1,3 @@
-import { create } from "@bufbuild/protobuf";
-import { RegionAvailability, RegionInfoSchema } from "@gen/loco/resource/v1/resource_pb";
 import { describe, expect, test } from "bun:test";
 
 import {
@@ -75,24 +73,9 @@ describe("draft changes", () => {
 
 describe("draft placement", () => {
 	test("regions default to the installation's default region until edited", () => {
-		expect(draftRegions(draft("a"), "us-va-1", [])).toEqual(["us-va-1"]);
-		expect(draftRegions({ ...draft("a"), edits: { regions: ["us-ca-1"] } }, "us-va-1", [])).toEqual(["us-ca-1"]);
-		expect(draftRegions({ ...draft("a"), edits: { regions: [] } }, "us-va-1", [])).toEqual([]);
-	});
-
-	test("a service starts in the only available region when the environment lacks the default", () => {
-		const west = create(RegionInfoSchema, { region: "us-ca-1", availability: RegionAvailability.AVAILABLE });
-		const east = create(RegionInfoSchema, { region: "us-va-1", availability: RegionAvailability.AVAILABLE });
-		const offline = create(RegionInfoSchema, { region: "eu-north-1", availability: RegionAvailability.OFFLINE });
-		const full = create(RegionInfoSchema, { region: "us-va-1", availability: RegionAvailability.FULL });
-		expect(draftRegions(draft("a"), "", [west])).toEqual(["us-ca-1"]);
-		expect(draftRegions(draft("a"), "", [west, offline, full])).toEqual(["us-ca-1"]);
-		expect(draftRegions(draft("a"), "ap-south-1", [west])).toEqual(["us-ca-1"]);
-		expect(draftRegions(draft("a"), "", [west, east])).toEqual([]);
-		expect(draftRegions(draft("a"), "", [offline])).toEqual([]);
-		expect(draftRegions(draft("a"), "us-va-1", [west, full])).toEqual(["us-va-1"]);
-		expect(draftRegions({ ...draft("a"), edits: { regions: ["us-va-1"] } }, "", [west])).toEqual(["us-va-1"]);
-		expect(draftRegions(bucket("a"), "", [west])).toEqual([]);
+		expect(draftRegions(draft("a"), "us-va-1")).toEqual(["us-va-1"]);
+		expect(draftRegions({ ...draft("a"), edits: { regions: ["us-ca-1"] } }, "us-va-1")).toEqual(["us-ca-1"]);
+		expect(draftRegions({ ...draft("a"), edits: { regions: [] } }, "us-va-1")).toEqual([]);
 	});
 
 	test("sizing comes from the draft's edits, then the service defaults", () => {
@@ -155,8 +138,8 @@ describe("bucket drafts", () => {
 		expect(bucketRegion(bucket("a", { region: "us-ca-1" }), "us-va-1")).toBe("us-ca-1");
 		expect(bucketRegion(bucket("a"), "us-va-1")).toBe("us-va-1");
 		expect(bucketRegion(bucket("a"), "")).toBe("");
-		expect(draftRegions(bucket("a"), "us-va-1", [])).toEqual(["us-va-1"]);
-		expect(draftRegions(bucket("a"), "", [])).toEqual([]);
+		expect(draftRegions(bucket("a"), "us-va-1")).toEqual(["us-va-1"]);
+		expect(draftRegions(bucket("a"), "")).toEqual([]);
 	});
 
 	test("edits reach only a bucket draft, and a description reaches either kind", () => {

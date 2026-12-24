@@ -307,6 +307,12 @@
 	}
 }
 
+@keyframes border-fade {
+	from {
+		opacity: 1;
+	}
+}
+
 @keyframes wire-flow {
 	to {
 		background-position: 22px 0;

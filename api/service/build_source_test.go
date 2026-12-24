@@ -368,7 +368,7 @@ func TestResolveImage(t *testing.T) {
 		t.Fatalf("port = %d, want %d", result.GetPort(), resolver.port)
 	}
 	resolver.port = 0
-	if result, err = server.ResolveImage(ctx, req); err != nil || result.Port != nil {
-		t.Fatalf("image without a port = %v, %v; want the port unset", result, err)
+	if result, err = server.ResolveImage(ctx, req); err != nil || result.GetPort() != 0 {
+		t.Fatalf("image without a port = %v, %v; want port 0", result, err)
 	}
 }

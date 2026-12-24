@@ -146,8 +146,9 @@ type GitHubServiceClient interface {
 	// fails with FAILED_PRECONDITION and an InstallationRequired detail when no installation of the
 	// workspace's organization can access it. Workspace read is required.
 	ResolveRepository(context.Context, *v1.ResolveRepositoryRequest) (*v1.ResolveRepositoryResponse, error)
-	// GetExposedPort returns the port the Dockerfile a source builds with declares with EXPOSE, as the
-	// default for a new service. Workspace read is required.
+	// GetExposedPort returns the port the last stage of a source's Dockerfile declares with EXPOSE, as
+	// the default for a new service. It fails with FAILED_PRECONDITION when the file cannot be read.
+	// Workspace read is required.
 	GetExposedPort(context.Context, *v1.GetExposedPortRequest) (*v1.GetExposedPortResponse, error)
 	// GetSource returns the repository a service builds from in one environment; resource read is required.
 	GetSource(context.Context, *v1.GetSourceRequest) (*v1.GetSourceResponse, error)
@@ -185,8 +186,9 @@ type GitHubServiceHandler interface {
 	// fails with FAILED_PRECONDITION and an InstallationRequired detail when no installation of the
 	// workspace's organization can access it. Workspace read is required.
 	ResolveRepository(context.Context, *v1.ResolveRepositoryRequest) (*v1.ResolveRepositoryResponse, error)
-	// GetExposedPort returns the port the Dockerfile a source builds with declares with EXPOSE, as the
-	// default for a new service. Workspace read is required.
+	// GetExposedPort returns the port the last stage of a source's Dockerfile declares with EXPOSE, as
+	// the default for a new service. It fails with FAILED_PRECONDITION when the file cannot be read.
+	// Workspace read is required.
 	GetExposedPort(context.Context, *v1.GetExposedPortRequest) (*v1.GetExposedPortResponse, error)
 	// GetSource returns the repository a service builds from in one environment; resource read is required.
 	GetSource(context.Context, *v1.GetSourceRequest) (*v1.GetSourceResponse, error)

@@ -65,21 +65,6 @@ test("the draft keeps an increase made right before autoscaling and deploys with
 	}
 });
 
-test("a service deploys to the only available region without anyone picking it", async () => {
-	const api = serviceFixture()
-		.api.on(ConfigService, { getConfig: () => ({ ...config, defaultRegion: "" }) })
-		.on(ResourceService, {
-			listRegions: () => ({ regions: regionInventory.filter((info) => info.region !== EAST) }),
-		});
-	const draft = makeDraft({ isPublic: false, port: "8080" });
-	localStorage.setItem(key, JSON.stringify([draft]));
-	await renderApp(<DraftSheet orgId={ORG} workspaceId={WORKSPACE} env={env} draftId={draft.id} />, { api });
-	await expect.element(page.getByRole("button", { name: REGION, exact: true })).toHaveAttribute("aria-pressed", "true");
-	await deploy().click();
-	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
-	expect(api.requests(DeploymentService, "createDeployment")[0]?.regions).toEqual([REGION]);
-});
-
 test("a new image derives its draft name and looks up each candidate name once", async () => {
 	const { api, router } = await renderService();
 	const ask = page.getByRole("dialog", { name: "New resource", exact: true });

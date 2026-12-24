@@ -6027,7 +6027,7 @@
           "loco.github.v1.GitHubService"
         ],
         "summary": "GetExposedPort",
-        "description": "GetExposedPort returns the port the Dockerfile a source builds with declares with EXPOSE, as the\n default for a new service. Workspace read is required.",
+        "description": "GetExposedPort returns the port the last stage of a source's Dockerfile declares with EXPOSE, as\n the default for a new service. It fails with FAILED_PRECONDITION when the file cannot be read.\n Workspace read is required.",
         "operationId": "loco.github.v1.GitHubService.GetExposedPort",
         "parameters": [
           {
@@ -19728,13 +19728,10 @@
             "description": "The API sets this from the image config."
           },
           "port": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": "integer",
             "title": "port",
             "format": "int32",
-            "description": "The lowest TCP port the image config exposes, as the default for a new service; unset when it\n exposes none."
+            "description": "The lowest TCP port the image config exposes, as the default for a new service; 0 when it\n exposes none or its platforms expose different ones."
           }
         },
         "title": "ResolveImageResponse",
@@ -21138,13 +21135,10 @@
         "type": "object",
         "properties": {
           "port": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": "integer",
             "title": "port",
             "format": "int32",
-            "description": "Unset when the branch has no readable Dockerfile there, or it exposes no TCP port."
+            "description": "The lowest TCP port written as a number; 0 when there is none, or the branch has no Dockerfile there."
           }
         },
         "title": "GetExposedPortResponse",

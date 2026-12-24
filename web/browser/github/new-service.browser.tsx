@@ -867,7 +867,7 @@ test("the port defaults to the one the Dockerfile exposes and follows the source
 	expect(api.requests(GitHubService, "getExposedPort")).toHaveLength(0);
 	await pickRepository("acme/web");
 	await expect.element(field("Port")).toHaveValue("3000");
-	await expect.element(field("Port")).toHaveAccessibleDescription("From EXPOSE");
+	await expect.element(field("Port")).toHaveAccessibleDescription("From the Dockerfile");
 	await page.getByRole("button", { name: "Branch", exact: true }).click();
 	await page.getByRole("option", { name: "dev" }).click();
 	await expect.element(field("Port")).toHaveValue("3001");
@@ -892,26 +892,35 @@ test("emptying the port the Dockerfile exposes deploys a worker", async () => {
 	service.api.on(GitHubService, { getExposedPort: () => ({ port: 3000 }) });
 	const { api } = await renderService(service, undecidedDraft(CHOSEN));
 	await expect.element(field("Port")).toHaveValue("3000");
+	await expect.element(page.getByText("Clear the port to run a worker", { exact: false })).toBeVisible();
 	await field("Port").fill("");
 	await expect.element(page.getByText("Without a port, this runs as a worker", { exact: false })).toBeVisible();
+	await expect.element(page.getByText("Clear the port to run a worker", { exact: false })).not.toBeInTheDocument();
 	await deploy().click();
 	await expect.poll(() => sentPorts(api)).toEqual({ created: [undefined], deployed: [undefined] });
 });
 
-test("a deploy waits for the exposed port, and a port typed meanwhile is kept", async () => {
-	const service = fixture();
-	const held = service.api.hold<{ port: number }>();
-	service.api.on(GitHubService, { getExposedPort: async () => await held.response });
-	await renderService(service, undecidedDraft(CHOSEN));
-	await expect.element(page.getByText("Checking which port it exposes…")).toBeVisible();
-	await expect.element(deploy()).toBeDisabled();
-	await field("Port").fill("4000");
-	await expect.element(deploy()).toBeEnabled();
-	held.release({ port: 3000 });
-	await expect.element(field("Port")).toHaveValue("4000");
-});
+test.each([true, false])(
+	"a deploy waits for the exposed port and keeps one typed meanwhile, public %s",
+	async (isPublic) => {
+		const service = fixture();
+		const held = service.api.hold<{ port: number }>();
+		service.api.on(GitHubService, { getExposedPort: async () => await held.response });
+		const draft = undecidedDraft(CHOSEN);
+		draft.edits.isPublic = isPublic;
+		await renderService(service, draft);
+		const reading = page.getByText("Reading the port from the Dockerfile…");
+		await expect.element(reading).toBeVisible();
+		await expect.element(deploy()).toBeDisabled();
+		await field("Port").fill("4000");
+		await expect.element(deploy()).toBeEnabled();
+		await expect.element(reading).not.toBeInTheDocument();
+		held.release({ port: 3000 });
+		await expect.element(field("Port")).toHaveValue("4000");
+	},
+);
 
-test("a Dockerfile that cannot be read leaves the port empty and the service deployable", async () => {
+test("a Dockerfile that cannot be read says so and leaves the service deployable", async () => {
 	const service = fixture();
 	service.api.on(GitHubService, {
 		getExposedPort: () => {
@@ -920,6 +929,7 @@ test("a Dockerfile that cannot be read leaves the port empty and the service dep
 	});
 	const { api } = await renderService(service, undecidedDraft(CHOSEN));
 	await expect.poll(() => api.requests(GitHubService, "getExposedPort")).toHaveLength(1);
+	await expect.element(page.getByText("Couldn't read the port from the Dockerfile.")).toBeVisible();
 	await expect.element(deploy()).toBeEnabled();
 	await expect.element(field("Port")).toHaveValue("");
 });
@@ -946,11 +956,52 @@ test("the port of a container image defaults to the one the image exposes", asyn
 	});
 	const { api } = await renderService(service, makeDraft({ isPublic: false }));
 	await expect.element(field("Port")).toHaveValue("80");
+	await expect.element(field("Port")).toHaveAccessibleDescription("From the image");
 	await field("Container image").fill("ghcr.io/acme/shop:2");
 	await expect.element(field("Port")).toHaveValue("9090");
 	await deploy().click();
 	await expect.poll(() => sentPorts(api)).toEqual({ created: [9090], deployed: [9090] });
 	expect(api.requests(GitHubService, "getExposedPort")).toHaveLength(0);
+});
+
+test("an image read only when deploying still gives the service its port", async () => {
+	const service = fixture();
+	let reads = 0;
+	service.api.on(DeploymentService, {
+		resolveImage: ({ image }) => {
+			reads += 1;
+			if (reads === 1) throw new ConnectError("the registry is down", Code.Unavailable);
+			return { image: `${image}@sha256:${"a".repeat(64)}`, port: 9090 };
+		},
+	});
+	const { api } = await renderService(service, makeDraft({ isPublic: false }));
+	await expect.element(page.getByText("Couldn't read the port from the image.")).toBeVisible();
+	await expect.element(field("Port")).toHaveValue("");
+	await deploy().click();
+	await expect.poll(() => sentPorts(api)).toEqual({ created: [9090], deployed: [9090] });
+});
+
+test("opening a draft again reads its Dockerfile again without holding the deploy", async () => {
+	const service = fixture();
+	const held = service.api.hold<{ port: number }>();
+	let reads = 0;
+	service.api.on(GitHubService, {
+		getExposedPort: async () => {
+			reads += 1;
+			return reads === 1 ? { port: 3000 } : await held.response;
+		},
+	});
+	const { router } = await renderService(service, undecidedDraft(CHOSEN));
+	await expect.element(field("Port")).toHaveValue("3000");
+	const { pathname, search } = router.state.location;
+	await page.getByRole("button", { name: "Close", exact: true }).click();
+	await expect.element(field("Port")).not.toBeInTheDocument();
+	await router.navigate(`${pathname}${search}`);
+	await expect.element(field("Port")).toHaveValue("3000");
+	await expect.poll(() => reads).toBe(2);
+	await expect.element(deploy()).toBeEnabled();
+	held.release({ port: 3001 });
+	await expect.element(field("Port")).toHaveValue("3001");
 });
 
 test("a port filled in while its field has focus keeps the focus, and the field stays clickable", async () => {

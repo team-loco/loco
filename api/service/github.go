@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"path"
 	"strconv"
@@ -340,27 +339,16 @@ func (s *GitHubServer) GetExposedPort(
 	}
 	file := path.Join(req.GetFolder(), cmp.Or(req.GetDockerfilePath(), locofile.DefaultDockerfile))
 	dockerfile, err := s.app.File(ctx, installationID, repo.FullName, file, req.GetBranch())
-	if githubapp.Permanent(err) {
-		// No such file, or a directory or other content that is no Dockerfile.
+	if githubapp.NotFound(err) {
 		return &githubv1.GetExposedPortResponse{}, nil
+	}
+	if githubapp.Permanent(err) {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, "Loco cannot read "+file).WithCause(err)
 	}
 	if err != nil {
 		return nil, gitHubCallError(err)
 	}
-	port, err := exposedport.FromDockerfile(dockerfile)
-	if err != nil {
-		// The build reports what is wrong with the file; it only has no default here.
-		slog.DebugContext(ctx, "no exposed port", "repository", repo.FullName, "path", file, "error", err)
-	}
-	return &githubv1.GetExposedPortResponse{Port: portIfAny(port)}, nil
-}
-
-// portIfAny is the port, or nil for 0, which means none was found.
-func portIfAny(port int32) *int32 {
-	if port == 0 {
-		return nil
-	}
-	return &port
+	return &githubv1.GetExposedPortResponse{Port: exposedport.FromDockerfile(string(dockerfile))}, nil
 }
 
 func (s *GitHubServer) GetSource(
