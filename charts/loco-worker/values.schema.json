@@ -566,6 +566,46 @@
             "type": "string"
           }
         },
+        "proxyProtocol": {
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "mode": {
+                    "enum": [
+                      "optional",
+                      "required"
+                    ]
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "trustedCIDRs": {
+                    "minItems": 1
+                  }
+                }
+              }
+            }
+          ],
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "",
+                "optional",
+                "required"
+              ]
+            },
+            "trustedCIDRs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
         "replicas": {
           "type": "integer",
           "minimum": 0

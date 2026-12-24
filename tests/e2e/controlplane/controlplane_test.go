@@ -131,8 +131,8 @@ type controlPlane struct {
 // TestControlPlane installs the loco-control-plane chart with two API replicas on an empty
 // CloudNativePG database, then checks in order: routing through the chart's Gateway, the registry's
 // token challenge, OpenBao across an upgrade,
-// a snapshot restored into a reinstalled OpenBao, ingest tokens and OTLP ingest, and the API
-// retry policy, which reprograms the Gateway.
+// a snapshot restored into a reinstalled OpenBao, ingest tokens and OTLP ingest, the client
+// address of the audit log, and the API retry policy, which reprograms the Gateway.
 func TestControlPlane(t *testing.T) {
 	t.Parallel()
 	cp := install(t)
@@ -146,6 +146,7 @@ func TestControlPlane(t *testing.T) {
 		{"PgBouncer bounds backends and recovers after a restart", cp.checkDatabasePooling},
 		{"a snapshot restores into a reinstalled OpenBao", cp.checkRestore},
 		{"the API issues ingest tokens the ingest proxy takes", cp.checkIngest},
+		{"the audit log names the client the load balancer reports", cp.checkClientAddress},
 		{"the API retries only requests that never reached a replica", cp.checkFailover},
 	} {
 		if !t.Run(step.name, step.run) {

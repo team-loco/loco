@@ -172,7 +172,14 @@ spec:
                     port: {{ $collectorPort }}
                 resourceAttributes:
                   service.name: {{ .Values.envoyProxy.serviceName | quote }}
-{{- $clientSettings := or .Values.envoyProxy.http3 .Values.envoyProxy.tls.minVersion }}
+{{- if and .Values.envoyProxy.http3 .Values.envoyProxy.proxyProtocol.mode }}
+{{- fail "envoyProxy.http3 and envoyProxy.proxyProtocol.mode cannot both be set: Envoy reads no PROXY header on HTTP/3's UDP listener and refuses it" }}
+{{- end }}
+{{- $trafficPolicies := list .Values.envoyProxy.service.externalTrafficPolicy (dig "patch" "value" "spec" "externalTrafficPolicy" "" .Values.envoyProxy.service) }}
+{{- if and .Values.envoyProxy.proxyProtocol.mode (has "Cluster" $trafficPolicies) }}
+{{- fail "envoyProxy.proxyProtocol.mode needs envoyProxy.service.externalTrafficPolicy: Local: with Cluster, trustedCIDRs cannot tell the load balancer from other clients" }}
+{{- end }}
+{{- $clientSettings := or .Values.envoyProxy.http3 .Values.envoyProxy.tls.minVersion .Values.envoyProxy.proxyProtocol.mode }}
 {{- if or $clientSettings .Values.envoyProxy.envoyHeaders }}
 ---
 apiVersion: gateway.envoyproxy.io/v1alpha1
@@ -187,6 +194,10 @@ spec:
   {{- with .Values.envoyProxy.tls.minVersion }}
   tls:
     minVersion: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.envoyProxy.proxyProtocol.mode }}
+  proxyProtocol:
+    optional: {{ eq . "optional" }}
   {{- end }}
   {{- if .Values.envoyProxy.envoyHeaders }}
   headers:
