@@ -24,7 +24,8 @@ import { useSecretKey } from "./bucket-secret";
 const COPIED_MS = 1600;
 const YAML_KEY = "yaml";
 const SECRET_KEY = "secret";
-const ROW = "grid items-center gap-x-4 gap-y-1.5 px-3.5 min-[1200px]:grid-cols-[1fr_1.75fr_1.6fr]";
+const ROW =
+	"grid items-center gap-x-4 grid-cols-[minmax(0,1fr)] gap-y-1.5 px-3.5 min-[1200px]:grid-cols-[minmax(0,1fr)_minmax(0,1.75fr)_minmax(0,1.6fr)]";
 
 function SecretKey({
 	resourceId,

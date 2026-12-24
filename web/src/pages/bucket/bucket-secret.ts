@@ -4,7 +4,11 @@ import { revealBucketKeys } from "@gen/loco/resource/v1/resource-ResourceService
 import { toastConnectError } from "@/lib/error-handler";
 
 /** Shows or copies the secret key on demand; the page holds the key only while it is shown. */
-export function useSecretKey(resourceId: string, environmentId: string, onCopy: (value: string) => void) {
+export function useSecretKey(
+	resourceId: string,
+	environmentId: string,
+	onCopy: (value: string | Promise<string>) => void,
+) {
 	const reveal = useMutation(revealBucketKeys, {
 		gcTime: 0,
 		onError: (error) => {
@@ -23,19 +27,12 @@ export function useSecretKey(resourceId: string, environmentId: string, onCopy: 
 		else reveal.reset();
 	};
 	const copy = () => {
-		if (value !== undefined) {
-			onCopy(value);
-			return;
-		}
-		fetchCopy.mutate(
-			{ resourceId, environmentId },
-			{
-				onSuccess: ({ secretAccessKey }) => {
-					onCopy(secretAccessKey);
-					fetchCopy.reset();
-				},
-			},
-		);
+		const fetched = async () => {
+			const { secretAccessKey } = await fetchCopy.mutateAsync({ resourceId, environmentId });
+			fetchCopy.reset();
+			return secretAccessKey;
+		};
+		onCopy(value ?? fetched());
 	};
 	return { value, pending: reveal.isPending || fetchCopy.isPending, toggle, copy };
 }

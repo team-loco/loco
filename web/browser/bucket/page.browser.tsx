@@ -92,8 +92,14 @@ test("each value copies, and the secret key copies without being shown", async (
 	await renderBucket(fixture);
 	await page.getByRole("button", { name: "Copy S3_ENDPOINT", exact: true }).click();
 	expect(copy).toHaveBeenLastCalledWith(ENDPOINT);
+	const write = vi.spyOn(navigator.clipboard, "write").mockResolvedValue();
+	onTestFinished(() => {
+		write.mockRestore();
+	});
 	await page.getByRole("button", { name: "Copy S3_SECRET_ACCESS_KEY", exact: true }).click();
-	await expect.poll(() => copy.mock.lastCall?.[0]).toBe("s3cr3t-value");
+	await expect
+		.poll(async () => await write.mock.lastCall?.[0][0]?.getType("text/plain").then(async (blob) => await blob.text()))
+		.toBe("s3cr3t-value");
 	await expect.element(page.getByText("s3cr3t-value")).not.toBeInTheDocument();
 	expect(fixture.api.requests(ResourceService, "revealBucketKeys")).toHaveLength(1);
 });
@@ -179,7 +185,9 @@ test("rotating keeps the old keys for 24 hours unless they are revoked now", asy
 	await page.getByRole("menuitem", { name: "Rotate keys", exact: true }).click();
 	await expect.element(page.getByText("The old keys stop working after 24 hours", { exact: false })).toBeVisible();
 	await page.getByRole("checkbox", { name: "Revoke the old keys now" }).click();
-	await expect.element(page.getByText("The old keys stop working immediately", { exact: false })).toBeVisible();
+	await expect
+		.element(page.getByText("The current keys and any earlier ones stop working immediately", { exact: false }))
+		.toBeVisible();
 	await page.getByRole("button", { name: "Rotate keys", exact: true }).click();
 	await expect.poll(() => fixture.api.requests(ResourceService, "rotateBucketKeys")).toHaveLength(1);
 	expect(fixture.api.requests(ResourceService, "rotateBucketKeys")[0]!.revokePrevious).toBe(true);

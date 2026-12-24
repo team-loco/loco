@@ -14,7 +14,7 @@ import { toast } from "@/lib/toast";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
 const revokeEffect =
-	"The old keys stop working immediately. Services and jobs that use this bucket fail until you redeploy them.";
+	"The current keys and any earlier ones stop working immediately. Services and jobs that use this bucket fail until you redeploy them.";
 
 /**
  * Confirms, then makes the bucket a new pair of keys. The replaced keys keep working for 24 hours unless the
@@ -89,14 +89,13 @@ export function RotateKeysDialog({
 			{keysCheck === "checking" && <Notice>Checking whether the previous keys still work…</Notice>}
 			{keysCheck === "failed" && (
 				<Notice tone="warn">
-					Loco couldn&apos;t check whether the previous keys still work. To rotate now, revoke the old keys.{" "}
-					{revokeEffect}
+					Loco couldn&apos;t check whether the previous keys still work. To rotate now, revoke them too. {revokeEffect}
 				</Notice>
 			)}
 			{inGrace && (
 				<Notice tone="warn">
 					The previous keys still work until {formatDateTime(previousKeysExpireAtMs, false, false, pref)}. To rotate
-					before then, revoke the old keys. {revokeEffect}
+					before then, revoke them too. {revokeEffect}
 				</Notice>
 			)}
 			<label htmlFor={revokeId} className="flex items-center gap-2 text-[13.5px] text-foreground">
