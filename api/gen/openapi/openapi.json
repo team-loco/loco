@@ -17903,7 +17903,7 @@
           "defaultRegion": {
             "type": "string",
             "title": "default_region",
-            "description": "the region code new services default to, from LOCO_DEFAULT_REGION; empty when unset or when\n that code is not a live region"
+            "description": "the region code new services, jobs and buckets default to: LOCO_DEFAULT_REGION, or when it is\n unset the only region with a cluster that is not removed; empty while that region has no active\n cluster that runs applications"
           },
           "deploymentMode": {
             "title": "deployment_mode",

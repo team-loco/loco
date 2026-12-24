@@ -307,7 +307,7 @@ func suggestDefaultRegion(cmd *cobra.Command, clients *rpc.Clients, region strin
 	}
 	fmt.Fprintf(
 		cmd.ErrOrStderr(),
-		"Set LOCO_DEFAULT_REGION=%[1]s on the API to make %[1]s the default region for new services.\n",
+		"Set LOCO_DEFAULT_REGION=%[1]s on the API to keep %[1]s the default region after adding another.\n",
 		region,
 	)
 }

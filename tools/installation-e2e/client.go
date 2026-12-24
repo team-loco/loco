@@ -22,6 +22,7 @@ import (
 
 	"github.com/google/uuid"
 
+	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 	"github.com/team-loco/loco/internal/rpc"
 	"github.com/team-loco/loco/tools/internal/devicelogin"
@@ -29,6 +30,7 @@ import (
 
 var (
 	errAdminsUnclaimed             = errors.New("status reports configured admins nobody claimed after sign-in")
+	errDefaultRegion               = errors.New("the API's default region is not the installation's only region")
 	errFixtureCAInvalid            = errors.New("invalid fixture CA certificate")
 	errFixtureCAPEM                = errors.New("fixture CA certificate is not PEM")
 	errHTTPSReadiness              = errors.New("application HTTPS readiness did not succeed")
@@ -440,6 +442,13 @@ func deployApplication(ctx context.Context, hostname string) error {
 	api, apiErr := fixtureAPI()
 	if apiErr != nil {
 		return apiErr
+	}
+	config, configErr := api.Config.GetConfig(ctx, &configv1.GetConfigRequest{})
+	if configErr != nil {
+		return fmt.Errorf("read the API's config: %w", configErr)
+	}
+	if region := config.GetDefaultRegion(); region != fixtureRegion {
+		return fmt.Errorf("%w: %q", errDefaultRegion, region)
 	}
 	environment, createErr := api.Environment.CreateEnvironment(
 		ctx,
