@@ -72,6 +72,7 @@ message Build {
   optional string git_repository = 30;
   // The line a Railpack image runs by default: empty when none was detected, unset when none is recorded.
   optional string start_command = 31;
+  string resource_name = 32;
 }
 
 message BuildsUnavailable {}
@@ -134,17 +135,60 @@ message GetBuildResponse {
   Build build = 1;
 }
 
+// ListBuildsRequest lists the builds of one resource, or of one environment of a workspace.
 message ListBuildsRequest {
-  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  option (buf.validate.message).cel = {
+    id: "list_builds.scope"
+    message: "provide exactly one of resource_id and workspace_id"
+    expression: "(this.resource_id != '') != (this.workspace_id != '')"
+  };
+  option (buf.validate.message).cel = {
+    id: "list_builds.environment"
+    message: "workspace_id requires origin_environment_id"
+    expression: "this.workspace_id == '' || has(this.origin_environment_id)"
+  };
+  option (buf.validate.message).cel = {
+    id: "list_builds.resource_ids"
+    message: "resource_ids requires workspace_id"
+    expression: "size(this.resource_ids) == 0 || this.workspace_id != ''"
+  };
+  string resource_id = 1 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
   int32 page_size = 2 [(buf.validate.field).int32 = {
     gte: 0
     lte: 200
   }];
   string page_token = 3;
-  // When set, return only builds initiated from this environment; omitted returns all origins.
+  // With resource_id: when set, only builds started for this environment. With workspace_id: the
+  // environment whose builds are listed; a build with no recorded origin environment is in none.
   optional string origin_environment_id = 4 [(buf.validate.field).string.uuid = true];
   // Sets total_count in the response.
   bool include_total_count = 5;
+  // Lists the builds of the workspace's resources that the caller can read.
+  string workspace_id = 6 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  // Lists only builds in these statuses; empty lists every status.
+  repeated BuildStatus statuses = 7 [(buf.validate.field).repeated = {
+    unique: true
+    items: {
+      enum: {
+        defined_only: true
+        not_in: [0]
+      }
+    }
+  }];
+  // With workspace_id, lists only these resources' builds; empty lists every resource.
+  repeated string resource_ids = 8 [(buf.validate.field).repeated = {
+    max_items: 100
+    unique: true
+    items: {
+      string: {uuid: true}
+    }
+  }];
 }
 
 message ListBuildsResponse {

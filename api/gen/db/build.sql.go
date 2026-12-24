@@ -160,6 +160,7 @@ SELECT COUNT(*) FROM (
   WHERE b.resource_id = $1
     AND ($3::uuid IS NULL
          OR b.origin_environment_id = $3)
+    AND (COALESCE(cardinality($4::text[]), 0) = 0 OR b.status::text = ANY($4::text[]))
   LIMIT $2
 ) capped
 `
@@ -168,10 +169,62 @@ type CountBuildsForResourceParams struct {
 	ResourceID          uuid.UUID  `json:"resourceId"`
 	Limit               int32      `json:"limit"`
 	OriginEnvironmentID *uuid.UUID `json:"originEnvironmentId"`
+	Statuses            []string   `json:"statuses"`
 }
 
 func (q *Queries) CountBuildsForResource(ctx context.Context, arg CountBuildsForResourceParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countBuildsForResource, arg.ResourceID, arg.Limit, arg.OriginEnvironmentID)
+	row := q.db.QueryRow(ctx, countBuildsForResource,
+		arg.ResourceID,
+		arg.Limit,
+		arg.OriginEnvironmentID,
+		arg.Statuses,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countEnvironmentBuilds = `-- name: CountEnvironmentBuilds :one
+SELECT COUNT(*) FROM (
+  SELECT 1 FROM builds b
+  JOIN resources r ON r.id = b.resource_id
+  JOIN workspaces w ON w.id = r.workspace_id
+  WHERE r.workspace_id = $1
+    AND b.origin_environment_id = $2::uuid
+    AND ($3::bool
+         OR w.org_id = ANY($4::uuid[])
+         OR $1::uuid = ANY($5::uuid[])
+         OR r.id = ANY($6::uuid[]))
+    AND (COALESCE(cardinality($7::uuid[]), 0) = 0 OR b.resource_id = ANY($7::uuid[]))
+    AND (COALESCE(cardinality($8::text[]), 0) = 0 OR b.status::text = ANY($8::text[]))
+  LIMIT $9
+) capped
+`
+
+type CountEnvironmentBuildsParams struct {
+	WorkspaceID       uuid.UUID   `json:"workspaceId"`
+	EnvironmentID     uuid.UUID   `json:"environmentId"`
+	SystemRead        bool        `json:"systemRead"`
+	OrganizationIds   []uuid.UUID `json:"organizationIds"`
+	WorkspaceIds      []uuid.UUID `json:"workspaceIds"`
+	ResourceIds       []uuid.UUID `json:"resourceIds"`
+	FilterResourceIds []uuid.UUID `json:"filterResourceIds"`
+	Statuses          []string    `json:"statuses"`
+	RowLimit          int32       `json:"rowLimit"`
+}
+
+func (q *Queries) CountEnvironmentBuilds(ctx context.Context, arg CountEnvironmentBuildsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countEnvironmentBuilds,
+		arg.WorkspaceID,
+		arg.EnvironmentID,
+		arg.SystemRead,
+		arg.OrganizationIds,
+		arg.WorkspaceIds,
+		arg.ResourceIds,
+		arg.FilterResourceIds,
+		arg.Statuses,
+		arg.RowLimit,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -711,10 +764,11 @@ SELECT id, resource_id, origin_environment_id, cluster_id, status, source_type, 
 WHERE b.resource_id = $1
   AND ($3::uuid IS NULL
        OR b.origin_environment_id = $3)
-  AND ($4::text IS NULL
+  AND (COALESCE(cardinality($4::text[]), 0) = 0 OR b.status::text = ANY($4::text[]))
+  AND ($5::text IS NULL
        OR (b.created_at, b.id) < (
-         $5::timestamptz,
-         $4::uuid
+         $6::timestamptz,
+         $5::uuid
        ))
 ORDER BY b.created_at DESC, b.id DESC
 LIMIT $2
@@ -724,6 +778,7 @@ type ListBuildsForResourceParams struct {
 	ResourceID          uuid.UUID  `json:"resourceId"`
 	Limit               int32      `json:"limit"`
 	OriginEnvironmentID *uuid.UUID `json:"originEnvironmentId"`
+	Statuses            []string   `json:"statuses"`
 	PageToken           *string    `json:"pageToken"`
 	PageCreatedAt       *time.Time `json:"pageCreatedAt"`
 }
@@ -733,6 +788,7 @@ func (q *Queries) ListBuildsForResource(ctx context.Context, arg ListBuildsForRe
 		arg.ResourceID,
 		arg.Limit,
 		arg.OriginEnvironmentID,
+		arg.Statuses,
 		arg.PageToken,
 		arg.PageCreatedAt,
 	)
@@ -867,6 +923,107 @@ func (q *Queries) ListDeletableBuildImages(ctx context.Context, arg ListDeletabl
 			&i.ImageRepository,
 			&i.ImageDigest,
 			&i.CacheDigest,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEnvironmentBuilds = `-- name: ListEnvironmentBuilds :many
+SELECT b.id, b.resource_id, b.origin_environment_id, b.cluster_id, b.status, b.source_type, b.stage, b.source_key, b.source_size, b.dockerfile_path, b.context, b.git_commit, b.git_branch, b.git_commit_message, b.git_repository, b.image_repository, b.platform, b.image_digest, b.cache_digest, b.message, b.requested_by_audit_id, b.canceled_by_audit_id, b.traceparent, b.created_at, b.started_at, b.finished_at, b.source_deleted_at, b.image_deletion_started_at, b.image_deletion_attempted_at, b.image_deleted_at, b.start_command FROM builds b
+JOIN resources r ON r.id = b.resource_id
+JOIN workspaces w ON w.id = r.workspace_id
+WHERE r.workspace_id = $1
+  AND b.origin_environment_id = $2::uuid
+  AND ($3::bool
+       OR w.org_id = ANY($4::uuid[])
+       OR $1::uuid = ANY($5::uuid[])
+       OR r.id = ANY($6::uuid[]))
+  AND (COALESCE(cardinality($7::uuid[]), 0) = 0 OR b.resource_id = ANY($7::uuid[]))
+  AND (COALESCE(cardinality($8::text[]), 0) = 0 OR b.status::text = ANY($8::text[]))
+  AND ($9::text IS NULL
+       OR (b.created_at, b.id) < (
+         $10::timestamptz,
+         $9::uuid
+       ))
+ORDER BY b.created_at DESC, b.id DESC
+LIMIT $11
+`
+
+type ListEnvironmentBuildsParams struct {
+	WorkspaceID       uuid.UUID   `json:"workspaceId"`
+	EnvironmentID     uuid.UUID   `json:"environmentId"`
+	SystemRead        bool        `json:"systemRead"`
+	OrganizationIds   []uuid.UUID `json:"organizationIds"`
+	WorkspaceIds      []uuid.UUID `json:"workspaceIds"`
+	ResourceIds       []uuid.UUID `json:"resourceIds"`
+	FilterResourceIds []uuid.UUID `json:"filterResourceIds"`
+	Statuses          []string    `json:"statuses"`
+	PageToken         *string     `json:"pageToken"`
+	PageCreatedAt     *time.Time  `json:"pageCreatedAt"`
+	PageSize          int32       `json:"pageSize"`
+}
+
+// The builds started for one environment of the workspace, of the resources the caller can read.
+// A workspace grant compares the parameter, so the planner resolves it and walks the environment's index.
+func (q *Queries) ListEnvironmentBuilds(ctx context.Context, arg ListEnvironmentBuildsParams) ([]Build, error) {
+	rows, err := q.db.Query(ctx, listEnvironmentBuilds,
+		arg.WorkspaceID,
+		arg.EnvironmentID,
+		arg.SystemRead,
+		arg.OrganizationIds,
+		arg.WorkspaceIds,
+		arg.ResourceIds,
+		arg.FilterResourceIds,
+		arg.Statuses,
+		arg.PageToken,
+		arg.PageCreatedAt,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Build
+	for rows.Next() {
+		var i Build
+		if err := rows.Scan(
+			&i.ID,
+			&i.ResourceID,
+			&i.OriginEnvironmentID,
+			&i.ClusterID,
+			&i.Status,
+			&i.SourceType,
+			&i.Stage,
+			&i.SourceKey,
+			&i.SourceSize,
+			&i.DockerfilePath,
+			&i.Context,
+			&i.GitCommit,
+			&i.GitBranch,
+			&i.GitCommitMessage,
+			&i.GitRepository,
+			&i.ImageRepository,
+			&i.Platform,
+			&i.ImageDigest,
+			&i.CacheDigest,
+			&i.Message,
+			&i.RequestedByAuditID,
+			&i.CanceledByAuditID,
+			&i.Traceparent,
+			&i.CreatedAt,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.SourceDeletedAt,
+			&i.ImageDeletionStartedAt,
+			&i.ImageDeletionAttemptedAt,
+			&i.ImageDeletedAt,
+			&i.StartCommand,
 		); err != nil {
 			return nil, err
 		}

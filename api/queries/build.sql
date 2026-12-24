@@ -15,6 +15,7 @@ SELECT * FROM builds b
 WHERE b.resource_id = $1
   AND (sqlc.narg(origin_environment_id)::uuid IS NULL
        OR b.origin_environment_id = sqlc.narg(origin_environment_id))
+  AND (COALESCE(cardinality(sqlc.arg('statuses')::text[]), 0) = 0 OR b.status::text = ANY(sqlc.arg('statuses')::text[]))
   AND (sqlc.narg('page_token')::text IS NULL
        OR (b.created_at, b.id) < (
          sqlc.narg('page_created_at')::timestamptz,
@@ -29,7 +30,46 @@ SELECT COUNT(*) FROM (
   WHERE b.resource_id = $1
     AND (sqlc.narg(origin_environment_id)::uuid IS NULL
          OR b.origin_environment_id = sqlc.narg(origin_environment_id))
+    AND (COALESCE(cardinality(sqlc.arg('statuses')::text[]), 0) = 0 OR b.status::text = ANY(sqlc.arg('statuses')::text[]))
   LIMIT $2
+) capped;
+
+-- name: ListEnvironmentBuilds :many
+-- The builds started for one environment of the workspace, of the resources the caller can read.
+-- A workspace grant compares the parameter, so the planner resolves it and walks the environment's index.
+SELECT b.* FROM builds b
+JOIN resources r ON r.id = b.resource_id
+JOIN workspaces w ON w.id = r.workspace_id
+WHERE r.workspace_id = sqlc.arg('workspace_id')
+  AND b.origin_environment_id = sqlc.arg('environment_id')::uuid
+  AND (sqlc.arg('system_read')::bool
+       OR w.org_id = ANY(sqlc.arg('organization_ids')::uuid[])
+       OR sqlc.arg('workspace_id')::uuid = ANY(sqlc.arg('workspace_ids')::uuid[])
+       OR r.id = ANY(sqlc.arg('resource_ids')::uuid[]))
+  AND (COALESCE(cardinality(sqlc.arg('filter_resource_ids')::uuid[]), 0) = 0 OR b.resource_id = ANY(sqlc.arg('filter_resource_ids')::uuid[]))
+  AND (COALESCE(cardinality(sqlc.arg('statuses')::text[]), 0) = 0 OR b.status::text = ANY(sqlc.arg('statuses')::text[]))
+  AND (sqlc.narg('page_token')::text IS NULL
+       OR (b.created_at, b.id) < (
+         sqlc.narg('page_created_at')::timestamptz,
+         sqlc.narg('page_token')::uuid
+       ))
+ORDER BY b.created_at DESC, b.id DESC
+LIMIT sqlc.arg('page_size');
+
+-- name: CountEnvironmentBuilds :one
+SELECT COUNT(*) FROM (
+  SELECT 1 FROM builds b
+  JOIN resources r ON r.id = b.resource_id
+  JOIN workspaces w ON w.id = r.workspace_id
+  WHERE r.workspace_id = sqlc.arg('workspace_id')
+    AND b.origin_environment_id = sqlc.arg('environment_id')::uuid
+    AND (sqlc.arg('system_read')::bool
+         OR w.org_id = ANY(sqlc.arg('organization_ids')::uuid[])
+         OR sqlc.arg('workspace_id')::uuid = ANY(sqlc.arg('workspace_ids')::uuid[])
+         OR r.id = ANY(sqlc.arg('resource_ids')::uuid[]))
+    AND (COALESCE(cardinality(sqlc.arg('filter_resource_ids')::uuid[]), 0) = 0 OR b.resource_id = ANY(sqlc.arg('filter_resource_ids')::uuid[]))
+    AND (COALESCE(cardinality(sqlc.arg('statuses')::text[]), 0) = 0 OR b.status::text = ANY(sqlc.arg('statuses')::text[]))
+  LIMIT sqlc.arg('row_limit')
 ) capped;
 
 -- name: CancelOtherActiveBuilds :many

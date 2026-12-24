@@ -19,6 +19,7 @@ import (
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/reqctx"
 	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -336,8 +337,13 @@ func TestActivityListingsAskAnUnelevatedOperatorToElevate(t *testing.T) {
 		_, jobsErr := f.resources.QueryJobActivity(ctx, &resourcev1.QueryJobActivityRequest{
 			EnvironmentId: f.envID.String(), StartTime: start, EndTime: end, BucketCount: 4,
 		})
+		builds := NewBuildServer(f.pool, f.queries, nil, BuildConfig{}, limits.Defaults(), GitHubBuilds{})
+		_, buildsErr := builds.ListBuilds(ctx, &buildv1.ListBuildsRequest{
+			WorkspaceId: workspaceID.String(), OriginEnvironmentId: new(f.envID.String()),
+		})
 		return map[string]error{
 			"ListDeployments": listErr, "QueryDeploymentBuckets": bucketsErr, "QueryJobActivity": jobsErr,
+			"ListBuilds": buildsErr,
 		}
 	}
 	for name, err := range listings(systemRead) {
