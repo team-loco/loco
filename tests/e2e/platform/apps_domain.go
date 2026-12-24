@@ -37,6 +37,12 @@ func (p *Platform) AppsClient(tb testing.TB) *http.Client {
 	return &http.Client{Timeout: 30 * time.Second, Transport: transport}
 }
 
+// AppsEnv is the environment in which a Go program reaches the app domain's hosts through the gateway.
+func (p *Platform) AppsEnv() []string {
+	// SSL_CERT_DIR adds the gateway's certificate to the system roots, which SSL_CERT_FILE would replace.
+	return []string{"HTTPS_PROXY=" + p.appsProxyURL, "SSL_CERT_DIR=" + filepath.Dir(p.gatewayCertificate())}
+}
+
 func (p *Platform) newAppsTransport() (*http.Transport, error) {
 	roots, err := p.gatewayRoots()
 	if err != nil {

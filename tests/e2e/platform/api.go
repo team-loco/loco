@@ -146,8 +146,7 @@ func (p *Platform) startAPI(ctx context.Context, name string, port int) error {
 			"LOCO_GITHUB_WEBHOOK_SECRET="+githubtest.WebhookSecret)
 	}
 	if p.appsProxyURL != "" {
-		// SSL_CERT_DIR adds the gateway's certificate to the system roots, which SSL_CERT_FILE would replace.
-		env = append(env, "HTTPS_PROXY="+p.appsProxyURL, "SSL_CERT_DIR="+filepath.Dir(p.gatewayCertificate()))
+		env = append(env, p.AppsEnv()...)
 	}
 	if p.Observability {
 		env = append(env,

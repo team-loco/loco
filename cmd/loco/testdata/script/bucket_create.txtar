@@ -1,0 +1,26 @@
+# loco bucket create makes a bucket in one environment without loco.yaml.
+! exec loco bucket create uploads
+stderr '(?i)required flag\(s\) "region" not set'
+! fakeapi called CreateResource
+
+exec loco bucket create uploads --region us-ca-1
+stdout '^Created bucket uploads in production, region us-ca-1\. loco resource status uploads shows when it is ready\.$'
+exec loco resource status uploads
+stdout 'Region:  us-ca-1'
+
+exec loco bucket create media --region us-ca-1 -o json
+stdout '^\{"resourceId":"[0-9a-f-]+"\}$'
+
+fakeapi fail CreateResource already_exists
+! exec loco bucket create uploads --region us-ca-1
+stderr '(?i)create bucket uploads: '
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

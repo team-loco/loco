@@ -1,0 +1,39 @@
+# loco bucket link prints a link to an object and loco bucket delete deletes one after asking.
+fakeapi bucket uploads us-ca-1
+fakeapi object 'photos/my cat.png' meow
+
+exec loco bucket link uploads 'photos/my cat.png'
+stdout '^http://.*key=photos%2Fmy\+cat\.png$'
+stderr '^The link works until 2026-12-01T09:30:00Z\.$'
+exec loco bucket link uploads 'photos/my cat.png' -o json
+stdout '"url":"http://.*"expiresAt":"2026-12-01T09:30:00Z"'
+! exec loco bucket link uploads photos/dog.png
+stderr '(?i)link to photos/dog\.png in uploads: object not found'
+
+# deleting asks first, needs --yes without a terminal, and refuses a key the bucket does not hold.
+! exec loco bucket delete uploads 'photos/my cat.png'
+stderr '(?i)pass --yes to confirm without a prompt'
+fakeapi object 'photos/my cat.png'
+! exec loco bucket delete uploads photos/ --yes
+stderr '(?i)delete photos/ from uploads: object not found'
+! fakeapi called DeleteBucketObject
+exec loco bucket delete uploads 'photos/my cat.png' --yes
+stdout '^Deleted photos/my cat\.png from uploads in production\.$'
+! fakeapi object 'photos/my cat.png'
+
+fakeapi object a.txt a
+exec loco bucket delete uploads a.txt -y -o json
+stdout '^\{\}$'
+
+! exec loco bucket delete uploads
+stderr '(?i)name the object to delete; loco resource destroy uploads deletes the bucket itself'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

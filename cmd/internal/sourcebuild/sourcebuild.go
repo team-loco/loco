@@ -8,21 +8,18 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"regexp"
 	"strings"
 	"syscall"
 
 	"connectrpc.com/connect/v2"
 	"github.com/team-loco/loco/cmd/internal/gitsource"
+	"github.com/team-loco/loco/cmd/internal/signedurl"
 	"github.com/team-loco/loco/cmd/internal/sourcepack"
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
 	"github.com/team-loco/loco/internal/rpc"
 )
 
-const (
-	sourceContentType       = "application/gzip"
-	uploadErrorBodyMaxBytes = 4096
-)
+const sourceContentType = "application/gzip"
 
 var (
 	errUploadRejected = errors.New(
@@ -30,7 +27,6 @@ var (
 			"or the archive no longer matches the size it was signed for. Run the deploy again",
 	)
 	errBuildsUnavailable = errors.New("this Loco install cannot build from source")
-	s3ErrorCode          = regexp.MustCompile(`<Code>([^<]+)</Code>`)
 )
 
 // Builder uploads source and starts builds.
@@ -178,30 +174,18 @@ func (b *Builder) upload(ctx context.Context, url string, archive *sourcepack.Ar
 	req.ContentLength = archive.Size
 	req.Header.Set("Content-Type", sourceContentType)
 
-	resp, err := b.storage.Do(req)
-	if err != nil {
-		if connectionDropped(err) {
-			return fmt.Errorf("%w (%w)", errUploadRejected, err)
-		}
-		return fmt.Errorf("upload the source: %w", err)
+	resp, err := signedurl.Do(b.storage, req)
+	if err == nil {
+		return resp.Body.Close()
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-		return nil
+	statusErr, refused := errors.AsType[*signedurl.StatusError](err)
+	if refused && statusErr.StatusCode == http.StatusForbidden {
+		return fmt.Errorf("%w (%s)", errUploadRejected, statusErr.Detail)
 	}
-	limited := io.LimitReader(resp.Body, uploadErrorBodyMaxBytes)
-	body, readErr := io.ReadAll(limited)
-	if readErr != nil {
-		body = nil
+	if connectionDropped(err) {
+		return fmt.Errorf("%w (%w)", errUploadRejected, err)
 	}
-	detail := resp.Status
-	if match := s3ErrorCode.FindSubmatch(body); match != nil {
-		detail += ", " + string(match[1])
-	}
-	if resp.StatusCode == http.StatusForbidden {
-		return fmt.Errorf("%w (%s)", errUploadRejected, detail)
-	}
-	return fmt.Errorf("upload the source: the storage service answered %s", detail)
+	return fmt.Errorf("upload the source: %w", err)
 }
 
 func connectionDropped(err error) bool {

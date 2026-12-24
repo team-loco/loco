@@ -34,7 +34,7 @@ func newStatusCmd() *cobra.Command {
 		Long: `Display the current status of a service, job or bucket. For a job it shows the schedule,
 the next scheduled time, the last and active run in each region, recent runs and scheduled
 times that started no run. For a bucket it shows, per environment, its state, region,
-address, size limit and expiry rules.
+address and expiry rules.
 
 Examples:
   loco resource status myapp

@@ -208,6 +208,7 @@ func (f *fakeAPI) registerPlatform(mux *http.ServeMux) {
 	connecthttp.Mount(mux, server)
 
 	mux.HandleFunc(uploadPathPrefix, f.handleUpload)
+	mux.HandleFunc(fakeStorePath, f.handleStore)
 	f.registerPlan(mux)
 }
 

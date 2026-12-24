@@ -26,6 +26,10 @@ var fakePreviousKeysExpiry = time.Date(2099, 1, 2, 3, 4, 5, 0, time.UTC)
 type fakeBucket struct {
 	rotated  []*resourcev1.RotateBucketKeysRequest
 	revealed []*resourcev1.RevealBucketKeysRequest
+	// objects are the contents of the bucket by key.
+	objects map[string][]byte
+	// storeMode is how the store answers a download; empty is storeModeOK.
+	storeMode string
 }
 
 // inGrace reports whether the pair the last rotation replaced still works: it was kept for the
