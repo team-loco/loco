@@ -242,6 +242,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 	const redeploySources = currentSources(regions);
 	const currents = redeploySources.map((s) => s.deployment);
 	const events = newestFirst((eventsQuery.data?.events ?? []).map(runtimeEvent));
+	const storedService = configuration?.spec?.spec.case === "service" ? configuration.spec.spec.value : undefined;
 	const base = baseline(
 		resource.slug,
 		resource.name,
@@ -251,8 +252,9 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 		domains.length > 0,
 		defaults,
 		configuration?.failurePolicy,
-		configuration?.spec?.spec.case === "service" ? configuration.spec.spec.value.healthCheck : undefined,
+		storedService?.healthCheck,
 		configuration?.run,
+		storedService?.routing?.port,
 	);
 	const canWrite = hasWs && holds(activeOrgId, activeWorkspaceId, Scope.WRITE, resourceId);
 	const canDelete = hasWs && holds(activeOrgId, activeWorkspaceId, Scope.ADMIN, resourceId);

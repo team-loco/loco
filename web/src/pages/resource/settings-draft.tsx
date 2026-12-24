@@ -41,6 +41,8 @@ import { currentSources } from "./redeploy";
 // The other spec fields redeploy its regions.
 export const REGION_MAP_KEYS = ["regions", "scaling", "cpu", "memory"] as const;
 
+export const PORT_NEEDS_DEPLOY = "The port can be changed once the service is deployed.";
+export const OBSERVABILITY_NEEDS_DEPLOY = "The observability settings can be changed once the service is deployed.";
 const IMAGE_BUILD = "image";
 const WHOLE = /^\d+$/;
 // The bounds the API enforces on a health check.
@@ -187,6 +189,7 @@ export function baseline(
 	failurePolicy: FailurePolicy | undefined,
 	storedHealth?: HealthCheckConfig,
 	storedRun?: RunSettings,
+	storedPort?: number,
 ): Baseline {
 	const templateView = templateRegion(regions);
 	const template = templateView?.current;
@@ -203,13 +206,13 @@ export function baseline(
 		slug,
 		name,
 		description,
-		image: svc?.build?.image ?? "",
+		image: run?.build?.image ?? "",
 		build: run?.build,
 		...failurePolicySettings(failurePolicy, defaults),
 		observability: observabilitySettings(svc === undefined ? defaults.observability : svc.observability),
 		cpu: size?.cpu ?? "",
 		memory: size?.memory ?? "",
-		port: svc?.port?.toString() ?? "",
+		port: (svc === undefined ? storedPort : svc.port)?.toString() ?? "",
 		health: {
 			enabled: check !== undefined,
 			path: health?.path ?? "",
@@ -401,6 +404,7 @@ export function validateDraft(
 	if (draft.port !== undefined) {
 		const portInvalid = next.port.trim() === "" ? "Enter a port number" : portRangeError(next.port);
 		if (portInvalid !== null) errors.port = portInvalid;
+		if (!regions.some(isDeployed)) errors.port = PORT_NEEDS_DEPLOY;
 	}
 	if (draft.health?.form.enabled === true) Object.assign(errors, healthErrors(draft.health.form));
 	if (draft.health !== undefined && !servesPort(regions))
@@ -414,6 +418,7 @@ export function validateDraft(
 		errors.deployTimeout = "Whole seconds, at least 1";
 	if (draft.observability !== undefined && !percent(next.observability.traceSampling))
 		errors.traceSampling = "A whole number from 0 to 100";
+	if (draft.observability !== undefined && !regions.some(isDeployed)) errors.traceSampling = OBSERVABILITY_NEEDS_DEPLOY;
 	if (!Object.values(next.regions).some(Boolean)) errors.regions = "Keep at least one region";
 	else if (regionMapChanged(draft, base) && hasDeployments)
 		errors.regions =
@@ -483,6 +488,11 @@ function servesPort(regions: RegionView[]): boolean {
 	return currentSources(regions).some(({ deployment }) => getServiceSpec(deployment)?.port !== undefined);
 }
 
+/** The build that runs a public image. */
+export function imageBuild(image: string): BuildSource {
+	return create(BuildSourceSchema, { type: IMAGE_BUILD, image: image.trim() });
+}
+
 function applyDraft(
 	spec: DeploymentSpec,
 	draft: SettingsDraft,
@@ -493,9 +503,7 @@ function applyDraft(
 	if (next.spec.case !== "service") return next;
 	const svc = next.spec.value;
 	const want = resolved(draft, base);
-	if (draft.image !== undefined && want.image.trim() !== (svc.build?.image ?? "")) {
-		svc.build = create(BuildSourceSchema, { type: IMAGE_BUILD, image: want.image.trim() });
-	}
+	if (draft.image !== undefined && want.image.trim() !== (svc.build?.image ?? "")) svc.build = imageBuild(draft.image);
 	if (draft.port !== undefined) svc.port = Number(want.port.trim());
 	if (draft.observability !== undefined)
 		svc.observability = create(ObservabilityConfigSchema, {

@@ -385,6 +385,15 @@ describe("regionTargets", () => {
 	});
 });
 
+test("port and observability edits need a deployment to carry them", () => {
+	const idle = [region(EAST, undefined)];
+	const idleBase = baseline("shop", "shop", "", idle, [EAST], true, defaults, POLICY);
+	const edits = { port: "9090", observability: { injectOtel: true, traceSampling: "10" } };
+	const refused = validateDraft(edits, idleBase, idle, SERVED, 10, ENV, false);
+	expect(Object.keys(refused).toSorted()).toEqual(["port", "traceSampling"]);
+	expect(validateDraft(edits, base, regions, SERVED, 10, ENV, true)).toEqual({});
+});
+
 test("regionChanges names the regions a region map save rolls out and stops", () => {
 	expect(regionChanges({ regions: { [WEST]: false, [SPARE]: true } }, base)).toEqual({
 		rolling: [SPARE],

@@ -27,6 +27,7 @@ import { domainCoverage } from "@/lib/app-domain";
 
 import { MANAGED_NOTICE_ID } from "./ManagedNotice";
 import { SectionBody, type SectionProps } from "./SettingsSections";
+import { PORT_NEEDS_DEPLOY } from "./settings-draft";
 import { InlineCode, withCode } from "@/components/design/InlineCode";
 
 const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
@@ -192,9 +193,11 @@ export function NetworkingSection({
 	regions,
 	served,
 	worker,
+	deployed,
 	onDomainsChanged,
 }: SectionProps & {
 	worker: boolean;
+	deployed: boolean;
 	domains: ResourceDomain[];
 	appDomains: AppDomain[];
 	regions: readonly RegionInfo[];
@@ -241,12 +244,16 @@ export function NetworkingSection({
 					}}
 				/>
 			</div>
-			<Field label="Port" error={errors.port} hint="The port the container listens on.">
+			<Field
+				label="Port"
+				error={errors.port}
+				hint={deployed ? "The port the container listens on." : PORT_NEEDS_DEPLOY}
+			>
 				<Input
 					className="max-w-[200px] font-mono"
 					inputMode="numeric"
 					value={draft.port ?? base.port}
-					disabled={locked}
+					disabled={locked || !deployed}
 					aria-describedby={describedBy}
 					aria-invalid={errors.port !== undefined}
 					onChange={(e) => {

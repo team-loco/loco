@@ -29,6 +29,7 @@ import {
 	effectiveDraft,
 	failurePolicyChanged,
 	failurePolicyFrom,
+	imageBuild,
 	plainEnv,
 	planSave,
 	regionChanges,
@@ -46,14 +47,14 @@ const SECTION_IDS = Object.fromEntries([
 	...Object.keys(GROUPS.general.plain ?? {}).map((field) => [field, sectionId("general")]),
 ]) as Partial<Record<keyof SettingsDraft, string>>;
 
-const SPEC_KEYS = ["image", "port", "health", "observability"] as const;
+const SPEC_KEYS = ["port", "health", "observability"] as const;
 
 const DOMAIN_KEYS = ["isPublic", "subdomain", "appDomain"] as const;
 
-const COMMAND_KEYS = ["command", "args"] as const;
+const CONTAINER_KEYS = ["image", "command", "args"] as const;
 
 /** The draft fields the stored run settings carry. */
-const RUN_KEYS = ["added", "env", "removedEnv", ...COMMAND_KEYS] as const;
+const RUN_KEYS = ["added", "env", "removedEnv", ...CONTAINER_KEYS] as const;
 
 function omit(draft: SettingsDraft, keys: readonly (keyof SettingsDraft)[]): SettingsDraft {
 	return Object.fromEntries(Object.entries(draft).filter(([k]) => !keys.some((key) => key === k)));
@@ -148,10 +149,10 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 			}
 		};
 
-		// Where nothing runs, a changed command saves with the stored settings, which hold the variables too.
-		const commandStored = !regions.some(isDeployed) && COMMAND_KEYS.some((key) => draft[key] !== undefined);
+		// Where nothing runs, a changed image or command saves with the stored settings, which hold the variables too.
+		const containerStored = !regions.some(isDeployed) && CONTAINER_KEYS.some((key) => draft[key] !== undefined);
 		let current: GetResourceEnvResponse | undefined;
-		if (variablesChanged(draft) || commandStored) {
+		if (variablesChanged(draft) || containerStored) {
 			try {
 				current = await callUnaryMethod(transport, getResourceEnv, { resourceId, environmentId });
 			} catch (err) {
@@ -265,8 +266,8 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 				failed(planned.regions.join(", "), [...SPEC_KEYS, ...DOMAIN_KEYS, ...RUN_KEYS], err);
 			}
 		}
-		// Variables and commands no deployment carries save as the stored settings, which the API rolls out where something runs.
-		const storesRun = sent.length === 0 && (variablesChanged(draft) || commandStored);
+		// Variables, images and commands no deployment carries save as the stored settings, which the API rolls out where something runs.
+		const storesRun = sent.length === 0 && (variablesChanged(draft) || containerStored);
 		if (storesRun) {
 			try {
 				if (configuration === undefined)
@@ -276,6 +277,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 					environmentId,
 					runRevision: configuration.runRevision,
 					run: {
+						...(draft.image === undefined ? {} : { build: imageBuild(draft.image) }),
 						env: plainEnv(current?.env ?? {}, draft),
 						command: draft.command ?? configuration.run?.command ?? [],
 						args: draft.args ?? configuration.run?.args ?? [],
@@ -291,7 +293,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 					});
 					return {};
 				}
-				failed(commandStored ? "Start command and variables" : "Variables", RUN_KEYS, err);
+				failed(containerStored ? "Image, start command and variables" : "Variables", RUN_KEYS, err);
 			}
 		}
 		// Deployment settings clear once any deployment saved; what the stored settings carry clears once they saved.
