@@ -127,13 +127,13 @@ loco resource outputs uploads --env staging --reveal > .env
 
 Open an object in the console, pick how long the link works, such as 1 hour, 1 day or 7 days, and choose **Copy link**. Anyone with the link can read that object without keys or a Loco account until the link expires. Read access to the bucket is enough to make one.
 
-With the CLI, `loco bucket link` prints the link and the time it expires. `--lifetime` takes a duration in hours, minutes or seconds; 7 days is `168h`:
+With the CLI, `loco bucket link` prints the link and the time it expires. `--lifetime` takes a duration in hours, minutes or seconds, from 1 minute to 7 days (`168h`):
 
 ```sh
 loco bucket link uploads photos/2026/cat.png --lifetime 24h
 ```
 
-Through the API, `GetBucketObjectURL` takes a `lifetime` from 1 minute to 7 days, the longest a signed S3 URL can last, and returns the link with its `expires_at`. The limits and the default are the same for the CLI. Without a `lifetime` the link works for 1 hour, unless the operator sets [`LOCO_BUCKET_LINK_TTL`](../reference/api-environment.md#buckets).
+Through the API, `GetBucketObjectURL` takes a `lifetime` from 1 minute to 7 days, the longest a signed S3 URL can last, and returns the link with its `expires_at`. Without a `lifetime` the link works for 1 hour, unless the operator sets [`LOCO_BUCKET_LINK_TTL`](../reference/api-environment.md#buckets).
 
 The bucket's current keys sign the link, and Loco keeps no list of links. A link stops before its expiry when:
 

@@ -49,8 +49,8 @@ object without keys or a Loco account. --lifetime sets how long the link works.
 	}
 	addTargetFlags(cmd)
 	cmd.Flags().DurationVar(&lifetime, "lifetime", 0,
-		"How long the link works, such as 30m or 24h; omission uses the API default")
-	// The help shows no default: the API holds it.
+		"How long the link works, from 1m to 168h; omission uses the API default")
+	// Without this the help shows a default of 0s.
 	cmd.Flags().Lookup("lifetime").DefValue = ""
 	cmdutil.AddOutputFlag(cmd)
 	return cmd
