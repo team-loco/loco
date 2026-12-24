@@ -96,7 +96,7 @@ import {
 } from "@/lib/new-resource";
 import { sizeOptions, type SizeOptions } from "@/lib/sizing";
 import { derivedSlugError, nameError, slug as slugOf } from "@/lib/slug";
-import { isStartLine, startSummary, type CommandValue } from "@/lib/start-command";
+import { startSummary, type CommandValue, type RailpackStart } from "@/lib/start-command";
 import { useServiceDeploy, type DeployError } from "@/hooks/useServiceDeploy";
 import { SourceFields } from "@/pages/resource/SourceFields";
 import { BucketForm } from "./NewBucket";
@@ -1372,7 +1372,7 @@ function CommandSection({
 	onOpenChange: (open: boolean) => void;
 	onChange: (patch: Partial<CommandValue>) => void;
 }) {
-	const start = railpack ? { detected: undefined } : undefined;
+	const start: RailpackStart | undefined = railpack ? { state: "undecided" } : undefined;
 	return (
 		<CollapsibleRow
 			title="Start command"
@@ -1386,12 +1386,6 @@ function CommandSection({
 				errors={{ command: formError ?? apiError("command"), args: apiError("args") }}
 				onChange={onChange}
 			/>
-			{railpack && isStartLine(value) && (
-				<p className="m-0 text-[12.5px] text-fg3">
-					If the folder has a <InlineCode>Dockerfile</InlineCode>, Loco builds with it and passes this line as one
-					argument. Set the Dockerfile path under Repository to edit its command and arguments.
-				</p>
-			)}
 		</CollapsibleRow>
 	);
 }

@@ -1,15 +1,35 @@
+import { create, type MessageInitShape } from "@bufbuild/protobuf";
+import { BuildSchema, BuildStatus } from "@gen/loco/build/v1/build_pb";
 import { expect, test } from "bun:test";
 
-import { isStartLine, startLineOverride, startSummary } from "./start-command";
+import { isStartLine, railpackStart, startLineOverride, startSummary, type RailpackStart } from "./start-command";
 
 const NONE = { command: [], args: [] };
+const DETECTED: RailpackStart = { state: "detected", line: "npm start" };
+
+test("a build tells how its image starts once its builder is known", () => {
+	const state = (build: MessageInitShape<typeof BuildSchema>) => railpackStart(create(BuildSchema, build))?.state;
+	const { AWAITING_UPLOAD, RUNNING, SUCCEEDED, FAILED, CANCELED } = BuildStatus;
+	const gitRepository = "acme/web";
+	expect(state({ status: SUCCEEDED, dockerfilePath: "Dockerfile" })).toBeUndefined();
+	expect(state({ status: SUCCEEDED, startCommand: "npm start" })).toBe("detected");
+	expect(state({ status: SUCCEEDED, startCommand: "" })).toBe("none");
+	expect(state({ status: AWAITING_UPLOAD, sourceSize: 10n })).toBe("building");
+	expect(state({ status: AWAITING_UPLOAD, gitRepository })).toBe("undecided");
+	expect(state({ status: FAILED, gitRepository })).toBe("undecided");
+	expect(state({ status: RUNNING, gitRepository, sourceSize: 10n })).toBe("building");
+	for (const status of [SUCCEEDED, FAILED, CANCELED]) {
+		expect(state({ status, gitRepository, sourceSize: 10n })).toBe("unrecorded");
+	}
+});
 
 test("an empty line and the detected line override nothing", () => {
-	expect(startLineOverride("", "npm start")).toEqual(NONE);
-	expect(startLineOverride("  ", undefined)).toEqual(NONE);
-	expect(startLineOverride(" npm start ", "npm start")).toEqual(NONE);
-	expect(startLineOverride("npm run worker", "npm start")).toEqual({ command: [], args: ["npm run worker"] });
-	expect(startLineOverride("npm start", undefined)).toEqual({ command: [], args: ["npm start"] });
+	expect(startLineOverride("", DETECTED)).toEqual(NONE);
+	expect(startLineOverride("  ", { state: "building" })).toEqual(NONE);
+	expect(startLineOverride(" npm start ", DETECTED)).toEqual(NONE);
+	expect(startLineOverride("npm start", { state: "detected", line: "npm start " })).toEqual(NONE);
+	expect(startLineOverride("npm run worker", DETECTED)).toEqual({ command: [], args: ["npm run worker"] });
+	expect(startLineOverride("npm start", { state: "building" })).toEqual({ command: [], args: ["npm start"] });
 });
 
 test("only a command or several arguments need more than one line", () => {
@@ -21,11 +41,11 @@ test("only a command or several arguments need more than one line", () => {
 });
 
 test("the summary joins the entries, else names what runs", () => {
-	expect(startSummary({ command: ["/http-echo"], args: ["-text=hi"] }, undefined, "Image default")).toBe(
-		"/http-echo -text=hi",
-	);
-	expect(startSummary(NONE, undefined, "Image default")).toBe("Image default");
-	expect(startSummary(NONE, { detected: undefined }, "Image default")).toBe("Detected during the build");
-	expect(startSummary(NONE, { detected: "npm start" }, "Image default")).toBe("npm start");
-	expect(startSummary(NONE, { detected: "" }, "Image default")).toBe("None detected");
+	const image = "Image default";
+	expect(startSummary({ command: ["/http-echo"], args: ["-text=hi"] }, undefined, image)).toBe("/http-echo -text=hi");
+	expect(startSummary(NONE, undefined, image)).toBe(image);
+	expect(startSummary(NONE, { state: "undecided" }, image)).toBe("Detected during the build");
+	expect(startSummary(NONE, { state: "unrecorded" }, image)).toBe("Shown after the next build");
+	expect(startSummary(NONE, DETECTED, image)).toBe("npm start");
+	expect(startSummary(NONE, { state: "none" }, image)).toBe("None detected");
 });

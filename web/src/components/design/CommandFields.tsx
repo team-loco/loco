@@ -6,15 +6,24 @@ import { Button } from "./Button";
 import { Field } from "./Field";
 import { withCode } from "./InlineCode";
 import { Textarea } from "./Textarea";
-import { isStartLine, startLineOverride, type CommandValue, type RailpackStart } from "@/lib/start-command";
+import {
+	isStartLine,
+	pendingText,
+	startLineOverride,
+	type CommandValue,
+	type RailpackStart,
+} from "@/lib/start-command";
 
 type CommandDefaults = Pick<BuildSource, "entrypoint" | "cmd">;
+
+const REPLACES_DETECTED = "Runs instead of the command the build detects. Clear the box to use the detected one.";
 
 /** How a container starts: one line for a Railpack image, and the command and arguments of any other. */
 export function CommandFields({
 	value,
 	defaults,
 	railpack,
+	job = false,
 	errors,
 	disabled = false,
 	describedBy,
@@ -24,6 +33,8 @@ export function CommandFields({
 	defaults?: CommandDefaults | undefined;
 	/** Set when Railpack builds the image. */
 	railpack?: RailpackStart | undefined;
+	/** Set for a job, whose container is meant to exit. */
+	job?: boolean;
 	errors?: Partial<Record<keyof CommandValue, ReactNode>>;
 	disabled?: boolean;
 	describedBy?: string | undefined;
@@ -33,7 +44,8 @@ export function CommandFields({
 		return (
 			<StartLine
 				override={value.args[0]}
-				detected={railpack.detected}
+				start={railpack}
+				job={job}
 				error={errors?.args ?? errors?.command}
 				disabled={disabled}
 				describedBy={describedBy}
@@ -88,14 +100,16 @@ export function CommandFields({
 /** The one line a Railpack image runs, filled with the detected one until it is replaced. */
 function StartLine({
 	override,
-	detected,
+	start,
+	job,
 	error,
 	disabled,
 	describedBy,
 	onChange,
 }: {
 	override: string | undefined;
-	detected: string | undefined;
+	start: RailpackStart;
+	job: boolean;
 	error: ReactNode;
 	disabled: boolean;
 	describedBy: string | undefined;
@@ -103,23 +117,18 @@ function StartLine({
 }) {
 	// The text while the box has focus, so clearing it does not refill it under the cursor.
 	const [typing, setTyping] = useState<string | null>(null);
-	const text = typing ?? override ?? detected ?? "";
-	const missing = detected === "" && override === undefined;
+	const text = typing ?? override ?? (start.state === "detected" ? start.line : "");
+	const missing = start.state === "none" && override === undefined;
 	return (
 		<Field
 			label="Start command"
-			hint={startHint(override, detected)}
-			error={
-				error ??
-				(missing
-					? "The build detected no start command, so the container exits at once. Enter the command that starts your app."
-					: undefined)
-			}
+			hint={startHint(override, start)}
+			error={error ?? (missing ? missingText(job) : undefined)}
 		>
 			<Textarea
 				rows={Math.min(text.split("\n").length, 8)}
 				value={text}
-				placeholder={detected === undefined ? "Detected during the build" : undefined}
+				placeholder={start.state === "none" ? undefined : pendingText(start)}
 				className="min-h-0 font-mono"
 				spellCheck={false}
 				autoComplete="off"
@@ -127,7 +136,7 @@ function StartLine({
 				{...(describedBy === undefined ? {} : { "aria-describedby": describedBy })}
 				onChange={(e) => {
 					setTyping(e.target.value);
-					onChange(startLineOverride(e.target.value, detected));
+					onChange(startLineOverride(e.target.value, start));
 				}}
 				onBlur={() => {
 					setTyping(null);
@@ -137,15 +146,34 @@ function StartLine({
 	);
 }
 
-function startHint(override: string | undefined, detected: string | undefined): ReactNode {
-	if (detected === undefined) {
-		return override === undefined
-			? "Loco detects it during the build. Enter a command to run that instead."
-			: "Runs instead of the command the build detects. Clear the box to use the detected one.";
+function missingText(job: boolean): string {
+	return job
+		? "The build detected no start command, so each run does nothing and still counts as succeeded. Enter the command to run."
+		: "The build detected no start command, so the container exits at once. Enter the command that starts your app.";
+}
+
+function startHint(override: string | undefined, start: RailpackStart): ReactNode {
+	const set = override !== undefined;
+	switch (start.state) {
+		case "detected":
+			if (!set) return "Detected by the build. Edit it to run something else.";
+			if (override.trim() === start.line.trim())
+				return "Set here, so later builds do not change it. Clear the box to use the command each build detects.";
+			return withCode`Runs instead of the detected ${start.line}. Clear the box to use the detected one.`;
+		case "none":
+			return "The build detected no start command, so the app needs this one.";
+		case "building":
+			return set ? REPLACES_DETECTED : "Loco detects it during the build. Enter a command to run that instead.";
+		case "unrecorded":
+			return set ? REPLACES_DETECTED : "The next build shows the command here. Enter a command to run that instead.";
+		case "undecided":
+			return (
+				<>
+					{set ? REPLACES_DETECTED : "Detected during the build. Enter a command to run that instead."}{" "}
+					{withCode`If the folder has a ${"Dockerfile"}, Loco builds with it and passes this line as one argument, without a shell. Set the Dockerfile path of the repository to edit its command and arguments.`}
+				</>
+			);
 	}
-	if (detected === "") return "The build detected no start command, so the app needs this one.";
-	if (override === undefined || override === detected) return "Detected by the build. Edit it to run something else.";
-	return withCode`Runs instead of the detected ${detected}. Clear the box to use the detected one.`;
 }
 
 /** One box per entry, so an entry keeps its newlines and an empty entry keeps its place. */

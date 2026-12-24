@@ -477,8 +477,7 @@ func parsePushResult(message string) (buildResult, error) {
 // railpackNoStartCommand is the CMD Railpack gives an image whose start command it did not detect.
 const railpackNoStartCommand = "/bin/bash"
 
-// railpackStartCommand is the shell line a Railpack image passes to its entrypoint, /bin/bash -c.
-// A line with a NUL byte cannot run, and Postgres cannot store it.
+// railpackStartCommand is the line a Railpack image gives /bin/bash -c; Postgres cannot store one with a NUL byte.
 func railpackStartCommand(cmd []string) *string {
 	if len(cmd) != 1 || strings.ContainsRune(cmd[0], 0) {
 		return nil

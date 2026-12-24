@@ -14,7 +14,6 @@ import type { JobSpec, Resource } from "@gen/loco/resource/v1/resource_pb";
 
 import { DangerZone } from "@/components/design/DangerZone";
 import { EmptyState } from "@/components/design/EmptyState";
-import { CommandFields } from "@/components/design/CommandFields";
 import { Field } from "@/components/design/Field";
 import { PartialError } from "@/components/design/ErrorState";
 import { InlineCode } from "@/components/design/InlineCode";
@@ -22,6 +21,7 @@ import { Input } from "@/components/design/Input";
 import { Notice } from "@/components/design/Notice";
 import { SaveBar } from "@/components/design/SaveBar";
 import { Skeleton } from "@/components/design/Skeleton";
+import { StartCommandFields } from "@/components/design/StartCommandFields";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { resolveDraftImage, useImageCheck } from "@/hooks/useImageCheck";
 import { NEEDS_ADMIN, NEEDS_WRITE } from "@/hooks/useMyScopes";
@@ -354,25 +354,15 @@ export function JobSettingsView({
 						title="Start command"
 						hint="What each run executes. The run succeeds when it exits with code 0."
 					>
-						{railpack.loading ? (
-							<Skeleton className="h-16 w-full" />
-						) : railpack.error === null ? (
-							<CommandFields
-								defaults={imageEdited ? imageCheck.defaults : build}
-								railpack={railpack.start}
-								value={form}
-								errors={errors}
-								disabled={disabled}
-								onChange={patch}
-							/>
-						) : (
-							<PartialError
-								title="Couldn’t load the start command"
-								detail="The build of this image is unavailable."
-								error={railpack.error}
-								onRetry={railpack.refetch}
-							/>
-						)}
+						<StartCommandFields
+							job
+							defaults={imageEdited ? imageCheck.defaults : build}
+							railpack={railpack}
+							value={form}
+							errors={errors}
+							disabled={disabled}
+							onChange={patch}
+						/>
 					</SettingsBlock>
 					<SettingsBlock id="set-env" title="Variables" hint="Available to every run.">
 						<fieldset disabled={disabled} className="m-0 min-w-0 border-0 p-0">

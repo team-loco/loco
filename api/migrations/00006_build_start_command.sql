@@ -1,6 +1,5 @@
 -- +goose Up
--- The shell line a Railpack image runs by default: empty when Railpack detected none, NULL for a
--- Dockerfile build and for a build that has not recorded one.
+-- The line a Railpack image runs by default: empty when none was detected, NULL when none is recorded.
 ALTER TABLE builds ADD COLUMN start_command TEXT;
 
 -- +goose Down

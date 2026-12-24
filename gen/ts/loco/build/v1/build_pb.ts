@@ -176,9 +176,7 @@ export type Build = Message<"loco.build.v1.Build"> & {
   gitRepository?: string | undefined;
 
   /**
-   * The shell line a Railpack image runs when a deployment sets no args; empty when Railpack
-   * detected none, and the container then exits at once. Unset for a Dockerfile build, and until a
-   * build that records it succeeds.
+   * The line a Railpack image runs by default: empty when none was detected, unset when none is recorded.
    *
    * @generated from field: optional string start_command = 31;
    */
@@ -344,9 +342,7 @@ export type BuildJson = {
   gitRepository?: string;
 
   /**
-   * The shell line a Railpack image runs when a deployment sets no args; empty when Railpack
-   * detected none, and the container then exits at once. Unset for a Dockerfile build, and until a
-   * build that records it succeeds.
+   * The line a Railpack image runs by default: empty when none was detected, unset when none is recorded.
    *
    * @generated from field: optional string start_command = 31;
    */

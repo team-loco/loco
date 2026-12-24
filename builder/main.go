@@ -21,8 +21,8 @@ import (
 const (
 	terminationLogPerm = 0o600
 	isolationTimeout   = 30 * time.Second
-	// The kubelet keeps this many bytes of a container's termination message.
-	maxTerminationMessage = 4096
+	// Kubernetes divides 12 KiB among all containers of a pod; this leaves room for six.
+	maxTerminationMessage = 2048
 )
 
 // result is the termination message the controller parses; keep it in sync with

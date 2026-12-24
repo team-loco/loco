@@ -1,13 +1,39 @@
+import type { Build } from "@gen/loco/build/v1/build_pb";
+import type { Source } from "@gen/loco/github/v1/github_pb";
+
+import { isBuildFinished } from "@/pages/resource/builds";
+
 /** What a service or job sets over its image: `command` replaces the ENTRYPOINT and `args` the CMD. */
 export interface CommandValue {
 	command: string[];
 	args: string[];
 }
 
-/** The start of a Railpack image: its entrypoint is `/bin/bash -c` and its CMD the one line that runs. */
-export interface RailpackStart {
-	/** The line the build detected; empty when it found none, undefined until a build records it. */
-	detected: string | undefined;
+/** What is known of the one line a Railpack image runs. */
+export type RailpackStart =
+	| { state: "detected"; line: string }
+	/** Railpack found no start command. */
+	| { state: "none" }
+	/** The build has yet to finish. */
+	| { state: "building" }
+	/** The build finished without recording a line. */
+	| { state: "unrecorded" }
+	/** Railpack builds the source unless its folder has a Dockerfile, which only the download shows. */
+	| { state: "undecided" };
+
+/** The start of the image a build makes; undefined when it uses a Dockerfile. */
+export function railpackStart(build: Build): RailpackStart | undefined {
+	if (build.dockerfilePath !== undefined) return undefined;
+	if (build.startCommand === "") return { state: "none" };
+	if (build.startCommand !== undefined) return { state: "detected", line: build.startCommand };
+	const awaitsDownload = build.gitRepository !== undefined && build.sourceSize === 0n;
+	if (awaitsDownload) return { state: "undecided" };
+	return { state: isBuildFinished(build.status) ? "unrecorded" : "building" };
+}
+
+/** The start of the image a saved source would build; undefined when it names a Dockerfile. */
+export function sourceStart(source: Pick<Source, "dockerfilePath">): RailpackStart | undefined {
+	return source.dockerfilePath === undefined ? { state: "undecided" } : undefined;
 }
 
 /** Whether the overrides are a start command line or nothing, so one box can show them. */
@@ -16,20 +42,22 @@ export function isStartLine({ command, args }: CommandValue): boolean {
 }
 
 /** The overrides an edited line saves: none when it is empty or the detected one, which a later build may change. */
-export function startLineOverride(line: string, detected: string | undefined): CommandValue {
+export function startLineOverride(line: string, start: RailpackStart): CommandValue {
 	const text = line.trim();
-	return { command: [], args: text === "" || text === detected ? [] : [text] };
+	const isDetected = start.state === "detected" && text === start.line.trim();
+	return { command: [], args: text === "" || isDetected ? [] : [text] };
 }
 
 /** The start command in one line, naming where it comes from when nothing overrides it. */
-export function startSummary(
-	{ command, args }: CommandValue,
-	railpack: RailpackStart | undefined,
-	imageDefault: string,
-): string {
+export function startSummary({ command, args }: CommandValue, start: RailpackStart | undefined, image: string): string {
 	const words = [...command, ...args];
 	if (words.length > 0) return words.join(" ");
-	if (railpack === undefined) return imageDefault;
-	if (railpack.detected === "") return "None detected";
-	return railpack.detected ?? "Detected during the build";
+	if (start === undefined) return image;
+	if (start.state === "detected") return start.line;
+	return start.state === "none" ? "None detected" : pendingText(start);
+}
+
+/** What stands in for a line that no build has recorded. */
+export function pendingText(start: RailpackStart): string {
+	return start.state === "unrecorded" ? "Shown after the next build" : "Detected during the build";
 }

@@ -220,8 +220,8 @@ export function SettingsView({
 	else if (namesUnavailable) disabledReason = "Resource names must load before saving";
 	else if (tried && errorCount > 0)
 		disabledReason = `Fix ${errorCount.toString()} ${errorCount === 1 ? "field" : "fields"} first`;
-	const railpack = useRailpackStart(base.build, savedSource);
-	const railpackStart = effective.image === undefined ? railpack.start : undefined;
+	const imageEdited = effective.image !== undefined;
+	const railpack = useRailpackStart(imageEdited ? undefined : base.build, imageEdited ? undefined : savedSource);
 	const changed = changedFields(draft, base);
 	const changes = changeSummary(changed);
 	const groupChange = Object.fromEntries(GROUP_IDS.map((id) => [id, groupChanges(id, changed)])) as Record<
@@ -242,7 +242,7 @@ export function SettingsView({
 				want,
 				sizes,
 				source: savedSource === undefined ? undefined : `${savedSource.repository} on ${savedSource.branch}`,
-				railpack: railpackStart,
+				railpack: railpack.start,
 				hostnames: domains.map((d) => d.domain),
 				worker,
 				variables: Object.keys(plainEnv(env, effective)).toSorted(),
@@ -323,16 +323,7 @@ export function SettingsView({
 				<ImageSection {...props} />
 			</>
 		),
-		command: (
-			<CommandSection
-				{...props}
-				workspaceId={resource.workspaceId}
-				railpack={railpackStart}
-				loading={railpack.loading}
-				loadError={railpack.error}
-				onRetry={railpack.refetch}
-			/>
-		),
+		command: <CommandSection {...props} workspaceId={resource.workspaceId} railpack={railpack} />,
 		regions: <RegionsSection {...props} errors={errors} available={regionsQuery.data?.regions ?? []} />,
 		scaling: <ScalingSection {...props} sizes={sizes} />,
 		size: <SizeSection {...props} sizes={sizes} />,

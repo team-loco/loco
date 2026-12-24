@@ -16154,7 +16154,7 @@
               "null"
             ],
             "title": "start_command",
-            "description": "The shell line a Railpack image runs when a deployment sets no args; empty when Railpack\n detected none, and the container then exits at once. Unset for a Dockerfile build, and until a\n build that records it succeeds."
+            "description": "The line a Railpack image runs by default: empty when none was detected, unset when none is recorded."
           }
         },
         "title": "Build",

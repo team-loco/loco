@@ -1,8 +1,10 @@
 import { create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { BuildService, BuildStatus } from "@gen/loco/build/v1/build_pb";
 import { DeploymentService, JobDeploymentSpecSchema } from "@gen/loco/deployment/v1/deployment_pb";
+import { GitHubService } from "@gen/loco/github/v1/github_pb";
 import { ResourceType, ResourceSpecSchema } from "@gen/loco/resource/v1/resource_pb";
 import {
 	DIGEST,
@@ -18,22 +20,29 @@ import {
 	addTo,
 } from "./settings-fixture";
 
+interface BuiltBy {
+	dockerfilePath?: string;
+	startCommand?: string;
+	status?: BuildStatus;
+	gitRepository?: string;
+	sourceSize?: bigint;
+}
+
 /** The settings fixture running a build; the overrides are the build's and the saved command's. */
-function builtFixture(
-	build: { dockerfilePath?: string; startCommand?: string; status?: BuildStatus },
-	saved: { command?: string[]; args?: string[] } = {},
-) {
+function builtFixture(build: BuiltBy, saved: { command?: string[]; args?: string[] } = {}) {
 	const fixture = settingsFixture();
 	const spec = fixture.state.deployments[0]?.spec?.spec;
 	if (spec?.case !== "service" || spec.value.build === undefined) throw new Error("Missing service fixture");
 	const { image } = spec.value.build;
 	Object.assign(spec.value.build, { type: "dockerfile", image, buildId: "build-1", entrypoint: [], cmd: [] });
 	Object.assign(spec.value, saved);
-	fixture.api.on(BuildService, {
-		getBuild: () => ({ build: { id: "build-1", status: BuildStatus.SUCCEEDED, ...build } }),
-	});
+	fixture.api.on(BuildService, { getBuild: () => ({ build: builtBy(build) }) });
 	return fixture;
 }
+
+const builtBy = (build: BuiltBy) => ({ id: "build-1", status: BuildStatus.SUCCEEDED, ...build });
+const detectedInBuild = "Detected during the build";
+const dockerfileNote = () => page.getByText(/passes this line as one argument/);
 
 const sentRun = (api: ReturnType<typeof settingsFixture>["api"], i: number) =>
 	api.requests(DeploymentService, "createDeployment")[i]?.spec?.spec.value;
@@ -68,7 +77,66 @@ test("a Railpack service without a detected start command says that it exits", a
 test("a build that has not finished says the start command is detected during the build", async () => {
 	await renderSettings(builtFixture({ status: BuildStatus.RUNNING }));
 	await expect.element(field("Start command")).toHaveValue("");
-	await expect.element(field("Start command")).toHaveAttribute("placeholder", "Detected during the build");
+	await expect.element(field("Start command")).toHaveAttribute("placeholder", detectedInBuild);
+});
+
+for (const [name, status] of [
+	["succeeded", BuildStatus.SUCCEEDED],
+	["failed", BuildStatus.FAILED],
+	["canceled", BuildStatus.CANCELED],
+] as const) {
+	test(`a ${name} build that recorded no start command says that the next build shows it`, async () => {
+		await renderSettings(builtFixture({ status }));
+		await expect.element(field("Start command")).toHaveValue("");
+		await expect.element(page.getByText(/The next build shows the command here/)).toBeVisible();
+	});
+}
+
+for (const [name, status] of [
+	["awaits its source", BuildStatus.AWAITING_UPLOAD],
+	["failed to download its source", BuildStatus.FAILED],
+] as const) {
+	test(`a GitHub build that ${name} says what a Dockerfile in the folder does with the line`, async () => {
+		await renderSettings(builtFixture({ status, gitRepository: "acme/web" }));
+		await expect.element(field("Start command")).toHaveAttribute("placeholder", detectedInBuild);
+		await expect.element(dockerfileNote()).toBeVisible();
+	});
+}
+
+test("a saved source that names no Dockerfile says what a Dockerfile in the folder does with the line", async () => {
+	const fixture = settingsFixture({ deployed: false });
+	fixture.api.on(GitHubService, {
+		getSource: () => ({ source: { repository: "acme/web", branch: "main", folder: "." } }),
+	});
+	await renderSettings(fixture);
+	await expect.element(field("Start command")).toHaveAttribute("placeholder", detectedInBuild);
+	await expect.element(dockerfileNote()).toBeVisible();
+});
+
+test("a saved line equal to the detected one says that later builds do not change it", async () => {
+	await renderSettings(builtFixture({ startCommand: "npm start" }, { args: ["npm start"] }));
+	await expect.element(field("Start command")).toHaveValue("npm start");
+	await expect.element(page.getByText(/Set here, so later builds do not change it/)).toBeVisible();
+});
+
+test("an edited line survives a build that fails to load again", async () => {
+	let fails = false;
+	const fixture = builtFixture({ startCommand: "npm start" });
+	fixture.api.on(BuildService, {
+		getBuild: () => {
+			if (fails) throw new ConnectError("builds are down", Code.Unavailable);
+			return { build: builtBy({ startCommand: "npm start" }) };
+		},
+	});
+	const { queryClient } = await renderResource(fixture);
+	await field("Start command").fill("npm run worker");
+	fails = true;
+	const before = fixture.api.requests(BuildService, "getBuild").length;
+	void queryClient.invalidateQueries();
+	await expect.poll(() => fixture.api.requests(BuildService, "getBuild").length).toBeGreaterThan(before);
+	await expect.poll(() => queryClient.isFetching()).toBe(0);
+	await expect.element(field("Start command")).toHaveValue("npm run worker");
+	await expect.element(page.getByText("Couldn’t load the start command")).not.toBeInTheDocument();
 });
 
 test("overrides of a Railpack service that are not one line stay in the two fields", async () => {
@@ -283,4 +351,9 @@ test("a job built with Railpack edits its start command as one line", async () =
 	await field("Start command").fill("node backup.js --full");
 	await expect.element(discard()).toBeVisible();
 	await expect.element(shown("Arguments")).not.toBeInTheDocument();
+});
+
+test("a job without a detected start command says that its runs do nothing", async () => {
+	await renderResource(asJob(builtFixture({ startCommand: "" })));
+	await expect.element(page.getByText(/each run does nothing and still counts as succeeded/)).toBeVisible();
 });

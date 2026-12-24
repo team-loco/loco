@@ -113,7 +113,7 @@ services:
 
 Bash runs only the first entry, so `args: [npm, run, worker]` runs `npm` alone. Without `args`, each build uses the command it detects. When Railpack detects none, the container exits at once, so set `args`. `command` replaces the shell too.
 
-The start command a build detected is `startCommand` in `loco build get <build-id> -o json`, and is empty when Railpack found none. The dashboard shows it in the service's settings under **Start command**.
+`loco build get <build-id>` prints the start command a build detected, or `None detected`. With `-o json` it is `startCommand`: an empty string when Railpack found none, and absent for a Dockerfile build and for a build that did not record one. The dashboard shows it in the settings of a service or job as one **Start command** box. With `command` or several `args` set, it shows the **Command** and **Arguments** fields.
 
 `args` stays set when a service switches between Railpack and a Dockerfile, where it replaces the Dockerfile's `CMD`. Update it with the switch.
 

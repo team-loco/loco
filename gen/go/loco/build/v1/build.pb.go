@@ -126,9 +126,7 @@ type Build struct {
 	Stage string `protobuf:"bytes,29,opt,name=stage,proto3" json:"stage,omitempty"`
 	// OWNER/REPO for a build of a saved GitHub source; its git_* fields name the commit.
 	GitRepository *string `protobuf:"bytes,30,opt,name=git_repository,json=gitRepository,proto3,oneof" json:"git_repository,omitempty"`
-	// The shell line a Railpack image runs when a deployment sets no args; empty when Railpack
-	// detected none, and the container then exits at once. Unset for a Dockerfile build, and until a
-	// build that records it succeeds.
+	// The line a Railpack image runs by default: empty when none was detected, unset when none is recorded.
 	StartCommand  *string `protobuf:"bytes,31,opt,name=start_command,json=startCommand,proto3,oneof" json:"start_command,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
