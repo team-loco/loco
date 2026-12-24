@@ -214,3 +214,39 @@ export const getBucketObjectURL = ResourceService.method.getBucketObjectURL;
  * @generated from rpc loco.resource.v1.ResourceService.DeleteBucketObject
  */
 export const deleteBucketObject = ResourceService.method.deleteBucketObject;
+
+/**
+ * CreateBucketUpload starts an upload of one object. The caller sends the object's bytes to the
+ * URLs SignBucketUploadParts returns, in parts of part_size_bytes and a last part with the rest,
+ * then calls CompleteBucketUpload. An empty object is one empty part. An upload neither completed
+ * nor aborted is deleted after a day. While the organization's bucket storage is full, every
+ * upload RPC but AbortBucketUpload fails with FailedPrecondition.
+ *
+ * @generated from rpc loco.resource.v1.ResourceService.CreateBucketUpload
+ */
+export const createBucketUpload = ResourceService.method.createBucketUpload;
+
+/**
+ * SignBucketUploadParts returns one URL for each of a run of parts. An HTTP PUT to a URL stores
+ * that part without credentials, replacing one stored before, for 15 minutes. Call it again for a
+ * URL that expired or whose key was revoked.
+ *
+ * @generated from rpc loco.resource.v1.ResourceService.SignBucketUploadParts
+ */
+export const signBucketUploadParts = ResourceService.method.signBucketUploadParts;
+
+/**
+ * CompleteBucketUpload makes the object out of the uploaded parts, replacing an object with the
+ * same key. It fails with FailedPrecondition when the parts do not add up to size_bytes.
+ *
+ * @generated from rpc loco.resource.v1.ResourceService.CompleteBucketUpload
+ */
+export const completeBucketUpload = ResourceService.method.completeBucketUpload;
+
+/**
+ * AbortBucketUpload deletes an unfinished upload and its parts. Aborting one that does not exist
+ * succeeds.
+ *
+ * @generated from rpc loco.resource.v1.ResourceService.AbortBucketUpload
+ */
+export const abortBucketUpload = ResourceService.method.abortBucketUpload;

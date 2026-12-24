@@ -88,7 +88,7 @@ Audit actions:
 | Environments | `environment.created`, `environment.updated`, `environment.deleted` |
 | Resources | `resource.created`, `resource.updated`, `resource.delete_requested`, `resource.scaled`, `resource.restarted`, `resource.transferred`, `resource.run_triggered`, `resource.paused`, `resource.resumed`, `resource.keys_rotated`, `resource.keys_revealed` |
 | Job runs | `job_run.cancel_requested` |
-| Bucket objects | `bucket_object.deleted` |
+| Bucket objects | `bucket_object.uploaded`, `bucket_object.deleted` |
 | Domains | `domain.created`, `domain.updated`, `domain.deleted` |
 | Secrets | `secret.set`, `secret.deleted`, `secret_key.rewrapped` |
 | Tokens | `token.created`, `token.revoked` |

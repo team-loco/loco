@@ -33,21 +33,23 @@ loco infra apply --env staging --confirm-import
 
 ## Work with objects
 
-`loco bucket` lists, downloads, links and deletes the objects of a bucket in one environment:
+`loco bucket` lists, uploads, downloads, links and deletes the objects of a bucket in one environment:
 
 ```sh
+loco bucket upload uploads cat.png photos/2026/
 loco bucket list uploads photos/2026
 loco bucket download uploads photos/2026/cat.png
 loco bucket link uploads photos/2026/cat.png
 loco bucket delete uploads photos/2026/cat.png
 ```
 
+- `upload` stores one file under its own name, under the object name given after it, or in a folder when that name ends in `/`. It replaces an object with the same name without asking, once the whole file has arrived. An upload that fails, is canceled or whose file changes meanwhile stores nothing. If the answer to its last step is lost, the object may have been stored: the error says so and names the command that lists its folder, where the object's time shows whether it is new. A file can hold up to 5 TiB, and its upload has a day to finish: the store deletes unfinished uploads after that.
 - `list` shows the subfolders and objects of one folder, each object with its size and the time it was written. A folder with more than 50 entries comes in groups of 50, each listing its subfolders before its objects. It stops after 100 entries unless `--limit` asks for more.
 - `download` saves the object in the current directory under the last part of its name, or at the path given after it. `-` writes it to standard output. The file appears once the whole object has arrived; a download that fails or is canceled leaves no partial file and keeps the file that was there. A file it replaces keeps its permissions, and a symbolic link keeps pointing to the file, which is replaced.
 - `link` prints a URL that downloads the object without keys until the time it names. Anyone with the link can use it.
 - `delete` asks first; `--yes` skips the question. A deleted object cannot be recovered.
 
-Listing, downloading and linking need read access to the bucket, and deleting needs write access. Downloads come straight from the region's object store, and the CLI never receives the bucket's keys for them. The dashboard's bucket page browses, links and deletes objects too.
+Listing, downloading and linking need read access to the bucket, and uploading and deleting need write access. Uploads and downloads go straight to and from the region's object store, and the CLI never receives the bucket's keys for them. The dashboard's bucket page browses, links and deletes objects too.
 
 ## Connect to a bucket
 

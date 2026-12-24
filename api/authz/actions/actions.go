@@ -107,6 +107,11 @@ var (
 		entityType: db.EntityTypeResource,
 		scope:      db.ScopeWrite,
 	}
+	// UploadBucketObject requires resource:write.
+	UploadBucketObject = Action{
+		entityType: db.EntityTypeResource,
+		scope:      db.ScopeWrite,
+	}
 	// DeleteResource requires resource:admin.
 	DeleteResource = Action{
 		entityType: db.EntityTypeResource,

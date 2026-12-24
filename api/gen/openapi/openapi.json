@@ -8708,6 +8708,68 @@
         }
       }
     },
+    "/loco.resource.v1.ResourceService/AbortBucketUpload": {
+      "post": {
+        "tags": [
+          "loco.resource.v1.ResourceService"
+        ],
+        "summary": "AbortBucketUpload",
+        "description": "AbortBucketUpload deletes an unfinished upload and its parts. Aborting one that does not exist\n succeeds.",
+        "operationId": "loco.resource.v1.ResourceService.AbortBucketUpload",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.resource.v1.AbortBucketUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.resource.v1.AbortBucketUploadResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.resource.v1.ResourceService/CancelJobRun": {
       "post": {
         "tags": [
@@ -8763,6 +8825,130 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/loco.resource.v1.CancelJobRunResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.resource.v1.ResourceService/CompleteBucketUpload": {
+      "post": {
+        "tags": [
+          "loco.resource.v1.ResourceService"
+        ],
+        "summary": "CompleteBucketUpload",
+        "description": "CompleteBucketUpload makes the object out of the uploaded parts, replacing an object with the\n same key. It fails with FailedPrecondition when the parts do not add up to size_bytes.",
+        "operationId": "loco.resource.v1.ResourceService.CompleteBucketUpload",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.resource.v1.CompleteBucketUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.resource.v1.CompleteBucketUploadResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.resource.v1.ResourceService/CreateBucketUpload": {
+      "post": {
+        "tags": [
+          "loco.resource.v1.ResourceService"
+        ],
+        "summary": "CreateBucketUpload",
+        "description": "CreateBucketUpload starts an upload of one object. The caller sends the object's bytes to the\n URLs SignBucketUploadParts returns, in parts of part_size_bytes and a last part with the rest,\n then calls CompleteBucketUpload. An empty object is one empty part. An upload neither completed\n nor aborted is deleted after a day. While the organization's bucket storage is full, every\n upload RPC but AbortBucketUpload fails with FailedPrecondition.",
+        "operationId": "loco.resource.v1.ResourceService.CreateBucketUpload",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.resource.v1.CreateBucketUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.resource.v1.CreateBucketUploadResponse"
                 }
               }
             }
@@ -10126,6 +10312,68 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/loco.resource.v1.SetJobPausedResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.resource.v1.ResourceService/SignBucketUploadParts": {
+      "post": {
+        "tags": [
+          "loco.resource.v1.ResourceService"
+        ],
+        "summary": "SignBucketUploadParts",
+        "description": "SignBucketUploadParts returns one URL for each of a run of parts. An HTTP PUT to a URL stores\n that part without credentials, replacing one stored before, for 15 minutes. Call it again for a\n URL that expired or whose key was revoked.",
+        "operationId": "loco.resource.v1.ResourceService.SignBucketUploadParts",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.resource.v1.SignBucketUploadPartsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.resource.v1.SignBucketUploadPartsResponse"
                 }
               }
             }
@@ -24694,6 +24942,41 @@
         "title": "IssuePullCredentialResponse",
         "additionalProperties": false
       },
+      "loco.resource.v1.AbortBucketUploadRequest": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "title": "key",
+            "minLength": 1,
+            "description": "string.max_bytes = 1024\n"
+          },
+          "uploadId": {
+            "type": "string",
+            "title": "upload_id",
+            "maxLength": 1024,
+            "minLength": 1
+          }
+        },
+        "title": "AbortBucketUploadRequest",
+        "additionalProperties": false,
+        "description": "AbortBucketUploadRequest names the upload to delete."
+      },
+      "loco.resource.v1.AbortBucketUploadResponse": {
+        "type": "object",
+        "title": "AbortBucketUploadResponse",
+        "additionalProperties": false
+      },
       "loco.resource.v1.BucketCorsRules": {
         "type": "object",
         "properties": {
@@ -24770,6 +25053,100 @@
           }
         },
         "title": "CancelJobRunResponse",
+        "additionalProperties": false
+      },
+      "loco.resource.v1.CompleteBucketUploadRequest": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "title": "key",
+            "minLength": 1,
+            "description": "string.max_bytes = 1024\n"
+          },
+          "uploadId": {
+            "type": "string",
+            "title": "upload_id",
+            "maxLength": 1024,
+            "minLength": 1
+          },
+          "sizeBytes": {
+            "type": "string",
+            "title": "size_bytes",
+            "format": "int64",
+            "description": "int64.gte = 0\n"
+          }
+        },
+        "title": "CompleteBucketUploadRequest",
+        "additionalProperties": false,
+        "description": "CompleteBucketUploadRequest names the upload to finish and the size its object must have."
+      },
+      "loco.resource.v1.CompleteBucketUploadResponse": {
+        "type": "object",
+        "title": "CompleteBucketUploadResponse",
+        "additionalProperties": false
+      },
+      "loco.resource.v1.CreateBucketUploadRequest": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "title": "key",
+            "minLength": 1,
+            "description": "The store's address folds empty, \".\" and \"..\" path segments, so a key with one is refused.\nstring.max_bytes = 1024\nkey must not start or end with / or hold an empty, . or .. segment\n"
+          },
+          "sizeBytes": {
+            "type": "string",
+            "title": "size_bytes",
+            "format": "int64",
+            "description": "At most 5 TiB.\nint64.lte = 5497558138880\nint64.gte = 0\n"
+          },
+          "contentType": {
+            "type": "string",
+            "title": "content_type",
+            "maxLength": 255,
+            "pattern": "^[ -~]*$",
+            "description": "The media type the object is served as, such as \"image/png\"; empty leaves it to the store."
+          }
+        },
+        "title": "CreateBucketUploadRequest",
+        "additionalProperties": false,
+        "description": "CreateBucketUploadRequest names the object to upload."
+      },
+      "loco.resource.v1.CreateBucketUploadResponse": {
+        "type": "object",
+        "properties": {
+          "uploadId": {
+            "type": "string",
+            "title": "upload_id"
+          },
+          "partSizeBytes": {
+            "type": "string",
+            "title": "part_size_bytes",
+            "format": "int64"
+          }
+        },
+        "title": "CreateBucketUploadResponse",
         "additionalProperties": false
       },
       "loco.resource.v1.CreateResourceRequest": {
@@ -26987,6 +27364,69 @@
       "loco.resource.v1.SetJobPausedResponse": {
         "type": "object",
         "title": "SetJobPausedResponse",
+        "additionalProperties": false
+      },
+      "loco.resource.v1.SignBucketUploadPartsRequest": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "title": "key",
+            "minLength": 1,
+            "description": "string.max_bytes = 1024\n"
+          },
+          "uploadId": {
+            "type": "string",
+            "title": "upload_id",
+            "maxLength": 1024,
+            "minLength": 1
+          },
+          "firstPartNumber": {
+            "type": "integer",
+            "title": "first_part_number",
+            "maximum": 10000,
+            "minimum": 1,
+            "format": "int32"
+          },
+          "partCount": {
+            "type": "integer",
+            "title": "part_count",
+            "maximum": 100,
+            "minimum": 1,
+            "format": "int32"
+          }
+        },
+        "title": "SignBucketUploadPartsRequest",
+        "additionalProperties": false,
+        "description": "SignBucketUploadPartsRequest names the parts to sign URLs for: part_count parts from\n first_part_number on. Parts count from 1.\nan upload has at most 10000 parts\n"
+      },
+      "loco.resource.v1.SignBucketUploadPartsResponse": {
+        "type": "object",
+        "properties": {
+          "urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "urls",
+            "description": "One URL per part, in part order."
+          },
+          "expiresAt": {
+            "title": "expires_at",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          }
+        },
+        "title": "SignBucketUploadPartsResponse",
         "additionalProperties": false
       },
       "loco.resource.v1.TransferPartialRequest": {

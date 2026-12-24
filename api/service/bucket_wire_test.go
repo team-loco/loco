@@ -192,13 +192,36 @@ func TestWireValidatesBucketUpdatesAndObjects(t *testing.T) {
 			ResourceId: wireResourceID, EnvironmentId: wireEnvironmentID, Prefix: prefix, PageSize: size,
 		}
 	}
+	upload := func(key string, size int64) *resourcev1.CreateBucketUploadRequest {
+		return &resourcev1.CreateBucketUploadRequest{
+			ResourceId: wireResourceID, EnvironmentId: wireEnvironmentID, Key: key, SizeBytes: size,
+		}
+	}
+	sign := func(first, count int32) *resourcev1.SignBucketUploadPartsRequest {
+		return &resourcev1.SignBucketUploadPartsRequest{
+			ResourceId: wireResourceID, EnvironmentId: wireEnvironmentID, Key: testObjectKey, UploadId: "1",
+			FirstPartNumber: first, PartCount: count,
+		}
+	}
 	for name, tc := range map[string]struct {
 		message proto.Message
 		valid   bool
 	}{
-		"update rules":               {update(wireEnvironmentID, expiryRule("tmp/", 7)), true},
-		"remove every rule":          {update(wireEnvironmentID), true},
-		"update without environment": {update("", expiryRule("tmp/", 7)), false},
+		"upload an empty object":       {upload("photos/a..b é.png", 0), true},
+		"upload the largest object":    {upload(".env", 5<<40), true},
+		"upload past 5 TiB":            {upload("a", 5<<40+1), false},
+		"upload to a leading slash":    {upload("/a", 1), false},
+		"upload to a folder":           {upload("a/", 1), false},
+		"upload to an empty segment":   {upload("a//b", 1), false},
+		"upload to a parent folder":    {upload("a/../b", 1), false},
+		"upload to a dot":              {upload(".", 1), false},
+		"upload to 1025 bytes of name": {upload(strings.Repeat("é", 512)+"a", 1), false},
+		"sign the last parts":          {sign(9901, 100), true},
+		"sign past the last part":      {sign(9902, 100), false},
+		"sign too many parts":          {sign(1, 101), false},
+		"update rules":                 {update(wireEnvironmentID, expiryRule("tmp/", 7)), true},
+		"remove every rule":            {update(wireEnvironmentID), true},
+		"update without environment":   {update("", expiryRule("tmp/", 7)), false},
 		"update CORS without environment": {
 			&resourcev1.UpdateResourceRequest{
 				ResourceId: wireResourceID, BucketCorsRules: &resourcev1.BucketCorsRules{},

@@ -128,6 +128,8 @@ var declared = map[string][]string{
 	resourcev1connect.ResourceServiceRevealBucketKeysProcedure:   {ResourceKeysRevealed},
 	resourcev1connect.ResourceServiceDeleteBucketObjectProcedure: {BucketObjectDeleted},
 
+	resourcev1connect.ResourceServiceCompleteBucketUploadProcedure: {BucketObjectUploaded},
+
 	secretv1connect.SecretServiceSetSecretsProcedure: {SecretSet},
 	previewv1connect.PreviewServiceCreatePreviewProcedure: {
 		EnvironmentCreated,
@@ -182,4 +184,8 @@ var notAudited = map[string]string{
 	userv1connect.UserServiceLogoutProcedure:                      "ends the caller's own session",
 	ingestv1connect.IngestServiceIssueTokenProcedure:              "telemetry credential for a cluster's collectors",
 	registryv1connect.RegistryServiceIssuePullCredentialProcedure: "short-lived image pull credential for a workload",
+
+	resourcev1connect.ResourceServiceCreateBucketUploadProcedure:    "the completed upload records bucket_object.uploaded",
+	resourcev1connect.ResourceServiceSignBucketUploadPartsProcedure: "the completed upload records bucket_object.uploaded",
+	resourcev1connect.ResourceServiceAbortBucketUploadProcedure:     "an unfinished upload changes no object",
 }

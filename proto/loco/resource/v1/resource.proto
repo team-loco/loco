@@ -142,6 +142,22 @@ service ResourceService {
   rpc GetBucketObjectURL(GetBucketObjectURLRequest) returns (GetBucketObjectURLResponse);
   // DeleteBucketObject deletes one object. Deleting a key that does not exist succeeds.
   rpc DeleteBucketObject(DeleteBucketObjectRequest) returns (DeleteBucketObjectResponse);
+  // CreateBucketUpload starts an upload of one object. The caller sends the object's bytes to the
+  // URLs SignBucketUploadParts returns, in parts of part_size_bytes and a last part with the rest,
+  // then calls CompleteBucketUpload. An empty object is one empty part. An upload neither completed
+  // nor aborted is deleted after a day. While the organization's bucket storage is full, every
+  // upload RPC but AbortBucketUpload fails with FailedPrecondition.
+  rpc CreateBucketUpload(CreateBucketUploadRequest) returns (CreateBucketUploadResponse);
+  // SignBucketUploadParts returns one URL for each of a run of parts. An HTTP PUT to a URL stores
+  // that part without credentials, replacing one stored before, for 15 minutes. Call it again for a
+  // URL that expired or whose key was revoked.
+  rpc SignBucketUploadParts(SignBucketUploadPartsRequest) returns (SignBucketUploadPartsResponse);
+  // CompleteBucketUpload makes the object out of the uploaded parts, replacing an object with the
+  // same key. It fails with FailedPrecondition when the parts do not add up to size_bytes.
+  rpc CompleteBucketUpload(CompleteBucketUploadRequest) returns (CompleteBucketUploadResponse);
+  // AbortBucketUpload deletes an unfinished upload and its parts. Aborting one that does not exist
+  // succeeds.
+  rpc AbortBucketUpload(AbortBucketUploadRequest) returns (AbortBucketUploadResponse);
 }
 
 // RoutingConfig defines routing configuration for a resource. A service without a port is a
@@ -1163,3 +1179,104 @@ message DeleteBucketObjectRequest {
 }
 
 message DeleteBucketObjectResponse {}
+
+// CreateBucketUploadRequest names the object to upload.
+message CreateBucketUploadRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  string environment_id = 2 [(buf.validate.field).string.uuid = true];
+  // The store's address folds empty, "." and ".." path segments, so a key with one is refused.
+  string key = 3 [
+    (buf.validate.field).string = {
+      min_len: 1
+      max_bytes: 1024
+    },
+    (buf.validate.field).cel = {
+      id: "create_bucket_upload.key_segments"
+      message: "key must not start or end with / or hold an empty, . or .. segment"
+      expression: "!this.matches('(^|/)[.]{0,2}(/|$)')"
+    }
+  ];
+  // At most 5 TiB.
+  int64 size_bytes = 4 [(buf.validate.field).int64 = {
+    gte: 0
+    lte: 5497558138880
+  }];
+  // The media type the object is served as, such as "image/png"; empty leaves it to the store.
+  string content_type = 5 [(buf.validate.field).string = {
+    max_len: 255
+    pattern: "^[ -~]*$"
+  }];
+}
+
+message CreateBucketUploadResponse {
+  string upload_id = 1;
+  int64 part_size_bytes = 2;
+}
+
+// SignBucketUploadPartsRequest names the parts to sign URLs for: part_count parts from
+// first_part_number on. Parts count from 1.
+message SignBucketUploadPartsRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  string environment_id = 2 [(buf.validate.field).string.uuid = true];
+  string key = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_bytes: 1024
+  }];
+  string upload_id = 4 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 1024
+  }];
+  int32 first_part_number = 5 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 10000
+  }];
+  int32 part_count = 6 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 100
+  }];
+
+  option (buf.validate.message).cel = {
+    id: "sign_bucket_upload_parts.last_part"
+    message: "an upload has at most 10000 parts"
+    expression: "this.first_part_number + this.part_count <= 10001"
+  };
+}
+
+message SignBucketUploadPartsResponse {
+  // One URL per part, in part order.
+  repeated string urls = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+// CompleteBucketUploadRequest names the upload to finish and the size its object must have.
+message CompleteBucketUploadRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  string environment_id = 2 [(buf.validate.field).string.uuid = true];
+  string key = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_bytes: 1024
+  }];
+  string upload_id = 4 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 1024
+  }];
+  int64 size_bytes = 5 [(buf.validate.field).int64.gte = 0];
+}
+
+message CompleteBucketUploadResponse {}
+
+// AbortBucketUploadRequest names the upload to delete.
+message AbortBucketUploadRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  string environment_id = 2 [(buf.validate.field).string.uuid = true];
+  string key = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_bytes: 1024
+  }];
+  string upload_id = 4 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 1024
+  }];
+}
+
+message AbortBucketUploadResponse {}

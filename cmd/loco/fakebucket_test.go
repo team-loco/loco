@@ -31,8 +31,12 @@ type fakeBucket struct {
 	revealed []*resourcev1.RevealBucketKeysRequest
 	// objects are the contents of each bucket in each environment by key.
 	objects map[fakeBucketPlace]map[string][]byte
-	// storeMode is how the store answers a download; empty is storeModeOK.
+	// uploads are the unfinished uploads by id.
+	uploads map[string]*fakeBucketUpload
+	// storeMode is how the store answers a transfer; empty is storeModeOK.
 	storeMode string
+	// release ends the transfers of storeModeHold.
+	release chan struct{}
 }
 
 // fakeBucketPlace is one bucket in one environment.

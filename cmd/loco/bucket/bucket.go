@@ -16,7 +16,7 @@ func BuildBucketCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "bucket",
 		Short: "Create buckets and work with the objects in them",
-		Long: `Create buckets and list, download, link and delete the objects in them.
+		Long: `Create buckets and list, upload, download, link and delete the objects in them.
 
 The commands that work on every resource also work on a bucket:
   loco resource list --type bucket    the workspace's buckets
@@ -28,6 +28,7 @@ The commands that work on every resource also work on a bucket:
 	cmd.AddCommand(
 		newCreateCmd(),
 		newListCmd(),
+		newUploadCmd(),
 		newDownloadCmd(),
 		newLinkCmd(),
 		newDeleteCmd(),
