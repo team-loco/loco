@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -58,23 +59,29 @@ func NewConfigServer(settings ConfigSettings, queries genDb.Querier) *ConfigServ
 	}
 }
 
-// liveDefaultRegion returns LOCO_DEFAULT_REGION when it names a live region, and "" otherwise.
+// liveDefaultRegion returns LOCO_DEFAULT_REGION when ListRegions lists it, the only region ListRegions
+// lists when the setting is empty, and "" otherwise.
 func (s *ConfigServer) liveDefaultRegion(ctx context.Context) (string, error) {
-	if s.settings.DefaultRegion == "" {
+	regions, err := s.queries.ListClusterRegions(ctx, genDb.ListClusterRegionsParams{
+		Platform: string(s.settings.ServiceDefaults.TargetPlatform),
+	})
+	if err != nil {
+		return "", fmt.Errorf("list cluster regions: %w", err)
+	}
+	configured := s.settings.DefaultRegion
+	if configured == "" {
+		if len(regions) == 1 {
+			return regions[0].Region, nil
+		}
 		return "", nil
 	}
-	live, err := s.queries.IsLiveRegion(ctx, s.settings.DefaultRegion)
-	if err != nil {
-		return "", fmt.Errorf("check default region: %w", err)
-	}
-	if !live {
+	if !slices.ContainsFunc(regions, func(r genDb.ListClusterRegionsRow) bool { return r.Region == configured }) {
 		s.warnDefaultRegion.Do(func() {
-			slog.WarnContext(ctx, "LOCO_DEFAULT_REGION is not a live region; ignoring it",
-				"region", s.settings.DefaultRegion)
+			slog.WarnContext(ctx, "LOCO_DEFAULT_REGION is not a live region; ignoring it", "region", configured)
 		})
 		return "", nil
 	}
-	return s.settings.DefaultRegion, nil
+	return configured, nil
 }
 
 func (s *ConfigServer) GetConfig(

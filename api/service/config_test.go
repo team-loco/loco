@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"slices"
 	"testing"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 	"k8s.io/apimachinery/pkg/api/resource"
 
+	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -16,6 +18,15 @@ import (
 )
 
 const configAPIVersion = "v1.2.4"
+
+// noRegions is the database of an installation no worker has joined.
+type noRegions struct{ genDb.Querier }
+
+func (noRegions) ListClusterRegions(
+	context.Context, genDb.ListClusterRegionsParams,
+) ([]genDb.ListClusterRegionsRow, error) {
+	return nil, nil
+}
 
 func TestGetConfigReturnsTheConfiguredDefaults(t *testing.T) {
 	t.Parallel()
@@ -31,7 +42,7 @@ func TestGetConfigReturnsTheConfiguredDefaults(t *testing.T) {
 		SystemRetentionDays: 14,
 		DeploymentMode:      configv1.DeploymentMode_DEPLOYMENT_MODE_MULTI_TENANT,
 		BucketLinkTTL:       15 * time.Minute,
-	}, nil)
+	}, noRegions{})
 	req := &configv1.GetConfigRequest{}
 	resp, err := server.GetConfig(t.Context(), req)
 	if err != nil {
@@ -95,7 +106,7 @@ func TestGetConfigReturnsOrgLinks(t *testing.T) {
 		APIVersion:      configAPIVersion,
 		ServiceDefaults: testServiceDefaults(),
 		OrgLinks:        links,
-	}, nil)
+	}, noRegions{})
 	req := &configv1.GetConfigRequest{}
 	resp, err := server.GetConfig(t.Context(), req)
 	if err != nil {
@@ -112,7 +123,10 @@ func TestGetConfigReturnsOrgLinks(t *testing.T) {
 
 func TestGetConfigSizeLimitsAreTheValidationBounds(t *testing.T) {
 	t.Parallel()
-	server := NewConfigServer(ConfigSettings{APIVersion: configAPIVersion, ServiceDefaults: testServiceDefaults()}, nil)
+	server := NewConfigServer(
+		ConfigSettings{APIVersion: configAPIVersion, ServiceDefaults: testServiceDefaults()},
+		noRegions{},
+	)
 	resp, err := server.GetConfig(t.Context(), &configv1.GetConfigRequest{})
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
@@ -159,7 +173,7 @@ func TestGetConfigReportsTheInstallCountLimits(t *testing.T) {
 		APIVersion:      configAPIVersion,
 		ServiceDefaults: testServiceDefaults(),
 		CountLimits:     counts,
-	}, nil)
+	}, noRegions{})
 	resp, err := server.GetConfig(t.Context(), &configv1.GetConfigRequest{})
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
@@ -182,7 +196,7 @@ func TestGetConfigReportsInstallHistoryRetention(t *testing.T) {
 				APIVersion:       configAPIVersion,
 				ServiceDefaults:  testServiceDefaults(),
 				HistoryRetention: retention,
-			}, nil)
+			}, noRegions{})
 			resp, err := server.GetConfig(t.Context(), &configv1.GetConfigRequest{})
 			if err != nil {
 				t.Fatal(err)

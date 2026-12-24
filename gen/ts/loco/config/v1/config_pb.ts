@@ -94,8 +94,9 @@ export type GetConfigResponse = Message<"loco.config.v1.GetConfigResponse"> & {
   webAuthEnabled: boolean;
 
   /**
-   * the region code new services default to, from LOCO_DEFAULT_REGION; empty when unset or when
-   * that code is not a live region
+   * the region code new services, jobs and buckets default to: LOCO_DEFAULT_REGION, or the only live
+   * region when it is unset; empty when that code is not a live region, or when it is unset and there
+   * are several
    *
    * @generated from field: string default_region = 13;
    */
@@ -188,8 +189,9 @@ export type GetConfigResponseJson = {
   webAuthEnabled?: boolean;
 
   /**
-   * the region code new services default to, from LOCO_DEFAULT_REGION; empty when unset or when
-   * that code is not a live region
+   * the region code new services, jobs and buckets default to: LOCO_DEFAULT_REGION, or the only live
+   * region when it is unset; empty when that code is not a live region, or when it is unset and there
+   * are several
    *
    * @generated from field: string default_region = 13;
    */

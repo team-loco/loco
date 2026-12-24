@@ -129,8 +129,9 @@ type GetConfigResponse struct {
 	HistoryRetention *HistoryRetention `protobuf:"bytes,9,opt,name=history_retention,json=historyRetention,proto3" json:"history_retention,omitempty"`
 	ApiVersion       string            `protobuf:"bytes,11,opt,name=api_version,json=apiVersion,proto3" json:"api_version,omitempty"`
 	WebAuthEnabled   bool              `protobuf:"varint,12,opt,name=web_auth_enabled,json=webAuthEnabled,proto3" json:"web_auth_enabled,omitempty"`
-	// the region code new services default to, from LOCO_DEFAULT_REGION; empty when unset or when
-	// that code is not a live region
+	// the region code new services, jobs and buckets default to: LOCO_DEFAULT_REGION, or the only live
+	// region when it is unset; empty when that code is not a live region, or when it is unset and there
+	// are several
 	DefaultRegion string `protobuf:"bytes,13,opt,name=default_region,json=defaultRegion,proto3" json:"default_region,omitempty"`
 	// deployment_mode says who runs this install, from LOCO_DEPLOYMENT_MODE.
 	DeploymentMode DeploymentMode    `protobuf:"varint,14,opt,name=deployment_mode,json=deploymentMode,proto3,enum=loco.config.v1.DeploymentMode" json:"deployment_mode,omitempty"`

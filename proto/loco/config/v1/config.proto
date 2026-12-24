@@ -31,8 +31,9 @@ message GetConfigResponse {
   HistoryRetention history_retention = 9;
   string api_version = 11;
   bool web_auth_enabled = 12;
-  // the region code new services default to, from LOCO_DEFAULT_REGION; empty when unset or when
-  // that code is not a live region
+  // the region code new services, jobs and buckets default to: LOCO_DEFAULT_REGION, or the only live
+  // region when it is unset; empty when that code is not a live region, or when it is unset and there
+  // are several
   string default_region = 13;
   // deployment_mode says who runs this install, from LOCO_DEPLOYMENT_MODE.
   DeploymentMode deployment_mode = 14;
