@@ -222,6 +222,47 @@ A gateway hostname, such as a cloud load balancer's, gets a CNAME, and the worke
 
 The external-dns the chart installs reads Services and `DNSEndpoint` objects and keeps ownership in TXT records. With `policy: sync` it deletes a record it owns once no source declares it, such as the A record a CNAME replaces or the wildcard of a domain whose workers are all removed, and never changes or deletes a record another owner holds. Before switching from another external-dns, keep its `txtOwnerId`, `txtPrefix` and `--txt-wildcard-replacement`, and add `--migrate-from-txt-owner=<old owner ID>` to `externalDns.extraArgs` to take over a second owner's records, or delete that owner's TXT records for the names Loco now publishes. Leave the A and CNAME records in place; deleting one drops its traffic until external-dns creates it again. Without `externalDns.enabled`, run your own external-dns with the `crd` and `service` sources and access to `DNSEndpoint` objects in the control plane's namespace. Without `dns.enabled`, point the records at the gateways yourself, as [Verify](#verify) describes.
 
+### Client addresses
+
+The audit log, sessions and sign-in requests show the address the control plane's gateway saw a request come from, and apps read a visitor's address from the `X-Forwarded-For` header their worker's gateway adds. A load balancer that opens its own connection to the gateway hides the client: every request then comes from the load balancer's address. Such a load balancer can name the client in a PROXY protocol header at the start of each connection. A load balancer that keeps the client's address on the packets needs none of these settings.
+
+To see which kind yours is, read `x-forwarded-for` in the gateway's access log after a request of your own:
+
+```sh
+kubectl --context control-plane logs -n loco-system -c envoy \
+  -l gateway.envoyproxy.io/owning-gateway-name=loco-control-plane
+```
+
+Set `gateway.proxyProtocol` in `loco-control-plane.yaml` for the control plane, and `envoyProxy.proxyProtocol` in `loco-worker.yaml` for a worker. The two gateways are independent. `trustedCIDRs` holds the addresses the load balancer connects from, as its provider documents them:
+
+```yaml
+gateway:
+  proxyProtocol:
+    mode: required
+    trustedCIDRs: [192.0.2.0/24]
+  service:
+    annotations:
+      example.com/load-balancer-proxy-protocol: v2
+```
+
+The annotation is your provider's own:
+
+| Load balancer | Annotation on the Service |
+|---|---|
+| Akamai (Linode) NodeBalancer | `service.beta.kubernetes.io/linode-loadbalancer-default-proxy-protocol: v2` |
+| AWS Network Load Balancer, through the AWS Load Balancer Controller | `service.beta.kubernetes.io/aws-load-balancer-proxy-protocol: "*"` |
+| DigitalOcean Load Balancer | `service.beta.kubernetes.io/do-loadbalancer-enable-proxy-protocol: "true"` |
+
+A PROXY header is believed as it stands, so only the load balancer may reach the gateway. A NetworkPolicy admits the `trustedCIDRs` alone to the gateway's TCP ports, which also closes its node ports to everyone else. That needs a CNI that enforces NetworkPolicy, and `externalTrafficPolicy: Local` on the Service, which is Envoy Gateway's default: with `Cluster`, a connection can reach the gateway from a node's address. Pods in the cluster must reach the gateway's hostnames through the load balancer too. If its Service reports an IP address, Kubernetes may send their connections straight to the gateway, where the policy drops them; have the provider report a hostname instead.
+
+A gateway that requires the header refuses a load balancer that sends none, and a gateway that does not read it refuses one that does. Turn it on in this order, checking after each step that the dashboard loads:
+
+1. Set `mode: optional` with the `trustedCIDRs`, and wait until the ClientTrafficPolicy is accepted and the gateway serves requests. A wrong range stops all traffic here; removing `proxyProtocol` restores it.
+2. Add the annotation. Requests in the access log show clients' own addresses once the load balancer sends the header.
+3. Set `mode: required`.
+
+Finish step 2 soon after step 1: until the load balancer writes the header, a client can write its own. The gateway accepts new connections throughout. Open streams reconnect in steps 1 and 3, and in step 2 the load balancer may drop connections while it reloads. To turn it off, go back through the same steps in reverse.
+
 ## Install
 
 Install the control plane first:

@@ -172,7 +172,7 @@ spec:
                     port: {{ $collectorPort }}
                 resourceAttributes:
                   service.name: {{ .Values.envoyProxy.serviceName | quote }}
-{{- $clientSettings := or .Values.envoyProxy.http3 .Values.envoyProxy.tls.minVersion }}
+{{- $clientSettings := or .Values.envoyProxy.http3 .Values.envoyProxy.tls.minVersion .Values.envoyProxy.proxyProtocol.mode }}
 {{- if or $clientSettings .Values.envoyProxy.envoyHeaders }}
 ---
 apiVersion: gateway.envoyproxy.io/v1alpha1
@@ -187,6 +187,10 @@ spec:
   {{- with .Values.envoyProxy.tls.minVersion }}
   tls:
     minVersion: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.envoyProxy.proxyProtocol.mode }}
+  proxyProtocol:
+    optional: {{ eq . "optional" }}
   {{- end }}
   {{- if .Values.envoyProxy.envoyHeaders }}
   headers:

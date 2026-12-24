@@ -26,10 +26,19 @@ spec:
         - protocol: TCP
           port: {{ . }}
         {{- end }}
-        {{- if .Values.envoyProxy.http3 }}
+      {{- if .Values.envoyProxy.proxyProtocol.mode }}
+      from:
+        {{- range .Values.envoyProxy.proxyProtocol.trustedCIDRs }}
+        - ipBlock:
+            cidr: {{ . | quote }}
+        {{- end }}
+      {{- end }}
+    {{- if .Values.envoyProxy.http3 }}
+    # QUIC connections carry no PROXY header.
+    - ports:
         - protocol: UDP
           port: {{ include "loco-worker.gatewayPodPort" (include "loco-worker.gatewayHTTPSPort" .) }}
-        {{- end }}
+    {{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

@@ -121,7 +121,7 @@ spec:
                 values:
                   {{- toYaml (.namespaces | default (list $.Release.Namespace)) | nindent 18 }}
     {{- end }}
-{{- if or .Values.gateway.tls.minVersion $policyHeaders }}
+{{- if or .Values.gateway.tls.minVersion .Values.gateway.proxyProtocol.mode $policyHeaders }}
 ---
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: ClientTrafficPolicy
@@ -137,6 +137,10 @@ spec:
   tls:
     minVersion: {{ . | quote }}
   {{- end }}
+  {{- with .Values.gateway.proxyProtocol.mode }}
+  proxyProtocol:
+    optional: {{ eq . "optional" }}
+  {{- end }}
   {{- if $policyHeaders }}
   headers:
     {{- if .Values.gateway.envoyHeaders }}
@@ -147,5 +151,30 @@ spec:
       remove: [traceparent, tracestate]
     {{- end }}
   {{- end }}
+{{- end }}
+{{- if .Values.gateway.proxyProtocol.mode }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Values.gateway.name }}-gateway
+  namespace: {{ .Values.gatewayNamespace }}
+spec:
+  podSelector:
+    matchLabels:
+      gateway.envoyproxy.io/owning-gateway-name: {{ .Values.gateway.name }}
+      gateway.envoyproxy.io/owning-gateway-namespace: {{ .Values.gatewayNamespace }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        {{- range .Values.gateway.proxyProtocol.trustedCIDRs }}
+        - ipBlock:
+            cidr: {{ . | quote }}
+        {{- end }}
+      ports:
+        # Envoy Gateway's proxy pods listen on a listener's port plus 10000.
+        - protocol: TCP
+          port: {{ ternary 10443 10080 (not (empty (include "loco-control-plane.servesTLS" .))) }}
 {{- end }}
 {{- end }}

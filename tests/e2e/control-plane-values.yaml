@@ -3,6 +3,10 @@ gatewayNamespace: loco-control-plane
 certManager:
   enabled: false
 gateway:
+  # The checks reach Envoy through a port-forward, which no NetworkPolicy covers.
+  proxyProtocol:
+    mode: optional
+    trustedCIDRs: [192.0.2.0/24]
   # The failover check reads the admin stats of the one Envoy that the port-forwarded requests reach.
   replicaCount: 1
   autoscaling:

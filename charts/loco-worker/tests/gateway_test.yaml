@@ -355,9 +355,9 @@ tests:
       - containsDocument: {kind: ClientTrafficPolicy, apiVersion: gateway.envoyproxy.io/v1alpha1}
         not: true
         template: templates/gateway.yaml
-      - notContains:
-          path: spec.ingress[0].ports
-          content: {protocol: UDP, port: 10443}
+      - equal:
+          path: spec.ingress
+          value: [{ports: [{protocol: TCP, port: 10080}, {protocol: TCP, port: 10443}]}]
         template: templates/network-policies.yaml
         documentSelector: {path: metadata.name, value: allow-gateway-proxy-ingress}
 
@@ -378,10 +378,47 @@ tests:
         template: templates/gateway.yaml
         documentSelector: {path: kind, value: ClientTrafficPolicy}
       - contains:
-          path: spec.ingress[0].ports
-          content: {protocol: UDP, port: 10443}
+          path: spec.ingress
+          content: {ports: [{protocol: UDP, port: 10443}]}
         template: templates/network-policies.yaml
         documentSelector: {path: metadata.name, value: allow-gateway-proxy-ingress}
+
+  - it: admits only the trusted load balancer when it reads the PROXY protocol
+    set:
+      envoyProxy.proxyProtocol: {mode: required, trustedCIDRs: [192.0.2.0/24]}
+      envoyProxy.http3: true
+    asserts:
+      - equal:
+          path: spec.proxyProtocol.optional
+          value: false
+        template: templates/gateway.yaml
+        documentSelector: {path: kind, value: ClientTrafficPolicy}
+      - equal:
+          path: spec.ingress
+          value:
+            - from: [{ipBlock: {cidr: 192.0.2.0/24}}]
+              ports: [{protocol: TCP, port: 10080}, {protocol: TCP, port: 10443}]
+            - ports: [{protocol: UDP, port: 10443}]
+        template: templates/network-policies.yaml
+        documentSelector: {path: metadata.name, value: allow-gateway-proxy-ingress}
+
+  - it: accepts connections without a PROXY header during the switch
+    set:
+      envoyProxy.proxyProtocol: {mode: optional, trustedCIDRs: [192.0.2.0/24]}
+    template: templates/gateway.yaml
+    documentSelector: {path: kind, value: ClientTrafficPolicy}
+    asserts:
+      - equal:
+          path: spec.proxyProtocol.optional
+          value: true
+
+  - it: refuses the PROXY protocol from any address
+    set:
+      envoyProxy.proxyProtocol.mode: required
+    template: templates/gateway.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: trustedCIDRs
 
   - it: enables Envoy headers on a policy of its own when nothing else needs one
     set:
