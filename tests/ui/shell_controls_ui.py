@@ -186,7 +186,9 @@ def dashboard(page):
         state,
         f"UPDATE deployment_requests SET spec=jsonb_set(spec,'{{regions,us-ca-1,minReplicas}}',to_jsonb(CASE WHEN resources.slug='dashboard-0' THEN 48 ELSE 12 END)) FROM resources WHERE deployment_requests.resource_id=resources.id AND resources.workspace_id='{workspace}' AND resources.slug IN ('dashboard-0','dashboard-1'); UPDATE placements SET ready_replicas=CASE WHEN resources.slug='dashboard-0' THEN 47 ELSE 12 END FROM resources WHERE placements.resource_id=resources.id AND resources.workspace_id='{workspace}' AND resources.slug IN ('dashboard-0','dashboard-1'); INSERT INTO resource_domains(resource_id, environment_id, domain, domain_source, subdomain_label, app_domain) SELECT resources.id, environments.id, 'dashboard-0.apps.example.test', 'app', 'dashboard-0', 'apps.example.test' FROM resources, environments WHERE resources.workspace_id='{workspace}' AND resources.slug='dashboard-0' AND environments.workspace_id='{workspace}' AND environments.slug='production' AND NOT EXISTS (SELECT 1 FROM resource_domains WHERE resource_id=resources.id);",
     )
-    page.goto(state["ui_url"] + base + "?env=production")
+    page.goto(
+        state["ui_url"] + base + "?env=production&cols=status,regions,replicas,traffic"
+    )
     full_row = (
         page.get_by_role("region", name="Resources", exact=True)
         .get_by_role("row")
