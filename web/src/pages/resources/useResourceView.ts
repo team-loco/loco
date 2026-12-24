@@ -44,7 +44,13 @@ export function useResourceView(orgId: string, workspaceId: string) {
 	const drafts =
 		active === undefined
 			? []
-			: draftRows(saved, active.id, configQuery.data?.serviceDefaults, configQuery.data?.defaultRegion ?? "");
+			: draftRows(
+					saved,
+					active.id,
+					configQuery.data?.serviceDefaults,
+					configQuery.data?.defaultRegion ?? "",
+					regionsQuery.data?.regions ?? [],
+				);
 	const transport = useTransport();
 	const { holds } = useMyScopes();
 	const members = useQuery({

@@ -1,3 +1,4 @@
+import { RegionAvailability, type RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 import type { SourceProgress } from "@/lib/github-source";
 import type { NewResourceForm } from "@/lib/new-resource";
 import type { RuleDraft } from "@/lib/bucket-expiry";
@@ -113,12 +114,20 @@ export function removeDraft(drafts: readonly Draft[], id: string): Draft[] {
 	return drafts.filter((d) => d.id !== id);
 }
 
-export function draftRegions(draft: Draft, defaultRegion: string): string[] {
+/** The regions a draft goes to; `regions` are the ones its environment's clusters serve. */
+export function draftRegions(draft: Draft, defaultRegion: string, regions: readonly RegionInfo[]): string[] {
 	if (draft.type === "bucket") {
 		const region = bucketRegion(draft, defaultRegion);
 		return region === "" ? [] : [region];
 	}
-	return draft.edits.regions ?? draft.progress?.regions ?? defaultRegions(defaultRegion);
+	return draft.edits.regions ?? draft.progress?.regions ?? defaultRegions(serviceRegion(defaultRegion, regions));
+}
+
+/** The region a new service starts in: the default when the environment has it, else the only one with room, if any. */
+function serviceRegion(defaultRegion: string, regions: readonly RegionInfo[]): string {
+	if (regions.some((info) => info.region === defaultRegion)) return defaultRegion;
+	const [only, ...others] = regions.filter((info) => info.availability === RegionAvailability.AVAILABLE);
+	return only === undefined || others.length > 0 ? defaultRegion : only.region;
 }
 
 /** The one region a bucket draft is stored in; empty when none is chosen and the platform has no default. */

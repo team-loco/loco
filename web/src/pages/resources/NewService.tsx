@@ -733,7 +733,7 @@ function ServiceForm({
 	const [sizeOpen, setSizeOpen] = useState(false);
 	const [varsOpen, setVarsOpen] = useState(false);
 
-	const selected = draftRegions(draft, defaultRegion);
+	const selected = draftRegions(draft, defaultRegion, regions);
 	const regionNames = [...new Set([...regions.map((region) => region.region), ...selected])];
 	const size = serviceSizing(draft, defaults);
 	const served = servedDomains(appDomains, selected);
