@@ -41,6 +41,11 @@ const (
 	UserServiceListSessionsProcedure = "/loco.user.v1.UserService/ListSessions"
 	// UserServiceRevokeSessionProcedure is the procedure name of the UserService's RevokeSession RPC.
 	UserServiceRevokeSessionProcedure = "/loco.user.v1.UserService/RevokeSession"
+	// UserServiceGetPreferencesProcedure is the procedure name of the UserService's GetPreferences RPC.
+	UserServiceGetPreferencesProcedure = "/loco.user.v1.UserService/GetPreferences"
+	// UserServiceUpdatePreferencesProcedure is the procedure name of the UserService's
+	// UpdatePreferences RPC.
+	UserServiceUpdatePreferencesProcedure = "/loco.user.v1.UserService/UpdatePreferences"
 )
 
 var (
@@ -100,6 +105,20 @@ var (
 			Procedure:  UserServiceRevokeSessionProcedure,
 		}
 	})
+	userServiceGetPreferencesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_user_v1_user_proto.Services().ByName("UserService").Methods().ByName("GetPreferences"),
+			Procedure:  UserServiceGetPreferencesProcedure,
+		}
+	})
+	userServiceUpdatePreferencesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_user_v1_user_proto.Services().ByName("UserService").Methods().ByName("UpdatePreferences"),
+			Procedure:  UserServiceUpdatePreferencesProcedure,
+		}
+	})
 )
 
 // UserServiceClient is a client for the loco.user.v1.UserService service.
@@ -120,6 +139,10 @@ type UserServiceClient interface {
 	ListSessions(context.Context, *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error)
 	// RevokeSession ends a session owned by the signed-in account, or by user_id with system admin.
 	RevokeSession(context.Context, *v1.RevokeSessionRequest) (*v1.RevokeSessionResponse, error)
+	// GetPreferences reads the signed-in person's own settings. It needs a session sign-in.
+	GetPreferences(context.Context, *v1.GetPreferencesRequest) (*v1.GetPreferencesResponse, error)
+	// UpdatePreferences changes the signed-in person's own settings. It needs a session sign-in.
+	UpdatePreferences(context.Context, *v1.UpdatePreferencesRequest) (*v1.UpdatePreferencesResponse, error)
 }
 
 // NewUserServiceClient constructs a client for the loco.user.v1.UserService service. Multiple
@@ -146,6 +169,10 @@ type UserServiceHandler interface {
 	ListSessions(context.Context, *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error)
 	// RevokeSession ends a session owned by the signed-in account, or by user_id with system admin.
 	RevokeSession(context.Context, *v1.RevokeSessionRequest) (*v1.RevokeSessionResponse, error)
+	// GetPreferences reads the signed-in person's own settings. It needs a session sign-in.
+	GetPreferences(context.Context, *v1.GetPreferencesRequest) (*v1.GetPreferencesResponse, error)
+	// UpdatePreferences changes the signed-in person's own settings. It needs a session sign-in.
+	UpdatePreferences(context.Context, *v1.UpdatePreferencesRequest) (*v1.UpdatePreferencesResponse, error)
 }
 
 // RegisterUserServiceHandler registers svc as the loco.user.v1.UserService implementation on
@@ -161,6 +188,8 @@ func RegisterUserServiceHandler(server *connect.Server, svc UserServiceHandler) 
 		connect.Method{Spec: userServiceLogoutSpec(), Handler: adapter.logout},
 		connect.Method{Spec: userServiceListSessionsSpec(), Handler: adapter.listSessions},
 		connect.Method{Spec: userServiceRevokeSessionSpec(), Handler: adapter.revokeSession},
+		connect.Method{Spec: userServiceGetPreferencesSpec(), Handler: adapter.getPreferences},
+		connect.Method{Spec: userServiceUpdatePreferencesSpec(), Handler: adapter.updatePreferences},
 	)
 }
 
@@ -197,6 +226,14 @@ func (UnimplementedUserServiceHandler) ListSessions(context.Context, *v1.ListSes
 
 func (UnimplementedUserServiceHandler) RevokeSession(context.Context, *v1.RevokeSessionRequest) (*v1.RevokeSessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.user.v1.UserService.RevokeSession is not implemented")
+}
+
+func (UnimplementedUserServiceHandler) GetPreferences(context.Context, *v1.GetPreferencesRequest) (*v1.GetPreferencesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.user.v1.UserService.GetPreferences is not implemented")
+}
+
+func (UnimplementedUserServiceHandler) UpdatePreferences(context.Context, *v1.UpdatePreferencesRequest) (*v1.UpdatePreferencesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.user.v1.UserService.UpdatePreferences is not implemented")
 }
 
 type userServiceClient struct {
@@ -262,6 +299,22 @@ func (c *userServiceClient) ListSessions(ctx context.Context, req *v1.ListSessio
 func (c *userServiceClient) RevokeSession(ctx context.Context, req *v1.RevokeSessionRequest) (*v1.RevokeSessionResponse, error) {
 	var res v1.RevokeSessionResponse
 	if err := c.client.CallUnary(ctx, userServiceRevokeSessionSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *userServiceClient) GetPreferences(ctx context.Context, req *v1.GetPreferencesRequest) (*v1.GetPreferencesResponse, error) {
+	var res v1.GetPreferencesResponse
+	if err := c.client.CallUnary(ctx, userServiceGetPreferencesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *userServiceClient) UpdatePreferences(ctx context.Context, req *v1.UpdatePreferencesRequest) (*v1.UpdatePreferencesResponse, error) {
+	var res v1.UpdatePreferencesResponse
+	if err := c.client.CallUnary(ctx, userServiceUpdatePreferencesSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -359,6 +412,30 @@ func (h userServiceHandler) revokeSession(ctx context.Context, _ connect.Spec, s
 		return err
 	}
 	res, err := h.svc.RevokeSession(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h userServiceHandler) getPreferences(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetPreferencesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetPreferences(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h userServiceHandler) updatePreferences(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.UpdatePreferencesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.UpdatePreferences(ctx, &req)
 	if err != nil {
 		return err
 	}

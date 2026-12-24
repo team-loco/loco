@@ -90,9 +90,13 @@ A system admin manages another user's sessions and account. A system reader can 
 
 `SetUserStatus` accepts a user ID or email and must target another user. Requests to suspend or reinstate the caller return `PermissionDenied`.
 
+## Personal preferences
+
+`UserService.GetPreferences` and `UserService.UpdatePreferences` read and change the signed-in person's own settings: theme, clock and log display for the account, pinned queries per workspace and the dashboard layout per environment. They need a session sign-in; API tokens get `PermissionDenied`. Naming a workspace needs read on it or on one of its resources, and naming an environment needs read on its workspace. A setting the person never changed comes back with its default. An update changes only the settings it carries.
+
 ## Delete an account
 
-`UserService.DeleteUser` requires `user:admin` on the target account, using a session or API token. It removes the account's organization, workspace and resource grants, sign-in identities, CLI sessions and personal API tokens in one transaction. The user does not need to leave each organization first.
+`UserService.DeleteUser` requires `user:admin` on the target account, using a session or API token. It removes the account's organization, workspace and resource grants, sign-in identities, preferences, CLI sessions and personal API tokens in one transaction. The user does not need to leave each organization first.
 
 Settings → Personal checks the account's deletion impact before confirmation. It lists organizations that need another active administrator and pages through active organization, workspace and resource tokens the user issued. Token details appear only while the user can read the owner; only an owner administrator can revoke them. A generic notice covers tokens belonging to owners the user can no longer access. Surviving tokens do not block deletion: arrange a handover or revoke unused tokens before continuing.
 

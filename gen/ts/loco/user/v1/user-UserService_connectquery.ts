@@ -59,3 +59,17 @@ export const listSessions = UserService.method.listSessions;
  * @generated from rpc loco.user.v1.UserService.RevokeSession
  */
 export const revokeSession = UserService.method.revokeSession;
+
+/**
+ * GetPreferences reads the signed-in person's own settings. It needs a session sign-in.
+ *
+ * @generated from rpc loco.user.v1.UserService.GetPreferences
+ */
+export const getPreferences = UserService.method.getPreferences;
+
+/**
+ * UpdatePreferences changes the signed-in person's own settings. It needs a session sign-in.
+ *
+ * @generated from rpc loco.user.v1.UserService.UpdatePreferences
+ */
+export const updatePreferences = UserService.method.updatePreferences;
