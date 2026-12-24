@@ -9,7 +9,7 @@ import { Button } from "@/components/design/Button";
 import { EmptyState } from "@/components/design/EmptyState";
 import { NavArrow } from "@/components/design/NavArrow";
 import { ErrorState } from "@/components/design/ErrorState";
-import { Page, Section } from "@/components/design/Page";
+import { Page, PageHeader, Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { ResourceAccess } from "@/components/ResourceAccess";
 import { useOrgWorkspace } from "@/context/ContextProvider";
@@ -19,20 +19,12 @@ import { useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
 import { usePollingWorkspaceResources } from "@/hooks/useWorkspaceDeployments";
 import { listFailure } from "@/hooks/workspace-resources";
-import {
-	DRAFT_PARAM,
-	newBucketPath,
-	newJobPath,
-	newResourcePath,
-	resourcePath,
-	resourcesPath,
-	settingsPath,
-} from "@/lib/routes";
+import { DRAFT_PARAM, newBucketPath, newJobPath, newResourcePath, resourcesPath, settingsPath } from "@/lib/routes";
 import { EmptyWorkspace } from "@/pages/dashboard/EmptyWorkspace";
-import { RecentDeployments } from "@/pages/dashboard/RecentDeployments";
 import { ResourceGroups } from "@/pages/resources/ResourceGroups";
 import { tableSearch } from "@/pages/resources/table";
-import { Totals } from "@/pages/dashboard/Totals";
+import { WidgetGrid } from "@/pages/dashboard/WidgetGrid";
+import { DEFAULT_WIDGETS } from "@/pages/dashboard/widgets";
 import { NewResourceMenu } from "@/pages/resources/NewResourceMenu";
 import { DraftSheet } from "@/pages/resources/NewService";
 
@@ -40,9 +32,9 @@ const NOW_TICK_MS = 60_000;
 const SKELETON_ROWS = 4;
 const TOTAL_POLL_MS = 15_000;
 
-function DashboardSkeleton() {
+function DashboardSkeleton({ title }: { title?: string }) {
 	return (
-		<Section title="Resources">
+		<Section title={title}>
 			<div className="flex flex-col gap-2 p-4">
 				{Array.from({ length: SKELETON_ROWS }, (_, i) => (
 					<Skeleton key={i} className="h-9 w-full" />
@@ -74,7 +66,6 @@ export function Dashboard() {
 	const total = counted.data?.workspace?.resourceCount ?? 0;
 	const { drafts } = useDrafts(orgId, workspaceId, active?.id);
 	const [draftId] = useQueryState(DRAFT_PARAM);
-	const hrefFor = (id: string) => resourcePath(orgId, workspaceId, id, { env: active?.slug ?? null });
 	// Until grants resolve a scoped viewer is indistinguishable from a workspace reader, and the
 	// workspace view queries environment-wide metrics the proxy refuses them.
 	const loading = envsLoading || grants === undefined || data.isLoading;
@@ -99,7 +90,7 @@ export function Dashboard() {
 			<Page>
 				{heading}
 				{granted.isLoading ? (
-					<DashboardSkeleton />
+					<DashboardSkeleton title="Resources" />
 				) : (
 					<ResourceAccess orgId={orgId} workspaceId={workspaceId} resources={granted.data?.resources ?? []} />
 				)}
@@ -125,16 +116,18 @@ export function Dashboard() {
 		);
 	}
 
+	const empty = total === 0 && drafts.length === 0;
 	return (
 		<Page className="gap-14 pt-9">
-			{heading}
+			{(loading || empty) && heading}
 			{loading || active === undefined ? (
 				<DashboardSkeleton />
-			) : total === 0 && drafts.length === 0 ? (
+			) : empty ? (
 				<EmptyWorkspace />
 			) : (
 				<>
-					<Totals
+					<PageHeader
+						title="Dashboard"
 						actions={
 							<NewResourceMenu
 								serviceHref={newResourcePath(orgId, workspaceId, { env: active.slug })}
@@ -143,12 +136,17 @@ export function Dashboard() {
 								disabled={false}
 							/>
 						}
-						orgId={orgId}
-						workspaceId={workspaceId}
-						environmentId={active.id}
-						envName={active.slug}
-						hrefFor={hrefFor}
-						nowMs={nowMs}
+					/>
+					<WidgetGrid
+						widgets={DEFAULT_WIDGETS}
+						scope={{
+							orgId,
+							workspaceId,
+							environmentId: active.id,
+							envSlug: active.slug,
+							envName: active.name,
+							nowMs,
+						}}
 					/>
 					<ResourceGroups
 						orgId={orgId}
@@ -165,14 +163,6 @@ export function Dashboard() {
 								<ArrowRightIcon />
 							</Button>
 						}
-					/>
-					<RecentDeployments
-						orgId={orgId}
-						workspaceId={workspaceId}
-						environmentId={active.id}
-						envSlug={active.slug}
-						envName={active.name}
-						nowMs={nowMs}
 					/>
 				</>
 			)}

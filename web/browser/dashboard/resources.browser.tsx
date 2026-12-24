@@ -40,7 +40,7 @@ test("the dashboard bounds its deployment history queries", async () => {
 	const listed = api.requests(DeploymentService, "listDeployments");
 	expect(listed.length).toBeGreaterThan(0);
 	for (const request of listed) {
-		expect(request.pageSize).toBe(10);
+		expect(request.pageSize).toBe(200);
 		expect(request.startTime).toBeDefined();
 	}
 });
@@ -65,7 +65,10 @@ test("View all opens the resources page with the table's search, filters and sor
 		dashboardApi(),
 		"?env=production&q=responsive&status=healthy&sort=created.desc&size=50&unrelated=1",
 	);
-	await page.getByRole("link", { name: "View all", exact: true }).first().click();
+	await page
+		.getByRole("region", { name: "Resources", exact: true })
+		.getByRole("link", { name: "View all", exact: true })
+		.click();
 	await expect.poll(() => router.state.location.pathname).toMatch(/\/resources$/);
 	const params = new URLSearchParams(router.state.location.search);
 	expect(Object.fromEntries(params)).toEqual({

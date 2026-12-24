@@ -5,7 +5,9 @@ import { isInFlight } from "@/lib/deployment-utils";
 import { DAY_MS } from "@/lib/time";
 
 export const DEPLOYMENT_WINDOW_MS = DAY_MS;
-export const DEPLOYMENT_LIMIT = 10;
+/** How many of the newest deployments are grouped into rollouts, the API's largest page. */
+export const DEPLOYMENT_LOAD = 200;
+export const ROLLOUT_ROWS = 10;
 export const ALL_DEPLOYMENTS = "all";
 
 export type DeploymentState = "running" | "progress" | "failed" | "superseded" | "other";
