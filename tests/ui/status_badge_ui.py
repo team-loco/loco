@@ -148,6 +148,8 @@ def expect_badges(scope, labels):
 
 def check_dashboard(page):
     check_resources_table(page, "?env=production")
+    # The deployments share one rollout; its resources carry their own statuses.
+    page.get_by_role("button", name=re.compile("^Show the resources of ")).click()
     expect_running(page)
 
 

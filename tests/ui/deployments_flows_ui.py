@@ -1057,7 +1057,7 @@ def job(browser, manual=False):
         )
     # The dashboard lists the job in its Jobs section, and the resources page tags it.
     page.goto(base + "?env=production")
-    jobs = page.get_by_role("table", name="Jobs")
+    jobs = page.get_by_role("table", name="Jobs", exact=True)
     expect(jobs.get_by_role("row").filter(has_text=name)).to_be_visible()
     expect(jobs.get_by_role("row").filter(has_text=label)).to_be_visible()
     page.goto(base + "/resources?env=production&q=" + name)
