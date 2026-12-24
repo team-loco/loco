@@ -180,6 +180,7 @@ var notAudited = map[string]string{
 	authv1connect.AuthServiceRefreshWebSessionProcedure:           "renews an existing session",
 	authv1connect.AuthServiceSignOutProcedure:                     "ends the caller's own session",
 	userv1connect.UserServiceLogoutProcedure:                      "ends the caller's own session",
+	userv1connect.UserServiceUpdatePreferencesProcedure:           "how the dashboard looks to the caller alone",
 	ingestv1connect.IngestServiceIssueTokenProcedure:              "telemetry credential for a cluster's collectors",
 	registryv1connect.RegistryServiceIssuePullCredentialProcedure: "short-lived image pull credential for a workload",
 }

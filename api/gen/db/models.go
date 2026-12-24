@@ -1699,6 +1699,13 @@ type User struct {
 	UpdatedAt time.Time  `json:"updatedAt"`
 }
 
+type UserPreference struct {
+	UserID        uuid.UUID  `json:"userId"`
+	WorkspaceID   *uuid.UUID `json:"workspaceId"`
+	EnvironmentID *uuid.UUID `json:"environmentId"`
+	Settings      []byte     `json:"settings"`
+}
+
 type UserScope struct {
 	UserID          uuid.UUID  `json:"userId"`
 	Scope           Scope      `json:"scope"`

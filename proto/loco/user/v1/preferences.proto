@@ -1,0 +1,399 @@
+syntax = "proto3";
+
+package loco.user.v1;
+
+import "buf/validate/validate.proto";
+
+option go_package = "github.com/team-loco/loco/gen/go/loco/user/v1;userv1";
+
+// GetPreferencesRequest names the scopes to read beside the account, which is always read.
+message GetPreferencesRequest {
+  // Needs read on the workspace or on one of its resources.
+  string workspace_id = 1 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  // Needs read on the environment's workspace, which is workspace_id when both are set.
+  string environment_id = 2 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+// GetPreferencesResponse holds every setting of the scopes read. A setting the person never changed
+// holds its default.
+message GetPreferencesResponse {
+  AccountPreferences account = 1;
+  // Set when the request names a workspace.
+  WorkspacePreferences workspace = 2;
+  // Set when the request names an environment.
+  EnvironmentPreferences environment = 3;
+  // One widget of each kind at its default size and settings, its id naming the kind; set when the
+  // request names an environment. A widget added to a layout needs an id of its own.
+  repeated DashboardWidget widget_defaults = 4;
+}
+
+// UpdatePreferencesRequest changes the settings that are set and keeps every other one. The scopes
+// need the access GetPreferencesRequest names.
+message UpdatePreferencesRequest {
+  AccountPreferences account = 1;
+  string workspace_id = 2 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  WorkspacePreferences workspace = 3;
+  string environment_id = 4 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  EnvironmentPreferences environment = 5;
+  // Returns the environment's dashboard to the default layout.
+  bool reset_dashboard = 6;
+
+  option (buf.validate.message).cel = {
+    id: "update_preferences.workspace_id"
+    message: "workspace needs workspace_id"
+    expression: "!has(this.workspace) || this.workspace_id != ''"
+  };
+  option (buf.validate.message).cel = {
+    id: "update_preferences.environment_id"
+    message: "environment and reset_dashboard need environment_id"
+    expression: "(!has(this.environment) && !this.reset_dashboard) || this.environment_id != ''"
+  };
+  option (buf.validate.message).cel = {
+    id: "update_preferences.reset_dashboard"
+    message: "set environment or reset_dashboard, not both"
+    expression: "!has(this.environment) || !this.reset_dashboard"
+  };
+}
+
+message UpdatePreferencesResponse {}
+
+// AccountPreferences apply to the person everywhere.
+message AccountPreferences {
+  optional TimeDisplay time_display = 1 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  optional ClockFormat clock_format = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  optional ColorMode color_mode = 3 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  optional ColorTheme color_theme = 4 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // Plays a sound when the mode switches between light and dark.
+  optional bool sounds = 5;
+  // Shows pop-up messages.
+  optional bool toasts = 6;
+  // Shows a log line's JSON with the JSON inside its strings parsed.
+  optional bool log_parsed_json = 7;
+  optional LogDetailView log_detail_view = 8 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // Wraps long lines of a log's JSON.
+  optional bool log_wrap_json = 9;
+}
+
+enum TimeDisplay {
+  TIME_DISPLAY_UNSPECIFIED = 0;
+  // The time zone the browser reports.
+  TIME_DISPLAY_LOCAL = 1;
+  TIME_DISPLAY_UTC = 2;
+}
+
+enum ClockFormat {
+  CLOCK_FORMAT_UNSPECIFIED = 0;
+  CLOCK_FORMAT_12_HOUR = 1;
+  CLOCK_FORMAT_24_HOUR = 2;
+}
+
+enum ColorMode {
+  COLOR_MODE_UNSPECIFIED = 0;
+  // Follows the operating system.
+  COLOR_MODE_SYSTEM = 1;
+  COLOR_MODE_LIGHT = 2;
+  COLOR_MODE_DARK = 3;
+}
+
+enum ColorTheme {
+  COLOR_THEME_UNSPECIFIED = 0;
+  COLOR_THEME_LOCO = 1;
+  COLOR_THEME_CATPPUCCIN = 2;
+  COLOR_THEME_ROSE_PINE = 3;
+  COLOR_THEME_SOLARIZED = 4;
+  COLOR_THEME_NEOBRUTAL = 5;
+  COLOR_THEME_PAPER = 6;
+  COLOR_THEME_MINT = 7;
+}
+
+// LogDetailView is how an open log line shows its fields.
+enum LogDetailView {
+  LOG_DETAIL_VIEW_UNSPECIFIED = 0;
+  LOG_DETAIL_VIEW_ATTRIBUTES = 1;
+  LOG_DETAIL_VIEW_JSON = 2;
+}
+
+// WorkspacePreferences apply to the person in one workspace: the queries pinned in each
+// Observability view.
+message WorkspacePreferences {
+  PinnedQueries pinned_logs = 1;
+  PinnedQueries pinned_metrics = 2;
+  PinnedQueries pinned_traces = 3;
+  PinnedQueries pinned_events = 4;
+}
+
+message PinnedQueries {
+  repeated string queries = 1 [(buf.validate.field).repeated = {
+    max_items: 50
+    unique: true
+    items: {
+      string: {
+        min_len: 1
+        max_bytes: 4096
+      }
+    }
+  }];
+}
+
+// EnvironmentPreferences apply to the person in one environment.
+message EnvironmentPreferences {
+  // An update replaces the whole layout.
+  DashboardLayout dashboard = 1;
+}
+
+// DashboardLayout is the dashboard's widgets in reading order.
+message DashboardLayout {
+  repeated DashboardWidget widgets = 1 [
+    (buf.validate.field).repeated.max_items = 30,
+    (buf.validate.field).cel = {
+      id: "dashboard.widget_ids"
+      message: "widget ids must be unique"
+      expression: "this.map(widget, widget.id).unique()"
+    }
+  ];
+}
+
+// DashboardWidget is one card. A resource its settings name may have been deleted since.
+message DashboardWidget {
+  // Unique in the layout.
+  string id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  // The widget's width in a row of 12 columns.
+  int32 columns = 2 [(buf.validate.field).int32 = {
+    gte: 3
+    lte: 12
+  }];
+  // The time range before now the widget shows; unset follows the dashboard's.
+  optional int32 range_seconds = 3 [(buf.validate.field).int32 = {
+    gte: 60
+    lte: 2592000
+  }];
+  oneof settings {
+    option (buf.validate.oneof).required = true;
+    RequestsWidget requests = 4;
+    ErrorsWidget errors = 5;
+    LatencyWidget latency = 6;
+    BandwidthOutWidget bandwidth_out = 7;
+    AllocatedWidget allocated = 8;
+    ServiceMapWidget service_map = 9;
+    ErrorEventsWidget error_events = 10;
+    DeploymentsWidget deployments = 11;
+    BuildsWidget builds = 12;
+    JobsWidget jobs = 13;
+    ResourceChartWidget resource_chart = 14;
+    LogsWidget logs = 15;
+  }
+}
+
+message RequestsWidget {
+  // Empty shows every public resource.
+  repeated string resource_ids = 1 [(buf.validate.field).repeated = {
+    max_items: 100
+    unique: true
+    items: {
+      string: {uuid: true}
+    }
+  }];
+}
+
+message ErrorsWidget {
+  // Empty shows every public resource.
+  repeated string resource_ids = 1 [(buf.validate.field).repeated = {
+    max_items: 100
+    unique: true
+    items: {
+      string: {uuid: true}
+    }
+  }];
+  ErrorStatuses statuses = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+}
+
+// ErrorStatuses are the HTTP responses counted as errors.
+enum ErrorStatuses {
+  ERROR_STATUSES_UNSPECIFIED = 0;
+  // 5xx.
+  ERROR_STATUSES_SERVER = 1;
+  // 4xx and 5xx.
+  ERROR_STATUSES_CLIENT_AND_SERVER = 2;
+}
+
+message LatencyWidget {
+  // Empty shows every public resource.
+  repeated string resource_ids = 1 [(buf.validate.field).repeated = {
+    max_items: 100
+    unique: true
+    items: {
+      string: {uuid: true}
+    }
+  }];
+  LatencyPercentile percentile = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+}
+
+enum LatencyPercentile {
+  LATENCY_PERCENTILE_UNSPECIFIED = 0;
+  LATENCY_PERCENTILE_P50 = 1;
+  LATENCY_PERCENTILE_P95 = 2;
+  LATENCY_PERCENTILE_P99 = 3;
+}
+
+message BandwidthOutWidget {
+  // Empty shows every public resource.
+  repeated string resource_ids = 1 [(buf.validate.field).repeated = {
+    max_items: 100
+    unique: true
+    items: {
+      string: {uuid: true}
+    }
+  }];
+}
+
+// AllocatedWidget shows the CPU and memory reserved at this moment, whatever the time range.
+message AllocatedWidget {}
+
+// ServiceMapWidget draws a line between resources whose variables refer to each other.
+message ServiceMapWidget {
+  repeated string hidden_resource_ids = 1 [(buf.validate.field).repeated = {
+    max_items: 100
+    unique: true
+    items: {
+      string: {uuid: true}
+    }
+  }];
+}
+
+message ErrorEventsWidget {
+  // Empty shows every resource.
+  repeated string resource_ids = 1 [(buf.validate.field).repeated = {
+    max_items: 100
+    unique: true
+    items: {
+      string: {uuid: true}
+    }
+  }];
+  // Shows warnings beside errors.
+  bool include_warnings = 2;
+  int32 rows = 3 [(buf.validate.field).int32 = {
+    gte: 3
+    lte: 10
+  }];
+}
+
+message DeploymentsWidget {
+  // The status filter the widget opens with.
+  DeploymentsFilter filter = 1 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  int32 rows = 2 [(buf.validate.field).int32 = {
+    gte: 3
+    lte: 10
+  }];
+}
+
+enum DeploymentsFilter {
+  DEPLOYMENTS_FILTER_UNSPECIFIED = 0;
+  DEPLOYMENTS_FILTER_ALL = 1;
+  DEPLOYMENTS_FILTER_RUNNING = 2;
+  DEPLOYMENTS_FILTER_IN_PROGRESS = 3;
+  DEPLOYMENTS_FILTER_FAILED = 4;
+}
+
+message BuildsWidget {
+  // Empty shows every resource.
+  repeated string resource_ids = 1 [(buf.validate.field).repeated = {
+    max_items: 100
+    unique: true
+    items: {
+      string: {uuid: true}
+    }
+  }];
+  bool failed_only = 2;
+  int32 rows = 3 [(buf.validate.field).int32 = {
+    gte: 3
+    lte: 10
+  }];
+}
+
+message JobsWidget {
+  // Empty shows every job.
+  repeated string resource_ids = 1 [(buf.validate.field).repeated = {
+    max_items: 50
+    unique: true
+    items: {
+      string: {uuid: true}
+    }
+  }];
+}
+
+// ResourceChartWidget draws one metric of one resource.
+message ResourceChartWidget {
+  // Empty until the person picks one.
+  string resource_id = 1 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  ResourceMetric metric = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // Empty combines every region.
+  string region = 3 [(buf.validate.field).string.max_len = 63];
+}
+
+enum ResourceMetric {
+  RESOURCE_METRIC_UNSPECIFIED = 0;
+  RESOURCE_METRIC_CPU = 1;
+  RESOURCE_METRIC_MEMORY = 2;
+  RESOURCE_METRIC_REQUESTS = 3;
+  RESOURCE_METRIC_ERRORS = 4;
+  RESOURCE_METRIC_LATENCY = 5;
+}
+
+// LogsWidget shows the newest lines of a log query.
+message LogsWidget {
+  // Empty matches every log.
+  string query = 1 [(buf.validate.field).string.max_bytes = 4096];
+  // Empty reads every resource.
+  repeated string resource_ids = 2 [(buf.validate.field).repeated = {
+    max_items: 100
+    unique: true
+    items: {
+      string: {uuid: true}
+    }
+  }];
+}

@@ -1333,7 +1333,7 @@ var File_loco_user_v1_user_proto protoreflect.FileDescriptor
 
 const file_loco_user_v1_user_proto_rawDesc = "" +
 	"\n" +
-	"\x17loco/user/v1/user.proto\x12\floco.user.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/token/v1/token.proto\"\xc9\x02\n" +
+	"\x17loco/user/v1/user.proto\x12\floco.user.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/token/v1/token.proto\x1a\x1eloco/user/v1/preferences.proto\"\xc9\x02\n" +
 	"\x04User\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12\x1d\n" +
@@ -1432,7 +1432,7 @@ const file_loco_user_v1_user_proto_rawDesc = "" +
 	"\vSessionKind\x12\x1c\n" +
 	"\x18SESSION_KIND_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10SESSION_KIND_WEB\x10\x01\x12\x14\n" +
-	"\x10SESSION_KIND_CLI\x10\x022\xad\x05\n" +
+	"\x10SESSION_KIND_CLI\x10\x022\xf0\x06\n" +
 	"\vUserService\x12F\n" +
 	"\aGetUser\x12\x1c.loco.user.v1.GetUserRequest\x1a\x1d.loco.user.v1.GetUserResponse\x12C\n" +
 	"\x06WhoAmI\x12\x1b.loco.user.v1.WhoAmIRequest\x1a\x1c.loco.user.v1.WhoAmIResponse\x12O\n" +
@@ -1443,7 +1443,9 @@ const file_loco_user_v1_user_proto_rawDesc = "" +
 	"DeleteUser\x12\x1f.loco.user.v1.DeleteUserRequest\x1a .loco.user.v1.DeleteUserResponse\x12C\n" +
 	"\x06Logout\x12\x1b.loco.user.v1.LogoutRequest\x1a\x1c.loco.user.v1.LogoutResponse\x12U\n" +
 	"\fListSessions\x12!.loco.user.v1.ListSessionsRequest\x1a\".loco.user.v1.ListSessionsResponse\x12X\n" +
-	"\rRevokeSession\x12\".loco.user.v1.RevokeSessionRequest\x1a#.loco.user.v1.RevokeSessionResponseB6Z4github.com/team-loco/loco/gen/go/loco/user/v1;userv1b\x06proto3"
+	"\rRevokeSession\x12\".loco.user.v1.RevokeSessionRequest\x1a#.loco.user.v1.RevokeSessionResponse\x12[\n" +
+	"\x0eGetPreferences\x12#.loco.user.v1.GetPreferencesRequest\x1a$.loco.user.v1.GetPreferencesResponse\x12d\n" +
+	"\x11UpdatePreferences\x12&.loco.user.v1.UpdatePreferencesRequest\x1a'.loco.user.v1.UpdatePreferencesResponseB6Z4github.com/team-loco/loco/gen/go/loco/user/v1;userv1b\x06proto3"
 
 var (
 	file_loco_user_v1_user_proto_rawDescOnce sync.Once
@@ -1485,6 +1487,10 @@ var file_loco_user_v1_user_proto_goTypes = []any{
 	(*RevokeSessionResponse)(nil),            // 22: loco.user.v1.RevokeSessionResponse
 	(*timestamppb.Timestamp)(nil),            // 23: google.protobuf.Timestamp
 	(v1.EntityType)(0),                       // 24: loco.token.v1.EntityType
+	(*GetPreferencesRequest)(nil),            // 25: loco.user.v1.GetPreferencesRequest
+	(*UpdatePreferencesRequest)(nil),         // 26: loco.user.v1.UpdatePreferencesRequest
+	(*GetPreferencesResponse)(nil),           // 27: loco.user.v1.GetPreferencesResponse
+	(*UpdatePreferencesResponse)(nil),        // 28: loco.user.v1.UpdatePreferencesResponse
 }
 var file_loco_user_v1_user_proto_depIdxs = []int32{
 	23, // 0: loco.user.v1.User.created_at:type_name -> google.protobuf.Timestamp
@@ -1510,16 +1516,20 @@ var file_loco_user_v1_user_proto_depIdxs = []int32{
 	12, // 20: loco.user.v1.UserService.Logout:input_type -> loco.user.v1.LogoutRequest
 	19, // 21: loco.user.v1.UserService.ListSessions:input_type -> loco.user.v1.ListSessionsRequest
 	21, // 22: loco.user.v1.UserService.RevokeSession:input_type -> loco.user.v1.RevokeSessionRequest
-	4,  // 23: loco.user.v1.UserService.GetUser:output_type -> loco.user.v1.GetUserResponse
-	8,  // 24: loco.user.v1.UserService.WhoAmI:output_type -> loco.user.v1.WhoAmIResponse
-	6,  // 25: loco.user.v1.UserService.UpdateUser:output_type -> loco.user.v1.UpdateUserResponse
-	17, // 26: loco.user.v1.UserService.GetAccountDeletionImpact:output_type -> loco.user.v1.GetAccountDeletionImpactResponse
-	11, // 27: loco.user.v1.UserService.DeleteUser:output_type -> loco.user.v1.DeleteUserResponse
-	13, // 28: loco.user.v1.UserService.Logout:output_type -> loco.user.v1.LogoutResponse
-	20, // 29: loco.user.v1.UserService.ListSessions:output_type -> loco.user.v1.ListSessionsResponse
-	22, // 30: loco.user.v1.UserService.RevokeSession:output_type -> loco.user.v1.RevokeSessionResponse
-	23, // [23:31] is the sub-list for method output_type
-	15, // [15:23] is the sub-list for method input_type
+	25, // 23: loco.user.v1.UserService.GetPreferences:input_type -> loco.user.v1.GetPreferencesRequest
+	26, // 24: loco.user.v1.UserService.UpdatePreferences:input_type -> loco.user.v1.UpdatePreferencesRequest
+	4,  // 25: loco.user.v1.UserService.GetUser:output_type -> loco.user.v1.GetUserResponse
+	8,  // 26: loco.user.v1.UserService.WhoAmI:output_type -> loco.user.v1.WhoAmIResponse
+	6,  // 27: loco.user.v1.UserService.UpdateUser:output_type -> loco.user.v1.UpdateUserResponse
+	17, // 28: loco.user.v1.UserService.GetAccountDeletionImpact:output_type -> loco.user.v1.GetAccountDeletionImpactResponse
+	11, // 29: loco.user.v1.UserService.DeleteUser:output_type -> loco.user.v1.DeleteUserResponse
+	13, // 30: loco.user.v1.UserService.Logout:output_type -> loco.user.v1.LogoutResponse
+	20, // 31: loco.user.v1.UserService.ListSessions:output_type -> loco.user.v1.ListSessionsResponse
+	22, // 32: loco.user.v1.UserService.RevokeSession:output_type -> loco.user.v1.RevokeSessionResponse
+	27, // 33: loco.user.v1.UserService.GetPreferences:output_type -> loco.user.v1.GetPreferencesResponse
+	28, // 34: loco.user.v1.UserService.UpdatePreferences:output_type -> loco.user.v1.UpdatePreferencesResponse
+	25, // [25:35] is the sub-list for method output_type
+	15, // [15:25] is the sub-list for method input_type
 	15, // [15:15] is the sub-list for extension type_name
 	15, // [15:15] is the sub-list for extension extendee
 	0,  // [0:15] is the sub-list for field type_name
@@ -1530,6 +1540,7 @@ func file_loco_user_v1_user_proto_init() {
 	if File_loco_user_v1_user_proto != nil {
 		return
 	}
+	file_loco_user_v1_preferences_proto_init()
 	file_loco_user_v1_user_proto_msgTypes[1].OneofWrappers = []any{
 		(*GetUserRequest_UserId)(nil),
 		(*GetUserRequest_Email)(nil),

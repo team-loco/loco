@@ -10877,6 +10877,68 @@
         }
       }
     },
+    "/loco.user.v1.UserService/GetPreferences": {
+      "post": {
+        "tags": [
+          "loco.user.v1.UserService"
+        ],
+        "summary": "GetPreferences",
+        "description": "GetPreferences reads the signed-in person's own settings. It needs a session sign-in.",
+        "operationId": "loco.user.v1.UserService.GetPreferences",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.user.v1.GetPreferencesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.user.v1.GetPreferencesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.user.v1.UserService/GetUser": {
       "post": {
         "tags": [
@@ -11118,6 +11180,68 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/loco.user.v1.RevokeSessionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.user.v1.UserService/UpdatePreferences": {
+      "post": {
+        "tags": [
+          "loco.user.v1.UserService"
+        ],
+        "summary": "UpdatePreferences",
+        "description": "UpdatePreferences changes the signed-in person's own settings. It needs a session sign-in.",
+        "operationId": "loco.user.v1.UserService.UpdatePreferences",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.user.v1.UpdatePreferencesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.user.v1.UpdatePreferencesResponse"
                 }
               }
             }
@@ -27536,6 +27660,179 @@
         "additionalProperties": false,
         "description": "AccountDeletionToken is a surviving token whose owner the caller can currently read."
       },
+      "loco.user.v1.AccountPreferences": {
+        "type": "object",
+        "properties": {
+          "timeDisplay": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/loco.user.v1.TimeDisplay"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "not": {
+              "enum": [
+                "TIME_DISPLAY_UNSPECIFIED"
+              ]
+            },
+            "title": "time_display"
+          },
+          "clockFormat": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/loco.user.v1.ClockFormat"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "not": {
+              "enum": [
+                "CLOCK_FORMAT_UNSPECIFIED"
+              ]
+            },
+            "title": "clock_format"
+          },
+          "colorMode": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/loco.user.v1.ColorMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "not": {
+              "enum": [
+                "COLOR_MODE_UNSPECIFIED"
+              ]
+            },
+            "title": "color_mode"
+          },
+          "colorTheme": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/loco.user.v1.ColorTheme"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "not": {
+              "enum": [
+                "COLOR_THEME_UNSPECIFIED"
+              ]
+            },
+            "title": "color_theme"
+          },
+          "sounds": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "title": "sounds",
+            "description": "Plays a sound when the mode switches between light and dark."
+          },
+          "toasts": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "title": "toasts",
+            "description": "Shows pop-up messages."
+          },
+          "logParsedJson": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "title": "log_parsed_json",
+            "description": "Shows a log line's JSON with the JSON inside its strings parsed."
+          },
+          "logDetailView": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/loco.user.v1.LogDetailView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "not": {
+              "enum": [
+                "LOG_DETAIL_VIEW_UNSPECIFIED"
+              ]
+            },
+            "title": "log_detail_view"
+          },
+          "logWrapJson": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "title": "log_wrap_json",
+            "description": "Wraps long lines of a log's JSON."
+          }
+        },
+        "title": "AccountPreferences",
+        "additionalProperties": false,
+        "description": "AccountPreferences apply to the person everywhere."
+      },
+      "loco.user.v1.AllocatedWidget": {
+        "type": "object",
+        "title": "AllocatedWidget",
+        "additionalProperties": false,
+        "description": "AllocatedWidget shows the CPU and memory reserved at this moment, whatever the time range."
+      },
+      "loco.user.v1.BandwidthOutWidget": {
+        "type": "object",
+        "properties": {
+          "resourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "resource_ids",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "description": "Empty shows every public resource."
+          }
+        },
+        "title": "BandwidthOutWidget",
+        "additionalProperties": false
+      },
+      "loco.user.v1.BuildsWidget": {
+        "type": "object",
+        "properties": {
+          "resourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "resource_ids",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "description": "Empty shows every resource."
+          },
+          "failedOnly": {
+            "type": "boolean",
+            "title": "failed_only"
+          },
+          "rows": {
+            "type": "integer",
+            "title": "rows",
+            "maximum": 10,
+            "minimum": 3,
+            "format": "int32"
+          }
+        },
+        "title": "BuildsWidget",
+        "additionalProperties": false
+      },
       "loco.user.v1.ClaimedOrg": {
         "type": "object",
         "properties": {
@@ -27556,6 +27853,342 @@
         "additionalProperties": false,
         "description": "ClaimedOrg is an organization the user joined through an invitation."
       },
+      "loco.user.v1.ClockFormat": {
+        "type": "string",
+        "title": "ClockFormat",
+        "enum": [
+          "CLOCK_FORMAT_UNSPECIFIED",
+          "CLOCK_FORMAT_12_HOUR",
+          "CLOCK_FORMAT_24_HOUR"
+        ]
+      },
+      "loco.user.v1.ColorMode": {
+        "type": "string",
+        "title": "ColorMode",
+        "enum": [
+          "COLOR_MODE_UNSPECIFIED",
+          "COLOR_MODE_SYSTEM",
+          "COLOR_MODE_LIGHT",
+          "COLOR_MODE_DARK"
+        ]
+      },
+      "loco.user.v1.ColorTheme": {
+        "type": "string",
+        "title": "ColorTheme",
+        "enum": [
+          "COLOR_THEME_UNSPECIFIED",
+          "COLOR_THEME_LOCO",
+          "COLOR_THEME_CATPPUCCIN",
+          "COLOR_THEME_ROSE_PINE",
+          "COLOR_THEME_SOLARIZED",
+          "COLOR_THEME_NEOBRUTAL",
+          "COLOR_THEME_PAPER",
+          "COLOR_THEME_MINT"
+        ]
+      },
+      "loco.user.v1.DashboardLayout": {
+        "type": "object",
+        "properties": {
+          "widgets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.user.v1.DashboardWidget"
+            },
+            "title": "widgets",
+            "maxItems": 30,
+            "description": "widget ids must be unique\n"
+          }
+        },
+        "title": "DashboardLayout",
+        "additionalProperties": false,
+        "description": "DashboardLayout is the dashboard's widgets in reading order."
+      },
+      "loco.user.v1.DashboardWidget": {
+        "type": "object",
+        "not": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "requests"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "errors"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "latency"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "bandwidthOut"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "allocated"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "serviceMap"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "errorEvents"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "deployments"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "builds"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "jobs"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "resourceChart"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "logs"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "not": {
+                    "oneOf": [
+                      {
+                        "required": [
+                          "requests"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "errors"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "latency"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "bandwidthOut"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "allocated"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "serviceMap"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "errorEvents"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "deployments"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "builds"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "jobs"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "resourceChart"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "logs"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "requests"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "errors"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "latency"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "bandwidthOut"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "allocated"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "serviceMap"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "errorEvents"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "deployments"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "builds"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "jobs"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "resourceChart"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "logs"
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "id",
+            "maxLength": 64,
+            "minLength": 1,
+            "description": "Unique in the layout."
+          },
+          "columns": {
+            "type": "integer",
+            "title": "columns",
+            "maximum": 12,
+            "minimum": 3,
+            "format": "int32",
+            "description": "The widget's width in a row of 12 columns."
+          },
+          "rangeSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "title": "range_seconds",
+            "maximum": 2592000,
+            "minimum": 60,
+            "format": "int32",
+            "description": "The time range before now the widget shows; unset follows the dashboard's."
+          },
+          "requests": {
+            "title": "requests",
+            "$ref": "#/components/schemas/loco.user.v1.RequestsWidget"
+          },
+          "errors": {
+            "title": "errors",
+            "$ref": "#/components/schemas/loco.user.v1.ErrorsWidget"
+          },
+          "latency": {
+            "title": "latency",
+            "$ref": "#/components/schemas/loco.user.v1.LatencyWidget"
+          },
+          "bandwidthOut": {
+            "title": "bandwidth_out",
+            "$ref": "#/components/schemas/loco.user.v1.BandwidthOutWidget"
+          },
+          "allocated": {
+            "title": "allocated",
+            "$ref": "#/components/schemas/loco.user.v1.AllocatedWidget"
+          },
+          "serviceMap": {
+            "title": "service_map",
+            "$ref": "#/components/schemas/loco.user.v1.ServiceMapWidget"
+          },
+          "errorEvents": {
+            "title": "error_events",
+            "$ref": "#/components/schemas/loco.user.v1.ErrorEventsWidget"
+          },
+          "deployments": {
+            "title": "deployments",
+            "$ref": "#/components/schemas/loco.user.v1.DeploymentsWidget"
+          },
+          "builds": {
+            "title": "builds",
+            "$ref": "#/components/schemas/loco.user.v1.BuildsWidget"
+          },
+          "jobs": {
+            "title": "jobs",
+            "$ref": "#/components/schemas/loco.user.v1.JobsWidget"
+          },
+          "resourceChart": {
+            "title": "resource_chart",
+            "$ref": "#/components/schemas/loco.user.v1.ResourceChartWidget"
+          },
+          "logs": {
+            "title": "logs",
+            "$ref": "#/components/schemas/loco.user.v1.LogsWidget"
+          }
+        },
+        "title": "DashboardWidget",
+        "additionalProperties": false,
+        "description": "DashboardWidget is one card. A resource its settings name may have been deleted since.\n\nExactly one of `requests`, `errors`, `latency`, `bandwidthOut`, `allocated`, `serviceMap`, `errorEvents`, `deployments`, `builds`, `jobs`, `resourceChart`, `logs` must be set."
+      },
       "loco.user.v1.DeleteUserRequest": {
         "type": "object",
         "properties": {
@@ -27574,6 +28207,121 @@
         "title": "DeleteUserResponse",
         "additionalProperties": false,
         "description": "DeleteUserResponse is the response after deleting a user."
+      },
+      "loco.user.v1.DeploymentsFilter": {
+        "type": "string",
+        "title": "DeploymentsFilter",
+        "enum": [
+          "DEPLOYMENTS_FILTER_UNSPECIFIED",
+          "DEPLOYMENTS_FILTER_ALL",
+          "DEPLOYMENTS_FILTER_RUNNING",
+          "DEPLOYMENTS_FILTER_IN_PROGRESS",
+          "DEPLOYMENTS_FILTER_FAILED"
+        ]
+      },
+      "loco.user.v1.DeploymentsWidget": {
+        "type": "object",
+        "properties": {
+          "filter": {
+            "not": {
+              "enum": [
+                "DEPLOYMENTS_FILTER_UNSPECIFIED"
+              ]
+            },
+            "title": "filter",
+            "description": "The status filter the widget opens with.",
+            "$ref": "#/components/schemas/loco.user.v1.DeploymentsFilter"
+          },
+          "rows": {
+            "type": "integer",
+            "title": "rows",
+            "maximum": 10,
+            "minimum": 3,
+            "format": "int32"
+          }
+        },
+        "title": "DeploymentsWidget",
+        "additionalProperties": false
+      },
+      "loco.user.v1.EnvironmentPreferences": {
+        "type": "object",
+        "properties": {
+          "dashboard": {
+            "title": "dashboard",
+            "description": "An update replaces the whole layout.",
+            "$ref": "#/components/schemas/loco.user.v1.DashboardLayout"
+          }
+        },
+        "title": "EnvironmentPreferences",
+        "additionalProperties": false,
+        "description": "EnvironmentPreferences apply to the person in one environment."
+      },
+      "loco.user.v1.ErrorEventsWidget": {
+        "type": "object",
+        "properties": {
+          "resourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "resource_ids",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "description": "Empty shows every resource."
+          },
+          "includeWarnings": {
+            "type": "boolean",
+            "title": "include_warnings",
+            "description": "Shows warnings beside errors."
+          },
+          "rows": {
+            "type": "integer",
+            "title": "rows",
+            "maximum": 10,
+            "minimum": 3,
+            "format": "int32"
+          }
+        },
+        "title": "ErrorEventsWidget",
+        "additionalProperties": false
+      },
+      "loco.user.v1.ErrorStatuses": {
+        "type": "string",
+        "title": "ErrorStatuses",
+        "enum": [
+          "ERROR_STATUSES_UNSPECIFIED",
+          "ERROR_STATUSES_SERVER",
+          "ERROR_STATUSES_CLIENT_AND_SERVER"
+        ],
+        "description": "ErrorStatuses are the HTTP responses counted as errors."
+      },
+      "loco.user.v1.ErrorsWidget": {
+        "type": "object",
+        "properties": {
+          "resourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "resource_ids",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "description": "Empty shows every public resource."
+          },
+          "statuses": {
+            "not": {
+              "enum": [
+                "ERROR_STATUSES_UNSPECIFIED"
+              ]
+            },
+            "title": "statuses",
+            "$ref": "#/components/schemas/loco.user.v1.ErrorStatuses"
+          }
+        },
+        "title": "ErrorsWidget",
+        "additionalProperties": false
       },
       "loco.user.v1.GetAccountDeletionImpactRequest": {
         "type": "object",
@@ -27643,6 +28391,70 @@
         "additionalProperties": false,
         "description": "GetAccountDeletionImpactResponse is a preview; DeleteUser rechecks blockers atomically."
       },
+      "loco.user.v1.GetPreferencesRequest": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "workspace_id",
+            "description": "Needs read on the workspace or on one of its resources."
+          },
+          "environmentId": {
+            "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "environment_id",
+            "description": "Needs read on the environment's workspace, which is workspace_id when both are set."
+          }
+        },
+        "title": "GetPreferencesRequest",
+        "additionalProperties": false,
+        "description": "GetPreferencesRequest names the scopes to read beside the account, which is always read."
+      },
+      "loco.user.v1.GetPreferencesResponse": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "title": "account",
+            "$ref": "#/components/schemas/loco.user.v1.AccountPreferences"
+          },
+          "workspace": {
+            "title": "workspace",
+            "description": "Set when the request names a workspace.",
+            "$ref": "#/components/schemas/loco.user.v1.WorkspacePreferences"
+          },
+          "environment": {
+            "title": "environment",
+            "description": "Set when the request names an environment.",
+            "$ref": "#/components/schemas/loco.user.v1.EnvironmentPreferences"
+          },
+          "widgetDefaults": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.user.v1.DashboardWidget"
+            },
+            "title": "widget_defaults",
+            "description": "One widget of each kind at its default size and settings, its id naming the kind; set when the\n request names an environment. A widget added to a layout needs an id of its own."
+          }
+        },
+        "title": "GetPreferencesResponse",
+        "additionalProperties": false,
+        "description": "GetPreferencesResponse holds every setting of the scopes read. A setting the person never changed\n holds its default."
+      },
       "loco.user.v1.GetUserRequest": {
         "type": "object",
         "not": {
@@ -27679,6 +28491,61 @@
         "additionalProperties": false,
         "description": "GetUserResponse is the response containing the user."
       },
+      "loco.user.v1.JobsWidget": {
+        "type": "object",
+        "properties": {
+          "resourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "resource_ids",
+            "maxItems": 50,
+            "uniqueItems": true,
+            "description": "Empty shows every job."
+          }
+        },
+        "title": "JobsWidget",
+        "additionalProperties": false
+      },
+      "loco.user.v1.LatencyPercentile": {
+        "type": "string",
+        "title": "LatencyPercentile",
+        "enum": [
+          "LATENCY_PERCENTILE_UNSPECIFIED",
+          "LATENCY_PERCENTILE_P50",
+          "LATENCY_PERCENTILE_P95",
+          "LATENCY_PERCENTILE_P99"
+        ]
+      },
+      "loco.user.v1.LatencyWidget": {
+        "type": "object",
+        "properties": {
+          "resourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "resource_ids",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "description": "Empty shows every public resource."
+          },
+          "percentile": {
+            "not": {
+              "enum": [
+                "LATENCY_PERCENTILE_UNSPECIFIED"
+              ]
+            },
+            "title": "percentile",
+            "$ref": "#/components/schemas/loco.user.v1.LatencyPercentile"
+          }
+        },
+        "title": "LatencyWidget",
+        "additionalProperties": false
+      },
       "loco.user.v1.ListSessionsRequest": {
         "type": "object",
         "properties": {
@@ -27713,6 +28580,16 @@
         "title": "ListSessionsResponse",
         "additionalProperties": false
       },
+      "loco.user.v1.LogDetailView": {
+        "type": "string",
+        "title": "LogDetailView",
+        "enum": [
+          "LOG_DETAIL_VIEW_UNSPECIFIED",
+          "LOG_DETAIL_VIEW_ATTRIBUTES",
+          "LOG_DETAIL_VIEW_JSON"
+        ],
+        "description": "LogDetailView is how an open log line shows its fields."
+      },
       "loco.user.v1.LogoutRequest": {
         "type": "object",
         "title": "LogoutRequest",
@@ -27724,6 +28601,114 @@
         "title": "LogoutResponse",
         "additionalProperties": false,
         "description": "LogoutResponse is the response after logging out."
+      },
+      "loco.user.v1.LogsWidget": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "title": "query",
+            "description": "Empty matches every log.\nstring.max_bytes = 4096\n"
+          },
+          "resourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "resource_ids",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "description": "Empty reads every resource."
+          }
+        },
+        "title": "LogsWidget",
+        "additionalProperties": false,
+        "description": "LogsWidget shows the newest lines of a log query."
+      },
+      "loco.user.v1.PinnedQueries": {
+        "type": "object",
+        "properties": {
+          "queries": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "description": "string.max_bytes = 4096\n"
+            },
+            "title": "queries",
+            "maxItems": 50,
+            "uniqueItems": true
+          }
+        },
+        "title": "PinnedQueries",
+        "additionalProperties": false
+      },
+      "loco.user.v1.RequestsWidget": {
+        "type": "object",
+        "properties": {
+          "resourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "resource_ids",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "description": "Empty shows every public resource."
+          }
+        },
+        "title": "RequestsWidget",
+        "additionalProperties": false
+      },
+      "loco.user.v1.ResourceChartWidget": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "resource_id",
+            "description": "Empty until the person picks one."
+          },
+          "metric": {
+            "not": {
+              "enum": [
+                "RESOURCE_METRIC_UNSPECIFIED"
+              ]
+            },
+            "title": "metric",
+            "$ref": "#/components/schemas/loco.user.v1.ResourceMetric"
+          },
+          "region": {
+            "type": "string",
+            "title": "region",
+            "maxLength": 63,
+            "description": "Empty combines every region."
+          }
+        },
+        "title": "ResourceChartWidget",
+        "additionalProperties": false,
+        "description": "ResourceChartWidget draws one metric of one resource."
+      },
+      "loco.user.v1.ResourceMetric": {
+        "type": "string",
+        "title": "ResourceMetric",
+        "enum": [
+          "RESOURCE_METRIC_UNSPECIFIED",
+          "RESOURCE_METRIC_CPU",
+          "RESOURCE_METRIC_MEMORY",
+          "RESOURCE_METRIC_REQUESTS",
+          "RESOURCE_METRIC_ERRORS",
+          "RESOURCE_METRIC_LATENCY"
+        ]
       },
       "loco.user.v1.RevokeSessionRequest": {
         "type": "object",
@@ -27754,6 +28739,24 @@
         "type": "object",
         "title": "RevokeSessionResponse",
         "additionalProperties": false
+      },
+      "loco.user.v1.ServiceMapWidget": {
+        "type": "object",
+        "properties": {
+          "hiddenResourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "hidden_resource_ids",
+            "maxItems": 100,
+            "uniqueItems": true
+          }
+        },
+        "title": "ServiceMapWidget",
+        "additionalProperties": false,
+        "description": "ServiceMapWidget draws a line between resources whose variables refer to each other."
       },
       "loco.user.v1.Session": {
         "type": "object",
@@ -27801,6 +28804,69 @@
           "SESSION_KIND_CLI"
         ],
         "description": "SessionKind identifies the client that signed in."
+      },
+      "loco.user.v1.TimeDisplay": {
+        "type": "string",
+        "title": "TimeDisplay",
+        "enum": [
+          "TIME_DISPLAY_UNSPECIFIED",
+          "TIME_DISPLAY_LOCAL",
+          "TIME_DISPLAY_UTC"
+        ]
+      },
+      "loco.user.v1.UpdatePreferencesRequest": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "title": "account",
+            "$ref": "#/components/schemas/loco.user.v1.AccountPreferences"
+          },
+          "workspaceId": {
+            "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "workspace_id"
+          },
+          "workspace": {
+            "title": "workspace",
+            "$ref": "#/components/schemas/loco.user.v1.WorkspacePreferences"
+          },
+          "environmentId": {
+            "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "environment_id"
+          },
+          "environment": {
+            "title": "environment",
+            "$ref": "#/components/schemas/loco.user.v1.EnvironmentPreferences"
+          },
+          "resetDashboard": {
+            "type": "boolean",
+            "title": "reset_dashboard",
+            "description": "Returns the environment's dashboard to the default layout."
+          }
+        },
+        "title": "UpdatePreferencesRequest",
+        "additionalProperties": false,
+        "description": "UpdatePreferencesRequest changes the settings that are set and keeps every other one. The scopes\n need the access GetPreferencesRequest names.\nenvironment and reset_dashboard need environment_id\nset environment or reset_dashboard, not both\nworkspace needs workspace_id\n"
+      },
+      "loco.user.v1.UpdatePreferencesResponse": {
+        "type": "object",
+        "title": "UpdatePreferencesResponse",
+        "additionalProperties": false
       },
       "loco.user.v1.UpdateUserRequest": {
         "type": "object",
@@ -27920,6 +28986,30 @@
         "title": "WhoAmIResponse",
         "additionalProperties": false,
         "description": "WhoAmIResponse is the response containing the current user."
+      },
+      "loco.user.v1.WorkspacePreferences": {
+        "type": "object",
+        "properties": {
+          "pinnedLogs": {
+            "title": "pinned_logs",
+            "$ref": "#/components/schemas/loco.user.v1.PinnedQueries"
+          },
+          "pinnedMetrics": {
+            "title": "pinned_metrics",
+            "$ref": "#/components/schemas/loco.user.v1.PinnedQueries"
+          },
+          "pinnedTraces": {
+            "title": "pinned_traces",
+            "$ref": "#/components/schemas/loco.user.v1.PinnedQueries"
+          },
+          "pinnedEvents": {
+            "title": "pinned_events",
+            "$ref": "#/components/schemas/loco.user.v1.PinnedQueries"
+          }
+        },
+        "title": "WorkspacePreferences",
+        "additionalProperties": false,
+        "description": "WorkspacePreferences apply to the person in one workspace: the queries pinned in each\n Observability view."
       },
       "loco.webhook.v1.CreateWebhookRequest": {
         "type": "object",

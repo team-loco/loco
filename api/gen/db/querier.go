@@ -257,6 +257,7 @@ type Querier interface {
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (User, error)
 	GetUserByIdentity(ctx context.Context, arg GetUserByIdentityParams) (GetUserByIdentityRow, error)
+	GetUserPreferences(ctx context.Context, arg GetUserPreferencesParams) ([]GetUserPreferencesRow, error)
 	GetUserScopes(ctx context.Context, userID uuid.UUID) ([]GetUserScopesRow, error)
 	// what scopes does user x have on entity y?
 	GetUserScopesOnEntity(ctx context.Context, arg GetUserScopesOnEntityParams) ([]GetUserScopesOnEntityRow, error)
@@ -526,6 +527,8 @@ type Querier interface {
 	// are share-locked first, so a pause or removal either commits before and excludes the cluster, or waits for this
 	// transaction.
 	MarkSilentClusters(ctx context.Context, silentAfterSeconds float64) ([]MarkSilentClustersRow, error)
+	// MergeUserPreferences replaces the settings the patch names; a null takes one back to its default.
+	MergeUserPreferences(ctx context.Context, arg MergeUserPreferencesParams) error
 	MoveAccountEmail(ctx context.Context, arg MoveAccountEmailParams) (User, error)
 	NextPlacementRetry(ctx context.Context, clusterID uuid.UUID) (int64, error)
 	NextRegionNumber(ctx context.Context, prefix string) (int32, error)
