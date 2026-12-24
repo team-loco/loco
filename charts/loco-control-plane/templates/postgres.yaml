@@ -12,8 +12,9 @@ metadata:
 spec:
   instances: {{ .instances }}
   imageName: {{ .image | quote }}
-  # `restart` refuses new connections until every open one closes, for up to smartShutdownTimeout.
   primaryUpdateMethod: switchover
+  # Above 0, a stopping primary refuses new connections while it waits this long for open ones to close.
+  smartShutdownTimeout: 0
   storage:
     size: {{ .storage.size | quote }}
     {{- with .storage.storageClass }}
