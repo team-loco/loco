@@ -28,6 +28,7 @@ import { Scope } from "@gen/loco/token/v1/token_pb";
 import { CollapsibleRow } from "@/components/design/CollapsibleRow";
 import { RegionCard, RegionCards } from "@/components/design/RegionCards";
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/design/Collapsible";
+import { AutofillGlow } from "@/components/design/AutofillGlow";
 import { Button } from "@/components/design/Button";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter } from "@/components/design/Dialog";
 import { EmptyState } from "@/components/design/EmptyState";
@@ -741,6 +742,7 @@ function ServiceForm({
 	const portOpen = chosenPort === undefined;
 	const dockerfile = useExposedPort(env.workspaceId, portOpen ? edits.source : undefined);
 	const exposed = edits.source === undefined ? imageCheck.defaults?.port : dockerfile.port;
+	const autofilledPort = portOpen ? exposed?.toString() : undefined;
 	// Deploying before the default is known would create a worker.
 	const detectingPort = portOpen && (imageCheck.checking || dockerfile.checking);
 	const form: NewResourceForm = {
@@ -757,7 +759,7 @@ function ServiceForm({
 		cpuTarget: size.cpuTarget,
 		isPublic: draftIsPublic(draft),
 		...address(created && !serviceGone, storedDomain, edits, slug, served),
-		port: chosenPort ?? exposed?.toString() ?? "",
+		port: chosenPort ?? autofilledPort ?? "",
 		vars: edits.vars ?? [],
 		health: edits.health ?? defaultHealth(defaults),
 		command: edits.command ?? [],
@@ -984,19 +986,21 @@ function ServiceForm({
 										</PopoverContent>
 									</Popover>
 								}
-								hint={portOpen && exposed !== undefined ? "From EXPOSE" : undefined}
+								hint={autofilledPort !== undefined ? "From EXPOSE" : undefined}
 								error={shown(errors.port, "port") ?? apiError("port")}
 								className="w-[110px] max-w-full [&>span]:items-center [&>span]:justify-start [&>span]:gap-1.5"
 							>
-								<Input
-									value={form.port}
-									inputMode="numeric"
-									className="font-mono"
-									aria-invalid={shown(errors.port, "port") !== null || apiError("port") !== null}
-									onChange={(e) => {
-										set({ port: e.target.value.replace(NON_DIGITS_RE, "") });
-									}}
-								/>
+								<AutofillGlow filled={autofilledPort}>
+									<Input
+										value={form.port}
+										inputMode="numeric"
+										className="font-mono"
+										aria-invalid={shown(errors.port, "port") !== null || apiError("port") !== null}
+										onChange={(e) => {
+											set({ port: e.target.value.replace(NON_DIGITS_RE, "") });
+										}}
+									/>
+								</AutofillGlow>
 							</Field>
 						</div>
 					</DrawerSection>

@@ -952,3 +952,17 @@ test("the port of a container image defaults to the one the image exposes", asyn
 	await expect.poll(() => sentPorts(api)).toEqual({ created: [9090], deployed: [9090] });
 	expect(api.requests(GitHubService, "getExposedPort")).toHaveLength(0);
 });
+
+test("a port filled in while its field has focus keeps the focus, and the field stays clickable", async () => {
+	const service = fixture();
+	const held = service.api.hold<{ port: number }>();
+	service.api.on(GitHubService, { getExposedPort: async () => await held.response });
+	await renderService(service, undecidedDraft(CHOSEN));
+	await field("Port").click();
+	held.release({ port: 3000 });
+	await expect.element(field("Port")).toHaveValue("3000");
+	await expect.element(field("Port")).toHaveFocus();
+	await field("Name").click();
+	await field("Port").click();
+	await expect.element(field("Port")).toHaveFocus();
+});
