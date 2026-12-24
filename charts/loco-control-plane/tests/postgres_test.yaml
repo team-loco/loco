@@ -37,6 +37,12 @@ tests:
           path: spec.instances
           value: 3
       - equal:
+          path: spec.primaryUpdateMethod
+          value: switchover
+      - equal:
+          path: spec.smartShutdownTimeout
+          value: 0
+      - equal:
           path: spec.bootstrap
           value: {initdb: {database: loco, owner: loco}}
       - equal:
