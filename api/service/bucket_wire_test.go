@@ -199,7 +199,7 @@ func TestWireValidatesBucketUpdatesAndObjects(t *testing.T) {
 	}
 	sign := func(first, count int32) *resourcev1.SignBucketUploadPartsRequest {
 		return &resourcev1.SignBucketUploadPartsRequest{
-			ResourceId: wireResourceID, EnvironmentId: wireEnvironmentID, Key: "a.png", UploadId: "1",
+			ResourceId: wireResourceID, EnvironmentId: wireEnvironmentID, Key: testObjectKey, UploadId: "1",
 			FirstPartNumber: first, PartCount: count,
 		}
 	}

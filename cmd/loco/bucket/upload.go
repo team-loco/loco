@@ -60,9 +60,9 @@ func newUploadCmd() *cobra.Command {
 that ends in / is a folder to store it in: photos/ stores cat.png as photos/cat.png.
 
 An object that already has the name is replaced without a question, once the whole file has arrived.
-An upload that fails or is canceled stores nothing and keeps the object that was there. If the answer to
-its last step is lost, the object may have been stored: the error says so and names the command that
-shows it.
+An upload that fails or is canceled stores nothing and keeps the object that was there. If the
+answer to its last step is lost, the object may have been stored: the error says so and names the
+command that shows it.
 
 --env or LOCO_ENV names the environment; a workspace with a single environment uses it.`,
 		Example: `  loco bucket upload uploads cat.png
