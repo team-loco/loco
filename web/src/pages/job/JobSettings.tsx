@@ -41,7 +41,7 @@ import { SettingsNav } from "@/pages/resource/SettingsNav";
 import { LimitFields, RegionFields, SizeFields } from "@/pages/resources/JobSettingsFields";
 
 import { JobScheduleEditor } from "./JobScheduleEditor";
-import { EnvEditor } from "@/pages/resources/NewService";
+import { EnvEditor } from "@/pages/resources/DraftSections";
 
 interface JobSettingsForm extends JobCreateForm {
 	description: string;

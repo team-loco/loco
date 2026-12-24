@@ -998,12 +998,14 @@ def job(browser, manual=False):
     dialog = page.get_by_role("dialog", name="New job", exact=True)
     dialog.get_by_role("textbox", name="Container image", exact=True).fill(image)
     dialog.get_by_role("textbox", name="Name", exact=True).fill(name)
-    schedule = dialog.get_by_role("textbox", name="Schedule (optional)", exact=True)
+    dialog.get_by_role("button", name="Continue", exact=True).click()
+    draft = page.get_by_role("dialog", name=name, exact=True)
+    schedule = draft.get_by_role("textbox", name="Schedule (optional)", exact=True)
     expression = "" if manual else "0 3 * * *"
     label = "Manual" if manual else "At 03:00"
     schedule.fill(expression)
     if not manual:
-        expect(dialog.get_by_text(label, exact=True)).to_be_visible()
+        expect(draft.get_by_text(label, exact=True)).to_be_visible()
 
     with (
         expect_rpc(
@@ -1017,7 +1019,7 @@ def job(browser, manual=False):
             page, "CreateDeployment", lambda body: "job" in body.get("spec", {})
         ) as deployed,
     ):
-        dialog.get_by_role("button", name="Create job", exact=True).click()
+        draft.get_by_role("button", name=f"Deploy {name}", exact=True).click()
     job = created.value.request.post_data_json["spec"]["job"]
     assert job.get("schedule", "") == expression, job
     assert list(job["regions"]) == ["us-ca-1"], job

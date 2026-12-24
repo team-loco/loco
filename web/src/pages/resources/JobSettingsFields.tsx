@@ -1,7 +1,6 @@
 import { useId } from "react";
 import type { RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 
-import { CommandFields } from "@/components/design/CommandFields";
 import { Field } from "@/components/design/Field";
 import { Input } from "@/components/design/Input";
 import { Notice } from "@/components/design/Notice";
@@ -9,7 +8,6 @@ import { RegionCard, RegionCards } from "@/components/design/RegionCards";
 import { SliderValue, StepSlider, stepLabel } from "@/components/design/StepSlider";
 import { isManualJob, MULTI_REGION_NOTE, TIME_ZONES, describeSchedule } from "@/lib/job";
 import { runsInSeveralRegions, type JobSettings, type JobSettingsErrors } from "@/lib/job-form";
-import { DrawerSection } from "./DrawerSection";
 import { cpuWith, memoryWith, type SizeOptions } from "@/lib/sizing";
 
 const NON_DIGITS_RE = /\D/g;
@@ -138,79 +136,45 @@ export function LimitFields({ value, errors, disabled = false, onChange }: Field
 	);
 }
 
-/** The schedule, regions, size, command, retries and time limit of a job. */
-export function JobSettingsFields({
-	value,
-	errors,
-	regions,
-	envName,
-	sizes,
-	disabled = false,
-	onChange,
-}: FieldsProps & { regions: readonly RegionInfo[]; envName: string; sizes: SizeOptions }) {
+export function ScheduleFields({ value, errors, onChange }: Omit<FieldsProps, "disabled">) {
 	const zoneListId = useId();
 	const words = errors.schedule === undefined ? describeSchedule(value.schedule) : "";
 	let hint = words;
 	if (isManualJob(value.schedule.trim())) hint = "Leave empty to run only on request.";
 	else if (words === value.schedule.trim()) hint = "Five fields: minute, hour, day of month, month, day of week.";
 	return (
-		<div className="flex flex-col gap-6">
-			<DrawerSection title="Schedule">
-				<div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-x-[18px] gap-y-3.5 max-sm:grid-cols-1">
-					<Field label="Schedule (optional)" hint={hint} error={errors.schedule}>
-						<Input
-							value={value.schedule}
-							className="font-mono"
-							placeholder="Manual"
-							autoComplete="off"
-							spellCheck={false}
-							disabled={disabled}
-							aria-invalid={errors.schedule !== undefined}
-							onChange={(e) => {
-								onChange({ schedule: e.target.value });
-							}}
-						/>
-					</Field>
-					<Field label="Time zone" hint="An IANA name, such as Europe/Berlin. Empty runs in UTC.">
-						<Input
-							value={value.timeZone}
-							list={zoneListId}
-							className="font-mono"
-							placeholder="UTC"
-							autoComplete="off"
-							spellCheck={false}
-							disabled={disabled}
-							onChange={(e) => {
-								onChange({ timeZone: e.target.value });
-							}}
-						/>
-						<datalist id={zoneListId}>
-							{TIME_ZONES.map((zone) => (
-								<option key={zone} value={zone} />
-							))}
-						</datalist>
-					</Field>
-				</div>
-			</DrawerSection>
-			<DrawerSection title="Regions">
-				<RegionFields
-					value={value}
-					errors={errors}
-					regions={regions}
-					envName={envName}
-					disabled={disabled}
-					onChange={onChange}
+		<div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-x-[18px] gap-y-3.5 max-sm:grid-cols-1">
+			<Field label="Schedule (optional)" hint={hint} error={errors.schedule}>
+				<Input
+					value={value.schedule}
+					className="font-mono"
+					placeholder="Manual"
+					autoComplete="off"
+					spellCheck={false}
+					aria-invalid={errors.schedule !== undefined}
+					onChange={(e) => {
+						onChange({ schedule: e.target.value });
+					}}
 				/>
-			</DrawerSection>
-			<DrawerSection title="Size of a run">
-				<SizeFields value={value} sizes={sizes} disabled={disabled} onChange={onChange} />
-			</DrawerSection>
-			<DrawerSection title="Command">
-				<CommandFields value={value} disabled={disabled} onChange={onChange} />
-			</DrawerSection>
-			<DrawerSection title="Retries and time limit">
-				<LimitFields value={value} errors={errors} disabled={disabled} onChange={onChange} />
-			</DrawerSection>
+			</Field>
+			<Field label="Time zone" hint="An IANA name, such as Europe/Berlin. Empty runs in UTC.">
+				<Input
+					value={value.timeZone}
+					list={zoneListId}
+					className="font-mono"
+					placeholder="UTC"
+					autoComplete="off"
+					spellCheck={false}
+					onChange={(e) => {
+						onChange({ timeZone: e.target.value });
+					}}
+				/>
+				<datalist id={zoneListId}>
+					{TIME_ZONES.map((zone) => (
+						<option key={zone} value={zone} />
+					))}
+				</datalist>
+			</Field>
 		</div>
 	);
 }

@@ -16,6 +16,9 @@ import {
 	removeDraft,
 	type BucketDraft,
 	type ServiceDraft,
+	jobSettings,
+	setDraftImage,
+	type JobDraft,
 } from "./drafts";
 
 function draft(id: string, name = id): ServiceDraft {
@@ -145,5 +148,38 @@ describe("bucket drafts", () => {
 		expect(draftSizing(bucket("a"), { cpu: "1", memory: "1Gi", minReplicas: 1, cpuTarget: 65 })).toBeUndefined();
 		expect(draftSearchFields(bucket("a"))).toEqual(["bucket"]);
 		expect(draftSource(bucket("a"))).toBe("");
+	});
+});
+
+function job(id: string, edits: JobDraft["edits"] = {}): JobDraft {
+	return { type: "job", id, image: "ghcr.io/acme/backup:1", name: id, slug: id, createdMs: 0, edits };
+}
+
+describe("job drafts", () => {
+	const defaults = { cpu: "100m", memory: "128Mi", retries: 0, timeoutSeconds: 300 };
+
+	test("deploy their edits over the installation's defaults", () => {
+		expect(jobSettings(job("a"), defaults, "us-ca-1")).toEqual({
+			schedule: "",
+			timeZone: "UTC",
+			regions: ["us-ca-1"],
+			cpu: "100m",
+			memory: "128Mi",
+			command: [],
+			args: [],
+			retries: "0",
+			timeoutSeconds: "300",
+		});
+		const edits = { schedule: "@daily", timeZone: "", regions: ["us-va-1"], cpu: "1", retries: "" };
+		expect(jobSettings(job("a", edits), defaults, "us-ca-1")).toMatchObject(edits);
+	});
+
+	test("take a new image", () => {
+		expect(setDraftImage([job("a")], "a", "nginx:1")[0]).toMatchObject({ image: "nginx:1" });
+	});
+
+	test("are listed and searched by their image", () => {
+		expect(draftSource(job("a"))).toBe("ghcr.io/acme/backup");
+		expect(draftSearchFields(job("a"))).toEqual(["ghcr.io/acme/backup:1", ""]);
 	});
 });

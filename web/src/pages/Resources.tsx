@@ -29,8 +29,7 @@ import {
 } from "@/lib/routes";
 import { NewResourceMenu } from "@/pages/resources/NewResourceMenu";
 import { NewBucket } from "@/pages/resources/NewBucket";
-import { NewJob } from "@/pages/resources/NewJob";
-import { DraftSheet, NewService } from "@/pages/resources/NewService";
+import { DraftSheet, NewImageResource } from "@/pages/resources/NewService";
 import { EmptyWorkspace } from "@/pages/dashboard/EmptyWorkspace";
 import { ResourcesTable } from "@/pages/resources/ResourcesTable";
 
@@ -138,13 +137,18 @@ export function Resources() {
 			/>
 			{body}
 			{newKind === NEW_JOB && (
-				<NewJob
+				<NewImageResource
+					key={workspaceId}
+					resource={{ type: "job" }}
 					loading={envsLoading}
 					orgId={orgId}
 					workspaceId={workspaceId}
 					env={active}
 					onClose={() => {
 						void setParams({ [NEW_RESOURCE_PARAM]: null });
+					}}
+					onCreated={(id) => {
+						void setParams({ [NEW_RESOURCE_PARAM]: null, [DRAFT_PARAM]: id });
 					}}
 				/>
 			)}
@@ -163,16 +167,19 @@ export function Resources() {
 				/>
 			)}
 			{newService && (
-				<NewService
+				<NewImageResource
 					key={workspaceId}
+					resource={{
+						type: "service",
+						kind: params[NEW_RESOURCE_PARAM] === NEW_REPOSITORY ? "repository" : "image",
+						onKind: (kind) => {
+							void setParams({ [NEW_RESOURCE_PARAM]: kind === "repository" ? NEW_REPOSITORY : "1" });
+						},
+					}}
 					loading={envsLoading}
 					orgId={orgId}
 					workspaceId={workspaceId}
 					env={active}
-					kind={params[NEW_RESOURCE_PARAM] === NEW_REPOSITORY ? "repository" : "image"}
-					onKind={(kind) => {
-						void setParams({ [NEW_RESOURCE_PARAM]: kind === "repository" ? NEW_REPOSITORY : "1" });
-					}}
 					onClose={() => {
 						void setParams({ [NEW_RESOURCE_PARAM]: null });
 					}}

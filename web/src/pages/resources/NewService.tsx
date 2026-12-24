@@ -1,7 +1,7 @@
 import { useQuery as useRpcQuery } from "@connectrpc/connect-query";
 import { toast } from "@/lib/toast";
 import { useSessionForm } from "@/hooks/useSessionForm";
-import { ClipboardPasteIcon, InfoIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { InfoIcon } from "lucide-react";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
@@ -12,22 +12,12 @@ import type { DefaultServiceConfig } from "@gen/loco/config/v1/config_pb";
 import { listAppDomains } from "@gen/loco/domain/v1/domain-DomainService_connectquery";
 import type { AppDomain, ResourceDomain } from "@gen/loco/domain/v1/domain_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
-import { listSecrets } from "@gen/loco/secret/v1/secret-SecretService_connectquery";
-import {
-	getResource,
-	listResourceOutputs,
-	listRegions,
-} from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import { useOrgWorkspace } from "@/context/ContextProvider";
-import { VariableReferenceInput } from "@/components/VariableReferenceInput";
-import { referenceGroups } from "@/pages/resource/variables";
-import { secretsPath, withEnv } from "@/lib/routes";
+import { getResource, listRegions } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 
 import { CollapsibleRow } from "@/components/design/CollapsibleRow";
 import { RegionCard, RegionCards } from "@/components/design/RegionCards";
-import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/design/Collapsible";
 import { Button } from "@/components/design/Button";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter } from "@/components/design/Dialog";
 import { EmptyState } from "@/components/design/EmptyState";
@@ -44,10 +34,8 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { SoonTag } from "@/components/design/SoonTag";
 import { AutoscalingSwitch, autoscales, ScalingFields } from "@/components/design/ScalingFields";
 import { Switch } from "@/components/design/Switch";
-import { CommandFields } from "@/components/design/CommandFields";
 import { SegmentedChoice } from "@/components/design/SegmentedChoice";
 import { Spinner } from "@/components/design/Spinner";
-import { Textarea } from "@/components/design/Textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useDomainAvailability } from "@/hooks/useDomainAvailability";
 import { useImageCheck } from "@/hooks/useImageCheck";
@@ -56,14 +44,14 @@ import { useExposedPort } from "@/hooks/useExposedPort";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useTakenKeys, type TakenKeys } from "@/hooks/useTakenKeys";
-import { DotEnvNotes } from "@/components/DotEnvNotes";
-import { dotEnvNotes, parseDotEnv } from "@/lib/dotenv";
 import {
 	draftIsPublic,
 	draftRegions,
 	draftsKey,
 	serviceSizing,
 	type DraftEdits,
+	type ImageDraft,
+	type RetainedJob,
 	type ServiceDraft,
 } from "@/lib/drafts";
 import {
@@ -83,23 +71,21 @@ import {
 	blockedNotice,
 	firstError,
 	imageError,
-	envRowErrors,
-	mergeEnv,
 	nameFromImage,
 	suggestedNames,
 	servedDomains,
 	validateForm,
 	type ApiField,
-	type EnvRow,
 	type HealthForm,
 	type NewResourceForm,
 } from "@/lib/new-resource";
 import { sizeOptions, type SizeOptions } from "@/lib/sizing";
 import { derivedSlugError, nameError, slug as slugOf } from "@/lib/slug";
-import { startSummary, type CommandValue, type RailpackStart } from "@/lib/start-command";
 import { useServiceDeploy, type DeployError } from "@/hooks/useServiceDeploy";
 import { SourceFields } from "@/pages/resource/SourceFields";
 import { BucketForm } from "./NewBucket";
+import { CommandSection, EnvSection } from "./DraftSections";
+import { JobForm } from "./JobForm";
 import { TypeChip } from "./TypeChip";
 import { DiscardDraftDialog } from "./DiscardDraftDialog";
 import { DrawerSection, FooterError } from "./DrawerSection";
@@ -127,10 +113,6 @@ interface DialogForm {
 	editedName: string | null;
 }
 const EMPTY_FORM: DialogForm = { image: "", source: EMPTY_SOURCE, editedName: null };
-
-function formKey(workspaceId: string): string {
-	return `loco:new-service:${workspaceId}`;
-}
 
 function parseForm(value: unknown): DialogForm {
 	if (typeof value !== "object" || value === null) return EMPTY_FORM;
@@ -163,32 +145,38 @@ const API_FIELD_LABEL: Record<ApiField, string> = {
 };
 const COMMAND_FIELDS: ReadonlySet<ApiField> = new Set(["command", "args"]);
 
-export function NewService({
+const DIALOG_COPY = {
+	service: { title: "New resource", placeholder: "ghcr.io/acme/web:1.4.2", formKey: "new-service" },
+	job: { title: "New job", placeholder: "ghcr.io/acme/backup:1.4.2", formKey: "new-job" },
+};
+
+/** The dialog that starts a service or job draft; only a service can build from a repository. */
+export function NewImageResource({
+	resource,
 	orgId,
 	workspaceId,
 	env,
 	loading,
-	kind: requestedKind,
-	onKind,
 	onClose,
 	onCreated,
 }: {
+	resource: { type: "job" } | { type: "service"; kind: ServiceKind; onKind: (kind: ServiceKind) => void };
 	orgId: string;
 	workspaceId: string;
 	env: Environment | undefined;
 	loading: boolean;
-	kind: ServiceKind;
-	onKind: (kind: ServiceKind) => void;
 	onClose: () => void;
 	onCreated: (draftId: string) => void;
 }) {
+	const { type } = resource;
 	const store = useDrafts(orgId, workspaceId, env?.id);
 	const scopes = useMyScopes();
 	const configured = useInstallations(orgId).data?.configured !== false;
 	const repositoryBlocked = repositoryBlockedReason(scopes.isLoading, configured, scopes.orgMember(orgId));
-	const kind = repositoryBlocked === null ? requestedKind : "image";
+	const kind = resource.type === "service" && repositoryBlocked === null ? resource.kind : "image";
+	const copy = DIALOG_COPY[type];
 	// The dialog edits its own copy, saved to the tab's session when storage allows.
-	const [form, updateForm, clearForm] = useSessionForm(formKey(workspaceId), parseForm);
+	const [form, updateForm, clearForm] = useSessionForm(`loco:${copy.formKey}:${workspaceId}`, parseForm);
 	const { image, source, editedName } = form;
 	const editForm = (patch: (current: DialogForm) => Partial<DialogForm>) => {
 		updateForm((current) => ({ ...current, ...patch(current) }));
@@ -209,7 +197,7 @@ export function NewService({
 			}}
 		>
 			<DialogContent
-				title="New resource"
+				title={copy.title}
 				titleClassName="text-[20px] font-normal tracking-[-0.02em]"
 				size="form"
 				top
@@ -217,8 +205,8 @@ export function NewService({
 			>
 				<ImageStep
 					kind={kind}
-					onKind={onKind}
-					repositoryBlocked={repositoryBlocked}
+					sourceChoice={resource.type === "service" ? { onKind: resource.onKind, repositoryBlocked } : undefined}
+					placeholder={copy.placeholder}
 					orgId={orgId}
 					workspaceId={workspaceId}
 					env={env}
@@ -238,15 +226,17 @@ export function NewService({
 					}}
 					onContinue={() => {
 						const id = crypto.randomUUID();
-						const draft: ServiceDraft = {
-							type: "service",
+						const base = {
 							id,
 							image: kind === "image" ? image.trim() : "",
 							name: name.trim(),
 							slug: slugOf(name),
 							createdMs: Date.now(),
-							edits: kind === "image" ? {} : { source },
 						};
+						const draft: ImageDraft =
+							type === "job"
+								? { ...base, type, edits: {} }
+								: { ...base, type, edits: kind === "image" ? {} : { source } };
 						if (store.create(draft)) {
 							clearForm();
 							continuedRef.current = true;
@@ -261,8 +251,8 @@ export function NewService({
 
 function ImageStep({
 	kind,
-	onKind,
-	repositoryBlocked,
+	sourceChoice,
+	placeholder,
 	orgId,
 	workspaceId,
 	env,
@@ -277,8 +267,9 @@ function ImageStep({
 	onContinue,
 }: {
 	kind: ServiceKind;
-	onKind: (kind: ServiceKind) => void;
-	repositoryBlocked: string | null;
+	/** Set when the resource can also build from a repository. */
+	sourceChoice: { onKind: (kind: ServiceKind) => void; repositoryBlocked: string | null } | undefined;
+	placeholder: string;
 	orgId: string;
 	workspaceId: string;
 	env: Environment | undefined;
@@ -327,22 +318,28 @@ function ImageStep({
 			}}
 		>
 			<DialogBody>
-				<SegmentedChoice
-					label="Source"
-					options={kindOptions(repositoryBlocked)}
-					value={kind}
-					onChange={(next) => {
-						onKind(next === "repository" ? "repository" : "image");
-					}}
-				/>
-				{repositoryBlocked !== null && <p className="m-0 text-[12.5px] text-fg3">{repositoryBlocked}</p>}
+				{sourceChoice !== undefined && (
+					<>
+						<SegmentedChoice
+							label="Source"
+							options={kindOptions(sourceChoice.repositoryBlocked)}
+							value={kind}
+							onChange={(next) => {
+								sourceChoice.onKind(next === "repository" ? "repository" : "image");
+							}}
+						/>
+						{sourceChoice.repositoryBlocked !== null && (
+							<p className="m-0 text-[12.5px] text-fg3">{sourceChoice.repositoryBlocked}</p>
+						)}
+					</>
+				)}
 				{fromImage && (
 					<Field label="Container image" hint="A public image. Private registries aren't supported yet." error={shown}>
 						<Input
 							autoFocus
 							value={image}
 							className="h-9 font-mono"
-							placeholder="ghcr.io/acme/web:1.4.2"
+							placeholder={placeholder}
 							autoComplete="off"
 							spellCheck={false}
 							aria-invalid={shown !== null}
@@ -460,14 +457,21 @@ function DraftPanel({
 		lockName: `${draftsKey(orgId, workspaceId, env.id)}:${draftId}`,
 		readProgress: () => store.savedProgress(draftId),
 	});
+	// Holds the retained job when browser storage refuses it.
+	const [unsavedJob, setUnsavedJob] = useState<RetainedJob>();
+	const retained = draft?.type === "job" ? (draft.retained ?? unsavedJob) : undefined;
+	const createdId = deployment.created ? deployment.resourceId : retained?.resourceId;
 	// Once the service exists its address is the one it stores, whatever the regions now serve.
 	const stored = useRpcQuery(
 		getResource,
-		{ key: { case: "resourceId", value: deployment.resourceId ?? "" } },
-		{ enabled: deployment.created },
+		{ key: { case: "resourceId", value: createdId ?? "" } },
+		{ enabled: createdId !== undefined },
 	);
-	// A service deleted since an earlier attempt reads as not found; the next attempt creates it again.
-	const serviceGone = deployment.created && stored.error instanceof ConnectError && stored.error.code === Code.NotFound;
+	// A resource deleted since an earlier attempt reads as not found; the next attempt creates it again.
+	const gone = stored.error instanceof ConnectError && stored.error.code === Code.NotFound;
+	const serviceGone = deployment.created && gone;
+	const retainedJob = gone ? undefined : retained;
+	const locked = deployment.created || retainedJob !== undefined;
 	const storedDomain = stored.data?.resource?.domains.find((domain) => domain.environmentId === env.id);
 	const navigate = useNavigate();
 	const [tried, setTried] = useState(false);
@@ -476,7 +480,9 @@ function DraftPanel({
 	const [saveFailed, setSaveFailed] = useState(false);
 	const [nameText, setNameText] = useState<string | null>(null);
 
-	const loadError = configQuery.error ?? regionsQuery.error ?? domainsQuery.error;
+	// Only a service has a domain.
+	const domainsError = draft?.type === "service" ? domainsQuery.error : null;
+	const loadError = configQuery.error ?? regionsQuery.error ?? domainsError;
 	const config = configQuery.data;
 	const defaults = config?.serviceDefaults;
 	const persist = (saved: boolean) => {
@@ -494,7 +500,7 @@ function DraftPanel({
 						<SheetTitle className="m-0 flex min-w-0 text-[22px] font-normal tracking-[-0.02em]">
 							<InlineInput
 								aria-label="Name"
-								disabled={deployment.created}
+								disabled={locked}
 								value={nameText ?? draft.name}
 								size={Math.max(6, (nameText ?? draft.name).length + 1)}
 								maxLength={MAX_NAME_LENGTH}
@@ -525,7 +531,7 @@ function DraftPanel({
 				{draft !== undefined && (
 					<InlineInput
 						aria-label="Description"
-						disabled={deployment.created}
+						disabled={locked}
 						placeholder="Add a description"
 						value={draft.edits.description ?? ""}
 						autoComplete="off"
@@ -580,6 +586,46 @@ function DraftPanel({
 					onCreated={(resourceId) => {
 						store.discard(draft.id);
 						toast.success(withCode`Created ${draft.name}`);
+						void navigate(resourcePath(orgId, workspaceId, resourceId, { env: env.slug }));
+					}}
+					onDiscard={() => {
+						setDiscarding(true);
+					}}
+				/>
+			);
+		}
+		if (draft.type === "job") {
+			if (config.jobDefaults === undefined) return null;
+			return (
+				<JobForm
+					env={env}
+					draft={draft}
+					retained={retainedJob}
+					retainedHref={
+						retainedJob === undefined
+							? undefined
+							: resourcePath(orgId, workspaceId, retainedJob.resourceId, { env: env.slug })
+					}
+					defaults={config.jobDefaults}
+					sizes={sizeOptions(config.sizeLimits)}
+					regions={regionsQuery.data.regions}
+					defaultRegion={config.defaultRegion}
+					holder={taken.holder(draft)}
+					namesReady={taken.ready}
+					namesProblem={taken.problem}
+					onImage={(image) => {
+						if (!store.setImage(draft.id, image)) toast.error("Couldn't save changes to this draft");
+					}}
+					onEdit={(edits) => {
+						persist(store.editJob(draft.id, edits));
+					}}
+					onRetain={(job) => {
+						const saved = store.setRetained(draft.id, job);
+						persist(saved);
+						setUnsavedJob(saved ? undefined : job);
+					}}
+					onDeployed={(resourceId) => {
+						store.discard(draft.id);
 						void navigate(resourcePath(orgId, workspaceId, resourceId, { env: env.slug }));
 					}}
 					onDiscard={() => {
@@ -1165,229 +1211,6 @@ function deployErrorText(error: DeployError | null): string | null {
 	if (error === null) return null;
 	if (error.field === null) return error.message;
 	return error.field.field === "image" ? null : `${API_FIELD_LABEL[error.field.field]}: ${error.field.message}`;
-}
-
-/** The variables of a new or existing resource, with paste and add; heading and description are the caller's. */
-export function EnvEditor({
-	env,
-	rows,
-	onChange,
-}: {
-	env: Environment;
-	rows: EnvRow[];
-	onChange: (rows: EnvRow[]) => void;
-}) {
-	const { activeOrgId, activeWorkspaceId } = useOrgWorkspace();
-	const scopes = useMyScopes();
-	const canReadWorkspace = scopes.holds(activeOrgId ?? "", activeWorkspaceId ?? "", Scope.READ);
-	const enabled = env.id !== "" && canReadWorkspace;
-	const secrets = useRpcQuery(listSecrets, { environmentId: env.id }, { enabled });
-	const outputs = useRpcQuery(listResourceOutputs, { environmentId: env.id }, { enabled });
-	const references = {
-		environment: env.name,
-		manageHref: withEnv(secretsPath(activeOrgId ?? "", activeWorkspaceId ?? ""), env.slug),
-		groups: referenceGroups(
-			env.name,
-			(secrets.data?.secrets ?? []).map(({ name }) => name),
-			outputs.data?.resources ?? [],
-		),
-	};
-	const rowErrors = envRowErrors(rows);
-	const [pasteOpen, setPasteOpen] = useState(false);
-	const [pasteText, setPasteText] = useState("");
-	const [focusId, setFocusId] = useState<string | null>(null);
-	const parsed = parseDotEnv(pasteText);
-	const pasted = parsed.pairs;
-	const newId = () => crypto.randomUUID();
-	const update = (id: string, patch: Partial<EnvRow>) => {
-		onChange(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
-	};
-	return (
-		<div className="flex flex-col gap-3">
-			<Collapsible open={pasteOpen} onOpenChange={setPasteOpen} className="flex flex-col gap-3">
-				<span className="flex gap-1.5">
-					<CollapsibleTrigger render={<Button variant="outline" size="sm" />}>
-						<ClipboardPasteIcon />
-						Paste .env
-					</CollapsibleTrigger>
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						onClick={() => {
-							const id = newId();
-							setFocusId(id);
-							onChange([...rows, { id, key: "", value: "" }]);
-						}}
-					>
-						<PlusIcon />
-						Add
-					</Button>
-				</span>
-				<CollapsibleContent className="flex flex-col gap-2">
-					<Textarea
-						autoFocus
-						rows={5}
-						value={pasteText}
-						aria-label="Paste .env"
-						className="font-mono focus-visible:ring-inset"
-						placeholder="KEY=value"
-						spellCheck={false}
-						onChange={(e) => {
-							setPasteText(e.target.value);
-						}}
-					/>
-					<DotEnvNotes notes={dotEnvNotes(parsed, new Set(rows.map((r) => r.key.trim())))} />
-					<div className="flex justify-end">
-						<Button
-							type="button"
-							size="sm"
-							disabled={pasted.length === 0}
-							onClick={() => {
-								onChange(mergeEnv(rows, pasted, newId));
-								setPasteText("");
-								setPasteOpen(false);
-							}}
-						>
-							{pasted.length === 0 ? "Add" : `Add ${pasted.length.toString()}`}
-						</Button>
-					</div>
-				</CollapsibleContent>
-			</Collapsible>
-			{rows.length === 0 ? (
-				<span className="text-[12.5px] text-fg3">None yet.</span>
-			) : (
-				<ul aria-label="Variables" className="m-0 list-none overflow-hidden rounded-[10px] border border-line p-0">
-					{rows.map((r) => {
-						const label = r.key.trim() === "" ? "variable" : r.key.trim();
-						const rowError = rowErrors.get(r.id);
-						return (
-							<li
-								key={r.id}
-								data-invalid={rowError !== undefined || undefined}
-								className={cn(
-									"grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-center border-b border-line last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto]",
-									rowError !== undefined && "bg-bad-bg",
-								)}
-							>
-								<span className="min-w-0 border-r border-line">
-									<VariableReferenceInput
-										references={references}
-										onReference={(key, value) => {
-											update(r.id, { key, value: r.value || value });
-										}}
-										autoFocus={r.id === focusId}
-										value={r.key}
-										placeholder="KEY"
-										aria-label="Variable name"
-										autoComplete="off"
-										spellCheck={false}
-										className={ENV_CELL}
-										onValue={(key) => {
-											update(r.id, { key });
-										}}
-									/>
-								</span>
-								<VariableReferenceInput
-									references={references}
-									value={r.value}
-									placeholder="value or ${{ secrets.NAME }}"
-									aria-label={`Value of ${label}`}
-									autoComplete="off"
-									spellCheck={false}
-									className={ENV_CELL}
-									onValue={(value) => {
-										update(r.id, { value });
-									}}
-								/>
-								<Button
-									type="button"
-									variant="ghost"
-									size="icon-sm"
-									className="mr-1.5"
-									aria-label={`Remove ${label}`}
-									onClick={() => {
-										onChange(rows.filter((x) => x.id !== r.id));
-									}}
-								>
-									<Trash2Icon />
-								</Button>
-								{rowError !== undefined && (
-									<span className="col-span-full border-t border-line px-3 py-1.5 text-[12.5px] text-bad-fg">
-										{rowError}
-									</span>
-								)}
-							</li>
-						);
-					})}
-				</ul>
-			)}
-		</div>
-	);
-}
-
-export function EnvSection({
-	env,
-	rows,
-	open,
-	onOpenChange,
-	onChange,
-}: {
-	env: Environment;
-	rows: EnvRow[];
-	open: boolean;
-	onOpenChange: (open: boolean) => void;
-	onChange: (rows: EnvRow[]) => void;
-}) {
-	return (
-		<CollapsibleRow title="Variables" summary={variablesSummary(rows.length)} open={open} onOpenChange={onOpenChange}>
-			<EnvEditor env={env} rows={rows} onChange={onChange} />
-		</CollapsibleRow>
-	);
-}
-
-function variablesSummary(count: number): string {
-	if (count === 0) return "None";
-	return `${count.toString()} ${count === 1 ? "variable" : "variables"}`;
-}
-
-const ENV_CELL =
-	"h-9.5 min-w-0 flex-1 rounded-none border-0 bg-transparent font-mono focus-visible:bg-panel focus-visible:ring-0 dark:bg-transparent dark:focus-visible:bg-panel";
-
-function CommandSection({
-	value,
-	railpack,
-	open,
-	apiError,
-	formError,
-	onOpenChange,
-	onChange,
-}: {
-	value: CommandValue;
-	/** The repository names no Dockerfile, so Railpack builds it unless its folder has one. */
-	railpack: boolean;
-	open: boolean;
-	apiError: (field: ApiField) => string | null;
-	formError: string | null;
-	onOpenChange: (open: boolean) => void;
-	onChange: (patch: Partial<CommandValue>) => void;
-}) {
-	const start: RailpackStart | undefined = railpack ? { state: "undecided", ended: false } : undefined;
-	return (
-		<CollapsibleRow
-			title="Start command"
-			summary={startSummary(value, start, "Image default")}
-			open={open}
-			onOpenChange={onOpenChange}
-		>
-			<CommandFields
-				value={value}
-				railpack={start}
-				errors={{ command: formError ?? apiError("command"), args: apiError("args") }}
-				onChange={onChange}
-			/>
-		</CollapsibleRow>
-	);
 }
 
 function HealthSection({

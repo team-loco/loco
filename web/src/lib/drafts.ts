@@ -1,5 +1,7 @@
+import type { FailedDeploy } from "@/lib/first-deploy";
 import type { SourceProgress } from "@/lib/github-source";
-import type { NewResourceForm } from "@/lib/new-resource";
+import type { JobSettings } from "@/lib/job-form";
+import type { EnvRow, NewResourceForm } from "@/lib/new-resource";
 import type { RuleDraft } from "@/lib/bucket-expiry";
 import { imageName } from "@/lib/image";
 import { slug } from "@/lib/slug";
@@ -12,6 +14,16 @@ export interface BucketEdits {
 	rules?: RuleDraft[];
 }
 
+export type JobEdits = Partial<JobSettings> & { description?: string; vars?: EnvRow[] };
+
+export type JobDefaults = Pick<JobSettings, "cpu" | "memory"> & { retries: number; timeoutSeconds: number };
+
+/** A job a deploy attempt created and did not finish. */
+export interface RetainedJob {
+	resourceId: string;
+	failure: Exclude<FailedDeploy, "removed">;
+}
+
 interface DraftBase {
 	id: string;
 	name: string;
@@ -19,12 +31,21 @@ interface DraftBase {
 	createdMs: number;
 }
 
-export interface ServiceDraft extends DraftBase {
-	type: "service";
+interface ImageDraftBase extends DraftBase {
 	image: string;
+}
+
+export interface ServiceDraft extends ImageDraftBase {
+	type: "service";
 	edits: DraftEdits;
 	/** The steps of a deploy from a repository that already ran, so a reload can carry on after them. */
 	progress?: SourceProgress;
+}
+
+export interface JobDraft extends ImageDraftBase {
+	type: "job";
+	edits: JobEdits;
+	retained?: RetainedJob | undefined;
 }
 
 export interface BucketDraft extends DraftBase {
@@ -32,7 +53,10 @@ export interface BucketDraft extends DraftBase {
 	edits: BucketEdits;
 }
 
-export type Draft = ServiceDraft | BucketDraft;
+/** A draft of a resource that runs a container. */
+export type ImageDraft = ServiceDraft | JobDraft;
+
+export type Draft = ImageDraft | BucketDraft;
 
 const KEY_PREFIX = "loco:drafts:v1";
 
@@ -46,12 +70,19 @@ function isEntries(value: unknown): boolean {
 	return value === undefined || (Array.isArray(value) && value.every((entry) => typeof entry === "string"));
 }
 
+/** A bucket, or a service or job with the image it runs. */
+function hasTypeFields({ type, image }: Record<string, unknown>): boolean {
+	if (type === "bucket") return true;
+	const runsImage = type === "service" || type === "job";
+	return runsImage && typeof image === "string";
+}
+
 function isDraft(value: unknown): value is Draft {
 	if (typeof value !== "object" || value === null) return false;
 	const d = value as Record<string, unknown>;
 	return (
 		typeof d["id"] === "string" &&
-		(d["type"] === "bucket" || (d["type"] === "service" && typeof d["image"] === "string")) &&
+		hasTypeFields(d) &&
 		typeof d["name"] === "string" &&
 		typeof d["slug"] === "string" &&
 		typeof d["createdMs"] === "number" &&
@@ -82,12 +113,20 @@ export function editBucketDraft(drafts: readonly Draft[], id: string, edits: Buc
 	return mapDraft(drafts, id, (d) => (d.type === "bucket" ? { ...d, edits: { ...d.edits, ...edits } } : d));
 }
 
+export function editJobDraft(drafts: readonly Draft[], id: string, edits: JobEdits): Draft[] {
+	return mapDraft(drafts, id, (d) => (d.type === "job" ? { ...d, edits: { ...d.edits, ...edits } } : d));
+}
+
+export function setDraftRetained(drafts: readonly Draft[], id: string, retained: RetainedJob | undefined): Draft[] {
+	return mapDraft(drafts, id, (d) => (d.type === "job" ? { ...d, retained } : d));
+}
+
 export function setDraftDescription(drafts: readonly Draft[], id: string, description: string): Draft[] {
 	return mapDraft(drafts, id, (d) => ({ ...d, edits: { ...d.edits, description } }));
 }
 
 export function setDraftImage(drafts: readonly Draft[], id: string, image: string): Draft[] {
-	return mapDraft(drafts, id, (d) => (d.type === "service" ? { ...d, image } : d));
+	return mapDraft(drafts, id, (d) => (d.type === "bucket" ? d : { ...d, image }));
 }
 
 export function setDraftName(drafts: readonly Draft[], id: string, name: string): Draft[] {
@@ -118,7 +157,8 @@ export function draftRegions(draft: Draft, defaultRegion: string): string[] {
 		const region = bucketRegion(draft, defaultRegion);
 		return region === "" ? [] : [region];
 	}
-	return draft.edits.regions ?? draft.progress?.regions ?? defaultRegions(defaultRegion);
+	const created = draft.type === "service" ? draft.progress?.regions : undefined;
+	return draft.edits.regions ?? created ?? defaultRegions(defaultRegion);
 }
 
 /** The one region a bucket draft is stored in; empty when none is chosen and the platform has no default. */
@@ -153,18 +193,38 @@ export function serviceSizing(draft: ServiceDraft, defaults: ServiceSizing) {
 	};
 }
 
-/** A draft's sizing; a bucket has none. */
+/** The settings a job draft deploys: its edits over the installation's defaults. */
+export function jobSettings(draft: JobDraft, defaults: JobDefaults, defaultRegion: string): JobSettings {
+	return {
+		schedule: draft.edits.schedule ?? "",
+		timeZone: draft.edits.timeZone ?? "UTC",
+		regions: draftRegions(draft, defaultRegion),
+		cpu: draft.edits.cpu ?? defaults.cpu,
+		memory: draft.edits.memory ?? defaults.memory,
+		command: draft.edits.command ?? [],
+		args: draft.edits.args ?? [],
+		retries: draft.edits.retries ?? defaults.retries.toString(),
+		timeoutSeconds: draft.edits.timeoutSeconds ?? defaults.timeoutSeconds.toString(),
+	};
+}
+
+/** A draft's replica sizing; only a service has replicas. */
 export function draftSizing(draft: Draft, defaults: ServiceSizing) {
 	return draft.type === "service" ? serviceSizing(draft, defaults) : undefined;
+}
+
+/** The repository a service draft builds from, if it has one. */
+export function draftRepository(draft: Draft): string | undefined {
+	return draft.type === "service" ? draft.edits.source?.repository : undefined;
 }
 
 /** What a draft deploys, for lists: a bucket, its repository, or its image's name. */
 export function draftSource(draft: Draft): string {
 	if (draft.type === "bucket") return "";
-	return draft.edits.source === undefined ? imageName(draft.image) : draft.edits.source.repository;
+	return draftRepository(draft) ?? imageName(draft.image);
 }
 
 /** The words a list search matches a draft on besides its name and regions. */
 export function draftSearchFields(draft: Draft): string[] {
-	return draft.type === "bucket" ? ["bucket"] : [draft.image, draft.edits.source?.repository ?? ""];
+	return draft.type === "bucket" ? ["bucket"] : [draft.image, draftRepository(draft) ?? ""];
 }

@@ -7,16 +7,20 @@ import {
 	draftsKey,
 	editBucketDraft,
 	editDraft,
+	editJobDraft,
 	parseDrafts,
 	removeDraft,
 	setDraftDescription,
 	setDraftImage,
 	setDraftName,
 	setDraftProgress,
+	setDraftRetained,
 	storedProgress,
 	type Draft,
 	type BucketEdits,
 	type DraftEdits,
+	type JobEdits,
+	type RetainedJob,
 } from "@/lib/drafts";
 // eslint-disable-next-line no-restricted-imports -- read when a deploy starts, in an event handler
 import { readStorage } from "@/lib/storage";
@@ -37,6 +41,9 @@ export function useDrafts(orgId: string, workspaceId: string, environmentId: str
 		create: (draft: Draft) => change((all) => addDraft(all, draft)),
 		edit: (id: string, edits: DraftEdits) => change((all) => editDraft(all, id, edits)),
 		editBucket: (id: string, edits: BucketEdits) => change((all) => editBucketDraft(all, id, edits)),
+		editJob: (id: string, edits: JobEdits) => change((all) => editJobDraft(all, id, edits)),
+		setRetained: (id: string, retained: RetainedJob | undefined) =>
+			change((all) => setDraftRetained(all, id, retained)),
 		setDescription: (id: string, description: string) => change((all) => setDraftDescription(all, id, description)),
 		setImage: (id: string, image: string) => change((all) => setDraftImage(all, id, image)),
 		setName: (id: string, name: string) => change((all) => setDraftName(all, id, name)),

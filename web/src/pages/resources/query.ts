@@ -52,7 +52,7 @@ export interface DraftFilter {
 	type?: string;
 }
 
-/** The drafts a filter shows: a draft is a service or a bucket with no status, matched by name, image and regions. */
+/** The drafts a filter shows: a draft is a resource with no status, matched by name, image and regions. */
 export function shownDrafts<T extends { draft: Draft }>(
 	drafts: readonly T[],
 	filter: DraftFilter,
@@ -146,17 +146,19 @@ export function useResourceGroup(input: ResourcesInput, wanted: boolean, default
 			refetchInterval: (q) => resourcesPollMs(q.state.data?.resources),
 		},
 	);
+	// A skipped query still holds the placeholder of the input before it.
+	const data = wanted ? query.data : undefined;
 	const settled = query.isSuccess && !query.isPlaceholderData;
 	const emptyLaterPage = settled && tokens.length > 0 && query.data.resources.length === 0;
 	// Deleting a later page's last row leaves its token past the end, so the group steps back to the page before.
 	if (emptyLaterPage) setPaging({ key: resetKey, tokens: tokens.slice(0, -1), size });
-	const pager = tokenPager(tokens, query.data?.nextPageToken ?? "", (next) => {
+	const pager = tokenPager(tokens, data?.nextPageToken ?? "", (next) => {
 		if (!query.isPlaceholderData) setPaging({ key: resetKey, tokens: next ?? [], size });
 	});
 	return {
 		query,
-		resources: query.data?.resources ?? [],
-		total: query.data?.totalCount,
+		resources: data?.resources ?? [],
+		total: data?.totalCount,
 		pager,
 		size,
 		setSize: (next: number) => {
