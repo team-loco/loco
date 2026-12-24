@@ -1,7 +1,9 @@
 package locofile
 
 import (
+	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 )
 
@@ -10,6 +12,24 @@ const (
 	MaxBucketExpiryRules = 100
 	MaxBucketExpiryDays  = 9999
 	maxBucketFolder      = 1024
+	MaxBucketCORSRules   = 10
+	MaxBucketOrigins     = 20
+	MaxBucketHeaders     = 20
+	MaxBucketCORSAge     = 86400
+	maxBucketOrigin      = 255
+)
+
+// The proto BucketCorsRule holds the same patterns.
+var (
+	// bucketOriginPattern is scheme://host[:port] with at most one "*", or "*" alone.
+	bucketOriginPattern = regexp.MustCompile(
+		`^([*]|[a-z][a-z0-9+.-]*://([a-z0-9._-]+(:([0-9]{1,5}|[*]))?|[a-z0-9._-]*[*][a-z0-9._-]*(:[0-9]{1,5})?))$`,
+	)
+	bucketRequestHeaderPattern = regexp.MustCompile(`^([*]|[A-Za-z0-9._-]{1,100})$`)
+	bucketExposedHeaderPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
+	bucketMethods              = []string{
+		http.MethodGet, http.MethodHead, http.MethodPut, http.MethodPost, http.MethodDelete,
+	}
 )
 
 // bucketFolderPattern is a folder: names separated and ended by "/", without a leading "/".
@@ -19,6 +39,7 @@ var bucketFolderPattern = regexp.MustCompile(`^([^/]+/)+$`)
 type Bucket struct {
 	Region       string                    `json:"region"`
 	Expire       []BucketExpiryRule        `json:"expire,omitempty"`
+	CORS         []BucketCORSRule          `json:"cors,omitempty"`
 	Environments map[string]BucketOverride `json:"environments,omitempty"`
 }
 
@@ -26,6 +47,7 @@ type Bucket struct {
 type BucketOverride struct {
 	Region string             `json:"region,omitempty"`
 	Expire []BucketExpiryRule `json:"expire,omitempty"`
+	CORS   []BucketCORSRule   `json:"cors,omitempty"`
 }
 
 // BucketExpiryRule deletes the objects under Folder, or every object when Folder is empty, Days
@@ -33,6 +55,15 @@ type BucketOverride struct {
 type BucketExpiryRule struct {
 	Folder string `json:"folder,omitempty"`
 	Days   int32  `json:"days"`
+}
+
+// BucketCORSRule lets pages of Origins use the bucket from the browser; the API fills the other fields.
+type BucketCORSRule struct {
+	Origins        []string `json:"origins"`
+	Methods        []string `json:"methods,omitempty"`
+	RequestHeaders []string `json:"requestHeaders,omitempty"`
+	ExposedHeaders []string `json:"exposedHeaders,omitempty"`
+	MaxAgeSeconds  *int32   `json:"maxAgeSeconds,omitempty"`
 }
 
 // ResolveBuckets returns every bucket as it applies to env, like Resolve does for services.
@@ -83,7 +114,42 @@ func validateBucket(path string, bucket Bucket) []error {
 		}
 		folders[rule.Folder] = true
 	}
+	if len(bucket.CORS) > MaxBucketCORSRules {
+		errs = append(errs, &FieldError{Path: path + ".cors", Err: ErrBucketCORSRules})
+	}
+	for i, rule := range bucket.CORS {
+		errs = append(errs, validateCORSRule(path+".cors."+strconv.Itoa(i+1), rule)...)
+	}
 	return errs
+}
+
+func validateCORSRule(path string, rule BucketCORSRule) []error {
+	var errs []error
+	check := func(field string, valid bool, err error) {
+		if !valid {
+			errs = append(errs, &FieldError{Path: path + "." + field, Err: err})
+		}
+	}
+	every := func(values []string, valid func(string) bool) bool {
+		return !slices.ContainsFunc(values, func(value string) bool { return !valid(value) })
+	}
+	check("origins", len(rule.Origins) > 0 && len(rule.Origins) <= MaxBucketOrigins, ErrBucketOrigins)
+	check("origins", every(rule.Origins, validOrigin), ErrBucketOrigin)
+	check("methods", len(rule.Methods) <= len(bucketMethods) && every(rule.Methods, func(method string) bool {
+		return slices.Contains(bucketMethods, method)
+	}), ErrBucketMethod)
+	check("requestHeaders", len(rule.RequestHeaders) <= MaxBucketHeaders, ErrBucketHeaders)
+	check("requestHeaders", every(rule.RequestHeaders, bucketRequestHeaderPattern.MatchString), ErrBucketRequestHeader)
+	check("exposedHeaders", len(rule.ExposedHeaders) <= MaxBucketHeaders, ErrBucketHeaders)
+	check("exposedHeaders", every(rule.ExposedHeaders, bucketExposedHeaderPattern.MatchString), ErrBucketExposedHeader)
+	if age := rule.MaxAgeSeconds; age != nil {
+		check("maxAgeSeconds", *age >= 0 && *age <= MaxBucketCORSAge, ErrBucketCORSAge)
+	}
+	return errs
+}
+
+func validOrigin(origin string) bool {
+	return len(origin) <= maxBucketOrigin && bucketOriginPattern.MatchString(origin)
 }
 
 // validFolder reports whether folder is empty, for every object, or a folder within the length limit.

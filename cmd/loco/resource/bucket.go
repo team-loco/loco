@@ -106,7 +106,7 @@ func writeOutputs(stdout, stderr io.Writer, outputs []*resourcev1.ResourceOutput
 	return nil
 }
 
-// renderBucketStatus prints a bucket's state, region, address and expiry rules in
+// renderBucketStatus prints a bucket's state, region, address, expiry rules and CORS origins in
 // each environment.
 func renderBucketStatus(stdout io.Writer, name string, resource *resourcev1.Resource) error {
 	if err := renderStatusHeader(stdout, "Bucket", name); err != nil {
@@ -127,6 +127,7 @@ func renderBucketStatus(stdout io.Writer, name string, resource *resourcev1.Reso
 			"Region:  " + spec.GetRegion(),
 			"Address: " + publicURLLabel(resource, environment.GetEnvironmentId()),
 			"Expiry:  " + expiryLabel(spec.GetExpiryRules()),
+			"CORS:    " + corsLabel(spec.GetCorsRules()),
 		}
 		for _, region := range environment.GetRegions() {
 			if message := region.GetMessage(); message != "" {
@@ -147,6 +148,18 @@ func bucketSpec(resource *resourcev1.Resource, environmentID string) *deployment
 		}
 	}
 	return nil
+}
+
+// corsLabel lists the origins whose pages may use the bucket from the browser.
+func corsLabel(rules []*deploymentv1.BucketCorsRule) string {
+	if len(rules) == 0 {
+		return "none; browsers block web pages from using the bucket"
+	}
+	var origins []string
+	for _, rule := range rules {
+		origins = append(origins, rule.GetOrigins()...)
+	}
+	return strings.Join(origins, ", ")
 }
 
 // expiryLabel lists the expiry rules, such as "tmp/ after 7 days, every object after 365 days".

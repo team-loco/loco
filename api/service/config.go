@@ -150,5 +150,6 @@ func (s *ConfigServer) GetConfig(
 			MaxTimeoutSeconds:  locoControllerV1.MaxJobTimeoutSeconds,
 			MaxRetries:         locoControllerV1.MaxJobRetries,
 		},
+		BucketCorsDefaults: servicedefaults.BucketCORS(),
 	}, nil
 }

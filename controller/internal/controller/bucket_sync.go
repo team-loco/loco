@@ -47,6 +47,9 @@ func syncBucket(
 	if err := store.SetLifecycle(ctx, bucket, spec.ExpiryRules); err != nil {
 		return fmt.Errorf("set expiry rules: %w", err)
 	}
+	if err := store.SetCORS(ctx, bucket, spec.CORSRules); err != nil {
+		return fmt.Errorf("set CORS rules: %w", err)
+	}
 	if err := store.PutPolicy(ctx, bucketPolicy(bucket), bucket, true); err != nil {
 		return fmt.Errorf("store the bucket policy: %w", err)
 	}

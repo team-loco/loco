@@ -3,6 +3,7 @@ syntax = "proto3";
 package loco.config.v1;
 
 import "google/protobuf/duration.proto";
+import "loco/deployment/v1/bucket.proto";
 import "loco/deployment/v1/deployment.proto";
 
 option go_package = "github.com/team-loco/loco/gen/go/loco/config/v1;configv1";
@@ -43,6 +44,9 @@ message GetConfigResponse {
   // bucket_link_lifetime is how long a link GetBucketObjectURL returns works when the request sets
   // no lifetime, from LOCO_BUCKET_LINK_TTL.
   google.protobuf.Duration bucket_link_lifetime = 18;
+  // bucket_cors_defaults is what a bucket's CORS rule takes for each field it leaves unset; it has
+  // no origins, which every rule names.
+  deployment.v1.BucketCorsRule bucket_cors_defaults = 19;
 }
 
 // DefaultJobConfig holds the values a job runs with when it sets none, and the shortest

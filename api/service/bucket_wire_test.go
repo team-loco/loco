@@ -79,6 +79,71 @@ func TestWireValidatesBucketCreation(t *testing.T) {
 	}
 }
 
+func TestWireValidatesBucketCORSRules(t *testing.T) {
+	t.Parallel()
+	origins := func(origins ...string) *deploymentv1.BucketCorsRule {
+		return &deploymentv1.BucketCorsRule{Origins: origins}
+	}
+	headers := func(request, exposed string) *deploymentv1.BucketCorsRule {
+		return &deploymentv1.BucketCorsRule{
+			Origins: []string{"*"}, RequestHeaders: []string{request}, ExposedHeaders: []string{exposed},
+		}
+	}
+	for name, tc := range map[string]struct {
+		rule *deploymentv1.BucketCorsRule
+		// message is part of what the caller reads; empty accepts the rule.
+		message string
+	}{
+		"origin":             {origins("https://app.example.com"), ""},
+		"port":               {origins("http://localhost:3000"), ""},
+		"every website":      {origins("*"), ""},
+		"subdomain wildcard": {origins("https://*.example.com"), ""},
+		"port wildcard":      {origins("http://localhost:*"), ""},
+		"app scheme":         {origins("capacitor://localhost"), ""},
+		"no origin":          {origins(), "at least 1"},
+		"with a path":        {origins("https://app.example.com/upload"), "no path"},
+		"trailing slash":     {origins("https://app.example.com/"), "no path"},
+		"no scheme":          {origins("app.example.com"), "scheme://host[:port]"},
+		"uppercase":          {origins("https://App.example.com"), "lowercase"},
+		"two wildcards":      {origins("https://*.*.example.com"), "at most one *"},
+		"host and port wild": {origins("https://*.example.com:*"), "at most one *"},
+		"one bad of two":     {origins("https://a.example.com", "b"), "scheme://host[:port]"},
+		"headers":            {headers("content-type", "ETag"), ""},
+		"any request header": {headers("*", "ETag"), ""},
+		"part of a header":   {headers("x-amz-*", "ETag"), "a request header is a header name"},
+		"every header read":  {headers("*", "*"), "without *"},
+		"unsupported method": {
+			&deploymentv1.BucketCorsRule{Origins: []string{"*"}, Methods: []string{"PATCH"}},
+			"GET, HEAD, PUT, POST or DELETE",
+		},
+		"over a day": {
+			&deploymentv1.BucketCorsRule{Origins: []string{"*"}, MaxAgeSeconds: new(int32(86401))}, "86400",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := protovalidate.Validate(&resourcev1.UpdateResourceRequest{
+				ResourceId: wireResourceID, EnvironmentId: wireEnvironmentID,
+				BucketCorsRules: &resourcev1.BucketCorsRules{Rules: []*deploymentv1.BucketCorsRule{tc.rule}},
+			})
+			if tc.message == "" && err != nil {
+				t.Fatalf("validate = %v, want the rule accepted", err)
+			}
+			if tc.message != "" && (err == nil || !strings.Contains(err.Error(), tc.message)) {
+				t.Fatalf("validate = %v, want %q", err, tc.message)
+			}
+		})
+	}
+	tooMany := make([]*deploymentv1.BucketCorsRule, 11)
+	for i := range tooMany {
+		tooMany[i] = origins("*")
+	}
+	request := wireBucket()
+	request.GetSpec().GetBucket().CorsRules = tooMany
+	if err := protovalidate.Validate(request); err == nil {
+		t.Fatal("11 CORS rules accepted, want at most 10")
+	}
+}
+
 func TestWireRefusesADomainForABucket(t *testing.T) {
 	t.Parallel()
 	req := wireBucket()
@@ -134,6 +199,11 @@ func TestWireValidatesBucketUpdatesAndObjects(t *testing.T) {
 		"update rules":               {update(wireEnvironmentID, expiryRule("tmp/", 7)), true},
 		"remove every rule":          {update(wireEnvironmentID), true},
 		"update without environment": {update("", expiryRule("tmp/", 7)), false},
+		"update CORS without environment": {
+			&resourcev1.UpdateResourceRequest{
+				ResourceId: wireResourceID, BucketCorsRules: &resourcev1.BucketCorsRules{},
+			}, false,
+		},
 		"update a duplicate prefix": {
 			update(wireEnvironmentID, expiryRule("tmp/", 7), expiryRule("tmp/", 30)), false,
 		},

@@ -180,6 +180,25 @@ var _ = Describe("Bucket placements", func() {
 		Expect(f.app.Status.Rollout.DeployedRevision).To(BeEquivalentTo(2))
 	})
 
+	It("puts its CORS rules back at its repair", func() {
+		f := newBucketFixture("cors")
+		f.app.Spec.BucketSpec.CORSRules = []locov1alpha1.BucketCORSRule{{
+			Origins: []string{"https://*.example.com"}, Methods: []string{"PUT"}, MaxAgeSeconds: 60,
+		}}
+		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+		_, err := f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		bucket := f.app.Spec.BucketSpec.BucketName
+		allowed := ContainSubstring("<AllowedOrigin>https://*.example.com</AllowedOrigin>")
+		Expect(f.fake.state().buckets[bucket].cors).To(allowed)
+
+		f.fake.dropCORS(bucket)
+		f.clock.SetTime(bucketStart.Add(bucketRepairPeriod))
+		_, err = f.reconcile()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(f.fake.state().buckets[bucket].cors).To(allowed)
+	})
+
 	It("revokes keys that expired while the controller was down, at its first look", func() {
 		f := newBucketFixture("restart")
 		_, err := f.reconcile()

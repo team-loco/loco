@@ -278,6 +278,20 @@ func workingPreviousKeys(bucket genDb.Bucket, now time.Time) (previousBucketKeys
 	return previousBucketKeys{accessKeyID: *bucket.PreviousAccessKeyID, expiresAt: *bucket.PreviousExpiresAt}, true
 }
 
+func bucketCORSRules(rules []*deploymentv1.BucketCorsRule) []locoControllerV1.BucketCORSRule {
+	converted := make([]locoControllerV1.BucketCORSRule, 0, len(rules))
+	for _, rule := range rules {
+		converted = append(converted, locoControllerV1.BucketCORSRule{
+			Origins:        rule.GetOrigins(),
+			Methods:        rule.GetMethods(),
+			RequestHeaders: rule.GetRequestHeaders(),
+			ExposedHeaders: rule.GetExposedHeaders(),
+			MaxAgeSeconds:  rule.GetMaxAgeSeconds(),
+		})
+	}
+	return converted
+}
+
 func secretRef(name string) string {
 	return varref.Ref{Source: varref.Secrets, Key: name}.String()
 }
@@ -557,12 +571,12 @@ func purgeBuckets(
 	return nil
 }
 
-// changesBucket reports whether an UpdateResource sets a bucket's expiry rules.
+// changesBucket reports whether an UpdateResource sets a bucket's expiry or CORS rules.
 func changesBucket(req *resourcev1.UpdateResourceRequest) bool {
-	return req.GetBucketExpiryRules() != nil
+	return req.GetBucketExpiryRules() != nil || req.GetBucketCorsRules() != nil
 }
 
-// updateBucket checks an UpdateResource of a bucket's expiry rules against the
+// updateBucket checks an UpdateResource of a bucket's expiry or CORS rules against the
 // environment's revision, stores them and places the bucket again on the cluster that holds it.
 func (s *ResourceServer) updateBucket(
 	ctx context.Context,
@@ -586,11 +600,16 @@ func (s *ResourceServer) updateBucket(
 		return nil, fmt.Errorf("decode bucket configuration: %w", err)
 	}
 	bucket := stored.GetBucket()
-	rules := req.GetBucketExpiryRules()
-	changes := map[string]audit.Change{
-		fieldExpiryRules: {Before: bucket.GetExpiryRules(), After: rules.GetRules()},
+	changes := map[string]audit.Change{}
+	if expiry := req.GetBucketExpiryRules(); expiry != nil {
+		changes[fieldExpiryRules] = audit.Change{Before: bucket.GetExpiryRules(), After: expiry.GetRules()}
+		bucket.ExpiryRules = expiry.GetRules()
 	}
-	bucket.ExpiryRules = rules.GetRules()
+	if cors := req.GetBucketCorsRules(); cors != nil {
+		servicedefaults.FillBucketCORS(cors.GetRules())
+		changes[fieldCORSRules] = audit.Change{Before: bucket.GetCorsRules(), After: cors.GetRules()}
+		bucket.CorsRules = cors.GetRules()
+	}
 	specJSON, err := deploymentSpecJSON(bucket)
 	if err != nil {
 		return nil, err
@@ -607,8 +626,11 @@ func (s *ResourceServer) updateBucket(
 	return changes, nil
 }
 
-// fieldExpiryRules names a bucket's expiry rules change in resource.updated.
-const fieldExpiryRules = "bucket.expiryRules"
+// The names of a bucket's changes in resource.updated.
+const (
+	fieldExpiryRules = "bucket.expiryRules"
+	fieldCORSRules   = "bucket.corsRules"
+)
 
 // RotateBucketKeys gives a bucket new application keys in one environment; the keys it replaces
 // keep working for bucketKeyGrace, or stop at once with revoke_previous. A bucket holds one

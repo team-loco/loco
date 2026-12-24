@@ -1,6 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
+import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { DeploymentSchema } from "@gen/loco/deployment/v1/deployment_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
@@ -107,7 +108,7 @@ export function bucketFixture({
 			if (request.name !== undefined) state.resource.name = request.name;
 			if (request.description !== undefined) state.resource.description = request.description;
 			const config = state.resource.environments[0]!;
-			if (request.bucketExpiryRules !== undefined) {
+			if (request.bucketExpiryRules !== undefined || request.bucketCorsRules !== undefined) {
 				const current = config.spec!.spec;
 				if (current.case !== "bucket") throw new Error("the fixture holds a bucket");
 				config.spec = {
@@ -116,7 +117,8 @@ export function bucketFixture({
 						case: "bucket",
 						value: {
 							...current.value,
-							expiryRules: request.bucketExpiryRules.rules,
+							expiryRules: request.bucketExpiryRules?.rules ?? current.value.expiryRules,
+							corsRules: request.bucketCorsRules?.rules ?? current.value.corsRules,
 						},
 					},
 				};
@@ -135,6 +137,16 @@ export function bucketFixture({
 		},
 		revealBucketKeys: () => ({ accessKeyId: KEY_ID, secretAccessKey: "s3cr3t-value" }),
 		deleteResource: () => ({}),
+	});
+	api.on(ConfigService, {
+		getConfig: () => ({
+			bucketCorsDefaults: {
+				methods: ["GET", "HEAD", "PUT", "POST"],
+				requestHeaders: ["*"],
+				exposedHeaders: ["ETag"],
+				maxAgeSeconds: 3600,
+			},
+		}),
 	});
 	api.on(ObservabilityService, {
 		queryMetrics: (request) => {

@@ -76,6 +76,33 @@ func TestSyncBucketSetsRulesPoliciesAndLiveKeys(t *testing.T) {
 	}
 }
 
+func TestSyncBucketHoldsExactlyItsCORSRules(t *testing.T) {
+	fake, store := newTestStore(t)
+	rule := locov1alpha1.BucketCORSRule{
+		Origins: []string{"https://app.example.com", "http://localhost:*"}, Methods: []string{"GET", "PUT"},
+		RequestHeaders: []string{"*"}, ExposedHeaders: []string{"ETag"}, MaxAgeSeconds: 3600,
+	}
+	const want = "<CORSConfiguration><CORSRule><AllowedOrigin>https://app.example.com</AllowedOrigin>" +
+		"<AllowedOrigin>http://localhost:*</AllowedOrigin><AllowedMethod>GET</AllowedMethod>" +
+		"<AllowedMethod>PUT</AllowedMethod><AllowedHeader>*</AllowedHeader><ExposeHeader>ETag</ExposeHeader>" +
+		"<MaxAgeSeconds>3600</MaxAgeSeconds></CORSRule></CORSConfiguration>"
+	for _, step := range []struct {
+		rules []locov1alpha1.BucketCORSRule
+		want  string
+	}{
+		{rules: []locov1alpha1.BucketCORSRule{rule}, want: want},
+		{rules: nil, want: ""},
+	} {
+		spec := &locov1alpha1.BucketSpec{BucketName: testBucketName, CORSRules: step.rules}
+		if err := syncBucket(t.Context(), store, testOwner, spec, nil); err != nil {
+			t.Fatalf("sync: %v", err)
+		}
+		if got := fake.state().buckets[testBucketName].cors; got != step.want {
+			t.Errorf("%d rules: the store holds %q, want %q", len(step.rules), got, step.want)
+		}
+	}
+}
+
 func TestSyncBucketPausesWritesWhileItsOrganizationIsFull(t *testing.T) {
 	fake, store := newTestStore(t)
 	keys := []bucketKeyPair{{testCurrentKey, testCurrentSecret}}

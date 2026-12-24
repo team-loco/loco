@@ -255,6 +255,7 @@ func TestSchemaMatchesTypes(t *testing.T) {
 	defs["JobOverride"] = reflect.TypeFor[JobOverride]()
 	defs["Bucket"] = reflect.TypeFor[Bucket]()
 	defs["BucketOverride"] = reflect.TypeFor[BucketOverride]()
+	defs["BucketCORSRule"] = reflect.TypeFor[BucketCORSRule]()
 	defs["BucketExpiryRule"] = reflect.TypeFor[BucketExpiryRule]()
 	defs["Previews"] = reflect.TypeFor[Previews]()
 

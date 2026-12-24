@@ -17924,6 +17924,11 @@
             "title": "bucket_link_lifetime",
             "description": "bucket_link_lifetime is how long a link GetBucketObjectURL returns works when the request sets\n no lifetime, from LOCO_BUCKET_LINK_TTL.",
             "$ref": "#/components/schemas/google.protobuf.Duration"
+          },
+          "bucketCorsDefaults": {
+            "title": "bucket_cors_defaults",
+            "description": "bucket_cors_defaults is what a bucket's CORS rule takes for each field it leaves unset; it has\n no origins, which every rule names.",
+            "$ref": "#/components/schemas/loco.deployment.v1.BucketCorsRule"
           }
         },
         "title": "GetConfigResponse",
@@ -18047,6 +18052,62 @@
         "title": "Activity",
         "additionalProperties": false
       },
+      "loco.deployment.v1.BucketCorsRule": {
+        "type": "object",
+        "properties": {
+          "origins": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 255
+            },
+            "title": "origins",
+            "maxItems": 20,
+            "minItems": 1,
+            "description": "Each is scheme://host[:port] with at most one \"*\", such as https://app.example.com or\n https://*.example.com, or \"*\" for every website."
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "methods",
+            "maxItems": 5
+          },
+          "requestHeaders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "request_headers",
+            "maxItems": 20,
+            "description": "Headers a page may send, or \"*\" for any."
+          },
+          "exposedHeaders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "exposed_headers",
+            "maxItems": 20,
+            "description": "Response headers a page may read."
+          },
+          "maxAgeSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "title": "max_age_seconds",
+            "maximum": 86400,
+            "minimum": 0,
+            "format": "int32",
+            "description": "How long a browser may reuse the answer to its permission check."
+          }
+        },
+        "title": "BucketCorsRule",
+        "additionalProperties": false,
+        "description": "BucketCorsRule lets pages of its origins send requests to the bucket and read the answers. The\n requests still need the bucket's keys or a signed link. A field left unset takes the value of\n GetConfig's bucket_cors_defaults when it is saved."
+      },
       "loco.deployment.v1.BucketExpiryRule": {
         "type": "object",
         "properties": {
@@ -18086,6 +18147,15 @@
             "title": "expiry_rules",
             "maxItems": 100,
             "description": "At most one rule per prefix. Where rules overlap, the one with fewer days wins.\ntwo expiry rules cover the same folder\n"
+          },
+          "corsRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.deployment.v1.BucketCorsRule"
+            },
+            "title": "cors_rules",
+            "maxItems": 10,
+            "description": "Which websites may use the bucket from the browser; no rule allows none. The first rule that\n matches a request answers it."
           }
         },
         "title": "BucketSpec",
@@ -24624,6 +24694,22 @@
         "title": "IssuePullCredentialResponse",
         "additionalProperties": false
       },
+      "loco.resource.v1.BucketCorsRules": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.deployment.v1.BucketCorsRule"
+            },
+            "title": "rules",
+            "maxItems": 10
+          }
+        },
+        "title": "BucketCorsRules",
+        "additionalProperties": false,
+        "description": "BucketCorsRules is a bucket's whole list of CORS rules; an empty list removes every rule."
+      },
       "loco.resource.v1.BucketExpiryRules": {
         "type": "object",
         "properties": {
@@ -27086,11 +27172,23 @@
             "title": "run_revision",
             "format": "int64",
             "description": "run_revision is the ResourceEnvironment.run_revision loaded; a run update fails when it moved.\n An unset run.build keeps the stored image."
+          },
+          "bucketCorsRules": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/loco.resource.v1.BucketCorsRules"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "bucket_cors_rules",
+            "description": "bucket_cors_rules replaces a bucket's CORS rules in this environment, checked against revision\n like regions."
           }
         },
         "title": "UpdateResourceRequest",
         "additionalProperties": false,
-        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nbucket_expiry_rules requires environment_id\nregions, failure_policy, job and run require environment_id\na job's regions are part of job\nrun is saved on its own, without regions or job, so one request makes one rollout\n"
+        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nbucket_cors_rules requires environment_id\nbucket_expiry_rules requires environment_id\nregions, failure_policy, job and run require environment_id\na job's regions are part of job\nrun is saved on its own, without regions or job, so one request makes one rollout\n"
       },
       "loco.resource.v1.UpdateResourceResponse": {
         "type": "object",

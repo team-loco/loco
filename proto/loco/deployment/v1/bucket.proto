@@ -25,6 +25,9 @@ message BucketSpec {
       expression: "this.map(rule, rule.prefix).unique()"
     }
   ];
+  // Which websites may use the bucket from the browser; no rule allows none. The first rule that
+  // matches a request answers it.
+  repeated BucketCorsRule cors_rules = 4 [(buf.validate.field).repeated.max_items = 10];
 }
 
 // BucketExpiryRule deletes the objects under prefix a number of days after they were written.
@@ -42,5 +45,56 @@ message BucketExpiryRule {
   int32 days = 2 [(buf.validate.field).int32 = {
     gte: 1
     lte: 9999
+  }];
+}
+
+// BucketCorsRule lets pages of its origins send requests to the bucket and read the answers. The
+// requests still need the bucket's keys or a signed link. A field left unset takes the value of
+// GetConfig's bucket_cors_defaults when it is saved.
+message BucketCorsRule {
+  // Each is scheme://host[:port] with at most one "*", such as https://app.example.com or
+  // https://*.example.com, or "*" for every website.
+  repeated string origins = 1 [
+    (buf.validate.field).repeated = {
+      min_items: 1
+      max_items: 20
+    },
+    (buf.validate.field).repeated.items.string.max_len = 255,
+    (buf.validate.field).repeated.items.cel = {
+      id: "bucket.cors_rule.origin"
+      message: "an origin is scheme://host[:port] in lowercase, such as https://app.example.com, with no path and at most one *"
+      expression: "this.matches('^([*]|[a-z][a-z0-9+.-]*://([a-z0-9._-]+(:([0-9]{1,5}|[*]))?|[a-z0-9._-]*[*][a-z0-9._-]*(:[0-9]{1,5})?))$')"
+    }
+  ];
+  repeated string methods = 2 [
+    (buf.validate.field).repeated.max_items = 5,
+    (buf.validate.field).repeated.items.cel = {
+      id: "bucket.cors_rule.method"
+      message: "a method is GET, HEAD, PUT, POST or DELETE"
+      expression: "this in ['GET', 'HEAD', 'PUT', 'POST', 'DELETE']"
+    }
+  ];
+  // Headers a page may send, or "*" for any.
+  repeated string request_headers = 3 [
+    (buf.validate.field).repeated.max_items = 20,
+    (buf.validate.field).repeated.items.cel = {
+      id: "bucket.cors_rule.request_header"
+      message: "a request header is a header name such as content-type, or * for any"
+      expression: "this.matches('^([*]|[A-Za-z0-9._-]{1,100})$')"
+    }
+  ];
+  // Response headers a page may read.
+  repeated string exposed_headers = 4 [
+    (buf.validate.field).repeated.max_items = 20,
+    (buf.validate.field).repeated.items.cel = {
+      id: "bucket.cors_rule.exposed_header"
+      message: "an exposed header is a header name such as ETag, without *"
+      expression: "this.matches('^[A-Za-z0-9._-]{1,100}$')"
+    }
+  ];
+  // How long a browser may reuse the answer to its permission check.
+  optional int32 max_age_seconds = 5 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 86400
   }];
 }

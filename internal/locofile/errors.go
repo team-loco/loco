@@ -40,8 +40,18 @@ var (
 	ErrBucketFolder        = errors.New(
 		"must be a folder such as tmp/ or exports/2026/: names ending in /, without a leading /",
 	)
-	ErrBucketExpiryDays      = fmt.Errorf("must be between 1 and %d days", MaxBucketExpiryDays)
-	ErrBucketFolderRepeated  = errors.New("another rule covers the same folder")
+	ErrBucketExpiryDays     = fmt.Errorf("must be between 1 and %d days", MaxBucketExpiryDays)
+	ErrBucketFolderRepeated = errors.New("another rule covers the same folder")
+	ErrBucketCORSRules      = fmt.Errorf("at most %d rules", MaxBucketCORSRules)
+	ErrBucketOrigins        = fmt.Errorf("must list 1 to %d origins", MaxBucketOrigins)
+	ErrBucketOrigin         = errors.New(
+		"each must be scheme://host[:port] in lowercase, such as https://app.example.com, with no path and at most one *",
+	)
+	ErrBucketMethod          = errors.New("must be at most 5 methods, each GET, HEAD, PUT, POST or DELETE")
+	ErrBucketHeaders         = fmt.Errorf("at most %d headers", MaxBucketHeaders)
+	ErrBucketRequestHeader   = errors.New("each must be a header name such as content-type, or * for any")
+	ErrBucketExposedHeader   = errors.New("each must be a header name such as ETag, without *")
+	ErrBucketCORSAge         = fmt.Errorf("must be between 0 and %d seconds", MaxBucketCORSAge)
 	ErrPreviewBaseRequired   = errors.New("base is required: the environment every preview copies")
 	ErrPreviewBase           = errors.New("must name a standard environment, not preview")
 	ErrPreviewTTL            = fmt.Errorf("must be between 1 and %d hours", MaxPreviewTTL)

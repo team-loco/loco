@@ -269,6 +269,7 @@ func (s *ResourceServer) newResourceSpec(req *resourcev1.CreateResourceRequest) 
 	case req.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_SERVICE && req.GetSpec().GetService() != nil:
 	case req.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_JOB && req.GetSpec().GetJob() != nil:
 	case req.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_BUCKET && req.GetSpec().GetBucket() != nil:
+		servicedefaults.FillBucketCORS(req.GetSpec().GetBucket().GetCorsRules())
 		specJSON, err := protojson.Marshal(req.GetSpec().GetBucket())
 		if err != nil {
 			return "", nil, fmt.Errorf("marshal resource spec: %w", err)

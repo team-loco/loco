@@ -84,8 +84,8 @@ func (a *applier) createBucket(ctx context.Context, qtx *genDb.Queries, op confi
 	})
 }
 
-// updateBucket adds an existing bucket to the environment, or stores its new expiry rules there and
-// places it again on the cluster that holds it.
+// updateBucket adds an existing bucket to the environment, or stores its new expiry and CORS rules
+// there and places it again on the cluster that holds it.
 func (a *applier) updateBucket(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -224,5 +224,5 @@ func bucketSpecFor(bucket *configplan.Bucket) *deploymentv1.BucketSpec {
 	for _, rule := range bucket.Expire {
 		rules = append(rules, &deploymentv1.BucketExpiryRule{Prefix: rule.Folder, Days: rule.Days})
 	}
-	return &deploymentv1.BucketSpec{Region: bucket.Region, ExpiryRules: rules}
+	return &deploymentv1.BucketSpec{Region: bucket.Region, ExpiryRules: rules, CorsRules: bucket.CORS}
 }

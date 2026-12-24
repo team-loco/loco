@@ -23,13 +23,22 @@ buckets:
       - folder: tmp/
         days: 7
       - days: 365
+    cors:
+      - origins: [https://app.example.com]
     environments:
       staging:
         expire:
           - days: 30
+        cors:
+          - origins: ["https://*.staging.example.com", "http://localhost:*"]
+            methods: [GET, DELETE]
+            requestHeaders: [content-type]
+            exposedHeaders: [x-amz-meta-owner]
+            maxAgeSeconds: 0
       qa:
         region: us-va-1
         expire: []
+        cors: []
 `
 
 func TestParseBuckets(t *testing.T) {
@@ -40,16 +49,23 @@ func TestParseBuckets(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, Bucket{Region: testRegion, Expire: []BucketExpiryRule{
 		{Folder: "tmp/", Days: 7}, {Days: 365},
-	}}, production["uploads"])
+	}, CORS: []BucketCORSRule{{Origins: []string{"https://app.example.com"}}}}, production["uploads"])
 
 	staging, err := ResolveBuckets(file, testJobStaging)
 	require.NoError(t, err)
-	assert.Equal(t, Bucket{Region: testRegion, Expire: []BucketExpiryRule{{Days: 30}}}, staging["uploads"])
+	assert.Equal(t, Bucket{Region: testRegion, Expire: []BucketExpiryRule{{Days: 30}}, CORS: []BucketCORSRule{{
+		Origins:        []string{"https://*.staging.example.com", "http://localhost:*"},
+		Methods:        []string{"GET", "DELETE"},
+		RequestHeaders: []string{"content-type"},
+		ExposedHeaders: []string{"x-amz-meta-owner"},
+		MaxAgeSeconds:  new(int32(0)),
+	}}}, staging["uploads"])
 
 	qa, err := ResolveBuckets(file, "qa")
 	require.NoError(t, err)
 	assert.Equal(t, "us-va-1", qa["uploads"].Region)
 	assert.Empty(t, qa["uploads"].Expire)
+	assert.Empty(t, qa["uploads"].CORS)
 
 	assert.Equal(t, []string{"qa", testJobStaging}, EnvironmentNames(file))
 	assert.NoError(t, validateAgainstSchema(t, compileSchema(t), bucketFile))
@@ -113,6 +129,48 @@ func TestParseRejectsBuckets(t *testing.T) {
 			parseOnly: true,
 		},
 		{
+			name: "CORS rule without origins",
+			yaml: minimalBucket + "    cors: [{ methods: [GET] }]\n",
+			err:  ErrBucketOrigins,
+			path: "buckets.uploads.cors.1.origins",
+		},
+		{
+			name: "CORS origin with a path",
+			yaml: minimalBucket + "    cors: [{ origins: [\"https://app.example.com/\"] }]\n",
+			err:  ErrBucketOrigin,
+			path: "buckets.uploads.cors.1.origins",
+		},
+		{
+			name: "CORS method S3 has no rule for",
+			yaml: minimalBucket + "    cors: [{ origins: [\"*\"], methods: [PATCH] }]\n",
+			err:  ErrBucketMethod,
+			path: "buckets.uploads.cors.1.methods",
+		},
+		{
+			name: "CORS methods over the limit",
+			yaml: minimalBucket + "    cors: [{ origins: [\"*\"], methods: [GET, GET, GET, GET, GET, GET] }]\n",
+			err:  ErrBucketMethod,
+			path: "buckets.uploads.cors.1.methods",
+		},
+		{
+			name: "CORS request header with a partial wildcard",
+			yaml: minimalBucket + "    cors: [{ origins: [\"*\"], requestHeaders: [\"x-amz-*\"] }]\n",
+			err:  ErrBucketRequestHeader,
+			path: "buckets.uploads.cors.1.requestHeaders",
+		},
+		{
+			name: "every response header exposed",
+			yaml: minimalBucket + "    cors: [{ origins: [\"*\"], exposedHeaders: [\"*\"] }]\n",
+			err:  ErrBucketExposedHeader,
+			path: "buckets.uploads.cors.1.exposedHeaders",
+		},
+		{
+			name: "CORS answer kept over a day",
+			yaml: minimalBucket + "    cors: [{ origins: [\"*\"], maxAgeSeconds: 86401 }]\n",
+			err:  ErrBucketCORSAge,
+			path: "buckets.uploads.cors.1.maxAgeSeconds",
+		},
+		{
 			name:      "name a service uses",
 			yaml:      minimalFile + "buckets:\n  api: { region: us-ca-1 }\n",
 			err:       ErrNameTaken,
@@ -171,6 +229,18 @@ func TestBucketBoundsMatchTheProto(t *testing.T) {
 	}
 	expiryRules := rules(&deploymentv1.BucketSpec{}, "expiry_rules").GetRepeated()
 	assert.EqualValues(t, MaxBucketExpiryRules, expiryRules.GetMaxItems())
+	assert.EqualValues(
+		t,
+		MaxBucketCORSRules,
+		rules(&deploymentv1.BucketSpec{}, "cors_rules").GetRepeated().GetMaxItems(),
+	)
+	cors := &deploymentv1.BucketCorsRule{}
+	origins := rules(cors, "origins").GetRepeated()
+	assert.EqualValues(t, MaxBucketOrigins, origins.GetMaxItems())
+	assert.EqualValues(t, maxBucketOrigin, origins.GetItems().GetString().GetMaxLen())
+	assert.EqualValues(t, MaxBucketHeaders, rules(cors, "request_headers").GetRepeated().GetMaxItems())
+	assert.EqualValues(t, MaxBucketHeaders, rules(cors, "exposed_headers").GetRepeated().GetMaxItems())
+	assert.EqualValues(t, MaxBucketCORSAge, rules(cors, "max_age_seconds").GetInt32().GetLte())
 	days := rules(&deploymentv1.BucketExpiryRule{}, "days").GetInt32()
 	assert.EqualValues(t, 1, days.GetGte())
 	assert.EqualValues(t, MaxBucketExpiryDays, days.GetLte())

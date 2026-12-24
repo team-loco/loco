@@ -1,5 +1,6 @@
-import { useMutation } from "@connectrpc/connect-query";
+import { useMutation, useQuery } from "@connectrpc/connect-query";
 import { useState } from "react";
+import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
 import { updateResource } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 
@@ -13,6 +14,7 @@ import { SaveBar } from "@/components/design/SaveBar";
 import { NEEDS_ADMIN, NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { BUCKET_DELETE_TEXT, configuredBucket } from "@/lib/bucket";
+import { corsDraft, corsMissesOrigin, corsToSpec, corsValid, sameCors, type CorsDraft } from "@/lib/bucket-cors";
 import { deletesSooner, rulesFromSpec, rulesToSpec, rulesValid, sameRules, type RuleDraft } from "@/lib/bucket-expiry";
 import { getErrorMessage } from "@/lib/error-handler";
 import { resourceConfiguration } from "@/lib/resource-regions";
@@ -24,10 +26,12 @@ import { SettingsNav } from "@/pages/resource/SettingsNav";
 import { SettingsBlock } from "@/pages/resource/SettingsSections";
 
 import { dayLabel } from "./bucket-page";
+import { CorsRules } from "./CorsRules";
 import { ExpiryRules } from "./ExpiryRules";
 
 const NAV = [
 	{ id: "set-expire", label: "Expire objects" },
+	{ id: "set-cors", label: "Browser access" },
 	{ id: "set-region", label: "Region" },
 	{ id: "set-general", label: "General" },
 	{ id: "set-danger", label: "Danger zone" },
@@ -37,17 +41,20 @@ interface BucketForm {
 	name: string;
 	description: string;
 	rules: RuleDraft[];
+	cors: CorsDraft[];
 }
 
 function baseline(resource: Resource, environmentId: string): BucketForm {
+	const bucket = configuredBucket(resource, environmentId);
 	return {
 		name: resource.name,
 		description: resource.description ?? "",
-		rules: rulesFromSpec(configuredBucket(resource, environmentId)?.expiryRules ?? []),
+		rules: rulesFromSpec(bucket?.expiryRules ?? []),
+		cors: (bucket?.corsRules ?? []).map((rule, index) => corsDraft(rule, String(index))),
 	};
 }
 
-/** The settings of a bucket: its expiry rules, name and description save to the API; its region never changes. */
+/** The settings of a bucket: its expiry rules, CORS rules, name and description save to the API; its region never changes. */
 export function BucketSettingsView({
 	resource,
 	environmentId,
@@ -72,6 +79,7 @@ export function BucketSettingsView({
 	const pref = useTimePreferences();
 	const taken = useTakenKeys(resource.workspaceId, [], [], resource.id);
 	const update = useMutation(updateResource);
+	const corsDefaults = useQuery(getConfig, {}).data?.bucketCorsDefaults;
 	const [confirming, setConfirming] = useState(false);
 	const base = baseline(resource, environmentId);
 	const region = configuredBucket(resource, environmentId)?.region ?? "";
@@ -82,18 +90,22 @@ export function BucketSettingsView({
 	const nameEdited = form.name.trim() !== base.name;
 	const descriptionEdited = form.description.trim() !== base.description;
 	const rulesEdited = !sameRules(form.rules, base.rules);
+	const corsEdited = !sameCors(form.cors, base.cors);
 	const names = [
 		...(nameEdited ? ["Name"] : []),
 		...(descriptionEdited ? ["Description"] : []),
 		...(rulesEdited ? ["Expire objects"] : []),
+		...(corsEdited ? ["Browser access"] : []),
 	];
 	const nameProblem = nameEdited
 		? (nameError(form.name.trim(), taken.names) ?? derivedSlugError(form.name.trim(), taken.slugs))
 		: null;
 	const rulesProblem = rulesValid(form.rules) ? null : "rules";
-	const problems = [nameProblem, rulesProblem];
+	const corsProblem = corsValid(form.cors) ? null : "cors";
+	const problems = [nameProblem, rulesProblem, corsProblem];
 	let blocked: string | null = null;
 	if (nameEdited && !taken.ready) blocked = "Resource names must load before saving.";
+	else if (corsMissesOrigin(form.cors)) blocked = "Enter an origin for each CORS rule, or remove the rule.";
 	else if (problems.some((problem) => problem !== null)) blocked = "Fix the highlighted fields first.";
 
 	const deletions =
@@ -111,13 +123,11 @@ export function BucketSettingsView({
 				resourceId: resource.id,
 				...(nameEdited ? { name: form.name.trim() } : {}),
 				...(descriptionEdited ? { description: form.description.trim() } : {}),
-				...(rulesEdited
-					? {
-							environmentId,
-							revision: resourceConfiguration(resource, environmentId)?.revision ?? 0n,
-							bucketExpiryRules: { rules: rulesToSpec(form.rules) },
-						}
+				...(rulesEdited || corsEdited
+					? { environmentId, revision: resourceConfiguration(resource, environmentId)?.revision ?? 0n }
 					: {}),
+				...(rulesEdited ? { bucketExpiryRules: { rules: rulesToSpec(form.rules) } } : {}),
+				...(corsEdited ? { bucketCorsRules: { rules: corsToSpec(form.cors) } } : {}),
 			});
 			await onSaved();
 			toast.success("Saved");
@@ -155,6 +165,20 @@ export function BucketSettingsView({
 							empty="No rules. Objects are kept until you delete them."
 							onChange={(rules) => {
 								patch({ rules });
+							}}
+						/>
+					</SettingsBlock>
+					<SettingsBlock
+						id="set-cors"
+						title="Browser access"
+						hint="Choose which websites may upload and read objects from the browser (CORS). Each request still needs the bucket's keys or a signed link."
+					>
+						<CorsRules
+							rules={form.cors}
+							defaults={corsDefaults}
+							disabled={disabled}
+							onChange={(cors) => {
+								patch({ cors });
 							}}
 						/>
 					</SettingsBlock>

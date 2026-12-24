@@ -48,6 +48,10 @@ const (
 	usageTimeout = 8 * time.Minute
 	// tmpExpiryDays is the expiry rule for tmp/ of a bucket the tests declare in loco.yaml.
 	tmpExpiryDays = 7
+	// allowedOrigin is the website every test bucket lets use it from the browser; refusedOrigin is one
+	// it does not.
+	allowedOrigin = "https://app.e2e.example.com"
+	refusedOrigin = "https://other.e2e.example.com"
 	// abortUploadDays is the age at which every bucket aborts an unfinished multipart upload.
 	abortUploadDays = 1
 	// previousKeysLeft is how long the previous keys keep working once the test shortens their grace.
@@ -175,6 +179,10 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 
 	t.Run("the bucket holds its expiry rule and aborts unfinished uploads", func(t *testing.T) {
 		holdsRules(t, store, outputs["S3_BUCKET"])
+	})
+
+	t.Run("browsers may use the bucket from its allowed origin only", func(t *testing.T) {
+		answersBrowsers(t, outputs)
 	})
 
 	t.Run("the keys reach objects only", func(t *testing.T) {
@@ -325,6 +333,55 @@ func holdsRules(t *testing.T, store rootStore, name string) {
 	}
 }
 
+// answersBrowsers checks an unsigned preflight and a signed upload from an allowed and a refused origin.
+func answersBrowsers(t *testing.T, outputs map[string]string) {
+	t.Helper()
+	presigner := s3.NewPresignClient(
+		s3Client(t, outputs, outputs["S3_ACCESS_KEY_ID"], outputs["S3_SECRET_ACCESS_KEY"]))
+	upload, err := presigner.PresignPutObject(t.Context(), &s3.PutObjectInput{
+		Bucket: aws.String(outputs["S3_BUCKET"]), Key: aws.String("e2e/browser.txt"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(method, origin string) (int, http.Header) {
+		t.Helper()
+		request, err := http.NewRequestWithContext(t.Context(), method, upload.URL, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header.Set("Origin", origin)
+		if method == http.MethodOptions {
+			request.Header.Set("Access-Control-Request-Method", http.MethodPut)
+			request.Header.Set("Access-Control-Request-Headers", "content-type")
+		}
+		response, err := p.AppsClient(t).Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		return response.StatusCode, response.Header
+	}
+	for _, method := range []string{http.MethodOptions, http.MethodPut} {
+		status, headers := send(method, allowedOrigin)
+		origins := headers.Values("Access-Control-Allow-Origin")
+		if status != http.StatusOK || !slices.Equal(origins, []string{allowedOrigin}) {
+			t.Errorf("%s from the allowed origin: HTTP %d, Access-Control-Allow-Origin %q, want 200 and one %s",
+				method, status, origins, allowedOrigin)
+		}
+		if exposed := headers.Get("Access-Control-Expose-Headers"); method == http.MethodPut && exposed != "ETag" {
+			t.Errorf("the upload exposes %q, want ETag", exposed)
+		}
+		status, headers = send(method, refusedOrigin)
+		if method == http.MethodOptions && status != http.StatusForbidden {
+			t.Errorf("preflight from another origin: HTTP %d, want 403", status)
+		}
+		if granted := headers.Values("Access-Control-Allow-Origin"); len(granted) > 0 {
+			t.Errorf("%s from another origin: Access-Control-Allow-Origin %q, want none", method, granted)
+		}
+	}
+}
+
 // refusesBucketCalls checks keys get 403 on every call to the bucket but its objects.
 func refusesBucketCalls(t *testing.T, keys *s3.Client, bucketName string) {
 	t.Helper()
@@ -352,6 +409,19 @@ func refusesBucketCalls(t *testing.T, keys *s3.Client, bucketName string) {
 					Expiration: &s3types.LifecycleExpiration{Days: aws.Int32(1)},
 				}}},
 			})
+			return err
+		}(),
+		"PutBucketCors": func() error {
+			_, err := keys.PutBucketCors(t.Context(), &s3.PutBucketCorsInput{
+				Bucket: name,
+				CORSConfiguration: &s3types.CORSConfiguration{CORSRules: []s3types.CORSRule{{
+					AllowedOrigins: []string{"*"}, AllowedMethods: []string{http.MethodGet},
+				}}},
+			})
+			return err
+		}(),
+		"DeleteBucketCors": func() error {
+			_, err := keys.DeleteBucketCors(t.Context(), &s3.DeleteBucketCorsInput{Bucket: name})
 			return err
 		}(),
 		"PutBucketTagging": func() error {
@@ -536,9 +606,13 @@ func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 	})
 }
 
-// bucketSpec is a bucket in the run's region that expires tmp/ after days.
+// bucketSpec is a bucket in the run's region that expires tmp/ after days and lets allowedOrigin use it.
 func bucketSpec(days int32) locofile.Bucket {
-	return locofile.Bucket{Region: p.Region, Expire: []locofile.BucketExpiryRule{{Folder: "tmp/", Days: days}}}
+	return locofile.Bucket{
+		Region: p.Region,
+		Expire: []locofile.BucketExpiryRule{{Folder: "tmp/", Days: days}},
+		CORS:   []locofile.BucketCORSRule{{Origins: []string{allowedOrigin}}},
+	}
 }
 
 // bucketFile is the bucket that expires tmp/ after days, when withBucket, and a client service with the AWS CLI that

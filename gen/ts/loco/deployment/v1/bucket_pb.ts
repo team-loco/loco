@@ -11,7 +11,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/deployment/v1/bucket.proto.
  */
 export const file_loco_deployment_v1_bucket: GenFile = /*@__PURE__*/
-  fileDesc("Ch9sb2NvL2RlcGxveW1lbnQvdjEvYnVja2V0LnByb3RvEhJsb2NvLmRlcGxveW1lbnQudjEi+AEKCkJ1Y2tldFNwZWMSGQoGcmVnaW9uGAEgASgJQgm6SAZyBBABGD8SuAEKDGV4cGlyeV9ydWxlcxgCIAMoCzIkLmxvY28uZGVwbG95bWVudC52MS5CdWNrZXRFeHBpcnlSdWxlQny6SHm6AXEKIWJ1Y2tldC5leHBpcnlfcnVsZXMudW5pcXVlX3ByZWZpeBImdHdvIGV4cGlyeSBydWxlcyBjb3ZlciB0aGUgc2FtZSBmb2xkZXIaJHRoaXMubWFwKHJ1bGUsIHJ1bGUucHJlZml4KS51bmlxdWUoKZIBAhBkSgQIAxAEUg5tYXhfc2l6ZV9ieXRlcyLsAQoQQnVja2V0RXhwaXJ5UnVsZRK9AQoGcHJlZml4GAEgASgJQqwBukioAboBnwEKIGJ1Y2tldC5leHBpcnlfcnVsZS5wcmVmaXhfZm9sZGVyElBwcmVmaXggbXVzdCBiZSBhIGZvbGRlciBzdWNoIGFzIHRtcC8gb3IgZXhwb3J0cy8yMDI2Lywgb3IgZW1wdHkgZm9yIGV2ZXJ5IG9iamVjdBopdGhpcyA9PSAnJyB8fCB0aGlzLm1hdGNoZXMoJ14oW14vXSsvKSskJylyAxiACBIYCgRkYXlzGAIgASgFQgq6SAcaBRiPTigBQkJaQGdpdGh1Yi5jb20vdGVhbS1sb2NvL2xvY28vZ2VuL2dvL2xvY28vZGVwbG95bWVudC92MTtkZXBsb3ltZW50djFiBnByb3RvMw", [file_buf_validate_validate]);
+  fileDesc("Ch9sb2NvL2RlcGxveW1lbnQvdjEvYnVja2V0LnByb3RvEhJsb2NvLmRlcGxveW1lbnQudjEiugIKCkJ1Y2tldFNwZWMSGQoGcmVnaW9uGAEgASgJQgm6SAZyBBABGD8SuAEKDGV4cGlyeV9ydWxlcxgCIAMoCzIkLmxvY28uZGVwbG95bWVudC52MS5CdWNrZXRFeHBpcnlSdWxlQny6SHm6AXEKIWJ1Y2tldC5leHBpcnlfcnVsZXMudW5pcXVlX3ByZWZpeBImdHdvIGV4cGlyeSBydWxlcyBjb3ZlciB0aGUgc2FtZSBmb2xkZXIaJHRoaXMubWFwKHJ1bGUsIHJ1bGUucHJlZml4KS51bmlxdWUoKZIBAhBkEkAKCmNvcnNfcnVsZXMYBCADKAsyIi5sb2NvLmRlcGxveW1lbnQudjEuQnVja2V0Q29yc1J1bGVCCLpIBZIBAhAKSgQIAxAEUg5tYXhfc2l6ZV9ieXRlcyLsAQoQQnVja2V0RXhwaXJ5UnVsZRK9AQoGcHJlZml4GAEgASgJQqwBukioAboBnwEKIGJ1Y2tldC5leHBpcnlfcnVsZS5wcmVmaXhfZm9sZGVyElBwcmVmaXggbXVzdCBiZSBhIGZvbGRlciBzdWNoIGFzIHRtcC8gb3IgZXhwb3J0cy8yMDI2Lywgb3IgZW1wdHkgZm9yIGV2ZXJ5IG9iamVjdBopdGhpcyA9PSAnJyB8fCB0aGlzLm1hdGNoZXMoJ14oW14vXSsvKSskJylyAxiACBIYCgRkYXlzGAIgASgFQgq6SAcaBRiPTigBIpIHCg5CdWNrZXRDb3JzUnVsZRKuAgoHb3JpZ2lucxgBIAMoCUKcArpImAKSAZQCCAEQFCKNAroBhAIKF2J1Y2tldC5jb3JzX3J1bGUub3JpZ2luEm9hbiBvcmlnaW4gaXMgc2NoZW1lOi8vaG9zdFs6cG9ydF0gaW4gbG93ZXJjYXNlLCBzdWNoIGFzIGh0dHBzOi8vYXBwLmV4YW1wbGUuY29tLCB3aXRoIG5vIHBhdGggYW5kIGF0IG1vc3Qgb25lICoaeHRoaXMubWF0Y2hlcygnXihbKl18W2Etel1bYS16MC05Ky4tXSo6Ly8oW2EtejAtOS5fLV0rKDooWzAtOV17MSw1fXxbKl0pKT98W2EtejAtOS5fLV0qWypdW2EtejAtOS5fLV0qKDpbMC05XXsxLDV9KT8pKSQnKXIDGP8BEpcBCgdtZXRob2RzGAIgAygJQoUBukiBAZIBfhAFInq6AXcKF2J1Y2tldC5jb3JzX3J1bGUubWV0aG9kEiphIG1ldGhvZCBpcyBHRVQsIEhFQUQsIFBVVCwgUE9TVCBvciBERUxFVEUaMHRoaXMgaW4gWydHRVQnLCAnSEVBRCcsICdQVVQnLCAnUE9TVCcsICdERUxFVEUnXRLBAQoPcmVxdWVzdF9oZWFkZXJzGAMgAygJQqcBukijAZIBnwEQFCKaAboBlgEKH2J1Y2tldC5jb3JzX3J1bGUucmVxdWVzdF9oZWFkZXISRGEgcmVxdWVzdCBoZWFkZXIgaXMgYSBoZWFkZXIgbmFtZSBzdWNoIGFzIGNvbnRlbnQtdHlwZSwgb3IgKiBmb3IgYW55Gi10aGlzLm1hdGNoZXMoJ14oWypdfFtBLVphLXowLTkuXy1dezEsMTAwfSkkJykSsQEKD2V4cG9zZWRfaGVhZGVycxgEIAMoCUKXAbpIkwGSAY8BEBQiigG6AYYBCh9idWNrZXQuY29yc19ydWxlLmV4cG9zZWRfaGVhZGVyEjphbiBleHBvc2VkIGhlYWRlciBpcyBhIGhlYWRlciBuYW1lIHN1Y2ggYXMgRVRhZywgd2l0aG91dCAqGid0aGlzLm1hdGNoZXMoJ15bQS1aYS16MC05Ll8tXXsxLDEwMH0kJykSKQoPbWF4X2FnZV9zZWNvbmRzGAUgASgFQgu6SAgaBhiAowUoAEgAiAEBQhIKEF9tYXhfYWdlX3NlY29uZHNCQlpAZ2l0aHViLmNvbS90ZWFtLWxvY28vbG9jby9nZW4vZ28vbG9jby9kZXBsb3ltZW50L3YxO2RlcGxveW1lbnR2MWIGcHJvdG8z", [file_buf_validate_validate]);
 
 /**
  * BucketSpec is a bucket's configuration in one environment: its desired configuration and the
@@ -33,6 +33,14 @@ export type BucketSpec = Message<"loco.deployment.v1.BucketSpec"> & {
    * @generated from field: repeated loco.deployment.v1.BucketExpiryRule expiry_rules = 2;
    */
   expiryRules: BucketExpiryRule[];
+
+  /**
+   * Which websites may use the bucket from the browser; no rule allows none. The first rule that
+   * matches a request answers it.
+   *
+   * @generated from field: repeated loco.deployment.v1.BucketCorsRule cors_rules = 4;
+   */
+  corsRules: BucketCorsRule[];
 };
 
 /**
@@ -55,6 +63,14 @@ export type BucketSpecJson = {
    * @generated from field: repeated loco.deployment.v1.BucketExpiryRule expiry_rules = 2;
    */
   expiryRules?: BucketExpiryRuleJson[];
+
+  /**
+   * Which websites may use the bucket from the browser; no rule allows none. The first rule that
+   * matches a request answers it.
+   *
+   * @generated from field: repeated loco.deployment.v1.BucketCorsRule cors_rules = 4;
+   */
+  corsRules?: BucketCorsRuleJson[];
 };
 
 /**
@@ -110,4 +126,97 @@ export type BucketExpiryRuleJson = {
  */
 export const BucketExpiryRuleSchema: GenMessage<BucketExpiryRule, {jsonType: BucketExpiryRuleJson}> = /*@__PURE__*/
   messageDesc(file_loco_deployment_v1_bucket, 1);
+
+/**
+ * BucketCorsRule lets pages of its origins send requests to the bucket and read the answers. The
+ * requests still need the bucket's keys or a signed link. A field left unset takes the value of
+ * GetConfig's bucket_cors_defaults when it is saved.
+ *
+ * @generated from message loco.deployment.v1.BucketCorsRule
+ */
+export type BucketCorsRule = Message<"loco.deployment.v1.BucketCorsRule"> & {
+  /**
+   * Each is scheme://host[:port] with at most one "*", such as https://app.example.com or
+   * https://*.example.com, or "*" for every website.
+   *
+   * @generated from field: repeated string origins = 1;
+   */
+  origins: string[];
+
+  /**
+   * @generated from field: repeated string methods = 2;
+   */
+  methods: string[];
+
+  /**
+   * Headers a page may send, or "*" for any.
+   *
+   * @generated from field: repeated string request_headers = 3;
+   */
+  requestHeaders: string[];
+
+  /**
+   * Response headers a page may read.
+   *
+   * @generated from field: repeated string exposed_headers = 4;
+   */
+  exposedHeaders: string[];
+
+  /**
+   * How long a browser may reuse the answer to its permission check.
+   *
+   * @generated from field: optional int32 max_age_seconds = 5;
+   */
+  maxAgeSeconds?: number | undefined;
+};
+
+/**
+ * BucketCorsRule lets pages of its origins send requests to the bucket and read the answers. The
+ * requests still need the bucket's keys or a signed link. A field left unset takes the value of
+ * GetConfig's bucket_cors_defaults when it is saved.
+ *
+ * @generated from message loco.deployment.v1.BucketCorsRule
+ */
+export type BucketCorsRuleJson = {
+  /**
+   * Each is scheme://host[:port] with at most one "*", such as https://app.example.com or
+   * https://*.example.com, or "*" for every website.
+   *
+   * @generated from field: repeated string origins = 1;
+   */
+  origins?: string[];
+
+  /**
+   * @generated from field: repeated string methods = 2;
+   */
+  methods?: string[];
+
+  /**
+   * Headers a page may send, or "*" for any.
+   *
+   * @generated from field: repeated string request_headers = 3;
+   */
+  requestHeaders?: string[];
+
+  /**
+   * Response headers a page may read.
+   *
+   * @generated from field: repeated string exposed_headers = 4;
+   */
+  exposedHeaders?: string[];
+
+  /**
+   * How long a browser may reuse the answer to its permission check.
+   *
+   * @generated from field: optional int32 max_age_seconds = 5;
+   */
+  maxAgeSeconds?: number;
+};
+
+/**
+ * Describes the message loco.deployment.v1.BucketCorsRule.
+ * Use `create(BucketCorsRuleSchema)` to create a new message.
+ */
+export const BucketCorsRuleSchema: GenMessage<BucketCorsRule, {jsonType: BucketCorsRuleJson}> = /*@__PURE__*/
+  messageDesc(file_loco_deployment_v1_bucket, 2);
 

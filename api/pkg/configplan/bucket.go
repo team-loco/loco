@@ -10,7 +10,9 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/team-loco/loco/api/pkg/appdomain"
+	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/varref"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/rpcerr"
@@ -18,6 +20,9 @@ import (
 
 // PathExpire is the plan path of a bucket's expiry rules.
 const PathExpire = "expire"
+
+// PathCORS starts the plan path of each field of a bucket's CORS rules, such as cors.1.origins.
+const PathCORS = "cors"
 
 // PathRegion is the plan path of a bucket's region.
 const PathRegion = "region"
@@ -48,14 +53,26 @@ var (
 	)
 )
 
-// Bucket is a bucket's region and expiry rules sorted by folder.
+// Bucket is a bucket's region, expiry rules sorted by folder, and CORS rules with every field set.
 type Bucket struct {
 	Region string
 	Expire []locofile.BucketExpiryRule
+	CORS   []*deploymentv1.BucketCorsRule
 }
 
 func bucketFileState(bucket locofile.Bucket) State {
-	return State{Bucket: &Bucket{Region: bucket.Region, Expire: SortedExpiryRules(bucket.Expire)}}
+	cors := make([]*deploymentv1.BucketCorsRule, 0, len(bucket.CORS))
+	for _, rule := range bucket.CORS {
+		cors = append(cors, &deploymentv1.BucketCorsRule{
+			Origins:        rule.Origins,
+			Methods:        rule.Methods,
+			RequestHeaders: rule.RequestHeaders,
+			ExposedHeaders: rule.ExposedHeaders,
+			MaxAgeSeconds:  rule.MaxAgeSeconds,
+		})
+	}
+	servicedefaults.FillBucketCORS(cors)
+	return State{Bucket: &Bucket{Region: bucket.Region, Expire: SortedExpiryRules(bucket.Expire), CORS: cors}}
 }
 
 // SortedExpiryRules returns the rules ordered by folder, so two lists of the same rules compare equal.
@@ -72,6 +89,14 @@ func flattenBucket(bucket *Bucket, fields map[string]string) {
 		rules = append(rules, locofile.ExpiryRuleLabel(rule))
 	}
 	fields[PathExpire] = formatList(rules)
+	for i, rule := range bucket.CORS {
+		prefix := fmt.Sprintf("%s.%d.", PathCORS, i+1)
+		fields[prefix+"origins"] = formatList(rule.GetOrigins())
+		fields[prefix+"methods"] = formatList(rule.GetMethods())
+		fields[prefix+"requestHeaders"] = formatList(rule.GetRequestHeaders())
+		fields[prefix+"exposedHeaders"] = formatList(rule.GetExposedHeaders())
+		fields[prefix+"maxAgeSeconds"] = formatInt(rule.GetMaxAgeSeconds())
+	}
 }
 
 // bucketWarnings says which objects a change of a bucket's expiry rules deletes sooner than the

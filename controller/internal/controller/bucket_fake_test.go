@@ -49,6 +49,7 @@ type fakePause struct {
 
 type fakeBucket struct {
 	lifecycle string
+	cors      string
 	owner     string
 	objects   int
 }
@@ -99,8 +100,9 @@ func (f *fakeRustFS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	bucket := strings.Trim(r.URL.Path, "/")
 	call := r.Method + " bucket"
-	if i := slices.IndexFunc([]string{"lifecycle", "tagging", "list-type"}, query.Has); i >= 0 {
-		call = fmt.Sprintf("%s?%s", call, []string{"lifecycle", "tagging", "list-type"}[i])
+	subresources := []string{"lifecycle", "cors", "tagging", "list-type"}
+	if i := slices.IndexFunc(subresources, query.Has); i >= 0 {
+		call = fmt.Sprintf("%s?%s", call, subresources[i])
 	}
 	f.calls = append(f.calls, call)
 	if f.failCalls[call] {
@@ -116,6 +118,13 @@ func (f *fakeRustFS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		state.lifecycle = string(body)
 		f.buckets[bucket] = state
+	case "PUT bucket?cors":
+		state.cors = string(body)
+		f.buckets[bucket] = state
+	case "DELETE bucket?cors":
+		state.cors = ""
+		f.buckets[bucket] = state
+		w.WriteHeader(http.StatusNoContent)
 	case "PUT bucket?tagging":
 		var tags struct {
 			Tags []struct {
@@ -329,6 +338,15 @@ func (f *fakeRustFS) dropBucket(name string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	delete(f.buckets, name)
+}
+
+// dropCORS removes the bucket's CORS rules, as a change made outside the controller leaves it.
+func (f *fakeRustFS) dropCORS(name string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	bucket := f.buckets[name]
+	bucket.cors = ""
+	f.buckets[name] = bucket
 }
 
 // pauseTagWrite holds the next owner tag write until release is called; reached closes when that

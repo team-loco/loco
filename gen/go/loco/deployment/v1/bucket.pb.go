@@ -29,7 +29,10 @@ type BucketSpec struct {
 	// The one region the bucket stores its objects in, fixed once the bucket exists.
 	Region string `protobuf:"bytes,1,opt,name=region,proto3" json:"region,omitempty"`
 	// At most one rule per prefix. Where rules overlap, the one with fewer days wins.
-	ExpiryRules   []*BucketExpiryRule `protobuf:"bytes,2,rep,name=expiry_rules,json=expiryRules,proto3" json:"expiry_rules,omitempty"`
+	ExpiryRules []*BucketExpiryRule `protobuf:"bytes,2,rep,name=expiry_rules,json=expiryRules,proto3" json:"expiry_rules,omitempty"`
+	// Which websites may use the bucket from the browser; no rule allows none. The first rule that
+	// matches a request answers it.
+	CorsRules     []*BucketCorsRule `protobuf:"bytes,4,rep,name=cors_rules,json=corsRules,proto3" json:"cors_rules,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -74,6 +77,13 @@ func (x *BucketSpec) GetRegion() string {
 func (x *BucketSpec) GetExpiryRules() []*BucketExpiryRule {
 	if x != nil {
 		return x.ExpiryRules
+	}
+	return nil
+}
+
+func (x *BucketSpec) GetCorsRules() []*BucketCorsRule {
+	if x != nil {
+		return x.CorsRules
 	}
 	return nil
 }
@@ -133,21 +143,119 @@ func (x *BucketExpiryRule) GetDays() int32 {
 	return 0
 }
 
+// BucketCorsRule lets pages of its origins send requests to the bucket and read the answers. The
+// requests still need the bucket's keys or a signed link. A field left unset takes the value of
+// GetConfig's bucket_cors_defaults when it is saved.
+type BucketCorsRule struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Each is scheme://host[:port] with at most one "*", such as https://app.example.com or
+	// https://*.example.com, or "*" for every website.
+	Origins []string `protobuf:"bytes,1,rep,name=origins,proto3" json:"origins,omitempty"`
+	Methods []string `protobuf:"bytes,2,rep,name=methods,proto3" json:"methods,omitempty"`
+	// Headers a page may send, or "*" for any.
+	RequestHeaders []string `protobuf:"bytes,3,rep,name=request_headers,json=requestHeaders,proto3" json:"request_headers,omitempty"`
+	// Response headers a page may read.
+	ExposedHeaders []string `protobuf:"bytes,4,rep,name=exposed_headers,json=exposedHeaders,proto3" json:"exposed_headers,omitempty"`
+	// How long a browser may reuse the answer to its permission check.
+	MaxAgeSeconds *int32 `protobuf:"varint,5,opt,name=max_age_seconds,json=maxAgeSeconds,proto3,oneof" json:"max_age_seconds,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BucketCorsRule) Reset() {
+	*x = BucketCorsRule{}
+	mi := &file_loco_deployment_v1_bucket_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BucketCorsRule) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BucketCorsRule) ProtoMessage() {}
+
+func (x *BucketCorsRule) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_deployment_v1_bucket_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BucketCorsRule.ProtoReflect.Descriptor instead.
+func (*BucketCorsRule) Descriptor() ([]byte, []int) {
+	return file_loco_deployment_v1_bucket_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *BucketCorsRule) GetOrigins() []string {
+	if x != nil {
+		return x.Origins
+	}
+	return nil
+}
+
+func (x *BucketCorsRule) GetMethods() []string {
+	if x != nil {
+		return x.Methods
+	}
+	return nil
+}
+
+func (x *BucketCorsRule) GetRequestHeaders() []string {
+	if x != nil {
+		return x.RequestHeaders
+	}
+	return nil
+}
+
+func (x *BucketCorsRule) GetExposedHeaders() []string {
+	if x != nil {
+		return x.ExposedHeaders
+	}
+	return nil
+}
+
+func (x *BucketCorsRule) GetMaxAgeSeconds() int32 {
+	if x != nil && x.MaxAgeSeconds != nil {
+		return *x.MaxAgeSeconds
+	}
+	return 0
+}
+
 var File_loco_deployment_v1_bucket_proto protoreflect.FileDescriptor
 
 const file_loco_deployment_v1_bucket_proto_rawDesc = "" +
 	"\n" +
-	"\x1floco/deployment/v1/bucket.proto\x12\x12loco.deployment.v1\x1a\x1bbuf/validate/validate.proto\"\x8d\x02\n" +
+	"\x1floco/deployment/v1/bucket.proto\x12\x12loco.deployment.v1\x1a\x1bbuf/validate/validate.proto\"\xda\x02\n" +
 	"\n" +
 	"BucketSpec\x12!\n" +
 	"\x06region\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18?R\x06region\x12\xc5\x01\n" +
 	"\fexpiry_rules\x18\x02 \x03(\v2$.loco.deployment.v1.BucketExpiryRuleB|\xbaHy\xba\x01q\n" +
-	"!bucket.expiry_rules.unique_prefix\x12&two expiry rules cover the same folder\x1a$this.map(rule, rule.prefix).unique()\x92\x01\x02\x10dR\vexpiryRulesJ\x04\b\x03\x10\x04R\x0emax_size_bytes\"\xfa\x01\n" +
+	"!bucket.expiry_rules.unique_prefix\x12&two expiry rules cover the same folder\x1a$this.map(rule, rule.prefix).unique()\x92\x01\x02\x10dR\vexpiryRules\x12K\n" +
+	"\n" +
+	"cors_rules\x18\x04 \x03(\v2\".loco.deployment.v1.BucketCorsRuleB\b\xbaH\x05\x92\x01\x02\x10\n" +
+	"R\tcorsRulesJ\x04\b\x03\x10\x04R\x0emax_size_bytes\"\xfa\x01\n" +
 	"\x10BucketExpiryRule\x12\xc5\x01\n" +
 	"\x06prefix\x18\x01 \x01(\tB\xac\x01\xbaH\xa8\x01\xba\x01\x9f\x01\n" +
 	" bucket.expiry_rule.prefix_folder\x12Pprefix must be a folder such as tmp/ or exports/2026/, or empty for every object\x1a)this == '' || this.matches('^([^/]+/)+$')r\x03\x18\x80\bR\x06prefix\x12\x1e\n" +
 	"\x04days\x18\x02 \x01(\x05B\n" +
-	"\xbaH\a\x1a\x05\x18\x8fN(\x01R\x04daysBBZ@github.com/team-loco/loco/gen/go/loco/deployment/v1;deploymentv1b\x06proto3"
+	"\xbaH\a\x1a\x05\x18\x8fN(\x01R\x04days\"\xd3\a\n" +
+	"\x0eBucketCorsRule\x12\xb7\x02\n" +
+	"\aorigins\x18\x01 \x03(\tB\x9c\x02\xbaH\x98\x02\x92\x01\x94\x02\b\x01\x10\x14\"\x8d\x02\xba\x01\x84\x02\n" +
+	"\x17bucket.cors_rule.origin\x12oan origin is scheme://host[:port] in lowercase, such as https://app.example.com, with no path and at most one *\x1axthis.matches('^([*]|[a-z][a-z0-9+.-]*://([a-z0-9._-]+(:([0-9]{1,5}|[*]))?|[a-z0-9._-]*[*][a-z0-9._-]*(:[0-9]{1,5})?))$')r\x03\x18\xff\x01R\aorigins\x12\xa0\x01\n" +
+	"\amethods\x18\x02 \x03(\tB\x85\x01\xbaH\x81\x01\x92\x01~\x10\x05\"z\xba\x01w\n" +
+	"\x17bucket.cors_rule.method\x12*a method is GET, HEAD, PUT, POST or DELETE\x1a0this in ['GET', 'HEAD', 'PUT', 'POST', 'DELETE']R\amethods\x12\xd1\x01\n" +
+	"\x0frequest_headers\x18\x03 \x03(\tB\xa7\x01\xbaH\xa3\x01\x92\x01\x9f\x01\x10\x14\"\x9a\x01\xba\x01\x96\x01\n" +
+	"\x1fbucket.cors_rule.request_header\x12Da request header is a header name such as content-type, or * for any\x1a-this.matches('^([*]|[A-Za-z0-9._-]{1,100})$')R\x0erequestHeaders\x12\xc1\x01\n" +
+	"\x0fexposed_headers\x18\x04 \x03(\tB\x97\x01\xbaH\x93\x01\x92\x01\x8f\x01\x10\x14\"\x8a\x01\xba\x01\x86\x01\n" +
+	"\x1fbucket.cors_rule.exposed_header\x12:an exposed header is a header name such as ETag, without *\x1a'this.matches('^[A-Za-z0-9._-]{1,100}$')R\x0eexposedHeaders\x128\n" +
+	"\x0fmax_age_seconds\x18\x05 \x01(\x05B\v\xbaH\b\x1a\x06\x18\x80\xa3\x05(\x00H\x00R\rmaxAgeSeconds\x88\x01\x01B\x12\n" +
+	"\x10_max_age_secondsBBZ@github.com/team-loco/loco/gen/go/loco/deployment/v1;deploymentv1b\x06proto3"
 
 var (
 	file_loco_deployment_v1_bucket_proto_rawDescOnce sync.Once
@@ -161,18 +269,20 @@ func file_loco_deployment_v1_bucket_proto_rawDescGZIP() []byte {
 	return file_loco_deployment_v1_bucket_proto_rawDescData
 }
 
-var file_loco_deployment_v1_bucket_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_loco_deployment_v1_bucket_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_loco_deployment_v1_bucket_proto_goTypes = []any{
 	(*BucketSpec)(nil),       // 0: loco.deployment.v1.BucketSpec
 	(*BucketExpiryRule)(nil), // 1: loco.deployment.v1.BucketExpiryRule
+	(*BucketCorsRule)(nil),   // 2: loco.deployment.v1.BucketCorsRule
 }
 var file_loco_deployment_v1_bucket_proto_depIdxs = []int32{
 	1, // 0: loco.deployment.v1.BucketSpec.expiry_rules:type_name -> loco.deployment.v1.BucketExpiryRule
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	2, // 1: loco.deployment.v1.BucketSpec.cors_rules:type_name -> loco.deployment.v1.BucketCorsRule
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_loco_deployment_v1_bucket_proto_init() }
@@ -180,13 +290,14 @@ func file_loco_deployment_v1_bucket_proto_init() {
 	if File_loco_deployment_v1_bucket_proto != nil {
 		return
 	}
+	file_loco_deployment_v1_bucket_proto_msgTypes[2].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_deployment_v1_bucket_proto_rawDesc), len(file_loco_deployment_v1_bucket_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

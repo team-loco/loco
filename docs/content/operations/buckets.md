@@ -128,6 +128,39 @@ The bucket's current keys sign the link, and Loco keeps no list of links. A link
 - **The object is deleted**, by a person, a client or an expiry rule. A new object under the same key is readable through the link.
 - **The bucket is deleted**, with its objects and keys.
 
+## Use a bucket from the browser
+
+A browser lets a web page send requests to a bucket and read the answers only when the bucket names the page's website. These are the bucket's CORS (cross-origin resource sharing) rules. A new bucket has none, so browsers block every website. Add a CORS rule with the website's origin under **Browser access** in the bucket's settings, or in loco.yaml:
+
+```yaml
+buckets:
+  uploads:
+    region: us-ca-1
+    cors:
+      - origins: [https://app.example.com]
+```
+
+An origin is a scheme, a host and an optional port, as the browser's address bar shows them without the path. One `*` can stand for part of the host or for the port, such as `https://*.example.com` or `http://localhost:*`, and an origin of `*` alone allows every website. The other settings of a rule have defaults, which suit uploads and downloads; [loco.yaml](../deployment/loco-yaml.md#buckets) lists them.
+
+A rule gives a page no access of its own: each request still needs the bucket's keys or a signed link, which S3 tools call a presigned URL. Keep the keys on the server, make the link there, and let the page upload to it. With the client from [Connect to a bucket](#connect-to-a-bucket), the server makes an upload link that works for 10 minutes:
+
+```js
+import { PutObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+
+const command = new PutObjectCommand({ Bucket: process.env.S3_BUCKET, Key: "photos/cat.jpg" });
+const url = await getSignedUrl(s3, command, { expiresIn: 600 });
+```
+
+The page sends the file to that link:
+
+```js
+const response = await fetch(url, { method: "PUT", body: file });
+if (!response.ok) throw new Error(`Upload failed: ${response.status}`);
+```
+
+A saved change reaches the bucket within seconds. A browser can keep using the earlier rules until their `maxAgeSeconds` passes, one hour by default.
+
 ## Organization bucket storage
 
 Every bucket of an organization, in all its workspaces, environments and regions, counts toward one limit on what they store together: 1 TiB, unless the operator sets [`LOCO_LIMIT_BUCKET_STORAGE_GIB`](../reference/api-environment.md#count-limits) or a system admin overrides it for the organization (`bucket_storage_gib`; see [count limits](access.md#count-limits)). Every 5 minutes the API reads each bucket's latest size from the object store's telemetry and adds up each organization's buckets. Once an organization stores its limit or more, Loco pauses uploads into every one of its buckets: each write, copy and multipart upload fails with HTTP 403 and the S3 error code `AccessDenied`. Reads, lists and deletes keep working. Writes resume within minutes once deletes in any of its buckets, or a higher limit, bring the organization back under.
@@ -155,7 +188,7 @@ A bucket keeps one replaced pair. While the pair the last rotation replaced stil
 
 ## Status and logs
 
-`loco resource status uploads` shows, for each environment, whether the bucket is ready, its region, its address and its expiry rules. `loco resource logs uploads` prints the requests the bucket answered. `scale`, `restart`, `cancel` and the job commands refuse a bucket: Loco runs it and has no replicas to act on.
+`loco resource status uploads` shows, for each environment, whether the bucket is ready, its region, its address, its expiry rules and the origins its CORS rules allow. `loco resource logs uploads` prints the requests the bucket answered. `scale`, `restart`, `cancel` and the job commands refuse a bucket: Loco runs it and has no replicas to act on.
 
 A bucket's usage numbers, its stored size and object count, lag behind writes by up to 5 minutes, the store's export interval, plus one scan of the store.
 
