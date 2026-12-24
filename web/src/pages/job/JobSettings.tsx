@@ -359,6 +359,7 @@ export function JobSettingsView({
 							defaults={imageEdited ? imageCheck.defaults : build}
 							railpack={railpack}
 							value={form}
+							saved={base}
 							errors={errors}
 							disabled={disabled}
 							onChange={patch}

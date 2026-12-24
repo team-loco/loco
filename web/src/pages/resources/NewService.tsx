@@ -1372,7 +1372,7 @@ function CommandSection({
 	onOpenChange: (open: boolean) => void;
 	onChange: (patch: Partial<CommandValue>) => void;
 }) {
-	const start: RailpackStart | undefined = railpack ? { state: "undecided" } : undefined;
+	const start: RailpackStart | undefined = railpack ? { state: "undecided", ended: false } : undefined;
 	return (
 		<CollapsibleRow
 			title="Start command"

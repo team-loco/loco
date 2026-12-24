@@ -98,14 +98,16 @@ for (const [name, status] of [
 	});
 }
 
-for (const [name, status] of [
-	["awaits its source", BuildStatus.AWAITING_UPLOAD],
-	["failed to download its source", BuildStatus.FAILED],
+for (const [name, status, detected] of [
+	["awaits its source", BuildStatus.AWAITING_UPLOAD, detectedInBuild],
+	["failed to download its source", BuildStatus.FAILED, "Detected during the next build"],
+	["was canceled before its download", BuildStatus.CANCELED, "Detected during the next build"],
 ] as const) {
 	test(`a GitHub build that ${name} says what a Dockerfile in the folder does with the line`, async () => {
 		await renderSettings(builtFixture({ status, gitRepository: "acme/web" }));
-		await expect.element(field("Start command")).toHaveAttribute("placeholder", detectedInBuild);
+		await expect.element(field("Start command")).toHaveAttribute("placeholder", detected);
 		await expect.element(dockerfileNote()).toBeVisible();
+		await expect.element(page.getByText(/runs in a bash shell/)).not.toBeInTheDocument();
 	});
 }
 
@@ -120,9 +122,16 @@ test("a saved source that names no Dockerfile says what a Dockerfile in the fold
 });
 
 test("a saved line equal to the detected one says that later builds do not change it", async () => {
-	await renderSettings(builtFixture({ startCommand: "npm start" }, { args: ["npm start"] }));
+	const { api } = await renderSettings(builtFixture({ startCommand: "npm start" }, { args: ["npm start"] }));
 	await expect.element(field("Start command")).toHaveValue("npm start");
 	await expect.element(page.getByText(/Set here, so later builds do not change it/)).toBeVisible();
+	await field("Start command").fill("npm start x");
+	await expect.element(discard()).toBeVisible();
+	await field("Start command").fill("npm start");
+	await expect.element(discard()).not.toBeInTheDocument();
+	await field("Start command").fill("");
+	await saveAndWait();
+	expect(sentRun(api, 0)).toMatchObject({ command: [], args: [] });
 });
 
 test("an edited line survives a build that fails to load again", async () => {
@@ -143,6 +152,22 @@ test("an edited line survives a build that fails to load again", async () => {
 	await expect.poll(() => queryClient.isFetching()).toBe(0);
 	await expect.element(field("Start command")).toHaveValue("npm run worker");
 	await expect.element(page.getByText("Couldn’t load the start command")).not.toBeInTheDocument();
+});
+
+test("the start command row names the image only once its build is read", async () => {
+	const fixture = builtFixture({ startCommand: "npm start" });
+	const answer = Promise.withResolvers<void>();
+	fixture.api.on(BuildService, {
+		getBuild: async () => {
+			await answer.promise;
+			throw new ConnectError("no build", Code.NotFound);
+		},
+	});
+	await renderSettings(fixture);
+	const row = page.getByRole("button", { name: /^Start command/ });
+	await expect.element(row).toMatchTextContent("Loading");
+	answer.resolve();
+	await expect.element(row).toMatchTextContent("Unavailable");
 });
 
 test("with nothing deployed, a start command saves for the next deployment and keeps the variables", async () => {
@@ -394,4 +419,6 @@ test("a job built with Railpack edits its start command as one line", async () =
 test("a job without a detected start command says that its runs do nothing", async () => {
 	await renderResource(asJob(builtFixture({ startCommand: "" })));
 	await expect.element(page.getByText(/each run does nothing and still counts as succeeded/)).toBeVisible();
+	await field("Start command").fill("node backup.js");
+	await expect.element(page.getByText(/so each run needs this one/)).toBeVisible();
 });

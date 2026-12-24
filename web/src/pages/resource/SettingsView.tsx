@@ -242,7 +242,7 @@ export function SettingsView({
 				want,
 				sizes,
 				source: savedSource === undefined ? undefined : `${savedSource.repository} on ${savedSource.branch}`,
-				railpack: railpack.start,
+				railpack,
 				hostnames: domains.map((d) => d.domain),
 				worker,
 				variables: Object.keys(plainEnv(env, effective)).toSorted(),

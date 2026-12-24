@@ -20,7 +20,7 @@ import { useImageCheck } from "@/hooks/useImageCheck";
 import { joinImage, parseImage, splitImage } from "@/lib/image";
 import type { HealthForm, Scaling } from "@/lib/new-resource";
 import type { RailpackQuery } from "@/hooks/useRailpackStart";
-import { isStartLine } from "@/lib/start-command";
+import { isStartLine, type CommandValue } from "@/lib/start-command";
 import { cpuWith, memoryWith, type SizeOptions } from "@/lib/sizing";
 
 import {
@@ -172,6 +172,15 @@ export function ImageSection({ draft, base, errors, locked, describedBy, onChang
 	);
 }
 
+/** How the container starts, and whether a shell runs it once that is known. */
+function commandHint(value: CommandValue, { start, loading, error }: RailpackQuery): string {
+	const text = "How the container starts.";
+	if (loading || error !== null) return text;
+	if (start === undefined || !isStartLine(value))
+		return `${text} Loco passes each entry to the program as one argument, without a shell.`;
+	return start.state === "undecided" ? text : `${text} The line runs in a bash shell.`;
+}
+
 export function CommandSection({
 	draft,
 	base,
@@ -190,17 +199,11 @@ export function CommandSection({
 	const imageCheck = useImageCheck(workspaceId, imageEdited ? image : "");
 	const defaults = imageEdited ? imageCheck.defaults : base.build;
 	const value = { command: draft.command ?? base.command, args: draft.args ?? base.args };
-	const oneLine = railpack.start !== undefined && isStartLine(value);
 	return (
-		<SectionBody
-			hint={
-				oneLine
-					? "How the container starts. The line runs in a bash shell."
-					: "How the container starts. Loco passes each entry to the program as one argument, without a shell."
-			}
-		>
+		<SectionBody hint={commandHint(value, railpack)}>
 			<StartCommandFields
 				value={value}
+				saved={base}
 				defaults={defaults}
 				railpack={railpack}
 				errors={{ command: errors.command }}

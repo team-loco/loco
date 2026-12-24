@@ -102,8 +102,7 @@ func checkBlob(root *os.Root, name string) (int64, error) {
 	return n, nil
 }
 
-// PlatformConfig checks that the image BuildKit produced is for platform, before it can be published
-// as a successful build, and returns what a container of it runs with.
+// PlatformConfig checks that the built image is for platform and returns what its container runs with.
 func PlatformConfig(dir string, platform workloadplatform.Platform) (v1.Config, error) {
 	index, err := layout.ImageIndexFromPath(dir)
 	if err != nil {

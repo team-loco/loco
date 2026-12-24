@@ -32,6 +32,13 @@ test("an empty line and the detected line override nothing", () => {
 	expect(startLineOverride("npm start", { state: "building" })).toEqual({ command: [], args: ["npm start"] });
 });
 
+test("a line equal to the saved one keeps it, and an empty line removes it", () => {
+	expect(startLineOverride("npm start", DETECTED, "npm start")).toEqual({ command: [], args: ["npm start"] });
+	expect(startLineOverride("serve", DETECTED, "serve ")).toEqual({ command: [], args: ["serve "] });
+	expect(startLineOverride("npm start", DETECTED, "serve")).toEqual(NONE);
+	expect(startLineOverride("", DETECTED, "npm start")).toEqual(NONE);
+});
+
 test("only a command or several arguments need more than one line", () => {
 	expect(isStartLine(NONE)).toBe(true);
 	expect(isStartLine({ command: [], args: ["npm start"] })).toBe(true);
@@ -44,7 +51,8 @@ test("the summary joins the entries, else names what runs", () => {
 	const image = "Image default";
 	expect(startSummary({ command: ["/http-echo"], args: ["-text=hi"] }, undefined, image)).toBe("/http-echo -text=hi");
 	expect(startSummary(NONE, undefined, image)).toBe(image);
-	expect(startSummary(NONE, { state: "undecided" }, image)).toBe("Detected during the build");
+	expect(startSummary(NONE, { state: "undecided", ended: false }, image)).toBe("Detected during the build");
+	expect(startSummary(NONE, { state: "undecided", ended: true }, image)).toBe("Detected during the next build");
 	expect(startSummary(NONE, { state: "unrecorded" }, image)).toBe("Shown after the next build");
 	expect(startSummary(NONE, DETECTED, image)).toBe("npm start");
 	expect(startSummary(NONE, { state: "none" }, image)).toBe("None detected");

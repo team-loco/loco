@@ -18,8 +18,8 @@ export type RailpackStart =
 	| { state: "building" }
 	/** The build finished without recording a line. */
 	| { state: "unrecorded" }
-	/** Railpack builds the source unless its folder has a Dockerfile, which only the download shows. */
-	| { state: "undecided" };
+	/** Railpack builds the source unless its folder has a Dockerfile, which only the download shows; `ended` once the build is over without one. */
+	| { state: "undecided"; ended: boolean };
 
 /** The start of the image a build makes; undefined when it uses a Dockerfile. */
 export function railpackStart(build: Build): RailpackStart | undefined {
@@ -27,13 +27,14 @@ export function railpackStart(build: Build): RailpackStart | undefined {
 	if (build.startCommand === "") return { state: "none" };
 	if (build.startCommand !== undefined) return { state: "detected", line: build.startCommand };
 	const awaitsDownload = build.gitRepository !== undefined && build.sourceSize === 0n;
-	if (awaitsDownload) return { state: "undecided" };
-	return { state: isBuildFinished(build.status) ? "unrecorded" : "building" };
+	const ended = isBuildFinished(build.status);
+	if (awaitsDownload) return { state: "undecided", ended };
+	return { state: ended ? "unrecorded" : "building" };
 }
 
 /** The start of the image a saved source would build; undefined when it names a Dockerfile. */
 export function sourceStart(source: Pick<Source, "dockerfilePath">): RailpackStart | undefined {
-	return source.dockerfilePath === undefined ? { state: "undecided" } : undefined;
+	return source.dockerfilePath === undefined ? { state: "undecided", ended: false } : undefined;
 }
 
 /** Whether the overrides are a start command line or nothing, so one box can show them. */
@@ -41,9 +42,10 @@ export function isStartLine({ command, args }: CommandValue): boolean {
 	return command.length === 0 && args.length <= 1 && args[0] !== "";
 }
 
-/** The overrides an edited line saves: none when it is empty or the detected one, which a later build may change. */
-export function startLineOverride(line: string, start: RailpackStart): CommandValue {
+/** The overrides an edited line saves: `saved` when it reads the same, none when it is empty or the detected one. */
+export function startLineOverride(line: string, start: RailpackStart, saved?: string): CommandValue {
 	const text = line.trim();
+	if (text === saved?.trim()) return { command: [], args: [saved] };
 	const isDetected = start.state === "detected" && text === start.line.trim();
 	return { command: [], args: text === "" || isDetected ? [] : [text] };
 }
@@ -59,5 +61,7 @@ export function startSummary({ command, args }: CommandValue, start: RailpackSta
 
 /** What stands in for a line that no build has recorded. */
 export function pendingText(start: RailpackStart): string {
-	return start.state === "unrecorded" ? "Shown after the next build" : "Detected during the build";
+	if (start.state === "unrecorded") return "Shown after the next build";
+	const ended = start.state === "undecided" && start.ended;
+	return ended ? "Detected during the next build" : "Detected during the build";
 }

@@ -265,8 +265,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 				failed(planned.regions.join(", "), [...SPEC_KEYS, ...DOMAIN_KEYS, ...RUN_KEYS], err);
 			}
 		}
-		// Variables and commands no deployment carries save as the stored settings: where nothing runs the save
-		// only stores them, where something runs the API rolls them out.
+		// Variables and commands no deployment carries save as the stored settings, which the API rolls out where something runs.
 		const storesRun = sent.length === 0 && (variablesChanged(draft) || commandStored);
 		if (storesRun) {
 			try {
@@ -295,8 +294,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 				failed(commandStored ? "Start command and variables" : "Variables", RUN_KEYS, err);
 			}
 		}
-		// Once any deployment saved, the deployment settings clear: the reload shows what each region runs.
-		// What the stored settings carry clears only once they saved.
+		// Deployment settings clear once any deployment saved; what the stored settings carry clears once they saved.
 		const deployedKeys = storesRun ? SPEC_KEYS : [...SPEC_KEYS, ...RUN_KEYS];
 		if (sent.length === 0 || savedRegions.length > 0) next = omit(next, deployedKeys);
 		if (current !== undefined) await refreshVariables(queryClient, resourceId, environmentId);
