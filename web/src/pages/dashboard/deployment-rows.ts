@@ -28,6 +28,18 @@ export interface ActivityBar {
 	rest: number;
 }
 
+/** Buckets of a window that started `passed` half hours earlier, numbered for the window that starts now. */
+export function shiftBuckets(buckets: readonly DeploymentBucket[], passed: number): DeploymentBucket[] {
+	return buckets.map((b) => ({ ...b, index: b.index - passed })).filter((b) => b.index >= 0);
+}
+
+/** How tall each status of a bar is: the whole bar is the square root of its total, split by count. */
+export function barHeights({ failed, progress, rest }: ActivityBar): Pick<ActivityBar, "failed" | "progress" | "rest"> {
+	const total = failed + progress + rest;
+	const unit = total === 0 ? 0 : Math.sqrt(total) / total;
+	return { failed: failed * unit, progress: progress * unit, rest: rest * unit };
+}
+
 export function activityBars(buckets: readonly DeploymentBucket[], startMs: number): ActivityBar[] {
 	const byIndex = new Map(buckets.map((bucket) => [bucket.index, bucket]));
 	return Array.from({ length: ACTIVITY_BARS }, (_, index) => {

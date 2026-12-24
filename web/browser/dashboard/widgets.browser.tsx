@@ -12,7 +12,7 @@ import { JobRunOutcome } from "@gen/loco/deployment/v1/job_pb";
 import { EventService } from "@gen/loco/event/v1/event_pb";
 import { ResourceSchema, ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { dashboardApi, desktop, setup } from "./dashboard-fixture";
 
@@ -167,21 +167,22 @@ test("switching environment never shows the previous environment's rows or an em
 });
 
 test("a half hour of the activity chart narrows the table and its counts to that window", async () => {
-	const halfHour = 1_800_000;
 	const api = dashboardApi().on(DeploymentService, {
 		listDeployments: (request) => ({
 			deployments: request.endTime === undefined ? rollout : [deployment("cron", 90, DeploymentStatus.FAILED)],
 		}),
-		queryDeploymentBuckets: (request) => ({
-			buckets:
-				request.bucketCount === 1
-					? [{ deploymentCount: Number(request.endTime!.seconds - request.startTime!.seconds) === 1800 ? 1 : 3 }]
-					: [{ index: 45, deploymentCount: 1, statusCounts: [{ status: DeploymentStatus.FAILED, count: 1 }] }],
+		queryDeploymentBuckets: () => ({
+			buckets: [
+				{ index: 10, deploymentCount: 2, statusCounts: [{ status: DeploymentStatus.RUNNING, count: 2 }] },
+				{ index: 45, deploymentCount: 1, statusCounts: [{ status: DeploymentStatus.FAILED, count: 1 }] },
+			],
 		}),
 	});
 	await setup("dashboard", desktop, api);
 	const chart = page.getByRole("group", { name: "Deployments per half hour" });
-	await expect.element(chart).toBeVisible();
+	const all = deployments().getByRole("button", { name: /^All/ });
+	const failed = deployments().getByRole("button", { name: /^Failed/ });
+	await expect.element(all).toMatchTextContent("3");
 	await expect.poll(() => chart.element().querySelector(".recharts-bar-rectangle")).not.toBeNull();
 	// The half hour at index 45 of 49.
 	const { width, height } = chart.element().getBoundingClientRect();
@@ -191,14 +192,34 @@ test("a half hour of the activity chart narrows the table and its counts to that
 	await expect.element(chart).toMatchTextContent("Failed1");
 	await chart.click({ position });
 	await expect.element(table().getByRole("link", { name: "cron", exact: true })).toBeVisible();
-	await expect.element(deployments().getByRole("button", { name: /^All/ })).toMatchTextContent("1");
-	const narrowed = api.requests(DeploymentService, "listDeployments").findLast((r) => r.endTime !== undefined)!;
-	expect(Number(narrowed.endTime!.seconds - narrowed.startTime!.seconds) * 1000).toBe(halfHour);
+	await expect.element(all).toMatchTextContent("1");
+	await failed.click();
+	await expect.element(failed).toMatchTextContent("1");
+	await expect
+		.poll(() => api.requests(DeploymentService, "listDeployments").at(-1)!.statuses)
+		.toEqual([DeploymentStatus.FAILED, DeploymentStatus.DEGRADED]);
+	const narrowed = api.requests(DeploymentService, "listDeployments").at(-1)!;
+	const day = api.requests(DeploymentService, "queryDeploymentBuckets").find((r) => r.bucketCount === 49)!;
+	expect(narrowed.startTime!.seconds).toBe(day.startTime!.seconds + 45n * 1800n);
+	expect(narrowed.endTime!.seconds).toBe(narrowed.startTime!.seconds + 1800n);
 	await deployments()
 		.getByRole("button", { name: /^Show the whole day/ })
 		.click();
-	await expect.element(table()).toMatchTextContent("Cache session lookups");
-	await expect.element(deployments().getByRole("button", { name: /^All/ })).toMatchTextContent("3");
+	await expect.element(all).toMatchTextContent("3");
+});
+
+test("Enter picks the half hour the arrow keys point at", async () => {
+	const api = dashboardApi().on(DeploymentService, {
+		listDeployments: () => ({ deployments: rollout }),
+		queryDeploymentBuckets: () => ({ buckets: [{ index: 0, deploymentCount: 3 }] }),
+	});
+	await setup("dashboard", desktop, api);
+	const chart = page.getByRole("group", { name: "Deployments per half hour" });
+	await expect.poll(() => chart.element().querySelector("svg[tabindex]")).not.toBeNull();
+	chart.element().querySelector<SVGElement>("svg[tabindex]")!.focus();
+	await expect.element(chart).toMatchTextContent("Other3");
+	await userEvent.keyboard("{Enter}");
+	await expect.element(deployments().getByRole("button", { name: /^Show the whole day/ })).toBeVisible();
 });
 
 test("error events show the environment's last day and open in Events", async () => {

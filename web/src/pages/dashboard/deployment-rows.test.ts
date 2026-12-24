@@ -12,6 +12,8 @@ import {
 	HALF_HOUR_MS,
 	activityBars,
 	activityWindow,
+	barHeights,
+	shiftBuckets,
 	deploymentCounts,
 	deploymentState,
 	filterStatuses,
@@ -81,5 +83,20 @@ describe("activity", () => {
 		expect(bars).toHaveLength(ACTIVITY_BARS);
 		expect(bars[2]).toEqual({ startMs: 2 * HALF_HOUR_MS, failed: 2, progress: 1, rest: 3 });
 		expect(bars[3]).toEqual({ startMs: 3 * HALF_HOUR_MS, failed: 0, progress: 0, rest: 0 });
+	});
+
+	test("a bar is as tall as the root of its total, split by count", () => {
+		const heights = barHeights({ startMs: 0, failed: 100, progress: 0, rest: 100 });
+		expect(heights.failed).toBeCloseTo(Math.sqrt(200) / 2);
+		expect(heights.rest).toBeCloseTo(heights.failed);
+		expect(barHeights({ startMs: 0, failed: 0, progress: 0, rest: 0 })).toEqual({ failed: 0, progress: 0, rest: 0 });
+	});
+
+	test("kept buckets stay on their half hour when the window moves on", () => {
+		const buckets = [0, 48].map((index) => create(DeploymentBucketSchema, { index, deploymentCount: 1 }));
+		const before = activityBars(buckets, 0);
+		const after = activityBars(shiftBuckets(buckets, 1), HALF_HOUR_MS);
+		expect(after.find((bar) => bar.rest > 0)).toEqual(before[48]);
+		expect(after.filter((bar) => bar.rest > 0)).toHaveLength(1);
 	});
 });

@@ -4,7 +4,7 @@ import { ChartContainer, ChartTooltip } from "@/components/design/Chart";
 import { formatHourMinute, type TimePreferences } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
-import { type ActivityBar, HALF_HOUR_MS } from "./deployment-rows";
+import { type ActivityBar, HALF_HOUR_MS, barHeights } from "./deployment-rows";
 
 const PLOT_HEIGHT = 56;
 const SERIES = [
@@ -30,7 +30,10 @@ function ActivityTooltip({
 	if (active !== true || bar === undefined) return null;
 	const present = SERIES.filter((s) => bar[s.key] > 0);
 	return (
-		<div className="flex flex-col gap-1 rounded-md border border-line2 bg-raise px-2.5 py-2 text-[12px] shadow-md">
+		<div
+			data-bar-start={bar.startMs}
+			className="flex flex-col gap-1 rounded-md border border-line2 bg-raise px-2.5 py-2 text-[12px] shadow-md"
+		>
 			<span className="font-mono text-fg3">{halfHourLabel(bar.startMs, pref)}</span>
 			{present.length === 0 && <span className="text-fg2">No deployments</span>}
 			{present.map((s) => (
@@ -56,35 +59,43 @@ export function DeploymentActivity({
 	onSelect: (startMs: number | null) => void;
 }) {
 	const pref = useTimePreferences();
+	const pick = (bar: ActivityBar | undefined) => {
+		if (bar === undefined) return;
+		if (bar.startMs === selected) onSelect(null);
+		else if (bar.failed + bar.progress + bar.rest > 0) onSelect(bar.startMs);
+	};
 	return (
 		<div className="px-3 pt-3">
 			<ChartContainer
 				config={{}}
 				role="group"
 				aria-label="Deployments per half hour"
-				className="aspect-auto w-full [&_.recharts-wrapper]:cursor-pointer"
+				className="aspect-auto w-full [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-foreground/10 [&_.recharts-wrapper]:cursor-pointer"
 				style={{ height: PLOT_HEIGHT }}
+				onKeyDown={(event) => {
+					if (event.key !== "Enter") return;
+					// The arrow keys move the tooltip, which names its half hour.
+					const shown = event.currentTarget.querySelector<HTMLElement>("[data-bar-start]")?.dataset["barStart"];
+					pick(bars.find((bar) => bar.startMs === Number(shown)));
+				}}
 			>
 				<BarChart
 					data={bars}
 					margin={{ top: 2, right: 0, bottom: 0, left: 0 }}
 					barCategoryGap={2}
 					onClick={(state) => {
-						const bar = bars[Number(state.activeTooltipIndex)];
-						if (bar === undefined) return;
-						if (bar.startMs === selected) onSelect(null);
-						else if (bar.failed + bar.progress + bar.rest > 0) onSelect(bar.startMs);
+						pick(bars[Number(state.activeTooltipIndex)]);
 					}}
 				>
 					<XAxis dataKey="startMs" hide />
-					{/* A square-root scale keeps a quiet half hour visible next to a burst. */}
-					<YAxis hide scale="sqrt" domain={[0, "dataMax"]} />
+					<YAxis hide domain={[0, "dataMax"]} />
 					{selected !== null && <ReferenceArea x1={selected} x2={selected} fill="var(--fg)" fillOpacity={0.09} />}
-					<ChartTooltip cursor={{ fill: "var(--fg)", fillOpacity: 0.07 }} content={<ActivityTooltip pref={pref} />} />
-					{SERIES.map((s) => (
+					<ChartTooltip content={<ActivityTooltip pref={pref} />} />
+					{/* The first bar is the bottom of the stack. */}
+					{SERIES.toReversed().map((s) => (
 						<Bar
 							key={s.key}
-							dataKey={s.key}
+							dataKey={(bar: ActivityBar) => barHeights(bar)[s.key]}
 							stackId="deployments"
 							fill={s.color}
 							minPointSize={(_, index) => ((bars[index]?.[s.key] ?? 0) > 0 ? 2 : 0)}

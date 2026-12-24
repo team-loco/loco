@@ -40,6 +40,7 @@ import {
 	HALF_HOUR_MS,
 	activityBars,
 	activityWindow,
+	shiftBuckets,
 	DEPLOYMENT_FILTERS,
 	DEPLOYMENT_LOAD,
 	ROLLOUT_ROWS,
@@ -55,7 +56,6 @@ import type { DashboardScope } from "./widgets";
 // Each poll reads DEPLOYMENT_LOAD deployments, and deploy events refetch the list as they happen.
 const POLL_MS = 10_000;
 const IDLE_POLL_MS = 30_000;
-const CHART_POLL_MS = 60_000;
 
 const DEPLOYS_VALUES = [ALL_DEPLOYMENTS, ...DEPLOYMENT_FILTERS.map((f) => f.value)];
 const deploysParser = parseAsStringLiteral(DEPLOYS_VALUES)
@@ -217,14 +217,7 @@ export function RecentDeployments({ scope }: { scope: DashboardScope }) {
 			refetchInterval: (q) => (q.state.data?.deployments.some((d) => isInFlight(d.status)) ? POLL_MS : IDLE_POLL_MS),
 		},
 	);
-	const counted = useQuery(
-		queryDeploymentBuckets,
-		{ workspaceId, environmentId, startTime, endTime: endTime ?? msToTimestamp(day.endMs), bucketCount: 1 },
-		{
-			placeholderData: keepPreviousData,
-			refetchInterval: listed.data?.deployments.some((d) => isInFlight(d.status)) ? POLL_MS : IDLE_POLL_MS,
-		},
-	);
+	const pollMs = listed.data?.deployments.some((d) => isInFlight(d.status)) ? POLL_MS : IDLE_POLL_MS;
 	const charted = useQuery(
 		queryDeploymentBuckets,
 		{
@@ -234,16 +227,32 @@ export function RecentDeployments({ scope }: { scope: DashboardScope }) {
 			endTime: msToTimestamp(day.endMs),
 			bucketCount: ACTIVITY_BARS,
 		},
-		{ placeholderData: keepPreviousData, refetchInterval: CHART_POLL_MS },
+		{
+			meta: { startMs: day.startMs },
+			// Kept buckets are numbered from the start of the window they were asked for.
+			placeholderData: (previous, previousQuery) => {
+				const from = Number(previousQuery?.meta?.["startMs"] ?? day.startMs);
+				return (
+					previous && { ...previous, buckets: shiftBuckets(previous.buckets, (day.startMs - from) / HALF_HOUR_MS) }
+				);
+			},
+			refetchInterval: pollMs,
+		},
 	);
 	const bars = activityBars(charted.data?.buckets ?? [], day.startMs);
-	const bucket = counted.data?.buckets[0];
-	const total = counted.data === undefined ? undefined : (bucket?.deploymentCount ?? 0);
-	const counts = deploymentCounts(bucket?.statusCounts ?? []);
+	const picks = charted.data?.buckets.filter(
+		(b) => selected === null || b.index === (selected - day.startMs) / HALF_HOUR_MS,
+	);
+	const total = picks?.reduce((sum, b) => sum + b.deploymentCount, 0);
+	const counts = deploymentCounts(picks?.flatMap((b) => b.statusCounts) ?? []);
 	const rows = groupRollouts(listed.data?.deployments ?? [], (listed.data?.nextPageToken ?? "") !== "")
 		.slice(0, ROLLOUT_ROWS)
 		.flatMap((rollout) => rolloutRows(rollout, openId));
-	const error = listed.error ?? counted.error ?? charted.error;
+	const error = listed.error ?? charted.error;
+	// A failed refresh leaves the loaded rows in place.
+	const nothingToShow = listed.data === undefined || rows.length === 0;
+	const noRows = total === 0 && rows.length === 0;
+	const quietDay = noRows && selected === null;
 	const hrefOf = (row: Row) => resourcePath(orgId, workspaceId, row.deployment.resourceId, { env: envSlug });
 	const table = useDataTable("dashboard-deployments", {
 		columns: rolloutColumns({
@@ -296,14 +305,14 @@ export function RecentDeployments({ scope }: { scope: DashboardScope }) {
 
 	return (
 		<Section title="Deployments" count={total} actions={actions} filters={toolbar}>
-			{error !== null ? (
+			{error !== null && nothingToShow ? (
 				<ErrorState
 					error={error}
 					what="deployments"
 					rpc={listDeployments}
-					onRetry={async () => await Promise.all([listed.refetch(), counted.refetch(), charted.refetch()])}
+					onRetry={async () => await Promise.all([listed.refetch(), charted.refetch()])}
 				/>
-			) : total === 0 && rows.length === 0 && selected === null ? (
+			) : quietDay ? (
 				<EmptyState
 					title={
 						<>
@@ -313,7 +322,7 @@ export function RecentDeployments({ scope }: { scope: DashboardScope }) {
 				/>
 			) : (
 				<>
-					<DeploymentActivity bars={bars} selected={selected} onSelect={setPicked} />
+					{charted.data !== undefined && <DeploymentActivity bars={bars} selected={selected} onSelect={setPicked} />}
 					{selected !== null && (
 						<div className="px-3 pt-2">
 							<Button
