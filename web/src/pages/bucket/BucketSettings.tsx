@@ -147,13 +147,12 @@ export function BucketSettingsView({
 					<SettingsBlock
 						id="set-expire"
 						title="Expire objects"
-						hint="Delete objects a set number of days after they were written. Each rule covers one folder, or every object when the folder is empty. Where rules overlap, the shorter one wins."
+						hint="Delete objects a set number of days after they were written. Each rule covers one folder, or the whole bucket when the folder is empty. If rules overlap, the one with fewer days applies."
 					>
 						<ExpiryRules
 							rules={form.rules}
-							hints
 							disabled={disabled}
-							empty="No rules. Objects stay until something deletes them."
+							empty="No rules. Objects are kept until you delete them."
 							onChange={(rules) => {
 								patch({ rules });
 							}}
@@ -162,7 +161,7 @@ export function BucketSettingsView({
 					<SettingsBlock
 						id="set-region"
 						title="Region"
-						hint="Objects are stored in one region. A bucket can't move; make a new one and copy objects across."
+						hint="Objects are stored in this region. It can't be changed after the bucket is created."
 					>
 						<span className="w-fit rounded-control px-2 py-1 font-mono text-[12.5px] shadow-[inset_0_0_0_1px_var(--line2)]">
 							{region}
@@ -196,7 +195,7 @@ export function BucketSettingsView({
 						<div className="flex flex-col gap-3">
 							<DangerZone
 								title="Rotate keys"
-								description={`Makes a new key pair. Resources that use the bucket get it on their next deploy; the old pair stops working after 24 hours.${rotated}`}
+								description={`Creates new access keys. Services and jobs that use this bucket get them on their next deploy. The old keys stop working after 24 hours.${rotated}`}
 								actionLabel="Rotate keys"
 								blockedReason={canWrite ? null : NEEDS_WRITE}
 								onAction={onRotate}

@@ -7,6 +7,7 @@ import { InlineCode, withCode } from "@/components/design/InlineCode";
 import {
 	deploymentActor,
 	deploymentHeadline,
+	deploymentImage,
 	deploymentProblem,
 	deploymentRef,
 	isInFlight,
@@ -47,10 +48,12 @@ function standing(d: Deployment, name: string): { state: string; toast?: Shown }
 		return { state: "failed", toast: { tone: "failed", title: withCode`${name} deploy failed`, description: "" } };
 	if (d.status !== DeploymentStatus.RUNNING && d.status !== DeploymentStatus.DEGRADED) return { state: "done" };
 	// Problems on a live deployment toast from their resource.degraded event, see degradedToast.
-	return {
-		state: "live",
-		toast: { tone: "live", title: withCode`${name} is live on ${deploymentRef(d)}`, description: "" },
-	};
+	// A bucket runs no image, so there is no version to name.
+	const title =
+		deploymentImage(d) === "" && d.commit === undefined
+			? withCode`${name} is live`
+			: withCode`${name} is live on ${deploymentRef(d)}`;
+	return { state: "live", toast: { tone: "live", title, description: "" } };
 }
 
 /** The warning toast for a resource.degraded event, such as "api: out of memory"; null for other events or deleted resources. */

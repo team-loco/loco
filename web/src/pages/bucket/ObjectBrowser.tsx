@@ -136,7 +136,7 @@ export function ObjectBrowser({
 	} else if (entries.length === 0 && bucketTop) {
 		body = (
 			<EmptyState icon={<FolderOpenIcon />} title="No objects yet">
-				Write from a resource that references the bucket's variables.
+				Use an S3 client with the bucket's connection details to upload objects.
 			</EmptyState>
 		);
 	} else if (entries.length === 0) {

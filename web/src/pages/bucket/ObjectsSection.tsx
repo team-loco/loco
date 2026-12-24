@@ -20,7 +20,6 @@ const OBJECT_PARAMS = {
 
 function gateTitle(count: number | undefined, sizeBytes: number | undefined): string {
 	if (count === undefined || sizeBytes === undefined) return "Object counts aren't available yet";
-	if (count === 0) return "No objects yet";
 	return `${formatCount(count)} ${count === 1 ? "object" : "objects"}, ${formatBinary(sizeBytes)}`;
 }
 
@@ -38,7 +37,6 @@ export function ObjectsSection({
 	const gate = useBucketStorage(resource, environmentId);
 	const folder = folderPath(path);
 	const listing = browse !== null;
-	const empty = gate.objects === 0;
 	const close = (
 		<Button
 			variant="ghost"
@@ -76,9 +74,7 @@ export function ObjectsSection({
 							<span className="text-[14px] font-medium">{gateTitle(gate.objects, gate.sizeBytes)}</span>
 						)}
 						<span className="text-[13px] text-fg3">
-							{empty
-								? "Write from a resource that references the bucket's variables."
-								: "Listing reads the bucket, so it waits until you ask. It loads one folder at a time."}
+							The count is approximate and may take 5 to 10 minutes to catch up.
 						</span>
 					</div>
 					<Button

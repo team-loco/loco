@@ -86,12 +86,30 @@ test("the eye shows and hides the secret key without changing what copy copies",
 	await expect.element(page.getByText("s3cr3t-value")).not.toBeInTheDocument();
 });
 
+test("each value copies, and the secret key copies without being shown", async () => {
+	const copy = spyClipboard();
+	const fixture = bucketFixture();
+	await renderBucket(fixture);
+	await page.getByRole("button", { name: "Copy S3_ENDPOINT", exact: true }).click();
+	expect(copy).toHaveBeenLastCalledWith(ENDPOINT);
+	const write = vi.spyOn(navigator.clipboard, "write").mockResolvedValue();
+	onTestFinished(() => {
+		write.mockRestore();
+	});
+	await page.getByRole("button", { name: "Copy S3_SECRET_ACCESS_KEY", exact: true }).click();
+	await expect
+		.poll(async () => await write.mock.lastCall?.[0][0]?.getType("text/plain").then(async (blob) => await blob.text()))
+		.toBe("s3cr3t-value");
+	await expect.element(page.getByText("s3cr3t-value")).not.toBeInTheDocument();
+	expect(fixture.api.requests(ResourceService, "revealBucketKeys")).toHaveLength(1);
+});
+
 test("Copy as loco.yaml copies the env block that references every variable", async () => {
 	const copy = spyClipboard();
 	await renderBucket(bucketFixture());
 	await page.getByRole("button", { name: "Connection details", exact: true }).click();
-	const details = page.getByRole("region", { name: "Connection details", exact: true });
-	await expect.element(details.getByRole("heading", { name: "Connection details", exact: true })).toBeVisible();
+	const details = page.getByRole("region", { name: "Connection", exact: true });
+	await expect.element(details.getByRole("heading", { name: "Connection", exact: true })).toBeVisible();
 	await details.getByRole("button", { name: "Copy as loco.yaml", exact: true }).click();
 	expect(copy).toHaveBeenLastCalledWith(locoYamlSnippet("uploads"));
 	expect(copy.mock.lastCall?.[0]).toContain("      S3_SECRET_ACCESS_KEY: ${{ uploads.S3_SECRET_ACCESS_KEY }}\n");
@@ -110,10 +128,9 @@ test("the menu copies the bucket's virtual-hosted address and the region's S3 en
 	expect(copy).toHaveBeenLastCalledWith(ENDPOINT);
 });
 
-test("the connection section names the endpoint, the region and the bucket an S3 client needs, and the address", async () => {
+test("the connection section names the endpoint, the region and the bucket an S3 client needs", async () => {
 	await renderBucket(bucketFixture());
 	const connection = page.elementLocator(document.getElementById("connection")!);
-	await expect.element(connection.getByText(ADDRESS, { exact: true })).toBeVisible();
 	await expect.element(connection.getByText(NAME, { exact: true })).toBeVisible();
 	await expect.element(connection.getByText(REGION, { exact: true })).toBeVisible();
 });
@@ -129,6 +146,7 @@ test("a reader cannot reveal the secret key", async () => {
 	const fixture = bucketFixture({ scope: Scope.READ });
 	await renderBucket(fixture);
 	await expect.element(page.getByRole("button", { name: "Show value", exact: true })).toBeDisabled();
+	await expect.element(page.getByRole("button", { name: "Copy S3_SECRET_ACCESS_KEY", exact: true })).toBeDisabled();
 	expect(fixture.api.requests(ResourceService, "revealBucketKeys")).toHaveLength(0);
 });
 
@@ -165,15 +183,21 @@ test("rotating keeps the old keys for 24 hours unless they are revoked now", asy
 	await renderBucket(fixture);
 	await more().click();
 	await page.getByRole("menuitem", { name: "Rotate keys", exact: true }).click();
-	await expect
-		.element(page.getByText("The keys this replaces stop working after 24 hours", { exact: false }))
-		.toBeVisible();
+	await expect.element(page.getByText("The old keys stop working after 24 hours", { exact: false })).toBeVisible();
 	await page.getByRole("checkbox", { name: "Revoke the old keys now" }).click();
-	await expect.element(page.getByText("The keys in use now stop working immediately", { exact: false })).toBeVisible();
+	await expect
+		.element(page.getByText("The current keys and any earlier ones stop working immediately", { exact: false }))
+		.toBeVisible();
 	await page.getByRole("button", { name: "Rotate keys", exact: true }).click();
 	await expect.poll(() => fixture.api.requests(ResourceService, "rotateBucketKeys")).toHaveLength(1);
 	expect(fixture.api.requests(ResourceService, "rotateBucketKeys")[0]!.revokePrevious).toBe(true);
-	await expect.element(page.getByText("Rotated keys. The old keys stopped working;", { exact: false })).toBeVisible();
+	await expect
+		.element(
+			page.getByText("Rotated keys. Redeploy the services and jobs that use this bucket; they fail until then.", {
+				exact: false,
+			}),
+		)
+		.toBeVisible();
 });
 
 test("rotating while the replaced keys still work needs the old keys revoked now", async () => {
@@ -181,9 +205,7 @@ test("rotating while the replaced keys still work needs the old keys revoked now
 	await renderBucket(fixture);
 	await more().click();
 	await page.getByRole("menuitem", { name: "Rotate keys", exact: true }).click();
-	await expect
-		.element(page.getByText("The keys the last rotation replaced still work until", { exact: false }))
-		.toBeVisible();
+	await expect.element(page.getByText("The previous keys still work until", { exact: false })).toBeVisible();
 	const confirm = page.getByRole("button", { name: "Rotate keys", exact: true });
 	await expect.element(confirm).toBeDisabled();
 	await page.getByRole("checkbox", { name: "Revoke the old keys now" }).click();
@@ -200,9 +222,7 @@ test("opening the dialog asks the server again whether the replaced keys still w
 	await more().click();
 	await page.getByRole("menuitem", { name: "Rotate keys", exact: true }).click();
 	await expect.element(page.getByRole("button", { name: "Rotate keys", exact: true })).toBeEnabled();
-	await expect
-		.element(page.getByText("The keys the last rotation replaced still work until", { exact: false }))
-		.not.toBeInTheDocument();
+	await expect.element(page.getByText("The previous keys still work until", { exact: false })).not.toBeInTheDocument();
 });
 
 test("rotating waits for the server to say whether the replaced keys still work", async () => {
@@ -213,9 +233,7 @@ test("rotating waits for the server to say whether the replaced keys still work"
 	await more().click();
 	await page.getByRole("menuitem", { name: "Rotate keys", exact: true }).click();
 	const confirm = page.getByRole("button", { name: "Rotate keys", exact: true });
-	await expect
-		.element(page.getByText("Checking whether the keys the last rotation replaced still work", { exact: false }))
-		.toBeVisible();
+	await expect.element(page.getByText("Checking whether the previous keys still work", { exact: false })).toBeVisible();
 	await expect.element(confirm).toBeDisabled();
 	outputs.release({ resources: [{ resourceId: "res-1", resourceSlug: "uploads" }] });
 	await expect.element(confirm).toBeEnabled();
@@ -232,7 +250,7 @@ test("rotating without the server's answer needs the old keys revoked now", asyn
 	await more().click();
 	await page.getByRole("menuitem", { name: "Rotate keys", exact: true }).click();
 	await expect
-		.element(page.getByText("couldn't check whether the keys the last rotation replaced still work", { exact: false }))
+		.element(page.getByText("couldn't check whether the previous keys still work", { exact: false }))
 		.toBeVisible();
 	const confirm = page.getByRole("button", { name: "Rotate keys", exact: true });
 	await expect.element(confirm).toBeDisabled();
@@ -245,9 +263,7 @@ test("a replaced pair whose 24 hours have passed brings no warning", async () =>
 	await more().click();
 	await page.getByRole("menuitem", { name: "Rotate keys", exact: true }).click();
 	await expect.element(page.getByRole("button", { name: "Rotate keys", exact: true })).toBeVisible();
-	await expect
-		.element(page.getByText("The keys the last rotation replaced still work until", { exact: false }))
-		.not.toBeInTheDocument();
+	await expect.element(page.getByText("The previous keys still work until", { exact: false })).not.toBeInTheDocument();
 });
 
 test("deleting needs the typed name", async () => {
@@ -357,7 +373,7 @@ test("removing the last rule saves an empty list", async () => {
 	const fixture = bucketFixture();
 	await renderBucket(fixture, "&tab=settings");
 	await page.getByRole("button", { name: "Remove rule for tmp/", exact: true }).click();
-	await expect.element(page.getByText("No rules. Objects stay until something deletes them.")).toBeVisible();
+	await expect.element(page.getByText("No rules. Objects are kept until you delete them.")).toBeVisible();
 	await page.getByRole("button", { name: "Save", exact: true }).click();
 	await expect.poll(() => fixture.api.requests(ResourceService, "updateResource")).toHaveLength(1);
 	expect(fixture.api.requests(ResourceService, "updateResource")[0]!.bucketExpiryRules?.rules).toEqual([]);
@@ -389,7 +405,7 @@ test("renaming saves the name and leaves the bucket configuration alone", async 
 
 test("the danger zone lists Rotate keys above Delete and the region is read only", async () => {
 	await renderBucket(bucketFixture(), "&tab=settings");
-	const rotate = page.getByText("Makes a new key pair.", { exact: false }).element();
+	const rotate = page.getByText("Creates new access keys.", { exact: false }).element();
 	const remove = page
 		.getByText("Deletes the bucket and its objects in every environment", { exact: false })
 		.first()

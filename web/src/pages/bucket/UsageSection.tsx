@@ -139,9 +139,7 @@ export function UsageSection({ resource, environmentId }: { resource: Resource; 
 				<Skeleton role="status" aria-label="Loading usage" className="h-[230px] w-full rounded-card" />
 			) : !anyFailed && !hasUsage(rows) ? (
 				<div className="rounded-card bg-panel">
-					<EmptyState title="No usage in this range">
-						Charts fill in once something reads or writes the bucket.
-					</EmptyState>
+					<EmptyState title="No usage in this range" />
 				</div>
 			) : (
 				<div className="grid grid-cols-1 gap-3 min-[1100px]:grid-cols-2">

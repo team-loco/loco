@@ -14,21 +14,19 @@ function hint(rule: RuleDraft): string {
 	const days = /^\d+$/.test(rule.days) && Number(rule.days) > 0 ? pluralize(Number(rule.days), "day") : "? days";
 	const prefix = normalizePrefix(rule.prefix);
 	return prefix === ""
-		? `Deletes every object ${days} after it was written.`
+		? `No folder set. Deletes every object in the bucket ${days} after it was written.`
 		: `Deletes objects under ${prefix} ${days} after they were written.`;
 }
 
-/** The expiry rule list shared by the create drawer and the bucket settings; `hints` adds each rule's one-line summary. */
+/** The expiry rule list shared by the create drawer and the bucket settings. */
 export function ExpiryRules({
 	rules,
 	onChange,
-	hints = false,
 	disabled = false,
 	empty,
 }: {
 	rules: readonly RuleDraft[];
 	onChange: (rules: RuleDraft[]) => void;
-	hints?: boolean;
 	disabled?: boolean;
 	empty?: string;
 }) {
@@ -41,6 +39,11 @@ export function ExpiryRules({
 			{rules.length === 0 && empty !== undefined && <p className="m-0 text-[12.5px] text-fg3">{empty}</p>}
 			{rules.length > 0 && (
 				<ul className="m-0 flex list-none flex-col divide-y divide-line rounded-control border border-line p-0">
+					<li aria-hidden className="flex gap-2 px-2.5 py-1.5 text-[12.5px] text-fg2">
+						<span className="flex-1">Folder</span>
+						<span className="w-32 shrink-0">Delete after</span>
+						<span className="w-7 shrink-0" />
+					</li>
 					{rules.map((rule, index) => {
 						const problem = problems[index];
 						return (
@@ -50,7 +53,7 @@ export function ExpiryRules({
 										aria-label="Folder"
 										aria-invalid={problem?.folder === true || problem?.duplicate === true || undefined}
 										className="font-mono"
-										placeholder="Every object"
+										placeholder="exports/2026/"
 										value={rule.prefix}
 										disabled={disabled}
 										onChange={(e) => {
@@ -95,7 +98,7 @@ export function ExpiryRules({
 								{problem?.days === true && (
 									<p className="m-0 text-[12.5px] text-bad-fg">Enter a number of days from 1 to 9999.</p>
 								)}
-								{hints && <p className="m-0 text-[12.5px] text-fg3">{hint(rule)}</p>}
+								<p className="m-0 text-[12.5px] text-fg3">{hint(rule)}</p>
 							</li>
 						);
 					})}
