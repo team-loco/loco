@@ -415,6 +415,15 @@ func TestObserveANewPlacementRevisionDropsTheVerdictsOnTheOneBefore(t *testing.T
 	if !equality.Semantic.DeepEqual(*app.Status.Rollout, want) {
 		t.Fatalf("rollout of a new revision = %+v, want %+v", app.Status.Rollout, want)
 	}
+
+	app.Spec.Type = locov1alpha1.ResourceTypeJob
+	app.Status.ObservedPlacementRevision = 7
+	app.Status.Rollout = judged.DeepCopy()
+	observePlacementRevision(app)
+	want.Available, want.Healthy, want.HealthyAt = true, true, &at
+	if !equality.Semantic.DeepEqual(*app.Status.Rollout, want) {
+		t.Fatalf("rollout of a job's new revision = %+v, want %+v", app.Status.Rollout, want)
+	}
 }
 
 func TestPlacementForObject(t *testing.T) {

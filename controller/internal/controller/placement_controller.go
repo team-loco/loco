@@ -216,7 +216,7 @@ func (r *PlacementReconciler) reconcile(ctx context.Context, req ctrl.Request) (
 	if wait := waitFor(err); wait > 0 {
 		slog.DebugContext(ctx, "waiting to reconcile", "resource", app.Name, "error", err)
 		result, err = ctrl.Result{RequeueAfter: wait}, nil
-		// Nothing of a new revision is observed yet, so the status stays the last one's.
+		// A new revision is reported once a reconcile gets past its waits.
 		if app.Status.ObservedPlacementRevision != original.Status.ObservedPlacementRevision {
 			app.Status = original.Status
 		}
@@ -450,11 +450,14 @@ func observePlacementRevision(app *locov1alpha1.Placement) {
 		return
 	}
 	if rollout := app.Status.Rollout; rollout != nil && app.Status.ObservedPlacementRevision != revision {
-		rollout.Available = false
-		rollout.Healthy = false
-		rollout.HealthyAt = nil
 		rollout.Stopped = nil
 		rollout.Problem = nil
+		// A job writes its status to claim a run before it accepts the revision, and stays healthy.
+		if app.Spec.Type != locov1alpha1.ResourceTypeJob {
+			rollout.Available = false
+			rollout.Healthy = false
+			rollout.HealthyAt = nil
+		}
 	}
 	app.Status.ObservedPlacementRevision = revision
 	app.Status.ObservedDeploymentID = app.Spec.DeploymentID
