@@ -9,6 +9,8 @@ Both write their settings with `locoadm init --single-cluster --name installatio
 
 ## `locoadm install` and `locoadm upgrade`
 
+This suite runs `locoadm init` with `--homelab`, so the installation it upgrades and rolls back has one replica of each service, a 2 GiB ClickHouse without its unread system log tables, and 7-day retention. The Flux suite keeps the default sizing.
+
 The runner publishes the checkout with `release:local` and writes two release files. `head.json` is version 0.2.0. `baseline.json` is version 0.1.0: the same images, with the two Loco charts published again under a lower chart version. An upgrade between them exercises the version rules, chart upgrades and the survival of identities and credentials, and cannot find a break between two real releases.
 
 The first `install` gets a SIGINT while the control-plane chart installs and must report the interruption. The second finishes the installation. While it waits for DNS, the runner creates the certificate issuer and the control plane's DNS records, then approves the command's device sign-in through a verified Dex identity under closed signup. The secret audit also runs before and after the sign-in.

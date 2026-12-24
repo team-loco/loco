@@ -28,14 +28,14 @@ const (
 
 var errReleaseArtifacts = errors.New("fixture release has no artifacts")
 
-// prepareInstallation writes what the operator pod installs from: the directory of locoadm init with the fixture's
-// overrides and Secrets, and the release files of the checkout and of the version before it.
+// prepareInstallation writes what the operator pod installs from: the directory of locoadm init --homelab with the
+// fixture's overrides and Secrets, and the release files of the checkout and of the version before it.
 func (f *fixture) prepareInstallation(ctx context.Context, allowances []map[string]any) error {
 	files := f.operatorFiles()
 	if err := os.RemoveAll(files); err != nil {
 		return err
 	}
-	if err := f.initialize(ctx, files); err != nil {
+	if err := f.initialize(ctx, files, "--homelab"); err != nil {
 		return err
 	}
 	directory := filepath.Join(files, installationName)
