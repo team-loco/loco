@@ -148,7 +148,10 @@ func TestListBuildsWorkspaceEnvironment(t *testing.T) {
 	mismatched := environment()
 	mismatched.WorkspaceId = otherWorkspace.String()
 	mismatched.OriginEnvironmentId = new(staging.String())
-	if got := f.listAllBuilds(t, mismatched, read(genDb.EntityTypeWorkspace, otherWorkspace)); len(got) != 0 {
+	bothWorkspaces := []genDb.EntityScope{
+		read(genDb.EntityTypeWorkspace, workspaceID), read(genDb.EntityTypeWorkspace, otherWorkspace),
+	}
+	if got := f.listAllBuilds(t, mismatched, bothWorkspaces...); len(got) != 0 {
 		t.Errorf("another workspace with this environment lists %v", buildIDs(got))
 	}
 
