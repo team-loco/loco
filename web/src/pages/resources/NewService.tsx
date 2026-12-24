@@ -60,7 +60,6 @@ import { DotEnvNotes } from "@/components/DotEnvNotes";
 import { dotEnvNotes, parseDotEnv } from "@/lib/dotenv";
 import {
 	draftIsPublic,
-	draftPort,
 	draftRegions,
 	draftsKey,
 	serviceSizing,
@@ -737,7 +736,7 @@ function ServiceForm({
 	const size = serviceSizing(draft, defaults);
 	const served = servedDomains(appDomains, selected);
 	const imageCheck = useImageCheck(env.workspaceId, image);
-	const chosenPort = draftPort(draft);
+	const chosenPort = edits.port ?? draft.progress?.port;
 	const portOpen = chosenPort === undefined;
 	const dockerfile = useExposedPort(env.workspaceId, portOpen ? edits.source : undefined);
 	const portSource = edits.source === undefined ? "image" : "Dockerfile";

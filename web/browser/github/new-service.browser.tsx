@@ -900,25 +900,20 @@ test("emptying the port the Dockerfile exposes deploys a worker", async () => {
 	await expect.poll(() => sentPorts(api)).toEqual({ created: [undefined], deployed: [undefined] });
 });
 
-test.each([true, false])(
-	"a deploy waits for the exposed port and keeps one typed meanwhile, public %s",
-	async (isPublic) => {
-		const service = fixture();
-		const held = service.api.hold<{ port: number }>();
-		service.api.on(GitHubService, { getExposedPort: async () => await held.response });
-		const draft = undecidedDraft(CHOSEN);
-		draft.edits.isPublic = isPublic;
-		await renderService(service, draft);
-		const reading = page.getByText("Reading the port from the Dockerfile…");
-		await expect.element(reading).toBeVisible();
-		await expect.element(deploy()).toBeDisabled();
-		await field("Port").fill("4000");
-		await expect.element(deploy()).toBeEnabled();
-		await expect.element(reading).not.toBeInTheDocument();
-		held.release({ port: 3000 });
-		await expect.element(field("Port")).toHaveValue("4000");
-	},
-);
+test("a deploy waits for the exposed port and keeps one typed meanwhile", async () => {
+	const service = fixture();
+	const held = service.api.hold<{ port: number }>();
+	service.api.on(GitHubService, { getExposedPort: async () => await held.response });
+	await renderService(service, undecidedDraft(CHOSEN));
+	const reading = page.getByText("Reading the port from the Dockerfile…");
+	await expect.element(reading).toBeVisible();
+	await expect.element(deploy()).toBeDisabled();
+	await field("Port").fill("4000");
+	await expect.element(deploy()).toBeEnabled();
+	await expect.element(reading).not.toBeInTheDocument();
+	held.release({ port: 3000 });
+	await expect.element(field("Port")).toHaveValue("4000");
+});
 
 test("a Dockerfile that cannot be read says so and leaves the service deployable", async () => {
 	const service = fixture();
@@ -934,15 +929,18 @@ test("a Dockerfile that cannot be read says so and leaves the service deployable
 	await expect.element(field("Port")).toHaveValue("");
 });
 
-test("a retry keeps the port the service was created with when the Dockerfile exposes another", async () => {
+test.each([
+	["3000", 3000],
+	["", undefined],
+])("a retry keeps the port %j the service was created with when the Dockerfile exposes another", async (port, sent) => {
 	const draft = undecidedDraft(CHOSEN);
-	draft.progress = { resourceId: "res-1", sourceSaved: true, buildId: "build-1", port: "3000" };
+	draft.progress = { resourceId: "res-1", sourceSaved: true, buildId: "build-1", port };
 	const service = fixture();
 	service.api.on(GitHubService, { getExposedPort: () => ({ port: 5000 }) });
 	const { api } = await renderService(service, draft);
-	await expect.element(field("Port")).toHaveValue("3000");
+	await expect.element(field("Port")).toHaveValue(port);
 	await retry().click();
-	await expect.poll(() => sentPorts(api).deployed).toEqual([3000]);
+	await expect.poll(() => sentPorts(api).deployed).toEqual([sent]);
 	expect(api.requests(GitHubService, "getExposedPort")).toHaveLength(0);
 });
 
