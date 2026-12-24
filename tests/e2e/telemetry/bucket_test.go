@@ -23,6 +23,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
@@ -424,9 +425,10 @@ func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 	})
 
 	var signature string
-	t.Run("GetBucketObjectURL links a download from the bucket's host that needs no credentials", func(t *testing.T) {
+	t.Run("GetBucketObjectURL links a download for 7 days that needs no credentials", func(t *testing.T) {
 		link, err := p.User.Resource.GetBucketObjectURL(t.Context(), &resourcev1.GetBucketObjectURLRequest{
 			ResourceId: bucketID, EnvironmentId: w.EnvironmentID, Key: linkedKey,
+			Lifetime: durationpb.New(7 * 24 * time.Hour),
 		})
 		if err != nil {
 			t.Fatal(err)

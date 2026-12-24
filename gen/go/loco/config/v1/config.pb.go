@@ -137,8 +137,11 @@ type GetConfigResponse struct {
 	JobDefaults    *DefaultJobConfig `protobuf:"bytes,15,opt,name=job_defaults,json=jobDefaults,proto3" json:"job_defaults,omitempty"`
 	// system_retention_days is how many days the installation scope keeps each signal.
 	SystemRetentionDays int32 `protobuf:"varint,16,opt,name=system_retention_days,json=systemRetentionDays,proto3" json:"system_retention_days,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// bucket_link_lifetime is how long a link GetBucketObjectURL returns works when the request sets
+	// no lifetime, from LOCO_BUCKET_LINK_TTL.
+	BucketLinkLifetime *durationpb.Duration `protobuf:"bytes,18,opt,name=bucket_link_lifetime,json=bucketLinkLifetime,proto3" json:"bucket_link_lifetime,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *GetConfigResponse) Reset() {
@@ -267,6 +270,13 @@ func (x *GetConfigResponse) GetSystemRetentionDays() int32 {
 		return x.SystemRetentionDays
 	}
 	return 0
+}
+
+func (x *GetConfigResponse) GetBucketLinkLifetime() *durationpb.Duration {
+	if x != nil {
+		return x.BucketLinkLifetime
+	}
+	return nil
 }
 
 // DefaultJobConfig holds the values a job runs with when it sets none, and the shortest
@@ -884,7 +894,7 @@ var File_loco_config_v1_config_proto protoreflect.FileDescriptor
 const file_loco_config_v1_config_proto_rawDesc = "" +
 	"\n" +
 	"\x1bloco/config/v1/config.proto\x12\x0eloco.config.v1\x1a\x1egoogle/protobuf/duration.proto\x1a#loco/deployment/v1/deployment.proto\"\x12\n" +
-	"\x10GetConfigRequest\"\xc2\x06\n" +
+	"\x10GetConfigRequest\"\x8f\a\n" +
 	"\x11GetConfigResponse\x12O\n" +
 	"\x10service_defaults\x18\x01 \x01(\v2$.loco.config.v1.DefaultServiceConfigR\x0fserviceDefaults\x12&\n" +
 	"\x0fmin_cli_version\x18\x02 \x01(\tR\rminCliVersion\x12\x1d\n" +
@@ -902,7 +912,8 @@ const file_loco_config_v1_config_proto_rawDesc = "" +
 	"\x0edefault_region\x18\r \x01(\tR\rdefaultRegion\x12G\n" +
 	"\x0fdeployment_mode\x18\x0e \x01(\x0e2\x1e.loco.config.v1.DeploymentModeR\x0edeploymentMode\x12C\n" +
 	"\fjob_defaults\x18\x0f \x01(\v2 .loco.config.v1.DefaultJobConfigR\vjobDefaults\x122\n" +
-	"\x15system_retention_days\x18\x10 \x01(\x05R\x13systemRetentionDaysJ\x04\b\x11\x10\x12R\x15bucket_max_size_bytes\"\xd1\x02\n" +
+	"\x15system_retention_days\x18\x10 \x01(\x05R\x13systemRetentionDays\x12K\n" +
+	"\x14bucket_link_lifetime\x18\x12 \x01(\v2\x19.google.protobuf.DurationR\x12bucketLinkLifetimeJ\x04\b\x11\x10\x12R\x15bucket_max_size_bytes\"\xd1\x02\n" +
 	"\x10DefaultJobConfig\x12\x10\n" +
 	"\x03cpu\x18\x01 \x01(\tR\x03cpu\x12\x16\n" +
 	"\x06memory\x18\x02 \x01(\tR\x06memory\x12'\n" +
@@ -990,8 +1001,8 @@ var file_loco_config_v1_config_proto_goTypes = []any{
 	(*SizeLimits)(nil),             // 6: loco.config.v1.SizeLimits
 	(*OrgLink)(nil),                // 7: loco.config.v1.OrgLink
 	(*DefaultServiceConfig)(nil),   // 8: loco.config.v1.DefaultServiceConfig
-	(*v1.ObservabilityConfig)(nil), // 9: loco.deployment.v1.ObservabilityConfig
-	(*durationpb.Duration)(nil),    // 10: google.protobuf.Duration
+	(*durationpb.Duration)(nil),    // 9: google.protobuf.Duration
+	(*v1.ObservabilityConfig)(nil), // 10: loco.deployment.v1.ObservabilityConfig
 	(*v1.HealthCheckConfig)(nil),   // 11: loco.deployment.v1.HealthCheckConfig
 	(*v1.FailurePolicy)(nil),       // 12: loco.deployment.v1.FailurePolicy
 }
@@ -1003,18 +1014,19 @@ var file_loco_config_v1_config_proto_depIdxs = []int32{
 	4,  // 4: loco.config.v1.GetConfigResponse.history_retention:type_name -> loco.config.v1.HistoryRetention
 	0,  // 5: loco.config.v1.GetConfigResponse.deployment_mode:type_name -> loco.config.v1.DeploymentMode
 	3,  // 6: loco.config.v1.GetConfigResponse.job_defaults:type_name -> loco.config.v1.DefaultJobConfig
-	9,  // 7: loco.config.v1.DefaultJobConfig.observability:type_name -> loco.deployment.v1.ObservabilityConfig
-	10, // 8: loco.config.v1.HistoryRetention.events:type_name -> google.protobuf.Duration
-	11, // 9: loco.config.v1.DefaultServiceConfig.health_check:type_name -> loco.deployment.v1.HealthCheckConfig
-	9,  // 10: loco.config.v1.DefaultServiceConfig.observability:type_name -> loco.deployment.v1.ObservabilityConfig
-	12, // 11: loco.config.v1.DefaultServiceConfig.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
-	1,  // 12: loco.config.v1.ConfigService.GetConfig:input_type -> loco.config.v1.GetConfigRequest
-	2,  // 13: loco.config.v1.ConfigService.GetConfig:output_type -> loco.config.v1.GetConfigResponse
-	13, // [13:14] is the sub-list for method output_type
-	12, // [12:13] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	9,  // 7: loco.config.v1.GetConfigResponse.bucket_link_lifetime:type_name -> google.protobuf.Duration
+	10, // 8: loco.config.v1.DefaultJobConfig.observability:type_name -> loco.deployment.v1.ObservabilityConfig
+	9,  // 9: loco.config.v1.HistoryRetention.events:type_name -> google.protobuf.Duration
+	11, // 10: loco.config.v1.DefaultServiceConfig.health_check:type_name -> loco.deployment.v1.HealthCheckConfig
+	10, // 11: loco.config.v1.DefaultServiceConfig.observability:type_name -> loco.deployment.v1.ObservabilityConfig
+	12, // 12: loco.config.v1.DefaultServiceConfig.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
+	1,  // 13: loco.config.v1.ConfigService.GetConfig:input_type -> loco.config.v1.GetConfigRequest
+	2,  // 14: loco.config.v1.ConfigService.GetConfig:output_type -> loco.config.v1.GetConfigResponse
+	14, // [14:15] is the sub-list for method output_type
+	13, // [13:14] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_loco_config_v1_config_proto_init() }

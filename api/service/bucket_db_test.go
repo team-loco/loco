@@ -31,6 +31,7 @@ import (
 	secretv1 "github.com/team-loco/loco/gen/go/loco/secret/v1"
 	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
+	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -851,6 +852,16 @@ func TestBucketObjectRequestsUseTheBucketKeysAndMapS3Errors(t *testing.T) {
 		strings.Contains(link.GetUrl(), keys.GetSecretAccessKey()) ||
 		time.Until(link.GetExpiresAt().AsTime()) < 59*time.Minute {
 		t.Fatalf("link = %v, %v", link, err)
+	}
+	week := 7 * 24 * time.Hour
+	link, err = b.resources.GetBucketObjectURL(ctx, &resourcev1.GetBucketObjectURLRequest{
+		ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(), Key: testObjectKey,
+		Lifetime: durationpb.New(week),
+	})
+	if err != nil ||
+		!strings.Contains(link.GetUrl(), "X-Amz-Expires=604800&") ||
+		(time.Until(link.GetExpiresAt().AsTime())-week).Abs() > time.Minute {
+		t.Fatalf("link for a week = %v, %v", link, err)
 	}
 	_, err = b.resources.GetBucketObjectURL(ctx, &resourcev1.GetBucketObjectURLRequest{
 		ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(), Key: "photos/dog.png",

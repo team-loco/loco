@@ -6,7 +6,7 @@ import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 import { FolderOpenIcon } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 
-import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbSeparator } from "@/components/design/Breadcrumb";
+import { Breadcrumb, BreadcrumbItem, BreadcrumbList } from "@/components/design/Breadcrumb";
 import { Button } from "@/components/design/Button";
 import { type DataColumn, CellText, DataTable, useDataTable } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";
@@ -200,7 +200,9 @@ export function ObjectBrowser({
 								>
 									{crumb.label}
 								</button>
-								<BreadcrumbSeparator aria-hidden>/</BreadcrumbSeparator>
+								<span aria-hidden className="text-fg3">
+									/
+								</span>
 							</BreadcrumbItem>
 						))}
 					</BreadcrumbList>

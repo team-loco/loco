@@ -75,6 +75,8 @@ const (
 	defaultSourceMaxContextFiles = 200000
 
 	defaultBucketLinkTTL = time.Hour
+	// minBucketLinkTTL is the shortest lifetime GetBucketObjectURL accepts in a request.
+	minBucketLinkTTL = time.Minute
 	// maxBucketLinkTTL is the longest a SigV4 signed link can live.
 	maxBucketLinkTTL = 7 * 24 * time.Hour
 
@@ -675,8 +677,8 @@ func applyAttemptsEnv() int32 {
 
 func newBucketConfig() service.BucketConfig {
 	linkTTL := envconfig.PositiveDuration("LOCO_BUCKET_LINK_TTL", defaultBucketLinkTTL)
-	if linkTTL > maxBucketLinkTTL {
-		panic(fmt.Errorf("LOCO_BUCKET_LINK_TTL %s exceeds %s", linkTTL, maxBucketLinkTTL))
+	if linkTTL < minBucketLinkTTL || linkTTL > maxBucketLinkTTL {
+		panic(fmt.Errorf("LOCO_BUCKET_LINK_TTL %s is not from %s to %s", linkTTL, minBucketLinkTTL, maxBucketLinkTTL))
 	}
 	return service.BucketConfig{
 		LinkTTL: linkTTL,

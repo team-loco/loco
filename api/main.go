@@ -623,6 +623,7 @@ func newDeps(
 			},
 			DefaultRegion:  ac.DefaultRegion,
 			DeploymentMode: ac.DeploymentMode,
+			BucketLinkTTL:  ac.Buckets.LinkTTL,
 		}, queries),
 		clusterAdmin: service.NewClusterAdminServer(
 			pool,

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -61,8 +62,9 @@ func (s *ResourceServer) GetBucketObjectURL(
 	if err != nil {
 		return nil, err
 	}
-	expires := time.Now().Add(s.placer.config.LinkTTL)
-	link, err := client.Link(ctx, req.GetKey(), s.placer.config.LinkTTL)
+	lifetime := cmp.Or(req.GetLifetime().AsDuration(), s.placer.config.LinkTTL)
+	expires := time.Now().Add(lifetime)
+	link, err := client.Link(ctx, req.GetKey(), lifetime)
 	if err != nil {
 		return nil, objectError(target, err)
 	}

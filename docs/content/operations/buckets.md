@@ -86,6 +86,18 @@ loco resource outputs uploads --env staging
 loco resource outputs uploads --env staging --reveal > .env
 ```
 
+## Share an object
+
+Open an object in the console, pick how long the link works, such as 1 hour, 1 day or 7 days, and choose **Copy link**. Anyone with the link can read that object without keys or a Loco account until the link expires. Read access to the bucket is enough to make one.
+
+Through the API, `GetBucketObjectURL` takes a `lifetime` from 1 minute to 7 days, the longest a signed S3 URL can last, and returns the link with its `expires_at`. Without a `lifetime` the link works for 1 hour, unless the operator sets [`LOCO_BUCKET_LINK_TTL`](../reference/api-environment.md#buckets).
+
+The bucket's current keys sign the link, and Loco keeps no list of links. A link stops before its expiry when:
+
+- **The bucket's keys are rotated.** The link stops with the keys that signed it, 24 hours after [the rotation](#rotate-keys), or at once with `--revoke-old`. This is the way to stop a link early while keeping the object, and it stops every link to the bucket's objects.
+- **The object is deleted**, by a person, a client or an expiry rule. A new object under the same key is readable through the link.
+- **The bucket is deleted**, with its objects and keys.
+
 ## Organization bucket storage
 
 Every bucket of an organization, in all its workspaces, environments and regions, counts toward one limit on what they store together: 1 TiB, unless the operator sets [`LOCO_LIMIT_BUCKET_STORAGE_GIB`](../reference/api-environment.md#count-limits) or a system admin overrides it for the organization (`bucket_storage_gib`; see [count limits](access.md#count-limits)). Every 5 minutes the API reads each bucket's latest size from the object store's telemetry and adds up each organization's buckets. Once an organization stores its limit or more, Loco pauses uploads into every one of its buckets: each write, copy and multipart upload fails with HTTP 403 and the S3 error code `AccessDenied`. Reads, lists and deletes keep working. Writes resume within minutes once deletes in any of its buckets, or a higher limit, bring the organization back under.
@@ -107,7 +119,7 @@ loco resource rotate-keys uploads --env production --revoke-old
 
 Rotating makes a new pair of keys for the bucket in one environment. The old pair keeps working for 24 hours and then stops. Services and jobs that refer to the keys get the new pair on their next deploy; deploy them within the day. Scaling one, changing a service's regions or changing a job's settings also moves it to the new pair, in the regions that change redeploys. Moving to the new pair needs write access to the bucket, as a deploy does.
 
-For keys that leaked, use `--revoke-old`, or **Revoke the old keys now** in the console's Rotate keys dialog. The current keys and any earlier ones stop working immediately. Services and jobs that use this bucket fail until you redeploy them.
+For keys that leaked, use `--revoke-old`, or **Revoke the old keys now** in the console's Rotate keys dialog. The current keys and any earlier ones stop working immediately. Services and jobs that use this bucket fail until you redeploy them. [Links to its objects](#share-an-object) stop working with the keys that signed them.
 
 A bucket keeps one replaced pair. While the pair the last rotation replaced still works, a rotation without `--revoke-old` is refused with `FailedPrecondition` and the time that pair stops; the console's dialog requires **Revoke the old keys now**. `ListResourceOutputs` returns that time in `previous_keys_expire_at`. Through the API, `RotateBucketKeys` takes `revoke_previous`.
 

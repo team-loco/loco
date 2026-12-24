@@ -5,9 +5,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"buf.build/go/protovalidate"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
 
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	domainv1 "github.com/team-loco/loco/gen/go/loco/domain/v1"
@@ -114,6 +116,12 @@ func TestWireValidatesBucketUpdatesAndObjects(t *testing.T) {
 	}
 	keyless := &resourcev1.GetBucketObjectURLRequest{ResourceId: wireResourceID, EnvironmentId: wireEnvironmentID}
 	deleteKeyless := &resourcev1.DeleteBucketObjectRequest{ResourceId: wireResourceID, EnvironmentId: wireEnvironmentID}
+	linkFor := func(lifetime time.Duration) *resourcev1.GetBucketObjectURLRequest {
+		return &resourcev1.GetBucketObjectURLRequest{
+			ResourceId: wireResourceID, EnvironmentId: wireEnvironmentID, Key: "a.png",
+			Lifetime: durationpb.New(lifetime),
+		}
+	}
 	list := func(prefix string, size int32) *resourcev1.ListBucketObjectsRequest {
 		return &resourcev1.ListBucketObjectsRequest{
 			ResourceId: wireResourceID, EnvironmentId: wireEnvironmentID, Prefix: prefix, PageSize: size,
@@ -136,6 +144,10 @@ func TestWireValidatesBucketUpdatesAndObjects(t *testing.T) {
 		"list more than a page":                {list("", 51), false},
 		"link to an object":                    {link, true},
 		"link without a key":                   {keyless, false},
+		"link for a minute":                    {linkFor(time.Minute), true},
+		"link for under a minute":              {linkFor(59 * time.Second), false},
+		"link for 7 days":                      {linkFor(7 * 24 * time.Hour), true},
+		"link for over 7 days":                 {linkFor(7*24*time.Hour + time.Second), false},
 		"delete without a key":                 {deleteKeyless, false},
 		"rotate without an environment":        {&resourcev1.RotateBucketKeysRequest{ResourceId: wireResourceID}, false},
 		"reveal without an environment":        {&resourcev1.RevealBucketKeysRequest{ResourceId: wireResourceID}, false},

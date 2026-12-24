@@ -30,6 +30,7 @@ func TestGetConfigReturnsTheConfiguredDefaults(t *testing.T) {
 		CountLimits:         limits.Defaults(),
 		SystemRetentionDays: 14,
 		DeploymentMode:      configv1.DeploymentMode_DEPLOYMENT_MODE_MULTI_TENANT,
+		BucketLinkTTL:       15 * time.Minute,
 	}, nil)
 	req := &configv1.GetConfigRequest{}
 	resp, err := server.GetConfig(t.Context(), req)
@@ -44,6 +45,9 @@ func TestGetConfigReturnsTheConfiguredDefaults(t *testing.T) {
 	}
 	if resp.GetSystemRetentionDays() != 14 {
 		t.Errorf("system retention = %d days, want 14", resp.GetSystemRetentionDays())
+	}
+	if resp.GetBucketLinkLifetime().AsDuration() != 15*time.Minute {
+		t.Errorf("bucket link lifetime = %s, want 15m", resp.GetBucketLinkLifetime().AsDuration())
 	}
 	got := resp.GetServiceDefaults()
 	if got.GetCpuTarget() != defaults.CPUTarget {

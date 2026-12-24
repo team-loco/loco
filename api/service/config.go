@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/durationpb"
 
 	"github.com/team-loco/loco/api/auth"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -44,6 +45,7 @@ type ConfigSettings struct {
 	HistoryRetention    *configv1.HistoryRetention
 	DefaultRegion       string
 	DeploymentMode      configv1.DeploymentMode
+	BucketLinkTTL       time.Duration
 }
 
 func NewConfigServer(settings ConfigSettings, queries genDb.Querier) *ConfigServer {
@@ -99,6 +101,7 @@ func (s *ConfigServer) GetConfig(
 		CountLimits:                s.settings.CountLimits,
 		SystemRetentionDays:        s.settings.SystemRetentionDays,
 		HistoryRetention:           s.settings.HistoryRetention,
+		BucketLinkLifetime:         durationpb.New(s.settings.BucketLinkTTL),
 		SizeLimits: &configv1.SizeLimits{
 			MinCpuMillis:   locoControllerV1.MinCPUMillis,
 			MaxCpuMillis:   locoControllerV1.MaxCPUMillis,

@@ -1,7 +1,7 @@
 import { createConnectQueryKey, useMutation, useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
-import { ChevronDownIcon, ChevronUpIcon, DownloadIcon, LinkIcon, Trash2Icon } from "lucide-react";
+import { ChevronDownIcon, ChevronUpIcon, DownloadIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import {
 	deleteBucketObject,
@@ -13,17 +13,15 @@ import { Button } from "@/components/design/Button";
 import { DetailFact } from "@/components/design/DetailFact";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/components/design/Sheet";
-import { useCopy } from "@/hooks/useCopy";
 import { NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { toastConnectError } from "@/lib/error-handler";
-import { formatDateTime, formatRelative, maybeTsMs } from "@/lib/time";
+import { formatDateTime, formatRelative } from "@/lib/time";
 import { toast } from "@/lib/toast";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
 import { ObjectIcon } from "./ObjectIcon";
-import { type ObjectEntry, baseName, linkLifetime, sizeWithBytes } from "./object-path";
-
-const COPY_KEY = "link";
+import { ObjectLink } from "./ObjectLink";
+import { type ObjectEntry, baseName, sizeWithBytes } from "./object-path";
 
 /** One object of a bucket: its key, size and time, a signed link, and deleting it. */
 export function ObjectDrawer({
@@ -57,7 +55,6 @@ export function ObjectDrawer({
 	const queryClient = useQueryClient();
 	const link = useMutation(getBucketObjectURL);
 	const remove = useMutation(deleteBucketObject);
-	const [copied, copy] = useCopy();
 	const [confirming, setConfirming] = useState(false);
 	const key = objectKey ?? "";
 	const name = baseName(key);
@@ -77,15 +74,6 @@ export function ObjectDrawer({
 		} catch (error) {
 			target?.close();
 			toastConnectError(error, "Couldn't create a link to download this object");
-		}
-	};
-	const copyLink = async () => {
-		try {
-			const { url, expiresAt } = await link.mutateAsync(request);
-			const lifetime = linkLifetime(maybeTsMs(expiresAt), Date.now());
-			copy(COPY_KEY, url, lifetime === null ? "Copied a link" : `Copied a link that works for ${lifetime}`);
-		} catch (error) {
-			toastConnectError(error, "Couldn't create a link to this object");
 		}
 	};
 	const confirmDelete = async () => {
@@ -177,25 +165,7 @@ export function ObjectDrawer({
 								</DetailFact>
 							)}
 						</dl>
-						<section className="flex flex-col gap-2">
-							<h3 className="m-0 text-[13px] font-normal text-fg3">Link</h3>
-							<span className="text-[13px]">A signed link that expires on its own</span>
-							<Button
-								variant="outline"
-								size="sm"
-								className="self-start"
-								disabled={link.isPending}
-								onClick={() => {
-									void copyLink();
-								}}
-							>
-								<LinkIcon />
-								{copied === COPY_KEY ? "Copied" : "Copy link"}
-							</Button>
-							<span className="text-[12.5px] text-fg3">
-								Anyone with the link can read this object until it expires.
-							</span>
-						</section>
+						<ObjectLink key={key} resourceId={resourceId} environmentId={environmentId} objectKey={key} />
 						<Button
 							variant="destructive-outline"
 							size="sm"

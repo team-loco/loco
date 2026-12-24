@@ -3,6 +3,7 @@ syntax = "proto3";
 package loco.resource.v1;
 
 import "buf/validate/validate.proto";
+import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import "loco/audit/v1/audit.proto";
 import "loco/capacity/v1/capacity.proto";
@@ -135,7 +136,8 @@ service ResourceService {
   // objects, each in key order.
   rpc ListBucketObjects(ListBucketObjectsRequest) returns (ListBucketObjectsResponse);
   // GetBucketObjectURL returns a link that downloads one object without credentials until
-  // expires_at.
+  // expires_at. The bucket's current keys sign it, so it stops earlier when a rotation retires
+  // them: 24 hours after the rotation, or at once with revoke_previous.
   rpc GetBucketObjectURL(GetBucketObjectURLRequest) returns (GetBucketObjectURLResponse);
   // DeleteBucketObject deletes one object. Deleting a key that does not exist succeeds.
   rpc DeleteBucketObject(DeleteBucketObjectRequest) returns (DeleteBucketObjectResponse);
@@ -1121,6 +1123,12 @@ message GetBucketObjectURLRequest {
   string key = 3 [(buf.validate.field).string = {
     min_len: 1
     max_len: 1024
+  }];
+  // lifetime is how long the link works: at least one minute and at most 7 days, the longest a
+  // signed S3 URL can last. Unset uses GetConfig's bucket_link_lifetime.
+  google.protobuf.Duration lifetime = 4 [(buf.validate.field).duration = {
+    gte: {seconds: 60}
+    lte: {seconds: 604800}
   }];
 }
 

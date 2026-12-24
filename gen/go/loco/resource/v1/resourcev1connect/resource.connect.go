@@ -366,7 +366,8 @@ type ResourceServiceClient interface {
 	// objects, each in key order.
 	ListBucketObjects(context.Context, *v1.ListBucketObjectsRequest) (*v1.ListBucketObjectsResponse, error)
 	// GetBucketObjectURL returns a link that downloads one object without credentials until
-	// expires_at.
+	// expires_at. The bucket's current keys sign it, so it stops earlier when a rotation retires
+	// them: 24 hours after the rotation, or at once with revoke_previous.
 	GetBucketObjectURL(context.Context, *v1.GetBucketObjectURLRequest) (*v1.GetBucketObjectURLResponse, error)
 	// DeleteBucketObject deletes one object. Deleting a key that does not exist succeeds.
 	DeleteBucketObject(context.Context, *v1.DeleteBucketObjectRequest) (*v1.DeleteBucketObjectResponse, error)
@@ -456,7 +457,8 @@ type ResourceServiceHandler interface {
 	// objects, each in key order.
 	ListBucketObjects(context.Context, *v1.ListBucketObjectsRequest) (*v1.ListBucketObjectsResponse, error)
 	// GetBucketObjectURL returns a link that downloads one object without credentials until
-	// expires_at.
+	// expires_at. The bucket's current keys sign it, so it stops earlier when a rotation retires
+	// them: 24 hours after the rotation, or at once with revoke_previous.
 	GetBucketObjectURL(context.Context, *v1.GetBucketObjectURLRequest) (*v1.GetBucketObjectURLResponse, error)
 	// DeleteBucketObject deletes one object. Deleting a key that does not exist succeeds.
 	DeleteBucketObject(context.Context, *v1.DeleteBucketObjectRequest) (*v1.DeleteBucketObjectResponse, error)

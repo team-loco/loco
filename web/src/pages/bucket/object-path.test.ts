@@ -9,7 +9,7 @@ import {
 	fileKind,
 	folderCrumbs,
 	folderPath,
-	linkLifetime,
+	linkLifetimes,
 	listingEntries,
 	neighbours,
 	sizeWithBytes,
@@ -68,13 +68,13 @@ test("an object's icon follows its extension", () => {
 	expect(fileKind("README")).toBe("file");
 });
 
-test("a link says how long it works from the expiry the API gave", () => {
-	const now = 1_000_000;
-	expect(linkLifetime(now + 3_600_000, now)).toBe("1 hour");
-	expect(linkLifetime(now + 7_200_000, now)).toBe("2 hours");
-	expect(linkLifetime(now + 15 * 60_000, now)).toBe("15 minutes");
-	expect(linkLifetime(now + 60_000, now)).toBe("1 minute");
-	expect(linkLifetime(undefined, now)).toBeNull();
+test("the link lifetimes include the API's default once, shortest first", () => {
+	const labels = (seconds: number | undefined) => linkLifetimes(seconds).map((option) => option.label);
+	expect(labels(3600)).toEqual(["1 hour", "1 day", "7 days"]);
+	expect(labels(undefined)).toEqual(["1 hour", "1 day", "7 days"]);
+	expect(labels(900)).toEqual(["15 minutes", "1 hour", "1 day", "7 days"]);
+	expect(labels(129_600)).toEqual(["1 hour", "1 day", "36 hours", "7 days"]);
+	expect(labels(90)).toEqual(["90 seconds", "1 hour", "1 day", "7 days"]);
 });
 
 test("a later page never moves the rows of an earlier one", () => {

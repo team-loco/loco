@@ -954,7 +954,7 @@ func TestApplyRetryAndRestartPolicyBounds(t *testing.T) {
 		{"LOCO_DEFAULT_MAX_RESTARTS", []string{"1", "5"}, []string{"0", "6", "-1", "5m"}, func() { newServiceDefaults() }},
 		{"LOCO_DEFAULT_DEPLOY_TIMEOUT", []string{"60", "3600"}, []string{"59", "3601", "0", "10m"},
 			func() { newServiceDefaults() }},
-		{"LOCO_BUCKET_LINK_TTL", []string{"1m", "168h"}, []string{"0", "169h", "soon"}, func() { newBucketConfig() }},
+		{"LOCO_BUCKET_LINK_TTL", []string{"1m", "168h"}, []string{"0", "59s", "169h", "soon"}, func() { newBucketConfig() }},
 	} {
 		for _, value := range tc.accepted {
 			t.Setenv(tc.env, value)
