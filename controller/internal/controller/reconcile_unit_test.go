@@ -8,8 +8,10 @@ import (
 	egv1a1 "github.com/envoyproxy/gateway/api/v1alpha1"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	appsv1ac "k8s.io/client-go/applyconfigurations/apps/v1"
@@ -386,6 +388,41 @@ func TestObservePlacementRevision(t *testing.T) {
 	observePlacementRevision(app)
 	if app.Status.ObservedPlacementRevision != 7 {
 		t.Fatal("an unparseable annotation reset the observed revision")
+	}
+}
+
+func TestObserveANewPlacementRevisionDropsTheVerdictsOnTheOneBefore(t *testing.T) {
+	at := metav1.Now()
+	app := testPlacement()
+	app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "7"}
+	app.Status.ObservedPlacementRevision = 7
+	replicas := []locov1alpha1.ReplicaStatus{{UID: "a", PlacementRevision: 7, Ready: true}}
+	judged := locov1alpha1.RolloutStatus{
+		Available: true, Healthy: true, HealthyAt: &at, ProvenRevision: 6, DeployedRevision: 7, Replicas: replicas,
+		Stopped: &locov1alpha1.StoppedRevision{PlacementRevision: 7},
+		Problem: &locov1alpha1.Problem{Reason: locov1alpha1.ProblemRestartsExhausted},
+	}
+	app.Status.Rollout = judged.DeepCopy()
+
+	observePlacementRevision(app)
+	if !equality.Semantic.DeepEqual(*app.Status.Rollout, judged) {
+		t.Fatalf("rollout of the observed revision = %+v, want it unchanged", app.Status.Rollout)
+	}
+
+	app.Annotations[locov1alpha1.KeyPlacementRevision] = "8"
+	observePlacementRevision(app)
+	want := locov1alpha1.RolloutStatus{ProvenRevision: 6, DeployedRevision: 7, Replicas: replicas}
+	if !equality.Semantic.DeepEqual(*app.Status.Rollout, want) {
+		t.Fatalf("rollout of a new revision = %+v, want %+v", app.Status.Rollout, want)
+	}
+
+	app.Spec.Type = locov1alpha1.ResourceTypeJob
+	app.Status.ObservedPlacementRevision = 7
+	app.Status.Rollout = judged.DeepCopy()
+	observePlacementRevision(app)
+	want.Available, want.Healthy, want.HealthyAt = true, true, &at
+	if !equality.Semantic.DeepEqual(*app.Status.Rollout, want) {
+		t.Fatalf("rollout of a job's new revision = %+v, want %+v", app.Status.Rollout, want)
 	}
 }
 

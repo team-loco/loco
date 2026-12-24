@@ -213,9 +213,13 @@ func (r *PlacementReconciler) reconcile(ctx context.Context, req ctrl.Request) (
 	original := app.DeepCopy()
 	observePlacementRevision(app)
 	result, err := r.reconcileWorkload(ctx, app, original)
-	if errors.Is(err, errCacheBehind) {
-		slog.DebugContext(ctx, "retrying after the cache catches up", "error", err)
-		result, err = ctrl.Result{RequeueAfter: cacheBehindRequeue}, nil
+	if wait := waitFor(err); wait > 0 {
+		slog.DebugContext(ctx, "waiting to reconcile", "resource", app.Name, "error", err)
+		result, err = ctrl.Result{RequeueAfter: wait}, nil
+		// A new revision is reported once a reconcile gets past its waits.
+		if app.Status.ObservedPlacementRevision != original.Status.ObservedPlacementRevision {
+			app.Status = original.Status
+		}
 	}
 	if err != nil {
 		message := fmt.Sprintf("failed to %v", err)
@@ -233,6 +237,21 @@ func (r *PlacementReconciler) reconcile(ctx context.Context, req ctrl.Request) (
 	return result, err
 }
 
+// waitFor is how long to wait before reconciling again when err is something that arrives by itself,
+// 0 for any other error.
+func waitFor(err error) time.Duration {
+	switch {
+	case errors.Is(err, errCacheBehind):
+		return cacheBehindRequeue
+	case errors.Is(err, errRegistryPullSecretPending):
+		return registryPullSecretRequeue
+	case errors.Is(err, errEnvSecretPending):
+		return envSecretRequeue
+	default:
+		return 0
+	}
+}
+
 // reconcileWorkload runs the steps every resource type shares, then the type's own; original is the
 // status last written, which the job path moves forward with each write it commits.
 func (r *PlacementReconciler) reconcileWorkload(
@@ -244,9 +263,9 @@ func (r *PlacementReconciler) reconcileWorkload(
 		return r.reconcileBucket(ctx, app)
 	}
 	if app.Spec.Type == locov1alpha1.ResourceTypeJob {
-		envSecret, wait, err := r.preparePods(ctx, app)
-		if err != nil || !wait.IsZero() {
-			return wait, err
+		envSecret, err := r.preparePods(ctx, app)
+		if err != nil {
+			return ctrl.Result{}, err
 		}
 		return r.reconcileJob(ctx, app, original, envSecret)
 	}
@@ -263,9 +282,9 @@ func (r *PlacementReconciler) reconcileWorkload(
 			return result, observeErr
 		}
 	}
-	envSecret, wait, err := r.preparePods(ctx, app)
-	if err != nil || !wait.IsZero() {
-		return wait, err
+	envSecret, err := r.preparePods(ctx, app)
+	if err != nil {
+		return ctrl.Result{}, err
 	}
 	result, err := r.reconcileService(ctx, app, envSecret)
 	if err == nil {
@@ -307,24 +326,20 @@ func (r *PlacementReconciler) observeService(
 	return observationResult(ctx, next), false, nil
 }
 
-// preparePods ensures what a pod of any type needs; a non-zero result asks the caller to wait.
+// preparePods ensures what a pod of any type needs.
 func (r *PlacementReconciler) preparePods(
 	ctx context.Context,
 	app *locov1alpha1.Placement,
-) (envSecretMount, ctrl.Result, error) {
+) (envSecretMount, error) {
 	if err := r.ensureEnvironment(ctx, app); err != nil {
-		return envSecretMount{}, ctrl.Result{}, err
+		return envSecretMount{}, err
 	}
 
 	err := tracing.Wait(ctx, pullSecretSpan, errRegistryPullSecretPending, func(ctx context.Context) error {
 		return r.ensureWorkspacePullSecret(ctx, app)
 	})
-	if errors.Is(err, errRegistryPullSecretPending) {
-		slog.DebugContext(ctx, "waiting for the registry pull secret", "error", err)
-		return envSecretMount{}, ctrl.Result{RequeueAfter: registryPullSecretRequeue}, nil
-	}
 	if err != nil {
-		return envSecretMount{}, ctrl.Result{}, fmt.Errorf("ensure workspace pull secret: %w", err)
+		return envSecretMount{}, fmt.Errorf("ensure workspace pull secret: %w", err)
 	}
 
 	var envSecret envSecretMount
@@ -332,21 +347,17 @@ func (r *PlacementReconciler) preparePods(
 		envSecret, err = r.ensureEnvSecret(ctx, app)
 		return err
 	})
-	if errors.Is(err, errEnvSecretPending) {
-		slog.DebugContext(ctx, "waiting for environment secrets", "resource", app.Name)
-		return envSecretMount{}, ctrl.Result{RequeueAfter: envSecretRequeue}, nil
-	}
 	if err != nil {
-		return envSecretMount{}, ctrl.Result{}, fmt.Errorf("ensure secrets: %w", err)
+		return envSecretMount{}, fmt.Errorf("ensure secrets: %w", err)
 	}
 
 	err = tracing.Step(ctx, serviceAccountSpan, func(ctx context.Context) error {
 		return r.ensureServiceAccount(ctx, app)
 	})
 	if err != nil {
-		return envSecretMount{}, ctrl.Result{}, fmt.Errorf("ensure service account: %w", err)
+		return envSecretMount{}, fmt.Errorf("ensure service account: %w", err)
 	}
-	return envSecret, ctrl.Result{}, nil
+	return envSecret, nil
 }
 
 func (r *PlacementReconciler) reconcileService(
@@ -431,10 +442,22 @@ func observationResult(ctx context.Context, next observationDeadline) ctrl.Resul
 	return ctrl.Result{RequeueAfter: max(time.Until(next.at), time.Nanosecond)}
 }
 
+// observePlacementRevision records the revision the status describes. A new revision starts without
+// the verdicts on the one before it.
 func observePlacementRevision(app *locov1alpha1.Placement) {
 	revision, ok := app.PlacementRevision()
 	if !ok {
 		return
+	}
+	if rollout := app.Status.Rollout; rollout != nil && app.Status.ObservedPlacementRevision != revision {
+		rollout.Stopped = nil
+		rollout.Problem = nil
+		// A job writes its status to claim a run before it accepts the revision, and stays healthy.
+		if app.Spec.Type != locov1alpha1.ResourceTypeJob {
+			rollout.Available = false
+			rollout.Healthy = false
+			rollout.HealthyAt = nil
+		}
 	}
 	app.Status.ObservedPlacementRevision = revision
 	app.Status.ObservedDeploymentID = app.Spec.DeploymentID

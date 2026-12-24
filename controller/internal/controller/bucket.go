@@ -67,9 +67,6 @@ func NewObjectStoreHTTP() *http.Client {
 func (r *PlacementReconciler) reconcileBucket(ctx context.Context, app *locov1alpha1.Placement) (ctrl.Result, error) {
 	now := r.Clock.Now()
 	plan, keys, err := r.planBucketSync(ctx, app, now)
-	if errors.Is(err, errEnvSecretPending) {
-		return ctrl.Result{RequeueAfter: envSecretRequeue}, nil
-	}
 	if err != nil {
 		return ctrl.Result{}, err
 	}
