@@ -1,4 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
+import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
@@ -189,6 +190,39 @@ test("Copy link asks for the picked lifetime and says how long the link works", 
 	await drawer.getByRole("button", { name: /^(Copy link|Copied)$/ }).click();
 	await expect.element(page.getByText("Copied a link that works for 7 days")).toBeVisible();
 	expect(lifetimes()).toEqual([3600n, 604800n]);
+});
+
+test("Copy link starts from the API's default lifetime", async () => {
+	const api = bucketApi(store(), { objects: 5, sizeBytes: 9000 });
+	api.on(ConfigService, { getConfig: () => ({ bucketLinkLifetime: { seconds: 900n } }) });
+	spyWrites();
+	await renderSections(api, { query: "?browse=1&obj=readme.txt" });
+	const drawer = page.getByRole("dialog");
+	await expect
+		.element(drawer.getByRole("button", { name: "15 minutes", exact: true }))
+		.toHaveAttribute("aria-pressed", "true");
+	await expect.element(drawer.getByRole("button", { name: "1 hour", exact: true })).toBeVisible();
+	await drawer.getByRole("button", { name: "Copy link" }).click();
+	await expect.element(page.getByText("Copied a link that works for 15 minutes")).toBeVisible();
+	expect(api.requests(ResourceService, "getBucketObjectURL")[0]?.lifetime?.seconds).toBe(900n);
+});
+
+test("the next object starts from the default lifetime and does not read as copied", async () => {
+	const api = bucketApi(store(), { objects: 5, sizeBytes: 9000 });
+	spyWrites();
+	await renderSections(api, { query: "?browse=1&path=photos%2F&obj=photos%2Fcat.png" });
+	const drawer = page.getByRole("dialog");
+	const week = drawer.getByRole("button", { name: "7 days", exact: true });
+	await week.click();
+	await drawer.getByRole("button", { name: "Copy link" }).click();
+	await expect.element(drawer.getByRole("button", { name: "Copied", exact: true })).toBeVisible();
+	(drawer.getByRole("button", { name: "Next object" }).element() as HTMLButtonElement).click();
+	await expect.element(drawer.getByText("photos/dog.png")).toBeVisible();
+	expect(drawer.getByRole("button", { name: "Copied", exact: true }).query()).toBeNull();
+	await expect.element(week).toHaveAttribute("aria-pressed", "false");
+	await expect
+		.element(drawer.getByRole("button", { name: "1 hour", exact: true }))
+		.toHaveAttribute("aria-pressed", "true");
 });
 
 test("Copy link starts the clipboard write in the click, before the API answers", async () => {

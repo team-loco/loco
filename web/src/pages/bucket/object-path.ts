@@ -1,7 +1,7 @@
 import type { BucketObject, ListBucketObjectsResponse } from "@gen/loco/resource/v1/resource_pb";
 
 import { formatBinary } from "@/lib/bucket";
-import { formatCount } from "@/lib/format";
+import { formatCount, pluralize } from "@/lib/format";
 import { maybeTsMs } from "@/lib/time";
 
 export const OBJECT_PAGE_SIZE = 50;
@@ -66,14 +66,21 @@ export function sizeWithBytes(bytes: bigint): string {
 	return `${formatBinary(Number(bytes))} (${formatCount(Number(bytes))} bytes)`;
 }
 
-/** The lifetimes a person picks for a link; the API allows a minute to 7 days. */
-export const LINK_LIFETIMES = [
-	{ value: "3600", label: "1 hour" },
-	{ value: "86400", label: "1 day" },
-	{ value: "604800", label: "7 days" },
-] as const;
+/** Seconds as the largest unit that divides them, such as "15 minutes" or "7 days". */
+function lifetimeLabel(seconds: number): string {
+	if (seconds % 86_400 === 0) return pluralize(seconds / 86_400, "day");
+	if (seconds % 3600 === 0) return pluralize(seconds / 3600, "hour");
+	return seconds % 60 === 0 ? pluralize(seconds / 60, "minute") : pluralize(seconds, "second");
+}
 
-export const DEFAULT_LINK_SECONDS = "3600";
+/** The lifetimes offered for a link, shortest first: 1 hour, 1 day, 7 days and the API's default. */
+export function linkLifetimes(defaultSeconds: number | undefined): { value: string; label: string }[] {
+	const offered = new Set([3600, 86_400, 604_800]);
+	if (defaultSeconds !== undefined) offered.add(defaultSeconds);
+	return [...offered]
+		.toSorted((a, b) => a - b)
+		.map((seconds) => ({ value: String(seconds), label: lifetimeLabel(seconds) }));
+}
 
 /** The name of the last path segment of a key. */
 export function baseName(key: string): string {

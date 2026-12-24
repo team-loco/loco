@@ -5120,7 +5120,7 @@ export type GetBucketObjectURLRequest = Message<"loco.resource.v1.GetBucketObjec
 
   /**
    * lifetime is how long the link works: at least one minute and at most 7 days, the longest a
-   * signed S3 URL can last. Unset uses the installation's default, one hour unless it sets another.
+   * signed S3 URL can last. Unset uses GetConfig's bucket_link_lifetime.
    *
    * @generated from field: google.protobuf.Duration lifetime = 4;
    */
@@ -5150,7 +5150,7 @@ export type GetBucketObjectURLRequestJson = {
 
   /**
    * lifetime is how long the link works: at least one minute and at most 7 days, the longest a
-   * signed S3 URL can last. Unset uses the installation's default, one hour unless it sets another.
+   * signed S3 URL can last. Unset uses GetConfig's bucket_link_lifetime.
    *
    * @generated from field: google.protobuf.Duration lifetime = 4;
    */

@@ -5699,7 +5699,7 @@ type GetBucketObjectURLRequest struct {
 	EnvironmentId string                 `protobuf:"bytes,2,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
 	Key           string                 `protobuf:"bytes,3,opt,name=key,proto3" json:"key,omitempty"`
 	// lifetime is how long the link works: at least one minute and at most 7 days, the longest a
-	// signed S3 URL can last. Unset uses the installation's default, one hour unless it sets another.
+	// signed S3 URL can last. Unset uses GetConfig's bucket_link_lifetime.
 	Lifetime      *durationpb.Duration `protobuf:"bytes,4,opt,name=lifetime,proto3" json:"lifetime,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

@@ -88,7 +88,7 @@ loco resource outputs uploads --env staging --reveal > .env
 
 ## Share an object
 
-Open an object in the console, pick how long the link works (1 hour, 1 day or 7 days) and choose **Copy link**. Anyone with the link can read that object without keys or a Loco account until the link expires. Read access to the bucket is enough to make one.
+Open an object in the console, pick how long the link works, such as 1 hour, 1 day or 7 days, and choose **Copy link**. Anyone with the link can read that object without keys or a Loco account until the link expires. Read access to the bucket is enough to make one.
 
 Through the API, `GetBucketObjectURL` takes a `lifetime` from 1 minute to 7 days, the longest a signed S3 URL can last, and returns the link with its `expires_at`. Without a `lifetime` the link works for 1 hour, unless the operator sets [`LOCO_BUCKET_LINK_TTL`](../reference/api-environment.md#buckets).
 

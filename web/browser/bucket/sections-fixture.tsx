@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import {
 	type ListBucketObjectsRequest,
@@ -72,6 +73,7 @@ function listPage(stored: readonly StoredObject[], request: ListBucketObjectsReq
 /** A bucket with the given objects: listing, links, deletion and the usage gauges of its gate. */
 export function bucketApi(stored: StoredObject[], gauges?: { objects: number; sizeBytes: number }) {
 	const api = new FakeApi();
+	api.on(ConfigService, { getConfig: () => ({ bucketLinkLifetime: { seconds: 3600n } }) });
 	api.on(ResourceService, {
 		listBucketObjects: (request) => listPage(stored, request),
 		getBucketObjectURL: (request) => ({

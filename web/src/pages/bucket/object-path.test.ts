@@ -9,6 +9,7 @@ import {
 	fileKind,
 	folderCrumbs,
 	folderPath,
+	linkLifetimes,
 	listingEntries,
 	neighbours,
 	sizeWithBytes,
@@ -65,6 +66,15 @@ test("an object's icon follows its extension", () => {
 	expect(fileKind("rows.csv")).toBe("sheet");
 	expect(fileKind("backup.tar")).toBe("archive");
 	expect(fileKind("README")).toBe("file");
+});
+
+test("the link lifetimes include the API's default once, shortest first", () => {
+	const labels = (seconds: number | undefined) => linkLifetimes(seconds).map((option) => option.label);
+	expect(labels(3600)).toEqual(["1 hour", "1 day", "7 days"]);
+	expect(labels(undefined)).toEqual(["1 hour", "1 day", "7 days"]);
+	expect(labels(900)).toEqual(["15 minutes", "1 hour", "1 day", "7 days"]);
+	expect(labels(129_600)).toEqual(["1 hour", "1 day", "36 hours", "7 days"]);
+	expect(labels(90)).toEqual(["90 seconds", "1 hour", "1 day", "7 days"]);
 });
 
 test("a later page never moves the rows of an earlier one", () => {
