@@ -301,6 +301,7 @@ const jobDefaults = {
 function draftFixture() {
 	const fixture = serviceFixture();
 	const created = new Set<string>();
+	fixture.api.on(DeploymentService, { createDeployment: () => ({ deploymentId: "dep-job" }) });
 	fixture.api.on(ConfigService, { getConfig: () => ({ ...serviceConfig, jobDefaults }) }).on(ResourceService, {
 		createResource: () => {
 			created.add("job-new");
