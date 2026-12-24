@@ -22,7 +22,7 @@ import type { SizeOptions } from "@/lib/sizing";
 
 import { DrawerSection, FooterError } from "./DrawerSection";
 import { LimitFields, RegionFields, ScheduleFields, SizeFields } from "./JobSettingsFields";
-import { CommandSection, EnvSection } from "./NewService";
+import { CommandSection, EnvSection } from "./DraftSections";
 
 function limitsSummary({ retries, timeoutSeconds }: JobSettings): string {
 	return `${retries} ${retries === "1" ? "retry" : "retries"}, ${timeoutSeconds} seconds`;
@@ -182,6 +182,7 @@ export function JobForm({
 					/>
 					<CommandSection
 						value={settings}
+						railpack={false}
 						open={commandOpen}
 						apiError={() => null}
 						formError={shownErrors.command ?? null}
