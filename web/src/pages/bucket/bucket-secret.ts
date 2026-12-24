@@ -3,12 +3,18 @@ import { revealBucketKeys } from "@gen/loco/resource/v1/resource-ResourceService
 
 import { toastConnectError } from "@/lib/error-handler";
 
-/** Shows the secret key on demand; the mutation keeps the key only while it is shown and drops it when hidden. */
-export function useSecretKey(resourceId: string, environmentId: string) {
+/** Shows or copies the secret key on demand; the page holds the key only while it is shown. */
+export function useSecretKey(resourceId: string, environmentId: string, onCopy: (value: string) => void) {
 	const reveal = useMutation(revealBucketKeys, {
 		gcTime: 0,
 		onError: (error) => {
 			toastConnectError(error, "Couldn't show the secret key");
+		},
+	});
+	const fetchCopy = useMutation(revealBucketKeys, {
+		gcTime: 0,
+		onError: (error) => {
+			toastConnectError(error, "Couldn't copy the secret key");
 		},
 	});
 	const value = reveal.data?.secretAccessKey;
@@ -16,5 +22,20 @@ export function useSecretKey(resourceId: string, environmentId: string) {
 		if (value === undefined) reveal.mutate({ resourceId, environmentId });
 		else reveal.reset();
 	};
-	return { value, pending: reveal.isPending, toggle };
+	const copy = () => {
+		if (value !== undefined) {
+			onCopy(value);
+			return;
+		}
+		fetchCopy.mutate(
+			{ resourceId, environmentId },
+			{
+				onSuccess: ({ secretAccessKey }) => {
+					onCopy(secretAccessKey);
+					fetchCopy.reset();
+				},
+			},
+		);
+	};
+	return { value, pending: reveal.isPending || fetchCopy.isPending, toggle, copy };
 }

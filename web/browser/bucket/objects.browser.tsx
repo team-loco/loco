@@ -64,6 +64,12 @@ test("a gate without usage data says so instead of showing zeros", async () => {
 	await expect.element(page.getByText("Object counts aren't available yet")).toBeVisible();
 });
 
+test("a count of zero that trails an upload never says the bucket is empty", async () => {
+	await renderSections(bucketApi([object("photos/cat.png", 12)], { objects: 0, sizeBytes: 0 }));
+	await expect.element(page.getByText("Object counts aren't available yet")).toBeVisible();
+	await expect.element(page.getByText("No objects yet")).not.toBeInTheDocument();
+});
+
 test("folders list first and open on a click, and crumbs lead back", async () => {
 	const api = bucketApi(store(), { objects: 5, sizeBytes: 9000 });
 	await renderSections(api);
@@ -183,7 +189,9 @@ test("an empty bucket says there are no objects", async () => {
 	await renderSections(api);
 	await expect.element(page.getByText("No objects yet")).toBeVisible();
 	await page.getByRole("button", { name: "Browse objects" }).click();
-	await expect.element(page.getByText("Write from a resource that references the bucket's variables.")).toBeVisible();
+	await expect
+		.element(page.getByText("Use an S3 client with the bucket's connection details to upload objects."))
+		.toBeVisible();
 	expect(page.getByRole("row", { name: /^Details for/ }).elements()).toHaveLength(0);
 });
 

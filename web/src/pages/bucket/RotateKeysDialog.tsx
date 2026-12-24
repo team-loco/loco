@@ -14,7 +14,7 @@ import { toast } from "@/lib/toast";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
 const revokeEffect =
-	"The keys in use now stop working immediately. Services and jobs using this bucket fail until they redeploy with the new keys.";
+	"The old keys stop working immediately. Services and jobs that use this bucket fail until you redeploy them.";
 
 /**
  * Confirms, then makes the bucket a new pair of keys. The replaced keys keep working for 24 hours unless the
@@ -58,8 +58,8 @@ export function RotateKeysDialog({
 			});
 			toast.success(
 				revoke
-					? "Rotated keys. The old keys stopped working; services and jobs using this bucket fail until they redeploy with the new keys."
-					: "Rotated keys. Redeploy the resources that use the bucket to pick them up.",
+					? "Rotated keys. Redeploy the services and jobs that use this bucket; they fail until then."
+					: "Rotated keys. Redeploy the services and jobs that use this bucket within 24 hours.",
 			);
 			close();
 		} catch (err) {
@@ -76,8 +76,8 @@ export function RotateKeysDialog({
 			}
 			description={
 				revoke
-					? `Resources that use the bucket get the new keys on their next deploy. ${revokeEffect}`
-					: "Resources that use the bucket get the new keys on their next deploy. The keys this replaces stop working after 24 hours, so anything still using them breaks then."
+					? `Services and jobs that use this bucket get the new keys on their next deploy. ${revokeEffect}`
+					: "Services and jobs that use this bucket get the new keys on their next deploy. The old keys stop working after 24 hours."
 			}
 			confirmLabel="Rotate keys"
 			pendingLabel="Rotating…"
@@ -86,18 +86,17 @@ export function RotateKeysDialog({
 			onConfirm={() => void confirm()}
 			onClose={close}
 		>
-			{keysCheck === "checking" && <Notice>Checking whether the keys the last rotation replaced still work…</Notice>}
+			{keysCheck === "checking" && <Notice>Checking whether the previous keys still work…</Notice>}
 			{keysCheck === "failed" && (
 				<Notice tone="warn">
-					Loco couldn&apos;t check whether the keys the last rotation replaced still work, so rotating now means
-					revoking the old keys. {revokeEffect}
+					Loco couldn&apos;t check whether the previous keys still work. To rotate now, revoke the old keys.{" "}
+					{revokeEffect}
 				</Notice>
 			)}
 			{inGrace && (
 				<Notice tone="warn">
-					The keys the last rotation replaced still work until{" "}
-					{formatDateTime(previousKeysExpireAtMs, false, false, pref)}. A bucket keeps one replaced pair, so rotating
-					before then means revoking the old keys. {revokeEffect}
+					The previous keys still work until {formatDateTime(previousKeysExpireAtMs, false, false, pref)}. To rotate
+					before then, revoke the old keys. {revokeEffect}
 				</Notice>
 			)}
 			<label htmlFor={revokeId} className="flex items-center gap-2 text-[13.5px] text-foreground">

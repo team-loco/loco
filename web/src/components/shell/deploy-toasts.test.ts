@@ -111,6 +111,11 @@ test("a deploy toasts when it starts, fails and retries, and goes live, once per
 	]);
 });
 
+test("a bucket, which runs no image, goes live without naming a version", () => {
+	const bucket = { ...deployment(DeploymentStatus.RUNNING), commit: undefined };
+	expect(titles([bucket])).toEqual([["live: api is live ()"]]);
+});
+
 test("a failed deploy toasts failed", () => {
 	const stopped = { reason: "restarts_exhausted", message: "Stopped." };
 	expect(titles([deployment(DeploymentStatus.FAILED, stopped)])).toEqual([["failed: api deploy failed ()"]]);

@@ -67,11 +67,10 @@ test("the menu offers a bucket and the dialog asks only for a name that is free"
 	await expect.element(next).toBeEnabled();
 });
 
-test("the draft shows a region, expiry rules and the variables the bucket provides", async () => {
+test("the draft shows a region and expiry rules", async () => {
 	await openDraft();
 	await expect.element(page.getByRole("heading", { name: "Region", exact: true })).toBeVisible();
 	await expect.element(page.getByRole("heading", { name: "Expire objects", exact: true })).toBeVisible();
-	await expect.element(page.getByRole("heading", { name: "Variables it provides", exact: true })).toBeVisible();
 	const home = page.getByRole("button", { name: `Store in ${REGION}`, exact: true });
 	const east = page.getByRole("button", { name: `Store in ${EAST}`, exact: true });
 	await expect.element(home).toHaveAttribute("aria-pressed", "true");
@@ -80,11 +79,12 @@ test("the draft shows a region, expiry rules and the variables the bucket provid
 	await expect.element(home).toHaveAttribute("aria-pressed", "false");
 	await east.click();
 	await expect.element(east).toHaveAttribute("aria-pressed", "true");
-	for (const variable of ["S3_ENDPOINT", "S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"]) {
-		await expect.element(page.getByText(`\${{ uploads.${variable} }}`, { exact: true })).toBeVisible();
-	}
-	await field("Name").fill("assets");
-	await expect.element(page.getByText("${{ assets.S3_BUCKET }}", { exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "Add rule", exact: true }).click();
+	await expect
+		.element(page.getByText("No folder set. Deletes every object in the bucket 30 days after it was written."))
+		.toBeVisible();
+	await field("Folder").fill("tmp");
+	await expect.element(page.getByText("Deletes objects under tmp/ 30 days after they were written.")).toBeVisible();
 });
 
 test("an invalid rule blocks Create, and a valid draft creates the bucket and opens its page", async () => {

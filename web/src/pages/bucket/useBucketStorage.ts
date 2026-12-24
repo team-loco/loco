@@ -1,5 +1,6 @@
-import { useTransport } from "@connectrpc/connect-query";
+import { useQuery, useTransport } from "@connectrpc/connect-query";
 import { useQueries } from "@tanstack/react-query";
+import { listBucketObjects } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
@@ -15,7 +16,7 @@ export interface BucketStorage {
 	objects: number | undefined;
 }
 
-/** The bucket's stored size and object count from its usage gauges. */
+/** The bucket's stored size and object count from its usage gauges, which trail writes by minutes; a zero counts only once a listing finds the bucket empty. */
 export function useBucketStorage(resource: Resource, environmentId: string): BucketStorage {
 	const transport = useTransport();
 	const [size, objects] = useQueries({
@@ -30,9 +31,17 @@ export function useBucketStorage(resource: Resource, environmentId: string): Buc
 			}),
 		),
 	});
+	const counted = latestGauge(objects?.data);
+	const listing = useQuery(
+		listBucketObjects,
+		{ resourceId: resource.id, environmentId, pageSize: 1 },
+		{ enabled: counted === 0 },
+	);
+	const empty = listing.data?.objects.length === 0 && listing.data.folders.length === 0;
+	const known = counted !== 0 || empty;
 	return {
-		loading: size?.isLoading === true || objects?.isLoading === true,
-		sizeBytes: latestGauge(size?.data),
-		objects: latestGauge(objects?.data),
+		loading: size?.isLoading === true || objects?.isLoading === true || listing.isLoading,
+		sizeBytes: known ? latestGauge(size?.data) : undefined,
+		objects: known ? counted : undefined,
 	};
 }

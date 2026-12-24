@@ -17,7 +17,6 @@ import { useBucketCreate } from "@/hooks/useBucketCreate";
 import { useDrafts } from "@/hooks/useDrafts";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useTakenKeys } from "@/hooks/useTakenKeys";
-import { BUCKET_KEYS } from "@/lib/bucket";
 import { blockedNotice } from "@/lib/new-resource";
 import { rulesValid, ruleProblems, type RuleDraft } from "@/lib/bucket-expiry";
 import { bucketRegion, type BucketDraft, type BucketEdits } from "@/lib/drafts";
@@ -227,11 +226,13 @@ export function BucketForm({
 							))}
 						</RegionCards>
 					)}
-					<span className="text-[12.5px] text-fg3">Objects are stored here. A bucket lives in one region.</span>
+					<span className="text-[12.5px] text-fg3">
+						Objects are stored in this region. It can't be changed after the bucket is created.
+					</span>
 				</DrawerSection>
 				<DrawerSection title="Expire objects">
 					<span className="-mt-1 text-[12.5px] text-fg3">
-						Optional. Each rule deletes objects in a folder a set number of days after they were written.
+						Optional. Each rule deletes objects a set number of days after they were written.
 					</span>
 					<ExpiryRules
 						rules={rules}
@@ -239,19 +240,6 @@ export function BucketForm({
 							edit({ rules: next });
 						}}
 					/>
-				</DrawerSection>
-				<DrawerSection title="Variables it provides">
-					<span className="-mt-1 text-[12.5px] text-fg3">
-						{withCode`Other resources in ${env.slug} read the bucket with these. Keys are made when the bucket is.`}
-					</span>
-					<ul className="m-0 flex list-none flex-col divide-y divide-line rounded-control border border-line p-0">
-						{BUCKET_KEYS.map((key) => (
-							<li key={key} className="flex items-center justify-between gap-3 px-3 py-2 font-mono text-[12.5px]">
-								<span className="truncate">{key}</span>
-								<span className="truncate text-fg3">{`\${{ ${draft.slug}.${key} }}`}</span>
-							</li>
-						))}
-					</ul>
 				</DrawerSection>
 			</SheetBody>
 			<SheetFooter className="flex-wrap items-center">

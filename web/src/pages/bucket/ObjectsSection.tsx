@@ -75,11 +75,11 @@ export function ObjectsSection({
 						) : (
 							<span className="text-[14px] font-medium">{gateTitle(gate.objects, gate.sizeBytes)}</span>
 						)}
-						<span className="text-[13px] text-fg3">
-							{empty
-								? "Write from a resource that references the bucket's variables."
-								: "Listing reads the bucket, so it waits until you ask. It loads one folder at a time."}
-						</span>
+						{empty && (
+							<span className="text-[13px] text-fg3">
+								Use an S3 client with the bucket&apos;s connection details to upload objects.
+							</span>
+						)}
 					</div>
 					<Button
 						onClick={() => {
