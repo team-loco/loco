@@ -1,8 +1,21 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, test } from "bun:test";
-import { DeploymentStatus, DeploymentStatusCountSchema } from "@gen/loco/deployment/v1/deployment_pb";
+import {
+	DeploymentBucketSchema,
+	DeploymentStatus,
+	DeploymentStatusCountSchema,
+} from "@gen/loco/deployment/v1/deployment_pb";
 
-import { ALL_DEPLOYMENTS, deploymentCounts, deploymentState, filterStatuses } from "./deployment-rows";
+import {
+	ACTIVITY_BARS,
+	ALL_DEPLOYMENTS,
+	HALF_HOUR_MS,
+	activityBars,
+	activityWindow,
+	deploymentCounts,
+	deploymentState,
+	filterStatuses,
+} from "./deployment-rows";
 
 function state(status: DeploymentStatus) {
 	return deploymentState(status);
@@ -41,5 +54,32 @@ describe("filters", () => {
 		expect(counts.get("failed")).toBe(3);
 		expect(counts.get("superseded")).toBe(4);
 		expect(counts.get("progress")).toBeUndefined();
+	});
+});
+
+describe("activity", () => {
+	test("the window ends with the current half hour and covers the last 24 hours", () => {
+		const now = Date.UTC(2026, 0, 2, 12, 10);
+		const { startMs, endMs } = activityWindow(now);
+		expect(endMs).toBe(Date.UTC(2026, 0, 2, 12, 30));
+		expect(endMs - startMs).toBe(ACTIVITY_BARS * HALF_HOUR_MS);
+		expect(now - startMs).toBeGreaterThanOrEqual(24 * 60 * 60_000);
+	});
+
+	test("every half hour has a bar that splits its deployments by status", () => {
+		const bucket = create(DeploymentBucketSchema, {
+			index: 2,
+			deploymentCount: 6,
+			statusCounts: [
+				{ status: DeploymentStatus.FAILED, count: 1 },
+				{ status: DeploymentStatus.DEGRADED, count: 1 },
+				{ status: DeploymentStatus.DEPLOYING, count: 1 },
+				{ status: DeploymentStatus.RUNNING, count: 3 },
+			],
+		});
+		const bars = activityBars([bucket], 0);
+		expect(bars).toHaveLength(ACTIVITY_BARS);
+		expect(bars[2]).toEqual({ startMs: 2 * HALF_HOUR_MS, failed: 2, progress: 1, rest: 3 });
+		expect(bars[3]).toEqual({ startMs: 3 * HALF_HOUR_MS, failed: 0, progress: 0, rest: 0 });
 	});
 });

@@ -166,6 +166,41 @@ test("switching environment never shows the previous environment's rows or an em
 	await expect.element(page.getByText("Cache session lookups")).not.toBeInTheDocument();
 });
 
+test("a half hour of the activity chart narrows the table and its counts to that window", async () => {
+	const halfHour = 1_800_000;
+	const api = dashboardApi().on(DeploymentService, {
+		listDeployments: (request) => ({
+			deployments: request.endTime === undefined ? rollout : [deployment("cron", 90, DeploymentStatus.FAILED)],
+		}),
+		queryDeploymentBuckets: (request) => ({
+			buckets:
+				request.bucketCount === 1
+					? [{ deploymentCount: Number(request.endTime!.seconds - request.startTime!.seconds) === 1800 ? 1 : 3 }]
+					: [{ index: 45, deploymentCount: 1, statusCounts: [{ status: DeploymentStatus.FAILED, count: 1 }] }],
+		}),
+	});
+	await setup("dashboard", desktop, api);
+	const chart = page.getByRole("group", { name: "Deployments per half hour" });
+	await expect.element(chart).toBeVisible();
+	await expect.poll(() => chart.element().querySelector(".recharts-bar-rectangle")).not.toBeNull();
+	// The half hour at index 45 of 49.
+	const { width, height } = chart.element().getBoundingClientRect();
+	const position = { x: (width * 45.5) / 49, y: height - 24 };
+	await chart.hover({ position });
+	// The chart takes a click on the half hour its tooltip shows.
+	await expect.element(chart).toMatchTextContent("Failed1");
+	await chart.click({ position });
+	await expect.element(table().getByRole("link", { name: "cron", exact: true })).toBeVisible();
+	await expect.element(deployments().getByRole("button", { name: /^All/ })).toMatchTextContent("1");
+	const narrowed = api.requests(DeploymentService, "listDeployments").findLast((r) => r.endTime !== undefined)!;
+	expect(Number(narrowed.endTime!.seconds - narrowed.startTime!.seconds) * 1000).toBe(halfHour);
+	await deployments()
+		.getByRole("button", { name: /^Show the whole day/ })
+		.click();
+	await expect.element(table()).toMatchTextContent("Cache session lookups");
+	await expect.element(deployments().getByRole("button", { name: /^All/ })).toMatchTextContent("3");
+});
+
 test("error events show the environment's last day and open in Events", async () => {
 	const api = dashboardApi().on(EventService, {
 		listEvents: (request) =>
