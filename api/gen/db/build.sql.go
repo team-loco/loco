@@ -193,7 +193,7 @@ SELECT COUNT(*) FROM (
     AND b.origin_environment_id = $2::uuid
     AND ($3::bool
          OR w.org_id = ANY($4::uuid[])
-         OR w.id = ANY($5::uuid[])
+         OR $1::uuid = ANY($5::uuid[])
          OR r.id = ANY($6::uuid[]))
     AND (COALESCE(cardinality($7::uuid[]), 0) = 0 OR b.resource_id = ANY($7::uuid[]))
     AND (COALESCE(cardinality($8::text[]), 0) = 0 OR b.status::text = ANY($8::text[]))
@@ -942,7 +942,7 @@ WHERE r.workspace_id = $1
   AND b.origin_environment_id = $2::uuid
   AND ($3::bool
        OR w.org_id = ANY($4::uuid[])
-       OR w.id = ANY($5::uuid[])
+       OR $1::uuid = ANY($5::uuid[])
        OR r.id = ANY($6::uuid[]))
   AND (COALESCE(cardinality($7::uuid[]), 0) = 0 OR b.resource_id = ANY($7::uuid[]))
   AND (COALESCE(cardinality($8::text[]), 0) = 0 OR b.status::text = ANY($8::text[]))
@@ -970,6 +970,7 @@ type ListEnvironmentBuildsParams struct {
 }
 
 // The builds started for one environment of the workspace, of the resources the caller can read.
+// A workspace grant compares the parameter, so the planner resolves it and walks the environment's index.
 func (q *Queries) ListEnvironmentBuilds(ctx context.Context, arg ListEnvironmentBuildsParams) ([]Build, error) {
 	rows, err := q.db.Query(ctx, listEnvironmentBuilds,
 		arg.WorkspaceID,

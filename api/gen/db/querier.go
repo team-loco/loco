@@ -358,6 +358,7 @@ type Querier interface {
 	// The buckets among resource_ids in one environment of the workspace, or in every one without it.
 	ListEnvironmentBuckets(ctx context.Context, arg ListEnvironmentBucketsParams) ([]ListEnvironmentBucketsRow, error)
 	// The builds started for one environment of the workspace, of the resources the caller can read.
+	// A workspace grant compares the parameter, so the planner resolves it and walks the environment's index.
 	ListEnvironmentBuilds(ctx context.Context, arg ListEnvironmentBuildsParams) ([]Build, error)
 	ListEnvironmentDeployments(ctx context.Context, arg ListEnvironmentDeploymentsParams) ([]ListEnvironmentDeploymentsRow, error)
 	// The domains among the given ones that the environment holds.

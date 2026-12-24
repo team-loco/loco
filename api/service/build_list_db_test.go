@@ -8,8 +8,10 @@ import (
 
 	"buf.build/go/protovalidate"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/reqctx"
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -178,6 +180,37 @@ func TestListBuildsWorkspaceEnvironment(t *testing.T) {
 	got = buildIDs(f.listAllBuilds(t, byResource, some...))
 	if want := []string{first}; !slices.Equal(got, want) {
 		t.Errorf("succeeded builds of the resource = %v, want %v", got, want)
+	}
+}
+
+// A named statement lets PostgreSQL switch to a generic plan, which reads the whole environment.
+func TestListBuildsWorkspaceEnvironmentIsPlannedPerCall(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	config := f.pool.Config()
+	config.MaxConns = 1
+	pool, err := pgxpool.NewWithConfig(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	server := NewBuildServer(pool, genDb.New(pool), nil, BuildConfig{}, limits.Defaults(), GitHubBuilds{})
+	resource, err := f.queries.GetResourceByID(t.Context(), f.resourceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = server.ListBuilds(f.ctx, &buildv1.ListBuildsRequest{
+		WorkspaceId: resource.WorkspaceID.String(), OriginEnvironmentId: new(f.envID.String()), IncludeTotalCount: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var named int
+	if err = pool.QueryRow(t.Context(), `SELECT count(*) FROM pg_prepared_statements
+		WHERE statement LIKE '-- name: %EnvironmentBuilds %'`).Scan(&named); err != nil {
+		t.Fatal(err)
+	}
+	if named != 0 {
+		t.Fatalf("%d environment build queries are named statements", named)
 	}
 }
 

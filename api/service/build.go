@@ -646,7 +646,8 @@ func (s *BuildServer) listEnvironmentBuilds(
 
 	pageSize := normalizePageSize(req.GetPageSize())
 	statuses := buildStatusNames(req.GetStatuses())
-	rows, err := s.queries.ListEnvironmentBuilds(ctx, genDb.ListEnvironmentBuildsParams{
+	queries := genDb.New(plannedPerCall{s.db})
+	rows, err := queries.ListEnvironmentBuilds(ctx, genDb.ListEnvironmentBuildsParams{
 		WorkspaceID:       workspaceID,
 		EnvironmentID:     environmentID,
 		SystemRead:        systemRead,
@@ -664,7 +665,7 @@ func (s *BuildServer) listEnvironmentBuilds(
 	}
 
 	total, err := totalCount(ctx, req.GetIncludeTotalCount(), func(ctx context.Context, limit int32) (int64, error) {
-		return s.queries.CountEnvironmentBuilds(ctx, genDb.CountEnvironmentBuildsParams{
+		return queries.CountEnvironmentBuilds(ctx, genDb.CountEnvironmentBuildsParams{
 			WorkspaceID: workspaceID, EnvironmentID: environmentID,
 			SystemRead: systemRead, OrganizationIds: readable.Organizations,
 			WorkspaceIds: readable.Workspaces, ResourceIds: readable.Resources,
@@ -676,6 +677,18 @@ func (s *BuildServer) listEnvironmentBuilds(
 	}
 
 	return s.buildPage(ctx, rows, pageSize, total)
+}
+
+// plannedPerCall runs queries as unnamed statements, which PostgreSQL plans for their arguments. The
+// generic plan of an environment's builds reads all of them for a caller who can read one resource.
+type plannedPerCall struct{ *pgxpool.Pool }
+
+func (p plannedPerCall) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	return p.Pool.Query(ctx, sql, append([]any{pgx.QueryExecModeCacheDescribe}, args...)...)
+}
+
+func (p plannedPerCall) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	return p.Pool.QueryRow(ctx, sql, append([]any{pgx.QueryExecModeCacheDescribe}, args...)...)
 }
 
 // buildPage answers with the first pageSize of rows, which hold one more row when a page follows.
