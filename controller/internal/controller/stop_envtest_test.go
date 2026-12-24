@@ -137,7 +137,7 @@ var _ = Describe("Placement whose replica used up its restart budget", func() {
 		}
 	})
 
-	It("reports the next revision without the stop while its secrets are missing", func() {
+	It("reports the next revision once its secrets arrive, without the stop", func() {
 		app := isolationTestPlacement(stopWorkspace, "stop-next-revision")
 		app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "2"}
 		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
@@ -146,18 +146,29 @@ var _ = Describe("Placement whose replica used up its restart budget", func() {
 		pod := createReplica(app, "next-revision-replica")
 		restartTo(r, app, pod, testRestartPolicy.MaxRestarts+1)
 		Expect(app.Status.Rollout.Stopped).NotTo(BeNil())
+		stopped := app.Status.DeepCopy()
 
 		app.Annotations[locov1alpha1.KeyPlacementRevision] = "3"
+		app.Spec.DeploymentID = "019a6f3e-8c2b-7d41-9e5f-0000000000aa"
 		app.Spec.ServiceSpec.Deployment.EnvSecretRef = &locov1alpha1.EnvSecretRef{
 			Name: "env-next-revision", Revision: 3,
 		}
 		Expect(k8sClient.Update(ctx, app)).To(Succeed())
 		reconcileStuckApp(r, app)
+		Expect(app.Status).To(Equal(*stopped))
 
+		Expect(k8sClient.Create(ctx, &corev1.Secret{
+			Name: "env-next-revision", Namespace: testNamespace,
+			Labels: map[string]string{
+				locov1alpha1.KeyPlacementID: app.Spec.PlacementID, locov1alpha1.KeyPlacementRevision: "3",
+			},
+			Data: map[string][]byte{"VALUE": []byte("x")},
+		})).To(Succeed())
+		reconcileStuckApp(r, app)
 		Expect(app.Status.ObservedPlacementRevision).To(Equal(int64(3)))
+		Expect(app.Status.ObservedDeploymentID).To(Equal(app.Spec.DeploymentID))
 		Expect(app.Status.Rollout.Stopped).To(BeNil())
 		Expect(app.Status.Rollout.Problem).To(BeNil())
-		Expect(app.Status.Rollout.Replicas).To(HaveLen(1))
 	})
 
 	It("empties the new revision and keeps the previous one serving during a rollout", func() {
