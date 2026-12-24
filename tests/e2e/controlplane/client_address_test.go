@@ -1,14 +1,13 @@
 package controlplane
 
 import (
-	"bufio"
+	"context"
 	"encoding/json"
 	"io"
 	"net"
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/team-loco/loco/internal/rpc"
 	"github.com/team-loco/loco/tests/e2e/platform"
@@ -31,48 +30,42 @@ func (cp *controlPlane) checkClientAddress(t *testing.T) {
 			t.Fatal(err)
 		}
 		request, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
-			"http://"+cp.values.ControlPlaneHostname+"/loco.secret.v1.SecretService/SetSecrets",
+			cp.gateway+"/loco.secret.v1.SecretService/SetSecrets",
 			strings.NewReader(string(body)))
 		if err != nil {
 			t.Fatal(err)
 		}
 		requestID := platform.RandomHex(16)
+		request.Host = cp.values.ControlPlaneHostname
 		request.Header = bearer(cp.secrets.token)
 		request.Header.Set(contentTypeHeader, jsonContent)
 		request.Header.Set(rpc.RequestIDHeader, requestID)
 		request.Header.Set("X-Forwarded-For", "198.51.100.66")
-		cp.sendOnNewConnection(t, tc.proxyHeader, request)
+		client := http.Client{Timeout: requestTimeout, Transport: &http.Transport{
+			DisableKeepAlives: true,
+			DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+				conn, dialErr := (&net.Dialer{}).DialContext(ctx, network, address)
+				if dialErr != nil {
+					return nil, dialErr
+				}
+				_, dialErr = io.WriteString(conn, tc.proxyHeader)
+				return conn, dialErr
+			},
+		}}
+		response, err := client.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = response.Body.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("%s: SetSecrets answered %d", tc.secret, response.StatusCode)
+		}
 
 		got := cp.psql(t, "SELECT DISTINCT host(client_ip) FROM audit_log WHERE request_id = '"+requestID+"'")
 		if got != tc.want {
 			t.Errorf("%s: the audit log names the client %q, want %s", tc.secret, got, tc.want)
 		}
-	}
-}
-
-// sendOnNewConnection opens a connection to the Gateway, writes preamble and then the request.
-func (cp *controlPlane) sendOnNewConnection(t *testing.T, preamble string, request *http.Request) {
-	t.Helper()
-	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", strings.TrimPrefix(cp.gateway, "http://"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	if err = conn.SetDeadline(time.Now().Add(requestTimeout)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = io.WriteString(conn, preamble); err != nil {
-		t.Fatal(err)
-	}
-	if err = request.Write(conn); err != nil {
-		t.Fatal(err)
-	}
-	response, err := http.ReadResponse(bufio.NewReader(conn), request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		t.Fatalf("%s: status %d", request.URL.Path, response.StatusCode)
 	}
 }
