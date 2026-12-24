@@ -318,8 +318,7 @@ spec:
         {{- end }}
     {{- end }}
 ---
-# The S3 address s3.<region>.<apps domain> and every bucket's own <bucket>.s3.<region>.<apps domain> reach the
-# pool over HTTPS only. The route takes its hostnames from its listeners: a route lists at most 16.
+# The route takes its hostnames from its HTTPS listeners; an HTTPRoute lists at most 16.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:

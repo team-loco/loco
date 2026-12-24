@@ -144,7 +144,7 @@ The observability proxy also exposes `GET https://<obsProxy.ingest.hostname>/rea
 
 ## Releases and operations
 
-[Upgrade](../reference/installation.md#upgrade) the control plane first, staging workers second and production workers last. With [DNS records](../reference/installation.md#dns-records) on, the control plane points the application wildcard, the S3 address and the bucket wildcard at each worker's gateway. Otherwise read the gateway’s load balancer address with `kubectl get gateway -n loco-system` on the worker or through its provider, and point the application wildcard at it yourself.
+[Upgrade](../reference/installation.md#upgrade) the control plane first, staging workers second and production workers last. With [DNS records](../reference/installation.md#dns-records) on, the control plane points the application wildcard, the S3 address and the bucket wildcard at each worker's gateway. Otherwise read the gateway’s load balancer address with `kubectl get gateway -n loco-system` on the worker or through its provider, and point the application wildcard, the S3 address and the bucket wildcard at it yourself.
 
 CRDs are applied before the charts that need them and never removed. Database migrations retain compatibility through a rollout. A failed chart upgrade is rolled back; databases retain their applied migrations.
 

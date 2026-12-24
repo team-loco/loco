@@ -48,8 +48,7 @@ spec:
         - {{ $wildcard | quote }}
 {{- $endpoint := include "loco-worker.objectStoreDomain" (list $ $domain) }}
 ---
-# Envoy Gateway serves listeners whose certificates share a name over HTTP/1.1 only, so the bare S3
-# address has a certificate of its own.
+# Two listeners whose certificates share a name lose HTTP/2 in Envoy Gateway.
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
