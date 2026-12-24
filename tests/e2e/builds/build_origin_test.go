@@ -64,7 +64,8 @@ func TestBuildOriginDoesNotBindItsImageToAnEnvironment(t *testing.T) {
 		t.Fatalf("production build history = %v, error %v; staging origin must stay distinct", production, err)
 	}
 	staged, err := p.User.Build.ListBuilds(t.Context(), &buildv1.ListBuildsRequest{
-		WorkspaceId: w.ID, OriginEnvironmentId: &originID,
+		WorkspaceId: w.ID, OriginEnvironmentId: &originID, ResourceIds: []string{resourceID},
+		Statuses: []buildv1.BuildStatus{buildv1.BuildStatus_BUILD_STATUS_SUCCEEDED},
 	})
 	if err != nil || len(staged.GetBuilds()) != 1 || staged.GetBuilds()[0].GetId() != build.GetId() ||
 		staged.GetBuilds()[0].GetResourceName() != app {
