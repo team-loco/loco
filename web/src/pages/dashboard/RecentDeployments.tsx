@@ -13,15 +13,23 @@ import { DeploymentListView, DeploymentStatus } from "@gen/loco/deployment/v1/de
 
 import { Button } from "@/components/design/Button";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
-import { DEPLOYMENT_TIME_CELL } from "@/components/design/DeploymentOrigin";
+import { DeploymentMessageCell, DeploymentWhen } from "@/components/design/DeploymentOrigin";
+import { RegionChip } from "@/components/design/PlacementChips";
 import { EmptyState } from "@/components/design/EmptyState";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { DeploymentStatusBadge } from "@/components/design/StatusBadge";
-import { deploymentHeadline, deploymentRef, deploymentRegions, isInFlight } from "@/lib/deployment-utils";
+import { deploymentMessage } from "@/hooks/deployment-watch";
+import {
+	deploymentHeadline,
+	deploymentRef,
+	deploymentRegions,
+	deploymentTrigger,
+	isInFlight,
+} from "@/lib/deployment-utils";
 import { resourcePath, withEnv, workspacePath } from "@/lib/routes";
-import { formatRelative, msToTimestamp, tsMs } from "@/lib/time";
+import { msToTimestamp } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 import {
@@ -36,7 +44,7 @@ import {
 import { InlineCode } from "@/components/design/InlineCode";
 import { deploymentColumns, type DeploymentRow } from "@/pages/deployments/columns";
 
-import { failuresFirst, groupRollouts, rolloutProgress, rolloutStatus, type Rollout } from "./rollouts";
+import { failuresFirst, groupRollouts, rolloutProgress, rolloutReady, rolloutStatus, type Rollout } from "./rollouts";
 import type { DashboardScope } from "./widgets";
 
 // Each poll reads DEPLOYMENT_LOAD deployments, and deploy events refetch the list as they happen.
@@ -54,18 +62,33 @@ interface Row extends DeploymentRow {
 	member?: boolean;
 }
 
+/** Whether the opened row's deployment is one of this rollout's. */
+function isOpen(rollout: Rollout, openId: string | null): boolean {
+	return rollout.deployments.some((d) => d.id === openId);
+}
+
 function rolloutRows(rollout: Rollout, openId: string | null): Row[] {
 	const lead = rollout.deployments[0]!;
 	if (rollout.deployments.length === 1 && !rollout.cut) return [{ deployment: lead }];
 	const summary = { deployment: lead, rollout };
-	if (rollout.id !== openId) return [summary];
+	if (!isOpen(rollout, openId)) return [summary];
 	return [summary, ...failuresFirst(rollout.deployments).map((deployment) => ({ deployment, member: true }))];
 }
 
+/** The commit message of a deploy or push; what any other action did. */
 function rolloutTitle(rollout: Rollout): string {
 	const lead = rollout.deployments[0]!;
 	const message = lead.commit?.message ?? "";
-	return message === "" ? deploymentHeadline(lead) : message;
+	const ships = deploymentTrigger(lead) === "Deploy" || deploymentTrigger(lead) === "Push";
+	return ships && message !== "" ? message : deploymentHeadline(lead);
+}
+
+/** The first problem among the resources, failed ones first; the title when there is none. */
+function rolloutMessage(rollout: Rollout): string {
+	const problem = failuresFirst(rollout.deployments)
+		.map(deploymentMessage)
+		.find((message) => message !== "");
+	return problem ?? rolloutTitle(rollout);
 }
 
 /** The resources of a rollout: how many are done, or under a status filter how many are listed. */
@@ -117,7 +140,7 @@ function rolloutColumns({
 	nowMs: number;
 	filtered: string | undefined;
 	openId: string | null;
-	onToggle: (id: string) => void;
+	onToggle: (rollout: Rollout) => void;
 }): DataColumn<Row>[] {
 	const cells: Partial<Record<string, (rollout: Rollout) => ReactNode>> = {
 		status: (rollout) => {
@@ -128,27 +151,24 @@ function rolloutColumns({
 			<RolloutResources
 				rollout={rollout}
 				filtered={filtered}
-				open={rollout.id === openId}
+				open={isOpen(rollout, openId)}
 				onToggle={() => {
-					onToggle(rollout.id);
+					onToggle(rollout);
 				}}
 			/>
 		),
 		region: (rollout) => (
-			<CellText
-				text={[...new Set(rollout.deployments.flatMap(deploymentRegions))].toSorted().join(", ")}
-				className="font-mono text-[12px] text-fg2"
-			/>
+			<span className="flex flex-wrap gap-1">
+				{[...new Set(rollout.deployments.flatMap(deploymentRegions))].toSorted().map((region) => (
+					<RegionChip key={region}>{region}</RegionChip>
+				))}
+			</span>
 		),
 		deployment: (rollout) => (
 			<CellText text={deploymentRef(rollout.deployments[0]!)} className="font-mono text-[12.5px]" />
 		),
-		message: (rollout) => <CellText text={rolloutTitle(rollout)} className="text-fg2" />,
-		when: (rollout) => (
-			<span className={DEPLOYMENT_TIME_CELL}>
-				{formatRelative(tsMs(rollout.deployments.at(-1)!.createdAt), nowMs, { past: true })}
-			</span>
-		),
+		message: (rollout) => <DeploymentMessageCell message={rolloutMessage(rollout)} />,
+		when: (rollout) => <DeploymentWhen deployment={rolloutReady(rollout)} nowMs={nowMs} />,
 	};
 	return deploymentColumns<Row>(hrefOf, nowMs).map((column) => {
 		const summary = cells[column.id];
@@ -169,8 +189,8 @@ export function RecentDeployments({ scope }: { scope: DashboardScope }) {
 	const navigate = useNavigate();
 	const [filter, setFilter] = useQueryState("deploys", deploysParser.withOptions({ history: "replace" }));
 	const [openId, setOpenId] = useState<string | null>(null);
-	const toggle = (id: string) => {
-		setOpenId((open) => (open === id ? null : id));
+	const toggle = (rollout: Rollout) => {
+		setOpenId((open) => (isOpen(rollout, open) ? null : rollout.deployments[0]!.id));
 	};
 	const startTime = msToTimestamp(nowMs - DEPLOYMENT_WINDOW_MS);
 	const listed = useQuery(
@@ -280,7 +300,7 @@ export function RecentDeployments({ scope }: { scope: DashboardScope }) {
 					onRowClick={(row) => {
 						const { rollout } = row.original;
 						if (rollout === undefined) void navigate(hrefOf(row.original));
-						else toggle(rollout.id);
+						else toggle(rollout);
 					}}
 					rowAction="navigate"
 					rowClassName={(row) =>

@@ -138,6 +138,7 @@ export function Dashboard() {
 						}
 					/>
 					<WidgetGrid
+						key={active.id}
 						widgets={DEFAULT_WIDGETS}
 						scope={{
 							orgId,

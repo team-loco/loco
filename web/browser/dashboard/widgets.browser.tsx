@@ -1,6 +1,13 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { DeploymentSchema, DeploymentService, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
+import {
+	DeploymentPlacementSchema,
+	DeploymentSchema,
+	DeploymentService,
+	DeploymentStatus,
+	DeploymentTrigger,
+} from "@gen/loco/deployment/v1/deployment_pb";
+import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { JobRunOutcome } from "@gen/loco/deployment/v1/job_pb";
 import { EventService } from "@gen/loco/event/v1/event_pb";
 import { ResourceSchema, ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
@@ -82,6 +89,83 @@ test("under a status filter the server lists the deployments and the rollout cou
 	expect(listed.at(-1)!.statuses).toEqual([DeploymentStatus.FAILED, DeploymentStatus.DEGRADED]);
 });
 
+test("a rollout shows and is ordered by when it became ready", async () => {
+	const ready = (d: ReturnType<typeof deployment>, minutesAgo: number) => ({
+		...d,
+		startedAt: timestampFromMs(Date.now() - minutesAgo * 60_000),
+	});
+	const slow = [deployment("api", 50, DeploymentStatus.RUNNING), deployment("web", 51, DeploymentStatus.RUNNING)];
+	const quick = deployment("cron", 30, DeploymentStatus.RUNNING);
+	quick.commit!.sha = "c".repeat(40);
+	const api = dashboardApi().on(DeploymentService, {
+		listDeployments: () => ({ deployments: [ready(quick, 20), ready(slow[0]!, 3), ready(slow[1]!, 40)] }),
+	});
+	await setup("dashboard", desktop, api);
+	await expect.element(table().getByRole("row").nth(1)).toMatchTextContent("Cache session lookups");
+	await expect.element(table().getByRole("row").nth(1)).toMatchTextContent(/[23]m ago/);
+	await expect.element(table().getByRole("row").nth(2)).toMatchTextContent("cron");
+});
+
+test("a rollback of several resources says so", async () => {
+	const rollback = rollout.map((d) => ({ ...d, trigger: DeploymentTrigger.ROLLBACK }));
+	const api = dashboardApi().on(DeploymentService, { listDeployments: () => ({ deployments: rollback }) });
+	await setup("dashboard", desktop, api);
+	await expect.element(table()).toMatchTextContent("Rollback to bbbbbbb");
+});
+
+test("a failed rollout shows the first resource's problem", async () => {
+	const broken = (name: string, message: string) => ({
+		...deployment(name, 1, DeploymentStatus.FAILED),
+		placements: [create(DeploymentPlacementSchema, { region: "us-ca-1", problem: { message } })],
+	});
+	const api = dashboardApi().on(DeploymentService, {
+		listDeployments: () => ({
+			deployments: [broken("web", "Image not found"), broken("api", "Out of memory")],
+		}),
+	});
+	await setup("dashboard", desktop, api);
+	await expect.element(table()).toMatchTextContent("Out of memory");
+	await expect.element(table()).not.toHaveTextContent("Image not found");
+});
+
+test("an opened rollout stays open when its oldest deployment is no longer loaded", async () => {
+	let listed = rollout;
+	const api = dashboardApi().on(DeploymentService, { listDeployments: () => ({ deployments: listed }) });
+	const { queryClient } = await setup("dashboard", desktop, api);
+	await table().getByText("Cache session lookups").click();
+	await expect.element(table().getByRole("link", { name: "search", exact: true })).toBeVisible();
+	listed = rollout.slice(0, 2);
+	await queryClient.invalidateQueries();
+	await expect.element(table().getByRole("link", { name: "search", exact: true })).not.toBeInTheDocument();
+	await expect.element(table().getByRole("link", { name: "api", exact: true })).toBeVisible();
+});
+
+test("switching environment never shows the previous environment's rows or an empty state", async () => {
+	const held = new Promise<never>(() => {});
+	const api = dashboardApi()
+		.on(EnvironmentService, {
+			listEnvironments: () => ({
+				environments: [
+					{ id: "env-1", workspaceId: "wks-1", slug: "production", name: "production" },
+					{ id: "env-2", workspaceId: "wks-1", slug: "staging", name: "staging" },
+				],
+			}),
+		})
+		.on(DeploymentService, {
+			listDeployments: async (request) => (request.environmentId === "env-1" ? { deployments: rollout } : await held),
+		})
+		.on(ResourceService, {
+			listWorkspaceResources: async (request) => (request.environmentId === "env-2" ? await held : { resources: [] }),
+		});
+	const { router } = await setup("dashboard", desktop, api);
+	await expect.element(table()).toMatchTextContent("Cache session lookups");
+	const jobs = page.getByRole("region", { name: "Jobs", exact: true });
+	await expect.element(jobs).toMatchTextContent("No scheduled jobs in");
+	await router.navigate("/org/org-1/wks/wks-1?env=staging");
+	await expect.element(jobs).not.toHaveTextContent("No scheduled jobs in");
+	await expect.element(page.getByText("Cache session lookups")).not.toBeInTheDocument();
+});
+
 test("error events show the environment's last day and open in Events", async () => {
 	const api = dashboardApi().on(EventService, {
 		listEvents: (request) =>
@@ -116,17 +200,38 @@ test("error events show the environment's last day and open in Events", async ()
 	expect([params.get("view"), params.get("q"), params.get("event")]).toEqual(["events", "severity:error", "evt-1"]);
 });
 
-test("jobs lists scheduled jobs with their last and next run", async () => {
-	const job = (name: string, schedule: string) =>
-		create(ResourceSchema, {
-			id: `job-${name}`,
-			name,
-			type: ResourceType.JOB,
-			environments: [{ environmentId: "env-1", spec: { spec: { case: "job", value: { schedule } } } }],
-		});
+const scheduledJob = (name: string, schedule: string) =>
+	create(ResourceSchema, {
+		id: `job-${name}`,
+		name,
+		type: ResourceType.JOB,
+		environments: [{ environmentId: "env-1", spec: { spec: { case: "job", value: { schedule } } } }],
+	});
+
+test("a job's runs are loading until the activity answers", async () => {
 	const api = dashboardApi().on(ResourceService, {
 		listWorkspaceResources: (request) => ({
-			resources: request.type === ResourceType.JOB ? [job("nightly-etl", "0 3 * * *"), job("by-hand", "")] : [],
+			resources: request.type === ResourceType.JOB ? [scheduledJob("nightly-etl", "0 3 * * *")] : [],
+		}),
+		queryJobActivity: async () => await new Promise<never>(() => {}),
+	});
+	await setup("dashboard", desktop, api);
+	const row = page
+		.getByRole("region", { name: "Jobs", exact: true })
+		.getByRole("row")
+		.filter({ hasText: "nightly-etl" });
+	await expect.element(row).toBeVisible();
+	await expect.element(row).not.toHaveTextContent("No runs yet");
+	expect(row.element().querySelectorAll('[data-slot="skeleton"]')).toHaveLength(2);
+});
+
+test("jobs lists scheduled jobs with their last and next run", async () => {
+	const api = dashboardApi().on(ResourceService, {
+		listWorkspaceResources: (request) => ({
+			resources:
+				request.type === ResourceType.JOB
+					? [scheduledJob("nightly-etl", "0 3 * * *"), scheduledJob("by-hand", "")]
+					: [],
 		}),
 		queryJobActivity: () => ({
 			jobs: [

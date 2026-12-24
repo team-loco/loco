@@ -32,8 +32,8 @@ function sharedBy(d: Deployment): { key: string; gapMs: number } | undefined {
 }
 
 /**
- * Groups deployments, newest first, into rollouts in the order of their newest deployment. `more` says
- * that older deployments exist than the ones given.
+ * Groups deployments, newest first, into rollouts ordered by the time each shows, latest first. `more`
+ * says that older deployments exist than the ones given.
  */
 export function groupRollouts(newestFirst: readonly Deployment[], more: boolean): Rollout[] {
 	const oldest = newestFirst.at(-1);
@@ -44,21 +44,34 @@ export function groupRollouts(newestFirst: readonly Deployment[], more: boolean)
 		const shared = sharedBy(d);
 		const createdMs = tsMs(d.createdAt);
 		const group = shared === undefined ? undefined : open.get(shared.key);
-		const joins =
-			group !== undefined &&
-			!group.resources.has(d.resourceId) &&
-			tsMs(group.rollout.deployments.at(-1)?.createdAt) - createdMs <= shared!.gapMs;
+		const newResource = group !== undefined && !group.resources.has(d.resourceId);
+		const withinGap = tsMs(group?.rollout.deployments.at(-1)?.createdAt) - createdMs <= (shared?.gapMs ?? 0);
+		const joins = newResource && withinGap;
 		const rollout = joins ? group.rollout : { id: d.id, deployments: [], cut: false };
 		rollout.id = d.id;
 		rollout.deployments.push(d);
-		rollout.cut = more && shared !== undefined && createdMs - boundaryMs <= shared.gapMs;
+		const nearBoundary = shared !== undefined && createdMs - boundaryMs <= shared.gapMs;
+		rollout.cut = more && nearBoundary;
 		if (joins) group.resources.add(d.resourceId);
 		else {
 			rollouts.push(rollout);
 			if (shared !== undefined) open.set(shared.key, { rollout, resources: new Set([d.resourceId]) });
 		}
 	}
-	return rollouts;
+	return rollouts.toSorted((a, b) => shownMs(b) - shownMs(a));
+}
+
+/**
+ * The deployment whose ready time is the rollout's: one still in flight, else the last to become ready.
+ */
+export function rolloutReady(rollout: Rollout): Deployment {
+	const inFlight = rollout.deployments.find((d) => isInFlight(d.status));
+	return inFlight ?? rollout.deployments.toSorted((a, b) => (readyMs(b) ?? 0) - (readyMs(a) ?? 0))[0]!;
+}
+
+/** The time a rollout is ordered by: its ready time, else when its newest deployment was created. */
+function shownMs(rollout: Rollout): number {
+	return readyMs(rolloutReady(rollout)) ?? tsMs(rollout.deployments[0]!.createdAt);
 }
 
 function failed(d: Deployment): boolean {

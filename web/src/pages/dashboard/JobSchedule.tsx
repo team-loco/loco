@@ -12,12 +12,11 @@ import { EmptyState } from "@/components/design/EmptyState";
 import { ErrorState } from "@/components/design/ErrorState";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Section } from "@/components/design/Page";
-import { StatusBadge } from "@/components/design/StatusBadge";
-import type { StatusStyle } from "@/components/design/StatusBadge";
+import { Skeleton } from "@/components/design/Skeleton";
 import { configuredJob, isManualJob } from "@/lib/job";
 import { resourcePath, resourcesPath } from "@/lib/routes";
 import { formatRelative, maybeTsMs } from "@/lib/time";
-import { MARK_LABEL, runKind, type MarkKind } from "@/pages/job/chart";
+import { OutcomeBadge } from "@/pages/job/OutcomeBadge";
 import { useJobActivity } from "@/pages/job/useJobActivity";
 
 import type { DashboardScope } from "./widgets";
@@ -28,21 +27,14 @@ const JOBS_LOAD = 100;
 const POLL_MS = 30_000;
 const DAY_MS = 86_400_000;
 
-const RUN_GLYPH: Record<MarkKind, StatusStyle["glyph"]> = {
-	ok: "ok",
-	retry: "warn",
-	fail: "err",
-	missed: "warn",
-	stopped: "off",
-	active: "spin",
-};
+const PENDING = <Skeleton className="h-3 w-16" />;
 
 function LastRun({ run, href }: { run: JobRun | undefined; href: string }) {
 	if (run === undefined) return <span className="text-fg3">No runs yet</span>;
-	const kind = runKind(run);
 	return (
-		<Link to={`${href}&run=${run.id}`} aria-label={`Open the last run: ${MARK_LABEL[kind]}`}>
-			<StatusBadge label={MARK_LABEL[kind]} glyph={RUN_GLYPH[kind]} />
+		<Link to={`${href}&run=${run.id}`}>
+			<span className="sr-only">Open the last run: </span>
+			<OutcomeBadge outcome={run.outcome} attempts={run.attemptCount} />
 		</Link>
 	);
 }
@@ -55,7 +47,7 @@ function nextText(resource: Resource, environmentId: string, activity: JobActivi
 
 function columns(
 	environmentId: string,
-	activities: ReadonlyMap<string, JobActivity>,
+	activities: ReadonlyMap<string, JobActivity> | undefined,
 	hrefOf: (resource: Resource) => string,
 	nowMs: number,
 ): DataColumn<Resource>[] {
@@ -76,9 +68,12 @@ function columns(
 			size: 150,
 			minSize: 100,
 			meta: { grow: true },
-			cell: ({ row: { original: job } }) => (
-				<LastRun run={activities.get(job.id)?.lastFinishedRun} href={hrefOf(job)} />
-			),
+			cell: ({ row: { original: job } }) =>
+				activities === undefined ? (
+					PENDING
+				) : (
+					<LastRun run={activities.get(job.id)?.lastFinishedRun} href={hrefOf(job)} />
+				),
 		},
 		{
 			id: "next",
@@ -86,11 +81,14 @@ function columns(
 			size: 110,
 			minSize: 80,
 			meta: { align: "end" },
-			cell: ({ row: { original: job } }) => (
-				<span className="font-mono text-[12px] whitespace-nowrap text-fg3">
-					{nextText(job, environmentId, activities.get(job.id), nowMs)}
-				</span>
-			),
+			cell: ({ row: { original: job } }) =>
+				activities === undefined ? (
+					PENDING
+				) : (
+					<span className="font-mono text-[12px] whitespace-nowrap text-fg3">
+						{nextText(job, environmentId, activities.get(job.id), nowMs)}
+					</span>
+				),
 		},
 	];
 }
@@ -124,7 +122,8 @@ export function JobSchedule({ scope }: { scope: DashboardScope }) {
 		bucketCount: 1,
 		nowMs,
 	});
-	const activities = new Map((activity.data?.jobs ?? []).map((job) => [job.resourceId, job]));
+	const activities =
+		activity.data === undefined ? undefined : new Map(activity.data.jobs.map((job) => [job.resourceId, job]));
 	const hrefOf = (job: Resource) => resourcePath(orgId, workspaceId, job.id, { env: envSlug });
 	const table = useDataTable("dashboard-job-schedule", {
 		columns: columns(environmentId, activities, hrefOf, nowMs),

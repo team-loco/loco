@@ -11,7 +11,7 @@ import {
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { describe, expect, test } from "bun:test";
 
-import { failuresFirst, groupRollouts, rolloutProgress, rolloutStatus } from "./rollouts";
+import { failuresFirst, groupRollouts, rolloutProgress, rolloutReady, rolloutStatus } from "./rollouts";
 
 const NOW = Date.UTC(2026, 0, 2, 12);
 const SHA = "a".repeat(40);
@@ -40,6 +40,22 @@ const image = (tag: string) => ({
 });
 
 describe("groupRollouts", () => {
+	test("rollouts are ordered by when they became ready", () => {
+		const ready = (minutesAgo: number) => ({ startedAt: timestampFromMs(NOW - minutesAgo * 60_000) });
+		const slow = dep("api", 300, ready(1));
+		const quick = dep("web", 100, ready(90));
+		expect(sizes([quick, slow])).toEqual([["api"], ["web"]]);
+	});
+
+	test("a rollout is ready when its last resource is, and not while one is in flight", () => {
+		const ready = (minutesAgo: number) => ({ startedAt: timestampFromMs(NOW - minutesAgo * 60_000) });
+		const [done] = groupRollouts([dep("api", 1, ready(1)), dep("web", 2, ready(2))], false);
+		expect(rolloutReady(done!).resourceId).toBe("api");
+		const deploying = dep("web", 2, { status: DeploymentStatus.DEPLOYING });
+		const [going] = groupRollouts([dep("api", 1, ready(1)), deploying], false);
+		expect(rolloutReady(going!).resourceId).toBe("web");
+	});
+
 	test("deployments of one commit are one rollout", () => {
 		expect(sizes([dep("api", 1), dep("web", 30), dep("worker", 70)])).toEqual([["api", "web", "worker"]]);
 	});
