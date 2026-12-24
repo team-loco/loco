@@ -169,6 +169,19 @@ LEFT JOIN buckets b
     ON b.resource_id = r.id AND b.environment_id = sqlc.arg(environment_id)
 WHERE r.id = sqlc.arg(resource_id) AND r.workspace_id = sqlc.arg(workspace_id);
 
+-- name: ListReferenceCandidates :many
+-- The resources of the workspace, itself included, whose stored variables hold "<slug>." of the
+-- resource in an environment that is not a preview, with their run settings. Every reference to the
+-- resource holds that text; so can a value that is no reference.
+SELECT target.slug AS target_slug, r.id, r.slug, e.id AS environment_id, e.slug AS environment_slug, re.run
+FROM resources target
+JOIN resources r ON r.workspace_id = target.workspace_id
+JOIN resource_environments re ON re.resource_id = r.id
+JOIN environments e ON e.id = re.environment_id AND e.kind = 'standard'
+WHERE target.id = sqlc.arg(resource_id)
+  AND strpos((re.run -> 'env')::text, target.slug || '.') > 0
+ORDER BY r.slug, e.slug;
+
 -- name: ListSecretReaders :many
 -- The resources of the workspace whose latest deployment in the environment that was not canceled
 -- reads a secret, with the variables that read one.

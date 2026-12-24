@@ -441,6 +441,56 @@ func (q *Queries) ListPlacementSecretEnvs(ctx context.Context, environmentID uui
 	return items, nil
 }
 
+const listReferenceCandidates = `-- name: ListReferenceCandidates :many
+SELECT target.slug AS target_slug, r.id, r.slug, e.id AS environment_id, e.slug AS environment_slug, re.run
+FROM resources target
+JOIN resources r ON r.workspace_id = target.workspace_id
+JOIN resource_environments re ON re.resource_id = r.id
+JOIN environments e ON e.id = re.environment_id AND e.kind = 'standard'
+WHERE target.id = $1
+  AND strpos((re.run -> 'env')::text, target.slug || '.') > 0
+ORDER BY r.slug, e.slug
+`
+
+type ListReferenceCandidatesRow struct {
+	TargetSlug      string    `json:"targetSlug"`
+	ID              uuid.UUID `json:"id"`
+	Slug            string    `json:"slug"`
+	EnvironmentID   uuid.UUID `json:"environmentId"`
+	EnvironmentSlug string    `json:"environmentSlug"`
+	Run             []byte    `json:"run"`
+}
+
+// The resources of the workspace, itself included, whose stored variables hold "<slug>." of the
+// resource in an environment that is not a preview, with their run settings. Every reference to the
+// resource holds that text; so can a value that is no reference.
+func (q *Queries) ListReferenceCandidates(ctx context.Context, resourceID uuid.UUID) ([]ListReferenceCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, listReferenceCandidates, resourceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReferenceCandidatesRow
+	for rows.Next() {
+		var i ListReferenceCandidatesRow
+		if err := rows.Scan(
+			&i.TargetSlug,
+			&i.ID,
+			&i.Slug,
+			&i.EnvironmentID,
+			&i.EnvironmentSlug,
+			&i.Run,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSecretCiphertexts = `-- name: ListSecretCiphertexts :many
 SELECT name, version, nonce, ciphertext, format_version, resource_id
 FROM secrets

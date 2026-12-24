@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	chClient "github.com/team-loco/loco/internal/clickhouse"
@@ -56,6 +57,10 @@ var (
 	errInvalidResourceName = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
 		"resource name must be 1 to 63 characters and not blank",
+	)
+	ErrResourceInUse = rpcerr.NewCoded(
+		connect.CodeFailedPrecondition,
+		"variables refer to this resource; remove the references first",
 	)
 	errInvalidResourceSlug = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
@@ -703,6 +708,13 @@ func updateResourceMetadata(
 	if reslug && resource.Partial != nil {
 		return errManagedResourceSlug.Detail("partial %s", *resource.Partial)
 	}
+	if reslug {
+		// Its own references name the old slug too.
+		none := func(genDb.ListReferenceCandidatesRow) bool { return false }
+		if err := checkUnreferenced(ctx, qtx, resource.ID, none); err != nil {
+			return err
+		}
+	}
 	_, err := qtx.UpdateResource(ctx, params)
 	if keyErr := resourceKeyConflict(err, derefString(params.Name), derefString(params.Slug)); keyErr != nil {
 		return keyErr
@@ -768,6 +780,10 @@ func (s *ResourceServer) DeleteResource(
 		}
 		if lockErr := lockResource(ctx, qtx, resourceID); lockErr != nil {
 			return lockErr
+		}
+		own := func(row genDb.ListReferenceCandidatesRow) bool { return row.ID == resourceID }
+		if useErr := checkUnreferenced(ctx, qtx, resourceID, own); useErr != nil {
+			return useErr
 		}
 		if removeErr := removeResourcePlacements(ctx, qtx, res.ID); removeErr != nil {
 			return removeErr
@@ -1397,6 +1413,50 @@ func resourceUsers(targets []environmentTarget) map[string][]string {
 		}
 	}
 	return users
+}
+
+// maxNamedUsers is how many resources ErrResourceInUse names.
+const maxNamedUsers = 10
+
+// checkUnreferenced refuses to take the slug of a resource away while stored variables refer to it,
+// other than those ignore reports. The caller holds the locks of the workspace's environments,
+// which every write of variables takes.
+func checkUnreferenced(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	resourceID uuid.UUID,
+	ignore func(genDb.ListReferenceCandidatesRow) bool,
+) error {
+	rows, err := qtx.ListReferenceCandidates(ctx, resourceID)
+	if err != nil {
+		return fmt.Errorf("list references to the resource: %w", err)
+	}
+	var users []string
+	for _, row := range rows {
+		if ignore(row) {
+			continue
+		}
+		run, runErr := decodeRun(row.Run)
+		if runErr != nil {
+			return fmt.Errorf("%s: %w", row.Slug, runErr)
+		}
+		if slices.Contains(varref.ReferencedResources(run.GetEnv()), row.TargetSlug) {
+			users = append(users, row.Slug+" in "+row.EnvironmentSlug)
+		}
+	}
+	return resourceInUse(users)
+}
+
+// resourceInUse is the error for a resource that users refer to, nil for none.
+func resourceInUse(users []string) error {
+	if len(users) == 0 {
+		return nil
+	}
+	named := strings.Join(users[:min(len(users), maxNamedUsers)], ", ")
+	if more := len(users) - maxNamedUsers; more > 0 {
+		return ErrResourceInUse.Detail("%s and %d more", named, more)
+	}
+	return ErrResourceInUse.Detail("%s", named)
 }
 
 // resourceTarget reads one resource of the environment's workspace as references in the

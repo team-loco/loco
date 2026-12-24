@@ -2002,7 +2002,8 @@ export type UpdateResourceRequest = Message<"loco.resource.v1.UpdateResourceRequ
 
   /**
    * A new slug: a DNS label other than localhost and resource-<UUID>, unique in the workspace.
-   * Resources that loco.yaml manages keep the slug the file names them by.
+   * Resources that loco.yaml manages keep the slug the file names them by, and so does a resource
+   * that variables refer to in an environment that is not a preview.
    *
    * @generated from field: optional string slug = 7;
    */
@@ -2106,7 +2107,8 @@ export type UpdateResourceRequestJson = {
 
   /**
    * A new slug: a DNS label other than localhost and resource-<UUID>, unique in the workspace.
-   * Resources that loco.yaml manages keep the slug the file names them by.
+   * Resources that loco.yaml manages keep the slug the file names them by, and so does a resource
+   * that variables refer to in an environment that is not a preview.
    *
    * @generated from field: optional string slug = 7;
    */
@@ -5647,7 +5649,8 @@ export const ResourceService: GenService<{
     output: typeof UpdateResourceResponseSchema;
   },
   /**
-   * DeleteResource deletes a resource.
+   * DeleteResource deletes a resource. It fails while the variables of another resource refer to it
+   * in an environment that is not a preview.
    *
    * @generated from rpc loco.resource.v1.ResourceService.DeleteResource
    */

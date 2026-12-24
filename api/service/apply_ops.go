@@ -46,6 +46,7 @@ type applier struct {
 	env              genDb.Environment
 	organizationID   uuid.UUID
 	partial          string
+	file             *locofile.File
 	live             liveEnvironment
 	desired          map[string]configplan.State
 	resolved         map[string]varref.Resolved
@@ -219,6 +220,15 @@ func (a *applier) delete(ctx context.Context, qtx *genDb.Queries, op configplan.
 		if config.EnvironmentID != a.env.ID {
 			return a.removeFromEnvironment(ctx, qtx, res)
 		}
+	}
+	// The plan refuses a delete that breaks a reference in its own environment. The file holds the
+	// variables of a service it turns off in another.
+	planned := func(row genDb.ListReferenceCandidatesRow) bool {
+		return row.EnvironmentID == a.env.ID ||
+			slices.Contains(locofile.Disabled(a.file, row.EnvironmentSlug), row.Slug)
+	}
+	if err := checkUnreferenced(ctx, qtx, res.ID, planned); err != nil {
+		return err
 	}
 	if res.Type == genDb.ResourceTypeBucket {
 		if err := purgeBuckets(ctx, a.tx, qtx, a.purges, []uuid.UUID{res.ID}); err != nil {

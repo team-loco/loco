@@ -8900,7 +8900,7 @@
           "loco.resource.v1.ResourceService"
         ],
         "summary": "DeleteResource",
-        "description": "DeleteResource deletes a resource.",
+        "description": "DeleteResource deletes a resource. It fails while the variables of another resource refer to it\n in an environment that is not a preview.",
         "operationId": "loco.resource.v1.ResourceService.DeleteResource",
         "parameters": [
           {
@@ -27117,7 +27117,7 @@
               "null"
             ],
             "title": "slug",
-            "description": "A new slug: a DNS label other than localhost and resource-\u003cUUID\u003e, unique in the workspace.\n Resources that loco.yaml manages keep the slug the file names them by."
+            "description": "A new slug: a DNS label other than localhost and resource-\u003cUUID\u003e, unique in the workspace.\n Resources that loco.yaml manages keep the slug the file names them by, and so does a resource\n that variables refer to in an environment that is not a preview."
           },
           "environmentId": {
             "type": "string",

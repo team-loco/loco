@@ -268,6 +268,7 @@ func (s *PlanServer) loadPlan(
 	}
 	plan.Errors = append(plan.Errors, domainErrs...)
 	plan.Errors = append(plan.Errors, nameErrors(plan.Operations, live.resources)...)
+	plan.Errors = append(plan.Errors, deleteErrors(plan, disabledKinds(file, key), references.targets)...)
 	if len(plan.Errors) == 0 {
 		roomErrs, roomErr := roomErrors(
 			ctx,
@@ -404,6 +405,40 @@ func nameErrors(operations []configplan.Operation, resources map[string]genDb.Re
 			errs = append(errs, configplan.Error{
 				Service: op.Service, Path: "name", Err: ErrResourceNameNotUnique.Detail("%s", op.Service),
 			})
+		}
+	}
+	return errs
+}
+
+// deleteErrors reports each service the plan deletes that the stored variables of a resource outside
+// the file refer to. The file holds the variables of a service it declares, one it turns off
+// included, and the plan resolves those of each service it turns on.
+func deleteErrors(
+	plan configplan.Plan,
+	disabled map[string]resourcev1.ResourceType,
+	targets []environmentTarget,
+) []configplan.Error {
+	planned := map[string]bool{}
+	for name := range plan.Desired {
+		planned[name] = true
+	}
+	for name := range disabled {
+		planned[name] = true
+	}
+	var deleted []string
+	for _, op := range plan.Operations {
+		if op.Kind == configplan.KindDelete {
+			planned[op.Service] = true
+			deleted = append(deleted, op.Service)
+		}
+	}
+	users := resourceUsers(slices.DeleteFunc(slices.Clone(targets), func(target environmentTarget) bool {
+		return planned[target.slug]
+	}))
+	var errs []configplan.Error
+	for _, name := range deleted {
+		if err := resourceInUse(users[name]); err != nil {
+			errs = append(errs, configplan.Error{Service: name, Err: err})
 		}
 	}
 	return errs

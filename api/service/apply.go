@@ -142,6 +142,7 @@ func (s *PlanServer) Apply(
 		}
 		a = newApplier(planned.env, organizationID, counts, s.defaults, s.silentAfter)
 		a.partial = planned.file.Partial
+		a.file = planned.file
 		a.live = planned.live
 		a.desired = plan.Desired
 		a.resolved = plan.Resolved
