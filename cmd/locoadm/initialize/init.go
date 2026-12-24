@@ -47,9 +47,7 @@ func Command() *cobra.Command {
 		&options.Homelab,
 		"homelab",
 		false,
-		"Size the installation for a small cluster: one replica of each service, "+
-			"observability within 2 CPUs and 4 GiB of requests, 7 days of metrics, "+
-			"and 7 days of every signal for the system tenant",
+		"Size the installation for a small cluster: one replica of each service and 7 days of metrics",
 	)
 	flags := []struct {
 		name  string
