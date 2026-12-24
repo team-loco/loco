@@ -59,10 +59,12 @@ func TestHomelabKeepsSevenDaysOfMetricsAndWholeNumberClickHouseSettings(t *testi
 	require.NoError(t, err)
 	objects, err := decodeObjects([]byte(manifest))
 	require.NoError(t, err)
+	installations := 0
 	for _, object := range objects {
 		if object.GetKind() != clickHouseInstallation {
 			continue
 		}
+		installations++
 		for _, key := range []string{"settings", "profiles"} {
 			settings, _, settingsErr := unstructured.NestedStringMap(object.Object, "spec", "configuration", key)
 			require.NoError(t, settingsErr)
@@ -72,6 +74,7 @@ func TestHomelabKeepsSevenDaysOfMetricsAndWholeNumberClickHouseSettings(t *testi
 			}
 		}
 	}
+	require.Equal(t, 1, installations)
 }
 
 // observability reports whether object stores or collects logs, metrics or traces.

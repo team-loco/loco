@@ -119,10 +119,11 @@ Before installing, set the [certificate solvers](#configure-certificate-solvers)
 
 - One replica of the API, dashboard, gateways, observability proxy, OpenBao, PostgreSQL, PgBouncer, controllers and metrics-server.
 - Observability requests of at most 2 CPUs and 4 GiB on two nodes: ClickHouse requests 500m and 2Gi and is limited to 2Gi, with smaller caches and two threads per query, and each collector requests 50m and 128Mi.
-- 7 days of metrics for every workspace and for the system tenant.
-- ClickHouse writes no system log tables besides `system.metric_log`, which the API reads.
+- 7 days of metrics for every workspace, and 7 days of metrics, logs and traces for the system tenant.
+- One CloudNativePG instance with `postgres.enablePDB: false`, so a node drain stops PostgreSQL instead of blocking until its pod starts again.
+- ClickHouse stops writing the system log tables `query_log`, `part_log`, `text_log`, `asynchronous_metric_log`, `error_log`, `latency_log`, `query_metric_log` and `background_schedule_pool_log`. The API reads `system.metric_log`, which stays.
 
-With `--single-cluster --postgres --registry`, the whole installation then requests about 2.2 CPUs and 5.4 GiB, against 4.6 CPUs and 10.6 GiB without `--homelab`. Each setting is an ordinary value in `loco-control-plane.yaml` or `loco-worker.yaml`; edit it there.
+With `--single-cluster --postgres --registry`, the whole installation then requests about 2.3 CPUs and 5.6 GiB, against 5.2 CPUs and 11.7 GiB without `--homelab`. Each setting is an ordinary value in `loco-control-plane.yaml` or `loco-worker.yaml`; edit it there.
 
 ### Bundled PostgreSQL
 

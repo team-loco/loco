@@ -37,6 +37,9 @@ tests:
           path: spec.instances
           value: 3
       - equal:
+          path: spec.enablePDB
+          value: true
+      - equal:
           path: spec.primaryUpdateMethod
           value: switchover
       - equal:
@@ -56,6 +59,18 @@ tests:
           pattern: ^ghcr\.io/cloudnative-pg/postgresql:[^@]+@sha256:[a-f0-9]{64}$
       - notExists:
           path: spec.managed
+
+  - it: leaves out the primary's PodDisruptionBudget when enablePDB is false
+    set:
+      postgres.enabled: true
+      postgres.instances: 1
+      postgres.enablePDB: false
+    template: templates/postgres.yaml
+    documentSelector: {path: kind, value: Cluster}
+    asserts:
+      - equal:
+          path: spec.enablePDB
+          value: false
 
   - it: reads the API's DATABASE_URL from the cluster's app Secret
     set:

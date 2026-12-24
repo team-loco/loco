@@ -11,6 +11,7 @@ metadata:
     helm.sh/resource-policy: keep
 spec:
   instances: {{ .instances }}
+  enablePDB: {{ .enablePDB }}
   imageName: {{ .image | quote }}
   primaryUpdateMethod: switchover
   # Above 0, a stopping primary refuses new connections while it waits this long for open ones to close.

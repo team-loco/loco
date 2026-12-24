@@ -405,6 +405,8 @@ postgres:
   image: ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie@sha256:ab3f69f6704b134a409636e74c0f7f6c6550826511687d9ae720ff0488612da0
   # @schema minimum: 1
   instances: 2
+  # A PodDisruptionBudget for the primary. With one instance it blocks draining that instance's node.
+  enablePDB: true
   # Namespace of the CloudNativePG operator, which the network policy admits.
   operatorNamespace: cnpg-system
   # @schema additionalProperties: false
