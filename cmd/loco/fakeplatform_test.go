@@ -59,6 +59,7 @@ const (
 	fakeClusterID       = "00000000-0000-7000-8000-0000000000c1"
 	fakeImageRepo       = "registry.loco.test/ws/app"
 	fakeImageDigest     = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+	fakeStartCommand    = "node server.js"
 	fakeDeletedDigest   = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
 	fakeDockerfile      = "Dockerfile"
 	fakeAppDomain       = "onloco.test"
@@ -699,6 +700,9 @@ func (f *fakeAPI) advance(build *buildv1.Build) {
 		digest := fakeImageDigest
 		build.ImageDigest = &digest
 		build.Status = buildv1.BuildStatus_BUILD_STATUS_SUCCEEDED
+		if build.DockerfilePath == nil {
+			build.StartCommand = new(fakeStartCommand)
+		}
 		build.FinishedAt = timestamppb.Now()
 	case outcomeFailed:
 		build.Status = buildv1.BuildStatus_BUILD_STATUS_FAILED

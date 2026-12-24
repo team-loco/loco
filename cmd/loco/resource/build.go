@@ -191,6 +191,14 @@ func buildBuilder(build *buildv1.Build) string {
 	return "Dockerfile " + build.GetDockerfilePath()
 }
 
+// buildStartCommand is empty for a build that records no start command.
+func buildStartCommand(build *buildv1.Build) string {
+	if build.StartCommand != nil && build.GetStartCommand() == "" {
+		return "None detected"
+	}
+	return build.GetStartCommand()
+}
+
 func writeBuildDetails(out io.Writer, build *buildv1.Build) error {
 	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 	status := build.GetStatus()
@@ -203,6 +211,7 @@ func writeBuildDetails(out io.Writer, build *buildv1.Build) error {
 		{"Status", sourcebuild.StatusLabel(status)},
 		{"Message", build.GetMessage()},
 		{"Builder", buildBuilder(build)},
+		{"Start command", buildStartCommand(build)},
 		{"Commit", build.GetGitCommit()},
 		{"Branch", build.GetGitBranch()},
 		{"Commit message", build.GetGitCommitMessage()},

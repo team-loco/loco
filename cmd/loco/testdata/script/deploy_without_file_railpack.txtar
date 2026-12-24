@@ -6,6 +6,11 @@ exec loco deploy --yes
 stdout '^app: building with Railpack in \.$'
 fakeapi built app railpack .
 fakeapi uploaded package.json
+exec loco build get 0199b6c4-5d1e-7f00-8000-000000000001
+stdout '^Status: +running$'
+! stdout 'Start command'
+exec loco build get 0199b6c4-5d1e-7f00-8000-000000000001
+stdout '^Start command: +node server\.js$'
 
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}

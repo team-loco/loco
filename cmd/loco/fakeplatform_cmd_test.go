@@ -313,12 +313,12 @@ func seedBuild(api *fakeAPI, name string) {
 		ImageDeletionStartedAt: timestamppb.New(started),
 	}, &buildv1.Build{
 		Id:                     "0199b6c4-5d1e-7f00-8000-0000000000b0",
+		StartCommand:           new(""),
 		ResourceId:             resourceID,
 		ClusterId:              &cluster,
 		Status:                 buildv1.BuildStatus_BUILD_STATUS_SUCCEEDED,
 		SourceType:             sourceTypeUpload,
 		SourceSize:             2048,
-		DockerfilePath:         new(fakeDockerfile),
 		ImageRepository:        fakeImageRepo,
 		ImageDigest:            &deletedDigest,
 		CreatedAt:              timestamppb.New(earlier),
