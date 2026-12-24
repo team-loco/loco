@@ -88,7 +88,8 @@ export function JobForm({
 		onEdit(edits);
 	};
 	const retainedText = retained === undefined || isPending ? null : retainedJobText(retained);
-	const footerError = (tried && !locked ? problem : null) ?? error ?? retainedText;
+	const blocker = locked ? null : (namesProblem ?? (tried ? problem : null));
+	const footerError = blocker ?? error ?? retainedText;
 	return (
 		<form
 			noValidate

@@ -168,32 +168,28 @@ const DIALOG_COPY = {
 
 /** The dialog that starts a service or job draft; only a service can build from a repository. */
 export function NewImageResource({
-	type,
+	resource,
 	orgId,
 	workspaceId,
 	env,
 	loading,
-	kind: requestedKind,
-	onKind,
 	onClose,
 	onCreated,
 }: {
-	type: ImageDraft["type"];
+	resource: { type: "job" } | { type: "service"; kind: ServiceKind; onKind: (kind: ServiceKind) => void };
 	orgId: string;
 	workspaceId: string;
 	env: Environment | undefined;
 	loading: boolean;
-	kind: ServiceKind;
-	onKind: (kind: ServiceKind) => void;
 	onClose: () => void;
 	onCreated: (draftId: string) => void;
 }) {
+	const { type } = resource;
 	const store = useDrafts(orgId, workspaceId, env?.id);
 	const scopes = useMyScopes();
 	const configured = useInstallations(orgId).data?.configured !== false;
 	const repositoryBlocked = repositoryBlockedReason(scopes.isLoading, configured, scopes.orgMember(orgId));
-	const choosesSource = type === "service";
-	const kind = choosesSource && repositoryBlocked === null ? requestedKind : "image";
+	const kind = resource.type === "service" && repositoryBlocked === null ? resource.kind : "image";
 	const copy = DIALOG_COPY[type];
 	// The dialog edits its own copy, saved to the tab's session when storage allows.
 	const [form, updateForm, clearForm] = useSessionForm(`loco:${copy.formKey}:${workspaceId}`, parseForm);
@@ -225,7 +221,7 @@ export function NewImageResource({
 			>
 				<ImageStep
 					kind={kind}
-					sourceChoice={choosesSource ? { onKind, repositoryBlocked } : undefined}
+					sourceChoice={resource.type === "service" ? { onKind: resource.onKind, repositoryBlocked } : undefined}
 					placeholder={copy.placeholder}
 					orgId={orgId}
 					workspaceId={workspaceId}
@@ -498,7 +494,9 @@ function DraftPanel({
 	const [saveFailed, setSaveFailed] = useState(false);
 	const [nameText, setNameText] = useState<string | null>(null);
 
-	const loadError = configQuery.error ?? regionsQuery.error ?? domainsQuery.error;
+	// Only a service has a domain.
+	const domainsError = draft?.type === "service" ? domainsQuery.error : null;
+	const loadError = configQuery.error ?? regionsQuery.error ?? domainsError;
 	const config = configQuery.data;
 	const defaults = config?.serviceDefaults;
 	const persist = (saved: boolean) => {

@@ -139,13 +139,11 @@ export function Resources() {
 			{newKind === NEW_JOB && (
 				<NewImageResource
 					key={workspaceId}
-					type="job"
+					resource={{ type: "job" }}
 					loading={envsLoading}
 					orgId={orgId}
 					workspaceId={workspaceId}
 					env={active}
-					kind="image"
-					onKind={() => undefined}
 					onClose={() => {
 						void setParams({ [NEW_RESOURCE_PARAM]: null });
 					}}
@@ -171,15 +169,17 @@ export function Resources() {
 			{newService && (
 				<NewImageResource
 					key={workspaceId}
-					type="service"
+					resource={{
+						type: "service",
+						kind: params[NEW_RESOURCE_PARAM] === NEW_REPOSITORY ? "repository" : "image",
+						onKind: (kind) => {
+							void setParams({ [NEW_RESOURCE_PARAM]: kind === "repository" ? NEW_REPOSITORY : "1" });
+						},
+					}}
 					loading={envsLoading}
 					orgId={orgId}
 					workspaceId={workspaceId}
 					env={active}
-					kind={params[NEW_RESOURCE_PARAM] === NEW_REPOSITORY ? "repository" : "image"}
-					onKind={(kind) => {
-						void setParams({ [NEW_RESOURCE_PARAM]: kind === "repository" ? NEW_REPOSITORY : "1" });
-					}}
 					onClose={() => {
 						void setParams({ [NEW_RESOURCE_PARAM]: null });
 					}}

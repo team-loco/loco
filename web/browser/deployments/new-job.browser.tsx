@@ -8,6 +8,7 @@ import {
 	DeploymentStatus,
 	PlacementStatus,
 } from "@gen/loco/deployment/v1/deployment_pb";
+import { DomainService } from "@gen/loco/domain/v1/domain_pb";
 import { EnvironmentSchema, EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { EventService } from "@gen/loco/event/v1/event_pb";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
@@ -385,15 +386,21 @@ test("the draft's settings reach the new job and its first deployment", async ()
 	await expect.element(warning).not.toBeInTheDocument();
 	await page.getByRole("button", { name: EAST, exact: true }).click();
 	await expect.element(warning).toBeVisible();
+	await page.getByRole("button", { name: EAST, exact: true }).click();
+	await expect.element(warning).not.toBeInTheDocument();
+	await page.getByRole("button", { name: EAST, exact: true }).click();
 	await section("Size of a run").click();
 	page.getByRole("slider", { name: "CPU", exact: true }).element().focus();
 	await userEvent.keyboard("{End}");
 	await section("Variables").click();
-	await page.getByRole("button", { name: "Add variable", exact: true }).click();
-	await page.getByRole("textbox", { name: "Name", exact: true }).fill("TARGET");
+	await drawer().getByRole("button", { name: "Add", exact: true }).click();
+	await page.getByRole("textbox", { name: "Variable name", exact: true }).fill("TARGET");
 	await page.getByRole("textbox", { name: "Value of TARGET", exact: true }).fill("s3");
 	await section("Start command").click();
-	await page.getByRole("button", { name: "Add command entry", exact: true }).click();
+	await page
+		.getByRole("group", { name: "Command", exact: true })
+		.getByRole("button", { name: "Add", exact: true })
+		.click();
 	await page.getByRole("textbox", { name: "Command 1", exact: true }).fill("backup");
 	await section("Retries and time limit").click();
 	await field("Retries").fill("2");
@@ -530,4 +537,104 @@ test("a job whose removal failed has no deployment, and the draft deploys again 
 	fixture.created.clear();
 	await renderService(fixture, undefined, `${draftBase}/resources?env=production&draft=draft-1`);
 	await expect.element(deploy()).toBeEnabled();
+});
+
+test("a job draft deploys when the app domains cannot be listed", async () => {
+	const fixture = draftFixture();
+	fixture.api.on(DomainService, {
+		listAppDomains: () => {
+			throw new ConnectError("down", Code.Unavailable);
+		},
+	});
+	await openDraft({}, fixture);
+});
+
+test("Deploy waits for the check of whether the name is taken", async () => {
+	const fixture = draftFixture();
+	const held = holdNameLookups(fixture.api);
+	localStorage.setItem(key, JSON.stringify([draft()]));
+	await renderService(fixture, undefined, `${draftBase}/resources?env=production&draft=draft-1`);
+	await lookedUp(fixture.api, "nightly");
+	await expect.element(deploy()).toBeDisabled();
+	held.release({ resource: undefined });
+	await expect.element(deploy()).toBeEnabled();
+});
+
+test("a failed check of the name holds Deploy and says so", async () => {
+	const fixture = draftFixture();
+	fixture.api.on(ResourceService, {
+		getResource: () => {
+			throw new ConnectError("down", Code.Unavailable);
+		},
+	});
+	localStorage.setItem(key, JSON.stringify([draft()]));
+	await renderService(fixture, undefined, `${draftBase}/resources?env=production&draft=draft-1`);
+	await expect.element(drawer().getByRole("alert")).toHaveTextContent("Couldn't check whether this name is taken");
+	await expect.element(deploy()).toBeDisabled();
+});
+
+test("a reload while the first deployment is being sent cannot create a second job", async () => {
+	const fixture = draftFixture();
+	const held = fixture.api.hold<{ deploymentId: string }>();
+	fixture.api.on(DeploymentService, { createDeployment: async () => await held.response });
+	const first = await openDraft({}, fixture);
+	await deploy().click();
+	await expect.poll(() => fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	await first.unmount();
+	await renderService(fixture, undefined, `${draftBase}/resources?env=production&draft=draft-1`);
+	await expect.element(drawer().getByRole("link", { name: "Open resource", exact: true })).toBeVisible();
+	await expect.element(deploy()).toBeDisabled();
+	held.release({ deploymentId: "dep-job" });
+});
+
+test("the Draft filter of the dashboard lists no deployed resource", async () => {
+	const fixture = draftFixture();
+	const deployed = [
+		{ id: "res-web", name: "web", type: ResourceType.SERVICE },
+		{ id: "res-report", name: "report", type: ResourceType.JOB },
+		{ id: "res-photos", name: "photos", type: ResourceType.BUCKET },
+	].map((fields) => create(ResourceSchema, { ...fields, slug: fields.name, workspaceId: WORKSPACE }));
+	fixture.api
+		.on(WorkspaceService, {
+			getWorkspace: () => ({
+				workspace: {
+					id: WORKSPACE,
+					orgId: "org-1",
+					name: "shared",
+					resourceCount: deployed.length,
+					effectiveRetention: { logDays: 7, metricDays: 7, traceDays: 7 },
+				},
+			}),
+		})
+		.on(ResourceService, {
+			listWorkspaceResources: (request) => {
+				const resources = deployed.filter((item) => item.type === request.type);
+				return { resources, totalCount: resources.length };
+			},
+		});
+	localStorage.setItem(
+		key,
+		JSON.stringify([
+			draft(),
+			{ ...draft(), type: "service", id: "draft-2", name: "api", slug: "api" },
+			{ type: "bucket", id: "draft-3", name: "uploads", slug: "uploads", createdMs: 0, edits: {} },
+		]),
+	);
+	await renderService(fixture, undefined, `${draftBase}?env=production`);
+	const groups = [
+		["Services", "web", "api"],
+		["Jobs", "report", "nightly"],
+		["Buckets", "photos", "uploads"],
+	] as const;
+	const row = (table: string, name: string) =>
+		page.getByRole("table", { name: table, exact: true }).getByRole("row").filter({ hasText: name });
+	for (const [table, name] of groups) await expect.element(row(table, name)).toBeVisible();
+	await page
+		.getByRole("group", { name: "Filter by status" })
+		.getByRole("button", { name: /^Draft/ })
+		.click();
+	for (const [table, name, drafted] of groups) {
+		await expect.element(row(table, name)).not.toBeInTheDocument();
+		await expect.element(row(table, drafted)).toBeVisible();
+	}
 });

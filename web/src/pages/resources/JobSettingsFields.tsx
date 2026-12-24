@@ -136,7 +136,7 @@ export function LimitFields({ value, errors, disabled = false, onChange }: Field
 	);
 }
 
-export function ScheduleFields({ value, errors, disabled = false, onChange }: FieldsProps) {
+export function ScheduleFields({ value, errors, onChange }: Omit<FieldsProps, "disabled">) {
 	const zoneListId = useId();
 	const words = errors.schedule === undefined ? describeSchedule(value.schedule) : "";
 	let hint = words;
@@ -151,7 +151,6 @@ export function ScheduleFields({ value, errors, disabled = false, onChange }: Fi
 					placeholder="Manual"
 					autoComplete="off"
 					spellCheck={false}
-					disabled={disabled}
 					aria-invalid={errors.schedule !== undefined}
 					onChange={(e) => {
 						onChange({ schedule: e.target.value });
@@ -166,7 +165,6 @@ export function ScheduleFields({ value, errors, disabled = false, onChange }: Fi
 					placeholder="UTC"
 					autoComplete="off"
 					spellCheck={false}
-					disabled={disabled}
 					onChange={(e) => {
 						onChange({ timeZone: e.target.value });
 					}}

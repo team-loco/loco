@@ -70,12 +70,19 @@ function isEntries(value: unknown): boolean {
 	return value === undefined || (Array.isArray(value) && value.every((entry) => typeof entry === "string"));
 }
 
+/** A bucket, or a service or job with the image it runs. */
+function hasTypeFields({ type, image }: Record<string, unknown>): boolean {
+	if (type === "bucket") return true;
+	const runsImage = type === "service" || type === "job";
+	return runsImage && typeof image === "string";
+}
+
 function isDraft(value: unknown): value is Draft {
 	if (typeof value !== "object" || value === null) return false;
 	const d = value as Record<string, unknown>;
 	return (
 		typeof d["id"] === "string" &&
-		(d["type"] === "bucket" || ((d["type"] === "service" || d["type"] === "job") && typeof d["image"] === "string")) &&
+		hasTypeFields(d) &&
 		typeof d["name"] === "string" &&
 		typeof d["slug"] === "string" &&
 		typeof d["createdMs"] === "number" &&
