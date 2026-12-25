@@ -69,7 +69,7 @@ function columns(nowMs: number): DataColumn<Build>[] {
 			id: "resource",
 			header: "Resource",
 			minSize: 64,
-			meta: { primary: true, fit: true, fitMax: 88 },
+			meta: { primary: true, fit: true, fitMax: 76 },
 			cell: ({ row: { original: build } }) => (
 				<CellText text={build.resourceName} className="text-[14px] font-medium text-foreground" />
 			),

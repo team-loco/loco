@@ -132,8 +132,9 @@ test("a half-row card shows how long every build took and when, without scrollin
 	const named = build("recommendations-ranking-service", BuildStatus.SUCCEEDED, {
 		gitCommit: SHA,
 		gitCommitMessage: "Raise the index batch size",
-		startedAt: timestampFromMs(Date.now() - 3 * MINUTE),
-		finishedAt: timestampFromMs(Date.now() - MINUTE),
+		startedAt: timestampFromMs(Date.now() - 27 * MINUTE),
+		finishedAt: timestampFromMs(Date.now() - 25 * MINUTE + 41_000),
+		createdAt: timestampFromMs(Date.now() - 27 * MINUTE),
 	});
 	const api = dashboardApi().on(BuildService, {
 		listBuilds: () => ({ builds: [...listed, named], totalCount: 3 }),
