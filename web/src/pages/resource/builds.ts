@@ -8,6 +8,7 @@ import { maybeTsMs, tsMs } from "@/lib/time";
 import { formatShortId } from "@/lib/utils";
 
 const FINISHED_LOG_MARGIN_MS = 60_000;
+const UNFINISHED_POLL_MS = 15_000;
 
 interface BuildStatusStyle {
 	label: string;
@@ -50,8 +51,20 @@ export function buildNote(build: Build | undefined): string {
 	return "";
 }
 
+/** What a running build is doing, or the stage a failed one stopped in; empty otherwise. */
+export function buildStageNote(build: Build): string {
+	if (build.stage === "") return "";
+	if (build.status === BuildStatus.RUNNING) return buildNote(build);
+	return build.status === BuildStatus.FAILED ? `in ${build.stage}` : "";
+}
+
 export function isBuildFinished(status: BuildStatus): boolean {
 	return status === BuildStatus.SUCCEEDED || status === BuildStatus.FAILED || status === BuildStatus.CANCELED;
+}
+
+/** How often to read one build again: while it is unfinished. */
+export function buildPollInterval(build: Build | undefined): number | false {
+	return build !== undefined && !isBuildFinished(build.status) ? UNFINISHED_POLL_MS : false;
 }
 
 export function canCancelBuild(status: BuildStatus): boolean {

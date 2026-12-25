@@ -75,18 +75,24 @@ export function accountSettingsPath(orgId: string | null, workspaceId: string | 
 	return orgId !== null && workspaceId !== null ? settingsPath(orgId, workspaceId, "personal") : PROFILE_PATH;
 }
 
-const serializeResourceLink = createSerializer({ tab: parseAsString, env: parseAsString, browse: parseAsString });
+const serializeResourceLink = createSerializer({
+	tab: parseAsString,
+	env: parseAsString,
+	browse: parseAsString,
+	hist: parseAsString,
+	build: parseAsString,
+});
 
 export function resourcePath(
 	orgId: string,
 	workspaceId: string,
 	resourceId: string,
-	link: { tab?: string; env?: string | null; browse?: string } = {},
+	link: { tab?: string; env?: string | null; browse?: string; hist?: string; build?: string } = {},
 ): string {
 	return serializeResourceLink(workspacePath(orgId, workspaceId, `resource/${resourceId}`), link);
 }
 
-const RESOURCE_SCOPED_PARAMS = ["run", "runPage", "builds", "browse", "path", "obj"];
+const RESOURCE_SCOPED_PARAMS = ["run", "runPage", "builds", "build", "browse", "path", "obj"];
 
 /** Where another resource of the same workspace opens while its sibling's page stays: the same sub-path, query and hash, less the parameters that name the old resource's runs and builds. */
 export function switchResourcePath(

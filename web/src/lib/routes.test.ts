@@ -54,6 +54,9 @@ test("resourcePath and withEnv carry the environment and keep the path's other p
 	expect(resourcePath("o1", "w1", "r1", { tab: "settings", env: "staging" })).toBe(
 		"/org/o1/wks/w1/resource/r1?tab=settings&env=staging",
 	);
+	expect(resourcePath("o1", "w1", "r1", { env: "staging", hist: "builds", build: "b-123" })).toBe(
+		"/org/o1/wks/w1/resource/r1?env=staging&hist=builds&build=b-123",
+	);
 	expect(withEnv("/org/o1/wks/w1/resources?cols=name", "prod east")).toBe(
 		"/org/o1/wks/w1/resources?cols=name&env=prod+east",
 	);
@@ -113,7 +116,11 @@ describe("switchResourcePath", () => {
 
 	test("keeps the tab and query of the page it leaves", () => {
 		expect(
-			switchResourcePath(at("/org/o/wks/w/resource/aaa", "?env=production&tab=settings&hist=builds"), "aaa", "bbb"),
+			switchResourcePath(
+				at("/org/o/wks/w/resource/aaa", "?env=production&tab=settings&hist=builds&build=b-1"),
+				"aaa",
+				"bbb",
+			),
 		).toBe("/org/o/wks/w/resource/bbb?env=production&tab=settings&hist=builds");
 	});
 

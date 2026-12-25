@@ -54,9 +54,8 @@ function columns(
 		{
 			id: "name",
 			header: "Job",
-			size: 180,
 			minSize: 90,
-			meta: { primary: true },
+			meta: { primary: true, grow: true, fit: true },
 			cell: ({ row: { original: job } }) => (
 				<CellText text={job.name} className="text-[14px] font-medium text-foreground" />
 			),
@@ -64,9 +63,9 @@ function columns(
 		{
 			id: "last",
 			header: "Last run",
-			size: 150,
-			minSize: 100,
-			meta: { grow: true },
+			enableHiding: false,
+			minSize: 80,
+			meta: { fit: true },
 			cell: ({ row: { original: job } }) =>
 				activities === undefined ? (
 					PENDING
@@ -77,9 +76,9 @@ function columns(
 		{
 			id: "next",
 			header: "Next run",
-			size: 110,
+			enableHiding: false,
 			minSize: 80,
-			meta: { align: "end" },
+			meta: { align: "end", fit: true },
 			cell: ({ row: { original: job } }) =>
 				activities === undefined ? (
 					PENDING
