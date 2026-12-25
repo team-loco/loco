@@ -3,6 +3,7 @@
 package configplan
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -284,6 +285,10 @@ func ResolveReferences(
 			continue
 		}
 		resolved, err := env.Resolve(name, referenceTarget(state), state.Env)
+		if errors.Is(err, varref.ErrTotalTooLarge) {
+			errs = append(errs, Error{Service: name, Path: pathEnv, Err: err})
+			continue
+		}
 		if err != nil {
 			for _, variable := range varref.VariableErrors(err) {
 				errs = append(errs, Error{Service: name, Path: pathEnv + "." + variable.Name, Err: variable})

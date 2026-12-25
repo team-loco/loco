@@ -110,12 +110,7 @@ func TestResolveRejectsCycles(t *testing.T) {
 	if !errors.Is(err, varref.ErrCycle) {
 		t.Fatalf("Resolve() error = %v, want %v", err, varref.ErrCycle)
 	}
-	variables := varref.VariableErrors(err)
-	names := make([]string, 0, len(variables))
-	for _, variable := range variables {
-		names = append(names, variable.Name)
-	}
-	if want := []string{"B", self}; !slices.Equal(names, want) {
+	if names, want := failing(err), []string{"B", self}; !slices.Equal(names, want) {
 		t.Errorf("failing variables = %v, want %v", names, want)
 	}
 }
@@ -141,79 +136,79 @@ func TestSecretRefEndsWithTheNameTheBucketKeyCleanupMatches(t *testing.T) {
 }
 
 func TestResolveLimitsTheSizeOfAValue(t *testing.T) {
-	const prefix = "x"
-	tests := []struct {
-		name string
-		// size is the length of the value the variable resolves to.
-		size int
-		want error
-	}{
-		{"under", varref.MaxValueBytes - 1, nil},
-		{"at", varref.MaxValueBytes, nil},
-		{"over", varref.MaxValueBytes + 1, varref.ErrTooLarge},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			half := strings.Repeat("v", (tt.size-len(prefix))/2)
-			rest := strings.Repeat("v", tt.size-len(prefix)-len(half))
-			env := environment()
-			env.Resources[apiService] = varref.Target{Env: map[string]string{"HALF": half}}
-			for form, value := range map[string]string{
-				"written":  strings.Repeat("v", tt.size),
-				"expanded": prefix + "${{ api.HALF }}" + rest,
-			} {
-				got, err := env.Resolve("web", varref.Target{}, map[string]string{"X": value})
-				if !errors.Is(err, tt.want) {
-					t.Fatalf("%s: Resolve() error = %v, want %v", form, err, tt.want)
-				}
-				if tt.want == nil {
-					if len(got.Plain["X"]) != tt.size {
-						t.Errorf("%s: resolved to %d bytes, want %d", form, len(got.Plain["X"]), tt.size)
-					}
-					continue
-				}
-				if variables := varref.VariableErrors(err); len(variables) != 1 || variables[0].Name != "X" {
-					t.Errorf("%s: VariableErrors() = %v, want one for X", form, variables)
-				}
-				if !strings.Contains(err.Error(), "web.X") {
-					t.Errorf("%s: error = %q, want it to name web.X", form, err)
-				}
-			}
-		})
+	half := strings.Repeat("v", varref.MaxValueBytes/2)
+	env := environment()
+	env.Resources[apiService] = varref.Target{Env: map[string]string{"HALF": half}}
+	for form, atLimit := range map[string]string{"written": half + half, "expanded": half + "${{ api.HALF }}"} {
+		got, err := env.Resolve("web", varref.Target{}, map[string]string{"X": atLimit})
+		if err != nil || got.Plain["X"] != half+half {
+			t.Errorf("%s at the limit: %d bytes, error %v", form, len(got.Plain["X"]), err)
+		}
+		_, err = env.Resolve("web", varref.Target{}, map[string]string{"X": atLimit + "v"})
+		if !errors.Is(err, varref.ErrValueTooLarge) || !slices.Equal(failing(err), []string{"X"}) {
+			t.Errorf("%s over the limit: error = %v, want %v for X", form, err, varref.ErrValueTooLarge)
+		}
 	}
 }
 
-func TestResolveLimitsTheTotalSizeOfVariables(t *testing.T) {
-	// Each of the four names is one byte.
-	quarter := strings.Repeat("v", varref.MaxTotalBytes/4-1)
-	env := map[string]string{"A": quarter, "B": quarter, "C": quarter, "D": quarter}
+// failing names the variables err reports, in order.
+func failing(err error) []string {
+	variables := varref.VariableErrors(err)
+	names := make([]string, 0, len(variables))
+	for _, variable := range variables {
+		names = append(names, variable.Name)
+	}
+	return names
+}
+
+func TestResolveLimitsTheTotalOfAResource(t *testing.T) {
+	// The names A to D and Z take five bytes, and Z's value one.
+	quarter := strings.Repeat("v", varref.MaxTotalBytes/4-2)
+	env := map[string]string{"A": quarter, "B": quarter, "C": quarter, "D": quarter + "vv", "Z": "1"}
 	if _, err := environment().Resolve("web", varref.Target{}, env); err != nil {
 		t.Fatalf("Resolve() at the limit: %v", err)
 	}
-	env["D"] += "v"
+	env["Z"] = "12"
 	_, err := environment().Resolve("web", varref.Target{}, env)
-	if !errors.Is(err, varref.ErrTooLarge) {
-		t.Fatalf("Resolve() over the limit: error = %v, want %v", err, varref.ErrTooLarge)
-	}
-	if variables := varref.VariableErrors(err); len(variables) != 1 || variables[0].Name != "D" {
-		t.Errorf("VariableErrors() = %v, want one for D", variables)
+	if !errors.Is(err, varref.ErrTotalTooLarge) || len(varref.VariableErrors(err)) != 0 {
+		t.Fatalf("Resolve() over the limit: error = %v, want %v for no variable", err, varref.ErrTotalTooLarge)
 	}
 }
 
-func TestResolveCountsReferencedVariablesInTheTotal(t *testing.T) {
-	large := strings.Repeat("v", varref.MaxValueBytes)
+func TestResolveReadsAFailingVariableOnce(t *testing.T) {
 	env := environment()
-	env.Resources[apiService] = varref.Target{Env: map[string]string{"A": large, "B": large}}
-	_, err := env.Resolve("web", varref.Target{}, map[string]string{
-		"A": "${{ api.A }}",
-		"B": "${{ api.B }}",
-	})
-	if !errors.Is(err, varref.ErrTooLarge) {
-		t.Fatalf("Resolve() error = %v, want %v", err, varref.ErrTooLarge)
+	env.Resources[apiService] = varref.Target{Env: map[string]string{
+		"BIG": strings.Repeat("v", 60*1024) + "${{ secrets.NOPE }}",
+	}}
+	variables := map[string]string{"Z": "1"}
+	readers := []string{"A", "B", "C", "D", "E"}
+	for _, name := range readers {
+		variables[name] = "${{ api.BIG }}"
+	}
+	_, err := env.Resolve("web", varref.Target{}, variables)
+	if got := failing(err); !slices.Equal(got, readers) {
+		t.Fatalf("failing variables = %v, want %v", got, readers)
+	}
+	for _, variable := range varref.VariableErrors(err) {
+		want := varref.ErrUnknownSecret.Error() + ": " + variable.Name + " refers to ${{ secrets.NOPE }}"
+		if variable.Error() != want {
+			t.Errorf("error of %s = %q, want %q", variable.Name, variable, want)
+		}
 	}
 }
 
-// Each level repeats the one below four times, so L10 would hold 1 MiB.
+func TestResolveCountsNestedReferencesBesideALargeOne(t *testing.T) {
+	variables := map[string]string{"BIG": strings.Repeat("v", 60*1024), "V9": "x"}
+	for i := range 9 {
+		variables[fmt.Sprintf("V%d", i)] = fmt.Sprintf("${{ web.BIG }}${{ web.V%d }}", i+1)
+	}
+	_, err := environment().Resolve("web", varref.Target{}, variables)
+	if !errors.Is(err, varref.ErrTotalTooLarge) {
+		t.Fatalf("Resolve() error = %v, want %v", err, varref.ErrTotalTooLarge)
+	}
+}
+
+// Each level repeats the one below four times, so L10 is 1 MiB.
 func TestResolveStopsNestedRepeatsAtTheLimit(t *testing.T) {
 	const top = 10
 	env := map[string]string{"L0": "v"}
@@ -221,11 +216,22 @@ func TestResolveStopsNestedRepeatsAtTheLimit(t *testing.T) {
 		env[fmt.Sprintf("L%d", level)] = strings.Repeat(fmt.Sprintf("${{ api.L%d }}", level-1), 4)
 	}
 	environment := varref.Environment{Resources: map[string]varref.Target{apiService: {Env: env}}}
-	got, err := environment.Resolve("web", varref.Target{}, map[string]string{"X": "${{ api.L10 }}"})
-	if !errors.Is(err, varref.ErrTooLarge) {
-		t.Fatalf("Resolve() = %d bytes, error %v, want %v", len(got.Plain["X"]), err, varref.ErrTooLarge)
+	_, err := environment.Resolve("web", varref.Target{}, map[string]string{"X": "${{ api.L10 }}"})
+	if !errors.Is(err, varref.ErrValueTooLarge) || !strings.Contains(err.Error(), "X: the value of api.L9 ") {
+		t.Fatalf("Resolve() error = %v, want %v for api.L9, read by X", err, varref.ErrValueTooLarge)
 	}
-	if !strings.Contains(err.Error(), "api.L9") {
-		t.Errorf("error = %q, want it to name api.L9, the first variable over the limit", err)
+}
+
+func TestResolveNamesTheFirstStepsOfALongCycle(t *testing.T) {
+	variables := map[string]string{"V20": "${{ web.V01 }}"}
+	for i := 1; i < 20; i++ {
+		variables[fmt.Sprintf("V%02d", i)] = fmt.Sprintf("${{ web.V%02d }}", i+1)
+	}
+	_, err := environment().Resolve("web", varref.Target{}, variables)
+	if !errors.Is(err, varref.ErrCycle) || len(failing(err)) != len(variables) {
+		t.Fatalf("Resolve() error = %v, want %v for every variable", err, varref.ErrCycle)
+	}
+	if got := varref.VariableErrors(err)[0].Error(); !strings.HasSuffix(got, " → web.V10 → … → web.V01") {
+		t.Errorf("error of V01 = %q, want ten steps and the repeated one", got)
 	}
 }

@@ -3,12 +3,15 @@ package service
 import (
 	"context"
 
+	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/authz/actions"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/varref"
+	"github.com/team-loco/loco/internal/rpcerr"
+	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
 // resolveVariables resolves the variables of a deployment of resource to the environment. The
@@ -30,6 +33,9 @@ func (s *DeploymentServer) resolveVariables(
 	}
 	var resolved varref.Resolved
 	if source == nil {
+		if err = locoControllerV1.ValidateEnv(env); err != nil {
+			return varref.Resolved{}, rpcerr.New(connect.CodeInvalidArgument, err)
+		}
 		resolved, err = references.environment.Resolve(resource.Slug, target, env)
 		if err != nil {
 			return varref.Resolved{}, err

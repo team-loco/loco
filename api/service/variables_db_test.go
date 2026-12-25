@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -386,7 +387,7 @@ func TestCreateDeploymentFailsOnAReferenceThatDoesNotResolve(t *testing.T) {
 		{"cycle", map[string]string{"A": ref(deployFixtureService, "B")}, ref(referencedService, "A"), varref.ErrCycle},
 		{
 			"too large", map[string]string{"A": strings.Repeat("v", varref.MaxValueBytes)},
-			"x" + ref(referencedService, "A"), varref.ErrTooLarge,
+			"x" + ref(referencedService, "A"), varref.ErrValueTooLarge,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -402,6 +403,50 @@ func TestCreateDeploymentFailsOnAReferenceThatDoesNotResolve(t *testing.T) {
 				t.Fatal("the refused deployment changed persisted state")
 			}
 		})
+	}
+}
+
+func TestCreateDeploymentCountsTheVariablesThatReadSecrets(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.storeSecret(t, newTestKeyProvider(t, "k1"), passwordName, plaintextValue)
+	service := imageService()
+	service.Env = map[string]string{passwordName: ref(varref.Secrets, passwordName)}
+	for i := range 100 {
+		service.Env[fmt.Sprintf("V%d", i)] = "x"
+	}
+	_, err := createDeploymentReadingSecrets(t, f, sameRegionSpec, service)
+	if err == nil || !strings.Contains(err.Error(), "too many environment variables: 101") {
+		t.Fatalf("deploy with 101 variables: %v, want too many", err)
+	}
+}
+
+func TestListResourceOutputsShowsNoVariablesOfAResourceOverTheTotal(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	apiEnv := map[string]string{"Z": "1"}
+	for _, key := range []string{"A", "B", "C", "D"} {
+		apiEnv[key] = strings.Repeat("v", varref.MaxValueBytes)
+	}
+	f.referencedResource(t, apiEnv, plainResolution(map[string]string{}))
+	f.saveSettings(t, f.resourceID, map[string]string{dbHostName: dbHostValue})
+	variables := map[string][]string{}
+	builtIn := map[string]int{}
+	for _, resource := range f.listOutputs(t).GetResources() {
+		for _, output := range resource.GetOutputs() {
+			if output.GetBuiltIn() {
+				builtIn[resource.GetResourceSlug()]++
+			} else {
+				variables[resource.GetResourceSlug()] = append(variables[resource.GetResourceSlug()], output.GetKey())
+			}
+		}
+	}
+	if len(variables[referencedService]) != 0 || builtIn[referencedService] == 0 {
+		t.Errorf("%s lists variables %v and %d built-ins, want only built-ins",
+			referencedService, variables[referencedService], builtIn[referencedService])
+	}
+	if got := variables[deployFixtureService]; !slices.Equal(got, []string{dbHostName}) {
+		t.Errorf("%s lists variables %v, want %s", deployFixtureService, got, dbHostName)
 	}
 }
 
