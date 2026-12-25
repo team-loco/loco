@@ -183,19 +183,36 @@ type Resolved struct {
 	Resources []string
 }
 
-// ReferencedResources lists the resources a set of variables refers to, sorted.
-func ReferencedResources(env map[string]string) []string {
-	seen := map[string]bool{}
-	for _, value := range env {
-		refs, err := Parse(value)
+// Usage is one reference a variable makes to a resource's output.
+type Usage struct {
+	Variable string
+	Ref      Ref
+}
+
+// ResourceUsages lists the references a set of variables makes to resources, by variable name and
+// then position, each once per variable. A malformed value makes none.
+func ResourceUsages(env map[string]string) []Usage {
+	var usages []Usage
+	for _, name := range slices.Sorted(maps.Keys(env)) {
+		refs, err := Parse(env[name])
 		if err != nil {
 			continue
 		}
 		for _, ref := range refs {
-			if !ref.IsSecret() {
-				seen[ref.Source] = true
+			usage := Usage{Variable: name, Ref: ref}
+			if !ref.IsSecret() && !slices.Contains(usages, usage) {
+				usages = append(usages, usage)
 			}
 		}
+	}
+	return usages
+}
+
+// ReferencedResources lists the resources a set of variables refers to, sorted.
+func ReferencedResources(env map[string]string) []string {
+	seen := map[string]bool{}
+	for _, usage := range ResourceUsages(env) {
+		seen[usage.Ref.Source] = true
 	}
 	return slices.Sorted(maps.Keys(seen))
 }
@@ -250,13 +267,8 @@ func (e *VariableError) Unwrap() error {
 // the environment records for it. The error joins one *VariableError per failing variable, in
 // name order.
 func (e Environment) Resolve(self string, target Target, env map[string]string) (Resolved, error) {
-	resources := maps.Clone(e.Resources)
-	if resources == nil {
-		resources = map[string]Target{}
-	}
 	target.Env = env
-	resources[self] = target
-	r := &resolver{env: Environment{Secrets: e.Secrets, Resources: resources}, done: map[node]string{}}
+	r := &resolver{env: e, self: self, target: target, done: map[node]string{}}
 
 	resolved := Resolved{Plain: map[string]string{}, Secret: map[string]string{}}
 	var errs []error
@@ -316,9 +328,12 @@ func (n node) String() string {
 }
 
 type resolver struct {
-	env  Environment
-	done map[node]string
-	path []node
+	env Environment
+	// self and target are the deployed resource with the variables being resolved, in place of what env records.
+	self   string
+	target Target
+	done   map[node]string
+	path   []node
 	// name is the variable of the deployed resource being resolved.
 	name string
 }
@@ -335,7 +350,8 @@ func (r *resolver) variable(n node) (string, error) {
 		}
 		return "", ErrCycle.Detail("%s: %s", r.name, strings.Join(append(chain, n.String()), " → "))
 	}
-	raw := r.env.Resources[n.resource].Env[n.key]
+	source, _ := r.resource(n.resource)
+	raw := source.Env[n.key]
 	r.path = append(r.path, n)
 	value, err := Render(raw, r.reference)
 	if errors.Is(err, ErrMalformed) {
@@ -349,6 +365,15 @@ func (r *resolver) variable(n node) (string, error) {
 	return value, nil
 }
 
+// resource is what a reference to name reads.
+func (r *resolver) resource(name string) (Target, bool) {
+	if name == r.self {
+		return r.target, true
+	}
+	target, ok := r.env.Resources[name]
+	return target, ok
+}
+
 func (r *resolver) reference(ref Ref) (string, error) {
 	if ref.IsSecret() {
 		if !r.env.Secrets[ref.Key] {
@@ -356,7 +381,7 @@ func (r *resolver) reference(ref Ref) (string, error) {
 		}
 		return ref.String(), nil
 	}
-	target, ok := r.env.Resources[ref.Source]
+	target, ok := r.resource(ref.Source)
 	if !ok {
 		return "", ErrUnknownResource.Detail("%s refers to %s", r.name, ref)
 	}
