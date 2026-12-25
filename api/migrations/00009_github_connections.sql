@@ -8,7 +8,7 @@ ALTER TABLE github_sources ALTER COLUMN org_id SET NOT NULL;
 ALTER TABLE github_sources DROP CONSTRAINT github_sources_installation_id_fkey;
 
 ALTER TABLE github_installations DROP CONSTRAINT github_installations_pkey;
-ALTER TABLE github_installations ADD PRIMARY KEY (org_id, id);
+ALTER TABLE github_installations ADD PRIMARY KEY (id, org_id);
 
 ALTER TABLE github_sources ADD CONSTRAINT github_sources_connection_fkey
     FOREIGN KEY (org_id, installation_id) REFERENCES github_installations (org_id, id)
