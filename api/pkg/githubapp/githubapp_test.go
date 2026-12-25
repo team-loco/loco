@@ -76,6 +76,8 @@ func TestUserInstallationsReportWhichAccountsTheUserAdministers(t *testing.T) {
 	server.AddUserInstallation(installationID+4, "bob")
 	server.SetRole("bob", "alice", "admin")
 	server.AddInstallation(installationID+5, "stranger")
+	server.AddInstallation(installationID+6, "umbrella")
+	server.SetRole("umbrella", "alice", githubtest.RoleInvited)
 	server.AddCode("code", "Alice")
 
 	got, more, err := app.UserInstallations(t.Context(), "code")
@@ -88,6 +90,7 @@ func TestUserInstallationsReportWhichAccountsTheUserAdministers(t *testing.T) {
 		{ID: installationID + 4, AccountLogin: "bob", Role: githubapp.RoleOther},
 		{ID: installationID + 2, AccountLogin: "globex", Role: githubapp.RoleUnknown},
 		{ID: installationID + 1, AccountLogin: "initech", Role: githubapp.RoleOther},
+		{ID: installationID + 6, AccountLogin: "umbrella", Role: githubapp.RoleOther},
 	}
 	if !slices.Equal(got, want) || more {
 		t.Fatalf("installations = %+v, more %v; want %+v", got, more, want)

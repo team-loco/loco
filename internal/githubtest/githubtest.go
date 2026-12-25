@@ -217,12 +217,14 @@ func (s *Server) RemoveCode(code string) {
 const (
 	// RoleRefused is the role of a user in an organization that keeps the app from reading it.
 	RoleRefused = "refused"
+	// RoleInvited is the role of a user who has not accepted an invitation to own the organization.
+	RoleInvited = "invited"
 	// RoleThrottled is the role of a user whose role lookup GitHub refuses for its secondary rate limit.
 	RoleThrottled = "throttled"
 )
 
 // SetRole makes the user login an active member of the organization org with role admin or member, or
-// RoleRefused or RoleThrottled.
+// RoleRefused, RoleInvited or RoleThrottled.
 func (s *Server) SetRole(org, login, role string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -359,7 +361,11 @@ func (s *Server) membership(w http.ResponseWriter, r *http.Request, login string
 		})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"state": "active", "role": role})
+	state := "active"
+	if role == RoleInvited {
+		state, role = "pending", "admin"
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"state": state, "role": role})
 }
 
 // app authenticates the request as the app with a JWT signed by its key.

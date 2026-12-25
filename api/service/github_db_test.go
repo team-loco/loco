@@ -338,15 +338,15 @@ func TestGitHubConnectASecondStartEndsTheFirst(t *testing.T) {
 	}
 }
 
-// startsBeforeReplace runs start right before each Replace, as a second tab can.
-type startsBeforeReplace struct {
+// hookedReplace runs before ahead of each Replace.
+type hookedReplace struct {
 	authStore
 
-	start func()
+	before func()
 }
 
-func (s startsBeforeReplace) Replace(ctx context.Context, key string, previous, value []byte, ttl time.Duration) error {
-	s.start()
+func (s hookedReplace) Replace(ctx context.Context, key string, previous, value []byte, ttl time.Duration) error {
+	s.before()
 	return s.authStore.Replace(ctx, key, previous, value, ttl)
 }
 
@@ -357,7 +357,7 @@ func TestGitHubConnectAStartAfterGitHubAnsweredWins(t *testing.T) {
 	first := f.start(t, ctx, f.orgID)
 	var second string
 	store := f.server.state
-	f.server.state = startsBeforeReplace{authStore: store, start: func() { second = f.start(t, ctx, f.orgID) }}
+	f.server.state = hookedReplace{authStore: store, before: func() { second = f.start(t, ctx, f.orgID) }}
 	_, err := f.tryAuthorize(ctx, first, acmeAdminCode)
 	requireCode(t, err, connect.CodeFailedPrecondition, "the replaced connection")
 	f.server.state = store
@@ -366,6 +366,17 @@ func TestGitHubConnectAStartAfterGitHubAnsweredWins(t *testing.T) {
 	if err = f.complete(ctx, second, acmeInstallation); err != nil {
 		t.Fatalf("complete the second: %v", err)
 	}
+}
+
+func TestGitHubConnectExpiresWhileGitHubAnswers(t *testing.T) {
+	t.Parallel()
+	f := newGitHubFixture(t)
+	ctx := f.owner(t)
+	state := f.start(t, ctx, f.orgID)
+	key := gitHubInstallKey(f.ownerID)
+	f.server.state = hookedReplace{authStore: f.server.state, before: func() { expire(t, f.pool, key) }}
+	_, err := f.tryAuthorize(ctx, state, acmeAdminCode)
+	requireCode(t, err, connect.CodeFailedPrecondition, "a connection that expired meanwhile")
 }
 
 func TestGitHubConnectTakesOnlyTheConnectionItRead(t *testing.T) {
