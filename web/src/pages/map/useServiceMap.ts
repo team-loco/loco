@@ -1,14 +1,13 @@
-import { createQueryOptions, useQuery, useTransport } from "@connectrpc/connect-query";
+import { createClient } from "@connectrpc/connect";
+import { useQuery, useTransport } from "@connectrpc/connect-query";
 import {
 	listResourceOutputs,
 	listWorkspaceResources,
-	queryJobActivity,
 } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import { ResourceType, type JobActivity, type Resource } from "@gen/loco/resource/v1/resource_pb";
-import { keepPreviousData, useQueries } from "@tanstack/react-query";
+import { ResourceService, ResourceType, type JobActivity, type Resource } from "@gen/loco/resource/v1/resource_pb";
+import { useQueries } from "@tanstack/react-query";
 
 import { useMyScopes } from "@/hooks/useMyScopes";
-import { useNow } from "@/hooks/useNow";
 import { resourcesPollMs, usePollingWorkspaceResources } from "@/hooks/useWorkspaceDeployments";
 import { listFailure } from "@/hooks/workspace-resources";
 import { configuredJob } from "@/lib/job";
@@ -24,33 +23,34 @@ export type MapScope = Pick<DashboardScope, "orgId" | "workspaceId" | "environme
 const REFERENCES_POLL_MS = 60_000;
 const ACTIVITY_POLL_MS = 15_000;
 const DAY_MS = 86_400_000;
-const MINUTE_MS = 60_000;
 /** The most jobs one activity read names. */
 const ACTIVITY_PAGE = 50;
 
-/** The last finished run of each job, read as the Jobs table reads it. */
+/**
+ * The last finished run of each job, read as the Jobs table reads it: it counts runs in regions the job has
+ * left, which the resource list leaves out. The window is set when a read is sent, so the last answer stays
+ * on screen while the next one loads.
+ */
 function useJobRuns(environmentId: string, resources: readonly Resource[]): ReadonlyMap<string, JobActivity> {
-	const transport = useTransport();
-	const endMs = Math.ceil(useNow(MINUTE_MS).getTime() / MINUTE_MS) * MINUTE_MS;
+	const client = createClient(ResourceService, useTransport());
 	const jobs = resources.filter((r) => r.type === ResourceType.JOB && configuredJob(r, environmentId) !== undefined);
 	const pages = Array.from({ length: Math.ceil(jobs.length / ACTIVITY_PAGE) }, (_, i) =>
 		jobs.slice(i * ACTIVITY_PAGE, (i + 1) * ACTIVITY_PAGE).map((job) => job.id),
 	);
 	const queries = useQueries({
 		queries: pages.map((resourceIds) => ({
-			...createQueryOptions(
-				queryJobActivity,
-				{
+			queryKey: ["service-map-job-runs", environmentId, resourceIds],
+			queryFn: async ({ signal }: { signal: AbortSignal }) => {
+				const endMs = Date.now();
+				const request = {
 					environmentId,
 					resourceIds,
-					region: "",
 					startTime: msToTimestamp(endMs - DAY_MS),
 					endTime: msToTimestamp(endMs),
 					bucketCount: 1,
-				},
-				{ transport },
-			),
-			placeholderData: keepPreviousData,
+				};
+				return await client.queryJobActivity(request, { signal });
+			},
 			refetchInterval: ACTIVITY_POLL_MS,
 		})),
 	});
@@ -84,14 +84,19 @@ export function useServiceMap({ orgId, workspaceId, environmentId }: MapScope, l
 	const resources = listed.data?.resources ?? (listed.error !== null && failure === null ? [] : undefined);
 	const activities = useJobRuns(environmentId, tooMany ? [] : (resources ?? []));
 	const unread = grants === undefined ? undefined : [];
-	const references = readsReferences ? outputs.data?.resources : unread;
+	// A failed read of the references leaves the boxes, without lines.
+	const failed = outputs.data === undefined && outputs.errorUpdateCount > 0;
+	const references = readsReferences ? (outputs.data?.resources ?? (failed ? [] : undefined)) : unread;
 	const unbuilt = tooMany || resources === undefined || references === undefined;
 	const graph = unbuilt ? undefined : buildGraph(resources, references, environmentId, activities);
+	const linesHidden = grants !== undefined && !readsReferences;
 	return {
 		graph,
 		total: tooMany ? total : undefined,
-		linesHidden: grants !== undefined && !readsReferences,
-		error: graph === undefined && !tooMany ? (failure ?? outputs.error) : null,
+		linesHidden,
+		linesUnknown: linesHidden || failed,
+		error: graph === undefined && !tooMany ? failure : null,
+		referencesError: failed ? outputs.error : null,
 		refetch: async () => await Promise.all([listed.refetch(), outputs.refetch()]),
 	};
 }

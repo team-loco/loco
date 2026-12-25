@@ -13,6 +13,7 @@ export function trackScroll(container: HTMLElement | null) {
 	update();
 	const observer = new ResizeObserver(update);
 	observer.observe(container);
+	if (container.firstElementChild !== null) observer.observe(container.firstElementChild);
 	const head = container.querySelector("[data-slot=table-header] > tr");
 	if (head !== null) observer.observe(head);
 	container.addEventListener("scroll", update, { passive: true });

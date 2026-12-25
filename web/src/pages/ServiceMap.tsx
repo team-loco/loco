@@ -1,4 +1,4 @@
-import { listResourceOutputs } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { MaximizeIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
@@ -19,6 +19,7 @@ import { CARD_SPACING, fitZoom, layoutGraph } from "@/pages/map/layout";
 import { MapCanvas } from "@/pages/map/MapCanvas";
 import { typeLabel } from "@/pages/map/node-kind";
 import { useDragPan } from "@/pages/map/useDragPan";
+import { ReferencesError } from "@/pages/map/ReferencesError";
 import { useServiceMap, type MapScope } from "@/pages/map/useServiceMap";
 
 const MIN_ZOOM = 0.3;
@@ -32,7 +33,7 @@ function clampZoom(zoom: number): number {
 	return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
 }
 
-function MapView({ graph, scope, linesHidden }: { graph: Graph; scope: MapScope; linesHidden: boolean }) {
+function MapView({ graph, scope, linesUnknown }: { graph: Graph; scope: MapScope; linesUnknown: boolean }) {
 	const pan = useDragPan();
 	const [query, setQuery] = useState("");
 	const [region, setRegion] = useState(ALL_REGIONS);
@@ -40,6 +41,8 @@ function MapView({ graph, scope, linesHidden }: { graph: Graph; scope: MapScope;
 	const [width, measure] = useWidth();
 	const viewportRef = useRef<HTMLDivElement>(null);
 	const regions = [...new Set(graph.nodes.flatMap((node) => node.regions))].toSorted();
+	// A picked region that no box is in any more gives way to all of them.
+	if (region !== ALL_REGIONS && !regions.includes(region)) setRegion(ALL_REGIONS);
 	const inRegion = region === ALL_REGIONS ? "" : region;
 	const matches = (node: MapNode) => matchesFilter(node, typeLabel(node.resource.type), query, inRegion);
 	const filtering = query.trim() !== "" || inRegion !== "";
@@ -131,7 +134,7 @@ function MapView({ graph, scope, linesHidden }: { graph: Graph; scope: MapScope;
 					graph={graph}
 					layout={layout}
 					scope={scope}
-					linesHidden={linesHidden}
+					linesHidden={linesUnknown}
 					zoom={zoom}
 					matches={matches}
 				/>
@@ -143,7 +146,7 @@ function MapView({ graph, scope, linesHidden }: { graph: Graph; scope: MapScope;
 					className="ml-auto"
 					facts={[
 						{ label: "Resources", value: String(graph.nodes.length) },
-						...(linesHidden ? [] : [{ label: "References", value: String(graph.edges.length) }]),
+						...(linesUnknown ? [] : [{ label: "References", value: String(graph.edges.length) }]),
 					]}
 				/>
 			</div>
@@ -168,9 +171,9 @@ function Legend({ label, broken = false }: { label: string; broken?: boolean }) 
 }
 
 function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
-	const { graph, linesHidden, error, refetch } = useServiceMap(scope);
+	const { graph, linesHidden, linesUnknown, error, referencesError, refetch } = useServiceMap(scope);
 	if (error !== null)
-		return <ErrorState error={error} what="the service map" rpc={listResourceOutputs} onRetry={refetch} />;
+		return <ErrorState error={error} what="the service map" rpc={listWorkspaceResources} onRetry={refetch} />;
 	if (graph === undefined) return <PageLoading />;
 	if (graph.nodes.length === 0)
 		return (
@@ -187,13 +190,14 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 	return (
 		<>
 			{linesHidden && <Notice tone="lock">Lines need read access to the whole workspace.</Notice>}
-			{!linesHidden && graph.edges.length === 0 && (
+			{referencesError !== null && <ReferencesError error={referencesError} onRetry={refetch} />}
+			{!linesUnknown && graph.edges.length === 0 && (
 				<Notice>
 					No references yet. A line appears when a variable reads another resource, such as{" "}
 					<InlineCode>{"${{ api.PRIVATE_URL }}"}</InlineCode>.
 				</Notice>
 			)}
-			<MapView graph={graph} scope={scope} linesHidden={linesHidden} />
+			<MapView graph={graph} scope={scope} linesUnknown={linesUnknown} />
 		</>
 	);
 }

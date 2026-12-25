@@ -124,7 +124,17 @@ export function MapCanvas({
 		const edge = graph.edges.find((e) => edgeKey(e) === key);
 		if (edge === undefined) return null;
 		return (
-			<PopoverContent side="bottom" className={POPOVER}>
+			<PopoverContent
+				side="bottom"
+				className={POPOVER}
+				onKeyDown={(event) => {
+					// The popover's focus guards sit beside its trigger, and inside the SVG they cannot take focus.
+					// Tab carries on from the line itself.
+					if (event.key !== "Tab") return;
+					popover.close();
+					document.getElementById(triggerId(edgeKey(edge)))?.focus();
+				}}
+			>
 				<LineDetails caller={byId.get(edge.from)!} target={byId.get(edge.to)!} edge={edge} />
 			</PopoverContent>
 		);

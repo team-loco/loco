@@ -130,7 +130,9 @@ export function routeLine(from: Point, to: Point, { width, height, gapX, gapY, l
 	];
 	if (Math.abs(columns) === 1) return [...start, { x: near, y: y2 }, { x: x2, y: y2 }];
 	const far = x2 - (direction * gapX) / 2 + own;
-	const strip = to.y - gapY / 2 + own;
+	// In the strip, right-to-left lines run half a lane off the others and stay clear of the row below.
+	const lift = ((cell % 3) - 1) * lane + (columns < 0 ? lane / 2 : 0);
+	const strip = to.y - gapY / 2 + lift;
 	return [...start, { x: near, y: strip }, { x: far, y: strip }, { x: far, y: y2 }, { x: x2, y: y2 }];
 }
 

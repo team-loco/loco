@@ -99,6 +99,28 @@ describe("layoutGraph", () => {
 	});
 });
 
+test.each([
+	["cards", CARD_SPACING],
+	["pills", PILL_SPACING],
+])("keeps a right-to-left line between %s clear of the row below it", (_, spacing) => {
+	for (let column = 0; column < 3; column++)
+		for (let row = 0; row < 3; row++) {
+			const at = { x: column * (spacing.width + spacing.gapX), y: (row + 1) * (spacing.height + spacing.gapY) };
+			const from = { x: at.x + 2 * (spacing.width + spacing.gapX), y: at.y };
+			const strip = routeLine(from, at, spacing)[2]!.y;
+			expect(at.y - strip).toBeGreaterThanOrEqual(6);
+		}
+});
+
+test.each([
+	["cards", CARD_SPACING],
+	["pills", PILL_SPACING],
+])("runs no line through a box of %s when a column wraps", (_, spacing) => {
+	const many = Array.from({ length: spacing.rows + 2 }, (_item, i) => `t${String(i)}`);
+	const links = [...many.map((id) => link("hub", id)), link(many.at(-1)!, "hub")];
+	expect(crossed(["hub", ...many], links, spacing)).toEqual([]);
+});
+
 test("roundedPath turns a corner with a curve", () => {
 	const path = roundedPath([
 		{ x: 0, y: 0 },

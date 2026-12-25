@@ -1,4 +1,4 @@
-import { listResourceOutputs } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { ArrowRightIcon, ChevronRightIcon } from "lucide-react";
 import { Link } from "react-router";
 
@@ -14,6 +14,7 @@ import type { DashboardScope } from "@/pages/dashboard/widgets";
 
 import { PILL_SPACING, layoutGraph } from "./layout";
 import { MapCanvas } from "./MapCanvas";
+import { ReferencesError } from "./ReferencesError";
 import { useServiceMap } from "./useServiceMap";
 
 const HEIGHT = 280;
@@ -21,9 +22,9 @@ const HEIGHT = 280;
 const LIMIT = 30;
 
 function WidgetBody({ scope }: { scope: DashboardScope }) {
-	const { graph, total, linesHidden, error, refetch } = useServiceMap(scope, LIMIT);
+	const { graph, total, linesUnknown, error, referencesError, refetch } = useServiceMap(scope, LIMIT);
 	if (error !== null)
-		return <ErrorState error={error} what="the service map" rpc={listResourceOutputs} onRetry={refetch} />;
+		return <ErrorState error={error} what="the service map" rpc={listWorkspaceResources} onRetry={refetch} />;
 	if (total !== undefined)
 		return <EmptyState title={total > 10_000 ? "More than 10,000 resources" : `${total.toLocaleString()} resources`} />;
 	if (graph === undefined) return <Skeleton className="w-full" style={{ height: HEIGHT }} />;
@@ -39,29 +40,32 @@ function WidgetBody({ scope }: { scope: DashboardScope }) {
 		);
 	// Drawn at full size so names stay readable; a wider graph scrolls.
 	return (
-		<div className="relative">
-			<div ref={trackScroll} className="peer overflow-auto" style={{ maxHeight: HEIGHT }}>
-				<MapCanvas
-					graph={graph}
-					layout={layoutGraph(
-						graph.nodes.map((node) => node.id),
-						graph.edges,
-						PILL_SPACING,
-					)}
-					scope={scope}
-					linesHidden={linesHidden}
-					zoom={1}
-					compact
-				/>
+		<>
+			{referencesError !== null && <ReferencesError error={referencesError} onRetry={refetch} />}
+			<div className="relative">
+				<div ref={trackScroll} className="peer overflow-auto" style={{ maxHeight: HEIGHT }}>
+					<MapCanvas
+						graph={graph}
+						layout={layoutGraph(
+							graph.nodes.map((node) => node.id),
+							graph.edges,
+							PILL_SPACING,
+						)}
+						scope={scope}
+						linesHidden={linesUnknown}
+						zoom={1}
+						compact
+					/>
+				</div>
+				<span
+					role="img"
+					aria-label="More of the map to the right"
+					className="pointer-events-none absolute inset-y-0 right-0 hidden w-12 items-center justify-end bg-linear-to-l from-panel from-30% pr-1 text-fg2 peer-data-[scroll=middle]:flex peer-data-[scroll=start]:flex"
+				>
+					<ChevronRightIcon className="size-4" />
+				</span>
 			</div>
-			<span
-				role="img"
-				aria-label="More of the map to the right"
-				className="pointer-events-none absolute inset-y-0 right-0 hidden w-12 items-center justify-end bg-linear-to-l from-panel from-30% pr-1 text-fg2 peer-data-[scroll=middle]:flex peer-data-[scroll=start]:flex"
-			>
-				<ChevronRightIcon className="size-4" />
-			</span>
-		</div>
+		</>
 	);
 }
 

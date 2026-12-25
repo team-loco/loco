@@ -27,11 +27,13 @@ export function TypeIcon({ type }: { type: ResourceType }) {
 
 export type NodeStatus = StatusStyle & { unwell: boolean };
 
+const JOB_TROUBLE = new Set<StatusStyle["glyph"]>(["err", "warn", "off"]);
+
 /** The status the Resources page shows for a resource, and whether it needs attention. */
 export function nodeStatus(resource: Resource, environmentId: string, lastRun?: JobRun): NodeStatus | undefined {
 	const style = rowStatus(resource, environmentId, lastRun);
 	if (style === undefined) return undefined;
-	// A job that is running or waiting is as it should be.
-	const unwell = resource.type === ResourceType.JOB ? style.glyph === "err" : style.glyph !== "ok";
+	// A job that is running, waiting or paused is as it should be.
+	const unwell = resource.type === ResourceType.JOB ? JOB_TROUBLE.has(style.glyph) : style.glyph !== "ok";
 	return { ...style, unwell };
 }

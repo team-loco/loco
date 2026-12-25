@@ -1,7 +1,13 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { JobRunOutcome } from "@gen/loco/deployment/v1/job_pb";
-import { PlacementStatus } from "@gen/loco/deployment/v1/deployment_pb";
+import {
+	DeploymentSchema,
+	DeploymentService,
+	DeploymentStatus,
+	PlacementStatus,
+} from "@gen/loco/deployment/v1/deployment_pb";
+import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceSchema, ResourceService, ResourceStatus, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { TokenService } from "@gen/loco/token/v1/token_pb";
 import { EntityType, Scope } from "@gen/loco/token/v1/token_pb";
@@ -109,7 +115,7 @@ test("an environment with no resources says so", async () => {
 	await expect.element(page.getByText("No resources in", { exact: false })).toBeVisible();
 });
 
-test("a failed read of the references can be retried", async () => {
+test("a failed read of the references keeps the boxes and can be retried", async () => {
 	let fail = true;
 	await openMap(
 		mapApi().on(ResourceService, {
@@ -119,11 +125,36 @@ test("a failed read of the references can be retried", async () => {
 			},
 		}),
 	);
-	const retry = page.getByRole("button", { name: "Retry", exact: true });
-	await expect.element(retry).toBeVisible();
-	fail = false;
-	await retry.click();
+	await expect.element(page.getByRole("alert").getByText("Couldn’t load the lines")).toBeVisible();
 	await expect.element(box("web")).toBeVisible();
+	await expect.element(page.getByText("No references yet.", { exact: false })).not.toBeInTheDocument();
+	await expect.element(page.getByText("References")).not.toBeInTheDocument();
+	fail = false;
+	await page.getByRole("button", { name: "Retry", exact: true }).click();
+	await expect.poll(() => lines("reference")).toBe(1);
+	await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+});
+
+test("the widget draws its boxes beside a failed read of the references", async () => {
+	const api = mapApi().on(ResourceService, {
+		listResourceOutputs: () => {
+			throw new ConnectError("database offline", Code.Internal);
+		},
+	});
+	await setup("dashboard", desktop, api);
+	await expect.element(page.getByText("Couldn’t load the lines")).toBeVisible();
+	await expect.element(box("web")).toBeVisible();
+});
+
+test("a failed resource list is reported as that call", async () => {
+	await openMap(
+		mapApi().on(ResourceService, {
+			listWorkspaceResources: () => {
+				throw new ConnectError("database offline", Code.Internal);
+			},
+		}),
+	);
+	await expect.element(page.getByText("ResourceService/ListWorkspaceResources")).toBeVisible();
 });
 
 test("the dashboard widget draws the map and links to it", async () => {
@@ -185,19 +216,48 @@ test("a failed update shows on the map and flags the box in the widget", async (
 	await expect.element(box("api").getByText("Update failed")).not.toBeInTheDocument();
 });
 
+const scroller = () => page.getByRole("region", { name: "Map" }).element();
+
 test("dragging from a box pans the map without opening it, and dragging in its details does not", async () => {
 	await setup("map", [390, 844], chainApi());
-	const map = page.getByRole("region", { name: "Map" });
 	await expect.element(box("b")).toBeVisible();
 	await userEvent.dragAndDrop(box("b"), box("a"));
-	await expect.poll(() => map.element().scrollLeft).toBeGreaterThan(0);
+	await expect.poll(() => scroller().scrollLeft).toBeGreaterThan(0);
 	expect(page.getByRole("dialog").elements()).toHaveLength(0);
-	const panned = map.element().scrollLeft;
+	const panned = scroller().scrollLeft;
 	await box("b").click();
-	const details = page.getByRole("dialog");
-	await expect.element(details.getByText("Downstream", { exact: true })).toBeInTheDocument();
-	await userEvent.dragAndDrop(details.getByText("Downstream", { exact: true }), details.getByText("Upstream"));
-	expect(map.element().scrollLeft).toBe(panned);
+	const heading = page.getByRole("dialog").getByText("Downstream", { exact: true });
+	await expect.element(heading).toBeInTheDocument();
+	await userEvent.dragAndDrop(heading, heading, {
+		sourcePosition: { x: 80, y: 5 },
+		targetPosition: { x: 5, y: 5 },
+	});
+	expect(scroller().scrollLeft).toBe(panned);
+});
+
+test("a drag released outside the map is over", async () => {
+	await setup("map", [390, 844], chainApi());
+	const outside = page.getByRole("heading", { name: "Service map" });
+	await box("b").click();
+	await userEvent.keyboard("{Escape}");
+	const map = page.getByRole("region", { name: "Map" });
+	const across = { targetPosition: { x: 200, y: 300 } };
+	await userEvent.dragAndDrop(outside, map, across);
+	expect(scroller().scrollLeft).toBe(0);
+	await userEvent.dragAndDrop(box("b"), outside, { targetPosition: { x: 2, y: 5 } });
+	await expect.poll(() => scroller().scrollLeft).toBeGreaterThan(0);
+	const panned = scroller().scrollLeft;
+	await userEvent.dragAndDrop(outside, map, across);
+	expect(scroller().scrollLeft).toBe(panned);
+});
+
+test("Tab from an opened line closes it and moves on through the map", async () => {
+	await openMap();
+	await openLine(LINE);
+	await expect.element(page.getByRole("dialog")).toBeVisible();
+	await userEvent.tab();
+	await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+	expect(document.activeElement).not.toBe(document.body);
 });
 
 test("a workspace with more resources than the widget draws shows only their number", async () => {
@@ -255,4 +315,127 @@ test("a job's box shows the outcome of its newest run", async () => {
 	});
 	await openMap(api);
 	await expect.element(page.getByRole("button", { name: /^nightly, / }).getByText("Failing")).toBeInTheDocument();
+});
+
+/** Deployed in staging only, and configured in production, with everything a restart and a roll back need. */
+function stagingOnly() {
+	const resource = service("web", ["us-ca-1"]);
+	resource.environmentStatuses = create(ResourceSchema, {
+		environmentStatuses: [
+			{
+				environmentId: "env-2",
+				status: ResourceStatus.HEALTHY,
+				regions: [
+					{
+						region: "us-ca-1",
+						deploymentId: "dep-s",
+						servingDeploymentId: "dep-s",
+						lastGoodDeploymentId: "dep-good",
+						desiredReplicas: 1,
+						readyReplicas: 1,
+					},
+				],
+			},
+		],
+	}).environmentStatuses;
+	const deployment = (id: string) =>
+		create(DeploymentSchema, { id, resourceId: resource.id, environmentId: "env-2", status: DeploymentStatus.RUNNING });
+	return mapApi("PUBLIC_URL", [resource])
+		.on(EnvironmentService, {
+			listEnvironments: () => ({
+				environments: [
+					{ id: "env-1", workspaceId: "wks-1", slug: "production", name: "production" },
+					{ id: "env-2", workspaceId: "wks-1", slug: "staging", name: "staging" },
+				],
+			}),
+		})
+		.on(DeploymentService, {
+			listDeployments: () => ({ deployments: [deployment("dep-s")] }),
+			getDeployment: (request) => ({ deployment: deployment(request.deploymentId) }),
+		});
+}
+
+test.each(["map", "resources"] as const)(
+	"the %s row menu offers no restart or roll back for another environment",
+	async (view) => {
+		await setup(view, desktop, stagingOnly());
+		if (view === "map") await box("web").click();
+		await page.getByRole("button", { name: "Actions for web", exact: true }).click();
+		await expect.element(page.getByRole("menuitem", { name: /^Restart/ })).toHaveAttribute("aria-disabled", "true");
+		await expect.element(page.getByRole("menuitem", { name: /^Roll back/ })).not.toBeInTheDocument();
+	},
+);
+
+test("a picked region that no box is in any more gives way to all regions", async () => {
+	let resources = [WEB, API];
+	const { queryClient } = await openMap(
+		mapApi().on(ResourceService, { listWorkspaceResources: () => ({ resources }) }),
+	);
+	await page.getByRole("button", { name: "eu-de-1", exact: true }).click();
+	await expect.element(page.getByText("1 of 2", { exact: true })).toBeVisible();
+	resources = [service("web", ["us-ca-1"]), service("api", ["ap-south-1"])];
+	await queryClient.refetchQueries();
+	await expect.element(page.getByRole("button", { name: "All regions" })).toHaveAttribute("aria-pressed", "true");
+	await expect.element(page.getByText("1 of 2", { exact: true })).not.toBeInTheDocument();
+});
+
+test("the widget says there is more to the right once its map grows", async () => {
+	const links = (slugs: string[]) => ({
+		resources: slugs.slice(1).map((slug, i) => ({ resourceSlug: slug, usedBy: [{ resourceSlug: slugs[i]! }] })),
+	});
+	let slugs = chain.slice(0, 2);
+	const api = mapApi().on(ResourceService, {
+		listWorkspaceResources: () => ({ resources: slugs.map((slug) => service(slug, ["us-ca-1"])) }),
+		listResourceOutputs: () => links(slugs),
+	});
+	const { queryClient } = await setup("dashboard", [390, 844], api);
+	const more = page.getByRole("img", { name: "More of the map to the right" });
+	await expect.element(box("b")).toBeVisible();
+	await expect.element(more).not.toBeInTheDocument();
+	slugs = chain;
+	await queryClient.refetchQueries();
+	await expect.element(more).toBeVisible();
+});
+
+test("a degraded job is flagged on its pill in the widget", async () => {
+	const job = create(ResourceSchema, {
+		id: "res-nightly",
+		workspaceId: "wks-1",
+		slug: "nightly",
+		name: "nightly",
+		type: ResourceType.JOB,
+		environments: [{ environmentId: "env-1", spec: { spec: { case: "job", value: { schedule: "@daily" } } } }],
+		environmentStatuses: [{ environmentId: "env-1", status: ResourceStatus.DEGRADED }],
+	});
+	await setup("dashboard", desktop, mapApi("PUBLIC_URL", [job, API]));
+	await expect.element(page.getByRole("button", { name: /^nightly, / }).getByText("Degraded")).toBeInTheDocument();
+});
+
+test.each([30, 31])("the widget asks for one page of %i resources and draws at most 30", async (count) => {
+	const resources = Array.from({ length: count }, (_, i) => service(`r${String(i)}`, ["us-ca-1"]));
+	const api = mapApi().on(ResourceService, {
+		listWorkspaceResources: (request) => ({
+			resources: resources.slice(0, request.pageSize || count),
+			totalCount: count,
+		}),
+		listResourceOutputs: () => ({}),
+	});
+	await setup("dashboard", desktop, api);
+	const map = page.getByRole("button", { name: "r0, Service", exact: true });
+	if (count > 30) await expect.element(page.getByText("31 resources", { exact: true })).toBeVisible();
+	else await expect.element(map).toBeVisible();
+	expect(api.requests(ResourceService, "listWorkspaceResources")).toContainEqual(
+		expect.objectContaining({ pageSize: 30, includeTotalCount: true }),
+	);
+	expect(api.requests(ResourceService, "listResourceOutputs")).toHaveLength(count > 30 ? 0 : 1);
+	expect(map.elements()).toHaveLength(count > 30 ? 0 : 1);
+});
+
+test("Fit zooms out until the whole map is in view", async () => {
+	await setup("map", [390, 844], chainApi());
+	await expect.element(page.getByText("60%", { exact: true })).toBeVisible();
+	expect(scroller().scrollWidth).toBeGreaterThan(scroller().clientWidth);
+	await page.getByRole("button", { name: "Fit to view" }).click();
+	await expect.poll(() => scroller().scrollWidth - scroller().clientWidth).toBeLessThanOrEqual(1);
+	await expect.element(page.getByText("60%", { exact: true })).not.toBeInTheDocument();
 });
