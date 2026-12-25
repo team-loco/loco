@@ -1,3 +1,4 @@
+import { trackScroll } from "@/lib/track-scroll";
 import { ColumnPicker, type ColumnPickerProps } from "./ColumnPicker";
 import { columnOrder, parseOrder } from "./column-order";
 import { columnCanHide, defaultColumnVisibility, parseColumnVisibility } from "./column-visibility";
@@ -260,30 +261,6 @@ function fitBounds<T extends RowData>(
 	return {
 		minWidth: column.columnDef.minSize ?? MIN_WIDTH,
 		maxWidth: index === 0 ? `min(${max}, 50cqi)` : max,
-	};
-}
-
-// Marks overflow and scroll position so pinned columns can show the edge of the scrolling content.
-function trackScroll(container: HTMLElement | null) {
-	if (container === null) return;
-	const update = () => {
-		const max = container.scrollWidth - container.clientWidth;
-		if (max <= 1) container.removeAttribute("data-scroll");
-		else
-			container.setAttribute(
-				"data-scroll",
-				container.scrollLeft >= max - 1 ? "end" : container.scrollLeft > 0 ? "middle" : "start",
-			);
-	};
-	update();
-	const observer = new ResizeObserver(update);
-	observer.observe(container);
-	const head = container.querySelector("[data-slot=table-header] > tr");
-	if (head !== null) observer.observe(head);
-	container.addEventListener("scroll", update, { passive: true });
-	return () => {
-		observer.disconnect();
-		container.removeEventListener("scroll", update);
 	};
 }
 

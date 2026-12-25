@@ -22,7 +22,7 @@ function CardBody({ node, environmentId }: { node: MapNode; environmentId: strin
 	const status = nodeStatus(node, environmentId);
 	const more = node.regions.length - CARD_REGIONS;
 	return (
-		<span className="flex size-full flex-col justify-between p-2.5">
+		<span className="flex size-full flex-col justify-between p-3">
 			<span className="flex min-w-0 items-center gap-2">
 				<span className="flex size-7 shrink-0 items-center justify-center rounded-[7px] bg-panel2 text-fg2 [&_svg]:size-4">
 					<TypeIcon type={node.resource.type} />
@@ -55,8 +55,8 @@ function CardBody({ node, environmentId }: { node: MapNode; environmentId: strin
 function PillBody({ node, environmentId }: { node: MapNode; environmentId: string }) {
 	const status = nodeStatus(node, environmentId);
 	return (
-		<span className="flex size-full min-w-0 items-center gap-2 px-2 text-[12.5px]">
-			<span className="shrink-0 text-fg2 [&_svg]:size-4">
+		<span title={node.resource.name} className="flex size-full min-w-0 items-center gap-1.5 px-1.5 text-[12px]">
+			<span className="shrink-0 text-fg2 [&_svg]:size-3.5">
 				<TypeIcon type={node.resource.type} />
 			</span>
 			<span className="truncate">{node.resource.name}</span>

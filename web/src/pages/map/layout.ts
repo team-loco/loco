@@ -5,18 +5,18 @@ export interface Spacing {
 	gapX: number;
 	gapY: number;
 	rows: number;
+	/** How far apart the lanes of lines to neighbouring boxes sit. */
+	lane: number;
 }
 
-export const CARD_SPACING: Spacing = { width: 180, height: 96, gapX: 70, gapY: 28, rows: 12 };
-export const PILL_SPACING: Spacing = { width: 140, height: 40, gapX: 44, gapY: 20, rows: 6 };
+export const CARD_SPACING: Spacing = { width: 180, height: 116, gapX: 70, gapY: 28, rows: 12, lane: 5 };
+export const PILL_SPACING: Spacing = { width: 92, height: 36, gapX: 20, gapY: 24, rows: 6, lane: 2 };
 
 /** Columns the grid of unconnected boxes has at least. */
 const GRID_COLUMNS = 4;
 const CORNER = 8;
-/** How far a line running right to left sits from one running left to right between the same boxes. */
-const BACK_LANE = 8;
-/** How far apart the lanes of lines to neighbouring boxes sit. */
-const TARGET_LANE = 5;
+/** Lanes between a line running right to left and one running left to right between the same boxes. */
+const BACK_LANES = 1.6;
 
 export interface Point {
 	x: number;
@@ -62,7 +62,8 @@ function chains(ids: readonly string[], links: readonly Link[]) {
 
 /** Referring boxes sit left of what they read; boxes with no line fill a grid underneath. */
 export function layoutGraph(ids: readonly string[], links: readonly Link[], spacing: Spacing): Layout {
-	const { width, height, gapX, gapY, rows } = spacing;
+	const { width, height, gapX, gapY, rows, lane } = spacing;
+	let top = gapX / 2;
 	const linked = new Set(links.flatMap(({ from, to }) => [from, to]));
 	const connected = ids.filter((id) => linked.has(id));
 	const { depth, callers } = chains(connected, links);
@@ -70,7 +71,7 @@ export function layoutGraph(ids: readonly string[], links: readonly Link[], spac
 	const positions = new Map<string, Point>();
 	const place = (id: string, column: number, line: number) => {
 		row.set(id, line);
-		positions.set(id, { x: gapX / 2 + column * (width + gapX), y: gapY + line * (height + gapY) });
+		positions.set(id, { x: gapX / 2 + column * (width + gapX), y: line * (height + gapY) });
 	};
 	// The mean row of the placed boxes that read this one, so lines stay short.
 	const pull = (id: string) => {
@@ -95,9 +96,16 @@ export function layoutGraph(ids: readonly string[], links: readonly Link[], spac
 	loose.forEach((id, i) => {
 		place(id, i % across, tallest + Math.floor(i / across));
 	});
+	// A line past a column into the first row runs above the boxes, as far from the edge as they are from the side.
+	const over = links.some(({ from, to }) => {
+		const [a, b] = [positions.get(from), positions.get(to)];
+		return b?.y === 0 && a !== undefined && Math.abs(b.x - a.x) > width + gapX;
+	});
+	if (over) top += gapY / 2 + lane;
+	for (const at of positions.values()) at.y += top;
 	const used = Math.max(columns, Math.min(loose.length, across));
 	const lines = tallest + Math.ceil(loose.length / across);
-	return { positions, width: used * (width + gapX), height: gapY + lines * (height + gapY) };
+	return { positions, width: used * (width + gapX), height: top + lines * (height + gapY) };
 }
 
 /** The most a graph drawn `width` wide, and `height` tall when given, is scaled to show all of it. */
@@ -106,14 +114,14 @@ export function fitZoom(layout: Layout, width: number, height = Number.POSITIVE_
 }
 
 /** A line's corners between two boxes; a line past a column runs in the empty strip above its target's row. */
-export function routeLine(from: Point, to: Point, { width, height, gapX, gapY }: Spacing): Point[] {
+export function routeLine(from: Point, to: Point, { width, height, gapX, gapY, lane }: Spacing): Point[] {
 	const columns = Math.round((to.x - from.x) / (width + gapX));
-	const lane = columns < 0 ? BACK_LANE : 0;
+	const back = columns < 0 ? BACK_LANES * lane : 0;
 	// Lines to neighbouring boxes turn and run in different lanes, so each can be followed to its box.
 	const cell = Math.round(to.x / (width + gapX)) + 2 * Math.round(to.y / (height + gapY));
-	const own = lane + ((cell % 3) - 1) * TARGET_LANE;
-	const y1 = from.y + height / 2 + lane;
-	const y2 = to.y + height / 2 + lane;
+	const own = back + ((cell % 3) - 1) * lane;
+	const y1 = from.y + height / 2 + back;
+	const y2 = to.y + height / 2 + back;
 	if (columns === 0) {
 		const edge = from.x + width;
 		const gutter = edge + gapX / 2 + own;
