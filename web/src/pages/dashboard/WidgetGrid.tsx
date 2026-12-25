@@ -1,3 +1,5 @@
+import { ServiceMapWidget } from "@/pages/map/ServiceMapWidget";
+
 import { ErrorEvents } from "./ErrorEvents";
 import { JobSchedule } from "./JobSchedule";
 import { RecentBuilds } from "./RecentBuilds";
@@ -15,6 +17,8 @@ function WidgetView({ type, scope }: { type: WidgetType; scope: DashboardScope }
 			return <SpendWidget />;
 		case "allocated":
 			return <AllocatedWidget scope={scope} />;
+		case "serviceMap":
+			return <ServiceMapWidget scope={scope} />;
 		case "errorEvents":
 			return <ErrorEvents scope={scope} />;
 		case "deployments":

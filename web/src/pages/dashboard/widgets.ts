@@ -1,5 +1,14 @@
 export type WidgetType =
-	"requests" | "errors" | "bandwidth" | "spend" | "allocated" | "errorEvents" | "deployments" | "builds" | "jobs";
+	| "requests"
+	| "errors"
+	| "bandwidth"
+	| "spend"
+	| "allocated"
+	| "serviceMap"
+	| "errorEvents"
+	| "deployments"
+	| "builds"
+	| "jobs";
 
 export interface Widget {
 	type: WidgetType;
@@ -13,6 +22,7 @@ export const WIDGET_SIZE: Record<WidgetType, WidgetSize> = {
 	bandwidth: "quarter",
 	spend: "quarter",
 	allocated: "quarter",
+	serviceMap: "half",
 	errorEvents: "half",
 	deployments: "full",
 	builds: "half",
@@ -25,6 +35,7 @@ export const DEFAULT_WIDGETS: Widget[] = [
 	{ type: "bandwidth" },
 	{ type: "spend" },
 	{ type: "allocated" },
+	{ type: "serviceMap" },
 	{ type: "errorEvents" },
 	{ type: "deployments" },
 	{ type: "builds" },

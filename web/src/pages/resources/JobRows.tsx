@@ -7,7 +7,6 @@ import type { JobActivity } from "@gen/loco/resource/v1/resource_pb";
 
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { ErrorState } from "@/components/design/ErrorState";
-import { StatusBadge } from "@/components/design/StatusBadge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { configuredJob, describeSchedule, isManualJob } from "@/lib/job";
 import { principalLabel } from "@/lib/deployment-utils";
@@ -19,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { timelineTicks } from "@/pages/dashboard/job-timeline";
 import { MARK_CLASS, MARK_LABEL, runKind } from "@/pages/job/chart";
 import { runDurationMs } from "@/pages/job/runs";
-import { JOB_STATE_STYLE, jobSnapshot, jobState } from "@/pages/job/state";
+import { jobSnapshot } from "@/pages/job/state";
 import { useJobActivity } from "@/pages/job/useJobActivity";
 
 import { NameCell, plainCells, Regions, ResourceCellContext, rowPath, StatusCell } from "./cells";
@@ -147,22 +146,12 @@ function columns(
 			size: 120,
 			accessorFn: (row) => (isDraftRow(row) ? undefined : row.cells.get(environmentId)?.status),
 			meta: { fit: true, label: "Status" },
-			cell: ({ row }) => {
-				if (isDraftRow(row.original)) return <StatusCell row={row.original} />;
-				const snap = jobSnapshot(environmentStatus(row.original.resource, environmentId));
-				return (
-					<StatusBadge
-						{...JOB_STATE_STYLE[
-							jobState(
-								pausedOf(row.original),
-								snap.actives,
-								lastOf(row.original),
-								configuredJob(row.original.resource, environmentId)?.schedule ?? "",
-							)
-						]}
-					/>
-				);
-			},
+			cell: ({ row }) => (
+				<StatusCell
+					row={row.original}
+					lastRun={isDraftRow(row.original) ? undefined : activities.get(row.original.resource.id)?.lastFinishedRun}
+				/>
+			),
 		},
 		{
 			id: "name",

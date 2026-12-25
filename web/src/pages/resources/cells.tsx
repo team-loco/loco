@@ -3,6 +3,7 @@ import { ImageRef } from "@/components/design/ImageRef";
 import { Link, useLocation } from "react-router";
 import type { DeploymentBucket } from "@gen/loco/deployment/v1/deployment_pb";
 import type { AllocationCoverage } from "@gen/loco/capacity/v1/capacity_pb";
+import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceType, type ResourceReservation } from "@gen/loco/resource/v1/resource_pb";
 
@@ -10,7 +11,7 @@ import { CellText } from "@/components/design/DataTable";
 import { DeployMarkers } from "@/components/design/DeployMarkers";
 import { Skeleton } from "@/components/design/Skeleton";
 import { Sparkline } from "@/components/design/Sparkline";
-import { ROLLOUT_STYLE, StatusBadge, resourceStatusStyle } from "@/components/design/StatusBadge";
+import { StatusBadge } from "@/components/design/StatusBadge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { deployMarkers } from "@/lib/deploy-markers";
 import { DRAFT_NOTE, draftRepository, type Draft } from "@/lib/drafts";
@@ -23,6 +24,7 @@ import { useTimePreferences } from "@/lib/useTimePreferences";
 
 import { objectsLabel, sizeLabel } from "./bucket-row";
 import type { BucketUsages } from "./useBucketUsage";
+import { rowStatus } from "./row-status";
 import { isDraftRow, regionNames, replicasLabel, rowName, type EnvCell, type ListRow } from "./table";
 
 /** The request-rate series behind the traffic column. */
@@ -78,19 +80,18 @@ function useActiveCell(row: ListRow): EnvCell | undefined {
 	return row.cells.get(active.id);
 }
 
-export function StatusCell({ row }: { row: ListRow }) {
-	const { nowMs } = useCells();
+export function StatusCell({ row, lastRun }: { row: ListRow; lastRun?: JobRun | undefined }) {
+	const { nowMs, active } = useCells();
 	const cell = useActiveCell(row);
 	if (isDraftRow(row)) return <StatusBadge glyph="draft" label="Draft" />;
-	if (cell === undefined) return <span className="text-fg4">—</span>;
-	const style = resourceStatusStyle(cell.status);
-	const rollout = cell.rollout === undefined ? undefined : ROLLOUT_STYLE[cell.rollout];
-	const label = rollout?.short ?? style.label;
+	const status = active === undefined ? undefined : rowStatus(row.resource, active.id, lastRun);
+	if (cell === undefined || status === undefined) return <span className="text-fg4">—</span>;
+	const { label, glyph } = status;
 	const tip = [
 		cell.note,
 		cell.deployedMs === 0 ? "" : `Deployed ${formatRelative(cell.deployedMs, nowMs, { past: true })}`,
 	].filter((s) => s !== "");
-	const content = <StatusBadge glyph={rollout?.glyph ?? style.glyph} label={label} />;
+	const content = <StatusBadge glyph={glyph} label={label} />;
 	if (tip.length === 0) return content;
 	return (
 		<Tooltip>

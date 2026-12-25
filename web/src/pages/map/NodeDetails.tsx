@@ -1,0 +1,187 @@
+import { ResourceType } from "@gen/loco/resource/v1/resource_pb";
+import { ActivityIcon, ArrowRightIcon, FolderOpenIcon, ScrollTextIcon, WaypointsIcon } from "lucide-react";
+import { Link } from "react-router";
+
+import { Button } from "@/components/design/Button";
+import { DetailFact } from "@/components/design/DetailFact";
+import { ImageRef } from "@/components/design/ImageRef";
+import { RegionChips } from "@/components/design/PlacementChips";
+import { StatusBadge, resourceStatusStyle } from "@/components/design/StatusBadge";
+import { useCurrentDeployments } from "@/hooks/useWorkspaceDeployments";
+import { useEnvironments } from "@/hooks/useEnvironment";
+import { useNow } from "@/hooks/useNow";
+import { environmentStatus } from "@/lib/resource-status";
+import { observabilityPath, resourcePath } from "@/lib/routes";
+import { ResourceCellContext, plainCells } from "@/pages/resources/cells";
+import { RowActions } from "@/pages/resources/RowActions";
+import { buildRows } from "@/pages/resources/table";
+import { NO_BUCKET_USAGE } from "@/pages/resources/useBucketUsage";
+
+import type { Graph, MapEdge, MapNode } from "./graph";
+import { typeLabel } from "./node-kind";
+import { ReferenceList, Unresolved } from "./References";
+import type { MapScope } from "./useServiceMap";
+
+const NOW_TICK_MS = 60_000;
+
+function views(node: MapNode, { orgId, workspaceId, envSlug }: MapScope) {
+	const { id, slug, type } = node.resource;
+	const observe = (view: "logs" | "metrics" | "traces") =>
+		observabilityPath(orgId, workspaceId, view, { env: envSlug, r: [slug] });
+	const logs = { label: "Logs", icon: <ScrollTextIcon />, to: observe("logs") };
+	if (type === ResourceType.BUCKET) {
+		const to = resourcePath(orgId, workspaceId, id, { env: envSlug, browse: "1" });
+		return [{ label: "Browse objects", icon: <FolderOpenIcon />, to }];
+	}
+	if (type === ResourceType.JOB) return [logs];
+	return [
+		logs,
+		{ label: "Metrics", icon: <ActivityIcon />, to: observe("metrics") },
+		{ label: "Traces", icon: <WaypointsIcon />, to: observe("traces") },
+	];
+}
+
+function Connections({
+	title,
+	lines,
+	end,
+	graph,
+	onSelect,
+}: {
+	title: string;
+	lines: readonly MapEdge[];
+	end: "from" | "to";
+	graph: Graph;
+	onSelect: (id: string) => void;
+}) {
+	const byId = new Map(graph.nodes.map((node) => [node.id, node]));
+	return (
+		<section aria-label={title} className="flex flex-col gap-1.5 border-t border-line pt-2">
+			<span className="text-[12px] text-fg3">{title}</span>
+			{lines.length === 0 && <span className="text-[12.5px] text-fg4">None</span>}
+			{lines.map((line) => {
+				const other = byId.get(line[end])!;
+				const target = byId.get(line.to)!;
+				return (
+					<div key={other.id} className="flex flex-col gap-1">
+						<button
+							type="button"
+							className="max-w-full self-start text-left text-[13px] break-all underline-offset-2 hover:underline"
+							onClick={() => {
+								onSelect(other.id);
+							}}
+						>
+							{other.resource.name}
+						</button>
+						<ReferenceList references={line.references} />
+						{line.unresolved.length > 0 && <Unresolved target={target.resource.name} regions={line.unresolved} />}
+					</div>
+				);
+			})}
+		</section>
+	);
+}
+
+export function NodeDetails({
+	node,
+	graph,
+	scope,
+	linesHidden,
+	onSelect,
+}: {
+	node: MapNode;
+	graph: Graph;
+	scope: MapScope;
+	linesHidden: boolean;
+	onSelect: (id: string) => void;
+}) {
+	const { orgId, workspaceId, environmentId, envSlug } = scope;
+	const { resource, status } = node;
+	const { environments, active } = useEnvironments();
+	const nowMs = useNow(NOW_TICK_MS).getTime();
+	const deployments = useCurrentDeployments([resource], environmentId);
+	const row = buildRows([resource], deployments, environments, environmentId)[0]!;
+	const regions = environmentStatus(resource, environmentId)?.regions ?? [];
+	const cells = plainCells({ orgId, workspaceId, environments, active, nowMs, creators: new Map() }, NO_BUCKET_USAGE);
+	return (
+		<>
+			<div className="flex items-center gap-2">
+				<span className="flex min-w-0 flex-1 flex-col">
+					<span title={resource.name} className="truncate text-[13.5px] font-medium">
+						{resource.name}
+					</span>
+					<span className="text-[11.5px] text-fg3">{typeLabel(resource.type)}</span>
+				</span>
+				<Button
+					variant="ghost"
+					size="icon-xs"
+					aria-label={`Open ${resource.name}`}
+					nativeButton={false}
+					render={<Link to={resourcePath(orgId, workspaceId, resource.id, { env: envSlug })} />}
+				>
+					<ArrowRightIcon />
+				</Button>
+				<ResourceCellContext value={cells}>
+					<RowActions row={row} />
+				</ResourceCellContext>
+			</div>
+			<dl className="m-0 text-[12.5px]">
+				<DetailFact term="Status">{status === undefined ? "—" : <StatusBadge {...status} />}</DetailFact>
+				{row.image !== "" && (
+					<DetailFact term="Image">
+						<ImageRef image={row.image} />
+					</DetailFact>
+				)}
+				{regions.length === 0 && node.regions.length > 0 && (
+					<DetailFact term="Regions">
+						<RegionChips regions={node.regions} />
+					</DetailFact>
+				)}
+			</dl>
+			{regions.length > 0 && (
+				<ul aria-label="Regions" className="m-0 list-none rounded-control border border-line p-0">
+					{regions.map((region) => (
+						<li
+							key={region.region}
+							className="flex items-center gap-2 border-b border-line px-2.5 py-1.5 last:border-b-0"
+						>
+							<span className="flex-1 font-mono text-[12px]">{region.region}</span>
+							<StatusBadge {...resourceStatusStyle(region.status)} />
+							{resource.type === ResourceType.SERVICE && (
+								<span className="text-[12px] text-fg3">
+									{region.readyReplicas} of {region.desiredReplicas} replicas
+								</span>
+							)}
+						</li>
+					))}
+				</ul>
+			)}
+			<nav aria-label="Views" className="flex flex-wrap gap-1.5">
+				{views(node, scope).map((view) => (
+					<Button key={view.label} variant="outline" size="xs" nativeButton={false} render={<Link to={view.to} />}>
+						{view.icon}
+						{view.label}
+					</Button>
+				))}
+			</nav>
+			{!linesHidden && (
+				<>
+					<Connections
+						title="Upstream"
+						lines={graph.edges.filter((edge) => edge.to === node.id)}
+						end="from"
+						graph={graph}
+						onSelect={onSelect}
+					/>
+					<Connections
+						title="Downstream"
+						lines={graph.edges.filter((edge) => edge.from === node.id)}
+						end="to"
+						graph={graph}
+						onSelect={onSelect}
+					/>
+				</>
+			)}
+		</>
+	);
+}
