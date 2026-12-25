@@ -3,18 +3,10 @@ import { useShownPage } from "@/hooks/useTokenPage";
 import { tokenPageLabel } from "@/lib/paging";
 
 import type { ResourceGroup } from "./query";
-import { groupPageSizes } from "./table";
+import { GROUP_PAGE_SIZES } from "./table";
 
 /** The pager under one group of the resources card; `extra` counts rows the group shows that the server did not list, such as drafts. */
-export function GroupPager({
-	group,
-	defaultSize,
-	extra = 0,
-}: {
-	group: ResourceGroup;
-	defaultSize: number;
-	extra?: number;
-}) {
+export function GroupPager({ group, extra = 0 }: { group: ResourceGroup; extra?: number }) {
 	const { pager, resources, size, total, query } = group;
 	const shown = useShownPage(
 		pager.page,
@@ -26,7 +18,7 @@ export function GroupPager({
 			{...pager}
 			{...shown}
 			total={resources.length + extra}
-			pageSizes={groupPageSizes(defaultSize)}
+			pageSizes={GROUP_PAGE_SIZES[group.kind]}
 			pageSize={size}
 			onPageSize={group.setSize}
 		/>

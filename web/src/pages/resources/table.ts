@@ -18,10 +18,12 @@ import { readyMs, tsMs } from "@/lib/time";
 
 export const ALL = "all";
 export const NOT_DEPLOYED = "not-deployed";
-export const PAGE_SIZES = [25, 50, 100] as const;
-
-/** How many resources each group of the resources page lists on a page until its pager says otherwise. */
-export const GROUP_PAGE_SIZES = { service: 25, job: 10, bucket: 10 } as const;
+/** The page sizes each group of the resources page offers, its default first; job activity reads at most 50 jobs. */
+export const GROUP_PAGE_SIZES = {
+	service: [25, 50, 100],
+	job: [10, 25, 50],
+	bucket: [10, 25, 50, 100],
+} as const satisfies Record<string, readonly number[]>;
 
 export type GroupKind = keyof typeof GROUP_PAGE_SIZES;
 
@@ -34,11 +36,6 @@ export const GROUP_PARAMS = {
 
 /** The URL state that takes every group back to its first page. */
 export const FIRST_PAGES = { page: null, jobPage: null, bucketPage: null };
-
-/** The page sizes a group's pager offers: its default and every larger size of the resources table. */
-export function groupPageSizes(defaultSize: number): number[] {
-	return [defaultSize, ...PAGE_SIZES.filter((size) => size > defaultSize)];
-}
 
 export const DRAFT = "draft";
 

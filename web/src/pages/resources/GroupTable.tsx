@@ -13,19 +13,12 @@ import { ResourceCellContext, rowPath, type ResourceCellValues } from "./cells";
 import { GroupHeading } from "./GroupHeading";
 import { GroupPager } from "./GroupPager";
 import type { ResourceGroup } from "./query";
-import {
-	buildRows,
-	GROUP_PAGE_SIZES,
-	GROUP_PARAMS,
-	isDraftRow,
-	serverSorting,
-	type DraftRow,
-	type ListRow,
-} from "./table";
+import { buildRows, GROUP_PARAMS, isDraftRow, serverSorting, type DraftRow, type ListRow } from "./table";
 import type { ResourceView } from "./useResourceView";
 
 const LABELS = { service: "Services", job: "Jobs", bucket: "Buckets" } as const;
 const TABLE_IDS = { service: "resources", job: "resources-jobs", bucket: "resources-buckets" } as const;
+
 /**
  * One type's heading, table and pager, its drafts after the first page's rows, the shown columns held in the URL;
  * nothing while it has no rows.
@@ -93,7 +86,7 @@ export function GroupTable({
 				onRowClick={(row) => void navigate(rowPath(row.original, orgId, workspaceId, search, active?.slug))}
 				className="[--row-h:62px]"
 			/>
-			<GroupPager group={group} defaultSize={GROUP_PAGE_SIZES[kind]} extra={shownDrafts.length} />
+			<GroupPager group={group} extra={shownDrafts.length} />
 		</ResourceCellContext>
 	);
 }

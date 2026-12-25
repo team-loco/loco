@@ -711,3 +711,17 @@ test("with only buckets shown the reservations request names no resource", async
 		pageSize: 1,
 	});
 });
+
+test("jobs page in tens, twenty-fives or fifties, and an old hundred falls back to ten", async () => {
+	const jobs = Array.from({ length: 60 }, (_, i) =>
+		create(ResourceSchema, { ...job, id: `job-${String(i)}`, name: `report-${String(i).padStart(2, "0")}` }),
+	);
+	const { api } = await setup("resources", desktop, groupsApi(jobs), "?env=production&jobSize=100");
+	const rows = page.getByRole("group", { name: "Rows per page" });
+	for (const size of ["10", "25", "50"])
+		await expect.element(rows.getByRole("button", { name: size, exact: true })).toBeVisible();
+	await expect.element(rows.getByRole("button", { name: "100", exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByRole("table", { name: "Jobs", exact: true }).getByRole("row")).toHaveLength(11);
+	const sizes = api.requests(ResourceService, "queryJobActivity").map((r) => r.resourceIds.length);
+	expect(Math.max(...sizes)).toBe(10);
+});

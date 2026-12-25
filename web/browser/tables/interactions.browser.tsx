@@ -572,6 +572,7 @@ test("resources: the column picker hides and restores a column without navigatin
 	expect(router.state.location.pathname).toBe(location);
 	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
 });
+
 for (const view of (Object.keys(views) as View[]).filter(
 	(candidate) => candidate !== "audit" && candidate !== "workspaces",
 )) {

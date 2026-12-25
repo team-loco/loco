@@ -1,8 +1,14 @@
+import { Code, ConnectError } from "@connectrpc/connect";
+import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceOrder, ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { showTitlesAsTooltips } from "@/lib/title-tooltip";
-import { base, shellApi } from "./controls-fixture";
+import { AppRoutes } from "@/App";
+import { AuthProvider } from "@/auth/AuthProvider";
+import { ThemeProvider } from "@/lib/ThemeProvider";
+import { renderApp } from "../fixture";
+import { base, orgId, shellApi, workspaceId } from "./controls-fixture";
 import { renderShell } from "./controls-fixture";
 
 beforeAll(showTitlesAsTooltips);
@@ -114,4 +120,34 @@ test("title tooltips follow mouse and focus, dismiss on Escape and explain only 
 	} finally {
 		vi.useRealTimers();
 	}
+});
+
+test("a failed environment list is asked for once, and again on the next page", async () => {
+	let down = true;
+	const api = shellApi().on(EnvironmentService, {
+		listEnvironments: () => {
+			if (down) throw new ConnectError("environments unavailable", Code.Internal);
+			return { environments: [{ id: "env-1", workspaceId: "wks-1", slug: "production", name: "production" }] };
+		},
+	});
+	await page.viewport(1280, 900);
+	localStorage.setItem("loco:active-org:v1", orgId);
+	localStorage.setItem("loco:active-workspace:v1", workspaceId);
+	const { router } = await renderApp(
+		<AuthProvider>
+			<ThemeProvider>
+				<AppRoutes />
+			</ThemeProvider>
+		</AuthProvider>,
+		{ api, route: `${base}/resources`, path: "*" },
+	);
+	await expect.element(page.getByRole("alert")).toMatchTextContent(/environments/);
+	// A page that loops asks again well within this wait.
+	await new Promise((resolve) => setTimeout(resolve, 500));
+	expect(api.requests(EnvironmentService, "listEnvironments")).toHaveLength(1);
+	down = false;
+	await router.navigate(`${base}/secrets`);
+	await expect.poll(() => api.requests(EnvironmentService, "listEnvironments")).toHaveLength(2);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Secrets" })).toBeVisible();
+	expect(router.state.location.pathname).toBe(`${base}/secrets`);
 });

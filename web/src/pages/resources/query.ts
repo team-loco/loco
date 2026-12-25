@@ -18,16 +18,7 @@ import { tokenPager } from "@/lib/paging";
 import { draftSearchFields, type Draft } from "@/lib/drafts";
 import type { Sort } from "@/lib/sort-parser";
 
-import {
-	ALL,
-	DRAFT,
-	GROUP_PAGE_SIZES,
-	GROUP_PARAMS,
-	groupPageSizes,
-	NOT_DEPLOYED,
-	STATUS_FILTERS,
-	type GroupKind,
-} from "./table";
+import { ALL, DRAFT, GROUP_PAGE_SIZES, GROUP_PARAMS, NOT_DEPLOYED, STATUS_FILTERS, type GroupKind } from "./table";
 import type { ResourceView } from "./useResourceView";
 
 export type ResourcesInput = MessageInitShape<typeof ListWorkspaceResourcesRequestSchema>;
@@ -131,10 +122,10 @@ export function useResourceGroup(view: ResourceView, kind: GroupKind) {
 		[setState, kind],
 	);
 	const wanted = (view.filter.type === ALL || view.filter.type === kind) && !view.draftsOnly;
-	const defaultSize = GROUP_PAGE_SIZES[kind];
+	const sizes: readonly (10 | 25 | 50 | 100)[] = GROUP_PAGE_SIZES[kind];
 	const parsers = useMemo(
-		() => ({ size: parseAsNumberLiteral(groupPageSizes(defaultSize)).withDefault(defaultSize) }),
-		[defaultSize],
+		() => ({ size: parseAsNumberLiteral(GROUP_PAGE_SIZES[kind]).withDefault(GROUP_PAGE_SIZES[kind][0]) }),
+		[kind],
 	);
 	const [{ size }, setSize] = useQueryStates(parsers, {
 		history: "replace",
@@ -181,7 +172,7 @@ export function useResourceGroup(view: ResourceView, kind: GroupKind) {
 		size,
 		setSize: (next: number) => {
 			onTokens(null);
-			void setSize({ size: groupPageSizes(defaultSize).find((n) => n === next) ?? null });
+			void setSize({ size: sizes.find((n) => n === next) ?? null });
 		},
 	};
 }

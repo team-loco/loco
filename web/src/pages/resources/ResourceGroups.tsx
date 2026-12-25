@@ -37,6 +37,8 @@ export function ResourceGroups({ orgId, workspaceId }: { orgId: string; workspac
 	const drafts = shownDrafts(view.drafts, filter);
 	const reserved = [...services.resources, ...jobs.resources].map((resource) => resource.id).toSorted();
 	const reservedPending = services.loading || jobs.loading;
+	// A group still loading holds nothing back once the other has ids to ask about.
+	const idsSettled = reserved.length > 0 || !reservedPending;
 	const scope = environment?.id;
 	const reservations = useConnectQuery(
 		listResourceAllocations,
@@ -47,7 +49,7 @@ export function ResourceGroups({ orgId, workspaceId }: { orgId: string; workspac
 			pageSize: Math.max(reserved.length, 1),
 		},
 		{
-			enabled: environment !== undefined && (reserved.length > 0 || !reservedPending),
+			enabled: environment !== undefined && idsSettled,
 			meta: { scope },
 			// Rows keep their reservations while the other group's ids join the request.
 			placeholderData: (previous, previousQuery) => (previousQuery?.meta?.["scope"] === scope ? previous : undefined),
