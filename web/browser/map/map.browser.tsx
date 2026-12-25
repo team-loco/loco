@@ -251,6 +251,31 @@ test("a drag released outside the map is over", async () => {
 	expect(scroller().scrollLeft).toBe(panned);
 });
 
+test("a press whose release never arrives neither follows the pointer nor doubles the next drag", async () => {
+	await setup("map", [390, 844], chainApi());
+	await expect.element(box("b")).toBeVisible();
+	const map = scroller();
+	const { left, top } = map.getBoundingClientRect();
+	const at = (x: number, buttons: number) => ({
+		pointerType: "mouse",
+		button: 0,
+		buttons,
+		clientX: left + x,
+		clientY: top + 200,
+		bubbles: true,
+	});
+	const press = () => map.dispatchEvent(new PointerEvent("pointerdown", at(200, 1)));
+	const move = (x: number, buttons: number) => window.dispatchEvent(new PointerEvent("pointermove", at(x, buttons)));
+	press();
+	move(100, 0);
+	expect(map.scrollLeft).toBe(0);
+	press();
+	press();
+	move(150, 1);
+	expect(map.scrollLeft).toBe(50);
+	window.dispatchEvent(new PointerEvent("pointerup", at(150, 0)));
+});
+
 test("Tab from an opened line closes it and moves on through the map", async () => {
 	await openMap();
 	await openLine(LINE);

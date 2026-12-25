@@ -10,7 +10,7 @@ export interface Spacing {
 }
 
 export const CARD_SPACING: Spacing = { width: 180, height: 116, gapX: 70, gapY: 28, rows: 12, lane: 5 };
-export const PILL_SPACING: Spacing = { width: 92, height: 36, gapX: 20, gapY: 24, rows: 6, lane: 2 };
+export const PILL_SPACING: Spacing = { width: 92, height: 36, gapX: 22, gapY: 24, rows: 6, lane: 3 };
 
 /** Columns the grid of unconnected boxes has at least. */
 const GRID_COLUMNS = 4;
@@ -103,7 +103,7 @@ export function layoutGraph(ids: readonly string[], links: readonly Link[], spac
 	for (const at of positions.values()) at.y += top;
 	const used = Math.max(columns, Math.min(loose.length, across));
 	const lines = tallest + Math.ceil(loose.length / across);
-	return { positions, width: used * (width + gapX), height: top + lines * (height + gapY) };
+	return { positions, width: used * (width + gapX), height: top + lines * (height + gapY) - gapY + gapX / 2 };
 }
 
 /** The most a graph drawn `width` wide, and `height` tall when given, is scaled to show all of it. */

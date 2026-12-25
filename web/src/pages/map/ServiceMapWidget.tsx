@@ -41,7 +41,11 @@ function WidgetBody({ scope }: { scope: DashboardScope }) {
 	// Drawn at full size so names stay readable; a wider graph scrolls.
 	return (
 		<>
-			{referencesError !== null && <ReferencesError error={referencesError} onRetry={refetch} />}
+			{referencesError !== null && (
+				<div className="p-2">
+					<ReferencesError error={referencesError} onRetry={refetch} />
+				</div>
+			)}
 			<div className="relative">
 				<div ref={trackScroll} className="peer overflow-auto" style={{ maxHeight: HEIGHT }}>
 					<MapCanvas

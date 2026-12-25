@@ -11,20 +11,28 @@ function onScrollbar(element: HTMLElement, press: PointerEvent): boolean {
 /** Mouse drag to pan a scroller, for presses that start inside its own element rather than in a popover. */
 export function useDragPan() {
 	const pannedRef = useRef(false);
+	const pressRef = useRef<AbortController | null>(null);
 	return {
 		onPointerDown: (event: PointerEvent<HTMLElement>) => {
 			pannedRef.current = false;
+			// A release the window never heard, as under a context menu, leaves the last press open.
+			pressRef.current?.abort();
 			const element = event.currentTarget;
 			const inside = event.target instanceof Node && element.contains(event.target);
 			const primary = event.pointerType === "mouse" && event.button === 0;
 			if (!inside || !primary || onScrollbar(element, event)) return;
 			// The window hears the drag and its release wherever the pointer goes.
 			const press = new AbortController();
+			pressRef.current = press;
 			const { signal } = press;
 			let from = { x: event.clientX, y: event.clientY };
 			window.addEventListener(
 				"pointermove",
 				(move) => {
+					if (move.buttons === 0) {
+						press.abort();
+						return;
+					}
 					const [dx, dy] = [move.clientX - from.x, move.clientY - from.y];
 					if (!pannedRef.current && Math.hypot(dx, dy) <= SLOP) return;
 					element.scrollBy(-dx, -dy);
