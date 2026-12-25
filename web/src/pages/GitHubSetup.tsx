@@ -14,6 +14,7 @@ import { Page } from "@/components/design/Page";
 import { Spinner } from "@/components/design/Spinner";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import {
+	START_AGAIN_ELSEWHERE,
 	afterAuthorize,
 	clearPending,
 	linkFailure,
@@ -48,6 +49,10 @@ export function GitHubSetup() {
 	const orgId = authorized?.orgId ?? own?.orgId ?? activeOrgId;
 	const orgName = orgs.find((org) => org.id === orgId)?.name;
 	const failure = rejected ?? linkFailure(step);
+	// Only an organization this tab or the page has already named can be tried again.
+	const asksOrg = step.kind === "installed" && own === null;
+	const retryOrgId = authorized?.orgId ?? own?.orgId ?? (asksOrg ? activeOrgId : null);
+	const choosing = authorized !== undefined && afterAuthorize(authorized.accounts, own).kind === "choose";
 	const workspaceId = orgId === activeOrgId ? activeWorkspaceId : null;
 	const returnTo = own?.returnTo ?? (orgId === null ? "/organizations" : orgSettingsPath(orgId, workspaceId));
 
@@ -121,12 +126,12 @@ export function GitHubSetup() {
 					title="Couldn't connect GitHub"
 					action={
 						<>
-							{failure.retry && orgId !== null && (
+							{failure.retry && retryOrgId !== null && (
 								<Button
 									type="button"
 									disabled={start.isPending}
 									onClick={() => {
-										startOver(orgId);
+										startOver(retryOrgId);
 									}}
 								>
 									Try again
@@ -139,12 +144,13 @@ export function GitHubSetup() {
 					}
 				>
 					{failure.message}
+					{failure.retry && retryOrgId === null && ` ${START_AGAIN_ELSEWHERE}`}
 				</EmptyState>
 			</Page>
 		);
 	}
 	// An install that began outside this tab names no organization; the user says which one gets the account.
-	if (step.kind === "installed" && own === null) {
+	if (asksOrg) {
 		return (
 			<Page>
 				<EmptyState
@@ -181,11 +187,7 @@ export function GitHubSetup() {
 			</Page>
 		);
 	}
-	if (
-		step.kind === "authorized" &&
-		authorized !== undefined &&
-		afterAuthorize(authorized.accounts, own).kind === "choose"
-	) {
+	if (step.kind === "authorized" && choosing) {
 		return (
 			<GitHubAccounts
 				authorized={authorized}

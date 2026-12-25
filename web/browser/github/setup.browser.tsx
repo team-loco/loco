@@ -27,7 +27,7 @@ const INSTALL = "https://github.example/apps/loco/installations/new?state=s1";
 const RETURN_TO = "/org/org-1/wks/ws-1/settings?scope=org";
 const AUTHORIZED = "?code=c1&state=s1";
 
-const { AVAILABLE, CONNECTED, NOT_ADMIN } = InstalledAccountStatus;
+const { AVAILABLE, CONNECTED, NOT_ADMIN, ROLE_UNKNOWN } = InstalledAccountStatus;
 
 function startedHere(extra: { installationId?: string; installOpened?: boolean } = {}) {
 	writePending(pendingFrom(AUTHORIZE, "org-1", RETURN_TO, extra));
@@ -44,6 +44,7 @@ async function renderSetup(api: FakeApi, query: string) {
 			<Routes>
 				<Route path="/github/setup" element={<GitHubSetup />} />
 				<Route path="/org/:orgId/wks/:workspaceId/settings" element={<h1>Organization settings</h1>} />
+				<Route path="/org/:orgId/settings" element={<h1>Organization settings</h1>} />
 			</Routes>
 		</ContextProvider>,
 		{ api, route: `/github/setup${query}`, path: "*" },
@@ -139,10 +140,18 @@ test("a user who administers none of the accounts is told who can connect them",
 	expect(vi.mocked(redirectTo)).toHaveBeenCalledWith(INSTALL);
 });
 
+test("an account whose role GitHub withheld cannot be picked and is not called someone else's", async () => {
+	startedHere();
+	await renderSetup(connecting([["guarded", ROLE_UNKNOWN]]), AUTHORIZED);
+	await expect.element(row("guarded")).toMatchTextContent("Role not confirmed by GitHub");
+	await expect.element(page.getByText("GitHub refused to tell Loco your role", { exact: false })).toBeVisible();
+	expect(page.getByRole("button", { name: /^Connect / }).elements()).toHaveLength(0);
+});
+
 test("a list that leaves accounts out says so", async () => {
 	startedHere();
 	await renderSetup(connecting([["umbrella", AVAILABLE]], { moreAccounts: true }), AUTHORIZED);
-	await expect.element(page.getByText("the 100 with the newest installs", { exact: false })).toBeVisible();
+	await expect.element(page.getByText("The list holds at most 100.", { exact: false })).toBeVisible();
 });
 
 test("after an install the user authorizes again, and the new account connects without asking", async () => {
@@ -202,6 +211,23 @@ test("cancelling on GitHub offers another try and the way back", async () => {
 	await expect.element(page.getByRole("heading", { name: "Organization settings" })).toBeVisible();
 	expect(api.requests(GitHubService, "authorizeInstallation")).toHaveLength(0);
 });
+
+test.each([
+	{ name: "cancelled", query: "?error=access_denied&state=from-cli", text: "You cancelled on GitHub" },
+	{ name: "expired", query: "?code=c1&state=from-cli", text: "expired or was already used" },
+])(
+	"a connection from the CLI that is $name points back to the command instead of another organization",
+	async ({ query, text }) => {
+		const api = connecting([], { authorizeError: new ConnectError("gone", Code.FailedPrecondition) });
+		await renderSetup(api, query);
+		await expect.element(page.getByText(text, { exact: false })).toBeVisible();
+		await expect.element(page.getByText("from the loco command, run it again", { exact: false })).toBeVisible();
+		await expect.element(button("Try again")).not.toBeInTheDocument();
+		await button("Back").click();
+		await expect.element(page.getByRole("heading", { name: "Organization settings" })).toBeVisible();
+		expect(api.requests(GitHubService, "startInstallation")).toHaveLength(0);
+	},
+);
 
 test("an expired link says so and can start again", async () => {
 	startedHere();

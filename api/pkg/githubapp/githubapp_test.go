@@ -70,7 +70,7 @@ func TestUserInstallationsReportWhichAccountsTheUserAdministers(t *testing.T) {
 	server.AddInstallation(installationID+1, "initech")
 	server.SetRole("initech", "alice", "member")
 	server.AddInstallation(installationID+2, "globex")
-	server.SetRole("globex", "alice", githubtest.RoleBlocked)
+	server.SetRole("globex", "alice", githubtest.RoleRefused)
 	server.AddUserInstallation(installationID+3, "alice")
 	// A repository collaborator of a personal account can access its installation.
 	server.AddUserInstallation(installationID+4, "bob")
@@ -83,17 +83,30 @@ func TestUserInstallationsReportWhichAccountsTheUserAdministers(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []githubapp.UserInstallation{
-		{ID: installationID, AccountLogin: "Acme", Admin: true},
-		{ID: installationID + 3, AccountLogin: "alice", Admin: true},
-		{ID: installationID + 4, AccountLogin: "bob"},
-		{ID: installationID + 2, AccountLogin: "globex"},
-		{ID: installationID + 1, AccountLogin: "initech"},
+		{ID: installationID, AccountLogin: "Acme", Role: githubapp.RoleAdmin},
+		{ID: installationID + 3, AccountLogin: "alice", Role: githubapp.RoleAdmin},
+		{ID: installationID + 4, AccountLogin: "bob", Role: githubapp.RoleOther},
+		{ID: installationID + 2, AccountLogin: "globex", Role: githubapp.RoleUnknown},
+		{ID: installationID + 1, AccountLogin: "initech", Role: githubapp.RoleOther},
 	}
 	if !slices.Equal(got, want) || more {
 		t.Fatalf("installations = %+v, more %v; want %+v", got, more, want)
 	}
 	if _, _, err = app.UserInstallations(t.Context(), "expired"); !errors.Is(err, githubapp.ErrBadCode) {
 		t.Fatalf("unknown code err = %v, want ErrBadCode", err)
+	}
+}
+
+func TestUserInstallationsFailWhenARoleLookupIsRateLimited(t *testing.T) {
+	t.Parallel()
+	server, app := newApp(t)
+	server.AddInstallation(installationID, "Acme")
+	server.SetRole("acme", "alice", githubtest.RoleThrottled)
+	server.AddCode("code", "alice")
+
+	_, _, err := app.UserInstallations(t.Context(), "code")
+	if gitHubErr, ok := errors.AsType[*githubapp.Error](err); !ok || !gitHubErr.RateLimited {
+		t.Fatalf("err = %v, want a rate limit", err)
 	}
 }
 

@@ -33,6 +33,9 @@ const (
 	InstalledAccountStatus_INSTALLED_ACCOUNT_STATUS_CONNECTED InstalledAccountStatus = 2
 	// The caller's GitHub user can access the installation but does not administer the account.
 	InstalledAccountStatus_INSTALLED_ACCOUNT_STATUS_NOT_ADMIN InstalledAccountStatus = 3
+	// GitHub refused to tell the app the caller's role in the account, as it does when the organization
+	// blocks the app, has not accepted its Members permission, or allows only listed IP addresses.
+	InstalledAccountStatus_INSTALLED_ACCOUNT_STATUS_ROLE_UNKNOWN InstalledAccountStatus = 4
 )
 
 // Enum value maps for InstalledAccountStatus.
@@ -42,12 +45,14 @@ var (
 		1: "INSTALLED_ACCOUNT_STATUS_AVAILABLE",
 		2: "INSTALLED_ACCOUNT_STATUS_CONNECTED",
 		3: "INSTALLED_ACCOUNT_STATUS_NOT_ADMIN",
+		4: "INSTALLED_ACCOUNT_STATUS_ROLE_UNKNOWN",
 	}
 	InstalledAccountStatus_value = map[string]int32{
-		"INSTALLED_ACCOUNT_STATUS_UNSPECIFIED": 0,
-		"INSTALLED_ACCOUNT_STATUS_AVAILABLE":   1,
-		"INSTALLED_ACCOUNT_STATUS_CONNECTED":   2,
-		"INSTALLED_ACCOUNT_STATUS_NOT_ADMIN":   3,
+		"INSTALLED_ACCOUNT_STATUS_UNSPECIFIED":  0,
+		"INSTALLED_ACCOUNT_STATUS_AVAILABLE":    1,
+		"INSTALLED_ACCOUNT_STATUS_CONNECTED":    2,
+		"INSTALLED_ACCOUNT_STATUS_NOT_ADMIN":    3,
+		"INSTALLED_ACCOUNT_STATUS_ROLE_UNKNOWN": 4,
 	}
 )
 
@@ -521,7 +526,7 @@ func (x *AuthorizeInstallationRequest) GetCode() string {
 type AuthorizeInstallationResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
-	// By name; at most 100, those with the newest installations.
+	// By name; at most 100, the newest among the first 1,000 installations GitHub lists.
 	Accounts []*InstalledAccount `protobuf:"bytes,2,rep,name=accounts,proto3" json:"accounts,omitempty"`
 	// Whether the GitHub user can access installations that accounts leaves out.
 	MoreAccounts bool `protobuf:"varint,3,opt,name=more_accounts,json=moreAccounts,proto3" json:"more_accounts,omitempty"`
@@ -1819,12 +1824,13 @@ const file_loco_github_v1_github_proto_rawDesc = "" +
 	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12\x1a\n" +
 	"\brevision\x18\x03 \x01(\x03R\brevision\"2\n" +
 	"\x14DeleteSourceResponse\x12\x1a\n" +
-	"\brevision\x18\x01 \x01(\x03R\brevision*\xba\x01\n" +
+	"\brevision\x18\x01 \x01(\x03R\brevision*\xe5\x01\n" +
 	"\x16InstalledAccountStatus\x12(\n" +
 	"$INSTALLED_ACCOUNT_STATUS_UNSPECIFIED\x10\x00\x12&\n" +
 	"\"INSTALLED_ACCOUNT_STATUS_AVAILABLE\x10\x01\x12&\n" +
 	"\"INSTALLED_ACCOUNT_STATUS_CONNECTED\x10\x02\x12&\n" +
-	"\"INSTALLED_ACCOUNT_STATUS_NOT_ADMIN\x10\x032\xd8\b\n" +
+	"\"INSTALLED_ACCOUNT_STATUS_NOT_ADMIN\x10\x03\x12)\n" +
+	"%INSTALLED_ACCOUNT_STATUS_ROLE_UNKNOWN\x10\x042\xd8\b\n" +
 	"\rGitHubService\x12h\n" +
 	"\x11StartInstallation\x12(.loco.github.v1.StartInstallationRequest\x1a).loco.github.v1.StartInstallationResponse\x12t\n" +
 	"\x15AuthorizeInstallation\x12,.loco.github.v1.AuthorizeInstallationRequest\x1a-.loco.github.v1.AuthorizeInstallationResponse\x12q\n" +

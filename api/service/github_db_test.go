@@ -8,6 +8,7 @@ import (
 	"path"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
@@ -27,6 +28,7 @@ const (
 	accountAvailable = githubv1.InstalledAccountStatus_INSTALLED_ACCOUNT_STATUS_AVAILABLE
 	accountConnected = githubv1.InstalledAccountStatus_INSTALLED_ACCOUNT_STATUS_CONNECTED
 	accountNotAdmin  = githubv1.InstalledAccountStatus_INSTALLED_ACCOUNT_STATUS_NOT_ADMIN
+	accountUnknown   = githubv1.InstalledAccountStatus_INSTALLED_ACCOUNT_STATUS_ROLE_UNKNOWN
 
 	acmeInstallation  = 101
 	otherInstallation = 202
@@ -170,15 +172,22 @@ func TestGitHubConnectMarksAccountsThatCannotBeConnected(t *testing.T) {
 	t.Parallel()
 	f := newGitHubFixture(t)
 	f.github.SetRole("other", "carol", "member")
+	const refused = 303
+	f.github.AddInstallation(refused, "Guarded")
+	f.github.SetRole("guarded", "carol", githubtest.RoleRefused)
 	if err := f.connect(t, f.owner(t), f.orgID, acmeInstallation); err != nil {
 		t.Fatal(err)
 	}
 
-	got := statuses(f.authorize(t, f.owner(t), f.start(t, f.owner(t), f.orgID), acmeAdminCode))
-	want := map[string]githubv1.InstalledAccountStatus{acmeLogin: accountConnected, "Other": accountNotAdmin}
+	state := f.start(t, f.owner(t), f.orgID)
+	got := statuses(f.authorize(t, f.owner(t), state, acmeAdminCode))
+	want := map[string]githubv1.InstalledAccountStatus{
+		acmeLogin: accountConnected, "Other": accountNotAdmin, "Guarded": accountUnknown,
+	}
 	if !maps.Equal(got, want) {
 		t.Fatalf("accounts = %v, want %v", got, want)
 	}
+	requireCode(t, f.complete(f.owner(t), state, refused), connect.CodePermissionDenied, "a refused role lookup")
 }
 
 func TestGitHubConnectRefusesAnExpiredState(t *testing.T) {
@@ -329,22 +338,44 @@ func TestGitHubConnectASecondStartEndsTheFirst(t *testing.T) {
 	}
 }
 
-// A start in another tab while GitHub answers the first tab's authorization keeps the second connection.
-func TestGitHubConnectAStartDuringAuthorizationWins(t *testing.T) {
+// startsBeforeReplace runs start right before each Replace, as a second tab can.
+type startsBeforeReplace struct {
+	authStore
+
+	start func()
+}
+
+func (s startsBeforeReplace) Replace(ctx context.Context, key string, previous, value []byte, ttl time.Duration) error {
+	s.start()
+	return s.authStore.Replace(ctx, key, previous, value, ttl)
+}
+
+func TestGitHubConnectAStartAfterGitHubAnsweredWins(t *testing.T) {
 	t.Parallel()
 	f := newGitHubFixture(t)
 	ctx := f.owner(t)
 	first := f.start(t, ctx, f.orgID)
 	var second string
-	f.github.SetOnUser(func() { second = f.start(t, ctx, f.orgID) })
+	store := f.server.state
+	f.server.state = startsBeforeReplace{authStore: store, start: func() { second = f.start(t, ctx, f.orgID) }}
 	_, err := f.tryAuthorize(ctx, first, acmeAdminCode)
 	requireCode(t, err, connect.CodeFailedPrecondition, "the replaced connection")
-	f.github.SetOnUser(nil)
+	f.server.state = store
 
 	f.authorize(t, ctx, second, acmeAdminCode)
 	if err = f.complete(ctx, second, acmeInstallation); err != nil {
 		t.Fatalf("complete the second: %v", err)
 	}
+}
+
+func TestGitHubConnectTakesOnlyTheConnectionItRead(t *testing.T) {
+	t.Parallel()
+	f := newGitHubFixture(t)
+	ctx := f.owner(t)
+	state := f.start(t, ctx, f.orgID)
+	_, err := f.server.take(ctx, gitHubInstallKey(f.ownerID), []byte("an earlier connection"))
+	requireCode(t, err, connect.CodeFailedPrecondition, "taking a connection that changed")
+	f.authorize(t, ctx, state, acmeAdminCode)
 }
 
 func TestGitHubConnectStoresNoUserToken(t *testing.T) {

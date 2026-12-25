@@ -21617,7 +21617,7 @@
               "$ref": "#/components/schemas/loco.github.v1.InstalledAccount"
             },
             "title": "accounts",
-            "description": "By name; at most 100, those with the newest installations."
+            "description": "By name; at most 100, the newest among the first 1,000 installations GitHub lists."
           },
           "moreAccounts": {
             "type": "boolean",
@@ -21859,7 +21859,8 @@
           "INSTALLED_ACCOUNT_STATUS_UNSPECIFIED",
           "INSTALLED_ACCOUNT_STATUS_AVAILABLE",
           "INSTALLED_ACCOUNT_STATUS_CONNECTED",
-          "INSTALLED_ACCOUNT_STATUS_NOT_ADMIN"
+          "INSTALLED_ACCOUNT_STATUS_NOT_ADMIN",
+          "INSTALLED_ACCOUNT_STATUS_ROLE_UNKNOWN"
         ]
       },
       "loco.github.v1.ListBranchesRequest": {

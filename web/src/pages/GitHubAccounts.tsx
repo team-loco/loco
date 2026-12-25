@@ -30,6 +30,7 @@ export function GitHubAccounts({
 	const { accounts, moreAccounts } = authorized;
 	const needsOwner = accounts.some((account) => account.status === InstalledAccountStatus.NOT_ADMIN);
 	const connected = accounts.some((account) => account.status === InstalledAccountStatus.CONNECTED);
+	const roleUnknown = accounts.some((account) => account.status === InstalledAccountStatus.ROLE_UNKNOWN);
 	const canConnect = accounts.some((account) => account.status === InstalledAccountStatus.AVAILABLE);
 	return (
 		<Page className="max-w-[720px]">
@@ -45,6 +46,12 @@ export function GitHubAccounts({
 				<Notice>
 					Only an owner of a GitHub account can connect it. Ask an owner to connect it, or install the Loco app on an
 					account you own.
+				</Notice>
+			)}
+			{roleUnknown && (
+				<Notice>
+					GitHub refused to tell Loco your role in some organizations. Ask an owner of the organization to approve the
+					permissions the Loco app requests and, if the organization limits access by IP address, to allow Loco&apos;s.
 				</Notice>
 			)}
 			<SettingsCard className="px-5 py-[18px]">
@@ -75,7 +82,7 @@ export function GitHubAccounts({
 			)}
 			{moreAccounts && (
 				<span className="text-[13px] text-fg3">
-					You can access more accounts than this list holds. It shows the 100 with the newest installs.
+					You can access more accounts than Loco lists here. The list holds at most 100.
 				</span>
 			)}
 			<div className="flex flex-wrap gap-2">
@@ -114,9 +121,11 @@ function AccountAction({
 			</Button>
 		);
 	}
-	return (
-		<span className="shrink-0 text-fg3">
-			{account.status === InstalledAccountStatus.CONNECTED ? "Already connected" : "You aren't an owner"}
-		</span>
-	);
+	return <span className="shrink-0 text-fg3">{UNAVAILABLE_REASON[account.status]}</span>;
 }
+
+const UNAVAILABLE_REASON: Partial<Record<InstalledAccountStatus, string>> = {
+	[InstalledAccountStatus.CONNECTED]: "Already connected",
+	[InstalledAccountStatus.NOT_ADMIN]: "You aren't an owner",
+	[InstalledAccountStatus.ROLE_UNKNOWN]: "Role not confirmed by GitHub",
+};

@@ -30,6 +30,33 @@ func (q *Queries) GetAuthState(ctx context.Context, key string) ([]byte, error) 
 	return value, err
 }
 
+const replaceAuthState = `-- name: ReplaceAuthState :execrows
+UPDATE auth_states
+SET value = $1::bytea, expires_at = NOW() + make_interval(secs => $2::float8)
+WHERE key = $3::text AND value = $4::bytea AND expires_at > NOW()
+`
+
+type ReplaceAuthStateParams struct {
+	Value      []byte  `json:"value"`
+	TtlSeconds float64 `json:"ttlSeconds"`
+	Key        string  `json:"key"`
+	Previous   []byte  `json:"previous"`
+}
+
+// Replaces a live entry only while it holds the value the caller read.
+func (q *Queries) ReplaceAuthState(ctx context.Context, arg ReplaceAuthStateParams) (int64, error) {
+	result, err := q.db.Exec(ctx, replaceAuthState,
+		arg.Value,
+		arg.TtlSeconds,
+		arg.Key,
+		arg.Previous,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setAuthState = `-- name: SetAuthState :exec
 INSERT INTO auth_states (key, value, started_at, expires_at)
 VALUES (

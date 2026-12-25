@@ -113,13 +113,12 @@ export interface SetupFailure {
 }
 
 export const EXPIRED: SetupFailure = {
-	message: "This connection link expired or was already used. Start the connection again.",
+	message: "This connection link expired or was already used.",
 	retry: true,
 };
 
 const INCOMPLETE: SetupFailure = {
-	message:
-		"This page is the end of a GitHub connection, and the link is missing what it needs. Start again from the organization settings.",
+	message: "This page is the end of a GitHub connection, and the link is missing what it needs.",
 	retry: true,
 };
 const REQUESTED: SetupFailure = {
@@ -133,9 +132,13 @@ const CANCELLED: SetupFailure = {
 	retry: true,
 };
 const REFUSED: SetupFailure = {
-	message: "GitHub didn't let Loco check your accounts. Start the connection again.",
+	message: "GitHub didn't let Loco check your accounts.",
 	retry: true,
 };
+
+/** Added to a failure of a connection this tab did not start, whose organization the page does not know. */
+export const START_AGAIN_ELSEWHERE =
+	"If you started from the loco command, run it again. Otherwise connect from the organization settings.";
 
 /** Why a link cannot continue, or null when it can. */
 export function linkFailure(step: SetupStep): SetupFailure | null {

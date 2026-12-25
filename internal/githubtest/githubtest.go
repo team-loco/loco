@@ -120,7 +120,6 @@ type Server struct {
 	tokens map[string]grant
 	// OnArchive, when set before the server is shared, runs before each archive download is served.
 	OnArchive func()
-	onUser    func()
 	// throttled is how many more archive requests get a rate-limit refusal.
 	throttled int
 	// commentID is the ID of the last comment the server added.
@@ -215,18 +214,15 @@ func (s *Server) RemoveCode(code string) {
 	delete(s.codes, code)
 }
 
-// SetOnUser makes the server run hook before it answers who a user token belongs to.
-func (s *Server) SetOnUser(hook func()) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.onUser = hook
-}
-
-// RoleBlocked is the role of a user in an organization that blocks the app from reading it.
-const RoleBlocked = "blocked"
+const (
+	// RoleRefused is the role of a user in an organization that keeps the app from reading it.
+	RoleRefused = "refused"
+	// RoleThrottled is the role of a user whose role lookup GitHub refuses for its secondary rate limit.
+	RoleThrottled = "throttled"
+)
 
 // SetRole makes the user login an active member of the organization org with role admin or member, or
-// RoleBlocked.
+// RoleRefused or RoleThrottled.
 func (s *Server) SetRole(org, login, role string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -320,13 +316,7 @@ func (s *Server) user(next func(http.ResponseWriter, *http.Request, string)) htt
 	}
 }
 
-func (s *Server) userAccount(w http.ResponseWriter, _ *http.Request, login string) {
-	s.mu.Lock()
-	hook := s.onUser
-	s.mu.Unlock()
-	if hook != nil {
-		hook()
-	}
+func (*Server) userAccount(w http.ResponseWriter, _ *http.Request, login string) {
 	writeJSON(w, http.StatusOK, map[string]string{loginField: login})
 }
 
@@ -359,8 +349,14 @@ func (s *Server) membership(w http.ResponseWriter, r *http.Request, login string
 		notFound(w, "Not Found")
 		return
 	}
-	if role == RoleBlocked {
+	switch role {
+	case RoleRefused:
 		writeJSON(w, http.StatusForbidden, map[string]string{messageField: notAccessible})
+		return
+	case RoleThrottled:
+		writeJSON(w, http.StatusForbidden, map[string]string{
+			messageField: "You have exceeded a secondary rate limit. Please wait a few minutes before you try again.",
+		})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"state": "active", "role": role})

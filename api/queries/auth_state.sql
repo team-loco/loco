@@ -11,6 +11,12 @@ VALUES (
 ON CONFLICT (key) DO UPDATE
 SET value = EXCLUDED.value, started_at = EXCLUDED.started_at, expires_at = EXCLUDED.expires_at;
 
+-- Replaces a live entry only while it holds the value the caller read.
+-- name: ReplaceAuthState :execrows
+UPDATE auth_states
+SET value = @value::bytea, expires_at = NOW() + make_interval(secs => @ttl_seconds::float8)
+WHERE key = @key::text AND value = @previous::bytea AND expires_at > NOW();
+
 -- Stores the entries of one new sign-in after deleting the sign-ins older than the newest keep, and
 -- stores none of them while any of their keys is live. An expired row counts as absent, so its key can
 -- be stored again.

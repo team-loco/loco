@@ -109,7 +109,7 @@ message AuthorizeInstallationRequest {
 
 message AuthorizeInstallationResponse {
   string org_id = 1;
-  // By name; at most 100, those with the newest installations.
+  // By name; at most 100, the newest among the first 1,000 installations GitHub lists.
   repeated InstalledAccount accounts = 2;
   // Whether the GitHub user can access installations that accounts leaves out.
   bool more_accounts = 3;
@@ -135,6 +135,9 @@ enum InstalledAccountStatus {
   INSTALLED_ACCOUNT_STATUS_CONNECTED = 2;
   // The caller's GitHub user can access the installation but does not administer the account.
   INSTALLED_ACCOUNT_STATUS_NOT_ADMIN = 3;
+  // GitHub refused to tell the app the caller's role in the account, as it does when the organization
+  // blocks the app, has not accepted its Members permission, or allows only listed IP addresses.
+  INSTALLED_ACCOUNT_STATUS_ROLE_UNKNOWN = 4;
 }
 
 message CompleteInstallationRequest {

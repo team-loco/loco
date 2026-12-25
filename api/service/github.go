@@ -150,10 +150,11 @@ func (s *GitHubServer) AuthorizeInstallation(
 		if encodeErr != nil {
 			return nil, fmt.Errorf("encode GitHub connection: %w", encodeErr)
 		}
-		if _, err = s.take(ctx, key, stored); err != nil {
-			return nil, err
+		err = s.state.Replace(ctx, key, stored, data, gitHubInstallTTL)
+		if errors.Is(err, errAuthStateNotFound) {
+			return nil, errGitHubInstallGone
 		}
-		if err = s.state.Set(ctx, key, data, gitHubInstallTTL); err != nil {
+		if err != nil {
 			return nil, authStoreUnavailable(err)
 		}
 	}
@@ -194,10 +195,15 @@ func installedAccountStatus(
 	if slices.ContainsFunc(connected, func(row genDb.GithubInstallation) bool { return row.ID == account.ID }) {
 		return githubv1.InstalledAccountStatus_INSTALLED_ACCOUNT_STATUS_CONNECTED
 	}
-	if !account.Admin {
+	switch account.Role {
+	case githubapp.RoleAdmin:
+		return githubv1.InstalledAccountStatus_INSTALLED_ACCOUNT_STATUS_AVAILABLE
+	case githubapp.RoleUnknown:
+		return githubv1.InstalledAccountStatus_INSTALLED_ACCOUNT_STATUS_ROLE_UNKNOWN
+	case githubapp.RoleOther:
 		return githubv1.InstalledAccountStatus_INSTALLED_ACCOUNT_STATUS_NOT_ADMIN
 	}
-	return githubv1.InstalledAccountStatus_INSTALLED_ACCOUNT_STATUS_AVAILABLE
+	return githubv1.InstalledAccountStatus_INSTALLED_ACCOUNT_STATUS_UNSPECIFIED
 }
 
 func (s *GitHubServer) CompleteInstallation(
@@ -234,7 +240,7 @@ func (p pendingInstallation) verified(id int64) (githubapp.Installation, bool) {
 		return githubapp.Installation{}, false
 	}
 	for _, account := range p.Authorized.Accounts {
-		if account.ID == id && account.Admin {
+		if account.ID == id && account.Role == githubapp.RoleAdmin {
 			return account.Installation, true
 		}
 	}
