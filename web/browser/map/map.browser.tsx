@@ -94,15 +94,16 @@ test("a private address the caller's region cannot reach is flagged", async () =
 	await expect.element(details.getByRole("listitem")).toHaveTextContent("API_URL reads PRIVATE_URL");
 });
 
-test("filtering and picking a region fade the other boxes", async () => {
+test("filtering and picking a region count the matching resources", async () => {
 	await openMap();
-	await expect.element(box("api")).toBeVisible();
-	await page.getByRole("textbox", { name: "Filter resources" }).fill("web");
-	await expect.element(box("api")).toHaveAttribute("data-faded");
-	await expect.element(box("web")).not.toHaveAttribute("data-faded");
-	await page.getByRole("textbox", { name: "Filter resources" }).fill("");
+	const filter = page.getByRole("textbox", { name: "Filter resources" });
+	const count = page.getByText("1 of 2", { exact: true });
+	await filter.fill("web");
+	await expect.element(count).toBeVisible();
+	await filter.fill("");
+	await expect.element(count).not.toBeInTheDocument();
 	await page.getByRole("button", { name: "eu-de-1", exact: true }).click();
-	await expect.element(box("api")).toHaveAttribute("data-faded");
+	await expect.element(count).toBeVisible();
 });
 
 test("resources with no references are drawn with how to make one", async () => {

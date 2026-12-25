@@ -99,6 +99,7 @@ export function NodeDetails({
 	const { environments, active } = useEnvironments();
 	const nowMs = useNow(NOW_TICK_MS).getTime();
 	const deployments = useCurrentDeployments([resource], environmentId);
+	const status = nodeStatus(node, environmentId);
 	const row = buildRows([resource], deployments, environments, environmentId)[0]!;
 	const current = deployments[0]?.[0];
 	const image = current === undefined ? "" : deploymentImage(current);
@@ -125,9 +126,7 @@ export function NodeDetails({
 				</ResourceCellContext>
 			</div>
 			<dl className="m-0 text-[12.5px]">
-				<DetailFact term="Status">
-					<StatusBadge {...nodeStatus(node, environmentId)} />
-				</DetailFact>
+				<DetailFact term="Status">{status === undefined ? "—" : <StatusBadge {...status} />}</DetailFact>
 				{image !== "" && (
 					<DetailFact term="Image">
 						<ImageRef image={image} />

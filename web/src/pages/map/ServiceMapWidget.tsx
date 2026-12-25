@@ -8,17 +8,19 @@ import { ErrorState } from "@/components/design/ErrorState";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
+import { useWidth } from "@/hooks/useWidth";
 import { serviceMapPath } from "@/lib/routes";
 import type { DashboardScope } from "@/pages/dashboard/widgets";
 
-import { PILL_SPACING, layoutGraph } from "./layout";
+import { PILL_SPACING, fitZoom, layoutGraph } from "./layout";
 import { MapCanvas } from "./MapCanvas";
 import { useServiceMap } from "./useServiceMap";
 
 const HEIGHT = 280;
-const MIN_ZOOM = 0.6;
+const MIN_ZOOM = 0.4;
 
 function WidgetBody({ scope }: { scope: DashboardScope }) {
+	const [width, measure] = useWidth();
 	const { graph, error, refetch } = useServiceMap(scope.orgId, scope.workspaceId, scope.environmentId);
 	if (error !== null)
 		return <ErrorState error={error} what="the service map" rpc={listResourceOutputs} onRetry={refetch} />;
@@ -33,14 +35,14 @@ function WidgetBody({ scope }: { scope: DashboardScope }) {
 				}
 			/>
 		);
-	const { height } = layoutGraph(
+	const layout = layoutGraph(
 		graph.nodes.map((node) => node.id),
 		graph.edges,
 		PILL_SPACING,
 	);
-	const zoom = Math.max(MIN_ZOOM, Math.min(1, HEIGHT / height));
+	const zoom = width === 0 ? MIN_ZOOM : Math.max(MIN_ZOOM, fitZoom(layout, width, HEIGHT));
 	return (
-		<div className="overflow-auto" style={{ height: HEIGHT }}>
+		<div ref={measure} className="overflow-auto" style={{ height: Math.min(HEIGHT, layout.height * zoom) }}>
 			<MapCanvas graph={graph} scope={scope} zoom={zoom} compact />
 		</div>
 	);

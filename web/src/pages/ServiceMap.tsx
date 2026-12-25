@@ -13,14 +13,17 @@ import { SearchInput } from "@/components/design/SearchInput";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useEnvironments } from "@/hooks/useEnvironment";
+import { useWidth } from "@/hooks/useWidth";
 import { matchesFilter, type Graph, type MapNode } from "@/pages/map/graph";
-import { CARD_SPACING, layoutGraph } from "@/pages/map/layout";
+import { CARD_SPACING, fitZoom, layoutGraph } from "@/pages/map/layout";
 import { MapCanvas } from "@/pages/map/MapCanvas";
 import { typeLabel } from "@/pages/map/node-kind";
 import type { MapScope } from "@/pages/map/scope";
 import { useServiceMap } from "@/pages/map/useServiceMap";
 
 const MIN_ZOOM = 0.3;
+/** The smallest zoom the map opens at; names stay readable. */
+const OPENING_ZOOM = 0.6;
 const MAX_ZOOM = 1.5;
 const ZOOM_STEP = 0.1;
 const ALL_REGIONS = "all";
@@ -32,26 +35,28 @@ function clampZoom(zoom: number): number {
 function MapView({ graph, scope }: { graph: Graph; scope: MapScope }) {
 	const [query, setQuery] = useState("");
 	const [region, setRegion] = useState(ALL_REGIONS);
-	const [zoom, setZoom] = useState(1);
+	const [picked, setPicked] = useState<number | null>(null);
+	const [width, measure] = useWidth();
 	const viewportRef = useRef<HTMLDivElement>(null);
 	const regions = [...new Set(graph.nodes.flatMap((node) => node.regions))].toSorted();
-	const picked = region === ALL_REGIONS ? "" : region;
-	const matches = (node: MapNode) => matchesFilter(node, typeLabel(node.resource.type), query, picked);
-	const filtering = query.trim() !== "" || picked !== "";
+	const inRegion = region === ALL_REGIONS ? "" : region;
+	const matches = (node: MapNode) => matchesFilter(node, typeLabel(node.resource.type), query, inRegion);
+	const filtering = query.trim() !== "" || inRegion !== "";
+	const layout = layoutGraph(
+		graph.nodes.map((node) => node.id),
+		graph.edges,
+		CARD_SPACING,
+	);
+	const zoom = picked ?? (width === 0 ? 1 : Math.max(OPENING_ZOOM, fitZoom(layout, width)));
 	const fit = () => {
 		const box = viewportRef.current;
 		if (box === null) return;
-		const { width, height } = layoutGraph(
-			graph.nodes.map((node) => node.id),
-			graph.edges,
-			CARD_SPACING,
-		);
-		setZoom(clampZoom(Math.min(1, box.clientWidth / width, box.clientHeight / height)));
+		setPicked(clampZoom(fitZoom(layout, box.clientWidth, box.clientHeight)));
 		box.scrollTo(0, 0);
 	};
 	return (
 		<>
-			<div className="flex flex-wrap items-center gap-2.5">
+			<div ref={measure} className="flex flex-wrap items-center gap-2.5">
 				<SearchInput
 					className="w-[220px]"
 					aria-label="Filter resources"
@@ -93,7 +98,7 @@ function MapView({ graph, scope }: { graph: Graph; scope: MapScope }) {
 						size="icon-sm"
 						aria-label="Zoom out"
 						onClick={() => {
-							setZoom(clampZoom(zoom - ZOOM_STEP));
+							setPicked(clampZoom(zoom - ZOOM_STEP));
 						}}
 					>
 						<MinusIcon />
@@ -104,7 +109,7 @@ function MapView({ graph, scope }: { graph: Graph; scope: MapScope }) {
 						size="icon-sm"
 						aria-label="Zoom in"
 						onClick={() => {
-							setZoom(clampZoom(zoom + ZOOM_STEP));
+							setPicked(clampZoom(zoom + ZOOM_STEP));
 						}}
 					>
 						<PlusIcon />

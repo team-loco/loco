@@ -33,8 +33,14 @@ function CardBody({ node, environmentId }: { node: MapNode; environmentId: strin
 				</span>
 			</span>
 			<span className="flex items-center gap-1.5 text-[12px] text-fg2">
-				<StatusGlyph glyph={status.glyph} className="size-3" />
-				{status.label}
+				{status === undefined ? (
+					<span className="text-fg4">—</span>
+				) : (
+					<>
+						<StatusGlyph glyph={status.glyph} className="size-3" />
+						{status.label}
+					</>
+				)}
 			</span>
 			<span className="flex gap-1 overflow-hidden whitespace-nowrap">
 				{node.regions.slice(0, CARD_REGIONS).map((region) => (
@@ -54,7 +60,7 @@ function PillBody({ node, environmentId }: { node: MapNode; environmentId: strin
 				<TypeIcon type={node.resource.type} />
 			</span>
 			<span className="truncate">{node.resource.name}</span>
-			{status.unwell && (
+			{status?.unwell && (
 				<span className="ml-auto flex shrink-0 items-center" title={status.label}>
 					<StatusGlyph glyph={status.glyph} className="size-3" />
 					<span className="sr-only">{status.label}</span>
@@ -137,39 +143,42 @@ export function MapCanvas({
 							</marker>
 						))}
 					</defs>
-					{graph.edges.map((edge) => {
-						const caller = byId.get(edge.from)!;
-						const target = byId.get(edge.to)!;
-						const path = roundedPath(routeLine(positions.get(edge.from)!, positions.get(edge.to)!, spacing));
-						const broken = edge.unresolved.length > 0;
-						const tone = broken ? "err" : "fg4";
-						const unrelated = hovered !== null && hovered !== edge.from && hovered !== edge.to;
-						const hidden = !matched.has(edge.from) && !matched.has(edge.to);
-						const reading = `${caller.resource.name} reads variables from ${target.resource.name}`;
-						const key = edgeKey(edge);
-						return (
-							<g key={key} className={cn("group", (unrelated || hidden) && "opacity-15")}>
-								<path
-									data-line={broken ? "unresolved" : "reference"}
-									d={path}
-									fill="none"
-									stroke={`var(--${tone})`}
-									strokeWidth={1.4}
-									strokeDasharray={broken ? "5 4" : undefined}
-									markerEnd={`url(#map-head-${tone})`}
-								/>
-								<PopoverTrigger
-									handle={popover}
-									id={triggerId(key)}
-									payload={key}
-									nativeButton={false}
-									render={<path d={path} fill="none" stroke="transparent" strokeWidth={12} />}
-									aria-label={broken ? `${reading}, can’t resolve in ${edge.unresolved.join(" and ")}` : reading}
-									className="outline-none [pointer-events:stroke] focus-visible:stroke-ring/40"
-								/>
-							</g>
-						);
-					})}
+					{/* Flagged lines paint last, on top of the lines they share a run with. */}
+					{graph.edges
+						.toSorted((a, b) => a.unresolved.length - b.unresolved.length)
+						.map((edge) => {
+							const caller = byId.get(edge.from)!;
+							const target = byId.get(edge.to)!;
+							const path = roundedPath(routeLine(positions.get(edge.from)!, positions.get(edge.to)!, spacing));
+							const broken = edge.unresolved.length > 0;
+							const tone = broken ? "err" : "fg4";
+							const unrelated = hovered !== null && hovered !== edge.from && hovered !== edge.to;
+							const hidden = !matched.has(edge.from) && !matched.has(edge.to);
+							const reading = `${caller.resource.name} reads variables from ${target.resource.name}`;
+							const key = edgeKey(edge);
+							return (
+								<g key={key} className={cn("group", (unrelated || hidden) && "opacity-15")}>
+									<path
+										data-line={broken ? "unresolved" : "reference"}
+										d={path}
+										fill="none"
+										stroke={`var(--${tone})`}
+										strokeWidth={1.4}
+										strokeDasharray={broken ? "5 4" : undefined}
+										markerEnd={`url(#map-head-${tone})`}
+									/>
+									<PopoverTrigger
+										handle={popover}
+										id={triggerId(key)}
+										payload={key}
+										nativeButton={false}
+										render={<path d={path} fill="none" stroke="transparent" strokeWidth={12} />}
+										aria-label={broken ? `${reading}, can’t resolve in ${edge.unresolved.join(" and ")}` : reading}
+										className="outline-none [pointer-events:stroke] focus-visible:stroke-ring/40"
+									/>
+								</g>
+							);
+						})}
 				</svg>
 				{graph.nodes.map((node) => {
 					const at = positions.get(node.id)!;
@@ -180,7 +189,6 @@ export function MapCanvas({
 							id={triggerId(node.id)}
 							payload={node.id}
 							aria-label={`${node.resource.name}, ${typeLabel(node.resource.type)}`}
-							data-faded={faded(node.id) || undefined}
 							onPointerEnter={() => {
 								setHovered(node.id);
 							}}

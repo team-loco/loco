@@ -15,6 +15,8 @@ const GRID_COLUMNS = 4;
 const CORNER = 8;
 /** How far a line running right to left sits from one running left to right between the same boxes. */
 const BACK_LANE = 8;
+/** How far apart the lanes of lines to neighbouring boxes sit. */
+const TARGET_LANE = 5;
 
 export interface Point {
 	x: number;
@@ -98,15 +100,23 @@ export function layoutGraph(ids: readonly string[], links: readonly Link[], spac
 	return { positions, width: used * (width + gapX), height: gapY + lines * (height + gapY) };
 }
 
+/** The most a graph drawn `width` wide, and `height` tall when given, is scaled to show all of it. */
+export function fitZoom(layout: Layout, width: number, height = Number.POSITIVE_INFINITY): number {
+	return Math.min(1, width / layout.width, height / layout.height);
+}
+
 /** A line's corners between two boxes; a line past a column runs in the empty strip above its target's row. */
 export function routeLine(from: Point, to: Point, { width, height, gapX, gapY }: Spacing): Point[] {
 	const columns = Math.round((to.x - from.x) / (width + gapX));
 	const lane = columns < 0 ? BACK_LANE : 0;
+	// Lines to neighbouring boxes turn and run in different lanes, so each can be followed to its box.
+	const cell = Math.round(to.x / (width + gapX)) + 2 * Math.round(to.y / (height + gapY));
+	const own = lane + ((cell % 3) - 1) * TARGET_LANE;
 	const y1 = from.y + height / 2 + lane;
 	const y2 = to.y + height / 2 + lane;
 	if (columns === 0) {
 		const edge = from.x + width;
-		const gutter = edge + gapX / 2;
+		const gutter = edge + gapX / 2 + own;
 		return [
 			{ x: edge, y: y1 },
 			{ x: gutter, y: y1 },
@@ -117,14 +127,14 @@ export function routeLine(from: Point, to: Point, { width, height, gapX, gapY }:
 	const direction = Math.sign(columns);
 	const x1 = direction > 0 ? from.x + width : from.x;
 	const x2 = direction > 0 ? to.x : to.x + width;
-	const near = x1 + (direction * gapX) / 2 + lane;
+	const near = x1 + (direction * gapX) / 2 + own;
 	const start = [
 		{ x: x1, y: y1 },
 		{ x: near, y: y1 },
 	];
 	if (Math.abs(columns) === 1) return [...start, { x: near, y: y2 }, { x: x2, y: y2 }];
-	const far = x2 - (direction * gapX) / 2 + lane;
-	const strip = to.y - gapY / 2 + lane;
+	const far = x2 - (direction * gapX) / 2 + own;
+	const strip = to.y - gapY / 2 + own;
 	return [...start, { x: near, y: strip }, { x: far, y: strip }, { x: far, y: y2 }, { x: x2, y: y2 }];
 }
 
