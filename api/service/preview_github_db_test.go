@@ -227,19 +227,17 @@ func TestPullRequestWebhookQueuesActionsThatChangeThePreview(t *testing.T) {
 		}
 		return count
 	}
-	repository := acmeRepo
-	payload := func(action string) map[string]any {
-		return pullRequestPayload(action, repository)
-	}
-	if status := push.deliver(t, gitHubEventPullRequest, uuid.New(), payload("labeled"), pushSecret); status !=
+	labeled := pullRequestPayload("labeled", acmeRepo)
+	if status := push.deliver(t, gitHubEventPullRequest, uuid.New(), labeled, pushSecret); status !=
 		http.StatusNoContent || queued() != 0 {
 		t.Fatalf("labeled: status %d, %d queued, want %d and none", status, queued(), http.StatusNoContent)
 	}
-	if status := push.deliver(t, gitHubEventPullRequest, uuid.New(), payload("edited"), pushSecret); status !=
+	retitled := pullRequestPayload("edited", acmeRepo)
+	if status := push.deliver(t, gitHubEventPullRequest, uuid.New(), retitled, pushSecret); status !=
 		http.StatusNoContent || queued() != 0 {
 		t.Fatalf("title edited: status %d, %d queued, want %d and none", status, queued(), http.StatusNoContent)
 	}
-	retargeted := payload("edited")
+	retargeted := pullRequestPayload("edited", acmeRepo)
 	retargeted["changes"] = map[string]any{"base": map[string]any{"ref": map[string]any{"from": "develop"}}}
 	if status := push.deliver(t, gitHubEventPullRequest, uuid.New(), retargeted, pushSecret); status !=
 		http.StatusAccepted || queued() != 1 {
@@ -251,7 +249,7 @@ func TestPullRequestWebhookQueuesActionsThatChangeThePreview(t *testing.T) {
 	}
 	delivery := uuid.New()
 	for range 2 {
-		push.deliver(t, gitHubEventPullRequest, delivery, payload("synchronize"), pushSecret)
+		push.deliver(t, gitHubEventPullRequest, delivery, pullRequestPayload("synchronize", acmeRepo), pushSecret)
 	}
 	if queued() != 1 {
 		t.Fatalf("a synchronize delivered twice queued %d updates, want 1", queued())
@@ -266,8 +264,8 @@ func TestPullRequestWebhookQueuesActionsThatChangeThePreview(t *testing.T) {
 		t.Fatalf("queued update's sender = %q on queue %q, want %q on %q",
 			args.Sender, queue, pushLogin, PullRequestPreviewQueue)
 	}
-	repository = "Acme/Unpreviewed"
-	if status := push.deliver(t, gitHubEventPullRequest, uuid.New(), payload("opened"), pushSecret); status !=
+	unpreviewed := pullRequestPayload("opened", "Acme/Unpreviewed")
+	if status := push.deliver(t, gitHubEventPullRequest, uuid.New(), unpreviewed, pushSecret); status !=
 		http.StatusNoContent || queued() != 1 {
 		t.Fatalf("a repository no workspace previews: status %d, %d queued, want %d and no new one",
 			status, queued(), http.StatusNoContent)

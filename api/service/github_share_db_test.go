@@ -31,7 +31,8 @@ type sharedOrg struct {
 	resourceID  uuid.UUID
 }
 
-func newSharedOrg(t *testing.T, first tenant, installationID int64) sharedOrg {
+// connectSecondOrg seeds a second organization connected to the installation.
+func connectSecondOrg(t *testing.T, first tenant, installationID int64) tenant {
 	t.Helper()
 	tn := seedTenant(t, first.pool, first.queries, "rival@example.com", "rival")
 	if _, err := tn.queries.LinkGitHubInstallation(t.Context(), genDb.LinkGitHubInstallationParams{
@@ -39,6 +40,12 @@ func newSharedOrg(t *testing.T, first tenant, installationID int64) sharedOrg {
 	}); err != nil {
 		t.Fatalf("connect the second organization: %v", err)
 	}
+	return tn
+}
+
+func newSharedOrg(t *testing.T, first tenant, installationID int64) sharedOrg {
+	t.Helper()
+	tn := connectSecondOrg(t, first, installationID)
 	workspaceID := tn.workspace(t, "ws")
 	org := sharedOrg{
 		tenant: tn, workspaceID: workspaceID, envID: tn.defaultEnvironment(t, workspaceID),
@@ -388,12 +395,7 @@ func (f *pullRequestFixture) secondPreviewOrg(t *testing.T) (tn tenant, workspac
 	if err != nil {
 		t.Fatal(err)
 	}
-	tn = seedTenant(t, f.pool, f.queries, "rival@example.com", "rival")
-	if _, err = f.queries.LinkGitHubInstallation(t.Context(), genDb.LinkGitHubInstallationParams{
-		ID: acmeInstallation, OrgID: tn.orgID, AccountLogin: acmeLogin,
-	}); err != nil {
-		t.Fatal(err)
-	}
+	tn = connectSecondOrg(t, f.tenant, acmeInstallation)
 	return tn, f.cloneWorkspaceInto(t, tn.orgID, base.Slug)
 }
 
