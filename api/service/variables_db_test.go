@@ -627,6 +627,22 @@ func TestListSecretsNamesTheResourcesThatReadEachSecret(t *testing.T) {
 	}
 }
 
+// listOutputs reads the outputs of the fixture's environment with workspace read access.
+func (f *deployFixture) listOutputs(t *testing.T) *resourcev1.ListResourceOutputsResponse {
+	t.Helper()
+	server := NewResourceServer(
+		f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), nil, nil, nil, nil,
+	)
+	resp, err := server.ListResourceOutputs(
+		reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: f.workspaceReadScopes(t)}),
+		&resourcev1.ListResourceOutputsRequest{EnvironmentId: f.envID.String()},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp
+}
+
 func TestListResourceOutputsListsBuiltInsVariablesAndUsers(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
@@ -640,25 +656,7 @@ func TestListResourceOutputsListsBuiltInsVariablesAndUsers(t *testing.T) {
 		t.Fatalf("deploy: %v", err)
 	}
 
-	server := NewResourceServer(
-		f.pool,
-		f.queries,
-		testServiceDefaults(),
-		testClusterSilentAfter,
-		limits.Defaults(),
-		nil,
-		nil,
-		nil,
-		nil,
-	)
-	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: f.workspaceReadScopes(t)})
-	resp, err := server.ListResourceOutputs(
-		ctx,
-		&resourcev1.ListResourceOutputsRequest{EnvironmentId: f.envID.String()},
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	resp := f.listOutputs(t)
 	byName := map[string]*resourcev1.ResourceOutputs{}
 	for _, resource := range resp.GetResources() {
 		byName[resource.GetResourceSlug()] = resource
@@ -727,9 +725,9 @@ func TestListResourceOutputsNamesTheVariablesThatReadEachResource(t *testing.T) 
 	t.Parallel()
 	f := newDeployFixture(t)
 	const cacheName, jobName = "cache", "nightly"
-	apiID, cacheID := f.otherResource(t, referencedService), f.otherResource(t, cacheName)
+	apiID := f.otherResource(t, referencedService)
+	f.otherResource(t, cacheName)
 	f.saveSettings(t, apiID, map[string]string{"SELF": ref(referencedService, varref.PrivateHost)})
-	f.saveSettings(t, cacheID, nil)
 	f.saveSettings(t, f.resourceID, map[string]string{
 		apiURLName: ref(referencedService, varref.PrivateURL),
 		"BOTH":     ref(referencedService, varref.PrivateHost) + ref(cacheName, varref.Port),
@@ -743,16 +741,7 @@ func TestListResourceOutputsNamesTheVariablesThatReadEachResource(t *testing.T) 
 	}
 	f.saveSettingsIn(t, jobID, f.envID, map[string]string{apiURLName: ref(referencedService, varref.PublicURL)})
 
-	server := NewResourceServer(
-		f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), nil, nil, nil, nil,
-	)
-	resp, err := server.ListResourceOutputs(
-		reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: f.workspaceReadScopes(t)}),
-		&resourcev1.ListResourceOutputsRequest{EnvironmentId: f.envID.String()},
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	resp := f.listOutputs(t)
 	got := map[string][]string{}
 	for _, resource := range resp.GetResources() {
 		for _, user := range resource.GetUsedBy() {
