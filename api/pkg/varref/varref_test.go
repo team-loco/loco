@@ -16,6 +16,7 @@ const (
 	databaseURL = "DATABASE_URL"
 	self        = "SELF"
 	apiService  = "api"
+	bigName     = "BIG"
 )
 
 func environment() varref.Environment {
@@ -178,7 +179,7 @@ func TestResolveLimitsTheTotalOfAResource(t *testing.T) {
 func TestResolveReadsAFailingVariableOnce(t *testing.T) {
 	env := environment()
 	env.Resources[apiService] = varref.Target{Env: map[string]string{
-		"BIG": strings.Repeat("v", 60*1024) + "${{ secrets.NOPE }}",
+		bigName: strings.Repeat("v", 60*1024) + "${{ secrets.NOPE }}",
 	}}
 	variables := map[string]string{"Z": "1"}
 	readers := []string{"A", "B", "C", "D", "E"}
@@ -198,7 +199,7 @@ func TestResolveReadsAFailingVariableOnce(t *testing.T) {
 }
 
 func TestResolveCountsNestedReferencesBesideALargeOne(t *testing.T) {
-	variables := map[string]string{"BIG": strings.Repeat("v", 60*1024), "V9": "x"}
+	variables := map[string]string{bigName: strings.Repeat("v", 60*1024), "V9": "x"}
 	for i := range 9 {
 		variables[fmt.Sprintf("V%d", i)] = fmt.Sprintf("${{ web.BIG }}${{ web.V%d }}", i+1)
 	}
@@ -222,6 +223,60 @@ func TestResolveStopsNestedRepeatsAtTheLimit(t *testing.T) {
 	}
 }
 
+func TestResolveKeepsErrorsShortForManyReadersOfALongName(t *testing.T) {
+	const readers = 100
+	long := strings.Repeat("n", 60_000)
+	for form, value := range map[string]string{
+		"secret":    "${{ secrets." + long + " }}",
+		"resource":  "${{ nope." + long + " }}",
+		"output":    "${{ web." + long + " }}",
+		"malformed": "${{ " + long + " }}",
+	} {
+		variables := map[string]string{bigName: value}
+		for i := range readers {
+			variables[fmt.Sprintf("V%d", i)] = "${{ web.BIG }}"
+		}
+		_, err := environment().Resolve("web", varref.Target{}, variables)
+		if got := len(failing(err)); got != len(variables) {
+			t.Fatalf("%s: %d failing variables, want %d", form, got, len(variables))
+		}
+		if got := len(err.Error()); got > readers*400 {
+			t.Errorf("%s: the errors of %d variables hold %d bytes", form, len(variables), got)
+		}
+	}
+
+	cycle := map[string]string{long: "${{ web." + long + " }}"}
+	large := map[string]string{long: "${{ api.HALF }}${{ api.HALF }}v"}
+	for i := range readers {
+		name := fmt.Sprintf("V%d", i)
+		cycle[name] = "${{ web.V0 }}"
+		large[name] = "${{ web.V0 }}"
+	}
+	cycle["V0"] = "${{ web." + long + " }}"
+	large["V0"] = "${{ web." + long + " }}"
+	env := environment()
+	env.Resources[apiService] = varref.Target{Env: map[string]string{
+		"HALF": strings.Repeat("v", varref.MaxValueBytes/2),
+	}}
+	for want, variables := range map[error]map[string]string{varref.ErrCycle: cycle, varref.ErrValueTooLarge: large} {
+		_, err := env.Resolve("web", varref.Target{}, variables)
+		if !errors.Is(err, want) {
+			t.Fatalf("Resolve() error = %.200v, want %v", err, want)
+		}
+		if got := len(err.Error()); got > readers*600 {
+			t.Errorf("%v: the errors of %d variables hold %d bytes", want, len(variables), got)
+		}
+	}
+}
+
+func TestResolveKeepsAnOrdinaryNameWholeInAnError(t *testing.T) {
+	name := strings.Repeat("N", 64)
+	_, err := environment().Resolve("web", varref.Target{}, map[string]string{name: "${{ api." + name + " }}"})
+	if want := name + " refers to ${{ api." + name + " }}"; err == nil || !strings.HasSuffix(err.Error(), want) {
+		t.Fatalf("Resolve() error = %v, want it to end in %q", err, want)
+	}
+}
+
 func TestResolveNamesTheFirstStepsOfALongCycle(t *testing.T) {
 	variables := map[string]string{"V20": "${{ web.V01 }}"}
 	for i := 1; i < 20; i++ {
@@ -231,7 +286,8 @@ func TestResolveNamesTheFirstStepsOfALongCycle(t *testing.T) {
 	if !errors.Is(err, varref.ErrCycle) || len(failing(err)) != len(variables) {
 		t.Fatalf("Resolve() error = %v, want %v for every variable", err, varref.ErrCycle)
 	}
-	if got := varref.VariableErrors(err)[0].Error(); !strings.HasSuffix(got, " → web.V10 → … → web.V01") {
+	if got := varref.VariableErrors(err)[0].Error(); !strings.HasSuffix(got, " → web.V10 → … → web.V01") ||
+		!strings.Contains(got, "V01 leads to web.V01 → web.V02") {
 		t.Errorf("error of V01 = %q, want ten steps and the repeated one", got)
 	}
 }

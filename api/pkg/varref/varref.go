@@ -69,6 +69,9 @@ const (
 	MaxTotalBytes = 256 * 1024
 	// maxCycleSteps is how many variables of a cycle ErrCycle names.
 	maxCycleSteps = 10
+	// maxDetailText is the longest name, reference or value an error quotes whole: a slug of 63
+	// bytes, a dot and a name of 64.
+	maxDetailText = 128
 )
 
 var (
@@ -111,7 +114,7 @@ func Render(value string, lookup func(Ref) (string, error)) (string, error) {
 	for _, loc := range refPattern.FindAllStringSubmatchIndex(value, -1) {
 		parts := refInner.FindStringSubmatch(value[loc[2]:loc[3]])
 		if parts == nil {
-			return "", ErrMalformed.Detail("%s", value[loc[0]:loc[1]])
+			return "", ErrMalformed.Detail("%s", quoted(value[loc[0]:loc[1]]))
 		}
 		replacement, err := lookup(Ref{Source: parts[1], Key: parts[2]})
 		if err != nil {
@@ -292,7 +295,8 @@ func (e Environment) Resolve(self string, target Target, env map[string]string) 
 	for _, name := range slices.Sorted(maps.Keys(env)) {
 		value, err := r.variable(node{resource: self, key: name})
 		if failed, ok := errors.AsType[*failure](err); ok {
-			errs = append(errs, &VariableError{Name: name, Err: failed.kind.Detail("%s%s", name, failed.detail)})
+			detailed := failed.kind.Detail("%s%s", quoted(name), failed.detail)
+			errs = append(errs, &VariableError{Name: name, Err: detailed})
 			continue
 		}
 		if err != nil {
@@ -402,12 +406,12 @@ func (r *resolver) cycle(n node) error {
 	steps := r.path[slices.Index(r.path, n):]
 	chain := make([]string, 0, maxCycleSteps+2)
 	for _, step := range steps[:min(len(steps), maxCycleSteps)] {
-		chain = append(chain, step.String())
+		chain = append(chain, quoted(step.String()))
 	}
 	if len(steps) > maxCycleSteps {
 		chain = append(chain, "…")
 	}
-	return &failure{kind: ErrCycle, detail: ": " + strings.Join(append(chain, n.String()), " → ")}
+	return &failure{kind: ErrCycle, detail: " leads to " + strings.Join(append(chain, quoted(n.String())), " → ")}
 }
 
 func (r *resolver) expand(n node) (string, error) {
@@ -431,7 +435,7 @@ func (r *resolver) expand(n node) (string, error) {
 		return replacement, r.charge(len(replacement))
 	})
 	if errors.Is(err, ErrMalformed) {
-		return "", &failure{kind: ErrMalformed, detail: ": " + raw}
+		return "", &failure{kind: ErrMalformed, detail: ": " + quoted(raw)}
 	}
 	if err != nil {
 		return "", err
@@ -444,8 +448,17 @@ func (r *resolver) expand(n node) (string, error) {
 
 func valueTooLarge(n node) error {
 	return &failure{
-		kind: ErrValueTooLarge, detail: fmt.Sprintf(": the value of %s is over %d bytes", n, MaxValueBytes),
+		kind:   ErrValueTooLarge,
+		detail: fmt.Sprintf(": the value of %s is over %d bytes", quoted(n.String()), MaxValueBytes),
 	}
+}
+
+// quoted is text as an error detail shows it, cut to maxDetailText bytes.
+func quoted(text string) string {
+	if len(text) <= maxDetailText {
+		return text
+	}
+	return strings.ToValidUTF8(text[:maxDetailText], "") + "…"
 }
 
 // charge counts size bytes before they are held, and refuses a total over MaxTotalBytes.
@@ -469,13 +482,13 @@ func (r *resolver) resource(name string) (Target, bool) {
 func (r *resolver) reference(ref Ref) (string, error) {
 	if ref.IsSecret() {
 		if !r.env.Secrets[ref.Key] {
-			return "", &failure{kind: ErrUnknownSecret, detail: " refers to " + ref.String()}
+			return "", &failure{kind: ErrUnknownSecret, detail: " refers to " + quoted(ref.String())}
 		}
 		return ref.String(), nil
 	}
 	target, ok := r.resource(ref.Source)
 	if !ok {
-		return "", &failure{kind: ErrUnknownResource, detail: " refers to " + ref.String()}
+		return "", &failure{kind: ErrUnknownResource, detail: " refers to " + quoted(ref.String())}
 	}
 	for _, output := range Outputs(ref.Source, target) {
 		if output.Key == ref.Key {
@@ -483,7 +496,7 @@ func (r *resolver) reference(ref Ref) (string, error) {
 		}
 	}
 	if _, ok = target.Env[ref.Key]; !ok {
-		return "", &failure{kind: ErrUnknownOutput, detail: " refers to " + ref.String()}
+		return "", &failure{kind: ErrUnknownOutput, detail: " refers to " + quoted(ref.String())}
 	}
 	return r.variable(node{resource: ref.Source, key: ref.Key})
 }

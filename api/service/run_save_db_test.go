@@ -17,6 +17,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/converter"
+	"github.com/team-loco/loco/api/pkg/varref"
 	"github.com/team-loco/loco/api/reqctx"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
@@ -192,6 +193,54 @@ func TestSavingRunSettingsRefusesInvalidVariableNames(t *testing.T) {
 	f := newDeployFixture(t)
 	seedDeployment(t, f, sameRegionSpec)
 	wantCode(t, saveRun(t, f, f.envID, imageRun(map[string]string{"1BAD": "x"})), connect.CodeInvalidArgument)
+}
+
+func TestSavingRunSettingsRefusesVariablesOverASizeLimit(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	seedDeployment(t, f, sameRegionSpec)
+	saved := map[string]string{buildModeKey: releaseMode}
+	if err := saveRun(t, f, f.envID, imageRun(saved)); err != nil {
+		t.Fatal(err)
+	}
+	full := strings.Repeat("v", varref.MaxValueBytes)
+	for want, env := range map[error]map[string]string{
+		varref.ErrValueTooLarge: {"A": full + "v"},
+		varref.ErrTotalTooLarge: {"A": full, "B": full, "C": full, "D": full},
+	} {
+		if err := saveRun(t, f, f.envID, imageRun(env)); !errors.Is(err, want) {
+			t.Errorf("save = %v, want %v", err, want)
+		}
+	}
+	wantRun(t, storedRunOf(t, f, f.resourceID, f.envID), saved, nil)
+}
+
+func TestRedeployRunsTheRecordedVariablesOverASizeLimit(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	seedDeployment(t, f, sameRegionSpec)
+	created, err := deployService(t, f, imageService())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.finishRollouts(t)
+	recorded := map[string]string{"A": strings.Repeat("v", varref.MaxTotalBytes+1)}
+	if _, err = f.pool.Exec(t.Context(), `UPDATE deployment_requests
+		SET plain_env = $2, spec = jsonb_set(spec, '{env}', $2::jsonb)
+		WHERE resource_id = $1`,
+		f.resourceID, recorded); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = deployRequest(t, f, &deploymentv1.CreateDeploymentRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Regions: []string{testRegion},
+		Trigger:            deploymentv1.DeploymentTrigger_DEPLOYMENT_TRIGGER_REDEPLOY,
+		SourceDeploymentId: created.GetDeploymentId(),
+	}); err != nil {
+		t.Fatalf("redeploy: %v", err)
+	}
+	if got := desiredPayload(t, f).AppSpec.ServiceSpec.Deployment.Env; !maps.Equal(got, recorded) {
+		t.Fatalf("placed %d variables with A of %d bytes, want the recorded ones", len(got), len(got["A"]))
+	}
 }
 
 func TestSavingRunSettingsOfAResourceLocoYamlManagesIsRefused(t *testing.T) {

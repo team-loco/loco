@@ -646,6 +646,20 @@ func TestVariablesOverTheTotalLimitAreOneErrorOnTheService(t *testing.T) {
 	}
 }
 
+func TestAServiceWithTooManyVariablesHasOneErrorAndStillAnswersReferences(t *testing.T) {
+	api := fileService()
+	for i := range 101 {
+		api.Env["V"+strconv.Itoa(i)] = secretRef("MISSING")
+	}
+	api.Env["MODE"] = "release"
+	web := fileService()
+	web.Env["API_MODE"] = "${{ " + apiService + ".MODE }}"
+	plan := compute(t, input(map[string]locofile.Service{webService: web, apiService: api}))
+	if len(plan.Errors) != 1 || plan.Errors[0].Service != apiService || plan.Errors[0].Path != pathEnv {
+		t.Fatalf("errors = %v, want one on the env of %s", plan.Errors, apiService)
+	}
+}
+
 func secretRef(name string) string {
 	return "${{ secrets." + name + " }}"
 }
