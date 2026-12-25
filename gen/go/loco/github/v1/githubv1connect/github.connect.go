@@ -27,6 +27,9 @@ const (
 	// GitHubServiceStartInstallationProcedure is the procedure name of the GitHubService's
 	// StartInstallation RPC.
 	GitHubServiceStartInstallationProcedure = "/loco.github.v1.GitHubService/StartInstallation"
+	// GitHubServiceAuthorizeInstallationProcedure is the procedure name of the GitHubService's
+	// AuthorizeInstallation RPC.
+	GitHubServiceAuthorizeInstallationProcedure = "/loco.github.v1.GitHubService/AuthorizeInstallation"
 	// GitHubServiceCompleteInstallationProcedure is the procedure name of the GitHubService's
 	// CompleteInstallation RPC.
 	GitHubServiceCompleteInstallationProcedure = "/loco.github.v1.GitHubService/CompleteInstallation"
@@ -58,6 +61,13 @@ var (
 			StreamType: connect.StreamTypeUnary,
 			Schema:     v1.File_loco_github_v1_github_proto.Services().ByName("GitHubService").Methods().ByName("StartInstallation"),
 			Procedure:  GitHubServiceStartInstallationProcedure,
+		}
+	})
+	gitHubServiceAuthorizeInstallationSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_github_v1_github_proto.Services().ByName("GitHubService").Methods().ByName("AuthorizeInstallation"),
+			Procedure:  GitHubServiceAuthorizeInstallationProcedure,
 		}
 	})
 	gitHubServiceCompleteInstallationSpec = sync.OnceValue(func() connect.Spec {
@@ -127,12 +137,21 @@ var (
 
 // GitHubServiceClient is a client for the loco.github.v1.GitHubService service.
 type GitHubServiceClient interface {
-	// StartInstallation returns GitHub's page that installs the app, bound to a one-time state for
-	// the organization and the caller. Requires organization write.
+	// StartInstallation begins connecting a GitHub account to the organization: it returns GitHub's page
+	// where the caller authorizes the app, bound to a one-time state for the organization and the
+	// caller. A caller has one connection at a time; starting another ends the one before. Requires
+	// organization write.
 	StartInstallation(context.Context, *v1.StartInstallationRequest) (*v1.StartInstallationResponse, error)
-	// CompleteInstallation links the installation GitHub redirected back with to the organization
-	// the state names. The caller must be the user who started it, and their GitHub account must
-	// have access to the installation. An installation belongs to one organization.
+	// AuthorizeInstallation takes the code GitHub sent back and lists the accounts the app is installed
+	// on that the caller's GitHub user can access. The server keeps what it verified until the
+	// connection expires, so repeating the call with the same code returns the same accounts. A new
+	// code, such as after installing the app on another account, replaces them. The caller must be the
+	// user who started the connection; organization write is required.
+	AuthorizeInstallation(context.Context, *v1.AuthorizeInstallationRequest) (*v1.AuthorizeInstallationResponse, error)
+	// CompleteInstallation connects one of the accounts AuthorizeInstallation listed as available to the
+	// organization and ends the connection. It fails with PERMISSION_DENIED for any other installation.
+	// The caller must be the user who started the connection; organization write is required. An
+	// installation belongs to one organization.
 	CompleteInstallation(context.Context, *v1.CompleteInstallationRequest) (*v1.CompleteInstallationResponse, error)
 	// ListInstallations lists the organization's installations and whether the server has a GitHub
 	// App, without calling GitHub; organization membership is required.
@@ -165,12 +184,21 @@ func NewGitHubServiceClient(client *connect.Client) GitHubServiceClient {
 
 // GitHubServiceHandler is an implementation of the loco.github.v1.GitHubService service.
 type GitHubServiceHandler interface {
-	// StartInstallation returns GitHub's page that installs the app, bound to a one-time state for
-	// the organization and the caller. Requires organization write.
+	// StartInstallation begins connecting a GitHub account to the organization: it returns GitHub's page
+	// where the caller authorizes the app, bound to a one-time state for the organization and the
+	// caller. A caller has one connection at a time; starting another ends the one before. Requires
+	// organization write.
 	StartInstallation(context.Context, *v1.StartInstallationRequest) (*v1.StartInstallationResponse, error)
-	// CompleteInstallation links the installation GitHub redirected back with to the organization
-	// the state names. The caller must be the user who started it, and their GitHub account must
-	// have access to the installation. An installation belongs to one organization.
+	// AuthorizeInstallation takes the code GitHub sent back and lists the accounts the app is installed
+	// on that the caller's GitHub user can access. The server keeps what it verified until the
+	// connection expires, so repeating the call with the same code returns the same accounts. A new
+	// code, such as after installing the app on another account, replaces them. The caller must be the
+	// user who started the connection; organization write is required.
+	AuthorizeInstallation(context.Context, *v1.AuthorizeInstallationRequest) (*v1.AuthorizeInstallationResponse, error)
+	// CompleteInstallation connects one of the accounts AuthorizeInstallation listed as available to the
+	// organization and ends the connection. It fails with PERMISSION_DENIED for any other installation.
+	// The caller must be the user who started the connection; organization write is required. An
+	// installation belongs to one organization.
 	CompleteInstallation(context.Context, *v1.CompleteInstallationRequest) (*v1.CompleteInstallationResponse, error)
 	// ListInstallations lists the organization's installations and whether the server has a GitHub
 	// App, without calling GitHub; organization membership is required.
@@ -201,6 +229,7 @@ func RegisterGitHubServiceHandler(server *connect.Server, svc GitHubServiceHandl
 	adapter := gitHubServiceHandler{svc: svc}
 	server.Register(
 		connect.Method{Spec: gitHubServiceStartInstallationSpec(), Handler: adapter.startInstallation},
+		connect.Method{Spec: gitHubServiceAuthorizeInstallationSpec(), Handler: adapter.authorizeInstallation},
 		connect.Method{Spec: gitHubServiceCompleteInstallationSpec(), Handler: adapter.completeInstallation},
 		connect.Method{Spec: gitHubServiceListInstallationsSpec(), Handler: adapter.listInstallations},
 		connect.Method{Spec: gitHubServiceListRepositoriesSpec(), Handler: adapter.listRepositories},
@@ -218,6 +247,10 @@ type UnimplementedGitHubServiceHandler struct{}
 
 func (UnimplementedGitHubServiceHandler) StartInstallation(context.Context, *v1.StartInstallationRequest) (*v1.StartInstallationResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.github.v1.GitHubService.StartInstallation is not implemented")
+}
+
+func (UnimplementedGitHubServiceHandler) AuthorizeInstallation(context.Context, *v1.AuthorizeInstallationRequest) (*v1.AuthorizeInstallationResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.github.v1.GitHubService.AuthorizeInstallation is not implemented")
 }
 
 func (UnimplementedGitHubServiceHandler) CompleteInstallation(context.Context, *v1.CompleteInstallationRequest) (*v1.CompleteInstallationResponse, error) {
@@ -263,6 +296,14 @@ type gitHubServiceClient struct {
 func (c *gitHubServiceClient) StartInstallation(ctx context.Context, req *v1.StartInstallationRequest) (*v1.StartInstallationResponse, error) {
 	var res v1.StartInstallationResponse
 	if err := c.client.CallUnary(ctx, gitHubServiceStartInstallationSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *gitHubServiceClient) AuthorizeInstallation(ctx context.Context, req *v1.AuthorizeInstallationRequest) (*v1.AuthorizeInstallationResponse, error) {
+	var res v1.AuthorizeInstallationResponse
+	if err := c.client.CallUnary(ctx, gitHubServiceAuthorizeInstallationSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -348,6 +389,18 @@ func (h gitHubServiceHandler) startInstallation(ctx context.Context, _ connect.S
 		return err
 	}
 	res, err := h.svc.StartInstallation(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h gitHubServiceHandler) authorizeInstallation(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.AuthorizeInstallationRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.AuthorizeInstallation(ctx, &req)
 	if err != nil {
 		return err
 	}

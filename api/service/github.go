@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -8,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"path"
+	"slices"
 	"strconv"
 	"time"
 
@@ -30,7 +32,7 @@ import (
 )
 
 const (
-	// gitHubInstallTTL is how long a started connection waits for GitHub's redirect.
+	// gitHubInstallTTL is how long a connection waits for its next step, on GitHub or in the dashboard.
 	gitHubInstallTTL = 10 * time.Minute
 	gitHubRootFolder = "."
 )
@@ -42,6 +44,9 @@ var (
 	)
 	errGitHubInstallOwned = rpcerr.NewCoded(
 		connect.CodeAlreadyExists, "this GitHub installation is connected to another organization",
+	)
+	errGitHubNotAdmin = rpcerr.NewCoded(
+		connect.CodePermissionDenied, "only an admin of the GitHub account the app is installed on can connect it",
 	)
 	errGitHubInstallationNotFound = rpcerr.NewCoded(connect.CodeNotFound, "GitHub installation not found")
 	errGitHubPageToken            = rpcerr.NewCoded(connect.CodeInvalidArgument, "invalid page_token")
@@ -71,10 +76,22 @@ func NewGitHubServer(db *pgxpool.Pool, queries genDb.Querier, app *githubapp.App
 	}
 }
 
-// pendingInstallation is the connection a user started; each user has at most one, which a new start replaces.
+// pendingInstallation is the connection a user is making; each user has at most one, which a new start
+// replaces. It moves through three states:
+//   - started: Authorized is nil.
+//   - authorized: Authorized holds what GitHub answered. Each new OAuth code replaces it.
+//   - completed: the entry is gone, as it is once it expires.
 type pendingInstallation struct {
-	OrgID     uuid.UUID `json:"orgId"`
-	StateHash string    `json:"stateHash"`
+	OrgID      uuid.UUID            `json:"orgId"`
+	StateHash  string               `json:"stateHash"`
+	Authorized *gitHubAuthorization `json:"authorized,omitempty"`
+}
+
+// gitHubAuthorization is what the server verified with one OAuth code. The user's token is not part of it.
+type gitHubAuthorization struct {
+	CodeHash string                       `json:"codeHash"`
+	Accounts []githubapp.UserInstallation `json:"accounts"`
+	More     bool                         `json:"more"`
 }
 
 func (s *GitHubServer) StartInstallation(
@@ -106,70 +123,166 @@ func (s *GitHubServer) StartInstallation(
 		return nil, authStoreUnavailable(err)
 	}
 	return &githubv1.StartInstallationResponse{
-		InstallUrl:   app.InstallURL(state),
 		AuthorizeUrl: app.AuthorizeURL(state),
 		ExpiresAt:    timestamppb.New(time.Now().Add(gitHubInstallTTL)),
 	}, nil
 }
 
-// CompleteInstallation checks everything before it takes the caller's pending connection, so a
-// failed check or a GitHub error leaves it for a retry.
-func (s *GitHubServer) CompleteInstallation(
+func (s *GitHubServer) AuthorizeInstallation(
 	ctx context.Context,
-	req *githubv1.CompleteInstallationRequest,
-) (*githubv1.CompleteInstallationResponse, error) {
+	req *githubv1.AuthorizeInstallationRequest,
+) (*githubv1.AuthorizeInstallationResponse, error) {
 	app, err := s.client()
 	if err != nil {
 		return nil, err
 	}
-	p, err := requireSession(ctx)
+	key, stored, pending, err := s.pendingInstallation(ctx, req.GetState())
 	if err != nil {
 		return nil, err
 	}
-	key := gitHubInstallKey(p.UserID)
-	data, err := s.state.Get(ctx, key)
-	if errors.Is(err, errAuthStateNotFound) {
+	codeHash := bearer.Hash(req.GetCode())
+	// GitHub takes a code once, so a reload of the page it returned to reads the stored answer.
+	if pending.Authorized == nil || pending.Authorized.CodeHash != codeHash {
+		if pending.Authorized, err = authorizeGitHub(ctx, app, req.GetCode(), codeHash); err != nil {
+			return nil, err
+		}
+		data, encodeErr := json.Marshal(pending)
+		if encodeErr != nil {
+			return nil, fmt.Errorf("encode GitHub connection: %w", encodeErr)
+		}
+		if _, err = s.take(ctx, key, stored); err != nil {
+			return nil, err
+		}
+		if err = s.state.Set(ctx, key, data, gitHubInstallTTL); err != nil {
+			return nil, authStoreUnavailable(err)
+		}
+	}
+	connected, err := s.queries.ListGitHubInstallations(ctx, pending.OrgID)
+	if err != nil {
+		return nil, fmt.Errorf("list GitHub installations: %w", err)
+	}
+	accounts := make([]*githubv1.InstalledAccount, 0, len(pending.Authorized.Accounts))
+	for _, account := range pending.Authorized.Accounts {
+		accounts = append(accounts, &githubv1.InstalledAccount{
+			InstallationId: account.ID, Login: account.AccountLogin, Status: installedAccountStatus(account, connected),
+		})
+	}
+	return &githubv1.AuthorizeInstallationResponse{
+		OrgId:        pending.OrgID.String(),
+		Accounts:     accounts,
+		MoreAccounts: pending.Authorized.More,
+		InstallUrl:   app.InstallURL(req.GetState()),
+		AuthorizeUrl: app.AuthorizeURL(req.GetState()),
+	}, nil
+}
+
+func authorizeGitHub(ctx context.Context, app *githubapp.App, code, codeHash string) (*gitHubAuthorization, error) {
+	accounts, more, err := app.UserInstallations(ctx, code)
+	if errors.Is(err, githubapp.ErrBadCode) {
 		return nil, errGitHubInstallGone
-	}
-	if err != nil {
-		return nil, authStoreUnavailable(err)
-	}
-	pending, err := decodePendingInstallation(data, req.GetState())
-	if err != nil {
-		return nil, err
-	}
-	if err = check(ctx, s.authz, p, actions.New(actions.ConnectGitHub, pending.OrgID)); err != nil {
-		return nil, err
-	}
-	installation, err := app.AuthorizeInstallation(ctx, req.GetCode(), req.GetInstallationId())
-	if errors.Is(err, githubapp.ErrNotAdmin) {
-		return nil, rpcerr.New(connect.CodePermissionDenied, err)
 	}
 	if err != nil {
 		return nil, gitHubCallError(err)
 	}
+	return &gitHubAuthorization{CodeHash: codeHash, Accounts: accounts, More: more}, nil
+}
 
-	taken, err := s.state.Take(ctx, key)
-	if errors.Is(err, errAuthStateNotFound) {
-		return nil, errGitHubInstallGone
+func installedAccountStatus(
+	account githubapp.UserInstallation,
+	connected []genDb.GithubInstallation,
+) githubv1.InstalledAccountStatus {
+	if slices.ContainsFunc(connected, func(row genDb.GithubInstallation) bool { return row.ID == account.ID }) {
+		return githubv1.InstalledAccountStatus_INSTALLED_ACCOUNT_STATUS_CONNECTED
 	}
-	if err != nil {
-		return nil, authStoreUnavailable(err)
+	if !account.Admin {
+		return githubv1.InstalledAccountStatus_INSTALLED_ACCOUNT_STATUS_NOT_ADMIN
 	}
-	if _, err = decodePendingInstallation(taken.value, req.GetState()); err != nil {
-		// A newer start replaced the connection while this call checked it.
-		return nil, s.restore(ctx, key, taken, err)
-	}
-	linked, err := s.link(ctx, pending.OrgID, installation)
-	if errors.Is(err, errGitHubInstallOwned) {
+	return githubv1.InstalledAccountStatus_INSTALLED_ACCOUNT_STATUS_AVAILABLE
+}
+
+func (s *GitHubServer) CompleteInstallation(
+	ctx context.Context,
+	req *githubv1.CompleteInstallationRequest,
+) (*githubv1.CompleteInstallationResponse, error) {
+	if _, err := s.client(); err != nil {
 		return nil, err
 	}
+	key, stored, pending, err := s.pendingInstallation(ctx, req.GetState())
+	if err != nil {
+		return nil, err
+	}
+	installation, verified := pending.verified(req.GetInstallationId())
+	if !verified {
+		return nil, errGitHubNotAdmin
+	}
+	taken, err := s.take(ctx, key, stored)
+	if err != nil {
+		return nil, err
+	}
+	linked, err := s.link(ctx, pending.OrgID, installation)
 	if err != nil {
 		return nil, s.restore(ctx, key, taken, err)
 	}
 	return &githubv1.CompleteInstallationResponse{
 		OrgId: pending.OrgID.String(), Installation: installationProto(linked),
 	}, nil
+}
+
+// verified returns the installation with this ID when GitHub answered that the user administers its account.
+func (p pendingInstallation) verified(id int64) (githubapp.Installation, bool) {
+	if p.Authorized == nil {
+		return githubapp.Installation{}, false
+	}
+	for _, account := range p.Authorized.Accounts {
+		if account.ID == id && account.Admin {
+			return account.Installation, true
+		}
+	}
+	return githubapp.Installation{}, false
+}
+
+// pendingInstallation returns the caller's connection that state names, with its key and stored
+// value, after checking that the caller may still connect accounts to its organization.
+func (s *GitHubServer) pendingInstallation(
+	ctx context.Context,
+	state string,
+) (string, []byte, pendingInstallation, error) {
+	p, err := requireSession(ctx)
+	if err != nil {
+		return "", nil, pendingInstallation{}, err
+	}
+	key := gitHubInstallKey(p.UserID)
+	stored, err := s.state.Get(ctx, key)
+	if errors.Is(err, errAuthStateNotFound) {
+		return "", nil, pendingInstallation{}, errGitHubInstallGone
+	}
+	if err != nil {
+		return "", nil, pendingInstallation{}, authStoreUnavailable(err)
+	}
+	pending, err := decodePendingInstallation(stored, state)
+	if err != nil {
+		return "", nil, pendingInstallation{}, err
+	}
+	if err = check(ctx, s.authz, p, actions.New(actions.ConnectGitHub, pending.OrgID)); err != nil {
+		return "", nil, pendingInstallation{}, err
+	}
+	return key, stored, pending, nil
+}
+
+// take removes the connection while it is still the one the caller read. One that another tab
+// started or authorized since stays, and the caller's is gone.
+func (s *GitHubServer) take(ctx context.Context, key string, read []byte) (authEntry, error) {
+	taken, err := s.state.Take(ctx, key)
+	if errors.Is(err, errAuthStateNotFound) {
+		return authEntry{}, errGitHubInstallGone
+	}
+	if err != nil {
+		return authEntry{}, authStoreUnavailable(err)
+	}
+	if !bytes.Equal(taken.value, read) {
+		return authEntry{}, s.restore(ctx, key, taken, errGitHubInstallGone)
+	}
+	return taken, nil
 }
 
 // restore puts a taken connection back for a retry and returns cause, or the store's error.

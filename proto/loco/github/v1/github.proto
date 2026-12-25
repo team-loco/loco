@@ -11,12 +11,21 @@ option go_package = "github.com/team-loco/loco/gen/go/loco/github/v1;githubv1";
 // service builds from. Every call fails with FAILED_PRECONDITION and a GitHubUnavailable detail
 // when the server has no GitHub App configured.
 service GitHubService {
-  // StartInstallation returns GitHub's page that installs the app, bound to a one-time state for
-  // the organization and the caller. Requires organization write.
+  // StartInstallation begins connecting a GitHub account to the organization: it returns GitHub's page
+  // where the caller authorizes the app, bound to a one-time state for the organization and the
+  // caller. A caller has one connection at a time; starting another ends the one before. Requires
+  // organization write.
   rpc StartInstallation(StartInstallationRequest) returns (StartInstallationResponse);
-  // CompleteInstallation links the installation GitHub redirected back with to the organization
-  // the state names. The caller must be the user who started it, and their GitHub account must
-  // have access to the installation. An installation belongs to one organization.
+  // AuthorizeInstallation takes the code GitHub sent back and lists the accounts the app is installed
+  // on that the caller's GitHub user can access. The server keeps what it verified until the
+  // connection expires, so repeating the call with the same code returns the same accounts. A new
+  // code, such as after installing the app on another account, replaces them. The caller must be the
+  // user who started the connection; organization write is required.
+  rpc AuthorizeInstallation(AuthorizeInstallationRequest) returns (AuthorizeInstallationResponse);
+  // CompleteInstallation connects one of the accounts AuthorizeInstallation listed as available to the
+  // organization and ends the connection. It fails with PERMISSION_DENIED for any other installation.
+  // The caller must be the user who started the connection; organization write is required. An
+  // installation belongs to one organization.
   rpc CompleteInstallation(CompleteInstallationRequest) returns (CompleteInstallationResponse);
   // ListInstallations lists the organization's installations and whether the server has a GitHub
   // App, without calling GitHub; organization membership is required.
@@ -83,23 +92,57 @@ message StartInstallationRequest {
 }
 
 message StartInstallationResponse {
-  // The host's page that installs the app; it redirects to the setup URL with installation_id and state.
-  string install_url = 1;
+  reserved 1;
+  reserved "install_url";
   google.protobuf.Timestamp expires_at = 2;
-  // The host's page where the user authorizes the app after installing it, with the same state; it
-  // redirects to the callback URL with the code CompleteInstallation needs.
+  // GitHub's page where the user authorizes the app; it redirects to the callback URL with the state
+  // and the code AuthorizeInstallation needs, or with an error when the user cancels.
   string authorize_url = 3;
 }
 
-// CompleteInstallationRequest carries what GitHub sends back: the state and installation_id it
-// appends to the setup URL, and a code from authorizing the app.
+message AuthorizeInstallationRequest {
+  // The state in the authorize URL.
+  string state = 1 [(buf.validate.field).string.min_len = 1];
+  // An OAuth code from GitHub's web authorization of the app, by the caller's GitHub user.
+  string code = 2 [(buf.validate.field).string.min_len = 1];
+}
+
+message AuthorizeInstallationResponse {
+  string org_id = 1;
+  // By name; at most 100, those with the newest installations.
+  repeated InstalledAccount accounts = 2;
+  // Whether the GitHub user can access installations that accounts leaves out.
+  bool more_accounts = 3;
+  // GitHub's page that installs the app on another account, with the same state; it redirects to the
+  // setup URL with installation_id and state.
+  string install_url = 4;
+  // GitHub's authorize page with the same state, to list the accounts again after an install.
+  string authorize_url = 5;
+}
+
+// InstalledAccount is a GitHub user or organization the app is installed on.
+message InstalledAccount {
+  int64 installation_id = 1;
+  string login = 2;
+  InstalledAccountStatus status = 3;
+}
+
+enum InstalledAccountStatus {
+  INSTALLED_ACCOUNT_STATUS_UNSPECIFIED = 0;
+  // The caller administers the account and can connect it.
+  INSTALLED_ACCOUNT_STATUS_AVAILABLE = 1;
+  // The organization already connected the installation.
+  INSTALLED_ACCOUNT_STATUS_CONNECTED = 2;
+  // The caller's GitHub user can access the installation but does not administer the account.
+  INSTALLED_ACCOUNT_STATUS_NOT_ADMIN = 3;
+}
+
 message CompleteInstallationRequest {
-  // The state StartInstallation put in the install URL.
+  reserved 3;
+  reserved "code";
+  // The state in the authorize URL.
   string state = 1 [(buf.validate.field).string.min_len = 1];
   int64 installation_id = 2 [(buf.validate.field).int64.gt = 0];
-  // An OAuth code from GitHub's web authorization of the app, by the caller's GitHub account.
-  // It proves that account can access the installation.
-  string code = 3 [(buf.validate.field).string.min_len = 1];
 }
 
 message CompleteInstallationResponse {

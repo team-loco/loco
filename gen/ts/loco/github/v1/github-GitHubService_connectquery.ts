@@ -5,17 +5,31 @@
 import { GitHubService } from "./github_pb";
 
 /**
- * StartInstallation returns GitHub's page that installs the app, bound to a one-time state for
- * the organization and the caller. Requires organization write.
+ * StartInstallation begins connecting a GitHub account to the organization: it returns GitHub's page
+ * where the caller authorizes the app, bound to a one-time state for the organization and the
+ * caller. A caller has one connection at a time; starting another ends the one before. Requires
+ * organization write.
  *
  * @generated from rpc loco.github.v1.GitHubService.StartInstallation
  */
 export const startInstallation = GitHubService.method.startInstallation;
 
 /**
- * CompleteInstallation links the installation GitHub redirected back with to the organization
- * the state names. The caller must be the user who started it, and their GitHub account must
- * have access to the installation. An installation belongs to one organization.
+ * AuthorizeInstallation takes the code GitHub sent back and lists the accounts the app is installed
+ * on that the caller's GitHub user can access. The server keeps what it verified until the
+ * connection expires, so repeating the call with the same code returns the same accounts. A new
+ * code, such as after installing the app on another account, replaces them. The caller must be the
+ * user who started the connection; organization write is required.
+ *
+ * @generated from rpc loco.github.v1.GitHubService.AuthorizeInstallation
+ */
+export const authorizeInstallation = GitHubService.method.authorizeInstallation;
+
+/**
+ * CompleteInstallation connects one of the accounts AuthorizeInstallation listed as available to the
+ * organization and ends the connection. It fails with PERMISSION_DENIED for any other installation.
+ * The caller must be the user who started the connection; organization write is required. An
+ * installation belongs to one organization.
  *
  * @generated from rpc loco.github.v1.GitHubService.CompleteInstallation
  */

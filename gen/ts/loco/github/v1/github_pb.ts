@@ -2,8 +2,8 @@
 // @generated from file loco/github/v1/github.proto (package loco.github.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import { file_buf_validate_validate } from "../../../buf/validate/validate_pb";
 import type { Timestamp, TimestampJson } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/github/v1/github.proto.
  */
 export const file_loco_github_v1_github: GenFile = /*@__PURE__*/
-  fileDesc("Chtsb2NvL2dpdGh1Yi92MS9naXRodWIucHJvdG8SDmxvY28uZ2l0aHViLnYxIhMKEUdpdEh1YlVuYXZhaWxhYmxlIhYKFEluc3RhbGxhdGlvblJlcXVpcmVkImEKDEluc3RhbGxhdGlvbhIKCgJpZBgBIAEoAxIVCg1hY2NvdW50X2xvZ2luGAIgASgJEi4KCmNyZWF0ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wImEKClJlcG9zaXRvcnkSEQoJZnVsbF9uYW1lGAEgASgJEhYKDmRlZmF1bHRfYnJhbmNoGAIgASgJEg8KB3ByaXZhdGUYAyABKAgSFwoPaW5zdGFsbGF0aW9uX2lkGAQgASgDIoMBCgZTb3VyY2USEgoKcmVwb3NpdG9yeRgBIAEoCRIOCgZicmFuY2gYAiABKAkSDgoGZm9sZGVyGAMgASgJEhwKD2RvY2tlcmZpbGVfcGF0aBgEIAEoCUgAiAEBEhMKC2F1dG9fZGVwbG95GAUgASgIQhIKEF9kb2NrZXJmaWxlX3BhdGgiNAoYU3RhcnRJbnN0YWxsYXRpb25SZXF1ZXN0EhgKBm9yZ19pZBgBIAEoCUIIukgFcgOwAQEidwoZU3RhcnRJbnN0YWxsYXRpb25SZXNwb25zZRITCgtpbnN0YWxsX3VybBgBIAEoCRIuCgpleHBpcmVzX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1hdXRob3JpemVfdXJsGAMgASgJIm4KG0NvbXBsZXRlSW5zdGFsbGF0aW9uUmVxdWVzdBIWCgVzdGF0ZRgBIAEoCUIHukgEcgIQARIgCg9pbnN0YWxsYXRpb25faWQYAiABKANCB7pIBCICIAASFQoEY29kZRgDIAEoCUIHukgEcgIQASJiChxDb21wbGV0ZUluc3RhbGxhdGlvblJlc3BvbnNlEg4KBm9yZ19pZBgBIAEoCRIyCgxpbnN0YWxsYXRpb24YAiABKAsyHC5sb2NvLmdpdGh1Yi52MS5JbnN0YWxsYXRpb24iNAoYTGlzdEluc3RhbGxhdGlvbnNSZXF1ZXN0EhgKBm9yZ19pZBgBIAEoCUIIukgFcgOwAQEiZAoZTGlzdEluc3RhbGxhdGlvbnNSZXNwb25zZRIzCg1pbnN0YWxsYXRpb25zGAEgAygLMhwubG9jby5naXRodWIudjEuSW5zdGFsbGF0aW9uEhIKCmNvbmZpZ3VyZWQYAiABKAgibwoXTGlzdFJlcG9zaXRvcmllc1JlcXVlc3QSHgoMd29ya3NwYWNlX2lkGAEgASgJQgi6SAVyA7ABARIgCg9pbnN0YWxsYXRpb25faWQYAiABKANCB7pIBCICIAASEgoKcGFnZV90b2tlbhgDIAEoCSJlChhMaXN0UmVwb3NpdG9yaWVzUmVzcG9uc2USMAoMcmVwb3NpdG9yaWVzGAEgAygLMhoubG9jby5naXRodWIudjEuUmVwb3NpdG9yeRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiaQoTTGlzdEJyYW5jaGVzUmVxdWVzdBIeCgx3b3Jrc3BhY2VfaWQYASABKAlCCLpIBXIDsAEBEh4KCnJlcG9zaXRvcnkYAiABKAlCCrpIB3IFEAEYgAgSEgoKcGFnZV90b2tlbhgDIAEoCSJBChRMaXN0QnJhbmNoZXNSZXNwb25zZRIQCghicmFuY2hlcxgBIAMoCRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiWgoYUmVzb2x2ZVJlcG9zaXRvcnlSZXF1ZXN0Eh4KDHdvcmtzcGFjZV9pZBgBIAEoCUIIukgFcgOwAQESHgoKcmVwb3NpdG9yeRgCIAEoCUIKukgHcgUQARiACCJLChlSZXNvbHZlUmVwb3NpdG9yeVJlc3BvbnNlEi4KCnJlcG9zaXRvcnkYASABKAsyGi5sb2NvLmdpdGh1Yi52MS5SZXBvc2l0b3J5IvkEChVHZXRFeHBvc2VkUG9ydFJlcXVlc3QSHgoMd29ya3NwYWNlX2lkGAEgASgJQgi6SAVyA7ABARIeCgpyZXBvc2l0b3J5GAIgASgJQgq6SAdyBRABGIAIEhoKBmJyYW5jaBgDIAEoCUIKukgHcgUQARj/ARL9AQoGZm9sZGVyGAQgASgJQuwBukjoAboB3wEKDXNvdXJjZS5mb2xkZXISQGZvbGRlciBtdXN0IGJlICcuJyBvciBhIHJlbGF0aXZlIGRpcmVjdG9yeSBpbnNpZGUgdGhlIHJlcG9zaXRvcnkaiwF0aGlzID09ICcnIHx8IHRoaXMgPT0gJy4nIHx8ICghdGhpcy5zdGFydHNXaXRoKCcvJykgJiYgIXRoaXMuZW5kc1dpdGgoJy8nKSAmJiAhdGhpcy5zcGxpdCgnLycpLmV4aXN0cyhwLCBwID09ICcuLicgfHwgcCA9PSAnLicgfHwgcCA9PSAnJykpcgMYgAgS7wEKD2RvY2tlcmZpbGVfcGF0aBgFIAEoCULQAbpIzAG6AcEBChZzb3VyY2UuZG9ja2VyZmlsZV9wYXRoEjlkb2NrZXJmaWxlX3BhdGggbXVzdCBiZSBhIHJlbGF0aXZlIHBhdGggaW5zaWRlIHRoZSBmb2xkZXIabCF0aGlzLnN0YXJ0c1dpdGgoJy8nKSAmJiAhdGhpcy5lbmRzV2l0aCgnLycpICYmICF0aGlzLnNwbGl0KCcvJykuZXhpc3RzKHAsIHAgPT0gJy4uJyB8fCBwID09ICcuJyB8fCBwID09ICcnKXIFEAEYgAhIAIgBAUISChBfZG9ja2VyZmlsZV9wYXRoIiYKFkdldEV4cG9zZWRQb3J0UmVzcG9uc2USDAoEcG9ydBgBIAEoBSJTChBHZXRTb3VyY2VSZXF1ZXN0Eh0KC3Jlc291cmNlX2lkGAEgASgJQgi6SAVyA7ABARIgCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIIukgFcgOwAQEiTQoRR2V0U291cmNlUmVzcG9uc2USJgoGc291cmNlGAEgASgLMhYubG9jby5naXRodWIudjEuU291cmNlEhAKCHJldmlzaW9uGAIgASgDItEFChBTZXRTb3VyY2VSZXF1ZXN0Eh0KC3Jlc291cmNlX2lkGAEgASgJQgi6SAVyA7ABARIgCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIIukgFcgOwAQESEAoIcmV2aXNpb24YAyABKAMSHgoKcmVwb3NpdG9yeRgEIAEoCUIKukgHcgUQARiACBIaCgZicmFuY2gYBSABKAlCCrpIB3IFEAEY/wES/QEKBmZvbGRlchgGIAEoCULsAbpI6AG6Ad8BCg1zb3VyY2UuZm9sZGVyEkBmb2xkZXIgbXVzdCBiZSAnLicgb3IgYSByZWxhdGl2ZSBkaXJlY3RvcnkgaW5zaWRlIHRoZSByZXBvc2l0b3J5GosBdGhpcyA9PSAnJyB8fCB0aGlzID09ICcuJyB8fCAoIXRoaXMuc3RhcnRzV2l0aCgnLycpICYmICF0aGlzLmVuZHNXaXRoKCcvJykgJiYgIXRoaXMuc3BsaXQoJy8nKS5leGlzdHMocCwgcCA9PSAnLi4nIHx8IHAgPT0gJy4nIHx8IHAgPT0gJycpKXIDGIAIEu8BCg9kb2NrZXJmaWxlX3BhdGgYByABKAlC0AG6SMwBugHBAQoWc291cmNlLmRvY2tlcmZpbGVfcGF0aBI5ZG9ja2VyZmlsZV9wYXRoIG11c3QgYmUgYSByZWxhdGl2ZSBwYXRoIGluc2lkZSB0aGUgZm9sZGVyGmwhdGhpcy5zdGFydHNXaXRoKCcvJykgJiYgIXRoaXMuZW5kc1dpdGgoJy8nKSAmJiAhdGhpcy5zcGxpdCgnLycpLmV4aXN0cyhwLCBwID09ICcuLicgfHwgcCA9PSAnLicgfHwgcCA9PSAnJylyBRABGIAISACIAQESGAoLYXV0b19kZXBsb3kYCCABKAhIAYgBAUISChBfZG9ja2VyZmlsZV9wYXRoQg4KDF9hdXRvX2RlcGxveSJNChFTZXRTb3VyY2VSZXNwb25zZRImCgZzb3VyY2UYASABKAsyFi5sb2NvLmdpdGh1Yi52MS5Tb3VyY2USEAoIcmV2aXNpb24YAiABKAMiaAoTRGVsZXRlU291cmNlUmVxdWVzdBIdCgtyZXNvdXJjZV9pZBgBIAEoCUIIukgFcgOwAQESIAoOZW52aXJvbm1lbnRfaWQYAiABKAlCCLpIBXIDsAEBEhAKCHJldmlzaW9uGAMgASgDIigKFERlbGV0ZVNvdXJjZVJlc3BvbnNlEhAKCHJldmlzaW9uGAEgASgDMuIHCg1HaXRIdWJTZXJ2aWNlEmgKEVN0YXJ0SW5zdGFsbGF0aW9uEigubG9jby5naXRodWIudjEuU3RhcnRJbnN0YWxsYXRpb25SZXF1ZXN0GikubG9jby5naXRodWIudjEuU3RhcnRJbnN0YWxsYXRpb25SZXNwb25zZRJxChRDb21wbGV0ZUluc3RhbGxhdGlvbhIrLmxvY28uZ2l0aHViLnYxLkNvbXBsZXRlSW5zdGFsbGF0aW9uUmVxdWVzdBosLmxvY28uZ2l0aHViLnYxLkNvbXBsZXRlSW5zdGFsbGF0aW9uUmVzcG9uc2USaAoRTGlzdEluc3RhbGxhdGlvbnMSKC5sb2NvLmdpdGh1Yi52MS5MaXN0SW5zdGFsbGF0aW9uc1JlcXVlc3QaKS5sb2NvLmdpdGh1Yi52MS5MaXN0SW5zdGFsbGF0aW9uc1Jlc3BvbnNlEmUKEExpc3RSZXBvc2l0b3JpZXMSJy5sb2NvLmdpdGh1Yi52MS5MaXN0UmVwb3NpdG9yaWVzUmVxdWVzdBooLmxvY28uZ2l0aHViLnYxLkxpc3RSZXBvc2l0b3JpZXNSZXNwb25zZRJZCgxMaXN0QnJhbmNoZXMSIy5sb2NvLmdpdGh1Yi52MS5MaXN0QnJhbmNoZXNSZXF1ZXN0GiQubG9jby5naXRodWIudjEuTGlzdEJyYW5jaGVzUmVzcG9uc2USaAoRUmVzb2x2ZVJlcG9zaXRvcnkSKC5sb2NvLmdpdGh1Yi52MS5SZXNvbHZlUmVwb3NpdG9yeVJlcXVlc3QaKS5sb2NvLmdpdGh1Yi52MS5SZXNvbHZlUmVwb3NpdG9yeVJlc3BvbnNlEl8KDkdldEV4cG9zZWRQb3J0EiUubG9jby5naXRodWIudjEuR2V0RXhwb3NlZFBvcnRSZXF1ZXN0GiYubG9jby5naXRodWIudjEuR2V0RXhwb3NlZFBvcnRSZXNwb25zZRJQCglHZXRTb3VyY2USIC5sb2NvLmdpdGh1Yi52MS5HZXRTb3VyY2VSZXF1ZXN0GiEubG9jby5naXRodWIudjEuR2V0U291cmNlUmVzcG9uc2USUAoJU2V0U291cmNlEiAubG9jby5naXRodWIudjEuU2V0U291cmNlUmVxdWVzdBohLmxvY28uZ2l0aHViLnYxLlNldFNvdXJjZVJlc3BvbnNlElkKDERlbGV0ZVNvdXJjZRIjLmxvY28uZ2l0aHViLnYxLkRlbGV0ZVNvdXJjZVJlcXVlc3QaJC5sb2NvLmdpdGh1Yi52MS5EZWxldGVTb3VyY2VSZXNwb25zZUI6WjhnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2dpdGh1Yi92MTtnaXRodWJ2MWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_timestamp]);
+  fileDesc("Chtsb2NvL2dpdGh1Yi92MS9naXRodWIucHJvdG8SDmxvY28uZ2l0aHViLnYxIhMKEUdpdEh1YlVuYXZhaWxhYmxlIhYKFEluc3RhbGxhdGlvblJlcXVpcmVkImEKDEluc3RhbGxhdGlvbhIKCgJpZBgBIAEoAxIVCg1hY2NvdW50X2xvZ2luGAIgASgJEi4KCmNyZWF0ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wImEKClJlcG9zaXRvcnkSEQoJZnVsbF9uYW1lGAEgASgJEhYKDmRlZmF1bHRfYnJhbmNoGAIgASgJEg8KB3ByaXZhdGUYAyABKAgSFwoPaW5zdGFsbGF0aW9uX2lkGAQgASgDIoMBCgZTb3VyY2USEgoKcmVwb3NpdG9yeRgBIAEoCRIOCgZicmFuY2gYAiABKAkSDgoGZm9sZGVyGAMgASgJEhwKD2RvY2tlcmZpbGVfcGF0aBgEIAEoCUgAiAEBEhMKC2F1dG9fZGVwbG95GAUgASgIQhIKEF9kb2NrZXJmaWxlX3BhdGgiNAoYU3RhcnRJbnN0YWxsYXRpb25SZXF1ZXN0EhgKBm9yZ19pZBgBIAEoCUIIukgFcgOwAQEidQoZU3RhcnRJbnN0YWxsYXRpb25SZXNwb25zZRIuCgpleHBpcmVzX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1hdXRob3JpemVfdXJsGAMgASgJSgQIARACUgtpbnN0YWxsX3VybCJNChxBdXRob3JpemVJbnN0YWxsYXRpb25SZXF1ZXN0EhYKBXN0YXRlGAEgASgJQge6SARyAhABEhUKBGNvZGUYAiABKAlCB7pIBHICEAEipgEKHUF1dGhvcml6ZUluc3RhbGxhdGlvblJlc3BvbnNlEg4KBm9yZ19pZBgBIAEoCRIyCghhY2NvdW50cxgCIAMoCzIgLmxvY28uZ2l0aHViLnYxLkluc3RhbGxlZEFjY291bnQSFQoNbW9yZV9hY2NvdW50cxgDIAEoCBITCgtpbnN0YWxsX3VybBgEIAEoCRIVCg1hdXRob3JpemVfdXJsGAUgASgJInIKEEluc3RhbGxlZEFjY291bnQSFwoPaW5zdGFsbGF0aW9uX2lkGAEgASgDEg0KBWxvZ2luGAIgASgJEjYKBnN0YXR1cxgDIAEoDjImLmxvY28uZ2l0aHViLnYxLkluc3RhbGxlZEFjY291bnRTdGF0dXMiYwobQ29tcGxldGVJbnN0YWxsYXRpb25SZXF1ZXN0EhYKBXN0YXRlGAEgASgJQge6SARyAhABEiAKD2luc3RhbGxhdGlvbl9pZBgCIAEoA0IHukgEIgIgAEoECAMQBFIEY29kZSJiChxDb21wbGV0ZUluc3RhbGxhdGlvblJlc3BvbnNlEg4KBm9yZ19pZBgBIAEoCRIyCgxpbnN0YWxsYXRpb24YAiABKAsyHC5sb2NvLmdpdGh1Yi52MS5JbnN0YWxsYXRpb24iNAoYTGlzdEluc3RhbGxhdGlvbnNSZXF1ZXN0EhgKBm9yZ19pZBgBIAEoCUIIukgFcgOwAQEiZAoZTGlzdEluc3RhbGxhdGlvbnNSZXNwb25zZRIzCg1pbnN0YWxsYXRpb25zGAEgAygLMhwubG9jby5naXRodWIudjEuSW5zdGFsbGF0aW9uEhIKCmNvbmZpZ3VyZWQYAiABKAgibwoXTGlzdFJlcG9zaXRvcmllc1JlcXVlc3QSHgoMd29ya3NwYWNlX2lkGAEgASgJQgi6SAVyA7ABARIgCg9pbnN0YWxsYXRpb25faWQYAiABKANCB7pIBCICIAASEgoKcGFnZV90b2tlbhgDIAEoCSJlChhMaXN0UmVwb3NpdG9yaWVzUmVzcG9uc2USMAoMcmVwb3NpdG9yaWVzGAEgAygLMhoubG9jby5naXRodWIudjEuUmVwb3NpdG9yeRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiaQoTTGlzdEJyYW5jaGVzUmVxdWVzdBIeCgx3b3Jrc3BhY2VfaWQYASABKAlCCLpIBXIDsAEBEh4KCnJlcG9zaXRvcnkYAiABKAlCCrpIB3IFEAEYgAgSEgoKcGFnZV90b2tlbhgDIAEoCSJBChRMaXN0QnJhbmNoZXNSZXNwb25zZRIQCghicmFuY2hlcxgBIAMoCRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiWgoYUmVzb2x2ZVJlcG9zaXRvcnlSZXF1ZXN0Eh4KDHdvcmtzcGFjZV9pZBgBIAEoCUIIukgFcgOwAQESHgoKcmVwb3NpdG9yeRgCIAEoCUIKukgHcgUQARiACCJLChlSZXNvbHZlUmVwb3NpdG9yeVJlc3BvbnNlEi4KCnJlcG9zaXRvcnkYASABKAsyGi5sb2NvLmdpdGh1Yi52MS5SZXBvc2l0b3J5IvkEChVHZXRFeHBvc2VkUG9ydFJlcXVlc3QSHgoMd29ya3NwYWNlX2lkGAEgASgJQgi6SAVyA7ABARIeCgpyZXBvc2l0b3J5GAIgASgJQgq6SAdyBRABGIAIEhoKBmJyYW5jaBgDIAEoCUIKukgHcgUQARj/ARL9AQoGZm9sZGVyGAQgASgJQuwBukjoAboB3wEKDXNvdXJjZS5mb2xkZXISQGZvbGRlciBtdXN0IGJlICcuJyBvciBhIHJlbGF0aXZlIGRpcmVjdG9yeSBpbnNpZGUgdGhlIHJlcG9zaXRvcnkaiwF0aGlzID09ICcnIHx8IHRoaXMgPT0gJy4nIHx8ICghdGhpcy5zdGFydHNXaXRoKCcvJykgJiYgIXRoaXMuZW5kc1dpdGgoJy8nKSAmJiAhdGhpcy5zcGxpdCgnLycpLmV4aXN0cyhwLCBwID09ICcuLicgfHwgcCA9PSAnLicgfHwgcCA9PSAnJykpcgMYgAgS7wEKD2RvY2tlcmZpbGVfcGF0aBgFIAEoCULQAbpIzAG6AcEBChZzb3VyY2UuZG9ja2VyZmlsZV9wYXRoEjlkb2NrZXJmaWxlX3BhdGggbXVzdCBiZSBhIHJlbGF0aXZlIHBhdGggaW5zaWRlIHRoZSBmb2xkZXIabCF0aGlzLnN0YXJ0c1dpdGgoJy8nKSAmJiAhdGhpcy5lbmRzV2l0aCgnLycpICYmICF0aGlzLnNwbGl0KCcvJykuZXhpc3RzKHAsIHAgPT0gJy4uJyB8fCBwID09ICcuJyB8fCBwID09ICcnKXIFEAEYgAhIAIgBAUISChBfZG9ja2VyZmlsZV9wYXRoIiYKFkdldEV4cG9zZWRQb3J0UmVzcG9uc2USDAoEcG9ydBgBIAEoBSJTChBHZXRTb3VyY2VSZXF1ZXN0Eh0KC3Jlc291cmNlX2lkGAEgASgJQgi6SAVyA7ABARIgCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIIukgFcgOwAQEiTQoRR2V0U291cmNlUmVzcG9uc2USJgoGc291cmNlGAEgASgLMhYubG9jby5naXRodWIudjEuU291cmNlEhAKCHJldmlzaW9uGAIgASgDItEFChBTZXRTb3VyY2VSZXF1ZXN0Eh0KC3Jlc291cmNlX2lkGAEgASgJQgi6SAVyA7ABARIgCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIIukgFcgOwAQESEAoIcmV2aXNpb24YAyABKAMSHgoKcmVwb3NpdG9yeRgEIAEoCUIKukgHcgUQARiACBIaCgZicmFuY2gYBSABKAlCCrpIB3IFEAEY/wES/QEKBmZvbGRlchgGIAEoCULsAbpI6AG6Ad8BCg1zb3VyY2UuZm9sZGVyEkBmb2xkZXIgbXVzdCBiZSAnLicgb3IgYSByZWxhdGl2ZSBkaXJlY3RvcnkgaW5zaWRlIHRoZSByZXBvc2l0b3J5GosBdGhpcyA9PSAnJyB8fCB0aGlzID09ICcuJyB8fCAoIXRoaXMuc3RhcnRzV2l0aCgnLycpICYmICF0aGlzLmVuZHNXaXRoKCcvJykgJiYgIXRoaXMuc3BsaXQoJy8nKS5leGlzdHMocCwgcCA9PSAnLi4nIHx8IHAgPT0gJy4nIHx8IHAgPT0gJycpKXIDGIAIEu8BCg9kb2NrZXJmaWxlX3BhdGgYByABKAlC0AG6SMwBugHBAQoWc291cmNlLmRvY2tlcmZpbGVfcGF0aBI5ZG9ja2VyZmlsZV9wYXRoIG11c3QgYmUgYSByZWxhdGl2ZSBwYXRoIGluc2lkZSB0aGUgZm9sZGVyGmwhdGhpcy5zdGFydHNXaXRoKCcvJykgJiYgIXRoaXMuZW5kc1dpdGgoJy8nKSAmJiAhdGhpcy5zcGxpdCgnLycpLmV4aXN0cyhwLCBwID09ICcuLicgfHwgcCA9PSAnLicgfHwgcCA9PSAnJylyBRABGIAISACIAQESGAoLYXV0b19kZXBsb3kYCCABKAhIAYgBAUISChBfZG9ja2VyZmlsZV9wYXRoQg4KDF9hdXRvX2RlcGxveSJNChFTZXRTb3VyY2VSZXNwb25zZRImCgZzb3VyY2UYASABKAsyFi5sb2NvLmdpdGh1Yi52MS5Tb3VyY2USEAoIcmV2aXNpb24YAiABKAMiaAoTRGVsZXRlU291cmNlUmVxdWVzdBIdCgtyZXNvdXJjZV9pZBgBIAEoCUIIukgFcgOwAQESIAoOZW52aXJvbm1lbnRfaWQYAiABKAlCCLpIBXIDsAEBEhAKCHJldmlzaW9uGAMgASgDIigKFERlbGV0ZVNvdXJjZVJlc3BvbnNlEhAKCHJldmlzaW9uGAEgASgDKroBChZJbnN0YWxsZWRBY2NvdW50U3RhdHVzEigKJElOU1RBTExFRF9BQ0NPVU5UX1NUQVRVU19VTlNQRUNJRklFRBAAEiYKIklOU1RBTExFRF9BQ0NPVU5UX1NUQVRVU19BVkFJTEFCTEUQARImCiJJTlNUQUxMRURfQUNDT1VOVF9TVEFUVVNfQ09OTkVDVEVEEAISJgoiSU5TVEFMTEVEX0FDQ09VTlRfU1RBVFVTX05PVF9BRE1JThADMtgICg1HaXRIdWJTZXJ2aWNlEmgKEVN0YXJ0SW5zdGFsbGF0aW9uEigubG9jby5naXRodWIudjEuU3RhcnRJbnN0YWxsYXRpb25SZXF1ZXN0GikubG9jby5naXRodWIudjEuU3RhcnRJbnN0YWxsYXRpb25SZXNwb25zZRJ0ChVBdXRob3JpemVJbnN0YWxsYXRpb24SLC5sb2NvLmdpdGh1Yi52MS5BdXRob3JpemVJbnN0YWxsYXRpb25SZXF1ZXN0Gi0ubG9jby5naXRodWIudjEuQXV0aG9yaXplSW5zdGFsbGF0aW9uUmVzcG9uc2UScQoUQ29tcGxldGVJbnN0YWxsYXRpb24SKy5sb2NvLmdpdGh1Yi52MS5Db21wbGV0ZUluc3RhbGxhdGlvblJlcXVlc3QaLC5sb2NvLmdpdGh1Yi52MS5Db21wbGV0ZUluc3RhbGxhdGlvblJlc3BvbnNlEmgKEUxpc3RJbnN0YWxsYXRpb25zEigubG9jby5naXRodWIudjEuTGlzdEluc3RhbGxhdGlvbnNSZXF1ZXN0GikubG9jby5naXRodWIudjEuTGlzdEluc3RhbGxhdGlvbnNSZXNwb25zZRJlChBMaXN0UmVwb3NpdG9yaWVzEicubG9jby5naXRodWIudjEuTGlzdFJlcG9zaXRvcmllc1JlcXVlc3QaKC5sb2NvLmdpdGh1Yi52MS5MaXN0UmVwb3NpdG9yaWVzUmVzcG9uc2USWQoMTGlzdEJyYW5jaGVzEiMubG9jby5naXRodWIudjEuTGlzdEJyYW5jaGVzUmVxdWVzdBokLmxvY28uZ2l0aHViLnYxLkxpc3RCcmFuY2hlc1Jlc3BvbnNlEmgKEVJlc29sdmVSZXBvc2l0b3J5EigubG9jby5naXRodWIudjEuUmVzb2x2ZVJlcG9zaXRvcnlSZXF1ZXN0GikubG9jby5naXRodWIudjEuUmVzb2x2ZVJlcG9zaXRvcnlSZXNwb25zZRJfCg5HZXRFeHBvc2VkUG9ydBIlLmxvY28uZ2l0aHViLnYxLkdldEV4cG9zZWRQb3J0UmVxdWVzdBomLmxvY28uZ2l0aHViLnYxLkdldEV4cG9zZWRQb3J0UmVzcG9uc2USUAoJR2V0U291cmNlEiAubG9jby5naXRodWIudjEuR2V0U291cmNlUmVxdWVzdBohLmxvY28uZ2l0aHViLnYxLkdldFNvdXJjZVJlc3BvbnNlElAKCVNldFNvdXJjZRIgLmxvY28uZ2l0aHViLnYxLlNldFNvdXJjZVJlcXVlc3QaIS5sb2NvLmdpdGh1Yi52MS5TZXRTb3VyY2VSZXNwb25zZRJZCgxEZWxldGVTb3VyY2USIy5sb2NvLmdpdGh1Yi52MS5EZWxldGVTb3VyY2VSZXF1ZXN0GiQubG9jby5naXRodWIudjEuRGVsZXRlU291cmNlUmVzcG9uc2VCOlo4Z2l0aHViLmNvbS90ZWFtLWxvY28vbG9jby9nZW4vZ28vbG9jby9naXRodWIvdjE7Z2l0aHVidjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp]);
 
 /**
  * GitHubUnavailable marks the error of a call to a server without a GitHub App.
@@ -302,20 +302,13 @@ export const StartInstallationRequestSchema: GenMessage<StartInstallationRequest
  */
 export type StartInstallationResponse = Message<"loco.github.v1.StartInstallationResponse"> & {
   /**
-   * The host's page that installs the app; it redirects to the setup URL with installation_id and state.
-   *
-   * @generated from field: string install_url = 1;
-   */
-  installUrl: string;
-
-  /**
    * @generated from field: google.protobuf.Timestamp expires_at = 2;
    */
   expiresAt?: Timestamp | undefined;
 
   /**
-   * The host's page where the user authorizes the app after installing it, with the same state; it
-   * redirects to the callback URL with the code CompleteInstallation needs.
+   * GitHub's page where the user authorizes the app; it redirects to the callback URL with the state
+   * and the code AuthorizeInstallation needs, or with an error when the user cancels.
    *
    * @generated from field: string authorize_url = 3;
    */
@@ -327,20 +320,13 @@ export type StartInstallationResponse = Message<"loco.github.v1.StartInstallatio
  */
 export type StartInstallationResponseJson = {
   /**
-   * The host's page that installs the app; it redirects to the setup URL with installation_id and state.
-   *
-   * @generated from field: string install_url = 1;
-   */
-  installUrl?: string;
-
-  /**
    * @generated from field: google.protobuf.Timestamp expires_at = 2;
    */
   expiresAt?: TimestampJson;
 
   /**
-   * The host's page where the user authorizes the app after installing it, with the same state; it
-   * redirects to the callback URL with the code CompleteInstallation needs.
+   * GitHub's page where the user authorizes the app; it redirects to the callback URL with the state
+   * and the code AuthorizeInstallation needs, or with an error when the user cancels.
    *
    * @generated from field: string authorize_url = 3;
    */
@@ -355,14 +341,192 @@ export const StartInstallationResponseSchema: GenMessage<StartInstallationRespon
   messageDesc(file_loco_github_v1_github, 6);
 
 /**
- * CompleteInstallationRequest carries what GitHub sends back: the state and installation_id it
- * appends to the setup URL, and a code from authorizing the app.
+ * @generated from message loco.github.v1.AuthorizeInstallationRequest
+ */
+export type AuthorizeInstallationRequest = Message<"loco.github.v1.AuthorizeInstallationRequest"> & {
+  /**
+   * The state in the authorize URL.
+   *
+   * @generated from field: string state = 1;
+   */
+  state: string;
+
+  /**
+   * An OAuth code from GitHub's web authorization of the app, by the caller's GitHub user.
+   *
+   * @generated from field: string code = 2;
+   */
+  code: string;
+};
+
+/**
+ * @generated from message loco.github.v1.AuthorizeInstallationRequest
+ */
+export type AuthorizeInstallationRequestJson = {
+  /**
+   * The state in the authorize URL.
+   *
+   * @generated from field: string state = 1;
+   */
+  state?: string;
+
+  /**
+   * An OAuth code from GitHub's web authorization of the app, by the caller's GitHub user.
+   *
+   * @generated from field: string code = 2;
+   */
+  code?: string;
+};
+
+/**
+ * Describes the message loco.github.v1.AuthorizeInstallationRequest.
+ * Use `create(AuthorizeInstallationRequestSchema)` to create a new message.
+ */
+export const AuthorizeInstallationRequestSchema: GenMessage<AuthorizeInstallationRequest, {jsonType: AuthorizeInstallationRequestJson}> = /*@__PURE__*/
+  messageDesc(file_loco_github_v1_github, 7);
+
+/**
+ * @generated from message loco.github.v1.AuthorizeInstallationResponse
+ */
+export type AuthorizeInstallationResponse = Message<"loco.github.v1.AuthorizeInstallationResponse"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * By name; at most 100, those with the newest installations.
+   *
+   * @generated from field: repeated loco.github.v1.InstalledAccount accounts = 2;
+   */
+  accounts: InstalledAccount[];
+
+  /**
+   * Whether the GitHub user can access installations that accounts leaves out.
+   *
+   * @generated from field: bool more_accounts = 3;
+   */
+  moreAccounts: boolean;
+
+  /**
+   * GitHub's page that installs the app on another account, with the same state; it redirects to the
+   * setup URL with installation_id and state.
+   *
+   * @generated from field: string install_url = 4;
+   */
+  installUrl: string;
+
+  /**
+   * GitHub's authorize page with the same state, to list the accounts again after an install.
+   *
+   * @generated from field: string authorize_url = 5;
+   */
+  authorizeUrl: string;
+};
+
+/**
+ * @generated from message loco.github.v1.AuthorizeInstallationResponse
+ */
+export type AuthorizeInstallationResponseJson = {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId?: string;
+
+  /**
+   * By name; at most 100, those with the newest installations.
+   *
+   * @generated from field: repeated loco.github.v1.InstalledAccount accounts = 2;
+   */
+  accounts?: InstalledAccountJson[];
+
+  /**
+   * Whether the GitHub user can access installations that accounts leaves out.
+   *
+   * @generated from field: bool more_accounts = 3;
+   */
+  moreAccounts?: boolean;
+
+  /**
+   * GitHub's page that installs the app on another account, with the same state; it redirects to the
+   * setup URL with installation_id and state.
+   *
+   * @generated from field: string install_url = 4;
+   */
+  installUrl?: string;
+
+  /**
+   * GitHub's authorize page with the same state, to list the accounts again after an install.
+   *
+   * @generated from field: string authorize_url = 5;
+   */
+  authorizeUrl?: string;
+};
+
+/**
+ * Describes the message loco.github.v1.AuthorizeInstallationResponse.
+ * Use `create(AuthorizeInstallationResponseSchema)` to create a new message.
+ */
+export const AuthorizeInstallationResponseSchema: GenMessage<AuthorizeInstallationResponse, {jsonType: AuthorizeInstallationResponseJson}> = /*@__PURE__*/
+  messageDesc(file_loco_github_v1_github, 8);
+
+/**
+ * InstalledAccount is a GitHub user or organization the app is installed on.
  *
+ * @generated from message loco.github.v1.InstalledAccount
+ */
+export type InstalledAccount = Message<"loco.github.v1.InstalledAccount"> & {
+  /**
+   * @generated from field: int64 installation_id = 1;
+   */
+  installationId: bigint;
+
+  /**
+   * @generated from field: string login = 2;
+   */
+  login: string;
+
+  /**
+   * @generated from field: loco.github.v1.InstalledAccountStatus status = 3;
+   */
+  status: InstalledAccountStatus;
+};
+
+/**
+ * InstalledAccount is a GitHub user or organization the app is installed on.
+ *
+ * @generated from message loco.github.v1.InstalledAccount
+ */
+export type InstalledAccountJson = {
+  /**
+   * @generated from field: int64 installation_id = 1;
+   */
+  installationId?: string;
+
+  /**
+   * @generated from field: string login = 2;
+   */
+  login?: string;
+
+  /**
+   * @generated from field: loco.github.v1.InstalledAccountStatus status = 3;
+   */
+  status?: InstalledAccountStatusJson;
+};
+
+/**
+ * Describes the message loco.github.v1.InstalledAccount.
+ * Use `create(InstalledAccountSchema)` to create a new message.
+ */
+export const InstalledAccountSchema: GenMessage<InstalledAccount, {jsonType: InstalledAccountJson}> = /*@__PURE__*/
+  messageDesc(file_loco_github_v1_github, 9);
+
+/**
  * @generated from message loco.github.v1.CompleteInstallationRequest
  */
 export type CompleteInstallationRequest = Message<"loco.github.v1.CompleteInstallationRequest"> & {
   /**
-   * The state StartInstallation put in the install URL.
+   * The state in the authorize URL.
    *
    * @generated from field: string state = 1;
    */
@@ -372,25 +536,14 @@ export type CompleteInstallationRequest = Message<"loco.github.v1.CompleteInstal
    * @generated from field: int64 installation_id = 2;
    */
   installationId: bigint;
-
-  /**
-   * An OAuth code from GitHub's web authorization of the app, by the caller's GitHub account.
-   * It proves that account can access the installation.
-   *
-   * @generated from field: string code = 3;
-   */
-  code: string;
 };
 
 /**
- * CompleteInstallationRequest carries what GitHub sends back: the state and installation_id it
- * appends to the setup URL, and a code from authorizing the app.
- *
  * @generated from message loco.github.v1.CompleteInstallationRequest
  */
 export type CompleteInstallationRequestJson = {
   /**
-   * The state StartInstallation put in the install URL.
+   * The state in the authorize URL.
    *
    * @generated from field: string state = 1;
    */
@@ -400,14 +553,6 @@ export type CompleteInstallationRequestJson = {
    * @generated from field: int64 installation_id = 2;
    */
   installationId?: string;
-
-  /**
-   * An OAuth code from GitHub's web authorization of the app, by the caller's GitHub account.
-   * It proves that account can access the installation.
-   *
-   * @generated from field: string code = 3;
-   */
-  code?: string;
 };
 
 /**
@@ -415,7 +560,7 @@ export type CompleteInstallationRequestJson = {
  * Use `create(CompleteInstallationRequestSchema)` to create a new message.
  */
 export const CompleteInstallationRequestSchema: GenMessage<CompleteInstallationRequest, {jsonType: CompleteInstallationRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 7);
+  messageDesc(file_loco_github_v1_github, 10);
 
 /**
  * @generated from message loco.github.v1.CompleteInstallationResponse
@@ -452,7 +597,7 @@ export type CompleteInstallationResponseJson = {
  * Use `create(CompleteInstallationResponseSchema)` to create a new message.
  */
 export const CompleteInstallationResponseSchema: GenMessage<CompleteInstallationResponse, {jsonType: CompleteInstallationResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 8);
+  messageDesc(file_loco_github_v1_github, 11);
 
 /**
  * @generated from message loco.github.v1.ListInstallationsRequest
@@ -479,7 +624,7 @@ export type ListInstallationsRequestJson = {
  * Use `create(ListInstallationsRequestSchema)` to create a new message.
  */
 export const ListInstallationsRequestSchema: GenMessage<ListInstallationsRequest, {jsonType: ListInstallationsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 9);
+  messageDesc(file_loco_github_v1_github, 12);
 
 /**
  * @generated from message loco.github.v1.ListInstallationsResponse
@@ -520,7 +665,7 @@ export type ListInstallationsResponseJson = {
  * Use `create(ListInstallationsResponseSchema)` to create a new message.
  */
 export const ListInstallationsResponseSchema: GenMessage<ListInstallationsResponse, {jsonType: ListInstallationsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 10);
+  messageDesc(file_loco_github_v1_github, 13);
 
 /**
  * @generated from message loco.github.v1.ListRepositoriesRequest
@@ -571,7 +716,7 @@ export type ListRepositoriesRequestJson = {
  * Use `create(ListRepositoriesRequestSchema)` to create a new message.
  */
 export const ListRepositoriesRequestSchema: GenMessage<ListRepositoriesRequest, {jsonType: ListRepositoriesRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 11);
+  messageDesc(file_loco_github_v1_github, 14);
 
 /**
  * @generated from message loco.github.v1.ListRepositoriesResponse
@@ -612,7 +757,7 @@ export type ListRepositoriesResponseJson = {
  * Use `create(ListRepositoriesResponseSchema)` to create a new message.
  */
 export const ListRepositoriesResponseSchema: GenMessage<ListRepositoriesResponse, {jsonType: ListRepositoriesResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 12);
+  messageDesc(file_loco_github_v1_github, 15);
 
 /**
  * @generated from message loco.github.v1.ListBranchesRequest
@@ -667,7 +812,7 @@ export type ListBranchesRequestJson = {
  * Use `create(ListBranchesRequestSchema)` to create a new message.
  */
 export const ListBranchesRequestSchema: GenMessage<ListBranchesRequest, {jsonType: ListBranchesRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 13);
+  messageDesc(file_loco_github_v1_github, 16);
 
 /**
  * @generated from message loco.github.v1.ListBranchesResponse
@@ -708,7 +853,7 @@ export type ListBranchesResponseJson = {
  * Use `create(ListBranchesResponseSchema)` to create a new message.
  */
 export const ListBranchesResponseSchema: GenMessage<ListBranchesResponse, {jsonType: ListBranchesResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 14);
+  messageDesc(file_loco_github_v1_github, 17);
 
 /**
  * @generated from message loco.github.v1.ResolveRepositoryRequest
@@ -749,7 +894,7 @@ export type ResolveRepositoryRequestJson = {
  * Use `create(ResolveRepositoryRequestSchema)` to create a new message.
  */
 export const ResolveRepositoryRequestSchema: GenMessage<ResolveRepositoryRequest, {jsonType: ResolveRepositoryRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 15);
+  messageDesc(file_loco_github_v1_github, 18);
 
 /**
  * @generated from message loco.github.v1.ResolveRepositoryResponse
@@ -776,7 +921,7 @@ export type ResolveRepositoryResponseJson = {
  * Use `create(ResolveRepositoryResponseSchema)` to create a new message.
  */
 export const ResolveRepositoryResponseSchema: GenMessage<ResolveRepositoryResponse, {jsonType: ResolveRepositoryResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 16);
+  messageDesc(file_loco_github_v1_github, 19);
 
 /**
  * @generated from message loco.github.v1.GetExposedPortRequest
@@ -855,7 +1000,7 @@ export type GetExposedPortRequestJson = {
  * Use `create(GetExposedPortRequestSchema)` to create a new message.
  */
 export const GetExposedPortRequestSchema: GenMessage<GetExposedPortRequest, {jsonType: GetExposedPortRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 17);
+  messageDesc(file_loco_github_v1_github, 20);
 
 /**
  * @generated from message loco.github.v1.GetExposedPortResponse
@@ -886,7 +1031,7 @@ export type GetExposedPortResponseJson = {
  * Use `create(GetExposedPortResponseSchema)` to create a new message.
  */
 export const GetExposedPortResponseSchema: GenMessage<GetExposedPortResponse, {jsonType: GetExposedPortResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 18);
+  messageDesc(file_loco_github_v1_github, 21);
 
 /**
  * @generated from message loco.github.v1.GetSourceRequest
@@ -923,7 +1068,7 @@ export type GetSourceRequestJson = {
  * Use `create(GetSourceRequestSchema)` to create a new message.
  */
 export const GetSourceRequestSchema: GenMessage<GetSourceRequest, {jsonType: GetSourceRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 19);
+  messageDesc(file_loco_github_v1_github, 22);
 
 /**
  * @generated from message loco.github.v1.GetSourceResponse
@@ -968,7 +1113,7 @@ export type GetSourceResponseJson = {
  * Use `create(GetSourceResponseSchema)` to create a new message.
  */
 export const GetSourceResponseSchema: GenMessage<GetSourceResponse, {jsonType: GetSourceResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 20);
+  messageDesc(file_loco_github_v1_github, 23);
 
 /**
  * @generated from message loco.github.v1.SetSourceRequest
@@ -1081,7 +1226,7 @@ export type SetSourceRequestJson = {
  * Use `create(SetSourceRequestSchema)` to create a new message.
  */
 export const SetSourceRequestSchema: GenMessage<SetSourceRequest, {jsonType: SetSourceRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 21);
+  messageDesc(file_loco_github_v1_github, 24);
 
 /**
  * @generated from message loco.github.v1.SetSourceResponse
@@ -1118,7 +1263,7 @@ export type SetSourceResponseJson = {
  * Use `create(SetSourceResponseSchema)` to create a new message.
  */
 export const SetSourceResponseSchema: GenMessage<SetSourceResponse, {jsonType: SetSourceResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 22);
+  messageDesc(file_loco_github_v1_github, 25);
 
 /**
  * @generated from message loco.github.v1.DeleteSourceRequest
@@ -1169,7 +1314,7 @@ export type DeleteSourceRequestJson = {
  * Use `create(DeleteSourceRequestSchema)` to create a new message.
  */
 export const DeleteSourceRequestSchema: GenMessage<DeleteSourceRequest, {jsonType: DeleteSourceRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 23);
+  messageDesc(file_loco_github_v1_github, 26);
 
 /**
  * @generated from message loco.github.v1.DeleteSourceResponse
@@ -1196,7 +1341,49 @@ export type DeleteSourceResponseJson = {
  * Use `create(DeleteSourceResponseSchema)` to create a new message.
  */
 export const DeleteSourceResponseSchema: GenMessage<DeleteSourceResponse, {jsonType: DeleteSourceResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_github_v1_github, 24);
+  messageDesc(file_loco_github_v1_github, 27);
+
+/**
+ * @generated from enum loco.github.v1.InstalledAccountStatus
+ */
+export enum InstalledAccountStatus {
+  /**
+   * @generated from enum value: INSTALLED_ACCOUNT_STATUS_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The caller administers the account and can connect it.
+   *
+   * @generated from enum value: INSTALLED_ACCOUNT_STATUS_AVAILABLE = 1;
+   */
+  AVAILABLE = 1,
+
+  /**
+   * The organization already connected the installation.
+   *
+   * @generated from enum value: INSTALLED_ACCOUNT_STATUS_CONNECTED = 2;
+   */
+  CONNECTED = 2,
+
+  /**
+   * The caller's GitHub user can access the installation but does not administer the account.
+   *
+   * @generated from enum value: INSTALLED_ACCOUNT_STATUS_NOT_ADMIN = 3;
+   */
+  NOT_ADMIN = 3,
+}
+
+/**
+ * @generated from enum loco.github.v1.InstalledAccountStatus
+ */
+export type InstalledAccountStatusJson = "INSTALLED_ACCOUNT_STATUS_UNSPECIFIED" | "INSTALLED_ACCOUNT_STATUS_AVAILABLE" | "INSTALLED_ACCOUNT_STATUS_CONNECTED" | "INSTALLED_ACCOUNT_STATUS_NOT_ADMIN";
+
+/**
+ * Describes the enum loco.github.v1.InstalledAccountStatus.
+ */
+export const InstalledAccountStatusSchema: GenEnum<InstalledAccountStatus, InstalledAccountStatusJson> = /*@__PURE__*/
+  enumDesc(file_loco_github_v1_github, 0);
 
 /**
  * GitHubService connects organizations to the Loco GitHub App and saves the repository each
@@ -1207,8 +1394,10 @@ export const DeleteSourceResponseSchema: GenMessage<DeleteSourceResponse, {jsonT
  */
 export const GitHubService: GenService<{
   /**
-   * StartInstallation returns GitHub's page that installs the app, bound to a one-time state for
-   * the organization and the caller. Requires organization write.
+   * StartInstallation begins connecting a GitHub account to the organization: it returns GitHub's page
+   * where the caller authorizes the app, bound to a one-time state for the organization and the
+   * caller. A caller has one connection at a time; starting another ends the one before. Requires
+   * organization write.
    *
    * @generated from rpc loco.github.v1.GitHubService.StartInstallation
    */
@@ -1218,9 +1407,24 @@ export const GitHubService: GenService<{
     output: typeof StartInstallationResponseSchema;
   },
   /**
-   * CompleteInstallation links the installation GitHub redirected back with to the organization
-   * the state names. The caller must be the user who started it, and their GitHub account must
-   * have access to the installation. An installation belongs to one organization.
+   * AuthorizeInstallation takes the code GitHub sent back and lists the accounts the app is installed
+   * on that the caller's GitHub user can access. The server keeps what it verified until the
+   * connection expires, so repeating the call with the same code returns the same accounts. A new
+   * code, such as after installing the app on another account, replaces them. The caller must be the
+   * user who started the connection; organization write is required.
+   *
+   * @generated from rpc loco.github.v1.GitHubService.AuthorizeInstallation
+   */
+  authorizeInstallation: {
+    methodKind: "unary";
+    input: typeof AuthorizeInstallationRequestSchema;
+    output: typeof AuthorizeInstallationResponseSchema;
+  },
+  /**
+   * CompleteInstallation connects one of the accounts AuthorizeInstallation listed as available to the
+   * organization and ends the connection. It fails with PERMISSION_DENIED for any other installation.
+   * The caller must be the user who started the connection; organization write is required. An
+   * installation belongs to one organization.
    *
    * @generated from rpc loco.github.v1.GitHubService.CompleteInstallation
    */

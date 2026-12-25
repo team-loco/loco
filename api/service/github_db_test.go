@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/url"
 	"path"
@@ -23,6 +24,10 @@ import (
 )
 
 const (
+	accountAvailable = githubv1.InstalledAccountStatus_INSTALLED_ACCOUNT_STATUS_AVAILABLE
+	accountConnected = githubv1.InstalledAccountStatus_INSTALLED_ACCOUNT_STATUS_CONNECTED
+	accountNotAdmin  = githubv1.InstalledAccountStatus_INSTALLED_ACCOUNT_STATUS_NOT_ADMIN
+
 	acmeInstallation  = 101
 	otherInstallation = 202
 	acmeCommit        = "1111111111111111111111111111111111111111"
@@ -74,17 +79,41 @@ func newGitHubFixture(t *testing.T) *gitHubFixture {
 func (f *gitHubFixture) connect(t *testing.T, ctx context.Context, orgID uuid.UUID, id int64) error {
 	t.Helper()
 	state := f.start(t, ctx, orgID)
+	f.authorize(t, ctx, state, acmeAdminCode)
+	return f.complete(ctx, state, id)
+}
+
+func (f *gitHubFixture) complete(ctx context.Context, state string, id int64) error {
 	_, err := f.server.CompleteInstallation(ctx, &githubv1.CompleteInstallationRequest{
-		State: state, InstallationId: id, Code: acmeAdminCode,
+		State: state, InstallationId: id,
 	})
 	return err
 }
 
-func (f *gitHubFixture) complete(ctx context.Context, state, code string) error {
-	_, err := f.server.CompleteInstallation(ctx, &githubv1.CompleteInstallationRequest{
-		State: state, InstallationId: acmeInstallation, Code: code,
-	})
-	return err
+func (f *gitHubFixture) tryAuthorize(
+	ctx context.Context, state, code string,
+) (*githubv1.AuthorizeInstallationResponse, error) {
+	return f.server.AuthorizeInstallation(ctx, &githubv1.AuthorizeInstallationRequest{State: state, Code: code})
+}
+
+func (f *gitHubFixture) authorize(
+	t *testing.T, ctx context.Context, state, code string,
+) *githubv1.AuthorizeInstallationResponse {
+	t.Helper()
+	authorized, err := f.tryAuthorize(ctx, state, code)
+	if err != nil {
+		t.Fatalf("authorize installation: %v", err)
+	}
+	return authorized
+}
+
+// statuses maps each listed account to its status.
+func statuses(authorized *githubv1.AuthorizeInstallationResponse) map[string]githubv1.InstalledAccountStatus {
+	out := map[string]githubv1.InstalledAccountStatus{}
+	for _, account := range authorized.GetAccounts() {
+		out[account.GetLogin()] = account.GetStatus()
+	}
+	return out
 }
 
 func (f *gitHubFixture) start(t *testing.T, ctx context.Context, orgID uuid.UUID) string {
@@ -93,11 +122,11 @@ func (f *gitHubFixture) start(t *testing.T, ctx context.Context, orgID uuid.UUID
 	if err != nil {
 		t.Fatalf("start installation: %v", err)
 	}
-	installURL, err := url.Parse(started.GetInstallUrl())
+	authorizeURL, err := url.Parse(started.GetAuthorizeUrl())
 	if err != nil {
 		t.Fatal(err)
 	}
-	return installURL.Query().Get("state")
+	return authorizeURL.Query().Get("state")
 }
 
 func (f *gitHubFixture) installations(t *testing.T, ctx context.Context, orgID uuid.UUID) []*githubv1.Installation {
@@ -115,8 +144,13 @@ func TestGitHubConnectLinksTheInstallationOnce(t *testing.T) {
 	ctx := f.owner(t)
 	state := f.start(t, ctx, f.orgID)
 
+	authorized := f.authorize(t, ctx, state, acmeAdminCode)
+	want := map[string]githubv1.InstalledAccountStatus{acmeLogin: accountAvailable}
+	if got := statuses(authorized); authorized.GetOrgId() != f.orgID.String() || !maps.Equal(got, want) {
+		t.Fatalf("authorized = %v", authorized)
+	}
 	completed, err := f.server.CompleteInstallation(ctx, &githubv1.CompleteInstallationRequest{
-		State: state, InstallationId: acmeInstallation, Code: acmeAdminCode,
+		State: state, InstallationId: acmeInstallation,
 	})
 	if err != nil {
 		t.Fatalf("complete: %v", err)
@@ -127,7 +161,24 @@ func TestGitHubConnectLinksTheInstallationOnce(t *testing.T) {
 	if listed := f.installations(t, f.owner(t), f.orgID); len(listed) != 1 || listed[0].GetId() != acmeInstallation {
 		t.Fatalf("installations = %v", listed)
 	}
-	requireCode(t, f.complete(ctx, state, acmeAdminCode), connect.CodeFailedPrecondition, "reused state")
+	requireCode(t, f.complete(ctx, state, acmeInstallation), connect.CodeFailedPrecondition, "reused state")
+	_, err = f.tryAuthorize(ctx, state, acmeAdminCode)
+	requireCode(t, err, connect.CodeFailedPrecondition, "authorizing a completed connection")
+}
+
+func TestGitHubConnectMarksAccountsThatCannotBeConnected(t *testing.T) {
+	t.Parallel()
+	f := newGitHubFixture(t)
+	f.github.SetRole("other", "carol", "member")
+	if err := f.connect(t, f.owner(t), f.orgID, acmeInstallation); err != nil {
+		t.Fatal(err)
+	}
+
+	got := statuses(f.authorize(t, f.owner(t), f.start(t, f.owner(t), f.orgID), acmeAdminCode))
+	want := map[string]githubv1.InstalledAccountStatus{acmeLogin: accountConnected, "Other": accountNotAdmin}
+	if !maps.Equal(got, want) {
+		t.Fatalf("accounts = %v, want %v", got, want)
+	}
 }
 
 func TestGitHubConnectRefusesAnExpiredState(t *testing.T) {
@@ -136,8 +187,15 @@ func TestGitHubConnectRefusesAnExpiredState(t *testing.T) {
 	ctx := f.owner(t)
 	state := f.start(t, ctx, f.orgID)
 	expire(t, f.pool, gitHubInstallKey(f.ownerID))
+	_, err := f.tryAuthorize(ctx, state, acmeAdminCode)
+	requireCode(t, err, connect.CodeFailedPrecondition, "authorizing an expired state")
 
-	requireCode(t, f.complete(ctx, state, acmeAdminCode), connect.CodeFailedPrecondition, "expired state")
+	state = f.start(t, ctx, f.orgID)
+	f.authorize(t, ctx, state, acmeAdminCode)
+	expire(t, f.pool, gitHubInstallKey(f.ownerID))
+	requireCode(t, f.complete(ctx, state, acmeInstallation),
+		connect.CodeFailedPrecondition, "completing an expired state")
+
 	if listed := f.installations(t, f.owner(t), f.orgID); len(listed) != 0 {
 		t.Fatalf("installations = %v, want none", listed)
 	}
@@ -159,14 +217,21 @@ func TestGitHubConnectKeepsTheStateThroughFailedAttempts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	stranger := scoped(t, f.queries, other)
 
-	requireCode(t, f.complete(scoped(t, f.queries, other), state, acmeAdminCode),
-		connect.CodeFailedPrecondition, "another user")
-	if err := f.complete(f.owner(t), state, "expired-code"); err == nil {
-		t.Fatal("an unknown code completed the connection")
-	}
-	requireCode(t, f.complete(f.owner(t), "other-state", acmeAdminCode), connect.CodeFailedPrecondition, "wrong state")
-	if err := f.complete(f.owner(t), state, acmeAdminCode); err != nil {
+	_, err := f.tryAuthorize(stranger, state, acmeAdminCode)
+	requireCode(t, err, connect.CodeFailedPrecondition, "another user authorizing")
+	_, err = f.tryAuthorize(f.owner(t), state, "expired-code")
+	requireCode(t, err, connect.CodeFailedPrecondition, "a code GitHub refuses")
+	_, err = f.tryAuthorize(f.owner(t), "other-state", acmeAdminCode)
+	requireCode(t, err, connect.CodeFailedPrecondition, "authorizing with a wrong state")
+
+	f.authorize(t, f.owner(t), state, acmeAdminCode)
+	requireCode(t, f.complete(stranger, state, acmeInstallation),
+		connect.CodeFailedPrecondition, "another user completing")
+	requireCode(t, f.complete(f.owner(t), "other-state", acmeInstallation),
+		connect.CodeFailedPrecondition, "completing with a wrong state")
+	if err = f.complete(f.owner(t), state, acmeInstallation); err != nil {
 		t.Fatalf("complete after failed attempts: %v", err)
 	}
 }
@@ -176,17 +241,125 @@ func TestGitHubConnectNeedsAnAdminOfTheAccount(t *testing.T) {
 	f := newGitHubFixture(t)
 	f.github.AddCode("member", "dave")
 	f.github.SetRole("acme", "dave", "member")
-	f.github.AddUserInstallation(otherInstallation+1, "erin")
 	ctx := f.owner(t)
 	state := f.start(t, ctx, f.orgID)
 
-	requireCode(t, f.complete(ctx, state, "member"), connect.CodePermissionDenied, "organization member")
-	_, err := f.server.CompleteInstallation(ctx, &githubv1.CompleteInstallationRequest{
-		State: state, InstallationId: otherInstallation + 1, Code: acmeAdminCode,
-	})
-	requireCode(t, err, connect.CodePermissionDenied, "another user's personal account")
+	requireCode(t, f.complete(ctx, state, acmeInstallation), connect.CodePermissionDenied, "before authorizing")
+	f.authorize(t, ctx, state, "member")
+	requireCode(t, f.complete(ctx, state, acmeInstallation), connect.CodePermissionDenied, "organization member")
+	f.authorize(t, ctx, state, acmeAdminCode)
+	requireCode(t, f.complete(ctx, state, otherInstallation), connect.CodePermissionDenied, "an account not listed")
 	if listed := f.installations(t, f.owner(t), f.orgID); len(listed) != 0 {
 		t.Fatalf("installations = %v, want none", listed)
+	}
+}
+
+// A code works once on GitHub, so the second call answers from what the server stored.
+func TestGitHubConnectRepeatsTheListForTheSameCode(t *testing.T) {
+	t.Parallel()
+	f := newGitHubFixture(t)
+	ctx := f.owner(t)
+	state := f.start(t, ctx, f.orgID)
+	first := f.authorize(t, ctx, state, acmeAdminCode)
+	f.github.RemoveCode(acmeAdminCode)
+
+	if again := f.authorize(t, ctx, state, acmeAdminCode); !maps.Equal(statuses(again), statuses(first)) {
+		t.Fatalf("accounts = %v, want %v", statuses(again), statuses(first))
+	}
+	if err := f.complete(ctx, state, acmeInstallation); err != nil {
+		t.Fatalf("complete: %v", err)
+	}
+}
+
+func TestGitHubConnectListsAnAccountInstalledAfterAuthorizing(t *testing.T) {
+	t.Parallel()
+	f := newGitHubFixture(t)
+	ctx := f.owner(t)
+	state := f.start(t, ctx, f.orgID)
+	f.authorize(t, ctx, state, acmeAdminCode)
+
+	const installed = 303
+	f.github.AddUserInstallation(installed, "carol")
+	requireCode(
+		t,
+		f.complete(ctx, state, installed),
+		connect.CodePermissionDenied,
+		"an install GitHub has not confirmed",
+	)
+	f.github.AddCode("after-install", "carol")
+	f.authorize(t, ctx, state, "after-install")
+	if err := f.complete(ctx, state, installed); err != nil {
+		t.Fatalf("complete after installing: %v", err)
+	}
+}
+
+func TestGitHubConnectNeedsThePermissionAtEveryStep(t *testing.T) {
+	t.Parallel()
+	f := newGitHubFixture(t)
+	state := f.start(t, f.owner(t), f.orgID)
+	f.authorize(t, f.owner(t), state, acmeAdminCode)
+	if _, err := f.pool.Exec(t.Context(), "DELETE FROM user_scopes WHERE user_id = $1", f.ownerID); err != nil {
+		t.Fatal(err)
+	}
+	demoted := scoped(t, f.queries, f.ownerID)
+
+	_, err := f.tryAuthorize(demoted, state, acmeAdminCode)
+	requireCode(t, err, connect.CodePermissionDenied, "authorizing")
+	requireCode(t, f.complete(demoted, state, acmeInstallation), connect.CodePermissionDenied, "completing")
+}
+
+func TestGitHubConnectASecondStartEndsTheFirst(t *testing.T) {
+	t.Parallel()
+	f := newGitHubFixture(t)
+	ctx := f.owner(t)
+	first := f.start(t, ctx, f.orgID)
+	f.authorize(t, ctx, first, acmeAdminCode)
+	second := f.start(t, ctx, f.orgID)
+
+	requireCode(t, f.complete(ctx, first, acmeInstallation), connect.CodeFailedPrecondition, "the first tab")
+	requireCode(
+		t,
+		f.complete(ctx, second, acmeInstallation),
+		connect.CodePermissionDenied,
+		"the second before authorizing",
+	)
+	f.authorize(t, ctx, second, acmeAdminCode)
+	if err := f.complete(ctx, second, acmeInstallation); err != nil {
+		t.Fatalf("complete the second: %v", err)
+	}
+}
+
+// A start in another tab while GitHub answers the first tab's authorization keeps the second connection.
+func TestGitHubConnectAStartDuringAuthorizationWins(t *testing.T) {
+	t.Parallel()
+	f := newGitHubFixture(t)
+	ctx := f.owner(t)
+	first := f.start(t, ctx, f.orgID)
+	var second string
+	f.github.SetOnUser(func() { second = f.start(t, ctx, f.orgID) })
+	_, err := f.tryAuthorize(ctx, first, acmeAdminCode)
+	requireCode(t, err, connect.CodeFailedPrecondition, "the replaced connection")
+	f.github.SetOnUser(nil)
+
+	f.authorize(t, ctx, second, acmeAdminCode)
+	if err = f.complete(ctx, second, acmeInstallation); err != nil {
+		t.Fatalf("complete the second: %v", err)
+	}
+}
+
+func TestGitHubConnectStoresNoUserToken(t *testing.T) {
+	t.Parallel()
+	f := newGitHubFixture(t)
+	ctx := f.owner(t)
+	state := f.start(t, ctx, f.orgID)
+	f.authorize(t, ctx, state, acmeAdminCode)
+	stored, err := f.queries.GetAuthState(ctx, gitHubInstallKey(f.ownerID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The fake's token ends in the code it was issued for.
+	if strings.Contains(string(stored), acmeAdminCode) || strings.Contains(string(stored), state) {
+		t.Fatalf("stored connection holds a secret: %s", stored)
 	}
 }
 

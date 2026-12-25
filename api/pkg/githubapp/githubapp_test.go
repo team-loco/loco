@@ -62,38 +62,63 @@ func TestInstallURLCarriesTheState(t *testing.T) {
 	}
 }
 
-func TestAuthorizeInstallationNeedsAnAdminOfTheAccount(t *testing.T) {
+func TestUserInstallationsReportWhichAccountsTheUserAdministers(t *testing.T) {
 	t.Parallel()
 	server, app := newApp(t)
 	server.AddInstallation(installationID, "Acme")
-	server.AddUserInstallation(installationID+1, "alice")
-	server.AddCode("admin", "carol")
-	server.SetRole("acme", "carol", "admin")
-	server.AddCode("member", "dave")
-	server.SetRole("acme", "dave", "member")
-	server.AddCode("outsider", "erin")
-	server.AddCode("alice", "Alice")
+	server.SetRole("acme", "alice", "admin")
+	server.AddInstallation(installationID+1, "initech")
+	server.SetRole("initech", "alice", "member")
+	server.AddInstallation(installationID+2, "globex")
+	server.SetRole("globex", "alice", githubtest.RoleBlocked)
+	server.AddUserInstallation(installationID+3, "alice")
+	// A repository collaborator of a personal account can access its installation.
+	server.AddUserInstallation(installationID+4, "bob")
+	server.SetRole("bob", "alice", "admin")
+	server.AddInstallation(installationID+5, "stranger")
+	server.AddCode("code", "Alice")
 
-	installation, err := app.AuthorizeInstallation(t.Context(), "admin", installationID)
+	got, more, err := app.UserInstallations(t.Context(), "code")
 	if err != nil {
-		t.Fatalf("authorize: %v", err)
+		t.Fatal(err)
 	}
-	if installation.ID != installationID || installation.AccountLogin != "Acme" {
-		t.Fatalf("installation = %+v", installation)
+	want := []githubapp.UserInstallation{
+		{ID: installationID, AccountLogin: "Acme", Admin: true},
+		{ID: installationID + 3, AccountLogin: "alice", Admin: true},
+		{ID: installationID + 4, AccountLogin: "bob"},
+		{ID: installationID + 2, AccountLogin: "globex"},
+		{ID: installationID + 1, AccountLogin: "initech"},
 	}
-	if _, err = app.AuthorizeInstallation(t.Context(), "alice", installationID+1); err != nil {
-		t.Fatalf("personal account owner: %v", err)
+	if !slices.Equal(got, want) || more {
+		t.Fatalf("installations = %+v, more %v; want %+v", got, more, want)
 	}
-	for code, id := range map[string]int64{
-		"member": installationID, "outsider": installationID, "admin": installationID + 1,
-	} {
-		if _, err = app.AuthorizeInstallation(t.Context(), code, id); !errors.Is(err, githubapp.ErrNotAdmin) {
-			t.Errorf("%s on %d: err = %v, want ErrNotAdmin", code, id, err)
+	if _, _, err = app.UserInstallations(t.Context(), "expired"); !errors.Is(err, githubapp.ErrBadCode) {
+		t.Fatalf("unknown code err = %v, want ErrBadCode", err)
+	}
+}
+
+func TestUserInstallationsKeepTheNewestHundred(t *testing.T) {
+	t.Parallel()
+	server, app := newApp(t)
+	const installed = 130
+	for id := int64(1); id <= installed; id++ {
+		org := "org-" + strconv.FormatInt(id, 10)
+		server.AddInstallation(id, org)
+		server.SetRole(org, "alice", "admin")
+	}
+	server.AddCode("code", "alice")
+
+	got, more, err := app.UserInstallations(t.Context(), "code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 100 || !more {
+		t.Fatalf("%d installations, more %v; want 100 and more", len(got), more)
+	}
+	for _, installation := range got {
+		if installation.ID <= installed-100 {
+			t.Fatalf("installation %d is listed before newer ones", installation.ID)
 		}
-	}
-	_, err = app.AuthorizeInstallation(t.Context(), "expired", installationID)
-	if err == nil || err.Error() != "exchange the GitHub code: The code passed is incorrect or expired." {
-		t.Fatalf("bad code err = %v", err)
 	}
 }
 

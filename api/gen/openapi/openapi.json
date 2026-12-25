@@ -5897,13 +5897,75 @@
         }
       }
     },
+    "/loco.github.v1.GitHubService/AuthorizeInstallation": {
+      "post": {
+        "tags": [
+          "loco.github.v1.GitHubService"
+        ],
+        "summary": "AuthorizeInstallation",
+        "description": "AuthorizeInstallation takes the code GitHub sent back and lists the accounts the app is installed\n on that the caller's GitHub user can access. The server keeps what it verified until the\n connection expires, so repeating the call with the same code returns the same accounts. A new\n code, such as after installing the app on another account, replaces them. The caller must be the\n user who started the connection; organization write is required.",
+        "operationId": "loco.github.v1.GitHubService.AuthorizeInstallation",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.github.v1.AuthorizeInstallationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.github.v1.AuthorizeInstallationResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.github.v1.GitHubService/CompleteInstallation": {
       "post": {
         "tags": [
           "loco.github.v1.GitHubService"
         ],
         "summary": "CompleteInstallation",
-        "description": "CompleteInstallation links the installation GitHub redirected back with to the organization\n the state names. The caller must be the user who started it, and their GitHub account must\n have access to the installation. An installation belongs to one organization.",
+        "description": "CompleteInstallation connects one of the accounts AuthorizeInstallation listed as available to the\n organization and ends the connection. It fails with PERMISSION_DENIED for any other installation.\n The caller must be the user who started the connection; organization write is required. An\n installation belongs to one organization.",
         "operationId": "loco.github.v1.GitHubService.CompleteInstallation",
         "parameters": [
           {
@@ -6461,7 +6523,7 @@
           "loco.github.v1.GitHubService"
         ],
         "summary": "StartInstallation",
-        "description": "StartInstallation returns GitHub's page that installs the app, bound to a one-time state for\n the organization and the caller. Requires organization write.",
+        "description": "StartInstallation begins connecting a GitHub account to the organization: it returns GitHub's page\n where the caller authorizes the app, bound to a one-time state for the organization and the\n caller. A caller has one connection at a time; starting another ends the one before. Requires\n organization write.",
         "operationId": "loco.github.v1.GitHubService.StartInstallation",
         "parameters": [
           {
@@ -21523,6 +21585,59 @@
         "title": "StreamEventsResponse",
         "additionalProperties": false
       },
+      "loco.github.v1.AuthorizeInstallationRequest": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "title": "state",
+            "minLength": 1,
+            "description": "The state in the authorize URL."
+          },
+          "code": {
+            "type": "string",
+            "title": "code",
+            "minLength": 1,
+            "description": "An OAuth code from GitHub's web authorization of the app, by the caller's GitHub user."
+          }
+        },
+        "title": "AuthorizeInstallationRequest",
+        "additionalProperties": false
+      },
+      "loco.github.v1.AuthorizeInstallationResponse": {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "title": "org_id"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.github.v1.InstalledAccount"
+            },
+            "title": "accounts",
+            "description": "By name; at most 100, those with the newest installations."
+          },
+          "moreAccounts": {
+            "type": "boolean",
+            "title": "more_accounts",
+            "description": "Whether the GitHub user can access installations that accounts leaves out."
+          },
+          "installUrl": {
+            "type": "string",
+            "title": "install_url",
+            "description": "GitHub's page that installs the app on another account, with the same state; it redirects to the\n setup URL with installation_id and state."
+          },
+          "authorizeUrl": {
+            "type": "string",
+            "title": "authorize_url",
+            "description": "GitHub's authorize page with the same state, to list the accounts again after an install."
+          }
+        },
+        "title": "AuthorizeInstallationResponse",
+        "additionalProperties": false
+      },
       "loco.github.v1.CompleteInstallationRequest": {
         "type": "object",
         "properties": {
@@ -21530,24 +21645,17 @@
             "type": "string",
             "title": "state",
             "minLength": 1,
-            "description": "The state StartInstallation put in the install URL."
+            "description": "The state in the authorize URL."
           },
           "installationId": {
             "type": "string",
             "title": "installation_id",
             "format": "int64",
             "description": "int64.gt = 0\n"
-          },
-          "code": {
-            "type": "string",
-            "title": "code",
-            "minLength": 1,
-            "description": "An OAuth code from GitHub's web authorization of the app, by the caller's GitHub account.\n It proves that account can access the installation."
           }
         },
         "title": "CompleteInstallationRequest",
-        "additionalProperties": false,
-        "description": "CompleteInstallationRequest carries what GitHub sends back: the state and installation_id it\n appends to the setup URL, and a code from authorizing the app."
+        "additionalProperties": false
       },
       "loco.github.v1.CompleteInstallationResponse": {
         "type": "object",
@@ -21722,6 +21830,37 @@
         "title": "InstallationRequired",
         "additionalProperties": false,
         "description": "InstallationRequired marks the error of a repository no installation of the organization can access."
+      },
+      "loco.github.v1.InstalledAccount": {
+        "type": "object",
+        "properties": {
+          "installationId": {
+            "type": "string",
+            "title": "installation_id",
+            "format": "int64"
+          },
+          "login": {
+            "type": "string",
+            "title": "login"
+          },
+          "status": {
+            "title": "status",
+            "$ref": "#/components/schemas/loco.github.v1.InstalledAccountStatus"
+          }
+        },
+        "title": "InstalledAccount",
+        "additionalProperties": false,
+        "description": "InstalledAccount is a GitHub user or organization the app is installed on."
+      },
+      "loco.github.v1.InstalledAccountStatus": {
+        "type": "string",
+        "title": "InstalledAccountStatus",
+        "enum": [
+          "INSTALLED_ACCOUNT_STATUS_UNSPECIFIED",
+          "INSTALLED_ACCOUNT_STATUS_AVAILABLE",
+          "INSTALLED_ACCOUNT_STATUS_CONNECTED",
+          "INSTALLED_ACCOUNT_STATUS_NOT_ADMIN"
+        ]
       },
       "loco.github.v1.ListBranchesRequest": {
         "type": "object",
@@ -22020,11 +22159,6 @@
       "loco.github.v1.StartInstallationResponse": {
         "type": "object",
         "properties": {
-          "installUrl": {
-            "type": "string",
-            "title": "install_url",
-            "description": "The host's page that installs the app; it redirects to the setup URL with installation_id and state."
-          },
           "expiresAt": {
             "title": "expires_at",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
@@ -22032,7 +22166,7 @@
           "authorizeUrl": {
             "type": "string",
             "title": "authorize_url",
-            "description": "The host's page where the user authorizes the app after installing it, with the same state; it\n redirects to the callback URL with the code CompleteInstallation needs."
+            "description": "GitHub's page where the user authorizes the app; it redirects to the callback URL with the state\n and the code AuthorizeInstallation needs, or with an error when the user cancels."
           }
         },
         "title": "StartInstallationResponse",

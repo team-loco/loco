@@ -12,7 +12,7 @@ export function useInstallations(orgId: string) {
 	return useQuery(listInstallations, { orgId }, { enabled: orgId !== "" && member });
 }
 
-/** Starts a connection and sends the user to GitHub's install page; they come back to this address. */
+/** Starts a connection and sends the user to GitHub's authorize page; they come back to this address. */
 export function useConnectGitHub(orgId: string) {
 	const start = useMutation(startInstallation);
 	return {
@@ -21,8 +21,9 @@ export function useConnectGitHub(orgId: string) {
 				{ orgId },
 				{
 					onSuccess: (started) => {
-						writePending(pendingFrom(started, orgId, `${location.pathname}${location.search}${location.hash}`));
-						redirectTo(started.installUrl);
+						const returnTo = `${location.pathname}${location.search}${location.hash}`;
+						writePending(pendingFrom(started.authorizeUrl, orgId, returnTo));
+						redirectTo(started.authorizeUrl);
 					},
 				},
 			);

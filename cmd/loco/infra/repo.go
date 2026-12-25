@@ -21,7 +21,7 @@ const shortSHA = 7
 var (
 	errRepoFlagsWithoutRepo = errors.New("--branch and --root need --repo")
 	errRepoNotInstalled     = errors.New(
-		"install the Loco GitHub App with access to the repository, then run the command again",
+		"connect the GitHub account and give the Loco app access to the repository, then run the command again",
 	)
 	errGitHubUnavailable = errors.New("this Loco install cannot deploy from GitHub")
 )
@@ -35,8 +35,8 @@ func checkRepoFlags(cmd *cobra.Command) error {
 }
 
 // gitHubRefusal explains a refusal for want of the GitHub App: on a server without it, or for a
-// repository no installation of the organization reads, where it prints the page that installs
-// the app. It returns nil for any other error.
+// repository no installation of the organization reads, where it prints the page that connects a
+// GitHub account. It returns nil for any other error.
 func gitHubRefusal(ctx context.Context, t cmdutil.Target, err error, out io.Writer) error {
 	if _, unavailable := rpc.ErrorDetail[*githubv1.GitHubUnavailable](err); unavailable {
 		return fmt.Errorf("%w: %s", errGitHubUnavailable, connectMessage(err))
@@ -62,7 +62,7 @@ func installationRequired(ctx context.Context, t cmdutil.Target, cause error, ou
 	if err != nil {
 		return fmt.Errorf("%w (an organization admin can start it: %w)", errRepoNotInstalled, err)
 	}
-	fmt.Fprintf(out, "Install the app in your browser: %s\n", started.GetInstallUrl())
+	fmt.Fprintf(out, "Connect GitHub in your browser: %s\n", started.GetAuthorizeUrl())
 	return errRepoNotInstalled
 }
 

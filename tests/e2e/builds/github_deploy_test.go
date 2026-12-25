@@ -148,12 +148,18 @@ func connectGitHub(t *testing.T, w *platform.Workspace, owner string, repo *gith
 	if err != nil {
 		t.Fatalf("start installation: %v", err)
 	}
-	installURL, err := url.Parse(started.GetInstallUrl())
+	authorizeURL, err := url.Parse(started.GetAuthorizeUrl())
 	if err != nil {
 		t.Fatal(err)
 	}
+	state := authorizeURL.Query().Get("state")
+	if _, err = p.User.GitHub.AuthorizeInstallation(t.Context(), &githubv1.AuthorizeInstallationRequest{
+		State: state, Code: code,
+	}); err != nil {
+		t.Fatalf("authorize installation: %v", err)
+	}
 	if _, err = p.User.GitHub.CompleteInstallation(t.Context(), &githubv1.CompleteInstallationRequest{
-		State: installURL.Query().Get("state"), InstallationId: installationID, Code: code,
+		State: state, InstallationId: installationID,
 	}); err != nil {
 		t.Fatalf("complete installation: %v", err)
 	}

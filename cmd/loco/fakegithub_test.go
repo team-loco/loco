@@ -20,9 +20,9 @@ import (
 )
 
 const (
-	fakeInstallURL = "https://github.test/apps/loco/installations/new?state=synthetic"
-	fakeRepoCommit = "3333333333333333333333333333333333333333"
-	sourceTypeRepo = "github"
+	fakeAuthorizeURL = "https://github.test/login/oauth/authorize?state=synthetic"
+	fakeRepoCommit   = "3333333333333333333333333333333333333333"
+	sourceTypeRepo   = "github"
 )
 
 // fakeGitHub holds the repositories the organization's installation can read, by lowercased
@@ -149,7 +149,7 @@ func (s *fakeGitHubService) StartInstallation(
 	if err := s.api.call(ctx, githubv1connect.GitHubServiceStartInstallationProcedure); err != nil {
 		return nil, err
 	}
-	return &githubv1.StartInstallationResponse{InstallUrl: fakeInstallURL}, nil
+	return &githubv1.StartInstallationResponse{AuthorizeUrl: fakeAuthorizeURL}, nil
 }
 
 // repositoryBuild records a build of the fake commit from the service's saved source, as an apply starts one.
