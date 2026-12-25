@@ -31,9 +31,15 @@ function Elapsed({ sinceMs }: { sinceMs: number }) {
 /** How long a finished build took, or how long a running one has run so far. */
 function BuildTime({ build }: { build: Build }) {
 	const startedMs = maybeTsMs(build.startedAt);
-	if (build.status === BuildStatus.RUNNING && startedMs !== undefined) return <Elapsed sinceMs={startedMs} />;
+	if (build.status === BuildStatus.RUNNING && startedMs !== undefined) {
+		return (
+			<span>
+				for <Elapsed sinceMs={startedMs} />
+			</span>
+		);
+	}
 	const took = buildTookMs(build);
-	return took === undefined ? "—" : formatDuration(took, { seconds: true });
+	return took === undefined ? null : <span>took {formatDuration(took, { seconds: true })}</span>;
 }
 
 function BuildCommit({ build }: { build: Build }) {
@@ -69,7 +75,7 @@ function columns(nowMs: number): DataColumn<Build>[] {
 			id: "resource",
 			header: "Resource",
 			minSize: 64,
-			meta: { primary: true, fit: true, fitMax: 76 },
+			meta: { primary: true, fit: true, fitMax: 104 },
 			cell: ({ row: { original: build } }) => (
 				<CellText text={build.resourceName} className="text-[14px] font-medium text-foreground" />
 			),
@@ -82,18 +88,16 @@ function columns(nowMs: number): DataColumn<Build>[] {
 			cell: ({ row: { original: build } }) => <BuildCommit build={build} />,
 		},
 		{
-			id: "took",
-			header: "Took",
-			minSize: 56,
-			meta: { fit: true, cellClassName: TIME_CELL },
-			cell: ({ row: { original: build } }) => <BuildTime build={build} />,
-		},
-		{
 			id: "when",
 			header: "When",
 			minSize: 56,
 			meta: { align: "end", fit: true, cellClassName: TIME_CELL },
-			cell: ({ row: { original: build } }) => <TimeAgo ms={maybeTsMs(build.createdAt)} nowMs={nowMs} />,
+			cell: ({ row: { original: build } }) => (
+				<span className="flex flex-col items-end gap-0.5">
+					<TimeAgo ms={maybeTsMs(build.createdAt)} nowMs={nowMs} />
+					<BuildTime build={build} />
+				</span>
+			),
 		},
 	];
 }

@@ -53,7 +53,7 @@ test("builds of the environment show their stage, commit and time, and open in t
 	await expect.element(row("worker")).toMatchTextContent("Failed");
 	await expect.element(row("worker")).toMatchTextContent("in Build");
 	await expect.element(row("worker")).toMatchTextContent("No commit");
-	await expect.element(row("worker")).toMatchTextContent("58s");
+	await expect.element(row("worker")).toMatchTextContent("took 58s");
 	await expect.element(section()).toMatchTextContent("12");
 	expect(api.requests(BuildService, "listBuilds")[0]).toMatchObject({
 		workspaceId: "wks-1",
@@ -128,7 +128,7 @@ test("switching environment never shows the previous environment's builds", asyn
 	await expect.element(section()).not.toHaveTextContent("No builds in");
 });
 
-test("a half-row card shows how long every build took and when, without scrolling", async () => {
+test("a half-row card shows when every build ran and how long it took, without scrolling", async () => {
 	const named = build("recommendations-ranking-service", BuildStatus.SUCCEEDED, {
 		gitCommit: SHA,
 		gitCommitMessage: "Raise the index batch size",
@@ -143,13 +143,13 @@ test("a half-row card shows how long every build took and when, without scrollin
 	const table = section().getByRole("table", { name: "Builds", exact: true });
 	await expect.element(table).toMatchTextContent("a1f93c0");
 	const scroller = table.element().parentElement!;
-	for (const name of ["Took", "When"]) {
-		const header = table.getByRole("columnheader", { name, exact: true }).element();
-		const picker = table.getByRole("columnheader", { name: "Columns", exact: true }).element();
-		await expect
-			.poll(() => header.getBoundingClientRect().right, { message: `${name} is covered or cut off` })
-			.toBeLessThanOrEqual(Math.min(picker.getBoundingClientRect().left, scroller.getBoundingClientRect().right) + 1);
-	}
+	const header = table.getByRole("columnheader", { name: "When", exact: true }).element();
+	const picker = table.getByRole("columnheader", { name: "Columns", exact: true }).element();
+	await expect
+		.poll(() => header.getBoundingClientRect().right, { message: "When is covered or cut off" })
+		.toBeLessThanOrEqual(Math.min(picker.getBoundingClientRect().left, scroller.getBoundingClientRect().right) + 1);
+	const resource = row("worker").getByText("worker", { exact: true }).element();
+	expect(resource.scrollWidth, "a short resource name is cut off").toBeLessThanOrEqual(resource.clientWidth);
 });
 
 test("long names and commit messages scroll inside the table at 320px", async () => {
