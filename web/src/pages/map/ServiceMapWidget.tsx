@@ -1,5 +1,5 @@
 import { listResourceOutputs } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import { ArrowRightIcon } from "lucide-react";
+import { ArrowRightIcon, ChevronRightIcon } from "lucide-react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/design/Button";
@@ -8,19 +8,16 @@ import { ErrorState } from "@/components/design/ErrorState";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
-import { useWidth } from "@/hooks/useWidth";
 import { serviceMapPath } from "@/lib/routes";
+import { trackScroll } from "@/lib/track-scroll";
 import type { DashboardScope } from "@/pages/dashboard/widgets";
 
-import { PILL_SPACING, fitZoom, layoutGraph } from "./layout";
 import { MapCanvas } from "./MapCanvas";
 import { useServiceMap } from "./useServiceMap";
 
 const HEIGHT = 280;
-const MIN_ZOOM = 0.4;
 
 function WidgetBody({ scope }: { scope: DashboardScope }) {
-	const [width, measure] = useWidth();
 	const { graph, error, refetch } = useServiceMap(scope.orgId, scope.workspaceId, scope.environmentId);
 	if (error !== null)
 		return <ErrorState error={error} what="the service map" rpc={listResourceOutputs} onRetry={refetch} />;
@@ -35,15 +32,19 @@ function WidgetBody({ scope }: { scope: DashboardScope }) {
 				}
 			/>
 		);
-	const layout = layoutGraph(
-		graph.nodes.map((node) => node.id),
-		graph.edges,
-		PILL_SPACING,
-	);
-	const zoom = width === 0 ? MIN_ZOOM : Math.max(MIN_ZOOM, fitZoom(layout, width, HEIGHT));
+	// Drawn at full size so names stay readable; a wider graph scrolls.
 	return (
-		<div ref={measure} className="overflow-auto" style={{ height: Math.min(HEIGHT, layout.height * zoom) }}>
-			<MapCanvas graph={graph} scope={scope} zoom={zoom} compact />
+		<div className="relative">
+			<div ref={trackScroll} className="peer overflow-auto" style={{ maxHeight: HEIGHT }}>
+				<MapCanvas graph={graph} scope={scope} zoom={1} compact />
+			</div>
+			<span
+				role="img"
+				aria-label="More of the map to the right"
+				className="pointer-events-none absolute inset-y-0 right-0 hidden w-12 items-center justify-end bg-linear-to-l from-panel from-30% pr-1 text-fg2 peer-data-[scroll=middle]:flex peer-data-[scroll=start]:flex"
+			>
+				<ChevronRightIcon className="size-4" />
+			</span>
 		</div>
 	);
 }

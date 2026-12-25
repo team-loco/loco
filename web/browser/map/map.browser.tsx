@@ -144,3 +144,20 @@ test("the dashboard widget draws the map and links to it", async () => {
 		.element(page.getByRole("link", { name: "Open map" }))
 		.toHaveAttribute("href", `${base}/map?env=production`);
 });
+
+test("a map wider than its widget says there is more to the right", async () => {
+	const chain = ["a", "b", "c", "d"];
+	const api = mapApi(
+		"PUBLIC_URL",
+		chain.map((slug) => service(slug, ["us-ca-1"])),
+	).on(ResourceService, {
+		listResourceOutputs: () => ({
+			resources: chain.slice(1).map((slug, i) => ({ resourceSlug: slug, usedBy: [{ resourceSlug: chain[i]! }] })),
+		}),
+	});
+	await setup("dashboard", [390, 844], api);
+	const more = page.getByRole("img", { name: "More of the map to the right" });
+	await expect.element(more).toBeVisible();
+	await page.viewport(desktop[0], desktop[1]);
+	await expect.element(more).not.toBeInTheDocument();
+});
