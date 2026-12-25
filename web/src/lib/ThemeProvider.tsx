@@ -35,8 +35,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 	const account = useLoadAccountPreferences(isAuthenticated);
 	const save = useSaveAccountPreferences();
 	// Until the account's preferences load, and while nobody is signed in, the page keeps what this browser last showed.
-	const [browserMode, setBrowserMode] = useState<Mode>(readMode);
-	const [browserColor, setBrowserColor] = useState<ColorTheme>(readColorTheme);
+	const [browserMode] = useState(readMode);
+	const [browserColor] = useState(readColorTheme);
 	const mode = modes.find((item) => item.stored === account?.colorMode)?.id ?? browserMode;
 	const color = colorThemes.find((item) => item.stored === account?.colorTheme)?.id ?? browserColor;
 	const systemDark = useSyncExternalStore(subscribeSystemTheme, systemPrefersDark);
@@ -54,15 +54,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 	}, [mode, color]);
 
 	const changeMode = (next: Mode) => {
-		if (isAuthenticated) save({ colorMode: modes.find((item) => item.id === next)?.stored });
-		else setBrowserMode(next);
+		save({ colorMode: modes.find((item) => item.id === next)?.stored });
 		const nextResolved = resolveMode(next, systemDark);
 		if (nextResolved !== resolved && account?.sounds !== false) playThemeSound(nextResolved === "dark");
 	};
 
 	const changeColor = (next: ColorTheme) => {
-		if (isAuthenticated) save({ colorTheme: colorThemes.find((item) => item.id === next)?.stored });
-		else setBrowserColor(next);
+		save({ colorTheme: colorThemes.find((item) => item.id === next)?.stored });
 	};
 
 	const contextValue = { theme: page.mode, mode, setMode: changeMode, color, setColor: changeColor };

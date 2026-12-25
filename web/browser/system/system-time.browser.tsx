@@ -1,4 +1,4 @@
-import { ClockFormat, TimeDisplay } from "@gen/loco/user/v1/preferences_pb";
+import { ClockFormat } from "@gen/loco/user/v1/preferences_pb";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { ClusterFreshnessSchema } from "@gen/loco/cluster/v1/cluster_pb";
@@ -11,7 +11,6 @@ import { systemApi } from "./system-fixture";
 
 test("system dates respect the viewer's local 12-hour preference", async () => {
 	const api = systemApi();
-	api.preferences.account.timeDisplay = TimeDisplay.LOCAL;
 	api.preferences.account.clockFormat = ClockFormat.CLOCK_FORMAT_12_HOUR;
 	const date = new Date(2026, 11, 3, 23, 51);
 	await renderConsole(

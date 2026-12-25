@@ -1,5 +1,5 @@
 import { shareRecentAnswers } from "@/lib/query-policy";
-import { create, type DescService, type MessageInitShape, type MessageShape } from "@bufbuild/protobuf";
+import { type DescService, type MessageInitShape, type MessageShape } from "@bufbuild/protobuf";
 import {
 	Code,
 	ConnectError,
@@ -15,7 +15,6 @@ import {
 	ColorMode,
 	ColorTheme,
 	type WorkspacePreferences,
-	WorkspacePreferencesSchema,
 } from "@gen/loco/user/v1/preferences_pb";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NuqsAdapter } from "nuqs/adapters/react-router/v8";
@@ -86,7 +85,7 @@ export class FakeApi {
 				this.preferences.account = { ...this.preferences.account, ...account };
 				if (workspace !== undefined) {
 					this.preferences.workspaces.set(workspaceId, {
-						...(this.preferences.workspaces.get(workspaceId) ?? create(WorkspacePreferencesSchema)),
+						...this.preferences.workspaces.get(workspaceId),
 						...workspace,
 					});
 				}
