@@ -1,5 +1,5 @@
 import { ResourceStatus, ResourceType } from "@gen/loco/resource/v1/resource_pb";
-import { ArchiveIcon, BoxIcon, CirclePlayIcon, DatabaseIcon, ServerIcon } from "lucide-react";
+import { ArchiveIcon, BoxIcon, CirclePlayIcon, DatabaseIcon, ServerIcon, type LucideIcon } from "lucide-react";
 
 import { resourceStatusStyle, type StatusStyle } from "@/components/design/StatusBadge";
 import { configuredJob, isManualJob } from "@/lib/job";
@@ -13,21 +13,19 @@ export function typeLabel(type: ResourceType): string {
 	return TYPE_FILTERS.find((filter) => filter.type === type)?.label ?? "Resource";
 }
 
+const TYPE_ICON: Record<ResourceType, LucideIcon> = {
+	[ResourceType.SERVICE]: ServerIcon,
+	[ResourceType.JOB]: CirclePlayIcon,
+	[ResourceType.BUCKET]: ArchiveIcon,
+	[ResourceType.DATABASE]: DatabaseIcon,
+	[ResourceType.CACHE]: BoxIcon,
+	[ResourceType.QUEUE]: BoxIcon,
+	[ResourceType.UNSPECIFIED]: BoxIcon,
+};
+
 export function TypeIcon({ type }: { type: ResourceType }) {
-	switch (type) {
-		case ResourceType.SERVICE:
-			return <ServerIcon />;
-		case ResourceType.JOB:
-			return <CirclePlayIcon />;
-		case ResourceType.BUCKET:
-			return <ArchiveIcon />;
-		case ResourceType.DATABASE:
-			return <DatabaseIcon />;
-		case ResourceType.CACHE:
-		case ResourceType.QUEUE:
-		case ResourceType.UNSPECIFIED:
-			return <BoxIcon />;
-	}
+	const Icon = TYPE_ICON[type];
+	return <Icon />;
 }
 
 /** The status the Resources page shows for the node, and whether it needs attention; a bucket has none. */

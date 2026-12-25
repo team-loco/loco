@@ -12,6 +12,7 @@ import { serviceMapPath } from "@/lib/routes";
 import { trackScroll } from "@/lib/track-scroll";
 import type { DashboardScope } from "@/pages/dashboard/widgets";
 
+import { PILL_SPACING, layoutGraph } from "./layout";
 import { MapCanvas } from "./MapCanvas";
 import { useServiceMap } from "./useServiceMap";
 
@@ -36,7 +37,17 @@ function WidgetBody({ scope }: { scope: DashboardScope }) {
 	return (
 		<div className="relative">
 			<div ref={trackScroll} className="peer overflow-auto" style={{ maxHeight: HEIGHT }}>
-				<MapCanvas graph={graph} scope={scope} zoom={1} compact />
+				<MapCanvas
+					graph={graph}
+					layout={layoutGraph(
+						graph.nodes.map((node) => node.id),
+						graph.edges,
+						PILL_SPACING,
+					)}
+					scope={scope}
+					zoom={1}
+					compact
+				/>
 			</div>
 			<span
 				role="img"

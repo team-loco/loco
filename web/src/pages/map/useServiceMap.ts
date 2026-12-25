@@ -4,8 +4,12 @@ import { listResourceOutputs } from "@gen/loco/resource/v1/resource-ResourceServ
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { usePollingWorkspaceResources } from "@/hooks/useWorkspaceDeployments";
 import { listFailure } from "@/hooks/workspace-resources";
+import type { DashboardScope } from "@/pages/dashboard/widgets";
 
 import { buildGraph } from "./graph";
+
+/** The environment a map shows. */
+export type MapScope = Pick<DashboardScope, "orgId" | "workspaceId" | "environmentId" | "envSlug">;
 
 /** References change only when someone edits variables. */
 const REFERENCES_POLL_MS = 60_000;
