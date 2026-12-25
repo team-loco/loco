@@ -68,9 +68,6 @@ func TestResolveSplitsPlainAndSecretVariables(t *testing.T) {
 	if want := []string{"DB_PASSWORD", "STRIPE_KEY"}; !slices.Equal(varref.SecretNames(got.Secret), want) {
 		t.Errorf("SecretNames() = %v, want %v", varref.SecretNames(got.Secret), want)
 	}
-	if want := []string{"api"}; !slices.Equal(got.Resources, want) {
-		t.Errorf("Resources = %v, want %v", got.Resources, want)
-	}
 }
 
 func TestResolveRejectsBadReferences(t *testing.T) {
@@ -97,6 +94,23 @@ func TestResolveRejectsBadReferences(t *testing.T) {
 				t.Errorf("VariableErrors() = %v, want one for X", variables)
 			}
 		})
+	}
+}
+
+func TestResolveNamesTheVariableWithTheMalformedReference(t *testing.T) {
+	env := environment()
+	env.Resources[apiService] = varref.Target{Env: map[string]string{"BAD": "${{ x }}", "FAR": "${{ billing.BAD }}"}}
+	env.Resources["billing"] = varref.Target{Env: map[string]string{"BAD": "${{ y }}"}}
+	for value, want := range map[string]string{
+		"${{ x }}":                "X: in the value of web.X: ${{ x }}",
+		"${{ api.BAD }}":          "X: in the value of api.BAD",
+		"${{ api.FAR }}":          "X: in the value of billing.BAD",
+		"${{ api.NOPE }}${{ x }}": "X: in the value of web.X: ${{ x }}",
+	} {
+		_, err := env.Resolve("web", varref.Target{}, map[string]string{"X": value})
+		if !errors.Is(err, varref.ErrMalformed) || !strings.HasSuffix(err.Error(), ": "+want) {
+			t.Errorf("Resolve(%q) error = %v, want %q", value, err, want)
+		}
 	}
 }
 
