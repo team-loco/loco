@@ -176,6 +176,7 @@ var notAudited = map[string]string{
 	agentv1connect.AgentServiceSyncProcedure:                      "agent reports are operational events",
 	buildv1connect.BuildServiceStartBuildProcedure:                "the builder starting work is the build.started event",
 	authv1connect.AuthServiceStartWebLoginProcedure:               "sign-in step before any principal exists",
+	githubv1connect.GitHubServiceAuthorizeInstallationProcedure:   "the completed connection records org.updated",
 	githubv1connect.GitHubServiceStartInstallationProcedure:       "the completed connection records org.updated",
 	authv1connect.AuthServiceStartDeviceLoginProcedure:            "sign-in step before any principal exists",
 	authv1connect.AuthServiceRefreshCLITokenProcedure:             "renews an existing session",

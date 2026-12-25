@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -45,6 +46,7 @@ const (
 	shaField           = "sha"
 
 	invalidRequest = "Invalid request"
+	notAccessible  = "Resource not accessible by integration"
 
 	userTokenPrefix         = "user-"
 	installationTokenPrefix = "inst-"
@@ -205,7 +207,24 @@ func (s *Server) AddCode(code, login string) {
 	s.codes[code] = login
 }
 
-// SetRole makes the user login an active member of the organization org with role admin or member.
+// RemoveCode makes code unusable, as GitHub does once it is exchanged.
+func (s *Server) RemoveCode(code string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.codes, code)
+}
+
+const (
+	// RoleRefused is the role of a user in an organization that keeps the app from reading it.
+	RoleRefused = "refused"
+	// RoleInvited is the role of a user who has not accepted an invitation to own the organization.
+	RoleInvited = "invited"
+	// RoleThrottled is the role of a user whose role lookup GitHub refuses for its secondary rate limit.
+	RoleThrottled = "throttled"
+)
+
+// SetRole makes the user login an active member of the organization org with role admin or member, or
+// RoleRefused, RoleInvited or RoleThrottled.
 func (s *Server) SetRole(org, login, role string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -221,7 +240,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /login/oauth/access_token", s.accessToken)
 	mux.HandleFunc("GET /user", s.user(s.userAccount))
 	mux.HandleFunc("GET /user/memberships/orgs/{org}", s.user(s.membership))
-	mux.HandleFunc("GET /app/installations/{id}", s.app(s.installation))
+	mux.HandleFunc("GET /user/installations", s.user(s.userInstallations))
 	mux.HandleFunc("POST /app/installations/{id}/access_tokens", s.app(s.installationToken))
 	mux.HandleFunc("GET /installation/repositories", s.installed(permissionMetadata, s.repositories))
 	mux.HandleFunc("GET /repos/{owner}/{repo}", s.installed(permissionMetadata, s.repository))
@@ -303,6 +322,27 @@ func (*Server) userAccount(w http.ResponseWriter, _ *http.Request, login string)
 	writeJSON(w, http.StatusOK, map[string]string{loginField: login})
 }
 
+// userInstallations lists the installations on the user's personal account and on the organizations
+// they have a role in, oldest first.
+func (s *Server) userInstallations(w http.ResponseWriter, r *http.Request, login string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	accessible := []map[string]any{}
+	for _, id := range slices.Sorted(maps.Keys(s.installations)) {
+		inst := s.installations[id]
+		_, member := s.roles[strings.ToLower(inst.login)][strings.ToLower(login)]
+		if member || strings.EqualFold(inst.login, login) {
+			accessible = append(accessible, map[string]any{
+				"id": id, "account": map[string]string{loginField: inst.login, "type": inst.accountType},
+			})
+		}
+	}
+	number, size := page(r)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"total_count": len(accessible), "installations": window(accessible, number, size),
+	})
+}
+
 func (s *Server) membership(w http.ResponseWriter, r *http.Request, login string) {
 	s.mu.Lock()
 	role, ok := s.roles[strings.ToLower(r.PathValue("org"))][strings.ToLower(login)]
@@ -311,7 +351,21 @@ func (s *Server) membership(w http.ResponseWriter, r *http.Request, login string
 		notFound(w, "Not Found")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"state": "active", "role": role})
+	switch role {
+	case RoleRefused:
+		writeJSON(w, http.StatusForbidden, map[string]string{messageField: notAccessible})
+		return
+	case RoleThrottled:
+		writeJSON(w, http.StatusForbidden, map[string]string{
+			messageField: "You have exceeded a secondary rate limit. Please wait a few minutes before you try again.",
+		})
+		return
+	}
+	state := "active"
+	if role == RoleInvited {
+		state, role = "pending", "admin"
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"state": state, "role": role})
 }
 
 // app authenticates the request as the app with a JWT signed by its key.
@@ -332,19 +386,6 @@ func (s *Server) app(next http.HandlerFunc) http.HandlerFunc {
 		}
 		next(w, r)
 	}
-}
-
-func (s *Server) installation(w http.ResponseWriter, r *http.Request) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	inst, ok := s.installations[pathID(r)]
-	if !ok {
-		notFound(w, "Not Found")
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"id": pathID(r), "account": map[string]string{"login": inst.login, "type": inst.accountType},
-	})
 }
 
 // Grants lists the repositories and permission of each installation token issued, in order.
@@ -420,7 +461,7 @@ func (s *Server) writes(
 			writeJSON(
 				w,
 				http.StatusForbidden,
-				map[string]string{messageField: "Resource not accessible by integration"},
+				map[string]string{messageField: notAccessible},
 			)
 			return
 		}
@@ -447,7 +488,7 @@ func (s *Server) installed(
 			writeJSON(
 				w,
 				http.StatusForbidden,
-				map[string]string{messageField: "Resource not accessible by integration"},
+				map[string]string{messageField: notAccessible},
 			)
 			return
 		}

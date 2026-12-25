@@ -122,7 +122,7 @@ It opens a page in your browser that sends GitHub the app's settings; create the
 
 To create the app by hand instead, give it these settings:
 
-- Setup URL and callback URL: `<dashboard URL>/github/setup`, with **Request user authorization (OAuth) during installation** off. After an install, the dashboard has the user authorize the app.
+- Setup URL and callback URL: `<dashboard URL>/github/setup`, with **Request user authorization (OAuth) during installation** off. Connecting an account starts on GitHub's authorize page, which returns to the callback URL; the dashboard then lists the accounts the app is installed on and opens the install page when there is none to connect. An install returns to the setup URL, and the dashboard sends the user through the authorize page again to check the new account.
 - Permissions: **Contents** (read), **Metadata** (read) and **Pull requests** (read and write, to comment on a pull request where its preview runs) on repositories, and **Members** (read) on organizations. Only an admin of the account the app is installed on can connect it, and **Members** lets the API check that user's role.
 - Webhook and the **Push** and **Pull request** events, as [push-to-deploy](#push-to-deploy) and [pull request previews](../deployment/previews.md#pull-requests) describe.
 
@@ -134,7 +134,7 @@ To create the app by hand instead, give it these settings:
 | `LOCO_GITHUB_CLIENT_ID` | empty | The app's OAuth client ID. |
 | `LOCO_GITHUB_CLIENT_SECRET` | empty | The app's OAuth client secret. |
 | `LOCO_GITHUB_API_URL` | `https://api.github.com` | GitHub's REST API, or a GitHub Enterprise Server's. |
-| `LOCO_GITHUB_URL` | `https://github.com` | GitHub's web host, for the install page and the OAuth code exchange. |
+| `LOCO_GITHUB_URL` | `https://github.com` | GitHub's web host, for the authorize and install pages and the OAuth code exchange. |
 | `LOCO_GITHUB_WEBHOOK_SECRET` | empty | The app's webhook secret. Set it to turn push-to-deploy on; it needs the five app variables. |
 
 ### Push-to-deploy

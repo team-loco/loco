@@ -320,7 +320,7 @@ This command skips all source builds and uploads, including builds for other ser
 
 ### Deploy from GitHub
 
-A service or job can build from a GitHub repository instead of an uploaded directory. The organization needs the Loco GitHub App installed on the repository's owner with access to it. Only an admin of that GitHub account can connect the installation to the organization.
+A service or job can build from a GitHub repository instead of an uploaded directory. The organization needs the Loco GitHub App installed on the repository's owner with access to it. To connect it, choose **Connect** under **GitHub** in the organization settings: after you authorize Loco on GitHub, the dashboard lists the accounts the app is installed on, and you pick one or install the app on another. Only an admin of a GitHub account can connect it. An organization that uses SAML single sign-on can be missing from the list; start its sign-on session on GitHub, then connect again. `loco deploy` and `loco infra apply` print a link that starts the same connection when no connected account can read the repository.
 
 In `loco.yaml`, `repo` names the repository as `OWNER/REPO` or a `github.com` URL, and `branch` the branch to build. Without `branch`, the plan resolves the repository's default branch when it runs, and the apply saves that branch by name; a later change of the default branch shows in the next plan. `context` is the folder inside the repository and `dockerfile` the Dockerfile path relative to it:
 

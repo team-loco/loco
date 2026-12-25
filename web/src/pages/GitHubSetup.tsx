@@ -1,5 +1,9 @@
 import { useMutation } from "@connectrpc/connect-query";
-import { completeInstallation, startInstallation } from "@gen/loco/github/v1/github-GitHubService_connectquery";
+import {
+	authorizeInstallation,
+	completeInstallation,
+	startInstallation,
+} from "@gen/loco/github/v1/github-GitHubService_connectquery";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
@@ -10,13 +14,14 @@ import { Page } from "@/components/design/Page";
 import { Spinner } from "@/components/design/Spinner";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import {
+	START_AGAIN_ELSEWHERE,
+	afterAuthorize,
 	clearPending,
-	completingInstallation,
-	failureOf,
+	linkFailure,
+	ownPending,
 	pendingFrom,
 	readPending,
 	setupFailure,
-	startedElsewhere,
 	setupStep,
 	writePending,
 	type SetupFailure,
@@ -25,68 +30,127 @@ import { redirectTo } from "@/lib/redirect";
 import { orgSettingsPath } from "@/lib/routes";
 import { toast } from "@/lib/toast";
 
-/** Where GitHub sends the user after installing the app and after authorizing it; finishes the connection. */
+import { GitHubAccounts } from "./GitHubAccounts";
+
+/** Where GitHub sends the user after authorizing the app and after installing it; picks and connects the account. */
 export function GitHubSetup() {
 	const navigate = useNavigate();
 	const [search] = useSearchParams();
 	const { activeOrgId, activeWorkspaceId, orgs } = useOrgWorkspace();
 	const [pending] = useState(readPending);
 	const step = setupStep(search);
+	const own = ownPending(step, pending);
 	const [rejected, setRejected] = useState<SetupFailure | null>(null);
 	const startedRef = useRef(false);
-	const complete = useMutation(completeInstallation);
 	const start = useMutation(startInstallation);
-	const orgId = pending?.orgId ?? activeOrgId;
-	const installationId = completingInstallation(step, pending);
-	const failure = failureOf(step, pending, rejected);
-	const returnTo = pending?.returnTo ?? (orgId === null ? "/organizations" : orgSettingsPath(orgId, activeWorkspaceId));
+	const authorize = useMutation(authorizeInstallation);
+	const complete = useMutation(completeInstallation);
+	const authorized = authorize.data;
+	const orgId = authorized?.orgId ?? own?.orgId ?? activeOrgId;
+	const orgName = orgs.find((org) => org.id === orgId)?.name;
+	const failure = rejected ?? linkFailure(step);
+	// Only an organization this tab or the page has already named can be tried again.
+	const asksOrg = step.kind === "installed" && own === null;
+	const retryOrgId = authorized?.orgId ?? own?.orgId ?? (asksOrg ? activeOrgId : null);
+	const choosing = authorized !== undefined && afterAuthorize(authorized.accounts, own).kind === "choose";
+	const workspaceId = orgId === activeOrgId ? activeWorkspaceId : null;
+	const returnTo = own?.returnTo ?? (orgId === null ? "/organizations" : orgSettingsPath(orgId, workspaceId));
 
-	// The page drives a redirect through GitHub and one API call; each step runs once.
-	useEffect(() => {
-		if (startedRef.current || failure !== null) return;
-		if (step.kind === "authorize") {
-			if (pending?.state !== step.state) return;
-			startedRef.current = true;
-			writePending({ ...pending, installationId: step.installationId });
-			redirectTo(pending.authorizeUrl);
-			return;
-		}
-		if (step.kind !== "complete" || installationId === undefined) return;
-		startedRef.current = true;
+	const reject = (err: unknown) => {
+		setRejected(setupFailure(err));
+	};
+	const leave = () => {
+		void navigate(returnTo, { replace: true });
+	};
+	const connect = (state: string, installationId: bigint) => {
 		complete.mutate(
-			{ state: step.state, installationId: BigInt(installationId), code: step.code },
+			{ state, installationId },
 			{
 				onSuccess: ({ installation }) => {
 					clearPending();
 					toast.success(`Connected ${installation?.accountLogin ?? "the GitHub account"}`);
-					void navigate(returnTo, { replace: true });
+					leave();
 				},
-				onError: (err) => {
-					setRejected(setupFailure(err));
-				},
-			},
-		);
-	}, [step, pending, failure, installationId, orgId, returnTo, start, complete, navigate]);
-
-	// A new connection goes to the install page, or straight to authorize for an installation the host already named.
-	const startOver = (org: string, installed?: string) => {
-		start.mutate(
-			{ orgId: org },
-			{
-				onSuccess: (next) => {
-					writePending(pendingFrom(next, org, returnTo, installed));
-					redirectTo(installed === undefined ? next.installUrl : next.authorizeUrl);
-				},
-				onError: (err) => {
-					setRejected(setupFailure(err));
-				},
+				onError: reject,
 			},
 		);
 	};
 
-	// A connection started elsewhere, such as the CLI, is not bound to this tab; the user says which organization gets it.
-	if (failure === null && startedElsewhere(step, pending)) {
-		const orgName = orgs.find((org) => org.id === activeOrgId)?.name;
+	// The page drives redirects through GitHub and API calls; each link is followed once. Its own
+	// redirects replace the page, which keeps the browser's Back button from following the link again.
+	useEffect(() => {
+		if (startedRef.current || failure !== null) return;
+		if (step.kind === "installed" && own !== null) {
+			startedRef.current = true;
+			writePending({ ...own, installationId: step.installationId });
+			redirectTo(own.authorizeUrl, { replace: true });
+			return;
+		}
+		if (step.kind !== "authorized") return;
+		startedRef.current = true;
+		authorize.mutate(
+			{ state: step.state, code: step.code },
+			{
+				onSuccess: ({ accounts, installUrl }) => {
+					const next = afterAuthorize(accounts, own);
+					if (next.kind === "connect") connect(step.state, BigInt(next.installationId));
+					if (next.kind === "install" && own !== null) {
+						writePending({ ...own, installOpened: true });
+						redirectTo(installUrl, { replace: true });
+					}
+				},
+				onError: reject,
+			},
+		);
+	});
+
+	const startOver = (org: string, installationId?: string) => {
+		start.mutate(
+			{ orgId: org },
+			{
+				onSuccess: ({ authorizeUrl }) => {
+					writePending(
+						pendingFrom(authorizeUrl, org, returnTo, installationId === undefined ? {} : { installationId }),
+					);
+					redirectTo(authorizeUrl);
+				},
+				onError: reject,
+			},
+		);
+	};
+
+	if (failure !== null) {
+		return (
+			<Page>
+				<EmptyState
+					title="Couldn't connect GitHub"
+					action={
+						<>
+							{failure.retry && retryOrgId !== null && (
+								<Button
+									type="button"
+									disabled={start.isPending}
+									onClick={() => {
+										startOver(retryOrgId);
+									}}
+								>
+									Try again
+								</Button>
+							)}
+							<Button type="button" variant="outline" onClick={leave}>
+								Back
+							</Button>
+						</>
+					}
+				>
+					{failure.message}
+					{failure.retry && retryOrgId === null && ` ${START_AGAIN_ELSEWHERE}`}
+				</EmptyState>
+			</Page>
+		);
+	}
+	// An install that began outside this tab names no organization; the user says which one gets the account.
+	if (asksOrg) {
 		return (
 			<Page>
 				<EmptyState
@@ -112,13 +176,7 @@ export function GitHubSetup() {
 									Connect
 								</Button>
 							)}
-							<Button
-								type="button"
-								variant="outline"
-								onClick={() => {
-									void navigate(returnTo, { replace: true });
-								}}
-							>
+							<Button type="button" variant="outline" onClick={leave}>
 								Cancel
 							</Button>
 						</>
@@ -129,45 +187,28 @@ export function GitHubSetup() {
 			</Page>
 		);
 	}
-	if (failure === null) {
+	if (step.kind === "authorized" && choosing) {
 		return (
-			<Page>
-				<EmptyState icon={<Spinner aria-hidden />} title="Connecting your GitHub account">
-					This takes a moment.
-				</EmptyState>
-			</Page>
+			<GitHubAccounts
+				authorized={authorized}
+				orgName={orgName}
+				connecting={complete.isPending}
+				onConnect={(account) => {
+					connect(step.state, account.installationId);
+				}}
+				onInstall={() => {
+					const { authorizeUrl, installUrl } = authorized;
+					writePending(pendingFrom(authorizeUrl, authorized.orgId, returnTo, { installOpened: true }));
+					redirectTo(installUrl);
+				}}
+				onCancel={leave}
+			/>
 		);
 	}
 	return (
 		<Page>
-			<EmptyState
-				title="Couldn't connect GitHub"
-				action={
-					<>
-						{failure.retry && orgId !== null && (
-							<Button
-								type="button"
-								disabled={start.isPending}
-								onClick={() => {
-									startOver(orgId);
-								}}
-							>
-								Try again
-							</Button>
-						)}
-						<Button
-							type="button"
-							variant="outline"
-							onClick={() => {
-								void navigate(returnTo, { replace: true });
-							}}
-						>
-							Back
-						</Button>
-					</>
-				}
-			>
-				{failure.message}
+			<EmptyState icon={<Spinner aria-hidden />} title="Connecting your GitHub account">
+				This takes a moment.
 			</EmptyState>
 		</Page>
 	);

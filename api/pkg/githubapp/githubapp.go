@@ -4,6 +4,7 @@ package githubapp
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rsa"
 	"encoding/base64"
@@ -11,15 +12,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
+	"golang.org/x/sync/errgroup"
 )
 
 const (
@@ -46,14 +50,22 @@ const (
 	accessWrite            = "write"
 	// commentsPerPage is the most comments GitHub lists in one page.
 	commentsPerPage = 100
-	roleAdmin       = "admin"
+	orgAdmin        = "admin"
 	stateActive     = "active"
+	// codeRefused is the error GitHub's code exchange answers an unusable code with.
+	codeRefused = "bad_verification_code"
+
+	// maxInstallationPages bounds the pages of a user's installations one authorization reads.
+	maxInstallationPages = 10
+	// maxAccounts bounds the accounts, and so the role lookups, of one authorization.
+	maxAccounts = 100
+	// roleLookups is how many of an authorization's role lookups run at once.
+	roleLookups = 10
 )
 
 var (
-	// ErrNotAdmin means the user does not administer the account the app is installed on: they are
-	// neither that personal account nor an active admin of that organization.
-	ErrNotAdmin = errors.New("only an admin of the GitHub account the app is installed on can connect it")
+	// ErrBadCode means GitHub refused the OAuth code: it was used before, expired, or never issued.
+	ErrBadCode = errors.New("GitHub refused the authorization code")
 	// ErrInvalidRepository means the text names no repository: neither OWNER/REPO nor a github.com URL.
 	ErrInvalidRepository = errors.New("name a repository as OWNER/REPO or a github.com URL")
 
@@ -98,9 +110,28 @@ func (e *Error) Error() string {
 }
 
 type Installation struct {
-	ID           int64
-	AccountLogin string
+	ID           int64  `json:"id"`
+	AccountLogin string `json:"accountLogin"`
 }
+
+// UserInstallation is an installation a user can access, and their role in the account it is on.
+type UserInstallation struct {
+	Installation
+
+	Role AccountRole `json:"role"`
+}
+
+// AccountRole is what GitHub answered about a user's role in an account.
+type AccountRole string
+
+const (
+	// RoleAdmin is a user on their personal account, or an active admin of an organization.
+	RoleAdmin AccountRole = "admin"
+	// RoleOther is any other user, such as an organization's member or a repository's collaborator.
+	RoleOther AccountRole = "other"
+	// RoleUnknown means GitHub refused to tell the app.
+	RoleUnknown AccountRole = "unknown"
+)
 
 type Repository struct {
 	FullName      string `json:"full_name"`
@@ -136,62 +167,118 @@ func (a *App) AuthorizeURL(state string) string {
 		url.Values{"client_id": {a.config.ClientID}, "state": {state}}.Encode()
 }
 
-// AuthorizeInstallation exchanges the OAuth code from the user's authorization of the app for
-// their token, and returns the installation when that user administers the account it is on.
-func (a *App) AuthorizeInstallation(ctx context.Context, code string, installationID int64) (Installation, error) {
-	userToken, err := a.exchange(ctx, code)
+// UserInstallations exchanges the OAuth code from a user's authorization of the app for their token,
+// and returns the installations they can access, by account name: the newest maxAccounts of those in
+// the first maxInstallationPages. The bool reports that the user can access others. The token is
+// dropped when it returns.
+func (a *App) UserInstallations(ctx context.Context, code string) ([]UserInstallation, bool, error) {
+	token, err := a.exchange(ctx, code)
 	if err != nil {
-		return Installation{}, err
+		return nil, false, err
 	}
-	appToken, err := a.appToken()
+	var user struct {
+		Login string `json:"login"`
+	}
+	if err = a.get(ctx, token, "/user", &user); err != nil {
+		return nil, false, err
+	}
+	installed, more, err := a.userInstallations(ctx, token)
 	if err != nil {
-		return Installation{}, err
+		return nil, false, err
 	}
-	var installed struct {
-		ID      int64 `json:"id"`
-		Account struct {
-			Login string `json:"login"`
-			Type  string `json:"type"`
-		} `json:"account"`
+
+	// An app the user installed a moment ago has the highest ID, so the cut keeps it.
+	slices.SortFunc(installed, func(x, y userInstallation) int { return cmp.Compare(y.ID, x.ID) })
+	if len(installed) > maxAccounts {
+		installed, more = installed[:maxAccounts], true
 	}
-	if err = a.get(ctx, appToken, fmt.Sprintf("/app/installations/%d", installationID), &installed); err != nil {
-		return Installation{}, err
+	out := make([]UserInstallation, len(installed))
+	group, groupCtx := errgroup.WithContext(ctx)
+	group.SetLimit(roleLookups)
+	for i, installation := range installed {
+		account := installation.Account
+		out[i].Installation = Installation{ID: installation.ID, AccountLogin: account.Login}
+		if account.Type == accountUser {
+			out[i].Role = RoleOther
+			if strings.EqualFold(user.Login, account.Login) {
+				out[i].Role = RoleAdmin
+			}
+			continue
+		}
+		group.Go(func() error {
+			role, roleErr := a.orgRole(groupCtx, token, account.Login)
+			out[i].Role = role
+			return roleErr
+		})
 	}
-	account := installed.Account.Login
-	if err = a.checkAdmin(ctx, userToken, account, installed.Account.Type == accountUser); err != nil {
-		return Installation{}, err
+	if err = group.Wait(); err != nil {
+		return nil, false, err
 	}
-	return Installation{ID: installed.ID, AccountLogin: account}, nil
+	slices.SortFunc(out, func(x, y UserInstallation) int {
+		return strings.Compare(strings.ToLower(x.AccountLogin), strings.ToLower(y.AccountLogin))
+	})
+	return out, more, nil
 }
 
-func (a *App) checkAdmin(ctx context.Context, userToken, account string, personal bool) error {
-	if personal {
-		var user struct {
-			Login string `json:"login"`
+// userInstallation is an installation as GitHub lists it.
+type userInstallation struct {
+	ID      int64 `json:"id"`
+	Account struct {
+		Login string `json:"login"`
+		Type  string `json:"type"`
+	} `json:"account"`
+}
+
+// userInstallations reads up to maxInstallationPages of the installations the user can access, and
+// reports whether more follow.
+func (a *App) userInstallations(ctx context.Context, userToken string) ([]userInstallation, bool, error) {
+	var installed []userInstallation
+	for page := 1; page <= maxInstallationPages; page++ {
+		var body struct {
+			TotalCount    int                `json:"total_count"`
+			Installations []userInstallation `json:"installations"`
 		}
-		if err := a.get(ctx, userToken, "/user", &user); err != nil {
-			return err
+		path := fmt.Sprintf("/user/installations?per_page=%d&page=%d", pageSize, page)
+		if err := a.get(ctx, userToken, path, &body); err != nil {
+			return nil, false, err
 		}
-		if !strings.EqualFold(user.Login, account) {
-			return ErrNotAdmin
+		for _, installation := range body.Installations {
+			// An enterprise account has no login, and no repositories to deploy from.
+			if installation.Account.Login != "" {
+				installed = append(installed, installation)
+			}
 		}
-		return nil
+		if page*pageSize >= body.TotalCount {
+			return installed, false, nil
+		}
 	}
+	return installed, true, nil
+}
+
+// orgRole looks up the user's role in the organization. GitHub refuses it with a 403 when the
+// organization blocks the app, has not accepted its Members permission, or does not allow its IP address.
+func (a *App) orgRole(ctx context.Context, userToken, org string) (AccountRole, error) {
 	var membership struct {
 		State string `json:"state"`
 		Role  string `json:"role"`
 	}
-	err := a.get(ctx, userToken, "/user/memberships/orgs/"+url.PathEscape(account), &membership)
-	if gitHubErr, ok := errors.AsType[*Error](err); ok && gitHubErr.Status == http.StatusNotFound {
-		return ErrNotAdmin
+	err := a.get(ctx, userToken, "/user/memberships/orgs/"+url.PathEscape(org), &membership)
+	if NotFound(err) {
+		return RoleOther, nil
+	}
+	gitHubErr, ok := errors.AsType[*Error](err)
+	forbidden := ok && gitHubErr.Status == http.StatusForbidden
+	if forbidden && !gitHubErr.Retryable() {
+		slog.WarnContext(ctx, "GitHub refused an organization role", "org", org, "message", gitHubErr.Message)
+		return RoleUnknown, nil
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
-	if membership.State != stateActive || membership.Role != roleAdmin {
-		return ErrNotAdmin
+	if membership.State == stateActive && membership.Role == orgAdmin {
+		return RoleAdmin, nil
 	}
-	return nil
+	return RoleOther, nil
 }
 
 // Repositories returns one page of the repositories the installation can access, and whether more follow.
@@ -499,10 +586,14 @@ func (a *App) exchange(ctx context.Context, code string) (string, error) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	var body struct {
 		AccessToken      string `json:"access_token"`
+		Error            string `json:"error"`
 		ErrorDescription string `json:"error_description"`
 	}
 	if err = a.do(req, &body); err != nil {
 		return "", fmt.Errorf("exchange the GitHub code: %w", err)
+	}
+	if body.Error == codeRefused {
+		return "", ErrBadCode
 	}
 	if body.AccessToken == "" {
 		return "", fmt.Errorf("exchange the GitHub code: %s", body.ErrorDescription)
@@ -643,6 +734,8 @@ func responseError(resp *http.Response) error {
 	if err != nil || json.Unmarshal(data, &body) != nil || body.Message == "" {
 		body.Message = http.StatusText(resp.StatusCode)
 	}
-	rateLimited := resp.Header.Get("X-Ratelimit-Remaining") == "0" || resp.Header.Get("Retry-After") != ""
+	// A secondary rate limit can come without either header, and only its message tells.
+	rateLimited := resp.Header.Get("X-Ratelimit-Remaining") == "0" || resp.Header.Get("Retry-After") != "" ||
+		strings.Contains(strings.ToLower(body.Message), "rate limit")
 	return &Error{Status: resp.StatusCode, Message: body.Message, RateLimited: rateLimited}
 }

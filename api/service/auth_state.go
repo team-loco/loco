@@ -26,6 +26,9 @@ type authStore interface {
 	Get(ctx context.Context, key string) ([]byte, error)
 	// Set stores an entry that belongs to a sign-in already started or to a signed-in caller.
 	Set(ctx context.Context, key string, value []byte, ttl time.Duration) error
+	// Replace stores value in place of previous, or returns errAuthStateNotFound when the entry is
+	// absent, expired or holds something else by then.
+	Replace(ctx context.Context, key string, previous, value []byte, ttl time.Duration) error
 	// Start stores the entries of one new sign-in, which count and are deleted together, after deleting
 	// the oldest started sign-ins beyond maxSignIns. It returns errAuthStateExists when a key is live.
 	Start(ctx context.Context, ttl time.Duration, entries ...startEntry) error
@@ -67,6 +70,19 @@ func (s pgAuthStore) Get(ctx context.Context, key string) ([]byte, error) {
 
 func (s pgAuthStore) Set(ctx context.Context, key string, value []byte, ttl time.Duration) error {
 	return s.Restore(ctx, key, authEntry{value: value, ttl: ttl})
+}
+
+func (s pgAuthStore) Replace(ctx context.Context, key string, previous, value []byte, ttl time.Duration) error {
+	replaced, err := s.queries.ReplaceAuthState(ctx, genDb.ReplaceAuthStateParams{
+		Key: key, Previous: previous, Value: value, TtlSeconds: ttl.Seconds(),
+	})
+	if err != nil {
+		return fmt.Errorf("replace auth state: %w", err)
+	}
+	if replaced == 0 {
+		return errAuthStateNotFound
+	}
+	return nil
 }
 
 func (s pgAuthStore) Restore(ctx context.Context, key string, entry authEntry) error {

@@ -601,6 +601,8 @@ type Querier interface {
 	RemoveSystemScopes(ctx context.Context, userID uuid.UUID) error
 	RemoveUserScope(ctx context.Context, arg RemoveUserScopeParams) error
 	RemoveWorkspace(ctx context.Context, id uuid.UUID) error
+	// Replaces a live entry only while it holds the value the caller read.
+	ReplaceAuthState(ctx context.Context, arg ReplaceAuthStateParams) (int64, error)
 	// Moves the organization's installation on the same account, and the sources that read through it,
 	// to a reinstalled app's ID. Fails with a unique violation when another organization owns that ID.
 	ReplaceGitHubInstallation(ctx context.Context, arg ReplaceGitHubInstallationParams) (GithubInstallation, error)
