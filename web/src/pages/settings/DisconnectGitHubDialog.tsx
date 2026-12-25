@@ -84,20 +84,26 @@ export function DisconnectGitHubDialog({
 	);
 }
 
+function savedRepositories(n: number): string {
+	return `${formatCount(n)} saved ${n === 1 ? "repository" : "repositories"}`;
+}
+
+/** Counts saved repositories: a service or job has one for each environment it builds in. */
 function AffectedSources({ affected }: { affected: ListInstallationSourcesResponse }) {
 	const { sources, totalCount } = affected;
-	if (totalCount === 0) return <p className="m-0 text-[13px]">No service or job builds from this account.</p>;
+	if (totalCount === 0)
+		return <p className="m-0 text-[13px]">No service or job has a saved repository from this account.</p>;
 	const unlisted = totalCount - sources.length;
 	if (sources.length === 0) {
 		return (
 			<p className="m-0 text-[13px]">
-				Services and jobs you don't have access to lose their saved repository: {formatCount(totalCount)} in total.
+				Services and jobs you don't have access to will lose {savedRepositories(totalCount)}.
 			</p>
 		);
 	}
 	return (
 		<div className="flex w-full flex-col gap-2 text-[13px]">
-			<p className="m-0">These services and jobs lose their saved repository:</p>
+			<p className="m-0">These services and jobs will lose their saved repository:</p>
 			<ul
 				aria-label="Services and jobs that lose their repository"
 				className="m-0 max-h-60 list-none overflow-y-auto rounded-card border border-line px-3 py-0"
@@ -119,7 +125,7 @@ function AffectedSources({ affected }: { affected: ListInstallationSourcesRespon
 			</ul>
 			{unlisted > 0 && (
 				<p className="m-0 text-fg3">
-					{formatCount(unlisted)} more not shown. The list holds the first 50 you have access to.
+					Not listed: {savedRepositories(unlisted)}, including any on services and jobs you don't have access to.
 				</p>
 			)}
 		</div>

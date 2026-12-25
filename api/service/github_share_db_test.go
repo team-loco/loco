@@ -171,6 +171,14 @@ func TestGitHubDisconnectRemovesOnlyTheOrganizationsConnectionAndSources(t *test
 	before := testResourceConfiguration(t, f.queries, f.resourceID, f.envID).Revision
 	secondBefore := testResourceConfiguration(t, f.queries, second.resourceID, second.envID).Revision
 	recorded := len(dbtest.AuditRecords(t, f.pool))
+	affected, err := NewGitHubServer(f.pool, f.queries, nil).ListInstallationSources(
+		f.tenant.owner(t), &githubv1.ListInstallationSourcesRequest{
+			OrgId: f.tenant.orgID.String(), InstallationId: githubBuildInstallation,
+		})
+	if err != nil || affected.GetTotalCount() != 1 || len(affected.GetSources()) != 1 ||
+		affected.GetSources()[0].GetResourceId() != f.resourceID.String() {
+		t.Fatalf("affected sources = %v (%v), want the organization's own", affected, err)
+	}
 
 	disconnect(t, f.tenant, githubBuildInstallation)
 
@@ -458,6 +466,15 @@ func TestPullRequestPreviewsOfTwoOrganizationsStayApart(t *testing.T) {
 	}
 	if !strings.Contains(other, "/org/"+second.orgID.String()+"/") || strings.Contains(other, f.tenant.orgID.String()) {
 		t.Fatalf("the second organization's comment = %q", other)
+	}
+
+	f.closePullRequest(t)
+	f.work(t)
+	if _, found := f.preview(t); found {
+		t.Fatal("the first organization kept the closed pull request's preview")
+	}
+	if got := f.previewsIn(t, workspaceID); got != 1 {
+		t.Fatalf("the first organization's update left the second %d previews, want 1", got)
 	}
 }
 

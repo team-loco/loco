@@ -68,17 +68,17 @@ test("disconnecting lists what loses its repository, then removes only the chose
 	expect(api.requests(GitHubService, "disconnectInstallation")).toMatchObject([{ orgId: "org-1", installationId: 8n }]);
 });
 
-test("the dialog counts the services and jobs it does not list", async () => {
+test("the dialog counts the saved repositories it does not list", async () => {
 	await renderSection({ sources: [WEB], totalCount: 13 });
 	await disconnectButton("acme").click();
-	await expect.element(dialog.getByText("12 more not shown.", { exact: false })).toBeVisible();
+	await expect.element(dialog.getByText("Not listed: 12 saved repositories", { exact: false })).toBeVisible();
 });
 
 test("the dialog says when the person can see none of the affected services", async () => {
 	await renderSection({ sources: [], totalCount: 3 });
 	await disconnectButton("acme").click();
 	await expect
-		.element(dialog.getByText("you don't have access to lose their saved repository: 3", { exact: false }))
+		.element(dialog.getByText("you don't have access to will lose 3 saved repositories", { exact: false }))
 		.toBeVisible();
 	await expect.element(confirmButton).toBeEnabled();
 });
