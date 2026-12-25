@@ -127,6 +127,35 @@ func TestGitHubAccountConnectsToSeveralOrganizations(t *testing.T) {
 	}
 }
 
+func TestGitHubAccountReconnectsAfterADisconnect(t *testing.T) {
+	t.Parallel()
+	f := newGitHubFixture(t)
+	if err := f.connect(t, f.owner(t), f.orgID, acmeInstallation); err != nil {
+		t.Fatal(err)
+	}
+	second := seedTenant(t, f.pool, f.queries, "rival@example.com", "rival")
+	wantStatus := func(when string, want githubv1.InstalledAccountStatus) (state string) {
+		t.Helper()
+		state = f.start(t, second.owner(t), second.orgID)
+		if got := statuses(f.authorize(t, second.owner(t), state, acmeAdminCode))[acmeLogin]; got != want {
+			t.Fatalf("%s the account is %s, want %s", when, got, want)
+		}
+		return state
+	}
+
+	for _, when := range []string{"before connecting", "after disconnecting"} {
+		state := wantStatus(when, accountAvailable)
+		if err := f.complete(second.owner(t), state, acmeInstallation); err != nil {
+			t.Fatalf("connect %s: %v", when, err)
+		}
+		wantStatus("once connected", accountConnected)
+		disconnect(t, second, acmeInstallation)
+	}
+	if listed := f.installations(t, f.owner(t), f.orgID); len(listed) != 1 {
+		t.Fatalf("the first organization's installations = %v, want its connection kept", listed)
+	}
+}
+
 func TestGitHubReinstallMovesOnlyTheReconnectingOrganization(t *testing.T) {
 	t.Parallel()
 	f := newGitHubFixture(t)
