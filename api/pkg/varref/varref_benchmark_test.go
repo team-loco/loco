@@ -2,6 +2,7 @@ package varref_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/team-loco/loco/api/pkg/varref"
@@ -26,6 +27,25 @@ func BenchmarkResolveEveryResource(b *testing.B) {
 					if _, err := env.Resolve(self, target, target.Env); err != nil {
 						b.Fatal(err)
 					}
+				}
+			}
+		})
+	}
+}
+
+// BenchmarkResourceUsages reads one variable that holds many distinct references.
+func BenchmarkResourceUsages(b *testing.B) {
+	for _, count := range []int{10, 100, 1000} {
+		b.Run(fmt.Sprintf("references=%d", count), func(b *testing.B) {
+			var value strings.Builder
+			for i := range count {
+				value.WriteString(varref.Ref{Source: fmt.Sprintf("svc-%d", i), Key: varref.PrivateURL}.String())
+			}
+			env := map[string]string{"URLS": value.String()}
+			b.ReportAllocs()
+			for b.Loop() {
+				if got := len(varref.ResourceUsages(env)); got != count {
+					b.Fatalf("usages = %d, want %d", got, count)
 				}
 			}
 		})

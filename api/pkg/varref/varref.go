@@ -198,10 +198,11 @@ func ResourceUsages(env map[string]string) []Usage {
 		if err != nil {
 			continue
 		}
+		seen := map[Ref]bool{}
 		for _, ref := range refs {
-			usage := Usage{Variable: name, Ref: ref}
-			if !ref.IsSecret() && !slices.Contains(usages, usage) {
-				usages = append(usages, usage)
+			if !ref.IsSecret() && !seen[ref] {
+				seen[ref] = true
+				usages = append(usages, Usage{Variable: name, Ref: ref})
 			}
 		}
 	}
