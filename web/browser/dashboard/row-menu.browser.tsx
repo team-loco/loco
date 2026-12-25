@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { DeploymentService, DeploymentTrigger } from "@gen/loco/deployment/v1/deployment_pb";
-import { RegionStatusSchema, ResourceService, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
+import { RegionStatusSchema, ResourceService, ResourceStatus, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 
 import { dashboardApi, desktop, longName, resourcesTable, setup } from "./dashboard-fixture";
@@ -28,31 +28,28 @@ async function chooseRestart() {
 	return page.getByRole("dialog", { name: `Restart ${longName}`, exact: true });
 }
 
-test.each(["dashboard", "resources"] as const)(
-	"on the %s a cancelled restart sends nothing and reopening it at once restarts once",
-	async (view) => {
-		const { api } = await setup(view, desktop);
+test("a cancelled restart sends nothing and reopening it at once restarts once", async () => {
+	const { api } = await setup("resources", desktop);
 
-		const first = await chooseRestart();
-		await expect.element(first).toBeVisible();
-		await first.getByRole("button", { name: "Cancel" }).click();
-		expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
+	const first = await chooseRestart();
+	await expect.element(first).toBeVisible();
+	await first.getByRole("button", { name: "Cancel" }).click();
+	expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
 
-		const second = await chooseRestart();
-		await second.getByRole("button", { name: "Restart", exact: true }).click();
-		await expect.element(second).not.toBeInTheDocument();
+	const second = await chooseRestart();
+	await second.getByRole("button", { name: "Restart", exact: true }).click();
+	await expect.element(second).not.toBeInTheDocument();
 
-		const sent = api.requests(DeploymentService, "createDeployment");
-		expect(sent).toHaveLength(1);
-		expect(sent[0]).toMatchObject(resourceRestart);
-		expect(sent[0]?.spec).toBeUndefined();
-		expect(sent[0]?.commit).toBeUndefined();
-	},
-);
+	const sent = api.requests(DeploymentService, "createDeployment");
+	expect(sent).toHaveLength(1);
+	expect(sent[0]).toMatchObject(resourceRestart);
+	expect(sent[0]?.spec).toBeUndefined();
+	expect(sent[0]?.commit).toBeUndefined();
+});
 
-test("the dashboard row menu confirms restart with a toast and navigates to scaling", async () => {
+test("a service row menu confirms restart with a toast and navigates to scaling", async () => {
 	const { api, router } = await setup(
-		"dashboard",
+		"resources",
 		desktop,
 		dashboardApi().on(DeploymentService, { createDeployment: () => ({}) }),
 	);
@@ -76,10 +73,9 @@ test("the dashboard row menu confirms restart with a toast and navigates to scal
 	expect(router.state.location.pathname).toMatch(/\/resource\/res-0$/);
 });
 
-test("the dashboard offers its last good rollout and expands the rollback spec comparison", async () => {
+test("a row menu offers its last good rollout and expands the rollback spec comparison", async () => {
 	const fixture = historyFixture();
-	await setup("dashboard", desktop, fixture.api);
-	await expect.element(page.getByRole("group", { name: /^Allocated: / })).toBeVisible();
+	await setup("resources", desktop, fixture.api);
 	await page.getByRole("button", { name: "Actions for history-pilot", exact: true }).click();
 	await expect
 		.element(page.getByRole("menuitem", { name: /^Restart\s*1 replica$/ }))
@@ -109,7 +105,7 @@ test("a rollback confirmed again after a failure resends its key, and a new roll
 			return { deploymentId: "dep-new" };
 		},
 	});
-	await setup("dashboard", desktop, fixture.api);
+	await setup("resources", desktop, fixture.api);
 	const rollBack = async () => {
 		await page.getByRole("button", { name: "Actions for history-pilot", exact: true }).click();
 		await page.getByRole("menuitem", { name: /^Roll back\s*to / }).click();
@@ -141,8 +137,8 @@ test("a region selection stays checked and deleting a running resource requires 
 		}),
 	);
 	fixture.api.on(ResourceService, {
-		listWorkspaceResources: () => ({
-			resources: [fixture.resource],
+		listWorkspaceResources: (request) => ({
+			resources: [ResourceType.UNSPECIFIED, fixture.resource.type].includes(request.type) ? [fixture.resource] : [],
 			totalCount: 1,
 			facets: {
 				regions: [

@@ -365,20 +365,13 @@ test("New job asks for the image and name, and Continue opens a draft that survi
 	await expect.element(field("Container image")).toHaveValue(IMAGE);
 });
 
-test("the resources table and the dashboard list a job draft as a job", async () => {
+test("the resources page lists a job draft as a job", async () => {
 	localStorage.setItem(key, JSON.stringify([draft()]));
-	const list = await renderService(draftFixture(), undefined, `${draftBase}/resources?env=production`);
-	const row = page
-		.getByRole("table", { name: "Resources", exact: true })
-		.getByRole("row")
-		.filter({ hasText: "nightly" });
-	await expect.element(row).toMatchTextContent("Job");
-	await expect.element(row).toMatchTextContent("Not deployed yet");
-	await list.unmount();
 	for (const query of ["env=production", "env=production&status=draft", "env=production&type=job"]) {
-		const view = await renderService(draftFixture(), undefined, `${draftBase}?${query}`);
+		const view = await renderService(draftFixture(), undefined, `${draftBase}/resources?${query}`);
 		const jobs = page.getByRole("table", { name: "Jobs", exact: true });
 		await expect.element(jobs.getByRole("row").filter({ hasText: "nightly" })).toMatchTextContent("Draft");
+		await expect.element(jobs.getByRole("row").filter({ hasText: "nightly" })).toMatchTextContent("Not deployed yet");
 		await expect.element(page.getByRole("table", { name: "Services", exact: true })).not.toBeInTheDocument();
 		await view.unmount();
 	}
@@ -593,7 +586,7 @@ test("a reload while the first deployment is being sent cannot create a second j
 	held.release({ deploymentId: "dep-job" });
 });
 
-test("the Draft filter of the dashboard lists no deployed resource", async () => {
+test("the Draft filter lists no deployed resource", async () => {
 	const fixture = draftFixture();
 	const deployed = [
 		{ id: "res-web", name: "web", type: ResourceType.SERVICE },
@@ -626,7 +619,7 @@ test("the Draft filter of the dashboard lists no deployed resource", async () =>
 			{ type: "bucket", id: "draft-3", name: "uploads", slug: "uploads", createdMs: 0, edits: {} },
 		]),
 	);
-	await renderService(fixture, undefined, `${draftBase}?env=production`);
+	await renderService(fixture, undefined, `${draftBase}/resources?env=production`);
 	const groups = [
 		["Services", "web", "api"],
 		["Jobs", "report", "nightly"],

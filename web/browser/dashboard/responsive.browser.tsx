@@ -4,7 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { lastName, longName, resourcesTable, setup, views } from "./dashboard-fixture";
 
 test("at 390px a mouse wheel reaches the last row actions and opens that resource activity", async () => {
-	const { router } = await setup();
+	const { router } = await setup("resources");
 	const table = resourcesTable();
 	const action = table.getByRole("button", { name: /^Actions for / }).last();
 	await expect.element(action).toHaveAccessibleName(`Actions for ${lastName}`);

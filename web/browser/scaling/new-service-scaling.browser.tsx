@@ -406,7 +406,7 @@ test("sizing, variables, health and command edits survive closing and remounting
 	});
 });
 
-test("draft table actions and dashboard filters reopen the same locally saved draft", async () => {
+test("draft table actions and filters reopen the same locally saved draft", async () => {
 	const { router } = await renderService(serviceFixture(), makeDraft({ isPublic: false, port: "8080" }));
 	await field("Description").fill("local description");
 	await userEvent.keyboard("{Escape}");
@@ -430,18 +430,6 @@ test("draft table actions and dashboard filters reopen the same locally saved dr
 	await all.getByRole("button", { name: /^Draft\b/ }).click();
 	await expect.poll(() => new URLSearchParams(router.state.location.search).get("status")).toBe("draft");
 	await expect.element(row).toBeVisible();
-	await router.navigate(`${base}?env=production`);
-	await expect.element(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
-	const dashboardFilter = page.getByRole("group", { name: "Filter by status", exact: true });
-	await dashboardFilter.getByRole("button", { name: /^Draft\b/ }).click();
-	await expect.element(row.getByText("Draft", { exact: true })).toBeVisible();
-	await expect.element(row.getByText("Not deployed yet", { exact: true })).toBeVisible();
-	await expect.poll(() => new URLSearchParams(router.state.location.search).get("draft")).toBe(null);
-	await expect.element(row.getByRole("button")).toHaveLength(2);
-	await row.getByRole("link", { name: "shop", exact: true }).click();
-	await expect.element(drawer()).toBeVisible();
-	await userEvent.keyboard("{Escape}");
-	await expect.poll(() => new URLSearchParams(router.state.location.search).get("draft")).toBe(null);
 	await router.navigate(`${base}/resources?env=production`);
 	await expect.element(page.getByRole("heading", { name: "Resources", exact: true })).toBeVisible();
 	await expect.element(drawer()).not.toBeInTheDocument();

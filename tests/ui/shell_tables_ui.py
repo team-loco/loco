@@ -105,7 +105,7 @@ def production_id():
 
 
 def resources_table(page):
-    table = page.get_by_role("table", name="Resources")
+    table = page.get_by_role("table", name="Services")
     expect(table.get_by_role("row").filter(has_text=LONG_NAME)).to_be_visible()
     return table
 
@@ -139,37 +139,13 @@ def ordering(page):
 with session(repo / "tests/ui/out/shell-tables") as browser:
     context, page, errors = open_page(browser, state=state)
     ordering(page)
-    with expect_rpc(
-        page,
-        "ListWorkspaceResources",
-        lambda body: (
-            body.get("orderBy") == "RESOURCE_ORDER_STATUS"
-            and body.get("sortEnvironmentId") == production_id()
-            and "environmentId" not in body
-            and body.get("pageSize") == 25
-        ),
-    ):
-        page.goto(base + "?env=production")
-    expect(
-        page.get_by_role("table", name="Services").get_by_role(
-            "link", name="api", exact=True
-        )
-    ).to_be_visible()
     assert not errors, errors
     context.close()
     # A link from before the tables paged by token opens the first page; the API's rejection logs a console error.
     context, page, _ = open_page(browser, state=state)
-    for path, table in (
-        ("/resources?env=production&page=2", "Resources"),
-        ("?env=production&page=2", "Services"),
-    ):
-        page.goto(base + path)
-        expect(
-            page.get_by_role("table", name=table).get_by_role(
-                "link", name="api", exact=True
-            )
-        ).to_be_visible()
-        expect(page).not_to_have_url(re.compile(r"[?&]page="))
+    page.goto(base + "/resources?env=production&page=2")
+    resources_table(page)
+    expect(page).not_to_have_url(re.compile(r"[?&]page="))
     context.close()
 
 print("PASS: server table status ordering and rejected page recovery", flush=True)

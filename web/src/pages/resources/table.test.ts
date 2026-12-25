@@ -13,6 +13,7 @@ import { ResourceSchema, ResourceStatus, ResourceType, type Resource } from "@ge
 import type { DraftEdits, ServiceDraft } from "@/lib/drafts";
 
 import { resourceColumns } from "./columns";
+import { columnVisibilityParser } from "@/components/design/column-visibility";
 
 import {
 	ALL,
@@ -22,8 +23,6 @@ import {
 	linkEnvironment,
 	replicasLabel,
 	tableParsers,
-	tableSearch,
-	typeSearch,
 	type ListRow,
 } from "./table";
 
@@ -260,7 +259,7 @@ describe("URL state", () => {
 		image: false,
 		created: false,
 	};
-	const parsers = tableParsers(columns);
+	const parsers = { ...tableParsers(columns), cols: columnVisibilityParser(columns) };
 	const load = createLoader(parsers, { urlKeys: FILTER_URL_KEYS });
 	const serialize = createSerializer(parsers, { urlKeys: FILTER_URL_KEYS });
 
@@ -271,7 +270,7 @@ describe("URL state", () => {
 		expect(serialize("?env=staging", state)).toBe("?env=staging");
 	});
 
-	test("round-trips filters, sort, page, size and columns", () => {
+	test("round-trips filters, sort, each group's page and the services columns", () => {
 		const state = {
 			query: "api",
 			status: "degraded",
@@ -279,7 +278,8 @@ describe("URL state", () => {
 			type: "job",
 			sort: { id: "created", desc: true },
 			page: ["t1", "t2"],
-			size: 50 as const,
+			jobPage: ["j1"],
+			bucketPage: ["b1"],
 			cols: { ...shown, version: false, replicas: true, image: true },
 		};
 		const written = serialize(state);
@@ -288,10 +288,9 @@ describe("URL state", () => {
 	});
 
 	test("ignores values the table cannot show", () => {
-		const state = load("?status=bogus&sort=image.asc&size=7&cols=nope,size");
+		const state = load("?status=bogus&sort=image.asc&cols=nope,size");
 		expect(state.status).toBe(ALL);
 		expect(state.sort.id).toBe("status");
-		expect(state.size).toBe(25);
 		expect(state.page).toEqual([]);
 		expect(Object.entries(state.cols).filter(([, on]) => on)).toEqual([]);
 	});
@@ -299,18 +298,5 @@ describe("URL state", () => {
 	test("an empty column list hides every optional column", () => {
 		const { cols } = load("?cols=");
 		expect(Object.values(cols).some((on) => on)).toBe(false);
-	});
-});
-
-describe("tableSearch", () => {
-	test("keeps the environment, search, filters and sort and drops the rest", () => {
-		const search = "?env=staging&q=api&status=healthy&region=r&type=job&sort=name.desc&page=x&size=50&cols=a";
-		expect(tableSearch(search)).toBe("?env=staging&q=api&status=healthy&region=r&type=job&sort=name.desc");
-		expect(tableSearch("?size=50")).toBe("");
-	});
-
-	test("typeSearch sets the type on the kept search, filters and sort", () => {
-		expect(typeSearch("?env=staging&q=api&type=service&page=x", "job")).toBe("?env=staging&q=api&type=job");
-		expect(typeSearch("", "bucket")).toBe("?type=bucket");
 	});
 });

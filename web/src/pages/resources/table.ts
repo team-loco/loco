@@ -1,6 +1,6 @@
-import { columnVisibilityParser, type VisibilityColumn } from "@/components/design/column-visibility";
+import type { VisibilityColumn } from "@/components/design/column-visibility";
 import { functionalUpdate, type ColumnSort, type Updater } from "@tanstack/react-table";
-import { parseAsNumberLiteral, parseAsString, parseAsStringLiteral } from "nuqs";
+import { parseAsString, parseAsStringLiteral } from "nuqs";
 import type { JobDeploymentSpec, Deployment, ServiceDeploymentSpec } from "@gen/loco/deployment/v1/deployment_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceStatus, ResourceType, type Resource, type ResourceFacets } from "@gen/loco/resource/v1/resource_pb";
@@ -18,15 +18,24 @@ import { readyMs, tsMs } from "@/lib/time";
 
 export const ALL = "all";
 export const NOT_DEPLOYED = "not-deployed";
-export const PAGE_SIZES = [25, 50, 100] as const;
+/** The page sizes each group of the resources page offers, its default first; job activity reads at most 50 jobs. */
+export const GROUP_PAGE_SIZES = {
+	service: [25, 50, 100],
+	job: [10, 25, 50],
+	bucket: [10, 25, 50, 100],
+} as const satisfies Record<string, readonly number[]>;
 
-/** How many resources each group of the dashboard lists on a page until its pager says otherwise. */
-export const GROUP_PAGE_SIZES = { service: 25, job: 10, bucket: 10 } as const;
+export type GroupKind = keyof typeof GROUP_PAGE_SIZES;
 
-/** The page sizes a group's pager offers: its default and every larger size of the resources table. */
-export function groupPageSizes(defaultSize: number): number[] {
-	return [defaultSize, ...PAGE_SIZES.filter((size) => size > defaultSize)];
-}
+/** The URL keys of each group's page, page size and columns. */
+export const GROUP_PARAMS = {
+	service: { page: "page", size: "size", cols: "cols" },
+	job: { page: "jobPage", size: "jobSize", cols: "jobCols" },
+	bucket: { page: "bucketPage", size: "bucketSize", cols: "bucketCols" },
+} as const;
+
+/** The URL state that takes every group back to its first page. */
+export const FIRST_PAGES = { page: null, jobPage: null, bucketPage: null };
 
 export const DRAFT = "draft";
 
@@ -283,23 +292,6 @@ export function typeOptions(facets: ResourceFacets | undefined) {
 	];
 }
 
-const TABLE_PARAM_KEYS = new Set(["env", "q", "status", "region", "type", "sort"]);
-
-/** The part of a page's query string the resources table reads for search, filters and sort. */
-export function tableSearch(search: string): string {
-	const params = new URLSearchParams(search);
-	const kept = new URLSearchParams([...params].filter(([key]) => TABLE_PARAM_KEYS.has(key)));
-	const text = kept.toString();
-	return text === "" ? "" : `?${text}`;
-}
-
-/** The resources page's query string for one type, with the search, filters and sort of the page it links from. */
-export function typeSearch(search: string, type: string): string {
-	const params = new URLSearchParams(tableSearch(search));
-	params.set("type", type);
-	return `?${params.toString()}`;
-}
-
 export interface Filters {
 	query: string;
 	status: string;
@@ -334,7 +326,7 @@ export function tableParsers(columns: readonly TableColumn[]) {
 		...FILTER_PARSERS,
 		sort: sortParser(sortableIds(columns), defaultSort(columns)),
 		page: pageTokensParser,
-		size: parseAsNumberLiteral(PAGE_SIZES).withDefault(PAGE_SIZES[0]),
-		cols: columnVisibilityParser(columns),
+		jobPage: pageTokensParser,
+		bucketPage: pageTokensParser,
 	};
 }

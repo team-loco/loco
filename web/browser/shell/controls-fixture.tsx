@@ -18,8 +18,8 @@ import { dashboardApi, deployments } from "../dashboard/dashboard-fixture";
 import { resources } from "../observability/controls-fixture";
 
 export { resources };
-const orgId = "org-1";
-const workspaceId = resources[0]!.workspaceId;
+export const orgId = "org-1";
+export const workspaceId = resources[0]!.workspaceId;
 export const environmentId = "env-production";
 export const base = `/org/${orgId}/wks/${workspaceId}`;
 

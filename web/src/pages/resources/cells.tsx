@@ -1,6 +1,7 @@
 import { createContext, use } from "react";
 import { ImageRef } from "@/components/design/ImageRef";
 import { Link, useLocation } from "react-router";
+import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
 import type { DeploymentBucket } from "@gen/loco/deployment/v1/deployment_pb";
 import type { AllocationCoverage } from "@gen/loco/capacity/v1/capacity_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
@@ -10,10 +11,10 @@ import { CellText } from "@/components/design/DataTable";
 import { DeployMarkers } from "@/components/design/DeployMarkers";
 import { Skeleton } from "@/components/design/Skeleton";
 import { Sparkline } from "@/components/design/Sparkline";
-import { ROLLOUT_STYLE, StatusBadge, resourceStatusStyle } from "@/components/design/StatusBadge";
+import { StatusBadge } from "@/components/design/StatusBadge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { deployMarkers } from "@/lib/deploy-markers";
-import { DRAFT_NOTE, draftRepository, type Draft } from "@/lib/drafts";
+import { DRAFT_NOTE, draftRepository } from "@/lib/drafts";
 import { HOUR_MS } from "@/lib/obs-time";
 import { reservationLabel } from "@/lib/reservation";
 import { draftSearch, resourcePath } from "@/lib/routes";
@@ -22,6 +23,7 @@ import { latestTraffic, trafficSeries, trafficValue, type TrafficPoint } from "@
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
 import { objectsLabel, sizeLabel } from "./bucket-row";
+import { rowStatus } from "./row-status";
 import type { BucketUsages } from "./useBucketUsage";
 import { isDraftRow, regionNames, replicasLabel, rowName, type EnvCell, type ListRow } from "./table";
 
@@ -48,19 +50,12 @@ export interface ResourceCellValues {
 	buckets: BucketUsages;
 }
 
-/** The cell values of rows that show no reservations or traffic, such as jobs and buckets. */
-export function plainCells(
-	base: Pick<ResourceCellValues, "orgId" | "workspaceId" | "environments" | "active" | "nowMs" | "creators">,
-	buckets: BucketUsages,
-): ResourceCellValues {
-	return {
-		...base,
-		reservations: new Map(),
-		reservationCoverage: undefined,
-		reservationsLoading: false,
-		traffic: { points: [], deploys: new Map(), loading: false, failed: false },
-		buckets,
-	};
+/** The cell values every group of the resources page shares. */
+export type SharedCellValues = Omit<ResourceCellValues, "traffic" | "buckets">;
+
+/** The cell values of rows that show no traffic, such as jobs and buckets. */
+export function plainCells(base: SharedCellValues, buckets: BucketUsages): ResourceCellValues {
+	return { ...base, traffic: { points: [], deploys: new Map(), loading: false, failed: false }, buckets };
 }
 
 export const ResourceCellContext = createContext<ResourceCellValues | null>(null);
@@ -78,19 +73,18 @@ function useActiveCell(row: ListRow): EnvCell | undefined {
 	return row.cells.get(active.id);
 }
 
-export function StatusCell({ row }: { row: ListRow }) {
-	const { nowMs } = useCells();
+export function StatusCell({ row, lastRun }: { row: ListRow; lastRun?: JobRun | undefined }) {
+	const { nowMs, active } = useCells();
 	const cell = useActiveCell(row);
 	if (isDraftRow(row)) return <StatusBadge glyph="draft" label="Draft" />;
-	if (cell === undefined) return <span className="text-fg4">—</span>;
-	const style = resourceStatusStyle(cell.status);
-	const rollout = cell.rollout === undefined ? undefined : ROLLOUT_STYLE[cell.rollout];
-	const label = rollout?.short ?? style.label;
+	const style = active === undefined ? undefined : rowStatus(row.resource, active.id, lastRun);
+	if (cell === undefined || style === undefined) return <span className="text-fg4">—</span>;
+	const { label } = style;
 	const tip = [
 		cell.note,
 		cell.deployedMs === 0 ? "" : `Deployed ${formatRelative(cell.deployedMs, nowMs, { past: true })}`,
 	].filter((s) => s !== "");
-	const content = <StatusBadge glyph={rollout?.glyph ?? style.glyph} label={label} />;
+	const content = <StatusBadge {...style} />;
 	if (tip.length === 0) return content;
 	return (
 		<Tooltip>
@@ -161,45 +155,31 @@ export function ReplicasCell({ row }: { row: ListRow }) {
 	return <Mono text={`${cell.ready.toString()}/${cell.desired.toString()}`} />;
 }
 
-export function rowPath(row: ListRow, orgId: string, workspaceId: string, search: string): string {
-	return isDraftRow(row) ? draftSearch(search, row.draft.id) : resourcePath(orgId, workspaceId, row.resource.id);
+/** Where a row leads: a resource's page in the shown environment, or a draft's sheet over this page. */
+export function rowPath(
+	row: ListRow,
+	orgId: string,
+	workspaceId: string,
+	search: string,
+	env: string | undefined,
+): string {
+	return isDraftRow(row)
+		? draftSearch(search, row.draft.id)
+		: resourcePath(orgId, workspaceId, row.resource.id, { env: env ?? null });
 }
 
-const TYPE_TAG: Partial<Record<ResourceType, string>> = {
-	[ResourceType.JOB]: "Job",
-	[ResourceType.BUCKET]: "Bucket",
-};
-
-const DRAFT_TYPE: Record<Draft["type"], ResourceType> = {
-	service: ResourceType.SERVICE,
-	job: ResourceType.JOB,
-	bucket: ResourceType.BUCKET,
-};
-
-export function NameCell({ row, showType = true }: { row: ListRow; showType?: boolean }) {
-	const { orgId, workspaceId } = useCells();
+export function NameCell({ row, sub }: { row: ListRow; sub?: string }) {
+	const { orgId, workspaceId, active } = useCells();
 	const { search } = useLocation();
-	const draft = isDraftRow(row);
-	const type = isDraftRow(row) ? DRAFT_TYPE[row.draft.type] : row.resource.type;
-	const tag = showType ? TYPE_TAG[type] : undefined;
+	const note = isDraftRow(row) ? DRAFT_NOTE : (row.resource.description ?? "");
 	return (
 		<div className="flex min-w-0 flex-col gap-0.5">
-			<div className="flex min-w-0 items-center gap-2">
-				<CellText
-					text={rowName(row)}
-					render={<Link to={rowPath(row, orgId, workspaceId, search)} />}
-					className="text-[14.5px] font-medium text-foreground"
-				/>
-				{tag !== undefined && (
-					<span
-						data-slot="type-tag"
-						className="inline-flex h-[18px] shrink-0 items-center rounded-[4px] px-1.5 text-[11.5px] text-fg2 shadow-[inset_0_0_0_1px_var(--line2)]"
-					>
-						{tag}
-					</span>
-				)}
-			</div>
-			<CellText text={draft ? DRAFT_NOTE : (row.resource.description ?? "")} className="text-[12.5px] text-fg3" />
+			<CellText
+				text={rowName(row)}
+				render={<Link to={rowPath(row, orgId, workspaceId, search, active?.slug)} />}
+				className="text-[14.5px] font-medium text-foreground"
+			/>
+			<CellText text={sub ?? note} className="text-[12.5px] text-fg3" />
 		</div>
 	);
 }
@@ -212,9 +192,9 @@ export function Mono({ text }: { text: string | null }) {
 export function ReservationCell({ row, memory }: { row: ListRow; memory: boolean }) {
 	const { reservations, reservationCoverage, reservationsLoading } = useCells();
 	if (isDraftRow(row) || row.resource.type === ResourceType.BUCKET) return <Mono text={null} />;
-	if (reservationsLoading) return <Skeleton className="h-3 w-20" />;
 	const reservation = reservations.get(row.resource.id);
-	if (reservation === undefined) return <Mono text="Not reported" />;
+	if (reservation === undefined)
+		return reservationsLoading ? <Skeleton className="h-3 w-20" /> : <Mono text="Not reported" />;
 	const value = memory ? reservation.memoryBytes : reservation.cpuMillicores;
 	return <Mono text={reservationLabel(value, memory, reservationCoverage)} />;
 }

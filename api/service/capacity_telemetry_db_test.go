@@ -440,6 +440,25 @@ func TestResourceAllocationsSearchRankAndPageInTheQuery(t *testing.T) {
 			t.Fatalf("workspace builds follow the page or search: %v", reply)
 		}
 	}
+	// The nil ID names no resource, leaving the workspace build total alone.
+	none, err := server.ListResourceAllocations(
+		f.tenant.owner(t),
+		&resourcev1.ListResourceAllocationsRequest{
+			WorkspaceId:   workspace.String(),
+			EnvironmentId: environment.String(),
+			ResourceIds:   []string{uuid.Nil.String()},
+			PageSize:      1,
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if none.GetTotalCount() != 0 || len(none.GetResources()) != 0 {
+		t.Fatalf("the nil ID named a resource: %v", none)
+	}
+	if none.GetWorkspaceBuildCpuMillicores() != 500 || none.GetWorkspaceBuildMemoryBytes() != 2*mebibyte {
+		t.Fatalf("workspace builds without a resource: %v", none)
+	}
 }
 
 // checkNodePages pages and searches the 12 nodes the ranking test publishes.

@@ -3,7 +3,7 @@ import { type Environment } from "@gen/loco/environment/v1/environment_pb";
 import { listEnvironments } from "@gen/loco/environment/v1/environment-EnvironmentService_connectquery";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { useQueryState } from "nuqs";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useLocation } from "react-router";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 
@@ -34,10 +34,16 @@ export function useEnvironments(enabled = true) {
 	const inWorkspace = activeOrgId !== null && activeWorkspaceId !== null;
 	const canListEnvironments =
 		inWorkspace && (scopes.holds(activeOrgId, activeWorkspaceId, Scope.READ) || grantedInWorkspace);
-	const { data, isLoading: environmentsLoading } = useQuery(
+	const {
+		data,
+		isLoading: environmentsLoading,
+		error,
+		refetch,
+	} = useQuery(
 		listEnvironments,
 		{ workspaceId: activeWorkspaceId ?? "" },
-		{ enabled: enabled && canListEnvironments },
+		// A page that shows a loading state for this list unmounts its readers, so a retry on mount never ends.
+		{ enabled: enabled && canListEnvironments, retryOnMount: false },
 	);
 	const environments = data?.environments ?? [];
 
@@ -56,6 +62,8 @@ export function useEnvironments(enabled = true) {
 		active,
 		requested,
 		setActive,
+		error,
+		refetch,
 		// A disabled query reports loading while another view fetches the same list.
 		isLoading: scopes.isLoading || (hasResourceGrants && grantedResources.isLoading) || environmentsLoading,
 	};
@@ -63,10 +71,18 @@ export function useEnvironments(enabled = true) {
 
 /** Writes the active environment into the URL once environments load, so every workspace URL names one. */
 export function useEnvironmentInUrl() {
-	const { active, isLoading } = useEnvironments();
+	const { active, isLoading, error, refetch } = useEnvironments();
 	const [env, setEnv] = useQueryState("env");
 	const name = active?.slug;
 	const { pathname } = useLocation();
+	const askedOnRef = useRef(pathname);
+	const failed = error !== null;
+	// A failed list does not retry on mount, so moving to another page asks again.
+	useEffect(() => {
+		if (askedOnRef.current === pathname) return;
+		askedOnRef.current = pathname;
+		if (failed) void refetch();
+	}, [pathname, failed, refetch]);
 	useEffect(() => {
 		// The browser is already on another path whose page is still loading; that page writes its own env.
 		if (pathname !== window.location.pathname) return;

@@ -1,11 +1,13 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { skipToken, useQuery as useConnectQuery } from "@connectrpc/connect-query";
 import { keepPreviousData } from "@tanstack/react-query";
-import { useState } from "react";
+import { useCallback, useEffect, useMemo } from "react";
+import { parseAsNumberLiteral, useQueryStates } from "nuqs";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import {
 	ResourceOrder,
 	ResourceStatus,
+	ResourceType,
 	type ListWorkspaceResourcesRequestSchema,
 	type ResourceFacets,
 } from "@gen/loco/resource/v1/resource_pb";
@@ -16,7 +18,8 @@ import { tokenPager } from "@/lib/paging";
 import { draftSearchFields, type Draft } from "@/lib/drafts";
 import type { Sort } from "@/lib/sort-parser";
 
-import { ALL, DRAFT, NOT_DEPLOYED, STATUS_FILTERS } from "./table";
+import { ALL, DRAFT, GROUP_PAGE_SIZES, GROUP_PARAMS, NOT_DEPLOYED, STATUS_FILTERS, type GroupKind } from "./table";
+import type { ResourceView } from "./useResourceView";
 
 export type ResourcesInput = MessageInitShape<typeof ListWorkspaceResourcesRequestSchema>;
 
@@ -103,66 +106,73 @@ export function useResourceFacets(countInput: ResourcesInput, allRegionsInput: R
 	return { total, facets: counted.data?.facets, allRegions: allRegionsInput === undefined ? total : regionsTotal };
 }
 
-/** A polled page of resources with its pager. A Draft-only list has no next page. */
-export function useResourceList(
-	input: ResourcesInput,
-	tokens: readonly string[],
-	onTokens: (tokens: string[] | null) => void,
-	draftsOnly: boolean,
-) {
+export type ResourceGroup = ReturnType<typeof useResourceGroup>;
+
+const GROUP_TYPE = { service: ResourceType.SERVICE, job: ResourceType.JOB, bucket: ResourceType.BUCKET } as const;
+
+/**
+ * One type's polled page of the resources matching the view, with that type's own total, pager and page size, the
+ * page and size held in the URL; nothing while the view shows no resources of the type.
+ */
+export function useResourceGroup(view: ResourceView, kind: GroupKind) {
+	const tokens = view.state[GROUP_PARAMS[kind].page];
+	const { setState } = view;
+	const onTokens = useCallback(
+		(next: string[] | null) => void setState({ [GROUP_PARAMS[kind].page]: next }),
+		[setState, kind],
+	);
+	const wanted = (view.filter.type === ALL || view.filter.type === kind) && !view.draftsOnly;
+	const sizes: readonly (10 | 25 | 50 | 100)[] = GROUP_PAGE_SIZES[kind];
+	const parsers = useMemo(
+		() => ({ size: parseAsNumberLiteral(GROUP_PAGE_SIZES[kind]).withDefault(GROUP_PAGE_SIZES[kind][0]) }),
+		[kind],
+	);
+	const [{ size }, setSize] = useQueryStates(parsers, {
+		history: "replace",
+		urlKeys: { size: GROUP_PARAMS[kind].size },
+	});
 	const listed = useTokenPage(
 		listWorkspaceResources,
-		input,
+		{ ...view.listInput(GROUP_TYPE[kind]), pageSize: size },
 		tokens,
-		{ placeholderData: keepPreviousData, refetchInterval: (q) => resourcesPollMs(q.state.data?.resources) },
-		null,
+		{
+			enabled: wanted,
+			placeholderData: keepPreviousData,
+			refetchInterval: (q) => resourcesPollMs(q.state.data?.resources),
+		},
+		undefined,
 		() => {
 			onTokens(null);
 		},
 	);
-	const pager = tokenPager(tokens, draftsOnly ? "" : listed.nextPageToken, (page) => {
-		if (!listed.query.isPlaceholderData) onTokens(page);
-	});
-	return { listed, pager };
-}
-
-export type ResourceGroup = ReturnType<typeof useResourceGroup>;
-
-/**
- * One type's page of resources with that type's own total and its own pager, polled like the resources list; nothing while not wanted.
- * The page and page size belong to the group, which goes back to the first page when `input` changes.
- */
-export function useResourceGroup(input: ResourcesInput, wanted: boolean, defaultSize: number) {
-	const resetKey = JSON.stringify(input);
-	const [paging, setPaging] = useState({ key: resetKey, tokens: [] as string[], size: defaultSize });
-	// A changed key drops the stored page, so coming back to an earlier filter opens its first page.
-	if (paging.key !== resetKey) setPaging({ key: resetKey, tokens: [], size: paging.size });
-	const { tokens, size } = paging.key === resetKey ? paging : { tokens: [] as string[], size: paging.size };
-	const query = useConnectQuery(
-		listWorkspaceResources,
-		wanted ? { ...input, pageSize: size, pageToken: tokens.at(-1) ?? "", includeTotalCount: true } : skipToken,
-		{
-			placeholderData: keepPreviousData,
-			refetchInterval: (q) => resourcesPollMs(q.state.data?.resources),
-		},
-	);
+	const { query } = listed;
 	// A skipped query still holds the placeholder of the input before it.
 	const data = wanted ? query.data : undefined;
-	const settled = query.isSuccess && !query.isPlaceholderData;
-	const emptyLaterPage = settled && tokens.length > 0 && query.data.resources.length === 0;
+	const empty = data?.resources.length === 0;
+	const emptyLaterPage = empty && tokens.length > 0 && query.isSuccess && !query.isPlaceholderData;
+	// An empty page that is stale or past the end says nothing about whether the type has a match.
+	const unsettled = empty && (tokens.length > 0 || query.isPlaceholderData);
 	// Deleting a later page's last row leaves its token past the end, so the group steps back to the page before.
-	if (emptyLaterPage) setPaging({ key: resetKey, tokens: tokens.slice(0, -1), size });
+	// The tokens live in the URL, which this syncs to that page.
+	useEffect(() => {
+		if (emptyLaterPage) onTokens(tokens.slice(0, -1));
+	}, [emptyLaterPage, onTokens, tokens]);
 	const pager = tokenPager(tokens, data?.nextPageToken ?? "", (next) => {
-		if (!query.isPlaceholderData) setPaging({ key: resetKey, tokens: next ?? [], size });
+		if (!query.isPlaceholderData) onTokens(next);
 	});
 	return {
+		kind,
+		wanted,
 		query,
+		error: wanted ? listed.error : null,
+		loading: wanted && (query.isPending || listed.resetting || unsettled),
 		resources: data?.resources ?? [],
 		total: data?.totalCount,
 		pager,
 		size,
 		setSize: (next: number) => {
-			setPaging({ key: resetKey, tokens: [], size: next });
+			onTokens(null);
+			void setSize({ size: sizes.find((n) => n === next) ?? null });
 		},
 	};
 }

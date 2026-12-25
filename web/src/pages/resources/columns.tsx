@@ -37,8 +37,18 @@ function deployedMs(row: ListRow): number {
 	return Math.max(0, ...[...row.cells.values()].map((cell) => cell.deployedMs));
 }
 
-/** The columns of the resources table, whose first column is headed `nameHeader`; status, version and replicas are the selected environment's. */
-export function resourceColumns(nameHeader = "Resource"): DataColumn<ListRow>[] {
+/** The columns of a group whose table has its own: those, then every other column of the services table, hidden until picked. */
+export function withResourceColumns(own: DataColumn<ListRow>[]): DataColumn<ListRow>[] {
+	// A job has no traffic and a bucket's is its requests column.
+	const ids = new Set([...own.map((column) => column.id), "traffic"]);
+	const rest = resourceColumns()
+		.filter((column) => !ids.has(column.id))
+		.map((column) => (column.id === "actions" ? column : { ...column, meta: { ...column.meta, defaultHidden: true } }));
+	return [...own, ...rest];
+}
+
+/** The columns of the services table; status, version and replicas are the selected environment's. */
+export function resourceColumns(): DataColumn<ListRow>[] {
 	return [
 		{
 			id: "status",
@@ -52,7 +62,7 @@ export function resourceColumns(nameHeader = "Resource"): DataColumn<ListRow>[] 
 		},
 		{
 			id: "name",
-			header: nameHeader,
+			header: "Service",
 			size: 220,
 			minSize: 160,
 			maxSize: 360,
