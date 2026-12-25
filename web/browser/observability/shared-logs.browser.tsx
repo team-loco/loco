@@ -1,3 +1,4 @@
+import { ClockFormat } from "@gen/loco/user/v1/preferences_pb";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { LogEntrySchema, LogLevel, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
@@ -53,10 +54,11 @@ test("custom columns and 12-hour timestamps are readable, Time resizes, and empt
 			/^(Time|Level|Warning|[\d:.]+|container\.image\.name)$/.test(node.textContent.trim()),
 	);
 	expect(clipped.map((node) => node.textContent)).toEqual([]);
-	localStorage.setItem("loco-clock", "12");
 	const shared = result.router.state.location.search;
 	await result.unmount();
-	const restored = await renderControls(withLogs(logs), shared);
+	const api = withLogs(logs);
+	api.preferences.account.clockFormat = ClockFormat.CLOCK_FORMAT_12_HOUR;
+	const restored = await renderControls(api, shared);
 	const time = () =>
 		lines().getByRole("row").filter({ hasText: "Slow request" }).first().getByRole("cell").first().element();
 	await expect.poll(() => time().querySelector("span")?.textContent).toMatch(/^\d+:\d\d:\d\d\.\d{3} [AP]M$/);

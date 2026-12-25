@@ -1,5 +1,5 @@
 import { shareRecentAnswers } from "@/lib/query-policy";
-import type { DescService, MessageShape } from "@bufbuild/protobuf";
+import { type DescService, type MessageInitShape, type MessageShape } from "@bufbuild/protobuf";
 import {
 	Code,
 	ConnectError,
@@ -9,6 +9,13 @@ import {
 	type Transport,
 } from "@connectrpc/connect";
 import { TransportProvider } from "@connectrpc/connect-query";
+import { UserService } from "@gen/loco/user/v1/user_pb";
+import {
+	type AccountPreferencesSchema,
+	ColorMode,
+	ColorTheme,
+	type WorkspacePreferences,
+} from "@gen/loco/user/v1/preferences_pb";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NuqsAdapter } from "nuqs/adapters/react-router/v8";
 import type { ReactNode } from "react";
@@ -21,6 +28,7 @@ import "@/index.css";
 import { AuthProvider } from "@/auth/AuthProvider";
 import { ProtectedLayout } from "@/components/layout/ProtectedLayout";
 import { Toaster } from "@/components/design/Sonner";
+import { AccountPreferencesContext, useLoadAccountPreferences } from "@/lib/preferences";
 import { ThemeProvider } from "@/lib/ThemeProvider";
 import type { ThemeContextType } from "@/lib/theme-context";
 
@@ -32,6 +40,11 @@ export const staticTheme: ThemeContextType = {
 	setMode: () => undefined,
 	setColor: () => undefined,
 };
+
+/** Loads and shares the fake API's account preferences for tests that render outside the authenticated console. */
+export function SignedInPreferences({ children }: { children: ReactNode }) {
+	return <AccountPreferencesContext value={useLoadAccountPreferences(true)}>{children}</AccountPreferencesContext>;
+}
 
 /** A response the test releases on cue. */
 export interface Held<T> {
@@ -56,6 +69,30 @@ export class FakeApi {
 	readonly #recorded = new Map<string, unknown[]>();
 	readonly #unreachable = new Set<string>();
 	readonly #lostReplies = new Map<string, number>();
+	/** What the signed-in person saved: UpdatePreferences adds to it and GetPreferences returns it. */
+	readonly preferences: {
+		account: MessageInitShape<typeof AccountPreferencesSchema>;
+		workspaces: Map<string, WorkspacePreferences>;
+	} = { account: { colorMode: ColorMode.SYSTEM, colorTheme: ColorTheme.LOCO }, workspaces: new Map() };
+
+	constructor() {
+		this.on(UserService, {
+			getPreferences: ({ workspaceId }) => ({
+				account: this.preferences.account,
+				workspace: workspaceId === "" ? undefined : (this.preferences.workspaces.get(workspaceId) ?? {}),
+			}),
+			updatePreferences: ({ account, workspaceId, workspace }) => {
+				this.preferences.account = { ...this.preferences.account, ...account };
+				if (workspace !== undefined) {
+					this.preferences.workspaces.set(workspaceId, {
+						...this.preferences.workspaces.get(workspaceId),
+						...workspace,
+					});
+				}
+				return {};
+			},
+		});
+	}
 
 	on<S extends DescService>(service: S, implementation: Partial<ServiceImpl<S>>): this {
 		this.#implementations.set(service, { ...this.#implementations.get(service), ...implementation });

@@ -19,6 +19,7 @@ import { Kbd } from "@/components/design/Kbd";
 import { formatCount } from "@/lib/format";
 import { formatRelative } from "@/lib/time";
 import { attributeGroup } from "@/lib/attribute-groups";
+import { usePinnedQueries } from "@/lib/preferences";
 import { useStoredJSON } from "@/lib/useStorage";
 import { cn } from "@/lib/utils";
 
@@ -35,8 +36,6 @@ import {
 	hasBoolean,
 	insideOpenQuote,
 	parseQuery,
-	pinnedKey,
-	pinnedQueries,
 	queryKeyKind,
 	queryLevel,
 	queryStr,
@@ -75,7 +74,6 @@ const MAX_TEXT_VALUES = 3;
 const MAX_ATTRIBUTES = 10;
 const NO_ATTRIBUTES: readonly string[] = [];
 const TEXT_VALUE_KEYS = new Set<FieldKey>(["resource", "component", "cluster", "level", "region"]);
-const MAX_PINNED = 10;
 const RECENT_SAVE_MS = 1500;
 
 export type ValueCounts = (key: FieldKey) => [value: string, count: number, label?: string][];
@@ -166,7 +164,7 @@ export function QueryInput({
 	const [now, setNow] = useState(Date.now);
 	const highlightedRef = useRef<Suggestion | undefined>(undefined);
 	const anchor = useComboboxAnchor();
-	const [pinnedList, updatePinned] = useStoredJSON(pinnedKey(orgId, workspaceId, view), pinnedQueries);
+	const [pinnedList, savePin] = usePinnedQueries(workspaceId, view);
 	const scope = recentKey(orgId, workspaceId, view);
 	const [recent, updateRecent] = useStoredJSON(scope, recentQueries);
 	const searchShortcut = view === "logs" || view === "traces";
@@ -329,7 +327,7 @@ export function QueryInput({
 					remove: {
 						label: `Unpin ${q}`,
 						run: () => {
-							updatePinned((list) => list.filter((x) => x !== q));
+							savePin({ query: q, pinned: false });
 						},
 					},
 				})),
@@ -502,10 +500,14 @@ export function QueryInput({
 								title={pinned ? "Unpin this search" : "Pin this search"}
 								onClick={(e) => {
 									e.stopPropagation();
-									updatePinned((list) =>
-										pinned ? list.filter((x) => x !== curQuery) : [curQuery, ...list].slice(0, MAX_PINNED),
+									savePin(
+										{ query: curQuery, pinned: !pinned },
+										{
+											onSuccess: () => {
+												toast.success(pinned ? "Unpinned" : "Pinned");
+											},
+										},
 									);
-									toast.success(pinned ? "Unpinned" : "Pinned");
 								}}
 								className={cn(pinned ? "text-warn hover:text-warn" : "text-fg3")}
 							>

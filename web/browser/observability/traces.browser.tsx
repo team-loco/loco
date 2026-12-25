@@ -89,7 +89,7 @@ test("a shared trace URL uses the staging environment ID instead of the stored p
 	localStorage.setItem("loco:env:v1:ws-1", "production");
 	const { router } = await renderTraces(api, `&env=env-staging&trace=${traceId}`);
 	await expect.element(drawer()).toBeVisible();
-	expect(new URLSearchParams(router.state.location.search).getAll("env").at(-1)).toBe("staging");
+	await expect.poll(() => new URLSearchParams(router.state.location.search).getAll("env").at(-1)).toBe("staging");
 	for (const method of ["getTrace", "listTraces", "queryTraceBuckets"] as const) {
 		const requests = api.requests(ObservabilityService, method);
 		expect(requests.length).toBeGreaterThan(0);

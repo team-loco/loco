@@ -12,7 +12,6 @@ import {
 	hasBoolean,
 	parseQuery,
 	queryKeyKind,
-	pinnedKey,
 	queryError,
 	queryKeyReason,
 	messagePaths,
@@ -132,16 +131,6 @@ describe("recent queries", () => {
 		expect(list.map((r) => r.q)).toEqual(["q9", "q8", "q7", "q6", "q5", "q4", "q3", "q2"]);
 		expect(shownRecent(list, "q8", []).map((r) => r.q)).toEqual(["q9", "q7", "q6", "q5", "q4"]);
 		expect(shownRecent(list, "q8", ["q9", "q6"]).map((r) => r.q)).toEqual(["q7", "q5", "q4", "q3", "q2"]);
-	});
-
-	test("keeps pinned searches per organization, workspace and view", () => {
-		const keys = [
-			pinnedKey("o1", "w1", "logs"),
-			pinnedKey("o1", "w1", "events"),
-			pinnedKey("o1", "w2", "logs"),
-			pinnedKey("o2", "w1", "logs"),
-		];
-		expect(new Set(keys).size).toBe(keys.length);
 	});
 
 	test("saves only the parts of a query that apply to the view", () => {

@@ -154,10 +154,10 @@ def open_page(
         context.clock.install(time=now)
     if user is not None:
         evidence.authenticate(context, state, state["users"][user]["token"])
-    values = {evidence.MODE_KEY: "light", **(storage or {})}
-    context.add_init_script(
-        f"for (const [key, value] of Object.entries({json.dumps(values)})) localStorage.setItem(key, value);"
-    )
+    if storage:
+        context.add_init_script(
+            f"for (const [key, value] of Object.entries({json.dumps(storage)})) localStorage.setItem(key, value);"
+        )
     context.add_init_script(CLIPBOARD_JS)
     page = context.new_page()
     errors = []

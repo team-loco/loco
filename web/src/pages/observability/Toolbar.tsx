@@ -1,3 +1,5 @@
+import { useSaveAccountPreferences } from "@/lib/preferences";
+import { ClockFormat } from "@gen/loco/user/v1/preferences_pb";
 import { TimeZoneControl } from "@/components/design/TimeZoneControl";
 import { timeZoneLabel } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
@@ -58,6 +60,7 @@ export function TimeRangePicker({
 	live?: ComponentProps<typeof LiveButton> | undefined;
 }) {
 	const pref = useTimePreferences();
+	const savePreferences = useSaveAccountPreferences();
 	const [openedAt] = useState(Date.now);
 	const [open, setOpen] = useState(false);
 	const [tab, setTab] = useState("relative");
@@ -293,7 +296,11 @@ export function TimeRangePicker({
 										value={[pref.clock]}
 										onValueChange={(values) => {
 											const value = values[0];
-											if (value === "24" || value === "12") pref.setClock(value);
+											if (value !== "24" && value !== "12") return;
+											savePreferences({
+												clockFormat:
+													value === "12" ? ClockFormat.CLOCK_FORMAT_12_HOUR : ClockFormat.CLOCK_FORMAT_24_HOUR,
+											});
 										}}
 									>
 										<ToggleGroupItem value="24">24-hour</ToggleGroupItem>

@@ -1,3 +1,4 @@
+import { ColorMode } from "@gen/loco/user/v1/preferences_pb";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -160,8 +161,9 @@ test("the command trigger works with a closed sidebar and on a phone, restores f
 });
 
 test("mode radios and nested commands support keyboard navigation and preserve typed searches", async () => {
-	localStorage.setItem("loco:mode:v1", "light");
-	await setup();
+	const api = shellApi();
+	api.preferences.account.colorMode = ColorMode.LIGHT;
+	await setup(undefined, api);
 	await page.getByRole("button").filter({ hasText: "Olivia Owner" }).click();
 	const mode = page.getByRole("radiogroup", { name: "Mode", exact: true });
 	const light = mode.getByRole("radio", { name: "Light", exact: true });
@@ -179,7 +181,7 @@ test("mode radios and nested commands support keyboard navigation and preserve t
 	await userEvent.keyboard("{ArrowLeft}");
 	await expect.element(system).toHaveFocus();
 	await expect.element(system).toHaveAttribute("aria-checked", "true");
-	expect(localStorage.getItem("loco:mode:v1")).toBeNull();
+	await expect.poll(() => api.preferences.account.colorMode).toBe(ColorMode.SYSTEM);
 	await userEvent.keyboard("{Escape}");
 	await search().click();
 	await query().fill("Set mode");
@@ -207,7 +209,7 @@ test("mode radios and nested commands support keyboard navigation and preserve t
 	await chooseMode.fill("dark");
 	await userEvent.keyboard("{Enter}");
 	await expect.element(palette()).not.toBeInTheDocument();
-	expect(localStorage.getItem("loco:mode:v1")).toBe("dark");
+	await expect.poll(() => api.preferences.account.colorMode).toBe(ColorMode.DARK);
 	expect(document.documentElement.classList.contains("dark")).toBe(true);
 });
 

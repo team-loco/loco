@@ -3,7 +3,15 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
-from harness import copied_text, expect_json, load_state, open_page, repo, session
+from harness import (
+    copied_text,
+    expect_json,
+    expect_rpc,
+    load_state,
+    open_page,
+    repo,
+    session,
+)
 from playwright.sync_api import expect
 
 parser = argparse.ArgumentParser(
@@ -45,20 +53,40 @@ def log_preference(browser):
     detail.get_by_role("button", name="JSON", exact=True).click()
     toggle = detail.get_by_role("button", name="Parsed JSON", exact=True)
     original = detail.locator("[data-slot=code-block] pre").last.inner_text()
-    toggle.click()
+    with expect_rpc(
+        page,
+        "UpdatePreferences",
+        lambda body: body == {"account": {"logParsedJson": True}},
+    ):
+        toggle.click()
     expect(toggle).to_have_attribute("aria-pressed", "true")
     settings = context.new_page()
     settings.goto(state["ui_url"] + "/profile")
     preference = settings.get_by_role("switch", name="Parsed JSON", exact=True)
     expect(preference).to_be_checked()
-    preference.click()
+    with expect_rpc(
+        settings,
+        "UpdatePreferences",
+        lambda body: body == {"account": {"logParsedJson": False}},
+    ):
+        preference.click()
+    # Returning to a tab reads the preferences again.
+    page.evaluate(
+        "document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))"
+    )
     expect(toggle).to_have_attribute("aria-pressed", "false")
     expect(detail.locator("[data-slot=code-block] pre").last).to_have_text(original)
     detail.get_by_role("button", name="Copy JSON", exact=True).click()
     assert copied_text(page) == original
     settings.reload()
     expect(preference).not_to_be_checked()
-    toggle.click()
+    with expect_rpc(
+        page,
+        "UpdatePreferences",
+        lambda body: body == {"account": {"logParsedJson": True}},
+    ):
+        toggle.click()
+    settings.reload()
     expect(preference).to_be_checked()
     page.keyboard.press("Escape")
     page.route(

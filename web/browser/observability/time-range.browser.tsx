@@ -1,3 +1,4 @@
+import { ClockFormat, TimeDisplay } from "@gen/loco/user/v1/preferences_pb";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { controlsApi, renderControls } from "./controls-fixture";
@@ -10,10 +11,11 @@ async function openRange() {
 }
 
 test("12/24-hour and local/UTC inputs convert the repeated DST hour and retain the exact bounds and preferences", async () => {
-	localStorage.setItem("loco-clock", "12");
+	const api = controlsApi();
+	api.preferences.account.clockFormat = ClockFormat.CLOCK_FORMAT_12_HOUR;
 	const start = Date.UTC(2026, 10, 1, 6, 30, 12, 123);
 	const end = Date.UTC(2026, 10, 1, 6, 45, 23, 456);
-	const { router } = await renderControls(controlsApi(), `&view=logs&from=${start}&to=${end}`);
+	const { router } = await renderControls(api, `&view=logs&from=${start}&to=${end}`);
 	await expect.element(page.getByRole("button", { name: / (AM|PM).* (EST|EDT)/ })).toBeVisible();
 	await openRange();
 	const from = picker().getByRole("textbox", { name: "From time", exact: true });
@@ -29,14 +31,14 @@ test("12/24-hour and local/UTC inputs convert the repeated DST hour and retain t
 	await expect.element(from).toHaveValue("06:30");
 	await clock.getByRole("button", { name: "12-hour", exact: true }).click();
 	await expect.element(from).toHaveValue("6:30 AM");
-	expect(localStorage.getItem("loco-clock")).toBe("12");
+	await expect.poll(() => api.preferences.account.clockFormat).toBe(ClockFormat.CLOCK_FORMAT_12_HOUR);
 	await zone.getByRole("button", { name: /^Local/ }).click();
 	await expect.element(from).toHaveValue("1:30 AM");
 	await zone.getByRole("button", { name: "UTC", exact: true }).click();
 	await picker().getByRole("button", { name: "Apply", exact: true }).click();
 	await expect.poll(() => new URLSearchParams(router.state.location.search).get("from")).toBe(String(start));
 	expect(new URLSearchParams(router.state.location.search).get("to")).toBe(String(end));
-	expect(localStorage.getItem("loco-tz")).toBe("utc");
+	await expect.poll(() => api.preferences.account.timeDisplay).toBe(TimeDisplay.UTC);
 });
 
 test("calendar Escape restores the date trigger and keyboard selection changes its day without closing the range dialog", async () => {

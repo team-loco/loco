@@ -1,3 +1,4 @@
+import { ClockFormat, ColorMode, ColorTheme, TimeDisplay } from "@gen/loco/user/v1/preferences_pb";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -81,10 +82,10 @@ function fixture(member = false, orgScope = true, nameless = false) {
 			},
 		});
 }
-async function setup(scope = "workspace", member = false, orgScope = true) {
+async function setup(scope = "workspace", member = false, orgScope = true, api = fixture(member, orgScope)) {
 	await page.viewport(1280, 900);
 	return await renderConsole(<Settings />, {
-		api: fixture(member, orgScope),
+		api,
 		route: `${base}/settings?scope=${scope}`,
 		path: "/org/:orgId/wks/:workspaceId/settings",
 	});
@@ -266,8 +267,9 @@ test("a nameless profile shows email without unsaved changes and time preference
 		.click();
 	await time().getByRole("button", { name: "12-hour", exact: true }).click();
 	await expect.element(time().getByRole("time")).toMatchTextContent(/\d+:\d{2}:\d{2}\.\d{3} (AM|PM) UTC/);
-	expect(localStorage.getItem("loco-tz")).toBe("utc");
-	expect(localStorage.getItem("loco-clock")).toBe("12");
+	await expect
+		.poll(() => api.preferences.account)
+		.toMatchObject({ timeDisplay: TimeDisplay.UTC, clockFormat: ClockFormat.CLOCK_FORMAT_12_HOUR });
 	await rendered.unmount();
 	await renderConsole(<PersonalSettings />, options);
 	await expect
@@ -442,17 +444,21 @@ test("direct organization settings resolve their own workspace without an organi
 	expect(next.router.state.location.pathname).toBe("/organizations");
 });
 
-for (const color of ["neobrutal", "catppuccin", "mint"] as const) {
+for (const [color, colorTheme] of [
+	["neobrutal", ColorTheme.NEOBRUTAL],
+	["catppuccin", ColorTheme.CATPPUCCIN],
+	["mint", ColorTheme.MINT],
+] as const) {
 	test(`account mode selection applies Dark in ${color}`, async () => {
-		localStorage.setItem("loco:color:v1", color);
-		localStorage.setItem("loco:mode:v1", "light");
-		await setup();
+		const api = fixture();
+		api.preferences.account = { colorMode: ColorMode.LIGHT, colorTheme };
+		await setup("workspace", false, true, api);
 		expect(document.documentElement.classList.contains("dark")).toBe(false);
 		expect(document.documentElement.dataset["theme"]).toBe(color);
 		await page.getByRole("button").filter({ hasText: "Olivia Owner" }).click();
 		const mode = page.getByRole("radiogroup", { name: "Mode", exact: true });
 		await mode.getByRole("radio", { name: "Dark", exact: true }).click();
-		expect(localStorage.getItem("loco:mode:v1")).toBe("dark");
+		await expect.poll(() => api.preferences.account.colorMode).toBe(ColorMode.DARK);
 		await expect.poll(() => document.documentElement.classList.contains("dark")).toBe(true);
 	});
 }
