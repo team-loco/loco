@@ -629,6 +629,7 @@ func (ss *syncSession) applyInventory(ctx context.Context, inventory *agentv1.In
 	}); err != nil {
 		return nil, err
 	}
+	buildStartSequence := inventory.GetBuildStartSequence()
 	return func(ctx context.Context) error {
 		if len(toSend) > 0 {
 			if err := ss.sendPlacements(ctx, toSend); err != nil {
@@ -638,7 +639,7 @@ func (ss *syncSession) applyInventory(ctx context.Context, inventory *agentv1.In
 		if err := ss.sendKeptWorkspaces(ctx, orphanIDs); err != nil {
 			return err
 		}
-		ss.builds.track(builds, inventory.GetBuildStartSequence())
+		ss.builds.track(builds, buildStartSequence)
 		return ss.reconcileBuilds(ctx)
 	}, nil
 }

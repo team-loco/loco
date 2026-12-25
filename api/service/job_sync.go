@@ -63,8 +63,14 @@ func (ss *syncSession) recordJobHeldDeployments(
 ) error {
 	held := map[string][]string{}
 	for id, entry := range observed {
-		if ids := entry.GetJobDeploymentIds(); len(ids) > 0 {
-			held[id.String()] = ids
+		for _, raw := range entry.GetJobDeploymentIds() {
+			deploymentID, err := uuid.Parse(raw)
+			if err != nil {
+				slog.WarnContext(ctx, "ignoring a held job deployment with an invalid id",
+					"cluster_id", ss.clusterID, "placement_id", id, "deployment_id", fmt.Sprintf("%.64s", raw))
+				continue
+			}
+			held[id.String()] = append(held[id.String()], deploymentID.String())
 		}
 	}
 	encoded, err := json.Marshal(held)
