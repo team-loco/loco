@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { CARD_SPACING, layoutGraph, roundedPath, routeLine, type Point } from "./layout";
+import { CARD_SPACING, fitZoom, layoutGraph, roundedPath, routeLine, type Point } from "./layout";
 
 const link = (from: string, to: string) => ({ from, to });
 
@@ -40,6 +40,19 @@ describe("routeLine", () => {
 		const back = runs(routeLine(positions.get("b")!, positions.get("a")!, CARD_SPACING));
 		expect(there.some((run) => back.some((other) => overlap(run, other)))).toBe(false);
 	});
+});
+
+test("lines into neighbouring boxes turn in different lanes", () => {
+	const { positions } = layoutGraph(["a", "b", "c"], [link("a", "b"), link("a", "c")], CARD_SPACING);
+	const turn = (to: string) => routeLine(positions.get("a")!, positions.get(to)!, CARD_SPACING)[1]!.x;
+	expect(turn("b")).not.toBe(turn("c"));
+});
+
+test("fitZoom shrinks a graph to the room it has and never enlarges it", () => {
+	const layout = { positions: new Map<string, Point>(), width: 1000, height: 400 };
+	expect(fitZoom(layout, 500)).toBe(0.5);
+	expect(fitZoom(layout, 1000, 100)).toBe(0.25);
+	expect(fitZoom(layout, 2000)).toBe(1);
 });
 
 describe("layoutGraph", () => {

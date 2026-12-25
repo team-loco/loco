@@ -9,6 +9,7 @@ import {
 import { describe, expect, test } from "bun:test";
 
 import { buildGraph, matchesFilter, unresolvedRegions } from "./graph";
+import { nodeStatus } from "./node-kind";
 
 const service = (slug: string, regions: string[], environmentId = "env-1") =>
 	create(ResourceSchema, {
@@ -94,4 +95,15 @@ test("matchesFilter reads the name, the type and the region", () => {
 	expect(matchesFilter(web, "Service", "serv", "")).toBe(true);
 	expect(matchesFilter(web, "Service", "api", "")).toBe(false);
 	expect(matchesFilter(web, "Service", "", "eu")).toBe(false);
+});
+
+test("nodeStatus gives a job its schedule state and a bucket none", () => {
+	const of = (type: ResourceType) => ({
+		id: "n",
+		resource: create(ResourceSchema, { id: "n", type }),
+		regions: [],
+	});
+	expect(nodeStatus(of(ResourceType.JOB), "env-1")?.label).toBe("Manual");
+	expect(nodeStatus(of(ResourceType.BUCKET), "env-1")).toBeUndefined();
+	expect(nodeStatus(of(ResourceType.SERVICE), "env-1")?.label).toBe("Not deployed");
 });
