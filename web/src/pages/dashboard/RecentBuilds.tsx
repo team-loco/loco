@@ -44,12 +44,12 @@ function BuildTime({ build }: { build: Build }) {
 
 function BuildCommit({ build }: { build: Build }) {
 	const sha = build.gitCommit ?? "";
+	if (sha === "") return <span className="text-[12px] text-fg3">No commit</span>;
 	const message = build.gitCommitMessage ?? "";
-	if (sha === "") return <span className="text-fg3">No commit</span>;
 	return (
-		<span className="flex min-w-0 flex-col">
-			{message !== "" && <CellText text={message} className="text-fg2" />}
-			<span className="font-mono text-[11.5px] text-fg3">{shortSha(sha)}</span>
+		<span className="flex min-w-0 items-baseline gap-2 text-[12px] text-fg3">
+			<span className="shrink-0 font-mono text-[11.5px]">{shortSha(sha)}</span>
+			{message !== "" && <CellText text={message} className="min-w-0" />}
 		</span>
 	);
 }
@@ -58,6 +58,7 @@ function columns(nowMs: number): DataColumn<Build>[] {
 	return [
 		{
 			id: "status",
+			enableHiding: false,
 			header: "Status",
 			minSize: 76,
 			meta: { fit: true },
@@ -74,21 +75,18 @@ function columns(nowMs: number): DataColumn<Build>[] {
 		{
 			id: "resource",
 			header: "Resource",
-			minSize: 64,
-			meta: { primary: true, fit: true, fitMax: 104 },
+			minSize: 96,
+			meta: { primary: true, grow: true, fit: true },
 			cell: ({ row: { original: build } }) => (
-				<CellText text={build.resourceName} className="text-[14px] font-medium text-foreground" />
+				<span className="flex min-w-0 flex-col gap-0.5">
+					<CellText text={build.resourceName} className="text-[14px] font-medium text-foreground" />
+					<BuildCommit build={build} />
+				</span>
 			),
 		},
 		{
-			id: "commit",
-			header: "Commit",
-			minSize: 80,
-			meta: { grow: true, fit: true },
-			cell: ({ row: { original: build } }) => <BuildCommit build={build} />,
-		},
-		{
 			id: "when",
+			enableHiding: false,
 			header: "When",
 			minSize: 56,
 			meta: { align: "end", fit: true, cellClassName: TIME_CELL },

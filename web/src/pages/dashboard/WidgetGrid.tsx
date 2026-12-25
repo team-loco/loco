@@ -41,7 +41,13 @@ export function WidgetGrid({ widgets, scope }: { widgets: readonly Widget[]; sco
 		return (
 			<div key={key} className="flex flex-wrap items-start gap-x-6 gap-y-14">
 				{run.widgets.map((widget) => (
-					<div key={widget.type} className={run.size === "half" ? "min-w-0 flex-[1_1_420px]" : "w-full min-w-0"}>
+					<div
+						key={widget.type}
+						// A half widget's header is as tall as one with a button, so the cards beside each other line up.
+						className={
+							run.size === "half" ? "min-w-0 flex-[1_1_420px] [&>section>div:first-child]:min-h-9" : "w-full min-w-0"
+						}
+					>
 						<WidgetView type={widget.type} scope={scope} />
 					</div>
 				))}

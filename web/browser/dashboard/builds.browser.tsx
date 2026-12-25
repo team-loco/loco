@@ -128,7 +128,10 @@ test("switching environment never shows the previous environment's builds", asyn
 	await expect.element(section()).not.toHaveTextContent("No builds in");
 });
 
-test("a half-row card shows when every build ran and how long it took, without scrolling", async () => {
+test.each([
+	{ width: 1280, size: desktop, name: 190 },
+	{ width: 390, size: [390, 844] as [number, number], name: 110 },
+])("at $widthpx every build's time shows without scrolling", async ({ size, name }) => {
 	const named = build("recommendations-ranking-service", BuildStatus.SUCCEEDED, {
 		gitCommit: SHA,
 		gitCommitMessage: "Raise the index batch size",
@@ -139,20 +142,29 @@ test("a half-row card shows when every build ran and how long it took, without s
 	const api = dashboardApi().on(BuildService, {
 		listBuilds: () => ({ builds: [...listed, named], totalCount: 3 }),
 	});
-	await setup("dashboard", desktop, api);
+	await setup("dashboard", size, api);
 	const table = section().getByRole("table", { name: "Builds", exact: true });
 	await expect.element(table).toMatchTextContent("a1f93c0");
 	const scroller = table.element().parentElement!;
 	const header = table.getByRole("columnheader", { name: "When", exact: true }).element();
-	const picker = table.getByRole("columnheader", { name: "Columns", exact: true }).element();
 	await expect
-		.poll(() => header.getBoundingClientRect().right, { message: "When is covered or cut off" })
-		.toBeLessThanOrEqual(Math.min(picker.getBoundingClientRect().left, scroller.getBoundingClientRect().right) + 1);
-	const resource = row("worker").getByText("worker", { exact: true }).element();
-	expect(resource.scrollWidth, "a short resource name is cut off").toBeLessThanOrEqual(resource.clientWidth);
+		.poll(() => header.getBoundingClientRect().right, { message: "When is cut off" })
+		.toBeLessThanOrEqual(scroller.getBoundingClientRect().right + 1);
+	const short = row("worker").getByText("worker", { exact: true }).element();
+	expect(short.scrollWidth, "a short resource name is cut off").toBeLessThanOrEqual(short.clientWidth);
+	const long = row(named.resourceName).getByText(named.resourceName, { exact: true }).element();
+	expect(long.clientWidth).toBeGreaterThanOrEqual(name);
 });
 
-test("long names and commit messages scroll inside the table at 320px", async () => {
+test("the Builds card starts level with the Jobs card beside it", async () => {
+	await setup("dashboard", desktop);
+	const card = (name: string) =>
+		page.getByRole("region", { name, exact: true }).element().lastElementChild!.getBoundingClientRect().top;
+	await expect.element(section()).toMatchTextContent("No builds in production");
+	await expect.poll(() => card("Builds") - card("Jobs")).toBe(0);
+});
+
+test("long names and commit messages are truncated at 320px", async () => {
 	const long = build("a-resource-with-a-deliberately-long-name-that-cannot-fit", BuildStatus.SUCCEEDED, {
 		gitCommit: SHA,
 		gitCommitMessage: "Explain in one very long commit subject why the session cache is rebuilt on every deploy",
@@ -165,10 +177,5 @@ test("long names and commit messages scroll inside the table at 320px", async ()
 	await expect.element(table).toMatchTextContent("a1f93c0");
 	await expect.poll(() => document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
 	const scroller = table.element().parentElement!;
-	await expect.poll(() => scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
-	scroller.scrollLeft = scroller.scrollWidth;
-	const header = table.getByRole("columnheader", { name: "When", exact: true }).element();
-	await expect
-		.poll(() => header.getBoundingClientRect().right)
-		.toBeLessThanOrEqual(scroller.getBoundingClientRect().right + 1);
+	await expect.poll(() => scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
 });
