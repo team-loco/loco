@@ -535,7 +535,7 @@ func TestDeploymentHistoryKeepsVersionsTheInventoryHolds(t *testing.T) {
 			t.Fatalf("record inventory: %v", err)
 		}
 	}
-	inventory(f.deploymentID.String())
+	inventory("edited-by-hand", f.deploymentID.String())
 	if n := f.pruneToOne(t); n != 2 {
 		t.Fatalf("deployments while a Job of the old version is held = %d, want it kept", n)
 	}
