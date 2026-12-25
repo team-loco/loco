@@ -75,31 +75,21 @@ export function accountSettingsPath(orgId: string | null, workspaceId: string | 
 	return orgId !== null && workspaceId !== null ? settingsPath(orgId, workspaceId, "personal") : PROFILE_PATH;
 }
 
-const serializeResourceLink = createSerializer({ tab: parseAsString, env: parseAsString, browse: parseAsString });
+const serializeResourceLink = createSerializer({
+	tab: parseAsString,
+	env: parseAsString,
+	browse: parseAsString,
+	hist: parseAsString,
+	build: parseAsString,
+});
 
 export function resourcePath(
 	orgId: string,
 	workspaceId: string,
 	resourceId: string,
-	link: { tab?: string; env?: string | null; browse?: string } = {},
+	link: { tab?: string; env?: string | null; browse?: string; hist?: string; build?: string } = {},
 ): string {
 	return serializeResourceLink(workspacePath(orgId, workspaceId, `resource/${resourceId}`), link);
-}
-
-const serializeBuildView = createSerializer({ hist: parseAsString, build: parseAsString });
-
-/** The resource's build history with one of its builds open. */
-export function resourceBuildPath(
-	orgId: string,
-	workspaceId: string,
-	resourceId: string,
-	env: string,
-	buildId: string,
-): string {
-	return serializeBuildView(resourcePath(orgId, workspaceId, resourceId, { env }), {
-		hist: "builds",
-		build: buildId,
-	});
 }
 
 const RESOURCE_SCOPED_PARAMS = ["run", "runPage", "builds", "build", "browse", "path", "obj"];

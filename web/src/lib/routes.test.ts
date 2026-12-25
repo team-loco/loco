@@ -14,7 +14,6 @@ import {
 	draftSearch,
 	inResourcesSection,
 	newResourcePath,
-	resourceBuildPath,
 	resourcePath,
 	switchWorkspacePath,
 	withEnv,
@@ -50,16 +49,13 @@ test("buildLogsPath opens a day of logs filtered to the build", () => {
 	expect(toWindow(createLoader(WINDOW_PARSERS)(url), DAY_MS)).toEqual({ kind: "relative", spanMs: DAY_MS });
 });
 
-test("resourceBuildPath opens one build in the resource's build history", () => {
-	expect(resourceBuildPath("o1", "w1", "r1", "staging", "b-123")).toBe(
-		"/org/o1/wks/w1/resource/r1?env=staging&hist=builds&build=b-123",
-	);
-});
-
 test("resourcePath and withEnv carry the environment and keep the path's other params", () => {
 	expect(resourcePath("o1", "w1", "r1")).toBe("/org/o1/wks/w1/resource/r1");
 	expect(resourcePath("o1", "w1", "r1", { tab: "settings", env: "staging" })).toBe(
 		"/org/o1/wks/w1/resource/r1?tab=settings&env=staging",
+	);
+	expect(resourcePath("o1", "w1", "r1", { env: "staging", hist: "builds", build: "b-123" })).toBe(
+		"/org/o1/wks/w1/resource/r1?env=staging&hist=builds&build=b-123",
 	);
 	expect(withEnv("/org/o1/wks/w1/resources?cols=name", "prod east")).toBe(
 		"/org/o1/wks/w1/resources?cols=name&env=prod+east",

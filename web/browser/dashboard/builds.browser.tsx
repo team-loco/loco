@@ -49,6 +49,10 @@ test("builds of the environment show their stage, commit and time, and open in t
 	await expect.element(row("api")).toMatchTextContent("Pushing the image");
 	await expect.element(row("api")).toMatchTextContent("Cache session lookups");
 	await expect.element(row("api")).toMatchTextContent("a1f93c0");
+	const elapsed = () => /for 1m \d+s/.exec(row("api").element().textContent)?.[0];
+	await expect.poll(elapsed).toBeDefined();
+	const first = elapsed();
+	await expect.poll(elapsed, { timeout: 3000 }).not.toBe(first);
 	await expect.element(row("worker")).toMatchTextContent("Failed");
 	await expect.element(row("worker")).toMatchTextContent("in Build");
 	await expect.element(row("worker")).toMatchTextContent("No commit");
@@ -68,17 +72,6 @@ test("builds of the environment show their stage, commit and time, and open in t
 		"builds",
 		"build-worker",
 	]);
-});
-
-test("a running build's elapsed time advances", async () => {
-	const api = dashboardApi().on(BuildService, {
-		listBuilds: () => ({ builds: listed }),
-	});
-	await setup("dashboard", desktop, api);
-	await expect.element(row("api")).toMatchTextContent(/1m \d+s/);
-	const shown = () => /1m \d+s/.exec(row("api").element().textContent)?.[0];
-	const first = shown();
-	await expect.poll(shown, { timeout: 3000 }).not.toBe(first);
 });
 
 test("an environment without builds says so", async () => {

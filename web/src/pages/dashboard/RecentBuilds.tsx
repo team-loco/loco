@@ -12,7 +12,7 @@ import { StatusBadge } from "@/components/design/StatusBadge";
 import { TIME_CELL, TimeAgo } from "@/components/design/TableCells";
 import { useNow } from "@/hooks/useNow";
 import { shortSha } from "@/lib/github-source";
-import { resourceBuildPath } from "@/lib/routes";
+import { resourcePath } from "@/lib/routes";
 import { formatDuration, maybeTsMs } from "@/lib/time";
 import { buildStageNote, buildStatusStyle, buildTookMs, isBuildFinished } from "@/pages/resource/builds";
 
@@ -139,7 +139,9 @@ export function RecentBuilds({ scope }: { scope: DashboardScope }) {
 					className="[--row-h:58px]"
 					rowAction="navigate"
 					onRowClick={({ original: build }) =>
-						void navigate(resourceBuildPath(orgId, workspaceId, build.resourceId, envSlug, build.id))
+						void navigate(
+							resourcePath(orgId, workspaceId, build.resourceId, { env: envSlug, hist: "builds", build: build.id }),
+						)
 					}
 				/>
 			)}
