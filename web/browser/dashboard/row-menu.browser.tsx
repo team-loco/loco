@@ -28,27 +28,24 @@ async function chooseRestart() {
 	return page.getByRole("dialog", { name: `Restart ${longName}`, exact: true });
 }
 
-test.each(["resources"] as const)(
-	"on the %s a cancelled restart sends nothing and reopening it at once restarts once",
-	async (view) => {
-		const { api } = await setup(view, desktop);
+test("a cancelled restart sends nothing and reopening it at once restarts once", async () => {
+	const { api } = await setup("resources", desktop);
 
-		const first = await chooseRestart();
-		await expect.element(first).toBeVisible();
-		await first.getByRole("button", { name: "Cancel" }).click();
-		expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
+	const first = await chooseRestart();
+	await expect.element(first).toBeVisible();
+	await first.getByRole("button", { name: "Cancel" }).click();
+	expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
 
-		const second = await chooseRestart();
-		await second.getByRole("button", { name: "Restart", exact: true }).click();
-		await expect.element(second).not.toBeInTheDocument();
+	const second = await chooseRestart();
+	await second.getByRole("button", { name: "Restart", exact: true }).click();
+	await expect.element(second).not.toBeInTheDocument();
 
-		const sent = api.requests(DeploymentService, "createDeployment");
-		expect(sent).toHaveLength(1);
-		expect(sent[0]).toMatchObject(resourceRestart);
-		expect(sent[0]?.spec).toBeUndefined();
-		expect(sent[0]?.commit).toBeUndefined();
-	},
-);
+	const sent = api.requests(DeploymentService, "createDeployment");
+	expect(sent).toHaveLength(1);
+	expect(sent[0]).toMatchObject(resourceRestart);
+	expect(sent[0]?.spec).toBeUndefined();
+	expect(sent[0]?.commit).toBeUndefined();
+});
 
 test("a service row menu confirms restart with a toast and navigates to scaling", async () => {
 	const { api, router } = await setup(

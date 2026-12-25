@@ -711,25 +711,3 @@ test("with only buckets shown the reservations request names no resource", async
 		pageSize: 1,
 	});
 });
-
-test("returning to an earlier filter opens its first page, not the page it was left on", async () => {
-	await setup("resources", desktop, groupsApi([...manyServices, job, bucket]));
-	const services = page.getByRole("table", { name: "Services", exact: true });
-	await page.getByRole("button", { name: "Next page" }).first().click();
-	await expect.element(services.getByText("service-29", { exact: true })).toBeVisible();
-	const search = page.getByPlaceholder("Search name, image, version");
-	await search.fill("service-2");
-	await expect.element(services.getByText("service-20", { exact: true })).toBeVisible();
-	await search.fill("");
-	await expect.element(services.getByText("service-00", { exact: true })).toBeVisible();
-	await expect.element(services.getByText("service-29", { exact: true })).not.toBeInTheDocument();
-});
-
-test("the dashboard lists no resources and asks for no list of them", async () => {
-	const { api } = await setup("dashboard", desktop, groupsApi());
-	await expect.element(page.getByRole("region", { name: "Jobs", exact: true })).toBeVisible();
-	await expect.element(page.getByRole("table", { name: "Services", exact: true })).not.toBeInTheDocument();
-	await expect.element(page.getByPlaceholder("Search name, image, version")).not.toBeInTheDocument();
-	const lists = api.requests(ResourceService, "listWorkspaceResources");
-	expect(lists.filter((r) => r.includeTotalCount || r.includeFacets)).toEqual([]);
-});

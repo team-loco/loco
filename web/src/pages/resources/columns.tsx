@@ -39,22 +39,12 @@ function deployedMs(row: ListRow): number {
 
 /** The columns of a group whose table has its own: those, then every other column of the services table, hidden until picked. */
 export function withResourceColumns(own: DataColumn<ListRow>[]): DataColumn<ListRow>[] {
-	const ids = new Set(own.map((column) => column.id));
 	// A job has no traffic and a bucket's is its requests column.
-	ids.add("traffic").add("actions");
+	const ids = new Set([...own.map((column) => column.id), "traffic"]);
 	const rest = resourceColumns()
 		.filter((column) => !ids.has(column.id))
-		.map((column) => ({ ...column, meta: { ...column.meta, defaultHidden: true } }));
-	return [
-		...own,
-		...rest,
-		{
-			id: "actions",
-			cell: ({ row }) => <RowActions row={row.original} />,
-			enableHiding: false,
-			meta: { pinEnd: true },
-		},
-	];
+		.map((column) => (column.id === "actions" ? column : { ...column, meta: { ...column.meta, defaultHidden: true } }));
+	return [...own, ...rest];
 }
 
 /** The columns of the services table; status, version and replicas are the selected environment's. */

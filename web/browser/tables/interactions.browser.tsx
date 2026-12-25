@@ -552,29 +552,26 @@ test("event columns resize and its row opens the matching detail", async () => {
 	await expect.element(page.getByRole("dialog", { name: "Degraded in us-ca-1", exact: true })).toBeVisible();
 });
 
-for (const view of ["resources"] as const) {
-	test(`${view}: the column picker hides and restores a column without navigating`, async () => {
-		const { router } = await setup(view);
-		await page.viewport(390, 844);
-		const table = tableFor(view);
-		const picker = table.getByRole("button", { name: "Add a column", exact: true });
-		const label = "Version";
-		const location = router.state.location.pathname;
-		await onTop(picker);
-		await picker.click();
-		await expect.element(page.getByRole("option", { name: "Service", exact: true })).not.toBeInTheDocument();
-		await page.getByRole("option", { name: label, exact: true }).click();
-		await userEvent.keyboard("{Escape}");
-		await expect.element(table.getByRole("columnheader", { name: label, exact: true })).not.toBeInTheDocument();
-		await picker.click();
-		await page.getByRole("option", { name: label, exact: true }).click();
-		await userEvent.keyboard("{Escape}");
-		await expect.element(table.getByRole("columnheader", { name: label, exact: true })).toBeInTheDocument();
-		expect(router.state.location.pathname).toBe(location);
-		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
-	});
-}
-
+test("resources: the column picker hides and restores a column without navigating", async () => {
+	const { router } = await setup("resources");
+	await page.viewport(390, 844);
+	const table = tableFor("resources");
+	const picker = table.getByRole("button", { name: "Add a column", exact: true });
+	const label = "Version";
+	const location = router.state.location.pathname;
+	await onTop(picker);
+	await picker.click();
+	await expect.element(page.getByRole("option", { name: "Service", exact: true })).not.toBeInTheDocument();
+	await page.getByRole("option", { name: label, exact: true }).click();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(table.getByRole("columnheader", { name: label, exact: true })).not.toBeInTheDocument();
+	await picker.click();
+	await page.getByRole("option", { name: label, exact: true }).click();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(table.getByRole("columnheader", { name: label, exact: true })).toBeInTheDocument();
+	expect(router.state.location.pathname).toBe(location);
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+});
 for (const view of (Object.keys(views) as View[]).filter(
 	(candidate) => candidate !== "audit" && candidate !== "workspaces",
 )) {

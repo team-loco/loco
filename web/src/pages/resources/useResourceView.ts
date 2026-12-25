@@ -77,7 +77,6 @@ export function useResourceView(orgId: string, workspaceId: string) {
 	const facets = useResourceFacets(counted, filter.region === ALL ? undefined : { ...counted, region: "" });
 	const draftCount = shownDrafts(drafts, { ...filter, status: DRAFT }).length;
 	const counts = statusCounts(facets.total, facets.facets, draftCount);
-	const matched = facets.facets === undefined && !draftsOnly ? undefined : (counts.get(filter.status) ?? 0);
 
 	// The environment's online regions and the regions of drafts are choices even before a resource runs there.
 	const regionNames = new Set(
@@ -118,10 +117,8 @@ export function useResourceView(orgId: string, workspaceId: string) {
 		clearFilters,
 		hasFilters: filtersActive(filter),
 		draftsOnly,
-		draftCount,
 		facets: facets.facets,
 		counts,
-		matched,
 		regionOptions,
 		/** The request of one type's list: the filters and sort of the view with that type. */
 		listInput: (type: ResourceType) => ({
