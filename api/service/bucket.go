@@ -231,7 +231,6 @@ func withCurrentBucketKeys(
 	replacer := strings.NewReplacer(replacements...)
 	current := varref.Resolved{
 		Plain: make(map[string]string, len(resolved.Plain)), Secret: make(map[string]string, len(resolved.Secret)),
-		Resources: resolved.Resources,
 	}
 	for key, value := range resolved.Plain {
 		current.Plain[key] = replacer.Replace(value)

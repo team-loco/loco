@@ -198,8 +198,6 @@ type Resolved struct {
 	Plain map[string]string
 	// Secret holds the variables that reference a secret, with only secret references left.
 	Secret map[string]string
-	// Resources lists the resources the variables reference directly, sorted.
-	Resources []string
 }
 
 // Usage is one reference a variable makes to a resource's output.
@@ -311,7 +309,6 @@ func (e Environment) Resolve(self string, target Target, env map[string]string) 
 	if len(errs) > 0 {
 		return Resolved{}, errors.Join(errs...)
 	}
-	resolved.Resources = slices.DeleteFunc(ReferencedResources(env), func(name string) bool { return name == self })
 	return resolved, nil
 }
 
@@ -423,6 +420,9 @@ func (r *resolver) expand(n node) (string, error) {
 	if err := r.charge(len(n.key) + len(raw)); err != nil {
 		return "", err
 	}
+	if _, err := Parse(raw); err != nil {
+		return "", r.malformed(n, err)
+	}
 	replaced := 0
 	value, err := Render(raw, func(ref Ref) (string, error) {
 		replacement, refErr := r.reference(ref)
@@ -434,9 +434,6 @@ func (r *resolver) expand(n node) (string, error) {
 		}
 		return replacement, r.charge(len(replacement))
 	})
-	if errors.Is(err, ErrMalformed) {
-		return "", &failure{kind: ErrMalformed, detail: ": " + quoted(raw)}
-	}
 	if err != nil {
 		return "", err
 	}
@@ -444,6 +441,15 @@ func (r *resolver) expand(n node) (string, error) {
 		return "", valueTooLarge(n)
 	}
 	return value, nil
+}
+
+// malformed names the variable n that Parse refused with err, and quotes the reference when self holds it.
+func (r *resolver) malformed(n node, err error) error {
+	detail := ": in the value of " + quoted(n.String())
+	if n.resource == r.self {
+		detail += strings.TrimPrefix(err.Error(), ErrMalformed.Error())
+	}
+	return &failure{kind: ErrMalformed, detail: detail}
 }
 
 func valueTooLarge(n node) error {

@@ -453,11 +453,15 @@ func TestListResourceOutputsShowsNoVariablesOfAResourceOverTheTotal(t *testing.T
 func TestCreateDeploymentRequiresReadOnTheReferencedResource(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	f.referencedResource(t, nil, plainResolution(map[string]string{}))
-	service := imageService()
-	service.Env = map[string]string{apiURLName: ref(referencedService, varref.PrivateURL)}
-	_, err := createDeploymentWith(t, f, sameRegionSpec, service)
-	wantCode(t, err, connect.CodePermissionDenied)
+	f.referencedResource(t, map[string]string{
+		"MALFORMED": "${{ x }}", "CYCLE": ref(referencedService, "CYCLE"),
+	}, plainResolution(map[string]string{}))
+	for _, key := range []string{varref.PrivateURL, "MALFORMED", "CYCLE", missingName} {
+		service := imageService()
+		service.Env = map[string]string{apiURLName: ref(referencedService, key)}
+		_, err := createDeploymentWith(t, f, sameRegionSpec, service)
+		wantCode(t, err, connect.CodePermissionDenied)
+	}
 }
 
 func TestCreateDeploymentReadingASecretRequiresListingSecrets(t *testing.T) {
@@ -469,6 +473,39 @@ func TestCreateDeploymentReadingASecretRequiresListingSecrets(t *testing.T) {
 	service.Env = map[string]string{databaseURL: ref(varref.Secrets, passwordName)}
 	_, err := createDeploymentWith(t, f, sameRegionSpec, service)
 	wantCode(t, err, connect.CodePermissionDenied)
+}
+
+func TestCreateDeploymentRequiresListingSecretsBeforeASecretError(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.storeSecret(t, newTestKeyProvider(t, "k1"), passwordName, strings.Repeat("s", testMaxPlacementBytes))
+	api := f.referencedResource(t, map[string]string{
+		dbHostName: ref(varref.Secrets, passwordName),
+	}, plainResolution(map[string]string{}))
+	seedDeployment(t, f, sameRegionSpec)
+	readAPI := genDb.EntityScope{EntityType: genDb.EntityTypeResource, EntityID: api, Scope: genDb.ScopeRead}
+	listsSecrets := append(f.workspaceReadScopes(t), readAPI)
+	for label, tc := range map[string]struct {
+		value string
+		want  error
+	}{
+		"missing secret":                      {ref(varref.Secrets, missingName), varref.ErrUnknownSecret},
+		"over the limit":                      {ref(varref.Secrets, passwordName), ErrSecretEnvTooLarge},
+		"over the limit through the resource": {ref(referencedService, dbHostName), ErrSecretEnvTooLarge},
+	} {
+		service := imageService()
+		service.Env = map[string]string{databaseURL: tc.value}
+		request := &deploymentv1.CreateDeploymentRequest{
+			ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Regions: []string{testRegion},
+			Spec: &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Service{Service: service}},
+		}
+		if _, err := deployRequest(t, f, request, readAPI); codeOf(err) != connect.CodePermissionDenied {
+			t.Errorf("%s without listing secrets: %v, want permission denied", label, err)
+		}
+		if _, err := deployRequest(t, f, request, listsSecrets...); !errors.Is(err, tc.want) {
+			t.Errorf("%s with listing secrets: %v, want %v", label, err, tc.want)
+		}
+	}
 }
 
 func TestReplayReadingASecretRequiresListingSecrets(t *testing.T) {

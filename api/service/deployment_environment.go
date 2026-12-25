@@ -18,6 +18,7 @@ import (
 // caller must be able to read every other resource the variables refer to directly, and to list
 // the environment's secrets when the actual bindings read one. Source replays retain their
 // captured bindings and check access to the original direct references. The checks run on qtx.
+// Access to the resources and secrets the variables name directly is checked before they resolve.
 func (s *DeploymentServer) resolveVariables(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -27,14 +28,37 @@ func (s *DeploymentServer) resolveVariables(
 	env map[string]string,
 	source *genDb.Deployment,
 ) (varref.Resolved, error) {
+	if source == nil {
+		if err := locoControllerV1.ValidateEnv(env); err != nil {
+			return varref.Resolved{}, rpcerr.New(connect.CodeInvalidArgument, err)
+		}
+	}
 	references, err := loadVariableReferences(ctx, qtx, resource.WorkspaceID, environmentID)
 	if err != nil {
 		return varref.Resolved{}, err
 	}
+	authorizer := authz.New(qtx)
+	for _, name := range varref.ReferencedResources(env) {
+		if name == resource.Slug {
+			continue
+		}
+		id, exists := references.ids[name]
+		if !exists {
+			if source == nil {
+				continue // Resolve names the variable that refers to it.
+			}
+			return varref.Resolved{}, varref.ErrUnknownResource.Detail("%s", name)
+		}
+		if authErr := authorize(ctx, authorizer, actions.GetResource, id); authErr != nil {
+			return varref.Resolved{}, authErr
+		}
+	}
 	var resolved varref.Resolved
 	if source == nil {
-		if err = locoControllerV1.ValidateEnv(env); err != nil {
-			return varref.Resolved{}, rpcerr.New(connect.CodeInvalidArgument, err)
+		if len(varref.SecretNames(env)) > 0 {
+			if authErr := authorize(ctx, authorizer, actions.ListSecrets, resource.WorkspaceID); authErr != nil {
+				return varref.Resolved{}, authErr
+			}
 		}
 		resolved, err = references.environment.Resolve(resource.Slug, target, env)
 		if err != nil {
@@ -42,31 +66,17 @@ func (s *DeploymentServer) resolveVariables(
 		}
 	} else {
 		resolved = storedResolution(*source)
-		resolved.Resources = varref.ReferencedResources(env)
+	}
+	if len(resolved.Secret) > 0 {
+		if authErr := authorize(ctx, authorizer, actions.ListSecrets, resource.WorkspaceID); authErr != nil {
+			return varref.Resolved{}, authErr
+		}
 	}
 	if err = references.validateSecrets(resolved.Secret, s.maxSecretBytes); err != nil {
 		return varref.Resolved{}, err
 	}
 	if err = authorizeBucketKeys(ctx, qtx, environmentID, resolved.Secret); err != nil {
 		return varref.Resolved{}, err
-	}
-	authorizer := authz.New(qtx)
-	if len(resolved.Secret) > 0 {
-		if authErr := authorize(ctx, authorizer, actions.ListSecrets, resource.WorkspaceID); authErr != nil {
-			return varref.Resolved{}, authErr
-		}
-	}
-	for _, name := range resolved.Resources {
-		if name == resource.Slug {
-			continue
-		}
-		id, exists := references.ids[name]
-		if !exists {
-			return varref.Resolved{}, varref.ErrUnknownResource.Detail("%s", name)
-		}
-		if authErr := authorize(ctx, authorizer, actions.GetResource, id); authErr != nil {
-			return varref.Resolved{}, authErr
-		}
 	}
 	return resolved, nil
 }

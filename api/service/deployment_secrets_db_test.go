@@ -21,14 +21,11 @@ func TestCreateDeploymentRejectsUnavailableOrOversizedSecrets(t *testing.T) {
 	f.envID = f.addStagingEnvironment(t)
 
 	f.storeSecret(t, provider, sessionKeyName, strings.Repeat("x", testMaxPlacementBytes))
-	seedDeployment(t, f, sameRegionSpec)
 
 	for _, name := range []string{databaseURLName, sessionKeyName} {
 		t.Run(name, func(t *testing.T) {
 			before := f.rolloutSnapshot(t)
-			service := imageService()
-			service.Env = secretEnvOf([]string{name})
-			_, err := deployService(t, f, service)
+			_, err := f.deployVariables(t, f.resourceID, secretEnvOf([]string{name}))
 			wantCode(t, err, connect.CodeFailedPrecondition)
 			if f.rolloutSnapshot(t) != before {
 				t.Fatal("rejected deployment changed persisted state")

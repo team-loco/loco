@@ -42,6 +42,19 @@ func saveRunAt(
 	revision int64,
 ) error {
 	t.Helper()
+	return saveRunAs(t, f, environmentID, run, revision, f.workspaceReadScopes(t)...)
+}
+
+// saveRunAs is saveRunAt for a caller with write on the fixture's resource and the extra scopes.
+func saveRunAs(
+	t *testing.T,
+	f *deployFixture,
+	environmentID uuid.UUID,
+	run *resourcev1.RunSettings,
+	revision int64,
+	extra ...genDb.EntityScope,
+) error {
+	t.Helper()
 	deployments := NewDeploymentServer(f.pool, f.queries,
 		&fakeResolver{digest: testDigest, entrypoint: testEntrypoint, cmd: testCmd}, testRegistryHost,
 		testServiceDefaults(), testClusterSilentAfter, testMaxPlacementBytes, limits.Defaults(), nil)
@@ -49,7 +62,7 @@ func saveRunAt(
 		limits.Defaults(), nil, nil, nil, deployments)
 	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{
 		ActorType: genDb.DeploymentActorTypeUser, Method: genDb.DeploymentMethodWeb,
-		Scopes: append(f.workspaceReadScopes(t),
+		Scopes: append(extra,
 			genDb.EntityScope{EntityType: genDb.EntityTypeResource, EntityID: f.resourceID, Scope: genDb.ScopeWrite}),
 	})
 	_, err := server.UpdateResource(ctx, &resourcev1.UpdateResourceRequest{
@@ -185,6 +198,23 @@ func TestSavingRunSettingsResolvesSecretsInTheirEnvironment(t *testing.T) {
 	stored := string(testResourceConfiguration(t, f.queries, f.resourceID, f.envID).Run)
 	if strings.Contains(stored, stripeValue) || !strings.Contains(stored, "secrets."+databaseURLName) {
 		t.Fatalf("stored run settings %s, want the secret reference and never its value", stored)
+	}
+}
+
+func TestSavingRunSettingsRequiresReadOnTheReferencedResource(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	seedDeployment(t, f, sameRegionSpec)
+	f.referencedResource(t, nil, plainResolution(map[string]string{}))
+	save := func(value string) error {
+		revision := testResourceConfiguration(t, f.queries, f.resourceID, f.envID).RunRevision
+		return saveRunAs(t, f, f.envID, imageRun(map[string]string{apiURLName: value}), revision)
+	}
+	if err := save("plain"); err != nil {
+		t.Fatalf("save without a reference: %v", err)
+	}
+	for _, key := range []string{varref.PrivateURL, missingName} {
+		wantCode(t, save(ref(referencedService, key)), connect.CodePermissionDenied)
 	}
 }
 
