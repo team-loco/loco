@@ -30,10 +30,11 @@ const pushDeployTimeout = 10 * time.Minute
 // TestGitHubDeploy connects the organization to a fake GitHub installation, then deploys a
 // Railpack app from a repository folder with loco deploy --repo in an empty directory: the API
 // downloads the commit, the worker builds it like an upload, and the app serves. A loco.yaml
-// service with repo then builds the same folder through the API without an upload. A push to the
-// branch then builds the pushed commit and deploys it to both services. After a second organization
-// connects the installation and the first disconnects it, the second still reads the repository, the
-// first cannot plan from it, and the first's app keeps serving.
+// service with repo then builds the same folder through the API without an upload. A second
+// organization connects the installation and deploys the same folder. A push to the branch then
+// builds the pushed commit and deploys it in both organizations. After the first organization
+// disconnects, it cannot plan from the repository, its app keeps serving, and the second still
+// reads the repository.
 func TestGitHubDeploy(t *testing.T) {
 	t.Parallel()
 	const (
@@ -103,17 +104,26 @@ services:
 		t.Errorf("loco deploy of loco.yaml lacks %q or uploaded the directory:\n%s", want, out)
 	}
 
+	second := p.NewTenant(t)
+	connectInstallation(t, second, owner, installationID)
+	second.MustLoco(t, t.TempDir(), "deploy", "--repo", owner+"/web", "--root", "app",
+		"--name", app, "--port", "8080", "--yes", "--wait")
+
 	status, err := githubtest.Push(t.Context(), p.APIURL, githubtest.PushEvent{
 		InstallationID: installationID, Repository: owner + "/web", Branch: mainBranch, SHA: pushed, Login: login,
 	})
 	if err != nil || status != http.StatusAccepted {
 		t.Fatalf("push delivery answered %d (%v), want %d", status, err, http.StatusAccepted)
 	}
-	for _, name := range []string{app, fileApp} {
-		resourceID := w.ResourceID(t, name)
-		platform.Eventually(t, pushDeployTimeout, name+" runs the pushed commit", func(ctx context.Context) error {
+	for _, target := range []struct {
+		workspace *platform.Workspace
+		service   string
+	}{{w, app}, {w, fileApp}, {second, app}} {
+		resourceID := target.workspace.ResourceID(t, target.service)
+		what := target.service + " of " + target.workspace.OrgName + " runs the pushed commit"
+		platform.Eventually(t, pushDeployTimeout, what, func(ctx context.Context) error {
 			listed, listErr := p.User.Deployment.ListDeployments(ctx, &deploymentv1.ListDeploymentsRequest{
-				ResourceId: resourceID, EnvironmentId: w.EnvironmentID,
+				ResourceId: resourceID, EnvironmentId: target.workspace.EnvironmentID,
 			})
 			if listErr != nil {
 				return listErr
@@ -129,8 +139,6 @@ services:
 		})
 	}
 
-	second := p.NewTenant(t)
-	connectInstallation(t, second, owner, installationID)
 	if _, err = p.User.GitHub.DisconnectInstallation(t.Context(), &githubv1.DisconnectInstallationRequest{
 		OrgId: w.OrgID, InstallationId: installationID,
 	}); err != nil {
