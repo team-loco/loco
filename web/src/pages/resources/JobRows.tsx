@@ -185,13 +185,13 @@ function columns(
 		{
 			id: "timeline",
 			header: () => (
-				<span className="grid w-full grid-cols-3 text-[12px]">
+				<span className="absolute inset-x-2.5 top-1/2 grid -translate-y-1/2 grid-cols-3 text-[12px]">
 					<span>24h ago</span>
 					<span className="text-center">now</span>
 					<span className="text-right">in 24h</span>
 				</span>
 			),
-			size: 300,
+			size: 220,
 			enableSorting: false,
 			meta: { grow: true, label: "Timeline" },
 			cell: ({ row }) =>
@@ -204,7 +204,7 @@ function columns(
 			header: "Last run",
 			size: 170,
 			enableSorting: false,
-			meta: { fit: true },
+			meta: { fit: true, fitMax: 170 },
 			cell: ({ row }) => {
 				if (isDraftRow(row.original)) return DASH;
 				const last = lastOf(row.original);
@@ -233,7 +233,7 @@ function columns(
 			header: "Next run",
 			size: 150,
 			enableSorting: false,
-			meta: { fit: true },
+			meta: { fit: true, fitMax: 150 },
 			cell: ({ row }) => {
 				if (isDraftRow(row.original)) return DASH;
 				const { text, sub } = nextCell(activities.get(row.original.resource.id), pausedOf(row.original), nowMs, pref);

@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf";
+import { JobRunOutcome } from "@gen/loco/deployment/v1/job_pb";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import {
 	type MetricSeries,
@@ -19,7 +20,7 @@ import { page, userEvent } from "vitest/browser";
 import { BUCKET_METRICS } from "@/lib/bucket";
 import { draftsKey } from "@/lib/drafts";
 
-import { dashboardApi, desktop, resources, setup } from "./dashboard-fixture";
+import { dashboardApi, desktop, longName, resources, setup } from "./dashboard-fixture";
 
 const status = (region: string) => [
 	{
@@ -557,4 +558,30 @@ test("the dashboard lists no resources and asks for no list of them", async () =
 	await expect.element(page.getByPlaceholder("Search name, image, version")).not.toBeInTheDocument();
 	const lists = api.requests(ResourceService, "listWorkspaceResources");
 	expect(lists.filter((r) => r.includeTotalCount || r.includeFacets)).toEqual([]);
+});
+
+test("at 1280px no group's table scrolls sideways with its default columns", async () => {
+	const long = create(ResourceSchema, { ...job, name: "nightly-recommendations-reindex-for-every-region" });
+	const api = groupsApi([...resources, long, bucket]).on(ResourceService, {
+		queryJobActivity: () => ({
+			jobs: [
+				{
+					resourceId: long.id,
+					lastFinishedRun: { id: "run-1", outcome: JobRunOutcome.FAILED, attemptCount: 1, exitCode: 137 },
+					nextRuns: [timestampFromMs(Date.now() + 5 * 3_600_000)],
+				},
+			],
+		}),
+	});
+	await setup("resources", desktop, api);
+	for (const [name, shown] of [
+		["Services", longName],
+		["Jobs", "exit 137"],
+		["Buckets", "uploads"],
+	] as const) {
+		const table = page.getByRole("table", { name, exact: true });
+		await expect.element(table).toMatchTextContent(shown);
+		const scroller = table.element().parentElement!;
+		await expect.poll(() => scroller.scrollWidth, { message: name }).toBeLessThanOrEqual(scroller.clientWidth);
+	}
 });
