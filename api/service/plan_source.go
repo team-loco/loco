@@ -153,7 +153,7 @@ func (a *applier) syncSource(
 	if err != nil {
 		return err
 	}
-	saved, err := qtx.UpsertGitHubSource(ctx, genDb.UpsertGitHubSourceParams{
+	saved, err := saveSource(ctx, qtx, genDb.UpsertGitHubSourceParams{
 		ResourceID:     res.ID,
 		EnvironmentID:  a.env.ID,
 		InstallationID: resolved.InstallationID,
@@ -164,7 +164,7 @@ func (a *applier) syncSource(
 		AutoDeploy:     &desired.AutoDeploy,
 	})
 	if err != nil {
-		return fmt.Errorf("save GitHub source: %w", err)
+		return err
 	}
 	after := sourceProto(saved)
 	if proto.Equal(previous, after) {

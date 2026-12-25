@@ -108,8 +108,14 @@ func (f *pullRequestFixture) work(t *testing.T) {
 
 // tryWork runs the update of pull request 7's previews that sender's event queued.
 func (f *pullRequestFixture) tryWork(ctx context.Context, sender string) error {
+	return f.tryWorkOrg(ctx, f.tenant.orgID, sender)
+}
+
+// tryWorkOrg is tryWork for the organization's previews.
+func (f *pullRequestFixture) tryWorkOrg(ctx context.Context, orgID uuid.UUID, sender string) error {
 	job := &river.Job[PullRequestPreviewArgs]{Args: PullRequestPreviewArgs{
-		InstallationID: acmeInstallation, Repository: acmeRepo, PullRequest: pullRequestNumber, Sender: sender,
+		OrgID: orgID, InstallationID: acmeInstallation, Repository: acmeRepo,
+		PullRequest: pullRequestNumber, Sender: sender,
 	}}
 	return f.worker.Work(rivertest.WorkContext(ctx, f.server.jobs), job)
 }
@@ -223,12 +229,7 @@ func TestPullRequestWebhookQueuesActionsThatChangeThePreview(t *testing.T) {
 	}
 	repository := acmeRepo
 	payload := func(action string) map[string]any {
-		return map[string]any{
-			"action": action, "number": pullRequestNumber,
-			"repository":   map[string]any{"full_name": repository},
-			"installation": map[string]any{"id": acmeInstallation},
-			"sender":       map[string]any{"login": pushLogin},
-		}
+		return pullRequestPayload(action, repository)
 	}
 	if status := push.deliver(t, gitHubEventPullRequest, uuid.New(), payload("labeled"), pushSecret); status !=
 		http.StatusNoContent || queued() != 0 {
@@ -376,7 +377,7 @@ func TestPullRequestPreviewRetriesAnApplyThePlanRacedWith(t *testing.T) {
 		planFileHeader+repoFileWorker+pullRequestExtra+"previews:\n  base: "+base.Slug+"\n")
 	f.server.resolver = &movingResolver{}
 	job := &river.Job[PullRequestPreviewArgs]{Args: PullRequestPreviewArgs{
-		InstallationID: acmeInstallation, Repository: acmeRepo, PullRequest: pullRequestNumber,
+		OrgID: f.tenant.orgID, InstallationID: acmeInstallation, Repository: acmeRepo, PullRequest: pullRequestNumber,
 	}}
 	err = f.worker.Work(rivertest.WorkContext(t.Context(), f.server.jobs), job)
 	if !errors.Is(err, errImagesMoved) {
@@ -407,10 +408,22 @@ func TestPullRequestPreviewUpdatesOfOnePullRequestRunOneAtATime(t *testing.T) {
 	}
 }
 
+// pullRequestPayload is GitHub's delivery of the action on pull request 7 of the repository.
+func pullRequestPayload(action, repository string) map[string]any {
+	return map[string]any{
+		"action": action, "number": pullRequestNumber,
+		"repository":   map[string]any{"full_name": repository},
+		"installation": map[string]any{"id": acmeInstallation},
+		"sender":       map[string]any{"login": pushLogin},
+	}
+}
+
+const testDashboardURL = "https://dashboard.loco.test"
+
 func TestPullRequestPreviewCommentSaysWhereThePreviewRunsOrWhyNot(t *testing.T) {
 	t.Parallel()
 	f := newPullRequestFixture(t)
-	f.worker.webURL = "https://dashboard.loco.test"
+	f.worker.webURL = testDashboardURL
 	base, err := f.queries.GetEnvironmentByID(t.Context(), f.envID)
 	if err != nil {
 		t.Fatal(err)
@@ -430,7 +443,7 @@ func TestPullRequestPreviewCommentSaysWhereThePreviewRunsOrWhyNot(t *testing.T) 
 		if len(comments) != 1 || comments[0].Author != githubtest.AppLogin {
 			t.Fatalf("comments = %+v, want the app's one", comments)
 		}
-		body, found := strings.CutPrefix(comments[0].Body, previewCommentMarker+"\n")
+		body, found := strings.CutPrefix(comments[0].Body, previewCommentMarker(f.tenant.orgID)+"\n")
 		if !found {
 			t.Fatalf("comment %q does not start with the marker", comments[0].Body)
 		}
@@ -481,7 +494,9 @@ func (f *pullRequestFixture) holdPullRequestLock(
 	}
 	t.Cleanup(holder.Release)
 	lock := genDb.LockPullRequestPreviewsParams{
-		Class: advisorylock.PullRequestPreview, Key: pullRequestKey(acmeRepo, pullRequestNumber),
+		Class: advisorylock.PullRequestPreview, Key: previewLockKey(PullRequestPreviewArgs{
+			OrgID: f.tenant.orgID, Repository: acmeRepo, PullRequest: pullRequestNumber,
+		}),
 	}
 	if err = genDb.New(holder).LockPullRequestPreviews(t.Context(), lock); err != nil {
 		t.Fatal(err)
@@ -519,7 +534,8 @@ func TestPullRequestPreviewOfARepositoryNoWorkspacePreviewsCallsNoGitHub(t *test
 	f := newPullRequestFixture(t)
 	before := len(f.github.Grants())
 	job := &river.Job[PullRequestPreviewArgs]{Args: PullRequestPreviewArgs{
-		InstallationID: acmeInstallation, Repository: "Acme/Unpreviewed", PullRequest: 1, Sender: pushLogin,
+		OrgID: f.tenant.orgID, InstallationID: acmeInstallation, Repository: "Acme/Unpreviewed",
+		PullRequest: 1, Sender: pushLogin,
 	}}
 	if err := f.worker.Work(rivertest.WorkContext(t.Context(), f.server.jobs), job); err != nil {
 		t.Fatalf("work a pull request of a repository no workspace previews: %v", err)
@@ -640,7 +656,7 @@ func TestPullRequestPreviewFollowsARenamedHeadBranch(t *testing.T) {
 func TestPullRequestPreviewRefusedBeforeItExistsHasNoDashboardLink(t *testing.T) {
 	t.Parallel()
 	f := newPullRequestFixture(t)
-	f.worker.webURL = "https://dashboard.loco.test"
+	f.worker.webURL = testDashboardURL
 	counts := limits.Defaults()
 	limits.PreviewsPerWorkspace.Set(counts, 1)
 	f.worker.Previews = NewPreviewServer(f.pool, f.queries, counts, f.worker.Previews.secrets)
@@ -752,11 +768,18 @@ func TestPullRequestPreviewEndsWhenAnotherEnvironmentHoldsItsSlug(t *testing.T) 
 // standard environment slug runs the worker from Acme/Web, and returns the workspace.
 func (f *pullRequestFixture) cloneWorkspaceBuildingTheWorker(t *testing.T, slug string) uuid.UUID {
 	t.Helper()
+	return f.cloneWorkspaceInto(t, f.tenant.orgID, slug)
+}
+
+// cloneWorkspaceInto is cloneWorkspaceBuildingTheWorker in the organization, which must be
+// connected to the fixture's installation.
+func (f *pullRequestFixture) cloneWorkspaceInto(t *testing.T, orgID uuid.UUID, slug string) uuid.UUID {
+	t.Helper()
 	var workspaceID uuid.UUID
 	err := f.pool.QueryRow(t.Context(), `
 		WITH ws AS (
 			INSERT INTO workspaces (org_id, name, created_by)
-			SELECT org_id, name || '-b', created_by FROM workspaces WHERE id = $1 RETURNING id
+			SELECT $5, name || '-b', created_by FROM workspaces WHERE id = $1 RETURNING id
 		), env AS (
 			INSERT INTO environments (workspace_id, slug, name, created_by)
 			SELECT ws.id, $3, $3, e.created_by FROM ws, environments e WHERE e.id = $2 RETURNING id, workspace_id
@@ -770,12 +793,12 @@ func (f *pullRequestFixture) cloneWorkspaceBuildingTheWorker(t *testing.T, slug 
 			FROM res, env, resource_environments x JOIN resources r ON r.id = x.resource_id
 			WHERE x.environment_id = $2 AND r.slug = $4 RETURNING resource_id, environment_id
 		)
-		INSERT INTO github_sources (resource_id, environment_id, installation_id, repository, branch, folder)
-		SELECT re.resource_id, re.environment_id, s.installation_id, s.repository, s.branch, s.folder
+		INSERT INTO github_sources (resource_id, environment_id, org_id, installation_id, repository, branch, folder)
+		SELECT re.resource_id, re.environment_id, $5, s.installation_id, s.repository, s.branch, s.folder
 		FROM re, github_sources s JOIN resources r ON r.id = s.resource_id
 		WHERE s.environment_id = $2 AND r.slug = $4
 		RETURNING (SELECT workspace_id FROM res)`,
-		f.workspaceID(t), f.envID, slug, applyWorker).Scan(&workspaceID)
+		f.workspaceID(t), f.envID, slug, applyWorker, orgID).Scan(&workspaceID)
 	if err != nil {
 		t.Fatalf("clone the workspace: %v", err)
 	}

@@ -36,21 +36,40 @@ ORDER BY p.expires_at, p.environment_id;
 -- name: GetEnvironmentBySlug :one
 SELECT * FROM environments WHERE workspace_id = $1 AND slug = $2;
 
+-- name: ListPullRequestOrgs :many
+-- The organizations connected to the installation that preview the pull request's repository or
+-- have previews of the pull request.
+SELECT s.org_id FROM github_sources s
+JOIN environments e ON e.id = s.environment_id
+WHERE s.installation_id = sqlc.arg(installation_id)
+  AND lower(s.repository) = lower(sqlc.arg(repository))
+  AND e.kind = 'standard'
+UNION
+SELECT i.org_id FROM preview_environments p
+JOIN workspaces w ON w.id = p.workspace_id
+JOIN github_installations i ON i.org_id = w.org_id AND i.id = sqlc.arg(installation_id)
+WHERE lower(p.repository) = lower(sqlc.arg(repository)) AND p.pull_request = sqlc.arg(pull_request)::int
+ORDER BY org_id;
+
 -- name: ListPullRequestPreviews :many
--- The previews of the pull request, in every workspace.
-SELECT environment_id, workspace_id FROM preview_environments
-WHERE lower(repository) = lower(sqlc.arg(repository)) AND pull_request = sqlc.arg(pull_request)::int
-ORDER BY environment_id;
+-- The previews of the pull request in the organization's workspaces; none when the organization is
+-- not connected to the installation.
+SELECT p.environment_id, p.workspace_id FROM preview_environments p
+JOIN workspaces w ON w.id = p.workspace_id
+JOIN github_installations i ON i.org_id = w.org_id AND i.id = sqlc.arg(installation_id)
+WHERE w.org_id = sqlc.arg(org_id)
+  AND lower(p.repository) = lower(sqlc.arg(repository)) AND p.pull_request = sqlc.arg(pull_request)::int
+ORDER BY p.environment_id;
 
 -- name: ListPreviewWorkspaces :many
--- The standard environments that build a service or job from the repository through the
--- installation, by workspace, organization and slug: a pull request of the repository makes a
--- preview in each workspace whose environment is the previews block's base.
-SELECT DISTINCT e.workspace_id, w.org_id, e.slug
+-- The organization's standard environments that build a service or job from the repository through
+-- the installation, by workspace and slug: a pull request of the repository makes a preview in each
+-- workspace whose environment is the previews block's base.
+SELECT DISTINCT e.workspace_id, e.slug
 FROM github_sources s
 JOIN environments e ON e.id = s.environment_id
-JOIN workspaces w ON w.id = e.workspace_id
-WHERE s.installation_id = sqlc.arg(installation_id)
+WHERE s.org_id = sqlc.arg(org_id)
+  AND s.installation_id = sqlc.arg(installation_id)
   AND lower(s.repository) = lower(sqlc.arg(repository))
   AND e.kind = 'standard'
 ORDER BY e.workspace_id, e.slug;

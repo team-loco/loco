@@ -1,4 +1,6 @@
 import { PlusIcon } from "lucide-react";
+import { useState } from "react";
+import type { Installation } from "@gen/loco/github/v1/github_pb";
 
 import { Button } from "@/components/design/Button";
 import { Notice } from "@/components/design/Notice";
@@ -9,6 +11,7 @@ import { UNAVAILABLE_TEXT } from "@/lib/github-source";
 import { formatDate, maybeTsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
+import { DisconnectGitHubDialog } from "./DisconnectGitHubDialog";
 import { SettingsCard, SettingsSection } from "./parts";
 
 /** The GitHub accounts connected to the organization, and the way to connect another. */
@@ -17,6 +20,7 @@ export function GitHubSection({ orgId, canWrite }: { orgId: string; canWrite: bo
 	const installations = useInstallations(orgId);
 	const connect = useConnectGitHub(orgId);
 	const list = installations.data?.installations ?? [];
+	const [leaving, setLeaving] = useState<Installation | null>(null);
 	const unavailable = installations.data?.configured === false || connect.unavailable;
 	return (
 		<SettingsSection
@@ -52,17 +56,36 @@ export function GitHubSection({ orgId, canWrite }: { orgId: string; canWrite: bo
 						{list.map((installation) => (
 							<li
 								key={installation.id.toString()}
-								className="flex items-baseline justify-between gap-3 border-b border-line py-2 text-[13px] first:pt-0 last:border-b-0 last:pb-0"
+								className="flex items-center justify-between gap-3 border-b border-line py-2 text-[13px] first:pt-0 last:border-b-0 last:pb-0"
 							>
 								<span className="min-w-0 truncate font-mono">{installation.accountLogin}</span>
-								<span className="shrink-0 text-fg3">
+								<span className="flex shrink-0 items-center gap-3 text-fg3">
 									Connected {formatDate(maybeTsMs(installation.createdAt), timePref)}
+									{canWrite && (
+										<Button
+											variant="outline"
+											size="sm"
+											aria-label={`Disconnect ${installation.accountLogin}`}
+											onClick={() => {
+												setLeaving(installation);
+											}}
+										>
+											Disconnect
+										</Button>
+									)}
 								</span>
 							</li>
 						))}
 					</ul>
 				)}
 			</SettingsCard>
+			<DisconnectGitHubDialog
+				orgId={orgId}
+				installation={leaving}
+				onClose={() => {
+					setLeaving(null);
+				}}
+			/>
 		</SettingsSection>
 	);
 }

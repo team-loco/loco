@@ -47,6 +47,11 @@ const (
 	sourceDownloadTimedOut = "downloading the source from GitHub took too long; build again"
 )
 
+// errSourceDisconnected fails a build whose organization removed or replaced the connection it reads through.
+var errSourceDisconnected = errors.New(
+	"the organization disconnected the GitHub account this build reads from; connect it again and build again",
+)
+
 var errNoGitHubSource = rpcerr.NewCoded(
 	connect.CodeFailedPrecondition, "the service has no saved GitHub source in this environment",
 )
@@ -299,6 +304,15 @@ func (w *GitHubSourceWorker) store(ctx context.Context, build genDb.Build, insta
 	if build.GitRepository == nil || build.GitCommit == nil {
 		return false, fmt.Errorf("build %s names no GitHub commit", build.ID)
 	}
+	connected, err := w.queries.BuildReadsThroughInstallation(ctx, genDb.BuildReadsThroughInstallationParams{
+		BuildID: build.ID, InstallationID: installationID,
+	})
+	if err != nil {
+		return false, stepFailed(sourceUndownloaded, err)
+	}
+	if !connected {
+		return false, errSourceDisconnected
+	}
 	archive, err := w.app.Archive(ctx, installationID, *build.GitRepository, *build.GitCommit)
 	if err != nil {
 		return false, stepFailed(sourceUndownloaded, err)
@@ -453,12 +467,13 @@ func stepFailed(public string, err error) error {
 	return &sourceStepError{public: public, err: err}
 }
 
-// permanentSourceError reports a failure a retry cannot fix: GitHub refusing for good, or an unusable archive.
+// permanentSourceError reports a failure a retry cannot fix: GitHub refusing for good, an unusable
+// archive, or a connection the organization no longer has.
 func permanentSourceError(err error) bool {
 	if gitHubErr, ok := errors.AsType[*githubapp.Error](err); ok {
 		return !gitHubErr.Retryable()
 	}
-	return errors.Is(err, buildsource.ErrInvalidArchive)
+	return errors.Is(err, buildsource.ErrInvalidArchive) || errors.Is(err, errSourceDisconnected)
 }
 
 func sourceFailureMessage(err error) string {
@@ -468,7 +483,7 @@ func sourceFailureMessage(err error) string {
 	if connectErr, ok := errors.AsType[*connect.Error](err); ok {
 		return connectErr.Message()
 	}
-	if errors.Is(err, buildsource.ErrInvalidArchive) {
+	if errors.Is(err, buildsource.ErrInvalidArchive) || errors.Is(err, errSourceDisconnected) {
 		return err.Error()
 	}
 	if errors.Is(err, context.DeadlineExceeded) {

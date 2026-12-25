@@ -35,15 +35,14 @@ const (
 	// gitHubInstallTTL is how long a connection waits for its next step, on GitHub or in the dashboard.
 	gitHubInstallTTL = 10 * time.Minute
 	gitHubRootFolder = "."
+	// maxInstallationSources is how many services and jobs ListInstallationSources names.
+	maxInstallationSources = 50
 )
 
 var (
 	errGitHubNotConfigured = errors.New("GitHub is not configured on this server")
 	errGitHubInstallGone   = rpcerr.NewCoded(
 		connect.CodeFailedPrecondition, "the GitHub connection expired or was already completed; start it again",
-	)
-	errGitHubInstallOwned = rpcerr.NewCoded(
-		connect.CodeAlreadyExists, "this GitHub installation is connected to another organization",
 	)
 	errGitHubNotAdmin = rpcerr.NewCoded(
 		connect.CodePermissionDenied, "only an admin of the GitHub account the app is installed on can connect it",
@@ -310,8 +309,9 @@ func decodePendingInstallation(data []byte, state string) (pendingInstallation, 
 	return pending, nil
 }
 
-// link records the installation for the organization. A reinstall on an account the organization
-// already connected replaces the older installation, and its saved sources follow.
+// link connects the organization to the installation, beside any other organization connected to
+// it. A reinstall on an account the organization already connected replaces its older connection,
+// and its saved sources follow.
 func (s *GitHubServer) link(
 	ctx context.Context,
 	orgID uuid.UUID,
@@ -327,9 +327,6 @@ func (s *GitHubServer) link(
 			linked, linkErr = qtx.LinkGitHubInstallation(ctx, genDb.LinkGitHubInstallationParams{
 				ID: installation.ID, OrgID: orgID, AccountLogin: installation.AccountLogin,
 			})
-		}
-		if errors.Is(linkErr, pgx.ErrNoRows) || isUniqueViolation(linkErr, pgGitHubInstallationKey) {
-			return errGitHubInstallOwned
 		}
 		if linkErr != nil {
 			return fmt.Errorf("link GitHub installation: %w", linkErr)
@@ -366,6 +363,113 @@ func (s *GitHubServer) ListInstallations(
 		out = append(out, installationProto(row))
 	}
 	return &githubv1.ListInstallationsResponse{Installations: out, Configured: s.app != nil}, nil
+}
+
+func (s *GitHubServer) ListInstallationSources(
+	ctx context.Context,
+	req *githubv1.ListInstallationSourcesRequest,
+) (*githubv1.ListInstallationSourcesResponse, error) {
+	orgID, err := parseID("org_id", req.GetOrgId())
+	if err != nil {
+		return nil, err
+	}
+	p, err := principalFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err = check(ctx, s.authz, p, actions.New(actions.ConnectGitHub, orgID)); err != nil {
+		return nil, err
+	}
+	allWorkspaces, workspaceIDs := s.authz.ReadableWorkspaces(ctx, p.Scopes, orgID)
+	resourceIDs, err := readableResources(ctx, s.authz, p, grantedResourceIDs(p.Scopes))
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.queries.ListGitHubInstallationSources(ctx, genDb.ListGitHubInstallationSourcesParams{
+		OrgID: orgID, InstallationID: req.GetInstallationId(), AllWorkspaces: allWorkspaces,
+		WorkspaceIds: workspaceIDs, ResourceIds: resourceIDs, RowLimit: maxInstallationSources,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list the sources of a GitHub installation: %w", err)
+	}
+	total, err := s.queries.CountGitHubInstallationSources(ctx, genDb.CountGitHubInstallationSourcesParams{
+		OrgID: orgID, InstallationID: req.GetInstallationId(),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("count the sources of a GitHub installation: %w", err)
+	}
+	out := make([]*githubv1.InstallationSource, 0, len(rows))
+	for _, row := range rows {
+		resourceType, typeErr := resourceTypeProto(string(row.ResourceType))
+		if typeErr != nil {
+			return nil, typeErr
+		}
+		out = append(out, &githubv1.InstallationSource{
+			ResourceId: row.ResourceID.String(), ResourceName: row.ResourceName, ResourceType: resourceType,
+			WorkspaceName: row.WorkspaceName, EnvironmentId: row.EnvironmentID.String(),
+			EnvironmentName: row.EnvironmentName, Repository: row.Repository,
+		})
+	}
+	return &githubv1.ListInstallationSourcesResponse{Sources: out, TotalCount: int32(total)}, nil
+}
+
+// DisconnectInstallation needs no GitHub App: it only changes what Loco saved.
+func (s *GitHubServer) DisconnectInstallation(
+	ctx context.Context,
+	req *githubv1.DisconnectInstallationRequest,
+) (*githubv1.DisconnectInstallationResponse, error) {
+	orgID, err := parseID("org_id", req.GetOrgId())
+	if err != nil {
+		return nil, err
+	}
+	if err = authorize(ctx, s.authz, actions.ConnectGitHub, orgID); err != nil {
+		return nil, err
+	}
+	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		// A source saved at the same time waits for this lock, then finds the connection gone.
+		connection, txErr := qtx.LockGitHubInstallation(ctx, genDb.LockGitHubInstallationParams{
+			ID: req.GetInstallationId(), OrgID: orgID,
+		})
+		if errors.Is(txErr, pgx.ErrNoRows) {
+			return errGitHubInstallationNotFound
+		}
+		if txErr != nil {
+			return fmt.Errorf("lock GitHub installation: %w", txErr)
+		}
+		removed, txErr := qtx.DeleteGitHubInstallationSources(ctx, genDb.DeleteGitHubInstallationSourcesParams{
+			OrgID: orgID, InstallationID: connection.ID,
+		})
+		if txErr != nil {
+			return fmt.Errorf("delete the sources of a GitHub installation: %w", txErr)
+		}
+		for _, row := range removed {
+			before := sourceProto(genDb.GithubSource{
+				Repository: row.Repository, Branch: row.Branch, Folder: row.Folder,
+				DockerfilePath: row.DockerfilePath, AutoDeploy: row.AutoDeploy,
+			})
+			resource := genDb.Resource{ID: row.ResourceID, WorkspaceID: row.WorkspaceID}
+			key := genDb.GetGitHubSourceParams{ResourceID: row.ResourceID, EnvironmentID: row.EnvironmentID}
+			if txErr = recordSourceChange(ctx, qtx, resource, key, before, nil); txErr != nil {
+				return txErr
+			}
+		}
+		if txErr = qtx.DeleteGitHubInstallation(ctx, genDb.DeleteGitHubInstallationParams{
+			ID: connection.ID, OrgID: orgID,
+		}); txErr != nil {
+			return fmt.Errorf("delete GitHub installation: %w", txErr)
+		}
+		return audit.Record(ctx, qtx, audit.Action{
+			Name:    audit.OrgUpdated,
+			OrgID:   new(orgID),
+			Target:  audit.Target{Type: events.SubjectOrg, ID: new(orgID)},
+			Changes: map[string]audit.Change{"githubAccount": {Before: connection.AccountLogin}},
+			Data:    map[string]any{"githubInstallationId": connection.ID},
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &githubv1.DisconnectInstallationResponse{}, nil
 }
 
 func (s *GitHubServer) ListRepositories(
@@ -530,7 +634,7 @@ func (s *GitHubServer) SetSource(
 		if txErr != nil {
 			return txErr
 		}
-		saved, txErr = qtx.UpsertGitHubSource(ctx, genDb.UpsertGitHubSourceParams{
+		saved, txErr = saveSource(ctx, qtx, genDb.UpsertGitHubSourceParams{
 			ResourceID:     key.ResourceID,
 			EnvironmentID:  key.EnvironmentID,
 			InstallationID: installationID,
@@ -541,7 +645,7 @@ func (s *GitHubServer) SetSource(
 			AutoDeploy:     req.AutoDeploy,
 		})
 		if txErr != nil {
-			return fmt.Errorf("save GitHub source: %w", txErr)
+			return txErr
 		}
 		return recordSourceChange(ctx, qtx, resource, key, previous, sourceProto(saved))
 	})
@@ -640,7 +744,7 @@ func resolveRepository(
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, githubapp.Repository{}, installationRequired(
-			fmt.Errorf("the organization has not installed the GitHub App on %s", owner),
+			fmt.Errorf("the organization is not connected to the GitHub account %s", owner),
 		)
 	}
 	if err != nil {
@@ -712,6 +816,25 @@ func gitHubSourceIfAny(
 		return nil, fmt.Errorf("get GitHub source: %w", err)
 	}
 	return sourceProto(source), nil
+}
+
+// saveSource saves the source, or fails with InstallationRequired when the organization
+// disconnected the installation after the caller resolved the repository through it.
+func saveSource(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	params genDb.UpsertGitHubSourceParams,
+) (genDb.GithubSource, error) {
+	saved, err := qtx.UpsertGitHubSource(ctx, params)
+	if pgForeignKeyConstraint(err) == pgSourceConnectionReference {
+		return genDb.GithubSource{}, installationRequired(
+			fmt.Errorf("the organization disconnected the GitHub account of %s", params.Repository),
+		)
+	}
+	if err != nil {
+		return genDb.GithubSource{}, fmt.Errorf("save GitHub source: %w", err)
+	}
+	return saved, nil
 }
 
 func recordSourceChange(

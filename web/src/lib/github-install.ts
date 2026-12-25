@@ -108,7 +108,7 @@ export function afterAuthorize(accounts: readonly InstalledAccount[], own: Pendi
 
 export interface SetupFailure {
 	message: string;
-	/** Whether starting over can help; false when the account belongs to another organization. */
+	/** Whether starting over can help; false when the server has no GitHub App or the account's owner must act first. */
 	retry: boolean;
 }
 
@@ -159,9 +159,6 @@ export function linkFailure(step: SetupStep): SetupFailure | null {
 export function setupFailure(error: unknown): SetupFailure {
 	if (isGitHubUnavailable(error)) return { message: UNAVAILABLE_TEXT, retry: false };
 	if (error instanceof ConnectError) {
-		if (error.code === Code.AlreadyExists) {
-			return { message: "This GitHub account is already connected to another Loco organization.", retry: false };
-		}
 		if (error.code === Code.PermissionDenied) {
 			return {
 				message:

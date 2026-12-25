@@ -438,21 +438,6 @@ func TestGitHubReinstallReplacesTheOlderInstallation(t *testing.T) {
 	}
 }
 
-func TestGitHubConnectRefusesAnInstallationAnotherOrgOwns(t *testing.T) {
-	t.Parallel()
-	f := newGitHubFixture(t)
-	if err := f.connect(t, f.owner(t), f.orgID, acmeInstallation); err != nil {
-		t.Fatalf("first connect: %v", err)
-	}
-	rival := seedTenant(t, f.pool, f.queries, "rival@example.com", "rival")
-
-	err := f.connect(t, rival.owner(t), rival.orgID, acmeInstallation)
-	requireCode(t, err, connect.CodeAlreadyExists, "the call")
-	if listed := f.installations(t, rival.owner(t), rival.orgID); len(listed) != 0 {
-		t.Fatalf("rival installations = %v, want none", listed)
-	}
-}
-
 func TestGitHubResolveRepositoryUsesOnlyTheOrgsInstallations(t *testing.T) {
 	t.Parallel()
 	f := newGitHubFixture(t)

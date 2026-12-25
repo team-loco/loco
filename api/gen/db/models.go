@@ -1362,6 +1362,7 @@ type GithubSource struct {
 	Folder         string    `json:"folder"`
 	DockerfilePath *string   `json:"dockerfilePath"`
 	AutoDeploy     bool      `json:"autoDeploy"`
+	OrgID          uuid.UUID `json:"orgId"`
 }
 
 type Identity struct {

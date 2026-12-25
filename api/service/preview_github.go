@@ -33,18 +33,15 @@ const (
 	previewFilePath = "loco.yaml"
 	// pullRequestPreviewAttempts is how often a pull request's preview update runs before it is dropped.
 	pullRequestPreviewAttempts = 5
-	// previewCommentMarker starts the app's comment on a pull request, which says where its
-	// previews run or why they do not.
-	previewCommentMarker = "<!-- loco:preview -->"
-	shortSHALength       = 7
+	shortSHALength             = 7
 	// PullRequestPreviewQueue updates pull requests' previews, PullRequestPreviewWorkers at once per
 	// replica. Each update holds a session pool connection while it runs.
 	PullRequestPreviewQueue   = "pull_request_previews"
 	PullRequestPreviewWorkers = 2
 )
 
-// pullRequestJobs is the update of the pull request's previews, for an action that can change
-// them in a repository a workspace previews or where the pull request has previews.
+// pullRequestJobs is an update of the pull request's previews for each connected organization that
+// previews the repository or has previews of the pull request, for an action that can change them.
 func (h *GitHubWebhook) pullRequestJobs(ctx context.Context, body []byte) ([]river.InsertManyParams, error) {
 	var event githubapp.PullRequestEvent
 	if err := json.Unmarshal(body, &event); err != nil || event.Number <= 0 {
@@ -53,36 +50,41 @@ func (h *GitHubWebhook) pullRequestJobs(ctx context.Context, body []byte) ([]riv
 	if !event.ChangesPreview() {
 		return nil, nil
 	}
-	args := PullRequestPreviewArgs{
-		InstallationID: event.Installation.ID,
-		Repository:     event.Repository.FullName,
-		PullRequest:    event.Number,
-		Sender:         event.Sender.Login,
-	}
-	candidates, previews, err := previewState(ctx, h.queries, args)
+	orgIDs, err := h.queries.ListPullRequestOrgs(ctx, genDb.ListPullRequestOrgsParams{
+		InstallationID: event.Installation.ID, Repository: event.Repository.FullName, PullRequest: event.Number,
+	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list the organizations previewing %s: %w", event.Repository.FullName, err)
 	}
-	if nothingPreviewed := len(candidates) == 0 && len(previews) == 0; nothingPreviewed {
-		return nil, nil
+	jobs := make([]river.InsertManyParams, 0, len(orgIDs))
+	for _, orgID := range orgIDs {
+		jobs = append(jobs, river.InsertManyParams{
+			Args: PullRequestPreviewArgs{
+				OrgID:          orgID,
+				InstallationID: event.Installation.ID,
+				Repository:     event.Repository.FullName,
+				PullRequest:    event.Number,
+				Sender:         event.Sender.Login,
+			},
+			InsertOpts: &river.InsertOpts{Queue: PullRequestPreviewQueue, MaxAttempts: pullRequestPreviewAttempts},
+		})
 	}
-	return []river.InsertManyParams{{
-		Args:       args,
-		InsertOpts: &river.InsertOpts{Queue: PullRequestPreviewQueue, MaxAttempts: pullRequestPreviewAttempts},
-	}}, nil
+	return jobs, nil
 }
 
-// previewState is the workspaces previewing the repository and the pull request's previews.
+// previewState is the organization's workspaces previewing the repository and its previews of the
+// pull request: neither once it disconnected the installation.
 func previewState(
 	ctx context.Context, queries genDb.Querier, args PullRequestPreviewArgs,
 ) ([]genDb.ListPreviewWorkspacesRow, []genDb.ListPullRequestPreviewsRow, error) {
 	candidates, err := queries.ListPreviewWorkspaces(ctx, genDb.ListPreviewWorkspacesParams{
-		InstallationID: args.InstallationID, Repository: args.Repository,
+		OrgID: args.OrgID, InstallationID: args.InstallationID, Repository: args.Repository,
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("list the workspaces building from %s: %w", args.Repository, err)
 	}
 	previews, err := queries.ListPullRequestPreviews(ctx, genDb.ListPullRequestPreviewsParams{
+		OrgID: args.OrgID, InstallationID: args.InstallationID,
 		Repository: args.Repository, PullRequest: args.PullRequest,
 	})
 	if err != nil {
@@ -91,21 +93,22 @@ func previewState(
 	return candidates, previews, nil
 }
 
-// PullRequestPreviewArgs names a pull request whose previews follow it. The job reads the pull
-// request from GitHub, so a delivery that arrives late cannot undo a newer one.
+// PullRequestPreviewArgs names a pull request whose previews in one organization follow it. The job
+// reads the pull request from GitHub, so a delivery that arrives late cannot undo a newer one.
 type PullRequestPreviewArgs struct {
-	InstallationID int64  `json:"installation_id"`
-	Repository     string `json:"repository"`
-	PullRequest    int32  `json:"pull_request"`
+	OrgID          uuid.UUID `json:"org_id"`
+	InstallationID int64     `json:"installation_id"`
+	Repository     string    `json:"repository"`
+	PullRequest    int32     `json:"pull_request"`
 	// Sender is the GitHub login whose action queued the update.
 	Sender string `json:"sender"`
 }
 
 func (PullRequestPreviewArgs) Kind() string { return "preview_pull_request" }
 
-// PullRequestPreviewWorker keeps the previews of a pull request in step with it. An open pull
-// request, not a draft and not from a fork, gets a preview pr-<number> in each workspace whose
-// base environment builds from the repository, deploying the loco.yaml at its head; any other
+// PullRequestPreviewWorker keeps an organization's previews of a pull request in step with it. An
+// open pull request, not a draft and not from a fork, gets a preview pr-<number> in each workspace
+// whose base environment builds from the repository, deploying the loco.yaml at its head; any other
 // pull request has none.
 //
 // The previews block is read from the pull request's base branch, which the pull request cannot
@@ -137,8 +140,8 @@ func NewPullRequestPreviewWorker(
 }
 
 func (w *PullRequestPreviewWorker) Work(ctx context.Context, job *river.Job[PullRequestPreviewArgs]) error {
-	// One update of a pull request's previews runs at a time on every replica, and each reads the
-	// pull request only once it holds the lock, so an update that read an older state cannot
+	// One update of an organization's previews of a pull request runs at a time on every replica, and
+	// each reads the pull request only once it holds the lock, so an update that read an older state cannot
 	// finish after one that read a newer state. Only the job's deadline ends the wait.
 	pooled, err := w.sessions.Acquire(ctx)
 	if err != nil {
@@ -153,11 +156,16 @@ func (w *PullRequestPreviewWorker) Work(ctx context.Context, job *river.Job[Pull
 	}()
 	if err = genDb.New(conn).LockPullRequestPreviews(ctx, genDb.LockPullRequestPreviewsParams{
 		Class: advisorylock.PullRequestPreview,
-		Key:   pullRequestKey(job.Args.Repository, job.Args.PullRequest),
+		Key:   previewLockKey(job.Args),
 	}); err != nil {
 		return fmt.Errorf("lock the pull request's previews: %w", err)
 	}
 	return w.reconcile(ctx, job.Args)
+}
+
+// previewLockKey names the organization's previews of the pull request.
+func previewLockKey(args PullRequestPreviewArgs) string {
+	return args.OrgID.String() + ":" + pullRequestKey(args.Repository, args.PullRequest)
 }
 
 // reconcile brings the pull request's previews in step with the pull request as GitHub has it now.
@@ -292,7 +300,7 @@ func (w *PullRequestPreviewWorker) previewIn(
 	})
 	if err == nil {
 		// The preview exists from here on, so the dashboard can open it.
-		outcome.link = w.previewLink(candidate, slug)
+		outcome.link = w.previewLink(args.OrgID, candidate.WorkspaceID, slug)
 		outcome.domains, err = w.deploy(ctx, env, file, pr)
 	}
 	if errors.Is(err, errRevisionMoved) || errors.Is(err, errImagesMoved) {
@@ -316,11 +324,11 @@ type previewOutcome struct {
 }
 
 // previewLink is the dashboard page of the workspace's preview, or empty without a dashboard.
-func (w *PullRequestPreviewWorker) previewLink(workspace genDb.ListPreviewWorkspacesRow, slug string) string {
+func (w *PullRequestPreviewWorker) previewLink(orgID, workspaceID uuid.UUID, slug string) string {
 	if w.webURL == "" {
 		return ""
 	}
-	return fmt.Sprintf("%s/org/%s/wks/%s/resources?env=%s", w.webURL, workspace.OrgID, workspace.WorkspaceID, slug)
+	return fmt.Sprintf("%s/org/%s/wks/%s/resources?env=%s", w.webURL, orgID, workspaceID, slug)
 }
 
 // deployedComment says, for each workspace, where the pull request's preview of commit runs, or
@@ -370,7 +378,13 @@ func codeSpan(s string) string {
 	return fence + s + fence
 }
 
-// comment writes body into the app's comment on the pull request with write, githubapp's SetComment or
+// previewCommentMarker starts the app's comment on a pull request for one organization, which says
+// where its previews run or why they do not. Each organization's comment has its own marker.
+func previewCommentMarker(orgID uuid.UUID) string {
+	return "<!-- loco:preview " + orgID.String() + " -->"
+}
+
+// comment writes body into the organization's comment on the pull request with write, githubapp's SetComment or
 // UpdateComment. The previews are already updated, so a comment GitHub refuses is logged, not
 // retried.
 func comment(
@@ -379,7 +393,7 @@ func comment(
 	write func(ctx context.Context, installationID int64, fullName string, number int32, marker, body string) error,
 	body string,
 ) {
-	err := write(ctx, args.InstallationID, args.Repository, args.PullRequest, previewCommentMarker, body)
+	err := write(ctx, args.InstallationID, args.Repository, args.PullRequest, previewCommentMarker(args.OrgID), body)
 	if err != nil {
 		slog.WarnContext(ctx, "comment on the pull request's previews", "repository", args.Repository,
 			"pullRequest", args.PullRequest, "error", err)
