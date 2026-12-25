@@ -221,32 +221,32 @@ func (q *Queries) ListEnvironmentDomainNames(ctx context.Context, arg ListEnviro
 }
 
 const listPreviewWorkspaces = `-- name: ListPreviewWorkspaces :many
-SELECT DISTINCT e.workspace_id, w.org_id, e.slug
+SELECT DISTINCT e.workspace_id, e.slug
 FROM github_sources s
 JOIN environments e ON e.id = s.environment_id
-JOIN workspaces w ON w.id = e.workspace_id
-WHERE s.installation_id = $1
-  AND lower(s.repository) = lower($2)
+WHERE s.org_id = $1
+  AND s.installation_id = $2
+  AND lower(s.repository) = lower($3)
   AND e.kind = 'standard'
 ORDER BY e.workspace_id, e.slug
 `
 
 type ListPreviewWorkspacesParams struct {
-	InstallationID int64  `json:"installationId"`
-	Repository     string `json:"repository"`
+	OrgID          uuid.UUID `json:"orgId"`
+	InstallationID int64     `json:"installationId"`
+	Repository     string    `json:"repository"`
 }
 
 type ListPreviewWorkspacesRow struct {
 	WorkspaceID uuid.UUID `json:"workspaceId"`
-	OrgID       uuid.UUID `json:"orgId"`
 	Slug        string    `json:"slug"`
 }
 
-// The standard environments that build a service or job from the repository through the
-// installation, by workspace, organization and slug: a pull request of the repository makes a
-// preview in each workspace whose environment is the previews block's base.
+// The organization's standard environments that build a service or job from the repository through
+// the installation, by workspace and slug: a pull request of the repository makes a preview in each
+// workspace whose environment is the previews block's base.
 func (q *Queries) ListPreviewWorkspaces(ctx context.Context, arg ListPreviewWorkspacesParams) ([]ListPreviewWorkspacesRow, error) {
-	rows, err := q.db.Query(ctx, listPreviewWorkspaces, arg.InstallationID, arg.Repository)
+	rows, err := q.db.Query(ctx, listPreviewWorkspaces, arg.OrgID, arg.InstallationID, arg.Repository)
 	if err != nil {
 		return nil, err
 	}
@@ -254,7 +254,7 @@ func (q *Queries) ListPreviewWorkspaces(ctx context.Context, arg ListPreviewWork
 	var items []ListPreviewWorkspacesRow
 	for rows.Next() {
 		var i ListPreviewWorkspacesRow
-		if err := rows.Scan(&i.WorkspaceID, &i.OrgID, &i.Slug); err != nil {
+		if err := rows.Scan(&i.WorkspaceID, &i.Slug); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -265,15 +265,62 @@ func (q *Queries) ListPreviewWorkspaces(ctx context.Context, arg ListPreviewWork
 	return items, nil
 }
 
+const listPullRequestOrgs = `-- name: ListPullRequestOrgs :many
+SELECT s.org_id FROM github_sources s
+JOIN environments e ON e.id = s.environment_id
+WHERE s.installation_id = $1
+  AND lower(s.repository) = lower($2)
+  AND e.kind = 'standard'
+UNION
+SELECT i.org_id FROM preview_environments p
+JOIN workspaces w ON w.id = p.workspace_id
+JOIN github_installations i ON i.org_id = w.org_id AND i.id = $1
+WHERE lower(p.repository) = lower($2) AND p.pull_request = $3::int
+ORDER BY org_id
+`
+
+type ListPullRequestOrgsParams struct {
+	InstallationID int64  `json:"installationId"`
+	Repository     string `json:"repository"`
+	PullRequest    int32  `json:"pullRequest"`
+}
+
+// The organizations connected to the installation that preview the pull request's repository or
+// have previews of the pull request.
+func (q *Queries) ListPullRequestOrgs(ctx context.Context, arg ListPullRequestOrgsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listPullRequestOrgs, arg.InstallationID, arg.Repository, arg.PullRequest)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var org_id uuid.UUID
+		if err := rows.Scan(&org_id); err != nil {
+			return nil, err
+		}
+		items = append(items, org_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPullRequestPreviews = `-- name: ListPullRequestPreviews :many
-SELECT environment_id, workspace_id FROM preview_environments
-WHERE lower(repository) = lower($1) AND pull_request = $2::int
-ORDER BY environment_id
+SELECT p.environment_id, p.workspace_id FROM preview_environments p
+JOIN workspaces w ON w.id = p.workspace_id
+JOIN github_installations i ON i.org_id = w.org_id AND i.id = $1
+WHERE w.org_id = $2
+  AND lower(p.repository) = lower($3) AND p.pull_request = $4::int
+ORDER BY p.environment_id
 `
 
 type ListPullRequestPreviewsParams struct {
-	Repository  string `json:"repository"`
-	PullRequest int32  `json:"pullRequest"`
+	InstallationID int64     `json:"installationId"`
+	OrgID          uuid.UUID `json:"orgId"`
+	Repository     string    `json:"repository"`
+	PullRequest    int32     `json:"pullRequest"`
 }
 
 type ListPullRequestPreviewsRow struct {
@@ -281,9 +328,15 @@ type ListPullRequestPreviewsRow struct {
 	WorkspaceID   uuid.UUID `json:"workspaceId"`
 }
 
-// The previews of the pull request, in every workspace.
+// The previews of the pull request in the organization's workspaces; none when the organization is
+// not connected to the installation.
 func (q *Queries) ListPullRequestPreviews(ctx context.Context, arg ListPullRequestPreviewsParams) ([]ListPullRequestPreviewsRow, error) {
-	rows, err := q.db.Query(ctx, listPullRequestPreviews, arg.Repository, arg.PullRequest)
+	rows, err := q.db.Query(ctx, listPullRequestPreviews,
+		arg.InstallationID,
+		arg.OrgID,
+		arg.Repository,
+		arg.PullRequest,
+	)
 	if err != nil {
 		return nil, err
 	}

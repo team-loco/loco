@@ -36,6 +36,12 @@ const (
 	// GitHubServiceListInstallationsProcedure is the procedure name of the GitHubService's
 	// ListInstallations RPC.
 	GitHubServiceListInstallationsProcedure = "/loco.github.v1.GitHubService/ListInstallations"
+	// GitHubServiceListInstallationSourcesProcedure is the procedure name of the GitHubService's
+	// ListInstallationSources RPC.
+	GitHubServiceListInstallationSourcesProcedure = "/loco.github.v1.GitHubService/ListInstallationSources"
+	// GitHubServiceDisconnectInstallationProcedure is the procedure name of the GitHubService's
+	// DisconnectInstallation RPC.
+	GitHubServiceDisconnectInstallationProcedure = "/loco.github.v1.GitHubService/DisconnectInstallation"
 	// GitHubServiceListRepositoriesProcedure is the procedure name of the GitHubService's
 	// ListRepositories RPC.
 	GitHubServiceListRepositoriesProcedure = "/loco.github.v1.GitHubService/ListRepositories"
@@ -82,6 +88,20 @@ var (
 			StreamType: connect.StreamTypeUnary,
 			Schema:     v1.File_loco_github_v1_github_proto.Services().ByName("GitHubService").Methods().ByName("ListInstallations"),
 			Procedure:  GitHubServiceListInstallationsProcedure,
+		}
+	})
+	gitHubServiceListInstallationSourcesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_github_v1_github_proto.Services().ByName("GitHubService").Methods().ByName("ListInstallationSources"),
+			Procedure:  GitHubServiceListInstallationSourcesProcedure,
+		}
+	})
+	gitHubServiceDisconnectInstallationSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_github_v1_github_proto.Services().ByName("GitHubService").Methods().ByName("DisconnectInstallation"),
+			Procedure:  GitHubServiceDisconnectInstallationProcedure,
 		}
 	})
 	gitHubServiceListRepositoriesSpec = sync.OnceValue(func() connect.Spec {
@@ -150,12 +170,21 @@ type GitHubServiceClient interface {
 	AuthorizeInstallation(context.Context, *v1.AuthorizeInstallationRequest) (*v1.AuthorizeInstallationResponse, error)
 	// CompleteInstallation connects one of the accounts AuthorizeInstallation listed as available to the
 	// organization and ends the connection. It fails with PERMISSION_DENIED for any other installation.
-	// The caller must be the user who started the connection; organization write is required. An
-	// installation belongs to one organization.
+	// The caller must be the user who started the connection; organization write is required.
+	// Several organizations can connect one installation; each connection is separate.
 	CompleteInstallation(context.Context, *v1.CompleteInstallationRequest) (*v1.CompleteInstallationResponse, error)
 	// ListInstallations lists the organization's installations and whether the server has a GitHub
 	// App, without calling GitHub; organization membership is required.
 	ListInstallations(context.Context, *v1.ListInstallationsRequest) (*v1.ListInstallationsResponse, error)
+	// ListInstallationSources lists the services and jobs that build through one of the
+	// organization's installations, which are the ones DisconnectInstallation takes the repository
+	// from. Requires organization write; it names only the services and jobs the caller can read.
+	ListInstallationSources(context.Context, *v1.ListInstallationSourcesRequest) (*v1.ListInstallationSourcesResponse, error)
+	// DisconnectInstallation removes the organization's connection to an installation and the saved
+	// repository of every service and job that builds through it. Running deployments keep running;
+	// other organizations and the app's install on GitHub stay as they are. A build still waiting
+	// for its source from GitHub fails. Requires organization write.
+	DisconnectInstallation(context.Context, *v1.DisconnectInstallationRequest) (*v1.DisconnectInstallationResponse, error)
 	// ListRepositories lists the repositories one installation of the workspace's organization can
 	// access; workspace read is required.
 	ListRepositories(context.Context, *v1.ListRepositoriesRequest) (*v1.ListRepositoriesResponse, error)
@@ -197,12 +226,21 @@ type GitHubServiceHandler interface {
 	AuthorizeInstallation(context.Context, *v1.AuthorizeInstallationRequest) (*v1.AuthorizeInstallationResponse, error)
 	// CompleteInstallation connects one of the accounts AuthorizeInstallation listed as available to the
 	// organization and ends the connection. It fails with PERMISSION_DENIED for any other installation.
-	// The caller must be the user who started the connection; organization write is required. An
-	// installation belongs to one organization.
+	// The caller must be the user who started the connection; organization write is required.
+	// Several organizations can connect one installation; each connection is separate.
 	CompleteInstallation(context.Context, *v1.CompleteInstallationRequest) (*v1.CompleteInstallationResponse, error)
 	// ListInstallations lists the organization's installations and whether the server has a GitHub
 	// App, without calling GitHub; organization membership is required.
 	ListInstallations(context.Context, *v1.ListInstallationsRequest) (*v1.ListInstallationsResponse, error)
+	// ListInstallationSources lists the services and jobs that build through one of the
+	// organization's installations, which are the ones DisconnectInstallation takes the repository
+	// from. Requires organization write; it names only the services and jobs the caller can read.
+	ListInstallationSources(context.Context, *v1.ListInstallationSourcesRequest) (*v1.ListInstallationSourcesResponse, error)
+	// DisconnectInstallation removes the organization's connection to an installation and the saved
+	// repository of every service and job that builds through it. Running deployments keep running;
+	// other organizations and the app's install on GitHub stay as they are. A build still waiting
+	// for its source from GitHub fails. Requires organization write.
+	DisconnectInstallation(context.Context, *v1.DisconnectInstallationRequest) (*v1.DisconnectInstallationResponse, error)
 	// ListRepositories lists the repositories one installation of the workspace's organization can
 	// access; workspace read is required.
 	ListRepositories(context.Context, *v1.ListRepositoriesRequest) (*v1.ListRepositoriesResponse, error)
@@ -232,6 +270,8 @@ func RegisterGitHubServiceHandler(server *connect.Server, svc GitHubServiceHandl
 		connect.Method{Spec: gitHubServiceAuthorizeInstallationSpec(), Handler: adapter.authorizeInstallation},
 		connect.Method{Spec: gitHubServiceCompleteInstallationSpec(), Handler: adapter.completeInstallation},
 		connect.Method{Spec: gitHubServiceListInstallationsSpec(), Handler: adapter.listInstallations},
+		connect.Method{Spec: gitHubServiceListInstallationSourcesSpec(), Handler: adapter.listInstallationSources},
+		connect.Method{Spec: gitHubServiceDisconnectInstallationSpec(), Handler: adapter.disconnectInstallation},
 		connect.Method{Spec: gitHubServiceListRepositoriesSpec(), Handler: adapter.listRepositories},
 		connect.Method{Spec: gitHubServiceListBranchesSpec(), Handler: adapter.listBranches},
 		connect.Method{Spec: gitHubServiceResolveRepositorySpec(), Handler: adapter.resolveRepository},
@@ -259,6 +299,14 @@ func (UnimplementedGitHubServiceHandler) CompleteInstallation(context.Context, *
 
 func (UnimplementedGitHubServiceHandler) ListInstallations(context.Context, *v1.ListInstallationsRequest) (*v1.ListInstallationsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.github.v1.GitHubService.ListInstallations is not implemented")
+}
+
+func (UnimplementedGitHubServiceHandler) ListInstallationSources(context.Context, *v1.ListInstallationSourcesRequest) (*v1.ListInstallationSourcesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.github.v1.GitHubService.ListInstallationSources is not implemented")
+}
+
+func (UnimplementedGitHubServiceHandler) DisconnectInstallation(context.Context, *v1.DisconnectInstallationRequest) (*v1.DisconnectInstallationResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.github.v1.GitHubService.DisconnectInstallation is not implemented")
 }
 
 func (UnimplementedGitHubServiceHandler) ListRepositories(context.Context, *v1.ListRepositoriesRequest) (*v1.ListRepositoriesResponse, error) {
@@ -320,6 +368,22 @@ func (c *gitHubServiceClient) CompleteInstallation(ctx context.Context, req *v1.
 func (c *gitHubServiceClient) ListInstallations(ctx context.Context, req *v1.ListInstallationsRequest) (*v1.ListInstallationsResponse, error) {
 	var res v1.ListInstallationsResponse
 	if err := c.client.CallUnary(ctx, gitHubServiceListInstallationsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *gitHubServiceClient) ListInstallationSources(ctx context.Context, req *v1.ListInstallationSourcesRequest) (*v1.ListInstallationSourcesResponse, error) {
+	var res v1.ListInstallationSourcesResponse
+	if err := c.client.CallUnary(ctx, gitHubServiceListInstallationSourcesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *gitHubServiceClient) DisconnectInstallation(ctx context.Context, req *v1.DisconnectInstallationRequest) (*v1.DisconnectInstallationResponse, error) {
+	var res v1.DisconnectInstallationResponse
+	if err := c.client.CallUnary(ctx, gitHubServiceDisconnectInstallationSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -425,6 +489,30 @@ func (h gitHubServiceHandler) listInstallations(ctx context.Context, _ connect.S
 		return err
 	}
 	res, err := h.svc.ListInstallations(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h gitHubServiceHandler) listInstallationSources(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListInstallationSourcesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListInstallationSources(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h gitHubServiceHandler) disconnectInstallation(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.DisconnectInstallationRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.DisconnectInstallation(ctx, &req)
 	if err != nil {
 		return err
 	}

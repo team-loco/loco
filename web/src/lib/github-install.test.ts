@@ -66,10 +66,6 @@ test("an account the user installed the app on connects without asking only when
 });
 
 test("each failure of a connection is explained and says whether starting over helps", () => {
-	expect(setupFailure(new ConnectError("x", Code.AlreadyExists))).toEqual({
-		message: "This GitHub account is already connected to another Loco organization.",
-		retry: false,
-	});
 	expect(setupFailure(new ConnectError("x", Code.PermissionDenied)).retry).toBe(true);
 	expect(setupFailure(new ConnectError("x", Code.PermissionDenied)).message).toContain("an owner of the account");
 	expect(setupFailure(new ConnectError("x", Code.FailedPrecondition)).message).toContain("expired or was already used");

@@ -66,7 +66,7 @@ func (g *fakeGitHub) resolve(repository string) (*githubv1.Repository, error) {
 	repo, ok := g.repos[name]
 	if !ok {
 		connectErr := rpcerr.New(connect.CodeFailedPrecondition,
-			fmt.Errorf("the organization has not installed the GitHub App on %s", strings.Split(name, "/")[0]))
+			fmt.Errorf("the organization is not connected to the GitHub account %s", strings.Split(name, "/")[0]))
 		detail, err := connectproto.NewErrorDetail(&githubv1.InstallationRequired{})
 		if err != nil {
 			return nil, err

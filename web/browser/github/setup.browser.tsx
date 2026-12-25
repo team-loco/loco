@@ -239,12 +239,6 @@ test("an expired link says so and can start again", async () => {
 
 test.each([
 	{
-		name: "an account another organization owns",
-		error: new ConnectError("exists", Code.AlreadyExists),
-		text: "already connected to another Loco organization",
-		retry: false,
-	},
-	{
 		name: "a user who is not an admin of the account",
 		error: new ConnectError("denied", Code.PermissionDenied),
 		text: "You need to be an owner of the account on GitHub",

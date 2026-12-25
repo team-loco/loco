@@ -73,10 +73,11 @@ var declared = map[string][]string{
 	buildv1connect.BuildServiceCreateBuildProcedure:       {BuildRequested},
 	buildv1connect.BuildServiceCreateGitHubBuildProcedure: {BuildRequested},
 
-	githubv1connect.GitHubServiceCompleteInstallationProcedure: {OrgUpdated},
-	githubv1connect.GitHubServiceSetSourceProcedure:            {ResourceUpdated},
-	githubv1connect.GitHubServiceDeleteSourceProcedure:         {ResourceUpdated},
-	buildv1connect.BuildServiceCancelBuildProcedure:            {BuildCancelRequested},
+	githubv1connect.GitHubServiceCompleteInstallationProcedure:   {OrgUpdated},
+	githubv1connect.GitHubServiceDisconnectInstallationProcedure: {OrgUpdated, ResourceUpdated},
+	githubv1connect.GitHubServiceSetSourceProcedure:              {ResourceUpdated},
+	githubv1connect.GitHubServiceDeleteSourceProcedure:           {ResourceUpdated},
+	buildv1connect.BuildServiceCancelBuildProcedure:              {BuildCancelRequested},
 
 	clusterv1connect.ClusterAdminServiceCreateClusterProcedure:  {ClusterCreated, ClusterTokenIssued},
 	clusterv1connect.ClusterAdminServiceIssueJoinTokenProcedure: {ClusterTokenIssued},

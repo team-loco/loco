@@ -5965,7 +5965,7 @@
           "loco.github.v1.GitHubService"
         ],
         "summary": "CompleteInstallation",
-        "description": "CompleteInstallation connects one of the accounts AuthorizeInstallation listed as available to the\n organization and ends the connection. It fails with PERMISSION_DENIED for any other installation.\n The caller must be the user who started the connection; organization write is required. An\n installation belongs to one organization.",
+        "description": "CompleteInstallation connects one of the accounts AuthorizeInstallation listed as available to the\n organization and ends the connection. It fails with PERMISSION_DENIED for any other installation.\n The caller must be the user who started the connection; organization write is required.\n Several organizations can connect one installation; each connection is separate.",
         "operationId": "loco.github.v1.GitHubService.CompleteInstallation",
         "parameters": [
           {
@@ -6076,6 +6076,68 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/loco.github.v1.DeleteSourceResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.github.v1.GitHubService/DisconnectInstallation": {
+      "post": {
+        "tags": [
+          "loco.github.v1.GitHubService"
+        ],
+        "summary": "DisconnectInstallation",
+        "description": "DisconnectInstallation removes the organization's connection to an installation and the saved\n repository of every service and job that builds through it. Running deployments keep running;\n other organizations and the app's install on GitHub stay as they are. A build still waiting\n for its source from GitHub fails. Requires organization write.",
+        "operationId": "loco.github.v1.GitHubService.DisconnectInstallation",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.github.v1.DisconnectInstallationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.github.v1.DisconnectInstallationResponse"
                 }
               }
             }
@@ -6262,6 +6324,68 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/loco.github.v1.ListBranchesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.github.v1.GitHubService/ListInstallationSources": {
+      "post": {
+        "tags": [
+          "loco.github.v1.GitHubService"
+        ],
+        "summary": "ListInstallationSources",
+        "description": "ListInstallationSources lists the services and jobs that build through one of the\n organization's installations, which are the ones DisconnectInstallation takes the repository\n from. Requires organization write; it names only the services and jobs the caller can read.",
+        "operationId": "loco.github.v1.GitHubService.ListInstallationSources",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.github.v1.ListInstallationSourcesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.github.v1.ListInstallationSourcesResponse"
                 }
               }
             }
@@ -21707,6 +21831,29 @@
         "title": "DeleteSourceResponse",
         "additionalProperties": false
       },
+      "loco.github.v1.DisconnectInstallationRequest": {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "title": "org_id",
+            "format": "uuid"
+          },
+          "installationId": {
+            "type": "string",
+            "title": "installation_id",
+            "format": "int64",
+            "description": "int64.gt = 0\n"
+          }
+        },
+        "title": "DisconnectInstallationRequest",
+        "additionalProperties": false
+      },
+      "loco.github.v1.DisconnectInstallationResponse": {
+        "type": "object",
+        "title": "DisconnectInstallationResponse",
+        "additionalProperties": false
+      },
       "loco.github.v1.GetExposedPortRequest": {
         "type": "object",
         "properties": {
@@ -21823,13 +21970,50 @@
         },
         "title": "Installation",
         "additionalProperties": false,
-        "description": "Installation is a GitHub App installation linked to an organization."
+        "description": "Installation is an organization's connection to a GitHub App installation."
       },
       "loco.github.v1.InstallationRequired": {
         "type": "object",
         "title": "InstallationRequired",
         "additionalProperties": false,
         "description": "InstallationRequired marks the error of a repository no installation of the organization can access."
+      },
+      "loco.github.v1.InstallationSource": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id"
+          },
+          "resourceName": {
+            "type": "string",
+            "title": "resource_name"
+          },
+          "resourceType": {
+            "title": "resource_type",
+            "$ref": "#/components/schemas/loco.resource.v1.ResourceType"
+          },
+          "workspaceName": {
+            "type": "string",
+            "title": "workspace_name"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id"
+          },
+          "environmentName": {
+            "type": "string",
+            "title": "environment_name"
+          },
+          "repository": {
+            "type": "string",
+            "title": "repository",
+            "description": "OWNER/REPO as GitHub spells it."
+          }
+        },
+        "title": "InstallationSource",
+        "additionalProperties": false,
+        "description": "InstallationSource is a service or job that builds through an installation in one environment."
       },
       "loco.github.v1.InstalledAccount": {
         "type": "object",
@@ -21904,6 +22088,45 @@
           }
         },
         "title": "ListBranchesResponse",
+        "additionalProperties": false
+      },
+      "loco.github.v1.ListInstallationSourcesRequest": {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "title": "org_id",
+            "format": "uuid"
+          },
+          "installationId": {
+            "type": "string",
+            "title": "installation_id",
+            "format": "int64",
+            "description": "int64.gt = 0\n"
+          }
+        },
+        "title": "ListInstallationSourcesRequest",
+        "additionalProperties": false
+      },
+      "loco.github.v1.ListInstallationSourcesResponse": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.github.v1.InstallationSource"
+            },
+            "title": "sources",
+            "description": "The first 50 the caller can read, by workspace, name and environment."
+          },
+          "totalCount": {
+            "type": "integer",
+            "title": "total_count",
+            "format": "int32",
+            "description": "Every one that builds through the installation, including those sources leaves out."
+          }
+        },
+        "title": "ListInstallationSourcesResponse",
         "additionalProperties": false
       },
       "loco.github.v1.ListInstallationsRequest": {
@@ -31103,16 +31326,16 @@
       "description": "EnvironmentService manages environments within a workspace."
     },
     {
+      "name": "loco.resource.v1.ResourceService",
+      "description": "ResourceService manages resource lifecycle and operations."
+    },
+    {
       "name": "loco.github.v1.GitHubService",
-      "description": "GitHubService connects organizations to the Loco GitHub App and saves the repository each\n service builds from. Every call fails with FAILED_PRECONDITION and a GitHubUnavailable detail\n when the server has no GitHub App configured."
+      "description": "GitHubService connects organizations to the Loco GitHub App and saves the repository each\n service builds from. A call that needs GitHub fails with FAILED_PRECONDITION and a\n GitHubUnavailable detail when the server has no GitHub App configured."
     },
     {
       "name": "loco.ingest.v1.IngestService",
       "description": "IngestService authorizes telemetry that worker clusters send to the observability proxy."
-    },
-    {
-      "name": "loco.resource.v1.ResourceService",
-      "description": "ResourceService manages resource lifecycle and operations."
     },
     {
       "name": "loco.plan.v1.PlanService",

@@ -12,6 +12,29 @@ import (
 	"github.com/google/uuid"
 )
 
+const buildReadsThroughInstallation = `-- name: BuildReadsThroughInstallation :one
+SELECT EXISTS (
+    SELECT 1 FROM builds b
+    JOIN resources r ON r.id = b.resource_id
+    JOIN workspaces w ON w.id = r.workspace_id
+    JOIN github_installations i ON i.org_id = w.org_id AND i.id = $1
+    WHERE b.id = $2
+)
+`
+
+type BuildReadsThroughInstallationParams struct {
+	InstallationID int64     `json:"installationId"`
+	BuildID        uuid.UUID `json:"buildId"`
+}
+
+// Whether the organization of the build's resource is connected to the installation.
+func (q *Queries) BuildReadsThroughInstallation(ctx context.Context, arg BuildReadsThroughInstallationParams) (bool, error) {
+	row := q.db.QueryRow(ctx, buildReadsThroughInstallation, arg.InstallationID, arg.BuildID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const bumpResourceEnvironmentRevisionIf = `-- name: BumpResourceEnvironmentRevisionIf :one
 UPDATE resource_environments
 SET revision = revision + 1, updated_at = NOW()
@@ -36,9 +59,9 @@ func (q *Queries) BumpResourceEnvironmentRevisionIf(ctx context.Context, arg Bum
 }
 
 const copyGitHubSources = `-- name: CopyGitHubSources :exec
-INSERT INTO github_sources (resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path,
-                            auto_deploy)
-SELECT g.resource_id, $1, g.installation_id, g.repository, g.branch, g.folder,
+INSERT INTO github_sources (resource_id, environment_id, org_id, installation_id, repository, branch, folder,
+                            dockerfile_path, auto_deploy)
+SELECT g.resource_id, $1, g.org_id, g.installation_id, g.repository, g.branch, g.folder,
        g.dockerfile_path, g.auto_deploy
 FROM github_sources g
 WHERE g.environment_id = $2
@@ -58,6 +81,23 @@ func (q *Queries) CopyGitHubSources(ctx context.Context, arg CopyGitHubSourcesPa
 	return err
 }
 
+const countGitHubInstallationSources = `-- name: CountGitHubInstallationSources :one
+SELECT COUNT(*) FROM github_sources
+WHERE org_id = $1 AND installation_id = $2
+`
+
+type CountGitHubInstallationSourcesParams struct {
+	OrgID          uuid.UUID `json:"orgId"`
+	InstallationID int64     `json:"installationId"`
+}
+
+func (q *Queries) CountGitHubInstallationSources(ctx context.Context, arg CountGitHubInstallationSourcesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countGitHubInstallationSources, arg.OrgID, arg.InstallationID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteGitHubDeliveriesBefore = `-- name: DeleteGitHubDeliveriesBefore :execrows
 DELETE FROM github_deliveries
 WHERE created_at < $1
@@ -69,6 +109,82 @@ func (q *Queries) DeleteGitHubDeliveriesBefore(ctx context.Context, cutoff time.
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteGitHubInstallation = `-- name: DeleteGitHubInstallation :exec
+DELETE FROM github_installations
+WHERE id = $1 AND org_id = $2
+`
+
+type DeleteGitHubInstallationParams struct {
+	ID    int64     `json:"id"`
+	OrgID uuid.UUID `json:"orgId"`
+}
+
+func (q *Queries) DeleteGitHubInstallation(ctx context.Context, arg DeleteGitHubInstallationParams) error {
+	_, err := q.db.Exec(ctx, deleteGitHubInstallation, arg.ID, arg.OrgID)
+	return err
+}
+
+const deleteGitHubInstallationSources = `-- name: DeleteGitHubInstallationSources :many
+WITH removed AS (
+    DELETE FROM github_sources
+    WHERE org_id = $1 AND installation_id = $2
+    RETURNING resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path, auto_deploy, org_id
+)
+UPDATE resource_environments re
+SET revision = re.revision + 1, updated_at = NOW()
+FROM removed
+WHERE re.resource_id = removed.resource_id AND re.environment_id = removed.environment_id
+RETURNING re.resource_id, re.environment_id, re.workspace_id, removed.repository, removed.branch,
+          removed.folder, removed.dockerfile_path, removed.auto_deploy
+`
+
+type DeleteGitHubInstallationSourcesParams struct {
+	OrgID          uuid.UUID `json:"orgId"`
+	InstallationID int64     `json:"installationId"`
+}
+
+type DeleteGitHubInstallationSourcesRow struct {
+	ResourceID     uuid.UUID `json:"resourceId"`
+	EnvironmentID  uuid.UUID `json:"environmentId"`
+	WorkspaceID    uuid.UUID `json:"workspaceId"`
+	Repository     string    `json:"repository"`
+	Branch         string    `json:"branch"`
+	Folder         string    `json:"folder"`
+	DockerfilePath *string   `json:"dockerfilePath"`
+	AutoDeploy     bool      `json:"autoDeploy"`
+}
+
+// Removes the sources that read through the organization's connection and moves their resource
+// environments' revisions on.
+func (q *Queries) DeleteGitHubInstallationSources(ctx context.Context, arg DeleteGitHubInstallationSourcesParams) ([]DeleteGitHubInstallationSourcesRow, error) {
+	rows, err := q.db.Query(ctx, deleteGitHubInstallationSources, arg.OrgID, arg.InstallationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DeleteGitHubInstallationSourcesRow
+	for rows.Next() {
+		var i DeleteGitHubInstallationSourcesRow
+		if err := rows.Scan(
+			&i.ResourceID,
+			&i.EnvironmentID,
+			&i.WorkspaceID,
+			&i.Repository,
+			&i.Branch,
+			&i.Folder,
+			&i.DockerfilePath,
+			&i.AutoDeploy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deleteGitHubSource = `-- name: DeleteGitHubSource :execrows
@@ -129,7 +245,7 @@ func (q *Queries) GetGitHubInstallationForAccount(ctx context.Context, arg GetGi
 }
 
 const getGitHubSource = `-- name: GetGitHubSource :one
-SELECT resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path, auto_deploy FROM github_sources
+SELECT resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path, auto_deploy, org_id FROM github_sources
 WHERE resource_id = $1 AND environment_id = $2
 `
 
@@ -150,6 +266,7 @@ func (q *Queries) GetGitHubSource(ctx context.Context, arg GetGitHubSourceParams
 		&i.Folder,
 		&i.DockerfilePath,
 		&i.AutoDeploy,
+		&i.OrgID,
 	)
 	return i, err
 }
@@ -157,9 +274,8 @@ func (q *Queries) GetGitHubSource(ctx context.Context, arg GetGitHubSourceParams
 const linkGitHubInstallation = `-- name: LinkGitHubInstallation :one
 INSERT INTO github_installations (id, org_id, account_login)
 VALUES ($1, $2, $3)
-ON CONFLICT (id) DO UPDATE
+ON CONFLICT (org_id, id) DO UPDATE
 SET account_login = EXCLUDED.account_login
-WHERE github_installations.org_id = EXCLUDED.org_id
 RETURNING id, org_id, account_login, created_at
 `
 
@@ -169,7 +285,6 @@ type LinkGitHubInstallationParams struct {
 	AccountLogin string    `json:"accountLogin"`
 }
 
-// Returns no row when another organization already owns the installation.
 func (q *Queries) LinkGitHubInstallation(ctx context.Context, arg LinkGitHubInstallationParams) (GithubInstallation, error) {
 	row := q.db.QueryRow(ctx, linkGitHubInstallation, arg.ID, arg.OrgID, arg.AccountLogin)
 	var i GithubInstallation
@@ -183,7 +298,7 @@ func (q *Queries) LinkGitHubInstallation(ctx context.Context, arg LinkGitHubInst
 }
 
 const listEnvironmentGitHubSources = `-- name: ListEnvironmentGitHubSources :many
-SELECT resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path, auto_deploy FROM github_sources
+SELECT resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path, auto_deploy, org_id FROM github_sources
 WHERE resource_id = ANY($1::uuid[]) AND environment_id = $2
 `
 
@@ -210,6 +325,78 @@ func (q *Queries) ListEnvironmentGitHubSources(ctx context.Context, arg ListEnvi
 			&i.Folder,
 			&i.DockerfilePath,
 			&i.AutoDeploy,
+			&i.OrgID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGitHubInstallationSources = `-- name: ListGitHubInstallationSources :many
+SELECT r.id AS resource_id, r.name AS resource_name, r.type AS resource_type, w.name AS workspace_name,
+       e.id AS environment_id, e.name AS environment_name, s.repository
+FROM github_sources s
+JOIN resources r ON r.id = s.resource_id
+JOIN workspaces w ON w.id = r.workspace_id
+JOIN environments e ON e.id = s.environment_id
+WHERE s.org_id = $1 AND s.installation_id = $2
+  AND ($3::bool
+       OR w.id = ANY($4::uuid[])
+       OR r.id = ANY($5::uuid[]))
+ORDER BY w.name, r.name, e.name, r.id, e.id
+LIMIT $6
+`
+
+type ListGitHubInstallationSourcesParams struct {
+	OrgID          uuid.UUID   `json:"orgId"`
+	InstallationID int64       `json:"installationId"`
+	AllWorkspaces  bool        `json:"allWorkspaces"`
+	WorkspaceIds   []uuid.UUID `json:"workspaceIds"`
+	ResourceIds    []uuid.UUID `json:"resourceIds"`
+	RowLimit       int32       `json:"rowLimit"`
+}
+
+type ListGitHubInstallationSourcesRow struct {
+	ResourceID      uuid.UUID    `json:"resourceId"`
+	ResourceName    string       `json:"resourceName"`
+	ResourceType    ResourceType `json:"resourceType"`
+	WorkspaceName   string       `json:"workspaceName"`
+	EnvironmentID   uuid.UUID    `json:"environmentId"`
+	EnvironmentName string       `json:"environmentName"`
+	Repository      string       `json:"repository"`
+}
+
+// The services and jobs that build through the organization's connection, among those in the given
+// workspaces or with the given IDs.
+func (q *Queries) ListGitHubInstallationSources(ctx context.Context, arg ListGitHubInstallationSourcesParams) ([]ListGitHubInstallationSourcesRow, error) {
+	rows, err := q.db.Query(ctx, listGitHubInstallationSources,
+		arg.OrgID,
+		arg.InstallationID,
+		arg.AllWorkspaces,
+		arg.WorkspaceIds,
+		arg.ResourceIds,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGitHubInstallationSourcesRow
+	for rows.Next() {
+		var i ListGitHubInstallationSourcesRow
+		if err := rows.Scan(
+			&i.ResourceID,
+			&i.ResourceName,
+			&i.ResourceType,
+			&i.WorkspaceName,
+			&i.EnvironmentID,
+			&i.EnvironmentName,
+			&i.Repository,
 		); err != nil {
 			return nil, err
 		}
@@ -253,7 +440,7 @@ func (q *Queries) ListGitHubInstallations(ctx context.Context, orgID uuid.UUID) 
 }
 
 const listGitHubPushSources = `-- name: ListGitHubPushSources :many
-SELECT resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path, auto_deploy FROM github_sources
+SELECT resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path, auto_deploy, org_id FROM github_sources
 WHERE installation_id = $1
   AND lower(repository) = lower($2)
   AND branch = $3
@@ -267,7 +454,8 @@ type ListGitHubPushSourcesParams struct {
 	Branch         string `json:"branch"`
 }
 
-// The sources with auto-deploy on that build the branch of the repository through the installation.
+// The sources of every connected organization with auto-deploy on that build the branch of the
+// repository through the installation.
 func (q *Queries) ListGitHubPushSources(ctx context.Context, arg ListGitHubPushSourcesParams) ([]GithubSource, error) {
 	rows, err := q.db.Query(ctx, listGitHubPushSources, arg.InstallationID, arg.Repository, arg.Branch)
 	if err != nil {
@@ -286,6 +474,7 @@ func (q *Queries) ListGitHubPushSources(ctx context.Context, arg ListGitHubPushS
 			&i.Folder,
 			&i.DockerfilePath,
 			&i.AutoDeploy,
+			&i.OrgID,
 		); err != nil {
 			return nil, err
 		}
@@ -295,6 +484,30 @@ func (q *Queries) ListGitHubPushSources(ctx context.Context, arg ListGitHubPushS
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockGitHubInstallation = `-- name: LockGitHubInstallation :one
+SELECT id, org_id, account_login, created_at FROM github_installations
+WHERE id = $1 AND org_id = $2
+FOR UPDATE
+`
+
+type LockGitHubInstallationParams struct {
+	ID    int64     `json:"id"`
+	OrgID uuid.UUID `json:"orgId"`
+}
+
+// Holds the organization's connection against new sources until the transaction ends.
+func (q *Queries) LockGitHubInstallation(ctx context.Context, arg LockGitHubInstallationParams) (GithubInstallation, error) {
+	row := q.db.QueryRow(ctx, lockGitHubInstallation, arg.ID, arg.OrgID)
+	var i GithubInstallation
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.AccountLogin,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const recordGitHubDelivery = `-- name: RecordGitHubDelivery :execrows
@@ -325,7 +538,7 @@ type ReplaceGitHubInstallationParams struct {
 }
 
 // Moves the organization's installation on the same account, and the sources that read through it,
-// to a reinstalled app's ID. Fails with a unique violation when another organization owns that ID.
+// to a reinstalled app's ID.
 func (q *Queries) ReplaceGitHubInstallation(ctx context.Context, arg ReplaceGitHubInstallationParams) (GithubInstallation, error) {
 	row := q.db.QueryRow(ctx, replaceGitHubInstallation, arg.ID, arg.AccountLogin, arg.OrgID)
 	var i GithubInstallation
@@ -339,22 +552,24 @@ func (q *Queries) ReplaceGitHubInstallation(ctx context.Context, arg ReplaceGitH
 }
 
 const upsertGitHubSource = `-- name: UpsertGitHubSource :one
-INSERT INTO github_sources (resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path,
-                            auto_deploy)
-VALUES ($1, $2, $3, $4,
-        $5, $6, $7, COALESCE($8::boolean, TRUE))
+INSERT INTO github_sources (resource_id, environment_id, org_id, installation_id, repository, branch, folder,
+                            dockerfile_path, auto_deploy)
+SELECT r.id, $1, w.org_id, $2, $3,
+       $4, $5, $6, COALESCE($7::boolean, TRUE)
+FROM resources r
+JOIN workspaces w ON w.id = r.workspace_id
+WHERE r.id = $8
 ON CONFLICT (resource_id, environment_id) DO UPDATE
 SET installation_id = EXCLUDED.installation_id,
     repository = EXCLUDED.repository,
     branch = EXCLUDED.branch,
     folder = EXCLUDED.folder,
     dockerfile_path = EXCLUDED.dockerfile_path,
-    auto_deploy = COALESCE($8::boolean, github_sources.auto_deploy)
-RETURNING resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path, auto_deploy
+    auto_deploy = COALESCE($7::boolean, github_sources.auto_deploy)
+RETURNING resource_id, environment_id, installation_id, repository, branch, folder, dockerfile_path, auto_deploy, org_id
 `
 
 type UpsertGitHubSourceParams struct {
-	ResourceID     uuid.UUID `json:"resourceId"`
 	EnvironmentID  uuid.UUID `json:"environmentId"`
 	InstallationID int64     `json:"installationId"`
 	Repository     string    `json:"repository"`
@@ -362,12 +577,13 @@ type UpsertGitHubSourceParams struct {
 	Folder         string    `json:"folder"`
 	DockerfilePath *string   `json:"dockerfilePath"`
 	AutoDeploy     *bool     `json:"autoDeploy"`
+	ResourceID     uuid.UUID `json:"resourceId"`
 }
 
-// A NULL auto_deploy keeps the saved setting, or turns it on for a new source.
+// A NULL auto_deploy keeps the saved setting, or turns it on for a new source. The source reads
+// through the connection of its resource's organization, and fails without one.
 func (q *Queries) UpsertGitHubSource(ctx context.Context, arg UpsertGitHubSourceParams) (GithubSource, error) {
 	row := q.db.QueryRow(ctx, upsertGitHubSource,
-		arg.ResourceID,
 		arg.EnvironmentID,
 		arg.InstallationID,
 		arg.Repository,
@@ -375,6 +591,7 @@ func (q *Queries) UpsertGitHubSource(ctx context.Context, arg UpsertGitHubSource
 		arg.Folder,
 		arg.DockerfilePath,
 		arg.AutoDeploy,
+		arg.ResourceID,
 	)
 	var i GithubSource
 	err := row.Scan(
@@ -386,6 +603,7 @@ func (q *Queries) UpsertGitHubSource(ctx context.Context, arg UpsertGitHubSource
 		&i.Folder,
 		&i.DockerfilePath,
 		&i.AutoDeploy,
+		&i.OrgID,
 	)
 	return i, err
 }

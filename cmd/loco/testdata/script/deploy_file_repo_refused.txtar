@@ -12,7 +12,7 @@ stderr 'services.web.branch: needs repo'
 ! fakeapi called Plan
 
 ! exec loco deploy --yes
-stderr 'the organization has not installed the GitHub App on acme\.'
+stderr 'the organization is not connected to the GitHub account acme\.'
 stderr '^Connect GitHub in your browser: https://github\.test/login/oauth/authorize\?state=synthetic$'
 stderr '(?i)connect the GitHub account and give the Loco app access to the repository, then run the command again'
 ! fakeapi called Apply

@@ -4,12 +4,13 @@ package loco.github.v1;
 
 import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
+import "loco/resource/v1/resource.proto";
 
 option go_package = "github.com/team-loco/loco/gen/go/loco/github/v1;githubv1";
 
 // GitHubService connects organizations to the Loco GitHub App and saves the repository each
-// service builds from. Every call fails with FAILED_PRECONDITION and a GitHubUnavailable detail
-// when the server has no GitHub App configured.
+// service builds from. A call that needs GitHub fails with FAILED_PRECONDITION and a
+// GitHubUnavailable detail when the server has no GitHub App configured.
 service GitHubService {
   // StartInstallation begins connecting a GitHub account to the organization: it returns GitHub's page
   // where the caller authorizes the app, bound to a one-time state for the organization and the
@@ -24,12 +25,21 @@ service GitHubService {
   rpc AuthorizeInstallation(AuthorizeInstallationRequest) returns (AuthorizeInstallationResponse);
   // CompleteInstallation connects one of the accounts AuthorizeInstallation listed as available to the
   // organization and ends the connection. It fails with PERMISSION_DENIED for any other installation.
-  // The caller must be the user who started the connection; organization write is required. An
-  // installation belongs to one organization.
+  // The caller must be the user who started the connection; organization write is required.
+  // Several organizations can connect one installation; each connection is separate.
   rpc CompleteInstallation(CompleteInstallationRequest) returns (CompleteInstallationResponse);
   // ListInstallations lists the organization's installations and whether the server has a GitHub
   // App, without calling GitHub; organization membership is required.
   rpc ListInstallations(ListInstallationsRequest) returns (ListInstallationsResponse);
+  // ListInstallationSources lists the services and jobs that build through one of the
+  // organization's installations, which are the ones DisconnectInstallation takes the repository
+  // from. Requires organization write; it names only the services and jobs the caller can read.
+  rpc ListInstallationSources(ListInstallationSourcesRequest) returns (ListInstallationSourcesResponse);
+  // DisconnectInstallation removes the organization's connection to an installation and the saved
+  // repository of every service and job that builds through it. Running deployments keep running;
+  // other organizations and the app's install on GitHub stay as they are. A build still waiting
+  // for its source from GitHub fails. Requires organization write.
+  rpc DisconnectInstallation(DisconnectInstallationRequest) returns (DisconnectInstallationResponse);
   // ListRepositories lists the repositories one installation of the workspace's organization can
   // access; workspace read is required.
   rpc ListRepositories(ListRepositoriesRequest) returns (ListRepositoriesResponse);
@@ -56,7 +66,7 @@ message GitHubUnavailable {}
 // InstallationRequired marks the error of a repository no installation of the organization can access.
 message InstallationRequired {}
 
-// Installation is a GitHub App installation linked to an organization.
+// Installation is an organization's connection to a GitHub App installation.
 message Installation {
   // GitHub's installation ID.
   int64 id = 1;
@@ -162,6 +172,37 @@ message ListInstallationsResponse {
   // Whether the server has a GitHub App; without one, connecting and building from GitHub fail.
   bool configured = 2;
 }
+
+message ListInstallationSourcesRequest {
+  string org_id = 1 [(buf.validate.field).string.uuid = true];
+  int64 installation_id = 2 [(buf.validate.field).int64.gt = 0];
+}
+
+// InstallationSource is a service or job that builds through an installation in one environment.
+message InstallationSource {
+  string resource_id = 1;
+  string resource_name = 2;
+  loco.resource.v1.ResourceType resource_type = 3;
+  string workspace_name = 4;
+  string environment_id = 5;
+  string environment_name = 6;
+  // OWNER/REPO as GitHub spells it.
+  string repository = 7;
+}
+
+message ListInstallationSourcesResponse {
+  // The first 50 the caller can read, by workspace, name and environment.
+  repeated InstallationSource sources = 1;
+  // Every one that builds through the installation, including those sources leaves out.
+  int32 total_count = 2;
+}
+
+message DisconnectInstallationRequest {
+  string org_id = 1 [(buf.validate.field).string.uuid = true];
+  int64 installation_id = 2 [(buf.validate.field).int64.gt = 0];
+}
+
+message DisconnectInstallationResponse {}
 
 message ListRepositoriesRequest {
   string workspace_id = 1 [(buf.validate.field).string.uuid = true];

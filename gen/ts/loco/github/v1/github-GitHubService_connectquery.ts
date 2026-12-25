@@ -28,8 +28,8 @@ export const authorizeInstallation = GitHubService.method.authorizeInstallation;
 /**
  * CompleteInstallation connects one of the accounts AuthorizeInstallation listed as available to the
  * organization and ends the connection. It fails with PERMISSION_DENIED for any other installation.
- * The caller must be the user who started the connection; organization write is required. An
- * installation belongs to one organization.
+ * The caller must be the user who started the connection; organization write is required.
+ * Several organizations can connect one installation; each connection is separate.
  *
  * @generated from rpc loco.github.v1.GitHubService.CompleteInstallation
  */
@@ -42,6 +42,25 @@ export const completeInstallation = GitHubService.method.completeInstallation;
  * @generated from rpc loco.github.v1.GitHubService.ListInstallations
  */
 export const listInstallations = GitHubService.method.listInstallations;
+
+/**
+ * ListInstallationSources lists the services and jobs that build through one of the
+ * organization's installations, which are the ones DisconnectInstallation takes the repository
+ * from. Requires organization write; it names only the services and jobs the caller can read.
+ *
+ * @generated from rpc loco.github.v1.GitHubService.ListInstallationSources
+ */
+export const listInstallationSources = GitHubService.method.listInstallationSources;
+
+/**
+ * DisconnectInstallation removes the organization's connection to an installation and the saved
+ * repository of every service and job that builds through it. Running deployments keep running;
+ * other organizations and the app's install on GitHub stay as they are. A build still waiting
+ * for its source from GitHub fails. Requires organization write.
+ *
+ * @generated from rpc loco.github.v1.GitHubService.DisconnectInstallation
+ */
+export const disconnectInstallation = GitHubService.method.disconnectInstallation;
 
 /**
  * ListRepositories lists the repositories one installation of the workspace's organization can

@@ -8,6 +8,7 @@ package githubv1
 
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
+	v1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -157,7 +158,7 @@ func (*InstallationRequired) Descriptor() ([]byte, []int) {
 	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{1}
 }
 
-// Installation is a GitHub App installation linked to an organization.
+// Installation is an organization's connection to a GitHub App installation.
 type Installation struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// GitHub's installation ID.
@@ -867,6 +868,294 @@ func (x *ListInstallationsResponse) GetConfigured() bool {
 	return false
 }
 
+type ListInstallationSourcesRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	OrgId          string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	InstallationId int64                  `protobuf:"varint,2,opt,name=installation_id,json=installationId,proto3" json:"installation_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ListInstallationSourcesRequest) Reset() {
+	*x = ListInstallationSourcesRequest{}
+	mi := &file_loco_github_v1_github_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListInstallationSourcesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListInstallationSourcesRequest) ProtoMessage() {}
+
+func (x *ListInstallationSourcesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_github_v1_github_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListInstallationSourcesRequest.ProtoReflect.Descriptor instead.
+func (*ListInstallationSourcesRequest) Descriptor() ([]byte, []int) {
+	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ListInstallationSourcesRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *ListInstallationSourcesRequest) GetInstallationId() int64 {
+	if x != nil {
+		return x.InstallationId
+	}
+	return 0
+}
+
+// InstallationSource is a service or job that builds through an installation in one environment.
+type InstallationSource struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	ResourceId      string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	ResourceName    string                 `protobuf:"bytes,2,opt,name=resource_name,json=resourceName,proto3" json:"resource_name,omitempty"`
+	ResourceType    v1.ResourceType        `protobuf:"varint,3,opt,name=resource_type,json=resourceType,proto3,enum=loco.resource.v1.ResourceType" json:"resource_type,omitempty"`
+	WorkspaceName   string                 `protobuf:"bytes,4,opt,name=workspace_name,json=workspaceName,proto3" json:"workspace_name,omitempty"`
+	EnvironmentId   string                 `protobuf:"bytes,5,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	EnvironmentName string                 `protobuf:"bytes,6,opt,name=environment_name,json=environmentName,proto3" json:"environment_name,omitempty"`
+	// OWNER/REPO as GitHub spells it.
+	Repository    string `protobuf:"bytes,7,opt,name=repository,proto3" json:"repository,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InstallationSource) Reset() {
+	*x = InstallationSource{}
+	mi := &file_loco_github_v1_github_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InstallationSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InstallationSource) ProtoMessage() {}
+
+func (x *InstallationSource) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_github_v1_github_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InstallationSource.ProtoReflect.Descriptor instead.
+func (*InstallationSource) Descriptor() ([]byte, []int) {
+	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *InstallationSource) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+func (x *InstallationSource) GetResourceName() string {
+	if x != nil {
+		return x.ResourceName
+	}
+	return ""
+}
+
+func (x *InstallationSource) GetResourceType() v1.ResourceType {
+	if x != nil {
+		return x.ResourceType
+	}
+	return v1.ResourceType(0)
+}
+
+func (x *InstallationSource) GetWorkspaceName() string {
+	if x != nil {
+		return x.WorkspaceName
+	}
+	return ""
+}
+
+func (x *InstallationSource) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
+}
+
+func (x *InstallationSource) GetEnvironmentName() string {
+	if x != nil {
+		return x.EnvironmentName
+	}
+	return ""
+}
+
+func (x *InstallationSource) GetRepository() string {
+	if x != nil {
+		return x.Repository
+	}
+	return ""
+}
+
+type ListInstallationSourcesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The first 50 the caller can read, by workspace, name and environment.
+	Sources []*InstallationSource `protobuf:"bytes,1,rep,name=sources,proto3" json:"sources,omitempty"`
+	// Every one that builds through the installation, including those sources leaves out.
+	TotalCount    int32 `protobuf:"varint,2,opt,name=total_count,json=totalCount,proto3" json:"total_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListInstallationSourcesResponse) Reset() {
+	*x = ListInstallationSourcesResponse{}
+	mi := &file_loco_github_v1_github_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListInstallationSourcesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListInstallationSourcesResponse) ProtoMessage() {}
+
+func (x *ListInstallationSourcesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_github_v1_github_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListInstallationSourcesResponse.ProtoReflect.Descriptor instead.
+func (*ListInstallationSourcesResponse) Descriptor() ([]byte, []int) {
+	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *ListInstallationSourcesResponse) GetSources() []*InstallationSource {
+	if x != nil {
+		return x.Sources
+	}
+	return nil
+}
+
+func (x *ListInstallationSourcesResponse) GetTotalCount() int32 {
+	if x != nil {
+		return x.TotalCount
+	}
+	return 0
+}
+
+type DisconnectInstallationRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	OrgId          string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	InstallationId int64                  `protobuf:"varint,2,opt,name=installation_id,json=installationId,proto3" json:"installation_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *DisconnectInstallationRequest) Reset() {
+	*x = DisconnectInstallationRequest{}
+	mi := &file_loco_github_v1_github_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DisconnectInstallationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DisconnectInstallationRequest) ProtoMessage() {}
+
+func (x *DisconnectInstallationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_github_v1_github_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DisconnectInstallationRequest.ProtoReflect.Descriptor instead.
+func (*DisconnectInstallationRequest) Descriptor() ([]byte, []int) {
+	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *DisconnectInstallationRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *DisconnectInstallationRequest) GetInstallationId() int64 {
+	if x != nil {
+		return x.InstallationId
+	}
+	return 0
+}
+
+type DisconnectInstallationResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DisconnectInstallationResponse) Reset() {
+	*x = DisconnectInstallationResponse{}
+	mi := &file_loco_github_v1_github_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DisconnectInstallationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DisconnectInstallationResponse) ProtoMessage() {}
+
+func (x *DisconnectInstallationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_github_v1_github_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DisconnectInstallationResponse.ProtoReflect.Descriptor instead.
+func (*DisconnectInstallationResponse) Descriptor() ([]byte, []int) {
+	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{18}
+}
+
 type ListRepositoriesRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	WorkspaceId    string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
@@ -879,7 +1168,7 @@ type ListRepositoriesRequest struct {
 
 func (x *ListRepositoriesRequest) Reset() {
 	*x = ListRepositoriesRequest{}
-	mi := &file_loco_github_v1_github_proto_msgTypes[14]
+	mi := &file_loco_github_v1_github_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -891,7 +1180,7 @@ func (x *ListRepositoriesRequest) String() string {
 func (*ListRepositoriesRequest) ProtoMessage() {}
 
 func (x *ListRepositoriesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_github_v1_github_proto_msgTypes[14]
+	mi := &file_loco_github_v1_github_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -904,7 +1193,7 @@ func (x *ListRepositoriesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRepositoriesRequest.ProtoReflect.Descriptor instead.
 func (*ListRepositoriesRequest) Descriptor() ([]byte, []int) {
-	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{14}
+	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ListRepositoriesRequest) GetWorkspaceId() string {
@@ -939,7 +1228,7 @@ type ListRepositoriesResponse struct {
 
 func (x *ListRepositoriesResponse) Reset() {
 	*x = ListRepositoriesResponse{}
-	mi := &file_loco_github_v1_github_proto_msgTypes[15]
+	mi := &file_loco_github_v1_github_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -951,7 +1240,7 @@ func (x *ListRepositoriesResponse) String() string {
 func (*ListRepositoriesResponse) ProtoMessage() {}
 
 func (x *ListRepositoriesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_github_v1_github_proto_msgTypes[15]
+	mi := &file_loco_github_v1_github_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -964,7 +1253,7 @@ func (x *ListRepositoriesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRepositoriesResponse.ProtoReflect.Descriptor instead.
 func (*ListRepositoriesResponse) Descriptor() ([]byte, []int) {
-	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{15}
+	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ListRepositoriesResponse) GetRepositories() []*Repository {
@@ -994,7 +1283,7 @@ type ListBranchesRequest struct {
 
 func (x *ListBranchesRequest) Reset() {
 	*x = ListBranchesRequest{}
-	mi := &file_loco_github_v1_github_proto_msgTypes[16]
+	mi := &file_loco_github_v1_github_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1006,7 +1295,7 @@ func (x *ListBranchesRequest) String() string {
 func (*ListBranchesRequest) ProtoMessage() {}
 
 func (x *ListBranchesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_github_v1_github_proto_msgTypes[16]
+	mi := &file_loco_github_v1_github_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1019,7 +1308,7 @@ func (x *ListBranchesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBranchesRequest.ProtoReflect.Descriptor instead.
 func (*ListBranchesRequest) Descriptor() ([]byte, []int) {
-	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{16}
+	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ListBranchesRequest) GetWorkspaceId() string {
@@ -1054,7 +1343,7 @@ type ListBranchesResponse struct {
 
 func (x *ListBranchesResponse) Reset() {
 	*x = ListBranchesResponse{}
-	mi := &file_loco_github_v1_github_proto_msgTypes[17]
+	mi := &file_loco_github_v1_github_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1066,7 +1355,7 @@ func (x *ListBranchesResponse) String() string {
 func (*ListBranchesResponse) ProtoMessage() {}
 
 func (x *ListBranchesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_github_v1_github_proto_msgTypes[17]
+	mi := &file_loco_github_v1_github_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1079,7 +1368,7 @@ func (x *ListBranchesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBranchesResponse.ProtoReflect.Descriptor instead.
 func (*ListBranchesResponse) Descriptor() ([]byte, []int) {
-	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{17}
+	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ListBranchesResponse) GetBranches() []string {
@@ -1107,7 +1396,7 @@ type ResolveRepositoryRequest struct {
 
 func (x *ResolveRepositoryRequest) Reset() {
 	*x = ResolveRepositoryRequest{}
-	mi := &file_loco_github_v1_github_proto_msgTypes[18]
+	mi := &file_loco_github_v1_github_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1119,7 +1408,7 @@ func (x *ResolveRepositoryRequest) String() string {
 func (*ResolveRepositoryRequest) ProtoMessage() {}
 
 func (x *ResolveRepositoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_github_v1_github_proto_msgTypes[18]
+	mi := &file_loco_github_v1_github_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1132,7 +1421,7 @@ func (x *ResolveRepositoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveRepositoryRequest.ProtoReflect.Descriptor instead.
 func (*ResolveRepositoryRequest) Descriptor() ([]byte, []int) {
-	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{18}
+	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ResolveRepositoryRequest) GetWorkspaceId() string {
@@ -1158,7 +1447,7 @@ type ResolveRepositoryResponse struct {
 
 func (x *ResolveRepositoryResponse) Reset() {
 	*x = ResolveRepositoryResponse{}
-	mi := &file_loco_github_v1_github_proto_msgTypes[19]
+	mi := &file_loco_github_v1_github_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1170,7 +1459,7 @@ func (x *ResolveRepositoryResponse) String() string {
 func (*ResolveRepositoryResponse) ProtoMessage() {}
 
 func (x *ResolveRepositoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_github_v1_github_proto_msgTypes[19]
+	mi := &file_loco_github_v1_github_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1183,7 +1472,7 @@ func (x *ResolveRepositoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveRepositoryResponse.ProtoReflect.Descriptor instead.
 func (*ResolveRepositoryResponse) Descriptor() ([]byte, []int) {
-	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{19}
+	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ResolveRepositoryResponse) GetRepository() *Repository {
@@ -1209,7 +1498,7 @@ type GetExposedPortRequest struct {
 
 func (x *GetExposedPortRequest) Reset() {
 	*x = GetExposedPortRequest{}
-	mi := &file_loco_github_v1_github_proto_msgTypes[20]
+	mi := &file_loco_github_v1_github_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1221,7 +1510,7 @@ func (x *GetExposedPortRequest) String() string {
 func (*GetExposedPortRequest) ProtoMessage() {}
 
 func (x *GetExposedPortRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_github_v1_github_proto_msgTypes[20]
+	mi := &file_loco_github_v1_github_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1234,7 +1523,7 @@ func (x *GetExposedPortRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetExposedPortRequest.ProtoReflect.Descriptor instead.
 func (*GetExposedPortRequest) Descriptor() ([]byte, []int) {
-	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{20}
+	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *GetExposedPortRequest) GetWorkspaceId() string {
@@ -1282,7 +1571,7 @@ type GetExposedPortResponse struct {
 
 func (x *GetExposedPortResponse) Reset() {
 	*x = GetExposedPortResponse{}
-	mi := &file_loco_github_v1_github_proto_msgTypes[21]
+	mi := &file_loco_github_v1_github_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1294,7 +1583,7 @@ func (x *GetExposedPortResponse) String() string {
 func (*GetExposedPortResponse) ProtoMessage() {}
 
 func (x *GetExposedPortResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_github_v1_github_proto_msgTypes[21]
+	mi := &file_loco_github_v1_github_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1307,7 +1596,7 @@ func (x *GetExposedPortResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetExposedPortResponse.ProtoReflect.Descriptor instead.
 func (*GetExposedPortResponse) Descriptor() ([]byte, []int) {
-	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{21}
+	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *GetExposedPortResponse) GetPort() int32 {
@@ -1327,7 +1616,7 @@ type GetSourceRequest struct {
 
 func (x *GetSourceRequest) Reset() {
 	*x = GetSourceRequest{}
-	mi := &file_loco_github_v1_github_proto_msgTypes[22]
+	mi := &file_loco_github_v1_github_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1339,7 +1628,7 @@ func (x *GetSourceRequest) String() string {
 func (*GetSourceRequest) ProtoMessage() {}
 
 func (x *GetSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_github_v1_github_proto_msgTypes[22]
+	mi := &file_loco_github_v1_github_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1352,7 +1641,7 @@ func (x *GetSourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSourceRequest.ProtoReflect.Descriptor instead.
 func (*GetSourceRequest) Descriptor() ([]byte, []int) {
-	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{22}
+	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *GetSourceRequest) GetResourceId() string {
@@ -1381,7 +1670,7 @@ type GetSourceResponse struct {
 
 func (x *GetSourceResponse) Reset() {
 	*x = GetSourceResponse{}
-	mi := &file_loco_github_v1_github_proto_msgTypes[23]
+	mi := &file_loco_github_v1_github_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1393,7 +1682,7 @@ func (x *GetSourceResponse) String() string {
 func (*GetSourceResponse) ProtoMessage() {}
 
 func (x *GetSourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_github_v1_github_proto_msgTypes[23]
+	mi := &file_loco_github_v1_github_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1406,7 +1695,7 @@ func (x *GetSourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSourceResponse.ProtoReflect.Descriptor instead.
 func (*GetSourceResponse) Descriptor() ([]byte, []int) {
-	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{23}
+	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *GetSourceResponse) GetSource() *Source {
@@ -1443,7 +1732,7 @@ type SetSourceRequest struct {
 
 func (x *SetSourceRequest) Reset() {
 	*x = SetSourceRequest{}
-	mi := &file_loco_github_v1_github_proto_msgTypes[24]
+	mi := &file_loco_github_v1_github_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1455,7 +1744,7 @@ func (x *SetSourceRequest) String() string {
 func (*SetSourceRequest) ProtoMessage() {}
 
 func (x *SetSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_github_v1_github_proto_msgTypes[24]
+	mi := &file_loco_github_v1_github_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1468,7 +1757,7 @@ func (x *SetSourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSourceRequest.ProtoReflect.Descriptor instead.
 func (*SetSourceRequest) Descriptor() ([]byte, []int) {
-	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{24}
+	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *SetSourceRequest) GetResourceId() string {
@@ -1537,7 +1826,7 @@ type SetSourceResponse struct {
 
 func (x *SetSourceResponse) Reset() {
 	*x = SetSourceResponse{}
-	mi := &file_loco_github_v1_github_proto_msgTypes[25]
+	mi := &file_loco_github_v1_github_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1549,7 +1838,7 @@ func (x *SetSourceResponse) String() string {
 func (*SetSourceResponse) ProtoMessage() {}
 
 func (x *SetSourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_github_v1_github_proto_msgTypes[25]
+	mi := &file_loco_github_v1_github_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1562,7 +1851,7 @@ func (x *SetSourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSourceResponse.ProtoReflect.Descriptor instead.
 func (*SetSourceResponse) Descriptor() ([]byte, []int) {
-	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{25}
+	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *SetSourceResponse) GetSource() *Source {
@@ -1591,7 +1880,7 @@ type DeleteSourceRequest struct {
 
 func (x *DeleteSourceRequest) Reset() {
 	*x = DeleteSourceRequest{}
-	mi := &file_loco_github_v1_github_proto_msgTypes[26]
+	mi := &file_loco_github_v1_github_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1603,7 +1892,7 @@ func (x *DeleteSourceRequest) String() string {
 func (*DeleteSourceRequest) ProtoMessage() {}
 
 func (x *DeleteSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_github_v1_github_proto_msgTypes[26]
+	mi := &file_loco_github_v1_github_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1616,7 +1905,7 @@ func (x *DeleteSourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSourceRequest.ProtoReflect.Descriptor instead.
 func (*DeleteSourceRequest) Descriptor() ([]byte, []int) {
-	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{26}
+	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *DeleteSourceRequest) GetResourceId() string {
@@ -1649,7 +1938,7 @@ type DeleteSourceResponse struct {
 
 func (x *DeleteSourceResponse) Reset() {
 	*x = DeleteSourceResponse{}
-	mi := &file_loco_github_v1_github_proto_msgTypes[27]
+	mi := &file_loco_github_v1_github_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1661,7 +1950,7 @@ func (x *DeleteSourceResponse) String() string {
 func (*DeleteSourceResponse) ProtoMessage() {}
 
 func (x *DeleteSourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_github_v1_github_proto_msgTypes[27]
+	mi := &file_loco_github_v1_github_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1674,7 +1963,7 @@ func (x *DeleteSourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSourceResponse.ProtoReflect.Descriptor instead.
 func (*DeleteSourceResponse) Descriptor() ([]byte, []int) {
-	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{27}
+	return file_loco_github_v1_github_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *DeleteSourceResponse) GetRevision() int64 {
@@ -1688,7 +1977,7 @@ var File_loco_github_v1_github_proto protoreflect.FileDescriptor
 
 const file_loco_github_v1_github_proto_rawDesc = "" +
 	"\n" +
-	"\x1bloco/github/v1/github.proto\x12\x0eloco.github.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x13\n" +
+	"\x1bloco/github/v1/github.proto\x12\x0eloco.github.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1floco/resource/v1/resource.proto\"\x13\n" +
 	"\x11GitHubUnavailable\"\x16\n" +
 	"\x14InstallationRequired\"~\n" +
 	"\fInstallation\x12\x0e\n" +
@@ -1744,7 +2033,29 @@ const file_loco_github_v1_github_proto_rawDesc = "" +
 	"\rinstallations\x18\x01 \x03(\v2\x1c.loco.github.v1.InstallationR\rinstallations\x12\x1e\n" +
 	"\n" +
 	"configured\x18\x02 \x01(\bR\n" +
-	"configured\"\x97\x01\n" +
+	"configured\"s\n" +
+	"\x1eListInstallationSourcesRequest\x12\x1f\n" +
+	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\x120\n" +
+	"\x0finstallation_id\x18\x02 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x0einstallationId\"\xb8\x02\n" +
+	"\x12InstallationSource\x12\x1f\n" +
+	"\vresource_id\x18\x01 \x01(\tR\n" +
+	"resourceId\x12#\n" +
+	"\rresource_name\x18\x02 \x01(\tR\fresourceName\x12C\n" +
+	"\rresource_type\x18\x03 \x01(\x0e2\x1e.loco.resource.v1.ResourceTypeR\fresourceType\x12%\n" +
+	"\x0eworkspace_name\x18\x04 \x01(\tR\rworkspaceName\x12%\n" +
+	"\x0eenvironment_id\x18\x05 \x01(\tR\renvironmentId\x12)\n" +
+	"\x10environment_name\x18\x06 \x01(\tR\x0fenvironmentName\x12\x1e\n" +
+	"\n" +
+	"repository\x18\a \x01(\tR\n" +
+	"repository\"\x80\x01\n" +
+	"\x1fListInstallationSourcesResponse\x12<\n" +
+	"\asources\x18\x01 \x03(\v2\".loco.github.v1.InstallationSourceR\asources\x12\x1f\n" +
+	"\vtotal_count\x18\x02 \x01(\x05R\n" +
+	"totalCount\"r\n" +
+	"\x1dDisconnectInstallationRequest\x12\x1f\n" +
+	"\x06org_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\x120\n" +
+	"\x0finstallation_id\x18\x02 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x0einstallationId\" \n" +
+	"\x1eDisconnectInstallationResponse\"\x97\x01\n" +
 	"\x17ListRepositoriesRequest\x12+\n" +
 	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x120\n" +
 	"\x0finstallation_id\x18\x02 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x0einstallationId\x12\x1d\n" +
@@ -1830,12 +2141,15 @@ const file_loco_github_v1_github_proto_rawDesc = "" +
 	"\"INSTALLED_ACCOUNT_STATUS_AVAILABLE\x10\x01\x12&\n" +
 	"\"INSTALLED_ACCOUNT_STATUS_CONNECTED\x10\x02\x12&\n" +
 	"\"INSTALLED_ACCOUNT_STATUS_NOT_ADMIN\x10\x03\x12)\n" +
-	"%INSTALLED_ACCOUNT_STATUS_ROLE_UNKNOWN\x10\x042\xd8\b\n" +
+	"%INSTALLED_ACCOUNT_STATUS_ROLE_UNKNOWN\x10\x042\xcd\n" +
+	"\n" +
 	"\rGitHubService\x12h\n" +
 	"\x11StartInstallation\x12(.loco.github.v1.StartInstallationRequest\x1a).loco.github.v1.StartInstallationResponse\x12t\n" +
 	"\x15AuthorizeInstallation\x12,.loco.github.v1.AuthorizeInstallationRequest\x1a-.loco.github.v1.AuthorizeInstallationResponse\x12q\n" +
 	"\x14CompleteInstallation\x12+.loco.github.v1.CompleteInstallationRequest\x1a,.loco.github.v1.CompleteInstallationResponse\x12h\n" +
-	"\x11ListInstallations\x12(.loco.github.v1.ListInstallationsRequest\x1a).loco.github.v1.ListInstallationsResponse\x12e\n" +
+	"\x11ListInstallations\x12(.loco.github.v1.ListInstallationsRequest\x1a).loco.github.v1.ListInstallationsResponse\x12z\n" +
+	"\x17ListInstallationSources\x12..loco.github.v1.ListInstallationSourcesRequest\x1a/.loco.github.v1.ListInstallationSourcesResponse\x12w\n" +
+	"\x16DisconnectInstallation\x12-.loco.github.v1.DisconnectInstallationRequest\x1a..loco.github.v1.DisconnectInstallationResponse\x12e\n" +
 	"\x10ListRepositories\x12'.loco.github.v1.ListRepositoriesRequest\x1a(.loco.github.v1.ListRepositoriesResponse\x12Y\n" +
 	"\fListBranches\x12#.loco.github.v1.ListBranchesRequest\x1a$.loco.github.v1.ListBranchesResponse\x12h\n" +
 	"\x11ResolveRepository\x12(.loco.github.v1.ResolveRepositoryRequest\x1a).loco.github.v1.ResolveRepositoryResponse\x12_\n" +
@@ -1857,77 +2171,89 @@ func file_loco_github_v1_github_proto_rawDescGZIP() []byte {
 }
 
 var file_loco_github_v1_github_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_loco_github_v1_github_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
+var file_loco_github_v1_github_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_loco_github_v1_github_proto_goTypes = []any{
-	(InstalledAccountStatus)(0),           // 0: loco.github.v1.InstalledAccountStatus
-	(*GitHubUnavailable)(nil),             // 1: loco.github.v1.GitHubUnavailable
-	(*InstallationRequired)(nil),          // 2: loco.github.v1.InstallationRequired
-	(*Installation)(nil),                  // 3: loco.github.v1.Installation
-	(*Repository)(nil),                    // 4: loco.github.v1.Repository
-	(*Source)(nil),                        // 5: loco.github.v1.Source
-	(*StartInstallationRequest)(nil),      // 6: loco.github.v1.StartInstallationRequest
-	(*StartInstallationResponse)(nil),     // 7: loco.github.v1.StartInstallationResponse
-	(*AuthorizeInstallationRequest)(nil),  // 8: loco.github.v1.AuthorizeInstallationRequest
-	(*AuthorizeInstallationResponse)(nil), // 9: loco.github.v1.AuthorizeInstallationResponse
-	(*InstalledAccount)(nil),              // 10: loco.github.v1.InstalledAccount
-	(*CompleteInstallationRequest)(nil),   // 11: loco.github.v1.CompleteInstallationRequest
-	(*CompleteInstallationResponse)(nil),  // 12: loco.github.v1.CompleteInstallationResponse
-	(*ListInstallationsRequest)(nil),      // 13: loco.github.v1.ListInstallationsRequest
-	(*ListInstallationsResponse)(nil),     // 14: loco.github.v1.ListInstallationsResponse
-	(*ListRepositoriesRequest)(nil),       // 15: loco.github.v1.ListRepositoriesRequest
-	(*ListRepositoriesResponse)(nil),      // 16: loco.github.v1.ListRepositoriesResponse
-	(*ListBranchesRequest)(nil),           // 17: loco.github.v1.ListBranchesRequest
-	(*ListBranchesResponse)(nil),          // 18: loco.github.v1.ListBranchesResponse
-	(*ResolveRepositoryRequest)(nil),      // 19: loco.github.v1.ResolveRepositoryRequest
-	(*ResolveRepositoryResponse)(nil),     // 20: loco.github.v1.ResolveRepositoryResponse
-	(*GetExposedPortRequest)(nil),         // 21: loco.github.v1.GetExposedPortRequest
-	(*GetExposedPortResponse)(nil),        // 22: loco.github.v1.GetExposedPortResponse
-	(*GetSourceRequest)(nil),              // 23: loco.github.v1.GetSourceRequest
-	(*GetSourceResponse)(nil),             // 24: loco.github.v1.GetSourceResponse
-	(*SetSourceRequest)(nil),              // 25: loco.github.v1.SetSourceRequest
-	(*SetSourceResponse)(nil),             // 26: loco.github.v1.SetSourceResponse
-	(*DeleteSourceRequest)(nil),           // 27: loco.github.v1.DeleteSourceRequest
-	(*DeleteSourceResponse)(nil),          // 28: loco.github.v1.DeleteSourceResponse
-	(*timestamppb.Timestamp)(nil),         // 29: google.protobuf.Timestamp
+	(InstalledAccountStatus)(0),             // 0: loco.github.v1.InstalledAccountStatus
+	(*GitHubUnavailable)(nil),               // 1: loco.github.v1.GitHubUnavailable
+	(*InstallationRequired)(nil),            // 2: loco.github.v1.InstallationRequired
+	(*Installation)(nil),                    // 3: loco.github.v1.Installation
+	(*Repository)(nil),                      // 4: loco.github.v1.Repository
+	(*Source)(nil),                          // 5: loco.github.v1.Source
+	(*StartInstallationRequest)(nil),        // 6: loco.github.v1.StartInstallationRequest
+	(*StartInstallationResponse)(nil),       // 7: loco.github.v1.StartInstallationResponse
+	(*AuthorizeInstallationRequest)(nil),    // 8: loco.github.v1.AuthorizeInstallationRequest
+	(*AuthorizeInstallationResponse)(nil),   // 9: loco.github.v1.AuthorizeInstallationResponse
+	(*InstalledAccount)(nil),                // 10: loco.github.v1.InstalledAccount
+	(*CompleteInstallationRequest)(nil),     // 11: loco.github.v1.CompleteInstallationRequest
+	(*CompleteInstallationResponse)(nil),    // 12: loco.github.v1.CompleteInstallationResponse
+	(*ListInstallationsRequest)(nil),        // 13: loco.github.v1.ListInstallationsRequest
+	(*ListInstallationsResponse)(nil),       // 14: loco.github.v1.ListInstallationsResponse
+	(*ListInstallationSourcesRequest)(nil),  // 15: loco.github.v1.ListInstallationSourcesRequest
+	(*InstallationSource)(nil),              // 16: loco.github.v1.InstallationSource
+	(*ListInstallationSourcesResponse)(nil), // 17: loco.github.v1.ListInstallationSourcesResponse
+	(*DisconnectInstallationRequest)(nil),   // 18: loco.github.v1.DisconnectInstallationRequest
+	(*DisconnectInstallationResponse)(nil),  // 19: loco.github.v1.DisconnectInstallationResponse
+	(*ListRepositoriesRequest)(nil),         // 20: loco.github.v1.ListRepositoriesRequest
+	(*ListRepositoriesResponse)(nil),        // 21: loco.github.v1.ListRepositoriesResponse
+	(*ListBranchesRequest)(nil),             // 22: loco.github.v1.ListBranchesRequest
+	(*ListBranchesResponse)(nil),            // 23: loco.github.v1.ListBranchesResponse
+	(*ResolveRepositoryRequest)(nil),        // 24: loco.github.v1.ResolveRepositoryRequest
+	(*ResolveRepositoryResponse)(nil),       // 25: loco.github.v1.ResolveRepositoryResponse
+	(*GetExposedPortRequest)(nil),           // 26: loco.github.v1.GetExposedPortRequest
+	(*GetExposedPortResponse)(nil),          // 27: loco.github.v1.GetExposedPortResponse
+	(*GetSourceRequest)(nil),                // 28: loco.github.v1.GetSourceRequest
+	(*GetSourceResponse)(nil),               // 29: loco.github.v1.GetSourceResponse
+	(*SetSourceRequest)(nil),                // 30: loco.github.v1.SetSourceRequest
+	(*SetSourceResponse)(nil),               // 31: loco.github.v1.SetSourceResponse
+	(*DeleteSourceRequest)(nil),             // 32: loco.github.v1.DeleteSourceRequest
+	(*DeleteSourceResponse)(nil),            // 33: loco.github.v1.DeleteSourceResponse
+	(*timestamppb.Timestamp)(nil),           // 34: google.protobuf.Timestamp
+	(v1.ResourceType)(0),                    // 35: loco.resource.v1.ResourceType
 }
 var file_loco_github_v1_github_proto_depIdxs = []int32{
-	29, // 0: loco.github.v1.Installation.created_at:type_name -> google.protobuf.Timestamp
-	29, // 1: loco.github.v1.StartInstallationResponse.expires_at:type_name -> google.protobuf.Timestamp
+	34, // 0: loco.github.v1.Installation.created_at:type_name -> google.protobuf.Timestamp
+	34, // 1: loco.github.v1.StartInstallationResponse.expires_at:type_name -> google.protobuf.Timestamp
 	10, // 2: loco.github.v1.AuthorizeInstallationResponse.accounts:type_name -> loco.github.v1.InstalledAccount
 	0,  // 3: loco.github.v1.InstalledAccount.status:type_name -> loco.github.v1.InstalledAccountStatus
 	3,  // 4: loco.github.v1.CompleteInstallationResponse.installation:type_name -> loco.github.v1.Installation
 	3,  // 5: loco.github.v1.ListInstallationsResponse.installations:type_name -> loco.github.v1.Installation
-	4,  // 6: loco.github.v1.ListRepositoriesResponse.repositories:type_name -> loco.github.v1.Repository
-	4,  // 7: loco.github.v1.ResolveRepositoryResponse.repository:type_name -> loco.github.v1.Repository
-	5,  // 8: loco.github.v1.GetSourceResponse.source:type_name -> loco.github.v1.Source
-	5,  // 9: loco.github.v1.SetSourceResponse.source:type_name -> loco.github.v1.Source
-	6,  // 10: loco.github.v1.GitHubService.StartInstallation:input_type -> loco.github.v1.StartInstallationRequest
-	8,  // 11: loco.github.v1.GitHubService.AuthorizeInstallation:input_type -> loco.github.v1.AuthorizeInstallationRequest
-	11, // 12: loco.github.v1.GitHubService.CompleteInstallation:input_type -> loco.github.v1.CompleteInstallationRequest
-	13, // 13: loco.github.v1.GitHubService.ListInstallations:input_type -> loco.github.v1.ListInstallationsRequest
-	15, // 14: loco.github.v1.GitHubService.ListRepositories:input_type -> loco.github.v1.ListRepositoriesRequest
-	17, // 15: loco.github.v1.GitHubService.ListBranches:input_type -> loco.github.v1.ListBranchesRequest
-	19, // 16: loco.github.v1.GitHubService.ResolveRepository:input_type -> loco.github.v1.ResolveRepositoryRequest
-	21, // 17: loco.github.v1.GitHubService.GetExposedPort:input_type -> loco.github.v1.GetExposedPortRequest
-	23, // 18: loco.github.v1.GitHubService.GetSource:input_type -> loco.github.v1.GetSourceRequest
-	25, // 19: loco.github.v1.GitHubService.SetSource:input_type -> loco.github.v1.SetSourceRequest
-	27, // 20: loco.github.v1.GitHubService.DeleteSource:input_type -> loco.github.v1.DeleteSourceRequest
-	7,  // 21: loco.github.v1.GitHubService.StartInstallation:output_type -> loco.github.v1.StartInstallationResponse
-	9,  // 22: loco.github.v1.GitHubService.AuthorizeInstallation:output_type -> loco.github.v1.AuthorizeInstallationResponse
-	12, // 23: loco.github.v1.GitHubService.CompleteInstallation:output_type -> loco.github.v1.CompleteInstallationResponse
-	14, // 24: loco.github.v1.GitHubService.ListInstallations:output_type -> loco.github.v1.ListInstallationsResponse
-	16, // 25: loco.github.v1.GitHubService.ListRepositories:output_type -> loco.github.v1.ListRepositoriesResponse
-	18, // 26: loco.github.v1.GitHubService.ListBranches:output_type -> loco.github.v1.ListBranchesResponse
-	20, // 27: loco.github.v1.GitHubService.ResolveRepository:output_type -> loco.github.v1.ResolveRepositoryResponse
-	22, // 28: loco.github.v1.GitHubService.GetExposedPort:output_type -> loco.github.v1.GetExposedPortResponse
-	24, // 29: loco.github.v1.GitHubService.GetSource:output_type -> loco.github.v1.GetSourceResponse
-	26, // 30: loco.github.v1.GitHubService.SetSource:output_type -> loco.github.v1.SetSourceResponse
-	28, // 31: loco.github.v1.GitHubService.DeleteSource:output_type -> loco.github.v1.DeleteSourceResponse
-	21, // [21:32] is the sub-list for method output_type
-	10, // [10:21] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	35, // 6: loco.github.v1.InstallationSource.resource_type:type_name -> loco.resource.v1.ResourceType
+	16, // 7: loco.github.v1.ListInstallationSourcesResponse.sources:type_name -> loco.github.v1.InstallationSource
+	4,  // 8: loco.github.v1.ListRepositoriesResponse.repositories:type_name -> loco.github.v1.Repository
+	4,  // 9: loco.github.v1.ResolveRepositoryResponse.repository:type_name -> loco.github.v1.Repository
+	5,  // 10: loco.github.v1.GetSourceResponse.source:type_name -> loco.github.v1.Source
+	5,  // 11: loco.github.v1.SetSourceResponse.source:type_name -> loco.github.v1.Source
+	6,  // 12: loco.github.v1.GitHubService.StartInstallation:input_type -> loco.github.v1.StartInstallationRequest
+	8,  // 13: loco.github.v1.GitHubService.AuthorizeInstallation:input_type -> loco.github.v1.AuthorizeInstallationRequest
+	11, // 14: loco.github.v1.GitHubService.CompleteInstallation:input_type -> loco.github.v1.CompleteInstallationRequest
+	13, // 15: loco.github.v1.GitHubService.ListInstallations:input_type -> loco.github.v1.ListInstallationsRequest
+	15, // 16: loco.github.v1.GitHubService.ListInstallationSources:input_type -> loco.github.v1.ListInstallationSourcesRequest
+	18, // 17: loco.github.v1.GitHubService.DisconnectInstallation:input_type -> loco.github.v1.DisconnectInstallationRequest
+	20, // 18: loco.github.v1.GitHubService.ListRepositories:input_type -> loco.github.v1.ListRepositoriesRequest
+	22, // 19: loco.github.v1.GitHubService.ListBranches:input_type -> loco.github.v1.ListBranchesRequest
+	24, // 20: loco.github.v1.GitHubService.ResolveRepository:input_type -> loco.github.v1.ResolveRepositoryRequest
+	26, // 21: loco.github.v1.GitHubService.GetExposedPort:input_type -> loco.github.v1.GetExposedPortRequest
+	28, // 22: loco.github.v1.GitHubService.GetSource:input_type -> loco.github.v1.GetSourceRequest
+	30, // 23: loco.github.v1.GitHubService.SetSource:input_type -> loco.github.v1.SetSourceRequest
+	32, // 24: loco.github.v1.GitHubService.DeleteSource:input_type -> loco.github.v1.DeleteSourceRequest
+	7,  // 25: loco.github.v1.GitHubService.StartInstallation:output_type -> loco.github.v1.StartInstallationResponse
+	9,  // 26: loco.github.v1.GitHubService.AuthorizeInstallation:output_type -> loco.github.v1.AuthorizeInstallationResponse
+	12, // 27: loco.github.v1.GitHubService.CompleteInstallation:output_type -> loco.github.v1.CompleteInstallationResponse
+	14, // 28: loco.github.v1.GitHubService.ListInstallations:output_type -> loco.github.v1.ListInstallationsResponse
+	17, // 29: loco.github.v1.GitHubService.ListInstallationSources:output_type -> loco.github.v1.ListInstallationSourcesResponse
+	19, // 30: loco.github.v1.GitHubService.DisconnectInstallation:output_type -> loco.github.v1.DisconnectInstallationResponse
+	21, // 31: loco.github.v1.GitHubService.ListRepositories:output_type -> loco.github.v1.ListRepositoriesResponse
+	23, // 32: loco.github.v1.GitHubService.ListBranches:output_type -> loco.github.v1.ListBranchesResponse
+	25, // 33: loco.github.v1.GitHubService.ResolveRepository:output_type -> loco.github.v1.ResolveRepositoryResponse
+	27, // 34: loco.github.v1.GitHubService.GetExposedPort:output_type -> loco.github.v1.GetExposedPortResponse
+	29, // 35: loco.github.v1.GitHubService.GetSource:output_type -> loco.github.v1.GetSourceResponse
+	31, // 36: loco.github.v1.GitHubService.SetSource:output_type -> loco.github.v1.SetSourceResponse
+	33, // 37: loco.github.v1.GitHubService.DeleteSource:output_type -> loco.github.v1.DeleteSourceResponse
+	25, // [25:38] is the sub-list for method output_type
+	12, // [12:25] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_loco_github_v1_github_proto_init() }
@@ -1936,15 +2262,15 @@ func file_loco_github_v1_github_proto_init() {
 		return
 	}
 	file_loco_github_v1_github_proto_msgTypes[4].OneofWrappers = []any{}
-	file_loco_github_v1_github_proto_msgTypes[20].OneofWrappers = []any{}
-	file_loco_github_v1_github_proto_msgTypes[24].OneofWrappers = []any{}
+	file_loco_github_v1_github_proto_msgTypes[25].OneofWrappers = []any{}
+	file_loco_github_v1_github_proto_msgTypes[29].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_github_v1_github_proto_rawDesc), len(file_loco_github_v1_github_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   28,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

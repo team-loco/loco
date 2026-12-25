@@ -22,6 +22,8 @@ type Querier interface {
 	AdvancePlacementPastRevision(ctx context.Context, arg AdvancePlacementPastRevisionParams) (int64, error)
 	AllocateActivitySeq(ctx context.Context, arg AllocateActivitySeqParams) (int64, error)
 	BeginClusterSync(ctx context.Context, id uuid.UUID) (int64, error)
+	// Whether the organization of the build's resource is connected to the installation.
+	BuildReadsThroughInstallation(ctx context.Context, arg BuildReadsThroughInstallationParams) (bool, error)
 	BuildUsedByOtherDeployments(ctx context.Context, arg BuildUsedByOtherDeploymentsParams) (bool, error)
 	BumpEnvironmentRevision(ctx context.Context, id uuid.UUID) error
 	// Returns no row when the resource has no configuration in the environment or its revision moved.
@@ -61,6 +63,7 @@ type Querier interface {
 	CountEventFacets(ctx context.Context, arg CountEventFacetsParams) ([]CountEventFacetsRow, error)
 	// Counts the events events_matching selects, at most row_limit of them.
 	CountEvents(ctx context.Context, arg CountEventsParams) (int64, error)
+	CountGitHubInstallationSources(ctx context.Context, arg CountGitHubInstallationSourcesParams) (int64, error)
 	CountOpenOrgInvitations(ctx context.Context, orgID uuid.UUID) (int64, error)
 	CountOrgMembers(ctx context.Context, entityID uuid.UUID) (int64, error)
 	CountOrgPeopleByWorkspace(ctx context.Context, orgID uuid.UUID) ([]CountOrgPeopleByWorkspaceRow, error)
@@ -139,6 +142,10 @@ type Querier interface {
 	DeleteExpiredSessionTokens(ctx context.Context) error
 	DeleteExpiredUsedRefreshTokens(ctx context.Context) error
 	DeleteGitHubDeliveriesBefore(ctx context.Context, cutoff time.Time) (int64, error)
+	DeleteGitHubInstallation(ctx context.Context, arg DeleteGitHubInstallationParams) error
+	// Removes the sources that read through the organization's connection and moves their resource
+	// environments' revisions on.
+	DeleteGitHubInstallationSources(ctx context.Context, arg DeleteGitHubInstallationSourcesParams) ([]DeleteGitHubInstallationSourcesRow, error)
 	DeleteGitHubSource(ctx context.Context, arg DeleteGitHubSourceParams) (int64, error)
 	DeleteOrg(ctx context.Context, id uuid.UUID) error
 	DeleteResource(ctx context.Context, id uuid.UUID) error
@@ -291,7 +298,6 @@ type Querier interface {
 	IsLiveRegion(ctx context.Context, region string) (bool, error)
 	IsOrgMember(ctx context.Context, arg IsOrgMemberParams) (bool, error)
 	IsOrgMemberEmail(ctx context.Context, arg IsOrgMemberEmailParams) (bool, error)
-	// Returns no row when another organization already owns the installation.
 	LinkGitHubInstallation(ctx context.Context, arg LinkGitHubInstallationParams) (GithubInstallation, error)
 	ListAPITokensForEntity(ctx context.Context, arg ListAPITokensForEntityParams) ([]ListAPITokensForEntityRow, error)
 	// Keep these predicates aligned with OrgAdminHasNoActiveSuccessor, which DeleteUser checks.
@@ -377,8 +383,12 @@ type Querier interface {
 	ListExistingResourceIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
 	// The previews expired by now that come after the given one in expiry order.
 	ListExpiredPreviews(ctx context.Context, arg ListExpiredPreviewsParams) ([]ListExpiredPreviewsRow, error)
+	// The services and jobs that build through the organization's connection, among those in the given
+	// workspaces or with the given IDs.
+	ListGitHubInstallationSources(ctx context.Context, arg ListGitHubInstallationSourcesParams) ([]ListGitHubInstallationSourcesRow, error)
 	ListGitHubInstallations(ctx context.Context, orgID uuid.UUID) ([]GithubInstallation, error)
-	// The sources with auto-deploy on that build the branch of the repository through the installation.
+	// The sources of every connected organization with auto-deploy on that build the branch of the
+	// repository through the installation.
 	ListGitHubPushSources(ctx context.Context, arg ListGitHubPushSourcesParams) ([]GithubSource, error)
 	ListInstallWebhooks(ctx context.Context) ([]Webhook, error)
 	ListInvitationsByIDs(ctx context.Context, ids []uuid.UUID) ([]Invitation, error)
@@ -414,11 +424,15 @@ type Querier interface {
 	ListPlacedDeploymentsForRestart(ctx context.Context, arg ListPlacedDeploymentsForRestartParams) ([]Deployment, error)
 	ListPlacementSecretEnvs(ctx context.Context, environmentID uuid.UUID) ([]ListPlacementSecretEnvsRow, error)
 	ListPlacementsByIDs(ctx context.Context, arg ListPlacementsByIDsParams) ([]ListPlacementsByIDsRow, error)
-	// The standard environments that build a service or job from the repository through the
-	// installation, by workspace, organization and slug: a pull request of the repository makes a
-	// preview in each workspace whose environment is the previews block's base.
+	// The organization's standard environments that build a service or job from the repository through
+	// the installation, by workspace and slug: a pull request of the repository makes a preview in each
+	// workspace whose environment is the previews block's base.
 	ListPreviewWorkspaces(ctx context.Context, arg ListPreviewWorkspacesParams) ([]ListPreviewWorkspacesRow, error)
-	// The previews of the pull request, in every workspace.
+	// The organizations connected to the installation that preview the pull request's repository or
+	// have previews of the pull request.
+	ListPullRequestOrgs(ctx context.Context, arg ListPullRequestOrgsParams) ([]uuid.UUID, error)
+	// The previews of the pull request in the organization's workspaces; none when the organization is
+	// not connected to the installation.
 	ListPullRequestPreviews(ctx context.Context, arg ListPullRequestPreviewsParams) ([]ListPullRequestPreviewsRow, error)
 	ListQueuedClusterBuilds(ctx context.Context, clusterID *uuid.UUID) ([]ListQueuedClusterBuildsRow, error)
 	// The resources of the workspace, itself included, whose stored variables hold "<slug>." of the
@@ -488,6 +502,8 @@ type Querier interface {
 	LockEnvironmentForUpdate(ctx context.Context, id uuid.UUID) (Environment, error)
 	LockEnvironmentKey(ctx context.Context, environmentID uuid.UUID) (EnvironmentKey, error)
 	LockEventStreamCounter(ctx context.Context) (int64, error)
+	// Holds the organization's connection against new sources until the transaction ends.
+	LockGitHubInstallation(ctx context.Context, arg LockGitHubInstallationParams) (GithubInstallation, error)
 	LockJobRun(ctx context.Context, id uuid.UUID) (JobRun, error)
 	LockManualJobRun(ctx context.Context, arg LockManualJobRunParams) (LockManualJobRunRow, error)
 	LockOrgForCreate(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
@@ -604,7 +620,7 @@ type Querier interface {
 	// Replaces a live entry only while it holds the value the caller read.
 	ReplaceAuthState(ctx context.Context, arg ReplaceAuthStateParams) (int64, error)
 	// Moves the organization's installation on the same account, and the sources that read through it,
-	// to a reinstalled app's ID. Fails with a unique violation when another organization owns that ID.
+	// to a reinstalled app's ID.
 	ReplaceGitHubInstallation(ctx context.Context, arg ReplaceGitHubInstallationParams) (GithubInstallation, error)
 	RequeueWebhookDelivery(ctx context.Context, id uuid.UUID) error
 	ReserveBuildPlacement(ctx context.Context, arg ReserveBuildPlacementParams) error
@@ -694,7 +710,8 @@ type Querier interface {
 	UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams) error
 	// Stores one application key a bucket owns under name; a row someone else owns stays as it is.
 	UpsertBucketSecret(ctx context.Context, arg UpsertBucketSecretParams) (int64, error)
-	// A NULL auto_deploy keeps the saved setting, or turns it on for a new source.
+	// A NULL auto_deploy keeps the saved setting, or turns it on for a new source. The source reads
+	// through the connection of its resource's organization, and fails without one.
 	UpsertGitHubSource(ctx context.Context, arg UpsertGitHubSourceParams) (GithubSource, error)
 	UpsertJobRunAttempt(ctx context.Context, arg UpsertJobRunAttemptParams) error
 	UpsertOrgLimitOverrides(ctx context.Context, arg UpsertOrgLimitOverridesParams) (OrgLimitOverride, error)

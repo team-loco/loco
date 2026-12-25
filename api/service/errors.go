@@ -117,7 +117,6 @@ const (
 	pgResourceDomainUnique  = "uniq_resource_domain_per_environment"
 	pgOpenInvitationUnique  = "invitations_open_idx"
 	pgClusterKeyUnique      = "clusters_cluster_key_key"
-	pgGitHubInstallationKey = "github_installations_pkey"
 )
 
 func isUniqueViolation(err error, constraint string) bool {
@@ -131,7 +130,8 @@ func isDomainTaken(err error) bool {
 }
 
 const (
-	pgWorkspaceScopeReference = "user_scopes_workspace_ref_fkey"
+	pgWorkspaceScopeReference   = "user_scopes_workspace_ref_fkey"
+	pgSourceConnectionReference = "github_sources_connection_fkey"
 )
 
 func pgForeignKeyConstraint(err error) string {
