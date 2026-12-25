@@ -1346,7 +1346,7 @@ func (s *ResourceServer) ListResourceOutputs(
 		return nil, fmt.Errorf("get environment: %w", err)
 	}
 	var references variableReferences
-	var usedBy map[string][]string
+	var usedBy map[string][]*resourcev1.ResourceUser
 	if only == nil {
 		if err = authorizeVisible(
 			ctx, s.authz, actions.New(actions.ListResources, env.WorkspaceID), ErrEnvironmentNotFound,
@@ -1386,7 +1386,7 @@ func (s *ResourceServer) ListResourceOutputs(
 			ResourceId:           target.id.String(),
 			ResourceSlug:         target.slug,
 			Outputs:              outputs,
-			UsedBy:               slices.Sorted(slices.Values(usedBy[target.slug])),
+			UsedBy:               usedBy[target.slug],
 			KeysCreatedAt:        optionalTimestamp(target.keysCreatedAt),
 			PreviousKeysExpireAt: previousKeysExpiry(target.previousKeysExpireAt, now),
 		})
@@ -1402,14 +1402,24 @@ func previousKeysExpiry(expiresAt *time.Time, now time.Time) *timestamppb.Timest
 	return timestamppb.New(*expiresAt)
 }
 
-// resourceUsers maps each resource's slug to the slugs of the other targets that refer to it.
-func resourceUsers(targets []environmentTarget) map[string][]string {
-	users := map[string][]string{}
+// resourceUsers maps each resource's slug to the other targets that refer to it, in targets' order.
+func resourceUsers(targets []environmentTarget) map[string][]*resourcev1.ResourceUser {
+	users := map[string][]*resourcev1.ResourceUser{}
 	for _, target := range targets {
-		for _, used := range varref.ReferencedResources(target.target.Env) {
-			if used != target.slug {
-				users[used] = append(users[used], target.slug)
+		read := map[string][]*resourcev1.VariableReference{}
+		for _, usage := range varref.ResourceUsages(target.target.Env) {
+			if used := usage.Ref.Source; used != target.slug {
+				read[used] = append(
+					read[used],
+					&resourcev1.VariableReference{Variable: usage.Variable, Key: usage.Ref.Key},
+				)
 			}
+		}
+		for used, references := range read {
+			users[used] = append(
+				users[used],
+				&resourcev1.ResourceUser{ResourceSlug: target.slug, References: references},
+			)
 		}
 	}
 	return users

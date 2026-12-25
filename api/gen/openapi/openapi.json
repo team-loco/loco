@@ -26308,7 +26308,7 @@
         },
         "title": "ListResourceOutputsResponse",
         "additionalProperties": false,
-        "description": "ListResourceOutputsResponse lists every resource of the workspace by slug, or only the one\n resource_id names."
+        "description": "ListResourceOutputsResponse lists the services and buckets of the workspace by slug, or only the\n one resource_id names. A bucket with no address in the environment is left out."
       },
       "loco.resource.v1.ListWorkspaceResourcesRequest": {
         "type": "object",
@@ -27029,10 +27029,10 @@
           "usedBy": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/loco.resource.v1.ResourceUser"
             },
             "title": "used_by",
-            "description": "used_by holds the slugs of the resources whose stored variables refer to this resource."
+            "description": "used_by holds the other resources whose stored variables refer to this resource, by slug."
           },
           "keysCreatedAt": {
             "oneOf": [
@@ -27267,6 +27267,26 @@
         },
         "title": "ResourceTypeCount",
         "additionalProperties": false
+      },
+      "loco.resource.v1.ResourceUser": {
+        "type": "object",
+        "properties": {
+          "resourceSlug": {
+            "type": "string",
+            "title": "resource_slug"
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.resource.v1.VariableReference"
+            },
+            "title": "references",
+            "description": "references lists what its variables read, by variable name."
+          }
+        },
+        "title": "ResourceUser",
+        "additionalProperties": false,
+        "description": "ResourceUser is a resource whose stored variables refer to another."
       },
       "loco.resource.v1.RestartResourceRequest": {
         "type": "object",
@@ -27827,6 +27847,24 @@
         "title": "UpdateResourceResponse",
         "additionalProperties": false,
         "description": "UpdateResourceResponse is the response containing the updated resource ID."
+      },
+      "loco.resource.v1.VariableReference": {
+        "type": "object",
+        "properties": {
+          "variable": {
+            "type": "string",
+            "title": "variable",
+            "description": "variable is the name of the variable that holds the reference."
+          },
+          "key": {
+            "type": "string",
+            "title": "key",
+            "description": "key is the output it reads."
+          }
+        },
+        "title": "VariableReference",
+        "additionalProperties": false,
+        "description": "VariableReference is one reference a variable makes to another resource's output:\n ${{ \u003cslug\u003e.\u003ckey\u003e }} in the variable's value."
       },
       "loco.secret.v1.DeleteSecretsRequest": {
         "type": "object",

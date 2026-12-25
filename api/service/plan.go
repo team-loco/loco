@@ -437,7 +437,11 @@ func deleteErrors(
 	}))
 	var errs []configplan.Error
 	for _, name := range deleted {
-		if err := resourceInUse(users[name]); err != nil {
+		var slugs []string
+		for _, user := range users[name] {
+			slugs = append(slugs, user.GetResourceSlug())
+		}
+		if err := resourceInUse(slugs); err != nil {
 			errs = append(errs, configplan.Error{Service: name, Err: err})
 		}
 	}

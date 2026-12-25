@@ -552,7 +552,7 @@ export function VariablesSection({
 				<ConnectionVariables
 					resourceSlug={resourceSlug}
 					outputs={me.outputs.filter((output) => output.builtIn)}
-					usedBy={me.usedBy}
+					usedBy={me.usedBy.map((user) => user.resourceSlug)}
 					targets={useInTargets}
 				/>
 			)}

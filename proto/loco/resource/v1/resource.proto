@@ -846,6 +846,22 @@ message ResourceOutput {
   bool secret = 4;
 }
 
+// VariableReference is one reference a variable makes to another resource's output:
+// ${{ <slug>.<key> }} in the variable's value.
+message VariableReference {
+  // variable is the name of the variable that holds the reference.
+  string variable = 1;
+  // key is the output it reads.
+  string key = 2;
+}
+
+// ResourceUser is a resource whose stored variables refer to another.
+message ResourceUser {
+  string resource_slug = 1;
+  // references lists what its variables read, by variable name.
+  repeated VariableReference references = 2;
+}
+
 // ResourceOutputs is what one resource provides in the environment, read from the port, variables
 // and domain stored for it there.
 message ResourceOutputs {
@@ -853,8 +869,9 @@ message ResourceOutputs {
   // resource_slug is the name references use: ${{ <slug>.KEY }}.
   string resource_slug = 2;
   repeated ResourceOutput outputs = 3;
-  // used_by holds the slugs of the resources whose stored variables refer to this resource.
-  repeated string used_by = 4;
+  reserved 4;
+  // used_by holds the other resources whose stored variables refer to this resource, by slug.
+  repeated ResourceUser used_by = 7;
   // For a bucket, when its application keys in the environment were made: at creation or by the
   // last RotateBucketKeys.
   optional google.protobuf.Timestamp keys_created_at = 5;
@@ -863,8 +880,8 @@ message ResourceOutputs {
   optional google.protobuf.Timestamp previous_keys_expire_at = 6;
 }
 
-// ListResourceOutputsResponse lists every resource of the workspace by slug, or only the one
-// resource_id names.
+// ListResourceOutputsResponse lists the services and buckets of the workspace by slug, or only the
+// one resource_id names. A bucket with no address in the environment is left out.
 message ListResourceOutputsResponse {
   repeated ResourceOutputs resources = 1;
 }

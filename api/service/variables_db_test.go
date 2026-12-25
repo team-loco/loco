@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -36,10 +37,12 @@ const (
 	releaseMode       = "release"
 )
 
-// saveSettings stores the port and variables another service has in the fixture's environment.
-func (f *deployFixture) saveSettings(t *testing.T, id uuid.UUID, port int32, env map[string]string) {
+// saveSettings stores referencedPort and the variables another service has in the fixture's environment.
+func (f *deployFixture) saveSettings(t *testing.T, id uuid.UUID, env map[string]string) {
 	t.Helper()
-	spec, err := protojson.Marshal(&resourcev1.ServiceSpec{Routing: &resourcev1.RoutingConfig{Port: &port}})
+	spec, err := protojson.Marshal(
+		&resourcev1.ServiceSpec{Routing: &resourcev1.RoutingConfig{Port: new(int32(referencedPort))}},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +79,7 @@ func (f *deployFixture) referencedResource(t *testing.T, env map[string]string, 
 	if err != nil {
 		t.Fatalf("deploy %s: %v", referencedService, err)
 	}
-	f.saveSettings(t, id, referencedPort, env)
+	f.saveSettings(t, id, env)
 	insert := insertAppDomain
 	if _, err = f.pool.Exec(ctx, insert, id, f.envID, referencedDomain); err != nil {
 		t.Fatalf("domain of %s: %v", referencedService, err)
@@ -195,7 +198,7 @@ func TestAReferenceReadsTheVariablesAndPortSavedForAResourceThatNeverDeployed(t 
 	t.Parallel()
 	f := newDeployFixture(t)
 	api := f.otherResource(t, referencedService)
-	f.saveSettings(t, api, referencedPort, map[string]string{dbHostName: dbHostValue})
+	f.saveSettings(t, api, map[string]string{dbHostName: dbHostValue})
 
 	resp, err := f.deployVariables(t, api, map[string]string{
 		apiURLName: ref(referencedService, varref.PrivateURL),
@@ -624,6 +627,22 @@ func TestListSecretsNamesTheResourcesThatReadEachSecret(t *testing.T) {
 	}
 }
 
+// listOutputs reads the outputs of the fixture's environment with workspace read access.
+func (f *deployFixture) listOutputs(t *testing.T) *resourcev1.ListResourceOutputsResponse {
+	t.Helper()
+	server := NewResourceServer(
+		f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), nil, nil, nil, nil,
+	)
+	resp, err := server.ListResourceOutputs(
+		reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: f.workspaceReadScopes(t)}),
+		&resourcev1.ListResourceOutputsRequest{EnvironmentId: f.envID.String()},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp
+}
+
 func TestListResourceOutputsListsBuiltInsVariablesAndUsers(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
@@ -637,25 +656,7 @@ func TestListResourceOutputsListsBuiltInsVariablesAndUsers(t *testing.T) {
 		t.Fatalf("deploy: %v", err)
 	}
 
-	server := NewResourceServer(
-		f.pool,
-		f.queries,
-		testServiceDefaults(),
-		testClusterSilentAfter,
-		limits.Defaults(),
-		nil,
-		nil,
-		nil,
-		nil,
-	)
-	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: f.workspaceReadScopes(t)})
-	resp, err := server.ListResourceOutputs(
-		ctx,
-		&resourcev1.ListResourceOutputsRequest{EnvironmentId: f.envID.String()},
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	resp := f.listOutputs(t)
 	byName := map[string]*resourcev1.ResourceOutputs{}
 	for _, resource := range resp.GetResources() {
 		byName[resource.GetResourceSlug()] = resource
@@ -676,7 +677,8 @@ func TestListResourceOutputsListsBuiltInsVariablesAndUsers(t *testing.T) {
 	if !maps.Equal(outputs, want) || !builtIn[varref.PrivateURL] || builtIn[dbHostName] {
 		t.Fatalf("outputs of %s = %v (built in %v), want %v", referencedService, outputs, builtIn, want)
 	}
-	if used := byName[referencedService].GetUsedBy(); len(used) != 1 || used[0] != deployFixtureService {
+	used := byName[referencedService].GetUsedBy()
+	if len(used) != 1 || used[0].GetResourceSlug() != deployFixtureService {
 		t.Fatalf("%s used by %v, want %s", referencedService, used, deployFixtureService)
 	}
 	if used := byName[deployFixtureService].GetUsedBy(); len(used) != 0 {
@@ -716,5 +718,49 @@ func TestRegionUpdateKeepsTheResolvedVariablesOfTheRunningDeployment(t *testing.
 	}
 	if got := desiredPayload(t, f).AppSpec.ServiceSpec.Deployment.Env; !maps.Equal(got, running.PlainEnv) {
 		t.Fatalf("application env after the region update = %v, want %v", got, running.PlainEnv)
+	}
+}
+
+func TestListResourceOutputsNamesTheVariablesThatReadEachResource(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	const cacheName, jobName = "cache", "nightly"
+	apiID := f.otherResource(t, referencedService)
+	f.otherResource(t, cacheName)
+	f.saveSettings(t, apiID, map[string]string{"SELF": ref(referencedService, varref.PrivateHost)})
+	f.saveSettings(t, f.resourceID, map[string]string{
+		apiURLName: ref(referencedService, varref.PrivateURL),
+		"BOTH":     ref(referencedService, varref.PrivateHost) + ref(cacheName, varref.Port),
+		"TWICE":    ref(referencedService, varref.Port) + ref(referencedService, varref.Port),
+	})
+	jobID, err := f.queries.CreateResource(t.Context(), genDb.CreateResourceParams{
+		WorkspaceID: f.workspaceID(t), Slug: jobName, Name: jobName, Type: genDb.ResourceTypeJob, CreatedBy: f.userID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.saveSettingsIn(t, jobID, f.envID, map[string]string{apiURLName: ref(referencedService, varref.PublicURL)})
+
+	resp := f.listOutputs(t)
+	got := map[string][]string{}
+	for _, resource := range resp.GetResources() {
+		for _, user := range resource.GetUsedBy() {
+			for _, reference := range user.GetReferences() {
+				got[resource.GetResourceSlug()] = append(got[resource.GetResourceSlug()],
+					user.GetResourceSlug()+" "+reference.GetVariable()+" "+reference.GetKey())
+			}
+		}
+	}
+	want := map[string][]string{
+		referencedService: {
+			jobName + " " + apiURLName + " " + varref.PublicURL,
+			deployFixtureService + " " + apiURLName + " " + varref.PrivateURL,
+			deployFixtureService + " BOTH " + varref.PrivateHost,
+			deployFixtureService + " TWICE " + varref.Port,
+		},
+		cacheName: {deployFixtureService + " BOTH " + varref.Port},
+	}
+	if !maps.EqualFunc(got, want, slices.Equal) {
+		t.Fatalf("references = %v, want %v", got, want)
 	}
 }
