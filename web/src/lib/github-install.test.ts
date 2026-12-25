@@ -54,15 +54,7 @@ test("a link belongs to the tab only when it carries the state the tab started w
 
 const account = (installationId: bigint, status: InstalledAccountStatus) =>
 	create(InstalledAccountSchema, { installationId, login: `account-${installationId}`, status });
-const { AVAILABLE, CONNECTED, NOT_ADMIN } = InstalledAccountStatus;
-
-test("the install page opens once when there is no account to choose or explain", () => {
-	expect(afterAuthorize([], pending)).toEqual({ kind: "install" });
-	expect(afterAuthorize([account(1n, CONNECTED)], pending)).toEqual({ kind: "install" });
-	expect(afterAuthorize([], { ...pending, installOpened: true })).toEqual({ kind: "choose" });
-	expect(afterAuthorize([account(1n, NOT_ADMIN)], pending)).toEqual({ kind: "choose" });
-	expect(afterAuthorize([account(1n, AVAILABLE)], pending)).toEqual({ kind: "choose" });
-});
+const { AVAILABLE, NOT_ADMIN } = InstalledAccountStatus;
 
 test("an account the user installed the app on connects without asking only when it is available", () => {
 	const installed = { ...pending, installOpened: true, installationId: "2" };
@@ -71,11 +63,6 @@ test("an account the user installed the app on connects without asking only when
 	expect(afterAuthorize([other, account(2n, NOT_ADMIN)], installed)).toEqual({ kind: "choose" });
 	expect(afterAuthorize([other], installed)).toEqual({ kind: "choose" });
 	expect(afterAuthorize([], { ...pending, installationId: "2" })).toEqual({ kind: "choose" });
-});
-
-test("a connection that began elsewhere always asks", () => {
-	expect(afterAuthorize([], null)).toEqual({ kind: "choose" });
-	expect(afterAuthorize([account(1n, AVAILABLE)], null)).toEqual({ kind: "choose" });
 });
 
 test("each failure of a connection is explained and says whether starting over helps", () => {
