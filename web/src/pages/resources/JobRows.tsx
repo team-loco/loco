@@ -1,12 +1,10 @@
 import { useMemo } from "react";
-import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
 import { queryJobActivity } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { JobActivity } from "@gen/loco/resource/v1/resource_pb";
 
 import { CellText, type DataColumn } from "@/components/design/DataTable";
 import { ErrorState } from "@/components/design/ErrorState";
-import { StatusBadge } from "@/components/design/StatusBadge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { configuredJob, describeSchedule, isManualJob } from "@/lib/job";
 import { principalLabel } from "@/lib/deployment-utils";
@@ -17,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { timelineTicks } from "@/pages/dashboard/job-timeline";
 import { MARK_CLASS, MARK_LABEL, runKind } from "@/pages/job/chart";
 import { runDurationMs } from "@/pages/job/runs";
-import { JOB_STATE_STYLE, jobSnapshot, jobState } from "@/pages/job/state";
+import { jobSnapshot } from "@/pages/job/state";
 import { useJobActivity } from "@/pages/job/useJobActivity";
 
 import { NameCell, plainCells, Regions, StatusCell, type SharedCellValues } from "./cells";
@@ -115,12 +113,11 @@ function nextCell(
 }
 
 function columns(
-	environment: Environment,
+	environmentId: string,
 	activities: ReadonlyMap<string, JobActivity>,
 	nowMs: number,
 	pref: ReturnType<typeof useTimePreferences>,
 ): DataColumn<ListRow>[] {
-	const environmentId = environment.id;
 	const pausedOf = ({ resource }: ResourceRow) => {
 		const job = configuredJob(resource, environmentId);
 		return job?.paused === true && !isManualJob(job.schedule);
@@ -134,22 +131,12 @@ function columns(
 			size: 120,
 			accessorFn: (row) => (isDraftRow(row) ? undefined : row.cells.get(environmentId)?.status),
 			meta: { fit: true, label: "Status" },
-			cell: ({ row }) => {
-				if (isDraftRow(row.original)) return <StatusCell row={row.original} />;
-				const snap = jobSnapshot(environmentStatus(row.original.resource, environmentId));
-				return (
-					<StatusBadge
-						{...JOB_STATE_STYLE[
-							jobState(
-								pausedOf(row.original),
-								snap.actives,
-								lastOf(row.original),
-								configuredJob(row.original.resource, environmentId)?.schedule ?? "",
-							)
-						]}
-					/>
-				);
-			},
+			cell: ({ row }) => (
+				<StatusCell
+					row={row.original}
+					lastRun={isDraftRow(row.original) ? undefined : activities.get(row.original.resource.id)?.lastFinishedRun}
+				/>
+			),
 		},
 		{
 			id: "name",
@@ -158,19 +145,12 @@ function columns(
 			accessorFn: rowName,
 			meta: { primary: true },
 			cell: ({ row }) => {
-				if (isDraftRow(row.original)) return <NameCell row={row.original} showType={false} />;
-				const { resource } = row.original;
-				const config = configuredJob(resource, environmentId);
+				if (isDraftRow(row.original)) return <NameCell row={row.original} />;
+				const config = configuredJob(row.original.resource, environmentId);
 				const schedule = config?.schedule ?? "";
 				const tz = (config?.timeZone ?? "") || "UTC";
 				return (
-					<div className="flex min-w-0 flex-col gap-0.5">
-						<CellText text={resource.name} className="text-[14.5px] font-medium text-foreground" />
-						<CellText
-							text={isManualJob(schedule) ? "" : `${describeSchedule(schedule)}, ${tz}`}
-							className="text-[12px] text-fg3"
-						/>
-					</div>
+					<NameCell row={row.original} sub={isManualJob(schedule) ? "" : `${describeSchedule(schedule)}, ${tz}`} />
 				);
 			},
 		},
@@ -256,14 +236,15 @@ export function JobsGroup({
 	drafts,
 }: {
 	view: ResourceView;
-	cells: SharedCellValues & { active: Environment };
+	cells: SharedCellValues;
 	group: ResourceGroup;
 	drafts: DraftRow[];
 }) {
-	const { nowMs, active: environment } = cells;
+	const { nowMs } = cells;
+	const environmentId = cells.active?.id ?? "";
 	const pref = useTimePreferences();
 	const { query: activity } = useJobActivity({
-		environmentId: environment.id,
+		environmentId,
 		resourceIds: group.resources.map((resource) => resource.id),
 		windowMs: DAY_MS,
 		bucketCount: PAST_BUCKETS,
@@ -272,8 +253,8 @@ export function JobsGroup({
 	const activityJobs = activity.data?.jobs;
 	const activities = useMemo(() => new Map((activityJobs ?? []).map((c) => [c.resourceId, c])), [activityJobs]);
 	const cols = useMemo(
-		() => withResourceColumns(columns(environment, activities, nowMs, pref)),
-		[environment, activities, nowMs, pref],
+		() => withResourceColumns(columns(environmentId, activities, nowMs, pref)),
+		[environmentId, activities, nowMs, pref],
 	);
 	return (
 		<GroupTable

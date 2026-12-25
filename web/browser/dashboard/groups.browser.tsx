@@ -1,5 +1,13 @@
 import { create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
+import {
+	DeploymentSchema,
+	DeploymentService,
+	DeploymentStatus,
+	PlacementStatus,
+} from "@gen/loco/deployment/v1/deployment_pb";
 import { JobRunOutcome } from "@gen/loco/deployment/v1/job_pb";
+import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import {
 	type MetricSeries,
@@ -446,19 +454,6 @@ test("Browse objects in a bucket's row menu opens the bucket with its browser op
 	expect(new URLSearchParams(router.state.location.search).get("browse")).toBe("1");
 });
 
-test("returning to an earlier filter opens its first page, not the page it was left on", async () => {
-	await setup("resources", desktop, groupsApi([...manyServices, job, bucket]));
-	const services = page.getByRole("table", { name: "Services", exact: true });
-	await page.getByRole("button", { name: "Next page" }).first().click();
-	await expect.element(services.getByText("service-29", { exact: true })).toBeVisible();
-	const search = page.getByPlaceholder("Search name, image, version");
-	await search.fill("service-2");
-	await expect.element(services.getByText("service-20", { exact: true })).toBeVisible();
-	await search.fill("");
-	await expect.element(services.getByText("service-00", { exact: true })).toBeVisible();
-	await expect.element(services.getByText("service-29", { exact: true })).not.toBeInTheDocument();
-});
-
 const params = (search: string) => Object.fromEntries(new URLSearchParams(search));
 
 test("each group keeps its own page in the URL, and a shared link opens it", async () => {
@@ -551,15 +546,6 @@ test("a draft opens from the resources page and is discarded from its row", asyn
 	await expect.element(page.getByRole("button", { name: "Actions for draft-api" })).not.toBeInTheDocument();
 });
 
-test("the dashboard lists no resources and asks for no list of them", async () => {
-	const { api } = await setup("dashboard", desktop, groupsApi());
-	await expect.element(page.getByRole("region", { name: "Jobs", exact: true })).toBeVisible();
-	await expect.element(page.getByRole("table", { name: "Services", exact: true })).not.toBeInTheDocument();
-	await expect.element(page.getByPlaceholder("Search name, image, version")).not.toBeInTheDocument();
-	const lists = api.requests(ResourceService, "listWorkspaceResources");
-	expect(lists.filter((r) => r.includeTotalCount || r.includeFacets)).toEqual([]);
-});
-
 test("at 1280px no group's table scrolls sideways with its default columns", async () => {
 	const long = create(ResourceSchema, { ...job, name: "nightly-recommendations-reindex-for-every-region" });
 	const api = groupsApi([...resources, long, bucket]).on(ResourceService, {
@@ -584,4 +570,166 @@ test("at 1280px no group's table scrolls sideways with its default columns", asy
 		const scroller = table.element().parentElement!;
 		await expect.poll(() => scroller.scrollWidth, { message: name }).toBeLessThanOrEqual(scroller.clientWidth);
 	}
+});
+
+const running = create(DeploymentSchema, {
+	id: "dep-job",
+	resourceId: job.id,
+	environmentId: "env-1",
+	status: DeploymentStatus.RUNNING,
+	createdAt: timestampFromMs(Date.now() - 3_600_000),
+	placements: [{ region: "us-ca-1", live: true, status: PlacementStatus.RUNNING }],
+	spec: {
+		spec: {
+			case: "job",
+			value: {
+				schedule: "0 3 * * *",
+				timeZone: "UTC",
+				build: { type: "image", image: "registry.example.com/report:1" },
+				regions: { "us-ca-1": { cpu: "100m", memory: "128Mi" } },
+			},
+		},
+	},
+});
+
+const deployedJob = (health: ResourceStatus) =>
+	create(ResourceSchema, {
+		id: job.id,
+		workspaceId: job.workspaceId,
+		slug: job.slug,
+		name: job.name,
+		type: job.type,
+		environments: job.environments,
+		environmentStatuses: [
+			{
+				environmentId: "env-1",
+				status: health,
+				regions: [{ region: "us-ca-1", deploymentId: running.id, servingDeploymentId: running.id }],
+			},
+		],
+	});
+
+test("a job restarts from its row with the default columns", async () => {
+	const api = groupsApi([deployedJob(ResourceStatus.HEALTHY)]).on(DeploymentService, {
+		getDeployment: () => ({ deployment: running }),
+		createDeployment: () => ({}),
+	});
+	await setup("resources", desktop, api);
+	await page.getByRole("button", { name: `Actions for ${job.name}`, exact: true }).click();
+	const restart = page.getByRole("menuitem", { name: /^Restart/ });
+	await expect.element(restart).not.toHaveAttribute("aria-disabled", "true");
+	await restart.click();
+	await page
+		.getByRole("dialog")
+		.getByRole("button", { name: /^(Restart|Redeploy)/ })
+		.click();
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toMatchObject([{ resourceId: job.id }]);
+});
+
+test("a degraded job whose last run passed reads Degraded", async () => {
+	const api = groupsApi([deployedJob(ResourceStatus.DEGRADED)]).on(ResourceService, {
+		queryJobActivity: () => ({
+			jobs: [{ resourceId: job.id, lastFinishedRun: { id: "run-1", outcome: JobRunOutcome.SUCCEEDED } }],
+		}),
+	});
+	await setup("resources", desktop, api);
+	const row = page.getByRole("table", { name: "Jobs", exact: true }).getByRole("row").filter({ hasText: job.name });
+	await expect.element(row.getByText("Degraded", { exact: true })).toBeVisible();
+	await expect.element(row.getByText("Scheduled", { exact: true })).not.toBeInTheDocument();
+});
+
+test("a job's name is a link to it", async () => {
+	await setup("resources", desktop, groupsApi());
+	await expect
+		.element(page.getByRole("link", { name: job.name, exact: true }))
+		.toHaveAttribute("href", "/org/org-1/wks/wks-1/resource/job-1?env=production");
+});
+
+test.each([
+	["Services", longName, "res-0"],
+	["Jobs", job.name, "job-1"],
+	["Buckets", "uploads", "bkt-1"],
+])("a row of %s opens its resource in the shown environment", async (table, name, id) => {
+	const api = groupsApi().on(EnvironmentService, {
+		listEnvironments: () => ({
+			environments: ["production", "staging"].map((slug, i) => ({
+				id: `env-${String(i + 1)}`,
+				workspaceId: "wks-1",
+				slug,
+				name: slug,
+			})),
+		}),
+	});
+	const { router } = await setup("resources", desktop, api, "?env=staging");
+	const row = page.getByRole("table", { name: table, exact: true }).getByRole("row").filter({ hasText: name });
+	await row.getByRole("cell").first().click();
+	await expect.poll(() => router.state.location.pathname).toMatch(new RegExp(`/resource/${id}$`));
+	expect(params(router.state.location.search)).toEqual({ env: "staging" });
+});
+
+test("a workspace without environments lists its resources", async () => {
+	const api = groupsApi().on(EnvironmentService, { listEnvironments: () => ({ environments: [] }) });
+	await setup("resources", desktop, api, "");
+	await expect.element(page.getByRole("table", { name: "Services", exact: true }).getByText(longName)).toBeVisible();
+	await expect.element(page.getByRole("table", { name: "Jobs", exact: true }).getByText(job.name)).toBeVisible();
+	await expect.element(page.getByRole("table", { name: "Buckets", exact: true }).getByText("uploads")).toBeVisible();
+});
+
+test("environments that fail to load are reported above the resources", async () => {
+	const api = groupsApi().on(EnvironmentService, {
+		listEnvironments: () => {
+			throw new ConnectError("environments unavailable", Code.Internal);
+		},
+	});
+	await setup("resources", desktop, api, "");
+	await expect.element(page.getByRole("alert")).toMatchTextContent(/environments/);
+	await expect.element(page.getByRole("table", { name: "Services", exact: true }).getByText(longName)).toBeVisible();
+});
+
+test("jobs keep their reservations when the services fail to load", async () => {
+	const api = groupsApi().on(ResourceService, {
+		listWorkspaceResources: (request) => {
+			if (request.type === ResourceType.SERVICE) throw new ConnectError("no services", Code.Internal);
+			const found = request.type === ResourceType.JOB ? [job] : [];
+			return { resources: found, totalCount: found.length, facets: request.includeFacets ? {} : undefined };
+		},
+		listResourceAllocations: () => ({
+			coverage: { reportingClusters: 1 },
+			resources: [{ resourceId: job.id, cpuMillicores: 250n }],
+		}),
+	});
+	await setup("resources", desktop, api, "?env=production&jobCols=status,reserved-cpu");
+	const row = page.getByRole("table", { name: "Jobs", exact: true }).getByRole("row").filter({ hasText: job.name });
+	await expect.element(row).toMatchTextContent("0.25 vCPU");
+});
+
+test("with only buckets shown the reservations request names no resource", async () => {
+	const { api } = await setup("resources", desktop, groupsApi(), "?env=production&type=bucket");
+	await expect.poll(() => api.requests(ResourceService, "listResourceAllocations")).toHaveLength(1);
+	expect(api.requests(ResourceService, "listResourceAllocations")[0]).toMatchObject({
+		resourceIds: ["00000000-0000-0000-0000-000000000000"],
+		pageSize: 1,
+	});
+});
+
+test("returning to an earlier filter opens its first page, not the page it was left on", async () => {
+	await setup("resources", desktop, groupsApi([...manyServices, job, bucket]));
+	const services = page.getByRole("table", { name: "Services", exact: true });
+	await page.getByRole("button", { name: "Next page" }).first().click();
+	await expect.element(services.getByText("service-29", { exact: true })).toBeVisible();
+	const search = page.getByPlaceholder("Search name, image, version");
+	await search.fill("service-2");
+	await expect.element(services.getByText("service-20", { exact: true })).toBeVisible();
+	await search.fill("");
+	await expect.element(services.getByText("service-00", { exact: true })).toBeVisible();
+	await expect.element(services.getByText("service-29", { exact: true })).not.toBeInTheDocument();
+});
+
+test("the dashboard lists no resources and asks for no list of them", async () => {
+	const { api } = await setup("dashboard", desktop, groupsApi());
+	await expect.element(page.getByRole("region", { name: "Jobs", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("table", { name: "Services", exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByPlaceholder("Search name, image, version")).not.toBeInTheDocument();
+	const lists = api.requests(ResourceService, "listWorkspaceResources");
+	expect(lists.filter((r) => r.includeTotalCount || r.includeFacets)).toEqual([]);
 });

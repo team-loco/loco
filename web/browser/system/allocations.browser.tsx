@@ -135,7 +135,7 @@ test("workspace allocation sorting resets paging and resource search preserves w
 	expect(allocationRequests().at(-1)).toMatchObject({
 		workspaceId: "ws-0",
 		environmentId: "env-1",
-		resourceIds: [],
+		resourceIds: ["00000000-0000-0000-0000-000000000000"],
 		pageSize: 1,
 	});
 	await expect.poll(builds).toBe("Workspace builds 0.3 vCPU · 128 MiB");

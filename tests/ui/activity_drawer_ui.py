@@ -35,7 +35,7 @@ out = Path(args.out)
 out.mkdir(parents=True, exist_ok=True)
 with session(out) as browser:
     context, page, errors = open_page(browser, state=state)
-    page.goto(f"{state['ui_url']}/org/{org}/wks/{workspace}?env=production")
+    page.goto(f"{state['ui_url']}/org/{org}/wks/{workspace}/resources?env=production")
     activity = page.get_by_role("button", name=re.compile(r"^Workspace activity, "))
     expect(page.get_by_role("link", name="svc-1", exact=True).first).to_be_visible()
     # A deployment event while the drawer is closed toasts what changed, with a link to the resource.

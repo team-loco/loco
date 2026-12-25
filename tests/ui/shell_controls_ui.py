@@ -235,7 +235,11 @@ def dashboard(page):
         state,
         f"UPDATE placements SET ready_replicas=48 FROM resources WHERE placements.resource_id=resources.id AND resources.workspace_id='{workspace}' AND resources.slug='dashboard-0';",
     )
-    page.goto(state["ui_url"] + base + "/resources?env=production")
+    page.goto(
+        state["ui_url"]
+        + base
+        + "/resources?env=production&cols=status,regions,replicas,traffic"
+    )
     ready = (
         page.get_by_role("table", name="Services", exact=True)
         .get_by_role("row")
@@ -251,7 +255,10 @@ def resource_counts(page):
         page.get_by_label("Filter by status", exact=True).get_by_role("button").first
     )
     expect(services.get_by_role("link", name="dashboard-0", exact=True)).to_be_visible()
-    expect(everything).to_have_text(re.compile(r"^All\s*([7-9]|[1-9]\d+)$"))
+    heading = page.get_by_role("heading", level=3, name=re.compile(r"^Services \d+$"))
+    total = int(heading.inner_text().split()[-1])
+    assert total >= 7, total
+    expect(everything).to_have_text(re.compile(rf"^All\s*{total}$"))
     with expect_rpc(
         page,
         "ListWorkspaceResources",

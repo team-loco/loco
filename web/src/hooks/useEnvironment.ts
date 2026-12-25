@@ -34,10 +34,16 @@ export function useEnvironments(enabled = true) {
 	const inWorkspace = activeOrgId !== null && activeWorkspaceId !== null;
 	const canListEnvironments =
 		inWorkspace && (scopes.holds(activeOrgId, activeWorkspaceId, Scope.READ) || grantedInWorkspace);
-	const { data, isLoading: environmentsLoading } = useQuery(
+	const {
+		data,
+		isLoading: environmentsLoading,
+		error,
+		refetch,
+	} = useQuery(
 		listEnvironments,
 		{ workspaceId: activeWorkspaceId ?? "" },
-		{ enabled: enabled && canListEnvironments },
+		// A page that shows a loading state for this list unmounts its readers, so a retry on mount never ends.
+		{ enabled: enabled && canListEnvironments, retryOnMount: false },
 	);
 	const environments = data?.environments ?? [];
 
@@ -56,6 +62,8 @@ export function useEnvironments(enabled = true) {
 		active,
 		requested,
 		setActive,
+		error,
+		refetch,
 		// A disabled query reports loading while another view fetches the same list.
 		isLoading: scopes.isLoading || (hasResourceGrants && grantedResources.isLoading) || environmentsLoading,
 	};

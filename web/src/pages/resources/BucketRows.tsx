@@ -1,4 +1,3 @@
-import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { useMemo, type ReactElement } from "react";
 
 import type { DataColumn } from "@/components/design/DataTable";
@@ -73,7 +72,7 @@ function columns(environmentId: string): DataColumn<ListRow>[] {
 			size: 230,
 			accessorFn: rowName,
 			meta: { primary: true },
-			cell: ({ row }) => <NameCell row={row.original} showType={false} />,
+			cell: ({ row }) => <NameCell row={row.original} />,
 		},
 		{
 			id: "regions",
@@ -118,13 +117,14 @@ export function BucketsGroup({
 	drafts,
 }: {
 	view: ResourceView;
-	cells: SharedCellValues & { active: Environment };
+	cells: SharedCellValues;
 	group: ResourceGroup;
 	drafts: DraftRow[];
 }) {
-	const { workspaceId, active: environment, environments } = cells;
-	const rows = buildRows(group.resources, [], environments, environment.id);
-	const usage = useBucketUsage(workspaceId, environment.id, environmentBucketIds(rows, environment.id));
-	const cols = useMemo(() => withResourceColumns(columns(environment.id)), [environment.id]);
+	const { workspaceId, environments } = cells;
+	const environmentId = cells.active?.id ?? "";
+	const rows = buildRows(group.resources, [], environments, environmentId);
+	const usage = useBucketUsage(workspaceId, environmentId, environmentBucketIds(rows, environmentId));
+	const cols = useMemo(() => withResourceColumns(columns(environmentId)), [environmentId]);
 	return <GroupTable view={view} group={group} drafts={drafts} columns={cols} cells={plainCells(cells, usage)} />;
 }

@@ -26,9 +26,6 @@ import type { ResourceView } from "./useResourceView";
 
 const LABELS = { service: "Services", job: "Jobs", bucket: "Buckets" } as const;
 const TABLE_IDS = { service: "resources", job: "resources-jobs", bucket: "resources-buckets" } as const;
-// The columns whose values come from a resource's deployments.
-const DEPLOYMENT_COLUMNS = ["version", "replicas", "deploy", "image"];
-
 /**
  * One type's heading, table and pager, its drafts after the first page's rows, the shown columns held in the URL;
  * nothing while it has no rows.
@@ -58,8 +55,7 @@ export function GroupTable({
 		history: "replace",
 		urlKeys: { cols: GROUP_PARAMS[kind].cols },
 	});
-	const needsDeployments = DEPLOYMENT_COLUMNS.some((id) => cols[id] === true);
-	const deployments = useCurrentDeployments(needsDeployments ? resources : []);
+	const deployments = useCurrentDeployments(kind === "bucket" ? [] : resources);
 	const rows = buildRows(resources, deployments, environments, active?.id);
 	const shownDrafts = group.pager.page === 0 ? drafts : [];
 	const data: ListRow[] = [...rows, ...shownDrafts];
@@ -83,7 +79,7 @@ export function GroupTable({
 				onRetry={group.query.refetch}
 			/>
 		);
-	const loading = group.loading && !view.draftsOnly;
+	const { loading } = group;
 	if (!loading && resources.length + drafts.length === 0) return null;
 	return (
 		<ResourceCellContext value={cells}>
@@ -94,7 +90,7 @@ export function GroupTable({
 				label={LABELS[kind]}
 				loading={loading}
 				rowAction="navigate"
-				onRowClick={(row) => void navigate(rowPath(row.original, orgId, workspaceId, search))}
+				onRowClick={(row) => void navigate(rowPath(row.original, orgId, workspaceId, search, active?.slug))}
 				className="[--row-h:62px]"
 			/>
 			<GroupPager group={group} defaultSize={GROUP_PAGE_SIZES[kind]} extra={shownDrafts.length} />

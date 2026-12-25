@@ -1,12 +1,13 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { skipToken, useQuery as useConnectQuery } from "@connectrpc/connect-query";
 import { keepPreviousData } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { parseAsNumberLiteral, useQueryStates } from "nuqs";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import {
 	ResourceOrder,
 	ResourceStatus,
+	ResourceType,
 	type ListWorkspaceResourcesRequestSchema,
 	type ResourceFacets,
 } from "@gen/loco/resource/v1/resource_pb";
@@ -27,6 +28,7 @@ import {
 	STATUS_FILTERS,
 	type GroupKind,
 } from "./table";
+import type { ResourceView } from "./useResourceView";
 
 export type ResourcesInput = MessageInitShape<typeof ListWorkspaceResourcesRequestSchema>;
 
@@ -115,23 +117,20 @@ export function useResourceFacets(countInput: ResourcesInput, allRegionsInput: R
 
 export type ResourceGroup = ReturnType<typeof useResourceGroup>;
 
+const GROUP_TYPE = { service: ResourceType.SERVICE, job: ResourceType.JOB, bucket: ResourceType.BUCKET } as const;
+
 /**
- * One type's polled page of resources with that type's own total, pager and page size, the page and size held in
- * the URL; nothing while not wanted.
+ * One type's polled page of the resources matching the view, with that type's own total, pager and page size, the
+ * page and size held in the URL; nothing while the view shows no resources of the type.
  */
-export function useResourceGroup({
-	kind,
-	input,
-	tokens,
-	onTokens,
-	wanted,
-}: {
-	kind: GroupKind;
-	input: ResourcesInput;
-	tokens: readonly string[];
-	onTokens: (tokens: string[] | null) => void;
-	wanted: boolean;
-}) {
+export function useResourceGroup(view: ResourceView, kind: GroupKind) {
+	const tokens = view.state[GROUP_PARAMS[kind].page];
+	const { setState } = view;
+	const onTokens = useCallback(
+		(next: string[] | null) => void setState({ [GROUP_PARAMS[kind].page]: next }),
+		[setState, kind],
+	);
+	const wanted = (view.filter.type === ALL || view.filter.type === kind) && !view.draftsOnly;
 	const defaultSize = GROUP_PAGE_SIZES[kind];
 	const parsers = useMemo(
 		() => ({ size: parseAsNumberLiteral(groupPageSizes(defaultSize)).withDefault(defaultSize) }),
@@ -143,7 +142,7 @@ export function useResourceGroup({
 	});
 	const listed = useTokenPage(
 		listWorkspaceResources,
-		{ ...input, pageSize: size },
+		{ ...view.listInput(GROUP_TYPE[kind]), pageSize: size },
 		tokens,
 		{
 			enabled: wanted,
@@ -158,8 +157,10 @@ export function useResourceGroup({
 	const { query } = listed;
 	// A skipped query still holds the placeholder of the input before it.
 	const data = wanted ? query.data : undefined;
-	const settled = wanted && query.isSuccess && !query.isPlaceholderData;
-	const emptyLaterPage = settled && tokens.length > 0 && data?.resources.length === 0;
+	const empty = data?.resources.length === 0;
+	const emptyLaterPage = empty && tokens.length > 0 && query.isSuccess && !query.isPlaceholderData;
+	// An empty page that is stale or past the end says nothing about whether the type has a match.
+	const unsettled = empty && (tokens.length > 0 || query.isPlaceholderData);
 	// Deleting a later page's last row leaves its token past the end, so the group steps back to the page before.
 	// The tokens live in the URL, which this syncs to that page.
 	useEffect(() => {
@@ -173,8 +174,7 @@ export function useResourceGroup({
 		wanted,
 		query,
 		error: wanted ? listed.error : null,
-		loading: wanted && (query.isPending || listed.resetting),
-		ready: !wanted || query.isSuccess,
+		loading: wanted && (query.isPending || listed.resetting || unsettled),
 		resources: data?.resources ?? [],
 		total: data?.totalCount,
 		pager,
