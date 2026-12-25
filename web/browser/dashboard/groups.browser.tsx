@@ -232,7 +232,7 @@ test("the bucket row reads the usage gauges with max and the request metrics in 
 test("the gateway time to first byte of every bucket on the page comes from one request", async () => {
 	const second = bucketResource("bkt-2", "backups", "backups.onloco.app");
 	const { api } = await setup("dashboard", desktop, groupsApi([...everything, second]));
-	await expect.element(page.getByText("backups", { exact: true })).toBeVisible();
+	await expect.element(card().getByText("backups", { exact: true })).toBeVisible();
 	await expect.poll(() => api.requests(ObservabilityService, "queryRequestMetrics")).toHaveLength(1);
 	expect(api.requests(ObservabilityService, "queryRequestMetrics")[0]!.resourceIds.toSorted()).toEqual([
 		"bkt-1",

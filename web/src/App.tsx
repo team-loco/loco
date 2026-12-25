@@ -46,6 +46,7 @@ import { pageImporters } from "@/lib/lazy-pages";
 
 const Deployments = lazy(async () => ({ default: (await pageImporters.Deployments()).Deployments }));
 const Dashboard = lazy(async () => ({ default: (await pageImporters.Dashboard()).Dashboard }));
+const ServiceMap = lazy(async () => ({ default: (await pageImporters.ServiceMap()).ServiceMap }));
 const Resources = lazy(async () => ({ default: (await pageImporters.Resources()).Resources }));
 const Resource = lazy(async () => ({ default: (await pageImporters.Resource()).Resource }));
 const Observability = lazy(async () => ({ default: (await pageImporters.Observability()).Observability }));
@@ -362,6 +363,15 @@ export function AppRoutes() {
 								<>
 									<PageTitle title="Deployments" />
 									<Deployments />
+								</>
+							}
+						/>
+						<Route
+							path="map"
+							element={
+								<>
+									<PageTitle title="Service map" />
+									<ServiceMap />
 								</>
 							}
 						/>
