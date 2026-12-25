@@ -39,6 +39,7 @@ import {
 	auditPath,
 	previewsPath,
 	secretsPath,
+	serviceMapPath,
 	webhooksPath,
 	inResourcesSection,
 	observabilityPath,
@@ -197,6 +198,8 @@ export function useNavSections(): NavSection[] {
 	const envParams: Record<string, string> = env !== null ? { env } : {};
 	const hasWs = activeOrgId !== null && activeWorkspaceId !== null;
 	const wsBase = hasWs ? workspacePath(activeOrgId, activeWorkspaceId) : null;
+	// The service map is reached from the dashboard and keeps it current.
+	const dashboardPaths = hasWs ? [wsBase, serviceMapPath(activeOrgId, activeWorkspaceId)] : [];
 	const onObs = wsBase !== null && pathname.startsWith(`${wsBase}/observability`);
 	const { range, from, to, q, r } = loadCarried(search);
 	const carried = { range, from, to };
@@ -215,7 +218,7 @@ export function useNavSections(): NavSection[] {
 					icon: <LayoutGridIcon />,
 					keywords: "home overview",
 					to: wsBase !== null ? withEnv(wsBase, env) : undefined,
-					active: pathname === wsBase,
+					active: dashboardPaths.includes(pathname),
 				},
 				{
 					name: "Resources",

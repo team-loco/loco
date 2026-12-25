@@ -1,0 +1,87 @@
+import { describe, expect, test } from "bun:test";
+
+import { CARD_SPACING, layoutGraph, roundedPath, routeLine, type Point } from "./layout";
+
+const link = (from: string, to: string) => ({ from, to });
+
+/** The boxes a line's straight runs pass through, apart from the two it joins. */
+function crossed(ids: string[], links: { from: string; to: string }[]) {
+	const { positions } = layoutGraph(ids, links, CARD_SPACING);
+	const { width, height } = CARD_SPACING;
+	const inside = (a: Point, b: Point, box: Point) =>
+		Math.max(a.x, b.x) > box.x &&
+		Math.min(a.x, b.x) < box.x + width &&
+		Math.max(a.y, b.y) > box.y &&
+		Math.min(a.y, b.y) < box.y + height;
+	return links.flatMap(({ from, to }) => {
+		const points = routeLine(positions.get(from)!, positions.get(to)!, CARD_SPACING);
+		return ids.filter((id) => points.slice(1).some((point, i) => inside(points[i]!, point, positions.get(id)!)));
+	});
+}
+
+/** Whether two straight runs lie on each other for part of their length. */
+function overlap([a, b]: [Point, Point], [c, d]: [Point, Point]) {
+	const shared = (p: number, q: number, r: number, s: number) =>
+		Math.min(Math.max(p, q), Math.max(r, s)) > Math.max(Math.min(p, q), Math.min(r, s));
+	if (a.y === b.y && c.y === d.y) return a.y === c.y && shared(a.x, b.x, c.x, d.x);
+	if (a.x === b.x && c.x === d.x) return a.x === c.x && shared(a.y, b.y, c.y, d.y);
+	return false;
+}
+
+const runs = (points: Point[]) => points.slice(1).map((point, i): [Point, Point] => [points[i]!, point]);
+
+describe("routeLine", () => {
+	test.each([
+		["beside each other", ["a", "b"], [link("a", "b"), link("b", "a")]],
+		["a column apart", ["a", "c", "b"], [link("a", "c"), link("c", "b"), link("a", "b"), link("b", "a")]],
+	])("draws two resources that read each other apart when %s", (_, ids, links) => {
+		const { positions } = layoutGraph(ids, links, CARD_SPACING);
+		const there = runs(routeLine(positions.get("a")!, positions.get("b")!, CARD_SPACING));
+		const back = runs(routeLine(positions.get("b")!, positions.get("a")!, CARD_SPACING));
+		expect(there.some((run) => back.some((other) => overlap(run, other)))).toBe(false);
+	});
+});
+
+describe("layoutGraph", () => {
+	test("puts a caller left of what it reads", () => {
+		const { positions } = layoutGraph(["db", "api", "web"], [link("web", "api"), link("api", "db")], CARD_SPACING);
+		expect(positions.get("web")!.x).toBeLessThan(positions.get("api")!.x);
+		expect(positions.get("api")!.x).toBeLessThan(positions.get("db")!.x);
+	});
+
+	test("places two resources that read each other", () => {
+		const { positions } = layoutGraph(["a", "b"], [link("a", "b"), link("b", "a")], CARD_SPACING);
+		expect(positions.get("a")!.x).toBeLessThan(positions.get("b")!.x);
+	});
+
+	test("gives every box its own place inside the canvas", () => {
+		const ids = Array.from({ length: 500 }, (_, i) => `r${String(i)}`);
+		const links = ids.slice(1, 300).map((id) => link(id, "r0"));
+		const { positions, width, height } = layoutGraph(ids, links, CARD_SPACING);
+		const places = [...positions.values()];
+		expect(new Set(places.map((p) => `${String(p.x)},${String(p.y)}`)).size).toBe(500);
+		expect(places.every((p) => p.x + CARD_SPACING.width <= width && p.y + CARD_SPACING.height <= height)).toBe(true);
+	});
+
+	test("runs no line through a box", () => {
+		const ids = ["web", "worker", "api", "auth", "db"];
+		const links = [
+			link("web", "api"),
+			link("api", "auth"),
+			link("auth", "db"),
+			link("web", "db"),
+			link("worker", "db"),
+			link("db", "web"),
+		];
+		expect(crossed(ids, links)).toEqual([]);
+	});
+});
+
+test("roundedPath turns a corner with a curve", () => {
+	const path = roundedPath([
+		{ x: 0, y: 0 },
+		{ x: 40, y: 0 },
+		{ x: 40, y: 40 },
+	]);
+	expect(path).toBe("M0,0 L32,0 Q40,0 40,8 L40,40");
+});

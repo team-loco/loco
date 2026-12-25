@@ -114,6 +114,10 @@ export function withEnv(path: string, env: string | null): string {
 	return serializeEnv(path, { env });
 }
 
+export function serviceMapPath(orgId: string, workspaceId: string, env: string | null = null): string {
+	return serializeEnv(workspacePath(orgId, workspaceId, "map"), { env });
+}
+
 export function resourcesPath(orgId: string, workspaceId: string): string {
 	return workspacePath(orgId, workspaceId, "resources");
 }
