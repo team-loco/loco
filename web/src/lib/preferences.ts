@@ -1,10 +1,9 @@
-import { useEffect } from "react";
+import { createContext, use, useEffect } from "react";
 import { callUnaryMethod, createConnectQueryKey, useQuery, useTransport } from "@connectrpc/connect-query";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useMutationState, useQueryClient } from "@tanstack/react-query";
 import { getPreferences, updatePreferences } from "@gen/loco/user/v1/user-UserService_connectquery";
 import {
 	AccountPreferencesSchema,
-	GetPreferencesResponseSchema,
 	PinnedQueriesSchema,
 	WorkspacePreferencesSchema,
 	type AccountPreferences,
@@ -22,35 +21,45 @@ import { useStoredJSON } from "./useStorage";
 
 type AccountChange = Partial<Omit<AccountPreferences, "$typeName" | "$unknown">>;
 
-/** The cached preferences of one request, and how a save writes them ahead of the API's answer. */
-function usePreferencesCache(input: { workspaceId?: string }) {
+/** The preferences the API confirmed for one request. Saves still under way are laid over them on screen. */
+function useConfirmedPreferences(input: { workspaceId?: string }) {
 	const transport = useTransport();
 	const queryClient = useQueryClient();
 	const queryKey = createConnectQueryKey({ schema: getPreferences, input, transport, cardinality: "finite" });
 	return {
 		transport,
-		queryKey,
-		read: () => queryClient.getQueryData<GetPreferencesResponse>(queryKey),
-		write: async (change: (current: GetPreferencesResponse) => GetPreferencesResponse) => {
-			// A read that started before this save would put the previous value back.
-			await queryClient.cancelQueries({ queryKey });
-			queryClient.setQueryData<GetPreferencesResponse>(queryKey, (data) =>
-				change(data ?? create(GetPreferencesResponseSchema)),
-			);
-		},
-		settle: async () => {
-			if (queryClient.isMutating({ mutationKey: queryKey }) === 1) await queryClient.invalidateQueries({ queryKey });
+		/** Applies a change the API saved. */
+		confirm: async (change: (current: GetPreferencesResponse) => GetPreferencesResponse) => {
+			const filter = { queryKey, exact: true };
+			// A read that started before the save would put the previous value back.
+			await queryClient.cancelQueries(filter);
+			const confirmed = queryClient.setQueryData<GetPreferencesResponse>(queryKey, (data) => data && change(data));
+			const read = queryClient.invalidateQueries(filter);
+			// Before the first load only the save under way holds the change, so it lasts until the read ends.
+			if (confirmed === undefined) await read;
 		},
 	};
 }
 
-/** Loads the signed-in person's account preferences, which `useAccountPreferences` reads. */
+const SAVE_ACCOUNT = ["save-account-preferences"];
+
+function withChanges(account: AccountPreferences | undefined, changes: AccountChange[]) {
+	if (changes.length === 0) return account;
+	return Object.assign({ ...(account ?? create(AccountPreferencesSchema)) }, ...changes) as AccountPreferences;
+}
+
+/** Loads the signed-in person's account preferences for the page's `AccountPreferencesContext`. */
 export function useLoadAccountPreferences(signedIn: boolean): AccountPreferences | undefined {
 	const { data, error, isLoadingError } = useQuery(getPreferences, {}, { enabled: signedIn });
-	const account = data?.account;
+	const saving = useMutationState({
+		filters: { mutationKey: SAVE_ACCOUNT, status: "pending" },
+		select: (mutation) => mutation.state.variables as AccountChange,
+	});
+	const account = withChanges(data?.account, saving);
+	const toasts = account?.toasts !== false;
 	useEffect(() => {
-		showToasts(account?.toasts !== false);
-	}, [account?.toasts]);
+		showToasts(toasts);
+	}, [toasts]);
 	useEffect(() => {
 		const signedOut = error?.code === Code.Unauthenticated;
 		if (isLoadingError && !signedOut) toastConnectError(error, "Could not load your preferences");
@@ -58,39 +67,34 @@ export function useLoadAccountPreferences(signedIn: boolean): AccountPreferences
 	return account;
 }
 
+export const AccountPreferencesContext = createContext<AccountPreferences | undefined>(undefined);
+
 /** The person's account preferences; undefined until they load and for a signed-out visitor. */
 export function useAccountPreferences(): AccountPreferences | undefined {
-	return useQuery(getPreferences, {}, { enabled: false }).data?.account;
+	return use(AccountPreferencesContext);
 }
 
-/** Saves the account settings a change carries, showing them at once and restoring them when the save fails. */
+/** Saves the account settings a change carries. They show while the save runs, and stay once it succeeds. */
 export function useSaveAccountPreferences() {
-	const cache = usePreferencesCache({});
-	const show = async (change: AccountChange) => {
-		if ("toasts" in change) showToasts(change.toasts !== false);
-		await cache.write((data) => ({
-			...data,
-			account: { ...(data.account ?? create(AccountPreferencesSchema)), ...change },
-		}));
-	};
+	const { transport, confirm } = useConfirmedPreferences({});
 	const { mutate } = useMutation({
-		mutationKey: cache.queryKey,
+		mutationKey: SAVE_ACCOUNT,
 		scope: { id: "account-preferences" },
 		mutationFn: async (change: AccountChange) =>
-			await callUnaryMethod(cache.transport, updatePreferences, { account: change }),
-		onMutate: async (change) => {
-			const account = cache.read()?.account;
-			const before = Object.fromEntries(
-				Object.keys(change).map((setting) => [setting, account?.[setting as keyof AccountChange]]),
-			) as AccountChange;
-			await show(change);
-			return before;
+			await callUnaryMethod(transport, updatePreferences, { account: change }),
+		onSuccess: async (_, change) => {
+			await confirm((current) => ({
+				...current,
+				account: { ...(current.account ?? create(AccountPreferencesSchema)), ...change },
+			}));
+			if ("toasts" in change) showToasts(change.toasts !== false);
 		},
-		onError: async (error, _, before) => {
-			if (before !== undefined) await show(before);
+		onError: (error, change) => {
+			// The message shows even when the toasts setting itself is what failed to save.
+			const before = "toasts" in change ? showToasts(true) : undefined;
 			toastConnectError(error, "Could not save your preference");
+			if (before !== undefined) showToasts(before);
 		},
-		onSettled: cache.settle,
 	});
 	return mutate;
 }
@@ -102,7 +106,6 @@ const PINNED = {
 	events: "pinnedEvents",
 } as const satisfies Record<ObservabilityView, keyof WorkspacePreferences>;
 const MAX_PINNED = 10;
-const NO_PINS: string[] = [];
 
 interface PinChange {
 	query: string;
@@ -130,32 +133,35 @@ export function usePinnedQueries(
 	const installation = workspaceId === "";
 	const [stored, store] = useStoredJSON(installation ? `loco:pinned-queries:v1:/:${view}` : null, storedPins);
 	const input = { workspaceId };
-	const cache = usePreferencesCache(input);
+	const { transport, confirm } = useConfirmedPreferences(input);
 	const { data } = useQuery(getPreferences, input, { enabled: !installation });
-	const pins = (queries: string[]) => ({ [field]: create(PinnedQueriesSchema, { queries }) });
-	const show = async (change: PinChange) => {
-		await cache.write((current) => {
-			const workspace = current.workspace ?? create(WorkspacePreferencesSchema);
-			return { ...current, workspace: { ...workspace, ...pins(withPin(workspace[field]?.queries ?? [], change)) } };
-		});
-	};
+	const mutationKey = ["save-pinned-query", workspaceId, view];
+	const saving = useMutationState({
+		filters: { mutationKey, status: "pending" },
+		select: (mutation) => mutation.state.variables as PinChange,
+	});
 	const { mutate } = useMutation({
-		mutationKey: cache.queryKey,
+		mutationKey,
 		scope: { id: "pinned-queries" },
 		mutationFn: async (change: PinChange) => {
 			// A save replaces the whole list, so it starts from the one another tab or computer may have changed.
-			const latest = await callUnaryMethod(cache.transport, getPreferences, input);
+			const latest = await callUnaryMethod(transport, getPreferences, input);
 			const queries = withPin(latest.workspace?.[field]?.queries ?? [], change);
-			await callUnaryMethod(cache.transport, updatePreferences, { workspaceId, workspace: pins(queries) });
+			const pins = { [field]: create(PinnedQueriesSchema, { queries }) };
+			await callUnaryMethod(transport, updatePreferences, { workspaceId, workspace: pins });
+			return pins;
 		},
-		onMutate: show,
-		onError: async (error, { query, pinned }) => {
-			await show({ query, pinned: !pinned });
+		onSuccess: async (pins) => {
+			await confirm((current) => ({
+				...current,
+				workspace: { ...(current.workspace ?? create(WorkspacePreferencesSchema)), ...pins },
+			}));
+		},
+		onError: (error, { pinned }) => {
 			toastConnectError(error, pinned ? "Could not pin the search" : "Could not unpin the search");
 		},
-		onSettled: cache.settle,
 	});
-	if (!installation) return [data?.workspace?.[field]?.queries ?? NO_PINS, mutate];
+	if (!installation) return [saving.reduce(withPin, data?.workspace?.[field]?.queries ?? []), mutate];
 	return [
 		stored,
 		(change, options) => {

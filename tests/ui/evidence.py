@@ -2415,6 +2415,8 @@ def capture(browser, state, shot, theme, narrow, target):
     if user is not None:
         authenticate(context, state, user["token"])
     if "color" in shot:
+        # Signed-out pages, and UI builds without the preferences API, read the colour from the browser.
+        script += f"localStorage.setItem('loco:color:v1', {json.dumps(shot['color'])});"
         color = "COLOR_THEME_" + shot["color"].upper().replace("-", "_")
 
         def with_color(route):

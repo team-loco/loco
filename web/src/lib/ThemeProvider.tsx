@@ -3,7 +3,7 @@ import { useLocation } from "react-router";
 
 import { useAuth } from "@/auth/AuthProvider";
 
-import { useLoadAccountPreferences, useSaveAccountPreferences } from "./preferences";
+import { AccountPreferencesContext, useLoadAccountPreferences, useSaveAccountPreferences } from "./preferences";
 import {
 	applyTheme,
 	colorThemes,
@@ -70,7 +70,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 	return (
 		<ThemeContext value={contextValue}>
 			<ThemeStylesheet color={page.color} />
-			{children}
+			<AccountPreferencesContext value={account}>{children}</AccountPreferencesContext>
 		</ThemeContext>
 	);
 }

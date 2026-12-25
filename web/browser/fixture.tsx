@@ -8,14 +8,12 @@ import {
 	type ServiceImpl,
 	type Transport,
 } from "@connectrpc/connect";
-import { createConnectQueryKey, TransportProvider } from "@connectrpc/connect-query";
-import { getPreferences } from "@gen/loco/user/v1/user-UserService_connectquery";
+import { TransportProvider } from "@connectrpc/connect-query";
 import { UserService } from "@gen/loco/user/v1/user_pb";
 import {
 	type AccountPreferencesSchema,
 	ColorMode,
 	ColorTheme,
-	GetPreferencesResponseSchema,
 	type WorkspacePreferences,
 	WorkspacePreferencesSchema,
 } from "@gen/loco/user/v1/preferences_pb";
@@ -31,6 +29,7 @@ import "@/index.css";
 import { AuthProvider } from "@/auth/AuthProvider";
 import { ProtectedLayout } from "@/components/layout/ProtectedLayout";
 import { Toaster } from "@/components/design/Sonner";
+import { AccountPreferencesContext, useLoadAccountPreferences } from "@/lib/preferences";
 import { ThemeProvider } from "@/lib/ThemeProvider";
 import type { ThemeContextType } from "@/lib/theme-context";
 
@@ -42,6 +41,11 @@ export const staticTheme: ThemeContextType = {
 	setMode: () => undefined,
 	setColor: () => undefined,
 };
+
+/** Loads and shares the fake API's account preferences for tests that render outside the authenticated console. */
+export function SignedInPreferences({ children }: { children: ReactNode }) {
+	return <AccountPreferencesContext value={useLoadAccountPreferences(true)}>{children}</AccountPreferencesContext>;
+}
 
 /** A response the test releases on cue. */
 export interface Held<T> {
@@ -212,11 +216,6 @@ export async function renderApp(
 		api.releaseAll();
 		queryClient.clear();
 	});
-	const transport = api.transport();
-	queryClient.setQueryData(
-		createConnectQueryKey({ schema: getPreferences, input: {}, transport, cardinality: "finite" }),
-		create(GetPreferencesResponseSchema, { account: api.preferences.account }),
-	);
 	const url = new URL(route, location.origin);
 	history.replaceState(null, "", `${location.pathname}${url.search}${url.hash}`);
 	const router = createMemoryRouter(
@@ -245,7 +244,7 @@ export async function renderApp(
 		window.removeEventListener("popstate", onPopState);
 	});
 	const screen = await render(
-		<TransportProvider transport={transport}>
+		<TransportProvider transport={api.transport()}>
 			<QueryClientProvider client={queryClient}>
 				<RouterProvider router={router} />
 			</QueryClientProvider>

@@ -3,9 +3,11 @@ import { toast as sonner, type ExternalToast } from "sonner";
 
 let shown = true;
 
-/** Applies the signed-in person's toasts setting to every notification type. */
-export function showToasts(show: boolean): void {
+/** Applies the signed-in person's toasts setting to every notification type, and returns the one it had. */
+export function showToasts(show: boolean): boolean {
+	const before = shown;
 	shown = show;
+	return before;
 }
 
 type Show = (message: Parameters<typeof sonner.success>[0], data?: ExternalToast) => string | number;

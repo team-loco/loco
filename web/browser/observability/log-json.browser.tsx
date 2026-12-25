@@ -11,7 +11,7 @@ import { page, userEvent } from "vitest/browser";
 import { Toaster } from "@/components/design/Sonner";
 import { ThemeContext } from "@/lib/theme-context";
 import { SystemObservability } from "@/pages/system/Observability";
-import { FakeApi, renderApp, staticTheme } from "../fixture";
+import { FakeApi, renderApp, SignedInPreferences, staticTheme } from "../fixture";
 
 const request = '{"entity":null,"path":"/ListOrgs","id":9007199254740993}';
 const lines = () => page.getByRole("table", { name: "Log lines", exact: true });
@@ -66,8 +66,10 @@ async function setup(
 	Object.assign(api.preferences.account, account);
 	const rendered = await renderApp(
 		<ThemeContext value={staticTheme}>
-			<SystemObservability view="logs" />
-			<Toaster />
+			<SignedInPreferences>
+				<SystemObservability view="logs" />
+				<Toaster />
+			</SignedInPreferences>
 		</ThemeContext>,
 		{ api, route },
 	);
