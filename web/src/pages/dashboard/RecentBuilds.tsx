@@ -53,8 +53,8 @@ function columns(nowMs: number): DataColumn<Build>[] {
 		{
 			id: "status",
 			header: "Status",
-			size: 120,
-			minSize: 100,
+			minSize: 76,
+			meta: { fit: true },
 			cell: ({ row: { original: build } }) => {
 				const stage = buildStageNote(build);
 				return (
@@ -68,9 +68,8 @@ function columns(nowMs: number): DataColumn<Build>[] {
 		{
 			id: "resource",
 			header: "Resource",
-			size: 110,
-			minSize: 90,
-			meta: { primary: true },
+			minSize: 64,
+			meta: { primary: true, fit: true, fitMax: 88 },
 			cell: ({ row: { original: build } }) => (
 				<CellText text={build.resourceName} className="text-[14px] font-medium text-foreground" />
 			),
@@ -78,25 +77,22 @@ function columns(nowMs: number): DataColumn<Build>[] {
 		{
 			id: "commit",
 			header: "Commit",
-			size: 170,
-			minSize: 120,
-			meta: { grow: true },
+			minSize: 80,
+			meta: { grow: true, fit: true },
 			cell: ({ row: { original: build } }) => <BuildCommit build={build} />,
 		},
 		{
 			id: "took",
 			header: "Took",
-			size: 76,
-			minSize: 72,
-			meta: { cellClassName: TIME_CELL },
+			minSize: 56,
+			meta: { fit: true, cellClassName: TIME_CELL },
 			cell: ({ row: { original: build } }) => <BuildTime build={build} />,
 		},
 		{
 			id: "when",
 			header: "When",
-			size: 80,
-			minSize: 72,
-			meta: { align: "end", cellClassName: TIME_CELL },
+			minSize: 56,
+			meta: { align: "end", fit: true, cellClassName: TIME_CELL },
 			cell: ({ row: { original: build } }) => <TimeAgo ms={maybeTsMs(build.createdAt)} nowMs={nowMs} />,
 		},
 	];

@@ -128,6 +128,29 @@ test("switching environment never shows the previous environment's builds", asyn
 	await expect.element(section()).not.toHaveTextContent("No builds in");
 });
 
+test("a half-row card shows how long every build took and when, without scrolling", async () => {
+	const named = build("recommendations-ranking-service", BuildStatus.SUCCEEDED, {
+		gitCommit: SHA,
+		gitCommitMessage: "Raise the index batch size",
+		startedAt: timestampFromMs(Date.now() - 3 * MINUTE),
+		finishedAt: timestampFromMs(Date.now() - MINUTE),
+	});
+	const api = dashboardApi().on(BuildService, {
+		listBuilds: () => ({ builds: [...listed, named], totalCount: 3 }),
+	});
+	await setup("dashboard", desktop, api);
+	const table = section().getByRole("table", { name: "Builds", exact: true });
+	await expect.element(table).toMatchTextContent("a1f93c0");
+	const scroller = table.element().parentElement!;
+	for (const name of ["Took", "When"]) {
+		const header = table.getByRole("columnheader", { name, exact: true }).element();
+		const picker = table.getByRole("columnheader", { name: "Columns", exact: true }).element();
+		await expect
+			.poll(() => header.getBoundingClientRect().right, { message: `${name} is covered or cut off` })
+			.toBeLessThanOrEqual(Math.min(picker.getBoundingClientRect().left, scroller.getBoundingClientRect().right) + 1);
+	}
+});
+
 test("long names and commit messages scroll inside the table at 320px", async () => {
 	const long = build("a-resource-with-a-deliberately-long-name-that-cannot-fit", BuildStatus.SUCCEEDED, {
 		gitCommit: SHA,
