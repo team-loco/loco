@@ -20,14 +20,6 @@ import { base, longName, tableApi } from "./table-fixture";
 const views = {
 	resources: {
 		route: `${base}/resources?env=production`,
-		table: "Resources",
-		ready: longName,
-		keyboard: "Deployed",
-		drag: "Region",
-		key: "ArrowRight",
-	},
-	dashboard: {
-		route: `${base}?env=production`,
 		table: "Services",
 		ready: longName,
 		keyboard: "Deployed",
@@ -277,7 +269,7 @@ for (const view of Object.keys(views) as View[]) {
 		const spec = views[view];
 		if ("noninteractive" in spec)
 			expect(table.element().querySelectorAll("tbody tr[data-interactive]")).toHaveLength(0);
-		if (!["resources", "dashboard", "recent", "workspaces", "organizations"].includes(view))
+		if (!["resources", "recent", "workspaces", "organizations"].includes(view))
 			expect(table.element().querySelectorAll('[data-slot="nav-arrow"]')).toHaveLength(0);
 		await resizeAndRemount(table, spec.keyboard, spec.key, spec.drag, async () => {
 			const shared = rendered.router.state.location.pathname + rendered.router.state.location.search;
@@ -356,7 +348,7 @@ test("resource columns, creators and pinned controls remain reachable while the 
 });
 
 for (const view of [
-	"dashboard",
+	"resources",
 	"recent",
 	"audit",
 	"organizations",
@@ -398,7 +390,7 @@ for (const view of [
 			await table.getByRole("row").filter({ hasText: match }).first().getByRole("cell").nth(2).click();
 			await expect.poll(() => router.state.location.pathname).not.toBe(before);
 			if (view === "workspaces") expect(router.state.location.pathname).toBe("/org/org-1/wks/wks-sibling/settings");
-			if (view === "dashboard" || view === "recent")
+			if (view === "resources" || view === "recent")
 				expect(router.state.location.pathname).toBe(`${base}/resource/res-1`);
 		}
 	});
@@ -560,7 +552,7 @@ test("event columns resize and its row opens the matching detail", async () => {
 	await expect.element(page.getByRole("dialog", { name: "Degraded in us-ca-1", exact: true })).toBeVisible();
 });
 
-for (const view of ["dashboard", "resources"] as const) {
+for (const view of ["resources"] as const) {
 	test(`${view}: the column picker hides and restores a column without navigating`, async () => {
 		const { router } = await setup(view);
 		await page.viewport(390, 844);
@@ -570,7 +562,7 @@ for (const view of ["dashboard", "resources"] as const) {
 		const location = router.state.location.pathname;
 		await onTop(picker);
 		await picker.click();
-		await expect.element(page.getByRole("option", { name: "Resource", exact: true })).not.toBeInTheDocument();
+		await expect.element(page.getByRole("option", { name: "Service", exact: true })).not.toBeInTheDocument();
 		await page.getByRole("option", { name: label, exact: true }).click();
 		await userEvent.keyboard("{Escape}");
 		await expect.element(table.getByRole("columnheader", { name: label, exact: true })).not.toBeInTheDocument();
@@ -589,14 +581,13 @@ for (const view of (Object.keys(views) as View[]).filter(
 	test(`${view}: the shared column picker keeps a column choice after remount`, async () => {
 		let rendered = await setup(view);
 		let label = views[view].keyboard as string;
-		if (view === "resources" || view === "dashboard") label = "Version";
+		if (view === "resources") label = "Version";
 		if (view === "builds") label = "Time";
 		const picker = () => tableFor(view).getByRole("button", { name: "Add a column", exact: true });
 		await expect.element(picker()).toBeVisible();
 		await picker().click();
 		const identity: Record<View, string> = {
-			resources: "Resource",
-			dashboard: "Resource",
+			resources: "Service",
 			recent: "Resource",
 			history: "Deployment ID",
 			builds: "Build",

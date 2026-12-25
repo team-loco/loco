@@ -187,20 +187,23 @@ def dashboard(page):
         f"UPDATE deployment_requests SET spec=jsonb_set(spec,'{{regions,us-ca-1,minReplicas}}',to_jsonb(CASE WHEN resources.slug='dashboard-0' THEN 48 ELSE 12 END)) FROM resources WHERE deployment_requests.resource_id=resources.id AND resources.workspace_id='{workspace}' AND resources.slug IN ('dashboard-0','dashboard-1'); UPDATE placements SET ready_replicas=CASE WHEN resources.slug='dashboard-0' THEN 47 ELSE 12 END FROM resources WHERE placements.resource_id=resources.id AND resources.workspace_id='{workspace}' AND resources.slug IN ('dashboard-0','dashboard-1'); INSERT INTO resource_domains(resource_id, environment_id, domain, domain_source, subdomain_label, app_domain) SELECT resources.id, environments.id, 'dashboard-0.apps.example.test', 'app', 'dashboard-0', 'apps.example.test' FROM resources, environments WHERE resources.workspace_id='{workspace}' AND resources.slug='dashboard-0' AND environments.workspace_id='{workspace}' AND environments.slug='production' AND NOT EXISTS (SELECT 1 FROM resource_domains WHERE resource_id=resources.id);",
     )
     page.goto(
-        state["ui_url"] + base + "?env=production&cols=status,regions,replicas,traffic"
+        state["ui_url"]
+        + base
+        + "/resources?env=production&cols=status,regions,replicas,traffic"
     )
     full_row = (
-        page.get_by_role("region", name="Resources", exact=True)
+        page.get_by_role("table", name="Services", exact=True)
         .get_by_role("row")
         .filter(has=page.get_by_role("link", name="dashboard-1", exact=True))
     )
     expect(full_row).to_contain_text("12/12")
     replicas = (
-        page.get_by_role("region", name="Resources", exact=True)
+        page.get_by_role("table", name="Services", exact=True)
         .get_by_role("row")
         .filter(has=page.get_by_role("link", name="dashboard-0", exact=True))
     )
     expect(replicas).to_contain_text("47/48")
+    page.goto(state["ui_url"] + base + "?env=production")
     totals = page.get_by_role("region", name="Totals", exact=True)
     allocated = page.get_by_role("group", name=re.compile("^Allocated:"))
     expect(allocated).to_be_visible()
@@ -232,26 +235,23 @@ def dashboard(page):
         state,
         f"UPDATE placements SET ready_replicas=48 FROM resources WHERE placements.resource_id=resources.id AND resources.workspace_id='{workspace}' AND resources.slug='dashboard-0';",
     )
-    page.reload()
+    page.goto(state["ui_url"] + base + "/resources?env=production")
     ready = (
-        page.get_by_role("region", name="Resources", exact=True)
+        page.get_by_role("table", name="Services", exact=True)
         .get_by_role("row")
         .filter(has=page.get_by_role("link", name="dashboard-0", exact=True))
     )
     expect(ready).to_contain_text("48/48")
 
 
-def dashboard_counts(page):
-    page.goto(state["ui_url"] + base + "?env=production")
-    section = page.get_by_role("region", name="Resources", exact=True)
-    count = section.locator("h2 + span")
+def resource_counts(page):
+    page.goto(state["ui_url"] + base + "/resources?env=production")
+    services = page.get_by_role("table", name="Services", exact=True)
     everything = (
         page.get_by_label("Filter by status", exact=True).get_by_role("button").first
     )
-    expect(section.get_by_role("link", name="dashboard-0", exact=True)).to_be_visible()
-    total = int(count.inner_text())
-    assert total >= 7, total
-    expect(everything).to_have_text(re.compile(rf"^All\s*{total}$"))
+    expect(services.get_by_role("link", name="dashboard-0", exact=True)).to_be_visible()
+    expect(everything).to_have_text(re.compile(r"^All\s*([7-9]|[1-9]\d+)$"))
     with expect_rpc(
         page,
         "ListWorkspaceResources",
@@ -259,12 +259,12 @@ def dashboard_counts(page):
             body.get("query") == "dashboard-1" and body.get("includeFacets") is True
         ),
     ):
-        section.get_by_role("textbox", name="Search resources", exact=True).fill(
+        page.get_by_role("textbox", name="Search resources", exact=True).fill(
             "dashboard-1"
         )
-    expect(count).to_have_text("1")
+    expect(page.get_by_role("heading", level=3, name="Services 1")).to_be_visible()
     expect(everything).to_have_text(re.compile(r"^All\s*1$"))
-    expect(section.get_by_role("link", name="dashboard-1", exact=True)).to_be_visible()
+    expect(services.get_by_role("link", name="dashboard-1", exact=True)).to_be_visible()
 
 
 out = Path(args.out)
@@ -275,10 +275,10 @@ with session(out) as browser:
     context, page, errors = open_page(browser, state=state, timezone_id="UTC")
     mock_telemetry(context)
     dashboard(page)
-    dashboard_counts(page)
+    resource_counts(page)
     assert not errors, errors
     context.close()
 print(
-    "PASS: shell session expiry, unavailable refresh and real dashboard allocation, readiness and counts",
+    "PASS: shell session expiry, unavailable refresh and real dashboard allocation, resource readiness and counts",
     flush=True,
 )

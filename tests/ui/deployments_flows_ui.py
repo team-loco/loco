@@ -435,7 +435,8 @@ def history(browser):
         has=page.get_by_role("link", name="history-pilot", exact=True)
     )
     expect(pilot_row).to_be_visible()
-    headers = page.get_by_role("columnheader").all_inner_texts()
+    services = page.get_by_role("table", name="Services", exact=True)
+    headers = services.get_by_role("columnheader").all_inner_texts()
     expect(pilot_row.get_by_role("cell").nth(headers.index("Replicas"))).to_have_text(
         re.compile(r"^\d+/2$")
     )
@@ -1057,15 +1058,14 @@ def job(browser, manual=False):
             )
             == "1"
         )
-    # The dashboard lists the job in its Jobs section, and the resources page tags it.
-    page.goto(base + "?env=production")
+    # The resources page lists the job in its Jobs section, and its search finds it there.
+    page.goto(base + "/resources?env=production")
     jobs = page.get_by_role("table", name="Jobs", exact=True)
     expect(jobs.get_by_role("row").filter(has_text=name)).to_be_visible()
     expect(jobs.get_by_role("row").filter(has_text=label)).to_be_visible()
     page.goto(base + "/resources?env=production&q=" + name)
-    expect(
-        page.get_by_role("row").filter(has_text=name).get_by_text("Job", exact=True)
-    ).to_be_visible()
+    expect(jobs.get_by_role("row").filter(has_text=name)).to_be_visible()
+    expect(page.get_by_role("table", name="Services", exact=True)).to_have_count(0)
     assert not errors, errors
     context.close()
 

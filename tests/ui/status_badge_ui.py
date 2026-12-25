@@ -147,21 +147,21 @@ def expect_badges(scope, labels):
 
 
 def check_dashboard(page):
-    check_resources_table(page, "?env=production")
+    page.goto(base + "?env=production")
     # The deployments share one rollout; its resources carry their own statuses.
     page.get_by_role("button", name=re.compile("^Show the resources of ")).click()
     expect_running(page)
 
 
 def check_resource_page(page):
-    page.goto(base + "?env=production")
+    page.goto(base + "/resources?env=production")
     row_of(page, "badge-degraded").get_by_role("link", name="badge-degraded").click()
     header = page.get_by_role("heading", name="badge-degraded", exact=True).locator(
         "xpath=ancestor::div[contains(@class,'flex-wrap')][1]"
     )
     expect(header.locator("[data-status-badge]").first).to_have_text("Degraded")
     expect_running(page)
-    page.goto(base + "?env=production")
+    page.goto(base + "/resources?env=production")
     row_of(page, "badge-update-failed").get_by_role(
         "link", name="badge-update-failed"
     ).click()

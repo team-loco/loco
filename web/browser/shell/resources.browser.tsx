@@ -10,8 +10,8 @@ beforeAll(showTitlesAsTooltips);
 test("resources: name sorting sends descending order and restores it from the URL", async () => {
 	const api = shellApi();
 	let result = await renderShell(`${base}/resources?env=production`, api);
-	const table = page.getByRole("table", { name: "Resources", exact: true });
-	const name = table.getByRole("button", { name: "Resource", exact: true });
+	const table = page.getByRole("table", { name: "Services", exact: true });
+	const name = table.getByRole("button", { name: "Service", exact: true });
 	await expect.element(name).toBeVisible();
 	name.element().focus();
 	await userEvent.keyboard("{Enter}{Enter}");
@@ -43,27 +43,9 @@ test("resources: name sorting sends descending order and restores it from the UR
 		.toMatchObject({ orderBy: ResourceOrder.NAME, descending: false });
 });
 
-test("dashboard: name sorting sends descending order", async () => {
-	const api = shellApi();
-	await renderShell(`${base}?env=production`, api);
-	const name = page
-		.getByRole("table", { name: "Services", exact: true })
-		.getByRole("button", { name: "Service", exact: true });
-	await expect.element(name).toBeVisible();
-	name.element().focus();
-	await userEvent.keyboard("{Enter}{Enter}");
-	await expect
-		.poll(() =>
-			api
-				.requests(ResourceService, "listWorkspaceResources")
-				.findLast((request) => request.orderBy !== ResourceOrder.UNSPECIFIED),
-		)
-		.toMatchObject({ orderBy: ResourceOrder.NAME, descending: true });
-});
-
 test("resources: the Created column sends descending creation order", async () => {
 	const result = await renderShell(`${base}/resources?env=production&cols=status,created`, shellApi());
-	const table = page.getByRole("table", { name: "Resources", exact: true });
+	const table = page.getByRole("table", { name: "Services", exact: true });
 	const button = page.getByRole("button", { name: "Created", exact: true });
 	button.element().focus();
 	await userEvent.keyboard("{Enter}");

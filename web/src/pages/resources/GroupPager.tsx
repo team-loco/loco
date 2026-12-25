@@ -5,7 +5,7 @@ import { tokenPageLabel } from "@/lib/paging";
 import type { ResourceGroup } from "./query";
 import { groupPageSizes } from "./table";
 
-/** The pager under one group of the dashboard's resources card; `extra` counts rows the group shows that the server did not list, such as drafts. */
+/** The pager under one group of the resources card; `extra` counts rows the group shows that the server did not list, such as drafts. */
 export function GroupPager({
 	group,
 	defaultSize,

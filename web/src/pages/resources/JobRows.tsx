@@ -1,18 +1,16 @@
 import { useMemo } from "react";
-import { useLocation, useNavigate } from "react-router";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
-import { listWorkspaceResources, queryJobActivity } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import { queryJobActivity } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { JobActivity } from "@gen/loco/resource/v1/resource_pb";
 
-import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
+import { CellText, type DataColumn } from "@/components/design/DataTable";
 import { ErrorState } from "@/components/design/ErrorState";
 import { StatusBadge } from "@/components/design/StatusBadge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { configuredJob, describeSchedule, isManualJob } from "@/lib/job";
 import { principalLabel } from "@/lib/deployment-utils";
 import { environmentStatus } from "@/lib/resource-status";
-import { resourcePath } from "@/lib/routes";
 import { formatDateTime, formatDuration, formatHourMinute, formatRelative, maybeTsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { cn } from "@/lib/utils";
@@ -22,22 +20,11 @@ import { runDurationMs } from "@/pages/job/runs";
 import { JOB_STATE_STYLE, jobSnapshot, jobState } from "@/pages/job/state";
 import { useJobActivity } from "@/pages/job/useJobActivity";
 
-import { NameCell, plainCells, Regions, ResourceCellContext, rowPath, StatusCell } from "./cells";
-import { GroupHeading } from "./GroupHeading";
-import { GroupPager } from "./GroupPager";
-import { RowActions } from "./RowActions";
+import { NameCell, plainCells, Regions, StatusCell, type SharedCellValues } from "./cells";
+import { withResourceColumns } from "./columns";
+import { GroupTable } from "./GroupTable";
 import type { ResourceGroup } from "./query";
-import {
-	buildRows,
-	GROUP_PAGE_SIZES,
-	isDraftRow,
-	regionNames,
-	rowName,
-	serverSorting,
-	type DraftRow,
-	type ListRow,
-	type ResourceRow,
-} from "./table";
+import { isDraftRow, regionNames, rowName, type DraftRow, type ListRow, type ResourceRow } from "./table";
 import { NO_BUCKET_USAGE } from "./useBucketUsage";
 import type { ResourceView } from "./useResourceView";
 
@@ -258,91 +245,53 @@ function columns(
 				);
 			},
 		},
-		{
-			id: "actions",
-			cell: ({ row }) => <RowActions row={row.original} />,
-			enableHiding: false,
-			meta: { pinEnd: true },
-		},
 	];
 }
 
-/** The first jobs matching the view and its job drafts, each job with its last 24 hours of runs and next 24 hours of schedule on one line; nothing while there are none. */
+/** The jobs matching the view and its job drafts, each job with its last 24 hours of runs and next 24 hours of schedule on one line; nothing while there are none. */
 export function JobsGroup({
 	view,
-	environment,
+	cells,
 	group,
 	drafts,
 }: {
 	view: ResourceView;
-	environment: Environment;
+	cells: SharedCellValues & { active: Environment };
 	group: ResourceGroup;
 	drafts: DraftRow[];
 }) {
-	const { orgId, workspaceId, nowMs, environments } = view.cells;
+	const { nowMs, active: environment } = cells;
 	const pref = useTimePreferences();
-	const navigate = useNavigate();
-	const { query: listed, resources, total } = group;
 	const { query: activity } = useJobActivity({
 		environmentId: environment.id,
-		resourceIds: resources.map((resource) => resource.id),
+		resourceIds: group.resources.map((resource) => resource.id),
 		windowMs: DAY_MS,
 		bucketCount: PAST_BUCKETS,
 		nowMs,
 	});
 	const activityJobs = activity.data?.jobs;
 	const activities = useMemo(() => new Map((activityJobs ?? []).map((c) => [c.resourceId, c])), [activityJobs]);
-	const rows = buildRows(
-		resources,
-		resources.map(() => []),
-		environments,
-		environment.id,
+	const cols = useMemo(
+		() => withResourceColumns(columns(environment, activities, nowMs, pref)),
+		[environment, activities, nowMs, pref],
 	);
-	const { search } = useLocation();
-	const firstPage = group.pager.page === 0;
-	const data: ListRow[] = [...rows, ...(firstPage ? drafts : [])];
-	const sorting = [view.state.sort];
-	const cols = useMemo(() => columns(environment, activities, nowMs, pref), [environment, activities, nowMs, pref]);
-	const table = useDataTable("dashboard-jobs", {
-		columns: cols,
-		data,
-		getRowId: (row) => (isDraftRow(row) ? row.draft.id : row.resource.id),
-		...serverSorting(sorting, (sort) => void view.setState({ sort, page: null })),
-	});
-	if (listed.error !== null)
-		return <ErrorState error={listed.error} what="the jobs" rpc={listWorkspaceResources} onRetry={listed.refetch} />;
-	const loading = listed.isPending && !view.draftsOnly;
-	if (!loading && data.length === 0) return null;
 	return (
-		<ResourceCellContext value={plainCells(view.cells, NO_BUCKET_USAGE)}>
-			<GroupHeading
-				kind="job"
-				count={loading ? undefined : (total ?? 0) + drafts.length}
-				orgId={orgId}
-				workspaceId={workspaceId}
-			/>
-			{activity.error !== null && (
-				<ErrorState
-					error={activity.error}
-					what="job activity"
-					rpc={queryJobActivity}
-					onRetry={async () => await activity.refetch()}
-				/>
-			)}
-			<DataTable
-				table={table}
-				label="Jobs"
-				loading={loading}
-				rowAction="navigate"
-				onRowClick={(row) => {
-					void navigate(
-						isDraftRow(row.original)
-							? rowPath(row.original, orgId, workspaceId, search)
-							: resourcePath(orgId, workspaceId, row.original.resource.id, { env: environment.slug }),
-					);
-				}}
-			/>
-			<GroupPager group={group} defaultSize={GROUP_PAGE_SIZES.job} extra={firstPage ? drafts.length : 0} />
-		</ResourceCellContext>
+		<GroupTable
+			view={view}
+			group={group}
+			drafts={drafts}
+			columns={cols}
+			cells={plainCells(cells, NO_BUCKET_USAGE)}
+			notice={
+				activity.error !== null && (
+					<ErrorState
+						error={activity.error}
+						what="job activity"
+						rpc={queryJobActivity}
+						onRetry={async () => await activity.refetch()}
+					/>
+				)
+			}
+		/>
 	);
 }

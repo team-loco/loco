@@ -1,11 +1,8 @@
-import { useQueryState } from "nuqs";
 import { useQuery } from "@connectrpc/connect-query";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
-import { ArrowRightIcon } from "lucide-react";
-import { Link, useLocation } from "react-router";
+import { Link } from "react-router";
 
-import { Button } from "@/components/design/Button";
 import { EmptyState } from "@/components/design/EmptyState";
 import { NavArrow } from "@/components/design/NavArrow";
 import { ErrorState } from "@/components/design/ErrorState";
@@ -19,14 +16,11 @@ import { useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
 import { usePollingWorkspaceResources } from "@/hooks/useWorkspaceDeployments";
 import { listFailure } from "@/hooks/workspace-resources";
-import { DRAFT_PARAM, newBucketPath, newJobPath, newResourcePath, resourcesPath, settingsPath } from "@/lib/routes";
+import { newBucketPath, newJobPath, newResourcePath, settingsPath } from "@/lib/routes";
 import { EmptyWorkspace } from "@/pages/dashboard/EmptyWorkspace";
-import { ResourceGroups } from "@/pages/resources/ResourceGroups";
-import { tableSearch } from "@/pages/resources/table";
 import { WidgetGrid } from "@/pages/dashboard/WidgetGrid";
 import { DEFAULT_WIDGETS } from "@/pages/dashboard/widgets";
 import { NewResourceMenu } from "@/pages/resources/NewResourceMenu";
-import { DraftSheet } from "@/pages/resources/NewService";
 
 const NOW_TICK_MS = 60_000;
 const SKELETON_ROWS = 4;
@@ -47,7 +41,6 @@ function DashboardSkeleton({ title }: { title?: string }) {
 export function Dashboard() {
 	const { activeOrgId, activeWorkspaceId } = useOrgWorkspace();
 	const { active, isLoading: envsLoading } = useEnvironments();
-	const { search } = useLocation();
 	const grants = useMyScopes().resourceGrants(activeOrgId ?? "", activeWorkspaceId ?? "");
 	const nowMs = useNow(NOW_TICK_MS).getTime();
 
@@ -62,10 +55,9 @@ export function Dashboard() {
 	const granted = usePollingWorkspaceResources(activeWorkspaceId, scoped);
 	const data = scoped ? granted : counted;
 	const failure = listFailure(data.error, scoped);
-	// The table lists the whole workspace, so the empty state waits on the workspace total.
+	// The widgets cover the whole workspace, so the empty state waits on the workspace total.
 	const total = counted.data?.workspace?.resourceCount ?? 0;
 	const { drafts } = useDrafts(orgId, workspaceId, active?.id);
-	const [draftId] = useQueryState(DRAFT_PARAM);
 	// Until grants resolve a scoped viewer is indistinguishable from a workspace reader, and the
 	// workspace view queries environment-wide metrics the proxy refuses them.
 	const loading = envsLoading || grants === undefined || data.isLoading;
@@ -149,25 +141,8 @@ export function Dashboard() {
 							nowMs,
 						}}
 					/>
-					<ResourceGroups
-						orgId={orgId}
-						workspaceId={workspaceId}
-						title="Resources"
-						actions={
-							<Button
-								variant="outline"
-								size="sm"
-								nativeButton={false}
-								render={<Link to={`${resourcesPath(orgId, workspaceId)}${tableSearch(search)}`} />}
-							>
-								View all
-								<ArrowRightIcon />
-							</Button>
-						}
-					/>
 				</>
 			)}
-			{active !== undefined && <DraftSheet orgId={orgId} workspaceId={workspaceId} env={active} draftId={draftId} />}
 		</Page>
 	);
 }

@@ -31,7 +31,7 @@ import { NewResourceMenu } from "@/pages/resources/NewResourceMenu";
 import { NewBucket } from "@/pages/resources/NewBucket";
 import { DraftSheet, NewImageResource } from "@/pages/resources/NewService";
 import { EmptyWorkspace } from "@/pages/dashboard/EmptyWorkspace";
-import { ResourcesTable } from "@/pages/resources/ResourcesTable";
+import { ResourceGroups } from "@/pages/resources/ResourceGroups";
 
 const TYPED_KINDS = new Set([NEW_JOB, NEW_BUCKET]);
 const TOTAL_POLL_MS = 15_000;
@@ -110,7 +110,7 @@ export function Resources() {
 		if (scoped)
 			return <ResourceAccess orgId={orgId} workspaceId={workspaceId} resources={granted.data?.resources ?? []} />;
 		if (total === 0) return <EmptyWorkspace wholeWorkspace />;
-		return <ResourcesTable orgId={orgId} workspaceId={workspaceId} />;
+		return <ResourceGroups orgId={orgId} workspaceId={workspaceId} />;
 	})();
 
 	return (

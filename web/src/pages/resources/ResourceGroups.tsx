@@ -1,128 +1,130 @@
-import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import { useQuery as useConnectQuery } from "@connectrpc/connect-query";
+import { listResourceAllocations } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { ResourceType } from "@gen/loco/resource/v1/resource_pb";
-import { useEffect, type ReactNode } from "react";
+import { GlobeIcon } from "lucide-react";
 
 import { ErrorState } from "@/components/design/ErrorState";
+import { FilterMenu } from "@/components/design/FilterMenu";
+import { Section } from "@/components/design/Page";
+import { ReservationCoverage } from "@/components/ReservationCoverage";
 
 import { BucketsGroup } from "./BucketRows";
-import { GroupHeading } from "./GroupHeading";
-import { NoResourcesMatch } from "./NoResourcesMatch";
-import { GroupPager } from "./GroupPager";
+import type { SharedCellValues } from "./cells";
 import { JobsGroup } from "./JobRows";
-import { ResourceList } from "./ResourceList";
-import { ResourcesCard } from "./ResourcesCard";
-import { shownDrafts, useResourceGroup, type ResourceGroup } from "./query";
-import { ALL, GROUP_PAGE_SIZES, typeOptions, type DraftRow } from "./table";
-import { useResourceView, type ResourceView } from "./useResourceView";
+import { NoResourcesMatch } from "./NoResourcesMatch";
+import { shownDrafts, useResourceGroup } from "./query";
+import { ResourceSearch, StatusFilter } from "./ResourceFilters";
+import { ServicesGroup, WorkspaceBuilds } from "./ResourceList";
+import { ALL, GROUP_PARAMS, typeOptions, type GroupKind } from "./table";
+import { useResourceView } from "./useResourceView";
 
 const GROUP_TYPES = new Set([ALL, "service", "job", "bucket"]);
+const RESERVATIONS_POLL_MS = 30_000;
 
-function ServicesGroup({ view, group, drafts }: { view: ResourceView; group: ResourceGroup; drafts: DraftRow[] }) {
-	const { query, resources, total } = group;
-	const { orgId, workspaceId } = view.cells;
-	const loading = query.isPending && !view.draftsOnly;
-	const firstPage = group.pager.page === 0;
-	if (query.error !== null)
-		return <ErrorState error={query.error} what="the services" rpc={listWorkspaceResources} onRetry={query.refetch} />;
-	if (!loading && resources.length + drafts.length === 0) return null;
-	return (
-		<>
-			<ResourceList
-				view={view}
-				resources={resources}
-				drafts={firstPage ? drafts : []}
-				ready={query.isSuccess}
-				loading={loading}
-				label="Services"
-				nameHeader="Service"
-				heading={
-					<GroupHeading
-						kind="service"
-						count={loading ? undefined : (total ?? 0) + drafts.length}
-						orgId={orgId}
-						workspaceId={workspaceId}
-					/>
-				}
-			/>
-			<GroupPager group={group} defaultSize={GROUP_PAGE_SIZES.service} extra={firstPage ? drafts.length : 0} />
-		</>
-	);
-}
-
-/** The dashboard's card of services, jobs and buckets, each group listing its own first page of the resources the card's filters match. */
-export function ResourceGroups({
-	orgId,
-	workspaceId,
-	title,
-	actions,
-}: {
-	orgId: string;
-	workspaceId: string;
-	title: string;
-	actions?: ReactNode;
-}) {
+/** The workspace's services, jobs and buckets in one card, each group paging its own type under the card's search, filters and sort. */
+export function ResourceGroups({ orgId, workspaceId }: { orgId: string; workspaceId: string }) {
 	const view = useResourceView(orgId, workspaceId);
+	const { state, setState, filter, setFilter } = view;
 	const environment = view.cells.active;
-	const { type } = view.filter;
-	const wants = (kind: string) => type === ALL || type === kind;
-	const { setState } = view;
-	const stalePage = view.state.page.length > 0;
-	useEffect(() => {
-		if (stalePage) void setState({ page: null });
-	}, [stalePage, setState]);
-	const showServicesGroup = wants("service");
-	const showJobsGroup = wants("job");
-	const showBucketsGroup = wants("bucket");
-	const services = useResourceGroup(
-		view.listInput(ResourceType.SERVICE, GROUP_PAGE_SIZES.service),
-		showServicesGroup && !view.draftsOnly,
-		GROUP_PAGE_SIZES.service,
+	const input = (kind: GroupKind, type: ResourceType) => ({
+		kind,
+		input: view.listInput(type),
+		tokens: state[GROUP_PARAMS[kind].page],
+		onTokens: (tokens: string[] | null) => void setState({ [GROUP_PARAMS[kind].page]: tokens }),
+		wanted: (filter.type === ALL || filter.type === kind) && !view.draftsOnly,
+	});
+	const services = useResourceGroup(input("service", ResourceType.SERVICE));
+	const jobs = useResourceGroup(input("job", ResourceType.JOB));
+	const buckets = useResourceGroup(input("bucket", ResourceType.BUCKET));
+	const groups = [services, jobs, buckets];
+	const drafts = shownDrafts(view.drafts, filter);
+	const reserved = [...services.resources, ...jobs.resources].map((resource) => resource.id).toSorted();
+	const reservations = useConnectQuery(
+		listResourceAllocations,
+		{
+			workspaceId,
+			environmentId: environment?.id ?? "",
+			resourceIds: reserved,
+			// The workspace build total shows even when no resource matches the filters.
+			pageSize: Math.max(reserved.length, 1),
+		},
+		{ enabled: environment !== undefined && services.ready && jobs.ready, refetchInterval: RESERVATIONS_POLL_MS },
 	);
-	const jobs = useResourceGroup(
-		view.listInput(ResourceType.JOB, GROUP_PAGE_SIZES.job),
-		showJobsGroup && !view.draftsOnly,
-		GROUP_PAGE_SIZES.job,
-	);
-	const buckets = useResourceGroup(
-		view.listInput(ResourceType.BUCKET, GROUP_PAGE_SIZES.bucket),
-		showBucketsGroup && !view.draftsOnly,
-		GROUP_PAGE_SIZES.bucket,
-	);
-	const drafts = shownDrafts(view.drafts, view.filter);
-	const serviceDrafts = drafts.filter((row) => row.draft.type === "service");
-	const jobDrafts = drafts.filter((row) => row.draft.type === "job");
-	const bucketDrafts = drafts.filter((row) => row.draft.type === "bucket");
-	const listed = [
-		showServicesGroup && !view.draftsOnly && services,
-		showJobsGroup && !view.draftsOnly && jobs,
-		showBucketsGroup && !view.draftsOnly && buckets,
-	].filter((group) => group !== false);
-	const loading = listed.some((group) => group.query.isPending);
-	const failed = listed.some((group) => group.query.error !== null);
-	const rowCount = listed.reduce((sum, group) => sum + group.resources.length, drafts.length);
-	const count = listed.reduce((sum, group) => sum + (group.total ?? 0), drafts.length);
-	const settled = !loading && !failed;
-	const nothingMatches = settled && rowCount === 0;
+	const cells: SharedCellValues = {
+		...view.cells,
+		reservations: new Map((reservations.data?.resources ?? []).map((row) => [row.resourceId, row])),
+		reservationCoverage: reservations.data?.coverage,
+		reservationsLoading: reservations.isLoading,
+	};
+	const settled = groups.every((group) => !group.loading && group.error === null);
+	const nothingMatches = settled && drafts.length === 0 && groups.every((group) => group.resources.length === 0);
+	const draftsOf = (kind: GroupKind) => drafts.filter((row) => row.draft.type === kind);
 	return (
-		<ResourcesCard
-			view={view}
-			title={title}
-			count={loading ? undefined : count}
-			actions={actions}
-			types={typeOptions(view.facets).filter((option) => GROUP_TYPES.has(option.value) || option.value === type)}
-		>
-			{nothingMatches && <NoResourcesMatch view={view} />}
-			{!nothingMatches && (
+		<Section
+			filters={
 				<>
-					{showServicesGroup && <ServicesGroup view={view} group={services} drafts={serviceDrafts} />}
-					{showJobsGroup && environment !== undefined && (
-						<JobsGroup view={view} environment={environment} group={jobs} drafts={jobDrafts} />
-					)}
-					{showBucketsGroup && environment !== undefined && (
-						<BucketsGroup view={view} environment={environment} group={buckets} drafts={bucketDrafts} />
-					)}
+					<StatusFilter
+						counts={view.counts}
+						status={filter.status}
+						onStatus={(status) => {
+							setFilter({ status });
+						}}
+					/>
+					<FilterMenu
+						label="Type"
+						value={filter.type}
+						options={typeOptions(view.facets).filter(
+							(option) => GROUP_TYPES.has(option.value) || option.value === filter.type,
+						)}
+						onChange={(type) => {
+							setFilter({ type });
+						}}
+					/>
+					<FilterMenu
+						label="Region"
+						icon={<GlobeIcon />}
+						value={filter.region}
+						options={view.regionOptions}
+						onChange={(region) => {
+							setFilter({ region });
+						}}
+					/>
+				</>
+			}
+			search={
+				<ResourceSearch
+					query={filter.query}
+					onQuery={(query) => {
+						setFilter({ query });
+					}}
+				/>
+			}
+		>
+			<ReservationCoverage coverage={reservations.data?.coverage} />
+			<WorkspaceBuilds reservations={reservations.data} />
+			{reservations.error !== null && (
+				<div className="px-5 py-3">
+					<ErrorState
+						error={reservations.error}
+						what="resource reservations"
+						rpc={listResourceAllocations}
+						onRetry={async () => await reservations.refetch()}
+					/>
+				</div>
+			)}
+			{nothingMatches && <NoResourcesMatch view={view} />}
+			{!nothingMatches && environment !== undefined && (
+				<>
+					<ServicesGroup view={view} cells={cells} group={services} drafts={draftsOf("service")} />
+					<JobsGroup view={view} cells={{ ...cells, active: environment }} group={jobs} drafts={draftsOf("job")} />
+					<BucketsGroup
+						view={view}
+						cells={{ ...cells, active: environment }}
+						group={buckets}
+						drafts={draftsOf("bucket")}
+					/>
 				</>
 			)}
-		</ResourcesCard>
+		</Section>
 	);
 }

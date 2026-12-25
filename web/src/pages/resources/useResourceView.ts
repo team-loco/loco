@@ -24,6 +24,7 @@ import {
 	DRAFT,
 	FILTER_URL_KEYS,
 	filtersActive,
+	FIRST_PAGES,
 	tableParsers,
 	typeInput,
 } from "./table";
@@ -59,10 +60,10 @@ export function useResourceView(orgId: string, workspaceId: string) {
 	const [state, setState] = useQueryStates(parsers, { history: "replace", urlKeys: FILTER_URL_KEYS });
 	const filter = { query: state.query, status: state.status, region: state.region, type: state.type };
 	const setFilter = (patch: Partial<typeof filter>) => {
-		void setState({ ...patch, page: null });
+		void setState({ ...patch, ...FIRST_PAGES });
 	};
 	const clearFilters = () => {
-		void setState({ ...CLEARED_FILTERS, page: null });
+		void setState({ ...CLEARED_FILTERS, ...FIRST_PAGES });
 	};
 
 	// The counts ignore the status filter, as the region counts do.
@@ -111,6 +112,9 @@ export function useResourceView(orgId: string, workspaceId: string) {
 		setState,
 		filter,
 		setFilter,
+		setSort: (sort: typeof state.sort) => {
+			void setState({ sort, ...FIRST_PAGES });
+		},
 		clearFilters,
 		hasFilters: filtersActive(filter),
 		draftsOnly,
@@ -119,13 +123,12 @@ export function useResourceView(orgId: string, workspaceId: string) {
 		counts,
 		matched,
 		regionOptions,
-		/** The request of one type's list: the filters and sort of the view with that type and page size. */
-		listInput: (type: ResourceType, pageSize: number) => ({
+		/** The request of one type's list: the filters and sort of the view with that type. */
+		listInput: (type: ResourceType) => ({
 			...counted,
 			type,
 			...resourcesOrder(state.sort, active?.id),
 			...statusInput(filter.status),
-			pageSize,
 		}),
 	};
 }

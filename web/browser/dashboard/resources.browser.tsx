@@ -26,8 +26,8 @@ import {
 	setup,
 } from "./dashboard-fixture";
 
-test("the dashboard bounds its deployment history queries", async () => {
-	const { api } = await setup("dashboard", desktop);
+test("the services list asks for the deployment markers of its own rows", async () => {
+	const { api } = await setup("resources", desktop);
 	await expect.element(resourcesTable().getByRole("link", { name: longName, exact: true })).toBeVisible();
 	await expect
 		.poll(() =>
@@ -36,7 +36,14 @@ test("the dashboard bounds its deployment history queries", async () => {
 				.some((r) => r.groupByResource && r.resourceIds.length > 0),
 		)
 		.toBe(true);
-	expect(api.requests(DeploymentService, "queryDeploymentBuckets").some((r) => r.bucketCount === 49)).toBe(true);
+});
+
+test("the dashboard bounds its deployment history queries", async () => {
+	const { api } = await setup("dashboard", desktop);
+	await expect.element(page.getByRole("table", { name: "Deployments", exact: true })).toBeVisible();
+	await expect
+		.poll(() => api.requests(DeploymentService, "queryDeploymentBuckets").some((r) => r.bucketCount === 49))
+		.toBe(true);
 	const listed = api.requests(DeploymentService, "listDeployments");
 	expect(listed.length).toBeGreaterThan(0);
 	for (const request of listed) {
@@ -45,41 +52,17 @@ test("the dashboard bounds its deployment history queries", async () => {
 	}
 });
 
-test.each(["dashboard", "resources"] as const)(
-	"the %s table shows its main columns without scrolling",
-	async (view) => {
-		await setup(view, desktop);
-		const table = resourcesTable();
-		for (const name of ["Status", "Version", "Region", "Traffic, last hour", "Deployed"])
-			await expect.element(table.getByRole("columnheader", { name, exact: true })).toBeVisible();
-		await expect.element(table.getByRole("row").filter({ hasText: longName })).toMatchTextContent(/1h ago/);
-		const scroller = table.element().parentElement!;
-		expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
-	},
-);
-
-test("View all opens the resources page with the table's search, filters and sort only", async () => {
-	const { router } = await setup(
-		"dashboard",
-		desktop,
-		dashboardApi(),
-		"?env=production&q=responsive&status=healthy&sort=created.desc&size=50&unrelated=1",
-	);
-	await page
-		.getByRole("region", { name: "Resources", exact: true })
-		.getByRole("link", { name: "View all", exact: true })
-		.click();
-	await expect.poll(() => router.state.location.pathname).toMatch(/\/resources$/);
-	const params = new URLSearchParams(router.state.location.search);
-	expect(Object.fromEntries(params)).toEqual({
-		env: "production",
-		q: "responsive",
-		status: "healthy",
-		sort: "created.desc",
-	});
+test.each(["resources"] as const)("the %s table shows its main columns without scrolling", async (view) => {
+	await setup(view, desktop);
+	const table = resourcesTable();
+	for (const name of ["Status", "Version", "Region", "Traffic, last hour", "Deployed"])
+		await expect.element(table.getByRole("columnheader", { name, exact: true })).toBeVisible();
+	await expect.element(table.getByRole("row").filter({ hasText: longName })).toMatchTextContent(/1h ago/);
+	const scroller = table.element().parentElement!;
+	expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
 });
 
-test.each(["dashboard", "resources"] as const)(
+test.each(["resources"] as const)(
 	"the %s replicas column totals ready and desired replicas across regions",
 	async (view) => {
 		const twoRegions = create(ResourceSchema, {
@@ -166,7 +149,7 @@ test("deployed shows the newest deployment when regions run different ones", asy
 		.on(DeploymentService, {
 			getDeployment: (request) => ({ deployment: [older, newer].find((d) => d.id === request.deploymentId) }),
 		});
-	await setup("dashboard", desktop, api);
+	await setup("resources", desktop, api);
 	const row = resourcesTable().getByRole("row").filter({ hasText: longName });
 	await expect.element(row).toMatchTextContent(/1h ago/);
 });
@@ -186,7 +169,7 @@ test("a region only a draft uses is a choice in the region filter", async () => 
 			},
 		]),
 	);
-	await setup("dashboard", desktop);
+	await setup("resources", desktop);
 	await page.getByRole("button", { name: "Region: All regions", exact: true }).click();
 	await expect.element(page.getByRole("menuitemradio", { name: /^us-draft-1\b/ })).toBeVisible();
 });
@@ -223,7 +206,7 @@ test("the status, version and replicas columns follow the selected environment",
 		.on(ResourceService, {
 			listWorkspaceResources: () => ({ resources: [staged], totalCount: 1 }),
 		});
-	await setup("dashboard", desktop, api, "?env=staging&cols=status,version,replicas");
+	await setup("resources", desktop, api, "?env=staging&cols=status,version,replicas");
 	const table = resourcesTable();
 	for (const name of ["Status", "Version", "Replicas"])
 		await expect.element(table.getByRole("columnheader", { name, exact: true })).toBeVisible();
@@ -232,7 +215,7 @@ test("the status, version and replicas columns follow the selected environment",
 	await expect.element(row).toMatchTextContent("1/3");
 });
 
-test("a saved draft opens from its dashboard row menu", async () => {
+test("a saved draft opens from its row menu", async () => {
 	localStorage.setItem(
 		draftsKey("org-1", "wks-1", "env-1"),
 		JSON.stringify([
@@ -247,15 +230,15 @@ test("a saved draft opens from its dashboard row menu", async () => {
 			},
 		]),
 	);
-	const { router } = await setup("dashboard", desktop);
+	const { router } = await setup("resources", desktop);
 	await resourcesTable().getByRole("button", { name: "Actions for draft-api", exact: true }).click();
 	await page.getByRole("menuitem", { name: "Edit draft", exact: true }).click();
 	await expect.poll(() => new URLSearchParams(router.state.location.search).get("draft")).toBe("draft-1");
 	await expect.element(page.getByRole("dialog", { name: "draft-api", exact: true })).toBeVisible();
 });
 
-test("clearing a no-match filter restores the dashboard resources", async () => {
-	const { router } = await setup("dashboard", desktop, dashboardApi(), "?env=production&q=zzz-none");
+test("clearing a no-match filter restores the resources", async () => {
+	const { router } = await setup("resources", desktop, dashboardApi(), "?env=production&q=zzz-none");
 	await expect.element(page.getByText("zzz-none", { exact: false })).toBeVisible();
 	await expect.element(resourcesTable().getByRole("link", { name: longName, exact: true })).not.toBeInTheDocument();
 	await page.getByRole("button", { name: "Clear filters", exact: true }).last().click();
@@ -264,7 +247,7 @@ test("clearing a no-match filter restores the dashboard resources", async () => 
 	expect(new URLSearchParams(router.state.location.search).has("q")).toBe(false);
 });
 
-test("resource-list failure retries the dashboard", async () => {
+test("resource-list failure retries the page", async () => {
 	let failing = true;
 	const api = dashboardApi().on(WorkspaceService, {
 		getWorkspace: () => {
@@ -279,15 +262,15 @@ test("resource-list failure retries the dashboard", async () => {
 			};
 		},
 	});
-	await setup("dashboard", desktop, api);
+	await setup("resources", desktop, api);
 	const alert = page.getByRole("alert");
-	await expect.element(alert.getByRole("heading")).toHaveTextContent("Couldn’t load the dashboard");
+	await expect.element(alert.getByRole("heading")).toHaveTextContent("Couldn’t load resources");
 	failing = false;
 	await alert.getByRole("button", { name: "Retry", exact: true }).click();
 	await expect.element(resourcesTable().getByRole("link", { name: longName, exact: true })).toBeVisible();
 });
 
-test("deployment-card failure copies its scope and retries without losing resources", async () => {
+test("deployment-card failure copies its scope and retries", async () => {
 	let failing = true;
 	const api = dashboardApi().on(DeploymentService, {
 		listDeployments: () => {
@@ -306,7 +289,6 @@ test("deployment-card failure copies its scope and retries without losing resour
 		failing = false;
 		await alert.getByRole("button", { name: "Retry", exact: true }).click();
 		await expect.element(card.getByRole("table", { name: "Deployments", exact: true })).toBeVisible();
-		await expect.element(resourcesTable()).toBeVisible();
 	} finally {
 		write.mockRestore();
 	}
@@ -339,7 +321,7 @@ test("an empty environment omits its label and keeps the creation environment an
 		.on(ResourceService, {
 			listWorkspaceResources: () => ({ resources: [], totalCount: 0 }),
 		});
-	const { router } = await setup("dashboard", desktop, api, "?env=staging");
+	const { router } = await setup("resources", desktop, api, "?env=staging");
 	await expect.element(page.getByRole("heading", { name: "No resources", exact: true })).toBeVisible();
 	const section = page.getByRole("heading", { name: "No resources", exact: true }).element().closest("section");
 	if (section === null) throw new Error("Empty state has no section");
@@ -387,7 +369,7 @@ test("a caller whose grants are in another workspace sees no resources, not an e
 				throw new ConnectError("permission denied", Code.PermissionDenied);
 			},
 		});
-	await setup("dashboard", desktop, api);
+	await setup("resources", desktop, api);
 	await expect
 		.element(page.getByText("You have access to 0 resources in this workspace", { exact: true }))
 		.toBeVisible();

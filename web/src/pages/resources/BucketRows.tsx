@@ -1,12 +1,8 @@
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
-import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { useMemo, type ReactElement } from "react";
-import { useLocation, useNavigate } from "react-router";
 
-import { DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
-import { ErrorState } from "@/components/design/ErrorState";
+import type { DataColumn } from "@/components/design/DataTable";
 import { Sparkline } from "@/components/design/Sparkline";
-import { resourcePath } from "@/lib/routes";
 
 import { latencyLabel, rateLabel } from "./bucket-row";
 import {
@@ -14,24 +10,20 @@ import {
 	NameCell,
 	plainCells,
 	Regions,
-	ResourceCellContext,
-	rowPath,
 	StatusCell,
 	UsageText,
 	useCells,
+	type SharedCellValues,
 } from "./cells";
-import { GroupHeading } from "./GroupHeading";
-import { GroupPager } from "./GroupPager";
-import { RowActions } from "./RowActions";
+import { withResourceColumns } from "./columns";
+import { GroupTable } from "./GroupTable";
 import type { ResourceGroup } from "./query";
 import {
 	buildRows,
 	environmentBucketIds,
-	GROUP_PAGE_SIZES,
 	isDraftRow,
 	regionNames,
 	rowName,
-	serverSorting,
 	type DraftRow,
 	type ListRow,
 } from "./table";
@@ -115,77 +107,24 @@ function columns(environmentId: string): DataColumn<ListRow>[] {
 			meta: { fit: true, defaultHidden: true },
 			cell: ({ row }) => <UsageOf row={row.original}>{(id) => <LatencyCell id={id} />}</UsageOf>,
 		},
-		{
-			id: "actions",
-			cell: ({ row }) => <RowActions row={row.original} />,
-			enableHiding: false,
-			meta: { pinEnd: true },
-		},
 	];
 }
 
 /** The buckets matching the view, and its bucket drafts, with their status, region, request rate, size and latency; nothing while there are none. */
 export function BucketsGroup({
 	view,
-	environment,
+	cells,
 	group,
 	drafts,
 }: {
 	view: ResourceView;
-	environment: Environment;
+	cells: SharedCellValues & { active: Environment };
 	group: ResourceGroup;
 	drafts: DraftRow[];
 }) {
-	const { orgId, workspaceId, environments } = view.cells;
-	const navigate = useNavigate();
-	const { search } = useLocation();
-	const { query: listed, resources, total } = group;
-	const rows = buildRows(
-		resources,
-		resources.map(() => []),
-		environments,
-		environment.id,
-	);
+	const { workspaceId, active: environment, environments } = cells;
+	const rows = buildRows(group.resources, [], environments, environment.id);
 	const usage = useBucketUsage(workspaceId, environment.id, environmentBucketIds(rows, environment.id));
-	const sorting = [view.state.sort];
-	const data: ListRow[] = [...rows, ...(group.pager.page === 0 ? drafts : [])];
-	const cols = useMemo(() => columns(environment.id), [environment.id]);
-	const table = useDataTable("dashboard-buckets", {
-		columns: cols,
-		data,
-		getRowId: (row) => (isDraftRow(row) ? row.draft.id : row.resource.id),
-		...serverSorting(sorting, (sort) => void view.setState({ sort, page: null })),
-	});
-	if (listed.error !== null)
-		return <ErrorState error={listed.error} what="the buckets" rpc={listWorkspaceResources} onRetry={listed.refetch} />;
-	const loading = listed.isPending && !view.draftsOnly;
-	if (!loading && data.length === 0) return null;
-	return (
-		<ResourceCellContext value={plainCells(view.cells, usage)}>
-			<GroupHeading
-				kind="bucket"
-				count={loading ? undefined : (total ?? 0) + drafts.length}
-				orgId={orgId}
-				workspaceId={workspaceId}
-			/>
-			<DataTable
-				table={table}
-				label="Buckets"
-				loading={loading}
-				rowAction="navigate"
-				onRowClick={(row) => {
-					void navigate(
-						isDraftRow(row.original)
-							? rowPath(row.original, orgId, workspaceId, search)
-							: resourcePath(orgId, workspaceId, row.original.resource.id, { env: environment.slug }),
-					);
-				}}
-			/>
-			<GroupPager
-				group={group}
-				defaultSize={GROUP_PAGE_SIZES.bucket}
-				extra={group.pager.page === 0 ? drafts.length : 0}
-			/>
-		</ResourceCellContext>
-	);
+	const cols = useMemo(() => withResourceColumns(columns(environment.id)), [environment.id]);
+	return <GroupTable view={view} group={group} drafts={drafts} columns={cols} cells={plainCells(cells, usage)} />;
 }
