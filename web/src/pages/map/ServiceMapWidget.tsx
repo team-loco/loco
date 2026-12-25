@@ -17,11 +17,15 @@ import { MapCanvas } from "./MapCanvas";
 import { useServiceMap } from "./useServiceMap";
 
 const HEIGHT = 280;
+/** The most resources the widget draws. */
+const LIMIT = 30;
 
 function WidgetBody({ scope }: { scope: DashboardScope }) {
-	const { graph, error, refetch } = useServiceMap(scope.orgId, scope.workspaceId, scope.environmentId);
+	const { graph, total, linesHidden, error, refetch } = useServiceMap(scope, LIMIT);
 	if (error !== null)
 		return <ErrorState error={error} what="the service map" rpc={listResourceOutputs} onRetry={refetch} />;
+	if (total !== undefined)
+		return <EmptyState title={total > 10_000 ? "More than 10,000 resources" : `${total.toLocaleString()} resources`} />;
 	if (graph === undefined) return <Skeleton className="w-full" style={{ height: HEIGHT }} />;
 	if (graph.nodes.length === 0)
 		return (
@@ -45,6 +49,7 @@ function WidgetBody({ scope }: { scope: DashboardScope }) {
 						PILL_SPACING,
 					)}
 					scope={scope}
+					linesHidden={linesHidden}
 					zoom={1}
 					compact
 				/>

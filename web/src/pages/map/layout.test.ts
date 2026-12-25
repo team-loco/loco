@@ -1,20 +1,29 @@
 import { describe, expect, test } from "bun:test";
 
-import { CARD_SPACING, fitZoom, layoutGraph, roundedPath, routeLine, type Point } from "./layout";
+import {
+	CARD_SPACING,
+	PILL_SPACING,
+	fitZoom,
+	layoutGraph,
+	roundedPath,
+	routeLine,
+	type Point,
+	type Spacing,
+} from "./layout";
 
 const link = (from: string, to: string) => ({ from, to });
 
 /** The boxes a line's straight runs pass through, apart from the two it joins. */
-function crossed(ids: string[], links: { from: string; to: string }[]) {
-	const { positions } = layoutGraph(ids, links, CARD_SPACING);
-	const { width, height } = CARD_SPACING;
+function crossed(ids: string[], links: { from: string; to: string }[], spacing: Spacing) {
+	const { positions } = layoutGraph(ids, links, spacing);
+	const { width, height } = spacing;
 	const inside = (a: Point, b: Point, box: Point) =>
 		Math.max(a.x, b.x) > box.x &&
 		Math.min(a.x, b.x) < box.x + width &&
 		Math.max(a.y, b.y) > box.y &&
 		Math.min(a.y, b.y) < box.y + height;
 	return links.flatMap(({ from, to }) => {
-		const points = routeLine(positions.get(from)!, positions.get(to)!, CARD_SPACING);
+		const points = routeLine(positions.get(from)!, positions.get(to)!, spacing);
 		return ids.filter((id) => points.slice(1).some((point, i) => inside(points[i]!, point, positions.get(id)!)));
 	});
 }
@@ -71,7 +80,10 @@ describe("layoutGraph", () => {
 		expect(places.every((p) => p.x + CARD_SPACING.width <= width && p.y + CARD_SPACING.height <= height)).toBe(true);
 	});
 
-	test("runs no line through a box", () => {
+	test.each([
+		["cards", CARD_SPACING],
+		["pills", PILL_SPACING],
+	])("runs no line through a box of %s", (_, spacing) => {
 		const ids = ["web", "worker", "api", "auth", "db"];
 		const links = [
 			link("web", "api"),
@@ -80,8 +92,10 @@ describe("layoutGraph", () => {
 			link("web", "db"),
 			link("worker", "db"),
 			link("db", "web"),
+			link("db", "worker"),
+			link("auth", "web"),
 		];
-		expect(crossed(ids, links)).toEqual([]);
+		expect(crossed(ids, links, spacing)).toEqual([]);
 	});
 });
 

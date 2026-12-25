@@ -18,7 +18,7 @@ import { buildRows } from "@/pages/resources/table";
 import { NO_BUCKET_USAGE } from "@/pages/resources/useBucketUsage";
 
 import type { Graph, MapEdge, MapNode } from "./graph";
-import { nodeStatus, typeLabel } from "./node-kind";
+import { typeLabel } from "./node-kind";
 import { ReferenceList, Unresolved } from "./References";
 import type { MapScope } from "./useServiceMap";
 
@@ -66,7 +66,7 @@ function Connections({
 					<div key={other.id} className="flex flex-col gap-1">
 						<button
 							type="button"
-							className="self-start text-[13px] underline-offset-2 hover:underline"
+							className="max-w-full self-start text-left text-[13px] break-all underline-offset-2 hover:underline"
 							onClick={() => {
 								onSelect(other.id);
 							}}
@@ -86,19 +86,20 @@ export function NodeDetails({
 	node,
 	graph,
 	scope,
+	linesHidden,
 	onSelect,
 }: {
 	node: MapNode;
 	graph: Graph;
 	scope: MapScope;
+	linesHidden: boolean;
 	onSelect: (id: string) => void;
 }) {
 	const { orgId, workspaceId, environmentId, envSlug } = scope;
-	const { resource } = node;
+	const { resource, status } = node;
 	const { environments, active } = useEnvironments();
 	const nowMs = useNow(NOW_TICK_MS).getTime();
 	const deployments = useCurrentDeployments([resource], environmentId);
-	const status = nodeStatus(node, environmentId);
 	const row = buildRows([resource], deployments, environments, environmentId)[0]!;
 	const regions = environmentStatus(resource, environmentId)?.regions ?? [];
 	const cells = plainCells({ orgId, workspaceId, environments, active, nowMs, creators: new Map() }, NO_BUCKET_USAGE);
@@ -106,7 +107,9 @@ export function NodeDetails({
 		<>
 			<div className="flex items-center gap-2">
 				<span className="flex min-w-0 flex-1 flex-col">
-					<span className="truncate text-[13.5px] font-medium">{resource.name}</span>
+					<span title={resource.name} className="truncate text-[13.5px] font-medium">
+						{resource.name}
+					</span>
 					<span className="text-[11.5px] text-fg3">{typeLabel(resource.type)}</span>
 				</span>
 				<Button
@@ -161,20 +164,24 @@ export function NodeDetails({
 					</Button>
 				))}
 			</nav>
-			<Connections
-				title="Upstream"
-				lines={graph.edges.filter((edge) => edge.to === node.id)}
-				end="from"
-				graph={graph}
-				onSelect={onSelect}
-			/>
-			<Connections
-				title="Downstream"
-				lines={graph.edges.filter((edge) => edge.from === node.id)}
-				end="to"
-				graph={graph}
-				onSelect={onSelect}
-			/>
+			{!linesHidden && (
+				<>
+					<Connections
+						title="Upstream"
+						lines={graph.edges.filter((edge) => edge.to === node.id)}
+						end="from"
+						graph={graph}
+						onSelect={onSelect}
+					/>
+					<Connections
+						title="Downstream"
+						lines={graph.edges.filter((edge) => edge.from === node.id)}
+						end="to"
+						graph={graph}
+						onSelect={onSelect}
+					/>
+				</>
+			)}
 		</>
 	);
 }

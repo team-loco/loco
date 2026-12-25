@@ -18,6 +18,7 @@ import { matchesFilter, type Graph, type MapNode } from "@/pages/map/graph";
 import { CARD_SPACING, fitZoom, layoutGraph } from "@/pages/map/layout";
 import { MapCanvas } from "@/pages/map/MapCanvas";
 import { typeLabel } from "@/pages/map/node-kind";
+import { useDragPan } from "@/pages/map/useDragPan";
 import { useServiceMap, type MapScope } from "@/pages/map/useServiceMap";
 
 const MIN_ZOOM = 0.3;
@@ -31,7 +32,8 @@ function clampZoom(zoom: number): number {
 	return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
 }
 
-function MapView({ graph, scope }: { graph: Graph; scope: MapScope }) {
+function MapView({ graph, scope, linesHidden }: { graph: Graph; scope: MapScope; linesHidden: boolean }) {
+	const pan = useDragPan();
 	const [query, setQuery] = useState("");
 	const [region, setRegion] = useState(ALL_REGIONS);
 	const [picked, setPicked] = useState<number | null>(null);
@@ -122,13 +124,17 @@ function MapView({ graph, scope }: { graph: Graph; scope: MapScope }) {
 				ref={viewportRef}
 				aria-label="Map"
 				role="region"
-				className="h-[max(420px,calc(100svh-320px))] cursor-grab overflow-auto rounded-card border border-line bg-panel active:cursor-grabbing"
-				onPointerMove={(event) => {
-					const dragging = event.pointerType === "mouse" && event.buttons === 1;
-					if (dragging) event.currentTarget.scrollBy(-event.movementX, -event.movementY);
-				}}
+				className="h-[max(420px,calc(100svh-320px))] cursor-grab overflow-auto rounded-card border border-line bg-panel select-none active:cursor-grabbing"
+				{...pan}
 			>
-				<MapCanvas graph={graph} layout={layout} scope={scope} zoom={zoom} matches={matches} />
+				<MapCanvas
+					graph={graph}
+					layout={layout}
+					scope={scope}
+					linesHidden={linesHidden}
+					zoom={zoom}
+					matches={matches}
+				/>
 			</div>
 			<div className="flex flex-wrap items-center gap-4 text-[12.5px] text-fg3">
 				<Legend label="Reads variables from" />
@@ -137,7 +143,7 @@ function MapView({ graph, scope }: { graph: Graph; scope: MapScope }) {
 					className="ml-auto"
 					facts={[
 						{ label: "Resources", value: String(graph.nodes.length) },
-						{ label: "References", value: String(graph.edges.length) },
+						...(linesHidden ? [] : [{ label: "References", value: String(graph.edges.length) }]),
 					]}
 				/>
 			</div>
@@ -162,7 +168,7 @@ function Legend({ label, broken = false }: { label: string; broken?: boolean }) 
 }
 
 function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
-	const { graph, linesHidden, error, refetch } = useServiceMap(scope.orgId, scope.workspaceId, scope.environmentId);
+	const { graph, linesHidden, error, refetch } = useServiceMap(scope);
 	if (error !== null)
 		return <ErrorState error={error} what="the service map" rpc={listResourceOutputs} onRetry={refetch} />;
 	if (graph === undefined) return <PageLoading />;
@@ -187,7 +193,7 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 					<InlineCode>{"${{ api.PRIVATE_URL }}"}</InlineCode>.
 				</Notice>
 			)}
-			<MapView graph={graph} scope={scope} />
+			<MapView graph={graph} scope={scope} linesHidden={linesHidden} />
 		</>
 	);
 }

@@ -9,7 +9,7 @@ import type { Graph, MapEdge, MapNode } from "./graph";
 import { CARD_SPACING, PILL_SPACING, roundedPath, routeLine, type Layout } from "./layout";
 import { LineDetails } from "./LineDetails";
 import { NodeDetails } from "./NodeDetails";
-import { nodeStatus, TypeIcon, typeLabel } from "./node-kind";
+import { TypeIcon, typeLabel } from "./node-kind";
 import type { MapScope } from "./useServiceMap";
 
 /** Region chips a card shows before it counts the rest. */
@@ -18,8 +18,8 @@ const POPOVER = "w-[300px] max-h-(--available-height) overflow-y-auto p-3";
 
 const edgeKey = (edge: MapEdge) => `${edge.from}:${edge.to}`;
 
-function CardBody({ node, environmentId }: { node: MapNode; environmentId: string }) {
-	const status = nodeStatus(node, environmentId);
+function CardBody({ node }: { node: MapNode }) {
+	const { status } = node;
 	const more = node.regions.length - CARD_REGIONS;
 	return (
 		<span className="flex size-full flex-col justify-between p-3">
@@ -28,7 +28,9 @@ function CardBody({ node, environmentId }: { node: MapNode; environmentId: strin
 					<TypeIcon type={node.resource.type} />
 				</span>
 				<span className="flex min-w-0 flex-col">
-					<span className="truncate text-[13px] font-medium">{node.resource.name}</span>
+					<span title={node.resource.name} className="truncate text-[13px] font-medium">
+						{node.resource.name}
+					</span>
 					<span className="text-[11.5px] text-fg3">{typeLabel(node.resource.type)}</span>
 				</span>
 			</span>
@@ -52,8 +54,8 @@ function CardBody({ node, environmentId }: { node: MapNode; environmentId: strin
 	);
 }
 
-function PillBody({ node, environmentId }: { node: MapNode; environmentId: string }) {
-	const status = nodeStatus(node, environmentId);
+function PillBody({ node }: { node: MapNode }) {
+	const { status } = node;
 	return (
 		<span title={node.resource.name} className="flex size-full min-w-0 items-center gap-1.5 px-1.5 text-[12px]">
 			<span className="shrink-0 text-fg2 [&_svg]:size-3.5">
@@ -75,6 +77,7 @@ export function MapCanvas({
 	graph,
 	layout,
 	scope,
+	linesHidden,
 	zoom,
 	compact = false,
 	matches,
@@ -82,6 +85,7 @@ export function MapCanvas({
 	graph: Graph;
 	layout: Layout;
 	scope: MapScope;
+	linesHidden: boolean;
 	zoom: number;
 	compact?: boolean;
 	matches?: (node: MapNode) => boolean;
@@ -107,7 +111,14 @@ export function MapCanvas({
 		if (node !== undefined)
 			return (
 				<PopoverContent side="right" align="start" className={POPOVER}>
-					<NodeDetails key={node.id} node={node} graph={graph} scope={scope} onSelect={select} />
+					<NodeDetails
+						key={node.id}
+						node={node}
+						graph={graph}
+						scope={scope}
+						linesHidden={linesHidden}
+						onSelect={select}
+					/>
 				</PopoverContent>
 			);
 		const edge = graph.edges.find((e) => edgeKey(e) === key);
@@ -200,11 +211,7 @@ export function MapCanvas({
 							)}
 							style={{ left: at.x, top: at.y, width: spacing.width, height: spacing.height }}
 						>
-							{compact ? (
-								<PillBody node={node} environmentId={scope.environmentId} />
-							) : (
-								<CardBody node={node} environmentId={scope.environmentId} />
-							)}
+							{compact ? <PillBody node={node} /> : <CardBody node={node} />}
 						</PopoverTrigger>
 					);
 				})}

@@ -120,16 +120,6 @@ export function routeLine(from: Point, to: Point, { width, height, gapX, gapY, l
 	const own = back + ((cell % 3) - 1) * lane;
 	const y1 = from.y + height / 2 + back;
 	const y2 = to.y + height / 2 + back;
-	if (columns === 0) {
-		const edge = from.x + width;
-		const gutter = edge + gapX / 2 + own;
-		return [
-			{ x: edge, y: y1 },
-			{ x: gutter, y: y1 },
-			{ x: gutter, y: y2 },
-			{ x: edge, y: y2 },
-		];
-	}
 	const direction = Math.sign(columns);
 	const x1 = direction > 0 ? from.x + width : from.x;
 	const x2 = direction > 0 ? to.x : to.x + width;
