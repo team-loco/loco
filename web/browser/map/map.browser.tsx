@@ -330,7 +330,7 @@ function stagingOnly() {
 						region: "us-ca-1",
 						deploymentId: "dep-s",
 						servingDeploymentId: "dep-s",
-						lastGoodDeploymentId: "dep-good",
+						lastGoodDeploymentId: "dep-s",
 						desiredReplicas: 1,
 						readyReplicas: 1,
 					},
@@ -339,7 +339,13 @@ function stagingOnly() {
 		],
 	}).environmentStatuses;
 	const deployment = (id: string) =>
-		create(DeploymentSchema, { id, resourceId: resource.id, environmentId: "env-2", status: DeploymentStatus.RUNNING });
+		create(DeploymentSchema, {
+			id,
+			resourceId: resource.id,
+			environmentId: "env-2",
+			status: DeploymentStatus.RUNNING,
+			placements: [{ region: "us-ca-1", live: true }],
+		});
 	return mapApi("PUBLIC_URL", [resource])
 		.on(EnvironmentService, {
 			listEnvironments: () => ({
@@ -360,9 +366,12 @@ test.each(["map", "resources"] as const)(
 	async (view) => {
 		await setup(view, desktop, stagingOnly());
 		if (view === "map") await box("web").click();
-		await page.getByRole("button", { name: "Actions for web", exact: true }).click();
+		const row = view === "map" ? page.getByRole("dialog") : page.getByRole("table", { name: "Services" });
+		await row.getByRole("button", { name: "Actions for web", exact: true }).click();
 		await expect.element(page.getByRole("menuitem", { name: /^Restart/ })).toHaveAttribute("aria-disabled", "true");
-		await expect.element(page.getByRole("menuitem", { name: /^Roll back/ })).not.toBeInTheDocument();
+		// A roll back appears once its target has loaded, so the absence is read after the menu has settled.
+		await new Promise((resolve) => setTimeout(resolve, 500));
+		expect(page.getByRole("menuitem", { name: /^Roll back/ }).elements()).toHaveLength(0);
 	},
 );
 

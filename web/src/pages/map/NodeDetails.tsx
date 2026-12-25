@@ -102,7 +102,12 @@ export function NodeDetails({
 	const deployments = useCurrentDeployments([resource], environmentId);
 	const row = buildRows([resource], deployments, environments, environmentId)[0]!;
 	const regions = environmentStatus(resource, environmentId)?.regions ?? [];
-	const cells = plainCells({ orgId, workspaceId, environments, active, nowMs, creators: new Map() }, NO_BUCKET_USAGE);
+	// The row menu reads none of the reservations.
+	const reservations = { reservations: new Map(), reservationCoverage: undefined, reservationsLoading: false };
+	const cells = plainCells(
+		{ orgId, workspaceId, environments, active, nowMs, creators: new Map(), ...reservations },
+		NO_BUCKET_USAGE,
+	);
 	return (
 		<>
 			<div className="flex items-center gap-2">
