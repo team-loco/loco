@@ -4,6 +4,7 @@ package varref
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"regexp"
 	"slices"
@@ -52,7 +53,25 @@ var (
 		connect.CodeFailedPrecondition,
 		"reference names a variable the resource does not provide",
 	)
-	ErrCycle = rpcerr.NewCoded(connect.CodeInvalidArgument, "references form a cycle")
+	ErrCycle         = rpcerr.NewCoded(connect.CodeInvalidArgument, "references form a cycle")
+	ErrValueTooLarge = rpcerr.NewCoded(connect.CodeInvalidArgument, "variable exceeds the size limit")
+	// ErrTotalTooLarge is the one error of Resolve that belongs to the resource, not to a variable.
+	ErrTotalTooLarge = rpcerr.NewCoded(
+		connect.CodeInvalidArgument,
+		"the resource's variables and those they refer to total over 256 KiB",
+	)
+)
+
+const (
+	// MaxValueBytes caps one variable's value, before and after its references resolve; a secret's default cap equals it.
+	MaxValueBytes = 64 * 1024
+	// MaxTotalBytes caps a resource's variables plus those they refer to; with 768 KiB of secrets they reach 1 MiB.
+	MaxTotalBytes = 256 * 1024
+	// maxCycleSteps is how many variables of a cycle ErrCycle names.
+	maxCycleSteps = 10
+	// maxDetailText is the longest name, reference or value an error quotes whole: a slug of 63
+	// bytes, a dot and a name of 64.
+	maxDetailText = 128
 )
 
 var (
@@ -95,7 +114,7 @@ func Render(value string, lookup func(Ref) (string, error)) (string, error) {
 	for _, loc := range refPattern.FindAllStringSubmatchIndex(value, -1) {
 		parts := refInner.FindStringSubmatch(value[loc[2]:loc[3]])
 		if parts == nil {
-			return "", ErrMalformed.Detail("%s", value[loc[0]:loc[1]])
+			return "", ErrMalformed.Detail("%s", quoted(value[loc[0]:loc[1]]))
 		}
 		replacement, err := lookup(Ref{Source: parts[1], Key: parts[2]})
 		if err != nil {
@@ -265,20 +284,23 @@ func (e *VariableError) Unwrap() error {
 }
 
 // Resolve resolves the variables env of the resource named self, which replace the variables
-// the environment records for it. The error joins one *VariableError per failing variable, in
-// name order.
+// the environment records for it. The error is ErrTotalTooLarge, or joins one *VariableError per
+// failing variable, in name order.
 func (e Environment) Resolve(self string, target Target, env map[string]string) (Resolved, error) {
 	target.Env = env
-	r := &resolver{env: e, self: self, target: target, done: map[node]string{}}
+	r := &resolver{env: e, self: self, target: target, read: map[node]outcome{}, open: map[node]bool{}}
 
 	resolved := Resolved{Plain: map[string]string{}, Secret: map[string]string{}}
 	var errs []error
 	for _, name := range slices.Sorted(maps.Keys(env)) {
-		r.name = name
 		value, err := r.variable(node{resource: self, key: name})
-		if err != nil {
-			errs = append(errs, &VariableError{Name: name, Err: err})
+		if failed, ok := errors.AsType[*failure](err); ok {
+			detailed := failed.kind.Detail("%s%s", quoted(name), failed.detail)
+			errs = append(errs, &VariableError{Name: name, Err: detailed})
 			continue
+		}
+		if err != nil {
+			return Resolved{}, err
 		}
 		if hasSecret(value) {
 			resolved.Secret[name] = value
@@ -328,42 +350,124 @@ func (n node) String() string {
 	return n.resource + "." + n.key
 }
 
+// failure is why a variable does not resolve. detail follows the name of the variable being resolved.
+type failure struct {
+	kind   *rpcerr.CodedError
+	detail string
+}
+
+func (f *failure) Error() string {
+	return f.kind.Error() + f.detail
+}
+
+func (f *failure) Unwrap() error {
+	return f.kind
+}
+
+// outcome is what reading a variable gave.
+type outcome struct {
+	value string
+	err   error
+}
+
 type resolver struct {
 	env Environment
 	// self and target are the deployed resource with the variables being resolved, in place of what env records.
 	self   string
 	target Target
-	done   map[node]string
+	read   map[node]outcome
 	path   []node
-	// name is the variable of the deployed resource being resolved.
-	name string
+	// open holds the nodes in path.
+	open map[node]bool
+	// total is the bytes charged against MaxTotalBytes.
+	total int
 }
 
-// variable resolves the variable n of a resource, leaving its secret references in place.
+// variable resolves the variable n of a resource, leaving its secret references in place. It
+// reads each variable once.
 func (r *resolver) variable(n node) (string, error) {
-	if value, ok := r.done[n]; ok {
-		return value, nil
+	if done, ok := r.read[n]; ok {
+		return done.value, done.err
 	}
-	if i := slices.Index(r.path, n); i >= 0 {
-		chain := make([]string, 0, len(r.path)-i+1)
-		for _, step := range r.path[i:] {
-			chain = append(chain, step.String())
-		}
-		return "", ErrCycle.Detail("%s: %s", r.name, strings.Join(append(chain, n.String()), " → "))
+	if r.open[n] {
+		return "", r.cycle(n)
 	}
+	r.path = append(r.path, n)
+	r.open[n] = true
+	value, err := r.expand(n)
+	delete(r.open, n)
+	r.path = r.path[:len(r.path)-1]
+	r.read[n] = outcome{value: value, err: err}
+	return value, err
+}
+
+// cycle is the error of a reference to n while n is being read.
+func (r *resolver) cycle(n node) error {
+	steps := r.path[slices.Index(r.path, n):]
+	chain := make([]string, 0, maxCycleSteps+2)
+	for _, step := range steps[:min(len(steps), maxCycleSteps)] {
+		chain = append(chain, quoted(step.String()))
+	}
+	if len(steps) > maxCycleSteps {
+		chain = append(chain, "…")
+	}
+	return &failure{kind: ErrCycle, detail: " leads to " + strings.Join(append(chain, quoted(n.String())), " → ")}
+}
+
+func (r *resolver) expand(n node) (string, error) {
 	source, _ := r.resource(n.resource)
 	raw := source.Env[n.key]
-	r.path = append(r.path, n)
-	value, err := Render(raw, r.reference)
-	if errors.Is(err, ErrMalformed) {
-		err = ErrMalformed.Detail("%s: %s", r.name, raw)
+	if len(raw) > MaxValueBytes {
+		return "", valueTooLarge(n)
 	}
-	r.path = r.path[:len(r.path)-1]
+	if err := r.charge(len(n.key) + len(raw)); err != nil {
+		return "", err
+	}
+	replaced := 0
+	value, err := Render(raw, func(ref Ref) (string, error) {
+		replacement, refErr := r.reference(ref)
+		if refErr != nil {
+			return "", refErr
+		}
+		if replaced += len(replacement); replaced > MaxValueBytes {
+			return "", valueTooLarge(n)
+		}
+		return replacement, r.charge(len(replacement))
+	})
+	if errors.Is(err, ErrMalformed) {
+		return "", &failure{kind: ErrMalformed, detail: ": " + quoted(raw)}
+	}
 	if err != nil {
 		return "", err
 	}
-	r.done[n] = value
+	if len(value) > MaxValueBytes {
+		return "", valueTooLarge(n)
+	}
 	return value, nil
+}
+
+func valueTooLarge(n node) error {
+	return &failure{
+		kind:   ErrValueTooLarge,
+		detail: fmt.Sprintf(": the value of %s is over %d bytes", quoted(n.String()), MaxValueBytes),
+	}
+}
+
+// quoted is text as an error detail shows it, cut to maxDetailText bytes.
+func quoted(text string) string {
+	if len(text) <= maxDetailText {
+		return text
+	}
+	return strings.ToValidUTF8(text[:maxDetailText], "") + "…"
+}
+
+// charge counts size bytes before they are held, and refuses a total over MaxTotalBytes.
+func (r *resolver) charge(size int) error {
+	r.total += size
+	if r.total > MaxTotalBytes {
+		return ErrTotalTooLarge
+	}
+	return nil
 }
 
 // resource is what a reference to name reads.
@@ -378,13 +482,13 @@ func (r *resolver) resource(name string) (Target, bool) {
 func (r *resolver) reference(ref Ref) (string, error) {
 	if ref.IsSecret() {
 		if !r.env.Secrets[ref.Key] {
-			return "", ErrUnknownSecret.Detail("%s refers to %s", r.name, ref)
+			return "", &failure{kind: ErrUnknownSecret, detail: " refers to " + quoted(ref.String())}
 		}
 		return ref.String(), nil
 	}
 	target, ok := r.resource(ref.Source)
 	if !ok {
-		return "", ErrUnknownResource.Detail("%s refers to %s", r.name, ref)
+		return "", &failure{kind: ErrUnknownResource, detail: " refers to " + quoted(ref.String())}
 	}
 	for _, output := range Outputs(ref.Source, target) {
 		if output.Key == ref.Key {
@@ -392,7 +496,7 @@ func (r *resolver) reference(ref Ref) (string, error) {
 		}
 	}
 	if _, ok = target.Env[ref.Key]; !ok {
-		return "", ErrUnknownOutput.Detail("%s refers to %s", r.name, ref)
+		return "", &failure{kind: ErrUnknownOutput, detail: " refers to " + quoted(ref.String())}
 	}
 	return r.variable(node{resource: ref.Source, key: ref.Key})
 }

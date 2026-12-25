@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/team-loco/loco/api/audit"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -15,9 +14,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/varref"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
-	"github.com/team-loco/loco/internal/rpcerr"
 	"github.com/team-loco/loco/internal/workloadplatform"
-	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -115,9 +112,6 @@ func (s *ResourceServer) checkRun(
 	spec *resourcev1.ResourceSpec,
 	run *resourcev1.RunSettings,
 ) error {
-	if err := locoControllerV1.ValidateEnv(run.GetEnv()); err != nil {
-		return rpcerr.New(connect.CodeInvalidArgument, err)
-	}
 	target := varref.Target{}
 	if res.Type == genDb.ResourceTypeService {
 		render, err := newPlacementRenderer(ctx, qtx, res, environmentID, s.defaults)

@@ -3,6 +3,7 @@
 package configplan
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/varref"
 	"github.com/team-loco/loco/internal/locofile"
+	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
 // Kind is what an operation does to a service.
@@ -254,7 +256,8 @@ func withoutDeleted(references varref.Environment, operations []Operation) varre
 
 // ResolveReferences resolves the variables of every desired service and job against the
 // environment references, with the file's services and buckets in place of what the
-// environment runs. sizes holds the value size of each secret, and maxSecretBytes the largest
+// environment runs. It leaves out a service or job that validateDesired refuses for its variables.
+// sizes holds the value size of each secret, and maxSecretBytes the largest
 // secret total one placement may carry.
 func ResolveReferences(
 	references varref.Environment,
@@ -280,10 +283,14 @@ func ResolveReferences(
 	var errs []Error
 	for _, name := range slices.Sorted(maps.Keys(desired)) {
 		state := desired[name]
-		if state.Bucket != nil {
+		if state.Bucket != nil || locoControllerV1.ValidateEnv(state.Env) != nil {
 			continue
 		}
 		resolved, err := env.Resolve(name, referenceTarget(state), state.Env)
+		if errors.Is(err, varref.ErrTotalTooLarge) {
+			errs = append(errs, Error{Service: name, Path: pathEnv, Err: err})
+			continue
+		}
 		if err != nil {
 			for _, variable := range varref.VariableErrors(err) {
 				errs = append(errs, Error{Service: name, Path: pathEnv + "." + variable.Name, Err: variable})

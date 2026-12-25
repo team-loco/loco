@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -630,6 +631,32 @@ func TestSecretsOverThePlacementLimitAreAnError(t *testing.T) {
 	in.SecretSizes[apiKeySecret] = half - int64(len(sessionSecret)+len(apiKeySecret))
 	if plan := compute(t, in); len(plan.Errors) != 0 {
 		t.Fatalf("errors at the limit = %v, want none", plan.Errors)
+	}
+}
+
+func TestVariablesOverTheTotalLimitAreOneErrorOnTheService(t *testing.T) {
+	service := fileService()
+	for _, name := range []string{"A", "B", "C", "D"} {
+		service.Env[name] = strings.Repeat("v", varref.MaxValueBytes)
+	}
+	in := input(map[string]locofile.Service{webService: service})
+	planErr := onlyError(t, compute(t, in), varref.ErrTotalTooLarge)
+	if planErr.Service != webService || planErr.Path != pathEnv {
+		t.Fatalf("error = %+v, want web's env over the limit", planErr)
+	}
+}
+
+func TestAServiceWithTooManyVariablesHasOneErrorAndStillAnswersReferences(t *testing.T) {
+	api := fileService()
+	for i := range 101 {
+		api.Env["V"+strconv.Itoa(i)] = secretRef("MISSING")
+	}
+	api.Env["MODE"] = "release"
+	web := fileService()
+	web.Env["API_MODE"] = "${{ " + apiService + ".MODE }}"
+	plan := compute(t, input(map[string]locofile.Service{webService: web, apiService: api}))
+	if len(plan.Errors) != 1 || plan.Errors[0].Service != apiService || plan.Errors[0].Path != pathEnv {
+		t.Fatalf("errors = %v, want one on the env of %s", plan.Errors, apiService)
 	}
 }
 
