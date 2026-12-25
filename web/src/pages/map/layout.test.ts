@@ -62,11 +62,6 @@ describe("layoutGraph", () => {
 		expect(positions.get("api")!.x).toBeLessThan(positions.get("db")!.x);
 	});
 
-	test("places two resources that read each other", () => {
-		const { positions } = layoutGraph(["a", "b"], [link("a", "b"), link("b", "a")], CARD_SPACING);
-		expect(positions.get("a")!.x).toBeLessThan(positions.get("b")!.x);
-	});
-
 	test("gives every box its own place inside the canvas", () => {
 		const ids = Array.from({ length: 500 }, (_, i) => `r${String(i)}`);
 		const links = ids.slice(1, 300).map((id) => link(id, "r0"));

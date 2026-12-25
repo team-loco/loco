@@ -18,8 +18,7 @@ import { matchesFilter, type Graph, type MapNode } from "@/pages/map/graph";
 import { CARD_SPACING, fitZoom, layoutGraph } from "@/pages/map/layout";
 import { MapCanvas } from "@/pages/map/MapCanvas";
 import { typeLabel } from "@/pages/map/node-kind";
-import type { MapScope } from "@/pages/map/scope";
-import { useServiceMap } from "@/pages/map/useServiceMap";
+import { useServiceMap, type MapScope } from "@/pages/map/useServiceMap";
 
 const MIN_ZOOM = 0.3;
 /** The smallest zoom the map opens at; names stay readable. */
@@ -129,7 +128,7 @@ function MapView({ graph, scope }: { graph: Graph; scope: MapScope }) {
 					if (dragging) event.currentTarget.scrollBy(-event.movementX, -event.movementY);
 				}}
 			>
-				<MapCanvas graph={graph} scope={scope} zoom={zoom} matches={matches} />
+				<MapCanvas graph={graph} layout={layout} scope={scope} zoom={zoom} matches={matches} />
 			</div>
 			<div className="flex flex-wrap items-center gap-4 text-[12.5px] text-fg3">
 				<Legend label="Reads variables from" />

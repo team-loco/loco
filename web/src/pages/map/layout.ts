@@ -67,15 +67,13 @@ export function layoutGraph(ids: readonly string[], links: readonly Link[], spac
 	const linked = new Set(links.flatMap(({ from, to }) => [from, to]));
 	const connected = ids.filter((id) => linked.has(id));
 	const { depth, callers } = chains(connected, links);
-	const row = new Map<string, number>();
 	const positions = new Map<string, Point>();
 	const place = (id: string, column: number, line: number) => {
-		row.set(id, line);
 		positions.set(id, { x: gapX / 2 + column * (width + gapX), y: line * (height + gapY) });
 	};
 	// The mean row of the placed boxes that read this one, so lines stay short.
 	const pull = (id: string) => {
-		const at = (callers.get(id) ?? []).flatMap((caller) => row.get(caller) ?? []);
+		const at = (callers.get(id) ?? []).flatMap((caller) => positions.get(caller)?.y ?? []);
 		return at.length === 0 ? 0 : at.reduce((a, b) => a + b, 0) / at.length;
 	};
 	let columns = 0;

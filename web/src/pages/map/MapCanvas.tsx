@@ -6,11 +6,11 @@ import { StatusGlyph } from "@/components/design/StatusGlyph";
 import { cn } from "@/lib/utils";
 
 import type { Graph, MapEdge, MapNode } from "./graph";
-import { CARD_SPACING, PILL_SPACING, layoutGraph, roundedPath, routeLine } from "./layout";
+import { CARD_SPACING, PILL_SPACING, roundedPath, routeLine, type Layout } from "./layout";
 import { LineDetails } from "./LineDetails";
 import { NodeDetails } from "./NodeDetails";
 import { nodeStatus, TypeIcon, typeLabel } from "./node-kind";
-import type { MapScope } from "./scope";
+import type { MapScope } from "./useServiceMap";
 
 /** Region chips a card shows before it counts the rest. */
 const CARD_REGIONS = 2;
@@ -73,12 +73,14 @@ function PillBody({ node, environmentId }: { node: MapNode; environmentId: strin
 /** The graph at `zoom`, each box and line opening its details. */
 export function MapCanvas({
 	graph,
+	layout,
 	scope,
 	zoom,
 	compact = false,
 	matches,
 }: {
 	graph: Graph;
+	layout: Layout;
 	scope: MapScope;
 	zoom: number;
 	compact?: boolean;
@@ -89,11 +91,7 @@ export function MapCanvas({
 	const triggerId = (key: string) => `${canvasId}${key}`;
 	const [hovered, setHovered] = useState<string | null>(null);
 	const spacing = compact ? PILL_SPACING : CARD_SPACING;
-	const { positions, width, height } = layoutGraph(
-		graph.nodes.map((node) => node.id),
-		graph.edges,
-		spacing,
-	);
+	const { positions, width, height } = layout;
 	const byId = new Map(graph.nodes.map((node) => [node.id, node]));
 	const matched = new Set(graph.nodes.filter((node) => matches?.(node) ?? true).map((node) => node.id));
 	const near = new Set(graph.edges.flatMap(({ from, to }) => (from === hovered || to === hovered ? [from, to] : [])));

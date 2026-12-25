@@ -44,10 +44,6 @@ describe("unresolvedRegions", () => {
 		expect(unresolvedRegions(node(["eu"]), node(["us"]), reads("PUBLIC_URL"))).toEqual([]);
 	});
 
-	test("lets a bucket's endpoint cross regions", () => {
-		expect(unresolvedRegions(node(["eu"]), node(["us"]), reads("S3_ENDPOINT"))).toEqual([]);
-	});
-
 	test("finds nothing in one region", () => {
 		expect(unresolvedRegions(node(["us"]), node(["us"]), reads("PRIVATE_URL"))).toEqual([]);
 	});

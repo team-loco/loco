@@ -1,13 +1,10 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { ResourceSchema, ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
-import { onTestFinished, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import { ServiceMap } from "@/pages/ServiceMap";
-
 import { base, dashboardApi, desktop, setup } from "../dashboard/dashboard-fixture";
-import { renderConsole } from "../fixture";
 
 const service = (slug: string, regions: string[]) =>
 	create(ResourceSchema, {
@@ -47,17 +44,7 @@ function mapApi(key = "PUBLIC_URL", resources = [WEB, API]) {
 	});
 }
 
-async function openMap(api = mapApi()) {
-	await page.viewport(desktop[0], desktop[1]);
-	onTestFinished(async () => {
-		await page.viewport(1280, 720);
-	});
-	return await renderConsole(<ServiceMap />, {
-		api,
-		route: `${base}/map?env=production`,
-		path: "/org/:orgId/wks/:workspaceId/map",
-	});
-}
+const openMap = async (api = mapApi()) => await setup("map", desktop, api);
 
 const box = (name: string) => page.getByRole("button", { name: `${name}, Service`, exact: true });
 const lines = (kind: string) => document.querySelectorAll(`[data-line="${kind}"]`).length;

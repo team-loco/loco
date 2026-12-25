@@ -1,5 +1,6 @@
 import type { Resource, ResourceOutputs, VariableReference } from "@gen/loco/resource/v1/resource_pb";
 
+import { configuredBucket } from "@/lib/bucket";
 import { configuredRegions, resourceConfiguration } from "@/lib/resource-regions";
 
 export interface MapNode {
@@ -36,8 +37,7 @@ export function unresolvedRegions(
 }
 
 function mapNode(resource: Resource, environmentId: string): MapNode {
-	const spec = resourceConfiguration(resource, environmentId)?.spec?.spec;
-	const bucketRegion = spec?.case === "bucket" ? spec.value.region : "";
+	const bucketRegion = configuredBucket(resource, environmentId)?.region ?? "";
 	const regions = bucketRegion === "" ? configuredRegions(resource, environmentId) : [bucketRegion];
 	return { id: resource.id, resource, regions };
 }

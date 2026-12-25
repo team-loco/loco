@@ -10,7 +10,6 @@ import { StatusBadge, resourceStatusStyle } from "@/components/design/StatusBadg
 import { useCurrentDeployments } from "@/hooks/useWorkspaceDeployments";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useNow } from "@/hooks/useNow";
-import { deploymentImage } from "@/lib/deployment-utils";
 import { environmentStatus } from "@/lib/resource-status";
 import { observabilityPath, resourcePath } from "@/lib/routes";
 import { ResourceCellContext, plainCells } from "@/pages/resources/cells";
@@ -21,7 +20,7 @@ import { NO_BUCKET_USAGE } from "@/pages/resources/useBucketUsage";
 import type { Graph, MapEdge, MapNode } from "./graph";
 import { nodeStatus, typeLabel } from "./node-kind";
 import { ReferenceList, Unresolved } from "./References";
-import type { MapScope } from "./scope";
+import type { MapScope } from "./useServiceMap";
 
 const NOW_TICK_MS = 60_000;
 
@@ -101,8 +100,6 @@ export function NodeDetails({
 	const deployments = useCurrentDeployments([resource], environmentId);
 	const status = nodeStatus(node, environmentId);
 	const row = buildRows([resource], deployments, environments, environmentId)[0]!;
-	const current = deployments[0]?.[0];
-	const image = current === undefined ? "" : deploymentImage(current);
 	const regions = environmentStatus(resource, environmentId)?.regions ?? [];
 	const cells = plainCells({ orgId, workspaceId, environments, active, nowMs, creators: new Map() }, NO_BUCKET_USAGE);
 	return (
@@ -127,9 +124,9 @@ export function NodeDetails({
 			</div>
 			<dl className="m-0 text-[12.5px]">
 				<DetailFact term="Status">{status === undefined ? "—" : <StatusBadge {...status} />}</DetailFact>
-				{image !== "" && (
+				{row.image !== "" && (
 					<DetailFact term="Image">
-						<ImageRef image={image} />
+						<ImageRef image={row.image} />
 					</DetailFact>
 				)}
 				{regions.length === 0 && node.regions.length > 0 && (
