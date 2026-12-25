@@ -1,5 +1,6 @@
 import { ErrorEvents } from "./ErrorEvents";
 import { JobSchedule } from "./JobSchedule";
+import { RecentBuilds } from "./RecentBuilds";
 import { RecentDeployments } from "./RecentDeployments";
 import { AllocatedWidget, Overview, SpendWidget, TrafficWidget } from "./Totals";
 import { widgetRuns, type DashboardScope, type Widget, type WidgetType } from "./widgets";
@@ -18,6 +19,8 @@ function WidgetView({ type, scope }: { type: WidgetType; scope: DashboardScope }
 			return <ErrorEvents scope={scope} />;
 		case "deployments":
 			return <RecentDeployments scope={scope} />;
+		case "builds":
+			return <RecentBuilds scope={scope} />;
 		case "jobs":
 			return <JobSchedule scope={scope} />;
 	}

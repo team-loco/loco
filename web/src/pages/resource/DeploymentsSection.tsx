@@ -8,7 +8,7 @@ import { listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentSe
 import { keepPreviousData } from "@tanstack/react-query";
 import { FileCodeIcon, GitCompareIcon, Undo2Icon, XIcon } from "lucide-react";
 import { useState } from "react";
-import { parseAsStringLiteral, useQueryState } from "nuqs";
+import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
 import { type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 
 import { Button } from "@/components/design/Button";
@@ -49,6 +49,7 @@ const HISTS = ["runs", "deploys", "builds"] as const;
 const histParser = parseAsStringLiteral(HISTS).withDefault("deploys").withOptions({ history: "replace" });
 const runsHistParser = parseAsStringLiteral(HISTS).withDefault("runs").withOptions({ history: "replace" });
 const buildPagesParser = pageTokensParser.withOptions({ history: "replace" });
+const openedBuildParser = parseAsString.withOptions({ history: "replace" });
 
 interface Row {
 	dep: Deployment;
@@ -362,7 +363,7 @@ export function DeploymentsSection({
 	const buildPager = tokenPager(buildPages, builds.nextPageToken, (pages) => {
 		void setBuildPages(pages);
 	});
-	const [selectedBuild, setSelectedBuild] = useState<string | null>(null);
+	const [selectedBuild, setSelectedBuild] = useQueryState("build", openedBuildParser);
 	const selected = useQuery(getBuild, selectedBuild === null ? skipToken : { buildId: selectedBuild });
 	const selectedStatus =
 		selected.data?.build === undefined
@@ -393,7 +394,7 @@ export function DeploymentsSection({
 			setOpenBuild(buildId);
 			return;
 		}
-		setSelectedBuild(buildId);
+		void setSelectedBuild(buildId);
 	};
 	const deployTable = useDataTable("deployments", {
 		columns: rolloutColumns({
@@ -431,7 +432,7 @@ export function DeploymentsSection({
 		return {
 			tag: depTag(built),
 			onOpen: () => {
-				setSelectedBuild(null);
+				void setSelectedBuild(null);
 				showBuildDeployments(buildId);
 			},
 		};
@@ -558,7 +559,7 @@ export function DeploymentsSection({
 			<Dialog
 				open={selectedBuild !== null}
 				onOpenChange={(isOpen) => {
-					if (!isOpen) setSelectedBuild(null);
+					if (!isOpen) void setSelectedBuild(null);
 				}}
 			>
 				<DialogContent size="wide" title={`Build ${selectedBuild === null ? "" : formatShortId(selectedBuild)}`}>

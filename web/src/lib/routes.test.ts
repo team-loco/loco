@@ -14,6 +14,7 @@ import {
 	draftSearch,
 	inResourcesSection,
 	newResourcePath,
+	resourceBuildPath,
 	resourcePath,
 	switchWorkspacePath,
 	withEnv,
@@ -47,6 +48,12 @@ test("buildLogsPath opens a day of logs filtered to the build", () => {
 	expect(url.searchParams.get("q")).toBe("build:b-123");
 	expect(toQuery(createLoader(QUERY_PARSERS)(url)).tokens).toEqual([{ neg: false, key: "build", value: "b-123" }]);
 	expect(toWindow(createLoader(WINDOW_PARSERS)(url), DAY_MS)).toEqual({ kind: "relative", spanMs: DAY_MS });
+});
+
+test("resourceBuildPath opens one build in the resource's build history", () => {
+	expect(resourceBuildPath("o1", "w1", "r1", "staging", "b-123")).toBe(
+		"/org/o1/wks/w1/resource/r1?env=staging&hist=builds&build=b-123",
+	);
 });
 
 test("resourcePath and withEnv carry the environment and keep the path's other params", () => {
@@ -113,7 +120,11 @@ describe("switchResourcePath", () => {
 
 	test("keeps the tab and query of the page it leaves", () => {
 		expect(
-			switchResourcePath(at("/org/o/wks/w/resource/aaa", "?env=production&tab=settings&hist=builds"), "aaa", "bbb"),
+			switchResourcePath(
+				at("/org/o/wks/w/resource/aaa", "?env=production&tab=settings&hist=builds&build=b-1"),
+				"aaa",
+				"bbb",
+			),
 		).toBe("/org/o/wks/w/resource/bbb?env=production&tab=settings&hist=builds");
 	});
 

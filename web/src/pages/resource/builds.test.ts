@@ -10,6 +10,7 @@ import {
 	buildLogSource,
 	buildMessage,
 	buildNote,
+	buildStageNote,
 	buildStatusStyle,
 	buildStarter,
 	buildTookMs,
@@ -103,6 +104,20 @@ describe("builds", () => {
 			startMs: CREATED_MS,
 			endMs: finished + MINUTE_MS,
 		});
+	});
+});
+
+describe("buildStageNote", () => {
+	test("names the stage of a running or failed build", () => {
+		expect(buildStageNote(build(BuildStatus.RUNNING, { stage: "Push" }))).toBe("in Push");
+		expect(buildStageNote(build(BuildStatus.FAILED, { stage: "Build" }))).toBe("in Build");
+	});
+
+	test("is empty before the build pod starts and once a build succeeds or is canceled", () => {
+		expect(buildStageNote(build(BuildStatus.RUNNING))).toBe("");
+		expect(buildStageNote(build(BuildStatus.FAILED))).toBe("");
+		expect(buildStageNote(build(BuildStatus.SUCCEEDED, { stage: "Push" }))).toBe("");
+		expect(buildStageNote(build(BuildStatus.CANCELED, { stage: "Build" }))).toBe("");
 	});
 });
 

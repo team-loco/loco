@@ -2,6 +2,7 @@ import { DomainService } from "@gen/loco/domain/v1/domain_pb";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { AuditRecordSchema, AuditService } from "@gen/loco/audit/v1/audit_pb";
+import { BuildService } from "@gen/loco/build/v1/build_pb";
 import { onTestFinished } from "vitest";
 import { page } from "vitest/browser";
 
@@ -196,6 +197,7 @@ export function dashboardApi() {
 			}),
 			queryDeploymentBuckets: () => ({ buckets: [] }),
 		})
+		.on(BuildService, { listBuilds: () => ({}) })
 		.on(EventService, { listEvents: () => ({ events: [] }), async *streamEvents() {} })
 		.on(ObservabilityService, { queryMetrics: () => ({ series: [] }), queryRequestMetrics: () => ({ buckets: [] }) })
 		.on(SecretService, { listSecrets: () => ({ secrets: [] }) })

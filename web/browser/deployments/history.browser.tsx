@@ -389,6 +389,25 @@ test("a writer can restart but resource deletion needs admin access", async () =
 	await expect.element(page.getByRole("button", { name: "Delete resource", exact: true })).toBeDisabled();
 });
 
+test("a link to a build opens that build over the build history, and closing it leaves the history", async () => {
+	const fixture = historyFixture();
+	const failed = fixture.builds[3]!;
+	const { router } = await setup(
+		"resource",
+		[1280, 900],
+		fixture.api,
+		`?env=production&hist=builds&build=${failed.id}`,
+	);
+	const opened = page.getByRole("dialog", { name: `Build ${failed.id.slice(-8)}`, exact: true });
+	await expect.element(opened.getByText(failed.message, { exact: true })).toBeVisible();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(opened).not.toBeInTheDocument();
+	expect(new URLSearchParams(router.state.location.search).has("build")).toBe(false);
+	await expect
+		.element(section().getByRole("tab", { name: "Builds", exact: true }))
+		.toHaveAttribute("aria-selected", "true");
+});
+
 test("an image shows short and its copy button copies the full reference", async () => {
 	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
 	onTestFinished(() => {

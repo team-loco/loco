@@ -50,6 +50,12 @@ export function buildNote(build: Build | undefined): string {
 	return "";
 }
 
+/** The stage a running or failed build is in, such as "in Push"; empty otherwise. */
+export function buildStageNote(build: Build): string {
+	const showsStage = build.status === BuildStatus.RUNNING || build.status === BuildStatus.FAILED;
+	return showsStage && build.stage !== "" ? `in ${build.stage}` : "";
+}
+
 export function isBuildFinished(status: BuildStatus): boolean {
 	return status === BuildStatus.SUCCEEDED || status === BuildStatus.FAILED || status === BuildStatus.CANCELED;
 }

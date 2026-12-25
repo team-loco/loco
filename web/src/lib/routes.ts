@@ -86,7 +86,23 @@ export function resourcePath(
 	return serializeResourceLink(workspacePath(orgId, workspaceId, `resource/${resourceId}`), link);
 }
 
-const RESOURCE_SCOPED_PARAMS = ["run", "runPage", "builds", "browse", "path", "obj"];
+const serializeBuildView = createSerializer({ hist: parseAsString, build: parseAsString });
+
+/** The resource's build history with one of its builds open. */
+export function resourceBuildPath(
+	orgId: string,
+	workspaceId: string,
+	resourceId: string,
+	env: string,
+	buildId: string,
+): string {
+	return serializeBuildView(resourcePath(orgId, workspaceId, resourceId, { env }), {
+		hist: "builds",
+		build: buildId,
+	});
+}
+
+const RESOURCE_SCOPED_PARAMS = ["run", "runPage", "builds", "build", "browse", "path", "obj"];
 
 /** Where another resource of the same workspace opens while its sibling's page stays: the same sub-path, query and hash, less the parameters that name the old resource's runs and builds. */
 export function switchResourcePath(
