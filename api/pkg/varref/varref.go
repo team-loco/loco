@@ -52,7 +52,15 @@ var (
 		connect.CodeFailedPrecondition,
 		"reference names a variable the resource does not provide",
 	)
-	ErrCycle = rpcerr.NewCoded(connect.CodeInvalidArgument, "references form a cycle")
+	ErrCycle    = rpcerr.NewCoded(connect.CodeInvalidArgument, "references form a cycle")
+	ErrTooLarge = rpcerr.NewCoded(connect.CodeInvalidArgument, "variable exceeds the size limit")
+)
+
+const (
+	// MaxValueBytes caps one variable's value, before and after its references resolve; a secret's default cap equals it.
+	MaxValueBytes = 64 * 1024
+	// MaxTotalBytes caps a resource's variables plus those they refer to; with 768 KiB of secrets they reach 1 MiB.
+	MaxTotalBytes = 256 * 1024
 )
 
 var (
@@ -269,7 +277,7 @@ func (e *VariableError) Unwrap() error {
 // name order.
 func (e Environment) Resolve(self string, target Target, env map[string]string) (Resolved, error) {
 	target.Env = env
-	r := &resolver{env: e, self: self, target: target, done: map[node]string{}}
+	r := &resolver{env: e, self: self, target: target, done: map[node]string{}, open: map[node]bool{}}
 
 	resolved := Resolved{Plain: map[string]string{}, Secret: map[string]string{}}
 	var errs []error
@@ -335,6 +343,10 @@ type resolver struct {
 	target Target
 	done   map[node]string
 	path   []node
+	// open holds the nodes in path.
+	open map[node]bool
+	// total is the size of every variable read, which MaxTotalBytes limits.
+	total int
 	// name is the variable of the deployed resource being resolved.
 	name string
 }
@@ -344,7 +356,8 @@ func (r *resolver) variable(n node) (string, error) {
 	if value, ok := r.done[n]; ok {
 		return value, nil
 	}
-	if i := slices.Index(r.path, n); i >= 0 {
+	if r.open[n] {
+		i := slices.Index(r.path, n)
 		chain := make([]string, 0, len(r.path)-i+1)
 		for _, step := range r.path[i:] {
 			chain = append(chain, step.String())
@@ -353,17 +366,58 @@ func (r *resolver) variable(n node) (string, error) {
 	}
 	source, _ := r.resource(n.resource)
 	raw := source.Env[n.key]
+	if err := r.checkValue(n, len(raw)); err != nil {
+		return "", err
+	}
+	if err := r.addTotal(len(n.key) + len(raw)); err != nil {
+		return "", err
+	}
 	r.path = append(r.path, n)
-	value, err := Render(raw, r.reference)
+	r.open[n] = true
+	replaced := 0
+	value, err := Render(raw, func(ref Ref) (string, error) {
+		replacement, refErr := r.reference(ref)
+		if refErr != nil {
+			return "", refErr
+		}
+		replaced += len(replacement)
+		return replacement, r.checkValue(n, replaced)
+	})
 	if errors.Is(err, ErrMalformed) {
 		err = ErrMalformed.Detail("%s: %s", r.name, raw)
 	}
 	r.path = r.path[:len(r.path)-1]
+	delete(r.open, n)
 	if err != nil {
+		return "", err
+	}
+	if err = r.checkValue(n, len(value)); err != nil {
+		return "", err
+	}
+	if err = r.addTotal(max(0, len(value)-len(raw))); err != nil {
 		return "", err
 	}
 	r.done[n] = value
 	return value, nil
+}
+
+// checkValue refuses size bytes as the value of the variable n when they pass MaxValueBytes.
+func (r *resolver) checkValue(n node, size int) error {
+	if size <= MaxValueBytes {
+		return nil
+	}
+	return ErrTooLarge.Detail("%s: the value of %s is over %d bytes", r.name, n, MaxValueBytes)
+}
+
+// addTotal counts size more bytes of variables and refuses a total over MaxTotalBytes.
+func (r *resolver) addTotal(size int) error {
+	r.total += size
+	if r.total <= MaxTotalBytes {
+		return nil
+	}
+	return ErrTooLarge.Detail(
+		"%s: the resource's variables and those they refer to total over %d bytes", r.name, MaxTotalBytes,
+	)
 }
 
 // resource is what a reference to name reads.

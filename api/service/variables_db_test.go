@@ -384,6 +384,10 @@ func TestCreateDeploymentFailsOnAReferenceThatDoesNotResolve(t *testing.T) {
 		{"missing resource", nil, ref("nope", varref.Port), varref.ErrUnknownResource},
 		{"missing variable", nil, ref(referencedService, missingName), varref.ErrUnknownOutput},
 		{"cycle", map[string]string{"A": ref(deployFixtureService, "B")}, ref(referencedService, "A"), varref.ErrCycle},
+		{
+			"too large", map[string]string{"A": strings.Repeat("v", varref.MaxValueBytes)},
+			"x" + ref(referencedService, "A"), varref.ErrTooLarge,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -646,7 +650,11 @@ func (f *deployFixture) listOutputs(t *testing.T) *resourcev1.ListResourceOutput
 func TestListResourceOutputsListsBuiltInsVariablesAndUsers(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	apiEnv := map[string]string{dbHostName: dbHostValue, "BROKEN": ref("nope", varref.Port)}
+	apiEnv := map[string]string{
+		dbHostName: dbHostValue,
+		"BROKEN":   ref("nope", varref.Port),
+		"LARGE":    strings.Repeat("v", varref.MaxValueBytes+1),
+	}
 	api := f.referencedResource(t, apiEnv, plainResolution(apiEnv))
 	if _, err := f.deployVariables(
 		t,
