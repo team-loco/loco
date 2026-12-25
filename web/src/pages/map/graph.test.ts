@@ -93,13 +93,8 @@ test("matchesFilter reads the name, the type and the region", () => {
 	expect(matchesFilter(web, "Service", "", "eu")).toBe(false);
 });
 
-test("nodeStatus gives a job its schedule state and a bucket none", () => {
-	const of = (type: ResourceType) => ({
-		id: "n",
-		resource: create(ResourceSchema, { id: "n", type }),
-		regions: [],
-	});
-	expect(nodeStatus(of(ResourceType.JOB), "env-1")?.label).toBe("Manual");
-	expect(nodeStatus(of(ResourceType.BUCKET), "env-1")).toBeUndefined();
-	expect(nodeStatus(of(ResourceType.SERVICE), "env-1")?.label).toBe("Not deployed");
+test("nodeStatus gives a resource with no status in the environment none", () => {
+	const of = (type: ResourceType) => create(ResourceSchema, { id: "n", type });
+	expect(nodeStatus(of(ResourceType.JOB), "env-1")).toBeUndefined();
+	expect(nodeStatus(of(ResourceType.SERVICE), "env-1")).toBeUndefined();
 });

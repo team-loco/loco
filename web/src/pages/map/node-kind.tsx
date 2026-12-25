@@ -1,13 +1,10 @@
-import { ResourceStatus, ResourceType } from "@gen/loco/resource/v1/resource_pb";
+import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
+import { ResourceType, type Resource } from "@gen/loco/resource/v1/resource_pb";
 import { ArchiveIcon, BoxIcon, CirclePlayIcon, DatabaseIcon, ServerIcon, type LucideIcon } from "lucide-react";
 
-import { resourceStatusStyle, type StatusStyle } from "@/components/design/StatusBadge";
-import { configuredJob, isManualJob } from "@/lib/job";
-import { environmentStatus } from "@/lib/resource-status";
-import { JOB_STATE_STYLE, jobSnapshot, jobState } from "@/pages/job/state";
+import type { StatusStyle } from "@/components/design/StatusBadge";
+import { rowStatus } from "@/pages/resources/row-status";
 import { TYPE_FILTERS } from "@/pages/resources/table";
-
-import type { MapNode } from "./graph";
 
 export function typeLabel(type: ResourceType): string {
 	return TYPE_FILTERS.find((filter) => filter.type === type)?.label ?? "Resource";
@@ -28,19 +25,13 @@ export function TypeIcon({ type }: { type: ResourceType }) {
 	return <Icon />;
 }
 
-/** The status the Resources page shows for the node, and whether it needs attention; a bucket has none. */
-export function nodeStatus(node: MapNode, environmentId: string): (StatusStyle & { unwell: boolean }) | undefined {
-	const environment = environmentStatus(node.resource, environmentId);
-	if (node.resource.type === ResourceType.JOB) {
-		const job = configuredJob(node.resource, environmentId);
-		const schedule = job?.schedule ?? "";
-		const paused = job?.paused === true && !isManualJob(schedule);
-		const { actives, last } = jobSnapshot(environment);
-		const state = jobState(paused, actives, last, schedule);
-		return { ...JOB_STATE_STYLE[state], unwell: state === "failing" };
-	}
-	const status = environment?.status;
-	if (node.resource.type === ResourceType.BUCKET && status === undefined) return undefined;
-	if (status === undefined) return { label: "Not deployed", glyph: "draft", unwell: false };
-	return { ...resourceStatusStyle(status), unwell: status !== ResourceStatus.HEALTHY };
+export type NodeStatus = StatusStyle & { unwell: boolean };
+
+/** The status the Resources page shows for a resource, and whether it needs attention. */
+export function nodeStatus(resource: Resource, environmentId: string, lastRun?: JobRun): NodeStatus | undefined {
+	const style = rowStatus(resource, environmentId, lastRun);
+	if (style === undefined) return undefined;
+	// A job that is running or waiting is as it should be.
+	const unwell = resource.type === ResourceType.JOB ? style.glyph === "err" : style.glyph !== "ok";
+	return { ...style, unwell };
 }
