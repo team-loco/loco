@@ -28,7 +28,7 @@ import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
 import { formatDuration, maybeTsMs } from "@/lib/time";
 import { formatShortId } from "@/lib/utils";
 
-import { buildStatusStyle, deploymentBuildId } from "./builds";
+import { buildPollInterval, buildStatusStyle, deploymentBuildId } from "./builds";
 import { BuildDetail, BuildsTable } from "./BuildsTable";
 import { DeployLatest } from "./DeployLatest";
 import { canRollBackTo, DEFAULT_PAGE_SIZE, depTag, PAGE_SIZES, REFRESH_MS, tookMs, type RegionView } from "./model";
@@ -364,7 +364,9 @@ export function DeploymentsSection({
 		void setBuildPages(pages);
 	});
 	const [selectedBuild, setSelectedBuild] = useQueryState("build", openedBuildParser);
-	const selected = useQuery(getBuild, selectedBuild === null ? skipToken : { buildId: selectedBuild });
+	const selected = useQuery(getBuild, selectedBuild === null ? skipToken : { buildId: selectedBuild }, {
+		refetchInterval: (query) => buildPollInterval(query.state.data?.build),
+	});
 	const selectedStatus =
 		selected.data?.build === undefined
 			? undefined
@@ -421,6 +423,7 @@ export function DeploymentsSection({
 		linkedBuild === null || environmentId === undefined
 			? skipToken
 			: { resourceId, environmentId, buildId: linkedBuild, pageSize: 1 },
+		{ refetchInterval: REFRESH_MS },
 	).data?.deployments[0];
 	const showBuildDeployments = (buildId: string) => {
 		void setHist("deploys");

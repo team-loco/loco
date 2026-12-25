@@ -43,7 +43,7 @@ import { formatDuration, formatFullTime, maybeTsMs, tsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { cn } from "@/lib/utils";
 
-import { buildMessage, buildNote, buildTookMs, isBuildFinished } from "./builds";
+import { buildMessage, buildNote, buildTookMs, buildPollInterval } from "./builds";
 import { BuildLog } from "./BuildsTable";
 import {
 	type FlowState,
@@ -149,8 +149,7 @@ function ProgressPanel({
 		{ buildId },
 		{
 			enabled: buildId !== "",
-			refetchInterval: (query) =>
-				query.state.data?.build !== undefined && !isBuildFinished(query.state.data.build.status) ? 15000 : false,
+			refetchInterval: (query) => buildPollInterval(query.state.data?.build),
 		},
 	);
 	const [confirmingCancel, setConfirmingCancel] = useState(false);

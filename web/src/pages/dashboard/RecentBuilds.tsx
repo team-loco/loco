@@ -12,7 +12,6 @@ import { StatusBadge } from "@/components/design/StatusBadge";
 import { TIME_CELL, TimeAgo } from "@/components/design/TableCells";
 import { useNow } from "@/hooks/useNow";
 import { shortSha } from "@/lib/github-source";
-import { formatTotal } from "@/lib/paging";
 import { resourceBuildPath } from "@/lib/routes";
 import { formatDuration, maybeTsMs } from "@/lib/time";
 import { buildStageNote, buildStatusStyle, buildTookMs, isBuildFinished } from "@/pages/resource/builds";
@@ -106,13 +105,12 @@ export function RecentBuilds({ scope }: { scope: DashboardScope }) {
 	const navigate = useNavigate();
 	const listed = useQuery(
 		listBuilds,
-		{ workspaceId, originEnvironmentId: environmentId, pageSize: ROWS, includeTotalCount: true },
+		{ workspaceId, originEnvironmentId: environmentId, pageSize: ROWS },
 		{
 			refetchInterval: (q) =>
 				q.state.data?.builds.some((b) => !isBuildFinished(b.status)) === true ? POLL_MS : IDLE_POLL_MS,
 		},
 	);
-	const total = listed.data?.totalCount;
 	const table = useDataTable("dashboard-builds", {
 		columns: columns(nowMs),
 		data: listed.data?.builds ?? [],
@@ -121,10 +119,10 @@ export function RecentBuilds({ scope }: { scope: DashboardScope }) {
 	// A failed refresh leaves the loaded rows in place.
 	const failure = listed.data === undefined ? listed.error : null;
 	return (
-		<Section title="Builds" count={total === undefined ? undefined : formatTotal(total)}>
+		<Section title="Builds">
 			{failure !== null ? (
 				<ErrorState error={failure} what="builds" rpc={listBuilds} onRetry={listed.refetch} />
-			) : total === 0 ? (
+			) : listed.data?.builds.length === 0 ? (
 				<EmptyState
 					title={
 						<>

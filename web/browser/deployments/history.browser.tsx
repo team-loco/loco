@@ -10,7 +10,7 @@ import {
 	ListDeploymentsResponseSchema,
 	type ListDeploymentsResponse,
 } from "@gen/loco/deployment/v1/deployment_pb";
-import { BuildService } from "@gen/loco/build/v1/build_pb";
+import { BuildSchema, BuildService, BuildStatus } from "@gen/loco/build/v1/build_pb";
 import { ObservabilityService, LogOrder } from "@gen/loco/observability/v1/observability_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -406,6 +406,24 @@ test("a link to a build opens that build over the build history, and closing it 
 	await expect
 		.element(section().getByRole("tab", { name: "Builds", exact: true }))
 		.toHaveAttribute("aria-selected", "true");
+});
+
+test("the dialog of a running build follows it to its failure", async () => {
+	const fixture = historyFixture();
+	const failed = fixture.builds[3]!;
+	let current = create(BuildSchema, { ...failed, status: BuildStatus.RUNNING, message: "", finishedAt: undefined });
+	fixture.api.on(BuildService, { getBuild: () => ({ build: current }) });
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
+	await setup("resource", [1280, 900], fixture.api, `?env=production&hist=builds&build=${failed.id}`);
+	const opened = page.getByRole("dialog", { name: `Build ${failed.id.slice(-8)}`, exact: true });
+	await expect.element(opened.getByText("Building", { exact: true })).toBeVisible();
+	current = failed;
+	await vi.advanceTimersByTimeAsync(15_000);
+	await expect.element(opened.getByText(failed.message, { exact: true })).toBeVisible();
+	await expect.element(opened.getByText("Failed", { exact: true })).toBeVisible();
 });
 
 test("an image shows short and its copy button copies the full reference", async () => {
