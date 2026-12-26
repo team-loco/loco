@@ -247,6 +247,7 @@ test("choosing the active preset pauses live logs without dropping streamed rows
 				],
 				cursor: "c1",
 			});
+			await new Promise(() => undefined);
 		},
 	});
 	const { router } = await renderControls(api, "&view=logs");

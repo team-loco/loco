@@ -302,6 +302,8 @@ test("a running deployment leaves its problem to the problem card", async () => 
 	await page.getByRole("option", { name: resource.name, exact: true }).click();
 	const scoped = page.getByRole("dialog", { name: `${resource.name} activity`, exact: true });
 	await expect.element(scoped.getByText("Running", { exact: true })).toBeVisible();
+	// "Healthy" is the problem card's status.
+	await expect.element(scoped.getByText("Healthy", { exact: true })).toBeVisible();
 	expect(scoped.getByText(message).elements()).toHaveLength(1);
 });
 
