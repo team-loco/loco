@@ -114,14 +114,13 @@ def check_transport(state, browser):
 
     # The workspace URL names its environment while the resource list still loads.
     context, page, _ = open_page(browser, state=state)
-    listing = []
     context.route(
         "**/loco.resource.v1.ResourceService/ListWorkspaceResources",
-        lambda route: listing.append(route),
+        lambda route: None,
     )
-    page.goto(state["ui_url"] + f"/org/{org}/wks/{workspace}")
+    with page.expect_request("**/ListWorkspaceResources"):
+        page.goto(state["ui_url"] + f"/org/{org}/wks/{workspace}")
     expect(page).to_have_url(re.compile(r"[?&]env=production(&|$)"))
-    assert listing, "the resource list loaded before the check"
     context.close()
 
 
