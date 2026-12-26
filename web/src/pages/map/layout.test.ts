@@ -1,131 +1,173 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-	CARD_SPACING,
-	PILL_SPACING,
-	fitZoom,
-	layoutGraph,
-	roundedPath,
-	routeLine,
-	type Point,
-	type Spacing,
-} from "./layout";
+import { CARD_SIZE, PILL_SIZE, fitZoom, lineKey, type MapLayout, type MapSize, type Point } from "./geometry";
+import { layoutMap as place } from "./layout";
 
-const link = (from: string, to: string) => ({ from, to });
+/** A layout of boxes each named after its id. */
+const layoutMap = (ids: readonly string[], links: readonly Link[], size: MapSize) =>
+	place(
+		ids.map((id) => ({ id, name: id })),
+		links,
+		size,
+	);
 
-/** The boxes a line's straight runs pass through, apart from the two it joins. */
-function crossed(ids: string[], links: { from: string; to: string }[], spacing: Spacing) {
-	const { positions } = layoutGraph(ids, links, spacing);
-	const { width, height } = spacing;
-	const inside = (a: Point, b: Point, box: Point) =>
-		Math.max(a.x, b.x) > box.x &&
-		Math.min(a.x, b.x) < box.x + width &&
-		Math.max(a.y, b.y) > box.y &&
-		Math.min(a.y, b.y) < box.y + height;
+interface Link {
+	from: string;
+	to: string;
+}
+
+const link = (from: string, to: string): Link => ({ from, to });
+
+/** A repeatable stream of whole numbers below n. */
+function random(seed: number) {
+	let state = seed;
+	return (n: number) => {
+		state = (state * 48_271) % 2_147_483_647;
+		return state % n;
+	};
+}
+
+function anyGraph(seed: number, boxes: number, lines: number) {
+	const next = random(seed);
+	const ids = Array.from({ length: boxes }, (_, i) => `r${String(i)}`);
+	const links = new Map<string, Link>();
+	for (let i = 0; i < lines; i++) {
+		const [from, to] = [ids[next(boxes)]!, ids[next(boxes)]!];
+		links.set(lineKey(from, to), link(from, to));
+	}
+	return { ids, links: [...links.values()] };
+}
+
+const SCENE = {
+	ids: ["cleanup", "web", "worker", "api", "auth", "postgres", "media"],
+	links: [
+		link("cleanup", "postgres"),
+		link("web", "api"),
+		link("web", "auth"),
+		link("worker", "api"),
+		link("worker", "postgres"),
+		link("worker", "media"),
+		link("api", "auth"),
+		link("api", "postgres"),
+		link("api", "media"),
+		link("auth", "postgres"),
+	],
+};
+const readers = Array.from({ length: 30 }, (_, i) => `s${String(i)}`);
+const GRAPHS = {
+	scene: SCENE,
+	unlinked: { ids: ["a", "b"], links: [] },
+	cycle: { ids: ["a", "b", "c", "d"], links: [link("a", "b"), link("b", "c"), link("c", "a"), link("c", "d")] },
+	pair: { ids: ["a", "b"], links: [link("a", "b"), link("b", "a")] },
+	own: { ids: ["a", "b"], links: [link("a", "a"), link("a", "b")] },
+	shared: { ids: ["db", ...readers], links: readers.map((id) => link(id, "db")) },
+	sparse: anyGraph(7, 40, 30),
+	tangled: anyGraph(11, 40, 90),
+	large: anyGraph(5, 320, 320),
+};
+
+function overlapping({ positions }: MapLayout, { width, height }: MapSize) {
+	const boxes = [...positions];
+	return boxes.flatMap(([id, a], i) =>
+		boxes
+			.slice(i + 1)
+			.filter(([, b]) => Math.abs(a.x - b.x) < width && Math.abs(a.y - b.y) < height)
+			.map(([other]) => `${id} ${other}`),
+	);
+}
+
+const along = (a: number, b: number, c: number, d: number, t: number) =>
+	(1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t ** 2 * c + t ** 3 * d;
+
+/** The boxes each line passes behind, its own two ends left out. */
+function crossed({ positions, lines }: MapLayout, links: readonly Link[], { width, height }: MapSize) {
 	return links.flatMap(({ from, to }) => {
-		const points = routeLine(positions.get(from)!, positions.get(to)!, spacing);
-		return ids.filter((id) => points.slice(1).some((point, i) => inside(points[i]!, point, positions.get(id)!)));
+		const samples = lines.get(lineKey(from, to))!.flatMap(([a, b, c, d]) =>
+			Array.from({ length: 41 }, (_, i): Point => {
+				const t = i / 40;
+				return { x: along(a.x, b.x, c.x, d.x, t), y: along(a.y, b.y, c.y, d.y, t) };
+			}),
+		);
+		return [...positions]
+			.filter(([id]) => id !== from && id !== to)
+			.filter(([, box]) =>
+				samples.some(({ x, y }) => x > box.x && x < box.x + width && y > box.y && y < box.y + height),
+			)
+			.map(([id]) => `${from} ${to} behind ${id}`);
 	});
 }
 
-/** Whether two straight runs lie on each other for part of their length. */
-function overlap([a, b]: [Point, Point], [c, d]: [Point, Point]) {
-	const shared = (p: number, q: number, r: number, s: number) =>
-		Math.min(Math.max(p, q), Math.max(r, s)) > Math.max(Math.min(p, q), Math.min(r, s));
-	if (a.y === b.y && c.y === d.y) return a.y === c.y && shared(a.x, b.x, c.x, d.x);
-	if (a.x === b.x && c.x === d.x) return a.x === c.x && shared(a.y, b.y, c.y, d.y);
-	return false;
-}
-
-const runs = (points: Point[]) => points.slice(1).map((point, i): [Point, Point] => [points[i]!, point]);
-
-describe("routeLine", () => {
-	test.each([
-		["beside each other", ["a", "b"], [link("a", "b"), link("b", "a")]],
-		["a column apart", ["a", "c", "b"], [link("a", "c"), link("c", "b"), link("a", "b"), link("b", "a")]],
-	])("draws two resources that read each other apart when %s", (_, ids, links) => {
-		const { positions } = layoutGraph(ids, links, CARD_SPACING);
-		const there = runs(routeLine(positions.get("a")!, positions.get("b")!, CARD_SPACING));
-		const back = runs(routeLine(positions.get("b")!, positions.get("a")!, CARD_SPACING));
-		expect(there.some((run) => back.some((other) => overlap(run, other)))).toBe(false);
-	});
-});
-
-test("lines into neighbouring boxes turn in different lanes", () => {
-	const { positions } = layoutGraph(["a", "b", "c"], [link("a", "b"), link("a", "c")], CARD_SPACING);
-	const turn = (to: string) => routeLine(positions.get("a")!, positions.get(to)!, CARD_SPACING)[1]!.x;
-	expect(turn("b")).not.toBe(turn("c"));
-});
-
-test("fitZoom shrinks a graph to the room it has and never enlarges it", () => {
-	const layout = { positions: new Map<string, Point>(), width: 1000, height: 400 };
-	expect(fitZoom(layout, 500)).toBe(0.5);
-	expect(fitZoom(layout, 1000, 100)).toBe(0.25);
-	expect(fitZoom(layout, 2000)).toBe(1);
-});
-
-describe("layoutGraph", () => {
-	test("puts a caller left of what it reads", () => {
-		const { positions } = layoutGraph(["db", "api", "web"], [link("web", "api"), link("api", "db")], CARD_SPACING);
-		expect(positions.get("web")!.x).toBeLessThan(positions.get("api")!.x);
-		expect(positions.get("api")!.x).toBeLessThan(positions.get("db")!.x);
-	});
-
-	test("gives every box its own place inside the canvas", () => {
-		const ids = Array.from({ length: 500 }, (_, i) => `r${String(i)}`);
-		const links = ids.slice(1, 300).map((id) => link(id, "r0"));
-		const { positions, width, height } = layoutGraph(ids, links, CARD_SPACING);
-		const places = [...positions.values()];
-		expect(new Set(places.map((p) => `${String(p.x)},${String(p.y)}`)).size).toBe(500);
-		expect(places.every((p) => p.x + CARD_SPACING.width <= width && p.y + CARD_SPACING.height <= height)).toBe(true);
-	});
-
-	test.each([
-		["cards", CARD_SPACING],
-		["pills", PILL_SPACING],
-	])("runs no line through a box of %s", (_, spacing) => {
-		const ids = ["web", "worker", "api", "auth", "db"];
-		const links = [
-			link("web", "api"),
-			link("api", "auth"),
-			link("auth", "db"),
-			link("web", "db"),
-			link("worker", "db"),
-			link("db", "web"),
-			link("db", "worker"),
-			link("auth", "web"),
-		];
-		expect(crossed(ids, links, spacing)).toEqual([]);
-	});
-});
-
-test.each([
-	["cards", CARD_SPACING],
-	["pills", PILL_SPACING],
-])("keeps a right-to-left line between %s clear of the row below it", (_, spacing) => {
-	for (let column = 0; column < 3; column++)
-		for (let row = 0; row < 3; row++) {
-			const at = { x: column * (spacing.width + spacing.gapX), y: (row + 1) * (spacing.height + spacing.gapY) };
-			const from = { x: at.x + 2 * (spacing.width + spacing.gapX), y: at.y };
-			const strip = routeLine(from, at, spacing)[2]!.y;
-			expect(at.y - strip).toBeGreaterThanOrEqual(6);
+describe.each([
+	["cards", CARD_SIZE],
+	["pills", PILL_SIZE],
+])("%s", (_name, size) => {
+	test.each(Object.entries(GRAPHS))("%s: no box overlaps and no line passes behind another box", (_, graph) => {
+		const result = layoutMap(graph.ids, graph.links, size);
+		expect(result.positions.size).toBe(graph.ids.length);
+		expect(result.lines.size).toBe(graph.links.length);
+		expect(overlapping(result, size)).toEqual([]);
+		expect(crossed(result, graph.links, size)).toEqual([]);
+		for (const { x, y } of result.positions.values()) {
+			expect(x).toBeGreaterThanOrEqual(0);
+			expect(y).toBeGreaterThanOrEqual(0);
+			expect(x + size.width).toBeLessThanOrEqual(result.width);
+			expect(y + size.height).toBeLessThanOrEqual(result.height);
 		}
+	});
 });
 
-test.each([
-	["cards", CARD_SPACING],
-	["pills", PILL_SPACING],
-])("runs no line through a box of %s when a column wraps", (_, spacing) => {
-	const many = Array.from({ length: spacing.rows + 2 }, (_item, i) => `t${String(i)}`);
-	const links = [...many.map((id) => link("hub", id)), link(many.at(-1)!, "hub")];
-	expect(crossed(["hub", ...many], links, spacing)).toEqual([]);
+test("the order boxes and lines come in does not move anything", () => {
+	for (const { ids, links } of [SCENE, GRAPHS.tangled])
+		expect(layoutMap(ids.toReversed(), links.toReversed(), CARD_SIZE)).toEqual(layoutMap(ids, links, CARD_SIZE));
 });
 
-test("roundedPath turns a corner with a curve", () => {
-	const path = roundedPath([
-		{ x: 0, y: 0 },
-		{ x: 40, y: 0 },
-		{ x: 40, y: 40 },
-	]);
-	expect(path).toBe("M0,0 L32,0 Q40,0 40,8 L40,40");
+test("a box sits left of what it reads", () => {
+	const { positions } = layoutMap(SCENE.ids, SCENE.links, CARD_SIZE);
+	for (const { from, to } of SCENE.links) expect(positions.get(from)!.x).toBeLessThan(positions.get(to)!.x);
+});
+
+test("boxes with no line wrap into rows under the connected ones", () => {
+	const loose = Array.from({ length: 10 }, (_, i) => `x${String(i)}`);
+	const { positions } = layoutMap(["a", "b", ...loose], [link("a", "b")], CARD_SIZE);
+	const rows = new Set(loose.map((id) => positions.get(id)!.y));
+	expect(rows.size).toBe(3);
+	expect(Math.min(...rows)).toBeGreaterThan(positions.get("a")!.y + CARD_SIZE.height);
+});
+
+test("line ends on one side of a box are apart and in the order of where they go", () => {
+	const { lines } = layoutMap(SCENE.ids, SCENE.links, CARD_SIZE);
+	const firsts = ["api", "media", "postgres"].map((to) => lines.get(lineKey("worker", to))![0]!);
+	const byStart = firsts.toSorted((a, b) => a[0].y - b[0].y);
+	expect(new Set(firsts.map(([start]) => start.y)).size).toBe(3);
+	expect(byStart).toEqual(firsts.toSorted((a, b) => a[3].y - b[3].y));
+});
+
+test("fitting scales a graph down to the tighter side and never up", () => {
+	const layout = { positions: new Map(), lines: new Map(), width: 1000, height: 500 };
+	expect(fitZoom(layout, 500)).toBe(0.5);
+	expect(fitZoom(layout, 800, 100)).toBe(0.2);
+	expect(fitZoom(layout, 2000, 2000)).toBe(1);
+});
+
+test("boxes with the same lines go down their column by name, numbers read as numbers", () => {
+	const { positions } = layoutMap(GRAPHS.shared.ids, GRAPHS.shared.links, CARD_SIZE);
+	const down = readers.toSorted((a, b) => positions.get(a)!.y - positions.get(b)!.y);
+	expect(down).toEqual(readers);
+});
+
+test("a box read by many takes one arrowhead and a wider gap before it", () => {
+	const { positions, lines } = layoutMap(GRAPHS.shared.ids, GRAPHS.shared.links, CARD_SIZE);
+	const ends = readers.map((id) => lines.get(lineKey(id, "db"))!.at(-1)![3]);
+	expect(new Set(ends.map((end) => `${String(end.x)},${String(end.y)}`)).size).toBe(1);
+	expect(positions.get("db")!.x - positions.get("s0")!.x - CARD_SIZE.width).toBe(CARD_SIZE.ranksep * 2);
+});
+
+test("every line stays a margin inside the top and bottom", () => {
+	for (const { ids, links } of Object.values(GRAPHS)) {
+		const { lines, height } = layoutMap(ids, links, CARD_SIZE);
+		for (const { y } of [...lines.values()].flat(2)) {
+			expect(y).toBeGreaterThanOrEqual(CARD_SIZE.margin - 0.001);
+			expect(y).toBeLessThanOrEqual(height - CARD_SIZE.margin + 0.001);
+		}
+	}
 });

@@ -15,25 +15,42 @@ import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useWidth } from "@/hooks/useWidth";
 import { matchesFilter, type Graph, type MapNode } from "@/pages/map/graph";
-import { CARD_SPACING, fitZoom, layoutGraph } from "@/pages/map/layout";
+import { CARD_SIZE, fitZoom, type MapLayout } from "@/pages/map/geometry";
 import { MapCanvas } from "@/pages/map/MapCanvas";
 import { typeLabel } from "@/pages/map/node-kind";
+import { OpenOnProblem } from "@/pages/map/OpenOnProblem";
 import { useDragPan } from "@/pages/map/useDragPan";
+import { useMapLayout } from "@/pages/map/useMapLayout";
 import { ReferencesError } from "@/pages/map/ReferencesError";
 import { useServiceMap, type MapScope } from "@/pages/map/useServiceMap";
 
+/** The smallest the zoom buttons reach; Fit goes below it to show everything. */
 const MIN_ZOOM = 0.3;
-/** The smallest zoom the map opens at; names stay readable. */
-const OPENING_ZOOM = 0.6;
+/** The smallest zoom the map opens at: names are 13.5px at full size and stay at least 11px. */
+const OPENING_ZOOM = 11 / 13.5;
 const MAX_ZOOM = 1.5;
 const ZOOM_STEP = 0.1;
 const ALL_REGIONS = "all";
+/** The map's frame follows the height of what it draws, between these. */
+const MIN_HEIGHT = 360;
+const MAX_HEIGHT = "max(420px, 100svh - 320px)";
 
-function clampZoom(zoom: number): number {
-	return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
+/** A zoom one step from `zoom`; below the smallest step, as after Fit, stepping out stays put. */
+function stepZoom(zoom: number, step: number): number {
+	return Math.max(Math.min(MIN_ZOOM, zoom), Math.min(MAX_ZOOM, zoom + step));
 }
 
-function MapView({ graph, scope, linesUnknown }: { graph: Graph; scope: MapScope; linesUnknown: boolean }) {
+function MapView({
+	graph,
+	layout,
+	scope,
+	linesUnknown,
+}: {
+	graph: Graph;
+	layout: MapLayout;
+	scope: MapScope;
+	linesUnknown: boolean;
+}) {
 	const pan = useDragPan();
 	const [query, setQuery] = useState("");
 	const [region, setRegion] = useState(ALL_REGIONS);
@@ -46,16 +63,12 @@ function MapView({ graph, scope, linesUnknown }: { graph: Graph; scope: MapScope
 	const inRegion = region === ALL_REGIONS ? "" : region;
 	const matches = (node: MapNode) => matchesFilter(node, typeLabel(node.resource.type), query, inRegion);
 	const filtering = query.trim() !== "" || inRegion !== "";
-	const layout = layoutGraph(
-		graph.nodes.map((node) => node.id),
-		graph.edges,
-		CARD_SPACING,
-	);
 	const zoom = picked ?? (width === 0 ? 1 : Math.max(OPENING_ZOOM, fitZoom(layout, width)));
 	const fit = () => {
 		const box = viewportRef.current;
 		if (box === null) return;
-		setPicked(clampZoom(fitZoom(layout, box.clientWidth, box.clientHeight)));
+		const tallest = Math.max(420, window.innerHeight - 320);
+		setPicked(fitZoom(layout, box.clientWidth, tallest));
 		box.scrollTo(0, 0);
 	};
 	return (
@@ -102,7 +115,7 @@ function MapView({ graph, scope, linesUnknown }: { graph: Graph; scope: MapScope
 						size="icon-sm"
 						aria-label="Zoom out"
 						onClick={() => {
-							setPicked(clampZoom(zoom - ZOOM_STEP));
+							setPicked(stepZoom(zoom, -ZOOM_STEP));
 						}}
 					>
 						<MinusIcon />
@@ -113,7 +126,7 @@ function MapView({ graph, scope, linesUnknown }: { graph: Graph; scope: MapScope
 						size="icon-sm"
 						aria-label="Zoom in"
 						onClick={() => {
-							setPicked(clampZoom(zoom + ZOOM_STEP));
+							setPicked(stepZoom(zoom, ZOOM_STEP));
 						}}
 					>
 						<PlusIcon />
@@ -127,20 +140,27 @@ function MapView({ graph, scope, linesUnknown }: { graph: Graph; scope: MapScope
 				ref={viewportRef}
 				aria-label="Map"
 				role="region"
-				className="h-[max(420px,calc(100svh-320px))] cursor-grab overflow-auto rounded-card border border-line bg-panel select-none active:cursor-grabbing"
+				className="flex cursor-grab overflow-auto rounded-card border border-line bg-panel bg-[radial-gradient(circle,var(--line)_1px,transparent_1.5px)] bg-local bg-size-[20px_20px] select-none active:cursor-grabbing"
+				style={{
+					height: `clamp(${String(MIN_HEIGHT)}px, ${String(Math.ceil(layout.height * zoom) + 2)}px, ${MAX_HEIGHT})`,
+				}}
 				{...pan}
 			>
-				<MapCanvas
-					graph={graph}
-					layout={layout}
-					scope={scope}
-					linesHidden={linesUnknown}
-					zoom={zoom}
-					matches={matches}
-				/>
+				{width > 0 && (
+					<OpenOnProblem graph={graph} layout={layout} size={CARD_SIZE} zoom={zoom} className="m-auto shrink-0">
+						<MapCanvas
+							graph={graph}
+							layout={layout}
+							scope={scope}
+							linesHidden={linesUnknown}
+							zoom={zoom}
+							matches={matches}
+						/>
+					</OpenOnProblem>
+				)}
 			</div>
 			<div className="flex flex-wrap items-center gap-4 text-[12.5px] text-fg3">
-				<Legend label="Reads variables from" />
+				{!linesUnknown && <Legend label="Reads variables from" />}
 				{graph.edges.some((edge) => edge.unresolved.length > 0) && <Legend label="Can’t resolve in a region" broken />}
 				<FactChips
 					className="ml-auto"
@@ -172,9 +192,10 @@ function Legend({ label, broken = false }: { label: string; broken?: boolean }) 
 
 function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 	const { graph, linesHidden, linesUnknown, error, referencesError, refetch } = useServiceMap(scope);
+	const layout = useMapLayout(graph, CARD_SIZE);
 	if (error !== null)
 		return <ErrorState error={error} what="the service map" rpc={listWorkspaceResources} onRetry={refetch} />;
-	if (graph === undefined) return <PageLoading />;
+	if (graph === undefined || layout === undefined) return <PageLoading />;
 	if (graph.nodes.length === 0)
 		return (
 			<Section>
@@ -197,7 +218,7 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 					<InlineCode>{"${{ api.PRIVATE_URL }}"}</InlineCode>.
 				</Notice>
 			)}
-			<MapView graph={graph} scope={scope} linesUnknown={linesUnknown} />
+			<MapView graph={graph} layout={layout} scope={scope} linesUnknown={linesUnknown} />
 		</>
 	);
 }

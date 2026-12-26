@@ -73,7 +73,7 @@ export function buildGraph(
 			const belongs = unconfigured || configured;
 			return belongs || linked.has(id);
 		})
-		.toSorted((a, b) => a.resource.name.localeCompare(b.resource.name));
+		.toSorted((a, b) => a.resource.name.localeCompare(b.resource.name, undefined, { numeric: true }));
 	return { nodes, edges };
 }
 

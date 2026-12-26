@@ -1,3 +1,4 @@
+/// <reference types="@vitest/browser-playwright" />
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { JobRunOutcome } from "@gen/loco/deployment/v1/job_pb";
@@ -11,8 +12,8 @@ import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceSchema, ResourceService, ResourceStatus, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { TokenService } from "@gen/loco/token/v1/token_pb";
 import { EntityType, Scope } from "@gen/loco/token/v1/token_pb";
-import { expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { expect, onTestFinished, test } from "vitest";
+import { cdp, page, userEvent } from "vitest/browser";
 
 import { base, dashboardApi, desktop, setup } from "../dashboard/dashboard-fixture";
 
@@ -129,6 +130,7 @@ test("a failed read of the references keeps the boxes and can be retried", async
 	await expect.element(box("web")).toBeVisible();
 	await expect.element(page.getByText("No references yet.", { exact: false })).not.toBeInTheDocument();
 	await expect.element(page.getByText("References")).not.toBeInTheDocument();
+	await expect.element(page.getByText("Reads variables from", { exact: true })).not.toBeInTheDocument();
 	fail = false;
 	await page.getByRole("button", { name: "Retry", exact: true }).click();
 	await expect.poll(() => lines("reference")).toBe(1);
@@ -180,7 +182,8 @@ test("a map wider than its widget says there is more to the right", async () => 
 	await setup("dashboard", [390, 844], api);
 	const more = page.getByRole("img", { name: "More of the map to the right" });
 	await expect.element(more).toBeVisible();
-	await page.viewport(desktop[0], desktop[1]);
+	// The widget takes half of a desktop dashboard.
+	await page.viewport(2000, desktop[1]);
 	await expect.element(more).not.toBeInTheDocument();
 });
 
@@ -216,6 +219,26 @@ test("a failed update shows on the map and flags the box in the widget", async (
 	await expect.element(box("api").getByText("Update failed")).not.toBeInTheDocument();
 });
 
+test("a box names the region a problem is limited to", async () => {
+	const partial = service("web", ["us-ca-1", "eu-de-1"]);
+	partial.environmentStatuses = create(ResourceSchema, {
+		environmentStatuses: [
+			{
+				environmentId: "env-1",
+				status: ResourceStatus.DEGRADED,
+				regions: [
+					{ region: "us-ca-1", readyReplicas: 1, desiredReplicas: 1, status: ResourceStatus.HEALTHY },
+					{ region: "eu-de-1", desiredReplicas: 1, status: ResourceStatus.DEGRADED },
+				],
+			},
+		],
+	}).environmentStatuses;
+	await openMap(mapApi("PUBLIC_URL", [partial, API]));
+	await expect.element(box("web").getByText("eu-de-1", { exact: true })).toBeVisible();
+	await expect.element(box("web")).toHaveAccessibleDescription(/ in eu-de-1$/);
+	await expect.element(box("api").getByText("us-ca-1")).not.toBeInTheDocument();
+});
+
 const scroller = () => page.getByRole("region", { name: "Map" }).element();
 
 test("dragging from a box pans the map without opening it, and dragging in its details does not", async () => {
@@ -238,13 +261,13 @@ test("dragging from a box pans the map without opening it, and dragging in its d
 test("a drag released outside the map is over", async () => {
 	await setup("map", [390, 844], chainApi());
 	const outside = page.getByRole("heading", { name: "Service map" });
-	await box("b").click();
+	await box("a").click();
 	await userEvent.keyboard("{Escape}");
 	const map = page.getByRole("region", { name: "Map" });
 	const across = { targetPosition: { x: 200, y: 300 } };
 	await userEvent.dragAndDrop(outside, map, across);
 	expect(scroller().scrollLeft).toBe(0);
-	await userEvent.dragAndDrop(box("b"), outside, { targetPosition: { x: 2, y: 5 } });
+	await userEvent.dragAndDrop(box("a"), outside, { targetPosition: { x: 2, y: 5 } });
 	await expect.poll(() => scroller().scrollLeft).toBeGreaterThan(0);
 	const panned = scroller().scrollLeft;
 	await userEvent.dragAndDrop(outside, map, across);
@@ -467,9 +490,92 @@ test.each([30, 31])("the widget asks for one page of %i resources and draws at m
 
 test("Fit zooms out until the whole map is in view", async () => {
 	await setup("map", [390, 844], chainApi());
-	await expect.element(page.getByText("60%", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("81%", { exact: true })).toBeVisible();
 	expect(scroller().scrollWidth).toBeGreaterThan(scroller().clientWidth);
 	await page.getByRole("button", { name: "Fit to view" }).click();
 	await expect.poll(() => scroller().scrollWidth - scroller().clientWidth).toBeLessThanOrEqual(1);
-	await expect.element(page.getByText("60%", { exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByText("81%", { exact: true })).not.toBeInTheDocument();
+});
+
+/** Whether the element is inside the map's frame. */
+function inFrame(element: Element) {
+	const [frame, rect] = [scroller().getBoundingClientRect(), element.getBoundingClientRect()];
+	return rect.left >= frame.left - 1 && rect.right <= frame.right + 1;
+}
+
+test.each(["map", "dashboard"] as const)("focusing a box out of view on the %s brings it into view", async (view) => {
+	await setup(view, [390, 844], chainApi());
+	await expect.element(box("d")).toBeInTheDocument();
+	expect(inFrame(box("d").element())).toBe(false);
+	(box("d").element() as HTMLElement).focus();
+	await expect.poll(() => inFrame(box("d").element())).toBe(true);
+});
+
+test("a map too wide to read opens on its first problem", async () => {
+	const resources = chain.map((slug) => service(slug, ["us-ca-1"]));
+	resources[3]!.environmentStatuses = create(ResourceSchema, {
+		environmentStatuses: [{ environmentId: "env-1", status: ResourceStatus.DEGRADED }],
+	}).environmentStatuses;
+	await setup("map", [390, 844], chainApi().on(ResourceService, { listWorkspaceResources: () => ({ resources }) }));
+	await expect.element(box("d")).toBeInTheDocument();
+	await expect.poll(() => inFrame(box("d").element())).toBe(true);
+});
+
+test("the widget opened on a problem says there is more to the left", async () => {
+	const resources = chain.map((slug) => service(slug, ["us-ca-1"]));
+	resources[3]!.environmentStatuses = create(ResourceSchema, {
+		environmentStatuses: [{ environmentId: "env-1", status: ResourceStatus.DEGRADED }],
+	}).environmentStatuses;
+	await setup(
+		"dashboard",
+		[390, 844],
+		chainApi().on(ResourceService, { listWorkspaceResources: () => ({ resources }) }),
+	);
+	await expect.element(page.getByRole("img", { name: "More of the map to the left" })).toBeVisible();
+});
+
+/** A finger drawn from a point of the element, as a touch screen reports it. */
+async function swipe(element: Element, x: number, y: number) {
+	const from = element.getBoundingClientRect();
+	// The test page sits, scaled, in a frame of the runner's page, which is what the browser is driven in.
+	const frame = window.frameElement!.getBoundingClientRect();
+	const scale = frame.width / window.innerWidth;
+	await cdp().send("Input.synthesizeScrollGesture", {
+		x: frame.left + (from.left + from.width / 2) * scale,
+		y: frame.top + (from.top + from.height / 2) * scale,
+		xDistance: x * scale,
+		yDistance: y * scale,
+		gestureSourceType: "touch",
+	});
+}
+
+async function touchScreen() {
+	await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true });
+	onTestFinished(async () => {
+		await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
+	});
+	expect(matchMedia("(pointer: coarse)").matches).toBe(true);
+}
+
+test("a finger drags the map on a phone", async () => {
+	await touchScreen();
+	await setup("map", [390, 844], chainApi());
+	await expect.element(box("b")).toBeVisible();
+	await swipe(scroller(), -150, 0);
+	await expect.poll(() => scroller().scrollLeft).toBeGreaterThan(0);
+});
+
+test("on a phone the widget takes a sideways swipe and leaves an upward one to the dashboard", async () => {
+	await touchScreen();
+	await setup("dashboard", [390, 500], chainApi());
+	await expect.element(box("b")).toBeInTheDocument();
+	scroller().scrollIntoView({ block: "center" });
+	const widgetTop = () => scroller().getBoundingClientRect().top;
+	const before = widgetTop();
+	await swipe(scroller(), 0, -150);
+	await expect.poll(widgetTop).toBeLessThan(before);
+	expect(scroller().scrollTop).toBe(0);
+	scroller().scrollIntoView({ block: "center" });
+	await swipe(scroller(), -150, 0);
+	await expect.poll(() => scroller().scrollLeft).toBeGreaterThan(0);
 });

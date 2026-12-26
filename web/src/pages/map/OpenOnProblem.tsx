@@ -1,0 +1,46 @@
+import { useState, type ReactNode } from "react";
+
+import type { MapLayout, MapSize } from "./geometry";
+import type { Graph } from "./graph";
+
+/** Where the leftmost box that needs attention sits, if any does. */
+function firstProblem(graph: Graph, layout: MapLayout) {
+	const unreached = new Set(graph.edges.flatMap((edge) => (edge.unresolved.length > 0 ? [edge.from, edge.to] : [])));
+	return graph.nodes
+		.filter(({ id, status }) => status?.unwell === true || unreached.has(id))
+		.flatMap(({ id }) => layout.positions.get(id) ?? [])
+		.toSorted((a, b) => a.x - b.x || a.y - b.y)[0];
+}
+
+/**
+ * A scroller's content, which opens the scroller on the first problem, or on its top left. It places the scroller
+ * once: a later change leaves the reader where they are.
+ */
+export function OpenOnProblem({
+	graph,
+	layout,
+	size,
+	zoom,
+	className,
+	children,
+}: {
+	graph: Graph;
+	layout: MapLayout;
+	size: MapSize;
+	zoom: number;
+	className: string;
+	children: ReactNode;
+}) {
+	const [open] = useState(() => {
+		const at = firstProblem(graph, layout) ?? { x: 0, y: 0 };
+		const [left, top] = [(at.x - size.margin) * zoom, (at.y - size.margin) * zoom];
+		return (content: HTMLElement | null) => {
+			content?.parentElement?.scrollTo(left, top);
+		};
+	});
+	return (
+		<div ref={open} className={className}>
+			{children}
+		</div>
+	);
+}
