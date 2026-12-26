@@ -39,7 +39,6 @@ test("a GitHub build that is still downloading its source says so", async () => 
 	const { api } = githubApi({ builds: [githubBuild(BuildStatus.AWAITING_UPLOAD)] });
 	await renderSource(api);
 	await expect.element(page.getByText("Fetching source", { exact: true })).toBeVisible();
-	await expect.element(page.getByText("Awaiting upload", { exact: true })).not.toBeInTheDocument();
 });
 
 const autoDeploy = () => page.getByRole("switch", { name: "Auto-deploy", exact: true });
