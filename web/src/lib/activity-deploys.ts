@@ -114,11 +114,12 @@ export function clockLabel(ms: number): string {
 	return `${Math.floor(seconds / 60).toString()}:${(seconds % 60).toString().padStart(2, "0")}`;
 }
 
-export function finishedLabel(d: Deployment, nowMs: number): string {
+/** How long ago a deployment finished and how long it took; empty before it finishes. */
+export function finishedFacts(d: Deployment, nowMs: number): string[] {
 	const created = maybeTsMs(d.createdAt);
 	const end = deploymentEndMs(d);
-	if (created === undefined || end === undefined) return "";
-	return `took ${formatDuration(end - created, { seconds: true })}, ${formatRelative(end, nowMs, { past: true })}`;
+	if (created === undefined || end === undefined) return [];
+	return [formatRelative(end, nowMs, { past: true }), `took ${formatDuration(end - created, { seconds: true })}`];
 }
 
 export function rolloutReadyLabel(d: Deployment, count = readyCount(d)): string {

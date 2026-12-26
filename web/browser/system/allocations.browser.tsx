@@ -120,8 +120,10 @@ test("workspace allocation sorting resets paging and resource search preserves w
 	await expect.element(row).toMatchTextContent("64 MiB");
 	await expect.element(row).not.toMatchTextContent("Workspace builds");
 	const builds = () =>
-		[...document.querySelectorAll('[data-slot="workspace-builds"] .font-mono')].map((value) => value.textContent);
-	await expect.poll(builds).toEqual(["0.3 vCPU", "128 MiB"]);
+		[...(document.querySelector('[data-slot="workspace-builds"]')?.lastElementChild?.children ?? [])].map(
+			(chip) => chip.textContent,
+		);
+	await expect.poll(builds).toEqual(["CPU0.3 vCPU", "Memory128 MiB"]);
 	const allocationRequests = () => api.requests(ResourceService, "listResourceAllocations");
 	expect(allocationRequests().at(-1)).toMatchObject({
 		workspaceId: "ws-0",
@@ -139,5 +141,5 @@ test("workspace allocation sorting resets paging and resource search preserves w
 		resourceIds: ["00000000-0000-0000-0000-000000000000"],
 		pageSize: 1,
 	});
-	await expect.poll(builds).toEqual(["0.3 vCPU", "128 MiB"]);
+	await expect.poll(builds).toEqual(["CPU0.3 vCPU", "Memory128 MiB"]);
 });

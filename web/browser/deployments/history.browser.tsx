@@ -235,8 +235,11 @@ test("build links filter deployments and historical failures keep bounded logs a
 	await section().getByRole("button", { name: "Clear build filter", exact: true }).click();
 	await section().getByRole("tab", { name: "Builds", exact: true }).click();
 	await expect.element(section().getByRole("columnheader", { name: "Time", exact: true })).toBeVisible();
-	await expect.element(section().getByText("Started from", { exact: true })).toBeVisible();
-	await expect.element(section().getByText("CLI", { exact: true }).first()).toBeVisible();
+	const fact = (label: string) =>
+		[...document.querySelectorAll("dt")].find((term) => term.textContent === label)?.nextElementSibling?.textContent;
+	await expect.poll(() => fact("Started from")).toBe("CLI");
+	expect(fact("Builder")).toBe("Dockerfile");
+	expect(fact("Dockerfile path")).toBe("ci/Dockerfile");
 	await section()
 		.getByRole("button", {
 			name: `Actions for build ${deployed.id.slice(-8)}`,

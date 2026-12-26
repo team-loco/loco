@@ -547,9 +547,24 @@ test("a draft opens from the resources page and is discarded from its row", asyn
 });
 
 test("at 1280px no group's table scrolls sideways with its default columns", async () => {
-	const long = create(ResourceSchema, { ...job, name: "nightly-recommendations-reindex-for-every-region" });
+	const scheduled = (id: string, name: string, value: { schedule: string; timeZone: string; paused?: boolean }) =>
+		create(ResourceSchema, {
+			id,
+			workspaceId: "wks-1",
+			slug: name,
+			name,
+			type: ResourceType.JOB,
+			environments: [{ environmentId: "env-1", spec: { spec: { case: "job", value } } }],
+			environmentStatuses: status("us-ca-1"),
+		});
+	const long = scheduled("job-1", "nightly-recommendations-reindex-for-every-region", {
+		schedule: "15,45 3-6 * * 1-5",
+		timeZone: "America/Los_Angeles",
+	});
+	const paused = scheduled("job-2", "invoice-export", { schedule: "0 3 * * *", timeZone: "UTC", paused: true });
 	const finishedMs = Date.now() - 8 * 3_600_000;
-	const api = groupsApi([...resources, long, bucket]).on(ResourceService, {
+	const pausedMs = Date.now() - 3 * 3_600_000;
+	const api = groupsApi([...resources, long, paused, bucket]).on(ResourceService, {
 		queryJobActivity: () => ({
 			jobs: [
 				{
@@ -564,13 +579,20 @@ test("at 1280px no group's table scrolls sideways with its default columns", asy
 					},
 					nextRuns: [timestampFromMs(Date.now() + 5 * 3_600_000)],
 				},
+				{
+					resourceId: paused.id,
+					pause: {
+						pausedBy: { type: "user", id: "user-1", name: "Olivia Owner" },
+						pausedAt: timestampFromMs(pausedMs),
+					},
+				},
 			],
 		}),
 	});
 	await setup("resources", desktop, api);
 	for (const [name, shown] of [
 		["Services", longName],
-		["Jobs", "exit 137"],
+		["Jobs", "Exit code"],
 		["Buckets", "uploads"],
 	] as const) {
 		const table = page.getByRole("table", { name, exact: true });
@@ -578,8 +600,16 @@ test("at 1280px no group's table scrolls sideways with its default columns", asy
 		const scroller = table.element().parentElement!;
 		await expect.poll(() => scroller.scrollWidth, { message: name }).toBeLessThanOrEqual(scroller.clientWidth);
 	}
-	for (const value of ["At 03:00", "UTC", "Failed", "exit 137", "8h ago", "took 5m 12s"])
-		await expect.element(page.getByRole("table", { name: "Jobs" }).getByText(value, { exact: true })).toBeVisible();
+	const jobs = page.getByRole("table", { name: "Jobs", exact: true });
+	for (const value of ["Failed", "137", "8h ago", "took 5m 12s", "by Olivia Owner", "3h ago"])
+		await expect.element(jobs.getByText(value, { exact: true })).toBeVisible();
+	const zone = jobs.getByText("America/Los_Angeles", { exact: true });
+	const cell = zone.element().closest("[role=cell], td")!;
+	expect(zone.element().getBoundingClientRect().right).toBeLessThanOrEqual(cell.getBoundingClientRect().right);
+	const schedule = jobs.getByText(/^At 15 and 45 minutes/);
+	expect(schedule.element().scrollWidth).toBeGreaterThan(schedule.element().clientWidth);
+	await schedule.hover();
+	await expect.element(page.getByText(/^At 15 and 45 minutes/)).toHaveLength(2);
 });
 
 const running = create(DeploymentSchema, {

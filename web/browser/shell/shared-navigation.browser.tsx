@@ -42,7 +42,8 @@ test("activity cards distinguish an active rollout from completed readiness and 
 	await expect.element(cards.nth(0)).toMatchTextContent("Deploy replicas");
 	await expect.element(cards.nth(1)).toMatchTextContent("Deployed");
 	await expect.element(cards.nth(1)).toMatchTextContent("1 of 1 ready");
-	await expect.element(cards.nth(1)).toMatchTextContent(/took 16s, 7m ago/);
+	await expect.element(cards.nth(1).getByText("7m ago", { exact: true })).toBeVisible();
+	await expect.element(cards.nth(1).getByText("took 16s", { exact: true })).toBeVisible();
 	await expect
 		.element(cards.nth(0).getByRole("link", { name: "Open controls-pilot", exact: true }))
 		.toHaveAttribute("href", `${base}/resource/${resources[0]!.id}`);
