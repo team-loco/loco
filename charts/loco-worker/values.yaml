@@ -388,7 +388,7 @@ objectStore:
   image:
     repository: rustfs/rustfs
     # @schema required; minLength: 1
-    tag: 1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+    tag: 1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
   # Pods in the pool, one per node. Four pods with one disk each keep reading and writing with one
   # pod down. One pod needs at least two disks: RustFS runs one disk alone only as a plain path,
   # which can never gain a second pool.
