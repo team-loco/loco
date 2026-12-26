@@ -21,6 +21,7 @@ import { draftSearch, resourcePath } from "@/lib/routes";
 import { formatMonthDayYear, formatRelative, readyMs } from "@/lib/time";
 import { latestTraffic, trafficSeries, trafficValue, type TrafficPoint } from "@/lib/traffic";
 import { useTimePreferences } from "@/lib/useTimePreferences";
+import { cn } from "@/lib/utils";
 
 import { objectsLabel, sizeLabel } from "./bucket-row";
 import { rowStatus } from "./row-status";
@@ -168,7 +169,18 @@ export function rowPath(
 		: resourcePath(orgId, workspaceId, row.resource.id, { env: env ?? null });
 }
 
-export function NameCell({ row, sub }: { row: ListRow; sub?: string }) {
+/** Values side by side on one line, each its own text; the last one gives way when space runs out. */
+export function Values({ values, className }: { values: string[]; className: string }) {
+	return (
+		<span className={cn("flex min-w-0 gap-x-3 *:not-last:shrink-0", className)}>
+			{values.map((value) => (
+				<CellText key={value} text={value} />
+			))}
+		</span>
+	);
+}
+
+export function NameCell({ row, sub }: { row: ListRow; sub?: string[] }) {
 	const { orgId, workspaceId, active } = useCells();
 	const { search } = useLocation();
 	const note = isDraftRow(row) ? DRAFT_NOTE : (row.resource.description ?? "");
@@ -179,7 +191,7 @@ export function NameCell({ row, sub }: { row: ListRow; sub?: string }) {
 				render={<Link to={rowPath(row, orgId, workspaceId, search, active?.slug)} />}
 				className="text-[14.5px] font-medium text-foreground"
 			/>
-			<CellText text={sub ?? note} className="text-[12.5px] text-fg3" />
+			<Values values={sub ?? [note]} className="text-[12.5px] text-fg3" />
 		</div>
 	);
 }

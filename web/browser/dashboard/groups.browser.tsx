@@ -548,12 +548,20 @@ test("a draft opens from the resources page and is discarded from its row", asyn
 
 test("at 1280px no group's table scrolls sideways with its default columns", async () => {
 	const long = create(ResourceSchema, { ...job, name: "nightly-recommendations-reindex-for-every-region" });
+	const finishedMs = Date.now() - 8 * 3_600_000;
 	const api = groupsApi([...resources, long, bucket]).on(ResourceService, {
 		queryJobActivity: () => ({
 			jobs: [
 				{
 					resourceId: long.id,
-					lastFinishedRun: { id: "run-1", outcome: JobRunOutcome.FAILED, attemptCount: 1, exitCode: 137 },
+					lastFinishedRun: {
+						id: "run-1",
+						outcome: JobRunOutcome.FAILED,
+						attemptCount: 1,
+						exitCode: 137,
+						startedAt: timestampFromMs(finishedMs - 312_000),
+						finishedAt: timestampFromMs(finishedMs),
+					},
 					nextRuns: [timestampFromMs(Date.now() + 5 * 3_600_000)],
 				},
 			],
@@ -570,6 +578,8 @@ test("at 1280px no group's table scrolls sideways with its default columns", asy
 		const scroller = table.element().parentElement!;
 		await expect.poll(() => scroller.scrollWidth, { message: name }).toBeLessThanOrEqual(scroller.clientWidth);
 	}
+	for (const value of ["At 03:00", "UTC", "Failed", "exit 137", "8h ago", "took 5m 12s"])
+		await expect.element(page.getByRole("table", { name: "Jobs" }).getByText(value, { exact: true })).toBeVisible();
 });
 
 const running = create(DeploymentSchema, {

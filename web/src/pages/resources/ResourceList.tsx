@@ -4,6 +4,7 @@ import { type ListResourceAllocationsResponse } from "@gen/loco/resource/v1/reso
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
+import { FactChips } from "@/components/design/FactChips";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { MARKER_DEPLOYMENTS } from "@/lib/deploy-markers";
 import { HOUR_MS } from "@/lib/obs-time";
@@ -88,9 +89,14 @@ export function WorkspaceBuilds({ reservations }: { reservations: ListResourceAl
 	const memory = reservations.workspaceBuildMemoryBytes;
 	if (cpu === 0n && memory === 0n) return null;
 	return (
-		<p className="m-0 px-5 py-2 font-mono text-[12px] text-fg3" data-slot="workspace-builds">
-			Workspace builds {reservationLabel(cpu, false, reservations.coverage)} ·{" "}
-			{reservationLabel(memory, true, reservations.coverage)}
-		</p>
+		<div className="flex flex-wrap items-center gap-2 px-5 py-2 text-[12px] text-fg3" data-slot="workspace-builds">
+			Workspace builds
+			<FactChips
+				facts={[
+					{ label: "CPU", value: reservationLabel(cpu, false, reservations.coverage) },
+					{ label: "Memory", value: reservationLabel(memory, true, reservations.coverage) },
+				]}
+			/>
+		</div>
 	);
 }

@@ -18,7 +18,7 @@ import { runDurationMs } from "@/pages/job/runs";
 import { jobSnapshot } from "@/pages/job/state";
 import { useJobActivity } from "@/pages/job/useJobActivity";
 
-import { NameCell, plainCells, Regions, StatusCell, type SharedCellValues } from "./cells";
+import { NameCell, plainCells, Regions, StatusCell, Values, type SharedCellValues } from "./cells";
 import { withResourceColumns } from "./columns";
 import { GroupTable } from "./GroupTable";
 import type { ResourceGroup } from "./query";
@@ -85,10 +85,11 @@ function Timeline({ activity, paused, nowMs }: { activity: JobActivity | undefin
 	);
 }
 
-function lastText(run: JobRun | undefined): string {
-	if (run === undefined) return "No runs yet";
+function lastValues(run: JobRun | undefined): string[] {
+	if (run === undefined) return ["No runs yet"];
 	const kind = runKind(run);
-	return kind === "fail" && run.exitCode !== undefined ? `Failed, exit ${run.exitCode.toString()}` : MARK_LABEL[kind];
+	const exit = kind === "fail" && run.exitCode !== undefined ? [`exit ${run.exitCode.toString()}`] : [];
+	return [MARK_LABEL[kind], ...exit];
 }
 
 /** The next run column: the time and how far off, or Paused and who paused it. */
@@ -97,19 +98,19 @@ function nextCell(
 	paused: boolean,
 	nowMs: number,
 	pref: ReturnType<typeof useTimePreferences>,
-): { text: string; sub: string } {
+): { text: string; sub: string[] } {
 	if (paused) {
 		const pausedAt = maybeTsMs(activity?.pause?.pausedAt);
 		const pausedBy = activity?.pause?.pausedBy;
 		const sub = [
-			pausedBy === undefined ? "" : `by ${principalLabel(pausedBy)}`,
-			pausedAt === undefined ? "" : formatRelative(pausedAt, nowMs, { past: true }),
+			...(pausedAt === undefined ? [] : [formatRelative(pausedAt, nowMs, { past: true })]),
+			...(pausedBy === undefined ? [] : [`by ${principalLabel(pausedBy)}`]),
 		];
-		return { text: "Paused", sub: sub.filter((s) => s !== "").join(", ") };
+		return { text: "Paused", sub };
 	}
 	const next = maybeTsMs(activity?.nextRuns[0]);
-	if (next === undefined) return { text: "—", sub: "" };
-	return { text: formatDateTime(next, false, false, pref), sub: formatRelative(next, nowMs) };
+	if (next === undefined) return { text: "—", sub: [] };
+	return { text: formatDateTime(next, false, false, pref), sub: [formatRelative(next, nowMs)] };
 }
 
 function columns(
@@ -149,9 +150,7 @@ function columns(
 				const config = configuredJob(row.original.resource, environmentId);
 				const schedule = config?.schedule ?? "";
 				const tz = (config?.timeZone ?? "") || "UTC";
-				return (
-					<NameCell row={row.original} sub={isManualJob(schedule) ? "" : `${describeSchedule(schedule)}, ${tz}`} />
-				);
+				return <NameCell row={row.original} sub={isManualJob(schedule) ? [] : [describeSchedule(schedule), tz]} />;
 			},
 		},
 		{
@@ -192,16 +191,17 @@ function columns(
 				const took = last === undefined ? undefined : runDurationMs(last, nowMs);
 				return (
 					<div className="flex min-w-0 flex-col gap-0.5">
-						<CellText
-							text={lastText(last)}
+						<Values
+							values={lastValues(last)}
 							className={cn("text-[13.5px]", last !== undefined && runKind(last) === "fail" && "text-bad-fg")}
 						/>
-						<CellText
-							text={
-								finished === undefined
-									? ""
-									: `${formatRelative(finished, nowMs, { past: true })}${took === undefined ? "" : `, ${formatDuration(took, { seconds: true })}`}`
-							}
+						<Values
+							values={[
+								...(finished === undefined ? [] : [formatRelative(finished, nowMs, { past: true })]),
+								...(finished === undefined || took === undefined
+									? []
+									: [`took ${formatDuration(took, { seconds: true })}`]),
+							]}
 							className="font-mono text-[12px] text-fg3"
 						/>
 					</div>
@@ -220,7 +220,7 @@ function columns(
 				return (
 					<div className="flex min-w-0 flex-col gap-0.5">
 						<CellText text={text} className="font-mono text-[12.5px]" />
-						<CellText text={sub} className="text-[12px] text-fg3" />
+						<Values values={sub} className="text-[12px] text-fg3" />
 					</div>
 				);
 			},

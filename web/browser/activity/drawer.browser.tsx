@@ -271,6 +271,38 @@ test("the activity drawer counts and lists the environment's problems from the s
 	});
 });
 
+test("the activity drawer says when problems couldn't load and lists them after a retry", async () => {
+	const { api } = drawerApi();
+	let failing = true;
+	api.on(ResourceService, {
+		listEnvironmentProblems: (request) => {
+			if (request.pageSize === 1) return { resourceCount: 1 };
+			if (failing) throw new ConnectError("boom", Code.Internal);
+			return {
+				resourceCount: 1,
+				problems: [
+					{
+						resourceId: "res-1",
+						name: "svc-1",
+						slug: "svc-1",
+						region: "us-ca-1",
+						status: ResourceStatus.DEGRADED,
+						message: "svc-1 is unwell",
+					},
+				],
+			};
+		},
+	});
+	await setup(api, "&activity=");
+	const alert = drawer().getByRole("alert");
+	await expect.element(alert).toMatchTextContent("Couldn’t load problems");
+	await expect.element(drawer().getByText("Degraded in us-ca-1", { exact: true })).toBeVisible();
+	failing = false;
+	await alert.getByRole("button", { name: "Retry", exact: true }).click();
+	await expect.element(drawer().getByText("svc-1 is unwell", { exact: true })).toBeVisible();
+	await expect.element(alert).not.toBeInTheDocument();
+});
+
 test("a running deployment leaves its problem to the problem card", async () => {
 	const { api, deployments } = drawerApi();
 	const message = "A replica didn't stop after SIGTERM and was killed.";

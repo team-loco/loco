@@ -19,6 +19,7 @@ import { Link, useNavigate } from "react-router";
 import { toast } from "@/lib/toast";
 
 import { Button } from "@/components/design/Button";
+import { PartialError } from "@/components/design/ErrorState";
 import { ROLLOUT_STYLE, StatusBadge, type StatusStyle, resourceStatusStyle } from "@/components/design/StatusBadge";
 import { NavArrow } from "@/components/design/NavArrow";
 import { FactChips } from "@/components/design/FactChips";
@@ -519,6 +520,16 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 					<ActivityResourceFilter workspaceId={activeWorkspaceId} selected={shownResource} onChange={pickResource} />
 				}
 			>
+				{problemPages.error !== null && (
+					<li>
+						<PartialError
+							title="Couldn’t load problems"
+							detail="Active problems are missing or out of date."
+							error={problemPages.error}
+							onRetry={problemPages.refetch}
+						/>
+					</li>
+				)}
 				{shownDeployments.filter((d) => isInFlight(d.status)).map(deployCard)}
 				{shownProblems.map((p) => (
 					<AlertCard
