@@ -1,8 +1,9 @@
--- ListServiceMapBoxes lists every box when resource_ids is null.
+-- ListServiceMapBoxes lists every box with a place or an icon when resource_ids is null.
 -- name: ListServiceMapBoxes :many
 SELECT b.*
 FROM service_map_boxes b
 WHERE b.environment_id = sqlc.arg('environment_id')
+    AND num_nonnulls(b.x, b.icon) > 0
     AND (sqlc.narg('resource_ids')::uuid[] IS NULL OR b.resource_id = ANY(sqlc.narg('resource_ids')::uuid[]));
 
 -- SaveServiceMapBoxes writes the boxes whose resource is in the workspace and, when readable_ids is
@@ -33,10 +34,7 @@ DO UPDATE SET
         THEN COALESCE(stored.y, EXCLUDED.y) ELSE COALESCE(EXCLUDED.y, stored.y) END,
     icon = COALESCE(EXCLUDED.icon, stored.icon);
 
--- ClearServiceMapPositions keeps the icons.
+-- ClearServiceMapPositions keeps the icons, and the rows of boxes that have none.
 -- name: ClearServiceMapPositions :exec
-WITH unmarked AS (
-    DELETE FROM service_map_boxes d WHERE d.environment_id = sqlc.arg('environment_id') AND d.icon IS NULL
-)
-UPDATE service_map_boxes b SET x = NULL, y = NULL
-WHERE b.environment_id = sqlc.arg('environment_id') AND b.icon IS NOT NULL AND b.x IS NOT NULL;
+UPDATE service_map_boxes SET x = NULL, y = NULL
+WHERE environment_id = sqlc.arg('environment_id') AND x IS NOT NULL;

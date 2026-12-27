@@ -12,14 +12,11 @@ import (
 )
 
 const clearServiceMapPositions = `-- name: ClearServiceMapPositions :exec
-WITH unmarked AS (
-    DELETE FROM service_map_boxes d WHERE d.environment_id = $1 AND d.icon IS NULL
-)
-UPDATE service_map_boxes b SET x = NULL, y = NULL
-WHERE b.environment_id = $1 AND b.icon IS NOT NULL AND b.x IS NOT NULL
+UPDATE service_map_boxes SET x = NULL, y = NULL
+WHERE environment_id = $1 AND x IS NOT NULL
 `
 
-// ClearServiceMapPositions keeps the icons.
+// ClearServiceMapPositions keeps the icons, and the rows of boxes that have none.
 func (q *Queries) ClearServiceMapPositions(ctx context.Context, environmentID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, clearServiceMapPositions, environmentID)
 	return err
@@ -29,6 +26,7 @@ const listServiceMapBoxes = `-- name: ListServiceMapBoxes :many
 SELECT b.environment_id, b.resource_id, b.x, b.y, b.icon
 FROM service_map_boxes b
 WHERE b.environment_id = $1
+    AND num_nonnulls(b.x, b.icon) > 0
     AND ($2::uuid[] IS NULL OR b.resource_id = ANY($2::uuid[]))
 `
 
@@ -37,7 +35,7 @@ type ListServiceMapBoxesParams struct {
 	ResourceIds   []uuid.UUID `json:"resourceIds"`
 }
 
-// ListServiceMapBoxes lists every box when resource_ids is null.
+// ListServiceMapBoxes lists every box with a place or an icon when resource_ids is null.
 func (q *Queries) ListServiceMapBoxes(ctx context.Context, arg ListServiceMapBoxesParams) ([]ServiceMapBox, error) {
 	rows, err := q.db.Query(ctx, listServiceMapBoxes, arg.EnvironmentID, arg.ResourceIds)
 	if err != nil {

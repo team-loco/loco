@@ -2,12 +2,15 @@ package service
 
 import (
 	"cmp"
+	"context"
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/proto"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -192,6 +195,57 @@ func TestSaveServiceMapBoxesKeepsWhatItLeavesOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	o.owner.assertBoxes(t, environment, iconBox(resources[0], environmentv1.ServiceMapIcon_SERVICE_MAP_ICON_API))
+}
+
+func TestClearServiceMapPositionsClearsABoxWhoseIconIsBeingSaved(t *testing.T) {
+	t.Parallel()
+	o := newMembershipOrg(t)
+	environment := testDefaultEnvironment(t, o.api.queries, uuid.MustParse(o.shared)).String()
+	resource := o.sharedResource(t, "a")
+	if err := o.owner.saveBoxes(t, environment, placedBox(resource, 1, 2)); err != nil {
+		t.Fatal(err)
+	}
+	saving, err := o.api.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = saving.Rollback(context.WithoutCancel(t.Context())) }()
+	if _, err = saving.Exec(t.Context(),
+		"UPDATE service_map_boxes SET icon = 'api' WHERE resource_id = $1", resource); err != nil {
+		t.Fatal(err)
+	}
+
+	cleared := make(chan error, 1)
+	go func() { cleared <- o.owner.clearPositions(t, environment) }()
+	waitForBlockedClear(t, o.api.pool)
+	if err = saving.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err = <-cleared; err != nil {
+		t.Fatal(err)
+	}
+	o.owner.assertBoxes(t, environment, iconBox(resource, environmentv1.ServiceMapIcon_SERVICE_MAP_ICON_API))
+}
+
+// waitForBlockedClear waits until clearing the positions waits for another transaction.
+func waitForBlockedClear(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		var blocked bool
+		err := pool.QueryRow(t.Context(), `
+SELECT EXISTS (SELECT FROM pg_stat_activity
+WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%ClearServiceMapPositions%')`,
+		).Scan(&blocked)
+		if err != nil {
+			t.Fatalf("read activity: %v", err)
+		}
+		if blocked {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("clearing the positions never waited for the icon")
 }
 
 func TestSaveServiceMapBoxesFillsOnlyEmptyPlaces(t *testing.T) {
