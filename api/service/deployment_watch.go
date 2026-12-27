@@ -125,7 +125,8 @@ func (s *DeploymentServer) readDeployment(
 ) (*deploymentv1.Deployment, []*deploymentv1.Activity, error) {
 	var deployment *deploymentv1.Deployment
 	var activity []*deploymentv1.Activity
-	err := readSnapshot(ctx, s.db, func(q *genDb.Queries) error {
+	err := readSnapshot(ctx, s.db, func(tx pgx.Tx) error {
+		q := genDb.New(tx)
 		var err error
 		if deployment, err = getDeployment(ctx, q, id); err != nil {
 			return err

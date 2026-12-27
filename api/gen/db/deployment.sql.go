@@ -855,29 +855,34 @@ SELECT d.id, d.resource_id, d.environment_id, d.spec, d.build_id, d.image_reposi
        rb.principal AS requested_by,
        cb.principal AS canceled_by,
        COALESCE(b.git_commit_message, '')::text AS commit_message
-FROM deployments d
+FROM (
+  SELECT p.id FROM deployments p
+  JOIN resources pr ON pr.id = p.resource_id
+  JOIN workspaces w ON w.id = pr.workspace_id
+  WHERE pr.workspace_id = $1
+    AND p.environment_id = $2
+    AND ($3::bool
+         OR w.org_id = ANY($4::uuid[])
+         OR w.id = ANY($5::uuid[])
+         OR pr.id = ANY($6::uuid[]))
+    AND ($7::timestamptz IS NULL OR p.created_at >= $7)
+    AND ($8::timestamptz IS NULL OR p.created_at < $8)
+    AND (COALESCE(cardinality($9::text[]), 0) = 0 OR p.status::text = ANY($9::text[]))
+    AND ($10::uuid IS NULL OR p.build_id = $10)
+    AND ($11::text IS NULL
+         OR (p.created_at, p.id) < (
+           $12::timestamptz,
+           $11::uuid
+         ))
+  ORDER BY p.created_at DESC, p.id DESC
+  LIMIT $13
+) page
+JOIN deployments d ON d.id = page.id
 JOIN resources r ON r.id = d.resource_id
-JOIN workspaces w ON w.id = r.workspace_id
 JOIN audit_principals rb ON rb.id = d.requested_by_audit_id
 LEFT JOIN audit_principals cb ON cb.id = d.canceled_by_audit_id
 LEFT JOIN builds b ON b.id = d.build_id
-WHERE r.workspace_id = $1
-  AND d.environment_id = $2
-  AND ($3::bool
-       OR w.org_id = ANY($4::uuid[])
-       OR w.id = ANY($5::uuid[])
-       OR r.id = ANY($6::uuid[]))
-  AND ($7::timestamptz IS NULL OR d.created_at >= $7)
-  AND ($8::timestamptz IS NULL OR d.created_at < $8)
-  AND (COALESCE(cardinality($9::text[]), 0) = 0 OR d.status::text = ANY($9::text[]))
-  AND ($10::uuid IS NULL OR d.build_id = $10)
-  AND ($11::text IS NULL
-       OR (d.created_at, d.id) < (
-         $12::timestamptz,
-         $11::uuid
-       ))
 ORDER BY d.created_at DESC, d.id DESC
-LIMIT $13
 `
 
 type ListEnvironmentDeploymentsParams struct {
@@ -905,6 +910,7 @@ type ListEnvironmentDeploymentsRow struct {
 	CommitMessage string       `json:"commitMessage"`
 }
 
+// Picks the page before it computes each deployment's status, which reads the deployment's regions.
 func (q *Queries) ListEnvironmentDeployments(ctx context.Context, arg ListEnvironmentDeploymentsParams) ([]ListEnvironmentDeploymentsRow, error) {
 	rows, err := q.db.Query(ctx, listEnvironmentDeployments,
 		arg.WorkspaceID,

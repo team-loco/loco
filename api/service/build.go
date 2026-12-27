@@ -680,15 +680,16 @@ func (s *BuildServer) listEnvironmentBuilds(
 }
 
 // plannedPerCall runs queries as unnamed statements, which PostgreSQL plans for their arguments. The
-// generic plan of an environment's builds reads all of them for a caller who can read one resource.
-type plannedPerCall struct{ *pgxpool.Pool }
+// generic plan of an environment's builds reads all of them for a caller who can read one resource,
+// and that of its deployments reads all of them for every page.
+type plannedPerCall struct{ genDb.DBTX }
 
 func (p plannedPerCall) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
-	return p.Pool.Query(ctx, sql, append([]any{pgx.QueryExecModeCacheDescribe}, args...)...)
+	return p.DBTX.Query(ctx, sql, append([]any{pgx.QueryExecModeCacheDescribe}, args...)...)
 }
 
 func (p plannedPerCall) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
-	return p.Pool.QueryRow(ctx, sql, append([]any{pgx.QueryExecModeCacheDescribe}, args...)...)
+	return p.DBTX.QueryRow(ctx, sql, append([]any{pgx.QueryExecModeCacheDescribe}, args...)...)
 }
 
 // buildPage answers with the first pageSize of rows, which hold one more row when a page follows.

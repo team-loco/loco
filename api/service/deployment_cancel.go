@@ -109,7 +109,8 @@ func (s *DeploymentServer) GetDeploymentCancelImpact(
 		return nil, errDeploymentFinished
 	}
 	finished := []*deploymentv1.FinishedRegion{}
-	err = readSnapshot(ctx, s.db, func(q *genDb.Queries) error {
+	err = readSnapshot(ctx, s.db, func(tx pgx.Tx) error {
+		q := genDb.New(tx)
 		placements, readErr := q.ListDeploymentPlacements(ctx, deploymentID)
 		if readErr != nil {
 			return fmt.Errorf("list deployment placements: %w", readErr)

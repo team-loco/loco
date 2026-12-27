@@ -181,33 +181,39 @@ ORDER BY d.created_at DESC, d.id DESC
 LIMIT sqlc.arg('page_size');
 
 -- name: ListEnvironmentDeployments :many
+-- Picks the page before it computes each deployment's status, which reads the deployment's regions.
 SELECT sqlc.embed(d), r.type AS resource_type, r.name AS resource_name,
        rb.principal AS requested_by,
        cb.principal AS canceled_by,
        COALESCE(b.git_commit_message, '')::text AS commit_message
-FROM deployments d
+FROM (
+  SELECT p.id FROM deployments p
+  JOIN resources pr ON pr.id = p.resource_id
+  JOIN workspaces w ON w.id = pr.workspace_id
+  WHERE pr.workspace_id = sqlc.arg('workspace_id')
+    AND p.environment_id = sqlc.arg('environment_id')
+    AND (sqlc.arg('system_read')::bool
+         OR w.org_id = ANY(sqlc.arg('organization_ids')::uuid[])
+         OR w.id = ANY(sqlc.arg('workspace_ids')::uuid[])
+         OR pr.id = ANY(sqlc.arg('resource_ids')::uuid[]))
+    AND (sqlc.narg('since')::timestamptz IS NULL OR p.created_at >= sqlc.narg('since'))
+    AND (sqlc.narg('until')::timestamptz IS NULL OR p.created_at < sqlc.narg('until'))
+    AND (COALESCE(cardinality(sqlc.arg('statuses')::text[]), 0) = 0 OR p.status::text = ANY(sqlc.arg('statuses')::text[]))
+    AND (sqlc.narg('build_id')::uuid IS NULL OR p.build_id = sqlc.narg('build_id'))
+    AND (sqlc.narg('page_token')::text IS NULL
+         OR (p.created_at, p.id) < (
+           sqlc.narg('page_created_at')::timestamptz,
+           sqlc.narg('page_token')::uuid
+         ))
+  ORDER BY p.created_at DESC, p.id DESC
+  LIMIT sqlc.arg('page_size')
+) page
+JOIN deployments d ON d.id = page.id
 JOIN resources r ON r.id = d.resource_id
-JOIN workspaces w ON w.id = r.workspace_id
 JOIN audit_principals rb ON rb.id = d.requested_by_audit_id
 LEFT JOIN audit_principals cb ON cb.id = d.canceled_by_audit_id
 LEFT JOIN builds b ON b.id = d.build_id
-WHERE r.workspace_id = sqlc.arg('workspace_id')
-  AND d.environment_id = sqlc.arg('environment_id')
-  AND (sqlc.arg('system_read')::bool
-       OR w.org_id = ANY(sqlc.arg('organization_ids')::uuid[])
-       OR w.id = ANY(sqlc.arg('workspace_ids')::uuid[])
-       OR r.id = ANY(sqlc.arg('resource_ids')::uuid[]))
-  AND (sqlc.narg('since')::timestamptz IS NULL OR d.created_at >= sqlc.narg('since'))
-  AND (sqlc.narg('until')::timestamptz IS NULL OR d.created_at < sqlc.narg('until'))
-  AND (COALESCE(cardinality(sqlc.arg('statuses')::text[]), 0) = 0 OR d.status::text = ANY(sqlc.arg('statuses')::text[]))
-  AND (sqlc.narg('build_id')::uuid IS NULL OR d.build_id = sqlc.narg('build_id'))
-  AND (sqlc.narg('page_token')::text IS NULL
-       OR (d.created_at, d.id) < (
-         sqlc.narg('page_created_at')::timestamptz,
-         sqlc.narg('page_token')::uuid
-       ))
-ORDER BY d.created_at DESC, d.id DESC
-LIMIT sqlc.arg('page_size');
+ORDER BY d.created_at DESC, d.id DESC;
 
 -- name: CountDeployments :one
 SELECT COUNT(*) FROM (
