@@ -383,26 +383,21 @@ export function VariablesSection({
 	const secretNames = (secretsQuery.data?.secrets ?? []).map((secret) => secret.name);
 	const resources = outputsQuery.data?.resources ?? [];
 	const me = resources.find((resource) => resource.resourceId === resourceId);
-	const outputValues = (outputs: ResourceOutput[]) =>
-		outputs.map((output): [string, string] => [output.key, output.secret ? HIDDEN : output.value]);
+	const outputValues = (listed: ResourceOutput[]) =>
+		listed.map((output): [string, string] => [output.key, output.secret ? HIDDEN : output.value]);
+	const outputs = new Map(
+		resources.map((resource) => [resource.resourceSlug, new Map(outputValues(resource.outputs))] as const),
+	);
+	// A save resolves the resource's own variables as the form has them; a built-in output wins over one.
+	if (envQuery.data !== undefined) {
+		const builtIn = (me?.outputs ?? []).filter((output) => output.builtIn);
+		outputs.set(resourceSlug, new Map([...Object.entries(plainEnv(current, draft)), ...outputValues(builtIn)]));
+	}
 	const ctx: ReferenceContext = {
 		environment: environmentName,
-		self: resourceSlug,
+		self: envQuery.data === undefined ? undefined : resourceSlug,
 		secrets: secretsQuery.data === undefined ? unknown(secretsQuery) : new Set(secretNames),
-		outputs:
-			outputsQuery.data === undefined
-				? unknown(outputsQuery)
-				: new Map([
-						...resources.map((resource) => [resource.resourceSlug, new Map(outputValues(resource.outputs))] as const),
-						// A save resolves the resource's own variables as the form has them; a built-in output wins over one.
-						[
-							resourceSlug,
-							new Map([
-								...Object.entries(plainEnv(current, draft)),
-								...outputValues((me?.outputs ?? []).filter((output) => output.builtIn)),
-							]),
-						],
-					]),
+		outputs: outputsQuery.data === undefined ? unknown(outputsQuery) : outputs,
 	};
 	const groups = referenceGroups(environmentName, secretNames, resources, resourceId);
 

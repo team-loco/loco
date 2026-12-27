@@ -59,8 +59,8 @@ export type Unknown = "loading" | "failed" | "unreadable";
 /** What the references in a value resolve against: the environment's secrets and each resource's outputs. */
 export interface ReferenceContext {
 	environment: string;
-	/** The slug of the resource being edited, whose outputs hold its variables as written in the form. */
-	self: string;
+	/** The slug of the resource being edited, when outputs hold its variables as written in the form. */
+	self: string | undefined;
 	secrets: ReadonlySet<string> | Unknown;
 	outputs: ReadonlyMap<string, ReadonlyMap<string, string>> | Unknown;
 }
@@ -127,10 +127,13 @@ export function resolveReferences(value: string, ctx: ReferenceContext): Resolut
 		const output = ctx.outputs.get(source);
 		if (output === undefined) return { tone: "bad", text: `No resource named ${source}` };
 		const resolved = output.get(key);
-		// The API leaves out variables that do not resolve, so a missing key has two possible reasons.
-		if (resolved === undefined)
-			return { tone: "bad", text: `${source} doesn’t provide ${key}, or its value doesn’t resolve` };
-		shown.push(source === ctx.self ? resolved : resolved.replaceAll(REF_RE, HIDDEN));
+		const own = source === ctx.self;
+		if (resolved === undefined) {
+			// The API leaves out another resource's variables that do not resolve, so a missing key has two possible reasons.
+			const unresolved = own ? "" : ", or its value doesn’t resolve";
+			return { tone: "bad", text: `${source} doesn’t provide ${key}${unresolved}` };
+		}
+		shown.push(own ? resolved : resolved.replaceAll(REF_RE, HIDDEN));
 	}
 	if (refs.length === 1 && refs[0]?.[0] === value.trim()) {
 		if (direct) return { tone: "secret", text: `secret in ${ctx.environment}, value hidden` };

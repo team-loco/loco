@@ -51,7 +51,15 @@ async function renderSection() {
 		.on(SecretService, { listSecrets: () => ({ secrets: [{ name: "SESSION_KEY" }] }) })
 		.on(ResourceService, {
 			getResourceEnv: () => ({ env: { LOG_LEVEL: "info" } }),
-			listResourceOutputs: () => ({ resources: [] }),
+			listResourceOutputs: () => ({
+				resources: [
+					{
+						resourceId: "res-1",
+						resourceSlug: "web",
+						outputs: [{ key: "PRIVATE_HOST", value: "web", builtIn: true }],
+					},
+				],
+			}),
 		});
 	await renderApp(<Section />, {
 		api,
@@ -159,5 +167,27 @@ test("a reference to the resource's own variable previews the value in the form"
 	await userEvent.fill(page.getByLabelText("Value of COPY"), "${{ web.HOST }}");
 	await expect.element(text("→ ${{ api.PRIVATE_HOST }}")).toBeVisible();
 	await page.getByRole("button", { name: "Remove HOST" }).click();
-	await expect.element(text("web doesn’t provide HOST, or its value doesn’t resolve")).toBeVisible();
+	await expect.element(text("web doesn’t provide HOST")).toBeVisible();
+	await page.getByRole("button", { name: "Add", exact: true }).click();
+	await userEvent.fill(page.getByLabelText("Name of new variable"), "PRIVATE_HOST");
+	await userEvent.fill(page.getByLabelText("Value of PRIVATE_HOST"), "mine");
+	await userEvent.fill(page.getByLabelText("Value of COPY"), "${{ web.PRIVATE_HOST }}");
+	await expect.element(text("→ web")).toBeVisible();
+});
+
+test("a reference to the resource's own saved variable previews its value when the saved variables couldn't load", async () => {
+	const api = referencesApi().on(ResourceService, {
+		getResourceEnv: () => {
+			throw new ConnectError("down", Code.Unavailable);
+		},
+		listResourceOutputs: () => ({
+			resources: [{ resourceId: "res-1", resourceSlug: "web", outputs: [{ key: "LOG_LEVEL", value: "info" }] }],
+		}),
+	});
+	await renderApp(<Section />, { api, ...route });
+	await expect.element(page.getByRole("alert")).toMatchTextContent("Down.");
+	await page.getByRole("button", { name: "Add", exact: true }).click();
+	await userEvent.fill(page.getByLabelText("Name of new variable"), "COPY");
+	await userEvent.fill(page.getByLabelText("Value of COPY"), "${{ web.LOG_LEVEL }}");
+	await expect.element(text("→ info")).toBeVisible();
 });
