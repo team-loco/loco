@@ -104,30 +104,30 @@ export function useSaveAccountPreferences() {
 }
 
 /**
- * The person's dashboard layout of an environment, the widgets that can be added to it, and the saves
- * that replace it with a list of widgets or return it to the default.
+ * The person's dashboard layout of an environment, the widgets that can be added to it, and the save
+ * that replaces it with a list of widgets, or with none named returns it to the default.
  */
 export function useDashboardLayout(environmentId: string) {
 	const input = { environmentId };
 	const { transport, queryClient, queryKey, confirm } = useConfirmedPreferences(input);
 	const { data, error, refetch } = useQuery(getPreferences, input);
 	const save = useMutation({
-		mutationFn: async (widgets: DashboardWidget[]) =>
-			await callUnaryMethod(transport, updatePreferences, {
-				environmentId,
-				environment: { dashboard: { widgets } },
-			}),
+		mutationFn: async (widgets: DashboardWidget[] | undefined) =>
+			await callUnaryMethod(
+				transport,
+				updatePreferences,
+				widgets === undefined
+					? { environmentId, resetDashboard: true }
+					: { environmentId, environment: { dashboard: { widgets } } },
+			),
 		onSuccess: async (_, widgets) => {
+			// Only the API knows the default layout, so the old one leaves the screen until it is read.
+			if (widgets === undefined) {
+				await queryClient.resetQueries({ queryKey, exact: true });
+				return;
+			}
 			const environment = create(EnvironmentPreferencesSchema, { dashboard: { widgets } });
 			await confirm((current) => ({ ...current, environment }));
-		},
-	});
-	const reset = useMutation({
-		mutationFn: async () =>
-			await callUnaryMethod(transport, updatePreferences, { environmentId, resetDashboard: true }),
-		// Only the API knows the default layout, so the old one leaves the screen until it is read.
-		onSuccess: async () => {
-			await queryClient.resetQueries({ queryKey, exact: true });
 		},
 	});
 	return {
@@ -136,7 +136,6 @@ export function useDashboardLayout(environmentId: string) {
 		error,
 		refetch,
 		save,
-		reset,
 	};
 }
 

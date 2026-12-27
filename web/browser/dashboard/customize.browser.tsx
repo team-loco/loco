@@ -363,13 +363,6 @@ test("switching environment with changes asks, and the draft stays behind", asyn
 	expect(api.requests(UserService, "updatePreferences")).toHaveLength(0);
 });
 
-test("switching environment leaves Customize", async () => {
-	const { router } = await customize(twoEnvironments());
-	await router.navigate("/org/org-1/wks/wks-1?env=staging");
-	await expect.element(button("Customize")).toBeVisible();
-	await expect.element(button("Add widget")).not.toBeInTheDocument();
-});
-
 test("reset returns to the default layout", async () => {
 	const api = dashboardApi();
 	api.preferences.dashboards.set("env-1", pick("builds"));

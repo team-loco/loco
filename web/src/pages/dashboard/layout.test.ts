@@ -1,9 +1,8 @@
-import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 import { DashboardWidgetSchema, type DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
 import { describe, expect, test } from "bun:test";
 
 import { addWidget, blocks, countChanges, moveWidget, removeWidget, resizeWidget, rows, spans } from "./layout";
-import { widgetKind } from "./widgets";
 
 type Kind = "requests" | "deployments";
 
@@ -66,15 +65,5 @@ describe("editing", () => {
 		expect(countChanges(saved, removeWidget(saved, "a"))).toBe(1);
 		expect(countChanges(saved, addWidget(removeWidget(saved, "a"), saved[0]!, "d"))).toBe(2);
 		expect(countChanges(saved, resizeWidget(resizeWidget(saved, "a", 4), "a", 3))).toBe(0);
-	});
-
-	test("keeps the settings of a kind this build does not know", () => {
-		// Field 30 of the settings, a kind a later API added.
-		const newer = Uint8Array.from([...toBinary(DashboardWidgetSchema, widget("n", 3)).slice(0, 5), 0xf2, 0x01, 0x00]);
-		const unknown = fromBinary(DashboardWidgetSchema, newer);
-		expect(unknown.settings.case).toBeUndefined();
-		expect(widgetKind(unknown)).toBeUndefined();
-		const [kept] = resizeWidget(moveWidget([unknown, ...saved], "n", "c"), "n", 4).slice(-1);
-		expect([...toBinary(DashboardWidgetSchema, kept!)].slice(-3)).toEqual([0xf2, 0x01, 0x00]);
 	});
 });

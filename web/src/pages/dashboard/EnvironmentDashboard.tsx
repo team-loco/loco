@@ -25,7 +25,7 @@ import { widgetKind, type DashboardScope } from "./widgets";
 
 /** One environment's dashboard in the person's layout, and the mode that edits it. */
 export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardScope; newResource: ReactNode }) {
-	const { saved, defaults, error, refetch, save, reset } = useDashboardLayout(scope.environmentId);
+	const { saved, defaults, error, refetch, save } = useDashboardLayout(scope.environmentId);
 	// Set while customizing: the layout the person started from, and theirs.
 	const [draft, setDraft] = useState<{ base: DashboardWidget[]; widgets: DashboardWidget[] }>();
 	const [adding, setAdding] = useState(false);
@@ -48,8 +48,7 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 	const drawn = widgets.filter((widget) => widgetKind(widget) !== undefined);
 	const followsRange = drawn.some((widget) => widgetKind(widget)?.followsRange === true);
 	const changes = draft === undefined ? 0 : countChanges(draft.base, draft.widgets);
-	const busy = save.isPending || reset.isPending;
-	const failure = save.error ?? reset.error;
+	const busy = save.isPending;
 
 	const edit = (change: (current: DashboardWidget[]) => DashboardWidget[]) => {
 		setDraft((current) => current && { ...current, widgets: change(current.widgets) });
@@ -59,7 +58,6 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 	};
 	const leave = () => {
 		save.reset();
-		reset.reset();
 		setDraft(undefined);
 	};
 	const startAdding = () => {
@@ -125,11 +123,14 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 			) : (
 				<CustomizeGrid widgets={drawn} scope={scope} disabled={busy} onEdit={edit} />
 			)}
-			{(changes > 0 || failure !== null) && (
+			{(changes > 0 || save.error !== null) && (
 				<div className="sticky bottom-4 z-20 flex flex-col gap-2">
-					{failure !== null && (
-						<Notice tone="bad" title={save.error !== null ? "Couldn’t save your layout" : "Couldn’t reset your layout"}>
-							{getErrorMessage(failure, "The request failed.")}
+					{save.error !== null && (
+						<Notice
+							tone="bad"
+							title={save.variables === undefined ? "Couldn’t reset your layout" : "Couldn’t save your layout"}
+						>
+							{getErrorMessage(save.error, "The request failed.")}
 						</Notice>
 					)}
 					{draft !== undefined && changes > 0 && (
@@ -139,7 +140,6 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 							disabledReason={null}
 							onDiscard={leave}
 							onSave={() => {
-								reset.reset();
 								save.mutate(draft.widgets, { onSuccess: leave });
 							}}
 						/>
@@ -169,8 +169,7 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 				confirmLabel="Reset layout"
 				onConfirm={() => {
 					setConfirmingReset(false);
-					save.reset();
-					reset.mutate(undefined, { onSuccess: leave });
+					save.mutate(undefined, { onSuccess: leave });
 				}}
 				onClose={() => {
 					setConfirmingReset(false);
