@@ -41,31 +41,15 @@ function Section({ canReadWorkspace = true }: { canReadWorkspace?: boolean }) {
 }
 
 async function renderSection() {
-	const api = new FakeApi()
-		.on(TokenService, {
-			getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope: Scope.ADMIN }] }),
-		})
-		.on(EnvironmentService, {
-			listEnvironments: () => ({ environments: [{ id: "env-1", slug: "production", name: "production" }] }),
-		})
-		.on(SecretService, { listSecrets: () => ({ secrets: [{ name: "SESSION_KEY" }] }) })
-		.on(ResourceService, {
-			getResourceEnv: () => ({ env: { LOG_LEVEL: "info" } }),
-			listResourceOutputs: () => ({
-				resources: [
-					{
-						resourceId: "res-1",
-						resourceSlug: "web",
-						outputs: [{ key: "PRIVATE_HOST", value: "web", builtIn: true }],
-					},
-				],
-			}),
-		});
-	await renderApp(<Section />, {
-		api,
-		route: "/org/org-1/wks/wks-1?env=production",
-		path: "/org/:orgId/wks/:workspaceId",
+	const api = referencesApi().on(ResourceService, {
+		getResourceEnv: () => ({ env: { LOG_LEVEL: "info" } }),
+		listResourceOutputs: () => ({
+			resources: [
+				{ resourceId: "res-1", resourceSlug: "web", outputs: [{ key: "PRIVATE_HOST", value: "web", builtIn: true }] },
+			],
+		}),
 	});
+	await renderApp(<Section />, { api, ...route });
 	await expect.element(page.getByLabelText("Value of LOG_LEVEL")).toHaveValue("info");
 	await page.getByRole("button", { name: "Add", exact: true }).click();
 }
