@@ -94,6 +94,18 @@ A system admin manages another user's sessions and account. A system reader can 
 
 `UserService.GetPreferences` and `UserService.UpdatePreferences` read and change the signed-in person's own settings: theme, clock and log display for the account, pinned queries per workspace and the dashboard layout per environment. They need a session sign-in; API tokens get `PermissionDenied`. Naming a workspace needs read on it or on one of its resources, and naming an environment needs read on its workspace. A setting the person never changed comes back with its default. An update changes only the settings it carries.
 
+## Service map arrangement
+
+Each environment has one service map arrangement that everyone who can open the environment sees: where resources are placed and which icon a service has. Changing it needs write on the workspace, and it is the same for the dashboard and API tokens.
+
+| Call | What it does |
+| --- | --- |
+| `EnvironmentService.ListServiceMapBoxes` | Returns the saved places and icons of the resources the caller can read. |
+| `EnvironmentService.SaveServiceMapBoxes` | Saves the places and icons it names, up to 500 resources a call. The rest of the arrangement stays as it is. A resource listed in `unplaced_ids` takes the place sent only if it has none saved. |
+| `EnvironmentService.ClearServiceMapPositions` | Removes every saved place in the environment. Icons stay. |
+
+The first time someone moves a resource on the dashboard and saves, the places of all the other resources on the map are saved with it, and adding a resource later moves none of them. A resource added later goes to its automatic place, or the nearest free one. Saving only an icon saves no places.
+
 ## Delete an account
 
 `UserService.DeleteUser` requires `user:admin` on the target account, using a session or API token. It removes the account's organization, workspace and resource grants, sign-in identities, preferences, CLI sessions and personal API tokens in one transaction. The user does not need to leave each organization first.

@@ -17,52 +17,27 @@ import { cdp, page, userEvent } from "vitest/browser";
 
 import { layoutMap } from "@/pages/map/layout";
 
-import { base, dashboardApi, desktop, setup } from "../dashboard/dashboard-fixture";
+import { base, desktop, setup } from "../dashboard/dashboard-fixture";
+import {
+	API,
+	WEB,
+	asReader,
+	box,
+	chain,
+	chainApi,
+	inTurn,
+	lines,
+	mapApi,
+	openMap,
+	reading,
+	scroller,
+	service,
+	touchScreen,
+} from "./map-fixture";
 
 vi.mock("@/pages/map/layout", { spy: true });
 
-const service = (slug: string, regions: string[]) =>
-	create(ResourceSchema, {
-		id: `res-${slug}`,
-		workspaceId: "wks-1",
-		slug,
-		name: slug,
-		type: ResourceType.SERVICE,
-		environments: [
-			{
-				environmentId: "env-1",
-				spec: {
-					spec: {
-						case: "service",
-						value: { regions: Object.fromEntries(regions.map((region) => [region, { enabled: true }])) },
-					},
-				},
-			},
-		],
-	});
-
-const WEB = service("web", ["us-ca-1", "eu-de-1"]);
-const API = service("api", ["us-ca-1"]);
 const LINE = "web reads variables from api";
-
-const reading = (key: string) => ({
-	resources: [
-		{ resourceSlug: "api", usedBy: [{ resourceSlug: "web", references: [{ variable: "API_URL", key }] }] },
-		{ resourceSlug: "web" },
-	],
-});
-
-function mapApi(key = "PUBLIC_URL", resources = [WEB, API]) {
-	return dashboardApi().on(ResourceService, {
-		listWorkspaceResources: () => ({ resources }),
-		listResourceOutputs: () => reading(key),
-	});
-}
-
-const openMap = async (api = mapApi()) => await setup("map", desktop, api);
-
-const box = (name: string) => page.getByRole("button", { name: `${name}, Service`, exact: true });
-const lines = (kind: string) => document.querySelectorAll(`[data-line="${kind}"]`).length;
 
 /** A level line has no height to point at, so the keyboard opens it. */
 async function openLine(name: string | RegExp) {
@@ -198,14 +173,6 @@ test("the dashboard widget draws the map and links to it", async () => {
 		.toHaveAttribute("href", `${base}/map?env=production`);
 });
 
-const chain = ["a", "b", "c", "d"];
-/** Each slug reads the one after it. */
-const inTurn = (slugs: string[]) => ({
-	resources: slugs.slice(1).map((slug, i) => ({ resourceSlug: slug, usedBy: [{ resourceSlug: slugs[i]! }] })),
-});
-const chainApi = (resources = chain.map((slug) => service(slug, ["us-ca-1"]))) =>
-	mapApi("PUBLIC_URL", resources).on(ResourceService, { listResourceOutputs: () => inTurn(chain) });
-
 /** The chain paused at its first box and failing at its last, which opens out of view on a phone. */
 function degradedChain() {
 	const resources = chain.map((slug) => service(slug, ["us-ca-1"]));
@@ -279,10 +246,8 @@ test("a box names the region a problem is limited to", async () => {
 	await expect.element(box("api").getByText("us-ca-1")).not.toBeInTheDocument();
 });
 
-const scroller = () => page.getByRole("region", { name: "Map" }).element();
-
-test("dragging from a box pans the map without opening it, and dragging in its details does not", async () => {
-	await setup("map", [390, 844], chainApi());
+test("a reader dragging from a box pans the map without opening it, and dragging in its details does not", async () => {
+	await setup("map", [390, 844], asReader(chainApi()));
 	await expect.element(box("b")).toBeVisible();
 	await userEvent.dragAndDrop(box("b"), box("a"));
 	await expect.poll(() => scroller().scrollLeft).toBeGreaterThan(0);
@@ -299,7 +264,7 @@ test("dragging from a box pans the map without opening it, and dragging in its d
 });
 
 test("a drag released outside the map is over", async () => {
-	await setup("map", [390, 844], chainApi());
+	await setup("map", [390, 844], asReader(chainApi()));
 	const outside = page.getByRole("heading", { name: "Service map" });
 	await box("a").click();
 	await userEvent.keyboard("{Escape}");
@@ -656,14 +621,6 @@ async function swipe(element: Element, x: number, y: number) {
 	// The finger rests before it lifts: a flick coasts on, and the next touch only stops it.
 	await new Promise((resolve) => setTimeout(resolve, 100));
 	await cdp().send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-}
-
-async function touchScreen() {
-	await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true });
-	onTestFinished(async () => {
-		await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
-	});
-	expect(matchMedia("(pointer: coarse)").matches).toBe(true);
 }
 
 test("a finger drags the map on a phone", async () => {

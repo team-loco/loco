@@ -1,8 +1,16 @@
-import type { JobActivity, Resource, ResourceOutputs, VariableReference } from "@gen/loco/resource/v1/resource_pb";
+import type { ServiceMapIcon } from "@gen/loco/environment/v1/environment_pb";
+import {
+	ResourceType,
+	type JobActivity,
+	type Resource,
+	type ResourceOutputs,
+	type VariableReference,
+} from "@gen/loco/resource/v1/resource_pb";
 
 import { configuredBucket } from "@/lib/bucket";
 import { configuredRegions, resourceConfiguration } from "@/lib/resource-regions";
 
+import { iconOf, type Boxes } from "./boxes";
 import { nodeStatus, type NodeStatus } from "./node-kind";
 
 export interface MapNode {
@@ -11,6 +19,8 @@ export interface MapNode {
 	/** The regions the resource is configured to run in. */
 	regions: string[];
 	status?: NodeStatus | undefined;
+	/** What a service is shown as. */
+	icon?: ServiceMapIcon | undefined;
 }
 
 /** A line from a resource to one its variables refer to. */
@@ -75,6 +85,13 @@ export function buildGraph(
 		})
 		.toSorted((a, b) => a.resource.name.localeCompare(b.resource.name, undefined, { numeric: true }));
 	return { nodes, edges };
+}
+
+/** The graph with each service shown as the icon picked for it. */
+export function withIcons({ nodes, edges }: Graph, boxes: Boxes): Graph {
+	const shown = (node: MapNode) =>
+		node.resource.type === ResourceType.SERVICE ? { ...node, icon: iconOf(boxes.get(node.id)) } : node;
+	return { nodes: nodes.map(shown), edges };
 }
 
 /** Whether a node's name or type holds the filter text, and it runs in the region when one is picked. */

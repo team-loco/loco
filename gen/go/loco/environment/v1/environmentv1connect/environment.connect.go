@@ -42,6 +42,15 @@ const (
 	// EnvironmentServiceAddResourceProcedure is the procedure name of the EnvironmentService's
 	// AddResource RPC.
 	EnvironmentServiceAddResourceProcedure = "/loco.environment.v1.EnvironmentService/AddResource"
+	// EnvironmentServiceListServiceMapBoxesProcedure is the procedure name of the EnvironmentService's
+	// ListServiceMapBoxes RPC.
+	EnvironmentServiceListServiceMapBoxesProcedure = "/loco.environment.v1.EnvironmentService/ListServiceMapBoxes"
+	// EnvironmentServiceSaveServiceMapBoxesProcedure is the procedure name of the EnvironmentService's
+	// SaveServiceMapBoxes RPC.
+	EnvironmentServiceSaveServiceMapBoxesProcedure = "/loco.environment.v1.EnvironmentService/SaveServiceMapBoxes"
+	// EnvironmentServiceClearServiceMapPositionsProcedure is the procedure name of the
+	// EnvironmentService's ClearServiceMapPositions RPC.
+	EnvironmentServiceClearServiceMapPositionsProcedure = "/loco.environment.v1.EnvironmentService/ClearServiceMapPositions"
 )
 
 var (
@@ -87,6 +96,27 @@ var (
 			Procedure:  EnvironmentServiceAddResourceProcedure,
 		}
 	})
+	environmentServiceListServiceMapBoxesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_environment_v1_environment_proto.Services().ByName("EnvironmentService").Methods().ByName("ListServiceMapBoxes"),
+			Procedure:  EnvironmentServiceListServiceMapBoxesProcedure,
+		}
+	})
+	environmentServiceSaveServiceMapBoxesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_environment_v1_environment_proto.Services().ByName("EnvironmentService").Methods().ByName("SaveServiceMapBoxes"),
+			Procedure:  EnvironmentServiceSaveServiceMapBoxesProcedure,
+		}
+	})
+	environmentServiceClearServiceMapPositionsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_environment_v1_environment_proto.Services().ByName("EnvironmentService").Methods().ByName("ClearServiceMapPositions"),
+			Procedure:  EnvironmentServiceClearServiceMapPositionsProcedure,
+		}
+	})
 )
 
 // EnvironmentServiceClient is a client for the loco.environment.v1.EnvironmentService service.
@@ -110,6 +140,19 @@ type EnvironmentServiceClient interface {
 	// variables there read that the environment lacks. It deploys nothing and copies no domain. It needs write on the resource
 	// and on the workspace.
 	AddResource(context.Context, *v1.AddResourceRequest) (*v1.AddResourceResponse, error)
+	// ListServiceMapBoxes lists the resources with a saved place or icon on the environment's service
+	// map. A caller who cannot list the workspace gets the boxes of the resources of it that
+	// GetResource would return; for one who can read none of them the environment is not found.
+	ListServiceMapBoxes(context.Context, *v1.ListServiceMapBoxesRequest) (*v1.ListServiceMapBoxesResponse, error)
+	// SaveServiceMapBoxes places boxes on the environment's service map and picks their icons, for
+	// everyone who sees it. A box, and a field of a box, that the request leaves out stays as it is.
+	// The first save that moves a box also carries the automatic places of the boxes around it, named
+	// in unplaced_ids, and the map stays as it was seen when resources are added.
+	// It needs write on the workspace and read on each resource, and saves every box or none.
+	SaveServiceMapBoxes(context.Context, *v1.SaveServiceMapBoxesRequest) (*v1.SaveServiceMapBoxesResponse, error)
+	// ClearServiceMapPositions forgets where every box of the environment's service map was placed and
+	// keeps the icons. It needs write on the workspace.
+	ClearServiceMapPositions(context.Context, *v1.ClearServiceMapPositionsRequest) (*v1.ClearServiceMapPositionsResponse, error)
 }
 
 // NewEnvironmentServiceClient constructs a client for the loco.environment.v1.EnvironmentService
@@ -140,6 +183,19 @@ type EnvironmentServiceHandler interface {
 	// variables there read that the environment lacks. It deploys nothing and copies no domain. It needs write on the resource
 	// and on the workspace.
 	AddResource(context.Context, *v1.AddResourceRequest) (*v1.AddResourceResponse, error)
+	// ListServiceMapBoxes lists the resources with a saved place or icon on the environment's service
+	// map. A caller who cannot list the workspace gets the boxes of the resources of it that
+	// GetResource would return; for one who can read none of them the environment is not found.
+	ListServiceMapBoxes(context.Context, *v1.ListServiceMapBoxesRequest) (*v1.ListServiceMapBoxesResponse, error)
+	// SaveServiceMapBoxes places boxes on the environment's service map and picks their icons, for
+	// everyone who sees it. A box, and a field of a box, that the request leaves out stays as it is.
+	// The first save that moves a box also carries the automatic places of the boxes around it, named
+	// in unplaced_ids, and the map stays as it was seen when resources are added.
+	// It needs write on the workspace and read on each resource, and saves every box or none.
+	SaveServiceMapBoxes(context.Context, *v1.SaveServiceMapBoxesRequest) (*v1.SaveServiceMapBoxesResponse, error)
+	// ClearServiceMapPositions forgets where every box of the environment's service map was placed and
+	// keeps the icons. It needs write on the workspace.
+	ClearServiceMapPositions(context.Context, *v1.ClearServiceMapPositionsRequest) (*v1.ClearServiceMapPositionsResponse, error)
 }
 
 // RegisterEnvironmentServiceHandler registers svc as the loco.environment.v1.EnvironmentService
@@ -153,6 +209,9 @@ func RegisterEnvironmentServiceHandler(server *connect.Server, svc EnvironmentSe
 		connect.Method{Spec: environmentServiceUpdateEnvironmentSpec(), Handler: adapter.updateEnvironment},
 		connect.Method{Spec: environmentServiceDeleteEnvironmentSpec(), Handler: adapter.deleteEnvironment},
 		connect.Method{Spec: environmentServiceAddResourceSpec(), Handler: adapter.addResource},
+		connect.Method{Spec: environmentServiceListServiceMapBoxesSpec(), Handler: adapter.listServiceMapBoxes},
+		connect.Method{Spec: environmentServiceSaveServiceMapBoxesSpec(), Handler: adapter.saveServiceMapBoxes},
+		connect.Method{Spec: environmentServiceClearServiceMapPositionsSpec(), Handler: adapter.clearServiceMapPositions},
 	)
 }
 
@@ -181,6 +240,18 @@ func (UnimplementedEnvironmentServiceHandler) DeleteEnvironment(context.Context,
 
 func (UnimplementedEnvironmentServiceHandler) AddResource(context.Context, *v1.AddResourceRequest) (*v1.AddResourceResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.environment.v1.EnvironmentService.AddResource is not implemented")
+}
+
+func (UnimplementedEnvironmentServiceHandler) ListServiceMapBoxes(context.Context, *v1.ListServiceMapBoxesRequest) (*v1.ListServiceMapBoxesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.environment.v1.EnvironmentService.ListServiceMapBoxes is not implemented")
+}
+
+func (UnimplementedEnvironmentServiceHandler) SaveServiceMapBoxes(context.Context, *v1.SaveServiceMapBoxesRequest) (*v1.SaveServiceMapBoxesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.environment.v1.EnvironmentService.SaveServiceMapBoxes is not implemented")
+}
+
+func (UnimplementedEnvironmentServiceHandler) ClearServiceMapPositions(context.Context, *v1.ClearServiceMapPositionsRequest) (*v1.ClearServiceMapPositionsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.environment.v1.EnvironmentService.ClearServiceMapPositions is not implemented")
 }
 
 type environmentServiceClient struct {
@@ -230,6 +301,30 @@ func (c *environmentServiceClient) DeleteEnvironment(ctx context.Context, req *v
 func (c *environmentServiceClient) AddResource(ctx context.Context, req *v1.AddResourceRequest) (*v1.AddResourceResponse, error) {
 	var res v1.AddResourceResponse
 	if err := c.client.CallUnary(ctx, environmentServiceAddResourceSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *environmentServiceClient) ListServiceMapBoxes(ctx context.Context, req *v1.ListServiceMapBoxesRequest) (*v1.ListServiceMapBoxesResponse, error) {
+	var res v1.ListServiceMapBoxesResponse
+	if err := c.client.CallUnary(ctx, environmentServiceListServiceMapBoxesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *environmentServiceClient) SaveServiceMapBoxes(ctx context.Context, req *v1.SaveServiceMapBoxesRequest) (*v1.SaveServiceMapBoxesResponse, error) {
+	var res v1.SaveServiceMapBoxesResponse
+	if err := c.client.CallUnary(ctx, environmentServiceSaveServiceMapBoxesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *environmentServiceClient) ClearServiceMapPositions(ctx context.Context, req *v1.ClearServiceMapPositionsRequest) (*v1.ClearServiceMapPositionsResponse, error) {
+	var res v1.ClearServiceMapPositionsResponse
+	if err := c.client.CallUnary(ctx, environmentServiceClearServiceMapPositionsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -303,6 +398,42 @@ func (h environmentServiceHandler) addResource(ctx context.Context, _ connect.Sp
 		return err
 	}
 	res, err := h.svc.AddResource(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h environmentServiceHandler) listServiceMapBoxes(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListServiceMapBoxesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListServiceMapBoxes(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h environmentServiceHandler) saveServiceMapBoxes(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SaveServiceMapBoxesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.SaveServiceMapBoxes(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h environmentServiceHandler) clearServiceMapPositions(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ClearServiceMapPositionsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ClearServiceMapPositions(ctx, &req)
 	if err != nil {
 		return err
 	}

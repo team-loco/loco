@@ -34,8 +34,8 @@ export function OpenOnProblem({
 	children: ReactNode;
 }) {
 	const [open] = useState(() => {
-		const at = firstProblem(graph, layout) ?? { x: 0, y: 0 };
-		const [left, top] = [(at.x - size.margin) * zoom, (at.y - size.margin) * zoom];
+		const at = firstProblem(graph, layout) ?? layout;
+		const [left, top] = [(at.x - layout.x - size.margin) * zoom, (at.y - layout.y - size.margin) * zoom];
 		return (content: HTMLElement | null) => {
 			const scroller = content?.parentElement;
 			if (scroller) scroller.scrollTo(left, getComputedStyle(scroller).overflowY === "hidden" ? 0 : top);

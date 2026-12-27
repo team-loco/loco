@@ -1,3 +1,4 @@
+import type { ServiceMapIcon } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { ActivityIcon, ArrowRightIcon, FolderOpenIcon, ScrollTextIcon, WaypointsIcon } from "lucide-react";
 import { Link } from "react-router";
@@ -18,7 +19,8 @@ import { buildRows } from "@/pages/resources/table";
 import { NO_BUCKET_USAGE } from "@/pages/resources/useBucketUsage";
 
 import type { Graph, MapEdge, MapNode } from "./graph";
-import { typeLabel } from "./node-kind";
+import { IconPicker } from "./IconPicker";
+import { nodeLabel } from "./node-kind";
 import { ReferenceList, Unresolved } from "./References";
 import type { MapScope } from "./useServiceMap";
 
@@ -88,12 +90,14 @@ export function NodeDetails({
 	scope,
 	linesHidden,
 	onSelect,
+	onPickIcon,
 }: {
 	node: MapNode;
 	graph: Graph;
 	scope: MapScope;
 	linesHidden: boolean;
 	onSelect: (id: string) => void;
+	onPickIcon?: ((id: string, icon: ServiceMapIcon) => void) | undefined;
 }) {
 	const { orgId, workspaceId, environmentId, envSlug } = scope;
 	const { resource, status } = node;
@@ -115,7 +119,7 @@ export function NodeDetails({
 					<span title={resource.name} className="truncate text-[13.5px] font-medium">
 						{resource.name}
 					</span>
-					<span className="text-[11.5px] text-fg3">{typeLabel(resource.type)}</span>
+					<span className="text-[11.5px] text-fg3">{nodeLabel(node)}</span>
 				</span>
 				<Button
 					variant="ghost"
@@ -169,6 +173,14 @@ export function NodeDetails({
 					</Button>
 				))}
 			</nav>
+			{onPickIcon !== undefined && node.icon !== undefined && (
+				<IconPicker
+					value={node.icon}
+					onPick={(icon) => {
+						onPickIcon(node.id, icon);
+					}}
+				/>
+			)}
 			{!linesHidden && (
 				<>
 					<Connections

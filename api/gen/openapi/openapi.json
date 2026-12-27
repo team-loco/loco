@@ -5360,6 +5360,68 @@
         }
       }
     },
+    "/loco.environment.v1.EnvironmentService/ClearServiceMapPositions": {
+      "post": {
+        "tags": [
+          "loco.environment.v1.EnvironmentService"
+        ],
+        "summary": "ClearServiceMapPositions",
+        "description": "ClearServiceMapPositions forgets where every box of the environment's service map was placed and\n keeps the icons. It needs write on the workspace.",
+        "operationId": "loco.environment.v1.EnvironmentService.ClearServiceMapPositions",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.environment.v1.ClearServiceMapPositionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.environment.v1.ClearServiceMapPositionsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.environment.v1.EnvironmentService/CreateEnvironment": {
       "post": {
         "tags": [
@@ -5601,6 +5663,130 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/loco.environment.v1.ListEnvironmentsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.environment.v1.EnvironmentService/ListServiceMapBoxes": {
+      "post": {
+        "tags": [
+          "loco.environment.v1.EnvironmentService"
+        ],
+        "summary": "ListServiceMapBoxes",
+        "description": "ListServiceMapBoxes lists the resources with a saved place or icon on the environment's service\n map. A caller who cannot list the workspace gets the boxes of the resources of it that\n GetResource would return; for one who can read none of them the environment is not found.",
+        "operationId": "loco.environment.v1.EnvironmentService.ListServiceMapBoxes",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.environment.v1.ListServiceMapBoxesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.environment.v1.ListServiceMapBoxesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.environment.v1.EnvironmentService/SaveServiceMapBoxes": {
+      "post": {
+        "tags": [
+          "loco.environment.v1.EnvironmentService"
+        ],
+        "summary": "SaveServiceMapBoxes",
+        "description": "SaveServiceMapBoxes places boxes on the environment's service map and picks their icons, for\n everyone who sees it. A box, and a field of a box, that the request leaves out stays as it is.\n The first save that moves a box also carries the automatic places of the boxes around it, named\n in unplaced_ids, and the map stays as it was seen when resources are added.\n It needs write on the workspace and read on each resource, and saves every box or none.",
+        "operationId": "loco.environment.v1.EnvironmentService.SaveServiceMapBoxes",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.environment.v1.SaveServiceMapBoxesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.environment.v1.SaveServiceMapBoxesResponse"
                 }
               }
             }
@@ -20942,6 +21128,25 @@
         "additionalProperties": false,
         "description": "AddResourceResponse is the response after adding a resource to an environment."
       },
+      "loco.environment.v1.ClearServiceMapPositionsRequest": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          }
+        },
+        "title": "ClearServiceMapPositionsRequest",
+        "additionalProperties": false,
+        "description": "ClearServiceMapPositionsRequest names the environment whose map to clear."
+      },
+      "loco.environment.v1.ClearServiceMapPositionsResponse": {
+        "type": "object",
+        "title": "ClearServiceMapPositionsResponse",
+        "additionalProperties": false,
+        "description": "ClearServiceMapPositionsResponse is the response after clearing the positions."
+      },
       "loco.environment.v1.CreateEnvironmentRequest": {
         "type": "object",
         "properties": {
@@ -21148,6 +21353,134 @@
         "title": "ListEnvironmentsResponse",
         "additionalProperties": false,
         "description": "ListEnvironmentsResponse contains the list of environments."
+      },
+      "loco.environment.v1.ListServiceMapBoxesRequest": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          }
+        },
+        "title": "ListServiceMapBoxesRequest",
+        "additionalProperties": false,
+        "description": "ListServiceMapBoxesRequest names the environment whose map to read."
+      },
+      "loco.environment.v1.ListServiceMapBoxesResponse": {
+        "type": "object",
+        "properties": {
+          "boxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.environment.v1.ServiceMapBox"
+            },
+            "title": "boxes"
+          }
+        },
+        "title": "ListServiceMapBoxesResponse",
+        "additionalProperties": false,
+        "description": "ListServiceMapBoxesResponse leaves out the resources with neither a saved place nor an icon."
+      },
+      "loco.environment.v1.SaveServiceMapBoxesRequest": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "boxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.environment.v1.ServiceMapBox"
+            },
+            "title": "boxes",
+            "maxItems": 500,
+            "minItems": 1,
+            "description": "each box needs a position or an icon\neach resource may have one box\n"
+          },
+          "unplacedIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "unplaced_ids",
+            "maxItems": 500,
+            "description": "unplaced_ids names the resources in boxes that nobody moved. Their position is saved only while\n the environment has none for them, which keeps the place someone else gave one meanwhile."
+          }
+        },
+        "title": "SaveServiceMapBoxesRequest",
+        "additionalProperties": false,
+        "description": "SaveServiceMapBoxesRequest carries the boxes that changed and those with no saved place yet."
+      },
+      "loco.environment.v1.SaveServiceMapBoxesResponse": {
+        "type": "object",
+        "title": "SaveServiceMapBoxesResponse",
+        "additionalProperties": false,
+        "description": "SaveServiceMapBoxesResponse is the response after saving boxes."
+      },
+      "loco.environment.v1.ServiceMapBox": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "position": {
+            "title": "position",
+            "description": "Unset for a box with no saved place, which the map places automatically.",
+            "$ref": "#/components/schemas/loco.environment.v1.ServiceMapPosition"
+          },
+          "icon": {
+            "title": "icon",
+            "description": "Unspecified while the resource's type decides the icon.",
+            "$ref": "#/components/schemas/loco.environment.v1.ServiceMapIcon"
+          }
+        },
+        "title": "ServiceMapBox",
+        "additionalProperties": false,
+        "description": "ServiceMapBox is what is saved about one resource's box on an environment's service map."
+      },
+      "loco.environment.v1.ServiceMapIcon": {
+        "type": "string",
+        "title": "ServiceMapIcon",
+        "enum": [
+          "SERVICE_MAP_ICON_UNSPECIFIED",
+          "SERVICE_MAP_ICON_SERVICE",
+          "SERVICE_MAP_ICON_WEB",
+          "SERVICE_MAP_ICON_API",
+          "SERVICE_MAP_ICON_WORKER",
+          "SERVICE_MAP_ICON_PROXY",
+          "SERVICE_MAP_ICON_GATEWAY",
+          "SERVICE_MAP_ICON_AUTH",
+          "SERVICE_MAP_ICON_SEARCH"
+        ],
+        "description": "ServiceMapIcon is what a service is drawn as. A resource of another type is drawn as its type."
+      },
+      "loco.environment.v1.ServiceMapPosition": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "integer",
+            "title": "x",
+            "maximum": 100000,
+            "minimum": -100000,
+            "format": "int32"
+          },
+          "y": {
+            "type": "integer",
+            "title": "y",
+            "maximum": 100000,
+            "minimum": -100000,
+            "format": "int32"
+          }
+        },
+        "title": "ServiceMapPosition",
+        "additionalProperties": false,
+        "description": "ServiceMapPosition is a box's top left corner on the full map, in pixels at full size."
       },
       "loco.environment.v1.UpdateEnvironmentRequest": {
         "type": "object",

@@ -75,6 +75,74 @@ func (EnvironmentKind) EnumDescriptor() ([]byte, []int) {
 	return file_loco_environment_v1_environment_proto_rawDescGZIP(), []int{0}
 }
 
+// ServiceMapIcon is what a service is drawn as. A resource of another type is drawn as its type.
+type ServiceMapIcon int32
+
+const (
+	ServiceMapIcon_SERVICE_MAP_ICON_UNSPECIFIED ServiceMapIcon = 0
+	ServiceMapIcon_SERVICE_MAP_ICON_SERVICE     ServiceMapIcon = 1
+	ServiceMapIcon_SERVICE_MAP_ICON_WEB         ServiceMapIcon = 2
+	ServiceMapIcon_SERVICE_MAP_ICON_API         ServiceMapIcon = 3
+	ServiceMapIcon_SERVICE_MAP_ICON_WORKER      ServiceMapIcon = 4
+	ServiceMapIcon_SERVICE_MAP_ICON_PROXY       ServiceMapIcon = 5
+	ServiceMapIcon_SERVICE_MAP_ICON_GATEWAY     ServiceMapIcon = 6
+	ServiceMapIcon_SERVICE_MAP_ICON_AUTH        ServiceMapIcon = 7
+	ServiceMapIcon_SERVICE_MAP_ICON_SEARCH      ServiceMapIcon = 8
+)
+
+// Enum value maps for ServiceMapIcon.
+var (
+	ServiceMapIcon_name = map[int32]string{
+		0: "SERVICE_MAP_ICON_UNSPECIFIED",
+		1: "SERVICE_MAP_ICON_SERVICE",
+		2: "SERVICE_MAP_ICON_WEB",
+		3: "SERVICE_MAP_ICON_API",
+		4: "SERVICE_MAP_ICON_WORKER",
+		5: "SERVICE_MAP_ICON_PROXY",
+		6: "SERVICE_MAP_ICON_GATEWAY",
+		7: "SERVICE_MAP_ICON_AUTH",
+		8: "SERVICE_MAP_ICON_SEARCH",
+	}
+	ServiceMapIcon_value = map[string]int32{
+		"SERVICE_MAP_ICON_UNSPECIFIED": 0,
+		"SERVICE_MAP_ICON_SERVICE":     1,
+		"SERVICE_MAP_ICON_WEB":         2,
+		"SERVICE_MAP_ICON_API":         3,
+		"SERVICE_MAP_ICON_WORKER":      4,
+		"SERVICE_MAP_ICON_PROXY":       5,
+		"SERVICE_MAP_ICON_GATEWAY":     6,
+		"SERVICE_MAP_ICON_AUTH":        7,
+		"SERVICE_MAP_ICON_SEARCH":      8,
+	}
+)
+
+func (x ServiceMapIcon) Enum() *ServiceMapIcon {
+	p := new(ServiceMapIcon)
+	*p = x
+	return p
+}
+
+func (x ServiceMapIcon) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ServiceMapIcon) Descriptor() protoreflect.EnumDescriptor {
+	return file_loco_environment_v1_environment_proto_enumTypes[1].Descriptor()
+}
+
+func (ServiceMapIcon) Type() protoreflect.EnumType {
+	return &file_loco_environment_v1_environment_proto_enumTypes[1]
+}
+
+func (x ServiceMapIcon) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ServiceMapIcon.Descriptor instead.
+func (ServiceMapIcon) EnumDescriptor() ([]byte, []int) {
+	return file_loco_environment_v1_environment_proto_rawDescGZIP(), []int{1}
+}
+
 // Environment represents an isolation boundary within a workspace.
 type Environment struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
@@ -818,6 +886,394 @@ func (*AddResourceResponse) Descriptor() ([]byte, []int) {
 	return file_loco_environment_v1_environment_proto_rawDescGZIP(), []int{12}
 }
 
+// ServiceMapPosition is a box's top left corner on the full map, in pixels at full size.
+type ServiceMapPosition struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	X             int32                  `protobuf:"varint,1,opt,name=x,proto3" json:"x,omitempty"`
+	Y             int32                  `protobuf:"varint,2,opt,name=y,proto3" json:"y,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServiceMapPosition) Reset() {
+	*x = ServiceMapPosition{}
+	mi := &file_loco_environment_v1_environment_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServiceMapPosition) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServiceMapPosition) ProtoMessage() {}
+
+func (x *ServiceMapPosition) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_environment_v1_environment_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServiceMapPosition.ProtoReflect.Descriptor instead.
+func (*ServiceMapPosition) Descriptor() ([]byte, []int) {
+	return file_loco_environment_v1_environment_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *ServiceMapPosition) GetX() int32 {
+	if x != nil {
+		return x.X
+	}
+	return 0
+}
+
+func (x *ServiceMapPosition) GetY() int32 {
+	if x != nil {
+		return x.Y
+	}
+	return 0
+}
+
+// ServiceMapBox is what is saved about one resource's box on an environment's service map.
+type ServiceMapBox struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	ResourceId string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	// Unset for a box with no saved place, which the map places automatically.
+	Position *ServiceMapPosition `protobuf:"bytes,2,opt,name=position,proto3" json:"position,omitempty"`
+	// Unspecified while the resource's type decides the icon.
+	Icon          ServiceMapIcon `protobuf:"varint,3,opt,name=icon,proto3,enum=loco.environment.v1.ServiceMapIcon" json:"icon,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServiceMapBox) Reset() {
+	*x = ServiceMapBox{}
+	mi := &file_loco_environment_v1_environment_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServiceMapBox) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServiceMapBox) ProtoMessage() {}
+
+func (x *ServiceMapBox) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_environment_v1_environment_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServiceMapBox.ProtoReflect.Descriptor instead.
+func (*ServiceMapBox) Descriptor() ([]byte, []int) {
+	return file_loco_environment_v1_environment_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ServiceMapBox) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+func (x *ServiceMapBox) GetPosition() *ServiceMapPosition {
+	if x != nil {
+		return x.Position
+	}
+	return nil
+}
+
+func (x *ServiceMapBox) GetIcon() ServiceMapIcon {
+	if x != nil {
+		return x.Icon
+	}
+	return ServiceMapIcon_SERVICE_MAP_ICON_UNSPECIFIED
+}
+
+// ListServiceMapBoxesRequest names the environment whose map to read.
+type ListServiceMapBoxesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EnvironmentId string                 `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListServiceMapBoxesRequest) Reset() {
+	*x = ListServiceMapBoxesRequest{}
+	mi := &file_loco_environment_v1_environment_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListServiceMapBoxesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListServiceMapBoxesRequest) ProtoMessage() {}
+
+func (x *ListServiceMapBoxesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_environment_v1_environment_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListServiceMapBoxesRequest.ProtoReflect.Descriptor instead.
+func (*ListServiceMapBoxesRequest) Descriptor() ([]byte, []int) {
+	return file_loco_environment_v1_environment_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ListServiceMapBoxesRequest) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
+}
+
+// ListServiceMapBoxesResponse leaves out the resources with neither a saved place nor an icon.
+type ListServiceMapBoxesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Boxes         []*ServiceMapBox       `protobuf:"bytes,1,rep,name=boxes,proto3" json:"boxes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListServiceMapBoxesResponse) Reset() {
+	*x = ListServiceMapBoxesResponse{}
+	mi := &file_loco_environment_v1_environment_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListServiceMapBoxesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListServiceMapBoxesResponse) ProtoMessage() {}
+
+func (x *ListServiceMapBoxesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_environment_v1_environment_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListServiceMapBoxesResponse.ProtoReflect.Descriptor instead.
+func (*ListServiceMapBoxesResponse) Descriptor() ([]byte, []int) {
+	return file_loco_environment_v1_environment_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *ListServiceMapBoxesResponse) GetBoxes() []*ServiceMapBox {
+	if x != nil {
+		return x.Boxes
+	}
+	return nil
+}
+
+// SaveServiceMapBoxesRequest carries the boxes that changed and those with no saved place yet.
+type SaveServiceMapBoxesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EnvironmentId string                 `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	Boxes         []*ServiceMapBox       `protobuf:"bytes,2,rep,name=boxes,proto3" json:"boxes,omitempty"`
+	// unplaced_ids names the resources in boxes that nobody moved. Their position is saved only while
+	// the environment has none for them, which keeps the place someone else gave one meanwhile.
+	UnplacedIds   []string `protobuf:"bytes,3,rep,name=unplaced_ids,json=unplacedIds,proto3" json:"unplaced_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SaveServiceMapBoxesRequest) Reset() {
+	*x = SaveServiceMapBoxesRequest{}
+	mi := &file_loco_environment_v1_environment_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SaveServiceMapBoxesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SaveServiceMapBoxesRequest) ProtoMessage() {}
+
+func (x *SaveServiceMapBoxesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_environment_v1_environment_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SaveServiceMapBoxesRequest.ProtoReflect.Descriptor instead.
+func (*SaveServiceMapBoxesRequest) Descriptor() ([]byte, []int) {
+	return file_loco_environment_v1_environment_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *SaveServiceMapBoxesRequest) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
+}
+
+func (x *SaveServiceMapBoxesRequest) GetBoxes() []*ServiceMapBox {
+	if x != nil {
+		return x.Boxes
+	}
+	return nil
+}
+
+func (x *SaveServiceMapBoxesRequest) GetUnplacedIds() []string {
+	if x != nil {
+		return x.UnplacedIds
+	}
+	return nil
+}
+
+// SaveServiceMapBoxesResponse is the response after saving boxes.
+type SaveServiceMapBoxesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SaveServiceMapBoxesResponse) Reset() {
+	*x = SaveServiceMapBoxesResponse{}
+	mi := &file_loco_environment_v1_environment_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SaveServiceMapBoxesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SaveServiceMapBoxesResponse) ProtoMessage() {}
+
+func (x *SaveServiceMapBoxesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_environment_v1_environment_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SaveServiceMapBoxesResponse.ProtoReflect.Descriptor instead.
+func (*SaveServiceMapBoxesResponse) Descriptor() ([]byte, []int) {
+	return file_loco_environment_v1_environment_proto_rawDescGZIP(), []int{18}
+}
+
+// ClearServiceMapPositionsRequest names the environment whose map to clear.
+type ClearServiceMapPositionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EnvironmentId string                 `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClearServiceMapPositionsRequest) Reset() {
+	*x = ClearServiceMapPositionsRequest{}
+	mi := &file_loco_environment_v1_environment_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClearServiceMapPositionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClearServiceMapPositionsRequest) ProtoMessage() {}
+
+func (x *ClearServiceMapPositionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_environment_v1_environment_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClearServiceMapPositionsRequest.ProtoReflect.Descriptor instead.
+func (*ClearServiceMapPositionsRequest) Descriptor() ([]byte, []int) {
+	return file_loco_environment_v1_environment_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *ClearServiceMapPositionsRequest) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
+}
+
+// ClearServiceMapPositionsResponse is the response after clearing the positions.
+type ClearServiceMapPositionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClearServiceMapPositionsResponse) Reset() {
+	*x = ClearServiceMapPositionsResponse{}
+	mi := &file_loco_environment_v1_environment_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClearServiceMapPositionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClearServiceMapPositionsResponse) ProtoMessage() {}
+
+func (x *ClearServiceMapPositionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_environment_v1_environment_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClearServiceMapPositionsResponse.ProtoReflect.Descriptor instead.
+func (*ClearServiceMapPositionsResponse) Descriptor() ([]byte, []int) {
+	return file_loco_environment_v1_environment_proto_rawDescGZIP(), []int{20}
+}
+
 var File_loco_environment_v1_environment_proto protoreflect.FileDescriptor
 
 const file_loco_environment_v1_environment_proto_rawDesc = "" +
@@ -877,18 +1333,54 @@ const file_loco_environment_v1_environment_proto_rawDesc = "" +
 	"\vresource_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12<\n" +
 	"\x15source_environment_id\x18\x03 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x13sourceEnvironmentId\"\x15\n" +
-	"\x13AddResourceResponse*p\n" +
+	"\x13AddResourceResponse\"\\\n" +
+	"\x12ServiceMapPosition\x12\"\n" +
+	"\x01x\x18\x01 \x01(\x05B\x14\xbaH\x11\x1a\x0f\x18\xa0\x8d\x06(\xe0\xf2\xf9\xff\xff\xff\xff\xff\xff\x01R\x01x\x12\"\n" +
+	"\x01y\x18\x02 \x01(\x05B\x14\xbaH\x11\x1a\x0f\x18\xa0\x8d\x06(\xe0\xf2\xf9\xff\xff\xff\xff\xff\xff\x01R\x01y\"\xc2\x01\n" +
+	"\rServiceMapBox\x12)\n" +
+	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
+	"resourceId\x12C\n" +
+	"\bposition\x18\x02 \x01(\v2'.loco.environment.v1.ServiceMapPositionR\bposition\x12A\n" +
+	"\x04icon\x18\x03 \x01(\x0e2#.loco.environment.v1.ServiceMapIconB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04icon\"M\n" +
+	"\x1aListServiceMapBoxesRequest\x12/\n" +
+	"\x0eenvironment_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\"W\n" +
+	"\x1bListServiceMapBoxesResponse\x128\n" +
+	"\x05boxes\x18\x01 \x03(\v2\".loco.environment.v1.ServiceMapBoxR\x05boxes\"\xa3\x03\n" +
+	"\x1aSaveServiceMapBoxesRequest\x12/\n" +
+	"\x0eenvironment_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12\x9e\x02\n" +
+	"\x05boxes\x18\x02 \x03(\v2\".loco.environment.v1.ServiceMapBoxB\xe3\x01\xbaH\xdf\x01\xba\x01c\n" +
+	"\x18service_map.resource_ids\x12\x1eeach resource may have one box\x1a'this.map(box, box.resource_id).unique()\xba\x01n\n" +
+	"\x13service_map.changes\x12$each box needs a position or an icon\x1a1this.all(box, has(box.position) || box.icon != 0)\x92\x01\x05\b\x01\x10\xf4\x03R\x05boxes\x123\n" +
+	"\funplaced_ids\x18\x03 \x03(\tB\x10\xbaH\r\x92\x01\n" +
+	"\x10\xf4\x03\"\x05r\x03\xb0\x01\x01R\vunplacedIds\"\x1d\n" +
+	"\x1bSaveServiceMapBoxesResponse\"R\n" +
+	"\x1fClearServiceMapPositionsRequest\x12/\n" +
+	"\x0eenvironment_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\"\"\n" +
+	" ClearServiceMapPositionsResponse*p\n" +
 	"\x0fEnvironmentKind\x12 \n" +
 	"\x1cENVIRONMENT_KIND_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19ENVIRONMENT_KIND_STANDARD\x10\x01\x12\x1c\n" +
-	"\x18ENVIRONMENT_KIND_PREVIEW\x10\x022\xae\x05\n" +
+	"\x18ENVIRONMENT_KIND_PREVIEW\x10\x02*\x93\x02\n" +
+	"\x0eServiceMapIcon\x12 \n" +
+	"\x1cSERVICE_MAP_ICON_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18SERVICE_MAP_ICON_SERVICE\x10\x01\x12\x18\n" +
+	"\x14SERVICE_MAP_ICON_WEB\x10\x02\x12\x18\n" +
+	"\x14SERVICE_MAP_ICON_API\x10\x03\x12\x1b\n" +
+	"\x17SERVICE_MAP_ICON_WORKER\x10\x04\x12\x1a\n" +
+	"\x16SERVICE_MAP_ICON_PROXY\x10\x05\x12\x1c\n" +
+	"\x18SERVICE_MAP_ICON_GATEWAY\x10\x06\x12\x19\n" +
+	"\x15SERVICE_MAP_ICON_AUTH\x10\a\x12\x1b\n" +
+	"\x17SERVICE_MAP_ICON_SEARCH\x10\b2\xac\b\n" +
 	"\x12EnvironmentService\x12r\n" +
 	"\x11CreateEnvironment\x12-.loco.environment.v1.CreateEnvironmentRequest\x1a..loco.environment.v1.CreateEnvironmentResponse\x12i\n" +
 	"\x0eGetEnvironment\x12*.loco.environment.v1.GetEnvironmentRequest\x1a+.loco.environment.v1.GetEnvironmentResponse\x12o\n" +
 	"\x10ListEnvironments\x12,.loco.environment.v1.ListEnvironmentsRequest\x1a-.loco.environment.v1.ListEnvironmentsResponse\x12r\n" +
 	"\x11UpdateEnvironment\x12-.loco.environment.v1.UpdateEnvironmentRequest\x1a..loco.environment.v1.UpdateEnvironmentResponse\x12r\n" +
 	"\x11DeleteEnvironment\x12-.loco.environment.v1.DeleteEnvironmentRequest\x1a..loco.environment.v1.DeleteEnvironmentResponse\x12`\n" +
-	"\vAddResource\x12'.loco.environment.v1.AddResourceRequest\x1a(.loco.environment.v1.AddResourceResponseBDZBgithub.com/team-loco/loco/gen/go/loco/environment/v1;environmentv1b\x06proto3"
+	"\vAddResource\x12'.loco.environment.v1.AddResourceRequest\x1a(.loco.environment.v1.AddResourceResponse\x12x\n" +
+	"\x13ListServiceMapBoxes\x12/.loco.environment.v1.ListServiceMapBoxesRequest\x1a0.loco.environment.v1.ListServiceMapBoxesResponse\x12x\n" +
+	"\x13SaveServiceMapBoxes\x12/.loco.environment.v1.SaveServiceMapBoxesRequest\x1a0.loco.environment.v1.SaveServiceMapBoxesResponse\x12\x87\x01\n" +
+	"\x18ClearServiceMapPositions\x124.loco.environment.v1.ClearServiceMapPositionsRequest\x1a5.loco.environment.v1.ClearServiceMapPositionsResponseBDZBgithub.com/team-loco/loco/gen/go/loco/environment/v1;environmentv1b\x06proto3"
 
 var (
 	file_loco_environment_v1_environment_proto_rawDescOnce sync.Once
@@ -902,48 +1394,67 @@ func file_loco_environment_v1_environment_proto_rawDescGZIP() []byte {
 	return file_loco_environment_v1_environment_proto_rawDescData
 }
 
-var file_loco_environment_v1_environment_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_loco_environment_v1_environment_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_loco_environment_v1_environment_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_loco_environment_v1_environment_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_loco_environment_v1_environment_proto_goTypes = []any{
-	(EnvironmentKind)(0),              // 0: loco.environment.v1.EnvironmentKind
-	(*Environment)(nil),               // 1: loco.environment.v1.Environment
-	(*CreateEnvironmentRequest)(nil),  // 2: loco.environment.v1.CreateEnvironmentRequest
-	(*CreateEnvironmentResponse)(nil), // 3: loco.environment.v1.CreateEnvironmentResponse
-	(*GetEnvironmentRequest)(nil),     // 4: loco.environment.v1.GetEnvironmentRequest
-	(*GetEnvironmentResponse)(nil),    // 5: loco.environment.v1.GetEnvironmentResponse
-	(*ListEnvironmentsRequest)(nil),   // 6: loco.environment.v1.ListEnvironmentsRequest
-	(*ListEnvironmentsResponse)(nil),  // 7: loco.environment.v1.ListEnvironmentsResponse
-	(*UpdateEnvironmentRequest)(nil),  // 8: loco.environment.v1.UpdateEnvironmentRequest
-	(*UpdateEnvironmentResponse)(nil), // 9: loco.environment.v1.UpdateEnvironmentResponse
-	(*DeleteEnvironmentRequest)(nil),  // 10: loco.environment.v1.DeleteEnvironmentRequest
-	(*DeleteEnvironmentResponse)(nil), // 11: loco.environment.v1.DeleteEnvironmentResponse
-	(*AddResourceRequest)(nil),        // 12: loco.environment.v1.AddResourceRequest
-	(*AddResourceResponse)(nil),       // 13: loco.environment.v1.AddResourceResponse
-	(*timestamppb.Timestamp)(nil),     // 14: google.protobuf.Timestamp
+	(EnvironmentKind)(0),                     // 0: loco.environment.v1.EnvironmentKind
+	(ServiceMapIcon)(0),                      // 1: loco.environment.v1.ServiceMapIcon
+	(*Environment)(nil),                      // 2: loco.environment.v1.Environment
+	(*CreateEnvironmentRequest)(nil),         // 3: loco.environment.v1.CreateEnvironmentRequest
+	(*CreateEnvironmentResponse)(nil),        // 4: loco.environment.v1.CreateEnvironmentResponse
+	(*GetEnvironmentRequest)(nil),            // 5: loco.environment.v1.GetEnvironmentRequest
+	(*GetEnvironmentResponse)(nil),           // 6: loco.environment.v1.GetEnvironmentResponse
+	(*ListEnvironmentsRequest)(nil),          // 7: loco.environment.v1.ListEnvironmentsRequest
+	(*ListEnvironmentsResponse)(nil),         // 8: loco.environment.v1.ListEnvironmentsResponse
+	(*UpdateEnvironmentRequest)(nil),         // 9: loco.environment.v1.UpdateEnvironmentRequest
+	(*UpdateEnvironmentResponse)(nil),        // 10: loco.environment.v1.UpdateEnvironmentResponse
+	(*DeleteEnvironmentRequest)(nil),         // 11: loco.environment.v1.DeleteEnvironmentRequest
+	(*DeleteEnvironmentResponse)(nil),        // 12: loco.environment.v1.DeleteEnvironmentResponse
+	(*AddResourceRequest)(nil),               // 13: loco.environment.v1.AddResourceRequest
+	(*AddResourceResponse)(nil),              // 14: loco.environment.v1.AddResourceResponse
+	(*ServiceMapPosition)(nil),               // 15: loco.environment.v1.ServiceMapPosition
+	(*ServiceMapBox)(nil),                    // 16: loco.environment.v1.ServiceMapBox
+	(*ListServiceMapBoxesRequest)(nil),       // 17: loco.environment.v1.ListServiceMapBoxesRequest
+	(*ListServiceMapBoxesResponse)(nil),      // 18: loco.environment.v1.ListServiceMapBoxesResponse
+	(*SaveServiceMapBoxesRequest)(nil),       // 19: loco.environment.v1.SaveServiceMapBoxesRequest
+	(*SaveServiceMapBoxesResponse)(nil),      // 20: loco.environment.v1.SaveServiceMapBoxesResponse
+	(*ClearServiceMapPositionsRequest)(nil),  // 21: loco.environment.v1.ClearServiceMapPositionsRequest
+	(*ClearServiceMapPositionsResponse)(nil), // 22: loco.environment.v1.ClearServiceMapPositionsResponse
+	(*timestamppb.Timestamp)(nil),            // 23: google.protobuf.Timestamp
 }
 var file_loco_environment_v1_environment_proto_depIdxs = []int32{
-	14, // 0: loco.environment.v1.Environment.created_at:type_name -> google.protobuf.Timestamp
-	14, // 1: loco.environment.v1.Environment.updated_at:type_name -> google.protobuf.Timestamp
+	23, // 0: loco.environment.v1.Environment.created_at:type_name -> google.protobuf.Timestamp
+	23, // 1: loco.environment.v1.Environment.updated_at:type_name -> google.protobuf.Timestamp
 	0,  // 2: loco.environment.v1.Environment.kind:type_name -> loco.environment.v1.EnvironmentKind
-	1,  // 3: loco.environment.v1.GetEnvironmentResponse.environment:type_name -> loco.environment.v1.Environment
-	1,  // 4: loco.environment.v1.ListEnvironmentsResponse.environments:type_name -> loco.environment.v1.Environment
-	2,  // 5: loco.environment.v1.EnvironmentService.CreateEnvironment:input_type -> loco.environment.v1.CreateEnvironmentRequest
-	4,  // 6: loco.environment.v1.EnvironmentService.GetEnvironment:input_type -> loco.environment.v1.GetEnvironmentRequest
-	6,  // 7: loco.environment.v1.EnvironmentService.ListEnvironments:input_type -> loco.environment.v1.ListEnvironmentsRequest
-	8,  // 8: loco.environment.v1.EnvironmentService.UpdateEnvironment:input_type -> loco.environment.v1.UpdateEnvironmentRequest
-	10, // 9: loco.environment.v1.EnvironmentService.DeleteEnvironment:input_type -> loco.environment.v1.DeleteEnvironmentRequest
-	12, // 10: loco.environment.v1.EnvironmentService.AddResource:input_type -> loco.environment.v1.AddResourceRequest
-	3,  // 11: loco.environment.v1.EnvironmentService.CreateEnvironment:output_type -> loco.environment.v1.CreateEnvironmentResponse
-	5,  // 12: loco.environment.v1.EnvironmentService.GetEnvironment:output_type -> loco.environment.v1.GetEnvironmentResponse
-	7,  // 13: loco.environment.v1.EnvironmentService.ListEnvironments:output_type -> loco.environment.v1.ListEnvironmentsResponse
-	9,  // 14: loco.environment.v1.EnvironmentService.UpdateEnvironment:output_type -> loco.environment.v1.UpdateEnvironmentResponse
-	11, // 15: loco.environment.v1.EnvironmentService.DeleteEnvironment:output_type -> loco.environment.v1.DeleteEnvironmentResponse
-	13, // 16: loco.environment.v1.EnvironmentService.AddResource:output_type -> loco.environment.v1.AddResourceResponse
-	11, // [11:17] is the sub-list for method output_type
-	5,  // [5:11] is the sub-list for method input_type
-	5,  // [5:5] is the sub-list for extension type_name
-	5,  // [5:5] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	2,  // 3: loco.environment.v1.GetEnvironmentResponse.environment:type_name -> loco.environment.v1.Environment
+	2,  // 4: loco.environment.v1.ListEnvironmentsResponse.environments:type_name -> loco.environment.v1.Environment
+	15, // 5: loco.environment.v1.ServiceMapBox.position:type_name -> loco.environment.v1.ServiceMapPosition
+	1,  // 6: loco.environment.v1.ServiceMapBox.icon:type_name -> loco.environment.v1.ServiceMapIcon
+	16, // 7: loco.environment.v1.ListServiceMapBoxesResponse.boxes:type_name -> loco.environment.v1.ServiceMapBox
+	16, // 8: loco.environment.v1.SaveServiceMapBoxesRequest.boxes:type_name -> loco.environment.v1.ServiceMapBox
+	3,  // 9: loco.environment.v1.EnvironmentService.CreateEnvironment:input_type -> loco.environment.v1.CreateEnvironmentRequest
+	5,  // 10: loco.environment.v1.EnvironmentService.GetEnvironment:input_type -> loco.environment.v1.GetEnvironmentRequest
+	7,  // 11: loco.environment.v1.EnvironmentService.ListEnvironments:input_type -> loco.environment.v1.ListEnvironmentsRequest
+	9,  // 12: loco.environment.v1.EnvironmentService.UpdateEnvironment:input_type -> loco.environment.v1.UpdateEnvironmentRequest
+	11, // 13: loco.environment.v1.EnvironmentService.DeleteEnvironment:input_type -> loco.environment.v1.DeleteEnvironmentRequest
+	13, // 14: loco.environment.v1.EnvironmentService.AddResource:input_type -> loco.environment.v1.AddResourceRequest
+	17, // 15: loco.environment.v1.EnvironmentService.ListServiceMapBoxes:input_type -> loco.environment.v1.ListServiceMapBoxesRequest
+	19, // 16: loco.environment.v1.EnvironmentService.SaveServiceMapBoxes:input_type -> loco.environment.v1.SaveServiceMapBoxesRequest
+	21, // 17: loco.environment.v1.EnvironmentService.ClearServiceMapPositions:input_type -> loco.environment.v1.ClearServiceMapPositionsRequest
+	4,  // 18: loco.environment.v1.EnvironmentService.CreateEnvironment:output_type -> loco.environment.v1.CreateEnvironmentResponse
+	6,  // 19: loco.environment.v1.EnvironmentService.GetEnvironment:output_type -> loco.environment.v1.GetEnvironmentResponse
+	8,  // 20: loco.environment.v1.EnvironmentService.ListEnvironments:output_type -> loco.environment.v1.ListEnvironmentsResponse
+	10, // 21: loco.environment.v1.EnvironmentService.UpdateEnvironment:output_type -> loco.environment.v1.UpdateEnvironmentResponse
+	12, // 22: loco.environment.v1.EnvironmentService.DeleteEnvironment:output_type -> loco.environment.v1.DeleteEnvironmentResponse
+	14, // 23: loco.environment.v1.EnvironmentService.AddResource:output_type -> loco.environment.v1.AddResourceResponse
+	18, // 24: loco.environment.v1.EnvironmentService.ListServiceMapBoxes:output_type -> loco.environment.v1.ListServiceMapBoxesResponse
+	20, // 25: loco.environment.v1.EnvironmentService.SaveServiceMapBoxes:output_type -> loco.environment.v1.SaveServiceMapBoxesResponse
+	22, // 26: loco.environment.v1.EnvironmentService.ClearServiceMapPositions:output_type -> loco.environment.v1.ClearServiceMapPositionsResponse
+	18, // [18:27] is the sub-list for method output_type
+	9,  // [9:18] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_loco_environment_v1_environment_proto_init() }
@@ -959,8 +1470,8 @@ func file_loco_environment_v1_environment_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_environment_v1_environment_proto_rawDesc), len(file_loco_environment_v1_environment_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   13,
+			NumEnums:      2,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

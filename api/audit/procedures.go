@@ -188,6 +188,9 @@ var notAudited = map[string]string{
 	ingestv1connect.IngestServiceIssueTokenProcedure:              "telemetry credential for a cluster's collectors",
 	registryv1connect.RegistryServiceIssuePullCredentialProcedure: "short-lived image pull credential for a workload",
 
+	environmentv1connect.EnvironmentServiceSaveServiceMapBoxesProcedure:      "how the service map looks",
+	environmentv1connect.EnvironmentServiceClearServiceMapPositionsProcedure: "how the service map looks",
+
 	resourcev1connect.ResourceServiceCreateBucketUploadProcedure:    "the completed upload records bucket_object.uploaded",
 	resourcev1connect.ResourceServiceSignBucketUploadPartsProcedure: "the completed upload records bucket_object.uploaded",
 	resourcev1connect.ResourceServiceAbortBucketUploadProcedure:     "an unfinished upload changes no object",

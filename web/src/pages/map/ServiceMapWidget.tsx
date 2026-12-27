@@ -1,6 +1,7 @@
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { DashboardWidget, ServiceMapWidget as MapSettings } from "@gen/loco/user/v1/preferences_pb";
 import { ArrowRightIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/design/Button";
@@ -17,11 +18,14 @@ import { useSelection } from "@/pages/dashboard/useSelections";
 import type { DashboardScope } from "@/pages/dashboard/widgets";
 import { WidgetNotes } from "@/pages/dashboard/WidgetNotes";
 
-import { PILL_SIZE, fitZoom, type MapLayout } from "./geometry";
-import type { Graph } from "./graph";
-import { MapCanvas } from "./MapCanvas";
+import { arrange, shrink } from "./arrange";
+import { NO_BOXES, positionsOf } from "./boxes";
+import { CARD_SIZE, PILL_SIZE, fitZoom, type MapLayout } from "./geometry";
+import { withIcons, type Graph } from "./graph";
+import { MapCanvas, createDetailsHandle } from "./MapCanvas";
 import { OpenOnProblem } from "./OpenOnProblem";
 import { MapError } from "./MapError";
+import { useBoxes } from "./useBoxes";
 import { useDragPan } from "./useDragPan";
 import { useMapLayout } from "./useMapLayout";
 import { useServiceMap, type MapScope } from "./useServiceMap";
@@ -47,6 +51,7 @@ function Frame({
 	zoom: number;
 }) {
 	const pan = useDragPan();
+	const [details] = useState(createDetailsHandle);
 	// A finger scrolls it sideways only, so an upward swipe scrolls the dashboard.
 	return (
 		<div className="relative">
@@ -59,7 +64,15 @@ function Frame({
 				{...pan}
 			>
 				<OpenOnProblem graph={graph} layout={layout} size={PILL_SIZE} zoom={zoom} className="w-max min-w-full">
-					<MapCanvas graph={graph} layout={layout} scope={scope} linesHidden={linesHidden} zoom={zoom} compact />
+					<MapCanvas
+						graph={graph}
+						layout={layout}
+						scope={scope}
+						linesHidden={linesHidden}
+						zoom={zoom}
+						details={details}
+						compact
+					/>
 				</OpenOnProblem>
 			</div>
 			<span
@@ -100,7 +113,14 @@ function WidgetBody({ scope, hidden }: { scope: DashboardScope; hidden: readonly
 		LIMIT,
 		hidden,
 	);
-	const { layout, error: layoutError, retry } = useMapLayout(total === undefined ? graph : undefined, PILL_SIZE);
+	const { saved, error: boxesError, refetch: refetchBoxes } = useBoxes(scope.environmentId);
+	const placed = positionsOf(saved ?? NO_BOXES, graph?.nodes ?? []);
+	// Positions are saved for full-size boxes, so a map that has some is laid out at full size and shrunk.
+	const size = placed.size > 0 ? CARD_SIZE : PILL_SIZE;
+	const drawable = total === undefined && saved !== undefined;
+	const { layout: automatic, error: layoutError, retry } = useMapLayout(drawable ? graph : undefined, size);
+	const fullSize = automatic?.size.width === CARD_SIZE.width;
+	const layout = fullSize ? shrink(arrange(automatic, placed, graph?.edges ?? []), PILL_SIZE) : automatic;
 	const [width, measure] = useWidth();
 	if (error !== null)
 		return <ErrorState error={error} what="the service map" rpc={listWorkspaceResources} onRetry={refetch} />;
@@ -122,12 +142,18 @@ function WidgetBody({ scope, hidden }: { scope: DashboardScope; hidden: readonly
 				<MapError title="Couldn’t draw the map" error={layoutError} onRetry={retry} />
 			</div>
 		);
-	if (graph === undefined || layout === undefined) return <Skeleton className="w-full" style={{ height: HEIGHT }} />;
+	const loaded = graph !== undefined && saved !== undefined;
+	if (!loaded || layout === undefined) return <Skeleton className="w-full" style={{ height: HEIGHT }} />;
 	return (
 		<>
 			{referencesError !== null && (
 				<div className="p-2">
 					<MapError title="Couldn’t load the lines" error={referencesError} onRetry={refetch} />
+				</div>
+			)}
+			{boxesError !== null && (
+				<div className="p-2">
+					<MapError title="Couldn’t load the saved layout" error={boxesError} onRetry={refetchBoxes} />
 				</div>
 			)}
 			{jobRunsError !== null && (
@@ -138,7 +164,7 @@ function WidgetBody({ scope, hidden }: { scope: DashboardScope; hidden: readonly
 			<div ref={measure}>
 				{width > 0 && (
 					<Frame
-						graph={graph}
+						graph={withIcons(graph, saved)}
 						layout={layout}
 						scope={scope}
 						linesHidden={linesUnknown}

@@ -23,6 +23,7 @@ import (
 	"github.com/team-loco/loco/api/tvm"
 	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
+	"github.com/team-loco/loco/gen/go/loco/environment/v1/environmentv1connect"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 	"github.com/team-loco/loco/gen/go/loco/org/v1/orgv1connect"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -111,6 +112,10 @@ func newMembershipAPIWith(t *testing.T, invitations InvitationConfig) *membershi
 		nil,
 	)
 	resourcev1connect.RegisterResourceServiceHandler(server, resources)
+	environmentv1connect.RegisterEnvironmentServiceHandler(
+		server,
+		NewEnvironmentServer(pool, queries, testKeys("k1"), limits.Defaults(), nil),
+	)
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, server)
 	srv := httptest.NewServer(mux)
