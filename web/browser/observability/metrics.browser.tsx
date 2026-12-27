@@ -230,7 +230,7 @@ test("a selection past the term limit shows the error and keeps the lists to des
 	});
 	const q = `(${codes.map((code) => `region:${code}`).join(" OR ")})`;
 	await renderControls(api, `&view=metrics&range=1h&q=${encodeURIComponent(q)}`);
-	await expect.element(page.getByRole("alert")).toMatchTextContent(message);
+	await expect.poll(() => document.querySelector("[role=alert]")?.textContent).toBe(message);
 	await button("101 regions").click();
 	await page.getByRole("option", { name: "r-0", exact: true }).click();
 	await userEvent.keyboard("{Escape}");

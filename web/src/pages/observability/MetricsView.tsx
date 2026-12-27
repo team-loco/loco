@@ -425,7 +425,13 @@ export function MetricsView() {
 			<>
 				<ViewHeader />
 				{filters}
-				<QueryErrorLine error={rejected} />
+				{custom ? (
+					<QueryErrorLine error={rejected} />
+				) : (
+					<p role="alert" className="text-sm text-bad-fg">
+						{rejected.message}
+					</p>
+				)}
 			</>
 		);
 	}
