@@ -120,6 +120,8 @@ func (cp *controlPlane) checkRestore(t *testing.T) {
 
 	kubectl("delete", "statefulset", release+"-openbao", "--wait")
 	kubectl("delete", "pvc/data-"+openbaoPod, "secret/"+initSecret, "--wait")
+	// The volume claim is deleted once no pod uses it, so OpenBao is down here.
+	cp.request(t, http.MethodGet, cp.values.ControlPlaneHostname, "/readyz", "", nil).expect(t, http.StatusOK)
 	cp.upgrade(t)
 	if cp.initSecret(t)[recoveryKeys] == cp.recoveryKeys {
 		t.Fatal("the reinstalled OpenBao kept the recovery keys of the one it replaced")

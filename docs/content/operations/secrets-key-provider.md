@@ -159,6 +159,8 @@ With token auth the API renews its token `LOCO_SECRETS_TRANSIT_RENEW_MARGIN` bef
 
 ### Outages
 
+A running API keeps serving while Transit is unreachable, and `/readyz` stays `200`. Requests that need Transit fail until it is back: issuing ingest tokens, issuing registry tokens with `LOCO_REGISTRY_AUTH=token`, and the secret and webhook operations below. An API process that starts during the outage waits as described under [Startup](#startup). Monitor OpenBao separately.
+
 The API keeps each unwrapped data key in memory for `LOCO_SECRETS_TRANSIT_CACHE_TTL`, so delivering secrets to clusters keeps working through a Transit outage shorter than that. Setting the first secret of an environment, or any secret in an environment whose data key is not cached, fails with `Unavailable` until the server is back. A shorter TTL bounds how long a data key stays in API memory; a longer one rides out longer outages.
 
 Each webhook delivery opens the webhook's signing secrets with its data key, through the same cache. While Transit is unreachable and that key is not cached, the delivery stays pending, uses none of its attempts and is retried after the first `WEBHOOK_RETRY_DELAYS` delay. Creating a webhook fails with `Unavailable`, as does rotating a secret whose data key is not cached. System admins create installation webhooks through the API or **System → Webhooks**; they use the same encrypted storage.
