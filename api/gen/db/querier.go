@@ -45,6 +45,7 @@ type Querier interface {
 	ClaimInvitation(ctx context.Context, arg ClaimInvitationParams) (Invitation, error)
 	ClaimSystemRole(ctx context.Context, arg ClaimSystemRoleParams) (int64, error)
 	// ClearServiceMapPositions keeps the icons, and the rows of boxes that have none.
+	// It locks the rows in the order SaveServiceMapBoxes writes them, which keeps the two from deadlocking.
 	ClearServiceMapPositions(ctx context.Context, environmentID uuid.UUID) error
 	ClosePlacementWindow(ctx context.Context, arg ClosePlacementWindowParams) error
 	// Copies the settings of every service and job in the source environment into the target where

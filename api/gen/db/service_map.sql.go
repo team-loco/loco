@@ -12,11 +12,19 @@ import (
 )
 
 const clearServiceMapPositions = `-- name: ClearServiceMapPositions :exec
-UPDATE service_map_boxes SET x = NULL, y = NULL
-WHERE environment_id = $1 AND x IS NOT NULL
+WITH placed AS (
+    SELECT resource_id FROM service_map_boxes
+    WHERE environment_id = $1 AND x IS NOT NULL
+    ORDER BY resource_id
+    FOR UPDATE
+)
+UPDATE service_map_boxes b SET x = NULL, y = NULL
+FROM placed
+WHERE b.environment_id = $1 AND b.resource_id = placed.resource_id
 `
 
 // ClearServiceMapPositions keeps the icons, and the rows of boxes that have none.
+// It locks the rows in the order SaveServiceMapBoxes writes them, which keeps the two from deadlocking.
 func (q *Queries) ClearServiceMapPositions(ctx context.Context, environmentID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, clearServiceMapPositions, environmentID)
 	return err

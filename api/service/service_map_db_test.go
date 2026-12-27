@@ -227,6 +227,44 @@ func TestClearServiceMapPositionsClearsABoxWhoseIconIsBeingSaved(t *testing.T) {
 	o.owner.assertBoxes(t, environment, iconBox(resource, environmentv1.ServiceMapIcon_SERVICE_MAP_ICON_API))
 }
 
+func TestClearServiceMapPositionsLocksBoxesInTheOrderSavesDo(t *testing.T) {
+	t.Parallel()
+	o := newMembershipOrg(t)
+	environment := testDefaultEnvironment(t, o.api.queries, uuid.MustParse(o.shared)).String()
+	resources := []uuid.UUID{o.sharedResource(t, "a"), o.sharedResource(t, "b")}
+	slices.SortFunc(resources, func(a, b uuid.UUID) int { return cmp.Compare(a.String(), b.String()) })
+	// The table holds the second box before the first.
+	for _, resource := range []uuid.UUID{resources[1], resources[0]} {
+		if err := o.owner.saveBoxes(t, environment, placedBox(resource, 1, 2)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saving, err := o.api.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = saving.Rollback(context.WithoutCancel(t.Context())) }()
+	move := func(resource uuid.UUID) {
+		t.Helper()
+		_, moveErr := saving.Exec(t.Context(), "UPDATE service_map_boxes SET x = 3 WHERE resource_id = $1", resource)
+		if moveErr != nil {
+			t.Fatal(moveErr)
+		}
+	}
+	move(resources[0])
+	cleared := make(chan error, 1)
+	go func() { cleared <- o.owner.clearPositions(t, environment) }()
+	waitForBlockedClear(t, o.api.pool)
+	move(resources[1])
+	if err = saving.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err = <-cleared; err != nil {
+		t.Fatal(err)
+	}
+	o.owner.assertBoxes(t, environment)
+}
+
 // waitForBlockedClear waits until clearing the positions waits for another transaction.
 func waitForBlockedClear(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
