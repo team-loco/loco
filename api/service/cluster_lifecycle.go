@@ -43,7 +43,6 @@ var (
 		connect.CodeFailedPrecondition, "cluster has no nodes for the required application platform",
 	)
 	ErrClusterNotAssignable          = rpcerr.NewCoded(connect.CodeFailedPrecondition, "cluster is paused or removed")
-	errClusterBuildsNotAllowed       = rpcerr.NewCoded(connect.CodeFailedPrecondition, "cluster does not accept builds")
 	errClusterApplicationsNotAllowed = rpcerr.NewCoded(
 		connect.CodeFailedPrecondition,
 		"cluster does not accept applications",
@@ -123,7 +122,7 @@ func manageCluster(
 	return result, err
 }
 
-func lockAssignableCluster(ctx context.Context, qtx *genDb.Queries, id uuid.UUID, build bool, platform string) error {
+func lockAssignableCluster(ctx context.Context, qtx *genDb.Queries, id uuid.UUID, platform string) error {
 	cluster, err := qtx.LockAssignableCluster(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrClusterNotAssignable
@@ -134,10 +133,7 @@ func lockAssignableCluster(ctx context.Context, qtx *genDb.Queries, id uuid.UUID
 	if !slices.Contains(cluster.Platforms, platform) {
 		return errClusterPlatformUnavailable.Detail("requires %s", platform)
 	}
-	if build && !runsBuilds(cluster.Role) {
-		return errClusterBuildsNotAllowed
-	}
-	if !build && !runsApps(cluster.Role) {
+	if !runsApps(cluster.Role) {
 		return errClusterApplicationsNotAllowed
 	}
 	return nil
