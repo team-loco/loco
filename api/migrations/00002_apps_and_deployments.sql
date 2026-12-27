@@ -82,6 +82,10 @@ CREATE TYPE build_status AS ENUM (
 -- Domain source enum (who manages the domain)
 CREATE TYPE domain_source AS ENUM ('app');
 
+-- A preview environment is a copy of a base environment, built from one git ref and deleted when
+-- it expires or its pull request closes. Every other environment is standard.
+CREATE TYPE environment_kind AS ENUM ('standard', 'preview');
+
 CREATE TYPE cluster_role AS ENUM ('apps', 'builds', 'all');
 
 -- Environments: workspace-level isolation concept
@@ -96,6 +100,7 @@ CREATE TABLE
         revision BIGINT NOT NULL DEFAULT 0,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
+        kind environment_kind NOT NULL DEFAULT 'standard',
         UNIQUE (workspace_id, slug),
         UNIQUE (id, workspace_id)
     );
@@ -117,6 +122,50 @@ CREATE TABLE
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
         rewrapped_at TIMESTAMPTZ
     );
+
+CREATE TABLE preview_environments (
+    environment_id UUID PRIMARY KEY REFERENCES environments (id) ON DELETE CASCADE,
+    workspace_id UUID NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    -- the standard environment the preview copies; deleting it tears its previews down
+    base_environment_id UUID NOT NULL REFERENCES environments (id),
+    -- owner/name of the GitHub repository a pull request preview builds, empty for one made from the
+    -- CLI; git_ref is the branch or tag it deploys
+    repository TEXT NOT NULL,
+    git_ref TEXT NOT NULL,
+    -- the pull request the preview belongs to; NULL for a preview created from a branch
+    pull_request INT,
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX preview_environments_pull_request_idx
+    ON preview_environments (workspace_id, repository, pull_request) WHERE pull_request IS NOT NULL;
+
+CREATE INDEX preview_environments_workspace_idx ON preview_environments (workspace_id);
+
+CREATE INDEX preview_environments_base_idx ON preview_environments (base_environment_id);
+
+CREATE INDEX preview_environments_expires_at_idx ON preview_environments (expires_at, environment_id);
+
+-- A pull_request event finds the previews of its pull request across workspaces.
+CREATE INDEX preview_environments_repository_idx
+    ON preview_environments (lower(repository), pull_request) WHERE pull_request IS NOT NULL;
+
+-- What one person chose for how Loco looks: a row for their account, and one per workspace and
+-- environment where they changed something. settings holds only what they changed, as the JSON of the
+-- scope's preferences message in proto/loco/user/v1/preferences.proto.
+CREATE TABLE user_preferences (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    workspace_id UUID REFERENCES workspaces(id) ON DELETE CASCADE,
+    environment_id UUID REFERENCES environments(id) ON DELETE CASCADE,
+    settings JSONB NOT NULL,
+    CHECK (num_nonnulls(workspace_id, environment_id) <= 1),
+    UNIQUE NULLS NOT DISTINCT (user_id, workspace_id, environment_id)
+);
+
+CREATE INDEX user_preferences_workspace_idx ON user_preferences (workspace_id) WHERE workspace_id IS NOT NULL;
+CREATE INDEX user_preferences_environment_idx ON user_preferences (environment_id) WHERE environment_id IS NOT NULL;
 
 CREATE TABLE regions (code TEXT PRIMARY KEY);
 
@@ -257,34 +306,43 @@ CREATE INDEX idx_resource_environments_environment ON resource_environments (env
 
 CREATE INDEX idx_resource_environments_resource_workspace ON resource_environments (resource_id, workspace_id);
 
--- A GitHub App installation linked to the one organization whose user connected it.
+-- A row connects one organization to a GitHub App installation, and several organizations can
+-- connect the same installation.
 CREATE TABLE github_installations (
     -- GitHub's installation ID
-    id BIGINT PRIMARY KEY,
+    id BIGINT NOT NULL,
     org_id UUID NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
     account_login TEXT NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW ()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
+    PRIMARY KEY (id, org_id)
 );
 
 -- One installation per organization and account: reinstalling the app replaces the older one.
 CREATE UNIQUE INDEX uniq_github_installations_org_account ON github_installations (org_id, lower(account_login));
 
--- The repository a resource builds from in one environment, read through one installation of its organization.
+-- The repository a resource builds from in one environment, read through its own organization's
+-- connection, so moving or removing one organization's connection reaches only its own sources.
 CREATE TABLE github_sources (
     resource_id UUID NOT NULL,
     environment_id UUID NOT NULL,
-    installation_id BIGINT NOT NULL REFERENCES github_installations (id) ON UPDATE CASCADE ON DELETE CASCADE,
+    installation_id BIGINT NOT NULL,
     repository TEXT NOT NULL,
     branch TEXT NOT NULL,
     folder TEXT NOT NULL,
     dockerfile_path TEXT,
     -- Whether a push to the branch builds and deploys it
     auto_deploy BOOLEAN NOT NULL DEFAULT TRUE,
+    org_id UUID NOT NULL,
     PRIMARY KEY (resource_id, environment_id),
-    FOREIGN KEY (resource_id, environment_id) REFERENCES resource_environments (resource_id, environment_id) ON DELETE CASCADE
+    FOREIGN KEY (resource_id, environment_id) REFERENCES resource_environments (resource_id, environment_id) ON DELETE CASCADE,
+    CONSTRAINT github_sources_connection_fkey FOREIGN KEY (org_id, installation_id)
+        REFERENCES github_installations (org_id, id) ON UPDATE CASCADE ON DELETE CASCADE
 );
 
-CREATE INDEX idx_github_sources_installation ON github_sources (installation_id);
+CREATE INDEX github_sources_connection_idx ON github_sources (org_id, installation_id);
+
+-- A push or pull_request event finds the sources building from its repository through the installation.
+CREATE INDEX github_sources_repository_idx ON github_sources (installation_id, lower(repository));
 
 -- A GitHub push delivery that queued deploys, kept so a redelivery of it queues nothing.
 CREATE TABLE github_deliveries (
@@ -638,13 +696,15 @@ CROSS JOIN LATERAL (
     ORDER BY region, priority DESC
 ) i;
 
+-- The aggregate always returns one row, and PostgreSQL skips an unused LEFT JOIN, so a query that
+-- reads neither status nor ready does not compute them.
 CREATE VIEW deployments AS
 SELECT d.*, state.status,
        (state.status IN ('running','degraded') AND NOT EXISTS (
            SELECT 1 FROM deployment_regions r WHERE r.deployment_id = d.id
            AND r.status IN ('running','degraded') AND NOT r.deployed))::boolean AS ready
 FROM deployment_requests d
-CROSS JOIN LATERAL (
+LEFT JOIN LATERAL (
     SELECT CASE
         WHEN d.canceled_by_audit_id IS NOT NULL OR count(*) FILTER (WHERE r.status <> 'canceled') = 0 THEN 'canceled'
         WHEN bool_and(r.status = 'pending') FILTER (WHERE r.status <> 'canceled') THEN 'building'
@@ -654,7 +714,7 @@ CROSS JOIN LATERAL (
         WHEN bool_or(r.status = 'running') THEN 'running'
         ELSE 'superseded' END::deployment_status AS status
     FROM deployment_regions r WHERE r.deployment_id = d.id
-) state;
+) state ON true;
 
 -- Whether a cluster holds the bucket: some revision of its placement applied, even if a later one failed, and
 -- the placement stays. Only such a bucket reports a size, so only its missing size holds an organization paused.
@@ -962,6 +1022,8 @@ CREATE TABLE
         image_deletion_started_at TIMESTAMPTZ,
         image_deletion_attempted_at TIMESTAMPTZ,
         image_deleted_at TIMESTAMPTZ,
+        -- The line a Railpack image runs by default: empty when none was detected, NULL when none is recorded.
+        start_command TEXT,
         CHECK (image_deleted_at IS NULL OR image_deletion_started_at IS NOT NULL),
         CHECK (
             status <> 'succeeded'
@@ -991,6 +1053,25 @@ WHERE
 CREATE INDEX idx_builds_succeeded_resource ON builds (resource_id, finished_at DESC, id DESC)
 WHERE
     status = 'succeeded';
+
+-- The unfinished builds an environment's deploys started, which its teardown cancels.
+CREATE INDEX builds_origin_environment_active_idx ON builds (origin_environment_id)
+WHERE
+    status IN ('awaiting_upload', 'queued', 'running');
+
+-- An environment's builds, newest first.
+CREATE INDEX builds_origin_environment_created_idx ON builds (origin_environment_id, created_at DESC, id DESC);
+
+-- A resource's unfinished builds, which the limit counts for each resource of the organization.
+CREATE INDEX builds_active_resource_idx ON builds (resource_id)
+WHERE
+    status IN ('queued', 'running');
+
+-- The builds waiting for a cluster, in the order they start.
+CREATE INDEX builds_waiting_idx ON builds (created_at, id)
+WHERE
+    status = 'queued'
+    AND cluster_id IS NULL;
 
 CREATE TABLE
     registry_credentials (
@@ -1075,6 +1156,7 @@ DROP VIEW IF EXISTS resource_region_inputs;
 DROP VIEW IF EXISTS live_regions;
 DROP VIEW IF EXISTS referenced_deployments;
 DROP VIEW IF EXISTS placement_observations;
+DROP FUNCTION IF EXISTS bucket_served;
 DROP FUNCTION IF EXISTS resource_suspended;
 DROP TABLE IF EXISTS placement_windows;
 DROP TABLE IF EXISTS job_run_attempts;
@@ -1095,6 +1177,7 @@ DROP TYPE IF EXISTS placement_status;
 DROP TYPE IF EXISTS deployment_method;
 DROP TYPE IF EXISTS deployment_actor_type;
 DROP TABLE IF EXISTS resource_domains;
+DROP TABLE IF EXISTS org_bucket_storage;
 DROP TABLE IF EXISTS buckets;
 DROP TABLE IF EXISTS github_deliveries;
 DROP TABLE IF EXISTS github_sources;
@@ -1109,7 +1192,10 @@ DROP TABLE IF EXISTS regions;
 DROP FUNCTION IF EXISTS cluster_is_eligible;
 DROP FUNCTION IF EXISTS cluster_is_serving;
 DROP TABLE IF EXISTS environment_keys;
+DROP TABLE IF EXISTS user_preferences;
+DROP TABLE IF EXISTS preview_environments;
 DROP TABLE IF EXISTS environments;
+DROP TYPE IF EXISTS environment_kind;
 DROP TYPE IF EXISTS cluster_role;
 DROP TYPE IF EXISTS domain_source;
 DROP TYPE IF EXISTS build_status;

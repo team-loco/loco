@@ -69,7 +69,11 @@ CREATE TABLE
         bucket_storage_gib INT CHECK (bucket_storage_gib > 0),
         reason TEXT NOT NULL,
         updated_by UUID REFERENCES users (id) ON DELETE SET NULL,
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW ()
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW (),
+        -- how many preview environments each workspace may have
+        previews_per_workspace INT CHECK (previews_per_workspace > 0),
+        -- how many of the organization's builds may run at once
+        concurrent_builds_per_org INT CHECK (concurrent_builds_per_org > 0)
     );
 
 CREATE INDEX idx_org_limit_overrides_updated_by ON org_limit_overrides (updated_by);
