@@ -13,10 +13,13 @@ const RESOURCE_PAGE_SIZE = 20;
 /** The activity drawer's resource choice: the workspace's resources, searched and paged on the server. */
 export function ActivityResourceFilter({
 	workspaceId,
+	slug,
 	selected,
 	onChange,
 }: {
 	workspaceId: string;
+	/** The chosen resource, or "" for all of them; `selected` is its record once loaded. */
+	slug: string;
 	selected: Resource | undefined;
 	onChange: (slug: string) => void;
 }) {
@@ -49,11 +52,11 @@ export function ActivityResourceFilter({
 		<FilterPopover
 			icon={<BoxIcon />}
 			label="Resource"
-			value={selected?.name ?? ""}
+			value={selected?.name ?? slug}
 			placeholder="Search resources…"
 			onSearch={setSearch}
 			onClear={
-				selected === undefined
+				slug === ""
 					? undefined
 					: () => {
 							onChange("");
@@ -76,7 +79,7 @@ export function ActivityResourceFilter({
 							}}
 						>
 							<span className="flex-1">All resources</span>
-							{selected === undefined && <CheckIcon className="size-3.5" />}
+							{slug === "" && <CheckIcon className="size-3.5" />}
 						</CommandItem>
 					)}
 					{pinned.map((r) => option(r, close))}

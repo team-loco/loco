@@ -347,6 +347,53 @@ test("the activity drawer names every list that couldn't load in one alert", asy
 	await expect.element(alert).not.toBeInTheDocument();
 });
 
+test("the activity drawer shows no other resource's activity while its resource couldn't load", async () => {
+	const { api } = drawerApi();
+	let failing = true;
+	api.on(ResourceService, {
+		getResource: (request) => {
+			if (failing && request.key.case === "slugKey") throw new ConnectError("boom", Code.Internal);
+			return {
+				resource: resources.find((r) =>
+					request.key.case === "slugKey" ? r.slug === request.key.value.slug : r.id === request.key.value,
+				),
+			};
+		},
+	});
+	await setup(api, "&activity=svc-2");
+	const scoped = page.getByRole("dialog", { name: "svc-2 activity", exact: true });
+	const alert = scoped.getByRole("alert");
+	await expect.element(alert).toMatchTextContent("Couldn’t load this resource");
+	await expect.element(scoped.getByRole("button", { name: "svc-2", exact: true })).toBeVisible();
+	await expect.element(scoped.getByText("Degraded in us-ca-1", { exact: true })).not.toBeInTheDocument();
+	await expect.element(scoped.getByText("Deployed", { exact: true })).not.toBeInTheDocument();
+	failing = false;
+	await alert.getByRole("button", { name: "Retry", exact: true }).click();
+	await expect.element(scoped.getByText("Deployed", { exact: true })).toHaveLength(1);
+	await expect.element(alert).not.toBeInTheDocument();
+});
+
+test("the activity drawer says deployments are missing when their resource couldn't load", async () => {
+	const { api } = drawerApi();
+	let failing = true;
+	api.on(ResourceService, {
+		getResource: (request) => {
+			if (request.key.value === "res-1") throw new ConnectError("gone", Code.NotFound);
+			if (failing && request.key.value === "res-2") throw new ConnectError("boom", Code.Internal);
+			return { resource: resources.find((r) => r.id === request.key.value) };
+		},
+	});
+	await setup(api, "&activity=");
+	const alert = drawer().getByRole("alert");
+	await expect.element(alert).toMatchTextContent("Couldn’t load deployments");
+	await expect.element(drawer().getByText("Deployed", { exact: true })).toHaveLength(6);
+	await expect.element(drawer().getByRole("button", { name: /^Show \d+ more$/ })).not.toBeInTheDocument();
+	failing = false;
+	await alert.getByRole("button", { name: "Retry", exact: true }).click();
+	await expect.element(drawer().getByRole("button", { name: "Show 1 more", exact: true })).toBeVisible();
+	await expect.element(alert).not.toBeInTheDocument();
+});
+
 test("retrying a failed page of problems loads that page", async () => {
 	const { api } = drawerApi();
 	let pageReads = 0;

@@ -48,6 +48,7 @@ import {
 } from "@/lib/activity-deploys";
 import { deploymentBuild, deploymentHeadline, deploymentProblem, isInFlight } from "@/lib/deployment-utils";
 import { ACTIVITY_PARAM, buildLogsPath, observabilityPath, resourcePath } from "@/lib/routes";
+import { resourceMissing } from "@/lib/not-found";
 import { problemRollout } from "@/lib/resource-status";
 import { DAY_MS, formatRelative, maybeTsMs } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -391,8 +392,14 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 	const toastResourceIds = [
 		...new Set((deploymentsQuery.data?.deployments ?? []).map((deployment) => deployment.resourceId)),
 	];
-	const toastResources = useQueries({
-		combine: (results) => results.flatMap((query) => (query.data?.resource === undefined ? [] : [query.data.resource])),
+	const { resources: toastResources, failed: failedResources } = useQueries({
+		combine: (results) => ({
+			resources: results.flatMap((query) => query.data?.resource ?? []),
+			// A deleted resource has no card to miss.
+			failed: results
+				.filter((query) => lastLoadFailed(query) && !resourceMissing(query.error, false))
+				.map(({ error, refetch }) => ({ error, refetch })),
+		}),
 		queries: toastResourceIds.map((resourceId) =>
 			createQueryOptions(getResource, { key: { case: "resourceId", value: resourceId } }, { transport }),
 		),
@@ -431,7 +438,7 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 		activeWorkspaceId ?? "",
 		{
 			types: ACTIVITY_EVENT_TYPES,
-			...(shownResource === undefined ? {} : { resourceIds: [shownResource.id] }),
+			...(scoped ? { resourceIds: shownResource === undefined ? [] : [shownResource.id] } : {}),
 			startMs: eventsSinceMs,
 		},
 		open,
@@ -467,17 +474,34 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 			(problemPages.data?.pages ?? []).flatMap((page) => page.problems).map((p) => [`${p.resourceId}/${p.region}`, p]),
 		).values(),
 	];
+	// A card needs its resource, so a resource that failed to load hides its deployments.
+	const failedDeployments = [
+		...(lastLoadFailed(deploymentsQuery) ? [deploymentsQuery] : []),
+		...(scoped ? [] : failedResources),
+	];
 	const failedLists = [
+		{ name: "this resource", failed: lastLoadFailed(named), error: named.error, retry: named.refetch },
 		{
 			name: "problems",
-			query: problemPages,
+			failed: lastLoadFailed(problemPages),
+			error: problemPages.error,
 			retry: problemPages.isFetchNextPageError ? fetchNextPage : problemPages.refetch,
 		},
-		{ name: "deployments", query: deploymentsQuery, retry: deploymentsQuery.refetch },
-		{ name: "events", query: recentEvents.query, retry: recentEvents.query.refetch },
-	].filter((list) => lastLoadFailed(list.query));
+		{
+			name: "deployments",
+			failed: failedDeployments.length > 0,
+			error: failedDeployments.find((query) => query.error !== null)?.error ?? null,
+			retry: async () => await Promise.all(failedDeployments.map(async (query) => await query.refetch())),
+		},
+		{
+			name: "events",
+			failed: lastLoadFailed(recentEvents.query),
+			error: recentEvents.query.error,
+			retry: recentEvents.query.refetch,
+		},
+	].filter((list) => list.failed);
 	const count = problemCount.data?.resourceCount ?? 0;
-	const matches = (resourceId: string) => shownResource === undefined || shownResource.id === resourceId;
+	const matches = (resourceId: string) => !scoped || shownResource?.id === resourceId;
 	const levelMatches = (d: Deployment) => level === "all" || ["warn", "err"].includes(deployPhase(d).glyph);
 	const shownDeployments = deployments.filter((d) => matches(d.resourceId) && levelMatches(d));
 	const finishedShown = shownDeployments.filter((d) => !isInFlight(d.status));
@@ -532,10 +556,15 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 			<ActivityPanel
 				open={open}
 				onOpenChange={openChange}
-				title={shownResource === undefined ? "Workspace activity" : withCode`${shownResource.name} activity`}
+				title={scoped ? withCode`${shownResource?.name ?? activity} activity` : "Workspace activity"}
 				closeLabel="Close workspace activity"
 				filter={
-					<ActivityResourceFilter workspaceId={activeWorkspaceId} selected={shownResource} onChange={pickResource} />
+					<ActivityResourceFilter
+						workspaceId={activeWorkspaceId}
+						slug={activity ?? ""}
+						selected={shownResource}
+						onChange={pickResource}
+					/>
 				}
 			>
 				{failedLists.length > 0 && (
@@ -543,7 +572,7 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 						<PartialError
 							title={`Couldn’t load ${new Intl.ListFormat("en").format(failedLists.map((list) => list.name))}`}
 							detail="Some activity is missing or out of date."
-							error={failedLists.find((list) => list.query.error !== null)?.query.error}
+							error={failedLists.find((list) => list.error !== null)?.error}
 							onRetry={async () => await Promise.all(failedLists.map(async (list) => await list.retry()))}
 						/>
 					</li>
@@ -573,7 +602,7 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 					</ShowMore>
 				)}
 				<EventCards
-					events={recentEvents.events}
+					events={recentEvents.events.filter((event) => matches(event.resourceId))}
 					level={level}
 					resourceHref={(id) => resourcePath(activeOrgId, activeWorkspaceId, id)}
 					logsHref={(slug) =>
