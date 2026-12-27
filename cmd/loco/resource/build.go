@@ -141,8 +141,7 @@ func runBuildList(cmd *cobra.Command, name string) error {
 		} else if build.GetImageDeletionStartedAt() != nil {
 			digest += imageDeletingSuffix
 		}
-		status := build.GetStatus()
-		label := sourcebuild.StatusLabel(status)
+		label := sourcebuild.StatusLabel(build)
 		id := build.GetId()
 		commit := shortCommit(build)
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", id, label, commit, created, duration, digest)
@@ -188,7 +187,7 @@ func buildBuilder(build *buildv1.Build) string {
 	if build.DockerfilePath == nil {
 		return "Railpack"
 	}
-	return "Dockerfile " + build.GetDockerfilePath()
+	return "Dockerfile"
 }
 
 // buildStartCommand is empty for a build that records no start command.
@@ -201,16 +200,16 @@ func buildStartCommand(build *buildv1.Build) string {
 
 func writeBuildDetails(out io.Writer, build *buildv1.Build) error {
 	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
-	status := build.GetStatus()
 	sourceSize := build.GetSourceSize()
 	created := build.GetCreatedAt().AsTime().UTC().Format(time.RFC3339)
 	rows := [][2]string{
 		{"ID", build.GetId()},
 		{"Service", build.GetResourceId()},
 		{"Origin environment", build.GetOriginEnvironmentId()},
-		{"Status", sourcebuild.StatusLabel(status)},
+		{"Status", sourcebuild.StatusLabel(build)},
 		{"Message", build.GetMessage()},
 		{"Builder", buildBuilder(build)},
+		{"Dockerfile path", build.GetDockerfilePath()},
 		{"Start command", buildStartCommand(build)},
 		{"Commit", build.GetGitCommit()},
 		{"Branch", build.GetGitBranch()},

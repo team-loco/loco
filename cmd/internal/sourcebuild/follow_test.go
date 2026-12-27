@@ -51,8 +51,7 @@ func TestFollowBoundsBlockedBackfillAfterBuildFinishes(t *testing.T) {
 		buildv1.BuildStatus_BUILD_STATUS_FAILED,
 		buildv1.BuildStatus_BUILD_STATUS_CANCELED,
 	} {
-		name := StatusLabel(status)
-		t.Run(name, func(t *testing.T) {
+		t.Run(status.String(), func(t *testing.T) {
 			buildID, clusterID := "build-drain", "cluster-drain"
 			createdAt := timestamppb.Now()
 			build := &buildv1.Build{Id: buildID, ClusterId: new(clusterID), Status: status,
@@ -85,5 +84,14 @@ func TestFollowBoundsBlockedBackfillAfterBuildFinishes(t *testing.T) {
 			}
 			<-service.canceled
 		})
+	}
+}
+
+func TestStatusLabelOfABuildWithoutItsSource(t *testing.T) {
+	for sourceType, want := range map[string]string{"github": "fetching source", "upload": "awaiting upload"} {
+		build := &buildv1.Build{Status: buildv1.BuildStatus_BUILD_STATUS_AWAITING_UPLOAD, SourceType: sourceType}
+		if got := StatusLabel(build); got != want {
+			t.Errorf("StatusLabel of a build with source type %q = %q, want %q", sourceType, got, want)
+		}
 	}
 }
