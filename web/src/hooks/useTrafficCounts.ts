@@ -44,6 +44,5 @@ export function useTrafficCounts(options: TrafficCountOptions) {
 		points: trafficPoints(TRAFFIC_COUNT_METRICS.map((_, i) => results[wanted.indexOf(i)]?.data)),
 		isLoading: results.some((result) => result.isLoading),
 		error: results.find((result) => result.error !== null)?.error ?? null,
-		refetch: async () => await Promise.all(results.map(async (result) => await result.refetch())),
 	};
 }

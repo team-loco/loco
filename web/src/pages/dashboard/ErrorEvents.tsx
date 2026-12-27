@@ -124,9 +124,19 @@ export function ErrorEvents({
 			{selection.gone ? (
 				<GoneResources />
 			) : selection.error !== null ? (
-				<ErrorState error={selection.error} what="error events" rpc={listEvents} onRetry={selection.refetch} />
+				<ErrorState
+					error={selection.error}
+					what="error events"
+					rpc={listEvents}
+					onRetry={async () => await selection.retry(listed.refetch)}
+				/>
 			) : listed.error !== null ? (
-				<ErrorState error={listed.error} what="error events" rpc={listEvents} onRetry={listed.refetch} />
+				<ErrorState
+					error={listed.error}
+					what="error events"
+					rpc={listEvents}
+					onRetry={async () => await selection.retry(listed.refetch)}
+				/>
 			) : total === 0 ? (
 				<EmptyState
 					title={

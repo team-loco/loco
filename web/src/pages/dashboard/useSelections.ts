@@ -18,7 +18,8 @@ export interface Selection {
 	/** Resources are named and none of them is left. */
 	gone: boolean;
 	error: Error | null;
-	refetch: () => Promise<unknown>;
+	/** Reads the named resources again, and runs `data` reads only while `ids` says what they should ask for. */
+	retry: (...data: (() => Promise<unknown>)[]) => Promise<unknown>;
 }
 
 /**
@@ -40,14 +41,17 @@ export function useSelections(workspaceId: string, lists: readonly (readonly str
 		const resources = read?.data?.resources ?? [];
 		const found = read?.data !== undefined;
 		const gone = found && resources.length === 0;
+		const answered = found && !gone;
+		const ready = read === undefined || answered;
 		return {
 			ids: resources.map((r) => r.id).toSorted(),
 			resources,
 			missing: found ? list.length - resources.length : 0,
-			ready: read === undefined || (found && !gone),
+			ready,
 			gone,
 			error: found ? null : (read?.error ?? null),
-			refetch: async () => await read?.refetch(),
+			retry: async (...data) =>
+				await Promise.all([read?.refetch(), ...(ready ? data.map(async (again) => await again()) : [])]),
 		};
 	});
 }

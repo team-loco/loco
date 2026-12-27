@@ -1,9 +1,10 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { BuildService, BuildStatus } from "@gen/loco/build/v1/build_pb";
 import { DeploymentService, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { EventService } from "@gen/loco/event/v1/event_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
-import { ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceSchema, ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import {
 	DashboardWidgetSchema,
 	DeploymentsFilter,
@@ -199,4 +200,131 @@ test("widgets that read the same share one request", async () => {
 	await expect.element(card("Requests").first()).toBeVisible();
 	// The range and the one before it, for 24h and for 1h.
 	await expect.poll(() => metrics(fake).length).toBe(4);
+});
+
+const rollouts = (id: string, filter: DeploymentsFilter) =>
+	widget(id, { case: "deployments", value: { filter, rows: 10 } }, { columns: 12 });
+const picked = (at: number) =>
+	page
+		.getByRole("group", { name: "Filter deployments by status" })
+		.elements()
+		.at(at)
+		?.querySelector('[aria-pressed="true"]')
+		?.textContent.replace(/\d+$/, "");
+const pick = async (at: number, name: string) => {
+	await page
+		.getByRole("button", { name: new RegExp(`^${name}`) })
+		.nth(at)
+		.click();
+};
+
+test("each Deployments widget keeps its picked filter in the address", async () => {
+	await open([rollouts("a", DeploymentsFilter.ALL), rollouts("b", DeploymentsFilter.FAILED)]);
+	await expect.poll(() => [picked(0), picked(1)]).toEqual(["All", "Failed"]);
+	await pick(0, "Running");
+	await pick(1, "In progress");
+	await expect.poll(() => new URLSearchParams(location.search).get("deploys")).toBe("running");
+	await expect.poll(() => new URLSearchParams(location.search).get("deploys-b")).toBe("progress");
+	await expect.poll(() => [picked(0), picked(1)]).toEqual(["Running", "In progress"]);
+});
+
+test("Back returns to the picked filter", async () => {
+	const fake = api([rollouts("a", DeploymentsFilter.ALL)]);
+	const { router } = await setup("dashboard", desktop, fake);
+	await pick(0, "Failed");
+	await section("Deployments").getByRole("link", { name: "View all" }).click();
+	await expect.poll(() => router.state.location.pathname).toContain("/deployments");
+	await router.navigate(-1);
+	await expect.poll(() => picked(0)).toBe("Failed");
+});
+
+test("a saved filter changed in Customize shows over the picked one", async () => {
+	const fake = api([rollouts("a", DeploymentsFilter.ALL)]);
+	await setup("dashboard", desktop, fake, "?env=production&deploys=running");
+	await expect.poll(() => picked(0)).toBe("Running");
+	await button("Customize").click();
+	await button("Deployments settings").click();
+	await page.getByRole("group", { name: "Opens on" }).getByRole("button", { name: "Failed" }).click();
+	await button("Close").click();
+	await expect.poll(() => picked(0)).toBe("Failed");
+});
+
+test("with no range in the header, every tile with one of its own says it", async () => {
+	const tile = (id: string, rangeSeconds: number) =>
+		widget(id, { case: "requests", value: {} }, { columns: 3, rangeSeconds });
+	await setup("dashboard", desktop, api([tile("d", 86_400), tile("w", 604_800)]), "?env=production&range=7d");
+	await expect.element(card("Requests").first()).toMatchTextContent("RangePast 24 hours");
+	await expect.element(card("Requests").nth(1)).toMatchTextContent("RangePast 7 days");
+	await expect.element(page.getByRole("group", { name: "Time range" })).not.toBeInTheDocument();
+});
+
+test("retrying the tiles never asks for every resource on behalf of a tile with none left", async () => {
+	const fake = api([
+		widget("g", { case: "requests", value: { resourceIds: [GONE] } }, { columns: 3 }),
+		widget("e", { case: "errors", value: { resourceIds: ["res-0"] } }, { columns: 3 }),
+	]);
+	fake.on(ObservabilityService, {
+		queryMetrics: () => {
+			throw new ConnectError("no telemetry", Code.Unavailable);
+		},
+	});
+	await setup("dashboard", desktop, fake);
+	await button("Retry").click();
+	await expect.poll(() => metrics(fake).length).toBeGreaterThanOrEqual(4);
+	expect(metrics(fake).filter((r) => r.scope?.resourceIds.join() !== "res-0")).toHaveLength(0);
+});
+
+test("a filter this version does not know opens on every status", async () => {
+	const newer = rollouts("a", DeploymentsFilter.ALL);
+	Object.assign(newer.settings.value!, { filter: 99 });
+	await open([newer]);
+	await expect.poll(() => picked(0)).toBe("All");
+});
+
+test("names already in the settings form stay while the changed list is read", async () => {
+	const fake = api([widget("b", { case: "builds", value: { rows: 5, resourceIds: ["res-0", "res-1"] } })]);
+	fake.on(ResourceService, {
+		listWorkspaceResources: async (request) => {
+			if (request.resourceIds.join() === "res-0") await new Promise(() => undefined);
+			return { resources: request.resourceIds.length === 0 ? [] : resources };
+		},
+	});
+	await setup("dashboard", desktop, fake);
+	await button("Customize").click();
+	await button("Builds settings").click();
+	const list = page.getByRole("group", { name: "Resources", exact: true });
+	await expect.element(list).toMatchTextContent(longName);
+	await button(`Remove ${lastName}`).click();
+	await expect.element(list).not.toMatchTextContent(lastName);
+	await expect.element(list).toMatchTextContent(longName);
+	await expect.element(list).not.toMatchTextContent("Loading");
+});
+
+test("chosen jobs without a schedule are said to have none", async () => {
+	const fake = api([widget("j", { case: "jobs", value: { resourceIds: ["res-job"] } })]);
+	const manual = create(ResourceSchema, {
+		id: "res-job",
+		name: "import",
+		type: ResourceType.JOB,
+		environments: [{ environmentId: "env-1", spec: { spec: { case: "job", value: { schedule: "" } } } }],
+	});
+	fake.on(ResourceService, { listWorkspaceResources: () => ({ resources: [manual] }) });
+	await setup("dashboard", desktop, fake);
+	await expect.element(section("Jobs")).toMatchTextContent("None of the chosen jobs has a schedule");
+});
+
+test("the rest of a narrowed tile's resources open Metrics on the same resources", async () => {
+	const fake = api([widget("r", { case: "requests", value: { resourceIds: ["res-0"] } }, { columns: 3 })]);
+	fake.on(ObservabilityService, {
+		queryMetrics: (request) => ({
+			series: Array.from({ length: 7 }, (_, i) => ({
+				resourceId: `res-${i.toString()}`,
+				points: [{ timestamp: { seconds: request.params!.endTime!.seconds - 7200n }, value: 1 }],
+			})),
+		}),
+	});
+	await setup("dashboard", desktop, fake);
+	await card("Requests").hover();
+	const rest = card("Requests").getByRole("link", { name: /more/ });
+	await expect.element(rest).toHaveAttribute("href", expect.stringContaining(`q=resource:${longName}`));
 });

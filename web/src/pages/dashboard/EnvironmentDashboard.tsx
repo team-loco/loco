@@ -50,7 +50,8 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 	const ranged = drawn.filter((widget) => widgetKind(widget)?.followsRange === true);
 	// The header offers a range while a widget has none of its own.
 	const followsRange = ranged.some((widget) => widget.rangeSeconds === undefined);
-	const pageScope = { ...scope, rangeMs: followsRange ? spanMs : undefined };
+	const firstDeploymentsId = drawn.find((widget) => widget.settings.case === "deployments")?.id;
+	const pageScope = { ...scope, rangeMs: followsRange ? spanMs : undefined, firstDeploymentsId };
 	const changes = draft === undefined ? 0 : countChanges(draft.base, draft.widgets);
 	const busy = save.isPending;
 

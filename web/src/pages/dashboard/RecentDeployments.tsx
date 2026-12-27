@@ -1,4 +1,5 @@
 import { ArrowRightIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQuery } from "@connectrpc/connect-query";
@@ -50,7 +51,7 @@ import { InlineCode } from "@/components/design/InlineCode";
 import { deploymentColumns, type DeploymentRow } from "@/pages/deployments/columns";
 
 import { failuresFirst, groupRollouts, rolloutProgress, rolloutReady, rolloutStatus, type Rollout } from "./rollouts";
-import type { DashboardScope } from "./widgets";
+import { deploysParam, type DashboardScope } from "./widgets";
 import { WidgetNotes } from "./WidgetNotes";
 
 // Each poll reads DEPLOYMENT_LOAD deployments, and deploy events refetch the list as they happen.
@@ -59,7 +60,8 @@ const IDLE_POLL_MS = 30_000;
 
 const DEPLOYS_VALUES = [ALL_DEPLOYMENTS, ...DEPLOYMENT_FILTERS.map((f) => f.value)];
 type Filter = (typeof DEPLOYS_VALUES)[number];
-const OPENS_ON: Record<DeploymentsFilter, Filter> = {
+// A newer server may send a filter this version does not know.
+const OPENS_ON: Partial<Record<DeploymentsFilter, Filter>> = {
 	[DeploymentsFilter.UNSPECIFIED]: ALL_DEPLOYMENTS,
 	[DeploymentsFilter.ALL]: ALL_DEPLOYMENTS,
 	[DeploymentsFilter.RUNNING]: "running",
@@ -203,7 +205,8 @@ export function RecentDeployments({
 }) {
 	const { orgId, workspaceId, environmentId, envSlug, envName, nowMs } = scope;
 	const navigate = useNavigate();
-	const [filter, setFilter] = useState(OPENS_ON[settings.filter]);
+	const parser = parseAsStringLiteral(DEPLOYS_VALUES).withDefault(OPENS_ON[settings.filter] ?? ALL_DEPLOYMENTS);
+	const [filter, setFilter] = useQueryState(deploysParam(widget.id, scope), parser.withOptions({ history: "replace" }));
 	const [openId, setOpenId] = useState<string | null>(null);
 	const toggle = (rollout: Rollout) => {
 		setOpenId((open) => (isOpen(rollout, open) ? null : rollout.deployments[0]!.id));
@@ -287,7 +290,7 @@ export function RecentDeployments({
 			value={[filter]}
 			onValueChange={(v: string[]) => {
 				const next = DEPLOYS_VALUES.find((f) => f === v[0]);
-				if (next !== undefined) setFilter(next);
+				if (next !== undefined) void setFilter(next);
 			}}
 		>
 			<ToggleGroupItem value={ALL_DEPLOYMENTS} count={total}>

@@ -173,14 +173,19 @@ export function JobSchedule({
 					error={error}
 					what="jobs"
 					rpc={listWorkspaceResources}
-					onRetry={async () => await Promise.all([selection.refetch(), listed.refetch(), activity.refetch()])}
+					// With no job listed there is no activity to read.
+					onRetry={async () => await selection.retry(listed.refetch, ...(jobs.length === 0 ? [] : [activity.refetch]))}
 				/>
 			) : data !== undefined && jobs.length === 0 ? (
 				<EmptyState
 					title={
-						<>
-							No scheduled jobs in <InlineCode>{envName}</InlineCode>
-						</>
+						settings.resourceIds.length === 0 ? (
+							<>
+								No scheduled jobs in <InlineCode>{envName}</InlineCode>
+							</>
+						) : (
+							"None of the chosen jobs has a schedule"
+						)
 					}
 				/>
 			) : (

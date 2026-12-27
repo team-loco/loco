@@ -93,7 +93,7 @@ export function useServiceMap(
 	const shown = first.data?.resources.filter((r) => !hidden.includes(r.id)).length ?? 0;
 	// Past one page the hidden ones cannot be counted out, so the whole count stands.
 	const total = read > pageSize ? read : shown;
-	const tooMany = limit !== undefined && first.data !== undefined && total > limit;
+	const tooMany = limit !== undefined && total > limit;
 	const small = limit === undefined || (first.data !== undefined && !tooMany);
 	const outputs = useQuery(
 		listResourceOutputs,

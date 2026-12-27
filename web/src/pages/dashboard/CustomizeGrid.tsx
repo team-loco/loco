@@ -14,6 +14,7 @@ import { SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
 import { GripVerticalIcon, SettingsIcon, XIcon } from "lucide-react";
+import { parseAsString, useQueryStates } from "nuqs";
 import { useState, type CSSProperties, type ReactNode } from "react";
 
 import { Button } from "@/components/design/Button";
@@ -24,7 +25,7 @@ import { RangeMenu } from "./RangeMenu";
 import { ResizeHandle } from "./ResizeHandle";
 import { SettingsSheet } from "./SettingsSheet";
 import { WidgetView } from "./WidgetView";
-import { widgetKind, type DashboardScope } from "./widgets";
+import { deploysParam, widgetKind, type DashboardScope } from "./widgets";
 
 /** Widgets stay in place during a drag: their sizes differ, so a preview of the new order would overlap them. */
 const holdStill = () => null;
@@ -153,6 +154,10 @@ function Cell({
 	);
 }
 
+function savedFilter(widget: DashboardWidget) {
+	return widget.settings.case === "deployments" ? widget.settings.value.filter : undefined;
+}
+
 /** The draft's drawn widgets, each with the controls that move, resize and remove it. */
 export function CustomizeGrid({
 	widgets,
@@ -173,7 +178,16 @@ export function CustomizeGrid({
 	// The widget whose settings are open.
 	const [configuring, setConfiguring] = useState<string>();
 	const configured = widgets.find((widget) => widget.id === configuring);
+	const deployments = widgets.filter((widget) => widget.settings.case === "deployments");
+	const [, setPickedFilters] = useQueryStates(
+		Object.fromEntries(deployments.map((widget) => [deploysParam(widget.id, scope), parseAsString])),
+		{ history: "replace" },
+	);
 	const change = (next: DashboardWidget) => {
+		// A new saved filter shows over the one picked in the address.
+		const previous = widgets.find((widget) => widget.id === next.id);
+		if (previous !== undefined && savedFilter(previous) !== savedFilter(next))
+			void setPickedFilters({ [deploysParam(next.id, scope)]: null });
 		onEdit((draft) => draft.map((widget) => (widget.id === next.id ? next : widget)));
 	};
 	const labels = widgetLabels(widgets);

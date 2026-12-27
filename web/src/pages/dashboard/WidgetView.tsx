@@ -34,15 +34,7 @@ export function WidgetView({
 		case "errorEvents":
 			return <ErrorEvents widget={widget} settings={widget.settings.value} scope={scope} />;
 		case "deployments":
-			// A new saved filter reopens the widget on it.
-			return (
-				<RecentDeployments
-					key={widget.settings.value.filter}
-					widget={widget}
-					settings={widget.settings.value}
-					scope={scope}
-				/>
-			);
+			return <RecentDeployments widget={widget} settings={widget.settings.value} scope={scope} />;
 		case "builds":
 			return <RecentBuilds widget={widget} settings={widget.settings.value} scope={scope} />;
 		case "jobs":

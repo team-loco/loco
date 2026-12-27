@@ -39,7 +39,12 @@ export function ResourceField({
 	const here = { environmentId: scope.environmentId, environmentScoped: true };
 	const narrow = setting.type === undefined ? here : { ...here, type: setting.type };
 	const search = useResourceSearch(scope.workspaceId, text, PAGE, open, narrow);
-	const names = new Map(selection.resources.map((r) => [r.id, r.name]));
+	// What each named resource was last found to be called; null is one that is deleted or unreadable.
+	const [shown, setShown] = useState<ReadonlyMap<string, string | null>>(() => new Map());
+	const found = new Map(selection.resources.map((r) => [r.id, r.name]));
+	const settled = selection.ready || selection.gone;
+	const answered = settled ? value.map((id) => [id, found.get(id) ?? null] as const) : [];
+	if (answered.some(([id, name]) => shown.get(id) !== name)) setShown(new Map([...shown, ...answered]));
 	const options = search.resources.filter((r) => !value.includes(r.id));
 	const full = value.length >= setting.max;
 	const failure = selection.error ?? search.error;
@@ -66,18 +71,18 @@ export function ResourceField({
 			) : (
 				<ul className="m-0 flex list-none flex-col divide-y divide-line rounded-lg border border-line p-0">
 					{value.map((id) => {
-						// A named resource the read did not find is deleted or unreadable.
-						const name = names.get(id) ?? (selection.ready || selection.gone ? "Unavailable resource" : "Loading…");
+						const known = shown.get(id);
+						const name = known === null ? "Unavailable resource" : (known ?? "Loading…");
 						return (
 							<li key={id} className="flex min-h-9 items-center gap-2 pr-1.5 pl-3">
-								<span className="min-w-0 flex-1 truncate text-[13px]" title={names.get(id) ?? id}>
+								<span className="min-w-0 flex-1 truncate text-[13px]" title={known ?? id}>
 									{name}
 								</span>
 								<Button
 									variant="ghost"
 									size="icon-xs"
 									disabled={disabled}
-									aria-label={`Remove ${names.get(id) ?? "unavailable resource"}`}
+									aria-label={`Remove ${known ?? "unavailable resource"}`}
 									onClick={() => {
 										onChange(value.filter((other) => other !== id));
 									}}
@@ -98,8 +103,10 @@ export function ResourceField({
 					if (details.reason === "input-change") setText(next);
 				}}
 				onValueChange={(id: string | null) => {
-					if (id === null) return;
-					onChange([...value, id]);
+					const picked = search.resources.find((r) => r.id === id);
+					if (picked === undefined) return;
+					setShown(new Map([...shown, [picked.id, picked.name]]));
+					onChange([...value, picked.id]);
 					setText("");
 				}}
 				open={open}

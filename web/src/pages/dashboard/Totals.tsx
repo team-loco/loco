@@ -413,8 +413,7 @@ function TrafficCard({
 	stepMs: number;
 	timeWindow: TrafficWindow;
 	range: string;
-	/** "gone" when none of the chosen resources is left. */
-	state: "loading" | "error" | "gone" | "ready";
+	state: "loading" | "error" | "ready";
 	names: ReadonlyMap<string, string> | undefined;
 	deleted: ReadonlyMap<string, string>;
 	hrefFor: (id: string) => string;
@@ -571,10 +570,10 @@ function useTraffic(widget: DashboardWidget, scope: DashboardScope) {
 	const prior = useTrafficCounts({ ...request.prior, enabled: enabled && request.comparable });
 	const loading = !enabled || traffic.isLoading;
 	const failed = (selection.error ?? traffic.error) !== null;
-	const state = selection.gone ? "gone" : failed ? "error" : loading ? "loading" : "ready";
+	// A tile with none of its chosen resources left shows no counts, as a failed one does.
+	const state = failed || selection.gone ? "error" : loading ? "loading" : "ready";
 	return {
 		spanMs,
-		dashboardMs,
 		selection,
 		stepMs: request.stepMs,
 		traffic,
@@ -605,7 +604,8 @@ export function TrafficWidget({
 	growLeft: boolean;
 }) {
 	const { orgId, workspaceId, environmentId, envSlug, nowMs } = scope;
-	const { spanMs, dashboardMs, selection, stepMs, traffic, points, prior, state } = useTraffic(widget, scope);
+	const { spanMs, selection, stepMs, traffic, points, prior, state } = useTraffic(widget, scope);
+	const chosen = selection.resources.map((r) => `resource:${r.slug}`).join(" ");
 	const timeWindow = { startMs: traffic.endMs - spanMs, endMs: traffic.endMs };
 	const trafficIds = [...new Set([...points, ...prior].map((p) => p.resourceId))].toSorted();
 	const names = useResourceNames(workspaceId, trafficIds);
@@ -640,10 +640,14 @@ export function TrafficWidget({
 			names={names}
 			deleted={deleted}
 			hrefFor={hrefForResource(scope)}
-			moreHref={observabilityPath(orgId, workspaceId, "metrics", { env: envSlug, range: spanMs })}
+			moreHref={observabilityPath(orgId, workspaceId, "metrics", {
+				env: envSlug,
+				range: spanMs,
+				...(chosen === "" ? {} : { q: chosen }),
+			})}
 			buckets={buckets ?? []}
 			nowMs={nowMs}
-			notes={widgetNotes(widget, spanMs, dashboardMs, found)}
+			notes={widgetNotes(widget, spanMs, scope.rangeMs, found)}
 			growLeft={growLeft}
 		/>
 	);
@@ -701,8 +705,9 @@ export function TrafficError({ widgets, scope }: { widgets: readonly DashboardWi
 		const selection = selections[i]!;
 		const spanMs = widgetSpanMs(widget, dashboardMs, retentionMs);
 		const request = trafficRequest(widget, scope, { spanMs, retentionMs, resourceIds: selection.ids });
-		const enabled = retentionMs !== undefined && selection.ready;
-		return trafficCountQueries(transport, { ...request.current, enabled });
+		// A read that is not to be sent is left out: a retry would send it, and it may share a key.
+		if (retentionMs === undefined || !selection.ready) return [];
+		return trafficCountQueries(transport, { ...request.current, enabled: true });
 	});
 	const unique = [...new Map(queries.map((query) => [hashKey(query.queryKey), query])).values()];
 	const results = useQueries({ queries: unique });
@@ -713,7 +718,12 @@ export function TrafficError({ widgets, scope }: { widgets: readonly DashboardWi
 			title="Couldn’t load metrics"
 			detail="Some requests, errors or bandwidth are missing."
 			error={error}
-			onRetry={async () => await Promise.all([...selections, ...results].map(async (read) => await read.refetch()))}
+			onRetry={async () =>
+				await Promise.all([
+					...selections.map(async (s) => await s.retry()),
+					...results.map(async (r) => await r.refetch()),
+				])
+			}
 		/>
 	);
 }

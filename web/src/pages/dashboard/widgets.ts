@@ -250,8 +250,10 @@ export function widgetNotes(
 ): Fact[] {
 	const kind = widgetKind(widget);
 	const shownMs = kind?.fixedSpanMs ?? spanMs;
-	const ownRange = shownMs !== undefined && dashboardMs !== undefined && shownMs !== dashboardMs;
-	const notes: Fact[] = ownRange ? [{ label: "Range", value: spanLabel(shownMs) }] : [];
+	// A range of the widget's own cannot be read off a header that offers none.
+	const compared = dashboardMs !== undefined || widget.rangeSeconds !== undefined;
+	const differs = shownMs !== undefined && shownMs !== dashboardMs;
+	const notes: Fact[] = compared && differs ? [{ label: "Range", value: spanLabel(shownMs) }] : [];
 	for (const setting of kind?.settings ?? []) {
 		if (setting.control === "resources" && found !== undefined) notes.push(...resourceNotes(setting, found));
 		if (setting.control !== "choice") continue;
@@ -271,4 +273,11 @@ export interface DashboardScope {
 	nowMs: number;
 	/** The range the page header picks; unset while no widget follows it. */
 	rangeMs?: number | undefined;
+	/** The page's first Deployments widget, whose picked filter is `deploys` in the address. */
+	firstDeploymentsId?: string | undefined;
+}
+
+/** The address parameter holding the filter picked on one Deployments widget. */
+export function deploysParam(widgetId: string, { firstDeploymentsId }: DashboardScope): string {
+	return widgetId === firstDeploymentsId ? "deploys" : `deploys-${widgetId}`;
 }

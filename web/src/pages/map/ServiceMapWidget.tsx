@@ -109,15 +109,10 @@ function WidgetBody({ scope, hidden }: { scope: DashboardScope; hidden: readonly
 		return (
 			<EmptyState
 				title={
-					hidden.length === 0 ? (
-						<>
-							No resources in <InlineCode>{scope.envName}</InlineCode>
-						</>
-					) : (
-						<>
-							No resources left to draw in <InlineCode>{scope.envName}</InlineCode>
-						</>
-					)
+					<>
+						No {hidden.length === 0 ? "resources" : "resources left to draw"} in{" "}
+						<InlineCode>{scope.envName}</InlineCode>
+					</>
 				}
 			/>
 		);

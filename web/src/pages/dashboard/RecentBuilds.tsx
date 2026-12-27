@@ -147,7 +147,7 @@ export function RecentBuilds({
 					error={failure}
 					what="builds"
 					rpc={listBuilds}
-					onRetry={async () => await Promise.all([selection.refetch(), listed.refetch()])}
+					onRetry={async () => await selection.retry(listed.refetch)}
 				/>
 			) : data?.builds.length === 0 ? (
 				<EmptyState
