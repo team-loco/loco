@@ -359,3 +359,31 @@ test("the map's hidden list offers resources of every environment", async () => 
 		.poll(() => fake.requests(ResourceService, "listWorkspaceResources").find((r) => r.query === "second"))
 		.toMatchObject({ environmentScoped: false, environmentId: "" });
 });
+
+const parameter = () => new URLSearchParams(location.search).get("deploys");
+const saveOpensOnFailed = async () => {
+	await button("Customize").click();
+	await button("Deployments settings").click();
+	await page.getByRole("group", { name: "Opens on" }).getByRole("button", { name: "Failed" }).click();
+	await button("Close").click();
+};
+
+test("Discard brings back the filter picked before Customize", async () => {
+	const fake = api([rollouts("a", DeploymentsFilter.ALL)]);
+	await setup("dashboard", desktop, fake, "?env=production&deploys=running");
+	await saveOpensOnFailed();
+	await expect.poll(parameter).toBeNull();
+	await button("Discard").click();
+	await expect.poll(() => picked(0)).toBe("Running");
+	expect(parameter()).toBe("running");
+});
+
+test("Reset to default clears the picked filter", async () => {
+	const fake = api([rollouts("a", DeploymentsFilter.FAILED)]);
+	await setup("dashboard", desktop, fake, "?env=production&deploys=running");
+	await button("Customize").click();
+	await button("Reset to default").click();
+	await button("Reset layout").click();
+	await expect.element(button("Customize")).toBeVisible();
+	await expect.poll(parameter).toBeNull();
+});

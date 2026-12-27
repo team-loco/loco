@@ -20,17 +20,25 @@ import { CustomizeGrid } from "./CustomizeGrid";
 import { DashboardSkeleton } from "./DashboardSkeleton";
 import { addWidget, countChanges } from "./layout";
 import { AllocationError, RangeSwitch, TrafficError, useRange } from "./Totals";
+import { usePickedFilters } from "./usePickedFilters";
 import { WidgetGrid } from "./WidgetGrid";
 import { widgetKind, type DashboardScope } from "./widgets";
+
+interface Draft {
+	base: DashboardWidget[];
+	widgets: DashboardWidget[];
+	picked: Record<string, string | null>;
+}
 
 /** One environment's dashboard in the person's layout, and the mode that edits it. */
 export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardScope; newResource: ReactNode }) {
 	const { saved, defaults, error, refetch, save } = useDashboardLayout(scope.environmentId);
-	// Set while customizing: the layout the person started from, and theirs.
-	const [draft, setDraft] = useState<{ base: DashboardWidget[]; widgets: DashboardWidget[] }>();
+	// Set while customizing: the layout the person started from, theirs, and the filters picked then.
+	const [draft, setDraft] = useState<Draft>();
 	const [adding, setAdding] = useState(false);
 	const [confirmingReset, setConfirmingReset] = useState(false);
 	const { spanMs } = useRange(scope);
+	const [picked, setPicked] = usePickedFilters([...(saved ?? []), ...(draft?.widgets ?? [])]);
 
 	if (saved === undefined) {
 		return (
@@ -59,11 +67,16 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 		setDraft((current) => current && { ...current, widgets: change(current.widgets) });
 	};
 	const customize = () => {
-		setDraft((current) => current ?? { base: saved, widgets: saved });
+		setDraft((current) => current ?? { base: saved, widgets: saved, picked });
 	};
 	const leave = () => {
 		save.reset();
 		setDraft(undefined);
+	};
+	// Puts the address back as it was, with the layout.
+	const discard = () => {
+		if (draft !== undefined) void setPicked(draft.picked);
+		leave();
 	};
 	const startAdding = () => {
 		customize();
@@ -97,7 +110,7 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 						Add widget
 					</Button>
 					{changes === 0 && (
-						<Button disabled={busy} onClick={leave}>
+						<Button disabled={busy} onClick={discard}>
 							Done
 						</Button>
 					)}
@@ -143,7 +156,7 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 							count={changes}
 							saving={busy}
 							disabledReason={null}
-							onDiscard={leave}
+							onDiscard={discard}
 							onSave={() => {
 								save.mutate(draft.widgets, { onSuccess: leave });
 							}}
@@ -174,7 +187,12 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 				confirmLabel="Reset layout"
 				onConfirm={() => {
 					setConfirmingReset(false);
-					save.mutate(undefined, { onSuccess: leave });
+					save.mutate(undefined, {
+						onSuccess: () => {
+							void setPicked(null);
+							leave();
+						},
+					});
 				}}
 				onClose={() => {
 					setConfirmingReset(false);

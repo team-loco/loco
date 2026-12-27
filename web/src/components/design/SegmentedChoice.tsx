@@ -2,6 +2,8 @@ import { cn } from "@/lib/utils";
 
 import { ToggleGroup, ToggleGroupItem } from "./ToggleGroup";
 
+const NARROW_COLUMNS = ["grid-cols-1", "grid-cols-2", "grid-cols-3", "grid-cols-4"];
+
 export function SegmentedChoice({
 	label,
 	options,
@@ -22,12 +24,12 @@ export function SegmentedChoice({
 	className?: string;
 }) {
 	return (
-		// Narrow screens cannot fit a row of sizes, so the options wrap into an even grid there.
+		// Narrow screens cannot fit a row of sizes, so the options fill an even grid of up to four columns there.
 		<ToggleGroup
 			variant="segmented"
 			aria-label={label}
 			aria-describedby={describedBy}
-			className={cn("grid w-full grid-cols-4 sm:flex sm:w-max", className)}
+			className={cn("grid w-full sm:flex sm:w-max", NARROW_COLUMNS[Math.min(options.length, 4) - 1], className)}
 			value={value === "" ? [] : [value]}
 			disabled={disabled}
 			onValueChange={(next: string[]) => {

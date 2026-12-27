@@ -129,7 +129,7 @@ const WIDGET_KINDS: Partial<Record<WidgetKind, WidgetKindInfo>> = {
 				label: "Level",
 				options: [
 					{ value: false, label: "Errors" },
-					{ value: true, label: "Errors and warnings", note: { label: "Level", value: "Errors and warnings" } },
+					{ value: true, label: "Errors and warnings", note: { label: "With", value: "warnings" } },
 				],
 			},
 			ROWS,
