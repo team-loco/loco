@@ -105,6 +105,10 @@ staticPasswords:
     username: session-admin
     userID: f6a8c178-d29f-4f86-be8f-9db78ce914d3
     hash: "$2y$10$vfSi9m1OEnaluYBI3vRm1.Wi6fm//wfdPE4aN.IvABgykcA.5NBsi"
+  - email: service-map@test.local
+    username: service-map
+    userID: 4e2e41db-d66e-44c3-8891-85d35cbbf416
+    hash: "$2y$10$vfSi9m1OEnaluYBI3vRm1.Wi6fm//wfdPE4aN.IvABgykcA.5NBsi"
 staticClients:
   - id: loco-e2e
     name: Loco component test fixtures
