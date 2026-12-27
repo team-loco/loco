@@ -220,17 +220,18 @@ test("a query the API rejects shows its error, and Clear restores every resource
 });
 
 test("a selection past the term limit shows the error and keeps the lists to deselect from", async () => {
-	const message = "query has more than 100 terms";
 	const codes = Array.from({ length: 101 }, (_, i) => `r-${i}`);
 	const api = regionalApi().on(ObservabilityService, {
 		queryMetrics: (req) => {
-			if (req.params!.query.split(" OR ").length > 100) throw syntaxError(message, 1);
+			if (req.params!.query.split(" OR ").length > 100) throw syntaxError("query has more than 100 terms", 1);
 			return { series: [{ resourceId: "", labels: { "loco.region": "us-ca-1" }, points }] };
 		},
 	});
 	const q = `(${codes.map((code) => `region:${code}`).join(" OR ")})`;
 	await renderControls(api, `&view=metrics&range=1h&q=${encodeURIComponent(q)}`);
-	await expect.poll(() => document.querySelector("[role=alert]")?.textContent).toBe(message);
+	await expect
+		.poll(() => document.querySelector("[role=alert]")?.textContent)
+		.toBe("Too many resources and regions selected. Deselect some to see metrics.");
 	await button("101 regions").click();
 	await page.getByRole("option", { name: "r-0", exact: true }).click();
 	await userEvent.keyboard("{Escape}");

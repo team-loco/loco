@@ -429,7 +429,7 @@ export function MetricsView() {
 					<QueryErrorLine error={rejected} />
 				) : (
 					<p role="alert" className="text-sm text-bad-fg">
-						{rejected.message}
+						Too many resources and regions selected. Deselect some to see metrics.
 					</p>
 				)}
 			</>
