@@ -125,8 +125,10 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 					throw syntaxError("metrics have no message to search; filter by key:value", 1);
 				const collector = request.params!.metricName.startsWith("otelcol_") ? "node-collector" : "";
 				const sender = request.params!.attributes["component"] ?? collector;
-				const [, name = "", star = ""] = /component:([\w-]+)(\*?)/.exec(request.params!.query) ?? [];
-				const matches = star === "*" ? sender.startsWith(name) : name === "" || sender === name;
+				const named = [...request.params!.query.matchAll(/component:([\w-]+)(\*?)/g)];
+				const matches =
+					named.length === 0 ||
+					named.some(([, name = "", star]) => (star === "*" ? sender.startsWith(name) : sender === name));
 				if (!matches) return { series: [] };
 				const points = [
 					{ timestamp: stamp(900), value: 2 },
@@ -415,6 +417,20 @@ test("a group is sent whole, region terms draw regional lines, and a rejected qu
 	await expect.element(page.getByRole("alert")).toMatchTextContent("metrics have no message to search");
 	expect(new URLSearchParams(router.state.location.search).get("q")).toBe("timeout");
 	await expect.element(page.getByRole("heading", { name: "API", exact: true })).not.toBeInTheDocument();
+});
+
+test("picking a second component reads both sections", async () => {
+	const { router } = await setup(`${metricsRoute}&q=component:loco-api`);
+	const search = page.getByRole("combobox", { name: "Search and filter" });
+	await search.fill("component:loco-contr");
+	await page.getByRole("option", { name: /^component:loco-controller/ }).click();
+	await userEvent.keyboard("{Escape}");
+	await expect
+		.poll(() => new URLSearchParams(router.state.location.search).get("q"))
+		.toBe("(component:loco-api OR component:loco-controller)");
+	for (const name of ["API", "Application controller"])
+		await expect.element(page.getByRole("heading", { name, exact: true })).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: "Dashboard", exact: true })).not.toBeInTheDocument();
 });
 
 test("clearing a cluster filter restores every metric group", async () => {

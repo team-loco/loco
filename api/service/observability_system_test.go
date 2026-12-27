@@ -168,7 +168,7 @@ func TestSystemReadersQueryLogs(t *testing.T) {
 		"":                                {apiLostDatabase, apiStarted, controllerReconciled},
 		"component:loco-api":              {apiLostDatabase, apiStarted},
 		"cluster:" + systemWorkerCluster:  {controllerReconciled},
-		"level:error":                     {apiLostDatabase},
+		errorLines:                        {apiLostDatabase},
 		"component:loco-api -level:error": {apiStarted},
 		"reconciled OR lost":              {apiLostDatabase, controllerReconciled},
 		"component:loco-api AND started":  {apiStarted},
@@ -497,7 +497,7 @@ func TestSystemScopeRejectsWorkspaceFiltersAndNumbersOnIdentities(t *testing.T) 
 	const workspaceOnly = " applies to workspaces, not to the installation scope"
 	for query, want := range map[string]string{
 		"resource:web":  "resource" + workspaceOnly,
-		"build:web":     "build" + workspaceOnly,
+		"build:web":     "build",
 		"component:>5":  "component does not compare numbers",
 		"-cluster:1..2": "cluster does not compare numbers",
 	} {

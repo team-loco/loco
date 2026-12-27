@@ -15,13 +15,15 @@ func TestValidateMetricsFilter(t *testing.T) {
 	for query, want := range map[string]string{
 		"":                                       "",
 		"resource:web -(region:us-* OR code:>1)": "",
-		"level:error OR resource:web":            "",
 		"cluster:>5":                             "",
 		"resource:web timeout":                   noText + " at position 14",
-		`(é:1 OR "two words")`:                   noText + " at position 9",
+		`é:1 k:v -(a:b OR "two words") later`:    noText + " at position 18",
 		"resource:web -@user.id:42":              "metrics have no message; write attributes as key:value at position 15",
 		"loco.workspace.id:w":                    "loco.workspace.id is reserved; filter by resource or region at position 1",
 		"code:1 resource:>5":                     "resource does not compare numbers at position 8",
+		"replica:>5":                             "replica does not compare numbers at position 1",
+		"replica:web-* -(a:b OR level:error)":    "level does not apply to metrics at position 24",
+		"span:GET":                               "span does not apply to metrics at position 1",
 		"region:1..2":                            "region does not compare numbers at position 1",
 	} {
 		err := ValidateMetricsFilter(mustParse(t, query))
@@ -59,6 +61,7 @@ func TestMetricsFilterReadsNamedFieldsFromTheirColumns(t *testing.T) {
 		workspace, query, sql string
 		args                  []any
 	}{
+		{testWorkspaceID, "replica:web-*", "startsWith(Replica, ?)", []any{"web-"}},
 		{testWorkspaceID, "resource:WEB", "ResourceId IN (?)", []any{testResourceID}},
 		{
 			testWorkspaceID, "(resource:web OR resource:worker)",
@@ -83,7 +86,7 @@ func TestMetricsFilterReadsNamedFieldsFromTheirColumns(t *testing.T) {
 
 func FuzzMetricsFilterSQLBindsEveryValue(f *testing.F) {
 	for _, seed := range []string{
-		`path:"/a:b" OR -code:err*`, `resource:web* -(region:us-* OR status:200..299)`,
+		`path:"/a:b" OR -code:err*`, `resource:web* -(region:us-* OR code:200..299)`,
 		`user.name:"o'brien" empty:"" component:"'; DROP TABLE otel_metrics_gauge; --"`,
 	} {
 		f.Add(seed)

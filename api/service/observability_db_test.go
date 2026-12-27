@@ -146,7 +146,7 @@ func readCalls() map[string]readCall {
 			_, err = stream.Receive()
 			return err
 		},
-		"QueryMetrics": func(ctx context.Context, client observabilityClient, workspace string, resources []string) error {
+		metricsRPC: func(ctx context.Context, client observabilityClient, workspace string, resources []string) error {
 			start, end := window()
 			if workspace == installationScope {
 				_, err := client.admin.QueryMetrics(ctx, &adminv1.QueryMetricsRequest{

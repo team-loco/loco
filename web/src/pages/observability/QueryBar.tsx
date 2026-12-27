@@ -44,11 +44,12 @@ import {
 	recentQueries,
 	recentQuery,
 	sameToken,
-	searchesText,
 	shownRecent,
 	tokenSupport,
 	fieldValue,
+	searchesText,
 	viewFields,
+	withAnotherChoice,
 } from "./query";
 import type { ObservabilityView } from "@/lib/routes";
 import { Dot } from "./shared";
@@ -107,6 +108,11 @@ function searchLabel(view: ObservabilityView, text: string): string {
 	}
 }
 
+/** The text a person continues typing after: a group ends with a space, so the next word starts a term. */
+function editable(text: string): string {
+	return text.endsWith(")") ? `${text} ` : text;
+}
+
 function useOpenState(onChange: ((open: boolean) => void) | undefined) {
 	const [open, setOpen] = useState(false);
 	const change = (next: boolean) => {
@@ -155,11 +161,11 @@ export function QueryInput({
 	onOpenChange,
 }: QueryBarProps & { state: QueryState }) {
 	const { orgId, workspaceId, installation = false, view, tokens, text: applied, setQuery, resourceByName } = state;
-	const [text, setText] = useState(applied);
+	const [text, setText] = useState(() => editable(applied));
 	const [synced, setSynced] = useState(applied);
 	if (synced !== applied) {
 		setSynced(applied);
-		setText(applied);
+		setText(editable(applied));
 	}
 	const [open, setOpen] = useOpenState(onOpenChange);
 	const [now, setNow] = useState(Date.now);
@@ -199,6 +205,17 @@ export function QueryInput({
 	const addToken = (t: Token) => {
 		const rest = text.split(" ");
 		rest.pop();
+		// Events matches either of two terms of one field; the other views need a group.
+		const either =
+			t.neg || view === "events" ? null : withAnotherChoice(queryStr(tokens, rest.join(" ")), t.key, t.value);
+		if (either !== null) {
+			const next = parseQuery(either);
+			setText(editable(next.text));
+			setQuery(next.tokens, next.text);
+			setOpen(true);
+			focusInput();
+			return;
+		}
 		// A term of a query with OR or parentheses stays in the text, where its place decides what it means.
 		if (hasBoolean(text)) {
 			setText(`${[...rest, queryStr([t], "")].join(" ")} `);

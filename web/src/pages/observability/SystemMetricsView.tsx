@@ -70,7 +70,7 @@ export function SystemMetricsView() {
 	// A choice of components that each have a section reads only those; any other query reads every section.
 	const components = chosenValues(query, "component");
 	const everySection = components.length === 0 || components.some((c) => !COMPONENTS.has(c));
-	const chosen = (component: string | null) => everySection || (component !== null && components.includes(component));
+	const chosen = (component: string | null) => everySection || components.some((c) => c === component);
 	const charts = CHARTS.filter((c) => chosen(c.group.component));
 	const { results, resultsOf, seriesOf } = useSystemCharts(charts, scope, spanMs, endMs, clusterNames);
 	const pipeline = usePipelineCharts(everySection ? PIPELINE_CHARTS : [], scope, spanMs, endMs, clusterNames);
@@ -87,7 +87,8 @@ export function SystemMetricsView() {
 		if (named === null) return false;
 		const region = clusterRegions.get(id)?.toLowerCase() ?? "";
 		const inRegion = named.region.length === 0 || named.region.some((r) => r.toLowerCase() === region);
-		return inRegion && (named.cluster.length === 0 || named.cluster.includes(id));
+		const inCluster = named.cluster.length === 0 || named.cluster.includes(id);
+		return inRegion && inCluster;
 	};
 	const actions = (t: number): PinAction[] => {
 		const around = aroundWindow(t, Date.now());

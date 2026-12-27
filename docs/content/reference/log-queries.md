@@ -100,7 +100,7 @@ Text matches anywhere in the root span's name, ignoring case: `checkout` matches
 | `resource` | Traces with a span from the resource with this name, ignoring case. |
 | any other key | The span attribute of that name, or the resource attribute when the span has no such span attribute. |
 
-Keys starting with `loco.` are reserved. Traces count only the spans within the time range and the resources and environment the request selects, so a span outside them does not make its trace match.
+Traces have no field for the Loco region: `region:us-ca-1` reads an attribute named `region`. Keys starting with `loco.` are reserved. Traces count only the spans within the time range and the resources and environment the request selects, so a span outside them does not make its trace match.
 
 `ListTraces` pages continue after the last trace's sort value and ID. Keep the same scope, time range, query and order when using a page token. A new trace arriving before that position does not shift the next page. Results are live: more spans can change a trace's name, start time, duration, status or span count and move it in the selected order. Refresh from the first page to see those changes; a fixed time range is not a snapshot of received data.
 
@@ -133,9 +133,10 @@ The `query` field of `QueryMetrics` and `QueryRequestMetrics` takes the same syn
 | --- | --- |
 | `resource` | The resource with this name, ignoring case. |
 | `region` | The region the point was recorded in, ignoring case. |
+| `replica` | The replica, written as in log queries. |
 | any other key | The data point attribute of that name, or the resource attribute when the point has no such attribute. `QueryRequestMetrics` reads the gateway's access log, whose attributes include `method` and `response_code`. |
 
-Keys starting with `loco.` are reserved. The query applies within the request's scope: it never returns a resource the caller cannot read.
+The other fields of log and trace queries, such as `level`, `trace` and `status`, do not apply to metrics, and a metrics query that uses one fails. Keys starting with `loco.` are reserved. The query applies within the request's scope: it never returns a resource the caller cannot read.
 
 The dashboard's metrics view builds the query from its resource and region lists: two resources and a region become `(resource:api OR resource:web) region:us-ca-1`. A query from a link or from another view that the lists cannot show, such as `-resource:api`, appears as it is written, with a **Clear** button. Choosing from a list replaces it.
 
@@ -146,7 +147,9 @@ The dashboard's metrics view builds the query from its resource and region lists
 
 ## Moving between logs, metrics and traces
 
-The dashboard keeps the range and part of the query when you move between these views. It keeps each term with a field that both views read alike: `resource` everywhere, and `region` between logs and metrics. It drops other terms, such as `level:error` or text. A group or a query with `OR` stays whole when it has such a field: `resource:api OR level:error` reaches metrics as written.
+The dashboard keeps the range and part of the query when you move between these views. It keeps each term whose fields both views read alike: `resource` everywhere, and `region` and `replica` between logs and metrics. It drops other terms, such as `level:error` or text. A group, or a query with `OR`, moves whole when both views read all its fields alike and is dropped otherwise: `resource:api OR region:us-ca-1` reaches metrics as written, and `resource:api OR level:error` does not reach it.
+
+Picking a second value of a field from the filter box's suggestions matches either value: `region:us-ca-1` and a pick of `eu-west-1` become `(region:us-ca-1 OR region:eu-west-1)`.
 
 ## Limits and errors
 

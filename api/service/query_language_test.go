@@ -23,11 +23,15 @@ const (
 	sharedOtherRegion  = "de-he-1"
 	sumAggregation     = "sum"
 	teamAttribute      = "team"
+	replicaAttribute   = "loco.replica"
+	errorLines         = "level:error"
+	metricsRPC         = "QueryMetrics"
+	requestsRPC        = "QueryRequestMetrics"
 	codeAttribute      = "code"
 )
 
-// sharedRecord is stored as a log line, a one-span trace, a gauge point and an access log. Its bit is
-// the point's value, so a sum names the points it holds.
+// sharedRecord is stored as an error log line, a one-span trace, a gauge point and an access log, all
+// from the replica of its name. Its bit is the point's value, so a sum names the points it holds.
 type sharedRecord struct {
 	name, trace, region, team string
 	bit                       int
@@ -51,6 +55,7 @@ func insertSharedRecords(
 			retentionAttribute:           "1",
 			testTelemetryRegionAttribute: row.region,
 			teamAttribute:                row.team,
+			replicaAttribute:             row.name,
 			componentAttribute:           gatewayComponent,
 		}
 		access := maps.Clone(row.attributes)
@@ -60,7 +65,8 @@ func insertSharedRecords(
 			args []any
 		}{
 			{
-				"INSERT INTO otel_logs (Timestamp, Body, ResourceAttributes, LogAttributes) VALUES (?, ?, ?, ?)",
+				"INSERT INTO otel_logs (Timestamp, SeverityText, Body, ResourceAttributes, LogAttributes) " +
+					"VALUES (?, 'error', ?, ?, ?)",
 				[]any{at, row.name, resource, access},
 			},
 			{
@@ -127,8 +133,10 @@ func TestOneQueryMatchesTheSameRecordsInLogsMetricsAndTraces(t *testing.T) {
 
 	for query, tc := range map[string]struct {
 		want []string
-		// regional marks a query on region, which traces read as a plain attribute.
-		regional bool
+		// notTraces marks a query on a field traces read as a plain span attribute.
+		notTraces bool
+		// logsOnly marks a query on a field metrics reject; traces read it as a plain span attribute.
+		logsOnly bool
 	}{
 		"":                                    {want: []string{webUS, webEU, workerUS}},
 		"resource:WEB":                        {want: []string{webUS, webEU}},
@@ -147,12 +155,16 @@ func TestOneQueryMatchesTheSameRecordsInLogsMetricsAndTraces(t *testing.T) {
 		"code:s*":                             {want: []string{workerUS}},
 		`nick:""`:                             {want: []string{webUS}},
 		`-nick:""`:                            {want: []string{webEU, workerUS}},
-		"level:error OR resource:worker":      {want: []string{workerUS}},
+		errorLines:                            {want: []string{webUS, webEU, workerUS}, logsOnly: true},
+		"-" + errorLines:                      {logsOnly: true},
+		"-level:error OR resource:worker":     {want: []string{workerUS}, logsOnly: true},
+		"replica:webus":                       {want: []string{webUS}, notTraces: true},
+		"-replica:web*":                       {want: []string{workerUS}, notTraces: true},
 		"resource:worker OR code:503":         {want: []string{webEU, workerUS}},
 		"-(resource:worker OR code:503)":      {want: []string{webUS}},
-		"region:US-*":                         {want: []string{webUS, workerUS}, regional: true},
-		"-region:us-ca-1 OR resource:worker":  {want: []string{webEU, workerUS}, regional: true},
-		"(resource:web OR team:a) region:us*": {want: []string{webUS, workerUS}, regional: true},
+		"region:US-*":                         {want: []string{webUS, workerUS}, notTraces: true},
+		"-region:us-ca-1 OR resource:worker":  {want: []string{webEU, workerUS}, notTraces: true},
+		"(resource:web OR team:a) region:us*": {want: []string{webUS, workerUS}, notTraces: true},
 	} {
 		t.Run(query, func(t *testing.T) {
 			t.Parallel()
@@ -180,8 +192,21 @@ func TestOneQueryMatchesTheSameRecordsInLogsMetricsAndTraces(t *testing.T) {
 					Aggregation: sumAggregation, CombineResources: true, Query: query,
 				},
 			})
-			if err != nil {
-				t.Fatal(err)
+			requests, requestsErr := client.QueryRequestMetrics(ctx, &observabilityv1.QueryRequestMetricsRequest{
+				WorkspaceId: scope.GetWorkspaceId(), EnvironmentId: scope.GetEnvironmentId(),
+				ResourceIds: []string{f.resource.String(), f.otherResource.String()},
+				StartTime:   start, EndTime: end, IntervalSeconds: 60, Query: query,
+			})
+			if tc.logsOnly {
+				for rpc, rejected := range map[string]error{metricsRPC: err, requestsRPC: requestsErr} {
+					if connect.CodeOf(rejected) != connect.CodeInvalidArgument {
+						t.Errorf("%s: %v, want invalid argument", rpc, rejected)
+					}
+				}
+				return
+			}
+			if err != nil || requestsErr != nil {
+				t.Fatal(err, requestsErr)
 			}
 			total := 0
 			for _, series := range metrics.GetSeries() {
@@ -195,23 +220,15 @@ func TestOneQueryMatchesTheSameRecordsInLogsMetricsAndTraces(t *testing.T) {
 					points = append(points, row.name)
 				}
 			}
-			check("QueryMetrics", points)
+			check(metricsRPC, points)
 
-			requests, err := client.QueryRequestMetrics(ctx, &observabilityv1.QueryRequestMetricsRequest{
-				WorkspaceId: scope.GetWorkspaceId(), EnvironmentId: scope.GetEnvironmentId(),
-				ResourceIds: []string{f.resource.String(), f.otherResource.String()},
-				StartTime:   start, EndTime: end, IntervalSeconds: 60, Query: query,
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
 			var paths []string
 			for _, bucket := range requests.GetBuckets() {
 				paths = append(paths, bucket.GetPath()[1:])
 			}
-			check("QueryRequestMetrics", paths)
+			check(requestsRPC, paths)
 
-			if tc.regional {
+			if tc.notTraces {
 				return
 			}
 			traces, err := client.ListTraces(ctx, &observabilityv1.ListTracesRequest{
@@ -264,6 +281,18 @@ func TestAMetricsQueryNeverWidensTheScope(t *testing.T) {
 			ReadableResources: true,
 		}
 	}
+	requests := func(query, id string) *observabilityv1.QueryRequestMetricsRequest {
+		scope, params := request(query, id).GetScope(), request(query, id).GetParams()
+		return &observabilityv1.QueryRequestMetricsRequest{
+			WorkspaceId:     scope.GetWorkspaceId(),
+			EnvironmentId:   scope.GetEnvironmentId(),
+			ResourceIds:     scope.GetResourceIds(),
+			StartTime:       params.GetStartTime(),
+			EndTime:         params.GetEndTime(),
+			IntervalSeconds: 60,
+			Query:           query,
+		}
+	}
 	for query, want := range map[string]float64{
 		"":                                1,
 		"resource:web":                    1,
@@ -288,9 +317,26 @@ func TestAMetricsQueryNeverWidensTheScope(t *testing.T) {
 				t.Errorf("%s scope, %q sums to %v, want %v", scope, query, got, want)
 			}
 		}
+		response, err := client.QueryRequestMetrics(ctx, requests(query, f.resource.String()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		count := 0.0
+		for _, bucket := range response.GetBuckets() {
+			if bucket.GetPath() != "/readable" {
+				t.Errorf("QueryRequestMetrics with %q returns %s", query, bucket.GetPath())
+			}
+			count += float64(bucket.GetRequests())
+		}
+		if count != want {
+			t.Errorf("QueryRequestMetrics with %q counts %v requests, want %v", query, count, want)
+		}
 	}
 	_, err := client.QueryMetrics(ctx, request("resource:web", f.otherResource.String()))
-	if connect.CodeOf(err) != connect.CodePermissionDenied {
-		t.Errorf("naming an unreadable resource: %v, want permission denied", err)
+	_, requestsErr := client.QueryRequestMetrics(ctx, requests("resource:web", f.otherResource.String()))
+	for rpc, err := range map[string]error{metricsRPC: err, requestsRPC: requestsErr} {
+		if connect.CodeOf(err) != connect.CodePermissionDenied {
+			t.Errorf("%s naming an unreadable resource: %v, want permission denied", rpc, err)
+		}
 	}
 }

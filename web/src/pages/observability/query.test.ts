@@ -36,6 +36,7 @@ import {
 	type RecentQuery,
 	type Token,
 	readChoices,
+	withAnotherChoice,
 	withChoice,
 	withResources,
 } from "./query";
@@ -302,6 +303,14 @@ describe("log queries", () => {
 	test("reads build logs across environments", () => {
 		expect(buildBackendQuery(parseQuery("build:b-123").tokens, "", null).allEnvironments).toBe(true);
 		expect(buildBackendQuery(parseQuery("-build:b-123").tokens, "", null).allEnvironments).toBe(false);
+		for (const [q, all] of [
+			["build:b-123 (level:error OR level:warn)", true],
+			["(build:b-1 OR build:b-2)", true],
+			["build:b-123 OR level:error", false],
+		] as const) {
+			const { tokens, text } = parseQuery(q);
+			expect({ q, all: buildBackendQuery(tokens, text, null).allEnvironments }).toEqual({ q, all });
+		}
 	});
 
 	test("scopes to the readable resources and waits until one is known", () => {
@@ -326,9 +335,14 @@ describe("carriedQuery", () => {
 		for (const from of views) for (const to of views) expect(carriedQuery(from, to, q)).toBe(q);
 	});
 
-	test("never splits an OR: it goes whole with a shared field, and not at all without one", () => {
-		expect(carriedQuery("logs", "metrics", "resource:a OR level:error")).toBe("resource:a OR level:error");
-		expect(carriedQuery("logs", "metrics", "-(resource:a OR timeout) level:error")).toBe("-(resource:a OR timeout)");
+	test("carries an OR whole when both views read its every field alike, and drops it otherwise", () => {
+		const both = "-(resource:a OR region:us-ca-1)";
+		expect(carriedQuery("logs", "metrics", `${both} level:error`)).toBe(both);
+		expect(carriedQuery("logs", "traces", both)).toBeNull();
+		expect(carriedQuery("metrics", "logs", "resource:a OR replica:web-*")).toBe("resource:a OR replica:web-*");
+		expect(carriedQuery("logs", "metrics", "resource:a OR level:error")).toBeNull();
+		expect(carriedQuery("traces", "logs", "resource:a OR status:error")).toBeNull();
+		expect(carriedQuery("logs", "metrics", "-(resource:a OR timeout) region:us-ca-1")).toBe("region:us-ca-1");
 		expect(carriedQuery("logs", "metrics", 'level:error OR "resource:a down"')).toBeNull();
 		expect(carriedQuery("logs", "traces", "resource:a AND (level:error OR level:warn)")).toBe("resource:a");
 	});
@@ -394,6 +408,13 @@ describe("choices", () => {
 		expect(withChoice("(level:error OR level:warn) -level:debug", "level", ["warn"])).toBe("-level:debug level:warn");
 		expect(withChoice("a OR b", "level", ["warn"])).toBe("(a OR b) level:warn");
 		expect(withChoice("level:error", "level", [])).toBe("");
+	});
+
+	test("adds a value to a field's choice, and leaves a field without one alone", () => {
+		expect(withAnotherChoice("cluster:c1 node:n1", "cluster", "c2")).toBe("node:n1 (cluster:c1 OR cluster:c2)");
+		expect(withAnotherChoice("(cluster:c1 OR cluster:c2)", "cluster", "c2")).toBe("(cluster:c1 OR cluster:c2)");
+		expect(withAnotherChoice("-cluster:c1", "cluster", "c2")).toBeNull();
+		expect(withAnotherChoice("cluster:c1", "cluster", "c*")).toBeNull();
 	});
 });
 

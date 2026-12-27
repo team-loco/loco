@@ -39,6 +39,8 @@ import { choiceTerm, parseQuery, queryError, queryStr, readChoices } from "./que
 import { QueryErrorLine } from "./QueryBar";
 
 const REFRESH_MS = 60_000;
+/** The most resources a list or deployment request can name. */
+const MAX_LISTED = 100;
 const PREFS = {
 	units: parseAsStringLiteral(["Usage", "% of limit"]).withDefault("Usage"),
 	replicas: parseAsStringLiteral(["Total", "Per replica"]).withDefault("Total"),
@@ -122,10 +124,17 @@ export function MetricsView() {
 	const perPod = single && prefs.replicas === "Per replica";
 	const combineResources = slugs.length === 0 || prefs.comparison === "Combine";
 	const percent = prefs.units === "% of limit";
+	const listable = resourceIds.length <= MAX_LISTED;
 	const regionQuery = useQuery({
 		...createQueryOptions(
 			listWorkspaceResources,
-			{ workspaceId, environmentId, resourceIds, pageSize: 1, includeFacets: true },
+			{
+				workspaceId,
+				environmentId,
+				resourceIds: listable ? resourceIds : [],
+				pageSize: 1,
+				includeFacets: true,
+			},
 			{ transport },
 		),
 		enabled: ready && selectionReady,
@@ -223,6 +232,7 @@ export function MetricsView() {
 		else if (i === 1) divisor = BYTES_PER_MI;
 		return regionalSeries(q.data ?? [], names, colors, divisor);
 	});
+	const marksDeployments = !custom && listable;
 	const deploymentQuery = useQuery({
 		...createQueryOptions(
 			queryDeploymentBuckets,
@@ -237,7 +247,7 @@ export function MetricsView() {
 			},
 			{ transport },
 		),
-		enabled: enabled && !custom && resourceIds.length <= 100,
+		enabled: enabled && marksDeployments,
 		refetchInterval: endMs === undefined ? REFRESH_MS : false,
 	});
 	const buckets = deploymentQuery.data?.buckets ?? [];
@@ -349,7 +359,8 @@ export function MetricsView() {
 			</>
 		);
 	}
-	if (enabled && metricsError !== null && rejected === null) {
+	const failed = metricsError !== null && rejected === null;
+	if (enabled && failed) {
 		return (
 			<>
 				<ViewHeader />

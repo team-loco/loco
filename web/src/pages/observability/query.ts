@@ -249,11 +249,13 @@ function alternatives(q: string): string[][] | null {
 	};
 	for (const [piece] of q.matchAll(PIECE_RE)) {
 		if (piece === '"') return null;
-		if (depth === 0 && piece.trim() === "") {
+		const between = depth === 0;
+		if (between && piece.trim() === "") {
 			endTerm();
 			continue;
 		}
-		if (depth === 0 && piece === "(" && term !== "-") endTerm();
+		const opensGroup = piece === "(" && term !== "-";
+		if (between && opensGroup) endTerm();
 		term += piece;
 		if (piece === "(") depth++;
 		if (piece !== ")") continue;
@@ -306,7 +308,8 @@ function readChoice(term: string): Choice | null {
 	if (key === undefined) return null;
 	const values: string[] = [];
 	for (const field of fields) {
-		if (field?.key !== key || field.neg || !isExact(field.value)) return null;
+		if (field?.key !== key) return null;
+		if (field.neg || !isExact(field.value)) return null;
 		values.push(unquoteValue(field.value));
 	}
 	return { key, values: [...new Set(values)] };
@@ -324,7 +327,9 @@ export function readChoices<K extends string>(q: string, keys: readonly K[]): Re
 	const choices = sole === null ? queryTerms(q).map(readChoice) : [sole];
 	for (const choice of choices) {
 		const key = keys.find((k) => k === choice?.key);
-		if (choice === null || key === undefined || chosen[key].length > 0) return null;
+		if (choice === null || key === undefined) return null;
+		const repeated = chosen[key].length > 0;
+		if (repeated) return null;
 		chosen[key] = choice.values;
 	}
 	return chosen;
@@ -342,6 +347,13 @@ export function chosenValues(q: string, key: string): string[] {
 export function withChoice(q: string, key: string, values: readonly string[]): string {
 	const others = queryTerms(q).filter((term) => readChoice(term)?.key !== key);
 	return allOf([...others, choiceTerm(key, values)]);
+}
+
+/** q with value added to its choice of key, or null when q has no choice of key or value matches more than itself. */
+export function withAnotherChoice(q: string, key: string, value: string): string | null {
+	const chosen = chosenValues(q, key);
+	if (chosen.length === 0 || !isExact(value)) return null;
+	return withChoice(q, key, [...new Set([...chosen, unquoteValue(value)])]);
 }
 
 /** `query` narrowed to the lines of any of the named resources; every resource when none are named. */
@@ -410,12 +422,13 @@ export function toQuery({ q, r }: { q: Query; r: string[] }, view?: Observabilit
 
 // The fields several views give the same meaning, and the views that do.
 const SHARED_FIELDS: Record<"workspace" | "installation", Record<string, ObservabilityView[]>> = {
-	workspace: { resource: ALL_VIEWS, region: REGION_VIEWS },
+	workspace: { resource: ALL_VIEWS, region: REGION_VIEWS, replica: ["logs", "metrics"] },
 	installation: {
 		component: SYSTEM_VIEWS,
 		cluster: SYSTEM_VIEWS,
 		node: SYSTEM_VIEWS,
 		region: REGION_VIEWS,
+		replica: ["logs", "metrics"],
 	},
 };
 
@@ -424,7 +437,13 @@ export function fieldKeys(q: string): string[] {
 	return [...maskPhrases(q).matchAll(FIELD_RE)].map(([, key = ""]) => key);
 }
 
-/** The query a jump from one view to another keeps: the terms with a field both views read alike, each as written. */
+/** Whether a term is only key:value fields, with no text to search. */
+function onlyFields(term: string): boolean {
+	const rest = maskPhrases(term).replace(FIELD_RE, " ");
+	return [...rest.matchAll(WORD_RE)].every(([word]) => word === "-" || word === "AND" || word === "OR");
+}
+
+/** The query a jump from one view to another keeps: the terms whose every field both views read alike, each as written. */
 export function carriedQuery(
 	from: ObservabilityView,
 	to: ObservabilityView,
@@ -433,9 +452,8 @@ export function carriedQuery(
 ): string | null {
 	if (from === to) return q || null;
 	const shared = SHARED_FIELDS[installation ? "installation" : "workspace"];
-	const kept = queryTerms(q).filter((term) =>
-		fieldKeys(term).some((key) => shared[key]?.includes(from) === true && shared[key].includes(to)),
-	);
+	const readAlike = (key: string) => shared[key]?.includes(from) === true && shared[key].includes(to);
+	const kept = queryTerms(q).filter((term) => onlyFields(term) && fieldKeys(term).every(readAlike));
 	// Events writes a choice as repeated terms, which match either; the other views write it as a group.
 	if (to === "events") return kept.flatMap(repeatedTerms).join(" ") || null;
 	if (from !== "events") return kept.join(" ") || null;
@@ -521,13 +539,23 @@ export interface BackendQuery {
 	impossible: boolean;
 }
 
+/** Whether every line q matches names its build; build logs belong to no environment. */
+function namesBuild(q: string): boolean {
+	const named = (term: string) =>
+		term.startsWith("(")
+			? namesBuild(term.slice(1, -1))
+			: parseQuery(term).tokens.some((t) => t.key === "build" && !t.neg);
+	return alternatives(q)?.every((side) => side.some(named)) ?? false;
+}
+
 /** The logs request for a query: the API parses the text; the scope comes from the caller's grants. */
 export function buildBackendQuery(tokens: Token[], text: string, scopedResourceIds: string[] | null): BackendQuery {
 	const resourceIds = scopedResourceIds ?? [];
+	const query = queryStr(tokens, text);
 	return {
-		query: queryStr(tokens, text),
+		query,
 		resourceIds,
-		allEnvironments: tokens.some((t) => t.key === "build" && !t.neg),
+		allEnvironments: namesBuild(query),
 		impossible: scopedResourceIds !== null && resourceIds.length === 0,
 	};
 }

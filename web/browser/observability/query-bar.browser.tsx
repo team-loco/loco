@@ -219,3 +219,15 @@ test("a typed group applies on Enter, and picking a value inside one keeps it in
 	await userEvent.keyboard("{Enter}");
 	await expect.poll(query).toBe("resource:controls-pilot OR resource:controls-alpha");
 });
+
+test("picking a second value of a field matches either value, and typing continues after the group", async () => {
+	const { router } = await renderControls(controlsApi(), "&view=traces&live=0&q=resource:controls-pilot");
+	const query = () => new URLSearchParams(router.state.location.search).get("q");
+	await search().fill("resource:controls-al");
+	await page.getByRole("option", { name: /^resource:controls-alpha/ }).click();
+	const group = "(resource:controls-pilot OR resource:controls-alpha)";
+	await expect.poll(query).toBe(group);
+	await expect.element(search()).toHaveValue(`${group} `);
+	await userEvent.keyboard("checkout{Escape}{Enter}");
+	await expect.poll(query).toBe(`${group} checkout`);
+});

@@ -190,7 +190,7 @@ test("the dropdowns write one query, send it and read it back from the URL", asy
 	expect(metricRequests(api).at(-1)?.params?.regions).toEqual([]);
 });
 
-for (const query of ["resource:controls-pilot OR level:error", "-resource:controls-alpha", "resource:controls-*"]) {
+for (const query of ["resource:controls-pilot OR team:a", "-resource:controls-alpha", "resource:controls-*"]) {
 	test(`the dropdowns can't write ${query}: it is sent whole, shown, and replaced by a choice`, async () => {
 		const api = regionalApi();
 		const { router } = await renderControls(api, `&view=metrics&range=1h&q=${encodeURIComponent(query)}`);
@@ -231,6 +231,25 @@ test("a query the API rejects shows its error, and Clear restores every resource
 	await expect.poll(() => applied(router)).toBeNull();
 	await expect.poll(() => curves().length).toBe(1);
 	await expect.element(button("All resources")).toBeVisible();
+});
+
+test("a selection past the term limit shows the error and keeps the lists to deselect from", async () => {
+	const message = "query has more than 100 terms";
+	const codes = Array.from({ length: 101 }, (_, i) => `r-${i}`);
+	const api = regionalApi().on(ObservabilityService, {
+		queryMetrics: (req) => {
+			if (req.params!.query.split(" OR ").length > 100) throw syntaxError(message, 1);
+			return { series: [{ resourceId: "", labels: { "loco.region": "us-ca-1" }, points }] };
+		},
+	});
+	const q = `(${codes.map((code) => `region:${code}`).join(" OR ")})`;
+	await renderControls(api, `&view=metrics&range=1h&q=${encodeURIComponent(q)}`);
+	await expect.element(page.getByRole("alert")).toMatchTextContent(message);
+	await button("101 regions").click();
+	await page.getByRole("option", { name: "r-0", exact: true }).click();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(button("100 regions")).toBeVisible();
+	await expect.poll(() => curves().length).toBe(1);
 });
 
 test("a chosen resource that doesn't exist sends no metrics request", async () => {

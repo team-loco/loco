@@ -69,7 +69,7 @@ message QueryLogBucketsRequest {
 message QueryLogBucketsParams {
   google.protobuf.Timestamp start_time = 1 [(buf.validate.field).required = true];
   google.protobuf.Timestamp end_time = 2 [(buf.validate.field).required = true];
-  string query = 3 [(buf.validate.field).string.max_bytes = 4096];
+  string query = 3;
   int32 interval_seconds = 4 [(buf.validate.field).int32.gte = 1];
   LogBucketGroup group_by = 5 [(buf.validate.field).enum = {
     defined_only: true
@@ -113,7 +113,7 @@ message QueryLogsParams {
   // Log query: free text matched in the body, key:value fields, @path:value fields read from a JSON
   // body, AND, OR, - and parentheses.
   // docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
-  string query = 3 [(buf.validate.field).string.max_bytes = 4096];
+  string query = 3;
 
   // Log lines per page: 0 for the API's default, at most 10,000.
   int32 page_size = 4 [(buf.validate.field).int32 = {
@@ -191,7 +191,7 @@ message TailLogsParams {
   // Log query: free text matched in the body, key:value fields, @path:value fields read from a JSON
   // body, AND, OR, - and parentheses.
   // docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
-  string query = 1 [(buf.validate.field).string.max_bytes = 4096];
+  string query = 1;
   // The earliest log line to send; empty starts shortly before the call.
   google.protobuf.Timestamp start_time = 2;
   // A TailLogsResponse cursor from a tail of the same scope and query: the tail sends only the lines
@@ -296,10 +296,11 @@ message QueryMetricsParams {
   // holding one value.
   repeated AttributeIn attribute_in = 12 [(buf.validate.field).repeated.max_items = 8];
   // Keeps the data points a query matches, within the request's scope and other filters. It takes the
-  // log query syntax with key:value fields only: resource, region and, in the installation scope,
-  // component, cluster and node; any other key is a data point attribute, or a resource attribute
-  // when the point has no such attribute. Empty matches all.
-  string query = 13 [(buf.validate.field).string.max_bytes = 4096];
+  // log query syntax with key:value fields only: resource, region, replica and, in the installation
+  // scope, component, cluster and node. The other fields of log and trace queries are rejected; any
+  // other key is a data point attribute, or a resource attribute when the point has no such
+  // attribute. Empty matches all.
+  string query = 13;
 
   option (buf.validate.message).cel = {
     id: "metrics.region_filter"
@@ -385,7 +386,7 @@ message QueryRequestMetricsRequest {
   bool combine_paths = 9;
   // Keeps the requests a query matches, with the syntax and fields of QueryMetricsParams.query; any
   // other key is an attribute of the gateway's access log, such as method or response_code.
-  string query = 11 [(buf.validate.field).string.max_bytes = 4096];
+  string query = 11;
 
   option (buf.validate.message).cel = {
     id: "time_range.start_lte_end"
@@ -434,7 +435,7 @@ message ListTracesParams {
   // span, spans and span or resource attributes as key:value fields, with AND, OR, - and
   // parentheses.
   // docs/content/reference/log-queries.md describes the syntax. Empty matches every trace.
-  string query = 3 [(buf.validate.field).string.max_bytes = 4096];
+  string query = 3;
   int32 page_size = 4 [(buf.validate.field).int32 = {
     gte: 0
     lte: 200
@@ -485,7 +486,7 @@ message ListTracesParams {
 message TailTracesRequest {
   Scope scope = 1 [(buf.validate.field).required = true];
   // Trace query, as in ListTracesParams. A trace is checked against it once, when it is sent.
-  string query = 2 [(buf.validate.field).string.max_bytes = 4096];
+  string query = 2;
   // The earliest span to read; empty starts shortly before the call.
   google.protobuf.Timestamp start_time = 3;
   // A TailTracesResponse cursor from a tail of the same scope and query: the tail sends only the
@@ -529,7 +530,7 @@ message QueryTraceBucketsParams {
   google.protobuf.Timestamp start_time = 1 [(buf.validate.field).required = true];
   google.protobuf.Timestamp end_time = 2 [(buf.validate.field).required = true];
   // Trace query, as in ListTracesParams.
-  string query = 3 [(buf.validate.field).string.max_bytes = 4096];
+  string query = 3;
   // Bucket width in seconds. Buckets start at multiples of it since the Unix epoch, and the
   // range may span at most the API's bucket limit.
   int32 interval_seconds = 4 [(buf.validate.field).int32.gte = 1];

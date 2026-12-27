@@ -15,12 +15,9 @@ type MetricsFilter struct {
 // pointAttributes are a data point's own attributes.
 var pointAttributes = attributeMap{column: "Attributes"}
 
-// metricFields are the fields a metrics query names directly in a workspace. Every other key is a data
-// point attribute, falling back to a resource attribute.
-var metricFields = map[string]bool{ResourceField: true, RegionField: true}
-
 // ValidateMetricsFilter rejects terms a metrics query cannot use: text and @path, since metrics have
-// no message, the loco. attributes Loco sets, and number comparisons on resource and region.
+// no message, the loco. attributes Loco sets, number comparisons on resource, region and replica, and
+// the other fields a log or trace query names directly.
 func ValidateMetricsFilter(expr logquery.Expr) error {
 	return logquery.CheckTerms(expr, func(term logquery.Expr) error {
 		if text, ok := term.(logquery.Text); ok {
@@ -38,8 +35,12 @@ func ValidateMetricsFilter(expr logquery.Expr) error {
 		if err := rejectReserved(field, "filter by resource or region"); err != nil {
 			return err
 		}
-		if metricFields[field.Key] {
+		switch field.Key {
+		case ResourceField, RegionField, ReplicaField:
 			return rejectNumbers(field)
+		}
+		if logFields[field.Key] || traceFields[field.Key] {
+			return fieldError(field, "%s does not apply to metrics", field.Key)
 		}
 		return nil
 	})
@@ -76,6 +77,8 @@ func metricFieldSQL(
 		return resourceSQL(resource, field, resources, b)
 	case RegionField:
 		return regionSQL(field, b)
+	case ReplicaField:
+		return stringMatch("Replica", field, b)
 	}
 	return attributeSQL(field, own, b)
 }
