@@ -11,14 +11,16 @@ const PORT_PADDING = 14;
 const ARROW = 8;
 /** The most room between two line ends on one side. */
 const PORT_STEP = 16;
-/** Room a line keeps from the boxes it passes. */
-const CLEAR = 12;
+/** Room a line keeps from the boxes it passes, and the least it keeps where they are close together. */
+const [ROOM, TIGHT] = [24, 12];
 /** Room between two lines passing the same boxes. */
-const LANE = 8;
+const LANE = 16;
 /** Room a line has beside a box to turn in. */
 const TURN = 24;
 /** What a line over a box, a turn, and a pixel sideways in a bend with little room cost, in pixels of its length. */
-const [COVER_COST, TURN_COST, SQUASH_COST] = [10_000, 40, 2];
+const [COVER_COST, TURN_COST, SQUASH_COST] = [10_000, 40, 1];
+/** What a bend with no room to turn costs, and a stretch with less than its full room beside a box. */
+const [KINK_COST, TIGHT_COST] = [600, 40];
 /** How much longer than a line down the map one across it may be. */
 const DOWN_COST = 60;
 /** The points tested along a curve, close enough that none steps over a box. */
@@ -89,7 +91,8 @@ function draw(start: Point, runs: readonly Run[], end: Point): Curve[] {
 	return [...curves, bend(at, end)];
 }
 
-function pointOn([a, b, c, d]: Curve, t: number): Point {
+/** The point a share `t` of the way along a curve. */
+export function pointOn([a, b, c, d]: Curve, t: number): Point {
 	const s = 1 - t;
 	const mix = (p: number, q: number, r: number, u: number) =>
 		s * s * s * p + 3 * s * s * t * q + 3 * s * t * t * r + t * t * t * u;
@@ -118,34 +121,42 @@ export function crosses(
 	});
 }
 
-/** The height nearest `aim` that clears every box and earlier line between left and right. */
+/** The best height near `aim` that clears every box and earlier line between left and right. */
 function freeHeight(aim: number, left: number, right: number, field: Field, taken: readonly Run[]): number {
-	const blocked = [
-		...[...field.at.values()]
-			.filter(({ x }) => x < right && x + field.width > left)
-			.map(({ y }) => [y - CLEAR, y + field.height + CLEAR] as const),
-		...taken.filter((run) => run.left < right && run.right > left).map(({ y }) => [y - LANE, y + LANE] as const),
+	const boxes = [...field.at.values()].filter(({ x }) => x < right && x + field.width > left);
+	const runs = taken.filter((run) => run.left < right && run.right > left);
+	const blocked = (room: number) => [
+		...boxes.map(({ y }) => [y - room, y + field.height + room] as const),
+		...runs.map(({ y }) => [y - LANE, y + LANE] as const),
 	];
-	return [aim, ...blocked.flat()]
-		.filter((y) => !blocked.some(([top, bottom]) => y > top && y < bottom))
-		.reduce((best, y) => (Math.abs(y - aim) < Math.abs(best - aim) ? y : best), Infinity);
+	const [roomy, tight] = [blocked(ROOM), blocked(TIGHT)];
+	const free = (y: number, spans: typeof tight) => !spans.some(([top, bottom]) => y > top && y < bottom);
+	const away = (y: number) => Math.abs(y - aim);
+	const nearest = [aim, ...roomy.flat(), ...tight.flat()].toSorted((a, b) => away(a) - away(b));
+	const cramped = nearest.find((y) => free(y, tight))!;
+	const open = nearest.find((y) => free(y, roomy))!;
+	return away(open) <= away(cramped) + TIGHT_COST ? open : cramped;
 }
+
+/** The boxes a line between two others runs over or against. */
+const boxesMet = (ends: readonly [string, string], curves: readonly Curve[], field: Field) =>
+	[...field.at]
+		.filter(([id, box]) => !ends.includes(id) && crosses(curves, box, field, TIGHT / 3))
+		.map(([, box]) => box);
 
 /** The level runs that take a line around the boxes in its way, in the order it reaches them. */
 function runsAround(ends: readonly [string, string], start: Point, end: Point, field: Field, taken: readonly Run[]) {
-	const others = [...field.at].filter(([id]) => !ends.includes(id)).map(([, at]) => at);
 	const [first, last] = [Math.min(start.x, end.x) + TURN, Math.max(start.x, end.x) - TURN];
 	const passed = new Set<Point>();
 	let runs: Run[] = [];
 	for (;;) {
-		const curves = draw(start, runs, end);
-		const met = others.filter((box) => !passed.has(box) && crosses(curves, box, field, CLEAR / 3));
+		const met = boxesMet(ends, draw(start, runs, end), field).filter((box) => !passed.has(box));
 		if (met.length === 0 || first >= last) return runs;
 		for (const box of met) passed.add(box);
 		const stretches: { left: number; right: number }[] = [];
 		for (const { x } of [...passed].toSorted((a, b) => a.x - b.x)) {
-			const left = Math.min(last, Math.max(first, x - CLEAR));
-			const right = Math.max(first, Math.min(last, x + field.width + CLEAR));
+			const left = Math.min(last, Math.max(first, x - TIGHT));
+			const right = Math.max(first, Math.min(last, x + field.width + TIGHT));
 			const previous = stretches.at(-1);
 			if (previous !== undefined && left - previous.right < 2 * TURN) previous.right = right;
 			else stretches.push({ left, right });
@@ -183,8 +194,8 @@ function plan({ from, to }: Link, field: Field): Route {
 	const key = lineKey(from, to);
 	return {
 		key,
-		start: { key, id: from, side, toward: runs[0]?.y ?? endY, arrow: false, y: startY },
-		end: { key, id: to, side: -side, toward: runs.at(-1)?.y ?? startY, arrow: true, y: endY },
+		start: { key, id: from, side, toward: endY, arrow: false, y: startY },
+		end: { key, id: to, side: -side, toward: startY, arrow: true, y: endY },
 		startX,
 		endX,
 		alone: draw({ x: startX, y: startY }, runs, { x: endX, y: endY }),
@@ -194,31 +205,44 @@ function plan({ from, to }: Link, field: Field): Route {
 /** How bad a line looks on its own; Infinity when its boxes leave no room between the two sides. */
 function cost({ start, end, startX, endX, alone }: Route, field: Field): number {
 	if ((endX - startX) * start.side <= 0) return Infinity;
-	const others = [...field.at].filter(([id]) => id !== start.id && id !== end.id);
-	const covered = others.filter(([, box]) => crosses(alone, box, field, CLEAR / 3));
+	const covered = boxesMet([start.id, end.id], alone, field);
 	const bends = alone.map(([a, , , d]) => {
 		const [along, sideways] = [Math.abs(d.x - a.x), Math.abs(d.y - a.y)];
-		return Math.hypot(along, sideways) + SQUASH_COST * Math.max(0, sideways - 2 * along);
+		const kinked = along < 2 * TURN && sideways > along;
+		return Math.hypot(along, sideways) + SQUASH_COST * Math.max(0, sideways - 2 * along) + (kinked ? KINK_COST : 0);
 	});
 	return covered.length * COVER_COST + alone.length * TURN_COST + bends.reduce((sum, length) => sum + length, 0);
 }
 
-/** The lines of the routes, their ends spread along each box's side and their level runs apart. */
+/**
+ * The lines of the routes, their level runs apart. The straightest lines choose theirs first. The ends stand along
+ * each box's side in the order of where the lines go first, and a line that meets a box from there is routed again.
+ */
 function routeAcross(routes: readonly Route[], field: Field): [string, readonly Curve[]][] {
+	const taken = new Map<Route, readonly Run[]>();
+	const around = (route: Route) => {
+		const { start, end, startX, endX } = route;
+		const others = [...taken].flatMap(([other, runs]) => (other === route ? [] : runs));
+		const runs = runsAround([start.id, end.id], { x: startX, y: start.y }, { x: endX, y: end.y }, field, others);
+		taken.set(route, runs);
+	};
+	const line = ({ start, end, startX, endX }: Route, runs: readonly Run[]) =>
+		draw({ x: startX, y: start.y }, runs, { x: endX, y: end.y });
+
+	const climb = ({ start, end }: Route) => Math.abs(end.y - start.y);
+	for (const route of routes.toSorted((a, b) => climb(a) - climb(b) || compare(a.key, b.key))) around(route);
+	for (const [{ start, end }, runs] of taken) {
+		start.toward = runs[0]?.y ?? end.y;
+		end.toward = runs.at(-1)?.y ?? start.y;
+	}
 	spread(
 		routes.flatMap(({ start, end }) => [start, end]),
 		field,
 	);
-	const taken: Run[] = [];
-	return routes.map(({ key, start, end, startX, endX }) => {
-		const [from, to] = [
-			{ x: startX, y: start.y },
-			{ x: endX, y: end.y },
-		];
-		const runs = runsAround([start.id, end.id], from, to, field, taken);
-		taken.push(...runs);
-		return [key, draw(from, runs, to)];
-	});
+	for (const [route, runs] of taken) {
+		if (boxesMet([route.start.id, route.end.id], line(route, runs), field).length > 0) around(route);
+	}
+	return [...taken].map(([route, runs]) => [route.key, line(route, runs)]);
 }
 
 const flip = ({ x, y }: Point): Point => ({ x: y, y: x });
