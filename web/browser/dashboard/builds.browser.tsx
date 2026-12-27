@@ -40,6 +40,14 @@ const listed = [
 const section = () => page.getByRole("region", { name: "Builds", exact: true });
 const row = (resource: string) => section().getByRole("row").filter({ hasText: resource });
 
+test("a waiting build shows its whole reason on hover", async () => {
+	const reason = "Waiting for another build to finish: the organization runs 5 builds at once";
+	const waiting = build("web", BuildStatus.QUEUED, { message: reason });
+	await setup("dashboard", desktop, dashboardApi().on(BuildService, { listBuilds: () => ({ builds: [waiting] }) }));
+	await row("web").getByText(reason).hover();
+	await expect.poll(() => document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe(reason);
+});
+
 test("builds of the environment show their stage, commit and time, and open in their resource", async () => {
 	const api = dashboardApi().on(BuildService, {
 		listBuilds: () => ({ builds: listed }),

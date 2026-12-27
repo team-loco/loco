@@ -21,6 +21,7 @@ INSERT INTO org_limit_overrides (
     job_run_history,
     bucket_storage_gib,
     previews_per_workspace,
+    concurrent_builds_per_org,
     reason,
     updated_by
 )
@@ -43,6 +44,7 @@ VALUES (
     sqlc.narg('job_run_history'),
     sqlc.narg('bucket_storage_gib'),
     sqlc.narg('previews_per_workspace'),
+    sqlc.narg('concurrent_builds_per_org'),
     sqlc.arg('reason'),
     sqlc.narg('updated_by')
 )
@@ -64,6 +66,7 @@ ON CONFLICT (org_id) DO UPDATE SET
     job_run_history = EXCLUDED.job_run_history,
     bucket_storage_gib = EXCLUDED.bucket_storage_gib,
     previews_per_workspace = EXCLUDED.previews_per_workspace,
+    concurrent_builds_per_org = EXCLUDED.concurrent_builds_per_org,
     reason = EXCLUDED.reason,
     updated_by = EXCLUDED.updated_by,
     updated_at = NOW()

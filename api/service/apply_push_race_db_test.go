@@ -144,7 +144,7 @@ func TestPushQueuedAfterAnApplySupersedesItsBuild(t *testing.T) {
 		t.Fatalf("push builds = %v, want one", pushed)
 	}
 	downloads := NewGitHubSourceWorker(r.pool, r.queries, githubapp.New(fakeConfig(r.github), http.DefaultClient),
-		sourcebuckettest.New(), r.server.builds.config)
+		sourcebuckettest.New(), r.server.builds.config, r.server.builds.counts)
 	job := &river.Job[GitHubSourceArgs]{
 		JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: GitHubSourceAttempts},
 		Args:   GitHubSourceArgs{BuildID: applied, InstallationID: acmeInstallation},

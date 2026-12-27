@@ -108,7 +108,7 @@ func newGitHubBuildFixture(t *testing.T) *gitHubBuildFixture {
 	}
 	return &gitHubBuildFixture{
 		buildFixture: f, host: host, repo: repo,
-		worker: NewGitHubSourceWorker(f.pool, f.queries, app, f.bucket, f.server.config),
+		worker: NewGitHubSourceWorker(f.pool, f.queries, app, f.bucket, f.server.config, f.server.counts),
 	}
 }
 

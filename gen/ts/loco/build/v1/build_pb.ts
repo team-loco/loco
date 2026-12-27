@@ -32,6 +32,9 @@ export type Build = Message<"loco.build.v1.Build"> & {
   resourceId: string;
 
   /**
+   * cluster_id is the cluster that runs the build; unset until the build is sent to one, including
+   * while it waits for another build of the organization to finish.
+   *
    * @generated from field: optional string cluster_id = 3;
    */
   clusterId?: string | undefined;
@@ -74,6 +77,8 @@ export type Build = Message<"loco.build.v1.Build"> & {
   imageDigest?: string | undefined;
 
   /**
+   * message says why the build failed or was canceled, or what a queued one waits for.
+   *
    * @generated from field: string message = 11;
    */
   message: string;
@@ -203,6 +208,9 @@ export type BuildJson = {
   resourceId?: string;
 
   /**
+   * cluster_id is the cluster that runs the build; unset until the build is sent to one, including
+   * while it waits for another build of the organization to finish.
+   *
    * @generated from field: optional string cluster_id = 3;
    */
   clusterId?: string;
@@ -245,6 +253,8 @@ export type BuildJson = {
   imageDigest?: string;
 
   /**
+   * message says why the build failed or was canceled, or what a queued one waits for.
+   *
    * @generated from field: string message = 11;
    */
   message?: string;

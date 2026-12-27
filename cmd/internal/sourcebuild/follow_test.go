@@ -102,3 +102,16 @@ func TestABuildWithoutItsSourceSaysWhereItComesFrom(t *testing.T) {
 		}
 	}
 }
+
+func TestAWaitingBuildSaysWhyItWaits(t *testing.T) {
+	const reason = "Waiting for another build to finish: the organization runs 5 builds at once"
+	queued := buildv1.BuildStatus_BUILD_STATUS_QUEUED
+	waiting := &buildv1.Build{Id: "b1", Status: queued, Message: reason}
+	if got, want := Describe(waiting), "Build b1 queued: "+reason; got != want {
+		t.Errorf("waiting build = %q, want %q", got, want)
+	}
+	started := &buildv1.Build{Id: "b1", Status: queued, Message: "queued", ClusterId: new("c1")}
+	if got, want := Describe(started), "Build b1 queued"; got != want {
+		t.Errorf("started build = %q, want %q", got, want)
+	}
+}

@@ -85,6 +85,7 @@ describe("builds", () => {
 		expect(buildMessage(build(BuildStatus.CANCELED, { message: "canceled" }))).toBe("canceled");
 		expect(buildMessage(build(BuildStatus.SUCCEEDED, { message: "pushed" }))).toBeUndefined();
 		expect(buildMessage(build(BuildStatus.FAILED))).toBeUndefined();
+		expect(buildMessage(build(BuildStatus.QUEUED, { message: "queued", clusterId: "c1" }))).toBeUndefined();
 	});
 
 	test("a build of a repository is fetching its source while it awaits the download", () => {
@@ -130,6 +131,13 @@ describe("buildNote", () => {
 		expect(buildNote(build(BuildStatus.AWAITING_UPLOAD, { sourceType: "cli" }))).toBe("Awaiting upload");
 		expect(buildNote(build(BuildStatus.QUEUED, { sourceType: "github" }))).toBe("Queued");
 		expect(buildNote(build(BuildStatus.QUEUED, { sourceType: "cli" }))).toBe("Queued");
+	});
+
+	test("a build without a cluster says why it waits", () => {
+		const waiting = build(BuildStatus.QUEUED, { message: "Waiting for another build to finish" });
+		expect(buildNote(waiting)).toBe("Waiting for another build to finish");
+		expect(buildStageNote(waiting)).toBe("Waiting for another build to finish");
+		expect(buildMessage(waiting)).toBe("Waiting for another build to finish");
 	});
 
 	test("an unknown, unspecified or finished build says nothing", () => {

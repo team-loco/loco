@@ -398,6 +398,6 @@ func TestSuspensionCancelsBuildsAndRefusesNewOnes(t *testing.T) {
 
 	fresh := f.insertBuild(t, genDb.BuildStatusAwaitingUpload)
 	resourceID := f.row(t, fresh).ResourceID
-	_, err := queueBuild(f.ctx, f.pool, uuid.MustParse(fresh), resourceID, f.clusterID)
+	_, err := f.server.queueBuild(f.ctx, f.pool, uuid.MustParse(fresh), resourceID)
 	wantSuspendedError(t, err)
 }

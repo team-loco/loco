@@ -450,9 +450,9 @@ func (x *HistoryRetention) GetEvents() *durationpb.Duration {
 }
 
 // CountLimits cap how many of each thing can exist. A create past a cap fails with
-// RESOURCE_EXHAUSTED; deployment_history and build_history instead delete the oldest finished
-// records, and the retention limits expire telemetry older than that many days. Per-workspace
-// and per-resource limits apply to each workspace or resource.
+// RESOURCE_EXHAUSTED. A build past concurrent_builds_per_org waits, deployment_history and
+// build_history delete the oldest finished records, and the retention limits expire telemetry older
+// than that many days. Per-workspace and per-resource limits apply to each workspace or resource.
 type CountLimits struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// orgs_per_user counts the organizations a user created.
@@ -490,8 +490,11 @@ type CountLimits struct {
 	// previews_per_workspace is how many preview environments a workspace may have at once. They
 	// do not count toward environments_per_workspace.
 	PreviewsPerWorkspace int32 `protobuf:"varint,20,opt,name=previews_per_workspace,json=previewsPerWorkspace,proto3" json:"previews_per_workspace,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// concurrent_builds_per_org is how many builds of the organization run at once, across its
+	// workspaces and environments. A build past it stays queued until another one finishes.
+	ConcurrentBuildsPerOrg int32 `protobuf:"varint,21,opt,name=concurrent_builds_per_org,json=concurrentBuildsPerOrg,proto3" json:"concurrent_builds_per_org,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *CountLimits) Reset() {
@@ -653,6 +656,13 @@ func (x *CountLimits) GetBucketStorageGib() int32 {
 func (x *CountLimits) GetPreviewsPerWorkspace() int32 {
 	if x != nil {
 		return x.PreviewsPerWorkspace
+	}
+	return 0
+}
+
+func (x *CountLimits) GetConcurrentBuildsPerOrg() int32 {
+	if x != nil {
+		return x.ConcurrentBuildsPerOrg
 	}
 	return 0
 }
@@ -938,7 +948,7 @@ const file_loco_config_v1_config_proto_rawDesc = "" +
 	"maxRetries\"\x80\x01\n" +
 	"\x10HistoryRetention\x129\n" +
 	"\x19build_images_per_resource\x18\x01 \x01(\x05R\x16buildImagesPerResource\x121\n" +
-	"\x06events\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x06events\"\xa8\a\n" +
+	"\x06events\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x06events\"\xe3\a\n" +
 	"\vCountLimits\x12\"\n" +
 	"\rorgs_per_user\x18\x01 \x01(\x05R\vorgsPerUser\x12,\n" +
 	"\x12workspaces_per_org\x18\x02 \x01(\x05R\x10workspacesPerOrg\x12&\n" +
@@ -959,7 +969,8 @@ const file_loco_config_v1_config_proto_rawDesc = "" +
 	"\x11services_per_file\x18\x11 \x01(\x05R\x0fservicesPerFile\x12&\n" +
 	"\x0fjob_run_history\x18\x12 \x01(\x05R\rjobRunHistory\x12,\n" +
 	"\x12bucket_storage_gib\x18\x13 \x01(\x05R\x10bucketStorageGib\x124\n" +
-	"\x16previews_per_workspace\x18\x14 \x01(\x05R\x14previewsPerWorkspace\"\xf2\x01\n" +
+	"\x16previews_per_workspace\x18\x14 \x01(\x05R\x14previewsPerWorkspace\x129\n" +
+	"\x19concurrent_builds_per_org\x18\x15 \x01(\x05R\x16concurrentBuildsPerOrg\"\xf2\x01\n" +
 	"\n" +
 	"SizeLimits\x12$\n" +
 	"\x0emin_cpu_millis\x18\x01 \x01(\x05R\fminCpuMillis\x12$\n" +

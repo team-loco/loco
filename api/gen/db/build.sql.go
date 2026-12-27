@@ -230,6 +230,30 @@ func (q *Queries) CountEnvironmentBuilds(ctx context.Context, arg CountEnvironme
 	return count, err
 }
 
+const countOrgStartedBuilds = `-- name: CountOrgStartedBuilds :one
+SELECT COUNT(*) FROM builds b
+JOIN resources r ON r.id = b.resource_id
+JOIN workspaces w ON w.id = r.workspace_id
+JOIN clusters c ON c.id = b.cluster_id
+JOIN cluster_heartbeats h ON h.cluster_id = c.id
+WHERE w.org_id = $1
+  AND b.status IN ('queued', 'running')
+  AND cluster_is_serving(true, c.removed_at, h.last_heartbeat, $2::float8)
+`
+
+type CountOrgStartedBuildsParams struct {
+	OrgID              uuid.UUID `json:"orgId"`
+	SilentAfterSeconds float64   `json:"silentAfterSeconds"`
+}
+
+// The organization's unfinished builds a cluster holds. A removed or silent cluster holds none.
+func (q *Queries) CountOrgStartedBuilds(ctx context.Context, arg CountOrgStartedBuildsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countOrgStartedBuilds, arg.OrgID, arg.SilentAfterSeconds)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createBuild = `-- name: CreateBuild :one
 INSERT INTO builds (id, resource_id, status, source_type, source_key, source_size, dockerfile_path, context, image_repository,
                     requested_by_audit_id, git_commit, git_branch, git_commit_message, git_repository, platform,
@@ -375,6 +399,53 @@ func (q *Queries) ExpireAwaitingUploadBuilds(ctx context.Context, arg ExpireAwai
 		return nil, err
 	}
 	return items, nil
+}
+
+const explainWaitingBuilds = `-- name: ExplainWaitingBuilds :exec
+UPDATE builds
+SET message = waiting.message
+FROM (
+    SELECT b.id, CASE WHEN EXISTS (
+        SELECT 1 FROM clusters c
+        JOIN cluster_heartbeats h ON h.cluster_id = c.id
+        WHERE cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat, $1::float8)
+          AND c.role IN ('builds', 'all')
+          AND b.platform = ANY(c.platforms)
+    ) THEN format($2::text, CASE COALESCE(o.concurrent_builds_per_org, $3::int)
+        WHEN 1 THEN '1 build' ELSE COALESCE(o.concurrent_builds_per_org, $3::int) || ' builds' END)
+      ELSE $4::text END AS message
+    FROM builds b
+    JOIN resources r ON r.id = b.resource_id
+    JOIN workspaces w ON w.id = r.workspace_id
+    LEFT JOIN org_limit_overrides o ON o.org_id = w.org_id
+    WHERE b.status = 'queued'
+      AND b.cluster_id IS NULL
+      AND ($5::uuid IS NULL OR b.id = $5)
+) waiting
+WHERE builds.id = waiting.id
+  AND builds.status = 'queued'
+  AND builds.cluster_id IS NULL
+  AND builds.message <> waiting.message
+`
+
+type ExplainWaitingBuildsParams struct {
+	SilentAfterSeconds float64    `json:"silentAfterSeconds"`
+	TurnMessage        string     `json:"turnMessage"`
+	DefaultLimit       int32      `json:"defaultLimit"`
+	ClusterMessage     string     `json:"clusterMessage"`
+	OnlyID             *uuid.UUID `json:"onlyId"`
+}
+
+// Records what each waiting build, or only_id alone, waits for: its turn, or a cluster when its platform has none.
+func (q *Queries) ExplainWaitingBuilds(ctx context.Context, arg ExplainWaitingBuildsParams) error {
+	_, err := q.db.Exec(ctx, explainWaitingBuilds,
+		arg.SilentAfterSeconds,
+		arg.TurnMessage,
+		arg.DefaultLimit,
+		arg.ClusterMessage,
+		arg.OnlyID,
+	)
+	return err
 }
 
 const failAwaitingBuild = `-- name: FailAwaitingBuild :one
@@ -1113,6 +1184,62 @@ func (q *Queries) ListLatestSucceededBuildsForResources(ctx context.Context, arg
 	return items, nil
 }
 
+const listOrgsWithBuildsToStart = `-- name: ListOrgsWithBuildsToStart :many
+WITH waiting AS MATERIALIZED (
+    SELECT DISTINCT w.org_id FROM builds b
+    JOIN resources r ON r.id = b.resource_id
+    JOIN workspaces w ON w.id = r.workspace_id
+    WHERE b.status = 'queued'
+      AND b.cluster_id IS NULL
+      AND EXISTS (
+        SELECT 1 FROM clusters c
+        JOIN cluster_heartbeats h ON h.cluster_id = c.id
+        WHERE cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat, $1::float8)
+          AND c.role IN ('builds', 'all')
+          AND b.platform = ANY(c.platforms)
+    )
+)
+SELECT waiting.org_id FROM waiting
+LEFT JOIN org_limit_overrides o ON o.org_id = waiting.org_id
+WHERE (
+    SELECT COUNT(*) FROM builds b
+    JOIN resources r ON r.id = b.resource_id
+    JOIN workspaces w ON w.id = r.workspace_id
+    JOIN clusters c ON c.id = b.cluster_id
+    JOIN cluster_heartbeats h ON h.cluster_id = c.id
+    WHERE w.org_id = waiting.org_id
+      AND b.status IN ('queued', 'running')
+      AND cluster_is_serving(true, c.removed_at, h.last_heartbeat, $1::float8)
+) < COALESCE(o.concurrent_builds_per_org, $2::int)
+ORDER BY random()
+`
+
+type ListOrgsWithBuildsToStartParams struct {
+	SilentAfterSeconds float64 `json:"silentAfterSeconds"`
+	DefaultLimit       int32   `json:"defaultLimit"`
+}
+
+// The organizations with room and a startable build; counts as CountOrgStartedBuilds does, update them together.
+func (q *Queries) ListOrgsWithBuildsToStart(ctx context.Context, arg ListOrgsWithBuildsToStartParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listOrgsWithBuildsToStart, arg.SilentAfterSeconds, arg.DefaultLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var org_id uuid.UUID
+		if err := rows.Scan(&org_id); err != nil {
+			return nil, err
+		}
+		items = append(items, org_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listQueuedClusterBuilds = `-- name: ListQueuedClusterBuilds :many
 SELECT b.id,
        b.resource_id,
@@ -1353,6 +1480,21 @@ func (q *Queries) LockBuildResourceDigests(ctx context.Context, arg LockBuildRes
 	return err
 }
 
+const lockOrgBuilds = `-- name: LockOrgBuilds :exec
+SELECT pg_advisory_xact_lock($1::int, hashtext($2::uuid::text))
+`
+
+type LockOrgBuildsParams struct {
+	Class int32     `json:"class"`
+	OrgID uuid.UUID `json:"orgId"`
+}
+
+// Orders the transactions that start an organization's builds.
+func (q *Queries) LockOrgBuilds(ctx context.Context, arg LockOrgBuildsParams) error {
+	_, err := q.db.Exec(ctx, lockOrgBuilds, arg.Class, arg.OrgID)
+	return err
+}
+
 const lockResourceDigests = `-- name: LockResourceDigests :exec
 SELECT pg_advisory_xact_lock($1::int, hashtext($2::uuid::text))
 `
@@ -1451,20 +1593,19 @@ func (q *Queries) PruneBuildHistory(ctx context.Context, arg PruneBuildHistoryPa
 const queueBuild = `-- name: QueueBuild :execrows
 UPDATE builds
 SET status = 'queued',
-    cluster_id = $1,
-    message = $2
-WHERE id = $3
+    message = $1
+WHERE id = $2
   AND status = 'awaiting_upload'
 `
 
 type QueueBuildParams struct {
-	ClusterID *uuid.UUID `json:"clusterId"`
-	Message   string     `json:"message"`
-	ID        uuid.UUID  `json:"id"`
+	Message string    `json:"message"`
+	ID      uuid.UUID `json:"id"`
 }
 
+// Queues the build without a cluster; StartWaitingBuilds gives it one.
 func (q *Queries) QueueBuild(ctx context.Context, arg QueueBuildParams) (int64, error) {
-	result, err := q.db.Exec(ctx, queueBuild, arg.ClusterID, arg.Message, arg.ID)
+	result, err := q.db.Exec(ctx, queueBuild, arg.Message, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -1504,6 +1645,84 @@ WHERE id = $1
 func (q *Queries) StartBuildImageDeletion(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, startBuildImageDeletion, id)
 	return err
+}
+
+const startWaitingBuilds = `-- name: StartWaitingBuilds :many
+WITH next AS (
+    SELECT b.id, target.id AS cluster_id FROM builds b
+    JOIN resources r ON r.id = b.resource_id
+    JOIN workspaces w ON w.id = r.workspace_id
+    CROSS JOIN LATERAL (
+        SELECT c.id FROM clusters c
+        JOIN cluster_heartbeats h ON h.cluster_id = c.id
+        WHERE cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat, $3::float8)
+          AND c.role IN ('builds', 'all')
+          AND b.platform = ANY(c.platforms)
+        ORDER BY c.created_at, c.id
+        LIMIT 1
+        FOR SHARE OF c
+    ) target
+    WHERE w.org_id = $4
+      AND b.status = 'queued'
+      AND b.cluster_id IS NULL
+    ORDER BY b.created_at, b.id
+    LIMIT $5
+    FOR UPDATE OF b
+)
+UPDATE builds
+SET cluster_id = next.cluster_id,
+    message = $1
+FROM next
+WHERE builds.id = next.id
+  AND ($2::uuid IS NULL OR builds.id = $2)
+RETURNING builds.id, builds.resource_id, builds.origin_environment_id, next.cluster_id::uuid AS cluster_id
+`
+
+type StartWaitingBuildsParams struct {
+	Message            string     `json:"message"`
+	OnlyID             *uuid.UUID `json:"onlyId"`
+	SilentAfterSeconds float64    `json:"silentAfterSeconds"`
+	OrgID              uuid.UUID  `json:"orgId"`
+	MaxBuilds          int32      `json:"maxBuilds"`
+}
+
+type StartWaitingBuildsRow struct {
+	ID                  uuid.UUID  `json:"id"`
+	ResourceID          uuid.UUID  `json:"resourceId"`
+	OriginEnvironmentID *uuid.UUID `json:"originEnvironmentId"`
+	ClusterID           uuid.UUID  `json:"clusterId"`
+}
+
+// Gives the organization's oldest waiting builds a cluster, or only_id alone when it is among them.
+func (q *Queries) StartWaitingBuilds(ctx context.Context, arg StartWaitingBuildsParams) ([]StartWaitingBuildsRow, error) {
+	rows, err := q.db.Query(ctx, startWaitingBuilds,
+		arg.Message,
+		arg.OnlyID,
+		arg.SilentAfterSeconds,
+		arg.OrgID,
+		arg.MaxBuilds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []StartWaitingBuildsRow
+	for rows.Next() {
+		var i StartWaitingBuildsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ResourceID,
+			&i.OriginEnvironmentID,
+			&i.ClusterID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateBuildStage = `-- name: UpdateBuildStage :exec

@@ -68,7 +68,7 @@ function columns(nowMs: number): DataColumn<Build>[] {
 				return (
 					<span className="flex min-w-0 flex-col items-start gap-0.5">
 						<StatusBadge {...buildStatusStyle(build.status, build.sourceType)} />
-						{stage !== "" && <span className="text-[12px] text-fg3">{stage}</span>}
+						{stage !== "" && <CellText text={stage} className="max-w-full text-[12px] text-fg3" />}
 					</span>
 				);
 			},

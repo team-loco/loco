@@ -89,19 +89,22 @@ type Build struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	ResourceId string                 `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	ClusterId  *string                `protobuf:"bytes,3,opt,name=cluster_id,json=clusterId,proto3,oneof" json:"cluster_id,omitempty"`
-	Status     BuildStatus            `protobuf:"varint,4,opt,name=status,proto3,enum=loco.build.v1.BuildStatus" json:"status,omitempty"`
-	SourceType string                 `protobuf:"bytes,5,opt,name=source_type,json=sourceType,proto3" json:"source_type,omitempty"`
-	SourceKey  string                 `protobuf:"bytes,6,opt,name=source_key,json=sourceKey,proto3" json:"source_key,omitempty"`
-	SourceSize int64                  `protobuf:"varint,7,opt,name=source_size,json=sourceSize,proto3" json:"source_size,omitempty"`
+	// cluster_id is the cluster that runs the build; unset until the build is sent to one, including
+	// while it waits for another build of the organization to finish.
+	ClusterId  *string     `protobuf:"bytes,3,opt,name=cluster_id,json=clusterId,proto3,oneof" json:"cluster_id,omitempty"`
+	Status     BuildStatus `protobuf:"varint,4,opt,name=status,proto3,enum=loco.build.v1.BuildStatus" json:"status,omitempty"`
+	SourceType string      `protobuf:"bytes,5,opt,name=source_type,json=sourceType,proto3" json:"source_type,omitempty"`
+	SourceKey  string      `protobuf:"bytes,6,opt,name=source_key,json=sourceKey,proto3" json:"source_key,omitempty"`
+	SourceSize int64       `protobuf:"varint,7,opt,name=source_size,json=sourceSize,proto3" json:"source_size,omitempty"`
 	// dockerfile_path is the Dockerfile the build used, relative to context; unset for a Railpack build.
-	DockerfilePath  *string                `protobuf:"bytes,8,opt,name=dockerfile_path,json=dockerfilePath,proto3,oneof" json:"dockerfile_path,omitempty"`
-	ImageRepository string                 `protobuf:"bytes,9,opt,name=image_repository,json=imageRepository,proto3" json:"image_repository,omitempty"`
-	ImageDigest     *string                `protobuf:"bytes,10,opt,name=image_digest,json=imageDigest,proto3,oneof" json:"image_digest,omitempty"`
-	Message         string                 `protobuf:"bytes,11,opt,name=message,proto3" json:"message,omitempty"`
-	CreatedAt       *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	StartedAt       *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=started_at,json=startedAt,proto3,oneof" json:"started_at,omitempty"`
-	FinishedAt      *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=finished_at,json=finishedAt,proto3,oneof" json:"finished_at,omitempty"`
+	DockerfilePath  *string `protobuf:"bytes,8,opt,name=dockerfile_path,json=dockerfilePath,proto3,oneof" json:"dockerfile_path,omitempty"`
+	ImageRepository string  `protobuf:"bytes,9,opt,name=image_repository,json=imageRepository,proto3" json:"image_repository,omitempty"`
+	ImageDigest     *string `protobuf:"bytes,10,opt,name=image_digest,json=imageDigest,proto3,oneof" json:"image_digest,omitempty"`
+	// message says why the build failed or was canceled, or what a queued one waits for.
+	Message    string                 `protobuf:"bytes,11,opt,name=message,proto3" json:"message,omitempty"`
+	CreatedAt  *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	StartedAt  *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=started_at,json=startedAt,proto3,oneof" json:"started_at,omitempty"`
+	FinishedAt *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=finished_at,json=finishedAt,proto3,oneof" json:"finished_at,omitempty"`
 	// Time the registry confirmed image deletion.
 	ImageDeletedAt *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=image_deleted_at,json=imageDeletedAt,proto3,oneof" json:"image_deleted_at,omitempty"`
 	// context is the build context directory relative to the uploaded source.

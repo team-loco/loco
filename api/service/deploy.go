@@ -65,7 +65,7 @@ func lockTargetCluster(ctx context.Context, qtx *genDb.Queries, d newDeployment,
 	if d.placed {
 		return nil
 	}
-	return lockAssignableCluster(ctx, qtx, target.clusterID, false, d.platform())
+	return lockAssignableCluster(ctx, qtx, target.clusterID, d.platform())
 }
 
 // createDeployment records one deployment with a placement per target region, places each

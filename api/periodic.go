@@ -68,6 +68,7 @@ type housekeeping struct {
 	previews         *service.PreviewSweeper
 	clusterSilence   *sweepers.ClusterSilenceSweeper
 	sources          *sweepers.SourceSweeper
+	waitingBuilds    *service.WaitingBuildStarter
 	images           *sweepers.ImageSweeper
 	registry         *sweepers.RegistrySweeper
 	stores           *storemetrics.Collector
@@ -102,6 +103,7 @@ func (h *housekeeping) schedule(workers *river.Workers, ac *APIConfig) []*river.
 			return nil
 		}),
 		every[placementWindowSweepArgs](workers, placementWindowInterval, h.placementWindows.Run),
+		every[waitingBuildsArgs](workers, service.WaitingBuildsInterval, h.waitingBuilds.Run),
 		every[previewSweepArgs](workers, previewSweepInterval, func(ctx context.Context) error {
 			return h.previews.Run(ctx)
 		}),
@@ -202,6 +204,10 @@ func (clusterSilenceSweepArgs) Kind() string { return "cluster_silence_sweep" }
 type sourceSweepArgs struct{}
 
 func (sourceSweepArgs) Kind() string { return "source_sweep" }
+
+type waitingBuildsArgs struct{}
+
+func (waitingBuildsArgs) Kind() string { return "waiting_builds" }
 
 type imageSweepArgs struct{}
 

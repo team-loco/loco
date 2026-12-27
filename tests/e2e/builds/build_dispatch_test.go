@@ -46,9 +46,7 @@ func TestBuildDispatch(t *testing.T) {
 		},
 		Spec: &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Service{Service: &resourcev1.ServiceSpec{
 			Routing: &resourcev1.RoutingConfig{Port: new(int32(8080)), PathPrefix: "/"},
-			Regions: map[string]*resourcev1.RegionTarget{
-				p.Region: {Enabled: true, Cpu: "100m", Memory: "64Mi", MinReplicas: 1, MaxReplicas: 1},
-			},
+			Regions: oneSmallReplica(),
 			HealthCheck: &deploymentv1.HealthCheckConfig{
 				Path: "/healthz", IntervalSeconds: 5, TimeoutSeconds: 3, FailureThreshold: 3,
 			},

@@ -113,8 +113,11 @@ func TestClusterRemovalRefusesWorkloadsAndForceReportsThem(t *testing.T) {
 	if _, err := f.deploy(ctx, staticSpec); !errors.Is(err, ErrClusterNotAssignable) {
 		t.Fatalf("deploy while paused: %v", err)
 	}
-	if _, err := queueBuild(ctx, f.pool, buildID, f.resourceID, f.clusterID); !errors.Is(err, ErrClusterNotAssignable) {
+	if _, err := f.server.queueBuild(f.ctx, f.pool, buildID, f.resourceID); err != nil {
 		t.Fatalf("queue build while paused: %v", err)
+	}
+	if build := f.row(t, buildID.String()); build.ClusterID == nil || *build.ClusterID != f.otherCluster {
+		t.Fatalf("build queued while paused is on cluster %v, want %s", build.ClusterID, f.otherCluster)
 	}
 	result, err := manageCluster(admin, f.pool, clusterRemove, f.clusterID, false)
 	if !errors.Is(err, ErrClusterHasWorkloads) || len(result.Workloads) != 2 {
@@ -147,7 +150,7 @@ func TestPauseWaitsForAnInFlightAssignment(t *testing.T) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	qtx := genDb.New(tx)
-	if lockErr := lockAssignableCluster(ctx, qtx, f.clusterID, false, testPlatform); lockErr != nil {
+	if lockErr := lockAssignableCluster(ctx, qtx, f.clusterID, testPlatform); lockErr != nil {
 		t.Fatal(lockErr)
 	}
 	result := make(chan error, 1)
@@ -176,16 +179,8 @@ func TestPauseWaitsForAnInFlightAssignment(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := lockAssignableCluster(
-		ctx,
-		genDb.New(tx),
-		f.clusterID,
-		false,
-		testPlatform,
-	); !errors.Is(
-		err,
-		ErrClusterNotAssignable,
-	) {
+	err = lockAssignableCluster(ctx, genDb.New(tx), f.clusterID, testPlatform)
+	if !errors.Is(err, ErrClusterNotAssignable) {
 		t.Fatalf("assignment after pause: %v", err)
 	}
 	if err := tx.Rollback(ctx); err != nil && !errors.Is(err, pgx.ErrTxClosed) {

@@ -33,6 +33,8 @@ service BuildService {
 message Build {
   string id = 1;
   string resource_id = 2;
+  // cluster_id is the cluster that runs the build; unset until the build is sent to one, including
+  // while it waits for another build of the organization to finish.
   optional string cluster_id = 3;
   BuildStatus status = 4;
   string source_type = 5;
@@ -42,6 +44,7 @@ message Build {
   optional string dockerfile_path = 8;
   string image_repository = 9;
   optional string image_digest = 10;
+  // message says why the build failed or was canceled, or what a queued one waits for.
   string message = 11;
   google.protobuf.Timestamp created_at = 13;
   optional google.protobuf.Timestamp started_at = 14;

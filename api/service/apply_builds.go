@@ -51,7 +51,7 @@ func (s *PlanServer) repositoryBuilds(
 	if s.jobs == nil || s.builds.config.RegistryHost == "" {
 		return nil, buildsUnavailable(ErrBuildsNotEnabled)
 	}
-	if _, err := buildCluster(ctx, s.queries, s.builds.config); err != nil {
+	if _, err := buildCluster(ctx, s.queries, s.builds.config, string(s.builds.config.TargetPlatform)); err != nil {
 		return nil, err
 	}
 	return commits, nil

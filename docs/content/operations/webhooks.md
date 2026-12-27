@@ -93,7 +93,7 @@ Audit actions:
 | Secrets | `secret.set`, `secret.deleted`, `secret_key.rewrapped` |
 | Tokens | `token.created`, `token.revoked` |
 | Webhooks | `webhook.created`, `webhook.updated`, `webhook.deleted`, `webhook.secret_rotated`, `webhook.test`, `webhook_delivery.redelivered` |
-| Builds and deployments | `build.requested`, `build.cancel_requested`, `deployment.requested`, `deployment.cancel_requested`, `deployment.deleted` |
+| Builds and deployments | `build.requested`, `build.start_requested`, `build.cancel_requested`, `deployment.requested`, `deployment.cancel_requested`, `deployment.deleted` |
 | Clusters | `cluster.registered`, `cluster.created`, `cluster.join_token_issued`, `cluster.paused`, `cluster.resumed`, `cluster.removed`, `cluster.restored` |
 | Loco itself | `build_image.deleted`, `build_history.pruned`, `deployment_history.pruned`, `job_run_history.pruned` |
 

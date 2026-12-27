@@ -107,13 +107,14 @@ func (f *Follower) Follow(ctx context.Context, build *buildv1.Build, workspaceID
 	}
 
 	lastStatus := buildv1.BuildStatus_BUILD_STATUS_UNSPECIFIED
+	lastDescription := ""
 	report := func(current *buildv1.Build) {
-		status := current.GetStatus()
-		if status == lastStatus {
+		lastStatus = current.GetStatus()
+		description := Describe(current)
+		if description == lastDescription {
 			return
 		}
-		lastStatus = status
-		description := Describe(current)
+		lastDescription = description
 		f.note("%s\n", description)
 	}
 	report(build)
@@ -236,6 +237,9 @@ func Describe(build *buildv1.Build) string {
 		}
 		return fmt.Sprintf("Build %s is waiting for its source", id)
 	case buildv1.BuildStatus_BUILD_STATUS_QUEUED:
+		if build.GetClusterId() == "" && build.GetMessage() != "" {
+			return fmt.Sprintf("Build %s queued: %s", id, build.GetMessage())
+		}
 		return fmt.Sprintf("Build %s queued", id)
 	case buildv1.BuildStatus_BUILD_STATUS_RUNNING:
 		return fmt.Sprintf("Build %s running", id)

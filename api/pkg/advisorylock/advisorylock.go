@@ -14,3 +14,6 @@ const DeploymentKey int32 = 0x6c6f0004
 
 // PullRequestPreview is the lock class that orders the updates of one organization's previews of a pull request.
 const PullRequestPreview int32 = 0x6c6f0005
+
+// OrgBuilds is the lock class that orders the transactions starting one organization's builds.
+const OrgBuilds int32 = 0x6c6f0006

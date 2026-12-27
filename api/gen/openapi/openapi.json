@@ -16551,7 +16551,8 @@
               "string",
               "null"
             ],
-            "title": "cluster_id"
+            "title": "cluster_id",
+            "description": "cluster_id is the cluster that runs the build; unset until the build is sent to one, including\n while it waits for another build of the organization to finish."
           },
           "status": {
             "title": "status",
@@ -16591,7 +16592,8 @@
           },
           "message": {
             "type": "string",
-            "title": "message"
+            "title": "message",
+            "description": "message says why the build failed or was canceled, or what a queued one waits for."
           },
           "createdAt": {
             "title": "created_at",
@@ -18353,11 +18355,17 @@
             "title": "previews_per_workspace",
             "format": "int32",
             "description": "previews_per_workspace is how many preview environments a workspace may have at once. They\n do not count toward environments_per_workspace."
+          },
+          "concurrentBuildsPerOrg": {
+            "type": "integer",
+            "title": "concurrent_builds_per_org",
+            "format": "int32",
+            "description": "concurrent_builds_per_org is how many builds of the organization run at once, across its\n workspaces and environments. A build past it stays queued until another one finishes."
           }
         },
         "title": "CountLimits",
         "additionalProperties": false,
-        "description": "CountLimits cap how many of each thing can exist. A create past a cap fails with\n RESOURCE_EXHAUSTED; deployment_history and build_history instead delete the oldest finished\n records, and the retention limits expire telemetry older than that many days. Per-workspace\n and per-resource limits apply to each workspace or resource."
+        "description": "CountLimits cap how many of each thing can exist. A create past a cap fails with\n RESOURCE_EXHAUSTED. A build past concurrent_builds_per_org waits, deployment_history and\n build_history delete the oldest finished records, and the retention limits expire telemetry older\n than that many days. Per-workspace and per-resource limits apply to each workspace or resource."
       },
       "loco.config.v1.DefaultJobConfig": {
         "type": "object",

@@ -106,6 +106,7 @@ const AUDIT_TYPES: Record<string, AuditType> = {
 	"deployment.requested": { label: "Deployed", category: "deploys" },
 	"deployment.cancel_requested": { label: "Canceled a deployment", category: "deploys" },
 	"build.requested": { label: "Requested a build", category: "deploys" },
+	"build.start_requested": { label: "Started a build", category: "deploys" },
 	"build.cancel_requested": { label: "Canceled a build", category: "deploys" },
 	"build_image.deleted": { label: "Deleted an expired build image", category: "deploys" },
 	"build_history.pruned": { label: "Pruned build history", category: "deploys" },

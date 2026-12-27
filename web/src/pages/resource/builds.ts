@@ -43,16 +43,22 @@ const STAGE_NOTES: Record<string, string> = {
 	Push: "Pushing the image",
 };
 
+/** Why a queued build has not started on a cluster yet; empty for any other build. */
+function waitingReason(build: Build): string {
+	return build.status === BuildStatus.QUEUED && build.clusterId === undefined ? build.message : "";
+}
+
 /** What an unfinished build is doing: its stage while it runs, otherwise what it waits for; empty when nothing is known. */
 export function buildNote(build: Build | undefined): string {
 	if (build?.status === BuildStatus.RUNNING) return STAGE_NOTES[build.stage] ?? "Building the image";
 	if (build?.status === BuildStatus.AWAITING_UPLOAD || build?.status === BuildStatus.QUEUED)
-		return buildStatusStyle(build.status, build.sourceType).label;
+		return waitingReason(build) || buildStatusStyle(build.status, build.sourceType).label;
 	return "";
 }
 
-/** What a running build is doing, or the stage a failed one stopped in; empty otherwise. */
+/** What a running build is doing, why a queued one waits, or the stage a failed one stopped in; empty otherwise. */
 export function buildStageNote(build: Build): string {
+	if (build.status === BuildStatus.QUEUED) return waitingReason(build);
 	if (build.stage === "") return "";
 	if (build.status === BuildStatus.RUNNING) return buildNote(build);
 	return build.status === BuildStatus.FAILED ? `in ${build.stage}` : "";
@@ -95,8 +101,8 @@ export function buildImageDigest(build: Build): string {
 }
 
 export function buildMessage(build: Build): string | undefined {
-	if (build.status !== BuildStatus.FAILED && build.status !== BuildStatus.CANCELED) return undefined;
-	return build.message === "" ? undefined : build.message;
+	const ended = build.status === BuildStatus.FAILED || build.status === BuildStatus.CANCELED;
+	return (ended ? build.message : waitingReason(build)) || undefined;
 }
 
 export function emptyBuildLogText(status: BuildStatus, sourceType = ""): string {
