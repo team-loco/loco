@@ -276,6 +276,32 @@ CREATE UNIQUE INDEX uniq_resources_workspace_lower_name ON resources (workspace_
 
 CREATE INDEX IF NOT EXISTS idx_resources_workspace_created_id_desc ON resources (workspace_id, created_at DESC, id DESC);
 
+CREATE TYPE service_map_icon AS ENUM (
+    'service',
+    'web',
+    'api',
+    'worker',
+    'proxy',
+    'gateway',
+    'auth',
+    'search'
+);
+
+-- What is saved about a resource's box on an environment's service map. The first save that moves a
+-- box stores a place for every box. x and y are the top left corner, NULL for a box the map places;
+-- icon is NULL while the resource's type decides it. A cleared box without an icon has neither.
+CREATE TABLE service_map_boxes (
+    environment_id UUID NOT NULL REFERENCES environments (id) ON DELETE CASCADE,
+    resource_id UUID NOT NULL REFERENCES resources (id) ON DELETE CASCADE,
+    x INT,
+    y INT,
+    icon service_map_icon,
+    PRIMARY KEY (environment_id, resource_id),
+    CHECK (num_nonnulls(x, y) <> 1)
+);
+
+CREATE INDEX service_map_boxes_resource_idx ON service_map_boxes (resource_id);
+
 -- Desired runtime configuration belongs to one resource in one environment. The workspace
 -- key makes it impossible to attach a resource to another workspace's environment.
 CREATE TABLE resource_environments (
@@ -1184,6 +1210,8 @@ DROP TABLE IF EXISTS github_sources;
 DROP TABLE IF EXISTS github_installations;
 DROP TABLE IF EXISTS secrets;
 DROP TABLE IF EXISTS resource_environments;
+DROP TABLE IF EXISTS service_map_boxes;
+DROP TYPE IF EXISTS service_map_icon;
 DROP TABLE IF EXISTS resources;
 DROP TABLE IF EXISTS cluster_assertions;
 DROP TABLE IF EXISTS cluster_heartbeats;
