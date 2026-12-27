@@ -5,7 +5,7 @@ fakeapi plan plan.json
 cd app
 exec loco deploy --local --yes
 stdout '^Packed 3 files from \. \('
-stdout '^web: building with Dockerfile Dockerfile in app$'
+stdout '^web: building from Dockerfile in app$'
 fakeapi uploaded app/main.go
 fakeapi built web Dockerfile app
 fakeapi planned-builder web Dockerfile

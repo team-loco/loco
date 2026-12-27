@@ -4,7 +4,7 @@ fakeapi github-saved web Acme/Web main
 fakeapi plan plan.json
 cd app
 exec loco deploy --name web --port 8080 --yes
-stdout '^web: building with Dockerfile Dockerfile in \.$'
+stdout '^web: building from Dockerfile in \.$'
 fakeapi built web Dockerfile .
 fakeapi uploaded main.go
 fakeapi github-source web Acme/Web main . -

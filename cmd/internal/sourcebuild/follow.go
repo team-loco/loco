@@ -16,6 +16,8 @@ import (
 const (
 	buildPollInterval = time.Second
 	buildLogDrain     = 3 * time.Second
+	// sourceTypeGitHub matches TypeGitHub in api/pkg/buildsource; update them together.
+	sourceTypeGitHub = "github"
 )
 
 type detachedError struct {
@@ -192,9 +194,13 @@ func Finished(status buildv1.BuildStatus) bool {
 	}
 }
 
-func StatusLabel(status buildv1.BuildStatus) string {
-	switch status {
+// StatusLabel names the build's status. The API downloads a GitHub build's source itself, so nobody uploads it.
+func StatusLabel(build *buildv1.Build) string {
+	switch build.GetStatus() {
 	case buildv1.BuildStatus_BUILD_STATUS_AWAITING_UPLOAD:
+		if build.GetSourceType() == sourceTypeGitHub {
+			return "fetching source"
+		}
 		return "awaiting upload"
 	case buildv1.BuildStatus_BUILD_STATUS_QUEUED:
 		return "queued"
@@ -225,6 +231,9 @@ func Describe(build *buildv1.Build) string {
 	id := build.GetId()
 	switch build.GetStatus() {
 	case buildv1.BuildStatus_BUILD_STATUS_AWAITING_UPLOAD:
+		if build.GetSourceType() == sourceTypeGitHub {
+			return fmt.Sprintf("Build %s is fetching source", id)
+		}
 		return fmt.Sprintf("Build %s is waiting for its source", id)
 	case buildv1.BuildStatus_BUILD_STATUS_QUEUED:
 		return fmt.Sprintf("Build %s queued", id)
@@ -243,8 +252,7 @@ func Describe(build *buildv1.Build) string {
 		message := build.GetMessage()
 		return fmt.Sprintf("Build %s canceled: %s", id, message)
 	default:
-		status := build.GetStatus()
-		label := StatusLabel(status)
+		label := StatusLabel(build)
 		return fmt.Sprintf("Build %s is %s", id, label)
 	}
 }

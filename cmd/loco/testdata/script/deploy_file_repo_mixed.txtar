@@ -6,7 +6,7 @@ fakeapi plan plan.json
 cd app
 exec loco deploy --yes
 stdout '^Packed 3 files from \. \('
-stdout '^worker: building with Dockerfile Dockerfile in worker$'
+stdout '^worker: building from Dockerfile in worker$'
 ! stdout 'Created'
 stdout '^web: building Acme/Web release at 3333333 in \.$'
 fakeapi applied 7
