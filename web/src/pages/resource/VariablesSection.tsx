@@ -3,7 +3,7 @@ import { CheckIcon, ChevronDownIcon, CopyIcon, PlusIcon, Trash2Icon, Undo2Icon, 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { listResourceOutputs } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import type { GetResourceEnvResponse } from "@gen/loco/resource/v1/resource_pb";
+import type { GetResourceEnvResponse, ResourceOutput } from "@gen/loco/resource/v1/resource_pb";
 import type { ConnectError } from "@connectrpc/connect";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { listSecrets } from "@gen/loco/secret/v1/secret-SecretService_connectquery";
@@ -26,15 +26,17 @@ import { Textarea } from "@/components/design/Textarea";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useCopy } from "@/hooks/useCopy";
 import { useEnvironments } from "@/hooks/useEnvironment";
+import { useMyScopes } from "@/hooks/useMyScopes";
 import { DotEnvNotes } from "@/components/DotEnvNotes";
 import { dotEnvNotes, parseDotEnv } from "@/lib/dotenv";
 import { getErrorMessage } from "@/lib/error-handler";
 import { resourcePath, secretsPath, withEnv } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
-import { addedProblems, type AddedVariable, type SettingsDraft } from "./settings-draft";
+import { addedProblems, plainEnv, type AddedVariable, type SettingsDraft } from "./settings-draft";
 import { SectionBody } from "./SettingsSections";
 import {
+	HIDDEN,
 	referenceGroups,
 	referenceKey,
 	referenceOf,
@@ -43,6 +45,7 @@ import {
 	type AddVariableState,
 	type ReferenceContext,
 	type Resolution,
+	type Unknown,
 } from "./variables";
 
 const ROW =
@@ -52,6 +55,7 @@ const CELL = "h-8 font-mono text-[12.5px]";
 const RESOLUTION_TONE: Record<Resolution["tone"], string> = {
 	ok: "text-fg3",
 	secret: "text-fg2",
+	unknown: "text-fg3",
 	bad: "text-warn",
 };
 
@@ -362,6 +366,11 @@ export function VariablesSection({
 	const ready = environmentId !== "";
 	const secretsQuery = useQuery(listSecrets, { environmentId }, { enabled: ready && canReadWorkspace });
 	const outputsQuery = useQuery(listResourceOutputs, { environmentId }, { enabled: ready && canReadWorkspace });
+	const { isLoading: scopesLoading } = useMyScopes();
+	const unknown = (query: { isError: boolean }): Unknown => {
+		if (!canReadWorkspace) return scopesLoading ? "loading" : "unreadable";
+		return query.isError ? "failed" : "loading";
+	};
 	const [importing, setImporting] = useState(false);
 
 	const stagedEnv = draft.env ?? {};
@@ -373,17 +382,23 @@ export function VariablesSection({
 	const problems = addedProblems(draft, current);
 	const secretNames = (secretsQuery.data?.secrets ?? []).map((secret) => secret.name);
 	const resources = outputsQuery.data?.resources ?? [];
+	const me = resources.find((resource) => resource.resourceId === resourceId);
+	const outputValues = (listed: ResourceOutput[]) =>
+		listed.map((output): [string, string] => [output.key, output.secret ? HIDDEN : output.value]);
+	const outputs = new Map(
+		resources.map((resource) => [resource.resourceSlug, new Map(outputValues(resource.outputs))] as const),
+	);
+	// A save resolves the resource's own variables as the form has them; a built-in output wins over one.
+	if (envQuery.data !== undefined) {
+		const builtIn = (me?.outputs ?? []).filter((output) => output.builtIn);
+		outputs.set(resourceSlug, new Map([...Object.entries(plainEnv(current, draft)), ...outputValues(builtIn)]));
+	}
 	const ctx: ReferenceContext = {
 		environment: environmentName,
-		secrets: new Set(secretNames),
-		outputs: new Map(
-			resources.map((resource) => [
-				resource.resourceSlug,
-				new Map(resource.outputs.map((output) => [output.key, output.value])),
-			]),
-		),
+		self: envQuery.data === undefined ? undefined : resourceSlug,
+		secrets: secretsQuery.data === undefined ? unknown(secretsQuery) : new Set(secretNames),
+		outputs: outputsQuery.data === undefined ? unknown(outputsQuery) : outputs,
 	};
-	const me = resources.find((resource) => resource.resourceId === resourceId);
 	const groups = referenceGroups(environmentName, secretNames, resources, resourceId);
 
 	const references = { groups, environment: environmentName, manageHref: secretsHref };

@@ -28,6 +28,7 @@ describe("regionsWithDifferentVariables", () => {
 describe("resolveReferences", () => {
 	const ctx = {
 		environment: "production",
+		self: "web",
 		secrets: new Set(["DATABASE_URL"]),
 		outputs: new Map([
 			[
@@ -58,7 +59,10 @@ describe("resolveReferences", () => {
 			text: "No secret named NOPE in production",
 		});
 		expect(resolveReferences("${{ cart.PORT }}", ctx)).toEqual({ tone: "bad", text: "No resource named cart" });
-		expect(resolveReferences("${{ api.PORT }}", ctx)).toEqual({ tone: "bad", text: "api doesn’t provide PORT" });
+		expect(resolveReferences("${{ api.PORT }}", ctx)).toEqual({
+			tone: "bad",
+			text: "api doesn’t provide PORT, or its value doesn’t resolve",
+		});
 	});
 });
 
