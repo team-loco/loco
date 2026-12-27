@@ -677,7 +677,7 @@ func newDeps(
 		github:        service.NewGitHubServer(pool, queries, gitHubApp),
 		gitHubWebhook: gitHubWebhook,
 		registryKey:   registryKeyHandler,
-		ready:         newReadyHandler(pool, transitKeys.Ingest),
+		ready:         readyHandler(pool.Ping),
 	}, nil
 }
 
