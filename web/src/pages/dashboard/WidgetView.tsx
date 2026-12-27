@@ -4,8 +4,11 @@ import { ServiceMapWidget } from "@/pages/map/ServiceMapWidget";
 
 import { ErrorEvents } from "./ErrorEvents";
 import { JobSchedule } from "./JobSchedule";
+import { LatencyTile } from "./LatencyTile";
+import { LogsCard } from "./LogsCard";
 import { RecentBuilds } from "./RecentBuilds";
 import { RecentDeployments } from "./RecentDeployments";
+import { ResourceChart } from "./ResourceChart";
 import { AllocatedWidget, SpendWidget, TrafficWidget } from "./Totals";
 import type { DashboardScope } from "./widgets";
 
@@ -25,6 +28,12 @@ export function WidgetView({
 			return <TrafficWidget widget={widget} scope={scope} type={widget.settings.case} growLeft={growLeft} />;
 		case "bandwidthOut":
 			return <TrafficWidget widget={widget} scope={scope} type="bandwidth" growLeft={growLeft} />;
+		case "latency":
+			return <LatencyTile widget={widget} settings={widget.settings.value} scope={scope} growLeft={growLeft} />;
+		case "resourceChart":
+			return <ResourceChart widget={widget} settings={widget.settings.value} scope={scope} />;
+		case "logs":
+			return <LogsCard widget={widget} settings={widget.settings.value} scope={scope} />;
 		case "spend":
 			return <SpendWidget />;
 		case "allocated":
@@ -39,10 +48,6 @@ export function WidgetView({
 			return <RecentBuilds widget={widget} settings={widget.settings.value} scope={scope} />;
 		case "jobs":
 			return <JobSchedule widget={widget} settings={widget.settings.value} scope={scope} />;
-		// Kept in the layout and not drawn.
-		case "latency":
-		case "resourceChart":
-		case "logs":
 		case undefined:
 			return null;
 	}

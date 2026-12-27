@@ -173,7 +173,13 @@ const SYSTEM_OBSERVABILITY_LINK = {
 	trace: parseAsString,
 	span: parseAsString,
 };
-const OBSERVABILITY_LINK = { env: parseAsString, ...SYSTEM_OBSERVABILITY_LINK };
+const OBSERVABILITY_LINK = {
+	env: parseAsString,
+	...SYSTEM_OBSERVABILITY_LINK,
+	// What the metrics view's latency and traffic charts plot.
+	percentile: parseAsString,
+	traffic: parseAsString,
+};
 
 const serializeObservability = createSerializer({
 	view: parseAsStringLiteral(OBSERVABILITY_VIEWS),

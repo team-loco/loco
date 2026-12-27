@@ -195,7 +195,6 @@ test("a kind is added twice, each widget under its own id", async () => {
 	await sheet.getByRole("button", { name: "Add Deployments", exact: true }).click();
 	await sheet.getByRole("button", { name: "Add Deployments", exact: true }).click();
 	await expect.element(sheet).toMatchTextContent("3 on the dashboard");
-	await expect.element(sheet.getByRole("button", { name: "Add Latency" })).not.toBeInTheDocument();
 	await userEvent.keyboard("{Escape}");
 	await expect.element(bar()).toMatchTextContent("2 unsaved changes");
 	await expect.element(widget("Deployments 3")).toBeVisible();

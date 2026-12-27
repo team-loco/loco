@@ -4,10 +4,7 @@ import { createQueryOptions, useTransport } from "@connectrpc/connect-query";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { parseAsStringLiteral, useQueryStates } from "nuqs";
 import { getResource, listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import {
-	queryDeploymentBuckets,
-	getDeployment,
-} from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
+import { queryDeploymentBuckets } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import {
 	queryMetrics,
 	queryRequestMetrics,
@@ -15,11 +12,9 @@ import {
 import { RocketIcon, ScrollTextIcon } from "lucide-react";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 import { Button } from "@/components/design/Button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/design/Dialog";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { SegmentedChoice } from "@/components/design/SegmentedChoice";
-import { Skeleton } from "@/components/design/Skeleton";
 import { SearchInput } from "@/components/design/SearchInput";
 import { ToggleChip } from "@/components/design/ToggleChip";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
@@ -27,16 +22,17 @@ import { useHeldError } from "@/hooks/useHeldError";
 import { aroundWindow, resolveWindow, stepSeconds, windowSpan } from "@/lib/obs-time";
 import { msToTimestamp } from "@/lib/time";
 import { formatCpu, formatMemory, BYTES_PER_MI, MILLI_PER_CORE } from "@/lib/quantity";
-import { deploySummaries, MARKER_DEPLOYMENTS, markerSpot, onlyDeployment } from "@/lib/deploy-markers";
+import { MARKER_DEPLOYMENTS } from "@/lib/deploy-markers";
 import { formatPercent } from "@/lib/compute-chart";
 import { TRAFFIC_METRICS, trafficValue } from "@/lib/traffic";
 import { getErrorMessage } from "@/lib/error-handler";
-import { SpecDialogContent } from "@/pages/resource/SpecDialog";
 import { useObs, useObsNow } from "./context";
 import { NoTelemetry } from "./NoTelemetry";
 import { ViewHeader } from "./ViewHeader";
-import { type ChartMarker, type ChartSeries, type PinAction } from "./MetricChart";
+import { type ChartSeries, type PinAction } from "./MetricChart";
 import { MetricActivity } from "./MetricActivity";
+import { chartMarkers, deploymentNear } from "./chart-markers";
+import { DeploymentDetails } from "./DeploymentDetails";
 import { MetricResources, MetricRegions } from "./MetricSelectors";
 import { errorPercentSeries, pathLatencySeries, regionalSeries, REGION_LABEL, regionalColors } from "./metric-series";
 import { quoteValue, unquoteValue, type Token } from "./query";
@@ -74,44 +70,6 @@ function Choice({
 			onChange={onChange}
 			className="flex w-auto grid-cols-none flex-wrap"
 		/>
-	);
-}
-function DeploymentDetails({ id, onClose }: { id: string; onClose: () => void }) {
-	const transport = useTransport();
-	const query = useQuery(createQueryOptions(getDeployment, { deploymentId: id }, { transport }));
-	const deployment = query.data?.deployment;
-	let content: ReactNode = (
-		<DialogContent>
-			<DialogTitle>Deployment</DialogTitle>
-			<Skeleton className="h-32" />
-		</DialogContent>
-	);
-	if (query.error !== null)
-		content = (
-			<DialogContent>
-				<DialogTitle>Deployment</DialogTitle>
-				<ErrorState error={query.error} what="deployment" rpc={getDeployment} onRetry={query.refetch} />
-			</DialogContent>
-		);
-	if (deployment !== undefined)
-		content = (
-			<SpecDialogContent
-				resourceName={deployment.resourceName}
-				deployments={[deployment]}
-				deploymentId={id}
-				compareId={null}
-				onChange={() => {}}
-			/>
-		);
-	return (
-		<Dialog
-			open
-			onOpenChange={(open) => {
-				if (!open) onClose();
-			}}
-		>
-			{content}
-		</Dialog>
 	);
 }
 export function MetricsView() {
@@ -283,19 +241,8 @@ export function MetricsView() {
 		refetchInterval: endMs === undefined ? REFRESH_MS : false,
 	});
 	const buckets = deploymentQuery.data?.buckets ?? [];
-	const markers: ChartMarker[] = deploySummaries(buckets).map((s) => {
-		const spot = markerSpot(s, now);
-		const only = onlyDeployment(s);
-		const resources = [...new Set(s.deployments.map((d) => d.resource))];
-		return {
-			t: s.ms,
-			...spot,
-			titles: only !== undefined ? [only.resource, only.version] : resources.length > 0 ? resources : [spot.label],
-			color: "var(--fg3)",
-		};
-	});
+	const markers = chartMarkers(buckets, now);
 	const actions = (t: number): PinAction[] => {
-		const near = buckets.find((b) => Math.abs(Number(b.meanCreatedAt?.seconds ?? 0) * 1000 - t) < (to - from) * 0.02);
 		const result: PinAction[] = [
 			{
 				key: "logs",
@@ -306,7 +253,7 @@ export function MetricsView() {
 				},
 			},
 		];
-		const deployment = near?.deploymentCount === 1 ? near.deployments[0] : undefined;
+		const deployment = deploymentNear(buckets, t, to - from);
 		if (deployment !== undefined)
 			result.push({
 				key: "deployment",

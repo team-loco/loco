@@ -518,3 +518,64 @@ func TestTrafficCumulativeStreamsIgnorePredecessorsPastOneCollectionInterval(t *
 		t.Fatalf("rates = %v, want none without a predecessor in the last collection interval", series)
 	}
 }
+
+// An interval longer than the Unix time of the range's end leaves one epoch-aligned bucket, so a
+// percentile covers the whole range.
+func TestPercentileOverWholeRangeMergesHistograms(t *testing.T) {
+	f := newQueryFixture(t)
+	start := f.start.Truncate(time.Minute)
+	const otherResourceID = "0b9d1c3e-7a51-4f4c-9d43-6f4f2b9f0a11"
+	for _, sample := range []struct {
+		resource string
+		at       int
+		counts   []uint64
+	}{
+		{testResourceID, 30, []uint64{100, 0, 0, 0}},
+		{otherResourceID, 150, []uint64{0, 0, 10, 0}},
+	} {
+		resourceAttrs := tenantAttributes(testWorkspaceID, testEnvironmentID, sample.resource)
+		resourceAttrs[regionAttribute] = testRegion
+		err := f.conn.Exec(
+			t.Context(),
+			"INSERT INTO otel_metrics_histogram (ResourceAttributes, MetricName, StartTimeUnix, TimeUnix, "+
+				"BucketCounts, ExplicitBounds, AggregationTemporality) VALUES (?, ?, ?, ?, ?, ?, 1)",
+			resourceAttrs,
+			histogramMetric,
+			start.Add(time.Duration(sample.at-10)*time.Second),
+			start.Add(time.Duration(sample.at)*time.Second),
+			sample.counts,
+			[]float64{100, 200, 400},
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	req := metricsRequest(start, start.Add(5*time.Minute))
+	req.MetricName, req.Aggregation, req.IntervalSeconds = histogramMetric, trafficQuantile, math.MaxInt32
+	req.ResourceIDs = []string{testResourceID, otherResourceID}
+	percentiles := func(combine bool) map[string]float64 {
+		t.Helper()
+		req.CombineResources = combine
+		series, err := f.client.QueryMetrics(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		values := map[string]float64{}
+		for _, s := range series {
+			if len(s.GetPoints()) != 1 {
+				t.Fatalf("points = %v, want one", s.GetPoints())
+			}
+			values[s.GetResourceId()] = s.GetPoints()[0].GetValue()
+		}
+		return values
+	}
+	// 95% of the 110 merged requests is the 104.5th, 45% into the 200–400 ms bucket.
+	if got := percentiles(true); len(got) != 1 || math.Abs(got[""]-290) > 1e-9 {
+		t.Fatalf("combined p95 = %v, want 290", got)
+	}
+	want := map[string]float64{testResourceID: 95, otherResourceID: 390}
+	got := percentiles(false)
+	if !maps.EqualFunc(got, want, func(a, b float64) bool { return math.Abs(a-b) < 1e-9 }) {
+		t.Fatalf("p95 per resource = %v, want %v", got, want)
+	}
+}

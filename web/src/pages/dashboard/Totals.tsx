@@ -1,5 +1,5 @@
 import { parseAsStringLiteral, useQueryState } from "nuqs";
-import { hashKey, useQueries } from "@tanstack/react-query";
+import { hashKey, useQueries, keepPreviousData } from "@tanstack/react-query";
 import { createQueryOptions, useQuery, useTransport } from "@connectrpc/connect-query";
 import { queryDeploymentBuckets } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import type { DeploymentBucket } from "@gen/loco/deployment/v1/deployment_pb";
@@ -7,7 +7,7 @@ import {
 	getEnvironmentAllocation,
 	listWorkspaceResources,
 } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import type { GetEnvironmentAllocationResponse } from "@gen/loco/resource/v1/resource_pb";
+import type { GetEnvironmentAllocationResponse, Resource } from "@gen/loco/resource/v1/resource_pb";
 import { ErrorStatuses, type DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
 import { trafficCountQueries, useTrafficCounts, type TrafficCountOptions } from "@/hooks/useTrafficCounts";
 import {
@@ -21,11 +21,12 @@ import {
 	type TrafficField,
 	type TrafficPoint,
 } from "@/lib/traffic";
+import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { useTelemetryRetention } from "@/hooks/useTelemetryRetention";
 import { stepSeconds } from "@/lib/obs-time";
 import { DAY_MS, msToTimestamp } from "@/lib/time";
 import { ChevronDownIcon, InfoIcon } from "lucide-react";
-import { useEffect, type CSSProperties, type ReactNode } from "react";
+import { useEffect, type CSSProperties, type ReactNode, type Ref } from "react";
 import { Link } from "react-router";
 
 import { NavArrow } from "@/components/design/NavArrow";
@@ -45,6 +46,7 @@ import { bytesToMi, formatCpu, formatMemory } from "@/lib/quantity";
 import { observabilityPath, resourcePath, resourcesPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
+import { latencyRequests } from "./latency";
 import { trafficResourceName } from "./traffic-names";
 import { useDeletedResourceNames } from "./useDeletedResourceNames";
 import { useSelection, useSelections } from "./useSelections";
@@ -71,7 +73,24 @@ function memoryLabel(mi: number): string {
 }
 
 const CARD = "flex min-h-full min-w-0 flex-col gap-1 rounded-card bg-panel px-5 pt-[18px] pb-4";
-const VALUE = "font-mono text-[30px] leading-[1.25] font-medium tracking-[-0.03em] tabular-nums";
+export const VALUE = "font-mono text-[30px] leading-[1.25] font-medium tracking-[-0.03em] tabular-nums";
+
+export function AboutButton({ label, children }: { label: string; children: ReactNode }) {
+	return (
+		<Popover>
+			<PopoverTrigger
+				render={
+					<Button type="button" variant="ghost" size="icon-xs" className="size-4" aria-label={`About ${label}`} />
+				}
+			>
+				<InfoIcon className="size-3.5" />
+			</PopoverTrigger>
+			<PopoverContent side="top" align="end" aria-label={`About ${label}`} className="w-64 text-[12.5px]">
+				{children}
+			</PopoverContent>
+		</Popover>
+	);
+}
 
 function share(part: number, total: number): string {
 	if (total === 0) return "";
@@ -139,8 +158,11 @@ function BreakdownEntry({
 	);
 }
 
-/** Lists the largest of count rows; rows holds at least the first TOP + 1 of them, largest first. */
-function Breakdown({
+/**
+ * Lists the largest of count rows; rows holds at least the first TOP + 1 of them, largest first. Amounts
+ * that add up to a `total` show their shares of it; others, such as percentiles, show none.
+ */
+export function Breakdown({
 	rows,
 	count = rows.length,
 	total,
@@ -150,7 +172,7 @@ function Breakdown({
 }: {
 	rows: BreakdownRow[];
 	count?: number;
-	total: number;
+	total?: number;
 	format: (n: number) => string;
 	moreHref: string;
 	/** What the rows count, such as "public resource". */
@@ -158,7 +180,7 @@ function Breakdown({
 }) {
 	const shown = count > TOP + 1 ? rows.slice(0, TOP) : rows;
 	const restCount = count - shown.length;
-	const restAmount = Math.max(0, total - shown.reduce((n, r) => n + r.amount, 0));
+	const restAmount = Math.max(0, (total ?? 0) - shown.reduce((n, r) => n + r.amount, 0));
 	const max = Math.max(1, shown[0]?.amount ?? 0);
 	return (
 		<div
@@ -180,33 +202,35 @@ function Breakdown({
 						/>
 					</span>
 				</div>
-				<div
-					aria-hidden="true"
-					data-slot="allocation-strip"
-					className="mb-1.5 flex h-2 gap-0.5 overflow-hidden rounded-[3px]"
-				>
-					{shown.map((r, i) => (
-						<span
-							key={r.id}
-							className={cn(
-								EASE,
-								"block h-full min-w-0.5 origin-bottom scale-y-0 transition-transform duration-[380ms] group-focus-within/stat:scale-y-100 group-hover/stat:scale-y-100",
-							)}
-							style={{
-								flex: `${r.amount.toString()} 1 0`,
-								backgroundColor: `var(--allocation-${i.toString()})`,
-								transitionDelay: `${(i * 30).toString()}ms`,
-							}}
-						/>
-					))}
-					{restCount > 0 && (
-						<span
-							data-rest
-							className="h-full min-w-0.5 bg-line2 dark:bg-panel2"
-							style={{ flex: `${restAmount.toString()} 1 0` }}
-						/>
-					)}
-				</div>
+				{total !== undefined && (
+					<div
+						aria-hidden="true"
+						data-slot="allocation-strip"
+						className="mb-1.5 flex h-2 gap-0.5 overflow-hidden rounded-[3px]"
+					>
+						{shown.map((r, i) => (
+							<span
+								key={r.id}
+								className={cn(
+									EASE,
+									"block h-full min-w-0.5 origin-bottom scale-y-0 transition-transform duration-[380ms] group-focus-within/stat:scale-y-100 group-hover/stat:scale-y-100",
+								)}
+								style={{
+									flex: `${r.amount.toString()} 1 0`,
+									backgroundColor: `var(--allocation-${i.toString()})`,
+									transitionDelay: `${(i * 30).toString()}ms`,
+								}}
+							/>
+						))}
+						{restCount > 0 && (
+							<span
+								data-rest
+								className="h-full min-w-0.5 bg-line2 dark:bg-panel2"
+								style={{ flex: `${restAmount.toString()} 1 0` }}
+							/>
+						)}
+					</div>
+				)}
 				<ul className="m-0 flex list-none flex-col p-0">
 					{shown.map((r, i) => (
 						<li key={r.id}>
@@ -221,7 +245,9 @@ function Breakdown({
 									<span className="flex shrink-0 items-baseline gap-2 font-mono whitespace-nowrap">
 										<span className="text-[12.5px]">{r.label}</span>
 										{r.detail !== undefined && <span className="text-[11.5px] text-fg3">{r.detail}</span>}
-										<span className="w-8 text-right text-[11px] text-fg3">{share(r.amount, total)}</span>
+										{total !== undefined && (
+											<span className="w-8 text-right text-[11px] text-fg3">{share(r.amount, total)}</span>
+										)}
 									</span>
 								</span>
 								<span data-slot="allocation-bar" className="block h-[3px] overflow-hidden rounded-[2px] bg-panel2">
@@ -247,10 +273,12 @@ function Breakdown({
 										{restCount.toString()} more
 										<NavArrow />
 									</span>
-									<span className="flex items-baseline gap-2 font-mono">
-										<span className="text-[12.5px] text-foreground">{format(restAmount)}</span>
-										<span className="w-8 text-right text-[11px] text-fg3">{share(restAmount, total)}</span>
-									</span>
+									{total !== undefined && (
+										<span className="flex items-baseline gap-2 font-mono">
+											<span className="text-[12.5px] text-foreground">{format(restAmount)}</span>
+											<span className="w-8 text-right text-[11px] text-fg3">{share(restAmount, total)}</span>
+										</span>
+									)}
 								</span>
 							</BreakdownEntry>
 						</li>
@@ -262,7 +290,8 @@ function Breakdown({
 }
 
 /** A stat card that lifts on hover or focus and unfolds a per-resource breakdown. */
-function StatCard({
+export function StatCard({
+	ref,
 	label,
 	ariaLabel,
 	corner,
@@ -271,6 +300,7 @@ function StatCard({
 	growLeft = false,
 	notes,
 }: {
+	ref?: Ref<HTMLDivElement>;
 	/** Chips the card holds; the tile's place grows with them. */
 	notes?: readonly Fact[];
 	label: string;
@@ -282,7 +312,7 @@ function StatCard({
 }) {
 	const lifts = breakdown !== null;
 	return (
-		<div data-slot="stat" className="group/stat relative min-h-[178px]">
+		<div ref={ref} data-slot="stat" className="group/stat relative min-h-[178px]">
 			{/* The card lies over the grid, so a hidden copy of its chips sizes the tile. */}
 			{notes !== undefined && notes.length > 0 && (
 				<div aria-hidden="true" className="invisible px-5 pt-[168px]">
@@ -439,26 +469,7 @@ function TrafficCard({
 			notes={notes}
 			label={spec.label}
 			growLeft={growLeft}
-			corner={
-				<Popover>
-					<PopoverTrigger
-						render={
-							<Button
-								type="button"
-								variant="ghost"
-								size="icon-xs"
-								className="size-4"
-								aria-label={`About ${spec.label}`}
-							/>
-						}
-					>
-						<InfoIcon className="size-3.5" />
-					</PopoverTrigger>
-					<PopoverContent side="top" align="end" aria-label={`About ${spec.label}`} className="w-64 text-[12.5px]">
-						Measures public traffic from the internet.
-					</PopoverContent>
-				</Popover>
-			}
+			corner={<AboutButton label={spec.label}>Measures public traffic from the internet.</AboutButton>}
 			ariaLabel={
 				state === "loading"
 					? `${spec.label}: loading`
@@ -509,7 +520,7 @@ function TrafficCard({
 const rangeParser = parseAsStringLiteral(RANGES).withDefault("24h").withOptions({ history: "replace" });
 
 /** The live resources of the workspace among ids, by ID; undefined while they load. */
-function useResourceNames(workspaceId: string, ids: readonly string[]): ReadonlyMap<string, string> | undefined {
+export function useResources(workspaceId: string, ids: readonly string[]): ReadonlyMap<string, Resource> | undefined {
 	const transport = useTransport();
 	const chunks = Array.from({ length: Math.ceil(ids.length / NAMES_PAGE) }, (_, i) =>
 		ids.slice(i * NAMES_PAGE, (i + 1) * NAMES_PAGE),
@@ -520,7 +531,46 @@ function useResourceNames(workspaceId: string, ids: readonly string[]): Readonly
 		),
 	});
 	if (queries.some((q) => q.data === undefined)) return undefined;
-	return new Map(queries.flatMap((q) => (q.data?.resources ?? []).map((r) => [r.id, r.name] as const)));
+	return new Map(queries.flatMap((q) => (q.data?.resources ?? []).map((r) => [r.id, r] as const)));
+}
+
+/** The deployment markers of a card's window. */
+export function useTileMarkers(
+	{ workspaceId, environmentId }: DashboardScope,
+	{
+		resourceIds,
+		endMs,
+		spanMs,
+		enabled,
+		bucketCount = markerBuckets(spanMs),
+		keepPrevious = false,
+	}: {
+		resourceIds: string[];
+		endMs: number;
+		spanMs: number;
+		enabled: boolean;
+		bucketCount?: number;
+		/** Whether the last markers stay while those of a newer window load. */
+		keepPrevious?: boolean;
+	},
+): readonly DeploymentBucket[] {
+	// Read to the minute, so tiles whose counts arrived a moment apart share their markers.
+	const markersEndMs = Math.ceil(endMs / MINUTE_MS) * MINUTE_MS;
+	const buckets = useQuery(
+		queryDeploymentBuckets,
+		{
+			workspaceId,
+			environmentId,
+			resourceIds,
+			startTime: msToTimestamp(markersEndMs - spanMs),
+			endTime: msToTimestamp(markersEndMs),
+			bucketCount,
+			maxDeployments: MARKER_DEPLOYMENTS,
+		},
+		// Tiles become ready one by one; a later one takes the answer the first asked for.
+		{ enabled, staleTime: MINUTE_MS, ...(keepPrevious ? { placeholderData: keepPreviousData } : {}) },
+	).data?.buckets;
+	return buckets ?? [];
 }
 
 /** The requested range, or 24h when the workspace no longer keeps metrics that far back. */
@@ -603,30 +653,21 @@ export function TrafficWidget({
 	type: keyof typeof TRAFFIC_CARDS;
 	growLeft: boolean;
 }) {
-	const { orgId, workspaceId, environmentId, envSlug, nowMs } = scope;
+	const { orgId, workspaceId, envSlug, nowMs } = scope;
 	const { spanMs, selection, stepMs, traffic, points, prior, state } = useTraffic(widget, scope);
 	const chosen = selection.resources.map((r) => `resource:${r.slug}`).join(" ");
 	const timeWindow = { startMs: traffic.endMs - spanMs, endMs: traffic.endMs };
 	const trafficIds = [...new Set([...points, ...prior].map((p) => p.resourceId))].toSorted();
-	const names = useResourceNames(workspaceId, trafficIds);
+	const resources = useResources(workspaceId, trafficIds);
+	const names = resources && new Map([...resources].map(([id, r]) => [id, r.name]));
 	const gone = names !== undefined && trafficIds.some((id) => !names.has(id));
 	const deleted = useDeletedResourceNames(orgId, workspaceId, gone);
-	// Read to the minute, so tiles whose counts arrived a moment apart share their markers.
-	const markersEndMs = Math.ceil(traffic.endMs / MINUTE_MS) * MINUTE_MS;
-	const buckets = useQuery(
-		queryDeploymentBuckets,
-		{
-			workspaceId,
-			environmentId,
-			resourceIds: selection.ids,
-			startTime: msToTimestamp(markersEndMs - spanMs),
-			endTime: msToTimestamp(markersEndMs),
-			bucketCount: markerBuckets(spanMs),
-			maxDeployments: MARKER_DEPLOYMENTS,
-		},
-		// Tiles become ready one by one; a later one takes the answer the first asked for.
-		{ enabled: state === "ready", staleTime: MINUTE_MS },
-	).data?.buckets;
+	const buckets = useTileMarkers(scope, {
+		resourceIds: selection.ids,
+		endMs: traffic.endMs,
+		spanMs,
+		enabled: state === "ready",
+	});
 	const found = { names: selection.resources.map((r) => r.name), missing: selection.missing };
 	return (
 		<TrafficCard
@@ -645,7 +686,7 @@ export function TrafficWidget({
 				range: spanMs,
 				...(chosen === "" ? {} : { q: chosen }),
 			})}
-			buckets={buckets ?? []}
+			buckets={buckets}
 			nowMs={nowMs}
 			notes={widgetNotes(widget, spanMs, scope.rangeMs, found)}
 			growLeft={growLeft}
@@ -696,7 +737,7 @@ export function RangeSwitch({ scope }: { scope: DashboardScope }) {
 	);
 }
 
-/** Says once that a tile's counts failed to load, whichever tiles they are. */
+/** Says once that a tile's metrics failed to load, whichever tiles they are. */
 export function TrafficError({ widgets, scope }: { widgets: readonly DashboardWidget[]; scope: DashboardScope }) {
 	const transport = useTransport();
 	const { spanMs: dashboardMs, retentionMs } = useRange(scope);
@@ -704,24 +745,29 @@ export function TrafficError({ widgets, scope }: { widgets: readonly DashboardWi
 	const queries = widgets.flatMap((widget, i) => {
 		const selection = selections[i]!;
 		const spanMs = widgetSpanMs(widget, dashboardMs, retentionMs);
-		const request = trafficRequest(widget, scope, { spanMs, retentionMs, resourceIds: selection.ids });
 		// A read that is not to be sent is left out: a retry would send it, and it may share a key.
 		if (retentionMs === undefined || !selection.ready) return [];
-		return trafficCountQueries(transport, { ...request.current, enabled: true });
+		const read = { spanMs, retentionMs, resourceIds: selection.ids };
+		if (widget.settings.case === "latency") {
+			const { total, series, perResource } = latencyRequests(widget.settings.value, scope, read);
+			return [total, series, perResource].map((options) => metricsQueryOptions(transport, options));
+		}
+		return trafficCountQueries(transport, trafficRequest(widget, scope, read).current);
 	});
 	const unique = [...new Map(queries.map((query) => [hashKey(query.queryKey), query])).values()];
-	const results = useQueries({ queries: unique });
+	// The tiles start these reads; this only hears how they went.
+	const results = useQueries({ queries: unique.map((query) => ({ ...query, enabled: false })) });
 	const error = [...selections, ...results].find((read) => read.error !== null)?.error ?? null;
 	if (error === null) return null;
 	return (
 		<PartialError
 			title="Couldn’t load metrics"
-			detail="Some requests, errors or bandwidth are missing."
+			detail="Some requests, errors, latency or bandwidth are missing."
 			error={error}
 			onRetry={async () =>
 				await Promise.all([
 					...selections.map(async (s) => await s.retry()),
-					...results.map(async (r) => await r.refetch()),
+					...results.filter((r) => r.error !== null).map(async (r) => await r.refetch()),
 				])
 			}
 		/>

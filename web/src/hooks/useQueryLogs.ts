@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createClient, type Transport } from "@connectrpc/connect";
+import { Code, ConnectError, createClient, type Transport } from "@connectrpc/connect";
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { LogOrder } from "@gen/loco/observability/v1/observability_pb";
@@ -115,19 +115,31 @@ export function latestLogsQueryOptions(transport: Transport, options: UseQueryLo
 	};
 }
 
+/** Whether the server refused the request as written, such as a log query it can't parse. */
+export function isRefused(error: unknown): boolean {
+	return error instanceof ConnectError && error.code === Code.InvalidArgument;
+}
+
 export function useQueryLogs(options: UseQueryLogsOptions) {
 	const transport = useTransport();
 	const client = useQueryClient();
 	const query = useQuery({
 		...logsQueryOptions(transport, options),
 		...(options.keepPrevious ? { placeholderData: keepPreviousData } : {}),
-		...(options.refetchMs === undefined ? {} : { refetchInterval: options.refetchMs }),
+		...(options.refetchMs === undefined
+			? {}
+			: {
+					// A query the server can't read stays unreadable.
+					refetchInterval: (q: { state: { error: Error | null } }) =>
+						isRefused(q.state.error) ? false : options.refetchMs!,
+				}),
 	});
 	return {
 		entries: query.data?.entries ?? [],
 		olderCursor: query.data?.olderCursor ?? "",
 		newerCursor: query.data?.newerCursor ?? "",
 		isLoading: query.isLoading,
+		isPending: query.isPending,
 		isPlaceholderData: query.isPlaceholderData,
 		error: query.error,
 		refetch: query.refetch,

@@ -85,7 +85,7 @@ export function ProblemBanner({
 				label="Last log lines"
 				workspaceId={workspaceId}
 				environmentId={deployment.environmentId}
-				resourceId={deployment.resourceId}
+				resourceIds={[deployment.resourceId]}
 				query={problem.logsQuery}
 				at={maybeTsMs(problem.since)}
 				href={problemLogsHref(logsHref, deployment)}

@@ -1262,7 +1262,8 @@ type QueryMetricsParams struct {
 	EndTime *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
 	// Metric name; k8s.pod.{cpu,memory}.limit.current is a pod's summed container limits, .limit.utilization its usage over them.
 	MetricName string `protobuf:"bytes,3,opt,name=metric_name,json=metricName,proto3" json:"metric_name,omitempty"`
-	// Aggregation window in seconds (e.g., 60 for 1-minute buckets).
+	// Aggregation window in seconds (e.g., 60 for 1-minute buckets). Buckets start at multiples of it
+	// since the Unix epoch.
 	IntervalSeconds int32 `protobuf:"varint,4,opt,name=interval_seconds,json=intervalSeconds,proto3" json:"interval_seconds,omitempty"`
 	// Aggregation function ("avg", "sum", "min", "max", "p50", "p95", "p99", "rate", "increase"). rate is
 	// the per-second increase of a monotonic sum or of a histogram's observation count. increase is the

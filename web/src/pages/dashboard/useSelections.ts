@@ -8,7 +8,10 @@ const NAMED_PAGE = 100;
 
 /** The resources a widget names, as a read of the workspace found them. */
 export interface Selection {
-	/** The named resources that exist and the person can read, sorted; empty when none are named. */
+	/**
+	 * The named resources that exist and the person can read, sorted; empty when none are named. Until
+	 * `ready`, the named ones, so a read is never looked up as the one for every resource.
+	 */
 	ids: string[];
 	resources: Resource[];
 	/** How many named resources the read did not find. */
@@ -44,7 +47,7 @@ export function useSelections(workspaceId: string, lists: readonly (readonly str
 		const answered = found && !gone;
 		const ready = read === undefined || answered;
 		return {
-			ids: resources.map((r) => r.id).toSorted(),
+			ids: ready ? resources.map((r) => r.id).toSorted() : list,
 			resources,
 			missing: found ? list.length - resources.length : 0,
 			ready,

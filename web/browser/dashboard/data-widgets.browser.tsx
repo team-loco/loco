@@ -1,0 +1,337 @@
+import { create, type MessageInitShape } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { LogLevel, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
+import {
+	DashboardWidgetSchema,
+	LatencyPercentile,
+	ResourceMetric,
+	WorkspacePreferencesSchema,
+	type DashboardWidget,
+} from "@gen/loco/user/v1/preferences_pb";
+import { expect, onTestFinished, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
+
+import { dashboardApi, desktop, lastName, longName, resources, setup } from "./dashboard-fixture";
+
+const GONE = "00000000-0000-4000-8000-0000000000ff";
+const WHOLE_RANGE_SECONDS = 2 ** 31 - 1;
+const REFUSED = "query: unclosed parenthesis";
+const SHOWN = /unclosed parenthesis/;
+
+const button = (name: string | RegExp) => page.getByRole("button", { name, exact: true });
+const section = (name: string) => page.getByRole("region", { name, exact: true });
+const latency = () => page.getByRole("group", { name: /^Latency, p/ });
+
+function widget(
+	id: string,
+	settings: NonNullable<MessageInitShape<typeof DashboardWidgetSchema>["settings"]>,
+	columns = 6,
+): DashboardWidget {
+	return create(DashboardWidgetSchema, { id, columns, settings });
+}
+
+/** A percentile of 182 ms over this range and 200 ms over the one before; per resource, 90 and 310. */
+function api(layout: DashboardWidget[]) {
+	const fake = dashboardApi()
+		.on(ResourceService, {
+			listWorkspaceResources: (request) => {
+				const found = resources.filter(
+					(r) =>
+						(request.resourceIds.length === 0 || request.resourceIds.includes(r.id)) && r.name.includes(request.query),
+				);
+				const regions = [{ region: "eu-west-1" }, { region: "us-ca-1" }];
+				return { resources: found, totalCount: found.length, facets: request.includeFacets ? { regions } : undefined };
+			},
+		})
+		.on(ObservabilityService, {
+			queryMetrics: (request) => {
+				const params = request.params!;
+				const end = Number(params.endTime!.seconds) * 1000;
+				const at = (ago: number, value: number) => ({ timestamp: timestampFromMs(end - ago), value });
+				const percentile = /^p\d/.test(params.aggregation);
+				if (params.metricName.endsWith("limit.current")) return { series: [{ points: [at(600_000, 2), at(0, 2)] }] };
+				if (!percentile) return { series: [{ points: [at(600_000, 1.2), at(0, 1.4)] }] };
+				if (params.intervalSeconds !== WHOLE_RANGE_SECONDS)
+					return { series: [{ points: [at(7_200_000, 150), at(3_600_000, 182)] }] };
+				if (!params.combineResources)
+					return {
+						series: [
+							{ resourceId: "res-0", points: [{ timestamp: timestampFromMs(0), value: 90 }] },
+							{ resourceId: "res-1", points: [{ timestamp: timestampFromMs(0), value: 310 }] },
+						],
+					};
+				const before = end < Date.now() - 3_600_000;
+				return { series: [{ points: [{ timestamp: timestampFromMs(0), value: before ? 200 : 182 }] }] };
+			},
+		});
+	fake.preferences.dashboards.set("env-1", layout);
+	return fake;
+}
+
+const saved = (fake: ReturnType<typeof api>) => fake.preferences.dashboards.get("env-1")!;
+const metrics = (fake: ReturnType<typeof api>) => fake.requests(ObservabilityService, "queryMetrics");
+const logs = (fake: ReturnType<typeof api>) => fake.requests(ObservabilityService, "queryLogs");
+
+function lines(fake: ReturnType<typeof api>) {
+	return fake.on(ObservabilityService, {
+		queryLogs: () => ({
+			entries: [1, 2, 3].map((i) => ({
+				timestamp: timestampFromMs(Date.now() - i * 1000),
+				level: LogLevel.ERROR,
+				body: "connection reset by peer",
+				resourceId: "res-0",
+			})),
+		}),
+	});
+}
+
+async function open(layout: DashboardWidget[], fake = api(layout), viewport: readonly [number, number] = desktop) {
+	await setup("dashboard", viewport, fake);
+	return fake;
+}
+
+const tile = (percentile: LatencyPercentile) => widget("l", { case: "latency", value: { percentile } }, 3);
+
+test("latency is the server's percentile over every resource at once, never one averaged here", async () => {
+	const fake = await open([tile(LatencyPercentile.P95)]);
+	await expect.element(latency()).toHaveAccessibleName("Latency, p95: 182 ms, ↓ 9.0% vs prior 24h");
+	const totals = () =>
+		metrics(fake).filter((r) => r.params!.combineResources && r.params!.intervalSeconds === WHOLE_RANGE_SECONDS);
+	await expect.poll(() => totals().map((r) => r.params!.aggregation)).toEqual(["p95", "p95"]);
+	await latency().hover();
+	const rows = () => latency().getByRole("link").elements();
+	await expect
+		.poll(() => rows().map((a) => a.textContent.replace("→", "")))
+		.toEqual([`${lastName}310 ms`, `${longName}90 ms`]);
+	const href = new URL(rows()[0]!.getAttribute("href")!, location.origin).searchParams;
+	expect([href.get("q"), href.get("percentile")]).toEqual([`resource:${lastName}`, "p95"]);
+});
+
+test("the chosen percentile is sent to the server and saved", async () => {
+	const fake = await open([tile(LatencyPercentile.P95)]);
+	await button("Customize").click();
+	await button("Latency settings").click();
+	await button("p99").click();
+	await expect.poll(() => metrics(fake).at(-1)?.params?.aggregation).toBe("p99");
+	await button("Close").click();
+	await button("Save").click();
+	await expect.element(button("Customize")).toBeVisible();
+	expect(saved(fake)[0]!.settings.value).toMatchObject({ percentile: LatencyPercentile.P99 });
+	await expect.element(latency()).toHaveAccessibleName(/^Latency, p99: 182 ms/);
+});
+
+const chart = (value: object) => widget("c", { case: "resourceChart", value });
+
+test("a resource chart with no resource points to Customize and reads no metrics", async () => {
+	const fake = await open([chart({ metric: ResourceMetric.CPU })]);
+	await expect.element(section("Resource chart")).toMatchTextContent("No resource picked");
+	await expect.element(section("Resource chart")).toMatchTextContent("Customize");
+	expect(metrics(fake)).toHaveLength(0);
+});
+
+test("a resource chart of a resource that can't be read names nothing and reads no metrics", async () => {
+	const fake = await open([chart({ resourceId: GONE, metric: ResourceMetric.CPU })]);
+	await expect.element(section("Resource chart")).toMatchTextContent("The chosen resource is unavailable");
+	await expect.element(section("Resource chart")).not.toMatchTextContent(GONE.slice(-4));
+	expect(metrics(fake)).toHaveLength(0);
+});
+
+test("the resource, metric and region picked for a chart are read and saved", async () => {
+	const fake = await open([chart({ metric: ResourceMetric.CPU })]);
+	await button("Customize").click();
+	await button("Resource chart settings").click();
+	await page.getByRole("combobox", { name: "Search for a resource" }).fill("second");
+	await page.getByRole("option", { name: lastName }).click();
+	await button("us-ca-1").click();
+	await expect.poll(() => metrics(fake).at(-1)?.scope?.resourceIds).toEqual(["res-1"]);
+	await expect.poll(() => metrics(fake).at(-1)?.params?.region).toBe("us-ca-1");
+	await button("Close").click();
+	await button("Save").click();
+	await expect.element(button("Customize")).toBeVisible();
+	expect(saved(fake)[0]!.settings.value).toMatchObject({ resourceId: "res-1", region: "us-ca-1" });
+
+	const card = section(`${lastName} CPU`);
+	await expect.element(card).toMatchTextContent("1.4 vCPUper replica now, limit 2 vCPU");
+	await expect.element(card).toMatchTextContent("Regionus-ca-1");
+	const link = card.getByRole("link", { name: "Open in Metrics" });
+	const query = () => new URL(link.element().getAttribute("href")!, location.origin).searchParams;
+	await expect.poll(() => query().get("q")).toBe(`resource:${lastName} region:us-ca-1`);
+});
+
+test("picking another resource drops the region picked for the last one", async () => {
+	const fake = await open([chart({ resourceId: "res-0", metric: ResourceMetric.CPU, region: "us-ca-1" })]);
+	await button("Customize").click();
+	await button("Resource chart settings").click();
+	await page.getByRole("combobox", { name: "Search for a resource" }).fill("second");
+	await page.getByRole("option", { name: lastName }).click();
+	await button("Close").click();
+	await button("Save").click();
+	await expect.element(button("Customize")).toBeVisible();
+	expect(saved(fake)[0]!.settings.value).toMatchObject({ resourceId: "res-1", region: "" });
+});
+
+const logsWidget = (value: object) => widget("g", { case: "logs", value });
+
+test("logs folds repeated lines of its query and resources, and opens them in Logs", async () => {
+	const layout = [logsWidget({ query: "level:error OR timeout", resourceIds: ["res-0", "res-1"] })];
+	const fake = await open(layout, lines(api(layout)));
+	await expect.element(section("Logs")).toMatchTextContent("Repeated 3 times");
+	expect(logs(fake).at(-1)).toMatchObject({ scope: { resourceIds: ["res-0", "res-1"] } });
+	const link = section("Logs").getByRole("link", { name: /^Open in Logs/ });
+	const query = new URL(link.element().getAttribute("href")!, location.origin).searchParams;
+	expect(query.get("q")).toBe(`(resource:${longName} OR resource:${lastName}) (level:error OR timeout)`);
+});
+
+test("a logs widget whose resources are all gone reads nothing", async () => {
+	const layout = [logsWidget({ resourceIds: [GONE] })];
+	const fake = await open(layout, lines(api(layout)));
+	await expect.element(section("Logs")).toMatchTextContent("The chosen resources are unavailable");
+	expect(logs(fake)).toHaveLength(0);
+});
+
+test("a query the server refuses shows its message in the card and the settings, and is not repeated", async () => {
+	const layout = [logsWidget({ query: "(" })];
+	const fake = api(layout).on(ObservabilityService, {
+		queryLogs: () => {
+			throw new ConnectError(REFUSED, Code.InvalidArgument);
+		},
+	});
+	await open(layout, fake);
+	await expect.element(section("Logs")).toMatchTextContent(SHOWN);
+	await button("Customize").click();
+	await button("Logs settings").click();
+	await expect.element(page.getByRole("dialog")).toMatchTextContent(SHOWN);
+});
+
+test("a query typed or picked from the pinned ones is saved", async () => {
+	const layout = [logsWidget({})];
+	const fake = lines(api(layout));
+	fake.preferences.workspaces.set(
+		"wks-1",
+		create(WorkspacePreferencesSchema, { pinnedLogs: { queries: ["level:warn"] } }),
+	);
+	await open(layout, fake);
+	await button("Customize").click();
+	await button("Logs settings").click();
+	await page.getByRole("textbox", { name: "Query" }).fill("timeout");
+	await userEvent.keyboard("{Enter}");
+	await expect.poll(() => logs(fake).at(-1)?.params?.query).toBe("timeout");
+	await button("level:warn").click();
+	await button("Close").click();
+	await button("Save").click();
+	await expect.element(button("Customize")).toBeVisible();
+	expect(saved(fake)[0]!.settings.value).toMatchObject({ query: "level:warn" });
+});
+
+test("a widget below the fold or in a hidden tab reads nothing until it can be seen", async () => {
+	const layout = [widget("m", { case: "serviceMap", value: {} }, 12), logsWidget({})];
+	const fake = lines(api(layout));
+	Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+	onTestFinished(() => {
+		Reflect.deleteProperty(document, "visibilityState");
+	});
+	await open(layout, fake, [1280, 300]);
+	await expect.element(section("Logs")).toBeInTheDocument();
+	section("Logs").element().scrollIntoView();
+	await expect.poll(() => fake.requests(ResourceService, "listWorkspaceResources").length).toBeGreaterThan(0);
+	expect(logs(fake)).toHaveLength(0);
+	Reflect.deleteProperty(document, "visibilityState");
+	document.dispatchEvent(new Event("visibilitychange"));
+	await expect.poll(() => logs(fake).length).toBe(1);
+});
+
+const tileReads = (fake: ReturnType<typeof api>) => metrics(fake).filter((r) => r.params!.aggregation === "p95");
+
+test("a latency tile below the fold reads nothing until it is scrolled to", async () => {
+	const fake = await open(
+		[widget("m", { case: "serviceMap", value: {} }, 12), tile(LatencyPercentile.P95)],
+		undefined,
+		[1280, 300],
+	);
+	await expect.element(latency()).toBeInTheDocument();
+	await expect.poll(() => fake.requests(ResourceService, "listWorkspaceResources").length).toBeGreaterThan(0);
+	await new Promise((resolve) => setTimeout(resolve, 200));
+	expect(tileReads(fake)).toHaveLength(0);
+	latency().element().scrollIntoView();
+	await expect.element(latency()).toHaveAccessibleName(/182 ms/);
+});
+
+test("a latency tile that fails is reported once, and Retry reads it again", async () => {
+	const layout = [tile(LatencyPercentile.P95)];
+	let failing = true;
+	const fake = api(layout).on(ObservabilityService, {
+		queryMetrics: () => {
+			if (failing) throw new ConnectError("no telemetry", Code.Unavailable);
+			return { series: [{ points: [{ timestamp: timestampFromMs(0), value: 182 }] }] };
+		},
+	});
+	await open(layout, fake);
+	const banner = page.getByRole("alert").filter({ hasText: "Couldn’t load metrics" });
+	await expect.element(banner).toBeVisible();
+	failing = false;
+	await banner.getByRole("button", { name: "Retry", exact: true }).click();
+	await expect.element(banner).not.toBeInTheDocument();
+	await expect.element(latency()).toHaveAccessibleName(/182 ms/);
+});
+
+test("a card with a range of its own says the range it reads", async () => {
+	await open([
+		create(DashboardWidgetSchema, {
+			id: "c",
+			columns: 6,
+			rangeSeconds: 3600,
+			settings: { case: "resourceChart", value: { resourceId: "res-0" } },
+		}),
+		create(DashboardWidgetSchema, {
+			id: "g",
+			columns: 6,
+			rangeSeconds: 2_592_000,
+			settings: { case: "logs", value: {} },
+		}),
+	]);
+	await expect.element(section(`${longName} CPU`)).toMatchTextContent("RangePast hour");
+	await expect.element(section("Logs")).toMatchTextContent("RangePast 7 days");
+});
+
+test("nothing read for every resource shows on a card while its own resources are looked up", async () => {
+	const layout = [logsWidget({}), widget("h", { case: "logs", value: { resourceIds: ["res-1"] } })];
+	const fake = lines(api(layout)).on(ResourceService, {
+		listWorkspaceResources: async (request) => {
+			if (request.resourceIds.length > 0) await new Promise(() => undefined);
+			return { resources };
+		},
+	});
+	await open(layout, fake);
+	const cards = page.getByRole("region", { name: "Logs", exact: true });
+	await expect.element(cards.first()).toMatchTextContent("Repeated 3 times");
+	await expect.element(cards.nth(1)).not.toMatchTextContent("connection reset by peer");
+});
+
+for (const [name, leave] of [
+	[
+		"Escape",
+		async () => {
+			await userEvent.keyboard("{Escape}");
+		},
+	],
+	[
+		"a click outside",
+		async () => {
+			await page.elementLocator(document.querySelector('[data-slot="sheet-overlay"]')!).click();
+		},
+	],
+] as const)
+	test(`a query left in the box by ${name} is kept`, async () => {
+		const layout = [logsWidget({})];
+		const fake = await open(layout, lines(api(layout)));
+		await button("Customize").click();
+		await button("Logs settings").click();
+		await page.getByRole("textbox", { name: "Query" }).fill("timeout");
+		await leave();
+		await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+		await button("Save").click();
+		await expect.element(button("Customize")).toBeVisible();
+		expect(saved(fake)[0]!.settings.value).toMatchObject({ query: "timeout" });
+	});

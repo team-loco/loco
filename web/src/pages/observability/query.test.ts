@@ -33,6 +33,7 @@ import {
 	viewFields,
 	type RecentQuery,
 	type Token,
+	withResources,
 } from "./query";
 import type { QueryKeyKind } from "./query";
 import { columnValue } from "./columns";
@@ -366,5 +367,14 @@ describe("cases shared with the API", () => {
 		for (const { input, want } of cases) {
 			expect({ ...input, kind: queryKeyKind(input.key, input.view) }).toEqual({ ...input, kind: want });
 		}
+	});
+});
+
+describe("narrowing a query to resources", () => {
+	test("several resources match any of them, and a boolean query stays whole", () => {
+		expect(withResources("level:error", ["api"])).toBe("resource:api level:error");
+		expect(withResources("a OR b", ["api", "web"])).toBe("(resource:api OR resource:web) (a OR b)");
+		expect(withResources("a OR b", [])).toBe("a OR b");
+		expect(withResources(" ", ["api"])).toBe("resource:api");
 	});
 });

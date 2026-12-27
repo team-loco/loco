@@ -10,11 +10,12 @@ import {
 	ComboboxItem,
 	ComboboxList,
 } from "@/components/design/Combobox";
+import type { ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { useResourceSearch } from "@/hooks/workspace-resources";
 import { getErrorMessage } from "@/lib/error-handler";
 
 import { useSelection } from "./useSelections";
-import type { DashboardScope, Setting } from "./widgets";
+import type { DashboardScope } from "./widgets";
 
 const PAGE = 20;
 
@@ -26,7 +27,8 @@ export function ResourceField({
 	disabled,
 	onChange,
 }: {
-	setting: Setting & { control: "resources" };
+	/** A `max` of one is a single choice: picking another replaces it. */
+	setting: { label: string; empty: string; max: number; type?: ResourceType; anyEnvironment?: true };
 	value: readonly string[];
 	scope: DashboardScope;
 	disabled: boolean;
@@ -49,8 +51,11 @@ export function ResourceField({
 	const answered = settled ? value.map((id) => [id, found.get(id) ?? null] as const) : [];
 	if (answered.some(([id, name]) => shown.get(id) !== name)) setShown(new Map([...shown, ...answered]));
 	const options = search.resources.filter((r) => !value.includes(r.id));
-	const full = value.length >= setting.max;
+	const single = setting.max === 1;
+	const full = !single && value.length >= setting.max;
 	const failure = selection.error ?? search.error;
+	let placeholder = single ? "Search by name" : "Search by name to add";
+	if (full) placeholder = `Up to ${setting.max.toString()} can be chosen`;
 	return (
 		<div role="group" aria-label={setting.label} className="flex flex-col gap-2">
 			<div className="flex items-center justify-between gap-2">
@@ -109,7 +114,7 @@ export function ResourceField({
 					const picked = search.resources.find((r) => r.id === id);
 					if (picked === undefined) return;
 					setShown(new Map([...shown, [picked.id, picked.name]]));
-					onChange([...value, picked.id]);
+					onChange(single ? [picked.id] : [...value, picked.id]);
 					setText("");
 				}}
 				open={open}
@@ -119,9 +124,11 @@ export function ResourceField({
 				<div ref={anchorRef} className="flex h-9 items-center rounded-lg border border-line2 bg-raise px-3">
 					<ComboboxChipsInput
 						disabled={disabled || full}
-						placeholder={full ? `Up to ${setting.max.toString()} can be chosen` : "Search by name to add"}
+						placeholder={placeholder}
 						autoComplete="off"
-						aria-label={`Add to ${setting.label.toLowerCase()}`}
+						aria-label={
+							single ? `Search for a ${setting.label.toLowerCase()}` : `Add to ${setting.label.toLowerCase()}`
+						}
 						className="min-w-0 flex-1 border-0 bg-transparent text-[13px] outline-none placeholder:text-fg4"
 					/>
 				</div>

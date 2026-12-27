@@ -23145,7 +23145,7 @@
             "title": "interval_seconds",
             "minimum": 1,
             "format": "int32",
-            "description": "Aggregation window in seconds (e.g., 60 for 1-minute buckets)."
+            "description": "Aggregation window in seconds (e.g., 60 for 1-minute buckets). Buckets start at multiples of it\n since the Unix epoch."
           },
           "aggregation": {
             "type": "string",
