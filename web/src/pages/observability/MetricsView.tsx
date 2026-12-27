@@ -406,7 +406,7 @@ export function MetricsView() {
 				<div role="group" aria-label="Metrics query" className="flex min-w-0 items-center gap-2 text-[13px]">
 					<span className="shrink-0 text-fg3">Query</span>
 					<InlineCode className="min-w-0 break-all">{query}</InlineCode>
-					<Button variant="link" onClick={clearQuery}>
+					<Button variant="plain-link" onClick={clearQuery}>
 						Clear
 					</Button>
 				</div>
