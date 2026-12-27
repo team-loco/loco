@@ -34,7 +34,7 @@ export async function refreshVariables(client: QueryClient, resourceId: string, 
 
 const REF_RE = /\$\{\{\s*([a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?)\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g;
 const SECRETS = "secrets";
-const HIDDEN = "••••";
+export const HIDDEN = "••••";
 
 /** The navigation state that opens a resource's settings with a variable staged. */
 export interface AddVariableState {
@@ -53,15 +53,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null;
 }
 
+/** Why the browser does not know what a reference resolves against. */
+export type Unknown = "loading" | "failed" | "unreadable";
+
 /** What the references in a value resolve against: the environment's secrets and each resource's outputs. */
 export interface ReferenceContext {
 	environment: string;
-	secrets: ReadonlySet<string>;
-	outputs: ReadonlyMap<string, ReadonlyMap<string, string>>;
+	/** The slug of the resource being edited, whose outputs hold its variables as written in the form. */
+	self: string;
+	secrets: ReadonlySet<string> | Unknown;
+	outputs: ReadonlyMap<string, ReadonlyMap<string, string>> | Unknown;
 }
 
 export interface Resolution {
-	tone: "ok" | "secret" | "bad";
+	tone: "ok" | "secret" | "unknown" | "bad";
 	text: string;
 }
 
@@ -98,6 +103,12 @@ export function referenceGroups(
 	].filter((group) => group.items.length > 0);
 }
 
+function unknownResolution(why: Unknown, what: string): Resolution {
+	if (why === "loading") return { tone: "unknown", text: `Loading ${what}…` };
+	const reason = why === "failed" ? `couldn’t load ${what}` : "needs read access to this workspace";
+	return { tone: "unknown", text: `Preview unavailable: ${reason}` };
+}
+
 /** How a value with references resolves, or null when it has none. */
 export function resolveReferences(value: string, ctx: ReferenceContext): Resolution | null {
 	const refs = [...value.matchAll(REF_RE)];
@@ -106,16 +117,20 @@ export function resolveReferences(value: string, ctx: ReferenceContext): Resolut
 	let direct = false;
 	for (const [, source = "", key = ""] of refs) {
 		if (source === SECRETS) {
+			if (typeof ctx.secrets === "string") return unknownResolution(ctx.secrets, "secrets");
 			if (!ctx.secrets.has(key)) return { tone: "bad", text: `No secret named ${key} in ${ctx.environment}` };
 			shown.push(HIDDEN);
 			direct = true;
 			continue;
 		}
+		if (typeof ctx.outputs === "string") return unknownResolution(ctx.outputs, "resources");
 		const output = ctx.outputs.get(source);
 		if (output === undefined) return { tone: "bad", text: `No resource named ${source}` };
 		const resolved = output.get(key);
-		if (resolved === undefined) return { tone: "bad", text: `${source} doesn’t provide ${key}` };
-		shown.push(resolved.replaceAll(REF_RE, HIDDEN));
+		// The API leaves out variables that do not resolve, so a missing key has two possible reasons.
+		if (resolved === undefined)
+			return { tone: "bad", text: `${source} doesn’t provide ${key}, or its value doesn’t resolve` };
+		shown.push(source === ctx.self ? resolved : resolved.replaceAll(REF_RE, HIDDEN));
 	}
 	if (refs.length === 1 && refs[0]?.[0] === value.trim()) {
 		if (direct) return { tone: "secret", text: `secret in ${ctx.environment}, value hidden` };
