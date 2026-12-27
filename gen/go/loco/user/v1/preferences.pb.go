@@ -569,8 +569,8 @@ type GetPreferencesResponse struct {
 	Workspace *WorkspacePreferences `protobuf:"bytes,2,opt,name=workspace,proto3" json:"workspace,omitempty"`
 	// Set when the request names an environment.
 	Environment *EnvironmentPreferences `protobuf:"bytes,3,opt,name=environment,proto3" json:"environment,omitempty"`
-	// One widget of each kind at its default size and settings, its id naming the kind; set when the
-	// request names an environment. A widget added to a layout needs an id of its own.
+	// One widget of each kind the installation has, at its default size and settings, its id naming the
+	// kind; set when the request names an environment. A widget added to a layout needs an id of its own.
 	WidgetDefaults []*DashboardWidget `protobuf:"bytes,4,rep,name=widget_defaults,json=widgetDefaults,proto3" json:"widget_defaults,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
@@ -1098,6 +1098,7 @@ type DashboardWidget struct {
 	//	*DashboardWidget_Jobs
 	//	*DashboardWidget_ResourceChart
 	//	*DashboardWidget_Logs
+	//	*DashboardWidget_Spend
 	Settings      isDashboardWidget_Settings `protobuf_oneof:"settings"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1269,6 +1270,15 @@ func (x *DashboardWidget) GetLogs() *LogsWidget {
 	return nil
 }
 
+func (x *DashboardWidget) GetSpend() *SpendWidget {
+	if x != nil {
+		if x, ok := x.Settings.(*DashboardWidget_Spend); ok {
+			return x.Spend
+		}
+	}
+	return nil
+}
+
 type isDashboardWidget_Settings interface {
 	isDashboardWidget_Settings()
 }
@@ -1321,6 +1331,10 @@ type DashboardWidget_Logs struct {
 	Logs *LogsWidget `protobuf:"bytes,15,opt,name=logs,proto3,oneof"`
 }
 
+type DashboardWidget_Spend struct {
+	Spend *SpendWidget `protobuf:"bytes,16,opt,name=spend,proto3,oneof"`
+}
+
 func (*DashboardWidget_Requests) isDashboardWidget_Settings() {}
 
 func (*DashboardWidget_Errors) isDashboardWidget_Settings() {}
@@ -1344,6 +1358,8 @@ func (*DashboardWidget_Jobs) isDashboardWidget_Settings() {}
 func (*DashboardWidget_ResourceChart) isDashboardWidget_Settings() {}
 
 func (*DashboardWidget_Logs) isDashboardWidget_Settings() {}
+
+func (*DashboardWidget_Spend) isDashboardWidget_Settings() {}
 
 type RequestsWidget struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1578,6 +1594,43 @@ func (*AllocatedWidget) Descriptor() ([]byte, []int) {
 	return file_loco_user_v1_preferences_proto_rawDescGZIP(), []int{14}
 }
 
+// SpendWidget holds the place of the environment's spend.
+type SpendWidget struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SpendWidget) Reset() {
+	*x = SpendWidget{}
+	mi := &file_loco_user_v1_preferences_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SpendWidget) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SpendWidget) ProtoMessage() {}
+
+func (x *SpendWidget) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_user_v1_preferences_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SpendWidget.ProtoReflect.Descriptor instead.
+func (*SpendWidget) Descriptor() ([]byte, []int) {
+	return file_loco_user_v1_preferences_proto_rawDescGZIP(), []int{15}
+}
+
 // ServiceMapWidget draws a line between resources whose variables refer to each other.
 type ServiceMapWidget struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
@@ -1588,7 +1641,7 @@ type ServiceMapWidget struct {
 
 func (x *ServiceMapWidget) Reset() {
 	*x = ServiceMapWidget{}
-	mi := &file_loco_user_v1_preferences_proto_msgTypes[15]
+	mi := &file_loco_user_v1_preferences_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1600,7 +1653,7 @@ func (x *ServiceMapWidget) String() string {
 func (*ServiceMapWidget) ProtoMessage() {}
 
 func (x *ServiceMapWidget) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_preferences_proto_msgTypes[15]
+	mi := &file_loco_user_v1_preferences_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1613,7 +1666,7 @@ func (x *ServiceMapWidget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceMapWidget.ProtoReflect.Descriptor instead.
 func (*ServiceMapWidget) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_preferences_proto_rawDescGZIP(), []int{15}
+	return file_loco_user_v1_preferences_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ServiceMapWidget) GetHiddenResourceIds() []string {
@@ -1636,7 +1689,7 @@ type ErrorEventsWidget struct {
 
 func (x *ErrorEventsWidget) Reset() {
 	*x = ErrorEventsWidget{}
-	mi := &file_loco_user_v1_preferences_proto_msgTypes[16]
+	mi := &file_loco_user_v1_preferences_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1648,7 +1701,7 @@ func (x *ErrorEventsWidget) String() string {
 func (*ErrorEventsWidget) ProtoMessage() {}
 
 func (x *ErrorEventsWidget) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_preferences_proto_msgTypes[16]
+	mi := &file_loco_user_v1_preferences_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1661,7 +1714,7 @@ func (x *ErrorEventsWidget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ErrorEventsWidget.ProtoReflect.Descriptor instead.
 func (*ErrorEventsWidget) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_preferences_proto_rawDescGZIP(), []int{16}
+	return file_loco_user_v1_preferences_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ErrorEventsWidget) GetResourceIds() []string {
@@ -1696,7 +1749,7 @@ type DeploymentsWidget struct {
 
 func (x *DeploymentsWidget) Reset() {
 	*x = DeploymentsWidget{}
-	mi := &file_loco_user_v1_preferences_proto_msgTypes[17]
+	mi := &file_loco_user_v1_preferences_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1708,7 +1761,7 @@ func (x *DeploymentsWidget) String() string {
 func (*DeploymentsWidget) ProtoMessage() {}
 
 func (x *DeploymentsWidget) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_preferences_proto_msgTypes[17]
+	mi := &file_loco_user_v1_preferences_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1721,7 +1774,7 @@ func (x *DeploymentsWidget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeploymentsWidget.ProtoReflect.Descriptor instead.
 func (*DeploymentsWidget) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_preferences_proto_rawDescGZIP(), []int{17}
+	return file_loco_user_v1_preferences_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *DeploymentsWidget) GetFilter() DeploymentsFilter {
@@ -1750,7 +1803,7 @@ type BuildsWidget struct {
 
 func (x *BuildsWidget) Reset() {
 	*x = BuildsWidget{}
-	mi := &file_loco_user_v1_preferences_proto_msgTypes[18]
+	mi := &file_loco_user_v1_preferences_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1762,7 +1815,7 @@ func (x *BuildsWidget) String() string {
 func (*BuildsWidget) ProtoMessage() {}
 
 func (x *BuildsWidget) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_preferences_proto_msgTypes[18]
+	mi := &file_loco_user_v1_preferences_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1775,7 +1828,7 @@ func (x *BuildsWidget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BuildsWidget.ProtoReflect.Descriptor instead.
 func (*BuildsWidget) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_preferences_proto_rawDescGZIP(), []int{18}
+	return file_loco_user_v1_preferences_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *BuildsWidget) GetResourceIds() []string {
@@ -1809,7 +1862,7 @@ type JobsWidget struct {
 
 func (x *JobsWidget) Reset() {
 	*x = JobsWidget{}
-	mi := &file_loco_user_v1_preferences_proto_msgTypes[19]
+	mi := &file_loco_user_v1_preferences_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1821,7 +1874,7 @@ func (x *JobsWidget) String() string {
 func (*JobsWidget) ProtoMessage() {}
 
 func (x *JobsWidget) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_preferences_proto_msgTypes[19]
+	mi := &file_loco_user_v1_preferences_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1834,7 +1887,7 @@ func (x *JobsWidget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobsWidget.ProtoReflect.Descriptor instead.
 func (*JobsWidget) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_preferences_proto_rawDescGZIP(), []int{19}
+	return file_loco_user_v1_preferences_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *JobsWidget) GetResourceIds() []string {
@@ -1858,7 +1911,7 @@ type ResourceChartWidget struct {
 
 func (x *ResourceChartWidget) Reset() {
 	*x = ResourceChartWidget{}
-	mi := &file_loco_user_v1_preferences_proto_msgTypes[20]
+	mi := &file_loco_user_v1_preferences_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1870,7 +1923,7 @@ func (x *ResourceChartWidget) String() string {
 func (*ResourceChartWidget) ProtoMessage() {}
 
 func (x *ResourceChartWidget) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_preferences_proto_msgTypes[20]
+	mi := &file_loco_user_v1_preferences_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1883,7 +1936,7 @@ func (x *ResourceChartWidget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourceChartWidget.ProtoReflect.Descriptor instead.
 func (*ResourceChartWidget) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_preferences_proto_rawDescGZIP(), []int{20}
+	return file_loco_user_v1_preferences_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ResourceChartWidget) GetResourceId() string {
@@ -1920,7 +1973,7 @@ type LogsWidget struct {
 
 func (x *LogsWidget) Reset() {
 	*x = LogsWidget{}
-	mi := &file_loco_user_v1_preferences_proto_msgTypes[21]
+	mi := &file_loco_user_v1_preferences_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1932,7 +1985,7 @@ func (x *LogsWidget) String() string {
 func (*LogsWidget) ProtoMessage() {}
 
 func (x *LogsWidget) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_user_v1_preferences_proto_msgTypes[21]
+	mi := &file_loco_user_v1_preferences_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1945,7 +1998,7 @@ func (x *LogsWidget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogsWidget.ProtoReflect.Descriptor instead.
 func (*LogsWidget) Descriptor() ([]byte, []int) {
-	return file_loco_user_v1_preferences_proto_rawDescGZIP(), []int{21}
+	return file_loco_user_v1_preferences_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *LogsWidget) GetQuery() string {
@@ -2025,7 +2078,7 @@ const file_loco_user_v1_preferences_proto_rawDesc = "" +
 	"\tdashboard\x18\x01 \x01(\v2\x1d.loco.user.v1.DashboardLayoutR\tdashboard\"\xaf\x01\n" +
 	"\x0fDashboardLayout\x12\x9b\x01\n" +
 	"\awidgets\x18\x01 \x03(\v2\x1d.loco.user.v1.DashboardWidgetBb\xbaH_\xba\x01W\n" +
-	"\x14dashboard.widget_ids\x12\x19widget ids must be unique\x1a$this.map(widget, widget.id).unique()\x92\x01\x02\x10\x1eR\awidgets\"\x91\a\n" +
+	"\x14dashboard.widget_ids\x12\x19widget ids must be unique\x1a$this.map(widget, widget.id).unique()\x92\x01\x02\x10\x1eR\awidgets\"\xc4\a\n" +
 	"\x0fDashboardWidget\x12\x19\n" +
 	"\x02id\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18@R\x02id\x12#\n" +
 	"\acolumns\x18\x02 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\f(\x03R\acolumns\x126\n" +
@@ -2043,7 +2096,8 @@ const file_loco_user_v1_preferences_proto_rawDesc = "" +
 	"\x06builds\x18\f \x01(\v2\x1a.loco.user.v1.BuildsWidgetH\x00R\x06builds\x12.\n" +
 	"\x04jobs\x18\r \x01(\v2\x18.loco.user.v1.JobsWidgetH\x00R\x04jobs\x12J\n" +
 	"\x0eresource_chart\x18\x0e \x01(\v2!.loco.user.v1.ResourceChartWidgetH\x00R\rresourceChart\x12.\n" +
-	"\x04logs\x18\x0f \x01(\v2\x18.loco.user.v1.LogsWidgetH\x00R\x04logsB\x11\n" +
+	"\x04logs\x18\x0f \x01(\v2\x18.loco.user.v1.LogsWidgetH\x00R\x04logs\x121\n" +
+	"\x05spend\x18\x10 \x01(\v2\x19.loco.user.v1.SpendWidgetH\x00R\x05spendB\x11\n" +
 	"\bsettings\x12\x05\xbaH\x02\b\x01B\x10\n" +
 	"\x0e_range_seconds\"F\n" +
 	"\x0eRequestsWidget\x124\n" +
@@ -2060,7 +2114,8 @@ const file_loco_user_v1_preferences_proto_rawDesc = "" +
 	"percentile\"J\n" +
 	"\x12BandwidthOutWidget\x124\n" +
 	"\fresource_ids\x18\x01 \x03(\tB\x11\xbaH\x0e\x92\x01\v\x10d\x18\x01\"\x05r\x03\xb0\x01\x01R\vresourceIds\"\x11\n" +
-	"\x0fAllocatedWidget\"U\n" +
+	"\x0fAllocatedWidget\"\r\n" +
+	"\vSpendWidget\"U\n" +
 	"\x10ServiceMapWidget\x12A\n" +
 	"\x13hidden_resource_ids\x18\x01 \x03(\tB\x11\xbaH\x0e\x92\x01\v\x10d\x18\x01\"\x05r\x03\xb0\x01\x01R\x11hiddenResourceIds\"\x93\x01\n" +
 	"\x11ErrorEventsWidget\x124\n" +
@@ -2155,7 +2210,7 @@ func file_loco_user_v1_preferences_proto_rawDescGZIP() []byte {
 }
 
 var file_loco_user_v1_preferences_proto_enumTypes = make([]protoimpl.EnumInfo, 9)
-var file_loco_user_v1_preferences_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
+var file_loco_user_v1_preferences_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_loco_user_v1_preferences_proto_goTypes = []any{
 	(TimeDisplay)(0),                  // 0: loco.user.v1.TimeDisplay
 	(ClockFormat)(0),                  // 1: loco.user.v1.ClockFormat
@@ -2181,13 +2236,14 @@ var file_loco_user_v1_preferences_proto_goTypes = []any{
 	(*LatencyWidget)(nil),             // 21: loco.user.v1.LatencyWidget
 	(*BandwidthOutWidget)(nil),        // 22: loco.user.v1.BandwidthOutWidget
 	(*AllocatedWidget)(nil),           // 23: loco.user.v1.AllocatedWidget
-	(*ServiceMapWidget)(nil),          // 24: loco.user.v1.ServiceMapWidget
-	(*ErrorEventsWidget)(nil),         // 25: loco.user.v1.ErrorEventsWidget
-	(*DeploymentsWidget)(nil),         // 26: loco.user.v1.DeploymentsWidget
-	(*BuildsWidget)(nil),              // 27: loco.user.v1.BuildsWidget
-	(*JobsWidget)(nil),                // 28: loco.user.v1.JobsWidget
-	(*ResourceChartWidget)(nil),       // 29: loco.user.v1.ResourceChartWidget
-	(*LogsWidget)(nil),                // 30: loco.user.v1.LogsWidget
+	(*SpendWidget)(nil),               // 24: loco.user.v1.SpendWidget
+	(*ServiceMapWidget)(nil),          // 25: loco.user.v1.ServiceMapWidget
+	(*ErrorEventsWidget)(nil),         // 26: loco.user.v1.ErrorEventsWidget
+	(*DeploymentsWidget)(nil),         // 27: loco.user.v1.DeploymentsWidget
+	(*BuildsWidget)(nil),              // 28: loco.user.v1.BuildsWidget
+	(*JobsWidget)(nil),                // 29: loco.user.v1.JobsWidget
+	(*ResourceChartWidget)(nil),       // 30: loco.user.v1.ResourceChartWidget
+	(*LogsWidget)(nil),                // 31: loco.user.v1.LogsWidget
 }
 var file_loco_user_v1_preferences_proto_depIdxs = []int32{
 	13, // 0: loco.user.v1.GetPreferencesResponse.account:type_name -> loco.user.v1.AccountPreferences
@@ -2213,22 +2269,23 @@ var file_loco_user_v1_preferences_proto_depIdxs = []int32{
 	21, // 20: loco.user.v1.DashboardWidget.latency:type_name -> loco.user.v1.LatencyWidget
 	22, // 21: loco.user.v1.DashboardWidget.bandwidth_out:type_name -> loco.user.v1.BandwidthOutWidget
 	23, // 22: loco.user.v1.DashboardWidget.allocated:type_name -> loco.user.v1.AllocatedWidget
-	24, // 23: loco.user.v1.DashboardWidget.service_map:type_name -> loco.user.v1.ServiceMapWidget
-	25, // 24: loco.user.v1.DashboardWidget.error_events:type_name -> loco.user.v1.ErrorEventsWidget
-	26, // 25: loco.user.v1.DashboardWidget.deployments:type_name -> loco.user.v1.DeploymentsWidget
-	27, // 26: loco.user.v1.DashboardWidget.builds:type_name -> loco.user.v1.BuildsWidget
-	28, // 27: loco.user.v1.DashboardWidget.jobs:type_name -> loco.user.v1.JobsWidget
-	29, // 28: loco.user.v1.DashboardWidget.resource_chart:type_name -> loco.user.v1.ResourceChartWidget
-	30, // 29: loco.user.v1.DashboardWidget.logs:type_name -> loco.user.v1.LogsWidget
-	5,  // 30: loco.user.v1.ErrorsWidget.statuses:type_name -> loco.user.v1.ErrorStatuses
-	6,  // 31: loco.user.v1.LatencyWidget.percentile:type_name -> loco.user.v1.LatencyPercentile
-	7,  // 32: loco.user.v1.DeploymentsWidget.filter:type_name -> loco.user.v1.DeploymentsFilter
-	8,  // 33: loco.user.v1.ResourceChartWidget.metric:type_name -> loco.user.v1.ResourceMetric
-	34, // [34:34] is the sub-list for method output_type
-	34, // [34:34] is the sub-list for method input_type
-	34, // [34:34] is the sub-list for extension type_name
-	34, // [34:34] is the sub-list for extension extendee
-	0,  // [0:34] is the sub-list for field type_name
+	25, // 23: loco.user.v1.DashboardWidget.service_map:type_name -> loco.user.v1.ServiceMapWidget
+	26, // 24: loco.user.v1.DashboardWidget.error_events:type_name -> loco.user.v1.ErrorEventsWidget
+	27, // 25: loco.user.v1.DashboardWidget.deployments:type_name -> loco.user.v1.DeploymentsWidget
+	28, // 26: loco.user.v1.DashboardWidget.builds:type_name -> loco.user.v1.BuildsWidget
+	29, // 27: loco.user.v1.DashboardWidget.jobs:type_name -> loco.user.v1.JobsWidget
+	30, // 28: loco.user.v1.DashboardWidget.resource_chart:type_name -> loco.user.v1.ResourceChartWidget
+	31, // 29: loco.user.v1.DashboardWidget.logs:type_name -> loco.user.v1.LogsWidget
+	24, // 30: loco.user.v1.DashboardWidget.spend:type_name -> loco.user.v1.SpendWidget
+	5,  // 31: loco.user.v1.ErrorsWidget.statuses:type_name -> loco.user.v1.ErrorStatuses
+	6,  // 32: loco.user.v1.LatencyWidget.percentile:type_name -> loco.user.v1.LatencyPercentile
+	7,  // 33: loco.user.v1.DeploymentsWidget.filter:type_name -> loco.user.v1.DeploymentsFilter
+	8,  // 34: loco.user.v1.ResourceChartWidget.metric:type_name -> loco.user.v1.ResourceMetric
+	35, // [35:35] is the sub-list for method output_type
+	35, // [35:35] is the sub-list for method input_type
+	35, // [35:35] is the sub-list for extension type_name
+	35, // [35:35] is the sub-list for extension extendee
+	0,  // [0:35] is the sub-list for field type_name
 }
 
 func init() { file_loco_user_v1_preferences_proto_init() }
@@ -2250,6 +2307,7 @@ func file_loco_user_v1_preferences_proto_init() {
 		(*DashboardWidget_Jobs)(nil),
 		(*DashboardWidget_ResourceChart)(nil),
 		(*DashboardWidget_Logs)(nil),
+		(*DashboardWidget_Spend)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -2257,7 +2315,7 @@ func file_loco_user_v1_preferences_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_user_v1_preferences_proto_rawDesc), len(file_loco_user_v1_preferences_proto_rawDesc)),
 			NumEnums:      9,
-			NumMessages:   22,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -28,8 +28,8 @@ message GetPreferencesResponse {
   WorkspacePreferences workspace = 2;
   // Set when the request names an environment.
   EnvironmentPreferences environment = 3;
-  // One widget of each kind at its default size and settings, its id naming the kind; set when the
-  // request names an environment. A widget added to a layout needs an id of its own.
+  // One widget of each kind the installation has, at its default size and settings, its id naming the
+  // kind; set when the request names an environment. A widget added to a layout needs an id of its own.
   repeated DashboardWidget widget_defaults = 4;
 }
 
@@ -216,6 +216,7 @@ message DashboardWidget {
     JobsWidget jobs = 13;
     ResourceChartWidget resource_chart = 14;
     LogsWidget logs = 15;
+    SpendWidget spend = 16;
   }
 }
 
@@ -289,6 +290,9 @@ message BandwidthOutWidget {
 
 // AllocatedWidget shows the CPU and memory reserved at this moment, whatever the time range.
 message AllocatedWidget {}
+
+// SpendWidget holds the place of the environment's spend.
+message SpendWidget {}
 
 // ServiceMapWidget draws a line between resources whose variables refer to each other.
 message ServiceMapWidget {

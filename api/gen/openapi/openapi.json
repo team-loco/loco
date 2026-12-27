@@ -29103,6 +29103,11 @@
                       "required": [
                         "logs"
                       ]
+                    },
+                    {
+                      "required": [
+                        "spend"
+                      ]
                     }
                   ]
                 },
@@ -29167,6 +29172,11 @@
                       {
                         "required": [
                           "logs"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "spend"
                         ]
                       }
                     ]
@@ -29235,6 +29245,11 @@
                   {
                     "required": [
                       "logs"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "spend"
                     ]
                   }
                 ]
@@ -29316,11 +29331,15 @@
           "logs": {
             "title": "logs",
             "$ref": "#/components/schemas/loco.user.v1.LogsWidget"
+          },
+          "spend": {
+            "title": "spend",
+            "$ref": "#/components/schemas/loco.user.v1.SpendWidget"
           }
         },
         "title": "DashboardWidget",
         "additionalProperties": false,
-        "description": "DashboardWidget is one card. A resource its settings name may have been deleted since.\n\nExactly one of `requests`, `errors`, `latency`, `bandwidthOut`, `allocated`, `serviceMap`, `errorEvents`, `deployments`, `builds`, `jobs`, `resourceChart`, `logs` must be set."
+        "description": "DashboardWidget is one card. A resource its settings name may have been deleted since.\n\nExactly one of `requests`, `errors`, `latency`, `bandwidthOut`, `allocated`, `serviceMap`, `errorEvents`, `deployments`, `builds`, `jobs`, `resourceChart`, `logs`, `spend` must be set."
       },
       "loco.user.v1.DeleteUserRequest": {
         "type": "object",
@@ -29581,7 +29600,7 @@
               "$ref": "#/components/schemas/loco.user.v1.DashboardWidget"
             },
             "title": "widget_defaults",
-            "description": "One widget of each kind at its default size and settings, its id naming the kind; set when the\n request names an environment. A widget added to a layout needs an id of its own."
+            "description": "One widget of each kind the installation has, at its default size and settings, its id naming the\n kind; set when the request names an environment. A widget added to a layout needs an id of its own."
           }
         },
         "title": "GetPreferencesResponse",
@@ -29937,6 +29956,12 @@
           "SESSION_KIND_CLI"
         ],
         "description": "SessionKind identifies the client that signed in."
+      },
+      "loco.user.v1.SpendWidget": {
+        "type": "object",
+        "title": "SpendWidget",
+        "additionalProperties": false,
+        "description": "SpendWidget holds the place of the environment's spend."
       },
       "loco.user.v1.TimeDisplay": {
         "type": "string",

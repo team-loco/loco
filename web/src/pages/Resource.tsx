@@ -462,7 +462,14 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 	return (
 		<Page className="gap-5">
 			<PageCommands items={pageCommands} />
-			<LeaveGuard dirty={!del.isPending && changedFields(draft, base).size > 0} resourceName={resource.name} />
+			<LeaveGuard
+				dirty={!del.isPending && changedFields(draft, base).size > 0}
+				what={
+					<>
+						the settings of <InlineCode>{resource.name}</InlineCode>
+					</>
+				}
+			/>
 			<ResourceHeader
 				environmentId={environmentId ?? ""}
 				resource={resource}

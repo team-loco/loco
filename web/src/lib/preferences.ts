@@ -4,9 +4,11 @@ import { useMutation, useMutationState, useQueryClient } from "@tanstack/react-q
 import { getPreferences, updatePreferences } from "@gen/loco/user/v1/user-UserService_connectquery";
 import {
 	AccountPreferencesSchema,
+	EnvironmentPreferencesSchema,
 	PinnedQueriesSchema,
 	WorkspacePreferencesSchema,
 	type AccountPreferences,
+	type DashboardWidget,
 	type GetPreferencesResponse,
 	type WorkspacePreferences,
 } from "@gen/loco/user/v1/preferences_pb";
@@ -22,12 +24,14 @@ import { useStoredJSON } from "./useStorage";
 type AccountChange = Partial<Omit<AccountPreferences, "$typeName" | "$unknown">>;
 
 /** The preferences the API confirmed for one request. Saves still under way are laid over them on screen. */
-function useConfirmedPreferences(input: { workspaceId?: string }) {
+function useConfirmedPreferences(input: { workspaceId?: string; environmentId?: string }) {
 	const transport = useTransport();
 	const queryClient = useQueryClient();
 	const queryKey = createConnectQueryKey({ schema: getPreferences, input, transport, cardinality: "finite" });
 	return {
 		transport,
+		queryClient,
+		queryKey,
 		/** Applies a change the API saved. */
 		confirm: async (change: (current: GetPreferencesResponse) => GetPreferencesResponse) => {
 			const filter = { queryKey, exact: true };
@@ -97,6 +101,42 @@ export function useSaveAccountPreferences() {
 		},
 	});
 	return mutate;
+}
+
+/**
+ * The person's dashboard layout of an environment, the widgets that can be added to it, and the save
+ * that replaces it with a list of widgets, or with none named returns it to the default.
+ */
+export function useDashboardLayout(environmentId: string) {
+	const input = { environmentId };
+	const { transport, queryClient, queryKey, confirm } = useConfirmedPreferences(input);
+	const { data, error, refetch } = useQuery(getPreferences, input);
+	const save = useMutation({
+		mutationFn: async (widgets: DashboardWidget[] | undefined) =>
+			await callUnaryMethod(
+				transport,
+				updatePreferences,
+				widgets === undefined
+					? { environmentId, resetDashboard: true }
+					: { environmentId, environment: { dashboard: { widgets } } },
+			),
+		onSuccess: async (_, widgets) => {
+			// Only the API knows the default layout, so the old one leaves the screen until it is read.
+			if (widgets === undefined) {
+				await queryClient.resetQueries({ queryKey, exact: true });
+				return;
+			}
+			const environment = create(EnvironmentPreferencesSchema, { dashboard: { widgets } });
+			await confirm((current) => ({ ...current, environment }));
+		},
+	});
+	return {
+		saved: data === undefined ? undefined : (data.environment?.dashboard?.widgets ?? []),
+		defaults: data?.widgetDefaults ?? [],
+		error,
+		refetch,
+		save,
+	};
 }
 
 const PINNED = {

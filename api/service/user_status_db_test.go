@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
@@ -170,7 +171,12 @@ func TestWhoAmIReturnsClaimedOrgs(t *testing.T) {
 		t.Fatalf("scopes: %v", err)
 	}
 	orgID := uuid.MustParse(o.orgID)
-	server := NewUserServer(o.api.pool, o.api.queries, o.api.machine)
+	server := NewUserServer(
+		o.api.pool,
+		o.api.queries,
+		o.api.machine,
+		configv1.DeploymentMode_DEPLOYMENT_MODE_SELF_HOSTED,
+	)
 	call := func(claimed []auth.ClaimedOrg) *userv1.WhoAmIResponse {
 		entity := genDb.Entity{Type: genDb.EntityTypeUser, ID: member.id}
 		ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{

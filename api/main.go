@@ -634,7 +634,7 @@ func newDeps(
 		),
 		regionAdmin: service.NewRegionAdminServer(queries),
 		systemRole:  service.NewSystemRoleServer(pool, queries),
-		user:        service.NewUserServer(pool, queries, machine),
+		user:        service.NewUserServer(pool, queries, machine, ac.DeploymentMode),
 		auth:        authServiceHandler,
 		event:       service.NewEventServer(pool, queries, eventNotifier),
 		eventAdmin:  service.NewEventAdminServer(pool, queries, eventNotifier),

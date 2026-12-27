@@ -8,6 +8,7 @@ import (
 	"time"
 
 	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
@@ -34,6 +35,8 @@ type UserServer struct {
 	queries genDb.Querier
 	authz   *authz.Authorizer
 	tvm     *tvm.VendingMachine
+	// deploymentMode decides which dashboard widgets exist.
+	deploymentMode configv1.DeploymentMode
 }
 
 // NewUserServer creates a new UserServer instance
@@ -41,8 +44,11 @@ func NewUserServer(
 	db *pgxpool.Pool,
 	queries genDb.Querier,
 	vendingMachine *tvm.VendingMachine,
+	deploymentMode configv1.DeploymentMode,
 ) *UserServer {
-	return &UserServer{db: db, queries: queries, tvm: vendingMachine, authz: authz.New(queries)}
+	return &UserServer{
+		db: db, queries: queries, tvm: vendingMachine, authz: authz.New(queries), deploymentMode: deploymentMode,
+	}
 }
 
 // GetUser retrieves a user by ID or email

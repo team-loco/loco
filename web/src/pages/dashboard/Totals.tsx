@@ -34,10 +34,8 @@ import { PartialError } from "@/components/design/ErrorState";
 import { SoonTag } from "@/components/design/SoonTag";
 import { Sparkline } from "@/components/design/Sparkline";
 import { Button } from "@/components/design/Button";
-import { Section } from "@/components/design/Page";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/design/Popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
-import { useMultiTenant } from "@/hooks/useMultiTenant";
 import { deployMarkers, MARKER_DEPLOYMENTS } from "@/lib/deploy-markers";
 import { pluralize } from "@/lib/format";
 import { bytesToMi, formatCpu, formatMemory } from "@/lib/quantity";
@@ -82,7 +80,7 @@ function CardHead({ label, children }: { label: string; children?: ReactNode }) 
 
 function SoonCard({ label }: { label: string }) {
 	return (
-		<div role="group" className={cn(CARD, "text-fg4")} aria-label={`${label}: not available yet`}>
+		<div role="group" className={cn(CARD, "min-h-[178px] text-fg4")} aria-label={`${label}: not available yet`}>
 			<CardHead label={label}>
 				<SoonTag />
 			</CardHead>
@@ -299,15 +297,17 @@ function AllocatedCard({
 	failed,
 	hrefFor,
 	moreHref,
+	growLeft,
 }: {
 	value: GetEnvironmentAllocationResponse | undefined;
 	failed: boolean;
+	growLeft: boolean;
 	hrefFor: (id: string) => string;
 	moreHref: string;
 }) {
 	if (value === undefined && failed)
 		return (
-			<StatCard label="Allocated" growLeft ariaLabel="Allocated: unavailable" breakdown={null}>
+			<StatCard label="Allocated" growLeft={growLeft} ariaLabel="Allocated: unavailable" breakdown={null}>
 				<span data-slot="stat-value" className={VALUE}>
 					—
 				</span>
@@ -315,7 +315,7 @@ function AllocatedCard({
 		);
 	if (value === undefined)
 		return (
-			<StatCard label="Allocated" growLeft ariaLabel="Allocated: loading" breakdown={null}>
+			<StatCard label="Allocated" growLeft={growLeft} ariaLabel="Allocated: loading" breakdown={null}>
 				<Skeleton className="my-1 h-[30px] w-24 max-w-full" />
 				<Skeleton className="h-[14px] w-40 max-w-full" />
 			</StatCard>
@@ -325,7 +325,7 @@ function AllocatedCard({
 	return (
 		<StatCard
 			label="Allocated"
-			growLeft
+			growLeft={growLeft}
 			ariaLabel={`Allocated: ${formatCpu(cpuMilli)}, ${memory} memory`}
 			breakdown={
 				value.resourceCount > 0 ? (
@@ -383,8 +383,10 @@ function TrafficCard({
 	moreHref,
 	buckets,
 	nowMs,
+	growLeft,
 }: {
 	spec: TrafficCardSpec;
+	growLeft: boolean;
 	current: TrafficPoint[];
 	prior: TrafficPoint[];
 	stepMs: number;
@@ -414,6 +416,7 @@ function TrafficCard({
 	return (
 		<StatCard
 			label={spec.label}
+			growLeft={growLeft}
 			corner={
 				<Popover>
 					<PopoverTrigger
@@ -531,7 +534,15 @@ function hrefForResource({ orgId, workspaceId, envSlug }: DashboardScope) {
 	return (id: string) => resourcePath(orgId, workspaceId, id, { env: envSlug });
 }
 
-export function TrafficWidget({ scope, type }: { scope: DashboardScope; type: keyof typeof TRAFFIC_CARDS }) {
+export function TrafficWidget({
+	scope,
+	type,
+	growLeft,
+}: {
+	scope: DashboardScope;
+	type: keyof typeof TRAFFIC_CARDS;
+	growLeft: boolean;
+}) {
 	const { orgId, workspaceId, environmentId, envSlug, nowMs } = scope;
 	const { range, spanMs, stepMs, traffic, prior, timeWindow, state } = useTraffic(scope);
 	const trafficIds = [...new Set([...traffic.points, ...prior.points].map((p) => p.resourceId))].toSorted();
@@ -565,15 +576,17 @@ export function TrafficWidget({ scope, type }: { scope: DashboardScope; type: ke
 			moreHref={observabilityPath(orgId, workspaceId, "metrics", { env: envSlug, range: spanMs })}
 			buckets={buckets ?? []}
 			nowMs={nowMs}
+			growLeft={growLeft}
 		/>
 	);
 }
 
-export function AllocatedWidget({ scope }: { scope: DashboardScope }) {
+export function AllocatedWidget({ scope, growLeft }: { scope: DashboardScope; growLeft: boolean }) {
 	const { orgId, workspaceId, envSlug } = scope;
 	const allocation = useAllocation(scope);
 	return (
 		<AllocatedCard
+			growLeft={growLeft}
 			value={allocation.data}
 			failed={allocation.error !== null}
 			hrefFor={hrefForResource(scope)}
@@ -582,63 +595,57 @@ export function AllocatedWidget({ scope }: { scope: DashboardScope }) {
 	);
 }
 
-/** Spend shows only on hosted installations. */
 export function SpendWidget() {
-	return useMultiTenant() === true ? <SoonCard label="Spend" /> : null;
+	return <SoonCard label="Spend" />;
 }
 
-/** The section around the totals, with the range they share and what failed to load. */
-export function Overview({ scope, children }: { scope: DashboardScope; children: ReactNode }) {
+/** The range every traffic tile shows, kept within what the workspace retains. */
+export function RangeSwitch({ scope }: { scope: DashboardScope }) {
 	const { range, requested, ranges, setRange } = useRange(scope);
 	useEffect(() => {
 		if (requested !== range) void setRange(range);
 	}, [requested, range, setRange]);
-	const { traffic } = useTraffic(scope);
-	const allocation = useAllocation(scope);
 	return (
-		<Section
-			title="Overview"
-			card={false}
-			actions={
-				<ToggleGroup
-					variant="segmented"
-					aria-label="Time range"
-					value={[range]}
-					onValueChange={(values) => {
-						const next = RANGES.find((r) => r === values[0]);
-						if (next !== undefined) void setRange(next);
-					}}
-				>
-					{ranges.map((r) => (
-						<ToggleGroupItem key={r} value={r}>
-							{r}
-						</ToggleGroupItem>
-					))}
-				</ToggleGroup>
-			}
+		<ToggleGroup
+			variant="segmented"
+			aria-label="Time range"
+			value={[range]}
+			onValueChange={(values) => {
+				const next = RANGES.find((r) => r === values[0]);
+				if (next !== undefined) void setRange(next);
+			}}
 		>
-			{traffic.error !== null && (
-				<PartialError
-					title="Couldn’t load metrics"
-					detail="Requests, errors and bandwidth are missing for this range."
-					error={traffic.error}
-					onRetry={traffic.refetch}
-				/>
-			)}
-			{allocation.error !== null && (
-				<PartialError
-					title="Couldn’t load allocation"
-					detail="The CPU and memory the environment is allocated are missing."
-					error={allocation.error}
-					onRetry={allocation.refetch}
-				/>
-			)}
-			<section
-				aria-label="Totals"
-				className="grid grid-cols-[repeat(auto-fit,minmax(min(180px,100%),1fr))] gap-2.5 sm:auto-rows-[minmax(178px,auto)]"
-			>
-				{children}
-			</section>
-		</Section>
+			{ranges.map((r) => (
+				<ToggleGroupItem key={r} value={r}>
+					{r}
+				</ToggleGroupItem>
+			))}
+		</ToggleGroup>
+	);
+}
+
+export function TrafficError({ scope }: { scope: DashboardScope }) {
+	const { traffic } = useTraffic(scope);
+	if (traffic.error === null) return null;
+	return (
+		<PartialError
+			title="Couldn’t load metrics"
+			detail="Requests, errors and bandwidth are missing for this range."
+			error={traffic.error}
+			onRetry={traffic.refetch}
+		/>
+	);
+}
+
+export function AllocationError({ scope }: { scope: DashboardScope }) {
+	const allocation = useAllocation(scope);
+	if (allocation.error === null) return null;
+	return (
+		<PartialError
+			title="Couldn’t load allocation"
+			detail="The CPU and memory the environment is allocated are missing."
+			error={allocation.error}
+			onRetry={allocation.refetch}
+		/>
 	);
 }

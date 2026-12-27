@@ -1,0 +1,181 @@
+import { getPreferences } from "@gen/loco/user/v1/user-UserService_connectquery";
+import type { DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
+import { LayoutGridIcon, PlusIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
+
+import { Button } from "@/components/design/Button";
+import { ConfirmDialog } from "@/components/design/ConfirmDialog";
+import { EmptyState } from "@/components/design/EmptyState";
+import { ErrorState } from "@/components/design/ErrorState";
+import { InlineCode } from "@/components/design/InlineCode";
+import { Notice } from "@/components/design/Notice";
+import { PageHeader, Section } from "@/components/design/Page";
+import { SaveBar } from "@/components/design/SaveBar";
+import { getErrorMessage } from "@/lib/error-handler";
+import { useDashboardLayout } from "@/lib/preferences";
+import { LeaveGuard } from "@/pages/resource/LeaveGuard";
+
+import { AddWidgetSheet } from "./AddWidgetSheet";
+import { CustomizeGrid } from "./CustomizeGrid";
+import { DashboardSkeleton } from "./DashboardSkeleton";
+import { addWidget, countChanges } from "./layout";
+import { AllocationError, RangeSwitch, TrafficError } from "./Totals";
+import { WidgetGrid } from "./WidgetGrid";
+import { widgetKind, type DashboardScope } from "./widgets";
+
+/** One environment's dashboard in the person's layout, and the mode that edits it. */
+export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardScope; newResource: ReactNode }) {
+	const { saved, defaults, error, refetch, save } = useDashboardLayout(scope.environmentId);
+	// Set while customizing: the layout the person started from, and theirs.
+	const [draft, setDraft] = useState<{ base: DashboardWidget[]; widgets: DashboardWidget[] }>();
+	const [adding, setAdding] = useState(false);
+	const [confirmingReset, setConfirmingReset] = useState(false);
+
+	if (saved === undefined) {
+		return (
+			<>
+				<PageHeader title="Dashboard" actions={newResource} />
+				{error === null ? (
+					<DashboardSkeleton />
+				) : (
+					<ErrorState error={error} what="the dashboard layout" rpc={getPreferences} onRetry={refetch} />
+				)}
+			</>
+		);
+	}
+
+	const widgets = draft?.widgets ?? saved;
+	const drawn = widgets.filter((widget) => widgetKind(widget) !== undefined);
+	const followsRange = drawn.some((widget) => widgetKind(widget)?.followsRange === true);
+	const changes = draft === undefined ? 0 : countChanges(draft.base, draft.widgets);
+	const busy = save.isPending;
+
+	const edit = (change: (current: DashboardWidget[]) => DashboardWidget[]) => {
+		setDraft((current) => current && { ...current, widgets: change(current.widgets) });
+	};
+	const customize = () => {
+		setDraft((current) => current ?? { base: saved, widgets: saved });
+	};
+	const leave = () => {
+		save.reset();
+		setDraft(undefined);
+	};
+	const startAdding = () => {
+		customize();
+		setAdding(true);
+	};
+
+	const actions = (
+		<div className="flex flex-wrap items-center gap-2">
+			{followsRange && <RangeSwitch scope={scope} />}
+			{draft === undefined ? (
+				<>
+					<Button variant="outline" onClick={customize}>
+						<LayoutGridIcon />
+						Customize
+					</Button>
+					{newResource}
+				</>
+			) : (
+				<>
+					<Button
+						variant="outline"
+						disabled={busy}
+						onClick={() => {
+							setConfirmingReset(true);
+						}}
+					>
+						Reset to default
+					</Button>
+					<Button variant="outline" disabled={busy} onClick={startAdding}>
+						<PlusIcon />
+						Add widget
+					</Button>
+					{changes === 0 && (
+						<Button disabled={busy} onClick={leave}>
+							Done
+						</Button>
+					)}
+				</>
+			)}
+		</div>
+	);
+
+	return (
+		<>
+			<PageHeader title="Dashboard" actions={actions} />
+			{followsRange && <TrafficError scope={scope} />}
+			{drawn.some((widget) => widget.settings.case === "allocated") && <AllocationError scope={scope} />}
+			{drawn.length === 0 ? (
+				<Section>
+					<EmptyState
+						title="No widgets"
+						action={
+							<Button variant="outline" disabled={busy} onClick={startAdding}>
+								<PlusIcon />
+								Add widget
+							</Button>
+						}
+					/>
+				</Section>
+			) : draft === undefined ? (
+				<WidgetGrid widgets={drawn} scope={scope} />
+			) : (
+				<CustomizeGrid widgets={drawn} scope={scope} disabled={busy} onEdit={edit} />
+			)}
+			{(changes > 0 || save.error !== null) && (
+				<div className="sticky bottom-4 z-20 flex flex-col gap-2">
+					{save.error !== null && (
+						<Notice
+							tone="bad"
+							title={save.variables === undefined ? "Couldn’t reset your layout" : "Couldn’t save your layout"}
+						>
+							{getErrorMessage(save.error, "The request failed.")}
+						</Notice>
+					)}
+					{draft !== undefined && changes > 0 && (
+						<SaveBar
+							count={changes}
+							saving={busy}
+							disabledReason={null}
+							onDiscard={leave}
+							onSave={() => {
+								save.mutate(draft.widgets, { onSuccess: leave });
+							}}
+						/>
+					)}
+				</div>
+			)}
+			{draft !== undefined && (
+				<AddWidgetSheet
+					open={adding}
+					onOpenChange={setAdding}
+					templates={defaults.filter((widget) => widgetKind(widget) !== undefined)}
+					draft={draft.widgets}
+					onAdd={(template) => {
+						edit((current) => addWidget(current, template, crypto.randomUUID()));
+					}}
+				/>
+			)}
+			<ConfirmDialog
+				open={confirmingReset}
+				title="Reset to the default layout?"
+				description={
+					<>
+						Your saved layout for <InlineCode>{scope.envName}</InlineCode> is replaced by the default one. Unsaved
+						changes are discarded.
+					</>
+				}
+				confirmLabel="Reset layout"
+				onConfirm={() => {
+					setConfirmingReset(false);
+					save.mutate(undefined, { onSuccess: leave });
+				}}
+				onClose={() => {
+					setConfirmingReset(false);
+				}}
+			/>
+			<LeaveGuard dirty={changes > 0} what="your dashboard layout" />
+		</>
+	);
+}

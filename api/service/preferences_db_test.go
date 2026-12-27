@@ -1,6 +1,7 @@
 package service
 
 import (
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
+	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
 )
 
@@ -90,12 +92,18 @@ func TestPreferencesReturnDefaultsUntilChanged(t *testing.T) {
 	}
 	widgets := got.GetEnvironment().GetDashboard().GetWidgets()
 	ids := make([]string, len(widgets))
+	columns := make([]int32, len(widgets))
 	for i, widget := range widgets {
 		ids[i] = widget.GetId()
+		columns[i] = widget.GetColumns()
 	}
-	const wantIDs = "requests errors bandwidth-out allocated service-map error-events deployments builds jobs"
+	const wantIDs = "requests errors bandwidth-out spend allocated service-map error-events deployments builds jobs"
 	if joined := strings.Join(ids, " "); joined != wantIDs {
 		t.Errorf("default dashboard = %q, want %q", joined, wantIDs)
+	}
+	// Five tiles, the map beside the error events, the deployments, then the builds beside the jobs.
+	if want := []int32{3, 3, 3, 3, 3, 7, 5, 12, 6, 6}; !slices.Equal(columns, want) {
+		t.Errorf("default columns = %v, want %v", columns, want)
 	}
 	// Every default is a layout the API accepts back.
 	o.owner.updatePreferences(t, saveWidgets(environment, got.GetWidgetDefaults()...))
@@ -103,6 +111,24 @@ func TestPreferencesReturnDefaultsUntilChanged(t *testing.T) {
 	account := o.owner.preferences(t, "", "")
 	if alone := (&userv1.GetPreferencesResponse{Account: want}); !proto.Equal(account, alone) {
 		t.Errorf("a request naming no workspace or environment returned %v, want %v", account, alone)
+	}
+}
+
+func TestSpendExistsOnlyOnASharedInstallation(t *testing.T) {
+	t.Parallel()
+	for mode, want := range map[configv1.DeploymentMode]bool{
+		configv1.DeploymentMode_DEPLOYMENT_MODE_MULTI_TENANT: true,
+		configv1.DeploymentMode_DEPLOYMENT_MODE_DEDICATED:    false,
+		configv1.DeploymentMode_DEPLOYMENT_MODE_SELF_HOSTED:  false,
+	} {
+		isSpend := func(widget *userv1.DashboardWidget) bool { return widget.GetSpend() != nil }
+		layout := defaultEnvironmentPreferences(mode).GetDashboard().GetWidgets()
+		if got := slices.ContainsFunc(layout, isSpend); got != want {
+			t.Errorf("%s: spend in the default layout = %t, want %t", mode, got, want)
+		}
+		if got := slices.ContainsFunc(defaultWidgets(mode), isSpend); got != want {
+			t.Errorf("%s: spend can be added = %t, want %t", mode, got, want)
+		}
 	}
 }
 

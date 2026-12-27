@@ -12,6 +12,7 @@ import (
 	"time"
 
 	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
@@ -102,7 +103,7 @@ func newJourneyAPI(t *testing.T, mode string) *journeyAPI {
 	orgs := service.NewOrgServer(pool, queries, invitations, limits.Defaults(), nil)
 	orgv1connect.RegisterOrgServiceHandler(server, orgs)
 	adminv1connect.RegisterOrgAdminServiceHandler(server, orgs)
-	users := service.NewUserServer(pool, queries, machine)
+	users := service.NewUserServer(pool, queries, machine, configv1.DeploymentMode_DEPLOYMENT_MODE_SELF_HOSTED)
 	userv1connect.RegisterUserServiceHandler(server, users)
 	adminv1connect.RegisterUserAdminServiceHandler(server, users)
 	mux := http.NewServeMux()
