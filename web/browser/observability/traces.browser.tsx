@@ -494,7 +494,10 @@ test("recent searches stay in their view, discard a quickly cleared query, and c
 		await router.navigate(`${router.state.location.pathname}?view=traces&env=production`);
 		await search().click();
 		await expect.element(suggestions.getByRole("option").filter({ hasText: "checkout" })).toHaveLength(1);
-		await page.getByRole("button", { name: "Clear recent searches", exact: true }).click();
+		const clear = page.getByRole("button", { name: "Clear recent searches", exact: true });
+		// The input is scrolled out of view when the button is pressed.
+		clear.element().scrollIntoView({ block: "start" });
+		await clear.click();
 		await expect.element(suggestions.getByRole("option").filter({ hasText: "checkout" })).toHaveLength(0);
 		await userEvent.keyboard("{Escape}");
 		await router.navigate(`${router.state.location.pathname}?view=logs&env=production&live=0`);
