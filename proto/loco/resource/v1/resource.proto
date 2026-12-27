@@ -829,6 +829,9 @@ message ListResourceOutputsRequest {
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.uuid = true
   ];
+  // references_only lists who reads each resource without what it provides: outputs stays empty, and
+  // no variable is resolved. used_by and the access the call needs are the same as without it.
+  bool references_only = 3;
 }
 
 // ResourceOutput is one value another resource can refer to as ${{ resource.KEY }}.

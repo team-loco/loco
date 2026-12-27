@@ -3694,9 +3694,12 @@ type ListResourceOutputsRequest struct {
 	// resource_id lists only that resource and needs read on it; without it the call lists every
 	// resource and needs read on the workspace. With it, only variables that reference nothing
 	// outside the resource are listed, and used_by stays empty.
-	ResourceId    string `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ResourceId string `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	// references_only lists who reads each resource without what it provides: outputs stays empty, and
+	// no variable is resolved. used_by and the access the call needs are the same as without it.
+	ReferencesOnly bool `protobuf:"varint,3,opt,name=references_only,json=referencesOnly,proto3" json:"references_only,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ListResourceOutputsRequest) Reset() {
@@ -3741,6 +3744,13 @@ func (x *ListResourceOutputsRequest) GetResourceId() string {
 		return x.ResourceId
 	}
 	return ""
+}
+
+func (x *ListResourceOutputsRequest) GetReferencesOnly() bool {
+	if x != nil {
+		return x.ReferencesOnly
+	}
+	return false
 }
 
 // ResourceOutput is one value another resource can refer to as ${{ resource.KEY }}.
@@ -6897,11 +6907,12 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x03env\x18\x01 \x03(\v21.loco.resource.v1.GetResourceEnvResponse.EnvEntryR\x03env\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"{\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa4\x01\n" +
 	"\x1aListResourceOutputsRequest\x12/\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12,\n" +
 	"\vresource_id\x18\x02 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\n" +
-	"resourceId\"k\n" +
+	"resourceId\x12'\n" +
+	"\x0freferences_only\x18\x03 \x01(\bR\x0ereferencesOnly\"k\n" +
 	"\x0eResourceOutput\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\x12\x19\n" +

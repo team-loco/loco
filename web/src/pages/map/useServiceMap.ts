@@ -85,7 +85,7 @@ export function useServiceMap({ orgId, workspaceId, environmentId }: MapScope, l
 	const small = limit === undefined || (first.data !== undefined && !tooMany);
 	const outputs = useQuery(
 		listResourceOutputs,
-		{ environmentId },
+		{ environmentId, referencesOnly: true },
 		{ enabled: readsReferences && small, refetchInterval: REFERENCES_POLL_MS },
 	);
 	const failure = listFailure(listed.error, !readsReferences);
