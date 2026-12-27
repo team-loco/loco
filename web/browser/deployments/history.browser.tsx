@@ -424,6 +424,25 @@ test("the dialog of a running build follows it to its failure", async () => {
 	await expect.element(opened.getByText("Failed", { exact: true })).toBeVisible();
 });
 
+test("the dialog of a repository build names its builder once the source is downloaded", async () => {
+	const fixture = historyFixture();
+	const waiting = create(BuildSchema, { ...fixture.builds[0]!, sourceType: "github", gitRepository: "acme/web" });
+	let current = waiting;
+	fixture.api.on(BuildService, { getBuild: () => ({ build: current }) });
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
+	await setup("resource", [1280, 900], fixture.api, `?env=production&hist=builds&build=${waiting.id}`);
+	const opened = page.getByRole("dialog", { name: `Build ${waiting.id.slice(-8)}`, exact: true });
+	await expect.element(opened.getByText("Source", { exact: true })).toBeVisible();
+	await expect.element(opened.getByText("Builder", { exact: true })).not.toBeInTheDocument();
+	current = create(BuildSchema, { ...waiting, status: BuildStatus.RUNNING, sourceSize: 10n });
+	await vi.advanceTimersByTimeAsync(15_000);
+	await expect.element(opened.getByText("Builder", { exact: true })).toBeVisible();
+	await expect.element(opened.getByText("Railpack", { exact: true })).toBeVisible();
+});
+
 test("an image shows short and its copy button copies the full reference", async () => {
 	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
 	onTestFinished(() => {

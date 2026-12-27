@@ -16,6 +16,7 @@ import { RowMenu } from "@/components/design/RowMenu";
 import { CellText, type DataColumn, DataTable, expandColumn, useDataTable } from "@/components/design/DataTable";
 import { StatusBadge } from "@/components/design/StatusBadge";
 import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
+import { railpackStart } from "@/lib/start-command";
 import { formatDuration, maybeTsMs } from "@/lib/time";
 import { cn, formatShortId } from "@/lib/utils";
 import { logLevel } from "@/pages/observability/query";
@@ -126,7 +127,9 @@ export function BuildDetail({
 		["Started by", starter.name],
 		...(starter.detail === "" ? [] : [["Started from", starter.detail] as [string, string]]),
 		["Origin environment", origin],
-		["Builder", build.dockerfilePath === undefined ? "Railpack" : "Dockerfile"],
+		...(railpackStart(build)?.state === "undecided"
+			? []
+			: [["Builder", build.dockerfilePath === undefined ? "Railpack" : "Dockerfile"] as [string, string]]),
 		...(build.dockerfilePath === undefined ? [] : [["Dockerfile path", build.dockerfilePath] as [string, string]]),
 		["Context", build.context === "" ? "." : build.context],
 		["Source", build.sourceType],
