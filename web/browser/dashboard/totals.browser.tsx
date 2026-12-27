@@ -111,7 +111,7 @@ test("metrics diagnostics include the request ID and metrics and allocation retr
 	await setup("dashboard", desktop, api);
 	const metrics = page.getByRole("alert").filter({ hasText: "Couldn’t load metrics" });
 	const unallocated = page.getByRole("alert").filter({ hasText: "Couldn’t load allocation" });
-	await expect.element(metrics).toMatchTextContent("Some requests, errors or bandwidth are missing");
+	await expect.element(metrics).toMatchTextContent("Some requests, errors, latency or bandwidth are missing");
 	await expect.element(metrics.getByTitle("Copy request ID", { exact: true })).toHaveTextContent(requestId);
 	await expect.element(unallocated).toBeVisible();
 	await expect.element(page.getByRole("group", { name: "Allocated: unavailable", exact: true })).toBeVisible();
