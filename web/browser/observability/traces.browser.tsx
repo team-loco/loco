@@ -5,7 +5,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { ObservabilityService, TraceOrder } from "@gen/loco/observability/v1/observability_pb";
 import { cleanup } from "vitest-browser-react";
 import { expect, onTestFinished, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
 import { renderTraces, stamp, traceApi, traceId, drawer, flame, traceRow } from "./trace-fixture";
 
 const search = () => page.getByRole("combobox", { name: "Search and filter" });
@@ -469,6 +469,7 @@ test("dates identify older traces and every row keeps its status and span count"
 });
 
 test("recent searches stay in their view, discard a quickly cleared query, and clear all persisted entries", async () => {
+	await page.viewport(414, 896);
 	vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], shouldAdvanceTime: true });
 	try {
 		const { api } = traceApi();
@@ -495,9 +496,20 @@ test("recent searches stay in their view, discard a quickly cleared query, and c
 		await search().click();
 		await expect.element(suggestions.getByRole("option").filter({ hasText: "checkout" })).toHaveLength(1);
 		const clear = page.getByRole("button", { name: "Clear recent searches", exact: true });
-		// The input is scrolled out of view when the button is pressed.
-		clear.element().scrollIntoView({ block: "start" });
-		await clear.click();
+		await expect.element(clear).toBeVisible();
+		window.scrollBy(0, clear.element().getBoundingClientRect().top - 8);
+		await expect.element(search()).not.toBeInViewport();
+		await expect.element(clear).toBeInViewport({ ratio: 1 });
+		// `clear.click()` scrolls the page before it presses, so the mouse is driven directly.
+		const button = clear.element().getBoundingClientRect();
+		const mouse = {
+			x: button.x + button.width / 2,
+			y: button.y + button.height / 2,
+			button: "left" as const,
+			clickCount: 1,
+		};
+		await cdp().send("Input.dispatchMouseEvent", { ...mouse, type: "mousePressed" });
+		await cdp().send("Input.dispatchMouseEvent", { ...mouse, type: "mouseReleased" });
 		await expect.element(suggestions.getByRole("option").filter({ hasText: "checkout" })).toHaveLength(0);
 		await userEvent.keyboard("{Escape}");
 		await router.navigate(`${router.state.location.pathname}?view=logs&env=production&live=0`);
