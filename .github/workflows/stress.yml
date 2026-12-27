@@ -1,9 +1,10 @@
 name: Stress
 
 on:
+  # Runs only by hand; uncomment to run it every night, and see the stress job in ci.yml for pull requests.
+  # schedule:
+  #   - cron: "41 9 * * *"
   workflow_call:
-  schedule:
-    - cron: "41 9 * * *"
   workflow_dispatch:
 
 permissions:
