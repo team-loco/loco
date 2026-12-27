@@ -107,11 +107,11 @@ function Cell({
 			<div
 				className={cn(
 					"flex h-full flex-col gap-2 rounded-card border border-dashed border-line2 p-2",
-					isDragging && "bg-background opacity-90 shadow-overlay",
+					isDragging && "bg-background shadow-overlay",
 					isOver && !isDragging && "border-solid border-foreground bg-panel2",
 				)}
 			>
-				<div className="flex items-center gap-1.5">
+				<div className="flex items-center justify-between">
 					<Button
 						ref={setActivatorNodeRef}
 						variant="ghost"
@@ -123,9 +123,6 @@ function Cell({
 					>
 						<GripVerticalIcon />
 					</Button>
-					<span className="min-w-0 flex-1 truncate text-[13px] text-fg2" title={label}>
-						{label}
-					</span>
 					<Button variant="ghost" size="icon-sm" disabled={disabled} aria-label={`Remove ${label}`} onClick={onRemove}>
 						<XIcon />
 					</Button>
