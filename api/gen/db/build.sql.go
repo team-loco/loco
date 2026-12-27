@@ -403,29 +403,39 @@ func (q *Queries) ExpireAwaitingUploadBuilds(ctx context.Context, arg ExpireAwai
 
 const explainWaitingBuilds = `-- name: ExplainWaitingBuilds :exec
 UPDATE builds
-SET message = CASE WHEN builds.platform = ANY($1::text[])
-                   THEN $2::text ELSE $3::text END
-FROM resources r
-JOIN workspaces w ON w.id = r.workspace_id
-WHERE builds.resource_id = r.id
-  AND w.org_id = $4
+SET message = waiting.message
+FROM (
+    SELECT b.id, CASE WHEN EXISTS (
+        SELECT 1 FROM clusters c
+        JOIN cluster_heartbeats h ON h.cluster_id = c.id
+        WHERE cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat, $1::float8)
+          AND c.role IN ('builds', 'all')
+          AND b.platform = ANY(c.platforms)
+    ) THEN $2::text ELSE $3::text END AS message
+    FROM builds b
+    JOIN resources r ON r.id = b.resource_id
+    JOIN workspaces w ON w.id = r.workspace_id
+    WHERE w.org_id = $4
+      AND b.status = 'queued'
+      AND b.cluster_id IS NULL
+) waiting
+WHERE builds.id = waiting.id
   AND builds.status = 'queued'
   AND builds.cluster_id IS NULL
-  AND builds.message <> CASE WHEN builds.platform = ANY($1::text[])
-                             THEN $2::text ELSE $3::text END
+  AND builds.message <> waiting.message
 `
 
 type ExplainWaitingBuildsParams struct {
-	Platforms      []string  `json:"platforms"`
-	TurnMessage    string    `json:"turnMessage"`
-	ClusterMessage string    `json:"clusterMessage"`
-	OrgID          uuid.UUID `json:"orgId"`
+	SilentAfterSeconds float64   `json:"silentAfterSeconds"`
+	TurnMessage        string    `json:"turnMessage"`
+	ClusterMessage     string    `json:"clusterMessage"`
+	OrgID              uuid.UUID `json:"orgId"`
 }
 
 // Records what the organization's waiting builds wait for: their turn, or a cluster when their platform has none.
 func (q *Queries) ExplainWaitingBuilds(ctx context.Context, arg ExplainWaitingBuildsParams) error {
 	_, err := q.db.Exec(ctx, explainWaitingBuilds,
-		arg.Platforms,
+		arg.SilentAfterSeconds,
 		arg.TurnMessage,
 		arg.ClusterMessage,
 		arg.OrgID,
@@ -805,42 +815,6 @@ func (q *Queries) ListBuildTagStates(ctx context.Context, ids []uuid.UUID) ([]Li
 			&i.FinishedAt,
 			&i.ImageDeletedAt,
 		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listBuildTargets = `-- name: ListBuildTargets :many
-SELECT DISTINCT ON (p.platform) p.platform::text AS platform, c.id AS cluster_id
-FROM clusters c
-JOIN cluster_heartbeats h ON h.cluster_id = c.id
-CROSS JOIN LATERAL unnest(c.platforms) AS p(platform)
-WHERE cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat, $1::float8)
-  AND c.role IN ('builds', 'all')
-ORDER BY p.platform, c.created_at, c.id
-`
-
-type ListBuildTargetsRow struct {
-	Platform  string    `json:"platform"`
-	ClusterID uuid.UUID `json:"clusterId"`
-}
-
-// The cluster that runs new builds of each platform, for the platforms that have one.
-func (q *Queries) ListBuildTargets(ctx context.Context, silentAfterSeconds float64) ([]ListBuildTargetsRow, error) {
-	rows, err := q.db.Query(ctx, listBuildTargets, silentAfterSeconds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListBuildTargetsRow
-	for rows.Next() {
-		var i ListBuildTargetsRow
-		if err := rows.Scan(&i.Platform, &i.ClusterID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1662,18 +1636,25 @@ func (q *Queries) StartBuildImageDeletion(ctx context.Context, id uuid.UUID) err
 }
 
 const startWaitingBuilds = `-- name: StartWaitingBuilds :many
-WITH target AS (
-    SELECT unnest($2::text[]) AS platform, unnest($3::uuid[]) AS cluster_id
-), next AS (
-    SELECT b.id, target.cluster_id FROM builds b
+WITH next AS (
+    SELECT b.id, target.id AS cluster_id FROM builds b
     JOIN resources r ON r.id = b.resource_id
     JOIN workspaces w ON w.id = r.workspace_id
-    JOIN target ON target.platform = b.platform
-    WHERE w.org_id = $4
+    CROSS JOIN LATERAL (
+        SELECT c.id FROM clusters c
+        JOIN cluster_heartbeats h ON h.cluster_id = c.id
+        WHERE cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat, $2::float8)
+          AND c.role IN ('builds', 'all')
+          AND b.platform = ANY(c.platforms)
+        ORDER BY c.created_at, c.id
+        LIMIT 1
+        FOR SHARE OF c
+    ) target
+    WHERE w.org_id = $3
       AND b.status = 'queued'
       AND b.cluster_id IS NULL
     ORDER BY b.created_at, b.id
-    LIMIT $5
+    LIMIT $4
     FOR UPDATE OF b
 )
 UPDATE builds
@@ -1685,11 +1666,10 @@ RETURNING builds.id, builds.resource_id, builds.origin_environment_id, next.clus
 `
 
 type StartWaitingBuildsParams struct {
-	Message    string      `json:"message"`
-	Platforms  []string    `json:"platforms"`
-	ClusterIds []uuid.UUID `json:"clusterIds"`
-	OrgID      uuid.UUID   `json:"orgId"`
-	MaxBuilds  int32       `json:"maxBuilds"`
+	Message            string    `json:"message"`
+	SilentAfterSeconds float64   `json:"silentAfterSeconds"`
+	OrgID              uuid.UUID `json:"orgId"`
+	MaxBuilds          int32     `json:"maxBuilds"`
 }
 
 type StartWaitingBuildsRow struct {
@@ -1704,8 +1684,7 @@ type StartWaitingBuildsRow struct {
 func (q *Queries) StartWaitingBuilds(ctx context.Context, arg StartWaitingBuildsParams) ([]StartWaitingBuildsRow, error) {
 	rows, err := q.db.Query(ctx, startWaitingBuilds,
 		arg.Message,
-		arg.Platforms,
-		arg.ClusterIds,
+		arg.SilentAfterSeconds,
 		arg.OrgID,
 		arg.MaxBuilds,
 	)

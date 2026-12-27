@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -53,11 +52,7 @@ func (s *WaitingBuildStarter) Run(ctx context.Context) error {
 			if lockErr := lockOrgBuilds(ctx, qtx, orgID); lockErr != nil {
 				return lockErr
 			}
-			targets, targetErr := s.builds.lockBuildTargets(ctx, qtx)
-			if targetErr != nil {
-				return targetErr
-			}
-			return s.builds.startWaitingBuilds(ctx, qtx, orgID, targets)
+			return s.builds.startWaitingBuilds(ctx, qtx, orgID)
 		}); err != nil {
 			errs = append(errs, fmt.Errorf("start waiting builds of organization %s: %w", orgID, err))
 		}
@@ -65,8 +60,7 @@ func (s *WaitingBuildStarter) Run(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// lockOrgBuilds orders the transactions that start the organization's builds. A transaction takes it
-// before the locks on resources, clusters and builds.
+// lockOrgBuilds orders the transactions that start the organization's builds.
 func lockOrgBuilds(ctx context.Context, qtx *genDb.Queries, orgID uuid.UUID) error {
 	if err := qtx.LockOrgBuilds(ctx, genDb.LockOrgBuildsParams{
 		Class: advisorylock.OrgBuilds, OrgID: orgID,
@@ -76,37 +70,9 @@ func lockOrgBuilds(ctx context.Context, qtx *genDb.Queries, orgID uuid.UUID) err
 	return nil
 }
 
-// buildTargets pairs each platform that can be built with the cluster that builds it.
-type buildTargets struct {
-	platforms []string
-	clusters  []uuid.UUID
-}
-
-// lockBuildTargets reads the build cluster of each platform and holds off its removal until the transaction ends.
-func (s buildRecorder) lockBuildTargets(ctx context.Context, qtx *genDb.Queries) (buildTargets, error) {
-	rows, err := qtx.ListBuildTargets(ctx, s.config.ClusterSilentAfter.Seconds())
-	if err != nil {
-		return buildTargets{}, fmt.Errorf("list build clusters: %w", err)
-	}
-	var targets buildTargets
-	for _, row := range rows {
-		if err = lockAssignableCluster(ctx, qtx, row.ClusterID, true, row.Platform); err != nil {
-			return buildTargets{}, err
-		}
-		targets.platforms = append(targets.platforms, row.Platform)
-		targets.clusters = append(targets.clusters, row.ClusterID)
-	}
-	return targets, nil
-}
-
 // startWaitingBuilds sends the organization's oldest waiting builds to their clusters while it runs fewer
 // than its limit, and records what the others wait for. The caller holds lockOrgBuilds.
-func (s buildRecorder) startWaitingBuilds(
-	ctx context.Context,
-	qtx *genDb.Queries,
-	orgID uuid.UUID,
-	targets buildTargets,
-) error {
+func (s buildRecorder) startWaitingBuilds(ctx context.Context, qtx *genDb.Queries, orgID uuid.UUID) error {
 	effective, err := limits.ForOrg(ctx, qtx, s.counts, orgID)
 	if err != nil {
 		return err
@@ -115,51 +81,24 @@ func (s buildRecorder) startWaitingBuilds(
 	if err != nil {
 		return err
 	}
-	started, err := qtx.CountOrgStartedBuilds(ctx, genDb.CountOrgStartedBuildsParams{
-		OrgID: orgID, SilentAfterSeconds: s.config.ClusterSilentAfter.Seconds(),
+	silentAfter := s.config.ClusterSilentAfter.Seconds()
+	held, err := qtx.CountOrgStartedBuilds(ctx, genDb.CountOrgStartedBuildsParams{
+		OrgID: orgID, SilentAfterSeconds: silentAfter,
 	})
 	if err != nil {
 		return fmt.Errorf("count started builds: %w", err)
 	}
-	if free := int64(limit) - started; free > 0 {
-		if err = startOldestBuilds(ctx, qtx, orgID, targets, int32(free)); err != nil {
-			return err
-		}
-	}
-	turnMessage := buildSingleTurnMessage
-	if limit > 1 {
-		turnMessage = fmt.Sprintf(buildTurnMessage, limit)
-	}
-	if err = qtx.ExplainWaitingBuilds(ctx, genDb.ExplainWaitingBuildsParams{
-		OrgID:          orgID,
-		Platforms:      targets.platforms,
-		TurnMessage:    turnMessage,
-		ClusterMessage: buildNoClusterMessage,
-	}); err != nil {
-		return fmt.Errorf("record what builds wait for: %w", err)
-	}
-	return nil
-}
-
-func startOldestBuilds(
-	ctx context.Context,
-	qtx *genDb.Queries,
-	orgID uuid.UUID,
-	targets buildTargets,
-	most int32,
-) error {
-	builds, err := qtx.StartWaitingBuilds(ctx, genDb.StartWaitingBuildsParams{
-		OrgID:      orgID,
-		Platforms:  targets.platforms,
-		ClusterIds: targets.clusters,
-		MaxBuilds:  most,
-		Message:    buildQueuedMessage,
+	started, err := qtx.StartWaitingBuilds(ctx, genDb.StartWaitingBuildsParams{
+		OrgID:              orgID,
+		MaxBuilds:          max(limit-int32(held), 0),
+		SilentAfterSeconds: silentAfter,
+		Message:            buildQueuedMessage,
 	})
 	if err != nil {
 		return fmt.Errorf("start waiting builds: %w", err)
 	}
 	var clusters []uuid.UUID
-	for _, build := range builds {
+	for _, build := range started {
 		clusters = append(clusters, build.ClusterID)
 		if err = events.Observe(ctx, qtx, events.Observation{
 			Type:          events.BuildStarted,
@@ -175,9 +114,17 @@ func startOldestBuilds(
 			return err
 		}
 	}
-	return notifyClusters(ctx, qtx, clusters)
-}
-
-func (t buildTargets) has(platform string) bool {
-	return slices.Contains(t.platforms, platform)
+	if err = notifyClusters(ctx, qtx, clusters); err != nil {
+		return err
+	}
+	message := buildSingleTurnMessage
+	if limit > 1 {
+		message = fmt.Sprintf(buildTurnMessage, limit)
+	}
+	if err = qtx.ExplainWaitingBuilds(ctx, genDb.ExplainWaitingBuildsParams{
+		OrgID: orgID, SilentAfterSeconds: silentAfter, TurnMessage: message, ClusterMessage: buildNoClusterMessage,
+	}); err != nil {
+		return fmt.Errorf("record what builds wait for: %w", err)
+	}
+	return nil
 }

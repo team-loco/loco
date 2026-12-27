@@ -323,8 +323,6 @@ type Querier interface {
 	ListBasePreviews(ctx context.Context, baseEnvironmentID uuid.UUID) ([]Environment, error)
 	ListBuildStatesByIDs(ctx context.Context, ids []uuid.UUID) ([]ListBuildStatesByIDsRow, error)
 	ListBuildTagStates(ctx context.Context, ids []uuid.UUID) ([]ListBuildTagStatesRow, error)
-	// The cluster that runs new builds of each platform, for the platforms that have one.
-	ListBuildTargets(ctx context.Context, silentAfterSeconds float64) ([]ListBuildTargetsRow, error)
 	ListBuildingDeployments(ctx context.Context, buildID uuid.UUID) ([]Deployment, error)
 	ListBuildsForResource(ctx context.Context, arg ListBuildsForResourceParams) ([]Build, error)
 	ListClusterAttention(ctx context.Context, arg ListClusterAttentionParams) ([]ListClusterAttentionRow, error)

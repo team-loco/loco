@@ -446,12 +446,8 @@ func (s buildRecorder) queueBuild(
 		if getErr != nil {
 			return fmt.Errorf("read queued build target: %w", getErr)
 		}
-		targets, targetErr := s.lockBuildTargets(ctx, qtx)
-		if targetErr != nil {
-			return targetErr
-		}
-		if !targets.has(build.Platform) {
-			return buildsUnavailable(fmt.Errorf("%w for %s", errNoBuildCluster, build.Platform))
+		if _, clusterErr := buildCluster(ctx, qtx, s.config); clusterErr != nil {
+			return clusterErr
 		}
 		superseded, cancelErr := qtx.CancelOtherActiveBuilds(ctx, genDb.CancelOtherActiveBuildsParams{
 			Message:             supersededMessage,
@@ -493,7 +489,7 @@ func (s buildRecorder) queueBuild(
 		if notifyErr := notifyClusters(ctx, qtx, clusters); notifyErr != nil {
 			return notifyErr
 		}
-		return s.startWaitingBuilds(ctx, qtx, owner.OrgID, targets)
+		return s.startWaitingBuilds(ctx, qtx, owner.OrgID)
 	})
 	if err != nil {
 		return nil, err

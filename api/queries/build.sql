@@ -150,26 +150,23 @@ WHERE w.org_id = sqlc.arg(org_id)
   AND b.status IN ('queued', 'running')
   AND cluster_is_serving(true, c.removed_at, h.last_heartbeat, sqlc.arg(silent_after_seconds)::float8);
 
--- name: ListBuildTargets :many
--- The cluster that runs new builds of each platform, for the platforms that have one.
-SELECT DISTINCT ON (p.platform) p.platform::text AS platform, c.id AS cluster_id
-FROM clusters c
-JOIN cluster_heartbeats h ON h.cluster_id = c.id
-CROSS JOIN LATERAL unnest(c.platforms) AS p(platform)
-WHERE cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat, sqlc.arg(silent_after_seconds)::float8)
-  AND c.role IN ('builds', 'all')
-ORDER BY p.platform, c.created_at, c.id;
-
 -- name: StartWaitingBuilds :many
 -- Gives the organization's oldest waiting builds the cluster that runs their platform. A build whose platform
 -- has none keeps waiting and holds up no other.
-WITH target AS (
-    SELECT unnest(sqlc.arg(platforms)::text[]) AS platform, unnest(sqlc.arg(cluster_ids)::uuid[]) AS cluster_id
-), next AS (
-    SELECT b.id, target.cluster_id FROM builds b
+WITH next AS (
+    SELECT b.id, target.id AS cluster_id FROM builds b
     JOIN resources r ON r.id = b.resource_id
     JOIN workspaces w ON w.id = r.workspace_id
-    JOIN target ON target.platform = b.platform
+    CROSS JOIN LATERAL (
+        SELECT c.id FROM clusters c
+        JOIN cluster_heartbeats h ON h.cluster_id = c.id
+        WHERE cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat, sqlc.arg(silent_after_seconds)::float8)
+          AND c.role IN ('builds', 'all')
+          AND b.platform = ANY(c.platforms)
+        ORDER BY c.created_at, c.id
+        LIMIT 1
+        FOR SHARE OF c
+    ) target
     WHERE w.org_id = sqlc.arg(org_id)
       AND b.status = 'queued'
       AND b.cluster_id IS NULL
@@ -187,16 +184,26 @@ RETURNING builds.id, builds.resource_id, builds.origin_environment_id, next.clus
 -- name: ExplainWaitingBuilds :exec
 -- Records what the organization's waiting builds wait for: their turn, or a cluster when their platform has none.
 UPDATE builds
-SET message = CASE WHEN builds.platform = ANY(sqlc.arg(platforms)::text[])
-                   THEN sqlc.arg(turn_message)::text ELSE sqlc.arg(cluster_message)::text END
-FROM resources r
-JOIN workspaces w ON w.id = r.workspace_id
-WHERE builds.resource_id = r.id
-  AND w.org_id = sqlc.arg(org_id)
+SET message = waiting.message
+FROM (
+    SELECT b.id, CASE WHEN EXISTS (
+        SELECT 1 FROM clusters c
+        JOIN cluster_heartbeats h ON h.cluster_id = c.id
+        WHERE cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat, sqlc.arg(silent_after_seconds)::float8)
+          AND c.role IN ('builds', 'all')
+          AND b.platform = ANY(c.platforms)
+    ) THEN sqlc.arg(turn_message)::text ELSE sqlc.arg(cluster_message)::text END AS message
+    FROM builds b
+    JOIN resources r ON r.id = b.resource_id
+    JOIN workspaces w ON w.id = r.workspace_id
+    WHERE w.org_id = sqlc.arg(org_id)
+      AND b.status = 'queued'
+      AND b.cluster_id IS NULL
+) waiting
+WHERE builds.id = waiting.id
   AND builds.status = 'queued'
   AND builds.cluster_id IS NULL
-  AND builds.message <> CASE WHEN builds.platform = ANY(sqlc.arg(platforms)::text[])
-                             THEN sqlc.arg(turn_message)::text ELSE sqlc.arg(cluster_message)::text END;
+  AND builds.message <> waiting.message;
 
 -- name: ListOrgsWithBuildsToStart :many
 -- The organizations with a waiting build and fewer started builds than their limit, the longest waiting first.
