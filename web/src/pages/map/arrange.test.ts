@@ -129,3 +129,10 @@ test("a box lines up with one it is almost level with, in whole pixels the API a
 	expect(align({ x: 104.4, y: 250.6 }, others)).toEqual({ x: 100, y: 251 });
 	expect(align({ x: 1e9, y: -1e9 }, others)).toEqual({ x: 100_000, y: -100_000 });
 });
+
+test("a line to a resource the automatic layout doesn't hold yet waits for it", () => {
+	const added = [...links, { from: "web", to: "new" }];
+	const { lines } = arrange(automatic, new Map([["web", { x: 0, y: -300 }]]), added, CARD_SIZE);
+	expect(lines.has(lineKey("web", "new"))).toBe(false);
+	expect(lines.size).toBe(links.length);
+});

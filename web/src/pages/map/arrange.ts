@@ -82,7 +82,9 @@ export function hold(layout: MapLayout, id: string, at: Point, links: readonly L
 function draw(places: ReadonlyMap<string, Point>, links: readonly Link[], size: MapSize): MapLayout {
 	const [scaleX, scaleY] = [size.width / CARD_SIZE.width, size.height / CARD_SIZE.height];
 	const positions = new Map([...places].map(([id, { x, y }]) => [id, { x: x * scaleX, y: y * scaleY }]));
-	const lines = routeLines(positions, links, size);
+	// A resource added since the automatic layout was worked out has no place until the next one.
+	const drawn = links.filter(({ from, to }) => positions.has(from) && positions.has(to));
+	const lines = routeLines(positions, drawn, size);
 	const points = [
 		...[...positions.values()].flatMap(({ x, y }) => [
 			{ x, y },
