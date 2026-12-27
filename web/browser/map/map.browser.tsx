@@ -169,34 +169,42 @@ test("the dashboard widget draws the map and links to it", async () => {
 		.toHaveAttribute("href", `${base}/map?env=production`);
 });
 
-test("a map wider than its widget says there is more to the right", async () => {
-	const chain = ["a", "b", "c", "d"];
-	const api = mapApi(
-		"PUBLIC_URL",
-		chain.map((slug) => service(slug, ["us-ca-1"])),
-	).on(ResourceService, {
-		listResourceOutputs: () => ({
-			resources: chain.slice(1).map((slug, i) => ({ resourceSlug: slug, usedBy: [{ resourceSlug: chain[i]! }] })),
-		}),
+const chain = ["a", "b", "c", "d"];
+/** Each slug reads the one after it. */
+const inTurn = (slugs: string[]) => ({
+	resources: slugs.slice(1).map((slug, i) => ({ resourceSlug: slug, usedBy: [{ resourceSlug: slugs[i]! }] })),
+});
+const chainApi = (resources = chain.map((slug) => service(slug, ["us-ca-1"]))) =>
+	mapApi("PUBLIC_URL", resources).on(ResourceService, { listResourceOutputs: () => inTurn(chain) });
+
+/** The chain with a problem on its last box, which opens out of view on a phone. */
+function degradedChain() {
+	const resources = chain.map((slug) => service(slug, ["us-ca-1"]));
+	resources[3]!.environmentStatuses = create(ResourceSchema, {
+		environmentStatuses: [{ environmentId: "env-1", status: ResourceStatus.DEGRADED }],
+	}).environmentStatuses;
+	return chainApi(resources);
+}
+
+const nightly = (status: ResourceStatus) =>
+	create(ResourceSchema, {
+		id: "res-nightly",
+		workspaceId: "wks-1",
+		slug: "nightly",
+		name: "nightly",
+		type: ResourceType.JOB,
+		environments: [{ environmentId: "env-1", spec: { spec: { case: "job", value: { schedule: "@daily" } } } }],
+		environmentStatuses: [{ environmentId: "env-1", status }],
 	});
-	await setup("dashboard", [390, 844], api);
+
+test("a map wider than its widget says there is more to the right", async () => {
+	await setup("dashboard", [390, 844], chainApi());
 	const more = page.getByRole("img", { name: "More of the map to the right" });
 	await expect.element(more).toBeVisible();
 	// The widget takes half of a desktop dashboard.
 	await page.viewport(2000, desktop[1]);
 	await expect.element(more).not.toBeInTheDocument();
 });
-
-const chain = ["a", "b", "c", "d"];
-const chainApi = () =>
-	mapApi(
-		"PUBLIC_URL",
-		chain.map((slug) => service(slug, ["us-ca-1"])),
-	).on(ResourceService, {
-		listResourceOutputs: () => ({
-			resources: chain.slice(1).map((slug, i) => ({ resourceSlug: slug, usedBy: [{ resourceSlug: chain[i]! }] })),
-		}),
-	});
 
 test("a failed update shows on the map and flags the box in the widget", async () => {
 	const failed = service("web", ["us-ca-1"]);
@@ -308,17 +316,6 @@ test("Tab from an opened line closes it and moves on through the map", async () 
 	expect(document.activeElement).not.toBe(document.body);
 });
 
-test("a workspace with more resources than the widget draws shows only their number", async () => {
-	const api = mapApi().on(ResourceService, {
-		listWorkspaceResources: () => ({ resources: [WEB, API], totalCount: 31 }),
-	});
-	await setup("dashboard", desktop, api);
-	await expect.element(page.getByText("31 resources", { exact: true })).toBeVisible();
-	await expect.element(page.getByRole("link", { name: "Open map" })).toBeVisible();
-	expect(box("web").elements()).toHaveLength(0);
-	expect(api.requests(ResourceService, "listResourceOutputs")).toHaveLength(0);
-});
-
 test("without read on the workspace nothing claims there are no references", async () => {
 	const api = mapApi().on(TokenService, {
 		getScopes: () => ({
@@ -347,15 +344,7 @@ test("a resource is deleted from the row menu of its box", async () => {
 });
 
 test("a job's box shows the outcome of its newest run", async () => {
-	const job = create(ResourceSchema, {
-		id: "res-nightly",
-		workspaceId: "wks-1",
-		slug: "nightly",
-		name: "nightly",
-		type: ResourceType.JOB,
-		environments: [{ environmentId: "env-1", spec: { spec: { case: "job", value: { schedule: "@daily" } } } }],
-		environmentStatuses: [{ environmentId: "env-1", status: ResourceStatus.HEALTHY }],
-	});
+	const job = nightly(ResourceStatus.HEALTHY);
 	const api = mapApi("PUBLIC_URL", [job, API]).on(ResourceService, {
 		queryJobActivity: () => ({
 			jobs: [{ resourceId: job.id, lastFinishedRun: { outcome: JobRunOutcome.FAILED } }],
@@ -437,13 +426,10 @@ test("a picked region that no box is in any more gives way to all regions", asyn
 });
 
 test("the widget says there is more to the right once its map grows", async () => {
-	const links = (slugs: string[]) => ({
-		resources: slugs.slice(1).map((slug, i) => ({ resourceSlug: slug, usedBy: [{ resourceSlug: slugs[i]! }] })),
-	});
 	let slugs = chain.slice(0, 2);
 	const api = mapApi().on(ResourceService, {
 		listWorkspaceResources: () => ({ resources: slugs.map((slug) => service(slug, ["us-ca-1"])) }),
-		listResourceOutputs: () => links(slugs),
+		listResourceOutputs: () => inTurn(slugs),
 	});
 	const { queryClient } = await setup("dashboard", [390, 844], api);
 	const more = page.getByRole("img", { name: "More of the map to the right" });
@@ -455,16 +441,7 @@ test("the widget says there is more to the right once its map grows", async () =
 });
 
 test("a degraded job is flagged on its pill in the widget", async () => {
-	const job = create(ResourceSchema, {
-		id: "res-nightly",
-		workspaceId: "wks-1",
-		slug: "nightly",
-		name: "nightly",
-		type: ResourceType.JOB,
-		environments: [{ environmentId: "env-1", spec: { spec: { case: "job", value: { schedule: "@daily" } } } }],
-		environmentStatuses: [{ environmentId: "env-1", status: ResourceStatus.DEGRADED }],
-	});
-	await setup("dashboard", desktop, mapApi("PUBLIC_URL", [job, API]));
+	await setup("dashboard", desktop, mapApi("PUBLIC_URL", [nightly(ResourceStatus.DEGRADED), API]));
 	await expect.element(page.getByRole("button", { name: /^nightly, / }).getByText("Degraded")).toBeInTheDocument();
 });
 
@@ -481,6 +458,7 @@ test.each([30, 31])("the widget asks for one page of %i resources and draws at m
 	const map = page.getByRole("button", { name: "r0, Service", exact: true });
 	if (count > 30) await expect.element(page.getByText("31 resources", { exact: true })).toBeVisible();
 	else await expect.element(map).toBeVisible();
+	await expect.element(page.getByRole("link", { name: "Open map" })).toBeVisible();
 	expect(api.requests(ResourceService, "listWorkspaceResources")).toContainEqual(
 		expect.objectContaining({ pageSize: 30, includeTotalCount: true }),
 	);
@@ -512,25 +490,13 @@ test.each(["map", "dashboard"] as const)("focusing a box out of view on the %s b
 });
 
 test("a map too wide to read opens on its first problem", async () => {
-	const resources = chain.map((slug) => service(slug, ["us-ca-1"]));
-	resources[3]!.environmentStatuses = create(ResourceSchema, {
-		environmentStatuses: [{ environmentId: "env-1", status: ResourceStatus.DEGRADED }],
-	}).environmentStatuses;
-	await setup("map", [390, 844], chainApi().on(ResourceService, { listWorkspaceResources: () => ({ resources }) }));
+	await setup("map", [390, 844], degradedChain());
 	await expect.element(box("d")).toBeInTheDocument();
 	await expect.poll(() => inFrame(box("d").element())).toBe(true);
 });
 
 test("the widget opened on a problem says there is more to the left", async () => {
-	const resources = chain.map((slug) => service(slug, ["us-ca-1"]));
-	resources[3]!.environmentStatuses = create(ResourceSchema, {
-		environmentStatuses: [{ environmentId: "env-1", status: ResourceStatus.DEGRADED }],
-	}).environmentStatuses;
-	await setup(
-		"dashboard",
-		[390, 844],
-		chainApi().on(ResourceService, { listWorkspaceResources: () => ({ resources }) }),
-	);
+	await setup("dashboard", [390, 844], degradedChain());
 	await expect.element(page.getByRole("img", { name: "More of the map to the left" })).toBeVisible();
 });
 

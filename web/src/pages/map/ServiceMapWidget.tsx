@@ -9,6 +9,7 @@ import { InlineCode } from "@/components/design/InlineCode";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useWidth } from "@/hooks/useWidth";
+import { formatTotal } from "@/lib/paging";
 import { serviceMapPath } from "@/lib/routes";
 import { trackScroll } from "@/lib/track-scroll";
 import type { DashboardScope } from "@/pages/dashboard/widgets";
@@ -82,8 +83,7 @@ function WidgetBody({ scope }: { scope: DashboardScope }) {
 	const [width, measure] = useWidth();
 	if (error !== null)
 		return <ErrorState error={error} what="the service map" rpc={listWorkspaceResources} onRetry={refetch} />;
-	if (total !== undefined)
-		return <EmptyState title={total > 10_000 ? "More than 10,000 resources" : `${total.toLocaleString()} resources`} />;
+	if (total !== undefined) return <EmptyState title={`${formatTotal(total)} resources`} />;
 	if (graph?.nodes.length === 0)
 		return (
 			<EmptyState

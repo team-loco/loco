@@ -47,31 +47,6 @@ function heightAt(points: readonly Point[], x: number): number {
 	return points.at(-1)!.y;
 }
 
-/** A box's own loop: up from its top edge, round the corner and squarely into its right side. */
-function loop(at: Point, { width, height }: MapSize): Curve[] {
-	const [out, radius] = [18, 7];
-	const top = at.y - out;
-	const right = at.x + width + out;
-	const x = at.x + width - 24;
-	const y = at.y + height * 0.35;
-	const straight = (a: Point, b: Point): Curve => [
-		a,
-		{ x: (2 * a.x + b.x) / 3, y: (2 * a.y + b.y) / 3 },
-		{ x: (a.x + 2 * b.x) / 3, y: (a.y + 2 * b.y) / 3 },
-		b,
-	];
-	const corner = (a: Point, c: Point, b: Point): Curve => [a, c, c, b];
-	return [
-		straight({ x, y: at.y }, { x, y: top + radius }),
-		corner({ x, y: top + radius }, { x, y: top }, { x: x + radius, y: top }),
-		straight({ x: x + radius, y: top }, { x: right - radius, y: top }),
-		corner({ x: right - radius, y: top }, { x: right, y: top }, { x: right, y: top + radius }),
-		straight({ x: right, y: top + radius }, { x: right, y: y - radius }),
-		corner({ x: right, y: y - radius }, { x: right, y }, { x: right - radius, y }),
-		straight({ x: right - radius, y }, { x: at.x + width, y }),
-	];
-}
-
 /** The boxes as a walk along the lines meets them, starting from those nothing reads. */
 function walked(ids: readonly string[], links: readonly Link[]): string[] {
 	const next = Map.groupBy(links, (link) => link.from);
@@ -160,14 +135,13 @@ function spread(ends: readonly End[], { height }: MapSize) {
 /** The connected boxes and their lines, as wide between columns as the lines there need. */
 function connect(ids: readonly string[], links: readonly Link[], size: MapSize) {
 	const { width, height, ranksep, margin } = size;
-	const between = links.filter(({ from, to }) => from !== to);
-	const graph = columnsOf(ids, between, size);
+	const graph = columnsOf(ids, links, size);
 	const node = (id: string) => graph.node(id) as Point;
-	const place = places(ids, between, node);
+	const place = places(ids, links, node);
 	const centre = (id: string) => node(place.get(id)!);
 	const columns = [...new Set(ids.map((id) => centre(id).x))].toSorted((a, b) => a - b);
 
-	const routes = between.map(({ from, to }) => {
+	const routes = links.map(({ from, to }) => {
 		const [a, b] = [centre(from), centre(to)];
 		const key = lineKey(from, to);
 		const [v, w] = [place.get(from)!, place.get(to)!];
@@ -226,8 +200,6 @@ function connect(ids: readonly string[], links: readonly Link[], size: MapSize) 
 			return [key, curves];
 		}),
 	);
-	for (const { from, to } of links) if (from === to) lines.set(lineKey(from, to), loop(positions.get(from)!, size));
-
 	// dagre's bounds leave out the lines, so the margin is taken from everything drawn.
 	const heights = [
 		...[...positions.values()].flatMap(({ y }) => [y, y + height]),
@@ -235,15 +207,10 @@ function connect(ids: readonly string[], links: readonly Link[], size: MapSize) 
 	];
 	const [highest, lowest] = heights.reduce(([a, b], y) => [Math.min(a, y), Math.max(b, y)], [Infinity, -Infinity]);
 	const drop = margin - highest;
-	const lower = ({ x, y }: Point) => ({ x, y: y + drop });
 	return {
-		positions: new Map([...positions].map(([id, at]) => [id, lower(at)])),
-		lines: new Map(
-			[...lines].map(([key, curves]) => [
-				key,
-				curves.map(([a, b, c, d]): Curve => [lower(a), lower(b), lower(c), lower(d)]),
-			]),
-		),
+		positions,
+		lines,
+		drop,
 		width: (graph.graph() as { width: number }).width + shifts.at(-1)!,
 		height: lowest + drop + margin,
 	};
@@ -261,7 +228,13 @@ export function layoutMap(boxes: readonly Box[], links: readonly Link[], size: M
 	const connected = ids.filter((id) => linked.has(id));
 	const drawn =
 		connected.length === 0
-			? { positions: new Map<string, Point>(), lines: new Map<string, readonly Curve[]>(), width: 0, height: 0 }
+			? {
+					positions: new Map<string, Point>(),
+					lines: new Map<string, readonly Curve[]>(),
+					drop: 0,
+					width: 0,
+					height: 0,
+				}
 			: connect(connected, ordered, size);
 
 	const loose = ids.filter((id) => !linked.has(id));
@@ -271,12 +244,12 @@ export function layoutMap(boxes: readonly Box[], links: readonly Link[], size: M
 	const total = Math.max(drawn.width, gridWidth);
 	// The narrower of the drawing and the grid sits in the middle of the other.
 	const shift = (total - drawn.width) / 2;
-	const right = ({ x, y }: Point) => ({ x: x + shift, y });
-	const positions = new Map([...drawn.positions].map(([id, at]) => [id, right(at)]));
+	const moved = ({ x, y }: Point) => ({ x: x + shift, y: y + drawn.drop });
+	const positions = new Map([...drawn.positions].map(([id, at]) => [id, moved(at)]));
 	const lines = new Map(
 		[...drawn.lines].map(([key, curves]) => [
 			key,
-			curves.map(([a, b, c, d]): Curve => [right(a), right(b), right(c), right(d)]),
+			curves.map(([a, b, c, d]): Curve => [moved(a), moved(b), moved(c), moved(d)]),
 		]),
 	);
 	const top = connected.length === 0 ? margin : drawn.height - margin + ranksep / 2;

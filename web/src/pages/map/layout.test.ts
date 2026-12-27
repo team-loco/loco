@@ -59,7 +59,6 @@ const GRAPHS = {
 	unlinked: { ids: ["a", "b"], links: [] },
 	cycle: { ids: ["a", "b", "c", "d"], links: [link("a", "b"), link("b", "c"), link("c", "a"), link("c", "d")] },
 	pair: { ids: ["a", "b"], links: [link("a", "b"), link("b", "a")] },
-	own: { ids: ["a", "b"], links: [link("a", "a"), link("a", "b")] },
 	shared: { ids: ["db", ...readers], links: readers.map((id) => link(id, "db")) },
 	sparse: anyGraph(7, 40, 30),
 	tangled: anyGraph(11, 40, 90),
