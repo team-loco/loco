@@ -1,9 +1,10 @@
 import { create } from "@bufbuild/protobuf";
 import { ResourceSchema, ResourceStatus, ResourceType } from "@gen/loco/resource/v1/resource_pb";
+import { PlacementStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { JobRunOutcome, JobRunSchema } from "@gen/loco/deployment/v1/job_pb";
 import { expect, test } from "bun:test";
 
-import { rowStatus } from "./row-status";
+import { rowStatus, troubledRegions } from "./row-status";
 
 function job(schedule: string, health: ResourceStatus, paused = false) {
 	return create(ResourceSchema, {
@@ -28,4 +29,52 @@ test("a degraded job whose last run passed reads Degraded", () => {
 
 test("a resource with nothing in the environment has no status", () => {
 	expect(rowStatus(job("@daily", ResourceStatus.HEALTHY), "other")).toBeUndefined();
+});
+
+const region = (name: string, status: ResourceStatus, placementStatus = PlacementStatus.RUNNING) => ({
+	region: name,
+	status,
+	placementStatus,
+	readyReplicas: 1,
+});
+const serviceIn = (status: ResourceStatus, regions: ReturnType<typeof region>[]) =>
+	create(ResourceSchema, {
+		type: ResourceType.SERVICE,
+		environmentStatuses: [{ environmentId: "env", status, regions }],
+	});
+
+test.each([
+	[
+		"a failed update names its region, not a degraded one",
+		serviceIn(ResourceStatus.DEGRADED, [
+			region("us", ResourceStatus.HEALTHY, PlacementStatus.FAILED),
+			region("eu", ResourceStatus.DEGRADED),
+		]),
+		"Update failed",
+		["us"],
+	],
+	[
+		"a failed update is named while every region is healthy",
+		serviceIn(ResourceStatus.HEALTHY, [
+			region("us", ResourceStatus.HEALTHY, PlacementStatus.FAILED),
+			region("eu", ResourceStatus.HEALTHY),
+		]),
+		"Update failed",
+		["us"],
+	],
+	[
+		"a degraded service names the degraded region",
+		serviceIn(ResourceStatus.DEGRADED, [region("us", ResourceStatus.HEALTHY), region("eu", ResourceStatus.DEGRADED)]),
+		"Degraded",
+		["eu"],
+	],
+	[
+		"a problem in every region names none",
+		serviceIn(ResourceStatus.DEGRADED, [region("us", ResourceStatus.DEGRADED), region("eu", ResourceStatus.DEGRADED)]),
+		"Degraded",
+		[],
+	],
+])("%s", (_, resource, label, regions) => {
+	expect(rowStatus(resource, "env")?.label).toBe(label);
+	expect(troubledRegions(resource, "env")).toEqual(regions);
 });

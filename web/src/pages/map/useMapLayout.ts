@@ -1,5 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
+import { useHeldError } from "@/hooks/useHeldError";
+
 import type { MapSize } from "./geometry";
 import type { Graph } from "./graph";
 
@@ -14,7 +16,7 @@ export function useMapLayout(graph: Graph | undefined, size: MapSize) {
 	const links = (graph?.edges.map(({ from, to }) => ({ from, to })) ?? []).toSorted(
 		(a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to),
 	);
-	return useQuery({
+	const query = useQuery({
 		queryKey: ["service-map-layout", size, boxes, links],
 		queryFn: async () => {
 			const { layoutMap } = await import("./layout");
@@ -24,6 +26,7 @@ export function useMapLayout(graph: Graph | undefined, size: MapSize) {
 		placeholderData: keepPreviousData,
 		staleTime: Number.POSITIVE_INFINITY,
 		networkMode: "always",
-		throwOnError: true,
-	}).data;
+	});
+	const error = useHeldError(query.error, query.isFetching);
+	return { layout: query.data, error, retry: query.refetch };
 }

@@ -1,16 +1,25 @@
-import { useId, useState, type FocusEvent } from "react";
+import { lazy, Suspense, useId, useState, type FocusEvent } from "react";
 
 import { RegionChip } from "@/components/design/PlacementChips";
 import { Popover, PopoverContent, PopoverTrigger, createPopoverHandle } from "@/components/design/Popover";
 import { StatusGlyph } from "@/components/design/StatusGlyph";
+import { Skeleton } from "@/components/design/Skeleton";
 import { cn } from "@/lib/utils";
 
 import { CARD_SIZE, PILL_SIZE, lineKey, pathOf, type MapLayout } from "./geometry";
 import type { Graph, MapEdge, MapNode } from "./graph";
 import { LineDetails } from "./LineDetails";
-import { NodeDetails } from "./NodeDetails";
 import { TypeIcon, typeLabel, type NodeStatus } from "./node-kind";
 import type { MapScope } from "./useServiceMap";
+
+/** A box's details bring the Resources page's row menu, so they load when first opened. */
+const NodeDetails = lazy(async () => {
+	try {
+		return { default: (await import("./NodeDetails")).NodeDetails };
+	} catch {
+		return { default: () => <p className="m-0 text-[13px]">Couldn’t load the details. Reload the page.</p> };
+	}
+});
 
 const POPOVER = "w-[300px] max-h-(--available-height) overflow-y-auto p-3";
 
@@ -96,10 +105,13 @@ export function MapCanvas({
 	const { positions, width, height } = layout;
 	const byId = new Map(graph.nodes.map((node) => [node.id, node]));
 	const matched = new Set(graph.nodes.filter((node) => matches?.(node) ?? true).map((node) => node.id));
-	const isLit = (edge: MapEdge) => edge.from === active || edge.to === active || edgeKey(edge) === active;
-	const near = new Set([active, ...graph.edges.filter(isLit).flatMap(({ from, to }) => [from, to])]);
+	// A poll can remove what is pointed at without its leave event.
+	const drawn = graph.nodes.some(({ id }) => id === active) || graph.edges.some((edge) => edgeKey(edge) === active);
+	const pointed = drawn ? active : null;
+	const isLit = (edge: MapEdge) => edge.from === pointed || edge.to === pointed || edgeKey(edge) === pointed;
+	const near = new Set([pointed, ...graph.edges.filter(isLit).flatMap(({ from, to }) => [from, to])]);
 	const faded = (id: string) => {
-		const unrelated = active !== null && !near.has(id);
+		const unrelated = pointed !== null && !near.has(id);
 		return unrelated || !matched.has(id);
 	};
 	const pointing = (key: string) => ({
@@ -124,14 +136,16 @@ export function MapCanvas({
 		if (node !== undefined)
 			return (
 				<PopoverContent side="right" align="start" className={POPOVER}>
-					<NodeDetails
-						key={node.id}
-						node={node}
-						graph={graph}
-						scope={scope}
-						linesHidden={linesHidden}
-						onSelect={select}
-					/>
+					<Suspense fallback={<Skeleton className="h-40 w-full" />}>
+						<NodeDetails
+							key={node.id}
+							node={node}
+							graph={graph}
+							scope={scope}
+							linesHidden={linesHidden}
+							onSelect={select}
+						/>
+					</Suspense>
 				</PopoverContent>
 			);
 		const edge = graph.edges.find((e) => edgeKey(e) === key);
@@ -190,7 +204,7 @@ export function MapCanvas({
 							const lit = isLit(edge);
 							const resting = lit ? "fg2" : "fg4";
 							const tone = broken ? "err" : resting;
-							const unrelated = active !== null && !lit;
+							const unrelated = pointed !== null && !lit;
 							const hidden = !matched.has(edge.from) && !matched.has(edge.to);
 							const reading = `${caller.resource.name} reads variables from ${target.resource.name}`;
 							return (
@@ -222,6 +236,8 @@ export function MapCanvas({
 					const at = positions.get(node.id);
 					if (at === undefined) return null;
 					const statusId = `${triggerId(node.id)}-status`;
+					// The same test CardBody and PillBody draw the status by.
+					const described = compact ? node.status?.unwell === true : node.status !== undefined;
 					return (
 						<PopoverTrigger
 							key={node.id}
@@ -229,7 +245,7 @@ export function MapCanvas({
 							id={triggerId(node.id)}
 							payload={node.id}
 							aria-label={`${node.resource.name}, ${typeLabel(node.resource.type)}`}
-							aria-describedby={statusId}
+							aria-describedby={described ? statusId : undefined}
 							{...pointing(node.id)}
 							className={cn(
 								"absolute block overflow-hidden bg-raise text-left shadow-[0_0_0_1px_var(--line)] outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:shadow-[0_0_0_2px_var(--fg)]",

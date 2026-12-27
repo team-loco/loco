@@ -20,7 +20,8 @@ export function useDragPan() {
 			const element = event.currentTarget;
 			const inside = event.target instanceof Node && element.contains(event.target);
 			const primary = event.pointerType === "mouse" && event.button === 0;
-			if (!inside || !primary || onScrollbar(element, event)) return;
+			const onContent = inside && !onScrollbar(element, event);
+			if (!primary || !onContent) return;
 			// The window hears the drag and its release wherever the pointer goes.
 			const press = new AbortController();
 			pressRef.current = press;

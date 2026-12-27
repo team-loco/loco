@@ -172,14 +172,14 @@ export function NodeDetails({
 			{!linesHidden && (
 				<>
 					<Connections
-						title="Upstream"
+						title="Read by"
 						lines={graph.edges.filter((edge) => edge.to === node.id)}
 						end="from"
 						graph={graph}
 						onSelect={onSelect}
 					/>
 					<Connections
-						title="Downstream"
+						title="Reads from"
 						lines={graph.edges.filter((edge) => edge.from === node.id)}
 						end="to"
 						graph={graph}

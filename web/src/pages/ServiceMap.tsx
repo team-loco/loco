@@ -21,7 +21,7 @@ import { typeLabel } from "@/pages/map/node-kind";
 import { OpenOnProblem } from "@/pages/map/OpenOnProblem";
 import { useDragPan } from "@/pages/map/useDragPan";
 import { useMapLayout } from "@/pages/map/useMapLayout";
-import { ReferencesError } from "@/pages/map/ReferencesError";
+import { MapError } from "@/pages/map/MapError";
 import { useServiceMap, type MapScope } from "@/pages/map/useServiceMap";
 
 /** The smallest the zoom buttons reach; Fit goes below it to show everything. */
@@ -191,10 +191,11 @@ function Legend({ label, broken = false }: { label: string; broken?: boolean }) 
 }
 
 function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
-	const { graph, linesHidden, linesUnknown, error, referencesError, refetch } = useServiceMap(scope);
-	const layout = useMapLayout(graph, CARD_SIZE);
+	const { graph, linesHidden, linesUnknown, error, referencesError, jobRunsError, refetch } = useServiceMap(scope);
+	const { layout, error: layoutError, retry } = useMapLayout(graph, CARD_SIZE);
 	if (error !== null)
 		return <ErrorState error={error} what="the service map" rpc={listWorkspaceResources} onRetry={refetch} />;
+	if (layoutError !== null) return <MapError title="Couldn’t draw the map" error={layoutError} onRetry={retry} />;
 	if (graph === undefined || layout === undefined) return <PageLoading />;
 	if (graph.nodes.length === 0)
 		return (
@@ -211,7 +212,10 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 	return (
 		<>
 			{linesHidden && <Notice tone="lock">Lines need read access to the whole workspace.</Notice>}
-			{referencesError !== null && <ReferencesError error={referencesError} onRetry={refetch} />}
+			{referencesError !== null && (
+				<MapError title="Couldn’t load the lines" error={referencesError} onRetry={refetch} />
+			)}
+			{jobRunsError !== null && <MapError title="Couldn’t load job runs" error={jobRunsError} onRetry={refetch} />}
 			{!linesUnknown && graph.edges.length === 0 && (
 				<Notice>
 					No references yet. A line appears when a variable reads another resource, such as{" "}

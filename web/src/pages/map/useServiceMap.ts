@@ -4,9 +4,10 @@ import {
 	listResourceOutputs,
 	listWorkspaceResources,
 } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import { ResourceService, ResourceType, type JobActivity, type Resource } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceService, ResourceType, type Resource } from "@gen/loco/resource/v1/resource_pb";
 import { useQueries } from "@tanstack/react-query";
 
+import { useHeldError } from "@/hooks/useHeldError";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { resourcesPollMs, usePollingWorkspaceResources } from "@/hooks/useWorkspaceDeployments";
 import { listFailure } from "@/hooks/workspace-resources";
@@ -31,7 +32,7 @@ const ACTIVITY_PAGE = 50;
  * left, which the resource list leaves out. The window is set when a read is sent, so the last answer stays
  * on screen while the next one loads.
  */
-function useJobRuns(environmentId: string, resources: readonly Resource[]): ReadonlyMap<string, JobActivity> {
+function useJobRuns(environmentId: string, resources: readonly Resource[]) {
 	const client = createClient(ResourceService, useTransport());
 	const jobs = resources.filter((r) => r.type === ResourceType.JOB && configuredJob(r, environmentId) !== undefined);
 	const pages = Array.from({ length: Math.ceil(jobs.length / ACTIVITY_PAGE) }, (_, i) =>
@@ -54,7 +55,15 @@ function useJobRuns(environmentId: string, resources: readonly Resource[]): Read
 			refetchInterval: ACTIVITY_POLL_MS,
 		})),
 	});
-	return new Map(queries.flatMap((q) => q.data?.jobs ?? []).map((job) => [job.resourceId, job]));
+	const error = useHeldError(
+		queries.find((q) => q.error !== null)?.error ?? null,
+		queries.some((q) => q.isFetching),
+	);
+	return {
+		runs: new Map(queries.flatMap((q) => q.data?.jobs ?? []).map((job) => [job.resourceId, job])),
+		error,
+		refetch: async () => await Promise.all(queries.map(async (q) => await q.refetch())),
+	};
 }
 
 /**
@@ -82,13 +91,15 @@ export function useServiceMap({ orgId, workspaceId, environmentId }: MapScope, l
 	const failure = listFailure(listed.error, !readsReferences);
 	// A refusal for a caller with no grant in this workspace is an empty list.
 	const resources = listed.data?.resources ?? (listed.error !== null && failure === null ? [] : undefined);
-	const activities = useJobRuns(environmentId, tooMany ? [] : (resources ?? []));
+	const jobRuns = useJobRuns(environmentId, tooMany ? [] : (resources ?? []));
 	const unread = grants === undefined ? undefined : [];
+	// A retry with no data clears the query's error.
+	const outputsError = useHeldError(outputs.error, outputs.isFetching);
 	// A failed read of the references leaves the boxes, without lines.
 	const failed = outputs.data === undefined && outputs.errorUpdateCount > 0;
 	const references = readsReferences ? (outputs.data?.resources ?? (failed ? [] : undefined)) : unread;
 	const unbuilt = tooMany || resources === undefined || references === undefined;
-	const graph = unbuilt ? undefined : buildGraph(resources, references, environmentId, activities);
+	const graph = unbuilt ? undefined : buildGraph(resources, references, environmentId, jobRuns.runs);
 	const linesHidden = grants !== undefined && !readsReferences;
 	return {
 		graph,
@@ -96,7 +107,8 @@ export function useServiceMap({ orgId, workspaceId, environmentId }: MapScope, l
 		linesHidden,
 		linesUnknown: linesHidden || failed,
 		error: graph === undefined && !tooMany ? failure : null,
-		referencesError: failed ? outputs.error : null,
-		refetch: async () => await Promise.all([listed.refetch(), outputs.refetch()]),
+		referencesError: failed ? outputsError : null,
+		jobRunsError: jobRuns.error,
+		refetch: async () => await Promise.all([listed.refetch(), outputs.refetch(), jobRuns.refetch()]),
 	};
 }

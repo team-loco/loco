@@ -1,14 +1,19 @@
-/** Marks a sideways scroller with `data-scroll` (start, middle or end) while its content overflows. */
+/** Where a scroller stands along one side: start, middle or end while its content overflows. */
+function mark(container: HTMLElement, name: string, at: number, max: number) {
+	if (max <= 1) container.removeAttribute(name);
+	else {
+		const inside = at > 0 ? "middle" : "start";
+		container.setAttribute(name, at >= max - 1 ? "end" : inside);
+	}
+}
+
+/** Marks a scroller with `data-scroll` for its width and `data-scroll-y` for its height. */
 export function trackScroll(container: HTMLElement | null) {
 	if (container === null) return;
 	const update = () => {
-		const max = container.scrollWidth - container.clientWidth;
-		if (max <= 1) container.removeAttribute("data-scroll");
-		else
-			container.setAttribute(
-				"data-scroll",
-				container.scrollLeft >= max - 1 ? "end" : container.scrollLeft > 0 ? "middle" : "start",
-			);
+		const { scrollLeft, scrollTop, scrollWidth, scrollHeight, clientWidth, clientHeight } = container;
+		mark(container, "data-scroll", scrollLeft, scrollWidth - clientWidth);
+		mark(container, "data-scroll-y", scrollTop, scrollHeight - clientHeight);
 	};
 	update();
 	const observer = new ResizeObserver(update);

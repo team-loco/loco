@@ -1,20 +1,22 @@
 import { useState, type ReactNode } from "react";
 
+import { isTrouble } from "@/pages/resources/row-status";
+
 import type { MapLayout, MapSize } from "./geometry";
 import type { Graph } from "./graph";
 
-/** Where the leftmost box that needs attention sits, if any does. */
+/** Where the leftmost box that is failing, or ends a line that can't resolve, sits, if any does. */
 function firstProblem(graph: Graph, layout: MapLayout) {
 	const unreached = new Set(graph.edges.flatMap((edge) => (edge.unresolved.length > 0 ? [edge.from, edge.to] : [])));
 	return graph.nodes
-		.filter(({ id, status }) => status?.unwell === true || unreached.has(id))
+		.filter(({ id, status }) => (status !== undefined && isTrouble(status)) || unreached.has(id))
 		.flatMap(({ id }) => layout.positions.get(id) ?? [])
 		.toSorted((a, b) => a.x - b.x || a.y - b.y)[0];
 }
 
 /**
  * A scroller's content, which opens the scroller on the first problem, or on its top left. It places the scroller
- * once: a later change leaves the reader where they are.
+ * once: a later change leaves the reader where they are. One that doesn't scroll upwards opens at its top.
  */
 export function OpenOnProblem({
 	graph,
@@ -35,7 +37,8 @@ export function OpenOnProblem({
 		const at = firstProblem(graph, layout) ?? { x: 0, y: 0 };
 		const [left, top] = [(at.x - size.margin) * zoom, (at.y - size.margin) * zoom];
 		return (content: HTMLElement | null) => {
-			content?.parentElement?.scrollTo(left, top);
+			const scroller = content?.parentElement;
+			if (scroller) scroller.scrollTo(left, getComputedStyle(scroller).overflowY === "hidden" ? 0 : top);
 		};
 	});
 	return (

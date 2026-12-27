@@ -1,5 +1,5 @@
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import { ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { ArrowRightIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/design/Button";
@@ -18,7 +18,7 @@ import { PILL_SIZE, fitZoom, type MapLayout } from "./geometry";
 import type { Graph } from "./graph";
 import { MapCanvas } from "./MapCanvas";
 import { OpenOnProblem } from "./OpenOnProblem";
-import { ReferencesError } from "./ReferencesError";
+import { MapError } from "./MapError";
 import { useDragPan } from "./useDragPan";
 import { useMapLayout } from "./useMapLayout";
 import { useServiceMap, type MapScope } from "./useServiceMap";
@@ -73,13 +73,27 @@ function Frame({
 			>
 				<ChevronRightIcon className="size-4" />
 			</span>
+			<span
+				role="img"
+				aria-label="More of the map above"
+				className="pointer-events-none absolute inset-x-0 top-0 hidden h-8 justify-center bg-linear-to-b from-panel from-30% text-fg2 peer-data-[scroll-y=end]:flex peer-data-[scroll-y=middle]:flex"
+			>
+				<ChevronUpIcon className="size-4" />
+			</span>
+			<span
+				role="img"
+				aria-label="More of the map below"
+				className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-8 items-end justify-center bg-linear-to-t from-panel from-30% text-fg2 peer-data-[scroll-y=middle]:flex peer-data-[scroll-y=start]:flex"
+			>
+				<ChevronDownIcon className="size-4" />
+			</span>
 		</div>
 	);
 }
 
 function WidgetBody({ scope }: { scope: DashboardScope }) {
-	const { graph, total, linesUnknown, error, referencesError, refetch } = useServiceMap(scope, LIMIT);
-	const layout = useMapLayout(total === undefined ? graph : undefined, PILL_SIZE);
+	const { graph, total, linesUnknown, error, referencesError, jobRunsError, refetch } = useServiceMap(scope, LIMIT);
+	const { layout, error: layoutError, retry } = useMapLayout(total === undefined ? graph : undefined, PILL_SIZE);
 	const [width, measure] = useWidth();
 	if (error !== null)
 		return <ErrorState error={error} what="the service map" rpc={listWorkspaceResources} onRetry={refetch} />;
@@ -94,12 +108,23 @@ function WidgetBody({ scope }: { scope: DashboardScope }) {
 				}
 			/>
 		);
+	if (layoutError !== null)
+		return (
+			<div className="p-2">
+				<MapError title="Couldn’t draw the map" error={layoutError} onRetry={retry} />
+			</div>
+		);
 	if (graph === undefined || layout === undefined) return <Skeleton className="w-full" style={{ height: HEIGHT }} />;
 	return (
 		<>
 			{referencesError !== null && (
 				<div className="p-2">
-					<ReferencesError error={referencesError} onRetry={refetch} />
+					<MapError title="Couldn’t load the lines" error={referencesError} onRetry={refetch} />
+				</div>
+			)}
+			{jobRunsError !== null && (
+				<div className="p-2">
+					<MapError title="Couldn’t load job runs" error={jobRunsError} onRetry={refetch} />
 				</div>
 			)}
 			<div ref={measure}>
