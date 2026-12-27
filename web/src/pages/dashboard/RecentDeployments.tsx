@@ -10,6 +10,7 @@ import {
 	queryDeploymentBuckets,
 } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import { DeploymentListView, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
+import { DeploymentsFilter, type DashboardWidget, type DeploymentsWidget } from "@gen/loco/user/v1/preferences_pb";
 
 import { Button } from "@/components/design/Button";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
@@ -43,7 +44,6 @@ import {
 	shiftBuckets,
 	DEPLOYMENT_FILTERS,
 	DEPLOYMENT_LOAD,
-	ROLLOUT_ROWS,
 	deploymentCounts,
 	filterStatuses,
 } from "./deployment-rows";
@@ -51,16 +51,23 @@ import { InlineCode } from "@/components/design/InlineCode";
 import { deploymentColumns, type DeploymentRow } from "@/pages/deployments/columns";
 
 import { failuresFirst, groupRollouts, rolloutProgress, rolloutReady, rolloutStatus, type Rollout } from "./rollouts";
-import type { DashboardScope } from "./widgets";
+import { deploysParam, type DashboardScope } from "./widgets";
+import { WidgetNotes } from "./WidgetNotes";
 
 // Each poll reads DEPLOYMENT_LOAD deployments, and deploy events refetch the list as they happen.
 const POLL_MS = 10_000;
 const IDLE_POLL_MS = 30_000;
 
 const DEPLOYS_VALUES = [ALL_DEPLOYMENTS, ...DEPLOYMENT_FILTERS.map((f) => f.value)];
-const deploysParser = parseAsStringLiteral(DEPLOYS_VALUES)
-	.withDefault(ALL_DEPLOYMENTS)
-	.withOptions({ history: "replace" });
+type Filter = (typeof DEPLOYS_VALUES)[number];
+// A newer server may send a filter this version does not know.
+const OPENS_ON: Partial<Record<DeploymentsFilter, Filter>> = {
+	[DeploymentsFilter.UNSPECIFIED]: ALL_DEPLOYMENTS,
+	[DeploymentsFilter.ALL]: ALL_DEPLOYMENTS,
+	[DeploymentsFilter.RUNNING]: "running",
+	[DeploymentsFilter.IN_PROGRESS]: "progress",
+	[DeploymentsFilter.FAILED]: "failed",
+};
 
 /** A rollout's summary row, one resource of an opened rollout, or a rollout of one resource. */
 interface Row extends DeploymentRow {
@@ -187,10 +194,19 @@ function rolloutColumns({
 	});
 }
 
-export function RecentDeployments({ scope }: { scope: DashboardScope }) {
+export function RecentDeployments({
+	widget,
+	settings,
+	scope,
+}: {
+	widget: DashboardWidget;
+	settings: DeploymentsWidget;
+	scope: DashboardScope;
+}) {
 	const { orgId, workspaceId, environmentId, envSlug, envName, nowMs } = scope;
 	const navigate = useNavigate();
-	const [filter, setFilter] = useQueryState("deploys", deploysParser.withOptions({ history: "replace" }));
+	const parser = parseAsStringLiteral(DEPLOYS_VALUES).withDefault(OPENS_ON[settings.filter] ?? ALL_DEPLOYMENTS);
+	const [filter, setFilter] = useQueryState(deploysParam(widget.id, scope), parser.withOptions({ history: "replace" }));
 	const [openId, setOpenId] = useState<string | null>(null);
 	const toggle = (rollout: Rollout) => {
 		setOpenId((open) => (isOpen(rollout, open) ? null : rollout.deployments[0]!.id));
@@ -246,7 +262,7 @@ export function RecentDeployments({ scope }: { scope: DashboardScope }) {
 	const total = picks?.reduce((sum, b) => sum + b.deploymentCount, 0);
 	const counts = deploymentCounts(picks?.flatMap((b) => b.statusCounts) ?? []);
 	const rows = groupRollouts(listed.data?.deployments ?? [], (listed.data?.nextPageToken ?? "") !== "")
-		.slice(0, ROLLOUT_ROWS)
+		.slice(0, settings.rows)
 		.flatMap((rollout) => rolloutRows(rollout, openId));
 	const error = listed.error ?? charted.error;
 	// A failed refresh leaves the loaded rows in place.
@@ -304,7 +320,13 @@ export function RecentDeployments({ scope }: { scope: DashboardScope }) {
 	);
 
 	return (
-		<Section title="Deployments" count={total} actions={actions} filters={toolbar}>
+		<Section
+			title="Deployments"
+			count={total}
+			meta={<WidgetNotes widget={widget} scope={scope} />}
+			actions={actions}
+			filters={toolbar}
+		>
 			{error !== null && nothingToShow ? (
 				<ErrorState
 					error={error}

@@ -61,7 +61,7 @@ test("builds of the environment show their stage, commit and time, and open in t
 		workspaceId: "wks-1",
 		originEnvironmentId: "env-1",
 		resourceId: "",
-		pageSize: 5,
+		pageSize: 10,
 		includeTotalCount: false,
 	});
 	await row("worker").getByText("worker", { exact: true }).click();

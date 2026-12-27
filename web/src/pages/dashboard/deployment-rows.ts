@@ -8,7 +8,6 @@ import { isInFlight } from "@/lib/deployment-utils";
 
 /** How many of the newest deployments are grouped into rollouts, the API's largest page. */
 export const DEPLOYMENT_LOAD = 200;
-export const ROLLOUT_ROWS = 10;
 export const ALL_DEPLOYMENTS = "all";
 export const HALF_HOUR_MS = 30 * 60_000;
 /** The half hours charted: the last 24 hours and the one in progress. */

@@ -1,4 +1,5 @@
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import type { DashboardWidget, ServiceMapWidget as MapSettings } from "@gen/loco/user/v1/preferences_pb";
 import { ArrowRightIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
 import { Link } from "react-router";
 
@@ -12,7 +13,9 @@ import { useWidth } from "@/hooks/useWidth";
 import { formatTotal } from "@/lib/paging";
 import { serviceMapPath } from "@/lib/routes";
 import { trackScroll } from "@/lib/track-scroll";
+import { useSelection } from "@/pages/dashboard/useSelections";
 import type { DashboardScope } from "@/pages/dashboard/widgets";
+import { WidgetNotes } from "@/pages/dashboard/WidgetNotes";
 
 import { PILL_SIZE, fitZoom, type MapLayout } from "./geometry";
 import type { Graph } from "./graph";
@@ -91,8 +94,12 @@ function Frame({
 	);
 }
 
-function WidgetBody({ scope }: { scope: DashboardScope }) {
-	const { graph, total, linesUnknown, error, referencesError, jobRunsError, refetch } = useServiceMap(scope, LIMIT);
+function WidgetBody({ scope, hidden }: { scope: DashboardScope; hidden: readonly string[] }) {
+	const { graph, total, linesUnknown, error, referencesError, jobRunsError, refetch } = useServiceMap(
+		scope,
+		LIMIT,
+		hidden,
+	);
 	const { layout, error: layoutError, retry } = useMapLayout(total === undefined ? graph : undefined, PILL_SIZE);
 	const [width, measure] = useWidth();
 	if (error !== null)
@@ -103,7 +110,8 @@ function WidgetBody({ scope }: { scope: DashboardScope }) {
 			<EmptyState
 				title={
 					<>
-						No resources in <InlineCode>{scope.envName}</InlineCode>
+						No {hidden.length === 0 ? "resources" : "resources left to draw"} in{" "}
+						<InlineCode>{scope.envName}</InlineCode>
 					</>
 				}
 			/>
@@ -142,10 +150,20 @@ function WidgetBody({ scope }: { scope: DashboardScope }) {
 	);
 }
 
-export function ServiceMapWidget({ scope }: { scope: DashboardScope }) {
+export function ServiceMapWidget({
+	widget,
+	settings,
+	scope,
+}: {
+	widget: DashboardWidget;
+	settings: MapSettings;
+	scope: DashboardScope;
+}) {
+	const hidden = useSelection(scope.workspaceId, settings.hiddenResourceIds);
 	return (
 		<Section
 			title="Service map"
+			meta={<WidgetNotes widget={widget} scope={scope} selection={hidden} />}
 			actions={
 				<Button
 					variant="outline"
@@ -158,7 +176,7 @@ export function ServiceMapWidget({ scope }: { scope: DashboardScope }) {
 				</Button>
 			}
 		>
-			<WidgetBody scope={scope} />
+			<WidgetBody scope={scope} hidden={settings.hiddenResourceIds} />
 		</Section>
 	);
 }

@@ -1,6 +1,7 @@
 import { useQuery } from "@connectrpc/connect-query";
 import { listEvents } from "@gen/loco/event/v1/event-EventService_connectquery";
 import type { Event } from "@gen/loco/event/v1/event_pb";
+import type { DashboardWidget, ErrorEventsWidget } from "@gen/loco/user/v1/preferences_pb";
 import { keepPreviousData } from "@tanstack/react-query";
 import { ArrowRightIcon } from "lucide-react";
 import { Link, useNavigate } from "react-router";
@@ -17,9 +18,10 @@ import { observabilityPath } from "@/lib/routes";
 import { DAY_MS, formatRelative, msToTimestamp, tsMs } from "@/lib/time";
 import { eventCause } from "@/pages/observability/events";
 
-import type { DashboardScope } from "./widgets";
+import { useSelection } from "./useSelections";
+import { MAX_ROWS, type DashboardScope } from "./widgets";
+import { GoneResources, WidgetNotes } from "./WidgetNotes";
 
-const ROWS = 5;
 const POLL_MS = 30_000;
 
 /** What happened, then the cause or the producer's own words when it gave any. */
@@ -63,10 +65,20 @@ function columns(nowMs: number): DataColumn<Event>[] {
 	];
 }
 
-/** The newest error events of the environment's last 24 hours. */
-export function ErrorEvents({ scope }: { scope: DashboardScope }) {
+/** The newest error events of the environment's last 24 hours, and warnings when the settings ask. */
+export function ErrorEvents({
+	widget,
+	settings,
+	scope,
+}: {
+	widget: DashboardWidget;
+	settings: ErrorEventsWidget;
+	scope: DashboardScope;
+}) {
 	const { orgId, workspaceId, environmentId, envSlug, envName, nowMs } = scope;
 	const navigate = useNavigate();
+	const selection = useSelection(workspaceId, settings.resourceIds);
+	const severities = settings.includeWarnings ? ["error", "warning"] : ["error"];
 	const listed = useQuery(
 		listEvents,
 		{
@@ -75,17 +87,21 @@ export function ErrorEvents({ scope }: { scope: DashboardScope }) {
 			environmentId,
 			startTime: msToTimestamp(nowMs - DAY_MS),
 			readableResources: true,
-			filter: { severities: ["error"] },
-			pageSize: ROWS,
+			resourceIds: selection.ids,
+			filter: { severities },
+			pageSize: MAX_ROWS,
 			includeTotalCount: true,
 		},
-		{ placeholderData: keepPreviousData, refetchInterval: POLL_MS },
+		{ enabled: selection.ready, placeholderData: keepPreviousData, refetchInterval: POLL_MS },
 	);
-	const events = listed.data?.events ?? [];
-	const total = listed.data?.totalCount;
+	// Until the chosen resources are found, the key is the one every resource is read with.
+	const data = selection.ready ? listed.data : undefined;
+	const events = data?.events.slice(0, settings.rows) ?? [];
+	const total = data?.totalCount;
+	const q = [...severities.map((s) => `severity:${s}`), ...selection.resources.map((r) => `resource:${r.slug}`)];
 	const eventsHref = observabilityPath(orgId, workspaceId, "events", {
 		env: envSlug,
-		q: "severity:error",
+		q: q.join(" "),
 		range: DAY_MS,
 	});
 	const table = useDataTable("dashboard-error-events", {
@@ -96,6 +112,7 @@ export function ErrorEvents({ scope }: { scope: DashboardScope }) {
 	return (
 		<Section
 			title="Error events"
+			meta={<WidgetNotes widget={widget} scope={scope} selection={selection} />}
 			count={total === undefined ? undefined : formatTotal(total)}
 			actions={
 				<Button variant="outline" size="sm" nativeButton={false} render={<Link to={eventsHref} />}>
@@ -104,13 +121,28 @@ export function ErrorEvents({ scope }: { scope: DashboardScope }) {
 				</Button>
 			}
 		>
-			{listed.error !== null ? (
-				<ErrorState error={listed.error} what="error events" rpc={listEvents} onRetry={listed.refetch} />
+			{selection.gone ? (
+				<GoneResources />
+			) : selection.error !== null ? (
+				<ErrorState
+					error={selection.error}
+					what="error events"
+					rpc={listEvents}
+					onRetry={async () => await selection.retry(listed.refetch)}
+				/>
+			) : listed.error !== null ? (
+				<ErrorState
+					error={listed.error}
+					what="error events"
+					rpc={listEvents}
+					onRetry={async () => await selection.retry(listed.refetch)}
+				/>
 			) : total === 0 ? (
 				<EmptyState
 					title={
 						<>
-							No error events in <InlineCode>{envName}</InlineCode> in the last 24 hours
+							No {settings.includeWarnings ? "error or warning" : "error"} events in <InlineCode>{envName}</InlineCode>{" "}
+							in the last 24 hours
 						</>
 					}
 				/>
@@ -118,7 +150,7 @@ export function ErrorEvents({ scope }: { scope: DashboardScope }) {
 				<DataTable
 					table={table}
 					label="Error events"
-					loading={listed.isPending}
+					loading={data === undefined}
 					skeletonRows={3}
 					rowAction="navigate"
 					onRowClick={(row) => void navigate(`${eventsHref}&event=${row.original.id}`)}

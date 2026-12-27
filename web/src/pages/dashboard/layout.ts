@@ -1,5 +1,6 @@
 import { arrayMove } from "@dnd-kit/sortable";
-import type { DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
+import { equals } from "@bufbuild/protobuf";
+import { DashboardWidgetSchema, type DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
 
 import { widgetKind } from "./widgets";
 
@@ -96,7 +97,7 @@ function longestRise(values: readonly number[]): number {
 	return Math.max(0, ...lengths);
 }
 
-/** How many widgets the draft adds, removes, resizes or moves. */
+/** How many widgets the draft adds, removes, edits or moves. */
 export function countChanges(saved: readonly DashboardWidget[], draft: readonly DashboardWidget[]): number {
 	const before = new Map(saved.map((widget, index) => [widget.id, { widget, index }]));
 	const kept = draft.flatMap((widget) => {
@@ -105,7 +106,7 @@ export function countChanges(saved: readonly DashboardWidget[], draft: readonly 
 	});
 	const added = draft.length - kept.length;
 	const removed = saved.length - kept.length;
-	const resized = kept.filter(({ widget, old }) => widget.columns !== old.widget.columns).length;
+	const edited = kept.filter(({ widget, old }) => !equals(DashboardWidgetSchema, widget, old.widget)).length;
 	const moved = kept.length - longestRise(kept.map(({ old }) => old.index));
-	return added + removed + resized + moved;
+	return added + removed + edited + moved;
 }

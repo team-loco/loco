@@ -1,6 +1,7 @@
 import { useQuery } from "@connectrpc/connect-query";
 import { listBuilds } from "@gen/loco/build/v1/build-BuildService_connectquery";
 import { BuildStatus, type Build } from "@gen/loco/build/v1/build_pb";
+import type { BuildsWidget, DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
 import { useNavigate } from "react-router";
 
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
@@ -16,9 +17,10 @@ import { resourcePath } from "@/lib/routes";
 import { formatDuration, maybeTsMs } from "@/lib/time";
 import { buildStageNote, buildStatusStyle, buildTookMs, isBuildFinished } from "@/pages/resource/builds";
 
-import type { DashboardScope } from "./widgets";
+import { useSelection } from "./useSelections";
+import { MAX_ROWS, type DashboardScope } from "./widgets";
+import { GoneResources, WidgetNotes } from "./WidgetNotes";
 
-const ROWS = 5;
 const POLL_MS = 10_000;
 const IDLE_POLL_MS = 30_000;
 
@@ -100,33 +102,58 @@ function columns(nowMs: number): DataColumn<Build>[] {
 }
 
 /** The newest source builds started for the environment. */
-export function RecentBuilds({ scope }: { scope: DashboardScope }) {
+export function RecentBuilds({
+	widget,
+	settings,
+	scope,
+}: {
+	widget: DashboardWidget;
+	settings: BuildsWidget;
+	scope: DashboardScope;
+}) {
 	const { orgId, workspaceId, environmentId, envSlug, envName, nowMs } = scope;
 	const navigate = useNavigate();
+	const selection = useSelection(workspaceId, settings.resourceIds);
 	const listed = useQuery(
 		listBuilds,
-		{ workspaceId, originEnvironmentId: environmentId, pageSize: ROWS },
 		{
+			workspaceId,
+			originEnvironmentId: environmentId,
+			resourceIds: selection.ids,
+			statuses: settings.failedOnly ? [BuildStatus.FAILED] : [],
+			pageSize: MAX_ROWS,
+		},
+		{
+			enabled: selection.ready,
 			refetchInterval: (q) =>
 				q.state.data?.builds.some((b) => !isBuildFinished(b.status)) === true ? POLL_MS : IDLE_POLL_MS,
 		},
 	);
+	// Until the chosen resources are found, the key is the one every resource is read with.
+	const data = selection.ready ? listed.data : undefined;
 	const table = useDataTable("dashboard-builds", {
 		columns: columns(nowMs),
-		data: listed.data?.builds ?? [],
+		data: data?.builds.slice(0, settings.rows) ?? [],
 		getRowId: (build) => build.id,
 	});
 	// A failed refresh leaves the loaded rows in place.
-	const failure = listed.data === undefined ? listed.error : null;
+	const failure = data === undefined ? (selection.error ?? listed.error) : null;
 	return (
-		<Section title="Builds">
-			{failure !== null ? (
-				<ErrorState error={failure} what="builds" rpc={listBuilds} onRetry={listed.refetch} />
-			) : listed.data?.builds.length === 0 ? (
+		<Section title="Builds" meta={<WidgetNotes widget={widget} scope={scope} selection={selection} />}>
+			{selection.gone ? (
+				<GoneResources />
+			) : failure !== null ? (
+				<ErrorState
+					error={failure}
+					what="builds"
+					rpc={listBuilds}
+					onRetry={async () => await selection.retry(listed.refetch)}
+				/>
+			) : data?.builds.length === 0 ? (
 				<EmptyState
 					title={
 						<>
-							No builds in <InlineCode>{envName}</InlineCode>
+							No {settings.failedOnly ? "failed builds" : "builds"} in <InlineCode>{envName}</InlineCode>
 						</>
 					}
 				/>
@@ -134,7 +161,7 @@ export function RecentBuilds({ scope }: { scope: DashboardScope }) {
 				<DataTable
 					table={table}
 					label="Builds"
-					loading={listed.isPending}
+					loading={data === undefined}
 					skeletonRows={3}
 					className="[--row-h:58px]"
 					rowAction="navigate"

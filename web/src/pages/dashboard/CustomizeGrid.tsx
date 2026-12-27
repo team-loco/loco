@@ -13,16 +13,19 @@ import {
 import { SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
-import { GripVerticalIcon, XIcon } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import { GripVerticalIcon, SettingsIcon, XIcon } from "lucide-react";
+import { parseAsString, useQueryStates } from "nuqs";
+import { useState, type CSSProperties, type ReactNode } from "react";
 
 import { Button } from "@/components/design/Button";
 import { cn } from "@/lib/utils";
 
 import { isTile, moveWidget, removeWidget, resizeWidget, spans } from "./layout";
+import { RangeMenu } from "./RangeMenu";
 import { ResizeHandle } from "./ResizeHandle";
+import { SettingsSheet } from "./SettingsSheet";
 import { WidgetView } from "./WidgetView";
-import { widgetKind, type DashboardScope } from "./widgets";
+import { deploysParam, widgetKind, type DashboardScope } from "./widgets";
 
 /** Widgets stay in place during a drag: their sizes differ, so a preview of the new order would overlap them. */
 const holdStill = () => null;
@@ -78,6 +81,7 @@ function Cell({
 	disabled,
 	onResize,
 	onRemove,
+	controls,
 	children,
 }: {
 	widget: DashboardWidget;
@@ -86,6 +90,8 @@ function Cell({
 	disabled: boolean;
 	onResize: (columns: number) => void;
 	onRemove: () => void;
+	/** The controls that change what the widget shows. */
+	controls: ReactNode;
 	children: ReactNode;
 }) {
 	const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, isDragging, isOver } = useSortable({
@@ -111,7 +117,7 @@ function Cell({
 					isOver && !isDragging && "border-solid border-foreground bg-panel2",
 				)}
 			>
-				<div className="flex items-center justify-between">
+				<div className="@container flex items-center justify-between">
 					<Button
 						ref={setActivatorNodeRef}
 						variant="ghost"
@@ -123,9 +129,18 @@ function Cell({
 					>
 						<GripVerticalIcon />
 					</Button>
-					<Button variant="ghost" size="icon-sm" disabled={disabled} aria-label={`Remove ${label}`} onClick={onRemove}>
-						<XIcon />
-					</Button>
+					<div className="flex items-center gap-1">
+						{controls}
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							disabled={disabled}
+							aria-label={`Remove ${label}`}
+							onClick={onRemove}
+						>
+							<XIcon />
+						</Button>
+					</div>
 				</div>
 				<div inert className="min-w-0 flex-1 [&>section>div:first-child]:min-h-9">
 					{children}
@@ -137,6 +152,10 @@ function Cell({
 			</div>
 		</div>
 	);
+}
+
+function savedFilter(widget: DashboardWidget) {
+	return widget.settings.case === "deployments" ? widget.settings.value.filter : undefined;
 }
 
 /** The draft's drawn widgets, each with the controls that move, resize and remove it. */
@@ -156,6 +175,21 @@ export function CustomizeGrid({
 		useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
 		useSensor(KeyboardSensor, { coordinateGetter: stepInOrder }),
 	);
+	// The widget whose settings are open.
+	const [configuring, setConfiguring] = useState<string>();
+	const configured = widgets.find((widget) => widget.id === configuring);
+	const deployments = widgets.filter((widget) => widget.settings.case === "deployments");
+	const [, setPickedFilters] = useQueryStates(
+		Object.fromEntries(deployments.map((widget) => [deploysParam(widget.id, scope), parseAsString])),
+		{ history: "replace" },
+	);
+	const change = (next: DashboardWidget) => {
+		// A new saved filter shows over the one picked in the address.
+		const previous = widgets.find((widget) => widget.id === next.id);
+		if (previous !== undefined && savedFilter(previous) !== savedFilter(next))
+			void setPickedFilters({ [deploysParam(next.id, scope)]: null });
+		onEdit((draft) => draft.map((widget) => (widget.id === next.id ? next : widget)));
+	};
 	const labels = widgetLabels(widgets);
 	const shares = spans(widgets);
 	return (
@@ -183,6 +217,32 @@ export function CustomizeGrid({
 								onRemove={() => {
 									onEdit((draft) => removeWidget(draft, widget.id));
 								}}
+								controls={
+									<>
+										{widgetKind(widget)?.followsRange === true && (
+											<RangeMenu
+												label={labels.get(widget.id)!}
+												widget={widget}
+												scope={scope}
+												disabled={disabled}
+												onChange={change}
+											/>
+										)}
+										{widgetKind(widget)?.settings !== undefined && (
+											<Button
+												variant="ghost"
+												size="icon-sm"
+												disabled={disabled}
+												aria-label={`${labels.get(widget.id)!} settings`}
+												onClick={() => {
+													setConfiguring(widget.id);
+												}}
+											>
+												<SettingsIcon />
+											</Button>
+										)}
+									</>
+								}
 							>
 								<WidgetView widget={widget} scope={scope} />
 							</Cell>
@@ -190,6 +250,18 @@ export function CustomizeGrid({
 					</div>
 				</div>
 			</SortableContext>
+			{configured !== undefined && (
+				<SettingsSheet
+					label={labels.get(configured.id)!}
+					widget={configured}
+					scope={scope}
+					disabled={disabled}
+					onChange={change}
+					onClose={() => {
+						setConfiguring(undefined);
+					}}
+				/>
+			)}
 		</DndContext>
 	);
 }

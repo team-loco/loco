@@ -22,23 +22,23 @@ export function WidgetView({
 	switch (widget.settings.case) {
 		case "requests":
 		case "errors":
-			return <TrafficWidget scope={scope} type={widget.settings.case} growLeft={growLeft} />;
+			return <TrafficWidget widget={widget} scope={scope} type={widget.settings.case} growLeft={growLeft} />;
 		case "bandwidthOut":
-			return <TrafficWidget scope={scope} type="bandwidth" growLeft={growLeft} />;
+			return <TrafficWidget widget={widget} scope={scope} type="bandwidth" growLeft={growLeft} />;
 		case "spend":
 			return <SpendWidget />;
 		case "allocated":
 			return <AllocatedWidget scope={scope} growLeft={growLeft} />;
 		case "serviceMap":
-			return <ServiceMapWidget scope={scope} />;
+			return <ServiceMapWidget widget={widget} settings={widget.settings.value} scope={scope} />;
 		case "errorEvents":
-			return <ErrorEvents scope={scope} />;
+			return <ErrorEvents widget={widget} settings={widget.settings.value} scope={scope} />;
 		case "deployments":
-			return <RecentDeployments scope={scope} />;
+			return <RecentDeployments widget={widget} settings={widget.settings.value} scope={scope} />;
 		case "builds":
-			return <RecentBuilds scope={scope} />;
+			return <RecentBuilds widget={widget} settings={widget.settings.value} scope={scope} />;
 		case "jobs":
-			return <JobSchedule scope={scope} />;
+			return <JobSchedule widget={widget} settings={widget.settings.value} scope={scope} />;
 		// Kept in the layout and not drawn.
 		case "latency":
 		case "resourceChart":

@@ -1,5 +1,5 @@
 import { parseAsStringLiteral, useQueryState } from "nuqs";
-import { useQueries } from "@tanstack/react-query";
+import { hashKey, useQueries } from "@tanstack/react-query";
 import { createQueryOptions, useQuery, useTransport } from "@connectrpc/connect-query";
 import { queryDeploymentBuckets } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import type { DeploymentBucket } from "@gen/loco/deployment/v1/deployment_pb";
@@ -8,7 +8,8 @@ import {
 	listWorkspaceResources,
 } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { GetEnvironmentAllocationResponse } from "@gen/loco/resource/v1/resource_pb";
-import { useTrafficCounts } from "@/hooks/useTrafficCounts";
+import { ErrorStatuses, type DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
+import { trafficCountQueries, useTrafficCounts, type TrafficCountOptions } from "@/hooks/useTrafficCounts";
 import {
 	changeLabel,
 	formatBytes,
@@ -31,12 +32,14 @@ import { NavArrow } from "@/components/design/NavArrow";
 import { Skeleton } from "@/components/design/Skeleton";
 import { DeployMarkers } from "@/components/design/DeployMarkers";
 import { PartialError } from "@/components/design/ErrorState";
+import { FactChips } from "@/components/design/FactChips";
 import { SoonTag } from "@/components/design/SoonTag";
 import { Sparkline } from "@/components/design/Sparkline";
 import { Button } from "@/components/design/Button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/design/Popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { deployMarkers, MARKER_DEPLOYMENTS } from "@/lib/deploy-markers";
+import type { Fact } from "@/lib/facts";
 import { pluralize } from "@/lib/format";
 import { bytesToMi, formatCpu, formatMemory } from "@/lib/quantity";
 import { observabilityPath, resourcePath, resourcesPath } from "@/lib/routes";
@@ -44,7 +47,8 @@ import { cn } from "@/lib/utils";
 
 import { trafficResourceName } from "./traffic-names";
 import { useDeletedResourceNames } from "./useDeletedResourceNames";
-import type { DashboardScope } from "./widgets";
+import { useSelection, useSelections } from "./useSelections";
+import { namedResources, shortSpan, widgetNotes, widgetSpanMs, type DashboardScope } from "./widgets";
 
 const TOP = 5;
 const PERCENT = 100;
@@ -54,7 +58,13 @@ const NAMES_PAGE = 100;
 const RANGES = ["24h", "7d", "30d"] as const;
 type Range = (typeof RANGES)[number];
 const RANGE_DAYS: Record<Range, number> = { "24h": 1, "7d": 7, "30d": 30 };
-const RANGE_BUCKETS: Record<Range, number> = { "24h": 12, "7d": 7, "30d": 10 };
+const MINUTE_MS = 60_000;
+
+/** How many buckets the deployment markers of a span are read in. */
+function markerBuckets(spanMs: number): number {
+	if (spanMs <= DAY_MS) return 12;
+	return spanMs <= 7 * DAY_MS ? 7 : 10;
+}
 
 function memoryLabel(mi: number): string {
 	return `${formatMemory(mi)}B`;
@@ -259,7 +269,10 @@ function StatCard({
 	children,
 	breakdown,
 	growLeft = false,
+	notes,
 }: {
+	/** Chips the card holds; the tile's place grows with them. */
+	notes?: readonly Fact[];
 	label: string;
 	ariaLabel: string;
 	corner?: ReactNode;
@@ -270,6 +283,12 @@ function StatCard({
 	const lifts = breakdown !== null;
 	return (
 		<div data-slot="stat" className="group/stat relative min-h-[178px]">
+			{/* The card lies over the grid, so a hidden copy of its chips sizes the tile. */}
+			{notes !== undefined && notes.length > 0 && (
+				<div aria-hidden="true" className="invisible px-5 pt-[168px]">
+					<FactChips facts={notes} />
+				</div>
+			)}
 			<div
 				data-slot="stat-card"
 				role="group"
@@ -383,8 +402,10 @@ function TrafficCard({
 	moreHref,
 	buckets,
 	nowMs,
+	notes,
 	growLeft,
 }: {
+	notes: readonly Fact[];
 	spec: TrafficCardSpec;
 	growLeft: boolean;
 	current: TrafficPoint[];
@@ -403,7 +424,7 @@ function TrafficCard({
 	const perResource = trafficTotals(current, spec.field);
 	const total = sumTotals(perResource);
 	const change = changeLabel(total, sumTotals(trafficTotals(prior, spec.field)));
-	const shown = state === "error" || total === undefined ? "—" : spec.format(total);
+	const shown = state !== "ready" || total === undefined ? "—" : spec.format(total);
 	const rows = [...perResource.entries()]
 		.filter(([, amount]) => amount > 0)
 		.map(([id, amount]) => {
@@ -415,6 +436,7 @@ function TrafficCard({
 	const warn = spec.warnOnRise && total !== undefined && total > 0;
 	return (
 		<StatCard
+			notes={notes}
 			label={spec.label}
 			growLeft={growLeft}
 			corner={
@@ -440,7 +462,7 @@ function TrafficCard({
 			ariaLabel={
 				state === "loading"
 					? `${spec.label}: loading`
-					: `${spec.label}: ${[shown, comparison].filter(Boolean).join(", ")}`
+					: `${spec.label}: ${[shown, state === "ready" ? comparison : ""].filter(Boolean).join(", ")}`
 			}
 			breakdown={
 				state === "ready" && names !== undefined && rows.length > 0 && total !== undefined ? (
@@ -448,6 +470,7 @@ function TrafficCard({
 				) : null
 			}
 		>
+			<FactChips facts={notes} />
 			{state === "loading" ? (
 				<>
 					<Skeleton className="my-1 h-[30px] w-24 max-w-full" />
@@ -501,29 +524,64 @@ function useResourceNames(workspaceId: string, ids: readonly string[]): Readonly
 }
 
 /** The requested range, or 24h when the workspace no longer keeps metrics that far back. */
-function useRange({ orgId, workspaceId }: DashboardScope) {
+export function useRange({ orgId, workspaceId }: DashboardScope) {
 	const [requested, setRange] = useQueryState("range", rangeParser);
 	const retentionMs = useTelemetryRetention("metricDays", orgId, workspaceId);
 	const ranges = RANGES.filter((r) => retentionMs === undefined || RANGE_DAYS[r] * DAY_MS <= retentionMs);
 	// Retention is at least a day, so 24h is always offered.
 	const range = ranges.includes(requested) ? requested : "24h";
-	return { range, requested, ranges, setRange, retentionKnown: retentionMs !== undefined };
+	return { range, spanMs: RANGE_DAYS[range] * DAY_MS, requested, ranges, setRange, retentionMs };
 }
 
-/** The traffic of the range and of the one before it, shared by every widget that reads it. */
-function useTraffic(scope: DashboardScope) {
-	const { workspaceId, environmentId, nowMs } = scope;
-	const { range, retentionKnown } = useRange(scope);
-	const spanMs = RANGE_DAYS[range] * DAY_MS;
+/** The counts one tile reads for its range and for the range before it. */
+function trafficRequest(
+	widget: DashboardWidget,
+	{ workspaceId, environmentId, nowMs }: DashboardScope,
+	{ spanMs, retentionMs, resourceIds }: { spanMs: number; retentionMs: number | undefined; resourceIds: string[] },
+) {
 	const stepMs = stepSeconds(spanMs) * 1000;
-	const query = { workspaceId, environmentId, resourceIds: [], spanMs, enabled: retentionKnown };
-	const traffic = useTrafficCounts(query);
-	const priorEndMs = Math.floor(nowMs / stepMs) * stepMs - spanMs;
-	const prior = useTrafficCounts({ ...query, endMs: priorEndMs });
-	const timeWindow = { startMs: traffic.endMs - spanMs, endMs: traffic.endMs };
-	const loading = !retentionKnown || traffic.isLoading;
-	const state = loading ? "loading" : traffic.error !== null ? "error" : "ready";
-	return { range, spanMs, stepMs, traffic, prior, timeWindow, state } as const;
+	const metrics = { requests: [0], errors: [0, 1], bandwidthOut: [2] }[widget.settings.case as TileCase];
+	const everyError =
+		widget.settings.case === "errors" && widget.settings.value.statuses === ErrorStatuses.CLIENT_AND_SERVER;
+	const current: TrafficCountOptions = {
+		workspaceId,
+		environmentId,
+		resourceIds,
+		spanMs,
+		metrics,
+		...(everyError ? { errorClasses: ["4", "5"] } : {}),
+	};
+	const prior = { ...current, endMs: Math.floor(nowMs / stepMs) * stepMs - spanMs };
+	// A range before this one that is only partly kept would compare too low.
+	const comparable = retentionMs !== undefined && 2 * spanMs <= retentionMs;
+	return { current, prior, comparable, stepMs };
+}
+
+type TileCase = "requests" | "errors" | "bandwidthOut";
+
+/** The tile's traffic over its range and the one before it, shared by every tile that reads the same. */
+function useTraffic(widget: DashboardWidget, scope: DashboardScope) {
+	const { spanMs: dashboardMs, retentionMs } = useRange(scope);
+	const selection = useSelection(scope.workspaceId, namedResources(widget));
+	const spanMs = widgetSpanMs(widget, dashboardMs, retentionMs);
+	const request = trafficRequest(widget, scope, { spanMs, retentionMs, resourceIds: selection.ids });
+	const enabled = retentionMs !== undefined && selection.ready;
+	const traffic = useTrafficCounts({ ...request.current, enabled });
+	const prior = useTrafficCounts({ ...request.prior, enabled: enabled && request.comparable });
+	const loading = !enabled || traffic.isLoading;
+	const failed = (selection.error ?? traffic.error) !== null;
+	// A tile with none of its chosen resources left shows no counts, as a failed one does.
+	const state = failed || selection.gone ? "error" : loading ? "loading" : "ready";
+	return {
+		spanMs,
+		selection,
+		stepMs: request.stepMs,
+		traffic,
+		// Until the chosen resources are found, the keys are the ones every resource is read with.
+		points: selection.ready ? traffic.points : [],
+		prior: selection.ready && request.comparable ? prior.points : [],
+		state,
+	} as const;
 }
 
 function useAllocation({ workspaceId, environmentId }: DashboardScope) {
@@ -535,47 +593,61 @@ function hrefForResource({ orgId, workspaceId, envSlug }: DashboardScope) {
 }
 
 export function TrafficWidget({
+	widget,
 	scope,
 	type,
 	growLeft,
 }: {
+	widget: DashboardWidget;
 	scope: DashboardScope;
 	type: keyof typeof TRAFFIC_CARDS;
 	growLeft: boolean;
 }) {
 	const { orgId, workspaceId, environmentId, envSlug, nowMs } = scope;
-	const { range, spanMs, stepMs, traffic, prior, timeWindow, state } = useTraffic(scope);
-	const trafficIds = [...new Set([...traffic.points, ...prior.points].map((p) => p.resourceId))].toSorted();
+	const { spanMs, selection, stepMs, traffic, points, prior, state } = useTraffic(widget, scope);
+	const chosen = selection.resources.map((r) => `resource:${r.slug}`).join(" ");
+	const timeWindow = { startMs: traffic.endMs - spanMs, endMs: traffic.endMs };
+	const trafficIds = [...new Set([...points, ...prior].map((p) => p.resourceId))].toSorted();
 	const names = useResourceNames(workspaceId, trafficIds);
 	const gone = names !== undefined && trafficIds.some((id) => !names.has(id));
 	const deleted = useDeletedResourceNames(orgId, workspaceId, gone);
+	// Read to the minute, so tiles whose counts arrived a moment apart share their markers.
+	const markersEndMs = Math.ceil(traffic.endMs / MINUTE_MS) * MINUTE_MS;
 	const buckets = useQuery(
 		queryDeploymentBuckets,
 		{
 			workspaceId,
 			environmentId,
-			startTime: msToTimestamp(timeWindow.startMs),
-			endTime: msToTimestamp(timeWindow.endMs),
-			bucketCount: RANGE_BUCKETS[range],
+			resourceIds: selection.ids,
+			startTime: msToTimestamp(markersEndMs - spanMs),
+			endTime: msToTimestamp(markersEndMs),
+			bucketCount: markerBuckets(spanMs),
 			maxDeployments: MARKER_DEPLOYMENTS,
 		},
-		{ enabled: state === "ready" },
+		// Tiles become ready one by one; a later one takes the answer the first asked for.
+		{ enabled: state === "ready", staleTime: MINUTE_MS },
 	).data?.buckets;
+	const found = { names: selection.resources.map((r) => r.name), missing: selection.missing };
 	return (
 		<TrafficCard
 			spec={TRAFFIC_CARDS[type]}
-			current={traffic.points}
-			prior={prior.points}
+			current={points}
+			prior={prior}
 			stepMs={stepMs}
 			timeWindow={timeWindow}
-			range={range}
+			range={shortSpan(spanMs)}
 			state={state}
 			names={names}
 			deleted={deleted}
 			hrefFor={hrefForResource(scope)}
-			moreHref={observabilityPath(orgId, workspaceId, "metrics", { env: envSlug, range: spanMs })}
+			moreHref={observabilityPath(orgId, workspaceId, "metrics", {
+				env: envSlug,
+				range: spanMs,
+				...(chosen === "" ? {} : { q: chosen }),
+			})}
 			buckets={buckets ?? []}
 			nowMs={nowMs}
+			notes={widgetNotes(widget, spanMs, scope.rangeMs, found)}
 			growLeft={growLeft}
 		/>
 	);
@@ -624,15 +696,34 @@ export function RangeSwitch({ scope }: { scope: DashboardScope }) {
 	);
 }
 
-export function TrafficError({ scope }: { scope: DashboardScope }) {
-	const { traffic } = useTraffic(scope);
-	if (traffic.error === null) return null;
+/** Says once that a tile's counts failed to load, whichever tiles they are. */
+export function TrafficError({ widgets, scope }: { widgets: readonly DashboardWidget[]; scope: DashboardScope }) {
+	const transport = useTransport();
+	const { spanMs: dashboardMs, retentionMs } = useRange(scope);
+	const selections = useSelections(scope.workspaceId, widgets.map(namedResources));
+	const queries = widgets.flatMap((widget, i) => {
+		const selection = selections[i]!;
+		const spanMs = widgetSpanMs(widget, dashboardMs, retentionMs);
+		const request = trafficRequest(widget, scope, { spanMs, retentionMs, resourceIds: selection.ids });
+		// A read that is not to be sent is left out: a retry would send it, and it may share a key.
+		if (retentionMs === undefined || !selection.ready) return [];
+		return trafficCountQueries(transport, { ...request.current, enabled: true });
+	});
+	const unique = [...new Map(queries.map((query) => [hashKey(query.queryKey), query])).values()];
+	const results = useQueries({ queries: unique });
+	const error = [...selections, ...results].find((read) => read.error !== null)?.error ?? null;
+	if (error === null) return null;
 	return (
 		<PartialError
 			title="Couldn’t load metrics"
-			detail="Requests, errors and bandwidth are missing for this range."
-			error={traffic.error}
-			onRetry={traffic.refetch}
+			detail="Some requests, errors or bandwidth are missing."
+			error={error}
+			onRetry={async () =>
+				await Promise.all([
+					...selections.map(async (s) => await s.retry()),
+					...results.map(async (r) => await r.refetch()),
+				])
+			}
 		/>
 	);
 }

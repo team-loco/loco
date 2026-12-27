@@ -103,14 +103,21 @@ export function Section({
 			aria-labelledby={headingId}
 			className={cn("flex min-w-0 flex-col gap-2.5", className)}
 		>
-			<div className="flex flex-wrap items-baseline gap-3 pt-1.5">
-				<h2 id={headingId} className="m-0 flex items-baseline gap-2 text-[18px] font-normal tracking-[-0.02em]">
-					{title}
-				</h2>
-				{count !== undefined && <span className="font-mono text-[12.5px] text-fg3">{count}</span>}
-				{meta !== undefined && <span className="text-[12.5px] text-fg3">{meta}</span>}
+			<div className="flex flex-wrap items-start gap-3">
+				{/* Facts wrap under the title; actions are centred on its first line. */}
+				<div className="flex min-w-40 flex-1 flex-wrap items-baseline gap-3 pt-1.5">
+					{/* A line as tall as an action, taking the room of a plain one. */}
+					<h2
+						id={headingId}
+						className="-my-[3.5px] flex items-baseline gap-2 text-[18px] leading-[34px] font-normal tracking-[-0.02em]"
+					>
+						{title}
+					</h2>
+					{count !== undefined && <span className="font-mono text-[12.5px] text-fg3">{count}</span>}
+					{meta !== undefined && <span className="text-[12.5px] text-fg3">{meta}</span>}
+				</div>
 				{actions !== undefined && (
-					<div className="ml-auto flex flex-wrap items-center justify-end gap-2 self-center">{actions}</div>
+					<div className="mt-[2.5px] ml-auto flex min-h-8.5 flex-wrap items-center justify-end gap-2">{actions}</div>
 				)}
 			</div>
 			{card ? <div className={CARD}>{body}</div> : children}
