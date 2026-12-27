@@ -149,7 +149,14 @@ export function BucketSettingsView({
 		keysCreatedAtMs === undefined ? "" : ` Last rotated ${dayLabel(keysCreatedAtMs, nowMs, pref, "today")}.`;
 	return (
 		<div className="flex flex-col gap-5">
-			<LeaveGuard dirty={names.length > 0 && !saving} resourceName={resource.name} />
+			<LeaveGuard
+				dirty={names.length > 0 && !saving}
+				what={
+					<>
+						the settings of <InlineCode>{resource.name}</InlineCode>
+					</>
+				}
+			/>
 			{!canWrite && <Notice tone="lock">{NEEDS_WRITE}.</Notice>}
 			<div className="grid grid-cols-1 items-start gap-8 md:grid-cols-[170px_minmax(0,1fr)]">
 				<SettingsNav sections={NAV} />

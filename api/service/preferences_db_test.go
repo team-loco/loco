@@ -1,6 +1,7 @@
 package service
 
 import (
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -90,12 +91,18 @@ func TestPreferencesReturnDefaultsUntilChanged(t *testing.T) {
 	}
 	widgets := got.GetEnvironment().GetDashboard().GetWidgets()
 	ids := make([]string, len(widgets))
+	columns := make([]int32, len(widgets))
 	for i, widget := range widgets {
 		ids[i] = widget.GetId()
+		columns[i] = widget.GetColumns()
 	}
-	const wantIDs = "requests errors bandwidth-out allocated service-map error-events deployments builds jobs"
+	const wantIDs = "requests errors bandwidth-out spend allocated service-map error-events deployments builds jobs"
 	if joined := strings.Join(ids, " "); joined != wantIDs {
 		t.Errorf("default dashboard = %q, want %q", joined, wantIDs)
+	}
+	// Five tiles, the map beside the error events, the deployments, then the builds beside the jobs.
+	if want := []int32{3, 3, 3, 3, 3, 7, 5, 12, 6, 6}; !slices.Equal(columns, want) {
+		t.Errorf("default columns = %v, want %v", columns, want)
 	}
 	// Every default is a layout the API accepts back.
 	o.owner.updatePreferences(t, saveWidgets(environment, got.GetWidgetDefaults()...))

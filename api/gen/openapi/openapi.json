@@ -29098,6 +29098,11 @@
                       "required": [
                         "logs"
                       ]
+                    },
+                    {
+                      "required": [
+                        "spend"
+                      ]
                     }
                   ]
                 },
@@ -29162,6 +29167,11 @@
                       {
                         "required": [
                           "logs"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "spend"
                         ]
                       }
                     ]
@@ -29230,6 +29240,11 @@
                   {
                     "required": [
                       "logs"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "spend"
                     ]
                   }
                 ]
@@ -29311,11 +29326,15 @@
           "logs": {
             "title": "logs",
             "$ref": "#/components/schemas/loco.user.v1.LogsWidget"
+          },
+          "spend": {
+            "title": "spend",
+            "$ref": "#/components/schemas/loco.user.v1.SpendWidget"
           }
         },
         "title": "DashboardWidget",
         "additionalProperties": false,
-        "description": "DashboardWidget is one card. A resource its settings name may have been deleted since.\n\nExactly one of `requests`, `errors`, `latency`, `bandwidthOut`, `allocated`, `serviceMap`, `errorEvents`, `deployments`, `builds`, `jobs`, `resourceChart`, `logs` must be set."
+        "description": "DashboardWidget is one card. A resource its settings name may have been deleted since.\n\nExactly one of `requests`, `errors`, `latency`, `bandwidthOut`, `allocated`, `serviceMap`, `errorEvents`, `deployments`, `builds`, `jobs`, `resourceChart`, `logs`, `spend` must be set."
       },
       "loco.user.v1.DeleteUserRequest": {
         "type": "object",
@@ -29932,6 +29951,12 @@
           "SESSION_KIND_CLI"
         ],
         "description": "SessionKind identifies the client that signed in."
+      },
+      "loco.user.v1.SpendWidget": {
+        "type": "object",
+        "title": "SpendWidget",
+        "additionalProperties": false,
+        "description": "SpendWidget holds the place of the environment's spend."
       },
       "loco.user.v1.TimeDisplay": {
         "type": "string",

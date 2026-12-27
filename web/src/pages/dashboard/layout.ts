@@ -1,0 +1,101 @@
+import { arrayMove } from "@dnd-kit/sortable";
+import type { DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
+
+import { widgetKind } from "./widgets";
+
+export const ROW_COLUMNS = 12;
+export const MIN_COLUMNS = 3;
+/** The most widgets the API stores in one layout. */
+export const MAX_WIDGETS = 30;
+const TILES_PER_ROW = 5;
+
+function isTile(widget: DashboardWidget): boolean {
+	return widget.columns === MIN_COLUMNS && widgetKind(widget)?.tile === true;
+}
+
+/** The widgets in order, split into rows of 12 columns; a row of only narrow tiles holds five. */
+export function rows(widgets: readonly DashboardWidget[]): DashboardWidget[][] {
+	const result: DashboardWidget[][] = [];
+	let used = 0;
+	for (const widget of widgets) {
+		const row = result.at(-1);
+		const fits = used + widget.columns <= ROW_COLUMNS;
+		const oneMoreTile = row !== undefined && row.length < TILES_PER_ROW && [...row, widget].every(isTile);
+		if (row !== undefined && (fits || oneMoreTile)) {
+			row.push(widget);
+			used += widget.columns;
+		} else {
+			result.push([widget]);
+			used = widget.columns;
+		}
+	}
+	return result;
+}
+
+export interface Block {
+	/** Whether every widget is a narrow tile. */
+	tiles: boolean;
+	rows: DashboardWidget[][];
+}
+
+/** Neighbouring rows that lay out alike: tile rows in one block, the other rows in another. */
+export function blocks(widgets: readonly DashboardWidget[]): Block[] {
+	const result: Block[] = [];
+	for (const row of rows(widgets)) {
+		const tiles = row.every(isTile);
+		const block = result.at(-1);
+		if (block?.tiles === tiles) block.rows.push(row);
+		else result.push({ tiles, rows: [row] });
+	}
+	return result;
+}
+
+/** The parts of 60 each widget takes of its row, which divides into both twelfths and fifths. */
+export function spans(widgets: readonly DashboardWidget[]): number[] {
+	return rows(widgets).flatMap((row) =>
+		row.map((widget) => (row.length === TILES_PER_ROW ? 60 / TILES_PER_ROW : widget.columns * 5)),
+	);
+}
+
+export function addWidget(widgets: readonly DashboardWidget[], template: DashboardWidget, id: string) {
+	return [...widgets, { ...template, id }];
+}
+
+export function removeWidget(widgets: readonly DashboardWidget[], id: string) {
+	return widgets.filter((widget) => widget.id !== id);
+}
+
+export function resizeWidget(widgets: readonly DashboardWidget[], id: string, columns: number) {
+	return widgets.map((widget) => (widget.id === id ? { ...widget, columns } : widget));
+}
+
+/** Puts the widget `id` where `overId` is. */
+export function moveWidget(widgets: readonly DashboardWidget[], id: string, overId: string) {
+	const from = widgets.findIndex((widget) => widget.id === id);
+	const to = widgets.findIndex((widget) => widget.id === overId);
+	return arrayMove([...widgets], from, to);
+}
+
+/** The length of the longest increasing subsequence. */
+function longestRise(values: readonly number[]): number {
+	const lengths: number[] = [];
+	for (const [i, value] of values.entries()) {
+		const before = lengths.filter((_, j) => values[j]! < value);
+		lengths[i] = 1 + Math.max(0, ...before);
+	}
+	return Math.max(0, ...lengths);
+}
+
+/** How many widgets the draft adds, removes, resizes or moves. */
+export function countChanges(saved: readonly DashboardWidget[], draft: readonly DashboardWidget[]): number {
+	const before = new Map(saved.map((widget, index) => [widget.id, { widget, index }]));
+	const kept = draft.flatMap((widget) => {
+		const old = before.get(widget.id);
+		return old === undefined ? [] : [{ widget, old }];
+	});
+	const added = draft.length - kept.length;
+	const removed = saved.length - kept.length;
+	const resized = kept.filter(({ widget, old }) => widget.columns !== old.widget.columns).length;
+	const moved = kept.length - longestRise(kept.map(({ old }) => old.index));
+	return added + removed + resized + moved;
+}

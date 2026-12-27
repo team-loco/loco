@@ -14,6 +14,7 @@ import {
 	type AccountPreferencesSchema,
 	ColorMode,
 	ColorTheme,
+	type DashboardWidget,
 	type WorkspacePreferences,
 } from "@gen/loco/user/v1/preferences_pb";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -31,6 +32,8 @@ import { Toaster } from "@/components/design/Sonner";
 import { AccountPreferencesContext, useLoadAccountPreferences } from "@/lib/preferences";
 import { ThemeProvider } from "@/lib/ThemeProvider";
 import type { ThemeContextType } from "@/lib/theme-context";
+
+import { defaultLayout } from "./widget-defaults";
 
 /** Fixed theme for tests that render outside the authenticated console. */
 export const staticTheme: ThemeContextType = {
@@ -73,15 +76,29 @@ export class FakeApi {
 	readonly preferences: {
 		account: MessageInitShape<typeof AccountPreferencesSchema>;
 		workspaces: Map<string, WorkspacePreferences>;
-	} = { account: { colorMode: ColorMode.SYSTEM, colorTheme: ColorTheme.LOCO }, workspaces: new Map() };
+		/** The layouts saved by environment; an environment without one has the default layout. */
+		dashboards: Map<string, DashboardWidget[]>;
+	} = {
+		account: { colorMode: ColorMode.SYSTEM, colorTheme: ColorTheme.LOCO },
+		workspaces: new Map(),
+		dashboards: new Map(),
+	};
 
 	constructor() {
 		this.on(UserService, {
-			getPreferences: ({ workspaceId }) => ({
+			getPreferences: ({ workspaceId, environmentId }) => ({
 				account: this.preferences.account,
 				workspace: workspaceId === "" ? undefined : (this.preferences.workspaces.get(workspaceId) ?? {}),
+				environment:
+					environmentId === ""
+						? undefined
+						: { dashboard: { widgets: this.preferences.dashboards.get(environmentId) ?? defaultLayout } },
+				widgetDefaults: environmentId === "" ? [] : defaultLayout,
 			}),
-			updatePreferences: ({ account, workspaceId, workspace }) => {
+			updatePreferences: ({ account, workspaceId, workspace, environmentId, environment, resetDashboard }) => {
+				const layout = environment?.dashboard;
+				if (layout !== undefined) this.preferences.dashboards.set(environmentId, layout.widgets);
+				if (resetDashboard) this.preferences.dashboards.delete(environmentId);
 				this.preferences.account = { ...this.preferences.account, ...account };
 				if (workspace !== undefined) {
 					this.preferences.workspaces.set(workspaceId, {

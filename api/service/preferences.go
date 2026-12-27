@@ -259,6 +259,7 @@ func defaultWidgets() []*userv1.DashboardWidget {
 		{Id: "bandwidth-out", Columns: quarterRow, Settings: &userv1.DashboardWidget_BandwidthOut{
 			BandwidthOut: &userv1.BandwidthOutWidget{},
 		}},
+		{Id: "spend", Columns: quarterRow, Settings: &userv1.DashboardWidget_Spend{Spend: &userv1.SpendWidget{}}},
 		{Id: "allocated", Columns: quarterRow, Settings: &userv1.DashboardWidget_Allocated{
 			Allocated: &userv1.AllocatedWidget{},
 		}},
@@ -273,10 +274,10 @@ func defaultWidgets() []*userv1.DashboardWidget {
 				Filter: userv1.DeploymentsFilter_DEPLOYMENTS_FILTER_ALL, Rows: defaultDeploymentRows,
 			},
 		}},
-		{Id: "builds", Columns: widerHalf, Settings: &userv1.DashboardWidget_Builds{
+		{Id: "builds", Columns: halfRow, Settings: &userv1.DashboardWidget_Builds{
 			Builds: &userv1.BuildsWidget{Rows: defaultWidgetRows},
 		}},
-		{Id: "jobs", Columns: narrowerHalf, Settings: &userv1.DashboardWidget_Jobs{
+		{Id: "jobs", Columns: halfRow, Settings: &userv1.DashboardWidget_Jobs{
 			Jobs: &userv1.JobsWidget{},
 		}},
 		{Id: "resource-chart", Columns: halfRow, Settings: &userv1.DashboardWidget_ResourceChart{

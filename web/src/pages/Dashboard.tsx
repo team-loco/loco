@@ -6,8 +6,7 @@ import { Link } from "react-router";
 import { EmptyState } from "@/components/design/EmptyState";
 import { NavArrow } from "@/components/design/NavArrow";
 import { ErrorState } from "@/components/design/ErrorState";
-import { Page, PageHeader, Section } from "@/components/design/Page";
-import { Skeleton } from "@/components/design/Skeleton";
+import { Page, Section } from "@/components/design/Page";
 import { ResourceAccess } from "@/components/ResourceAccess";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useDrafts } from "@/hooks/useDrafts";
@@ -17,26 +16,13 @@ import { useNow } from "@/hooks/useNow";
 import { usePollingWorkspaceResources } from "@/hooks/useWorkspaceDeployments";
 import { listFailure } from "@/hooks/workspace-resources";
 import { newBucketPath, newJobPath, newResourcePath, settingsPath } from "@/lib/routes";
+import { DashboardSkeleton } from "@/pages/dashboard/DashboardSkeleton";
 import { EmptyWorkspace } from "@/pages/dashboard/EmptyWorkspace";
-import { WidgetGrid } from "@/pages/dashboard/WidgetGrid";
-import { DEFAULT_WIDGETS } from "@/pages/dashboard/widgets";
+import { EnvironmentDashboard } from "@/pages/dashboard/EnvironmentDashboard";
 import { NewResourceMenu } from "@/pages/resources/NewResourceMenu";
 
 const NOW_TICK_MS = 60_000;
-const SKELETON_ROWS = 4;
 const TOTAL_POLL_MS = 15_000;
-
-function DashboardSkeleton({ title }: { title?: string }) {
-	return (
-		<Section title={title}>
-			<div className="flex flex-col gap-2 p-4">
-				{Array.from({ length: SKELETON_ROWS }, (_, i) => (
-					<Skeleton key={i} className="h-9 w-full" />
-				))}
-			</div>
-		</Section>
-	);
-}
 
 export function Dashboard() {
 	const { activeOrgId, activeWorkspaceId } = useOrgWorkspace();
@@ -54,7 +40,8 @@ export function Dashboard() {
 	);
 	const granted = usePollingWorkspaceResources(activeWorkspaceId, scoped);
 	const data = scoped ? granted : counted;
-	const failure = listFailure(data.error, scoped);
+	// A failed refresh keeps the page, and with it a layout being edited.
+	const failure = data.data === undefined ? listFailure(data.error, scoped) : null;
 	// The widgets cover the whole workspace, so the empty state waits on the workspace total.
 	const total = counted.data?.workspace?.resourceCount ?? 0;
 	const { drafts } = useDrafts(orgId, workspaceId, active?.id);
@@ -117,31 +104,18 @@ export function Dashboard() {
 			) : empty ? (
 				<EmptyWorkspace />
 			) : (
-				<>
-					<PageHeader
-						title="Dashboard"
-						actions={
-							<NewResourceMenu
-								serviceHref={newResourcePath(orgId, workspaceId, { env: active.slug })}
-								jobHref={newJobPath(orgId, workspaceId, { env: active.slug })}
-								bucketHref={newBucketPath(orgId, workspaceId, { env: active.slug })}
-								disabled={false}
-							/>
-						}
-					/>
-					<WidgetGrid
-						key={active.id}
-						widgets={DEFAULT_WIDGETS}
-						scope={{
-							orgId,
-							workspaceId,
-							environmentId: active.id,
-							envSlug: active.slug,
-							envName: active.name,
-							nowMs,
-						}}
-					/>
-				</>
+				<EnvironmentDashboard
+					key={active.id}
+					scope={{ orgId, workspaceId, environmentId: active.id, envSlug: active.slug, envName: active.name, nowMs }}
+					newResource={
+						<NewResourceMenu
+							serviceHref={newResourcePath(orgId, workspaceId, { env: active.slug })}
+							jobHref={newJobPath(orgId, workspaceId, { env: active.slug })}
+							bucketHref={newBucketPath(orgId, workspaceId, { env: active.slug })}
+							disabled={false}
+						/>
+					}
+				/>
 			)}
 		</Page>
 	);
