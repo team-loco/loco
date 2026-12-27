@@ -155,20 +155,6 @@ for (const [selection, traffic] of [
 	});
 }
 
-test("failed selected-resource lookup keeps traffic diagnostics visible", async () => {
-	const api = regionalApi().on(ResourceService, {
-		getResource: () => {
-			throw new ConnectError("Resource query failed", Code.Unavailable);
-		},
-	});
-	await renderControls(
-		api,
-		`&view=metrics&q=${encodeURIComponent("resource:controls-alpha OR resource:controls-pilot")}`,
-	);
-	await expect.element(page.getByRole("alert").filter({ hasText: "Resource query failed" })).toBeVisible();
-	await expect.element(page.getByRole("heading", { name: "Traffic", exact: true })).toBeVisible();
-});
-
 test("the dropdowns write one query, send it and read it back from the URL", async () => {
 	const api = regionalApi();
 	const { router } = await renderControls(api, "&view=metrics&range=1h");
@@ -252,7 +238,7 @@ test("a selection past the term limit shows the error and keeps the lists to des
 	await expect.poll(() => curves().length).toBe(1);
 });
 
-test("a chosen resource that doesn't exist sends no metrics request", async () => {
+test("a chosen resource that fails to load shows why, keeps the traffic charts and sends no metrics request", async () => {
 	const api = regionalApi().on(ResourceService, {
 		getResource: () => {
 			throw new ConnectError("resource not found", Code.NotFound);
@@ -260,6 +246,7 @@ test("a chosen resource that doesn't exist sends no metrics request", async () =
 	});
 	await renderControls(api, `&view=metrics&q=${encodeURIComponent("resource:gone")}`);
 	await expect.element(page.getByRole("alert").filter({ hasText: "resource not found" })).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: "Traffic", exact: true })).toBeVisible();
 	expect(metricRequests(api)).toHaveLength(0);
 });
 

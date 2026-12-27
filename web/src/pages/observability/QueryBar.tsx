@@ -47,7 +47,6 @@ import {
 	shownRecent,
 	tokenSupport,
 	fieldValue,
-	searchesText,
 	viewFields,
 	withAnotherChoice,
 } from "./query";
@@ -384,7 +383,7 @@ export function QueryInput({
 		}
 		groups.push({ title: "Filter by an attribute", items: [...fieldItems(fields, false), ...attributeItems(false)] });
 	} else {
-		if (searchesText(view)) {
+		if (view !== "metrics") {
 			groups.push({
 				title: "Search",
 				items: [

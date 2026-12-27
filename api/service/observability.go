@@ -439,18 +439,11 @@ func (s *ObservabilityServer) QueryRequestMetrics(
 	if err := guardrails.ValidateRequestMetricsRequest(req, s.cfg.Limits); err != nil {
 		return nil, rpcerr.New(connect.CodeInvalidArgument, err)
 	}
-	parsed, err := parseFilter(req.GetQuery(), chClient.ValidateMetricsFilter)
-	if err != nil {
-		return nil, err
-	}
-	if err = s.authorizeRead(ctx, &observabilityv1.Scope{
+	query, resources, err := s.parseQuery(ctx, req.GetQuery(), chClient.ValidateMetricsFilter, &observabilityv1.Scope{
 		WorkspaceId:   req.GetWorkspaceId(),
 		EnvironmentId: req.GetEnvironmentId(),
 		ResourceIds:   req.GetResourceIds(),
-	}); err != nil {
-		return nil, err
-	}
-	query, resources, err := s.resolveFilter(ctx, parsed, req.GetWorkspaceId())
+	})
 	if err != nil {
 		return nil, err
 	}

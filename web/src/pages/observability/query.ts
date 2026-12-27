@@ -108,10 +108,6 @@ export function viewFields(view: ObservabilityView, installation = false): Field
 	return FIELDS.filter((f) => f.views.includes(view) && (f.scope === undefined || f.scope === scope));
 }
 
-export function searchesText(view: ObservabilityView): boolean {
-	return view !== "metrics";
-}
-
 /** A key:value term, or an @path:value term whose key keeps its @; value is written as in the query, quotes included. */
 export interface Token {
 	neg: boolean;
@@ -323,9 +319,7 @@ function isExact(value: string): boolean {
 /** The values q accepts for each of keys, or null when q says anything a choice per key can't. */
 export function readChoices<K extends string>(q: string, keys: readonly K[]): Record<K, string[]> | null {
 	const chosen = Object.fromEntries(keys.map((key) => [key, []])) as unknown as Record<K, string[]>;
-	const sole = readChoice(q);
-	const choices = sole === null ? queryTerms(q).map(readChoice) : [sole];
-	for (const choice of choices) {
+	for (const choice of queryTerms(q).map(readChoice)) {
 		const key = keys.find((k) => k === choice?.key);
 		if (choice === null || key === undefined) return null;
 		const repeated = chosen[key].length > 0;

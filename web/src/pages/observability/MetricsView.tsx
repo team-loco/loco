@@ -35,7 +35,7 @@ import { chartMarkers, deploymentNear } from "./chart-markers";
 import { DeploymentDetails } from "./DeploymentDetails";
 import { MetricResources, MetricRegions } from "./MetricSelectors";
 import { errorPercentSeries, pathLatencySeries, regionalSeries, REGION_LABEL, regionalColors } from "./metric-series";
-import { choiceTerm, parseQuery, queryError, queryStr, readChoices } from "./query";
+import { parseQuery, queryError, queryStr, readChoices, withChoice } from "./query";
 import { QueryErrorLine } from "./QueryBar";
 
 const REFRESH_MS = 60_000;
@@ -276,12 +276,7 @@ export function MetricsView() {
 		return result;
 	};
 	const choose = (key: (typeof CHOICES)[number], values: string[]) => {
-		const next = { resource: slugs, region: regions, [key]: values };
-		const written = parseQuery(
-			CHOICES.map((name) => choiceTerm(name, next[name]))
-				.filter(Boolean)
-				.join(" "),
-		);
+		const written = parseQuery(withChoice(custom ? "" : query, key, values));
 		setQuery(written.tokens, written.text);
 	};
 	const clearQuery = () => {

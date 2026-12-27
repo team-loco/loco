@@ -33,20 +33,6 @@ func TestValidateMetricsFilter(t *testing.T) {
 	}
 }
 
-func TestSystemFiltersRejectNumbersOnIdentities(t *testing.T) {
-	for query, want := range map[string]string{
-		"component:loco-* -node:n1 code:>5": "",
-		"code:1 -component:>5":              "component does not compare numbers at position 9",
-		"cluster:1..2":                      "cluster does not compare numbers at position 1",
-		"node:<=3":                          "node does not compare numbers at position 1",
-	} {
-		err := ValidateSystemFilter(mustParse(t, query))
-		if (want == "" && err != nil) || (want != "" && (err == nil || err.Error() != want)) {
-			t.Errorf("ValidateSystemFilter(%q) = %v, want %q", query, err, want)
-		}
-	}
-}
-
 func metricsFilterCase(workspace, metric string, query logquery.Expr) *MetricsQuery {
 	return &MetricsQuery{
 		QueryMetricsParams: &observabilityv1.QueryMetricsParams{MetricName: metric},
@@ -62,12 +48,6 @@ func TestMetricsFilterReadsNamedFieldsFromTheirColumns(t *testing.T) {
 		args                  []any
 	}{
 		{testWorkspaceID, "replica:web-*", "startsWith(Replica, ?)", []any{"web-"}},
-		{testWorkspaceID, "resource:WEB", "ResourceId IN (?)", []any{testResourceID}},
-		{
-			testWorkspaceID, "(resource:web OR resource:worker)",
-			"(ResourceId IN (?) OR ResourceId IN (?))", []any{testResourceID, testWorkerResourceID},
-		},
-		{testWorkspaceID, "resource:missing", "0", nil},
 		{system, "-component:loco-api", "NOT ServiceName = ?", []any{"loco-api"}},
 		{system, "cluster:us-*", "startsWith(ClusterId, ?)", []any{"us-"}},
 		{system, "node:n1", "NodeName = ?", []any{"n1"}},

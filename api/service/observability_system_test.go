@@ -500,6 +500,7 @@ func TestSystemScopeRejectsWorkspaceFiltersAndNumbersOnIdentities(t *testing.T) 
 		"build:web":     "build",
 		"component:>5":  "component does not compare numbers",
 		"-cluster:1..2": "cluster does not compare numbers",
+		"node:<=3":      "node does not compare numbers",
 	} {
 		_, logsErr := client.QueryLogs(ctx, &adminv1.QueryLogsRequest{
 			Params: &observabilityv1.QueryLogsParams{
