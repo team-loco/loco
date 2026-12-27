@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -206,6 +207,8 @@ func TestANewerBuildDoesNotPassOlderWaitingBuilds(t *testing.T) {
 
 	newer := f.queued(t)
 	wantStatus(t, f.get(t, superseded), buildv1.BuildStatus_BUILD_STATUS_CANCELED)
+	f.wantWaiting(t, waitsForOneBuild, older, newer)
+	f.startWaiting(t)
 	f.wantStarted(t, older)
 	f.wantWaiting(t, waitsForOneBuild, newer)
 }
@@ -227,7 +230,7 @@ func TestConcurrentStartsKeepTheLimit(t *testing.T) {
 	for _, build := range builds {
 		racing.Go(func() {
 			<-release
-			errs <- f.server.queueUploadedBuild(t.Context(), f.pool, f.queries, f.bucket, build)
+			errs <- f.server.queueUploadedBuild(f.ctx, f.pool, f.queries, f.bucket, build)
 		})
 		racing.Go(func() {
 			<-release
@@ -277,9 +280,7 @@ CREATE TRIGGER refuse_start BEFORE UPDATE ON builds FOR EACH ROW WHEN (OLD.id = 
 EXECUTE FUNCTION refuse_start()`); err != nil {
 		t.Fatal(err)
 	}
-	if err := NewWaitingBuildStarter(f.pool, f.server.config, f.server.counts).Run(t.Context()); err == nil {
-		t.Fatal("the run reported no error for the organization whose builds cannot start")
-	}
+	f.startWaiting(t)
 	f.wantStarted(t, ids[5])
 }
 
@@ -311,6 +312,65 @@ func TestLoweringTheLimitStopsNoBuild(t *testing.T) {
 	f.startWaiting(t)
 	f.wantStarted(t, second)
 	f.wantWaiting(t, waitsForOneBuild, waiting)
+}
+
+func TestAWaitingBuildNamesTheChangedLimit(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	f.setLimit(t, limits.ConcurrentBuildsPerOrg, 2)
+	f.queued(t)
+	f.queueOther(t)
+	waiting := f.queueOther(t)
+	f.setLimit(t, limits.ConcurrentBuildsPerOrg, 1)
+	f.startWaiting(t)
+	f.wantWaiting(t, waitsForOneBuild, waiting)
+}
+
+func TestStartingABuildNamesTheCallerOnlyForItsOwnBuild(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	f.setLimit(t, limits.ConcurrentBuildsPerOrg, 1)
+	own, waited := f.queued(t), f.queueOther(t)
+	f.report(t, own, agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED)
+	f.startWaiting(t)
+	f.wantStarted(t, waited)
+
+	producers := map[string]genDb.ProducerType{own: genDb.ProducerTypeApi, waited: genDb.ProducerTypeScheduler}
+	for id, want := range producers {
+		var producer genDb.ProducerType
+		if err := f.pool.QueryRow(
+			t.Context(), `SELECT producer_type FROM events WHERE type = 'build.started' AND subject_id = $1`, id,
+		).Scan(&producer); err != nil {
+			t.Fatal(err)
+		}
+		if producer != want {
+			t.Errorf("build.started producer = %s, want %s", producer, want)
+		}
+		var requests int
+		if err := f.pool.QueryRow(
+			t.Context(), `SELECT COUNT(*) FROM audit_log WHERE action = 'build.start_requested' AND target_id = $1`, id,
+		).Scan(&requests); err != nil {
+			t.Fatal(err)
+		}
+		if requests != 1 {
+			t.Errorf("%d start requests recorded for build %s, want 1", requests, id)
+		}
+	}
+}
+
+func TestABuildIsRefusedWhenNoClusterRunsItsPlatform(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	id := uuid.MustParse(f.uploaded(t, f.resourceID))
+	if _, err := f.pool.Exec(t.Context(), `UPDATE builds SET platform = 'linux/arm64' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.server.queueBuild(f.ctx, f.pool, id, f.resourceID); !errors.Is(err, errNoBuildCluster) {
+		t.Fatalf("queue build = %v, want %v", err, errNoBuildCluster)
+	}
+	if status := f.row(t, id.String()).Status; status != genDb.BuildStatusAwaitingUpload {
+		t.Fatalf("refused build is %s, want it to await its start", status)
+	}
 }
 
 func TestASilentClusterHoldsNoPlaceAndItsReturnStopsNoBuild(t *testing.T) {

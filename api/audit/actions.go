@@ -73,6 +73,7 @@ const (
 	WebhookTest                = "webhook.test"
 	WebhookDeliveryRedelivered = "webhook_delivery.redelivered"
 	BuildRequested             = "build.requested"
+	BuildStartRequested        = "build.start_requested"
 	BuildCancelRequested       = "build.cancel_requested"
 	DeploymentRequested        = "deployment.requested"
 	DeploymentCancelRequested  = "deployment.cancel_requested"
@@ -162,6 +163,7 @@ var Actions = []string{
 	WebhookTest,
 	WebhookDeliveryRedelivered,
 	BuildRequested,
+	BuildStartRequested,
 	BuildCancelRequested,
 	DeploymentRequested,
 	DeploymentCancelRequested,

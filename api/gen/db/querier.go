@@ -172,7 +172,7 @@ type Querier interface {
 	ExpireAuditRecords(ctx context.Context, arg ExpireAuditRecordsParams) ([]int64, error)
 	// Locks each build's resource before the build, in resource id order.
 	ExpireAwaitingUploadBuilds(ctx context.Context, arg ExpireAwaitingUploadBuildsParams) ([]ExpireAwaitingUploadBuildsRow, error)
-	// Records what the organization's waiting builds wait for: their turn, or a cluster when their platform has none.
+	// Records what each waiting build, or only_id alone, waits for: its turn, or a cluster when its platform has none.
 	ExplainWaitingBuilds(ctx context.Context, arg ExplainWaitingBuildsParams) error
 	ExtendInvitation(ctx context.Context, arg ExtendInvitationParams) (Invitation, error)
 	ExtendPreview(ctx context.Context, arg ExtendPreviewParams) (PreviewEnvironment, error)
@@ -424,7 +424,7 @@ type Querier interface {
 	ListOrgResources(ctx context.Context, arg ListOrgResourcesParams) ([]ListOrgResourcesRow, error)
 	ListOrgSummariesByIDs(ctx context.Context, orgIds []uuid.UUID) ([]ListOrgSummariesByIDsRow, error)
 	ListOrgsForUser(ctx context.Context, arg ListOrgsForUserParams) ([]ListOrgsForUserRow, error)
-	// The organizations with a waiting build and fewer started builds than their limit, the longest waiting first.
+	// The organizations with room and a startable build; counts as CountOrgStartedBuilds does, update them together.
 	ListOrgsWithBuildsToStart(ctx context.Context, arg ListOrgsWithBuildsToStartParams) ([]uuid.UUID, error)
 	ListOtherRegionPlacements(ctx context.Context, arg ListOtherRegionPlacementsParams) ([]uuid.UUID, error)
 	ListPendingPlacements(ctx context.Context, clusterID uuid.UUID) ([]ListPendingPlacementsRow, error)
@@ -681,8 +681,7 @@ type Querier interface {
 	StartAuthStates(ctx context.Context, arg StartAuthStatesParams) (int64, error)
 	StartBuildImageDeletion(ctx context.Context, id uuid.UUID) error
 	StartSystemElevation(ctx context.Context, arg StartSystemElevationParams) (SystemElevation, error)
-	// Gives the organization's oldest waiting builds the cluster that runs their platform. A build whose platform
-	// has none keeps waiting and holds up no other.
+	// Gives the organization's oldest waiting builds a cluster, or only_id alone when it is among them.
 	StartWaitingBuilds(ctx context.Context, arg StartWaitingBuildsParams) ([]StartWaitingBuildsRow, error)
 	// Records each organization's count, writing only rows that change, and forgets every other organization,
 	// which holds no bucket any more.

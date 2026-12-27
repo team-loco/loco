@@ -13,7 +13,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 )
 
-// Lock order: organization, workspace, environments by id, environment key, resources by id,
+// Lock order: organization, lockOrgBuilds, workspace, environments by id, environment key, resources by id,
 // clusters; their builds, deployments, placements last. A write locks the environments it changes,
 // or every environment of the workspace when it changes a resource they share. Agent apply
 // reports lock the resource only; a build report shares the resource's workspace, then locks the

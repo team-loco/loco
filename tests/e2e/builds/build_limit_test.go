@@ -19,6 +19,7 @@ func TestABuildPastTheOrganizationsLimitWaitsItsTurn(t *testing.T) {
 			Type: resourcev1.ResourceType_RESOURCE_TYPE_SERVICE,
 			Spec: &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Service{Service: &resourcev1.ServiceSpec{
 				Routing: &resourcev1.RoutingConfig{Port: new(int32(8080))},
+				Regions: oneSmallReplica(),
 			}}},
 		})
 		if err != nil {
@@ -46,5 +47,12 @@ func TestABuildPastTheOrganizationsLimitWaitsItsTurn(t *testing.T) {
 	if next.GetStartedAt().AsTime().Before(done.GetFinishedAt().AsTime()) {
 		t.Errorf("second build started %s, before the first finished %s",
 			next.GetStartedAt().AsTime(), done.GetFinishedAt().AsTime())
+	}
+}
+
+// oneSmallReplica runs a service as one replica in the platform's region.
+func oneSmallReplica() map[string]*resourcev1.RegionTarget {
+	return map[string]*resourcev1.RegionTarget{
+		p.Region: {Enabled: true, Cpu: "100m", Memory: "64Mi", MinReplicas: 1, MaxReplicas: 1},
 	}
 }

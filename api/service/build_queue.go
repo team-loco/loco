@@ -2,8 +2,9 @@ package service
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -16,10 +17,16 @@ import (
 )
 
 const (
-	buildQueuedMessage     = "queued"
-	buildNoClusterMessage  = "Waiting for a cluster that accepts builds"
-	buildTurnMessage       = "Waiting for another build to finish: the organization runs %d builds at once"
-	buildSingleTurnMessage = "Waiting for another build to finish: the organization runs 1 build at once"
+	buildQueuedMessage    = "queued"
+	buildNoClusterMessage = "Waiting for a cluster that accepts builds"
+	buildTurnMessage      = "Waiting for another build to finish: the organization runs %s at once"
+
+	// WaitingBuildsInterval is how often one replica starts the builds that waited for another to finish.
+	WaitingBuildsInterval = 5 * time.Second
+	// waitingBuildsBudget ends a run before the next one is due.
+	waitingBuildsBudget = WaitingBuildsInterval - time.Second
+	// orgStartTimeout bounds one organization's share of a run.
+	orgStartTimeout = time.Second
 )
 
 // WaitingBuildStarter starts the queued builds that wait for another build of their organization to finish.
@@ -36,28 +43,44 @@ func NewWaitingBuildStarter(
 	return &WaitingBuildStarter{db: db, builds: buildRecorder{config: config, counts: counts}}
 }
 
-// Run starts the waiting builds of each organization below its limit, in a transaction of its own. An
-// organization that fails stays for the next run and holds up no other.
+// Run starts what each organization has room for, and logs errors because a failed job waits out a retry backoff.
 func (s *WaitingBuildStarter) Run(ctx context.Context) error {
-	orgIDs, err := genDb.New(s.db).ListOrgsWithBuildsToStart(ctx, genDb.ListOrgsWithBuildsToStartParams{
+	ctx, cancel := context.WithTimeout(ctx, waitingBuildsBudget)
+	defer cancel()
+	ctx = events.WithProducer(ctx, events.Producer{Type: genDb.ProducerTypeScheduler})
+	queries := genDb.New(s.db)
+	if err := s.builds.explainWaitingBuilds(ctx, queries, nil); err != nil {
+		slog.ErrorContext(ctx, "explain waiting builds", "error", err)
+	}
+	orgIDs, err := queries.ListOrgsWithBuildsToStart(ctx, genDb.ListOrgsWithBuildsToStartParams{
 		SilentAfterSeconds: s.builds.config.ClusterSilentAfter.Seconds(),
 		DefaultLimit:       limits.ConcurrentBuildsPerOrg.Value(s.builds.counts),
 	})
 	if err != nil {
-		return fmt.Errorf("list organizations with builds to start: %w", err)
+		slog.ErrorContext(ctx, "list organizations with builds to start", "error", err)
+		return nil
 	}
-	var errs []error
-	for _, orgID := range orgIDs {
-		if err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-			if lockErr := lockOrgBuilds(ctx, qtx, orgID); lockErr != nil {
-				return lockErr
-			}
-			return s.builds.startWaitingBuilds(ctx, qtx, orgID)
-		}); err != nil {
-			errs = append(errs, fmt.Errorf("start waiting builds of organization %s: %w", orgID, err))
+	for done, orgID := range orgIDs {
+		if ctx.Err() != nil {
+			slog.WarnContext(ctx, "waiting builds left for the next run", "organizations", len(orgIDs)-done)
+			return nil
+		}
+		if err = s.startOrgBuilds(ctx, orgID); err != nil && ctx.Err() == nil {
+			slog.ErrorContext(ctx, "start waiting builds", "org_id", orgID, "error", err)
 		}
 	}
-	return errors.Join(errs...)
+	return nil
+}
+
+func (s *WaitingBuildStarter) startOrgBuilds(ctx context.Context, orgID uuid.UUID) error {
+	ctx, cancel := context.WithTimeout(ctx, orgStartTimeout)
+	defer cancel()
+	return withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		if err := lockOrgBuilds(ctx, qtx, orgID); err != nil {
+			return err
+		}
+		return s.builds.startWaitingBuilds(ctx, qtx, orgID, nil)
+	})
 }
 
 // lockOrgBuilds orders the transactions that start the organization's builds.
@@ -70,9 +93,13 @@ func lockOrgBuilds(ctx context.Context, qtx *genDb.Queries, orgID uuid.UUID) err
 	return nil
 }
 
-// startWaitingBuilds sends the organization's oldest waiting builds to their clusters while it runs fewer
-// than its limit, and records what the others wait for. The caller holds lockOrgBuilds.
-func (s buildRecorder) startWaitingBuilds(ctx context.Context, qtx *genDb.Queries, orgID uuid.UUID) error {
+// startWaitingBuilds starts the oldest waiting builds while there is room, or onlyID alone, under lockOrgBuilds.
+func (s buildRecorder) startWaitingBuilds(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	orgID uuid.UUID,
+	onlyID *uuid.UUID,
+) error {
 	effective, err := limits.ForOrg(ctx, qtx, s.counts, orgID)
 	if err != nil {
 		return err
@@ -88,8 +115,9 @@ func (s buildRecorder) startWaitingBuilds(ctx context.Context, qtx *genDb.Querie
 	if err != nil {
 		return fmt.Errorf("count started builds: %w", err)
 	}
-	started, err := qtx.StartWaitingBuilds(ctx, genDb.StartWaitingBuildsParams{
+	builds, err := qtx.StartWaitingBuilds(ctx, genDb.StartWaitingBuildsParams{
 		OrgID:              orgID,
+		OnlyID:             onlyID,
 		MaxBuilds:          max(limit-int32(held), 0),
 		SilentAfterSeconds: silentAfter,
 		Message:            buildQueuedMessage,
@@ -98,7 +126,7 @@ func (s buildRecorder) startWaitingBuilds(ctx context.Context, qtx *genDb.Querie
 		return fmt.Errorf("start waiting builds: %w", err)
 	}
 	var clusters []uuid.UUID
-	for _, build := range started {
+	for _, build := range builds {
 		clusters = append(clusters, build.ClusterID)
 		if err = events.Observe(ctx, qtx, events.Observation{
 			Type:          events.BuildStarted,
@@ -114,15 +142,17 @@ func (s buildRecorder) startWaitingBuilds(ctx context.Context, qtx *genDb.Querie
 			return err
 		}
 	}
-	if err = notifyClusters(ctx, qtx, clusters); err != nil {
-		return err
-	}
-	message := buildSingleTurnMessage
-	if limit > 1 {
-		message = fmt.Sprintf(buildTurnMessage, limit)
-	}
-	if err = qtx.ExplainWaitingBuilds(ctx, genDb.ExplainWaitingBuildsParams{
-		OrgID: orgID, SilentAfterSeconds: silentAfter, TurnMessage: message, ClusterMessage: buildNoClusterMessage,
+	return notifyClusters(ctx, qtx, clusters)
+}
+
+// explainWaitingBuilds records what every waiting build, or onlyID alone, waits for.
+func (s buildRecorder) explainWaitingBuilds(ctx context.Context, queries *genDb.Queries, onlyID *uuid.UUID) error {
+	if err := queries.ExplainWaitingBuilds(ctx, genDb.ExplainWaitingBuildsParams{
+		OnlyID:             onlyID,
+		SilentAfterSeconds: s.config.ClusterSilentAfter.Seconds(),
+		DefaultLimit:       limits.ConcurrentBuildsPerOrg.Value(s.counts),
+		TurnMessage:        buildTurnMessage,
+		ClusterMessage:     buildNoClusterMessage,
 	}); err != nil {
 		return fmt.Errorf("record what builds wait for: %w", err)
 	}

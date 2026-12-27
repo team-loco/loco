@@ -72,6 +72,7 @@ var declared = map[string][]string{
 
 	buildv1connect.BuildServiceCreateBuildProcedure:       {BuildRequested},
 	buildv1connect.BuildServiceCreateGitHubBuildProcedure: {BuildRequested},
+	buildv1connect.BuildServiceStartBuildProcedure:        {BuildStartRequested},
 
 	githubv1connect.GitHubServiceCompleteInstallationProcedure:   {OrgUpdated},
 	githubv1connect.GitHubServiceDisconnectInstallationProcedure: {OrgUpdated, ResourceUpdated},
@@ -175,7 +176,6 @@ var notAudited = map[string]string{
 	agentv1connect.AgentServiceRegisterProcedure: "a cluster's agent connecting; " +
 		"cluster.registered is recorded with principal system",
 	agentv1connect.AgentServiceSyncProcedure:                      "agent reports are operational events",
-	buildv1connect.BuildServiceStartBuildProcedure:                "the builder starting work is the build.started event",
 	authv1connect.AuthServiceStartWebLoginProcedure:               "sign-in step before any principal exists",
 	githubv1connect.GitHubServiceAuthorizeInstallationProcedure:   "the completed connection records org.updated",
 	githubv1connect.GitHubServiceStartInstallationProcedure:       "the completed connection records org.updated",

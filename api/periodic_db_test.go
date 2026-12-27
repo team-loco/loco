@@ -12,6 +12,7 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/db"
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -191,6 +192,82 @@ func TestJobsRunEveryPeriodicJob(t *testing.T) {
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("completed jobs = %v, want %v", completed, want)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// insertWaitingBuild queues a build without a cluster in an organization of its own.
+func insertWaitingBuild(t *testing.T, pool *pgxpool.Pool) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	if err := pool.QueryRow(t.Context(), `
+WITH org AS (
+    INSERT INTO organizations (name) VALUES (gen_random_uuid()::text) RETURNING id
+), workspace AS (
+    INSERT INTO workspaces (org_id, name, created_by) SELECT id, 'ws', gen_random_uuid() FROM org RETURNING id
+), resource AS (
+    INSERT INTO resources (workspace_id, slug, name, type, description, created_by)
+    SELECT id, 'svc', 'svc', 'service', '', gen_random_uuid() FROM workspace RETURNING id
+)
+INSERT INTO builds (resource_id, status, source_type, source_key, source_size, image_repository, platform,
+                    requested_by_audit_id)
+SELECT id, 'queued', 'upload', gen_random_uuid()::text, 1, 'registry.loco.test/x', 'linux/amd64', $1 FROM resource
+RETURNING id`, dbtest.AuditRecord(t, pool, audit.BuildRequested)).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestAFailingOrganizationDoesNotDelayTheNextRun(t *testing.T) {
+	pool := dbtest.NewPool(t)
+	dbtest.SeedRegion(t, pool, "us-ca-1")
+	if _, err := pool.Exec(t.Context(), `
+WITH c AS (
+    INSERT INTO clusters (platforms, name, region, provider, is_active, is_default)
+    VALUES (ARRAY['linux/amd64'], 'c1', 'us-ca-1', 'kind', true, true) RETURNING id
+)
+INSERT INTO cluster_heartbeats (cluster_id, last_heartbeat, health_status) SELECT id, NOW(), 'healthy' FROM c`,
+	); err != nil {
+		t.Fatal(err)
+	}
+	failing := insertWaitingBuild(t, pool)
+	if _, err := pool.Exec(t.Context(), `
+CREATE FUNCTION refuse_start() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE 'refused'; END $$;
+CREATE TRIGGER refuse_start BEFORE UPDATE ON builds FOR EACH ROW WHEN (OLD.id = '`+failing.String()+`')
+EXECUTE FUNCTION refuse_start()`); err != nil {
+		t.Fatal(err)
+	}
+	starter := service.NewWaitingBuildStarter(
+		pool, service.BuildConfig{ClusterSilentAfter: time.Minute}, limits.Defaults(),
+	)
+	runs := make(chan struct{}, 1)
+	workers := river.NewWorkers()
+	job := every[waitingBuildsArgs](workers, service.WaitingBuildsInterval, func(ctx context.Context) error {
+		err := starter.Run(ctx)
+		select {
+		case runs <- struct{}{}:
+		default:
+		}
+		return err
+	})
+	startJobs(t, pool, workers, []*river.PeriodicJob{job})
+	// A job that failed twice waits 16 seconds for its third attempt.
+	<-runs
+	<-runs
+	next := insertWaitingBuild(t, pool)
+	deadline := time.Now().Add(2 * service.WaitingBuildsInterval)
+	for {
+		var started bool
+		if err := pool.QueryRow(t.Context(), `SELECT cluster_id IS NOT NULL FROM builds WHERE id = $1`, next).
+			Scan(&started); err != nil {
+			t.Fatal(err)
+		}
+		if started {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the waiting build did not start on schedule after runs with a failing organization")
 		}
 		time.Sleep(100 * time.Millisecond)
 	}

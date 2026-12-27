@@ -248,7 +248,7 @@ func (w *GitHubPushWorker) deploy(ctx context.Context, tx pgx.Tx, job *river.Job
 			"resourceId", target.resource.ID, "environmentId", target.env.ID)
 		return nil
 	}
-	if _, err = buildCluster(ctx, qtx, w.builds.config); err != nil {
+	if _, err = buildCluster(ctx, qtx, w.builds.config, string(w.builds.config.TargetPlatform)); err != nil {
 		return err
 	}
 	buildID, err := w.builds.queueGitHubBuild(ctx, tx, river.ClientFromContext[pgx.Tx](ctx), target.resource,

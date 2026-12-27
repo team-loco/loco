@@ -379,20 +379,25 @@ func (s *BuildServer) StartBuild(
 }
 
 func (s *BuildServer) buildCluster(ctx context.Context) (uuid.UUID, error) {
-	return buildCluster(ctx, s.queries, s.config)
+	return buildCluster(ctx, s.queries, s.config, string(s.config.TargetPlatform))
 }
 
-// buildCluster picks the cluster a new build of the installation's platform runs on.
-func buildCluster(ctx context.Context, queries genDb.Querier, config BuildConfig) (uuid.UUID, error) {
+// buildCluster picks the cluster a new build of the platform runs on.
+func buildCluster(
+	ctx context.Context,
+	queries genDb.Querier,
+	config BuildConfig,
+	platform string,
+) (uuid.UUID, error) {
 	clusterID, err := queries.GetBuildCluster(
 		ctx,
 		genDb.GetBuildClusterParams{
 			SilentAfterSeconds: config.ClusterSilentAfter.Seconds(),
-			Platform:           string(config.TargetPlatform),
+			Platform:           platform,
 		},
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return uuid.UUID{}, buildsUnavailable(fmt.Errorf("%w for %s", errNoBuildCluster, config.TargetPlatform))
+		return uuid.UUID{}, buildsUnavailable(fmt.Errorf("%w for %s", errNoBuildCluster, platform))
 	}
 	if err != nil {
 		return uuid.UUID{}, fmt.Errorf("get build cluster: %w", err)
@@ -417,8 +422,7 @@ func (s buildRecorder) queueUploadedBuild(
 	return nil
 }
 
-// queueBuild queues the build, cancels the ones it supersedes and starts the organization's builds
-// that its limit has room for.
+// queueBuild queues the build, cancels the ones it supersedes and starts it if its turn has come.
 func (s buildRecorder) queueBuild(
 	ctx context.Context,
 	pool *pgxpool.Pool,
@@ -446,7 +450,7 @@ func (s buildRecorder) queueBuild(
 		if getErr != nil {
 			return fmt.Errorf("read queued build target: %w", getErr)
 		}
-		if _, clusterErr := buildCluster(ctx, qtx, s.config); clusterErr != nil {
+		if _, clusterErr := buildCluster(ctx, qtx, s.config, build.Platform); clusterErr != nil {
 			return clusterErr
 		}
 		superseded, cancelErr := qtx.CancelOtherActiveBuilds(ctx, genDb.CancelOtherActiveBuildsParams{
@@ -489,7 +493,20 @@ func (s buildRecorder) queueBuild(
 		if notifyErr := notifyClusters(ctx, qtx, clusters); notifyErr != nil {
 			return notifyErr
 		}
-		return s.startWaitingBuilds(ctx, qtx, owner.OrgID)
+		if build.SourceType == buildSourceTypeUpload {
+			if auditErr := audit.Record(ctx, qtx, audit.Action{
+				Name:          audit.BuildStartRequested,
+				ResourceID:    new(resourceID),
+				EnvironmentID: build.OriginEnvironmentID,
+				Target:        audit.Target{Type: events.SubjectBuild, ID: new(buildID)},
+			}); auditErr != nil {
+				return auditErr
+			}
+		}
+		if startErr := s.startWaitingBuilds(ctx, qtx, owner.OrgID, &buildID); startErr != nil {
+			return startErr
+		}
+		return s.explainWaitingBuilds(ctx, qtx, &buildID)
 	})
 	if err != nil {
 		return nil, err

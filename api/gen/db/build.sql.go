@@ -411,13 +411,16 @@ FROM (
         WHERE cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat, $1::float8)
           AND c.role IN ('builds', 'all')
           AND b.platform = ANY(c.platforms)
-    ) THEN $2::text ELSE $3::text END AS message
+    ) THEN format($2::text, CASE COALESCE(o.concurrent_builds_per_org, $3::int)
+        WHEN 1 THEN '1 build' ELSE COALESCE(o.concurrent_builds_per_org, $3::int) || ' builds' END)
+      ELSE $4::text END AS message
     FROM builds b
     JOIN resources r ON r.id = b.resource_id
     JOIN workspaces w ON w.id = r.workspace_id
-    WHERE w.org_id = $4
-      AND b.status = 'queued'
+    LEFT JOIN org_limit_overrides o ON o.org_id = w.org_id
+    WHERE b.status = 'queued'
       AND b.cluster_id IS NULL
+      AND ($5::uuid IS NULL OR b.id = $5)
 ) waiting
 WHERE builds.id = waiting.id
   AND builds.status = 'queued'
@@ -426,19 +429,21 @@ WHERE builds.id = waiting.id
 `
 
 type ExplainWaitingBuildsParams struct {
-	SilentAfterSeconds float64   `json:"silentAfterSeconds"`
-	TurnMessage        string    `json:"turnMessage"`
-	ClusterMessage     string    `json:"clusterMessage"`
-	OrgID              uuid.UUID `json:"orgId"`
+	SilentAfterSeconds float64    `json:"silentAfterSeconds"`
+	TurnMessage        string     `json:"turnMessage"`
+	DefaultLimit       int32      `json:"defaultLimit"`
+	ClusterMessage     string     `json:"clusterMessage"`
+	OnlyID             *uuid.UUID `json:"onlyId"`
 }
 
-// Records what the organization's waiting builds wait for: their turn, or a cluster when their platform has none.
+// Records what each waiting build, or only_id alone, waits for: its turn, or a cluster when its platform has none.
 func (q *Queries) ExplainWaitingBuilds(ctx context.Context, arg ExplainWaitingBuildsParams) error {
 	_, err := q.db.Exec(ctx, explainWaitingBuilds,
 		arg.SilentAfterSeconds,
 		arg.TurnMessage,
+		arg.DefaultLimit,
 		arg.ClusterMessage,
-		arg.OrgID,
+		arg.OnlyID,
 	)
 	return err
 }
@@ -1181,11 +1186,18 @@ func (q *Queries) ListLatestSucceededBuildsForResources(ctx context.Context, arg
 
 const listOrgsWithBuildsToStart = `-- name: ListOrgsWithBuildsToStart :many
 WITH waiting AS MATERIALIZED (
-    SELECT w.org_id, MIN(b.created_at) AS since FROM builds b
+    SELECT DISTINCT w.org_id FROM builds b
     JOIN resources r ON r.id = b.resource_id
     JOIN workspaces w ON w.id = r.workspace_id
-    WHERE b.status = 'queued' AND b.cluster_id IS NULL
-    GROUP BY w.org_id
+    WHERE b.status = 'queued'
+      AND b.cluster_id IS NULL
+      AND EXISTS (
+        SELECT 1 FROM clusters c
+        JOIN cluster_heartbeats h ON h.cluster_id = c.id
+        WHERE cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat, $1::float8)
+          AND c.role IN ('builds', 'all')
+          AND b.platform = ANY(c.platforms)
+    )
 )
 SELECT waiting.org_id FROM waiting
 LEFT JOIN org_limit_overrides o ON o.org_id = waiting.org_id
@@ -1199,7 +1211,7 @@ WHERE (
       AND b.status IN ('queued', 'running')
       AND cluster_is_serving(true, c.removed_at, h.last_heartbeat, $1::float8)
 ) < COALESCE(o.concurrent_builds_per_org, $2::int)
-ORDER BY waiting.since, waiting.org_id
+ORDER BY random()
 `
 
 type ListOrgsWithBuildsToStartParams struct {
@@ -1207,7 +1219,7 @@ type ListOrgsWithBuildsToStartParams struct {
 	DefaultLimit       int32   `json:"defaultLimit"`
 }
 
-// The organizations with a waiting build and fewer started builds than their limit, the longest waiting first.
+// The organizations with room and a startable build; counts as CountOrgStartedBuilds does, update them together.
 func (q *Queries) ListOrgsWithBuildsToStart(ctx context.Context, arg ListOrgsWithBuildsToStartParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listOrgsWithBuildsToStart, arg.SilentAfterSeconds, arg.DefaultLimit)
 	if err != nil {
@@ -1643,18 +1655,18 @@ WITH next AS (
     CROSS JOIN LATERAL (
         SELECT c.id FROM clusters c
         JOIN cluster_heartbeats h ON h.cluster_id = c.id
-        WHERE cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat, $2::float8)
+        WHERE cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat, $3::float8)
           AND c.role IN ('builds', 'all')
           AND b.platform = ANY(c.platforms)
         ORDER BY c.created_at, c.id
         LIMIT 1
         FOR SHARE OF c
     ) target
-    WHERE w.org_id = $3
+    WHERE w.org_id = $4
       AND b.status = 'queued'
       AND b.cluster_id IS NULL
     ORDER BY b.created_at, b.id
-    LIMIT $4
+    LIMIT $5
     FOR UPDATE OF b
 )
 UPDATE builds
@@ -1662,14 +1674,16 @@ SET cluster_id = next.cluster_id,
     message = $1
 FROM next
 WHERE builds.id = next.id
+  AND ($2::uuid IS NULL OR builds.id = $2)
 RETURNING builds.id, builds.resource_id, builds.origin_environment_id, next.cluster_id::uuid AS cluster_id
 `
 
 type StartWaitingBuildsParams struct {
-	Message            string    `json:"message"`
-	SilentAfterSeconds float64   `json:"silentAfterSeconds"`
-	OrgID              uuid.UUID `json:"orgId"`
-	MaxBuilds          int32     `json:"maxBuilds"`
+	Message            string     `json:"message"`
+	OnlyID             *uuid.UUID `json:"onlyId"`
+	SilentAfterSeconds float64    `json:"silentAfterSeconds"`
+	OrgID              uuid.UUID  `json:"orgId"`
+	MaxBuilds          int32      `json:"maxBuilds"`
 }
 
 type StartWaitingBuildsRow struct {
@@ -1679,11 +1693,11 @@ type StartWaitingBuildsRow struct {
 	ClusterID           uuid.UUID  `json:"clusterId"`
 }
 
-// Gives the organization's oldest waiting builds the cluster that runs their platform. A build whose platform
-// has none keeps waiting and holds up no other.
+// Gives the organization's oldest waiting builds a cluster, or only_id alone when it is among them.
 func (q *Queries) StartWaitingBuilds(ctx context.Context, arg StartWaitingBuildsParams) ([]StartWaitingBuildsRow, error) {
 	rows, err := q.db.Query(ctx, startWaitingBuilds,
 		arg.Message,
+		arg.OnlyID,
 		arg.SilentAfterSeconds,
 		arg.OrgID,
 		arg.MaxBuilds,
