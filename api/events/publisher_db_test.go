@@ -105,6 +105,25 @@ func TestConcurrentPublishersAssignGapFreePositions(t *testing.T) {
 	}
 }
 
+func TestPublishDrainsABacklogLargerThanABatch(t *testing.T) {
+	pool := dbtest.NewPool(t)
+	const backlog = 2*events.PublishBatchSize + 1
+	if _, err := pool.Exec(
+		t.Context(),
+		"INSERT INTO events(type, producer_type) SELECT 'build.created', 'api' FROM generate_series(1, $1::int)",
+		backlog,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if err := events.Publish(t.Context(), pool); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := events.List(t.Context(), pool, events.Query{Stream: true, Limit: backlog + 1})
+	if err != nil || len(rows) != backlog {
+		t.Fatalf("published %d of %d (%v)", len(rows), backlog, err)
+	}
+}
+
 func TestPublisherStreamsLateCommitOnce(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	org := uuid.New()

@@ -35,27 +35,40 @@ func RunPublisher(ctx context.Context, pool *pgxpool.Pool) {
 	}
 }
 
-// Publish assigns consecutive positions to one batch of committed events and notifies their streams.
+// Publish assigns consecutive positions to the committed events and audit records, one batch per
+// transaction, until none are left, and notifies their streams after each batch.
 func Publish(ctx context.Context, pool *pgxpool.Pool) error {
+	for {
+		published, err := publishBatch(ctx, pool)
+		if err != nil {
+			return fmt.Errorf("assign event stream positions: %w", err)
+		}
+		if published < publishBatchSize {
+			return nil
+		}
+	}
+}
+
+// publishBatch publishes up to publishBatchSize records and returns how many it published.
+func publishBatch(ctx context.Context, pool *pgxpool.Pool) (int64, error) {
+	var published int64
 	err := pgx.BeginTxFunc(ctx, pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		q := genDb.New(tx)
-		position, err := q.LockEventStreamCounter(ctx)
+		before, err := q.LockEventStreamCounter(ctx)
 		if err != nil {
 			return err
 		}
-		published, err := q.PublishEvents(
+		after, err := q.PublishEvents(
 			ctx,
-			genDb.PublishEventsParams{Position: position, BatchSize: publishBatchSize},
+			genDb.PublishEventsParams{Position: before, BatchSize: publishBatchSize},
 		)
-		if err != nil || published == position {
+		if err != nil || after == before {
 			return err
 		}
+		published = after - before
 		return q.NotifyPublishedRecords(ctx, genDb.NotifyPublishedRecordsParams{
-			EventsChannel: EventsChannel, AuditChannel: AuditChannel, AfterPosition: position,
+			EventsChannel: EventsChannel, AuditChannel: AuditChannel, AfterPosition: before,
 		})
 	})
-	if err != nil {
-		return fmt.Errorf("assign event stream positions: %w", err)
-	}
-	return nil
+	return published, err
 }
