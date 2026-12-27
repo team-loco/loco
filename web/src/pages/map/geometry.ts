@@ -36,13 +36,26 @@ export interface Point {
 /** A cubic Bézier: start, two controls, end. */
 export type Curve = readonly [Point, Point, Point, Point];
 
-export interface MapLayout {
+/** A part of the map, from its top left corner. */
+export interface Area extends Point {
+	width: number;
+	height: number;
+}
+
+/** Everything drawn, and the area that holds it. */
+export interface MapLayout extends Area {
 	/** Each box's top left corner. */
 	positions: ReadonlyMap<string, Point>;
 	/** Each line, under `lineKey`. */
 	lines: ReadonlyMap<string, readonly Curve[]>;
-	width: number;
-	height: number;
+	size: MapSize;
+}
+
+/** The smallest area that holds both. */
+export function join(a: Area, b: Area): Area {
+	const [x, y] = [Math.min(a.x, b.x), Math.min(a.y, b.y)];
+	const [right, bottom] = [Math.max(a.x + a.width, b.x + b.width), Math.max(a.y + a.height, b.y + b.height)];
+	return { x, y, width: right - x, height: bottom - y };
 }
 
 /** The key a line's curves are held under. */
@@ -57,6 +70,6 @@ export function pathOf(curves: readonly Curve[]): string {
 }
 
 /** The most a graph drawn `width` wide, and `height` tall when given, is scaled to show all of it. */
-export function fitZoom(layout: MapLayout, width: number, height = Number.POSITIVE_INFINITY): number {
+export function fitZoom(layout: Area, width: number, height = Number.POSITIVE_INFINITY): number {
 	return Math.min(1, width / layout.width, height / layout.height);
 }

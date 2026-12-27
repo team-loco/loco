@@ -1,0 +1,131 @@
+import { describe, expect, test } from "bun:test";
+
+import { align, arrange, freePlace, hold, overlap } from "./arrange";
+import { CARD_SIZE, PILL_SIZE, lineKey, type MapLayout, type MapSize, type Point } from "./geometry";
+import { layoutMap } from "./layout";
+import { crosses } from "./route";
+
+const ids = ["web", "api", "auth", "worker", "postgres", "redis", "bucket", "mailer"];
+const links = [
+	["web", "api"],
+	["web", "auth"],
+	["api", "postgres"],
+	["api", "redis"],
+	["worker", "postgres"],
+	["worker", "bucket"],
+	["worker", "mailer"],
+	["auth", "postgres"],
+].map(([from, to]) => ({ from: from!, to: to! }));
+const automatic = layoutMap(
+	ids.map((id) => ({ id, name: id })),
+	links,
+	CARD_SIZE,
+);
+
+const overlapping = ({ positions }: MapLayout, { width, height }: MapSize) => {
+	const boxes = [...positions];
+	return boxes.flatMap(([id, a], i) =>
+		boxes
+			.slice(i + 1)
+			.filter(([, b]) => Math.abs(a.x - b.x) < width && Math.abs(a.y - b.y) < height)
+			.map(([other]) => `${id} ${other}`),
+	);
+};
+
+const covered = ({ positions, lines, size }: MapLayout) =>
+	links.flatMap(({ from, to }) =>
+		[...positions]
+			.filter(([id, at]) => id !== from && id !== to && crosses(lines.get(lineKey(from, to))!, at, size))
+			.map(([id]) => `${from} ${to} behind ${id}`),
+	);
+
+test("a placed box stays where it was put, and the others keep their automatic places", () => {
+	const layout = arrange(automatic, new Map([["postgres", { x: 40, y: -300 }]]), links, CARD_SIZE);
+	expect(layout.positions.get("postgres")).toEqual({ x: 40, y: -300 });
+	for (const id of ids.filter((other) => other !== "postgres"))
+		expect(layout.positions.get(id)).toEqual(automatic.positions.get(id));
+	expect(layout.y).toBeLessThan(-300);
+});
+
+test("a box with no place makes way for one placed over it", () => {
+	const taken = automatic.positions.get("api")!;
+	const layout = arrange(automatic, new Map([["web", taken]]), links, CARD_SIZE);
+	expect(layout.positions.get("web")).toEqual(taken);
+	expect(overlapping(layout, CARD_SIZE)).toEqual([]);
+});
+
+test("a place saved for a resource that isn't on the map is left out", () => {
+	const layout = arrange(automatic, new Map([["gone", { x: 0, y: 0 }]]), links, CARD_SIZE);
+	expect(layout.positions).toEqual(new Map(automatic.positions));
+});
+
+const ARRANGED: Record<string, Record<string, Point>> = {
+	"a target left of its caller": { postgres: { x: -400, y: 100 } },
+	"a target above its caller": { postgres: { x: 330, y: -400 } },
+	"a target below its caller": { redis: { x: 330, y: 1200 } },
+	"a row": Object.fromEntries(ids.map((id, i) => [id, { x: i * 300, y: 0 }])),
+	"a column": Object.fromEntries(ids.map((id, i) => [id, { x: 0, y: i * 160 }])),
+	"a grid, backwards": Object.fromEntries(ids.map((id, i) => [id, { x: -(i % 3) * 320, y: Math.floor(i / 3) * 170 }])),
+};
+
+describe.each(Object.entries(ARRANGED))("%s", (_name, placed) => {
+	test.each([
+		["cards", CARD_SIZE],
+		["pills", PILL_SIZE],
+	])("%s: no box overlaps, no line passes behind another box, and all of it is in the area", (_size, size) => {
+		const layout = arrange(automatic, new Map(Object.entries(placed)), links, size);
+		expect(overlapping(layout, size)).toEqual([]);
+		expect(covered(layout)).toEqual([]);
+		const points = [
+			...[...layout.positions.values()].flatMap(({ x, y }) => [
+				{ x, y },
+				{ x: x + size.width, y: y + size.height },
+			]),
+			...[...layout.lines.values()].flat(2),
+		];
+		for (const { x, y } of points) {
+			expect(x).toBeGreaterThanOrEqual(layout.x);
+			expect(y).toBeGreaterThanOrEqual(layout.y);
+			expect(x).toBeLessThanOrEqual(layout.x + layout.width);
+			expect(y).toBeLessThanOrEqual(layout.y + layout.height);
+		}
+	});
+});
+
+test("every line starts at its caller's edge and ends at its target's", () => {
+	const { positions, lines } = arrange(automatic, new Map([["postgres", { x: 40, y: -300 }]]), links, CARD_SIZE);
+	const onEdge = ({ x, y }: Point, box: Point) => {
+		const [dx, dy] = [x - box.x, y - box.y];
+		const upright = (dx === 0 || dx === CARD_SIZE.width) && dy >= 0 && dy <= CARD_SIZE.height;
+		const level = (dy === 0 || dy === CARD_SIZE.height) && dx >= 0 && dx <= CARD_SIZE.width;
+		return upright || level;
+	};
+	for (const { from, to } of links) {
+		const curves = lines.get(lineKey(from, to))!;
+		expect(onEdge(curves[0]![0], positions.get(from)!)).toBe(true);
+		expect(onEdge(curves.at(-1)![3], positions.get(to)!)).toBe(true);
+	}
+});
+
+test("a held box goes over the others without moving them", () => {
+	const at = automatic.positions.get("api")!;
+	const layout = hold(automatic, "web", at, links);
+	expect(layout.positions).toEqual(new Map(automatic.positions).set("web", at));
+});
+
+test("a box dropped on others goes to the nearest free place", () => {
+	const others = [
+		{ x: 0, y: 0 },
+		{ x: 0, y: 90 },
+	];
+	expect(freePlace({ x: 500, y: 0 }, others)).toEqual({ x: 500, y: 0 });
+	const place = freePlace({ x: 10, y: 60 }, others);
+	expect(others.some((other) => overlap(place, other))).toBe(false);
+	expect(Math.hypot(place.x - 10, place.y - 60)).toBeLessThan(CARD_SIZE.width * 1.2);
+});
+
+test("a box lines up with one it is almost level with, in whole pixels the API accepts", () => {
+	const others = [{ x: 100, y: 200 }];
+	expect(align({ x: 104.4, y: 250.6 }, others)).toEqual({ x: 100, y: 251 });
+	expect(align({ x: 1e9, y: -1e9 }, others)).toEqual({ x: 100_000, y: -100_000 });
+});

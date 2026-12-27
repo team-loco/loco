@@ -6,7 +6,13 @@ import type { StatusStyle } from "@/components/design/StatusBadge";
 import { rowStatus, troubledRegions } from "@/pages/resources/row-status";
 import { TYPE_FILTERS } from "@/pages/resources/table";
 
-export function typeLabel(type: ResourceType): string {
+import type { MapNode } from "./graph";
+import { SERVICE_ICONS } from "./icons";
+
+/** What a node is: the kind its icon stands for, or its resource's type. */
+export function nodeLabel({ resource: { type }, icon }: MapNode): string {
+	const picked = SERVICE_ICONS.find((kind) => kind.icon === icon);
+	if (picked !== undefined) return picked.label;
 	return TYPE_FILTERS.find((filter) => filter.type === type)?.label ?? "Resource";
 }
 
@@ -20,8 +26,8 @@ const TYPE_ICON: Record<ResourceType, LucideIcon> = {
 	[ResourceType.UNSPECIFIED]: BoxIcon,
 };
 
-export function TypeIcon({ type }: { type: ResourceType }) {
-	const Icon = TYPE_ICON[type];
+export function NodeIcon({ node: { resource, icon } }: { node: MapNode }) {
+	const Icon = SERVICE_ICONS.find((kind) => kind.icon === icon)?.Icon ?? TYPE_ICON[resource.type];
 	return <Icon />;
 }
 

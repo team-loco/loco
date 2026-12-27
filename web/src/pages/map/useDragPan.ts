@@ -8,8 +8,17 @@ function onScrollbar(element: HTMLElement, press: PointerEvent): boolean {
 	return press.target === element && (offsetX >= element.clientWidth || offsetY >= element.clientHeight);
 }
 
-/** Mouse drag to pan a scroller, for presses that start inside its own element rather than in a popover. */
-export function useDragPan() {
+/** What a drag moves in place of the scroller. */
+export interface Drag {
+	move: (event: { clientX: number; clientY: number }) => void;
+	end: () => void;
+}
+
+/**
+ * Mouse drag to pan a scroller, for presses that start inside its own element rather than in a popover. `grab` can
+ * take a drag over, given where its press began.
+ */
+export function useDragPan(grab?: (target: Element, press: { clientX: number; clientY: number }) => Drag | undefined) {
 	const pannedRef = useRef(false);
 	const pressRef = useRef<AbortController | null>(null);
 	return {
@@ -26,24 +35,29 @@ export function useDragPan() {
 			const press = new AbortController();
 			pressRef.current = press;
 			const { signal } = press;
+			const { target, clientX, clientY } = event;
+			let drag: Drag | undefined;
 			let from = { x: event.clientX, y: event.clientY };
 			window.addEventListener(
 				"pointermove",
 				(move) => {
 					if (move.buttons === 0) {
-						press.abort();
+						release();
 						return;
 					}
 					const [dx, dy] = [move.clientX - from.x, move.clientY - from.y];
 					if (!pannedRef.current && Math.hypot(dx, dy) <= SLOP) return;
-					element.scrollBy(-dx, -dy);
-					from = { x: move.clientX, y: move.clientY };
+					if (!pannedRef.current && target instanceof Element) drag = grab?.(target, { clientX, clientY });
 					pannedRef.current = true;
+					if (drag === undefined) element.scrollBy(-dx, -dy);
+					else drag.move(move);
+					from = { x: move.clientX, y: move.clientY };
 				},
 				{ signal },
 			);
 			const release = () => {
 				press.abort();
+				drag?.end();
 			};
 			window.addEventListener("pointerup", release, { signal });
 			window.addEventListener("pointercancel", release, { signal });

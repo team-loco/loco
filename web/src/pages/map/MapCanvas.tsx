@@ -1,4 +1,5 @@
-import { lazy, Suspense, useId, useState, type FocusEvent } from "react";
+import type { ServiceMapIcon } from "@gen/loco/environment/v1/environment_pb";
+import { lazy, Suspense, useId, useState, type ComponentProps, type FocusEvent, type Ref } from "react";
 
 import { RegionChip } from "@/components/design/PlacementChips";
 import { Popover, PopoverContent, PopoverTrigger, createPopoverHandle } from "@/components/design/Popover";
@@ -6,10 +7,10 @@ import { StatusGlyph } from "@/components/design/StatusGlyph";
 import { Skeleton } from "@/components/design/Skeleton";
 import { cn } from "@/lib/utils";
 
-import { CARD_SIZE, PILL_SIZE, lineKey, pathOf, type MapLayout } from "./geometry";
+import { lineKey, pathOf, type MapLayout } from "./geometry";
 import type { Graph, MapEdge, MapNode } from "./graph";
 import { LineDetails } from "./LineDetails";
-import { TypeIcon, typeLabel, type NodeStatus } from "./node-kind";
+import { NodeIcon, nodeLabel, type NodeStatus } from "./node-kind";
 import type { MapScope } from "./useServiceMap";
 
 /** A box's details bring the Resources page's row menu, so they load when first opened. */
@@ -43,7 +44,7 @@ function CardBody({ node, statusId }: { node: MapNode; statusId: string }) {
 	return (
 		<span className="flex size-full items-center gap-2.5 px-3">
 			<span className="flex size-8 shrink-0 items-center justify-center rounded-[7px] bg-panel2 text-fg2 [&_svg]:size-4">
-				<TypeIcon type={node.resource.type} />
+				<NodeIcon node={node} />
 			</span>
 			<span className="flex min-w-0 flex-col">
 				<span title={node.resource.name} className="truncate text-[13.5px] font-semibold">
@@ -51,7 +52,7 @@ function CardBody({ node, statusId }: { node: MapNode; statusId: string }) {
 				</span>
 				{/* A problem in some regions takes the type's line, which the icon also tells. */}
 				{troubled === undefined ? (
-					<span className="text-[12px] text-fg3">{typeLabel(node.resource.type)}</span>
+					<span className="text-[12px] text-fg3">{nodeLabel(node)}</span>
 				) : (
 					<span className="flex min-w-0 whitespace-nowrap [&>span]:min-w-0">
 						<RegionChip title={status?.troubled.join(", ") ?? ""}>
@@ -70,13 +71,22 @@ function PillBody({ node, statusId }: { node: MapNode; statusId: string }) {
 	return (
 		<span title={node.resource.name} className="flex size-full min-w-0 items-center gap-1.5 px-2 text-[12.5px]">
 			<span className="shrink-0 text-fg2 [&_svg]:size-3.5">
-				<TypeIcon type={node.resource.type} />
+				<NodeIcon node={node} />
 			</span>
 			<span className="truncate font-medium">{node.resource.name}</span>
 			{status?.unwell && <Status status={status} id={statusId} />}
 		</span>
 	);
 }
+
+/** Opens the details of a map's box or line. */
+export type DetailsHandle = NonNullable<ComponentProps<typeof PopoverTrigger>["handle"]>;
+export const createDetailsHandle = (): DetailsHandle => createPopoverHandle();
+
+const BOX = "data-box";
+
+/** The ID of the box an element is part of. */
+export const boxAt = (element: Element) => element.closest(`[${BOX}]`)?.getAttribute(BOX) ?? undefined;
 
 /** The graph at `zoom`, each box and line opening its details. */
 export function MapCanvas({
@@ -85,24 +95,32 @@ export function MapCanvas({
 	scope,
 	linesHidden,
 	zoom,
+	details: popover,
 	compact = false,
 	matches,
+	held,
+	onPickIcon,
+	ref,
 }: {
 	graph: Graph;
 	layout: MapLayout;
 	scope: MapScope;
 	linesHidden: boolean;
 	zoom: number;
+	details: DetailsHandle;
 	compact?: boolean;
 	matches?: (node: MapNode) => boolean;
+	/** The box being dragged. */
+	held?: string | undefined;
+	/** Lets the reader pick a service's icon. */
+	onPickIcon?: ((id: string, icon: ServiceMapIcon) => void) | undefined;
+	ref?: Ref<HTMLDivElement> | undefined;
 }) {
-	const [popover] = useState(() => createPopoverHandle());
 	const canvasId = useId();
 	const triggerId = (key: string) => `${canvasId}${key}`;
 	// The box or line pointed at or focused from the keyboard.
 	const [active, setActive] = useState<string | null>(null);
-	const size = compact ? PILL_SIZE : CARD_SIZE;
-	const { positions, width, height } = layout;
+	const { positions, size, x, y, width, height } = layout;
 	const byId = new Map(graph.nodes.map((node) => [node.id, node]));
 	const matched = new Set(graph.nodes.filter((node) => matches?.(node) ?? true).map((node) => node.id));
 	// A poll can remove what is pointed at without its leave event.
@@ -131,7 +149,7 @@ export function MapCanvas({
 	const select = (id: string) => {
 		popover.open(triggerId(id));
 	};
-	const details = (key: unknown) => {
+	const content = (key: unknown) => {
 		const node = graph.nodes.find((n) => n.id === key);
 		if (node !== undefined)
 			return (
@@ -144,6 +162,7 @@ export function MapCanvas({
 							scope={scope}
 							linesHidden={linesHidden}
 							onSelect={select}
+							onPickIcon={onPickIcon}
 						/>
 					</Suspense>
 				</PopoverContent>
@@ -167,12 +186,18 @@ export function MapCanvas({
 		);
 	};
 	return (
-		<div className="relative m-auto shrink-0" style={{ width: width * zoom, height: height * zoom }}>
+		<div ref={ref} className="relative m-auto shrink-0" style={{ width: width * zoom, height: height * zoom }}>
 			<div
 				className="absolute top-0 left-0 origin-top-left"
-				style={{ width, height, transform: `scale(${String(zoom)})` }}
+				style={{ width, height, transform: `scale(${String(zoom)}) translate(${String(-x)}px, ${String(-y)}px)` }}
 			>
-				<svg width={width} height={height} className="absolute inset-0 overflow-visible">
+				<svg
+					width={width}
+					height={height}
+					viewBox={[x, y, width, height].join(" ")}
+					className="absolute overflow-visible"
+					style={{ left: x, top: y }}
+				>
 					<defs>
 						{["fg4", "fg2", "err"].map((tone) => (
 							<marker
@@ -244,13 +269,15 @@ export function MapCanvas({
 							handle={popover}
 							id={triggerId(node.id)}
 							payload={node.id}
-							aria-label={`${node.resource.name}, ${typeLabel(node.resource.type)}`}
+							{...{ [BOX]: node.id }}
+							aria-label={`${node.resource.name}, ${nodeLabel(node)}`}
 							aria-describedby={described ? statusId : undefined}
 							{...pointing(node.id)}
 							className={cn(
 								"absolute block overflow-hidden bg-raise text-left shadow-[0_0_0_1px_var(--line)] outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:shadow-[0_0_0_2px_var(--fg)]",
 								compact ? "rounded-control" : "rounded-card",
 								faded(node.id) && "opacity-30",
+								node.id === held && "z-10 shadow-pop",
 							)}
 							style={{ left: at.x, top: at.y, width: size.width, height: size.height }}
 						>
@@ -258,7 +285,7 @@ export function MapCanvas({
 						</PopoverTrigger>
 					);
 				})}
-				<Popover handle={popover}>{({ payload }) => details(payload)}</Popover>
+				<Popover handle={popover}>{({ payload }) => content(payload)}</Popover>
 			</div>
 		</div>
 	);

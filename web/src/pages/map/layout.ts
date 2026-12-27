@@ -1,15 +1,12 @@
 import { graphlib, layout } from "@dagrejs/dagre";
 
 import { CARD_SIZE, lineKey, type Curve, type MapLayout, type MapSize, type Point } from "./geometry";
+import { bend, spread, type Link } from "./route";
 
 /** Past this many boxes the cheaper of dagre's two compact rankings keeps the page responsive. */
 const LARGE = 300;
 /** Columns the grid of unconnected boxes has at least. */
 const GRID_COLUMNS = 4;
-/** Room a box's side keeps free of line ends, split above and below. */
-const PORT_PADDING = 14;
-/** The height of an arrowhead; ends closer than this share one. */
-const ARROW = 8;
 /**
  * A card-sized gap between columns is this much of its steepest line, or this much per line, and at most twice as wide.
  * Smaller boxes scale it down with their gap.
@@ -23,19 +20,8 @@ interface Box {
 	name: string;
 }
 
-interface Link {
-	from: string;
-	to: string;
-}
-
 const compare = (a: string, b: string) => Number(a > b) - Number(a < b);
 const names = new Intl.Collator(undefined, { numeric: true });
-
-/** A curve that leaves and arrives level. */
-function bend(from: Point, to: Point): Curve {
-	const half = (to.x - from.x) / 2;
-	return [from, { x: from.x + half, y: from.y }, { x: to.x - half, y: to.y }, to];
-}
 
 /** The height of dagre's polyline at x. */
 function heightAt(points: readonly Point[], x: number): number {
@@ -101,35 +87,6 @@ function places(ids: readonly string[], links: readonly Link[], at: (id: string)
 			return group.map((id, i) => [id, down[i]!] as const);
 		}),
 	);
-}
-
-interface End {
-	key: string;
-	id: string;
-	/** 1 for a box's right side, -1 for its left. */
-	side: number;
-	/** The height the line heads to from here. */
-	toward: number;
-	/** Whether the line's arrowhead is here. */
-	arrow: boolean;
-	y: number;
-}
-
-/**
- * Spreads the ends on each side of each box, in the order of where their lines go, so they don't cross there.
- * Arrowheads with no room to stand apart become one.
- */
-function spread(ends: readonly End[], { height }: MapSize) {
-	const sides = Map.groupBy(ends, (end) => `${String(end.side)}${end.id}`);
-	for (const side of sides.values()) {
-		const step = Math.min(height / 4, (height - PORT_PADDING) / Math.max(1, side.length - 1));
-		side
-			.toSorted((a, b) => a.toward - b.toward || compare(a.key, b.key))
-			.forEach((end, i) => {
-				if (end.arrow && step < ARROW) return;
-				end.y += (i - (side.length - 1) / 2) * step;
-			});
-	}
 }
 
 /** The connected boxes and their lines, as wide between columns as the lines there need. */
@@ -259,5 +216,5 @@ export function layoutMap(boxes: readonly Box[], links: readonly Link[], size: M
 	});
 	const rows = Math.ceil(loose.length / Math.max(1, across));
 	const bottom = rows === 0 ? drawn.height : top + rows * (height + nodesep) - nodesep + margin;
-	return { positions, lines, width: total, height: bottom };
+	return { positions, lines, size, x: 0, y: 0, width: total, height: bottom };
 }

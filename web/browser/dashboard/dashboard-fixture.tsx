@@ -153,6 +153,7 @@ export function dashboardApi() {
 			listEnvironments: () => ({
 				environments: [{ id: "env-1", workspaceId: "wks-1", slug: "production", name: "production" }],
 			}),
+			listServiceMapBoxes: () => ({}),
 		})
 		.on(ConfigService, {
 			getConfig: () => ({

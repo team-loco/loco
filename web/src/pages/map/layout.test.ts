@@ -142,7 +142,7 @@ test("line ends on one side of a box are apart and in the order of where they go
 });
 
 test("fitting scales a graph down to the tighter side and never up", () => {
-	const layout = { positions: new Map(), lines: new Map(), width: 1000, height: 500 };
+	const layout = { x: 0, y: 0, width: 1000, height: 500 };
 	expect(fitZoom(layout, 500)).toBe(0.5);
 	expect(fitZoom(layout, 800, 100)).toBe(0.2);
 	expect(fitZoom(layout, 2000, 2000)).toBe(1);

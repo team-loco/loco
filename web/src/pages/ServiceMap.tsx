@@ -1,28 +1,46 @@
+import { Scope } from "@gen/loco/token/v1/token_pb";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { MaximizeIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/design/Button";
+import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { EmptyState } from "@/components/design/EmptyState";
 import { ErrorState } from "@/components/design/ErrorState";
 import { FactChips } from "@/components/design/FactChips";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Notice } from "@/components/design/Notice";
 import { Page, PageHeader, PageLoading, Section } from "@/components/design/Page";
+import { SaveBar } from "@/components/design/SaveBar";
 import { SearchInput } from "@/components/design/SearchInput";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useEnvironments } from "@/hooks/useEnvironment";
+import { useMyScopes } from "@/hooks/useMyScopes";
 import { useWidth } from "@/hooks/useWidth";
-import { matchesFilter, type Graph, type MapNode } from "@/pages/map/graph";
-import { CARD_SIZE, fitZoom, type MapLayout } from "@/pages/map/geometry";
-import { MapCanvas } from "@/pages/map/MapCanvas";
-import { typeLabel } from "@/pages/map/node-kind";
+import { cn } from "@/lib/utils";
+import { align, arrange, freePlace, hold } from "@/pages/map/arrange";
+import {
+	changesFrom,
+	NO_BOXES,
+	positionsOf,
+	withChanges,
+	withoutPositions,
+	type Box,
+	type Boxes,
+} from "@/pages/map/boxes";
+import { dragBox } from "@/pages/map/drag-box";
+import { matchesFilter, withIcons, type Graph, type MapNode } from "@/pages/map/graph";
+import { CARD_SIZE, fitZoom, join, type Area, type MapLayout } from "@/pages/map/geometry";
+import { MapCanvas, boxAt, createDetailsHandle } from "@/pages/map/MapCanvas";
+import { nodeLabel } from "@/pages/map/node-kind";
 import { OpenOnProblem } from "@/pages/map/OpenOnProblem";
+import { useBoxes, useSaveBoxes } from "@/pages/map/useBoxes";
 import { useDragPan } from "@/pages/map/useDragPan";
 import { useMapLayout } from "@/pages/map/useMapLayout";
 import { MapError } from "@/pages/map/MapError";
 import { useServiceMap, type MapScope } from "@/pages/map/useServiceMap";
+import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 
 /** The smallest the zoom buttons reach; Fit goes below it to show everything. */
 const MIN_ZOOM = 0.3;
@@ -40,18 +58,33 @@ function stepZoom(zoom: number, step: number): number {
 	return Math.max(Math.min(MIN_ZOOM, zoom), Math.min(MAX_ZOOM, zoom + step));
 }
 
+/** What a person who can arrange the map does with it. */
+interface Arranging {
+	change: (id: string, box: Box) => void;
+	/** Undefined when every box is at its automatic place. */
+	reset: (() => void) | undefined;
+}
+
 function MapView({
 	graph,
-	layout,
+	layout: resting,
 	scope,
 	linesUnknown,
+	arranging,
 }: {
 	graph: Graph;
 	layout: MapLayout;
 	scope: MapScope;
 	linesUnknown: boolean;
+	arranging: Arranging | undefined;
 }) {
-	const pan = useDragPan();
+	const [details] = useState(createDetailsHandle);
+	const [held, setHeld] = useState<{ id: string; layout: MapLayout } | null>(null);
+	// The area drags have opened up around the map; Fit closes it.
+	const [opened, setOpened] = useState<Area | null>(null);
+	const layout = held?.layout ?? resting;
+	const area = opened === null ? layout : join(opened, layout);
+	const canvasRef = useRef<HTMLDivElement>(null);
 	const [query, setQuery] = useState("");
 	const [region, setRegion] = useState(ALL_REGIONS);
 	const [picked, setPicked] = useState<number | null>(null);
@@ -61,13 +94,45 @@ function MapView({
 	// A picked region that no box is in any more gives way to all of them.
 	if (region !== ALL_REGIONS && !regions.includes(region)) setRegion(ALL_REGIONS);
 	const inRegion = region === ALL_REGIONS ? "" : region;
-	const matches = (node: MapNode) => matchesFilter(node, typeLabel(node.resource.type), query, inRegion);
+	const matches = (node: MapNode) => matchesFilter(node, nodeLabel(node), query, inRegion);
 	const filtering = query.trim() !== "" || inRegion !== "";
 	const zoom = picked ?? (width === 0 ? 1 : Math.max(OPENING_ZOOM, fitZoom(layout, width)));
+	const pan = useDragPan((target, press) => {
+		const id = boxAt(target);
+		const from = id === undefined ? undefined : layout.positions.get(id);
+		const [scroller, canvas] = [viewportRef.current, canvasRef.current];
+		if (arranging === undefined || id === undefined || from === undefined) return undefined;
+		if (scroller === null || canvas === null) return undefined;
+		details.close();
+		setPicked(zoom);
+		const others = [...layout.positions].filter(([other]) => other !== id).map(([, at]) => at);
+		return dragBox({
+			press,
+			from,
+			area,
+			zoom,
+			scroller,
+			canvas,
+			layoutAt: (at, dropped) => {
+				const lined = align(at, others);
+				return hold(layout, id, dropped ? freePlace(lined, others) : lined, graph.edges);
+			},
+			show: (next, over) => {
+				setHeld({ id, layout: next });
+				setOpened(over);
+			},
+			drop: (next, over) => {
+				setHeld(null);
+				setOpened(over);
+				arranging.change(id, { position: next.positions.get(id)! });
+			},
+		});
+	});
 	const fit = () => {
 		const box = viewportRef.current;
 		if (box === null) return;
 		const tallest = Math.max(420, window.innerHeight - 320);
+		setOpened(null);
 		setPicked(fitZoom(layout, box.clientWidth, tallest));
 		box.scrollTo(0, 0);
 	};
@@ -109,7 +174,22 @@ function MapView({
 						{graph.nodes.filter(matches).length} of {graph.nodes.length}
 					</span>
 				)}
-				<div role="group" aria-label="Zoom" className="ml-auto flex items-center gap-1">
+				{arranging !== undefined && (
+					<Button
+						variant="ghost"
+						size="sm"
+						className="ml-auto"
+						disabled={arranging.reset === undefined}
+						onClick={arranging.reset}
+					>
+						Auto layout
+					</Button>
+				)}
+				<div
+					role="group"
+					aria-label="Zoom"
+					className={cn("flex items-center gap-1", arranging === undefined && "ml-auto")}
+				>
 					<Button
 						variant="ghost"
 						size="icon-sm"
@@ -142,7 +222,7 @@ function MapView({
 				role="region"
 				className="flex cursor-grab overflow-auto rounded-card border border-line bg-panel bg-[radial-gradient(circle,var(--line)_1px,transparent_1.5px)] bg-local bg-size-[20px_20px] select-none active:cursor-grabbing"
 				style={{
-					height: `clamp(${String(MIN_HEIGHT)}px, ${String(Math.ceil(layout.height * zoom) + 2)}px, ${MAX_HEIGHT})`,
+					height: `clamp(${String(MIN_HEIGHT)}px, ${String(Math.ceil(area.height * zoom) + 2)}px, ${MAX_HEIGHT})`,
 				}}
 				{...pan}
 			>
@@ -150,11 +230,20 @@ function MapView({
 					<OpenOnProblem graph={graph} layout={layout} size={CARD_SIZE} zoom={zoom} className="m-auto shrink-0">
 						<MapCanvas
 							graph={graph}
-							layout={layout}
+							ref={canvasRef}
+							layout={{ ...layout, ...area }}
 							scope={scope}
 							linesHidden={linesUnknown}
 							zoom={zoom}
+							details={details}
 							matches={matches}
+							held={held?.id}
+							onPickIcon={
+								arranging &&
+								((id, icon) => {
+									arranging.change(id, { icon });
+								})
+							}
 						/>
 					</OpenOnProblem>
 				)}
@@ -162,6 +251,7 @@ function MapView({
 			<div className="flex flex-wrap items-center gap-4 text-[12.5px] text-fg3">
 				{!linesUnknown && <Legend label="Reads variables from" />}
 				{graph.edges.some((edge) => edge.unresolved.length > 0) && <Legend label="Can’t resolve in a region" broken />}
+				{arranging !== undefined && <span>Drag a resource to move it.</span>}
 				<FactChips
 					className="ml-auto"
 					facts={[
@@ -192,11 +282,16 @@ function Legend({ label, broken = false }: { label: string; broken?: boolean }) 
 
 function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 	const { graph, linesHidden, linesUnknown, error, referencesError, jobRunsError, refetch } = useServiceMap(scope);
-	const { layout, error: layoutError, retry } = useMapLayout(graph, CARD_SIZE);
+	const { layout: automatic, error: layoutError, retry } = useMapLayout(graph, CARD_SIZE);
+	const { saved, error: boxesError, refetch: refetchBoxes } = useBoxes(scope.environmentId);
+	const { save, saving, clear, clearing } = useSaveBoxes(scope.environmentId);
+	const [draft, setDraft] = useState(NO_BOXES);
+	const [resetting, setResetting] = useState(false);
+	const writes = useMyScopes().holds(scope.orgId, scope.workspaceId, Scope.WRITE);
 	if (error !== null)
 		return <ErrorState error={error} what="the service map" rpc={listWorkspaceResources} onRetry={refetch} />;
 	if (layoutError !== null) return <MapError title="Couldn’t draw the map" error={layoutError} onRetry={retry} />;
-	if (graph === undefined || layout === undefined) return <PageLoading />;
+	if (graph === undefined || saved === undefined || automatic === undefined) return <PageLoading />;
 	if (graph.nodes.length === 0)
 		return (
 			<Section>
@@ -209,6 +304,23 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 				/>
 			</Section>
 		);
+	const names = new Map(graph.nodes.map(({ id, resource }) => [id, resource.name]));
+	// A resource deleted since it was moved has nothing to save.
+	const changes: Boxes = new Map([...changesFrom(saved, draft)].filter(([id]) => names.has(id)));
+	const boxes = withChanges(saved, changes);
+	const placed = positionsOf(boxes);
+	const layout = placed.size === 0 ? automatic : arrange(automatic, placed, graph.edges, CARD_SIZE);
+	const arranging = {
+		change: (id: string, box: Box) => {
+			setDraft((current) => changesFrom(saved, withChanges(current, new Map([[id, box]]))));
+		},
+		reset:
+			placed.size === 0
+				? undefined
+				: () => {
+						setResetting(true);
+					},
+	};
 	return (
 		<>
 			{linesHidden && <Notice tone="lock">Lines need read access to the whole workspace.</Notice>}
@@ -216,13 +328,62 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 				<MapError title="Couldn’t load the lines" error={referencesError} onRetry={refetch} />
 			)}
 			{jobRunsError !== null && <MapError title="Couldn’t load job runs" error={jobRunsError} onRetry={refetch} />}
+			{boxesError !== null && (
+				<MapError title="Couldn’t load the saved layout" error={boxesError} onRetry={refetchBoxes} />
+			)}
 			{!linesUnknown && graph.edges.length === 0 && (
 				<Notice>
 					No references yet. A line appears when a variable reads another resource, such as{" "}
 					<InlineCode>{"${{ api.PRIVATE_URL }}"}</InlineCode>.
 				</Notice>
 			)}
-			<MapView graph={graph} layout={layout} scope={scope} linesUnknown={linesUnknown} />
+			<MapView
+				graph={withIcons(graph, boxes)}
+				layout={layout}
+				scope={scope}
+				linesUnknown={linesUnknown}
+				arranging={writes && boxesError === null ? arranging : undefined}
+			/>
+			{changes.size > 0 && (
+				<SaveBar
+					count={changes.size}
+					names={[...changes.keys()].map((id) => names.get(id)!)}
+					saveLabel="Save layout"
+					saving={saving}
+					disabledReason={null}
+					onDiscard={() => {
+						setDraft(NO_BOXES);
+					}}
+					onSave={() => {
+						save(changes, () => {
+							// What was moved again while saving is still unsaved.
+							setDraft((current) => changesFrom(withChanges(saved, changes), current));
+						});
+					}}
+				/>
+			)}
+			<ConfirmDialog
+				open={resetting}
+				title="Go back to the automatic layout?"
+				description={
+					<>
+						Every resource in <InlineCode>{envName}</InlineCode> goes back to its automatic place, for everyone. Unsaved
+						moves are discarded. Icons stay.
+					</>
+				}
+				confirmLabel="Auto layout"
+				pending={clearing}
+				onConfirm={() => {
+					clear(() => {
+						setDraft(withoutPositions);
+						setResetting(false);
+					});
+				}}
+				onClose={() => {
+					setResetting(false);
+				}}
+			/>
+			<LeaveGuard dirty={changes.size > 0} what="the map’s layout" />
 		</>
 	);
 }
