@@ -18,6 +18,8 @@ export type Setting =
 			max: number;
 			/** The only type the list offers. */
 			type?: ResourceType;
+			/** Offers resources of every environment; unset offers the dashboard's. */
+			anyEnvironment?: true;
 	  }
 	| {
 			control: "choice";
@@ -110,6 +112,8 @@ const WIDGET_KINDS: Partial<Record<WidgetKind, WidgetKindInfo>> = {
 				label: "Hidden resources",
 				empty: "Every resource is drawn",
 				max: 100,
+				// The map draws linked resources of other environments too.
+				anyEnvironment: true,
 			},
 		],
 	},

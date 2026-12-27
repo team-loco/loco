@@ -4,7 +4,12 @@ import { BuildService, BuildStatus } from "@gen/loco/build/v1/build_pb";
 import { DeploymentService, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { EventService } from "@gen/loco/event/v1/event_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
-import { ResourceSchema, ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
+import {
+	ResourceSchema,
+	ResourceService,
+	ResourceType,
+	type ListWorkspaceResourcesRequest,
+} from "@gen/loco/resource/v1/resource_pb";
 import {
 	DashboardWidgetSchema,
 	DeploymentsFilter,
@@ -31,16 +36,18 @@ function widget(
 	return create(DashboardWidgetSchema, { id, columns: 6, ...more, settings });
 }
 
+/** Whether the server would list the resource for this request. */
+function listed(resource: (typeof resources)[number], request: ListWorkspaceResourcesRequest): boolean {
+	if (request.type !== ResourceType.UNSPECIFIED && resource.type !== request.type) return false;
+	if (request.resourceIds.length > 0 && !request.resourceIds.includes(resource.id)) return false;
+	return resource.name.includes(request.query);
+}
+
 /** The fixture's two resources, looked up by id and by name as the server does. */
 function api(layout: DashboardWidget[]) {
 	const fake = dashboardApi().on(ResourceService, {
 		listWorkspaceResources: (request) => {
-			const found = resources.filter(
-				(r) =>
-					(request.type === ResourceType.UNSPECIFIED || r.type === request.type) &&
-					(request.resourceIds.length === 0 || request.resourceIds.includes(r.id)) &&
-					r.name.includes(request.query),
-			);
+			const found = resources.filter((r) => listed(r, request));
 			return { resources: found, totalCount: found.length };
 		},
 	});
@@ -177,12 +184,26 @@ test("errors counts 4xx beside 5xx when asked", async () => {
 		.toContainEqual(["4", "5"]);
 });
 
-test("error events takes warnings and its row count", async () => {
-	const fake = await open([widget("e", { case: "errorEvents", value: { rows: 3, includeWarnings: true } })]);
+test("error events takes warnings and shows as many rows as set", async () => {
+	const fake = api([widget("e", { case: "errorEvents", value: { rows: 3, includeWarnings: true } })]);
+	const events = Array.from({ length: 6 }, (_, i) => ({
+		id: `event-${i.toString()}`,
+		type: "deployment.failed",
+		severity: "error",
+	}));
+	fake.on(EventService, { listEvents: () => ({ events, totalCount: events.length }) });
+	await setup("dashboard", desktop, fake);
 	await expect
 		.poll(() => fake.requests(EventService, "listEvents").at(-1)?.filter?.severities)
 		.toEqual(["error", "warning"]);
-	await expect.element(section("Error events")).toMatchTextContent("No error or warning events in production");
+	// The header row is one of them.
+	const rows = () => section("Error events").getByRole("row").elements().length - 1;
+	await expect.poll(rows).toBe(3);
+	await button("Customize").click();
+	await button("Error events settings").click();
+	await button("Increase rows shown").click();
+	await button("Close").click();
+	await expect.poll(rows).toBe(4);
 });
 
 test("the service map leaves hidden resources off", async () => {
@@ -327,4 +348,14 @@ test("the rest of a narrowed tile's resources open Metrics on the same resources
 	await card("Requests").hover();
 	const rest = card("Requests").getByRole("link", { name: /more/ });
 	await expect.element(rest).toHaveAttribute("href", expect.stringContaining(`q=resource:${longName}`));
+});
+
+test("the map's hidden list offers resources of every environment", async () => {
+	const fake = await open([widget("m", { case: "serviceMap", value: {} }, { columns: 12 })]);
+	await button("Customize").click();
+	await button("Service map settings").click();
+	await page.getByRole("combobox", { name: "Add to hidden resources" }).fill("second");
+	await expect
+		.poll(() => fake.requests(ResourceService, "listWorkspaceResources").find((r) => r.query === "second"))
+		.toMatchObject({ environmentScoped: false, environmentId: "" });
 });

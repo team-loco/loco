@@ -37,7 +37,10 @@ export function ResourceField({
 	const anchorRef = useRef<HTMLDivElement>(null);
 	const selection = useSelection(scope.workspaceId, value);
 	const here = { environmentId: scope.environmentId, environmentScoped: true };
-	const narrow = setting.type === undefined ? here : { ...here, type: setting.type };
+	const narrow = {
+		...(setting.anyEnvironment === true ? {} : here),
+		...(setting.type === undefined ? {} : { type: setting.type }),
+	};
 	const search = useResourceSearch(scope.workspaceId, text, PAGE, open, narrow);
 	// What each named resource was last found to be called; null is one that is deleted or unreadable.
 	const [shown, setShown] = useState<ReadonlyMap<string, string | null>>(() => new Map());
