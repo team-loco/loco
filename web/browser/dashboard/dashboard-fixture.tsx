@@ -100,7 +100,6 @@ const records = resources.map((resource, i) =>
 		environmentId: "env-1",
 		target: { type: "resource", id: resource.id, name: resource.name },
 		principal: { type: "user", id: "user-1", name: "Application operator", email: "operator@acme.example.test" },
-		occurredAt: timestampFromMs(Date.now() - 60_000),
 	}),
 );
 export const base = "/org/org-1/wks/wks-1";
@@ -203,7 +202,13 @@ export function dashboardApi() {
 		.on(EventService, { listEvents: () => ({ events: [] }), async *streamEvents() {} })
 		.on(ObservabilityService, { queryMetrics: () => ({ series: [] }), queryRequestMetrics: () => ({ buckets: [] }) })
 		.on(SecretService, { listSecrets: () => ({ secrets: [] }) })
-		.on(AuditService, { listAudit: () => ({ records, totalCount: records.length }) });
+		.on(AuditService, {
+			listAudit: () => ({
+				// Stamped per request: the page groups events by the day of its own clock.
+				records: records.map((record) => ({ ...record, occurredAt: timestampFromMs(Date.now()) })),
+				totalCount: records.length,
+			}),
+		});
 	return api;
 }
 
