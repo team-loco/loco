@@ -1,6 +1,6 @@
 import { LogOrder } from "@gen/loco/observability/v1/observability_pb";
 import type { DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Button } from "@/components/design/Button";
 import { Field } from "@/components/design/Field";
@@ -33,6 +33,12 @@ export function LogQueryField({
 }) {
 	// What is typed and not yet applied; undefined shows the widget's query.
 	const [typed, setTyped] = useState<string>();
+	// Applies what is typed; closing the panel by Escape or a click outside leaves the box without a blur.
+	const pendingRef = useRef<() => void>(undefined);
+	const [applyOnLeave] = useState(() => () => () => {
+		pendingRef.current?.();
+		pendingRef.current = undefined;
+	});
 	const [pinned] = usePinnedQueries(scope.workspaceId, "logs");
 	const { selection, spanMs } = useLogsRead(widget, scope);
 	const checked = useQueryLogs({
@@ -46,7 +52,8 @@ export function LogQueryField({
 		enabled: selection.ready && value !== "",
 	});
 	const apply = () => {
-		if (typed !== undefined && typed !== value) onChange(typed);
+		pendingRef.current?.();
+		pendingRef.current = undefined;
 		setTyped(undefined);
 	};
 	return (
@@ -57,6 +64,7 @@ export function LogQueryField({
 				error={isRefused(checked.error) ? getErrorMessage(checked.error) : undefined}
 			>
 				<form
+					ref={applyOnLeave}
 					onSubmit={(event) => {
 						event.preventDefault();
 						apply();
@@ -70,7 +78,14 @@ export function LogQueryField({
 						autoComplete="off"
 						spellCheck={false}
 						onChange={(event) => {
-							setTyped(event.target.value);
+							const text = event.target.value;
+							setTyped(text);
+							pendingRef.current =
+								text === value
+									? undefined
+									: () => {
+											onChange(text);
+										};
 						}}
 						onBlur={apply}
 					/>
@@ -87,6 +102,7 @@ export function LogQueryField({
 								disabled={disabled}
 								aria-pressed={query === value}
 								onClick={() => {
+									pendingRef.current = undefined;
 									setTyped(undefined);
 									onChange(query);
 								}}

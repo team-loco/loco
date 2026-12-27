@@ -908,7 +908,8 @@ export type QueryMetricsParams = Message<"loco.observability.v1.QueryMetricsPara
   metricName: string;
 
   /**
-   * Aggregation window in seconds (e.g., 60 for 1-minute buckets).
+   * Aggregation window in seconds (e.g., 60 for 1-minute buckets). Buckets start at multiples of it
+   * since the Unix epoch.
    *
    * @generated from field: int32 interval_seconds = 4;
    */
@@ -1004,7 +1005,8 @@ export type QueryMetricsParamsJson = {
   metricName?: string;
 
   /**
-   * Aggregation window in seconds (e.g., 60 for 1-minute buckets).
+   * Aggregation window in seconds (e.g., 60 for 1-minute buckets). Buckets start at multiples of it
+   * since the Unix epoch.
    *
    * @generated from field: int32 interval_seconds = 4;
    */

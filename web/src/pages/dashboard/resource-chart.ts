@@ -103,6 +103,18 @@ export function limitPoints(metric: ChartMetric, series: readonly MetricSeries[]
 		.toSorted((a, b) => a.t - b.t);
 }
 
+/** The limit at the newest bucket, undefined where its regions differ or the line has stopped. */
+export function currentLimit(
+	metric: ChartMetric,
+	series: readonly MetricSeries[],
+	endMs: number,
+	stepMs: number,
+): number | undefined {
+	const newest = Math.max(...regions(series, metric.divisor).flatMap((region) => region.points.map((p) => p.t)));
+	const agreed = limitPoints(metric, series).filter((point) => point.t === newest);
+	return currentValue(agreed, endMs, stepMs);
+}
+
 /** How long after its bucket ends a sample may still be arriving. */
 const INGEST_LAG_MS = 60_000;
 

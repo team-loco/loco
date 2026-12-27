@@ -22,7 +22,14 @@ import { chartMarkers, deploymentNear } from "@/pages/observability/chart-marker
 import { DeploymentDetails } from "@/pages/observability/DeploymentDetails";
 import { MetricChart, type ChartSeries, type PinAction } from "@/pages/observability/MetricChart";
 
-import { CHART_METRICS, currentValue, limitPoints, usagePoints, type ChartMetric } from "./resource-chart";
+import {
+	CHART_METRICS,
+	currentLimit,
+	currentValue,
+	limitPoints,
+	usagePoints,
+	type ChartMetric,
+} from "./resource-chart";
 import { useRange } from "./Totals";
 import { useSelection, type Selection } from "./useSelections";
 import { widgetSpanMs, type DashboardScope } from "./widgets";
@@ -70,7 +77,7 @@ export function ResourceChart({
 	return (
 		<Section
 			title={resource === undefined ? "Resource chart" : `${resource.name} ${metric.name}`}
-			meta={<WidgetNotes widget={widget} scope={scope} />}
+			meta={<WidgetNotes widget={widget} scope={scope} spanMs={spanMs} />}
 			actions={
 				href === undefined ? undefined : (
 					<Button variant="outline" size="sm" nativeButton={false} render={<Link to={href} />}>
@@ -105,8 +112,8 @@ function ChartBody({
 	const { retentionMs } = useRange(scope);
 	const [deploymentId, setDeploymentId] = useState<string | null>(null);
 	const resource = selection.resources[0];
-	// An empty list means every resource, so nothing is read before the resource is found.
-	const enabled = retentionMs !== undefined && resource !== undefined && onScreen;
+	const known = retentionMs !== undefined && resource !== undefined;
+	const enabled = known && onScreen;
 	const common = {
 		workspaceId,
 		environmentId,
@@ -155,7 +162,7 @@ function ChartBody({
 	);
 	const limit = limitPoints(metric, limits[0]?.data ?? []);
 	const current = currentValue(line, to, stepMs);
-	const limitNow = limit.at(-1)?.v;
+	const limitNow = currentLimit(metric, limits[0]?.data ?? [], to, stepMs);
 	const series: ChartSeries[] = [
 		{ key: "usage", name: metric.name, color: "var(--series-0)", dashed: false, limits: [], points: line },
 		...(limit.length === 0
@@ -171,7 +178,10 @@ function ChartBody({
 				void navigate(
 					observabilityPath(orgId, workspaceId, "logs", {
 						env: envSlug,
-						q: `resource:${resource?.slug ?? ""}`,
+						q: [
+							`resource:${resource?.slug ?? ""}`,
+							...(settings.region === "" ? [] : [`region:${settings.region}`]),
+						].join(" "),
 						at: t,
 						...windowValues(aroundWindow(t, nowMs)),
 					}),

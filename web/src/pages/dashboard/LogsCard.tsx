@@ -31,7 +31,7 @@ export function LogsCard({
 	);
 	const href = observabilityPath(orgId, workspaceId, "logs", { env: envSlug, range: spanMs, q: linkQuery || null });
 	return (
-		<Section title="Logs" meta={<WidgetNotes widget={widget} scope={scope} selection={selection} />}>
+		<Section title="Logs" meta={<WidgetNotes widget={widget} scope={scope} selection={selection} spanMs={spanMs} />}>
 			<div ref={ref} className="p-2">
 				{selection.gone ? (
 					<GoneResources />

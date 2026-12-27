@@ -737,10 +737,11 @@ export function TrafficError({ widgets, scope }: { widgets: readonly DashboardWi
 			const { total, series, perResource } = latencyRequests(widget.settings.value, scope, read);
 			return [total, series, perResource].map((options) => metricsQueryOptions(transport, options));
 		}
-		return trafficCountQueries(transport, { ...trafficRequest(widget, scope, read).current, enabled: true });
+		return trafficCountQueries(transport, trafficRequest(widget, scope, read).current);
 	});
 	const unique = [...new Map(queries.map((query) => [hashKey(query.queryKey), query])).values()];
-	const results = useQueries({ queries: unique });
+	// The tiles start these reads; this only hears how they went.
+	const results = useQueries({ queries: unique.map((query) => ({ ...query, enabled: false })) });
 	const error = [...selections, ...results].find((read) => read.error !== null)?.error ?? null;
 	if (error === null) return null;
 	return (
@@ -751,7 +752,7 @@ export function TrafficError({ widgets, scope }: { widgets: readonly DashboardWi
 			onRetry={async () =>
 				await Promise.all([
 					...selections.map(async (s) => await s.retry()),
-					...results.map(async (r) => await r.refetch()),
+					...results.filter((r) => r.error !== null).map(async (r) => await r.refetch()),
 				])
 			}
 		/>

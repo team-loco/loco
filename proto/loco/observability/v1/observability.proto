@@ -262,7 +262,8 @@ message QueryMetricsParams {
   // Metric name; k8s.pod.{cpu,memory}.limit.current is a pod's summed container limits, .limit.utilization its usage over them.
   string metric_name = 3 [(buf.validate.field).string.min_len = 1];
 
-  // Aggregation window in seconds (e.g., 60 for 1-minute buckets).
+  // Aggregation window in seconds (e.g., 60 for 1-minute buckets). Buckets start at multiples of it
+  // since the Unix epoch.
   int32 interval_seconds = 4 [(buf.validate.field).int32.gte = 1];
 
   // Aggregation function ("avg", "sum", "min", "max", "p50", "p95", "p99", "rate", "increase"). rate is

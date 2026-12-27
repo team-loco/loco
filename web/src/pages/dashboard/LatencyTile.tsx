@@ -58,7 +58,8 @@ export function LatencyTile({
 	const selection = useSelection(workspaceId, namedResources(widget));
 	const spanMs = widgetSpanMs(widget, dashboardMs, retentionMs);
 	const request = latencyRequests(settings, scope, { spanMs, retentionMs, resourceIds: selection.ids });
-	const enabled = retentionMs !== undefined && selection.ready && onScreen;
+	const known = retentionMs !== undefined && selection.ready;
+	const enabled = known && onScreen;
 	const [total, prior, series, perResource] = useQueries({
 		queries: [
 			metricsQueryOptions(transport, { ...request.total, enabled }),
@@ -67,19 +68,17 @@ export function LatencyTile({
 			metricsQueryOptions(transport, { ...request.perResource, enabled }),
 		],
 	});
-	// Until the chosen resources are found, the keys are the ones every resource is read with.
-	const read = selection.ready;
 	const failed = (selection.error ?? total.error) !== null || selection.gone;
-	const loading = !failed && (!read || total.data === undefined);
-	const value = read ? onlyValue(total.data) : undefined;
-	const before = read && request.comparable ? onlyValue(prior.data) : undefined;
+	const loading = !failed && total.data === undefined;
+	const value = onlyValue(total.data);
+	const before = request.comparable ? onlyValue(prior.data) : undefined;
 	const change = changeLabel(value, before);
 	const comparison = change === undefined ? "" : `${change} vs prior ${shortSpan(spanMs)}`;
 	const shown = failed || value === undefined ? "—" : format(value);
 	const endMs = total.dataUpdatedAt;
 	const timeWindow = { startMs: endMs - spanMs, endMs };
 
-	const served = read ? (perResource.data ?? []).filter((s) => s.resourceId !== "") : [];
+	const served = (perResource.data ?? []).filter((s) => s.resourceId !== "");
 	const ids = served.map((s) => s.resourceId).toSorted();
 	const resources = useResources(workspaceId, ids);
 	const gone = resources !== undefined && ids.some((id) => !resources.has(id));
@@ -111,6 +110,8 @@ export function LatencyTile({
 	});
 	const found = { names: selection.resources.map((r) => r.name), missing: selection.missing };
 	const notes = widgetNotes(widget, spanMs, scope.rangeMs, found);
+	const answered = !loading && !failed;
+	const listed = resources !== undefined && rows.length > 0;
 	const label = `Latency, ${request.percentile}`;
 	const rose = change?.startsWith("↑") === true;
 	return (
@@ -126,7 +127,7 @@ export function LatencyTile({
 			}
 			ariaLabel={`${label}: ${loading ? "loading" : [shown, failed ? "" : comparison].filter(Boolean).join(", ")}`}
 			breakdown={
-				!loading && !failed && resources !== undefined && rows.length > 0 ? (
+				answered && listed ? (
 					<Breakdown
 						rows={rows}
 						format={format}
@@ -160,9 +161,7 @@ export function LatencyTile({
 					values={loading || failed ? [] : buckets(series.data ?? [], request.stepMs, timeWindow.startMs, endMs)}
 					className="h-[38px] text-foreground"
 				/>
-				{!loading && !failed && (
-					<DeployMarkers markers={deployMarkers(markers, timeWindow.startMs, timeWindow.endMs, nowMs)} />
-				)}
+				{answered && <DeployMarkers markers={deployMarkers(markers, timeWindow.startMs, timeWindow.endMs, nowMs)} />}
 			</div>
 		</StatCard>
 	);

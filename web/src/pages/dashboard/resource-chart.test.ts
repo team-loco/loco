@@ -4,7 +4,7 @@ import { MetricPointSchema, MetricSeriesSchema } from "@gen/loco/observability/v
 import { ResourceMetric } from "@gen/loco/user/v1/preferences_pb";
 import { describe, expect, test } from "bun:test";
 
-import { CHART_METRICS, currentValue, limitPoints, usagePoints } from "./resource-chart";
+import { CHART_METRICS, currentLimit, currentValue, limitPoints, usagePoints } from "./resource-chart";
 
 function series(region: string, ...values: [number, number][]) {
 	const labels: Record<string, string> = region === "" ? {} : { "loco.region": region };
@@ -26,6 +26,10 @@ describe("a resource chart's lines", () => {
 		const metric = CHART_METRICS[ResourceMetric.CPU];
 		const regions = [series("east", [1000, 2], [2000, 2]), series("west", [1000, 2], [2000, 4])];
 		expect(limitPoints(metric, regions)).toEqual([{ t: 1000, v: 2 }]);
+		expect(currentLimit(metric, regions, 2000, 60_000)).toBeUndefined();
+		const agreeing = [series("east", [1000, 2]), series("west", [1000, 2])];
+		expect(currentLimit(metric, agreeing, 2000, 60_000)).toBe(2);
+		expect(currentLimit(metric, agreeing, 600_000, 60_000)).toBeUndefined();
 	});
 
 	test("a line that stopped has no current value", () => {

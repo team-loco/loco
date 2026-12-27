@@ -241,3 +241,97 @@ test("a widget below the fold or in a hidden tab reads nothing until it can be s
 	document.dispatchEvent(new Event("visibilitychange"));
 	await expect.poll(() => logs(fake).length).toBe(1);
 });
+
+const tileReads = (fake: ReturnType<typeof api>) => metrics(fake).filter((r) => r.params!.aggregation === "p95");
+
+test("a latency tile below the fold reads nothing until it is scrolled to", async () => {
+	const fake = await open(
+		[widget("m", { case: "serviceMap", value: {} }, 12), tile(LatencyPercentile.P95)],
+		undefined,
+		[1280, 300],
+	);
+	await expect.element(latency()).toBeInTheDocument();
+	await expect.poll(() => fake.requests(ResourceService, "listWorkspaceResources").length).toBeGreaterThan(0);
+	await new Promise((resolve) => setTimeout(resolve, 200));
+	expect(tileReads(fake)).toHaveLength(0);
+	latency().element().scrollIntoView();
+	await expect.element(latency()).toHaveAccessibleName(/182 ms/);
+});
+
+test("a latency tile that fails is reported once, and Retry reads it again", async () => {
+	const layout = [tile(LatencyPercentile.P95)];
+	let failing = true;
+	const fake = api(layout).on(ObservabilityService, {
+		queryMetrics: () => {
+			if (failing) throw new ConnectError("no telemetry", Code.Unavailable);
+			return { series: [{ points: [{ timestamp: timestampFromMs(0), value: 182 }] }] };
+		},
+	});
+	await open(layout, fake);
+	const banner = page.getByRole("alert").filter({ hasText: "Couldn’t load metrics" });
+	await expect.element(banner).toBeVisible();
+	failing = false;
+	await banner.getByRole("button", { name: "Retry", exact: true }).click();
+	await expect.element(banner).not.toBeInTheDocument();
+	await expect.element(latency()).toHaveAccessibleName(/182 ms/);
+});
+
+test("a card with a range of its own says the range it reads", async () => {
+	await open([
+		create(DashboardWidgetSchema, {
+			id: "c",
+			columns: 6,
+			rangeSeconds: 3600,
+			settings: { case: "resourceChart", value: { resourceId: "res-0" } },
+		}),
+		create(DashboardWidgetSchema, {
+			id: "g",
+			columns: 6,
+			rangeSeconds: 2_592_000,
+			settings: { case: "logs", value: {} },
+		}),
+	]);
+	await expect.element(section(`${longName} CPU`)).toMatchTextContent("RangePast hour");
+	await expect.element(section("Logs")).toMatchTextContent("RangePast 7 days");
+});
+
+test("nothing read for every resource shows on a card while its own resources are looked up", async () => {
+	const layout = [logsWidget({}), widget("h", { case: "logs", value: { resourceIds: ["res-1"] } })];
+	const fake = lines(api(layout)).on(ResourceService, {
+		listWorkspaceResources: async (request) => {
+			if (request.resourceIds.length > 0) await new Promise(() => undefined);
+			return { resources };
+		},
+	});
+	await open(layout, fake);
+	const cards = page.getByRole("region", { name: "Logs", exact: true });
+	await expect.element(cards.first()).toMatchTextContent("Repeated 3 times");
+	await expect.element(cards.nth(1)).not.toMatchTextContent("connection reset by peer");
+});
+
+for (const [name, leave] of [
+	[
+		"Escape",
+		async () => {
+			await userEvent.keyboard("{Escape}");
+		},
+	],
+	[
+		"a click outside",
+		async () => {
+			await page.elementLocator(document.querySelector('[data-slot="sheet-overlay"]')!).click();
+		},
+	],
+] as const)
+	test(`a query left in the box by ${name} is kept`, async () => {
+		const layout = [logsWidget({})];
+		const fake = await open(layout, lines(api(layout)));
+		await button("Customize").click();
+		await button("Logs settings").click();
+		await page.getByRole("textbox", { name: "Query" }).fill("timeout");
+		await leave();
+		await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+		await button("Save").click();
+		await expect.element(button("Customize")).toBeVisible();
+		expect(saved(fake)[0]!.settings.value).toMatchObject({ query: "timeout" });
+	});
