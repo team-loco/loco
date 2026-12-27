@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/reqctx"
@@ -281,24 +282,110 @@ func TestListDeploymentsWorkspaceEnvironment(t *testing.T) {
 			t.Fatalf("%s scope: got %v", scope.EntityType, deploymentIDs(page.GetDeployments()))
 		}
 	}
-	page = f.listDeployments(
-		t,
-		request,
-		genDb.EntityScope{EntityType: genDb.EntityTypeWorkspace, EntityID: uuid.New(), Scope: genDb.ScopeRead},
-	)
-	if len(page.GetDeployments()) != 0 {
-		t.Fatal("unrelated workspace grant exposes deployments")
-	}
-	resourcePage := f.listDeployments(t, &deploymentv1.ListDeploymentsRequest{ResourceId: hiddenResource.String()},
-		genDb.EntityScope{EntityType: genDb.EntityTypeResource, EntityID: hiddenResource, Scope: genDb.ScopeWrite})
-	if len(resourcePage.GetDeployments()) != 0 {
-		t.Fatal("unreadable resource exposes deployments")
-	}
 
 	request.WorkspaceId = uuid.NewString()
 	page = f.listDeployments(t, request, grants...)
 	if len(page.GetDeployments()) != 0 {
 		t.Fatal("workspace filter exposes deployments")
+	}
+}
+
+func TestListDeploymentsListsAndCountsOnlyGrantedDeployments(t *testing.T) {
+	t.Parallel()
+	f := newBucketsFixture(t)
+	orgID, err := f.queries.GetOrganizationIDByWorkspaceID(t.Context(), f.workspaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	web := f.seed(t, f.web, genDb.DeploymentStatusFailed, bucketsBase, "web")
+	worker := f.seed(t, f.worker, genDb.DeploymentStatusSuperseded, bucketsBase.Add(time.Hour), "worker")
+	hidden := f.seed(t, f.hidden, genDb.DeploymentStatusFailed, bucketsBase.Add(2*time.Hour), "private")
+	all, failed := []uuid.UUID{hidden, worker, web}, []uuid.UUID{hidden, web}
+
+	grant := func(entity genDb.EntityType, id uuid.UUID, scope genDb.Scope) genDb.EntityScope {
+		return genDb.EntityScope{EntityType: entity, EntityID: id, Scope: scope}
+	}
+	otherWorkspace := f.tenant.workspace(t, "other")
+	for _, tc := range []struct {
+		name                string
+		grants              []genDb.EntityScope
+		all, failed, hidden []uuid.UUID
+	}{
+		{"whole system", []genDb.EntityScope{
+			grant(genDb.EntityTypeSystem, uuid.Nil, genDb.ScopeRead),
+		}, all, failed, all[:1]},
+		{"whole organization", []genDb.EntityScope{
+			grant(genDb.EntityTypeOrganization, orgID, genDb.ScopeRead),
+		}, all, failed, all[:1]},
+		{"whole workspace", []genDb.EntityScope{
+			grant(genDb.EntityTypeWorkspace, f.workspaceID, genDb.ScopeRead),
+		}, all, failed, all[:1]},
+		{"two resources", []genDb.EntityScope{
+			grant(genDb.EntityTypeResource, f.web, genDb.ScopeRead),
+			grant(genDb.EntityTypeResource, f.worker, genDb.ScopeRead),
+		}, []uuid.UUID{worker, web}, []uuid.UUID{web}, nil},
+		{"another organization, another workspace and one resource", []genDb.EntityScope{
+			grant(genDb.EntityTypeOrganization, uuid.New(), genDb.ScopeRead),
+			grant(genDb.EntityTypeWorkspace, otherWorkspace, genDb.ScopeRead),
+			grant(genDb.EntityTypeResource, f.worker, genDb.ScopeRead),
+		}, []uuid.UUID{worker}, nil, nil},
+		{"write without read", []genDb.EntityScope{
+			grant(genDb.EntityTypeOrganization, orgID, genDb.ScopeWrite),
+			grant(genDb.EntityTypeWorkspace, f.workspaceID, genDb.ScopeWrite),
+			grant(genDb.EntityTypeResource, f.hidden, genDb.ScopeWrite),
+		}, nil, nil, nil},
+	} {
+		for _, list := range []struct {
+			name string
+			req  *deploymentv1.ListDeploymentsRequest
+			want []uuid.UUID
+		}{
+			{"environment list", &deploymentv1.ListDeploymentsRequest{
+				WorkspaceId: f.workspaceID.String(), EnvironmentId: f.envID.String(),
+			}, tc.all},
+			{"failed environment list", &deploymentv1.ListDeploymentsRequest{
+				WorkspaceId: f.workspaceID.String(), EnvironmentId: f.envID.String(),
+				Statuses: []deploymentv1.DeploymentStatus{deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_FAILED},
+			}, tc.failed},
+			{"resource list", &deploymentv1.ListDeploymentsRequest{ResourceId: f.hidden.String()}, tc.hidden},
+		} {
+			list.req.IncludeTotalCount = true
+			page := f.listDeployments(t, list.req, tc.grants...)
+			want := make([]string, len(list.want))
+			for i, id := range list.want {
+				want[i] = id.String()
+			}
+			if got := deploymentIDs(page.GetDeployments()); !slices.Equal(got, want) {
+				t.Errorf("%s grant, %s: listed %v, want %v", tc.name, list.name, got, want)
+			}
+			if int(page.GetTotalCount()) != len(want) {
+				t.Errorf("%s grant, %s: counted %d, want %d", tc.name, list.name, page.GetTotalCount(), len(want))
+			}
+		}
+	}
+}
+
+func TestListDeploymentsWorkspaceEnvironmentIsPlannedPerCall(t *testing.T) {
+	t.Parallel()
+	f := newBucketsFixture(t)
+	config := f.pool.Config()
+	config.MaxConns = 1
+	pool, err := pgxpool.NewWithConfig(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	f.pool, f.queries = pool, genDb.New(pool)
+	f.listDeployments(t, &deploymentv1.ListDeploymentsRequest{
+		WorkspaceId: f.workspaceID.String(), EnvironmentId: f.envID.String(), IncludeTotalCount: true,
+	})
+	var named int
+	if err = pool.QueryRow(t.Context(), `SELECT count(*) FROM pg_prepared_statements
+		WHERE statement ~ '^-- name: (ListEnvironmentDeployments|CountDeployments) '`).Scan(&named); err != nil {
+		t.Fatal(err)
+	}
+	if named != 0 {
+		t.Fatalf("%d environment deployment queries are named statements", named)
 	}
 }
 

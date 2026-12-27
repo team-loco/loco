@@ -366,6 +366,7 @@ type Querier interface {
 	// The builds started for one environment of the workspace, of the resources the caller can read.
 	// A workspace grant compares the parameter, so the planner resolves it and walks the environment's index.
 	ListEnvironmentBuilds(ctx context.Context, arg ListEnvironmentBuildsParams) ([]Build, error)
+	// Picks the page before it computes each deployment's status, which reads the deployment's regions.
 	ListEnvironmentDeployments(ctx context.Context, arg ListEnvironmentDeploymentsParams) ([]ListEnvironmentDeploymentsRow, error)
 	// The domains among the given ones that the environment holds.
 	ListEnvironmentDomainNames(ctx context.Context, arg ListEnvironmentDomainNamesParams) ([]string, error)

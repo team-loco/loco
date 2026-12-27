@@ -99,9 +99,9 @@ func withObservabilityDefaults(spec *deploymentv1.DeploymentSpec) {
 
 // readSnapshot runs read on one read-only snapshot of the database, so a deployment and its regions
 // read in separate statements agree.
-func readSnapshot(ctx context.Context, db *pgxpool.Pool, read func(q *genDb.Queries) error) error {
+func readSnapshot(ctx context.Context, db *pgxpool.Pool, read func(tx pgx.Tx) error) error {
 	options := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
-	return pgx.BeginTxFunc(ctx, db, options, func(tx pgx.Tx) error { return read(genDb.New(tx)) })
+	return pgx.BeginTxFunc(ctx, db, options, read)
 }
 
 // getDeployment reads a deployment and its regions with q, which reads one snapshot.
@@ -916,7 +916,8 @@ func (s *DeploymentServer) ListDeployments(
 	}
 	var deployments []*deploymentv1.Deployment
 	var token string
-	err = readSnapshot(ctx, s.db, func(q *genDb.Queries) error {
+	err = readSnapshot(ctx, s.db, func(tx pgx.Tx) error {
+		q := genDb.New(tx)
 		var rows []genDb.ListEnvironmentDeploymentsRow
 		var readErr error
 		if resourceID != nil {
@@ -940,7 +941,8 @@ func (s *DeploymentServer) ListDeployments(
 				rows = append(rows, genDb.ListEnvironmentDeploymentsRow(row))
 			}
 		} else {
-			rows, readErr = q.ListEnvironmentDeployments(ctx, genDb.ListEnvironmentDeploymentsParams{
+			planned := genDb.New(plannedPerCall{tx})
+			rows, readErr = planned.ListEnvironmentDeployments(ctx, genDb.ListEnvironmentDeploymentsParams{
 				WorkspaceID:     *workspaceID,
 				EnvironmentID:   *environmentID,
 				SystemRead:      systemRead,
@@ -982,7 +984,7 @@ func (s *DeploymentServer) ListDeployments(
 		}
 	}
 	total, err := totalCount(ctx, req.GetIncludeTotalCount(), func(ctx context.Context, limit int32) (int64, error) {
-		return s.queries.CountDeployments(ctx, genDb.CountDeploymentsParams{
+		return genDb.New(plannedPerCall{s.db}).CountDeployments(ctx, genDb.CountDeploymentsParams{
 			ResourceID: resourceID, WorkspaceID: workspaceID, EnvironmentID: environmentID,
 			SystemRead: systemRead, OrganizationIds: readable.Organizations,
 			WorkspaceIds: readable.Workspaces, ResourceIds: readable.Resources,
