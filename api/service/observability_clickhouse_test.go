@@ -479,6 +479,8 @@ func TestQueryAndTailLogsApplyEveryQueryAlike(t *testing.T) {
 		"path:/api/*":                      {web2},
 		"(level:error OR level:debug) -path:/api/*": {worker},
 		"level:info OR level:debug -method:POST":    {web1},
+		"level:error level:debug":                   {},
+		"(level:error OR level:debug)":              {web2, worker},
 	} {
 		t.Run(query, func(t *testing.T) {
 			t.Parallel()
@@ -677,13 +679,27 @@ func TestLogQuerySyntaxErrorsAreInvalidArgument(t *testing.T) {
 		},
 		Scope: scope,
 	})
+	_, metricsErr := client.QueryMetrics(ctx, &observabilityv1.QueryMetricsRequest{
+		Scope: scope,
+		Params: &observabilityv1.QueryMetricsParams{
+			StartTime: now, EndTime: now, MetricName: sharedMetric, IntervalSeconds: 60, Aggregation: sumAggregation,
+			Query: "resource:web timeout",
+		},
+	})
+	_, requestsErr := client.QueryRequestMetrics(ctx, &observabilityv1.QueryRequestMetricsRequest{
+		WorkspaceId: f.workspace.String(), EnvironmentId: testEnvironmentIDForRequestMetrics,
+		ResourceIds: []string{f.resource.String()},
+		StartTime:   now, EndTime: now, IntervalSeconds: 60, Query: "(resource:web",
+	})
 	for rpc, tc := range map[string]struct {
 		err      error
 		message  string
 		position string
 	}{
-		"QueryLogs": {queryErr, "quote values that contain :", "6"},
-		"TailLogs":  {tailErr, "unclosed (", "1"},
+		"QueryMetrics":        {metricsErr, "metrics have no message to search; filter by key:value", "14"},
+		"QueryRequestMetrics": {requestsErr, "unclosed (", "1"},
+		"QueryLogs":           {queryErr, "quote values that contain :", "6"},
+		"TailLogs":            {tailErr, "unclosed (", "1"},
 		"ListTraces": {
 			listErr, "spans have no message; write span attributes as key:value", "10",
 		},

@@ -266,6 +266,40 @@ func TestSystemReadersQueryMetrics(t *testing.T) {
 	}
 }
 
+func TestSystemReadersFilterMetricsByQuery(t *testing.T) {
+	t.Parallel()
+	client, start, end := seedSystemTelemetry(t)
+	for query, want := range map[string]float64{
+		"component:loco-ap*":                            10,
+		"-component:loco-api":                           20,
+		"component:loco-*":                              30,
+		"cluster:worker-1":                              20,
+		"cluster:worker-1 component:loco-api":           0,
+		"(cluster:worker-1 OR cluster:control-plane)":   30,
+		"component:nothing OR -component:nothing":       30,
+		"-cluster:worker-1 (component:loco-api OR a:b)": 10,
+	} {
+		response, err := client.QueryMetrics(callerContext(t, systemReader), &adminv1.QueryMetricsRequest{
+			Params: &observabilityv1.QueryMetricsParams{
+				StartTime: start, EndTime: end, MetricName: systemMetric, IntervalSeconds: 3600,
+				Aggregation: sumAggregation, Query: query,
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := 0.0
+		for _, series := range response.GetSeries() {
+			for _, point := range series.GetPoints() {
+				got += point.GetValue()
+			}
+		}
+		if got != want {
+			t.Errorf("%s sums to %v, want %v", query, got, want)
+		}
+	}
+}
+
 func TestSystemReadersQueryMetricsByNode(t *testing.T) {
 	t.Parallel()
 	f := newObservabilityFixture(t)
@@ -456,12 +490,17 @@ func TestSystemReadersQueryTraces(t *testing.T) {
 	}
 }
 
-func TestSystemScopeRejectsWorkspaceFilters(t *testing.T) {
+func TestSystemScopeRejectsWorkspaceFiltersAndNumbersOnIdentities(t *testing.T) {
 	t.Parallel()
 	client, start, end := seedSystemTelemetry(t)
 	ctx := callerContext(t, systemReader)
-	for _, field := range []string{"resource", "build"} {
-		query := field + ":web"
+	const workspaceOnly = " applies to workspaces, not to the installation scope"
+	for query, want := range map[string]string{
+		"resource:web":  "resource" + workspaceOnly,
+		"build:web":     "build" + workspaceOnly,
+		"component:>5":  "component does not compare numbers",
+		"-cluster:1..2": "cluster does not compare numbers",
+	} {
 		_, logsErr := client.QueryLogs(ctx, &adminv1.QueryLogsRequest{
 			Params: &observabilityv1.QueryLogsParams{
 				StartTime: start,
@@ -476,8 +515,13 @@ func TestSystemScopeRejectsWorkspaceFilters(t *testing.T) {
 				Query:     query,
 			},
 		})
-		for call, err := range map[string]error{"logs": logsErr, "traces": tracesErr} {
-			want := field + " applies to workspaces, not to the installation scope"
+		_, metricsErr := client.QueryMetrics(ctx, &adminv1.QueryMetricsRequest{
+			Params: &observabilityv1.QueryMetricsParams{
+				StartTime: start, EndTime: end, MetricName: systemMetric, IntervalSeconds: 60,
+				Aggregation: maxAggregation, Query: query,
+			},
+		})
+		for call, err := range map[string]error{"logs": logsErr, "traces": tracesErr, "metrics": metricsErr} {
 			if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), want) {
 				t.Errorf("%s with %s: %v, want invalid argument saying %q", call, query, err, want)
 			}

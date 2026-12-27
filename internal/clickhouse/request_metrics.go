@@ -68,11 +68,12 @@ func (c *Client) QueryRequestMetrics(
 	ctx context.Context,
 	req *observabilityv1.QueryRequestMetricsRequest,
 	bucketNames map[string][]string,
+	filter MetricsFilter,
 	limits RequestMetricsLimits,
 ) (*observabilityv1.QueryRequestMetricsResponse, error) {
 	ctx, cancel := context.WithTimeoutCause(ctx, c.queryTimeout, ErrRequestMetricsTooBroad)
 	defer cancel()
-	query, b := requestMetricsQuery(req, bucketNames, limits, int(math.Ceil(c.queryTimeout.Seconds())))
+	query, b := requestMetricsQuery(req, bucketNames, filter, limits, int(math.Ceil(c.queryTimeout.Seconds())))
 	rows, err := c.query(b.context(ctx), "QueryRequestMetrics", query)
 	if err != nil {
 		return nil, fmt.Errorf("query request metrics: %w", requestMetricsError(ctx, err))
@@ -117,6 +118,7 @@ const bucketTraffic = `countIf(toUInt16OrZero(LogAttributes['response_code']) BE
 func requestMetricsQuery(
 	req *observabilityv1.QueryRequestMetricsRequest,
 	bucketNames map[string][]string,
+	filter MetricsFilter,
 	limits RequestMetricsLimits,
 	timeout int,
 ) (string, namedBinder) {
@@ -139,6 +141,9 @@ func requestMetricsQuery(
 		raw := "position(" + rawPath + ", " + b.str(req.GetPath()) + ") > 0"
 		template := "position(" + routeTemplate + ", " + b.str(req.GetPath()) + ") > 0"
 		filters = append(filters, "("+raw+" OR "+template+")")
+	}
+	if filter.Query != nil {
+		filters = append(filters, requestFilterSQL(filter, b))
 	}
 	path := routeTemplate
 	if req.GetCombinePaths() {

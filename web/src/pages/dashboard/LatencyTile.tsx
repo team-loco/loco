@@ -14,6 +14,7 @@ import { observabilityPath } from "@/lib/routes";
 import { maybeTsMs } from "@/lib/time";
 import { changeLabel, trafficParts } from "@/lib/traffic";
 import { cn } from "@/lib/utils";
+import { choiceTerm } from "@/pages/observability/query";
 
 import { latencyRequests } from "./latency";
 import { AboutButton, Breakdown, StatCard, useRange, useResources, useTileMarkers, VALUE } from "./Totals";
@@ -89,7 +90,7 @@ export function LatencyTile({
 			env: envSlug,
 			range: spanMs,
 			percentile: request.percentile,
-			...(slugs.length === 0 ? {} : { q: slugs.map((slug) => `resource:${slug}`).join(" ") }),
+			q: choiceTerm("resource", slugs) || null,
 		});
 	const rows = served
 		.flatMap((s) => {

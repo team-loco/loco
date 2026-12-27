@@ -23205,6 +23205,11 @@
             "title": "attribute_in",
             "maxItems": 8,
             "description": "Keeps data points whose attribute holds one of the listed values, as attributes keeps those\n holding one value."
+          },
+          "query": {
+            "type": "string",
+            "title": "query",
+            "description": "Keeps the data points a query matches, within the request's scope and other filters. It takes the\n log query syntax with key:value fields only: resource, region and, in the installation scope,\n component, cluster and node; any other key is a data point attribute, or a resource attribute\n when the point has no such attribute. Empty matches all.\nstring.max_bytes = 4096\n"
           }
         },
         "title": "QueryMetricsParams",
@@ -23318,6 +23323,11 @@
             "type": "boolean",
             "title": "combine_paths",
             "description": "Merges every path into one bucket per resource, region and interval, whose path is empty."
+          },
+          "query": {
+            "type": "string",
+            "title": "query",
+            "description": "Keeps the requests a query matches, with the syntax and fields of QueryMetricsParams.query; any\n other key is an attribute of the gateway's access log, such as method or response_code.\nstring.max_bytes = 4096\n"
           }
         },
         "title": "QueryRequestMetricsRequest",

@@ -32,13 +32,13 @@ const names = new Map([
 	["a1", "workers"],
 	["b2", "workers"],
 ]);
-const scopes = [{ attributes: {}, regions: [], byRegion: false }];
+const scope = { attributes: {}, query: "", byRegion: false };
 
 test("each cluster's line adds up the signals' failures and takes the cluster's name", () => {
 	const lines = pipelineLines(
 		chart("send-failures"),
-		[[[series("7f3c", [[0, 1]]), series("control-plane", [[0, 4]])]], [[series("7f3c", [[0, 2]])]], [[]]],
-		scopes,
+		[[series("7f3c", [[0, 1]]), series("control-plane", [[0, 4]])], [series("7f3c", [[0, 2]])], []],
+		scope,
 		names,
 	);
 	expect(lines.map((l) => [l.name, l.points])).toEqual([
@@ -48,9 +48,9 @@ test("each cluster's line adds up the signals' failures and takes the cluster's 
 });
 
 test("insert latency shows in milliseconds, and a request refused before it named a cluster has its own line", () => {
-	const latency = pipelineLines(chart("write-latency"), [[[series("7f3c", [[0, 0.25]])]]], scopes, names);
+	const latency = pipelineLines(chart("write-latency"), [[series("7f3c", [[0, 0.25]])]], scope, names);
 	expect(latency[0]?.points).toEqual([{ t: 0, v: 250 }]);
-	const refused = pipelineLines(chart("refused-requests"), [[[series("unauthenticated", [[0, 1]])]]], scopes, names);
+	const refused = pipelineLines(chart("refused-requests"), [[series("unauthenticated", [[0, 1]])]], scope, names);
 	expect(refused.map((l) => l.name)).toEqual(["Unauthenticated sender"]);
 });
 
@@ -65,8 +65,8 @@ test("reads whose values add up keep the same clusters", () => {
 test("clusters that share a name keep their own lines", () => {
 	const lines = pipelineLines(
 		chart("send-failures"),
-		[[[series("a1", [[0, 2]]), series("b2", [[0, 3]])]], [[]], [[]]],
-		scopes,
+		[[series("a1", [[0, 2]]), series("b2", [[0, 3]])], [], []],
+		scope,
 		names,
 	);
 	expect(lines.map((l) => [l.name, l.points])).toEqual([
@@ -80,10 +80,10 @@ test("queue fill is each cluster's fullest collector against that collector's ow
 	const lines = pipelineLines(
 		chart("queue-fill"),
 		[
-			[[pod("7f3c", "gateway", [[0, 1000]]), pod("7f3c", "node", [[0, 0]]), pod("9a1b", "node", [[0, 50]])]],
-			[[pod("7f3c", "gateway", [[0, 1000]]), pod("7f3c", "node", [[0, 5000]])]],
+			[pod("7f3c", "gateway", [[0, 1000]]), pod("7f3c", "node", [[0, 0]]), pod("9a1b", "node", [[0, 50]])],
+			[pod("7f3c", "gateway", [[0, 1000]]), pod("7f3c", "node", [[0, 5000]])],
 		],
-		scopes,
+		scope,
 		names,
 	);
 	// 9a1b's pod is outside the capacity read and has no folded capacity to divide by.
@@ -97,10 +97,10 @@ test("folded collectors' queue fill divides by the largest capacity among them",
 	const lines = pipelineLines(
 		chart("queue-fill"),
 		[
-			[[pod("7f3c", "node", [[0, 100]]), pod(null, "", [[0, 400]])]],
-			[[pod("7f3c", "node", [[0, 5000]]), pod("9a1b", "node", [[0, 1000]]), pod("c0de", "node", [[0, 2000]])]],
+			[pod("7f3c", "node", [[0, 100]]), pod(null, "", [[0, 400]])],
+			[pod("7f3c", "node", [[0, 5000]]), pod("9a1b", "node", [[0, 1000]]), pod("c0de", "node", [[0, 2000]])],
 		],
-		scopes,
+		scope,
 		names,
 	);
 	expect(lines.map((l) => [l.name, l.points])).toEqual([

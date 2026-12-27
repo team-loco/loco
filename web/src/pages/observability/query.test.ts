@@ -8,6 +8,8 @@ import { LogEntrySchema } from "@gen/loco/observability/v1/observability_pb";
 import {
 	addRecent,
 	carriedQuery,
+	choiceTerm,
+	chosenValues,
 	buildBackendQuery,
 	hasBoolean,
 	parseQuery,
@@ -33,6 +35,8 @@ import {
 	viewFields,
 	type RecentQuery,
 	type Token,
+	readChoices,
+	withChoice,
 	withResources,
 } from "./query";
 import type { QueryKeyKind } from "./query";
@@ -68,14 +72,23 @@ describe("level chips", () => {
 
 describe("omnibar tokens per view", () => {
 	test("marks keys a view can't filter on and keeps the ones it can", () => {
-		const { tokens } = parseQuery("resource:web level:error -replica:web-1 trace:abc -trace:def");
-		expect(tokenSupport("logs", tokens).map((s) => s.ok)).toEqual([true, true, true, true, true]);
-		expect(tokenSupport("metrics", tokens).map((s) => s.ok)).toEqual([true, false, false, false, false]);
-		expect(tokenSupport("traces", tokens).map((s) => s.ok)).toEqual([true, true, true, true, true]);
+		const { tokens } = parseQuery("resource:web -replica:web-1 @user.id:42");
+		expect(tokenSupport("logs", tokens).map((s) => s.ok)).toEqual([true, true, true]);
+		expect(tokenSupport("metrics", tokens).map((s) => s.ok)).toEqual([true, true, false]);
+		expect(tokenSupport("traces", tokens).map((s) => s.ok)).toEqual([true, true, false]);
+		expect(tokenSupport("events", tokens).map((s) => s.ok)).toEqual([true, false, false]);
 	});
 
 	test("reads resource links and replica shortcuts from the URL", () => {
-		expect(readQuery("?r=web,api&q=timeout").tokens.map((t) => t.value)).toEqual(["web", "api"]);
+		expect(readQuery("?r=web&q=timeout")).toEqual({
+			tokens: [{ neg: false, key: "resource", value: "web" }],
+			text: "timeout",
+		});
+		expect(readQuery("?r=web,api&q=timeout")).toEqual({
+			tokens: [],
+			text: "(resource:web OR resource:api) timeout",
+		});
+		expect(toQuery(loadQuery("?r=web,api"), "events").tokens.map((t) => t.value)).toEqual(["web", "api"]);
 		expect(readQuery("?q=pod:web-7c41e9-x2kd9").tokens).toEqual([
 			{ neg: false, key: "replica", value: "web-7c41e9-x2kd9" },
 		]);
@@ -135,18 +148,10 @@ describe("recent queries", () => {
 	});
 
 	test("saves only the parts of a query that apply to the view", () => {
-		const { tokens, text } = parseQuery("resource:api level:error timeout");
-		expect(recentQuery("logs", tokens, text)).toBe("resource:api level:error timeout");
-		expect(recentQuery("metrics", tokens, text)).toBe("resource:api");
+		const { tokens, text } = parseQuery("resource:api @user.id:42 timeout");
+		expect(recentQuery("logs", tokens, text)).toBe("resource:api @user.id:42 timeout");
+		expect(recentQuery("metrics", tokens, text)).toBe("resource:api timeout");
 		expect(recentQuery("traces", [], "")).toBe("");
-	});
-});
-
-describe("trace duration filters", () => {
-	test("applies to traces and is an attribute in logs", () => {
-		const { tokens } = parseQuery("duration:>500");
-		expect(tokenSupport("metrics", tokens)[0]?.ok).toBe(false);
-		expect(tokenSupport("logs", tokens)[0]?.ok).toBe(true);
 	});
 });
 
@@ -176,6 +181,9 @@ describe("log queries", () => {
 		expect(parseQuery('a:b "x OR (y)"').tokens).toHaveLength(1);
 		const token: Token = { neg: false, key: "trace", value: "abc" };
 		expect(queryStr([token], "level:error OR level:warn")).toBe("trace:abc (level:error OR level:warn)");
+		expect(queryStr([token], "(level:error OR level:warn) timeout")).toBe(
+			"trace:abc (level:error OR level:warn) timeout",
+		);
 		expect(queryStr([token], "timeout")).toBe("trace:abc timeout");
 	});
 
@@ -303,16 +311,89 @@ describe("log queries", () => {
 });
 
 describe("carriedQuery", () => {
-	const tokens = parseQuery("resource:web region:eu-west-1 level:error -resource:api").tokens;
+	const views = ["logs", "metrics", "traces"] as const;
 
-	test("keeps resource and region terms the target view can filter by", () => {
-		expect(carriedQuery("logs", tokens)).toBe("resource:web region:eu-west-1 -resource:api");
-		expect(carriedQuery("events", tokens)).toBe("resource:web region:eu-west-1 -resource:api");
+	test("carries terms both views read alike as written, and drops the rest", () => {
+		const q = 'resource:web region:eu-west-1 level:error method:GET timeout -resource:"api"';
+		expect(carriedQuery("logs", "metrics", q)).toBe('resource:web region:eu-west-1 -resource:"api"');
+		expect(carriedQuery("logs", "traces", q)).toBe('resource:web -resource:"api"');
+		expect(carriedQuery("traces", "logs", "region:eu-west-1")).toBeNull();
+		expect(carriedQuery("logs", "logs", q)).toBe(q);
 	});
 
-	test("drops region where the view has no region filter, and returns null when nothing is left", () => {
-		expect(carriedQuery("traces", tokens)).toBe("resource:web -resource:api");
-		expect(carriedQuery("traces", parseQuery("region:eu-west-1").tokens)).toBeNull();
+	test("carries a group of resources between every pair of views", () => {
+		const q = "(resource:a OR resource:b)";
+		for (const from of views) for (const to of views) expect(carriedQuery(from, to, q)).toBe(q);
+	});
+
+	test("never splits an OR: it goes whole with a shared field, and not at all without one", () => {
+		expect(carriedQuery("logs", "metrics", "resource:a OR level:error")).toBe("resource:a OR level:error");
+		expect(carriedQuery("logs", "metrics", "-(resource:a OR timeout) level:error")).toBe("-(resource:a OR timeout)");
+		expect(carriedQuery("logs", "metrics", 'level:error OR "resource:a down"')).toBeNull();
+		expect(carriedQuery("logs", "traces", "resource:a AND (level:error OR level:warn)")).toBe("resource:a");
+	});
+
+	test("the installation's views share components, clusters and nodes, and traces have no region field", () => {
+		const q = "component:loco-api cluster:c1 node:n1 region:us-ca-1 resource:web";
+		expect(carriedQuery("logs", "metrics", q, true)).toBe("component:loco-api cluster:c1 node:n1 region:us-ca-1");
+		expect(carriedQuery("metrics", "traces", q, true)).toBe("component:loco-api cluster:c1 node:n1");
+	});
+
+	test("writes a choice as repeated terms for events, and as a group from them", () => {
+		expect(carriedQuery("metrics", "events", "(resource:a OR resource:b) region:us-ca-1")).toBe(
+			"resource:a resource:b region:us-ca-1",
+		);
+		expect(carriedQuery("logs", "events", "resource:a OR level:error")).toBeNull();
+		expect(carriedQuery("events", "logs", "resource:a severity:error resource:b region:us-ca-1")).toBe(
+			"(resource:a OR resource:b) region:us-ca-1",
+		);
+	});
+});
+
+describe("choices", () => {
+	const read = (q: string) => readChoices(q, ["resource", "region"]);
+
+	test("reads back every query it writes", () => {
+		for (const [resource, region, written] of [
+			[[], [], ""],
+			[["a"], [], "resource:a"],
+			[["a", "b"], [], "(resource:a OR resource:b)"],
+			[["a", "b"], ["us-ca-1"], "(resource:a OR resource:b) region:us-ca-1"],
+			[["x y", "OR"], [], '(resource:"x y" OR resource:OR)'],
+		] as const) {
+			const q = [choiceTerm("resource", resource), choiceTerm("region", region)].filter(Boolean).join(" ");
+			expect(q).toBe(written);
+			expect(read(q)).toEqual({ resource: [...resource], region: [...region] });
+		}
+		expect(read("resource:a OR resource:b")).toEqual({ resource: ["a", "b"], region: [] });
+	});
+
+	test("reads nothing from a query that says more", () => {
+		for (const q of [
+			"-resource:a",
+			"resource:a*",
+			"resource:a resource:b",
+			"resource:a OR level:error",
+			"(resource:a OR -resource:b)",
+			"(resource:a OR region:b)",
+			"(resource:a level:error)",
+			"-(resource:a OR resource:b)",
+			"resource:a timeout",
+			"(resource:a",
+			'resource:a "',
+		]) {
+			expect({ q, read: read(q) }).toEqual({ q, read: null });
+		}
+	});
+
+	test("changes one field's choice and keeps the rest of the query", () => {
+		expect(withChoice("resource:web timeout", "level", ["error", "warn"])).toBe(
+			"resource:web timeout (level:error OR level:warn)",
+		);
+		expect(chosenValues("resource:web (level:error OR level:warn)", "level")).toEqual(["error", "warn"]);
+		expect(withChoice("(level:error OR level:warn) -level:debug", "level", ["warn"])).toBe("-level:debug level:warn");
+		expect(withChoice("a OR b", "level", ["warn"])).toBe("(a OR b) level:warn");
+		expect(withChoice("level:error", "level", [])).toBe("");
 	});
 });
 

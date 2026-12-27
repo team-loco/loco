@@ -16,7 +16,7 @@ func FuzzLogFilterSQLBindsEveryValue(f *testing.F) {
 	} {
 		f.Add(seed)
 	}
-	resources := []ResourceName{{ID: testResourceID, Name: "web"}}
+	resources := testResourceNames()
 	f.Fuzz(func(t *testing.T, query string) {
 		expr, err := logquery.Parse(query)
 		if err != nil || expr == nil {
@@ -131,4 +131,8 @@ func TestLogFilterSQLMatchesTextAsWholeWords(t *testing.T) {
 			t.Errorf("%s compiled to %s %q, want %s %q", query, sql, b.args, want.sql, want.args)
 		}
 	}
+}
+
+func testResourceNames() []ResourceName {
+	return []ResourceName{{ID: testResourceID, Name: "web"}, {ID: testWorkerResourceID, Name: "worker"}}
 }

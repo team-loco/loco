@@ -1,12 +1,10 @@
-import { create, toBinary } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { BadRequestSchema, ErrorInfoSchema } from "@gen/google/rpc/error_details_pb";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { ObservabilityService, TraceOrder } from "@gen/loco/observability/v1/observability_pb";
 import { cleanup } from "vitest-browser-react";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
-import { renderTraces, stamp, traceApi, traceId, drawer, flame, traceRow } from "./trace-fixture";
+import { renderTraces, stamp, syntaxError, traceApi, traceId, drawer, flame, traceRow } from "./trace-fixture";
 
 const search = () => page.getByRole("combobox", { name: "Search and filter" });
 
@@ -355,23 +353,7 @@ test("retry keeps the trace error and spinner in place until the request settles
 test("query syntax errors keep the list and overview usable", async () => {
 	const { api, summaries } = traceApi();
 	const corrected = api.hold<{ summaries: typeof summaries }>();
-	const error = new ConnectError("unclosed (", Code.InvalidArgument);
-	error.details.push(
-		{
-			type: BadRequestSchema.typeName,
-			value: toBinary(
-				BadRequestSchema,
-				create(BadRequestSchema, { fieldViolations: [{ field: "query", description: "unclosed (" }] }),
-			),
-		},
-		{
-			type: ErrorInfoSchema.typeName,
-			value: toBinary(
-				ErrorInfoSchema,
-				create(ErrorInfoSchema, { reason: "QUERY_SYNTAX", metadata: { position: "1" } }),
-			),
-		},
-	);
+	const error = syntaxError("unclosed (", 1);
 	api.on(ObservabilityService, {
 		listTraces: async (req) => {
 			if (req.params!.query === "(((") throw error;

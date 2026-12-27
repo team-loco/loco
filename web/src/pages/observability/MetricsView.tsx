@@ -10,9 +10,9 @@ import {
 	queryRequestMetrics,
 } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import { RocketIcon, ScrollTextIcon } from "lucide-react";
-import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 import { Button } from "@/components/design/Button";
 import { ErrorState } from "@/components/design/ErrorState";
+import { InlineCode } from "@/components/design/InlineCode";
 import { Section } from "@/components/design/Page";
 import { SegmentedChoice } from "@/components/design/SegmentedChoice";
 import { SearchInput } from "@/components/design/SearchInput";
@@ -35,7 +35,8 @@ import { chartMarkers, deploymentNear } from "./chart-markers";
 import { DeploymentDetails } from "./DeploymentDetails";
 import { MetricResources, MetricRegions } from "./MetricSelectors";
 import { errorPercentSeries, pathLatencySeries, regionalSeries, REGION_LABEL, regionalColors } from "./metric-series";
-import { quoteValue, unquoteValue, type Token } from "./query";
+import { choiceTerm, parseQuery, queryError, queryStr, readChoices } from "./query";
+import { QueryErrorLine } from "./QueryBar";
 
 const REFRESH_MS = 60_000;
 const PREFS = {
@@ -47,10 +48,7 @@ const PREFS = {
 	traffic: parseAsStringLiteral(["Requests", "5xx"]).withDefault("Requests"),
 	latency: parseAsStringLiteral(["Combined", "By path"]).withDefault("Combined"),
 };
-function isMetricToken(token: Token): boolean {
-	if (token.neg) return false;
-	return token.key === "resource" || token.key === "region";
-}
+const CHOICES = ["resource", "region"] as const;
 function Choice({
 	label,
 	value,
@@ -84,8 +82,12 @@ export function MetricsView() {
 	const { from, to } = resolveWindow(range, now);
 	const spanMs = windowSpan(range);
 	const endMs = range.kind === "absolute" ? range.to : undefined;
-	const slugs = tokens.filter((t) => t.key === "resource" && !t.neg).map((t) => unquoteValue(t.value));
-	const regions = tokens.filter((t) => t.key === "region" && !t.neg).map((t) => unquoteValue(t.value));
+	const query = queryStr(tokens, text);
+	const choices = readChoices(query, CHOICES);
+	// A query the dropdowns can't write is read whole, so the page treats it as naming no single resource.
+	const custom = choices === null;
+	const slugs = (choices?.resource ?? []).map((slug) => slug.toLowerCase());
+	const regions = choices?.region ?? [];
 	const selectedQueries = useQueries({
 		queries: slugs.map((slug) => ({
 			...createQueryOptions(getResource, { key: { case: "slugKey", value: { workspaceId, slug } } }, { transport }),
@@ -97,9 +99,7 @@ export function MetricsView() {
 	const ready = !environmentLoading && !resourcesLoading;
 	const resolving = selectedQueries.some((q) => q.isPending);
 	const selectedError = selectedQueries.find((q) => q.error !== null)?.error ?? null;
-	const supported = tokens.every(isMetricToken) && text === "";
 	const selectionReady = !resolving && selectedError === null;
-	const scopeReady = ready && supported;
 	const resourceIds = selected.map((r) => r.id);
 	const single = selected.length === 1;
 	const publicSelection = selected.some((resource) =>
@@ -131,7 +131,7 @@ export function MetricsView() {
 		enabled: ready && selectionReady,
 	});
 	const hasResources = (regionQuery.data?.resources.length ?? 0) > 0;
-	const selectionEnabled = scopeReady && selectionReady;
+	const selectionEnabled = ready && selectionReady;
 	const enabled = selectionEnabled && hasResources;
 	const selectionLoading = !ready || resolving;
 	const pageLoading = selectionLoading || regionQuery.isPending;
@@ -141,7 +141,7 @@ export function MetricsView() {
 		resourceIds,
 		spanMs,
 		endMs,
-		regions,
+		query,
 		byRegion: true,
 		readableResources: true,
 		combineResources,
@@ -196,7 +196,7 @@ export function MetricsView() {
 				startTime: msToTimestamp(from),
 				endTime: msToTimestamp(to),
 				intervalSeconds: stepSeconds(spanMs),
-				regions,
+				query,
 				path,
 			},
 			{ transport },
@@ -237,7 +237,7 @@ export function MetricsView() {
 			},
 			{ transport },
 		),
-		enabled: enabled && resourceIds.length <= 100,
+		enabled: enabled && !custom && resourceIds.length <= 100,
 		refetchInterval: endMs === undefined ? REFRESH_MS : false,
 	});
 	const buckets = deploymentQuery.data?.buckets ?? [];
@@ -265,20 +265,17 @@ export function MetricsView() {
 			});
 		return result;
 	};
-	const changeFilter = (key: "resource" | "region", values: string[]) => {
-		setQuery(
-			[
-				...tokens.filter((t) => t.key !== key),
-				...values.map((value) => ({ key, value: quoteValue(value), neg: false }) satisfies Token),
-			],
-			text,
+	const choose = (key: (typeof CHOICES)[number], values: string[]) => {
+		const next = { resource: slugs, region: regions, [key]: values };
+		const written = parseQuery(
+			CHOICES.map((name) => choiceTerm(name, next[name]))
+				.filter(Boolean)
+				.join(" "),
 		);
+		setQuery(written.tokens, written.text);
 	};
-	const selectResources = (resources: Resource[]) => {
-		changeFilter(
-			"resource",
-			resources.map((r) => r.slug),
-		);
+	const clearQuery = () => {
+		setQuery([], "");
 	};
 	const renderCard = (
 		index: number,
@@ -294,9 +291,9 @@ export function MetricsView() {
 			<MetricCard
 				title={title}
 				series={override ?? series[index] ?? []}
-				loading={pageLoading || results.some((query) => query.isLoading)}
-				fetching={results.some((query) => query.isFetching)}
-				error={results.find((query) => query.error !== null)?.error ?? null}
+				loading={pageLoading || results.some((result) => result.isLoading)}
+				fetching={results.some((result) => result.isFetching)}
+				error={results.find((result) => result.error !== null)?.error ?? null}
 				retry={async () => await Promise.all(results.map(async (q) => await q.refetch()))}
 				from={from}
 				to={to}
@@ -315,9 +312,11 @@ export function MetricsView() {
 		: (series[4] ?? []);
 	const latencyQuery = pathMode ? pathQuery : queries[4]!;
 	const metricQueries = [...queries.filter((_, index) => visibility[index]), ...(pathMode ? [pathQuery] : [])];
-	const allMetricsFailed = metricQueries.length > 0 && metricQueries.every((query) => query.isError);
-	const metricsFetching = metricQueries.some((query) => query.isFetching);
-	const metricsRecovered = metricQueries.some((query) => query.isSuccess);
+	const allMetricsFailed = metricQueries.length > 0 && metricQueries.every((result) => result.isError);
+	const queryFailure = metricQueries.find((q) => q.error !== null)?.error ?? null;
+	const rejected = queryFailure === null ? null : queryError(queryFailure, query);
+	const metricsFetching = metricQueries.some((result) => result.isFetching);
+	const metricsRecovered = metricQueries.some((result) => result.isSuccess);
 	const metricsError = useHeldError(
 		allMetricsFailed ? metricQueries[0]!.error : null,
 		metricsFetching && !metricsRecovered,
@@ -327,20 +326,6 @@ export function MetricsView() {
 		selectionError = (
 			<p role="alert" className="text-sm text-bad-fg">
 				{getErrorMessage(selectedError, "Could not load selected resources")}
-			</p>
-		);
-	if (!supported)
-		selectionError = (
-			<p role="alert" className="text-sm text-fg3">
-				These filters are not supported for metrics.{" "}
-				<Button
-					variant="link"
-					onClick={() => {
-						setQuery([], "");
-					}}
-				>
-					Clear filters
-				</Button>
 			</p>
 		);
 	if (regionQuery.error !== null) {
@@ -364,7 +349,7 @@ export function MetricsView() {
 			</>
 		);
 	}
-	if (enabled && metricsError !== null) {
+	if (enabled && metricsError !== null && rejected === null) {
 		return (
 			<>
 				<ViewHeader />
@@ -372,15 +357,14 @@ export function MetricsView() {
 					error={metricsError}
 					what="metrics"
 					rpc={queryMetrics}
-					onRetry={async () => await Promise.all(metricQueries.map(async (query) => await query.refetch()))}
+					onRetry={async () => await Promise.all(metricQueries.map(async (result) => await result.refetch()))}
 				/>
 			</>
 		);
 	}
 
-	return (
+	const filters = (
 		<>
-			<ViewHeader />
 			<div className="flex flex-wrap items-center gap-2">
 				<MetricResources
 					workspaceId={workspaceId}
@@ -388,14 +372,21 @@ export function MetricsView() {
 					selected={selected}
 					ready={ready}
 					pending={resolving}
-					onChange={selectResources}
+					custom={custom}
+					onChange={(resources) => {
+						choose(
+							"resource",
+							resources.map((r) => r.slug),
+						);
+					}}
 				/>
 				<MetricRegions
 					regions={regionNames}
 					selected={regions}
 					colors={colors}
+					custom={custom}
 					onChange={(values) => {
-						changeFilter("region", values);
+						choose("region", values);
 					}}
 				/>
 				{selected.length > 1 && (
@@ -411,7 +402,32 @@ export function MetricsView() {
 					/>
 				)}
 			</div>
+			{custom && (
+				<div role="group" aria-label="Metrics query" className="flex min-w-0 items-center gap-2 text-[13px]">
+					<span className="shrink-0 text-fg3">Query</span>
+					<InlineCode className="min-w-0 break-all">{query}</InlineCode>
+					<Button variant="link" onClick={clearQuery}>
+						Clear
+					</Button>
+				</div>
+			)}
 			{selectionError}
+		</>
+	);
+	if (rejected !== null) {
+		return (
+			<>
+				<ViewHeader />
+				{filters}
+				<QueryErrorLine error={rejected} />
+			</>
+		);
+	}
+
+	return (
+		<>
+			<ViewHeader />
+			{filters}
 			{showTraffic && (
 				<Section title="Traffic" card={false}>
 					<div className="grid grid-cols-1 gap-3 lg:grid-cols-2">

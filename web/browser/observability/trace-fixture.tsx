@@ -1,4 +1,6 @@
-import { create } from "@bufbuild/protobuf";
+import { create, toBinary } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { BadRequestSchema, ErrorInfoSchema } from "@gen/google/rpc/error_details_pb";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
@@ -253,4 +255,21 @@ export async function renderTraces(api: FakeApi, query = "") {
 			route: `/org/org-1/wks/ws-1/observability?${params}`,
 		},
 	);
+}
+
+/** The API's rejection of a query it can't parse. */
+export function syntaxError(message: string, position: number) {
+	const error = new ConnectError(message, Code.InvalidArgument);
+	const violation = create(BadRequestSchema, {
+		fieldViolations: [{ field: "query", description: message }],
+	});
+	const info = create(ErrorInfoSchema, {
+		reason: "QUERY_SYNTAX",
+		metadata: { position: String(position) },
+	});
+	error.details.push(
+		{ type: BadRequestSchema.typeName, value: toBinary(BadRequestSchema, violation) },
+		{ type: ErrorInfoSchema.typeName, value: toBinary(ErrorInfoSchema, info) },
+	);
+	return error;
 }

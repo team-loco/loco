@@ -34,7 +34,7 @@ import {
 	SYSTEM_PATH,
 	USERS_PATH,
 } from "@/lib/system";
-import { carriedQuery, QUERY_PARSERS, toQuery } from "@/pages/observability/query";
+import { carriedQuery, QUERY_PARSERS, queryStr, toQuery } from "@/pages/observability/query";
 import {
 	auditPath,
 	previewsPath,
@@ -77,11 +77,17 @@ const OBSERVABILITY_PAGES: {
 const NAV_PARAMS = { env: parseAsString, view: observabilityViewParser };
 const loadCarried = createLoader({ ...WINDOW_PARSERS, ...QUERY_PARSERS });
 
+/** The range and query of the page's URL, read as view reads them. */
+function loadPage(search: string, view: ObservabilityView | undefined) {
+	const { q, r, ...carried } = loadCarried(search);
+	const { tokens, text } = toQuery({ q, r }, view);
+	return { carried, query: queryStr(tokens, text) };
+}
+
 /** The System area's sections; the audit log is only for installation admins. */
 function systemSections(pathname: string, search: string, installationAudit: boolean): NavSection[] {
 	const current = SYSTEM_OBSERVABILITY_VIEWS.find((view) => atPath(pathname, `${SYSTEM_PATH}/${view}`));
-	const { range, from, to, q, r } = loadCarried(search);
-	const carriedTokens = toQuery({ q, r }).tokens;
+	const { carried, query } = loadPage(search, current);
 	return [
 		{
 			pages: [
@@ -174,10 +180,8 @@ function systemSections(pathname: string, search: string, installationAudit: boo
 									page.view,
 									current !== undefined && current !== page.view
 										? {
-												range,
-												from,
-												to,
-												q: carriedQuery(page.view, carriedTokens, true),
+												...carried,
+												q: carriedQuery(current, page.view, query, true),
 											}
 										: {},
 								),
@@ -198,9 +202,7 @@ export function useNavSections(): NavSection[] {
 	const hasWs = activeOrgId !== null && activeWorkspaceId !== null;
 	const wsBase = hasWs ? workspacePath(activeOrgId, activeWorkspaceId) : null;
 	const onObs = wsBase !== null && pathname.startsWith(`${wsBase}/observability`);
-	const { range, from, to, q, r } = loadCarried(search);
-	const carried = { range, from, to };
-	const carriedTokens = toQuery({ q, r }).tokens;
+	const { carried, query } = loadPage(search, view);
 	const audit = useAuditAccess(activeOrgId);
 	const scopes = useMyScopes();
 	const inSystem = useInSystem();
@@ -242,7 +244,7 @@ export function useNavSections(): NavSection[] {
 								? {
 										...envParams,
 										...carried,
-										q: carriedQuery(page.view, carriedTokens),
+										q: carriedQuery(view, page.view, query),
 									}
 								: envParams,
 						)

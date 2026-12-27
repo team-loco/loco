@@ -68,7 +68,8 @@ interface Group {
 	clear?: { label: string; run: () => void };
 }
 
-const VALUE_WORD_RE = /^(-?)(\w+):(.*)$/;
+// A value that closes a group is complete, so it gets no suggestions.
+const VALUE_WORD_RE = /^(-?)(\w+):([^()]*)$/;
 const MAX_VALUES = 10;
 const MAX_TEXT_VALUES = 3;
 const MAX_ATTRIBUTES = 10;
@@ -184,7 +185,6 @@ export function QueryInput({
 	const fields = viewFields(view, installation);
 	const attributeView = view === "logs" || view === "traces" ? view : null;
 	const support = tokenSupport(view, tokens);
-	const textIgnored = !searchesText(view) && applied !== "";
 	const words = text.split(" ");
 	const cur = words.at(-1) ?? "";
 	const focusInput = () => {
@@ -199,6 +199,12 @@ export function QueryInput({
 	const addToken = (t: Token) => {
 		const rest = text.split(" ");
 		rest.pop();
+		// A term of a query with OR or parentheses stays in the text, where its place decides what it means.
+		if (hasBoolean(text)) {
+			setText(`${[...rest, queryStr([t], "")].join(" ")} `);
+			focusInput();
+			return;
+		}
 		const exists = tokens.some((x) => sameToken(x, t));
 		setTokens(exists ? tokens : [...tokens, t], rest.join(" ") + (rest.length > 0 ? " " : ""));
 		setOpen(true);
@@ -477,19 +483,10 @@ export function QueryInput({
 							}}
 							placeholder={tokens.length > 0 ? "" : placeholder(view, installation)}
 							aria-label="Search and filter"
-							aria-describedby={textIgnored ? "omni-text-ignored" : undefined}
 							autoComplete="off"
 							spellCheck={false}
-							className={cn(
-								"h-7.5 min-w-[min(200px,100%)] flex-1 border-0 bg-transparent font-mono text-[12.5px] text-foreground outline-none placeholder:font-sans placeholder:text-[13px] placeholder:text-fg4",
-								textIgnored && "text-fg3 line-through",
-							)}
+							className="h-7.5 min-w-[min(200px,100%)] flex-1 border-0 bg-transparent font-mono text-[12.5px] text-foreground outline-none placeholder:font-sans placeholder:text-[13px] placeholder:text-fg4"
 						/>
-						{textIgnored && (
-							<span id="omni-text-ignored" className="text-[12px] text-fg3">
-								Text search doesn&apos;t filter {view}
-							</span>
-						)}
 					</div>
 					<div className="flex h-7.5 shrink-0 items-center gap-1.5">
 						{(pinned || appliedRecent !== "") && (

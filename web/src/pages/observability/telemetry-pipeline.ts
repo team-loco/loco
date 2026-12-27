@@ -102,34 +102,27 @@ export interface PipelineLine {
 interface Line {
 	key: string;
 	name: string;
-	scope: number;
 	rest: boolean;
 	points: Map<number, number>;
 }
 
 const label = (series: MetricSeries, key: string) => series.labels[key] ?? "";
 
-/** A series' cluster identity within its request: rest or not, cluster ID and region. */
-function clusterKey(series: MetricSeries, scope: number): string {
-	return [scope, series.rest, label(series, "loco.cluster.id"), label(series, "loco.region")].join("/");
+/** A series' cluster identity: rest or not, cluster ID and region. */
+function clusterKey(series: MetricSeries): string {
+	return [series.rest, label(series, "loco.cluster.id"), label(series, "loco.region")].join("/");
 }
 
 /** The cluster line a series belongs to, named like the other System charts' cluster lines. */
-function clusterLine(
-	series: MetricSeries,
-	scope: SystemScope,
-	index: number,
-	clusterNames: ReadonlyMap<string, string>,
-): Line {
+function clusterLine(series: MetricSeries, scope: SystemScope, clusterNames: ReadonlyMap<string, string>): Line {
 	const cluster = create(MetricSeriesSchema, {
 		rest: series.rest,
 		labels: { "loco.cluster.id": label(series, "loco.cluster.id"), "loco.region": label(series, "loco.region") },
 	});
-	const [named] = namedSeries([{ scope, series: [cluster] }], MetricGroup.CLUSTER, clusterNames);
+	const [named] = namedSeries([cluster], scope, MetricGroup.CLUSTER, clusterNames);
 	return {
-		key: clusterKey(series, index),
+		key: clusterKey(series),
 		name: named?.name ?? "",
-		scope: index,
 		rest: series.rest,
 		points: new Map(),
 	};
@@ -149,48 +142,40 @@ function seriesPoints(series: MetricSeries, scale: number): [number, number][] {
  */
 export function pipelineLines(
 	chart: PipelineChart,
-	/** The results of each of chartQueries, one list per scope. */
-	results: MetricSeries[][][],
-	scopes: SystemScope[],
+	/** The result of each of chartQueries. */
+	results: MetricSeries[][],
+	scope: SystemScope,
 	clusterNames: ReadonlyMap<string, string>,
 ): PipelineLine[] {
 	const lines = new Map<string, Line>();
-	const line = (series: MetricSeries, scope: SystemScope, index: number) => {
-		const key = clusterKey(series, index);
-		const found = lines.get(key) ?? clusterLine(series, scope, index, clusterNames);
+	const line = (series: MetricSeries) => {
+		const key = clusterKey(series);
+		const found = lines.get(key) ?? clusterLine(series, scope, clusterNames);
 		lines.set(key, found);
 		return found;
 	};
 	if (chart.capacity === undefined) {
-		for (const list of results) {
-			scopes.forEach((scope, index) => {
-				for (const series of list[index] ?? []) {
-					const target = line(series, scope, index);
-					for (const [t, v] of seriesPoints(series, chart.scale ?? 1)) {
-						target.points.set(t, (target.points.get(t) ?? 0) + v);
-					}
-				}
-			});
+		for (const series of results.flat()) {
+			const target = line(series);
+			for (const [t, v] of seriesPoints(series, chart.scale ?? 1)) {
+				target.points.set(t, (target.points.get(t) ?? 0) + v);
+			}
 		}
 	} else {
-		const [sizes = [], capacities = []] = results;
-		scopes.forEach((scope, index) => {
-			const group = sizes[index] ?? [];
-			const podKey = (series: MetricSeries) => `${clusterKey(series, index)}/${label(series, REPLICA_ATTRIBUTE)}`;
-			const caps = capacities[index] ?? [];
-			const named = new Set(group.filter((s) => !s.rest).map(podKey));
-			const folded = peak(caps.filter((c) => c.rest || !named.has(podKey(c))));
-			const restCapacity = peak(caps.filter((c) => c.rest));
-			for (const series of group) {
-				const own = series.rest ? undefined : caps.find((c) => !c.rest && podKey(c) === podKey(series));
-				const limits = own === undefined ? (series.rest ? folded : restCapacity) : new Map(seriesPoints(own, 1));
-				const target = line(series, scope, index);
-				for (const [t, v] of seriesPoints(series, 1)) {
-					const limit = limits.get(t) ?? 0;
-					if (limit > 0) target.points.set(t, Math.max(target.points.get(t) ?? 0, (v / limit) * PERCENT));
-				}
+		const [sizes = [], caps = []] = results;
+		const podKey = (series: MetricSeries) => `${clusterKey(series)}/${label(series, REPLICA_ATTRIBUTE)}`;
+		const named = new Set(sizes.filter((s) => !s.rest).map(podKey));
+		const folded = peak(caps.filter((c) => c.rest || !named.has(podKey(c))));
+		const restCapacity = peak(caps.filter((c) => c.rest));
+		for (const series of sizes) {
+			const own = series.rest ? undefined : caps.find((c) => !c.rest && podKey(c) === podKey(series));
+			const limits = own === undefined ? (series.rest ? folded : restCapacity) : new Map(seriesPoints(own, 1));
+			const target = line(series);
+			for (const [t, v] of seriesPoints(series, 1)) {
+				const limit = limits.get(t) ?? 0;
+				if (limit > 0) target.points.set(t, Math.max(target.points.get(t) ?? 0, (v / limit) * PERCENT));
 			}
-		});
+		}
 	}
 	return [...lines.values()]
 		.toSorted((a, b) => Number(a.rest) - Number(b.rest) || a.name.localeCompare(b.name))

@@ -1,41 +1,42 @@
 import { useTransport } from "@connectrpc/connect-query";
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, type UseQueryResult } from "@tanstack/react-query";
+import type { MetricSeries } from "@gen/loco/observability/v1/observability_pb";
+import type { ReactNode } from "react";
 
 import { Section } from "@/components/design/Page";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 
 import { seriesColor } from "./context";
-import type { PinAction } from "./MetricChart";
-import { clusterName, lineColor, type SystemScope } from "./system-metrics";
+import type { ChartSeries, PinAction } from "./MetricChart";
+import { lineColor, type SystemScope } from "./system-metrics";
 import { SystemChartCard } from "./SystemChartCard";
-import { TelemetryFreshness } from "./TelemetryFreshness";
-import { chartQueries, PIPELINE_CHARTS, pipelineLines, type PipelineChart } from "./telemetry-pipeline";
+import { chartQueries, pipelineLines, type PipelineChart } from "./telemetry-pipeline";
 
 interface PipelineWindow {
-	scopes: SystemScope[];
-	spanMs: number;
-	endMs: number | undefined;
 	from: number;
 	to: number;
-	clusterNames: ReadonlyMap<string, string>;
 	actions: (t: number) => PinAction[];
 }
 
-/** One telemetry pipeline chart, one line per cluster. */
-export function PipelineChartCard({
-	chart,
-	scopes,
-	spanMs,
-	endMs,
-	from,
-	to,
-	clusterNames,
-	actions,
-}: PipelineWindow & { chart: PipelineChart }) {
+/** One telemetry pipeline chart's results and its lines, one per cluster. */
+export interface PipelineEntry {
+	chart: PipelineChart;
+	results: UseQueryResult<MetricSeries[]>[];
+	series: ChartSeries[];
+}
+
+/** Reads the telemetry pipeline charts and names and colours their lines. */
+export function usePipelineCharts(
+	charts: PipelineChart[],
+	scope: SystemScope,
+	spanMs: number,
+	endMs: number | undefined,
+	clusterNames: ReadonlyMap<string, string>,
+): PipelineEntry[] {
 	const transport = useTransport();
-	const plan = chartQueries(chart).flatMap((read, query) => scopes.map((scope) => ({ query, read, scope })));
+	const plan = charts.flatMap((chart) => chartQueries(chart).map((read) => ({ chart, read })));
 	const results = useQueries({
-		queries: plan.map(({ read, scope }) =>
+		queries: plan.map(({ chart, read }) =>
 			metricsQueryOptions(transport, {
 				workspaceId: "",
 				installation: true,
@@ -45,23 +46,37 @@ export function PipelineChartCard({
 				endMs,
 				metricName: read.metric,
 				aggregation: chart.aggregation,
-				regions: scope.regions,
 				byRegion: scope.byRegion,
 				attributes: scope.attributes,
+				query: scope.query,
 				groupBy: read.group,
 				topGroups: read.top,
 			}),
 		),
 	});
-	const lists = chartQueries(chart).map((_, query) =>
-		plan.flatMap((p, i) => (p.query === query ? [results[i]?.data ?? []] : [])),
-	);
-	const series = pipelineLines(chart, lists, scopes, clusterNames).map((line) => ({
-		...line,
-		color: seriesColor(lineColor(line.name)),
-		dashed: false,
-		limits: [],
-	}));
+	return charts.map((chart) => {
+		const own = results.filter((_, i) => plan[i]?.chart === chart);
+		const lines = pipelineLines(
+			chart,
+			own.map((result) => result.data ?? []),
+			scope,
+			clusterNames,
+		);
+		return {
+			chart,
+			results: own,
+			series: lines.map((line) => ({
+				...line,
+				color: seriesColor(lineColor(line.name)),
+				dashed: false,
+				limits: [],
+			})),
+		};
+	});
+}
+
+export function PipelineChartCard({ entry, ...window }: PipelineWindow & { entry: PipelineEntry }) {
+	const { chart, results, series } = entry;
 	return (
 		<SystemChartCard
 			title={chart.title}
@@ -70,29 +85,17 @@ export function PipelineChartCard({
 			format={chart.format}
 			series={series}
 			results={results}
-			from={from}
-			to={to}
-			actions={actions}
+			{...window}
 		/>
 	);
 }
 
 /** The collectors' queues and failures and the observability proxy's ingest, one line per cluster. */
 export function TelemetryPipeline({
-	clusterRegions,
+	entries,
+	freshness,
 	...window
-}: PipelineWindow & { clusterRegions: ReadonlyMap<string, string> }) {
-	const { scopes, clusterNames } = window;
-	const named = scopes.flatMap((scope) =>
-		scope.attributes["cluster"] === undefined ? [] : [scope.attributes["cluster"]],
-	);
-	const regions = scopes.some((scope) => scope.byRegion) ? scopes.flatMap((scope) => scope.regions) : null;
-	/** Whether the page's cluster and region terms keep a cluster; the control plane's region is not listed. */
-	const kept = (id: string) => {
-		if (scopes.length === 0) return false;
-		const inRegion = regions === null || regions.includes(clusterRegions.get(id) ?? "");
-		return (named.length === 0 || named.includes(id)) && inRegion;
-	};
+}: PipelineWindow & { entries: PipelineEntry[]; freshness: ReactNode }) {
 	return (
 		<Section title="Telemetry pipeline" card={false}>
 			<div className="flex flex-col gap-3">
@@ -100,10 +103,10 @@ export function TelemetryPipeline({
 					Ingest charts come from the observability proxy, so region terms keep them only in the control plane&apos;s
 					region.
 				</p>
-				<TelemetryFreshness keep={kept} nameOf={(id) => clusterName(id, clusterNames)} />
+				{freshness}
 				<div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-					{PIPELINE_CHARTS.map((chart) => (
-						<PipelineChartCard key={chart.key} chart={chart} {...window} />
+					{entries.map((entry) => (
+						<PipelineChartCard key={entry.chart.key} entry={entry} {...window} />
 					))}
 				</div>
 			</div>

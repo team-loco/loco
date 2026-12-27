@@ -335,7 +335,7 @@ test("chosen jobs without a schedule are said to have none", async () => {
 });
 
 test("the rest of a narrowed tile's resources open Metrics on the same resources", async () => {
-	const fake = api([widget("r", { case: "requests", value: { resourceIds: ["res-0"] } }, { columns: 3 })]);
+	const fake = api([widget("r", { case: "requests", value: { resourceIds: ["res-0", "res-1"] } }, { columns: 3 })]);
 	fake.on(ObservabilityService, {
 		queryMetrics: (request) => ({
 			series: Array.from({ length: 7 }, (_, i) => ({
@@ -347,7 +347,9 @@ test("the rest of a narrowed tile's resources open Metrics on the same resources
 	await setup("dashboard", desktop, fake);
 	await card("Requests").hover();
 	const rest = card("Requests").getByRole("link", { name: /more/ });
-	await expect.element(rest).toHaveAttribute("href", expect.stringContaining(`q=resource:${longName}`));
+	await expect.element(rest).toBeVisible();
+	const href = new URL(rest.element().getAttribute("href")!, location.origin);
+	expect(href.searchParams.get("q")).toBe(`(resource:${longName} OR resource:${lastName})`);
 });
 
 test("the map's hidden list offers resources of every environment", async () => {

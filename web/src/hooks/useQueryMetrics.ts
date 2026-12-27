@@ -33,6 +33,8 @@ interface UseQueryMetricsOptions {
 	groupBy?: MetricGroup;
 	topGroups?: number;
 	attributeIn?: { key: string; values: string[] }[];
+	/** Keeps the data points a query matches, in the syntax of the Logs and Traces query bars. */
+	query?: string;
 	enabled?: boolean;
 }
 export function metricsQueryOptions(transport: Transport, options: UseQueryMetricsOptions) {
@@ -53,6 +55,7 @@ export function metricsQueryOptions(transport: Transport, options: UseQueryMetri
 		groupBy = MetricGroup.UNSPECIFIED,
 		topGroups = 0,
 		attributeIn = [],
+		query = "",
 		enabled = true,
 	} = options;
 	const service = observabilityService(options);
@@ -66,6 +69,7 @@ export function metricsQueryOptions(transport: Transport, options: UseQueryMetri
 		byRegion,
 		regions,
 		attributeIn,
+		query,
 		intervalSeconds: options.intervalSeconds ?? stepSeconds(spanMs),
 	};
 	const serviceOnly = options.installation === true ? { groupBy, topGroups } : { byPod, readableResources };

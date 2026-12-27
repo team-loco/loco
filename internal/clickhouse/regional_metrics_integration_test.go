@@ -117,6 +117,7 @@ func TestRequestMetricsGroupsRouteTemplatesByRegionWithinScope(t *testing.T) {
 		t.Context(),
 		req,
 		nil,
+		MetricsFilter{},
 		RequestMetricsLimits{MaxGroups: 100, MaxMemoryBytes: 256 * 1024 * 1024, MaxRowsRead: 10000000},
 	)
 	if err != nil {
@@ -143,6 +144,7 @@ func TestRequestMetricsGroupsRouteTemplatesByRegionWithinScope(t *testing.T) {
 		t.Context(),
 		req,
 		nil,
+		MetricsFilter{},
 		RequestMetricsLimits{MaxGroups: 100, MaxMemoryBytes: 256 * 1024 * 1024, MaxRowsRead: 10000000},
 	)
 	if err != nil {
@@ -156,6 +158,7 @@ func TestRequestMetricsGroupsRouteTemplatesByRegionWithinScope(t *testing.T) {
 		t.Context(),
 		req,
 		nil,
+		MetricsFilter{},
 		RequestMetricsLimits{MaxGroups: 100, MaxMemoryBytes: 256 * 1024 * 1024, MaxRowsRead: 10000000},
 	)
 	if err != nil {
@@ -176,6 +179,7 @@ func TestRequestMetricsGroupsRouteTemplatesByRegionWithinScope(t *testing.T) {
 			t.Context(),
 			req,
 			nil,
+			MetricsFilter{},
 			RequestMetricsLimits{MaxGroups: 100, MaxMemoryBytes: 256 * 1024 * 1024, MaxRowsRead: 10000000},
 		)
 		if err != nil {
@@ -191,6 +195,7 @@ func TestRequestMetricsGroupsRouteTemplatesByRegionWithinScope(t *testing.T) {
 		t.Context(),
 		req,
 		nil,
+		MetricsFilter{},
 		RequestMetricsLimits{MaxGroups: 1, MaxMemoryBytes: 256 * 1024 * 1024, MaxRowsRead: 10000000},
 	); !errors.Is(
 		err,
@@ -280,6 +285,7 @@ func TestRequestMetricsDeadlineKeepsBudgetAndCallerCancellationDistinct(t *testi
 		t.Context(),
 		req,
 		nil,
+		MetricsFilter{},
 		limits,
 	); !errors.Is(
 		err,
@@ -289,7 +295,16 @@ func TestRequestMetricsDeadlineKeepsBudgetAndCallerCancellationDistinct(t *testi
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := f.client.QueryRequestMetrics(ctx, req, nil, limits); !errors.Is(err, context.Canceled) {
+	if _, err := f.client.QueryRequestMetrics(
+		ctx,
+		req,
+		nil,
+		MetricsFilter{},
+		limits,
+	); !errors.Is(
+		err,
+		context.Canceled,
+	) {
 		t.Fatalf("caller cancellation=%v", err)
 	}
 }

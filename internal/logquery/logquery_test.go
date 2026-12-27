@@ -281,8 +281,36 @@ func withoutPositions(expr Expr) Expr {
 	case Field:
 		expr.Position = 0
 		return expr
+	case Text:
+		expr.Position = 0
+		return expr
 	}
 	return expr
+}
+
+func TestCheckTermsReportsTheFirstTermInQueryOrder(t *testing.T) {
+	for query, want := range map[string]int{
+		`é:1 k:v -(a:b OR "two words") later`: 18,
+		"k:v -late":                           6,
+		"k:v (a:b OR -c:d)":                   0,
+	} {
+		expr, err := Parse(query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := 0
+		err = CheckTerms(expr, func(term Expr) error {
+			text, ok := term.(Text)
+			if !ok {
+				return nil
+			}
+			got = text.Position
+			return errors.New("text")
+		})
+		if got != want || (err != nil) != (want > 0) {
+			t.Errorf("%s: first text at %d, want %d", query, got, want)
+		}
+	}
 }
 
 func TestFieldPositionCountsCharacters(t *testing.T) {

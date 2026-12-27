@@ -45,6 +45,7 @@ import { pluralize } from "@/lib/format";
 import { bytesToMi, formatCpu, formatMemory } from "@/lib/quantity";
 import { observabilityPath, resourcePath, resourcesPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
+import { choiceTerm } from "@/pages/observability/query";
 
 import { latencyRequests } from "./latency";
 import { trafficResourceName } from "./traffic-names";
@@ -655,7 +656,10 @@ export function TrafficWidget({
 }) {
 	const { orgId, workspaceId, envSlug, nowMs } = scope;
 	const { spanMs, selection, stepMs, traffic, points, prior, state } = useTraffic(widget, scope);
-	const chosen = selection.resources.map((r) => `resource:${r.slug}`).join(" ");
+	const chosen = choiceTerm(
+		"resource",
+		selection.resources.map((r) => r.slug),
+	);
 	const timeWindow = { startMs: traffic.endMs - spanMs, endMs: traffic.endMs };
 	const trafficIds = [...new Set([...points, ...prior].map((p) => p.resourceId))].toSorted();
 	const resources = useResources(workspaceId, trafficIds);
@@ -684,7 +688,7 @@ export function TrafficWidget({
 			moreHref={observabilityPath(orgId, workspaceId, "metrics", {
 				env: envSlug,
 				range: spanMs,
-				...(chosen === "" ? {} : { q: chosen }),
+				q: chosen || null,
 			})}
 			buckets={buckets}
 			nowMs={nowMs}

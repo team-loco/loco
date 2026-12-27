@@ -1,0 +1,95 @@
+package clickhouse
+
+import (
+	"strings"
+
+	"github.com/team-loco/loco/internal/logquery"
+)
+
+// MetricsFilter is a parsed metrics query; Resources are the names its resource fields match.
+type MetricsFilter struct {
+	Query     logquery.Expr
+	Resources []ResourceName
+}
+
+// pointAttributes are a data point's own attributes.
+var pointAttributes = attributeMap{column: "Attributes"}
+
+// metricFields are the fields a metrics query names directly in a workspace. Every other key is a data
+// point attribute, falling back to a resource attribute.
+var metricFields = map[string]bool{ResourceField: true, RegionField: true}
+
+// ValidateMetricsFilter rejects terms a metrics query cannot use: text and @path, since metrics have
+// no message, the loco. attributes Loco sets, and number comparisons on resource and region.
+func ValidateMetricsFilter(expr logquery.Expr) error {
+	return logquery.CheckTerms(expr, func(term logquery.Expr) error {
+		if text, ok := term.(logquery.Text); ok {
+			return &logquery.SyntaxError{
+				Position: text.Position, Message: "metrics have no message to search; filter by key:value",
+			}
+		}
+		field, ok := term.(logquery.Field)
+		if !ok {
+			return nil
+		}
+		if field.Path != nil {
+			return fieldError(field, "metrics have no message; write attributes as key:value")
+		}
+		if err := rejectReserved(field, "filter by resource or region"); err != nil {
+			return err
+		}
+		if metricFields[field.Key] {
+			return rejectNumbers(field)
+		}
+		return nil
+	})
+}
+
+// metricsFilterSQL compiles the request's parsed query into a WHERE condition on a metrics table,
+// binding every value through b.
+func metricsFilterSQL(req *MetricsQuery, b binder) string {
+	return filterSQL(req.Filter.Query, noText, func(field logquery.Field) string {
+		if attribute, ok := strings.CutPrefix(field.Key, resourceAttributePrefix); ok {
+			return stringMatch(systemMetricColumn(req, attribute, b), field, b)
+		}
+		return metricFieldSQL(seriesResource(req), pointAttributes, field, req.Filter.Resources, b)
+	})
+}
+
+// requestFilterSQL compiles a parsed metrics query into a WHERE condition on the gateway's access
+// logs, whose log attributes stand in for a data point's.
+func requestFilterSQL(filter MetricsFilter, b binder) string {
+	return filterSQL(filter.Query, noText, func(field logquery.Field) string {
+		return metricFieldSQL(resourceColumn, logAttributes, field, filter.Resources, b)
+	})
+}
+
+func metricFieldSQL(
+	resource string,
+	own attributeMap,
+	field logquery.Field,
+	resources []ResourceName,
+	b binder,
+) string {
+	switch field.Key {
+	case ResourceField:
+		return resourceSQL(resource, field, resources, b)
+	case RegionField:
+		return regionSQL(field, b)
+	}
+	return attributeSQL(field, own, b)
+}
+
+// systemMetricColumn is the column that holds the identity SystemFields rewrote a field to.
+func systemMetricColumn(req *MetricsQuery, attribute string, b binder) string {
+	for name, group := range systemFields {
+		if group.attribute == attribute {
+			return metricAttribute(req.WorkspaceID, req.GetMetricName(), name, b)
+		}
+	}
+	panic("unknown system field " + attribute)
+}
+
+func noText(logquery.Text) string {
+	panic("metrics query with text passed validation")
+}

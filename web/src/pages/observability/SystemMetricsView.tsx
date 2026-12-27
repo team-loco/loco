@@ -1,5 +1,6 @@
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { useQuery } from "@connectrpc/connect-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 import { listClusters } from "@gen/loco/cluster/v1/cluster-ClusterAdminService_connectquery";
 import { ScrollTextIcon, WaypointsIcon } from "lucide-react";
 
@@ -12,32 +13,49 @@ import { useObs, useObsNow } from "./context";
 import type { PinAction } from "./MetricChart";
 import { ObsHero } from "./ObsEmpty";
 import { OrgTelemetryStorage } from "./OrgTelemetryStorage";
-import { QueryBar, type ValueCounts } from "./QueryBar";
-import { scopes, SYSTEM_GROUPS, visibleGroups, type SystemChart } from "./system-metrics";
+import { chosenValues, fieldKeys, queryError, queryStr, readChoices } from "./query";
+import { QueryBar, QueryErrorLine, type ValueCounts } from "./QueryBar";
+import { clusterName, SYSTEM_GROUPS, type SystemChart, type SystemScope } from "./system-metrics";
 import { SystemChartCard } from "./SystemChartCard";
-import { TelemetryPipeline } from "./TelemetryPipeline";
+import { PIPELINE_CHARTS } from "./telemetry-pipeline";
+import { TelemetryFreshness } from "./TelemetryFreshness";
+import { TelemetryPipeline, usePipelineCharts } from "./TelemetryPipeline";
 import { useSystemCharts } from "./useSystemCharts";
 import { ViewHeader } from "./ViewHeader";
 
 const NOW_TICK_MS = 60_000;
+const CHARTS = SYSTEM_GROUPS.flatMap((group) =>
+	group.charts.map((chart) => ({ group, chart, key: `${group.key}/${chart.key}` })),
+);
+
+/** The components with a section of their own. */
+const COMPONENTS = new Set(SYSTEM_GROUPS.flatMap((g) => (g.component === null ? [] : [g.component])));
+
+/** Whether every read of a section has answered and none found data. */
+function foundNothing(results: UseQueryResult<unknown[]>[]): boolean {
+	return results.every((r) => r.isSuccess && r.data.length === 0);
+}
 
 /** The charts of the metrics Loco's own components export, grouped by component. */
 export function SystemMetricsView() {
 	const timePref = useTimePreferences();
-	const { range, tokens, goTo } = useObs();
+	const { range, tokens, text, goTo } = useObs();
 	const now = useObsNow(NOW_TICK_MS);
 	const { from, to } = resolveWindow(range, now);
 	const spanMs = windowSpan(range);
 	const endMs = range.kind === "absolute" ? range.to : undefined;
-	const groups = visibleGroups(tokens);
+	const query = queryStr(tokens, text);
 	const clusters = useQuery(listClusters, {});
 	const regions = [...new Set((clusters.data?.clusters ?? []).map((c) => c.region))];
 	const clusterNames = new Map((clusters.data?.clusters ?? []).map((c) => [c.id, c.name]));
-	const scoped = scopes(tokens, regions);
+	const scope: SystemScope = {
+		attributes: {},
+		query,
+		byRegion: fieldKeys(query).includes("region"),
+	};
 	const valueCounts: ValueCounts = (key) => {
 		if (key === "component") {
-			const components = new Set(SYSTEM_GROUPS.flatMap((g) => (g.component === null ? [] : [g.component])));
-			return [...components].map((component) => [component, 0]);
+			return [...COMPONENTS].map((component) => [component, 0]);
 		}
 		if (key === "cluster") {
 			// The proxy stamps this ID on control-plane telemetry; workers use their registered IDs.
@@ -49,10 +67,28 @@ export function SystemMetricsView() {
 		if (key === "region") return regions.map((region) => [region, 0]);
 		return [];
 	};
-	const charts = groups.flatMap((group) =>
-		group.charts.map((chart) => ({ group, chart, key: `${group.key}/${chart.key}` })),
+	// A choice of components that each have a section reads only those; any other query reads every section.
+	const components = chosenValues(query, "component");
+	const everySection = components.length === 0 || components.some((c) => !COMPONENTS.has(c));
+	const chosen = (component: string | null) => everySection || (component !== null && components.includes(component));
+	const charts = CHARTS.filter((c) => chosen(c.group.component));
+	const { results, resultsOf, seriesOf } = useSystemCharts(charts, scope, spanMs, endMs, clusterNames);
+	const pipeline = usePipelineCharts(everySection ? PIPELINE_CHARTS : [], scope, spanMs, endMs, clusterNames);
+	const failure = results.find((r) => r.error !== null)?.error ?? null;
+	const rejected = failure === null ? null : queryError(failure, query);
+	const groups = SYSTEM_GROUPS.filter(
+		(group) => query === "" || !foundNothing(charts.flatMap((c, index) => (c.group === group ? resultsOf(index) : []))),
 	);
-	const { results, resultsOf, seriesOf } = useSystemCharts(charts, scoped, spanMs, endMs, clusterNames);
+	const showPipeline = query === "" || !foundNothing(pipeline.flatMap((entry) => entry.results));
+	// Freshness holds a cluster and its region, so only a query that names those can narrow it.
+	const named = readChoices(query, ["cluster", "region"]);
+	const clusterRegions = new Map((clusters.data?.clusters ?? []).map((c) => [c.id, c.region]));
+	const fresh = (id: string) => {
+		if (named === null) return false;
+		const region = clusterRegions.get(id)?.toLowerCase() ?? "";
+		const inRegion = named.region.length === 0 || named.region.some((r) => r.toLowerCase() === region);
+		return inRegion && (named.cluster.length === 0 || named.cluster.includes(id));
+	};
 	const actions = (t: number): PinAction[] => {
 		const around = aroundWindow(t, Date.now());
 		return [
@@ -90,6 +126,16 @@ export function SystemMetricsView() {
 		);
 	}
 
+	if (rejected !== null) {
+		return (
+			<>
+				<ViewHeader />
+				<QueryBar valueCounts={valueCounts} />
+				<QueryErrorLine error={rejected} />
+			</>
+		);
+	}
+
 	const card = (chart: SystemChart, index: number) => (
 		<SystemChartCard
 			key={charts[index]?.key}
@@ -109,7 +155,7 @@ export function SystemMetricsView() {
 		<>
 			<ViewHeader />
 			<QueryBar valueCounts={valueCounts} />
-			{groups.length === 0 && <p className="m-0 text-fg3">No component matches these filters.</p>}
+			{groups.length === 0 && !showPipeline && <p className="m-0 text-fg3">No metrics match this query.</p>}
 			{groups.map((group) => (
 				<Section key={group.key} title={group.title} card={false}>
 					<div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -118,15 +164,14 @@ export function SystemMetricsView() {
 					{group.key === "stores" && <OrgTelemetryStorage />}
 				</Section>
 			))}
-			{groups.some((g) => g.component === null) && (
+			{showPipeline && (
 				<TelemetryPipeline
-					scopes={scoped}
-					spanMs={spanMs}
-					endMs={endMs}
+					entries={pipeline}
+					freshness={
+						named !== null && <TelemetryFreshness keep={fresh} nameOf={(id) => clusterName(id, clusterNames)} />
+					}
 					from={from}
 					to={to}
-					clusterNames={clusterNames}
-					clusterRegions={new Map((clusters.data?.clusters ?? []).map((c) => [c.id, c.region]))}
 					actions={actions}
 				/>
 			)}

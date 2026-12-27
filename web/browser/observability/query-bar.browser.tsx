@@ -5,14 +5,8 @@ import { controlsApi, entries, renderControls } from "./controls-fixture";
 
 const search = () => page.getByRole("combobox", { name: "Search and filter" });
 
-test("only a supported applied search can be pinned", async () => {
-	const result = await renderControls(controlsApi(), "&view=metrics&range=1h&q=checkout");
-	await expect
-		.element(page.getByRole("alert").filter({ hasText: "These filters are not supported for metrics." }))
-		.toBeVisible();
-	await expect.element(page.getByRole("button", { name: /^Clear filters/ })).toBeVisible();
-	await expect.element(page.getByRole("button", { name: "Pin this search" })).not.toBeInTheDocument();
-	await result.router.navigate(`${result.router.state.location.pathname}?view=logs&live=0&q=checkout`);
+test("only an applied search can be pinned", async () => {
+	const result = await renderControls(controlsApi(), "&view=logs&live=0&q=checkout");
 	await expect.element(page.getByRole("button", { name: "Pin this search" })).toBeVisible();
 	await expect.element(search()).toHaveValue("checkout");
 	await result.router.navigate(`${result.router.state.location.pathname}?view=logs&live=0`);
@@ -211,4 +205,17 @@ test("a typed wildcard stays a prefix match", async () => {
 	await search().fill("resource:controls-*");
 	await userEvent.keyboard("{Tab}");
 	await expect.poll(() => new URLSearchParams(router.state.location.search).get("q")).toBe("resource:controls-*");
+});
+
+test("a typed group applies on Enter, and picking a value inside one keeps it in the text", async () => {
+	const { router } = await renderControls(controlsApi(), "&view=traces&live=0");
+	const query = () => new URLSearchParams(router.state.location.search).get("q");
+	await search().fill("(resource:controls-pilot OR resource:controls-alpha)");
+	await userEvent.keyboard("{Enter}");
+	await expect.poll(query).toBe("(resource:controls-pilot OR resource:controls-alpha)");
+	await search().fill("resource:controls-pilot OR resource:controls-al");
+	await page.getByRole("option", { name: /^resource:controls-alpha/ }).click();
+	await expect.element(search()).toHaveValue("resource:controls-pilot OR resource:controls-alpha ");
+	await userEvent.keyboard("{Enter}");
+	await expect.poll(query).toBe("resource:controls-pilot OR resource:controls-alpha");
 });

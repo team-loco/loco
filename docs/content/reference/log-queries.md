@@ -2,7 +2,7 @@
 title: "Log queries"
 ---
 
-A log query selects log lines by their text, their fields and their attributes. The dashboard's logs view, `loco resource logs --query` and the `query` field of `QueryLogs`, `QueryLogBuckets` and `TailLogs` all take the same syntax, and the API parses it. Traces take the same syntax with their own fields; see [trace queries](#trace-queries).
+A log query selects log lines by their text, their fields and their attributes. The dashboard's logs view, `loco resource logs --query` and the `query` field of `QueryLogs`, `QueryLogBuckets` and `TailLogs` all take the same syntax, and the API parses it. Traces and metrics take the same syntax with their own fields; see [trace queries](#trace-queries) and [metrics queries](#metrics-queries).
 
 ```text
 level:error -path:/healthz (timeout OR "connection reset")
@@ -124,6 +124,29 @@ The table reads the columns with a second `ListTraces` call limited to the trace
 | `include_attribute_keys` | Returns the root span's span and resource attribute names in `available_attribute_keys`, sorted. Needs `trace_ids`. |
 
 The installation service's `ListTraces` takes the same fields for Loco's own traces.
+
+## Metrics queries
+
+The `query` field of `QueryMetrics` and `QueryRequestMetrics` takes the same syntax. A metrics query selects data points: a field matches the points that hold its value, and a point without the field matches the field's negation. Metrics have no message, so a metrics query rejects text and `@path` fields.
+
+| Field | Matches |
+| --- | --- |
+| `resource` | The resource with this name, ignoring case. |
+| `region` | The region the point was recorded in, ignoring case. |
+| any other key | The data point attribute of that name, or the resource attribute when the point has no such attribute. `QueryRequestMetrics` reads the gateway's access log, whose attributes include `method` and `response_code`. |
+
+Keys starting with `loco.` are reserved. The query applies within the request's scope: it never returns a resource the caller cannot read.
+
+The dashboard's metrics view builds the query from its resource and region lists: two resources and a region become `(resource:api OR resource:web) region:us-ca-1`. A query from a link or from another view that the lists cannot show, such as `-resource:api`, appears as it is written, with a **Clear** button. Choosing from a list replaces it.
+
+| Query | Finds |
+| --- | --- |
+| `resource:api region:us-*` | points of the `api` resource in regions that start with `us-` |
+| `(resource:api OR resource:web) -region:us-ca-1` | points of either resource outside `us-ca-1` |
+
+## Moving between logs, metrics and traces
+
+The dashboard keeps the range and part of the query when you move between these views. It keeps each term with a field that both views read alike: `resource` everywhere, and `region` between logs and metrics. It drops other terms, such as `level:error` or text. A group or a query with `OR` stays whole when it has such a field: `resource:api OR level:error` reaches metrics as written.
 
 ## Limits and errors
 

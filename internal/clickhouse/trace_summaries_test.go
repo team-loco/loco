@@ -283,7 +283,7 @@ func traceFilter(t *testing.T, query string) TraceFilter {
 	if err := ValidateTraceFilter(expr); err != nil {
 		t.Fatal(err)
 	}
-	return TraceFilter{Query: expr, Resources: []ResourceName{{ID: testWorkerResourceID, Name: "worker"}}}
+	return TraceFilter{Query: expr, Resources: testResourceNames()}
 }
 
 func TestTraceSummaryPages(t *testing.T) {

@@ -32,8 +32,12 @@ type Or struct{ Terms []Expr }
 // Not matches when its term does not.
 type Not struct{ Term Expr }
 
-// Text matches a record whose text contains Value.
-type Text struct{ Value string }
+// Text matches a record whose text contains Value. Position is where the text starts, counted in
+// characters from 1.
+type Text struct {
+	Value    string
+	Position int
+}
 
 // Match is how a Field compares its key's value.
 type Match int
@@ -96,6 +100,16 @@ func Uses(expr Expr, key string) bool {
 
 // CheckFields returns the first error check reports for a field of expr.
 func CheckFields(expr Expr, check func(Field) error) error {
+	return CheckTerms(expr, func(term Expr) error {
+		if field, ok := term.(Field); ok {
+			return check(field)
+		}
+		return nil
+	})
+}
+
+// CheckTerms returns the first error check reports for a Text or Field of expr, in query order.
+func CheckTerms(expr Expr, check func(Expr) error) error {
 	var terms []Expr
 	switch expr := expr.(type) {
 	case And:
@@ -104,11 +118,11 @@ func CheckFields(expr Expr, check func(Field) error) error {
 		terms = expr.Terms
 	case Not:
 		terms = []Expr{expr.Term}
-	case Field:
+	case Text, Field:
 		return check(expr)
 	}
 	for _, term := range terms {
-		if err := CheckFields(term, check); err != nil {
+		if err := CheckTerms(term, check); err != nil {
 			return err
 		}
 	}
@@ -248,7 +262,7 @@ func (p *parser) primary() (Expr, error) {
 		if phrase == "" {
 			return nil, &SyntaxError{Position: start + 1, Message: "empty phrase"}
 		}
-		return p.term(Text{Value: phrase})
+		return p.term(Text{Value: phrase, Position: start + 1})
 	default:
 		if colon, ok := p.keyEnd(); ok {
 			start := p.pos
@@ -256,7 +270,8 @@ func (p *parser) primary() (Expr, error) {
 			p.pos = colon + 1
 			return p.value(Field{Key: key, Position: start + 1}, key)
 		}
-		return p.term(Text{Value: p.word()})
+		start := p.pos
+		return p.term(Text{Value: p.word(), Position: start + 1})
 	}
 }
 
