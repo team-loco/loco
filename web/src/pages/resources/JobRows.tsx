@@ -80,7 +80,7 @@ function Timeline({ activity, paused, nowMs }: { activity: JobActivity | undefin
 				</Tooltip>
 			))}
 			{paused && (
-				<span className="absolute top-1/2 left-[calc(50%+6px)] max-w-[calc(50%-6px)] -translate-y-1/2 bg-panel px-0.5 text-[12px] leading-[1.2] whitespace-normal text-fg3">
+				<span className="absolute top-1/2 left-[calc(50%+4px)] max-w-[calc(50%-4px)] -translate-y-1/2 bg-panel pl-0.5 text-[11.5px] leading-[1.2] whitespace-normal text-fg3">
 					No runs while paused
 				</span>
 			)}
@@ -182,7 +182,7 @@ function columns(
 					<span className="text-right">in 24h</span>
 				</span>
 			),
-			size: 190,
+			size: 170,
 			enableSorting: false,
 			meta: { grow: true, label: "Timeline" },
 			cell: ({ row }) =>

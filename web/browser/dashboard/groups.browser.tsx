@@ -562,9 +562,13 @@ test("at 1280px no group's table scrolls sideways with its default columns", asy
 		timeZone: "America/Los_Angeles",
 	});
 	const paused = scheduled("job-2", "invoice-export", { schedule: "0 3 * * *", timeZone: "UTC", paused: true });
+	const healthy = scheduled("job-3", "cache-warmer", {
+		schedule: "0 9 * * 1-5",
+		timeZone: "America/Argentina/ComodRivadavia",
+	});
 	const finishedMs = Date.now() - 8 * 3_600_000;
 	const pausedMs = Date.now() - 3 * 3_600_000;
-	const api = groupsApi([...resources, long, paused, bucket]).on(ResourceService, {
+	const api = groupsApi([...resources, long, paused, healthy, bucket]).on(ResourceService, {
 		queryJobActivity: () => ({
 			jobs: [
 				{
@@ -586,6 +590,16 @@ test("at 1280px no group's table scrolls sideways with its default columns", asy
 						pausedAt: timestampFromMs(pausedMs),
 					},
 				},
+				{
+					resourceId: healthy.id,
+					lastFinishedRun: {
+						id: "run-2",
+						outcome: JobRunOutcome.SUCCEEDED,
+						attemptCount: 1,
+						startedAt: timestampFromMs(pausedMs - 3_725_000),
+						finishedAt: timestampFromMs(pausedMs - 3_600_000),
+					},
+				},
 			],
 		}),
 	});
@@ -601,15 +615,22 @@ test("at 1280px no group's table scrolls sideways with its default columns", asy
 		await expect.poll(() => scroller.scrollWidth, { message: name }).toBeLessThanOrEqual(scroller.clientWidth);
 	}
 	const jobs = page.getByRole("table", { name: "Jobs", exact: true });
-	for (const value of ["Failed", "137", "8h ago", "took 5m 12s", "by Olivia Owner", "3h ago"])
+	for (const value of ["Scheduled", "Failed", "137", "8h ago", "took 5m 12s", "by Olivia Owner", "3h ago"])
 		await expect.element(jobs.getByText(value, { exact: true })).toBeVisible();
 	const zone = jobs.getByText("America/Los_Angeles", { exact: true });
 	const cell = zone.element().closest("[role=cell], td")!;
+	expect(zone.element().scrollWidth).toBe(zone.element().clientWidth);
 	expect(zone.element().getBoundingClientRect().right).toBeLessThanOrEqual(cell.getBoundingClientRect().right);
 	const schedule = jobs.getByText(/^At 15 and 45 minutes/);
 	expect(schedule.element().scrollWidth).toBeGreaterThan(schedule.element().clientWidth);
 	await schedule.hover();
 	await expect.element(page.getByText(/^At 15 and 45 minutes/)).toHaveLength(2);
+	const longZone = page.getByText("America/Argentina/ComodRivadavia", { exact: true });
+	expect(longZone.element().scrollWidth).toBeGreaterThan(longZone.element().clientWidth);
+	expect(longZone.element().getBoundingClientRect().right).toBeLessThanOrEqual(cell.getBoundingClientRect().right);
+	expect(longZone.element().previousElementSibling!.clientWidth).toBeGreaterThanOrEqual(40);
+	await longZone.hover();
+	await expect.element(longZone).toHaveLength(2);
 });
 
 const running = create(DeploymentSchema, {
