@@ -4,6 +4,7 @@ import { XIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/design/Button";
+import { Skeleton } from "@/components/design/Skeleton";
 import { Kbd } from "@/components/design/Kbd";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/components/design/Sheet";
 import { StatusGlyph } from "@/components/design/StatusGlyph";
@@ -124,6 +125,7 @@ export function ActivityPanel({
 	title,
 	closeLabel,
 	filter,
+	loading = false,
 	children,
 }: {
 	open: boolean;
@@ -131,6 +133,8 @@ export function ActivityPanel({
 	title: ReactNode;
 	closeLabel: string;
 	filter?: ReactNode;
+	/** Whether more may come, so an empty list is not yet known to be empty. */
+	loading?: boolean;
 	children: ReactNode;
 }) {
 	const [level, setLevel] = useActivityLevel();
@@ -182,9 +186,15 @@ export function ActivityPanel({
 				<SheetBody className="p-4">
 					<ul className="flex flex-col gap-2.5">
 						{children}
-						<li className="hidden px-2 py-12 text-center text-[13.5px] text-fg3 only:block">
-							{level === "warn" ? "No warnings." : "Nothing here yet."}
-						</li>
+						{loading ? (
+							<li role="status" aria-label="Loading activity" className="hidden only:block">
+								<Skeleton className="h-28" />
+							</li>
+						) : (
+							<li className="hidden px-2 py-12 text-center text-[13.5px] text-fg3 only:block">
+								{level === "warn" ? "No warnings." : "Nothing here yet."}
+							</li>
+						)}
 					</ul>
 				</SheetBody>
 			</SheetContent>

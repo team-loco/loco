@@ -8,7 +8,12 @@ import {
 	ProblemSchema,
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { EventSchema, EventService, type Event } from "@gen/loco/event/v1/event_pb";
-import { ProblemSeverity, ResourceService, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
+import {
+	type GetResourceRequest,
+	ProblemSeverity,
+	ResourceService,
+	ResourceStatus,
+} from "@gen/loco/resource/v1/resource_pb";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { expect, test, vi, onTestFinished } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -306,7 +311,7 @@ test("the activity drawer keeps saying a list couldn't load while it retries", a
 	await expect.element(retrying).toHaveAttribute("aria-disabled", "true");
 	await expect.element(retrying).toHaveFocus();
 	await expect.element(alert).toMatchTextContent("Couldn’t load problems");
-	await expect.element(empty).not.toBeVisible();
+	await expect.element(empty).not.toBeInTheDocument();
 	retried.release({ resourceCount: 1, problems: [unwell] });
 	await expect.element(drawer().getByText("svc-1 is unwell", { exact: true })).toBeVisible();
 	await expect.element(alert).not.toBeInTheDocument();
@@ -344,6 +349,119 @@ test("the activity drawer names every list that couldn't load in one alert", asy
 	failing = false;
 	await alert.getByRole("button", { name: "Retry", exact: true }).click();
 	await expect.element(drawer().getByText("svc-1 is unwell", { exact: true })).toBeVisible();
+	await expect.element(alert).not.toBeInTheDocument();
+});
+
+const findResource = (request: GetResourceRequest) => ({
+	resource: resources.find((r) =>
+		request.key.case === "slugKey" ? r.slug === request.key.value.slug : r.id === request.key.value,
+	),
+});
+
+test("the activity drawer shows no other resource's activity while its resource couldn't load", async () => {
+	const { api } = drawerApi();
+	let failing = true;
+	api.on(ResourceService, {
+		getResource: (request) => {
+			if (failing && request.key.case === "slugKey") throw new ConnectError("boom", Code.Internal);
+			return findResource(request);
+		},
+		listEnvironmentProblems: (request) =>
+			request.resourceId === "" ? { resourceCount: 1, problems: [unwell], nextPageToken: "2" } : { problems: [] },
+	});
+	await setup(api, "&activity=");
+	await expect.element(drawer().getByText("svc-1 is unwell", { exact: true })).toBeVisible();
+	await expect.element(drawer().getByRole("button", { name: "Show more problems", exact: true })).toBeVisible();
+	await drawer().getByRole("button", { name: "Resource", exact: true }).click();
+	await page.getByRole("option", { name: "svc-2", exact: true }).click();
+	const scoped = page.getByRole("dialog", { name: "svc-2 activity", exact: true });
+	const alert = scoped.getByRole("alert");
+	await expect.element(alert).toMatchTextContent("Couldn’t load this resource");
+	await expect.element(scoped.getByRole("button", { name: "svc-2", exact: true })).toBeVisible();
+	await expect.element(scoped.getByText("svc-1", { exact: false })).not.toBeInTheDocument();
+	await expect.element(scoped.getByRole("button", { name: "Show more problems", exact: true })).not.toBeInTheDocument();
+	await expect.element(scoped.getByText("Deployed", { exact: true })).not.toBeInTheDocument();
+	failing = false;
+	await alert.getByRole("button", { name: "Retry", exact: true }).click();
+	await expect.element(scoped.getByText("Deployed", { exact: true })).toHaveLength(1);
+	await expect.element(scoped.getByText("svc-1", { exact: false })).not.toBeInTheDocument();
+	await expect.element(alert).not.toBeInTheDocument();
+});
+
+test("the activity drawer shows that a newly chosen resource and its events are loading", async () => {
+	const { api, events } = drawerApi();
+	const resource = api.hold<{ resource: (typeof resources)[number] }>();
+	const scopedEvents = api.hold<{ events: typeof events }>();
+	api
+		.on(ResourceService, {
+			getResource: async (request) =>
+				request.key.case === "slugKey" ? await resource.response : findResource(request),
+		})
+		.on(DeploymentService, { listDeployments: () => ({ deployments: [] }) })
+		.on(EventService, {
+			listEvents: async (request) => (request.resourceIds.length === 0 ? { events } : await scopedEvents.response),
+		});
+	await setup(api, "&activity=");
+	await expect.element(drawer().getByText("Degraded in us-ca-1", { exact: true })).toBeVisible();
+	await drawer().getByRole("button", { name: "Resource", exact: true }).click();
+	await page.getByRole("option", { name: "svc-2", exact: true }).click();
+	const scoped = page.getByRole("dialog", { name: "svc-2 activity", exact: true });
+	const loading = scoped.getByRole("status", { name: "Loading activity", exact: true });
+	await expect.element(loading).toBeVisible();
+	resource.release({ resource: resources[1]! });
+	await expect.poll(() => api.requests(EventService, "listEvents").at(-1)?.resourceIds).toEqual(["res-2"]);
+	await expect.element(loading).toBeVisible();
+	await expect.element(scoped.getByText("Degraded in us-ca-1", { exact: true })).not.toBeInTheDocument();
+	scopedEvents.release({ events: [] });
+	await expect.element(scoped.getByText("Nothing here yet.", { exact: true })).toBeVisible();
+	await expect.element(loading).not.toBeInTheDocument();
+});
+
+test("the activity drawer says that a resource doesn't exist, and its filter can be cleared", async () => {
+	const { api } = drawerApi();
+	api.on(ResourceService, {
+		getResource: (request) => {
+			if (request.key.case === "slugKey") throw new ConnectError("resource not found", Code.NotFound);
+			return findResource(request);
+		},
+	});
+	await setup(api, "&activity=gone");
+	const scoped = page.getByRole("dialog", { name: "gone activity", exact: true });
+	await expect.element(scoped.getByText("Resource not found", { exact: true })).toBeVisible();
+	await expect.element(scoped.getByRole("button", { name: "Retry", exact: true })).not.toBeInTheDocument();
+	await expect.element(scoped.getByText("Deployed", { exact: true })).not.toBeInTheDocument();
+	await scoped.getByRole("button", { name: "Clear resource filter", exact: true }).click();
+	await expect.element(drawer().getByText("Deployed", { exact: true })).toHaveLength(6);
+});
+
+test("the activity drawer says deployments are missing when their resource couldn't load, unless it is deleted", async () => {
+	const { api } = drawerApi();
+	const deleted = api.hold<never>();
+	let failing = true;
+	let deletedReads = 0;
+	api.on(ResourceService, {
+		getResource: async (request) => {
+			if (request.key.value === "res-1") {
+				deletedReads += 1;
+				if (deletedReads > 1) return await deleted.response;
+				throw new ConnectError("permission denied", Code.PermissionDenied);
+			}
+			if (failing && request.key.value === "res-2") throw new ConnectError("boom", Code.Internal);
+			return findResource(request);
+		},
+	});
+	const { queryClient } = await setup(api, "&activity=");
+	const alert = drawer().getByRole("alert");
+	await expect.element(alert).toMatchTextContent("Couldn’t load deployments");
+	await expect.element(drawer().getByText("Deployed", { exact: true })).toHaveLength(6);
+	await expect.element(drawer().getByRole("button", { name: /^Show \d+ more$/ })).not.toBeInTheDocument();
+	failing = false;
+	await alert.getByRole("button", { name: "Retry", exact: true }).click();
+	await expect.element(drawer().getByRole("button", { name: "Show 1 more", exact: true })).toBeVisible();
+	await expect.element(alert).not.toBeInTheDocument();
+	expect(deletedReads).toBe(1);
+	void queryClient.invalidateQueries();
+	await expect.poll(() => deletedReads).toBe(2);
 	await expect.element(alert).not.toBeInTheDocument();
 });
 
