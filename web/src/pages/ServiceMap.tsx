@@ -130,14 +130,10 @@ function MapView({
 				const lined = align(at, others);
 				return dropped ? drop(layout, id, lined, graph.edges) : hold(layout, id, lined, graph.edges);
 			},
-			show: (next, over) => {
-				setHeld({ id, layout: next });
+			show: (next, over, dropped) => {
+				setHeld(dropped ? null : { id, layout: next });
 				setOpened({ area: over, height });
-			},
-			drop: (next, over) => {
-				setHeld(null);
-				setOpened({ area: over, height });
-				arranging.change(id, { position: next.positions.get(id)! });
+				if (dropped) arranging.change(id, { position: next.positions.get(id)! });
 			},
 			cancel: () => {
 				setHeld(null);
@@ -300,7 +296,7 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 	const { graph, linesHidden, linesUnknown, error, referencesError, jobRunsError, refetch } = useServiceMap(scope);
 	const { layout: automatic, error: layoutError, retry } = useMapLayout(graph, CARD_SIZE);
 	const { saved, error: boxesError, refetch: refetchBoxes } = useBoxes(scope.environmentId);
-	const { save, saving, clear, clearing } = useSaveBoxes(scope.environmentId);
+	const { save, clear } = useSaveBoxes(scope.environmentId);
 	const [draft, setDraft] = useState(NO_BOXES);
 	const [opened, setOpened] = useState<Room | null>(null);
 	const [resetting, setResetting] = useState(false);
@@ -327,7 +323,7 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 	const changes: Boxes = new Map([...changesFrom(saved, draft)].filter(([id]) => names.has(id)));
 	const boxes = withChanges(saved, changes);
 	const placed = positionsOf(boxes, graph.nodes);
-	const layout = placed.size === 0 ? automatic : arrange(automatic, placed, graph.edges, CARD_SIZE);
+	const layout = placed.size === 0 ? automatic : arrange(automatic, placed, graph.edges);
 	// The layout can still hold a resource deleted since it was worked out.
 	const onMap = new Map([...layout.positions].filter(([id]) => names.has(id)));
 	const arranging = {
@@ -335,7 +331,7 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 			setDraft((current) => {
 				const next = withChanges(current, new Map([[id, box]]));
 				// Going back to the saved box while a save is on its way is a change from what that save stores.
-				return saving ? next : changesFrom(saved, next);
+				return save.isPending ? next : changesFrom(saved, next);
 			});
 		},
 		reset:
@@ -375,7 +371,7 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 					count={changes.size}
 					names={[...changes.keys()].map((id) => names.get(id)!)}
 					saveLabel="Save layout"
-					saving={saving}
+					saving={save.isPending}
 					disabledReason={null}
 					onDiscard={() => {
 						setDraft(NO_BOXES);
@@ -383,9 +379,11 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 					}}
 					onSave={() => {
 						const sent = toSend(saved, changes, onMap);
-						save(sent, () => {
-							// What was changed again while saving is still unsaved.
-							setDraft((current) => changesFrom(withSent(saved, sent), current));
+						save.mutate(sent, {
+							onSuccess: () => {
+								// What was changed again while saving is still unsaved.
+								setDraft((current) => changesFrom(withSent(saved, sent), current));
+							},
 						});
 					}}
 				/>
@@ -400,12 +398,14 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 					</>
 				}
 				confirmLabel="Auto layout"
-				pending={clearing}
+				pending={clear.isPending}
 				onConfirm={() => {
-					clear(() => {
-						setDraft(withoutPositions);
-						setOpened(null);
-						setResetting(false);
+					clear.mutate(undefined, {
+						onSuccess: () => {
+							setDraft(withoutPositions);
+							setOpened(null);
+							setResetting(false);
+						},
 					});
 				}}
 				onClose={() => {

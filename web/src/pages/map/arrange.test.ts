@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { align, arrange, drop, freePlace, hold, overlap } from "./arrange";
+import { align, arrange, drop, freePlace, hold, overlap, shrink } from "./arrange";
 import { CARD_SIZE, PILL_SIZE, lineKey, type MapLayout, type MapSize, type Point } from "./geometry";
 import { layoutMap } from "./layout";
 import { crosses } from "./route";
@@ -40,7 +40,7 @@ const covered = ({ positions, lines, size }: MapLayout) =>
 	);
 
 test("a placed box stays where it was put, and the others keep their automatic places", () => {
-	const layout = arrange(automatic, new Map([["postgres", { x: 40, y: -300 }]]), links, CARD_SIZE);
+	const layout = arrange(automatic, new Map([["postgres", { x: 40, y: -300 }]]), links);
 	expect(layout.positions.get("postgres")).toEqual({ x: 40, y: -300 });
 	for (const id of ids.filter((other) => other !== "postgres"))
 		expect(layout.positions.get(id)).toEqual(automatic.positions.get(id));
@@ -49,13 +49,13 @@ test("a placed box stays where it was put, and the others keep their automatic p
 
 test("a box with no place makes way for one placed over it", () => {
 	const taken = automatic.positions.get("api")!;
-	const layout = arrange(automatic, new Map([["web", taken]]), links, CARD_SIZE);
+	const layout = arrange(automatic, new Map([["web", taken]]), links);
 	expect(layout.positions.get("web")).toEqual(taken);
 	expect(overlapping(layout, CARD_SIZE)).toEqual([]);
 });
 
 test("a place saved for a resource that isn't on the map is left out", () => {
-	const layout = arrange(automatic, new Map([["gone", { x: 0, y: 0 }]]), links, CARD_SIZE);
+	const layout = arrange(automatic, new Map([["gone", { x: 0, y: 0 }]]), links);
 	expect(layout.positions).toEqual(new Map(automatic.positions));
 });
 
@@ -73,7 +73,8 @@ describe.each(Object.entries(ARRANGED))("%s", (_name, placed) => {
 		["cards", CARD_SIZE],
 		["pills", PILL_SIZE],
 	])("%s: no box overlaps, no line passes behind another box, and all of it is in the area", (_size, size) => {
-		const layout = arrange(automatic, new Map(Object.entries(placed)), links, size);
+		const full = arrange(automatic, new Map(Object.entries(placed)), links);
+		const layout = size === CARD_SIZE ? full : shrink(full, size);
 		expect(overlapping(layout, size)).toEqual([]);
 		expect(covered(layout)).toEqual([]);
 		const points = [
@@ -93,7 +94,7 @@ describe.each(Object.entries(ARRANGED))("%s", (_name, placed) => {
 });
 
 test("every line starts at its caller's edge and ends at its target's", () => {
-	const { positions, lines } = arrange(automatic, new Map([["postgres", { x: 40, y: -300 }]]), links, CARD_SIZE);
+	const { positions, lines } = arrange(automatic, new Map([["postgres", { x: 40, y: -300 }]]), links);
 	const onEdge = ({ x, y }: Point, box: Point) => {
 		const [dx, dy] = [x - box.x, y - box.y];
 		const upright = (dx === 0 || dx === CARD_SIZE.width) && dy >= 0 && dy <= CARD_SIZE.height;
@@ -142,7 +143,7 @@ test("a box dropped beside one at a fractional place lands on whole pixels, clea
 });
 
 test("every place on an arranged map is in whole pixels", () => {
-	const { positions } = arrange(automatic, new Map([["web", { x: 500, y: 90 }]]), links, CARD_SIZE);
+	const { positions } = arrange(automatic, new Map([["web", { x: 500, y: 90 }]]), links);
 	for (const { x, y } of positions.values()) expect([x, y].every(Number.isInteger)).toBe(true);
 });
 
@@ -165,7 +166,7 @@ test("a box lines up with one it is almost level with, in whole pixels the API a
 
 test("a line to a resource the automatic layout doesn't hold yet waits for it", () => {
 	const added = [...links, { from: "web", to: "new" }];
-	const { lines } = arrange(automatic, new Map([["web", { x: 0, y: -300 }]]), added, CARD_SIZE);
+	const { lines } = arrange(automatic, new Map([["web", { x: 0, y: -300 }]]), added);
 	expect(lines.has(lineKey("web", "new"))).toBe(false);
 	expect(lines.size).toBe(links.length);
 });

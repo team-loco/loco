@@ -18,7 +18,7 @@ import { useSelection } from "@/pages/dashboard/useSelections";
 import type { DashboardScope } from "@/pages/dashboard/widgets";
 import { WidgetNotes } from "@/pages/dashboard/WidgetNotes";
 
-import { arrange } from "./arrange";
+import { arrange, shrink } from "./arrange";
 import { NO_BOXES, positionsOf } from "./boxes";
 import { CARD_SIZE, PILL_SIZE, fitZoom, type MapLayout } from "./geometry";
 import { withIcons, type Graph } from "./graph";
@@ -120,7 +120,7 @@ function WidgetBody({ scope, hidden }: { scope: DashboardScope; hidden: readonly
 	const drawable = total === undefined && saved !== undefined;
 	const { layout: automatic, error: layoutError, retry } = useMapLayout(drawable ? graph : undefined, size);
 	const fullSize = automatic?.size.width === CARD_SIZE.width;
-	const layout = fullSize ? arrange(automatic, placed, graph?.edges ?? [], PILL_SIZE) : automatic;
+	const layout = fullSize ? shrink(arrange(automatic, placed, graph?.edges ?? []), PILL_SIZE) : automatic;
 	const [width, measure] = useWidth();
 	if (error !== null)
 		return <ErrorState error={error} what="the service map" rpc={listWorkspaceResources} onRetry={refetch} />;

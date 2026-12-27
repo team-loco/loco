@@ -24,7 +24,6 @@ export function dragBox({
 	canvas,
 	layoutAt,
 	show,
-	drop,
 	cancel,
 }: {
 	press: { clientX: number; clientY: number };
@@ -35,8 +34,7 @@ export function dragBox({
 	canvas: HTMLElement;
 	/** The map with the box held at a place, or dropped there. */
 	layoutAt: (at: Point, dropped: boolean) => MapLayout;
-	show: (layout: MapLayout, area: Area) => void;
-	drop: (layout: MapLayout, area: Area) => void;
+	show: (layout: MapLayout, area: Area, dropped: boolean) => void;
 	/** Puts the box back where the drag began. */
 	cancel: () => void;
 }): Drag {
@@ -61,7 +59,7 @@ export function dragBox({
 		const [seen, at] = [view(), onMap(last)];
 		return { x: outside(at.x, seen.x, seen.x + seen.width), y: outside(at.y, seen.y, seen.y + seen.height) };
 	};
-	const redraw = (draw: typeof show, dropped: boolean) => {
+	const redraw = (dropped: boolean) => {
 		const [seen, at, beyond] = [view(), onMap(last), past()];
 		const place = { x: from.x + at.x - beyond.x - start.x, y: from.y + at.y - beyond.y - start.y };
 		if (!dropped) {
@@ -72,14 +70,14 @@ export function dragBox({
 		drawn = join(join(drawn, seen), layout);
 		// eslint-disable-next-line @eslint-react/dom-no-flush-sync -- the scroll below needs the new area on the page in the same frame
 		flushSync(() => {
-			draw(layout, drawn);
+			show(layout, drawn, dropped);
 		});
 		scroller.scrollTo((seen.x - drawn.x) * zoom, (seen.y - drawn.y) * zoom);
 	};
 	const step = () => {
 		const { x, y } = past();
 		const scrolling = x !== 0 || y !== 0;
-		if (moved || scrolling) redraw(show, false);
+		if (moved || scrolling) redraw(false);
 		moved = false;
 		frame = requestAnimationFrame(step);
 	};
@@ -91,7 +89,7 @@ export function dragBox({
 		},
 		end: (kept) => {
 			cancelAnimationFrame(frame);
-			if (kept) redraw(drop, true);
+			if (kept) redraw(true);
 			else cancel();
 		},
 	};

@@ -83,10 +83,8 @@ function PillBody({ node, statusId }: { node: MapNode; statusId: string }) {
 export type DetailsHandle = NonNullable<ComponentProps<typeof PopoverTrigger>["handle"]>;
 export const createDetailsHandle = (): DetailsHandle => createPopoverHandle();
 
-const BOX = "data-box";
-
 /** The ID of the box an element is part of. */
-export const boxAt = (element: Element) => element.closest(`[${BOX}]`)?.getAttribute(BOX) ?? undefined;
+export const boxAt = (element: Element) => element.closest("[data-box]")?.getAttribute("data-box") ?? undefined;
 
 /** The graph at `zoom`, each box and line opening its details. */
 export function MapCanvas({
@@ -268,7 +266,7 @@ export function MapCanvas({
 							handle={popover}
 							id={triggerId(node.id)}
 							payload={node.id}
-							{...{ [BOX]: node.id }}
+							data-box={node.id}
 							aria-label={`${node.resource.name}, ${nodeLabel(node)}`}
 							aria-describedby={described ? statusId : undefined}
 							{...pointing(node.id)}

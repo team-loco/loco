@@ -24,7 +24,7 @@ const DOWN_COST = 60;
 /** The points tested along a curve, close enough that none steps over a box. */
 const SAMPLES = 24;
 
-const compare = (a: string, b: string) => Number(a > b) - Number(a < b);
+export const compare = (a: string, b: string) => Number(a > b) - Number(a < b);
 
 /** A curve that leaves and arrives level. */
 export function bend(from: Point, to: Point): Curve {
@@ -75,9 +75,6 @@ interface Field {
 	at: ReadonlyMap<string, Point>;
 	width: number;
 	height: number;
-	clear: number;
-	turn: number;
-	lane: number;
 }
 
 function draw(start: Point, runs: readonly Run[], end: Point): Curve[] {
@@ -126,10 +123,8 @@ function freeHeight(aim: number, left: number, right: number, field: Field, take
 	const blocked = [
 		...[...field.at.values()]
 			.filter(({ x }) => x < right && x + field.width > left)
-			.map(({ y }) => [y - field.clear, y + field.height + field.clear] as const),
-		...taken
-			.filter((run) => run.left < right && run.right > left)
-			.map(({ y }) => [y - field.lane, y + field.lane] as const),
+			.map(({ y }) => [y - CLEAR, y + field.height + CLEAR] as const),
+		...taken.filter((run) => run.left < right && run.right > left).map(({ y }) => [y - LANE, y + LANE] as const),
 	];
 	return [aim, ...blocked.flat()]
 		.filter((y) => !blocked.some(([top, bottom]) => y > top && y < bottom))
@@ -139,20 +134,20 @@ function freeHeight(aim: number, left: number, right: number, field: Field, take
 /** The level runs that take a line around the boxes in its way, in the order it reaches them. */
 function runsAround(ends: readonly [string, string], start: Point, end: Point, field: Field, taken: readonly Run[]) {
 	const others = [...field.at].filter(([id]) => !ends.includes(id)).map(([, at]) => at);
-	const [first, last] = [Math.min(start.x, end.x) + field.turn, Math.max(start.x, end.x) - field.turn];
+	const [first, last] = [Math.min(start.x, end.x) + TURN, Math.max(start.x, end.x) - TURN];
 	const passed = new Set<Point>();
 	let runs: Run[] = [];
 	for (;;) {
 		const curves = draw(start, runs, end);
-		const met = others.filter((box) => !passed.has(box) && crosses(curves, box, field, field.clear / 3));
+		const met = others.filter((box) => !passed.has(box) && crosses(curves, box, field, CLEAR / 3));
 		if (met.length === 0 || first >= last) return runs;
 		for (const box of met) passed.add(box);
 		const stretches: { left: number; right: number }[] = [];
 		for (const { x } of [...passed].toSorted((a, b) => a.x - b.x)) {
-			const left = Math.min(last, Math.max(first, x - field.clear));
-			const right = Math.max(first, Math.min(last, x + field.width + field.clear));
+			const left = Math.min(last, Math.max(first, x - CLEAR));
+			const right = Math.max(first, Math.min(last, x + field.width + CLEAR));
 			const previous = stretches.at(-1);
-			if (previous !== undefined && left - previous.right < 2 * field.turn) previous.right = right;
+			if (previous !== undefined && left - previous.right < 2 * TURN) previous.right = right;
 			else stretches.push({ left, right });
 		}
 		if (end.x < start.x) stretches.reverse();
@@ -173,7 +168,6 @@ interface Route {
 	end: End;
 	startX: number;
 	endX: number;
-	around: (startY: number, endY: number, taken: readonly Run[]) => Run[];
 	/** The line on its own, from the middle of one side to the middle of the other. */
 	alone: Curve[];
 }
@@ -185,9 +179,7 @@ function plan({ from, to }: Link, field: Field): Route {
 	const side = b.x >= a.x ? 1 : -1;
 	const [startX, endX] = side > 0 ? [a.x + width, b.x] : [a.x, b.x + width];
 	const [startY, endY] = [a.y + height / 2, b.y + height / 2];
-	const around = (y1: number, y2: number, taken: readonly Run[]) =>
-		runsAround([from, to], { x: startX, y: y1 }, { x: endX, y: y2 }, field, taken);
-	const runs = around(startY, endY, []);
+	const runs = runsAround([from, to], { x: startX, y: startY }, { x: endX, y: endY }, field, []);
 	const key = lineKey(from, to);
 	return {
 		key,
@@ -195,7 +187,6 @@ function plan({ from, to }: Link, field: Field): Route {
 		end: { key, id: to, side: -side, toward: runs.at(-1)?.y ?? startY, arrow: true, y: endY },
 		startX,
 		endX,
-		around,
 		alone: draw({ x: startX, y: startY }, runs, { x: endX, y: endY }),
 	};
 }
@@ -204,7 +195,7 @@ function plan({ from, to }: Link, field: Field): Route {
 function cost({ start, end, startX, endX, alone }: Route, field: Field): number {
 	if ((endX - startX) * start.side <= 0) return Infinity;
 	const others = [...field.at].filter(([id]) => id !== start.id && id !== end.id);
-	const covered = others.filter(([, box]) => crosses(alone, box, field, field.clear / 3));
+	const covered = others.filter(([, box]) => crosses(alone, box, field, CLEAR / 3));
 	const bends = alone.map(([a, , , d]) => {
 		const [along, sideways] = [Math.abs(d.x - a.x), Math.abs(d.y - a.y)];
 		return Math.hypot(along, sideways) + SQUASH_COST * Math.max(0, sideways - 2 * along);
@@ -219,31 +210,33 @@ function routeAcross(routes: readonly Route[], field: Field): [string, readonly 
 		field,
 	);
 	const taken: Run[] = [];
-	return routes.map(({ key, start, end, startX, endX, around }) => {
-		const runs = around(start.y, end.y, taken);
+	return routes.map(({ key, start, end, startX, endX }) => {
+		const [from, to] = [
+			{ x: startX, y: start.y },
+			{ x: endX, y: end.y },
+		];
+		const runs = runsAround([start.id, end.id], from, to, field, taken);
 		taken.push(...runs);
-		return [key, draw({ x: startX, y: start.y }, runs, { x: endX, y: end.y })];
+		return [key, draw(from, runs, to)];
 	});
 }
 
 const flip = ({ x, y }: Point): Point => ({ x: y, y: x });
 
-/** A line for each link between boxes at any places, around the boxes in its way. */
-export function routeLines(
-	at: ReadonlyMap<string, Point>,
-	links: readonly Link[],
-	size: MapSize,
-): Map<string, readonly Curve[]> {
-	const scale = size.nodesep / CARD_SIZE.nodesep;
-	const room = { clear: CLEAR * scale, turn: TURN * scale, lane: LANE * scale };
-	const level: Field = { at, width: size.width, height: size.height, ...room };
-	const flipped = new Map([...at].map(([id, point]) => [id, flip(point)]));
-	const upright: Field = { at: flipped, width: size.height, height: size.width, ...room };
+/** A line for each link between full-size boxes at any places, around the boxes in its way. */
+export function routeLines(at: ReadonlyMap<string, Point>, links: readonly Link[]): Map<string, readonly Curve[]> {
+	const { width, height } = CARD_SIZE;
+	const level: Field = { at, width, height };
+	const upright: Field = {
+		at: new Map([...at].map(([id, point]) => [id, flip(point)])),
+		width: height,
+		height: width,
+	};
 	const across: Route[] = [];
 	const down: Route[] = [];
 	for (const link of links.toSorted((a, b) => compare(lineKey(a.from, a.to), lineKey(b.from, b.to)))) {
 		const [beside, below] = [plan(link, level), plan(link, upright)];
-		if (cost(beside, level) <= cost(below, upright) + DOWN_COST * scale) across.push(beside);
+		if (cost(beside, level) <= cost(below, upright) + DOWN_COST) across.push(beside);
 		else down.push(below);
 	}
 	return new Map([

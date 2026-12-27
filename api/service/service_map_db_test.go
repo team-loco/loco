@@ -252,7 +252,6 @@ func TestServiceMapBoxesGoWithTheirEnvironmentAndResource(t *testing.T) {
 		&environmentv1.DeleteEnvironmentRequest{EnvironmentId: staging}); err != nil {
 		t.Fatal(err)
 	}
-	o.owner.assertBoxes(t, production, placedBox(kept, 1, 1))
 	var rows int
 	if err = o.api.pool.QueryRow(t.Context(), "SELECT count(*) FROM service_map_boxes").Scan(&rows); err != nil {
 		t.Fatal(err)

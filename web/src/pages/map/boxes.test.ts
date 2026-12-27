@@ -20,10 +20,10 @@ test("only what differs from the saved boxes is a change", () => {
 		["c", { position: { x: 0, y: 0 } }],
 	]);
 	expect(changesFrom(saved, draft)).toEqual(
-		new Map<string, object>([
+		new Map<string, Box>([
 			["a", { icon: API }],
 			["c", { position: { x: 0, y: 0 } }],
-		]) as never,
+		]),
 	);
 });
 

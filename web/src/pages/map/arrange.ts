@@ -1,4 +1,4 @@
-import { CARD_SIZE, type MapLayout, type MapSize, type Point } from "./geometry";
+import { CARD_SIZE, type Curve, type MapLayout, type MapSize, type Point } from "./geometry";
 import { routeLines, type Link } from "./route";
 
 /** Room between a box and the ones around it, wherever it is dropped. */
@@ -32,25 +32,13 @@ export function freePlace(target: Point, taken: readonly Point[]): Point {
 
 /** The place in whole pixels, lined up with a box it is almost level with. */
 export function align(at: Point, others: readonly Point[]): Point {
-	const snap = (value: number, lines: readonly number[]) => {
-		const line = lines.toSorted((a, b) => Math.abs(a - value) - Math.abs(b - value))[0];
-		return Math.round(line !== undefined && Math.abs(line - value) <= SNAP ? line : value);
+	const snap = (axis: "x" | "y") => {
+		const off = (other: Point) => Math.abs(other[axis] - at[axis]);
+		const nearest = others.toSorted((a, b) => off(a) - off(b))[0];
+		const lined = nearest !== undefined && off(nearest) <= SNAP ? nearest : at;
+		return Math.max(-FARTHEST, Math.min(FARTHEST, Math.round(lined[axis])));
 	};
-	const limit = (value: number) => Math.max(-FARTHEST, Math.min(FARTHEST, value));
-	return {
-		x: limit(
-			snap(
-				at.x,
-				others.map(({ x }) => x),
-			),
-		),
-		y: limit(
-			snap(
-				at.y,
-				others.map(({ y }) => y),
-			),
-		),
-	};
+	return { x: snap("x"), y: snap("y") };
 }
 
 /** Every box at its placed position, else its automatic one, or beside it when a placed box is there. */
@@ -64,46 +52,49 @@ function settle(automatic: ReadonlyMap<string, Point>, placed: ReadonlyMap<strin
 	return positions;
 }
 
-/**
- * The map with boxes people placed. `automatic` is laid out at full size, as places are, and the result is drawn at
- * `size`: distances shrink with the box, so boxes that are apart at full size stay apart.
- */
-export function arrange(
-	automatic: MapLayout,
-	placed: ReadonlyMap<string, Point>,
-	links: readonly Link[],
-	size: MapSize,
-): MapLayout {
-	return draw(settle(automatic.positions, placed), links, size);
+/** The map with boxes people placed. */
+export function arrange(automatic: MapLayout, placed: ReadonlyMap<string, Point>, links: readonly Link[]): MapLayout {
+	return draw(settle(automatic.positions, placed), links);
 }
 
 /** The map with a box held at a place over the others. Only its own lines are routed again. */
 export function hold(layout: MapLayout, id: string, at: Point, links: readonly Link[]): MapLayout {
 	const positions = new Map(layout.positions).set(id, at);
 	const own = links.filter(({ from, to }) => from === id || to === id);
-	return enclose(positions, new Map([...layout.lines, ...linesBetween(positions, own, CARD_SIZE)]), CARD_SIZE);
+	return enclose(positions, new Map([...layout.lines, ...linesBetween(positions, own)]), CARD_SIZE);
 }
 
 /** The map with a box dropped at the free place nearest to a point. */
 export function drop(layout: MapLayout, id: string, at: Point, links: readonly Link[]): MapLayout {
 	const others = [...layout.positions].filter(([other]) => other !== id).map(([, place]) => place);
-	return draw(new Map(layout.positions).set(id, freePlace(at, others)), links, CARD_SIZE);
+	return draw(new Map(layout.positions).set(id, freePlace(at, others)), links);
 }
 
-/** The lines whose two resources have a place: one added since the automatic layout was worked out has none yet. */
-function linesBetween(positions: ReadonlyMap<string, Point>, links: readonly Link[], size: MapSize) {
-	return routeLines(
-		positions,
-		links.filter(({ from, to }) => positions.has(from) && positions.has(to)),
+/** A full-size map with smaller boxes. Distances shrink with the box, and boxes that are apart stay apart. */
+export function shrink({ positions, lines }: MapLayout, size: MapSize): MapLayout {
+	const [scaleX, scaleY] = [size.width / CARD_SIZE.width, size.height / CARD_SIZE.height];
+	const scale = ({ x, y }: Point): Point => ({ x: x * scaleX, y: y * scaleY });
+	return enclose(
+		new Map([...positions].map(([id, at]) => [id, scale(at)])),
+		new Map(
+			[...lines].map(([key, curves]) => [
+				key,
+				curves.map(([a, b, c, d]): Curve => [scale(a), scale(b), scale(c), scale(d)]),
+			]),
+		),
 		size,
 	);
 }
 
-function draw(places: ReadonlyMap<string, Point>, links: readonly Link[], size: MapSize): MapLayout {
-	const [scaleX, scaleY] = [size.width / CARD_SIZE.width, size.height / CARD_SIZE.height];
-	const positions = new Map([...places].map(([id, { x, y }]) => [id, { x: x * scaleX, y: y * scaleY }]));
-	return enclose(positions, linesBetween(positions, links, size), size);
-}
+const draw = (positions: ReadonlyMap<string, Point>, links: readonly Link[]) =>
+	enclose(positions, linesBetween(positions, links), CARD_SIZE);
+
+/** The lines whose two resources have a place: one added since the automatic layout was worked out has none yet. */
+const linesBetween = (positions: ReadonlyMap<string, Point>, links: readonly Link[]) =>
+	routeLines(
+		positions,
+		links.filter(({ from, to }) => positions.has(from) && positions.has(to)),
+	);
 
 /** The boxes and lines with the area that holds them. */
 function enclose(positions: MapLayout["positions"], lines: MapLayout["lines"], size: MapSize): MapLayout {

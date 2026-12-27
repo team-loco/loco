@@ -1,15 +1,12 @@
 import { create } from "@bufbuild/protobuf";
-import { createConnectQueryKey, useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
+import { callUnaryMethod, createConnectQueryKey, useQuery, useTransport } from "@connectrpc/connect-query";
 import {
 	clearServiceMapPositions,
 	listServiceMapBoxes,
 	saveServiceMapBoxes,
 } from "@gen/loco/environment/v1/environment-EnvironmentService_connectquery";
-import {
-	ListServiceMapBoxesResponseSchema,
-	SaveServiceMapBoxesRequestSchema,
-} from "@gen/loco/environment/v1/environment_pb";
-import { useQueryClient } from "@tanstack/react-query";
+import { ListServiceMapBoxesResponseSchema } from "@gen/loco/environment/v1/environment_pb";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { useHeldError } from "@/hooks/useHeldError";
 import { toastConnectError } from "@/lib/error-handler";
@@ -51,16 +48,22 @@ export function useSaveBoxes(environmentId: string) {
 		);
 		void queryClient.invalidateQueries({ queryKey });
 	};
-	const save = useMutation(saveServiceMapBoxes, {
-		onSuccess: async (_, variables) => {
-			const { boxes: sent, unplacedIds } = create(SaveServiceMapBoxesRequestSchema, variables);
-			await show((boxes) => withSent(boxes, { boxes: readBoxes(sent), unplaced: unplacedIds }));
+	const save = useMutation({
+		mutationFn: async ({ boxes, unplaced }: Sent) =>
+			await callUnaryMethod(transport, saveServiceMapBoxes, {
+				environmentId,
+				boxes: request(boxes),
+				unplacedIds: [...unplaced],
+			}),
+		onSuccess: async (_, sent) => {
+			await show((boxes) => withSent(boxes, sent));
 		},
 		onError: (error) => {
 			toastConnectError(error, "Could not save the layout");
 		},
 	});
-	const clear = useMutation(clearServiceMapPositions, {
+	const clear = useMutation({
+		mutationFn: async () => await callUnaryMethod(transport, clearServiceMapPositions, { environmentId }),
 		onSuccess: async () => {
 			await show(withoutPositions);
 		},
@@ -68,14 +71,5 @@ export function useSaveBoxes(environmentId: string) {
 			toastConnectError(error, "Could not go back to the automatic layout");
 		},
 	});
-	return {
-		save: ({ boxes, unplaced }: Sent, onSaved: () => void) => {
-			save.mutate({ environmentId, boxes: request(boxes), unplacedIds: [...unplaced] }, { onSuccess: onSaved });
-		},
-		saving: save.isPending,
-		clear: (onCleared: () => void) => {
-			clear.mutate({ environmentId }, { onSuccess: onCleared });
-		},
-		clearing: clear.isPending,
-	};
+	return { save, clear };
 }

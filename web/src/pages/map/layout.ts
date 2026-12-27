@@ -1,7 +1,7 @@
 import { graphlib, layout } from "@dagrejs/dagre";
 
 import { CARD_SIZE, lineKey, type Curve, type MapLayout, type MapSize, type Point } from "./geometry";
-import { bend, spread, type Link } from "./route";
+import { bend, compare, spread, type Link } from "./route";
 
 /** Past this many boxes the cheaper of dagre's two compact rankings keeps the page responsive. */
 const LARGE = 300;
@@ -20,7 +20,6 @@ interface Box {
 	name: string;
 }
 
-const compare = (a: string, b: string) => Number(a > b) - Number(a < b);
 const names = new Intl.Collator(undefined, { numeric: true });
 
 /** The height of dagre's polyline at x. */
