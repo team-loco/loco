@@ -15,6 +15,7 @@ import (
 	"github.com/team-loco/loco/api/db"
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/sourcebucket"
 	"github.com/team-loco/loco/api/service"
 	"github.com/team-loco/loco/api/sweepers"
@@ -150,6 +151,9 @@ func TestJobsRunEveryPeriodicJob(t *testing.T) {
 		sources: sweepers.NewSourceSweeper(
 			pool, queries, emptyBucket{}, ac.SourceSweep, service.FinishBuildDeployments,
 		),
+		waitingBuilds: service.NewWaitingBuildStarter(
+			pool, service.BuildConfig{ClusterSilentAfter: time.Minute}, limits.Defaults(),
+		),
 		images:   sweepers.NewImageSweeper(pool, queries, emptyRegistry{}, ac.ImageSweep),
 		registry: sweepers.NewRegistrySweeper(pool),
 	}
@@ -164,7 +168,7 @@ func TestJobsRunEveryPeriodicJob(t *testing.T) {
 	want := []string{
 		"audit_retention", "cluster_silence_sweep", "events_retention", "github_delivery_retention", "image_sweep",
 		"placement_window_sweep", "registry_credential_sweep", "source_sweep", "token_cleanup",
-		"webhook_delivery_retention",
+		"waiting_builds", "webhook_delivery_retention",
 	}
 	deadline := time.Now().Add(periodicRunTimeout)
 	for {

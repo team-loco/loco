@@ -44,6 +44,8 @@ const (
 	dnsRecordsInterval = time.Minute
 	// previewSweepInterval is how often expired preview environments are torn down.
 	previewSweepInterval = 5 * time.Minute
+	// waitingBuildsInterval is how often one replica starts the builds that waited for another to finish.
+	waitingBuildsInterval = 5 * time.Second
 )
 
 // periodicInsertOpts queues no run of a job while another waits, runs or awaits a retry.
@@ -68,6 +70,7 @@ type housekeeping struct {
 	previews         *service.PreviewSweeper
 	clusterSilence   *sweepers.ClusterSilenceSweeper
 	sources          *sweepers.SourceSweeper
+	waitingBuilds    *service.WaitingBuildStarter
 	images           *sweepers.ImageSweeper
 	registry         *sweepers.RegistrySweeper
 	stores           *storemetrics.Collector
@@ -102,6 +105,7 @@ func (h *housekeeping) schedule(workers *river.Workers, ac *APIConfig) []*river.
 			return nil
 		}),
 		every[placementWindowSweepArgs](workers, placementWindowInterval, h.placementWindows.Run),
+		every[waitingBuildsArgs](workers, waitingBuildsInterval, h.waitingBuilds.Run),
 		every[previewSweepArgs](workers, previewSweepInterval, func(ctx context.Context) error {
 			return h.previews.Run(ctx)
 		}),
@@ -202,6 +206,10 @@ func (clusterSilenceSweepArgs) Kind() string { return "cluster_silence_sweep" }
 type sourceSweepArgs struct{}
 
 func (sourceSweepArgs) Kind() string { return "source_sweep" }
+
+type waitingBuildsArgs struct{}
+
+func (waitingBuildsArgs) Kind() string { return "waiting_builds" }
 
 type imageSweepArgs struct{}
 

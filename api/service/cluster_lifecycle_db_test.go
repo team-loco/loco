@@ -113,8 +113,11 @@ func TestClusterRemovalRefusesWorkloadsAndForceReportsThem(t *testing.T) {
 	if _, err := f.deploy(ctx, staticSpec); !errors.Is(err, ErrClusterNotAssignable) {
 		t.Fatalf("deploy while paused: %v", err)
 	}
-	if _, err := queueBuild(ctx, f.pool, buildID, f.resourceID, f.clusterID); !errors.Is(err, ErrClusterNotAssignable) {
+	if _, err := f.server.queueBuild(ctx, f.pool, buildID, f.resourceID); err != nil {
 		t.Fatalf("queue build while paused: %v", err)
+	}
+	if build := f.row(t, buildID.String()); build.ClusterID == nil || *build.ClusterID != f.otherCluster {
+		t.Fatalf("build queued while paused is on cluster %v, want %s", build.ClusterID, f.otherCluster)
 	}
 	result, err := manageCluster(admin, f.pool, clusterRemove, f.clusterID, false)
 	if !errors.Is(err, ErrClusterHasWorkloads) || len(result.Workloads) != 2 {

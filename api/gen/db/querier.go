@@ -68,6 +68,8 @@ type Querier interface {
 	CountOrgMembers(ctx context.Context, entityID uuid.UUID) (int64, error)
 	CountOrgPeopleByWorkspace(ctx context.Context, orgID uuid.UUID) ([]CountOrgPeopleByWorkspaceRow, error)
 	CountOrgResources(ctx context.Context, arg CountOrgResourcesParams) (int64, error)
+	// The organization's unfinished builds a cluster holds. A removed or silent cluster holds none.
+	CountOrgStartedBuilds(ctx context.Context, arg CountOrgStartedBuildsParams) (int64, error)
 	CountOrgWorkspaces(ctx context.Context, orgID uuid.UUID) (int64, error)
 	CountOrgsCreatedBy(ctx context.Context, createdBy *uuid.UUID) (int64, error)
 	CountOrgsForUser(ctx context.Context, arg CountOrgsForUserParams) (int64, error)
@@ -170,6 +172,8 @@ type Querier interface {
 	ExpireAuditRecords(ctx context.Context, arg ExpireAuditRecordsParams) ([]int64, error)
 	// Locks each build's resource before the build, in resource id order.
 	ExpireAwaitingUploadBuilds(ctx context.Context, arg ExpireAwaitingUploadBuildsParams) ([]ExpireAwaitingUploadBuildsRow, error)
+	// Records what the organization's waiting builds wait for: their turn, or a cluster when their platform has none.
+	ExplainWaitingBuilds(ctx context.Context, arg ExplainWaitingBuildsParams) error
 	ExtendInvitation(ctx context.Context, arg ExtendInvitationParams) (Invitation, error)
 	ExtendPreview(ctx context.Context, arg ExtendPreviewParams) (PreviewEnvironment, error)
 	FailAwaitingBuild(ctx context.Context, arg FailAwaitingBuildParams) (uuid.UUID, error)
@@ -319,6 +323,8 @@ type Querier interface {
 	ListBasePreviews(ctx context.Context, baseEnvironmentID uuid.UUID) ([]Environment, error)
 	ListBuildStatesByIDs(ctx context.Context, ids []uuid.UUID) ([]ListBuildStatesByIDsRow, error)
 	ListBuildTagStates(ctx context.Context, ids []uuid.UUID) ([]ListBuildTagStatesRow, error)
+	// The cluster that runs new builds of each platform, for the platforms that have one.
+	ListBuildTargets(ctx context.Context, silentAfterSeconds float64) ([]ListBuildTargetsRow, error)
 	ListBuildingDeployments(ctx context.Context, buildID uuid.UUID) ([]Deployment, error)
 	ListBuildsForResource(ctx context.Context, arg ListBuildsForResourceParams) ([]Build, error)
 	ListClusterAttention(ctx context.Context, arg ListClusterAttentionParams) ([]ListClusterAttentionRow, error)
@@ -420,6 +426,8 @@ type Querier interface {
 	ListOrgResources(ctx context.Context, arg ListOrgResourcesParams) ([]ListOrgResourcesRow, error)
 	ListOrgSummariesByIDs(ctx context.Context, orgIds []uuid.UUID) ([]ListOrgSummariesByIDsRow, error)
 	ListOrgsForUser(ctx context.Context, arg ListOrgsForUserParams) ([]ListOrgsForUserRow, error)
+	// The organizations with a waiting build and fewer started builds than their limit, the longest waiting first.
+	ListOrgsWithBuildsToStart(ctx context.Context, arg ListOrgsWithBuildsToStartParams) ([]uuid.UUID, error)
 	ListOtherRegionPlacements(ctx context.Context, arg ListOtherRegionPlacementsParams) ([]uuid.UUID, error)
 	ListPendingPlacements(ctx context.Context, clusterID uuid.UUID) ([]ListPendingPlacementsRow, error)
 	ListPlacedDeploymentsForRestart(ctx context.Context, arg ListPlacedDeploymentsForRestartParams) ([]Deployment, error)
@@ -507,6 +515,8 @@ type Querier interface {
 	LockGitHubInstallation(ctx context.Context, arg LockGitHubInstallationParams) (GithubInstallation, error)
 	LockJobRun(ctx context.Context, id uuid.UUID) (JobRun, error)
 	LockManualJobRun(ctx context.Context, arg LockManualJobRunParams) (LockManualJobRunRow, error)
+	// Orders the transactions that start an organization's builds.
+	LockOrgBuilds(ctx context.Context, arg LockOrgBuildsParams) error
 	LockOrgForCreate(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	LockOrgForDeletion(ctx context.Context, id uuid.UUID) error
 	LockOrgForMembership(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
@@ -596,6 +606,7 @@ type Querier interface {
 	// Summarizes the runs scheduled in [since, until) per job; longest_finished_id is the nil UUID
 	// without a succeeded, failed or timed-out run.
 	QueryJobRunStats(ctx context.Context, arg QueryJobRunStatsParams) ([]QueryJobRunStatsRow, error)
+	// Queues the build without a cluster; StartWaitingBuilds gives it one.
 	QueueBuild(ctx context.Context, arg QueueBuildParams) (int64, error)
 	RecordClusterAssertion(ctx context.Context, arg RecordClusterAssertionParams) (int64, error)
 	// Runs under the heartbeat transaction/stream lock. A missing sample leaves the last sample's timestamp unchanged.
@@ -672,6 +683,9 @@ type Querier interface {
 	StartAuthStates(ctx context.Context, arg StartAuthStatesParams) (int64, error)
 	StartBuildImageDeletion(ctx context.Context, id uuid.UUID) error
 	StartSystemElevation(ctx context.Context, arg StartSystemElevationParams) (SystemElevation, error)
+	// Gives the organization's oldest waiting builds the cluster that runs their platform. A build whose platform
+	// has none keeps waiting and holds up no other.
+	StartWaitingBuilds(ctx context.Context, arg StartWaitingBuildsParams) ([]StartWaitingBuildsRow, error)
 	// Records each organization's count, writing only rows that change, and forgets every other organization,
 	// which holds no bucket any more.
 	StoreOrgBucketStorage(ctx context.Context, arg StoreOrgBucketStorageParams) error

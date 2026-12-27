@@ -128,12 +128,98 @@ WHERE id = sqlc.arg(id)
 RETURNING resource_id;
 
 -- name: QueueBuild :execrows
+-- Queues the build without a cluster; StartWaitingBuilds gives it one.
 UPDATE builds
 SET status = 'queued',
-    cluster_id = sqlc.arg(cluster_id),
     message = sqlc.arg(message)
 WHERE id = sqlc.arg(id)
   AND status = 'awaiting_upload';
+
+-- name: LockOrgBuilds :exec
+-- Orders the transactions that start an organization's builds.
+SELECT pg_advisory_xact_lock(sqlc.arg(class)::int, hashtext(sqlc.arg(org_id)::uuid::text));
+
+-- name: CountOrgStartedBuilds :one
+-- The organization's unfinished builds a cluster holds. A removed or silent cluster holds none.
+SELECT COUNT(*) FROM builds b
+JOIN resources r ON r.id = b.resource_id
+JOIN workspaces w ON w.id = r.workspace_id
+JOIN clusters c ON c.id = b.cluster_id
+JOIN cluster_heartbeats h ON h.cluster_id = c.id
+WHERE w.org_id = sqlc.arg(org_id)
+  AND b.status IN ('queued', 'running')
+  AND cluster_is_serving(true, c.removed_at, h.last_heartbeat, sqlc.arg(silent_after_seconds)::float8);
+
+-- name: ListBuildTargets :many
+-- The cluster that runs new builds of each platform, for the platforms that have one.
+SELECT DISTINCT ON (p.platform) p.platform::text AS platform, c.id AS cluster_id
+FROM clusters c
+JOIN cluster_heartbeats h ON h.cluster_id = c.id
+CROSS JOIN LATERAL unnest(c.platforms) AS p(platform)
+WHERE cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat, sqlc.arg(silent_after_seconds)::float8)
+  AND c.role IN ('builds', 'all')
+ORDER BY p.platform, c.created_at, c.id;
+
+-- name: StartWaitingBuilds :many
+-- Gives the organization's oldest waiting builds the cluster that runs their platform. A build whose platform
+-- has none keeps waiting and holds up no other.
+WITH target AS (
+    SELECT unnest(sqlc.arg(platforms)::text[]) AS platform, unnest(sqlc.arg(cluster_ids)::uuid[]) AS cluster_id
+), next AS (
+    SELECT b.id, target.cluster_id FROM builds b
+    JOIN resources r ON r.id = b.resource_id
+    JOIN workspaces w ON w.id = r.workspace_id
+    JOIN target ON target.platform = b.platform
+    WHERE w.org_id = sqlc.arg(org_id)
+      AND b.status = 'queued'
+      AND b.cluster_id IS NULL
+    ORDER BY b.created_at, b.id
+    LIMIT sqlc.arg(max_builds)
+    FOR UPDATE OF b
+)
+UPDATE builds
+SET cluster_id = next.cluster_id,
+    message = sqlc.arg(message)
+FROM next
+WHERE builds.id = next.id
+RETURNING builds.id, builds.resource_id, builds.origin_environment_id, next.cluster_id::uuid AS cluster_id;
+
+-- name: ExplainWaitingBuilds :exec
+-- Records what the organization's waiting builds wait for: their turn, or a cluster when their platform has none.
+UPDATE builds
+SET message = CASE WHEN builds.platform = ANY(sqlc.arg(platforms)::text[])
+                   THEN sqlc.arg(turn_message)::text ELSE sqlc.arg(cluster_message)::text END
+FROM resources r
+JOIN workspaces w ON w.id = r.workspace_id
+WHERE builds.resource_id = r.id
+  AND w.org_id = sqlc.arg(org_id)
+  AND builds.status = 'queued'
+  AND builds.cluster_id IS NULL
+  AND builds.message <> CASE WHEN builds.platform = ANY(sqlc.arg(platforms)::text[])
+                             THEN sqlc.arg(turn_message)::text ELSE sqlc.arg(cluster_message)::text END;
+
+-- name: ListOrgsWithBuildsToStart :many
+-- The organizations with a waiting build and fewer started builds than their limit, the longest waiting first.
+WITH waiting AS MATERIALIZED (
+    SELECT w.org_id, MIN(b.created_at) AS since FROM builds b
+    JOIN resources r ON r.id = b.resource_id
+    JOIN workspaces w ON w.id = r.workspace_id
+    WHERE b.status = 'queued' AND b.cluster_id IS NULL
+    GROUP BY w.org_id
+)
+SELECT waiting.org_id FROM waiting
+LEFT JOIN org_limit_overrides o ON o.org_id = waiting.org_id
+WHERE (
+    SELECT COUNT(*) FROM builds b
+    JOIN resources r ON r.id = b.resource_id
+    JOIN workspaces w ON w.id = r.workspace_id
+    JOIN clusters c ON c.id = b.cluster_id
+    JOIN cluster_heartbeats h ON h.cluster_id = c.id
+    WHERE w.org_id = waiting.org_id
+      AND b.status IN ('queued', 'running')
+      AND cluster_is_serving(true, c.removed_at, h.last_heartbeat, sqlc.arg(silent_after_seconds)::float8)
+) < COALESCE(o.concurrent_builds_per_org, sqlc.arg(default_limit)::int)
+ORDER BY waiting.since, waiting.org_id;
 
 -- name: CancelBuild :one
 UPDATE builds

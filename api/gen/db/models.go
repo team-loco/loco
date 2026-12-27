@@ -1462,6 +1462,7 @@ type OrgLimitOverride struct {
 	UpdatedBy                 *uuid.UUID `json:"updatedBy"`
 	UpdatedAt                 time.Time  `json:"updatedAt"`
 	PreviewsPerWorkspace      *int32     `json:"previewsPerWorkspace"`
+	ConcurrentBuildsPerOrg    *int32     `json:"concurrentBuildsPerOrg"`
 }
 
 type Organization struct {

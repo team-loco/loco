@@ -39,6 +39,7 @@ const LIMITS: LimitRow[] = [
 	{ key: "previewsPerWorkspace", label: "Preview environments per workspace" },
 	{ key: "resourcesPerWorkspace", label: "Resources per workspace" },
 	{ key: "webhooksPerWorkspace", label: "Webhooks per workspace" },
+	{ key: "concurrentBuildsPerOrg", label: "Concurrent builds per organization" },
 	{ key: "tokensPerEntity", label: "API tokens per user, organization, workspace or resource" },
 	{ key: "secretsPerEnvironment", label: "Secrets per environment" },
 	{ key: "bucketStorageGib", label: "Bucket storage per organization", unit: "GiB" },

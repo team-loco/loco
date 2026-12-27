@@ -95,7 +95,7 @@ func (q *Queries) CountWorkspaceResources(ctx context.Context, workspaceID uuid.
 }
 
 const getOrgLimitOverrides = `-- name: GetOrgLimitOverrides :one
-SELECT org_id, workspaces_per_org, members_per_org, invitations_per_org, environments_per_workspace, resources_per_workspace, webhooks_per_workspace, tokens_per_entity, secrets_per_environment, deployment_history, build_history, log_retention_days, trace_retention_days, metric_retention_days, expired_token_retention_days, job_run_history, bucket_storage_gib, reason, updated_by, updated_at, previews_per_workspace FROM org_limit_overrides WHERE org_id = $1
+SELECT org_id, workspaces_per_org, members_per_org, invitations_per_org, environments_per_workspace, resources_per_workspace, webhooks_per_workspace, tokens_per_entity, secrets_per_environment, deployment_history, build_history, log_retention_days, trace_retention_days, metric_retention_days, expired_token_retention_days, job_run_history, bucket_storage_gib, reason, updated_by, updated_at, previews_per_workspace, concurrent_builds_per_org FROM org_limit_overrides WHERE org_id = $1
 `
 
 func (q *Queries) GetOrgLimitOverrides(ctx context.Context, orgID uuid.UUID) (OrgLimitOverride, error) {
@@ -123,6 +123,7 @@ func (q *Queries) GetOrgLimitOverrides(ctx context.Context, orgID uuid.UUID) (Or
 		&i.UpdatedBy,
 		&i.UpdatedAt,
 		&i.PreviewsPerWorkspace,
+		&i.ConcurrentBuildsPerOrg,
 	)
 	return i, err
 }
@@ -197,6 +198,7 @@ INSERT INTO org_limit_overrides (
     job_run_history,
     bucket_storage_gib,
     previews_per_workspace,
+    concurrent_builds_per_org,
     reason,
     updated_by
 )
@@ -220,7 +222,8 @@ VALUES (
     $17,
     $18,
     $19,
-    $20
+    $20,
+    $21
 )
 ON CONFLICT (org_id) DO UPDATE SET
     workspaces_per_org = EXCLUDED.workspaces_per_org,
@@ -240,10 +243,11 @@ ON CONFLICT (org_id) DO UPDATE SET
     job_run_history = EXCLUDED.job_run_history,
     bucket_storage_gib = EXCLUDED.bucket_storage_gib,
     previews_per_workspace = EXCLUDED.previews_per_workspace,
+    concurrent_builds_per_org = EXCLUDED.concurrent_builds_per_org,
     reason = EXCLUDED.reason,
     updated_by = EXCLUDED.updated_by,
     updated_at = NOW()
-RETURNING org_id, workspaces_per_org, members_per_org, invitations_per_org, environments_per_workspace, resources_per_workspace, webhooks_per_workspace, tokens_per_entity, secrets_per_environment, deployment_history, build_history, log_retention_days, trace_retention_days, metric_retention_days, expired_token_retention_days, job_run_history, bucket_storage_gib, reason, updated_by, updated_at, previews_per_workspace
+RETURNING org_id, workspaces_per_org, members_per_org, invitations_per_org, environments_per_workspace, resources_per_workspace, webhooks_per_workspace, tokens_per_entity, secrets_per_environment, deployment_history, build_history, log_retention_days, trace_retention_days, metric_retention_days, expired_token_retention_days, job_run_history, bucket_storage_gib, reason, updated_by, updated_at, previews_per_workspace, concurrent_builds_per_org
 `
 
 type UpsertOrgLimitOverridesParams struct {
@@ -265,6 +269,7 @@ type UpsertOrgLimitOverridesParams struct {
 	JobRunHistory             *int32     `json:"jobRunHistory"`
 	BucketStorageGib          *int32     `json:"bucketStorageGib"`
 	PreviewsPerWorkspace      *int32     `json:"previewsPerWorkspace"`
+	ConcurrentBuildsPerOrg    *int32     `json:"concurrentBuildsPerOrg"`
 	Reason                    string     `json:"reason"`
 	UpdatedBy                 *uuid.UUID `json:"updatedBy"`
 }
@@ -289,6 +294,7 @@ func (q *Queries) UpsertOrgLimitOverrides(ctx context.Context, arg UpsertOrgLimi
 		arg.JobRunHistory,
 		arg.BucketStorageGib,
 		arg.PreviewsPerWorkspace,
+		arg.ConcurrentBuildsPerOrg,
 		arg.Reason,
 		arg.UpdatedBy,
 	)
@@ -315,6 +321,7 @@ func (q *Queries) UpsertOrgLimitOverrides(ctx context.Context, arg UpsertOrgLimi
 		&i.UpdatedBy,
 		&i.UpdatedAt,
 		&i.PreviewsPerWorkspace,
+		&i.ConcurrentBuildsPerOrg,
 	)
 	return i, err
 }

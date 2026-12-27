@@ -169,6 +169,7 @@ export function LimitsSection({
 			used: workspace?.webhookCount,
 			where: workspace?.name,
 		},
+		{ key: "concurrentBuildsPerOrg", label: "Builds running at once", per: "Organization" },
 		{ key: "tokensPerEntity", label: "API tokens", per: "User, organization, workspace or resource" },
 		{ key: "secretsPerEnvironment", label: "Secrets", per: "Environment" },
 	];

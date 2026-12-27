@@ -504,23 +504,6 @@ func newDeps(
 			return nil, err
 		}
 	}
-	periodic := housekeeping{
-		dns:              dnsPublisher,
-		machine:          machine,
-		queries:          queries,
-		placementWindows: sweepers.NewPlacementWindowSweeper(pool),
-		clusterSilence:   sweepers.NewClusterSilenceSweeper(pool, clusterSilentAfter),
-		alerts:           alerts.New(pool, clickhouse, ac.Alerts),
-		sources:          sourceSweeper,
-		images:           imageSweeper,
-		registry:         registrySweeper,
-	}
-	if otel.stores != nil {
-		periodic.stores = storemetrics.New(queries, clickhouse, otel.stores.Export)
-	}
-	if clickhouse != nil {
-		periodic.bucketStorage = bucketstorage.New(pool, clickhouse, ac.CountLimits)
-	}
 	buildConfig := service.BuildConfig{
 		TargetPlatform:        ac.TargetPlatform,
 		ClusterSilentAfter:    clusterSilentAfter,
@@ -529,6 +512,24 @@ func newDeps(
 		SourceMaxBytes:        ac.SourceMaxBytes,
 		SourceMaxContextBytes: ac.SourceMaxContextBytes,
 		SourceMaxContextFiles: int(ac.SourceMaxContextFiles),
+	}
+	periodic := housekeeping{
+		dns:              dnsPublisher,
+		machine:          machine,
+		queries:          queries,
+		placementWindows: sweepers.NewPlacementWindowSweeper(pool),
+		clusterSilence:   sweepers.NewClusterSilenceSweeper(pool, clusterSilentAfter),
+		alerts:           alerts.New(pool, clickhouse, ac.Alerts),
+		sources:          sourceSweeper,
+		waitingBuilds:    service.NewWaitingBuildStarter(pool, buildConfig, ac.CountLimits),
+		images:           imageSweeper,
+		registry:         registrySweeper,
+	}
+	if otel.stores != nil {
+		periodic.stores = storemetrics.New(queries, clickhouse, otel.stores.Export)
+	}
+	if clickhouse != nil {
+		periodic.bucketStorage = bucketstorage.New(pool, clickhouse, ac.CountLimits)
 	}
 	deployment := service.NewDeploymentServer(
 		pool,
@@ -544,7 +545,9 @@ func newDeps(
 	workers := river.NewWorkers()
 	gitHubBuilds := gitHubApp != nil && sourceBucket != nil
 	if gitHubBuilds {
-		river.AddWorker(workers, service.NewGitHubSourceWorker(pool, queries, gitHubApp, sourceBucket, buildConfig))
+		river.AddWorker(workers, service.NewGitHubSourceWorker(
+			pool, queries, gitHubApp, sourceBucket, buildConfig, ac.CountLimits,
+		))
 	}
 	buildsEnabled := sourceBucket != nil && ac.RegistryHost != ""
 	webhookConfigured := ac.GitHub != nil && ac.GitHub.WebhookSecret != ""

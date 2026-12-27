@@ -132,6 +132,10 @@ var (
 		counted:  "the workspace has %d of %d preview environments",
 		override: func(o *genDb.OrgLimitOverride) **int32 { return &o.PreviewsPerWorkspace },
 	}
+	ConcurrentBuildsPerOrg = Limit{
+		Field: "concurrent_builds_per_org", Env: "LOCO_LIMIT_CONCURRENT_BUILDS_PER_ORG", fallback: 5,
+		override: func(o *genDb.OrgLimitOverride) **int32 { return &o.ConcurrentBuildsPerOrg },
+	}
 )
 
 // All lists every limit in CountLimits field order.
@@ -141,6 +145,7 @@ var All = []Limit{
 	SecretsPerEnvironment, DeploymentHistory, BuildHistory,
 	LogRetentionDays, TraceRetentionDays, MetricRetentionDays, ExpiredTokenRetentionDays,
 	ServicesPerFile, JobRunHistory, BucketStorageGiB, PreviewsPerWorkspace,
+	ConcurrentBuildsPerOrg,
 }
 
 // Defaults returns the built-in defaults; environment variables replace them at startup.

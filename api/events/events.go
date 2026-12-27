@@ -166,7 +166,6 @@ const (
 	FieldScopes        = "scopes"
 	FieldSourceSize    = "sourceSize"
 	FieldClusterID     = "clusterId"
-	FieldSuperseded    = "superseded"
 	FieldSupersededBy  = "supersededBy"
 	FieldReverted      = "regionsReverted"
 	FieldKept          = "regionsKept"

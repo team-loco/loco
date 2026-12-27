@@ -363,7 +363,7 @@ func (s *BuildServer) StartBuild(
 		return nil, rpcerr.New(connect.CodeFailedPrecondition, mismatch)
 	}
 
-	if err = queueUploadedBuild(ctx, s.db, s.queries, s.bucket, s.config, build); err != nil {
+	if err = s.queueUploadedBuild(ctx, s.db, s.queries, s.bucket, build); err != nil {
 		return nil, err
 	}
 
@@ -400,21 +400,16 @@ func buildCluster(ctx context.Context, queries genDb.Querier, config BuildConfig
 	return clusterID, nil
 }
 
-// queueUploadedBuild queues a build whose source is in the bucket on the build cluster, and deletes
-// the sources of the builds it supersedes.
-func queueUploadedBuild(
+// queueUploadedBuild queues a build whose source is in the bucket, and deletes the sources of the
+// builds it supersedes.
+func (s buildRecorder) queueUploadedBuild(
 	ctx context.Context,
 	pool *pgxpool.Pool,
 	queries genDb.Querier,
 	bucket SourceBucket,
-	config BuildConfig,
 	build genDb.Build,
 ) error {
-	clusterID, err := buildCluster(ctx, queries, config)
-	if err != nil {
-		return err
-	}
-	superseded, err := queueBuild(ctx, pool, build.ID, build.ResourceID, clusterID)
+	superseded, err := s.queueBuild(ctx, pool, build.ID, build.ResourceID)
 	if err != nil {
 		return fmt.Errorf("queue build %s: %w", build.ID, err)
 	}
@@ -422,10 +417,12 @@ func queueUploadedBuild(
 	return nil
 }
 
-func queueBuild(
+// queueBuild queues the build, cancels the ones it supersedes and starts the organization's builds
+// that its limit has room for.
+func (s buildRecorder) queueBuild(
 	ctx context.Context,
 	pool *pgxpool.Pool,
-	buildID, resourceID, clusterID uuid.UUID,
+	buildID, resourceID uuid.UUID,
 ) ([]buildSource, error) {
 	supersededMessage := "superseded by build " + buildID.String()
 	var supersededSources []buildSource
@@ -433,6 +430,13 @@ func queueBuild(
 		supersededSources = nil
 		if activeErr := ensureOrganizationActive(ctx, qtx, resourceID); activeErr != nil {
 			return activeErr
+		}
+		owner, ownerErr := qtx.GetWorkspaceOrganizationIDByResourceID(ctx, resourceID)
+		if ownerErr != nil {
+			return fmt.Errorf("get resource organization: %w", ownerErr)
+		}
+		if lockErr := lockOrgBuilds(ctx, qtx, owner.OrgID); lockErr != nil {
+			return lockErr
 		}
 		if lockErr := lockResource(ctx, qtx, resourceID); lockErr != nil {
 			return lockErr
@@ -442,8 +446,12 @@ func queueBuild(
 		if getErr != nil {
 			return fmt.Errorf("read queued build target: %w", getErr)
 		}
-		if assignErr := lockAssignableCluster(ctx, qtx, clusterID, true, build.Platform); assignErr != nil {
-			return assignErr
+		targets, targetErr := s.lockBuildTargets(ctx, qtx)
+		if targetErr != nil {
+			return targetErr
+		}
+		if !targets.has(build.Platform) {
+			return buildsUnavailable(fmt.Errorf("%w for %s", errNoBuildCluster, build.Platform))
 		}
 		superseded, cancelErr := qtx.CancelOtherActiveBuilds(ctx, genDb.CancelOtherActiveBuildsParams{
 			Message:             supersededMessage,
@@ -454,7 +462,7 @@ func queueBuild(
 		if cancelErr != nil {
 			return fmt.Errorf("cancel superseded builds: %w", cancelErr)
 		}
-		notify := map[uuid.UUID]struct{}{clusterID: {}}
+		var clusters []uuid.UUID
 		for _, row := range superseded {
 			if err := FinishBuildDeployments(ctx, qtx, row.ID); err != nil {
 				return err
@@ -471,42 +479,21 @@ func queueBuild(
 			}
 			supersededSources = append(supersededSources, buildSource{id: row.ID, key: row.SourceKey})
 			if row.ClusterID != nil {
-				notify[*row.ClusterID] = struct{}{}
+				clusters = append(clusters, *row.ClusterID)
 			}
 		}
 
-		rows, queueErr := qtx.QueueBuild(ctx, genDb.QueueBuildParams{
-			ClusterID: &clusterID,
-			Message:   "queued",
-			ID:        buildID,
-		})
+		rows, queueErr := qtx.QueueBuild(ctx, genDb.QueueBuildParams{Message: buildQueuedMessage, ID: buildID})
 		if queueErr != nil {
 			return fmt.Errorf("queue build: %w", queueErr)
 		}
 		if rows == 0 {
 			return errBuildNotQueueable
 		}
-		for id := range notify {
-			if notifyErr := notifyCluster(ctx, qtx, id); notifyErr != nil {
-				return notifyErr
-			}
+		if notifyErr := notifyClusters(ctx, qtx, clusters); notifyErr != nil {
+			return notifyErr
 		}
-		supersededIDs := make([]string, len(supersededSources))
-		for i, source := range supersededSources {
-			supersededIDs[i] = source.id.String()
-		}
-		return events.Observe(ctx, qtx, events.Observation{
-			Type:          events.BuildStarted,
-			EnvironmentID: build.OriginEnvironmentID,
-			ResourceID:    new(resourceID),
-			SubjectType:   events.SubjectBuild,
-			SubjectID:     new(buildID),
-			Data: map[string]any{
-				events.FieldResourceID: resourceID.String(),
-				events.FieldClusterID:  clusterID.String(),
-				events.FieldSuperseded: supersededIDs,
-			},
-		})
+		return s.startWaitingBuilds(ctx, qtx, owner.OrgID, targets)
 	})
 	if err != nil {
 		return nil, err

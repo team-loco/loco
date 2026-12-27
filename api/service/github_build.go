@@ -24,6 +24,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/buildsource"
 	"github.com/team-loco/loco/api/pkg/githubapp"
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
+	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	"github.com/team-loco/loco/internal/clip"
 	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/rpcerr"
@@ -239,7 +240,7 @@ type GitHubSourceWorker struct {
 	queries genDb.Querier
 	app     *githubapp.App
 	bucket  SourceBucket
-	config  BuildConfig
+	builds  buildRecorder
 }
 
 func NewGitHubSourceWorker(
@@ -248,8 +249,12 @@ func NewGitHubSourceWorker(
 	app *githubapp.App,
 	bucket SourceBucket,
 	config BuildConfig,
+	counts *configv1.CountLimits,
 ) *GitHubSourceWorker {
-	return &GitHubSourceWorker{db: db, queries: queries, app: app, bucket: bucket, config: config}
+	return &GitHubSourceWorker{
+		db: db, queries: queries, app: app, bucket: bucket,
+		builds: buildRecorder{config: config, counts: counts},
+	}
 }
 
 func (*GitHubSourceWorker) Timeout(*river.Job[GitHubSourceArgs]) time.Duration {
@@ -296,7 +301,7 @@ func (w *GitHubSourceWorker) download(ctx context.Context, build genDb.Build, in
 	if err != nil || superseded {
 		return err
 	}
-	return queueUploadedBuild(ctx, w.db, w.queries, w.bucket, w.config, build)
+	return w.builds.queueUploadedBuild(ctx, w.db, w.queries, w.bucket, build)
 }
 
 // store writes the stripped commit to the bucket and records it, or deletes it and reports false for a stopped build.
@@ -331,9 +336,9 @@ func (w *GitHubSourceWorker) store(ctx context.Context, build genDb.Build, insta
 		}
 	}()
 	limits := buildsource.Limits{
-		MaxArchiveBytes: w.config.SourceMaxBytes,
-		MaxContextBytes: w.config.SourceMaxContextBytes,
-		MaxEntries:      w.config.SourceMaxContextFiles,
+		MaxArchiveBytes: w.builds.config.SourceMaxBytes,
+		MaxContextBytes: w.builds.config.SourceMaxContextBytes,
+		MaxEntries:      w.builds.config.SourceMaxContextFiles,
 	}
 	hasDockerfile, err := buildsource.Repack(
 		archive,

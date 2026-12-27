@@ -177,6 +177,7 @@ func (s *OrgServer) SetOrgLimits(
 			JobRunHistory:             row.JobRunHistory,
 			BucketStorageGib:          row.BucketStorageGib,
 			PreviewsPerWorkspace:      row.PreviewsPerWorkspace,
+			ConcurrentBuildsPerOrg:    row.ConcurrentBuildsPerOrg,
 			Reason:                    req.GetReason(),
 			UpdatedBy:                 updatedBy,
 		})
