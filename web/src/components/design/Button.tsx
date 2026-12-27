@@ -8,16 +8,16 @@ type BaseVariant = "default" | "outline" | "ghost" | "destructive" | "link";
 type BaseSize = "default" | "xs" | "sm" | "lg" | "icon" | "icon-xs" | "icon-sm" | "icon-lg";
 
 const solid =
-	"border-0 font-medium enabled:hover:opacity-86 dark:enabled:hover:opacity-100 dark:enabled:hover:brightness-108";
+	"border-0 font-medium enabled:not-data-disabled:hover:opacity-86 dark:enabled:not-data-disabled:hover:opacity-100 dark:enabled:not-data-disabled:hover:brightness-108";
 
 const buttonVariants = cva(
-	"gap-1.5 rounded-control active:not-aria-[haspopup]:translate-y-0 focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-45 [&_svg:not([class*='size-'])]:size-3.5",
+	"gap-1.5 rounded-control active:not-aria-[haspopup]:translate-y-0 focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-45 data-disabled:cursor-not-allowed data-disabled:opacity-45 [&_svg:not([class*='size-'])]:size-3.5",
 	{
 		variants: {
 			variant: {
 				default: cn(solid, "bg-primary text-primary-foreground hover:bg-primary"),
 				outline:
-					"border-line2 bg-raise font-normal text-foreground hover:border-fg4 hover:bg-raise aria-expanded:border-fg4 aria-expanded:bg-raise dark:border-line2 dark:bg-raise dark:hover:border-line2 dark:hover:bg-panel2 dark:aria-expanded:bg-panel2",
+					"border-line2 bg-raise font-normal text-foreground hover:border-fg4 hover:bg-raise aria-expanded:border-fg4 aria-expanded:bg-raise dark:border-line2 dark:bg-raise dark:hover:border-line2 dark:hover:bg-panel2 dark:aria-expanded:bg-panel2 data-disabled:hover:border-line2 dark:data-disabled:hover:bg-raise",
 				ghost:
 					"bg-transparent font-normal text-fg2 hover:bg-panel2 hover:text-foreground aria-expanded:bg-panel2 aria-expanded:text-foreground dark:hover:bg-panel2",
 				destructive: cn(solid, "bg-err text-background hover:bg-err dark:bg-err dark:hover:bg-err"),

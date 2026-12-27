@@ -8,7 +8,7 @@ import {
 	activityEvents,
 	deployPhase,
 	deploySteps,
-	finishedLabel,
+	finishedFacts,
 	reportedReadyLabel,
 	cancelable,
 	canceledNote,
@@ -130,19 +130,19 @@ test("rolloutReadyLabel counts ready replicas of this deployment", () => {
 	expect(rolloutReadyLabel(d)).toBe("1 of 2 ready");
 });
 
-test("finishedLabel gives the run time and when it ended", () => {
+test("finishedFacts gives when it ended and the run time", () => {
 	const d = deployment("d", DeploymentStatus.RUNNING, 7, { startedAt: timestampFromMs(NOW - 7 * MIN + 59_000) });
-	expect(finishedLabel(d, NOW)).toBe("took 59s, 6m ago");
+	expect(finishedFacts(d, NOW)).toEqual(["6m ago", "took 59s"]);
 	const now = deployment("d", DeploymentStatus.RUNNING, 1, { startedAt: timestampFromMs(NOW - 10_000) });
-	expect(finishedLabel(now, NOW)).toBe("took 50s, just now");
+	expect(finishedFacts(now, NOW)).toEqual(["just now", "took 50s"]);
 	const superseded = deployment("d", DeploymentStatus.SUPERSEDED, 7, {
 		startedAt: timestampFromMs(NOW - 7 * MIN + 59_000),
 		completedAt: timestampFromMs(NOW - MIN),
 	});
-	expect(finishedLabel(superseded, NOW)).toBe("took 59s, 6m ago");
+	expect(finishedFacts(superseded, NOW)).toEqual(["6m ago", "took 59s"]);
 	const failed = deployment("d", DeploymentStatus.FAILED, 7, { updatedAt: timestampFromMs(NOW - 4 * MIN) });
-	expect(finishedLabel(failed, NOW)).toBe("took 3m, 4m ago");
-	expect(finishedLabel(deployment("d", DeploymentStatus.FAILED, 7), NOW)).toBe("");
+	expect(finishedFacts(failed, NOW)).toEqual(["4m ago", "took 3m"]);
+	expect(finishedFacts(deployment("d", DeploymentStatus.FAILED, 7), NOW)).toEqual([]);
 });
 
 describe("rolloutReadyLabel", () => {

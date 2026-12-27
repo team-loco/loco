@@ -211,6 +211,9 @@ function SavedSource({
 					["Branch", <InlineCode key="branch">{source.branch}</InlineCode>],
 					["Folder", <InlineCode key="folder">{source.folder}</InlineCode>],
 					["Builder", builderLabel(source.dockerfilePath)],
+					...(source.dockerfilePath === undefined
+						? []
+						: [["Dockerfile path", <InlineCode key="dockerfile">{source.dockerfilePath}</InlineCode>] as const]),
 					[
 						"Last build",
 						lastBuild === undefined ? (
@@ -218,7 +221,7 @@ function SavedSource({
 						) : (
 							<span key="build" className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
 								<InlineCode>{shortSha(lastBuild.gitCommit ?? "")}</InlineCode>
-								<StatusBadge {...buildStatusStyle(lastBuild.status)} />
+								<StatusBadge {...buildStatusStyle(lastBuild.status, lastBuild.sourceType)} />
 								{lastBuild.gitCommitMessage !== undefined && (
 									<span className="min-w-0 truncate text-fg3">{lastBuild.gitCommitMessage}</span>
 								)}

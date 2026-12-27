@@ -43,6 +43,7 @@ export function historyFixture() {
 			imageDigest: status === BuildStatus.SUCCEEDED ? digest : "",
 			message: status === BuildStatus.FAILED ? "RUN go build ./cmd/api exited with code 1" : "",
 			gitCommitMessage: i === 2 ? "Add the release checklist" : "",
+			...(i === 2 ? { dockerfilePath: "ci/Dockerfile" } : {}),
 			requestedBy: principal,
 			createdAt: timestampFromMs(Date.now() - 3 * 86400000 - i * 60000),
 			startedAt: i === 0 ? undefined : timestampFromMs(Date.now() - 3 * 86400000 - i * 60000),

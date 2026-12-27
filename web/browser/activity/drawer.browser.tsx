@@ -271,6 +271,107 @@ test("the activity drawer counts and lists the environment's problems from the s
 	});
 });
 
+const unwell = {
+	resourceId: "res-1",
+	name: "svc-1",
+	slug: "svc-1",
+	region: "us-ca-1",
+	status: ResourceStatus.DEGRADED,
+	message: "svc-1 is unwell",
+};
+
+test("the activity drawer keeps saying a list couldn't load while it retries", async () => {
+	const { api } = drawerApi();
+	const retried = api.hold<{ resourceCount: number; problems: (typeof unwell)[] }>();
+	let reads = 0;
+	api
+		.on(ResourceService, {
+			listEnvironmentProblems: async (request) => {
+				if (request.pageSize === 1) return { resourceCount: 1 };
+				reads += 1;
+				if (reads === 1) throw new ConnectError("boom", Code.Internal);
+				return await retried.response;
+			},
+		})
+		.on(DeploymentService, { listDeployments: () => ({ deployments: [] }) })
+		.on(EventService, { listEvents: () => ({ events: [] }) });
+	await setup(api, "&activity=");
+	const alert = drawer().getByRole("alert");
+	const empty = drawer().getByText("Nothing here yet.", { exact: true });
+	await expect.element(alert).toMatchTextContent("Couldn’t load problems");
+	await expect.element(empty).not.toBeVisible();
+	await alert.getByRole("button", { name: "Retry", exact: true }).click();
+	await expect.poll(() => reads).toBe(2);
+	const retrying = alert.getByRole("button", { name: /Retrying$/ });
+	await expect.element(retrying).toHaveAttribute("aria-disabled", "true");
+	await expect.element(retrying).toHaveFocus();
+	await expect.element(alert).toMatchTextContent("Couldn’t load problems");
+	await expect.element(empty).not.toBeVisible();
+	retried.release({ resourceCount: 1, problems: [unwell] });
+	await expect.element(drawer().getByText("svc-1 is unwell", { exact: true })).toBeVisible();
+	await expect.element(alert).not.toBeInTheDocument();
+});
+
+test("the activity drawer names every list that couldn't load in one alert", async () => {
+	const { api } = drawerApi();
+	let failing = true;
+	const fail = () => {
+		if (failing) throw new ConnectError("boom", Code.Internal);
+	};
+	api
+		.on(ResourceService, {
+			listEnvironmentProblems: (request) => {
+				if (request.pageSize !== 1) fail();
+				return { resourceCount: 1, problems: request.pageSize === 1 ? [] : [unwell] };
+			},
+		})
+		.on(DeploymentService, {
+			listDeployments: () => {
+				fail();
+				return { deployments: [] };
+			},
+		})
+		.on(EventService, {
+			listEvents: () => {
+				fail();
+				return { events: [] };
+			},
+		});
+	await setup(api, "&activity=");
+	const alert = drawer().getByRole("alert");
+	await expect.element(alert).toHaveLength(1);
+	await expect.element(alert).toMatchTextContent("Couldn’t load problems, deployments, and events");
+	failing = false;
+	await alert.getByRole("button", { name: "Retry", exact: true }).click();
+	await expect.element(drawer().getByText("svc-1 is unwell", { exact: true })).toBeVisible();
+	await expect.element(alert).not.toBeInTheDocument();
+});
+
+test("retrying a failed page of problems loads that page", async () => {
+	const { api } = drawerApi();
+	let pageReads = 0;
+	api.on(ResourceService, {
+		listEnvironmentProblems: (request) => {
+			if (request.pageSize === 1) return { resourceCount: 2 };
+			if (request.pageToken === "") return { resourceCount: 2, problems: [unwell], nextPageToken: "next" };
+			pageReads += 1;
+			if (pageReads === 1) throw new ConnectError("boom", Code.Internal);
+			return {
+				resourceCount: 2,
+				problems: [{ ...unwell, resourceId: "res-2", name: "svc-2", slug: "svc-2", message: "svc-2 is unwell" }],
+			};
+		},
+	});
+	await setup(api, "&activity=");
+	await drawer().getByRole("button", { name: "Show more problems", exact: true }).click();
+	const alert = drawer().getByRole("alert");
+	await expect.element(alert).toMatchTextContent("Couldn’t load problems");
+	await expect.element(drawer().getByText("svc-1 is unwell", { exact: true })).toBeVisible();
+	await alert.getByRole("button", { name: "Retry", exact: true }).click();
+	await expect.element(drawer().getByText("svc-2 is unwell", { exact: true })).toBeVisible();
+	await expect.element(alert).not.toBeInTheDocument();
+});
+
 test("a running deployment leaves its problem to the problem card", async () => {
 	const { api, deployments } = drawerApi();
 	const message = "A replica didn't stop after SIGTERM and was killed.";

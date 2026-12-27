@@ -338,7 +338,7 @@ test("retry keeps the trace error and spinner in place until the request settles
 	await retry.click();
 	await expect.poll(() => reads).toBe(2);
 	const retrying = page.getByRole("button", { name: /Retrying$/ });
-	await expect.element(retrying).toBeDisabled();
+	await expect.element(retrying).toHaveAttribute("aria-disabled", "true");
 	await expect.element(retrying.getByRole("status", { name: "Loading" })).toBeVisible();
 	await expect.element(error).toMatchTextContent("Couldn’t load traces");
 	await expect.element(page.getByRole("region", { name: "Trace list", exact: true })).not.toBeInTheDocument();
@@ -346,7 +346,7 @@ test("retry keeps the trace error and spinner in place until the request settles
 	await expect.element(retry).toBeEnabled();
 	await retry.click();
 	await expect.poll(() => reads).toBe(3);
-	await expect.element(retrying).toBeDisabled();
+	await expect.element(retrying).toHaveAttribute("aria-disabled", "true");
 	recoveredRetry.release({ summaries });
 	await expect.element(traceRow()).toBeVisible();
 	await expect.element(error).not.toBeInTheDocument();

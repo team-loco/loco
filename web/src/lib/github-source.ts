@@ -144,9 +144,9 @@ export function shortSha(commit: string): string {
 	return commit.slice(0, SHORT_SHA_LENGTH);
 }
 
-/** What builds the saved source: its Dockerfile path, else a Dockerfile in the folder, else Railpack. */
+/** What builds the saved source: its chosen Dockerfile, else a Dockerfile in the folder, else Railpack. */
 export function builderLabel(dockerfilePath: string | undefined): string {
-	return dockerfilePath === undefined ? "Dockerfile in the folder, else Railpack" : `Dockerfile ${dockerfilePath}`;
+	return dockerfilePath === undefined ? "Dockerfile in the folder, else Railpack" : "Dockerfile";
 }
 
 function hasDetail(

@@ -9,6 +9,7 @@ import { listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentSe
 import { type Deployment, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { getResource, listEnvironmentProblems } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { type Resource, type ResourceProblem } from "@gen/loco/resource/v1/resource_pb";
+import type { Event } from "@gen/loco/event/v1/event_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { keepPreviousData, useQueries } from "@tanstack/react-query";
 import { RotateCwIcon, ScrollTextIcon } from "lucide-react";
@@ -19,12 +20,14 @@ import { Link, useNavigate } from "react-router";
 import { toast } from "@/lib/toast";
 
 import { Button } from "@/components/design/Button";
+import { PartialError } from "@/components/design/ErrorState";
 import { ROLLOUT_STYLE, StatusBadge, type StatusStyle, resourceStatusStyle } from "@/components/design/StatusBadge";
 import { NavArrow } from "@/components/design/NavArrow";
 import { FactChips } from "@/components/design/FactChips";
 import { problemFacts } from "@/lib/facts";
 import { PlacementChips, RegionChip } from "@/components/design/PlacementChips";
 import { StatusGlyph } from "@/components/design/StatusGlyph";
+import { Values } from "@/components/design/Values";
 import { useAuth } from "@/auth/AuthProvider";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useNow } from "@/hooks/useNow";
@@ -40,7 +43,7 @@ import {
 	clockLabel,
 	deployPhase,
 	deploySteps,
-	finishedLabel,
+	finishedFacts,
 	reportedReadyLabel,
 } from "@/lib/activity-deploys";
 import { deploymentBuild, deploymentHeadline, deploymentProblem, isInFlight } from "@/lib/deployment-utils";
@@ -206,30 +209,21 @@ function AlertCard({
 }
 
 function EventCards({
-	workspaceId,
-	resourceId,
+	events,
 	level,
-	sinceMs,
 	resourceHref,
 	logsHref,
 	nowMs,
 	onNavigate,
 }: {
-	workspaceId: string;
-	resourceId: string | undefined;
+	events: readonly Event[];
 	level: ActivityLevel;
-	sinceMs: number;
 	resourceHref: (resourceId: string) => string;
 	logsHref: (slug: string) => string;
 	nowMs: number;
 	onNavigate: () => void;
 }) {
-	const { events: raw } = useWorkspaceEventPages(workspaceId, {
-		types: ACTIVITY_EVENT_TYPES,
-		...(resourceId === undefined ? {} : { resourceIds: [resourceId] }),
-		startMs: sinceMs,
-	});
-	return activityEvents(namedEvents(raw).map(eventItem), level).map((e) => {
+	return activityEvents(namedEvents(events).map(eventItem), level).map((e) => {
 		return (
 			<ActivityCard key={e.id}>
 				<EventHeader type={e.type} severity={asSeverity(e.severity)} ts={e.ts} nowMs={nowMs} />
@@ -282,12 +276,13 @@ function DeployCard({
 		<ActivityCard>
 			<div className="flex items-center justify-between gap-2.5">
 				<StatusBadge {...phase} />
-				<span
-					className={cn("font-mono text-[12px]", running ? "text-foreground" : "text-fg3")}
-					title={running ? "Time since the deployment was created" : "How long it ran"}
-				>
-					{running ? clockLabel(nowMs - created) : finishedLabel(deployment, nowMs)}
-				</span>
+				{running ? (
+					<span className="font-mono text-[12px] text-foreground" title="Time since the deployment was created">
+						{clockLabel(nowMs - created)}
+					</span>
+				) : (
+					<Values facts={finishedFacts(deployment, nowMs)} className="font-mono text-[12px] text-fg3" />
+				)}
 			</div>
 			<CardName name={name} href={resourceHref} note={deploymentHeadline(deployment)} onNavigate={onNavigate} />
 			<PlacementChips placements={deployment.placements} />
@@ -332,6 +327,11 @@ function DeployCard({
 			/>
 		</ActivityCard>
 	);
+}
+
+/** Whether a list's last load failed. A retry of a list with no data clears its error, so its load times decide while it runs. */
+function lastLoadFailed(query: { isError: boolean; errorUpdatedAt: number; dataUpdatedAt: number }) {
+	return query.isError || query.errorUpdatedAt > query.dataUpdatedAt;
 }
 
 export function AlertsDrawer({ environment: active }: { environment: Environment }) {
@@ -427,6 +427,16 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 		},
 	);
 
+	const recentEvents = useWorkspaceEventPages(
+		activeWorkspaceId ?? "",
+		{
+			types: ACTIVITY_EVENT_TYPES,
+			...(shownResource === undefined ? {} : { resourceIds: [shownResource.id] }),
+			startMs: eventsSinceMs,
+		},
+		open,
+	);
+
 	const seenRef = useRef(new Map<string, string>());
 	const fresh = deploymentsQuery.isPlaceholderData ? undefined : deploymentsQuery.data?.deployments;
 	// Sonner is outside React, so each new page of deployments syncs into it here.
@@ -457,6 +467,15 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 			(problemPages.data?.pages ?? []).flatMap((page) => page.problems).map((p) => [`${p.resourceId}/${p.region}`, p]),
 		).values(),
 	];
+	const failedLists = [
+		{
+			name: "problems",
+			query: problemPages,
+			retry: problemPages.isFetchNextPageError ? fetchNextPage : problemPages.refetch,
+		},
+		{ name: "deployments", query: deploymentsQuery, retry: deploymentsQuery.refetch },
+		{ name: "events", query: recentEvents.query, retry: recentEvents.query.refetch },
+	].filter((list) => lastLoadFailed(list.query));
 	const count = problemCount.data?.resourceCount ?? 0;
 	const matches = (resourceId: string) => shownResource === undefined || shownResource.id === resourceId;
 	const levelMatches = (d: Deployment) => level === "all" || ["warn", "err"].includes(deployPhase(d).glyph);
@@ -519,6 +538,16 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 					<ActivityResourceFilter workspaceId={activeWorkspaceId} selected={shownResource} onChange={pickResource} />
 				}
 			>
+				{failedLists.length > 0 && (
+					<li>
+						<PartialError
+							title={`Couldn’t load ${new Intl.ListFormat("en").format(failedLists.map((list) => list.name))}`}
+							detail="Some activity is missing or out of date."
+							error={failedLists.find((list) => list.query.error !== null)?.query.error}
+							onRetry={async () => await Promise.all(failedLists.map(async (list) => await list.retry()))}
+						/>
+					</li>
+				)}
 				{shownDeployments.filter((d) => isInFlight(d.status)).map(deployCard)}
 				{shownProblems.map((p) => (
 					<AlertCard
@@ -544,10 +573,8 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 					</ShowMore>
 				)}
 				<EventCards
-					workspaceId={activeWorkspaceId}
-					resourceId={shownResource?.id}
+					events={recentEvents.events}
 					level={level}
-					sinceMs={eventsSinceMs}
 					resourceHref={(id) => resourcePath(activeOrgId, activeWorkspaceId, id)}
 					logsHref={(slug) =>
 						observabilityPath(activeOrgId, activeWorkspaceId, "logs", {

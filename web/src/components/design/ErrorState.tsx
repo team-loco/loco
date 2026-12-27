@@ -66,6 +66,7 @@ function RetryButton({ onRetry, outline = false }: { onRetry: () => Promise<unkn
 		<Button
 			variant={outline ? "outline" : "default"}
 			disabled={busy}
+			focusableWhenDisabled
 			onClick={() => {
 				setBusy(true);
 				void onRetry().finally(() => {

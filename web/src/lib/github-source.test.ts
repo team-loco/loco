@@ -78,7 +78,7 @@ test("a commit shows its first seven characters", () => {
 
 test("the builder says what builds the source", () => {
 	expect(builderLabel(undefined)).toBe("Dockerfile in the folder, else Railpack");
-	expect(builderLabel("ci/Dockerfile")).toBe("Dockerfile ci/Dockerfile");
+	expect(builderLabel("ci/Dockerfile")).toBe("Dockerfile");
 });
 
 test("errors tell an unconfigured server and a moved revision apart", () => {

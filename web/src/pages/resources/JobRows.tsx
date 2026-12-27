@@ -5,7 +5,10 @@ import type { JobActivity } from "@gen/loco/resource/v1/resource_pb";
 
 import { CellText, type DataColumn } from "@/components/design/DataTable";
 import { ErrorState } from "@/components/design/ErrorState";
+import { FactChips } from "@/components/design/FactChips";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
+import { Values } from "@/components/design/Values";
+import { problemFacts } from "@/lib/facts";
 import { configuredJob, describeSchedule, isManualJob } from "@/lib/job";
 import { principalLabel } from "@/lib/deployment-utils";
 import { environmentStatus } from "@/lib/resource-status";
@@ -77,7 +80,7 @@ function Timeline({ activity, paused, nowMs }: { activity: JobActivity | undefin
 				</Tooltip>
 			))}
 			{paused && (
-				<span className="absolute top-1/2 left-[calc(50%+10px)] -translate-y-1/2 bg-panel px-1.5 text-[12.5px] text-fg3">
+				<span className="absolute top-1/2 left-[calc(50%+4px)] max-w-[calc(50%-4px)] -translate-y-1/2 bg-panel pl-0.5 text-[11.5px] leading-[1.2] whitespace-normal text-fg3">
 					No runs while paused
 				</span>
 			)}
@@ -85,10 +88,19 @@ function Timeline({ activity, paused, nowMs }: { activity: JobActivity | undefin
 	);
 }
 
-function lastText(run: JobRun | undefined): string {
-	if (run === undefined) return "No runs yet";
-	const kind = runKind(run);
-	return kind === "fail" && run.exitCode !== undefined ? `Failed, exit ${run.exitCode.toString()}` : MARK_LABEL[kind];
+/** How the last run ended, with a failed run's exit code beside it. */
+function LastResult({ run }: { run: JobRun | undefined }) {
+	const kind = run === undefined ? undefined : runKind(run);
+	const failed = kind === "fail";
+	return (
+		<span className="flex min-w-0 items-center gap-2">
+			<CellText
+				text={kind === undefined ? "No runs yet" : MARK_LABEL[kind]}
+				className={cn("text-[13.5px]", failed && "text-bad-fg")}
+			/>
+			{failed && <FactChips facts={problemFacts({ exitCode: run?.exitCode })} className="shrink-0" />}
+		</span>
+	);
 }
 
 /** The next run column: the time and how far off, or Paused and who paused it. */
@@ -97,19 +109,19 @@ function nextCell(
 	paused: boolean,
 	nowMs: number,
 	pref: ReturnType<typeof useTimePreferences>,
-): { text: string; sub: string } {
+): { text: string; by?: string; facts: string[] } {
 	if (paused) {
 		const pausedAt = maybeTsMs(activity?.pause?.pausedAt);
 		const pausedBy = activity?.pause?.pausedBy;
-		const sub = [
-			pausedBy === undefined ? "" : `by ${principalLabel(pausedBy)}`,
-			pausedAt === undefined ? "" : formatRelative(pausedAt, nowMs, { past: true }),
-		];
-		return { text: "Paused", sub: sub.filter((s) => s !== "").join(", ") };
+		return {
+			text: "Paused",
+			...(pausedBy === undefined ? {} : { by: `by ${principalLabel(pausedBy)}` }),
+			facts: pausedAt === undefined ? [] : [formatRelative(pausedAt, nowMs, { past: true })],
+		};
 	}
 	const next = maybeTsMs(activity?.nextRuns[0]);
-	if (next === undefined) return { text: "—", sub: "" };
-	return { text: formatDateTime(next, false, false, pref), sub: formatRelative(next, nowMs) };
+	if (next === undefined) return { text: "—", facts: [] };
+	return { text: formatDateTime(next, false, false, pref), facts: [formatRelative(next, nowMs)] };
 }
 
 function columns(
@@ -141,7 +153,7 @@ function columns(
 		{
 			id: "name",
 			header: "Job",
-			size: 230,
+			size: 225,
 			accessorFn: rowName,
 			meta: { primary: true },
 			cell: ({ row }) => {
@@ -149,9 +161,8 @@ function columns(
 				const config = configuredJob(row.original.resource, environmentId);
 				const schedule = config?.schedule ?? "";
 				const tz = (config?.timeZone ?? "") || "UTC";
-				return (
-					<NameCell row={row.original} sub={isManualJob(schedule) ? "" : `${describeSchedule(schedule)}, ${tz}`} />
-				);
+				const sub = isManualJob(schedule) ? { facts: [] } : { long: describeSchedule(schedule), facts: [tz] };
+				return <NameCell row={row.original} sub={<Values {...sub} className="text-[12.5px] text-fg3" />} />;
 			},
 		},
 		{
@@ -171,7 +182,7 @@ function columns(
 					<span className="text-right">in 24h</span>
 				</span>
 			),
-			size: 220,
+			size: 170,
 			enableSorting: false,
 			meta: { grow: true, label: "Timeline" },
 			cell: ({ row }) =>
@@ -192,16 +203,14 @@ function columns(
 				const took = last === undefined ? undefined : runDurationMs(last, nowMs);
 				return (
 					<div className="flex min-w-0 flex-col gap-0.5">
-						<CellText
-							text={lastText(last)}
-							className={cn("text-[13.5px]", last !== undefined && runKind(last) === "fail" && "text-bad-fg")}
-						/>
-						<CellText
-							text={
-								finished === undefined
-									? ""
-									: `${formatRelative(finished, nowMs, { past: true })}${took === undefined ? "" : `, ${formatDuration(took, { seconds: true })}`}`
-							}
+						<LastResult run={last} />
+						<Values
+							facts={[
+								...(finished === undefined ? [] : [formatRelative(finished, nowMs, { past: true })]),
+								...(finished === undefined || took === undefined
+									? []
+									: [`took ${formatDuration(took, { seconds: true })}`]),
+							]}
 							className="font-mono text-[12px] text-fg3"
 						/>
 					</div>
@@ -216,11 +225,16 @@ function columns(
 			meta: { fit: true, fitMax: 150 },
 			cell: ({ row }) => {
 				if (isDraftRow(row.original)) return DASH;
-				const { text, sub } = nextCell(activities.get(row.original.resource.id), pausedOf(row.original), nowMs, pref);
+				const { text, by, facts } = nextCell(
+					activities.get(row.original.resource.id),
+					pausedOf(row.original),
+					nowMs,
+					pref,
+				);
 				return (
 					<div className="flex min-w-0 flex-col gap-0.5">
 						<CellText text={text} className="font-mono text-[12.5px]" />
-						<CellText text={sub} className="text-[12px] text-fg3" />
+						<Values {...(by === undefined ? {} : { long: by })} facts={facts} className="text-[12px] text-fg3" />
 					</div>
 				);
 			},

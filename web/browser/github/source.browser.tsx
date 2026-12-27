@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { SourceSchema } from "@gen/loco/github/v1/github_pb";
 import { Scope, TokenService } from "@gen/loco/token/v1/token_pb";
-import { CreateGitHubBuildResponseSchema } from "@gen/loco/build/v1/build_pb";
+import { BuildStatus, CreateGitHubBuildResponseSchema } from "@gen/loco/build/v1/build_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
@@ -33,6 +33,12 @@ test("the saved source shows its repository, branch, folder, builder and last bu
 	await expect.element(page.getByText("Dockerfile in the folder, else Railpack")).toBeVisible();
 	await expect.element(page.getByText("0123456", { exact: true })).toBeVisible();
 	await expect.element(page.getByText("Fix the login redirect")).toBeVisible();
+});
+
+test("a GitHub build that is still downloading its source says so", async () => {
+	const { api } = githubApi({ builds: [githubBuild(BuildStatus.AWAITING_UPLOAD)] });
+	await renderSource(api);
+	await expect.element(page.getByText("Fetching source", { exact: true })).toBeVisible();
 });
 
 const autoDeploy = () => page.getByRole("switch", { name: "Auto-deploy", exact: true });
@@ -319,7 +325,7 @@ test("saving sends the form with the loaded revision", async () => {
 			dockerfilePath: "ci/Dockerfile",
 		},
 	]);
-	await expect.element(page.getByText("Dockerfile ci/Dockerfile")).toBeVisible();
+	await expect.element(page.getByText("ci/Dockerfile", { exact: true })).toBeVisible();
 });
 
 test("a revision conflict shows a message and keeps what the user typed", async () => {

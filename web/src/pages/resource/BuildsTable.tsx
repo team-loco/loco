@@ -121,12 +121,13 @@ export function BuildDetail({
 		"Not recorded";
 	const message = buildMessage(build);
 	const starter = buildStarter(build);
-	const starterFact = starter.detail === "" ? starter.name : `${starter.name}, ${starter.detail}`;
 	const facts: [string, string][] = [
 		["Build ID", build.id],
-		["Started by", starterFact],
+		["Started by", starter.name],
+		...(starter.detail === "" ? [] : [["Started from", starter.detail] as [string, string]]),
 		["Origin environment", origin],
-		["Builder", build.dockerfilePath === undefined ? "Railpack" : `Dockerfile ${build.dockerfilePath}`],
+		["Builder", build.dockerfilePath === undefined ? "Railpack" : "Dockerfile"],
+		...(build.dockerfilePath === undefined ? [] : [["Dockerfile path", build.dockerfilePath] as [string, string]]),
 		["Context", build.context === "" ? "." : build.context],
 		["Source", build.sourceType],
 		["Image digest", buildImageDigest(build)],
