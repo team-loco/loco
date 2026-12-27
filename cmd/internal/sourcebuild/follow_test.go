@@ -87,11 +87,18 @@ func TestFollowBoundsBlockedBackfillAfterBuildFinishes(t *testing.T) {
 	}
 }
 
-func TestStatusLabelOfABuildWithoutItsSource(t *testing.T) {
-	for sourceType, want := range map[string]string{"github": "fetching source", "upload": "awaiting upload"} {
-		build := &buildv1.Build{Status: buildv1.BuildStatus_BUILD_STATUS_AWAITING_UPLOAD, SourceType: sourceType}
-		if got := StatusLabel(build); got != want {
-			t.Errorf("StatusLabel of a build with source type %q = %q, want %q", sourceType, got, want)
+func TestABuildWithoutItsSourceSaysWhereItComesFrom(t *testing.T) {
+	for _, tc := range []struct{ sourceType, label, description string }{
+		{"github", "fetching source", "Build b1 is fetching source"},
+		{"upload", "awaiting upload", "Build b1 is waiting for its source"},
+	} {
+		status := buildv1.BuildStatus_BUILD_STATUS_AWAITING_UPLOAD
+		build := &buildv1.Build{Id: "b1", Status: status, SourceType: tc.sourceType}
+		if got := StatusLabel(build); got != tc.label {
+			t.Errorf("StatusLabel of a build with source type %q = %q, want %q", tc.sourceType, got, tc.label)
+		}
+		if got := Describe(build); got != tc.description {
+			t.Errorf("Describe of a build with source type %q = %q, want %q", tc.sourceType, got, tc.description)
 		}
 	}
 }

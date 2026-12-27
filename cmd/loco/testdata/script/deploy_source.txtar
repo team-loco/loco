@@ -7,7 +7,7 @@ exec loco deploy --yes --env production
 stdout '^Plan for loco.yaml against environment revision 7\.$'
 stdout '^  ~ web  \(needs deploy\)$'
 stdout '^Packed 5 files from \. \('
-stdout '^web: building with Dockerfile Dockerfile in \.$'
+stdout '^web: building from Dockerfile in \.$'
 stdout '^Applied\. Environment revision is now 8\.$'
 stdout '^Started deployment dep-web for web in us-ca-1\.$'
 stdout '^web: https://web\.onloco\.test$'

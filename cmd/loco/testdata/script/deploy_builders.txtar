@@ -11,8 +11,8 @@ fakeapi resource linked
 symlink repo/linked/Dockerfile -> ../docker/Dockerfile.prod
 cd repo
 exec loco deploy --yes
-stdout '^api: building with Dockerfile build/Dockerfile in api$'
-stdout '^worker: building with Dockerfile Dockerfile in worker$'
+stdout '^api: building from build/Dockerfile in api$'
+stdout '^worker: building from Dockerfile in worker$'
 stdout '^web: building with Railpack in web$'
 stdout '^site: building with Railpack in site$'
 stdout '^linked: building with Railpack in linked$'

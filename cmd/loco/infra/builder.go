@@ -52,7 +52,7 @@ func builderLine(target buildTarget) string {
 	if target.dockerfile == "" {
 		return fmt.Sprintf("%s: building with Railpack in %s", target.name, target.context)
 	}
-	return fmt.Sprintf("%s: building with Dockerfile %s in %s", target.name, target.dockerfile, target.context)
+	return fmt.Sprintf("%s: building from %s in %s", target.name, target.dockerfile, target.context)
 }
 
 // deployBuilders pins the builders of the file a deploy plans; with local, repository services build from dir too.

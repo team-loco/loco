@@ -107,7 +107,7 @@ func TestConfigApply(t *testing.T) {
 		requireContains(
 			t,
 			out,
-			configWeb+": building with Dockerfile deploy/Dockerfile in services/web",
+			configWeb+": building from deploy/Dockerfile in services/web",
 			"Build succeeded",
 			configWeb+": https://"+w.Host(configWeb),
 		)

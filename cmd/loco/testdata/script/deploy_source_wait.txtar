@@ -3,7 +3,7 @@ fakeapi resource web
 fakeapi plan plan.json
 cd app
 exec loco deploy --yes --wait
-stdout '^web: building with Dockerfile Dockerfile in \.$'
+stdout '^web: building from Dockerfile in \.$'
 stdout '^Fetching source$'
 stdout '^Building image$'
 stdout '^Pushing image$'

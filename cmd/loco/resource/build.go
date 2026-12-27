@@ -183,11 +183,15 @@ func newBuildGetCmd() *cobra.Command {
 	return cmd
 }
 
+// buildBuilder is empty until a repository build has its source, which shows whether it holds a Dockerfile.
 func buildBuilder(build *buildv1.Build) string {
-	if build.DockerfilePath == nil {
-		return "Railpack"
+	if build.DockerfilePath != nil {
+		return "Dockerfile"
 	}
-	return "Dockerfile"
+	if build.GitRepository != nil && build.GetSourceSize() == 0 {
+		return ""
+	}
+	return "Railpack"
 }
 
 // buildStartCommand is empty for a build that records no start command.

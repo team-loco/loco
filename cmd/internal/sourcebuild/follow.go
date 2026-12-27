@@ -231,6 +231,9 @@ func Describe(build *buildv1.Build) string {
 	id := build.GetId()
 	switch build.GetStatus() {
 	case buildv1.BuildStatus_BUILD_STATUS_AWAITING_UPLOAD:
+		if build.GetSourceType() == sourceTypeGitHub {
+			return fmt.Sprintf("Build %s is fetching source", id)
+		}
 		return fmt.Sprintf("Build %s is waiting for its source", id)
 	case buildv1.BuildStatus_BUILD_STATUS_QUEUED:
 		return fmt.Sprintf("Build %s queued", id)
