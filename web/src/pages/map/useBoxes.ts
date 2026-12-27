@@ -14,7 +14,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useHeldError } from "@/hooks/useHeldError";
 import { toastConnectError } from "@/lib/error-handler";
 
-import { NO_BOXES, readBoxes, withChanges, withoutPositions, type Boxes } from "./boxes";
+import { NO_BOXES, readBoxes, withSent, withoutPositions, type Boxes, type Sent } from "./boxes";
 
 const POLL_MS = 60_000;
 
@@ -52,9 +52,9 @@ export function useSaveBoxes(environmentId: string) {
 		void queryClient.invalidateQueries({ queryKey });
 	};
 	const save = useMutation(saveServiceMapBoxes, {
-		onSuccess: async (_, sent) => {
-			const { boxes: changes } = create(SaveServiceMapBoxesRequestSchema, sent);
-			await show((boxes) => withChanges(boxes, readBoxes(changes)));
+		onSuccess: async (_, variables) => {
+			const { boxes: sent, unplacedIds } = create(SaveServiceMapBoxesRequestSchema, variables);
+			await show((boxes) => withSent(boxes, { boxes: readBoxes(sent), unplaced: unplacedIds }));
 		},
 		onError: (error) => {
 			toastConnectError(error, "Could not save the layout");
@@ -69,8 +69,8 @@ export function useSaveBoxes(environmentId: string) {
 		},
 	});
 	return {
-		save: (changes: Boxes, onSaved: () => void) => {
-			save.mutate({ environmentId, boxes: request(changes) }, { onSuccess: onSaved });
+		save: ({ boxes, unplaced }: Sent, onSaved: () => void) => {
+			save.mutate({ environmentId, boxes: request(boxes), unplacedIds: [...unplaced] }, { onSuccess: onSaved });
 		},
 		saving: save.isPending,
 		clear: (onCleared: () => void) => {

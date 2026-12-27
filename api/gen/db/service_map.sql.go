@@ -81,7 +81,11 @@ WHERE r.workspace_id = $7
     AND ($8::uuid[] IS NULL OR r.id = ANY($8::uuid[]))
 ORDER BY r.id
 ON CONFLICT (environment_id, resource_id)
-DO UPDATE SET x = COALESCE(EXCLUDED.x, stored.x), y = COALESCE(EXCLUDED.y, stored.y),
+DO UPDATE SET
+    x = CASE WHEN stored.resource_id = ANY($9::uuid[])
+        THEN COALESCE(stored.x, EXCLUDED.x) ELSE COALESCE(EXCLUDED.x, stored.x) END,
+    y = CASE WHEN stored.resource_id = ANY($9::uuid[])
+        THEN COALESCE(stored.y, EXCLUDED.y) ELSE COALESCE(EXCLUDED.y, stored.y) END,
     icon = COALESCE(EXCLUDED.icon, stored.icon)
 `
 
@@ -94,10 +98,12 @@ type SaveServiceMapBoxesParams struct {
 	Icons         []string    `json:"icons"`
 	WorkspaceID   uuid.UUID   `json:"workspaceId"`
 	ReadableIds   []uuid.UUID `json:"readableIds"`
+	UnplacedIds   []uuid.UUID `json:"unplacedIds"`
 }
 
 // SaveServiceMapBoxes writes the boxes whose resource is in the workspace and, when readable_ids is
 // set, in it. A box that is not placed keeps its stored position, and one with an empty icon its icon.
+// A resource in unplaced_ids takes the position only when it has none stored.
 // Rows are written in one order, which keeps overlapping saves from deadlocking.
 func (q *Queries) SaveServiceMapBoxes(ctx context.Context, arg SaveServiceMapBoxesParams) (int64, error) {
 	result, err := q.db.Exec(ctx, saveServiceMapBoxes,
@@ -109,6 +115,7 @@ func (q *Queries) SaveServiceMapBoxes(ctx context.Context, arg SaveServiceMapBox
 		arg.Icons,
 		arg.WorkspaceID,
 		arg.ReadableIds,
+		arg.UnplacedIds,
 	)
 	if err != nil {
 		return 0, err

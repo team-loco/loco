@@ -7,6 +7,7 @@ WHERE b.environment_id = sqlc.arg('environment_id')
 
 -- SaveServiceMapBoxes writes the boxes whose resource is in the workspace and, when readable_ids is
 -- set, in it. A box that is not placed keeps its stored position, and one with an empty icon its icon.
+-- A resource in unplaced_ids takes the position only when it has none stored.
 -- Rows are written in one order, which keeps overlapping saves from deadlocking.
 -- name: SaveServiceMapBoxes :execrows
 INSERT INTO service_map_boxes AS stored (environment_id, resource_id, x, y, icon)
@@ -25,7 +26,11 @@ WHERE r.workspace_id = sqlc.arg('workspace_id')
     AND (sqlc.narg('readable_ids')::uuid[] IS NULL OR r.id = ANY(sqlc.narg('readable_ids')::uuid[]))
 ORDER BY r.id
 ON CONFLICT (environment_id, resource_id)
-DO UPDATE SET x = COALESCE(EXCLUDED.x, stored.x), y = COALESCE(EXCLUDED.y, stored.y),
+DO UPDATE SET
+    x = CASE WHEN stored.resource_id = ANY(sqlc.arg('unplaced_ids')::uuid[])
+        THEN COALESCE(stored.x, EXCLUDED.x) ELSE COALESCE(EXCLUDED.x, stored.x) END,
+    y = CASE WHEN stored.resource_id = ANY(sqlc.arg('unplaced_ids')::uuid[])
+        THEN COALESCE(stored.y, EXCLUDED.y) ELSE COALESCE(EXCLUDED.y, stored.y) END,
     icon = COALESCE(EXCLUDED.icon, stored.icon);
 
 -- ClearServiceMapPositions keeps the icons.

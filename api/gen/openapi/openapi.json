@@ -5676,7 +5676,7 @@
           "loco.environment.v1.EnvironmentService"
         ],
         "summary": "ListServiceMapBoxes",
-        "description": "ListServiceMapBoxes lists the resources people placed or gave an icon on the environment's\n service map. A caller who cannot list the workspace gets the boxes of the resources of it that\n GetResource would return; for one who can read none of them the environment is not found.",
+        "description": "ListServiceMapBoxes lists the resources with a saved place or icon on the environment's service\n map. A caller who cannot list the workspace gets the boxes of the resources of it that\n GetResource would return; for one who can read none of them the environment is not found.",
         "operationId": "loco.environment.v1.EnvironmentService.ListServiceMapBoxes",
         "parameters": [
           {
@@ -5738,7 +5738,7 @@
           "loco.environment.v1.EnvironmentService"
         ],
         "summary": "SaveServiceMapBoxes",
-        "description": "SaveServiceMapBoxes places boxes on the environment's service map and picks their icons, for\n everyone who sees it. A box, and a field of a box, that the request leaves out stays as it is.\n It needs write on the workspace and read on each resource, and saves every box or none.",
+        "description": "SaveServiceMapBoxes places boxes on the environment's service map and picks their icons, for\n everyone who sees it. A box, and a field of a box, that the request leaves out stays as it is.\n The first save that moves a box also carries the automatic places of the boxes around it, named\n in unplaced_ids, and the map stays as it was seen when resources are added.\n It needs write on the workspace and read on each resource, and saves every box or none.",
         "operationId": "loco.environment.v1.EnvironmentService.SaveServiceMapBoxes",
         "parameters": [
           {
@@ -21380,7 +21380,7 @@
         },
         "title": "ListServiceMapBoxesResponse",
         "additionalProperties": false,
-        "description": "ListServiceMapBoxesResponse leaves out the resources nobody placed or gave an icon."
+        "description": "ListServiceMapBoxesResponse leaves out the resources with neither a saved place nor an icon."
       },
       "loco.environment.v1.SaveServiceMapBoxesRequest": {
         "type": "object",
@@ -21399,11 +21399,21 @@
             "maxItems": 500,
             "minItems": 1,
             "description": "each box needs a position or an icon\neach resource may have one box\n"
+          },
+          "unplacedIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "unplaced_ids",
+            "maxItems": 500,
+            "description": "unplaced_ids names the resources in boxes that nobody moved. Their position is saved only while\n the environment has none for them, which keeps the place someone else gave one meanwhile."
           }
         },
         "title": "SaveServiceMapBoxesRequest",
         "additionalProperties": false,
-        "description": "SaveServiceMapBoxesRequest carries only the boxes that changed."
+        "description": "SaveServiceMapBoxesRequest carries the boxes that changed and those with no saved place yet."
       },
       "loco.environment.v1.SaveServiceMapBoxesResponse": {
         "type": "object",
@@ -21421,7 +21431,7 @@
           },
           "position": {
             "title": "position",
-            "description": "Unset while the map places the box.",
+            "description": "Unset for a box with no saved place, which the map places automatically.",
             "$ref": "#/components/schemas/loco.environment.v1.ServiceMapPosition"
           },
           "icon": {
@@ -21432,7 +21442,7 @@
         },
         "title": "ServiceMapBox",
         "additionalProperties": false,
-        "description": "ServiceMapBox is what people changed about one resource's box on an environment's service map."
+        "description": "ServiceMapBox is what is saved about one resource's box on an environment's service map."
       },
       "loco.environment.v1.ServiceMapIcon": {
         "type": "string",

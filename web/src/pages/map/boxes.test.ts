@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { ServiceMapIcon } from "@gen/loco/environment/v1/environment_pb";
 
-import { changesFrom, positionsOf, withChanges, withoutPositions } from "./boxes";
+import { changesFrom, positionsOf, toSend, withChanges, withSent, withoutPositions, type Box } from "./boxes";
 
 const { API, SERVICE, WEB } = ServiceMapIcon;
 
@@ -25,6 +25,41 @@ test("only what differs from the saved boxes is a change", () => {
 			["c", { position: { x: 0, y: 0 } }],
 		]) as never,
 	);
+});
+
+const places = new Map([
+	["a", { x: 0, y: 0 }],
+	["b", { x: 300, y: 0 }],
+	["c", { x: 600, y: 0 }],
+]);
+
+test("a save with a move carries the place of every box that has none", () => {
+	const saved = new Map([
+		["a", { position: { x: 0, y: 0 } }],
+		["b", { icon: WEB }],
+	]);
+	const sent = toSend(saved, new Map([["a", { position: { x: 5, y: 5 }, icon: API }]]), places);
+	expect(sent.boxes).toEqual(
+		new Map<string, Box>([
+			["a", { position: { x: 5, y: 5 }, icon: API }],
+			["b", { position: { x: 300, y: 0 } }],
+			["c", { position: { x: 600, y: 0 } }],
+		]),
+	);
+	expect(sent.unplaced).toEqual(["b", "c"]);
+});
+
+test("a save of icons alone carries no places", () => {
+	const changes = new Map([["a", { icon: API }]]);
+	expect(toSend(new Map(), changes, places)).toEqual({ boxes: changes, unplaced: [] });
+});
+
+test("after a save, a box nobody moved keeps the place it was given meanwhile", () => {
+	const sent = toSend(new Map(), new Map([["a", { position: { x: 5, y: 5 } }]]), places);
+	const boxes = withSent(new Map([["b", { position: { x: 9, y: 9 } }]]), sent);
+	expect(boxes.get("a")).toEqual({ position: { x: 5, y: 5 } });
+	expect(boxes.get("b")).toEqual({ position: { x: 9, y: 9 } });
+	expect(boxes.get("c")).toEqual({ position: { x: 600, y: 0 } });
 });
 
 test("only the boxes on a map give it positions", () => {

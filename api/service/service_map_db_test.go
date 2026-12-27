@@ -194,6 +194,32 @@ func TestSaveServiceMapBoxesKeepsWhatItLeavesOut(t *testing.T) {
 	o.owner.assertBoxes(t, environment, iconBox(resources[0], environmentv1.ServiceMapIcon_SERVICE_MAP_ICON_API))
 }
 
+func TestSaveServiceMapBoxesFillsOnlyEmptyPlaces(t *testing.T) {
+	t.Parallel()
+	o := newMembershipOrg(t)
+	environment := testDefaultEnvironment(t, o.api.queries, uuid.MustParse(o.shared)).String()
+	a, b, c := o.sharedResource(t, "a"), o.sharedResource(t, "b"), o.sharedResource(t, "c")
+	// Both people start from the automatic map. One moves a and the other b, and each sends the rest as seen.
+	save := func(moved *environmentv1.ServiceMapBox, unplaced ...*environmentv1.ServiceMapBox) {
+		t.Helper()
+		req := &environmentv1.SaveServiceMapBoxesRequest{EnvironmentId: environment, Boxes: append(unplaced, moved)}
+		for _, box := range unplaced {
+			req.UnplacedIds = append(req.UnplacedIds, box.GetResourceId())
+		}
+		if _, err := o.owner.clients.Environment.SaveServiceMapBoxes(t.Context(), req); err != nil {
+			t.Fatal(err)
+		}
+	}
+	marked := iconBox(c, environmentv1.ServiceMapIcon_SERVICE_MAP_ICON_WEB)
+	if err := o.owner.saveBoxes(t, environment, marked); err != nil {
+		t.Fatal(err)
+	}
+	save(placedBox(a, 500, 500), placedBox(b, 200, 0), placedBox(c, 400, 0))
+	save(placedBox(b, 700, 700), placedBox(a, 0, 0), placedBox(c, 9, 9))
+	marked.Position = &environmentv1.ServiceMapPosition{X: 400, Y: 0}
+	o.owner.assertBoxes(t, environment, placedBox(a, 500, 500), placedBox(b, 700, 700), marked)
+}
+
 func TestServiceMapBoxesGoWithTheirEnvironmentAndResource(t *testing.T) {
 	t.Parallel()
 	o := newMembershipOrg(t)

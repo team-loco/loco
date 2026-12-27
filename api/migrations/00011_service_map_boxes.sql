@@ -10,8 +10,9 @@ CREATE TYPE service_map_icon AS ENUM (
     'search'
 );
 
--- What people changed about a resource's box on an environment's service map. x and y are its top
--- left corner, NULL while the map places it; icon is NULL while the resource's type decides it.
+-- What is saved about a resource's box on an environment's service map. The first save that moves a
+-- box stores a place for every box. x and y are the top left corner, NULL for a box the map places;
+-- icon is NULL while the resource's type decides it.
 CREATE TABLE service_map_boxes (
     environment_id UUID NOT NULL REFERENCES environments (id) ON DELETE CASCADE,
     resource_id UUID NOT NULL REFERENCES resources (id) ON DELETE CASCADE,

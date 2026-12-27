@@ -29,12 +29,14 @@ service EnvironmentService {
   // and on the workspace.
   rpc AddResource(AddResourceRequest) returns (AddResourceResponse);
 
-  // ListServiceMapBoxes lists the resources people placed or gave an icon on the environment's
-  // service map. A caller who cannot list the workspace gets the boxes of the resources of it that
+  // ListServiceMapBoxes lists the resources with a saved place or icon on the environment's service
+  // map. A caller who cannot list the workspace gets the boxes of the resources of it that
   // GetResource would return; for one who can read none of them the environment is not found.
   rpc ListServiceMapBoxes(ListServiceMapBoxesRequest) returns (ListServiceMapBoxesResponse);
   // SaveServiceMapBoxes places boxes on the environment's service map and picks their icons, for
   // everyone who sees it. A box, and a field of a box, that the request leaves out stays as it is.
+  // The first save that moves a box also carries the automatic places of the boxes around it, named
+  // in unplaced_ids, and the map stays as it was seen when resources are added.
   // It needs write on the workspace and read on each resource, and saves every box or none.
   rpc SaveServiceMapBoxes(SaveServiceMapBoxesRequest) returns (SaveServiceMapBoxesResponse);
   // ClearServiceMapPositions forgets where every box of the environment's service map was placed and
@@ -171,10 +173,10 @@ enum ServiceMapIcon {
   SERVICE_MAP_ICON_SEARCH = 8;
 }
 
-// ServiceMapBox is what people changed about one resource's box on an environment's service map.
+// ServiceMapBox is what is saved about one resource's box on an environment's service map.
 message ServiceMapBox {
   string resource_id = 1 [(buf.validate.field).string.uuid = true];
-  // Unset while the map places the box.
+  // Unset for a box with no saved place, which the map places automatically.
   ServiceMapPosition position = 2;
   // Unspecified while the resource's type decides the icon.
   ServiceMapIcon icon = 3 [(buf.validate.field).enum.defined_only = true];
@@ -185,12 +187,12 @@ message ListServiceMapBoxesRequest {
   string environment_id = 1 [(buf.validate.field).string.uuid = true];
 }
 
-// ListServiceMapBoxesResponse leaves out the resources nobody placed or gave an icon.
+// ListServiceMapBoxesResponse leaves out the resources with neither a saved place nor an icon.
 message ListServiceMapBoxesResponse {
   repeated ServiceMapBox boxes = 1;
 }
 
-// SaveServiceMapBoxesRequest carries only the boxes that changed.
+// SaveServiceMapBoxesRequest carries the boxes that changed and those with no saved place yet.
 message SaveServiceMapBoxesRequest {
   string environment_id = 1 [(buf.validate.field).string.uuid = true];
   repeated ServiceMapBox boxes = 2 [
@@ -209,6 +211,14 @@ message SaveServiceMapBoxesRequest {
       expression: "this.all(box, has(box.position) || box.icon != 0)"
     }
   ];
+  // unplaced_ids names the resources in boxes that nobody moved. Their position is saved only while
+  // the environment has none for them, which keeps the place someone else gave one meanwhile.
+  repeated string unplaced_ids = 3 [(buf.validate.field).repeated = {
+    max_items: 500
+    items: {
+      string: {uuid: true}
+    }
+  }];
 }
 
 // SaveServiceMapBoxesResponse is the response after saving boxes.

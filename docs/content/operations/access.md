@@ -101,10 +101,10 @@ Each environment has one service map arrangement that everyone who can open the 
 | Call | What it does |
 | --- | --- |
 | `EnvironmentService.ListServiceMapBoxes` | Returns the saved places and icons of the resources the caller can read. |
-| `EnvironmentService.SaveServiceMapBoxes` | Saves the places and icons it names, up to 500 resources a call. The rest of the arrangement stays as it is. |
+| `EnvironmentService.SaveServiceMapBoxes` | Saves the places and icons it names, up to 500 resources a call. The rest of the arrangement stays as it is. A resource listed in `unplaced_ids` takes the place sent only if it has none saved. |
 | `EnvironmentService.ClearServiceMapPositions` | Removes every saved place in the environment. Icons stay. |
 
-A resource with no saved place is placed automatically.
+The first time someone moves a resource on the dashboard and saves, the places of all the other resources on the map are saved with it, and adding a resource later moves none of them. A resource added later goes to its automatic place, or the nearest free one. Saving only an icon saves no places.
 
 ## Delete an account
 

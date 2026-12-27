@@ -4,11 +4,12 @@ import {
 	ServiceMapIcon,
 	type SaveServiceMapBoxesRequest,
 } from "@gen/loco/environment/v1/environment_pb";
+import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { desktop, setup } from "../dashboard/dashboard-fixture";
-import { asReader, box, chainApi, lines, mapApi, scroller, touchScreen } from "./map-fixture";
+import { asReader, box, chainApi, lines, mapApi, scroller, service, touchScreen } from "./map-fixture";
 
 type SavedBox = Pick<SaveServiceMapBoxesRequest["boxes"][number], "resourceId" | "icon"> & {
 	position?: { x: number; y: number } | undefined;
@@ -25,11 +26,12 @@ function arrangedApi(initial: SavedBox[] = [], api = mapApi()) {
 	const store = { boxes: initial };
 	api.on(EnvironmentService, {
 		listServiceMapBoxes: () => ({ boxes: store.boxes }),
-		saveServiceMapBoxes: ({ boxes }) => {
+		saveServiceMapBoxes: ({ boxes, unplacedIds }) => {
 			const kept = store.boxes.filter(({ resourceId }) => !boxes.some((sent) => sent.resourceId === resourceId));
 			const saved = boxes.map(({ resourceId, position, icon }) => {
 				const before = store.boxes.find((stored) => stored.resourceId === resourceId);
-				return { resourceId, position: position ?? before?.position, icon: icon || (before?.icon ?? icon) };
+				const filled = unplacedIds.includes(resourceId) ? before?.position : undefined;
+				return { resourceId, position: filled ?? position ?? before?.position, icon: icon || (before?.icon ?? icon) };
 			});
 			store.boxes = [...kept, ...saved];
 			return {};
@@ -76,7 +78,7 @@ async function pull(name: string, dx: number, dy: number) {
 
 const drawnLine = () => document.querySelector("[data-line]")!.getAttribute("d");
 
-test("a dragged box is saved on its own and is there after a reload", async () => {
+test("a dragged box is saved and is there after a reload", async () => {
 	const { api, store } = arrangedApi();
 	const view = await setup("map", desktop, api);
 	await expect.element(box("web")).toBeVisible();
@@ -92,9 +94,8 @@ test("a dragged box is saved on its own and is there after a reload", async () =
 	await expect.element(button("Save layout")).not.toBeInTheDocument();
 	const sent = api.requests(EnvironmentService, "saveServiceMapBoxes");
 	expect(sent).toHaveLength(1);
-	expect(sent[0]!.boxes.map(({ resourceId, icon }) => ({ resourceId, icon }))).toEqual([
-		{ resourceId: "res-web", icon: ServiceMapIcon.UNSPECIFIED },
-	]);
+	expect(sent[0]!.boxes.map(({ resourceId }) => resourceId).toSorted()).toEqual(["res-api", "res-web"]);
+	expect(sent[0]!.unplacedIds).toEqual(["res-api"]);
 	await view.unmount();
 	await setup("map", desktop, arrangedApi(store.boxes).api);
 	await expect.element(box("web")).toBeVisible();
@@ -148,6 +149,49 @@ test("a refresh keeps an unsaved move and shows what someone else moved", async 
 	expect(between("a", "b")).toEqual(mine);
 });
 
+test("a later save sends only what moved", async () => {
+	const { api } = arrangedApi([placed("web", 0, 0), placed("api", 300, 0)]);
+	await setup("map", desktop, api);
+	await expect.element(box("web")).toBeVisible();
+	await drag("web", 700, 280);
+	await button("Save layout").click();
+	await expect.element(button("Save layout")).not.toBeInTheDocument();
+	const [sent] = api.requests(EnvironmentService, "saveServiceMapBoxes");
+	expect(sent!.boxes.map(({ resourceId }) => resourceId)).toEqual(["res-web"]);
+	expect(sent!.unplacedIds).toEqual([]);
+});
+
+test("a resource added after a save moves none of the others", async () => {
+	const chained = ["a", "b", "c", "d"].map((slug) => service(slug, ["us-ca-1"]));
+	let resources = chained.slice(0, 3);
+	const base = chainApi().on(ResourceService, { listWorkspaceResources: () => ({ resources }) });
+	const { queryClient } = await setup("map", desktop, arrangedApi([], base).api);
+	await expect.element(box("c")).toBeVisible();
+	await drag("a", 500, 300);
+	await button("Save layout").click();
+	await expect.element(button("Save layout")).not.toBeInTheDocument();
+	const before = [between("a", "b"), between("a", "c")];
+	resources = chained;
+	await queryClient.refetchQueries();
+	await expect.element(box("d")).toBeInTheDocument();
+	expect([between("a", "b"), between("a", "c")]).toEqual(before);
+});
+
+test("two people who arrange a new map at once both keep their move", async () => {
+	const { api, store } = arrangedApi([], chainApi());
+	await setup("map", desktop, api);
+	await expect.element(box("b")).toBeVisible();
+	await drag("b", 500, 300);
+	// Someone else moves c and saves, which this page has not read yet.
+	store.boxes = [placed("a", 0, 0), placed("b", 300, 0), placed("c", 900, 700), placed("d", 1200, 0)];
+	await button("Save layout").click();
+	await expect.element(button("Save layout")).not.toBeInTheDocument();
+	const position = (slug: string) => store.boxes.find(({ resourceId }) => resourceId === `res-${slug}`)?.position;
+	expect(position("c")).toEqual({ x: 900, y: 700 });
+	expect(position("b")).not.toEqual({ x: 300, y: 0 });
+	await expect.poll(() => between("a", "c")).toEqual({ x: 900, y: 700 });
+});
+
 test("a failed save keeps the moves", async () => {
 	const { api } = arrangedApi();
 	api.on(EnvironmentService, {
@@ -180,6 +224,7 @@ test("a picked icon is shown, found by the filter and saved without a position",
 	expect(sent!.boxes).toHaveLength(1);
 	expect(sent!.boxes[0]).toMatchObject({ resourceId: "res-web", icon: ServiceMapIcon.WEB });
 	expect(sent!.boxes[0]!.position).toBeUndefined();
+	expect(sent!.unplacedIds).toEqual([]);
 	await expect.element(button("web, Web app")).toBeVisible();
 });
 

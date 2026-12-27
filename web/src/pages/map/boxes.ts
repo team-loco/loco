@@ -49,6 +49,33 @@ export function changesFrom(boxes: Boxes, changes: Boxes): Boxes {
 	);
 }
 
+/** What a save sends: the changes and, once one of them is a move, the place of every box that has none saved. */
+export interface Sent {
+	boxes: Boxes;
+	/** The boxes nobody moved. A place someone else gave one meanwhile stays. */
+	unplaced: readonly string[];
+}
+
+/** The save for `changes` on a map showing its boxes at `places`. */
+export function toSend(saved: Boxes, changes: Boxes, places: ReadonlyMap<string, Point>): Sent {
+	const placed = (boxes: Boxes, id: string) => boxes.get(id)?.position !== undefined;
+	const moves = [...changes.values()].some(({ position }) => position !== undefined);
+	const rest = moves ? [...places].filter(([id]) => !placed(saved, id) && !placed(changes, id)) : [];
+	const settled: Boxes = new Map(rest.map(([id, position]) => [id, { position }]));
+	return { boxes: withChanges(settled, changes), unplaced: [...settled.keys()] };
+}
+
+/** The boxes after a save. */
+export function withSent(boxes: Boxes, { boxes: sent, unplaced }: Sent): Boxes {
+	const kept = new Map(
+		unplaced.flatMap((id) => {
+			const position = boxes.get(id)?.position;
+			return position === undefined ? [] : [[id, { position }] as const];
+		}),
+	);
+	return withChanges(withChanges(boxes, sent), kept);
+}
+
 /** The boxes with every position dropped, each going back to its automatic place. */
 export function withoutPositions(boxes: Boxes): Boxes {
 	return new Map([...boxes].flatMap(([id, { icon }]) => (icon === undefined ? [] : [[id, { icon }] as const])));

@@ -54,8 +54,8 @@ export const deleteEnvironment = EnvironmentService.method.deleteEnvironment;
 export const addResource = EnvironmentService.method.addResource;
 
 /**
- * ListServiceMapBoxes lists the resources people placed or gave an icon on the environment's
- * service map. A caller who cannot list the workspace gets the boxes of the resources of it that
+ * ListServiceMapBoxes lists the resources with a saved place or icon on the environment's service
+ * map. A caller who cannot list the workspace gets the boxes of the resources of it that
  * GetResource would return; for one who can read none of them the environment is not found.
  *
  * @generated from rpc loco.environment.v1.EnvironmentService.ListServiceMapBoxes
@@ -65,6 +65,8 @@ export const listServiceMapBoxes = EnvironmentService.method.listServiceMapBoxes
 /**
  * SaveServiceMapBoxes places boxes on the environment's service map and picks their icons, for
  * everyone who sees it. A box, and a field of a box, that the request leaves out stays as it is.
+ * The first save that moves a box also carries the automatic places of the boxes around it, named
+ * in unplaced_ids, and the map stays as it was seen when resources are added.
  * It needs write on the workspace and read on each resource, and saves every box or none.
  *
  * @generated from rpc loco.environment.v1.EnvironmentService.SaveServiceMapBoxes

@@ -16,7 +16,7 @@ import (
 	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 )
 
-// ListServiceMapBoxes lists what people changed about the boxes of an environment's service map.
+// ListServiceMapBoxes lists what is saved about the boxes of an environment's service map.
 func (s *EnvironmentServer) ListServiceMapBoxes(
 	ctx context.Context,
 	req *environmentv1.ListServiceMapBoxesRequest,
@@ -74,7 +74,10 @@ func (s *EnvironmentServer) SaveServiceMapBoxes(
 		return nil, err
 	}
 	params := genDb.SaveServiceMapBoxesParams{
-		EnvironmentID: envID, WorkspaceID: env.WorkspaceID, ReadableIds: readable,
+		EnvironmentID: envID, WorkspaceID: env.WorkspaceID, ReadableIds: readable, UnplacedIds: []uuid.UUID{},
+	}
+	for _, id := range req.GetUnplacedIds() {
+		params.UnplacedIds = append(params.UnplacedIds, uuid.MustParse(id))
 	}
 	for _, box := range req.GetBoxes() {
 		params.ResourceIds = append(params.ResourceIds, uuid.MustParse(box.GetResourceId()))

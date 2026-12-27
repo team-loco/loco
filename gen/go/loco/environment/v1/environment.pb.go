@@ -939,11 +939,11 @@ func (x *ServiceMapPosition) GetY() int32 {
 	return 0
 }
 
-// ServiceMapBox is what people changed about one resource's box on an environment's service map.
+// ServiceMapBox is what is saved about one resource's box on an environment's service map.
 type ServiceMapBox struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	ResourceId string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	// Unset while the map places the box.
+	// Unset for a box with no saved place, which the map places automatically.
 	Position *ServiceMapPosition `protobuf:"bytes,2,opt,name=position,proto3" json:"position,omitempty"`
 	// Unspecified while the resource's type decides the icon.
 	Icon          ServiceMapIcon `protobuf:"varint,3,opt,name=icon,proto3,enum=loco.environment.v1.ServiceMapIcon" json:"icon,omitempty"`
@@ -1047,7 +1047,7 @@ func (x *ListServiceMapBoxesRequest) GetEnvironmentId() string {
 	return ""
 }
 
-// ListServiceMapBoxesResponse leaves out the resources nobody placed or gave an icon.
+// ListServiceMapBoxesResponse leaves out the resources with neither a saved place nor an icon.
 type ListServiceMapBoxesResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Boxes         []*ServiceMapBox       `protobuf:"bytes,1,rep,name=boxes,proto3" json:"boxes,omitempty"`
@@ -1092,11 +1092,14 @@ func (x *ListServiceMapBoxesResponse) GetBoxes() []*ServiceMapBox {
 	return nil
 }
 
-// SaveServiceMapBoxesRequest carries only the boxes that changed.
+// SaveServiceMapBoxesRequest carries the boxes that changed and those with no saved place yet.
 type SaveServiceMapBoxesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	EnvironmentId string                 `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
 	Boxes         []*ServiceMapBox       `protobuf:"bytes,2,rep,name=boxes,proto3" json:"boxes,omitempty"`
+	// unplaced_ids names the resources in boxes that nobody moved. Their position is saved only while
+	// the environment has none for them, which keeps the place someone else gave one meanwhile.
+	UnplacedIds   []string `protobuf:"bytes,3,rep,name=unplaced_ids,json=unplacedIds,proto3" json:"unplaced_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1141,6 +1144,13 @@ func (x *SaveServiceMapBoxesRequest) GetEnvironmentId() string {
 func (x *SaveServiceMapBoxesRequest) GetBoxes() []*ServiceMapBox {
 	if x != nil {
 		return x.Boxes
+	}
+	return nil
+}
+
+func (x *SaveServiceMapBoxesRequest) GetUnplacedIds() []string {
+	if x != nil {
+		return x.UnplacedIds
 	}
 	return nil
 }
@@ -1335,12 +1345,14 @@ const file_loco_environment_v1_environment_proto_rawDesc = "" +
 	"\x1aListServiceMapBoxesRequest\x12/\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\"W\n" +
 	"\x1bListServiceMapBoxesResponse\x128\n" +
-	"\x05boxes\x18\x01 \x03(\v2\".loco.environment.v1.ServiceMapBoxR\x05boxes\"\xee\x02\n" +
+	"\x05boxes\x18\x01 \x03(\v2\".loco.environment.v1.ServiceMapBoxR\x05boxes\"\xa3\x03\n" +
 	"\x1aSaveServiceMapBoxesRequest\x12/\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12\x9e\x02\n" +
 	"\x05boxes\x18\x02 \x03(\v2\".loco.environment.v1.ServiceMapBoxB\xe3\x01\xbaH\xdf\x01\xba\x01c\n" +
 	"\x18service_map.resource_ids\x12\x1eeach resource may have one box\x1a'this.map(box, box.resource_id).unique()\xba\x01n\n" +
-	"\x13service_map.changes\x12$each box needs a position or an icon\x1a1this.all(box, has(box.position) || box.icon != 0)\x92\x01\x05\b\x01\x10\xf4\x03R\x05boxes\"\x1d\n" +
+	"\x13service_map.changes\x12$each box needs a position or an icon\x1a1this.all(box, has(box.position) || box.icon != 0)\x92\x01\x05\b\x01\x10\xf4\x03R\x05boxes\x123\n" +
+	"\funplaced_ids\x18\x03 \x03(\tB\x10\xbaH\r\x92\x01\n" +
+	"\x10\xf4\x03\"\x05r\x03\xb0\x01\x01R\vunplacedIds\"\x1d\n" +
 	"\x1bSaveServiceMapBoxesResponse\"R\n" +
 	"\x1fClearServiceMapPositionsRequest\x12/\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\"\"\n" +

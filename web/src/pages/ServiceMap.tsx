@@ -24,7 +24,9 @@ import {
 	changesFrom,
 	NO_BOXES,
 	positionsOf,
+	toSend,
 	withChanges,
+	withSent,
 	withoutPositions,
 	type Box,
 	type Boxes,
@@ -326,6 +328,8 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 	const boxes = withChanges(saved, changes);
 	const placed = positionsOf(boxes, graph.nodes);
 	const layout = placed.size === 0 ? automatic : arrange(automatic, placed, graph.edges, CARD_SIZE);
+	// The layout can still hold a resource deleted since it was worked out.
+	const onMap = new Map([...layout.positions].filter(([id]) => names.has(id)));
 	const arranging = {
 		change: (id: string, box: Box) => {
 			setDraft((current) => {
@@ -378,9 +382,10 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 						setOpened(null);
 					}}
 					onSave={() => {
-						save(changes, () => {
-							// What was moved again while saving is still unsaved.
-							setDraft((current) => changesFrom(withChanges(saved, changes), current));
+						const sent = toSend(saved, changes, onMap);
+						save(sent, () => {
+							// What was changed again while saving is still unsaved.
+							setDraft((current) => changesFrom(withSent(saved, sent), current));
 						});
 					}}
 				/>

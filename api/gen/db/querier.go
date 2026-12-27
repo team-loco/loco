@@ -657,6 +657,7 @@ type Querier interface {
 	RotateWebhookSecret(ctx context.Context, arg RotateWebhookSecretParams) (Webhook, error)
 	// SaveServiceMapBoxes writes the boxes whose resource is in the workspace and, when readable_ids is
 	// set, in it. A box that is not placed keeps its stored position, and one with an empty icon its icon.
+	// A resource in unplaced_ids takes the position only when it has none stored.
 	// Rows are written in one order, which keeps overlapping saves from deadlocking.
 	SaveServiceMapBoxes(ctx context.Context, arg SaveServiceMapBoxesParams) (int64, error)
 	// Entries sharing a started_at belong to one started sign-in.
