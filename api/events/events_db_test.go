@@ -223,10 +223,8 @@ func TestDeleteExpiredRemovesEveryBatchAndSparesRecentEvents(t *testing.T) {
 	if err != nil {
 		t.Fatalf("insert recent event: %v", err)
 	}
-	for range expired/500 + 1 {
-		if publishErr := events.Publish(t.Context(), pool); publishErr != nil {
-			t.Fatal(publishErr)
-		}
+	if err = events.Publish(t.Context(), pool); err != nil {
+		t.Fatal(err)
 	}
 	if err = events.DeleteExpired(t.Context(), q, time.Hour); err != nil {
 		t.Fatal(err)
