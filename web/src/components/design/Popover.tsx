@@ -1,3 +1,5 @@
+import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
+
 import {
 	Popover,
 	PopoverContent as PopoverContentBase,
@@ -29,4 +31,7 @@ function PopoverContent({ className, ...props }: React.ComponentProps<typeof Pop
 	);
 }
 
-export { Popover, PopoverContent, PopoverTrigger };
+/** Connects triggers outside a popover to it, so many of them share one. */
+const createPopoverHandle = PopoverPrimitive.createHandle;
+
+export { Popover, PopoverContent, PopoverTrigger, createPopoverHandle };

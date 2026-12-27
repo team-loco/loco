@@ -91,6 +91,11 @@ function RollbackItem({
 	);
 }
 
+function restartNote(onScreen: boolean, rollingOut: boolean, replicas: number): string {
+	if (!onScreen) return "not deployed here";
+	return rollingOut ? "rollout in progress" : pluralize(replicas, "replica");
+}
+
 function ResourceActions({ row }: { row: ResourceRow }) {
 	const { orgId, workspaceId, environments, active } = useCells();
 	const navigate = useNavigate();
@@ -109,7 +114,9 @@ function ResourceActions({ row }: { row: ResourceRow }) {
 	const cell = env === undefined ? undefined : row.cells.get(env.id);
 	const environment = environmentStatus(resource, envId);
 	const rollingOut = cell?.status === ResourceStatus.DEPLOYING;
-	const restartReady = cell?.deployment !== undefined && !rollingOut;
+	// Restart and roll back act on the environment on screen; a row deployed only elsewhere offers neither.
+	const onScreen = env !== undefined && env.id === active?.id;
+	const restartReady = onScreen && cell?.deployment !== undefined && !rollingOut;
 	const mayAct = canWrite && !deploy.isPending;
 	const restartable = mayAct && restartReady;
 	const tab = (name: "settings" | "scaling") =>
@@ -179,21 +186,23 @@ function ResourceActions({ row }: { row: ResourceRow }) {
 					<RotateCwIcon className="text-fg3" />
 					<span className="flex-1">Restart</span>
 					<span className="font-mono text-[11.5px] text-fg3">
-						{rollingOut ? "rollout in progress" : pluralize(cell?.desired ?? 0, "replica")}
+						{restartNote(onScreen, rollingOut, cell?.desired ?? 0)}
 					</span>
 				</DropdownMenuItem>
 				<DropdownMenuItem onClick={() => void navigate(tab("scaling"))}>
 					<ChevronsUpDownIcon className="text-fg3" />
 					Scale
 				</DropdownMenuItem>
-				<RollbackItem
-					resource={resource}
-					environmentId={envId}
-					environment={environment}
-					deployments={row.deployments}
-					canWrite={canWrite}
-					onRollBack={setRollback}
-				/>
+				{onScreen && (
+					<RollbackItem
+						resource={resource}
+						environmentId={envId}
+						environment={environment}
+						deployments={row.deployments}
+						canWrite={canWrite}
+						onRollBack={setRollback}
+					/>
+				)}
 				<DropdownMenuSeparator />
 				<DropdownMenuItem onClick={() => void navigate(tab("settings"))}>
 					<Settings2Icon className="text-fg3" />

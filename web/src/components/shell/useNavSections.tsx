@@ -215,7 +215,8 @@ export function useNavSections(): NavSection[] {
 					icon: <LayoutGridIcon />,
 					keywords: "home overview",
 					to: wsBase !== null ? withEnv(wsBase, env) : undefined,
-					active: pathname === wsBase,
+					// The service map is reached from the dashboard and keeps it current.
+					active: pathname === wsBase || pathname === `${wsBase}/map`,
 				},
 				{
 					name: "Resources",

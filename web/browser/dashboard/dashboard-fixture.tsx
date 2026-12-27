@@ -26,6 +26,7 @@ import { Audit } from "@/pages/Audit";
 import { Resource } from "@/pages/Resource";
 import { Dashboard } from "@/pages/Dashboard";
 import { Resources } from "@/pages/Resources";
+import { ServiceMap } from "@/pages/ServiceMap";
 
 import { FakeApi, renderConsole } from "../fixture";
 
@@ -117,6 +118,7 @@ export const views = {
 		path: "/org/:orgId/wks/:workspaceId/resource/:resourceId",
 		table: "Deployments",
 	},
+	map: { ui: <ServiceMap />, route: `${base}/map`, path: "/org/:orgId/wks/:workspaceId/map", table: "" },
 	audit: { ui: <Audit />, route: "/org/org-1/audit", path: "/org/:orgId/audit", table: "Audit events" },
 };
 
