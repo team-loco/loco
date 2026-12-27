@@ -1,0 +1,271 @@
+package service
+
+import (
+	"cmp"
+	"slices"
+	"sync"
+	"testing"
+
+	"connectrpc.com/connect/v2"
+	"github.com/google/uuid"
+	"google.golang.org/protobuf/proto"
+
+	genDb "github.com/team-loco/loco/api/gen/db"
+	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
+)
+
+func placedBox(resourceID uuid.UUID, x, y int32) *environmentv1.ServiceMapBox {
+	return &environmentv1.ServiceMapBox{
+		ResourceId: resourceID.String(), Position: &environmentv1.ServiceMapPosition{X: x, Y: y},
+	}
+}
+
+func iconBox(resourceID uuid.UUID, icon environmentv1.ServiceMapIcon) *environmentv1.ServiceMapBox {
+	return &environmentv1.ServiceMapBox{ResourceId: resourceID.String(), Icon: icon}
+}
+
+func (u membershipUser) saveBoxes(t *testing.T, environmentID string, boxes ...*environmentv1.ServiceMapBox) error {
+	t.Helper()
+	_, err := u.clients.Environment.SaveServiceMapBoxes(t.Context(), &environmentv1.SaveServiceMapBoxesRequest{
+		EnvironmentId: environmentID, Boxes: boxes,
+	})
+	return err
+}
+
+func (u membershipUser) clearPositions(t *testing.T, environmentID string) error {
+	t.Helper()
+	_, err := u.clients.Environment.ClearServiceMapPositions(t.Context(),
+		&environmentv1.ClearServiceMapPositionsRequest{EnvironmentId: environmentID})
+	return err
+}
+
+// assertBoxes checks the boxes the user reads, in any order.
+func (u membershipUser) assertBoxes(t *testing.T, environmentID string, want ...*environmentv1.ServiceMapBox) {
+	t.Helper()
+	got, err := u.clients.Environment.ListServiceMapBoxes(t.Context(),
+		&environmentv1.ListServiceMapBoxesRequest{EnvironmentId: environmentID})
+	if err != nil {
+		t.Fatalf("%s lists the boxes: %v", u.subject, err)
+	}
+	byResource := func(a, b *environmentv1.ServiceMapBox) int { return cmp.Compare(a.GetResourceId(), b.GetResourceId()) }
+	equal := func(a, b *environmentv1.ServiceMapBox) bool { return proto.Equal(a, b) }
+	boxes := slices.SortedFunc(slices.Values(got.GetBoxes()), byResource)
+	if !slices.EqualFunc(boxes, slices.SortedFunc(slices.Values(want), byResource), equal) {
+		t.Errorf("%s reads %v, want %v", u.subject, boxes, want)
+	}
+}
+
+func TestServiceMapBoxesAccess(t *testing.T) {
+	t.Parallel()
+	o := newMembershipOrg(t)
+	environment := testDefaultEnvironment(t, o.api.queries, uuid.MustParse(o.shared)).String()
+	first, second := o.sharedResource(t, "first"), o.sharedResource(t, "second")
+	grant := func(subject string, entity genDb.EntityType, id uuid.UUID, scopes ...genDb.Scope) membershipUser {
+		user := o.api.signUp(t, subject)
+		for _, scope := range scopes {
+			if err := o.api.queries.AddUserScope(t.Context(), genDb.AddUserScopeParams{
+				UserID: user.id, EntityType: entity, EntityID: id, Scope: scope,
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return user
+	}
+	workspace := uuid.MustParse(o.shared)
+	writer := grant("writer", genDb.EntityTypeWorkspace, workspace, genDb.ScopeRead, genDb.ScopeWrite)
+	reader := grant("reader", genDb.EntityTypeWorkspace, workspace, genDb.ScopeRead)
+	resourceWriter := grant("resource-writer", genDb.EntityTypeResource, first, genDb.ScopeRead, genDb.ScopeWrite)
+	outsider := grant("outsider", genDb.EntityTypeWorkspace, uuid.MustParse(o.sibling),
+		genDb.ScopeRead, genDb.ScopeWrite)
+
+	boxes := []*environmentv1.ServiceMapBox{placedBox(first, 10, -20), placedBox(second, 300, 40)}
+	if err := writer.saveBoxes(t, environment, boxes...); err != nil {
+		t.Fatalf("a workspace writer saves: %v", err)
+	}
+	for _, tc := range []struct {
+		user membershipUser
+		want connect.Code
+	}{
+		{reader, connect.CodePermissionDenied},
+		{resourceWriter, connect.CodeNotFound},
+		{outsider, connect.CodeNotFound},
+	} {
+		if err := tc.user.saveBoxes(t, environment, placedBox(first, 0, 0)); codeOf(err) != tc.want {
+			t.Errorf("%s saves: %v, want %v", tc.user.subject, err, tc.want)
+		}
+		if err := tc.user.clearPositions(t, environment); codeOf(err) != tc.want {
+			t.Errorf("%s clears: %v, want %v", tc.user.subject, err, tc.want)
+		}
+	}
+	reader.assertBoxes(t, environment, boxes...)
+	resourceWriter.assertBoxes(t, environment, boxes[0])
+
+	list := func(environmentID string) error {
+		_, err := outsider.clients.Environment.ListServiceMapBoxes(t.Context(),
+			&environmentv1.ListServiceMapBoxesRequest{EnvironmentId: environmentID})
+		return err
+	}
+	hidden, missing := list(environment), list(uuid.NewString())
+	if codeOf(hidden) != connect.CodeNotFound || missing == nil || hidden.Error() != missing.Error() {
+		t.Errorf("a hidden environment answers %v, a missing one %v", hidden, missing)
+	}
+}
+
+func TestSaveServiceMapBoxesRefusesResourcesTheCallerCannotRead(t *testing.T) {
+	t.Parallel()
+	o := newMembershipOrg(t)
+	environment := testDefaultEnvironment(t, o.api.queries, uuid.MustParse(o.shared)).String()
+	siblingEnvironment := testDefaultEnvironment(t, o.api.queries, uuid.MustParse(o.sibling)).String()
+	readable, unreadable := o.sharedResource(t, "readable"), o.sharedResource(t, "unreadable")
+	// Write on a workspace does not include read, so this caller reads one resource of it.
+	user := o.api.signUp(t, "writes-reads-one")
+	for _, scope := range []genDb.AddUserScopeParams{
+		{EntityType: genDb.EntityTypeWorkspace, EntityID: uuid.MustParse(o.shared), Scope: genDb.ScopeWrite},
+		{EntityType: genDb.EntityTypeResource, EntityID: readable, Scope: genDb.ScopeRead},
+	} {
+		scope.UserID = user.id
+		if err := o.api.queries.AddUserScope(t.Context(), scope); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := user.saveBoxes(t, environment, placedBox(readable, 1, 2)); err != nil {
+		t.Fatalf("save the readable resource: %v", err)
+	}
+	hidden := user.saveBoxes(t, environment, placedBox(readable, 7, 7), placedBox(unreadable, 3, 4))
+	unknown := user.saveBoxes(t, environment, placedBox(readable, 7, 7), placedBox(uuid.New(), 3, 4))
+	if codeOf(hidden) != connect.CodeNotFound || unknown == nil || hidden.Error() != unknown.Error() {
+		t.Errorf("an unreadable resource answers %v, an unknown one %v", hidden, unknown)
+	}
+	foreign := o.owner.saveBoxes(t, siblingEnvironment, placedBox(readable, 3, 4))
+	if codeOf(foreign) != connect.CodeNotFound {
+		t.Errorf("a resource of another workspace: %v", foreign)
+	}
+	o.owner.assertBoxes(t, environment, placedBox(readable, 1, 2))
+	o.owner.assertBoxes(t, siblingEnvironment)
+}
+
+func TestSaveServiceMapBoxesKeepsWhatItLeavesOut(t *testing.T) {
+	t.Parallel()
+	o := newMembershipOrg(t)
+	environment := testDefaultEnvironment(t, o.api.queries, uuid.MustParse(o.shared)).String()
+	names := []string{"a", "b", "c", "d"}
+	resources := make([]uuid.UUID, len(names))
+	for i, name := range names {
+		resources[i] = o.sharedResource(t, name)
+	}
+	last := func(i int) *environmentv1.ServiceMapBox { return placedBox(resources[i], int32(i), 19) }
+
+	// Each writer moves its own box and, in opposite orders, two boxes both of them move.
+	var writers sync.WaitGroup
+	for writer := range 2 {
+		writers.Go(func() {
+			for round := range int32(20) {
+				boxes := []*environmentv1.ServiceMapBox{
+					placedBox(resources[2], 2, round),
+					placedBox(resources[3], 3, round),
+					placedBox(resources[writer], int32(writer), round),
+				}
+				if writer == 1 {
+					slices.Reverse(boxes)
+				}
+				if err := o.owner.saveBoxes(t, environment, boxes...); err != nil {
+					t.Errorf("writer %d: %v", writer, err)
+				}
+			}
+		})
+	}
+	writers.Wait()
+	o.owner.assertBoxes(t, environment, last(0), last(1), last(2), last(3))
+
+	if err := o.owner.saveBoxes(t, environment,
+		iconBox(resources[0], environmentv1.ServiceMapIcon_SERVICE_MAP_ICON_API)); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.owner.saveBoxes(t, environment, placedBox(resources[0], 5, 6)); err != nil {
+		t.Fatal(err)
+	}
+	both := placedBox(resources[0], 5, 6)
+	both.Icon = environmentv1.ServiceMapIcon_SERVICE_MAP_ICON_API
+	o.owner.assertBoxes(t, environment, both, last(1), last(2), last(3))
+
+	if err := o.owner.clearPositions(t, environment); err != nil {
+		t.Fatal(err)
+	}
+	o.owner.assertBoxes(t, environment, iconBox(resources[0], environmentv1.ServiceMapIcon_SERVICE_MAP_ICON_API))
+}
+
+func TestServiceMapBoxesGoWithTheirEnvironmentAndResource(t *testing.T) {
+	t.Parallel()
+	o := newMembershipOrg(t)
+	production := testDefaultEnvironment(t, o.api.queries, uuid.MustParse(o.shared)).String()
+	created, err := o.owner.clients.Environment.CreateEnvironment(t.Context(),
+		&environmentv1.CreateEnvironmentRequest{WorkspaceId: o.shared, Name: stagingName})
+	if err != nil {
+		t.Fatal(err)
+	}
+	staging := created.GetEnvironmentId()
+	kept, deleted := o.sharedResource(t, "kept"), o.sharedResource(t, "deleted")
+	for _, environment := range []string{production, staging} {
+		if err = o.owner.saveBoxes(t, environment, placedBox(kept, 1, 1), placedBox(deleted, 2, 2)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = o.owner.clearPositions(t, staging); err != nil {
+		t.Fatal(err)
+	}
+	o.owner.assertBoxes(t, staging)
+	o.owner.assertBoxes(t, production, placedBox(kept, 1, 1), placedBox(deleted, 2, 2))
+	if err = o.owner.saveBoxes(t, staging, placedBox(kept, 3, 3)); err != nil {
+		t.Fatal(err)
+	}
+	if err = o.api.queries.DeleteResource(t.Context(), deleted); err != nil {
+		t.Fatal(err)
+	}
+	o.owner.assertBoxes(t, production, placedBox(kept, 1, 1))
+	if _, err = o.owner.clients.Environment.DeleteEnvironment(t.Context(),
+		&environmentv1.DeleteEnvironmentRequest{EnvironmentId: staging}); err != nil {
+		t.Fatal(err)
+	}
+	o.owner.assertBoxes(t, production, placedBox(kept, 1, 1))
+	var rows int
+	if err = o.api.pool.QueryRow(t.Context(), "SELECT count(*) FROM service_map_boxes").Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 1 {
+		t.Errorf("%d boxes are left, want 1", rows)
+	}
+}
+
+func TestSaveServiceMapBoxesValidatesEachBox(t *testing.T) {
+	t.Parallel()
+	o := newMembershipOrg(t)
+	environment := testDefaultEnvironment(t, o.api.queries, uuid.MustParse(o.shared)).String()
+	resource := o.sharedResource(t, "svc")
+	tooMany := make([]*environmentv1.ServiceMapBox, 501)
+	for i := range tooMany {
+		tooMany[i] = placedBox(uuid.New(), 0, 0)
+	}
+	for name, boxes := range map[string][]*environmentv1.ServiceMapBox{
+		"no boxes":        nil,
+		"too many boxes":  tooMany,
+		"nothing changed": {{ResourceId: resource.String()}},
+		"unknown icon":    {iconBox(resource, 99)},
+		"one box twice":   {placedBox(resource, 1, 1), placedBox(resource, 2, 2)},
+		"too far right":   {placedBox(resource, 100_001, 0)},
+		"too far up":      {placedBox(resource, 0, -100_001)},
+	} {
+		if err := o.owner.saveBoxes(t, environment, boxes...); codeOf(err) != connect.CodeInvalidArgument {
+			t.Errorf("%s: %v, want invalid argument", name, err)
+		}
+	}
+	for value := range environmentv1.ServiceMapIcon_name {
+		icon := environmentv1.ServiceMapIcon(value)
+		if icon == environmentv1.ServiceMapIcon_SERVICE_MAP_ICON_UNSPECIFIED {
+			continue
+		}
+		if err := o.owner.saveBoxes(t, environment, iconBox(resource, icon)); err != nil {
+			t.Errorf("save %v: %v", icon, err)
+		}
+		o.owner.assertBoxes(t, environment, iconBox(resource, icon))
+	}
+}

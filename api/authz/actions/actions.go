@@ -404,6 +404,11 @@ var (
 		entityType: db.EntityTypeWorkspace,
 		scope:      db.ScopeWrite,
 	}
+	// ArrangeServiceMap requires workspace:write.
+	ArrangeServiceMap = Action{
+		entityType: db.EntityTypeWorkspace,
+		scope:      db.ScopeWrite,
+	}
 	// DeleteEnvironment requires workspace:admin.
 	DeleteEnvironment = Action{
 		entityType: db.EntityTypeWorkspace,

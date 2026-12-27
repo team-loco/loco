@@ -44,6 +44,8 @@ type Querier interface {
 	CheckDomainAvailability(ctx context.Context, domain string) (bool, error)
 	ClaimInvitation(ctx context.Context, arg ClaimInvitationParams) (Invitation, error)
 	ClaimSystemRole(ctx context.Context, arg ClaimSystemRoleParams) (int64, error)
+	// ClearServiceMapPositions keeps the icons.
+	ClearServiceMapPositions(ctx context.Context, environmentID uuid.UUID) error
 	ClosePlacementWindow(ctx context.Context, arg ClosePlacementWindowParams) error
 	// Copies the settings of every service and job in the source environment into the target where
 	// they have none. A paused job's pause is recorded by audit_id.
@@ -473,6 +475,8 @@ type Querier interface {
 	ListSecretSizes(ctx context.Context, environmentID uuid.UUID) ([]ListSecretSizesRow, error)
 	// Who last set each secret: the user, or the entity that owns the token that set it.
 	ListSecrets(ctx context.Context, environmentID uuid.UUID) ([]ListSecretsRow, error)
+	// ListServiceMapBoxes lists every box when resource_ids is null.
+	ListServiceMapBoxes(ctx context.Context, arg ListServiceMapBoxesParams) ([]ServiceMapBox, error)
 	ListSessionsForUser(ctx context.Context, userID uuid.UUID) ([]ListSessionsForUserRow, error)
 	ListSystemRoleEntriesExcept(ctx context.Context, arg ListSystemRoleEntriesExceptParams) ([]ListSystemRoleEntriesExceptRow, error)
 	ListSystemRoleHolders(ctx context.Context) ([]ListSystemRoleHoldersRow, error)
@@ -651,6 +655,10 @@ type Querier interface {
 	RotateBucketKeys(ctx context.Context, arg RotateBucketKeysParams) (Bucket, error)
 	RotateSessionToken(ctx context.Context, arg RotateSessionTokenParams) (int64, error)
 	RotateWebhookSecret(ctx context.Context, arg RotateWebhookSecretParams) (Webhook, error)
+	// SaveServiceMapBoxes writes the boxes whose resource is in the workspace and, when readable_ids is
+	// set, in it. A box that is not placed keeps its stored position, and one with an empty icon its icon.
+	// Rows are written in one order, which keeps overlapping saves from deadlocking.
+	SaveServiceMapBoxes(ctx context.Context, arg SaveServiceMapBoxesParams) (int64, error)
 	// Entries sharing a started_at belong to one started sign-in.
 	SetAuthState(ctx context.Context, arg SetAuthStateParams) error
 	SetClusterJoinToken(ctx context.Context, arg SetClusterJoinTokenParams) (uuid.UUID, error)

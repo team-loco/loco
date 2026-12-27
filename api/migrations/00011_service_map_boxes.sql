@@ -1,0 +1,30 @@
+-- +goose Up
+CREATE TYPE service_map_icon AS ENUM (
+    'service',
+    'web',
+    'api',
+    'worker',
+    'proxy',
+    'gateway',
+    'auth',
+    'search'
+);
+
+-- What people changed about a resource's box on an environment's service map. x and y are its top
+-- left corner, NULL while the map places it; icon is NULL while the resource's type decides it.
+CREATE TABLE service_map_boxes (
+    environment_id UUID NOT NULL REFERENCES environments (id) ON DELETE CASCADE,
+    resource_id UUID NOT NULL REFERENCES resources (id) ON DELETE CASCADE,
+    x INT,
+    y INT,
+    icon service_map_icon,
+    PRIMARY KEY (environment_id, resource_id),
+    CHECK (num_nonnulls(x, y) <> 1),
+    CHECK (num_nonnulls(x, icon) > 0)
+);
+
+CREATE INDEX service_map_boxes_resource_idx ON service_map_boxes (resource_id);
+
+-- +goose Down
+DROP TABLE service_map_boxes;
+DROP TYPE service_map_icon;

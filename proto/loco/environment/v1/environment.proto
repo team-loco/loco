@@ -28,6 +28,18 @@ service EnvironmentService {
   // variables there read that the environment lacks. It deploys nothing and copies no domain. It needs write on the resource
   // and on the workspace.
   rpc AddResource(AddResourceRequest) returns (AddResourceResponse);
+
+  // ListServiceMapBoxes lists the resources people placed or gave an icon on the environment's
+  // service map. A caller who cannot list the workspace gets the boxes of the resources of it that
+  // GetResource would return; for one who can read none of them the environment is not found.
+  rpc ListServiceMapBoxes(ListServiceMapBoxesRequest) returns (ListServiceMapBoxesResponse);
+  // SaveServiceMapBoxes places boxes on the environment's service map and picks their icons, for
+  // everyone who sees it. A box, and a field of a box, that the request leaves out stays as it is.
+  // It needs write on the workspace and read on each resource, and saves every box or none.
+  rpc SaveServiceMapBoxes(SaveServiceMapBoxesRequest) returns (SaveServiceMapBoxesResponse);
+  // ClearServiceMapPositions forgets where every box of the environment's service map was placed and
+  // keeps the icons. It needs write on the workspace.
+  rpc ClearServiceMapPositions(ClearServiceMapPositionsRequest) returns (ClearServiceMapPositionsResponse);
 }
 
 // Environment represents an isolation boundary within a workspace.
@@ -133,3 +145,79 @@ message AddResourceRequest {
 
 // AddResourceResponse is the response after adding a resource to an environment.
 message AddResourceResponse {}
+
+// ServiceMapPosition is a box's top left corner on the full map, in pixels at full size.
+message ServiceMapPosition {
+  int32 x = 1 [(buf.validate.field).int32 = {
+    gte: -100000
+    lte: 100000
+  }];
+  int32 y = 2 [(buf.validate.field).int32 = {
+    gte: -100000
+    lte: 100000
+  }];
+}
+
+// ServiceMapIcon is what a service is drawn as. A resource of another type is drawn as its type.
+enum ServiceMapIcon {
+  SERVICE_MAP_ICON_UNSPECIFIED = 0;
+  SERVICE_MAP_ICON_SERVICE = 1;
+  SERVICE_MAP_ICON_WEB = 2;
+  SERVICE_MAP_ICON_API = 3;
+  SERVICE_MAP_ICON_WORKER = 4;
+  SERVICE_MAP_ICON_PROXY = 5;
+  SERVICE_MAP_ICON_GATEWAY = 6;
+  SERVICE_MAP_ICON_AUTH = 7;
+  SERVICE_MAP_ICON_SEARCH = 8;
+}
+
+// ServiceMapBox is what people changed about one resource's box on an environment's service map.
+message ServiceMapBox {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  // Unset while the map places the box.
+  ServiceMapPosition position = 2;
+  // Unspecified while the resource's type decides the icon.
+  ServiceMapIcon icon = 3 [(buf.validate.field).enum.defined_only = true];
+}
+
+// ListServiceMapBoxesRequest names the environment whose map to read.
+message ListServiceMapBoxesRequest {
+  string environment_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+// ListServiceMapBoxesResponse leaves out the resources nobody placed or gave an icon.
+message ListServiceMapBoxesResponse {
+  repeated ServiceMapBox boxes = 1;
+}
+
+// SaveServiceMapBoxesRequest carries only the boxes that changed.
+message SaveServiceMapBoxesRequest {
+  string environment_id = 1 [(buf.validate.field).string.uuid = true];
+  repeated ServiceMapBox boxes = 2 [
+    (buf.validate.field).repeated = {
+      min_items: 1
+      max_items: 500
+    },
+    (buf.validate.field).cel = {
+      id: "service_map.resource_ids"
+      message: "each resource may have one box"
+      expression: "this.map(box, box.resource_id).unique()"
+    },
+    (buf.validate.field).cel = {
+      id: "service_map.changes"
+      message: "each box needs a position or an icon"
+      expression: "this.all(box, has(box.position) || box.icon != 0)"
+    }
+  ];
+}
+
+// SaveServiceMapBoxesResponse is the response after saving boxes.
+message SaveServiceMapBoxesResponse {}
+
+// ClearServiceMapPositionsRequest names the environment whose map to clear.
+message ClearServiceMapPositionsRequest {
+  string environment_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+// ClearServiceMapPositionsResponse is the response after clearing the positions.
+message ClearServiceMapPositionsResponse {}

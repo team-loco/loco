@@ -850,6 +850,54 @@ func (ns NullResourceType) Value() (driver.Value, error) {
 	return string(ns.ResourceType), nil
 }
 
+type ServiceMapIcon string
+
+const (
+	ServiceMapIconService ServiceMapIcon = "service"
+	ServiceMapIconWeb     ServiceMapIcon = "web"
+	ServiceMapIconApi     ServiceMapIcon = "api"
+	ServiceMapIconWorker  ServiceMapIcon = "worker"
+	ServiceMapIconProxy   ServiceMapIcon = "proxy"
+	ServiceMapIconGateway ServiceMapIcon = "gateway"
+	ServiceMapIconAuth    ServiceMapIcon = "auth"
+	ServiceMapIconSearch  ServiceMapIcon = "search"
+)
+
+func (e *ServiceMapIcon) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ServiceMapIcon(s)
+	case string:
+		*e = ServiceMapIcon(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ServiceMapIcon: %T", src)
+	}
+	return nil
+}
+
+type NullServiceMapIcon struct {
+	ServiceMapIcon ServiceMapIcon `json:"serviceMapIcon"`
+	Valid          bool           `json:"valid"` // Valid is true if ServiceMapIcon is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullServiceMapIcon) Scan(value interface{}) error {
+	if value == nil {
+		ns.ServiceMapIcon, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ServiceMapIcon.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullServiceMapIcon) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ServiceMapIcon), nil
+}
+
 type SessionKind string
 
 const (
@@ -1644,6 +1692,14 @@ type Secret struct {
 	UpdatedByAuditID uuid.UUID  `json:"updatedByAuditId"`
 	CreatedAt        time.Time  `json:"createdAt"`
 	UpdatedAt        time.Time  `json:"updatedAt"`
+}
+
+type ServiceMapBox struct {
+	EnvironmentID uuid.UUID       `json:"environmentId"`
+	ResourceID    uuid.UUID       `json:"resourceId"`
+	X             *int32          `json:"x"`
+	Y             *int32          `json:"y"`
+	Icon          *ServiceMapIcon `json:"icon"`
 }
 
 type SessionToken struct {

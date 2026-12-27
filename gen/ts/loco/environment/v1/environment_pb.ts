@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/environment/v1/environment.proto.
  */
 export const file_loco_environment_v1_environment: GenFile = /*@__PURE__*/
-  fileDesc("CiVsb2NvL2Vudmlyb25tZW50L3YxL2Vudmlyb25tZW50LnByb3RvEhNsb2NvLmVudmlyb25tZW50LnYxIuMCCgtFbnZpcm9ubWVudBIKCgJpZBgBIAEoCRIUCgx3b3Jrc3BhY2VfaWQYAiABKAkSDAoEc2x1ZxgDIAEoCRIYCgtkZXNjcmlwdGlvbhgEIAEoCUgAiAEBEhIKCmNyZWF0ZWRfYnkYBiABKAkSLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIcmV2aXNpb24YCSABKAMSDAoEbmFtZRgKIAEoCRIRCglkZWxldGFibGUYCyABKAgSHwoXZGVwbG95ZWRfcmVzb3VyY2VfY291bnQYDCABKAMSMgoEa2luZBgNIAEoDjIkLmxvY28uZW52aXJvbm1lbnQudjEuRW52aXJvbm1lbnRLaW5kQg4KDF9kZXNjcmlwdGlvbiLgAQoYQ3JlYXRlRW52aXJvbm1lbnRSZXF1ZXN0Eh4KDHdvcmtzcGFjZV9pZBgBIAEoCUIIukgFcgOwAQESDAoEbmFtZRgCIAEoCRIiCgtkZXNjcmlwdGlvbhgDIAEoCUIIukgFcgMYgAJIAIgBARIRCgRzbHVnGAUgASgJSAGIAQESLAoVc291cmNlX2Vudmlyb25tZW50X2lkGAYgASgJQgi6SAVyA7ABAUgCiAEBQg4KDF9kZXNjcmlwdGlvbkIHCgVfc2x1Z0IYChZfc291cmNlX2Vudmlyb25tZW50X2lkIjMKGUNyZWF0ZUVudmlyb25tZW50UmVzcG9uc2USFgoOZW52aXJvbm1lbnRfaWQYASABKAkiOQoVR2V0RW52aXJvbm1lbnRSZXF1ZXN0EiAKDmVudmlyb25tZW50X2lkGAEgASgJQgi6SAVyA7ABASJPChZHZXRFbnZpcm9ubWVudFJlc3BvbnNlEjUKC2Vudmlyb25tZW50GAEgASgLMiAubG9jby5lbnZpcm9ubWVudC52MS5FbnZpcm9ubWVudCJTChdMaXN0RW52aXJvbm1lbnRzUmVxdWVzdBIeCgx3b3Jrc3BhY2VfaWQYASABKAlCCLpIBXIDsAEBEhgKEGluY2x1ZGVfcHJldmlld3MYAiABKAgiUgoYTGlzdEVudmlyb25tZW50c1Jlc3BvbnNlEjYKDGVudmlyb25tZW50cxgBIAMoCzIgLmxvY28uZW52aXJvbm1lbnQudjEuRW52aXJvbm1lbnQijAEKGFVwZGF0ZUVudmlyb25tZW50UmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgBIAEoCUIIukgFcgOwAQESEQoEbmFtZRgCIAEoCUgAiAEBEiIKC2Rlc2NyaXB0aW9uGAMgASgJQgi6SAVyAxiAAkgBiAEBQgcKBV9uYW1lQg4KDF9kZXNjcmlwdGlvbiIzChlVcGRhdGVFbnZpcm9ubWVudFJlc3BvbnNlEhYKDmVudmlyb25tZW50X2lkGAEgASgJIjwKGERlbGV0ZUVudmlyb25tZW50UmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgBIAEoCUIIukgFcgOwAQEiGwoZRGVsZXRlRW52aXJvbm1lbnRSZXNwb25zZSJ+ChJBZGRSZXNvdXJjZVJlcXVlc3QSIAoOZW52aXJvbm1lbnRfaWQYASABKAlCCLpIBXIDsAEBEh0KC3Jlc291cmNlX2lkGAIgASgJQgi6SAVyA7ABARInChVzb3VyY2VfZW52aXJvbm1lbnRfaWQYAyABKAlCCLpIBXIDsAEBIhUKE0FkZFJlc291cmNlUmVzcG9uc2UqcAoPRW52aXJvbm1lbnRLaW5kEiAKHEVOVklST05NRU5UX0tJTkRfVU5TUEVDSUZJRUQQABIdChlFTlZJUk9OTUVOVF9LSU5EX1NUQU5EQVJEEAESHAoYRU5WSVJPTk1FTlRfS0lORF9QUkVWSUVXEAIyrgUKEkVudmlyb25tZW50U2VydmljZRJyChFDcmVhdGVFbnZpcm9ubWVudBItLmxvY28uZW52aXJvbm1lbnQudjEuQ3JlYXRlRW52aXJvbm1lbnRSZXF1ZXN0Gi4ubG9jby5lbnZpcm9ubWVudC52MS5DcmVhdGVFbnZpcm9ubWVudFJlc3BvbnNlEmkKDkdldEVudmlyb25tZW50EioubG9jby5lbnZpcm9ubWVudC52MS5HZXRFbnZpcm9ubWVudFJlcXVlc3QaKy5sb2NvLmVudmlyb25tZW50LnYxLkdldEVudmlyb25tZW50UmVzcG9uc2USbwoQTGlzdEVudmlyb25tZW50cxIsLmxvY28uZW52aXJvbm1lbnQudjEuTGlzdEVudmlyb25tZW50c1JlcXVlc3QaLS5sb2NvLmVudmlyb25tZW50LnYxLkxpc3RFbnZpcm9ubWVudHNSZXNwb25zZRJyChFVcGRhdGVFbnZpcm9ubWVudBItLmxvY28uZW52aXJvbm1lbnQudjEuVXBkYXRlRW52aXJvbm1lbnRSZXF1ZXN0Gi4ubG9jby5lbnZpcm9ubWVudC52MS5VcGRhdGVFbnZpcm9ubWVudFJlc3BvbnNlEnIKEURlbGV0ZUVudmlyb25tZW50Ei0ubG9jby5lbnZpcm9ubWVudC52MS5EZWxldGVFbnZpcm9ubWVudFJlcXVlc3QaLi5sb2NvLmVudmlyb25tZW50LnYxLkRlbGV0ZUVudmlyb25tZW50UmVzcG9uc2USYAoLQWRkUmVzb3VyY2USJy5sb2NvLmVudmlyb25tZW50LnYxLkFkZFJlc291cmNlUmVxdWVzdBooLmxvY28uZW52aXJvbm1lbnQudjEuQWRkUmVzb3VyY2VSZXNwb25zZUJEWkJnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2Vudmlyb25tZW50L3YxO2Vudmlyb25tZW50djFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp]);
+  fileDesc("CiVsb2NvL2Vudmlyb25tZW50L3YxL2Vudmlyb25tZW50LnByb3RvEhNsb2NvLmVudmlyb25tZW50LnYxIuMCCgtFbnZpcm9ubWVudBIKCgJpZBgBIAEoCRIUCgx3b3Jrc3BhY2VfaWQYAiABKAkSDAoEc2x1ZxgDIAEoCRIYCgtkZXNjcmlwdGlvbhgEIAEoCUgAiAEBEhIKCmNyZWF0ZWRfYnkYBiABKAkSLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIcmV2aXNpb24YCSABKAMSDAoEbmFtZRgKIAEoCRIRCglkZWxldGFibGUYCyABKAgSHwoXZGVwbG95ZWRfcmVzb3VyY2VfY291bnQYDCABKAMSMgoEa2luZBgNIAEoDjIkLmxvY28uZW52aXJvbm1lbnQudjEuRW52aXJvbm1lbnRLaW5kQg4KDF9kZXNjcmlwdGlvbiLgAQoYQ3JlYXRlRW52aXJvbm1lbnRSZXF1ZXN0Eh4KDHdvcmtzcGFjZV9pZBgBIAEoCUIIukgFcgOwAQESDAoEbmFtZRgCIAEoCRIiCgtkZXNjcmlwdGlvbhgDIAEoCUIIukgFcgMYgAJIAIgBARIRCgRzbHVnGAUgASgJSAGIAQESLAoVc291cmNlX2Vudmlyb25tZW50X2lkGAYgASgJQgi6SAVyA7ABAUgCiAEBQg4KDF9kZXNjcmlwdGlvbkIHCgVfc2x1Z0IYChZfc291cmNlX2Vudmlyb25tZW50X2lkIjMKGUNyZWF0ZUVudmlyb25tZW50UmVzcG9uc2USFgoOZW52aXJvbm1lbnRfaWQYASABKAkiOQoVR2V0RW52aXJvbm1lbnRSZXF1ZXN0EiAKDmVudmlyb25tZW50X2lkGAEgASgJQgi6SAVyA7ABASJPChZHZXRFbnZpcm9ubWVudFJlc3BvbnNlEjUKC2Vudmlyb25tZW50GAEgASgLMiAubG9jby5lbnZpcm9ubWVudC52MS5FbnZpcm9ubWVudCJTChdMaXN0RW52aXJvbm1lbnRzUmVxdWVzdBIeCgx3b3Jrc3BhY2VfaWQYASABKAlCCLpIBXIDsAEBEhgKEGluY2x1ZGVfcHJldmlld3MYAiABKAgiUgoYTGlzdEVudmlyb25tZW50c1Jlc3BvbnNlEjYKDGVudmlyb25tZW50cxgBIAMoCzIgLmxvY28uZW52aXJvbm1lbnQudjEuRW52aXJvbm1lbnQijAEKGFVwZGF0ZUVudmlyb25tZW50UmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgBIAEoCUIIukgFcgOwAQESEQoEbmFtZRgCIAEoCUgAiAEBEiIKC2Rlc2NyaXB0aW9uGAMgASgJQgi6SAVyAxiAAkgBiAEBQgcKBV9uYW1lQg4KDF9kZXNjcmlwdGlvbiIzChlVcGRhdGVFbnZpcm9ubWVudFJlc3BvbnNlEhYKDmVudmlyb25tZW50X2lkGAEgASgJIjwKGERlbGV0ZUVudmlyb25tZW50UmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgBIAEoCUIIukgFcgOwAQEiGwoZRGVsZXRlRW52aXJvbm1lbnRSZXNwb25zZSJ+ChJBZGRSZXNvdXJjZVJlcXVlc3QSIAoOZW52aXJvbm1lbnRfaWQYASABKAlCCLpIBXIDsAEBEh0KC3Jlc291cmNlX2lkGAIgASgJQgi6SAVyA7ABARInChVzb3VyY2VfZW52aXJvbm1lbnRfaWQYAyABKAlCCLpIBXIDsAEBIhUKE0FkZFJlc291cmNlUmVzcG9uc2UiVgoSU2VydmljZU1hcFBvc2l0aW9uEh8KAXgYASABKAVCFLpIERoPGKCNBijg8vn///////8BEh8KAXkYAiABKAVCFLpIERoPGKCNBijg8vn///////8BIqYBCg1TZXJ2aWNlTWFwQm94Eh0KC3Jlc291cmNlX2lkGAEgASgJQgi6SAVyA7ABARI5Cghwb3NpdGlvbhgCIAEoCzInLmxvY28uZW52aXJvbm1lbnQudjEuU2VydmljZU1hcFBvc2l0aW9uEjsKBGljb24YAyABKA4yIy5sb2NvLmVudmlyb25tZW50LnYxLlNlcnZpY2VNYXBJY29uQgi6SAWCAQIQASI+ChpMaXN0U2VydmljZU1hcEJveGVzUmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgBIAEoCUIIukgFcgOwAQEiUAobTGlzdFNlcnZpY2VNYXBCb3hlc1Jlc3BvbnNlEjEKBWJveGVzGAEgAygLMiIubG9jby5lbnZpcm9ubWVudC52MS5TZXJ2aWNlTWFwQm94ItgCChpTYXZlU2VydmljZU1hcEJveGVzUmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgBIAEoCUIIukgFcgOwAQESlwIKBWJveGVzGAIgAygLMiIubG9jby5lbnZpcm9ubWVudC52MS5TZXJ2aWNlTWFwQm94QuMBukjfAboBYwoYc2VydmljZV9tYXAucmVzb3VyY2VfaWRzEh5lYWNoIHJlc291cmNlIG1heSBoYXZlIG9uZSBib3gaJ3RoaXMubWFwKGJveCwgYm94LnJlc291cmNlX2lkKS51bmlxdWUoKboBbgoTc2VydmljZV9tYXAuY2hhbmdlcxIkZWFjaCBib3ggbmVlZHMgYSBwb3NpdGlvbiBvciBhbiBpY29uGjF0aGlzLmFsbChib3gsIGhhcyhib3gucG9zaXRpb24pIHx8IGJveC5pY29uICE9IDApkgEFCAEQ9AMiHQobU2F2ZVNlcnZpY2VNYXBCb3hlc1Jlc3BvbnNlIkMKH0NsZWFyU2VydmljZU1hcFBvc2l0aW9uc1JlcXVlc3QSIAoOZW52aXJvbm1lbnRfaWQYASABKAlCCLpIBXIDsAEBIiIKIENsZWFyU2VydmljZU1hcFBvc2l0aW9uc1Jlc3BvbnNlKnAKD0Vudmlyb25tZW50S2luZBIgChxFTlZJUk9OTUVOVF9LSU5EX1VOU1BFQ0lGSUVEEAASHQoZRU5WSVJPTk1FTlRfS0lORF9TVEFOREFSRBABEhwKGEVOVklST05NRU5UX0tJTkRfUFJFVklFVxACKpMCCg5TZXJ2aWNlTWFwSWNvbhIgChxTRVJWSUNFX01BUF9JQ09OX1VOU1BFQ0lGSUVEEAASHAoYU0VSVklDRV9NQVBfSUNPTl9TRVJWSUNFEAESGAoUU0VSVklDRV9NQVBfSUNPTl9XRUIQAhIYChRTRVJWSUNFX01BUF9JQ09OX0FQSRADEhsKF1NFUlZJQ0VfTUFQX0lDT05fV09SS0VSEAQSGgoWU0VSVklDRV9NQVBfSUNPTl9QUk9YWRAFEhwKGFNFUlZJQ0VfTUFQX0lDT05fR0FURVdBWRAGEhkKFVNFUlZJQ0VfTUFQX0lDT05fQVVUSBAHEhsKF1NFUlZJQ0VfTUFQX0lDT05fU0VBUkNIEAgyrAgKEkVudmlyb25tZW50U2VydmljZRJyChFDcmVhdGVFbnZpcm9ubWVudBItLmxvY28uZW52aXJvbm1lbnQudjEuQ3JlYXRlRW52aXJvbm1lbnRSZXF1ZXN0Gi4ubG9jby5lbnZpcm9ubWVudC52MS5DcmVhdGVFbnZpcm9ubWVudFJlc3BvbnNlEmkKDkdldEVudmlyb25tZW50EioubG9jby5lbnZpcm9ubWVudC52MS5HZXRFbnZpcm9ubWVudFJlcXVlc3QaKy5sb2NvLmVudmlyb25tZW50LnYxLkdldEVudmlyb25tZW50UmVzcG9uc2USbwoQTGlzdEVudmlyb25tZW50cxIsLmxvY28uZW52aXJvbm1lbnQudjEuTGlzdEVudmlyb25tZW50c1JlcXVlc3QaLS5sb2NvLmVudmlyb25tZW50LnYxLkxpc3RFbnZpcm9ubWVudHNSZXNwb25zZRJyChFVcGRhdGVFbnZpcm9ubWVudBItLmxvY28uZW52aXJvbm1lbnQudjEuVXBkYXRlRW52aXJvbm1lbnRSZXF1ZXN0Gi4ubG9jby5lbnZpcm9ubWVudC52MS5VcGRhdGVFbnZpcm9ubWVudFJlc3BvbnNlEnIKEURlbGV0ZUVudmlyb25tZW50Ei0ubG9jby5lbnZpcm9ubWVudC52MS5EZWxldGVFbnZpcm9ubWVudFJlcXVlc3QaLi5sb2NvLmVudmlyb25tZW50LnYxLkRlbGV0ZUVudmlyb25tZW50UmVzcG9uc2USYAoLQWRkUmVzb3VyY2USJy5sb2NvLmVudmlyb25tZW50LnYxLkFkZFJlc291cmNlUmVxdWVzdBooLmxvY28uZW52aXJvbm1lbnQudjEuQWRkUmVzb3VyY2VSZXNwb25zZRJ4ChNMaXN0U2VydmljZU1hcEJveGVzEi8ubG9jby5lbnZpcm9ubWVudC52MS5MaXN0U2VydmljZU1hcEJveGVzUmVxdWVzdBowLmxvY28uZW52aXJvbm1lbnQudjEuTGlzdFNlcnZpY2VNYXBCb3hlc1Jlc3BvbnNlEngKE1NhdmVTZXJ2aWNlTWFwQm94ZXMSLy5sb2NvLmVudmlyb25tZW50LnYxLlNhdmVTZXJ2aWNlTWFwQm94ZXNSZXF1ZXN0GjAubG9jby5lbnZpcm9ubWVudC52MS5TYXZlU2VydmljZU1hcEJveGVzUmVzcG9uc2UShwEKGENsZWFyU2VydmljZU1hcFBvc2l0aW9ucxI0LmxvY28uZW52aXJvbm1lbnQudjEuQ2xlYXJTZXJ2aWNlTWFwUG9zaXRpb25zUmVxdWVzdBo1LmxvY28uZW52aXJvbm1lbnQudjEuQ2xlYXJTZXJ2aWNlTWFwUG9zaXRpb25zUmVzcG9uc2VCRFpCZ2l0aHViLmNvbS90ZWFtLWxvY28vbG9jby9nZW4vZ28vbG9jby9lbnZpcm9ubWVudC92MTtlbnZpcm9ubWVudHYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp]);
 
 /**
  * Environment represents an isolation boundary within a workspace.
@@ -649,6 +649,286 @@ export const AddResourceResponseSchema: GenMessage<AddResourceResponse, {jsonTyp
   messageDesc(file_loco_environment_v1_environment, 12);
 
 /**
+ * ServiceMapPosition is a box's top left corner on the full map, in pixels at full size.
+ *
+ * @generated from message loco.environment.v1.ServiceMapPosition
+ */
+export type ServiceMapPosition = Message<"loco.environment.v1.ServiceMapPosition"> & {
+  /**
+   * @generated from field: int32 x = 1;
+   */
+  x: number;
+
+  /**
+   * @generated from field: int32 y = 2;
+   */
+  y: number;
+};
+
+/**
+ * ServiceMapPosition is a box's top left corner on the full map, in pixels at full size.
+ *
+ * @generated from message loco.environment.v1.ServiceMapPosition
+ */
+export type ServiceMapPositionJson = {
+  /**
+   * @generated from field: int32 x = 1;
+   */
+  x?: number;
+
+  /**
+   * @generated from field: int32 y = 2;
+   */
+  y?: number;
+};
+
+/**
+ * Describes the message loco.environment.v1.ServiceMapPosition.
+ * Use `create(ServiceMapPositionSchema)` to create a new message.
+ */
+export const ServiceMapPositionSchema: GenMessage<ServiceMapPosition, {jsonType: ServiceMapPositionJson}> = /*@__PURE__*/
+  messageDesc(file_loco_environment_v1_environment, 13);
+
+/**
+ * ServiceMapBox is what people changed about one resource's box on an environment's service map.
+ *
+ * @generated from message loco.environment.v1.ServiceMapBox
+ */
+export type ServiceMapBox = Message<"loco.environment.v1.ServiceMapBox"> & {
+  /**
+   * @generated from field: string resource_id = 1;
+   */
+  resourceId: string;
+
+  /**
+   * Unset while the map places the box.
+   *
+   * @generated from field: loco.environment.v1.ServiceMapPosition position = 2;
+   */
+  position?: ServiceMapPosition | undefined;
+
+  /**
+   * Unspecified while the resource's type decides the icon.
+   *
+   * @generated from field: loco.environment.v1.ServiceMapIcon icon = 3;
+   */
+  icon: ServiceMapIcon;
+};
+
+/**
+ * ServiceMapBox is what people changed about one resource's box on an environment's service map.
+ *
+ * @generated from message loco.environment.v1.ServiceMapBox
+ */
+export type ServiceMapBoxJson = {
+  /**
+   * @generated from field: string resource_id = 1;
+   */
+  resourceId?: string;
+
+  /**
+   * Unset while the map places the box.
+   *
+   * @generated from field: loco.environment.v1.ServiceMapPosition position = 2;
+   */
+  position?: ServiceMapPositionJson;
+
+  /**
+   * Unspecified while the resource's type decides the icon.
+   *
+   * @generated from field: loco.environment.v1.ServiceMapIcon icon = 3;
+   */
+  icon?: ServiceMapIconJson;
+};
+
+/**
+ * Describes the message loco.environment.v1.ServiceMapBox.
+ * Use `create(ServiceMapBoxSchema)` to create a new message.
+ */
+export const ServiceMapBoxSchema: GenMessage<ServiceMapBox, {jsonType: ServiceMapBoxJson}> = /*@__PURE__*/
+  messageDesc(file_loco_environment_v1_environment, 14);
+
+/**
+ * ListServiceMapBoxesRequest names the environment whose map to read.
+ *
+ * @generated from message loco.environment.v1.ListServiceMapBoxesRequest
+ */
+export type ListServiceMapBoxesRequest = Message<"loco.environment.v1.ListServiceMapBoxesRequest"> & {
+  /**
+   * @generated from field: string environment_id = 1;
+   */
+  environmentId: string;
+};
+
+/**
+ * ListServiceMapBoxesRequest names the environment whose map to read.
+ *
+ * @generated from message loco.environment.v1.ListServiceMapBoxesRequest
+ */
+export type ListServiceMapBoxesRequestJson = {
+  /**
+   * @generated from field: string environment_id = 1;
+   */
+  environmentId?: string;
+};
+
+/**
+ * Describes the message loco.environment.v1.ListServiceMapBoxesRequest.
+ * Use `create(ListServiceMapBoxesRequestSchema)` to create a new message.
+ */
+export const ListServiceMapBoxesRequestSchema: GenMessage<ListServiceMapBoxesRequest, {jsonType: ListServiceMapBoxesRequestJson}> = /*@__PURE__*/
+  messageDesc(file_loco_environment_v1_environment, 15);
+
+/**
+ * ListServiceMapBoxesResponse leaves out the resources nobody placed or gave an icon.
+ *
+ * @generated from message loco.environment.v1.ListServiceMapBoxesResponse
+ */
+export type ListServiceMapBoxesResponse = Message<"loco.environment.v1.ListServiceMapBoxesResponse"> & {
+  /**
+   * @generated from field: repeated loco.environment.v1.ServiceMapBox boxes = 1;
+   */
+  boxes: ServiceMapBox[];
+};
+
+/**
+ * ListServiceMapBoxesResponse leaves out the resources nobody placed or gave an icon.
+ *
+ * @generated from message loco.environment.v1.ListServiceMapBoxesResponse
+ */
+export type ListServiceMapBoxesResponseJson = {
+  /**
+   * @generated from field: repeated loco.environment.v1.ServiceMapBox boxes = 1;
+   */
+  boxes?: ServiceMapBoxJson[];
+};
+
+/**
+ * Describes the message loco.environment.v1.ListServiceMapBoxesResponse.
+ * Use `create(ListServiceMapBoxesResponseSchema)` to create a new message.
+ */
+export const ListServiceMapBoxesResponseSchema: GenMessage<ListServiceMapBoxesResponse, {jsonType: ListServiceMapBoxesResponseJson}> = /*@__PURE__*/
+  messageDesc(file_loco_environment_v1_environment, 16);
+
+/**
+ * SaveServiceMapBoxesRequest carries only the boxes that changed.
+ *
+ * @generated from message loco.environment.v1.SaveServiceMapBoxesRequest
+ */
+export type SaveServiceMapBoxesRequest = Message<"loco.environment.v1.SaveServiceMapBoxesRequest"> & {
+  /**
+   * @generated from field: string environment_id = 1;
+   */
+  environmentId: string;
+
+  /**
+   * @generated from field: repeated loco.environment.v1.ServiceMapBox boxes = 2;
+   */
+  boxes: ServiceMapBox[];
+};
+
+/**
+ * SaveServiceMapBoxesRequest carries only the boxes that changed.
+ *
+ * @generated from message loco.environment.v1.SaveServiceMapBoxesRequest
+ */
+export type SaveServiceMapBoxesRequestJson = {
+  /**
+   * @generated from field: string environment_id = 1;
+   */
+  environmentId?: string;
+
+  /**
+   * @generated from field: repeated loco.environment.v1.ServiceMapBox boxes = 2;
+   */
+  boxes?: ServiceMapBoxJson[];
+};
+
+/**
+ * Describes the message loco.environment.v1.SaveServiceMapBoxesRequest.
+ * Use `create(SaveServiceMapBoxesRequestSchema)` to create a new message.
+ */
+export const SaveServiceMapBoxesRequestSchema: GenMessage<SaveServiceMapBoxesRequest, {jsonType: SaveServiceMapBoxesRequestJson}> = /*@__PURE__*/
+  messageDesc(file_loco_environment_v1_environment, 17);
+
+/**
+ * SaveServiceMapBoxesResponse is the response after saving boxes.
+ *
+ * @generated from message loco.environment.v1.SaveServiceMapBoxesResponse
+ */
+export type SaveServiceMapBoxesResponse = Message<"loco.environment.v1.SaveServiceMapBoxesResponse"> & {
+};
+
+/**
+ * SaveServiceMapBoxesResponse is the response after saving boxes.
+ *
+ * @generated from message loco.environment.v1.SaveServiceMapBoxesResponse
+ */
+export type SaveServiceMapBoxesResponseJson = {
+};
+
+/**
+ * Describes the message loco.environment.v1.SaveServiceMapBoxesResponse.
+ * Use `create(SaveServiceMapBoxesResponseSchema)` to create a new message.
+ */
+export const SaveServiceMapBoxesResponseSchema: GenMessage<SaveServiceMapBoxesResponse, {jsonType: SaveServiceMapBoxesResponseJson}> = /*@__PURE__*/
+  messageDesc(file_loco_environment_v1_environment, 18);
+
+/**
+ * ClearServiceMapPositionsRequest names the environment whose map to clear.
+ *
+ * @generated from message loco.environment.v1.ClearServiceMapPositionsRequest
+ */
+export type ClearServiceMapPositionsRequest = Message<"loco.environment.v1.ClearServiceMapPositionsRequest"> & {
+  /**
+   * @generated from field: string environment_id = 1;
+   */
+  environmentId: string;
+};
+
+/**
+ * ClearServiceMapPositionsRequest names the environment whose map to clear.
+ *
+ * @generated from message loco.environment.v1.ClearServiceMapPositionsRequest
+ */
+export type ClearServiceMapPositionsRequestJson = {
+  /**
+   * @generated from field: string environment_id = 1;
+   */
+  environmentId?: string;
+};
+
+/**
+ * Describes the message loco.environment.v1.ClearServiceMapPositionsRequest.
+ * Use `create(ClearServiceMapPositionsRequestSchema)` to create a new message.
+ */
+export const ClearServiceMapPositionsRequestSchema: GenMessage<ClearServiceMapPositionsRequest, {jsonType: ClearServiceMapPositionsRequestJson}> = /*@__PURE__*/
+  messageDesc(file_loco_environment_v1_environment, 19);
+
+/**
+ * ClearServiceMapPositionsResponse is the response after clearing the positions.
+ *
+ * @generated from message loco.environment.v1.ClearServiceMapPositionsResponse
+ */
+export type ClearServiceMapPositionsResponse = Message<"loco.environment.v1.ClearServiceMapPositionsResponse"> & {
+};
+
+/**
+ * ClearServiceMapPositionsResponse is the response after clearing the positions.
+ *
+ * @generated from message loco.environment.v1.ClearServiceMapPositionsResponse
+ */
+export type ClearServiceMapPositionsResponseJson = {
+};
+
+/**
+ * Describes the message loco.environment.v1.ClearServiceMapPositionsResponse.
+ * Use `create(ClearServiceMapPositionsResponseSchema)` to create a new message.
+ */
+export const ClearServiceMapPositionsResponseSchema: GenMessage<ClearServiceMapPositionsResponse, {jsonType: ClearServiceMapPositionsResponseJson}> = /*@__PURE__*/
+  messageDesc(file_loco_environment_v1_environment, 20);
+
+/**
  * EnvironmentKind tells environments people create from previews Loco creates and deletes itself.
  *
  * @generated from enum loco.environment.v1.EnvironmentKind
@@ -685,6 +965,71 @@ export type EnvironmentKindJson = "ENVIRONMENT_KIND_UNSPECIFIED" | "ENVIRONMENT_
  */
 export const EnvironmentKindSchema: GenEnum<EnvironmentKind, EnvironmentKindJson> = /*@__PURE__*/
   enumDesc(file_loco_environment_v1_environment, 0);
+
+/**
+ * ServiceMapIcon is what a service is drawn as. A resource of another type is drawn as its type.
+ *
+ * @generated from enum loco.environment.v1.ServiceMapIcon
+ */
+export enum ServiceMapIcon {
+  /**
+   * @generated from enum value: SERVICE_MAP_ICON_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: SERVICE_MAP_ICON_SERVICE = 1;
+   */
+  SERVICE = 1,
+
+  /**
+   * @generated from enum value: SERVICE_MAP_ICON_WEB = 2;
+   */
+  WEB = 2,
+
+  /**
+   * @generated from enum value: SERVICE_MAP_ICON_API = 3;
+   */
+  API = 3,
+
+  /**
+   * @generated from enum value: SERVICE_MAP_ICON_WORKER = 4;
+   */
+  WORKER = 4,
+
+  /**
+   * @generated from enum value: SERVICE_MAP_ICON_PROXY = 5;
+   */
+  PROXY = 5,
+
+  /**
+   * @generated from enum value: SERVICE_MAP_ICON_GATEWAY = 6;
+   */
+  GATEWAY = 6,
+
+  /**
+   * @generated from enum value: SERVICE_MAP_ICON_AUTH = 7;
+   */
+  AUTH = 7,
+
+  /**
+   * @generated from enum value: SERVICE_MAP_ICON_SEARCH = 8;
+   */
+  SEARCH = 8,
+}
+
+/**
+ * ServiceMapIcon is what a service is drawn as. A resource of another type is drawn as its type.
+ *
+ * @generated from enum loco.environment.v1.ServiceMapIcon
+ */
+export type ServiceMapIconJson = "SERVICE_MAP_ICON_UNSPECIFIED" | "SERVICE_MAP_ICON_SERVICE" | "SERVICE_MAP_ICON_WEB" | "SERVICE_MAP_ICON_API" | "SERVICE_MAP_ICON_WORKER" | "SERVICE_MAP_ICON_PROXY" | "SERVICE_MAP_ICON_GATEWAY" | "SERVICE_MAP_ICON_AUTH" | "SERVICE_MAP_ICON_SEARCH";
+
+/**
+ * Describes the enum loco.environment.v1.ServiceMapIcon.
+ */
+export const ServiceMapIconSchema: GenEnum<ServiceMapIcon, ServiceMapIconJson> = /*@__PURE__*/
+  enumDesc(file_loco_environment_v1_environment, 1);
 
 /**
  * EnvironmentService manages environments within a workspace.
@@ -758,6 +1103,41 @@ export const EnvironmentService: GenService<{
     methodKind: "unary";
     input: typeof AddResourceRequestSchema;
     output: typeof AddResourceResponseSchema;
+  },
+  /**
+   * ListServiceMapBoxes lists the resources people placed or gave an icon on the environment's
+   * service map. A caller who cannot list the workspace gets the boxes of the resources of it that
+   * GetResource would return; for one who can read none of them the environment is not found.
+   *
+   * @generated from rpc loco.environment.v1.EnvironmentService.ListServiceMapBoxes
+   */
+  listServiceMapBoxes: {
+    methodKind: "unary";
+    input: typeof ListServiceMapBoxesRequestSchema;
+    output: typeof ListServiceMapBoxesResponseSchema;
+  },
+  /**
+   * SaveServiceMapBoxes places boxes on the environment's service map and picks their icons, for
+   * everyone who sees it. A box, and a field of a box, that the request leaves out stays as it is.
+   * It needs write on the workspace and read on each resource, and saves every box or none.
+   *
+   * @generated from rpc loco.environment.v1.EnvironmentService.SaveServiceMapBoxes
+   */
+  saveServiceMapBoxes: {
+    methodKind: "unary";
+    input: typeof SaveServiceMapBoxesRequestSchema;
+    output: typeof SaveServiceMapBoxesResponseSchema;
+  },
+  /**
+   * ClearServiceMapPositions forgets where every box of the environment's service map was placed and
+   * keeps the icons. It needs write on the workspace.
+   *
+   * @generated from rpc loco.environment.v1.EnvironmentService.ClearServiceMapPositions
+   */
+  clearServiceMapPositions: {
+    methodKind: "unary";
+    input: typeof ClearServiceMapPositionsRequestSchema;
+    output: typeof ClearServiceMapPositionsResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_loco_environment_v1_environment, 0);
