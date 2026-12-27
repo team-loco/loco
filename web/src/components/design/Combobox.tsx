@@ -26,9 +26,16 @@ export function ComboboxContent({ className, ...props }: React.ComponentProps<ty
 		/>
 	);
 }
+/** Pressing a button in the list leaves focus in the input. The input scrolls into view when focus comes back to it, which moves the button before the click lands. */
 export function ComboboxList({ className, ...props }: React.ComponentProps<typeof ListBase>) {
 	return (
-		<ListBase className={cn("max-h-[min(320px,var(--available-height))] overflow-y-auto p-0", className)} {...props} />
+		<ListBase
+			className={cn("max-h-[min(320px,var(--available-height))] overflow-y-auto p-0", className)}
+			onMouseDown={(event) => {
+				if (event.target instanceof Element && event.target.closest("button") !== null) event.preventDefault();
+			}}
+			{...props}
+		/>
 	);
 }
 export function ComboboxItem({ className, ...props }: React.ComponentProps<typeof ItemBase>) {
