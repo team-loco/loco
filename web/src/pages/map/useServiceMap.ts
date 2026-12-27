@@ -24,6 +24,8 @@ export type MapScope = Pick<DashboardScope, "orgId" | "workspaceId" | "environme
 const REFERENCES_POLL_MS = 60_000;
 const ACTIVITY_POLL_MS = 15_000;
 const DAY_MS = 86_400_000;
+/** The most resources a map's settings hide. */
+const HIDDEN_MAX = 100;
 /** The most jobs one activity read names. */
 const ACTIVITY_PAGE = 50;
 
@@ -68,20 +70,30 @@ function useJobRuns(environmentId: string, resources: readonly Resource[]) {
 
 /**
  * The environment's graph. Reading references takes read on the workspace; without it there are no lines.
- * With a `limit`, one page is read, and a workspace holding more resources has a `total` and no graph.
+ * With a `limit`, one page is read, and more resources than that to draw give a `total` and no graph.
+ * `hidden` resources are left off.
  */
-export function useServiceMap({ orgId, workspaceId, environmentId }: MapScope, limit?: number) {
+export function useServiceMap(
+	{ orgId, workspaceId, environmentId }: MapScope,
+	limit?: number,
+	hidden: readonly string[] = [],
+) {
 	const grants = useMyScopes().resourceGrants(orgId, workspaceId);
 	const readsReferences = grants === "workspace";
 	const all = usePollingWorkspaceResources(workspaceId, limit === undefined);
+	// A page holds every resource that could be drawn once the hidden ones are left off.
+	const pageSize = (limit ?? 0) + (hidden.length > 0 ? HIDDEN_MAX : 0);
 	const first = useQuery(
 		listWorkspaceResources,
-		{ workspaceId, pageSize: limit ?? 0, includeTotalCount: true },
+		{ workspaceId, pageSize, includeTotalCount: true },
 		{ enabled: limit !== undefined, refetchInterval: (q) => resourcesPollMs(q.state.data?.resources) },
 	);
 	const listed = limit === undefined ? all : first;
-	const total = limit === undefined ? 0 : (first.data?.totalCount ?? 0);
-	const tooMany = limit !== undefined && total > limit;
+	const read = limit === undefined ? 0 : (first.data?.totalCount ?? 0);
+	const shown = first.data?.resources.filter((r) => !hidden.includes(r.id)).length ?? 0;
+	// Past one page the hidden ones cannot be counted out, so the whole count stands.
+	const total = read > pageSize ? read : shown;
+	const tooMany = limit !== undefined && first.data !== undefined && total > limit;
 	const small = limit === undefined || (first.data !== undefined && !tooMany);
 	const outputs = useQuery(
 		listResourceOutputs,
@@ -90,7 +102,8 @@ export function useServiceMap({ orgId, workspaceId, environmentId }: MapScope, l
 	);
 	const failure = listFailure(listed.error, !readsReferences);
 	// A refusal for a caller with no grant in this workspace is an empty list.
-	const resources = listed.data?.resources ?? (listed.error !== null && failure === null ? [] : undefined);
+	const drawn = listed.data?.resources.filter((r) => !hidden.includes(r.id));
+	const resources = drawn ?? (listed.error !== null && failure === null ? [] : undefined);
 	const jobRuns = useJobRuns(environmentId, tooMany ? [] : (resources ?? []));
 	const unread = grants === undefined ? undefined : [];
 	// A retry with no data clears the query's error.

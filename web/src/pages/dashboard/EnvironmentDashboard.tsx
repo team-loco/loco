@@ -19,7 +19,7 @@ import { AddWidgetSheet } from "./AddWidgetSheet";
 import { CustomizeGrid } from "./CustomizeGrid";
 import { DashboardSkeleton } from "./DashboardSkeleton";
 import { addWidget, countChanges } from "./layout";
-import { AllocationError, RangeSwitch, TrafficError } from "./Totals";
+import { AllocationError, RangeSwitch, TrafficError, useRange } from "./Totals";
 import { WidgetGrid } from "./WidgetGrid";
 import { widgetKind, type DashboardScope } from "./widgets";
 
@@ -30,6 +30,7 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 	const [draft, setDraft] = useState<{ base: DashboardWidget[]; widgets: DashboardWidget[] }>();
 	const [adding, setAdding] = useState(false);
 	const [confirmingReset, setConfirmingReset] = useState(false);
+	const { spanMs } = useRange(scope);
 
 	if (saved === undefined) {
 		return (
@@ -46,7 +47,10 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 
 	const widgets = draft?.widgets ?? saved;
 	const drawn = widgets.filter((widget) => widgetKind(widget) !== undefined);
-	const followsRange = drawn.some((widget) => widgetKind(widget)?.followsRange === true);
+	const ranged = drawn.filter((widget) => widgetKind(widget)?.followsRange === true);
+	// The header offers a range while a widget has none of its own.
+	const followsRange = ranged.some((widget) => widget.rangeSeconds === undefined);
+	const pageScope = { ...scope, rangeMs: followsRange ? spanMs : undefined };
 	const changes = draft === undefined ? 0 : countChanges(draft.base, draft.widgets);
 	const busy = save.isPending;
 
@@ -104,7 +108,7 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 	return (
 		<>
 			<PageHeader title="Dashboard" actions={actions} />
-			{followsRange && <TrafficError scope={scope} />}
+			{ranged.length > 0 && <TrafficError widgets={ranged} scope={scope} />}
 			{drawn.some((widget) => widget.settings.case === "allocated") && <AllocationError scope={scope} />}
 			{drawn.length === 0 ? (
 				<Section>
@@ -119,9 +123,9 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 					/>
 				</Section>
 			) : draft === undefined ? (
-				<WidgetGrid widgets={drawn} scope={scope} />
+				<WidgetGrid widgets={drawn} scope={pageScope} />
 			) : (
-				<CustomizeGrid widgets={drawn} scope={scope} disabled={busy} onEdit={edit} />
+				<CustomizeGrid widgets={drawn} scope={pageScope} disabled={busy} onEdit={edit} />
 			)}
 			{(changes > 0 || save.error !== null) && (
 				<div className="sticky bottom-4 z-20 flex flex-col gap-2">

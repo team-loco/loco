@@ -8,6 +8,7 @@ import {
 	ListWorkspaceResourcesResponseSchema,
 	ResourceOrder,
 	ResourceService,
+	type ResourceType,
 } from "@gen/loco/resource/v1/resource_pb";
 import { collectPages } from "@/lib/collect-pages";
 import { SHARED_STALE_MS } from "@/lib/query-policy";
@@ -131,15 +132,22 @@ const SEARCH_DEBOUNCE_MS = 250;
 /**
  * One page of the workspace's resources whose name, slug or description holds `text`, by name;
  * the first page while `text` is empty. Typing waits for a pause before it asks the server, and the
- * previous page stays up meanwhile.
+ * previous page stays up meanwhile. `narrow` keeps one type, or what is configured in an environment.
  */
-export function useResourceSearch(workspaceId: string, text: string, pageSize: number, enabled = true) {
+export function useResourceSearch(
+	workspaceId: string,
+	text: string,
+	pageSize: number,
+	enabled = true,
+	narrow: { type?: ResourceType; environmentId?: string; environmentScoped?: boolean } = {},
+) {
 	const transport = useTransport();
 	const client = createClient(ResourceService, transport);
 	const query = text.trim();
+	const request = { workspaceId, pageSize, query, orderBy: ResourceOrder.NAME, ...narrow };
 	const key = createConnectQueryKey({
 		schema: listWorkspaceResources,
-		input: { workspaceId, pageSize, query, orderBy: ResourceOrder.NAME },
+		input: request,
 		transport,
 		cardinality: "finite",
 	});
@@ -147,10 +155,7 @@ export function useResourceSearch(workspaceId: string, text: string, pageSize: n
 		queryKey: [...key, "search"],
 		queryFn: async ({ signal }) => {
 			await pause(query === "" ? 0 : SEARCH_DEBOUNCE_MS, signal);
-			return await client.listWorkspaceResources(
-				{ workspaceId, pageSize, query, orderBy: ResourceOrder.NAME },
-				{ signal },
-			);
+			return await client.listWorkspaceResources(request, { signal });
 		},
 		enabled: enabled && workspaceId !== "",
 		placeholderData: keepPreviousData,

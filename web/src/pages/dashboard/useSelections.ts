@@ -1,0 +1,57 @@
+import { createQueryOptions, useTransport } from "@connectrpc/connect-query";
+import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import type { Resource } from "@gen/loco/resource/v1/resource_pb";
+import { useQueries } from "@tanstack/react-query";
+
+/** The most resources one widget names. */
+const NAMED_PAGE = 100;
+
+/** The resources a widget names, as a read of the workspace found them. */
+export interface Selection {
+	/** The named resources that exist and the person can read, sorted; empty when none are named. */
+	ids: string[];
+	resources: Resource[];
+	/** How many named resources the read did not find. */
+	missing: number;
+	/** Whether `ids` says what to show. False while loading, on a failed read, and when nothing named is left. */
+	ready: boolean;
+	/** Resources are named and none of them is left. */
+	gone: boolean;
+	error: Error | null;
+	refetch: () => Promise<unknown>;
+}
+
+/**
+ * Each list of named resources looked up on the server. Equal lists share a read. A request that takes
+ * the empty list for every resource is sent only while `ready`.
+ */
+export function useSelections(workspaceId: string, lists: readonly (readonly string[])[]): Selection[] {
+	const transport = useTransport();
+	const sorted = lists.map((list) => list.toSorted());
+	const unique = [...new Map(sorted.filter((l) => l.length > 0).map((l) => [l.join(), l])).values()];
+	const queries = useQueries({
+		queries: unique.map((resourceIds) =>
+			createQueryOptions(listWorkspaceResources, { workspaceId, resourceIds, pageSize: NAMED_PAGE }, { transport }),
+		),
+	});
+	const reads = new Map(unique.map((list, i) => [list.join(), queries[i]!]));
+	return sorted.map((list) => {
+		const read = reads.get(list.join());
+		const resources = read?.data?.resources ?? [];
+		const found = read?.data !== undefined;
+		const gone = found && resources.length === 0;
+		return {
+			ids: resources.map((r) => r.id).toSorted(),
+			resources,
+			missing: found ? list.length - resources.length : 0,
+			ready: read === undefined || (found && !gone),
+			gone,
+			error: found ? null : (read?.error ?? null),
+			refetch: async () => await read?.refetch(),
+		};
+	});
+}
+
+export function useSelection(workspaceId: string, list: readonly string[]): Selection {
+	return useSelections(workspaceId, [list])[0]!;
+}

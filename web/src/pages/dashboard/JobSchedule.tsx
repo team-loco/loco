@@ -2,6 +2,7 @@ import { useQuery } from "@connectrpc/connect-query";
 import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { type JobActivity, type Resource, ResourceOrder, ResourceType } from "@gen/loco/resource/v1/resource_pb";
+import type { DashboardWidget, JobsWidget } from "@gen/loco/user/v1/preferences_pb";
 import { keepPreviousData } from "@tanstack/react-query";
 import { ArrowRightIcon } from "lucide-react";
 import { Link, useNavigate } from "react-router";
@@ -19,7 +20,9 @@ import { DAY_MS, formatRelative, maybeTsMs } from "@/lib/time";
 import { OutcomeBadge } from "@/pages/job/OutcomeBadge";
 import { useJobActivity } from "@/pages/job/useJobActivity";
 
+import { useSelection } from "./useSelections";
 import type { DashboardScope } from "./widgets";
+import { GoneResources, WidgetNotes } from "./WidgetNotes";
 
 const ROWS = 10;
 /** The API's largest page; jobs beyond it are not looked at. */
@@ -92,9 +95,18 @@ function columns(
 }
 
 /** The environment's scheduled jobs, each with how its last run went and when it runs next. */
-export function JobSchedule({ scope }: { scope: DashboardScope }) {
+export function JobSchedule({
+	widget,
+	settings,
+	scope,
+}: {
+	widget: DashboardWidget;
+	settings: JobsWidget;
+	scope: DashboardScope;
+}) {
 	const { orgId, workspaceId, environmentId, envSlug, envName, nowMs } = scope;
 	const navigate = useNavigate();
+	const selection = useSelection(workspaceId, settings.resourceIds);
 	const listed = useQuery(
 		listWorkspaceResources,
 		{
@@ -103,16 +115,19 @@ export function JobSchedule({ scope }: { scope: DashboardScope }) {
 			environmentScoped: true,
 			type: ResourceType.JOB,
 			orderBy: ResourceOrder.NAME,
+			resourceIds: selection.ids,
 			pageSize: JOBS_LOAD,
 		},
-		{ placeholderData: keepPreviousData, refetchInterval: POLL_MS },
+		{ enabled: selection.ready, placeholderData: keepPreviousData, refetchInterval: POLL_MS },
 	);
-	const scheduled = (listed.data?.resources ?? []).filter((job) => {
+	// Until the chosen jobs are found, the key is the one every job is read with.
+	const data = selection.ready ? listed.data : undefined;
+	const scheduled = (data?.resources ?? []).filter((job) => {
 		const config = configuredJob(job, environmentId);
 		return config !== undefined && !isManualJob(config.schedule);
 	});
 	const jobs = scheduled.slice(0, ROWS);
-	const more = (listed.data?.nextPageToken ?? "") !== "";
+	const more = (data?.nextPageToken ?? "") !== "";
 	const { query: activity } = useJobActivity({
 		environmentId,
 		resourceIds: jobs.map((job) => job.id),
@@ -128,12 +143,13 @@ export function JobSchedule({ scope }: { scope: DashboardScope }) {
 		data: jobs,
 		getRowId: (job) => job.id,
 	});
-	const error = listed.error ?? activity.error;
-	const count = listed.data === undefined ? undefined : `${scheduled.length.toString()}${more ? "+" : ""}`;
+	const error = selection.error ?? listed.error ?? activity.error;
+	const count = data === undefined ? undefined : `${scheduled.length.toString()}${more ? "+" : ""}`;
 	return (
 		<Section
 			title="Jobs"
 			count={count}
+			meta={<WidgetNotes widget={widget} scope={scope} selection={selection} />}
 			actions={
 				<Button
 					variant="outline"
@@ -150,14 +166,16 @@ export function JobSchedule({ scope }: { scope: DashboardScope }) {
 				</Button>
 			}
 		>
-			{error !== null ? (
+			{selection.gone ? (
+				<GoneResources />
+			) : error !== null ? (
 				<ErrorState
 					error={error}
 					what="jobs"
 					rpc={listWorkspaceResources}
-					onRetry={async () => await Promise.all([listed.refetch(), activity.refetch()])}
+					onRetry={async () => await Promise.all([selection.refetch(), listed.refetch(), activity.refetch()])}
 				/>
-			) : listed.data !== undefined && jobs.length === 0 ? (
+			) : data !== undefined && jobs.length === 0 ? (
 				<EmptyState
 					title={
 						<>
@@ -169,7 +187,7 @@ export function JobSchedule({ scope }: { scope: DashboardScope }) {
 				<DataTable
 					table={table}
 					label="Scheduled jobs"
-					loading={listed.isPending}
+					loading={data === undefined}
 					skeletonRows={3}
 					rowAction="navigate"
 					onRowClick={(row) => void navigate(hrefOf(row.original))}
