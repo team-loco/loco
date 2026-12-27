@@ -170,7 +170,7 @@ test.each(["map", "dashboard"] as const)("the %s keeps its banner while a retry 
 	await expect.element(banner.getByText("Couldn’t load the lines")).toBeVisible();
 	await banner.getByRole("button", { name: "Retry", exact: true }).click();
 	await expect.poll(() => reads).toBe(2);
-	await expect.element(banner.getByRole("button", { name: /Retrying/ })).toBeVisible();
+	await expect.element(banner.getByRole("button", { name: /Retrying/ })).toHaveFocus();
 	await expect.element(banner.getByText("database offline", { exact: false })).toBeVisible();
 	answer.resolve();
 	await expect.element(banner).not.toBeInTheDocument();
