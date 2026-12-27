@@ -9,19 +9,24 @@ export const MIN_COLUMNS = 3;
 export const MAX_WIDGETS = 30;
 const TILES_PER_ROW = 5;
 
-function isTile(widget: DashboardWidget): boolean {
+export function isTile(widget: DashboardWidget): boolean {
 	return widget.columns === MIN_COLUMNS && widgetKind(widget)?.tile === true;
 }
 
-/** The widgets in order, split into rows of 12 columns; a row of only narrow tiles holds five. */
+/** Whether a row takes one more widget: it fits the 12 columns, or is the next of five tiles. */
+function takes(row: readonly DashboardWidget[], used: number, widget: DashboardWidget): boolean {
+	const fits = used + widget.columns <= ROW_COLUMNS;
+	const oneMoreTile = row.length < TILES_PER_ROW && [...row, widget].every(isTile);
+	return fits || oneMoreTile;
+}
+
+/** The widgets in order, split into rows. */
 export function rows(widgets: readonly DashboardWidget[]): DashboardWidget[][] {
 	const result: DashboardWidget[][] = [];
 	let used = 0;
 	for (const widget of widgets) {
 		const row = result.at(-1);
-		const fits = used + widget.columns <= ROW_COLUMNS;
-		const oneMoreTile = row !== undefined && row.length < TILES_PER_ROW && [...row, widget].every(isTile);
-		if (row !== undefined && (fits || oneMoreTile)) {
+		if (row !== undefined && takes(row, used, widget)) {
 			row.push(widget);
 			used += widget.columns;
 		} else {
@@ -50,10 +55,15 @@ export function blocks(widgets: readonly DashboardWidget[]): Block[] {
 	return result;
 }
 
+/** How many tiles share the width of a row of tiles. */
+export function tilesPerRow(row: readonly DashboardWidget[]): number {
+	return row.length === TILES_PER_ROW ? TILES_PER_ROW : ROW_COLUMNS / MIN_COLUMNS;
+}
+
 /** The parts of 60 each widget takes of its row, which divides into both twelfths and fifths. */
 export function spans(widgets: readonly DashboardWidget[]): number[] {
 	return rows(widgets).flatMap((row) =>
-		row.map((widget) => (row.length === TILES_PER_ROW ? 60 / TILES_PER_ROW : widget.columns * 5)),
+		row.map((widget) => (row.every(isTile) ? 60 / tilesPerRow(row) : widget.columns * 5)),
 	);
 }
 

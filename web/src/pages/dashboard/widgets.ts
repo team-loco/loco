@@ -35,12 +35,6 @@ export function widgetKind(widget: DashboardWidget): WidgetKindInfo | undefined 
 	return kind === undefined ? undefined : WIDGET_KINDS[kind];
 }
 
-/** Whether the widget shows on this installation; spend exists only on hosted ones. */
-export function isDrawn(widget: DashboardWidget, multiTenant: boolean | undefined): boolean {
-	if (widget.settings.case === "spend") return multiTenant === true;
-	return widgetKind(widget) !== undefined;
-}
-
 /** What every widget of the page reads: the environment it shows and the clock. */
 export interface DashboardScope {
 	orgId: string;

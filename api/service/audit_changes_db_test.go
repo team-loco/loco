@@ -14,6 +14,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
+	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
 )
@@ -38,7 +39,7 @@ func TestOrgRenameRecordsTheNameBeforeAndAfter(t *testing.T) {
 func TestUserUpdateRecordsTheProfileBeforeAndAfter(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
-	users := NewUserServer(f.pool, f.queries, f.machine)
+	users := NewUserServer(f.pool, f.queries, f.machine, configv1.DeploymentMode_DEPLOYMENT_MODE_SELF_HOSTED)
 	if _, err := users.UpdateUser(f.owner, &userv1.UpdateUserRequest{
 		UserId: f.tenant.ownerID.String(), Name: new("Ada L."),
 	}); err != nil {

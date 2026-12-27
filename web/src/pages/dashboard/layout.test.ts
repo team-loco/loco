@@ -3,9 +3,9 @@ import { DashboardWidgetSchema, type DashboardWidget } from "@gen/loco/user/v1/p
 import { describe, expect, test } from "bun:test";
 
 import { addWidget, blocks, countChanges, moveWidget, removeWidget, resizeWidget, rows, spans } from "./layout";
-import { isDrawn } from "./widgets";
+import { widgetKind } from "./widgets";
 
-type Kind = "requests" | "allocated" | "deployments" | "spend";
+type Kind = "requests" | "deployments";
 
 function widget(id: string, columns: number, kind: Kind = "requests"): DashboardWidget {
 	return create(DashboardWidgetSchema, { id, columns, settings: { case: kind, value: {} } });
@@ -73,13 +73,8 @@ describe("editing", () => {
 		const newer = Uint8Array.from([...toBinary(DashboardWidgetSchema, widget("n", 3)).slice(0, 5), 0xf2, 0x01, 0x00]);
 		const unknown = fromBinary(DashboardWidgetSchema, newer);
 		expect(unknown.settings.case).toBeUndefined();
-		expect(isDrawn(unknown, true)).toBe(false);
+		expect(widgetKind(unknown)).toBeUndefined();
 		const [kept] = resizeWidget(moveWidget([unknown, ...saved], "n", "c"), "n", 4).slice(-1);
 		expect([...toBinary(DashboardWidgetSchema, kept!)].slice(-3)).toEqual([0xf2, 0x01, 0x00]);
-	});
-
-	test("spend shows only on a hosted installation", () => {
-		const spend = widget("s", 3, "spend");
-		expect([isDrawn(spend, true), isDrawn(spend, false), isDrawn(spend, undefined)]).toEqual([true, false, false]);
 	});
 });

@@ -9,6 +9,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/reqctx"
+	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -176,7 +177,7 @@ func TestOptionalProfileNameAndAvatarPreserveOmittedValues(t *testing.T) {
 	principal, _ := reqctx.PrincipalFrom(ctx)
 	principal.Entity = genDb.Entity{ID: user.ID}
 	ctx = reqctx.WithPrincipal(ctx, principal)
-	server := NewUserServer(f.pool, f.queries, nil)
+	server := NewUserServer(f.pool, f.queries, nil, configv1.DeploymentMode_DEPLOYMENT_MODE_SELF_HOSTED)
 	for _, tc := range []struct {
 		request      *userv1.UpdateUserRequest
 		name, avatar string

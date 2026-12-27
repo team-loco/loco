@@ -29595,7 +29595,7 @@
               "$ref": "#/components/schemas/loco.user.v1.DashboardWidget"
             },
             "title": "widget_defaults",
-            "description": "One widget of each kind at its default size and settings, its id naming the kind; set when the\n request names an environment. A widget added to a layout needs an id of its own."
+            "description": "One widget of each kind the installation has, at its default size and settings, its id naming the\n kind; set when the request names an environment. A widget added to a layout needs an id of its own."
           }
         },
         "title": "GetPreferencesResponse",

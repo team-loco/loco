@@ -11,7 +11,6 @@ import { InlineCode } from "@/components/design/InlineCode";
 import { Notice } from "@/components/design/Notice";
 import { PageHeader, Section } from "@/components/design/Page";
 import { SaveBar } from "@/components/design/SaveBar";
-import { useMultiTenant } from "@/hooks/useMultiTenant";
 import { getErrorMessage } from "@/lib/error-handler";
 import { useDashboardLayout } from "@/lib/preferences";
 import { LeaveGuard } from "@/pages/resource/LeaveGuard";
@@ -22,14 +21,13 @@ import { DashboardSkeleton } from "./DashboardSkeleton";
 import { addWidget, countChanges } from "./layout";
 import { AllocationError, RangeSwitch, TrafficError } from "./Totals";
 import { WidgetGrid } from "./WidgetGrid";
-import { isDrawn, widgetKind, type DashboardScope } from "./widgets";
+import { widgetKind, type DashboardScope } from "./widgets";
 
 /** One environment's dashboard in the person's layout, and the mode that edits it. */
 export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardScope; newResource: ReactNode }) {
 	const { saved, defaults, error, refetch, save, reset } = useDashboardLayout(scope.environmentId);
-	const multiTenant = useMultiTenant();
-	// Set while customizing.
-	const [draft, setDraft] = useState<DashboardWidget[]>();
+	// Set while customizing: the layout the person started from, and theirs.
+	const [draft, setDraft] = useState<{ base: DashboardWidget[]; widgets: DashboardWidget[] }>();
 	const [adding, setAdding] = useState(false);
 	const [confirmingReset, setConfirmingReset] = useState(false);
 
@@ -46,15 +44,18 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 		);
 	}
 
-	const widgets = draft ?? saved;
-	const drawn = widgets.filter((widget) => isDrawn(widget, multiTenant));
+	const widgets = draft?.widgets ?? saved;
+	const drawn = widgets.filter((widget) => widgetKind(widget) !== undefined);
 	const followsRange = drawn.some((widget) => widgetKind(widget)?.followsRange === true);
-	const changes = draft === undefined ? 0 : countChanges(saved, draft);
+	const changes = draft === undefined ? 0 : countChanges(draft.base, draft.widgets);
 	const busy = save.isPending || reset.isPending;
 	const failure = save.error ?? reset.error;
 
 	const edit = (change: (current: DashboardWidget[]) => DashboardWidget[]) => {
-		setDraft((current) => current && change(current));
+		setDraft((current) => current && { ...current, widgets: change(current.widgets) });
+	};
+	const customize = () => {
+		setDraft((current) => current ?? { base: saved, widgets: saved });
 	};
 	const leave = () => {
 		save.reset();
@@ -62,7 +63,7 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 		setDraft(undefined);
 	};
 	const startAdding = () => {
-		setDraft(widgets);
+		customize();
 		setAdding(true);
 	};
 
@@ -71,12 +72,7 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 			{followsRange && <RangeSwitch scope={scope} />}
 			{draft === undefined ? (
 				<>
-					<Button
-						variant="outline"
-						onClick={() => {
-							setDraft(saved);
-						}}
-					>
+					<Button variant="outline" onClick={customize}>
 						<LayoutGridIcon />
 						Customize
 					</Button>
@@ -144,7 +140,7 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 							onDiscard={leave}
 							onSave={() => {
 								reset.reset();
-								save.mutate(draft, { onSuccess: leave });
+								save.mutate(draft.widgets, { onSuccess: leave });
 							}}
 						/>
 					)}
@@ -154,8 +150,8 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 				<AddWidgetSheet
 					open={adding}
 					onOpenChange={setAdding}
-					templates={defaults.filter((widget) => isDrawn(widget, multiTenant))}
-					draft={draft}
+					templates={defaults.filter((widget) => widgetKind(widget) !== undefined)}
+					draft={draft.widgets}
 					onAdd={(template) => {
 						edit((current) => addWidget(current, template, crypto.randomUUID()));
 					}}
@@ -180,7 +176,7 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 					setConfirmingReset(false);
 				}}
 			/>
-			<LeaveGuard dirty={changes > 0 && !busy} what="your dashboard layout" />
+			<LeaveGuard dirty={changes > 0} what="your dashboard layout" />
 		</>
 	);
 }

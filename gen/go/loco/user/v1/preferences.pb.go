@@ -569,8 +569,8 @@ type GetPreferencesResponse struct {
 	Workspace *WorkspacePreferences `protobuf:"bytes,2,opt,name=workspace,proto3" json:"workspace,omitempty"`
 	// Set when the request names an environment.
 	Environment *EnvironmentPreferences `protobuf:"bytes,3,opt,name=environment,proto3" json:"environment,omitempty"`
-	// One widget of each kind at its default size and settings, its id naming the kind; set when the
-	// request names an environment. A widget added to a layout needs an id of its own.
+	// One widget of each kind the installation has, at its default size and settings, its id naming the
+	// kind; set when the request names an environment. A widget added to a layout needs an id of its own.
 	WidgetDefaults []*DashboardWidget `protobuf:"bytes,4,rep,name=widget_defaults,json=widgetDefaults,proto3" json:"widget_defaults,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache

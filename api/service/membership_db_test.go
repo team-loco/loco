@@ -22,6 +22,7 @@ import (
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/tvm"
 	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
+	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 	"github.com/team-loco/loco/gen/go/loco/org/v1/orgv1connect"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -93,7 +94,7 @@ func newMembershipAPIWith(t *testing.T, invitations InvitationConfig) *membershi
 		server,
 		NewWorkspaceServer(pool, queries, limits.Defaults(), nil),
 	)
-	users := NewUserServer(pool, queries, machine)
+	users := NewUserServer(pool, queries, machine, configv1.DeploymentMode_DEPLOYMENT_MODE_MULTI_TENANT)
 	userv1connect.RegisterUserServiceHandler(server, users)
 	adminv1connect.RegisterUserAdminServiceHandler(server, users)
 	adminv1connect.RegisterSystemRoleServiceHandler(server, NewSystemRoleServer(pool, queries))

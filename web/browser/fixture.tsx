@@ -33,7 +33,7 @@ import { AccountPreferencesContext, useLoadAccountPreferences } from "@/lib/pref
 import { ThemeProvider } from "@/lib/ThemeProvider";
 import type { ThemeContextType } from "@/lib/theme-context";
 
-import { defaultLayout } from "./widget-defaults";
+import { defaultLayout, widgetDefaults } from "./widget-defaults";
 
 /** Fixed theme for tests that render outside the authenticated console. */
 export const staticTheme: ThemeContextType = {
@@ -78,10 +78,13 @@ export class FakeApi {
 		workspaces: Map<string, WorkspacePreferences>;
 		/** The layouts saved by environment; an environment without one has the default layout. */
 		dashboards: Map<string, DashboardWidget[]>;
+		/** Whether organizations share the installation, which decides the widgets it has. */
+		multiTenant: boolean;
 	} = {
 		account: { colorMode: ColorMode.SYSTEM, colorTheme: ColorTheme.LOCO },
 		workspaces: new Map(),
 		dashboards: new Map(),
+		multiTenant: false,
 	};
 
 	constructor() {
@@ -92,8 +95,13 @@ export class FakeApi {
 				environment:
 					environmentId === ""
 						? undefined
-						: { dashboard: { widgets: this.preferences.dashboards.get(environmentId) ?? defaultLayout } },
-				widgetDefaults: environmentId === "" ? [] : defaultLayout,
+						: {
+								dashboard: {
+									widgets:
+										this.preferences.dashboards.get(environmentId) ?? defaultLayout(this.preferences.multiTenant),
+								},
+							},
+				widgetDefaults: environmentId === "" ? [] : widgetDefaults(this.preferences.multiTenant),
 			}),
 			updatePreferences: ({ account, workspaceId, workspace, environmentId, environment, resetDashboard }) => {
 				const layout = environment?.dashboard;

@@ -1,5 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { ConfigService, DeploymentMode } from "@gen/loco/config/v1/config_pb";
+import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
@@ -149,13 +149,9 @@ for (const [days, requested, available] of [
 	});
 }
 
-test("Spend waits for hosted configuration", async () => {
+test("a shared installation's layout holds the Spend placeholder", async () => {
 	const api = apiForDays();
-	const config = api.hold<{ deploymentMode: DeploymentMode }>();
-	api.on(ConfigService, { getConfig: async () => await config.response });
+	api.preferences.multiTenant = true;
 	await setup("dashboard", desktop, api);
-	await expect.element(allocated()).toMatchTextContent("GiB memory");
-	await expect.element(page.getByLabelText("Spend: not available yet")).not.toBeInTheDocument();
-	config.release({ deploymentMode: DeploymentMode.MULTI_TENANT });
 	await expect.element(page.getByLabelText("Spend: not available yet")).toMatchTextContent("soon");
 });

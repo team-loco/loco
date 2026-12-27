@@ -40,8 +40,9 @@ export function Dashboard() {
 	);
 	const granted = usePollingWorkspaceResources(activeWorkspaceId, scoped);
 	const data = scoped ? granted : counted;
-	// A failed refresh keeps the page, and with it a layout being edited.
-	const failure = data.data === undefined ? listFailure(data.error, scoped) : null;
+	// A failed refresh keeps a layout being edited on screen; a workspace gone or refused takes the whole route.
+	const editable = !scoped && data.data !== undefined;
+	const failure = editable ? null : listFailure(data.error, scoped);
 	// The widgets cover the whole workspace, so the empty state waits on the workspace total.
 	const total = counted.data?.workspace?.resourceCount ?? 0;
 	const { drafts } = useDrafts(orgId, workspaceId, active?.id);

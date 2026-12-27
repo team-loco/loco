@@ -16,6 +16,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/reqctx"
 	"github.com/team-loco/loco/api/tvm"
+	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
 )
 
@@ -47,7 +48,7 @@ func TestDeleteUserRemovesAWorkspaceGrantThatCommitsWhileItWaits(t *testing.T) {
 	if _, err = qtx.LockUserForMembership(ctx, userID); err != nil {
 		t.Fatal(err)
 	}
-	server := NewUserServer(f.pool, f.queries, nil)
+	server := NewUserServer(f.pool, f.queries, nil, configv1.DeploymentMode_DEPLOYMENT_MODE_SELF_HOSTED)
 	scopes := []genDb.EntityScope{
 		{EntityType: genDb.EntityTypeUser, EntityID: userID, Scope: genDb.ScopeAdmin},
 	}
@@ -160,7 +161,7 @@ func TestDeleteUserClearsCreatorReferences(t *testing.T) {
 func testDeleteUserReference(t *testing.T, f *deployFixture, insert, reference string, clearsReference bool) {
 	t.Helper()
 	workspaceID := f.workspaceID(t)
-	server := NewUserServer(f.pool, f.queries, nil)
+	server := NewUserServer(f.pool, f.queries, nil, configv1.DeploymentMode_DEPLOYMENT_MODE_SELF_HOSTED)
 	ctx := t.Context()
 	var userID uuid.UUID
 	if err := f.pool.QueryRow(ctx, `INSERT INTO users (email) VALUES ($1) RETURNING id`,
@@ -239,7 +240,7 @@ func TestDeleteUserEventCarriesRemovedIdentity(t *testing.T) {
 			},
 		},
 	)
-	server := NewUserServer(f.pool, f.queries, nil)
+	server := NewUserServer(f.pool, f.queries, nil, configv1.DeploymentMode_DEPLOYMENT_MODE_SELF_HOSTED)
 
 	if _, err := server.DeleteUser(ctx, &userv1.DeleteUserRequest{UserId: userID.String()}); err != nil {
 		t.Fatal(err)
@@ -292,7 +293,7 @@ func TestDeleteUserRevokesSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := NewUserServer(f.pool, f.queries, nil)
+	server := NewUserServer(f.pool, f.queries, nil, configv1.DeploymentMode_DEPLOYMENT_MODE_SELF_HOSTED)
 
 	deleteCtx := reqctx.WithPrincipal(ctx, principal)
 	if _, err := server.DeleteUser(deleteCtx, &userv1.DeleteUserRequest{UserId: userID.String()}); err != nil {

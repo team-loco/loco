@@ -6,6 +6,7 @@ import (
 	"time"
 
 	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
+	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 
 	"github.com/google/uuid"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -114,7 +115,7 @@ func TestUserPagingSurvivesDeletingTheCursorRow(t *testing.T) {
 		}
 		newestFirst = append([]string{id.String()}, newestFirst...)
 	}
-	server := NewUserServer(f.pool, f.queries, nil)
+	server := NewUserServer(f.pool, f.queries, nil, configv1.DeploymentMode_DEPLOYMENT_MODE_SELF_HOSTED)
 	scopes := []genDb.EntityScope{{EntityType: genDb.EntityTypeSystem, EntityID: uuid.Nil, Scope: genDb.ScopeRead}}
 	scoped := reqctx.WithPrincipal(ctx, reqctx.Principal{Scopes: scopes})
 	list := func(t *testing.T, token string) ([]string, string) {

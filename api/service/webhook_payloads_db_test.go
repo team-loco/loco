@@ -23,6 +23,7 @@ import (
 	"github.com/team-loco/loco/api/webhooks"
 	"github.com/team-loco/loco/api/webhooks/webhookstest"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
+	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -241,7 +242,12 @@ func payloadUserDeleted(t *testing.T) *pgxpool.Pool {
 	seedInstallReceiver(t, f.pool)
 	userID := signUp(t, openResolver(t, f.pool), "leaving-subject", "leaving@example.com")
 	request := &userv1.DeleteUserRequest{UserId: userID.String()}
-	if _, err := NewUserServer(f.pool, f.queries, nil).DeleteUser(scoped(t, f.queries, userID), request); err != nil {
+	if _, err := NewUserServer(
+		f.pool,
+		f.queries,
+		nil,
+		configv1.DeploymentMode_DEPLOYMENT_MODE_SELF_HOSTED,
+	).DeleteUser(scoped(t, f.queries, userID), request); err != nil {
 		t.Fatal(err)
 	}
 	return f.pool

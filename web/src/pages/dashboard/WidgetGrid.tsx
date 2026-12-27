@@ -3,29 +3,36 @@ import type { CSSProperties } from "react";
 
 import { Section } from "@/components/design/Page";
 
-import { ROW_COLUMNS, blocks, type Block } from "./layout";
+import { ROW_COLUMNS, blocks, tilesPerRow, type Block } from "./layout";
 import { WidgetView } from "./WidgetView";
 import type { DashboardScope } from "./widgets";
 
 /** The narrowest a tile gets before its row wraps, and the space between tiles. */
 const TILE_PX = 180;
 const TILE_GAP_PX = 10;
-const TILE_COLUMNS = 4;
 
-function Tiles({ block, scope }: { block: Block; scope: DashboardScope }) {
-	const widgets = block.rows.flat();
-	const perRow = Math.max(TILE_COLUMNS, block.rows[0]!.length);
+function TileRow({ row, scope }: { row: DashboardWidget[]; scope: DashboardScope }) {
+	const perRow = tilesPerRow(row);
 	const share = `calc((100% - ${(perRow * TILE_GAP_PX).toString()}px) / ${perRow.toString()})`;
 	return (
-		<section
-			aria-label="Totals"
+		<div
 			className="grid gap-[10px] sm:auto-rows-[minmax(178px,auto)]"
 			style={{
 				gridTemplateColumns: `repeat(auto-fill, minmax(max(min(${TILE_PX.toString()}px, 100%), ${share}), 1fr))`,
 			}}
 		>
-			{widgets.map((widget, i) => (
+			{row.map((widget, i) => (
 				<WidgetView key={widget.id} widget={widget} scope={scope} growLeft={i % perRow === perRow - 1} />
+			))}
+		</div>
+	);
+}
+
+function Tiles({ block, scope }: { block: Block; scope: DashboardScope }) {
+	return (
+		<section aria-label="Totals" className="flex flex-col gap-[10px]">
+			{block.rows.map((row) => (
+				<TileRow key={row[0]!.id} row={row} scope={scope} />
 			))}
 		</section>
 	);
@@ -46,7 +53,7 @@ function Rows({ block, scope }: { block: Block; scope: DashboardScope }) {
 					<div
 						key={widget.id}
 						// A header is as tall as one with a button, so the cards beside each other line up.
-						className="col-span-full min-w-0 @3xl:[grid-column:span_var(--span)] [&>section>div:first-child]:min-h-9"
+						className="col-span-full min-w-0 @4xl:[grid-column:span_var(--span)] [&>section>div:first-child]:min-h-9"
 						style={{ "--span": widget.columns } as CSSProperties}
 					>
 						<WidgetView widget={widget} scope={scope} growLeft={last} />

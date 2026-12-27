@@ -89,8 +89,8 @@ export type GetPreferencesResponse = Message<"loco.user.v1.GetPreferencesRespons
   environment?: EnvironmentPreferences | undefined;
 
   /**
-   * One widget of each kind at its default size and settings, its id naming the kind; set when the
-   * request names an environment. A widget added to a layout needs an id of its own.
+   * One widget of each kind the installation has, at its default size and settings, its id naming the
+   * kind; set when the request names an environment. A widget added to a layout needs an id of its own.
    *
    * @generated from field: repeated loco.user.v1.DashboardWidget widget_defaults = 4;
    */
@@ -124,8 +124,8 @@ export type GetPreferencesResponseJson = {
   environment?: EnvironmentPreferencesJson;
 
   /**
-   * One widget of each kind at its default size and settings, its id naming the kind; set when the
-   * request names an environment. A widget added to a layout needs an id of its own.
+   * One widget of each kind the installation has, at its default size and settings, its id naming the
+   * kind; set when the request names an environment. A widget added to a layout needs an id of its own.
    *
    * @generated from field: repeated loco.user.v1.DashboardWidget widget_defaults = 4;
    */

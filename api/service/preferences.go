@@ -13,6 +13,7 @@ import (
 
 	"github.com/team-loco/loco/api/authz/actions"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
@@ -57,9 +58,9 @@ func (s *UserServer) GetPreferences(
 		resp.Workspace = workspace
 	}
 	if scope.environmentID != nil {
-		fillDefaults(environment, defaultEnvironmentPreferences())
+		fillDefaults(environment, defaultEnvironmentPreferences(s.deploymentMode))
 		resp.Environment = environment
-		resp.WidgetDefaults = defaultWidgets()
+		resp.WidgetDefaults = defaultWidgets(s.deploymentMode)
 	}
 	return resp, nil
 }
@@ -217,8 +218,8 @@ func defaultWorkspacePreferences() *userv1.WorkspacePreferences {
 
 // defaultEnvironmentPreferences lays the dashboard out with every widget that answers what is
 // happening in the environment without choosing a resource or a query first.
-func defaultEnvironmentPreferences() *userv1.EnvironmentPreferences {
-	widgets := slices.DeleteFunc(defaultWidgets(), addedByHand)
+func defaultEnvironmentPreferences(mode configv1.DeploymentMode) *userv1.EnvironmentPreferences {
+	widgets := slices.DeleteFunc(defaultWidgets(mode), addedByHand)
 	return &userv1.EnvironmentPreferences{Dashboard: &userv1.DashboardLayout{Widgets: widgets}}
 }
 
@@ -244,9 +245,10 @@ const (
 	narrowerHalf = 5
 )
 
-// defaultWidgets is one widget of each kind in the order Customize lists them, its id naming its kind.
-func defaultWidgets() []*userv1.DashboardWidget {
-	return []*userv1.DashboardWidget{
+// defaultWidgets is one widget of each kind the installation has, in the order Customize lists them,
+// its id naming its kind. Spend exists only where organizations share the installation.
+func defaultWidgets(mode configv1.DeploymentMode) []*userv1.DashboardWidget {
+	widgets := []*userv1.DashboardWidget{
 		{Id: "requests", Columns: quarterRow, Settings: &userv1.DashboardWidget_Requests{
 			Requests: &userv1.RequestsWidget{},
 		}},
@@ -287,4 +289,8 @@ func defaultWidgets() []*userv1.DashboardWidget {
 			Logs: &userv1.LogsWidget{},
 		}},
 	}
+	if mode == configv1.DeploymentMode_DEPLOYMENT_MODE_MULTI_TENANT {
+		return widgets
+	}
+	return slices.DeleteFunc(widgets, func(widget *userv1.DashboardWidget) bool { return widget.GetSpend() != nil })
 }

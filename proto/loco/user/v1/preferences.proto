@@ -28,8 +28,8 @@ message GetPreferencesResponse {
   WorkspacePreferences workspace = 2;
   // Set when the request names an environment.
   EnvironmentPreferences environment = 3;
-  // One widget of each kind at its default size and settings, its id naming the kind; set when the
-  // request names an environment. A widget added to a layout needs an id of its own.
+  // One widget of each kind the installation has, at its default size and settings, its id naming the
+  // kind; set when the request names an environment. A widget added to a layout needs an id of its own.
   repeated DashboardWidget widget_defaults = 4;
 }
 

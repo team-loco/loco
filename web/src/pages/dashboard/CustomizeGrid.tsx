@@ -7,24 +7,43 @@ import {
 	useSensor,
 	useSensors,
 	type Announcements,
+	type KeyboardCoordinateGetter,
 	type UniqueIdentifier,
 } from "@dnd-kit/core";
-import { SortableContext, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
+import { SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
 import { GripVerticalIcon, XIcon } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 
 import { Button } from "@/components/design/Button";
-import { Stepper } from "@/components/design/Stepper";
 import { cn } from "@/lib/utils";
 
-import { MIN_COLUMNS, ROW_COLUMNS, moveWidget, removeWidget, resizeWidget, spans } from "./layout";
+import { isTile, moveWidget, removeWidget, resizeWidget, spans } from "./layout";
+import { ResizeHandle } from "./ResizeHandle";
 import { WidgetView } from "./WidgetView";
 import { widgetKind, type DashboardScope } from "./widgets";
 
 /** Widgets stay in place during a drag: their sizes differ, so a preview of the new order would overlap them. */
 const holdStill = () => null;
+
+const ORDER_STEPS: Partial<Record<string, number>> = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
+
+/** The arrow keys step through the widgets in reading order, which reaches every place whatever the sizes. */
+const stepInOrder: KeyboardCoordinateGetter = (event, { context: { active, over, collisionRect, droppableRects } }) => {
+	const step = ORDER_STEPS[event.code];
+	if (step === undefined) return undefined;
+	event.preventDefault();
+	const items = (active?.data.current?.["sortable"] as { items: UniqueIdentifier[] } | undefined)?.items ?? [];
+	const next = items[items.indexOf(over?.id ?? active?.id ?? "") + step];
+	const target = next === undefined ? undefined : droppableRects.get(next);
+	if (target === undefined || collisionRect === null) return undefined;
+	// Centred on the target, so that it is the widget the drag is over.
+	return {
+		x: target.left + (target.width - collisionRect.width) / 2,
+		y: target.top + (target.height - collisionRect.height) / 2,
+	};
+};
 
 /** Each widget's name, numbered from the second of its kind. */
 function widgetLabels(widgets: readonly DashboardWidget[]): Map<UniqueIdentifier, string> {
@@ -78,7 +97,11 @@ function Cell({
 			ref={setNodeRef}
 			role="group"
 			aria-label={`${label} widget`}
-			className={cn("relative col-span-full min-w-0 p-2 @3xl:[grid-column:span_var(--span)]", isDragging && "z-30")}
+			className={cn(
+				"relative col-span-full min-w-0 p-2 @4xl:[grid-column:span_var(--span)]",
+				isTile(widget) && "@lg:col-span-30",
+				isDragging && "z-30",
+			)}
 			style={{ "--span": span, transform: CSS.Translate.toString(transform) } as CSSProperties}
 		>
 			<div
@@ -88,48 +111,31 @@ function Cell({
 					isOver && !isDragging && "border-solid border-foreground bg-panel2",
 				)}
 			>
-				<div className="flex flex-wrap items-center justify-between gap-2">
-					<span className="flex min-w-[min(130px,100%)] flex-1 items-center gap-1.5">
-						<Button
-							ref={setActivatorNodeRef}
-							variant="ghost"
-							size="icon-sm"
-							className="cursor-grab touch-none"
-							aria-label={`Move ${label}`}
-							{...attributes}
-							{...listeners}
-						>
-							<GripVerticalIcon />
-						</Button>
-						<span className="min-w-0 truncate text-[13px] text-fg2" title={label}>
-							{label}
-						</span>
+				<div className="flex items-center gap-1.5">
+					<Button
+						ref={setActivatorNodeRef}
+						variant="ghost"
+						size="icon-sm"
+						className="cursor-grab touch-none"
+						aria-label={`Move ${label}`}
+						{...attributes}
+						{...listeners}
+					>
+						<GripVerticalIcon />
+					</Button>
+					<span className="min-w-0 flex-1 truncate text-[13px] text-fg2" title={label}>
+						{label}
 					</span>
-					<span className="ml-auto flex items-center gap-1.5">
-						<span className="text-[12px] text-fg3" aria-hidden="true">
-							Width
-						</span>
-						<Stepper
-							label={`${label} width`}
-							value={widget.columns}
-							min={MIN_COLUMNS}
-							max={ROW_COLUMNS}
-							disabled={disabled}
-							onChange={onResize}
-						/>
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							disabled={disabled}
-							aria-label={`Remove ${label}`}
-							onClick={onRemove}
-						>
-							<XIcon />
-						</Button>
-					</span>
+					<Button variant="ghost" size="icon-sm" disabled={disabled} aria-label={`Remove ${label}`} onClick={onRemove}>
+						<XIcon />
+					</Button>
 				</div>
 				<div inert className="min-w-0 flex-1 [&>section>div:first-child]:min-h-9">
 					{children}
+				</div>
+				{/* Stacked widgets fill the width whatever their columns. */}
+				<div className="hidden justify-end @4xl:flex">
+					<ResizeHandle label={label} columns={widget.columns} disabled={disabled} onResize={onResize} />
 				</div>
 			</div>
 		</div>
@@ -151,7 +157,7 @@ export function CustomizeGrid({
 	const sensors = useSensors(
 		useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
 		useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
-		useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+		useSensor(KeyboardSensor, { coordinateGetter: stepInOrder }),
 	);
 	const labels = widgetLabels(widgets);
 	const shares = spans(widgets);
@@ -166,7 +172,7 @@ export function CustomizeGrid({
 		>
 			<SortableContext items={widgets.map((widget) => widget.id)} strategy={holdStill}>
 				<div className="@container">
-					<div className="-m-2 grid grid-cols-1 @3xl:grid-cols-[repeat(60,minmax(0,1fr))]">
+					<div data-columns className="-m-2 grid grid-cols-60">
 						{widgets.map((widget, i) => (
 							<Cell
 								key={widget.id}
