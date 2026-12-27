@@ -76,11 +76,25 @@ func metricFieldSQL(
 	case ResourceField:
 		return resourceSQL(resource, field, resources, b)
 	case RegionField:
-		return regionSQL(field, b)
+		return exactRegionSQL(field, b)
 	case ReplicaField:
 		return stringMatch("Replica", field, b)
 	}
 	return attributeSQL(field, own, b)
+}
+
+// exactRegionSQL matches a region written as recorded or in the lower case of region codes, with a
+// comparison the metrics tables' ResourceAttributes indexes can serve.
+func exactRegionSQL(field logquery.Field, b binder) string {
+	match := func(value string) string {
+		field.Value = value
+		return stringMatch("ResourceAttributes["+b.str(regionAttribute)+"]", field, b)
+	}
+	typed, lower := field.Value, strings.ToLower(field.Value)
+	if typed == lower {
+		return match(lower)
+	}
+	return "(" + match(typed) + " OR " + match(lower) + ")"
 }
 
 // systemMetricColumn is the column that holds the identity SystemFields rewrote a field to.

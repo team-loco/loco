@@ -48,6 +48,10 @@ func TestMetricsFilterReadsNamedFieldsFromTheirColumns(t *testing.T) {
 		args                  []any
 	}{
 		{testWorkspaceID, "replica:web-*", "startsWith(Replica, ?)", []any{"web-"}},
+		{
+			testWorkspaceID, "region:NYC", "(ResourceAttributes[?] = ? OR ResourceAttributes[?] = ?)",
+			[]any{regionAttribute, "NYC", regionAttribute, "nyc"},
+		},
 		{system, "-component:loco-api", "NOT ServiceName = ?", []any{"loco-api"}},
 		{system, "cluster:us-*", "startsWith(ClusterId, ?)", []any{"us-"}},
 		{system, "node:n1", "NodeName = ?", []any{"n1"}},

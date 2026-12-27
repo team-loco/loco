@@ -132,7 +132,7 @@ The `query` field of `QueryMetrics` and `QueryRequestMetrics` takes the same syn
 | Field | Matches |
 | --- | --- |
 | `resource` | The resource with this name, ignoring case. |
-| `region` | The region the point was recorded in, ignoring case. |
+| `region` | The region the point was recorded in. The value matches as written or in lower case, so `US-CA-1` finds `us-ca-1`. |
 | `replica` | The replica, written as in log queries. |
 | any other key | The data point attribute of that name, or the resource attribute when the point has no such attribute. `QueryRequestMetrics` reads the gateway's access log, whose attributes include `method` and `response_code`. |
 
