@@ -3,7 +3,16 @@ import { DashboardWidgetSchema, ErrorStatuses, type DashboardWidget } from "@gen
 import { describe, expect, test } from "bun:test";
 
 import { countChanges } from "./layout";
-import { namedResources, shortSpan, widgetNotes, widgetSpanMs, withRange, withSetting } from "./widgets";
+import {
+	namedResources,
+	pickSetting,
+	shortSpan,
+	widgetKind,
+	widgetNotes,
+	widgetSpanMs,
+	withRange,
+	withSetting,
+} from "./widgets";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -77,4 +86,14 @@ describe("what a widget shows", () => {
 		expect(widgetNotes(events, undefined, 7 * DAY_MS, undefined)).toEqual([{ label: "Range", value: "Past 24 hours" }]);
 		expect(widgetNotes(events, undefined, undefined, undefined)).toEqual([]);
 	});
+});
+
+test("a region picked for one resource leaves with it", () => {
+	const chart = create(DashboardWidgetSchema, {
+		settings: { case: "resourceChart", value: { resourceId: "a", region: "east" } },
+	});
+	const resource = widgetKind(chart)!.settings!.find((s) => s.control === "resource")!;
+	expect(pickSetting(chart, resource, "b").settings.value).toMatchObject({ resourceId: "b", region: "" });
+	expect(pickSetting(chart, resource, "a").settings.value).toMatchObject({ region: "east" });
+	expect(namedResources(chart)).toEqual(["a"]);
 });

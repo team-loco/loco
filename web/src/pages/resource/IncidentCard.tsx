@@ -87,7 +87,7 @@ export function IncidentCard({
 					label={`Last log lines in ${region.name}`}
 					workspaceId={workspaceId}
 					environmentId={environmentId}
-					resourceId={resourceId}
+					resourceIds={[resourceId]}
 					query={query}
 					at={at}
 					href={logsHref(query, at)}

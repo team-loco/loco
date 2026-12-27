@@ -239,6 +239,16 @@ export function queryStr(tokens: Token[], text: string): string {
 	return [...tokens.map(tokStr), grouped].filter(Boolean).join(" ");
 }
 
+/** `query` narrowed to the lines of any of the named resources; every resource when none are named. */
+export function withResources(query: string, names: readonly string[]): string {
+	// Terms side by side must all match, so two resources are joined with OR.
+	const any = names.map((name) => `resource:${name}`).join(" OR ");
+	const resources = names.length > 1 ? `(${any})` : any;
+	const rest = query.trim();
+	const grouped = resources !== "" && hasBoolean(rest) ? `(${rest})` : rest;
+	return [resources, grouped].filter(Boolean).join(" ");
+}
+
 /** Splits a query into chips and text. A query with AND, OR or parentheses stays whole text, so its order holds. */
 export function parseQuery(q: string): { tokens: Token[]; text: string } {
 	if (hasBoolean(q)) return { tokens: [], text: q.replace(/\s+/g, " ").trim() };

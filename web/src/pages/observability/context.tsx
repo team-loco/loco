@@ -60,6 +60,8 @@ export interface ObsResource {
 export interface GoToOptions {
 	range?: TimeWindow | undefined;
 	tokens?: Token[] | undefined;
+	/** Free text beside `tokens`; naming tokens alone drops the current text. */
+	text?: string | undefined;
 	focusTs?: number | undefined;
 	trace?: string | undefined;
 	span?: string | undefined;
@@ -144,7 +146,7 @@ function useObsParams(view: ObservabilityView, orgId: string | null, workspaceId
 		/** The range, query, focus and trace a jump to another view carries. */
 		link: (opts: GoToOptions) => ({
 			...windowValues(opts.range ?? range),
-			q: queryStr(opts.tokens ?? tokens, opts.tokens ? "" : text) || null,
+			q: queryStr(opts.tokens ?? tokens, opts.text ?? (opts.tokens ? "" : text)) || null,
 			at: opts.focusTs ?? null,
 			trace: opts.trace ?? null,
 			span: opts.span ?? null,

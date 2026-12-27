@@ -22,7 +22,7 @@ import { addWidget, countChanges } from "./layout";
 import { AllocationError, RangeSwitch, TrafficError, useRange } from "./Totals";
 import { usePickedFilters } from "./usePickedFilters";
 import { WidgetGrid } from "./WidgetGrid";
-import { widgetKind, type DashboardScope } from "./widgets";
+import { readsTraffic, widgetKind, type DashboardScope } from "./widgets";
 
 interface Draft {
 	base: DashboardWidget[];
@@ -56,6 +56,7 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 	const widgets = draft?.widgets ?? saved;
 	const drawn = widgets.filter((widget) => widgetKind(widget) !== undefined);
 	const ranged = drawn.filter((widget) => widgetKind(widget)?.followsRange === true);
+	const measured = drawn.filter(readsTraffic);
 	// The header offers a range while a widget has none of its own.
 	const followsRange = ranged.some((widget) => widget.rangeSeconds === undefined);
 	const firstDeploymentsId = drawn.find((widget) => widget.settings.case === "deployments")?.id;
@@ -122,7 +123,7 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 	return (
 		<>
 			<PageHeader title="Dashboard" actions={actions} />
-			{ranged.length > 0 && <TrafficError widgets={ranged} scope={scope} />}
+			{measured.length > 0 && <TrafficError widgets={measured} scope={scope} />}
 			{drawn.some((widget) => widget.settings.case === "allocated") && <AllocationError scope={scope} />}
 			{drawn.length === 0 ? (
 				<Section>

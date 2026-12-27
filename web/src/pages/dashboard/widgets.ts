@@ -1,5 +1,11 @@
 import { ResourceType } from "@gen/loco/resource/v1/resource_pb";
-import { DeploymentsFilter, ErrorStatuses, type DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
+import {
+	DeploymentsFilter,
+	ErrorStatuses,
+	LatencyPercentile,
+	ResourceMetric,
+	type DashboardWidget,
+} from "@gen/loco/user/v1/preferences_pb";
 
 import type { Fact } from "@/lib/facts";
 import { formatSpan, spanLabel } from "@/lib/obs-time";
@@ -22,8 +28,20 @@ export type Setting =
 			anyEnvironment?: true;
 	  }
 	| {
+			control: "resource";
+			field: "resourceId";
+			label: string;
+			/** What no resource means. */
+			empty: string;
+			type: ResourceType;
+			/** The setting that holds a fact about the resource, emptied when another is picked. */
+			clears: "region";
+	  }
+	| { control: "region"; field: "region"; label: string }
+	| { control: "query"; field: "query"; label: string }
+	| {
 			control: "choice";
-			field: "statuses" | "filter" | "includeWarnings" | "failedOnly";
+			field: "statuses" | "filter" | "includeWarnings" | "failedOnly" | "percentile" | "metric";
 			label: string;
 			/** A `note` is what the card says while the option is picked. */
 			options: readonly { value: number | boolean; label: string; note?: Fact }[];
@@ -89,6 +107,25 @@ const WIDGET_KINDS: Partial<Record<WidgetKind, WidgetKindInfo>> = {
 						label: "4xx and 5xx",
 						note: { label: "Counts", value: "4xx and 5xx" },
 					},
+				],
+			},
+		],
+	},
+	latency: {
+		name: "Latency",
+		description: "Response time of public resources at one percentile",
+		tile: true,
+		followsRange: true,
+		settings: [
+			PUBLIC_RESOURCES,
+			{
+				control: "choice",
+				field: "percentile",
+				label: "Percentile",
+				options: [
+					{ value: LatencyPercentile.P50, label: "p50" },
+					{ value: LatencyPercentile.P95, label: "p95" },
+					{ value: LatencyPercentile.P99, label: "p99" },
 				],
 			},
 		],
@@ -185,11 +222,52 @@ const WIDGET_KINDS: Partial<Record<WidgetKind, WidgetKindInfo>> = {
 			},
 		],
 	},
+	resourceChart: {
+		name: "Resource chart",
+		description: "One metric of one resource over time",
+		followsRange: true,
+		settings: [
+			{
+				control: "resource",
+				field: "resourceId",
+				label: "Resource",
+				empty: "No resource picked",
+				type: ResourceType.SERVICE,
+				clears: "region",
+			},
+			{
+				control: "choice",
+				field: "metric",
+				label: "Metric",
+				options: [
+					{ value: ResourceMetric.CPU, label: "CPU" },
+					{ value: ResourceMetric.MEMORY, label: "Memory" },
+					{ value: ResourceMetric.REQUESTS, label: "Requests" },
+					{ value: ResourceMetric.ERRORS, label: "Errors" },
+					{ value: ResourceMetric.LATENCY, label: "Latency" },
+				],
+			},
+			{ control: "region", field: "region", label: "Region" },
+		],
+	},
+	logs: {
+		name: "Logs",
+		description: "The newest lines of a log query",
+		followsRange: true,
+		settings: [{ control: "query", field: "query", label: "Query" }, ANY_RESOURCES],
+	},
 };
 
 export function widgetKind(widget: DashboardWidget): WidgetKindInfo | undefined {
 	const kind = widget.settings.case;
 	return kind === undefined ? undefined : WIDGET_KINDS[kind];
+}
+
+const TRAFFIC_KINDS = new Set<WidgetKind>(["requests", "errors", "latency", "bandwidthOut"]);
+
+/** Whether the widget is a tile of public traffic, whose failed reads the page reports together. */
+export function readsTraffic(widget: DashboardWidget): boolean {
+	return widget.settings.case !== undefined && TRAFFIC_KINDS.has(widget.settings.case);
 }
 
 /** The stored value of one setting. */
@@ -203,6 +281,13 @@ export function withSetting(widget: DashboardWidget, field: Setting["field"], va
 	return { ...widget, settings: settings as DashboardWidget["settings"] };
 }
 
+/** The widget with a value picked for `setting`, and whatever described the value before it emptied. */
+export function pickSetting(widget: DashboardWidget, setting: Setting, value: unknown): DashboardWidget {
+	const picked = withSetting(widget, setting.field, value);
+	const stale = setting.control === "resource" && settingValue(widget, setting.field) !== value;
+	return stale ? withSetting(picked, setting.clears, "") : picked;
+}
+
 /** The widget showing `seconds` before now; undefined follows the dashboard. */
 export function withRange(widget: DashboardWidget, seconds: number | undefined): DashboardWidget {
 	const { rangeSeconds: _, ...rest } = widget;
@@ -211,8 +296,11 @@ export function withRange(widget: DashboardWidget, seconds: number | undefined):
 
 /** The resources the widget's settings name, which may include deleted ones. */
 export function namedResources(widget: DashboardWidget): readonly string[] {
-	const setting = widgetKind(widget)?.settings?.find((s) => s.control === "resources");
-	return setting === undefined ? [] : (settingValue(widget, setting.field) as readonly string[]);
+	const setting = widgetKind(widget)?.settings?.find((s) => s.control === "resources" || s.control === "resource");
+	if (setting === undefined) return [];
+	const value = settingValue(widget, setting.field) as string | readonly string[];
+	if (typeof value !== "string") return value;
+	return value === "" ? [] : [value];
 }
 
 /** The time a widget that follows the range shows, within what the workspace retains. */
@@ -260,6 +348,10 @@ export function widgetNotes(
 	const notes: Fact[] = compared && differs ? [{ label: "Range", value: spanLabel(shownMs) }] : [];
 	for (const setting of kind?.settings ?? []) {
 		if (setting.control === "resources" && found !== undefined) notes.push(...resourceNotes(setting, found));
+		if (setting.control === "region" || setting.control === "query") {
+			const value = settingValue(widget, setting.field) as string;
+			if (value !== "") notes.push({ label: setting.label, value });
+		}
 		if (setting.control !== "choice") continue;
 		const note = setting.options.find((o) => o.value === settingValue(widget, setting.field))?.note;
 		if (note !== undefined) notes.push(note);

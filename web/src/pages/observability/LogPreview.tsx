@@ -8,7 +8,8 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/design/Sheet";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useNow } from "@/hooks/useNow";
-import { useQueryLogs } from "@/hooks/useQueryLogs";
+import { isRefused, useQueryLogs } from "@/hooks/useQueryLogs";
+import { getErrorMessage } from "@/lib/error-handler";
 import { AROUND_MS, aroundWindow, HOUR_MS } from "@/lib/obs-time";
 import { msToTimestamp } from "@/lib/time";
 
@@ -32,7 +33,8 @@ function foldRepeats(rows: LogRow[], cut: boolean): PreviewRow[] {
 	const folded: PreviewRow[] = [];
 	for (const row of rows) {
 		const last = folded.at(-1);
-		const same = last?.message === row.message && last.level === row.level && last.replica === row.replica;
+		const sameSource = last?.resourceId === row.resourceId && last.replica === row.replica;
+		const same = sameSource && last.message === row.message && last.level === row.level;
 		if (same) folded.pop();
 		folded.push({ ...row, repeats: same ? last.repeats + 1 : 1, cut: cut && folded.length === 0 });
 	}
@@ -83,25 +85,38 @@ const SKELETON = (
 );
 
 /**
- * The newest lines of a log query in the Logs table's rows: within five minutes of `at`, or the last hour without
- * it. Lines stay on screen while newer ones load, and a row opens its details in the Logs page's drawer.
+ * The newest lines of a log query in the Logs table's rows: within five minutes of `at`, or the last `spanMs`
+ * without it. Lines stay on screen while newer ones load, and a row opens its details in the Logs page's drawer.
+ * A query the server refuses shows the server's message.
  */
 export function LogPreview({
 	label,
 	workspaceId,
 	environmentId,
-	resourceId,
+	resourceIds,
 	query,
 	at,
+	spanMs = HOUR_MS,
+	enabled = query !== "",
+	live = true,
+	linkQuery = query,
 	href,
 	empty,
 }: {
 	label: string;
 	workspaceId: string;
 	environmentId: string;
-	resourceId: string;
+	/** Empty reads every resource of the environment. */
+	resourceIds: string[];
 	query: string;
 	at: number | undefined;
+	spanMs?: number;
+	/** Whether the lines are to be read; an empty query reads nothing unless this says so. */
+	enabled?: boolean;
+	/** Whether the lines reload as they age. */
+	live?: boolean;
+	/** The query the Logs page needs to show the same lines. */
+	linkQuery?: string;
 	/** The query's lines on the Logs page. */
 	href: string | undefined;
 	/** Shown when the query has no lines. */
@@ -118,13 +133,14 @@ export function LogPreview({
 	const logs = useQueryLogs({
 		workspaceId,
 		environmentId,
-		resourceIds: [resourceId],
-		spanMs: at === undefined ? HOUR_MS : 2 * AROUND_MS,
+		resourceIds,
+		spanMs: at === undefined ? spanMs : 2 * AROUND_MS,
 		...(at === undefined ? {} : { startTime: msToTimestamp(at - AROUND_MS) }),
-		...(reachesNow ? { refetchMs: REFRESH_MS } : { endTime: msToTimestamp(end) }),
+		...(reachesNow ? {} : { endTime: msToTimestamp(end) }),
+		...(reachesNow && live ? { refetchMs: REFRESH_MS } : {}),
 		query,
 		limit: FETCHED_LINES,
-		enabled: query !== "",
+		enabled: enabled && live,
 		keepPrevious: true,
 	});
 	const rows = foldRepeats(toRows(logs.entries.toReversed(), NO_RESOURCES), logs.entries.length >= FETCHED_LINES).slice(
@@ -139,6 +155,7 @@ export function LogPreview({
 			setWidths(functionalUpdate(updater, widths));
 		},
 	});
+	const failure = isRefused(logs.error) ? getErrorMessage(logs.error) : "Failed to load logs";
 	const openedIndex = opened === null ? -1 : rows.findIndex((row) => row.key === opened.key);
 	return (
 		<div className="flex min-w-0 flex-col gap-1.5">
@@ -152,12 +169,12 @@ export function LogPreview({
 					showHeader={false}
 					ruled
 					className="text-[12px] [--row-h:30px] [&_td]:py-1"
-					loading={logs.isLoading}
+					loading={enabled && logs.isPending}
 					skeleton={SKELETON}
 					skeletonRows={2}
 					empty={
 						<div className="px-3 py-2.5 font-mono text-[11.5px] whitespace-pre-wrap text-fg3 [overflow-wrap:anywhere]">
-							{logs.error === null ? empty : "Failed to load logs"}
+							{logs.error === null ? empty : failure}
 						</div>
 					}
 					activeRowId={opened?.key ?? null}
@@ -182,7 +199,7 @@ export function LogPreview({
 						<ObsProvider orgId={activeOrgId} workspaceId={workspaceId} view="logs">
 							<PreviewLogDetail
 								row={opened}
-								query={query}
+								query={linkQuery}
 								onPrev={
 									openedIndex > 0
 										? () => {
@@ -223,14 +240,17 @@ function PreviewLogDetail({
 	onNext: (() => void) | null;
 	onClose: () => void;
 }) {
-	const { goTo } = useObs();
+	const { goTo, resourceById } = useObs();
+	const parsed = parseQuery(query);
+	const resource = resourceById.get(row.resourceId);
+	const named = resource === undefined ? row : { ...row, resourceName: resource.slug, color: resource.color };
 	const openLogs = (tokens: Token[]) => {
-		goTo("logs", { range: aroundWindow(row.ts, Date.now()), tokens, focusTs: row.ts });
+		goTo("logs", { range: aroundWindow(row.ts, Date.now()), tokens, text: parsed.text, focusTs: row.ts });
 	};
 	return (
 		<LogDetail
 			key={row.key}
-			row={row}
+			row={named}
 			title={SheetTitle}
 			words={[]}
 			columns={[]}
@@ -238,10 +258,10 @@ function PreviewLogDetail({
 			onNext={onNext}
 			onClose={onClose}
 			onFilterToken={(token) => {
-				openLogs([...parseQuery(query).tokens, token]);
+				openLogs([...parsed.tokens, token]);
 			}}
 			onAround={() => {
-				openLogs(parseQuery(query).tokens);
+				openLogs(parsed.tokens);
 			}}
 		/>
 	);

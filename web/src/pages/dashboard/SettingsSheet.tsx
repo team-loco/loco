@@ -5,13 +5,15 @@ import { SegmentedChoice } from "@/components/design/SegmentedChoice";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/design/Sheet";
 import { Stepper } from "@/components/design/Stepper";
 
+import { LogQueryField } from "./LogQueryField";
+import { RegionField } from "./RegionField";
 import { ResourceField } from "./ResourceField";
 import {
 	MAX_ROWS,
 	MIN_ROWS,
+	pickSetting,
 	settingValue,
 	widgetKind,
-	withSetting,
 	type DashboardScope,
 	type Setting,
 } from "./widgets";
@@ -31,6 +33,40 @@ function SettingControl({
 }) {
 	const value = settingValue(widget, setting.field);
 	switch (setting.control) {
+		case "resource":
+			return (
+				<ResourceField
+					setting={{ ...setting, max: 1 }}
+					value={value === "" ? [] : [value as string]}
+					scope={scope}
+					disabled={disabled}
+					onChange={(ids) => {
+						onChange(ids[0] ?? "");
+					}}
+				/>
+			);
+		case "region":
+			return (
+				<RegionField
+					label={setting.label}
+					value={value as string}
+					widget={widget}
+					scope={scope}
+					disabled={disabled}
+					onChange={onChange}
+				/>
+			);
+		case "query":
+			return (
+				<LogQueryField
+					label={setting.label}
+					value={value as string}
+					widget={widget}
+					scope={scope}
+					disabled={disabled}
+					onChange={onChange}
+				/>
+			);
 		case "resources":
 			return (
 				<ResourceField
@@ -110,7 +146,7 @@ export function SettingsSheet({
 							scope={scope}
 							disabled={disabled}
 							onChange={(value) => {
-								onChange(withSetting(widget, setting.field, value));
+								onChange(pickSetting(widget, setting, value));
 							}}
 						/>
 					))}
