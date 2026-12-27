@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/team-loco/loco/internal/ingesttoken"
 	"github.com/team-loco/loco/tests/e2e/platform"
 )
 
@@ -311,12 +312,13 @@ func (cp *controlPlane) upgrade(t *testing.T, overrides ...string) {
 	cp.waitAPIReady(t)
 }
 
-// waitAPIReady waits until every API pod passes its readiness check in one round and the kubelet marks it Ready.
+// waitAPIReady waits until every API pod reads its signing keys from OpenBao in one round and the
+// kubelet marks it Ready. A pod whose token OpenBao rejects logs in again after the read fails.
 func (cp *controlPlane) waitAPIReady(t *testing.T) {
 	t.Helper()
-	path, port := cp.apiReadinessProbe(t)
+	port := cp.apiPort(t)
 	selector := "app=" + release + "-api"
-	platform.Eventually(t, loginTimeout, "every API pod passes its readiness check", func(ctx context.Context) error {
+	platform.Eventually(t, loginTimeout, "every API pod reads its signing keys", func(ctx context.Context) error {
 		rawPods, err := c.Kubectl(ctx, "-n", cp.namespace, "get", "pods", "-l", selector,
 			"-o", "jsonpath={.items[*].metadata.name}")
 		if err != nil {
@@ -327,7 +329,7 @@ func (cp *controlPlane) waitAPIReady(t *testing.T) {
 			return fmt.Errorf("no API pods match %s", selector)
 		}
 		for _, pod := range pods {
-			raw := "/api/v1/namespaces/" + cp.namespace + "/pods/" + pod + ":" + port + "/proxy" + path
+			raw := "/api/v1/namespaces/" + cp.namespace + "/pods/" + pod + ":" + port + "/proxy" + ingesttoken.JWKSPath
 			if _, err := c.Kubectl(ctx, "get", "--raw", raw); err != nil {
 				return fmt.Errorf("%s: %w", pod, err)
 			}
@@ -338,8 +340,8 @@ func (cp *controlPlane) waitAPIReady(t *testing.T) {
 		"--timeout", installTimeout.String())
 }
 
-// apiReadinessProbe returns the API readiness probe's path and its port as a number.
-func (cp *controlPlane) apiReadinessProbe(t *testing.T) (string, string) {
+// apiPort returns the port the API's readiness probe asks, as a number.
+func (cp *controlPlane) apiPort(t *testing.T) string {
 	t.Helper()
 	var deployment struct {
 		Spec struct {
@@ -348,7 +350,6 @@ func (cp *controlPlane) apiReadinessProbe(t *testing.T) (string, string) {
 					Containers []struct {
 						ReadinessProbe struct {
 							HTTPGet struct {
-								Path string          `json:"path"`
 								Port json.RawMessage `json:"port"`
 							} `json:"httpGet"`
 						} `json:"readinessProbe"`
@@ -366,7 +367,7 @@ func (cp *controlPlane) apiReadinessProbe(t *testing.T) (string, string) {
 	probe := container.ReadinessProbe.HTTPGet
 	var number int
 	if json.Unmarshal(probe.Port, &number) == nil {
-		return probe.Path, strconv.Itoa(number)
+		return strconv.Itoa(number)
 	}
 	var name string
 	if err := json.Unmarshal(probe.Port, &name); err != nil {
@@ -374,11 +375,11 @@ func (cp *controlPlane) apiReadinessProbe(t *testing.T) (string, string) {
 	}
 	for _, p := range container.Ports {
 		if p.Name == name {
-			return probe.Path, strconv.Itoa(p.ContainerPort)
+			return strconv.Itoa(p.ContainerPort)
 		}
 	}
 	t.Fatalf("the API container has no port named %q", name)
-	return "", ""
+	return ""
 }
 
 //nolint:thelper // a step of TestControlPlane
