@@ -598,7 +598,8 @@ test.each([30, 31])("the widget asks for one page of %i resources and draws at m
 	expect(api.requests(ResourceService, "listWorkspaceResources")).toContainEqual(
 		expect.objectContaining({ pageSize: 30, includeTotalCount: true }),
 	);
-	expect(api.requests(ResourceService, "listResourceOutputs")).toHaveLength(count > 30 ? 0 : 1);
+	const reads = api.requests(ResourceService, "listResourceOutputs");
+	expect(reads).toEqual(count > 30 ? [] : [expect.objectContaining({ referencesOnly: true })]);
 	expect(map.elements()).toHaveLength(count > 30 ? 0 : 1);
 });
 

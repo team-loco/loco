@@ -776,6 +776,67 @@ func TestListResourceOutputsListsBuiltInsVariablesAndUsers(t *testing.T) {
 	}
 }
 
+func TestListResourceOutputsWithReferencesOnlyNamesTheSameUsers(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	apiID := f.otherResource(t, referencedService)
+	f.saveSettings(t, apiID, map[string]string{dbHostName: dbHostValue})
+	f.saveSettings(t, f.resourceID, map[string]string{apiURLName: ref(referencedService, varref.PrivateURL)})
+	server := NewResourceServer(
+		f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), nil, nil, nil, nil,
+	)
+	readsOne := f.asCreator(t, genDb.EntityScope{
+		EntityType: genDb.EntityTypeResource, EntityID: apiID, Scope: genDb.ScopeRead,
+	})
+	for label, tc := range map[string]struct {
+		ctx        context.Context
+		resourceID string
+		code       connect.Code
+		users      int
+	}{
+		"owner":                                 {ctx: f.orgAdmin(t), users: 1},
+		"read-only member":                      {ctx: f.asCreator(t, f.workspaceReadScopes(t)...), users: 1},
+		"reader of one resource":                {ctx: readsOne, code: connect.CodeNotFound},
+		"reader of one resource, asking for it": {ctx: readsOne, resourceID: apiID.String()},
+		"reader of one resource, asking for another": {
+			ctx: readsOne, resourceID: f.resourceID.String(), code: connect.CodePermissionDenied,
+		},
+	} {
+		list := func(referencesOnly bool) (*resourcev1.ListResourceOutputsResponse, error) {
+			return server.ListResourceOutputs(tc.ctx, &resourcev1.ListResourceOutputsRequest{
+				EnvironmentId: f.envID.String(), ResourceId: tc.resourceID, ReferencesOnly: referencesOnly,
+			})
+		}
+		whole, wholeErr := list(false)
+		references, referencesErr := list(true)
+		if tc.code != 0 {
+			if connect.CodeOf(wholeErr) != tc.code || connect.CodeOf(referencesErr) != tc.code {
+				t.Errorf("%s: %v with outputs and %v with references only, want %v",
+					label, wholeErr, referencesErr, tc.code)
+			}
+			continue
+		}
+		if wholeErr != nil || referencesErr != nil {
+			t.Errorf("%s: %v with outputs and %v with references only", label, wholeErr, referencesErr)
+			continue
+		}
+		users := 0
+		for _, resource := range whole.GetResources() {
+			users += len(resource.GetUsedBy())
+			if len(resource.GetOutputs()) == 0 {
+				t.Errorf("%s: %s lists no outputs", label, resource.GetResourceSlug())
+			}
+			resource.Outputs = nil
+		}
+		if users != tc.users {
+			t.Errorf("%s: %d users, want %d", label, users, tc.users)
+		}
+		if !proto.Equal(references, whole) {
+			t.Errorf("%s: references only = %v, want %v", label, references, whole)
+		}
+	}
+}
+
 func TestRegionUpdateKeepsTheResolvedVariablesOfTheRunningDeployment(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)

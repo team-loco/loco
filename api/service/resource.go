@@ -1326,7 +1326,8 @@ func (s *ResourceServer) GetResourceEnv(
 
 // ListResourceOutputs lists what each resource of the workspace provides to references in the
 // environment. Variables that do not resolve are left out. With resource_id it lists only that
-// resource, and resolves its variables against nothing but the resource itself.
+// resource, and resolves its variables against nothing but the resource itself. With
+// references_only it lists no outputs.
 func (s *ResourceServer) ListResourceOutputs(
 	ctx context.Context,
 	req *resourcev1.ListResourceOutputsRequest,
@@ -1353,7 +1354,11 @@ func (s *ResourceServer) ListResourceOutputs(
 		); err != nil {
 			return nil, err
 		}
-		references, err = loadVariableReferences(ctx, s.queries, env.WorkspaceID, env.ID)
+		if req.GetReferencesOnly() {
+			references.targets, err = listEnvironmentTargets(ctx, s.queries, env.WorkspaceID, env.ID)
+		} else {
+			references, err = loadVariableReferences(ctx, s.queries, env.WorkspaceID, env.ID)
+		}
 		usedBy = resourceUsers(references.targets)
 	} else {
 		references.targets, err = s.resourceTarget(ctx, env, *only)
@@ -1368,19 +1373,9 @@ func (s *ResourceServer) ListResourceOutputs(
 		if target.resourceType == genDb.ResourceTypeJob {
 			continue
 		}
-		outputs := []*resourcev1.ResourceOutput{}
-		for _, output := range varref.Outputs(target.slug, target.target) {
-			value := output.Value
-			if output.Secret {
-				value = ""
-			}
-			outputs = append(outputs, &resourcev1.ResourceOutput{
-				Key: output.Key, Value: value, BuiltIn: true, Secret: output.Secret,
-			})
-		}
-		resolved := resolvableVariables(references.environment, target.slug, target.target)
-		for _, key := range slices.Sorted(maps.Keys(resolved)) {
-			outputs = append(outputs, &resourcev1.ResourceOutput{Key: key, Value: resolved[key]})
+		var outputs []*resourcev1.ResourceOutput
+		if !req.GetReferencesOnly() {
+			outputs = providedOutputs(references.environment, target)
 		}
 		resources = append(resources, &resourcev1.ResourceOutputs{
 			ResourceId:           target.id.String(),
@@ -1392,6 +1387,26 @@ func (s *ResourceServer) ListResourceOutputs(
 		})
 	}
 	return &resourcev1.ListResourceOutputsResponse{Resources: resources}, nil
+}
+
+// providedOutputs lists the built-in outputs of target and its variables that resolve in env.
+func providedOutputs(env varref.Environment, target environmentTarget) []*resourcev1.ResourceOutput {
+	builtIns := varref.Outputs(target.slug, target.target)
+	resolved := resolvableVariables(env, target.slug, target.target)
+	outputs := make([]*resourcev1.ResourceOutput, 0, len(builtIns)+len(resolved))
+	for _, output := range builtIns {
+		value := output.Value
+		if output.Secret {
+			value = ""
+		}
+		outputs = append(outputs, &resourcev1.ResourceOutput{
+			Key: output.Key, Value: value, BuiltIn: true, Secret: output.Secret,
+		})
+	}
+	for _, key := range slices.Sorted(maps.Keys(resolved)) {
+		outputs = append(outputs, &resourcev1.ResourceOutput{Key: key, Value: resolved[key]})
+	}
+	return outputs
 }
 
 // previousKeysExpiry is when a bucket's previous keys stop working, while they still work at now.

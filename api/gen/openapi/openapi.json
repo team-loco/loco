@@ -26647,6 +26647,11 @@
             ],
             "title": "resource_id",
             "description": "resource_id lists only that resource and needs read on it; without it the call lists every\n resource and needs read on the workspace. With it, only variables that reference nothing\n outside the resource are listed, and used_by stays empty."
+          },
+          "referencesOnly": {
+            "type": "boolean",
+            "title": "references_only",
+            "description": "references_only lists who reads each resource without what it provides: outputs stays empty, and\n no variable is resolved. used_by and the access the call needs are the same as without it."
           }
         },
         "title": "ListResourceOutputsRequest",
