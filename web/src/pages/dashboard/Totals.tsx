@@ -1,5 +1,5 @@
 import { parseAsStringLiteral, useQueryState } from "nuqs";
-import { hashKey, useQueries } from "@tanstack/react-query";
+import { hashKey, useQueries, keepPreviousData } from "@tanstack/react-query";
 import { createQueryOptions, useQuery, useTransport } from "@connectrpc/connect-query";
 import { queryDeploymentBuckets } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import type { DeploymentBucket } from "@gen/loco/deployment/v1/deployment_pb";
@@ -534,10 +534,25 @@ export function useResources(workspaceId: string, ids: readonly string[]): Reado
 	return new Map(queries.flatMap((q) => (q.data?.resources ?? []).map((r) => [r.id, r] as const)));
 }
 
-/** The deployment markers of a tile's window. */
+/** The deployment markers of a card's window. */
 export function useTileMarkers(
 	{ workspaceId, environmentId }: DashboardScope,
-	{ resourceIds, endMs, spanMs, enabled }: { resourceIds: string[]; endMs: number; spanMs: number; enabled: boolean },
+	{
+		resourceIds,
+		endMs,
+		spanMs,
+		enabled,
+		bucketCount = markerBuckets(spanMs),
+		keepPrevious = false,
+	}: {
+		resourceIds: string[];
+		endMs: number;
+		spanMs: number;
+		enabled: boolean;
+		bucketCount?: number;
+		/** Whether the last markers stay while those of a newer window load. */
+		keepPrevious?: boolean;
+	},
 ): readonly DeploymentBucket[] {
 	// Read to the minute, so tiles whose counts arrived a moment apart share their markers.
 	const markersEndMs = Math.ceil(endMs / MINUTE_MS) * MINUTE_MS;
@@ -549,11 +564,11 @@ export function useTileMarkers(
 			resourceIds,
 			startTime: msToTimestamp(markersEndMs - spanMs),
 			endTime: msToTimestamp(markersEndMs),
-			bucketCount: markerBuckets(spanMs),
+			bucketCount,
 			maxDeployments: MARKER_DEPLOYMENTS,
 		},
 		// Tiles become ready one by one; a later one takes the answer the first asked for.
-		{ enabled, staleTime: MINUTE_MS },
+		{ enabled, staleTime: MINUTE_MS, ...(keepPrevious ? { placeholderData: keepPreviousData } : {}) },
 	).data?.buckets;
 	return buckets ?? [];
 }

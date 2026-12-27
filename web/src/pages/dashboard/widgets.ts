@@ -263,13 +263,6 @@ export function widgetKind(widget: DashboardWidget): WidgetKindInfo | undefined 
 	return kind === undefined ? undefined : WIDGET_KINDS[kind];
 }
 
-const TRAFFIC_KINDS = new Set<WidgetKind>(["requests", "errors", "latency", "bandwidthOut"]);
-
-/** Whether the widget is a tile of public traffic, whose failed reads the page reports together. */
-export function readsTraffic(widget: DashboardWidget): boolean {
-	return widget.settings.case !== undefined && TRAFFIC_KINDS.has(widget.settings.case);
-}
-
 /** The stored value of one setting. */
 export function settingValue(widget: DashboardWidget, field: Setting["field"]): unknown {
 	return (widget.settings.value as Partial<Record<Setting["field"], unknown>>)[field];

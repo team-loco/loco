@@ -1,8 +1,7 @@
-import { createQueryOptions, useTransport } from "@connectrpc/connect-query";
-import { queryDeploymentBuckets } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
+import { useTransport } from "@connectrpc/connect-query";
 import { queryMetrics } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import { ResourceMetric, type DashboardWidget, type ResourceChartWidget } from "@gen/loco/user/v1/preferences_pb";
-import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries } from "@tanstack/react-query";
 import { ArrowRightIcon, RocketIcon, ScrollTextIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -14,10 +13,8 @@ import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useOnScreen } from "@/hooks/useOnScreen";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
-import { MARKER_DEPLOYMENTS } from "@/lib/deploy-markers";
 import { aroundWindow, stepSeconds, windowValues } from "@/lib/obs-time";
 import { observabilityPath } from "@/lib/routes";
-import { msToTimestamp } from "@/lib/time";
 import { chartMarkers, deploymentNear } from "@/pages/observability/chart-markers";
 import { DeploymentDetails } from "@/pages/observability/DeploymentDetails";
 import { MetricChart, type ChartSeries, type PinAction } from "@/pages/observability/MetricChart";
@@ -30,13 +27,12 @@ import {
 	usagePoints,
 	type ChartMetric,
 } from "./resource-chart";
-import { useRange } from "./Totals";
+import { useRange, useTileMarkers } from "./Totals";
 import { useSelection, type Selection } from "./useSelections";
 import { widgetSpanMs, type DashboardScope } from "./widgets";
 import { WidgetNotes } from "./WidgetNotes";
 
 const HEIGHT = 200;
-const MINUTE_MS = 60_000;
 const MARKER_BUCKETS = 100;
 const LIMIT_COLOR = "color-mix(in oklab, var(--err) 55%, transparent)";
 
@@ -133,26 +129,14 @@ function ChartBody({
 	const stepMs = stepSeconds(spanMs) * 1000;
 	const to = Math.max(0, ...reads.map((r) => r.dataUpdatedAt));
 	const from = to - spanMs;
-	const markersEndMs = Math.ceil(to / MINUTE_MS) * MINUTE_MS;
-	const buckets =
-		useQuery({
-			...createQueryOptions(
-				queryDeploymentBuckets,
-				{
-					workspaceId,
-					environmentId,
-					resourceIds: selection.ids,
-					startTime: msToTimestamp(markersEndMs - spanMs),
-					endTime: msToTimestamp(markersEndMs),
-					bucketCount: MARKER_BUCKETS,
-					maxDeployments: MARKER_DEPLOYMENTS,
-				},
-				{ transport },
-			),
-			enabled: enabled && to > 0,
-			staleTime: MINUTE_MS,
-			placeholderData: keepPreviousData,
-		}).data?.buckets ?? [];
+	const buckets = useTileMarkers(scope, {
+		resourceIds: selection.ids,
+		endMs: to,
+		spanMs,
+		enabled: enabled && to > 0,
+		bucketCount: MARKER_BUCKETS,
+		keepPrevious: true,
+	});
 
 	const results = [...reads, ...limits];
 	const error = selection.error ?? results.find((r) => r.error !== null)?.error ?? null;
