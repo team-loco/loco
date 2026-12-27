@@ -8,7 +8,7 @@ import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { desktop, setup } from "../dashboard/dashboard-fixture";
-import { asReader, box, chainApi, lines, mapApi, scroller } from "./map-fixture";
+import { asReader, box, chainApi, lines, mapApi, scroller, touchScreen } from "./map-fixture";
 
 type SavedBox = Pick<SaveServiceMapBoxesRequest["boxes"][number], "resourceId" | "icon"> & {
 	position?: { x: number; y: number } | undefined;
@@ -58,6 +58,21 @@ function between(from: string, to: string) {
 const drag = async (name: string, x: number, y: number) => {
 	await userEvent.dragAndDrop(box(name), map(), { targetPosition: { x, y } });
 };
+
+/** A mouse event for the presses and moves a whole drag cannot show. */
+const mouse = (type: string, x: number, y: number, buttons = 1) =>
+	new PointerEvent(type, { pointerType: "mouse", button: 0, buttons, clientX: x, clientY: y, bubbles: true });
+
+/** Presses a box and drags it by an offset without letting go. */
+async function pull(name: string, dx: number, dy: number) {
+	const before = between("api", "web");
+	const at = box(name).element().getBoundingClientRect();
+	box(name)
+		.element()
+		.dispatchEvent(mouse("pointerdown", at.x + 20, at.y + 20));
+	window.dispatchEvent(mouse("pointermove", at.x + 20 + dx, at.y + 20 + dy));
+	await expect.poll(() => between("api", "web")).not.toEqual(before);
+}
 
 const drawnLine = () => document.querySelector("[data-line]")!.getAttribute("d");
 
@@ -222,14 +237,12 @@ test("a box dragged past the map's edge scrolls it, and Fit shows all of it agai
 	await expect.element(box("api")).toBeVisible();
 	const frame = scroller().getBoundingClientRect();
 	const at = box("web").element().getBoundingClientRect();
-	const pointer = (type: string, x: number, y: number, buttons = 1) =>
-		new PointerEvent(type, { pointerType: "mouse", button: 0, buttons, clientX: x, clientY: y, bubbles: true });
 	box("web")
 		.element()
-		.dispatchEvent(pointer("pointerdown", at.x + 20, at.y + 20));
-	window.dispatchEvent(pointer("pointermove", frame.left - 60, frame.top - 60));
+		.dispatchEvent(mouse("pointerdown", at.x + 20, at.y + 20));
+	window.dispatchEvent(mouse("pointermove", frame.left - 60, frame.top - 60));
 	await expect.poll(() => between("web", "api").x, { timeout: 5000 }).toBeGreaterThan(1500);
-	window.dispatchEvent(pointer("pointerup", frame.left - 60, frame.top - 60, 0));
+	window.dispatchEvent(mouse("pointerup", frame.left - 60, frame.top - 60, 0));
 	const apart = between("web", "api");
 	expect(apart.y).toBeGreaterThan(100);
 	await button("Fit to view").click();
@@ -288,4 +301,124 @@ test("the dashboard widget draws the saved arrangement", async () => {
 	expect(Math.abs(target.x - web.x)).toBeLessThan(1);
 	expect(target.y).toBeGreaterThan(web.bottom);
 	await expect.poll(() => lines("reference")).toBe(1);
+});
+
+test("a move back while a save is on its way is still unsaved after it", async () => {
+	const { api, store } = arrangedApi([placed("web", 0, 0), placed("api", 300, 0)]);
+	const reply = Promise.withResolvers<void>();
+	api.on(EnvironmentService, {
+		saveServiceMapBoxes: async ({ boxes }) => {
+			await reply.promise;
+			store.boxes = [placed("api", 300, 0), ...boxes];
+			return {};
+		},
+	});
+	await setup("map", desktop, api);
+	await expect.element(box("web")).toBeVisible();
+	await pull("web", 200, 100);
+	window.dispatchEvent(mouse("pointerup", 0, 0, 0));
+	await button("Save layout").click();
+	await expect.element(button("Saving…")).toBeVisible();
+	await pull("web", -200, -100);
+	window.dispatchEvent(mouse("pointerup", 0, 0, 0));
+	await expect.poll(() => between("web", "api")).toEqual({ x: 300, y: 0 });
+	reply.resolve();
+	await expect.element(page.getByText("1 unsaved change")).toBeVisible();
+	await expect.element(button("Save layout")).toBeEnabled();
+	expect(between("web", "api")).toEqual({ x: 300, y: 0 });
+});
+
+test("an icon picked back while a save is on its way is still unsaved after it", async () => {
+	const { api, store } = arrangedApi();
+	const reply = Promise.withResolvers<void>();
+	api.on(EnvironmentService, {
+		saveServiceMapBoxes: async ({ boxes }) => {
+			await reply.promise;
+			store.boxes = boxes;
+			return {};
+		},
+	});
+	await setup("map", desktop, api);
+	await box("web").click();
+	await button("Web app").click();
+	await userEvent.keyboard("{Escape}");
+	await button("Save layout").click();
+	await button("web, Web app").click();
+	await page.getByRole("group", { name: "Shown as" }).getByRole("button", { name: "Service", exact: true }).click();
+	await userEvent.keyboard("{Escape}");
+	reply.resolve();
+	await expect.element(page.getByText("1 unsaved change")).toBeVisible();
+	await expect.element(box("web")).toBeVisible();
+});
+
+test("a map with boxes left of and above the origin scrolls no further than it draws", async () => {
+	const { api } = arrangedApi([placed("web", -1200, -900), placed("api", 0, 0)]);
+	await setup("map", [390, 844], api);
+	await expect.element(box("api")).toBeInTheDocument();
+	scroller().scrollTo(10_000, 10_000);
+	const [frame, last] = [scroller(), box("api").element()].map((element) => element.getBoundingClientRect());
+	const margin = (44 * last!.width) / 190;
+	expect(Math.abs(frame!.right - last!.right - margin)).toBeLessThan(3);
+	expect(Math.abs(frame!.bottom - last!.bottom - margin)).toBeLessThan(3);
+});
+
+test("a widget that shows its whole map points at nothing more, wherever the boxes are", async () => {
+	const { api } = arrangedApi([placed("web", -900, -700), placed("api", -600, -700)]);
+	await setup("dashboard", desktop, api);
+	await expect.element(box("web")).toBeVisible();
+	await expect.element(page.getByRole("img", { name: /^More of the map/ })).not.toBeInTheDocument();
+	expect(scroller().scrollWidth).toBe(scroller().clientWidth);
+	expect(scroller().scrollHeight).toBe(scroller().clientHeight);
+});
+
+test("discarding closes the room a drag opened", async () => {
+	await setup("map", desktop, arrangedApi([placed("web", 0, 0), placed("api", 300, 0)]).api);
+	await expect.element(box("web")).toBeVisible();
+	const frame = scroller().getBoundingClientRect();
+	await pull("web", 40, 40);
+	window.dispatchEvent(mouse("pointermove", frame.right + 200, frame.top + 100));
+	await expect.poll(() => scroller().scrollWidth).toBeGreaterThan(scroller().clientWidth + 200);
+	window.dispatchEvent(mouse("pointerup", frame.right + 200, frame.top + 100, 0));
+	await button("Discard").click();
+	await expect.poll(() => scroller().scrollWidth).toBe(scroller().clientWidth);
+});
+
+test("a drag the browser takes away puts the box back", async () => {
+	await setup("map", desktop, arrangedApi().api);
+	await expect.element(box("web")).toBeVisible();
+	const before = between("api", "web");
+	await pull("web", 200, 100);
+	window.dispatchEvent(mouse("pointercancel", 0, 0, 0));
+	await expect.poll(() => between("api", "web")).toEqual(before);
+	await expect.element(button("Save layout")).not.toBeInTheDocument();
+});
+
+test("a press during a drag ends it where it is, and the map still answers", async () => {
+	await setup("map", desktop, arrangedApi().api);
+	await expect.element(box("web")).toBeVisible();
+	await pull("web", 200, 100);
+	const at = scroller().getBoundingClientRect();
+	scroller().dispatchEvent(mouse("pointerdown", at.x + 5, at.y + 5));
+	window.dispatchEvent(mouse("pointerup", at.x + 5, at.y + 5, 0));
+	await expect.element(page.getByText("1 unsaved change")).toBeVisible();
+	const dropped = between("api", "web");
+	await button("Discard").click();
+	await expect.poll(() => between("api", "web")).not.toEqual(dropped);
+});
+
+test("a saved position of a resource that is not on the map leaves it automatic", async () => {
+	await setup("map", desktop, arrangedApi([placed("elsewhere", 0, 0)]).api);
+	await expect.element(box("web")).toBeVisible();
+	await expect.element(button("Auto layout")).toBeDisabled();
+});
+
+test("the hint to drag shows only where there is a mouse", async () => {
+	const hint = page.getByText("Drag a resource to move it.");
+	const view = await setup("map", desktop, arrangedApi().api);
+	await expect.element(hint).toBeVisible();
+	await view.unmount();
+	await touchScreen();
+	await setup("map", [390, 844], arrangedApi().api);
+	await expect.element(box("web")).toBeVisible();
+	await expect.element(hint).not.toBeVisible();
 });

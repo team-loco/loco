@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { ServiceMapIcon } from "@gen/loco/environment/v1/environment_pb";
 
-import { changesFrom, withChanges, withoutPositions } from "./boxes";
+import { changesFrom, positionsOf, withChanges, withoutPositions } from "./boxes";
 
 const { API, SERVICE, WEB } = ServiceMapIcon;
 
@@ -25,6 +25,15 @@ test("only what differs from the saved boxes is a change", () => {
 			["c", { position: { x: 0, y: 0 } }],
 		]) as never,
 	);
+});
+
+test("only the boxes on a map give it positions", () => {
+	const boxes = new Map([
+		["a", { position: { x: 1, y: 2 } }],
+		["b", { icon: WEB }],
+		["gone", { position: { x: 3, y: 4 } }],
+	]);
+	expect(positionsOf(boxes, [{ id: "a" }, { id: "b" }])).toEqual(new Map([["a", { x: 1, y: 2 }]]));
 });
 
 test("dropping positions keeps icons", () => {

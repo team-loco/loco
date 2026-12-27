@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { align, arrange, freePlace, hold, overlap } from "./arrange";
+import { align, arrange, drop, freePlace, hold, overlap } from "./arrange";
 import { CARD_SIZE, PILL_SIZE, lineKey, type MapLayout, type MapSize, type Point } from "./geometry";
 import { layoutMap } from "./layout";
 import { crosses } from "./route";
@@ -107,10 +107,43 @@ test("every line starts at its caller's edge and ends at its target's", () => {
 	}
 });
 
-test("a held box goes over the others without moving them", () => {
+test("a held box goes over the others without moving them, and only its own lines move", () => {
 	const at = automatic.positions.get("api")!;
 	const layout = hold(automatic, "web", at, links);
 	expect(layout.positions).toEqual(new Map(automatic.positions).set("web", at));
+	for (const { from, to } of links) {
+		const key = lineKey(from, to);
+		const line = expect(layout.lines.get(key)!);
+		if (from === "web") line.not.toEqual(automatic.lines.get(key)!);
+		else line.toEqual(automatic.lines.get(key)!);
+	}
+});
+
+test("a box dropped beside one at a fractional place lands on whole pixels, clear of it", () => {
+	const at = { x: 889.2, y: 100.4 };
+	const layout = {
+		...automatic,
+		positions: new Map([
+			["web", { x: 0, y: 0 }],
+			["api", at],
+		]),
+	};
+	for (const [dx, dy] of [
+		[150, 0],
+		[-150, 0],
+		[0, 50],
+		[0, -50],
+		[60.3, 40.7],
+	] as const) {
+		const place = drop(layout, "web", { x: at.x + dx, y: at.y + dy }, []).positions.get("web")!;
+		expect([Number.isInteger(place.x), Number.isInteger(place.y)]).toEqual([true, true]);
+		expect(overlap(place, at)).toBe(false);
+	}
+});
+
+test("every place on an arranged map is in whole pixels", () => {
+	const { positions } = arrange(automatic, new Map([["web", { x: 500, y: 90 }]]), links, CARD_SIZE);
+	for (const { x, y } of positions.values()) expect([x, y].every(Number.isInteger)).toBe(true);
 });
 
 test("a box dropped on others goes to the nearest free place", () => {

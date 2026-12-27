@@ -106,15 +106,18 @@ export function crosses(
 	{ width, height }: Pick<MapSize, "width" | "height">,
 	room = 0,
 ): boolean {
-	const inside = ({ x, y }: Point) =>
-		x > box.x - room && x < box.x + width + room && y > box.y - room && y < box.y + height + room;
+	const across = (x: number) => x > box.x - room && x < box.x + width + room;
+	const upright = (y: number) => y > box.y - room && y < box.y + height + room;
 	return curves.some((curve) => {
 		const [a, b, c, d] = curve;
 		const beside = Math.max(a.x, b.x, c.x, d.x) <= box.x - room || Math.min(a.x, b.x, c.x, d.x) >= box.x + width + room;
 		if (beside) return false;
 		const above = Math.max(a.y, b.y, c.y, d.y) <= box.y - room || Math.min(a.y, b.y, c.y, d.y) >= box.y + height + room;
 		if (above) return false;
-		return Array.from({ length: SAMPLES + 1 }, (_, i) => i / SAMPLES).some((t) => inside(pointOn(curve, t)));
+		return Array.from({ length: SAMPLES + 1 }, (_, i) => i / SAMPLES).some((t) => {
+			const { x, y } = pointOn(curve, t);
+			return across(x) && upright(y);
+		});
 	});
 }
 
@@ -200,9 +203,8 @@ function plan({ from, to }: Link, field: Field): Route {
 /** How bad a line looks on its own; Infinity when its boxes leave no room between the two sides. */
 function cost({ start, end, startX, endX, alone }: Route, field: Field): number {
 	if ((endX - startX) * start.side <= 0) return Infinity;
-	const covered = [...field.at].filter(
-		([id, box]) => id !== start.id && id !== end.id && crosses(alone, box, field, field.clear / 3),
-	);
+	const others = [...field.at].filter(([id]) => id !== start.id && id !== end.id);
+	const covered = others.filter(([, box]) => crosses(alone, box, field, field.clear / 3));
 	const bends = alone.map(([a, , , d]) => {
 		const [along, sideways] = [Math.abs(d.x - a.x), Math.abs(d.y - a.y)];
 		return Math.hypot(along, sideways) + SQUASH_COST * Math.max(0, sideways - 2 * along);

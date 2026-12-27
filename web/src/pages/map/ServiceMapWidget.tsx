@@ -114,9 +114,7 @@ function WidgetBody({ scope, hidden }: { scope: DashboardScope; hidden: readonly
 		hidden,
 	);
 	const { saved, error: boxesError, refetch: refetchBoxes } = useBoxes(scope.environmentId);
-	const placed = new Map(
-		[...positionsOf(saved ?? NO_BOXES)].filter(([id]) => graph?.nodes.some((node) => node.id === id)),
-	);
+	const placed = positionsOf(saved ?? NO_BOXES, graph?.nodes ?? []);
 	// Positions are saved for full-size boxes, so a map that has some is laid out at full size and shrunk.
 	const size = placed.size > 0 ? CARD_SIZE : PILL_SIZE;
 	const drawable = total === undefined && saved !== undefined;
@@ -144,8 +142,8 @@ function WidgetBody({ scope, hidden }: { scope: DashboardScope; hidden: readonly
 				<MapError title="Couldn’t draw the map" error={layoutError} onRetry={retry} />
 			</div>
 		);
-	if (graph === undefined || saved === undefined || layout === undefined)
-		return <Skeleton className="w-full" style={{ height: HEIGHT }} />;
+	const loaded = graph !== undefined && saved !== undefined;
+	if (!loaded || layout === undefined) return <Skeleton className="w-full" style={{ height: HEIGHT }} />;
 	return (
 		<>
 			{referencesError !== null && (

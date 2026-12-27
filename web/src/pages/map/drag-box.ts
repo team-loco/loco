@@ -25,6 +25,7 @@ export function dragBox({
 	layoutAt,
 	show,
 	drop,
+	cancel,
 }: {
 	press: { clientX: number; clientY: number };
 	from: Point;
@@ -32,10 +33,12 @@ export function dragBox({
 	zoom: number;
 	scroller: HTMLElement;
 	canvas: HTMLElement;
-	/** The map with the box held at a place, or, dropped, at the free place nearest to it. */
+	/** The map with the box held at a place, or dropped there. */
 	layoutAt: (at: Point, dropped: boolean) => MapLayout;
 	show: (layout: MapLayout, area: Area) => void;
 	drop: (layout: MapLayout, area: Area) => void;
+	/** Puts the box back where the drag began. */
+	cancel: () => void;
 }): Drag {
 	let drawn = area;
 	let last = pointer(press);
@@ -75,7 +78,8 @@ export function dragBox({
 	};
 	const step = () => {
 		const { x, y } = past();
-		if (moved || x !== 0 || y !== 0) redraw(show, false);
+		const scrolling = x !== 0 || y !== 0;
+		if (moved || scrolling) redraw(show, false);
 		moved = false;
 		frame = requestAnimationFrame(step);
 	};
@@ -85,9 +89,10 @@ export function dragBox({
 			last = pointer(event);
 			moved = true;
 		},
-		end: () => {
+		end: (kept) => {
 			cancelAnimationFrame(frame);
-			redraw(drop, true);
+			if (kept) redraw(drop, true);
+			else cancel();
 		},
 	};
 }

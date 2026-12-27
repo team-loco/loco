@@ -32,6 +32,7 @@ import {
 	reading,
 	scroller,
 	service,
+	touchScreen,
 } from "./map-fixture";
 
 vi.mock("@/pages/map/layout", { spy: true });
@@ -620,14 +621,6 @@ async function swipe(element: Element, x: number, y: number) {
 	// The finger rests before it lifts: a flick coasts on, and the next touch only stops it.
 	await new Promise((resolve) => setTimeout(resolve, 100));
 	await cdp().send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-}
-
-async function touchScreen() {
-	await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true });
-	onTestFinished(async () => {
-		await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
-	});
-	expect(matchMedia("(pointer: coarse)").matches).toBe(true);
 }
 
 test("a finger drags the map on a phone", async () => {

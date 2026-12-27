@@ -1,7 +1,8 @@
 import { create } from "@bufbuild/protobuf";
 import { ResourceSchema, ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
-import { page } from "vitest/browser";
+import { expect, onTestFinished } from "vitest";
+import { cdp, page } from "vitest/browser";
 
 import { dashboardApi, desktop, setup } from "../dashboard/dashboard-fixture";
 
@@ -64,3 +65,12 @@ export const asReader = (api: ReturnType<typeof mapApi>) =>
 			scopes: [{ entityType: EntityType.WORKSPACE, entityId: "wks-1", scope: Scope.READ }],
 		}),
 	});
+
+/** Runs the rest of the test as a device whose main pointer is a finger. */
+export async function touchScreen() {
+	await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true });
+	onTestFinished(async () => {
+		await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
+	});
+	expect(matchMedia("(pointer: coarse)").matches).toBe(true);
+}

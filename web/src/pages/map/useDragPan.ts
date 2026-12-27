@@ -11,7 +11,8 @@ function onScrollbar(element: HTMLElement, press: PointerEvent): boolean {
 /** What a drag moves in place of the scroller. */
 export interface Drag {
 	move: (event: { clientX: number; clientY: number }) => void;
-	end: () => void;
+	/** `kept` is false when the pointer was taken away, which undoes the drag. */
+	end: (kept: boolean) => void;
 }
 
 /**
@@ -20,12 +21,12 @@ export interface Drag {
  */
 export function useDragPan(grab?: (target: Element, press: { clientX: number; clientY: number }) => Drag | undefined) {
 	const pannedRef = useRef(false);
-	const pressRef = useRef<AbortController | null>(null);
+	const releaseRef = useRef<(() => void) | null>(null);
 	return {
 		onPointerDown: (event: PointerEvent<HTMLElement>) => {
-			pannedRef.current = false;
 			// A release the window never heard, as under a context menu, leaves the last press open.
-			pressRef.current?.abort();
+			releaseRef.current?.();
+			pannedRef.current = false;
 			const element = event.currentTarget;
 			const inside = event.target instanceof Node && element.contains(event.target);
 			const primary = event.pointerType === "mouse" && event.button === 0;
@@ -33,7 +34,6 @@ export function useDragPan(grab?: (target: Element, press: { clientX: number; cl
 			if (!primary || !onContent) return;
 			// The window hears the drag and its release wherever the pointer goes.
 			const press = new AbortController();
-			pressRef.current = press;
 			const { signal } = press;
 			const { target, clientX, clientY } = event;
 			let drag: Drag | undefined;
@@ -55,12 +55,23 @@ export function useDragPan(grab?: (target: Element, press: { clientX: number; cl
 				},
 				{ signal },
 			);
-			const release = () => {
+			const finish = (kept: boolean) => {
 				press.abort();
-				drag?.end();
+				releaseRef.current = null;
+				drag?.end(kept);
 			};
+			const release = () => {
+				finish(true);
+			};
+			releaseRef.current = release;
 			window.addEventListener("pointerup", release, { signal });
-			window.addEventListener("pointercancel", release, { signal });
+			window.addEventListener(
+				"pointercancel",
+				() => {
+					finish(false);
+				},
+				{ signal },
+			);
 		},
 		onClickCapture: (event: MouseEvent) => {
 			// A keyboard click has no detail and no drag before it.

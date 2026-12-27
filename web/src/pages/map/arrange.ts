@@ -12,12 +12,15 @@ const [STEP_X, STEP_Y] = [CARD_SIZE.width + GAP, CARD_SIZE.height + GAP];
 /** Whether full-size boxes at these places overlap or nearly touch. */
 export const overlap = (a: Point, b: Point) => Math.abs(a.x - b.x) < STEP_X && Math.abs(a.y - b.y) < STEP_Y;
 
-/** The place nearest to `at` where a full-size box overlaps none of the taken places. */
-export function freePlace(at: Point, taken: readonly Point[]): Point {
+const whole = ({ x, y }: Point): Point => ({ x: Math.round(x), y: Math.round(y) });
+
+/** The place nearest to `target`, in whole pixels, where a full-size box overlaps none of the taken places. */
+export function freePlace(target: Point, taken: readonly Point[]): Point {
+	const at = whole(target);
 	let near = taken.filter((other) => overlap(at, other));
 	for (;;) {
-		const xs = [at.x, ...near.flatMap(({ x }) => [x - STEP_X, x + STEP_X])];
-		const ys = [at.y, ...near.flatMap(({ y }) => [y - STEP_Y, y + STEP_Y])];
+		const xs = [at.x, ...near.flatMap(({ x }) => [Math.floor(x - STEP_X), Math.ceil(x + STEP_X)])];
+		const ys = [at.y, ...near.flatMap(({ y }) => [Math.floor(y - STEP_Y), Math.ceil(y + STEP_Y)])];
 		const places = xs.flatMap((x) => ys.map((y) => ({ x, y })));
 		const free = places
 			.filter((place) => !taken.some((other) => overlap(place, other)))
@@ -54,7 +57,7 @@ export function align(at: Point, others: readonly Point[]): Point {
 function settle(automatic: ReadonlyMap<string, Point>, placed: ReadonlyMap<string, Point>): Map<string, Point> {
 	const positions = new Map([...placed].filter(([id]) => automatic.has(id)));
 	const fixed = [...positions.values()];
-	const rest = [...automatic].filter(([id]) => !positions.has(id));
+	const rest = [...automatic].filter(([id]) => !positions.has(id)).map(([id, at]) => [id, whole(at)] as const);
 	const blocked = (at: Point) => fixed.some((other) => overlap(at, other));
 	for (const [id, at] of rest) if (!blocked(at)) positions.set(id, at);
 	for (const [id, at] of rest) if (blocked(at)) positions.set(id, freePlace(at, [...positions.values()]));
@@ -74,17 +77,36 @@ export function arrange(
 	return draw(settle(automatic.positions, placed), links, size);
 }
 
-/** The map with a box at a place over the others, which stay where they are. */
+/** The map with a box held at a place over the others. Only its own lines are routed again. */
 export function hold(layout: MapLayout, id: string, at: Point, links: readonly Link[]): MapLayout {
-	return draw(new Map(layout.positions).set(id, at), links, CARD_SIZE);
+	const positions = new Map(layout.positions).set(id, at);
+	const own = links.filter(({ from, to }) => from === id || to === id);
+	return enclose(positions, new Map([...layout.lines, ...linesBetween(positions, own, CARD_SIZE)]), CARD_SIZE);
+}
+
+/** The map with a box dropped at the free place nearest to a point. */
+export function drop(layout: MapLayout, id: string, at: Point, links: readonly Link[]): MapLayout {
+	const others = [...layout.positions].filter(([other]) => other !== id).map(([, place]) => place);
+	return draw(new Map(layout.positions).set(id, freePlace(at, others)), links, CARD_SIZE);
+}
+
+/** The lines whose two resources have a place: one added since the automatic layout was worked out has none yet. */
+function linesBetween(positions: ReadonlyMap<string, Point>, links: readonly Link[], size: MapSize) {
+	return routeLines(
+		positions,
+		links.filter(({ from, to }) => positions.has(from) && positions.has(to)),
+		size,
+	);
 }
 
 function draw(places: ReadonlyMap<string, Point>, links: readonly Link[], size: MapSize): MapLayout {
 	const [scaleX, scaleY] = [size.width / CARD_SIZE.width, size.height / CARD_SIZE.height];
 	const positions = new Map([...places].map(([id, { x, y }]) => [id, { x: x * scaleX, y: y * scaleY }]));
-	// A resource added since the automatic layout was worked out has no place until the next one.
-	const drawn = links.filter(({ from, to }) => positions.has(from) && positions.has(to));
-	const lines = routeLines(positions, drawn, size);
+	return enclose(positions, linesBetween(positions, links, size), size);
+}
+
+/** The boxes and lines with the area that holds them. */
+function enclose(positions: MapLayout["positions"], lines: MapLayout["lines"], size: MapSize): MapLayout {
 	const points = [
 		...[...positions.values()].flatMap(({ x, y }) => [
 			{ x, y },

@@ -19,7 +19,7 @@ import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useWidth } from "@/hooks/useWidth";
 import { cn } from "@/lib/utils";
-import { align, arrange, freePlace, hold } from "@/pages/map/arrange";
+import { align, arrange, drop, hold } from "@/pages/map/arrange";
 import {
 	changesFrom,
 	NO_BOXES,
@@ -65,25 +65,34 @@ interface Arranging {
 	reset: (() => void) | undefined;
 }
 
+/** The room drags have made around the map. Its frame keeps the height it had, and nothing on screen moves. */
+interface Room {
+	area: Area;
+	height: number;
+}
+
 function MapView({
 	graph,
 	layout: resting,
 	scope,
 	linesUnknown,
 	arranging,
+	opened,
+	setOpened,
 }: {
 	graph: Graph;
 	layout: MapLayout;
 	scope: MapScope;
 	linesUnknown: boolean;
 	arranging: Arranging | undefined;
+	/** Fit and going back to a saved layout close it. */
+	opened: Room | null;
+	setOpened: (room: Room | null) => void;
 }) {
 	const [details] = useState(createDetailsHandle);
 	const [held, setHeld] = useState<{ id: string; layout: MapLayout } | null>(null);
-	// The area drags have opened up around the map; Fit closes it.
-	const [opened, setOpened] = useState<Area | null>(null);
 	const layout = held?.layout ?? resting;
-	const area = opened === null ? layout : join(opened, layout);
+	const area = opened === null ? layout : join(opened.area, layout);
 	const canvasRef = useRef<HTMLDivElement>(null);
 	const [query, setQuery] = useState("");
 	const [region, setRegion] = useState(ALL_REGIONS);
@@ -99,12 +108,14 @@ function MapView({
 	const zoom = picked ?? (width === 0 ? 1 : Math.max(OPENING_ZOOM, fitZoom(layout, width)));
 	const pan = useDragPan((target, press) => {
 		const id = boxAt(target);
-		const from = id === undefined ? undefined : layout.positions.get(id);
+		if (arranging === undefined || id === undefined) return undefined;
+		const from = layout.positions.get(id);
 		const [scroller, canvas] = [viewportRef.current, canvasRef.current];
-		if (arranging === undefined || id === undefined || from === undefined) return undefined;
+		if (from === undefined) return undefined;
 		if (scroller === null || canvas === null) return undefined;
 		details.close();
 		setPicked(zoom);
+		const height = opened?.height ?? scroller.offsetHeight;
 		const others = [...layout.positions].filter(([other]) => other !== id).map(([, at]) => at);
 		return dragBox({
 			press,
@@ -115,16 +126,19 @@ function MapView({
 			canvas,
 			layoutAt: (at, dropped) => {
 				const lined = align(at, others);
-				return hold(layout, id, dropped ? freePlace(lined, others) : lined, graph.edges);
+				return dropped ? drop(layout, id, lined, graph.edges) : hold(layout, id, lined, graph.edges);
 			},
 			show: (next, over) => {
 				setHeld({ id, layout: next });
-				setOpened(over);
+				setOpened({ area: over, height });
 			},
 			drop: (next, over) => {
 				setHeld(null);
-				setOpened(over);
+				setOpened({ area: over, height });
 				arranging.change(id, { position: next.positions.get(id)! });
+			},
+			cancel: () => {
+				setHeld(null);
 			},
 		});
 	});
@@ -222,7 +236,7 @@ function MapView({
 				role="region"
 				className="flex cursor-grab overflow-auto rounded-card border border-line bg-panel bg-[radial-gradient(circle,var(--line)_1px,transparent_1.5px)] bg-local bg-size-[20px_20px] select-none active:cursor-grabbing"
 				style={{
-					height: `clamp(${String(MIN_HEIGHT)}px, ${String(Math.ceil(area.height * zoom) + 2)}px, ${MAX_HEIGHT})`,
+					height: `clamp(${String(MIN_HEIGHT)}px, ${String(opened?.height ?? Math.ceil(area.height * zoom) + 2)}px, ${MAX_HEIGHT})`,
 				}}
 				{...pan}
 			>
@@ -251,7 +265,7 @@ function MapView({
 			<div className="flex flex-wrap items-center gap-4 text-[12.5px] text-fg3">
 				{!linesUnknown && <Legend label="Reads variables from" />}
 				{graph.edges.some((edge) => edge.unresolved.length > 0) && <Legend label="Can’t resolve in a region" broken />}
-				{arranging !== undefined && <span>Drag a resource to move it.</span>}
+				{arranging !== undefined && <span className="hidden pointer-fine:inline">Drag a resource to move it.</span>}
 				<FactChips
 					className="ml-auto"
 					facts={[
@@ -286,12 +300,14 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 	const { saved, error: boxesError, refetch: refetchBoxes } = useBoxes(scope.environmentId);
 	const { save, saving, clear, clearing } = useSaveBoxes(scope.environmentId);
 	const [draft, setDraft] = useState(NO_BOXES);
+	const [opened, setOpened] = useState<Room | null>(null);
 	const [resetting, setResetting] = useState(false);
 	const writes = useMyScopes().holds(scope.orgId, scope.workspaceId, Scope.WRITE);
 	if (error !== null)
 		return <ErrorState error={error} what="the service map" rpc={listWorkspaceResources} onRetry={refetch} />;
 	if (layoutError !== null) return <MapError title="Couldn’t draw the map" error={layoutError} onRetry={retry} />;
-	if (graph === undefined || saved === undefined || automatic === undefined) return <PageLoading />;
+	const loaded = graph !== undefined && saved !== undefined;
+	if (!loaded || automatic === undefined) return <PageLoading />;
 	if (graph.nodes.length === 0)
 		return (
 			<Section>
@@ -308,11 +324,15 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 	// A resource deleted since it was moved has nothing to save.
 	const changes: Boxes = new Map([...changesFrom(saved, draft)].filter(([id]) => names.has(id)));
 	const boxes = withChanges(saved, changes);
-	const placed = positionsOf(boxes);
+	const placed = positionsOf(boxes, graph.nodes);
 	const layout = placed.size === 0 ? automatic : arrange(automatic, placed, graph.edges, CARD_SIZE);
 	const arranging = {
 		change: (id: string, box: Box) => {
-			setDraft((current) => changesFrom(saved, withChanges(current, new Map([[id, box]]))));
+			setDraft((current) => {
+				const next = withChanges(current, new Map([[id, box]]));
+				// Going back to the saved box while a save is on its way is a change from what that save stores.
+				return saving ? next : changesFrom(saved, next);
+			});
 		},
 		reset:
 			placed.size === 0
@@ -343,6 +363,8 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 				scope={scope}
 				linesUnknown={linesUnknown}
 				arranging={writes && boxesError === null ? arranging : undefined}
+				opened={opened}
+				setOpened={setOpened}
 			/>
 			{changes.size > 0 && (
 				<SaveBar
@@ -353,6 +375,7 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 					disabledReason={null}
 					onDiscard={() => {
 						setDraft(NO_BOXES);
+						setOpened(null);
 					}}
 					onSave={() => {
 						save(changes, () => {
@@ -376,6 +399,7 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 				onConfirm={() => {
 					clear(() => {
 						setDraft(withoutPositions);
+						setOpened(null);
 						setResetting(false);
 					});
 				}}

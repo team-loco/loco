@@ -54,6 +54,12 @@ export function withoutPositions(boxes: Boxes): Boxes {
 	return new Map([...boxes].flatMap(([id, { icon }]) => (icon === undefined ? [] : [[id, { icon }] as const])));
 }
 
-export function positionsOf(boxes: Boxes): Map<string, Point> {
-	return new Map([...boxes].flatMap(([id, { position }]) => (position === undefined ? [] : [[id, position] as const])));
+/** The positions of the boxes that are on a map. */
+export function positionsOf(boxes: Boxes, nodes: readonly { id: string }[]): Map<string, Point> {
+	return new Map(
+		nodes.flatMap(({ id }) => {
+			const position = boxes.get(id)?.position;
+			return position === undefined ? [] : [[id, position] as const];
+		}),
+	);
 }

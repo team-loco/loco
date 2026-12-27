@@ -189,14 +189,13 @@ export function MapCanvas({
 		<div ref={ref} className="relative m-auto shrink-0" style={{ width: width * zoom, height: height * zoom }}>
 			<div
 				className="absolute top-0 left-0 origin-top-left"
-				style={{ width, height, transform: `scale(${String(zoom)}) translate(${String(-x)}px, ${String(-y)}px)` }}
+				style={{ width, height, transform: `scale(${String(zoom)})` }}
 			>
 				<svg
 					width={width}
 					height={height}
 					viewBox={[x, y, width, height].join(" ")}
-					className="absolute overflow-visible"
-					style={{ left: x, top: y }}
+					className="absolute inset-0 overflow-visible"
 				>
 					<defs>
 						{["fg4", "fg2", "err"].map((tone) => (
@@ -279,7 +278,7 @@ export function MapCanvas({
 								faded(node.id) && "opacity-30",
 								node.id === held && "z-10 shadow-pop",
 							)}
-							style={{ left: at.x, top: at.y, width: size.width, height: size.height }}
+							style={{ left: at.x - x, top: at.y - y, width: size.width, height: size.height }}
 						>
 							{compact ? <PillBody node={node} statusId={statusId} /> : <CardBody node={node} statusId={statusId} />}
 						</PopoverTrigger>
