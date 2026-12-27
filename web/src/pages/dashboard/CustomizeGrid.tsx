@@ -117,7 +117,7 @@ function Cell({
 					isOver && !isDragging && "border-solid border-foreground bg-panel2",
 				)}
 			>
-				<div className="flex items-center justify-between">
+				<div className="@container flex items-center justify-between">
 					<Button
 						ref={setActivatorNodeRef}
 						variant="ghost"

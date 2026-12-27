@@ -231,7 +231,7 @@ export function shortSpan(ms: number): string {
 function resourceNotes(setting: Setting & { control: "resources" }, { names, missing }: NamedFound): Fact[] {
 	const value = names.length === 1 ? names[0]! : `${names.length.toString()} resources`;
 	if (setting.field === "hiddenResourceIds") return names.length === 0 ? [] : [{ label: "Hidden", value }];
-	const gone = `${missing.toString()} chosen ${missing === 1 ? "resource" : "resources"}`;
+	const gone = `${missing.toString()} ${missing === 1 ? "resource" : "resources"}`;
 	return [
 		...(names.length === 0 ? [] : [{ label: "Only", value }]),
 		...(missing === 0 ? [] : [{ label: "Unavailable", value: gone }]),

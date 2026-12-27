@@ -67,7 +67,7 @@ describe("what a widget shows", () => {
 		expect(widgetNotes(widget, HOUR_MS, DAY_MS, { names: ["api"], missing: 2 })).toEqual([
 			{ label: "Range", value: "Past hour" },
 			{ label: "Only", value: "api" },
-			{ label: "Unavailable", value: "2 chosen resources" },
+			{ label: "Unavailable", value: "2 resources" },
 			{ label: "Counts", value: "4xx and 5xx" },
 		]);
 	});

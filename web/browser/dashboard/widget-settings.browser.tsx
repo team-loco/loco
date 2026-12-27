@@ -108,7 +108,7 @@ test("a widget whose resources are all gone asks for nothing and can be cleared"
 	]);
 	for (const name of ["Builds", "Error events", "Jobs"])
 		await expect.element(section(name)).toMatchTextContent("The chosen resources are unavailable");
-	await expect.element(card("Requests")).toMatchTextContent("Unavailable1 chosen resource");
+	await expect.element(card("Requests")).toMatchTextContent("Unavailable1 resource");
 	// An empty list means every resource, so none of these may be sent.
 	expect(metrics(fake)).toHaveLength(0);
 	expect(fake.requests(BuildService, "listBuilds")).toHaveLength(0);
@@ -124,7 +124,7 @@ test("a widget whose resources are all gone asks for nothing and can be cleared"
 test("a partly gone selection shows what is left", async () => {
 	const fake = await open([widget("b", { case: "builds", value: { rows: 5, resourceIds: [GONE, "res-0"] } })]);
 	await expect.element(section("Builds")).toMatchTextContent(`Only${longName}`);
-	await expect.element(section("Builds")).toMatchTextContent("Unavailable1 chosen resource");
+	await expect.element(section("Builds")).toMatchTextContent("Unavailable1 resource");
 	await expect.poll(() => fake.requests(BuildService, "listBuilds").at(-1)?.resourceIds).toEqual(["res-0"]);
 });
 

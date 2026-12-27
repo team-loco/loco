@@ -285,7 +285,7 @@ function StatCard({
 		<div data-slot="stat" className="group/stat relative min-h-[178px]">
 			{/* The card lies over the grid, so a hidden copy of its chips sizes the tile. */}
 			{notes !== undefined && notes.length > 0 && (
-				<div aria-hidden="true" className="invisible px-5 pt-[160px]">
+				<div aria-hidden="true" className="invisible px-5 pt-[168px]">
 					<FactChips facts={notes} />
 				</div>
 			)}

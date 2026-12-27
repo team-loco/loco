@@ -47,7 +47,8 @@ export function RangeMenu({
 				render={<Button variant="ghost" size="sm" aria-label={`${label} time range: ${shown}`} />}
 			>
 				<ClockIcon />
-				{shown}
+				{/* A narrow cell has room for the icon; the button's name still says what is picked. */}
+				<span className={own === undefined ? "hidden @min-[280px]:inline" : undefined}>{shown}</span>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end">
 				<DropdownMenuRadioGroup
