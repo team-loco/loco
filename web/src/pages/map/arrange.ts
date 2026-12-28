@@ -1,5 +1,5 @@
 import { CARD_SIZE, type Curve, type MapLayout, type MapSize, type Point } from "./geometry";
-import { routeLines, type Link } from "./route";
+import { plainLines, routeLines, type Link } from "./route";
 
 /** Room between a box and the ones around it, wherever it is dropped. */
 const GAP = 12;
@@ -7,6 +7,8 @@ const GAP = 12;
 const SNAP = 6;
 /** The farthest from the origin the API saves a box. */
 const FARTHEST = 100_000;
+/** The most lines routed around boxes. A map with more has plain curves: routing them would freeze the page. */
+export const ROUTED_MAX = 200;
 const [STEP_X, STEP_Y] = [CARD_SIZE.width + GAP, CARD_SIZE.height + GAP];
 
 /** Whether full-size boxes at these places overlap or nearly touch. */
@@ -61,7 +63,7 @@ export function arrange(automatic: MapLayout, placed: ReadonlyMap<string, Point>
 export function hold(layout: MapLayout, id: string, at: Point, links: readonly Link[]): MapLayout {
 	const positions = new Map(layout.positions).set(id, at);
 	const own = links.filter(({ from, to }) => from === id || to === id);
-	return enclose(positions, new Map([...layout.lines, ...linesBetween(positions, own)]), CARD_SIZE);
+	return enclose(positions, new Map([...layout.lines, ...linesBetween(positions, own, links.length)]), CARD_SIZE);
 }
 
 /** The map with a box dropped at the free place nearest to a point. */
@@ -72,7 +74,6 @@ export function drop(layout: MapLayout, id: string, at: Point, links: readonly L
 
 /** The boxes of a map with lines for `links` alone. */
 export function relink({ positions, size }: MapLayout, links: readonly Link[]): MapLayout {
-	if (size.width === CARD_SIZE.width) return draw(positions, links);
 	// Lines are routed between full-size boxes, so smaller ones are grown for it and shrunk back.
 	const [scaleX, scaleY] = [CARD_SIZE.width / size.width, CARD_SIZE.height / size.height];
 	const grown = new Map([...positions].map(([id, { x, y }]) => [id, { x: x * scaleX, y: y * scaleY }]));
@@ -103,12 +104,14 @@ export function shrink({ positions, lines }: MapLayout, size: MapSize): MapLayou
 const draw = (positions: ReadonlyMap<string, Point>, links: readonly Link[]) =>
 	enclose(positions, linesBetween(positions, links), CARD_SIZE);
 
-/** The lines whose two resources have a place: one added since the automatic layout was worked out has none yet. */
-const linesBetween = (positions: ReadonlyMap<string, Point>, links: readonly Link[]) =>
-	routeLines(
-		positions,
-		links.filter(({ from, to }) => positions.has(from) && positions.has(to)),
-	);
+/**
+ * The lines whose two resources have a place: one added since the automatic layout was worked out has none yet.
+ * `total` is how many lines the whole map has.
+ */
+function linesBetween(positions: ReadonlyMap<string, Point>, links: readonly Link[], total = links.length) {
+	const placed = links.filter(({ from, to }) => positions.has(from) && positions.has(to));
+	return total > ROUTED_MAX ? plainLines(positions, placed) : routeLines(positions, placed);
+}
 
 /** The boxes and lines with the area that holds them. */
 function enclose(positions: MapLayout["positions"], lines: MapLayout["lines"], size: MapSize): MapLayout {

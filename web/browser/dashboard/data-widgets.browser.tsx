@@ -242,6 +242,18 @@ test("a widget below the fold or in a hidden tab reads nothing until it can be s
 	await expect.poll(() => logs(fake).length).toBe(1);
 });
 
+test("a service map below the fold reads no traffic until it is scrolled to", async () => {
+	const layout = [logsWidget({}), widget("m", { case: "serviceMap", value: {} }, 12)];
+	const fake = await open(layout, lines(api(layout)), [1280, 300]);
+	const reads = () => fake.requests(ObservabilityService, "queryServiceMap").length;
+	await expect.element(section("Service map")).toBeInTheDocument();
+	await expect.poll(() => fake.requests(ResourceService, "listWorkspaceResources").length).toBeGreaterThan(0);
+	await new Promise((resolve) => setTimeout(resolve, 200));
+	expect(reads()).toBe(0);
+	section("Service map").element().scrollIntoView();
+	await expect.poll(reads).toBe(1);
+});
+
 const tileReads = (fake: ReturnType<typeof api>) => metrics(fake).filter((r) => r.params!.aggregation === "p95");
 
 test("a latency tile below the fold reads nothing until it is scrolled to", async () => {

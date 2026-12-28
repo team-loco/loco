@@ -2,7 +2,7 @@ import { Scope } from "@gen/loco/token/v1/token_pb";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { MaximizeIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { useQueryState } from "nuqs";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/design/Button";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
@@ -22,7 +22,7 @@ import { useOnScreen } from "@/hooks/useOnScreen";
 import { useWidth } from "@/hooks/useWidth";
 import { lineKindParser, type LineKind } from "@/lib/routes";
 import { cn } from "@/lib/utils";
-import { align, arrange, drop, hold } from "@/pages/map/arrange";
+import { align, arrange, drop } from "@/pages/map/arrange";
 import {
 	changesFrom,
 	NO_BOXES,
@@ -44,8 +44,8 @@ import {
 	type MapNode,
 	type VariableEdge,
 } from "@/pages/map/graph";
-import { CARD_SIZE, fitZoom, join, type Area, type MapLayout } from "@/pages/map/geometry";
-import { lineLayouts } from "@/pages/map/lines";
+import { CARD_SIZE, fitZoom, join, type Area, type MapLayout, type Point } from "@/pages/map/geometry";
+import { drawnMap } from "@/pages/map/lines";
 import { LineToggle } from "@/pages/map/LineToggle";
 import { FailingMark, MapCanvas, boxAt, createDetailsHandle } from "@/pages/map/MapCanvas";
 import { nodeLabel } from "@/pages/map/node-kind";
@@ -94,6 +94,7 @@ function MapView({
 	kind,
 	setKind,
 	known,
+	status,
 	layout: resting,
 	scope,
 	arranging,
@@ -107,6 +108,8 @@ function MapView({
 	setKind: (kind: LineKind) => void;
 	/** Whether the lines of this kind are read. */
 	known: boolean;
+	/** What the lines stand for, or why there are none. */
+	status: ReactNode;
 	layout: MapLayout;
 	scope: MapScope;
 	arranging: Arranging | undefined;
@@ -115,16 +118,16 @@ function MapView({
 	setOpened: (room: Room | null) => void;
 }) {
 	const [details] = useState(createDetailsHandle);
-	const [held, setHeld] = useState<{ id: string; layout: MapLayout } | null>(null);
-	const layout = held?.layout ?? resting;
-	const layouts = lineLayouts({
-		resting,
-		held,
-		publicIds: publicIds(references.nodes, scope.environmentId),
+	const [held, setHeld] = useState<{ id: string; at: Point } | null>(null);
+	const lines = {
+		references: references.edges,
 		traffic,
-	});
+		publicIds: publicIds(references.nodes, scope.environmentId),
+		kind,
+	};
+	const map = drawnMap({ ...lines, resting, held });
 	const graph: Graph = kind === "variables" ? references : { nodes: references.nodes, edges: traffic };
-	const area = opened === null ? layouts.area : join(opened.area, layouts.area);
+	const area = opened === null ? map : join(opened.area, map);
 	const canvasRef = useRef<HTMLDivElement>(null);
 	const [query, setQuery] = useState("");
 	const [region, setRegion] = useState(ALL_REGIONS);
@@ -137,18 +140,18 @@ function MapView({
 	const inRegion = region === ALL_REGIONS ? "" : region;
 	const matches = (node: MapNode) => matchesFilter(node, nodeLabel(node), query, inRegion);
 	const filtering = query.trim() !== "" || inRegion !== "";
-	const zoom = picked ?? (width === 0 ? 1 : Math.max(OPENING_ZOOM, fitZoom(layouts.area, width)));
+	const zoom = picked ?? (width === 0 ? 1 : Math.max(OPENING_ZOOM, fitZoom(map, width)));
 	const pan = useDragPan((target, press) => {
 		const id = boxAt(target);
 		if (arranging === undefined || id === undefined) return undefined;
-		const from = layout.positions.get(id);
+		const from = resting.positions.get(id);
 		const [scroller, canvas] = [viewportRef.current, canvasRef.current];
 		if (from === undefined) return undefined;
 		if (scroller === null || canvas === null) return undefined;
 		details.close();
 		setPicked(zoom);
 		const height = opened?.height ?? scroller.offsetHeight;
-		const others = [...layout.positions].filter(([other]) => other !== id).map(([, at]) => at);
+		const others = [...resting.positions].filter(([other]) => other !== id).map(([, at]) => at);
 		return dragBox({
 			press,
 			from,
@@ -158,12 +161,15 @@ function MapView({
 			canvas,
 			layoutAt: (at, dropped) => {
 				const lined = align(at, others);
-				return dropped ? drop(layout, id, lined, references.edges) : hold(layout, id, lined, references.edges);
+				return dropped
+					? drawnMap({ ...lines, resting: drop(resting, id, lined, references.edges), held: null })
+					: drawnMap({ ...lines, resting, held: { id, at: lined } });
 			},
 			show: (next, over, dropped) => {
-				setHeld(dropped ? null : { id, layout: next });
+				const at = next.positions.get(id)!;
+				setHeld(dropped ? null : { id, at });
 				setOpened({ area: over, height });
-				if (dropped) arranging.change(id, { position: next.positions.get(id)! });
+				if (dropped) arranging.change(id, { position: at });
 			},
 			cancel: () => {
 				setHeld(null);
@@ -175,7 +181,7 @@ function MapView({
 		if (box === null) return;
 		const tallest = Math.max(420, window.innerHeight - 320);
 		setOpened(null);
-		setPicked(fitZoom(layouts.area, box.clientWidth, tallest));
+		setPicked(fitZoom(map, box.clientWidth, tallest));
 		box.scrollTo(0, 0);
 	};
 	return (
@@ -272,7 +278,7 @@ function MapView({
 				{width > 0 && (
 					<OpenOnProblem
 						graph={graph}
-						layout={{ ...layouts[kind], ...area }}
+						layout={{ ...map, ...area }}
 						size={CARD_SIZE}
 						zoom={zoom}
 						className="m-auto shrink-0"
@@ -280,7 +286,7 @@ function MapView({
 						<MapCanvas
 							graph={graph}
 							ref={canvasRef}
-							layout={{ ...layouts[kind], ...area }}
+							layout={{ ...map, ...area }}
 							scope={scope}
 							known={known ? kind : undefined}
 							zoom={zoom}
@@ -308,6 +314,7 @@ function MapView({
 				{graph.edges.some((edge) => edge.kind === "variables" && isBad(edge)) && (
 					<Legend label="Can’t resolve in a region" broken />
 				)}
+				{status}
 				{arranging !== undefined && <span className="hidden pointer-fine:inline">Drag a resource to move it.</span>}
 				<FactChips
 					className="ml-auto"
@@ -354,6 +361,7 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 	const {
 		traffic,
 		error: trafficError,
+		left,
 		refetch: refetchTraffic,
 	} = useTraffic(scope, graph?.nodes, onScreen && kind === "traffic");
 	const writes = useMyScopes().holds(scope.orgId, scope.workspaceId, Scope.WRITE);
@@ -397,43 +405,51 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 						setResetting(true);
 					},
 	};
+	const called = trafficEdges(traffic, graph.nodes);
+	const noReferences = kind === "variables" && !linesUnknown && graph.edges.length === 0;
+	const status =
+		kind === "traffic" ? (
+			<TrafficStatus
+				traffic={traffic}
+				edges={called}
+				left={left}
+				drawn={graph.nodes.length}
+				error={trafficError}
+				onRetry={refetchTraffic}
+				onShowVariables={() => {
+					void setKind("variables");
+				}}
+			/>
+		) : (
+			<div className="order-last flex w-full flex-col gap-2 empty:hidden">
+				{linesHidden && <Notice tone="lock">Lines need read access to the whole workspace.</Notice>}
+				{referencesError !== null && (
+					<MapError title="Couldn’t load the lines" error={referencesError} onRetry={refetch} />
+				)}
+				{noReferences && (
+					<Notice>
+						No references yet. A line appears when a variable reads another resource, such as{" "}
+						<InlineCode>{"${{ api.PRIVATE_URL }}"}</InlineCode>.
+					</Notice>
+				)}
+			</div>
+		);
 	return (
 		<>
-			{kind === "variables" && linesHidden && (
-				<Notice tone="lock">Lines need read access to the whole workspace.</Notice>
-			)}
-			{kind === "variables" && referencesError !== null && (
-				<MapError title="Couldn’t load the lines" error={referencesError} onRetry={refetch} />
-			)}
 			{jobRunsError !== null && <MapError title="Couldn’t load job runs" error={jobRunsError} onRetry={refetch} />}
 			{boxesError !== null && (
 				<MapError title="Couldn’t load the saved layout" error={boxesError} onRetry={refetchBoxes} />
 			)}
-			{kind === "variables" && !linesUnknown && graph.edges.length === 0 && (
-				<Notice>
-					No references yet. A line appears when a variable reads another resource, such as{" "}
-					<InlineCode>{"${{ api.PRIVATE_URL }}"}</InlineCode>.
-				</Notice>
-			)}
-			{kind === "traffic" && (
-				<TrafficStatus
-					traffic={traffic}
-					error={trafficError}
-					onRetry={refetchTraffic}
-					onShowVariables={() => {
-						void setKind("variables");
-					}}
-				/>
-			)}
 			<div ref={seen} className="flex flex-col gap-[22px]">
 				<MapView
 					graph={withIcons(graph, boxes)}
-					traffic={trafficEdges(traffic, graph.nodes)}
+					traffic={called}
 					kind={kind}
 					setKind={(next) => {
 						void setKind(next);
 					}}
 					known={kind === "variables" ? !linesUnknown : traffic?.state === "read"}
+					status={status}
 					layout={layout}
 					scope={scope}
 					arranging={writes && boxesError === null ? arranging : undefined}

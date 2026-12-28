@@ -1,10 +1,12 @@
+import type { ReactNode } from "react";
+
 import { Button } from "@/components/design/Button";
 import { Notice } from "@/components/design/Notice";
 import { formatClock, formatDateTime, formatHourMinute, formatMonthDay } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import type { TrafficWindow } from "@/lib/traffic";
 
-import { INTERNET } from "./graph";
+import { INTERNET, type TrafficEdge } from "./graph";
 import { MapError } from "./MapError";
 import type { Traffic } from "./useTraffic";
 
@@ -24,21 +26,36 @@ function usePeriodText() {
 	};
 }
 
+/** A notice on its own line under the legend. */
+function Below({ children }: { children: ReactNode }) {
+	return <div className="order-last w-full">{children}</div>;
+}
+
 /** What the traffic lines stand for: the period read, or why there are none. */
 export function TrafficStatus({
 	traffic,
+	edges,
+	left,
+	drawn,
 	error,
 	onRetry,
 	onShowVariables,
 }: {
 	traffic: Traffic | undefined;
+	/** The traffic lines on the map. */
+	edges: readonly TrafficEdge[];
+	/** How many of the `drawn` resources the read leaves out. */
+	left: number;
+	drawn: number;
 	error: unknown;
 	onRetry: () => Promise<unknown>;
 	onShowVariables: () => void;
 }) {
 	const periodText = usePeriodText();
 	const failure = error !== null && (
-		<MapError title="Couldn’t load the traffic lines" error={error} onRetry={onRetry} />
+		<Below>
+			<MapError title="Couldn’t load the traffic lines" error={error} onRetry={onRetry} />
+		</Below>
 	);
 	const variables = (
 		<Button variant="outline" size="sm" onClick={onShowVariables}>
@@ -57,20 +74,34 @@ export function TrafficStatus({
 		return (
 			<>
 				{failure}
-				<Notice action={variables}>There is too much traffic in this environment to draw lines.</Notice>
+				<Below>
+					<Notice action={variables}>There is too much traffic in this environment to draw lines.</Notice>
+				</Below>
 			</>
 		);
 	const period = traffic.period === undefined ? "" : ` ${periodText(traffic.period)}`;
-	const between = traffic.edges.some((edge) => edge.from !== INTERNET);
+	const between = edges.some((edge) => edge.from !== INTERNET);
 	return (
 		<>
 			{failure}
+			{traffic.internetError !== undefined && (
+				<Below>
+					<MapError title="Couldn’t load the calls from the internet" error={traffic.internetError} onRetry={onRetry} />
+				</Below>
+			)}
 			{between ? (
-				<p className="m-0 text-[12.5px] text-fg3">Calls seen{period}. A call with no line was not seen in that time.</p>
+				<p className="m-0 text-[12.5px] text-fg3">Calls seen{period}. Only calls seen in that time have a line.</p>
 			) : (
-				<Notice action={variables}>
-					No calls between resources were seen{period}. Traffic lines come from traces, so your apps must send them.
-				</Notice>
+				<Below>
+					<Notice action={variables}>
+						No calls between resources were seen{period}. Traffic lines come from traces, so your apps must send them.
+					</Notice>
+				</Below>
+			)}
+			{left > 0 && (
+				<p className="m-0 text-[12.5px] text-fg3">
+					Calls were read for {drawn - left} of {drawn} resources.
+				</p>
 			)}
 		</>
 	);

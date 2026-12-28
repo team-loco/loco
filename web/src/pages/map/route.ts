@@ -270,3 +270,17 @@ export function routeLines(at: ReadonlyMap<string, Point>, links: readonly Link[
 		),
 	]);
 }
+
+/** A curve for each link from one box's side to the facing one, over whatever lies between. */
+export function plainLines(at: ReadonlyMap<string, Point>, links: readonly Link[]): Map<string, readonly Curve[]> {
+	const { width, height } = CARD_SIZE;
+	return new Map(
+		links.map(({ from, to }) => {
+			const [a, b] = [at.get(from)!, at.get(to)!];
+			const rightwards = b.x >= a.x;
+			const start = { x: a.x + (rightwards ? width : 0), y: a.y + height / 2 };
+			const end = { x: b.x + (rightwards ? 0 : width), y: b.y + height / 2 };
+			return [lineKey(from, to), [bend(start, end)]];
+		}),
+	);
+}

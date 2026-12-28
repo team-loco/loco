@@ -166,7 +166,7 @@ export function MapCanvas({
 	const byId = new Map(graph.nodes.map((node) => [node.id, node]));
 	const matched = new Set(graph.nodes.filter((node) => matches?.(node) ?? true).map((node) => node.id));
 	const nameOf = (id: string) => (id === INTERNET ? "Internet" : byId.get(id)!.resource.name);
-	const internet = graph.edges.some((edge) => edge.from === INTERNET) ? positions.get(INTERNET) : undefined;
+	const internet = positions.get(INTERNET);
 	// A poll can remove what is pointed at without its leave event.
 	const ids = [...graph.nodes.map(({ id }) => id), ...graph.edges.map(edgeKey), ...(internet ? [INTERNET] : [])];
 	const drawn = active !== null && ids.includes(active);

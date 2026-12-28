@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { isTrouble } from "@/pages/resources/row-status";
 
 import type { MapLayout, MapSize } from "./geometry";
-import { INTERNET, isBad, type Graph } from "./graph";
+import { isBad, type Graph } from "./graph";
 
 /** Where the leftmost box that is failing, or ends a flagged line, sits, if any does. */
 function firstProblem(graph: Graph, layout: MapLayout) {
@@ -12,14 +12,6 @@ function firstProblem(graph: Graph, layout: MapLayout) {
 		.filter(({ id, status }) => (status !== undefined && isTrouble(status)) || flagged.has(id))
 		.flatMap(({ id }) => layout.positions.get(id) ?? [])
 		.toSorted((a, b) => a.x - b.x || a.y - b.y)[0];
-}
-
-/** The top left of what is drawn. The Internet's place is left out while no line comes from it. */
-function corner(graph: Graph, layout: MapLayout) {
-	const empty = layout.positions.has(INTERNET) && !graph.edges.some((edge) => edge.from === INTERNET);
-	if (!empty) return layout;
-	const boxes = graph.nodes.flatMap(({ id }) => layout.positions.get(id) ?? []);
-	return { x: Math.min(...boxes.map(({ x }) => x)), y: Math.min(...boxes.map(({ y }) => y)) };
 }
 
 /**
@@ -42,7 +34,7 @@ export function OpenOnProblem({
 	children: ReactNode;
 }) {
 	const [open] = useState(() => {
-		const at = firstProblem(graph, layout) ?? corner(graph, layout);
+		const at = firstProblem(graph, layout) ?? layout;
 		const [left, top] = [(at.x - layout.x - size.margin) * zoom, (at.y - layout.y - size.margin) * zoom];
 		return (content: HTMLElement | null) => {
 			const scroller = content?.parentElement;

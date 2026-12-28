@@ -21,7 +21,7 @@ import { NO_BUCKET_USAGE } from "@/pages/resources/useBucketUsage";
 import { INTERNET, type Graph, type MapEdge, type MapNode } from "./graph";
 import { IconPicker } from "./IconPicker";
 import { nodeLabel } from "./node-kind";
-import { ReferenceList, Unresolved } from "./References";
+import { LineNote } from "./LineDetails";
 import type { MapScope } from "./useServiceMap";
 
 const NOW_TICK_MS = 60_000;
@@ -41,19 +41,6 @@ function views(node: MapNode, { orgId, workspaceId, envSlug }: MapScope) {
 		{ label: "Metrics", icon: <ActivityIcon />, to: observe("metrics") },
 		{ label: "Traces", icon: <WaypointsIcon />, to: observe("traces") },
 	];
-}
-
-/** What is said under a connection's name. */
-function LineNote({ line, graph }: { line: MapEdge; graph: Graph }) {
-	if (line.kind === "traffic")
-		return line.failing && <span className="text-[12px] text-bad-fg">Most calls failing</span>;
-	const target = graph.nodes.find((node) => node.id === line.to)!;
-	return (
-		<>
-			<ReferenceList references={line.references} />
-			{line.unresolved.length > 0 && <Unresolved target={target.resource.name} regions={line.unresolved} />}
-		</>
-	);
 }
 
 function Connections({
@@ -94,7 +81,7 @@ function Connections({
 								{byId.get(id)!.resource.name}
 							</button>
 						)}
-						<LineNote line={line} graph={graph} />
+						<LineNote line={line} target={byId.get(line.to)!.resource.name} />
 					</div>
 				);
 			})}

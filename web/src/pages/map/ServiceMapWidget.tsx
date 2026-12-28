@@ -23,7 +23,7 @@ import { arrange, shrink } from "./arrange";
 import { NO_BOXES, positionsOf } from "./boxes";
 import { CARD_SIZE, PILL_SIZE, fitZoom, type MapLayout } from "./geometry";
 import { publicIds, withIcons, type Graph } from "./graph";
-import { lineLayouts } from "./lines";
+import { drawnMap } from "./lines";
 import { LineToggle } from "./LineToggle";
 import { MapCanvas, createDetailsHandle } from "./MapCanvas";
 import { OpenOnProblem } from "./OpenOnProblem";
@@ -133,6 +133,7 @@ function WidgetBody({
 	const {
 		traffic,
 		error: trafficError,
+		left,
 		refetch: refetchTraffic,
 	} = useTraffic(scope, graph?.nodes, onScreen && kind === "traffic");
 	if (error !== null)
@@ -158,22 +159,18 @@ function WidgetBody({
 	const loaded = graph !== undefined && saved !== undefined;
 	if (!loaded || layout === undefined) return <Skeleton className="w-full" style={{ height: HEIGHT }} />;
 	const called = trafficEdges(traffic, graph.nodes);
-	const layouts = lineLayouts({
+	const drawn = drawnMap({
 		resting: layout,
 		held: null,
-		publicIds: publicIds(graph.nodes, scope.environmentId),
+		references: graph.edges,
 		traffic: called,
+		publicIds: publicIds(graph.nodes, scope.environmentId),
+		kind,
 	});
 	const shown: Graph = kind === "variables" ? graph : { nodes: graph.nodes, edges: called };
-	const drawn = { ...layouts[kind], ...layouts.area };
 	const read = kind === "variables" ? !linesUnknown : traffic?.state === "read";
 	return (
 		<div ref={seen}>
-			{kind === "variables" && referencesError !== null && (
-				<div className="p-2">
-					<MapError title="Couldn’t load the lines" error={referencesError} onRetry={refetch} />
-				</div>
-			)}
 			{boxesError !== null && (
 				<div className="p-2">
 					<MapError title="Couldn’t load the saved layout" error={boxesError} onRetry={refetchBoxes} />
@@ -182,16 +179,6 @@ function WidgetBody({
 			{jobRunsError !== null && (
 				<div className="p-2">
 					<MapError title="Couldn’t load job runs" error={jobRunsError} onRetry={refetch} />
-				</div>
-			)}
-			{kind === "traffic" && (
-				<div className="flex flex-col gap-2 p-2">
-					<TrafficStatus
-						traffic={traffic}
-						error={trafficError}
-						onRetry={refetchTraffic}
-						onShowVariables={showVariables}
-					/>
 				</div>
 			)}
 			<div ref={measure}>
@@ -205,6 +192,24 @@ function WidgetBody({
 					/>
 				)}
 			</div>
+			{kind === "traffic" && (
+				<div className="flex flex-col gap-2 p-2">
+					<TrafficStatus
+						traffic={traffic}
+						edges={called}
+						left={left}
+						drawn={graph.nodes.length}
+						error={trafficError}
+						onRetry={refetchTraffic}
+						onShowVariables={showVariables}
+					/>
+				</div>
+			)}
+			{kind === "variables" && referencesError !== null && (
+				<div className="p-2">
+					<MapError title="Couldn’t load the lines" error={referencesError} onRetry={refetch} />
+				</div>
+			)}
 		</div>
 	);
 }

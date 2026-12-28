@@ -22,7 +22,7 @@ export const CARD_SIZE: MapSize = {
 export const PILL_SIZE: MapSize = {
 	width: 128,
 	height: 38,
-	ranksep: 28,
+	ranksep: 40,
 	nodesep: 18,
 	edgesep: 14,
 	margin: 14,
