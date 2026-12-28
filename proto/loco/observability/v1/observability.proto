@@ -115,7 +115,7 @@ message QueryLogsParams {
   // docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
   string query = 3;
 
-  // Log lines per page: 0 for the API's default, at most 10,000.
+  // Log lines per page: 0 for the API's default, at most 10,000. A page also ends at 3 MiB.
   int32 page_size = 4 [(buf.validate.field).int32 = {
     gte: 0
     lte: 10000
@@ -150,7 +150,7 @@ enum LogOrder {
 message QueryLogsResponse {
   // Log entries matching the query.
   repeated LogEntry entries = 1;
-  // Empty on the last page.
+  // Empty on the last page. A page with fewer than page_size lines is not always the last.
   string next_page_token = 2;
   // The log lines the query matches, ignoring page_token; set when include_total_count is.
   int64 total_count = 3;
@@ -161,7 +161,8 @@ message LogEntry {
   // Timestamp when the log was emitted.
   google.protobuf.Timestamp timestamp = 1;
   LogLevel level = 2;
-  // Log message body.
+  // Log message body. A line over 2 MiB comes without its attributes and scope, its body cut at 1 MiB
+  // and ending in a note that says so.
   string body = 3;
   // ID of the resource (e.g., deployment) that emitted this log.
   string resource_id = 4;
@@ -207,7 +208,7 @@ message TailLogsParams {
 
 // TailLogsResponse is one batch of a live tail. A batch with no entries says the tail is still open.
 message TailLogsResponse {
-  // New log lines, in the order ClickHouse stored them.
+  // New log lines, in the order ClickHouse stored them, at most 3 MiB.
   repeated LogEntry entries = 1;
   // Names every line sent so far; a TailLogs call given it resumes after them.
   string cursor = 2;

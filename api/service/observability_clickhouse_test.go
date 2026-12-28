@@ -289,6 +289,60 @@ func TestCLIReadsATraceOfAnySize(t *testing.T) {
 	}
 }
 
+// TestCLIReadsLogPagesOfAnySize reads and tails 2,000 lines of 5 kB through the CLI's client.
+func TestCLIReadsLogPagesOfAnySize(t *testing.T) {
+	t.Parallel()
+	const lines = 2000
+	ch := newTestClickHouse(t)
+	f := newObservabilityFixture(t)
+	start := time.Now().Add(-time.Minute)
+	attrs := map[string]string{workspaceAttribute: f.workspace.String()}
+	insertLogs(t, ch, start, strings.Repeat("x", 5000), attrs, lines)
+	cfg := observabilityTestConfig
+	cfg.Limits.MaxLimit = lines
+	httpServer := httptest.NewServer(
+		observabilityTestHandler(NewObservabilityServer(ch, f.authorizer, f.queries, cfg), f.callers),
+	)
+	t.Cleanup(httpServer.Close)
+	client := rpcclient.ForHost(httpServer.URL, workspaceReader).Observability
+	scope := &observabilityv1.Scope{WorkspaceId: f.workspace.String()}
+
+	read := 0
+	params := &observabilityv1.QueryLogsParams{
+		StartTime: timestamppb.New(start.Add(-time.Minute)), EndTime: timestamppb.Now(), PageSize: lines,
+	}
+	for {
+		page, err := client.QueryLogs(t.Context(), &observabilityv1.QueryLogsRequest{Scope: scope, Params: params})
+		if err != nil {
+			t.Fatal(err)
+		}
+		read += len(page.GetEntries())
+		if params.PageToken = page.GetNextPageToken(); params.GetPageToken() == "" {
+			break
+		}
+	}
+	if read != lines {
+		t.Errorf("read %d lines, want %d", read, lines)
+	}
+
+	stream, err := client.TailLogs(t.Context(), &observabilityv1.TailLogsRequest{
+		Scope: scope, Params: &observabilityv1.TailLogsParams{StartTime: timestamppb.New(start.Add(-time.Minute))},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for tailed := 0; tailed < lines; {
+		batch, err := stream.Receive()
+		if err != nil {
+			t.Fatalf("after %d tailed lines: %v", tailed, err)
+		}
+		tailed += len(batch.GetEntries())
+	}
+	if err := stream.Close(); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestGetTraceReadsTheWholeTraceInTheWorkspace(t *testing.T) {
 	t.Parallel()
 	ch := newTestClickHouse(t)

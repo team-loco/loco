@@ -14,7 +14,18 @@ import (
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"github.com/team-loco/loco/internal/logquery"
 	"golang.org/x/sync/errgroup"
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+// These caps, which the proto documents, keep a page of log lines under the 4 MiB an RPC client reads. A line
+// over maxLogLineBytes is cut, so every page holds at least one line.
+const (
+	maxLogPageBytes = 3 << 20
+	maxLogLineBytes = 2 << 20
+	cutLogBodyBytes = 1 << 20
+	cutLineNotice   = "… [This line is over 2 MiB, so its attributes, its scope and any message past 1 MiB are left out.]"
 )
 
 const (
@@ -107,8 +118,8 @@ func (c *Client) queryLogPage(
 	}
 	defer rows.Close()
 
-	var entries []*observabilityv1.LogEntry
-	var positions []partPosition
+	var page logPage
+	room := maxLogPageBytes
 	// a bucket's rows name it, which maps back to its resource ID
 	buckets := bucketResources(q.BucketNames)
 
@@ -147,11 +158,7 @@ func (c *Client) queryLogPage(
 			return logPage{}, fmt.Errorf("scan row: %w", err)
 		}
 
-		positions = append(
-			positions,
-			partPosition{timestamp: ts, blockNumber: blockNumber, blockOffset: blockOffset, partitionID: partitionID},
-		)
-		entries = append(entries, &observabilityv1.LogEntry{
+		entry := &observabilityv1.LogEntry{
 			Timestamp:          timestamppb.New(ts),
 			Level:              observabilityv1.LogLevel(level),
 			Body:               body,
@@ -162,19 +169,35 @@ func (c *Client) queryLogPage(
 			LogAttributes:      logAttrs,
 			ScopeName:          scopeName,
 			ScopeVersion:       scopeVersion,
-		})
+		}
+		if proto.Size(entry) > maxLogLineBytes {
+			cutLine(entry)
+		}
+		room -= 1 + protowire.SizeBytes(proto.Size(entry))
+		if len(page.entries) == int(q.Limit) || room < 0 {
+			page.nextCursor = page.positions[len(page.positions)-1].encode()
+			break
+		}
+		page.entries = append(page.entries, entry)
+		page.positions = append(
+			page.positions,
+			partPosition{timestamp: ts, blockNumber: blockNumber, blockOffset: blockOffset, partitionID: partitionID},
+		)
 	}
 	if err := rows.Err(); err != nil {
 		return logPage{}, fmt.Errorf("rows iteration: %w", err)
 	}
 
-	page := logPage{entries: entries, positions: positions}
-	if int32(len(entries)) > q.Limit {
-		page.entries = entries[:q.Limit]
-		page.positions = positions[:q.Limit]
-		page.nextCursor = positions[q.Limit-1].encode()
-	}
 	return page, nil
+}
+
+// cutLine keeps the start of a line's message, says so in it, and drops the other fields a sender can make large.
+func cutLine(entry *observabilityv1.LogEntry) {
+	body := entry.GetBody()
+	// ToValidUTF8 drops a character the cut splits.
+	entry.Body = strings.ToValidUTF8(body[:min(len(body), cutLogBodyBytes)], "") + cutLineNotice
+	entry.ResourceAttributes, entry.LogAttributes = nil, nil
+	entry.ScopeName, entry.ScopeVersion = "", ""
 }
 
 var logSelect = "SELECT Timestamp, " + levelColumn + ", Body, " + resourceColumn + ", TraceId, SpanId, " +

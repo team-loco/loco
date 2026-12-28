@@ -33,7 +33,7 @@ import {
 	canCancelBuild,
 	emptyBuildLogText,
 } from "./builds";
-import { BUILD_LOG_LIMIT, useBuildLog } from "./useBuilds";
+import { useBuildLog } from "./useBuilds";
 import { withCode } from "@/components/design/InlineCode";
 
 export interface BuildDeploymentLink {
@@ -92,7 +92,7 @@ export function BuildLog({ build, workspaceId }: { build: Build; workspaceId: st
 			</pre>
 			{log.truncated && (
 				<span className="text-[12px] text-fg3">
-					Showing the first {BUILD_LOG_LIMIT.toString()} lines. Open in Logs for the rest.
+					Showing the first {log.entries.length.toString()} lines. Open in Logs for the rest.
 				</span>
 			)}
 		</div>
