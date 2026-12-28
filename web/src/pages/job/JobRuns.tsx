@@ -156,7 +156,10 @@ export function JobRuns({
 	schedule,
 	nowMs,
 	onLoaded,
+	runBlocked,
 }: {
+	/** Why no run can start; undefined when one can. */
+	runBlocked: string | undefined;
 	/** Receives the ids of the runs on show, newest first. */
 	onLoaded: (ids: readonly string[]) => void;
 	resourceId: string;
@@ -228,9 +231,10 @@ export function JobRuns({
 			)}
 		</>
 	);
-	const emptyDescription = isManualJob(schedule)
+	const readyDescription = isManualJob(schedule)
 		? "A run appears here when you press Run now."
 		: "A run appears here when the schedule fires or you press Run now.";
+	const emptyDescription = runBlocked ?? readyDescription;
 
 	return (
 		<Section filters={filters}>

@@ -14,6 +14,8 @@ export interface FlowNode {
 	duration: string;
 	/** What the step reports about itself, next to the duration. */
 	extra: string;
+	/** The step has no details to open. */
+	closed?: boolean;
 }
 
 const RING = "shadow-[inset_0_0_0_1.5px_var(--line2)]";
@@ -46,7 +48,7 @@ function FlowStep({ node, open, onToggle }: { node: FlowNode; open: boolean; onT
 			type="button"
 			aria-expanded={open}
 			data-slot="step-toggle"
-			disabled={idle}
+			disabled={idle || node.closed === true}
 			onClick={() => {
 				onToggle(node.key);
 			}}
@@ -68,7 +70,7 @@ function FlowStep({ node, open, onToggle }: { node: FlowNode; open: boolean; onT
 			{node.extra !== "" && (
 				<span className="ml-0.5 border-l border-line2 pl-2 font-mono text-[11.5px] text-fg3">{node.extra}</span>
 			)}
-			{!idle && (
+			{!idle && node.closed !== true && (
 				<span aria-hidden className="flex text-fg3">
 					{open ? <ChevronUpIcon className="size-3" /> : <ChevronDownIcon className="size-3" />}
 				</span>

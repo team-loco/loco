@@ -94,7 +94,7 @@ export function SettingsView({
 	secretsNotice,
 	environmentId,
 	regions,
-	draft,
+	draft: edited,
 	base,
 	focus,
 	canWrite,
@@ -176,6 +176,11 @@ export function SettingsView({
 		{ enabled: environmentId !== "" && sourceConfigured },
 	);
 	const savedSource = sourceQuery.data?.source;
+	// The image is the user's to edit only once the API says no repository builds it.
+	const imageEditable = sourceQuery.isSuccess && savedSource === undefined;
+	const { image: typedImage, ...withoutImage } = edited;
+	const draft: SettingsDraft = savedSource === undefined ? edited : withoutImage;
+	const droppedImageEdit = savedSource !== undefined && typedImage !== undefined && typedImage !== base.image;
 	const domains = resource.domains.filter((domain) => domain.environmentId === environmentId);
 	const worker = isWorker(
 		resource,
@@ -321,7 +326,10 @@ export function SettingsView({
 						managed={managed}
 					/>
 				)}
-				<ImageSection {...props} />
+				{droppedImageEdit && (
+					<Notice tone="info">Your image change won't be saved, because this service builds from a repository.</Notice>
+				)}
+				{imageEditable && <ImageSection {...props} />}
 			</>
 		),
 		command: <CommandSection {...props} workspaceId={resource.workspaceId} railpack={railpack} />,

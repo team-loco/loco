@@ -78,6 +78,12 @@ const resource = create(ResourceSchema, {
 			},
 		},
 	],
+	environmentStatuses: [
+		{
+			environmentId: env.id,
+			regions: [{ region: "us-ca-1", deploymentId: "dep-job", placementStatus: PlacementStatus.RUNNING }],
+		},
+	],
 });
 const deployment = create(DeploymentSchema, {
 	id: "dep-job",
@@ -250,7 +256,13 @@ test("a manual Job displays Manual and queues Run now", async () => {
 	const api = jobApi();
 	const manual = create(ResourceSchema, {
 		...resource,
-		environmentStatuses: [create(EnvironmentStatusSchema, { environmentId: env.id, status: ResourceStatus.PAUSED })],
+		environmentStatuses: [
+			create(EnvironmentStatusSchema, {
+				environmentId: env.id,
+				status: ResourceStatus.PAUSED,
+				regions: resource.environmentStatuses[0]!.regions,
+			}),
+		],
 	});
 	const config = manual.environments[0]?.spec?.spec;
 	if (config?.case !== "job") throw new Error("missing job configuration");

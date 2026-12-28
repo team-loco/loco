@@ -16,7 +16,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import type { Build } from "@gen/loco/build/v1/build_pb";
 import { createDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
-import { type Deployment, DeploymentTrigger } from "@gen/loco/deployment/v1/deployment_pb";
+import { type Deployment, DeploymentTrigger, PlacementStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { deleteResource } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
@@ -52,6 +52,7 @@ import { buildLogsPath, observabilityPath, resourcesPath, withEnv } from "@/lib/
 import { formatDateTime, formatRelative, maybeTsMs } from "@/lib/time";
 import { toast } from "@/lib/toast";
 import { useTimePreferences } from "@/lib/useTimePreferences";
+import { DeploymentProgress } from "@/pages/resource/DeploymentProgress";
 import { DeploymentsSection } from "@/pages/resource/DeploymentsSection";
 import { resourceConfiguration } from "@/lib/resource-regions";
 import { NotInEnvironment } from "@/pages/resource/NotInEnvironment";
@@ -182,6 +183,15 @@ export function JobPage({
 	// A job runs only where it has settings, and one action at a time.
 	const ready = config !== undefined && !actions.pending;
 	const canAct = canWrite && ready;
+	// A run starts only in a region whose deployment has reached its cluster.
+	const runnable = (environment?.regions ?? [])
+		.filter((r) => r.deploymentId !== "" && r.placementStatus !== PlacementStatus.PENDING)
+		.map((r) => r.region);
+	let runBlocked: string | undefined;
+	if (runnable.length === 0) {
+		const deploying = environment?.regions.some((r) => r.deploymentId !== "") === true;
+		runBlocked = deploying ? "Wait for the deploy to finish." : "Deploy the job first.";
+	}
 	// Settings mount on first open and stay mounted, only where the job has settings.
 	const showSettings = config !== undefined && settingsOpened;
 	const writeHint = canWrite ? undefined : NEEDS_WRITE;
@@ -214,6 +224,12 @@ export function JobPage({
 		void setParams({ tab: "settings" }, { history: "push" }).then(() => {
 			requestAnimationFrame(() => document.getElementById("set-schedule")?.scrollIntoView());
 		});
+	};
+	const openRollback = (target: Deployment, current: Deployment | undefined) => {
+		if (canWrite) setModal({ kind: "rollback", target, current });
+	};
+	const compareSpecs = (from: Deployment, to: Deployment) => {
+		setModal({ kind: "spec", deploymentId: from.id, compareId: to.id, shown: [from, to] });
 	};
 	const page = (
 		<Page className="gap-5">
@@ -250,8 +266,8 @@ export function JobPage({
 					<Button
 						variant="outline"
 						size="sm"
-						disabled={!canAct}
-						title={writeHint}
+						disabled={!canAct || runBlocked !== undefined}
+						title={writeHint ?? runBlocked}
 						onClick={() => {
 							setRunOpen(true);
 						}}
@@ -352,6 +368,16 @@ export function JobPage({
 			)}
 			{tab !== "settings" && config !== undefined && (
 				<>
+					<DeploymentProgress
+						job
+						workspaceId={resource.workspaceId}
+						regions={regions}
+						logsHref={logsLink(null)}
+						buildLogsHref={buildLogsHref}
+						canWrite={canWrite}
+						onCompare={compareSpecs}
+						onRollback={openRollback}
+					/>
 					{environmentId !== undefined && (
 						<>
 							{paused && !isManualJob(schedule) && (
@@ -372,7 +398,7 @@ export function JobPage({
 									Schedule paused
 									{pausedBy === undefined ? "" : ` by ${principalLabel(pausedBy)}`}
 									{pausedAt === undefined ? "" : ` ${formatRelative(pausedAt, nowMs, { past: true })}`}. No runs start
-									until you resume it. Run now still works.
+									until you resume it.{runBlocked === undefined ? " Run now still works." : ""}
 								</Notice>
 							)}
 							{snapshot.actives.map((run) => (
@@ -430,6 +456,7 @@ export function JobPage({
 								selectedRunId={runId}
 								firstRun={nextLabel}
 								manual={isManualJob(schedule)}
+								runBlocked={runBlocked}
 								onOpenRun={(id) => void setParams({ run: id })}
 							/>
 						</>
@@ -441,6 +468,7 @@ export function JobPage({
 									onLoaded={setRunIds}
 									resourceId={resource.id}
 									schedule={schedule}
+									runBlocked={runBlocked}
 									environmentId={envId}
 									regions={regionNames}
 									nowMs={nowMs}
@@ -456,22 +484,18 @@ export function JobPage({
 						regions={regions}
 						buildLogsHref={buildLogsHref}
 						canWrite={canWrite}
-						onRollback={(target, current) => {
-							if (canWrite) setModal({ kind: "rollback", target, current });
-						}}
+						onRollback={openRollback}
 						onViewSpec={(dep, shown) => {
 							setModal({ kind: "spec", deploymentId: dep.id, compareId: null, shown: [dep, ...shown] });
 						}}
-						onCompareSpec={(from, to) => {
-							setModal({ kind: "spec", deploymentId: from.id, compareId: to.id, shown: [from, to] });
-						}}
+						onCompareSpec={compareSpecs}
 					/>
 				</>
 			)}
 			{runOpen && (
 				<RunNowDialog
 					name={resource.name}
-					regions={configured}
+					regions={runnable}
 					pending={actions.pending}
 					onClose={() => {
 						setRunOpen(false);
@@ -498,6 +522,7 @@ export function JobPage({
 				environmentId={envId}
 				nowMs={nowMs}
 				canWrite={canWrite}
+				runBlocked={runBlocked}
 				canceling={actions.pending}
 				logsHref={runLogsLink}
 				onCancel={(id) => void actions.cancelRun(id)}

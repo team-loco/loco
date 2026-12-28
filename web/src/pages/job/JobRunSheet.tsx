@@ -298,6 +298,7 @@ export function JobRunSheet({
 	onCancel,
 	onOpenRun,
 	onRunAgain,
+	runBlocked,
 	onClose,
 }: {
 	runId: string | null;
@@ -307,6 +308,8 @@ export function JobRunSheet({
 	imageOf: (deploymentId: string) => string;
 	timeZone: string;
 	onRunAgain: () => void;
+	/** Why no run can start; undefined when one can. */
+	runBlocked: string | undefined;
 	resourceId: string;
 	workspaceId: string;
 	environmentId: string;
@@ -351,8 +354,8 @@ export function JobRunSheet({
 							variant="outline"
 							size="sm"
 							className="mr-1.5"
-							disabled={!canWrite}
-							title={canWrite ? undefined : NEEDS_WRITE}
+							disabled={!canWrite || runBlocked !== undefined}
+							title={canWrite ? runBlocked : NEEDS_WRITE}
 							onClick={onRunAgain}
 						>
 							<PlayIcon />

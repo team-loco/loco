@@ -9,6 +9,7 @@ import { page } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
 
 import { toast } from "@/lib/toast";
+import { openGroup } from "../fixture";
 
 import { settingsFixture } from "../settings/settings-fixture";
 
@@ -23,6 +24,7 @@ import {
 	SAVED,
 	unavailable,
 } from "./github-fixture";
+import { discard, renderResource, save, settingsFixture } from "../settings/settings-fixture";
 
 const HINT = "Build this service from a repository on GitHub.";
 
@@ -570,4 +572,26 @@ test("a managed service without a saved source offers no connect button and load
 	await expect.element(page.getByText("No repository is connected in this environment.")).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Connect a repository" })).not.toBeInTheDocument();
 	expect(api.requests(GitHubService, "listInstallations")).toHaveLength(0);
+});
+
+test("a service built from a repository has no image to edit, and saving keeps its build", async () => {
+	const fixture = settingsFixture();
+	const spec = fixture.state.deployments[0]!.spec!.spec;
+	if (spec.case !== "service") throw new Error("Expected service");
+	spec.value.build!.type = "dockerfile";
+	spec.value.build!.buildId = "build-1";
+	fixture.api
+		.on(GitHubService, { getSource: () => ({ source: SAVED, revision: 1n }), listInstallations: () => ({}) })
+		.on(BuildService, { listBuilds: () => ({}) });
+	await renderResource(fixture, { group: "env" });
+	const sampling = page.getByRole("textbox", { name: "Trace sampling", exact: true });
+	await sampling.fill("25");
+	await openGroup("Source");
+	await expect.element(page.getByRole("button", { name: "Disconnect", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("textbox", { name: "Tag or digest", exact: true })).not.toBeInTheDocument();
+	await save().click();
+	await expect.element(discard()).not.toBeInTheDocument();
+	expect(fixture.api.requests(DeploymentService, "createDeployment")).toMatchObject([
+		{ spec: { spec: { case: "service", value: { build: { type: "dockerfile", buildId: "build-1" } } } } },
+	]);
 });
