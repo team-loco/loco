@@ -137,8 +137,9 @@ export const getJobRun = ResourceService.method.getJobRun;
 
 /**
  * TriggerJobRun is Run now: it queues one run in each region the job runs in, or in one
- * region. While a newer version waits for its build, the run uses the one already placed. A region
- * runs one run at a time, so a queued run starts once the active run ends.
+ * region. A run that starts while a newer version builds uses the one already placed; a run still
+ * queued when that build finishes uses the new one. A region runs one run at a time, so a queued
+ * run starts once the active run ends.
  * Refused while ten runs already wait in a region; a paused job runs and stays paused.
  *
  * @generated from rpc loco.resource.v1.ResourceService.TriggerJobRun

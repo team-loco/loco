@@ -268,8 +268,7 @@ func lockJob(
 	return spec.GetJob(), nil
 }
 
-// placedJobRegions lists the job's placements that hold a version, in every region or the one
-// asked for. A version waiting for its build leaves the placed one in place.
+// placedJobRegions locks and returns the placements holding a version, in every region or the one named.
 func placedJobRegions(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -283,7 +282,8 @@ func placedJobRegions(
 		return nil, fmt.Errorf("list job placements: %w", err)
 	}
 	placed := slices.DeleteFunc(placements, func(p genDb.Placement) bool {
-		return p.DeploymentID == nil || region != "" && p.Region != region
+		otherRegion := region != "" && p.Region != region
+		return p.DeploymentID == nil || otherRegion
 	})
 	if len(placed) > 0 {
 		return placed, nil
