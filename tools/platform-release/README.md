@@ -78,7 +78,7 @@ Worker values set `agent.joinToken.existingSecret`, `global.region` and `global.
 
 `locoadm install` and `locoadm upgrade` read a local `release.json` with `--release FILE`.
 
-`release:local` builds the checkout, including uncommitted changes, into a registry you run. It packages the mirrored charts and CRD bundles, builds and pushes the six images concurrently for the Docker daemon's platform, then publishes the Loco charts and the layered Flux bundle after every image succeeds. It uses version `0.0.0-local.g<commit>`, replacing an earlier push of that version. `--push` is the registry address on this machine, served over plain HTTP when it is `localhost:<port>`, a loopback or a private (RFC 1918) address. `--address` is the name the `release.json` gives the same registry, which both `locoadm` and the cluster's nodes must reach. The registry must allow anonymous pulls of the pushed repositories.
+`release:local` builds the checkout, including uncommitted changes, into a registry you run. It packages the mirrored charts and the Gateway CRD bundle, builds and pushes the six images concurrently for the Docker daemon's platform, then publishes the Loco charts and the layered Flux bundle after every image succeeds. It uses version `0.0.0-local.g<commit>`, replacing an earlier push of that version. `--push` is the registry address on this machine, served over plain HTTP when it is `localhost:<port>`, a loopback or a private (RFC 1918) address. `--address` is the name the `release.json` gives the same registry, which both `locoadm` and the cluster's nodes must reach. The registry must allow anonymous pulls of the pushed repositories.
 
 ```sh
 mise run release:local -- --repository team-loco/loco \

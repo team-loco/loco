@@ -383,7 +383,7 @@ helm --kube-context worker rollback loco-worker REVISION --namespace loco-system
 helm --kube-context control-plane rollback loco-control-plane REVISION --namespace loco-system
 ```
 
-Database changes stay in place; each release keeps them compatible with the release before it. Secrets that `upgrade` changed keep their new values.
+Rolling back the worker chart also restores the Placement and Build CRDs of the release it returns to. Database changes stay in place; each release keeps them compatible with the release before it. Secrets that `upgrade` changed keep their new values.
 
 ### Change settings and Secrets
 

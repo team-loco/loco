@@ -1,6 +1,8 @@
 {{- if .Values.crds.enabled }}
-{{ .Files.Get "files/crds/infra.loco.io_placements.yaml" }}
-{{- if include "loco-worker.runsBuilds" . }}
-{{ .Files.Get "files/crds/infra.loco.io_builds.yaml" }}
+{{- range $path, $_ := .Files.Glob "files/crds/*.yaml" }}
+{{- if or (ne (base $path) "infra.loco.io_builds.yaml") (include "loco-worker.runsBuilds" $) }}
+---
+{{ $.Files.Get $path }}
+{{- end }}
 {{- end }}
 {{- end }}

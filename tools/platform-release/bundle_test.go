@@ -68,15 +68,13 @@ func TestCRDDriftChecksKeepSourcePollingAndFailureRetriesResponsive(t *testing.T
 	require.Equal(t, "5m", fields(source, "spec")[fieldInterval])
 }
 
-func TestOnlyCRDLayerPrunesItsPerCRDKustomizations(t *testing.T) {
+func TestCRDLayerPrunesTheBundleKustomizationWhichPrunesNoCRD(t *testing.T) {
 	t.Parallel()
 	manifest, _, namespace := bundleFixture(t)
 	files, err := buildBundle(manifest, namespace)
 	require.NoError(t, err)
 	type item struct {
-		APIVersion string         `json:"apiVersion"`
-		Kind       string         `json:"kind"`
-		Spec       map[string]any `json:"spec"`
+		Spec map[string]any `json:"spec"`
 	}
 	read := func(name string) item {
 		var got item
@@ -85,19 +83,8 @@ func TestOnlyCRDLayerPrunesItsPerCRDKustomizations(t *testing.T) {
 	}
 	require.Equal(t, true, read("worker/crds.yaml").Spec["prune"])
 	require.Equal(t, false, read("worker/namespaces.yaml").Spec["prune"])
-	perCRD := 0
-	for name := range files {
-		if !strings.HasPrefix(name, "layers/crds/") || name == "layers/crds/kustomization.yaml" {
-			continue
-		}
-		got := read(name)
-		require.Contains(t, []string{"OCIRepository", "Kustomization"}, got.Kind, name)
-		if got.Kind == "Kustomization" {
-			perCRD++
-			require.Equal(t, false, got.Spec["prune"], name)
-		}
-	}
-	require.Equal(t, 1, perCRD)
+	bundle := read("layers/crds/" + platformrelease.GatewayCRDs + "-kustomization.yaml")
+	require.Equal(t, false, bundle.Spec["prune"])
 }
 
 func TestBundleRevisionIncludesArtifactsAndImages(t *testing.T) {

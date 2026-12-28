@@ -53,7 +53,7 @@ jobs:
           mise run test:platform-render
           mise run test:gitops
 
-      - name: Publish every CRD bundle and mirrored chart version not yet in the registry
+      - name: Publish the Gateway CRD bundle and mirrored chart versions not yet in the registry
         env:
           RELEASE_REPOSITORY: ${{ github.repository }}
         run: |
