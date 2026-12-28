@@ -25,7 +25,7 @@ const (
 	maxLogPageBytes = 3 << 20
 	maxLogLineBytes = 2 << 20
 	cutLogBodyBytes = 1 << 20
-	cutLineNotice   = "… [This line is over 2 MiB, so its attributes and any message past 1 MiB are left out.]"
+	cutLineNotice   = "… [This line is over 2 MiB, so its attributes, its scope and any message past 1 MiB are left out.]"
 )
 
 const (
@@ -191,7 +191,7 @@ func (c *Client) queryLogPage(
 	return page, nil
 }
 
-// cutLine keeps the start of a line's message, says so in it, and drops the line's attributes.
+// cutLine keeps the start of a line's message, says so in it, and drops the other fields a sender can make large.
 func cutLine(entry *observabilityv1.LogEntry) {
 	if len(entry.GetBody()) > cutLogBodyBytes {
 		// ToValidUTF8 drops a character the cut splits.
@@ -199,6 +199,7 @@ func cutLine(entry *observabilityv1.LogEntry) {
 	}
 	entry.Body += cutLineNotice
 	entry.ResourceAttributes, entry.LogAttributes = nil, nil
+	entry.ScopeName, entry.ScopeVersion = "", ""
 }
 
 var logSelect = "SELECT Timestamp, " + levelColumn + ", Body, " + resourceColumn + ", TraceId, SpanId, " +

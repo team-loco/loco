@@ -518,8 +518,8 @@ export type LogEntry = Message<"loco.observability.v1.LogEntry"> & {
   level: LogLevel;
 
   /**
-   * Log message body. A line over 2 MiB comes without its attributes, its body cut at 1 MiB and ending
-   * in a note that says so.
+   * Log message body. A line over 2 MiB comes without its attributes and scope, its body cut at 1 MiB
+   * and ending in a note that says so.
    *
    * @generated from field: string body = 3;
    */
@@ -592,8 +592,8 @@ export type LogEntryJson = {
   level?: LogLevelJson;
 
   /**
-   * Log message body. A line over 2 MiB comes without its attributes, its body cut at 1 MiB and ending
-   * in a note that says so.
+   * Log message body. A line over 2 MiB comes without its attributes and scope, its body cut at 1 MiB
+   * and ending in a note that says so.
    *
    * @generated from field: string body = 3;
    */

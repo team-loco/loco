@@ -23166,7 +23166,7 @@
           "body": {
             "type": "string",
             "title": "body",
-            "description": "Log message body. A line over 2 MiB comes without its attributes, its body cut at 1 MiB and ending\n in a note that says so."
+            "description": "Log message body. A line over 2 MiB comes without its attributes and scope, its body cut at 1 MiB\n and ending in a note that says so."
           },
           "resourceId": {
             "type": "string",

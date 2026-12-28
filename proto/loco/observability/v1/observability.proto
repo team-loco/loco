@@ -161,8 +161,8 @@ message LogEntry {
   // Timestamp when the log was emitted.
   google.protobuf.Timestamp timestamp = 1;
   LogLevel level = 2;
-  // Log message body. A line over 2 MiB comes without its attributes, its body cut at 1 MiB and ending
-  // in a note that says so.
+  // Log message body. A line over 2 MiB comes without its attributes and scope, its body cut at 1 MiB
+  // and ending in a note that says so.
   string body = 3;
   // ID of the resource (e.g., deployment) that emitted this log.
   string resource_id = 4;

@@ -888,8 +888,8 @@ type LogEntry struct {
 	// Timestamp when the log was emitted.
 	Timestamp *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
 	Level     LogLevel               `protobuf:"varint,2,opt,name=level,proto3,enum=loco.observability.v1.LogLevel" json:"level,omitempty"`
-	// Log message body. A line over 2 MiB comes without its attributes, its body cut at 1 MiB and ending
-	// in a note that says so.
+	// Log message body. A line over 2 MiB comes without its attributes and scope, its body cut at 1 MiB
+	// and ending in a note that says so.
 	Body string `protobuf:"bytes,3,opt,name=body,proto3" json:"body,omitempty"`
 	// ID of the resource (e.g., deployment) that emitted this log.
 	ResourceId string `protobuf:"bytes,4,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
