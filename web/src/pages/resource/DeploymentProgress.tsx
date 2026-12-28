@@ -14,7 +14,7 @@ import {
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { BellIcon, ChevronDownIcon, GitCompareIcon, Undo2Icon, XIcon } from "lucide-react";
 import { Link } from "react-router";
-import { Fragment, type ReactElement, type ReactNode, useId, useState } from "react";
+import { Fragment, type ReactElement, type ReactNode, useEffect, useId, useState } from "react";
 import { ImageRef } from "@/components/design/ImageRef";
 import { toast } from "@/lib/toast";
 
@@ -199,6 +199,11 @@ function ProgressPanel({
 	const canceled = phase === DeploymentStatus.CANCELED;
 	const earlier = previous !== undefined && previous.id !== deployment.id ? previous : undefined;
 	const failed = phase === DeploymentStatus.FAILED;
+	const { refetch: refetchBuild } = buildQuery;
+	// The deployment reports a failure before the next build poll.
+	useEffect(() => {
+		if (failed && buildId !== "") void refetchBuild();
+	}, [failed, buildId, refetchBuild]);
 	const stillServing =
 		failed || (live && problem !== undefined)
 			? servingDeployments(region.status?.replicas ?? []).find((d) => d.id !== deployment.id)

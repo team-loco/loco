@@ -15,13 +15,14 @@ import {
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { PrincipalSnapshotSchema } from "@gen/loco/audit/v1/audit_pb";
 import { BuildService, BuildStatus } from "@gen/loco/build/v1/build_pb";
-import { LogLevel, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
+import { LogLevel, LogOrder, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { ProblemSeverity, RegionStatusSchema, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
 import type { QueryClient } from "@tanstack/react-query";
 import { type Locator, page, userEvent } from "vitest/browser";
 import { progressFixture, renderProgress, at, REGION } from "./progress-fixture";
+import { BUILD_LOG_LIMIT } from "@/pages/resource/useBuilds";
 
 const panel = (name: string) => page.getByRole("region", { name, exact: true });
 
@@ -519,6 +520,70 @@ test("a building deploy opens its Build step with the live build log, and a clos
 	await build.click();
 	await expect.element(p.getByText("#5 RUN go build ./...", { exact: true })).not.toBeInTheDocument();
 	await expect.element(build).toHaveAttribute("aria-expanded", "false");
+});
+
+/** A deployment whose build failed just now. */
+function failedBuild() {
+	const f = progressFixture(DeploymentStatus.FAILED);
+	const problem = f.current.placements[0]!.problem!;
+	problem.reason = "build_failed";
+	problem.logsQuery = "build:build-1";
+	const finishedMs = Date.now();
+	f.api.on(BuildService, {
+		getBuild: () => ({
+			build: {
+				id: "build-1",
+				resourceId: "res-0",
+				status: BuildStatus.FAILED,
+				createdAt: timestampFromMs(finishedMs - 60000),
+				finishedAt: timestampFromMs(finishedMs),
+			},
+		}),
+	});
+	return f;
+}
+
+test("a failed build's long log shows once, ends at its error and says earlier lines are left out", async () => {
+	const f = failedBuild();
+	const written = Array.from({ length: BUILD_LOG_LIMIT + 5 }, (_, i) =>
+		i === BUILD_LOG_LIMIT + 4 ? "ERROR: exit code 1" : `step ${(i + 1).toString()}`,
+	);
+	f.api.on(ObservabilityService, {
+		queryLogs: (request) => {
+			const ordered = request.params!.order === LogOrder.NEWEST_FIRST ? written.toReversed() : written;
+			return {
+				entries: ordered.slice(0, BUILD_LOG_LIMIT).map((body) => ({ timestamp: timestampFromMs(at), body })),
+				nextPageToken: "more",
+			};
+		},
+	});
+	await renderProgress(f);
+	const p = panel("Deploy failed");
+	await expect.element(p.getByText("ERROR: exit code 1", { exact: true })).toBeInViewport();
+	await expect.element(p.getByText("Earlier lines are left out.", { exact: false })).toBeVisible();
+	await expect.element(p.getByText("step 5", { exact: true })).not.toBeInTheDocument();
+	await expect.element(p.getByText("step 6", { exact: true })).toBeInTheDocument();
+	await expect.element(p.getByRole("table", { name: "Last log lines", exact: true })).not.toBeInTheDocument();
+});
+
+test("a failed build's log gets the lines that arrive after it finishes", async () => {
+	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
+	const f = failedBuild();
+	const written = ["step 1"];
+	f.api.on(ObservabilityService, {
+		queryLogs: () => ({
+			entries: written.map((body) => ({ timestamp: timestampFromMs(Date.now()), body })).toReversed(),
+		}),
+	});
+	await renderProgress(f);
+	const p = panel("Deploy failed");
+	await expect.element(p.getByText("step 1", { exact: true })).toBeVisible();
+	written.push("ERROR: exit code 1");
+	await vi.advanceTimersByTimeAsync(15_000);
+	await expect.element(p.getByText("ERROR: exit code 1", { exact: true })).toBeVisible();
 });
 
 test("a restarting replica shows its state and restart count as separate chips", async () => {

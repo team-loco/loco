@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { listBuilds } from "@gen/loco/build/v1/build-BuildService_connectquery";
 import { LogOrder, type LogEntry } from "@gen/loco/observability/v1/observability_pb";
 
+import { useNow } from "@/hooks/useNow";
 import { useQueryLogs } from "@/hooks/useQueryLogs";
 import { useTokenPage } from "@/hooks/useTokenPage";
 import { followTail, type TailOptions } from "@/hooks/useTailLogs";
@@ -58,7 +59,8 @@ function useBuildLogTail(filter: TailOptions, buildId: string, sinceMs: number |
 	});
 }
 
-export function useBuildLog(workspaceId: string, buildId: string, source: BuildLogSource): BuildLog {
+/** A build's log lines in order: the last ones with `newest`, otherwise the first ones. */
+export function useBuildLog(workspaceId: string, buildId: string, source: BuildLogSource, newest: boolean): BuildLog {
 	const filter = {
 		workspaceId,
 		environmentId: "",
@@ -67,11 +69,15 @@ export function useBuildLog(workspaceId: string, buildId: string, source: BuildL
 		query: `build:${buildId}`,
 	};
 	const range = source.kind === "query" ? source : { startMs: 0, endMs: 0 };
+	const nowMs = useNow(REFRESH_MS).getTime();
+	// A finished build's lines can reach the log store after it finishes.
+	const reachesNow = source.kind === "query" && source.endMs > nowMs;
 	const query = useQueryLogs({
 		...filter,
+		...(reachesNow ? { refetchMs: REFRESH_MS } : {}),
 		spanMs: range.endMs - range.startMs,
 		limit: BUILD_LOG_LIMIT,
-		order: LogOrder.OLDEST_FIRST,
+		order: newest ? LogOrder.NEWEST_FIRST : LogOrder.OLDEST_FIRST,
 		startTime: msToTimestamp(range.startMs),
 		endTime: msToTimestamp(range.endMs),
 		enabled: source.kind === "query",
@@ -87,8 +93,8 @@ export function useBuildLog(workspaceId: string, buildId: string, source: BuildL
 		};
 	}
 	return {
-		entries: query.entries,
-		truncated: query.newerCursor !== "",
+		entries: newest ? query.entries.toReversed() : query.entries,
+		truncated: (newest ? query.olderCursor : query.newerCursor) !== "",
 		isLoading: query.isLoading,
 		error: query.error,
 	};

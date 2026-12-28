@@ -290,7 +290,7 @@ test("build links filter deployments and historical failures keep bounded logs a
 	const logs = api.requests(ObservabilityService, "queryLogs").find((r) => r.params!.query === `build:${failed.id}`);
 	expect(logs).toMatchObject({
 		scope: { environmentId: "" },
-		params: { order: LogOrder.OLDEST_FIRST },
+		params: { order: LogOrder.NEWEST_FIRST },
 	});
 	await expect.element(section().getByRole("button", { name: "Cancel build", exact: true })).not.toBeInTheDocument();
 	await section()

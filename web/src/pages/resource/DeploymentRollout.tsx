@@ -81,16 +81,19 @@ export function ProblemBanner({
 					<FactChips facts={problemFacts(problem.facts)} />
 				</span>
 			</div>
-			<LogPreview
-				label="Last log lines"
-				workspaceId={workspaceId}
-				environmentId={deployment.environmentId}
-				resourceIds={[deployment.resourceId]}
-				query={problem.logsQuery}
-				at={maybeTsMs(problem.since)}
-				href={problemLogsHref(logsHref, deployment)}
-				empty="No logs around this problem"
-			/>
+			{/* A failed build's lines are in the card's Build log step. */}
+			{problem.reason !== "build_failed" && (
+				<LogPreview
+					label="Last log lines"
+					workspaceId={workspaceId}
+					environmentId={deployment.environmentId}
+					resourceIds={[deployment.resourceId]}
+					query={problem.logsQuery}
+					at={maybeTsMs(problem.since)}
+					href={problemLogsHref(logsHref, deployment)}
+					empty="No logs around this problem"
+				/>
+			)}
 		</div>
 	);
 }

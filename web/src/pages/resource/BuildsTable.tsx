@@ -42,7 +42,10 @@ export interface BuildDeploymentLink {
 }
 
 export function BuildLog({ build, workspaceId }: { build: Build; workspaceId: string }) {
-	const log = useBuildLog(workspaceId, build.id, buildLogSource(build));
+	// A failed build's error is at the end of its log.
+	const failed = build.status === BuildStatus.FAILED;
+	const log = useBuildLog(workspaceId, build.id, buildLogSource(build), failed);
+	const cutStart = failed && log.truncated;
 	if (log.error !== null) {
 		return (
 			<div
@@ -82,7 +85,7 @@ export function BuildLog({ build, workspaceId }: { build: Build; workspaceId: st
 								)}
 							>
 								<span aria-hidden className="text-right text-fg3 select-none">
-									{i + 1}
+									{cutStart ? "" : i + 1}
 								</span>
 								<span className="min-w-0">{entry.body}</span>
 							</span>
@@ -92,7 +95,9 @@ export function BuildLog({ build, workspaceId }: { build: Build; workspaceId: st
 			</pre>
 			{log.truncated && (
 				<span className="text-[12px] text-fg3">
-					Showing the first {log.entries.length.toString()} lines. Open in Logs for the rest.
+					{cutStart
+						? `Showing the last ${log.entries.length.toString()} lines. Earlier lines are left out. Open in Logs for the rest.`
+						: `Showing the first ${log.entries.length.toString()} lines. Open in Logs for the rest.`}
 				</span>
 			)}
 		</div>
