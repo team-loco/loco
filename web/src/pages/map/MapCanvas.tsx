@@ -1,16 +1,19 @@
 import type { ServiceMapIcon } from "@gen/loco/environment/v1/environment_pb";
+import { GlobeIcon } from "lucide-react";
 import { lazy, Suspense, useId, useState, type ComponentProps, type FocusEvent, type Ref } from "react";
 
 import { RegionChip } from "@/components/design/PlacementChips";
 import { Popover, PopoverContent, PopoverTrigger, createPopoverHandle } from "@/components/design/Popover";
 import { StatusGlyph } from "@/components/design/StatusGlyph";
 import { Skeleton } from "@/components/design/Skeleton";
+import type { LineKind } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
-import { lineKey, pathOf, type MapLayout } from "./geometry";
-import type { Graph, MapEdge, MapNode } from "./graph";
+import { lineKey, pathOf, type Curve, type MapLayout } from "./geometry";
+import { INTERNET, isBad, type Graph, type MapEdge, type MapNode } from "./graph";
 import { LineDetails } from "./LineDetails";
 import { NodeIcon, nodeLabel, type NodeStatus } from "./node-kind";
+import { pointOn } from "./route";
 import type { MapScope } from "./useServiceMap";
 
 /** A box's details bring the Resources page's row menu, so they load when first opened. */
@@ -79,6 +82,46 @@ function PillBody({ node, statusId }: { node: MapNode; statusId: string }) {
 	);
 }
 
+/** The end a line has that is no resource. */
+function InternetBody({ compact }: { compact: boolean }) {
+	return (
+		<span className={cn("flex size-full items-center gap-2 text-fg2", compact ? "px-2 text-[12.5px]" : "px-3")}>
+			<GlobeIcon className={compact ? "size-3.5" : "size-4"} aria-hidden />
+			<span className="truncate text-[13px] font-medium">Internet</span>
+		</span>
+	);
+}
+
+/** How a line is read out, and its kind for the page's styles and tests. */
+function lineText(edge: MapEdge, nameOf: (id: string) => string) {
+	const [from, to] = [nameOf(edge.from), nameOf(edge.to)];
+	if (edge.kind === "traffic") {
+		const reading = `${from} calls ${to}`;
+		return edge.failing ? { kind: "failing", reading: `${reading}, most calls failing` } : { kind: "traffic", reading };
+	}
+	const reading = `${from} reads variables from ${to}`;
+	return edge.unresolved.length > 0
+		? { kind: "unresolved", reading: `${reading}, can’t resolve in ${edge.unresolved.join(" and ")}` }
+		: { kind: "reference", reading };
+}
+
+/** The mark that tells a failing line apart without its colour. */
+export function FailingMark({ x, y }: { x: number; y: number }) {
+	return (
+		<g data-mark="failing" transform={`translate(${String(x)} ${String(y)})`} aria-hidden>
+			<circle r={7} fill="var(--panel)" stroke="var(--err)" strokeWidth={1.4} />
+			<path d="M0 -3.5 V0.8 M0 3 V3.6" stroke="var(--err)" strokeWidth={1.8} strokeLinecap="round" />
+		</g>
+	);
+}
+
+/** A point halfway along a line's curves. */
+function middleOf(curves: readonly Curve[]) {
+	const half = curves.length / 2;
+	const curve = curves[Math.floor(half)]!;
+	return Number.isInteger(half) ? curve[0] : pointOn(curve, 0.5);
+}
+
 /** Opens the details of a map's box or line. */
 export type DetailsHandle = NonNullable<ComponentProps<typeof PopoverTrigger>["handle"]>;
 export const createDetailsHandle = (): DetailsHandle => createPopoverHandle();
@@ -91,7 +134,7 @@ export function MapCanvas({
 	graph,
 	layout,
 	scope,
-	linesHidden,
+	known,
 	zoom,
 	details: popover,
 	compact = false,
@@ -103,7 +146,8 @@ export function MapCanvas({
 	graph: Graph;
 	layout: MapLayout;
 	scope: MapScope;
-	linesHidden: boolean;
+	/** The kind of line the graph has, once its lines are read. */
+	known: LineKind | undefined;
 	zoom: number;
 	details: DetailsHandle;
 	compact?: boolean;
@@ -121,8 +165,11 @@ export function MapCanvas({
 	const { positions, size, x, y, width, height } = layout;
 	const byId = new Map(graph.nodes.map((node) => [node.id, node]));
 	const matched = new Set(graph.nodes.filter((node) => matches?.(node) ?? true).map((node) => node.id));
+	const nameOf = (id: string) => (id === INTERNET ? "Internet" : byId.get(id)!.resource.name);
+	const internet = graph.edges.some((edge) => edge.from === INTERNET) ? positions.get(INTERNET) : undefined;
 	// A poll can remove what is pointed at without its leave event.
-	const drawn = graph.nodes.some(({ id }) => id === active) || graph.edges.some((edge) => edgeKey(edge) === active);
+	const ids = [...graph.nodes.map(({ id }) => id), ...graph.edges.map(edgeKey), ...(internet ? [INTERNET] : [])];
+	const drawn = active !== null && ids.includes(active);
 	const pointed = drawn ? active : null;
 	const isLit = (edge: MapEdge) => edge.from === pointed || edge.to === pointed || edgeKey(edge) === pointed;
 	const near = new Set([pointed, ...graph.edges.filter(isLit).flatMap(({ from, to }) => [from, to])]);
@@ -158,7 +205,7 @@ export function MapCanvas({
 							node={node}
 							graph={graph}
 							scope={scope}
-							linesHidden={linesHidden}
+							connections={known}
 							onSelect={select}
 							onPickIcon={onPickIcon}
 						/>
@@ -179,7 +226,7 @@ export function MapCanvas({
 					document.getElementById(triggerId(edgeKey(edge)))?.focus();
 				}}
 			>
-				<LineDetails caller={byId.get(edge.from)!} target={byId.get(edge.to)!} edge={edge} />
+				<LineDetails caller={nameOf(edge.from)} target={nameOf(edge.to)} edge={edge} />
 			</PopoverContent>
 		);
 	};
@@ -214,39 +261,38 @@ export function MapCanvas({
 					</defs>
 					{/* Flagged lines paint last, on top of the lines they share a run with. */}
 					{graph.edges
-						.toSorted((a, b) => a.unresolved.length - b.unresolved.length)
+						.toSorted((a, b) => Number(isBad(a)) - Number(isBad(b)))
 						.map((edge) => {
 							const key = edgeKey(edge);
 							const curves = layout.lines.get(key);
 							if (curves === undefined) return null;
-							const caller = byId.get(edge.from)!;
-							const target = byId.get(edge.to)!;
 							const path = pathOf(curves);
-							const broken = edge.unresolved.length > 0;
+							const bad = isBad(edge);
 							const lit = isLit(edge);
 							const resting = lit ? "fg2" : "fg4";
-							const tone = broken ? "err" : resting;
+							const tone = bad ? "err" : resting;
 							const unrelated = pointed !== null && !lit;
 							const hidden = !matched.has(edge.from) && !matched.has(edge.to);
-							const reading = `${caller.resource.name} reads variables from ${target.resource.name}`;
+							const { kind, reading } = lineText(edge, nameOf);
 							return (
 								<g key={key} className={cn((unrelated || hidden) && "opacity-15")}>
 									<path
-										data-line={broken ? "unresolved" : "reference"}
+										data-line={kind}
 										d={path}
 										fill="none"
 										stroke={`var(--${tone})`}
 										strokeWidth={lit ? 2 : 1.4}
-										strokeDasharray={broken ? "5 4" : undefined}
+										strokeDasharray={kind === "unresolved" ? "5 4" : undefined}
 										markerEnd={`url(#map-head-${tone})`}
 									/>
+									{kind === "failing" && <FailingMark {...middleOf(curves)} />}
 									<PopoverTrigger
 										handle={popover}
 										id={triggerId(key)}
 										payload={key}
 										nativeButton={false}
 										render={<path d={path} fill="none" stroke="transparent" strokeWidth={12} />}
-										aria-label={broken ? `${reading}, can’t resolve in ${edge.unresolved.join(" and ")}` : reading}
+										aria-label={reading}
 										className="outline-none [pointer-events:stroke] focus-visible:stroke-ring/40"
 										{...pointing(key)}
 									/>
@@ -282,6 +328,22 @@ export function MapCanvas({
 						</PopoverTrigger>
 					);
 				})}
+				{internet !== undefined && (
+					<div
+						role="group"
+						aria-label="Internet"
+						onPointerEnter={pointing(INTERNET).onPointerEnter}
+						onPointerLeave={pointing(INTERNET).onPointerLeave}
+						className={cn(
+							"absolute block overflow-hidden bg-panel outline-1 outline-fg4 -outline-offset-1 outline-dashed",
+							compact ? "rounded-control" : "rounded-card",
+							pointed !== null && !near.has(INTERNET) && "opacity-30",
+						)}
+						style={{ left: internet.x - x, top: internet.y - y, width: size.width, height: size.height }}
+					>
+						<InternetBody compact={compact} />
+					</div>
+				)}
 				<Popover handle={popover}>{({ payload }) => content(payload)}</Popover>
 			</div>
 		</div>

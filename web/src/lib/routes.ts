@@ -114,8 +114,20 @@ export function withEnv(path: string, env: string | null): string {
 	return serializeEnv(path, { env });
 }
 
-export function serviceMapPath(orgId: string, workspaceId: string, env: string | null = null): string {
-	return serializeEnv(workspacePath(orgId, workspaceId, "map"), { env });
+/** What the lines of a service map stand for. */
+export const LINE_KINDS = ["traffic", "variables"] as const;
+export type LineKind = (typeof LINE_KINDS)[number];
+export const lineKindParser = parseAsStringLiteral(LINE_KINDS).withDefault("traffic");
+
+const serializeMapLink = createSerializer({ env: parseAsString, lines: lineKindParser });
+
+export function serviceMapPath(
+	orgId: string,
+	workspaceId: string,
+	env: string | null = null,
+	lines: LineKind = "traffic",
+): string {
+	return serializeMapLink(workspacePath(orgId, workspaceId, "map"), { env, lines });
 }
 
 export function resourcesPath(orgId: string, workspaceId: string): string {

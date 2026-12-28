@@ -70,6 +70,20 @@ export function drop(layout: MapLayout, id: string, at: Point, links: readonly L
 	return draw(new Map(layout.positions).set(id, freePlace(at, others)), links);
 }
 
+/** The boxes of a map with lines for `links` alone. */
+export function relink({ positions, size }: MapLayout, links: readonly Link[]): MapLayout {
+	if (size.width === CARD_SIZE.width) return draw(positions, links);
+	// Lines are routed between full-size boxes, so smaller ones are grown for it and shrunk back.
+	const [scaleX, scaleY] = [CARD_SIZE.width / size.width, CARD_SIZE.height / size.height];
+	const grown = new Map([...positions].map(([id, { x, y }]) => [id, { x: x * scaleX, y: y * scaleY }]));
+	return shrink(draw(grown, links), size);
+}
+
+/** The map with one more box, its lines as they are. */
+export function withBox({ positions, lines, size }: MapLayout, id: string, at: Point): MapLayout {
+	return enclose(new Map(positions).set(id, at), lines, size);
+}
+
 /** A full-size map with smaller boxes. Distances shrink with the box, and boxes that are apart stay apart. */
 export function shrink({ positions, lines }: MapLayout, size: MapSize): MapLayout {
 	const [scaleX, scaleY] = [size.width / CARD_SIZE.width, size.height / CARD_SIZE.height];

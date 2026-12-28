@@ -141,7 +141,7 @@ const WIDGET_KINDS: Partial<Record<WidgetKind, WidgetKindInfo>> = {
 	allocated: { name: "Allocated", description: "CPU and memory reserved in this environment", tile: true },
 	serviceMap: {
 		name: "Service map",
-		description: "Resources and which ones read each other’s variables",
+		description: "Resources, and the lines between them from traffic or variables",
 		settings: [
 			{
 				control: "resources",

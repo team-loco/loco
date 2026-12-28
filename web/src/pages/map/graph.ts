@@ -9,6 +9,7 @@ import {
 
 import { configuredBucket } from "@/lib/bucket";
 import { configuredRegions, resourceConfiguration } from "@/lib/resource-regions";
+import { environmentDomain } from "@/lib/resource-status";
 
 import { iconOf, type Boxes } from "./boxes";
 import { nodeStatus, type NodeStatus } from "./node-kind";
@@ -23,18 +24,37 @@ export interface MapNode {
 	icon?: ServiceMapIcon | undefined;
 }
 
-/** A line from a resource to one its variables refer to. */
-export interface MapEdge {
+/** The end of a traffic line that is the public internet. No resource has this ID. */
+export const INTERNET = "internet";
+
+interface Ends {
 	from: string;
 	to: string;
+}
+
+/** A line from a resource to one its variables refer to. */
+export interface VariableEdge extends Ends {
+	kind: "variables";
 	references: VariableReference[];
 	/** The caller's regions in which a reference has nothing to reach. */
 	unresolved: string[];
 }
 
-export interface Graph {
+/** A line from a caller, a resource or the internet, to a resource it was seen calling. */
+export interface TrafficEdge extends Ends {
+	kind: "traffic";
+	/** More than half of the calls failed. */
+	failing: boolean;
+}
+
+export type MapEdge = VariableEdge | TrafficEdge;
+
+/** Whether something is wrong along a line, which draws it red. */
+export const isBad = (edge: MapEdge) => (edge.kind === "traffic" ? edge.failing : edge.unresolved.length > 0);
+
+export interface Graph<E extends MapEdge = MapEdge> {
 	nodes: MapNode[];
-	edges: MapEdge[];
+	edges: E[];
 }
 
 /** Outputs that name the bare service, which resolves only inside one region's cluster. */
@@ -61,18 +81,18 @@ export function buildGraph(
 	outputs: readonly ResourceOutputs[],
 	environmentId: string,
 	activities: ReadonlyMap<string, JobActivity> = new Map(),
-): Graph {
+): Graph<VariableEdge> {
 	const bySlug = new Map(
 		resources.map((resource) => [resource.slug, mapNode(resource, environmentId, activities.get(resource.id))]),
 	);
 	const edges = outputs.flatMap((output) => {
 		const target = bySlug.get(output.resourceSlug);
 		if (target === undefined) return [];
-		return output.usedBy.flatMap(({ resourceSlug, references }): MapEdge[] => {
+		return output.usedBy.flatMap(({ resourceSlug, references }): VariableEdge[] => {
 			const caller = bySlug.get(resourceSlug);
 			if (caller === undefined) return [];
 			const unresolved = unresolvedRegions(caller, target, references);
-			return [{ from: caller.id, to: target.id, references, unresolved }];
+			return [{ kind: "variables" as const, from: caller.id, to: target.id, references, unresolved }];
 		});
 	});
 	const linked = new Set(edges.flatMap((edge) => [edge.from, edge.to]));
@@ -88,10 +108,18 @@ export function buildGraph(
 }
 
 /** The graph with each service shown as the icon picked for it. */
-export function withIcons({ nodes, edges }: Graph, boxes: Boxes): Graph {
+export function withIcons<E extends MapEdge>({ nodes, edges }: Graph<E>, boxes: Boxes): Graph<E> {
 	const shown = (node: MapNode) =>
 		node.resource.type === ResourceType.SERVICE ? { ...node, icon: iconOf(boxes.get(node.id)) } : node;
 	return { nodes: nodes.map(shown), edges };
+}
+
+/** The services with a public address in the environment, which the internet can call. */
+export function publicIds(nodes: readonly MapNode[], environmentId: string): string[] {
+	return nodes
+		.filter(({ resource }) => resource.type === ResourceType.SERVICE)
+		.filter(({ resource }) => environmentDomain(resource, environmentId) !== null)
+		.map(({ id }) => id);
 }
 
 /** Whether a node's name or type holds the filter text, and it runs in the region when one is picked. */
