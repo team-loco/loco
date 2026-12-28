@@ -606,7 +606,7 @@ func TestGetTraceReturnsALinkedSpanOnce(t *testing.T) {
 	f := newQueryFixture(t)
 	ws, env := testWorkspaceID, testEnvironmentID
 	insertLinkedSpans(t, f, testResourceID, []linkedSpan{
-		{time.Minute, knownTraceID, "root", ws, env, []string{otherTraceID}, []string{"target"}},
+		{time.Minute, knownTraceID, summaryRootSpan, ws, env, []string{otherTraceID}, []string{"target"}},
 	})
 	if err := f.conn.Exec(t.Context(), "INSERT INTO otel_traces (Timestamp, TraceId, SpanId, Duration, "+
 		"ResourceAttributes) SELECT ? + toIntervalSecond(number), ?, 'target', number, ? FROM numbers(101)",
@@ -620,6 +620,26 @@ func TestGetTraceReturnsALinkedSpanOnce(t *testing.T) {
 	}
 	if start := response.GetLinkedTo()[0].GetStartTime().AsTime(); !start.Equal(f.start) {
 		t.Errorf("linked span starts at %v, want its earliest copy's %v", start, f.start)
+	}
+}
+
+func TestGetTraceReturnsALinkingSpanOnce(t *testing.T) {
+	f := newQueryFixture(t)
+	ws, env := testWorkspaceID, testEnvironmentID
+	insertLinkedSpans(t, f, testResourceID, []linkedSpan{{0, knownTraceID, summaryRootSpan, ws, env, nil, nil}})
+	if err := f.conn.Exec(t.Context(), "INSERT INTO otel_traces (Timestamp, TraceId, SpanId, Duration, "+
+		"ResourceAttributes, Links.TraceId, Links.SpanId, Links.TraceState, Links.Attributes) "+
+		"SELECT ? + toIntervalSecond(number), ?, 'linking', number, ?, [?], ['root'], [''], [map()] FROM numbers(101)",
+		f.start, otherTraceID, tenantAttributes(ws, env, testResourceID), knownTraceID); err != nil {
+		t.Fatal(err)
+	}
+	response := getKnownTrace(t, f)
+	if len(response.GetLinkedFrom()) != 1 || response.GetLinkedFromTruncated() {
+		t.Fatalf("linked from %d spans, truncated %v; want one",
+			len(response.GetLinkedFrom()), response.GetLinkedFromTruncated())
+	}
+	if start := response.GetLinkedFrom()[0].GetStartTime().AsTime(); !start.Equal(f.start) {
+		t.Errorf("linking span starts at %v, want its earliest copy's %v", start, f.start)
 	}
 }
 

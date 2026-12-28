@@ -331,11 +331,11 @@ func buildLinkedFromQuery(req *observabilityv1.GetTraceRequest, timeout time.Dur
 		"trace.1 > 0",
 		"Timestamp >= trace.2",
 	)
-	// DISTINCT folds a span that links to the same target more than once into one row.
-	query := bounds + " SELECT DISTINCT LinkSpanId, TraceId, SpanId, SpanName, ServiceName, Timestamp, Duration, " +
+	// LIMIT 1 BY keeps the earliest copy of a span stored more than once, and one of its links to each target.
+	query := bounds + " SELECT LinkSpanId, TraceId, SpanId, SpanName, ServiceName, Timestamp, Duration, " +
 		"StatusCode FROM otel_traces ARRAY JOIN `Links.TraceId` AS LinkTraceId, `Links.SpanId` AS LinkSpanId " +
 		"WHERE " + strings.Join(where, " AND ") +
-		" ORDER BY Timestamp ASC, TraceId ASC, SpanId ASC, LinkSpanId ASC" +
+		" ORDER BY Timestamp ASC, TraceId ASC, SpanId ASC, LinkSpanId ASC LIMIT 1 BY TraceId, SpanId, LinkSpanId" +
 		" LIMIT " + b.num(linkedFromLimit+1) +
 		fmt.Sprintf(" SETTINGS max_execution_time = %d", int(timeout.Seconds()))
 	return query, b.args
