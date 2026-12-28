@@ -117,7 +117,6 @@ function sizeLabel({ cpu, memory }: RegionDeploymentTarget): string {
 }
 
 function ProgressPanel({
-	job,
 	members,
 	workspaceId,
 	logsHref,
@@ -128,7 +127,6 @@ function ProgressPanel({
 	onRollback,
 	onDismiss,
 }: {
-	job: boolean;
 	members: readonly [RolloutMember, ...RolloutMember[]];
 	workspaceId: string;
 	logsHref: string | undefined;
@@ -154,7 +152,9 @@ function ProgressPanel({
 	const live = isInFlight(phase);
 	const nowMs = useNow(live ? 1000 : 60000).getTime();
 	const service = getServiceSpec(deployment);
-	const spec = service ?? getJobSpec(deployment);
+	const jobSpec = getJobSpec(deployment);
+	const job = jobSpec !== undefined;
+	const spec = service ?? jobSpec;
 	const size = regionTarget(spec, region.name);
 	const placement = placementIn(deployment, region.name);
 	const problem = deploymentProblem(deployment);
@@ -540,7 +540,6 @@ function FinishedRegions({
 }
 
 export function DeploymentProgress({
-	job = false,
 	regions,
 	workspaceId,
 	problemCard,
@@ -551,8 +550,6 @@ export function DeploymentProgress({
 	onCompare,
 	onRollback,
 }: {
-	/** A job's card counts no replicas. */
-	job?: boolean;
 	regions: RegionView[];
 	workspaceId: string;
 	/** The card for a region's problem, shown for each region with a problem that no deployment card covers. */
@@ -584,7 +581,6 @@ export function DeploymentProgress({
 		return (
 			<ProgressPanel
 				key={first.deployment.id}
-				job={job}
 				members={[first, ...rest]}
 				workspaceId={workspaceId}
 				logsHref={logsHref}

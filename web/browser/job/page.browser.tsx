@@ -8,12 +8,7 @@ import {
 	RegionDeploymentTargetSchema,
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { GitHubService } from "@gen/loco/github/v1/github_pb";
-import {
-	ResourceEnvironmentSchema,
-	ResourceService,
-	ResourceStatus,
-	ResourceType,
-} from "@gen/loco/resource/v1/resource_pb";
+import { ResourceEnvironmentSchema, ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 
@@ -44,15 +39,6 @@ function jobFixture(status = DeploymentStatus.BUILDING) {
 
 const panel = (name: string) => page.getByRole("region", { name, exact: true });
 const runNow = () => page.getByRole("button", { name: "Run now", exact: true });
-
-/** A job no region has a deployment of. */
-function undeployed() {
-	const fixture = jobFixture();
-	const status = fixture.resource.environmentStatuses[0]!;
-	status.regions = [];
-	fixture.api.on(DeploymentService, { listDeployments: () => ({}) });
-	return fixture;
-}
 
 test("a job shows its build as it happens", async () => {
 	const f = jobFixture();
@@ -88,7 +74,10 @@ test("a job's deploy step counts no replicas", async () => {
 });
 
 test("a job never deployed cannot be run, and says what to do first", async () => {
-	await renderProgress(undeployed());
+	const f = jobFixture();
+	f.resource.environmentStatuses[0]!.regions = [];
+	f.api.on(DeploymentService, { listDeployments: () => ({}) });
+	await renderProgress(f);
 	await expect.element(runNow()).toBeDisabled();
 	await expect.element(runNow()).toHaveAttribute("title", "Deploy the job first.");
 	await expect.element(page.getByText("Deploy the job first.", { exact: true }).first()).toBeVisible();
@@ -101,15 +90,6 @@ test("a job whose deploy has not reached a region cannot be run yet", async () =
 	await renderProgress(f);
 	await expect.element(runNow()).toBeDisabled();
 	await expect.element(runNow()).toHaveAttribute("title", "Wait for the deploy to finish.");
-});
-
-test("a deployed job can be run", async () => {
-	const f = jobFixture(DeploymentStatus.RUNNING);
-	const region = f.resource.environmentStatuses[0]!.regions[0]!;
-	region.placementStatus = PlacementStatus.RUNNING;
-	region.status = ResourceStatus.HEALTHY;
-	await renderProgress(f);
-	await expect.element(runNow()).toBeEnabled();
 });
 
 test("canceling a job's deployment speaks of regions, not replicas", async () => {

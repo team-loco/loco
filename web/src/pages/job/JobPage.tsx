@@ -369,7 +369,6 @@ export function JobPage({
 			{tab !== "settings" && config !== undefined && (
 				<>
 					<DeploymentProgress
-						job
 						workspaceId={resource.workspaceId}
 						regions={regions}
 						logsHref={logsLink(null)}
