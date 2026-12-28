@@ -95,6 +95,11 @@ function AttemptLogs({
 					</div>
 				);
 			})}
+			{logs.newerCursor !== "" && (
+				<span className="pt-1 text-fg3">
+					Showing the first {logs.entries.length.toString()} lines. Open in Logs for the rest.
+				</span>
+			)}
 		</div>
 	);
 }

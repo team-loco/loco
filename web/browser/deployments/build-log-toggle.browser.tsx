@@ -136,6 +136,21 @@ test("a running build's log stops its stream once it holds the line limit", asyn
 	await expect.poll(() => stopped).toBe(true);
 });
 
+test("a finished build's log cut short of the line limit says how many lines it shows", async () => {
+	const api = new FakeApi().on(ObservabilityService, {
+		queryLogs: () => ({ entries: [line("line 1"), line("line 2")], nextPageToken: "more" }),
+	});
+	const build = create(BuildSchema, {
+		...runningBuild(),
+		status: BuildStatus.SUCCEEDED,
+		finishedAt: timestampFromMs(Date.now()),
+	});
+	await renderApp(<BuildLog build={build} workspaceId="ws-1" />, { api });
+	await expect
+		.element(page.getByText("Showing the first 2 lines. Open in Logs for the rest.", { exact: true }))
+		.toBeVisible();
+});
+
 test("the build stage stays above the build log once its lines arrive", async () => {
 	const f = progressFixture(DeploymentStatus.BUILDING);
 	f.current.placements[0]!.status = PlacementStatus.PENDING;

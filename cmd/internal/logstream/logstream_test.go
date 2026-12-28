@@ -150,6 +150,13 @@ func TestBackfillFollowsCursorsAndClampsTheRange(t *testing.T) {
 	if len(proxy.queries) != 2 {
 		t.Fatalf("%d queries, want 2 pages", len(proxy.queries))
 	}
+	var last []string
+	if err := client.Backfill(t.Context(), filter, base, end, 3, collect(&last)); err != nil {
+		t.Fatalf("backfill the last 3 lines: %v", err)
+	}
+	if !slices.Equal(last, got) {
+		t.Fatalf("last 3 lines = %v, want %v from a short page and the next", last, got)
+	}
 	first := proxy.queries[0]
 	if span := first.GetParams().
 		GetEndTime().

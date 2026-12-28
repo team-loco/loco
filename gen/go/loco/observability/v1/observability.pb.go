@@ -727,7 +727,7 @@ type QueryLogsParams struct {
 	// body, AND, OR, - and parentheses.
 	// docs/content/reference/log-queries.md describes the syntax. Empty matches every log.
 	Query string `protobuf:"bytes,3,opt,name=query,proto3" json:"query,omitempty"`
-	// Log lines per page: 0 for the API's default, at most 10,000.
+	// Log lines per page: 0 for the API's default, at most 10,000. A page also ends at 3 MiB.
 	PageSize int32 `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// next_page_token from the previous page of the same query and order; empty for the first page.
 	PageToken string `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
@@ -823,7 +823,7 @@ type QueryLogsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Log entries matching the query.
 	Entries []*LogEntry `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
-	// Empty on the last page.
+	// Empty on the last page. A page with fewer than page_size lines is not always the last.
 	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
 	// The log lines the query matches, ignoring page_token; set when include_total_count is.
 	TotalCount    int64 `protobuf:"varint,3,opt,name=total_count,json=totalCount,proto3" json:"total_count,omitempty"`
@@ -888,7 +888,8 @@ type LogEntry struct {
 	// Timestamp when the log was emitted.
 	Timestamp *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
 	Level     LogLevel               `protobuf:"varint,2,opt,name=level,proto3,enum=loco.observability.v1.LogLevel" json:"level,omitempty"`
-	// Log message body.
+	// Log message body. A line over 2 MiB comes without its attributes, its body cut at 1 MiB and ending
+	// in a note that says so.
 	Body string `protobuf:"bytes,3,opt,name=body,proto3" json:"body,omitempty"`
 	// ID of the resource (e.g., deployment) that emitted this log.
 	ResourceId string `protobuf:"bytes,4,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
@@ -1130,7 +1131,7 @@ func (x *TailLogsParams) GetCursor() string {
 // TailLogsResponse is one batch of a live tail. A batch with no entries says the tail is still open.
 type TailLogsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// New log lines, in the order ClickHouse stored them.
+	// New log lines, in the order ClickHouse stored them, at most 3 MiB.
 	Entries []*LogEntry `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
 	// Names every line sent so far; a TailLogs call given it resumes after them.
 	Cursor        string `protobuf:"bytes,2,opt,name=cursor,proto3" json:"cursor,omitempty"`

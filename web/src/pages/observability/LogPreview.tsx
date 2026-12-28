@@ -142,7 +142,7 @@ export function LogPreview({
 		enabled: enabled && live,
 		keepPrevious: true,
 	});
-	const rows = foldRepeats(toRows(logs.entries.toReversed(), NO_RESOURCES), logs.entries.length >= FETCHED_LINES).slice(
+	const rows = foldRepeats(toRows(logs.entries.toReversed(), NO_RESOURCES), logs.olderCursor !== "").slice(
 		-PREVIEW_LINES,
 	);
 	const table = useDataTable("log-preview", {

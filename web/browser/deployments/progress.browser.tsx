@@ -627,6 +627,7 @@ test("identical consecutive log lines fold into one row with a repeat count", as
 	const f = progressFixture(DeploymentStatus.FAILED);
 	f.api.on(ObservabilityService, {
 		queryLogs: () => ({
+			nextPageToken: "more",
 			entries: [0, 1, 2, 3].map((i) => ({
 				timestamp: timestampFromMs(at + i * 1000),
 				level: LogLevel.ERROR,
@@ -636,7 +637,7 @@ test("identical consecutive log lines fold into one row with a repeat count", as
 	});
 	await renderProgress(f);
 	const lines = panel("Deploy failed").getByRole("table", { name: "Last log lines", exact: true });
-	await expect.element(lines).toMatchTextContent("Repeated 4 times");
+	await expect.element(lines).toMatchTextContent("Repeated 4+ times");
 	await expect.element(lines.getByText("panic: boom", { exact: true })).toHaveLength(1);
 });
 

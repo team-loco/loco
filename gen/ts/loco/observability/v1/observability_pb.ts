@@ -343,7 +343,7 @@ export type QueryLogsParams = Message<"loco.observability.v1.QueryLogsParams"> &
   query: string;
 
   /**
-   * Log lines per page: 0 for the API's default, at most 10,000.
+   * Log lines per page: 0 for the API's default, at most 10,000. A page also ends at 3 MiB.
    *
    * @generated from field: int32 page_size = 4;
    */
@@ -401,7 +401,7 @@ export type QueryLogsParamsJson = {
   query?: string;
 
   /**
-   * Log lines per page: 0 for the API's default, at most 10,000.
+   * Log lines per page: 0 for the API's default, at most 10,000. A page also ends at 3 MiB.
    *
    * @generated from field: int32 page_size = 4;
    */
@@ -450,7 +450,7 @@ export type QueryLogsResponse = Message<"loco.observability.v1.QueryLogsResponse
   entries: LogEntry[];
 
   /**
-   * Empty on the last page.
+   * Empty on the last page. A page with fewer than page_size lines is not always the last.
    *
    * @generated from field: string next_page_token = 2;
    */
@@ -478,7 +478,7 @@ export type QueryLogsResponseJson = {
   entries?: LogEntryJson[];
 
   /**
-   * Empty on the last page.
+   * Empty on the last page. A page with fewer than page_size lines is not always the last.
    *
    * @generated from field: string next_page_token = 2;
    */
@@ -518,7 +518,8 @@ export type LogEntry = Message<"loco.observability.v1.LogEntry"> & {
   level: LogLevel;
 
   /**
-   * Log message body.
+   * Log message body. A line over 2 MiB comes without its attributes, its body cut at 1 MiB and ending
+   * in a note that says so.
    *
    * @generated from field: string body = 3;
    */
@@ -591,7 +592,8 @@ export type LogEntryJson = {
   level?: LogLevelJson;
 
   /**
-   * Log message body.
+   * Log message body. A line over 2 MiB comes without its attributes, its body cut at 1 MiB and ending
+   * in a note that says so.
    *
    * @generated from field: string body = 3;
    */
@@ -769,7 +771,7 @@ export const TailLogsParamsSchema: GenMessage<TailLogsParams, {jsonType: TailLog
  */
 export type TailLogsResponse = Message<"loco.observability.v1.TailLogsResponse"> & {
   /**
-   * New log lines, in the order ClickHouse stored them.
+   * New log lines, in the order ClickHouse stored them, at most 3 MiB.
    *
    * @generated from field: repeated loco.observability.v1.LogEntry entries = 1;
    */
@@ -790,7 +792,7 @@ export type TailLogsResponse = Message<"loco.observability.v1.TailLogsResponse">
  */
 export type TailLogsResponseJson = {
   /**
-   * New log lines, in the order ClickHouse stored them.
+   * New log lines, in the order ClickHouse stored them, at most 3 MiB.
    *
    * @generated from field: repeated loco.observability.v1.LogEntry entries = 1;
    */
