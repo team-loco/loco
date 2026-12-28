@@ -23,6 +23,7 @@ import { ThemeContext } from "@/lib/theme-context";
 import { useEnvironmentInUrl } from "@/hooks/useEnvironment";
 import { ContextProvider } from "@/context/ContextProvider";
 import { Observability } from "@/pages/Observability";
+import { spanError, spanStart } from "@/pages/observability/traces";
 import { FakeApi, renderApp, SignedInPreferences, staticTheme } from "../fixture";
 
 export const traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
@@ -151,6 +152,18 @@ export function gatewayTraceSpans(): TraceSpan[] {
 	return [gateway("f1", "", "POST", -2, 431), gateway("f2", "f1", "POST upstream", -1, 429), ...app];
 }
 
+/** A GetTrace response holding the whole trace. */
+export function wholeTrace(spans: TraceSpan[]) {
+	const starts = spans.map(spanStart).toSorted((a, b) => Number(a - b));
+	const ends = spans.map((span) => spanStart(span) + span.durationNanos).toSorted((a, b) => Number(b - a));
+	return {
+		spans,
+		spanCount: BigInt(spans.length),
+		durationNanos: ends[0]! - starts[0]!,
+		errorCount: BigInt(spans.filter(spanError).length),
+	};
+}
+
 export function traceApi(
 	spans = traceSpans(),
 	response: Partial<Omit<GetTraceResponse, "$typeName" | "$unknown" | "spans">> = {},
@@ -208,21 +221,18 @@ export function traceApi(
 			queryTraceBuckets: () => ({
 				total: { traceCount: 7n, errorCount: 1n, p50DurationNanos: 42_000_000n, p95DurationNanos: 360_000_000n },
 			}),
-			getTrace: (req) => ({
-				...(req.params!.traceId === linkedTrace ? {} : response),
-				spans:
-					req.params!.traceId === linkedTrace
-						? [
-								create(TraceSpanSchema, {
-									...spans[5]!,
-									traceId: linkedTrace,
-									spanId: linkedSpan,
-									parentSpanId: "",
-									name: "Linked product lookup",
-								}),
-							]
-						: spans,
-			}),
+			getTrace: (req) =>
+				req.params!.traceId === linkedTrace
+					? wholeTrace([
+							create(TraceSpanSchema, {
+								...spans[5]!,
+								traceId: linkedTrace,
+								spanId: linkedSpan,
+								parentSpanId: "",
+								name: "Linked product lookup",
+							}),
+						])
+					: { ...wholeTrace(spans), ...response },
 			queryLogs: () => ({ entries: [] }),
 		});
 	return { api, spans, summaries };

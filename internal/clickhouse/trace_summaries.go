@@ -30,6 +30,10 @@ type timeRange interface {
 	GetEndTime() *timestamppb.Timestamp
 }
 
+// traceDurationSQL is the time from the earliest start to the latest end of a group of spans, in nanoseconds.
+const traceDurationSQL = "toUInt64(max(toInt128(toUnixTimestamp64Nano(Timestamp)) + Duration) - " +
+	"toInt128(toUnixTimestamp64Nano(min(Timestamp))))"
+
 // buildTraceSummaryQuery summarizes the traces of the scope's spans in the range that match filter,
 // binding every value through b. list adds ListTraces' trace IDs and the root span's attribute maps
 // as root_attributes when it asks for attribute columns; nil adds neither.
@@ -58,8 +62,7 @@ func buildTraceSummaryQuery(
 		", SpanAttributes[" + b.str(urlPathAttribute) + "] != " + b.str("") + ", " +
 		b.str(urlPathAttribute) + ", " + b.str("") + ")), " +
 		"tuple(ParentSpanId != '', Timestamp, SpanId)) AS root, min(Timestamp) AS start_time, " +
-		"toUInt64(max(toInt128(toUnixTimestamp64Nano(Timestamp)) + Duration) - " +
-		"toInt128(toUnixTimestamp64Nano(start_time))) AS duration_nanos, " +
+		traceDurationSQL + " AS duration_nanos, " +
 		"if(countIf(StatusCode = " + b.str(ptrace.StatusCodeError.String()) + ") > 0, toInt32(" +
 		b.num(int64(observabilityv1.TraceStatus_TRACE_STATUS_ERROR)) + "), toInt32(" +
 		b.num(int64(observabilityv1.TraceStatus_TRACE_STATUS_OK)) + ")) AS status, " +

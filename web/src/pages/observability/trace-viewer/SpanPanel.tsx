@@ -93,7 +93,7 @@ export function SpanPanel({
 		{
 			label: "Duration",
 			value: durationLabel(selected.durationNanos),
-			...(isPartial(trace) ? {} : { sub: `${share.toString()}% of trace` }),
+			sub: `${share.toString()}% of trace`,
 		},
 		{ label: "Self time", value: selfTime(selected) },
 		{
@@ -125,7 +125,7 @@ export function SpanPanel({
 			)}
 			{selected.detailsOmitted && (
 				<p role="status" className="m-0 text-[12px] text-fg3">
-					This span is over 1 MiB, too large to show its attributes, events and links.
+					This span is over 1 MiB, too large to show its status message, attributes, events and links.
 				</p>
 			)}
 			{selected.spanId !== trace.root.spanId && (

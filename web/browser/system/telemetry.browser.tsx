@@ -19,7 +19,7 @@ import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { SystemObservability } from "@/pages/system/Observability";
 
 import { renderConsole } from "../fixture";
-import { syntaxError } from "../observability/trace-fixture";
+import { syntaxError, wholeTrace } from "../observability/trace-fixture";
 import { systemApi } from "./system-fixture";
 
 const traceId = "5b8aa5a2d2c872e8321cf37308d69df2";
@@ -167,7 +167,7 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 				buckets: [],
 				total: { traceCount: 1n, errorCount: 0n, p50DurationNanos: 40_000_000n, p95DurationNanos: 40_000_000n },
 			}),
-			getTrace: () => ({ spans }),
+			getTrace: () => wholeTrace(spans),
 			async *tailLogs() {
 				yield await Promise.resolve({ entries: [], cursor: "c1" });
 			},

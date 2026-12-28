@@ -592,6 +592,10 @@ message GetTraceResponse {
   bool spans_truncated = 6;
   // The spans the trace has in the scope, including those spans leaves out.
   uint64 span_count = 7;
+  // From the earliest start to the latest end of those span_count spans.
+  uint64 duration_nanos = 8;
+  // The spans with an error status among those span_count spans.
+  uint64 error_count = 9;
 }
 
 // TraceLinkedFrom is a span of another trace that links to target_span_id in this trace.

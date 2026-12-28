@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/collector/pdata/ptrace"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
@@ -33,10 +34,7 @@ func (c *Client) GetTrace(
 ) (*observabilityv1.GetTraceResponse, error) {
 	response := &observabilityv1.GetTraceResponse{}
 	group, groupCtx := errgroup.WithContext(ctx)
-	group.Go(func() (err error) {
-		response.Spans, response.SpanCount, err = c.traceSpans(groupCtx, req)
-		return err
-	})
+	group.Go(func() error { return c.traceSpans(groupCtx, req, response) })
 	group.Go(func() (err error) {
 		response.LinkedFrom, response.LinkedFromTruncated, err = c.linkedFrom(groupCtx, req)
 		return err
@@ -64,7 +62,7 @@ const (
 	maxSpansBytes  = 3 << 20
 	maxSpanBytes   = 1 << 20
 	maxLinkedBytes = 256 << 10
-	// maxReadBytes caps the spans ClickHouse sends the API by its own estimate, up to twice the encoded size.
+	// maxReadBytes caps the spans ClickHouse sends the API by byteSize, which overcounts small attributes most.
 	maxReadBytes = 2 * maxSpansBytes
 )
 
@@ -83,19 +81,19 @@ func fitting[M proto.Message](messages []M, limit int) int {
 	return len(messages)
 }
 
-// traceSpans returns the trace's spans that fit a response, one per span ID, and how many the trace has.
+// traceSpans sets the spans that fit the response, one per span ID, and the totals over all the trace's spans.
 func (c *Client) traceSpans(
 	ctx context.Context,
 	req *observabilityv1.GetTraceRequest,
-) ([]*observabilityv1.TraceSpan, uint64, error) {
+	response *observabilityv1.GetTraceResponse,
+) error {
 	query, args := buildGetTraceQuery(req, c.queryTimeout)
 	rows, err := c.query(ctx, "GetTrace", query, args...)
 	if err != nil {
-		return nil, 0, fmt.Errorf("clickhouse trace query: %w", err)
+		return fmt.Errorf("clickhouse trace query: %w", err)
 	}
 	defer rows.Close()
 	var spans []*observabilityv1.TraceSpan
-	var count uint64
 	room := maxSpansBytes
 	for rows.Next() {
 		span := &observabilityv1.TraceSpan{}
@@ -129,9 +127,11 @@ func (c *Client) traceSpans(
 			&linkTraceIDs,
 			&linkSpanIDs,
 			&linkAttributes,
-			&count,
+			&response.SpanCount,
+			&response.ErrorCount,
+			&response.DurationNanos,
 		); err != nil {
-			return nil, 0, fmt.Errorf("scan trace span: %w", err)
+			return fmt.Errorf("scan trace span: %w", err)
 		}
 		span.StartTime = timestamppb.New(timestamp)
 		span.Events = spanEvents(eventTimes, eventNames, eventAttributes)
@@ -140,14 +140,15 @@ func (c *Client) traceSpans(
 			omitDetails(span)
 		}
 		if room -= encodedSize(span); room < 0 {
-			return spans, count, nil
+			break
 		}
 		spans = append(spans, span)
 	}
 	if err = rows.Err(); err != nil {
-		return nil, 0, fmt.Errorf("trace rows iteration: %w", err)
+		return fmt.Errorf("trace rows iteration: %w", err)
 	}
-	return spans, count, nil
+	response.Spans = spans
+	return nil
 }
 
 func omitDetails(span *observabilityv1.TraceSpan) {
@@ -180,20 +181,20 @@ func traceRows(req *observabilityv1.GetTraceRequest, b binder) string {
 	), " AND ")
 }
 
-// buildGetTraceQuery reads the root and then the earliest spans, up to maxTraceSpans and maxReadBytes. A
-// parent starts before its children, so these form a tree unless the spans' clocks disagree. The subqueries
-// pick the IDs from narrow columns and sizes; sorting whole rows would hold every span's attributes in memory.
+// buildGetTraceQuery reads the root and then the earliest spans, up to maxTraceSpans and maxReadBytes, each
+// with the span count, error count and duration of the whole trace.
 func buildGetTraceQuery(req *observabilityv1.GetTraceRequest, timeout time.Duration) (string, []any) {
 	const order = " ORDER BY ParentSpanId != '', Timestamp, SpanId"
 	b := &positionalBinder{}
-	query := traceBounds(req, b) + " SELECT " + spanColumns +
-		", (SELECT uniqExact(SpanId) " + traceRows(req, b) + ") AS SpanCount " + traceRows(req, b) +
+	query := traceBounds(req, b) + ", (SELECT (uniqExact(SpanId), uniqExactIf(SpanId, StatusCode = " +
+		b.str(ptrace.StatusCodeError.String()) + "), " + traceDurationSQL + ") " + traceRows(req, b) +
+		") AS totals SELECT " + spanColumns + ", totals.1, totals.2, totals.3 " + traceRows(req, b) +
 		` AND SpanId IN (
  SELECT SpanId FROM (
   SELECT SpanId, sum(least(max(` + spanBytes + "), " + b.num(maxSpanBytes) + `))
    OVER (ORDER BY min(ParentSpanId != ''), min(Timestamp), SpanId ROWS UNBOUNDED PRECEDING) AS Bytes
   ` + traceRows(req, b) + " AND SpanId IN (SELECT SpanId " + traceRows(req, b) + order +
-		" LIMIT " + b.num(maxTraceSpans) + `)
+		" LIMIT 1 BY SpanId LIMIT " + b.num(maxTraceSpans) + `)
   GROUP BY SpanId
  ) WHERE Bytes <= ` + b.num(maxReadBytes) + `
 )` + order + " LIMIT 1 BY SpanId" +

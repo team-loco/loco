@@ -2722,7 +2722,11 @@ type GetTraceResponse struct {
 	// The trace has more spans in the scope than spans holds.
 	SpansTruncated bool `protobuf:"varint,6,opt,name=spans_truncated,json=spansTruncated,proto3" json:"spans_truncated,omitempty"`
 	// The spans the trace has in the scope, including those spans leaves out.
-	SpanCount     uint64 `protobuf:"varint,7,opt,name=span_count,json=spanCount,proto3" json:"span_count,omitempty"`
+	SpanCount uint64 `protobuf:"varint,7,opt,name=span_count,json=spanCount,proto3" json:"span_count,omitempty"`
+	// From the earliest start to the latest end of those span_count spans.
+	DurationNanos uint64 `protobuf:"varint,8,opt,name=duration_nanos,json=durationNanos,proto3" json:"duration_nanos,omitempty"`
+	// The spans with an error status among those span_count spans.
+	ErrorCount    uint64 `protobuf:"varint,9,opt,name=error_count,json=errorCount,proto3" json:"error_count,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2802,6 +2806,20 @@ func (x *GetTraceResponse) GetSpansTruncated() bool {
 func (x *GetTraceResponse) GetSpanCount() uint64 {
 	if x != nil {
 		return x.SpanCount
+	}
+	return 0
+}
+
+func (x *GetTraceResponse) GetDurationNanos() uint64 {
+	if x != nil {
+		return x.DurationNanos
+	}
+	return 0
+}
+
+func (x *GetTraceResponse) GetErrorCount() uint64 {
+	if x != nil {
+		return x.ErrorCount
 	}
 	return 0
 }
@@ -3707,7 +3725,7 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\x05scope\x18\x01 \x01(\v2\x1c.loco.observability.v1.ScopeB\x06\xbaH\x03\xc8\x01\x01R\x05scope\x12E\n" +
 	"\x06params\x18\x02 \x01(\v2%.loco.observability.v1.GetTraceParamsB\x06\xbaH\x03\xc8\x01\x01R\x06params\"d\n" +
 	"\x0eGetTraceParams\x12R\n" +
-	"\btrace_id\x18\x01 \x01(\tB7\xbaH4r22\x0e^[0-9a-f]{32}$Z 00000000000000000000000000000000R\atraceId\"\x84\x03\n" +
+	"\btrace_id\x18\x01 \x01(\tB7\xbaH4r22\x0e^[0-9a-f]{32}$Z 00000000000000000000000000000000R\atraceId\"\xcc\x03\n" +
 	"\x10GetTraceResponse\x126\n" +
 	"\x05spans\x18\x01 \x03(\v2 .loco.observability.v1.TraceSpanR\x05spans\x12G\n" +
 	"\vlinked_from\x18\x02 \x03(\v2&.loco.observability.v1.TraceLinkedFromR\n" +
@@ -3717,7 +3735,10 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\x13linked_to_truncated\x18\x05 \x01(\bR\x11linkedToTruncated\x12'\n" +
 	"\x0fspans_truncated\x18\x06 \x01(\bR\x0espansTruncated\x12\x1d\n" +
 	"\n" +
-	"span_count\x18\a \x01(\x04R\tspanCount\"\xa5\x02\n" +
+	"span_count\x18\a \x01(\x04R\tspanCount\x12%\n" +
+	"\x0eduration_nanos\x18\b \x01(\x04R\rdurationNanos\x12\x1f\n" +
+	"\verror_count\x18\t \x01(\x04R\n" +
+	"errorCount\"\xa5\x02\n" +
 	"\x0fTraceLinkedFrom\x12$\n" +
 	"\x0etarget_span_id\x18\x01 \x01(\tR\ftargetSpanId\x12\x19\n" +
 	"\btrace_id\x18\x02 \x01(\tR\atraceId\x12\x17\n" +

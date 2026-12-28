@@ -425,13 +425,16 @@ func TestGetTraceCapsTheSpansItLinksTo(t *testing.T) {
 	}
 }
 
-// insertSpans stores the spans rows selects as (Offset in ms, Span, Parent, Attributes) in knownTraceID.
+// insertSpans stores the spans rows selects as (Offset in ms, Span, Parent, Attributes) in knownTraceID, each
+// 100 ms long and with an error status when its Attributes have an error key.
 func insertSpans(t *testing.T, f *queryFixture, rows string) {
 	t.Helper()
 	if err := f.conn.Exec(
 		t.Context(),
-		"INSERT INTO otel_traces (Timestamp, TraceId, SpanId, ParentSpanId, ResourceAttributes, SpanAttributes) "+
-			"SELECT ? + toIntervalMillisecond(Offset), ?, toString(Span), Parent, ?, Attributes FROM ("+rows+")",
+		"INSERT INTO otel_traces (Timestamp, TraceId, SpanId, ParentSpanId, ResourceAttributes, SpanAttributes, "+
+			"Duration, StatusCode) "+
+			"SELECT ? + toIntervalMillisecond(Offset), ?, toString(Span), Parent, ?, Attributes, 100000000, "+
+			"if(mapContains(Attributes, 'error'), 'Error', 'Unset') FROM ("+rows+")",
 		f.start, knownTraceID, tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID),
 	); err != nil {
 		t.Fatal(err)
@@ -463,12 +466,18 @@ func TestGetTraceKeepsTheRootAndTheEarliestSpans(t *testing.T) {
 	// The root's clock runs a minute late, so every other span is stored as starting before it.
 	insertSpans(t, f, `
 		SELECT 60000 AS Offset, 'root' AS Span, '' AS Parent, map() AS Attributes
-		UNION ALL SELECT number, concat('call-', toString(number)), 'root', map() FROM numbers(6000)`)
+		UNION ALL SELECT number, concat('call-', toString(number)), 'root',
+			if(number >= 5990, map('error', 'yes'), map()) FROM numbers(6000)`)
 	response := getKnownTrace(t, f)
 	kept := keptSpans(response)
 	if !response.GetSpansTruncated() || response.GetSpanCount() != 6001 || len(kept) != maxTraceSpans {
 		t.Fatalf("kept %d of %d spans, truncated %v; want %d of 6001",
 			len(kept), response.GetSpanCount(), response.GetSpansTruncated(), maxTraceSpans)
+	}
+	// The first call starts at 0 and the root, a minute later, ends last; the failed calls are all left out.
+	if response.GetErrorCount() != 10 || response.GetDurationNanos() != uint64(60100*time.Millisecond) {
+		t.Errorf("%d errors in %d ns, want 10 in the whole trace's 60.1 s",
+			response.GetErrorCount(), response.GetDurationNanos())
 	}
 	for id, want := range map[string]bool{"root": true, "call-0": true, "call-4998": true, "call-4999": false} {
 		if got := kept[id] != nil; got != want {
@@ -513,30 +522,49 @@ func TestGetTraceOmitsTheDetailsOfAHugeSpan(t *testing.T) {
 
 func TestGetTraceCountsASpanStoredTwiceOnce(t *testing.T) {
 	f := newQueryFixture(t)
-	insertSpans(t, f, `SELECT number AS Offset, number % 3000 AS Span, if(Span = 0, '', '0') AS Parent,
-		map() AS Attributes FROM numbers(6000)`)
+	insertSpans(t, f, `SELECT number % 3000 AS Offset, number % 3000 AS Span, if(Span = 0, '', '0') AS Parent,
+		map('error', 'yes') AS Attributes FROM numbers(6000)`)
 	response := getKnownTrace(t, f)
-	if len(response.GetSpans()) != 3000 || response.GetSpanCount() != 3000 || response.GetSpansTruncated() {
-		t.Errorf("%d of %d spans, truncated %v; want all 3000",
-			len(response.GetSpans()), response.GetSpanCount(), response.GetSpansTruncated())
+	if len(response.GetSpans()) != 3000 || response.GetSpanCount() != 3000 || response.GetErrorCount() != 3000 ||
+		response.GetSpansTruncated() {
+		t.Errorf("%d of %d spans, %d errors, truncated %v; want all 3000",
+			len(response.GetSpans()), response.GetSpanCount(), response.GetErrorCount(), response.GetSpansTruncated())
 	}
 }
 
 func TestGetTraceBoundsTheSizeOfItsLinks(t *testing.T) {
 	f := newQueryFixture(t)
-	insertSpans(t, f, "SELECT 0 AS Offset, 'root' AS Span, '' AS Parent, map() AS Attributes")
-	if err := f.conn.Exec(t.Context(), `INSERT INTO otel_traces (Timestamp, TraceId, SpanId, SpanName,
-		ResourceAttributes, Links.TraceId, Links.SpanId, Links.TraceState, Links.Attributes)
-		SELECT ? + toIntervalSecond(1 + number), ?, toString(number), repeat('n', 10000), ?, [?], ['root'], [''], [map()]
-		FROM numbers(50)`,
-		f.start, otherTraceID, tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID), knownTraceID,
-	); err != nil {
-		t.Fatal(err)
+	attrs := tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID)
+	// The other trace's 50 spans link to the root, and the root links to each of them.
+	for _, insert := range []struct {
+		rows string
+		args []any
+	}{
+		{
+			`SELECT ?, ?, 'root', 'root', ?, arrayMap(n -> ?, range(50)), arrayMap(n -> toString(n), range(50)),
+			arrayMap(n -> '', range(50)), arrayMap(n -> map(), range(50))`,
+			[]any{f.start, knownTraceID, attrs, otherTraceID},
+		},
+		{
+			`SELECT ? + toIntervalSecond(1 + number), ?, toString(number), repeat('n', 10000), ?, [?], ['root'], [''],
+			[map()] FROM numbers(50)`,
+			[]any{f.start, otherTraceID, attrs, knownTraceID},
+		},
+	} {
+		if err := f.conn.Exec(t.Context(), "INSERT INTO otel_traces (Timestamp, TraceId, SpanId, SpanName, "+
+			"ResourceAttributes, Links.TraceId, Links.SpanId, Links.TraceState, Links.Attributes) "+insert.rows,
+			insert.args...); err != nil {
+			t.Fatal(err)
+		}
 	}
 	response := getKnownTrace(t, f)
 	// 26 names of 10 kB fit in 256 KiB.
 	if len(response.GetLinkedFrom()) != 26 || !response.GetLinkedFromTruncated() {
-		t.Errorf("%d linked spans, truncated %v; want 26 of 50",
+		t.Errorf("linked from %d spans, truncated %v; want 26 of 50",
 			len(response.GetLinkedFrom()), response.GetLinkedFromTruncated())
+	}
+	if len(response.GetLinkedTo()) != 26 || !response.GetLinkedToTruncated() {
+		t.Errorf("linked to %d spans, truncated %v; want 26 of 50",
+			len(response.GetLinkedTo()), response.GetLinkedToTruncated())
 	}
 }

@@ -17,7 +17,7 @@ import { useObs } from "../context";
 import { LEVEL_LABEL, levelStyle } from "../format";
 import { LogDetail } from "../LogDetail";
 import type { LogRow } from "../rows";
-import { durationLabel, type TraceSummary } from "../traces";
+import { durationLabel, isPartial, type TraceSummary } from "../traces";
 import { Infrastructure } from "./Infrastructure";
 import type { useTraceLogs } from "./useTraceLogs";
 import { descendantIds } from "../flame";
@@ -84,6 +84,9 @@ export function TraceLogPanel({
 	);
 	const rows = scope === "span" ? logs.rows.filter((r) => descendants.has(r.entry.spanId)) : logs.rows;
 	const more = logs.newerCursor !== "";
+	const noSpanLogs = isPartial(trace)
+		? "No logs from this span or its children among the spans shown."
+		: "No logs from this span or its children.";
 	const openLogs = () => {
 		goTo("logs", {
 			range: { kind: "absolute", from: logs.from, to: logs.to },
@@ -253,7 +256,7 @@ export function TraceLogPanel({
 											{more
 												? "No matching lines among the loaded logs. Open in Logs to search the full trace."
 												: scope === "span"
-													? "No logs from this span or its children."
+													? noSpanLogs
 													: "No log lines carry this trace ID."}
 										</p>
 									)}

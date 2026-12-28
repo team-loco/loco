@@ -22979,6 +22979,18 @@
             "title": "span_count",
             "format": "int64",
             "description": "The spans the trace has in the scope, including those spans leaves out."
+          },
+          "durationNanos": {
+            "type": "string",
+            "title": "duration_nanos",
+            "format": "int64",
+            "description": "From the earliest start to the latest end of those span_count spans."
+          },
+          "errorCount": {
+            "type": "string",
+            "title": "error_count",
+            "format": "int64",
+            "description": "The spans with an error status among those span_count spans."
           }
         },
         "title": "GetTraceResponse",

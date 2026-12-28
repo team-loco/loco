@@ -44,7 +44,7 @@ import { TraceOverview } from "./TraceOverview";
 import { TraceSetup } from "./TraceSetup";
 import { traceIdentity } from "./trace-service";
 import { ViewHeader } from "./ViewHeader";
-import { TRACE_ID_PATTERN, durationLabel, spansMayArrive, summarizeTraces, timestampMs, uniqueSpans } from "./traces";
+import { TRACE_ID_PATTERN, durationLabel, spansMayArrive, summarizeTrace, timestampMs } from "./traces";
 
 const SORT_IDS = ["duration", "operation", "resource", "status", "spans"] as const;
 const DEFAULT_PAGE_SIZE = 25;
@@ -192,7 +192,9 @@ function TraceSession({
 		traceId: shownId,
 		enabled: openId !== "" && TRACE_ID_PATTERN.test(openId) && scopeReady,
 		refetchInterval: ({ state }) =>
-			spansMayArrive(state.data?.spans ?? [], state.dataUpdatedAt) ? ARRIVAL_POLL_MS : false,
+			state.data !== undefined && spansMayArrive(summarizeTrace(state.data), state.dataUpdatedAt)
+				? ARRIVAL_POLL_MS
+				: false,
 	});
 
 	const traces = scopeReady ? (browse.data?.summaries ?? []) : [];
@@ -225,11 +227,7 @@ function TraceSession({
 	);
 	const listLoading = browse.isLoading || listed.resetting;
 	const loading = environmentLoading || listLoading || (!scopeReady && resourcesLoading);
-	const detailSpans = uniqueSpans(detail.data?.spans ?? []);
-	const openTrace = summarizeTraces(
-		detailSpans,
-		detail.data?.spansTruncated === true ? Number(detail.data.spanCount) : undefined,
-	)[0];
+	const openTrace = detail.data === undefined ? undefined : summarizeTrace(detail.data);
 	const open = (id: string) => {
 		void setParams({ trace: id, span: null });
 	};
@@ -443,7 +441,7 @@ function TraceSession({
 				traceId={shownId}
 				trace={openTrace}
 				links={detail.data}
-				arriving={spansMayArrive(detailSpans, detail.dataUpdatedAt)}
+				arriving={spansMayArrive(openTrace, detail.dataUpdatedAt)}
 				loading={detail.isLoading}
 				error={detail.error}
 				onRetry={async () => await detail.refetch()}
