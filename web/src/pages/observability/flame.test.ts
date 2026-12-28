@@ -14,7 +14,7 @@ import {
 	zoomLayout,
 	zoomTo,
 } from "./flame";
-import { spanStart, summarizeTraces } from "./traces";
+import { spanStart, summarizeTrace } from "./traces";
 import { traceServiceKey } from "./trace-service";
 
 const span = (id: string, parent: string, startNanos: number, duration: bigint, extra = {}) =>
@@ -33,11 +33,7 @@ const api = span("api", "root", 100, 600n, { serviceName: "api" });
 const db = span("db", "api", 200, 300n, { serviceName: "api", statusCode: "Error" });
 const cache = span("cache", "root", 800, 100n);
 
-function trace() {
-	const summary = summarizeTraces([root, api, db, cache])[0];
-	if (summary === undefined) throw new Error("no trace");
-	return summary;
-}
+const trace = () => summaryOf([root, api, db, cache]);
 
 describe("flame graph layout", () => {
 	test("places each span by start offset and duration on the first available row beneath its parent", () => {
@@ -76,13 +72,11 @@ describe("flame graph details", () => {
 
 	test("jumps to the deepest failing span unless it is already selected", () => {
 		const parentError = span("api", "root", 100, 600n, { serviceName: "api", statusCode: "Error" });
-		const summary = summarizeTraces([root, parentError, db])[0];
-		if (summary === undefined) throw new Error("no trace");
+		const summary = summaryOf([root, parentError, db]);
 		expect(failingSpan(summary, root)?.spanId).toBe("db");
 		expect(failingSpan(summary, db)).toBeUndefined();
 		const rootError = span("root", "", 0, 1000n, { statusCode: "Error" });
-		const deep = summarizeTraces([rootError, api, db])[0];
-		if (deep === undefined) throw new Error("no trace");
+		const deep = summaryOf([rootError, api, db]);
 		expect(failingSpan(deep, rootError)?.spanId).toBe("db");
 	});
 
@@ -96,7 +90,16 @@ describe("flame graph details", () => {
 });
 
 function summaryOf(spans: ReturnType<typeof span>[]) {
-	const summary = summarizeTraces(spans)[0];
+	const starts = spans.map(spanStart);
+	const ends = spans.map((item) => spanStart(item) + item.durationNanos);
+	const min = (values: bigint[]) => values.reduce((a, b) => (a < b ? a : b));
+	const max = (values: bigint[]) => values.reduce((a, b) => (a > b ? a : b));
+	const summary = summarizeTrace({
+		spans,
+		spanCount: BigInt(spans.length),
+		durationNanos: max(ends) - min(starts),
+		errorCount: 0n,
+	});
 	if (summary === undefined) throw new Error("Missing trace");
 	return summary;
 }
@@ -183,8 +186,7 @@ test("ranks distinct resources separately when service names match", () => {
 		span("one", "", 0, 100n, { resourceId: "resource-one", serviceName: "api" }),
 		span("two", "", 100, 200n, { resourceId: "resource-two", serviceName: "api" }),
 	];
-	const summary = summarizeTraces(spans)[0];
-	if (summary === undefined) throw new Error("Missing trace");
+	const summary = summaryOf(spans);
 	expect(serviceShares(summary)).toHaveLength(2);
 	expect(serviceShares(summary).find((s) => s.key === traceServiceKey(spans[1]!))?.nanos).toBe(200n);
 });

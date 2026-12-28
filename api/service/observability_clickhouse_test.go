@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -19,6 +20,7 @@ import (
 	"github.com/team-loco/loco/internal/clickhouse/clickhousetest"
 	"github.com/team-loco/loco/internal/clickhouse/migrations"
 	"github.com/team-loco/loco/internal/logquery"
+	rpcclient "github.com/team-loco/loco/internal/rpc"
 )
 
 const (
@@ -250,6 +252,40 @@ func TestResourceReadersSeeOnlyTheirResourceInTheNamedWorkspace(t *testing.T) {
 				t.Errorf("bodies = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestCLIReadsATraceOfAnySize reads a trace whose spans take 20 MB through the CLI's client.
+func TestCLIReadsATraceOfAnySize(t *testing.T) {
+	t.Parallel()
+	const storedSpans = 20_000
+	ch := newTestClickHouse(t)
+	f := newObservabilityFixture(t)
+	if err := ch.Conn().Exec(t.Context(), `INSERT INTO otel_traces
+		(Timestamp, TraceId, SpanId, ParentSpanId, ResourceAttributes, SpanAttributes)
+		SELECT now64(9) - toIntervalMinute(1) + toIntervalMillisecond(number), ?, leftPad(hex(number + 1), 16, '0'),
+			if(number = 0, '', leftPad('1', 16, '0')), map(?, ?, ?, '1'), map('payload', repeat('x', 1000))
+		FROM numbers(?)`,
+		observabilityTestTraceID, workspaceAttribute, f.workspace.String(), retentionAttribute, storedSpans,
+	); err != nil {
+		t.Fatal(err)
+	}
+	server := NewObservabilityServer(ch, f.authorizer, f.queries, observabilityTestConfig)
+	httpServer := httptest.NewServer(observabilityTestHandler(server, f.callers))
+	t.Cleanup(httpServer.Close)
+	trace, err := rpcclient.ForHost(httpServer.URL, workspaceReader).Observability.GetTrace(
+		t.Context(),
+		&observabilityv1.GetTraceRequest{
+			Scope:  &observabilityv1.Scope{WorkspaceId: f.workspace.String()},
+			Params: &observabilityv1.GetTraceParams{TraceId: observabilityTestTraceID},
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kept := len(trace.GetSpans()); kept < 1000 || !trace.GetSpansTruncated() || trace.GetSpanCount() != storedSpans {
+		t.Fatalf("read %d of %d spans, truncated %v; want over 1000 of %d",
+			kept, trace.GetSpanCount(), trace.GetSpansTruncated(), storedSpans)
 	}
 }
 

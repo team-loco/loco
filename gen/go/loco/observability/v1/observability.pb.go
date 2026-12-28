@@ -2705,8 +2705,10 @@ func (x *GetTraceParams) GetTraceId() string {
 
 type GetTraceResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Spans []*TraceSpan           `protobuf:"bytes,1,rep,name=spans,proto3" json:"spans,omitempty"`
-	// Spans of other traces in the scope that link to this trace's spans, earliest first; at most 100.
+	// The trace's spans in the scope: the root, then the earliest, up to 5,000 spans and 3 MiB.
+	Spans []*TraceSpan `protobuf:"bytes,1,rep,name=spans,proto3" json:"spans,omitempty"`
+	// Spans of other traces in the scope that link to this trace's spans, earliest first; at most 100
+	// spans and 256 KiB.
 	LinkedFrom []*TraceLinkedFrom `protobuf:"bytes,2,rep,name=linked_from,json=linkedFrom,proto3" json:"linked_from,omitempty"`
 	// More spans link to this trace than linked_from holds.
 	LinkedFromTruncated bool `protobuf:"varint,3,opt,name=linked_from_truncated,json=linkedFromTruncated,proto3" json:"linked_from_truncated,omitempty"`
@@ -2714,10 +2716,19 @@ type GetTraceResponse struct {
 	// first 100 such links, in span order, are looked up. A target outside the scope or no longer
 	// stored is absent; a target in this trace is in spans.
 	LinkedTo []*TraceLinkTarget `protobuf:"bytes,4,rep,name=linked_to,json=linkedTo,proto3" json:"linked_to,omitempty"`
-	// The trace's spans link to more than 100 spans of other traces, so linked_to may miss some.
+	// The trace's spans link to more than 100 spans of other traces, or linked_to is cut at 256 KiB, so
+	// linked_to may miss some.
 	LinkedToTruncated bool `protobuf:"varint,5,opt,name=linked_to_truncated,json=linkedToTruncated,proto3" json:"linked_to_truncated,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// The trace has more spans in the scope than spans holds.
+	SpansTruncated bool `protobuf:"varint,6,opt,name=spans_truncated,json=spansTruncated,proto3" json:"spans_truncated,omitempty"`
+	// The spans the trace has in the scope, including those spans leaves out.
+	SpanCount uint64 `protobuf:"varint,7,opt,name=span_count,json=spanCount,proto3" json:"span_count,omitempty"`
+	// From the earliest start to the latest end of those span_count spans.
+	DurationNanos uint64 `protobuf:"varint,8,opt,name=duration_nanos,json=durationNanos,proto3" json:"duration_nanos,omitempty"`
+	// The spans with an error status among those span_count spans.
+	ErrorCount    uint64 `protobuf:"varint,9,opt,name=error_count,json=errorCount,proto3" json:"error_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetTraceResponse) Reset() {
@@ -2783,6 +2794,34 @@ func (x *GetTraceResponse) GetLinkedToTruncated() bool {
 		return x.LinkedToTruncated
 	}
 	return false
+}
+
+func (x *GetTraceResponse) GetSpansTruncated() bool {
+	if x != nil {
+		return x.SpansTruncated
+	}
+	return false
+}
+
+func (x *GetTraceResponse) GetSpanCount() uint64 {
+	if x != nil {
+		return x.SpanCount
+	}
+	return 0
+}
+
+func (x *GetTraceResponse) GetDurationNanos() uint64 {
+	if x != nil {
+		return x.DurationNanos
+	}
+	return 0
+}
+
+func (x *GetTraceResponse) GetErrorCount() uint64 {
+	if x != nil {
+		return x.ErrorCount
+	}
+	return 0
 }
 
 // TraceLinkedFrom is a span of another trace that links to target_span_id in this trace.
@@ -3155,9 +3194,11 @@ type TraceSpan struct {
 	// exception.type, exception.message and exception.stacktrace attributes.
 	Events []*TraceSpanEvent `protobuf:"bytes,18,rep,name=events,proto3" json:"events,omitempty"`
 	// Spans this span links to, in emission order; they can belong to other traces.
-	Links         []*TraceSpanLink `protobuf:"bytes,19,rep,name=links,proto3" json:"links,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Links []*TraceSpanLink `protobuf:"bytes,19,rep,name=links,proto3" json:"links,omitempty"`
+	// The span is larger than 1 MiB, so its status message, attributes, events and links are left out.
+	DetailsOmitted bool `protobuf:"varint,20,opt,name=details_omitted,json=detailsOmitted,proto3" json:"details_omitted,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *TraceSpan) Reset() {
@@ -3321,6 +3362,13 @@ func (x *TraceSpan) GetLinks() []*TraceSpanLink {
 		return x.Links
 	}
 	return nil
+}
+
+func (x *TraceSpan) GetDetailsOmitted() bool {
+	if x != nil {
+		return x.DetailsOmitted
+	}
+	return false
 }
 
 type TraceSpanEvent struct {
@@ -3677,14 +3725,20 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\x05scope\x18\x01 \x01(\v2\x1c.loco.observability.v1.ScopeB\x06\xbaH\x03\xc8\x01\x01R\x05scope\x12E\n" +
 	"\x06params\x18\x02 \x01(\v2%.loco.observability.v1.GetTraceParamsB\x06\xbaH\x03\xc8\x01\x01R\x06params\"d\n" +
 	"\x0eGetTraceParams\x12R\n" +
-	"\btrace_id\x18\x01 \x01(\tB7\xbaH4r22\x0e^[0-9a-f]{32}$Z 00000000000000000000000000000000R\atraceId\"\xbc\x02\n" +
+	"\btrace_id\x18\x01 \x01(\tB7\xbaH4r22\x0e^[0-9a-f]{32}$Z 00000000000000000000000000000000R\atraceId\"\xcc\x03\n" +
 	"\x10GetTraceResponse\x126\n" +
 	"\x05spans\x18\x01 \x03(\v2 .loco.observability.v1.TraceSpanR\x05spans\x12G\n" +
 	"\vlinked_from\x18\x02 \x03(\v2&.loco.observability.v1.TraceLinkedFromR\n" +
 	"linkedFrom\x122\n" +
 	"\x15linked_from_truncated\x18\x03 \x01(\bR\x13linkedFromTruncated\x12C\n" +
 	"\tlinked_to\x18\x04 \x03(\v2&.loco.observability.v1.TraceLinkTargetR\blinkedTo\x12.\n" +
-	"\x13linked_to_truncated\x18\x05 \x01(\bR\x11linkedToTruncated\"\xa5\x02\n" +
+	"\x13linked_to_truncated\x18\x05 \x01(\bR\x11linkedToTruncated\x12'\n" +
+	"\x0fspans_truncated\x18\x06 \x01(\bR\x0espansTruncated\x12\x1d\n" +
+	"\n" +
+	"span_count\x18\a \x01(\x04R\tspanCount\x12%\n" +
+	"\x0eduration_nanos\x18\b \x01(\x04R\rdurationNanos\x12\x1f\n" +
+	"\verror_count\x18\t \x01(\x04R\n" +
+	"errorCount\"\xa5\x02\n" +
 	"\x0fTraceLinkedFrom\x12$\n" +
 	"\x0etarget_span_id\x18\x01 \x01(\tR\ftargetSpanId\x12\x19\n" +
 	"\btrace_id\x18\x02 \x01(\tR\atraceId\x12\x17\n" +
@@ -3729,7 +3783,7 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\x18available_attribute_keys\x18\x0e \x03(\tR\x16availableAttributeKeys\x1a=\n" +
 	"\x0fAttributesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd8\a\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x81\b\n" +
 	"\tTraceSpan\x12\x19\n" +
 	"\btrace_id\x18\x01 \x01(\tR\atraceId\x12\x17\n" +
 	"\aspan_id\x18\x02 \x01(\tR\x06spanId\x12$\n" +
@@ -3754,7 +3808,8 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"scope_name\x18\x10 \x01(\tR\tscopeName\x12#\n" +
 	"\rscope_version\x18\x11 \x01(\tR\fscopeVersion\x12=\n" +
 	"\x06events\x18\x12 \x03(\v2%.loco.observability.v1.TraceSpanEventR\x06events\x12:\n" +
-	"\x05links\x18\x13 \x03(\v2$.loco.observability.v1.TraceSpanLinkR\x05links\x1aE\n" +
+	"\x05links\x18\x13 \x03(\v2$.loco.observability.v1.TraceSpanLinkR\x05links\x12'\n" +
+	"\x0fdetails_omitted\x18\x14 \x01(\bR\x0edetailsOmitted\x1aE\n" +
 	"\x17ResourceAttributesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1aA\n" +

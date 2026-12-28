@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { create } from "@bufbuild/protobuf";
-import { TraceSpanSchema } from "@gen/loco/observability/v1/observability_pb";
+import { TraceSpanSchema, type TraceSpan } from "@gen/loco/observability/v1/observability_pb";
 import {
 	durationLabel,
 	spanDiagnostics,
@@ -8,8 +8,7 @@ import {
 	spansMayArrive,
 	spanStatus,
 	spanTree,
-	summarizeTraces,
-	uniqueSpans,
+	summarizeTrace,
 } from "./traces";
 
 const span = (id: string, parent = "", nanos = 0) =>
@@ -20,6 +19,13 @@ const span = (id: string, parent = "", nanos = 0) =>
 		startTime: { seconds: 1_800_000_000n, nanos },
 		durationNanos: 100n,
 	});
+
+const detail = (spans: TraceSpan[], durationNanos = 100n) => ({
+	spans,
+	spanCount: BigInt(spans.length),
+	durationNanos,
+	errorCount: 0n,
+});
 
 describe("trace timing and hierarchy", () => {
 	test("labels durations like 621ms, 5.0s and 8.1ms", () => {
@@ -42,10 +48,9 @@ describe("trace timing and hierarchy", () => {
 		expect(spanLinkSearch("", traceId, "")).toBeNull();
 	});
 	test("retains nanosecond offsets at epoch timestamps beyond safe integers", () => {
-		const root = span("root");
-		const child = span("child", "root", 25);
-		const trace = summarizeTraces([child, root])[0];
-		expect(trace?.duration).toBe(125n);
+		const root = span("root", "", 25);
+		const child = span("child", "root", 50);
+		expect(summarizeTrace(detail([child, root]))?.start).toBe(1_800_000_000_000_000_025n);
 		expect(durationLabel(25n)).toBe("25ns");
 		expect(durationLabel(1_500_000n)).toBe("1.5ms");
 	});
@@ -62,24 +67,9 @@ describe("trace timing and hierarchy", () => {
 		expect(rows).toHaveLength(3);
 		expect(new Set(rows.map((row) => row.span.spanId)).size).toBe(3);
 	});
-	test("deduplicates across pages without conflating different traces", () => {
-		const first = span("shared");
-		const other = create(TraceSpanSchema, { ...span("shared"), traceId: "other" });
-		expect(uniqueSpans([first, first, other])).toHaveLength(2);
-		expect(summarizeTraces([first, first, other])).toHaveLength(2);
-	});
-	test("duration includes children that outlive root and reports errors across services", () => {
-		const root = span("root");
-		const child = create(TraceSpanSchema, {
-			...span("child", "root", 50),
-			durationNanos: 200n,
-			serviceName: "cart",
-			statusCode: "Error",
-		});
-		const trace = summarizeTraces([root, child])[0];
-		expect(trace?.duration).toBe(250n);
-		expect(trace?.errors).toBe(1);
-		expect(trace?.services).toBe(2);
+	test("a partial trace keeps the totals over all its spans", () => {
+		const trace = summarizeTrace({ ...detail([span("root")], 250n), spanCount: 120_000n, errorCount: 3n });
+		expect(trace).toMatchObject({ spanCount: 120_000, duration: 250n, errors: 3 });
 	});
 });
 
@@ -92,13 +82,13 @@ test("reads every OTel status spelling as Error, OK or Unset", () => {
 
 test("spans may still arrive for 30s after a trace ends, or 2 minutes while a parent is missing", () => {
 	const end = 1_800_000_000_000 + 100 / 1_000_000;
-	const whole = [span("a"), span("b", "a")];
-	const orphan = [span("a"), span("c", "missing")];
+	const whole = summarizeTrace(detail([span("a"), span("b", "a")]));
+	const orphan = summarizeTrace(detail([span("a"), span("c", "missing")]));
 	expect(spansMayArrive(whole, end + 29_000)).toBe(true);
 	expect(spansMayArrive(whole, end + 31_000)).toBe(false);
 	expect(spansMayArrive(orphan, end + 90_000)).toBe(true);
 	expect(spansMayArrive(orphan, end + 121_000)).toBe(false);
-	expect(spansMayArrive([], end)).toBe(false);
+	expect(spansMayArrive(undefined, end)).toBe(false);
 });
 
 test("shows the HTTP response when an upstream error has no status message", () => {

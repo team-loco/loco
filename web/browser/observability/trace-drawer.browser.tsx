@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf";
+import { timestampMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import {
 	ObservabilityService,
@@ -25,6 +26,7 @@ import {
 	gatewayTraceSpans,
 	traceRow,
 	traceSpans,
+	wholeTrace,
 } from "./trace-fixture";
 
 const failing = () => flame().getByRole("button", { name: /^payment POST \/payments\/authorize, .*error$/ });
@@ -83,6 +85,63 @@ test("span selection keeps status, exception details, stack copy and keyboard at
 			.toMatchTextContent(status);
 		await expect.element(drawer().getByRole("region", { name: "Selected span" })).toMatchTextContent(status);
 	}
+});
+
+test("a trace too large to return whole says how much of it is shown", async () => {
+	const healthy = traceSpans().filter((span) => span.statusCode !== "Error");
+	const { api } = traceApi(healthy, {
+		spanCount: 120_000n,
+		durationNanos: 855_200_000n,
+		errorCount: 3n,
+	});
+	await renderTraces(api, `&trace=${traceId}`);
+	await expect
+		.element(
+			drawer().getByText("Showing the first 12 of 120,000 spans. This trace is too large to show in full.", {
+				exact: true,
+			}),
+		)
+		.toBeVisible();
+	await expect.element(flame().getByRole("button")).toHaveLength(12);
+	await expect.element(drawer().getByRole("banner").getByText("Error", { exact: true })).toBeVisible();
+	await expect.element(drawer().getByText("855ms", { exact: true })).toBeVisible();
+	await expect.element(drawer().getByText("Time spent per resource in the spans shown", { exact: true })).toBeVisible();
+	await expect.element(drawer().getByRole("button", { name: "2+ linked spans", exact: true })).toBeVisible();
+	const details = drawer().getByRole("region", { name: "Span details" });
+	await expect.element(details.getByText(/^at most /)).toBeVisible();
+	await expect.element(details.getByText("50% of trace", { exact: true })).toBeVisible();
+	await drawer().getByRole("button", { name: "This span", exact: true }).click();
+	await expect
+		.element(drawer().getByText("No logs from this span or its children among the spans shown.", { exact: true }))
+		.toBeVisible();
+	const window = api.requests(ObservabilityService, "queryLogs").at(-1)!.params!;
+	expect(timestampMs(window.endTime!) - start).toBeGreaterThanOrEqual(855 + 5 * 60_000);
+	await drawer().getByRole("button", { name: "More for this trace" }).click();
+	await expect.element(page.getByText("First 12 of 120,000 spans, OTLP shape", { exact: true })).toBeVisible();
+});
+
+test("a span over the size limit says its attributes are left out", async () => {
+	const spans = traceSpans();
+	spans[0]!.spanAttributes = {};
+	spans[0]!.resourceAttributes = {};
+	spans[0]!.detailsOmitted = true;
+	spans[10]!.spanAttributes = {};
+	const { api } = traceApi(spans);
+	await renderTraces(api, `&trace=${traceId}`);
+	const omitted = drawer().getByText(
+		"This span is over 1 MiB, too large to show its status message, attributes, events and links.",
+	);
+	await expect.element(omitted).toBeVisible();
+	for (const name of ["Attributes", "Loco", "Telemetry"]) {
+		await attributes().getByRole("tab", { name, exact: true }).click();
+		await expect.element(attributes().getByRole("tabpanel", { name, exact: true })).toBeInTheDocument();
+		await expect.element(attributes().getByText(/recorded\.$/)).not.toBeInTheDocument();
+	}
+	await failing().click();
+	await expect.element(omitted).not.toBeInTheDocument();
+	await expect.element(attributes().getByText("No attributes recorded.", { exact: true })).toBeVisible();
+	await attributes().getByRole("tab", { name: "Loco", exact: true }).click();
+	await expect.element(attributes().getByText("No Loco attributes recorded.", { exact: true })).toBeVisible();
 });
 
 test("copies the trace ID, OTLP JSON and selected link and downloads with the trace filename", async () => {
@@ -375,7 +434,7 @@ test("retries a failed trace and keeps its ID copyable", async () => {
 	api.on(ObservabilityService, {
 		getTrace: () => {
 			if (failed) throw new ConnectError("Trace read failed", Code.Internal);
-			return { spans };
+			return wholeTrace(spans);
 		},
 	});
 	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
@@ -426,12 +485,12 @@ test("recent traces poll changing responses until the arrival window ends, then 
 		const { api, spans } = traceApi();
 		let reads = 0;
 		api.on(ObservabilityService, {
-			getTrace: () => ({
-				spans:
+			getTrace: () =>
+				wholeTrace(
 					++reads === 1
 						? spans
 						: [...spans, create(TraceSpanSchema, { ...spans[5]!, spanId: "late", name: "Late exported span" })],
-			}),
+				),
 		});
 		await renderTraces(api, `&trace=${traceId}`);
 		const notice = drawer().getByText("Spans may still be arriving", { exact: false });
@@ -453,16 +512,17 @@ test("zero-duration and 3001-span traces remain selectable and zoomable", async 
 	const { api, spans } = traceApi();
 	let large = false;
 	api.on(ObservabilityService, {
-		getTrace: () => ({
-			spans: large
-				? [
-						spans[0]!,
-						...Array.from({ length: 3000 }, (_, i) =>
-							create(TraceSpanSchema, { ...spans[5]!, parentSpanId: spans[0]!.spanId, spanId: `extra-${i}` }),
-						),
-					]
-				: [create(TraceSpanSchema, { ...spans[0]!, durationNanos: 0n })],
-		}),
+		getTrace: () =>
+			wholeTrace(
+				large
+					? [
+							spans[0]!,
+							...Array.from({ length: 3000 }, (_, i) =>
+								create(TraceSpanSchema, { ...spans[5]!, parentSpanId: spans[0]!.spanId, spanId: `extra-${i}` }),
+							),
+						]
+					: [create(TraceSpanSchema, { ...spans[0]!, durationNanos: 0n })],
+			),
 	});
 	const { router } = await renderTraces(api, `&trace=${traceId}`);
 	await flame().getByRole("button").first().click();

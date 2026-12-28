@@ -3,7 +3,9 @@ import { ObservabilityService } from "@gen/loco/observability/v1/observability_p
 import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import { EmptyHero } from "@/components/design/EmptyHero";
 import { ErrorState } from "@/components/design/ErrorState";
+import { Notice } from "@/components/design/Notice";
 import { Spinner } from "@/components/design/Spinner";
+import { formatCount } from "@/lib/format";
 import { useRef, useState, type KeyboardEventHandler } from "react";
 
 import { useQueryState } from "nuqs";
@@ -23,7 +25,7 @@ import { useObs } from "./context";
 import { useTraceZoom } from "./trace-viewer/useTraceZoom";
 
 import { traceServiceLabel } from "./trace-service";
-import { TRACE_ID_PATTERN, type TraceLinks, type TraceSummary } from "./traces";
+import { TRACE_ID_PATTERN, isPartial, type TraceLinks, type TraceSummary } from "./traces";
 
 export function TraceDrawer({
 	onKeyDown,
@@ -168,6 +170,11 @@ function TraceView({
 								</Button>
 							</EmptyHero>
 						</div>
+					)}
+					{trace !== undefined && isPartial(trace) && (
+						<Notice tone="warn" className="mx-6 my-4 w-auto shrink-0">
+							{`Showing the first ${formatCount(trace.spans.length)} of ${formatCount(trace.spanCount)} spans. This trace is too large to show in full.`}
+						</Notice>
 					)}
 					{trace !== undefined && selected !== undefined && (
 						<TraceLogs

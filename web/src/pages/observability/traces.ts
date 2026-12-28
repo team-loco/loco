@@ -72,29 +72,23 @@ export function spanDiagnostics(span: TraceSpan): string[] {
 }
 
 /** Whether more spans may still arrive: the trace ended under 30s before now, or a span's parent is missing and it ended under 2 minutes before now. */
-export function spansMayArrive(spans: TraceSpan[], now: number): boolean {
-	if (spans.length === 0) return false;
-	const end = spans.reduce((max, span) => {
-		const value = spanStart(span) + span.durationNanos;
-		return value > max ? value : max;
-	}, 0n);
-	const age = now - Number(end / NANOS_PER_MS);
+export function spansMayArrive(trace: TraceSummary | undefined, now: number): boolean {
+	if (trace === undefined) return false;
+	const age = now - Number((trace.start + trace.duration) / NANOS_PER_MS);
 	if (age < RECENT_MS) return true;
-	const ids = new Set(spans.map((span) => span.spanId));
-	return age < ORPHAN_WAIT_MS && spans.some((span) => span.parentSpanId !== "" && !ids.has(span.parentSpanId));
-}
-
-export function uniqueSpans(spans: TraceSpan[]): TraceSpan[] {
-	return [...new Map(spans.map((span) => [`${span.traceId}:${span.spanId}`, span])).values()];
+	const ids = new Set(trace.spans.map((span) => span.spanId));
+	return age < ORPHAN_WAIT_MS && trace.spans.some((span) => span.parentSpanId !== "" && !ids.has(span.parentSpanId));
 }
 
 export interface TraceSummary {
 	id: string;
 	root: TraceSpan;
+	/** The loaded spans: all spanCount of them, or the root and the earliest. */
 	spans: TraceSpan[];
+	spanCount: number;
 	start: bigint;
+	/** The duration and error count cover all spanCount spans. */
 	duration: bigint;
-	services: number;
 	errors: number;
 }
 
@@ -104,34 +98,31 @@ export type TraceLinks = Pick<
 	"linkedFrom" | "linkedFromTruncated" | "linkedTo" | "linkedToTruncated"
 >;
 
-export function summarizeTraces(spans: TraceSpan[]): TraceSummary[] {
-	const groups = new Map<string, TraceSpan[]>();
-	for (const span of uniqueSpans(spans)) {
-		const group = groups.get(span.traceId) ?? [];
-		group.push(span);
-		groups.set(span.traceId, group);
-	}
-	return [...groups].map(([id, group]) => {
-		group.sort((a, b) =>
-			spanStart(a) < spanStart(b) ? -1 : spanStart(a) > spanStart(b) ? 1 : a.spanId.localeCompare(b.spanId),
-		);
-		const first = group[0];
-		if (first === undefined) throw new Error("Empty trace group");
-		const start = spanStart(first);
-		const end = group.reduce((max, span) => {
-			const value = spanStart(span) + span.durationNanos;
-			return value > max ? value : max;
-		}, start);
-		return {
-			id,
-			root: group.find((span) => span.parentSpanId === "") ?? first,
-			spans: group,
-			start,
-			duration: end - start,
-			services: new Set(group.map((span) => span.serviceName)).size,
-			errors: group.filter(spanError).length,
-		};
-	});
+/** An open trace's response: its loaded spans, their links and the totals over all its spans. */
+export type TraceDetail = TraceLinks & Pick<GetTraceResponse, "spans" | "spanCount" | "durationNanos" | "errorCount">;
+
+/** Whether the trace has spans that are not loaded. */
+export function isPartial(trace: Pick<TraceSummary, "spans" | "spanCount">): boolean {
+	return trace.spanCount > trace.spans.length;
+}
+
+export function summarizeTrace(
+	detail: Pick<TraceDetail, "spans" | "spanCount" | "durationNanos" | "errorCount">,
+): TraceSummary | undefined {
+	const spans = detail.spans.toSorted((a, b) =>
+		spanStart(a) < spanStart(b) ? -1 : spanStart(a) > spanStart(b) ? 1 : a.spanId.localeCompare(b.spanId),
+	);
+	const first = spans[0];
+	if (first === undefined) return undefined;
+	return {
+		id: first.traceId,
+		root: spans.find((span) => span.parentSpanId === "") ?? first,
+		spans,
+		spanCount: Number(detail.spanCount),
+		start: spanStart(first),
+		duration: detail.durationNanos,
+		errors: Number(detail.errorCount),
+	};
 }
 
 export interface SpanRow {
@@ -140,7 +131,7 @@ export interface SpanRow {
 }
 
 export function spanTree(spans: TraceSpan[]): SpanRow[] {
-	const ordered = uniqueSpans(spans).toSorted((a, b) =>
+	const ordered = spans.toSorted((a, b) =>
 		spanStart(a) < spanStart(b) ? -1 : spanStart(a) > spanStart(b) ? 1 : a.spanId.localeCompare(b.spanId),
 	);
 	const ids = new Set(ordered.map((span) => span.spanId));

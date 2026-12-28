@@ -574,8 +574,10 @@ message GetTraceParams {
 }
 
 message GetTraceResponse {
+  // The trace's spans in the scope: the root, then the earliest, up to 5,000 spans and 3 MiB.
   repeated TraceSpan spans = 1;
-  // Spans of other traces in the scope that link to this trace's spans, earliest first; at most 100.
+  // Spans of other traces in the scope that link to this trace's spans, earliest first; at most 100
+  // spans and 256 KiB.
   repeated TraceLinkedFrom linked_from = 2;
   // More spans link to this trace than linked_from holds.
   bool linked_from_truncated = 3;
@@ -583,8 +585,17 @@ message GetTraceResponse {
   // first 100 such links, in span order, are looked up. A target outside the scope or no longer
   // stored is absent; a target in this trace is in spans.
   repeated TraceLinkTarget linked_to = 4;
-  // The trace's spans link to more than 100 spans of other traces, so linked_to may miss some.
+  // The trace's spans link to more than 100 spans of other traces, or linked_to is cut at 256 KiB, so
+  // linked_to may miss some.
   bool linked_to_truncated = 5;
+  // The trace has more spans in the scope than spans holds.
+  bool spans_truncated = 6;
+  // The spans the trace has in the scope, including those spans leaves out.
+  uint64 span_count = 7;
+  // From the earliest start to the latest end of those span_count spans.
+  uint64 duration_nanos = 8;
+  // The spans with an error status among those span_count spans.
+  uint64 error_count = 9;
 }
 
 // TraceLinkedFrom is a span of another trace that links to target_span_id in this trace.
@@ -673,6 +684,8 @@ message TraceSpan {
   repeated TraceSpanEvent events = 18;
   // Spans this span links to, in emission order; they can belong to other traces.
   repeated TraceSpanLink links = 19;
+  // The span is larger than 1 MiB, so its status message, attributes, events and links are left out.
+  bool details_omitted = 20;
 }
 
 message TraceSpanEvent {

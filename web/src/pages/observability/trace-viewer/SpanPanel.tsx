@@ -15,6 +15,7 @@ import { SpanLinks } from "../SpanLinks";
 import { failingSpan } from "../flame";
 import {
 	durationLabel,
+	isPartial,
 	spanDiagnostics,
 	spanError,
 	spanStart,
@@ -26,6 +27,12 @@ import { useTraceResources } from "./TraceColors";
 import { attributeGroups } from "@/lib/attribute-groups";
 import { AttrAction, AttributeGrid, AttributeRow } from "../AttributeRow";
 import { spanAttributes, ATTRIBUTE_TABS } from "./attributes";
+
+const NONE_RECORDED = {
+	Attributes: "No attributes recorded.",
+	Loco: "No Loco attributes recorded.",
+	Telemetry: "No telemetry attributes recorded.",
+};
 
 type DetailFilter = { key: string; value: string };
 
@@ -94,7 +101,7 @@ export function SpanPanel({
 			value: durationLabel(selected.durationNanos),
 			sub: `${share.toString()}% of trace`,
 		},
-		{ label: "Self time", value: durationLabel(selfTime(selected)) },
+		{ label: "Self time", value: selfTime(selected) },
 		{
 			label: "Starts at",
 			value: `+${durationLabel(spanStart(selected) - trace.start)}`,
@@ -119,7 +126,12 @@ export function SpanPanel({
 		<aside className="flex min-w-0 flex-col gap-4">
 			{missing && (
 				<p role="status" className="m-0 text-[12px] text-fg3">
-					The selected span is unavailable.
+					{isPartial(trace) ? "The selected span is not among the spans shown." : "The selected span is unavailable."}
+				</p>
+			)}
+			{selected.detailsOmitted && (
+				<p role="status" className="m-0 text-[12px] text-fg3">
+					This span is over 1 MiB, too large to show its status message, attributes, events and links.
 				</p>
 			)}
 			{selected.spanId !== trace.root.spanId && (
@@ -216,7 +228,7 @@ export function SpanPanel({
 					{ATTRIBUTE_TABS.map((tab) => (
 						<TabsContent key={tab} value={tab} className="pt-2">
 							{tabs[tab].length === 0 ? (
-								<p className="py-3 text-[12px] text-fg3">No {tab.toLowerCase()} attributes recorded.</p>
+								!selected.detailsOmitted && <p className="py-3 text-[12px] text-fg3">{NONE_RECORDED[tab]}</p>
 							) : (
 								<AttributeGrid>
 									{(tab === "Attributes" ? attributeGroups(tabs[tab]) : [["", tabs[tab]] as const]).map(

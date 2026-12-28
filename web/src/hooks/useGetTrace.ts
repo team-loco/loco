@@ -2,8 +2,7 @@ import { useQuery, type Query } from "@tanstack/react-query";
 import { createClient, type Transport } from "@connectrpc/connect";
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
 import { observabilityMethod, observabilityService, scopedRequest, scopeReady } from "./observability-scope";
-import type { GetTraceResponse } from "@gen/loco/observability/v1/observability_pb";
-import type { TraceLinks } from "@/pages/observability/traces";
+import type { TraceDetail } from "@/pages/observability/traces";
 
 export interface TraceScopeOptions {
 	workspaceId: string;
@@ -34,6 +33,9 @@ export function getTraceQueryOptions(transport: Transport, options: GetTraceOpti
 				linkedFromTruncated: response.linkedFromTruncated,
 				linkedTo: response.linkedTo,
 				linkedToTruncated: response.linkedToTruncated,
+				spanCount: response.spanCount,
+				durationNanos: response.durationNanos,
+				errorCount: response.errorCount,
 			};
 		},
 		enabled: enabled && scopeReady(options) && traceId !== "",
@@ -42,7 +44,7 @@ export function getTraceQueryOptions(transport: Transport, options: GetTraceOpti
 
 export function useGetTrace(
 	options: GetTraceOptions & {
-		refetchInterval: (query: Query<TraceLinks & Pick<GetTraceResponse, "spans">>) => number | false;
+		refetchInterval: (query: Query<TraceDetail>) => number | false;
 	},
 ) {
 	return useQuery({ ...getTraceQueryOptions(useTransport(), options), refetchInterval: options.refetchInterval });

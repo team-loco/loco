@@ -27,11 +27,12 @@ import { SheetDescription, SheetTitle } from "@/components/design/Sheet";
 import { useCopy } from "@/hooks/useCopy";
 import { formatClock, formatFullTime, formatMonthDay, formatRelative, timeZoneLabel } from "@/lib/time";
 import { traceLogWindow } from "./trace-time";
+import { formatCount } from "@/lib/format";
 import { resourcePath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import { useObs } from "../context";
 import { useTraceResources } from "./TraceColors";
-import { type TraceLinks, type TraceSummary, durationLabel, spanError } from "../traces";
+import { type TraceLinks, type TraceSummary, durationLabel, isPartial, spanError } from "../traces";
 import { traceIdentity, traceServiceKey, traceServiceLabel } from "../trace-service";
 import { traceJson } from "./trace-json";
 import { InlineCode } from "@/components/design/InlineCode";
@@ -104,6 +105,10 @@ export function TraceHeader({
 	});
 	const resource = trace === undefined ? undefined : resourceById.get(trace.root.resourceId);
 	const rootIdentity = trace === undefined ? undefined : traceIdentity(trace.root, resource?.slug);
+	const partial = trace !== undefined && isPartial(trace);
+	const loadedSpans = partial
+		? `First ${formatCount(trace.spans.length)} of ${formatCount(trace.spanCount)}`
+		: trace?.spans.length.toString();
 	const start = trace === undefined ? 0 : Number(trace.start / 1_000_000n);
 	const linkCount =
 		trace === undefined ? 0 : trace.spans.reduce((n, span) => n + span.links.length, links.linkedFrom.length);
@@ -199,7 +204,7 @@ export function TraceHeader({
 								>
 									<LinkIcon />
 									{linkCount}
-									{links.linkedFromTruncated && "+"} linked {linkCount === 1 ? "span" : "spans"}
+									{(links.linkedFromTruncated || partial) && "+"} linked {linkCount === 1 ? "span" : "spans"}
 								</Button>
 							)}
 							{arriving && <span role="status">Spans may still be arriving</span>}
@@ -225,7 +230,9 @@ export function TraceHeader({
 					aria-label="Time spent per resource"
 					className="col-span-2 col-start-1 row-start-2 flex min-w-0 flex-col gap-2 pt-1 min-[1180px]:col-span-1 min-[1180px]:col-start-2 min-[1180px]:row-start-1"
 				>
-					<div className="flex items-baseline gap-1.5 text-[11.5px] text-fg3">Time spent per resource</div>
+					<div className="flex items-baseline gap-1.5 text-[11.5px] text-fg3">
+						{partial ? "Time spent per resource in the spans shown" : "Time spent per resource"}
+					</div>
 					<div className="tv-mix flex h-2.5 gap-0.5 overflow-hidden rounded-[3px]">
 						{top.map((item) => (
 							<button
@@ -337,15 +344,21 @@ export function TraceHeader({
 							<DropdownMenuItem
 								className="items-start"
 								onClick={() => {
-									copy("json", traceJson(trace.spans), "Copied trace as JSON");
+									copy(
+										"json",
+										traceJson(trace.spans),
+										partial ? "Copied the spans shown as JSON" : "Copied trace as JSON",
+									);
 								}}
 							>
 								<BracesIcon />
-								<MenuLabel sub={`${trace.spans.length.toString()} spans, OTLP shape`}>Copy as JSON</MenuLabel>
+								<MenuLabel sub={`${loadedSpans} spans, OTLP shape`}>Copy as JSON</MenuLabel>
 							</DropdownMenuItem>
 							<DropdownMenuItem className="items-start" onClick={download}>
 								<DownloadIcon />
-								<MenuLabel sub={`trace-${traceId.slice(0, 8)}….json`}>Download JSON</MenuLabel>
+								<MenuLabel sub={partial ? `${loadedSpans} spans` : `trace-${traceId.slice(0, 8)}….json`}>
+									Download JSON
+								</MenuLabel>
 							</DropdownMenuItem>
 							<DropdownMenuItem
 								className="items-start"

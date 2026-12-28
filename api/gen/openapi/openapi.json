@@ -22940,7 +22940,8 @@
             "items": {
               "$ref": "#/components/schemas/loco.observability.v1.TraceSpan"
             },
-            "title": "spans"
+            "title": "spans",
+            "description": "The trace's spans in the scope: the root, then the earliest, up to 5,000 spans and 3 MiB."
           },
           "linkedFrom": {
             "type": "array",
@@ -22948,7 +22949,7 @@
               "$ref": "#/components/schemas/loco.observability.v1.TraceLinkedFrom"
             },
             "title": "linked_from",
-            "description": "Spans of other traces in the scope that link to this trace's spans, earliest first; at most 100."
+            "description": "Spans of other traces in the scope that link to this trace's spans, earliest first; at most 100\n spans and 256 KiB."
           },
           "linkedFromTruncated": {
             "type": "boolean",
@@ -22966,7 +22967,30 @@
           "linkedToTruncated": {
             "type": "boolean",
             "title": "linked_to_truncated",
-            "description": "The trace's spans link to more than 100 spans of other traces, so linked_to may miss some."
+            "description": "The trace's spans link to more than 100 spans of other traces, or linked_to is cut at 256 KiB, so\n linked_to may miss some."
+          },
+          "spansTruncated": {
+            "type": "boolean",
+            "title": "spans_truncated",
+            "description": "The trace has more spans in the scope than spans holds."
+          },
+          "spanCount": {
+            "type": "string",
+            "title": "span_count",
+            "format": "int64",
+            "description": "The spans the trace has in the scope, including those spans leaves out."
+          },
+          "durationNanos": {
+            "type": "string",
+            "title": "duration_nanos",
+            "format": "int64",
+            "description": "From the earliest start to the latest end of those span_count spans."
+          },
+          "errorCount": {
+            "type": "string",
+            "title": "error_count",
+            "format": "int64",
+            "description": "The spans with an error status among those span_count spans."
           }
         },
         "title": "GetTraceResponse",
@@ -24261,6 +24285,11 @@
             },
             "title": "links",
             "description": "Spans this span links to, in emission order; they can belong to other traces."
+          },
+          "detailsOmitted": {
+            "type": "boolean",
+            "title": "details_omitted",
+            "description": "The span is larger than 1 MiB, so its status message, attributes, events and links are left out."
           }
         },
         "title": "TraceSpan",
