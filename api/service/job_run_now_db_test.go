@@ -8,7 +8,6 @@ import (
 	"github.com/google/uuid"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
-	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
@@ -30,20 +29,6 @@ func (f *jobFixture) deployPendingBuild(t *testing.T) (*buildFixture, string, uu
 		t.Fatalf("deploy a job waiting for its build: %v", err)
 	}
 	return builds, buildID, uuid.MustParse(response.GetDeploymentId())
-}
-
-func (f *jobFixture) finishBuild(t *testing.T, builds *buildFixture, buildID string) {
-	t.Helper()
-	status := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED)
-	status.ImageDigest = testImageDigest
-	generation, err := f.queries.GetClusterSyncGeneration(f.ctx, f.clusterID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := builds.agentServer().
-		recordBuildStatus(f.ctx, f.clusterID, generation, uuid.MustParse(buildID), status); err != nil {
-		t.Fatalf("finish build: %v", err)
-	}
 }
 
 func (f *jobFixture) runVersion(t *testing.T, runID string) uuid.UUID {
@@ -100,7 +85,7 @@ func TestRunNowWhileANewVersionBuildsRunsTheDeployedOne(t *testing.T) {
 		t.Fatalf("running run's version = %s, want the deployed %s", got, deployed)
 	}
 
-	f.finishBuild(t, builds, buildID)
+	builds.succeed(t, buildID)
 	if got := *f.placement(t, f.clusterID).DeploymentID; got != building {
 		t.Fatalf("placed version after the build = %s, want %s", got, building)
 	}
