@@ -31,6 +31,8 @@ jobs:
             suffix: " (Flux)"
           - task: e2e:installation-helm
             suffix: " (Helm)"
+          - task: e2e:installation-argocd
+            suffix: " (Argo CD)"
     env:
       MISE_ENABLE_TOOLS: go,helm,kubectl,kind,yq,github:project-zot/zot,flux2
     steps:

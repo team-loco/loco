@@ -33,6 +33,7 @@ const (
 	toolLocoadm = "locoadm"
 	toolFlux    = "flux"
 	toolHelm    = "helm"
+	toolArgo    = "argocd"
 )
 
 // flows holds the operator's acceptance flow for each tool that installs and upgrades Loco.
@@ -40,6 +41,7 @@ var flows = map[string]func(context.Context, *leakAudit) error{
 	toolLocoadm: clientFlow,
 	toolFlux:    fluxFlow,
 	toolHelm:    helmFlow,
+	toolArgo:    argoFlow,
 }
 
 func main() {
@@ -56,7 +58,7 @@ func run() error {
 	options := flag.NewFlagSet(suiteName, flag.ContinueOnError)
 	options.SetOutput(io.Discard)
 	client := options.Bool("client", false, "Run operator acceptance inside the fixture pod")
-	tool := options.String("tool", toolLocoadm, "What installs and upgrades Loco: locoadm, flux or helm")
+	tool := options.String("tool", toolLocoadm, "What installs and upgrades Loco: locoadm, flux, helm or argocd")
 	keep := options.Bool("no-teardown", false, "Keep this suite's kind cluster for inspection")
 	skip := options.Bool("skip-build", false, "Reuse this suite's built images and binaries")
 	timeout := options.Duration("timeout", hostTimeout, "Maximum duration of host setup and acceptance")

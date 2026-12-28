@@ -45,6 +45,7 @@ spec:
     - {name: KUBECONFIG, value: /installation/kubeconfig}
     - {name: HOME, value: /tmp/operator-first}
     - {name: LOCO_CREDENTIAL_STORE, value: file}
+    - {name: POD_IP, valueFrom: {fieldRef: {fieldPath: status.podIP}}}
     volumeMounts:
     - {name: installation, mountPath: /installation, readOnly: true}
   volumes:

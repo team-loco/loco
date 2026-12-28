@@ -62,3 +62,22 @@ def test_invalid_api_settings_fail_rendering(path, value):
 )
 def test_valid_api_settings_render(path, value):
     render_setting(path, value)
+
+
+def test_openbao_settings_rename_the_setup_job():
+    def name(path, value):
+        return next(
+            document["metadata"]["name"]
+            for document in render_setting(path, value)
+            if document["kind"] == "Job"
+            and "openbao-setup" in document["metadata"]["name"]
+        )
+
+    default = name("ui.replicaCount", 2)
+    assert name("ui.replicaCount", 5) == default
+    names = {
+        default,
+        name("openbao.recovery.threshold", 4),
+        name("openbao.setup.timeoutSeconds", 900),
+    }
+    assert len(names) == 3

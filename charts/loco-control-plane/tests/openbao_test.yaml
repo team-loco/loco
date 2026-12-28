@@ -160,9 +160,12 @@ tests:
     release:
       revision: 7
     asserts:
-      - equal:
+      - matchRegex:
           path: metadata.name
-          value: loco-control-plane-openbao-setup-7
+          pattern: ^loco-control-plane-openbao-setup-7-[0-9a-f]{8}$
+      - equal:
+          path: metadata.labels.app
+          value: loco-control-plane-openbao-setup
       - notExists:
           path: metadata.annotations["helm.sh/hook"]
       - equal:
@@ -177,6 +180,18 @@ tests:
       - contains:
           path: spec.template.spec.initContainers[1].env
           content: {name: OPENBAO_GENERATE_ROOT_TOKEN_FILE, value: /work/generate-root-token}
+
+  - it: adds openbao.setup.annotations to the setup Job and keeps the Job without a time to live
+    template: templates/openbao-setup.yaml
+    documentSelector: {path: kind, value: Job}
+    set:
+      openbao.setup.annotations: {example.com/owner: platform}
+      openbao.setup.ttlSecondsAfterFinished: null
+    asserts:
+      - equal:
+          path: metadata.annotations
+          value: {example.com/owner: platform, helm.toolkit.fluxcd.io/driftDetection: disabled}
+      - notExists: {path: spec.ttlSecondsAfterFinished}
 
   - it: bounds the setup Job by openbao.setup.timeoutSeconds
     template: templates/openbao-setup.yaml

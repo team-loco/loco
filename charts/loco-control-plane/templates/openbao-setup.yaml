@@ -55,12 +55,20 @@ subjects:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ printf "%s-%d" $name .Release.Revision }}
+  # The checksum gives the Job a new name when the chart version or a setting changes, even where every render is revision 1.
+  name: {{ printf "%s-%d-%s" $name .Release.Revision (list .Chart.Version .Values.openbao | toJson | sha256sum | trunc 8) }}
   namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ $name }}
   annotations:
     helm.toolkit.fluxcd.io/driftDetection: disabled
+    {{- with .Values.openbao.setup.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
 spec:
-  ttlSecondsAfterFinished: {{ .Values.openbao.setup.ttlSecondsAfterFinished }}
+  {{- with .Values.openbao.setup.ttlSecondsAfterFinished }}
+  ttlSecondsAfterFinished: {{ . }}
+  {{- end }}
   backoffLimit: 3
   activeDeadlineSeconds: {{ .Values.openbao.setup.timeoutSeconds }}
   template:

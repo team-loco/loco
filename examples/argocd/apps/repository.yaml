@@ -1,0 +1,12 @@
+# Tells Argo CD that the charts are in an OCI registry. Reading them needs no login.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: loco-charts
+  namespace: argocd
+  labels: {argocd.argoproj.io/secret-type: repository}
+stringData:
+  type: helm
+  name: loco-charts
+  url: ghcr.io/team-loco/loco/charts
+  enableOCI: "true"

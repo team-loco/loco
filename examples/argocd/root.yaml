@@ -1,0 +1,17 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: loco
+  namespace: argocd
+spec:
+  project: default
+  destination: {server: https://kubernetes.default.svc, namespace: argocd}
+  source:
+    repoURL: https://git.example.com/operator/loco.git
+    targetRevision: main
+    path: apps
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [ServerSideApply=true]
+    # Applications sync in parallel and retry until the ones they depend on are there.
+    retry: {limit: -1, refresh: true}
