@@ -16,11 +16,94 @@ import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/component
 import { Button } from "@/components/design/Button";
 import { CommandFields } from "@/components/design/CommandFields";
 import { Textarea } from "@/components/design/Textarea";
+import { Field } from "@/components/design/Field";
+import { Input } from "@/components/design/Input";
+import type { SourceErrors, SourceForm } from "@/lib/github-source";
+import { SourceFields } from "@/pages/resource/SourceFields";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { DotEnvNotes } from "@/components/DotEnvNotes";
 import { dotEnvNotes, parseDotEnv } from "@/lib/dotenv";
 import { envRowErrors, mergeEnv, type ApiField, type EnvRow } from "@/lib/new-resource";
 import { startSummary, type CommandValue, type RailpackStart } from "@/lib/start-command";
+
+function sourceSummary({ repository, branch }: SourceForm): string {
+	if (repository === "") return "Choose a repository";
+	return branch === "" ? repository : `${repository} on ${branch}`;
+}
+
+/** What a service or job draft deploys: the repository it builds from, or its container image. */
+export function DraftSourceSection({
+	orgId,
+	workspaceId,
+	source,
+	errors,
+	sourceDisabled,
+	open,
+	image,
+	imageError,
+	checkingImage,
+	onOpenChange,
+	onSource,
+	onImage,
+}: {
+	orgId: string;
+	workspaceId: string;
+	/** Undefined for a draft that runs a container image. */
+	source: SourceForm | undefined;
+	errors: SourceErrors | undefined;
+	sourceDisabled: boolean;
+	open: boolean;
+	image: string;
+	imageError: string | null;
+	checkingImage: boolean;
+	onOpenChange: (open: boolean) => void;
+	onSource: (source: SourceForm) => void;
+	onImage: (image: string) => void;
+}) {
+	if (source !== undefined) {
+		return (
+			<CollapsibleRow title="Repository" summary={sourceSummary(source)} open={open} onOpenChange={onOpenChange}>
+				<SourceFields
+					orgId={orgId}
+					workspaceId={workspaceId}
+					value={source}
+					errors={errors}
+					disabled={sourceDisabled}
+					onChange={(patch) => {
+						onSource({ ...source, ...patch });
+					}}
+				/>
+			</CollapsibleRow>
+		);
+	}
+	return (
+		<div>
+			<Field
+				label="Container image"
+				error={imageError}
+				aside={
+					checkingImage ? (
+						<span role="status" className="text-[12.5px] text-fg3">
+							Checking the image…
+						</span>
+					) : undefined
+				}
+			>
+				<Input
+					autoFocus
+					value={image}
+					className="font-mono"
+					autoComplete="off"
+					spellCheck={false}
+					aria-invalid={imageError !== null}
+					onChange={(e) => {
+						onImage(e.target.value);
+					}}
+				/>
+			</Field>
+		</div>
+	);
+}
 
 /** The variables of a new or existing resource, with paste and add; heading and description are the caller's. */
 export function EnvEditor({
@@ -212,6 +295,7 @@ const ENV_CELL =
 export function CommandSection({
 	value,
 	railpack,
+	job = false,
 	open,
 	apiError,
 	formError,
@@ -221,6 +305,8 @@ export function CommandSection({
 	value: CommandValue;
 	/** The repository names no Dockerfile, so Railpack builds it unless its folder has one. */
 	railpack: boolean;
+	/** Set for a job, whose container is meant to exit. */
+	job?: boolean;
 	open: boolean;
 	apiError: (field: ApiField) => string | null;
 	formError: string | null;
@@ -238,6 +324,7 @@ export function CommandSection({
 			<CommandFields
 				value={value}
 				railpack={start}
+				job={job}
 				errors={{ command: formError ?? apiError("command"), args: apiError("args") }}
 				onChange={onChange}
 			/>

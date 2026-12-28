@@ -1280,10 +1280,15 @@ def service(browser):
     page.route("**/loco.resource.v1.ResourceService/DeleteResource", unavailable)
     drawer.get_by_role("button", name=f"Deploy {name}", exact=True).click()
     expect(
-        drawer.get_by_text("Deployment creation unavailable.", exact=True)
+        drawer.get_by_text(
+            "Deployment creation unavailable. The service exists without a deployment.",
+            exact=True,
+        )
     ).to_be_visible()
     drawer.get_by_role("textbox", name="Description").fill("Retained resource")
-    expect(drawer.get_by_role("alert")).to_have_text("Deployment creation unavailable.")
+    expect(drawer.get_by_role("alert")).to_have_text(
+        "Deployment creation unavailable. The service exists without a deployment."
+    )
     expect(
         drawer.get_by_role("button", name=f"Deploy {name}", exact=True)
     ).to_be_disabled()
@@ -1301,7 +1306,9 @@ def service(browser):
     # The drawer learns of the retained resource before it is deleted elsewhere.
     taken = f"{name}.{app_domain} is taken"
     expect(drawer.get_by_text(taken, exact=True).first).to_be_visible()
-    expect(drawer.get_by_role("alert")).to_have_text("Deployment creation unavailable.")
+    expect(drawer.get_by_role("alert")).to_have_text(
+        "Deployment creation unavailable. The service exists without a deployment."
+    )
     orphan = sql(state, f"SELECT id FROM resources WHERE slug='{name}';")
     call(
         state, "loco.resource.v1.ResourceService/DeleteResource", {"resourceId": orphan}

@@ -27,7 +27,7 @@ import {
 // OWNER/REPO or a pasted repository address.
 const REPOSITORY_TEXT_RE = /^(https?:\/\/\S+|[\w.-]+\/[\w.-]+)$/;
 
-/** Where a service's code comes from: a repository, branch and folder, and optionally a Dockerfile. Shared by new and existing services. */
+/** Where a service's code comes from: a repository, branch and folder, and optionally a Dockerfile. Shared by new and existing services and jobs. */
 export function SourceFields({
 	orgId,
 	workspaceId,

@@ -141,6 +141,8 @@ export function newResourcePath(
 }
 
 export const NEW_JOB = "job";
+/** Set while the new service or job dialog builds from a repository. */
+export const NEW_SOURCE_PARAM = "from";
 export const NEW_REPOSITORY = "repository";
 
 export function newJobPath(orgId: string, workspaceId: string, params: string | Record<string, string> = {}): string {

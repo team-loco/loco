@@ -23,6 +23,7 @@ import {
 	NEW_JOB,
 	NEW_REPOSITORY,
 	NEW_RESOURCE_PARAM,
+	NEW_SOURCE_PARAM,
 	newBucketPath,
 	newJobPath,
 	newResourcePath,
@@ -39,6 +40,7 @@ const SKELETON_ROWS = 6;
 const RESOURCES_PARAMS = {
 	[DRAFT_PARAM]: parseAsString,
 	[NEW_RESOURCE_PARAM]: parseAsString,
+	[NEW_SOURCE_PARAM]: parseAsString,
 };
 
 export function Resources() {
@@ -136,22 +138,6 @@ export function Resources() {
 				}
 			/>
 			{body}
-			{newKind === NEW_JOB && (
-				<NewImageResource
-					key={workspaceId}
-					resource={{ type: "job" }}
-					loading={envsLoading}
-					orgId={orgId}
-					workspaceId={workspaceId}
-					env={active}
-					onClose={() => {
-						void setParams({ [NEW_RESOURCE_PARAM]: null });
-					}}
-					onCreated={(id) => {
-						void setParams({ [NEW_RESOURCE_PARAM]: null, [DRAFT_PARAM]: id });
-					}}
-				/>
-			)}
 			{newKind === NEW_BUCKET && (
 				<NewBucket
 					loading={envsLoading}
@@ -166,25 +152,23 @@ export function Resources() {
 					}}
 				/>
 			)}
-			{newService && (
+			{(newService || newKind === NEW_JOB) && (
 				<NewImageResource
-					key={workspaceId}
-					resource={{
-						type: "service",
-						kind: params[NEW_RESOURCE_PARAM] === NEW_REPOSITORY ? "repository" : "image",
-						onKind: (kind) => {
-							void setParams({ [NEW_RESOURCE_PARAM]: kind === "repository" ? NEW_REPOSITORY : "1" });
-						},
+					key={`${workspaceId}:${newService ? "service" : "job"}`}
+					type={newService ? "service" : "job"}
+					kind={params[NEW_SOURCE_PARAM] === NEW_REPOSITORY ? "repository" : "image"}
+					onKind={(kind) => {
+						void setParams({ [NEW_SOURCE_PARAM]: kind === "repository" ? NEW_REPOSITORY : null });
 					}}
 					loading={envsLoading}
 					orgId={orgId}
 					workspaceId={workspaceId}
 					env={active}
 					onClose={() => {
-						void setParams({ [NEW_RESOURCE_PARAM]: null });
+						void setParams({ [NEW_RESOURCE_PARAM]: null, [NEW_SOURCE_PARAM]: null });
 					}}
 					onCreated={(id) => {
-						void setParams({ [NEW_RESOURCE_PARAM]: null, [DRAFT_PARAM]: id });
+						void setParams({ [NEW_RESOURCE_PARAM]: null, [NEW_SOURCE_PARAM]: null, [DRAFT_PARAM]: id });
 					}}
 				/>
 			)}

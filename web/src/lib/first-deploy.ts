@@ -14,6 +14,12 @@ export async function settleFailedDeploy(error: unknown, remove: () => Promise<u
 	}
 }
 
-export function unconfirmedDeployText(noun: "service" | "job"): string {
+export type DeployNoun = "service" | "job";
+
+export function unconfirmedDeployText(noun: DeployNoun): string {
 	return `The ${noun} was created and may have been deployed. Check it before deploying again.`;
+}
+
+export function leftText(noun: DeployNoun): string {
+	return `The ${noun} exists without a deployment.`;
 }

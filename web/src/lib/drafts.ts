@@ -1,5 +1,5 @@
 import type { FailedDeploy } from "@/lib/first-deploy";
-import type { SourceProgress } from "@/lib/github-source";
+import type { SourceForm, SourceProgress } from "@/lib/github-source";
 import type { JobSettings } from "@/lib/job-form";
 import type { EnvRow, NewResourceForm } from "@/lib/new-resource";
 import type { RuleDraft } from "@/lib/bucket-expiry";
@@ -14,7 +14,11 @@ export interface BucketEdits {
 	rules?: RuleDraft[];
 }
 
-export type JobEdits = Partial<JobSettings> & { description?: string; vars?: EnvRow[] };
+export type JobEdits = Partial<JobSettings> & {
+	description?: string;
+	vars?: EnvRow[];
+	source?: SourceForm | undefined;
+};
 
 export type JobDefaults = Pick<JobSettings, "cpu" | "memory"> & { retries: number; timeoutSeconds: number };
 
@@ -32,14 +36,15 @@ interface DraftBase {
 }
 
 interface ImageDraftBase extends DraftBase {
+	/** Empty when the draft builds from a repository. */
 	image: string;
+	/** The steps of a deploy from a repository that already ran, so a reload can carry on after them. */
+	progress?: SourceProgress;
 }
 
 export interface ServiceDraft extends ImageDraftBase {
 	type: "service";
 	edits: DraftEdits;
-	/** The steps of a deploy from a repository that already ran, so a reload can carry on after them. */
-	progress?: SourceProgress;
 }
 
 export interface JobDraft extends ImageDraftBase {
@@ -134,15 +139,15 @@ export function setDraftName(drafts: readonly Draft[], id: string, name: string)
 }
 
 export function setDraftProgress(drafts: readonly Draft[], id: string, progress: SourceProgress): Draft[] {
-	return mapDraft(drafts, id, (d) => (d.type === "service" ? { ...d, progress } : d));
+	return mapDraft(drafts, id, (d) => (d.type === "bucket" ? d : { ...d, progress }));
 }
 
-/** The progress a service draft has in a stored drafts value, read when an attempt starts. */
+/** The progress a draft has in a stored drafts value, read when an attempt starts. */
 export function storedProgress(raw: string | null, id: string): SourceProgress | undefined {
 	if (raw === null) return undefined;
 	try {
 		const found = parseDrafts(JSON.parse(raw)).find((d) => d.id === id);
-		return found?.type === "service" ? found.progress : undefined;
+		return found === undefined || found.type === "bucket" ? undefined : found.progress;
 	} catch {
 		return undefined;
 	}
@@ -157,8 +162,7 @@ export function draftRegions(draft: Draft, defaultRegion: string): string[] {
 		const region = bucketRegion(draft, defaultRegion);
 		return region === "" ? [] : [region];
 	}
-	const created = draft.type === "service" ? draft.progress?.regions : undefined;
-	return draft.edits.regions ?? created ?? defaultRegions(defaultRegion);
+	return draft.edits.regions ?? draft.progress?.regions ?? defaultRegions(defaultRegion);
 }
 
 /** The one region a bucket draft is stored in; empty when none is chosen and the platform has no default. */
@@ -213,9 +217,9 @@ export function draftSizing(draft: Draft, defaults: ServiceSizing) {
 	return draft.type === "service" ? serviceSizing(draft, defaults) : undefined;
 }
 
-/** The repository a service draft builds from, if it has one. */
+/** The repository a draft builds from, if it has one. */
 export function draftRepository(draft: Draft): string | undefined {
-	return draft.type === "service" ? draft.edits.source?.repository : undefined;
+	return draft.type === "bucket" ? undefined : draft.edits.source?.repository;
 }
 
 /** What a draft deploys, for lists: a bucket, its repository, or its image's name. */
