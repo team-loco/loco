@@ -52,6 +52,8 @@ const (
 
 	certManagerVersion = "v1.22.0"
 	replicaCount       = "replicaCount"
+	imageKey           = "image"
+	mirror             = "mirror.test/loco/api"
 )
 
 // brokenService passes a dry run and is refused when it is created.
@@ -99,13 +101,16 @@ func run(m *testing.M) int {
 	return m.Run()
 }
 
-func TestInstallFinishesOnceAndRecordsOnlyOperatorValues(t *testing.T) {
+func TestInstallFinishesOnceWithTheOperatorsValues(t *testing.T) {
 	cluster := connect(t)
 	release := publish(t, firstVersion, nil)
 	directory := controlPlane()
 	directory.Values[ControlPlane]["postgres"] = map[string]any{enabledValue: true}
 	directory.Values[ControlPlane]["api"] = map[string]any{
-		"image": map[string]any{"tag": "stale"}, "releaseVersion": "stale", replicaCount: 3,
+		imageKey: map[string]any{"repository": mirror}, replicaCount: 3,
+	}
+	directory.Values[platformrelease.CertManager] = map[string]any{
+		"crds": map[string]any{enabledValue: false}, replicaCount: 2,
 	}
 	solver := secret(t, platformrelease.CertManager, "dns-token", "token")
 	directory.Objects = []*unstructured.Unstructured{
@@ -126,8 +131,7 @@ func TestInstallFinishesOnceAndRecordsOnlyOperatorValues(t *testing.T) {
 	served, err := established(crd)
 	require.NoError(t, err)
 	require.True(t, served)
-	require.Contains(t, rendered(t, cluster), "sha-"+release.Commit)
-	require.Contains(t, rendered(t, cluster), "replicas=3 version="+firstVersion)
+	require.Equal(t, mirror+":pin-1.0.0 replicas=3 version=1.0.0", rendered(t, cluster))
 
 	version, values, found, err := cluster.Installed(ControlPlane)
 	require.NoError(t, err)
@@ -137,10 +141,13 @@ func TestInstallFinishesOnceAndRecordsOnlyOperatorValues(t *testing.T) {
 		t,
 		map[string]any{
 			"postgres": map[string]any{enabledValue: true},
-			"api":      map[string]any{"image": map[string]any{}, replicaCount: 3.0},
+			"api":      map[string]any{imageKey: map[string]any{"repository": mirror}, replicaCount: 3.0},
 		},
 		values,
 	)
+	_, values, _, err = cluster.Installed(platformrelease.CertManager)
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"crds": map[string]any{}, replicaCount: 2.0}, values)
 
 	install(t, cluster, directory, release)
 	for _, candidate := range Steps() {
@@ -156,6 +163,16 @@ func TestInstallFinishesOnceAndRecordsOnlyOperatorValues(t *testing.T) {
 	directory.Values[ControlPlane]["api"] = map[string]any{replicaCount: 4}
 	install(t, cluster, directory, release)
 	require.Contains(t, rendered(t, cluster), "replicas=4")
+
+	rebuilt := publish(t, firstVersion, map[string]string{"added.yaml": `
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: added}
+`})
+	install(t, cluster, directory, rebuilt)
+	_, err = cluster.client.CoreV1().ConfigMaps(platformrelease.Namespace).
+		Get(t.Context(), "added", metav1.GetOptions{})
+	require.NoError(t, err)
 }
 
 func TestFailedUpgradeRestoresThePreviousRevision(t *testing.T) {
@@ -164,7 +181,6 @@ func TestFailedUpgradeRestoresThePreviousRevision(t *testing.T) {
 	install(t, cluster, controlPlane(), first)
 	// The API server rejects the Service after Helm has recorded the upgrade.
 	next := publish(t, nextVersion, map[string]string{"broken.yaml": brokenService})
-	next.Commit = strings.Repeat("c", 40)
 
 	pods := cluster.client.CoreV1().Pods(platformrelease.Namespace)
 	pod := &corev1.Pod{}
@@ -189,7 +205,7 @@ spec:
 	require.ErrorContains(t, err, "clusterIP")
 	require.ErrorContains(t, err, "pod ui container ui: ImagePullBackOff")
 	require.ErrorContains(t, err, "back on its previous revision")
-	require.Contains(t, rendered(t, cluster), "sha-"+first.Commit)
+	require.Contains(t, rendered(t, cluster), "pin-"+first.Version)
 	require.Equal(t, helmcommon.StatusDeployed, revision(t, cluster).Info.Status)
 	version, _, _, err := cluster.Installed(ControlPlane)
 	require.NoError(t, err)
@@ -246,11 +262,10 @@ func TestRollbackIgnoresAnotherRunsRevisionWithTheSameNumber(t *testing.T) {
 func TestHelmRollbackRestoresTheEarlierPinsAndVersion(t *testing.T) {
 	cluster := connect(t)
 	first, next := publish(t, firstVersion, nil), publish(t, nextVersion, nil)
-	next.Commit = strings.Repeat("c", 40)
 	install(t, cluster, controlPlane(), first)
 	upgrade := func() {
 		require.NoError(t, cluster.Apply(t.Context(), controlPlaneStep(t), nil, next, func() {}))
-		require.Contains(t, rendered(t, cluster), "sha-"+next.Commit)
+		require.Contains(t, rendered(t, cluster), "pin-"+next.Version)
 	}
 	upgrade()
 
@@ -263,7 +278,7 @@ func TestHelmRollbackRestoresTheEarlierPinsAndVersion(t *testing.T) {
 	kube.ManagedFieldsManager = manager
 	require.NoError(t, err)
 
-	require.Contains(t, rendered(t, cluster), "sha-"+first.Commit)
+	require.Contains(t, rendered(t, cluster), "pin-"+first.Version)
 	version, _, _, err := cluster.Installed(ControlPlane)
 	require.NoError(t, err)
 	require.Equal(t, firstVersion, version)
@@ -735,13 +750,7 @@ func gatewayCRD(t *testing.T, cluster *Cluster, version, channel string) {
 // publish pushes a release of small charts to a registry. The control-plane chart also holds templates.
 func publish(t *testing.T, version string, templates map[string]string) Release {
 	t.Helper()
-	release := Release{
-		Version: version, Commit: strings.Repeat("b", 40),
-		Artifacts: map[string]string{}, Images: map[string]string{},
-	}
-	for _, image := range platformrelease.Images {
-		release.Images[image] = "registry.test/" + image + "@sha256:" + strings.Repeat("a", 64)
-	}
+	release := Release{Version: version, Artifacts: map[string]string{}}
 	server := registryServer(t)
 	release.Artifacts[platformrelease.GatewayCRDs] = push(t, server, platformrelease.GatewayCRDs, archive(
 		t,
@@ -774,13 +783,16 @@ metadata: {name: v1beta1.metrics.k8s.io}
 {{ end }}
 `
 		case ControlPlane:
-			files["values.yaml"] = "api: {replicaCount: 2}"
+			files["values.yaml"] = fmt.Sprintf(
+				"api: {replicaCount: 2, releaseVersion: %[1]s, image: {repository: loco/api, tag: pin-%[1]s}}", version,
+			)
 			files["templates/values.yaml"] = `
 apiVersion: v1
 kind: ConfigMap
 metadata: {name: loco-control-plane}
 data:
-  values: "{{ .Values.api.image.tag }} replicas={{ .Values.api.replicaCount }} version={{ .Values.api.releaseVersion }}"
+  values: "{{ with .Values.api }}{{ .image.repository }}:{{ .image.tag }} replicas={{ .replicaCount }} \
+    version={{ .releaseVersion }}{{ end }}"
 `
 			for file, content := range templates {
 				files["templates/"+file] = content

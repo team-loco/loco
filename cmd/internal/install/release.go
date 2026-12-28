@@ -26,12 +26,10 @@ const (
 	releaseTimeout  = 30 * time.Second
 )
 
-// Release is a published Loco version: release.json's digest-pinned charts, CRD bundle and images.
+// Release is a published Loco version: release.json's digest-pinned charts and CRD bundle.
 type Release struct {
 	Version   string            `json:"version"`
-	Commit    string            `json:"coreCommit"`
 	Artifacts map[string]string `json:"artifacts"`
-	Images    map[string]string `json:"images"`
 }
 
 // LoadRelease reads release.json from file or, when file is empty, from the GitHub release of version.
@@ -59,9 +57,6 @@ func loadRelease(ctx context.Context, releasesURL, version, file string) (Releas
 	}
 	if file == "" && release.Version != strings.TrimPrefix(version, "v") {
 		return Release{}, fmt.Errorf("the release.json of %s is for version %s", version, release.Version)
-	}
-	if err = platformrelease.ValidateImages(release.Images); err != nil {
-		return Release{}, fmt.Errorf("release.json: %w", err)
 	}
 	artifacts := []string{platformrelease.GatewayCRDs}
 	for _, chart := range platformrelease.Charts {

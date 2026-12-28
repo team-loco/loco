@@ -414,7 +414,7 @@ func (c *Cluster) render(
 	install.KubeVersion = &common.KubeVersion{
 		Version: version.GitVersion, Major: version.Major, Minor: version.Minor,
 	}
-	rendered, err := install.RunWithContext(ctx, content, fixValues(content, values, step.Values(release)))
+	rendered, err := install.RunWithContext(ctx, content, fixValues(content, values, step.Values()))
 	if err != nil {
 		return "", fmt.Errorf("%s cannot be installed: %w", step.Release, err)
 	}
@@ -440,7 +440,7 @@ func (c *Cluster) existing(ctx context.Context, step Step, release Release) (boo
 		version := deployment.Labels["app.kubernetes.io/version"]
 		if err = supported(step.Release, version, content.AppVersion()); err == nil &&
 			step.Release == platformrelease.EnvoyGateway {
-			err = c.checkGatewayMode(ctx, deployment, content, step.Values(release))
+			err = c.checkGatewayMode(ctx, deployment, content, step.Values())
 		}
 		if err == nil && deployment.Status.AvailableReplicas == 0 {
 			err = errors.New("it has no available replicas")

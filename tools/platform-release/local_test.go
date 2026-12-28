@@ -28,7 +28,7 @@ func localFixture(t *testing.T) (*tool, *registryFixture) {
 			},
 		},
 	)
-	for _, name := range platformrelease.Images {
+	for _, name := range imageNames {
 		repository := fixture.registry.repository + "-" + name
 		fixture.manifests[repository+"@0.0.0-local.g"+strings.Repeat("b", 12)] = data
 		fixture.manifests[repository+"@sha-"+strings.Repeat("b", 40)] = data
@@ -42,7 +42,7 @@ func TestLocalReleaseOverlapsBuildsAndPushes(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(tool.root, "overlap"), nil, 0o644))
 	manifest, err := tool.localRelease(fixture.registry, localOptions{address: fixtureAddress})
 	require.NoError(t, err)
-	require.Len(t, manifest.Images, len(platformrelease.Images))
+	require.Len(t, manifest.Images, len(imageNames))
 	require.Len(t, manifest.Artifacts, 6)
 	require.Contains(t, manifest.Bundle, "@sha256:")
 	builds, pushes := 0, 0
@@ -63,8 +63,8 @@ func TestLocalReleaseOverlapsBuildsAndPushes(t *testing.T) {
 			}
 		}
 	}
-	require.Equal(t, len(platformrelease.Images), builds)
-	require.Equal(t, len(platformrelease.Images), pushes)
+	require.Equal(t, len(imageNames), builds)
+	require.Equal(t, len(imageNames), pushes)
 	_, err = os.Stat(config)
 	require.True(t, os.IsNotExist(err))
 	for _, reference := range manifest.Images {
@@ -79,7 +79,7 @@ func TestLocalReleaseKeepsUnchangedMirroredChartDigestsAcrossCommits(t *testing.
 	require.NoError(t, err)
 
 	t.Setenv("LOCO_RELEASE_TEST_HEAD", strings.Repeat("c", 40))
-	for _, name := range platformrelease.Images {
+	for _, name := range imageNames {
 		repository := fixture.registry.repository + "-" + name
 		fixture.manifests[repository+"@0.0.0-local.g"+strings.Repeat("c", 12)] =
 			fixture.manifests[repository+"@0.0.0-local.g"+strings.Repeat("b", 12)]
@@ -109,7 +109,7 @@ func TestLocalReleaseUsesPrebuiltImages(t *testing.T) {
 			}
 		}
 	}
-	require.Equal(t, len(platformrelease.Images), tags)
+	require.Equal(t, len(imageNames), tags)
 }
 
 func TestLocalReleaseCacheBuildsOnlyChangedInputs(t *testing.T) {
@@ -173,7 +173,7 @@ func TestReleasePublishesCompleteCharts(t *testing.T) {
 			require.Contains(t, args, commit)
 		}
 	}
-	require.Equal(t, len(platformrelease.Images), verified)
+	require.Equal(t, len(imageNames), verified)
 
 	for _, name := range charts {
 		repository := repositories(fixture.registry.repository)[name]

@@ -26,6 +26,8 @@ const (
 	chartTimeout = 15 * time.Minute
 	// diagnoseTimeout bounds reading why a chart failed.
 	diagnoseTimeout = 15 * time.Second
+	// chartLabelLength keeps the digest within the 63 characters a label may hold.
+	chartLabelLength = 32
 	// maxRevisions is how many revisions of a release Helm keeps.
 	maxRevisions = 10
 
@@ -65,10 +67,10 @@ func (c *Cluster) Apply(
 	if err != nil {
 		return err
 	}
-	fixed := step.Values(release)
-	values = fixValues(content, values, fixed)
+	values = fixValues(content, values, step.Values())
+	labels := chartLabels(step, release)
 	if found {
-		same, sameErr := c.deployed(ctx, record, values, fixed, release)
+		same, sameErr := c.deployed(ctx, record, values, labels)
 		if sameErr != nil || same {
 			return sameErr
 		}
@@ -87,7 +89,6 @@ func (c *Cluster) Apply(
 	}
 	bounded, cancel := context.WithTimeout(ctx, chartTimeout)
 	defer cancel()
-	labels := map[string]string{versionLabel: release.Version}
 	renderer := checksums{bounded, c, step.Namespace}
 	var upgraded *helmrelease.Release
 	if found {
@@ -189,6 +190,12 @@ func rollback(configuration *action.Configuration, failed *helmrelease.Release) 
 	return fmt.Errorf("%s is back on its previous revision", failed.Name)
 }
 
+// chartLabels identify the version and the chart a revision installs.
+func chartLabels(step Step, release Release) map[string]string {
+	_, digest, _ := strings.Cut(release.Artifacts[step.Artifact], "@sha256:")
+	return map[string]string{versionLabel: release.Version, chartLabel: digest[:min(len(digest), chartLabelLength)]}
+}
+
 // fixValues makes the fixed settings the chart's own defaults and returns the operator's values without them,
 // so Helm's record of the operator's values never carries one into a later release.
 func fixValues(content *chart.Chart, values, fixed map[string]any) map[string]any {
@@ -212,22 +219,19 @@ func without(values, fixed map[string]any) map[string]any {
 	return kept
 }
 
-// deployed reports whether a revision finished with this version, these values, these fixed settings and the
-// Secrets on the cluster.
+// deployed reports whether a revision finished with this version, this chart, these values and the Secrets on the
+// cluster.
 func (c *Cluster) deployed(
 	ctx context.Context,
 	record *helmrelease.Release,
-	values, fixed map[string]any,
-	release Release,
+	values map[string]any,
+	labels map[string]string,
 ) (bool, error) {
-	if record.Info.Status != helmcommon.StatusDeployed || record.Labels[versionLabel] != release.Version {
+	installed := record.Labels[versionLabel] == labels[versionLabel] && record.Labels[chartLabel] == labels[chartLabel]
+	if record.Info.Status != helmcommon.StatusDeployed || !installed {
 		return false, nil
 	}
 	if same, err := sameJSON(record.Config, values); err != nil || !same {
-		return false, err
-	}
-	same, err := sameJSON(record.Chart.Values, loader.MergeMaps(record.Chart.Values, fixed))
-	if err != nil || !same {
 		return false, err
 	}
 	_, changed, err := c.stampChecksums(ctx, record.Namespace, record.Manifest)

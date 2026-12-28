@@ -1,25 +1,72 @@
+# Helm values of the loco-control-plane chart. Replace every example.com value and fill in every empty one.
+# Every setting: https://github.com/team-loco/loco/blob/main/charts/loco-control-plane/README.md
+
+# Hostname of the API. env.CONTROL_PLANE_URL in loco-worker.yaml holds its URL.
 controlPlaneHostname: api.example.com
-platformTelemetry:
-  region: us-ca-1
+
 ui:
+  # Hostname of the dashboard.
   hostname: app.example.com
+
+obsProxy:
+  ingest:
+    # Hostname that receives the workers' logs, metrics and traces. global.exporter.endpoint in loco-worker.yaml
+    # holds its URL.
+    hostname: ingest.example.com
+
+platformTelemetry:
+  # Region code of this cluster, such as us-ca-1. On a cluster shared with a worker, the same as global.region in
+  # loco-worker.yaml.
+  region: ""
+
 api:
+  # The Secret in api-env.yaml.
+  existingSecret: loco-api-env
+  env:
+    # URL of the dashboard, on ui.hostname.
+    WEB_URL: https://app.example.com
+  # Verified emails of the first system administrators.
   systemAdmins:
     - admin@example.com
   registry:
+    # The API signs short-lived tokens for the registry that holds build images.
+    auth: token
+    # Service name your registry requests tokens for. Remove it to use the registry below.
     service: registry.example.com
-  env:
-    WEB_URL: https://app.example.com
-    CORS_ALLOWED_ORIGINS: https://app.example.com
+
+# Runs a registry on this cluster. Remove LOCO_REGISTRY_HOST from api-env.yaml to use it.
+# registry:
+#   enabled: true
+#   hostname: registry.example.com
+
+# Runs PostgreSQL on this cluster. Remove DATABASE_URL from api-env.yaml to use it.
+# postgres:
+#   enabled: true
+
 certManager:
   issuer:
+    # Email of the Let's Encrypt account.
     email: admin@example.com
-    solvers:
-      - dns01:
-          cloudflare:
-            apiTokenSecretRef:
-              name: cloudflare-api-token
-              key: api-token
-obsProxy:
-  ingest:
-    hostname: ingest.example.com
+    # The cert-manager solver of your DNS provider. A Secret it reads goes in the cert-manager namespace.
+    # Every provider: https://cert-manager.io/docs/configuration/acme/dns01/
+    solvers: []
+    # solvers:
+    #   - dns01:
+    #       cloudflare:
+    #         apiTokenSecretRef:
+    #           name: cloudflare-api-token
+    #           key: api-token
+
+# Runs ClickHouse on this cluster, with the credentials in clickhouse-credentials.yaml.
+clickhouse:
+  enabled: true
+
+openbao:
+  seal:
+    static:
+      # The Secret in openbao-seal.yaml.
+      existingSecret:
+        name: openbao-seal
+  # Backups of OpenBao to object storage. To turn them on, also set openbao.snapshots.s3.
+  snapshots:
+    enabled: false

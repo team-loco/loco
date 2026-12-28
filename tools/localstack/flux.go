@@ -347,14 +347,17 @@ func (cfg config) initializeRepo(ctx context.Context, repo operatorrepo.Reposito
 	}
 	defer os.RemoveAll(scratch)
 	repo.Path = filepath.Join(scratch, "repo")
-	env := filepath.Join(cfg.State, "api.env")
-	if err = cfg.render("dev/flux/values/api.env", env); err != nil {
+	if _, err = cfg.locoadm(ctx, "init", "--flux", "--single-cluster", "--name", repo.Cluster,
+		"--output", repo.Path, "--bundle", "oci://"+bundle); err != nil {
 		return err
 	}
-	if _, err = cfg.locoadm(ctx, "init", "--flux", "--single-cluster", "--name", repo.Cluster,
-		"--output", repo.Path, "--api", cfg.apiURL(), "--web", cfg.WebURL,
-		"--domain", "apps."+cfg.Domain, "--region", localIdentity, "--admin", "dev@loco.test",
-		"--ingest", "ingest."+cfg.Domain, "--bundle", "oci://"+bundle, "--api-env-file", env); err != nil {
+	if err = cfg.render("dev/flux/values/api-env.yaml", repo.Config("api-env.yaml")); err != nil {
+		return err
+	}
+	// recordRegion replaces the region once the API has registered the cluster.
+	if err = operatorrepo.Merge(
+		repo.Values("loco-control-plane"), []byte("platformTelemetry: {region: "+localIdentity+"}\n"),
+	); err != nil {
 		return err
 	}
 	path := filepath.Join(cfg.State, "fixture-resources.yaml")

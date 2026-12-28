@@ -19,11 +19,6 @@ func Steps() []Step {
 	return steps
 }
 
-// Values are the settings Loco fixes on the chart, such as image pins. An operator's never override them.
-func (s Step) Values(r Release) map[string]any {
-	return s.Chart.Values(r.Version, r.Commit, r.Images)
-}
-
 // Enabled reports whether the directory installs this chart.
 func (s Step) Enabled(d Directory) bool {
 	switch s.Release {

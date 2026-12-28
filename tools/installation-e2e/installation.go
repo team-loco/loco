@@ -22,8 +22,6 @@ const (
 	// The baseline is one minor version behind the head, the furthest a worker may trail the control plane.
 	baselineVersion = "0.1.0"
 	headVersion     = "0.2.0"
-	// baselineChartVersion sorts below the version release:local gives the Loco charts.
-	baselineChartVersion = "0.0.0-baseline"
 )
 
 var errReleaseArtifacts = errors.New("fixture release has no artifacts")
@@ -53,6 +51,13 @@ func (f *fixture) prepareInstallation(ctx context.Context, allowances []map[stri
 			return err
 		}
 	}
+	environment, err := f.apiEnvironment()
+	if err != nil {
+		return err
+	}
+	if err = os.WriteFile(filepath.Join(directory, "secrets", "api-env.yaml"), environment, 0600); err != nil {
+		return err
+	}
 	secrets, err := f.registrySecrets()
 	if err != nil {
 		return err
@@ -69,8 +74,8 @@ func (f *fixture) prepareInstallation(ctx context.Context, allowances []map[stri
 // operatorFiles is the host's copy of what the operator pod holds at operatorFiles.
 func (f *fixture) operatorFiles() string { return filepath.Join(f.dir, "operator") }
 
-// writeReleases writes head.json, the checkout's release, and baseline.json, an earlier release that installs the
-// checkout's images with the checkout's Loco charts published under a lower chart version.
+// writeReleases writes head.json and baseline.json, a release and the one before it. Both install the checkout's
+// charts and images.
 func (f *fixture) writeReleases(ctx context.Context, files string) error {
 	data, err := os.ReadFile(filepath.Join(f.dir, "release.json"))
 	if err != nil {
@@ -84,17 +89,18 @@ func (f *fixture) writeReleases(ctx context.Context, files string) error {
 	if !ok {
 		return errReleaseArtifacts
 	}
-	manifest["version"] = headVersion
-	if err = writeRelease(filepath.Join(files, "head.json"), manifest); err != nil {
-		return err
-	}
-	for _, chart := range platformCharts {
-		if artifacts[chart], err = f.publishBaselineChart(ctx, filepath.Join("charts", chart)); err != nil {
+	for file, version := range map[string]string{"head.json": headVersion, "baseline.json": baselineVersion} {
+		manifest["version"] = version
+		for _, chart := range platformCharts {
+			if artifacts[chart], err = f.publishChart(ctx, chart, version); err != nil {
+				return err
+			}
+		}
+		if err = writeRelease(filepath.Join(files, file), manifest); err != nil {
 			return err
 		}
 	}
-	manifest["version"] = baselineVersion
-	return writeRelease(filepath.Join(files, "baseline.json"), manifest)
+	return nil
 }
 
 func writeRelease(path string, manifest map[string]any) error {
@@ -105,20 +111,44 @@ func writeRelease(path string, manifest map[string]any) error {
 	return os.WriteFile(path, data, 0600)
 }
 
-// publishBaselineChart packages the chart in source, a directory with the chart's name, as baselineChartVersion.
-func (f *fixture) publishBaselineChart(ctx context.Context, source string) (string, error) {
-	chart := filepath.Base(source)
-	if _, err := command(ctx, f.root, nil, helmExecutable, "package", source,
-		"--version", baselineChartVersion, "--destination", f.dir); err != nil {
+// publishChart publishes the Loco chart release:local packaged again as version. Its components report that version,
+// and every description in its CRDs is that version, which tells its CRDs from another version's.
+func (f *fixture) publishChart(ctx context.Context, chart, version string) (string, error) {
+	registry := strings.TrimPrefix(f.registryURL, "http://")
+	directory := filepath.Join(f.dir, "charts", version)
+	source := filepath.Join(directory, chart)
+	if err := os.RemoveAll(source); err != nil {
 		return "", err
 	}
-	registry := strings.TrimPrefix(f.registryURL, "http://")
+	if _, err := command(ctx, f.root, nil, helmExecutable, "pull", "oci://"+registry+"/platform/loco/charts/"+chart,
+		"--version", f.version, "--plain-http", "--untar", "--untardir", directory); err != nil {
+		return "", err
+	}
+	paths := []string{filepath.Join(source, "values.yaml")}
+	for _, pattern := range []string{"files/crds/*.yaml", "charts/clickhouse/charts/*/crds/*.yaml"} {
+		crds, err := filepath.Glob(filepath.Join(source, pattern))
+		if err != nil {
+			return "", err
+		}
+		paths = append(paths, crds...)
+	}
+	expression := fmt.Sprintf(
+		`(.. | select((key == "releaseVersion" or key == "description") and tag == "!!str")) = %q`, version)
+	for _, path := range paths {
+		if _, err := command(ctx, f.root, nil, "yq", "-i", expression, path); err != nil {
+			return "", err
+		}
+	}
+	if _, err := command(ctx, f.root, nil, helmExecutable, "package", source,
+		"--version", version, "--destination", f.dir); err != nil {
+		return "", err
+	}
 	if _, err := command(ctx, f.root, nil, helmExecutable, "push",
-		filepath.Join(f.dir, chart+"-"+baselineChartVersion+".tgz"), "oci://"+registry+"/platform/loco/charts",
+		filepath.Join(f.dir, chart+"-"+version+".tgz"), "oci://"+registry+"/platform/loco/charts",
 		"--plain-http", "--username", fixtureBuilder, "--password", fixturePushPassword); err != nil {
 		return "", err
 	}
-	tag, err := registryname.NewTag(registry + "/platform/loco/charts/" + chart + ":" + baselineChartVersion)
+	tag, err := registryname.NewTag(registry + "/platform/loco/charts/" + chart + ":" + version)
 	if err != nil {
 		return "", err
 	}
@@ -133,9 +163,6 @@ func (f *fixture) publishBaselineChart(ctx context.Context, source string) (stri
 func (f *fixture) initialize(ctx context.Context, output string, extra ...string) error {
 	_, err := command(ctx, f.root, nil, "go", append([]string{
 		"-C", "cmd", "run", "./locoadm", "init", "--single-cluster", "--name", installationName, outputFlag, output,
-		"--api", fixtureAPIURL, "--web", "http://" + fixtureWebHost, "--domain", fixtureAppsDomain,
-		"--ingest", fixtureIngestHost, "--region", fixtureRegion, "--admin", fixtureEmail,
-		"--api-env-file", filepath.Join(f.overrides(), "api.env"),
 	}, extra...)...)
 	return err
 }
@@ -149,6 +176,11 @@ func (f *fixture) releaseOverrides(release string, allowances []map[string]any) 
 		"PrivateEgress": allowances,
 		"AppDomains":    []string{fixtureAppsDomain, fixtureOtherAppsDomain},
 	})
+}
+
+// apiEnvironment is the Secret of the API's environment.
+func (f *fixture) apiEnvironment() ([]byte, error) {
+	return os.ReadFile(filepath.Join(f.overrides(), "api-env.yaml"))
 }
 
 func (f *fixture) registrySecrets() ([]byte, error) {

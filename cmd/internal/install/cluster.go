@@ -22,6 +22,8 @@ import (
 const (
 	// versionLabel is the Helm release label holding the Loco version that installed a chart.
 	versionLabel = "platform.loco.io/release"
+	// chartLabel is the Helm release label holding the start of the installed chart's digest.
+	chartLabel   = "platform.loco.io/chart"
 	fieldManager = "locoadm"
 	// clientQPS and clientBurst fit the bursts of reads Helm makes while it waits for a chart.
 	clientQPS   = 50

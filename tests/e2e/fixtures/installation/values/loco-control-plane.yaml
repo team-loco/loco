@@ -1,6 +1,12 @@
+controlPlaneHostname: api.installation.test
+ui: {hostname: console.installation.test}
+obsProxy: {ingest: {hostname: ingest.installation.test}}
+platformTelemetry: {region: us-ca-1}
 api:
+  systemAdmins: [dev@loco.test]
   registry: {auth: static, service: "registry.installation.localhost:5000"}
   env:
+    WEB_URL: http://console.installation.test
     AUTH_ISSUERS: '[{"name":"installation","issuer":"http://dex.installation-fixtures.svc.cluster.local:5556/dex","audience":"loco","web":{"clientId":"loco","scopes":"openid profile email"}}]'
     AUTH_SIGNUP_MODE: closed
     LOCO_SOURCE_BUCKET_ENDPOINT: http://s3.installation.localhost:8080
@@ -9,7 +15,7 @@ api:
     LOCO_REGISTRY_HOST: registry.installation.localhost:5000
     LOCO_REGISTRY_URL: http://registry.installation.localhost:5000
 gatewayNamespace: loco-system
-certManager: {enabled: false}
+certManager: {enabled: false, issuer: {email: dev@loco.test}}
 openbao:
   snapshots:
     enabled: true

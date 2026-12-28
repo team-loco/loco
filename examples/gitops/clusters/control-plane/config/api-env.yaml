@@ -1,14 +1,22 @@
-{
-  "apiVersion": "v1",
-  "kind": "Secret",
-  "metadata": {
-    "name": "loco-api-env",
-    "namespace": "loco-system"
-  },
-  "type": "Opaque",
-  "stringData": {
-    "DATABASE_URL": "postgres://loco:example-password@postgres.example.com/loco?sslmode=require",
-    "AUTH_ISSUERS": "[{\"issuer\":\"https://id.example.com\",\"audience\":\"loco\",\"web\":{\"clientId\":\"loco\"}}]",
-    "LOCO_REGISTRY_URL": "https://registry.example.com"
-  }
-}
+# Environment variables of the API that hold credentials. Replace every example.com value and its credentials.
+# Every variable: https://docs.loco.build/reference/api-environment
+apiVersion: v1
+kind: Secret
+metadata:
+  name: loco-api-env
+  namespace: loco-system
+type: Opaque
+stringData:
+  # PostgreSQL database of the API. Remove it when postgres.enabled is true.
+  DATABASE_URL: postgres://loco:PASSWORD@postgres.example.com:5432/loco?sslmode=require
+  # OpenID Connect provider people sign in with.
+  AUTH_ISSUERS: >-
+    [{"name": "example", "issuer": "https://login.example.com", "audience": "CLIENT_ID",
+    "web": {"clientId": "CLIENT_ID", "scopes": "openid profile email"}}]
+  # Host of the registry that holds build images. Remove it when registry.enabled is true.
+  LOCO_REGISTRY_HOST: registry.example.com
+  # S3-compatible bucket for the source of builds. Without one, Loco deploys existing images only.
+  # LOCO_SOURCE_BUCKET: loco-source
+  # LOCO_SOURCE_BUCKET_REGION: us-west-2
+  # LOCO_SOURCE_BUCKET_ACCESS_KEY_ID: ACCESS_KEY_ID
+  # LOCO_SOURCE_BUCKET_SECRET_ACCESS_KEY: SECRET_ACCESS_KEY

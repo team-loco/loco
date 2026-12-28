@@ -7,17 +7,13 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"helm.sh/helm/v4/pkg/action"
-	"helm.sh/helm/v4/pkg/chart/v2/loader"
 	helmcommon "helm.sh/helm/v4/pkg/release/common"
 	helmrelease "helm.sh/helm/v4/pkg/release/v1"
-	appsv1 "k8s.io/api/apps/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/team-loco/loco/internal/platformrelease"
 )
-
-const apiKey = "api"
 
 func TestInstallationNeedsALocoadmInstall(t *testing.T) {
 	cluster := connect(t)
@@ -64,54 +60,13 @@ spec: {releaseName: loco-control-plane}
 	require.ErrorContains(t, err, "flux HelmRelease foreign/platform manages Loco")
 }
 
-// chartValues returns the control-plane values locoadm init writes, with the settings it leaves unset.
-func chartValues(t *testing.T) map[string]any {
-	t.Helper()
-	settings, err := loader.LoadValues(strings.NewReader("certManager: {issuer: {type: selfSigned}}"))
-	require.NoError(t, err)
-	return loader.MergeMaps(initialize(t).Values[ControlPlane], settings)
-}
-
-// apiDeployment renders the API's Deployment from this checkout's control-plane chart.
-func apiDeployment(t *testing.T, cluster *Cluster, values map[string]any, release Release) *appsv1.Deployment {
-	t.Helper()
-	manifest, err := cluster.render(t.Context(), controlPlaneStep(t), values, release, action.DryRunClient)
-	require.NoError(t, err)
-	objects, err := decodeObjects([]byte(manifest))
-	require.NoError(t, err)
-	for _, object := range objects {
-		if object.GetKind() == "Deployment" && object.GetName() == ControlPlane+"-api" {
-			var deployment appsv1.Deployment
-			require.NoError(t, fromUnstructured(object.Object, &deployment))
-			return &deployment
-		}
-	}
-	t.Fatal("the chart renders no API Deployment")
-	return nil
-}
-
-func TestRealChartTakesPinsOnlyFromTheNewRelease(t *testing.T) {
-	cluster, first := connect(t), locoRelease(t)
-	next := first
-	next.Commit = strings.Repeat("c", 40)
-	// A Helm record holding the first release's pins beside the operator's settings.
-	record := loader.MergeMaps(chartValues(t), controlPlaneStep(t).Values(first))
-	record = loader.MergeMaps(record, map[string]any{apiKey: map[string]any{replicaCount: 3}})
-
-	deployment := apiDeployment(t, cluster, record, next)
-
-	require.Equal(t, int32(3), *deployment.Spec.Replicas)
-	require.Contains(t, deployment.Spec.Template.Spec.Containers[0].Image, "sha-"+next.Commit)
-	require.Contains(t, secretsRead(deployment.Spec.Template.Spec), "loco-api-env")
-}
-
 func TestRealChartsOnlyGainTheChecksum(t *testing.T) {
 	cluster, release := connect(t), locoRelease(t)
 	require.NoError(t, cluster.ApplyObjects(t.Context(), Directory{Objects: []*unstructured.Unstructured{
 		secret(t, platformrelease.Namespace, "loco-api-env", "value"),
 	}}))
-	manifest, err := cluster.render(
-		t.Context(), controlPlaneStep(t), chartValues(t), release, action.DryRunClient)
+	values := fillIn(t, initialize(t, true)).Values[ControlPlane]
+	manifest, err := cluster.render(t.Context(), controlPlaneStep(t), values, release, action.DryRunClient)
 	require.NoError(t, err)
 
 	stamped, changed, err := cluster.stampChecksums(t.Context(), platformrelease.Namespace, manifest)

@@ -3,35 +3,106 @@ package install
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	"helm.sh/helm/v4/pkg/chart/v2/loader"
 	chartutil "helm.sh/helm/v4/pkg/chart/v2/util"
+	"sigs.k8s.io/yaml"
 
 	"github.com/team-loco/loco/cmd/internal/gitops"
 )
 
 func TestCheckListsEverySettingInitLeavesUnset(t *testing.T) {
 	cluster, release := connect(t), locoRelease(t)
-	directory := initialize(t)
+	path := initialize(t, true)
+	directory, err := ReadDirectory(path)
+	require.NoError(t, err)
 
-	err := cluster.Check(t.Context(), directory, release)
+	err = cluster.Check(t.Context(), directory, release)
 	require.EqualError(t, err, `set these values before installing:
-loco-control-plane: api.registry.service holds an example.com hostname
-loco-control-plane: certManager.issuer.solvers is empty; see `+gitops.SolversURL)
+loco-control-plane.yaml: api.env.WEB_URL holds an example.com hostname
+loco-control-plane.yaml: api.registry.service holds an example.com hostname
+loco-control-plane.yaml: api.systemAdmins[0] holds an example.com hostname
+loco-control-plane.yaml: certManager.issuer.email holds an example.com hostname
+loco-control-plane.yaml: controlPlaneHostname holds an example.com hostname
+loco-control-plane.yaml: obsProxy.ingest.hostname holds an example.com hostname
+loco-control-plane.yaml: ui.hostname holds an example.com hostname
+loco-control-plane.yaml: platformTelemetry.region is empty
+loco-control-plane.yaml: certManager.issuer.solvers is empty; see `+gitops.SolversURL+`
+loco-worker.yaml: env.CONTROL_PLANE_URL holds an example.com hostname
+loco-worker.yaml: global.domain.apps[0] holds an example.com hostname
+loco-worker.yaml: global.exporter.endpoint holds an example.com hostname
+loco-worker.yaml: global.region is empty
+secrets/api-env.yaml: AUTH_ISSUERS holds an example.com hostname
+secrets/api-env.yaml: DATABASE_URL holds an example.com hostname
+secrets/api-env.yaml: LOCO_REGISTRY_HOST holds an example.com hostname`)
 
-	merge := func(release string, values map[string]any) {
-		directory.Values[release] = loader.MergeMaps(directory.Values[release], values)
-	}
-	merge(ControlPlane, map[string]any{
-		"api":         map[string]any{"registry": map[string]any{"service": "registry.loco.test"}},
-		"certManager": map[string]any{"issuer": map[string]any{"type": "selfSigned"}},
-	})
+	replaceIn(t, filepath.Join(path, "secrets", "api-env.yaml"), "example.com", "loco.test")
+	directory, err = ReadDirectory(path)
+	require.NoError(t, err)
+	err = cluster.Check(t.Context(), directory, release)
+	require.ErrorContains(t, err, "secrets/api-env.yaml: AUTH_ISSUERS holds the placeholder CLIENT_ID\n"+
+		"secrets/api-env.yaml: DATABASE_URL holds the placeholder PASSWORD")
+	require.NotContains(t, err.Error(), "loco.test")
+
+	directory = fillIn(t, path)
 	require.NoError(t, cluster.Check(t.Context(), directory, release))
 
-	merge(ControlPlane, map[string]any{"ui": map[string]any{replicaCount: "two"}})
+	directory.Values[ControlPlane] = loader.MergeMaps(
+		directory.Values[ControlPlane], map[string]any{"ui": map[string]any{replicaCount: "two"}})
 	require.ErrorContains(t, cluster.Check(t.Context(), directory, release), replicaCount)
+}
+
+func TestCheckListsTheSettingsOfAWorkerOnItsOwnCluster(t *testing.T) {
+	path := initialize(t, false)
+	directory, err := ReadDirectory(filepath.Join(filepath.Dir(path), "worker"))
+	require.NoError(t, err)
+
+	err = connect(t).Check(t.Context(), directory, locoRelease(t))
+	require.ErrorContains(t, err, "loco-worker.yaml: global.region is empty")
+	require.ErrorContains(t, err, "loco-worker.yaml: certManager.issuer.solvers is empty; see "+gitops.SolversURL)
+}
+
+func TestCheckComparesTheSettingsBothChartsHold(t *testing.T) {
+	cluster, release := connect(t), locoRelease(t)
+	for name, test := range map[string]struct{ worker, want string }{
+		"API": {
+			"env: {CONTROL_PLANE_URL: 'https://api.other.test'}",
+			"controlPlaneHostname is api.loco.test, and env.CONTROL_PLANE_URL in loco-worker.yaml is https://api.other.test",
+		},
+		"ingest": {
+			"global: {exporter: {endpoint: 'https://ingest.other.test'}}",
+			"obsProxy.ingest.hostname is ingest.loco.test, and global.exporter.endpoint in loco-worker.yaml is " +
+				"https://ingest.other.test",
+		},
+		"region": {
+			"global: {region: us-ca-2}",
+			"platformTelemetry.region is us-ca-1, and global.region in loco-worker.yaml is us-ca-2",
+		},
+		"registry": {
+			"registry: {auth: static}",
+			"api.registry.auth is token, and registry.auth in loco-worker.yaml is static",
+		},
+		"in-cluster ingest": {"global: {exporter: {endpoint: 'http://ingest.loco-system.svc:8080'}}", ""},
+		"API below a path":  {"env: {CONTROL_PLANE_URL: 'https://api.loco.test/api'}", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			directory := fillIn(t, initialize(t, true))
+			values, err := loader.LoadValues(strings.NewReader(test.worker))
+			require.NoError(t, err)
+			directory.Values[Worker] = loader.MergeMaps(directory.Values[Worker], values)
+
+			err = cluster.Check(t.Context(), directory, release)
+			if test.want == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.EqualError(t, err,
+				"make these values agree before installing:\nloco-control-plane.yaml: "+test.want)
+		})
+	}
 }
 
 func TestPlaceholdersNameThePathOfEachHostname(t *testing.T) {
@@ -48,23 +119,39 @@ func TestPlaceholdersNameThePathOfEachHostname(t *testing.T) {
 	)
 }
 
-// initialize returns the single-cluster directory locoadm init writes.
-func initialize(t *testing.T) Directory {
+// initialize returns the path of the control plane's directory that locoadm init writes, which with single also holds
+// the worker.
+func initialize(t *testing.T, single bool) string {
 	t.Helper()
-	base := t.TempDir()
-	env := filepath.Join(base, "api.env")
-	require.NoError(t, os.WriteFile(env, []byte("DATABASE_URL=postgres://fixture\n"), 0600))
-	output := filepath.Join(base, "installation")
-	require.NoError(t, gitops.Init(gitops.InitOptions{
-		Output: output, API: "https://api.loco.test", Web: "https://app.loco.test", Domain: "apps.loco.test",
-		Ingest: "ingest.loco.test", Region: "us-ca-1", Admin: "admin@loco.test", APIEnvFile: env,
-		SingleCluster: true, Name: "west",
-	}))
-	directory, err := ReadDirectory(filepath.Join(output, "west"))
+	output := filepath.Join(t.TempDir(), "installation")
+	require.NoError(t, gitops.Init(gitops.InitOptions{Output: output, SingleCluster: single, Name: "west"}))
+	if single {
+		return filepath.Join(output, "west")
+	}
+	return filepath.Join(output, "control-plane")
+}
+
+// fillIn edits the starter files at path the way an operator does, and reads them.
+func fillIn(t *testing.T, path string) Directory {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(path, "*.yaml"))
 	require.NoError(t, err)
-	require.Equal(t, "west", directory.Name)
-	require.NotEmpty(t, directory.Objects)
+	for _, file := range append(files, filepath.Join(path, "secrets", "api-env.yaml")) {
+		replaceIn(t, file, "example.com", "loco.test", "PASSWORD", "hunter2", "CLIENT_ID", "loco",
+			`region: ""`, "region: us-ca-1",
+			"solvers: []", "solvers: [{dns01: {webhook: {groupName: acme.test, solverName: check}}}]")
+	}
+	directory, err := ReadDirectory(path)
+	require.NoError(t, err)
 	return directory
+}
+
+func replaceIn(t *testing.T, file string, replacements ...string) {
+	t.Helper()
+	data, err := os.ReadFile(file)
+	require.NoError(t, err)
+	edited := strings.NewReplacer(replacements...).Replace(string(data))
+	require.NoError(t, os.WriteFile(file, []byte(edited), 0600))
 }
 
 // locoRelease is a release holding this checkout's Loco charts, and small charts for the rest.
@@ -72,9 +159,25 @@ func locoRelease(t *testing.T) Release {
 	t.Helper()
 	release := publish(t, firstVersion, nil)
 	server := registryServer(t)
+	tag := map[string]any{"tag": "sha-test"}
+	image := map[string]any{imageKey: tag}
+	defaults := map[string]map[string]any{
+		ControlPlane: {"api": image, "ui": image, "obsProxy": image},
+		Worker: {
+			"agent": image, "controller": image, "builds": map[string]any{"builderImage": tag},
+			"gateway-helm": map[string]any{enabledValue: false},
+		},
+	}
 	for _, name := range []string{ControlPlane, Worker} {
 		chart, err := loader.LoadDir(filepath.Join("..", "..", "..", "charts", name))
 		require.NoError(t, err)
+		values, err := yaml.Marshal(loader.MergeMaps(chart.Values, defaults[name]))
+		require.NoError(t, err)
+		for _, file := range chart.Raw {
+			if file.Name == "values.yaml" {
+				file.Data = values
+			}
+		}
 		file, err := chartutil.Save(chart, t.TempDir())
 		require.NoError(t, err)
 		data, err := os.ReadFile(file)

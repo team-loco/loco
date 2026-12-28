@@ -32,6 +32,8 @@ type Directory struct {
 	Values map[string]map[string]any
 	// Objects are the Namespaces and Secrets under secrets/.
 	Objects []*unstructured.Unstructured
+	// placeholders names each file and key under secrets/ that still holds a placeholder, and which one.
+	placeholders []string
 }
 
 // ReadDirectory reads the values files and Secret manifests in path.
@@ -85,6 +87,15 @@ func ReadDirectory(path string) (Directory, error) {
 			return Directory{}, fmt.Errorf("read %s: %w", file, objectsErr)
 		}
 		directory.Objects = append(directory.Objects, objects...)
+		for _, object := range objects {
+			found, foundErr := secretPlaceholders(object)
+			if foundErr != nil {
+				return Directory{}, fmt.Errorf("read %s: %w", file, foundErr)
+			}
+			for _, placeholder := range found {
+				directory.placeholders = append(directory.placeholders, "secrets/"+filepath.Base(file)+": "+placeholder)
+			}
+		}
 	}
 	return directory, nil
 }

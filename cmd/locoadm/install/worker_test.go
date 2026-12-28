@@ -458,10 +458,7 @@ func testRelease(t *testing.T) install.Release {
 	t.Helper()
 	server := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
 	t.Cleanup(server.Close)
-	release := install.Release{Version: "v0.0.1", Artifacts: map[string]string{}, Images: map[string]string{}}
-	for _, image := range platformrelease.Images {
-		release.Images[image] = "registry.example.test/" + image + "@sha256:" + strings.Repeat("a", 64)
-	}
+	release := install.Release{Version: "v0.0.1", Artifacts: map[string]string{}}
 	artifacts := map[string]string{platformrelease.GatewayCRDs: "crd.yaml"}
 	for _, chart := range platformrelease.Charts {
 		artifacts[chart.Artifact] = chart.Release + "/Chart.yaml"

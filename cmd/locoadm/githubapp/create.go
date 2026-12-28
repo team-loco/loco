@@ -195,8 +195,8 @@ func create(ctx context.Context, opts options, out io.Writer, open func(context.
 const summary = `Created %s
 Install it: %s/apps/%s/installations/new
 
-Wrote its credentials to %s. Add its lines to the API environment file, or set these
-control-plane chart values with a Secret holding private-key, client-secret and webhook-secret:
+Wrote its credentials to %s. Add them to stringData in secrets/api-env.yaml as NAME: "VALUE", or
+set these control-plane chart values with a Secret holding private-key, client-secret and webhook-secret:
 
 api:
   github:
@@ -339,7 +339,7 @@ func convert(ctx context.Context, apiURL, code string) (app, error) {
 	return created, nil
 }
 
-// envFile writes the app's settings in the .env format locoadm init --api-env-file reads, with the
+// envFile writes the app's settings in the .env format, with the
 // GitHub hosts when they are not the API's defaults.
 func (a app) envFile(opts options) string {
 	quote := strings.NewReplacer(`\`, `\\`, `"`, `\"`)

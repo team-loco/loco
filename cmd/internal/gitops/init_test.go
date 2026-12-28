@@ -2,7 +2,6 @@ package gitops
 
 import (
 	"encoding/base64"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,147 +10,61 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
-func readSecret(t *testing.T, path string) map[string]string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var secret struct {
-		StringData map[string]string `json:"stringData"`
-	}
-	if err = yaml.Unmarshal(data, &secret); err != nil {
-		t.Fatal(err)
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Mode().Perm() != 0600 {
-		t.Fatalf("secret mode: %v", info.Mode())
-	}
-	return secret.StringData
-}
-
 const (
 	controlPlaneCluster = "control-plane"
 	workerCluster       = "worker"
-	testAdmin           = "admin@test.local"
-	testDomain          = "apps.test"
-	testRegistry        = "images.test"
-	testIngest          = "ingest.test"
 )
 
-// testOptions writes env as the API environment file and returns init options for a fresh output.
-func testOptions(t *testing.T, env string) InitOptions {
+// testOptions returns init options for a GitOps repository in a fresh output.
+func testOptions(t *testing.T) InitOptions {
 	t.Helper()
-	root := t.TempDir()
-	path := filepath.Join(root, "api.env")
-	if err := os.WriteFile(path, []byte(env), 0600); err != nil {
-		t.Fatal(err)
-	}
 	return InitOptions{
-		Output:     filepath.Join(root, "fleet"),
-		API:        "https://api.test",
-		Web:        "https://web.test",
-		Domain:     testDomain,
-		Ingest:     testIngest,
-		Region:     "test-east",
-		Admin:      testAdmin,
-		Flux:       true,
-		Bundle:     "oci://registry.test/platform@sha256:" + strings.Repeat("a", 64),
-		APIEnvFile: path,
+		Output: filepath.Join(t.TempDir(), "fleet"),
+		Flux:   true,
+		Bundle: "oci://registry.test/platform@sha256:" + strings.Repeat("a", 64),
 	}
 }
 
 func TestInitWritesFreshSecretsAndBothReconciliationLayers(t *testing.T) {
 	t.Parallel()
-	options := testOptions(t, "DATABASE_URL=postgres://fixture\nAUTH_ISSUERS=[]\n")
+	options := testOptions(t)
 	if err := Init(options); err != nil {
 		t.Fatal(err)
 	}
-	sealFile := filepath.Join(options.Output, "clusters", controlPlaneCluster, "config", "openbao-seal.yaml")
-	seal := readSecret(t, sealFile)
-	key, err := base64.StdEncoding.DecodeString(seal["key"])
-	if err != nil || len(key) != 32 {
-		t.Fatalf("invalid seal key length: %d, %v", len(key), err)
-	}
-	api := readSecret(t, filepath.Join(options.Output, "clusters", controlPlaneCluster, "config", "api-env.yaml"))
-	if api["DATABASE_URL"] != "postgres://fixture" {
-		t.Fatal("API environment differs from input")
-	}
+	seal := readSecret(t, filepath.Join(options.Output, "clusters", controlPlaneCluster, "config", "openbao-seal.yaml"))
+	checkSealKey(t, seal["key"])
 	readme, err := os.ReadFile(filepath.Join(options.Output, "README.md"))
 	if err != nil || !strings.Contains(string(readme), "encrypt them before committing") {
 		t.Fatalf("missing encryption guidance: %v", err)
 	}
 	for _, role := range []string{controlPlaneCluster, workerCluster} {
-		data, readErr := os.ReadFile(
-			filepath.Join(
-				options.Output,
-				"bases",
-				role,
-				"loco.yaml",
-			),
-		)
+		data, readErr := os.ReadFile(filepath.Join(options.Output, "bases", role, "loco.yaml"))
 		if readErr != nil {
 			t.Fatal(readErr)
 		}
-		if strings.Count(string(data), "kind: Kustomization") != 2 {
+		if strings.Count(string(data), "\nkind: Kustomization") != 2 {
 			t.Fatal("scaffold omitted a reconciliation layer")
 		}
 	}
-	for _, values := range []string{
-		filepath.Join("control-plane", "values", "loco-control-plane.yaml"),
-		filepath.Join("worker-staging", "values", "loco-worker.yaml"),
+	for cohort, ref := range map[string]string{
+		"control-plane":      `"digest": "sha256:` + strings.Repeat("a", 64),
+		"workers-production": `"digest": "sha256:` + strings.Repeat("a", 64),
+		"workers-staging":    `"semver"`,
 	} {
-		data, readErr := os.ReadFile(filepath.Join(options.Output, "clusters", values))
+		data, readErr := os.ReadFile(filepath.Join(options.Output, "releases", cohort+".yaml"))
 		if readErr != nil {
 			t.Fatal(readErr)
 		}
-		var parsed struct {
-			CertManager struct {
-				Issuer struct {
-					Solvers *[]any `json:"solvers"`
-				} `json:"issuer"`
-			} `json:"certManager"`
+		if !strings.Contains(string(data), ref) || !strings.Contains(string(data), "oci://registry.test/platform") {
+			t.Errorf("%s does not select %s of the bundle:\n%s", cohort, ref, data)
 		}
-		if readErr = yaml.Unmarshal(data, &parsed); readErr != nil {
-			t.Fatal(readErr)
-		}
-		if solvers := parsed.CertManager.Issuer.Solvers; solvers == nil || len(*solvers) != 0 {
-			t.Fatalf("%s scaffolds ACME solvers %v, want an empty list the operator fills", values, solvers)
-		}
-	}
-	cohort, err := os.ReadFile(filepath.Join(options.Output, "releases", "workers-staging.yaml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(cohort), "semver:") {
-		t.Fatal("staging lost automatic stable release selection")
 	}
 }
 
 func TestInitSingleCluster(t *testing.T) {
 	t.Parallel()
-	root := t.TempDir()
-	env := filepath.Join(root, "api.env")
-	if err := os.WriteFile(env, []byte("DATABASE_URL=postgres://fixture\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	options := InitOptions{
-		Output:        filepath.Join(root, "fleet"),
-		API:           "http://api.test:8000",
-		Web:           "http://web.test:5173",
-		Domain:        testDomain,
-		Ingest:        testIngest,
-		Region:        "local",
-		Admin:         testAdmin,
-		Flux:          true,
-		Bundle:        "oci://registry.test/platform@sha256:" + strings.Repeat("a", 64),
-		APIEnvFile:    env,
-		SingleCluster: true,
-		Name:          "combined",
-	}
+	options := testOptions(t)
+	options.SingleCluster, options.Name = true, "combined"
 	if err := Init(options); err != nil {
 		t.Fatal(err)
 	}
@@ -175,123 +88,41 @@ func TestInitSingleCluster(t *testing.T) {
 	if err != nil || !strings.Contains(string(cluster), "./clusters/combined/config") {
 		t.Fatalf("config path: %s, %v", cluster, err)
 	}
-	options.Output = filepath.Join(root, "invalid")
-	options.Name = "../outside"
-	if err = Init(options); err == nil {
-		t.Fatal("accepted an unsafe cluster name")
-	}
 }
 
-func TestInitPostgresWaitsForTheOperator(t *testing.T) {
+func TestInitRejectsAnUnsafeClusterName(t *testing.T) {
 	t.Parallel()
-	for _, single := range []bool{false, true} {
-		options := testOptions(t, "AUTH_ISSUERS=[]\n")
-		options.SingleCluster, options.Name, options.Postgres = single, "local", true
-		if err := Init(options); err != nil {
-			t.Fatal(err)
-		}
-		base := "control-plane"
-		if single {
-			base = "all"
-		}
-		data, err := os.ReadFile(filepath.Join(options.Output, "bases", base, "loco.yaml"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		paths := map[string]string{}
-		var config []string
-		for document := range strings.SplitSeq(string(data), "\n---\n") {
-			var kustomization struct {
-				Metadata struct {
-					Name string `json:"name"`
-				} `json:"metadata"`
-				Spec struct {
-					Path      string `json:"path"`
-					DependsOn []struct {
-						Name string `json:"name"`
-					} `json:"dependsOn"`
-				} `json:"spec"`
-			}
-			if err = yaml.Unmarshal([]byte(document), &kustomization); err != nil {
-				t.Fatal(err)
-			}
-			paths[kustomization.Metadata.Name] = kustomization.Spec.Path
-			if kustomization.Metadata.Name == "loco-cluster-config" {
-				for _, dependency := range kustomization.Spec.DependsOn {
-					config = append(config, dependency.Name)
-				}
-			}
-		}
-		if paths["loco-postgres"] != "./postgres-operator" {
-			t.Errorf("single=%v: base applies %v, want loco-postgres at ./postgres-operator", single, paths)
-		}
-		if strings.Join(config, " ") != "loco-namespaces loco-postgres-operator" {
-			t.Errorf("single=%v: loco-cluster-config depends on %v", single, config)
-		}
-		values, err := os.ReadFile(filepath.Join(options.Output, "bases", "control-plane", "values", "values.yaml"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		var parsed struct {
-			Postgres struct {
-				Enabled bool `json:"enabled"`
-			} `json:"postgres"`
-		}
-		if err = yaml.Unmarshal(values, &parsed); err != nil || !parsed.Postgres.Enabled {
-			t.Errorf("single=%v: control-plane values do not enable postgres: %v", single, err)
+	for _, name := range []string{"", "../outside", "West", "west-", strings.Repeat("a", 64)} {
+		options := testOptions(t)
+		options.SingleCluster, options.Name = true, name
+		if err := Init(options); err == nil || !strings.Contains(err.Error(), "--name") {
+			t.Errorf("name %q: error %v, want one about --name", name, err)
 		}
 	}
 }
 
-func TestInitRegistryPointsTheControlPlaneAtTheBundledRegistry(t *testing.T) {
-	t.Parallel()
-	options := testOptions(t, "AUTH_ISSUERS=[]\n")
-	options.Registry = testRegistry
-	if err := Init(options); err != nil {
+func checkSealKey(t *testing.T, encoded string) {
+	t.Helper()
+	key, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil || len(key) != 32 || strings.Trim(string(key), "\x00") == "" {
+		t.Errorf("invalid seal key of %d bytes: %v", len(key), err)
+	}
+}
+
+func readSecret(t *testing.T, path string) map[string]string {
+	t.Helper()
+	var secret struct {
+		StringData map[string]string `json:"stringData"`
+	}
+	readValues(t, path, &secret)
+	info, err := os.Stat(path)
+	if err != nil {
 		t.Fatal(err)
 	}
-	var control struct {
-		Registry struct {
-			Enabled  bool   `json:"enabled"`
-			Hostname string `json:"hostname"`
-		} `json:"registry"`
-		API struct {
-			Registry struct {
-				Service string `json:"service"`
-			} `json:"registry"`
-		} `json:"api"`
+	if info.Mode().Perm() != 0600 {
+		t.Fatalf("secret mode: %v", info.Mode())
 	}
-	readValues(t, filepath.Join(options.Output, "clusters", controlPlaneCluster, "values", "loco-control-plane.yaml"),
-		&control)
-	if !control.Registry.Enabled {
-		t.Error("control-plane values do not enable the registry")
-	}
-	if control.Registry.Hostname != options.Registry {
-		t.Errorf("registry.hostname is %q, want %q", control.Registry.Hostname, options.Registry)
-	}
-	if control.API.Registry.Service != options.Registry {
-		t.Errorf("api.registry.service is %q, want %q", control.API.Registry.Service, options.Registry)
-	}
-}
-
-func TestInitRejectsAnythingButAHostname(t *testing.T) {
-	t.Parallel()
-	for _, test := range []struct {
-		flag  string
-		value string
-		set   func(options *InitOptions, value string)
-	}{
-		{"--ingest", "", func(options *InitOptions, value string) { options.Ingest = value }},
-		{"--ingest", "https://ingest.test", func(options *InitOptions, value string) { options.Ingest = value }},
-		{"--domain", "*.apps.test", func(options *InitOptions, value string) { options.Domain = value }},
-		{"--registry", "https://images.test", func(options *InitOptions, value string) { options.Registry = value }},
-	} {
-		options := testOptions(t, "AUTH_ISSUERS=[]\n")
-		test.set(&options, test.value)
-		if err := Init(options); err == nil || !strings.Contains(err.Error(), test.flag) {
-			t.Errorf("%s %q: error %v, want one naming the flag", test.flag, test.value, err)
-		}
-	}
+	return secret.StringData
 }
 
 func readValues(t *testing.T, path string, into any) {
@@ -302,37 +133,5 @@ func readValues(t *testing.T, path string, into any) {
 	}
 	if err = yaml.Unmarshal(data, into); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestInitWritesNoNullDocuments(t *testing.T) {
-	t.Parallel()
-	for _, flux := range []bool{false, true} {
-		for _, single := range []bool{false, true} {
-			options := testOptions(t, "AUTH_ISSUERS=[]\n")
-			options.SingleCluster, options.Name = single, controlPlaneCluster
-			options.Postgres, options.Registry = true, testRegistry
-			if !flux {
-				options.Flux, options.Bundle = false, ""
-			}
-			if err := Init(options); err != nil {
-				t.Fatal(err)
-			}
-			output := os.DirFS(options.Output)
-			if err := fs.WalkDir(output, ".", func(path string, entry fs.DirEntry, err error) error {
-				if err != nil || entry.IsDir() {
-					return err
-				}
-				data, err := fs.ReadFile(output, path)
-				for document := range strings.SplitSeq(string(data), "---\n") {
-					if strings.TrimSpace(document) == "null" {
-						t.Errorf("flux=%v single=%v: %s holds a null document", flux, single, path)
-					}
-				}
-				return err
-			}); err != nil {
-				t.Fatal(err)
-			}
-		}
 	}
 }

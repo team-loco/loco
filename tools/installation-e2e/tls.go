@@ -93,7 +93,6 @@ func tlsControlPlaneValues(source string) (string, error) {
 			"create": false, "name": "installation-ca", tlsIssuerKindKey: "ClusterIssuer",
 		}},
 		{"api.env.WEB_URL", "https://" + fixtureWebHost},
-		{"api.env.CORS_ALLOWED_ORIGINS", "https://" + fixtureWebHost},
 	} {
 		parent := values
 		keys := strings.Split(update.path, ".")

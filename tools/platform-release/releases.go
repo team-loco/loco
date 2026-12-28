@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-
-	"github.com/team-loco/loco/internal/platformrelease"
 )
 
 func (t *tool) publishArtifacts(commit string, r *registry) (map[string]string, error) {
@@ -89,7 +87,7 @@ func (t *tool) published(commit string, r *registry) (releaseManifest, error) {
 		}
 		manifest.Artifacts[name] = r.host + "/" + names[name] + "@" + digest
 	}
-	for _, name := range platformrelease.Images {
+	for _, name := range imageNames {
 		repository := r.repository + "-" + name
 		digest, err := r.manifest(t.ctx, repository, "sha-"+commit, false)
 		if err != nil {
