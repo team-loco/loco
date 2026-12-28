@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -82,10 +81,8 @@ spec:
 		if err = buildCluster(ctx, root, spec, example, dir, &resources); err != nil {
 			return err
 		}
-		args := chartArgs(root, cluster.chart,
-			filepath.Join(example, "bases", strings.TrimPrefix(cluster.chart, "loco-"), "values", "values.yaml"),
-			filepath.Join(dir, "values", cluster.chart+".yaml"))
-		chartCommands = append(chartCommands, args)
+		chartCommands = append(
+			chartCommands, chartArgs(root, cluster.chart, filepath.Join(dir, "values", cluster.chart+".yaml")))
 	}
 	cohorts, listErr := filepath.Glob(filepath.Join(example, "releases", "*.yaml"))
 	if listErr != nil {
@@ -213,7 +210,7 @@ func strictSchema(value any) {
 
 func checkSingleCluster(ctx context.Context, root, scratch, spec string, resources *bytes.Buffer) error {
 	output := filepath.Join(scratch, "combined")
-	if err := initialize(ctx, root, scratch, output, "--single-cluster", "--name", "combined",
+	if err := initialize(ctx, root, output, "--single-cluster", "--name", "combined",
 		"--flux", "--bundle", "oci://registry.test/platform@sha256:"+strings.Repeat("a", 64)); err != nil {
 		return err
 	}
@@ -221,40 +218,21 @@ func checkSingleCluster(ctx context.Context, root, scratch, spec string, resourc
 	return buildCluster(ctx, root, spec, output, cluster, resources)
 }
 
-// initialize runs locoadm init with flags added to the settings every installation needs.
-func initialize(ctx context.Context, root, scratch, output string, flags ...string) error {
-	env := filepath.Join(scratch, "api.env")
-	if err := os.WriteFile(env, []byte("DATABASE_URL=postgres://fixture\n"), 0600); err != nil {
-		return err
-	}
-	args := []string{
-		"-C", "cmd", "run", "./locoadm", "init",
-		"--output", output,
-		"--api", "https://api.test",
-		"--web", "https://console.test",
-		"--domain", "apps.test",
-		"--ingest", "ingest.test",
-		"--region", "us-ca-1",
-		"--admin", "admin@test.local",
-		"--api-env-file", env,
-	}
+func initialize(ctx context.Context, root, output string, flags ...string) error {
+	args := []string{"-C", "cmd", "run", "./locoadm", "init", "--output", output}
 	_, err := command(ctx, root, nil, "go", append(args, flags...)...)
 	return err
 }
 
-// checkInstallations renders both charts with the values locoadm init writes for every combination of its flags.
+// checkInstallations renders both charts with the values locoadm init writes, and with the services those values offer.
 func checkInstallations(ctx context.Context, root, scratch string) error {
-	combinations := [][]string{nil}
-	for _, flags := range [][]string{
-		{"--single-cluster", "--name", "installation"}, {"--postgres"}, {"--registry", "registry.test"},
-	} {
-		for _, combination := range combinations {
-			combinations = append(combinations, slices.Concat(combination, flags))
-		}
+	services := []string{
+		"--set", "postgres.enabled=true",
+		"--set", "registry.enabled=true,registry.hostname=registry.test,api.registry.service=null",
 	}
-	for i, flags := range combinations {
+	for i, flags := range [][]string{nil, {"--single-cluster", "--name", "installation"}} {
 		output := filepath.Join(scratch, fmt.Sprintf("installation-%d", i))
-		if err := initialize(ctx, root, scratch, output, flags...); err != nil {
+		if err := initialize(ctx, root, output, flags...); err != nil {
 			return err
 		}
 		for _, chart := range []string{controlPlaneChart, workerChart} {
@@ -265,9 +243,15 @@ func checkInstallations(ctx context.Context, root, scratch string) error {
 			if len(values) != 1 {
 				return fmt.Errorf("locoadm init %v writes %d %s values files, want one", flags, len(values), chart)
 			}
-			args := append(chartArgs(root, chart, values[0]), "--set-json", solvers)
+			args := chartArgs(root, chart, values[0])
 			if _, err = command(ctx, root, nil, "helm", args...); err != nil {
 				return fmt.Errorf("locoadm init %v: %w", flags, err)
+			}
+			if chart != controlPlaneChart {
+				continue
+			}
+			if _, err = command(ctx, root, nil, "helm", append(args, services...)...); err != nil {
+				return fmt.Errorf("locoadm init %v with PostgreSQL and a registry: %w", flags, err)
 			}
 		}
 	}
@@ -303,16 +287,14 @@ func buildCluster(ctx context.Context, root, spec, repo, cluster string, resourc
 	return nil
 }
 
-// solvers is the certificate setting locoadm init leaves to the operator.
+// solvers is the certificate setting the starter values leave empty.
 const solvers = `certManager.issuer.solvers=[{"dns01":{"webhook":{"groupName":"acme.test","solverName":"check"}}}]`
 
 func checkCombinedCharts(ctx context.Context, root, output string) error {
 	issuers := 0
 	for _, role := range []string{"control-plane", "worker"} {
 		chart := "loco-" + role
-		args := chartArgs(root, chart, filepath.Join(output, "bases", role, "values", "values.yaml"),
-			filepath.Join(output, "clusters", "combined", "values", chart+".yaml"))
-		args = append(args, "--set-json", solvers)
+		args := chartArgs(root, chart, filepath.Join(output, "clusters", "combined", "values", chart+".yaml"))
 		rendered, err := command(ctx, root, nil, "helm", args...)
 		if err != nil {
 			return err
@@ -326,22 +308,27 @@ func checkCombinedCharts(ctx context.Context, root, output string) error {
 	return nil
 }
 
-func chartArgs(root, chart string, values ...string) []string {
+// chartArgs renders a chart with a starter values file and the settings the file leaves empty.
+func chartArgs(root, chart, values string) []string {
 	args := []string{
 		"template",
 		chart,
 		filepath.Join(root, "charts", chart),
 		"--namespace",
 		"loco-system",
+		"-f",
+		values,
+		"--set-json",
+		solvers,
 	}
-	for _, path := range values {
-		args = append(args, "-f", path)
-	}
+	region := "platformTelemetry.region"
 	components := []string{"api.image.tag", "ui.image.tag", "obsProxy.image.tag"}
 	if chart == workerChart {
 		components = []string{"agent.image.tag", "controller.image.tag", "builds.builderImage.tag"}
+		region = "global.region"
 		args = append(args, "--set", "gateway-helm.enabled=false")
 	}
+	args = append(args, "--set", region+"=us-ca-1")
 	for _, component := range components {
 		args = append(args, "--set", component+"=validation@sha256:"+strings.Repeat("a", 64))
 	}

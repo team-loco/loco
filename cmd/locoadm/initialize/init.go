@@ -2,6 +2,7 @@ package initialize
 
 import (
 	"fmt"
+	"path/filepath"
 
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/internal/gitops"
@@ -11,7 +12,7 @@ func Command() *cobra.Command {
 	var options gitops.InitOptions
 	command := &cobra.Command{
 		Use:   "init",
-		Short: "Write the Helm values and plaintext Secrets of a new installation",
+		Short: "Write starter Helm values and Secrets of a new installation, for you to fill in",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := gitops.Init(options); err != nil {
@@ -21,55 +22,20 @@ func Command() *cobra.Command {
 			if options.Flux {
 				written = "GitOps repository"
 			}
-			_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s written to %s\n", written, options.Output)
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s written to %s\nTo fill in the settings, follow %s\n",
+				written, options.Output, filepath.Join(options.Output, "README.md"))
 			return err
 		},
 	}
-	command.Flags().BoolVar(&options.Flux, "flux", false, "Write a GitOps repository that installs Loco through Flux")
-	command.Flags().StringVar(
-		&options.Bundle, "bundle", "", "Platform OCI reference pinned by SHA-256 digest, required with --flux")
+	command.Flags().StringVar(&options.Output, "output", "", "New directory for the files")
 	command.Flags().
 		BoolVar(&options.SingleCluster, "single-cluster", false, "Run the control plane and worker on one cluster")
 	command.Flags().StringVar(&options.Name, "name", "local", "Cluster directory name for --single-cluster")
+	command.Flags().BoolVar(&options.Flux, "flux", false, "Write a GitOps repository that installs Loco through Flux")
 	command.Flags().StringVar(
-		&options.Registry,
-		"registry",
-		"",
-		"Hostname of a registry the control-plane chart runs, such as registry.example.com",
-	)
-	command.Flags().BoolVar(
-		&options.Postgres,
-		"postgres",
-		false,
-		"Run the API database on a CloudNativePG cluster the installation runs, in place of DATABASE_URL",
-	)
-	flags := []struct {
-		name  string
-		value *string
-		help  string
-	}{
-		{"output", &options.Output, "New directory for the files"},
-		{"api", &options.API, "Public API URL"},
-		{"web", &options.Web, "Public dashboard URL"},
-		{"domain", &options.Domain, "Worker application domain"},
-		{
-			"ingest",
-			&options.Ingest,
-			"Public hostname of the control plane that workers send logs, metrics and traces to, such as ingest.example.com",
-		},
-		{
-			"region",
-			&options.Region,
-			"Region code of the worker and the control plane, such as us-ca-1; locoadm cluster create prints it",
-		},
-		{"admin", &options.Admin, "First system administrator's verified email"},
-		{"api-env-file", &options.APIEnvFile, "Environment file for the plaintext API Secret"},
-	}
-	for _, flag := range flags {
-		command.Flags().StringVar(flag.value, flag.name, "", flag.help)
-		if err := command.MarkFlagRequired(flag.name); err != nil {
-			panic(err)
-		}
+		&options.Bundle, "bundle", "", "Platform OCI reference pinned by SHA-256 digest, required with --flux")
+	if err := command.MarkFlagRequired("output"); err != nil {
+		panic(err)
 	}
 	return command
 }

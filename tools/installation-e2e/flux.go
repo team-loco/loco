@@ -84,8 +84,11 @@ func (f *fixture) installFlux(
 	if err = operatorrepo.Merge(repo.Config("kustomization.yaml"), keep); err != nil {
 		return "", "", err
 	}
-	apiEnv, err := os.ReadFile(repo.Config("api-env.yaml"))
+	apiEnv, err := f.apiEnvironment()
 	if err != nil {
+		return "", "", err
+	}
+	if err = os.WriteFile(repo.Config("api-env.yaml"), apiEnv, 0600); err != nil {
 		return "", "", err
 	}
 	databaseURL, err := command(ctx, f.root, apiEnv, "yq", "-r", ".stringData.DATABASE_URL")

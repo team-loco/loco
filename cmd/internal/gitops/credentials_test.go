@@ -28,7 +28,7 @@ type credentialObject struct {
 // kind/namespace/name.
 func initCredentials(t *testing.T) map[string]credentialObject {
 	t.Helper()
-	options := testOptions(t, "DATABASE_URL=postgres://fixture\n")
+	options := testOptions(t)
 	if err := Init(options); err != nil {
 		t.Fatal(err)
 	}

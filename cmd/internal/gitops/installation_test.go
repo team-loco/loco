@@ -12,9 +12,7 @@ import (
 // installationOptions returns init options for an installation without Flux.
 func installationOptions(t *testing.T) InitOptions {
 	t.Helper()
-	options := testOptions(t, "DATABASE_URL=postgres://fixture\n")
-	options.Flux, options.Bundle = false, ""
-	return options
+	return InitOptions{Output: filepath.Join(t.TempDir(), "loco")}
 }
 
 func TestInitWritesInstallationDirectories(t *testing.T) {
@@ -37,7 +35,6 @@ func TestInitWritesInstallationDirectories(t *testing.T) {
 			t.Parallel()
 			options := installationOptions(t)
 			options.SingleCluster, options.Name = test.single, single
-			options.Postgres, options.Registry = true, testRegistry
 			if err := Init(options); err != nil {
 				t.Fatal(err)
 			}
@@ -58,9 +55,6 @@ func TestInitWritesInstallationDirectories(t *testing.T) {
 				}
 				if strings.Contains(string(data), "example-") {
 					t.Errorf("%s keeps an example credential", path)
-				}
-				if strings.Contains(string(data), "example.com") {
-					t.Errorf("%s keeps an example hostname", path)
 				}
 				return err
 			}); err != nil {
@@ -84,87 +78,31 @@ func TestInitWritesInstallationDirectories(t *testing.T) {
 			if !slices.Equal(manifests, want) {
 				t.Errorf("manifests %v, want %v", manifests, want)
 			}
-			secrets := filepath.Join(options.Output, test.control, "secrets")
-			if key := readSecret(t, filepath.Join(secrets, "openbao-seal.yaml"))["key"]; key == "" {
-				t.Error("no seal key")
-			}
-			env := readSecret(t, filepath.Join(secrets, "api-env.yaml"))
-			if env["DATABASE_URL"] != "postgres://fixture" {
-				t.Error("API environment differs from input")
-			}
+			seal := readSecret(t, filepath.Join(options.Output, test.control, "secrets", "openbao-seal.yaml"))
+			checkSealKey(t, seal["key"])
 
-			var control struct {
-				ControlPlaneHostname string `json:"controlPlaneHostname"`
-				API                  struct {
-					ExistingSecret string `json:"existingSecret"`
-					Registry       struct {
-						Auth    string `json:"auth"`
-						Service string `json:"service"`
-					} `json:"registry"`
-				} `json:"api"`
-				ObsProxy struct {
-					Ingest struct {
-						Hostname string `json:"hostname"`
-					} `json:"ingest"`
-				} `json:"obsProxy"`
-				Postgres struct {
-					Enabled bool `json:"enabled"`
-				} `json:"postgres"`
-				Registry struct {
-					Enabled bool `json:"enabled"`
-				} `json:"registry"`
-			}
-			readValues(t, filepath.Join(options.Output, test.control, "loco-control-plane.yaml"), &control)
-			if control.ControlPlaneHostname != "api.test" || control.API.ExistingSecret != "loco-api-env" ||
-				control.API.Registry.Auth != "token" || control.API.Registry.Service != options.Registry {
-				t.Errorf("control-plane values lack a base or cluster setting: %+v", control)
-			}
-			if !control.Postgres.Enabled || !control.Registry.Enabled {
-				t.Errorf("control-plane values do not run PostgreSQL and the registry: %+v", control)
-			}
-			if control.ObsProxy.Ingest.Hostname != testIngest {
-				t.Errorf("obsProxy.ingest.hostname is %q, want %q", control.ObsProxy.Ingest.Hostname, testIngest)
-			}
 			var worker struct {
-				Global struct {
-					Region   string `json:"region"`
-					Exporter struct {
-						Endpoint    string `json:"endpoint"`
-						IngestToken struct {
-							Enabled bool `json:"enabled"`
-						} `json:"ingestToken"`
-					} `json:"exporter"`
-				} `json:"global"`
+				CertManager struct {
+					Issuer struct {
+						Create *bool `json:"create"`
+					} `json:"issuer"`
+				} `json:"certManager"`
 			}
 			readValues(t, filepath.Join(options.Output, test.worker, "loco-worker.yaml"), &worker)
-			if worker.Global.Region != options.Region || !worker.Global.Exporter.IngestToken.Enabled {
-				t.Errorf("worker values lack a base or cluster setting: %+v", worker)
+			create := worker.CertManager.Issuer.Create
+			if shared := create != nil && !*create; shared != test.single {
+				t.Errorf("worker uses the control plane's certificate issuer: %v, want %v", shared, test.single)
 			}
-			if endpoint := worker.Global.Exporter.Endpoint; endpoint != "https://"+testIngest {
-				t.Errorf("global.exporter.endpoint is %q, want https://%s", endpoint, testIngest)
+			readme, err := fs.ReadFile(output, "README.md")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, text := range []string{SolversURL, "locoadm install ./" + test.control + " "} {
+				if !strings.Contains(string(readme), text) {
+					t.Errorf("README lacks %q:\n%s", text, readme)
+				}
 			}
 		})
-	}
-}
-
-func TestInstallationReadmeNamesTheSettingsLeftToTheOperator(t *testing.T) {
-	t.Parallel()
-	for _, registry := range []string{"", testRegistry} {
-		options := installationOptions(t)
-		options.Registry = registry
-		if err := Init(options); err != nil {
-			t.Fatal(err)
-		}
-		readme, err := os.ReadFile(filepath.Join(options.Output, "README.md"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(string(readme), SolversURL) {
-			t.Errorf("registry %q: README does not link the certificate solver example:\n%s", registry, readme)
-		}
-		if named := strings.Contains(string(readme), "api.registry.service"); named != (registry == "") {
-			t.Errorf("registry %q: README names api.registry.service: %v", registry, named)
-		}
 	}
 }
 

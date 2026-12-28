@@ -1,3 +1,5 @@
+env:
+  CONTROL_PLANE_URL: http://api.{{ .Domain }}:{{ .AppPort }}
 metrics-server:
   enabled: true
   args: [--kubelet-insecure-tls]
@@ -9,6 +11,7 @@ registry:
   auth: static
   pullSecretName: loco-registry-pull
 global:
+  domain: {apps: [apps.{{ .Domain }}]}
   exporter:
     endpoint: http://ingest.{{ .Domain }}:{{ .AppPort }}
 certManager:

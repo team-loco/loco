@@ -21,6 +21,8 @@ const (
 	guideSection = "## Install the charts with other tools\n"
 	guideFile    = "installation.md"
 	guideCharts  = "/platform/loco/charts"
+	// baselineChartVersion sorts below the version release:local gives the Loco charts.
+	baselineChartVersion = "0.0.0-baseline"
 )
 
 // Text that only one shell block of guideSection contains.
@@ -67,44 +69,11 @@ func (f *fixture) writeGuide(ctx context.Context, files string) error {
 		}
 	}
 	for _, chart := range platformCharts {
-		if err := f.publishOlderChart(ctx, chart); err != nil {
+		if _, err := f.publishChart(ctx, chart, baselineChartVersion); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-// publishOlderChart publishes the chart release:local packaged again as baselineChartVersion. It reports that version,
-// and every description in its CRDs is that version, which tells its CRDs from the checkout's.
-func (f *fixture) publishOlderChart(ctx context.Context, chart string) error {
-	directory := filepath.Join(f.dir, "older")
-	if err := os.RemoveAll(filepath.Join(directory, chart)); err != nil {
-		return err
-	}
-	if _, err := command(ctx, f.root, nil, helmExecutable, "pull",
-		"oci://"+strings.TrimPrefix(f.registryURL, "http://")+guideCharts+"/"+chart,
-		"--version", f.version, "--plain-http", "--untar", "--untardir", directory); err != nil {
-		return err
-	}
-	source := filepath.Join(directory, chart)
-	paths := []string{filepath.Join(source, "values.yaml")}
-	for _, pattern := range []string{"files/crds/*.yaml", "charts/clickhouse/charts/*/crds/*.yaml"} {
-		crds, err := filepath.Glob(filepath.Join(source, pattern))
-		if err != nil {
-			return err
-		}
-		paths = append(paths, crds...)
-	}
-	expression := fmt.Sprintf(
-		`(.. | select((key == "releaseVersion" or key == "description") and tag == "!!str")) = %q`,
-		baselineChartVersion)
-	for _, path := range paths {
-		if _, err := command(ctx, f.root, nil, "yq", "-i", expression, path); err != nil {
-			return err
-		}
-	}
-	_, err := f.publishBaselineChart(ctx, source)
-	return err
 }
 
 // helmFlow installs the older charts and upgrades them to the checkout's with the commands of the installation guide.

@@ -1,14 +1,13 @@
+// Package gitops writes the settings and Secrets of a new installation.
 package gitops
 
 import (
 	"bytes"
-	"cmp"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -18,154 +17,57 @@ import (
 	"slices"
 	"strings"
 
-	yamlv3 "go.yaml.in/yaml/v3"
-
-	"github.com/team-loco/loco/cmd/internal/dotenv"
-	"github.com/team-loco/loco/cmd/internal/host"
 	example "github.com/team-loco/loco/examples/gitops"
-	"k8s.io/apimachinery/pkg/util/validation"
-	"sigs.k8s.io/yaml"
 )
 
 type InitOptions struct {
-	Output, API, Web, Domain, Region, Admin, APIEnvFile string
-	// Ingest is the hostname the control plane receives worker telemetry on.
-	Ingest string
-	// Flux writes a GitOps repository for Flux, which pins Bundle, in place of files for locoadm install.
-	Flux          bool
-	Bundle        string
+	Output string
+	// SingleCluster runs the control plane and the worker on the cluster Name.
 	SingleCluster bool
-	// Postgres runs the API database on a CloudNativePG cluster the installation runs.
-	Postgres bool
-	// Registry, when set, is the hostname of a registry the control-plane chart runs.
-	Registry string
-	Name     string
+	Name          string
+	// Flux writes a GitOps repository for Flux, which pins Bundle, in place of files for locoadm install.
+	Flux   bool
+	Bundle string
 }
 
 const (
 	controlPlaneDir = "clusters/control-plane"
 	workerDir       = "clusters/worker-staging"
+	workerValues    = "/values/loco-worker.yaml"
+	sealKeyBytes    = 32
 )
 
-// Init writes a new installation's settings and generated Secrets to a new directory.
+var clusterName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// Init writes a new installation's starter settings and generated credentials to a new directory.
 func Init(options InitOptions) error {
-	if options.SingleCluster &&
-		(len(options.Name) > 63 || !regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`).MatchString(options.Name)) {
-		return errors.New("name must be a lowercase cluster name")
-	}
-	apiURL, err := host.ParseURL("--api", options.API)
-	if err != nil {
-		return err
-	}
-	webURL, err := host.ParseURL("--web", options.Web)
-	if err != nil {
-		return err
-	}
-	if options.Output == "" || options.Domain == "" || options.Region == "" || options.Admin == "" {
-		return errors.New("output, domain, region and admin are required")
-	}
-	if err = checkHostnames(options); err != nil {
-		return err
+	if options.SingleCluster && !clusterName.MatchString(options.Name) {
+		return errors.New("set --name to at most 63 lowercase letters, digits and hyphens")
 	}
 	repository, pin, err := parseBundle(options)
 	if err != nil {
 		return err
 	}
-	envData, err := os.ReadFile(options.APIEnvFile)
+	files, err := exampleFiles(strings.NewReplacer(
+		"oci://ghcr.io/team-loco/loco/platform", repository,
+		"sha256:"+strings.Repeat("0", 64), "sha256:"+pin,
+		"example-operator-password", randomHex(),
+		"example-migrator-password", randomHex(),
+		"example-ingest-password", randomHex(),
+		"example-reader-password", randomHex(),
+		"example-token", randomHex(),
+		base64.StdEncoding.EncodeToString(make([]byte, sealKeyBytes)), sealKey(),
+	))
 	if err != nil {
 		return err
-	}
-	env, err := dotenv.Parse(bytes.NewReader(envData))
-	if err != nil {
-		return err
-	}
-	replacements := strings.NewReplacer(
-		"https://api.example.com",
-		strings.TrimRight(options.API, "/"),
-		"https://app.example.com",
-		strings.TrimRight(options.Web, "/"),
-		"api.example.com",
-		apiURL.Hostname(),
-		"app.example.com",
-		webURL.Hostname(),
-		"apps.example.com",
-		options.Domain,
-		"ingest.example.com",
-		options.Ingest,
-		"us-ca-1",
-		options.Region,
-		"admin@example.com",
-		options.Admin,
-		"registry.example.com",
-		cmp.Or(options.Registry, "registry.example.com"),
-		"example-operator-password",
-		randomHex(),
-		"example-migrator-password",
-		randomHex(),
-		"example-ingest-password",
-		randomHex(),
-		"example-reader-password",
-		randomHex(),
-		"example-token",
-		randomHex(),
-	)
-	files, err := renderExample(repository, pin, replacements)
-	if err != nil {
-		return err
-	}
-
-	seal := make([]byte, 32)
-	_, _ = rand.Read(seal)
-	for _, secret := range []struct {
-		path, name string
-		data       map[string]string
-	}{
-		{
-			"config/openbao-seal.yaml", "openbao-seal",
-			map[string]string{"key": base64.StdEncoding.EncodeToString(seal)},
-		},
-		{"config/api-env.yaml", "loco-api-env", env},
-	} {
-		data, marshalErr := Secret("loco-system", secret.name, secret.data)
-		if marshalErr != nil {
-			return marshalErr
-		}
-		files[path.Join(controlPlaneDir, secret.path)] = data
-	}
-	if options.Postgres {
-		if err = bundledPostgres(files); err != nil {
-			return err
-		}
-	}
-	if options.Registry != "" {
-		if err = bundledRegistry(files, options.Registry); err != nil {
-			return err
-		}
 	}
 	if options.SingleCluster {
-		if err = singleCluster(files, options); err != nil {
-			return err
-		}
+		singleCluster(files, options.Name)
 	}
 	if !options.Flux {
 		return writeInstallation(files, options)
 	}
 	return write(options.Output, files)
-}
-
-// checkHostnames fails when a hostname flag holds anything else, such as a URL.
-func checkHostnames(options InitOptions) error {
-	hostnames := []struct{ flag, value string }{{"--domain", options.Domain}, {"--ingest", options.Ingest}}
-	if options.Registry != "" {
-		hostnames = append(hostnames, struct{ flag, value string }{"--registry", options.Registry})
-	}
-	for _, hostname := range hostnames {
-		if len(validation.IsDNS1123Subdomain(hostname.value)) > 0 {
-			return fmt.Errorf(
-				"set %s to a lowercase hostname without a scheme, port or path, not %q", hostname.flag, hostname.value)
-		}
-	}
-	return nil
 }
 
 // parseBundle splits the bundle reference --flux pins into its repository and digest.
@@ -183,6 +85,96 @@ func parseBundle(options InitOptions) (string, string, error) {
 	}
 	return repository, pin, nil
 }
+
+// exampleFiles returns the example repository's files with replacements applied.
+func exampleFiles(replacements *strings.Replacer) (map[string][]byte, error) {
+	files := map[string][]byte{}
+	err := fs.WalkDir(example.Files, ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		data, err := example.Files.ReadFile(name)
+		files[name] = []byte(replacements.Replace(string(data)))
+		return err
+	})
+	return files, err
+}
+
+// sharedIssuer is the worker's certificate setting on a cluster whose control plane creates the issuer.
+const sharedIssuer = `certManager:
+  issuer:
+    # The loco-control-plane chart creates the issuer on this cluster.
+    create: false
+`
+
+// singleCluster combines the two example clusters into one that runs both releases.
+func singleCluster(files map[string][]byte, name string) {
+	files["bases/all/kustomization.yaml"] = files["bases/control-plane/kustomization.yaml"]
+	files["bases/all/loco.yaml"] = bytes.ReplaceAll(
+		files["bases/control-plane/loco.yaml"], []byte("./control-plane"), []byte("./all"))
+
+	worker, _, _ := bytes.Cut(files[workerDir+workerValues], []byte("certManager:\n"))
+	cluster := path.Join("clusters", name)
+	combined := map[string][]byte{
+		cluster + workerValues:          append(bytes.Clone(worker), sharedIssuer...),
+		cluster + "/kustomization.yaml": fmt.Appendf(nil, combinedKustomization, name),
+	}
+	for _, file := range slices.Collect(maps.Keys(files)) {
+		if !strings.HasPrefix(file, "clusters/") {
+			continue
+		}
+		relative, ok := strings.CutPrefix(file, controlPlaneDir+"/")
+		if ok && relative != "kustomization.yaml" {
+			combined[path.Join(cluster, relative)] = files[file]
+		}
+		delete(files, file)
+	}
+	maps.Copy(files, combined)
+	files["README.md"] = fmt.Appendf(nil, combinedReadme, name)
+}
+
+const combinedKustomization = `apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../releases/control-plane.yaml
+  - ../../bases/all
+configMapGenerator:
+  - name: loco-control-plane-values
+    namespace: flux-system
+    files:
+      - values.yaml=values/loco-control-plane.yaml
+  - name: loco-worker-values
+    namespace: flux-system
+    files:
+      - values.yaml=values/loco-worker.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+patches:
+  - target: {kind: Kustomization, name: loco-cluster-config}
+    patch: |-
+      - op: replace
+        path: /spec/path
+        value: ./clusters/%s/config
+`
+
+const combinedReadme = `# Loco single-cluster repository
+
+This repository installs a control plane and worker on one cluster through Flux.
+
+Before you bootstrap Flux:
+
+- Edit clusters/%[1]s/values/ and clusters/%[1]s/config/api-env.yaml. Replace every example.com value and fill
+  in every empty one.
+- Encrypt the Secret files in clusters/%[1]s/config/, which are plaintext, or supply the named Secrets through
+  External Secrets. Keep the seal key in offline custody.
+
+Bootstrap Flux 2.10.0 or later against clusters/%[1]s. The combined base selects the bundle's ./all entry point.
+releases/control-plane.yaml pins its bundle digest.
+
+Use locoadm cluster create with --kube-context to deliver the worker join token after Flux bootstrap.
+
+See https://docs.loco.build/reference/installation for enrollment, upgrades and recovery.
+`
 
 // write creates output, which must not exist, and writes files and empty directories under it by
 // their slash-separated paths. It removes output when it fails.
@@ -219,244 +211,8 @@ func randomHex() string {
 	return hex.EncodeToString(data)
 }
 
-const fieldName = "name"
-
-// postgresOperator applies the bundle's CloudNativePG operator entry point.
-const postgresOperator = `apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata:
-  name: loco-postgres
-  namespace: flux-system
-spec:
-  interval: 5m
-  sourceRef:
-    kind: OCIRepository
-    name: platform-bundle
-  path: ./postgres-operator
-  prune: true
-  wait: true
-  timeout: 30m
-`
-
-// bundledPostgres adds the CloudNativePG operator to the control-plane base, makes the cluster
-// configuration, and so the control-plane release, wait for it, and turns on postgres.enabled.
-func bundledPostgres(files map[string][]byte) error {
-	const loco = "bases/control-plane/loco.yaml"
-	waits := false
-	documents, err := renderYAML(files[loco], func(document map[string]any) {
-		metadata, ok := document["metadata"].(map[string]any)
-		if !ok || metadata[fieldName] != "loco-cluster-config" {
-			return
-		}
-		spec, isMap := document["spec"].(map[string]any)
-		dependencies, isList := spec["dependsOn"].([]any)
-		if isMap && isList {
-			spec["dependsOn"] = append(dependencies, map[string]any{fieldName: "loco-postgres-operator"})
-			waits = true
-		}
-	})
-	if err != nil {
-		return err
-	}
-	if !waits {
-		return errors.New("loco-cluster-config has no dependsOn list")
-	}
-	files[loco] = append(documents, postgresOperator...)
-	return edit(files, "bases/control-plane/values/values.yaml", func(values map[string]any) error {
-		values["postgres"] = map[string]any{"enabled": true}
-		return nil
-	})
-}
-
-// edit applies update to the YAML object files holds at name.
-func edit(files map[string][]byte, name string, update func(map[string]any) error) error {
-	var value map[string]any
-	if err := yaml.Unmarshal(files[name], &value); err != nil {
-		return err
-	}
-	if err := update(value); err != nil {
-		return err
-	}
-	data, err := yaml.Marshal(value)
-	files[name] = data
-	return err
-}
-
-func substitute(value any, replacements *strings.Replacer) any {
-	switch current := value.(type) {
-	case string:
-		return replacements.Replace(current)
-	case map[string]any:
-		for key, item := range current {
-			current[key] = substitute(item, replacements)
-		}
-	case []any:
-		for i, item := range current {
-			current[i] = substitute(item, replacements)
-		}
-	}
-	return value
-}
-
-// renderYAML returns every document in data with update applied.
-func renderYAML(data []byte, update func(document map[string]any)) ([]byte, error) {
-	var result bytes.Buffer
-	decoder := yamlv3.NewDecoder(bytes.NewReader(data))
-	for {
-		var document map[string]any
-		err := decoder.Decode(&document)
-		if errors.Is(err, io.EOF) {
-			return result.Bytes(), nil
-		}
-		if err != nil {
-			return nil, err
-		}
-		if document == nil {
-			continue
-		}
-		update(document)
-		if err = writeDocument(&result, document); err != nil {
-			return nil, err
-		}
-	}
-}
-
-// clearSolvers empties certManager.issuer.solvers, which the operator chooses.
-func clearSolvers(values map[string]any) error {
-	certManager, ok := values["certManager"].(map[string]any)
-	issuer, isMap := certManager["issuer"].(map[string]any)
-	if !ok || !isMap {
-		return errors.New("example values have no certManager.issuer")
-	}
-	issuer["solvers"] = []any{}
-	return nil
-}
-
-// renderExample returns the example repository's files with the operator's settings filled in.
-func renderExample(repository, pin string, replacements *strings.Replacer) (map[string][]byte, error) {
-	files := map[string][]byte{}
-	if err := fs.WalkDir(example.Files, ".", func(name string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
-			return err
-		}
-		files[name], err = example.Files.ReadFile(name)
-		return err
-	}); err != nil {
-		return nil, err
-	}
-	for _, values := range []string{
-		controlPlaneDir + "/values/loco-control-plane.yaml",
-		workerDir + "/values/loco-worker.yaml",
-	} {
-		if err := edit(files, values, clearSolvers); err != nil {
-			return nil, err
-		}
-	}
-	for name, data := range files {
-		if strings.HasPrefix(name, "releases/") {
-			if err := edit(files, name, func(source map[string]any) error {
-				spec, ok := source["spec"].(map[string]any)
-				if !ok {
-					return errors.New("bundle source has no spec")
-				}
-				spec["url"] = repository
-				if path.Base(name) != "workers-staging.yaml" {
-					spec["ref"] = map[string]string{"digest": "sha256:" + pin}
-				}
-				return nil
-			}); err != nil {
-				return nil, err
-			}
-			data = files[name]
-		}
-		if !strings.HasSuffix(name, ".yaml") {
-			files[name] = []byte(replacements.Replace(string(data)))
-			continue
-		}
-		rendered, err := renderYAML(data, func(document map[string]any) { substitute(document, replacements) })
-		if err != nil {
-			return nil, err
-		}
-		files[name] = rendered
-	}
-	return files, nil
-}
-
-// singleCluster combines the two example clusters into one that runs both releases.
-func singleCluster(files map[string][]byte, options InitOptions) error {
-	files["bases/all/kustomization.yaml"] = []byte(
-		"apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\n" +
-			"resources: [loco.yaml, ../control-plane/values, ../worker/values]\n",
-	)
-	files["bases/all/loco.yaml"] = bytes.ReplaceAll(
-		files["bases/control-plane/loco.yaml"], []byte("./control-plane"), []byte("./all"))
-	const workerValues = controlPlaneDir + "/values/loco-worker.yaml"
-	files[workerValues] = files[workerDir+"/values/loco-worker.yaml"]
-	if err := edit(files, workerValues, func(values map[string]any) error {
-		values["certManager"] = map[string]any{"issuer": map[string]any{"create": false, "email": options.Admin}}
-		return nil
-	}); err != nil {
-		return err
-	}
-	const kustomization = controlPlaneDir + "/kustomization.yaml"
-	if err := edit(files, kustomization, func(cluster map[string]any) error {
-		cluster["resources"] = []string{"../../releases/control-plane.yaml", "../../bases/all"}
-		generators, ok := cluster["configMapGenerator"].([]any)
-		if !ok {
-			return errors.New("cluster has no values generators")
-		}
-		cluster["configMapGenerator"] = append(generators, map[string]any{
-			fieldName:   "loco-worker-values",
-			"namespace": "flux-system",
-			"files":     []string{"values.yaml=values/loco-worker.yaml"},
-		})
-		return nil
-	}); err != nil {
-		return err
-	}
-	cluster := path.Join("clusters", options.Name)
-	files[kustomization] = bytes.ReplaceAll(
-		files[kustomization], []byte("./"+controlPlaneDir+"/config"), []byte("./"+cluster+"/config"))
-	maps.DeleteFunc(files, func(name string, _ []byte) bool { return strings.HasPrefix(name, workerDir+"/") })
-	for _, name := range slices.Collect(maps.Keys(files)) {
-		if file, ok := strings.CutPrefix(name, controlPlaneDir+"/"); ok {
-			data := files[name]
-			delete(files, name)
-			files[path.Join(cluster, file)] = data
-		}
-	}
-	files["README.md"] = fmt.Appendf(nil, `# Loco single-cluster repository
-
-This repository installs a control plane and worker on one cluster through Flux.
-Bootstrap Flux against clusters/%s with Flux 2.10.0 or later.
-
-The combined base selects the bundle's ./all entry point. releases/control-plane.yaml
-pins its bundle digest. Per-release overrides live in clusters/%s/values/;
-shared defaults live under bases/. Review endpoints, credentials and certificate settings.
-
-The Secret files are plaintext: encrypt them before committing, or supply the named
-Secrets through External Secrets. Keep the seal key in offline custody.
-Use locoadm cluster create with --kube-context to deliver the worker join token after Flux bootstrap.
-
-See https://docs.loco.build/reference/installation for enrollment, upgrades and recovery.
-`, options.Name, options.Name)
-	return nil
-}
-
-func writeDocument(output *bytes.Buffer, document any) error {
-	encoded, err := yaml.Marshal(document)
-	if err != nil {
-		return err
-	}
-	output.Write(encoded)
-	output.WriteString("---\n")
-	return nil
-}
-
-// bundledRegistry turns on the control-plane chart's registry at hostname.
-func bundledRegistry(files map[string][]byte, hostname string) error {
-	return edit(files, controlPlaneDir+"/values/loco-control-plane.yaml", func(values map[string]any) error {
-		values["registry"] = map[string]any{"enabled": true, "hostname": hostname}
-		return nil
-	})
+func sealKey() string {
+	data := make([]byte, sealKeyBytes)
+	_, _ = rand.Read(data)
+	return base64.StdEncoding.EncodeToString(data)
 }

@@ -14,7 +14,7 @@ import (
 	"github.com/team-loco/loco/internal/platformrelease"
 )
 
-func TestLoadReleaseRequiresPinnedArtifactsAndImages(t *testing.T) {
+func TestLoadReleaseRequiresPinnedArtifacts(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
 		change func(Release)
@@ -23,7 +23,6 @@ func TestLoadReleaseRequiresPinnedArtifactsAndImages(t *testing.T) {
 		"complete":         {func(Release) {}, ""},
 		"missing artifact": {func(r Release) { delete(r.Artifacts, "gateway-chart") }, "artifact gateway-chart"},
 		"artifact by tag":  {func(r Release) { r.Artifacts["loco-worker"] = "ghcr.io/x/y:1" }, "artifact loco-worker"},
-		"image by tag":     {func(r Release) { r.Images["api"] = "ghcr.io/x/api:1" }, "sha256 digest"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

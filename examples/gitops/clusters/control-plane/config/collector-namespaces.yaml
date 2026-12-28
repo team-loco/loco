@@ -1,3 +1,4 @@
+# Namespaces of the collectors that send Loco's own logs, metrics and traces.
 apiVersion: v1
 kind: Namespace
 metadata:

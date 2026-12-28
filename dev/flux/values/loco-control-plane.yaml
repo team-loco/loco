@@ -1,10 +1,13 @@
+controlPlaneHostname: api.{{ .Domain }}
+ui: {hostname: {{ .Domain }}}
+obsProxy: {ingest: {hostname: ingest.{{ .Domain }}}}
 api:
+  systemAdmins: [dev@loco.test]
   registry: {auth: static}
   env:
     AUTH_ISSUERS: '[{"name":"local","issuer":"http://dex.{{ .Domain }}:{{ .DexPort }}/dex","audience":"loco","web":{"clientId":"loco","scopes":"openid profile email"}}]'
     AUTH_SIGNUP_MODE: open
     WEB_URL: {{ .WebURL }}
-    CORS_ALLOWED_ORIGINS: {{ .WebURL }}
     LOCO_TARGET_PLATFORM: {{ .Platform }}
     LOCO_SOURCE_BUCKET_ENDPOINT: http://s3.{{ .Domain }}:{{ .S3Port }}
     LOCO_SOURCE_BUCKET: loco-sources

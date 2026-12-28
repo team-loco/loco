@@ -16,7 +16,11 @@ import (
 	"github.com/team-loco/loco/tools/internal/operatorrepo"
 )
 
-const localIdentity = "local"
+const (
+	localIdentity       = "local"
+	controlPlaneRelease = "loco-control-plane"
+	workerRelease       = "loco-worker"
+)
 
 func (cfg config) install(ctx context.Context) error {
 	if err := os.MkdirAll(filepath.Dir(cfg.kubeconfig()), 0700); err != nil {
@@ -53,6 +57,9 @@ func (cfg config) install(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// A repository generated again holds a placeholder region.
+	_, err = os.Stat(cfg.repository().Path)
+	unregistered := len(identity) == 0 || os.IsNotExist(err)
 	entry := "./control-plane"
 	if len(identity) > 0 {
 		entry = "./all"
@@ -104,6 +111,8 @@ func (cfg config) install(ctx context.Context) error {
 		if createErr != nil {
 			return createErr
 		}
+	}
+	if unregistered {
 		if err = cfg.recordRegion(ctx); err != nil {
 			return err
 		}
@@ -129,7 +138,7 @@ func (cfg config) deploy(ctx context.Context, suspend bool) error {
 
 func (cfg config) deployEntry(ctx context.Context, suspend bool, entry string) error {
 	if suspend {
-		_, err := cfg.flux(ctx, "suspend", "helmrelease", "loco-control-plane", "loco-worker")
+		_, err := cfg.flux(ctx, "suspend", "helmrelease", controlPlaneRelease, workerRelease)
 		return err
 	}
 	output, err := command(
@@ -195,11 +204,7 @@ func (cfg config) deployEntry(ctx context.Context, suspend bool, entry string) e
 	if cfg.PullAuth, err = auth("nodes", "loco-dev-nodes"); err != nil {
 		return err
 	}
-	repo := operatorrepo.Repository{
-		Path:    filepath.Join(cfg.State, "repo"),
-		Cluster: localIdentity,
-		Source:  "local-config",
-	}
+	repo := cfg.repository()
 	if _, statErr := os.Stat(repo.Path); os.IsNotExist(statErr) {
 		if err = cfg.initializeRepo(ctx, repo, manifest.Bundle); err != nil {
 			return err
@@ -261,10 +266,10 @@ func (cfg config) deployEntry(ctx context.Context, suspend bool, entry string) e
 		"loco-crds",
 		"loco-infra",
 		"loco-cluster-config",
-		"loco-control-plane",
+		controlPlaneRelease,
 	}
 	if entry == "./all" {
-		layers = append(layers, "loco-worker")
+		layers = append(layers, workerRelease)
 	}
 	for _, layer := range layers {
 		if _, err = cfg.flux(ctx, "reconcile", "kustomization", layer, "--timeout=10m"); err != nil {
@@ -319,15 +324,15 @@ func (cfg config) recordRegion(ctx context.Context) error {
 	}
 	for _, cluster := range listed.Clusters {
 		if cluster.Name == localIdentity && cluster.RemovedAt == "" {
-			repo := operatorrepo.Repository{Path: filepath.Join(cfg.State, "repo"), Cluster: localIdentity}
+			repo := cfg.repository()
 			if err = operatorrepo.Merge(
-				repo.Values("loco-worker"),
+				repo.Values(workerRelease),
 				[]byte("global: {region: "+cluster.Region+"}\n"),
 			); err != nil {
 				return err
 			}
 			return operatorrepo.Merge(
-				repo.Values("loco-control-plane"),
+				repo.Values(controlPlaneRelease),
 				fmt.Appendf(
 					nil,
 					"api: {env: {LOCO_DEFAULT_REGION: %[1]s}}\nplatformTelemetry: {region: %[1]s}\n",
@@ -339,6 +344,12 @@ func (cfg config) recordRegion(ctx context.Context) error {
 	return errors.New("locoadm cluster list shows no local cluster")
 }
 
+func (cfg config) repository() operatorrepo.Repository {
+	return operatorrepo.Repository{
+		Path: filepath.Join(cfg.State, "repo"), Cluster: localIdentity, Source: "local-config",
+	}
+}
+
 func (cfg config) initializeRepo(ctx context.Context, repo operatorrepo.Repository, bundle string) error {
 	destination := repo.Path
 	scratch, err := os.MkdirTemp(cfg.State, "init-")
@@ -347,15 +358,22 @@ func (cfg config) initializeRepo(ctx context.Context, repo operatorrepo.Reposito
 	}
 	defer os.RemoveAll(scratch)
 	repo.Path = filepath.Join(scratch, "repo")
-	env := filepath.Join(cfg.State, "api.env")
-	if err = cfg.render("dev/flux/values/api.env", env); err != nil {
+	if _, err = cfg.locoadm(ctx, "init", "--flux", "--single-cluster", "--name", repo.Cluster,
+		"--output", repo.Path, "--bundle", "oci://"+bundle); err != nil {
 		return err
 	}
-	if _, err = cfg.locoadm(ctx, "init", "--flux", "--single-cluster", "--name", repo.Cluster,
-		"--output", repo.Path, "--api", cfg.apiURL(), "--web", cfg.WebURL,
-		"--domain", "apps."+cfg.Domain, "--region", localIdentity, "--admin", "dev@loco.test",
-		"--ingest", "ingest."+cfg.Domain, "--bundle", "oci://"+bundle, "--api-env-file", env); err != nil {
+	if err = cfg.render("dev/flux/values/api-env.yaml", repo.Config("api-env.yaml")); err != nil {
 		return err
+	}
+	// recordRegion replaces the regions once the API has registered the cluster.
+	for release, region := range map[string]string{
+		controlPlaneRelease: "platformTelemetry", workerRelease: "global",
+	} {
+		if err = operatorrepo.Merge(
+			repo.Values(release), []byte(region+": {region: "+localIdentity+"}\n"),
+		); err != nil {
+			return err
+		}
 	}
 	path := filepath.Join(cfg.State, "fixture-resources.yaml")
 	if err = cfg.render("dev/flux/values/secrets.yaml", path); err != nil {
@@ -373,7 +391,7 @@ func (cfg config) initializeRepo(ctx context.Context, repo operatorrepo.Reposito
 
 func (cfg config) mergeValues(repo operatorrepo.Repository) error {
 	var err error
-	for _, release := range []string{"loco-control-plane", "loco-worker"} {
+	for _, release := range []string{controlPlaneRelease, workerRelease} {
 		path := filepath.Join(cfg.State, release+"-overrides.yaml")
 		if err = cfg.render("dev/flux/values/"+release+".yaml", path); err != nil {
 			return err

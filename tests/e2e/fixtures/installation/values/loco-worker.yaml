@@ -1,3 +1,4 @@
+env: {CONTROL_PLANE_URL: http://api.installation.test}
 envoyProxy:
   tls: {minVersion: "1.3"}
 metrics-server:
@@ -11,6 +12,7 @@ registry:
   auth: static
   pullSecretName: loco-registry-pull
 global:
+  region: us-ca-1
   domain:
     apps: {{ .AppDomains | json }}
   exporter:

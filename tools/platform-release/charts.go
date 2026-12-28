@@ -2,9 +2,13 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 
@@ -12,6 +16,9 @@ import (
 )
 
 const yamlIndent = 2
+
+// imageNames are the components a release publishes a container image for.
+var imageNames = slices.Sorted(maps.Keys(dockerfiles))
 
 // packagedCharts packages both Loco charts for the release in manifest.
 func (t *tool) packagedCharts(manifest releaseManifest) ([]artifact, error) {
@@ -33,11 +40,7 @@ func (t *tool) packagedCharts(manifest releaseManifest) ([]artifact, error) {
 
 // packagedChart packages a Loco chart at the release's version, with the release's values as its defaults.
 func (t *tool) packagedChart(directory, name string, manifest releaseManifest) (artifact, error) {
-	release, ok := platformrelease.Lookup(name)
-	if !ok {
-		return artifact{}, fmt.Errorf("unknown chart %s", name)
-	}
-	if err := platformrelease.ValidateImages(manifest.Images); err != nil {
+	if err := validateImages(manifest.Images); err != nil {
 		return artifact{}, err
 	}
 	source := filepath.Join(directory, name)
@@ -49,7 +52,7 @@ func (t *tool) packagedChart(directory, name string, manifest releaseManifest) (
 	if err != nil {
 		return artifact{}, err
 	}
-	values, err = withDefaults(values, release.Values(manifest.Version, manifest.CoreCommit, manifest.Images))
+	values, err = withDefaults(values, chartDefaults(name, manifest))
 	if err != nil {
 		return artifact{}, fmt.Errorf("set the release's values of %s: %w", name, err)
 	}
@@ -77,6 +80,41 @@ func (t *tool) packagedChart(directory, name string, manifest releaseManifest) (
 	}
 	metadata[fieldVersion], metadata["appVersion"] = manifest.Version, manifest.Version
 	return artifact{name, manifest.Version, data, metadata, helmLayerType}, nil
+}
+
+// validateImages requires a digest-pinned reference for every image.
+func validateImages(images map[string]string) error {
+	for _, name := range imageNames {
+		reference, ok := images[name]
+		if !ok {
+			return fmt.Errorf("missing image %s", name)
+		}
+		if _, pinned, _ := strings.Cut(reference, "@"); !digestPattern.MatchString(pinned) {
+			return errors.New("image reference must contain a sha256 digest")
+		}
+	}
+	return nil
+}
+
+// chartDefaults returns the defaults a release sets on a Loco chart. The images have passed validateImages.
+func chartDefaults(name string, manifest releaseManifest) object {
+	image := func(component string) object {
+		repository, pinned, _ := strings.Cut(manifest.Images[component], "@")
+		return object{"repository": repository, "tag": "sha-" + manifest.CoreCommit + "@" + pinned}
+	}
+	if name == platformrelease.Worker {
+		return object{
+			imageAgent:      object{fieldImage: image(imageAgent), fieldReleaseVersion: manifest.Version},
+			imageController: object{fieldImage: image(imageController)},
+			"builds":        object{"builderImage": image(imageBuilder)},
+			"gateway-helm":  object{fieldEnabled: false},
+		}
+	}
+	return object{
+		imageAPI:   object{fieldImage: image(imageAPI), fieldReleaseVersion: manifest.Version},
+		imageUI:    object{fieldImage: image(imageUI)},
+		"obsProxy": object{fieldImage: image(imageObsProxy)},
+	}
 }
 
 // withDefaults returns a values file with defaults set and its comments kept. The file must hold every key it sets.

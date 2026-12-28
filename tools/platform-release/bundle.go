@@ -10,29 +10,33 @@ import (
 )
 
 const (
-	kindKustomization  = "Kustomization"
-	kindOCIRepository  = "OCIRepository"
-	imageAgent         = "agent"
-	imageAPI           = "api"
-	artifactsName      = "artifacts"
-	certManagerName    = "cert-manager"
-	controlPlaneName   = "control-plane"
-	crdsName           = "crds"
-	postgresLayer      = "postgres-operator"
-	cloudNativePG      = "cloudnative-pg"
-	cloudNativePGChart = cloudNativePG + "-chart"
-	infraLayer         = "infra"
-	namespacesLayer    = "namespaces"
-	workerLayer        = "worker"
-	imageController    = "controller"
-	fieldDigest        = "digest"
-	fieldEnabled       = "enabled"
-	fieldImage         = "image"
-	fieldInterval      = "interval"
-	fieldMediaType     = "mediaType"
-	fieldNamespace     = "namespace"
-	fluxNamespace      = "flux-system"
-	reconcilerAccount  = "platform-reconciler"
+	kindKustomization   = "Kustomization"
+	kindOCIRepository   = "OCIRepository"
+	imageAgent          = "agent"
+	imageAPI            = "api"
+	artifactsName       = "artifacts"
+	certManagerName     = "cert-manager"
+	controlPlaneName    = "control-plane"
+	crdsName            = "crds"
+	postgresLayer       = "postgres-operator"
+	cloudNativePG       = "cloudnative-pg"
+	cloudNativePGChart  = cloudNativePG + "-chart"
+	infraLayer          = "infra"
+	namespacesLayer     = "namespaces"
+	workerLayer         = "worker"
+	imageController     = "controller"
+	imageBuilder        = "builder"
+	imageObsProxy       = "obs-proxy"
+	imageUI             = "ui"
+	fieldReleaseVersion = "releaseVersion"
+	fieldDigest         = "digest"
+	fieldEnabled        = "enabled"
+	fieldImage          = "image"
+	fieldInterval       = "interval"
+	fieldMediaType      = "mediaType"
+	fieldNamespace      = "namespace"
+	fluxNamespace       = "flux-system"
+	reconcilerAccount   = "platform-reconciler"
 )
 
 type object = map[string]any
@@ -43,10 +47,10 @@ var charts = []string{"loco-worker", "loco-control-plane"}
 var dockerfiles = map[string]string{
 	imageAgent:      "agent/Dockerfile",
 	imageController: "controller/Dockerfile",
-	"builder":       "builder/Dockerfile",
-	"obs-proxy":     "observability-proxy/Dockerfile",
+	imageBuilder:    "builder/Dockerfile",
+	imageObsProxy:   "observability-proxy/Dockerfile",
 	imageAPI:        "api/Dockerfile",
-	"ui":            "web/Dockerfile",
+	imageUI:         "web/Dockerfile",
 }
 
 type releaseManifest struct {
@@ -192,7 +196,7 @@ func buildBundle(manifest releaseManifest, ns object) (releaseFiles, error) {
 	_, pinned, _ := strings.Cut(crdBundle, "@")
 	fields(crds, fieldMetadata)["annotations"] = object{"platform.loco.io/artifact-digest": pinned}
 	writeLayer(crdsName, []object{crdSource, crds})
-	if err = platformrelease.ValidateImages(manifest.Images); err != nil {
+	if err = validateImages(manifest.Images); err != nil {
 		return nil, err
 	}
 	helmRelease := func(name string, dependencies []string) ([]object, error) {
@@ -235,7 +239,7 @@ func buildBundle(manifest releaseManifest, ns object) (releaseFiles, error) {
 				"chartRef":           object{fieldKind: kindOCIRepository, fieldName: name + "-chart"},
 				"dependsOn":          depends,
 				"valuesFrom":         valuesFrom,
-				"values":             chart.Values(manifest.Version, manifest.CoreCommit, manifest.Images),
+				"values":             chart.Values(),
 				"install": object{
 					"createNamespace": false,
 					crdsName:          "Skip",

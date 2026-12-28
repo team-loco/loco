@@ -1,3 +1,4 @@
+# Token that Loco's own logs, metrics and traces are sent with. All three copies hold the same one.
 apiVersion: v1
 kind: Secret
 metadata:

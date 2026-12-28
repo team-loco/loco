@@ -1,20 +1,20 @@
 package gitops
 
 import (
+	"bytes"
 	"fmt"
-	"maps"
 	"path"
 	"strings"
-
-	"helm.sh/helm/v4/pkg/chart/v2/loader"
-	"sigs.k8s.io/yaml"
 )
 
 // SolversURL is the documentation of the certificate solvers an operator configures.
 const SolversURL = "https://docs.loco.build/reference/installation#configure-certificate-solvers"
 
-// writeInstallation writes the directories locoadm install reads: for each cluster in the repository, one complete
-// values file per Helm release and the cluster's manifests under secrets/.
+// fluxAnnotations are the annotations only Flux reads.
+const fluxAnnotations = "  annotations:\n    kustomize.toolkit.fluxcd.io/prune: disabled\n"
+
+// writeInstallation writes the directories locoadm install reads: for each cluster in the repository, one values file
+// per Loco chart and the cluster's manifests under secrets/.
 func writeInstallation(repository map[string][]byte, options InitOptions) error {
 	files := map[string][]byte{"README.md": installationReadme(options)}
 	for name, data := range repository {
@@ -26,20 +26,12 @@ func writeInstallation(repository map[string][]byte, options InitOptions) error 
 		if !options.SingleCluster && cluster == path.Base(workerDir) {
 			cluster = "worker"
 		}
-		if release, isValues := strings.CutPrefix(file, "values/"); isValues {
-			role := strings.TrimSuffix(strings.TrimPrefix(release, "loco-"), ".yaml")
-			values, err := mergeValues(repository[path.Join("bases", role, "values", "values.yaml")], data)
-			if err != nil {
-				return err
-			}
-			files[path.Join(cluster, release)] = values
-		}
-		if manifest, isConfig := strings.CutPrefix(file, "config/"); isConfig && manifest != "kustomization.yaml" {
-			manifests, err := renderYAML(data, removeFluxAnnotations)
-			if err != nil {
-				return err
-			}
-			files[path.Join(cluster, "secrets", manifest)] = manifests
+		directory, file := path.Split(file)
+		switch {
+		case directory == "values/":
+			files[path.Join(cluster, file)] = data
+		case directory == "config/" && file != "kustomization.yaml":
+			files[path.Join(cluster, "secrets", file)] = bytes.ReplaceAll(data, []byte(fluxAnnotations), nil)
 		}
 	}
 	if options.SingleCluster {
@@ -48,60 +40,34 @@ func writeInstallation(repository map[string][]byte, options InitOptions) error 
 	return write(options.Output, files, "worker/secrets")
 }
 
-// removeFluxAnnotations drops the settings Flux reads from a manifest's annotations.
-func removeFluxAnnotations(manifest map[string]any) {
-	metadata, ok := manifest["metadata"].(map[string]any)
-	if !ok {
-		return
-	}
-	annotations, ok := metadata["annotations"].(map[string]any)
-	if !ok {
-		return
-	}
-	maps.DeleteFunc(annotations, func(name string, _ any) bool { return strings.Contains(name, ".fluxcd.io/") })
-	if len(annotations) == 0 {
-		delete(metadata, "annotations")
-	}
-}
-
-// mergeValues returns base with overrides applied the way Helm layers one values file over another.
-func mergeValues(base, overrides []byte) ([]byte, error) {
-	var values, layer map[string]any
-	if err := yaml.Unmarshal(base, &values); err != nil {
-		return nil, err
-	}
-	if err := yaml.Unmarshal(overrides, &layer); err != nil {
-		return nil, err
-	}
-	return yaml.Marshal(loader.MergeMaps(values, layer))
-}
-
 func installationReadme(options InitOptions) []byte {
 	const readme = `# Loco installation
 
 %s
 
-Secrets are plaintext. Keep this directory private, and encrypt the Secrets before committing them.
-Keep an offline copy of %s/secrets/openbao-seal.yaml. Without its key, the secrets Loco stores
-cannot be read.
+Before you install:
 
-Before installing:
-
-%s- Set certManager.issuer.solvers in %s
-  to the ACME solver for your DNS provider, and add the Secret it reads to secrets/. Example:
-  ` + SolversURL + `
+1. Edit both values files. Replace every example.com value and fill in every empty one, such as the region.
+2. Edit %[2]s/secrets/api-env.yaml, which holds the database, the identity provider and the registry.
+3. Set certManager.issuer.solvers to the solver of your DNS provider, and add the Secret it reads to secrets/:
+   ` + SolversURL + `
 
 Then run, from this directory:
 
-%s
+%[3]s
+
+It names every value that is still missing before it changes a cluster.
+
+These are plain Helm values and Kubernetes manifests, so Helm and kubectl can install Loco without locoadm. Create the
+loco-system and cert-manager namespaces before you apply secrets/:
+https://docs.loco.build/reference/installation#install-the-charts-with-other-tools
+
+The Secrets are plaintext. Keep this directory private, and encrypt the Secrets before committing them.
+Keep an offline copy of %[2]s/secrets/openbao-seal.yaml. Without its key, the secrets Loco stores
+cannot be read.
 
 See https://docs.loco.build/reference/installation for every setting.
 `
-	registry := ""
-	if options.Registry == "" {
-		registry = "- Set api.registry.service in loco-control-plane.yaml to the service name your registry\n" +
-			"  requests tokens for.\n"
-	}
 	if options.SingleCluster {
 		return fmt.Appendf(nil, readme,
 			fmt.Sprintf(`One cluster runs the control plane and the worker:
@@ -110,8 +76,6 @@ See https://docs.loco.build/reference/installation for every setting.
 - %[1]s/loco-worker.yaml: Helm values of the worker
 - %[1]s/secrets/: Kubernetes manifests applied to the cluster`, options.Name),
 			options.Name,
-			registry,
-			options.Name+"/loco-control-plane.yaml",
 			"    locoadm install ./"+options.Name+" --kube-context CONTEXT")
 	}
 	return fmt.Appendf(nil, readme,
@@ -121,8 +85,6 @@ See https://docs.loco.build/reference/installation for every setting.
 - worker/loco-worker.yaml: Helm values of the worker
 - control-plane/secrets/ and worker/secrets/: Kubernetes manifests applied to that cluster`,
 		"control-plane",
-		registry,
-		"both values files",
 		`    locoadm install ./control-plane --kube-context CONTROL_PLANE_CONTEXT
     locoadm install ./worker --kube-context WORKER_CONTEXT`)
 }

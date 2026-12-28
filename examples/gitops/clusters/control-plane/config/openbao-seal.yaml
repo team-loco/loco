@@ -1,12 +1,9 @@
-{
-  "apiVersion": "v1",
-  "kind": "Secret",
-  "metadata": {
-    "name": "openbao-seal",
-    "namespace": "loco-system"
-  },
-  "type": "Opaque",
-  "stringData": {
-    "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
-  }
-}
+# Key that OpenBao encrypts its storage with. Keep an offline copy: without it, the secrets Loco stores cannot be read.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: openbao-seal
+  namespace: loco-system
+type: Opaque
+stringData:
+  key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=

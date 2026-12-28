@@ -12,8 +12,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-
-	"github.com/team-loco/loco/internal/platformrelease"
 )
 
 func testTool(t *testing.T) *tool {
@@ -205,7 +203,7 @@ func (fixture commandFixture) docker() error {
 		tag = fixture.args[len(fixture.args)-1]
 	}
 	name := ""
-	for _, candidate := range platformrelease.Images {
+	for _, candidate := range imageNames {
 		if strings.Contains(tag, "-"+candidate+":") {
 			name = candidate
 			break
@@ -238,7 +236,7 @@ func (fixture commandFixture) docker() error {
 			if checkErr != nil {
 				return checkErr
 			}
-			if len(matches) == len(platformrelease.Images) {
+			if len(matches) == len(imageNames) {
 				break
 			}
 			if time.Now().After(deadline) {

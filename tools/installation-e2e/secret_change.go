@@ -25,7 +25,7 @@ var (
 )
 
 const (
-	// removedVariable is set in the fixture's api.env.
+	// removedVariable is set in the fixture's api-env.yaml.
 	removedVariable    = "ORG_LINKS"
 	addedVariable      = "LOCO_API_TOKEN_MAX_LIFETIME"
 	addedTokenLifetime = 1000 * time.Hour

@@ -1,18 +1,42 @@
+# Helm values of the loco-worker chart. Replace every example.com value and fill in every empty one.
+# Every setting: https://github.com/team-loco/loco/blob/main/charts/loco-worker/README.md
+
+env:
+  # URL of the API, on controlPlaneHostname in loco-control-plane.yaml.
+  CONTROL_PLANE_URL: https://api.example.com
+
 global:
-  region: us-ca-1
+  # Region code of this cluster, such as us-ca-1. The codes: https://docs.loco.build/reference/regions
+  region: ""
   domain:
+    # Domains that apps get their hostnames under.
     apps:
       - apps.example.com
   exporter:
+    # URL that logs, metrics and traces go to, on obsProxy.ingest.hostname in loco-control-plane.yaml.
     endpoint: https://ingest.example.com
+    ingestToken:
+      enabled: true
+
+agent:
+  joinToken:
+    # The Secret that registering the worker creates.
+    existingSecret: loco-agent-join-token
+
+registry:
+  # The same as api.registry.auth in loco-control-plane.yaml.
+  auth: token
+
 certManager:
   issuer:
+    # Email of the Let's Encrypt account.
     email: admin@example.com
-    solvers:
-      - dns01:
-          cloudflare:
-            apiTokenSecretRef:
-              name: cloudflare-api-token
-              key: api-token
-env:
-  CONTROL_PLANE_URL: https://api.example.com
+    # The cert-manager solver of your DNS provider. A Secret it reads goes in the cert-manager namespace.
+    # Every provider: https://cert-manager.io/docs/configuration/acme/dns01/
+    solvers: []
+    # solvers:
+    #   - dns01:
+    #       cloudflare:
+    #         apiTokenSecretRef:
+    #           name: cloudflare-api-token
+    #           key: api-token

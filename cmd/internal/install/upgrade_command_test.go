@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -227,8 +226,7 @@ func TestFailedUpgradeNamesOnlyTheChartsItChanged(t *testing.T) {
 
 func TestUpgradeReusesTheInstalledSettings(t *testing.T) {
 	first, next := install.Publish(t, "1.0.0"), install.Publish(t, "1.0.1")
-	next.Commit = strings.Repeat("c", 40)
-	path := writeDirectory(t, "api: {replicaCount: 3}", nil)
+	path := writeDirectory(t, "api: {replicaCount: 3, image: {repository: mirror.test/api}}", nil)
 	// The cert-manager chart refuses settings it does not know.
 	require.NoError(t, os.WriteFile(filepath.Join(path, "cert-manager.yaml"), []byte("replicaCount: 2"), 0600))
 	fixture := install.NewInstalled(t, path, first, "")
@@ -236,8 +234,7 @@ func TestUpgradeReusesTheInstalledSettings(t *testing.T) {
 	out, err := upgradeCommand(t, next)
 	require.NoError(t, err)
 	require.Contains(t, out, "Loco 1.0.1 is installed")
-	require.Contains(t, fixture.Values(t), "sha-"+next.Commit)
-	require.Contains(t, fixture.Values(t), "replicas=3")
+	require.Equal(t, "mirror.test/api:pin-1.0.1 replicas=3 version=1.0.1", fixture.Values(t))
 	version, values := fixture.CertManager(t)
 	require.Equal(t, "1.0.1", version)
 	require.Equal(t, map[string]any{"replicaCount": 2.0}, values)

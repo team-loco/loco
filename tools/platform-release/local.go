@@ -11,8 +11,6 @@ import (
 	"sync"
 
 	"github.com/team-loco/loco/tools/internal/imageinputs"
-
-	"github.com/team-loco/loco/internal/platformrelease"
 )
 
 const (
@@ -71,9 +69,9 @@ func (t *tool) localRelease(r *registry, options localOptions) (releaseManifest,
 	if err != nil {
 		return manifest, err
 	}
-	results := make([]imageResult, len(platformrelease.Images))
+	results := make([]imageResult, len(imageNames))
 	var workers sync.WaitGroup
-	for index, name := range platformrelease.Images {
+	for index, name := range imageNames {
 		workers.Go(func() {
 			results[index] = t.publishImage(
 				r,
@@ -89,7 +87,7 @@ func (t *tool) localRelease(r *registry, options localOptions) (releaseManifest,
 	}
 	workers.Wait()
 	nextCache := map[string]imageCacheEntry{}
-	for index, name := range platformrelease.Images {
+	for index, name := range imageNames {
 		result := results[index]
 		if result.err != nil {
 			return manifest, fmt.Errorf("%s: %w", name, result.err)
@@ -220,7 +218,7 @@ func (t *tool) imageInputs(cachePath string) (map[string]imageCacheEntry, map[st
 			return nil, nil, err
 		}
 		files := strings.FieldsFunc(output, func(r rune) bool { return r == 0 })
-		for _, name := range platformrelease.Images {
+		for _, name := range imageNames {
 			sum, err := imageinputs.Fingerprint(t.root, dockerfiles[name], files)
 			if err != nil {
 				return nil, nil, fmt.Errorf("fingerprint %s: %w", name, err)

@@ -2,7 +2,7 @@
 title: "Installation"
 ---
 
-`locoadm` installs Loco on Kubernetes with three commands: `init` writes the settings and Secrets of a new installation to a directory, `install` installs them on a cluster, and `upgrade` moves a cluster to a newer version. It needs a kubeconfig context with cluster-admin rights, and no `helm`, `kubectl` or `flux` binary.
+`locoadm` installs Loco on Kubernetes with three commands: `init` writes starter settings and Secrets to a directory, `install` installs them on a cluster, and `upgrade` moves a cluster to a newer version. It needs a kubeconfig context with cluster-admin rights, and no `helm`, `kubectl` or `flux` binary.
 
 1. Install `locoadm`:
 
@@ -10,29 +10,15 @@ title: "Installation"
    curl -fsSL https://loco.build/install.sh | sh -s -- --binary locoadm
    ```
 
-2. [Prepare the infrastructure](#prepare-infrastructure) and put its credentials in `api.env`, such as:
+2. [Prepare the infrastructure](#prepare-infrastructure): the clusters, a PostgreSQL database, an identity provider, a registry and DNS.
 
-   ```text
-   DATABASE_URL=postgresql://loco:PASSWORD@postgres.example.com:5432/loco
-   AUTH_ISSUERS=[{"name":"example","issuer":"https://login.example.com","audience":"CLIENT_ID","web":{"clientId":"CLIENT_ID","scopes":"openid profile email"}}]
-   LOCO_REGISTRY_HOST=registry.example.com
-   LOCO_SOURCE_BUCKET=loco-source
-   LOCO_SOURCE_BUCKET_REGION=us-west-2
-   LOCO_SOURCE_BUCKET_ACCESS_KEY_ID=ACCESS_KEY_ID
-   LOCO_SOURCE_BUCKET_SECRET_ACCESS_KEY=SECRET_ACCESS_KEY
-   ```
-
-3. Write the settings:
+3. Write the starter files:
 
    ```sh
-   locoadm init --output ./loco \
-     --api https://api.example.com --web https://app.example.com \
-     --domain apps.example.com --ingest ingest.example.com \
-     --region us-ca-1 --admin admin@example.com \
-     --api-env-file ./api.env
+   locoadm init --output ./loco
    ```
 
-4. [Edit the files](#write-the-settings): set the [certificate solvers](#configure-certificate-solvers) in both values files and, for an [external registry](#external-registry), `api.registry.service` in the control-plane values. `install` refuses to run until you do.
+4. [Fill in the settings](#write-the-settings). Replace every `example.com` value in `loco/control-plane/loco-control-plane.yaml`, `loco/control-plane/secrets/api-env.yaml` and `loco/worker/loco-worker.yaml`, and set the region and the [certificate solvers](#configure-certificate-solvers) in both values files.
 
 5. [Install](#install) the control plane, create its DNS records, and install a worker once the API answers over HTTPS:
 
@@ -41,6 +27,8 @@ title: "Installation"
    curl -f https://api.example.com/readyz
    locoadm install ./loco/worker --kube-context worker --name worker-1
    ```
+
+   `install` names every setting that is still missing before it changes a cluster.
 
 To move to a newer version later, run [`locoadm upgrade`](#upgrade). Loco's charts can also be installed [through Flux](#install-through-flux) or [with other tools](#install-the-charts-with-other-tools).
 
@@ -93,12 +81,11 @@ The API exchanges the sign-in code and sets Loco session cookies. The control-pl
 
 ## Write the settings
 
-`locoadm init` takes the public URLs, the app domain, the first administrator's email and the `api.env` file. [API environment](api-environment.md) lists every variable the file can set. To deploy from GitHub, run `locoadm github-app create` first and add the lines of the file it writes to `./api.env`; see [GitHub](api-environment.md#github).
-
-`--domain` is the app domain services are named under. `--ingest` is the control plane's public hostname that workers send logs, metrics and traces to. `--region` is the worker's region code. It also becomes the control plane's `platformTelemetry.region`, which [platform telemetry](../operations/platform-telemetry.md) requires; platform telemetry is on by default. `init` writes one directory per cluster:
+`locoadm init --output ./loco` writes one directory per cluster:
 
 ```text
 loco/
+  README.md
   control-plane/
     loco-control-plane.yaml   Helm values of the control plane
     secrets/                  Namespaces and Secrets of the control plane
@@ -109,13 +96,35 @@ loco/
 
 For a control plane and worker on one cluster, add `--single-cluster --name local`. It writes one directory, `loco/local/`, with both values files and `secrets/`. Each release runs its own collectors; see [platform telemetry](../operations/platform-telemetry.md#configure-it).
 
-`init` generates a static OpenBao seal key, the ClickHouse credentials and the system ingest token, and writes them and the API environment as plaintext Secret files with mode `0600`. Keep the directory private, and encrypt the Secrets before committing it. Keep an offline copy of `secrets/openbao-seal.yaml`: without its key, nobody can read the secrets Loco stores.
+The files are ordinary Helm values and Kubernetes manifests, and a comment above each setting says what it is. Fill them in:
 
-Before installing, set the [certificate solvers](#configure-certificate-solvers) in each values file that has `solvers: []`, set `api.registry.service` in the control-plane values for an [external registry](#external-registry), and add any Secret the values name to `secrets/`. `install` applies every Namespace and Secret in that directory.
+1. In `loco-control-plane.yaml`, set the hostnames of the API, the dashboard and the telemetry ingest, the dashboard's URL in `api.env.WEB_URL`, and the first administrator's email in `api.systemAdmins`.
+2. In `loco-worker.yaml`, set `global.domain.apps` to the domains apps get their hostnames under, such as `apps.example.com`.
+3. In both files, set the region code, such as `us-ca-1`. A [region](regions.md) code is the country, the state or province and a number. It is `platformTelemetry.region` in `loco-control-plane.yaml` and `global.region` in `loco-worker.yaml`.
+4. In both files, set the Let's Encrypt account's email and the [certificate solvers](#configure-certificate-solvers).
+5. In `secrets/api-env.yaml`, set the [database](#bundled-postgresql), the [identity provider](#register-the-dashboard-with-your-identity-provider) and the [registry](#external-registry). To build from source, also set the source bucket. [API environment](api-environment.md) lists every variable the Secret can hold.
+6. Add any other Secret the values name to `secrets/`. `install` applies every Namespace and Secret in that directory.
+
+These settings appear in both values files and must agree:
+
+| `loco-control-plane.yaml` | `loco-worker.yaml` |
+| --- | --- |
+| `controlPlaneHostname: api.example.com` | `env.CONTROL_PLANE_URL: https://api.example.com` |
+| `obsProxy.ingest.hostname: ingest.example.com` | `global.exporter.endpoint: https://ingest.example.com` |
+| `api.registry.auth: token` | `registry.auth: token` |
+| `platformTelemetry.region: us-ca-1`, on a shared cluster | `global.region: us-ca-1` |
+
+`install` compares them when one directory holds both files. With a directory per cluster, compare them yourself. A worker on the control plane's cluster can also use the in-cluster addresses of the API and the ingest.
+
+`init` generates the credentials Loco uses internally: a static OpenBao seal key, the ClickHouse passwords and the system ingest token. They and the API environment are plaintext files with mode `0600`. Keep the directory private, and encrypt the Secrets before committing it. Keep an offline copy of `secrets/openbao-seal.yaml`: without its key, nobody can read the secrets Loco stores.
+
+To deploy from GitHub, run `locoadm github-app create` and paste the lines of the file it writes under `stringData` in `secrets/api-env.yaml`; see [GitHub](api-environment.md#github).
+
+The charts carry the images of their release. To pull them from a mirror, set the image's `repository` in the values file, such as `api.image.repository`; an image tag you set stays in use across upgrades until you remove it.
 
 ### Bundled PostgreSQL
 
-`--postgres` runs the API database on a CloudNativePG cluster in the control-plane namespace instead of an operator-supplied `DATABASE_URL`. It sets `postgres.enabled: true` in the control-plane values, and `install` then installs the CloudNativePG operator in `cnpg-system` before the control plane. With `--flux` it also adds the Kustomization `loco-postgres` to `bases/control-plane/loco.yaml`, which applies the bundle's `./postgres-operator` entry point. Leave `DATABASE_URL` out of the API environment file; the API reads it from the cluster's `loco-control-plane-postgres-app` Secret.
+Loco can run the API database on a CloudNativePG cluster in the control-plane namespace. Uncomment `postgres.enabled: true` in `loco-control-plane.yaml` and remove `DATABASE_URL` from `secrets/api-env.yaml`; the API reads it from the cluster's `loco-control-plane-postgres-app` Secret. `install` installs the CloudNativePG operator in `cnpg-system` before the control plane. In a [Flux repository](#install-through-flux), also uncomment the `loco-postgres` Kustomization and the `loco-postgres-operator` dependency, which install the operator. They are in `bases/control-plane/loco.yaml`, or in `bases/all/loco.yaml` with `--single-cluster`.
 
 The cluster runs two instances on 10Gi volumes of the default StorageClass. Set `postgres.instances`, `postgres.storage` and `postgres.resources` in the control-plane values to change them. The bundled PostgreSQL has no backups yet; back it up yourself, for example with `pg_dump`. The [control-plane chart README](https://github.com/team-loco/loco/blob/main/charts/loco-control-plane/README.md#bundled-postgresql) describes extra databases for other services. The new database starts empty.
 
@@ -143,13 +152,13 @@ Only ordinary API queries use the transaction pooler. Startup migrations and not
 
 ### External registry
 
-The generated values set the registry mode to `token`: the registry must send clients to the API's `/registry/token` endpoint and verify the tokens the API signs, as [registry access](architecture.md#registry-access) describes. Set its hostname as `LOCO_REGISTRY_HOST` in `api.env`, and `api.registry.service` in the control-plane values to the service name the registry asks tokens for.
+The starter values set the registry mode to `token`: the registry must send clients to the API's `/registry/token` endpoint and verify the tokens the API signs, as [registry access](architecture.md#registry-access) describes. Set its hostname as `LOCO_REGISTRY_HOST` in `secrets/api-env.yaml`, and `api.registry.service` in the control-plane values to the service name the registry asks tokens for.
 
-For a registry with fixed passwords, set `api.registry.auth` and the worker's `registry.auth` to `static`, put `LOCO_REGISTRY_USERNAME` and `LOCO_REGISTRY_PASSWORD` in `api.env`, and add push and pull Secrets to the worker's `secrets/`, named by `builds.pushSecretName` and `registry.pullSecretName`.
+For a registry with fixed passwords, set `api.registry.auth` and the worker's `registry.auth` to `static`, put `LOCO_REGISTRY_USERNAME` and `LOCO_REGISTRY_PASSWORD` in `secrets/api-env.yaml`, and add push and pull Secrets to the worker's `secrets/`, named by `builds.pushSecretName` and `registry.pullSecretName`.
 
 ### Bundled registry
 
-`--registry registry.example.com` runs a zot registry for build images in the control plane, served at that hostname through the control-plane Gateway on a listener with its own certificate. It sets `registry.enabled` and `registry.hostname` in the control-plane values and the registry hostname in `api.registry.service`. The generated values already set `api.registry.auth: token` and the worker's `registry.auth: token`, which the bundled registry requires: workers and builds get short-lived tokens from the API, and no registry password exists. Leave `LOCO_REGISTRY_HOST`, `LOCO_REGISTRY_USERNAME` and `LOCO_REGISTRY_PASSWORD` out of the API environment file. Point the hostname's DNS at the control-plane Gateway, which [DNS records](#dns-records) does for you, and add it to the DNS-01 solver's zone. Images go to a 50Gi volume of the default StorageClass; for an S3-compatible bucket, set `registry.storage.type: s3` and `registry.storage.s3` as the [control-plane chart README](https://github.com/team-loco/loco/blob/main/charts/loco-control-plane/README.md#bundled-registry) describes.
+Loco can run a zot registry for build images in the control plane. Uncomment the `registry` block in `loco-control-plane.yaml`, set its hostname, and remove `api.registry.service` there and `LOCO_REGISTRY_HOST` from `secrets/api-env.yaml`. The control-plane Gateway serves the registry at that hostname on a listener with its own certificate. The starter values set `api.registry.auth: token` and the worker's `registry.auth: token`, which the bundled registry requires: workers and builds get short-lived tokens from the API, and no registry password exists. Point the hostname's DNS at the control-plane Gateway, which [DNS records](#dns-records) does for you, and add it to the DNS-01 solver's zone. Images go to a 50Gi volume of the default StorageClass; for an S3-compatible bucket, set `registry.storage.type: s3` and `registry.storage.s3` as the [control-plane chart README](https://github.com/team-loco/loco/blob/main/charts/loco-control-plane/README.md#bundled-registry) describes.
 
 ### Bucket object store
 
@@ -159,7 +168,7 @@ Buckets live in one RustFS pool on each worker that runs applications. The pool 
 
 ### Configure certificate solvers
 
-Both charts create a Let's Encrypt ACME ClusterIssuer by default and fail to render until `certManager.issuer.solvers` holds cert-manager's [solver list](https://cert-manager.io/docs/configuration/acme/#solvers). Loco assumes no DNS provider. The worker Certificate covers wildcard names, which ACME issues only through DNS-01, so configure a DNS-01 solver for your DNS provider. The generated values set `solvers: []`, and both charts refuse to render until you replace it with your provider's solver, as in this Cloudflare example:
+Both charts create a Let's Encrypt ACME ClusterIssuer by default and fail to render until `certManager.issuer.solvers` holds cert-manager's [solver list](https://cert-manager.io/docs/configuration/acme/#solvers). Loco assumes no DNS provider. The worker Certificate covers wildcard names, which ACME issues only through DNS-01, so configure a DNS-01 solver for your DNS provider. The starter values set `solvers: []`, and both charts refuse to render until you replace it with your provider's solver, as in this Cloudflare example:
 
 ```yaml
 certManager:
@@ -286,7 +295,8 @@ It checks the cluster before it changes anything, and stops with the reason when
 - a cert-manager or Envoy Gateway it did not install has a version or configuration Loco does not support; one Loco supports is used and never upgraded
 - Flux manages Loco on the cluster
 - another version of Loco is installed; use [`upgrade`](#upgrade)
-- a value still holds an `example.com` hostname, or the certificate solvers are empty
+- a value or a file in `secrets/` still holds an `example.com` hostname or a placeholder such as `PASSWORD`, or a region or the certificate solvers are empty; it names the file and the setting
+- `loco-control-plane.yaml` and `loco-worker.yaml` in one directory [disagree](#write-the-settings) on the API's address, the ingest address, the region or the registry mode
 - the worker chart would install metrics-server and the cluster already serves `metrics.k8s.io`
 - a Secret in the cluster holds different data than its file and a Loco chart has finished installing; change it with [`upgrade`](#change-settings-and-secrets)
 
@@ -421,14 +431,10 @@ Flux keeps a cluster in step with a Git repository and corrects drift. `--flux` 
 
 ```sh
 locoadm init --flux --output ./fleet \
-  --bundle oci://ghcr.io/team-loco/loco/platform@sha256:BUNDLE_DIGEST \
-  --api https://api.example.com --web https://app.example.com \
-  --domain apps.example.com --ingest ingest.example.com \
-  --region us-ca-1 --admin admin@example.com \
-  --api-env-file ./api.env
+  --bundle oci://ghcr.io/team-loco/loco/platform@sha256:BUNDLE_DIGEST
 ```
 
-The repository has `releases/control-plane.yaml`, staging and production worker cohorts, shared role defaults under `bases/`, and one directory under `clusters/` per cluster. A cluster's `values/` holds its chart values and its `config/` the Secrets that `secrets/` holds without `--flux`. The [GitOps example](https://github.com/team-loco/loco/tree/main/examples/gitops) shows the same layout.
+The repository has `releases/control-plane.yaml`, staging and production worker cohorts, the bundle's entry points under `bases/`, and one directory under `clusters/` per cluster. A cluster's `values/` holds its chart values and its `config/` the Secrets that `secrets/` holds without `--flux`. [Fill them in](#write-the-settings) before you bootstrap; Flux does not check for values you missed. The [GitOps example](https://github.com/team-loco/loco/tree/main/examples/gitops) shows the same layout.
 
 Encrypt the files under `config/` before committing them, or deliver the named Secrets through External Secrets. Loco does not depend on SOPS. If you use it, set `spec.decryption` on `loco-cluster-config`, put the cluster's key in `flux-system` before the first reconciliation and keep an offline recipient.
 
@@ -449,11 +455,11 @@ locoadm cluster create --name worker-staging --country us --subdivision ca --kub
 
 To upgrade, change the control-plane cohort's bundle digest, wait for Flux to report it ready, then change the staging and production worker cohorts. Reverting the pin rolls the software back; database migrations stay applied. A failed chart upgrade is retried twice and then rolled back.
 
-Each release reads its values from the `<release>-base-values` and `<release>-values` ConfigMaps and the `<release>-secrets` Secret in `flux-system`, in that order, each optional and with a `values.yaml` key. The bundle's image digests override them.
+Each release reads its values from the `<release>-base-values` and `<release>-values` ConfigMaps and the `<release>-secrets` Secret in `flux-system`, in that order, each optional and with a `values.yaml` key. The charts' defaults hold the release's images.
 
 ## Install the charts with other tools
 
-`locoadm` and Flux install the same Helm charts, which Helm can also install from the directory `locoadm init` writes. Loco tests installation and upgrades through `locoadm`, Flux and the commands of this section.
+`locoadm` and Flux install the same Helm charts, which Helm can also install from the directory `locoadm init` writes, once you [fill in its files](#write-the-settings). Helm does not check for `example.com` values you missed or for settings that disagree between the two charts. Loco tests installation and upgrades through `locoadm`, Flux and the commands of this section.
 
 A release publishes `loco-control-plane` and `loco-worker` at its own version, with its image digests as the default values. Its `release.json` pins the other charts by digest. Every cluster needs the namespace `loco-system`, the Secrets, the Gateway API and Envoy Gateway CRDs and these charts, in this order:
 
@@ -464,6 +470,19 @@ A release publishes `loco-control-plane` and `loco-worker` at its own version, w
 | `cloudnative-pg`, with `postgres.enabled` | `cnpg-system` | `cloudnative-pg-chart` | none |
 | `loco-control-plane` | `loco-system` | `loco-control-plane` | none |
 | `loco-worker` | `loco-system` | `loco-worker` | none |
+
+The values files name these Secrets, all in `loco-system` unless the table says otherwise. `init` writes each one it generates under `secrets/`. To write the settings by hand, start from the [example values and Secrets](https://github.com/team-loco/loco/tree/main/examples/gitops/clusters) and replace the example credentials:
+
+| Secret | Keys | Who sets it |
+|---|---|---|
+| `loco-api-env` | [Environment variables](api-environment.md) such as `DATABASE_URL`, `AUTH_ISSUERS` and `LOCO_REGISTRY_HOST` | You; `init` writes a starter |
+| `openbao-seal` | `key`, 32 random bytes in base64 | `init` generates it |
+| `loco-clickhouse-operator` | `username`, `password` | `init` generates it |
+| `loco-clickhouse-migrator`, `loco-clickhouse-ingest`, `loco-clickhouse-reader` | `password`, and `url` with the same password | `init` generates them |
+| `loco-control-plane-system-ingest-token`, one copy each in `loco-system`, `loco-obs-control-plane` and `loco-obs-control-plane-cluster` | `token`, the same 32 characters or more in every copy | `init` generates them, with both `loco-obs-` namespaces |
+| `loco-agent-join-token`, on the worker's cluster | `join-token` | Registering the worker, below |
+| The Secret of your [certificate solver](#configure-certificate-solvers), in `cert-manager` on each cluster that creates an issuer | As the solver names them | You |
+| Push and pull Secrets of a registry with [fixed passwords](#external-registry), on the worker's cluster | `.dockerconfigjson` | You |
 
 With Helm 4 and `jq`, work from the directory that holds `loco/`. `version` is the Loco release, `context` the cluster's kubeconfig context and `directory` the cluster's settings. For a control plane and worker on one cluster, `directory` is the one directory `init --single-cluster` writes, such as `loco/local`:
 

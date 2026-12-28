@@ -1,4 +1,4 @@
-# The bundle pins its API image in the HelmRelease's inline values.
+# The HelmRelease's inline values override the chart's pinned API image.
 patches:
   - target: {group: kustomize.toolkit.fluxcd.io, kind: Kustomization, name: loco}
     patch: |
@@ -12,6 +12,7 @@ patches:
                 value:
                   - target: {kind: HelmRelease, name: loco-control-plane}
                     patch: |
-                      - op: replace
-                        path: /spec/values/api/image
-                        value: {repository: "{{ .Repository }}", tag: "ci@{{ .Digest }}"}
+                      apiVersion: helm.toolkit.fluxcd.io/v2
+                      kind: HelmRelease
+                      metadata: {name: loco-control-plane, namespace: flux-system}
+                      spec: {values: {api: {image: {repository: "{{ .Repository }}", tag: "ci@{{ .Digest }}"}}}}
