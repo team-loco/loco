@@ -50,6 +50,7 @@ function clusterApi(scope = Scope.ADMIN) {
 		.on(TokenService, { getScopes: () => ({ scopes: [{ entityType: EntityType.SYSTEM, scope }] }) })
 		.on(ConfigService, {
 			getConfig: () => ({
+				apiVersion: "1.2.3",
 				systemRetentionDays: 7,
 				serviceDefaults: {
 					cpu: "100m",
@@ -182,7 +183,7 @@ test("join tokens and install commands mask together and copy the actual command
 	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
 	await dialog.getByRole("button", { name: "Copy install command", exact: true }).click();
 	expect(copy.mock.lastCall![0]).toContain("--from-literal=join-token=synthetic-join-secret");
-	expect(copy.mock.lastCall![0]).toContain("--set global.region=us-ca-1");
+	expect(copy.mock.lastCall![0]).toContain("oci://ghcr.io/team-loco/loco/charts/loco-worker --version 1.2.3 ");
 	copy.mockRestore();
 	await dialog.getByRole("button", { name: "Done", exact: true }).click();
 	await expect.element(dialog).not.toBeInTheDocument();
