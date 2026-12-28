@@ -222,3 +222,14 @@ test("a repository job's deployment refused for a variable can be corrected and 
 	const spec = api.requests(DeploymentService, "createDeployment")[1]?.spec?.spec;
 	expect(spec?.case === "job" && spec.value.env).toEqual({ API_TOKEN: "plain" });
 });
+
+test("a repository job's Variables and Start command stay locked after a lost reply", async () => {
+	const fixture = jobFixture();
+	fixture.api.loseReplies(DeploymentService, "createDeployment");
+	await openDraft({}, fixture);
+	await deploy().click();
+	await expect.element(page.getByRole("alert")).toMatchTextContent("may have been deployed");
+	for (const name of [/^Variables/, /^Start command/]) {
+		expect(page.getByRole("button", { name }).element().closest("[inert]")).not.toBeNull();
+	}
+});

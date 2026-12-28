@@ -387,6 +387,35 @@ test("a read-only viewer sees the source without actions", async () => {
 	await expect.element(autoDeploy()).toBeDisabled();
 });
 
+test("a Deploy latest retry builds again after its build failed and reads newer variables", async () => {
+	const { api } = githubApi();
+	const { state } = settingsFixture();
+	const [environment] = state.resource.environments;
+	environment!.run = create(RunSettingsSchema, { env: { LOG_LEVEL: "debug" } });
+	let attempts = 0;
+	api.on(ResourceService, { getResource: () => ({ resource: state.resource }) });
+	api.on(BuildService, {
+		createGitHubBuild: () => create(CreateGitHubBuildResponseSchema, { build: githubBuild() }),
+		getBuild: () => ({ build: githubBuild(BuildStatus.FAILED) }),
+	});
+	api.on(DeploymentService, {
+		createDeployment: () => {
+			attempts += 1;
+			if (attempts === 1) throw new ConnectError("the cluster is full", Code.ResourceExhausted);
+			return { deploymentId: "dep-new" };
+		},
+	});
+	await renderSource(api, { running: false });
+	await deployLatest().click();
+	await expect.element(page.getByRole("alert")).toMatchTextContent("The cluster is full.");
+	environment!.run = create(RunSettingsSchema, { env: { LOG_LEVEL: "warn" } });
+	await page.getByRole("button", { name: "Retry deployment", exact: true }).click();
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
+	expect(api.requests(BuildService, "createGitHubBuild")).toHaveLength(2);
+	const spec = api.requests(DeploymentService, "createDeployment")[1]?.spec?.spec;
+	expect(spec?.case === "service" && spec.value.env).toEqual({ LOG_LEVEL: "warn" });
+});
+
 test("Deploy latest where nothing runs builds and deploys the stored variables and command", async () => {
 	const { api } = githubApi();
 	const { state } = settingsFixture();

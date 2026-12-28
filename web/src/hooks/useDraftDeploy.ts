@@ -3,7 +3,7 @@ import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { BuildService, BuildStatus } from "@gen/loco/build/v1/build_pb";
+import { BuildService } from "@gen/loco/build/v1/build_pb";
 import { CreateDeploymentRequestSchema, DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { GitHubService } from "@gen/loco/github/v1/github_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
@@ -23,6 +23,7 @@ import {
 	type SourceForm,
 	type SourceProgress,
 } from "@/lib/github-source";
+import { isBuildDead } from "@/pages/resource/builds";
 import { apiFieldError, type ApiField, type ApiFieldError } from "@/lib/new-resource";
 
 export interface DeployError {
@@ -61,9 +62,12 @@ function isNotFound(err: unknown): boolean {
 	return err instanceof ConnectError && err.code === Code.NotFound;
 }
 
-function refused(err: unknown): boolean {
-	const invalid = [Code.InvalidArgument, Code.FailedPrecondition];
-	return err instanceof ConnectError && serverAnswered(err) && invalid.includes(err.code);
+/** Codes the server can answer with after the deployment committed. */
+const UNSETTLED_CODES = new Set([Code.Canceled, Code.Unknown, Code.DeadlineExceeded, Code.Internal, Code.Unavailable]);
+
+/** The server's answer shows the deployment request created nothing. */
+function createdNothing(err: unknown): boolean {
+	return err instanceof ConnectError && serverAnswered(err) && !UNSETTLED_CODES.has(err.code);
 }
 
 class StorageError extends Error {
@@ -216,8 +220,8 @@ export function useDraftDeploy(
 					await deployments.createDeployment(fromJson(CreateDeploymentRequestSchema, done.pending));
 					done.deployed = true;
 				} catch (err) {
-					// Only a lost reply leaves it unknown whether the deployment exists; any answer means it does not.
-					if (!serverAnswered(err)) throw err;
+					// A lost reply or a server failure leaves it unknown whether the deployment exists.
+					if (!createdNothing(err)) throw err;
 				}
 				done.pending = undefined;
 				record();
@@ -232,7 +236,7 @@ export function useDraftDeploy(
 				} catch (err) {
 					throw isNotFound(err) ? gone(err) : err;
 				}
-				if (built?.status === BuildStatus.FAILED || built?.status === BuildStatus.CANCELED) {
+				if (isBuildDead(built)) {
 					done.buildId = undefined;
 					record();
 				}
@@ -270,8 +274,8 @@ export function useDraftDeploy(
 			try {
 				await deployments.createDeployment(request);
 			} catch (err) {
-				// A request refused as invalid created nothing, so the next attempt sends what the form holds then.
-				if (refused(err)) {
+				// The next attempt then sends what the form holds.
+				if (createdNothing(err)) {
 					done.pending = undefined;
 					record();
 				}
@@ -281,7 +285,7 @@ export function useDraftDeploy(
 		} catch (err) {
 			const reason = getErrorMessage(err, "Failed");
 			const unconfirmed =
-				step === "create the deployment" && !serverAnswered(err) ? ` ${unconfirmedDeployText(noun)}` : "";
+				step === "create the deployment" && !createdNothing(err) ? ` ${unconfirmedDeployText(noun)}` : "";
 			const message =
 				err instanceof StorageError
 					? err.message

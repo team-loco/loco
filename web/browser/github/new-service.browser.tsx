@@ -558,20 +558,19 @@ test("after a failed first deployment other regions can be picked and the retry 
 	expect(updates[0]).toMatchObject({ resourceId: "res-1", environmentId: "env-1", revision: 1n });
 	expect(Object.keys(updates[0]?.regions?.targets ?? {})).toEqual([EAST]);
 	const sent = api.requests(DeploymentService, "createDeployment");
-	expect(sent.map((request) => request.regions)).toEqual([[REGION], [REGION], [EAST]]);
-	expect(sent[1]?.idempotencyKey).toBe(sent[0]?.idempotencyKey);
-	expect(sent[2]?.idempotencyKey).not.toBe(sent[0]?.idempotencyKey);
+	expect(sent.map((request) => request.regions)).toEqual([[REGION], [EAST]]);
+	expect(sent[1]?.idempotencyKey).not.toBe(sent[0]?.idempotencyKey);
 	expect(service.state.deployment.placements.map((placement) => placement.region)).toEqual([EAST]);
 });
 
-test("a retry with the same regions sends the same key and saves no regions", async () => {
+test("a retry after a full region sends a new request and saves no regions", async () => {
 	const { api, service } = await failedFirstDeploy();
 	service.state.fullRegions = [];
 	await retry().click();
 	await expect.poll(() => service.state.log).toEqual(["createDeployment"]);
 	const [first, second] = sentKeys(api);
 	expect(first).toBeTruthy();
-	expect(second).toBe(first);
+	expect(second).not.toBe(first);
 	expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
 	expect(api.requests(ResourceService, "updateResource")).toHaveLength(0);
 });
@@ -630,12 +629,12 @@ test("a retry after a lost region save reads the stored regions and goes on to d
 	expect(service.state.deployment.placements.map((placement) => placement.region)).toEqual([EAST]);
 });
 
-test("a reloaded draft keeps its pending request and shows the address its service stores", async () => {
+test("a reloaded draft shows the address its service stores", async () => {
 	const draft = repositoryDraft({ source: CHOSEN, isPublic: true, subdomain: "shop-live", appDomain: DOMAIN });
-	const { api, service, unmount } = await failedFirstDeploy(draft);
+	const { service, unmount } = await failedFirstDeploy(draft);
 	const reloaded = savedDrafts()[0];
 	if (reloaded === undefined) throw new Error("The draft was not stored");
-	expect(reloaded.progress?.pending?.idempotencyKey).toBe(sentKeys(api)[0]);
+	expect(reloaded.progress?.pending).toBeUndefined();
 	// The service stores its address, so the reloaded form shows it without the draft's own copy.
 	const { subdomain, appDomain, ...edits } = reloaded.edits;
 	expect([subdomain, appDomain]).toEqual(["shop-live", DOMAIN]);
@@ -645,7 +644,6 @@ test("a reloaded draft keeps its pending request and shows the address its servi
 	service.state.fullRegions = [];
 	await retry().click();
 	await expect.poll(() => service.state.log).toEqual(["createDeployment"]);
-	expect(sentKeys(api)[1]).toBe(reloaded.progress?.pending?.idempotencyKey);
 });
 
 test("a service whose address cannot be read holds the retry and says why", async () => {
@@ -1068,4 +1066,11 @@ test("a deployment refused for a variable can be corrected and retried", async (
 	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
 	const spec = api.requests(DeploymentService, "createDeployment")[1]?.spec?.spec;
 	expect(spec?.case === "service" && spec.value.env).toEqual({ API_TOKEN: "plain" });
+});
+
+test("Variables and Start command stay locked after a lost reply", async () => {
+	await lostFirstReply();
+	for (const name of [/^Variables/, /^Start command/]) {
+		expect(page.getByRole("button", { name }).element().closest("[inert]")).not.toBeNull();
+	}
 });

@@ -68,6 +68,11 @@ export function isBuildFinished(status: BuildStatus): boolean {
 	return status === BuildStatus.SUCCEEDED || status === BuildStatus.FAILED || status === BuildStatus.CANCELED;
 }
 
+/** A failed or cancelled build, which no deployment can run. */
+export function isBuildDead(build: Build | undefined): boolean {
+	return build?.status === BuildStatus.FAILED || build?.status === BuildStatus.CANCELED;
+}
+
 /** How often to read one build again: while it is unfinished. */
 export function buildPollInterval(build: Build | undefined): number | false {
 	return build !== undefined && !isBuildFinished(build.status) ? UNFINISHED_POLL_MS : false;
