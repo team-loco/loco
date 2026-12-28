@@ -9,7 +9,6 @@ import {
 	spanStatus,
 	spanTree,
 	summarizeTrace,
-	uniqueSpans,
 } from "./traces";
 
 const span = (id: string, parent = "", nanos = 0) =>
@@ -67,9 +66,6 @@ describe("trace timing and hierarchy", () => {
 		const rows = spanTree([span("a", "b"), span("b", "a"), span("self", "self")]);
 		expect(rows).toHaveLength(3);
 		expect(new Set(rows.map((row) => row.span.spanId)).size).toBe(3);
-	});
-	test("folds a repeated span into one", () => {
-		expect(uniqueSpans([span("shared"), span("shared"), span("other")])).toHaveLength(2);
 	});
 	test("a partial trace keeps the totals over all its spans", () => {
 		const trace = summarizeTrace({ ...detail([span("root")], 250n), spanCount: 120_000n, errorCount: 3n });

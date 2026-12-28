@@ -90,7 +90,6 @@ test("span selection keeps status, exception details, stack copy and keyboard at
 test("a trace too large to return whole says how much of it is shown", async () => {
 	const healthy = traceSpans().filter((span) => span.statusCode !== "Error");
 	const { api } = traceApi(healthy, {
-		spansTruncated: true,
 		spanCount: 120_000n,
 		durationNanos: 855_200_000n,
 		errorCount: 3n,

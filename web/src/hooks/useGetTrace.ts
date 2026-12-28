@@ -33,7 +33,6 @@ export function getTraceQueryOptions(transport: Transport, options: GetTraceOpti
 				linkedFromTruncated: response.linkedFromTruncated,
 				linkedTo: response.linkedTo,
 				linkedToTruncated: response.linkedToTruncated,
-				spansTruncated: response.spansTruncated,
 				spanCount: response.spanCount,
 				durationNanos: response.durationNanos,
 				errorCount: response.errorCount,

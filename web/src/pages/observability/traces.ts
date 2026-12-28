@@ -80,10 +80,6 @@ export function spansMayArrive(trace: TraceSummary | undefined, now: number): bo
 	return age < ORPHAN_WAIT_MS && trace.spans.some((span) => span.parentSpanId !== "" && !ids.has(span.parentSpanId));
 }
 
-export function uniqueSpans(spans: TraceSpan[]): TraceSpan[] {
-	return [...new Map(spans.map((span) => [`${span.traceId}:${span.spanId}`, span])).values()];
-}
-
 export interface TraceSummary {
 	id: string;
 	root: TraceSpan;
@@ -103,8 +99,7 @@ export type TraceLinks = Pick<
 >;
 
 /** An open trace's response: its loaded spans, their links and the totals over all its spans. */
-export type TraceDetail = TraceLinks &
-	Pick<GetTraceResponse, "spans" | "spansTruncated" | "spanCount" | "durationNanos" | "errorCount">;
+export type TraceDetail = TraceLinks & Pick<GetTraceResponse, "spans" | "spanCount" | "durationNanos" | "errorCount">;
 
 /** Whether the trace has spans that are not loaded. */
 export function isPartial(trace: Pick<TraceSummary, "spans" | "spanCount">): boolean {
@@ -114,7 +109,7 @@ export function isPartial(trace: Pick<TraceSummary, "spans" | "spanCount">): boo
 export function summarizeTrace(
 	detail: Pick<TraceDetail, "spans" | "spanCount" | "durationNanos" | "errorCount">,
 ): TraceSummary | undefined {
-	const spans = uniqueSpans(detail.spans).toSorted((a, b) =>
+	const spans = detail.spans.toSorted((a, b) =>
 		spanStart(a) < spanStart(b) ? -1 : spanStart(a) > spanStart(b) ? 1 : a.spanId.localeCompare(b.spanId),
 	);
 	const first = spans[0];
@@ -136,7 +131,7 @@ export interface SpanRow {
 }
 
 export function spanTree(spans: TraceSpan[]): SpanRow[] {
-	const ordered = uniqueSpans(spans).toSorted((a, b) =>
+	const ordered = spans.toSorted((a, b) =>
 		spanStart(a) < spanStart(b) ? -1 : spanStart(a) > spanStart(b) ? 1 : a.spanId.localeCompare(b.spanId),
 	);
 	const ids = new Set(ordered.map((span) => span.spanId));

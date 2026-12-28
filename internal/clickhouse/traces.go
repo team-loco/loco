@@ -66,15 +66,10 @@ const (
 	maxReadBytes = 2 * maxSpansBytes
 )
 
-// encodedSize is the bytes message takes as an element of a repeated field numbered below 16.
-func encodedSize(message proto.Message) int {
-	return 1 + protowire.SizeBytes(proto.Size(message))
-}
-
-// fitting is how many leading messages encode to at most limit bytes.
+// fitting is how many leading messages encode to at most limit bytes in a repeated field numbered below 16.
 func fitting[M proto.Message](messages []M, limit int) int {
 	for i, message := range messages {
-		if limit -= encodedSize(message); limit < 0 {
+		if limit -= 1 + protowire.SizeBytes(proto.Size(message)); limit < 0 {
 			return i
 		}
 	}
@@ -94,7 +89,6 @@ func (c *Client) traceSpans(
 	}
 	defer rows.Close()
 	var spans []*observabilityv1.TraceSpan
-	room := maxSpansBytes
 	for rows.Next() {
 		span := &observabilityv1.TraceSpan{}
 		var timestamp time.Time
@@ -139,15 +133,12 @@ func (c *Client) traceSpans(
 		if proto.Size(span) > maxSpanBytes {
 			omitDetails(span)
 		}
-		if room -= encodedSize(span); room < 0 {
-			break
-		}
 		spans = append(spans, span)
 	}
 	if err = rows.Err(); err != nil {
 		return fmt.Errorf("trace rows iteration: %w", err)
 	}
-	response.Spans = spans
+	response.Spans = spans[:fitting(spans, maxSpansBytes)]
 	return nil
 }
 
