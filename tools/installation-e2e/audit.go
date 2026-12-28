@@ -106,7 +106,7 @@ func (a *leakAudit) captureDocument(category string, data []byte) {
 // reserve counts size bytes against auditLimit. The caller holds mu.
 func (a *leakAudit) reserve(category string, size int) bool {
 	if a.captured+size > auditLimit {
-		a.exceed(category, size)
+		a.exceed(fmt.Sprintf("%d bytes of %s do not fit", size, category))
 		return false
 	}
 	a.captured += size
@@ -114,10 +114,10 @@ func (a *leakAudit) reserve(category string, size int) bool {
 	return true
 }
 
-// exceed records the first capture that did not fit. The caller holds mu.
-func (a *leakAudit) exceed(category string, size int) {
+// exceed records the first reason the limit was passed. The caller holds mu.
+func (a *leakAudit) exceed(reason string) {
 	if a.exceeded == "" {
-		a.exceeded = fmt.Sprintf("%d bytes of %s do not fit", size, category)
+		a.exceeded = reason
 	}
 }
 
@@ -133,7 +133,7 @@ func (a *leakAudit) add(value []byte) {
 		}
 	}
 	if a.canaryBytes+len(value)*5 > auditLimit {
-		a.exceed("secrets", len(value)*5)
+		a.exceed("the secrets to search for do not fit")
 		return
 	}
 	a.canaryBytes += len(value) * 5
@@ -488,8 +488,7 @@ func sensitiveSecretField(key string) bool {
 	return normalized == "url" || normalized == "database-url" || normalized == ".dockerconfigjson"
 }
 
-// releaseDocuments splits a Helm record into its fields and its manifest into resources. The credential Secrets the
-// published baseline's chart renders belong in Helm history; values and other fields do not.
+// releaseDocuments splits a Helm record into fields and resources, without the data of chart-generated Secrets.
 func releaseDocuments(data []byte) ([][]byte, error) {
 	var release map[string]any
 	if err := json.Unmarshal(data, &release); err != nil {
