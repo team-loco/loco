@@ -58,6 +58,10 @@ Then run, from this directory:
 
 It names every value that is still missing before it changes a cluster.
 
+These are plain Helm values and Kubernetes manifests, so Helm and kubectl can install Loco without locoadm. Create the
+loco-system and cert-manager namespaces before you apply secrets/:
+https://docs.loco.build/reference/installation#install-the-charts-with-other-tools
+
 The Secrets are plaintext. Keep this directory private, and encrypt the Secrets before committing them.
 Keep an offline copy of %[2]s/secrets/openbao-seal.yaml. Without its key, the secrets Loco stores
 cannot be read.

@@ -1,6 +1,7 @@
 package install
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -50,6 +51,13 @@ secrets/api-env.yaml: LOCO_REGISTRY_HOST holds an example.com hostname`)
 	directory = fillIn(t, path)
 	require.NoError(t, cluster.Check(t.Context(), directory, release))
 
+	directory.Values[ControlPlane]["platformTelemetry"] = map[string]any{enabledValue: false, regionKey: ""}
+	require.NoError(t, cluster.Check(t.Context(), directory, release), "no telemetry needs no region")
+	delete(directory.Values[ControlPlane], "platformTelemetry")
+	require.ErrorContains(
+		t, cluster.Check(t.Context(), directory, release), "loco-control-plane.yaml: platformTelemetry.region is empty")
+
+	directory = fillIn(t, path)
 	directory.Values[ControlPlane] = loader.MergeMaps(
 		directory.Values[ControlPlane], map[string]any{"ui": map[string]any{replicaCount: "two"}})
 	require.ErrorContains(t, cluster.Check(t.Context(), directory, release), replicaCount)
@@ -85,14 +93,26 @@ func TestCheckComparesTheSettingsBothChartsHold(t *testing.T) {
 			"registry: {auth: static}",
 			"api.registry.auth is token, and registry.auth in loco-worker.yaml is static",
 		},
-		"in-cluster ingest": {"global: {exporter: {endpoint: 'http://ingest.loco-system.svc:8080'}}", ""},
-		"API below a path":  {"env: {CONTROL_PLANE_URL: 'https://api.loco.test/api'}", ""},
+		"registry left to the chart": {
+			"registry: null",
+			"api.registry.auth is token, and registry.auth in loco-worker.yaml is static",
+		},
+		"public host that contains svc": {
+			"env: {CONTROL_PLANE_URL: 'https://api.svc-eu.loco.test'}",
+			"controlPlaneHostname is api.loco.test, and env.CONTROL_PLANE_URL in loco-worker.yaml is " +
+				"https://api.svc-eu.loco.test",
+		},
+		"Service":                 {"global: {exporter: {endpoint: 'http://ingest:4318'}}", ""},
+		"Service in a namespace":  {"global: {exporter: {endpoint: 'http://ingest.loco-system.svc:4318'}}", ""},
+		"Service's full hostname": {"env: {CONTROL_PLANE_URL: 'http://api.loco-system.svc.cluster.local'}", ""},
+		"API below a path":        {"env: {CONTROL_PLANE_URL: 'https://api.loco.test/api'}", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			directory := fillIn(t, initialize(t, true))
 			values, err := loader.LoadValues(strings.NewReader(test.worker))
 			require.NoError(t, err)
 			directory.Values[Worker] = loader.MergeMaps(directory.Values[Worker], values)
+			maps.DeleteFunc(directory.Values[Worker], func(_ string, value any) bool { return value == nil })
 
 			err = cluster.Check(t.Context(), directory, release)
 			if test.want == "" {
@@ -117,6 +137,19 @@ func TestPlaceholdersNameThePathOfEachHostname(t *testing.T) {
 			"prefix": "myexample.com",
 		}),
 	)
+}
+
+func TestCredentialPlaceholdersAreWholeWords(t *testing.T) {
+	t.Parallel()
+	for value, placeholder := range map[string]string{
+		"postgres://loco:PASSWORD@db.loco.test/loco": "PASSWORD",
+		`{"audience": "CLIENT_ID"}`:                  "CLIENT_ID",
+		"SECRET_ACCESS_KEY":                          "SECRET_ACCESS_KEY",
+		"MyPASSWORD!":                                "",
+		"OLD_PASSWORD":                               "",
+	} {
+		require.Equal(t, placeholder, placeholderCredential.FindString(value), value)
+	}
 }
 
 // initialize returns the path of the control plane's directory that locoadm init writes, which with single also holds

@@ -25,8 +25,7 @@ const solversPath = "certManager.issuer.solvers"
 var placeholderHost = regexp.MustCompile(`(?i)(^|[^a-z0-9-])example\.com($|[^a-z0-9.-])`)
 
 // placeholderCredential matches the credentials locoadm init leaves for the operator to fill in.
-var placeholderCredential = regexp.MustCompile(
-	`(?:^|[^A-Z_])(PASSWORD|CLIENT_ID|ACCESS_KEY_ID|SECRET_ACCESS_KEY)(?:$|[^A-Z_])`)
+var placeholderCredential = regexp.MustCompile(`\b(PASSWORD|CLIENT_ID|ACCESS_KEY_ID|SECRET_ACCESS_KEY)\b`)
 
 // regionPaths are the settings locoadm init leaves empty for the cluster's region code.
 var regionPaths = map[string]string{ControlPlane: "platformTelemetry.region", Worker: "global.region"}
@@ -43,6 +42,7 @@ var sharedSettings = []struct{ controlPlane, worker string }{
 // both charts are on one cluster and disagree on a setting. It names every such setting.
 func (c *Cluster) checkSettings(ctx context.Context, directory Directory, release Release) error {
 	var unset []string
+	merged := map[string]map[string]any{}
 	for _, step := range Steps() {
 		values, ok := directory.Values[step.Release]
 		if !ok {
@@ -55,7 +55,13 @@ func (c *Cluster) checkSettings(ctx context.Context, directory Directory, releas
 		if step.prerequisite() {
 			continue
 		}
-		if region, ok := setting(values, regionPaths[step.Release]); ok && region == "" {
+		content, err := c.chart(ctx, step, release)
+		if err != nil {
+			return err
+		}
+		settings := loader.MergeMaps(content.Values, values)
+		merged[step.Release] = settings
+		if needsRegion(step, settings) && setting(settings, regionPaths[step.Release]) == "" {
 			unset = append(unset, fmt.Sprintf("%s: %s is empty", file, regionPaths[step.Release]))
 		}
 		missing, err := c.missingSolvers(ctx, step, values, release)
@@ -70,28 +76,35 @@ func (c *Cluster) checkSettings(ctx context.Context, directory Directory, releas
 	if len(unset) > 0 {
 		return errors.New("set these values before installing:\n" + strings.Join(unset, "\n"))
 	}
-	if different := differences(directory); len(different) > 0 {
+	if different := differences(merged[ControlPlane], merged[Worker]); len(different) > 0 {
 		return errors.New("make these values agree before installing:\n" + strings.Join(different, "\n"))
 	}
 	return nil
 }
 
-// differences lists the shared settings on which the directory's two Loco charts disagree.
-func differences(directory Directory) []string {
+// needsRegion reports whether a Loco chart refuses to render without its region.
+func needsRegion(step Step, settings map[string]any) bool {
+	telemetry, _, err := unstructured.NestedBool(settings, "platformTelemetry", "enabled")
+	return step.Release == Worker || (err == nil && telemetry)
+}
+
+// differences lists the shared settings on which the two Loco charts of one cluster disagree.
+func differences(controlPlane, worker map[string]any) []string {
 	var found []string
 	for _, shared := range sharedSettings {
-		want, hasControlPlane := setting(directory.Values[ControlPlane], shared.controlPlane)
-		have, hasWorker := setting(directory.Values[Worker], shared.worker)
-		if !hasControlPlane || !hasWorker {
+		want, have := setting(controlPlane, shared.controlPlane), setting(worker, shared.worker)
+		if want == "" || have == "" {
 			continue
 		}
 		value := have
 		if address, err := url.Parse(have); err == nil && address.Host != "" {
 			value = address.Hostname()
+			// A worker can reach the control plane beside it at its Service.
+			if inCluster(value) {
+				continue
+			}
 		}
-		// A worker can reach the control plane beside it at its Service.
-		inCluster := strings.Contains(value, ".svc")
-		if !inCluster && !strings.EqualFold(value, want) {
+		if !strings.EqualFold(value, want) {
 			found = append(found, fmt.Sprintf("%s.yaml: %s is %s, and %s in %s.yaml is %s",
 				ControlPlane, shared.controlPlane, want, shared.worker, Worker, have))
 		}
@@ -99,10 +112,19 @@ func differences(directory Directory) []string {
 	return found
 }
 
-// setting returns the string at a dotted path of an operator's values.
-func setting(values map[string]any, path string) (string, bool) {
-	value, found, err := unstructured.NestedString(values, strings.Split(path, ".")...)
-	return value, err == nil && found
+// inCluster reports whether host is the name of a Kubernetes Service.
+func inCluster(host string) bool {
+	host = strings.TrimSuffix(host, ".cluster.local")
+	return !strings.Contains(host, ".") || strings.HasSuffix(host, ".svc")
+}
+
+// setting returns the string at a dotted path of a chart's values, empty when it holds none.
+func setting(values map[string]any, path string) string {
+	value, _, err := unstructured.NestedString(values, strings.Split(path, ".")...)
+	if err != nil {
+		return ""
+	}
+	return value
 }
 
 // secretPlaceholders names the keys of a Secret that hold a placeholder, in order, and never quotes their values.
@@ -111,8 +133,8 @@ func secretPlaceholders(secret *corev1.Secret) []string {
 	for _, key := range slices.Sorted(maps.Keys(secret.Data)) {
 		if placeholderHost.Match(secret.Data[key]) {
 			found = append(found, key+" holds an example.com hostname")
-		} else if match := placeholderCredential.FindSubmatch(secret.Data[key]); match != nil {
-			found = append(found, fmt.Sprintf("%s holds the placeholder %s", key, match[1]))
+		} else if match := placeholderCredential.Find(secret.Data[key]); match != nil {
+			found = append(found, fmt.Sprintf("%s holds the placeholder %s", key, match))
 		}
 	}
 	return found

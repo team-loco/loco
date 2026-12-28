@@ -53,6 +53,7 @@ const (
 	certManagerVersion = "v1.22.0"
 	replicaCount       = "replicaCount"
 	imageKey           = "image"
+	regionKey          = "region"
 	mirror             = "mirror.test/loco/api"
 )
 

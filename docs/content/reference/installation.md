@@ -114,7 +114,7 @@ These settings appear in both values files and must agree:
 | `api.registry.auth: token` | `registry.auth: token` |
 | `platformTelemetry.region: us-ca-1`, on a shared cluster | `global.region: us-ca-1` |
 
-`install` compares them when one directory holds both files. With a directory per cluster, compare them yourself.
+`install` compares them when one directory holds both files. With a directory per cluster, compare them yourself. A worker on the control plane's cluster can also use the in-cluster addresses of the API and the ingest.
 
 `init` generates the credentials Loco uses internally: a static OpenBao seal key, the ClickHouse passwords and the system ingest token. They and the API environment are plaintext files with mode `0600`. Keep the directory private, and encrypt the Secrets before committing it. Keep an offline copy of `secrets/openbao-seal.yaml`: without its key, nobody can read the secrets Loco stores.
 
@@ -124,7 +124,7 @@ The charts carry the images of their release. To pull them from a mirror, set th
 
 ### Bundled PostgreSQL
 
-Loco can run the API database on a CloudNativePG cluster in the control-plane namespace. Uncomment `postgres.enabled: true` in `loco-control-plane.yaml` and remove `DATABASE_URL` from `secrets/api-env.yaml`; the API reads it from the cluster's `loco-control-plane-postgres-app` Secret. `install` installs the CloudNativePG operator in `cnpg-system` before the control plane. In a [Flux repository](#install-through-flux), also uncomment the `loco-postgres` Kustomization and the `loco-postgres-operator` dependency in `bases/control-plane/loco.yaml`, which install the operator.
+Loco can run the API database on a CloudNativePG cluster in the control-plane namespace. Uncomment `postgres.enabled: true` in `loco-control-plane.yaml` and remove `DATABASE_URL` from `secrets/api-env.yaml`; the API reads it from the cluster's `loco-control-plane-postgres-app` Secret. `install` installs the CloudNativePG operator in `cnpg-system` before the control plane. In a [Flux repository](#install-through-flux), also uncomment the `loco-postgres` Kustomization and the `loco-postgres-operator` dependency, which install the operator. They are in `bases/control-plane/loco.yaml`, or in `bases/all/loco.yaml` with `--single-cluster`.
 
 The cluster runs two instances on 10Gi volumes of the default StorageClass. Set `postgres.instances`, `postgres.storage` and `postgres.resources` in the control-plane values to change them. The bundled PostgreSQL has no backups yet; back it up yourself, for example with `pg_dump`. The [control-plane chart README](https://github.com/team-loco/loco/blob/main/charts/loco-control-plane/README.md#bundled-postgresql) describes extra databases for other services. The new database starts empty.
 

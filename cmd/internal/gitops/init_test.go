@@ -1,9 +1,12 @@
 package gitops
 
 import (
+	"bytes"
 	"encoding/base64"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -84,6 +87,13 @@ func TestInitSingleCluster(t *testing.T) {
 	if err != nil || !strings.Contains(string(base), "path: ./all") {
 		t.Fatalf("combined entry: %s, %v", base, err)
 	}
+	var example, worker map[string]any
+	readValues(t, filepath.Join("..", "..", "..", "examples", "gitops", workerDir+workerValues), &example)
+	readValues(t, filepath.Join(options.Output, "clusters", "combined", workerValues), &worker)
+	want, got := slices.Sorted(maps.Keys(example)), slices.Sorted(maps.Keys(worker))
+	if !slices.Equal(got, want) {
+		t.Errorf("worker settings: %v, want %v", got, want)
+	}
 	cluster, err := os.ReadFile(filepath.Join(options.Output, "clusters", "combined", "kustomization.yaml"))
 	if err != nil || !strings.Contains(string(cluster), "./clusters/combined/config") {
 		t.Fatalf("config path: %s, %v", cluster, err)
@@ -104,8 +114,14 @@ func TestInitRejectsAnUnsafeClusterName(t *testing.T) {
 func checkSealKey(t *testing.T, encoded string) {
 	t.Helper()
 	key, err := base64.StdEncoding.DecodeString(encoded)
-	if err != nil || len(key) != 32 || strings.Trim(string(key), "\x00") == "" {
-		t.Errorf("invalid seal key of %d bytes: %v", len(key), err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(key) != 32 {
+		t.Errorf("seal key holds %d bytes, want 32", len(key))
+	}
+	if bytes.Equal(key, make([]byte, len(key))) {
+		t.Error("seal key is the example's zero key")
 	}
 }
 
