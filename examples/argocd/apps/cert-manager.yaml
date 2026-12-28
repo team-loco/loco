@@ -1,0 +1,19 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager
+  namespace: argocd
+spec:
+  project: default
+  destination: {server: https://kubernetes.default.svc, namespace: cert-manager}
+  source:
+    repoURL: ghcr.io/team-loco/loco/charts
+    chart: cert-manager
+    targetRevision: v1.22.0
+    helm:
+      valuesObject:
+        crds: {enabled: true}
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [ServerSideApply=true]
+    retry: {limit: -1, refresh: true}

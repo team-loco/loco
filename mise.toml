@@ -330,6 +330,10 @@ run = "go run ./tools/installation-e2e --tool=flux"
 description = "Install and upgrade this checkout's charts with the Helm and kubectl commands of the installation guide, and check that a source deployment keeps serving; accepts --no-teardown and --skip-build"
 run = "go run ./tools/installation-e2e --tool=helm"
 
+[tasks."e2e:installation-argocd"]
+description = "Install and upgrade this checkout's charts through Argo CD with the Applications of examples/argocd, and check that they stay Synced; accepts --no-teardown and --skip-build"
+run = "go run ./tools/installation-e2e --tool=argocd"
+
 [tasks."stack:install"]
 description = "Install this checkout's control plane and local worker through locoadm"
 env = { _.source = "dev/stack.sh" }

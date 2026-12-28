@@ -1,5 +1,5 @@
 # The installation suite's operator pod: locoadm, loco and the suite's helm and
-# kubectl wrappers. HELM_VERSION, KUBECTL_VERSION and FLUX_VERSION come from mise.toml.
+# kubectl wrappers, and a Git server with Argo CD's manifests. HELM_VERSION, KUBECTL_VERSION and FLUX_VERSION come from mise.toml.
 FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS builder
 ARG TARGETARCH
 ENV CGO_ENABLED=0 \
@@ -43,9 +43,14 @@ FROM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a8414295
 WORKDIR /tmp
 # renovate: datasource=repology depName=alpine_3_24/jq versioning=loose
 ARG JQ_VERSION=1.8.2-r0
-RUN apk add --no-cache jq=${JQ_VERSION}
+# renovate: datasource=repology depName=alpine_3_24/git versioning=loose
+ARG GIT_VERSION=2.54.1-r0
+RUN apk add --no-cache git=${GIT_VERSION} git-daemon=${GIT_VERSION} jq=${JQ_VERSION}
 COPY --from=operator-tools /helm /kubectl /usr/local/libexec/
 COPY --from=operator-tools /flux /usr/local/bin/
+# renovate: datasource=github-releases depName=argoproj/argo-cd
+ARG ARGOCD_VERSION=v3.6.7
+ADD --chmod=0644 https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml /fixture/argocd.yaml
 RUN ln -s /usr/local/bin/installation-e2e /usr/local/bin/helm \
  && ln -s /usr/local/bin/installation-e2e /usr/local/bin/kubectl
 COPY --from=builder /loco /installation-e2e /usr/local/bin/

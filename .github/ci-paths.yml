@@ -250,6 +250,7 @@ e2e-installation:
     - "mise-tasks/helm/**"
     # The Helm suite runs the commands of this guide.
     - "docs/content/reference/installation.md"
+    - "examples/argocd/**"
     # The installation runner and its operator image read these fixtures.
     - "tests/e2e/fixtures/installation/**"
     - "tests/e2e/fixtures/build-app/**"

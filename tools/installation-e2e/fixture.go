@@ -59,7 +59,7 @@ const (
 type fixture struct {
 	root, dir, name, kubeconfig, registryURL string
 	skip                                     bool
-	// tool installs and upgrades Loco: toolLocoadm, toolFlux or toolHelm.
+	// tool installs and upgrades Loco: toolLocoadm, toolFlux, toolHelm or toolArgo.
 	tool string
 	// images names prebuilt images, with * standing for the image name.
 	images string

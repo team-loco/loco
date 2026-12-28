@@ -478,7 +478,7 @@ Flux upgrades a release when its values change. After a Secret changes, [restart
 
 ## Install the charts with other tools
 
-`locoadm` and Flux install the same Helm charts, which Helm can also install from the directory `locoadm init` writes, once you [fill in its files](#write-the-settings). Helm does not check for `example.com` values you missed or for settings that disagree between the two charts. Loco tests installation and upgrades through `locoadm`, Flux and the commands of this section.
+`locoadm` and Flux install the same Helm charts, which Helm can also install from the directory `locoadm init` writes, once you [fill in its files](#write-the-settings). Helm does not check for `example.com` values you missed or for settings that disagree between the two charts. Loco tests installation and upgrades through `locoadm`, Flux, the commands of this section and [Argo CD](#install-through-argo-cd).
 
 A release publishes `loco-control-plane` and `loco-worker` at its own version, with its image digests as the default values. Its `release.json` pins the other charts by digest. Every cluster needs the namespace `loco-system`, the Secrets, the Gateway API and Envoy Gateway CRDs and these charts, in this order:
 
@@ -587,8 +587,6 @@ helm show crds oci://ghcr.io/team-loco/loco/charts/loco-control-plane --version 
   | kubectl --context "$context" apply --server-side --force-conflicts -f -
 ```
 
-The control-plane chart names its OpenBao setup Job after Helm's revision number. A tool that renders every revision as 1, as Argo CD does, must delete the finished Job before it applies a changed one.
-
 ### Restart workloads after a Secret changes
 
 Pods read a Secret when they start, and only `locoadm upgrade` restarts them after one changes. With Helm or another tool, replace the changed Secret and restart the workloads that read it, such as the API after a change to `loco-api-env`. `kubectl apply` keeps a variable you removed from the file, and `kubectl replace` drops it:
@@ -599,3 +597,54 @@ kubectl --context "$context" --namespace loco-system rollout restart deployment/
 ```
 
 [Some Secrets](#change-settings-and-secrets) cannot change after installation.
+
+## Install through Argo CD
+
+[Argo CD](https://argo-cd.readthedocs.io) keeps a cluster in step with a Git repository and corrects drift. The [Argo CD example](https://github.com/team-loco/loco/tree/main/examples/argocd) has one Application for each chart of the [section above](#install-the-charts-with-other-tools), for a control plane and worker on one cluster. Loco tests it with Argo CD 3.6.
+
+1. Install Argo CD in the namespace `argocd`.
+2. Run `locoadm init --single-cluster --name local` and [fill in its files](#write-the-settings).
+3. Create the namespaces and the Secrets with the [first two blocks](#install-the-charts-with-other-tools) of the section above and `directory=loco/local`.
+4. In your Git repository, commit `root.yaml` and `apps/` from the example with `loco/local/loco-control-plane.yaml` and `loco/local/loco-worker.yaml`. Replace the repository address and `X.Y.Z`, the Loco version. Keep `loco/local/secrets/` out of Git, or encrypt it with a tool of yours.
+5. For a private repository, [give Argo CD access to it](https://argo-cd.readthedocs.io/en/stable/user-guide/private-repositories/).
+
+Apply the root Application, which creates the others:
+
+```sh
+kubectl --context "$context" apply -f root.yaml
+```
+
+The Applications sync at the same time. One that needs another chart's CRDs fails and retries until they exist. Argo CD reports the control plane Healthy once the cluster serves CPU metrics to its HorizontalPodAutoscalers. The worker chart installs metrics-server; a control plane on its own cluster needs one too, or `autoscaling.enabled: false` for its gateway and ingest proxy.
+
+Point the hostnames of the control plane at its gateway, then register the worker and create its join token as [above](#install-the-charts-with-other-tools). The `loco-worker` Application stays Progressing or Degraded until the Secret exists.
+
+For a worker on its own cluster, [add the cluster to Argo CD](https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/#clusters). Then add Applications for cert-manager, Envoy Gateway and `loco-worker` with that cluster as their `destination` and their own `metadata.name`, and set `helm.releaseName` to the release names of the table above. With the [bundled PostgreSQL](#bundled-postgresql), add an Application for the chart `cloudnative-pg` in the namespace `cnpg-system`.
+
+### Upgrade with Argo CD
+
+1. Set `targetRevision` in `apps/cert-manager.yaml` and `apps/envoy-gateway.yaml` to the versions in the example of the new release.
+2. Set the first `targetRevision` in `apps/loco-control-plane.yaml` to the new version and commit. Wait until Argo CD reports the Application Synced and Healthy.
+3. Do the same in `apps/loco-worker.yaml`.
+
+Edit a values file and commit to change a setting.
+
+Argo CD does not apply the files in `secrets/`. After a change there, [restart the workloads that read them](#restart-workloads-after-a-secret-changes).
+
+### Approve deletions in Argo CD
+
+A commit can remove a resource from a chart, for example by setting `postgres.enabled: false`. The two Loco Applications set `Prune=confirm`: Argo CD then deletes nothing until you approve, and `kubectl describe` shows what the sync waits for:
+
+```sh
+kubectl --context "$context" --namespace argocd describe application loco-worker
+```
+
+An approval deletes everything that sync removes, including what Helm keeps: the bundled PostgreSQL cluster with its database, the volume of the bundled registry, the namespaces of builds and collectors, and Loco's CRDs. Approve in the dashboard, with `argocd app confirm-deletion loco-worker`, or with:
+
+```sh
+kubectl --context "$context" --namespace argocd annotate application loco-worker --overwrite \
+  argocd.argoproj.io/deletion-approved="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+```
+
+While a sync waits, Argo CD applies no later commit to that Application. To keep the resources, end the sync with `argocd app terminate-op loco-worker` and revert the commit.
+
+Deleting one of these Applications together with its resources waits for the same approval. It leaves in place what Helm keeps.

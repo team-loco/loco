@@ -1,0 +1,29 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: loco-control-plane
+  namespace: argocd
+spec:
+  project: default
+  destination: {server: https://kubernetes.default.svc, namespace: loco-system}
+  sources:
+    - repoURL: ghcr.io/team-loco/loco/charts
+      chart: loco-control-plane
+      targetRevision: X.Y.Z
+      helm:
+        valueFiles: [$values/loco/local/loco-control-plane.yaml]
+        valuesObject:
+          openbao:
+            setup:
+              # A deleted Job is drift: Argo CD would create it, and run setup, again.
+              ttlSecondsAfterFinished: null
+              # A new Job replaces the old one without an approval.
+              annotations: {argocd.argoproj.io/sync-options: Prune=true}
+    - repoURL: https://git.example.com/operator/loco.git
+      targetRevision: main
+      ref: values
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    # Prune=confirm deletes nothing, such as the database or a namespace, before an operator approves.
+    syncOptions: [ServerSideApply=true, Prune=confirm]
+    retry: {limit: -1, refresh: true}

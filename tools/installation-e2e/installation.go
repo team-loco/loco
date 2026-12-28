@@ -74,6 +74,11 @@ func (f *fixture) prepareInstallation(ctx context.Context, allowances []map[stri
 	switch f.tool {
 	case toolHelm:
 		return f.writeGuide(ctx, files)
+	case toolArgo:
+		if err = f.writeGuide(ctx, files); err != nil {
+			return err
+		}
+		return f.writeArgoRepository(files)
 	case toolFlux:
 		return f.publishRepositories(ctx, directory)
 	default:
