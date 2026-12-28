@@ -1,5 +1,6 @@
-import { create, toBinary, type MessageInitShape } from "@bufbuild/protobuf";
+import { create, fromJson, toBinary, type MessageInitShape } from "@bufbuild/protobuf";
 import { base64Encode } from "@bufbuild/protobuf/wire";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { ResourceSchema, ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import {
 	DashboardLayoutSchema,
@@ -33,8 +34,9 @@ const theirs = [
 const mine = [widget({ id: "mine", columns: 6, settings: { case: "builds", value: { rows: 5 } } })];
 
 const linkTo = (payload: string) => `${location.origin}/dashboard#layout=${payload}`;
-const linkOf = (widgets: DashboardWidget[]) =>
-	linkTo(`1.${base64Encode(toBinary(DashboardLayoutSchema, create(DashboardLayoutSchema, { widgets })), "url")}`);
+const encode = (widgets: DashboardWidget[]) =>
+	base64Encode(toBinary(DashboardLayoutSchema, create(DashboardLayoutSchema, { widgets })), "url");
+const linkOf = (widgets: DashboardWidget[]) => linkTo(`1.${String(widgets.length)}.${encode(widgets)}`);
 
 const dialog = () => page.getByRole("dialog", { name: "Import dashboard", exact: true });
 const inDialog = (name: string) => dialog().getByRole("button", { name, exact: true });
@@ -87,6 +89,7 @@ test("a copied link gives its reader the same layout", async () => {
 	const api = await open(link);
 	expect(location.hash).toBe("");
 	await expect.element(field()).toHaveValue(link);
+	await expect.element(dialog()).toHaveFocus();
 	await expect.element(dialog()).toMatchTextContent("2 widgets");
 	expect(writes(api)).toBe(0);
 	await page.getByRole("radio", { name: /^Replace/ }).click();
@@ -95,10 +98,13 @@ test("a copied link gives its reader the same layout", async () => {
 	expect(contents(saved(api))).toEqual(contents(theirs));
 });
 
-test("a link leaves a log query out", async () => {
-	const logs = widget({ id: "l", columns: 6, settings: { case: "logs", value: { query: "user:ada@example.test" } } });
-	const link = await copiedLink([logs]);
-	const api = await open(link);
+const logs = widget({ id: "l", columns: 6, settings: { case: "logs", value: { query: "user:ada@example.test" } } });
+
+test.each([
+	["a copied link carries none", async () => await copiedLink([logs])],
+	["a link written by hand gives none", async () => await Promise.resolve(linkOf([logs]))],
+])("of log queries, %s", async (_, link) => {
+	const api = await open(await link());
 	await inDialog("Import").click();
 	await expect.element(dialog()).not.toBeInTheDocument();
 	expect(saved(api)!.at(-1)!.settings).toMatchObject({ case: "logs", value: { query: "" } });
@@ -112,19 +118,25 @@ test("adding below keeps the reader's widgets", async () => {
 	expect(new Set(saved(api)!.map((w) => w.id)).size).toBe(3);
 });
 
-test("a layout with no room left is only replaced", async () => {
+test("a layout with no room left is replaced only once the person picks that", async () => {
 	const full = Array.from({ length: 29 }, (_, i) =>
 		widget({ id: `w-${String(i)}`, columns: 3, settings: { case: "allocated", value: {} } }),
 	);
-	await open(linkOf(theirs), reader(full));
+	const api = await open(linkOf(theirs), reader(full));
 	await expect.element(page.getByRole("radio", { name: /^Add below/ })).toBeDisabled();
-	await expect.element(page.getByRole("radio", { name: /^Replace/ })).toBeChecked();
+	await expect.element(page.getByRole("radio", { name: /^Replace/ })).not.toBeChecked();
+	await expect.element(inDialog("Import")).toBeDisabled();
+	await page.getByRole("radio", { name: /^Replace/ }).click();
+	await inDialog("Import").click();
+	await expect.element(dialog()).not.toBeInTheDocument();
+	expect(contents(saved(api))).toEqual(contents(theirs));
 });
 
 test("a pasted link is previewed and imported", async () => {
 	const api = reader();
 	await setup("dashboard", desktop, api);
 	await button("Import").click();
+	await expect.element(field()).toHaveFocus();
 	await expect.element(inDialog("Import")).toBeDisabled();
 	await field().fill(linkOf(theirs));
 	await inDialog("Import").click();
@@ -152,6 +164,49 @@ test("a reload after an import does not import again", async () => {
 	expect(writes(api)).toBe(1);
 });
 
+test("a save under way keeps the dialog open, and a failed one can be tried again", async () => {
+	const api = reader();
+	const held = api.hold<object>();
+	let attempts = 0;
+	api.on(UserService, {
+		updatePreferences: async ({ environment }) => {
+			attempts += 1;
+			if (attempts === 1) await held.response;
+			api.preferences.dashboards.set("env-1", environment!.dashboard!.widgets);
+			return {};
+		},
+	});
+	await open(linkOf(theirs), api);
+	await inDialog("Import").click();
+	await expect.element(inDialog("Cancel")).toBeDisabled();
+	await expect.element(inDialog("Close")).not.toBeInTheDocument();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(dialog()).toBeVisible();
+
+	held.fail(new ConnectError("the database is away", Code.Unavailable));
+	await expect.element(dialog()).toMatchTextContent("Couldn’t save your layout");
+	await expect.element(inDialog("Cancel")).toBeEnabled();
+	await inDialog("Import").click();
+	await expect.element(dialog()).not.toBeInTheDocument();
+	expect(contents(saved(api))).toEqual(contents([...mine, ...theirs]));
+});
+
+test("loading the page during a save does not ask again", async () => {
+	const api = reader();
+	const held = api.hold<object>();
+	api.on(UserService, {
+		updatePreferences: async () => {
+			await held.response;
+			return {};
+		},
+	});
+	await open(linkOf(theirs), api);
+	await inDialog("Import").click();
+	await expect.element(inDialog("Cancel")).toBeDisabled();
+	await reload(api);
+	await expect.element(dialog()).not.toBeInTheDocument();
+});
+
 test("a widget naming a resource of another environment asks for another one", async () => {
 	const elsewhere = "0198f2c4-7b1e-7c3a-9d52-000000000002";
 	const staging = create(ResourceSchema, {
@@ -164,8 +219,8 @@ test("a widget naming a resource of another environment asks for another one", a
 	const api = reader().on(ResourceService, {
 		// The resource exists in the workspace and is configured in another environment only.
 		listWorkspaceResources: (request) => {
-			if (!request.resourceIds.includes(elsewhere) || request.environmentScoped) return { resources: [] };
-			return { resources: [staging] };
+			const outside = request.environmentScoped && request.environmentId !== OTHER_ENV_ID;
+			return { resources: request.resourceIds.includes(elsewhere) && !outside ? [staging] : [] };
 		},
 	});
 	const chart = widget({
@@ -186,15 +241,19 @@ test("a widget naming a resource of another environment asks for another one", a
 
 const tooWide = widget({ id: "x", columns: 40, settings: { case: "jobs", value: {} } });
 const newKind = widget({ id: "y", columns: 6 });
+// JSON takes an enum by number, one the proto does not define included.
+const newChoice = fromJson(DashboardWidgetSchema, { id: "z", columns: 6, resourceChart: { metric: 99 } });
 
 test.each([
-	["is not base64", linkTo("1.@@@"), "This link is broken."],
+	["is not base64", linkTo("1.2.@@@"), "This link is broken."],
 	["is cut short", linkOf(theirs).slice(0, -5), "This link is broken."],
-	["holds no widgets", linkTo("1."), "This link is broken."],
+	["holds no widgets", linkTo("1.0."), "This link is broken."],
+	["is cut between two widgets", linkTo(`1.2.${encode([theirs[0]!])}`), "This link is broken."],
 	["breaks a limit of a saved layout", linkOf([tooWide]), "This link is broken."],
 	["repeats a widget id", linkOf([theirs[0]!, theirs[0]!]), "This link is broken."],
 	["is oversized", linkTo(`1.${"A".repeat(MAX_LAYOUT_PAYLOAD)}`), "This link is too large"],
 	["has a newer format", linkTo("2.AAAA"), "This link is from a newer version of Loco."],
+	["has a newer choice in a setting", linkOf([newChoice]), "This link is from a newer version of Loco."],
 	["has a newer kind of widget", linkOf([newKind]), "This link is from a newer version of Loco."],
 ])("a link that %s says so and imports nothing", async (_, link, message) => {
 	const api = await open(link);

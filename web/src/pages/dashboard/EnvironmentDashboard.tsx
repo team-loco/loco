@@ -113,6 +113,9 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 		const without = saved.some(hasLogQuery) ? "Log queries are not in the link." : undefined;
 		copy("layout", link, "Link copied", without);
 	};
+	// The import dialog shows its own failed save.
+	const failedOutsideImport = save.error !== null && importing === null;
+	const showsSaveBar = changes > 0 || failedOutsideImport;
 	const saveError = save.error !== null && (
 		<Notice
 			tone="bad"
@@ -196,7 +199,7 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 			) : (
 				<CustomizeGrid widgets={drawn} scope={pageScope} disabled={busy} onEdit={edit} />
 			)}
-			{(changes > 0 || (save.error !== null && importing === null)) && (
+			{showsSaveBar && (
 				<div className="sticky bottom-4 z-20 flex flex-col gap-2">
 					{saveError}
 					{draft !== undefined && changes > 0 && (
@@ -222,6 +225,9 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 						error={saveError}
 						onLink={setTyped}
 						onImport={(next) => {
+							// Only the dialog holds the link from here, so loading the page again cannot import it twice.
+							setTyped(importing);
+							setOpened(() => null);
 							save.mutate(next, {
 								onSuccess: () => {
 									closeImport();

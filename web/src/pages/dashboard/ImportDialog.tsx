@@ -1,5 +1,5 @@
 import type { DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { Badge } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
@@ -40,17 +40,22 @@ export function ImportDialog({
 	onImport: (widgets: DashboardWidget[]) => void;
 	onClose: () => void;
 }) {
-	const [picked, setPicked] = useState<Mode>("add");
+	const [picked, setPicked] = useState<Mode>();
+	const popupRef = useRef<HTMLDivElement>(null);
+	const fieldRef = useRef<HTMLInputElement>(null);
 	const shared = link.trim() === "" ? undefined : readLayoutLink(link);
 	const incoming = shared !== undefined && "widgets" in shared ? shared.widgets : [];
 	const fits = current.length + incoming.length <= MAX_WIDGETS;
-	const mode = fits ? picked : "replace";
+	// Replacing removes widgets, so it is never picked for the person.
+	const unfit = picked === "add" && !fits;
+	const mode = unfit ? undefined : (picked ?? (fits ? "add" : undefined));
 	// The service map names the resources it hides, which it needs none of.
 	const charted = incoming.filter((widget) => widget.settings.case !== "serviceMap");
 	const missing = useSelections(scope, charted.map(namedResources)).filter((s) => s.missing > 0).length;
 	const theirs = pluralize(current.length, "widget");
 
 	const confirm = () => {
+		if (mode === undefined) return;
 		// Ids of their own: a shared widget keeps none that a widget here already has.
 		const added = incoming.map((widget) => ({ ...widget, id: crypto.randomUUID() }));
 		onImport(mode === "add" ? [...current, ...added] : added);
@@ -60,10 +65,18 @@ export function ImportDialog({
 		<Dialog
 			open
 			onOpenChange={(open: boolean) => {
-				if (!open) onClose();
+				// Closing would hide whether a save under way succeeds.
+				if (!open && !saving) onClose();
 			}}
 		>
-			<DialogContent size="form" title="Import dashboard">
+			<DialogContent
+				ref={popupRef}
+				size="form"
+				title="Import dashboard"
+				showCloseButton={!saving}
+				// A link already in the field asks for an answer, not for typing.
+				initialFocus={() => (link === "" ? fieldRef.current : popupRef.current)}
+			>
 				<DialogBody className="gap-5">
 					<DialogDescription>
 						Paste a link someone shared. Its widgets are copied into your layout for{" "}
@@ -71,6 +84,7 @@ export function ImportDialog({
 					</DialogDescription>
 					<Field label="Share link" error={shared !== undefined && "problem" in shared ? shared.problem : undefined}>
 						<Input
+							ref={fieldRef}
 							value={link}
 							autoComplete="off"
 							spellCheck={false}
@@ -94,7 +108,7 @@ export function ImportDialog({
 							<RadioGroup
 								aria-label="How to import"
 								className="grid-cols-2 gap-2.5"
-								value={mode}
+								value={mode ?? ""}
 								onValueChange={(value) => {
 									setPicked(value === "replace" ? "replace" : "add");
 								}}
@@ -122,10 +136,10 @@ export function ImportDialog({
 					{error}
 				</DialogBody>
 				<DialogFooter>
-					<Button variant="outline" onClick={onClose}>
+					<Button variant="outline" disabled={saving} onClick={onClose}>
 						Cancel
 					</Button>
-					<Button disabled={incoming.length === 0 || saving} onClick={confirm}>
+					<Button disabled={incoming.length === 0 || mode === undefined || saving} onClick={confirm}>
 						Import
 					</Button>
 				</DialogFooter>
