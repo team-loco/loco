@@ -1,7 +1,8 @@
 # @schema additionalProperties: false; allOf: [{if: {properties: {enabled: {const: true}}}, then: {properties: {image: {properties: {tag: {minLength: 1}}}}}}]
 ui:
   enabled: true
-  hostname: app.loco.build
+  # Hostname of the dashboard, such as app.example.com; required while the dashboard is enabled.
+  hostname: ""
   # Base address of the documentation the dashboard links to.
   docsURL: https://docs.loco.build
   # @schema additionalProperties: false
@@ -236,7 +237,8 @@ platformTelemetry:
 
 # Gateway namespace where the Envoy Gateway is deployed
 gatewayNamespace: loco-system
-controlPlaneHostname: api.loco.build
+# Hostname of the API, such as api.example.com; required.
+controlPlaneHostname: ""
 # Region code new services default to (the API's LOCO_DEFAULT_REGION); empty uses the only region with a cluster.
 defaultRegion: ""
 # Who runs this install (the API's LOCO_DEPLOYMENT_MODE); empty leaves the API's default, self-hosted.

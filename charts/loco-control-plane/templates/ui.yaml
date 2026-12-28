@@ -88,7 +88,7 @@ spec:
   parentRefs:
     {{- include "loco-control-plane.gatewayRef" . | nindent 4 }}
   hostnames:
-    - {{ .Values.ui.hostname | quote }}
+    - {{ required "ui.hostname is required when ui.enabled is true" .Values.ui.hostname | quote }}
   rules:
     - name: api
       matches:

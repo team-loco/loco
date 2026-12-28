@@ -118,6 +118,7 @@ def main():
             },
             "global": {
                 "region": "release-test-region",
+                "domain": {"apps": ["apps.release-test.example.invalid"]},
                 "exporter": {"endpoint": "https://ingest.release-test.example.invalid"},
             },
         }
@@ -188,6 +189,8 @@ def main():
             )
         cp_values = {
             "platformTelemetry": {"region": "release-test-region"},
+            "controlPlaneHostname": "api.example.test",
+            "ui": {"hostname": "app.example.test"},
             "certManager": {
                 "issuer": {
                     "email": "ops@example.test",

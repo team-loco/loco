@@ -8,7 +8,7 @@ spec:
   parentRefs:
     {{- include "loco-control-plane.gatewayRef" . | nindent 4 }}
   hostnames:
-    - {{ .Values.controlPlaneHostname | quote }}
+    - {{ required "controlPlaneHostname is required" .Values.controlPlaneHostname | quote }}
   rules:
     - name: api
       timeouts:

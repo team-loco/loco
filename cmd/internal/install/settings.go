@@ -19,7 +19,11 @@ import (
 	"github.com/team-loco/loco/cmd/internal/gitops"
 )
 
-const solversPath = "certManager.issuer.solvers"
+const (
+	solversPath = "certManager.issuer.solvers"
+	apiHostname = "controlPlaneHostname"
+	standIn     = "unset"
+)
 
 // placeholderHost matches example.com and the hostnames under it, alone or inside a URL or an email address.
 var placeholderHost = regexp.MustCompile(`(?i)(^|[^a-z0-9-])example\.com($|[^a-z0-9.-])`)
@@ -27,12 +31,29 @@ var placeholderHost = regexp.MustCompile(`(?i)(^|[^a-z0-9-])example\.com($|[^a-z
 // placeholderCredential matches the credentials locoadm init leaves for the operator to fill in.
 var placeholderCredential = regexp.MustCompile(`\b(PASSWORD|CLIENT_ID|ACCESS_KEY_ID|SECRET_ACCESS_KEY)\b`)
 
-// regionPaths are the settings locoadm init leaves empty for the cluster's region code.
+// regionPaths are the settings that hold the cluster's region code.
 var regionPaths = map[string]string{ControlPlane: "platformTelemetry.region", Worker: "global.region"}
+
+// standIns are values that let each Loco chart render before the operator has filled in its required settings.
+var standIns = map[string]map[string]any{
+	ControlPlane: {
+		"certManager":       map[string]any{"issuer": map[string]any{"solvers": []any{map[string]any{}}}},
+		apiHostname:         standIn,
+		"platformTelemetry": map[string]any{"region": standIn},
+		"ui":                map[string]any{"hostname": standIn},
+	},
+	Worker: {
+		// An additional name must be under one of the operator's app domains.
+		"certManager": map[string]any{
+			"additionalDNSNames": []any{}, "issuer": map[string]any{"solvers": []any{map[string]any{}}},
+		},
+		"global": map[string]any{"domain": map[string]any{"apps": []any{standIn}}, "region": standIn},
+	},
+}
 
 // sharedSettings pairs the control plane's settings with the worker's that hold the same value or its URL.
 var sharedSettings = []struct{ controlPlane, worker string }{
-	{"controlPlaneHostname", "env.CONTROL_PLANE_URL"},
+	{apiHostname, "env.CONTROL_PLANE_URL"},
 	{"obsProxy.ingest.hostname", "global.exporter.endpoint"},
 	{regionPaths[ControlPlane], regionPaths[Worker]},
 	{"api.registry.auth", "registry.auth"},
@@ -61,8 +82,10 @@ func (c *Cluster) checkSettings(ctx context.Context, directory Directory, releas
 		}
 		settings := loader.MergeMaps(content.Values, values)
 		merged[step.Release] = settings
-		if needsRegion(step, settings) && setting(settings, regionPaths[step.Release]) == "" {
-			unset = append(unset, fmt.Sprintf("%s: %s is empty", file, regionPaths[step.Release]))
+		for _, path := range requiredSettings(step, settings) {
+			if isEmpty(settings, path) {
+				unset = append(unset, fmt.Sprintf("%s: %s is empty", file, path))
+			}
 		}
 		missing, err := c.missingSolvers(ctx, step, values, release)
 		if err != nil {
@@ -82,10 +105,35 @@ func (c *Cluster) checkSettings(ctx context.Context, directory Directory, releas
 	return nil
 }
 
-// needsRegion reports whether a Loco chart refuses to render without its region.
-func needsRegion(step Step, settings map[string]any) bool {
-	telemetry, _, err := unstructured.NestedBool(settings, "platformTelemetry", "enabled")
-	return step.Release == Worker || (err == nil && telemetry)
+// requiredSettings lists the settings a Loco chart refuses to render without.
+func requiredSettings(step Step, settings map[string]any) []string {
+	if step.Release == Worker {
+		return []string{regionPaths[Worker], "global.domain.apps"}
+	}
+	paths := []string{apiHostname}
+	if enabled(settings, "ui") {
+		paths = append(paths, "ui.hostname")
+	}
+	if enabled(settings, "platformTelemetry") {
+		paths = append(paths, regionPaths[ControlPlane])
+	}
+	return paths
+}
+
+// enabled reports whether the component of a chart's values is on.
+func enabled(settings map[string]any, component string) bool {
+	on, _, err := unstructured.NestedBool(settings, component, "enabled")
+	return err == nil && on
+}
+
+// isEmpty reports whether a chart's values hold nothing at a dotted path.
+func isEmpty(settings map[string]any, path string) bool {
+	value, _, err := unstructured.NestedFieldNoCopy(settings, strings.Split(path, ".")...)
+	if err != nil || value == nil || value == "" {
+		return true
+	}
+	list, isList := value.([]any)
+	return isList && len(list) == 0
 }
 
 // differences lists the shared settings on which the two Loco charts of one cluster disagree.
@@ -176,7 +224,7 @@ func placeholders(path string, value any) []string {
 }
 
 // missingSolvers reports whether the chart creates an ACME issuer that has no solvers. The chart refuses to
-// render without one, or without a region, so it renders with stand-ins and looks for the issuer.
+// render without one, or without its required settings, so it renders with stand-ins and looks for the issuer.
 func (c *Cluster) missingSolvers(
 	ctx context.Context,
 	step Step,
@@ -188,11 +236,7 @@ func (c *Cluster) missingSolvers(
 			return false, nil
 		}
 	}
-	table, region, _ := strings.Cut(regionPaths[step.Release], ".")
-	manifest, err := c.render(ctx, step, loader.MergeMaps(values, map[string]any{
-		"certManager": map[string]any{"issuer": map[string]any{"solvers": []any{map[string]any{}}}},
-		table:         map[string]any{region: "unset"},
-	}), release, action.DryRunClient)
+	manifest, err := c.render(ctx, step, loader.MergeMaps(values, standIns[step.Release]), release, action.DryRunClient)
 	if err != nil {
 		return false, err
 	}

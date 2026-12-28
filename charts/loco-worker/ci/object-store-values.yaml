@@ -1,4 +1,6 @@
 global:
+  domain:
+    apps: [onloco.app, onloco.build]
   region: local-1
   exporter:
     endpoint: https://ingest.ci.invalid

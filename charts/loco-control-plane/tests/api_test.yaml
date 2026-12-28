@@ -243,6 +243,14 @@ tests:
       - hasDocuments:
           count: 0
 
+  - it: requires the API's hostname
+    set:
+      controlPlaneHostname: ""
+    template: templates/api-route.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: controlPlaneHostname is required
+
   - it: signs registry tokens with the pinned version of the registry key in token mode
     set:
       api.registry: {auth: token, transitKeyVersion: 3, service: loco-registry}

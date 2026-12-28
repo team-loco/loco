@@ -532,6 +532,7 @@ func TestInstallChecksTheNodesBeforeItChangesTheCluster(t *testing.T) {
 	}))
 	command, _ := testCommand(t, t.Context())
 	directory := singleCluster("https://api.example.test", false)
+	directory.Values[install.ControlPlane]["controlPlaneHostname"] = "api.example.test"
 	err := run(command, cluster, directory, testRelease(t), directory.Name)
 	if err == nil || !strings.Contains(err.Error(), "create a test Pod") {
 		t.Fatalf("err = %v, want the refused test Pod", err)

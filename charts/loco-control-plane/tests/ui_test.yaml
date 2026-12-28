@@ -49,6 +49,13 @@ tests:
           count: 1
         documentSelector: {path: kind, value: Deployment}
 
+  - it: requires a dashboard hostname while the dashboard is enabled
+    set:
+      ui.hostname: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: ui.hostname is required when ui.enabled is true
+
   - it: requires a dashboard image tag while the dashboard is enabled
     set:
       ui.image.tag: ""
@@ -56,9 +63,10 @@ tests:
       - failedTemplate:
           errorPattern: "/ui/image/tag': minLength"
 
-  - it: needs no dashboard image tag on a headless installation
+  - it: needs no dashboard image tag or hostname on a headless installation
     set:
       ui.enabled: false
+      ui.hostname: ""
       ui.image.tag: ""
     asserts:
       - hasDocuments:
