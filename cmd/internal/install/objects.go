@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"path"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -196,9 +195,6 @@ func (c *Cluster) gatewayCRDs(ctx context.Context, release Release) ([]*unstruct
 	}
 	var crds []*unstructured.Unstructured
 	for file, content := range files {
-		if path.Base(file) == "kustomization.yaml" {
-			continue
-		}
 		objects, decodeErr := decodeObjects(content)
 		if decodeErr != nil {
 			return nil, fmt.Errorf("read %s of %s: %w", file, platformrelease.GatewayCRDs, decodeErr)

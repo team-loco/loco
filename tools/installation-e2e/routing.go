@@ -172,7 +172,7 @@ func configureGatewayDNS(ctx context.Context, worker bool) error {
 			1,
 		)
 	}
-	patch, err := json.Marshal(map[string]any{fluxData: map[string]string{"Corefile": core}})
+	patch, err := json.Marshal(map[string]any{"data": map[string]string{"Corefile": core}})
 	if err != nil {
 		return err
 	}

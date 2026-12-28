@@ -15,7 +15,7 @@ loco config --help
 | Command | Purpose |
 | --- | --- |
 | `locoadm update` | Update the installed operator CLI |
-| `locoadm init` | Write starter Helm values and plaintext Secrets of a new [installation](installation.md#write-the-settings), or a Flux repository with `--flux` |
+| `locoadm init` | Write starter Helm values and plaintext Secrets of a new [installation](installation.md#write-the-settings) |
 | `locoadm install DIR --kube-context CONTEXT [--name CLUSTER] [--release FILE] [--device]` | [Install](installation.md#install) the control plane, a worker or both on a cluster |
 | `locoadm upgrade [DIR] --kube-context CONTEXT [--release FILE] [--allow-unknown-version]` | [Upgrade](installation.md#upgrade) the Loco charts on a cluster |
 | `locoadm github-app create --api URL --web URL --name NAME --output FILE [--org ORG] [--public]` | Create the [GitHub App](api-environment.md#github) and write its credentials to a new YAML file |
@@ -99,7 +99,7 @@ The stream ends once the deployment is canceled or superseded. A failed deployme
 
 ## Installation files
 
-`locoadm init` writes starter settings and Secrets to a new directory for you to fill in; [Installation](installation.md#write-the-settings) describes the files, and [`--flux`](installation.md#install-through-flux) writes a repository for Flux instead.
+`locoadm init` writes starter settings and Secrets to a new directory for you to fill in; [Installation](installation.md#write-the-settings) describes the files.
 
 `locoadm cluster create` and `cluster join-token` accept `--kube-context CONTEXT` to write the token directly to the worker and print only a confirmation. The target namespace must exist. `--ttl` sets its lifetime. `-o secret` prints a plaintext Kubernetes Secret manifest for operator-managed delivery and is mutually exclusive with `--kube-context`. Default output is JSON. `--namespace` defaults to `loco-system`; `--secret-name` defaults to `loco-agent-join-token`. For an expired pending token, re-run `cluster join-token CLUSTER_UUID --kube-context CONTEXT`.
 

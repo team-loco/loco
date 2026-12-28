@@ -1,0 +1,19 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: loco-control-plane
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: infrastructure
+  interval: 1h
+  retryInterval: 1m
+  timeout: 30m
+  sourceRef: {kind: GitRepository, name: flux-system}
+  path: ./control-plane
+  prune: true
+  wait: true
+  # Decrypts Secrets encrypted with SOPS.
+  # decryption:
+  #   provider: sops
+  #   secretRef: {name: sops-age}

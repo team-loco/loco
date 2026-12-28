@@ -1,5 +1,4 @@
-// Package platformrelease describes the Helm charts and the CRD bundle a Loco release is made of. The Flux bundle and
-// locoadm install the same ones.
+// Package platformrelease describes the Helm charts and the CRD bundle a Loco release is made of.
 package platformrelease
 
 const (

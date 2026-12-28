@@ -1,6 +1,5 @@
 import json
 import subprocess
-import tarfile
 import tempfile
 from pathlib import Path
 
@@ -72,43 +71,7 @@ def main():
             "--output",
             directory,
         )
-        files = {
-            str(path.relative_to(temp)): path.read_bytes()
-            for path in temp.rglob("*")
-            if path.is_file() and path != manifest
-        }
-        for layer in (
-            "control-plane",
-            "worker",
-            "all",
-            "layers/namespaces",
-            "layers/crds",
-            "layers/infra",
-            "layers/control-plane",
-            "layers/worker",
-            "postgres-operator",
-            "layers/postgres-operator",
-        ):
-            if layer.startswith("layers/"):
-                name = layer.split("/")[1]
-                entry = "postgres-operator" if name == "postgres-operator" else "all"
-                rendered = run(
-                    "flux",
-                    "build",
-                    "kustomization",
-                    "loco-" + name,
-                    "--dry-run",
-                    "--path",
-                    str(temp / layer),
-                    "--kustomization-file",
-                    str(temp / entry / (name + ".yaml")),
-                )
-            else:
-                rendered = run("kustomize", "build", str(temp / layer))
-            if not documents(rendered):
-                raise RuntimeError("bundle layer rendered no resources")
         name = "loco-worker"
-        hr = json.loads(files["layers/worker/" + name + "-helmrelease.yaml"])
         values = {
             "certManager": {
                 "issuer": {
@@ -130,7 +93,7 @@ def main():
             name,
             str(temp / (name + ".tgz")),
             "--namespace",
-            hr["spec"]["targetNamespace"],
+            "loco-system",
             "--include-crds",
             "--values",
             str(path),
@@ -155,37 +118,6 @@ def main():
         if "ghcr.io/team-loco/" in rendered:
             raise RuntimeError(
                 "worker chart renders a Loco image the release does not pin"
-            )
-        gateway_chart = next(
-            (ROOT / "charts/loco-worker/charts").glob("gateway-helm-*.tgz")
-        )
-        gateway = json.loads(files["layers/infra/envoy-gateway-helmrelease.yaml"])
-        gateway_values = temp / "gateway-values.json"
-        gateway_values.write_text(json.dumps(gateway["spec"]["values"]))
-        gateway_resources = documents(
-            run(
-                "helm",
-                "template",
-                "envoy-gateway",
-                str(gateway_chart),
-                "--namespace",
-                "loco-system",
-                "--include-crds",
-                "--values",
-                str(gateway_values),
-            )
-        )
-        if any(
-            item.get("kind")
-            in (
-                "CustomResourceDefinition",
-                "ValidatingAdmissionPolicy",
-                "ValidatingAdmissionPolicyBinding",
-            )
-            for item in gateway_resources
-        ):
-            raise RuntimeError(
-                "gateway chart rendered CRD management resources despite independent CRD ownership"
             )
         cp_values = {
             "platformTelemetry": {"region": "release-test-region"},
@@ -306,13 +238,7 @@ def main():
                 raise RuntimeError(
                     f"packaged {name} does not carry the release version"
                 )
-        with tarfile.open(gateway_chart) as archive:
-            if not any(
-                "/crds/crds/" in entry.name and entry.isfile()
-                for entry in archive.getmembers()
-            ):
-                raise RuntimeError("gateway dependency contains no CRDs")
-    print("Platform bundle, chart packages, image digests and CRD ownership verified")
+    print("Chart packages, image digests and worker CRDs verified")
 
 
 if __name__ == "__main__":

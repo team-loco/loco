@@ -1,8 +1,7 @@
 name: Release
 
-# Publishes one Loco version: the Loco charts and platform bundle X.Y.Z, then release vX.Y.Z
-# with the CLI binaries and the bundle's release.json, from the main commit it
-# is dispatched on, once every CI check passes on that commit.
+# Publishes one Loco version: the Loco charts X.Y.Z, then release vX.Y.Z with the
+# CLI binaries and release.json, from the main commit it is dispatched on, once every CI check passes on that commit.
 on:
   workflow_dispatch:
     inputs:
@@ -164,7 +163,7 @@ jobs:
         with:
           password: ${{ env.GH_TOKEN }}
 
-      - name: Publish the Loco charts and the platform bundle
+      - name: Publish the Loco charts
         env:
           RELEASE_REPOSITORY: ${{ github.repository }}
         run: |

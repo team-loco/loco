@@ -28,6 +28,8 @@ const (
 )
 
 const (
+	fieldDigest     = "digest"
+	fieldMediaType  = "mediaType"
 	manifestType    = "application/vnd.oci.image.manifest.v1+json"
 	layerType       = "application/vnd.oci.image.layer.v1.tar+gzip"
 	helmLayerType   = "application/vnd.cncf.helm.chart.content.v1.tar+gzip"

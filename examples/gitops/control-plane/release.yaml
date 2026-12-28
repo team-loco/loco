@@ -1,0 +1,25 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: loco-control-plane
+  namespace: loco-system
+spec:
+  interval: 1h
+  timeout: 15m
+  chart:
+    spec:
+      chart: loco-control-plane
+      # The Loco version. To upgrade, change it here first, then in every worker's release.yaml.
+      version: X.Y.Z
+      sourceRef: {kind: HelmRepository, name: loco, namespace: flux-system}
+  install:
+    strategy: {name: RetryOnFailure}
+  upgrade:
+    # Upgrades the external-dns CRDs, which the chart holds for dns.enabled.
+    crds: CreateReplace
+    # Rolls back an upgrade that keeps failing.
+    remediation: {retries: 2}
+  driftDetection: {mode: enabled}
+  valuesFrom:
+    - kind: ConfigMap
+      name: loco-control-plane-values

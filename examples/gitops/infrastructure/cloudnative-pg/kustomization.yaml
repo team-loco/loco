@@ -1,0 +1,5 @@
+# The operator that postgres.enabled in loco-control-plane.yaml needs.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - cloudnative-pg.yaml

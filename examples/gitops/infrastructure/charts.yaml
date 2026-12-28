@@ -1,0 +1,10 @@
+# Holds the Loco charts, and cert-manager, Envoy Gateway and CloudNativePG at the versions Loco is tested with.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: loco
+  namespace: flux-system
+spec:
+  type: oci
+  interval: 1h
+  url: oci://ghcr.io/team-loco/loco/charts

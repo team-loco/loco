@@ -124,7 +124,7 @@ The charts carry the images of their release. To pull them from a mirror, set th
 
 ### Bundled PostgreSQL
 
-Loco can run the API database on a CloudNativePG cluster in the control-plane namespace. Uncomment `postgres.enabled: true` in `loco-control-plane.yaml` and remove `DATABASE_URL` from `secrets/api-env.yaml`; the API reads it from the cluster's `loco-control-plane-postgres-app` Secret. `install` installs the CloudNativePG operator in `cnpg-system` before the control plane. In a [Flux repository](#install-through-flux), also uncomment the `loco-postgres` Kustomization and the `loco-postgres-operator` dependency, which install the operator. They are in `bases/control-plane/loco.yaml`, or in `bases/all/loco.yaml` with `--single-cluster`.
+Loco can run the API database on a CloudNativePG cluster in the control-plane namespace. Uncomment `postgres.enabled: true` in `loco-control-plane.yaml` and remove `DATABASE_URL` from `secrets/api-env.yaml`; the API reads it from the cluster's `loco-control-plane-postgres-app` Secret. `install` installs the CloudNativePG operator in `cnpg-system` before the control plane. In a [Flux repository](#install-through-flux), also uncomment `components` in `clusters/control-plane/infrastructure.yaml`, which installs the operator.
 
 The cluster runs two instances on 10Gi volumes of the default StorageClass. Set `postgres.instances`, `postgres.storage` and `postgres.resources` in the control-plane values to change them. The bundled PostgreSQL has no backups yet; back it up yourself, for example with `pg_dump`. The [control-plane chart README](https://github.com/team-loco/loco/blob/main/charts/loco-control-plane/README.md#bundled-postgresql) describes extra databases for other services. The new database starts empty.
 
@@ -427,35 +427,54 @@ Only ciphertext reaches the new output directory. `material.age` contains the st
 
 ## Install through Flux
 
-Flux keeps a cluster in step with a Git repository and corrects drift. `--flux` makes `init` write that repository, which pins a platform bundle by digest:
+Flux installs Loco from a Git repository and corrects drift. The repository in [`examples/gitops`](https://github.com/team-loco/loco/tree/main/examples/gitops) holds an ordinary Flux `HelmRelease` for each chart: cert-manager, Envoy Gateway, `loco-control-plane` and `loco-worker`. Each cluster runs its own Flux, version 2.10 or later.
+
+Start your repository from the example of the version you install. `locoadm init` writes the values files and generates the Secrets:
 
 ```sh
-locoadm init --flux --output ./fleet \
-  --bundle oci://ghcr.io/team-loco/loco/platform@sha256:BUNDLE_DIGEST
+version=X.Y.Z
+curl -fsSL https://github.com/team-loco/loco/archive/refs/tags/v$version.tar.gz | tar -xz
+cp -R loco-$version/examples/gitops fleet
+locoadm init --output loco
+cp -R loco/control-plane/. fleet/control-plane/
+cp loco/worker/loco-worker.yaml fleet/worker/
 ```
 
-The repository has `releases/control-plane.yaml`, staging and production worker cohorts, the bundle's entry points under `bases/`, and one directory under `clusters/` per cluster. A cluster's `values/` holds its chart values and its `config/` the Secrets that `secrets/` holds without `--flux`. [Fill them in](#write-the-settings) before you bootstrap; Flux does not check for values you missed. The [GitOps example](https://github.com/team-loco/loco/tree/main/examples/gitops) shows the same layout.
+Then edit the files in `fleet/`:
 
-Encrypt the files under `config/` before committing them, or deliver the named Secrets through External Secrets. Loco does not depend on SOPS. If you use it, set `spec.decryption` on `loco-cluster-config`, put the cluster's key in `flux-system` before the first reconciliation and keep an offline recipient.
+1. Set `spec.chart.spec.version` to the Loco version in `control-plane/release.yaml` and `worker/release.yaml`.
+2. [Fill in the settings](#write-the-settings). Flux does not check for values you missed.
+3. List each Secret you add in the `resources` of `control-plane/kustomization.yaml` or `worker/kustomization.yaml`.
+4. For the [bundled PostgreSQL](#bundled-postgresql), uncomment `components` in `clusters/control-plane/infrastructure.yaml`.
 
-For a control plane and worker on one cluster, add `--single-cluster --name local`. The repository then has one directory, `clusters/local/`, with the values of both charts; it uses the bundle's `./all` entry point.
+The files in `control-plane/secrets/` are plaintext. Encrypt them before you commit, or remove them from `control-plane/kustomization.yaml` and create the same Secrets another way, such as with External Secrets. With SOPS, uncomment `decryption` in the cluster's `loco-control-plane.yaml` or `loco-worker.yaml` under `clusters/`, and put the key in `flux-system` before you push the encrypted files.
 
-Each cluster runs its own Flux, version 2.10 or later, against its own directory and with its own deploy key:
+Push the repository and bootstrap Flux on the control-plane cluster:
 
 ```sh
-flux bootstrap git --url=ssh://git@example.com/operator/fleet \
+flux bootstrap git --context=control-plane --url=ssh://git@example.com/operator/fleet \
   --branch=main --path=clusters/control-plane --private-key-file=./deploy.key
 ```
 
-Bootstrap a worker the same way with `--path=clusters/worker-staging`, or a single cluster with `--path=clusters/local`. Once the bundle has created `loco-system`, [sign in](#sign-in), then register the worker and deliver its join token:
+Flux installs the prerequisites, then the control plane. Set up its [DNS records](#dns-records) and [sign in](#sign-in).
+
+Bootstrap the worker's cluster the same way, with its own context and `--path=clusters/worker`. When `loco-system` exists there, register the worker. The command also creates the Secret with its join token:
 
 ```sh
-locoadm cluster create --name worker-staging --country us --subdivision ca --kube-context worker-staging
+locoadm cluster create --name worker --country us --subdivision ca --kube-context worker
 ```
 
-To upgrade, change the control-plane cohort's bundle digest, wait for Flux to report it ready, then change the staging and production worker cohorts. Reverting the pin rolls the software back; database migrations stay applied. A failed chart upgrade is retried twice and then rolled back.
+To run the worker on the control plane's cluster, use `locoadm init --single-cluster --name local`, copy `loco/local/loco-worker.yaml` to `worker/` and the rest of `loco/local/` to `control-plane/`. Move `clusters/worker/loco-worker.yaml` to `clusters/control-plane/`, and register the worker once the control plane is ready.
 
-Each release reads its values from the `<release>-base-values` and `<release>-values` ConfigMaps and the `<release>-secrets` Secret in `flux-system`, in that order, each optional and with a `values.yaml` key. The charts' defaults hold the release's images.
+For each further worker, copy `worker/` and `clusters/worker/` under new names and set `spec.path` in the copied `loco-worker.yaml`.
+
+### Upgrade with Flux
+
+Read the release notes, then change the version in `control-plane/release.yaml` and push. When `flux get helmreleases --all-namespaces` reports it ready, change the version of each worker. Take the prerequisites' versions in `infrastructure/` from the example of the new version; push them before the control plane's.
+
+The charts upgrade Loco's CRDs, and the example's `upgrade.crds: CreateReplace` upgrades those of Envoy Gateway and external-dns. Flux retries a failed upgrade and then rolls it back. Database migrations stay applied.
+
+Flux upgrades a release when its values change. After a Secret changes, [restart the workloads that read it](#restart-workloads-after-a-secret-changes).
 
 ## Install the charts with other tools
 
@@ -471,7 +490,7 @@ A release publishes `loco-control-plane` and `loco-worker` at its own version, w
 | `loco-control-plane` | `loco-system` | `loco-control-plane` | none |
 | `loco-worker` | `loco-system` | `loco-worker` | none |
 
-The values files name these Secrets, all in `loco-system` unless the table says otherwise. `init` writes each one it generates under `secrets/`. To write the settings by hand, start from the [example values and Secrets](https://github.com/team-loco/loco/tree/main/examples/gitops/clusters) and replace the example credentials:
+The values files name these Secrets, all in `loco-system` unless the table says otherwise. `init` writes each one it generates under `secrets/`. To write the settings by hand, start from the [example values and Secrets](https://github.com/team-loco/loco/tree/main/examples/gitops) and replace the example credentials:
 
 | Secret | Keys | Who sets it |
 |---|---|---|

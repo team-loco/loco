@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-func (f *fixture) configureClient(ctx context.Context, previous, current, image string) error {
+func (f *fixture) configureClient(ctx context.Context, image string) error {
 	allowances := []map[string]any{}
 	for _, service := range []struct {
 		name string
@@ -55,13 +55,7 @@ func (f *fixture) configureClient(ctx context.Context, previous, current, image 
 			"port": int(mirror.Port()),
 		})
 	}
-	var err error
-	if f.tool == toolFlux {
-		previous, current, err = f.installFlux(ctx, allowances, previous, current)
-	} else {
-		err = f.prepareInstallation(ctx, allowances)
-	}
-	if err != nil {
+	if err := f.prepareInstallation(ctx, allowances); err != nil {
 		return err
 	}
 	probe, err := os.ReadFile(filepath.Join(f.root, "tests", "e2e", "fixtures", "public-image", "Dockerfile"))
@@ -89,10 +83,6 @@ func (f *fixture) configureClient(ctx context.Context, previous, current, image 
 		return deleteErr
 	}
 	parameters := map[string]any{
-		"APIImage":       f.bundled(f.apiImage),
-		"AgentImage":     f.bundled(f.agentImage),
-		"Previous":       previous,
-		"Current":        current,
 		"Image":          image,
 		"ProbeImage":     probeImage,
 		"BuildNamespace": buildNamespace,

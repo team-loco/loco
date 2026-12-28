@@ -138,7 +138,7 @@ For optional static UI audits, configure `sourceRoots` for the relevant frontend
 
 Load the user-level `go-review` skill before writing or reviewing Go.
 
-- Write new tooling in Go under `tools/`; existing Python tooling can stay. Development tooling has no tests. Code that builds the published release bundle, under `tools/platform-release`, keeps its tests.
+- Write new tooling in Go under `tools/`; existing Python tooling can stay. Development tooling has no tests. Code that builds the published release, under `tools/platform-release`, keeps its tests.
 
 ## ConnectRPC traps
 

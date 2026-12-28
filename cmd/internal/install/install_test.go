@@ -755,10 +755,7 @@ func publish(t *testing.T, version string, templates map[string]string) Release 
 	server := registryServer(t)
 	release.Artifacts[platformrelease.GatewayCRDs] = push(t, server, platformrelease.GatewayCRDs, archive(
 		t,
-		map[string]string{
-			"crd.yaml":           gatewayManifest("v1.5.0", "standard"),
-			"kustomization.yaml": "kind: Kustomization",
-		},
+		map[string]string{"crd.yaml": gatewayManifest("v1.5.0", "standard")},
 	))
 	appVersions := map[string]string{
 		platformrelease.CertManager: certManagerVersion, platformrelease.EnvoyGateway: "v1.10.1",

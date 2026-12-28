@@ -400,7 +400,7 @@ obsProxy:
         key: url
 
 # A CloudNativePG cluster for the API database, in the release namespace. It needs the
-# CloudNativePG operator, which the platform bundle's ./postgres-operator entry point installs.
+# CloudNativePG operator, which locoadm install installs.
 # @schema additionalProperties: false
 postgres:
   enabled: false

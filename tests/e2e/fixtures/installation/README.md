@@ -3,7 +3,7 @@
 Three suites install Loco on a disposable kind cluster. `tools/installation-e2e` owns the runner; this directory owns its external fixtures: PostgreSQL, an identity provider, a registry and S3 buckets.
 
 - `mise run e2e:installation` installs and upgrades with `locoadm install` and `locoadm upgrade`, then runs the public operator and application commands.
-- `mise run e2e:installation-flux` installs the newest published release through Flux, upgrades it to the checkout and checks its identities, credentials and a source deploy.
+- `mise run e2e:installation-flux` installs older versions of both charts through Flux from `examples/gitops`, upgrades them to the checkout and checks its identities, credentials and a source deploy.
 - `mise run e2e:installation-helm` installs and upgrades the packaged charts with the `helm` and `kubectl` commands of the [installation guide](../../../../docs/content/reference/installation.md#install-the-charts-with-other-tools).
 
 Each writes its settings with `locoadm init --single-cluster --name installation`, deep-merges the per-release overrides under `values/` into them and adds the registry Secrets of `values/secrets.yaml`. An operator pod in the cluster runs every command; fixture DNS points at cloud-provider-kind LoadBalancers, including wildcard application routing. `locoadm` runs `install` and `upgrade` with an empty `PATH`. A secret audit searches command output, subprocess arguments, operator files and Helm's records for the values of every credential Secret, after the worker attaches and at the end.
@@ -22,9 +22,9 @@ Recovery exports ciphertext to separate throwaway age custodians. A disposable O
 
 ## Flux
 
-The baseline is the newest stable published release, read with `gh api`. Its bundle must have the `control-plane`, `worker` and `all` entry points; otherwise the suite fails with the release's version. The checkout supplies the API image and Goose migrations for both phases, through a Flux patch on the baseline's control-plane chart. After the upgrade the suite recreates the ClickHouse database from the checkout's migrations.
+The runner copies `examples/gitops`, adds the settings and Secrets of `locoadm init`, moves the worker to the control plane's cluster and points the chart repository at the fixture's registry. It pushes three states of that repository as OCI artifacts: the control plane at `0.0.0-baseline`, the same with the worker, and both charts at the checkout's version. Switching the source's tag stands in for a Git push.
 
-After the upgrade every platform workload must run its current revision with all replicas ready, the API and the agent must run the checkout's image digests and report its release, the worker must send a heartbeat under the same registration and agent key, and the OpenBao and ClickHouse credentials must be unchanged. The three copies of the system ingest token must keep their UIDs. The recovery checks above run around this upgrade too, followed by a fresh sign-in, a source deploy served over HTTPS and `locoadm verify`.
+After the upgrade every platform workload must run its current revision with all replicas ready, the API and the agent must report the checkout's version, the worker must send a heartbeat under the same registration and agent key, and the OpenBao and ClickHouse credentials must be unchanged. No Loco or ClickHouse operator CRD may hold a baseline description. The three copies of the system ingest token must keep their UIDs. The recovery checks above run around this upgrade too, followed by a fresh sign-in, a source deploy served over HTTPS and `locoadm verify`.
 
 ## Helm
 

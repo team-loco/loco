@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 )
@@ -14,7 +13,6 @@ var (
 	errWorkloadsNotReady = errors.New("platform workloads are not ready after the upgrade")
 	errWorkerNotEnrolled = errors.New("the worker is not enrolled and heartbeating")
 	errClusterChanged    = errors.New("the upgrade replaced the worker's registration")
-	errNotCheckout       = errors.New("the upgrade did not reach the checkout's images")
 )
 
 const (
@@ -22,16 +20,13 @@ const (
 	platformPoll         = 5 * time.Second
 )
 
-// fluxFlow installs the published release through Flux, enrolls its worker and upgrades to the checkout's bundle.
+// fluxFlow installs the older charts through Flux, enrolls the worker and upgrades to the checkout's charts.
 func fluxFlow(ctx context.Context, audit *leakAudit) error {
 	operatorPhase(phaseControlPlane)
-	if err := reconcilePlatform(ctx, "./control-plane"); err != nil {
+	if err := waitKustomizations(ctx, fluxRepository, fluxInfrastructure, controlPlaneRelease); err != nil {
 		return err
 	}
-	if err := provisionIssuer(ctx); err != nil {
-		return err
-	}
-	if err := configureGatewayDNS(ctx, false); err != nil {
+	if err := publishControlPlane(ctx); err != nil {
 		return err
 	}
 	operatorPhase(phaseLogin)
@@ -39,11 +34,14 @@ func fluxFlow(ctx context.Context, audit *leakAudit) error {
 		return err
 	}
 	operatorPhase(phaseWorkers)
-	if _, err := locoadm(ctx, "cluster", clusterCreateCommand, "--name", installationName, "--region", fixtureRegion,
-		"--kube-context", "fixture"); err != nil {
+	if _, err := locoadm(ctx, "cluster", clusterCreateCommand, "--name", installationName,
+		"--country", "us", "--subdivision", "ca", "--kube-context", "fixture"); err != nil {
 		return err
 	}
-	if err := switchRepository(ctx, "/installation/previous"); err != nil {
+	if err := commitRepository(ctx, fluxTagBaseline); err != nil {
+		return err
+	}
+	if err := waitKustomizations(ctx, fluxInfrastructure, controlPlaneRelease, workerRelease); err != nil {
 		return err
 	}
 	if err := configureGatewayDNS(ctx, true); err != nil {
@@ -53,11 +51,17 @@ func fluxFlow(ctx context.Context, audit *leakAudit) error {
 	if err != nil {
 		return err
 	}
+	if err = waitVersions(ctx, baselineChartVersion); err != nil {
+		return err
+	}
+	if err = requireCRDs(ctx, true); err != nil {
+		return err
+	}
 	if err = audit.inspect(ctx, "workers attached"); err != nil {
 		return err
 	}
 	operatorPhase(phaseUpgrade)
-	if err = upgradeKeepingState(ctx, upgradeToCheckout); err != nil {
+	if err = upgradeKeepingState(ctx, upgradeWithFlux); err != nil {
 		return err
 	}
 	reenrolled, err := waitWorkerHeartbeat(ctx, time.Now())
@@ -73,42 +77,30 @@ func fluxFlow(ctx context.Context, audit *leakAudit) error {
 	if _, err = deployFixture(ctx); err != nil {
 		return err
 	}
-	fmt.Println("Flux installation passed: published release upgraded, state preserved, source build served.")
+	fmt.Println("Flux installation passed: both charts installed and upgraded from the example repository, app served.")
 	return nil
 }
 
-// upgradeToCheckout upgrades through Flux and requires every workload ready, with the checkout's API and agent
-// reporting the release.
-func upgradeToCheckout(ctx context.Context) error {
-	if err := upgradeToCurrent(ctx); err != nil {
+// upgradeWithFlux commits the checkout's chart versions and requires every workload ready at them.
+func upgradeWithFlux(ctx context.Context) error {
+	if err := commitRepository(ctx, fluxTagHead); err != nil {
+		return err
+	}
+	if err := waitKustomizations(ctx, fluxInfrastructure, controlPlaneRelease, workerRelease); err != nil {
 		return err
 	}
 	operatorPhase(phaseReady)
-	if err := waitPlatformReady(ctx); err != nil {
-		return err
-	}
-	for component, deployment := range map[string]string{
-		"api": "loco-control-plane-api", "agent": "loco-worker-agent",
-	} {
-		want, err := os.ReadFile("/installation/" + component + "-image")
-		if err != nil {
-			return err
-		}
-		running, err := kubectl(ctx, "-n", controlNamespace, kubectlGet, "deployment", deployment,
-			"-o", "jsonpath={.spec.template.spec.containers[*].image}")
-		if err != nil {
-			return err
-		}
-		if string(running) != string(want) {
-			return fmt.Errorf("%w: %s runs %s, want %s", errNotCheckout, deployment, running, want)
-		}
-	}
-	release, err := kubectl(ctx, "-n", "flux-system", kubectlGet, "helmrelease", controlPlaneRelease,
-		"-o", `jsonpath={.metadata.labels.platform\.loco\.io/release}`)
+	version, err := checkoutVersion()
 	if err != nil {
 		return err
 	}
-	return waitVersions(ctx, string(release))
+	if err = waitVersions(ctx, version); err != nil {
+		return err
+	}
+	if err = waitPlatformReady(ctx); err != nil {
+		return err
+	}
+	return requireCRDs(ctx, false)
 }
 
 // workerRegistration is what an enrolled worker must keep across an upgrade.
@@ -209,7 +201,7 @@ func pendingWorkloads(ctx context.Context) ([]string, error) {
 	}
 	var pending []string
 	for _, item := range list.Items {
-		// The bundle runs everything in cert-manager and in namespaces named loco-*.
+		// Loco and its prerequisites run in cert-manager and in namespaces named loco-*.
 		if item.Metadata.Namespace != "cert-manager" && !strings.HasPrefix(item.Metadata.Namespace, "loco-") {
 			continue
 		}

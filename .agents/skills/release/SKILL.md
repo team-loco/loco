@@ -46,7 +46,7 @@ part that changed, in this order, skipping parts with no user-facing change:
 | API | `api`, `auth`, `authz`, `events`, `webhooks`, `builds`, `deployments` |
 | Dashboard | `web`, `ui` |
 | Controller and agent | `controller`, `agent` |
-| Install and platform | `charts`, `platform`, `installation`, `release`, an empty scope that changes the bundle |
+| Install and platform | `charts`, `platform`, `installation`, `release`, an empty scope that changes the release |
 | Observability | `observability`, `collector`, `clickhouse`, `traces`, `ingest` |
 | Docs | `docs` |
 

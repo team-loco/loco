@@ -54,8 +54,10 @@ var (
 
 // writeGuide writes the files the guide's commands read and publishes the older version of both Loco charts.
 func (f *fixture) writeGuide(ctx context.Context, files string) error {
+	if err := f.writeCheckoutRelease(files); err != nil {
+		return err
+	}
 	for _, source := range []string{
-		filepath.Join(f.dir, "release.json"),
 		filepath.Join(f.root, "docs", "content", "reference", guideFile),
 		filepath.Join(f.root, "manifests", "namespaces", "loco-system.yaml"),
 	} {
@@ -156,21 +158,15 @@ func upgradeWithHelm(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	data, err := os.ReadFile(filepath.Join(operatorFiles, "release.json"))
+	version, err := checkoutVersion()
 	if err != nil {
 		return err
 	}
-	var release struct {
-		Version string `json:"version"`
-	}
-	if err = json.Unmarshal(data, &release); err != nil {
-		return err
-	}
-	if err = runGuide(ctx, release.Version, guidePrerequisites, guideControlPlane, guideWorker); err != nil {
+	if err = runGuide(ctx, version, guidePrerequisites, guideControlPlane, guideWorker); err != nil {
 		return err
 	}
 	operatorPhase(phaseReady)
-	if err = waitVersions(ctx, release.Version); err != nil {
+	if err = waitVersions(ctx, version); err != nil {
 		return err
 	}
 	if err = waitPlatformReady(ctx); err != nil {
@@ -180,6 +176,19 @@ func upgradeWithHelm(ctx context.Context) error {
 		return err
 	}
 	return requireIdentity(ctx, before)
+}
+
+// checkoutVersion is the version release:local gave the checkout's charts.
+func checkoutVersion() (string, error) {
+	data, err := os.ReadFile(filepath.Join(operatorFiles, "release.json"))
+	if err != nil {
+		return "", err
+	}
+	var release struct {
+		Version string `json:"version"`
+	}
+	err = json.Unmarshal(data, &release)
+	return release.Version, err
 }
 
 // registerWorker registers the worker as the dashboard does and saves its join token where the guide says.

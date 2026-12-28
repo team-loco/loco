@@ -126,18 +126,15 @@ func (t *tool) published(commit string, r *registry) (releaseManifest, error) {
 	return manifest, nil
 }
 
-func (t *tool) publishBundle(version, commit string, r *registry) (releaseManifest, error) {
+// publishRelease publishes both Loco charts as version, with the images CI published for commit.
+func (t *tool) publishRelease(version, commit string, r *registry) (releaseManifest, error) {
 	if checkErr := validateVersion(version); checkErr != nil {
 		return releaseManifest{}, checkErr
 	}
 	if strings.Contains(version, "-") {
-		return releaseManifest{}, errors.New("platform bundles require a stable X.Y.Z release")
+		return releaseManifest{}, errors.New("a release requires a stable X.Y.Z version")
 	}
 	if checkErr := t.validateCommit(commit); checkErr != nil {
-		return releaseManifest{}, checkErr
-	}
-	repository := repositories(r.repository)[platformName]
-	if checkErr := r.assertAbsent(t.ctx, repository, version); checkErr != nil {
 		return releaseManifest{}, checkErr
 	}
 	manifest, err := t.published(commit, r)
@@ -160,34 +157,5 @@ func (t *tool) publishBundle(version, commit string, r *registry) (releaseManife
 		}
 		manifest.Artifacts[chart.name] = r.host + "/" + names[chart.name] + "@" + published
 	}
-	files, err := t.bundle(manifest)
-	if err != nil {
-		return manifest, err
-	}
-	data, err := archive(files)
-	if err != nil {
-		return manifest, err
-	}
-	digest, err := r.publish(
-		t.ctx,
-		repository,
-		version,
-		artifact{
-			version: version, data: data,
-			config: object{fieldVersion: version, fieldCoreCommit: commit}, mediaType: layerType,
-		},
-		false,
-	)
-	if err != nil {
-		return manifest, err
-	}
-	found, err := r.public().manifest(t.ctx, repository, digest, false)
-	if err != nil {
-		return manifest, err
-	}
-	if found != digest {
-		return manifest, errors.New("published platform bundle must permit anonymous pulls")
-	}
-	fmt.Fprintf(os.Stderr, "published %s/%s:%s@%s\n", r.host, repository, version, digest)
 	return manifest, nil
 }

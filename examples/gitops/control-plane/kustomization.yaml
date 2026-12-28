@@ -1,0 +1,29 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - release.yaml
+  - secrets/api-env.yaml
+  - secrets/clickhouse-credentials.yaml
+  - secrets/collector-namespaces.yaml
+  - secrets/openbao-seal.yaml
+  - secrets/system-ingest-token.yaml
+configMapGenerator:
+  - name: loco-control-plane-values
+    namespace: loco-system
+    files:
+      - values.yaml=loco-control-plane.yaml
+    options:
+      disableNameSuffixHash: true
+      labels:
+        # Flux upgrades the release when the values change.
+        reconcile.fluxcd.io/watch: Enabled
+patches:
+  # Flux keeps a namespace, and the volumes in it, when its manifest leaves the repository.
+  - target: {kind: Namespace}
+    patch: |
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: any
+        annotations:
+          kustomize.toolkit.fluxcd.io/prune: disabled

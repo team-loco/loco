@@ -13,16 +13,21 @@ import (
 	registryname "github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 
-	"github.com/team-loco/loco/tools/internal/operatorrepo"
+	"github.com/team-loco/loco/tools/internal/chartvalues"
 )
 
 const (
 	// installationName is the directory locoadm init writes and the name of the cluster it configures.
-	installationName = "installation"
+	installationName    = "installation"
+	controlPlaneRelease = "loco-control-plane"
+	workerRelease       = "loco-worker"
 	// The baseline is one minor version behind the head, the furthest a worker may trail the control plane.
 	baselineVersion = "0.1.0"
 	headVersion     = "0.2.0"
 )
+
+// platformCharts are the Loco charts in the order an operator installs them.
+var platformCharts = []string{controlPlaneRelease, workerRelease}
 
 var errReleaseArtifacts = errors.New("fixture release has no artifacts")
 
@@ -42,12 +47,12 @@ func (f *fixture) prepareInstallation(ctx context.Context, allowances []map[stri
 		if err != nil {
 			return err
 		}
-		if err = operatorrepo.Merge(filepath.Join(directory, release+".yaml"), values); err != nil {
+		if err = chartvalues.Merge(filepath.Join(directory, release+".yaml"), values); err != nil {
 			return err
 		}
 	}
 	if f.dockerHubMirror != "" {
-		if err := operatorrepo.Merge(filepath.Join(directory, "loco-worker.yaml"), f.mirrorValues()); err != nil {
+		if err := chartvalues.Merge(filepath.Join(directory, "loco-worker.yaml"), f.mirrorValues()); err != nil {
 			return err
 		}
 	}
@@ -65,14 +70,31 @@ func (f *fixture) prepareInstallation(ctx context.Context, allowances []map[stri
 	if err = os.WriteFile(filepath.Join(directory, "secrets", "registry.yaml"), secrets, 0600); err != nil {
 		return err
 	}
-	if f.tool == toolHelm {
+	switch f.tool {
+	case toolHelm:
 		return f.writeGuide(ctx, files)
+	case toolFlux:
+		if err = f.writeCheckoutRelease(files); err != nil {
+			return err
+		}
+		return f.publishRepositories(ctx, directory)
+	default:
+		return f.writeReleases(ctx, files)
 	}
-	return f.writeReleases(ctx, files)
 }
 
 // operatorFiles is the host's copy of what the operator pod holds at operatorFiles.
 func (f *fixture) operatorFiles() string { return filepath.Join(f.dir, "operator") }
+
+// writeCheckoutRelease copies release:local's release.json, which checkoutVersion reads, to files.
+func (f *fixture) writeCheckoutRelease(files string) error {
+	data, err := os.ReadFile(filepath.Join(f.dir, "release.json"))
+	if err != nil {
+		return err
+	}
+	//nolint:gosec // The directory is the run's.
+	return os.WriteFile(filepath.Join(files, "release.json"), data, 0600)
+}
 
 // writeReleases writes head.json and baseline.json, a release and the one before it. Both install the checkout's
 // charts and images.
@@ -160,10 +182,9 @@ func (f *fixture) publishChart(ctx context.Context, chart, version string) (stri
 }
 
 // initialize runs locoadm init for the fixture's single cluster.
-func (f *fixture) initialize(ctx context.Context, output string, extra ...string) error {
-	_, err := command(ctx, f.root, nil, "go", append([]string{
-		"-C", "cmd", "run", "./locoadm", "init", "--single-cluster", "--name", installationName, outputFlag, output,
-	}, extra...)...)
+func (f *fixture) initialize(ctx context.Context, output string) error {
+	_, err := command(ctx, f.root, nil, "go",
+		"-C", "cmd", "run", "./locoadm", "init", "--single-cluster", "--name", installationName, outputFlag, output)
 	return err
 }
 

@@ -85,14 +85,10 @@ gateway-helm:
 		)
 	}
 	write(
-		"manifests/namespaces/loco-system.yaml",
-		encoded(object{fieldAPIVersion: "v1", fieldKind: "Namespace", fieldMetadata: object{fieldName: "loco-system"}}),
-	)
-	write(
 		"charts/loco-worker/charts/gateway-helm-1.0.0.tgz",
-		mustArchive(t, releaseFiles{"gateway/crds/crds/gateway.yaml": []byte("kind: CustomResourceDefinition")}),
+		mustArchive(t, map[string][]byte{"gateway/crds/crds/gateway.yaml": []byte("kind: CustomResourceDefinition")}),
 	)
-	write("chart.tgz", mustArchive(t, releaseFiles{"Chart.yaml": []byte("name: fixture\nversion: 0.1.0")}))
+	write("chart.tgz", mustArchive(t, map[string][]byte{"Chart.yaml": []byte("name: fixture\nversion: 0.1.0")}))
 	return &tool{root: root, ctx: context.Background()}
 }
 
@@ -178,7 +174,7 @@ func (fixture commandFixture) helm() error {
 	if fixture.args[1] == "package" {
 		var values []byte
 		if values, err = os.ReadFile(filepath.Join(fixture.args[2], "values.yaml")); err == nil {
-			data, err = archive(releaseFiles{"values.yaml": values})
+			data, err = archive(map[string][]byte{"values.yaml": values})
 		}
 	}
 	if err != nil {

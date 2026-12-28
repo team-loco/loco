@@ -23,8 +23,7 @@ import (
 )
 
 var (
-	errLogin            = errors.New("locoadm login failed")
-	errLoginCodeMissing = errors.New("locoadm login printed no device code")
+	errLogin            = errors.New("locoadm failed")
 	errLoginDrain       = errors.New("drain locoadm login output failed")
 	errLoginOutputLimit = errors.New("locoadm login output exceeded scanner limit")
 	errLoginStop        = errors.New("stop locoadm login failed")
@@ -34,7 +33,7 @@ var (
 
 var deviceCodeLine = regexp.MustCompile(`^or open \S+ and enter the code (\S+)$`)
 
-// Run starts cmd, reads its device code and waits for approval and CLI completion.
+// Run starts cmd, a locoadm command that may sign in, approves the device code it prints and waits for it to finish.
 // transcript receives stdout for credential auditing; cmd.Stderr belongs to the caller.
 func Run(ctx context.Context, cmd *exec.Cmd, transcript io.Writer, approve func(context.Context, string) error) error {
 	stdout, err := cmd.StdoutPipe()
@@ -56,7 +55,7 @@ func Run(ctx context.Context, cmd *exec.Cmd, transcript io.Writer, approve func(
 		return errors.Join(errLoginOutputLimit, stopLogin(cmd, output))
 	}
 	if code == "" {
-		return errors.Join(errLoginCodeMissing, cmd.Wait())
+		return cmd.Wait()
 	}
 	if checkErr := approve(ctx, code); checkErr != nil {
 		return errors.Join(checkErr, stopLogin(cmd, output))

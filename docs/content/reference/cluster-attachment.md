@@ -6,7 +6,7 @@ Cluster enrollment binds a worker's agent identity to its API registration. `loc
 
 ## Register a worker
 
-[`locoadm install`](installation.md#install) registers a worker in the region its `global.region` names and delivers its token. For a worker that Flux installs, wait for the bundle to create `loco-system`, sign in as a system administrator, then deliver the one-time join-token Secret directly to the worker:
+[`locoadm install`](installation.md#install) registers a worker in the region its `global.region` names and delivers its token. For a worker that Flux installs, wait until Flux creates `loco-system`, sign in as a system administrator, then deliver the one-time join-token Secret directly to the worker:
 
 ```sh
 locoadm login --api https://api.example.com --web https://app.example.com

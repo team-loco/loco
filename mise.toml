@@ -207,13 +207,13 @@ env = { WEB_PORT = "0" }
 run = "mise exec -- go run ./tools/ui-staging"
 
 [tasks.dev]
-description = "Reconcile this checkout's platform through Flux and run the web dev server"
+description = "Install this checkout's platform and run the web dev server"
 alias = "start"
 env = { _.source = "dev/stack.sh" }
 run = "bash dev/start.sh"
 
 [tasks."dev:deploy"]
-description = "Publish changed platform images and reconcile Flux; --suspend pauses platform releases"
+description = "Publish this checkout's changed images and charts and upgrade the platform to them"
 env = { _.source = "dev/stack.sh" }
 run = "go run ./tools/localstack deploy"
 
@@ -299,7 +299,7 @@ depends = ["helm:deps"]
 run = "untt --strict charts/loco-worker charts/loco-control-plane"
 
 [tasks."test:platform-release"]
-description = "Test chart and CRD bundle publication and Flux release manifests offline"
+description = "Test chart and CRD bundle publication offline"
 run = "go test -race ./tools/platform-release"
 
 [tasks."release:artifacts"]
@@ -307,15 +307,15 @@ description = "Publish the Gateway CRD bundle and mirrored chart versions not ye
 run = "go run ./tools/platform-release artifacts"
 
 [tasks."release:platform"]
-description = "Publish the Loco charts and the platform bundle of a release, with the image digests set"
-run = "go run ./tools/platform-release bundle"
+description = "Publish the Loco charts of a release, with the image digests set, and print its release.json"
+run = "go run ./tools/platform-release release"
 
 [tasks."release:local"]
-description = "Build and push the checkout's images, charts, CRDs and Flux bundle with --push, --address, --username and --password; print its release.json"
+description = "Build and push the checkout's images, charts and CRDs with --push, --address, --username and --password; print its release.json"
 run = "go run ./tools/platform-release local"
 
 [tasks."test:platform-render"]
-description = "Render and package the real platform charts, CRDs and Flux layers"
+description = "Render and package the Loco charts of a release"
 depends = ["helm:deps"]
 run = "python tools/platform-release/verify.py"
 
@@ -324,7 +324,7 @@ description = "Install and upgrade this checkout with locoadm, check that platfo
 run = "go run ./tools/installation-e2e"
 
 [tasks."e2e:installation-flux"]
-description = "Upgrade the newest published release to this checkout through Flux, check that platform state survives, then verify source deployment and recovery; accepts --no-teardown and --skip-build"
+description = "Install the Loco charts at an older version through Flux from examples/gitops, upgrade them to this checkout, check that platform state survives, then verify source deployment and recovery; accepts --no-teardown and --skip-build"
 run = "go run ./tools/installation-e2e --tool=flux"
 
 [tasks."e2e:installation-helm"]

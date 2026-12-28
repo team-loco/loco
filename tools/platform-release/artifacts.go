@@ -6,7 +6,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/team-loco/loco/internal/downloadretry"
@@ -17,13 +16,15 @@ const (
 	gatewayName     = "gateway"
 	fieldVersion    = "version"
 	fieldCoreCommit = "coreCommit"
-	platformName    = "platform"
+	fieldName       = "name"
+
+	cloudNativePGChart = "cloudnative-pg-chart"
 )
 
 const crdVersions = "tools/platform-release/crds.yaml"
 const gatewayChart = "gateway-helm"
 
-// upstreamCharts are the charts the bundle mirrors from their own repositories, each pinned by a
+// upstreamCharts are the charts a release mirrors from their own repositories, each pinned by a
 // file holding its repository, chart and version.
 var upstreamCharts = []struct{ name, path, repository string }{
 	{"cert-manager-chart", "charts/cert-manager.yaml", "charts/cert-manager"},
@@ -86,16 +87,16 @@ func repositories(repository string) map[string]string {
 		result[upstream.name] = repository + "/" + upstream.repository
 	}
 	result["gateway-chart"] = repository + "/charts/gateway-helm"
-	result[platformName] = repository + "/platform"
 	return result
 }
 
+// gatewayCRDs archives the CRDs of the Envoy Gateway chart in data.
 func gatewayCRDs(data []byte) ([]byte, error) {
 	entries, err := archiveFiles(data)
 	if err != nil {
 		return nil, err
 	}
-	output := releaseFiles{}
+	output := map[string][]byte{}
 	for name, data := range entries {
 		if strings.Contains(name, "/crds/crds/") &&
 			(strings.HasSuffix(name, ".yaml") || strings.HasSuffix(name, ".yml")) {
@@ -105,19 +106,6 @@ func gatewayCRDs(data []byte) ([]byte, error) {
 	if len(output) == 0 {
 		return nil, errors.New("gateway dependency contains no CRDs")
 	}
-	names := make([]string, 0, len(output))
-	for name := range output {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	output["kustomization.yaml"] = encoded(
-		object{
-			fieldAPIVersion:     "kustomize.config.k8s.io/v1beta1",
-			fieldKind:           kindKustomization,
-			"resources":         names,
-			"commonAnnotations": object{"kustomize.toolkit.fluxcd.io/prune": "disabled"},
-		},
-	)
 	return archive(output)
 }
 

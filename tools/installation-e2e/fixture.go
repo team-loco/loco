@@ -19,7 +19,6 @@ import (
 	"text/template"
 	"time"
 
-	registryname "github.com/google/go-containerregistry/pkg/name"
 	"sigs.k8s.io/yaml"
 
 	"github.com/team-loco/loco/internal/portforward"
@@ -58,12 +57,10 @@ const (
 
 type fixture struct {
 	root, dir, name, kubeconfig, registryURL string
-	apiImage, agentImage                     registryname.Digest
-	// commit is the checkout's commit, as its release.json names it.
-	commit string
-	skip   bool
+	skip                                     bool
 	// tool installs and upgrades Loco: toolLocoadm, toolFlux or toolHelm.
-	tool    string
+	tool string
+	// version is the version release:local gives the checkout.
 	version string
 	// images names prebuilt images, with * standing for the image name.
 	images string
@@ -112,7 +109,6 @@ func newFixture(
 		kubeconfig:      filepath.Join(directory, "kubeconfig"),
 		skip:            skip,
 		tool:            tool,
-		version:         "0.0.0-e2e.head",
 		images:          images,
 		dockerHubMirror: dockerHubMirror,
 	}, nil
@@ -230,15 +226,14 @@ func (f *fixture) acceptance(ctx context.Context) error {
 		return checkErr
 	}
 	fmt.Println("Publishing fixture release artifacts")
-	previous, current, err := f.releases(ctx)
-	if err != nil {
+	if err = f.release(ctx); err != nil {
 		return err
 	}
 	operatorImage, err := f.buildOperator(ctx, f.version)
 	if err != nil {
 		return err
 	}
-	if checkErr := f.configureClient(ctx, previous, current, operatorImage); checkErr != nil {
+	if checkErr := f.configureClient(ctx, operatorImage); checkErr != nil {
 		return checkErr
 	}
 	if _, checkErr := command(
@@ -259,11 +254,9 @@ func (f *fixture) acceptance(ctx context.Context) error {
 		filepath.Join(f.dir, "locoadm"), "operator:/usr/local/bin/locoadm"); err != nil {
 		return err
 	}
-	if f.tool != toolFlux {
-		if _, err := command(ctx, f.root, nil, "kubectl", "-n", fixtureNamespace, "cp",
-			f.operatorFiles(), "operator:"+operatorFiles); err != nil {
-			return err
-		}
+	if _, err := command(ctx, f.root, nil, "kubectl", "-n", fixtureNamespace, "cp",
+		f.operatorFiles(), "operator:"+operatorFiles); err != nil {
+		return err
 	}
 	fmt.Println("Running public operator and application workflow")
 	return f.runOperator(ctx)
@@ -537,7 +530,7 @@ func (f *fixture) registryRouting(ctx context.Context) error {
 			"apiVersion": "v1",
 			"kind":       "ConfigMap",
 			"metadata":   metadata("coredns", "kube-system"),
-			fluxData:     map[string]string{"Corefile": text},
+			"data":       map[string]string{"Corefile": text},
 		},
 	); checkErr != nil {
 		return checkErr

@@ -12,7 +12,7 @@ import (
 	chartutil "helm.sh/helm/v4/pkg/chart/v2/util"
 	"sigs.k8s.io/yaml"
 
-	"github.com/team-loco/loco/cmd/internal/gitops"
+	"github.com/team-loco/loco/cmd/internal/starter"
 )
 
 func TestCheckListsEverySettingInitLeavesUnset(t *testing.T) {
@@ -31,7 +31,7 @@ loco-control-plane.yaml: controlPlaneHostname holds an example.com hostname
 loco-control-plane.yaml: obsProxy.ingest.hostname holds an example.com hostname
 loco-control-plane.yaml: ui.hostname holds an example.com hostname
 loco-control-plane.yaml: platformTelemetry.region is empty
-loco-control-plane.yaml: certManager.issuer.solvers is empty; see `+gitops.SolversURL+`
+loco-control-plane.yaml: certManager.issuer.solvers is empty; see `+starter.SolversURL+`
 loco-worker.yaml: env.CONTROL_PLANE_URL holds an example.com hostname
 loco-worker.yaml: global.domain.apps[0] holds an example.com hostname
 loco-worker.yaml: global.exporter.endpoint holds an example.com hostname
@@ -93,7 +93,7 @@ func TestCheckListsTheSettingsOfAWorkerOnItsOwnCluster(t *testing.T) {
 
 	err = connect(t).Check(t.Context(), directory, locoRelease(t))
 	require.ErrorContains(t, err, "loco-worker.yaml: global.region is empty")
-	require.ErrorContains(t, err, "loco-worker.yaml: certManager.issuer.solvers is empty; see "+gitops.SolversURL)
+	require.ErrorContains(t, err, "loco-worker.yaml: certManager.issuer.solvers is empty; see "+starter.SolversURL)
 }
 
 func TestCheckComparesTheSettingsBothChartsHold(t *testing.T) {
@@ -180,7 +180,7 @@ func TestCredentialPlaceholdersAreWholeWords(t *testing.T) {
 func initialize(t *testing.T, single bool) string {
 	t.Helper()
 	output := filepath.Join(t.TempDir(), "installation")
-	require.NoError(t, gitops.Init(gitops.InitOptions{Output: output, SingleCluster: single, Name: "west"}))
+	require.NoError(t, starter.Init(starter.Options{Output: output, SingleCluster: single, Name: "west"}))
 	if single {
 		return filepath.Join(output, "west")
 	}

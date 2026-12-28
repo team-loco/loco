@@ -10,15 +10,40 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/team-loco/loco/internal/platformrelease"
 )
 
 const (
-	controlPlaneChart = "loco-control-plane"
-	workerChart       = "loco-worker"
+	controlPlaneChart = platformrelease.ControlPlane
+	workerChart       = platformrelease.Worker
+	gatewayChart      = "gateway-helm"
 )
+
+// manifest holds the fields the checks read from a Kubernetes or Flux manifest.
+type manifest struct {
+	Kind     string `yaml:"kind"`
+	Metadata struct {
+		Name      string            `yaml:"name"`
+		Namespace string            `yaml:"namespace"`
+		Labels    map[string]string `yaml:"labels"`
+	} `yaml:"metadata"`
+	Spec struct {
+		Path  string `yaml:"path"`
+		Chart struct {
+			Spec struct {
+				Chart   string `yaml:"chart"`
+				Version string `yaml:"version"`
+			} `yaml:"spec"`
+		} `yaml:"chart"`
+		Values map[string]any `yaml:"values"`
+	} `yaml:"spec"`
+}
 
 func main() {
 	if err := check(context.Background(), "."); err != nil {
@@ -54,64 +79,182 @@ func check(ctx context.Context, root string) error {
 		return err
 	}
 	example := filepath.Join(root, "examples", "gitops")
-	clusters := []struct{ name, chart string }{
-		{"control-plane", controlPlaneChart},
-		{"worker-staging", workerChart},
-	}
-	synthetic := []byte(`apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata: {name: example, namespace: flux-system}
-spec:
-  interval: 5m
-  sourceRef: {kind: GitRepository, name: flux-system}
-  path: ./
-  prune: true
-`)
-	spec := filepath.Join(scratch, "root.yaml")
-	if err = os.WriteFile(spec, synthetic, 0600); err != nil {
+	resources, err := buildClusters(ctx, root, example, scratch)
+	if err != nil {
 		return err
 	}
-	var resources bytes.Buffer
-	if err = checkSingleCluster(ctx, root, scratch, spec, &resources); err != nil {
+	if err = checkPrerequisites(root, resources); err != nil {
 		return err
 	}
-	var chartCommands [][]string
-	for _, cluster := range clusters {
-		dir := filepath.Join(example, "clusters", cluster.name)
-		if err = buildCluster(ctx, root, spec, example, dir, &resources); err != nil {
-			return err
-		}
-		chartCommands = append(
-			chartCommands, chartArgs(root, cluster.chart, filepath.Join(dir, "values", cluster.chart+".yaml")))
-	}
-	cohorts, listErr := filepath.Glob(filepath.Join(example, "releases", "*.yaml"))
-	if listErr != nil {
-		return listErr
-	}
-	for _, path := range cohorts {
-		data, readErr := os.ReadFile(path)
-		if readErr != nil {
-			return readErr
-		}
-		resources.Write(data)
-		resources.WriteString("\n---\n")
-	}
-	_, validationErr := command(ctx, root, resources.Bytes(), "kubeconform", "-strict", "-summary",
+	_, validationErr := command(ctx, root, resources, "kubeconform", "-strict", "-summary",
 		"-kubernetes-version", strings.TrimPrefix(client.ClientVersion.GitVersion, "v"),
 		"-schema-location", "default", "-schema-location",
 		filepath.Join(scratch, "{{.Group}}", "{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"))
 	if validationErr != nil {
 		return validationErr
 	}
-	for _, args := range chartCommands {
+	for chart, directory := range map[string]string{controlPlaneChart: "control-plane", workerChart: "worker"} {
+		args := chartArgs(root, chart, filepath.Join(example, directory, chart+".yaml"))
 		if err = checkStableRender(ctx, root, args); err != nil {
 			return err
 		}
 	}
-	if err = checkCombinedCharts(ctx, root, filepath.Join(scratch, "combined")); err != nil {
+	return checkInstallations(ctx, root, scratch)
+}
+
+// buildClusters returns the Flux objects of every example cluster and what Flux builds from each, with CloudNativePG
+// installed.
+func buildClusters(ctx context.Context, root, example, scratch string) ([]byte, error) {
+	files, err := filepath.Glob(filepath.Join(example, "clusters", "*", "*.yaml"))
+	if err != nil {
+		return nil, err
+	}
+	var resources bytes.Buffer
+	for _, file := range files {
+		data, readErr := os.ReadFile(file)
+		if readErr != nil {
+			return nil, readErr
+		}
+		data = bytes.Replace(data, []byte("  # components:\n  #   - "), []byte("  components:\n    - "), 1)
+		entries, decodeErr := decode(data)
+		if decodeErr != nil {
+			return nil, fmt.Errorf("%s: %w", file, decodeErr)
+		}
+		if len(entries) != 1 {
+			return nil, fmt.Errorf("%s holds %d objects, want one Flux Kustomization", file, len(entries))
+		}
+		spec := filepath.Join(scratch, "kustomization.yaml")
+		//nolint:gosec // The path is inside the run's temporary directory.
+		if err = os.WriteFile(spec, data, 0600); err != nil {
+			return nil, err
+		}
+		built, buildErr := command(ctx, root, nil, "flux", "build", "kustomization", entries[0].Metadata.Name,
+			"--dry-run", "--path", filepath.Join(example, entries[0].Spec.Path), "--kustomization-file", spec)
+		if buildErr != nil {
+			return nil, buildErr
+		}
+		for _, document := range [][]byte{data, built} {
+			resources.Write(document)
+			resources.WriteString("\n---\n")
+		}
+	}
+	return resources.Bytes(), nil
+}
+
+func decode(data []byte) ([]manifest, error) {
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	var manifests []manifest
+	for {
+		var object manifest
+		err := decoder.Decode(&object)
+		if errors.Is(err, io.EOF) {
+			return manifests, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if object.Kind != "" {
+			manifests = append(manifests, object)
+		}
+	}
+}
+
+// checkPrerequisites requires the example's third-party charts to have the versions and values a release has, and its
+// loco-system namespace the labels locoadm sets.
+func checkPrerequisites(root string, resources []byte) error {
+	manifests, err := decode(resources)
+	if err != nil {
 		return err
 	}
-	return checkInstallations(ctx, root, scratch)
+	versions, err := pinnedVersions(root)
+	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(filepath.Join(root, "manifests", "namespaces", "loco-system.yaml"))
+	if err != nil {
+		return err
+	}
+	var system manifest
+	if err = yaml.Unmarshal(data, &system); err != nil {
+		return err
+	}
+	var found []string
+	for _, object := range manifests {
+		name := object.Metadata.Name
+		if object.Kind == system.Kind && name == system.Metadata.Name {
+			for label, want := range system.Metadata.Labels {
+				if got := object.Metadata.Labels[label]; got != want {
+					return fmt.Errorf("the example's Namespace %s has the label %s=%s, want %s", name, label, got, want)
+				}
+			}
+		}
+		if object.Kind != "HelmRelease" {
+			continue
+		}
+		found = append(found, name)
+		chart, ok := platformrelease.Lookup(name)
+		if !ok || chart.Namespace != object.Metadata.Namespace {
+			return fmt.Errorf("the example installs %s in %s, which no release does", name, object.Metadata.Namespace)
+		}
+		if name == controlPlaneChart || name == workerChart {
+			continue
+		}
+		installed := object.Spec.Chart.Spec
+		if want := versions[installed.Chart]; installed.Version != want {
+			return fmt.Errorf("the example installs %s %s, want %s", installed.Chart, installed.Version, want)
+		}
+		values := chart.Values()
+		if name == platformrelease.EnvoyGateway {
+			// Flux installs the CRDs with the chart.
+			delete(values, "crds")
+		}
+		if len(values)+len(object.Spec.Values) > 0 && !reflect.DeepEqual(object.Spec.Values, values) {
+			return fmt.Errorf("the example sets %v on %s, want %v", object.Spec.Values, name, values)
+		}
+	}
+	for _, chart := range platformrelease.Charts {
+		if !slices.Contains(found, chart.Release) {
+			return fmt.Errorf("the example has no HelmRelease %s", chart.Release)
+		}
+	}
+	return nil
+}
+
+// pinnedVersions returns the version a release mirrors of each third-party chart.
+func pinnedVersions(root string) (map[string]string, error) {
+	versions := map[string]string{}
+	for _, name := range []string{platformrelease.CertManager, platformrelease.CloudNativePG} {
+		data, err := os.ReadFile(filepath.Join(root, "charts", name+".yaml"))
+		if err != nil {
+			return nil, err
+		}
+		var pin struct {
+			Version string `yaml:"version"`
+		}
+		if err = yaml.Unmarshal(data, &pin); err != nil {
+			return nil, err
+		}
+		versions[name] = pin.Version
+	}
+	data, err := os.ReadFile(filepath.Join(root, "charts", workerChart, "Chart.yaml"))
+	if err != nil {
+		return nil, err
+	}
+	var worker struct {
+		Dependencies []struct {
+			Name    string `yaml:"name"`
+			Version string `yaml:"version"`
+		} `yaml:"dependencies"`
+	}
+	if err = yaml.Unmarshal(data, &worker); err != nil {
+		return nil, err
+	}
+	for _, dependency := range worker.Dependencies {
+		if dependency.Name == gatewayChart {
+			versions[gatewayChart] = dependency.Version
+		}
+	}
+	return versions, nil
 }
 
 // checkStableRender fails when two renders of the same values differ, as they do when a template generates a value.
@@ -208,16 +351,6 @@ func strictSchema(value any) {
 	}
 }
 
-func checkSingleCluster(ctx context.Context, root, scratch, spec string, resources *bytes.Buffer) error {
-	output := filepath.Join(scratch, "combined")
-	if err := initialize(ctx, root, output, "--single-cluster", "--name", "combined",
-		"--flux", "--bundle", "oci://registry.test/platform@sha256:"+strings.Repeat("a", 64)); err != nil {
-		return err
-	}
-	cluster := filepath.Join(output, "clusters", "combined")
-	return buildCluster(ctx, root, spec, output, cluster, resources)
-}
-
 func initialize(ctx context.Context, root, output string, flags ...string) error {
 	args := []string{"-C", "cmd", "run", "./locoadm", "init", "--output", output}
 	_, err := command(ctx, root, nil, "go", append(args, flags...)...)
@@ -235,6 +368,7 @@ func checkInstallations(ctx context.Context, root, scratch string) error {
 		if err := initialize(ctx, root, output, flags...); err != nil {
 			return err
 		}
+		issuers := 0
 		for _, chart := range []string{controlPlaneChart, workerChart} {
 			values, err := filepath.Glob(filepath.Join(output, "*", chart+".yaml"))
 			if err != nil {
@@ -244,9 +378,11 @@ func checkInstallations(ctx context.Context, root, scratch string) error {
 				return fmt.Errorf("locoadm init %v writes %d %s values files, want one", flags, len(values), chart)
 			}
 			args := chartArgs(root, chart, values[0])
-			if _, err = command(ctx, root, nil, "helm", args...); err != nil {
+			rendered, err := command(ctx, root, nil, "helm", args...)
+			if err != nil {
 				return fmt.Errorf("locoadm init %v: %w", flags, err)
 			}
+			issuers += bytes.Count(rendered, []byte("\nkind: ClusterIssuer\n"))
 			if chart != controlPlaneChart {
 				continue
 			}
@@ -254,59 +390,16 @@ func checkInstallations(ctx context.Context, root, scratch string) error {
 				return fmt.Errorf("locoadm init %v with PostgreSQL and a registry: %w", flags, err)
 			}
 		}
-	}
-	return nil
-}
-
-// buildCluster checks a cluster's release cohort and appends its rendered Flux kustomizations to resources.
-func buildCluster(ctx context.Context, root, spec, repo, cluster string, resources *bytes.Buffer) error {
-	if err := checkCohort(repo, cluster); err != nil {
-		return err
-	}
-	for _, path := range []string{cluster, filepath.Join(cluster, "config")} {
-		built, err := command(
-			ctx,
-			root,
-			nil,
-			"flux",
-			"build",
-			"kustomization",
-			"example",
-			"--dry-run",
-			"--path",
-			path,
-			"--kustomization-file",
-			spec,
-		)
-		if err != nil {
-			return err
+		// Each cluster has one issuer.
+		if want := 2 - i; issuers != want {
+			return fmt.Errorf("locoadm init %v renders %d ClusterIssuers, want %d", flags, issuers, want)
 		}
-		resources.Write(built)
-		resources.WriteString("\n---\n")
 	}
 	return nil
 }
 
 // solvers is the certificate setting the starter values leave empty.
 const solvers = `certManager.issuer.solvers=[{"dns01":{"webhook":{"groupName":"acme.test","solverName":"check"}}}]`
-
-func checkCombinedCharts(ctx context.Context, root, output string) error {
-	issuers := 0
-	for _, role := range []string{"control-plane", "worker"} {
-		chart := "loco-" + role
-		args := chartArgs(root, chart, filepath.Join(output, "clusters", "combined", "values", chart+".yaml"))
-		rendered, err := command(ctx, root, nil, "helm", args...)
-		if err != nil {
-			return err
-		}
-		issuers += bytes.Count(rendered, []byte("\nkind: ClusterIssuer\n"))
-	}
-	if issuers != 1 {
-		return fmt.Errorf("combined installation renders %d ClusterIssuers, want one shared issuer", issuers)
-	}
-
-	return nil
-}
 
 // chartArgs renders a chart with a starter values file and the settings the file leaves empty.
 func chartArgs(root, chart, values string) []string {
@@ -333,28 +426,4 @@ func chartArgs(root, chart, values string) []string {
 		args = append(args, "--set", component+"=validation@sha256:"+strings.Repeat("a", 64))
 	}
 	return args
-}
-
-func checkCohort(repo, cluster string) error {
-	data, err := os.ReadFile(filepath.Join(cluster, "kustomization.yaml"))
-	if err != nil {
-		return err
-	}
-	var root struct {
-		Resources []string `yaml:"resources"`
-	}
-	if err = yaml.Unmarshal(data, &root); err != nil {
-		return err
-	}
-	count := 0
-	for _, resource := range root.Resources {
-		path := filepath.Clean(filepath.Join(cluster, resource))
-		if filepath.Dir(path) == filepath.Join(repo, "releases") && filepath.Ext(path) == ".yaml" {
-			count++
-		}
-	}
-	if count != 1 {
-		return fmt.Errorf("cluster %s selects %d releases files; select exactly one cohort", cluster, count)
-	}
-	return nil
 }

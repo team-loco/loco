@@ -12,7 +12,7 @@
   platformCommit: "enabled",
   // Matches the RENOVATE_TOKEN owner, who authors the API commits; any other author marks a branch as edited.
   gitAuthor: "Nikhil Kumar <96546721+nikumar1206@users.noreply.github.com>",
-  ignorePaths: ["examples/**", "**/node_modules/**", "gen/ts/node_modules/**"],
+  ignorePaths: ["examples/{bucket-otel,metrics-validation,test-api}/**", "**/node_modules/**", "gen/ts/node_modules/**"],
   dockerfile: {
     ignorePaths: ["**/node_modules/**", "gen/ts/node_modules/**"],
   },
@@ -275,10 +275,26 @@
     },
     {
       customType: "regex",
-      description: "cert-manager and CloudNativePG, the charts the platform bundle mirrors straight from their repositories rather than as chart dependencies",
+      description: "cert-manager and CloudNativePG, the charts a release mirrors straight from their repositories rather than as chart dependencies",
       managerFilePatterns: ["/^charts/(cert-manager|cloudnative-pg)\\.yaml$/"],
       matchStrings: ["repository: (?<registryUrl>\\S+)\\nchart: (?<depName>\\S+)\\nversion: (?<currentValue>\\S+)"],
       datasourceTemplate: "helm",
+    },
+    {
+      customType: "regex",
+      description: "The same two charts in the Flux example, looked up where their pins under charts/ are, for one update of both",
+      managerFilePatterns: ["/^examples/gitops/infrastructure/.+\\.yaml$/"],
+      matchStrings: ["chart: (?<depName>cert-manager|cloudnative-pg)\\n\\s+version: (?<currentValue>\\S+)"],
+      registryUrlTemplate: "{{#if (equals depName 'cert-manager')}}https://charts.jetstack.io{{else}}https://cloudnative-pg.github.io/charts{{/if}}",
+      datasourceTemplate: "helm",
+    },
+    {
+      customType: "regex",
+      description: "Envoy Gateway in the Flux example, looked up where the dependency of the worker chart is",
+      managerFilePatterns: ["/^examples/gitops/infrastructure/.+\\.yaml$/"],
+      matchStrings: ["chart: (?<depName>gateway-helm)\\n\\s+version: (?<currentValue>\\S+)"],
+      packageNameTemplate: "docker.io/envoyproxy/gateway-helm",
+      datasourceTemplate: "docker",
     },
   ],
 }

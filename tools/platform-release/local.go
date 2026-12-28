@@ -19,6 +19,9 @@ const (
 	tagOperation   = "tag"
 )
 
+// localVersion is the version of every release from source.
+const localVersion = "0.0.0-local"
+
 type imageCacheEntry struct {
 	Fingerprint string `json:"fingerprint"`
 	Repository  string `json:"repository"`
@@ -39,9 +42,8 @@ func (t *tool) localRelease(r *registry, options localOptions) (releaseManifest,
 	if !shaPattern.MatchString(commit) {
 		return releaseManifest{}, errors.New("core commit must be a full lowercase Git SHA")
 	}
-	version := "0.0.0-local.g" + commit[:12]
 	manifest := releaseManifest{
-		Version:    version,
+		Version:    localVersion,
 		CoreCommit: commit,
 		Artifacts:  map[string]string{},
 		Images:     map[string]string{},
@@ -78,7 +80,6 @@ func (t *tool) localRelease(r *registry, options localOptions) (releaseManifest,
 				options,
 				directory,
 				daemon,
-				version,
 				name,
 				cached[name],
 				fingerprints[name],
@@ -101,33 +102,11 @@ func (t *tool) localRelease(r *registry, options localOptions) (releaseManifest,
 	}
 	names := repositories(r.repository)
 	for _, artifact := range append(artifacts, packaged...) {
-		// Use the artifact version in its manifest so a new local tag does not force an upgrade.
-		digest, publishErr := r.publish(t.ctx, names[artifact.name], version, artifact, true)
+		digest, publishErr := r.publish(t.ctx, names[artifact.name], artifact.version, artifact, true)
 		if publishErr != nil {
 			return manifest, publishErr
 		}
 		manifest.Artifacts[artifact.name] = options.address + "/" + names[artifact.name] + "@" + digest
-	}
-	files, err := t.bundle(manifest)
-	if err != nil {
-		return manifest, err
-	}
-	data, err := archive(files)
-	if err != nil {
-		return manifest, err
-	}
-	digest, err := r.publish(
-		t.ctx,
-		names[platformName],
-		version,
-		artifact{
-			version: version, data: data,
-			config: object{fieldVersion: version, fieldCoreCommit: commit}, mediaType: layerType,
-		},
-		true,
-	)
-	if err != nil {
-		return manifest, err
 	}
 	if options.cache != "" {
 		if checkErr := os.MkdirAll(filepath.Dir(options.cache), 0o750); checkErr != nil {
@@ -137,20 +116,18 @@ func (t *tool) localRelease(r *registry, options localOptions) (releaseManifest,
 			return manifest, checkErr
 		}
 	}
-	manifest.Bundle = options.address + "/" + names[platformName] + "@" + digest
-	fmt.Fprintf(os.Stderr, "published %s:%s@%s\n", options.address+"/"+names[platformName], version, digest)
 	return manifest, nil
 }
 
 func (t *tool) publishImage(
 	r *registry,
 	options localOptions,
-	directory, daemon, version, name string,
+	directory, daemon, name string,
 	previous imageCacheEntry,
 	fingerprint string,
 ) imageResult {
 	repository := r.repository + "-" + name
-	tag := r.host + "/" + repository + ":" + version
+	tag := r.host + "/" + repository + ":" + localVersion
 	if options.cache != "" && previous.Fingerprint == fingerprint && previous.Repository == r.host+"/"+repository {
 		found, err := r.manifest(t.ctx, repository, previous.Digest, true)
 		if err != nil {
@@ -168,7 +145,7 @@ func (t *tool) publishImage(
 			dockerCommand,
 			buildOperation,
 			"--build-arg",
-			"VERSION="+version,
+			"VERSION="+localVersion,
 			"-f",
 			dockerfiles[name],
 			"-t",
@@ -190,7 +167,7 @@ func (t *tool) publishImage(
 	); checkErr != nil {
 		return imageResult{err: checkErr}
 	}
-	digest, err := r.manifest(t.ctx, repository, version, false)
+	digest, err := r.manifest(t.ctx, repository, localVersion, false)
 	if err != nil {
 		return imageResult{err: err}
 	}
