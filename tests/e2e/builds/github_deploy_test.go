@@ -18,8 +18,10 @@ import (
 	"testing"
 	"time"
 
+	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	githubv1 "github.com/team-loco/loco/gen/go/loco/github/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/githubtest"
 	"github.com/team-loco/loco/tests/e2e/platform"
 )
@@ -30,7 +32,8 @@ const pushDeployTimeout = 10 * time.Minute
 // TestGitHubDeploy connects the organization to a fake GitHub installation, then deploys a
 // Railpack app from a repository folder with loco deploy --repo in an empty directory: the API
 // downloads the commit, the worker builds it like an upload, and the app serves. A loco.yaml
-// service with repo then builds the same folder through the API without an upload. A second
+// service with repo then builds the same folder through the API without an upload, and so does a
+// job created with the calls the dashboard makes, whose run succeeds. A second
 // organization connects the installation and deploys the same folder. A push to the branch then
 // builds the pushed commit and deploys it in both organizations. After the first organization
 // disconnects, it cannot plan from the repository, its app keeps serving, and the second still
@@ -40,6 +43,7 @@ func TestGitHubDeploy(t *testing.T) {
 	const (
 		app        = "e2e-github-app"
 		fileApp    = "e2e-github-file"
+		job        = "e2e-github-job"
 		mainBranch = "main"
 	)
 	w := p.NewTenant(t)
@@ -104,6 +108,8 @@ services:
 		t.Errorf("loco deploy of loco.yaml lacks %q or uploaded the directory:\n%s", want, out)
 	}
 
+	deployRepositoryJob(t, w, job, owner+"/web", mainBranch, "app")
+
 	second := p.NewTenant(t)
 	connectInstallation(t, second, owner, installationID)
 	second.MustLoco(t, t.TempDir(), "deploy", "--repo", owner+"/web", "--root", "app",
@@ -118,7 +124,7 @@ services:
 	for _, target := range []struct {
 		workspace *platform.Workspace
 		service   string
-	}{{w, app}, {w, fileApp}, {second, app}} {
+	}{{w, app}, {w, fileApp}, {w, job}, {second, app}} {
 		resourceID := target.workspace.ResourceID(t, target.service)
 		what := target.service + " of " + target.workspace.OrgName + " runs the pushed commit"
 		platform.Eventually(t, pushDeployTimeout, what, func(ctx context.Context) error {
@@ -155,6 +161,68 @@ services:
 		t.Errorf("plan after the disconnect lacks %q: %v\n%s", want, refused.Err, refused.Stderr)
 	}
 	wantServing("after the disconnect")
+}
+
+// deployRepositoryJob creates a job built from the repository folder as the dashboard does, deploying
+// the build while it is pending, and runs it once.
+func deployRepositoryJob(t *testing.T, w *platform.Workspace, name, repository, branch, folder string) {
+	t.Helper()
+	size := platform.OneReplica()
+	created, err := p.User.Resource.CreateResource(t.Context(), &resourcev1.CreateResourceRequest{
+		WorkspaceId: w.ID, EnvironmentId: w.EnvironmentID, Name: name,
+		Type: resourcev1.ResourceType_RESOURCE_TYPE_JOB,
+		Spec: &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Job{Job: &resourcev1.JobSpec{
+			Regions: map[string]*resourcev1.RegionTarget{
+				p.Region: {Enabled: true, Cpu: size.CPU, Memory: size.Memory},
+			},
+		}}},
+	})
+	if err != nil {
+		t.Fatalf("create the job: %v", err)
+	}
+	id := created.GetResourceId()
+	loaded, err := p.User.GitHub.GetSource(t.Context(), &githubv1.GetSourceRequest{
+		ResourceId: id, EnvironmentId: w.EnvironmentID,
+	})
+	if err != nil {
+		t.Fatalf("get the job's source: %v", err)
+	}
+	if _, err = p.User.GitHub.SetSource(t.Context(), &githubv1.SetSourceRequest{
+		ResourceId: id, EnvironmentId: w.EnvironmentID, Revision: loaded.GetRevision(),
+		Repository: repository, Branch: branch, Folder: folder,
+	}); err != nil {
+		t.Fatalf("save the job's source: %v", err)
+	}
+	built, err := p.User.Build.CreateGitHubBuild(t.Context(), &buildv1.CreateGitHubBuildRequest{
+		ResourceId: id, EnvironmentId: w.EnvironmentID,
+	})
+	if err != nil {
+		t.Fatalf("build the job: %v", err)
+	}
+	deployed, err := p.User.Deployment.CreateDeployment(t.Context(), &deploymentv1.CreateDeploymentRequest{
+		ResourceId: id, EnvironmentId: w.EnvironmentID, Regions: []string{p.Region},
+		Spec: &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Job{Job: &deploymentv1.JobDeploymentSpec{
+			Build: &deploymentv1.BuildSource{Type: "dockerfile", BuildId: new(built.GetBuild().GetId())},
+			// The one line a Railpack image runs.
+			Args: []string{"echo built by railpack"},
+		}}},
+	})
+	if err != nil {
+		t.Fatalf("deploy the job: %v", err)
+	}
+	platform.Eventually(t, pushDeployTimeout, "the job's build to roll out", func(ctx context.Context) error {
+		got, getErr := p.User.Deployment.GetDeployment(ctx, &deploymentv1.GetDeploymentRequest{
+			DeploymentId: deployed.GetDeploymentId(),
+		})
+		if getErr != nil {
+			return getErr
+		}
+		if got.GetDeployment().GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_RUNNING {
+			return fmt.Errorf("the job's deployment is %v", got.GetDeployment())
+		}
+		return nil
+	})
+	w.MustLoco(t, t.TempDir(), "resource", "run", name, "--wait")
 }
 
 // gitHubConnecting serializes connectInstallation: the API keeps one pending connection per user, and
