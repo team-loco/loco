@@ -81,6 +81,7 @@ test("retrying a failed build keeps the regions the service was created with", a
 		})
 		.on(BuildService, {
 			createGitHubBuild: () => create(CreateGitHubBuildResponseSchema, { build: githubBuild() }),
+			getBuild: () => ({ build: githubBuild() }),
 		})
 		.on(DeploymentService, {
 			createDeployment: (request) => {

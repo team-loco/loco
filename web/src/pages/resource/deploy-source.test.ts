@@ -1,8 +1,9 @@
 import { create } from "@bufbuild/protobuf";
 import { DeploymentSchema, DeploymentSpecSchema } from "@gen/loco/deployment/v1/deployment_pb";
+import { ResourceEnvironmentSchema } from "@gen/loco/resource/v1/resource_pb";
 import { expect, test } from "bun:test";
 
-import { planBuildDeploys, specWithBuild } from "./deploy-source";
+import { planBuildDeploys, specFromRun, specWithBuild } from "./deploy-source";
 import type { RegionView } from "./model";
 
 function deployment(id: string, regions: string[]) {
@@ -87,4 +88,22 @@ test("a job's build deploys without its schedule, limits or sizes, which its con
 	expect(next.value.retries).toBeUndefined();
 	expect(next.value.timeoutSeconds).toBeUndefined();
 	expect(next.value.regions).toEqual({});
+});
+
+test("a job that never ran a deployment deploys the build with no variables or command", () => {
+	const environment = create(ResourceEnvironmentSchema, { spec: { spec: { case: "job", value: {} } } });
+	expect(specFromRun(environment, "build-2").spec).toMatchObject({
+		case: "job",
+		value: { build: { type: "dockerfile", buildId: "build-2" }, env: {}, command: [], args: [] },
+	});
+});
+
+test("a private service deploys the stored variables without a port", () => {
+	const environment = create(ResourceEnvironmentSchema, {
+		spec: { spec: { case: "service", value: {} } },
+		run: { env: { A: "1" }, command: ["serve"] },
+	});
+	const { spec } = specFromRun(environment, "build-2");
+	expect(spec).toMatchObject({ case: "service", value: { env: { A: "1" }, command: ["serve"] } });
+	expect(spec.case === "service" && spec.value.port).toBeUndefined();
 });

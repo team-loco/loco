@@ -79,7 +79,10 @@ export function githubApi(
 			return { revision: state.revision };
 		},
 	});
-	api.on(BuildService, { listBuilds: () => ({ builds: options.builds ?? [] }) });
+	api.on(BuildService, {
+		listBuilds: () => ({ builds: options.builds ?? [] }),
+		getBuild: () => ({ build: githubBuild() }),
+	});
 	api.on(TokenService, {
 		getScopes: () => ({
 			scopes: [{ entityType: EntityType.ORGANIZATION, entityId: "org-1", scope: options.orgScope ?? Scope.WRITE }],
@@ -121,7 +124,6 @@ export async function renderSource(
 	return await renderApp(
 		<>
 			<DeployLatest
-				noun="service"
 				workspaceId="ws-1"
 				resourceId="res-1"
 				environmentId="env-1"

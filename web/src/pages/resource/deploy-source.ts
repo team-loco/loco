@@ -1,6 +1,8 @@
 import { clone, create } from "@bufbuild/protobuf";
 import { BuildSourceSchema, DeploymentSpecSchema, type DeploymentSpec } from "@gen/loco/deployment/v1/deployment_pb";
 
+import type { ResourceEnvironment } from "@gen/loco/resource/v1/resource_pb";
+
 import { specForRegions } from "@/lib/deployment-utils";
 import { BUILD_OUTPUT_TYPE } from "@/lib/github-source";
 
@@ -18,6 +20,20 @@ export function specWithBuild(spec: DeploymentSpec, buildId: string): Deployment
 		return create(DeploymentSpecSchema, { spec: { case: "job", value: { build, env, command, args } } });
 	}
 	return next;
+}
+
+/**
+ * The deployment of a build where nothing runs: the stored variables, command and args, in every region
+ * the environment enables.
+ */
+export function specFromRun({ spec, run }: ResourceEnvironment, buildId: string): DeploymentSpec {
+	const build = create(BuildSourceSchema, { type: BUILD_OUTPUT_TYPE, buildId });
+	const value = { build, env: run?.env ?? {}, command: run?.command ?? [], args: run?.args ?? [] };
+	if (spec?.spec.case === "job") return create(DeploymentSpecSchema, { spec: { case: "job", value } });
+	const port = spec?.spec.case === "service" ? spec.spec.value.routing?.port : undefined;
+	return create(DeploymentSpecSchema, {
+		spec: { case: "service", value: { ...value, ...(port === undefined ? {} : { port }) } },
+	});
 }
 
 export interface BuildDeploy {

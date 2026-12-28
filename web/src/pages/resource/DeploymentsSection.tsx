@@ -476,7 +476,6 @@ export function DeploymentsSection({
 							environmentId={environmentId}
 							regions={regions}
 							canWrite={canWrite}
-							noun={runs === undefined ? "service" : "job"}
 						/>
 					)}
 				</div>

@@ -23,6 +23,7 @@ import {
 	type SourceForm,
 	type SourceProgress,
 } from "@/lib/github-source";
+import { isBuildDead } from "@/pages/resource/builds";
 import { apiFieldError, type ApiField, type ApiFieldError } from "@/lib/new-resource";
 
 export interface DeployError {
@@ -59,6 +60,14 @@ function sameRegions(a: readonly string[], b: readonly string[]): boolean {
 
 function isNotFound(err: unknown): boolean {
 	return err instanceof ConnectError && err.code === Code.NotFound;
+}
+
+/** Codes the server can answer with after the deployment committed. */
+const UNSETTLED_CODES = new Set([Code.Canceled, Code.Unknown, Code.DeadlineExceeded, Code.Internal, Code.Unavailable]);
+
+/** The server's answer shows the deployment request created nothing. */
+function createdNothing(err: unknown): boolean {
+	return err instanceof ConnectError && serverAnswered(err) && !UNSETTLED_CODES.has(err.code);
 }
 
 class StorageError extends Error {
@@ -202,21 +211,6 @@ export function useDraftDeploy(
 				done.sourceSaved = true;
 				record();
 			}
-			if (done.buildId === undefined) {
-				step = "start the build";
-				let build;
-				try {
-					({ build } = await createClient(BuildService, transport).createGitHubBuild({
-						resourceId,
-						environmentId: env.id,
-					}));
-				} catch (err) {
-					throw isNotFound(err) ? gone(err) : err;
-				}
-				if (build === undefined) throw new Error("The API returned no build");
-				done.buildId = build.id;
-				record();
-			}
 			const deployments = createClient(DeploymentService, transport);
 			// A request an earlier attempt sent is settled first, resent as it was with its idempotency key, so
 			// a reply that was lost, defaults that changed or another tab never produce a second deployment.
@@ -226,10 +220,37 @@ export function useDraftDeploy(
 					await deployments.createDeployment(fromJson(CreateDeploymentRequestSchema, done.pending));
 					done.deployed = true;
 				} catch (err) {
-					// Only a lost reply leaves it unknown whether the deployment exists; any answer means it does not.
-					if (!serverAnswered(err)) throw err;
+					// A lost reply or a server failure leaves it unknown whether the deployment exists.
+					if (!createdNothing(err)) throw err;
 				}
 				done.pending = undefined;
+				record();
+			}
+			const builds = createClient(BuildService, transport);
+			// A failed or cancelled build can't be deployed, so a retry builds again.
+			if (!done.deployed && done.buildId !== undefined) {
+				step = "read the build";
+				let built;
+				try {
+					({ build: built } = await builds.getBuild({ buildId: done.buildId }));
+				} catch (err) {
+					throw isNotFound(err) ? gone(err) : err;
+				}
+				if (isBuildDead(built)) {
+					done.buildId = undefined;
+					record();
+				}
+			}
+			if (done.buildId === undefined) {
+				step = "start the build";
+				let build;
+				try {
+					({ build } = await builds.createGitHubBuild({ resourceId, environmentId: env.id }));
+				} catch (err) {
+					throw isNotFound(err) ? gone(err) : err;
+				}
+				if (build === undefined) throw new Error("The API returned no build");
+				done.buildId = build.id;
 				record();
 			}
 			step = "save the regions";
@@ -250,12 +271,21 @@ export function useDraftDeploy(
 			done.pending = toJson(CreateDeploymentRequestSchema, request);
 			// Nothing is sent unless the request is kept: a retry has to resend it as it was.
 			if (!record()) throw new StorageError();
-			await deployments.createDeployment(request);
+			try {
+				await deployments.createDeployment(request);
+			} catch (err) {
+				// The next attempt then sends what the form holds.
+				if (createdNothing(err)) {
+					done.pending = undefined;
+					record();
+				}
+				throw err;
+			}
 			return { error: null, resourceId };
 		} catch (err) {
 			const reason = getErrorMessage(err, "Failed");
 			const unconfirmed =
-				step === "create the deployment" && !serverAnswered(err) ? ` ${unconfirmedDeployText(noun)}` : "";
+				step === "create the deployment" && !createdNothing(err) ? ` ${unconfirmedDeployText(noun)}` : "";
 			const message =
 				err instanceof StorageError
 					? err.message
@@ -303,6 +333,8 @@ export function useDraftDeploy(
 		created: progress.resourceId !== undefined,
 		/** The next or running attempt continues one that created the resource; its button reads Retry deployment. */
 		retrying: progress.resourceId !== undefined && (isPending ? continuing : true),
+		/** A deployment request was accepted or may have been, so what it sends no longer changes. */
+		requestLocked: progress.deployed === true || progress.pending !== undefined,
 		/** The repository is saved for the resource; changing the form no longer changes what a retry builds. */
 		sourceLocked: progress.sourceSaved,
 		deployError,
