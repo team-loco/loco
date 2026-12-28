@@ -1010,11 +1010,14 @@ func TestBucketObjectLinksAreAudited(t *testing.T) {
 			Lifetime: durationpb.New(24 * time.Hour),
 		})
 	}
-	type record struct{ Data, Row string }
+	type record struct {
+		Data map[string]string
+		Row  string
+	}
 	records := func() []record {
 		t.Helper()
 		rows, err := b.pool.Query(t.Context(),
-			`SELECT data::text, to_jsonb(a)::text AS row FROM audit_log a WHERE action = $1 AND target_id = $2`,
+			`SELECT data, to_jsonb(a)::text AS row FROM audit_log a WHERE action = $1 AND target_id = $2`,
 			audit.BucketLinkCreated, b.bucketID)
 		if err != nil {
 			t.Fatal(err)
@@ -1048,10 +1051,7 @@ func TestBucketObjectLinksAreAudited(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("one link recorded %v", got)
 	}
-	var data map[string]string
-	if err = json.Unmarshal([]byte(got[0].Data), &data); err != nil {
-		t.Fatal(err)
-	}
+	data := got[0].Data
 	want := map[string]string{
 		"key": testObjectKey, "expires_at": link.GetExpiresAt().AsTime().Format(time.RFC3339),
 	}
