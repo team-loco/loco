@@ -210,14 +210,14 @@ func (s *Service) metricsSignal() signal[pmetricotlp.ExportRequest, pmetricotlp.
 	}
 }
 
-// receive reads a request and decodes what fits the limit, which holds its budget until release is called.
+// receive reads a request and decodes what fits the limit. It holds a budget until the function it returns is called.
 func receive[Req otlpRequest](
 	ctx context.Context,
 	s *Service,
 	message protoreflect.MessageDescriptor,
 	read func() ([]byte, error),
 	request Req,
-) (size cost, dropped int64, release func(), err error) {
+) (cost, int64, func(), error) {
 	finishReading, err := s.budget.take(ctx, s.budget.reading, 1)
 	if err != nil {
 		return cost{}, 0, nil, err
@@ -227,11 +227,11 @@ func receive[Req otlpRequest](
 	if err != nil {
 		return cost{}, 0, nil, err
 	}
-	body, size, dropped, err = limitRows(message, body, s.maxExpandedBytes)
+	body, size, dropped, err := limitRows(message, body, s.maxExpandedBytes)
 	if err != nil {
 		return cost{}, 0, nil, consumererror.NewPermanent(fmt.Errorf("measure request: %w", err))
 	}
-	release, err = s.budget.take(ctx, s.budget.decoded, size.own)
+	release, err := s.budget.take(ctx, s.budget.decoded, size.own)
 	if err != nil {
 		return cost{}, 0, nil, err
 	}
