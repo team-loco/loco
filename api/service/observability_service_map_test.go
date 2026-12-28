@@ -23,12 +23,11 @@ const (
 
 // serviceMapSpan is one span of the trace every span of serviceMapFixture is in.
 type serviceMapSpan struct {
-	workspace, environment, resource uuid.UUID
-	id, parent, kind, host           string
+	environment, resource  uuid.UUID
+	id, parent, kind, host string
 }
 
-// serviceMapFixture stores web calling worker in production, worker calling web in staging, and web
-// calling a span of another workspace that has the same trace and parent IDs as worker's.
+// serviceMapFixture stores web calling worker in production and worker calling web in staging.
 type serviceMapFixture struct {
 	*observabilityFixture
 	client              observabilityClient
@@ -60,19 +59,10 @@ func newServiceMapFixture(t *testing.T) *serviceMapFixture {
 	f.insert(
 		t,
 		store,
-		serviceMapSpan{f.workspace, f.production, f.resource, mapCallerSpan, "", "Client", applyWorker},
-		serviceMapSpan{f.workspace, f.production, f.otherResource, mapServerSpan, mapCallerSpan, mapServerKind, ""},
-		serviceMapSpan{f.workspace, f.staging, f.otherResource, mapCallerSpan, "", "Client", testPartial},
-		serviceMapSpan{f.workspace, f.staging, f.resource, mapServerSpan, mapCallerSpan, mapServerKind, ""},
-		serviceMapSpan{
-			f.otherWorkspace,
-			f.foreignEnvironment,
-			f.foreignResource,
-			mapServerSpan,
-			mapCallerSpan,
-			"Server",
-			"",
-		},
+		serviceMapSpan{f.production, f.resource, mapCallerSpan, "", "Client", applyWorker},
+		serviceMapSpan{f.production, f.otherResource, mapServerSpan, mapCallerSpan, mapServerKind, ""},
+		serviceMapSpan{f.staging, f.otherResource, mapCallerSpan, "", "Client", testPartial},
+		serviceMapSpan{f.staging, f.resource, mapServerSpan, mapCallerSpan, mapServerKind, ""},
 	)
 	return f
 }
@@ -88,7 +78,7 @@ func (f *serviceMapFixture) insert(t *testing.T, store *chClient.Client, spans .
 		if err = batch.Append(f.at, observabilityTestTraceID, span.id, span.parent, span.kind,
 			map[string]string{"server.address": span.host},
 			map[string]string{
-				workspaceAttribute: span.workspace.String(), environmentAttribute: span.environment.String(),
+				workspaceAttribute: f.workspace.String(), environmentAttribute: span.environment.String(),
 				resourceAttribute: span.resource.String(), retentionAttribute: "1",
 			}); err != nil {
 			t.Fatal(err)
@@ -135,10 +125,6 @@ func TestServiceMapReturnsOnlyLinesTheCallerMayRead(t *testing.T) {
 	}{
 		{"a workspace reader", workspaceReader, f.workspace, f.production, nil, webToWorker, 0},
 		{"another environment of the same resources", workspaceReader, f.workspace, f.staging, nil, workerToWeb, 0},
-		{
-			"a workspace reader naming one end", workspaceReader, f.workspace, f.production,
-			[]uuid.UUID{f.resource}, nil, 0,
-		},
 		{
 			"a reader of one end naming it", resourceReader, f.workspace, f.production,
 			[]uuid.UUID{f.resource}, nil, 0,

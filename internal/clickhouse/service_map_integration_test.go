@@ -1,6 +1,7 @@
 package clickhouse
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"testing"
@@ -50,19 +51,15 @@ func (f *queryFixture) insertMapSpans(t *testing.T, at time.Time, trace string, 
 		t.Fatal(err)
 	}
 	for _, span := range spans {
-		workspace, environment := testWorkspaceID, testEnvironmentID
-		if span.workspace != "" {
-			workspace = span.workspace
-		}
-		if span.environment != "" {
-			environment = span.environment
-		}
 		attributes := span.attributes
 		if attributes == nil {
 			attributes = map[string]string{}
 		}
 		if err = batch.Append(at, trace, span.id, span.parent, span.kind, span.status, attributes,
-			tenantAttributes(workspace, environment, mapResourceIDs[span.resource])); err != nil {
+			tenantAttributes(
+				cmp.Or(span.workspace, testWorkspaceID), cmp.Or(span.environment, testEnvironmentID),
+				mapResourceIDs[span.resource],
+			)); err != nil {
 			t.Fatal(err)
 		}
 	}
