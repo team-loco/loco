@@ -80,7 +80,7 @@ func TestCheckListsTheHostnamesAnOperatorRemoves(t *testing.T) {
 loco-control-plane.yaml: controlPlaneHostname is empty
 loco-control-plane.yaml: ui.hostname is empty
 loco-worker.yaml: global.domain.apps is empty
-loco-worker.yaml: certManager.issuer.solvers is empty; see `+gitops.SolversURL)
+loco-worker.yaml: certManager.issuer.solvers is empty; see `+starter.SolversURL)
 
 	directory.Values[ControlPlane]["ui"] = map[string]any{enabledValue: false}
 	require.NotContains(t, cluster.Check(t.Context(), directory, release).Error(), "ui.hostname")
