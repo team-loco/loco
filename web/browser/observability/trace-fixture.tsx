@@ -153,7 +153,7 @@ export function gatewayTraceSpans(): TraceSpan[] {
 
 export function traceApi(
 	spans = traceSpans(),
-	links: Partial<Pick<GetTraceResponse, "linkedFrom" | "linkedFromTruncated" | "linkedTo" | "linkedToTruncated">> = {},
+	response: Partial<Omit<GetTraceResponse, "$typeName" | "$unknown" | "spans">> = {},
 ) {
 	const summaries = [
 		rootName,
@@ -209,7 +209,7 @@ export function traceApi(
 				total: { traceCount: 7n, errorCount: 1n, p50DurationNanos: 42_000_000n, p95DurationNanos: 360_000_000n },
 			}),
 			getTrace: (req) => ({
-				...(req.params!.traceId === linkedTrace ? {} : links),
+				...(req.params!.traceId === linkedTrace ? {} : response),
 				spans:
 					req.params!.traceId === linkedTrace
 						? [

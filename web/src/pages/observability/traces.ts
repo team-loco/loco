@@ -91,7 +91,9 @@ export function uniqueSpans(spans: TraceSpan[]): TraceSpan[] {
 export interface TraceSummary {
 	id: string;
 	root: TraceSpan;
+	/** The loaded spans: all spanCount of them, or the root and the earliest. */
 	spans: TraceSpan[];
+	spanCount: number;
 	start: bigint;
 	duration: bigint;
 	services: number;
@@ -104,7 +106,12 @@ export type TraceLinks = Pick<
 	"linkedFrom" | "linkedFromTruncated" | "linkedTo" | "linkedToTruncated"
 >;
 
-export function summarizeTraces(spans: TraceSpan[]): TraceSummary[] {
+/** Whether the trace has spans that are not loaded, so totals over its spans fall short. */
+export function isPartial(trace: Pick<TraceSummary, "spans" | "spanCount">): boolean {
+	return trace.spanCount > trace.spans.length;
+}
+
+export function summarizeTraces(spans: TraceSpan[], spanCount?: number): TraceSummary[] {
 	const groups = new Map<string, TraceSpan[]>();
 	for (const span of uniqueSpans(spans)) {
 		const group = groups.get(span.traceId) ?? [];
@@ -126,6 +133,7 @@ export function summarizeTraces(spans: TraceSpan[]): TraceSummary[] {
 			id,
 			root: group.find((span) => span.parentSpanId === "") ?? first,
 			spans: group,
+			spanCount: spanCount ?? group.length,
 			start,
 			duration: end - start,
 			services: new Set(group.map((span) => span.serviceName)).size,

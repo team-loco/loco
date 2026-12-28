@@ -15,6 +15,7 @@ import { SpanLinks } from "../SpanLinks";
 import { failingSpan } from "../flame";
 import {
 	durationLabel,
+	isPartial,
 	spanDiagnostics,
 	spanError,
 	spanStart,
@@ -92,9 +93,9 @@ export function SpanPanel({
 		{
 			label: "Duration",
 			value: durationLabel(selected.durationNanos),
-			sub: `${share.toString()}% of trace`,
+			...(isPartial(trace) ? {} : { sub: `${share.toString()}% of trace` }),
 		},
-		{ label: "Self time", value: durationLabel(selfTime(selected)) },
+		{ label: "Self time", value: selfTime(selected) },
 		{
 			label: "Starts at",
 			value: `+${durationLabel(spanStart(selected) - trace.start)}`,
@@ -119,7 +120,12 @@ export function SpanPanel({
 		<aside className="flex min-w-0 flex-col gap-4">
 			{missing && (
 				<p role="status" className="m-0 text-[12px] text-fg3">
-					The selected span is unavailable.
+					{isPartial(trace) ? "The selected span is not among the spans shown." : "The selected span is unavailable."}
+				</p>
+			)}
+			{selected.detailsOmitted && (
+				<p role="status" className="m-0 text-[12px] text-fg3">
+					This span is over 1 MiB, too large to show its attributes, events and links.
 				</p>
 			)}
 			{selected.spanId !== trace.root.spanId && (

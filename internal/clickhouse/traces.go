@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"golang.org/x/sync/errgroup"
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
@@ -23,7 +25,8 @@ func traceScope(scope *observabilityv1.Scope, b binder) []string {
 	return where
 }
 
-// GetTrace runs its three queries at once; each reads the trace's time range from the lookup table itself.
+// GetTrace reads the spans and both sides of the links at once; each query reads the trace's time range
+// from the lookup table itself.
 func (c *Client) GetTrace(
 	ctx context.Context,
 	req *observabilityv1.GetTraceRequest,
@@ -31,7 +34,7 @@ func (c *Client) GetTrace(
 	response := &observabilityv1.GetTraceResponse{}
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.Go(func() (err error) {
-		response.Spans, err = c.traceSpans(groupCtx, req)
+		response.Spans, response.SpanCount, err = c.traceSpans(groupCtx, req)
 		return err
 	})
 	group.Go(func() (err error) {
@@ -45,20 +48,55 @@ func (c *Client) GetTrace(
 	if err := group.Wait(); err != nil {
 		return nil, err
 	}
+	response.SpansTruncated = uint64(len(response.GetSpans())) < response.GetSpanCount()
+	if linked := fitting(response.GetLinkedFrom(), maxLinkedBytes); linked < len(response.GetLinkedFrom()) {
+		response.LinkedFrom, response.LinkedFromTruncated = response.GetLinkedFrom()[:linked], true
+	}
+	if linked := fitting(response.GetLinkedTo(), maxLinkedBytes); linked < len(response.GetLinkedTo()) {
+		response.LinkedTo, response.LinkedToTruncated = response.GetLinkedTo()[:linked], true
+	}
 	return response, nil
 }
 
+// These caps, which the proto documents, keep a GetTraceResponse under the 4 MiB an RPC client reads.
+const (
+	maxTraceSpans  = 5000
+	maxSpansBytes  = 3 << 20
+	maxSpanBytes   = 1 << 20
+	maxLinkedBytes = 256 << 10
+	// maxReadBytes caps the spans ClickHouse sends the API by its own estimate, up to twice the encoded size.
+	maxReadBytes = 2 * maxSpansBytes
+)
+
+// encodedSize is the bytes message takes as an element of a repeated field numbered below 16.
+func encodedSize(message proto.Message) int {
+	return 1 + protowire.SizeBytes(proto.Size(message))
+}
+
+// fitting is how many leading messages encode to at most limit bytes.
+func fitting[M proto.Message](messages []M, limit int) int {
+	for i, message := range messages {
+		if limit -= encodedSize(message); limit < 0 {
+			return i
+		}
+	}
+	return len(messages)
+}
+
+// traceSpans returns the trace's spans that fit a response, one per span ID, and how many the trace has.
 func (c *Client) traceSpans(
 	ctx context.Context,
 	req *observabilityv1.GetTraceRequest,
-) ([]*observabilityv1.TraceSpan, error) {
+) ([]*observabilityv1.TraceSpan, uint64, error) {
 	query, args := buildGetTraceQuery(req, c.queryTimeout)
 	rows, err := c.query(ctx, "GetTrace", query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("clickhouse trace query: %w", err)
+		return nil, 0, fmt.Errorf("clickhouse trace query: %w", err)
 	}
 	defer rows.Close()
 	var spans []*observabilityv1.TraceSpan
+	var count uint64
+	room := maxSpansBytes
 	for rows.Next() {
 		span := &observabilityv1.TraceSpan{}
 		var timestamp time.Time
@@ -91,18 +129,31 @@ func (c *Client) traceSpans(
 			&linkTraceIDs,
 			&linkSpanIDs,
 			&linkAttributes,
+			&count,
 		); err != nil {
-			return nil, fmt.Errorf("scan trace span: %w", err)
+			return nil, 0, fmt.Errorf("scan trace span: %w", err)
 		}
 		span.StartTime = timestamppb.New(timestamp)
 		span.Events = spanEvents(eventTimes, eventNames, eventAttributes)
 		span.Links = spanLinks(linkTraceIDs, linkSpanIDs, linkAttributes)
+		if proto.Size(span) > maxSpanBytes {
+			omitDetails(span)
+		}
+		if room -= encodedSize(span); room < 0 {
+			return spans, count, nil
+		}
 		spans = append(spans, span)
 	}
 	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("trace rows iteration: %w", err)
+		return nil, 0, fmt.Errorf("trace rows iteration: %w", err)
 	}
-	return spans, nil
+	return spans, count, nil
+}
+
+func omitDetails(span *observabilityv1.TraceSpan) {
+	span.StatusMessage, span.ResourceAttributes, span.SpanAttributes = "", nil, nil
+	span.Events, span.Links = nil, nil
+	span.DetailsOmitted = true
 }
 
 // traceBounds names the trace's lookup row count and span time range "trace" in a WITH clause. The lookup
@@ -113,19 +164,39 @@ func traceBounds(req *observabilityv1.GetTraceRequest, b binder) string {
 		"FROM otel_traces_trace_id_ts WHERE " + strings.Join(where, " AND ") + ") AS trace"
 }
 
-func buildGetTraceQuery(req *observabilityv1.GetTraceRequest, timeout time.Duration) (string, []any) {
-	b := &positionalBinder{}
-	bounds := traceBounds(req, b)
-	where := append(traceScope(req.GetScope(), b),
+const spanColumns = "Timestamp, TraceId, SpanId, ParentSpanId, SpanName, SpanKind, ServiceName, " +
+	"Duration, StatusCode, StatusMessage, WorkspaceId, EnvironmentId, ResourceId, ResourceAttributes, " +
+	"SpanAttributes, ScopeName, ScopeVersion, Events.Timestamp, Events.Name, Events.Attributes, " +
+	"Links.TraceId, Links.SpanId, Links.Attributes"
+
+const spanBytes = "byteSize(SpanName, StatusMessage, ResourceAttributes, SpanAttributes, Events.Timestamp, " +
+	"Events.Name, Events.Attributes, Links.TraceId, Links.SpanId, Links.Attributes)"
+
+// traceRows selects the trace's rows, given traceBounds in the WITH clause.
+func traceRows(req *observabilityv1.GetTraceRequest, b binder) string {
+	return "FROM otel_traces WHERE " + strings.Join(append(traceScope(req.GetScope(), b),
 		"TraceId = "+b.str(req.GetParams().GetTraceId()),
 		"Timestamp >= trace.2 AND Timestamp < trace.3",
-	)
-	query := bounds + " SELECT Timestamp, TraceId, SpanId, ParentSpanId, SpanName, SpanKind, ServiceName, " +
-		"Duration, StatusCode, StatusMessage, WorkspaceId, EnvironmentId, ResourceId, ResourceAttributes, " +
-		"SpanAttributes, ScopeName, ScopeVersion, Events.Timestamp, Events.Name, Events.Attributes, " +
-		"Links.TraceId, Links.SpanId, Links.Attributes " +
-		"FROM otel_traces WHERE " + strings.Join(where, " AND ") +
-		" ORDER BY Timestamp ASC, SpanId ASC" +
+	), " AND ")
+}
+
+// buildGetTraceQuery reads the root and then the earliest spans, up to maxTraceSpans and maxReadBytes. A
+// parent starts before its children, so these form a tree unless the spans' clocks disagree. The subqueries
+// pick the IDs from narrow columns and sizes; sorting whole rows would hold every span's attributes in memory.
+func buildGetTraceQuery(req *observabilityv1.GetTraceRequest, timeout time.Duration) (string, []any) {
+	const order = " ORDER BY ParentSpanId != '', Timestamp, SpanId"
+	b := &positionalBinder{}
+	query := traceBounds(req, b) + " SELECT " + spanColumns +
+		", (SELECT uniqExact(SpanId) " + traceRows(req, b) + ") AS SpanCount " + traceRows(req, b) +
+		` AND SpanId IN (
+ SELECT SpanId FROM (
+  SELECT SpanId, sum(least(max(` + spanBytes + "), " + b.num(maxSpanBytes) + `))
+   OVER (ORDER BY min(ParentSpanId != ''), min(Timestamp), SpanId ROWS UNBOUNDED PRECEDING) AS Bytes
+  ` + traceRows(req, b) + " AND SpanId IN (SELECT SpanId " + traceRows(req, b) + order +
+		" LIMIT " + b.num(maxTraceSpans) + `)
+  GROUP BY SpanId
+ ) WHERE Bytes <= ` + b.num(maxReadBytes) + `
+)` + order + " LIMIT 1 BY SpanId" +
 		fmt.Sprintf(" SETTINGS max_execution_time = %d", int(timeout.Seconds()))
 	return query, b.args
 }

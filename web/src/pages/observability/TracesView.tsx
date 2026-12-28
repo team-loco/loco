@@ -226,7 +226,10 @@ function TraceSession({
 	const listLoading = browse.isLoading || listed.resetting;
 	const loading = environmentLoading || listLoading || (!scopeReady && resourcesLoading);
 	const detailSpans = uniqueSpans(detail.data?.spans ?? []);
-	const openTrace = summarizeTraces(detailSpans)[0];
+	const openTrace = summarizeTraces(
+		detailSpans,
+		detail.data?.spansTruncated === true ? Number(detail.data.spanCount) : undefined,
+	)[0];
 	const open = (id: string) => {
 		void setParams({ trace: id, span: null });
 	};

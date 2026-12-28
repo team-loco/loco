@@ -2,7 +2,7 @@ import { createContext, use, useMemo, type ReactNode } from "react";
 import type { TraceSpan } from "@gen/loco/observability/v1/observability_pb";
 import { childrenOf, serviceShares, spanSelfTimes, traceLayout, type ServiceShare } from "../flame";
 import { traceColors, traceServiceKey } from "../trace-service";
-import { spanTree } from "../traces";
+import { durationLabel, isPartial, spanTree } from "../traces";
 import type { TraceSummary } from "../traces";
 
 interface TraceResources {
@@ -10,7 +10,7 @@ interface TraceResources {
 	layout: ReturnType<typeof traceLayout>;
 	children: Map<string, TraceSpan[]>;
 	tree: ReturnType<typeof spanTree>;
-	selfTime: (span: TraceSpan) => bigint;
+	selfTime: (span: TraceSpan) => string;
 	color: (span: Pick<TraceSpan, "resourceId" | "serviceName" | "resourceAttributes">) => string;
 }
 const TraceResourcesContext = createContext<TraceResources | null>(null);
@@ -34,7 +34,8 @@ export function TraceColors({ trace, children }: { trace: TraceSummary | undefin
 			selfTime: (span: TraceSpan) => {
 				const time = times.get(span.spanId);
 				if (time === undefined) throw new Error("Missing span self time");
-				return time;
+				// A child that is not loaded would take from its parent's self time.
+				return `${trace !== undefined && isPartial(trace) ? "at most " : ""}${durationLabel(time)}`;
 			},
 			color: (span: Pick<TraceSpan, "resourceId" | "serviceName" | "resourceAttributes">) => {
 				const color = colors.get(traceServiceKey(span));

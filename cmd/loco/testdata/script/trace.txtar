@@ -36,13 +36,24 @@ stderr '(?i)--limit must be between 1 and 200'
 exec loco trace get 00000000000000000000000000000001
 stdout '^SPAN +RESOURCE +DURATION +STATUS$'
 stdout '^GET /checkout +app +120ms +OK$'
-stdout -count=1 '^  SELECT orders +app +30ms +OK$'
+stdout '^  SELECT orders +app +30ms +OK$'
 stdout '^    connect +app +2.5ms +Unset$'
 stdout '^  charge card +app +50ms +Error$'
 
 exec loco trace get 00000000000000000000000000000001 -o json
 stdout '^\{"spans":\[\{'
 stdout '"name":"charge card"'
+
+! stderr .
+
+# A trace too large to return whole says how much of it is shown; the JSON on stdout stays parseable.
+fakeapi truncate-trace 00000000000000000000000000000001 120000
+exec loco trace get 00000000000000000000000000000001
+stdout '^GET /checkout +app +120ms +OK$'
+stderr '^Showing the first 4 of 120000 spans\. This trace is too large to show in full\.$'
+exec loco trace get 00000000000000000000000000000001 -o json
+stdout '^\{"spans":\[\{.*"spansTruncated":true, ?"spanCount":"120000"\}$'
+stderr 'first 4 of 120000 spans'
 
 ! exec loco trace get 00000000000000000000000000000009
 stderr '(?i)has no spans'

@@ -57,7 +57,7 @@ export function FlameGraph({
 					{
 						title: tipBlock.span.name,
 						color: resourceColor(tipBlock.span),
-						meta: `${label(tipBlock.span)}, ${durationLabel(tipBlock.span.durationNanos)}, self ${durationLabel(selfTime(tipBlock.span))}`,
+						meta: `${label(tipBlock.span)}, ${durationLabel(tipBlock.span.durationNanos)}, self ${selfTime(tipBlock.span)}`,
 						error: spanError(tipBlock.span) ? spanErrorText(tipBlock.span) : undefined,
 					},
 				];

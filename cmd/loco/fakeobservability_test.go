@@ -36,7 +36,9 @@ type fakeTraces struct {
 	metricScope []*observabilityv1.Scope
 	summaries   []*observabilityv1.TraceSummary
 	spans       map[string][]*observabilityv1.TraceSpan
-	scopes      []*observabilityv1.Scope
+	// spanCount is how many spans GetTrace says a trace has when it returns only some, by trace ID.
+	spanCount map[string]uint64
+	scopes    []*observabilityv1.Scope
 	// tailCursors holds the cursor of each TailTraces request.
 	tailCursors []string
 	// dropTail ends the open TailTraces stream with Unavailable after it sends what it has.
@@ -58,6 +60,13 @@ func cmdFakeObservability(ts *testscript.TestScript, api *fakeAPI, neg bool, arg
 			age = fakeLateTraceAge
 		}
 		api.platform.traces.add(id, args[2], age)
+	case "truncate-trace":
+		requireArgs(ts, neg, args, 3, "fakeapi truncate-trace <trace ID> <span count>")
+		count, err := strconv.ParseUint(args[2], 10, 64)
+		ts.Check(err)
+		api.mu.Lock()
+		defer api.mu.Unlock()
+		api.platform.traces.spanCount = map[string]uint64{args[1]: count}
 	case "drop-trace-tail":
 		requireArgs(ts, neg, args, 1, "fakeapi drop-trace-tail")
 		api.mu.Lock()
@@ -103,7 +112,7 @@ func cmdFakeObservability(ts *testscript.TestScript, api *fakeAPI, neg bool, arg
 }
 
 // add stores a trace of resourceID that started age ago: a root span with two children, the first
-// stored twice with a child of its own and the second failed.
+// with a child of its own and the second failed.
 func (t *fakeTraces) add(resourceID, root string, age time.Duration) {
 	if t.spans == nil {
 		t.spans = map[string][]*observabilityv1.TraceSpan{}
@@ -134,7 +143,6 @@ func (t *fakeTraces) add(resourceID, root string, age time.Duration) {
 		span("0000000000000004", "0000000000000001", "charge card", 60*time.Millisecond, 50*time.Millisecond, "Error"),
 		span("0000000000000003", "0000000000000002", "connect", 0, 2500*time.Microsecond, ""),
 		span("0000000000000001", "", root, 0, 120*time.Millisecond, "Ok"),
-		span("0000000000000002", "0000000000000001", "SELECT orders", 5*time.Millisecond, 30*time.Millisecond, "Ok"),
 		span("0000000000000002", "0000000000000001", "SELECT orders", 5*time.Millisecond, 30*time.Millisecond, "Ok"),
 	}
 }
@@ -291,7 +299,13 @@ func (s *fakeProxyService) GetTrace(
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.platform.traces.scopes = append(f.platform.traces.scopes, req.GetScope())
-	return &observabilityv1.GetTraceResponse{Spans: f.platform.traces.spans[req.GetParams().GetTraceId()]}, nil
+	id := req.GetParams().GetTraceId()
+	spans := f.platform.traces.spans[id]
+	response := &observabilityv1.GetTraceResponse{Spans: spans, SpanCount: uint64(len(spans))}
+	if count, truncated := f.platform.traces.spanCount[id]; truncated {
+		response.SpansTruncated, response.SpanCount = true, count
+	}
+	return response, nil
 }
 
 // fakeMetricValues are the newest readings of a resource that reports metrics; an older reading of

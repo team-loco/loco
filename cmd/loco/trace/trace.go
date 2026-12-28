@@ -313,12 +313,29 @@ func runGet(cmd *cobra.Command, traceID string) error {
 	}
 	out := cmd.OutOrStdout()
 	if asJSON {
-		return cmdutil.WriteJSON(out, resp)
+		err = cmdutil.WriteJSON(out, resp)
+	} else {
+		err = writeSpanTree(ctx, out, s, resp.GetSpans())
 	}
+	if err != nil || !resp.GetSpansTruncated() {
+		return err
+	}
+	_, err = fmt.Fprintf(cmd.ErrOrStderr(),
+		"Showing the first %d of %d spans. This trace is too large to show in full.\n",
+		len(resp.GetSpans()), resp.GetSpanCount())
+	return err
+}
+
+func writeSpanTree(
+	ctx context.Context,
+	out io.Writer,
+	s cmdutil.TelemetryScope,
+	spans []*observabilityv1.TraceSpan,
+) error {
 	names := s.ResourceNames(nil)
 	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(w, "SPAN\tRESOURCE\tDURATION\tSTATUS")
-	for _, row := range spanTree(resp.GetSpans()) {
+	for _, row := range spanTree(spans) {
 		resource, err := names.Slug(ctx, row.span.GetResourceId())
 		if err != nil {
 			return err
@@ -342,18 +359,13 @@ type spanRow struct {
 // spanTree orders spans depth first, each child under its parent by start time. A span whose
 // parent is missing from the trace is a root.
 func spanTree(spans []*observabilityv1.TraceSpan) []spanRow {
-	unique := make([]*observabilityv1.TraceSpan, 0, len(spans))
 	ids := make(map[string]bool, len(spans))
 	for _, span := range spans {
-		// An exporter that retries a batch stores its spans twice.
-		if !ids[span.GetSpanId()] {
-			ids[span.GetSpanId()] = true
-			unique = append(unique, span)
-		}
+		ids[span.GetSpanId()] = true
 	}
 	children := map[string][]*observabilityv1.TraceSpan{}
 	var roots []*observabilityv1.TraceSpan
-	for _, span := range unique {
+	for _, span := range spans {
 		parent := span.GetParentSpanId()
 		if parent == "" || !ids[parent] {
 			roots = append(roots, span)
@@ -361,7 +373,7 @@ func spanTree(spans []*observabilityv1.TraceSpan) []spanRow {
 		}
 		children[parent] = append(children[parent], span)
 	}
-	rows := make([]spanRow, 0, len(unique))
+	rows := make([]spanRow, 0, len(spans))
 	var walk func(level []*observabilityv1.TraceSpan, depth int)
 	walk = func(level []*observabilityv1.TraceSpan, depth int) {
 		slices.SortStableFunc(level, func(a, b *observabilityv1.TraceSpan) int {

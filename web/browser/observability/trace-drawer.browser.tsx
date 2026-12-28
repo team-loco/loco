@@ -85,6 +85,43 @@ test("span selection keeps status, exception details, stack copy and keyboard at
 	}
 });
 
+test("a trace too large to return whole says how much of it is shown", async () => {
+	const healthy = traceSpans().filter((span) => span.statusCode !== "Error");
+	const { api } = traceApi(healthy, { spansTruncated: true, spanCount: 120_000n });
+	await renderTraces(api, `&trace=${traceId}`);
+	await expect
+		.element(
+			drawer().getByText("Showing the first 12 of 120,000 spans. This trace is too large to show in full.", {
+				exact: true,
+			}),
+		)
+		.toBeVisible();
+	await expect.element(flame().getByRole("button")).toHaveLength(12);
+	// Spans that are not loaded can hold an error, more work, links and children.
+	await expect.element(drawer().getByText("at least 428ms", { exact: true })).toBeVisible();
+	await expect.element(drawer().getByText("Time spent per resource in the spans shown", { exact: true })).toBeVisible();
+	await expect.element(drawer().getByRole("button", { name: "2+ linked spans", exact: true })).toBeVisible();
+	const details = drawer().getByRole("region", { name: "Span details" });
+	await expect.element(details.getByText(/^at most /)).toBeVisible();
+	await expect.element(details.getByText(/% of trace$/)).not.toBeInTheDocument();
+	await drawer().getByRole("button", { name: "More for this trace" }).click();
+	await expect.element(page.getByText("First 12 of 120,000 spans, OTLP shape", { exact: true })).toBeVisible();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(drawer().getByRole("banner").getByText("OK", { exact: true })).not.toBeInTheDocument();
+});
+
+test("a span over the size limit says its attributes are left out", async () => {
+	const spans = traceSpans();
+	spans[0]!.spanAttributes = {};
+	spans[0]!.detailsOmitted = true;
+	const { api } = traceApi(spans);
+	await renderTraces(api, `&trace=${traceId}`);
+	const omitted = drawer().getByText("This span is over 1 MiB, too large to show its attributes, events and links.");
+	await expect.element(omitted).toBeVisible();
+	await failing().click();
+	await expect.element(omitted).not.toBeInTheDocument();
+});
+
 test("copies the trace ID, OTLP JSON and selected link and downloads with the trace filename", async () => {
 	const { api } = traceApi();
 	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();

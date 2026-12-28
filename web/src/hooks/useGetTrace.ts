@@ -34,6 +34,8 @@ export function getTraceQueryOptions(transport: Transport, options: GetTraceOpti
 				linkedFromTruncated: response.linkedFromTruncated,
 				linkedTo: response.linkedTo,
 				linkedToTruncated: response.linkedToTruncated,
+				spansTruncated: response.spansTruncated,
+				spanCount: response.spanCount,
 			};
 		},
 		enabled: enabled && scopeReady(options) && traceId !== "",
@@ -42,7 +44,9 @@ export function getTraceQueryOptions(transport: Transport, options: GetTraceOpti
 
 export function useGetTrace(
 	options: GetTraceOptions & {
-		refetchInterval: (query: Query<TraceLinks & Pick<GetTraceResponse, "spans">>) => number | false;
+		refetchInterval: (
+			query: Query<TraceLinks & Pick<GetTraceResponse, "spans" | "spansTruncated" | "spanCount">>,
+		) => number | false;
 	},
 ) {
 	return useQuery({ ...getTraceQueryOptions(useTransport(), options), refetchInterval: options.refetchInterval });
