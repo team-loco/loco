@@ -132,6 +132,13 @@ tests:
           value: 1
         template: charts/gateway-helm/templates/envoy-gateway-poddisruptionbudget.yaml
 
+  - it: pins the Envoy Gateway image by digest
+    template: charts/gateway-helm/templates/envoy-gateway-deployment.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^docker\.io/envoyproxy/gateway:v[^@]+@sha256:[a-f0-9]{64}$
+
   - it: runs two metrics servers with a disruption budget, spread across nodes
     asserts:
       - equal:

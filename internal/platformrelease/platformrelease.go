@@ -24,6 +24,9 @@ const (
 	fieldType    = "type"
 	fieldCRDs    = "crds"
 
+	//nolint:lll // Renovate matches the reference on one line.
+	envoyGatewayImage = "docker.io/envoyproxy/gateway:v1.10.1@sha256:2a44052a88f02ae07e693543b19f88a8b800e6487433b9ec63d3eefff05cf9fd"
+
 	imageAgent      = "agent"
 	imageController = "controller"
 	imageBuilder    = "builder"
@@ -95,6 +98,9 @@ func (c Chart) Values(version, commit string, images map[string]string) map[stri
 	case EnvoyGateway:
 		return map[string]any{
 			fieldCRDs: map[string]any{fieldEnabled: false},
+			"global": map[string]any{
+				"images": map[string]any{"envoyGateway": map[string]any{fieldImage: envoyGatewayImage}},
+			},
 			"config": map[string]any{
 				"envoyGateway": map[string]any{
 					"extensionApis": map[string]any{"enableBackend": true},

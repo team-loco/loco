@@ -60,6 +60,14 @@ pinned charts/loco-control-plane/values.yaml "$(yq '.postgres.pooler.image' char
 pinned charts/loco-control-plane/values.yaml "$(yq '.registry.image' charts/loco-control-plane/values.yaml)"
 pinned charts/loco-control-plane/values.yaml "$(yq '.clickhouse.operator.crdHook.image | .repository + ":" + .tag' charts/loco-control-plane/values.yaml)"
 pinned charts/loco-worker/values.yaml "$(yq ' .["metrics-server"].image | .repository + ":" + .tag' charts/loco-worker/values.yaml)"
+gateway="docker.io/envoyproxy/gateway:v$(yq '.dependencies[] | select(.name == "gateway-helm") | .version' charts/loco-worker/Chart.yaml)"
+for file in charts/loco-worker/values.yaml internal/platformrelease/platformrelease.go docs/content/reference/installation.md tools/platform-release/testdata/bundle.json; do
+	image=$(grep -oE 'docker\.io/envoyproxy/gateway:[^@]+@sha256:[a-f0-9]{64}' "$file" || true)
+	if [[ $image != "$gateway@"* ]]; then
+		echo "$file: the Envoy Gateway image is not $gateway with a digest"
+		status=1
+	fi
+done
 check golang "$(yq -p toml -oy '.tools.go' mise.toml)"
 check oven/bun "$(yq -p toml -oy '.tools.bun' mise.toml)"
 check ghcr.io/astral-sh/uv "$(yq -p toml -oy '.tools.uv' mise.toml)"

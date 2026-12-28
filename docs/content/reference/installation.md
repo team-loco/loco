@@ -460,7 +460,7 @@ A release publishes `loco-control-plane` and `loco-worker` at its own version, w
 | Release | Namespace | Artifact in `release.json` | Values Loco sets |
 |---|---|---|---|
 | `cert-manager` | `cert-manager` | `cert-manager-chart` | `crds.enabled` |
-| `envoy-gateway` | `loco-system` | `gateway-chart` | the four settings in the commands below |
+| `envoy-gateway` | `loco-system` | `gateway-chart` | the five settings in the commands below |
 | `cloudnative-pg`, with `postgres.enabled` | `cnpg-system` | `cloudnative-pg-chart` | none |
 | `loco-control-plane` | `loco-system` | `loco-control-plane` | none |
 | `loco-worker` | `loco-system` | `loco-worker` | none |
@@ -483,6 +483,7 @@ helm --kube-context "$context" upgrade --install cert-manager "$(chart cert-mana
   --namespace cert-manager --set crds.enabled=true --wait
 helm --kube-context "$context" upgrade --install envoy-gateway "$(chart gateway-chart)" \
   --namespace loco-system --set crds.enabled=false \
+  --set global.images.envoyGateway.image=docker.io/envoyproxy/gateway:v1.10.1@sha256:2a44052a88f02ae07e693543b19f88a8b800e6487433b9ec63d3eefff05cf9fd \
   --set config.envoyGateway.extensionApis.enableBackend=true \
   --set config.envoyGateway.provider.type=Kubernetes \
   --set config.envoyGateway.provider.kubernetes.deploy.type=GatewayNamespace --wait

@@ -80,7 +80,7 @@
     {
       description: "The Gateway API CRDs a cluster runs come from the gateway-helm chart (mise run crds:apply), so the Go types move only with it. gateway-helm 1.10.x ships the v1.6 CRDs; raise allowedVersions in the gateway-helm update that ships a newer bundle",
       groupName: "gateway api",
-      matchDepNames: ["sigs.k8s.io/gateway-api", "gateway-helm", "github.com/envoyproxy/gateway"],
+      matchDepNames: ["sigs.k8s.io/gateway-api", "gateway-helm", "github.com/envoyproxy/gateway", "docker.io/envoyproxy/gateway"],
     },
     {
       matchDatasources: ["go"],
@@ -271,6 +271,13 @@
       description: "The BuildKit image docker/setup-buildx-action starts each builder from",
       managerFilePatterns: ["/^\\.github/workflows/[^/]+\\.yml$/"],
       matchStrings: ["image=(?<depName>moby/buildkit):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]+)"],
+      datasourceTemplate: "docker",
+    },
+    {
+      customType: "regex",
+      description: "The Envoy Gateway image locoadm, Flux and the installation guide set on the gateway-helm chart, and the bundle test's copy",
+      managerFilePatterns: ["/^internal/platformrelease/platformrelease\\.go$/", "/^docs/content/reference/installation\\.md$/", "/^tools/platform-release/testdata/bundle\\.json$/"],
+      matchStrings: ["(?<depName>docker\\.io/envoyproxy/gateway):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]+)"],
       datasourceTemplate: "docker",
     },
     {
