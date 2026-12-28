@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { listBuilds } from "@gen/loco/build/v1/build-BuildService_connectquery";
 import { LogOrder, type LogEntry } from "@gen/loco/observability/v1/observability_pb";
 
+import { useNow } from "@/hooks/useNow";
 import { useQueryLogs } from "@/hooks/useQueryLogs";
 import { useTokenPage } from "@/hooks/useTokenPage";
 import { followTail, type TailOptions } from "@/hooks/useTailLogs";
@@ -70,8 +71,12 @@ export function useBuildLog(workspaceId: string, buildId: string, source: BuildL
 		query: `build:${buildId}`,
 	};
 	const range = source.kind === "query" ? source : { startMs: 0, endMs: 0 };
+	const nowMs = useNow(REFRESH_MS).getTime();
+	// A finished build's lines can reach the log store after it finishes.
+	const reachesNow = source.kind === "query" && source.endMs > nowMs;
 	const query = useQueryLogs({
 		...filter,
+		...(reachesNow ? { refetchMs: REFRESH_MS } : {}),
 		spanMs: range.endMs - range.startMs,
 		limit: BUILD_LOG_LIMIT,
 		order: newest ? LogOrder.NEWEST_FIRST : LogOrder.OLDEST_FIRST,

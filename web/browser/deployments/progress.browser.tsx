@@ -586,6 +586,47 @@ test("a failed build's long log ends at its error and says earlier lines are lef
 	await expect.element(p.getByText("step 6", { exact: true })).toBeInTheDocument();
 });
 
+/** A deployment whose build failed just now. */
+function failedBuild() {
+	const f = progressFixture(DeploymentStatus.FAILED);
+	const problem = f.current.placements[0]!.problem!;
+	problem.reason = "build_failed";
+	problem.logsQuery = "build:build-1";
+	const finishedMs = Date.now();
+	f.api.on(BuildService, {
+		getBuild: () => ({
+			build: {
+				id: "build-1",
+				resourceId: "res-0",
+				status: BuildStatus.FAILED,
+				createdAt: timestampFromMs(finishedMs - 60000),
+				finishedAt: timestampFromMs(finishedMs),
+			},
+		}),
+	});
+	return f;
+}
+
+test("a failed build's log gets the lines that arrive after it finishes", async () => {
+	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
+	const f = failedBuild();
+	const written = ["step 1"];
+	f.api.on(ObservabilityService, {
+		queryLogs: () => ({
+			entries: written.map((body) => ({ timestamp: timestampFromMs(Date.now()), body })).toReversed(),
+		}),
+	});
+	await renderProgress(f);
+	const p = panel("Deploy failed");
+	await expect.element(p.getByText("step 1", { exact: true })).toBeVisible();
+	written.push("ERROR: exit code 1");
+	await vi.advanceTimersByTimeAsync(15_000);
+	await expect.element(p.getByText("ERROR: exit code 1", { exact: true })).toBeVisible();
+});
+
 test("a restarting replica shows its state and restart count as separate chips", async () => {
 	const f = progressFixture(DeploymentStatus.FAILED);
 	const replica = f.current.placements[0]!.replicas[0]!;
