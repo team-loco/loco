@@ -1,6 +1,6 @@
 import { create, toJson } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { BuildService, CreateGitHubBuildResponseSchema } from "@gen/loco/build/v1/build_pb";
+import { BuildService, BuildStatus, CreateGitHubBuildResponseSchema } from "@gen/loco/build/v1/build_pb";
 import { CreateDeploymentRequestSchema, DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { DomainService } from "@gen/loco/domain/v1/domain_pb";
 import { GitHubService } from "@gen/loco/github/v1/github_pb";
@@ -44,6 +44,7 @@ function fixture() {
 		})
 		.on(BuildService, {
 			createGitHubBuild: () => create(CreateGitHubBuildResponseSchema, { build: githubBuild() }),
+			getBuild: () => ({ build: githubBuild() }),
 		});
 	return base;
 }
@@ -1032,4 +1033,39 @@ test("a repository with a Dockerfile path keeps the command and arguments", asyn
 	await row.click();
 	await expect.element(page.getByRole("group", { name: "Arguments", exact: true })).toBeVisible();
 	await expect.element(field("Start command")).not.toBeInTheDocument();
+});
+
+test("a retry after the build failed builds again and deploys the new build", async () => {
+	const draft = repositoryDraft({ source: CHOSEN });
+	draft.progress = { resourceId: "res-1", sourceSaved: true, buildId: "build-failed" };
+	const service = fixture();
+	service.api.on(BuildService, { getBuild: () => ({ build: githubBuild(BuildStatus.FAILED) }) });
+	const { api } = await renderService(service, draft);
+	await retry().click();
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	expect(api.requests(BuildService, "createGitHubBuild")).toHaveLength(1);
+	const spec = api.requests(DeploymentService, "createDeployment")[0]?.spec?.spec;
+	expect(spec?.case === "service" && spec.value.build).toMatchObject({ buildId: "build-1" });
+});
+
+test("a deployment refused for a variable can be corrected and retried", async () => {
+	const service = fixture();
+	let attempts = 0;
+	service.api.on(DeploymentService, {
+		createDeployment: () => {
+			attempts += 1;
+			if (attempts === 1) throw new ConnectError("unknown secret: TOKEN", Code.FailedPrecondition);
+			return { deploymentId: "dep-created" };
+		},
+	});
+	const vars = [{ id: "v1", key: "API_TOKEN", value: "${{ secrets.TOKEN }}" }];
+	const { api } = await renderService(service, repositoryDraft({ source: CHOSEN, vars }));
+	await deploy().click();
+	await expect.element(page.getByRole("alert")).toMatchTextContent("Unknown secret");
+	await page.getByRole("button", { name: /^Variables/ }).click();
+	await field("Value of API_TOKEN").fill("plain");
+	await retry().click();
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
+	const spec = api.requests(DeploymentService, "createDeployment")[1]?.spec?.spec;
+	expect(spec?.case === "service" && spec.value.env).toEqual({ API_TOKEN: "plain" });
 });

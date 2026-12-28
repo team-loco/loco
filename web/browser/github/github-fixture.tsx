@@ -121,7 +121,6 @@ export async function renderSource(
 	return await renderApp(
 		<>
 			<DeployLatest
-				noun="service"
 				workspaceId="ws-1"
 				resourceId="res-1"
 				environmentId="env-1"

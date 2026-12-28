@@ -74,6 +74,7 @@ function jobFixture() {
 		})
 		.on(BuildService, {
 			createGitHubBuild: () => create(CreateGitHubBuildResponseSchema, { build: githubBuild() }),
+			getBuild: () => ({ build: githubBuild() }),
 		});
 	return fixture;
 }
@@ -198,4 +199,26 @@ test("a job draft without a repository says what is missing and creates nothing"
 	await deploy().click();
 	await expect.element(page.getByText("Choose a repository", { exact: true }).first()).toBeVisible();
 	expect(api.requests(ResourceService, "createResource")).toHaveLength(0);
+});
+
+test("a repository job's deployment refused for a variable can be corrected and retried", async () => {
+	const fixture = jobFixture();
+	let attempts = 0;
+	fixture.api.on(DeploymentService, {
+		createDeployment: () => {
+			attempts += 1;
+			if (attempts === 1) throw new ConnectError("unknown secret: TOKEN", Code.FailedPrecondition);
+			return { deploymentId: "dep-job" };
+		},
+	});
+	const vars = [{ id: "v1", key: "API_TOKEN", value: "${{ secrets.TOKEN }}" }];
+	const { api } = await openDraft({ vars }, fixture);
+	await deploy().click();
+	await expect.element(page.getByRole("alert")).toMatchTextContent("Unknown secret");
+	await page.getByRole("button", { name: /^Variables/ }).click();
+	await field("Value of API_TOKEN").fill("plain");
+	await page.getByRole("button", { name: "Retry deployment", exact: true }).click();
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(2);
+	const spec = api.requests(DeploymentService, "createDeployment")[1]?.spec?.spec;
+	expect(spec?.case === "job" && spec.value.env).toEqual({ API_TOKEN: "plain" });
 });

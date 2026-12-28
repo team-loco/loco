@@ -21,7 +21,7 @@ import { jobSettingsErrors, type JobSettings } from "@/lib/job-form";
 import { envError, imageError, type ApiField } from "@/lib/new-resource";
 import type { SizeOptions } from "@/lib/sizing";
 
-import { DrawerSection, FooterError } from "./DrawerSection";
+import { DrawerSection, FooterError, SECTION_GROUP_CLASS } from "./DrawerSection";
 import { LimitFields, RegionFields, ScheduleFields, SizeFields } from "./JobSettingsFields";
 import { CommandSection, DraftSourceSection, EnvSection } from "./DraftSections";
 
@@ -69,7 +69,7 @@ export function JobForm({
 	onDeployed: (resourceId: string) => void;
 	onDiscard: () => void;
 }) {
-	const { isPending, deployError, deploy, created, retrying, sourceLocked } = deployment;
+	const { isPending, deployError, deploy, created, retrying, sourceLocked, requestLocked } = deployment;
 	const { source } = draft.edits;
 	const [tried, setTried] = useState(false);
 	const [sourceOpen, setSourceOpen] = useState(
@@ -176,10 +176,7 @@ export function JobForm({
 						/>
 					</DrawerSection>
 				</div>
-				<div
-					inert={locked}
-					className="flex flex-col py-0! [&>*]:border-b [&>*]:border-line [&>*]:py-5 [&>*:last-child]:border-b-0"
-				>
+				<div inert={locked} className={SECTION_GROUP_CLASS}>
 					<CollapsibleRow
 						title="Size of a run"
 						summary={`${stepLabel(sizes.cpu, settings.cpu)}, ${stepLabel(sizes.memory, settings.memory)}`}
@@ -188,6 +185,8 @@ export function JobForm({
 					>
 						<SizeFields value={settings} sizes={sizes} onChange={onEdit} />
 					</CollapsibleRow>
+				</div>
+				<div inert={held || requestLocked} className={SECTION_GROUP_CLASS}>
 					<EnvSection
 						env={env}
 						rows={vars}
@@ -207,6 +206,8 @@ export function JobForm({
 						onOpenChange={setCommandOpen}
 						onChange={onEdit}
 					/>
+				</div>
+				<div inert={locked} className={SECTION_GROUP_CLASS}>
 					<CollapsibleRow
 						title="Retries and time limit"
 						summary={limitsSummary(settings)}

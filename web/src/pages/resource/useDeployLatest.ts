@@ -5,14 +5,17 @@ import { useRef, useState } from "react";
 import { BuildService, type Build } from "@gen/loco/build/v1/build_pb";
 import { listBuilds } from "@gen/loco/build/v1/build-BuildService_connectquery";
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
+import { ResourceService, type ResourceEnvironment } from "@gen/loco/resource/v1/resource_pb";
 
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
 import { getErrorMessage } from "@/lib/error-handler";
 import { shortSha } from "@/lib/github-source";
+import { resourceConfiguration } from "@/lib/resource-regions";
 import { toast } from "@/lib/toast";
 
-import { planBuildDeploys, type BuildDeploy } from "./deploy-source";
+import { planBuildDeploys, specFromRun, type BuildDeploy } from "./deploy-source";
 import type { RegionView } from "./model";
+import { currentSources } from "./redeploy";
 
 const UP_TO_DATE_TEXT = "Already on the latest commit";
 
@@ -29,7 +32,10 @@ interface Progress {
 
 const START: Progress = { build: undefined, remaining: [], failure: null };
 
-/** Builds the saved branch and deploys the result to the regions that run the service or job now. */
+/**
+ * Builds the saved branch and deploys the result to the regions that run the service or job now, or to
+ * every enabled region when nothing runs.
+ */
 export function useDeployLatest(workspaceId: string, resourceId: string, environmentId: string, regions: RegionView[]) {
 	const transport = useTransport();
 	const queryClient = useQueryClient();
@@ -45,7 +51,15 @@ export function useDeployLatest(workspaceId: string, resourceId: string, environ
 			let build = progress.build;
 			let remaining = progress.remaining;
 			if (build === undefined) {
+				// Where nothing runs there is no deployment to copy, so the stored settings are deployed.
+				let stored: ResourceEnvironment | undefined;
 				try {
+					if (currentSources(regions).length === 0) {
+						const resources = createClient(ResourceService, transport);
+						const { resource } = await resources.getResource({ key: { case: "resourceId", value: resourceId } });
+						stored = resource === undefined ? undefined : resourceConfiguration(resource, environmentId);
+						if (stored === undefined) throw new Error("It has no configuration in this environment");
+					}
 					const created = await createClient(BuildService, transport).createGitHubBuild({ resourceId, environmentId });
 					build = created.build;
 				} catch (err) {
@@ -64,7 +78,11 @@ export function useDeployLatest(workspaceId: string, resourceId: string, environ
 					setProgress({ ...START, failure: "Couldn't start the build." });
 					return false;
 				}
-				remaining = planBuildDeploys(regions, build.id).map((planned) => ({
+				const targets =
+					stored === undefined
+						? planBuildDeploys(regions, build.id)
+						: [{ regions: [], spec: specFromRun(stored, build.id) }];
+				remaining = targets.map((planned) => ({
 					...planned,
 					idempotencyKey: crypto.randomUUID(),
 				}));
@@ -91,7 +109,8 @@ export function useDeployLatest(workspaceId: string, resourceId: string, environ
 					});
 				} catch (err) {
 					failed.push(planned);
-					messages.push(`${planned.regions.join(", ")}: ${getErrorMessage(err, "Couldn't create the deployment")}`);
+					const reason = getErrorMessage(err, "Couldn't create the deployment");
+					messages.push(planned.regions.length === 0 ? reason : `${planned.regions.join(", ")}: ${reason}`);
 				}
 			}
 			void invalidateDeploys(queryClient, transport, workspaceId, resourceId);

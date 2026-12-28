@@ -89,7 +89,7 @@ import { CommandSection, DraftSourceSection, EnvSection } from "./DraftSections"
 import { JobForm } from "./JobForm";
 import { TypeChip } from "./TypeChip";
 import { DiscardDraftDialog } from "./DiscardDraftDialog";
-import { DrawerSection, FooterError } from "./DrawerSection";
+import { DrawerSection, FooterError, SECTION_GROUP_CLASS } from "./DrawerSection";
 import { InlineCode, withCode } from "@/components/design/InlineCode";
 
 const SKELETON_ROWS = 6;
@@ -757,7 +757,7 @@ function ServiceForm({
 	onDiscard: () => void;
 }) {
 	const { edits, image, name, slug } = draft;
-	const { deployError, deploy, isPending, resourceId, created, retrying, sourceLocked } = deployment;
+	const { deployError, deploy, isPending, resourceId, created, retrying, sourceLocked, requestLocked } = deployment;
 	// A service from a repository whose deployment failed can be deployed again; any other created service is done.
 	const finished = resourceId !== undefined && !created;
 	const [scalingOpen, setScalingOpen] = useState(false);
@@ -869,7 +869,7 @@ function ServiceForm({
 					checkingImage={imageCheck.checking}
 					onImage={onImage}
 				/>
-				{/* The regions stay editable between attempts; the rest locks once the service exists. */}
+				{/* Regions, variables and the command stay editable between attempts; the rest locks once the service exists. */}
 				<div inert={isPending}>
 					<DrawerSection title="Regions">
 						{regionNames.length === 0 ? (
@@ -904,10 +904,7 @@ function ServiceForm({
 						)}
 					</DrawerSection>
 				</div>
-				<div
-					inert={created}
-					className="flex flex-col py-0! [&>*]:border-b [&>*]:border-line [&>*]:py-5 [&>*:last-child]:border-b-0"
-				>
+				<div inert={created} className={SECTION_GROUP_CLASS}>
 					<DrawerSection
 						title="Networking"
 						actions={
@@ -1085,7 +1082,8 @@ function ServiceForm({
 							</Field>
 						</div>
 					</CollapsibleRow>
-
+				</div>
+				<div inert={isPending || requestLocked} className={SECTION_GROUP_CLASS}>
 					<EnvSection
 						env={env}
 						open={varsOpen}
@@ -1105,7 +1103,8 @@ function ServiceForm({
 						onOpenChange={onCommandOpen}
 						onChange={set}
 					/>
-
+				</div>
+				<div inert={created} className={SECTION_GROUP_CLASS}>
 					<HealthSection
 						health={form.health}
 						apiError={apiError}

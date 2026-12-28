@@ -1,5 +1,9 @@
 import type { ReactNode } from "react";
 
+/** Consecutive draft sections that lock together. */
+export const SECTION_GROUP_CLASS =
+	"flex flex-col py-0! [&>*]:border-b [&>*]:border-line [&>*]:py-5 [&>*:last-child]:border-b-0";
+
 export function DrawerSection({
 	title,
 	actions,

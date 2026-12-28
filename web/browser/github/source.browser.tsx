@@ -1,6 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { SourceSchema } from "@gen/loco/github/v1/github_pb";
+import { ResourceService, RunSettingsSchema } from "@gen/loco/resource/v1/resource_pb";
 import { Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { BuildStatus, CreateGitHubBuildResponseSchema } from "@gen/loco/build/v1/build_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
@@ -8,6 +9,8 @@ import { page } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
 
 import { toast } from "@/lib/toast";
+
+import { settingsFixture } from "../settings/settings-fixture";
 
 import {
 	BuildService,
@@ -384,15 +387,30 @@ test("a read-only viewer sees the source without actions", async () => {
 	await expect.element(autoDeploy()).toBeDisabled();
 });
 
-test("a service with nothing running says why it has no Deploy latest", async () => {
+test("Deploy latest where nothing runs builds and deploys the stored variables and command", async () => {
 	const { api } = githubApi();
+	const { state } = settingsFixture();
+	const [environment] = state.resource.environments;
+	environment!.run = create(RunSettingsSchema, { env: { LOG_LEVEL: "debug" }, args: ["serve"] });
+	api.on(ResourceService, { getResource: () => ({ resource: state.resource }) });
+	api.on(BuildService, {
+		createGitHubBuild: () =>
+			create(CreateGitHubBuildResponseSchema, { build: githubBuild(BuildStatus.AWAITING_UPLOAD) }),
+	});
+	api.on(DeploymentService, { createDeployment: () => ({ deploymentId: "dep-new" }) });
 	await renderSource(api, { running: false });
-	await expect
-		.element(page.getByText("Deploy this service once to use Deploy latest.", { exact: false }))
-		.toBeVisible();
-	await expect.element(deployLatest()).not.toBeInTheDocument();
-	await expect.element(page.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
-	expect(api.requests(BuildService, "createGitHubBuild")).toHaveLength(0);
+	await deployLatest().click();
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	const [request] = api.requests(DeploymentService, "createDeployment");
+	// No regions: the API deploys to every enabled one.
+	expect(request?.regions).toEqual([]);
+	const spec = request?.spec?.spec;
+	expect(spec?.case === "service" && spec.value).toMatchObject({
+		build: { type: "dockerfile", buildId: "build-1" },
+		env: { LOG_LEVEL: "debug" },
+		args: ["serve"],
+		port: 8080,
+	});
 });
 
 test("a server without the app disables connecting a repository up front", async () => {
