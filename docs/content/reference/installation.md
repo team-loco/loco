@@ -459,7 +459,7 @@ Each release reads its values from the `<release>-base-values` and `<release>-va
 
 ## Install the charts with other tools
 
-`locoadm` and Flux install the same Helm charts, which Helm can also install from the directory `locoadm init` writes. Loco tests installation and upgrades through `locoadm`, Flux and the commands of this section.
+`locoadm` and Flux install the same Helm charts, which Helm can also install from the directory `locoadm init` writes, once you [fill in its files](#write-the-settings). Helm does not check for `example.com` values you missed or for settings that disagree between the two charts. Loco tests installation and upgrades through `locoadm`, Flux and the commands of this section.
 
 A release publishes `loco-control-plane` and `loco-worker` at its own version, with its image digests as the default values. Its `release.json` pins the other charts by digest. Every cluster needs the namespace `loco-system`, the Secrets, the Gateway API and Envoy Gateway CRDs and these charts, in this order:
 
@@ -470,6 +470,19 @@ A release publishes `loco-control-plane` and `loco-worker` at its own version, w
 | `cloudnative-pg`, with `postgres.enabled` | `cnpg-system` | `cloudnative-pg-chart` | none |
 | `loco-control-plane` | `loco-system` | `loco-control-plane` | none |
 | `loco-worker` | `loco-system` | `loco-worker` | none |
+
+The values files name these Secrets, all in `loco-system` unless the table says otherwise. `init` writes each one it generates under `secrets/`. To write the settings by hand, start from the [example values and Secrets](https://github.com/team-loco/loco/tree/main/examples/gitops/clusters) and replace the example credentials:
+
+| Secret | Keys | Who sets it |
+|---|---|---|
+| `loco-api-env` | [Environment variables](api-environment.md) such as `DATABASE_URL`, `AUTH_ISSUERS` and `LOCO_REGISTRY_HOST` | You; `init` writes a starter |
+| `openbao-seal` | `key`, 32 random bytes in base64 | `init` generates it |
+| `loco-clickhouse-operator` | `username`, `password` | `init` generates it |
+| `loco-clickhouse-migrator`, `loco-clickhouse-ingest`, `loco-clickhouse-reader` | `password`, and `url` with the same password | `init` generates them |
+| `loco-control-plane-system-ingest-token`, one copy each in `loco-system`, `loco-obs-control-plane` and `loco-obs-control-plane-cluster` | `token`, the same 32 characters or more in every copy | `init` generates them, with both `loco-obs-` namespaces |
+| `loco-agent-join-token`, on the worker's cluster | `join-token` | Registering the worker, below |
+| The Secret of your [certificate solver](#configure-certificate-solvers), in `cert-manager` on each cluster that creates an issuer | As the solver names them | You |
+| Push and pull Secrets of a registry with [fixed passwords](#external-registry), on the worker's cluster | `.dockerconfigjson` | You |
 
 With Helm 4 and `jq`, work from the directory that holds `loco/`. `version` is the Loco release, `context` the cluster's kubeconfig context and `directory` the cluster's settings. For a control plane and worker on one cluster, `directory` is the one directory `init --single-cluster` writes, such as `loco/local`:
 
