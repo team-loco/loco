@@ -42,6 +42,7 @@ type observabilityFixture struct {
 	callers         map[string][]genDb.EntityScope
 	authorizer      *authz.Authorizer
 	queries         *genDb.Queries
+	tenant          tenant
 }
 
 func newObservabilityFixture(t *testing.T) *observabilityFixture {
@@ -50,6 +51,7 @@ func newObservabilityFixture(t *testing.T) *observabilityFixture {
 	queries := genDb.New(pool)
 	f := &observabilityFixture{authorizer: authz.New(queries), queries: queries}
 	tn := seedTenant(t, pool, queries, "observability@example.com", "org")
+	f.tenant = tn
 	f.org = tn.orgID
 	f.workspace = tn.workspace(t, "ws")
 	f.otherWorkspace = tn.workspace(t, "other")
@@ -393,6 +395,8 @@ func TestObservabilityReadsStartNoEarlierThanTheSignalsRetention(t *testing.T) {
 	client := observabilityTestClient(
 		t, NewObservabilityServer(unreachableClickHouse(t), f.authorizer, f.queries, cfg), f.callers,
 	)
+	environment := f.tenant.defaultEnvironment(t, f.workspace)
+	workspaceOnly := []string{"request metrics", "service map"}
 	reads := []struct {
 		name string
 		days int32
@@ -518,6 +522,13 @@ func TestObservabilityReadsStartNoEarlierThanTheSignalsRetention(t *testing.T) {
 			})
 			return err
 		}},
+		{"service map", 2, func(ctx context.Context, workspace string, start, end time.Time) error {
+			_, err := client.QueryServiceMap(ctx, &observabilityv1.QueryServiceMapRequest{
+				Scope:     &observabilityv1.Scope{WorkspaceId: workspace, EnvironmentId: environment.String()},
+				StartTime: timestamppb.New(start), EndTime: timestamppb.New(end),
+			})
+			return err
+		}},
 	}
 	scopes := []struct{ name, caller, workspace string }{
 		{"in a workspace", workspaceReader, f.workspace.String()},
@@ -527,7 +538,7 @@ func TestObservabilityReadsStartNoEarlierThanTheSignalsRetention(t *testing.T) {
 	// it reaches the unreachable ClickHouse and fails as Internal.
 	for _, read := range reads {
 		for _, scope := range scopes {
-			if read.name == "request metrics" && scope.workspace == installationScope {
+			if slices.Contains(workspaceOnly, read.name) && scope.workspace == installationScope {
 				continue
 			}
 			days := read.days

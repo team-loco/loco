@@ -169,6 +169,8 @@ func TestObservability(t *testing.T) {
 
 	t.Run("cluster metrics reach the API", o.clusterMetrics)
 
+	t.Run("QueryServiceMap returns a failing call between resources", o.serviceMap)
+
 	t.Run("reads are isolated between workspaces", o.isolation)
 
 	t.Run("a user SDK variable replaces only its injected default", o.userSDKConfiguration)
@@ -933,6 +935,34 @@ func (o *observed) traceBuckets(t *testing.T) {
 			return fmt.Errorf("buckets %v count %d traces", response.GetBuckets(), traces)
 		}
 		return nil
+	})
+}
+
+// serviceMap has the fixture call the unready app by its private hostname, which nothing answers.
+func (o *observed) serviceMap(t *testing.T) {
+	started := time.Now()
+	traceparent := "00-" + platform.RandomHex(16) + "-" + platform.RandomHex(8) + "-" + sampledTraceFlags
+	status, err := gatewayStatus(t.Context(), o.host, "/call", traceparent)
+	if err != nil || status != http.StatusOK {
+		t.Fatalf("GET /call: %d, %v", status, err)
+	}
+	callee := o.w.ResourceID(t, unreadyApp)
+	platform.Eventually(t, telemetryTimeout, "a failing line to "+unreadyApp, func(ctx context.Context) error {
+		response, err := o.own.Observability.QueryServiceMap(ctx, &observabilityv1.QueryServiceMapRequest{
+			Scope:     &observabilityv1.Scope{WorkspaceId: o.w.ID, EnvironmentId: o.tenant.EnvironmentID},
+			StartTime: timestamppb.New(started),
+			EndTime:   timestamppb.Now(),
+		})
+		if err != nil {
+			return err
+		}
+		for _, line := range response.GetLines() {
+			if line.GetCallerResourceId() == o.resourceID && line.GetCalleeResourceId() == callee &&
+				line.GetMostlyFailed() {
+				return nil
+			}
+		}
+		return fmt.Errorf("lines %v", response.GetLines())
 	})
 }
 

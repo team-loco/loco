@@ -153,6 +153,46 @@ func (q *Queries) GetResourceEnvironment(ctx context.Context, arg GetResourceEnv
 	return i, err
 }
 
+const listEnvironmentResourceSlugs = `-- name: ListEnvironmentResourceSlugs :many
+SELECT r.id, r.slug
+FROM resource_environments re
+JOIN resources r ON r.id = re.resource_id
+WHERE re.environment_id = $1 AND re.workspace_id = $2
+  AND ($3::uuid[] IS NULL OR re.resource_id = ANY($3::uuid[]))
+`
+
+type ListEnvironmentResourceSlugsParams struct {
+	EnvironmentID uuid.UUID   `json:"environmentId"`
+	WorkspaceID   uuid.UUID   `json:"workspaceId"`
+	ResourceIds   []uuid.UUID `json:"resourceIds"`
+}
+
+type ListEnvironmentResourceSlugsRow struct {
+	ID   uuid.UUID `json:"id"`
+	Slug string    `json:"slug"`
+}
+
+// The workspace's resources configured in the environment, only those among resource_ids when it is set.
+func (q *Queries) ListEnvironmentResourceSlugs(ctx context.Context, arg ListEnvironmentResourceSlugsParams) ([]ListEnvironmentResourceSlugsRow, error) {
+	rows, err := q.db.Query(ctx, listEnvironmentResourceSlugs, arg.EnvironmentID, arg.WorkspaceID, arg.ResourceIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEnvironmentResourceSlugsRow
+	for rows.Next() {
+		var i ListEnvironmentResourceSlugsRow
+		if err := rows.Scan(&i.ID, &i.Slug); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listResourceEnvironments = `-- name: ListResourceEnvironments :many
 SELECT resource_id, environment_id, workspace_id, spec, spec_version, revision, NULL::jsonb AS run,
        run_revision, restart_policy, max_restarts, deploy_timeout_seconds, job_paused_audit_id,

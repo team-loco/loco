@@ -7444,6 +7444,68 @@
         }
       }
     },
+    "/loco.observability.v1.ObservabilityService/QueryServiceMap": {
+      "post": {
+        "tags": [
+          "loco.observability.v1.ObservabilityService"
+        ],
+        "summary": "QueryServiceMap",
+        "description": "QueryServiceMap reads which resources of one environment called each other from the newest traces\n of a time range. It reads as much of the range as one query may, so a line it does not return is\n no proof that two resources do not talk.",
+        "operationId": "loco.observability.v1.ObservabilityService.QueryServiceMap",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.observability.v1.QueryServiceMapRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.observability.v1.QueryServiceMapResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.observability.v1.ObservabilityService/QueryTraceBuckets": {
       "post": {
         "tags": [
@@ -23708,6 +23770,60 @@
         "title": "QueryRequestMetricsResponse",
         "additionalProperties": false
       },
+      "loco.observability.v1.QueryServiceMapRequest": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "title": "scope",
+            "description": "Needs an environment_id. With resource_ids, both ends of a line are among them.",
+            "$ref": "#/components/schemas/loco.observability.v1.Scope"
+          },
+          "startTime": {
+            "title": "start_time",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "endTime": {
+            "title": "end_time",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          }
+        },
+        "title": "QueryServiceMapRequest",
+        "required": [
+          "scope",
+          "startTime",
+          "endTime"
+        ],
+        "additionalProperties": false,
+        "description": "scope needs an environment_id\nstart_time must be before or equal to end_time\n"
+      },
+      "loco.observability.v1.QueryServiceMapResponse": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.observability.v1.TrafficLine"
+            },
+            "title": "lines"
+          },
+          "readStartTime": {
+            "title": "read_start_time",
+            "description": "The period the lines cover: the end of the requested range, or all of it. An environment with\n fewer than two resources can have no lines, so its period is the whole range. Unset when the range\n ends before the oldest trace kept or too_much_traffic is set.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "readEndTime": {
+            "title": "read_end_time",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "tooMuchTraffic": {
+            "type": "boolean",
+            "title": "too_much_traffic",
+            "description": "One second of the environment's traces is more than one query may read, or the query ran out of\n the rows, time or memory it may use."
+          }
+        },
+        "title": "QueryServiceMapResponse",
+        "additionalProperties": false
+      },
       "loco.observability.v1.QueryTraceBucketsParams": {
         "type": "object",
         "properties": {
@@ -24430,6 +24546,27 @@
         },
         "title": "TraceSummary",
         "additionalProperties": false
+      },
+      "loco.observability.v1.TrafficLine": {
+        "type": "object",
+        "properties": {
+          "callerResourceId": {
+            "type": "string",
+            "title": "caller_resource_id"
+          },
+          "calleeResourceId": {
+            "type": "string",
+            "title": "callee_resource_id"
+          },
+          "mostlyFailed": {
+            "type": "boolean",
+            "title": "mostly_failed",
+            "description": "More than half of the calls read failed."
+          }
+        },
+        "title": "TrafficLine",
+        "additionalProperties": false,
+        "description": "TrafficLine says one resource was seen calling another. A response has at most one per caller and callee."
       },
       "loco.org.v1.CreateOrgRequest": {
         "type": "object",
