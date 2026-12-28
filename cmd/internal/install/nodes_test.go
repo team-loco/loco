@@ -251,7 +251,9 @@ func TestUnreadyMetricsServerNamesTheSetting(t *testing.T) {
 }
 
 func worker() Directory {
-	values := map[string]any{"global": map[string]any{regionKey: "us-ca-1"}}
+	values := map[string]any{"global": map[string]any{
+		regionKey: "us-ca-1", "domain": map[string]any{"apps": []any{"apps.loco.test"}},
+	}}
 	return Directory{Name: "worker", Values: map[string]map[string]any{Worker: values}}
 }
 

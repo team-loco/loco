@@ -22,6 +22,9 @@ spec:
       name: envoy-proxy
   gatewayClassName: {{ include "loco-worker.gatewayClass" . }}
   listeners:
+    {{- if not .Values.global.domain.apps }}
+    {{- fail "global.domain.apps is required" }}
+    {{- end }}
     {{- range $index, $domain := .Values.global.domain.apps }}
     - name: https-apps-{{ $index }}
       hostname: {{ printf "*.%s" $domain | quote }}

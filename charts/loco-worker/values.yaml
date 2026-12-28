@@ -2,11 +2,10 @@
 global:
   # @schema additionalProperties: false
   domain:
-    # app domains: customer services get one-label names under them, such as storefront.onloco.app.
-    # @schema minItems: 1; uniqueItems: true
-    apps:
-      - onloco.app
-      - onloco.build
+    # app domains, such as apps.example.com; at least one is required. customer services get
+    # one-label names under them, such as storefront.apps.example.com.
+    # @schema item: string; uniqueItems: true
+    apps: []
 
   # @schema additionalProperties: false
   cloudProvider:

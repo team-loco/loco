@@ -3,7 +3,10 @@ certManager:
     email: ci@example.invalid
     solvers: [{dns01: {webhook: {groupName: acme.example.invalid, solverName: ci}}}]
 
+controlPlaneHostname: api.ci.example.invalid
+
 ui:
+  hostname: app.ci.example.invalid
   image:
     tag: ci
 

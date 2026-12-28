@@ -63,6 +63,29 @@ secrets/api-env.yaml: LOCO_REGISTRY_HOST holds an example.com hostname`)
 	require.ErrorContains(t, cluster.Check(t.Context(), directory, release), replicaCount)
 }
 
+func TestCheckListsTheHostnamesAnOperatorRemoves(t *testing.T) {
+	cluster, release := connect(t), locoRelease(t)
+	directory := fillIn(t, initialize(t, true))
+	delete(directory.Values[ControlPlane], "controlPlaneHostname")
+	delete(directory.Values[ControlPlane], "ui")
+	directory.Values[Worker] = loader.MergeMaps(directory.Values[Worker], map[string]any{
+		"certManager": map[string]any{
+			"additionalDNSNames": []any{"*.edge.apps.loco.test"},
+			"issuer":             map[string]any{"create": true, "email": "ops@loco.test", "solvers": []any{}},
+		},
+		"global": map[string]any{"domain": map[string]any{"apps": []any{}}},
+	})
+
+	require.EqualError(t, cluster.Check(t.Context(), directory, release), `set these values before installing:
+loco-control-plane.yaml: controlPlaneHostname is empty
+loco-control-plane.yaml: ui.hostname is empty
+loco-worker.yaml: global.domain.apps is empty
+loco-worker.yaml: certManager.issuer.solvers is empty; see `+gitops.SolversURL)
+
+	directory.Values[ControlPlane]["ui"] = map[string]any{enabledValue: false}
+	require.NotContains(t, cluster.Check(t.Context(), directory, release).Error(), "ui.hostname")
+}
+
 func TestCheckListsTheSettingsOfAWorkerOnItsOwnCluster(t *testing.T) {
 	path := initialize(t, false)
 	directory, err := ReadDirectory(filepath.Join(filepath.Dir(path), "worker"))

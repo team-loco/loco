@@ -785,7 +785,8 @@ metadata: {name: v1beta1.metrics.k8s.io}
 `
 		case ControlPlane:
 			files["values.yaml"] = fmt.Sprintf(
-				"api: {replicaCount: 2, releaseVersion: %[1]s, image: {repository: loco/api, tag: pin-%[1]s}}", version,
+				"controlPlaneHostname: api.loco.test\n"+
+					"api: {replicaCount: 2, releaseVersion: %[1]s, image: {repository: loco/api, tag: pin-%[1]s}}", version,
 			)
 			files["templates/values.yaml"] = `
 apiVersion: v1
