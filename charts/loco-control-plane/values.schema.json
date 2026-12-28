@@ -1071,6 +1071,9 @@
         "setup": {
           "type": "object",
           "properties": {
+            "annotations": {
+              "type": "object"
+            },
             "timeoutSeconds": {
               "type": "integer",
               "minimum": 1

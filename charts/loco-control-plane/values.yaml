@@ -707,8 +707,11 @@ openbao:
     threshold: 3
   # @schema additionalProperties: false
   setup:
+    # Annotations of the setup Job.
+    annotations: {}
     # @schema minimum: 1
     timeoutSeconds: 1800
+    # null keeps the finished Job.
     # @schema minimum: 1
     ttlSecondsAfterFinished: 3600
   # @schema additionalProperties: false
