@@ -426,7 +426,7 @@ func TestTenancyFilterDropsRecordsOutsideThePlacementWindows(t *testing.T) {
 	}
 	ctx := t.Context()
 
-	logsResponse, err := export(
+	logsResponse, err := exportRequest(
 		ctx,
 		service,
 		service.logsSignal(),
@@ -453,7 +453,7 @@ func TestTenancyFilterDropsRecordsOutsideThePlacementWindows(t *testing.T) {
 	}
 
 	tracesRequest := ptraceotlp.NewExportRequestFromTraces(tenancyTraces(now))
-	tracesResponse, err := export(ctx, service, service.tracesSignal(), admission, tracesRequest)
+	tracesResponse, err := exportRequest(ctx, service, service.tracesSignal(), admission, tracesRequest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -468,7 +468,7 @@ func TestTenancyFilterDropsRecordsOutsideThePlacementWindows(t *testing.T) {
 	}
 
 	metricsRequest := pmetricotlp.NewExportRequestFromMetrics(tenancyMetrics(now))
-	metricsResponse, err := export(ctx, service, service.metricsSignal(), admission, metricsRequest)
+	metricsResponse, err := exportRequest(ctx, service, service.metricsSignal(), admission, metricsRequest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -542,7 +542,7 @@ func exportFor(t *testing.T, service *Service, cp *controlPlane, workspaceIDs ..
 	if err != nil {
 		t.Fatal(err)
 	}
-	response, err := export(t.Context(), service, service.logsSignal(), admission, logsFor(workspaceIDs...))
+	response, err := exportRequest(t.Context(), service, service.logsSignal(), admission, logsFor(workspaceIDs...))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -575,7 +575,7 @@ func TestTenancyFilterDropsRecordsOfResourcesOutsideTheirWorkspace(t *testing.T)
 		t.Fatal(err)
 	}
 	request := resourceLogs(testResourceID, "deleted-resource", otherResource, "")
-	response, err := export(t.Context(), service, service.logsSignal(), admission, request)
+	response, err := exportRequest(t.Context(), service, service.logsSignal(), admission, request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -605,7 +605,7 @@ func TestRecordsMeetTheResourcesOfASnapshotYoungerThanThePlacementTTL(t *testing
 	}
 	cp.Update(func(s *ingesttest.State) { s.ResourceWorkspaces = map[string]string{} })
 	service.gate.cfg.PlacementTTL = time.Nanosecond
-	response, err := export(t.Context(), service, service.logsSignal(), admission, resourceLogs(testResourceID))
+	response, err := exportRequest(t.Context(), service, service.logsSignal(), admission, resourceLogs(testResourceID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -704,7 +704,7 @@ func TestAMissOlderThanTheSnapshotIsRejectedWithoutARefetch(t *testing.T) {
 		t.Fatal(err)
 	}
 	request := plogotlp.NewExportRequestFromLogs(logs)
-	response, err := export(t.Context(), service, service.logsSignal(), admission, request)
+	response, err := exportRequest(t.Context(), service, service.logsSignal(), admission, request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -808,7 +808,7 @@ func TestRecordsOlderThanTheMaxLatenessAreRejected(t *testing.T) {
 		resourceLogs.ScopeLogs().AppendEmpty().LogRecords().AppendEmpty().SetTimestamp(pcommon.NewTimestampFromTime(at))
 	}
 
-	response, err := export(
+	response, err := exportRequest(
 		t.Context(),
 		service,
 		service.logsSignal(),

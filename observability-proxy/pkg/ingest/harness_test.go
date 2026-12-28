@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -29,6 +30,8 @@ const (
 	testRotatedKeyID      = "rotated"
 	testSystemToken       = "control-plane-token"
 	testSystemDays        = 21
+	testMaxExpandedBytes  = 1 << 20
+	testMaxReading        = 2
 )
 
 type controlPlane struct {
@@ -88,13 +91,34 @@ func newGatedService(consumers Consumers, cp *controlPlane) *Service {
 
 // newMeteredService is newGatedService with the reader of the metrics it records.
 func newMeteredService(consumers Consumers, cp *controlPlane) (*Service, *sdkmetric.ManualReader) {
-	cfg := ServiceConfig{MaxRequestBytes: testMaxRequestBytes, RetryAfter: testRetryAfter}
+	cfg := ServiceConfig{
+		MaxRequestBytes:  testMaxRequestBytes,
+		RetryAfter:       testRetryAfter,
+		MaxExpandedBytes: testMaxExpandedBytes,
+		MaxDecodedBytes:  testMaxExpandedBytes,
+		MaxReading:       testMaxReading,
+		MaxWait:          testAuthTimeout,
+	}
 	reader := sdkmetric.NewManualReader()
 	telemetry, err := NewTelemetry(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter(MeterName))
 	if err != nil {
 		cp.t.Fatal(err)
 	}
 	return NewService(consumers, cp.gate(), cfg, telemetry), reader
+}
+
+// exportRequest calls export with a request that is already decoded.
+func exportRequest[Req interface {
+	otlpRequest
+	MarshalProto() ([]byte, error)
+}, Resp otlpResponse, Payload any](
+	ctx context.Context,
+	s *Service,
+	sig signal[Req, Resp, Payload],
+	admission *Admission,
+	request Req,
+) (Resp, error) {
+	return export(ctx, s, sig, admission, request.MarshalProto)
 }
 
 // counterValue sums reader's counter name over the data points whose attributes include want.

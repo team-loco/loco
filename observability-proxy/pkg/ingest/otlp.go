@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"os"
 	"strconv"
 	"time"
 
@@ -26,13 +27,19 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
+	collogspb "go.opentelemetry.io/proto/otlp/collector/logs/v1"
+	colmetricspb "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
+	coltracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
+	"golang.org/x/sync/semaphore"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	_ "google.golang.org/grpc/encoding/gzip"
+	"google.golang.org/grpc/mem"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
 
@@ -43,6 +50,7 @@ const (
 
 	protobufContentType = "application/x-protobuf"
 	gzipEncoding        = "gzip"
+	bodyReadTimeout     = 10 * time.Second
 
 	authorizationHeader   = "Authorization"
 	authorizationMetadata = "authorization"
@@ -61,6 +69,8 @@ var (
 	errRequestTooLarge        = errors.New("request body too large")
 	errInvalidRequest         = errors.New("invalid OTLP request")
 	errStorageUnavailable     = errors.New("telemetry storage unavailable")
+	errNotEncoded             = errors.New("message is not encoded")
+	errBodyTimeout            = errors.New("request body not received in time")
 )
 
 type Consumers struct {
@@ -72,6 +82,10 @@ type Consumers struct {
 type Service struct {
 	consumers        Consumers
 	maxRequestBytes  int
+	maxExpandedBytes int64
+	maxReading       uint32
+	bodyTimeout      time.Duration
+	budget           budget
 	gate             *Gate
 	retryAfter       time.Duration
 	telemetry        *Telemetry
@@ -80,7 +94,15 @@ type Service struct {
 
 type ServiceConfig struct {
 	MaxRequestBytes int
-	RetryAfter      time.Duration
+	// MaxExpandedBytes caps the memory of one request's rows, and of all rows being written at once.
+	MaxExpandedBytes int64
+	// MaxDecodedBytes caps the memory of the decoded requests that wait to be written.
+	MaxDecodedBytes int64
+	// MaxReading caps the requests being read at once, and those open on one gRPC connection.
+	MaxReading uint32
+	// MaxWait is the longest a request waits for room at each step.
+	MaxWait    time.Duration
+	RetryAfter time.Duration
 	// TrustTraceParent continues the trace in an HTTP request's traceparent header.
 	TrustTraceParent bool
 }
@@ -89,6 +111,15 @@ func NewService(consumers Consumers, gate *Gate, cfg ServiceConfig, telemetry *T
 	return &Service{
 		consumers:        consumers,
 		maxRequestBytes:  cfg.MaxRequestBytes,
+		maxExpandedBytes: cfg.MaxExpandedBytes,
+		maxReading:       cfg.MaxReading,
+		bodyTimeout:      bodyReadTimeout,
+		budget: budget{
+			reading: semaphore.NewWeighted(int64(cfg.MaxReading)),
+			decoded: semaphore.NewWeighted(cfg.MaxDecodedBytes),
+			writing: semaphore.NewWeighted(cfg.MaxExpandedBytes),
+			maxWait: cfg.MaxWait,
+		},
 		gate:             gate,
 		retryAfter:       cfg.RetryAfter,
 		telemetry:        telemetry,
@@ -108,6 +139,7 @@ type otlpResponse interface {
 type signal[Req otlpRequest, Resp otlpResponse, Payload any] struct {
 	name        string
 	signal      string
+	message     protoreflect.MessageDescriptor
 	newRequest  func() Req
 	newResponse func() Resp
 	payload     func(Req) Payload
@@ -122,6 +154,7 @@ func (s *Service) logsSignal() signal[plogotlp.ExportRequest, plogotlp.ExportRes
 	return signal[plogotlp.ExportRequest, plogotlp.ExportResponse, plog.Logs]{
 		name:        "ingest.logs",
 		signal:      "logs",
+		message:     (&collogspb.ExportLogsServiceRequest{}).ProtoReflect().Descriptor(),
 		newRequest:  plogotlp.NewExportRequest,
 		newResponse: plogotlp.NewExportResponse,
 		payload:     plogotlp.ExportRequest.Logs,
@@ -143,6 +176,7 @@ func (s *Service) tracesSignal() signal[ptraceotlp.ExportRequest, ptraceotlp.Exp
 	return signal[ptraceotlp.ExportRequest, ptraceotlp.ExportResponse, ptrace.Traces]{
 		name:        "ingest.traces",
 		signal:      "traces",
+		message:     (&coltracepb.ExportTraceServiceRequest{}).ProtoReflect().Descriptor(),
 		newRequest:  ptraceotlp.NewExportRequest,
 		newResponse: ptraceotlp.NewExportResponse,
 		payload:     ptraceotlp.ExportRequest.Traces,
@@ -161,6 +195,7 @@ func (s *Service) metricsSignal() signal[pmetricotlp.ExportRequest, pmetricotlp.
 	return signal[pmetricotlp.ExportRequest, pmetricotlp.ExportResponse, pmetric.Metrics]{
 		name:        "ingest.metrics",
 		signal:      "metrics",
+		message:     (&colmetricspb.ExportMetricsServiceRequest{}).ProtoReflect().Descriptor(),
 		newRequest:  pmetricotlp.NewExportRequest,
 		newResponse: pmetricotlp.NewExportResponse,
 		payload:     pmetricotlp.ExportRequest.Metrics,
@@ -175,16 +210,60 @@ func (s *Service) metricsSignal() signal[pmetricotlp.ExportRequest, pmetricotlp.
 	}
 }
 
+// receive reads a request and decodes what fits the limit, which holds its budget until release is called.
+func receive[Req otlpRequest](
+	ctx context.Context,
+	s *Service,
+	message protoreflect.MessageDescriptor,
+	read func() ([]byte, error),
+	request Req,
+) (size cost, dropped int64, release func(), err error) {
+	finishReading, err := s.budget.take(ctx, s.budget.reading, 1)
+	if err != nil {
+		return cost{}, 0, nil, err
+	}
+	defer finishReading()
+	body, err := read()
+	if err != nil {
+		return cost{}, 0, nil, err
+	}
+	body, size, dropped, err = limitRows(message, body, s.maxExpandedBytes)
+	if err != nil {
+		return cost{}, 0, nil, consumererror.NewPermanent(fmt.Errorf("measure request: %w", err))
+	}
+	release, err = s.budget.take(ctx, s.budget.decoded, size.own)
+	if err != nil {
+		return cost{}, 0, nil, err
+	}
+	decoded := false
+	defer func() {
+		if !decoded {
+			release()
+		}
+	}()
+	if err := request.UnmarshalProto(body); err != nil {
+		return cost{}, 0, nil, consumererror.NewPermanent(fmt.Errorf("decode request: %w", err))
+	}
+	decoded = true
+	return size, dropped, release, nil
+}
+
+// export stores the request that read returns.
 func export[Req otlpRequest, Resp otlpResponse, Payload any](
 	ctx context.Context,
 	s *Service,
 	sig signal[Req, Resp, Payload],
 	admission *Admission,
-	request Req,
+	read func() ([]byte, error),
 ) (Resp, error) {
+	request, response := sig.newRequest(), sig.newResponse()
+	expansion, dropped, finishDecoded, err := receive(ctx, s, sig.message, read, request)
+	if err != nil {
+		return response, err
+	}
+	defer finishDecoded()
 	started := time.Now()
-	response := sig.newResponse()
-	// An HTTP body arrives after admission, so the snapshot the records meet is reloaded once stale.
+	// The body arrives after admission, so the snapshot the records meet is reloaded once stale.
 	if err := admission.refresh(ctx); err != nil {
 		return response, err
 	}
@@ -194,13 +273,24 @@ func export[Req otlpRequest, Resp otlpResponse, Payload any](
 	if filter.err != nil {
 		return response, filter.err
 	}
+	if dropped > 0 {
+		filter.counts[rejectTooLarge] = dropped
+	}
+	records := sig.count(payload)
+	if records > 0 {
+		finishWriting, err := s.budget.take(ctx, s.budget.writing, expansion.expanded)
+		if err != nil {
+			return response, err
+		}
+		defer finishWriting()
+		finishDecoded()
+	}
 	if rejected := filter.rejected(); rejected > 0 {
 		sig.reject(response, rejected, filter.message())
 	}
-	records, size := sig.count(payload), sig.size(payload)
-	// System telemetry may contain the proxy's own spans and is never rejected. Only batches
-	// with accepted or rejected workload records produce telemetry, so exporting a span back
-	// through ingest ends here.
+	size := sig.size(payload)
+	// System telemetry may contain the proxy's own spans. Only batches with workload records or
+	// rejected records produce telemetry, so exporting a span back through ingest ends here.
 	tracer := trace.Tracer(tracenoop.Tracer{})
 	var attrs []attribute.KeyValue
 	if filter.workload || filter.rejected() > 0 {
@@ -271,7 +361,10 @@ func checkContentType(header string) error {
 	return nil
 }
 
-func (s *Service) readBody(r *http.Request) ([]byte, error) {
+// readBody reads and decompresses a body, which the client sends within bodyTimeout.
+func (s *Service) readBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
+	connection := http.NewResponseController(w)
+	limited := connection.SetReadDeadline(time.Now().Add(s.bodyTimeout)) == nil
 	var reader io.Reader
 	switch r.Header.Get("Content-Encoding") {
 	case "":
@@ -279,7 +372,7 @@ func (s *Service) readBody(r *http.Request) ([]byte, error) {
 	case gzipEncoding:
 		gz, err := gzip.NewReader(r.Body)
 		if err != nil {
-			return nil, consumererror.NewPermanent(fmt.Errorf("open gzip body: %w", err))
+			return nil, bodyError(err)
 		}
 		defer gz.Close()
 		reader = gz
@@ -289,12 +382,26 @@ func (s *Service) readBody(r *http.Request) ([]byte, error) {
 	limit := int64(s.maxRequestBytes) + 1
 	body, err := io.ReadAll(io.LimitReader(reader, limit))
 	if err != nil {
-		return nil, consumererror.NewPermanent(fmt.Errorf("read body: %w", err))
+		return nil, bodyError(err)
 	}
 	if len(body) > s.maxRequestBytes {
 		return nil, errRequestTooLarge
 	}
+	if limited {
+		// The server also reads the unread rest of a body before it answers, so only a whole body ends the limit.
+		if err := connection.SetReadDeadline(time.Time{}); err != nil {
+			return nil, fmt.Errorf("end the read limit: %w", err)
+		}
+	}
 	return body, nil
+}
+
+// bodyError reports a body that arrives too slowly as retryable, and any other as invalid.
+func bodyError(err error) error {
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		return fmt.Errorf("%w: %w", errBodyTimeout, err)
+	}
+	return consumererror.NewPermanent(fmt.Errorf("read body: %w", err))
 }
 
 func exportHandler[Req otlpRequest, Resp otlpResponse, Payload any](
@@ -312,18 +419,7 @@ func exportHandler[Req otlpRequest, Resp otlpResponse, Payload any](
 			s.writeFailure(r.Context(), w, senderOf(err), err)
 			return
 		}
-		body, err := s.readBody(r)
-		if err != nil {
-			s.writeFailure(r.Context(), w, admission.ClusterID, err)
-			return
-		}
-		request := sig.newRequest()
-		if decodeErr := request.UnmarshalProto(body); decodeErr != nil {
-			decodeFailure := consumererror.NewPermanent(fmt.Errorf("decode request: %w", decodeErr))
-			s.writeFailure(r.Context(), w, admission.ClusterID, decodeFailure)
-			return
-		}
-		response, err := export(r.Context(), s, sig, admission, request)
+		response, err := export(r.Context(), s, sig, admission, func() ([]byte, error) { return s.readBody(w, r) })
 		if err != nil {
 			s.writeFailure(r.Context(), w, admission.ClusterID, err)
 			return
@@ -351,6 +447,10 @@ func publicError(err error) (int, codes.Code, error) {
 		return http.StatusServiceUnavailable, codes.Unavailable, ErrTokenExpired
 	case errors.Is(err, ErrAuthUnavailable):
 		return http.StatusServiceUnavailable, codes.Unavailable, ErrAuthUnavailable
+	case errors.Is(err, errBusy):
+		return http.StatusServiceUnavailable, codes.Unavailable, errBusy
+	case errors.Is(err, errBodyTimeout):
+		return http.StatusServiceUnavailable, codes.Unavailable, errBodyTimeout
 	case errors.Is(err, errRequestTooLarge):
 		return http.StatusRequestEntityTooLarge, codes.InvalidArgument, errRequestTooLarge
 	case consumererror.IsPermanent(err):
@@ -386,6 +486,8 @@ func logExportFailure(ctx context.Context, err, public error, attrs ...any) {
 	case errors.Is(public, ErrTokenExpired):
 		level = slog.LevelDebug
 	case errors.Is(public, errRequestTooLarge):
+		level = slog.LevelDebug
+	case errors.Is(public, errBusy), errors.Is(public, errBodyTimeout):
 		level = slog.LevelDebug
 	}
 	// The collector can be the failed sender even before authentication succeeds.
@@ -434,62 +536,64 @@ func (s *Service) admitGRPC(ctx context.Context) (*Admission, error) {
 	return s.gate.Admit(ctx, authorization)
 }
 
-// grpcExport serves one signal over gRPC. The per-signal servers stay because each must embed
-// its own UnimplementedGRPCServer.
-func grpcExport[Req otlpRequest, Resp otlpResponse, Payload any](
+// grpcService serves one signal over gRPC. rawCodec leaves the request encoded until export limits it.
+func grpcService[Req otlpRequest, Resp otlpResponse, Payload any](
 	s *Service,
 	sig signal[Req, Resp, Payload],
-) func(context.Context, Req) (Resp, error) {
-	return func(ctx context.Context, request Req) (Resp, error) {
+) *grpc.ServiceDesc {
+	handle := func(_ any, ctx context.Context, decode func(any) error, _ grpc.UnaryServerInterceptor) (any, error) {
 		admission, err := s.admitGRPC(ctx)
 		if err != nil {
-			return sig.newResponse(), s.grpcError(ctx, senderOf(err), err)
+			return nil, s.grpcError(ctx, senderOf(err), err)
 		}
-		response, err := export(ctx, s, sig, admission, request)
+		response, err := export(ctx, s, sig, admission, func() ([]byte, error) {
+			var body []byte
+			decodeErr := decode(&body)
+			return body, decodeErr
+		})
 		if err != nil {
-			return response, s.grpcError(ctx, admission.ClusterID, err)
+			return nil, s.grpcError(ctx, admission.ClusterID, err)
 		}
-		return response, nil
+		return response.MarshalProto()
+	}
+	return &grpc.ServiceDesc{
+		ServiceName: string(sig.message.ParentFile().Services().Get(0).FullName()),
+		HandlerType: (*any)(nil),
+		Methods:     []grpc.MethodDesc{{MethodName: "Export", Handler: handle}},
 	}
 }
 
-type logsServer struct {
-	plogotlp.UnimplementedGRPCServer
-	export func(context.Context, plogotlp.ExportRequest) (plogotlp.ExportResponse, error)
+// rawCodec passes messages as encoded bytes.
+type rawCodec struct{}
+
+func (rawCodec) Name() string { return "proto" }
+
+func (rawCodec) Marshal(message any) (mem.BufferSlice, error) {
+	body, ok := message.([]byte)
+	if !ok {
+		return nil, fmt.Errorf("%w: %T", errNotEncoded, message)
+	}
+	return mem.BufferSlice{mem.SliceBuffer(body)}, nil
 }
 
-func (l *logsServer) Export(ctx context.Context, request plogotlp.ExportRequest) (plogotlp.ExportResponse, error) {
-	return l.export(ctx, request)
-}
-
-type tracesServer struct {
-	ptraceotlp.UnimplementedGRPCServer
-	export func(context.Context, ptraceotlp.ExportRequest) (ptraceotlp.ExportResponse, error)
-}
-
-func (t *tracesServer) Export(
-	ctx context.Context,
-	request ptraceotlp.ExportRequest,
-) (ptraceotlp.ExportResponse, error) {
-	return t.export(ctx, request)
-}
-
-type metricsServer struct {
-	pmetricotlp.UnimplementedGRPCServer
-	export func(context.Context, pmetricotlp.ExportRequest) (pmetricotlp.ExportResponse, error)
-}
-
-func (m *metricsServer) Export(
-	ctx context.Context,
-	request pmetricotlp.ExportRequest,
-) (pmetricotlp.ExportResponse, error) {
-	return m.export(ctx, request)
+func (rawCodec) Unmarshal(data mem.BufferSlice, message any) error {
+	body, ok := message.(*[]byte)
+	if !ok {
+		return fmt.Errorf("%w: %T", errNotEncoded, message)
+	}
+	*body = data.Materialize()
+	return nil
 }
 
 func (s *Service) GRPCServer() *grpc.Server {
-	server := grpc.NewServer(grpc.MaxRecvMsgSize(s.maxRequestBytes))
-	plogotlp.RegisterGRPCServer(server, &logsServer{export: grpcExport(s, s.logsSignal())})
-	ptraceotlp.RegisterGRPCServer(server, &tracesServer{export: grpcExport(s, s.tracesSignal())})
-	pmetricotlp.RegisterGRPCServer(server, &metricsServer{export: grpcExport(s, s.metricsSignal())})
+	// gRPC receives a message before its handler runs, so the open requests bound the messages in memory.
+	server := grpc.NewServer(
+		grpc.MaxRecvMsgSize(s.maxRequestBytes),
+		grpc.MaxConcurrentStreams(s.maxReading),
+		grpc.ForceServerCodecV2(rawCodec{}),
+	)
+	server.RegisterService(grpcService(s, s.logsSignal()), nil)
+	server.RegisterService(grpcService(s, s.tracesSignal()), nil)
+	server.RegisterService(grpcService(s, s.metricsSignal()), nil)
 	return server
 }

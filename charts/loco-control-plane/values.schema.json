@@ -867,6 +867,11 @@
             },
             "env": {
               "type": "object",
+              "properties": {
+                "GOMEMLIMIT": {
+                  "type": "string"
+                }
+              },
               "additionalProperties": {
                 "type": "string"
               }

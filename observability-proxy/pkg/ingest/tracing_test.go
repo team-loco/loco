@@ -217,19 +217,19 @@ func TestOnlyWorkloadBatchesProduceSpans(t *testing.T) {
 				traces.ResourceSpans().At(0).Resource().Attributes().PutStr(workspaceAttribute, testNeverPlacedID)
 				metrics.ResourceMetrics().At(0).Resource().Attributes().PutStr(workspaceAttribute, testNeverPlacedID)
 			}
-			if _, err := export(
+			if _, err := exportRequest(
 				t.Context(), service, service.logsSignal(), admission,
 				plogotlp.NewExportRequestFromLogs(logs),
 			); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := export(
+			if _, err := exportRequest(
 				t.Context(), service, service.tracesSignal(), admission,
 				ptraceotlp.NewExportRequestFromTraces(traces),
 			); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := export(
+			if _, err := exportRequest(
 				t.Context(), service, service.metricsSignal(), admission,
 				pmetricotlp.NewExportRequestFromMetrics(metrics),
 			); err != nil {
@@ -311,7 +311,7 @@ func TestIngestSpanCountsRejectionsAndParentsInsert(t *testing.T) {
 	rejected := logs.ResourceLogs().AppendEmpty()
 	logs.ResourceLogs().At(0).CopyTo(rejected)
 	rejected.Resource().Attributes().PutStr(workspaceAttribute, testNeverPlacedID)
-	if _, err := export(t.Context(), service, service.logsSignal(), admission,
+	if _, err := exportRequest(t.Context(), service, service.logsSignal(), admission,
 		plogotlp.NewExportRequestFromLogs(logs)); err != nil {
 		t.Fatal(err)
 	}
