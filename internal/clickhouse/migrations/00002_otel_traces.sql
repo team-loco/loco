@@ -2,6 +2,7 @@
 -- +goose Up
 -- Ingest stamps loco.retention.days from the organization's retention limits. least() caps the expiry
 -- at the last DateTime, so a long retention cannot wrap around to an earlier one.
+-- A resource runs in several environments; the key keeps each environment's spans together.
 CREATE TABLE IF NOT EXISTS ${DATABASE}.otel_traces
 (
     `Timestamp` DateTime64(9) CODEC(Delta(8), ZSTD(3)),
@@ -46,7 +47,7 @@ CREATE TABLE IF NOT EXISTS ${DATABASE}.otel_traces
 )
 ENGINE = MergeTree
 PARTITION BY toDate(Timestamp)
-ORDER BY (WorkspaceId, ResourceId, toDateTime(Timestamp))
+ORDER BY (WorkspaceId, EnvironmentId, ResourceId, toDateTime(Timestamp))
 TTL toDateTime(least(toUnixTimestamp(Timestamp) + RetentionDays * 86400, 4294967295))
 SETTINGS index_granularity = 8192, ttl_only_drop_parts = 0, enable_block_number_column = 1, enable_block_offset_column = 1;
 
