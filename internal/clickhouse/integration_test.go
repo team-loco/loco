@@ -19,7 +19,7 @@ import (
 const (
 	testMaxConns           = 2
 	testQueryTimeout       = 10 * time.Second
-	testRetentionDays      = 1
+	testRetentionDays      = 7
 	testDataAge            = 10 * time.Minute
 	testRowSpacing         = time.Second
 	testPageSize           = int32(2)
