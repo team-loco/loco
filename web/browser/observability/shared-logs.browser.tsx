@@ -230,7 +230,7 @@ test("the capped summary separates loaded rows, range totals and Older loading",
 	await renderControls(api, "&view=logs&size=25");
 	await expect
 		.element(page.getByText(/^1–25 of 30\+ loaded/))
-		.toMatchTextContent("10,014 lines in range, 1,000 per load, Older loads more");
+		.toMatchTextContent("10,014 lines in range, up to 1,000 per load, Older loads more");
 });
 
 test("choosing the active preset pauses live logs without dropping streamed rows and Refresh replaces them", async () => {

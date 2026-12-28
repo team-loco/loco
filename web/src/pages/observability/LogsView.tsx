@@ -647,7 +647,7 @@ export function LogsView() {
 									<>
 										{`${formatCount(curPage * size + 1)}–${formatCount(Math.min(rows.length, (curPage + 1) * size))} of ${formatCount(rows.length)}${truncated ? "+" : ""} loaded`}
 										{truncated && volume.data !== undefined && inRange > rows.length && (
-											<span className="text-fg3">{`, ${formatCount(inRange)} lines in range, ${formatCount(BATCH)} per load, Older loads more`}</span>
+											<span className="text-fg3">{`, ${formatCount(inRange)} lines in range, up to ${formatCount(BATCH)} per load, Older loads more`}</span>
 										)}
 									</>
 								) : (
