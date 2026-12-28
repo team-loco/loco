@@ -1,57 +1,5 @@
 import pytest
-from helpers import collector_relays, render_chart
-
-
-@pytest.mark.parametrize(
-    "name,kind,namespace",
-    [
-        ("node-collector", "DaemonSet", "loco-obs-node"),
-        ("workload-collector", "StatefulSet", "loco-obs"),
-        ("cluster-collector", "StatefulSet", "loco-obs"),
-    ],
-)
-def test_collector_config_changes_roll_pods_and_match_mounted_config(
-    name, kind, namespace
-):
-    checksums = []
-    for timeout in ("1s", "2s"):
-        documents = render_chart(
-            "loco-worker",
-            {"global": {"exporter": {"queue": {"batch": {"flush_timeout": timeout}}}}},
-        )
-        workload = next(
-            document
-            for document in documents
-            if document["kind"] == kind
-            and document["metadata"]["labels"].get("app.kubernetes.io/name") == name
-        )
-        pod = workload["spec"]["template"]
-        checksums.append(pod["metadata"]["annotations"]["checksum/config"])
-        mount = next(
-            mount
-            for mount in pod["spec"]["containers"][0]["volumeMounts"]
-            if mount["mountPath"] == "/conf"
-        )
-        mounted = next(
-            volume["configMap"]["name"]
-            for volume in pod["spec"]["volumes"]
-            if volume["name"] == mount["name"]
-        )
-        configmap = next(
-            document
-            for document in documents
-            if document["kind"] == "ConfigMap"
-            and document["metadata"]["name"] == mounted
-        )
-        assert configmap["metadata"]["namespace"] == namespace
-        assert (
-            collector_relays(documents)[mounted]["exporters"]["otlp_http"][
-                "sending_queue"
-            ]["batch"]["flush_timeout"]
-            == timeout
-        )
-    assert checksums[0] != checksums[1]
-
+from helpers import render_chart
 
 COLLECTORS = {
     "loco-worker": {"node-collector-agent", "workload-collector", "cluster-collector"},
@@ -62,7 +10,9 @@ COLLECTORS = {
 def configs_and_pods(chart, overrides):
     documents = render_chart(chart, overrides)
     relays = {
-        document["metadata"]["name"]: document["data"]["relay"]
+        (document["metadata"]["namespace"], document["metadata"]["name"]): document[
+            "data"
+        ]["relay"]
         for document in documents
         if document["kind"] == "ConfigMap" and "relay" in document["data"]
     }
@@ -74,12 +24,18 @@ def configs_and_pods(chart, overrides):
         if name not in COLLECTORS[chart]:
             continue
         pod = document["spec"]["template"]
+        mount = next(
+            mount["name"]
+            for mount in pod["spec"]["containers"][0]["volumeMounts"]
+            if mount["mountPath"] == "/conf"
+        )
         mounted = next(
             volume["configMap"]["name"]
             for volume in pod["spec"]["volumes"]
-            if volume.get("configMap", {}).get("name") in relays
+            if volume["name"] == mount
         )
-        collectors[name] = (relays[mounted], pod)
+        relay = relays[document["metadata"]["namespace"], mounted]
+        collectors[name] = (relay, pod)
     assert set(collectors) == COLLECTORS[chart]
     return collectors
 
@@ -98,11 +54,21 @@ def configs_and_pods(chart, overrides):
             {"controller": {"name": "other"}},
             {"node-collector-agent", "cluster-collector"},
         ),
+        (
+            "loco-worker",
+            {"global": {"exporter": {"queue": {"batch": {"flush_timeout": "2s"}}}}},
+            COLLECTORS["loco-worker"],
+        ),
+        (
+            "loco-worker",
+            {"global": {"platformTelemetry": {"collectionInterval": "47s"}}},
+            COLLECTORS["loco-worker"],
+        ),
         ("loco-worker", {"envoyProxy": {"statsFlushInterval": "11s"}}, set()),
         (
             "loco-control-plane",
             {"platformTelemetry": {"collectionInterval": "47s"}},
-            {"node-collector-agent", "cluster-collector"},
+            COLLECTORS["loco-control-plane"],
         ),
         (
             "loco-control-plane",
