@@ -312,7 +312,7 @@ func checkHTTPSRedirect(t *testing.T, host string) {
 			return err
 		}
 		location := response.Header.Get("Location")
-		if response.StatusCode != http.StatusMovedPermanently || location != "https://"+host+path {
+		if response.StatusCode != http.StatusPermanentRedirect || location != "https://"+host+path {
 			return fmt.Errorf("HTTP %d to %q", response.StatusCode, location)
 		}
 		return nil

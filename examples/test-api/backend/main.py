@@ -44,7 +44,7 @@ async def echo(request: Request):
 async def echo_get(request: Request):
     async with httpx.AsyncClient() as c:
         SERVICE_BASE_URL = "http://auth.auth-nikumar1206.svc.cluster.local:80"
-        BALANCER_BASE_URL = "http://test-api.onloco.app"
+        BALANCER_BASE_URL = "https://test-api.onloco.app"
         await asyncio.sleep(1)
         start_time = time.perf_counter()
         try:

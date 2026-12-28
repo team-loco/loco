@@ -355,7 +355,7 @@ tests:
             rules:
               - filters:
                   - type: RequestRedirect
-                    requestRedirect: {scheme: https, statusCode: 301}
+                    requestRedirect: {scheme: https, statusCode: 308}
         documentSelector: {path: kind, value: HTTPRoute}
 
   - it: requires TLS 1.3 on the whole Gateway when configured, without HTTP/3

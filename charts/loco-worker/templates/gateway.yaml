@@ -48,7 +48,7 @@ spec:
       hostname: {{ printf "*.%s" $domain | quote }}
       protocol: HTTP
       port: {{ include "loco-worker.gatewayHTTPPort" $ }}
-      # Only the redirect to HTTPS attaches here.
+      # The redirect to HTTPS attaches here; app namespaces cannot.
       allowedRoutes:
         namespaces:
           from: Same
@@ -98,7 +98,7 @@ spec:
         - type: RequestRedirect
           requestRedirect:
             scheme: https
-            statusCode: 301
+            statusCode: 308
 {{- $collectorService := include "loco-worker.collectorService" . }}
 {{- $collectorNamespace := include "loco-worker.observabilityNamespace" . }}
 {{- $collectorPort := index .Values "workloadCollector" "ports" "otlp" "servicePort" }}

@@ -46,7 +46,7 @@ The Placement and build controllers run `controller.replicas` and `builds.contro
 
 Envoy Gateway uses `GatewayNamespace` deployment mode so each proxy runs beside its Gateway. Application ingress policies require that placement. Envoy sends its metrics to the workload collector through a `Backend` that names the collector Service by DNS. When reusing a controller, keep `config.envoyGateway.provider.kubernetes.deploy.type: GatewayNamespace` and `config.envoyGateway.extensionApis.enableBackend: true`; the chart's bundled controller sets both.
 
-The Gateway serves applications over HTTPS only. On port 80 it answers every hostname under an app domain with a 301 redirect to the same host and path over HTTPS, so applications receive no plain HTTP requests from visitors.
+The Gateway serves applications over HTTPS only. On port 80 it answers every hostname under an app domain with a 308 redirect to the same host and path over HTTPS, so applications receive no plain HTTP requests from visitors.
 
 With an HTTPS `env.CONTROL_PLANE_URL`, the gateway serves a Loco error page for unmatched application hostnames through the control-plane API. Envoy validates the API's TLS certificate against system trust roots. The chart creates a `<release>-fallback` namespace for the route and its external backend. HTTP control-plane URLs do not enable the fallback.
 

@@ -26,7 +26,7 @@ func startPoller(t *testing.T, namespace, name, url, address string) func() traf
 	p.StartPod(t, platform.ProbePod{Namespace: namespace, Name: name, Command: []string{
 		"sh", "-c", fmt.Sprintf(
 			`while :; do
-  output=$(curl --insecure --fail --silent --show-error --max-time 4 --output /dev/null %s %q 2>&1)
+  output=$(curl --insecure --fail --silent --show-error --max-time 2 --output /dev/null %s %q 2>&1)
   status=$?
   if [ "$status" -eq 0 ]; then echo ok
   else echo fail; printf 'curl exit=%%s: %%s\n' "$status" "$output"; fi
