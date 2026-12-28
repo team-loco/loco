@@ -44,8 +44,8 @@ type artifact struct {
 	mediaType     string
 }
 
-func (t *tool) stringValue(manifestPath, key, ref string) (string, error) {
-	value, err := t.value(manifestPath, key, ref)
+func (t *tool) stringValue(manifestPath, key string) (string, error) {
+	value, err := t.value(manifestPath, key, "")
 	if err != nil {
 		return "", err
 	}
@@ -56,17 +56,11 @@ func (t *tool) stringValue(manifestPath, key, ref string) (string, error) {
 	return result, nil
 }
 
-func (t *tool) versions(ref string) (map[string]string, error) {
+// versions returns the versions the source pins of the CRD bundles and mirrored charts.
+func (t *tool) versions() (map[string]string, error) {
 	result := map[string]string{}
-	for _, name := range charts {
-		version, err := t.stringValue("charts/"+name+"/Chart.yaml", fieldVersion, ref)
-		if err != nil {
-			return nil, err
-		}
-		result[name] = version
-	}
 	for _, entry := range crdSources {
-		version, err := t.stringValue(crdVersions, entry.name, ref)
+		version, err := t.stringValue(crdVersions, entry.name)
 		if err != nil {
 			return nil, err
 		}
@@ -78,13 +72,13 @@ func (t *tool) versions(ref string) (map[string]string, error) {
 		}
 	}
 	for _, upstream := range upstreamCharts {
-		version, err := t.stringValue(upstream.path, fieldVersion, ref)
+		version, err := t.stringValue(upstream.path, fieldVersion)
 		if err != nil {
 			return nil, err
 		}
 		result[upstream.name] = version
 	}
-	gateway, err := t.gateway(ref)
+	gateway, err := t.gateway("")
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +131,7 @@ func (t *tool) unbumped(base string) ([]string, error) {
 		if !ok {
 			return nil, errors.New("old CRD version must be a string")
 		}
-		current, err := t.stringValue(crdVersions, entry.name, "")
+		current, err := t.stringValue(crdVersions, entry.name)
 		if err != nil {
 			return nil, err
 		}
@@ -205,8 +199,9 @@ func gatewayCRDs(data []byte) ([]byte, error) {
 	return archive(output)
 }
 
+// packagedArtifacts packages the CRD bundles and mirrored charts, each at the version the source pins.
 func (t *tool) packagedArtifacts(directory, commit string) ([]artifact, error) {
-	pinned, err := t.versions("")
+	pinned, err := t.versions()
 	if err != nil {
 		return nil, err
 	}
@@ -214,26 +209,6 @@ func (t *tool) packagedArtifacts(directory, commit string) ([]artifact, error) {
 		return nil, checkErr
 	}
 	result := []artifact{}
-	for _, name := range charts {
-		if _, checkErr := t.run(
-			"helm",
-			"package",
-			filepath.Join(t.root, "charts", name),
-			"--destination",
-			directory,
-		); checkErr != nil {
-			return nil, checkErr
-		}
-		config, configErr := t.value("charts/"+name+"/Chart.yaml", "", "")
-		if configErr != nil {
-			return nil, configErr
-		}
-		data, readErr := os.ReadFile(filepath.Join(directory, name+"-"+pinned[name]+".tgz"))
-		if readErr != nil {
-			return nil, readErr
-		}
-		result = append(result, artifact{name, pinned[name], data, config, helmLayerType})
-	}
 	for _, upstream := range upstreamCharts {
 		mirrored, pullErr := t.pullUpstream(directory, upstream.name, upstream.path, pinned[upstream.name])
 		if pullErr != nil {

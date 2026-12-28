@@ -72,7 +72,7 @@ func TestLocalReleaseOverlapsBuildsAndPushes(t *testing.T) {
 	}
 }
 
-func TestLocalReleaseKeepsUnchangedChartDigestsAcrossCommits(t *testing.T) {
+func TestLocalReleaseKeepsUnchangedMirroredChartDigestsAcrossCommits(t *testing.T) {
 	tool, fixture := localFixture(t)
 	options := localOptions{address: fixtureAddress, prebuilt: "prebuilt-*:test"}
 	first, err := tool.localRelease(fixture.registry, options)
@@ -87,7 +87,7 @@ func TestLocalReleaseKeepsUnchangedChartDigestsAcrossCommits(t *testing.T) {
 	second, err := tool.localRelease(fixture.registry, options)
 	require.NoError(t, err)
 	require.NotEqual(t, first.Bundle, second.Bundle)
-	for _, chart := range append([]string{"cert-manager-chart", cloudNativePGChart, "gateway-chart"}, charts...) {
+	for _, chart := range []string{"cert-manager-chart", cloudNativePGChart, "gateway-chart"} {
 		require.Equal(t, first.Artifacts[chart], second.Artifacts[chart], chart)
 	}
 }
@@ -155,29 +155,63 @@ func TestLocalReleaseFailurePreservesBundleAndCache(t *testing.T) {
 	}
 }
 
-func TestPublishedReleaseVerifiesEveryImageAndPublishesNothing(t *testing.T) {
+func TestReleasePublishesCompleteCharts(t *testing.T) {
 	tool, fixture := localFixture(t)
-	versions, err := tool.versions("")
+	const release = "0.13.0"
+	commit := strings.Repeat("b", 40)
+	_, err := tool.publishArtifacts(commit, fixture.registry)
 	require.NoError(t, err)
-	names := repositories(fixture.registry.repository)
-	for name, version := range versions {
-		body := encoded(object{"artifact": name})
-		fixture.manifests[names[name]+"@"+version] = body
-	}
-	manifest, err := tool.mainRelease(strings.Repeat("b", 40), fixture.registry)
+	manifest, err := tool.publishBundle(release, commit, fixture.registry)
 	require.NoError(t, err)
-	require.Len(t, manifest.Images, len(platformrelease.Images))
-	require.Equal(t, 0, fixture.writes)
+
 	verified := 0
 	for _, args := range commandCalls(t, tool.root) {
 		if args[0] == "gh" {
 			verified++
 			require.Contains(t, args, "--deny-self-hosted-runners")
 			require.Contains(t, args, "refs/heads/main")
-			require.Contains(t, args, strings.Repeat("b", 40))
+			require.Contains(t, args, commit)
 		}
 	}
 	require.Equal(t, len(platformrelease.Images), verified)
+
+	for _, name := range charts {
+		repository := repositories(fixture.registry.repository)[name]
+		body, ok := fixture.manifests[repository+"@"+release]
+		require.True(t, ok, name)
+		require.Equal(t, fixture.registry.host+"/"+repository+"@"+digest(body), manifest.Artifacts[name])
+	}
+	repository := repositories(fixture.registry.repository)[platformrelease.ControlPlane]
+	var published struct {
+		Config struct {
+			Digest string `json:"digest"`
+		} `json:"config"`
+		Layers []struct {
+			Digest string `json:"digest"`
+		} `json:"layers"`
+	}
+	require.NoError(t, json.Unmarshal(fixture.manifests[repository+"@"+release], &published))
+	var metadata object
+	require.NoError(t, json.Unmarshal(fixture.blobs[published.Config.Digest], &metadata))
+	require.Equal(t, release, metadata[fieldVersion])
+	require.Equal(t, release, metadata["appVersion"])
+	image := func(component string) string {
+		repository, pinned, _ := strings.Cut(manifest.Images[component], "@")
+		return "    repository: " + repository + "\n    tag: sha-" + commit + "@" + pinned + "\n"
+	}
+	values := string(fixture.blobs[published.Layers[0].Digest])
+	require.Contains(t, values, "# The API.\napi:\n  image:\n"+image(imageAPI)+
+		"  releaseVersion: "+release+"\n  replicaCount: 2 # Kept.\n")
+
+	_, err = tool.publishBundle(release, commit, fixture.registry)
+	require.ErrorContains(t, err, "immutable release already exists")
+}
+
+func TestChartWithoutAReleaseValueIsRefused(t *testing.T) {
+	t.Parallel()
+	defaults := object{"api": object{"image": object{"repository": "a", "tag": "b"}}}
+	_, err := withDefaults([]byte("api: {image: {tag: \"\"}}\n"), defaults)
+	require.ErrorContains(t, err, "api: image: the file lacks 1 of the keys a release sets")
 }
 
 func TestVersionChecksRejectStaleCRDs(t *testing.T) {
@@ -222,8 +256,6 @@ func TestInvalidReleaseInputsPublishNothing(t *testing.T) {
 	tool := &tool{ctx: context.Background()}
 	_, err := tool.publishBundle("0.7.0-rc.1", strings.Repeat("b", 40), fixture.registry)
 	require.ErrorContains(t, err, "stable")
-	_, err = tool.mainRelease("short", fixture.registry)
-	require.ErrorContains(t, err, "full lowercase Git SHA")
 	require.Equal(t, 0, fixture.writes)
 }
 

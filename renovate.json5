@@ -20,12 +20,6 @@
   postUpdateOptions: ["gomodTidyAll", "gomodUpdateImportPaths"],
   bumpVersions: [
     {
-      name: "chart version",
-      filePatterns: ["/^({{#each upgrades}}{{#unless @first}}|{{/unless}}{{{packageFileDir}}}{{/each}})\\/Chart\\.yaml$/"],
-      matchStrings: ["(?:^|\\n)version: (?<version>[^\\s]+)"],
-      bumpType: "patch",
-    },
-    {
       name: "gateway CRD bundle version",
       filePatterns: ["/^{{#each upgrades}}{{#if (equals depName 'gateway-helm')}}tools\\/platform-release\\/crds\\.yaml{{/if}}{{/each}}$/"],
       matchStrings: ["(?:^|\\n)gateway: (?<version>[^\\s]+)"],

@@ -37,7 +37,7 @@ jobs:
             mise run lint:charts --all
             exit 0
           fi
-          # ct reads both changed files and old chart versions through this ref.
+          # ct finds the changed files through this ref.
           git update-ref refs/remotes/origin/chart-lint-base "$BASE"
           mise run lint:charts --target-branch chart-lint-base
 

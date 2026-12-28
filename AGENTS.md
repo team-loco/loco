@@ -127,7 +127,7 @@ For optional static UI audits, configure `sourceRoots` for the relevant frontend
   module version, `(devel)` inside Docker. The API and the agent report `LOCO_RELEASE_VERSION` when it is set, which
   the platform release sets through each chart's `releaseVersion` value. The UI build reads the same `VERSION` build arg and
   serves it as `/version.json` and a `loco-version` meta tag, `(devel)` without one. The charts
-  have no default tag for Loco images.
+  in this repository have no default tag for Loco images; a release sets it in the charts it packages.
 - **One source per value.** Don't repeat a chart value as a Go default or a script constant.
 - **Read configuration once at startup** into a config struct, like `newAPIConfig()` in
   `api/config.go`, with the typed env readers in `internal/envconfig` (shared) and `api/env.go` (API-only); no `os.Getenv` elsewhere. Invalid configuration panics. Limits, timeouts

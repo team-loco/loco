@@ -33,5 +33,5 @@ func (t *tool) render(input, output string) error {
 			return writeErr
 		}
 	}
-	return nil
+	return t.renderCharts(output, manifest)
 }

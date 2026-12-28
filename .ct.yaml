@@ -4,6 +4,6 @@ chart-dirs:
   - charts
 validate-chart-schema: true
 validate-yaml: true
-check-version-increment: true
+check-version-increment: false
 use-helmignore: true
 skip-helm-dependencies: true

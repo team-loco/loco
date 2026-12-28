@@ -64,7 +64,7 @@ func (t *tool) localRelease(r *registry, options localOptions) (releaseManifest,
 	}
 	names := repositories(r.repository)
 	for _, artifact := range artifacts {
-		// Use the artifact version in its manifest so a new local tag does not force a chart upgrade.
+		// Use the artifact version in its manifest so a new local tag does not force an upgrade.
 		digest, publishErr := r.publish(t.ctx, names[artifact.name], version, artifact, true)
 		if publishErr != nil {
 			return manifest, publishErr
@@ -105,6 +105,9 @@ func (t *tool) localRelease(r *registry, options localOptions) (releaseManifest,
 		}
 		manifest.Images[name] = result.reference
 		nextCache[name] = result.cache
+	}
+	if err = t.publishCharts(directory, r, options.address, manifest, true); err != nil {
+		return manifest, err
 	}
 	files, err := t.bundle(manifest)
 	if err != nil {
