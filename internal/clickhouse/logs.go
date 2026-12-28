@@ -193,11 +193,9 @@ func (c *Client) queryLogPage(
 
 // cutLine keeps the start of a line's message, says so in it, and drops the other fields a sender can make large.
 func cutLine(entry *observabilityv1.LogEntry) {
-	if len(entry.GetBody()) > cutLogBodyBytes {
-		// ToValidUTF8 drops a character the cut splits.
-		entry.Body = strings.ToValidUTF8(entry.GetBody()[:cutLogBodyBytes], "")
-	}
-	entry.Body += cutLineNotice
+	body := entry.GetBody()
+	// ToValidUTF8 drops a character the cut splits.
+	entry.Body = strings.ToValidUTF8(body[:min(len(body), cutLogBodyBytes)], "") + cutLineNotice
 	entry.ResourceAttributes, entry.LogAttributes = nil, nil
 	entry.ScopeName, entry.ScopeVersion = "", ""
 }
