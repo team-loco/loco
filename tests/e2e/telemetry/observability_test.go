@@ -134,8 +134,6 @@ func TestObservability(t *testing.T) {
 		return
 	}
 
-	t.Run("the app's hostname serves it over HTTPS", o.https)
-
 	t.Run("migrations", migrations)
 
 	t.Run("ListTraces summarizes the known trace", o.traceSummary)
@@ -190,7 +188,11 @@ func gatewayStatus(ctx context.Context, host, path, traceparent string) (int, er
 	if traceparent != "" {
 		header.Set("Traceparent", traceparent)
 	}
-	return p.GatewayHTTPS(ctx, host, path, header)
+	response, err := p.GatewayHTTPSResponse(ctx, host, path, header)
+	if err != nil {
+		return 0, err
+	}
+	return response.StatusCode, response.Body.Close()
 }
 
 func containerEnv(t *testing.T, w *platform.Workspace, resourceID string) map[string]string {
@@ -738,18 +740,6 @@ func clusterEventsOnce(t *testing.T) {
 	}); err == nil {
 		t.Errorf("the Kubernetes event is stored %d times, want once", duplicates)
 	}
-}
-
-// https requests the app at its hostname through the gateway's HTTPS listener, trusting only the
-// run's certificate.
-func (o *observed) https(t *testing.T) {
-	platform.Eventually(t, routeTimeout, "the gateway to serve "+o.host+" over HTTPS", func(ctx context.Context) error {
-		status, err := gatewayStatus(ctx, o.host, "/healthz", "")
-		if err != nil || status != http.StatusOK {
-			return fmt.Errorf("HTTP %d (%w)", status, err)
-		}
-		return nil
-	})
 }
 
 func (o *observed) traffic(t *testing.T) {

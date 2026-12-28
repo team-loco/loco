@@ -310,16 +310,8 @@ const setFlag = "--set"
 func repository(reference string) string { return reference[:strings.LastIndex(reference, ":")] }
 func tag(reference string) string        { return reference[strings.LastIndex(reference, ":")+1:] }
 
-// GatewayHTTPS requests path at host through the gateway's HTTPS listener and returns the status.
+// GatewayHTTPSResponse requests path at host through the gateway's HTTPS listener.
 // It trusts only the run's gateway certificate and checks it covers host.
-func (p *Platform) GatewayHTTPS(ctx context.Context, host, path string, header http.Header) (int, error) {
-	response, err := p.GatewayHTTPSResponse(ctx, host, path, header)
-	if err != nil {
-		return 0, err
-	}
-	return response.StatusCode, response.Body.Close()
-}
-
 func (p *Platform) GatewayHTTPSResponse(
 	ctx context.Context, host, path string, header http.Header,
 ) (*http.Response, error) {
