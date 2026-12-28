@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -46,12 +47,14 @@ func TestGetTraceReturnsAllScopedSpans(t *testing.T) {
 		name, workspace, environment string
 		resources                    []string
 		count                        int
+		errors                       uint64
+		duration                     time.Duration
 	}{
-		{"workspace", testWorkspaceID, testEnvironmentID, nil, 7},
-		{"resource", testWorkspaceID, testEnvironmentID, []string{testWorkerResourceID}, 1},
-		{"separate workspace", testOtherWorkspaceID, testEnvironmentID, nil, 1},
-		{"other environment", testWorkspaceID, testOtherEnvironmentID, nil, 1},
-		{"unknown workspace", testUnknownWorkspaceID, testEnvironmentID, nil, 0},
+		{"workspace", testWorkspaceID, testEnvironmentID, nil, 7, 1, 4 * time.Hour},
+		{"resource", testWorkspaceID, testEnvironmentID, []string{testWorkerResourceID}, 1, 1, 3 * time.Second},
+		{"separate workspace", testOtherWorkspaceID, testEnvironmentID, nil, 1, 0, time.Hour},
+		{"other environment", testWorkspaceID, testOtherEnvironmentID, nil, 1, 0, time.Hour},
+		{"unknown workspace", testUnknownWorkspaceID, testEnvironmentID, nil, 0, 0, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req := &observabilityv1.GetTraceRequest{
@@ -68,8 +71,13 @@ func TestGetTraceReturnsAllScopedSpans(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(response.GetSpans()) != tc.count {
-				t.Fatalf("spans: %v", response)
+			if len(response.GetSpans()) != tc.count || response.GetSpanCount() != uint64(tc.count) ||
+				response.GetSpansTruncated() {
+				t.Fatalf("want all %d spans: %v", tc.count, response)
+			}
+			if response.GetErrorCount() != tc.errors || response.GetDurationNanos() != uint64(tc.duration) {
+				t.Errorf("%d errors in %d ns, want %d in %v",
+					response.GetErrorCount(), response.GetDurationNanos(), tc.errors, tc.duration)
 			}
 			for _, span := range response.GetSpans() {
 				if span.GetWorkspaceId() != tc.workspace || span.GetEnvironmentId() != tc.environment ||
@@ -546,8 +554,7 @@ func TestGetTraceCountsASpanStoredTwiceOnce(t *testing.T) {
 	}
 }
 
-// insertWideSpans stores 150 root spans of knownTraceID a millisecond apart, each with 500 kB in column and
-// the ID that the SQL expression span makes of its number.
+// insertWideSpans stores 150 root spans, each with 500 kB in column and the ID the SQL expression span gives.
 func insertWideSpans(t *testing.T, f *queryFixture, span, column string) {
 	t.Helper()
 	if err := f.conn.Exec(t.Context(), "INSERT INTO otel_traces (Timestamp, TraceId, SpanId, ResourceAttributes, "+
@@ -588,8 +595,7 @@ func TestGetTraceBoundsWhatItReadsByEveryField(t *testing.T) {
 
 func TestGetTraceOrdersASpanByTheCopyItReturns(t *testing.T) {
 	f := newQueryFixture(t)
-	// The span "moved" is stored as a child at 0 and as a root at 20, after six other roots. Each span counts
-	// for 1 MiB of the 6 MiB read.
+	// "moved" is stored as a child at 0 and a root at 20, and each span counts for 1 MiB of the 6 MiB read.
 	insertSpans(t, f, `
 		SELECT 0 AS Offset, 'moved' AS Span, 'root-1' AS Parent, map('body', repeat('xx', 550000)) AS Attributes
 		UNION ALL SELECT 20, 'moved', '', map('body', repeat('xx', 550000))
@@ -605,6 +611,59 @@ func TestGetTraceOrdersASpanByTheCopyItReturns(t *testing.T) {
 	}
 	if response.GetSpanCount() != 7 || !response.GetSpansTruncated() {
 		t.Errorf("%d spans, truncated %v; want 7, truncated", response.GetSpanCount(), response.GetSpansTruncated())
+	}
+}
+
+func TestTraceSpanCount(t *testing.T) {
+	small := &observabilityv1.TraceSpan{}
+	large := &observabilityv1.TraceSpan{StatusMessage: strings.Repeat("x", 1_000_000)}
+	for _, tc := range []struct {
+		name      string
+		span      *observabilityv1.TraceSpan
+		rows      int
+		bytes     uint64
+		total     uint64
+		kept      int
+		truncated bool
+		count     uint64
+	}{
+		{"no spans", small, 0, 100, 0, 0, false, 0},
+		{"total ahead of a complete list", small, 5, 100, 6, 5, false, 5},
+		{"total behind a complete list", small, 5, 100, 4, 5, false, 5},
+		{"exactly the most spans", small, maxTraceSpans, 100, maxTraceSpans, maxTraceSpans, false, maxTraceSpans},
+		{"cut by count", small, maxTraceSpans + 1, 100, 9000, maxTraceSpans, true, 9000},
+		{"cut by count, total behind", small, maxTraceSpans + 1, 100, 10, maxTraceSpans, true, maxTraceSpans + 1},
+		{"exactly the most bytes", small, 6, maxSpanBytes, 6, 6, false, 6},
+		{"cut by bytes", small, 7, maxSpanBytes, 150, 6, true, 150},
+		{"a span counts for at most maxSpanBytes", small, 6, 100 * maxSpanBytes, 6, 6, false, 6},
+		{"cut by the response limit", large, 5, 100, 5, 3, true, 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spans := slices.Repeat([]*observabilityv1.TraceSpan{tc.span}, tc.rows)
+			kept := keptSpanCount(spans, slices.Repeat([]uint64{tc.bytes}, tc.rows))
+			truncated := kept < tc.rows
+			count := spanCount(kept, truncated, tc.total)
+			if kept != tc.kept || truncated != tc.truncated || count != tc.count {
+				t.Errorf("kept %d of %d, truncated %v; want %d of %d, truncated %v",
+					kept, count, truncated, tc.kept, tc.count, tc.truncated)
+			}
+		})
+	}
+}
+
+func TestSpanBytesCoversEveryColumnOfASpan(t *testing.T) {
+	f := newQueryFixture(t)
+	var expression string
+	if err := f.conn.QueryRow(t.Context(), "SELECT default_expression FROM system.columns "+
+		"WHERE database = currentDatabase() AND table = 'otel_traces' AND name = 'SpanBytes'").Scan(&expression); err != nil {
+		t.Fatal(err)
+	}
+	expression = strings.TrimSuffix(strings.TrimPrefix(strings.ReplaceAll(expression, "`", ""), "byteSize("), ")")
+	measured := strings.Split(expression, ", ")
+	for column := range strings.SplitSeq(spanColumns, ", ") {
+		if !slices.Contains(measured, column) {
+			t.Errorf("SpanBytes leaves out %s", column)
+		}
 	}
 }
 
