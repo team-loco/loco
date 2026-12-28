@@ -140,14 +140,14 @@ export function agentBehind(apiVersion: string, agentVersion: string | undefined
 }
 
 export const JOIN_SECRET_NAME = "loco-agent-join-token";
-export const WORKER_NAMESPACE = "loco-system";
-export const VALUES_FILE = "values.yaml";
+const WORKER_NAMESPACE = "loco-system";
+export const VALUES_FILE = "loco-worker.yaml";
 
-/** The commands that hand a join token to a worker cluster and install the `loco-worker` chart. */
-export function workerInstallCommand(region: string, token: string): string {
+/** The commands that hand a join token to a worker cluster and install the `loco-worker` chart of the API's release. */
+export function workerInstallCommand(apiVersion: string, token: string): string {
 	return [
 		`kubectl create secret generic ${JOIN_SECRET_NAME} --namespace ${WORKER_NAMESPACE} --from-literal=join-token=${token} --dry-run=client -o yaml | kubectl apply -f -`,
-		`helm upgrade --install loco-worker ./charts/loco-worker --namespace ${WORKER_NAMESPACE} -f ${VALUES_FILE} --set global.region=${region} --set agent.joinToken.existingSecret=${JOIN_SECRET_NAME}`,
+		`helm upgrade --install loco-worker oci://ghcr.io/team-loco/loco/charts/loco-worker --version ${apiVersion.replace(/^v/, "")} --namespace ${WORKER_NAMESPACE} --values ${VALUES_FILE} --wait=legacy --timeout 15m`,
 	].join("\n");
 }
 
