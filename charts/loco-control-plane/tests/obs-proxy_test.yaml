@@ -197,6 +197,16 @@ tests:
           path: spec.template.spec.containers[0].ports
           value: [{name: http, containerPort: 18080}, {name: otlp-grpc, containerPort: 14317}, {name: otlp-http, containerPort: 14318}]
 
+  - it: limits the ingest proxy's Go memory below its container memory
+    template: templates/obs-proxy-ingest-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: GOMEMLIMIT, value: 600MiB}
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 1Gi
+
   - it: checks ingest readiness at /readyz on the HTTP port
     template: templates/obs-proxy-ingest-deployment.yaml
     asserts:

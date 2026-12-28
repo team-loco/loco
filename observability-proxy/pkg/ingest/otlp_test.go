@@ -1,12 +1,14 @@
 package ingest
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -24,6 +26,7 @@ import (
 	"go.opentelemetry.io/collector/pdata/plog/plogotlp"
 	"go.opentelemetry.io/collector/pdata/pmetric"
 	"go.opentelemetry.io/collector/pdata/ptrace"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	spb "google.golang.org/genproto/googleapis/rpc/status"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -367,5 +370,71 @@ func TestIngestFailuresStayDiagnosticWithoutFeedingBack(t *testing.T) {
 				)
 			})
 		}
+	}
+}
+
+func TestGRPCExportAnswers(t *testing.T) {
+	service, recorder, cp := newTestService(t, nil)
+	client := grpcClient(t, service)
+	logs := plog.NewLogs()
+	addRecords(logs, testWorkspaceID, 1)
+	addRecords(logs, testOtherWorkspaceID, 2)
+	for _, encoding := range []string{"identity", gzipEncoding} {
+		response, err := client.Export(grpcAuthorized(t, cp),
+			plogotlp.NewExportRequestFromLogs(logs), grpc.UseCompressor(encoding))
+		if err != nil {
+			t.Fatalf("%s: %v", encoding, err)
+		}
+		if got := response.PartialSuccess().RejectedLogRecords(); got != 2 {
+			t.Errorf("%s: rejected %d records, want 2", encoding, got)
+		}
+	}
+	if got := len(recorder.received); got != 2 {
+		t.Fatalf("stored %d requests, want 2", got)
+	}
+
+	recorder.err = errStorageDown
+	_, err := client.Export(grpcAuthorized(t, cp), testLogsRequest())
+	details := status.Convert(err).Details()
+	if len(details) != 1 {
+		t.Fatalf("details = %v, want a retry delay", details)
+	}
+	if retry, ok := details[0].(*errdetails.RetryInfo); !ok || retry.GetRetryDelay().AsDuration() != testRetryAfter {
+		t.Errorf("details = %v, want a retry delay of %s", details, testRetryAfter)
+	}
+}
+
+func TestABodyThatArrivesTooSlowlyIsRetried(t *testing.T) {
+	service, _, cp := newTestService(t, nil)
+	service.bodyTimeout = 10 * time.Millisecond
+	server := httptest.NewServer(service.Handler())
+	defer server.Close()
+	for _, encoding := range []string{"identity", gzipEncoding} {
+		t.Run(encoding, func(t *testing.T) {
+			connection, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", server.Listener.Addr().String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer connection.Close()
+			if err = connection.SetDeadline(time.Now().Add(testWaitLimit)); err != nil {
+				t.Fatal(err)
+			}
+			header := "POST " + LogsPath + " HTTP/1.1\r\nHost: loco\r\nContent-Length: 1000\r\n" +
+				"Content-Type: " + protobufContentType + "\r\nAuthorization: " + cp.bearer() + "\r\n"
+			if encoding == gzipEncoding {
+				header += "Content-Encoding: gzip\r\n"
+			}
+			if _, err = io.WriteString(connection, header+"\r\n\x1f\x8b"); err != nil {
+				t.Fatal(err)
+			}
+			response, err := http.ReadResponse(bufio.NewReader(connection), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer response.Body.Close()
+			if response.StatusCode != http.StatusServiceUnavailable || response.Header.Get("Retry-After") == "" {
+				t.Errorf("status %d, headers %v, want a retry", response.StatusCode, response.Header)
+			}
+		})
 	}
 }

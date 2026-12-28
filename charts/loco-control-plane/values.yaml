@@ -387,7 +387,9 @@ obsProxy:
     httpPort: 4318
     hostname: ""
     # @schema additionalProperties: {type: string}
-    env: {}
+    env:
+      # About 60% of the memory limit; the rest holds the rows being written.
+      GOMEMLIMIT: 600MiB
     # @schema additionalProperties: false
     clickhouse:
       # @schema additionalProperties: false

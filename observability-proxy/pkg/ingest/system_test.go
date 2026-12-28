@@ -95,17 +95,17 @@ func TestControlPlaneComponentsWriteOnlyToTheSystemTenant(t *testing.T) {
 	logs := testLogs(now)
 	testLogs(now).ResourceLogs().At(0).CopyTo(logs.ResourceLogs().AppendEmpty())
 	clusterLevel(logs.ResourceLogs().At(1).Resource())
-	logsResponse, err := export(t.Context(), service, service.logsSignal(), admission,
+	logsResponse, err := exportRequest(t.Context(), service, service.logsSignal(), admission,
 		plogotlp.NewExportRequestFromLogs(logs))
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = export(t.Context(), service, service.tracesSignal(), admission,
+	_, err = exportRequest(t.Context(), service, service.tracesSignal(), admission,
 		ptraceotlp.NewExportRequestFromTraces(testTraces(now)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = export(t.Context(), service, service.metricsSignal(), admission,
+	_, err = exportRequest(t.Context(), service, service.metricsSignal(), admission,
 		pmetricotlp.NewExportRequestFromMetrics(testMetrics(now)))
 	if err != nil {
 		t.Fatal(err)
@@ -161,17 +161,17 @@ func TestClusterPlatformRecordsLandInTheSystemTenantAndNeverInAWorkspace(t *test
 		t.Fatal(err)
 	}
 
-	logsResponse, err := export(t.Context(), service, service.logsSignal(), admission,
+	logsResponse, err := exportRequest(t.Context(), service, service.logsSignal(), admission,
 		plogotlp.NewExportRequestFromLogs(platformLogs(now, "", testWorkspaceID)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	tracesResponse, err := export(t.Context(), service, service.tracesSignal(), admission,
+	tracesResponse, err := exportRequest(t.Context(), service, service.tracesSignal(), admission,
 		ptraceotlp.NewExportRequestFromTraces(platformTraces(now, "", testWorkspaceID)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	metricsResponse, err := export(t.Context(), service, service.metricsSignal(), admission,
+	metricsResponse, err := exportRequest(t.Context(), service, service.metricsSignal(), admission,
 		pmetricotlp.NewExportRequestFromMetrics(platformMetrics(now, "", testWorkspaceID)))
 	if err != nil {
 		t.Fatal(err)

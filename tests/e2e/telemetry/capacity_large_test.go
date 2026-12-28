@@ -210,7 +210,7 @@ AND Attributes['source_id']='%s' AND bitAnd(Flags,1)=0`,
 			return nil
 		},
 	)
-	// A byte cap must preserve individual records that the existing ingest limit accepts.
+	// A single record just under the batch limit is delivered whole.
 	portOutput, portErr := p.Command(t.Context(), "docker", "port", name, "4318/tcp")
 	if portErr != nil {
 		t.Fatal(portErr)
@@ -221,7 +221,7 @@ AND Attributes['source_id']='%s' AND bitAnd(Flags,1)=0`,
 	resource.Resource().Attributes().PutStr("e2e.capacity.source", source)
 	record := resource.ScopeLogs().AppendEmpty().LogRecords().AppendEmpty()
 	record.SetTimestamp(pcommon.NewTimestampFromTime(time.Now()))
-	const logBytes = 7 << 19
+	const logBytes = 1000 << 10
 	record.Body().SetStr(strings.Repeat("x", logBytes))
 	payload, encodeErr := plogotlp.NewExportRequestFromLogs(logs).MarshalProto()
 	if encodeErr != nil {
@@ -241,7 +241,7 @@ AND Attributes['source_id']='%s' AND bitAnd(Flags,1)=0`,
 	platform.Eventually(
 		t,
 		telemetryTimeout,
-		"valid 3.5MiB log survives export batching",
+		"a 1000 KiB log survives export batching",
 		func(ctx context.Context) error {
 			count, queryErr := p.ClickHouseCount(ctx, fmt.Sprintf(`SELECT count() FROM otel_logs
 WHERE WorkspaceId='%s' AND ResourceAttributes['e2e.capacity.source']='%s' AND length(Body)=%d`,

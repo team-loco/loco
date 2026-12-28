@@ -15,10 +15,14 @@ const (
 	ingestDialTimeout      = 10 * time.Second
 	ingestAuthTimeout      = 5 * time.Second
 	ingestFlushInterval    = 200 * time.Millisecond
-	ingestBatchItems       = 8192
+	ingestBatchItems       = 4096
 	ingestInsertWorkers    = 4
-	// ingestQueuedRequests is how many largest requests each signal holds before refusing more.
-	ingestQueuedRequests = 8
+
+	ingestMaxExpandedBytes = 80 << 20
+	ingestMaxDecodedBytes  = 128 << 20
+	ingestMaxReading       = 16
+	// ingestMaxWait for each step and a write together stay under the collectors' 30-second request timeout.
+	ingestMaxWait = 5 * time.Second
 )
 
 const (
@@ -153,6 +157,10 @@ func (c *Config) IngestGate() ingest.GateConfig {
 func (c *Config) IngestService() ingest.ServiceConfig {
 	return ingest.ServiceConfig{
 		MaxRequestBytes:  c.OTLPMaxRequestBytes,
+		MaxExpandedBytes: ingestMaxExpandedBytes,
+		MaxDecodedBytes:  ingestMaxDecodedBytes,
+		MaxReading:       ingestMaxReading,
+		MaxWait:          ingestMaxWait,
 		RetryAfter:       c.IngestRetryAfter,
 		TrustTraceParent: c.TrustTraceParent,
 	}
@@ -168,7 +176,7 @@ func (c *Config) Ingest(version string) ingest.Config {
 
 		FlushInterval:  ingestFlushInterval,
 		BatchItems:     ingestBatchItems,
-		MaxQueuedBytes: int64(ingestQueuedRequests * c.OTLPMaxRequestBytes),
+		MaxQueuedBytes: ingestMaxExpandedBytes,
 		InsertWorkers:  ingestInsertWorkers,
 	}
 }

@@ -39,6 +39,8 @@ var failureReasons = map[error]string{
 	errRequestTooLarge:        "too_large",
 	errInvalidRequest:         "invalid",
 	errStorageUnavailable:     "storage_unavailable",
+	errBusy:                   "busy",
+	errBodyTimeout:            "body_timeout",
 	errUnsupportedContentType: "unsupported_content_type",
 }
 

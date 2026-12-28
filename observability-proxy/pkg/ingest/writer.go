@@ -23,9 +23,11 @@ import (
 )
 
 const (
-	buildCommand     = "loco-obs-proxy"
-	compression      = "lz4"
-	dialTimeoutParam = "dial_timeout"
+	buildCommand      = "loco-obs-proxy"
+	compression       = "lz4"
+	dialTimeoutParam  = "dial_timeout"
+	connLifetimeParam = "conn_max_lifetime"
+	connLifetime      = "100ms"
 )
 
 var (
@@ -82,6 +84,8 @@ func exporterConfig(factory exporter.Factory, cfg Config) (*clickhouseexporter.C
 	exporterCfg.Compress = compression
 	exporterCfg.ConnectionParams = map[string]string{
 		dialTimeoutParam: cfg.DialTimeout.String(),
+		// A connection keeps buffers as large as its largest insert, so each insert opens its own.
+		connLifetimeParam: connLifetime,
 	}
 	exporterCfg.TimeoutSettings.Timeout = cfg.Timeout
 	queue := groupCommit(cfg)

@@ -57,10 +57,11 @@ global:
       block_on_overflow: true
       # @schema additionalProperties: false
       batch:
-        # Keep protobuf exports below the ingest service's default decompressed limit.
+        # The ingest service drops records from a request whose rows take over 80 MiB. One resource's records of
+        # 48 bytes or more, with the attributes the collectors add, fit in a batch of this size.
         sizer: bytes
         min_size: 1048576
-        max_size: 4194304
+        max_size: 1048576
         flush_timeout: 1s
     retry:
       initial_interval: 1s
