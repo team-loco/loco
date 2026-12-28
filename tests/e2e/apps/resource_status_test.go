@@ -178,7 +178,7 @@ func (s *status) failedRolloutKeepsServing(t *testing.T) {
 	p.MustGet(t, &replicaSets, "-n", w.Namespace, "replicasets", "-l", selector)
 	oldHash := replicaSets.Items[0].Labels["pod-template-hash"]
 
-	requests := startPoller(t, p.Namespace, "e2e-rollout-poller", gatewayURL(t), host)
+	requests := startPoller(t, p.Namespace, "e2e-rollout-poller", "https://"+host+"/", gatewayIP(t))
 	servedBefore := requests().success
 	samples := sampleReplicaSets(t, w.Namespace, selector)
 

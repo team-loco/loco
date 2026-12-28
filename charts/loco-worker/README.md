@@ -46,6 +46,8 @@ The Placement and build controllers run `controller.replicas` and `builds.contro
 
 Envoy Gateway uses `GatewayNamespace` deployment mode so each proxy runs beside its Gateway. Application ingress policies require that placement. Envoy sends its metrics to the workload collector through a `Backend` that names the collector Service by DNS. When reusing a controller, keep `config.envoyGateway.provider.kubernetes.deploy.type: GatewayNamespace` and `config.envoyGateway.extensionApis.enableBackend: true`; the chart's bundled controller sets both.
 
+The Gateway serves applications over HTTPS only. On port 80 it answers every hostname under an app domain with a 301 redirect to the same host and path over HTTPS, so applications receive no plain HTTP requests from visitors.
+
 With an HTTPS `env.CONTROL_PLANE_URL`, the gateway serves a Loco error page for unmatched application hostnames through the control-plane API. Envoy validates the API's TLS certificate against system trust roots. The chart creates a `<release>-fallback` namespace for the route and its external backend. HTTP control-plane URLs do not enable the fallback.
 
 The Gateway terminates TLS with a Secret in the Helm release's namespace. By default the chart creates a Let's Encrypt ACME ClusterIssuer and one wildcard Certificate per app domain in `global.domain.apps`: `<release>-<domain>` covers `*.<domain>` and writes the Secret `<release>-<domain>-tls`, which that domain's HTTPS listener serves. Each listener's certificate covers only its own domain, so Envoy Gateway negotiates HTTP/2 on every app listener. Each entry in `certManager.additionalDNSNames` joins the Certificate of the longest app domain it falls under, and rendering fails for an entry under none.
@@ -102,7 +104,7 @@ certManager:
 
 `envoyProxy.proxyProtocol` makes Envoy read the client's address from the PROXY header a TCP load balancer sends, and pass it on in `X-Forwarded-For`. `mode: required` refuses a connection without the header; `optional` accepts both. Either needs `externalTrafficPolicy: Local` on the Service and `trustedCIDRs`, the addresses the load balancer connects from: a NetworkPolicy `allow-gateway-proxy-ingress` admits only those to the Gateway's listeners. It cannot be combined with `envoyProxy.http3`: Envoy refuses a UDP listener that reads the PROXY protocol. [Client addresses](../../docs/content/reference/installation.md#client-addresses) describes the load balancer's side and the order to turn both on.
 
-The Gateway's Envoy Service uses Envoy Gateway's defaults unless `envoyProxy.service` supplies native [EnvoyService settings](https://gateway.envoyproxy.io/docs/api/extension_types/#kubernetesservicespec). For a kind installation with host port mappings, expose HTTP on a fixed NodePort:
+The Gateway's Envoy Service uses Envoy Gateway's defaults unless `envoyProxy.service` supplies native [EnvoyService settings](https://gateway.envoyproxy.io/docs/api/extension_types/#kubernetesservicespec). For a kind installation with host port mappings, expose HTTPS on a fixed NodePort:
 
 ```yaml
 envoyProxy:
@@ -114,11 +116,11 @@ envoyProxy:
       value:
         spec:
           ports:
-            - port: 80
-              nodePort: 30080
+            - port: 443
+              nodePort: 30443
 ```
 
-Envoy Gateway creates and reconciles this Service. `externalTrafficPolicy: Cluster` allows a kind host mapping to reach the proxy even when the proxy pod runs on another node. Map the kind node's port `30080` to the desired host port. The patch merges the HTTP listener's generated Service port and preserves its generated target port.
+Envoy Gateway creates and reconciles this Service. `externalTrafficPolicy: Cluster` allows a kind host mapping to reach the proxy even when the proxy pod runs on another node. Map the kind node's port `30443` to host port 443. The patch merges the HTTPS listener's generated Service port and preserves its generated target port.
 
 ## Environment Secrets
 

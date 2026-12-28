@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -311,15 +312,17 @@ func tag(reference string) string        { return reference[strings.LastIndex(re
 
 // GatewayHTTPS requests path at host through the gateway's HTTPS listener and returns the status.
 // It trusts only the run's gateway certificate and checks it covers host.
-func (p *Platform) GatewayHTTPS(ctx context.Context, host, path string) (int, error) {
-	response, err := p.GatewayHTTPSResponse(ctx, host, path)
+func (p *Platform) GatewayHTTPS(ctx context.Context, host, path string, header http.Header) (int, error) {
+	response, err := p.GatewayHTTPSResponse(ctx, host, path, header)
 	if err != nil {
 		return 0, err
 	}
 	return response.StatusCode, response.Body.Close()
 }
 
-func (p *Platform) GatewayHTTPSResponse(ctx context.Context, host, path string) (*http.Response, error) {
+func (p *Platform) GatewayHTTPSResponse(
+	ctx context.Context, host, path string, header http.Header,
+) (*http.Response, error) {
 	roots, err := p.gatewayRoots()
 	if err != nil {
 		return nil, err
@@ -327,7 +330,8 @@ func (p *Platform) GatewayHTTPSResponse(ctx context.Context, host, path string) 
 	client := http.Client{
 		Timeout: 10 * time.Second,
 		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{RootCAs: roots, ServerName: host, MinVersion: tls.VersionTLS12},
+			DisableKeepAlives: true,
+			TLSClientConfig:   &tls.Config{RootCAs: roots, ServerName: host, MinVersion: tls.VersionTLS12},
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
@@ -338,5 +342,6 @@ func (p *Platform) GatewayHTTPSResponse(ctx context.Context, host, path string) 
 		return nil, err
 	}
 	request.Host = host
+	maps.Copy(request.Header, header)
 	return client.Do(request)
 }
