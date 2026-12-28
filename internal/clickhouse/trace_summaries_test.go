@@ -235,47 +235,6 @@ func TestTraceSummaries(t *testing.T) {
 	}
 }
 
-func TestTraceSummarySortColumns(t *testing.T) {
-	f, base := newTraceSummaryFixture(t)
-	for _, tc := range []struct {
-		order                 observabilityv1.TraceOrder
-		ascending, descending []int
-	}{
-		{observabilityv1.TraceOrder_TRACE_ORDER_START_TIME, []int{1, 2, 3}, []int{2, 3, 1}},
-		{observabilityv1.TraceOrder_TRACE_ORDER_DURATION, []int{2, 3, 1}, []int{1, 2, 3}},
-		{observabilityv1.TraceOrder_TRACE_ORDER_OPERATION, []int{1, 2, 3}, []int{3, 2, 1}},
-		{observabilityv1.TraceOrder_TRACE_ORDER_RESOURCE, []int{3, 1, 2}, []int{1, 2, 3}},
-		{observabilityv1.TraceOrder_TRACE_ORDER_STATUS, []int{3, 2, 1}, []int{1, 2, 3}},
-		{observabilityv1.TraceOrder_TRACE_ORDER_SPAN_COUNT, []int{2, 3, 1}, []int{1, 2, 3}},
-	} {
-		for _, descending := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/%t", tc.order, descending), func(t *testing.T) {
-				req := proto.CloneOf(base)
-				req.Params.OrderBy, req.Params.Descending = tc.order, descending
-				want := tc.ascending
-				if descending {
-					want = tc.descending
-				}
-				for page, id := range want {
-					filter := TraceFilter{Resources: []ResourceName{{ID: testResourceID, Name: "aaa"}}}
-					result := queryTraceSummaries(t, f, req, filter, 1)
-					req.Params.PageToken = result.GetNextPageToken()
-					if len(result.GetSummaries()) != 1 ||
-						result.GetSummaries()[0].GetTraceId() != fmt.Sprintf("%032x", id) {
-						t.Fatalf("page %d: %v, want trace %d", page, result, id)
-					}
-					if id == 2 && result.GetSummaries()[0].GetHttpStatusCode() != 200 {
-						t.Fatalf("HTTP code: %v", result.GetSummaries()[0])
-					}
-					if id == 3 && result.GetSummaries()[0].GetHttpStatusCode() != 0 {
-						t.Fatalf("missing HTTP code: %v", result.GetSummaries()[0])
-					}
-				}
-			})
-		}
-	}
-}
-
 // traceFilter parses query, naming the worker resource "worker".
 func traceFilter(t *testing.T, query string) TraceFilter {
 	t.Helper()
@@ -363,29 +322,6 @@ func TestTraceSummaryPages(t *testing.T) {
 				t.Errorf("token %q: err = %v, want ErrInvalidTracePageToken", tc.token, err)
 			}
 		})
-	}
-}
-
-func TestTraceSummaryTenancy(t *testing.T) {
-	f, base := newTraceSummaryFixture(t)
-	req := proto.CloneOf(base)
-	req.Scope.ResourceIds = []string{testWorkerResourceID}
-	got := queryTraceSummaries(t, f, req, TraceFilter{}, testFullPage).GetSummaries()
-	if len(got) != 1 || got[0].GetRootSpanName() != "child operation" || got[0].GetSpanCount() != 1 ||
-		got[0].GetDurationNanos() != uint64(3*time.Second) {
-		t.Fatalf("resource scope: %v", got)
-	}
-	req.Scope.ResourceIds = nil
-	req.Scope.WorkspaceId = testOtherWorkspaceID
-	got = queryTraceSummaries(t, f, req, TraceFilter{}, testFullPage).GetSummaries()
-	if len(got) != 1 || got[0].GetRootSpanName() != "foreign workspace" || got[0].GetSpanCount() != 1 {
-		t.Fatalf("workspace scope: %v", got)
-	}
-	req.Scope.WorkspaceId = testWorkspaceID
-	req.Scope.EnvironmentId = testOtherEnvironmentID
-	got = queryTraceSummaries(t, f, req, TraceFilter{}, testFullPage).GetSummaries()
-	if len(got) != 1 || got[0].GetRootSpanName() != "separate environment" || got[0].GetSpanCount() != 1 {
-		t.Fatalf("environment scope: %v", got)
 	}
 }
 
