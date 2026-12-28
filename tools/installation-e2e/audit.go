@@ -18,7 +18,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -196,14 +195,7 @@ func auditExecutable() error {
 	if err = connection.SetDeadline(time.Now().Add(time.Second)); err != nil {
 		return errAuditDeadline
 	}
-	arguments := os.Args
-	if name == helmExecutable && slices.ContainsFunc(arguments, func(argument string) bool {
-		return strings.HasPrefix(argument, "oci://"+registryHost+"/")
-	}) {
-		// The fixture's registry serves no TLS.
-		arguments = append(arguments, "--plain-http")
-	}
-	if err = json.NewEncoder(connection).Encode(arguments); err != nil {
+	if err = json.NewEncoder(connection).Encode(os.Args); err != nil {
 		return errAuditWrite
 	}
 	var ack [1]byte
@@ -212,7 +204,7 @@ func auditExecutable() error {
 	}
 	// Paths are fixed in the fixture image; no shell or PATH lookup is involved.
 	//nolint:gosec // Fixed executable selected above; argv is forwarded without a shell.
-	if err = syscall.Exec(executable, arguments, os.Environ()); err != nil {
+	if err = syscall.Exec(executable, os.Args, os.Environ()); err != nil {
 		return errFixtureExecutable
 	}
 	return nil

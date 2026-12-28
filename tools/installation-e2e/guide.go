@@ -19,9 +19,6 @@ const (
 	guideSection = "## Install the charts with other tools\n"
 	guideFile    = "installation.md"
 	guideCharts  = "/platform/loco/charts"
-
-	fixtureRegionCountry     = "us"
-	fixtureRegionSubdivision = "ca"
 )
 
 // The shell blocks of guideSection, in order.
@@ -91,20 +88,18 @@ func (f *fixture) publishOlderChart(ctx context.Context, chart string) error {
 		return err
 	}
 	source := filepath.Join(directory, chart)
-	fields := map[string]string{filepath.Join(source, "values.yaml"): "releaseVersion"}
+	paths := []string{filepath.Join(source, "values.yaml")}
 	for _, pattern := range []string{"files/crds/*.yaml", "charts/clickhouse/charts/*/crds/*.yaml"} {
 		crds, err := filepath.Glob(filepath.Join(source, pattern))
 		if err != nil {
 			return err
 		}
-		for _, crd := range crds {
-			fields[crd] = "description"
-		}
+		paths = append(paths, crds...)
 	}
-	for path, field := range fields {
-		expression := fmt.Sprintf(
-			`(.. | select(tag == "!!map" and has(%[1]q)) | .%[1]s | select(tag == "!!str")) = %[2]q`,
-			field, baselineChartVersion)
+	expression := fmt.Sprintf(
+		`(.. | select((key == "releaseVersion" or key == "description") and tag == "!!str")) = %q`,
+		baselineChartVersion)
+	for _, path := range paths {
 		if _, err := command(ctx, f.root, nil, "yq", "-i", expression, path); err != nil {
 			return err
 		}
@@ -208,7 +203,7 @@ func registerWorker(ctx context.Context) error {
 		RequestId: uuid.NewString(),
 		Name:      installationName,
 		Target: &clusterv1.CreateClusterRequest_NewRegion{NewRegion: &clusterv1.NewRegion{
-			Country: fixtureRegionCountry, Subdivision: fixtureRegionSubdivision,
+			Country: "us", Subdivision: "ca",
 		}},
 	})
 	if err != nil {
@@ -225,20 +220,17 @@ func runGuide(ctx context.Context, version string, blocks ...int) error {
 		return err
 	}
 	_, section, _ := strings.Cut(string(guide), guideSection)
-	var commands []string
-	for part := range strings.SplitSeq(section, "```sh\n") {
-		block, _, _ := strings.Cut(part, "```")
-		commands = append(commands, block)
-	}
-	// The text before the first block is no command.
-	commands = commands[1:]
-	if len(commands) != guideBlocks {
-		return fmt.Errorf("%w: want %d, found %d", errGuideBlocks, guideBlocks, len(commands))
+	// parts[0] is the text before the first block, and each later part starts with a block.
+	parts := strings.Split(section, "```sh\n")
+	if len(parts)-1 != guideBlocks {
+		return fmt.Errorf("%w: want %d, found %d", errGuideBlocks, guideBlocks, len(parts)-1)
 	}
 	var script strings.Builder
-	script.WriteString(commands[guideRelease])
-	for _, block := range blocks {
-		script.WriteString(commands[block])
+	// The fixture's registry serves no TLS.
+	script.WriteString("helm() { command helm \"$@\" --plain-http; }\n")
+	for _, index := range append([]int{guideRelease}, blocks...) {
+		block, _, _ := strings.Cut(parts[index+1], "```")
+		script.WriteString(block)
 	}
 	text := strings.NewReplacer(
 		"version=X.Y.Z", "version="+version,
