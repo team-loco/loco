@@ -186,6 +186,20 @@ func TestAGroupIsRefusedWithoutARetry(t *testing.T) {
 	}
 }
 
+// TestARequestTheDecoderRefusesReturnsItsBudget sends a log time as a varint, which only the decoder refuses.
+func TestARequestTheDecoderRefusesReturnsItsBudget(t *testing.T) {
+	service, _, cp := newTestService(t, nil)
+	body := field(1, field(2, field(2, varint(1))))
+	if _, _, _, err := limitRows(logsMessage(), body, math.MaxInt64); err != nil {
+		t.Fatalf("measure: %v", err)
+	}
+	response := post(t, service, cp.bearer(), protobufContentType, "", body)
+	if response.Code != http.StatusBadRequest {
+		t.Errorf("status %d, want %d", response.Code, http.StatusBadRequest)
+	}
+	requireIdle(t, service)
+}
+
 func TestAWorkspaceIsNamedAsTheDecoderReadsIt(t *testing.T) {
 	workspace := func(id string) []byte {
 		return field(1, field(1, []byte(workspaceAttribute)), field(2, field(1, []byte(id))))
