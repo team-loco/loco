@@ -186,6 +186,7 @@ func collectorManifest(t *testing.T, releaseNamespace string, overrides ...strin
 	t.Helper()
 	values := writeFile(t, "metrics-values.yaml", fmt.Sprintf(`global:
   region: %[1]s
+  domain: {apps: [apps.metrics-e2e.test]}
   platformTelemetry:
     enabled: true
     platformOnly: true
