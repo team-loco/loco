@@ -67,7 +67,7 @@ func (t *tool) packagedChart(directory, name string, manifest releaseManifest) (
 	if err != nil {
 		return artifact{}, err
 	}
-	config, err := t.value("charts/"+name+"/Chart.yaml", "", "")
+	config, err := t.value("charts/"+name+"/Chart.yaml", "")
 	if err != nil {
 		return artifact{}, err
 	}

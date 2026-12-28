@@ -62,7 +62,9 @@ var _ = BeforeSuite(func() {
 		"gateway.envoyproxy.io_backendtrafficpolicies.yaml",
 	)
 	testEnv = &envtest.Environment{
-		CRDDirectoryPaths:     []string{filepath.Join("..", "..", "config", "crd", "bases"), routeCRD, policyCRD},
+		CRDDirectoryPaths: []string{
+			filepath.Join("..", "..", "..", "charts", "loco-worker", "files", "crds"), routeCRD, policyCRD,
+		},
 		ErrorIfCRDPathMissing: true,
 	}
 

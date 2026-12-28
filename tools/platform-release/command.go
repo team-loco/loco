@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
-	"golang.org/x/mod/semver"
 )
 
 const dockerCommand = "docker"
@@ -55,27 +54,10 @@ func (t *tool) command(args ...string) (*exec.Cmd, error) {
 	}
 }
 
-func (t *tool) value(path, key, ref string) (any, error) {
-	var data []byte
-	if ref == "" {
-		var err error
-		data, err = os.ReadFile(filepath.Join(t.root, path))
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		found, err := t.run("git", "ls-tree", "--name-only", ref, "--", path)
-		if err != nil {
-			return nil, err
-		}
-		if found == "" {
-			return nil, nil
-		}
-		out, err := t.run("git", "show", ref+":"+path)
-		if err != nil {
-			return nil, err
-		}
-		data = []byte(out)
+func (t *tool) value(path, key string) (any, error) {
+	data, err := os.ReadFile(filepath.Join(t.root, path))
+	if err != nil {
+		return nil, err
 	}
 	var document object
 	if err := yaml.Unmarshal(data, &document); err != nil {
@@ -92,16 +74,6 @@ func validateVersion(version string) error {
 		return fmt.Errorf("version must be X.Y.Z or X.Y.Z-rc.N without a v prefix: %s", version)
 	}
 	return nil
-}
-
-func compareVersions(a, b string) (int, error) {
-	if checkErr := validateVersion(a); checkErr != nil {
-		return 0, checkErr
-	}
-	if checkErr := validateVersion(b); checkErr != nil {
-		return 0, checkErr
-	}
-	return semver.Compare("v"+a, "v"+b), nil
 }
 
 func (t *tool) validateCommit(commit string) error {

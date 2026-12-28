@@ -175,29 +175,24 @@ func secretError(verb string, secret *corev1.Secret, err error) error {
 	return fmt.Errorf("%s Secret %s/%s: %w", verb, secret.Namespace, secret.Name, err)
 }
 
-// ApplyCRDs applies the release's Loco and Gateway API CRDs.
+// ApplyCRDs applies the release's Gateway API and Envoy Gateway CRDs.
 func (c *Cluster) ApplyCRDs(ctx context.Context, release Release) error {
-	for _, artifact := range platformrelease.CRDs {
-		crds, err := c.crds(ctx, release, artifact)
-		if err != nil {
-			return err
-		}
-		if err = c.applyCRDs(ctx, crds); err != nil {
-			return err
-		}
+	crds, err := c.gatewayCRDs(ctx, release)
+	if err != nil {
+		return err
 	}
-	return nil
+	return c.applyCRDs(ctx, crds)
 }
 
-// crds returns the CRDs in one of the release's artifacts.
-func (c *Cluster) crds(ctx context.Context, release Release, artifact string) ([]*unstructured.Unstructured, error) {
-	data, err := c.artifact(ctx, release, artifact)
+// gatewayCRDs returns the release's Gateway API and Envoy Gateway CRDs.
+func (c *Cluster) gatewayCRDs(ctx context.Context, release Release) ([]*unstructured.Unstructured, error) {
+	data, err := c.artifact(ctx, release, platformrelease.GatewayCRDs)
 	if err != nil {
 		return nil, err
 	}
 	files, err := archiveFiles(data)
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", artifact, err)
+		return nil, fmt.Errorf("read %s: %w", platformrelease.GatewayCRDs, err)
 	}
 	var crds []*unstructured.Unstructured
 	for file, content := range files {
@@ -206,7 +201,7 @@ func (c *Cluster) crds(ctx context.Context, release Release, artifact string) ([
 		}
 		objects, decodeErr := decodeObjects(content)
 		if decodeErr != nil {
-			return nil, fmt.Errorf("read %s of %s: %w", file, artifact, decodeErr)
+			return nil, fmt.Errorf("read %s of %s: %w", file, platformrelease.GatewayCRDs, decodeErr)
 		}
 		crds = append(crds, objects...)
 	}

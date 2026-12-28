@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/team-loco/loco/internal/platformrelease"
 )
 
 func bundleFixture(t *testing.T) (releaseManifest, releaseFiles, object) {
@@ -57,28 +59,22 @@ func TestCRDDriftChecksKeepSourcePollingAndFailureRetriesResponsive(t *testing.T
 	manifest, _, namespace := bundleFixture(t)
 	files, err := buildBundle(manifest, namespace)
 	require.NoError(t, err)
-	for _, name := range []string{placementsName, buildsName, gatewayName} {
-		t.Run(name, func(t *testing.T) {
-			prefix := "layers/crds/loco-" + name + "-crd-"
-			var custom, source object
-			require.NoError(t, json.Unmarshal(files[prefix+"kustomization.yaml"], &custom))
-			require.NoError(t, json.Unmarshal(files[prefix+"ocirepository.yaml"], &source))
-			require.Equal(t, "1h", fields(custom, "spec")[fieldInterval])
-			require.Equal(t, "5m", fields(custom, "spec")["retryInterval"])
-			require.Equal(t, "5m", fields(source, "spec")[fieldInterval])
-		})
-	}
+	prefix := "layers/crds/" + platformrelease.GatewayCRDs + "-"
+	var custom, source object
+	require.NoError(t, json.Unmarshal(files[prefix+"kustomization.yaml"], &custom))
+	require.NoError(t, json.Unmarshal(files[prefix+"ocirepository.yaml"], &source))
+	require.Equal(t, "1h", fields(custom, "spec")[fieldInterval])
+	require.Equal(t, "5m", fields(custom, "spec")["retryInterval"])
+	require.Equal(t, "5m", fields(source, "spec")[fieldInterval])
 }
 
-func TestOnlyCRDLayerPrunesItsPerCRDKustomizations(t *testing.T) {
+func TestCRDLayerPrunesTheBundleKustomizationWhichPrunesNoCRD(t *testing.T) {
 	t.Parallel()
 	manifest, _, namespace := bundleFixture(t)
 	files, err := buildBundle(manifest, namespace)
 	require.NoError(t, err)
 	type item struct {
-		APIVersion string         `json:"apiVersion"`
-		Kind       string         `json:"kind"`
-		Spec       map[string]any `json:"spec"`
+		Spec map[string]any `json:"spec"`
 	}
 	read := func(name string) item {
 		var got item
@@ -87,19 +83,8 @@ func TestOnlyCRDLayerPrunesItsPerCRDKustomizations(t *testing.T) {
 	}
 	require.Equal(t, true, read("worker/crds.yaml").Spec["prune"])
 	require.Equal(t, false, read("worker/namespaces.yaml").Spec["prune"])
-	perCRD := 0
-	for name := range files {
-		if !strings.HasPrefix(name, "layers/crds/") || name == "layers/crds/kustomization.yaml" {
-			continue
-		}
-		got := read(name)
-		require.Contains(t, []string{"OCIRepository", "Kustomization"}, got.Kind, name)
-		if got.Kind == "Kustomization" {
-			perCRD++
-			require.Equal(t, false, got.Spec["prune"], name)
-		}
-	}
-	require.Equal(t, 3, perCRD)
+	bundle := read("layers/crds/" + platformrelease.GatewayCRDs + "-kustomization.yaml")
+	require.Equal(t, false, bundle.Spec["prune"])
 }
 
 func TestBundleRevisionIncludesArtifactsAndImages(t *testing.T) {
@@ -169,16 +154,10 @@ func TestCanonicalJSONSortsKeysAndEscapesNonASCII(t *testing.T) {
 	require.True(t, bytes.Equal(want, got), "canonical JSON differs: want %q, got %q", want, got)
 }
 
-func TestVersionOrdering(t *testing.T) {
+func TestVersionFormat(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"v0.1.0", "1.2", "1.02.0", "1.2.3-beta.1", "1.2.3-rc.01", "1.2.3+build"} {
 		require.Error(t, validateVersion(version))
-	}
-	versions := []string{"0.1.0-rc.1", "0.1.0-rc.2", "0.1.0-rc.10", fixtureVersion, "0.2.0", "1.0.0"}
-	for index := 1; index < len(versions); index++ {
-		comparison, err := compareVersions(versions[index-1], versions[index])
-		require.NoError(t, err)
-		require.Negative(t, comparison)
 	}
 }
 

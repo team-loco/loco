@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check that every mirrored chart and CRD bundle equals the version already published; takes the owner/repository of the registry"
+#MISE description="Check that every mirrored chart and the Gateway CRD bundle equal the version already published; takes the owner/repository of the registry"
 set -euo pipefail
 
 exec go run ./tools/platform-release check-published --repository "${1:?usage: lint:published-versions owner/repository}"

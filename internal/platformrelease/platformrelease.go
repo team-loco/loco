@@ -1,4 +1,4 @@
-// Package platformrelease describes the Helm charts and CRDs a Loco release is made of. The Flux bundle and
+// Package platformrelease describes the Helm charts and the CRD bundle a Loco release is made of. The Flux bundle and
 // locoadm install the same ones with the same values.
 package platformrelease
 
@@ -35,8 +35,8 @@ const (
 // Images are the components a release publishes a container image for.
 var Images = []string{imageAgent, imageController, imageBuilder, imageObsProxy, imageAPI, imageUI}
 
-// CRDs are the artifacts holding the CRDs of Loco and the Gateway API.
-var CRDs = []string{"loco-placements-crd", "loco-builds-crd", "loco-gateway-crd"}
+// GatewayCRDs is the artifact holding the Gateway API and Envoy Gateway CRDs.
+const GatewayCRDs = "loco-gateway-crd"
 
 // Chart is one Helm release of an installation.
 type Chart struct {

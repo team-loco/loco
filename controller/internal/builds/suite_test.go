@@ -47,7 +47,7 @@ var _ = BeforeSuite(func() {
 
 	Expect(locov1alpha1.AddToScheme(scheme.Scheme)).To(Succeed())
 
-	crdPath := filepath.Join("..", "..", "config", "crd", "bases")
+	crdPath := filepath.Join("..", "..", "..", "charts", "loco-worker", "files", "crds")
 	testEnv = &envtest.Environment{
 		CRDDirectoryPaths:     []string{crdPath},
 		ErrorIfCRDPathMissing: true,

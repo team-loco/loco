@@ -73,10 +73,7 @@ builds:
 gateway-helm:
   enabled: true
 `))
-	write(
-		crdVersions,
-		encoded(object{placementsName: fixtureVersion, buildsName: fixtureVersion, gatewayName: fixtureVersion}),
-	)
+	write(crdVersions, encoded(object{gatewayName: fixtureVersion}))
 	for _, upstream := range upstreamCharts {
 		write(
 			upstream.path,
@@ -85,18 +82,6 @@ gateway-helm:
 					"chart":      strings.TrimSuffix(upstream.name, "-chart"),
 					"repository": "https://chart.example.invalid",
 					fieldVersion: "v1.0.0",
-				},
-			),
-		)
-	}
-	for _, entry := range crdSources[:2] {
-		write(
-			entry.path,
-			encoded(
-				object{
-					fieldAPIVersion: "apiextensions.k8s.io/v1",
-					fieldKind:       "CustomResourceDefinition",
-					fieldMetadata:   object{fieldName: entry.name},
 				},
 			),
 		)
@@ -182,21 +167,8 @@ func (fixture commandFixture) argument(flag string) string {
 }
 
 func (fixture commandFixture) git() error {
-	switch fixture.args[1] {
-	case "rev-parse":
+	if fixture.args[1] == "rev-parse" {
 		fmt.Print(os.Getenv("LOCO_RELEASE_TEST_HEAD"))
-	case "ls-tree":
-		fmt.Print(fixture.args[len(fixture.args)-1])
-	case "show":
-		_, path, _ := strings.Cut(fixture.args[2], ":")
-		data, err := fixture.read(filepath.Join("base", path))
-		if os.IsNotExist(err) {
-			data, err = fixture.read(path)
-		}
-		if err != nil {
-			return err
-		}
-		fmt.Print(string(data))
 	}
 
 	return nil

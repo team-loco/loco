@@ -15,17 +15,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-tools
       - run: mise run test:platform-release
       - run: mise run test:platform-render
       - run: mise run test:gitops
-      - name: Check that changed CRD bundles bump their versions
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: mise run lint:crd-versions "origin/$BASE_REF"
-      - name: Check that mirrored charts and CRD bundles match the versions already published
+      - name: Check that mirrored charts and the Gateway CRD bundle match the versions already published
         env:
           RELEASE_REPOSITORY: ${{ github.repository }}
         run: mise run lint:published-versions "${RELEASE_REPOSITORY,,}"
@@ -58,7 +53,7 @@ jobs:
           mise run test:platform-render
           mise run test:gitops
 
-      - name: Publish every CRD bundle and mirrored chart version not yet in the registry
+      - name: Publish the Gateway CRD bundle and mirrored chart versions not yet in the registry
         env:
           RELEASE_REPOSITORY: ${{ github.repository }}
         run: |

@@ -17,7 +17,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -463,16 +462,13 @@ func testRelease(t *testing.T) install.Release {
 	for _, image := range platformrelease.Images {
 		release.Images[image] = "registry.example.test/" + image + "@sha256:" + strings.Repeat("a", 64)
 	}
-	artifacts := map[string]string{}
-	for _, name := range platformrelease.CRDs {
-		artifacts[name] = "crd.yaml"
-	}
+	artifacts := map[string]string{platformrelease.GatewayCRDs: "crd.yaml"}
 	for _, chart := range platformrelease.Charts {
 		artifacts[chart.Artifact] = chart.Release + "/Chart.yaml"
 	}
 	for artifact, file := range artifacts {
 		content := fmt.Sprintf("apiVersion: v2\nname: %s\nversion: 1.0.0\n", filepath.Dir(file))
-		if slices.Contains(platformrelease.CRDs, artifact) {
+		if artifact == platformrelease.GatewayCRDs {
 			content = fmt.Sprintf(
 				"apiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\nmetadata: {name: %s}\n", artifact,
 			)

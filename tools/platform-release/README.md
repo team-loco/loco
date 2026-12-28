@@ -2,23 +2,22 @@
 
 The release CLI is Go code in `tools/platform-release`, split by command execution, registry publication, artifact packaging, bundle rendering and local builds. The `mise run release:*` tasks run it with `go run ./tools/platform-release`.
 
-A release publishes the two Loco charts at the Loco version, with their image digests as defaults. Each CRD bundle and mirrored chart is versioned on its own and published as an immutable OCI artifact. A Flux OCI bundle, published with each release, pins chart, CRD bundle and image digests for control-plane and worker clusters.
+A release publishes the two Loco charts at the Loco version, with their image digests as defaults. The Gateway CRD bundle and each mirrored chart are versioned on their own and published as immutable OCI artifacts. A Flux OCI bundle, published with each release, pins chart, CRD bundle and image digests for control-plane and worker clusters.
 
-## Charts and CRD bundles
+## Charts and the CRD bundle
 
 A release packages `loco-control-plane` and `loco-worker` at version `X.Y.Z`. It writes the image digests, `releaseVersion` and the worker's `gateway-helm.enabled: false` into the packaged `values.yaml`, and sets `appVersion` to the same version. In the source, `Chart.yaml` stays at `0.0.0`, without an `appVersion` or a default Loco image tag.
 
-The Placement, Build and Gateway CRD bundles take their versions from `tools/platform-release/crds.yaml`. The Gateway bundle holds the CRDs of the `gateway-helm` dependency `charts/loco-worker/Chart.yaml` pins. The cert-manager and CloudNativePG charts are mirrored at the upstream versions `charts/cert-manager.yaml` and `charts/cloudnative-pg.yaml` pin. Envoy Gateway is mirrored as its own chart at the `gateway-helm` version the worker chart pins.
+The worker chart holds the Placement and Build CRDs. The Gateway CRD bundle takes its version from `tools/platform-release/crds.yaml` and holds the CRDs of the `gateway-helm` dependency `charts/loco-worker/Chart.yaml` pins, which are too big for a Helm release. The cert-manager and CloudNativePG charts are mirrored at the upstream versions `charts/cert-manager.yaml` and `charts/cloudnative-pg.yaml` pin. Envoy Gateway is mirrored as its own chart at the `gateway-helm` version the worker chart pins.
 
-Bump a CRD bundle's version when its CRD file or the `gateway-helm` dependency changes. Pull requests run these checks:
+Bump the CRD bundle's version when the `gateway-helm` dependency changes. Pull requests run these checks:
 
 ```sh
 mise run lint:charts
-mise run lint:crd-versions
 mise run lint:published-versions OWNER/REPOSITORY
 ```
 
-`lint:charts` runs `ct lint` on the changed charts. `lint:crd-versions` compares against the merge base with `origin/main`; pass another ref as its argument for a stacked branch. `lint:published-versions` packages every mirrored chart and CRD bundle and compares each with the same version in the registry, the comparison below; it fails a pull request that changes a bundle's content without a version bump.
+`lint:charts` runs `ct lint` on the changed charts. `lint:published-versions` packages the CRD bundle and every mirrored chart and compares each with the same version in the registry, the comparison below; it fails a pull request that changes their content without a version bump.
 
 Every push to `main` that touches charts, CRDs or this tooling runs `mise run release:artifacts`. It publishes each version the registry does not hold yet and skips a version already published with the same content. A version already published with different content fails the run. The check compares the files inside the published layer with the new package and ignores tar metadata and compression, so repackaging the same content compares equal. A failure names the differing files.
 
@@ -46,8 +45,6 @@ charts/loco-control-plane
 charts/cert-manager
 charts/cloudnative-pg
 charts/gateway-helm
-crds/placements
-crds/builds
 crds/gateway
 platform
 ```
@@ -71,7 +68,7 @@ Point an `OCIRepository` named `platform-bundle` in `flux-system` at the `platfo
 
 The namespace layer uses Flux's bootstrap permissions to create the reconciler identity. The other layers use that service account. The operator's `loco-cluster-config` Kustomization depends on `loco-namespaces`, decrypts standalone Secrets and can install an issuer. Each internal dependency checks the bundle content revision, observed generation and Ready condition, including during uncommitted local builds from one commit.
 
-Each Helm release accepts an optional `<release>-values` ConfigMap and `<release>-secrets` Secret, with a `values.yaml` key. Values sources are operator-owned; credentials belong in standalone Secrets referenced by name. Bundle values pin Loco images and disable the gateway subchart in the worker release. Envoy Gateway runs separately in `GatewayNamespace` mode. The `loco-crds` layer prunes, so when a release stops shipping a CRD the upgrade removes that CRD's Kustomization and `OCIRepository`. The CRD and its objects stay: each per-CRD Kustomization disables pruning, so deleting it deletes nothing it applied, and each CRD also carries prune protection.
+Each Helm release accepts an optional `<release>-values` ConfigMap and `<release>-secrets` Secret, with a `values.yaml` key. Values sources are operator-owned; credentials belong in standalone Secrets referenced by name. Bundle values pin Loco images and disable the gateway subchart in the worker release. Envoy Gateway runs separately in `GatewayNamespace` mode. The `loco-crds` layer prunes, so when a release stops shipping a CRD the upgrade removes that CRD's Kustomization and `OCIRepository`. The CRD and its objects stay: the Kustomization of a CRD bundle disables pruning, so deleting it deletes nothing it applied, and each CRD also carries prune protection.
 
 CRD Kustomizations check for drift every hour, reducing repeated schema validation by the Kubernetes API server. Failed reconciliations retry every five minutes. Their OCI sources still poll every five minutes; Flux handles source revision and Kustomization spec changes immediately, outside the drift interval. Manual changes to installed CRDs can therefore persist for up to an hour before automatic correction.
 
@@ -81,7 +78,7 @@ Worker values set `agent.joinToken.existingSecret`, `global.region` and `global.
 
 `locoadm install` and `locoadm upgrade` read a local `release.json` with `--release FILE`.
 
-`release:local` builds the checkout, including uncommitted changes, into a registry you run. It packages the mirrored charts and CRD bundles, builds and pushes the six images concurrently for the Docker daemon's platform, then publishes the Loco charts and the layered Flux bundle after every image succeeds. It uses version `0.0.0-local.g<commit>`, replacing an earlier push of that version. `--push` is the registry address on this machine, served over plain HTTP when it is `localhost:<port>`, a loopback or a private (RFC 1918) address. `--address` is the name the `release.json` gives the same registry, which both `locoadm` and the cluster's nodes must reach. The registry must allow anonymous pulls of the pushed repositories.
+`release:local` builds the checkout, including uncommitted changes, into a registry you run. It packages the mirrored charts and the Gateway CRD bundle, builds and pushes the six images concurrently for the Docker daemon's platform, then publishes the Loco charts and the layered Flux bundle after every image succeeds. It uses version `0.0.0-local.g<commit>`, replacing an earlier push of that version. `--push` is the registry address on this machine, served over plain HTTP when it is `localhost:<port>`, a loopback or a private (RFC 1918) address. `--address` is the name the `release.json` gives the same registry, which both `locoadm` and the cluster's nodes must reach. The registry must allow anonymous pulls of the pushed repositories.
 
 ```sh
 mise run release:local -- --repository team-loco/loco \
@@ -104,6 +101,5 @@ Validate packaging and failure paths without registry writes:
 mise run test:platform-release
 mise run test:platform-render
 mise run lint:charts
-mise run lint:crd-versions
 mise run lint:actions
 ```

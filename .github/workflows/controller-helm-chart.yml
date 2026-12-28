@@ -57,7 +57,7 @@ jobs:
           make -C controller docker-build IMG="$CONTROLLER_IMAGE:$IMAGE_TAG"
           kind load docker-image "$CONTROLLER_IMAGE:$IMAGE_TAG"
 
-      - name: Apply the CRDs
+      - name: Apply the Gateway API and Envoy Gateway CRDs
         run: mise run crds:apply
         env:
           KIND_CLUSTER: kind

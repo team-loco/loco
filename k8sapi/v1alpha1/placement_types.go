@@ -284,6 +284,7 @@ type PlacementStatus struct {
 
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
+// +kubebuilder:metadata:annotations="helm.sh/resource-policy=keep"
 
 // Placement is the Schema for the placements API
 type Placement struct {

@@ -21,6 +21,8 @@ var (
 	)
 	// testInputs are files outside a module that its test task reads.
 	testInputs = map[string]filter{
+		// The envtest suites install the CRDs from the worker chart.
+		"controller": mustFilter("charts/loco-worker/files/crds/**"),
 		// The install tests render both charts.
 		"cmd": mustFilter("charts/loco-worker/**", "charts/loco-control-plane/**"),
 		"observability-proxy": mustFilter(
@@ -28,7 +30,7 @@ var (
 			"charts/loco-worker/values.yaml", "charts/loco-control-plane/values.yaml",
 			// The task renders the whole worker chart to get the collector's settings and mints its token with the tool.
 			"charts/loco-worker/templates/**", "charts/loco-worker/Chart.yaml", "charts/loco-worker/Chart.lock",
-			"tools/ingesttoken/**",
+			"charts/loco-worker/files/**", "tools/ingesttoken/**",
 			// The proxy's task also runs these root packages' tests against ClickHouse.
 			"internal/clickhouse/**",
 		),

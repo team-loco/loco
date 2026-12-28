@@ -45,7 +45,7 @@ help: ## Display this help.
 
 .PHONY: manifests
 manifests: ## Generate WebhookConfiguration, ClusterRole and CustomResourceDefinition objects.
-	"$(CONTROLLER_GEN)" crd webhook paths="../k8sapi/..." output:crd:artifacts:config=config/crd/bases
+	"$(CONTROLLER_GEN)" crd webhook paths="../k8sapi/..." output:crd:artifacts:config=../charts/loco-worker/files/crds
 	"$(CONTROLLER_GEN)" rbac:roleName=manager-role paths="./internal/controller/..." output:rbac:artifacts:config=config/rbac
 	"$(CONTROLLER_GEN)" rbac:roleName=build-manager-role paths="./internal/builds/..." output:rbac:artifacts:config=config/rbac/builds
 
