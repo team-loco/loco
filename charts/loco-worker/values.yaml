@@ -794,7 +794,8 @@ nodeCollector:
             action: delete
       # Every OTLP entry point deletes what SDK resource detectors add, and any k8s. key an app sets
       # itself, right after the client's tenancy; k8s_attributes then adds the pod's own. Metrics keep
-      # service.instance.id, which keeps each process's cumulative series apart.
+      # service.instance.id, which keeps each process's cumulative series apart. The names an app gives its
+      # scopes, spans and metrics, and a metric's description and unit, are cut to 1 KiB.
       transform/sdk_resource: &sdkResource
         error_mode: ignore
         metric_statements:
@@ -808,12 +809,31 @@ nodeCollector:
               - delete_matching_keys(attributes, "^telemetry\\.(sdk|distro)\\.")
               - delete_matching_keys(attributes, "^container\\.id$")
               - delete_matching_keys(attributes, "^k8s\\.")
-        log_statements: &sdkRecordStatements
+          - &scopeNames
+            context: scope
+            statements:
+              # Lengths are in bytes; true keeps the cut between characters.
+              - set(name, Substring(name, 0, 1024, true)) where Len(name) > 1024
+              - set(version, Substring(version, 0, 1024, true)) where Len(version) > 1024
+          - context: metric
+            statements:
+              - set(name, Substring(name, 0, 1024, true)) where Len(name) > 1024
+              - set(description, Substring(description, 0, 1024, true)) where Len(description) > 1024
+              - set(unit, Substring(unit, 0, 1024, true)) where Len(unit) > 1024
+        log_statements:
           - *sdkDetectorKeys
-          - context: resource
+          - &sdkInstanceID
+            context: resource
             statements:
               - delete_key(attributes, "service.instance.id")
-        trace_statements: *sdkRecordStatements
+          - *scopeNames
+        trace_statements:
+          - *sdkDetectorKeys
+          - *sdkInstanceID
+          - *scopeNames
+          - context: span
+            statements:
+              - set(name, Substring(name, 0, 1024, true)) where Len(name) > 1024
       transform/log_severity:
         error_mode: silent
         log_statements:

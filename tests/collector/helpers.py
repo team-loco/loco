@@ -162,7 +162,7 @@ def read_output(collector, items, count):
             return None
         found = [
             item
-            for line in output.read_text().split("\n")[:-1]
+            for line in output.read_bytes().split(b"\n")[:-1]
             for item in items(json.loads(line))
         ]
         return found if len(found) >= count else None
