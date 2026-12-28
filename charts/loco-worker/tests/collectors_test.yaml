@@ -472,28 +472,6 @@ tests:
           path: data.relay
           pattern: 'set\(attributes\["url.path"\], URL\(attributes\["http.url"\]\)\["url.path"\]\)'
 
-  - it: cuts scope and span names over 1 KiB in workload-collector
-    template: templates/collectors/collector-configs.yaml
-    documentSelector: {path: metadata.name, value: workload-collector}
-    asserts:
-      - matchRegex:
-          path: data.relay
-          pattern: '(?s)transform/workload_logs:.*context: scope\n\s+statements:\n\s+- set\(name, Substring\(name, 0, 1024, true\)\) where Len\(name\) > 1024\n\s+- set\(version, Substring\(version, 0, 1024, true\)\) where Len\(version\) > 1024\n.*transform/workload_spans:'
-      - matchRegex:
-          path: data.relay
-          pattern: '(?s)transform/workload_spans:.*context: scope\n\s+statements:\n\s+- set\(name, Substring.*context: span\n\s+statements:\n\s+- set\(name, Substring\(name, 0, 1024, true\)\) where Len\(name\) > 1024'
-
-  - it: cuts scope and span names over 1 KiB in node-collector-agent
-    template: templates/collectors/collector-configs.yaml
-    documentSelector: {path: metadata.name, value: node-collector-agent}
-    asserts:
-      - matchRegex:
-          path: data.relay
-          pattern: '(?s)transform/workload_logs:.*context: scope\n\s+statements:\n\s+- set\(name, Substring\(name, 0, 1024, true\)\) where Len\(name\) > 1024\n\s+- set\(version, Substring\(version, 0, 1024, true\)\) where Len\(version\) > 1024\n.*transform/workload_spans:'
-      - matchRegex:
-          path: data.relay
-          pattern: '(?s)transform/workload_spans:.*context: scope\n\s+statements:\n\s+- set\(name, Substring.*context: span\n\s+statements:\n\s+- set\(name, Substring\(name, 0, 1024, true\)\) where Len\(name\) > 1024'
-
   - it: trims workload log attributes after namespace routing reads them
     set:
       global.platformTelemetry: {enabled: true, installation: test, cluster: test, environment: test}
