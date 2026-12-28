@@ -864,12 +864,18 @@ nodeCollector:
         trace_statements: *replicaStatements
       # Workload logs keep only the loco. attributes. The Kubernetes attributes go last, after
       # namespace routing and the replica name read them; an app's own SDK attributes stay.
+      # A scope name or version over 1 KiB is cut to 1 KiB.
       transform/workload_logs: &workloadLogs
         error_mode: ignore
         log_statements:
           - context: resource
             statements:
               - delete_matching_keys(attributes, "^(container\\.image\\..+|k8s\\.(cluster|container|cronjob|daemonset|deployment|job|namespace|node|pod|replicaset|statefulset)\\..+)$")
+          - context: scope
+            statements: &scopeNames
+              # Lengths are in bytes; true keeps the cut between characters.
+              - set(name, Substring(name, 0, 1024, true)) where Len(name) > 1024
+              - set(version, Substring(version, 0, 1024, true)) where Len(version) > 1024
           - context: log
             statements: &currentHttpNames
               # HTTP attributes take their current OpenTelemetry names; Envoy and older SDKs send the old ones.
@@ -883,12 +889,18 @@ nodeCollector:
               - delete_key(attributes, "http.url") where attributes["url.full"] != nil
               - delete_key(attributes, "http.target") where attributes["url.path"] != nil
       # Workload spans keep the loco. attributes and an app's own SDK attributes.
+      # A span name, scope name or scope version over 1 KiB is cut to 1 KiB.
       transform/workload_spans: &workloadSpans
         error_mode: ignore
         trace_statements:
           - context: resource
             statements:
               - delete_matching_keys(attributes, "^(container\\.image\\..+|k8s\\.(cluster|container|cronjob|daemonset|deployment|job|namespace|node|replicaset|statefulset)\\..+|k8s\\.pod\\.uid|loco\\.build\\.id)$")
+          - context: scope
+            statements: *scopeNames
+          - context: span
+            statements:
+              - set(name, Substring(name, 0, 1024, true)) where Len(name) > 1024
           - context: span
             statements: *currentHttpNames
       # Container log records keep only their stream; multiline joining reads the file path first.
