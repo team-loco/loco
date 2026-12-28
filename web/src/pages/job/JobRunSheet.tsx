@@ -342,8 +342,8 @@ export function JobRunSheet({
 			}}
 		>
 			<SheetContent size="wide">
-				<SheetHeader>
-					<div className="flex min-w-0 flex-1 items-center gap-2.5">
+				<SheetHeader className="flex-wrap gap-x-1 gap-y-2 pr-12">
+					<div className="flex min-w-0 flex-auto flex-wrap items-center gap-2">
 						<SheetTitle className="shrink-0 text-[20px] font-normal tracking-[-0.02em]">
 							Run {runId === null ? "" : formatShortId(runId)}
 						</SheetTitle>
@@ -353,7 +353,7 @@ export function JobRunSheet({
 						<Button
 							variant="outline"
 							size="sm"
-							className="mr-1.5"
+							className="mr-0.5"
 							disabled={!canWrite || runBlocked !== undefined}
 							title={canWrite ? runBlocked : NEEDS_WRITE}
 							onClick={onRunAgain}
