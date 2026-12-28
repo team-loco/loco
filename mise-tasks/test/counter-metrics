@@ -59,7 +59,7 @@ if [ -z "${LOCO_TEST_CLICKHOUSE_URL:-}" ]; then
     {
         echo '<clickhouse>'
         yq '.clickhouse.clickhouse.keeperConfig' "$root/charts/loco-control-plane/values.yaml"
-        echo '<max_server_memory_usage>1073741824</max_server_memory_usage><mark_cache_size>67108864</mark_cache_size></clickhouse>'
+        echo '<mark_cache_size>67108864</mark_cache_size></clickhouse>'
     } >"$work_dir/server.xml"
     chmod a+r "$work_dir/server.xml"
     go -C "$root" run ./tools/pullimage "$image"
