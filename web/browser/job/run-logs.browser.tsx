@@ -48,6 +48,7 @@ test("a run's log with more lines than it shows says so", async () => {
 			onCancel={noop}
 			onOpenRun={noop}
 			onRunAgain={noop}
+			runBlocked={undefined}
 			onClose={noop}
 		/>,
 		{ api },

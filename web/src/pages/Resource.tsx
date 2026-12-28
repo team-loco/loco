@@ -11,6 +11,7 @@ import { toast } from "@/lib/toast";
 import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
 import { createDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import { DeploymentTrigger, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
+import { getSource } from "@gen/loco/github/v1/github-GitHubService_connectquery";
 import {
 	deleteResource,
 	getResource,
@@ -73,7 +74,7 @@ import { ResourceSkeleton } from "@/pages/resource/ResourceSkeleton";
 import { DeploymentProgress } from "@/pages/resource/DeploymentProgress";
 import { queryStr, quoteValue } from "@/pages/observability/query";
 import { LeaveGuard } from "@/pages/resource/LeaveGuard";
-import { baseline, changedFields, type SettingsDraft } from "@/pages/resource/settings-draft";
+import { baseline, changedFields, savableDraft, type SettingsDraft } from "@/pages/resource/settings-draft";
 import { SETTINGS_FOCUSES, SettingsView } from "@/pages/resource/SettingsView";
 import { SettingsSaveErrorsContext } from "@/pages/resource/SettingsSections";
 import { useSaveSettings } from "@/pages/resource/useSaveSettings";
@@ -177,6 +178,13 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 			await invalidateWorkspaceResources(queryClient, transport, resource.workspaceId);
 		},
 	});
+
+	// An image typed before a repository was connected is not an unsaved change.
+	const sourceQuery = useQuery(
+		getSource,
+		{ resourceId, environmentId: environmentId ?? "" },
+		{ enabled: draft.image !== undefined && environmentId !== undefined },
+	);
 
 	const [search] = useSearchParams();
 	const rawTab = search.get("tab");
@@ -463,7 +471,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 		<Page className="gap-5">
 			<PageCommands items={pageCommands} />
 			<LeaveGuard
-				dirty={!del.isPending && changedFields(draft, base).size > 0}
+				dirty={!del.isPending && changedFields(savableDraft(draft, sourceQuery.data?.source), base).size > 0}
 				what={
 					<>
 						the settings of <InlineCode>{resource.name}</InlineCode>

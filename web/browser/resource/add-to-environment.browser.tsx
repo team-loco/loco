@@ -116,7 +116,8 @@ test("a job not in the environment adds itself the same way", async () => {
 	await add().click();
 	await expect.poll(() => fixture.api.requests(EnvironmentService, "addResource")).toHaveLength(1);
 	await expect.element(notIn()).not.toBeInTheDocument();
-	await expect.element(runNow).toBeEnabled();
+	await expect.element(page.getByText("Deploy the job first.", { exact: true }).first()).toBeVisible();
+	await expect.element(runNow).toBeDisabled();
 	expect(fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
 });
 

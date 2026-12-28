@@ -113,6 +113,7 @@ export function JobChart({
 	selectedRunId,
 	firstRun,
 	manual,
+	runBlocked,
 	onOpenRun,
 }: {
 	activity: JobActivity | undefined;
@@ -127,11 +128,14 @@ export function JobChart({
 	/** When the next run starts, for the empty state; empty when unknown. */
 	firstRun: string;
 	manual: boolean;
+	/** Why no run can start; undefined when one can. */
+	runBlocked: string | undefined;
 	onOpenRun: (runId: string) => void;
 }) {
-	const emptyHint = manual
+	const readyHint = manual
 		? "Use Run now to start a run."
 		: `${firstRun && `The next run starts ${firstRun}. `}Use Run now to try it sooner.`;
+	const emptyHint = runBlocked ?? readyHint;
 	const pref = useJobTimePreferences();
 	const rangeMs = RANGES.find((r) => r.value === range)?.ms ?? 0;
 	const bucketCount = BUCKETS[range];

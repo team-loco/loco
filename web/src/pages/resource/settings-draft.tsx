@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { DefaultServiceConfig } from "@gen/loco/config/v1/config_pb";
 import { withCode } from "@/components/design/InlineCode";
 import { clone, create, equals } from "@bufbuild/protobuf";
+import type { Source } from "@gen/loco/github/v1/github_pb";
 import {
 	BuildSourceSchema,
 	DeploymentSpecSchema,
@@ -362,6 +363,15 @@ export function effectiveDraft(draft: SettingsDraft, base: Baseline): SettingsDr
 			!differs(next.observability.traceSampling, base.observability.traceSampling),
 	};
 	return Object.fromEntries(Object.entries(draft).filter(([k]) => unchanged[k] !== true));
+}
+
+export function omit(draft: SettingsDraft, keys: readonly (keyof SettingsDraft)[]): SettingsDraft {
+	return Object.fromEntries(Object.entries(draft).filter(([k]) => !keys.some((key) => key === k)));
+}
+
+/** The draft a save can send: without its image where a repository builds the resource. */
+export function savableDraft(draft: SettingsDraft, source: Source | undefined): SettingsDraft {
+	return source === undefined ? draft : omit(draft, ["image"]);
 }
 
 export function domainsChange(draft: SettingsDraft, base: Baseline): "add" | "remove" | null {

@@ -10,6 +10,7 @@ import {
 	type Deployment,
 	DeploymentStatus,
 	type FinishedRegion,
+	type RegionDeploymentTarget,
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { BellIcon, ChevronDownIcon, GitCompareIcon, Undo2Icon, XIcon } from "lucide-react";
 import { Link } from "react-router";
@@ -28,7 +29,9 @@ import { useDeploymentWatch } from "@/hooks/useDeploymentWatch";
 import { useNow } from "@/hooks/useNow";
 import { cancelable, canceledNote, placementReadyLabel } from "@/lib/activity-deploys";
 import {
+	deploymentBuild,
 	deploymentProblem,
+	getJobSpec,
 	getServiceSpec,
 	isInFlight,
 	placementIn,
@@ -93,7 +96,8 @@ function progressStepKey(steps: readonly RolloutStep[], lanes: readonly { node: 
 	const step = steps.find((s) => IN_PROGRESS.has(s.state));
 	if (step === undefined) return null;
 	if (step.key === "build") return "build";
-	return (lanes.find((lane) => IN_PROGRESS.has(lane.node.state)) ?? lanes[0])?.node.key ?? null;
+	const lane = lanes.find((l) => IN_PROGRESS.has(l.node.state)) ?? lanes[0];
+	return lane === undefined || lane.node.closed === true ? null : lane.node.key;
 }
 
 const HEADLINE_GLYPH: Record<"run" | "ok" | "warn" | "err" | "off", Glyph> = {
@@ -103,6 +107,14 @@ const HEADLINE_GLYPH: Record<"run" | "ok" | "warn" | "err" | "off", Glyph> = {
 	err: "err",
 	off: "off",
 };
+
+function sizeLabel({ cpu, memory }: RegionDeploymentTarget): string {
+	const parts = [
+		cpu === undefined ? "" : formatCpu(parseCpuMilli(cpu)),
+		memory === undefined ? "" : formatMemory(parseMemMi(memory)),
+	];
+	return parts.filter(Boolean).join(", ");
+}
 
 function ProgressPanel({
 	members,
@@ -119,7 +131,7 @@ function ProgressPanel({
 	workspaceId: string;
 	logsHref: string | undefined;
 	/** The logs of one region's replicas. */
-	regionLogsHref: (region: string) => string | undefined;
+	regionLogsHref: ((region: string) => string | undefined) | undefined;
 	buildLogsHref: (buildId: string, build?: Build) => string | undefined;
 	canWrite: boolean;
 	/** Opens the spec of `to` compared with the spec of `from`. */
@@ -139,11 +151,14 @@ function ProgressPanel({
 	const phase = deployment.status;
 	const live = isInFlight(phase);
 	const nowMs = useNow(live ? 1000 : 60000).getTime();
-	const spec = getServiceSpec(deployment);
+	const service = getServiceSpec(deployment);
+	const jobSpec = getJobSpec(deployment);
+	const job = jobSpec !== undefined;
+	const spec = service ?? jobSpec;
 	const size = regionTarget(spec, region.name);
 	const placement = placementIn(deployment, region.name);
 	const problem = deploymentProblem(deployment);
-	const buildId = spec?.build?.buildId ?? "";
+	const buildId = deploymentBuild(deployment)?.buildId ?? "";
 	const buildQuery = useQuery(
 		getBuild,
 		{ buildId },
@@ -200,8 +215,10 @@ function ProgressPanel({
 	const fields: [string, ReactNode][] = [];
 	const image = depImage(deployment);
 	if (image !== "") fields.push(["Image", <ImageRef key="image" image={image} />]);
-	if (size?.cpu !== undefined && size.memory !== undefined)
-		fields.push(["Size", `${formatCpu(parseCpuMilli(size.cpu))}, ${formatMemory(parseMemMi(size.memory))}`]);
+	const regionSizes = Object.entries(spec?.regions ?? {}).map(([name, target]) => [name, sizeLabel(target)] as const);
+	if (new Set(regionSizes.map(([, label]) => label)).size > 1)
+		fields.push(...regionSizes.map(([name, label]): [string, string] => [`Size in ${name}`, label]));
+	else if (size?.cpu !== undefined && size.memory !== undefined) fields.push(["Size", sizeLabel(size)]);
 	else {
 		if (size?.cpu !== undefined) fields.push(["CPU", formatCpu(parseCpuMilli(size.cpu))]);
 		if (size?.memory !== undefined) fields.push(["Memory", formatMemory(parseMemMi(size.memory))]);
@@ -213,9 +230,9 @@ function ProgressPanel({
 				? String(size.minReplicas)
 				: `${size.minReplicas}–${size.maxReplicas} (autoscaling)`,
 		]);
-	if (spec?.port !== undefined) fields.push(["Port", String(spec.port)]);
-	if (spec?.healthCheck !== undefined)
-		fields.push(["Health check", `${spec.healthCheck.path} every ${spec.healthCheck.intervalSeconds}s`]);
+	if (service?.port !== undefined) fields.push(["Port", String(service.port)]);
+	if (service?.healthCheck !== undefined)
+		fields.push(["Health check", `${service.healthCheck.path} every ${service.healthCheck.intervalSeconds}s`]);
 	const steps = rolloutSteps(deployment, buildId !== "");
 	const buildStep = steps.find((step) => step.key === "build");
 	const deployState = steps.find((step) => step.key === "deploy")?.state ?? "pending";
@@ -244,7 +261,9 @@ function ProgressPanel({
 				label: "Deploy",
 				state,
 				duration: state === "done" && deployTook !== undefined ? formatDuration(deployTook, { seconds: true }) : "",
-				extra: started ? `${placementReadyLabel(m.deployment, memberPlacement)} ready` : "",
+				extra: started && !job ? `${placementReadyLabel(m.deployment, memberPlacement)} ready` : "",
+				// A job has no replicas, so its deploy step has nothing to open.
+				closed: job,
 			},
 		};
 	});
@@ -275,7 +294,7 @@ function ProgressPanel({
 	const openRegion = shownStep?.startsWith("rg:") === true ? shownStep.slice(3) : undefined;
 	const detailNote =
 		shownStep === "build" ? stepNote(buildStep) : stepNote(steps.find((step) => step.key === "deploy"));
-	const detailHref = shownStep === "build" ? buildHref : regionLogsHref(openRegion ?? "");
+	const detailHref = shownStep === "build" ? buildHref : regionLogsHref?.(openRegion ?? "");
 	const detailLink =
 		detailHref === undefined ? null : (
 			<Button variant="link" className="ml-auto" nativeButton={false} render={<Link to={detailHref} />}>
@@ -390,7 +409,7 @@ function ProgressPanel({
 				workspaceId={workspaceId}
 				logsHref={openStep?.startsWith("rg:") === true ? undefined : logsHref}
 				serving={servingNow}
-				deployTimeoutSeconds={spec?.failurePolicy?.deployTimeoutSeconds}
+				deployTimeoutSeconds={service?.failurePolicy?.deployTimeoutSeconds}
 			/>
 			<div className="flex min-w-0 flex-col gap-3">
 				<RolloutFlow
@@ -455,7 +474,11 @@ function ProgressPanel({
 			<ConfirmDialog
 				open={confirmingCancel}
 				title={`Cancel ${depTag(deployment)}?`}
-				description="Regions where its replicas haven't all become available yet go back to the version that served them before, or stop running it if none did. Regions where they have keep it."
+				description={
+					job
+						? "Regions that don't run it yet go back to the version they had before, if any. Regions that run it keep it."
+						: "Regions where its replicas haven't all become available yet go back to the version that served them before, or stop running it if none did. Regions where they have keep it."
+				}
 				confirmLabel="Cancel deployment"
 				pendingLabel="Canceling…"
 				cancelLabel="Keep deployment"
@@ -530,10 +553,10 @@ export function DeploymentProgress({
 	regions: RegionView[];
 	workspaceId: string;
 	/** The card for a region's problem, shown for each region with a problem that no deployment card covers. */
-	problemCard: (region: RegionView, problem: RegionProblem) => ReactElement | undefined;
+	problemCard?: (region: RegionView, problem: RegionProblem) => ReactElement | undefined;
 	logsHref: string | undefined;
 	/** The logs of one region's replicas. */
-	regionLogsHref: (region: string) => string | undefined;
+	regionLogsHref?: (region: string) => string | undefined;
 	buildLogsHref: (buildId: string, build?: Build) => string | undefined;
 	canWrite: boolean;
 	/** Opens the spec of `to` compared with the spec of `from`. */
@@ -577,7 +600,7 @@ export function DeploymentProgress({
 		.filter((region) => !covered.has(region.name))
 		.flatMap((region) => {
 			const problem = regionProblem(region);
-			return problem === undefined ? [] : [<Fragment key={region.name}>{problemCard(region, problem)}</Fragment>];
+			return problem === undefined ? [] : [<Fragment key={region.name}>{problemCard?.(region, problem)}</Fragment>];
 		});
 	return (
 		<>

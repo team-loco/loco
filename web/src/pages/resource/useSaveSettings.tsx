@@ -38,6 +38,7 @@ import {
 	type Baseline,
 	type DraftErrors,
 	type SettingsDraft,
+	omit,
 	variablesChanged,
 } from "./settings-draft";
 
@@ -55,10 +56,6 @@ const CONTAINER_KEYS = ["image", "command", "args"] as const;
 
 /** The draft fields the stored run settings carry. */
 const RUN_KEYS = ["added", "env", "removedEnv", ...CONTAINER_KEYS] as const;
-
-function omit(draft: SettingsDraft, keys: readonly (keyof SettingsDraft)[]): SettingsDraft {
-	return Object.fromEntries(Object.entries(draft).filter(([k]) => !keys.some((key) => key === k)));
-}
 
 /** What a save works from, read when it starts. */
 export interface SaveRequest {

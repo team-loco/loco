@@ -6,6 +6,7 @@ import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { EnvironmentKind, EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { EventService } from "@gen/loco/event/v1/event_pb";
+import { GitHubService } from "@gen/loco/github/v1/github_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { SecretService } from "@gen/loco/secret/v1/secret_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
@@ -133,6 +134,7 @@ export function settingsFixture({
 			}),
 		})
 		.on(SecretService, { listSecrets: () => ({ secrets: [] }) })
+		.on(GitHubService, { getSource: () => ({ revision: 1n }), listInstallations: () => ({ configured: true }) })
 		.on(ResourceService, {
 			getResource: (request) => {
 				if (request.key.case === "slugKey" && request.key.value.slug !== state.resource.slug)
