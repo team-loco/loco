@@ -132,7 +132,8 @@ export function jobPlan(
 		}),
 		// The update replaces the job's configuration, so only its regions differ from the stored one.
 		regionUpdate: ({ spec }) => {
-			const job = spec?.spec.case === "job" ? clone(JobSpecSchema, spec.spec.value) : create(JobSpecSchema, settings);
+			if (spec?.spec.case !== "job") throw new Error("The stored configuration is not a job's");
+			const job = clone(JobSpecSchema, spec.spec.value);
 			job.regions = create(JobSpecSchema, { regions: targets }).regions;
 			return { job };
 		},

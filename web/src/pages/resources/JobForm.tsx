@@ -142,7 +142,7 @@ export function JobForm({
 						</Notice>
 					</div>
 				)}
-				<div inert={retained !== undefined}>
+				<div inert={held}>
 					<DraftSourceSection
 						orgId={orgId}
 						workspaceId={env.workspaceId}

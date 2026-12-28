@@ -1,6 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { callUnaryMethod, useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { useState } from "react";
 import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
 import { getSource } from "@gen/loco/github/v1/github-GitHubService_connectquery";
@@ -39,6 +40,7 @@ import { derivedSlugError, nameError } from "@/lib/slug";
 import { toast } from "@/lib/toast";
 import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 import { SettingsBlock } from "@/pages/resource/SettingsSections";
+import { withCode } from "@/components/design/InlineCode";
 import { SettingsNav } from "@/pages/resource/SettingsNav";
 import { SourceSection } from "@/pages/resource/SourceSection";
 import { LimitFields, RegionFields, SizeFields } from "@/pages/resources/JobSettingsFields";
@@ -119,6 +121,15 @@ function differs<K extends keyof JobSettingsForm>(form: JobSettingsForm, base: J
 	return keys.filter((key) => JSON.stringify(form[key]) !== JSON.stringify(base[key]));
 }
 
+/** What the next run starts from. */
+function sourceHint(fromRepository: boolean, build: BuildSource | undefined, image: string): ReactNode {
+	if (!fromRepository)
+		return "Each run starts a fresh container from this image. Saving a new image deploys a new version.";
+	if (build === undefined) return "Each run starts a fresh container from a build of this repository.";
+	if (build.type !== "image") return "Each run starts a fresh container from the latest deployed build.";
+	return withCode`Runs still use the image ${image} until a build of the repository is deployed, such as with Deploy latest under Deployments.`;
+}
+
 /** The settings of a job; schedule, size and region changes save to its configuration, and a changed image, command or variable deploys a new version. */
 export function JobSettingsView({
 	resource,
@@ -166,9 +177,10 @@ export function JobSettingsView({
 	const [error, setError] = useState<string | null>(null);
 	const sourceQuery = useQuery(getSource, { resourceId: resource.id, environmentId });
 	const source = sourceQuery.data?.source;
-	// A job with a repository builds its own image, so the image is not the user's to edit.
-	const fromRepository = source !== undefined;
-	const form: JobSettingsForm = { ...base, ...edits, ...(fromRepository ? { image: base.image } : {}) };
+	// The image is the user's to edit only once the API says no repository builds it.
+	const imageEditable = sourceQuery.isSuccess && source === undefined;
+	const form: JobSettingsForm = { ...base, ...edits, ...(imageEditable ? {} : { image: base.image }) };
+	const droppedImageEdit = source !== undefined && edits.image !== undefined && edits.image !== base.image;
 	const imageEdited = form.image !== base.image;
 	const imageCheck = useImageCheck(resource.workspaceId, imageEdited ? form.image : "");
 	const railpack = useRailpackStart(imageEdited ? undefined : build, imageEdited ? undefined : source);
@@ -201,6 +213,13 @@ export function JobSettingsView({
 	if (taken.problem !== null) blocked = `${taken.problem}.`;
 	else if (nameEdited && !taken.ready) blocked = "Resource names must load before saving.";
 	else if (problems.some(Boolean)) blocked = "Fix the highlighted fields first.";
+	// Variables and the command are saved by deploying a build, which a job that never deployed has not got.
+	const needsBuild = build === undefined && !imageEdited;
+	if (needsBuild && (containerChanges.length > 0 || varsChanged)) {
+		blocked = imageEditable
+			? "Enter an image to deploy these changes."
+			: "This job has no deployment, so its command and variables can't be saved here.";
+	}
 	const defaults = configQuery.data;
 	const regions = regionsQuery.data?.regions ?? [];
 	const regionsFailed = regionsQuery.isError && ConnectError.from(regionsQuery.error).code !== Code.PermissionDenied;
@@ -330,15 +349,7 @@ export function JobSettingsView({
 							onChange={patch}
 						/>
 					</SettingsBlock>
-					<SettingsBlock
-						id="set-source"
-						title="Source"
-						hint={
-							fromRepository
-								? "Each run starts a fresh container from the latest deployed build."
-								: "Each run starts a fresh container from this image. Saving a new image deploys a new version."
-						}
-					>
+					<SettingsBlock id="set-source" title="Source" hint={sourceHint(source !== undefined, build, image)}>
 						{activeOrgId !== null && (
 							<SourceSection
 								noun="job"
@@ -350,7 +361,10 @@ export function JobSettingsView({
 								managed={resource.partial !== undefined}
 							/>
 						)}
-						{!fromRepository && !sourceQuery.isPending && (
+						{droppedImageEdit && (
+							<Notice tone="info">Your image change won't be saved, because this job builds from a repository.</Notice>
+						)}
+						{imageEditable && (
 							<div className="grid grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))] gap-x-[18px] gap-y-3.5">
 								<Field label="Repository" error={imageProblem}>
 									<Input

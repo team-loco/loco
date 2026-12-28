@@ -13,7 +13,7 @@ export function specWithBuild(spec: DeploymentSpec, buildId: string): Deployment
 	const build = create(BuildSourceSchema, { type: BUILD_OUTPUT_TYPE, buildId });
 	if (next.spec.case === "service") next.spec.value.build = build;
 	if (next.spec.case === "job") {
-		// A job's schedule, limits and sizes come from its configuration, which changes without a deployment.
+		// A job version takes the schedule, limits and sizes left unset here from the job's configuration.
 		const { env, command, args } = next.spec.value;
 		return create(DeploymentSpecSchema, { spec: { case: "job", value: { build, env, command, args } } });
 	}

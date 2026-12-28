@@ -72,9 +72,15 @@ function jobResource(job: { timeZone?: string; regions?: string[]; disabled?: st
  */
 async function renderJobSettings(
 	initial: Resource,
-	{ regionsFail = null, repository }: { regionsFail?: Code | null; repository?: string } = {},
+	{
+		regionsFail = null,
+		repository,
+		sourceFails = false,
+		deployed = true,
+	}: { regionsFail?: Code | null; repository?: string; sourceFails?: boolean; deployed?: boolean } = {},
 ) {
 	const state = { stored: clone(ResourceSchema, initial), deployFails: false, regionsFail };
+	let connected = repository;
 	const storedConfig = () => {
 		const config = state.stored.environments[0];
 		if (config === undefined) throw new Error("no environment");
@@ -106,11 +112,21 @@ async function renderJobSettings(
 			}),
 		})
 		.on(GitHubService, {
-			listInstallations: () => ({ installations: [], configured: true }),
-			getSource: () =>
-				repository === undefined
+			listInstallations: () => ({ installations: [{ id: 7n, accountLogin: "acme" }], configured: true }),
+			listRepositories: () => ({
+				repositories: [{ fullName: "acme/web", defaultBranch: "main", installationId: 7n }],
+			}),
+			listBranches: () => ({ branches: ["main"] }),
+			getSource: () => {
+				if (sourceFails) throw new ConnectError("source store unavailable", Code.Unavailable);
+				return connected === undefined
 					? { revision: 1n }
-					: { source: { repository, branch: "main", folder: ".", autoDeploy: true }, revision: 1n },
+					: { source: { repository: connected, branch: "main", folder: ".", autoDeploy: true }, revision: 1n };
+			},
+			setSource: (request) => {
+				connected = request.repository;
+				return { revision: 2n };
+			},
 		})
 		.on(BuildService, { listBuilds: () => ({}), getBuild: () => ({ build: githubBuild() }) })
 		.on(ResourceService, {
@@ -170,9 +186,9 @@ async function renderJobSettings(
 						resource={initial}
 						environmentId="env-1"
 						config={config.value}
-						version={version}
-						image={IMAGE}
-						build={version.build}
+						version={deployed ? version : undefined}
+						image={deployed ? IMAGE : ""}
+						build={deployed ? version.build : undefined}
 						canWrite
 						canDelete
 						onDelete={() => undefined}
@@ -314,6 +330,7 @@ test("a repository job shows its source in place of the image, and a save keeps 
 	const { api } = await renderJobSettings(jobResource({}), { repository: "acme/web" });
 	const source = page.getByRole("region", { name: "Source", exact: true });
 	await expect.element(source.getByText("acme/web", { exact: true })).toBeVisible();
+	await expect.element(source.getByText("from the latest deployed build", { exact: false })).toBeVisible();
 	await expect.element(tag()).not.toBeInTheDocument();
 	await expect.element(page.getByRole("textbox", { name: "Repository", exact: true })).not.toBeInTheDocument();
 	await page.getByRole("textbox", { name: "Start command", exact: true }).fill("./report");
@@ -328,4 +345,37 @@ test("an image job can connect a repository from its settings", async () => {
 	await renderJobSettings(jobResource({}));
 	await expect.element(tag()).toHaveValue("1");
 	await expect.element(page.getByRole("button", { name: "Connect a repository", exact: true })).toBeVisible();
+});
+
+test("a job whose source cannot be read shows why, offers no image and keeps its build on save", async () => {
+	const { api } = await renderJobSettings(jobResource({}), { sourceFails: true });
+	const source = page.getByRole("region", { name: "Source", exact: true });
+	await expect.element(source.getByText(/source store unavailable/i)).toBeVisible();
+	await expect.element(tag()).not.toBeInTheDocument();
+	await page.getByRole("group", { name: "Command", exact: true }).getByRole("button", { name: "Add" }).click();
+	await page.getByRole("textbox", { name: "Command 1", exact: true }).fill("./report");
+	await saveAndSettle(api);
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	expect(api.requests(DeploymentService, "resolveImage")).toHaveLength(0);
+});
+
+test("a repository job that never deployed refuses a command change and sends no deployment", async () => {
+	const { api } = await renderJobSettings(jobResource({}), { repository: "acme/web", deployed: false });
+	await page.getByRole("textbox", { name: "Start command", exact: true }).fill("./report");
+	await expect.element(save()).toBeDisabled();
+	expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
+});
+
+test("connecting a repository to an image job says what still runs and that a typed image is not saved", async () => {
+	await renderJobSettings(jobResource({}));
+	await tag().fill("2");
+	await page.getByRole("button", { name: "Connect a repository", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "Connect a repository" });
+	await dialog.getByRole("button", { name: "Repository", exact: true }).click();
+	await page.getByRole("option", { name: /acme\/web/ }).click();
+	await dialog.getByRole("button", { name: "Save", exact: true }).click();
+	await expect.element(tag()).not.toBeInTheDocument();
+	const source = page.getByRole("region", { name: "Source", exact: true });
+	await expect.element(source.getByText("Your image change won't be saved", { exact: false })).toBeVisible();
+	await expect.element(source.getByText("Runs still use the image", { exact: false })).toBeVisible();
 });
