@@ -56,7 +56,8 @@ export function ScopeSwitcher({
 					<span className={cn("truncate", muted && "text-fg3")}>{label}</span>
 					<ChevronsUpDownIcon className="size-3.5 shrink-0 text-fg3 max-[760px]:size-3" />
 				</DropdownMenuTrigger>
-				<DropdownMenuContent className="w-[248px]" align="start" sideOffset={6} alignOffset={-4}>
+				{/* Fixed, like the sticky top bar: a page scroll leaves the menu by its trigger. */}
+				<DropdownMenuContent className="w-[248px]" align="start" sideOffset={6} alignOffset={-4} positionMethod="fixed">
 					<DropdownMenuGroup>
 						<DropdownMenuLabel className="truncate">{heading}</DropdownMenuLabel>
 						{items.map((item) => (

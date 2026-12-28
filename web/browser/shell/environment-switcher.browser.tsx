@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
@@ -74,4 +74,29 @@ test("a resource whose id ends in previews keeps the environment switcher and le
 	const link = page.getByRole("link", { name: "Previews", exact: true });
 	await expect.element(link).toBeVisible();
 	await expect.element(link).not.toHaveAttribute("aria-current");
+});
+
+test("the open switcher stays by its trigger when the page scrolls", async () => {
+	await renderShell();
+	const filler = document.createElement("div");
+	filler.style.height = "3000px";
+	document.querySelector('[data-slot="sidebar-inset"]')?.append(filler);
+	onTestFinished(() => {
+		filler.remove();
+	});
+	window.scrollTo({ top: 3000, behavior: "instant" });
+
+	await openSwitcher();
+	const trigger = page.getByTitle("Switch environment", { exact: true }).element();
+	const item = page.getByRole("menuitem", { name: "production", exact: true });
+	await expect.element(item).toBeVisible();
+	const gap = () => item.element().getBoundingClientRect().top - trigger.getBoundingClientRect().bottom;
+	await expect.poll(gap).toBeGreaterThan(0);
+
+	const opened = gap();
+	const scrolled = window.scrollY;
+	window.scrollBy({ top: -300, behavior: "instant" });
+	// Read before the next frame, which is when a click can land.
+	expect(window.scrollY).toBe(scrolled - 300);
+	expect(gap()).toBe(opened);
 });
