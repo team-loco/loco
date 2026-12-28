@@ -41,6 +41,9 @@ RUN wget -qO flux.tar.gz "https://github.com/fluxcd/flux2/releases/download/v${F
 
 FROM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868
 WORKDIR /tmp
+# renovate: datasource=repology depName=alpine_3_24/jq versioning=loose
+ARG JQ_VERSION=1.8.2-r0
+RUN apk add --no-cache jq=${JQ_VERSION}
 COPY --from=operator-tools /helm /kubectl /usr/local/libexec/
 COPY --from=operator-tools /flux /usr/local/bin/
 RUN ln -s /usr/local/bin/installation-e2e /usr/local/bin/helm \

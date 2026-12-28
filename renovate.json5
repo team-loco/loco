@@ -260,7 +260,7 @@
     {
       customType: "regex",
       description: "A version a Dockerfile or Makefile pins outside a FROM line, annotated with the dependency it tracks",
-      managerFilePatterns: ["/(^|/)Dockerfile$/", "/(^|/)Makefile$/"],
+      managerFilePatterns: ["/(^|[/.])Dockerfile$/", "/(^|/)Makefile$/"],
       matchStrings: [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: versioning=(?<versioning>\\S+))?\\n(?:ARG )?[A-Z0-9_]+_VERSION ?\\??= ?(?<currentValue>\\S+)",
       ],

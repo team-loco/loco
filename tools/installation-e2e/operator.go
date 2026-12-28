@@ -56,7 +56,7 @@ func (f *fixture) configureClient(ctx context.Context, previous, current, image 
 		})
 	}
 	var err error
-	if f.flux {
+	if f.tool == toolFlux {
 		previous, current, err = f.installFlux(ctx, allowances, previous, current)
 	} else {
 		err = f.prepareInstallation(ctx, allowances)

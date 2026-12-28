@@ -14,7 +14,7 @@ import (
 
 func (f *fixture) releases(ctx context.Context) (string, string, error) {
 	previous, version := "", headVersion
-	if f.flux {
+	if f.tool == toolFlux {
 		var err error
 		if previous, err = publishedBaseline(ctx, "ghcr.io/team-loco/loco/platform"); err != nil {
 			return "", "", err

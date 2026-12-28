@@ -95,7 +95,7 @@ func (f *fixture) failureSnapshot(ctx context.Context, phase string) {
 		{kubectlGet, "pods,jobs,builds,events", "--all-namespaces"},
 		{kubectlGet, "nodes"},
 	}
-	if f.flux {
+	if f.tool == toolFlux {
 		queries = append(
 			queries,
 			[]string{kubectlGet, "kustomizations,helmreleases,ocirepositories", "--all-namespaces"},

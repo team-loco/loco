@@ -29,6 +29,8 @@ jobs:
             suffix: ""
           - task: e2e:installation-flux
             suffix: " (Flux)"
+          - task: e2e:installation-helm
+            suffix: " (Helm)"
     env:
       MISE_ENABLE_TOOLS: go,helm,kubectl,kind,yq,github:project-zot/zot,flux2,gh,github:pressly/goose
     steps:

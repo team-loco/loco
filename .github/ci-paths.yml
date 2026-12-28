@@ -246,6 +246,8 @@ e2e-installation:
     - "mise-tasks/crds/**"
     - "mise-tasks/e2e/**"
     - "mise-tasks/helm/**"
+    # The Helm suite runs the commands of this guide.
+    - "docs/content/reference/installation.md"
     # The installation runner and its operator image read these fixtures.
     - "tests/e2e/fixtures/installation/**"
     - "tests/e2e/fixtures/build-app/**"
