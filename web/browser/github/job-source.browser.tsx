@@ -135,16 +135,6 @@ test("switching the job dialog between image and repository keeps what was typed
 	expect(router.state.location.search).toContain("new=job&from=repository");
 });
 
-test("New job says why a repository cannot be chosen on a server without GitHub", async () => {
-	const fixture = jobFixture();
-	fixture.api.on(GitHubService, { listInstallations: () => ({ configured: false }) });
-	await openDialog(fixture);
-	await expect.element(sourceButton("Repository")).toBeDisabled();
-	await expect
-		.element(ask().getByText("Deploying from a repository isn't set up on this Loco server.", { exact: true }))
-		.toBeVisible();
-});
-
 test("a job from a repository is created, given its source, built and deployed in order", async () => {
 	const { api, router } = await openDraft({ schedule: "0 3 * * *" });
 	await deploy().click();

@@ -452,7 +452,6 @@ export function JobPage({
 						nowMs={nowMs}
 						resourceId={resource.id}
 						workspaceId={resource.workspaceId}
-						noun="job"
 						sourceConfigured={resourceConfiguration(resource, envId) !== undefined}
 						regions={regions}
 						buildLogsHref={buildLogsHref}

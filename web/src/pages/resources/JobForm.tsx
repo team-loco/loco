@@ -165,7 +165,6 @@ export function JobForm({
 						<ScheduleFields value={settings} errors={shownErrors} onChange={onEdit} />
 					</DrawerSection>
 				</div>
-				{/* The regions stay editable between attempts; the rest locks once the job exists. */}
 				<div inert={held}>
 					<DrawerSection title="Regions">
 						<RegionFields

@@ -142,7 +142,7 @@ export function setDraftProgress(drafts: readonly Draft[], id: string, progress:
 	return mapDraft(drafts, id, (d) => (d.type === "bucket" ? d : { ...d, progress }));
 }
 
-/** The progress a service draft has in a stored drafts value, read when an attempt starts. */
+/** The progress a draft has in a stored drafts value, read when an attempt starts. */
 export function storedProgress(raw: string | null, id: string): SourceProgress | undefined {
 	if (raw === null) return undefined;
 	try {
