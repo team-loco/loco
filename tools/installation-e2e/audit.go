@@ -13,11 +13,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -67,31 +69,77 @@ const kubectlExecutable = "kubectl"
 
 type auditKey struct{}
 type leakAudit struct {
-	mu              sync.Mutex
-	captures        map[string][]byte
+	mu sync.Mutex
+	// streams holds the output and arguments of every command, joined per category.
+	streams map[string][]byte
+	// documents holds each distinct file and part of a Helm record once.
+	documents       map[string]map[string]struct{}
 	canaries        [][]byte
-	exceeded        bool
+	exceeded        string
 	argumentFailure bool
+	captured        int
 	canaryBytes     int
 }
 
-func newLeakAudit() *leakAudit { return &leakAudit{captures: make(map[string][]byte)} }
+func newLeakAudit() *leakAudit {
+	return &leakAudit{streams: make(map[string][]byte), documents: make(map[string]map[string]struct{})}
+}
+
 func (a *leakAudit) capture(category string, data []byte) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if (category == "Helm history" || category == "operator files") && bytes.Contains(a.captures[category], data) {
-		return
+	if a.reserve(category, len(data)) {
+		a.streams[category] = append(a.streams[category], data...)
 	}
-	size := len(data)
-	for _, previous := range a.captures {
-		size += len(previous)
-	}
-	if size > auditLimit {
-		a.exceeded = true
-		return
-	}
-	a.captures[category] = append(a.captures[category], data...)
 }
+
+func (a *leakAudit) captureDocument(category string, data []byte) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if _, found := a.documents[category][string(data)]; found || !a.reserve(category, len(data)) {
+		return
+	}
+	if a.documents[category] == nil {
+		a.documents[category] = make(map[string]struct{})
+	}
+	a.documents[category][string(data)] = struct{}{}
+}
+
+// reserve counts size bytes against auditLimit. The caller holds mu.
+func (a *leakAudit) reserve(category string, size int) bool {
+	if a.captured+size > auditLimit {
+		a.exceed(category, size)
+		return false
+	}
+	a.captured += size
+	return true
+}
+
+// exceed records the first capture that did not fit. The caller holds mu.
+func (a *leakAudit) exceed(category string, size int) {
+	if a.exceeded == "" {
+		a.exceeded = fmt.Sprintf("%d bytes of %s do not fit", size, category)
+	}
+}
+
+// sizes lists the bytes held per category. The caller holds mu.
+func (a *leakAudit) sizes() string {
+	held := map[string]int{}
+	for category, data := range a.streams {
+		held[category] = len(data)
+	}
+	for category, documents := range a.documents {
+		for document := range documents {
+			held[category] += len(document)
+		}
+	}
+	list := make([]string, 0, len(held))
+	for _, category := range slices.Sorted(maps.Keys(held)) {
+		list = append(list, fmt.Sprintf("%s %d", category, held[category]))
+	}
+	return strings.Join(list, ", ")
+}
+
 func (a *leakAudit) add(value []byte) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -104,7 +152,7 @@ func (a *leakAudit) add(value []byte) {
 		}
 	}
 	if a.canaryBytes+len(value)*5 > auditLimit {
-		a.exceeded = true
+		a.exceed("secrets", len(value)*5)
 		return
 	}
 	a.canaryBytes += len(value) * 5
@@ -120,13 +168,21 @@ func (a *leakAudit) check(phase string) error {
 	if a.argumentFailure {
 		return fmt.Errorf("secret audit %s: subprocess argument capture failed", phase)
 	}
-	if a.exceeded {
-		return fmt.Errorf("secret audit %s: capture limit exceeded", phase)
+	if a.exceeded != "" {
+		return fmt.Errorf("secret audit %s: capture limit of %d bytes exceeded: %s; held bytes: %s",
+			phase, auditLimit, a.exceeded, a.sizes())
 	}
-	for category, data := range a.captures {
-		for _, value := range a.canaries {
+	for _, value := range a.canaries {
+		for category, data := range a.streams {
 			if bytes.Contains(data, value) {
 				return fmt.Errorf("secret audit %s: %s leak", phase, category)
+			}
+		}
+		for category, documents := range a.documents {
+			for document := range documents {
+				if strings.Contains(document, string(value)) {
+					return fmt.Errorf("secret audit %s: %s leak", phase, category)
+				}
 			}
 		}
 	}
@@ -338,7 +394,7 @@ func (a *leakAudit) inspectFiles(path string) error {
 		if readErr != nil || closeErr != nil || len(data) > auditLimit {
 			return errFileAuditRead
 		}
-		a.capture("operator files", data)
+		a.captureDocument("operator files", data)
 		return nil
 	})
 }
@@ -406,11 +462,13 @@ func (a *leakAudit) collectSecrets(secrets []auditSecret) error {
 		if decodeErr != nil {
 			return decodeErr
 		}
-		data, decodeErr = auditRelease(data)
+		documents, decodeErr := releaseDocuments(data)
 		if decodeErr != nil {
 			return decodeErr
 		}
-		a.capture("Helm history", data)
+		for _, document := range documents {
+			a.captureDocument("Helm history", document)
+		}
 	}
 	return nil
 }
@@ -451,43 +509,48 @@ func sensitiveSecretField(key string) bool {
 	return normalized == "url" || normalized == "database-url" || normalized == ".dockerconfigjson"
 }
 
-// The credential Secrets the published baseline's chart renders belong in Helm history; values and other fields do not.
-func auditRelease(data []byte) ([]byte, error) {
+// releaseDocuments splits a Helm record into its fields and its manifest into resources. The credential Secrets the
+// published baseline's chart renders belong in Helm history; values and other fields do not.
+func releaseDocuments(data []byte) ([][]byte, error) {
 	var release map[string]any
 	if err := json.Unmarshal(data, &release); err != nil {
 		return nil, errHelmAuditRelease
 	}
-	manifest, ok := release["manifest"].(string)
-	if !ok {
-		return data, nil
-	}
-	decoder := yamlv3.NewDecoder(strings.NewReader(manifest))
-	var output bytes.Buffer
-	for {
-		var resource map[string]any
-		err := decoder.Decode(&resource)
-		if errors.Is(err, io.EOF) {
-			break
+	var documents [][]byte
+	if manifest, ok := release["manifest"].(string); ok {
+		delete(release, "manifest")
+		decoder := yamlv3.NewDecoder(strings.NewReader(manifest))
+		for {
+			var resource map[string]any
+			err := decoder.Decode(&resource)
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				return nil, errHelmAuditRelease
+			}
+			if resource == nil {
+				continue
+			}
+			if resource["kind"] == "Secret" && chartGeneratedSecret(resource) {
+				delete(resource, "data")
+				delete(resource, "stringData")
+			}
+			encoded, err := yaml.Marshal(resource)
+			if err != nil {
+				return nil, errHelmAuditRelease
+			}
+			documents = append(documents, encoded)
 		}
+	}
+	for field, value := range release {
+		encoded, err := json.Marshal(map[string]any{field: value})
 		if err != nil {
 			return nil, errHelmAuditRelease
 		}
-		if resource == nil {
-			continue
-		}
-		if resource["kind"] == "Secret" && chartGeneratedSecret(resource) {
-			delete(resource, "data")
-			delete(resource, "stringData")
-		}
-		encoded, err := yaml.Marshal(resource)
-		if err != nil {
-			return nil, errHelmAuditRelease
-		}
-		output.Write(encoded)
-		output.WriteString("---\n")
+		documents = append(documents, encoded)
 	}
-	release["manifest"] = output.String()
-	return json.Marshal(release)
+	return documents, nil
 }
 
 // The published baseline's control-plane chart renders the ClickHouse credentials and the system

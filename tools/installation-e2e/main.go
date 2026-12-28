@@ -124,7 +124,7 @@ func command(ctx context.Context, dir string, input []byte, program string, args
 		}
 		if stdout.exceeded || stderr.exceeded {
 			audit.mu.Lock()
-			audit.exceeded = true
+			audit.exceed("CLI output", auditLimit)
 			audit.mu.Unlock()
 		}
 	} else if privateOutput {
