@@ -31,6 +31,7 @@ const (
 	argoPrerequired = "cert-manager"
 	argoGateway     = "envoy-gateway"
 	argoSetupLabel  = "app=loco-control-plane-openbao-setup"
+	argoCollectors  = "component in (agent-collector, statefulset-collector)"
 	argoAgent       = "deployment/loco-worker-agent"
 	argoPaused      = "argocd.argoproj.io/skip-reconcile"
 	argoApproval    = "waiting for pruning confirmation of"
@@ -47,6 +48,7 @@ var (
 	errArgoPruned       = errors.New("a resource was deleted that must stay")
 	errArgoDeletion     = errors.New("deleting the Application left the worker's agent in place")
 	errArgoSetup        = errors.New("want one new OpenBao setup Job, finished and without a time to live")
+	errArgoCollectors   = errors.New("a new configuration must replace every collector pod")
 	errArgoPaused       = errors.New("setup ran while Argo CD was paused")
 	errArgoConfirm      = errors.New("the control plane's Application deletes without an approval")
 )
@@ -153,6 +155,9 @@ func argoFlow(ctx context.Context, audit *leakAudit) error {
 		return err
 	}
 	if err = rerunSetup(ctx); err != nil {
+		return err
+	}
+	if err = restartCollectors(ctx); err != nil {
 		return err
 	}
 	settled, err := applications(ctx)
@@ -301,18 +306,7 @@ func rerunSetup(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	settings := filepath.Join(argoRepository, argoValues, controlPlaneRelease+".yaml")
-	if err = chartvalues.Merge(settings, []byte("openbao: {recovery: {threshold: 4}}")); err != nil {
-		return err
-	}
-	if err = commit(ctx, "Change the setup Job"); err != nil {
-		return err
-	}
-	revision, err := git(ctx, "rev-parse", "HEAD")
-	if err != nil {
-		return err
-	}
-	if err = waitVersion(ctx, controlPlaneRelease, strings.TrimSpace(string(revision))); err != nil {
+	if err = changeSettings(ctx, controlPlaneRelease, "openbao: {recovery: {threshold: 4}}"); err != nil {
 		return err
 	}
 	if before, err = requireNewSetup(ctx, before); err != nil {
@@ -345,6 +339,51 @@ func rerunSetup(ctx context.Context) error {
 		_, setupErr := requireNewSetup(ctx, before)
 		return setupErr == nil && application.settled()
 	})
+}
+
+// changeSettings merges values into the settings of chart with a commit and waits until Argo CD has applied it.
+func changeSettings(ctx context.Context, chart, values string) error {
+	if err := chartvalues.Merge(filepath.Join(argoRepository, argoValues, chart+".yaml"), []byte(values)); err != nil {
+		return err
+	}
+	if err := commit(ctx, "Change the settings of "+chart); err != nil {
+		return err
+	}
+	revision, err := git(ctx, "rev-parse", "HEAD")
+	if err != nil {
+		return err
+	}
+	return waitVersion(ctx, chart, strings.TrimSpace(string(revision)))
+}
+
+// restartCollectors changes a setting that every collector of both charts reads and requires new pods for all of them.
+func restartCollectors(ctx context.Context) error {
+	before, err := collectorPods(ctx)
+	if err != nil {
+		return err
+	}
+	if err = changeSettings(ctx, controlPlaneRelease, "platformTelemetry: {collectionInterval: 45s}"); err != nil {
+		return err
+	}
+	if err = changeSettings(ctx, workerRelease, "global: {platformTelemetry: {collectionInterval: 45s}}"); err != nil {
+		return err
+	}
+	after, err := collectorPods(ctx)
+	if err != nil {
+		return err
+	}
+	kept := slices.ContainsFunc(after, func(uid string) bool { return slices.Contains(before, uid) })
+	if len(before) == 0 || len(after) != len(before) || kept {
+		return fmt.Errorf("%w: %v, then %v", errArgoCollectors, before, after)
+	}
+	return nil
+}
+
+// collectorPods lists the UIDs of both charts' collector pods.
+func collectorPods(ctx context.Context) ([]string, error) {
+	output, err := kubectl(ctx, kubectlGet, "pods", "--all-namespaces", "--selector", argoCollectors,
+		"-o", "jsonpath={.items[*].metadata.uid}")
+	return strings.Fields(string(output)), err
 }
 
 func annotate(ctx context.Context, application, annotation string) error {
