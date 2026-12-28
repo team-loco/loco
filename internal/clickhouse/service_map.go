@@ -2,13 +2,11 @@ package clickhouse
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math"
 	"strconv"
 	"time"
 
-	ch "github.com/ClickHouse/clickhouse-go/v2"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
@@ -63,22 +61,18 @@ func (c *Client) queryServiceMap(
 	// A line joins two resources.
 	if len(q.Resources) > 1 {
 		var cancel context.CancelFunc
-		ctx, cancel = c.queryContext(ctx)
+		ctx, cancel = context.WithTimeoutCause(ctx, c.queryTimeout, errQueryTime)
 		defer cancel()
 		start, fits, err := c.serviceMapStart(ctx, q, limits)
-		if err != nil {
+		if err == nil && fits {
+			q.Start = start
+			lines, err = c.trafficLines(ctx, q, limits.backstop)
+		}
+		if err != nil && !overQueryLimit(ctx, err) {
 			return nil, err
 		}
-		if !fits {
+		if err != nil || !fits {
 			return &observabilityv1.QueryServiceMapResponse{TooMuchTraffic: true}, nil
-		}
-		q.Start = start
-		lines, err = c.trafficLines(ctx, q, limits.backstop)
-		if exception, ok := errors.AsType[*ch.Exception](err); ok && exception.Code == codeTooManyRequestRows {
-			return &observabilityv1.QueryServiceMapResponse{TooMuchTraffic: true}, nil
-		}
-		if err != nil {
-			return nil, err
 		}
 	}
 	return &observabilityv1.QueryServiceMapResponse{
@@ -123,14 +117,10 @@ func (c *Client) serviceMapStart(
 			return time.Time{}, false, err
 		}
 		if rows <= budget {
-			narrow, narrowRows = width, rows
+			narrow = width
 		} else {
-			wide, wideRows = width, rows
+			wide = width
 		}
-	}
-	// The newest spans can be older than every slice within the budget.
-	if narrowRows == 0 && wideRows <= limits.ceiling {
-		narrow = wide
 	}
 	return q.End.Add(-narrow), true, nil
 }
@@ -207,8 +197,10 @@ const calledHost = `splitByChar(':', multiIf(
  SpanAttributes['peer.service'] != '', SpanAttributes['peer.service'],
  extract(SpanAttributes['url.full'], '://(?:[^/?#]*@)?([^/:?#]+)')))[1]`
 
-// trafficLinesQuery joins calls in one scan by grouping on the calling span: every span is a row under
-// its own ID as a possible caller, and a server span is also a row under its parent's ID as the callee.
+// trafficLinesQuery joins calls in one scan by grouping on the calling span: every span that is not
+// internal is a row under its own ID as a possible caller, and a server span is also a row under its
+// parent's ID as the callee. A call whose server span has an internal span as its parent has no caller.
+// A client span is one call to each callee; under any other span, each server span is a call.
 // Resources are their positions in ids, 0 for none. A private hostname is the resource's name, alone or
 // followed by its namespace, which ends with the environment's ID.
 func trafficLinesQuery(q ServiceMapQuery, maxRows uint64, timeout time.Duration) (string, namedBinder) {
@@ -218,11 +210,12 @@ func trafficLinesQuery(q ServiceMapQuery, maxRows uint64, timeout time.Duration)
 		names[i] = resource.Name
 	}
 	query := `WITH ` + b.strs(q.ids()) + ` AS ids, ` + b.strs(names) + ` AS names
-SELECT ids[caller], ids[callee], countIf(call_failed OR has(failed_servers, callee)) * 2 > count()
+SELECT ids[caller], ids[line.1], countIf(line.2) * 2 > count()
 FROM (
- SELECT max(own) AS caller, max(calls AND failed) AS call_failed,
-  arrayDistinct(arrayPushBack(groupUniqArrayIf(server, server != 0), max(named))) AS callees,
-  groupUniqArrayIf(server, server != 0 AND failed) AS failed_servers
+ SELECT max(own) AS caller, max(calls) AS client, max(calls AND failed) AS call_failed,
+  groupArrayIf((server, failed), server != 0) AS served,
+  arrayDistinct(arrayPushBack(served.1, max(named))) AS callees,
+  if(client, arrayMap(c -> (c, call_failed OR has(served, (c, true))), callees), served) AS lines
  FROM (
   SELECT toUInt16(indexOf(ids, ResourceId)) AS self, StatusCode = 'Error' AS failed,
    SpanKind IN ('Client', 'Producer') AS calls,
@@ -234,9 +227,9 @@ FROM (
    cityHash64(TraceId, side.1) AS call, side.2 AS own, side.3 AS server
   FROM otel_traces WHERE ` + q.where(b) + ` AND SpanKind != 'Internal'
  ) GROUP BY call HAVING caller != 0
-) ARRAY JOIN callees AS callee
-WHERE callee NOT IN (0, caller)
-GROUP BY caller, callee ORDER BY caller, callee
+) ARRAY JOIN lines AS line
+WHERE line.1 NOT IN (0, caller)
+GROUP BY caller, line.1 ORDER BY caller, line.1
 SETTINGS max_execution_time = ` + strconv.Itoa(int(timeout.Seconds())) + `,
  max_rows_to_read = ` + strconv.FormatUint(maxRows, 10)
 	return query, b

@@ -3556,11 +3556,13 @@ func (x *QueryServiceMapRequest) GetEndTime() *timestamppb.Timestamp {
 type QueryServiceMapResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Lines []*TrafficLine         `protobuf:"bytes,1,rep,name=lines,proto3" json:"lines,omitempty"`
-	// The period the lines were read from: the end of the requested range, or all of it. Unset when
-	// nothing was read, because the range ends before the oldest trace kept or too_much_traffic is set.
+	// The period the lines cover: the end of the requested range, or all of it. An environment with
+	// fewer than two resources can have no lines, so its period is the whole range. Unset when the range
+	// ends before the oldest trace kept or too_much_traffic is set.
 	ReadStartTime *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=read_start_time,json=readStartTime,proto3" json:"read_start_time,omitempty"`
 	ReadEndTime   *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=read_end_time,json=readEndTime,proto3" json:"read_end_time,omitempty"`
-	// One second of the environment's traces is more than one query may read.
+	// One second of the environment's traces is more than one query may read, or the query ran out of
+	// the rows, time or memory it may use.
 	TooMuchTraffic bool `protobuf:"varint,4,opt,name=too_much_traffic,json=tooMuchTraffic,proto3" json:"too_much_traffic,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache

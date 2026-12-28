@@ -43,20 +43,30 @@ type RequestMetricsLimits struct {
 	MaxRowsRead    int32
 }
 
+// errQueryTime is the cause of a context that ends when its queries run out of time.
+var errQueryTime = errors.New("query exceeds its time limit")
+
 func requestMetricsError(ctx context.Context, err error) error {
-	if errors.Is(context.Cause(ctx), ErrRequestMetricsTooBroad) {
+	if overQueryLimit(ctx, err) {
 		return fmt.Errorf("%w: %w", ErrRequestMetricsTooBroad, err)
+	}
+	return err
+}
+
+// overQueryLimit reports whether a query failed because it exceeded a row, time, memory or result limit.
+func overQueryLimit(ctx context.Context, err error) bool {
+	if errors.Is(context.Cause(ctx), errQueryTime) {
+		return true
 	}
 	exception, ok := errors.AsType[*ch.Exception](err)
 	if !ok {
-		return err
+		return false
 	}
 	switch exception.Code {
 	case codeTooManyRequestRows, codeRequestTimeout, codeRequestMemoryLimit, codeRequestResultLimit:
-		return fmt.Errorf("%w: %w", ErrRequestMetricsTooBroad, err)
+		return true
 	}
-
-	return err
+	return false
 }
 
 // QueryRequestMetrics reads the access logs Loco's gateway writes on demand, keeping each resource's
@@ -71,7 +81,7 @@ func (c *Client) QueryRequestMetrics(
 	filter MetricsFilter,
 	limits RequestMetricsLimits,
 ) (*observabilityv1.QueryRequestMetricsResponse, error) {
-	ctx, cancel := context.WithTimeoutCause(ctx, c.queryTimeout, ErrRequestMetricsTooBroad)
+	ctx, cancel := context.WithTimeoutCause(ctx, c.queryTimeout, errQueryTime)
 	defer cancel()
 	query, b := requestMetricsQuery(req, bucketNames, filter, limits, int(math.Ceil(c.queryTimeout.Seconds())))
 	rows, err := c.query(b.context(ctx), "QueryRequestMetrics", query)

@@ -725,11 +725,13 @@ message QueryServiceMapRequest {
 
 message QueryServiceMapResponse {
   repeated TrafficLine lines = 1;
-  // The period the lines were read from: the end of the requested range, or all of it. Unset when
-  // nothing was read, because the range ends before the oldest trace kept or too_much_traffic is set.
+  // The period the lines cover: the end of the requested range, or all of it. An environment with
+  // fewer than two resources can have no lines, so its period is the whole range. Unset when the range
+  // ends before the oldest trace kept or too_much_traffic is set.
   google.protobuf.Timestamp read_start_time = 2;
   google.protobuf.Timestamp read_end_time = 3;
-  // One second of the environment's traces is more than one query may read.
+  // One second of the environment's traces is more than one query may read, or the query ran out of
+  // the rows, time or memory it may use.
   bool too_much_traffic = 4;
 }
 

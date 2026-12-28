@@ -154,6 +154,10 @@ func TestServiceMapLines(t *testing.T) {
 		{"one span calling two resources, one of which fails", []mapSpan{
 			server(mapWeb, "1", "", statusError), server(mapAPI, "2", "1", statusError), server(mapWorker, "3", "1", statusOK),
 		}, []string{webFailsAPI, "web>worker"}},
+		{"one server span calling a resource three times, once failing", []mapSpan{
+			server(mapWeb, "1", "", statusOK), server(mapAPI, "2", "1", statusError),
+			server(mapAPI, "3", "1", statusOK), server(mapAPI, "4", "1", statusOK),
+		}, []string{webCallsAPI}},
 		{"another workspace's span under the same trace and parent", []mapSpan{
 			client("1", statusOK, "10.0.0.1"),
 			{resource: mapAPI, id: "2", parent: "1", kind: kindServer, status: statusError, workspace: testOtherWorkspaceID},
@@ -180,8 +184,9 @@ func TestServiceMapLines(t *testing.T) {
 	}
 }
 
-// TestServiceMapReadsTheNewestSliceThatFits stores calls from web to api at one a second for 100,000
-// seconds, in one part, so every read costs whole 8,192-row granules.
+// TestServiceMapReadsTheNewestSliceThatFits stores four calls a second from web to api for 25,000
+// seconds in one part, so every read costs whole 8,192-row granules. Another workspace's spans in the
+// part are an hour newer.
 func TestServiceMapReadsTheNewestSliceThatFits(t *testing.T) {
 	db := clickhousetest.New(t, "loco_obs_service_map_")
 	if err := migrations.Up(t.Context(), migrations.Config{DSN: db.DSN, Database: db.Name}); err != nil {
@@ -197,13 +202,16 @@ func TestServiceMapReadsTheNewestSliceThatFits(t *testing.T) {
 	// The spans end at noon, inside one day's partition with the hours around them.
 	newest := time.Now().UTC().Truncate(24 * time.Hour).Add(-12 * time.Hour)
 	oldest := newest.Add(-spans * time.Second / 4)
-	if err = db.Admin.Exec(t.Context(), "INSERT INTO "+db.Name+".otel_traces "+
-		"(Timestamp, TraceId, SpanId, SpanKind, SpanAttributes, ResourceAttributes) "+
-		"SELECT fromUnixTimestamp64Nano(?) - toIntervalMillisecond(number * 250), hex(number), '1', 'Client', "+
-		"map('server.address', 'api'), ? FROM numbers(?) SETTINGS max_insert_threads = 1, "+
-		"max_partitions_per_insert_block = 10",
-		newest.UnixNano(), tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID), spans); err != nil {
-		t.Fatal(err)
+	for workspace, end := range map[string]time.Time{
+		testWorkspaceID: newest, testOtherWorkspaceID: newest.Add(time.Hour),
+	} {
+		if err = db.Admin.Exec(t.Context(), "INSERT INTO "+db.Name+".otel_traces "+
+			"(Timestamp, TraceId, SpanId, SpanKind, SpanAttributes, ResourceAttributes) "+
+			"SELECT fromUnixTimestamp64Nano(?) - toIntervalMillisecond(number * 250), hex(number), '1', 'Client', "+
+			"map('server.address', 'api'), ? FROM numbers(?) SETTINGS max_insert_threads = 1",
+			end.UnixNano(), tenantAttributes(workspace, testEnvironmentID, testResourceID), spans); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err = db.Admin.Exec(t.Context(), "OPTIMIZE TABLE "+db.Name+".otel_traces FINAL"); err != nil {
 		t.Fatal(err)
@@ -229,10 +237,6 @@ func TestServiceMapReadsTheNewestSliceThatFits(t *testing.T) {
 		{
 			"more than the budget when one second costs more", oldest, newest, serviceMapLimits{1, unlimited, unlimited},
 			time.Minute, time.Hour, line,
-		},
-		{
-			"as far back as the newest calls", oldest, newest.Add(time.Hour), serviceMapLimits{1, unlimited, unlimited},
-			time.Hour, 90 * time.Minute, line,
 		},
 		{"nothing when one second is over the ceiling", oldest, newest, serviceMapLimits{1, 1, unlimited}, 0, 0, nil},
 		{"nothing when the server stops the read", oldest, newest, serviceMapLimits{unlimited, unlimited, 1}, 0, 0, nil},
@@ -262,6 +266,36 @@ func TestServiceMapReadsTheNewestSliceThatFits(t *testing.T) {
 			if !response.GetReadEndTime().AsTime().Equal(tc.end) || read < tc.shortest || read > tc.longest {
 				t.Errorf("read %v to %v, want %v to %v before %v",
 					read, response.GetReadEndTime().AsTime(), tc.shortest, tc.longest, tc.end)
+			}
+		})
+	}
+}
+
+func TestServiceMapSaysWhenAQueryRunsIntoALimit(t *testing.T) {
+	q := mapQuery(time.Now().Add(-time.Hour), time.Now())
+	const syntaxError = 62
+	for _, tc := range []struct {
+		name    string
+		code    int
+		timeout time.Duration
+		limited bool
+	}{
+		{"rows", codeTooManyRequestRows, testQueryTimeout, true},
+		{"time on the server", codeRequestTimeout, testQueryTimeout, true},
+		{"memory", codeRequestMemoryLimit, testQueryTimeout, true},
+		{"time before the server answers", syntaxError, time.Nanosecond, true},
+		{"another error", syntaxError, testQueryTimeout, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dsn, _ := clickhousetest.Rejecting(t, tc.code, "REJECTED")
+			client, err := NewClient(dsn, "default", testMaxConns, tc.timeout)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(client.Close)
+			response, err := client.QueryServiceMap(t.Context(), q)
+			if (err == nil) != tc.limited || response.GetTooMuchTraffic() != tc.limited {
+				t.Fatalf("response = %v, error = %v, want limited %v", response, err, tc.limited)
 			}
 		})
 	}

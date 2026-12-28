@@ -3247,8 +3247,9 @@ export type QueryServiceMapResponse = Message<"loco.observability.v1.QueryServic
   lines: TrafficLine[];
 
   /**
-   * The period the lines were read from: the end of the requested range, or all of it. Unset when
-   * nothing was read, because the range ends before the oldest trace kept or too_much_traffic is set.
+   * The period the lines cover: the end of the requested range, or all of it. An environment with
+   * fewer than two resources can have no lines, so its period is the whole range. Unset when the range
+   * ends before the oldest trace kept or too_much_traffic is set.
    *
    * @generated from field: google.protobuf.Timestamp read_start_time = 2;
    */
@@ -3260,7 +3261,8 @@ export type QueryServiceMapResponse = Message<"loco.observability.v1.QueryServic
   readEndTime?: Timestamp | undefined;
 
   /**
-   * One second of the environment's traces is more than one query may read.
+   * One second of the environment's traces is more than one query may read, or the query ran out of
+   * the rows, time or memory it may use.
    *
    * @generated from field: bool too_much_traffic = 4;
    */
@@ -3277,8 +3279,9 @@ export type QueryServiceMapResponseJson = {
   lines?: TrafficLineJson[];
 
   /**
-   * The period the lines were read from: the end of the requested range, or all of it. Unset when
-   * nothing was read, because the range ends before the oldest trace kept or too_much_traffic is set.
+   * The period the lines cover: the end of the requested range, or all of it. An environment with
+   * fewer than two resources can have no lines, so its period is the whole range. Unset when the range
+   * ends before the oldest trace kept or too_much_traffic is set.
    *
    * @generated from field: google.protobuf.Timestamp read_start_time = 2;
    */
@@ -3290,7 +3293,8 @@ export type QueryServiceMapResponseJson = {
   readEndTime?: TimestampJson;
 
   /**
-   * One second of the environment's traces is more than one query may read.
+   * One second of the environment's traces is more than one query may read, or the query ran out of
+   * the rows, time or memory it may use.
    *
    * @generated from field: bool too_much_traffic = 4;
    */
