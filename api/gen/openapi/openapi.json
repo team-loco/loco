@@ -22986,7 +22986,7 @@
           "query": {
             "type": "string",
             "title": "query",
-            "description": "Trace query: free text matched in the root span name, status, duration, trace, resource,\n span, spans and span or resource attributes as key:value fields, with AND, OR, - and\n parentheses.\n docs/content/reference/log-queries.md describes the syntax. Empty matches every trace.\nstring.max_bytes = 4096\n"
+            "description": "Trace query: free text matched in the root span name, status, duration, trace, resource,\n span, spans and span or resource attributes as key:value fields, with AND, OR, - and\n parentheses.\n docs/content/reference/log-queries.md describes the syntax. Empty matches every trace."
           },
           "pageSize": {
             "type": "integer",
@@ -23304,8 +23304,7 @@
           },
           "query": {
             "type": "string",
-            "title": "query",
-            "description": "string.max_bytes = 4096\n"
+            "title": "query"
           },
           "intervalSeconds": {
             "type": "integer",
@@ -23381,7 +23380,7 @@
           "query": {
             "type": "string",
             "title": "query",
-            "description": "Log query: free text matched in the body, key:value fields, @path:value fields read from a JSON\n body, AND, OR, - and parentheses.\n docs/content/reference/log-queries.md describes the syntax. Empty matches every log.\nstring.max_bytes = 4096\n"
+            "description": "Log query: free text matched in the body, key:value fields, @path:value fields read from a JSON\n body, AND, OR, - and parentheses.\n docs/content/reference/log-queries.md describes the syntax. Empty matches every log."
           },
           "pageSize": {
             "type": "integer",
@@ -23538,6 +23537,11 @@
             "title": "attribute_in",
             "maxItems": 8,
             "description": "Keeps data points whose attribute holds one of the listed values, as attributes keeps those\n holding one value."
+          },
+          "query": {
+            "type": "string",
+            "title": "query",
+            "description": "Keeps the data points a query matches, within the request's scope and other filters. It takes the\n log query syntax with key:value fields only: resource, region, replica and, in the installation\n scope, component, cluster and node. The other fields of log and trace queries are rejected; any\n other key is a data point attribute, or a resource attribute when the point has no such\n attribute. Empty matches all."
           }
         },
         "title": "QueryMetricsParams",
@@ -23651,6 +23655,11 @@
             "type": "boolean",
             "title": "combine_paths",
             "description": "Merges every path into one bucket per resource, region and interval, whose path is empty."
+          },
+          "query": {
+            "type": "string",
+            "title": "query",
+            "description": "Keeps the requests a query matches, with the syntax and fields of QueryMetricsParams.query; any\n other key is an attribute of the gateway's access log, such as method or response_code."
           }
         },
         "title": "QueryRequestMetricsRequest",
@@ -23689,7 +23698,7 @@
           "query": {
             "type": "string",
             "title": "query",
-            "description": "Trace query, as in ListTracesParams.\nstring.max_bytes = 4096\n"
+            "description": "Trace query, as in ListTracesParams."
           },
           "intervalSeconds": {
             "type": "integer",
@@ -23925,7 +23934,7 @@
           "query": {
             "type": "string",
             "title": "query",
-            "description": "Log query: free text matched in the body, key:value fields, @path:value fields read from a JSON\n body, AND, OR, - and parentheses.\n docs/content/reference/log-queries.md describes the syntax. Empty matches every log.\nstring.max_bytes = 4096\n"
+            "description": "Log query: free text matched in the body, key:value fields, @path:value fields read from a JSON\n body, AND, OR, - and parentheses.\n docs/content/reference/log-queries.md describes the syntax. Empty matches every log."
           },
           "startTime": {
             "title": "start_time",
@@ -23992,7 +24001,7 @@
           "query": {
             "type": "string",
             "title": "query",
-            "description": "Trace query, as in ListTracesParams. A trace is checked against it once, when it is sent.\nstring.max_bytes = 4096\n"
+            "description": "Trace query, as in ListTracesParams. A trace is checked against it once, when it is sent."
           },
           "startTime": {
             "title": "start_time",

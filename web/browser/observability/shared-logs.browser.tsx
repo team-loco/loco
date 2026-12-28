@@ -23,7 +23,8 @@ test("level counts and keyboard toggles update the applied query and the selecte
 	const error = levels.getByRole("button", { name: /^Error/ });
 	await error.click();
 	await expect.element(error).toHaveAttribute("aria-pressed", "true");
-	await expect.poll(() => query(router).get("q")).toBe("level:warn level:error");
+	await expect.poll(() => query(router).get("q")).toBe("(level:error OR level:warn)");
+	await expect.element(warn).toHaveAttribute("aria-pressed", "true");
 	warn.element().focus();
 	await userEvent.keyboard(" ");
 	await expect.element(warn).toHaveAttribute("aria-pressed", "false");

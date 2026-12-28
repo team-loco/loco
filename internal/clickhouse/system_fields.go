@@ -71,6 +71,16 @@ func SystemFields(expr logquery.Expr) logquery.Expr {
 	return expr
 }
 
+// ValidateSystemFilter rejects number comparisons on the fields SystemFields rewrites, which hold text.
+func ValidateSystemFilter(expr logquery.Expr) error {
+	return logquery.CheckFields(expr, func(field logquery.Field) error {
+		if _, ok := systemFields[field.Key]; ok {
+			return rejectNumbers(field)
+		}
+		return nil
+	})
+}
+
 // resourceAttributeSQL matches a field SystemFields rewrote against the resource attribute it names.
 func resourceAttributeSQL(field logquery.Field, b binder) (string, bool) {
 	attribute, ok := strings.CutPrefix(field.Key, resourceAttributePrefix)

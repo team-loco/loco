@@ -107,7 +107,7 @@ func traceFieldSQL(field logquery.Field, resources []ResourceName, spans func() 
 	where := spans()
 	var match string
 	if field.Key == ResourceField {
-		match = resourceSQL(field, resources, b)
+		match = resourceSQL(resourceColumn, field, resources, b)
 	} else if sql, ok := resourceAttributeSQL(field, b); ok {
 		match = sql
 	} else {

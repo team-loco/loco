@@ -55,8 +55,10 @@ type MetricsQuery struct {
 	ResourceIDs   []string
 	// ByBucket reads ResourceIDs as the S3 names in BucketAttribute, which BucketUsageMetrics
 	// carry under the system tenant in place of a resource ID.
-	ByBucket  bool
-	ByPod     bool
+	ByBucket bool
+	ByPod    bool
+	// Filter narrows the scope above; it never widens it.
+	Filter    MetricsFilter
 	GroupBy   observabilityv1.MetricGroup
 	TopGroups int32
 }
@@ -402,8 +404,8 @@ func metricSamples(metric string, start, end time.Time, b binder) []string {
 	}
 }
 
-// metricsFilters is the scope every metrics query shares plus its attribute filters, binding every
-// value through b.
+// metricsFilters is the scope every metrics query shares plus its attribute filters and parsed query,
+// binding every value through b.
 func metricsFilters(req *MetricsQuery, b binder) []string {
 	whereParts := metricsScope(req, b)
 	for _, key := range slices.Sorted(maps.Keys(req.GetAttributes())) {
@@ -418,6 +420,9 @@ func metricsFilters(req *MetricsQuery, b binder) []string {
 			values = append(values, b.str(value))
 		}
 		whereParts = append(whereParts, column+" IN ("+strings.Join(values, ", ")+")")
+	}
+	if req.Filter.Query != nil {
+		whereParts = append(whereParts, metricsFilterSQL(req, b))
 	}
 	return whereParts
 }

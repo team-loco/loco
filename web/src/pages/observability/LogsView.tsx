@@ -38,12 +38,13 @@ import {
 	type FieldKey,
 	LEVELS,
 	type Level,
-	type Token,
 	buildBackendQuery,
+	chosenValues,
+	parseQuery,
 	queryError,
 	queryStr,
-	sameToken,
 	searchWords,
+	withChoice,
 } from "./query";
 import { QueryBar, QueryErrorLine } from "./QueryBar";
 import { logVolume } from "./log-volume";
@@ -90,10 +91,6 @@ const LEVEL_COLOR: Record<Level, string> = {
 	info: "var(--series-2)",
 	debug: "var(--lv-debug)",
 };
-
-function levelToken(level: Level): Token {
-	return { neg: false, key: "level", value: level };
-}
 
 function nearest(rows: LogRow[], ts: number): LogRow | undefined {
 	let best: LogRow | undefined;
@@ -411,12 +408,12 @@ export function LogsView() {
 	const setColumns = (next: ColumnKey[]) => {
 		void setParams({ cols: next });
 	};
+	const pressedLevels = LEVELS.filter((l) => chosenValues(query, "level").some((value) => value.toLowerCase() === l));
 	const toggleLevel = (level: Level) => {
-		const tok = levelToken(level);
-		const on = tokens.some((t) => sameToken(t, tok));
-		setQuery(on ? tokens.filter((t) => !sameToken(t, tok)) : [...tokens, tok], text);
+		const next = LEVELS.filter((l) => pressedLevels.includes(l) !== (l === level));
+		const changed = parseQuery(withChoice(query, "level", next));
+		setQuery(changed.tokens, changed.text);
 	};
-	const pressedLevels = LEVELS.filter((l) => tokens.some((t) => sameToken(t, levelToken(l))));
 	const away = anchor !== null || range.kind === "absolute";
 
 	const returnToLatest = () => {

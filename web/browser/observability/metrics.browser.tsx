@@ -4,13 +4,19 @@ import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { controlsApi, pilot, points, renderControls, resources, stamp, regions } from "./controls-fixture";
+import { syntaxError } from "./trace-fixture";
 const curves = (name = "CPU over time") =>
 	document.querySelector(`[aria-label="${name}"]`)!.querySelectorAll(".recharts-line");
+const namedRegions = (query: string) => query.match(/(?<=region:)[\w-]+/g);
+const applied = (router: Awaited<ReturnType<typeof renderControls>>["router"]) =>
+	new URLSearchParams(router.state.location.search).get("q");
+const button = (name: string) => page.getByRole("button", { name, exact: true });
+const metricRequests = (api: ReturnType<typeof controlsApi>) => api.requests(ObservabilityService, "queryMetrics");
 function regionalApi() {
 	return controlsApi().on(ObservabilityService, {
 		queryMetrics: (req) => ({
 			series: (req.params!.combineResources ? [""] : req.scope!.resourceIds).flatMap((resourceId) =>
-				(req.params!.regions.length ? req.params!.regions : regions).flatMap((region) =>
+				(namedRegions(req.params!.query) ?? regions).flatMap((region) =>
 					(req.byPod ? ["pod-a", "pod-b"] : [""]).map((pod) => ({
 						resourceId,
 						labels: { "loco.region": region, "loco.replica": pod },
@@ -96,7 +102,7 @@ test("metric scopes, replica and region selection preserve filters in path break
 	await expect.element(page.getByRole("listitem").filter({ hasText: "/products/123" })).toBeVisible();
 	expect(api.requests(ObservabilityService, "queryRequestMetrics").at(-1)).toMatchObject({
 		resourceIds: [pilot.id],
-		regions: ["us-ca-1"],
+		query: "resource:controls-pilot region:us-ca-1",
 	});
 	const filter = page.getByRole("combobox", { name: "Filter paths", exact: true });
 	expect(document.querySelector("#metric-paths option")?.getAttribute("value")).toBe("/products/123");
@@ -121,43 +127,128 @@ test("metric scopes, replica and region selection preserve filters in path break
 });
 
 for (const [selection, traffic] of [
-	["controls-alpha", false],
-	["controls-alpha resource:controls-zeta", false],
-	["controls-alpha resource:controls-pilot", true],
+	["resource:controls-alpha", false],
+	["(resource:controls-alpha OR resource:controls-zeta)", false],
+	["(resource:controls-alpha OR resource:controls-pilot)", true],
 ] as const) {
 	test(`metric traffic visibility resolves selected resource networking for ${selection}`, async () => {
 		const api = regionalApi();
 		const held = api.hold<{ resource: typeof pilot }>();
-		let pending = selection === "controls-alpha";
+		let pending = selection === "resource:controls-alpha";
 		api.on(ResourceService, {
 			getResource: async (req) => {
 				if (pending) return await held.response;
 				return { resource: resources.find((r) => req.key.case === "slugKey" && r.slug === req.key.value.slug) };
 			},
 		});
-		await renderControls(api, `&view=metrics&q=${encodeURIComponent("resource:" + selection)}`);
+		await renderControls(api, `&view=metrics&q=${encodeURIComponent(selection)}`);
 		await expect.element(page.getByRole("heading", { name: "CPU", exact: true })).toBeVisible();
 		if (pending) {
 			await expect.element(page.getByRole("heading", { name: "Traffic", exact: true })).toBeVisible();
 			pending = false;
 			held.release({ resource: resources[1]! });
 		}
-		await expect.poll(() => curves().length).toBe(selection.includes(" resource:") ? 8 : 4);
+		await expect.poll(() => curves().length).toBe(selection.includes(" OR ") ? 8 : 4);
 		const heading = page.getByRole("heading", { name: "Traffic", exact: true });
 		if (traffic) await expect.element(heading).toBeVisible();
 		else await expect.element(heading).not.toBeInTheDocument();
 	});
 }
 
-test("failed selected-resource lookup keeps traffic diagnostics visible", async () => {
-	const api = regionalApi().on(ResourceService, {
-		getResource: () => {
-			throw new ConnectError("Resource query failed", Code.Unavailable);
+test("the dropdowns write one query, send it and read it back from the URL", async () => {
+	const api = regionalApi();
+	const { router } = await renderControls(api, "&view=metrics&range=1h");
+	await button("All resources").click();
+	await page.getByRole("option", { name: "controls-alpha", exact: true }).click();
+	await page.getByRole("option", { name: "controls-pilot", exact: true }).click();
+	await userEvent.keyboard("{Escape}");
+	await expect.poll(() => applied(router)).toBe("(resource:controls-alpha OR resource:controls-pilot)");
+	await button("All regions").click();
+	await page.getByRole("option", { name: "us-ca-1", exact: true }).click();
+	await userEvent.keyboard("{Escape}");
+	const query = "(resource:controls-alpha OR resource:controls-pilot) region:us-ca-1";
+	await expect.poll(() => applied(router)).toBe(query);
+	await expect.element(button("2 resources")).toBeVisible();
+	await expect.element(button("us-ca-1")).toBeVisible();
+	await expect.element(page.getByRole("group", { name: "Metrics query" })).not.toBeInTheDocument();
+	await expect.poll(() => metricRequests(api).at(-1)?.params?.query).toBe(query);
+	expect(metricRequests(api).at(-1)?.scope?.resourceIds).toEqual(["controls-1", "controls-0"]);
+	expect(metricRequests(api).at(-1)?.params?.regions).toEqual([]);
+});
+
+for (const query of ["resource:controls-pilot OR team:a", "-resource:controls-alpha", "resource:controls-*"]) {
+	test(`the dropdowns can't write ${query}: it is sent whole, shown, and replaced by a choice`, async () => {
+		const api = regionalApi();
+		const { router } = await renderControls(api, `&view=metrics&range=1h&q=${encodeURIComponent(query)}`);
+		const item = page.getByRole("group", { name: "Metrics query", exact: true });
+		await expect.element(item).toMatchTextContent(query);
+		await expect.poll(() => curves().length).toBe(4);
+		expect(metricRequests(api).length).toBeGreaterThan(0);
+		for (const request of metricRequests(api)) {
+			expect(request.params!.query).toBe(query);
+			expect(request.scope!.resourceIds).toEqual([]);
+			expect(request.readableResources).toBe(true);
+		}
+		await expect.element(button("All resources")).not.toBeInTheDocument();
+		await button("Resources").click();
+		await page.getByRole("option", { name: "controls-alpha", exact: true }).click();
+		await userEvent.keyboard("{Escape}");
+		await expect.poll(() => applied(router)).toBe("resource:controls-alpha");
+		await expect.element(item).not.toBeInTheDocument();
+	});
+}
+
+test("a query the API rejects shows its error, and Clear restores every resource", async () => {
+	const api = regionalApi();
+	const message = "metrics have no message to search; filter by key:value";
+	const answer = api.on(ObservabilityService, {
+		queryMetrics: (req) => {
+			if (req.params!.query !== "") throw syntaxError(message, 1);
+			return { series: [{ resourceId: "", labels: { "loco.region": "us-ca-1" }, points }] };
 		},
 	});
-	await renderControls(api, `&view=metrics&q=${encodeURIComponent("resource:controls-alpha resource:controls-pilot")}`);
-	await expect.element(page.getByRole("alert").filter({ hasText: "Resource query failed" })).toBeVisible();
+	const { router } = await renderControls(
+		answer,
+		`&view=metrics&range=1h&q=${encodeURIComponent("timeout OR resource:controls-pilot")}`,
+	);
+	await expect.element(page.getByRole("alert")).toMatchTextContent(message);
+	await expect.element(page.getByRole("heading", { name: "CPU", exact: true })).not.toBeInTheDocument();
+	await button("Clear").click();
+	await expect.poll(() => applied(router)).toBeNull();
+	await expect.poll(() => curves().length).toBe(1);
+	await expect.element(button("All resources")).toBeVisible();
+});
+
+test("a selection past the term limit shows the error and keeps the lists to deselect from", async () => {
+	const codes = Array.from({ length: 101 }, (_, i) => `r-${i}`);
+	const api = regionalApi().on(ObservabilityService, {
+		queryMetrics: (req) => {
+			if (req.params!.query.split(" OR ").length > 100) throw syntaxError("query has more than 100 terms", 1);
+			return { series: [{ resourceId: "", labels: { "loco.region": "us-ca-1" }, points }] };
+		},
+	});
+	const q = `(${codes.map((code) => `region:${code}`).join(" OR ")})`;
+	await renderControls(api, `&view=metrics&range=1h&q=${encodeURIComponent(q)}`);
+	await expect
+		.poll(() => document.querySelector("[role=alert]")?.textContent)
+		.toBe("Too many resources and regions selected. Deselect some to see metrics.");
+	await button("101 regions").click();
+	await page.getByRole("option", { name: "r-0", exact: true }).click();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(button("100 regions")).toBeVisible();
+	await expect.poll(() => curves().length).toBe(1);
+});
+
+test("a chosen resource that fails to load shows why, keeps the traffic charts and sends no metrics request", async () => {
+	const api = regionalApi().on(ResourceService, {
+		getResource: () => {
+			throw new ConnectError("resource not found", Code.NotFound);
+		},
+	});
+	await renderControls(api, `&view=metrics&q=${encodeURIComponent("resource:gone")}`);
+	await expect.element(page.getByRole("alert").filter({ hasText: "resource not found" })).toBeVisible();
 	await expect.element(page.getByRole("heading", { name: "Traffic", exact: true })).toBeVisible();
+	expect(metricRequests(api)).toHaveLength(0);
 });
 
 test("a lone metric sample has a visible dot beside a full series", async () => {

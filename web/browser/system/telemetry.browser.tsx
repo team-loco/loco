@@ -19,6 +19,7 @@ import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { SystemObservability } from "@/pages/system/Observability";
 
 import { renderConsole } from "../fixture";
+import { syntaxError } from "../observability/trace-fixture";
 import { systemApi } from "./system-fixture";
 
 const traceId = "5b8aa5a2d2c872e8321cf37308d69df2";
@@ -120,6 +121,15 @@ async function setup(route = "/system/logs?live=0&range=6h", systemReader = true
 			}),
 			queryLogBuckets: () => ({ buckets: [{ startTime: stamp(10), level: LogLevel.INFO, count: 1n }] }),
 			queryMetrics: (request) => {
+				if (request.params!.query === "timeout")
+					throw syntaxError("metrics have no message to search; filter by key:value", 1);
+				const collector = request.params!.metricName.startsWith("otelcol_") ? "node-collector" : "";
+				const sender = request.params!.attributes["component"] ?? collector;
+				const named = [...request.params!.query.matchAll(/component:([\w-]+)(\*?)/g)];
+				const matches =
+					named.length === 0 ||
+					named.some(([, name = "", star]) => (star === "*" ? sender.startsWith(name) : sender === name));
+				if (!matches) return { series: [] };
 				const points = [
 					{ timestamp: stamp(900), value: 2 },
 					{ timestamp: stamp(300), value: 3 },
@@ -225,11 +235,12 @@ test("system logs filter components and carry the range and filter to applicable
 	const stores = /^loco\.(clickhouse|postgres)\./;
 	const perCluster = new Set(["k8s.deployment.available", "pgxpool.max_connections"]);
 	for (const request of api.requests(ObservabilityAdminService, "queryMetrics")) {
+		expect(request.params!.query).toBe("component:loco-api");
 		expect(request.params!.attributes["component"]).toBe("loco-api");
-		expect(request.params!.metricName).not.toContain("controller");
 		const split = perCluster.has(request.params!.metricName) || stores.test(request.params!.metricName);
 		expect(request.groupBy).toBe(split ? MetricGroup.CLUSTER : MetricGroup.POD);
 	}
+	expect(distinctMetrics(api)).toBe(24);
 	await expect.element(page.getByRole("heading", { name: "Data stores", exact: true })).toBeVisible();
 	const failed = api
 		.requests(ObservabilityAdminService, "queryMetrics")
@@ -338,7 +349,7 @@ test("cluster suggestions search names but send ingestion IDs", async () => {
 			() =>
 				api
 					.requests(ObservabilityAdminService, "queryMetrics")
-					.filter((request) => request.params!.attributes["cluster"] === clusterId).length,
+					.filter((request) => request.params!.query === `cluster:${clusterId}`).length,
 		)
 		.toBeGreaterThan(0);
 	expect(new URLSearchParams(router.state.location.search).get("q")).toBe(`cluster:${clusterId}`);
@@ -346,9 +357,81 @@ test("cluster suggestions search names but send ingestion IDs", async () => {
 
 const metricsRoute = "/system/metrics?range=6h";
 
+/** How many different reads the page sent, whatever each one's refreshes. */
+function distinctMetrics(api: Awaited<ReturnType<typeof setup>>["api"]) {
+	const reads = api
+		.requests(ObservabilityAdminService, "queryMetrics")
+		.map(({ groupBy, topGroups, params }) =>
+			JSON.stringify([
+				groupBy,
+				topGroups,
+				params!.metricName,
+				params!.aggregation,
+				params!.attributes,
+				params!.attributeIn,
+			]),
+		);
+	return new Set(reads).size;
+}
+
 function metricRequests(api: Awaited<ReturnType<typeof setup>>["api"], match: (name: string) => boolean) {
 	return api.requests(ObservabilityAdminService, "queryMetrics").filter((request) => match(request.params!.metricName));
 }
+
+test("a component prefix is sent for every section, and sections that answer empty are hidden", async () => {
+	const { api } = await setup(`${metricsRoute}&q=${encodeURIComponent("component:loco-build*")}`);
+	await expect.element(page.getByRole("heading", { name: "Build controller", exact: true })).toBeVisible();
+	for (const name of ["API", "Data stores", "Worker clusters", "Telemetry pipeline"])
+		await expect.element(page.getByRole("heading", { name, exact: true })).not.toBeInTheDocument();
+	expect(distinctMetrics(api)).toBe(85);
+	for (const request of metricRequests(api, () => true)) expect(request.params!.query).toBe("component:loco-build*");
+});
+
+test("a component without a section of its own is sent for every section and shows where it has data", async () => {
+	const { api } = await setup(`${metricsRoute}&q=${encodeURIComponent("component:node-collector")}`);
+	await expect.element(page.getByRole("heading", { name: "Telemetry pipeline", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: "API", exact: true })).not.toBeInTheDocument();
+	expect(distinctMetrics(api)).toBe(85);
+});
+
+test("a group is sent whole, region terms draw regional lines, and a rejected query shows its error", async () => {
+	const query = `(cluster:${clusterId} OR cluster:control-plane) region:us-ca-1`;
+	const { api, router } = await setup(`${metricsRoute}&q=${encodeURIComponent(query)}`);
+	await expect.poll(() => metricRequests(api, () => true).length).toBeGreaterThan(0);
+	for (const request of metricRequests(api, () => true)) {
+		expect(request.params!.query).toBe(query);
+		expect(request.params!.byRegion).toBe(true);
+		expect(request.params!.regions).toEqual([]);
+	}
+	const rows = page.getByRole("table", { name: "Telemetry by cluster", exact: true }).getByRole("row");
+	await expect.element(rows.filter({ hasText: "us-ca-1" })).toBeVisible();
+	await expect.element(rows.filter({ hasText: "Control plane" })).not.toBeInTheDocument();
+	const carried = (name: string) =>
+		new URL(page.getByRole("link", { name, exact: true }).element().getAttribute("href")!, location.origin)
+			.searchParams;
+	expect(carried("Logs").get("q")).toBe(query);
+	expect(carried("Traces").get("q")).toBe(`(cluster:${clusterId} OR cluster:control-plane)`);
+	const search = page.getByRole("combobox", { name: "Search and filter" });
+	await search.fill("timeout");
+	await userEvent.keyboard("{Escape}{Enter}");
+	await expect.element(page.getByRole("alert")).toMatchTextContent("metrics have no message to search");
+	expect(new URLSearchParams(router.state.location.search).get("q")).toBe("timeout");
+	await expect.element(page.getByRole("heading", { name: "API", exact: true })).not.toBeInTheDocument();
+});
+
+test("picking a second component reads both sections", async () => {
+	const { router } = await setup(`${metricsRoute}&q=component:loco-api`);
+	const search = page.getByRole("combobox", { name: "Search and filter" });
+	await search.fill("component:loco-contr");
+	await page.getByRole("option", { name: /^component:loco-controller/ }).click();
+	await userEvent.keyboard("{Escape}");
+	await expect
+		.poll(() => new URLSearchParams(router.state.location.search).get("q"))
+		.toBe("(component:loco-api OR component:loco-controller)");
+	for (const name of ["API", "Application controller"])
+		await expect.element(page.getByRole("heading", { name, exact: true })).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: "Dashboard", exact: true })).not.toBeInTheDocument();
+});
 
 test("clearing a cluster filter restores every metric group", async () => {
 	const { router } = await setup(`${metricsRoute}&q=${encodeURIComponent(`cluster:${clusterId}`)}`);

@@ -4,7 +4,6 @@ import { formatCpu, formatMemory } from "@/lib/quantity";
 import { CONTROL_PLANE } from "@/lib/system";
 import { formatBytes, trafficValue } from "@/lib/traffic";
 
-import { liveTokens, passes, type Token } from "./query";
 import { REPLICA_ATTRIBUTE } from "@/lib/replica";
 
 export interface SystemChart {
@@ -298,7 +297,7 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
 	},
 ];
 
-/** One request a chart sends per scope: its usage, request, or limit. */
+/** One request a chart sends: its usage, request, or limit. */
 export interface SystemQuery {
 	metric: string;
 	aggregation: SystemChart["aggregation"];
@@ -336,37 +335,12 @@ export function chartQueries(chart: SystemChart, group: SystemGroup): SystemQuer
 	return [own, ...bounds];
 }
 
-/** The groups the component terms of a metrics query leave; the collectors' group has no component to name. */
-export function visibleGroups(tokens: Token[]): SystemGroup[] {
-	const components = liveTokens("metrics", tokens, "component");
-	return SYSTEM_GROUPS.filter((g) =>
-		g.component === null ? components.length === 0 : passes([g.component], components),
-	);
-}
-
+/** What a page's charts read: their attributes and the page's query. */
 export interface SystemScope {
 	attributes: Record<string, string>;
-	regions: string[];
-	/** Keeps each region kept in its own lines, when the reader names or excludes regions. */
+	query: string;
+	/** Draws each region's own lines. */
 	byRegion: boolean;
-}
-
-/** The regions the region terms keep: those named, or every known region, less those excluded; null without a term. */
-function keptRegions(tokens: Token[], known: string[]): string[] | null {
-	const terms = liveTokens("metrics", tokens, "region");
-	if (terms.length === 0) return null;
-	const named = terms.filter((t) => !t.neg).map((t) => t.value);
-	const excluded = terms.filter((t) => t.neg);
-	return (named.length > 0 ? named : known).filter((region) => passes([region], excluded));
-}
-
-/** The request each chart sends: one per cluster value named, in the regions kept; none when every region is excluded. */
-export function scopes(tokens: Token[], knownRegions: string[]): SystemScope[] {
-	const clusters = new Set(liveTokens("metrics", tokens, "cluster").flatMap((t) => (t.neg ? [] : [t.value])));
-	const regions = keptRegions(tokens, knownRegions);
-	if (regions?.length === 0) return [];
-	const attributes = clusters.size === 0 ? [{}] : [...clusters].map((cluster) => ({ cluster }));
-	return attributes.map((a) => ({ attributes: a, regions: regions ?? [], byRegion: regions !== null }));
 }
 
 /** A cluster's registered name, the control plane's, or what names a sender no verified token named. */
@@ -402,20 +376,19 @@ function seriesName(
 	return parts.join(" · ");
 }
 
-/** Every request's lines, keyed by their request and group labels, named, and ordered by name with the rest last. */
+/** A request's lines, keyed by their group labels, named, and ordered by name with the rest last. */
 export function namedSeries(
-	results: { scope: SystemScope; series: MetricSeries[] }[],
+	series: MetricSeries[],
+	scope: SystemScope,
 	split: SystemSplit,
 	clusterNames: ReadonlyMap<string, string>,
 ): { key: string; name: string; series: MetricSeries }[] {
-	return results
-		.flatMap(({ scope, series }, request) =>
-			series.map((s) => ({
-				key: JSON.stringify([request, s.rest, ...IDENTITY_LABELS.map((label) => s.labels[label] ?? "")]),
-				name: seriesName(s, scope, split, clusterNames),
-				series: s,
-			})),
-		)
+	return series
+		.map((s) => ({
+			key: JSON.stringify([s.rest, ...IDENTITY_LABELS.map((label) => s.labels[label] ?? "")]),
+			name: seriesName(s, scope, split, clusterNames),
+			series: s,
+		}))
 		.toSorted((a, b) => Number(a.series.rest) - Number(b.series.rest) || a.name.localeCompare(b.name));
 }
 

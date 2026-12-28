@@ -47,6 +47,7 @@ func TestRequestMetricsCombinePathsAndReportTraffic(t *testing.T) {
 		t.Context(),
 		f.requestMetrics(testBucketID),
 		map[string][]string{testBucketID: {testBucketName}},
+		MetricsFilter{},
 		testRequestLimits,
 	)
 	if err != nil {
@@ -82,6 +83,7 @@ func TestRequestMetricsOfServicesAloneSkipBucketTraffic(t *testing.T) {
 		t.Context(),
 		f.requestMetrics(testResourceID),
 		nil,
+		MetricsFilter{},
 		testRequestLimits,
 	)
 	if err != nil {
@@ -123,7 +125,7 @@ func TestRequestMetricsReadBucketsByNameAndKeepResourcesApart(t *testing.T) {
 	}
 	req := f.requestMetrics(testResourceID, testBucketID, testOtherBucketID)
 	names := map[string][]string{testBucketID: {testBucketName}, testOtherBucketID: {testBucketOther}}
-	got, err := f.client.QueryRequestMetrics(t.Context(), req, names, testRequestLimits)
+	got, err := f.client.QueryRequestMetrics(t.Context(), req, names, MetricsFilter{}, testRequestLimits)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +295,7 @@ func TestABucketInEveryEnvironmentCountsOnceUnderItsResourceID(t *testing.T) {
 	}
 	request := f.requestMetrics()
 	request.EnvironmentId = ""
-	requests, err := f.client.QueryRequestMetrics(t.Context(), request, buckets, testRequestLimits)
+	requests, err := f.client.QueryRequestMetrics(t.Context(), request, buckets, MetricsFilter{}, testRequestLimits)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +339,7 @@ func TestLogReadsTakeMoreBucketNamesThanTheQueryTextHolds(t *testing.T) {
 		observabilityv1.LogBucketGroup_LOG_BUCKET_GROUP_RESOURCE); err != nil {
 		t.Fatalf("log counts: %v", err)
 	}
-	_, err = f.client.QueryRequestMetrics(t.Context(), f.requestMetrics(), buckets, testRequestLimits)
+	_, err = f.client.QueryRequestMetrics(t.Context(), f.requestMetrics(), buckets, MetricsFilter{}, testRequestLimits)
 	if err != nil {
 		t.Fatalf("request metrics: %v", err)
 	}

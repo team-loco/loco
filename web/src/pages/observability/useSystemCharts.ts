@@ -22,10 +22,10 @@ export interface SystemChartEntry {
 	key: string;
 }
 
-/** Reads each chart's metric and ceiling in every scope, and names and colours its lines. */
+/** Reads each chart's metric and ceiling, and names and colours its lines. */
 export function useSystemCharts(
 	charts: SystemChartEntry[],
-	scoped: SystemScope[],
+	scope: SystemScope,
 	spanMs: number,
 	endMs: number | undefined,
 	clusterNames: ReadonlyMap<string, string>,
@@ -33,11 +33,11 @@ export function useSystemCharts(
 	const transport = useTransport();
 	const now = useNow(60_000).getTime();
 	const requests = charts.flatMap(({ group, chart }, index) =>
-		chartQueries(chart, group).flatMap((query, q) => scoped.map((scope) => ({ index, q, group, scope, query }))),
+		chartQueries(chart, group).map((query, q) => ({ index, q, group, query })),
 	);
 	const results = useMetricQueries(
 		transport,
-		requests.map(({ group, scope, query }) => ({
+		requests.map(({ group, query }) => ({
 			workspaceId: "",
 			installation: true,
 			environmentId: "",
@@ -46,7 +46,7 @@ export function useSystemCharts(
 			endMs,
 			metricName: query.metric,
 			aggregation: query.aggregation,
-			regions: scope.regions,
+			query: scope.query,
 			byRegion: scope.byRegion,
 			attributes: group.component === null ? scope.attributes : { component: group.component, ...scope.attributes },
 			attributeIn: query.attributeIn,
@@ -60,10 +60,8 @@ export function useSystemCharts(
 		const entry = charts[index];
 		if (entry === undefined) return [];
 		const lines = chartQueries(entry.chart, entry.group).flatMap((query, q) => {
-			const data = requests.flatMap((r, i) =>
-				r.index === index && r.q === q ? [{ scope: r.scope, series: results[i]?.data ?? [] }] : [],
-			);
-			return namedSeries(data, query.split, clusterNames).map(({ key, name, series }) => ({
+			const data = results[requests.findIndex((r) => r.index === index && r.q === q)]?.data ?? [];
+			return namedSeries(data, scope, query.split, clusterNames).map(({ key, name, series }) => ({
 				key: `${String(q)}/${key}`,
 				name: query.ceiling === null ? name : `${name} · ${query.ceiling}`,
 				series,

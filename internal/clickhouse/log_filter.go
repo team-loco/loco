@@ -193,7 +193,7 @@ func fieldSQL(field logquery.Field, names LogNames, b binder) string {
 	case LevelField:
 		return levelSQL(field)
 	case ResourceField:
-		return resourceSQL(field, names.Resources, b)
+		return resourceSQL(resourceColumn, field, names.Resources, b)
 	case RunField:
 		field.Value = strings.ToLower(field.Value)
 		return stringMatch("RunId", field, b)
@@ -201,8 +201,7 @@ func fieldSQL(field logquery.Field, names LogNames, b binder) string {
 		field.Value = strings.ToLower(field.Value)
 		return stringMatch("TraceId", field, b)
 	case RegionField:
-		field.Value = strings.ToLower(field.Value)
-		return stringMatch("lowerUTF8(ResourceAttributes["+b.str(regionAttribute)+"])", field, b)
+		return regionSQL(field, b)
 	case ReplicaField:
 		return stringMatch("Replica", field, b)
 	case BuildField:
@@ -214,8 +213,14 @@ func fieldSQL(field logquery.Field, names LogNames, b binder) string {
 	return attributeSQL(field, logAttributes, b)
 }
 
+// regionSQL matches the region a record was recorded in, ignoring case.
+func regionSQL(field logquery.Field, b binder) string {
+	field.Value = strings.ToLower(field.Value)
+	return stringMatch("lowerUTF8(ResourceAttributes["+b.str(regionAttribute)+"])", field, b)
+}
+
 // attributeMap is a table's own attribute map, read before ResourceAttributes, and its key=value
-// item array.
+// item array, empty for a table without item arrays.
 type attributeMap struct{ column, items string }
 
 var logAttributes = attributeMap{column: "LogAttributes", items: "LogAttributeItems"}
@@ -238,12 +243,17 @@ func attributeSQL(field logquery.Field, own attributeMap, b binder) string {
 
 // attributeEquals is attributeSQL for an exact value. The has() checks on the key=value item arrays
 // let the text indexes skip granules; the map comparisons keep the match exact when a key or value
-// contains =.
+// contains =. A table without item arrays checks for the key, since a missing one reads as empty.
 func attributeEquals(field logquery.Field, own attributeMap, b binder) string {
-	item := field.Key + "=" + field.Value
-	return "((has(" + own.items + ", " + b.str(item) + ") AND " + own.column + "[" + b.str(field.Key) + "] = " +
-		b.str(field.Value) + ") OR (NOT mapContains(" + own.column + ", " + b.str(field.Key) + ") AND has(" +
-		"ResourceAttributeItems, " + b.str(item) + ") AND ResourceAttributes[" + b.str(field.Key) + "] = " +
+	holds := func(column, items string) string {
+		if own.items == "" {
+			return "mapContains(" + column + ", " + b.str(field.Key) + ")"
+		}
+		return "has(" + items + ", " + b.str(field.Key+"="+field.Value) + ")"
+	}
+	return "((" + holds(own.column, own.items) + " AND " + own.column + "[" + b.str(field.Key) + "] = " +
+		b.str(field.Value) + ") OR (NOT mapContains(" + own.column + ", " + b.str(field.Key) + ") AND " +
+		holds("ResourceAttributes", "ResourceAttributeItems") + " AND ResourceAttributes[" + b.str(field.Key) + "] = " +
 		b.str(field.Value) + "))"
 }
 
@@ -284,8 +294,9 @@ func levelSQL(field logquery.Field) string {
 	return levelColumn + " IN (" + strings.Join(levelsMatching(field), ",") + ")"
 }
 
-// resourceSQL matches the resources whose name equals the value or starts with it, ignoring case.
-func resourceSQL(field logquery.Field, resources []ResourceName, b binder) string {
+// resourceSQL matches the resources whose name equals the value or starts with it, ignoring case;
+// column holds a record's resource ID.
+func resourceSQL(column string, field logquery.Field, resources []ResourceName, b binder) string {
 	value := strings.ToLower(field.Value)
 	var ids []string
 	for _, resource := range resources {
@@ -297,5 +308,5 @@ func resourceSQL(field logquery.Field, resources []ResourceName, b binder) strin
 	if len(ids) == 0 {
 		return "0"
 	}
-	return columnIn(resourceColumn, ids, b)
+	return columnIn(column, ids, b)
 }

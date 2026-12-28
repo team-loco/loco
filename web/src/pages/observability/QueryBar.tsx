@@ -44,11 +44,11 @@ import {
 	recentQueries,
 	recentQuery,
 	sameToken,
-	searchesText,
 	shownRecent,
 	tokenSupport,
 	fieldValue,
 	viewFields,
+	withAnotherChoice,
 } from "./query";
 import type { ObservabilityView } from "@/lib/routes";
 import { Dot } from "./shared";
@@ -68,7 +68,8 @@ interface Group {
 	clear?: { label: string; run: () => void };
 }
 
-const VALUE_WORD_RE = /^(-?)(\w+):(.*)$/;
+// A value that closes a group is complete, so it gets no suggestions.
+const VALUE_WORD_RE = /^(-?)(\w+):([^()]*)$/;
 const MAX_VALUES = 10;
 const MAX_TEXT_VALUES = 3;
 const MAX_ATTRIBUTES = 10;
@@ -104,6 +105,11 @@ function searchLabel(view: ObservabilityView, text: string): string {
 		case "metrics":
 			return `Search messages for “${text}”`;
 	}
+}
+
+/** The text a person continues typing after: a group ends with a space, so the next word starts a term. */
+function editable(text: string): string {
+	return text.endsWith(")") ? `${text} ` : text;
 }
 
 function useOpenState(onChange: ((open: boolean) => void) | undefined) {
@@ -154,11 +160,11 @@ export function QueryInput({
 	onOpenChange,
 }: QueryBarProps & { state: QueryState }) {
 	const { orgId, workspaceId, installation = false, view, tokens, text: applied, setQuery, resourceByName } = state;
-	const [text, setText] = useState(applied);
+	const [text, setText] = useState(() => editable(applied));
 	const [synced, setSynced] = useState(applied);
 	if (synced !== applied) {
 		setSynced(applied);
-		setText(applied);
+		setText(editable(applied));
 	}
 	const [open, setOpen] = useOpenState(onOpenChange);
 	const [now, setNow] = useState(Date.now);
@@ -184,7 +190,6 @@ export function QueryInput({
 	const fields = viewFields(view, installation);
 	const attributeView = view === "logs" || view === "traces" ? view : null;
 	const support = tokenSupport(view, tokens);
-	const textIgnored = !searchesText(view) && applied !== "";
 	const words = text.split(" ");
 	const cur = words.at(-1) ?? "";
 	const focusInput = () => {
@@ -199,6 +204,23 @@ export function QueryInput({
 	const addToken = (t: Token) => {
 		const rest = text.split(" ");
 		rest.pop();
+		// Events matches either of two terms of one field; the other views need a group.
+		const either =
+			t.neg || view === "events" ? null : withAnotherChoice(queryStr(tokens, rest.join(" ")), t.key, t.value);
+		if (either !== null) {
+			const next = parseQuery(either);
+			setText(editable(next.text));
+			setQuery(next.tokens, next.text);
+			setOpen(true);
+			focusInput();
+			return;
+		}
+		// A term of a query with OR or parentheses stays in the text, where its place decides what it means.
+		if (hasBoolean(text)) {
+			setText(`${[...rest, queryStr([t], "")].join(" ")} `);
+			focusInput();
+			return;
+		}
 		const exists = tokens.some((x) => sameToken(x, t));
 		setTokens(exists ? tokens : [...tokens, t], rest.join(" ") + (rest.length > 0 ? " " : ""));
 		setOpen(true);
@@ -361,7 +383,7 @@ export function QueryInput({
 		}
 		groups.push({ title: "Filter by an attribute", items: [...fieldItems(fields, false), ...attributeItems(false)] });
 	} else {
-		if (searchesText(view)) {
+		if (view !== "metrics") {
 			groups.push({
 				title: "Search",
 				items: [
@@ -477,19 +499,10 @@ export function QueryInput({
 							}}
 							placeholder={tokens.length > 0 ? "" : placeholder(view, installation)}
 							aria-label="Search and filter"
-							aria-describedby={textIgnored ? "omni-text-ignored" : undefined}
 							autoComplete="off"
 							spellCheck={false}
-							className={cn(
-								"h-7.5 min-w-[min(200px,100%)] flex-1 border-0 bg-transparent font-mono text-[12.5px] text-foreground outline-none placeholder:font-sans placeholder:text-[13px] placeholder:text-fg4",
-								textIgnored && "text-fg3 line-through",
-							)}
+							className="h-7.5 min-w-[min(200px,100%)] flex-1 border-0 bg-transparent font-mono text-[12.5px] text-foreground outline-none placeholder:font-sans placeholder:text-[13px] placeholder:text-fg4"
 						/>
-						{textIgnored && (
-							<span id="omni-text-ignored" className="text-[12px] text-fg3">
-								Text search doesn&apos;t filter {view}
-							</span>
-						)}
 					</div>
 					<div className="flex h-7.5 shrink-0 items-center gap-1.5">
 						{(pinned || appliedRecent !== "") && (

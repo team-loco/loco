@@ -151,10 +151,16 @@ func (s *ObservabilityServer) logQuery(
 		return chClient.LogQuery{}, err
 	}
 	query.BucketNames = bucketNamesByResource(buckets)
-	// A bucket's rows name it by its S3 name, which the resource field must match too.
-	named := make([]chClient.ResourceName, 0, len(query.Names.Resources))
-	for _, resource := range query.Names.Resources {
-		names, bucket := query.BucketNames[resource.ID]
+	query.Names.Resources = withBucketNames(resources, query.BucketNames)
+	return query, nil
+}
+
+// withBucketNames gives each bucket among resources the S3 names its rows carry as their resource,
+// which the resource field must match.
+func withBucketNames(resources []chClient.ResourceName, bucketNames map[string][]string) []chClient.ResourceName {
+	named := make([]chClient.ResourceName, 0, len(resources))
+	for _, resource := range resources {
+		names, bucket := bucketNames[resource.ID]
 		if !bucket {
 			named = append(named, resource)
 		}
@@ -162,39 +168,58 @@ func (s *ObservabilityServer) logQuery(
 			named = append(named, chClient.ResourceName{ID: name, Name: resource.Name})
 		}
 	}
-	query.Names.Resources = named
-	return query, nil
+	return named
 }
 
 // parseQuery parses text and checks it with validate, authorizes the caller to read the scope and
-// returns the query with the workspace's resource names when it has a resource field. The system
-// scope has no resources: it takes component, cluster and node instead.
+// returns the query with the resource names it needs.
 func (s *ObservabilityServer) parseQuery(
 	ctx context.Context,
 	text string,
 	validate func(logquery.Expr) error,
 	scope *observabilityv1.Scope,
 ) (logquery.Expr, []chClient.ResourceName, error) {
+	query, err := parseFilter(text, validate)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err = s.authorizeRead(ctx, scope); err != nil {
+		return nil, nil, err
+	}
+	return s.resolveFilter(ctx, query, scope.GetWorkspaceId())
+}
+
+// parseFilter parses text and checks it with validate.
+func parseFilter(text string, validate func(logquery.Expr) error) (logquery.Expr, error) {
 	query, err := logquery.Parse(text)
 	if err == nil {
 		err = validate(query)
 	}
 	if err != nil {
-		return nil, nil, querySyntaxError(err)
+		return nil, querySyntaxError(err)
 	}
-	if err = s.authorizeRead(ctx, scope); err != nil {
-		return nil, nil, err
-	}
+	return query, nil
+}
+
+// resolveFilter returns the query with the workspace's resource names when it has a resource field.
+// The system scope has no resources: it takes component, cluster and node instead. The caller is
+// already authorized to read the scope.
+func (s *ObservabilityServer) resolveFilter(
+	ctx context.Context,
+	query logquery.Expr,
+	workspaceID string,
+) (logquery.Expr, []chClient.ResourceName, error) {
 	if s.platform {
-		if query, err = systemQuery(query); err != nil {
+		system, err := systemQuery(query)
+		if err != nil {
 			return nil, nil, querySyntaxError(err)
 		}
-		return query, nil, nil
+		return system, nil, nil
 	}
 	if !logquery.Uses(query, chClient.ResourceField) {
 		return query, nil, nil
 	}
-	resources, err := s.resourceNames(ctx, scope.GetWorkspaceId())
+	resources, err := s.resourceNames(ctx, workspaceID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -241,6 +266,10 @@ func (s *ObservabilityServer) queryMetrics(
 		return nil, connect.NewError(connect.CodePermissionDenied, publicPermissionDenied).
 			WithCause(authz.ErrEntityNotFound)
 	}
+	filter, err := parseFilter(params.GetQuery(), chClient.ValidateMetricsFilter)
+	if err != nil {
+		return nil, err
+	}
 	query := split
 	query.EnvironmentID, query.ResourceIDs = scope.GetEnvironmentId(), slices.Clone(scope.GetResourceIds())
 	if req.GetReadableResources() && len(scope.GetResourceIds()) == 0 {
@@ -248,14 +277,14 @@ func (s *ObservabilityServer) queryMetrics(
 			return nil, rpcerr.New(connect.CodeUnavailable, errObservabilityUnavailable)
 		}
 		workspace := uuid.MustParse(scope.GetWorkspaceId())
-		ids, err := readableWorkspaceResources(ctx, s.authz, s.queries, workspace)
-		if err != nil {
-			return nil, err
+		ids, readErr := readableWorkspaceResources(ctx, s.authz, s.queries, workspace)
+		if readErr != nil {
+			return nil, readErr
 		}
 		for _, id := range ids {
 			query.ResourceIDs = append(query.ResourceIDs, id.String())
 		}
-	} else if err := s.authorizeRead(ctx, scope); err != nil {
+	} else if err = s.authorizeRead(ctx, scope); err != nil {
 		return nil, err
 	}
 	start, err := s.keptStart(
@@ -270,6 +299,10 @@ func (s *ObservabilityServer) queryMetrics(
 	query.QueryMetricsParams = proto.CloneOf(params)
 	query.StartTime = timestamppb.New(start)
 	query.WorkspaceID = queryWorkspace(scope.GetWorkspaceId(), s.platform)
+	query.Filter.Query, query.Filter.Resources, err = s.resolveFilter(ctx, filter, scope.GetWorkspaceId())
+	if err != nil {
+		return nil, err
+	}
 	if query.GroupBy != observabilityv1.MetricGroup_METRIC_GROUP_UNSPECIFIED && query.TopGroups == 0 {
 		query.TopGroups = defaultTopGroups
 	}
@@ -328,6 +361,7 @@ func (s *ObservabilityServer) bucketUsageQuery(
 		names = append(names, bucket.BucketName)
 	}
 	query.WorkspaceID, query.EnvironmentID, query.ResourceIDs, query.ByBucket = systemtenant.WorkspaceID, "", names, true
+	query.Filter.Resources = withBucketNames(query.Filter.Resources, bucketNamesByResource(buckets))
 	return ids, nil
 }
 
@@ -405,11 +439,12 @@ func (s *ObservabilityServer) QueryRequestMetrics(
 	if err := guardrails.ValidateRequestMetricsRequest(req, s.cfg.Limits); err != nil {
 		return nil, rpcerr.New(connect.CodeInvalidArgument, err)
 	}
-	if err := s.authorizeRead(ctx, &observabilityv1.Scope{
+	query, resources, err := s.parseQuery(ctx, req.GetQuery(), chClient.ValidateMetricsFilter, &observabilityv1.Scope{
 		WorkspaceId:   req.GetWorkspaceId(),
 		EnvironmentId: req.GetEnvironmentId(),
 		ResourceIds:   req.GetResourceIds(),
-	}); err != nil {
+	})
+	if err != nil {
 		return nil, err
 	}
 	start, err := s.keptStart(ctx, req.GetWorkspaceId(), false, metricRetention, req.GetStartTime().AsTime())
@@ -425,7 +460,8 @@ func (s *ObservabilityServer) QueryRequestMetrics(
 	}
 	names := bucketNamesByResource(buckets)
 	req.StartTime = timestamppb.New(start)
-	response, err := s.clickhouse.QueryRequestMetrics(ctx, req, names, s.cfg.RequestMetricsLimits)
+	filter := chClient.MetricsFilter{Query: query, Resources: withBucketNames(resources, names)}
+	response, err := s.clickhouse.QueryRequestMetrics(ctx, req, names, filter, s.cfg.RequestMetricsLimits)
 	if errors.Is(err, chClient.ErrRequestMetricsTooBroad) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, publicPathBreakdownTooBroad).
 			WithCause(err)
@@ -595,8 +631,8 @@ func queryWorkspace(workspaceID string, installation bool) string {
 	return workspaceID
 }
 
-// systemQuery rejects the workspace fields a system query cannot use and reads component and
-// cluster as the service and cluster attributes of Loco's own telemetry.
+// systemQuery rejects the workspace fields and number comparisons a system query cannot use, and
+// reads component, cluster and node as the attributes of Loco's own telemetry that name them.
 func systemQuery(expr logquery.Expr) (logquery.Expr, error) {
 	err := logquery.CheckFields(expr, func(field logquery.Field) error {
 		if slices.Contains(workspaceOnlyLogFields, field.Key) {
@@ -607,6 +643,9 @@ func systemQuery(expr logquery.Expr) (logquery.Expr, error) {
 		}
 		return nil
 	})
+	if err == nil {
+		err = chClient.ValidateSystemFilter(expr)
+	}
 	if err != nil {
 		return nil, err
 	}

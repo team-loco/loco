@@ -18,7 +18,7 @@ import {
 } from "@/pages/observability/system-metrics";
 import { SystemChartCard } from "@/pages/observability/SystemChartCard";
 import { QUEUE_FILL } from "@/pages/observability/telemetry-pipeline";
-import { PipelineChartCard } from "@/pages/observability/TelemetryPipeline";
+import { PipelineChartCard, usePipelineCharts } from "@/pages/observability/TelemetryPipeline";
 import { useSystemCharts } from "@/pages/observability/useSystemCharts";
 
 import { ClusterNodes } from "./ClusterNodes";
@@ -27,7 +27,8 @@ import { Fact, SystemTime } from "./shared";
 import { useTelemetryFreshness } from "./useTelemetryFreshness";
 
 const SPAN_MS = 3_600_000;
-const SCOPES: SystemScope[] = [{ attributes: { cluster: CONTROL_PLANE }, regions: [], byRegion: false }];
+const SCOPE: SystemScope = { attributes: { cluster: CONTROL_PLANE }, query: "", byRegion: false };
+const COLLECTOR_CHARTS = [QUEUE_FILL];
 const NO_NAMES = new Map<string, string>();
 /** The Loco services the control plane runs, and the charts of each one's headroom. */
 const SERVICES = [API_GROUP, OBS_PROXY_GROUP, DASHBOARD_GROUP];
@@ -41,7 +42,8 @@ const noActions = () => [];
 function ControlPlaneTelemetry() {
 	const to = useNow(60_000).getTime();
 	const from = to - SPAN_MS;
-	const { resultsOf, seriesOf } = useSystemCharts(CHARTS, SCOPES, SPAN_MS, undefined, NO_NAMES);
+	const { resultsOf, seriesOf } = useSystemCharts(CHARTS, SCOPE, SPAN_MS, undefined, NO_NAMES);
+	const collectors = usePipelineCharts(COLLECTOR_CHARTS, SCOPE, SPAN_MS, undefined, NO_NAMES);
 	return (
 		<>
 			<ClusterNodes clusterId={CONTROL_PLANE} />
@@ -71,16 +73,9 @@ function ControlPlaneTelemetry() {
 			))}
 			<Section title="Collectors" card={false}>
 				<div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-					<PipelineChartCard
-						chart={QUEUE_FILL}
-						scopes={SCOPES}
-						spanMs={SPAN_MS}
-						endMs={undefined}
-						from={from}
-						to={to}
-						clusterNames={NO_NAMES}
-						actions={noActions}
-					/>
+					{collectors.map((entry) => (
+						<PipelineChartCard key={entry.chart.key} entry={entry} from={from} to={to} actions={noActions} />
+					))}
 				</div>
 			</Section>
 		</>

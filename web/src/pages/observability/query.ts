@@ -108,10 +108,6 @@ export function viewFields(view: ObservabilityView, installation = false): Field
 	return FIELDS.filter((f) => f.views.includes(view) && (f.scope === undefined || f.scope === scope));
 }
 
-export function searchesText(view: ObservabilityView): boolean {
-	return view !== "metrics";
-}
-
 /** A key:value term, or an @path:value term whose key keeps its @; value is written as in the query, quotes included. */
 export interface Token {
 	neg: boolean;
@@ -130,7 +126,7 @@ const QUERY_KEY_RE = new RegExp(String.raw`^${BARE_KEY}$`, "u");
 const QUOTED_RE = /"(?:[^"\\]|\\.)*"/g;
 const BOOLEAN_RE = /(^|\s)(AND|OR)(?=\s|$)|[()]/;
 const BARE_VALUE_RE = /^[^\s"():*<>]+$/;
-const FIELD_RE = new RegExp(String.raw`(?<=^|[\s(])-?${KEY}:${VALUE}`, "gu");
+const FIELD_RE = new RegExp(String.raw`(?<=^|[\s(])-?(${KEY}):${VALUE}`, "gu");
 const WORD_RE = /(-?)("(?:[^"\\]|\\.)*"|[^\s"()]+)/g;
 
 export const BUILD_ID_LABEL = "loco.build.id";
@@ -232,21 +228,131 @@ function tokStr(t: Token): string {
 	return `${t.neg ? "-" : ""}${t.key}:${t.value}`;
 }
 
-/** Joins tokens and text into one query; text that uses AND, OR or parentheses is grouped. */
+const PIECE_RE = /"(?:[^"\\]|\\.)*"|["()]|\s+|[^\s"()]+/g;
+
+/** The sides of q's top-level ORs, each as its terms that must all match; a group is one term. Null when a quote or parenthesis is unmatched. */
+function alternatives(q: string): string[][] | null {
+	let terms: string[] = [];
+	const sides = [terms];
+	let term = "";
+	let depth = 0;
+	const endTerm = () => {
+		if (term === "OR") {
+			terms = [];
+			sides.push(terms);
+		} else if (term !== "" && term !== "AND") terms.push(term);
+		term = "";
+	};
+	for (const [piece] of q.matchAll(PIECE_RE)) {
+		if (piece === '"') return null;
+		const between = depth === 0;
+		if (between && piece.trim() === "") {
+			endTerm();
+			continue;
+		}
+		const opensGroup = piece === "(" && term !== "-";
+		if (between && opensGroup) endTerm();
+		term += piece;
+		if (piece === "(") depth++;
+		if (piece !== ")") continue;
+		depth--;
+		if (depth < 0) return null;
+		if (depth === 0) endTerm();
+	}
+	endTerm();
+	return depth === 0 ? sides : null;
+}
+
+/** The terms of q that must all match; a query with an OR outside parentheses is one term. */
+function queryTerms(q: string): string[] {
+	const sides = alternatives(q);
+	return sides?.length === 1 ? (sides[0] ?? []) : [q.trim()].filter(Boolean);
+}
+
+/** Joins queries that must all match, grouping each one with an OR outside parentheses. */
+function allOf(queries: string[]): string {
+	const parts = queries.map((q) => q.trim()).filter(Boolean);
+	if (parts.length < 2) return parts.join("");
+	return parts.map((q) => ((alternatives(q)?.length ?? 1) > 1 ? `(${q})` : q)).join(" ");
+}
+
+/** Joins tokens and text into one query. */
 export function queryStr(tokens: Token[], text: string): string {
-	const rest = text.trim();
-	const grouped = tokens.length > 0 && hasBoolean(rest) ? `(${rest})` : rest;
-	return [...tokens.map(tokStr), grouped].filter(Boolean).join(" ");
+	return allOf([...tokens.map(tokStr), text]);
+}
+
+/** The values a query accepts for one field. */
+interface Choice {
+	key: string;
+	values: string[];
+}
+
+/** Writes a term that matches any of the values, or nothing without values. */
+export function choiceTerm(key: string, values: readonly string[]): string {
+	const any = values.map((value) => `${key}:${quoteValue(value)}`).join(" OR ");
+	return values.length > 1 ? `(${any})` : any;
+}
+
+/** Reads a term as choiceTerm writes it, or null when it says anything else. */
+function readChoice(term: string): Choice | null {
+	const sides = alternatives(term.startsWith("(") ? term.slice(1, -1) : term);
+	const fields = (sides ?? []).map((side) => {
+		const { tokens, text } = parseQuery(side.join(" "));
+		return tokens.length === 1 && text === "" ? tokens[0] : undefined;
+	});
+	const key = fields[0]?.key;
+	if (key === undefined) return null;
+	const values: string[] = [];
+	for (const field of fields) {
+		if (field?.key !== key) return null;
+		if (field.neg || !isExact(field.value)) return null;
+		values.push(unquoteValue(field.value));
+	}
+	return { key, values: [...new Set(values)] };
+}
+
+/** Whether a written value matches one value: no prefix, comparison or range. */
+function isExact(value: string): boolean {
+	return value.startsWith('"') || quoteValue(value) === value;
+}
+
+/** The values q accepts for each of keys, or null when q says anything a choice per key can't. */
+export function readChoices<K extends string>(q: string, keys: readonly K[]): Record<K, string[]> | null {
+	const chosen = Object.fromEntries(keys.map((key) => [key, []])) as unknown as Record<K, string[]>;
+	for (const choice of queryTerms(q).map(readChoice)) {
+		const key = keys.find((k) => k === choice?.key);
+		if (choice === null || key === undefined) return null;
+		const repeated = chosen[key].length > 0;
+		if (repeated) return null;
+		chosen[key] = choice.values;
+	}
+	return chosen;
+}
+
+/** The values the one choice of key in q accepts; none without a choice or with several. */
+export function chosenValues(q: string, key: string): string[] {
+	const choices = queryTerms(q)
+		.map(readChoice)
+		.filter((choice) => choice?.key === key);
+	return choices.length === 1 ? (choices[0]?.values ?? []) : [];
+}
+
+/** q with its choices of key replaced by one of values. */
+export function withChoice(q: string, key: string, values: readonly string[]): string {
+	const others = queryTerms(q).filter((term) => readChoice(term)?.key !== key);
+	return allOf([...others, choiceTerm(key, values)]);
+}
+
+/** q with value added to its choice of key, or null when q has no choice of key or value matches more than itself. */
+export function withAnotherChoice(q: string, key: string, value: string): string | null {
+	const chosen = chosenValues(q, key);
+	if (chosen.length === 0 || !isExact(value)) return null;
+	return withChoice(q, key, [...new Set([...chosen, unquoteValue(value)])]);
 }
 
 /** `query` narrowed to the lines of any of the named resources; every resource when none are named. */
 export function withResources(query: string, names: readonly string[]): string {
-	// Terms side by side must all match, so two resources are joined with OR.
-	const any = names.map((name) => `resource:${name}`).join(" OR ");
-	const resources = names.length > 1 ? `(${any})` : any;
-	const rest = query.trim();
-	const grouped = resources !== "" && hasBoolean(rest) ? `(${rest})` : rest;
-	return [resources, grouped].filter(Boolean).join(" ");
+	return allOf([choiceTerm("resource", names), query]);
 }
 
 /** Splits a query into chips and text. A query with AND, OR or parentheses stays whole text, so its order holds. */
@@ -295,17 +401,69 @@ export function queryValues(tokens: Token[], text: string): { q: Query; r: null 
 	return { q: { tokens, text }, r: null };
 }
 
-export function toQuery({ q, r }: { q: Query; r: string[] }): Query {
-	const named = r.filter(Boolean).map((value): Token => ({ neg: false, key: "resource", value }));
+/** The query of a URL in view: the resources r names join q. */
+export function toQuery({ q, r }: { q: Query; r: string[] }, view?: ObservabilityView): Query {
+	const names = r.filter(Boolean);
+	// Events matches either of two terms of one field and reads no groups.
+	if (names.length > 1 && view !== "events") return { tokens: q.tokens, text: withResources(q.text, names) };
+	const named = names.map((value): Token => ({
+		neg: false,
+		key: "resource",
+		value: quoteValue(value),
+	}));
 	return { tokens: [...named, ...q.tokens], text: q.text };
 }
 
-const CARRIED_KEYS = new Set(["resource", "region", "component", "cluster"]);
+// The fields several views give the same meaning, and the views that do.
+const SHARED_FIELDS: Record<"workspace" | "installation", Record<string, ObservabilityView[]>> = {
+	workspace: { resource: ALL_VIEWS, region: REGION_VIEWS, replica: ["logs", "metrics"] },
+	installation: {
+		component: SYSTEM_VIEWS,
+		cluster: SYSTEM_VIEWS,
+		node: SYSTEM_VIEWS,
+		region: REGION_VIEWS,
+		replica: ["logs", "metrics"],
+	},
+};
 
-/** The query a view keeps from another view: its resource, region, component and cluster terms that the view can filter by; every one in the installation scope, whose logs, metrics and traces share them. */
-export function carriedQuery(view: ObservabilityView, tokens: Token[], installation = false): string | null {
-	const kept = tokens.filter((t) => CARRIED_KEYS.has(t.key) && (installation || fieldDef(t.key)?.views.includes(view)));
-	return queryStr(kept, "") || null;
+/** The keys of the fields in a query. */
+export function fieldKeys(q: string): string[] {
+	return [...maskPhrases(q).matchAll(FIELD_RE)].map(([, key = ""]) => key);
+}
+
+/** Whether a term is only key:value fields, with no text to search. */
+function onlyFields(term: string): boolean {
+	const rest = maskPhrases(term).replace(FIELD_RE, " ");
+	return [...rest.matchAll(WORD_RE)].every(([word]) => word === "-" || word === "AND" || word === "OR");
+}
+
+/** The query a jump from one view to another keeps: the terms whose every field both views read alike, each as written. */
+export function carriedQuery(
+	from: ObservabilityView,
+	to: ObservabilityView,
+	q: string,
+	installation = false,
+): string | null {
+	if (from === to) return q || null;
+	const shared = SHARED_FIELDS[installation ? "installation" : "workspace"];
+	const readAlike = (key: string) => shared[key]?.includes(from) === true && shared[key].includes(to);
+	const kept = queryTerms(q).filter((term) => onlyFields(term) && fieldKeys(term).every(readAlike));
+	// Events writes a choice as repeated terms, which match either; the other views write it as a group.
+	if (to === "events") return kept.flatMap(repeatedTerms).join(" ") || null;
+	if (from !== "events") return kept.join(" ") || null;
+	const values = Map.groupBy(
+		kept.flatMap((term) => readChoice(term) ?? []),
+		(choice) => choice.key,
+	);
+	const choices = [...values].map(([key, list]) => choiceTerm(key, [...new Set(list.flatMap((c) => c.values))]));
+	return [...choices, ...kept.filter((term) => readChoice(term) === null)].join(" ") || null;
+}
+
+/** A term as Events reads it: a choice as one term per value, and no other group. */
+function repeatedTerms(term: string): string[] {
+	const choice = readChoice(term);
+	if (choice !== null) return choice.values.map((value) => choiceTerm(choice.key, [value]));
+	return hasBoolean(term) ? [] : [term];
 }
 
 export function sameToken(a: Token, b: Token): boolean {
@@ -326,7 +484,7 @@ export interface TokenSupport {
 const SUPPORTED: TokenSupport = { ok: true, reason: "" };
 
 // The API parses the query for these views, so any field applies.
-const QUERY_VIEWS = new Set<ObservabilityView>(["logs", "traces"]);
+const QUERY_VIEWS = new Set<ObservabilityView>(["logs", "metrics", "traces"]);
 
 export function tokenSupport(view: ObservabilityView, tokens: Token[]): TokenSupport[] {
 	return tokens.map((t) => {
@@ -346,25 +504,6 @@ export function tokenSupport(view: ObservabilityView, tokens: Token[]): TokenSup
 export function liveTokens(view: ObservabilityView, tokens: Token[], key: FieldKey): Token[] {
 	const support = tokenSupport(view, tokens);
 	return tokens.filter((t, i) => t.key === key && support[i]?.ok === true);
-}
-
-function matches(value: string, pattern: string): boolean {
-	const v = value.toLowerCase();
-	const p = pattern.toLowerCase();
-	return p.endsWith("*") ? v.startsWith(p.slice(0, -1)) : v === p;
-}
-
-export function narrow<T extends string>(universe: T[], tokens: Token[]): T[] | null {
-	return tokens.length === 0 ? null : universe.filter((u) => passes([u], tokens));
-}
-
-export function passes(values: string[], tokens: Token[]): boolean {
-	const pos = tokens.filter((t) => !t.neg);
-	const neg = tokens.filter((t) => t.neg);
-	return (
-		(pos.length === 0 || pos.some((t) => values.some((v) => matches(v, t.value)))) &&
-		!neg.some((t) => values.some((v) => matches(v, t.value)))
-	);
 }
 
 /** A query the API rejected; position counts characters of query from 1. */
@@ -394,13 +533,23 @@ export interface BackendQuery {
 	impossible: boolean;
 }
 
+/** Whether every line q matches names its build; build logs belong to no environment. */
+function namesBuild(q: string): boolean {
+	const named = (term: string) =>
+		term.startsWith("(")
+			? namesBuild(term.slice(1, -1))
+			: parseQuery(term).tokens.some((t) => t.key === "build" && !t.neg);
+	return alternatives(q)?.every((side) => side.some(named)) ?? false;
+}
+
 /** The logs request for a query: the API parses the text; the scope comes from the caller's grants. */
 export function buildBackendQuery(tokens: Token[], text: string, scopedResourceIds: string[] | null): BackendQuery {
 	const resourceIds = scopedResourceIds ?? [];
+	const query = queryStr(tokens, text);
 	return {
-		query: queryStr(tokens, text),
+		query,
 		resourceIds,
-		allEnvironments: tokens.some((t) => t.key === "build" && !t.neg),
+		allEnvironments: namesBuild(query),
 		impossible: scopedResourceIds !== null && resourceIds.length === 0,
 	};
 }
@@ -433,7 +582,7 @@ export function recentQuery(view: ObservabilityView, tokens: Token[], text: stri
 	const support = tokenSupport(view, tokens);
 	return queryStr(
 		tokens.filter((_, i) => support[i]?.ok === true),
-		searchesText(view) ? text : "",
+		text,
 	);
 }
 

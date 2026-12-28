@@ -157,7 +157,7 @@ ON CONFLICT (cluster_id) DO UPDATE SET capacity_nodes = EXCLUDED.capacity_nodes`
 			retentionAttribute:       "1",
 			syncClusterIDAttr:        r.cluster,
 			nodeAttribute:            r.node,
-			"loco.replica":           r.pod,
+			replicaAttribute:         r.pod,
 			capacitymetrics.Interval: r.interval,
 		}
 		if err = batch.Append(attrs, r.service, "otelcol_exporter_queue_size", r.at, 0.0); err != nil {

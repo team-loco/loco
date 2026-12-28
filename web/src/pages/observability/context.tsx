@@ -23,7 +23,7 @@ import {
 } from "@/lib/routes";
 import { configuredRegions } from "@/lib/resource-regions";
 
-import { liveTokens, QUERY_PARSERS, queryStr, queryValues, toQuery, type Token } from "./query";
+import { carriedQuery, liveTokens, QUERY_PARSERS, queryStr, queryValues, toQuery, type Token } from "./query";
 import { EVENTS_MAX_MS, toWindow, WINDOW_PARSERS, windowValues, type TimeWindow } from "@/lib/obs-time";
 
 const SERIES_COLORS = 8;
@@ -126,7 +126,7 @@ function useObsParams(view: ObservabilityView, orgId: string | null, workspaceId
 	if (view === "traces") signal = "traceDays";
 	const queryMaxMs = useTelemetryRetention(signal, orgId, workspaceId);
 	const retentionMs = useEventsRetention() ?? EVENTS_MAX_MS;
-	const parsed = toQuery(params);
+	const parsed = toQuery(params, view);
 	// The Events view filters by value only; a bookmarked URL's free text and negated terms do not apply.
 	const tokens = view === "events" ? parsed.tokens.filter((t) => !t.neg) : parsed.tokens;
 	const text = view === "events" ? "" : parsed.text;
@@ -144,9 +144,12 @@ function useObsParams(view: ObservabilityView, orgId: string | null, workspaceId
 		tokens,
 		text,
 		/** The range, query, focus and trace a jump to another view carries. */
-		link: (opts: GoToOptions) => ({
+		link: (next: ObservabilityView, opts: GoToOptions, installation = false) => ({
 			...windowValues(opts.range ?? range),
-			q: queryStr(opts.tokens ?? tokens, opts.text ?? (opts.tokens ? "" : text)) || null,
+			q:
+				opts.tokens === undefined
+					? carriedQuery(view, next, queryStr(tokens, opts.text ?? text), installation)
+					: queryStr(opts.tokens, opts.text ?? "") || null,
 			at: opts.focusTs ?? null,
 			trace: opts.trace ?? null,
 			span: opts.span ?? null,
@@ -212,7 +215,7 @@ export function ObsProvider({
 	const scopedResourceIds = grants === "workspace" ? null : resources.map((r) => r.id);
 
 	const goTo = (next: ObservabilityView, opts: GoToOptions = {}) => {
-		void navigate(observabilityPath(orgId, workspaceId, next, { env: params.env, ...link(opts) }));
+		void navigate(observabilityPath(orgId, workspaceId, next, { env: params.env, ...link(next, opts) }));
 	};
 
 	const inventoryEmpty = !resourcesLoading && resources.length === 0;
@@ -255,7 +258,7 @@ export function InstallationObsProvider({ view, children }: { view: SystemObserv
 
 	const goTo = (next: ObservabilityView, opts: GoToOptions = {}) => {
 		if (next === "events") return;
-		void navigate(systemObservabilityPath(next, link(opts)));
+		void navigate(systemObservabilityPath(next, link(next, opts, true)));
 	};
 
 	const value: ObsContextValue = {

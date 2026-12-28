@@ -17,6 +17,7 @@ export function MetricResources({
 	selected,
 	ready,
 	pending,
+	custom,
 	onChange,
 }: {
 	workspaceId: string;
@@ -24,6 +25,8 @@ export function MetricResources({
 	selected: Resource[];
 	ready: boolean;
 	pending: boolean;
+	/** The page's query is one this list can't show; choosing replaces it. */
+	custom: boolean;
 	onChange: (resources: Resource[]) => void;
 }) {
 	const [search, setSearch] = useState("");
@@ -43,6 +46,7 @@ export function MetricResources({
 	let value = pending ? "Loading resources…" : "All resources";
 	if (selected.length === 1) value = selected[0]?.name ?? value;
 	if (selected.length > 1) value = `${selected.length.toString()} resources`;
+	if (custom) value = "";
 	const toggle = (resource: Resource) => {
 		const exists = selected.some((item) => item.id === resource.id);
 		onChange(exists ? selected.filter((item) => item.id !== resource.id) : [...selected, resource]);
@@ -85,7 +89,7 @@ export function MetricResources({
 							}}
 						>
 							<span>All resources</span>
-							{selected.length === 0 && <CheckIcon />}
+							{selected.length === 0 && !custom && <CheckIcon />}
 						</CommandItem>
 					)}
 					{pinned.length > 0 && <CommandGroup heading="Selected">{pinned.map(option)}</CommandGroup>}
@@ -110,16 +114,20 @@ export function MetricRegions({
 	regions,
 	selected,
 	colors,
+	custom,
 	onChange,
 }: {
 	regions: string[];
 	selected: string[];
 	colors: Map<string, string>;
+	/** The page's query is one this list can't show; choosing replaces it. */
+	custom: boolean;
 	onChange: (regions: string[]) => void;
 }) {
 	let value = "All regions";
 	if (selected.length === 1) value = selected[0] ?? value;
 	if (selected.length > 1) value = `${selected.length.toString()} regions`;
+	if (custom) value = "";
 	const choices = [...new Set([...regions, ...selected])].toSorted();
 	return (
 		<FilterPopover
@@ -139,7 +147,7 @@ export function MetricRegions({
 						}}
 					>
 						<span>All regions</span>
-						{selected.length === 0 && <CheckIcon />}
+						{selected.length === 0 && !custom && <CheckIcon />}
 					</CommandItem>
 					{choices.map((region) => (
 						<CommandItem

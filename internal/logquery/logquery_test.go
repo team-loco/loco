@@ -281,6 +281,9 @@ func withoutPositions(expr Expr) Expr {
 	case Field:
 		expr.Position = 0
 		return expr
+	case Text:
+		expr.Position = 0
+		return expr
 	}
 	return expr
 }

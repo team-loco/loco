@@ -18,6 +18,7 @@ import (
 	chClient "github.com/team-loco/loco/internal/clickhouse"
 	"github.com/team-loco/loco/internal/clickhouse/clickhousetest"
 	"github.com/team-loco/loco/internal/clickhouse/migrations"
+	"github.com/team-loco/loco/internal/logquery"
 )
 
 const (
@@ -432,7 +433,7 @@ func TestQueryAndTailLogsApplyEveryQueryAlike(t *testing.T) {
 	} {
 		attrs := map[string]string{
 			workspaceAttribute: f.workspace.String(), resourceAttribute: row.resource.String(),
-			retentionAttribute: "1", "team": row.team, "loco.replica": row.pod, "loco.region": row.region,
+			retentionAttribute: "1", "team": row.team, replicaAttribute: row.pod, "loco.region": row.region,
 		}
 		if appendErr := batch.Append(at, row.severity, row.body, attrs, row.trace, row.attributes); appendErr != nil {
 			t.Fatal(appendErr)
@@ -479,6 +480,8 @@ func TestQueryAndTailLogsApplyEveryQueryAlike(t *testing.T) {
 		"path:/api/*":                      {web2},
 		"(level:error OR level:debug) -path:/api/*": {worker},
 		"level:info OR level:debug -method:POST":    {web1},
+		"level:error level:debug":                   {},
+		"(level:error OR level:debug)":              {web2, worker},
 	} {
 		t.Run(query, func(t *testing.T) {
 			t.Parallel()
@@ -677,13 +680,37 @@ func TestLogQuerySyntaxErrorsAreInvalidArgument(t *testing.T) {
 		},
 		Scope: scope,
 	})
+	_, metricsErr := client.QueryMetrics(ctx, &observabilityv1.QueryMetricsRequest{
+		Scope: scope,
+		Params: &observabilityv1.QueryMetricsParams{
+			StartTime: now, EndTime: now, MetricName: sharedMetric, IntervalSeconds: 60, Aggregation: sumAggregation,
+			Query: "resource:web timeout",
+		},
+	})
+	_, requestsErr := client.QueryRequestMetrics(ctx, &observabilityv1.QueryRequestMetricsRequest{
+		WorkspaceId: f.workspace.String(), EnvironmentId: testEnvironmentIDForRequestMetrics,
+		ResourceIds: []string{f.resource.String()},
+		StartTime:   now, EndTime: now, IntervalSeconds: 60, Query: "(resource:web",
+	})
+	_, longErr := client.QueryTraceBuckets(ctx, &observabilityv1.QueryTraceBucketsRequest{
+		Params: &observabilityv1.QueryTraceBucketsParams{
+			StartTime:       now,
+			EndTime:         now,
+			Query:           strings.Repeat("a", logquery.MaxLength+1),
+			IntervalSeconds: 60,
+		},
+		Scope: scope,
+	})
 	for rpc, tc := range map[string]struct {
 		err      error
 		message  string
 		position string
 	}{
-		"QueryLogs": {queryErr, "quote values that contain :", "6"},
-		"TailLogs":  {tailErr, "unclosed (", "1"},
+		"a long query": {longErr, "query is longer than 4096 bytes", "1"},
+		metricsRPC:     {metricsErr, "metrics have no message to search; filter by key:value", "14"},
+		requestsRPC:    {requestsErr, "unclosed (", "1"},
+		"QueryLogs":    {queryErr, "quote values that contain :", "6"},
+		"TailLogs":     {tailErr, "unclosed (", "1"},
 		"ListTraces": {
 			listErr, "spans have no message; write span attributes as key:value", "10",
 		},
