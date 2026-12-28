@@ -123,15 +123,25 @@ test("a trace too large to return whole says how much of it is shown", async () 
 test("a span over the size limit says its attributes are left out", async () => {
 	const spans = traceSpans();
 	spans[0]!.spanAttributes = {};
+	spans[0]!.resourceAttributes = {};
 	spans[0]!.detailsOmitted = true;
+	spans[10]!.spanAttributes = {};
 	const { api } = traceApi(spans);
 	await renderTraces(api, `&trace=${traceId}`);
 	const omitted = drawer().getByText(
 		"This span is over 1 MiB, too large to show its status message, attributes, events and links.",
 	);
 	await expect.element(omitted).toBeVisible();
+	for (const name of ["Attributes", "Loco", "Telemetry"]) {
+		await attributes().getByRole("tab", { name, exact: true }).click();
+		await expect.element(attributes().getByRole("tabpanel", { name, exact: true })).toBeInTheDocument();
+		await expect.element(attributes().getByText(/recorded\.$/)).not.toBeInTheDocument();
+	}
 	await failing().click();
 	await expect.element(omitted).not.toBeInTheDocument();
+	await expect.element(attributes().getByText("No attributes recorded.", { exact: true })).toBeVisible();
+	await attributes().getByRole("tab", { name: "Loco", exact: true }).click();
+	await expect.element(attributes().getByText("No Loco attributes recorded.", { exact: true })).toBeVisible();
 });
 
 test("copies the trace ID, OTLP JSON and selected link and downloads with the trace filename", async () => {

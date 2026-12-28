@@ -28,6 +28,12 @@ import { attributeGroups } from "@/lib/attribute-groups";
 import { AttrAction, AttributeGrid, AttributeRow } from "../AttributeRow";
 import { spanAttributes, ATTRIBUTE_TABS } from "./attributes";
 
+const NONE_RECORDED = {
+	Attributes: "No attributes recorded.",
+	Loco: "No Loco attributes recorded.",
+	Telemetry: "No telemetry attributes recorded.",
+};
+
 type DetailFilter = { key: string; value: string };
 
 export function SpanPanel({
@@ -222,7 +228,7 @@ export function SpanPanel({
 					{ATTRIBUTE_TABS.map((tab) => (
 						<TabsContent key={tab} value={tab} className="pt-2">
 							{tabs[tab].length === 0 ? (
-								<p className="py-3 text-[12px] text-fg3">No {tab.toLowerCase()} attributes recorded.</p>
+								!selected.detailsOmitted && <p className="py-3 text-[12px] text-fg3">{NONE_RECORDED[tab]}</p>
 							) : (
 								<AttributeGrid>
 									{(tab === "Attributes" ? attributeGroups(tabs[tab]) : [["", tabs[tab]] as const]).map(

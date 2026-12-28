@@ -172,7 +172,7 @@ function TraceView({
 						</div>
 					)}
 					{trace !== undefined && isPartial(trace) && (
-						<Notice tone="warn" className="mx-6 mt-4 w-auto shrink-0">
+						<Notice tone="warn" className="mx-6 my-4 w-auto shrink-0">
 							{`Showing the first ${formatCount(trace.spans.length)} of ${formatCount(trace.spanCount)} spans. This trace is too large to show in full.`}
 						</Notice>
 					)}
