@@ -1,6 +1,9 @@
 package main
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -85,14 +88,10 @@ gateway-helm:
 		)
 	}
 	write(
-		"manifests/namespaces/loco-system.yaml",
-		encoded(object{fieldAPIVersion: "v1", fieldKind: "Namespace", fieldMetadata: object{fieldName: "loco-system"}}),
-	)
-	write(
 		"charts/loco-worker/charts/gateway-helm-1.0.0.tgz",
-		mustArchive(t, releaseFiles{"gateway/crds/crds/gateway.yaml": []byte("kind: CustomResourceDefinition")}),
+		mustArchive(t, map[string][]byte{"gateway/crds/crds/gateway.yaml": []byte("kind: CustomResourceDefinition")}),
 	)
-	write("chart.tgz", mustArchive(t, releaseFiles{"Chart.yaml": []byte("name: fixture\nversion: 0.1.0")}))
+	write("chart.tgz", mustArchive(t, map[string][]byte{"Chart.yaml": []byte("name: fixture\nversion: 0.1.0")}))
 	return &tool{root: root, ctx: context.Background()}
 }
 
@@ -178,13 +177,33 @@ func (fixture commandFixture) helm() error {
 	if fixture.args[1] == "package" {
 		var values []byte
 		if values, err = os.ReadFile(filepath.Join(fixture.args[2], "values.yaml")); err == nil {
-			data, err = archive(releaseFiles{"values.yaml": values})
+			data, err = stampedPackage(values)
 		}
 	}
 	if err != nil {
 		return err
 	}
 	return fixture.write(filepath.Join(fixture.argument("--destination"), name+".tgz"), data)
+}
+
+// stampedPackage packages values with the current time as its modification time, as helm package does.
+func stampedPackage(values []byte) ([]byte, error) {
+	var out bytes.Buffer
+	gz := gzip.NewWriter(&out)
+	tw := tar.NewWriter(gz)
+	err := tw.WriteHeader(&tar.Header{
+		Name: "values.yaml", Mode: 0o644, Size: int64(len(values)), ModTime: time.Now(), Format: tar.FormatPAX,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if _, err = tw.Write(values); err != nil {
+		return nil, err
+	}
+	if err = errors.Join(tw.Close(), gz.Close()); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
 }
 
 func (fixture commandFixture) docker() error {

@@ -27,10 +27,9 @@ var snapshotSysfsDenied = regexp.MustCompile(`(?is)sysfs.*(permission denied|ope
 var snapshotConditionStatuses = []string{snapshotTrue, "False", "Unknown"}
 
 // snapshotFluxNames are the Flux objects the installation creates itself.
-var snapshotFluxNames = append(
-	[]string{platformKustomization, "loco-worker", platformSource, fixtureRepoSource},
-	platformLayers...,
-)
+var snapshotFluxNames = []string{
+	fluxRepository, fluxInfrastructure, controlPlaneRelease, workerRelease, "cert-manager", "envoy-gateway", "loco",
+}
 
 type snapshotObject struct {
 	Kind     string `json:"kind"`
@@ -98,7 +97,7 @@ func (f *fixture) failureSnapshot(ctx context.Context, phase string) {
 	if f.tool == toolFlux {
 		queries = append(
 			queries,
-			[]string{kubectlGet, "kustomizations,helmreleases,ocirepositories", "--all-namespaces"},
+			[]string{kubectlGet, "kustomizations,helmreleases,ocirepositories,helmrepositories", "--all-namespaces"},
 		)
 	}
 	for _, args := range queries {
@@ -183,7 +182,7 @@ func countSnapshotState(counts map[string]int, object snapshotObject) {
 		}
 	case "Event":
 		countEventState(counts, object)
-	case "Kustomization", "HelmRelease", "OCIRepository":
+	case "Kustomization", "HelmRelease", "OCIRepository", "HelmRepository":
 		countFluxState(counts, object)
 	case "Node":
 		cpu, memory := object.Status.Allocatable.CPU, object.Status.Allocatable.Memory

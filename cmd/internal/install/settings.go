@@ -16,7 +16,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
-	"github.com/team-loco/loco/cmd/internal/gitops"
+	"github.com/team-loco/loco/cmd/internal/starter"
 )
 
 const (
@@ -92,7 +92,7 @@ func (c *Cluster) checkSettings(ctx context.Context, directory Directory, releas
 			return err
 		}
 		if missing {
-			unset = append(unset, fmt.Sprintf("%s: %s is empty; see %s", file, solversPath, gitops.SolversURL))
+			unset = append(unset, fmt.Sprintf("%s: %s is empty; see %s", file, solversPath, starter.SolversURL))
 		}
 	}
 	unset = append(unset, directory.placeholders...)

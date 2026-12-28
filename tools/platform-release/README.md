@@ -1,8 +1,8 @@
 # Platform releases
 
-The release CLI is Go code in `tools/platform-release`, split by command execution, registry publication, artifact packaging, bundle rendering and local builds. The `mise run release:*` tasks run it with `go run ./tools/platform-release`.
+The release CLI is Go code in `tools/platform-release`, split by command execution, registry publication, artifact packaging and local builds. The `mise run release:*` tasks run it with `go run ./tools/platform-release`.
 
-A release publishes the two Loco charts at the Loco version, with their image digests as defaults. The Gateway CRD bundle and each mirrored chart are versioned on their own and published as immutable OCI artifacts. A Flux OCI bundle, published with each release, pins chart, CRD bundle and image digests for control-plane and worker clusters.
+A release publishes the two Loco charts at the Loco version, with their image digests as defaults. The Gateway CRD bundle and each mirrored chart are versioned on their own and published as immutable OCI artifacts. `release.json`, an asset of each release, records all of them by digest.
 
 ## Charts and the CRD bundle
 
@@ -23,7 +23,7 @@ Every push to `main` that touches charts, CRDs or this tooling runs `mise run re
 
 ## Releases
 
-A release publishes one Loco version: the Loco charts and the platform bundle `X.Y.Z`, and release `vX.Y.Z`, whose assets are the `loco` and `locoadm` binaries, `checksums.txt` and the bundle's `release.json`. Nothing releases on push. Start one by hand from `main`; it releases the head of `main` at that moment:
+A release publishes one Loco version: the Loco charts at `X.Y.Z`, and release `vX.Y.Z`, whose assets are the `loco` and `locoadm` binaries, `checksums.txt` and `release.json`. Nothing releases on push. Start one by hand from `main`; it releases the head of `main` at that moment:
 
 ```sh
 gh workflow run release.yml --ref main \
@@ -33,9 +33,9 @@ gh workflow run release.yml --ref main \
 
 `summary` is required: plain prose saying what changed, which opens the release notes above the generated list of merged pull requests. `version` takes `X.Y.Z` without a `v` prefix and defaults to the latest `v*` tag with its patch bumped. It must be 0.13.0 or higher, because the registry holds chart versions up to 0.12.83. The binaries report `vX.Y.Z` as their version.
 
-Before publishing anything, the workflow fails unless it was dispatched from `main`, `summary` is not blank and tag `vX.Y.Z` does not exist. It then calls `ci.yml` on the commit with every check selected, whatever files the commit changed: the e2e and installation e2e suites, chart lint of every chart, and the mirrored chart and CRD bundle publication a push to `main` runs, which fails when a published version holds different content. A pass a push to `main` saved for the same inputs does not stand in for a check. Nothing publishes unless that run's `CI Gate` passes. Then the workflow builds the binaries and publishes the charts and the bundle, which fails when bundle version `X.Y.Z` exists, chart version `X.Y.Z` holds different content, a mirrored chart or CRD bundle version is not published, or a `sha-<commit>` image lacks a linux/amd64 or linux/arm64 manifest or a provenance attestation. The commit's own `CI` push run publishes those images once its `CI Gate` passes, so a failed push run needs a successful re-run first. Last, it creates release `vX.Y.Z` as a draft, uploads its assets and publishes it, which tags the commit. A run that fails after the bundle is published leaves no tag; rerun it with the next version.
+Before publishing anything, the workflow fails unless it was dispatched from `main`, `summary` is not blank and tag `vX.Y.Z` does not exist. It then calls `ci.yml` on the commit with every check selected, whatever files the commit changed: the e2e and installation e2e suites, chart lint of every chart, and the mirrored chart and CRD bundle publication a push to `main` runs, which fails when a published version holds different content. A pass a push to `main` saved for the same inputs does not stand in for a check. Nothing publishes unless that run's `CI Gate` passes. Then the workflow builds the binaries and publishes the charts, which fails when chart version `X.Y.Z` holds different content, a mirrored chart or CRD bundle version is not published, or a `sha-<commit>` image lacks a linux/amd64 or linux/arm64 manifest or a provenance attestation. The commit's own `CI` push run publishes those images once its `CI Gate` passes, so a failed push run needs a successful re-run first. Last, it creates release `vX.Y.Z` as a draft, uploads its assets and publishes it, which tags the commit. A run that fails after the charts are published leaves no tag; rerun it with the same version from the same commit, or with the next version from a newer one.
 
-The bundle pins the Loco charts of the release, and the mirrored chart and CRD bundle versions in the source, by digest. Its `release.json` records the release version, source commit, artifacts and images. Bundle publication accepts stable releases. Configure the `platform-release` GitHub environment to permit only `main`. Publishing requires package write access; it never connects to Kubernetes.
+`release.json` records the release version, source commit, artifacts and images, by digest. The artifacts are the Loco charts of the release and the mirrored chart and CRD bundle versions in the source. `locoadm install` and `locoadm upgrade` install from it, and the [Helm commands](../../docs/content/reference/installation.md#install-the-charts-with-other-tools) read the mirrored charts' digests from it. Flux reads the charts by version. A release takes a stable version. Configure the `platform-release` GitHub environment to permit only `main`. Publishing requires package write access; it never connects to Kubernetes.
 
 Artifacts use these repository paths under `ghcr.io/<owner>/<repository>`:
 
@@ -46,39 +46,17 @@ charts/cert-manager
 charts/cloudnative-pg
 charts/gateway-helm
 crds/gateway
-platform
 ```
 
-Flux 2.10.0 is the minimum supported version; `mise.toml` pins the CLI used for validation. Select `./control-plane`, `./worker` or `./all` as the Flux Kustomization path. The worker entry point installs only worker services; the combined entry point runs both roles on one cluster. `./postgres-operator` is an opt-in entry point beside one of them: it installs the CloudNativePG operator for the control-plane chart's `postgres.enabled`. Without it the operator supplies Postgres.
+Set these GHCR packages to public. Artifact publication fails until every published chart and CRD bundle permits anonymous pulls, and a release fails until every artifact and image in its `release.json` does.
 
-Set these GHCR packages to public. Artifact publication fails until every published chart and CRD bundle permits anonymous pulls, and the bundle requires anonymous access to every artifact and image it pins.
-
-The bundle publisher verifies each reused `sha-<commit>` image's GitHub attestation against the main source commit and `build-push.yml` signer. Helm dependency versions come from the chart lockfiles.
-
-Point an `OCIRepository` named `platform-bundle` in `flux-system` at the `platform` repository. Reconcile its selected entry point. The bundle applies these layers with health checks and dependencies:
-
-| Layer | Dependencies |
-|---|---|
-| `loco-namespaces` | None; creates namespaces and the `platform-reconciler` service account and cluster binding |
-| `loco-crds` | Namespaces; retains CRDs, removes the Kustomizations and sources of retired CRDs and checks the expected artifact revision |
-| `loco-infra` | CRDs; installs cert-manager and Envoy Gateway as separate releases |
-| `loco-control-plane` | Infrastructure and operator-owned `loco-cluster-config` |
-| `loco-worker` | Infrastructure and operator-owned `loco-cluster-config` |
-| `loco-postgres-operator` | Namespaces; installs the CloudNativePG operator in `cnpg-system`, only from the `./postgres-operator` entry point. The operator's `loco-cluster-config` depends on it, so the control-plane release waits for its CRDs |
-
-The namespace layer uses Flux's bootstrap permissions to create the reconciler identity. The other layers use that service account. The operator's `loco-cluster-config` Kustomization depends on `loco-namespaces`, decrypts standalone Secrets and can install an issuer. Each internal dependency checks the bundle content revision, observed generation and Ready condition, including during uncommitted local builds from one commit.
-
-Each Helm release accepts an optional `<release>-values` ConfigMap and `<release>-secrets` Secret, with a `values.yaml` key. Values sources are operator-owned; credentials belong in standalone Secrets referenced by name. The packaged Loco charts' defaults pin the images and disable the gateway subchart of the worker chart. Envoy Gateway runs separately in `GatewayNamespace` mode. The `loco-crds` layer prunes, so when a release stops shipping a CRD the upgrade removes that CRD's Kustomization and `OCIRepository`. The CRD and its objects stay: the Kustomization of a CRD bundle disables pruning, so deleting it deletes nothing it applied, and each CRD also carries prune protection.
-
-CRD Kustomizations check for drift every hour, reducing repeated schema validation by the Kubernetes API server. Failed reconciliations retry every five minutes. Their OCI sources still poll every five minutes; Flux handles source revision and Kustomization spec changes immediately, outside the drift interval. Manual changes to installed CRDs can therefore persist for up to an hour before automatic correction.
-
-Worker values set `agent.joinToken.existingSecret`, `global.region` and `global.exporter.endpoint` for enrollment and telemetry. Control-plane values supply the API environment Secret, identity provider, external Postgres, registry and object storage configuration. See `examples/gitops/` for the operator repository layout.
+`release:platform` verifies each reused `sha-<commit>` image's GitHub attestation against the main source commit and `build-push.yml` signer. Helm dependency versions come from the chart lockfiles.
 
 ## Releases from source
 
 `locoadm install` and `locoadm upgrade` read a local `release.json` with `--release FILE`.
 
-`release:local` builds the checkout, including uncommitted changes, into a registry you run. It packages the mirrored charts and the Gateway CRD bundle, builds and pushes the six images concurrently for the Docker daemon's platform, then publishes the Loco charts and the layered Flux bundle after every image succeeds. It uses version `0.0.0-local.g<commit>`, replacing an earlier push of that version. `--push` is the registry address on this machine, served over plain HTTP when it is `localhost:<port>`, a loopback or a private (RFC 1918) address. `--address` is the name the `release.json` gives the same registry, which both `locoadm` and the cluster's nodes must reach. The registry must allow anonymous pulls of the pushed repositories.
+`release:local` builds the checkout, including uncommitted changes, into a registry you run. It packages the mirrored charts and the Gateway CRD bundle, builds and pushes the six images concurrently for the Docker daemon's platform, then publishes the Loco charts after every image succeeds. The version is always `0.0.0-local`, which replaces an earlier push of it. `--push` is the registry address on this machine, served over plain HTTP when it is `localhost:<port>`, a loopback or a private (RFC 1918) address. `--address` is the name the `release.json` gives the same registry, which both `locoadm` and the cluster's nodes must reach. The registry must allow anonymous pulls of the pushed repositories.
 
 ```sh
 mise run release:local -- --repository team-loco/loco \

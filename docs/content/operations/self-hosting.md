@@ -15,7 +15,7 @@ Self-hosting runs Loco's control plane and worker software on operator-managed K
 | Agent and controllers | Apply applications and builds on workers |
 | Gateway and cert-manager | Routing and certificates |
 
-The control-plane chart is `charts/loco-control-plane`; the worker chart is `charts/loco-worker`. Each release pins its charts, CRDs and images by digest. `locoadm install` and `locoadm upgrade` apply them; [Flux](../reference/installation.md#install-through-flux) can apply the same charts from a Git repository. Customer workloads continue through the API, agent and `Placement` resources.
+The control-plane chart is `charts/loco-control-plane`; the worker chart is `charts/loco-worker`. Each release pins its images by digest. `locoadm install` and `locoadm upgrade` apply them; [Flux](../reference/installation.md#install-through-flux) can apply the same charts from a Git repository. Customer workloads continue through the API, agent and `Placement` resources.
 
 ## Supported browsers
 

@@ -14,7 +14,7 @@ import (
 
 const (
 	artifactsCommand      = "artifacts"
-	bundleCommand         = "bundle"
+	releaseCommand        = "release"
 	checkPublishedCommand = "check-published"
 	localCommand          = "local"
 )
@@ -36,18 +36,18 @@ func parseOptions(args []string) (commandOptions, error) {
 	options := commandOptions{}
 	if len(args) == 0 {
 		return options, errors.New(
-			"usage: platform-release {artifacts|bundle|local|check-published|render} [flags]",
+			"usage: platform-release {artifacts|release|local|check-published|render} [flags]",
 		)
 	}
 	options.mode = args[0]
 	flags := flag.NewFlagSet(options.mode, flag.ContinueOnError)
 	switch options.mode {
-	case artifactsCommand, bundleCommand, localCommand:
+	case artifactsCommand, releaseCommand, localCommand:
 		flags.StringVar(&options.repository, "repository", "", "Artifact owner/repository")
 		if options.mode != localCommand {
 			flags.StringVar(&options.commit, "commit", "", "Source commit")
 		}
-		if options.mode == bundleCommand {
+		if options.mode == releaseCommand {
 			flags.StringVar(&options.version, "version", "", "Stable release version")
 		}
 		if options.mode == localCommand {
@@ -62,7 +62,7 @@ func parseOptions(args []string) (commandOptions, error) {
 		flags.StringVar(&options.repository, "repository", "", "Artifact owner/repository")
 	case "render":
 		flags.StringVar(&options.input, "manifest", "", "Release manifest JSON")
-		flags.StringVar(&options.output, "output", "", "Output directory for the bundle and the Loco charts")
+		flags.StringVar(&options.output, "output", "", "Output directory for the Loco charts")
 	default:
 		return options, fmt.Errorf("unknown command: %s", options.mode)
 	}
@@ -133,11 +133,11 @@ func (t *tool) execute(options commandOptions) (any, error) {
 			return nil, errors.New("--commit is required")
 		}
 		return t.publishArtifacts(options.commit, r)
-	case bundleCommand:
+	case releaseCommand:
 		if options.commit == "" || options.version == "" {
 			return nil, errors.New("--commit and --version are required")
 		}
-		return t.publishBundle(options.version, options.commit, r)
+		return t.publishRelease(options.version, options.commit, r)
 	}
 	return nil, fmt.Errorf("unknown command: %s", options.mode)
 }

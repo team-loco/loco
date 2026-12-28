@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/team-loco/loco/cmd/internal/enroll"
-	"github.com/team-loco/loco/cmd/internal/gitops"
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	"github.com/team-loco/loco/cmd/internal/auth"
@@ -17,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"sigs.k8s.io/yaml"
 
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
 	"github.com/team-loco/loco/gen/go/loco/cluster/v1/clusterv1connect"
@@ -226,11 +226,11 @@ func (op operation) command() *cobra.Command {
 				)
 				return err
 			}
-			data, encodeErr := gitops.Secret(
-				namespace,
-				secretName,
-				map[string]string{enroll.TokenKey: token.GetToken()},
-			)
+			data, encodeErr := yaml.Marshal(map[string]any{
+				"apiVersion": "v1", "kind": "Secret",
+				"metadata": map[string]string{"name": secretName, "namespace": namespace},
+				"type":     "Opaque", "stringData": map[string]string{enroll.TokenKey: token.GetToken()},
+			})
 			if encodeErr != nil {
 				return encodeErr
 			}

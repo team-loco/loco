@@ -1,0 +1,23 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: loco-worker
+  namespace: loco-system
+spec:
+  interval: 1h
+  timeout: 15m
+  chart:
+    spec:
+      chart: loco-worker
+      # The Loco version. The control plane's must not be older.
+      version: X.Y.Z
+      sourceRef: {kind: HelmRepository, name: loco, namespace: flux-system}
+  install:
+    strategy: {name: RetryOnFailure}
+  upgrade:
+    # Rolls back an upgrade that keeps failing.
+    remediation: {retries: 2}
+  driftDetection: {mode: enabled}
+  valuesFrom:
+    - kind: ConfigMap
+      name: loco-worker-values

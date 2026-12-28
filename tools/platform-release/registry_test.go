@@ -130,7 +130,7 @@ func TestRegistryPublishAndEnsureContent(t *testing.T) {
 	fixture := testRegistry(t)
 	r := fixture.registry
 	ctx := context.Background()
-	data := mustArchive(t, releaseFiles{"a": []byte("one")})
+	data := mustArchive(t, map[string][]byte{"a": []byte("one")})
 	ref, err := r.ensure(
 		ctx,
 		"example/chart",
@@ -155,7 +155,7 @@ func TestRegistryPublishAndEnsureContent(t *testing.T) {
 		ctx,
 		"example/chart",
 		fixtureVersion,
-		mustArchive(t, releaseFiles{"a": []byte("changed"), "new": []byte("new")}),
+		mustArchive(t, map[string][]byte{"a": []byte("changed"), "new": []byte("new")}),
 		object{},
 		layerType,
 	)
@@ -369,7 +369,7 @@ func TestRegistryRejectsIncorrectManifestDigest(t *testing.T) {
 func TestRegistryManifestUsesCorrectMediaTypes(t *testing.T) {
 	t.Parallel()
 	fixture := testRegistry(t)
-	data := mustArchive(t, releaseFiles{"a": []byte("a")})
+	data := mustArchive(t, map[string][]byte{"a": []byte("a")})
 	for _, mediaType := range []string{layerType, helmLayerType} {
 		ref, err := fixture.registry.publish(
 			context.Background(),
@@ -379,13 +379,17 @@ func TestRegistryManifestUsesCorrectMediaTypes(t *testing.T) {
 			true,
 		)
 		require.NoError(t, err)
-		var manifest object
+		var manifest struct {
+			Config struct {
+				MediaType string `json:"mediaType"`
+			} `json:"config"`
+		}
 		require.NoError(t, json.Unmarshal(fixture.manifests["example/chart@"+ref], &manifest))
 		want := "application/vnd.oci.image.config.v1+json"
 		if mediaType == helmLayerType {
 			want = "application/vnd.cncf.helm.config.v1+json"
 		}
-		require.Equal(t, want, fields(manifest, "config")[fieldMediaType])
+		require.Equal(t, want, manifest.Config.MediaType)
 	}
 }
 
@@ -403,7 +407,7 @@ func TestRegistryEnsureComparesPublishedFiles(t *testing.T) {
 	fixture := testRegistry(t)
 	fixture.basic = true
 	fixture.registry.username, fixture.registry.password = testUsername, testPassword
-	layer := mustArchive(t, releaseFiles{chartFile: []byte("name: chart"), "chart/removed": []byte("old")})
+	layer := mustArchive(t, map[string][]byte{chartFile: []byte("name: chart"), "chart/removed": []byte("old")})
 	fixture.blobs[digest(layer)] = layer
 	manifest := encoded(object{
 		"layers":      []any{object{fieldDigest: digest(layer), "size": len(layer)}},
@@ -417,7 +421,7 @@ func TestRegistryEnsureComparesPublishedFiles(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, digest(manifest), ref)
 
-	changed := mustArchive(t, releaseFiles{chartFile: []byte("name: other"), "chart/added": []byte("new")})
+	changed := mustArchive(t, map[string][]byte{chartFile: []byte("name: other"), "chart/added": []byte("new")})
 	_, err = fixture.registry.ensure(ctx, "example/chart", fixtureVersion, changed, object{}, helmLayerType)
 	require.ErrorContains(t, err, "bump its version; differing files: chart/Chart.yaml, chart/added, chart/removed")
 	require.Zero(t, fixture.writes)
@@ -426,7 +430,7 @@ func TestRegistryEnsureComparesPublishedFiles(t *testing.T) {
 func TestRegistryVerifyWritesNothingForAbsentVersion(t *testing.T) {
 	t.Parallel()
 	fixture := testRegistry(t)
-	layer := mustArchive(t, releaseFiles{chartFile: []byte("name: chart")})
+	layer := mustArchive(t, map[string][]byte{chartFile: []byte("name: chart")})
 
 	found, err := fixture.registry.verify(context.Background(), "example/chart", fixtureVersion, layer)
 	require.NoError(t, err)

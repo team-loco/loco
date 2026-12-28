@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 )
 
+// render packages the Loco charts of the release in input.
 func (t *tool) render(input, output string) error {
 	if input == "" || output == "" {
 		return errors.New("--manifest and --output are required")
@@ -18,20 +19,6 @@ func (t *tool) render(input, output string) error {
 	var manifest releaseManifest
 	if decodeErr := json.Unmarshal(data, &manifest); decodeErr != nil {
 		return decodeErr
-	}
-	manifest.Bundle = ""
-	entries, err := t.bundle(manifest)
-	if err != nil {
-		return err
-	}
-	for name, data := range entries {
-		path := filepath.Join(output, filepath.FromSlash(name))
-		if createErr := os.MkdirAll(filepath.Dir(path), 0o750); createErr != nil {
-			return createErr
-		}
-		if writeErr := os.WriteFile(path, data, 0o600); writeErr != nil {
-			return writeErr
-		}
 	}
 	packaged, err := t.packagedCharts(manifest)
 	if err != nil {

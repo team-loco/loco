@@ -1,5 +1,4 @@
-// Package platformrelease describes the Helm charts and the CRD bundle a Loco release is made of. The Flux bundle and
-// locoadm install the same ones.
+// Package platformrelease describes the Helm charts and the CRD bundle a Loco release is made of.
 package platformrelease
 
 const (
@@ -16,6 +15,9 @@ const (
 	fieldType    = "type"
 	fieldCRDs    = "crds"
 )
+
+// LocalVersion is the version of every release from source.
+const LocalVersion = "0.0.0-local"
 
 // GatewayCRDs is the artifact holding the Gateway API and Envoy Gateway CRDs.
 const GatewayCRDs = "loco-gateway-crd"

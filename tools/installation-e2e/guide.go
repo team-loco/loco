@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
+	"github.com/team-loco/loco/internal/platformrelease"
 	"github.com/team-loco/loco/internal/rpc"
 )
 
@@ -156,21 +157,12 @@ func upgradeWithHelm(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	data, err := os.ReadFile(filepath.Join(operatorFiles, "release.json"))
+	err = runGuide(ctx, platformrelease.LocalVersion, guidePrerequisites, guideControlPlane, guideWorker)
 	if err != nil {
 		return err
 	}
-	var release struct {
-		Version string `json:"version"`
-	}
-	if err = json.Unmarshal(data, &release); err != nil {
-		return err
-	}
-	if err = runGuide(ctx, release.Version, guidePrerequisites, guideControlPlane, guideWorker); err != nil {
-		return err
-	}
 	operatorPhase(phaseReady)
-	if err = waitVersions(ctx, release.Version); err != nil {
+	if err = waitVersions(ctx, platformrelease.LocalVersion); err != nil {
 		return err
 	}
 	if err = waitPlatformReady(ctx); err != nil {

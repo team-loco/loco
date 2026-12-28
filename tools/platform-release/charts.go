@@ -15,7 +15,41 @@ import (
 	"github.com/team-loco/loco/internal/platformrelease"
 )
 
-const yamlIndent = 2
+const (
+	yamlIndent = 2
+
+	imageAgent          = "agent"
+	imageAPI            = "api"
+	imageController     = "controller"
+	imageBuilder        = "builder"
+	imageObsProxy       = "obs-proxy"
+	imageUI             = "ui"
+	fieldEnabled        = "enabled"
+	fieldImage          = "image"
+	fieldReleaseVersion = "releaseVersion"
+)
+
+type object = map[string]any
+
+// releaseManifest is release.json, a release's assets by digest.
+type releaseManifest struct {
+	Version    string            `json:"version"`
+	CoreCommit string            `json:"coreCommit"`
+	Artifacts  map[string]string `json:"artifacts"`
+	Images     map[string]string `json:"images"`
+}
+
+// charts are the charts a release publishes at its own version.
+var charts = []string{platformrelease.Worker, platformrelease.ControlPlane}
+
+var dockerfiles = map[string]string{
+	imageAgent:      "agent/Dockerfile",
+	imageController: "controller/Dockerfile",
+	imageBuilder:    "builder/Dockerfile",
+	imageObsProxy:   "observability-proxy/Dockerfile",
+	imageAPI:        "api/Dockerfile",
+	imageUI:         "web/Dockerfile",
+}
 
 // imageNames are the components a release publishes a container image for.
 var imageNames = slices.Sorted(maps.Keys(dockerfiles))
@@ -68,6 +102,14 @@ func (t *tool) packagedChart(directory, name string, manifest releaseManifest) (
 	}
 	data, err := os.ReadFile(filepath.Join(directory, name+"-"+manifest.Version+".tgz"))
 	if err != nil {
+		return artifact{}, err
+	}
+	// helm package stamps each file with its modification time; the same content must give the same digest.
+	files, err := archiveFiles(data)
+	if err != nil {
+		return artifact{}, err
+	}
+	if data, err = archive(files); err != nil {
 		return artifact{}, err
 	}
 	config, err := t.value("charts/"+name+"/Chart.yaml", "")

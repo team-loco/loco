@@ -19,7 +19,7 @@ type config struct {
 	Cluster, Domain, State, Project                          string
 	AppPort, AppsPort, DexPort, RegistryPort, S3Port, WebURL string
 	PrivateEgress                                            string
-	BundleVersion, PushAuth, PullAuth                        string
+	PushAuth, PullAuth                                       string
 	Platform                                                 workloadplatform.Platform
 	Timeout                                                  time.Duration
 }
@@ -63,15 +63,14 @@ func newConfig() config {
 }
 
 func run(ctx context.Context, cfg config, args []string) error {
-	if len(args) == 0 || len(args) > 2 ||
-		(len(args) == 2 && (args[0] != "deploy" || args[1] != "--suspend")) {
-		return errors.New("usage: localstack install|deploy [--suspend]|ca")
+	if len(args) != 1 {
+		return errors.New("usage: localstack install|deploy|ca")
 	}
 	switch args[0] {
 	case "install":
 		return cfg.install(ctx)
 	case "deploy":
-		return cfg.deploy(ctx, len(args) == 2 && args[1] == "--suspend")
+		return cfg.deploy(ctx)
 	case "ca":
 		data, err := cfg.kubectl(
 			ctx,
