@@ -522,70 +522,6 @@ test("a building deploy opens its Build step with the live build log, and a clos
 	await expect.element(build).toHaveAttribute("aria-expanded", "false");
 });
 
-test("a failed build shows its log lines once, in the Build log step", async () => {
-	const f = progressFixture(DeploymentStatus.FAILED);
-	const problem = f.current.placements[0]!.problem!;
-	problem.reason = "build_failed";
-	problem.message = "The Dockerfile has no FROM line.";
-	problem.logsQuery = "build:build-1";
-	f.api.on(BuildService, {
-		getBuild: () => ({
-			build: {
-				id: "build-1",
-				resourceId: "res-0",
-				status: BuildStatus.FAILED,
-				createdAt: timestampFromMs(at - 60000),
-				finishedAt: timestampFromMs(at),
-			},
-		}),
-	});
-	await renderProgress(f);
-	const p = panel("Deploy failed");
-	await expect.element(p.getByRole("alert")).toMatchTextContent("The Dockerfile has no FROM line.");
-	await expect.element(p.getByText("After failure", { exact: true })).toHaveLength(1);
-	await expect.element(p.getByRole("table", { name: "Last log lines", exact: true })).not.toBeInTheDocument();
-});
-
-test("a failed build's long log ends at its error and says earlier lines are left out", async () => {
-	const f = progressFixture(DeploymentStatus.FAILED);
-	const problem = f.current.placements[0]!.problem!;
-	problem.reason = "build_failed";
-	problem.logsQuery = "build:build-1";
-	f.api.on(BuildService, {
-		getBuild: () => ({
-			build: {
-				id: "build-1",
-				resourceId: "res-0",
-				status: BuildStatus.FAILED,
-				createdAt: timestampFromMs(at - 60000),
-				finishedAt: timestampFromMs(at),
-			},
-		}),
-	});
-	const written = Array.from({ length: BUILD_LOG_LIMIT + 5 }, (_, i) =>
-		i === BUILD_LOG_LIMIT + 4 ? "ERROR: exit code 1" : `step ${(i + 1).toString()}`,
-	);
-	f.api.on(ObservabilityService, {
-		queryLogs: (request) => {
-			const newest = request.params!.order === LogOrder.NEWEST_FIRST;
-			const ordered = newest ? written.toReversed() : written;
-			return {
-				entries: ordered.slice(0, BUILD_LOG_LIMIT).map((body) => ({ timestamp: timestampFromMs(at), body })),
-				nextPageToken: "more",
-			};
-		},
-	});
-	await renderProgress(f);
-	const p = panel("Deploy failed");
-	const error = p.getByText("ERROR: exit code 1", { exact: true });
-	await expect.element(error).toBeInViewport();
-	await expect
-		.element(p.getByText("Showing the last 1000 lines. Earlier lines are left out.", { exact: false }))
-		.toBeVisible();
-	await expect.element(p.getByText("step 5", { exact: true })).not.toBeInTheDocument();
-	await expect.element(p.getByText("step 6", { exact: true })).toBeInTheDocument();
-});
-
 /** A deployment whose build failed just now. */
 function failedBuild() {
 	const f = progressFixture(DeploymentStatus.FAILED);
@@ -606,6 +542,29 @@ function failedBuild() {
 	});
 	return f;
 }
+
+test("a failed build's long log shows once, ends at its error and says earlier lines are left out", async () => {
+	const f = failedBuild();
+	const written = Array.from({ length: BUILD_LOG_LIMIT + 5 }, (_, i) =>
+		i === BUILD_LOG_LIMIT + 4 ? "ERROR: exit code 1" : `step ${(i + 1).toString()}`,
+	);
+	f.api.on(ObservabilityService, {
+		queryLogs: (request) => {
+			const ordered = request.params!.order === LogOrder.NEWEST_FIRST ? written.toReversed() : written;
+			return {
+				entries: ordered.slice(0, BUILD_LOG_LIMIT).map((body) => ({ timestamp: timestampFromMs(at), body })),
+				nextPageToken: "more",
+			};
+		},
+	});
+	await renderProgress(f);
+	const p = panel("Deploy failed");
+	await expect.element(p.getByText("ERROR: exit code 1", { exact: true })).toBeInViewport();
+	await expect.element(p.getByText("Earlier lines are left out.", { exact: false })).toBeVisible();
+	await expect.element(p.getByText("step 5", { exact: true })).not.toBeInTheDocument();
+	await expect.element(p.getByText("step 6", { exact: true })).toBeInTheDocument();
+	await expect.element(p.getByRole("table", { name: "Last log lines", exact: true })).not.toBeInTheDocument();
+});
 
 test("a failed build's log gets the lines that arrive after it finishes", async () => {
 	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });

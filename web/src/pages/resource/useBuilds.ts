@@ -17,8 +17,6 @@ const REFRESH_MS = 15_000;
 export interface BuildLog {
 	entries: LogEntry[];
 	truncated: boolean;
-	/** The lines left out are the earliest ones. */
-	cutStart: boolean;
 	isLoading: boolean;
 	error: Error | null;
 }
@@ -90,7 +88,6 @@ export function useBuildLog(workspaceId: string, buildId: string, source: BuildL
 		return {
 			entries,
 			truncated: entries.length >= BUILD_LOG_LIMIT,
-			cutStart: false,
 			isLoading: false,
 			error: tail.error,
 		};
@@ -98,7 +95,6 @@ export function useBuildLog(workspaceId: string, buildId: string, source: BuildL
 	return {
 		entries: newest ? query.entries.toReversed() : query.entries,
 		truncated: (newest ? query.olderCursor : query.newerCursor) !== "",
-		cutStart: newest && query.olderCursor !== "",
 		isLoading: query.isLoading,
 		error: query.error,
 	};
