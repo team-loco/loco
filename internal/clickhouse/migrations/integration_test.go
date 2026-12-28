@@ -632,6 +632,40 @@ func TestOrderingKeysLeadWithWorkspace(t *testing.T) {
 	}
 }
 
+func TestReadOfOneEnvironmentSkipsSpansOfAnother(t *testing.T) {
+	const (
+		busyEnvironmentID = "77777777-8888-9999-0000-111111111111"
+		granule           = 8192
+		busySpans         = 5 * granule
+		quietSpans        = 10
+	)
+	db := newTestDatabase(t)
+	if err := Up(t.Context(), db.cfg); err != nil {
+		t.Fatalf("Up: %v", err)
+	}
+	table := db.cfg.Database + "." + tracesTable
+	// Both environments run the same resource, and their spans interleave in time.
+	if err := db.admin.Exec(t.Context(), "INSERT INTO "+table+" (Timestamp, TraceId, SpanId, ResourceAttributes) "+
+		"SELECT toStartOfHour(now()) + number % 3600, toString(number), toString(number), map('loco.workspace.id', ?, "+
+		"'loco.resource.id', ?, 'loco.environment.id', if(number < ?, ?, ?), ?, ?) FROM numbers(?)",
+		testWorkspaceID, testResourceID, quietSpans, testEnvironmentID, busyEnvironmentID,
+		retentionAttribute, testRetentionDays, quietSpans+busySpans,
+	); err != nil {
+		t.Fatalf("insert spans: %v", err)
+	}
+	var rows uint64
+	if err := db.admin.QueryRow(t.Context(), "SELECT sum(rows) FROM (EXPLAIN ESTIMATE SELECT TraceId FROM "+table+
+		" WHERE WorkspaceId = ? AND EnvironmentId = ? AND ResourceId = ?)",
+		testWorkspaceID, testEnvironmentID, testResourceID,
+	).Scan(&rows); err != nil {
+		t.Fatalf("estimate read: %v", err)
+	}
+	if rows == 0 || rows > granule {
+		t.Errorf("reading %d spans of the quiet environment scans %d rows, want at most one granule of %d",
+			quietSpans, rows, granule)
+	}
+}
+
 func sourceVersions() ([]int64, error) {
 	names, err := fs.Glob(files, "*.sql")
 	if err != nil {
