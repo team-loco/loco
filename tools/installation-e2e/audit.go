@@ -13,13 +13,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -72,8 +70,10 @@ type leakAudit struct {
 	mu sync.Mutex
 	// streams holds the output and arguments of every command, joined per category.
 	streams map[string][]byte
-	// documents holds each distinct file and part of a Helm record once.
-	documents       map[string]map[string]struct{}
+	// documents maps each distinct file and part of a Helm record to its category.
+	documents map[string]string
+	// held counts the captured bytes per category.
+	held            map[string]int
 	canaries        [][]byte
 	exceeded        string
 	argumentFailure bool
@@ -82,7 +82,9 @@ type leakAudit struct {
 }
 
 func newLeakAudit() *leakAudit {
-	return &leakAudit{streams: make(map[string][]byte), documents: make(map[string]map[string]struct{})}
+	return &leakAudit{
+		streams: make(map[string][]byte), documents: make(map[string]string), held: make(map[string]int),
+	}
 }
 
 func (a *leakAudit) capture(category string, data []byte) {
@@ -96,13 +98,9 @@ func (a *leakAudit) capture(category string, data []byte) {
 func (a *leakAudit) captureDocument(category string, data []byte) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if _, found := a.documents[category][string(data)]; found || !a.reserve(category, len(data)) {
-		return
+	if _, found := a.documents[string(data)]; !found && a.reserve(category, len(data)) {
+		a.documents[string(data)] = category
 	}
-	if a.documents[category] == nil {
-		a.documents[category] = make(map[string]struct{})
-	}
-	a.documents[category][string(data)] = struct{}{}
 }
 
 // reserve counts size bytes against auditLimit. The caller holds mu.
@@ -112,6 +110,7 @@ func (a *leakAudit) reserve(category string, size int) bool {
 		return false
 	}
 	a.captured += size
+	a.held[category] += size
 	return true
 }
 
@@ -120,24 +119,6 @@ func (a *leakAudit) exceed(category string, size int) {
 	if a.exceeded == "" {
 		a.exceeded = fmt.Sprintf("%d bytes of %s do not fit", size, category)
 	}
-}
-
-// sizes lists the bytes held per category. The caller holds mu.
-func (a *leakAudit) sizes() string {
-	held := map[string]int{}
-	for category, data := range a.streams {
-		held[category] = len(data)
-	}
-	for category, documents := range a.documents {
-		for document := range documents {
-			held[category] += len(document)
-		}
-	}
-	list := make([]string, 0, len(held))
-	for _, category := range slices.Sorted(maps.Keys(held)) {
-		list = append(list, fmt.Sprintf("%s %d", category, held[category]))
-	}
-	return strings.Join(list, ", ")
 }
 
 func (a *leakAudit) add(value []byte) {
@@ -169,8 +150,8 @@ func (a *leakAudit) check(phase string) error {
 		return fmt.Errorf("secret audit %s: subprocess argument capture failed", phase)
 	}
 	if a.exceeded != "" {
-		return fmt.Errorf("secret audit %s: capture limit of %d bytes exceeded: %s; held bytes: %s",
-			phase, auditLimit, a.exceeded, a.sizes())
+		return fmt.Errorf("secret audit %s: capture limit of %d bytes exceeded: %s; held bytes: %v",
+			phase, auditLimit, a.exceeded, a.held)
 	}
 	for _, value := range a.canaries {
 		for category, data := range a.streams {
@@ -178,11 +159,9 @@ func (a *leakAudit) check(phase string) error {
 				return fmt.Errorf("secret audit %s: %s leak", phase, category)
 			}
 		}
-		for category, documents := range a.documents {
-			for document := range documents {
-				if strings.Contains(document, string(value)) {
-					return fmt.Errorf("secret audit %s: %s leak", phase, category)
-				}
+		for document, category := range a.documents {
+			if strings.Contains(document, string(value)) {
+				return fmt.Errorf("secret audit %s: %s leak", phase, category)
 			}
 		}
 	}
