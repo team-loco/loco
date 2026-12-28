@@ -42,6 +42,12 @@ const (
 	exampleVersion  = "X.Y.Z"
 )
 
+// argoCollectorNames are the release and name of every collector of both charts.
+var argoCollectorNames = []string{
+	"loco-control-plane/cluster-collector", "loco-control-plane/node-collector",
+	"loco-worker/cluster-collector", "loco-worker/node-collector", "loco-worker/workload-collector",
+}
+
 var (
 	errArgoApplications = errors.New("the Argo CD Applications are not Synced and Healthy")
 	errArgoSyncedAgain  = errors.New("an Application nobody changed was synced again")
@@ -49,6 +55,7 @@ var (
 	errArgoDeletion     = errors.New("deleting the Application left the worker's agent in place")
 	errArgoSetup        = errors.New("want one new OpenBao setup Job, finished and without a time to live")
 	errArgoCollectors   = errors.New("a new configuration must replace every collector pod")
+	errArgoNoCollector  = errors.New("a collector has no pod")
 	errArgoPaused       = errors.New("setup ran while Argo CD was paused")
 	errArgoConfirm      = errors.New("the control plane's Application deletes without an approval")
 )
@@ -362,28 +369,46 @@ func restartCollectors(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	found := slices.Compact(slices.Sorted(maps.Values(before)))
+	if !slices.Equal(found, argoCollectorNames) {
+		return fmt.Errorf("%w: want %v, got %v", errArgoNoCollector, argoCollectorNames, found)
+	}
 	if err = changeSettings(ctx, controlPlaneRelease, "platformTelemetry: {collectionInterval: 45s}"); err != nil {
 		return err
 	}
 	if err = changeSettings(ctx, workerRelease, "global: {platformTelemetry: {collectionInterval: 45s}}"); err != nil {
 		return err
 	}
-	after, err := collectorPods(ctx)
-	if err != nil {
-		return err
-	}
-	kept := slices.ContainsFunc(after, func(uid string) bool { return slices.Contains(before, uid) })
-	if len(before) == 0 || len(after) != len(before) || kept {
-		return fmt.Errorf("%w: %v, then %v", errArgoCollectors, before, after)
+	var after map[string]string
+	// An old pod can still be shutting down when Argo CD reports the Application Healthy.
+	if err = waitApplication(ctx, workerRelease, func(argoApplication) bool {
+		var listErr error
+		after, listErr = collectorPods(ctx)
+		oldPodLeft := slices.ContainsFunc(slices.Collect(maps.Keys(after)), func(uid string) bool {
+			return before[uid] != ""
+		})
+		replaced := len(after) == len(before) && !oldPodLeft
+		return listErr == nil && replaced
+	}); err != nil {
+		return fmt.Errorf("%w: %v, then %v: %w", errArgoCollectors, before, after, err)
 	}
 	return nil
 }
 
-// collectorPods lists the UIDs of both charts' collector pods.
-func collectorPods(ctx context.Context) ([]string, error) {
-	output, err := kubectl(ctx, kubectlGet, "pods", "--all-namespaces", "--selector", argoCollectors,
-		"-o", "jsonpath={.items[*].metadata.uid}")
-	return strings.Fields(string(output)), err
+// collectorPods maps the UID of each collector pod of both charts to its release and name.
+func collectorPods(ctx context.Context) (map[string]string, error) {
+	output, err := kubectl(ctx, kubectlGet, "pods", "--all-namespaces", "--selector", argoCollectors, "-o",
+		`jsonpath={range .items[*]}{.metadata.uid} {.metadata.labels.app\.kubernetes\.io/instance}/`+
+			`{.metadata.labels.app\.kubernetes\.io/name}{"\n"}{end}`)
+	if err != nil {
+		return nil, err
+	}
+	pods := map[string]string{}
+	for line := range strings.Lines(string(output)) {
+		uid, collector, _ := strings.Cut(strings.TrimSpace(line), " ")
+		pods[uid] = collector
+	}
+	return pods, nil
 }
 
 func annotate(ctx context.Context, application, annotation string) error {
