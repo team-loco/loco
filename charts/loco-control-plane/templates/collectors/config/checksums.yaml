@@ -1,4 +1,4 @@
-{{- /* Helm renders the deepest templates first, so the collector subcharts read the checksums set here. */ -}}
+{{- /* Keep this file at least as deep as the subcharts' templates: Helm then renders it first, and they read the checksums set here. */ -}}
 {{- range $name := list "nodeCollector" "clusterCollector" -}}
 {{- if hasKey $.Subcharts $name -}}
 {{- $config := include "loco-control-plane.collectorConfig" (dict "root" $ "name" $name) -}}

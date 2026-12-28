@@ -1,4 +1,4 @@
-{{- /* Helm renders the deepest templates first, so the collector subcharts read the checksums set here. */ -}}
+{{- /* Keep this file at least as deep as the subcharts' templates: Helm then renders it first, and they read the checksums set here. */ -}}
 {{- range $name := list "nodeCollector" "workloadCollector" "clusterCollector" -}}
 {{- if index $.Values $name "enabled" -}}
 {{- $config := include "loco-worker.collectorConfig" (dict "root" $ "collector" (index $.Subcharts $name) "name" $name) -}}
