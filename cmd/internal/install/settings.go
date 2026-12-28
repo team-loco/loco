@@ -13,6 +13,7 @@ import (
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/chart/common"
 	"helm.sh/helm/v4/pkg/chart/v2/loader"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/team-loco/loco/cmd/internal/gitops"
@@ -105,14 +106,7 @@ func setting(values map[string]any, path string) (string, bool) {
 }
 
 // secretPlaceholders names the keys of a Secret that hold a placeholder, in order, and never quotes their values.
-func secretPlaceholders(object *unstructured.Unstructured) ([]string, error) {
-	if object.GetKind() != kindSecret {
-		return nil, nil
-	}
-	secret, err := secretOf(object)
-	if err != nil {
-		return nil, err
-	}
+func secretPlaceholders(secret *corev1.Secret) []string {
 	var found []string
 	for _, key := range slices.Sorted(maps.Keys(secret.Data)) {
 		if placeholderHost.Match(secret.Data[key]) {
@@ -121,7 +115,7 @@ func secretPlaceholders(object *unstructured.Unstructured) ([]string, error) {
 			found = append(found, fmt.Sprintf("%s holds the placeholder %s", key, match[1]))
 		}
 	}
-	return found, nil
+	return found
 }
 
 // solverSecrets reports whether a solver of the operator's values names a Secret, such as an API token.

@@ -82,19 +82,13 @@ func ReadDirectory(path string) (Directory, error) {
 		if readErr != nil {
 			return Directory{}, readErr
 		}
-		objects, objectsErr := secretObjects(data)
+		objects, placeholders, objectsErr := secretObjects(data)
 		if objectsErr != nil {
 			return Directory{}, fmt.Errorf("read %s: %w", file, objectsErr)
 		}
 		directory.Objects = append(directory.Objects, objects...)
-		for _, object := range objects {
-			found, foundErr := secretPlaceholders(object)
-			if foundErr != nil {
-				return Directory{}, fmt.Errorf("read %s: %w", file, foundErr)
-			}
-			for _, placeholder := range found {
-				directory.placeholders = append(directory.placeholders, "secrets/"+filepath.Base(file)+": "+placeholder)
-			}
+		for _, placeholder := range placeholders {
+			directory.placeholders = append(directory.placeholders, "secrets/"+filepath.Base(file)+": "+placeholder)
 		}
 	}
 	return directory, nil
@@ -115,30 +109,34 @@ func yamlFiles(path string) ([]string, error) {
 	return files, nil
 }
 
-// secretObjects decodes Namespaces and Secrets. Its errors leave out the decoder's own, which quote the file.
-func secretObjects(data []byte) ([]*unstructured.Unstructured, error) {
+// secretObjects decodes Namespaces and Secrets, and names the placeholders the Secrets hold. Its errors leave out the
+// decoder's own, which quote the file.
+func secretObjects(data []byte) ([]*unstructured.Unstructured, []string, error) {
 	objects, err := decodeObjects(data)
 	if err != nil {
-		return nil, errors.New("the file is not valid Kubernetes YAML")
+		return nil, nil, errors.New("the file is not valid Kubernetes YAML")
 	}
+	var placeholders []string
 	for _, object := range objects {
 		core, kind := object.GetAPIVersion() == "v1", object.GetKind()
 		applied := core && (kind == kindNamespace || kind == kindSecret)
 		switch {
 		case !applied:
-			return nil, fmt.Errorf("%s %s is neither a Namespace nor a Secret", object.GetKind(), object.GetName())
+			return nil, nil, fmt.Errorf("%s %s is neither a Namespace nor a Secret", object.GetKind(), object.GetName())
 		case object.GetName() == "":
-			return nil, fmt.Errorf("a %s has no name", object.GetKind())
+			return nil, nil, fmt.Errorf("a %s has no name", object.GetKind())
 		case object.GetKind() == kindNamespace:
 			continue
 		case object.GetNamespace() == "":
-			return nil, fmt.Errorf("the Secret %s has no namespace", object.GetName())
+			return nil, nil, fmt.Errorf("the Secret %s has no namespace", object.GetName())
 		}
-		if _, err = secretOf(object); err != nil {
-			return nil, err
+		secret, secretErr := secretOf(object)
+		if secretErr != nil {
+			return nil, nil, secretErr
 		}
+		placeholders = append(placeholders, secretPlaceholders(secret)...)
 	}
-	return objects, nil
+	return objects, placeholders, nil
 }
 
 func decodeObjects(data []byte) ([]*unstructured.Unstructured, error) {

@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -16,7 +18,7 @@ import (
 const yamlIndent = 2
 
 // imageNames are the components a release publishes a container image for.
-var imageNames = []string{imageAgent, imageController, imageBuilder, imageObsProxy, imageAPI, imageUI}
+var imageNames = slices.Sorted(maps.Keys(dockerfiles))
 
 // packagedCharts packages both Loco charts for the release in manifest.
 func (t *tool) packagedCharts(manifest releaseManifest) ([]artifact, error) {
