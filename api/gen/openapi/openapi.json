@@ -10821,7 +10821,7 @@
           "loco.resource.v1.ResourceService"
         ],
         "summary": "TriggerJobRun",
-        "description": "TriggerJobRun is Run now: it queues one run in each region the job runs in, or in one\n region. A region runs one run at a time, so a queued run starts once the active run ends.\n Refused while ten runs already wait in a region; a paused job runs and stays paused.",
+        "description": "TriggerJobRun is Run now: it queues one run in each region the job runs in, or in one\n region. While a newer version waits for its build, the run uses the one already placed. A region\n runs one run at a time, so a queued run starts once the active run ends.\n Refused while ten runs already wait in a region; a paused job runs and stays paused.",
         "operationId": "loco.resource.v1.ResourceService.TriggerJobRun",
         "parameters": [
           {
@@ -27401,6 +27401,11 @@
             "description": "The status of the live deployment's placement in this region.",
             "$ref": "#/components/schemas/loco.deployment.v1.PlacementStatus"
           },
+          "placedDeploymentId": {
+            "type": "string",
+            "title": "placed_deployment_id",
+            "description": "The deployment placed in this region, which Run now runs. Empty before the first one is placed\n and once the region is marked for deletion."
+          },
           "message": {
             "type": [
               "string",
@@ -28428,7 +28433,7 @@
         },
         "title": "TriggerJobRunRequest",
         "additionalProperties": false,
-        "description": "TriggerJobRunRequest asks for one run of the job's live version now."
+        "description": "TriggerJobRunRequest asks for one run of the job's placed version now."
       },
       "loco.resource.v1.TriggerJobRunResponse": {
         "type": "object",

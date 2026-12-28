@@ -107,7 +107,8 @@ service ResourceService {
   // GetJobRun returns one run with its attempts.
   rpc GetJobRun(GetJobRunRequest) returns (GetJobRunResponse);
   // TriggerJobRun is Run now: it queues one run in each region the job runs in, or in one
-  // region. A region runs one run at a time, so a queued run starts once the active run ends.
+  // region. While a newer version waits for its build, the run uses the one already placed. A region
+  // runs one run at a time, so a queued run starts once the active run ends.
   // Refused while ten runs already wait in a region; a paused job runs and stays paused.
   rpc TriggerJobRun(TriggerJobRunRequest) returns (TriggerJobRunResponse);
   // CancelJobRun stops a pending or running run. A pending run is canceled at once; a running
@@ -321,6 +322,9 @@ message RegionStatus {
   string last_good_deployment_id = 14;
   // The status of the live deployment's placement in this region.
   deployment.v1.PlacementStatus placement_status = 10;
+  // The deployment placed in this region, which Run now runs. Empty before the first one is placed
+  // and once the region is marked for deletion.
+  string placed_deployment_id = 20;
   optional string message = 7;
   optional google.protobuf.Timestamp reported_at = 8;
   // When the region entered its current status. When Loco did not see the change, the time of the
@@ -1013,7 +1017,7 @@ message GetJobRunResponse {
   deployment.v1.JobRun run = 1;
 }
 
-// TriggerJobRunRequest asks for one run of the job's live version now.
+// TriggerJobRunRequest asks for one run of the job's placed version now.
 message TriggerJobRunRequest {
   string resource_id = 1 [(buf.validate.field).string.uuid = true];
   string environment_id = 2 [(buf.validate.field).string.uuid = true];

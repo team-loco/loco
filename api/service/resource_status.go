@@ -250,6 +250,9 @@ func regionStatus(row regionStatusRow) (*resourcev1.RegionStatus, error) {
 		Status:               status,
 		ProblemSeverity:      problemLevel(row.ProblemSeverity),
 	}
+	if row.PlacedDeploymentID != nil {
+		region.PlacedDeploymentId = row.PlacedDeploymentID.String()
+	}
 	if row.StatusUpdatedAt != nil {
 		region.ReportedAt = timestamppb.New(*row.StatusUpdatedAt)
 	}

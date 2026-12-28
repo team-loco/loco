@@ -81,7 +81,14 @@ const resource = create(ResourceSchema, {
 	environmentStatuses: [
 		{
 			environmentId: env.id,
-			regions: [{ region: "us-ca-1", deploymentId: "dep-job", placementStatus: PlacementStatus.RUNNING }],
+			regions: [
+				{
+					region: "us-ca-1",
+					deploymentId: "dep-job",
+					placedDeploymentId: "dep-job",
+					placementStatus: PlacementStatus.RUNNING,
+				},
+			],
 		},
 	],
 });

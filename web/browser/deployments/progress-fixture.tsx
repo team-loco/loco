@@ -173,6 +173,7 @@ export function progressFixture(
 						region: REGION,
 						deploymentId: current.id,
 						servingDeploymentId: previous.id,
+						placedDeploymentId: previous.id,
 						lastGoodDeploymentId: previous.id,
 						status: failed ? ResourceStatus.DEGRADED : ResourceStatus.DEPLOYING,
 						problemSeverity: failed ? ProblemSeverity.ERROR : ProblemSeverity.UNSPECIFIED,

@@ -1176,9 +1176,12 @@ type RegionStatus struct {
 	// and not the live deployment. Empty when there is none.
 	LastGoodDeploymentId string `protobuf:"bytes,14,opt,name=last_good_deployment_id,json=lastGoodDeploymentId,proto3" json:"last_good_deployment_id,omitempty"`
 	// The status of the live deployment's placement in this region.
-	PlacementStatus v1.PlacementStatus     `protobuf:"varint,10,opt,name=placement_status,json=placementStatus,proto3,enum=loco.deployment.v1.PlacementStatus" json:"placement_status,omitempty"`
-	Message         *string                `protobuf:"bytes,7,opt,name=message,proto3,oneof" json:"message,omitempty"`
-	ReportedAt      *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=reported_at,json=reportedAt,proto3,oneof" json:"reported_at,omitempty"`
+	PlacementStatus v1.PlacementStatus `protobuf:"varint,10,opt,name=placement_status,json=placementStatus,proto3,enum=loco.deployment.v1.PlacementStatus" json:"placement_status,omitempty"`
+	// The deployment placed in this region, which Run now runs. Empty before the first one is placed
+	// and once the region is marked for deletion.
+	PlacedDeploymentId string                 `protobuf:"bytes,20,opt,name=placed_deployment_id,json=placedDeploymentId,proto3" json:"placed_deployment_id,omitempty"`
+	Message            *string                `protobuf:"bytes,7,opt,name=message,proto3,oneof" json:"message,omitempty"`
+	ReportedAt         *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=reported_at,json=reportedAt,proto3,oneof" json:"reported_at,omitempty"`
 	// When the region entered its current status. When Loco did not see the change, the time of the
 	// last report. Unset until the first replica report.
 	StatusSince *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=status_since,json=statusSince,proto3,oneof" json:"status_since,omitempty"`
@@ -1281,6 +1284,13 @@ func (x *RegionStatus) GetPlacementStatus() v1.PlacementStatus {
 		return x.PlacementStatus
 	}
 	return v1.PlacementStatus(0)
+}
+
+func (x *RegionStatus) GetPlacedDeploymentId() string {
+	if x != nil {
+		return x.PlacedDeploymentId
+	}
+	return ""
 }
 
 func (x *RegionStatus) GetMessage() string {
@@ -4889,7 +4899,7 @@ func (x *GetJobRunResponse) GetRun() *v1.JobRun {
 	return nil
 }
 
-// TriggerJobRunRequest asks for one run of the job's live version now.
+// TriggerJobRunRequest asks for one run of the job's placed version now.
 type TriggerJobRunRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ResourceId    string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
@@ -6670,7 +6680,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x06status\x18\x03 \x01(\x0e2 .loco.resource.v1.ResourceStatusR\x06status\x128\n" +
 	"\aregions\x18\x04 \x03(\v2\x1e.loco.resource.v1.RegionStatusR\aregions\x12B\n" +
 	"\fstatus_since\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\vstatusSince\x88\x01\x01B\x0f\n" +
-	"\r_status_since\"\x83\a\n" +
+	"\r_status_since\"\xb5\a\n" +
 	"\fRegionStatus\x12\x16\n" +
 	"\x06region\x18\x01 \x01(\tR\x06region\x128\n" +
 	"\x06status\x18\x02 \x01(\x0e2 .loco.resource.v1.ResourceStatusR\x06status\x12%\n" +
@@ -6680,7 +6690,8 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x15serving_deployment_id\x18\r \x01(\tR\x13servingDeploymentId\x125\n" +
 	"\x17last_good_deployment_id\x18\x0e \x01(\tR\x14lastGoodDeploymentId\x12N\n" +
 	"\x10placement_status\x18\n" +
-	" \x01(\x0e2#.loco.deployment.v1.PlacementStatusR\x0fplacementStatus\x12\x1d\n" +
+	" \x01(\x0e2#.loco.deployment.v1.PlacementStatusR\x0fplacementStatus\x120\n" +
+	"\x14placed_deployment_id\x18\x14 \x01(\tR\x12placedDeploymentId\x12\x1d\n" +
 	"\amessage\x18\a \x01(\tH\x00R\amessage\x88\x01\x01\x12@\n" +
 	"\vreported_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampH\x01R\n" +
 	"reportedAt\x88\x01\x01\x12B\n" +

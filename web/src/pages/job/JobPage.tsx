@@ -16,7 +16,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import type { Build } from "@gen/loco/build/v1/build_pb";
 import { createDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
-import { type Deployment, DeploymentTrigger, PlacementStatus } from "@gen/loco/deployment/v1/deployment_pb";
+import { type Deployment, DeploymentTrigger } from "@gen/loco/deployment/v1/deployment_pb";
 import { deleteResource } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
@@ -183,10 +183,8 @@ export function JobPage({
 	// A job runs only where it has settings, and one action at a time.
 	const ready = config !== undefined && !actions.pending;
 	const canAct = canWrite && ready;
-	// A run starts only in a region whose deployment has reached its cluster.
-	const runnable = (environment?.regions ?? [])
-		.filter((r) => r.deploymentId !== "" && r.placementStatus !== PlacementStatus.PENDING)
-		.map((r) => r.region);
+	// A run starts only in a region that holds a placed version.
+	const runnable = (environment?.regions ?? []).filter((r) => r.placedDeploymentId !== "").map((r) => r.region);
 	let runBlocked: string | undefined;
 	if (runnable.length === 0) {
 		const deploying = environment?.regions.some((r) => r.deploymentId !== "") === true;

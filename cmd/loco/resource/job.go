@@ -225,10 +225,11 @@ func newRunNowCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "run <name>",
 		Short: "Run a job now",
-		Long: `Queue one run of a job's live version in each region it runs in, or in --region.
+		Long: `Queue one run of a job's deployed version in each region it runs in, or in --region.
 
-A region runs one run at a time, so a queued run starts once the active run ends. A paused
-job refuses. With --wait the command follows each run and exits with an error when one
+While a newer version builds, a run uses the version already deployed. A region runs one
+run at a time, so a queued run starts once the active run ends. A paused job runs too and
+stays paused. With --wait the command follows each run and exits with an error when one
 does not succeed. --env or LOCO_ENV names the environment; a workspace with a single
 environment uses it.
 
