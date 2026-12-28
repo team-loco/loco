@@ -8,11 +8,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
 
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
+	"github.com/team-loco/loco/internal/rpc"
 )
 
 const (
@@ -21,18 +23,15 @@ const (
 	guideCharts  = "/platform/loco/charts"
 )
 
-// The shell blocks of guideSection, in order.
+// Text that only one shell block of guideSection contains.
 const (
-	guideRelease = iota
-	guideNamespaces
-	guidePrerequisites
-	guidePostgres
-	guideControlPlane
-	guideJoinToken
-	guideWorker
-	guideExternalDNSCRDs
-	guideRestart
-	guideBlocks
+	guideRelease       = "version=X.Y.Z"
+	guideNamespaces    = "create namespace cert-manager"
+	guidePrerequisites = "upgrade --install envoy-gateway"
+	guideControlPlane  = "upgrade --install loco-control-plane"
+	guideJoinToken     = "create secret generic loco-agent-join-token"
+	guideWorker        = "upgrade --install loco-worker"
+	guideRestart       = "rollout restart deployment/loco-control-plane-api"
 )
 
 // releaseCRDs are the CRDs the Loco charts upgrade. The worker chart holds Loco's own as templates; the
@@ -47,7 +46,7 @@ var releaseCRDs = []string{
 }
 
 var (
-	errGuideBlocks = errors.New("the installation guide's Helm section changed its shell blocks")
+	errGuideBlocks = errors.New("the installation guide's Helm section has no single block for each step, in order")
 	errReleaseCRDs = errors.New("the cluster holds the CRDs of another version")
 )
 
@@ -158,8 +157,29 @@ func helmFlow(ctx context.Context, audit *leakAudit) error {
 	if err = requireServing(ctx, hostname); err != nil {
 		return err
 	}
-	fmt.Println("Helm installation passed: both charts installed and upgraded with the guide's commands, app served.")
+	operatorPhase(phaseSecretChange)
+	if err = restartWithGuide(ctx); err != nil {
+		return err
+	}
+	if _, err = deployFixture(ctx); err != nil {
+		return err
+	}
+	fmt.Println("Helm installation passed: both charts installed and upgraded with the guide's commands, apps served.")
 	return nil
+}
+
+// restartWithGuide changes the API environment and requires the API to use it after the guide's restart commands.
+func restartWithGuide(ctx context.Context) error {
+	if err := editAPIEnvironment(); err != nil {
+		return err
+	}
+	if err := runGuide(ctx, baselineChartVersion, guideRestart); err != nil {
+		return err
+	}
+	if err := waitPlatformReady(ctx); err != nil {
+		return err
+	}
+	return waitAPIEnvironment(ctx, rpc.ForHost(fixtureAPIURL, "").Config)
 }
 
 func upgradeWithHelm(ctx context.Context) error {
@@ -212,25 +232,31 @@ func registerWorker(ctx context.Context) error {
 	return os.WriteFile(filepath.Join(operatorFiles, "join-token"), []byte(created.GetJoinToken().GetToken()), 0600)
 }
 
-// runGuide runs shell blocks of the guide for version, after the block that sets their variables. The fixture's
-// context, directory and registry take the place of the guide's, and files of the checkout the place of downloads.
-func runGuide(ctx context.Context, version string, blocks ...int) error {
+// runGuide runs the guide's shell blocks that contain steps for version, after the block that sets their variables. The
+// fixture's context, directory and registry take the place of the guide's, and files of the checkout the place of
+// downloads.
+func runGuide(ctx context.Context, version string, steps ...string) error {
 	guide, err := os.ReadFile(filepath.Join(operatorFiles, guideFile))
 	if err != nil {
 		return err
 	}
 	_, section, _ := strings.Cut(string(guide), guideSection)
-	// parts[0] is the text before the first block, and each later part starts with a block.
-	parts := strings.Split(section, "```sh\n")
-	if len(parts)-1 != guideBlocks {
-		return fmt.Errorf("%w: want %d, found %d", errGuideBlocks, guideBlocks, len(parts)-1)
-	}
+	steps = append([]string{guideRelease}, steps...)
+	var found []string
 	var script strings.Builder
 	// The fixture's registry serves no TLS.
 	script.WriteString("helm() { command helm \"$@\" --plain-http; }\n")
-	for _, index := range append([]int{guideRelease}, blocks...) {
-		block, _, _ := strings.Cut(parts[index+1], "```")
-		script.WriteString(block)
+	for part := range strings.SplitSeq(section, "```sh\n") {
+		block, _, _ := strings.Cut(part, "```")
+		for _, step := range steps {
+			if strings.Contains(block, step) {
+				found = append(found, step)
+				script.WriteString(block)
+			}
+		}
+	}
+	if !slices.Equal(found, steps) {
+		return fmt.Errorf("%w: want %q, found %q", errGuideBlocks, steps, found)
 	}
 	text := strings.NewReplacer(
 		"version=X.Y.Z", "version="+version,

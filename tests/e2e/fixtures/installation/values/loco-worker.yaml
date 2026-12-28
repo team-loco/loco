@@ -16,4 +16,4 @@ global:
   exporter:
     endpoint: http://ingest.installation.test
 certManager:
-  issuer: {create: false, name: installation-ca, kind: ClusterIssuer}
+  issuer: {name: installation-ca, kind: ClusterIssuer}
