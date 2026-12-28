@@ -26,7 +26,7 @@ mise run locoadm status
 mise run loco whoami
 ```
 
-`dev:deploy` rebuilds images whose Docker inputs changed, publishes the charts and runs `locoadm install` again. It upgrades the charts whose content or values changed and restarts the workloads whose Secrets changed. Uncommitted changes are included. Nothing reverts a manual `helm` or `kubectl` change until a deploy upgrades that chart.
+`dev:deploy` rebuilds images whose Docker inputs changed, publishes the charts and runs `locoadm upgrade`. It upgrades the charts whose content or values changed and restarts the workloads whose Secrets changed. Uncommitted changes are included. Nothing reverts a manual `helm` or `kubectl` change until a deploy upgrades that chart.
 
 `mise run stop` keeps state while stopping the dashboard, fixtures and kind node. `mise run dev` starts them. `mise run down` deletes the stack and frees its slot. Apps use self-signed certificates; export the CA with `mise run stack:ca > apps-ca.pem`. The application verification command requires port 443 and is exercised by installation acceptance.
 

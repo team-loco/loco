@@ -11,7 +11,7 @@ Run at most one of your own stacks. Leave other sessions' stacks, worktrees and 
 
 `mise run stack` prints this checkout's ports and context. `mise run loco` and `mise run locoadm` use the stack's credential home. Sign in as `dev@loco.test` with password `loco-dev`.
 
-`mise run dev:deploy` rebuilds images whose Docker inputs changed, publishes the charts and runs `locoadm install` again, which upgrades the charts whose content or values changed. Between deploys nothing reverts a manual `helm` or `kubectl` change.
+`mise run dev:deploy` rebuilds images whose Docker inputs changed, publishes the charts and runs `locoadm upgrade`, which upgrades the charts whose content, values or Secrets changed. Between deploys nothing reverts a manual `helm` or `kubectl` change.
 
 `mise run stop` stops the dashboard, fixtures and kind node while retaining state. `mise run down` removes the stack and releases its slot. Export the apps CA with `mise run stack:ca`.
 

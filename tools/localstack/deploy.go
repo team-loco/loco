@@ -39,8 +39,8 @@ func (cfg config) install(ctx context.Context) error {
 	return cfg.deploy(ctx)
 }
 
-// deploy publishes the checkout to the local registry and installs it with locoadm, which changes only the charts whose
-// content or values differ.
+// deploy publishes the checkout to the local registry and installs it with locoadm, or upgrades an installed platform
+// to it. An upgrade changes only the charts whose content, values or Secrets differ.
 func (cfg config) deploy(ctx context.Context) error {
 	if _, err := command(
 		ctx, nil, nil, "go", "-C", "cmd", "build", "-o", "../bin/", "./loco", "./locoadm",
@@ -77,11 +77,20 @@ func (cfg config) deploy(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	install := exec.CommandContext(ctx, "bin/locoadm", "install", directory,
-		"--release", releaseFile, "--kube-context", "kind-"+cfg.Cluster, "--device")
-	install.Env = append(os.Environ(), cfg.cliEnv()...)
-	install.Stderr = os.Stderr
-	if err = devicelogin.Run(ctx, install, os.Stderr, cfg.approve); err != nil {
+	installed, err := cfg.kubectl(ctx, "-n", "loco-system", "get", "secrets", "-o", "name",
+		"-l", "owner=helm,status=deployed,name="+platformrelease.Worker)
+	if err != nil {
+		return err
+	}
+	operation, option := "install", "--device"
+	if len(installed) > 0 {
+		operation, option = "upgrade", "--allow-unknown-version"
+	}
+	apply := exec.CommandContext(ctx, "bin/locoadm", operation, directory,
+		"--release", releaseFile, "--kube-context", "kind-"+cfg.Cluster, option)
+	apply.Env = append(os.Environ(), cfg.cliEnv()...)
+	apply.Stderr = os.Stderr
+	if err = devicelogin.Run(ctx, apply, os.Stderr, cfg.approve); err != nil {
 		return err
 	}
 	return cfg.waitRunning(ctx)
