@@ -497,7 +497,8 @@ func TestGetTraceKeepsTheRootAndTheEarliestSpans(t *testing.T) {
 func TestGetTraceBoundsTheResponseSize(t *testing.T) {
 	f := newQueryFixture(t)
 	insertSpans(t, f, `SELECT number AS Offset, number AS Span, if(number = 0, '', '0') AS Parent,
-		map('prompt', repeat('x', 200000)) AS Attributes FROM numbers(40)`)
+		mapConcat(map('prompt', repeat('x', 200000)), if(number >= 30, map('error', 'yes'), map())) AS Attributes
+		FROM numbers(40)`)
 	response := getKnownTrace(t, f)
 	kept := keptSpans(response)
 	if size := proto.Size(response); size > maxSpansBytes+1024 {
@@ -507,6 +508,11 @@ func TestGetTraceBoundsTheResponseSize(t *testing.T) {
 	if !response.GetSpansTruncated() || response.GetSpanCount() != 40 || len(kept) != 15 || kept["14"] == nil {
 		t.Errorf("kept %d of %d spans, truncated %v; want the first 15 of 40",
 			len(kept), response.GetSpanCount(), response.GetSpansTruncated())
+	}
+	// The failed spans and the one that ends last, 39 ms after the first, are all left out.
+	if response.GetErrorCount() != 10 || response.GetDurationNanos() != uint64(139*time.Millisecond) {
+		t.Errorf("%d errors in %d ns, want 10 in the whole trace's 139 ms",
+			response.GetErrorCount(), response.GetDurationNanos())
 	}
 }
 

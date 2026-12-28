@@ -26,8 +26,8 @@ func traceScope(scope *observabilityv1.Scope, b binder) []string {
 	return where
 }
 
-// GetTrace reads the spans and both sides of the links at once; each query reads the trace's time range
-// from the lookup table itself.
+// GetTrace reads the spans, the totals and both sides of the links at once; each query reads the trace's time
+// range from the lookup table itself. A span stored between the reads can be in the spans and not in the totals.
 func (c *Client) GetTrace(
 	ctx context.Context,
 	req *observabilityv1.GetTraceRequest,
@@ -35,6 +35,7 @@ func (c *Client) GetTrace(
 	response := &observabilityv1.GetTraceResponse{}
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.Go(func() error { return c.traceSpans(groupCtx, req, response) })
+	group.Go(func() error { return c.traceTotals(groupCtx, req, response) })
 	group.Go(func() (err error) {
 		response.LinkedFrom, response.LinkedFromTruncated, err = c.linkedFrom(groupCtx, req)
 		return err
@@ -76,7 +77,30 @@ func fitting[M proto.Message](messages []M, limit int) int {
 	return len(messages)
 }
 
-// traceSpans sets the spans that fit the response, one per span ID, and the totals over all the trace's spans.
+// traceTotals sets the span count, error count and duration of the whole trace.
+func (c *Client) traceTotals(
+	ctx context.Context,
+	req *observabilityv1.GetTraceRequest,
+	response *observabilityv1.GetTraceResponse,
+) error {
+	query, args := buildTraceTotalsQuery(req, c.queryTimeout)
+	if err := c.scanRow(ctx, "GetTraceTotals", query, args,
+		&response.SpanCount, &response.ErrorCount, &response.DurationNanos,
+	); err != nil {
+		return fmt.Errorf("clickhouse trace totals query: %w", err)
+	}
+	return nil
+}
+
+func buildTraceTotalsQuery(req *observabilityv1.GetTraceRequest, timeout time.Duration) (string, []any) {
+	b := &positionalBinder{}
+	query := traceBounds(req, b) + " SELECT uniqExact(SpanId), uniqExactIf(SpanId, StatusCode = " +
+		b.str(ptrace.StatusCodeError.String()) + "), " + traceDurationSQL + " " + traceRows(req, b) +
+		fmt.Sprintf(" SETTINGS max_execution_time = %d", int(timeout.Seconds()))
+	return query, b.args
+}
+
+// traceSpans sets the spans that fit the response, one per span ID.
 func (c *Client) traceSpans(
 	ctx context.Context,
 	req *observabilityv1.GetTraceRequest,
@@ -121,9 +145,6 @@ func (c *Client) traceSpans(
 			&linkTraceIDs,
 			&linkSpanIDs,
 			&linkAttributes,
-			&response.SpanCount,
-			&response.ErrorCount,
-			&response.DurationNanos,
 		); err != nil {
 			return fmt.Errorf("scan trace span: %w", err)
 		}
@@ -173,14 +194,16 @@ func traceRows(req *observabilityv1.GetTraceRequest, b binder) string {
 	), " AND ")
 }
 
-// buildGetTraceQuery reads the root and then the earliest spans, up to maxTraceSpans and maxReadBytes, each
-// with the span count, error count and duration of the whole trace. It picks the rows from narrow columns and
-// reads whole rows only for those.
+// parallelRead lets ClickHouse split a read of 32,768 rows or more over threads. Its defaults read the whole
+// rows of an ordinary trace on one thread.
+const parallelRead = "merge_tree_min_rows_for_concurrent_read = 32768, " +
+	"merge_tree_min_bytes_for_concurrent_read = 4194304"
+
+// buildGetTraceQuery reads the root and then the earliest spans, up to maxTraceSpans and maxReadBytes. It
+// picks the rows from narrow columns and reads whole rows only for those.
 func buildGetTraceQuery(req *observabilityv1.GetTraceRequest, timeout time.Duration) (string, []any) {
 	b := &positionalBinder{}
-	query := traceBounds(req, b) + ", (SELECT (uniqExact(SpanId), uniqExactIf(SpanId, StatusCode = " +
-		b.str(ptrace.StatusCodeError.String()) + "), " + traceDurationSQL + ") " + traceRows(req, b) +
-		") AS totals SELECT " + spanColumns + ", totals.1, totals.2, totals.3 " + traceRows(req, b) +
+	query := traceBounds(req, b) + " SELECT " + spanColumns + " " + traceRows(req, b) +
 		" AND " + partPositionColumns + ` IN (
  SELECT Position FROM (
   SELECT ` + partPositionColumns + " AS Position, sum(least(SpanBytes, " + b.num(maxSpanBytes) + `))
@@ -188,7 +211,7 @@ func buildGetTraceQuery(req *observabilityv1.GetTraceRequest, timeout time.Durat
   FROM (SELECT ParentSpanId, Timestamp, SpanId, _block_number, _block_offset, SpanBytes ` +
 		traceRows(req, b) + spanOrder + " LIMIT 1 BY SpanId LIMIT " + b.num(maxTraceSpans) + `)
  ) WHERE Bytes <= ` + b.num(maxReadBytes) + `
-)` + spanOrder + fmt.Sprintf(" SETTINGS max_execution_time = %d", int(timeout.Seconds()))
+)` + spanOrder + fmt.Sprintf(" SETTINGS max_execution_time = %d, %s", int(timeout.Seconds()), parallelRead)
 	return query, b.args
 }
 
