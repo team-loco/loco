@@ -35,14 +35,13 @@ export function JoinToken({
 			<div className="flex flex-col gap-1.5">
 				<span className="text-[13px] font-medium">Install the worker</span>
 				<span className="text-[12.5px] text-fg3">
-					Run these on a cluster{" "}
+					With Helm 4, run these on a cluster{" "}
 					<a href={INSTALL_DOCS} target="_blank" rel="noopener noreferrer" className="text-fg underline">
 						prepared for a worker
 					</a>
-					. <InlineCode>{VALUES_FILE}</InlineCode> is the worker&apos;s values file from{" "}
-					<InlineCode>locoadm init</InlineCode>, with <InlineCode>global.region</InlineCode> set to{" "}
-					<InlineCode>{region}</InlineCode>. The first command creates or replaces the Secret{" "}
-					<InlineCode>{JOIN_SECRET_NAME}</InlineCode> the agent reads, so a renewed token replaces the old one.
+					, from the directory where <InlineCode>locoadm init</InlineCode> wrote <InlineCode>{VALUES_FILE}</InlineCode>.
+					Its <InlineCode>global.region</InlineCode> must be <InlineCode>{region}</InlineCode>. The first command
+					creates or replaces the Secret <InlineCode>{JOIN_SECRET_NAME}</InlineCode> the agent reads.
 				</span>
 				<CodeBlock
 					lineNumbers={false}

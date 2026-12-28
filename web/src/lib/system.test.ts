@@ -107,10 +107,10 @@ test("inSystem matches /system and its children as the router does", () => {
 });
 
 test("workerInstallCommand installs the published chart of the API's release", () => {
-	const [secret, helm] = workerInstallCommand("v0.0.233", "tok").split("\n");
+	const [secret, helm] = workerInstallCommand("v0.13.0", "tok").split("\n");
 	expect(secret).toContain("--from-literal=join-token=tok");
 	expect(secret).toContain("--dry-run=client -o yaml | kubectl apply -f -");
-	expect(helm).toContain("oci://ghcr.io/team-loco/loco/charts/loco-worker --version 0.0.233 ");
+	expect(helm).toContain("oci://ghcr.io/team-loco/loco/charts/loco-worker --version 0.13.0 ");
 	expect(helm).toContain("--values loco-worker.yaml");
 });
 
