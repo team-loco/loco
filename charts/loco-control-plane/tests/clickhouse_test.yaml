@@ -15,6 +15,16 @@ tests:
           pattern: "name: 'loco-clickhouse-operator'"
         template: charts/clickhouse/charts/operator/templates/generated/ConfigMap-etc-clickhouse-operator-files.yaml
 
+  - it: updates the operator's CRDs before an upgrade with an image pinned by tag and digest
+    template: charts/clickhouse/charts/operator/templates/hooks/crd-install-job.yaml
+    asserts:
+      - matchRegex:
+          path: metadata.annotations["helm.sh/hook"]
+          pattern: pre-upgrade
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: '^[^@]+:[^@:]+@sha256:[a-f0-9]{64}$'
+
   - it: keeps operator-generated volume names within Kubernetes limits for the full release name
     template: charts/clickhouse/templates/chi.yaml
     asserts:

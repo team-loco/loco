@@ -507,6 +507,10 @@ clickhouse:
           drop:
             - ALL
     crdHook:
+      # the hook runs a /bin/sh script
+      image:
+        repository: alpine/kubectl
+        tag: "1.37.4@sha256:136244cac5bf940974aaf48ff41e9a97337d1c48414609a0bdabad914f483fba"
       podSecurityContext:
         runAsNonRoot: true
         runAsUser: 1001
