@@ -33,6 +33,10 @@ CREATE TABLE IF NOT EXISTS ${DATABASE}.otel_traces
     `EnvironmentId` LowCardinality(String) MATERIALIZED ResourceAttributes['loco.environment.id'] CODEC(ZSTD(3)),
     `ResourceId` LowCardinality(String) MATERIALIZED ResourceAttributes['loco.resource.id'] CODEC(ZSTD(3)),
     `RetentionDays` UInt32 MATERIALIZED toUInt32(ResourceAttributes['loco.retention.days']) CODEC(ZSTD(3)),
+    -- The in-memory size of the columns GetTrace returns, which its query reads to bound a trace's size.
+    `SpanBytes` UInt64 MATERIALIZED byteSize(Timestamp, TraceId, SpanId, ParentSpanId, SpanName, SpanKind, ServiceName, Duration,
+        StatusCode, StatusMessage, WorkspaceId, EnvironmentId, ResourceId, ResourceAttributes, SpanAttributes, ScopeName, ScopeVersion,
+        `Events.Timestamp`, `Events.Name`, `Events.Attributes`, `Links.TraceId`, `Links.SpanId`, `Links.Attributes`) CODEC(T64, ZSTD(3)),
     `ResourceAttributeItems` Array(String) ALIAS arrayMap((arr) -> concat(arr.1, '=', arr.2), ResourceAttributes::Array(Tuple(String, String))),
     `SpanAttributeItems` Array(String) ALIAS arrayMap((arr) -> concat(arr.1, '=', arr.2), SpanAttributes::Array(Tuple(String, String))),
     INDEX idx_organization_id OrganizationId TYPE text(tokenizer = 'array'),

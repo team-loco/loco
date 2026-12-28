@@ -62,7 +62,7 @@ const (
 	maxSpansBytes  = 3 << 20
 	maxSpanBytes   = 1 << 20
 	maxLinkedBytes = 256 << 10
-	// maxReadBytes caps the spans ClickHouse sends the API by byteSize, which overcounts small attributes most.
+	// maxReadBytes caps the spans ClickHouse sends the API by SpanBytes, which overcounts small attributes most.
 	maxReadBytes = 2 * maxSpansBytes
 )
 
@@ -161,8 +161,9 @@ const spanColumns = "Timestamp, TraceId, SpanId, ParentSpanId, SpanName, SpanKin
 	"SpanAttributes, ScopeName, ScopeVersion, Events.Timestamp, Events.Name, Events.Attributes, " +
 	"Links.TraceId, Links.SpanId, Links.Attributes"
 
-const spanBytes = "byteSize(SpanName, StatusMessage, ResourceAttributes, SpanAttributes, Events.Timestamp, " +
-	"Events.Name, Events.Attributes, Links.TraceId, Links.SpanId, Links.Attributes)"
+// spanOrder puts the root first, then the earliest spans. Of a span's stored copies, the first in this order
+// is the one returned.
+const spanOrder = " ORDER BY ParentSpanId != '', Timestamp, SpanId, _block_number, _block_offset"
 
 // traceRows selects the trace's rows, given traceBounds in the WITH clause.
 func traceRows(req *observabilityv1.GetTraceRequest, b binder) string {
@@ -173,23 +174,21 @@ func traceRows(req *observabilityv1.GetTraceRequest, b binder) string {
 }
 
 // buildGetTraceQuery reads the root and then the earliest spans, up to maxTraceSpans and maxReadBytes, each
-// with the span count, error count and duration of the whole trace.
+// with the span count, error count and duration of the whole trace. It picks the rows from narrow columns and
+// reads whole rows only for those.
 func buildGetTraceQuery(req *observabilityv1.GetTraceRequest, timeout time.Duration) (string, []any) {
-	const order = " ORDER BY ParentSpanId != '', Timestamp, SpanId"
 	b := &positionalBinder{}
 	query := traceBounds(req, b) + ", (SELECT (uniqExact(SpanId), uniqExactIf(SpanId, StatusCode = " +
 		b.str(ptrace.StatusCodeError.String()) + "), " + traceDurationSQL + ") " + traceRows(req, b) +
 		") AS totals SELECT " + spanColumns + ", totals.1, totals.2, totals.3 " + traceRows(req, b) +
-		` AND SpanId IN (
- SELECT SpanId FROM (
-  SELECT SpanId, sum(least(max(` + spanBytes + "), " + b.num(maxSpanBytes) + `))
-   OVER (ORDER BY min(ParentSpanId != ''), min(Timestamp), SpanId ROWS UNBOUNDED PRECEDING) AS Bytes
-  ` + traceRows(req, b) + " AND SpanId IN (SELECT SpanId " + traceRows(req, b) + order +
-		" LIMIT 1 BY SpanId LIMIT " + b.num(maxTraceSpans) + `)
-  GROUP BY SpanId
+		" AND " + partPositionColumns + ` IN (
+ SELECT Position FROM (
+  SELECT ` + partPositionColumns + " AS Position, sum(least(SpanBytes, " + b.num(maxSpanBytes) + `))
+   OVER (` + strings.TrimSpace(spanOrder) + ` ROWS UNBOUNDED PRECEDING) AS Bytes
+  FROM (SELECT ParentSpanId, Timestamp, SpanId, _block_number, _block_offset, SpanBytes ` +
+		traceRows(req, b) + spanOrder + " LIMIT 1 BY SpanId LIMIT " + b.num(maxTraceSpans) + `)
  ) WHERE Bytes <= ` + b.num(maxReadBytes) + `
-)` + order + " LIMIT 1 BY SpanId" +
-		fmt.Sprintf(" SETTINGS max_execution_time = %d", int(timeout.Seconds()))
+)` + spanOrder + fmt.Sprintf(" SETTINGS max_execution_time = %d", int(timeout.Seconds()))
 	return query, b.args
 }
 
@@ -262,7 +261,6 @@ func buildLinkedToQuery(req *observabilityv1.GetTraceRequest, timeout time.Durat
 		"TraceId IN (SELECT LinkTraceId FROM targets)",
 		"(TraceId, SpanId) IN (SELECT LinkTraceId, LinkSpanId FROM targets)",
 	)
-	// DISTINCT folds a span stored more than once into one row.
 	query := bounds + `, targets AS (
  SELECT LinkTraceId, LinkSpanId, row_number() OVER (ORDER BY min((Timestamp, SpanId, LinkIndex))) AS Position
  FROM otel_traces ARRAY JOIN ` + "`Links.TraceId` AS LinkTraceId, `Links.SpanId` AS LinkSpanId, " +
@@ -271,8 +269,8 @@ func buildLinkedToQuery(req *observabilityv1.GetTraceRequest, timeout time.Durat
  GROUP BY LinkTraceId, LinkSpanId ORDER BY Position LIMIT ` + limit + `)
 SELECT t.Position, s.TraceId, s.SpanId, s.SpanName, s.ServiceName, s.Timestamp, s.Duration, s.StatusCode
 FROM targets AS t LEFT JOIN (
- SELECT DISTINCT TraceId, SpanId, SpanName, ServiceName, Timestamp, Duration, StatusCode FROM otel_traces
- WHERE ` + strings.Join(stored, " AND ") + `
+ SELECT TraceId, SpanId, SpanName, ServiceName, Timestamp, Duration, StatusCode FROM otel_traces
+ WHERE ` + strings.Join(stored, " AND ") + spanOrder + ` LIMIT 1 BY TraceId, SpanId
 ) AS s ON s.TraceId = t.LinkTraceId AND s.SpanId = t.LinkSpanId
 ORDER BY s.Timestamp ASC, s.TraceId ASC, s.SpanId ASC` +
 		fmt.Sprintf(" SETTINGS max_execution_time = %d", int(timeout.Seconds()))

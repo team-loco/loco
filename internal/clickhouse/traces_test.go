@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ClickHouse/clickhouse-go/v2"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -443,7 +444,14 @@ func insertSpans(t *testing.T, f *queryFixture, rows string) {
 
 func getKnownTrace(t *testing.T, f *queryFixture) *observabilityv1.GetTraceResponse {
 	t.Helper()
-	response, err := f.client.GetTrace(t.Context(), &observabilityv1.GetTraceRequest{
+	return getKnownTraceWithin(t, f, 0)
+}
+
+// getKnownTraceWithin fails the test when one of the trace's queries needs more than memory bytes; 0 is no limit.
+func getKnownTraceWithin(t *testing.T, f *queryFixture, memory int) *observabilityv1.GetTraceResponse {
+	t.Helper()
+	ctx := clickhouse.Context(t.Context(), clickhouse.WithSettings(clickhouse.Settings{"max_memory_usage": memory}))
+	response, err := f.client.GetTrace(ctx, &observabilityv1.GetTraceRequest{
 		Params: &observabilityv1.GetTraceParams{TraceId: knownTraceID},
 		Scope:  &observabilityv1.Scope{WorkspaceId: testWorkspaceID},
 	})
@@ -529,6 +537,89 @@ func TestGetTraceCountsASpanStoredTwiceOnce(t *testing.T) {
 		response.GetSpansTruncated() {
 		t.Errorf("%d of %d spans, %d errors, truncated %v; want all 3000",
 			len(response.GetSpans()), response.GetSpanCount(), response.GetErrorCount(), response.GetSpansTruncated())
+	}
+}
+
+// insertWideSpans stores 150 root spans of knownTraceID a millisecond apart, each with 500 kB in column and
+// the ID that the SQL expression span makes of its number.
+func insertWideSpans(t *testing.T, f *queryFixture, span, column string) {
+	t.Helper()
+	if err := f.conn.Exec(t.Context(), "INSERT INTO otel_traces (Timestamp, TraceId, SpanId, ResourceAttributes, "+
+		column+") SELECT ? + toIntervalMillisecond(number), ?, "+span+", ?, "+
+		"concat(toString(number), repeat('x', 500000)) FROM numbers(150) "+
+		"SETTINGS max_block_size = 8, min_insert_block_size_bytes = 8000000",
+		f.start, knownTraceID, tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID),
+	); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const wideTraceMemory = 64 << 20
+
+func TestGetTraceReadsOneCopyOfAWideSpan(t *testing.T) {
+	f := newQueryFixture(t)
+	insertWideSpans(t, f, "'wide'", "StatusMessage")
+	response := getKnownTraceWithin(t, f, wideTraceMemory)
+	if len(response.GetSpans()) != 1 || response.GetSpanCount() != 1 || response.GetSpansTruncated() {
+		t.Errorf("%d of %d spans, truncated %v; want the one span",
+			len(response.GetSpans()), response.GetSpanCount(), response.GetSpansTruncated())
+	}
+}
+
+func TestGetTraceBoundsWhatItReadsByEveryField(t *testing.T) {
+	for _, column := range []string{"ScopeName", "ScopeVersion", "ServiceName"} {
+		t.Run(column, func(t *testing.T) {
+			f := newQueryFixture(t)
+			insertWideSpans(t, f, "toString(number)", column)
+			response := getKnownTraceWithin(t, f, wideTraceMemory)
+			if len(response.GetSpans()) != 6 || response.GetSpanCount() != 150 || !response.GetSpansTruncated() {
+				t.Errorf("%d of %d spans, truncated %v; want the first 6 of 150",
+					len(response.GetSpans()), response.GetSpanCount(), response.GetSpansTruncated())
+			}
+		})
+	}
+}
+
+func TestGetTraceOrdersASpanByTheCopyItReturns(t *testing.T) {
+	f := newQueryFixture(t)
+	// The span "moved" is stored as a child at 0 and as a root at 20, after six other roots. Each span counts
+	// for 1 MiB of the 6 MiB read.
+	insertSpans(t, f, `
+		SELECT 0 AS Offset, 'moved' AS Span, 'root-1' AS Parent, map('body', repeat('xx', 550000)) AS Attributes
+		UNION ALL SELECT 20, 'moved', '', map('body', repeat('xx', 550000))
+		UNION ALL SELECT number, concat('root-', toString(number)), '', map('body', repeat('xx', 550000))
+			FROM numbers(1, 6)`)
+	response := getKnownTrace(t, f)
+	ids := make([]string, 0, len(response.GetSpans()))
+	for _, span := range response.GetSpans() {
+		ids = append(ids, span.GetSpanId())
+	}
+	if want := []string{"root-1", "root-2", "root-3", "root-4", "root-5", "root-6"}; !slices.Equal(ids, want) {
+		t.Errorf("spans = %v, want %v", ids, want)
+	}
+	if response.GetSpanCount() != 7 || !response.GetSpansTruncated() {
+		t.Errorf("%d spans, truncated %v; want 7, truncated", response.GetSpanCount(), response.GetSpansTruncated())
+	}
+}
+
+func TestGetTraceReturnsALinkedSpanOnce(t *testing.T) {
+	f := newQueryFixture(t)
+	ws, env := testWorkspaceID, testEnvironmentID
+	insertLinkedSpans(t, f, testResourceID, []linkedSpan{
+		{time.Minute, knownTraceID, "root", ws, env, []string{otherTraceID}, []string{"target"}},
+	})
+	if err := f.conn.Exec(t.Context(), "INSERT INTO otel_traces (Timestamp, TraceId, SpanId, Duration, "+
+		"ResourceAttributes) SELECT ? + toIntervalSecond(number), ?, 'target', number, ? FROM numbers(101)",
+		f.start, otherTraceID, tenantAttributes(ws, env, testResourceID)); err != nil {
+		t.Fatal(err)
+	}
+	response := getKnownTrace(t, f)
+	if len(response.GetLinkedTo()) != 1 || response.GetLinkedToTruncated() {
+		t.Fatalf("linked to %d spans, truncated %v; want one",
+			len(response.GetLinkedTo()), response.GetLinkedToTruncated())
+	}
+	if start := response.GetLinkedTo()[0].GetStartTime().AsTime(); !start.Equal(f.start) {
+		t.Errorf("linked span starts at %v, want its earliest copy's %v", start, f.start)
 	}
 }
 
