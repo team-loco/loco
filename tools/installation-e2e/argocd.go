@@ -151,7 +151,7 @@ func argoFlow(ctx context.Context, audit *leakAudit) error {
 	if err = rerunSetup(ctx); err != nil {
 		return err
 	}
-	settled, err := syncTimes(ctx)
+	settled, err := applications(ctx)
 	if err != nil {
 		return err
 	}
@@ -249,7 +249,7 @@ func upgradeWithArgo(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	setup, err := setupJob(ctx)
+	setup, err := requireNewSetup(ctx, "")
 	if err != nil {
 		return err
 	}
@@ -265,7 +265,7 @@ func upgradeWithArgo(ctx context.Context) error {
 			return err
 		}
 	}
-	if err = requireNewSetup(ctx, setup); err != nil {
+	if _, err = requireNewSetup(ctx, setup); err != nil {
 		return err
 	}
 	operatorPhase(phaseReady)
@@ -275,35 +275,23 @@ func upgradeWithArgo(ctx context.Context) error {
 	return requireIdentity(ctx, before)
 }
 
-// setupJob is the UID of the only OpenBao setup Job, which must have succeeded.
-func setupJob(ctx context.Context) (string, error) {
+// requireNewSetup requires a single OpenBao setup Job, other than before, that succeeded. It returns its UID.
+func requireNewSetup(ctx context.Context, before string) (string, error) {
 	output, err := kubectl(ctx, "-n", controlNamespace, kubectlGet, "jobs", "--selector", argoSetupLabel,
 		"-o", `jsonpath={range .items[*]}{.metadata.uid} {.status.succeeded}{"\n"}{end}`)
 	if err != nil {
 		return "", err
 	}
-	uid, succeeded, _ := strings.Cut(strings.TrimSpace(string(output)), " ")
-	if succeeded != "1" {
+	setup, succeeded, _ := strings.Cut(strings.TrimSpace(string(output)), " ")
+	if succeeded != "1" || setup == before {
 		return "", fmt.Errorf("%w: %s", errArgoSetup, output)
 	}
-	return uid, nil
-}
-
-// requireNewSetup requires a setup Job other than before to have succeeded.
-func requireNewSetup(ctx context.Context, before string) error {
-	setup, err := setupJob(ctx)
-	if err != nil {
-		return err
-	}
-	if setup == before {
-		return errArgoSetup
-	}
-	return nil
+	return setup, nil
 }
 
 // rerunSetup runs the setup Job again, first by a commit that changes only that Job, then by deleting the finished one.
 func rerunSetup(ctx context.Context) error {
-	before, err := setupJob(ctx)
+	before, err := requireNewSetup(ctx, "")
 	if err != nil {
 		return err
 	}
@@ -321,20 +309,15 @@ func rerunSetup(ctx context.Context) error {
 	if err = waitVersion(ctx, controlPlaneRelease, strings.TrimSpace(string(revision))); err != nil {
 		return err
 	}
-	if err = requireNewSetup(ctx, before); err != nil {
-		return err
-	}
-	if before, err = setupJob(ctx); err != nil {
+	if before, err = requireNewSetup(ctx, before); err != nil {
 		return err
 	}
 	if _, err = kubectl(ctx, "-n", controlNamespace, "delete", "jobs", "--selector", argoSetupLabel); err != nil {
 		return err
 	}
-	return waitArgo(ctx, func(found map[string]argoApplication) []string {
-		if found[controlPlaneRelease].settled() && requireNewSetup(ctx, before) == nil {
-			return nil
-		}
-		return []string{controlPlaneRelease}
+	return waitApplication(ctx, controlPlaneRelease, func(application argoApplication) bool {
+		_, setupErr := requireNewSetup(ctx, before)
+		return setupErr == nil && application.settled()
 	})
 }
 
@@ -426,37 +409,32 @@ func applications(ctx context.Context) (map[string]argoApplication, error) {
 
 // waitApplications waits until Argo CD reports each named Application Synced and Healthy.
 func waitApplications(ctx context.Context, names ...string) error {
-	return waitArgo(ctx, func(found map[string]argoApplication) []string {
-		return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return found[name].settled() })
-	})
+	for _, name := range names {
+		if err := waitApplication(ctx, name, argoApplication.settled); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // waitVersion waits until the Application of chart is settled at version, a chart version or a Git commit.
 func waitVersion(ctx context.Context, chart, version string) error {
-	return waitArgo(ctx, func(found map[string]argoApplication) []string {
-		if application := found[chart]; application.settled() &&
-			slices.Contains(application.Status.Sync.Revisions, version) {
-			return nil
-		}
-		return []string{chart}
+	return waitApplication(ctx, chart, func(application argoApplication) bool {
+		return application.settled() && slices.Contains(application.Status.Sync.Revisions, version)
 	})
 }
 
-// waitArgo waits until pending names no Application.
-func waitArgo(ctx context.Context, pending func(map[string]argoApplication) []string) error {
+// waitApplication waits until done accepts the named Application.
+func waitApplication(ctx context.Context, name string, done func(argoApplication) bool) error {
 	ctx, cancel := context.WithTimeout(ctx, argoSyncTimeout)
 	defer cancel()
 	for {
 		found, err := applications(ctx)
 		if err == nil {
-			names := pending(found)
-			if len(names) == 0 {
+			if done(found[name]) {
 				return nil
 			}
-			err = errArgoApplications
-			for _, name := range names {
-				err = fmt.Errorf("%w\n%s: %s", err, name, found[name])
-			}
+			err = fmt.Errorf("%w\n%s: %s", errArgoApplications, name, found[name])
 		}
 		select {
 		case <-ctx.Done():
@@ -466,21 +444,8 @@ func waitArgo(ctx context.Context, pending func(map[string]argoApplication) []st
 	}
 }
 
-// syncTimes is when Argo CD last synced each Application.
-func syncTimes(ctx context.Context) (map[string]time.Time, error) {
-	found, err := applications(ctx)
-	if err != nil {
-		return nil, err
-	}
-	times := map[string]time.Time{}
-	for name, application := range found {
-		times[name] = application.Status.OperationState.FinishedAt
-	}
-	return times, nil
-}
-
-// requireSettled requires every Application Synced without a sync after the times in settled.
-func requireSettled(ctx context.Context, settled map[string]time.Time) error {
+// requireSettled requires every Application Synced without a sync since before.
+func requireSettled(ctx context.Context, before map[string]argoApplication) error {
 	if err := refreshApplications(ctx); err != nil {
 		return err
 	}
@@ -490,15 +455,17 @@ func requireSettled(ctx context.Context, settled map[string]time.Time) error {
 		return ctx.Err()
 	case <-time.After(time.Minute):
 	}
-	if err := waitApplications(ctx, slices.Collect(maps.Keys(settled))...); err != nil {
+	if err := waitApplications(ctx, slices.Collect(maps.Keys(before))...); err != nil {
 		return err
 	}
-	times, err := syncTimes(ctx)
+	after, err := applications(ctx)
 	if err != nil {
 		return err
 	}
-	if !maps.Equal(times, settled) {
-		return fmt.Errorf("%w: %v, then %v", errArgoSyncedAgain, settled, times)
+	for name, application := range after {
+		if !application.Status.OperationState.FinishedAt.Equal(before[name].Status.OperationState.FinishedAt) {
+			return fmt.Errorf("%w: %s", errArgoSyncedAgain, application)
+		}
 	}
 	return nil
 }
@@ -514,12 +481,9 @@ func requireKept(ctx context.Context) error {
 		return err
 	}
 	namespace := os.Getenv("E2E_BUILD_NAMESPACE")
-	if err := waitArgo(ctx, func(found map[string]argoApplication) []string {
-		message := found[workerRelease].Status.OperationState.Message
-		if strings.Contains(message, argoApproval) && strings.Contains(message, "Namespace/"+namespace) {
-			return nil
-		}
-		return []string{workerRelease}
+	if err := waitApplication(ctx, workerRelease, func(application argoApplication) bool {
+		message := application.Status.OperationState.Message
+		return strings.Contains(message, argoApproval) && strings.Contains(message, "Namespace/"+namespace)
 	}); err != nil {
 		return err
 	}
@@ -530,11 +494,8 @@ func requireKept(ctx context.Context) error {
 	if err := patchWorker(ctx, `{"status": {"operationState": {"phase": "Terminating"}}}`); err != nil {
 		return err
 	}
-	return waitArgo(ctx, func(found map[string]argoApplication) []string {
-		if found[workerRelease].Status.OperationState.Phase == "Failed" {
-			return nil
-		}
-		return []string{workerRelease}
+	return waitApplication(ctx, workerRelease, func(application argoApplication) bool {
+		return application.Status.OperationState.Phase == "Failed"
 	})
 }
 
