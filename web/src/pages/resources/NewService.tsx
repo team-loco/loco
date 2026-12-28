@@ -81,10 +81,11 @@ import {
 } from "@/lib/new-resource";
 import { sizeOptions, type SizeOptions } from "@/lib/sizing";
 import { derivedSlugError, nameError, slug as slugOf } from "@/lib/slug";
-import { useServiceDeploy, type DeployError } from "@/hooks/useServiceDeploy";
+import { deployErrorText, useDraftDeploy } from "@/hooks/useDraftDeploy";
+import { servicePlan } from "@/lib/deploy-plan";
 import { SourceFields } from "@/pages/resource/SourceFields";
 import { BucketForm } from "./NewBucket";
-import { CommandSection, EnvSection } from "./DraftSections";
+import { CommandSection, DraftSourceSection, EnvSection } from "./DraftSections";
 import { JobForm } from "./JobForm";
 import { TypeChip } from "./TypeChip";
 import { DiscardDraftDialog } from "./DiscardDraftDialog";
@@ -130,19 +131,6 @@ function repositoryBlockedReason(scopesLoading: boolean, configured: boolean, me
 	return member ? null : MEMBERS_ONLY_TEXT;
 }
 
-const API_FIELD_LABEL: Record<ApiField, string> = {
-	image: "Container image",
-	port: "Port",
-	path: "Health check path",
-	interval: "Health check interval",
-	timeout: "Health check timeout",
-	failAfter: "Health check fail after",
-	cpu: "CPU",
-	memory: "Memory",
-	replicas: "Replicas",
-	command: "Command",
-	args: "Arguments",
-};
 const COMMAND_FIELDS: ReadonlySet<ApiField> = new Set(["command", "args"]);
 
 const DIALOG_COPY = {
@@ -150,9 +138,11 @@ const DIALOG_COPY = {
 	job: { title: "New job", placeholder: "ghcr.io/acme/backup:1.4.2", formKey: "new-job" },
 };
 
-/** The dialog that starts a service or job draft; only a service can build from a repository. */
+/** The dialog that starts a service or job draft from an image or a repository. */
 export function NewImageResource({
-	resource,
+	type,
+	kind: chosenKind,
+	onKind,
 	orgId,
 	workspaceId,
 	env,
@@ -160,7 +150,9 @@ export function NewImageResource({
 	onClose,
 	onCreated,
 }: {
-	resource: { type: "job" } | { type: "service"; kind: ServiceKind; onKind: (kind: ServiceKind) => void };
+	type: ImageDraft["type"];
+	kind: ServiceKind;
+	onKind: (kind: ServiceKind) => void;
 	orgId: string;
 	workspaceId: string;
 	env: Environment | undefined;
@@ -168,12 +160,11 @@ export function NewImageResource({
 	onClose: () => void;
 	onCreated: (draftId: string) => void;
 }) {
-	const { type } = resource;
 	const store = useDrafts(orgId, workspaceId, env?.id);
 	const scopes = useMyScopes();
 	const configured = useInstallations(orgId).data?.configured !== false;
 	const repositoryBlocked = repositoryBlockedReason(scopes.isLoading, configured, scopes.orgMember(orgId));
-	const kind = resource.type === "service" && repositoryBlocked === null ? resource.kind : "image";
+	const kind = repositoryBlocked === null ? chosenKind : "image";
 	const copy = DIALOG_COPY[type];
 	// The dialog edits its own copy, saved to the tab's session when storage allows.
 	const [form, updateForm, clearForm] = useSessionForm(`loco:${copy.formKey}:${workspaceId}`, parseForm);
@@ -205,7 +196,8 @@ export function NewImageResource({
 			>
 				<ImageStep
 					kind={kind}
-					sourceChoice={resource.type === "service" ? { onKind: resource.onKind, repositoryBlocked } : undefined}
+					onKind={onKind}
+					repositoryBlocked={repositoryBlocked}
 					placeholder={copy.placeholder}
 					orgId={orgId}
 					workspaceId={workspaceId}
@@ -233,10 +225,7 @@ export function NewImageResource({
 							slug: slugOf(name),
 							createdMs: Date.now(),
 						};
-						const draft: ImageDraft =
-							type === "job"
-								? { ...base, type, edits: {} }
-								: { ...base, type, edits: kind === "image" ? {} : { source } };
+						const draft: ImageDraft = { ...base, type, edits: kind === "image" ? {} : { source } };
 						if (store.create(draft)) {
 							clearForm();
 							continuedRef.current = true;
@@ -251,7 +240,8 @@ export function NewImageResource({
 
 function ImageStep({
 	kind,
-	sourceChoice,
+	onKind,
+	repositoryBlocked,
 	placeholder,
 	orgId,
 	workspaceId,
@@ -267,8 +257,9 @@ function ImageStep({
 	onContinue,
 }: {
 	kind: ServiceKind;
-	/** Set when the resource can also build from a repository. */
-	sourceChoice: { onKind: (kind: ServiceKind) => void; repositoryBlocked: string | null } | undefined;
+	onKind: (kind: ServiceKind) => void;
+	/** Why the repository choice is off. */
+	repositoryBlocked: string | null;
 	placeholder: string;
 	orgId: string;
 	workspaceId: string;
@@ -318,21 +309,15 @@ function ImageStep({
 			}}
 		>
 			<DialogBody>
-				{sourceChoice !== undefined && (
-					<>
-						<SegmentedChoice
-							label="Source"
-							options={kindOptions(sourceChoice.repositoryBlocked)}
-							value={kind}
-							onChange={(next) => {
-								sourceChoice.onKind(next === "repository" ? "repository" : "image");
-							}}
-						/>
-						{sourceChoice.repositoryBlocked !== null && (
-							<p className="m-0 text-[12.5px] text-fg3">{sourceChoice.repositoryBlocked}</p>
-						)}
-					</>
-				)}
+				<SegmentedChoice
+					label="Source"
+					options={kindOptions(repositoryBlocked)}
+					value={kind}
+					onChange={(next) => {
+						onKind(next === "repository" ? "repository" : "image");
+					}}
+				/>
+				{repositoryBlocked !== null && <p className="m-0 text-[12.5px] text-fg3">{repositoryBlocked}</p>}
 				{fromImage && (
 					<Field label="Container image" hint="A public image. Private registries aren't supported yet." error={shown}>
 						<Input
@@ -451,8 +436,17 @@ function DraftPanel({
 	const domainsQuery = useRpcQuery(listAppDomains, { environmentId: env.id });
 	const draft = store.drafts.find((d) => d.id === draftId);
 	const taken = useTakenKeys(workspaceId, draft === undefined ? [] : [draft.name]);
-	const deployment = useServiceDeploy(workspaceId, env, {
-		resumed: draft?.type === "service" ? draft.progress : undefined,
+	const deployment = useDraftDeploy(workspaceId, env, {
+		noun: draft?.type === "job" ? "job" : "service",
+		onRetain:
+			draft?.type === "job"
+				? (job) => {
+						const saved = store.setRetained(draft.id, job);
+						persist(saved);
+						setUnsavedJob(saved ? undefined : job);
+					}
+				: undefined,
+		resumed: draft?.type === "bucket" ? undefined : draft?.progress,
 		onProgress: (progress) => store.setProgress(draftId, progress),
 		lockName: `${draftsKey(orgId, workspaceId, env.id)}:${draftId}`,
 		readProgress: () => store.savedProgress(draftId),
@@ -598,13 +592,13 @@ function DraftPanel({
 			if (config.jobDefaults === undefined) return null;
 			return (
 				<JobForm
+					orgId={orgId}
 					env={env}
 					draft={draft}
 					retained={retainedJob}
-					retainedHref={
-						retainedJob === undefined
-							? undefined
-							: resourcePath(orgId, workspaceId, retainedJob.resourceId, { env: env.slug })
+					deployment={deployment}
+					resourceHref={
+						createdId === undefined || gone ? undefined : resourcePath(orgId, workspaceId, createdId, { env: env.slug })
 					}
 					defaults={config.jobDefaults}
 					sizes={sizeOptions(config.sizeLimits)}
@@ -614,15 +608,12 @@ function DraftPanel({
 					namesReady={taken.ready}
 					namesProblem={taken.problem}
 					onImage={(image) => {
+						deployment.clearError();
 						if (!store.setImage(draft.id, image)) toast.error("Couldn't save changes to this draft");
 					}}
 					onEdit={(edits) => {
+						deployment.clearError();
 						persist(store.editJob(draft.id, edits));
-					}}
-					onRetain={(job) => {
-						const saved = store.setRetained(draft.id, job);
-						persist(saved);
-						setUnsavedJob(saved ? undefined : job);
 					}}
 					onDeployed={(resourceId) => {
 						store.discard(draft.id);
@@ -700,11 +691,6 @@ function DraftPanel({
 	);
 }
 
-function sourceSummary({ repository, branch }: SourceForm): string {
-	if (repository === "") return "Choose a repository";
-	return branch === "" ? repository : `${repository} on ${branch}`;
-}
-
 function defaultHealth(defaults: DefaultServiceConfig): HealthForm {
 	const hc = defaults.healthCheck;
 	const num = (n: number | undefined) => (n === undefined || n === 0 ? "" : n.toString());
@@ -758,7 +744,7 @@ function ServiceForm({
 	serviceGone: boolean;
 	/** Why the created service's address could not be read. */
 	addressError: Error | null;
-	deployment: ReturnType<typeof useServiceDeploy>;
+	deployment: ReturnType<typeof useDraftDeploy>;
 	resourceHref: string | undefined;
 	tried: boolean;
 	commandOpen: boolean;
@@ -844,17 +830,19 @@ function ServiceForm({
 				if (errors.env !== null) setVarsOpen(true);
 				if (errors.command !== null) onCommandOpen(true);
 				if (blocker !== null || deployHeld) return;
-				void deploy(form, defaults).then(({ error, resourceId: createdResourceId }) => {
-					if (error === null && createdResourceId !== undefined) {
-						onDeployed(createdResourceId);
-						return;
-					}
-					const field = error?.field?.field;
-					if (error?.atSource === true) setSourceOpen(true);
-					if (field !== undefined && COMMAND_FIELDS.has(field)) onCommandOpen(true);
-					if (field === "replicas") setScalingOpen(true);
-					if (field === "cpu" || field === "memory") setSizeOpen(true);
-				});
+				void deploy(servicePlan(env.workspaceId, env, form, defaults)).then(
+					({ error, resourceId: createdResourceId }) => {
+						if (error === null && createdResourceId !== undefined) {
+							onDeployed(createdResourceId);
+							return;
+						}
+						const field = error?.field?.field;
+						if (error?.atSource === true) setSourceOpen(true);
+						if (field !== undefined && COMMAND_FIELDS.has(field)) onCommandOpen(true);
+						if (field === "replicas") setScalingOpen(true);
+						if (field === "cpu" || field === "memory") setSizeOpen(true);
+					},
+				);
 			}}
 		>
 			<SheetBody className="gap-0 py-0 [&>*]:border-b [&>*]:border-line [&>*]:py-5 [&>*:last-child]:border-b-0">
@@ -865,51 +853,22 @@ function ServiceForm({
 						</Notice>
 					</div>
 				)}
-				{edits.source !== undefined ? (
-					<CollapsibleRow
-						title="Repository"
-						summary={sourceSummary(edits.source)}
-						open={sourceOpen}
-						onOpenChange={setSourceOpen}
-					>
-						<SourceFields
-							orgId={orgId}
-							workspaceId={env.workspaceId}
-							value={edits.source}
-							errors={tried ? sourceErrors(edits.source) : undefined}
-							disabled={isPending || sourceLocked}
-							onChange={(patch) => {
-								if (edits.source !== undefined) set({ source: { ...edits.source, ...patch } });
-							}}
-						/>
-					</CollapsibleRow>
-				) : (
-					<div>
-						<Field
-							label="Container image"
-							error={errors.image ?? apiError("image") ?? imageCheck.error}
-							aside={
-								imageCheck.checking ? (
-									<span role="status" className="text-[12.5px] text-fg3">
-										Checking the image…
-									</span>
-								) : undefined
-							}
-						>
-							<Input
-								autoFocus
-								value={image}
-								className="font-mono"
-								autoComplete="off"
-								spellCheck={false}
-								aria-invalid={(errors.image ?? apiError("image") ?? imageCheck.error) !== null}
-								onChange={(e) => {
-									onImage(e.target.value);
-								}}
-							/>
-						</Field>
-					</div>
-				)}
+				<DraftSourceSection
+					orgId={orgId}
+					workspaceId={env.workspaceId}
+					source={edits.source}
+					errors={tried && edits.source !== undefined ? sourceErrors(edits.source) : undefined}
+					sourceDisabled={isPending || sourceLocked}
+					open={sourceOpen}
+					onOpenChange={setSourceOpen}
+					onSource={(source) => {
+						set({ source });
+					}}
+					image={image}
+					imageError={errors.image ?? apiError("image") ?? imageCheck.error}
+					checkingImage={imageCheck.checking}
+					onImage={onImage}
+				/>
 				{/* The regions stay editable between attempts; the rest locks once the service exists. */}
 				<div inert={isPending}>
 					<DrawerSection title="Regions">
@@ -1205,12 +1164,6 @@ function address(
 
 function addressErrorText(error: Error | null): string | null {
 	return error === null ? null : `Couldn't read the service's address: ${getErrorMessage(error, "Failed")}`;
-}
-
-function deployErrorText(error: DeployError | null): string | null {
-	if (error === null) return null;
-	if (error.field === null) return error.message;
-	return error.field.field === "image" ? null : `${API_FIELD_LABEL[error.field.field]}: ${error.field.message}`;
 }
 
 function HealthSection({

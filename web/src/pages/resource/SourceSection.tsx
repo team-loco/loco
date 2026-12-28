@@ -16,6 +16,7 @@ import type { Source } from "@gen/loco/github/v1/github_pb";
 import { useInstallations } from "@/hooks/useGitHubConnect";
 import { useSessionForm } from "@/hooks/useSessionForm";
 import { getErrorMessage } from "@/lib/error-handler";
+import type { DeployNoun } from "@/lib/first-deploy";
 import {
 	EMPTY_SOURCE,
 	builderLabel,
@@ -37,8 +38,9 @@ import { SectionBody } from "./SettingsSections";
 import { useResourceBuilds } from "./useBuilds";
 
 const RECENT_BUILDS = 10;
-const CONFLICT_TEXT =
-	"This service's source changed after you opened it. Your edits are kept; save again to replace the current source.";
+function conflictText(noun: DeployNoun): string {
+	return `This ${noun}'s source changed after you opened it. Your edits are kept; save again to replace the current source.`;
+}
 const RELOADED_TEXT = "The source changed after you opened it. It is reloaded; try again.";
 
 function sourceFailure(err: unknown, fallback: string): string {
@@ -46,13 +48,14 @@ function sourceFailure(err: unknown, fallback: string): string {
 }
 
 interface SourceScope {
+	noun: DeployNoun;
 	orgId: string;
 	workspaceId: string;
 	resourceId: string;
 	environmentId: string;
 }
 
-/** The repository a service builds from in one environment, with Edit and Disconnect. */
+/** The repository a service or job builds from in one environment, with Edit and Disconnect. */
 export function SourceSection({
 	canWrite,
 	managed,
@@ -112,7 +115,7 @@ function useSourceDialog(allowed: boolean): [boolean, (open: boolean) => void] {
 	];
 }
 
-/** A service without a saved source, in settings: connect one unless the server cannot. */
+/** A service or job without a saved source, in settings: connect one unless the server cannot. */
 function NoSource({
 	canWrite,
 	revision,
@@ -125,7 +128,7 @@ function NoSource({
 	const [connecting, setConnecting] = useSourceDialog(canConnect);
 	return (
 		<>
-			{!unavailable && <p className="m-0 text-[13px] text-fg3">Build this service from a repository on GitHub.</p>}
+			{!unavailable && <p className="m-0 text-[13px] text-fg3">Build this {scope.noun} from a repository on GitHub.</p>}
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<span className="text-[13px] text-fg3">
 					{unavailable ? UNAVAILABLE_TEXT : "No repository is connected in this environment."}
@@ -294,7 +297,7 @@ function SavedSource({
 			<ConfirmDialog
 				open={disconnecting}
 				title="Disconnect the repository?"
-				description={withCode`Loco stops building ${source.repository} for this service in this environment. Running deployments and past builds stay.`}
+				description={withCode`Loco stops building ${source.repository} for this ${scope.noun} in this environment. Running deployments and past builds stay.`}
 				confirmLabel="Disconnect"
 				pendingLabel="Disconnecting…"
 				confirmVariant="destructive"
@@ -324,6 +327,7 @@ function SavedSource({
 }
 
 function EditSourceDialog({
+	noun,
 	orgId,
 	workspaceId,
 	resourceId,
@@ -335,6 +339,7 @@ function EditSourceDialog({
 	onConflict,
 	onSaved,
 }: {
+	noun: DeployNoun;
 	orgId: string;
 	workspaceId: string;
 	resourceId: string;
@@ -385,7 +390,7 @@ function EditSourceDialog({
 								},
 								onError: (err) => {
 									if (isRevisionConflict(err)) {
-										setMessage(CONFLICT_TEXT);
+										setMessage(conflictText(noun));
 										void onConflict();
 									} else setMessage(getErrorMessage(err, "Couldn't save the source"));
 								},

@@ -29,7 +29,7 @@ interface Progress {
 
 const START: Progress = { build: undefined, remaining: [], failure: null };
 
-/** Builds the saved branch and deploys the result to the regions that run the service now. */
+/** Builds the saved branch and deploys the result to the regions that run the service or job now. */
 export function useDeployLatest(workspaceId: string, resourceId: string, environmentId: string, regions: RegionView[]) {
 	const transport = useTransport();
 	const queryClient = useQueryClient();
@@ -74,7 +74,7 @@ export function useDeployLatest(workspaceId: string, resourceId: string, environ
 				setProgress({
 					build,
 					remaining,
-					failure: `${label} started, but no deployment of this service is running to replace.`,
+					failure: `${label} started, but no deployment is running to replace.`,
 				});
 				return false;
 			}

@@ -53,6 +53,7 @@ import { formatDateTime, formatRelative, maybeTsMs } from "@/lib/time";
 import { toast } from "@/lib/toast";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { DeploymentsSection } from "@/pages/resource/DeploymentsSection";
+import { resourceConfiguration } from "@/lib/resource-regions";
 import { NotInEnvironment } from "@/pages/resource/NotInEnvironment";
 import { RollbackDialogContent } from "@/pages/resource/Dialogs";
 import { type RegionView, buildRegions, rollbackChoices, specChoices } from "@/pages/resource/model";
@@ -451,6 +452,8 @@ export function JobPage({
 						nowMs={nowMs}
 						resourceId={resource.id}
 						workspaceId={resource.workspaceId}
+						noun="job"
+						sourceConfigured={resourceConfiguration(resource, envId) !== undefined}
 						regions={regions}
 						buildLogsHref={buildLogsHref}
 						canWrite={canWrite}

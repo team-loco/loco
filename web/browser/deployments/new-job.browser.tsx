@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { BuildService } from "@gen/loco/build/v1/build_pb";
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { JobMissedReason, JobRunOutcome, JobRunTrigger } from "@gen/loco/deployment/v1/job_pb";
 import {
@@ -11,6 +12,7 @@ import {
 import { DomainService } from "@gen/loco/domain/v1/domain_pb";
 import { EnvironmentSchema, EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { EventService } from "@gen/loco/event/v1/event_pb";
+import { GitHubService } from "@gen/loco/github/v1/github_pb";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
 import {
 	EnvironmentStatusSchema,
@@ -31,6 +33,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Resource } from "@/pages/Resource";
 import type { JobDraft } from "@/lib/drafts";
+import { githubBuild } from "../github/github-fixture";
 import { FakeApi, renderConsole } from "../fixture";
 import {
 	base as draftBase,
@@ -337,7 +340,7 @@ async function openDraft(edits: JobDraft["edits"] = {}, fixture = draftFixture()
 	return { ...result, ...fixture };
 }
 
-test("New job asks for the image and name, and Continue opens a draft that survives a reload", async () => {
+test("New job asks for the source and name, and Continue opens a draft that survives a reload", async () => {
 	const fixture = draftFixture();
 	const first = await renderService(fixture, undefined, `${draftBase}/resources?env=production`);
 	await page.getByRole("button", { name: "New resource", exact: true }).click();
@@ -350,7 +353,7 @@ test("New job asks for the image and name, and Continue opens a draft that survi
 	await field("Container image").fill(IMAGE);
 	await expect.element(field("Name")).toHaveValue("nightly");
 	await expect.element(ask.getByRole("textbox")).toHaveLength(2);
-	await expect.element(ask.getByRole("button", { name: "Repository", exact: true })).not.toBeInTheDocument();
+	await expect.element(ask.getByRole("group", { name: "Source", exact: true })).toBeVisible();
 	await next.click();
 	await expect.element(drawer()).toBeVisible();
 	await expect.element(page.getByRole("heading", { name: "Schedule", exact: true })).toBeVisible();
@@ -649,4 +652,31 @@ test("a job left behind stays on its draft when browser storage refuses to save 
 	await expect.element(drawer().getByRole("link", { name: "Open resource", exact: true })).toBeVisible();
 	await expect.element(deploy()).toBeDisabled();
 	full.mockRestore();
+});
+
+test("Deploy latest on a repository job builds it and sends the build without the job's schedule", async () => {
+	const api = jobApi()
+		.on(GitHubService, {
+			listInstallations: () => ({ installations: [], configured: true }),
+			getSource: () => ({ source: { repository: "acme/backup", branch: "main", folder: "." }, revision: 1n }),
+		})
+		.on(BuildService, {
+			listBuilds: () => ({}),
+			createGitHubBuild: () => ({ build: githubBuild() }),
+		});
+	api.on(DeploymentService, { createDeployment: () => ({ deploymentId: "dep-latest" }) });
+	await renderConsole(<Resource />, {
+		api,
+		route: `${base}/resource/res-1?env=production`,
+		path: "/org/:orgId/wks/:workspaceId/resource/:resourceId",
+	});
+	await page.getByRole("tab", { name: "Deployments", exact: true }).click();
+	await page.getByRole("button", { name: "Deploy latest", exact: true }).click();
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	const [request] = api.requests(DeploymentService, "createDeployment");
+	expect(request?.regions).toEqual(["us-ca-1"]);
+	const spec = request?.spec?.spec;
+	if (spec?.case !== "job") throw new Error("not a job deployment");
+	expect(spec.value.build).toMatchObject({ type: "dockerfile", buildId: "build-1" });
+	expect(spec.value.schedule).toBeUndefined();
 });

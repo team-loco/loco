@@ -23,6 +23,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/design/Ta
 import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
 import { ImageRef } from "@/components/design/ImageRef";
 import { deploymentImage, deploymentTrigger } from "@/lib/deployment-utils";
+import type { DeployNoun } from "@/lib/first-deploy";
 import { getErrorMessage } from "@/lib/error-handler";
 import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
 import { formatDuration, maybeTsMs } from "@/lib/time";
@@ -309,11 +310,13 @@ export function DeploymentsSection({
 	nowMs,
 	runs,
 	sourceConfigured = false,
+	noun = "service",
 }: {
 	/** A job's runs, shown as the first tab and the one open by default. */
 	runs?: React.ReactNode;
 	/** The resource is configured in the selected environment, so it can have a saved source. */
 	sourceConfigured?: boolean;
+	noun?: DeployNoun;
 	resourceId: string;
 	resourceName: string;
 	workspaceId: string;
@@ -476,6 +479,7 @@ export function DeploymentsSection({
 							environmentId={environmentId}
 							regions={regions}
 							canWrite={canWrite}
+							noun={noun}
 						/>
 					)}
 				</div>

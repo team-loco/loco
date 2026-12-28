@@ -1,6 +1,7 @@
 import { useQuery } from "@connectrpc/connect-query";
 import { getSource } from "@gen/loco/github/v1/github-GitHubService_connectquery";
 
+import type { DeployNoun } from "@/lib/first-deploy";
 import { toast } from "@/lib/toast";
 
 import { DeployButton } from "./DeployButton";
@@ -15,8 +16,8 @@ interface Scope {
 	regions: RegionView[];
 }
 
-/** Builds the saved branch and replaces what runs now, for a service connected to a repository. */
-export function DeployLatest({ canWrite, ...scope }: Scope & { canWrite: boolean }) {
+/** Builds the saved branch and replaces what runs now, for a service or job connected to a repository. */
+export function DeployLatest({ canWrite, noun, ...scope }: Scope & { canWrite: boolean; noun: DeployNoun }) {
 	const saved = useQuery(getSource, { resourceId: scope.resourceId, environmentId: scope.environmentId });
 	const source = saved.data?.source;
 	if (!canWrite || source === undefined) return null;
@@ -24,7 +25,7 @@ export function DeployLatest({ canWrite, ...scope }: Scope & { canWrite: boolean
 	if (!somethingRuns) {
 		return (
 			<span className="ml-auto text-[12.5px] text-fg3">
-				Deploy this service once to use Deploy latest. It replaces what runs now.
+				Deploy this {noun} once to use Deploy latest. It replaces what runs now.
 			</span>
 		);
 	}

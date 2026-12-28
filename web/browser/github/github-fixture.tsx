@@ -121,6 +121,7 @@ export async function renderSource(
 	return await renderApp(
 		<>
 			<DeployLatest
+				noun="service"
 				workspaceId="ws-1"
 				resourceId="res-1"
 				environmentId="env-1"
@@ -128,6 +129,7 @@ export async function renderSource(
 				canWrite={canWrite}
 			/>
 			<SourceSection
+				noun="service"
 				orgId="org-1"
 				workspaceId="ws-1"
 				resourceId="res-1"

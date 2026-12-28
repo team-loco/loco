@@ -312,6 +312,7 @@ export function SettingsView({
 			<>
 				{activeOrgId !== null && sourceConfigured && (
 					<SourceSection
+						noun="service"
 						orgId={activeOrgId}
 						workspaceId={resource.workspaceId}
 						resourceId={resource.id}

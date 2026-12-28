@@ -2,9 +2,11 @@ import { clone, create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
+import { BuildService } from "@gen/loco/build/v1/build_pb";
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { DeploymentService, JobDeploymentSpecSchema } from "@gen/loco/deployment/v1/deployment_pb";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
+import { GitHubService } from "@gen/loco/github/v1/github_pb";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
 import {
 	JobSpecSchema,
@@ -23,6 +25,7 @@ import { ContextProvider } from "@/context/ContextProvider";
 import { ThemeProvider } from "@/lib/ThemeProvider";
 import { JobSettingsView } from "@/pages/job/JobSettings";
 import { FakeApi, renderApp } from "../fixture";
+import { githubBuild } from "../github/github-fixture";
 
 const WEST = "us-ca-1";
 const EAST = "us-va-1";
@@ -67,7 +70,10 @@ function jobResource(job: { timeZone?: string; regions?: string[]; disabled?: st
  * an update is refused when its revision is not the stored one, and a deployment is refused for a region
  * the stored job does not enable.
  */
-async function renderJobSettings(initial: Resource, { regionsFail = null }: { regionsFail?: Code | null } = {}) {
+async function renderJobSettings(
+	initial: Resource,
+	{ regionsFail = null, repository }: { regionsFail?: Code | null; repository?: string } = {},
+) {
 	const state = { stored: clone(ResourceSchema, initial), deployFails: false, regionsFail };
 	const storedConfig = () => {
 		const config = state.stored.environments[0];
@@ -99,6 +105,14 @@ async function renderJobSettings(initial: Resource, { regionsFail = null }: { re
 				},
 			}),
 		})
+		.on(GitHubService, {
+			listInstallations: () => ({ installations: [], configured: true }),
+			getSource: () =>
+				repository === undefined
+					? { revision: 1n }
+					: { source: { repository, branch: "main", folder: ".", autoDeploy: true }, revision: 1n },
+		})
+		.on(BuildService, { listBuilds: () => ({}), getBuild: () => ({ build: githubBuild() }) })
 		.on(ResourceService, {
 			listRegions: () => {
 				if (state.regionsFail !== null) throw new ConnectError("region health unavailable", state.regionsFail);
@@ -139,7 +153,10 @@ async function renderJobSettings(initial: Resource, { regionsFail = null }: { re
 	const config = initial.environments[0]?.spec?.spec;
 	if (config?.case !== "job") throw new Error("not a job");
 	const version = create(JobDeploymentSpecSchema, {
-		build: { type: "image", image: `${IMAGE}@${DIGEST}` },
+		build:
+			repository === undefined
+				? { type: "image", image: `${IMAGE}@${DIGEST}` }
+				: { type: "dockerfile", buildId: "build-1" },
 		regions: Object.fromEntries(
 			Object.keys(config.value.regions).map((region) => [region, { cpu: "100m", memory: "128Mi" }]),
 		),
@@ -291,4 +308,24 @@ test("a region listing the user may not read shows no error and the job's own re
 	await expect.element(toggle(WEST)).toBeVisible();
 	await expect.element(page.getByText("Couldn’t load the regions")).not.toBeInTheDocument();
 	await expect.element(page.getByText("No cluster in this region")).not.toBeInTheDocument();
+});
+
+test("a repository job shows its source in place of the image, and a save keeps its build", async () => {
+	const { api } = await renderJobSettings(jobResource({}), { repository: "acme/web" });
+	const source = page.getByRole("region", { name: "Source", exact: true });
+	await expect.element(source.getByText("acme/web", { exact: true })).toBeVisible();
+	await expect.element(tag()).not.toBeInTheDocument();
+	await expect.element(page.getByRole("textbox", { name: "Repository", exact: true })).not.toBeInTheDocument();
+	await page.getByRole("textbox", { name: "Start command", exact: true }).fill("./report");
+	await saveAndSettle(api);
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	expect(deployedJob(api).build).toMatchObject({ type: "dockerfile", buildId: "build-1" });
+	expect(api.requests(DeploymentService, "resolveImage")).toHaveLength(0);
+	expect(api.requests(GitHubService, "deleteSource")).toHaveLength(0);
+});
+
+test("an image job can connect a repository from its settings", async () => {
+	await renderJobSettings(jobResource({}));
+	await expect.element(tag()).toHaveValue("1");
+	await expect.element(page.getByRole("button", { name: "Connect a repository", exact: true })).toBeVisible();
 });

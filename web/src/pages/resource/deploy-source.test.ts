@@ -62,3 +62,29 @@ test("a service with nothing running has nothing to deploy the build to", () => 
 	});
 	expect(planBuildDeploys([view("us-ca-1", stopped)], "build-1")).toEqual([]);
 });
+
+test("a job's build deploys without its schedule, limits or sizes, which its configuration holds", () => {
+	const spec = create(DeploymentSpecSchema, {
+		spec: {
+			case: "job",
+			value: {
+				build: { type: "dockerfile", buildId: "build-1" },
+				env: { A: "1" },
+				command: ["./report"],
+				schedule: "0 3 * * *",
+				retries: 2,
+				timeoutSeconds: 60,
+				regions: { "us-ca-1": { cpu: "100m", memory: "128Mi" } },
+			},
+		},
+	});
+	const next = specWithBuild(spec, "build-2").spec;
+	if (next.case !== "job") throw new Error("not a job");
+	expect(next.value.build?.buildId).toBe("build-2");
+	expect(next.value.env).toEqual({ A: "1" });
+	expect(next.value.command).toEqual(["./report"]);
+	expect(next.value.schedule).toBeUndefined();
+	expect(next.value.retries).toBeUndefined();
+	expect(next.value.timeoutSeconds).toBeUndefined();
+	expect(next.value.regions).toEqual({});
+});

@@ -3,6 +3,7 @@ import { callUnaryMethod, useMutation, useQuery, useTransport } from "@connectrp
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
+import { getSource } from "@gen/loco/github/v1/github-GitHubService_connectquery";
 import { createDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import type { BuildSource, JobDeploymentSpec } from "@gen/loco/deployment/v1/deployment_pb";
 import {
@@ -22,6 +23,7 @@ import { Notice } from "@/components/design/Notice";
 import { SaveBar } from "@/components/design/SaveBar";
 import { Skeleton } from "@/components/design/Skeleton";
 import { StartCommandFields } from "@/components/design/StartCommandFields";
+import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { resolveDraftImage, useImageCheck } from "@/hooks/useImageCheck";
 import { NEEDS_ADMIN, NEEDS_WRITE } from "@/hooks/useMyScopes";
@@ -38,6 +40,7 @@ import { toast } from "@/lib/toast";
 import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 import { SettingsBlock } from "@/pages/resource/SettingsSections";
 import { SettingsNav } from "@/pages/resource/SettingsNav";
+import { SourceSection } from "@/pages/resource/SourceSection";
 import { LimitFields, RegionFields, SizeFields } from "@/pages/resources/JobSettingsFields";
 
 import { JobScheduleEditor } from "./JobScheduleEditor";
@@ -49,7 +52,7 @@ interface JobSettingsForm extends JobCreateForm {
 
 const NAV = [
 	{ id: "set-schedule", label: "Schedule" },
-	{ id: "set-image", label: "Image" },
+	{ id: "set-source", label: "Source" },
 	{ id: "set-command", label: "Start command" },
 	{ id: "set-env", label: "Variables" },
 	{ id: "set-size", label: "Size" },
@@ -148,6 +151,7 @@ export function JobSettingsView({
 }) {
 	const transport = useTransport();
 	const queryClient = useQueryClient();
+	const { activeOrgId } = useOrgWorkspace();
 	const { environments } = useEnvironments();
 	const env = environments.find((candidate) => candidate.id === environmentId);
 	const configQuery = useQuery(getConfig, {});
@@ -160,10 +164,14 @@ export function JobSettingsView({
 	const [generation, setGeneration] = useState(0);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const form: JobSettingsForm = { ...base, ...edits };
+	const sourceQuery = useQuery(getSource, { resourceId: resource.id, environmentId });
+	const source = sourceQuery.data?.source;
+	// A job with a repository builds its own image, so the image is not the user's to edit.
+	const fromRepository = source !== undefined;
+	const form: JobSettingsForm = { ...base, ...edits, ...(fromRepository ? { image: base.image } : {}) };
 	const imageEdited = form.image !== base.image;
 	const imageCheck = useImageCheck(resource.workspaceId, imageEdited ? form.image : "");
-	const railpack = useRailpackStart(imageEdited ? undefined : build);
+	const railpack = useRailpackStart(imageEdited ? undefined : build, imageEdited ? undefined : source);
 	const nameEdited = form.name.trim() !== base.name;
 	const taken = useTakenKeys(resource.workspaceId, nameEdited ? [form.name] : [], [], resource.id);
 	const descriptionEdited = form.description !== base.description;
@@ -250,7 +258,7 @@ export function JobSettingsView({
 			}
 			if (containerChanged) {
 				const fresh = await callUnaryMethod(transport, getResourceEnv, { resourceId: resource.id, environmentId });
-				const source =
+				const nextBuild =
 					imageEdited || build === undefined
 						? {
 								type: "image",
@@ -266,7 +274,7 @@ export function JobSettingsView({
 						spec: {
 							case: "job",
 							value: {
-								build: source,
+								build: nextBuild,
 								env: mergeVars(fresh.env, base.vars, form.vars),
 								command: form.command,
 								args: form.args,
@@ -323,38 +331,55 @@ export function JobSettingsView({
 						/>
 					</SettingsBlock>
 					<SettingsBlock
-						id="set-image"
-						title="Image"
-						hint="Each run starts a fresh container from this image. Saving a new image deploys a new version."
+						id="set-source"
+						title="Source"
+						hint={
+							fromRepository
+								? "Each run starts a fresh container from the latest deployed build."
+								: "Each run starts a fresh container from this image. Saving a new image deploys a new version."
+						}
 					>
-						<div className="grid grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))] gap-x-[18px] gap-y-3.5">
-							<Field label="Repository" error={imageProblem}>
-								<Input
-									value={repository}
-									className="font-mono"
-									autoComplete="off"
-									spellCheck={false}
-									disabled={disabled}
-									aria-invalid={imageProblem !== null}
-									onChange={(e) => {
-										setImage(e.target.value, reference);
-									}}
-								/>
-							</Field>
-							<Field label="Tag or digest">
-								<Input
-									value={reference}
-									placeholder="latest"
-									className="font-mono"
-									autoComplete="off"
-									spellCheck={false}
-									disabled={disabled}
-									onChange={(e) => {
-										setImage(repository, e.target.value);
-									}}
-								/>
-							</Field>
-						</div>
+						{activeOrgId !== null && (
+							<SourceSection
+								noun="job"
+								orgId={activeOrgId}
+								workspaceId={resource.workspaceId}
+								resourceId={resource.id}
+								environmentId={environmentId}
+								canWrite={canWrite}
+								managed={resource.partial !== undefined}
+							/>
+						)}
+						{!fromRepository && !sourceQuery.isPending && (
+							<div className="grid grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))] gap-x-[18px] gap-y-3.5">
+								<Field label="Repository" error={imageProblem}>
+									<Input
+										value={repository}
+										className="font-mono"
+										autoComplete="off"
+										spellCheck={false}
+										disabled={disabled}
+										aria-invalid={imageProblem !== null}
+										onChange={(e) => {
+											setImage(e.target.value, reference);
+										}}
+									/>
+								</Field>
+								<Field label="Tag or digest">
+									<Input
+										value={reference}
+										placeholder="latest"
+										className="font-mono"
+										autoComplete="off"
+										spellCheck={false}
+										disabled={disabled}
+										onChange={(e) => {
+											setImage(repository, e.target.value);
+										}}
+									/>
+								</Field>
+							</div>
+						)}
 					</SettingsBlock>
 					<SettingsBlock
 						id="set-command"
