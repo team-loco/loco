@@ -4,7 +4,7 @@ title: "API environment"
 
 The API reads its configuration from environment variables at startup. This page lists every variable it reads, with its default and effect. An invalid value stops the API at startup with an error naming the variable. Durations are Go durations such as `30s`, `5m` or `168h`.
 
-The `loco-control-plane` chart sets some of these from typed values and passes the rest from `api.env` or the API environment Secret; its [README](https://github.com/team-loco/loco/blob/main/charts/loco-control-plane/README.md) names which. `api/config.go` holds the defaults.
+The `loco-control-plane` chart sets some of these from typed values and passes the rest from the `api.env` values or the API environment Secret; its [README](https://github.com/team-loco/loco/blob/main/charts/loco-control-plane/README.md) names which. `api/config.go` holds the defaults.
 
 ## Server
 
@@ -111,14 +111,14 @@ A dashboard sign-in, `loco login` and `loco login --device` keep their state in 
 
 ## GitHub
 
-Set all five `LOCO_GITHUB_APP_*` and `LOCO_GITHUB_CLIENT_*` variables to turn GitHub deploys on; with none set they are off. `locoadm github-app create` creates the GitHub App with the settings below and writes these variables and `LOCO_GITHUB_WEBHOOK_SECRET` to a new environment file:
+Set all five `LOCO_GITHUB_APP_*` and `LOCO_GITHUB_CLIENT_*` variables to turn GitHub deploys on; with none set they are off. `locoadm github-app create` creates the GitHub App with the settings below and writes these variables and `LOCO_GITHUB_WEBHOOK_SECRET` to a new file:
 
 ```sh
 locoadm github-app create --api https://api.example.com --web https://app.example.com \
-  --name "Example Loco" --org example-org --output ./github.env
+  --name "Example Loco" --org example-org --output ./github.yaml
 ```
 
-It opens a page in your browser that sends GitHub the app's settings; create the app there and GitHub returns to the command, which writes the file with mode `0600` and prints the app's install URL and the matching [`api.github` chart values](https://github.com/team-loco/loco/blob/main/charts/loco-control-plane/README.md). Add the file's lines to the API environment file, such as the one `locoadm init --api-env-file` reads. Without `--org` your personal account owns the app; `--public` lets other GitHub accounts install it. `--github-url` and `--github-api-url` take the same values as `LOCO_GITHUB_URL` and `LOCO_GITHUB_API_URL` for GitHub Enterprise Server, and the file sets those variables too when they differ from the defaults. The command refuses an output path that exists and prints no secret.
+It opens a page in your browser that sends GitHub the app's settings; create the app there and GitHub returns to the command, which writes the file with mode `0600` and prints the app's install URL and the matching [`api.github` chart values](https://github.com/team-loco/loco/blob/main/charts/loco-control-plane/README.md). Paste the file's lines under `stringData` in the API environment Secret, `secrets/api-env.yaml` in the directory `locoadm init` writes. Without `--org` your personal account owns the app; `--public` lets other GitHub accounts install it. `--github-url` and `--github-api-url` take the same values as `LOCO_GITHUB_URL` and `LOCO_GITHUB_API_URL` for GitHub Enterprise Server, and the file sets those variables too when they differ from the defaults. The command refuses an output path that exists and prints no secret.
 
 To create the app by hand instead, give it these settings:
 

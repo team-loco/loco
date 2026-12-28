@@ -39,7 +39,7 @@ clusters/<name>/
     issuer.yaml                    optional operator-supplied issuer
 ```
 
-Core ships a working control-plane and worker example in `examples/gitops/`. `locoadm init --flux` renders that layout from flags and generates Loco's bootstrap secrets. Chart defaults provide shared values; operators override them per cluster. There is no shared values directory in core.
+Core ships a working control-plane and worker example in `examples/gitops/`. `locoadm init --flux` copies that layout and generates Loco's bootstrap secrets. Chart defaults provide shared values; operators edit each cluster's values files. There is no shared values directory in core.
 
 ## Versioned bundle
 

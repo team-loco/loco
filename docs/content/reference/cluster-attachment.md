@@ -13,7 +13,7 @@ locoadm login --api https://api.example.com --web https://app.example.com
 locoadm cluster create --name worker-staging --country us --subdivision ca --kube-context worker-staging
 ```
 
-The command creates the cluster's region from its country and state or province, in lowercase letters and digits, and prints the region code the API builds: `us-ca-1` for the first region in California. The worker chart's `global.region` must hold that code; `locoadm init --region` writes it. A region's first cluster takes the region code as its name when `--name` is omitted. Add another cluster to an existing region with `--region us-ca-1` in place of `--country` and `--subdivision`, and a `--name`; running `--country` and `--subdivision` again creates a new region, `us-ca-2`. For a development cluster, `--local` uses the region `local-1`. [Regions](regions.md) explains the codes.
+The command creates the cluster's region from its country and state or province, in lowercase letters and digits, and prints the region code the API builds: `us-ca-1` for the first region in California. The worker chart's `global.region` must hold that code. A region's first cluster takes the region code as its name when `--name` is omitted. Add another cluster to an existing region with `--region us-ca-1` in place of `--country` and `--subdivision`, and a `--name`; running `--country` and `--subdivision` again creates a new region, `us-ca-2`. For a development cluster, `--local` uses the region `local-1`. [Regions](regions.md) explains the codes.
 
 The agent reports its chart's `global.region` when it registers, and the API refuses a registration from a chart that names another region.
 

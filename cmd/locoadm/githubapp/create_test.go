@@ -20,7 +20,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/team-loco/loco/cmd/internal/dotenv"
+	"sigs.k8s.io/yaml"
 )
 
 const (
@@ -129,7 +129,7 @@ func TestCreateRegistersTheAppAndWritesItsCredentials(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			github, conversions := fakeGitHub(t)
-			output := filepath.Join(t.TempDir(), "github.env")
+			output := filepath.Join(t.TempDir(), "github.yaml")
 			b := &browser{t: t, code: syntheticCode}
 			args := append([]string{
 				"--api", "https://api.example.com/", "--web", "https://app.example.com",
@@ -174,17 +174,19 @@ func TestCreateRegistersTheAppAndWritesItsCredentials(t *testing.T) {
 				t.Fatal(err)
 			}
 			if info.Mode().Perm() != 0600 {
-				t.Errorf("env file mode = %v, want 0600", info.Mode().Perm())
+				t.Errorf("credentials file mode = %v, want 0600", info.Mode().Perm())
 			}
-			file, err := os.Open(output)
+			lines, err := os.ReadFile(output)
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer file.Close()
-			env, err := dotenv.Parse(file)
-			if err != nil {
+			var secret struct {
+				StringData map[string]string `json:"stringData"`
+			}
+			if err = yaml.UnmarshalStrict(append([]byte("stringData:\n"), lines...), &secret); err != nil {
 				t.Fatal(err)
 			}
+			env := secret.StringData
 			wantEnv := map[string]string{
 				"LOCO_GITHUB_APP_ID":          "4242",
 				"LOCO_GITHUB_APP_SLUG":        "loco-test",
@@ -196,7 +198,7 @@ func TestCreateRegistersTheAppAndWritesItsCredentials(t *testing.T) {
 				"LOCO_GITHUB_API_URL":         github.URL,
 			}
 			if !maps.Equal(env, wantEnv) {
-				t.Errorf("env file = %v, want %v", env, wantEnv)
+				t.Errorf("credentials file = %v, want %v", env, wantEnv)
 			}
 
 			for _, secret := range []string{syntheticClientSecret, syntheticWebhookSecret, "c3ludGhldGlj"} {
@@ -215,7 +217,7 @@ func TestCreateRegistersTheAppAndWritesItsCredentials(t *testing.T) {
 }
 
 func TestCreateRefusesAnExistingOutputBeforeGitHub(t *testing.T) {
-	output := filepath.Join(t.TempDir(), "github.env")
+	output := filepath.Join(t.TempDir(), "github.yaml")
 	if err := os.WriteFile(output, []byte("KEEP=1\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +240,7 @@ func TestCreateRefusesAnExistingOutputBeforeGitHub(t *testing.T) {
 
 func TestCreateLeavesNoFileWhenTheConversionFails(t *testing.T) {
 	github, _ := fakeGitHub(t)
-	output := filepath.Join(t.TempDir(), "github.env")
+	output := filepath.Join(t.TempDir(), "github.yaml")
 	b := &browser{t: t, code: "unknown-code"}
 	_, err := run(t, b.open, "--api", "https://api.example.com", "--web", "https://app.example.com",
 		"--name", "Loco", "--output", output, "--github-api-url", github.URL)
@@ -246,13 +248,13 @@ func TestCreateLeavesNoFileWhenTheConversionFails(t *testing.T) {
 		t.Fatalf("err = %v, want GitHub's 404", err)
 	}
 	if _, statErr := os.Stat(output); !errors.Is(statErr, fs.ErrNotExist) {
-		t.Errorf("env file left behind: %v", statErr)
+		t.Errorf("credentials file left behind: %v", statErr)
 	}
 }
 
 func TestCreateRejectsANameGitHubRefusesBeforeTheOutputFile(t *testing.T) {
 	for _, name := range []string{"", strings.Repeat("n", maxNameLength+1)} {
-		output := filepath.Join(t.TempDir(), "github.env")
+		output := filepath.Join(t.TempDir(), "github.yaml")
 		opened := false
 		_, err := run(t, func(context.Context, string) error {
 			opened = true
@@ -265,7 +267,7 @@ func TestCreateRejectsANameGitHubRefusesBeforeTheOutputFile(t *testing.T) {
 			t.Errorf("--name %q opened the browser", name)
 		}
 		if _, statErr := os.Stat(output); !errors.Is(statErr, fs.ErrNotExist) {
-			t.Errorf("--name %q created the env file: %v", name, statErr)
+			t.Errorf("--name %q created the credentials file: %v", name, statErr)
 		}
 	}
 }

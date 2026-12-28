@@ -1,5 +1,5 @@
 // Package githubapp registers Loco's GitHub App from a manifest, the way GitHub's App Manifest flow
-// describes, and writes its credentials as an API environment file.
+// describes, and writes its credentials as entries of the API environment Secret.
 package githubapp
 
 import (
@@ -71,7 +71,7 @@ func createCommand(open func(context.Context, string) error) *cobra.Command {
 	var opts options
 	command := &cobra.Command{
 		Use:   "create",
-		Short: "Create the GitHub App on GitHub and write its credentials as an API environment file",
+		Short: "Create the GitHub App on GitHub and write its credentials to a file",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return create(cmd.Context(), opts, cmd.OutOrStdout(), open)
@@ -81,7 +81,7 @@ func createCommand(open func(context.Context, string) error) *cobra.Command {
 	flags.StringVar(&opts.API, "api", "", "Public API URL")
 	flags.StringVar(&opts.Web, "web", "", "Public dashboard URL")
 	flags.StringVar(&opts.Name, "name", "", "App name, unique on GitHub")
-	flags.StringVar(&opts.Output, "output", "", "New environment file for the app's credentials")
+	flags.StringVar(&opts.Output, "output", "", "New YAML file for the app's credentials")
 	flags.StringVar(&opts.Org, "org", "", "Organization on GitHub that owns the app; your personal account when empty")
 	flags.BoolVar(&opts.Public, "public", false, "Let other GitHub accounts install the app")
 	flags.StringVar(
@@ -180,7 +180,7 @@ func create(ctx context.Context, opts options, out io.Writer, open func(context.
 	if err != nil {
 		return err
 	}
-	_, err = io.WriteString(file, app.envFile(opts))
+	_, err = io.WriteString(file, app.secretEntries(opts))
 	if err = errors.Join(err, file.Close()); err != nil {
 		const unsaved = "save the credentials of %s: %w; GitHub returns them once, so delete the app there and rerun"
 		return fmt.Errorf(unsaved, app.HTMLURL, err)
@@ -195,8 +195,8 @@ func create(ctx context.Context, opts options, out io.Writer, open func(context.
 const summary = `Created %s
 Install it: %s/apps/%s/installations/new
 
-Wrote its credentials to %s. Add them to stringData in secrets/api-env.yaml as NAME: "VALUE", or
-set these control-plane chart values with a Secret holding private-key, client-secret and webhook-secret:
+Wrote its credentials to %s. Paste its lines under stringData in secrets/api-env.yaml, or set
+these control-plane chart values with a Secret holding private-key, client-secret and webhook-secret:
 
 api:
   github:
@@ -339,10 +339,9 @@ func convert(ctx context.Context, apiURL, code string) (app, error) {
 	return created, nil
 }
 
-// envFile writes the app's settings in the .env format, with the
+// secretEntries writes the app's settings as lines under a Secret's stringData, with the
 // GitHub hosts when they are not the API's defaults.
-func (a app) envFile(opts options) string {
-	quote := strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+func (a app) secretEntries(opts options) string {
 	entries := [][2]string{
 		{"LOCO_GITHUB_APP_ID", strconv.FormatInt(a.ID, 10)},
 		{"LOCO_GITHUB_APP_SLUG", a.Slug},
@@ -359,7 +358,7 @@ func (a app) envFile(opts options) string {
 	}
 	var out strings.Builder
 	for _, entry := range entries {
-		fmt.Fprintf(&out, "%s=\"%s\"\n", entry[0], quote.Replace(entry[1]))
+		fmt.Fprintf(&out, "  %s: %q\n", entry[0], entry[1])
 	}
 	return out.String()
 }
