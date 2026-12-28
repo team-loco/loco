@@ -75,6 +75,10 @@ func TestIngress(t *testing.T) {
 	t.Run("the gateway serves fallback pages without replacing application responses", func(t *testing.T) {
 		checkApplicationFallback(t, w, publicHost)
 	})
+	t.Run("plain HTTP redirects to HTTPS", func(t *testing.T) {
+		checkHTTPSRedirect(t, publicHost)
+		checkHTTPSRedirect(t, w.Host("missing"))
+	})
 	t.Run("only the public app is routed", func(t *testing.T) {
 		hostnames := p.MustKubectl(
 			t,
@@ -268,7 +272,7 @@ func checkApplicationFallback(t *testing.T, w *platform.Workspace, publicHost st
 		{publicHost, "/missing-test-page", http.StatusNotFound, "404 Not Found"},
 	} {
 		platform.Eventually(t, routeTimeout, tc.host+tc.path, func(ctx context.Context) error {
-			res, err := p.GatewayHTTPSResponse(ctx, tc.host, tc.path)
+			res, err := p.GatewayHTTPSResponse(ctx, tc.host, tc.path, nil)
 			if err != nil {
 				return err
 			}
@@ -285,6 +289,34 @@ func checkApplicationFallback(t *testing.T, w *platform.Workspace, publicHost st
 			return nil
 		})
 	}
+}
+
+func checkHTTPSRedirect(t *testing.T, host string) {
+	t.Helper()
+	const path = "/a/path?query=1"
+	client := http.Client{
+		Timeout:       10 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	platform.Eventually(t, routeTimeout, host+" to redirect to HTTPS", func(ctx context.Context) error {
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, p.GatewayURL+path, nil)
+		if err != nil {
+			return err
+		}
+		request.Host = host
+		response, err := client.Do(request)
+		if err != nil {
+			return err
+		}
+		if err := response.Body.Close(); err != nil {
+			return err
+		}
+		location := response.Header.Get("Location")
+		if response.StatusCode != http.StatusPermanentRedirect || location != "https://"+host+path {
+			return fmt.Errorf("HTTP %d to %q", response.StatusCode, location)
+		}
+		return nil
+	})
 }
 
 func resourceDomains(t *testing.T, w *platform.Workspace, name string) []*domainv1.ResourceDomain {

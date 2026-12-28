@@ -16,23 +16,23 @@ type traffic struct{ success, failures int }
 
 // startPoller runs a pod that requests url five times a second and, once ten requests succeed,
 // returns a function that counts the outcomes since then. A failed test logs the history, with
-// wget's error for each failed request.
-func startPoller(t *testing.T, namespace, name, url, host string) func() traffic {
+// curl's error for each failed request. With address set, the pod connects there without a DNS lookup.
+func startPoller(t *testing.T, namespace, name, url, address string) func() traffic {
 	t.Helper()
-	header := ""
-	if host != "" {
-		header = fmt.Sprintf("--header %q", "Host: "+host)
+	connect := ""
+	if address != "" {
+		connect = "--connect-to ::" + address + ":"
 	}
 	p.StartPod(t, platform.ProbePod{Namespace: namespace, Name: name, Command: []string{
 		"sh", "-c", fmt.Sprintf(
 			`while :; do
-  output=$(wget -T 2 -O /dev/null %s %q 2>&1)
+  output=$(curl --insecure --fail --silent --show-error --max-time 2 --output /dev/null %s %q 2>&1)
   status=$?
   if [ "$status" -eq 0 ]; then echo ok
-  else echo fail; printf 'wget exit=%%s: %%s\n' "$status" "$output"; fi
+  else echo fail; printf 'curl exit=%%s: %%s\n' "$status" "$output"; fi
   sleep 0.2
 done`,
-			header, url,
+			connect, url,
 		),
 	}})
 	p.DeleteOnCleanup(t, "-n", namespace, "pod", name)
@@ -79,14 +79,14 @@ done`,
 	}
 }
 
-// gatewayURL addresses the gateway by its cluster IP, so no DNS lookup can fail a request.
-func gatewayURL(t *testing.T) string {
+// gatewayIP is the gateway's cluster IP.
+func gatewayIP(t *testing.T) string {
 	t.Helper()
 	gateway, err := p.GatewayService(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	return "http://" + serviceIP(t, p.Namespace, gateway) + "/"
+	return serviceIP(t, p.Namespace, gateway)
 }
 
 func serviceIP(t *testing.T, namespace, service string) string {

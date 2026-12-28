@@ -52,7 +52,7 @@ func newBudgetService(t *testing.T, app string) *budgetService {
 	}
 	s.oldHash = sets.Items[0].Labels["pod-template-hash"]
 	s.waitProven(t)
-	s.traffic = startPoller(t, p.Namespace, app+"-poller", gatewayURL(t), host)
+	s.traffic = startPoller(t, p.Namespace, app+"-poller", "https://"+host+"/", gatewayIP(t))
 	return s
 }
 

@@ -43,7 +43,7 @@ func TestPortRollout(t *testing.T) {
 		t.Fatalf("the denied wget did not run and exit with failure: %+v", denied.Status.ContainerStatuses)
 	}
 	// The pollers dial each Service's ClusterIP; only requests that reach the Service count.
-	public := startPoller(t, p.Namespace, "port-rollout-public", gatewayURL(t), host)
+	public := startPoller(t, p.Namespace, "port-rollout-public", "https://"+host+"/", gatewayIP(t))
 	private := startPoller(t, w.Namespace, "port-rollout-private", "http://"+serviceIP(t, w.Namespace, app)+"/", "")
 	pollers := []func() traffic{public, private}
 	baseline := []traffic{public(), private()}

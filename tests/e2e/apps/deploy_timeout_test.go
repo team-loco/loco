@@ -34,7 +34,7 @@ func TestATimedOutDeployKeepsThePreviousVersionServing(t *testing.T) {
 	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
 	previous := regionStatus(t, w, app).GetDeploymentId()
 	resourceID := w.ResourceID(t, app)
-	requests := startPoller(t, p.Namespace, "e2e-deploy-timeout-poller", gatewayURL(t), host)
+	requests := startPoller(t, p.Namespace, "e2e-deploy-timeout-poller", "https://"+host+"/", gatewayIP(t))
 	crashing := withImage(file.Services[app], p.CrashingImage)
 	crashing.Env = map[string]string{versionModeKey: "crashing"}
 	crashing.Deploy = &locofile.Deploy{Restart: locofile.RestartAlways, Timeout: new(int32(locofile.MinDeployTimeout))}
