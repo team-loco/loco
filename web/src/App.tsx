@@ -43,6 +43,7 @@ import {
 
 import { shareRecentAnswers } from "@/lib/query-policy";
 import { pageImporters } from "@/lib/lazy-pages";
+import { keepSharedLayout } from "@/lib/shared-layout";
 
 const Deployments = lazy(async () => ({ default: (await pageImporters.Deployments()).Deployments }));
 const Dashboard = lazy(async () => ({ default: (await pageImporters.Dashboard()).Dashboard }));
@@ -461,6 +462,8 @@ function AppProviders() {
 	);
 }
 
+// Before the router reads the address.
+keepSharedLayout();
 const router = createBrowserRouter([{ path: "*", Component: AppProviders }]);
 
 export default function App() {

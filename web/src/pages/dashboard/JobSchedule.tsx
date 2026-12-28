@@ -106,7 +106,7 @@ export function JobSchedule({
 }) {
 	const { orgId, workspaceId, environmentId, envSlug, envName, nowMs } = scope;
 	const navigate = useNavigate();
-	const selection = useSelection(workspaceId, settings.resourceIds);
+	const selection = useSelection(scope, settings.resourceIds);
 	const listed = useQuery(
 		listWorkspaceResources,
 		{

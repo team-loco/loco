@@ -1,7 +1,7 @@
 import { getPreferences } from "@gen/loco/user/v1/user-UserService_connectquery";
 import type { DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
-import { LayoutGridIcon, PlusIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { DownloadIcon, LayoutGridIcon, LinkIcon, PlusIcon } from "lucide-react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/design/Button";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
@@ -11,8 +11,12 @@ import { InlineCode } from "@/components/design/InlineCode";
 import { Notice } from "@/components/design/Notice";
 import { PageHeader, Section } from "@/components/design/Page";
 import { SaveBar } from "@/components/design/SaveBar";
+import { useCopy } from "@/hooks/useCopy";
 import { getErrorMessage } from "@/lib/error-handler";
 import { useDashboardLayout } from "@/lib/preferences";
+import { PENDING_LAYOUT_KEY } from "@/lib/shared-layout";
+import { toast } from "@/lib/toast";
+import { useStoredJSON } from "@/lib/useStorage";
 import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 
 import { AddWidgetSheet } from "./AddWidgetSheet";
@@ -20,9 +24,15 @@ import { CustomizeGrid } from "./CustomizeGrid";
 import { DashboardSkeleton } from "./DashboardSkeleton";
 import { addWidget, countChanges } from "./layout";
 import { AllocationError, RangeSwitch, TrafficError, useRange } from "./Totals";
+import { hasLogQuery, layoutLink } from "./share-link";
 import { usePickedFilters } from "./usePickedFilters";
 import { WidgetGrid } from "./WidgetGrid";
 import { widgetKind, type DashboardScope } from "./widgets";
+
+// Reading a link brings the validator with it, which only an import needs.
+const ImportDialog = lazy(async () => ({ default: (await import("./ImportDialog")).ImportDialog }));
+
+const parseLink = (value: unknown) => (typeof value === "string" ? value : null);
 
 interface Draft {
 	base: DashboardWidget[];
@@ -39,6 +49,11 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 	const [confirmingReset, setConfirmingReset] = useState(false);
 	const { spanMs } = useRange(scope);
 	const [picked, setPicked] = usePickedFilters([...(saved ?? []), ...(draft?.widgets ?? [])]);
+	// A link opened in this tab waits in session storage until it is imported or refused.
+	const [opened, setOpened] = useStoredJSON(PENDING_LAYOUT_KEY, parseLink, "session");
+	// Set while importing: what the link field holds.
+	const [typed, setTyped] = useState<string>();
+	const [, copy] = useCopy();
 
 	if (saved === undefined) {
 		return (
@@ -83,12 +98,54 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 		customize();
 		setAdding(true);
 	};
+	const importing = typed ?? opened;
+	const closeImport = () => {
+		save.reset();
+		setTyped(undefined);
+		setOpened(() => null);
+	};
+	const copyLink = () => {
+		const link = layoutLink(window.location.origin, saved);
+		if (link === undefined) {
+			toast.error("This layout is too large to share as a link.");
+			return;
+		}
+		const without = saved.some(hasLogQuery) ? "Log queries are not in the link." : undefined;
+		copy("layout", link, "Link copied", without);
+	};
+	// The import dialog shows its own failed save.
+	const failedOutsideImport = save.error !== null && importing === null;
+	const showsSaveBar = changes > 0 || failedOutsideImport;
+	const saveError = save.error !== null && (
+		<Notice
+			tone="bad"
+			title={save.variables === undefined ? "Couldn’t reset your layout" : "Couldn’t save your layout"}
+		>
+			{getErrorMessage(save.error, "The request failed.")}
+		</Notice>
+	);
 
 	const actions = (
 		<div className="flex flex-wrap items-center gap-2">
 			{followsRange && <RangeSwitch scope={scope} />}
 			{draft === undefined ? (
 				<>
+					{saved.length > 0 && (
+						<Button variant="outline" onClick={copyLink}>
+							<LinkIcon />
+							Copy link
+						</Button>
+					)}
+					<Button
+						variant="outline"
+						onClick={() => {
+							save.reset();
+							setTyped("");
+						}}
+					>
+						<DownloadIcon />
+						Import
+					</Button>
 					<Button variant="outline" onClick={customize}>
 						<LayoutGridIcon />
 						Customize
@@ -142,16 +199,9 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 			) : (
 				<CustomizeGrid widgets={drawn} scope={pageScope} disabled={busy} onEdit={edit} />
 			)}
-			{(changes > 0 || save.error !== null) && (
+			{showsSaveBar && (
 				<div className="sticky bottom-4 z-20 flex flex-col gap-2">
-					{save.error !== null && (
-						<Notice
-							tone="bad"
-							title={save.variables === undefined ? "Couldn’t reset your layout" : "Couldn’t save your layout"}
-						>
-							{getErrorMessage(save.error, "The request failed.")}
-						</Notice>
-					)}
+					{saveError}
 					{draft !== undefined && changes > 0 && (
 						<SaveBar
 							count={changes}
@@ -164,6 +214,30 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 						/>
 					)}
 				</div>
+			)}
+			{draft === undefined && importing !== null && (
+				<Suspense>
+					<ImportDialog
+						link={importing}
+						current={saved}
+						scope={scope}
+						saving={busy}
+						error={saveError}
+						onLink={setTyped}
+						onImport={(next) => {
+							// Only the dialog holds the link from here, so loading the page again cannot import it twice.
+							setTyped(importing);
+							setOpened(() => null);
+							save.mutate(next, {
+								onSuccess: () => {
+									closeImport();
+									toast.success("Layout imported");
+								},
+							});
+						}}
+						onClose={closeImport}
+					/>
+				</Suspense>
 			)}
 			{draft !== undefined && (
 				<AddWidgetSheet

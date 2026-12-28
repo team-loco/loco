@@ -56,7 +56,7 @@ export function LatencyTile({
 	const transport = useTransport();
 	const { ref, onScreen } = useOnScreen();
 	const { spanMs: dashboardMs, retentionMs } = useRange(scope);
-	const selection = useSelection(workspaceId, namedResources(widget));
+	const selection = useSelection(scope, namedResources(widget));
 	const spanMs = widgetSpanMs(widget, dashboardMs, retentionMs);
 	const request = latencyRequests(settings, scope, { spanMs, retentionMs, resourceIds: selection.ids });
 	const known = retentionMs !== undefined && selection.ready;

@@ -613,7 +613,7 @@ type TileCase = "requests" | "errors" | "bandwidthOut";
 /** The tile's traffic over its range and the one before it, shared by every tile that reads the same. */
 function useTraffic(widget: DashboardWidget, scope: DashboardScope) {
 	const { spanMs: dashboardMs, retentionMs } = useRange(scope);
-	const selection = useSelection(scope.workspaceId, namedResources(widget));
+	const selection = useSelection(scope, namedResources(widget));
 	const spanMs = widgetSpanMs(widget, dashboardMs, retentionMs);
 	const request = trafficRequest(widget, scope, { spanMs, retentionMs, resourceIds: selection.ids });
 	const enabled = retentionMs !== undefined && selection.ready;
@@ -745,7 +745,7 @@ export function RangeSwitch({ scope }: { scope: DashboardScope }) {
 export function TrafficError({ widgets, scope }: { widgets: readonly DashboardWidget[]; scope: DashboardScope }) {
 	const transport = useTransport();
 	const { spanMs: dashboardMs, retentionMs } = useRange(scope);
-	const selections = useSelections(scope.workspaceId, widgets.map(namedResources));
+	const selections = useSelections(scope, widgets.map(namedResources));
 	const queries = widgets.flatMap((widget, i) => {
 		const selection = selections[i]!;
 		const spanMs = widgetSpanMs(widget, dashboardMs, retentionMs);

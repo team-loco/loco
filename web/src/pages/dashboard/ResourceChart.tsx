@@ -48,7 +48,7 @@ export function ResourceChart({
 }) {
 	const { orgId, workspaceId, envSlug } = scope;
 	const picked = settings.resourceId !== "";
-	const selection = useSelection(workspaceId, picked ? [settings.resourceId] : []);
+	const selection = useSelection(scope, picked ? [settings.resourceId] : []);
 	const resource = picked ? selection.resources[0] : undefined;
 	const metric = CHART_METRICS[settings.metric];
 	const { spanMs: dashboardMs, retentionMs } = useRange(scope);
@@ -67,7 +67,7 @@ export function ResourceChart({
 	else if (selection.gone)
 		body = (
 			<EmptyState title="The chosen resource is unavailable">
-				It was deleted or you can’t read it. Pick another under Customize.
+				It isn’t in this environment or you can’t read it. Pick another under Customize.
 			</EmptyState>
 		);
 	return (

@@ -185,7 +185,7 @@ export function ServiceMapWidget({
 	settings: MapSettings;
 	scope: DashboardScope;
 }) {
-	const hidden = useSelection(scope.workspaceId, settings.hiddenResourceIds);
+	const hidden = useSelection({ workspaceId: scope.workspaceId }, settings.hiddenResourceIds);
 	return (
 		<Section
 			title="Service map"

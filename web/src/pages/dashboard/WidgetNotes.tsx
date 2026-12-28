@@ -23,11 +23,11 @@ export function WidgetNotes({
 	return <FactChips facts={widgetNotes(widget, spanMs, scope.rangeMs, found)} />;
 }
 
-/** The body of a widget whose chosen resources are all deleted or unreadable. */
+/** The body of a widget whose chosen resources are all unreadable or outside the environment. */
 export function GoneResources() {
 	return (
 		<EmptyState title="The chosen resources are unavailable">
-			They were deleted or you can’t read them. Choose others under Customize.
+			They aren’t in this environment or you can’t read them. Choose others under Customize.
 		</EmptyState>
 	);
 }
