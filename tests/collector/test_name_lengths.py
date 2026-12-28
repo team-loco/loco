@@ -1,26 +1,18 @@
 import pytest
 from helpers import post_otlp, read_output, run_collector
-from test_route_tenancy import attributes, flatten
+from test_route_tenancy import SIGNALS, attributes, flatten
+from test_sdk_resource import otlp_pipeline
 
 LIMIT = 1024
-TIME = "1700000000000000000"
-# Each signal: the processor, and the OTLP keys of its resources, scopes and records.
-SIGNALS = {
-    "traces": (
-        "transform/workload_spans",
-        ("resourceSpans", "scopeSpans", "spans"),
-        {
-            "traceId": "0123456789abcdef0123456789abcdef",
-            "spanId": "0123456789abcdef",
-            "startTimeUnixNano": TIME,
-            "endTimeUnixNano": TIME,
-        },
-    ),
-    "logs": (
-        "transform/workload_logs",
-        ("resourceLogs", "scopeLogs", "logRecords"),
-        {"body": {"stringValue": "kept"}},
-    ),
+SCOPES = {
+    "traces": ("resourceSpans", "scopeSpans", "spans"),
+    "logs": ("resourceLogs", "scopeLogs", "logRecords"),
+    "metrics": ("resourceMetrics", "scopeMetrics", "metrics"),
+}
+RECORD_NAMES = {
+    "traces": ["name"],
+    "logs": [],
+    "metrics": ["name", "description", "unit"],
 }
 # Each case: a name as sent, and as stored. The limit falls inside a two-byte character of "characters".
 NAMES = {
@@ -31,61 +23,62 @@ NAMES = {
 }
 
 
+@pytest.mark.parametrize("collector", ["workload-collector", "node-collector-agent"])
 @pytest.mark.parametrize("signal", list(SIGNALS))
-def test_scope_and_span_names_are_cut_to_1_kib(signal, worker_relays, tmp_path):
-    processor, (resources, scopes, records), record = SIGNALS[signal]
-    config = {
-        "receivers": {"otlp": {"protocols": {"http": {"endpoint": "0.0.0.0:4318"}}}},
-        "processors": {
-            processor: worker_relays["workload-collector"]["processors"][processor]
-        },
-        "exporters": {"file": {"path": "/data/output.json", "flush_interval": "100ms"}},
-        "service": {
-            "pipelines": {
-                signal: {
-                    "receivers": ["otlp"],
-                    "processors": [processor],
-                    "exporters": ["file"],
-                }
-            }
-        },
-    }
-    spans = signal == "traces"
+def test_otlp_entry_points_cut_names_to_1_kib(
+    worker_relays, tmp_path, collector, signal
+):
+    relay = worker_relays[collector]
+    pipeline = relay["service"]["pipelines"][
+        "logs/otlp"
+        if collector == "node-collector-agent" and signal == "logs"
+        else signal
+    ]
+    if "otlp" not in pipeline["receivers"]:
+        pytest.skip(f"{collector} {signal} has no OTLP receiver")
+    resources, scopes, records = SCOPES[signal]
+    fields = [("scope", "name"), ("scope", "version")] + [
+        ("record", field) for field in RECORD_NAMES[signal]
+    ]
+
+    def parts(document):
+        for resource in document[resources]:
+            for scope in resource[scopes]:
+                for record in scope[records]:
+                    yield (
+                        resource,
+                        {"scope": scope.setdefault("scope", {}), "record": record},
+                    )
 
     def items(document):
         return [
             (
                 flatten(resource["resource"]["attributes"])["test.case"],
-                [scope["scope"]["name"], scope["scope"]["version"]]
-                + ([item["name"]] if spans else []),
+                field,
+                part[field[0]][field[1]],
             )
-            for resource in document[resources]
-            for scope in resource[scopes]
-            for item in scope[records]
+            for resource, part in parts(document)
+            for field in fields
         ]
 
-    with run_collector(tmp_path, config, "workload-collector") as collector:
+    with run_collector(
+        tmp_path, otlp_pipeline(relay, pipeline, signal), collector
+    ) as running:
         for case, (sent, _) in NAMES.items():
-            post_otlp(
-                collector,
-                signal,
-                {
-                    resources: [
-                        {
-                            "resource": {"attributes": attributes({"test.case": case})},
-                            scopes: [
-                                {
-                                    "scope": {"name": sent, "version": sent},
-                                    records: [
-                                        record | ({"name": sent} if spans else {})
-                                    ],
-                                }
-                            ],
-                        }
-                    ]
-                },
-            )
-        received = read_output(collector, items, len(NAMES))
-    assert dict(received) == {
-        case: [stored] * (3 if spans else 2) for case, (_, stored) in NAMES.items()
+            # One field at a time, within the receiver's request limit.
+            for part, field in fields:
+                payload = SIGNALS[signal][1](
+                    {"attributes": attributes({"test.case": case})}, []
+                )
+                for _, found in parts(payload):
+                    for other_part, other in fields:
+                        found[other_part][other] = "short"
+                    found[part][field] = sent
+                post_otlp(running, signal, payload)
+        received = read_output(running, items, len(NAMES) * len(fields) ** 2)
+    stored = {
+        (case, field, value) for case, field, value in received if value != "short"
+    }
+    assert stored == {
+        (case, field, value) for case, (_, value) in NAMES.items() for field in fields
     }

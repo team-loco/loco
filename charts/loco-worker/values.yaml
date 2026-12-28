@@ -794,7 +794,8 @@ nodeCollector:
             action: delete
       # Every OTLP entry point deletes what SDK resource detectors add, and any k8s. key an app sets
       # itself, right after the client's tenancy; k8s_attributes then adds the pod's own. Metrics keep
-      # service.instance.id, which keeps each process's cumulative series apart.
+      # service.instance.id, which keeps each process's cumulative series apart. The names an app gives its
+      # scopes, spans and metrics, and a metric's description and unit, are cut to 1 KiB.
       transform/sdk_resource: &sdkResource
         error_mode: ignore
         metric_statements:
@@ -808,12 +809,31 @@ nodeCollector:
               - delete_matching_keys(attributes, "^telemetry\\.(sdk|distro)\\.")
               - delete_matching_keys(attributes, "^container\\.id$")
               - delete_matching_keys(attributes, "^k8s\\.")
-        log_statements: &sdkRecordStatements
+          - &scopeNames
+            context: scope
+            statements:
+              # Lengths are in bytes; true keeps the cut between characters.
+              - set(name, Substring(name, 0, 1024, true)) where Len(name) > 1024
+              - set(version, Substring(version, 0, 1024, true)) where Len(version) > 1024
+          - context: metric
+            statements:
+              - set(name, Substring(name, 0, 1024, true)) where Len(name) > 1024
+              - set(description, Substring(description, 0, 1024, true)) where Len(description) > 1024
+              - set(unit, Substring(unit, 0, 1024, true)) where Len(unit) > 1024
+        log_statements:
           - *sdkDetectorKeys
-          - context: resource
+          - &sdkInstanceID
+            context: resource
             statements:
               - delete_key(attributes, "service.instance.id")
-        trace_statements: *sdkRecordStatements
+          - *scopeNames
+        trace_statements:
+          - *sdkDetectorKeys
+          - *sdkInstanceID
+          - *scopeNames
+          - context: span
+            statements:
+              - set(name, Substring(name, 0, 1024, true)) where Len(name) > 1024
       transform/log_severity:
         error_mode: silent
         log_statements:
@@ -864,18 +884,12 @@ nodeCollector:
         trace_statements: *replicaStatements
       # Workload logs keep only the loco. attributes. The Kubernetes attributes go last, after
       # namespace routing and the replica name read them; an app's own SDK attributes stay.
-      # A scope name or version over 1 KiB is cut to 1 KiB.
       transform/workload_logs: &workloadLogs
         error_mode: ignore
         log_statements:
           - context: resource
             statements:
               - delete_matching_keys(attributes, "^(container\\.image\\..+|k8s\\.(cluster|container|cronjob|daemonset|deployment|job|namespace|node|pod|replicaset|statefulset)\\..+)$")
-          - context: scope
-            statements: &scopeNames
-              # Lengths are in bytes; true keeps the cut between characters.
-              - set(name, Substring(name, 0, 1024, true)) where Len(name) > 1024
-              - set(version, Substring(version, 0, 1024, true)) where Len(version) > 1024
           - context: log
             statements: &currentHttpNames
               # HTTP attributes take their current OpenTelemetry names; Envoy and older SDKs send the old ones.
@@ -889,18 +903,12 @@ nodeCollector:
               - delete_key(attributes, "http.url") where attributes["url.full"] != nil
               - delete_key(attributes, "http.target") where attributes["url.path"] != nil
       # Workload spans keep the loco. attributes and an app's own SDK attributes.
-      # A span name, scope name or scope version over 1 KiB is cut to 1 KiB.
       transform/workload_spans: &workloadSpans
         error_mode: ignore
         trace_statements:
           - context: resource
             statements:
               - delete_matching_keys(attributes, "^(container\\.image\\..+|k8s\\.(cluster|container|cronjob|daemonset|deployment|job|namespace|node|replicaset|statefulset)\\..+|k8s\\.pod\\.uid|loco\\.build\\.id)$")
-          - context: scope
-            statements: *scopeNames
-          - context: span
-            statements:
-              - set(name, Substring(name, 0, 1024, true)) where Len(name) > 1024
           - context: span
             statements: *currentHttpNames
       # Container log records keep only their stream; multiline joining reads the file path first.
