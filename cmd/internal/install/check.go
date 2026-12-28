@@ -160,25 +160,23 @@ func (c *Cluster) Check(ctx context.Context, directory Directory, release Releas
 	return c.checkCRDs(ctx, release)
 }
 
-// checkCRDs downloads the release's CRDs, and fails when the cluster has Gateway API CRDs that applying them would
-// downgrade.
+// checkCRDs downloads the release's Gateway API and Envoy Gateway CRDs, and fails when applying them would downgrade
+// the cluster's.
 func (c *Cluster) checkCRDs(ctx context.Context, release Release) error {
-	for _, artifact := range platformrelease.CRDs {
-		crds, err := c.crds(ctx, release, artifact)
-		if err != nil {
-			return err
+	crds, err := c.gatewayCRDs(ctx, release)
+	if err != nil {
+		return err
+	}
+	for _, crd := range crds {
+		current, getErr := c.dynamic.Resource(crdResource).Get(ctx, crd.GetName(), metav1.GetOptions{})
+		if apierrors.IsNotFound(getErr) {
+			continue
 		}
-		for _, crd := range crds {
-			current, getErr := c.dynamic.Resource(crdResource).Get(ctx, crd.GetName(), metav1.GetOptions{})
-			if apierrors.IsNotFound(getErr) {
-				continue
-			}
-			if getErr != nil {
-				return fmt.Errorf("read CRD %s: %w", crd.GetName(), getErr)
-			}
-			if err = checkGatewayCRD(current, crd); err != nil {
-				return err
-			}
+		if getErr != nil {
+			return fmt.Errorf("read CRD %s: %w", crd.GetName(), getErr)
+		}
+		if err = checkGatewayCRD(current, crd); err != nil {
+			return err
 		}
 	}
 	return nil

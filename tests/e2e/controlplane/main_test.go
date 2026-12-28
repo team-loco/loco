@@ -29,8 +29,8 @@ func TestMain(m *testing.M) {
 	os.Exit(c.Run(m, setup))
 }
 
-// setup installs what the suites share: the CRDs, cert-manager and the CloudNativePG operator, each
-// from the chart the platform bundle mirrors.
+// setup installs what the suites share: the Gateway API CRDs, cert-manager and the CloudNativePG
+// operator, each from the chart the platform bundle mirrors.
 func setup(ctx context.Context) error {
 	if _, err := c.Mise(ctx, []string{"KIND_CLUSTER=" + c.KindCluster()}, "crds:apply"); err != nil {
 		return err

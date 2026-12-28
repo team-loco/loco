@@ -43,7 +43,7 @@ func TestLocalReleaseOverlapsBuildsAndPushes(t *testing.T) {
 	manifest, err := tool.localRelease(fixture.registry, localOptions{address: fixtureAddress})
 	require.NoError(t, err)
 	require.Len(t, manifest.Images, len(platformrelease.Images))
-	require.Len(t, manifest.Artifacts, 8)
+	require.Len(t, manifest.Artifacts, 6)
 	require.Contains(t, manifest.Bundle, "@sha256:")
 	builds, pushes := 0, 0
 	config := ""
@@ -257,40 +257,27 @@ func TestChartWithoutAReleaseValueIsRefused(t *testing.T) {
 	require.ErrorContains(t, err, "api: image: the file lacks 1 of the keys a release sets")
 }
 
-func TestVersionChecksRejectStaleCRDs(t *testing.T) {
+func TestVersionCheckRejectsAStaleGatewayCRDBundle(t *testing.T) {
 	tool := testTool(t)
-	stale, err := tool.unbumped("origin/main")
+	stale, err := tool.staleGatewayCRDs("origin/main")
 	require.NoError(t, err)
-	require.Empty(t, stale)
-	base := filepath.Join(tool.root, "base", crdSources[0].path)
-	baseVersions := filepath.Join(tool.root, "base", crdVersions)
-	require.NoError(t, os.MkdirAll(filepath.Dir(baseVersions), 0o750))
-	previousVersions, err := os.ReadFile(filepath.Join(tool.root, crdVersions))
+	require.False(t, stale)
+	write := func(file string, content object) {
+		path := filepath.Join(tool.root, file)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o750))
+		require.NoError(t, os.WriteFile(path, encoded(content), 0o600))
+	}
+	write("base/"+crdVersions, object{gatewayName: fixtureVersion})
+	write("base/charts/loco-worker/Chart.yaml", object{
+		"dependencies": []object{{fieldName: gatewayChart, fieldVersion: "0.9.0"}},
+	})
+	stale, err = tool.staleGatewayCRDs("origin/main")
 	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(baseVersions, previousVersions, 0o600))
-	require.NoError(t, os.MkdirAll(filepath.Dir(base), 0o750))
-	require.NoError(
-		t,
-		os.WriteFile(
-			base,
-			encoded(object{fieldKind: "CustomResourceDefinition", fieldMetadata: object{fieldName: "old"}}),
-			0o644,
-		),
-	)
-	stale, err = tool.unbumped("origin/main")
+	require.True(t, stale)
+	write(crdVersions, object{gatewayName: "0.1.1"})
+	stale, err = tool.staleGatewayCRDs("origin/main")
 	require.NoError(t, err)
-	require.Equal(t, []string{"loco-placements-crd"}, stale)
-	require.NoError(
-		t,
-		os.WriteFile(
-			filepath.Join(tool.root, crdVersions),
-			encoded(object{placementsName: "0.1.1", buildsName: fixtureVersion, gatewayName: fixtureVersion}),
-			0o644,
-		),
-	)
-	stale, err = tool.unbumped("origin/main")
-	require.NoError(t, err)
-	require.Empty(t, stale)
+	require.False(t, stale)
 }
 
 func TestInvalidReleaseInputsPublishNothing(t *testing.T) {
@@ -300,29 +287,4 @@ func TestInvalidReleaseInputsPublishNothing(t *testing.T) {
 	_, err := tool.publishBundle("0.7.0-rc.1", strings.Repeat("b", 40), fixture.registry)
 	require.ErrorContains(t, err, "stable")
 	require.Equal(t, 0, fixture.writes)
-}
-
-func TestProtectedCRDHasIndependentOwnership(t *testing.T) {
-	tool := testTool(t)
-	require.NoError(
-		t,
-		os.WriteFile(filepath.Join(tool.root, crdSources[0].path), []byte(`apiVersion: apiextensions.k8s.io/v1
-kind: CustomResourceDefinition
-metadata:
-  name: placements.infra.loco.io
-  annotations:
-    existing: retained
-spec:
-  group: infra.loco.io
-`), 0o600),
-	)
-	data, err := tool.protectedCRD(crdSources[0].path)
-	require.NoError(t, err)
-	files, err := archiveFiles(data)
-	require.NoError(t, err)
-	var crd object
-	require.NoError(t, json.Unmarshal(files["crd.yaml"], &crd))
-	annotations := fields(crd, fieldMetadata, "annotations")
-	require.Equal(t, "disabled", annotations["kustomize.toolkit.fluxcd.io/prune"])
-	require.Equal(t, "retained", annotations["existing"])
 }

@@ -15,7 +15,6 @@ const (
 	imageAgent         = "agent"
 	imageAPI           = "api"
 	artifactsName      = "artifacts"
-	placementsName     = "placements"
 	certManagerName    = "cert-manager"
 	controlPlaneName   = "control-plane"
 	crdsName           = "crds"
@@ -170,33 +169,30 @@ func buildBundle(manifest releaseManifest, ns object) (releaseFiles, error) {
 			},
 		},
 	})
-	crds := []object{}
-	for _, sourceName := range platformrelease.CRDs {
-		ref, err := source(sourceName, manifest.Artifacts[sourceName], layerType)
-		if err != nil {
-			return nil, err
-		}
-		custom := resource(
-			kindKustomization,
-			sourceName,
-			object{
-				fieldInterval:        "1h",
-				"retryInterval":      "5m",
-				"sourceRef":          object{fieldKind: kindOCIRepository, fieldName: sourceName},
-				"path":               "./",
-				"prune":              false,
-				"wait":               true,
-				"timeout":            "5m",
-				"serviceAccountName": reconcilerAccount,
-				"postBuild":          object{"substitute": object{"PLATFORM_RELEASE": revision}},
-			},
-		)
-		_, pinned, _ := strings.Cut(manifest.Artifacts[sourceName], "@")
-		fields(custom, fieldMetadata)["annotations"] = object{"platform.loco.io/artifact-digest": pinned}
-		crds = append(crds, ref, custom)
+	crdBundle := manifest.Artifacts[platformrelease.GatewayCRDs]
+	crdSource, err := source(platformrelease.GatewayCRDs, crdBundle, layerType)
+	if err != nil {
+		return nil, err
 	}
-	writeLayer(crdsName, crds)
-	if err := platformrelease.ValidateImages(manifest.Images); err != nil {
+	crds := resource(
+		kindKustomization,
+		platformrelease.GatewayCRDs,
+		object{
+			fieldInterval:        "1h",
+			"retryInterval":      "5m",
+			"sourceRef":          object{fieldKind: kindOCIRepository, fieldName: platformrelease.GatewayCRDs},
+			"path":               "./",
+			"prune":              false,
+			"wait":               true,
+			"timeout":            "5m",
+			"serviceAccountName": reconcilerAccount,
+			"postBuild":          object{"substitute": object{"PLATFORM_RELEASE": revision}},
+		},
+	)
+	_, pinned, _ := strings.Cut(crdBundle, "@")
+	fields(crds, fieldMetadata)["annotations"] = object{"platform.loco.io/artifact-digest": pinned}
+	writeLayer(crdsName, []object{crdSource, crds})
+	if err = platformrelease.ValidateImages(manifest.Images); err != nil {
 		return nil, err
 	}
 	helmRelease := func(name string, dependencies []string) ([]object, error) {
@@ -204,9 +200,9 @@ func buildBundle(manifest releaseManifest, ns object) (releaseFiles, error) {
 		if !ok {
 			return nil, errors.New("unknown chart " + name)
 		}
-		ref, err := source(name+"-chart", manifest.Artifacts[chart.Artifact], helmLayerType)
-		if err != nil {
-			return nil, err
+		ref, sourceErr := source(name+"-chart", manifest.Artifacts[chart.Artifact], helmLayerType)
+		if sourceErr != nil {
+			return nil, sourceErr
 		}
 		depends := []object{}
 		for _, name := range dependencies {

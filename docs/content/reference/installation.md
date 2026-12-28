@@ -279,7 +279,7 @@ Install the control plane first:
 locoadm install ./loco/control-plane --kube-context control-plane
 ```
 
-`install` applies the Namespaces, Secrets and CRDs, then installs cert-manager, Envoy Gateway, the CloudNativePG operator when `postgres.enabled` is set, and the control-plane chart, and waits for each to become ready. Version X of `locoadm` installs release X, whose charts and images are pinned by digest. `--release FILE` installs a local `release.json` instead.
+`install` applies the Namespaces, Secrets and the Gateway API and Envoy Gateway CRDs, then installs cert-manager, Envoy Gateway, the CloudNativePG operator when `postgres.enabled` is set, and the control-plane chart, and waits for each to become ready. Version X of `locoadm` installs release X, whose charts and images are pinned by digest. `--release FILE` installs a local `release.json` instead.
 
 It checks the cluster before it changes anything, and stops with the reason when:
 
@@ -455,7 +455,7 @@ Each release reads its values from the `<release>-base-values` and `<release>-va
 
 `locoadm` and Flux install the same Helm charts, which Helm can also install from the directory `locoadm init` writes. Loco tests installation through `locoadm` and Flux.
 
-A release publishes `loco-control-plane` and `loco-worker` at its own version, with its image digests as the default values. Its `release.json` pins the other charts and the CRDs by digest. Every cluster needs the namespace `loco-system`, the Secrets, the CRDs and these charts, in this order:
+A release publishes `loco-control-plane` and `loco-worker` at its own version, with its image digests as the default values. Its `release.json` pins the other charts by digest. Every cluster needs the namespace `loco-system`, the Secrets, the Gateway API and Envoy Gateway CRDs and these charts, in this order:
 
 | Release | Namespace | Artifact in `release.json` | Values Loco sets |
 |---|---|---|---|
@@ -478,9 +478,6 @@ chart() { jq -r --arg name "$1" '"oci://" + .artifacts[$name]' release.json; }
 kubectl --context "$context" create namespace cert-manager
 kubectl --context "$context" apply -f "$source/manifests/namespaces/loco-system.yaml"
 [ -z "$(ls "$directory/secrets")" ] || kubectl --context "$context" apply -f "$directory/secrets"
-kubectl --context "$context" apply --server-side \
-  -f "$source/controller/config/crd/bases/infra.loco.io_placements.yaml" \
-  -f "$source/controller/config/crd/bases/infra.loco.io_builds.yaml"
 helm show crds "$(chart gateway-chart)" | kubectl --context "$context" apply --server-side -f -
 helm --kube-context "$context" upgrade --install cert-manager "$(chart cert-manager-chart)" \
   --namespace cert-manager --set crds.enabled=true --wait
@@ -515,7 +512,9 @@ helm --kube-context "$context" upgrade --install loco-worker \
   --namespace loco-system --values "$directory/loco-worker.yaml" --wait=legacy --timeout 15m
 ```
 
-To upgrade, repeat the `curl`, CRD and `helm` commands with the new version. Helm does not update the CRDs inside a chart, so apply the control-plane chart's before its upgrade. `--force-conflicts` takes over the fields Helm set when it installed them:
+The worker chart installs the Placement and Build CRDs, upgrades them with the release and keeps them when it is uninstalled.
+
+To upgrade, repeat the `curl`, `helm show crds` and `helm` commands with the new version. Helm does not update the CRDs the control-plane chart ships for other operators, so apply them before its upgrade. `--force-conflicts` takes over the fields Helm set when it installed them:
 
 ```sh
 helm show crds oci://ghcr.io/team-loco/loco/charts/loco-control-plane --version "$version" \

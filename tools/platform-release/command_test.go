@@ -73,10 +73,7 @@ builds:
 gateway-helm:
   enabled: true
 `))
-	write(
-		crdVersions,
-		encoded(object{placementsName: fixtureVersion, buildsName: fixtureVersion, gatewayName: fixtureVersion}),
-	)
+	write(crdVersions, encoded(object{gatewayName: fixtureVersion}))
 	for _, upstream := range upstreamCharts {
 		write(
 			upstream.path,
@@ -85,18 +82,6 @@ gateway-helm:
 					"chart":      strings.TrimSuffix(upstream.name, "-chart"),
 					"repository": "https://chart.example.invalid",
 					fieldVersion: "v1.0.0",
-				},
-			),
-		)
-	}
-	for _, entry := range crdSources[:2] {
-		write(
-			entry.path,
-			encoded(
-				object{
-					fieldAPIVersion: "apiextensions.k8s.io/v1",
-					fieldKind:       "CustomResourceDefinition",
-					fieldMetadata:   object{fieldName: entry.name},
 				},
 			),
 		)

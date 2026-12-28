@@ -96,8 +96,8 @@ description = "Generate Go, TypeScript and OpenAPI from the protos, and Go from 
 run = ["buf generate", "buf generate --template buf.gen.googleapis.yaml", "cd api && sqlc generate"]
 
 [tasks."controller:gen"]
-description = "Generate the controller's CRDs, RBAC and deepcopy code, and sync the chart's RBAC copies"
-run = ["make -C controller manifests generate", "mise run chart:sync-rbac"]
+description = "Generate the controller's CRDs, RBAC and deepcopy code, and sync the chart's copies"
+run = ["make -C controller manifests generate", "mise run chart:sync"]
 
 [tasks.test]
 description = "Run every test suite"
@@ -303,7 +303,7 @@ description = "Test chart and CRD publication, version checks and Flux release m
 run = "go test -race ./tools/platform-release"
 
 [tasks."release:artifacts"]
-description = "Publish every CRD bundle and mirrored chart version not yet in the registry"
+description = "Publish the Gateway CRD bundle and mirrored chart versions not yet in the registry"
 run = "go run ./tools/platform-release artifacts"
 
 [tasks."release:platform"]

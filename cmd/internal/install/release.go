@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"strings"
 	"time"
 
@@ -27,7 +26,7 @@ const (
 	releaseTimeout  = 30 * time.Second
 )
 
-// Release is a published Loco version: release.json's digest-pinned charts, CRDs and images.
+// Release is a published Loco version: release.json's digest-pinned charts, CRD bundle and images.
 type Release struct {
 	Version   string            `json:"version"`
 	Commit    string            `json:"coreCommit"`
@@ -64,9 +63,9 @@ func loadRelease(ctx context.Context, releasesURL, version, file string) (Releas
 	if err = platformrelease.ValidateImages(release.Images); err != nil {
 		return Release{}, fmt.Errorf("release.json: %w", err)
 	}
-	artifacts := platformrelease.CRDs
+	artifacts := []string{platformrelease.GatewayCRDs}
 	for _, chart := range platformrelease.Charts {
-		artifacts = append(slices.Clip(artifacts), chart.Artifact)
+		artifacts = append(artifacts, chart.Artifact)
 	}
 	for _, artifact := range artifacts {
 		if _, err = name.NewDigest(release.Artifacts[artifact]); err != nil {

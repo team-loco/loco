@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/team-loco/loco/internal/platformrelease"
 )
 
 func bundleFixture(t *testing.T) (releaseManifest, releaseFiles, object) {
@@ -57,17 +59,13 @@ func TestCRDDriftChecksKeepSourcePollingAndFailureRetriesResponsive(t *testing.T
 	manifest, _, namespace := bundleFixture(t)
 	files, err := buildBundle(manifest, namespace)
 	require.NoError(t, err)
-	for _, name := range []string{placementsName, buildsName, gatewayName} {
-		t.Run(name, func(t *testing.T) {
-			prefix := "layers/crds/loco-" + name + "-crd-"
-			var custom, source object
-			require.NoError(t, json.Unmarshal(files[prefix+"kustomization.yaml"], &custom))
-			require.NoError(t, json.Unmarshal(files[prefix+"ocirepository.yaml"], &source))
-			require.Equal(t, "1h", fields(custom, "spec")[fieldInterval])
-			require.Equal(t, "5m", fields(custom, "spec")["retryInterval"])
-			require.Equal(t, "5m", fields(source, "spec")[fieldInterval])
-		})
-	}
+	prefix := "layers/crds/" + platformrelease.GatewayCRDs + "-"
+	var custom, source object
+	require.NoError(t, json.Unmarshal(files[prefix+"kustomization.yaml"], &custom))
+	require.NoError(t, json.Unmarshal(files[prefix+"ocirepository.yaml"], &source))
+	require.Equal(t, "1h", fields(custom, "spec")[fieldInterval])
+	require.Equal(t, "5m", fields(custom, "spec")["retryInterval"])
+	require.Equal(t, "5m", fields(source, "spec")[fieldInterval])
 }
 
 func TestOnlyCRDLayerPrunesItsPerCRDKustomizations(t *testing.T) {
@@ -99,7 +97,7 @@ func TestOnlyCRDLayerPrunesItsPerCRDKustomizations(t *testing.T) {
 			require.Equal(t, false, got.Spec["prune"], name)
 		}
 	}
-	require.Equal(t, 3, perCRD)
+	require.Equal(t, 1, perCRD)
 }
 
 func TestBundleRevisionIncludesArtifactsAndImages(t *testing.T) {

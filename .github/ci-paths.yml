@@ -89,7 +89,6 @@ charts:
     - "dev/compose.yaml"
     - "dev/api.env"
     - "dev/openbao/**"
-    - "controller/config/crd/**"
     - "mise-tasks/crds/**"
     - "mise.toml"
     - "mise.lock"
@@ -350,14 +349,12 @@ platform-release:
     - "cmd/locoadm/initialize/**"
     - "examples/gitops/**"
     - "charts/**"
-    - "controller/config/crd/bases/**"
     - ".github/workflows/platform-release.yml"
     - "mise.toml"
     - "mise.lock"
   push:
     - "examples/gitops/**"
     - "charts/**"
-    - "controller/config/crd/bases/**"
     - ".github/workflows/platform-release.yml"
 
 python:

@@ -50,7 +50,7 @@ func (t *tool) ensurePublic(r *registry, repository string, item artifact) (stri
 	return published, nil
 }
 
-// checkPublished fails when a mirrored chart or CRD bundle differs from the same version in the registry.
+// checkPublished fails when a mirrored chart or the Gateway CRD bundle differs from the same version in the registry.
 func (t *tool) checkPublished(r *registry) error {
 	directory, err := os.MkdirTemp("", "loco-release-")
 	if err != nil {
@@ -70,7 +70,7 @@ func (t *tool) checkPublished(r *registry) error {
 	return nil
 }
 
-// published returns the CRD bundles, mirrored charts and images CI published for commit.
+// published returns the Gateway CRD bundle, mirrored charts and images CI published for commit.
 func (t *tool) published(commit string, r *registry) (releaseManifest, error) {
 	manifest := releaseManifest{CoreCommit: commit, Artifacts: map[string]string{}, Images: map[string]string{}}
 	names := repositories(r.repository)

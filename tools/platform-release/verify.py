@@ -36,8 +36,6 @@ def documents(data):
 def main():
     names = (
         *CHARTS,
-        "loco-placements-crd",
-        "loco-builds-crd",
         "loco-gateway-crd",
         "cert-manager-chart",
         "cloudnative-pg-chart",
@@ -137,10 +135,13 @@ def main():
             str(path),
         )
         resources = documents(rendered)
-        if any(item.get("kind") == "CustomResourceDefinition" for item in resources):
-            raise RuntimeError(
-                name + " rendered CRDs despite independent CRD ownership"
-            )
+        crds = {
+            item["metadata"]["name"]
+            for item in resources
+            if item.get("kind") == "CustomResourceDefinition"
+        }
+        if crds != {"placements.infra.loco.io", "builds.infra.loco.io"}:
+            raise RuntimeError(f"{name} renders the CRDs {sorted(crds)}")
         tag = f"sha-{FIXTURE_COMMIT}@{FIXTURE_DIGEST}"
         repository = {name: image.split("@")[0] for name, image in images.items()}
         for reference in (
@@ -308,10 +309,6 @@ def main():
                 for entry in archive.getmembers()
             ):
                 raise RuntimeError("gateway dependency contains no CRDs")
-        for name in ("placements", "builds"):
-            path = ROOT / f"controller/config/crd/bases/infra.loco.io_{name}.yaml"
-            if documents(path.read_text())[0].get("kind") != "CustomResourceDefinition":
-                raise RuntimeError(f"{path} is not a CRD")
     print("Platform bundle, chart packages, image digests and CRD ownership verified")
 
 

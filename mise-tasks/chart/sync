@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Copy the generated controller RBAC into the loco-worker chart's roles for each controller"
+#MISE description="Copy the generated controller CRDs and RBAC into the loco-worker chart's templates"
 set -euo pipefail
 
 controller_role=charts/loco-worker/templates/controller/manager-role.yaml
@@ -27,3 +27,18 @@ namespace_placeholder=LOCO_BUILD_NAMESPACE
 	printf '{{- end }}\n'
 } > "$build_role"
 echo "synced $build_role"
+
+sync_crd() {
+	local name=$1 condition=$2
+	local target=charts/loco-worker/templates/crds/$name.yaml
+	{
+		printf '{{- if %s }}\n' "$condition"
+		yq -P '.metadata.annotations["helm.sh/resource-policy"] = "keep"' "controller/config/crd/bases/infra.loco.io_$name.yaml" |
+			sed '1{/^---$/d;}'
+		printf '{{- end }}\n'
+	} > "$target"
+	echo "synced $target"
+}
+
+sync_crd placements .Values.crds.enabled
+sync_crd builds 'and .Values.crds.enabled (include "loco-worker.runsBuilds" .)'

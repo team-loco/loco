@@ -57,10 +57,10 @@ Flux applies these layers in dependency order and checks health before proceedin
 |---|---|---|
 | `loco-namespaces` | `loco-system` with Pod Security labels, `cert-manager`, reconciler service account | None |
 | `loco-cluster-config` (operator-owned) | Decrypted Secrets, optional issuer | Namespaces |
-| `loco-crds` | Gateway API, Envoy Gateway and Loco Placement/Build CRDs | Namespaces |
+| `loco-crds` | Gateway API and Envoy Gateway CRDs | Namespaces |
 | `loco-infra` | cert-manager and a separate Envoy Gateway release | CRDs |
 | `loco-control-plane` | API, UI, ingest proxy, OpenBao, ClickHouse | Infrastructure and cluster config |
-| `loco-worker` | Agent, controllers, collectors | Infrastructure and cluster config |
+| `loco-worker` | Placement and Build CRDs, agent, controllers, collectors | Infrastructure and cluster config |
 
 CRDs are never pruned. Changes must be additive because worker clusters upgrade independently. Envoy Gateway has its own chart and release; the worker bundle disables the `gateway-helm` subchart. Third-party versions remain pinned in tracked chart metadata.
 

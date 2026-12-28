@@ -11,10 +11,10 @@ import (
 	"strings"
 
 	"github.com/team-loco/loco/internal/downloadretry"
+	"github.com/team-loco/loco/internal/platformrelease"
 )
 
 const (
-	buildsName      = "builds"
 	gatewayName     = "gateway"
 	fieldVersion    = "version"
 	fieldCoreCommit = "coreCommit"
@@ -29,12 +29,6 @@ const gatewayChart = "gateway-helm"
 var upstreamCharts = []struct{ name, path, repository string }{
 	{"cert-manager-chart", "charts/cert-manager.yaml", "charts/cert-manager"},
 	{cloudNativePGChart, "charts/cloudnative-pg.yaml", "charts/cloudnative-pg"},
-}
-
-var crdSources = []struct{ name, path string }{
-	{"placements", "controller/config/crd/bases/infra.loco.io_placements.yaml"},
-	{buildsName, "controller/config/crd/bases/infra.loco.io_builds.yaml"},
-	{gatewayName, "charts/loco-worker/Chart.yaml"},
 }
 
 type artifact struct {
@@ -56,27 +50,20 @@ func (t *tool) stringValue(manifestPath, key string) (string, error) {
 	return result, nil
 }
 
-// versions returns the versions the source pins of the CRD bundles and mirrored charts.
+// versions returns the versions the source pins of the Gateway CRD bundle and mirrored charts.
 func (t *tool) versions() (map[string]string, error) {
-	result := map[string]string{}
-	for _, entry := range crdSources {
-		version, err := t.stringValue(crdVersions, entry.name)
-		if err != nil {
-			return nil, err
-		}
-		result["loco-"+entry.name+"-crd"] = version
+	crds, err := t.stringValue(crdVersions, gatewayName)
+	if err != nil {
+		return nil, err
 	}
-	for _, version := range result {
-		if checkErr := validateVersion(version); checkErr != nil {
-			return nil, checkErr
-		}
+	if err = validateVersion(crds); err != nil {
+		return nil, err
 	}
+	result := map[string]string{platformrelease.GatewayCRDs: crds}
 	for _, upstream := range upstreamCharts {
-		version, err := t.stringValue(upstream.path, fieldVersion)
-		if err != nil {
+		if result[upstream.name], err = t.stringValue(upstream.path, fieldVersion); err != nil {
 			return nil, err
 		}
-		result[upstream.name] = version
 	}
 	gateway, err := t.gateway("")
 	if err != nil {
@@ -95,9 +82,7 @@ func repositories(repository string) map[string]string {
 	for _, name := range charts {
 		result[name] = repository + "/charts/" + name
 	}
-	for _, entry := range crdSources {
-		result["loco-"+entry.name+"-crd"] = repository + "/crds/" + entry.name
-	}
+	result[platformrelease.GatewayCRDs] = repository + "/crds/" + gatewayName
 	for _, upstream := range upstreamCharts {
 		result[upstream.name] = repository + "/" + upstream.repository
 	}
@@ -106,66 +91,31 @@ func repositories(repository string) map[string]string {
 	return result
 }
 
-func (t *tool) unbumped(base string) ([]string, error) {
-	stale := []string{}
-	for _, entry := range crdSources {
-		old, err := t.value(crdVersions, entry.name, base)
-		if err != nil {
-			return nil, err
-		}
-		if old == nil {
-			continue
-		}
-		a, err := t.crdDocument(entry.name, entry.path, base)
-		if err != nil {
-			return nil, err
-		}
-		b, err := t.crdDocument(entry.name, entry.path, "")
-		if err != nil {
-			return nil, err
-		}
-		if bytes.Equal(encoded(a), encoded(b)) {
-			continue
-		}
-		previous, ok := old.(string)
-		if !ok {
-			return nil, errors.New("old CRD version must be a string")
-		}
-		current, err := t.stringValue(crdVersions, entry.name)
-		if err != nil {
-			return nil, err
-		}
-		order, err := compareVersions(current, previous)
-		if err != nil {
-			return nil, err
-		}
-		if order <= 0 {
-			stale = append(stale, "loco-"+entry.name+"-crd")
-		}
+// staleGatewayCRDs reports whether the gateway-helm dependency changed since base without a higher version of the
+// CRD bundle made from it.
+func (t *tool) staleGatewayCRDs(base string) (bool, error) {
+	old, err := t.value(crdVersions, gatewayName, base)
+	if err != nil || old == nil {
+		return false, err
 	}
-	return stale, nil
-}
-
-func (t *tool) protectedCRD(manifestPath string) ([]byte, error) {
-	value, err := t.value(manifestPath, "", "")
+	before, err := t.gateway(base)
 	if err != nil {
-		return nil, err
+		return false, err
 	}
-	item, ok := value.(map[string]any)
+	after, err := t.gateway("")
+	if err != nil || bytes.Equal(encoded(before), encoded(after)) {
+		return false, err
+	}
+	previous, ok := old.(string)
 	if !ok {
-		return nil, errors.New("CRD must be an object")
+		return false, errors.New("old CRD version must be a string")
 	}
-	metadata, ok := item[fieldMetadata].(map[string]any)
-	if !ok {
-		return nil, errors.New("CRD must have metadata")
+	current, err := t.stringValue(crdVersions, gatewayName)
+	if err != nil {
+		return false, err
 	}
-	annotations, ok := metadata["annotations"].(map[string]any)
-	if !ok {
-		annotations = map[string]any{}
-		metadata["annotations"] = annotations
-	}
-	annotations["kustomize.toolkit.fluxcd.io/prune"] = "disabled"
-	return archive(releaseFiles{"crd.yaml": encoded(item), "kustomization.yaml": kustomization([]string{"crd.yaml"})})
+	order, err := compareVersions(current, previous)
+	return order <= 0, err
 }
 
 func gatewayCRDs(data []byte) ([]byte, error) {
@@ -199,7 +149,7 @@ func gatewayCRDs(data []byte) ([]byte, error) {
 	return archive(output)
 }
 
-// packagedArtifacts packages the CRD bundles and mirrored charts, each at the version the source pins.
+// packagedArtifacts packages the Gateway CRD bundle and mirrored charts, each at the version the source pins.
 func (t *tool) packagedArtifacts(directory, commit string) ([]artifact, error) {
 	pinned, err := t.versions()
 	if err != nil {
@@ -232,24 +182,15 @@ func (t *tool) packagedArtifacts(directory, commit string) ([]artifact, error) {
 			helmLayerType,
 		},
 	)
-	gatewayData := data
-	for _, entry := range crdSources {
-		var data []byte
-		if entry.name == gatewayName {
-			data, err = gatewayCRDs(gatewayData)
-		} else {
-			data, err = t.protectedCRD(entry.path)
-		}
-		if err != nil {
-			return nil, err
-		}
-		name := "loco-" + entry.name + "-crd"
-		result = append(
-			result,
-			artifact{name, pinned[name], data, object{fieldVersion: pinned[name], fieldCoreCommit: commit}, layerType},
-		)
+	crds, err := gatewayCRDs(data)
+	if err != nil {
+		return nil, err
 	}
-	return result, nil
+	version := pinned[platformrelease.GatewayCRDs]
+	return append(result, artifact{
+		platformrelease.GatewayCRDs, version, crds,
+		object{fieldVersion: version, fieldCoreCommit: commit}, layerType,
+	}), nil
 }
 
 func (t *tool) gateway(ref string) (object, error) {
@@ -271,13 +212,6 @@ func (t *tool) gateway(ref string) (object, error) {
 		}
 	}
 	return nil, errors.New("worker chart has no gateway-helm dependency")
-}
-
-func (t *tool) crdDocument(name, manifestPath, ref string) (any, error) {
-	if name == gatewayName {
-		return t.gateway(ref)
-	}
-	return t.value(manifestPath, "", ref)
 }
 
 // pullUpstream downloads the chart the settings file pins, as the artifact name.

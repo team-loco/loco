@@ -24,7 +24,7 @@ jobs:
         with:
           go-cache: controller-codegen
 
-      - name: Regenerate CRDs, RBAC, deepcopy, and the chart's RBAC copies
+      - name: Regenerate CRDs, RBAC, deepcopy, and the chart's copies
         run: mise run controller:gen
 
       - name: Fail if anything is out of date
@@ -57,7 +57,7 @@ jobs:
           make -C controller docker-build IMG="$CONTROLLER_IMAGE:$IMAGE_TAG"
           kind load docker-image "$CONTROLLER_IMAGE:$IMAGE_TAG"
 
-      - name: Apply the CRDs
+      - name: Apply the Gateway API and Envoy Gateway CRDs
         run: mise run crds:apply
         env:
           KIND_CLUSTER: kind

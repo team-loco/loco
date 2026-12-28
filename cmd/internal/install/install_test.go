@@ -121,7 +121,7 @@ func TestInstallFinishesOnceAndRecordsOnlyOperatorValues(t *testing.T) {
 		Get(t.Context(), solver.GetName(), metav1.GetOptions{})
 	require.NoError(t, err)
 	crd, err := cluster.dynamic.Resource(crdResource).
-		Get(t.Context(), "loco-builds-crds.test.loco", metav1.GetOptions{})
+		Get(t.Context(), "loco-gateway-crds.test.loco", metav1.GetOptions{})
 	require.NoError(t, err)
 	served, err := established(crd)
 	require.NoError(t, err)
@@ -743,16 +743,13 @@ func publish(t *testing.T, version string, templates map[string]string) Release 
 		release.Images[image] = "registry.test/" + image + "@sha256:" + strings.Repeat("a", 64)
 	}
 	server := registryServer(t)
-	for _, artifact := range platformrelease.CRDs {
-		manifest := string(crd(artifact+"s", "test.loco", "v1"))
-		if artifact == "loco-gateway-crd" {
-			manifest = gatewayManifest("v1.5.0", "standard")
-		}
-		release.Artifacts[artifact] = push(t, server, artifact, archive(t, map[string]string{
-			"crd.yaml":           manifest,
+	release.Artifacts[platformrelease.GatewayCRDs] = push(t, server, platformrelease.GatewayCRDs, archive(
+		t,
+		map[string]string{
+			"crd.yaml":           gatewayManifest("v1.5.0", "standard"),
 			"kustomization.yaml": "kind: Kustomization",
-		}))
-	}
+		},
+	))
 	appVersions := map[string]string{
 		platformrelease.CertManager: certManagerVersion, platformrelease.EnvoyGateway: "v1.10.1",
 	}

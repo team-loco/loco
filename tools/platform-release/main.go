@@ -123,15 +123,13 @@ func (t *tool) execute(options commandOptions) (any, error) {
 		if options.base == "" {
 			return nil, errors.New("--base is required")
 		}
-		stale, err := t.unbumped(options.base)
+		stale, err := t.staleGatewayCRDs(options.base)
 		if err != nil {
 			return nil, err
 		}
-		if len(stale) != 0 {
+		if stale {
 			return nil, fmt.Errorf(
-				"changed since %s without a version bump: %s",
-				options.base,
-				strings.Join(stale, ", "),
+				"gateway-helm changed since %s without a higher gateway version in %s", options.base, crdVersions,
 			)
 		}
 		return nil, nil

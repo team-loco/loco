@@ -1,0 +1,916 @@
+{{- if .Values.crds.enabled }}
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+    helm.sh/resource-policy: keep
+  name: placements.infra.loco.io
+spec:
+  group: infra.loco.io
+  names:
+    kind: Placement
+    listKind: PlacementList
+    plural: placements
+    singular: placement
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      schema:
+        openAPIV3Schema:
+          description: Placement is the Schema for the placements API
+          properties:
+            apiVersion:
+              description: |-
+                APIVersion defines the versioned schema of this representation of an object.
+                Servers should convert recognized schemas to the latest internal value, and
+                may reject unrecognized values.
+                More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+              type: string
+            kind:
+              description: |-
+                Kind is a string value representing the REST resource this object represents.
+                Servers may infer this from the endpoint the client submits requests to.
+                Cannot be updated.
+                In CamelCase.
+                More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+              type: string
+            metadata:
+              type: object
+            spec:
+              description: spec defines the desired state of Placement
+              properties:
+                bucketSpec:
+                  description: |-
+                    BucketSpec is one S3 bucket in the cluster's shared object store, with its own user whose
+                    keys arrive in the env Secret EnvSecretRef names.
+                  properties:
+                    bucketName:
+                      description: |-
+                        BucketName is the bucket's name in S3 requests and the first label of its virtual-hosted
+                        hostname: 3 to 63 lowercase letters, digits and hyphens, starting and ending with a letter
+                        or digit. A dot would put the hostname outside the wildcard certificate.
+                      pattern: ^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$
+                      type: string
+                      x-kubernetes-validations:
+                        - message: bucketName is immutable
+                          rule: self == oldSelf
+                    corsRules:
+                      description: CORSRules let websites use the bucket from the browser; the first rule that matches a request answers it.
+                      items:
+                        description: BucketCORSRule lets pages of Origins send requests to the bucket and read its answers.
+                        properties:
+                          exposedHeaders:
+                            items:
+                              maxLength: 100
+                              pattern: ^[A-Za-z0-9._-]+$
+                              type: string
+                            maxItems: 20
+                            type: array
+                            x-kubernetes-list-type: atomic
+                          maxAgeSeconds:
+                            description: MaxAgeSeconds is how long a browser may reuse the answer to a preflight request.
+                            format: int32
+                            maximum: 86400
+                            minimum: 0
+                            type: integer
+                          methods:
+                            items:
+                              enum:
+                                - GET
+                                - HEAD
+                                - PUT
+                                - POST
+                                - DELETE
+                              type: string
+                            maxItems: 5
+                            minItems: 1
+                            type: array
+                            x-kubernetes-list-type: atomic
+                          origins:
+                            description: Origins are each scheme://host[:port] with at most one "*", or "*" for every website.
+                            items:
+                              maxLength: 255
+                              pattern: ^([*]|[a-z][a-z0-9+.-]*://([a-z0-9._-]+(:([0-9]{1,5}|[*]))?|[a-z0-9._-]*[*][a-z0-9._-]*(:[0-9]{1,5})?))$
+                              type: string
+                            maxItems: 20
+                            minItems: 1
+                            type: array
+                            x-kubernetes-list-type: atomic
+                          requestHeaders:
+                            description: RequestHeaders are header names, or "*" for any.
+                            items:
+                              maxLength: 100
+                              pattern: ^([*]|[A-Za-z0-9._-]+)$
+                              type: string
+                            maxItems: 20
+                            type: array
+                            x-kubernetes-list-type: atomic
+                        required:
+                          - maxAgeSeconds
+                          - methods
+                          - origins
+                        type: object
+                      maxItems: 10
+                      type: array
+                      x-kubernetes-list-type: atomic
+                    envSecretRef:
+                      description: EnvSecretRef names the staged Secret that holds the bucket user's keys.
+                      properties:
+                        name:
+                          minLength: 1
+                          type: string
+                        revision:
+                          format: int64
+                          minimum: 1
+                          type: integer
+                      required:
+                        - name
+                        - revision
+                      type: object
+                    expiryRules:
+                      description: |-
+                        ExpiryRules delete objects a number of days after they were written. Where rules overlap,
+                        the one with fewer days wins.
+                      items:
+                        description: BucketExpiryRule deletes the objects under Prefix Days after they were written.
+                        properties:
+                          days:
+                            format: int32
+                            maximum: 9999
+                            minimum: 1
+                            type: integer
+                          prefix:
+                            description: Prefix is a folder such as "tmp/" or "exports/2026/"; empty covers every object.
+                            maxLength: 1024
+                            pattern: ^([^/]+/)*$
+                            type: string
+                        required:
+                          - days
+                          - prefix
+                        type: object
+                      maxItems: 100
+                      type: array
+                      x-kubernetes-list-map-keys:
+                        - prefix
+                      x-kubernetes-list-type: map
+                    orgStorageFull:
+                      description: |-
+                        OrgStorageFull pauses the bucket's writes: every bucket of its organization together stores the
+                        organization's bucket storage limit or more. Reads, lists and deletes still work.
+                      type: boolean
+                  required:
+                    - bucketName
+                  type: object
+                deploymentId:
+                  type: string
+                disk:
+                  description: |-
+                    Disk is the local disk, writable layer and logs, each container of a service or job requests
+                    and is evicted past. A bucket has no container.
+                  minLength: 1
+                  type: string
+                environmentId:
+                  minLength: 1
+                  type: string
+                  x-kubernetes-validations:
+                    - message: environmentId is immutable
+                      rule: self == oldSelf
+                environmentName:
+                  type: string
+                jobSpec:
+                  description: JobSpec runs the container as one Kubernetes Job per scheduled tick or manual run.
+                  properties:
+                    cancelJobUids:
+                      description: CancelJobUIDs are the Jobs whose runs the control plane wants stopped.
+                      items:
+                        minLength: 1
+                        type: string
+                      maxItems: 20
+                      type: array
+                      x-kubernetes-list-type: set
+                    cancelRunIds:
+                      description: CancelRunIDs are the manual runs the control plane wants stopped, started or not.
+                      items:
+                        maxLength: 63
+                        minLength: 1
+                        type: string
+                      maxItems: 10
+                      type: array
+                      x-kubernetes-list-type: set
+                    container:
+                      description: 'ContainerSpec is the container every resource type runs: its image, entrypoint and environment.'
+                      properties:
+                        args:
+                          description: Args replaces the image CMD. Without it the image's CMD is passed to the entrypoint.
+                          items:
+                            type: string
+                          maxItems: 100
+                          type: array
+                        command:
+                          description: Command replaces the image ENTRYPOINT. Without it the image's ENTRYPOINT runs.
+                          items:
+                            minLength: 1
+                            type: string
+                          maxItems: 100
+                          type: array
+                        env:
+                          additionalProperties:
+                            type: string
+                          type: object
+                        envSecretRef:
+                          description: |-
+                            EnvSecretRef names the agent's staged Secret that holds a placement's secret values and the
+                            placement revision whose values it must carry.
+                          properties:
+                            name:
+                              minLength: 1
+                              type: string
+                            revision:
+                              format: int64
+                              minimum: 1
+                              type: integer
+                          required:
+                            - name
+                            - revision
+                          type: object
+                        image:
+                          minLength: 1
+                          type: string
+                        observability:
+                          default: {}
+                          description: ObservabilityConfig controls automatic application SDK environment configuration and trace sampling.
+                          properties:
+                            injectOtel:
+                              default: true
+                              description: InjectOtel supplies SDK environment defaults for each variable the application does not set itself.
+                              type: boolean
+                            traceSampling:
+                              default: 100
+                              description: TraceSampling is the percent of traces kept by the gateway and by the injected SDK sampler.
+                              format: int32
+                              maximum: 100
+                              minimum: 0
+                              type: integer
+                          type: object
+                        platform:
+                          enum:
+                            - linux/amd64
+                            - linux/arm64
+                          type: string
+                      required:
+                        - image
+                        - platform
+                      type: object
+                    manualRuns:
+                      description: ManualRuns are the run ids the control plane wants started, oldest first.
+                      items:
+                        maxLength: 63
+                        minLength: 1
+                        type: string
+                      maxItems: 10
+                      type: array
+                      x-kubernetes-list-type: set
+                    resources:
+                      description: ContainerResources is the CPU and memory a container requests and is limited to.
+                      properties:
+                        cpu:
+                          minLength: 1
+                          type: string
+                        memory:
+                          minLength: 1
+                          type: string
+                      required:
+                        - cpu
+                        - memory
+                      type: object
+                    retries:
+                      description: Retries is how many more pods a failed run may start.
+                      format: int32
+                      maximum: 5
+                      minimum: 0
+                      type: integer
+                    schedule:
+                      description: |-
+                        Schedule is a five-field cron expression or one of @yearly, @annually, @monthly, @weekly,
+                        @daily, @midnight and @hourly. Empty runs only on request.
+                      maxLength: 256
+                      type: string
+                    suspend:
+                      description: 'Suspend pauses the schedule: no scheduled run starts and no tick is recorded as missed; manual runs still start.'
+                      type: boolean
+                    timeZone:
+                      description: TimeZone is the IANA zone the schedule is read in; empty means UTC.
+                      type: string
+                    timeoutSeconds:
+                      description: TimeoutSeconds bounds a whole run, retries included.
+                      format: int32
+                      maximum: 86400
+                      minimum: 1
+                      type: integer
+                  required:
+                    - container
+                    - resources
+                    - timeoutSeconds
+                  type: object
+                organizationId:
+                  type: string
+                placementId:
+                  minLength: 1
+                  type: string
+                  x-kubernetes-validations:
+                    - message: placementId is immutable
+                      rule: self == oldSelf
+                region:
+                  minLength: 1
+                  type: string
+                resourceId:
+                  type: string
+                restartedAt:
+                  description: RestartedAt is when the resource was last restarted; a new value replaces its replicas.
+                  type: string
+                serviceSpec:
+                  description: ServiceSpec contains service-specific deployment and resource configuration
+                  properties:
+                    deployTimeoutSeconds:
+                      description: DeployTimeoutSeconds is how long a new placement revision has to become healthy before Loco stops it.
+                      format: int32
+                      maximum: 3600
+                      minimum: 60
+                      type: integer
+                    deployment:
+                      description: Deployment info (current or requested)
+                      properties:
+                        args:
+                          description: Args replaces the image CMD. Without it the image's CMD is passed to the entrypoint.
+                          items:
+                            type: string
+                          maxItems: 100
+                          type: array
+                        command:
+                          description: Command replaces the image ENTRYPOINT. Without it the image's ENTRYPOINT runs.
+                          items:
+                            minLength: 1
+                            type: string
+                          maxItems: 100
+                          type: array
+                        env:
+                          additionalProperties:
+                            type: string
+                          type: object
+                        envSecretRef:
+                          description: |-
+                            EnvSecretRef names the agent's staged Secret that holds a placement's secret values and the
+                            placement revision whose values it must carry.
+                          properties:
+                            name:
+                              minLength: 1
+                              type: string
+                            revision:
+                              format: int64
+                              minimum: 1
+                              type: integer
+                          required:
+                            - name
+                            - revision
+                          type: object
+                        healthCheck:
+                          description: HealthCheckSpec describes readiness/liveness checks
+                          properties:
+                            failThreshold:
+                              format: int32
+                              minimum: 1
+                              type: integer
+                            interval:
+                              format: int32
+                              minimum: 1
+                              type: integer
+                            path:
+                              minLength: 1
+                              type: string
+                            startupGracePeriod:
+                              format: int32
+                              minimum: 0
+                              type: integer
+                            timeout:
+                              format: int32
+                              minimum: 1
+                              type: integer
+                          required:
+                            - failThreshold
+                            - interval
+                            - path
+                            - timeout
+                          type: object
+                        image:
+                          minLength: 1
+                          type: string
+                        observability:
+                          default: {}
+                          description: ObservabilityConfig controls automatic application SDK environment configuration and trace sampling.
+                          properties:
+                            injectOtel:
+                              default: true
+                              description: InjectOtel supplies SDK environment defaults for each variable the application does not set itself.
+                              type: boolean
+                            traceSampling:
+                              default: 100
+                              description: TraceSampling is the percent of traces kept by the gateway and by the injected SDK sampler.
+                              format: int32
+                              maximum: 100
+                              minimum: 0
+                              type: integer
+                          type: object
+                        platform:
+                          enum:
+                            - linux/amd64
+                            - linux/arm64
+                          type: string
+                        port:
+                          description: |-
+                            Port is the port the service listens on. Without it the service is a worker: it gets no
+                            Service, no route and no readiness probe.
+                          format: int32
+                          maximum: 65535
+                          minimum: 1
+                          type: integer
+                      required:
+                        - image
+                        - platform
+                      type: object
+                    resources:
+                      description: Resources (CPU, Memory, Replicas, Scalers)
+                      properties:
+                        cpu:
+                          minLength: 1
+                          type: string
+                        memory:
+                          minLength: 1
+                          type: string
+                        replicas:
+                          properties:
+                            max:
+                              format: int32
+                              minimum: 1
+                              type: integer
+                            min:
+                              format: int32
+                              minimum: 1
+                              type: integer
+                          required:
+                            - max
+                            - min
+                          type: object
+                        scalers:
+                          properties:
+                            cpuTarget:
+                              format: int32
+                              type: integer
+                            enabled:
+                              type: boolean
+                          type: object
+                      required:
+                        - cpu
+                        - memory
+                        - replicas
+                      type: object
+                    restartPolicy:
+                      description: |-
+                        RestartPolicySpec decides when a replica's exits stop the revision. Under on-failure, the exit past
+                        MaxRestarts before the replica stays up for the controller's health window stops it; under never,
+                        the first exit; under always, none.
+                      properties:
+                        maxRestarts:
+                          description: MaxRestarts is the on-failure budget.
+                          format: int32
+                          maximum: 5
+                          minimum: 1
+                          type: integer
+                        mode:
+                          enum:
+                            - on-failure
+                            - always
+                            - never
+                          type: string
+                      required:
+                        - mode
+                      type: object
+                    routing:
+                      description: Routing exposes the service to the internet. Without it the service gets no HTTPRoute and no gateway ingress.
+                      properties:
+                        hostName:
+                          minLength: 1
+                          type: string
+                        idleTimeout:
+                          format: int32
+                          minimum: 1
+                          type: integer
+                        pathPrefix:
+                          minLength: 1
+                          type: string
+                      required:
+                        - hostName
+                        - idleTimeout
+                        - pathPrefix
+                      type: object
+                  required:
+                    - deployTimeoutSeconds
+                    - deployment
+                    - resources
+                    - restartPolicy
+                  type: object
+                slug:
+                  type: string
+                type:
+                  description: 'Type is the resource type: SERVICE, JOB or BUCKET.'
+                  type: string
+                workspaceId:
+                  type: string
+              required:
+                - environmentId
+                - placementId
+                - region
+                - type
+              type: object
+              x-kubernetes-validations:
+                - message: a bucket takes no disk and every other type needs one
+                  rule: 'self.type == ''BUCKET'' ? !has(self.disk) : has(self.disk)'
+            status:
+              description: status defines the observed state of Placement
+              properties:
+                appliedSpec:
+                  description: |-
+                    AppliedSpec digests the inputs and owned objects of the last completed spec reconcile of a service;
+                    while it matches, a reconcile only refreshes status.
+                  type: string
+                job:
+                  description: JobStatus is the controller's schedule cursor and run claim for a job Placement.
+                  properties:
+                    activeRun:
+                      description: ActiveRun holds the one-run claim; a scheduled run whose ScheduledAt is after LastTick is still being created.
+                      properties:
+                        jobName:
+                          type: string
+                        runId:
+                          description: 'RunID is the run the Job serves: a ManualRuns id, or one the controller minted for a tick.'
+                          type: string
+                        scheduledAt:
+                          description: ScheduledAt is the tick of a scheduled run, or when the controller claimed a manual run.
+                          format: date-time
+                          type: string
+                        trigger:
+                          description: JobTrigger is what started a run.
+                          enum:
+                            - Schedule
+                            - Manual
+                          type: string
+                      required:
+                        - jobName
+                        - runId
+                        - scheduledAt
+                        - trigger
+                      type: object
+                    lastTick:
+                      description: LastTick is the newest tick the controller has handled, started or missed.
+                      format: date-time
+                      type: string
+                    missed:
+                      description: Missed holds the missed ticks the control plane has not acknowledged, oldest first.
+                      items:
+                        description: JobMissedTick is one scheduled tick that started no run.
+                        properties:
+                          at:
+                            format: date-time
+                            type: string
+                          blockedBy:
+                            description: BlockedBy is the Job of the run still going at a StillRunning tick.
+                            type: string
+                          reason:
+                            description: JobMissedReason is why a scheduled tick started no run.
+                            enum:
+                              - ClusterDown
+                              - StillRunning
+                              - Backlog
+                              - ScheduleChanged
+                            type: string
+                        required:
+                          - at
+                          - reason
+                        type: object
+                      maxItems: 288
+                      type: array
+                    nextTick:
+                      description: NextTick is the next scheduled tick; unset while suspended.
+                      format: date-time
+                      type: string
+                    schedule:
+                      description: Schedule and TimeZone are the schedule LastTick belongs to.
+                      type: string
+                    startedManualRuns:
+                      description: StartedManualRuns are the ManualRuns ids already turned into Jobs.
+                      items:
+                        type: string
+                      type: array
+                      x-kubernetes-list-type: set
+                    timeZone:
+                      type: string
+                  type: object
+                observedDeploymentId:
+                  type: string
+                observedPlacementRevision:
+                  format: int64
+                  type: integer
+                readyReplicas:
+                  format: int32
+                  type: integer
+                rollout:
+                  properties:
+                    available:
+                      description: |-
+                        Available is every desired replica of the current revision counted: ready for a service, available for a worker.
+                        A deployed revision stays available while replicas are added, as long as every replica that was ready still is.
+                      type: boolean
+                    deadline:
+                      description: Deadline is set while the current placement revision has not become healthy with every replica available.
+                      properties:
+                        at:
+                          format: date-time
+                          type: string
+                        placementRevision:
+                          format: int64
+                          type: integer
+                      required:
+                        - at
+                        - placementRevision
+                      type: object
+                    deployedRevision:
+                      description: DeployedRevision is the newest placement revision that became healthy with every replica available.
+                      format: int64
+                      type: integer
+                    desiredReplicas:
+                      format: int32
+                      type: integer
+                    healthy:
+                      description: Healthy is Available with no current replica restarted within the controller's health window.
+                      type: boolean
+                    healthyAt:
+                      description: HealthyAt is when an available rollout becomes healthy if no replica restarts again.
+                      format: date-time
+                      type: string
+                    problem:
+                      properties:
+                        detail:
+                          description: Detail is the cause in plain words; the facts hold its numbers.
+                          maxLength: 1024
+                          type: string
+                        facts:
+                          description: ProblemFacts are the numbers a problem reports; a fact the problem does not have is unset.
+                          properties:
+                            exitCode:
+                              description: ExitCode is how the replica's container last exited.
+                              format: int32
+                              type: integer
+                            maxRestarts:
+                              description: MaxRestarts is the restarts the restart policy allows; unset without a limit.
+                              format: int32
+                              type: integer
+                            restarts:
+                              description: Restarts is the replica's restarts since it last stayed up for the health window.
+                              format: int32
+                              type: integer
+                          type: object
+                        reason:
+                          enum:
+                            - build_failed
+                            - apply_failed
+                            - reconcile_failed
+                            - unschedulable
+                            - image_pull_failed
+                            - config_error
+                            - restarting
+                            - restarts_exhausted
+                            - out_of_memory
+                            - health_check_failing
+                            - deploy_timeout
+                            - unclean_shutdown
+                          type: string
+                        replica:
+                          type: string
+                        since:
+                          format: date-time
+                          type: string
+                      required:
+                        - reason
+                      type: object
+                    provenRevision:
+                      description: |-
+                        ProvenRevision is the newest placement revision whose replicas all served for the health window
+                        without a restart.
+                      format: int64
+                      type: integer
+                    replicas:
+                      items:
+                        properties:
+                          deploymentId:
+                            type: string
+                          detail:
+                            maxLength: 512
+                            type: string
+                          lastExit:
+                            description: LastExit is the most recent container exit the kubelet recorded.
+                            properties:
+                              exitCode:
+                                format: int32
+                                type: integer
+                              finishedAt:
+                                format: date-time
+                                type: string
+                              reason:
+                                type: string
+                            required:
+                              - exitCode
+                            type: object
+                          lastRestart:
+                            description: LastRestart is the exit the kubelet most recently restarted the replica after.
+                            properties:
+                              at:
+                                format: date-time
+                                type: string
+                              cause:
+                                enum:
+                                  - exit
+                                  - health_check
+                                  - out_of_memory
+                                type: string
+                              exitCode:
+                                format: int32
+                                type: integer
+                            required:
+                              - at
+                              - cause
+                              - exitCode
+                            type: object
+                          name:
+                            type: string
+                          node:
+                            type: string
+                          placementRevision:
+                            format: int64
+                            type: integer
+                          ready:
+                            type: boolean
+                          restartPolicy:
+                            description: |-
+                              RestartPolicy is the policy the controller evaluated for this replica's revision.
+                              Unset for replicas outside the current placement revision.
+                            properties:
+                              maxRestarts:
+                                description: MaxRestarts is the on-failure budget.
+                                format: int32
+                                maximum: 5
+                                minimum: 1
+                                type: integer
+                              mode:
+                                enum:
+                                  - on-failure
+                                  - always
+                                  - never
+                                type: string
+                            required:
+                              - mode
+                            type: object
+                          restarts:
+                            format: int32
+                            type: integer
+                          restartsAt:
+                            description: |-
+                              RestartsAt lists the replica's restarts since the start of its newest run that lasted the
+                              controller's health window, oldest first.
+                            items:
+                              format: date-time
+                              type: string
+                            maxItems: 21
+                            type: array
+                          startedAt:
+                            description: StartedAt is when the kubelet started the pod, or its creation time before that.
+                            format: date-time
+                            type: string
+                          state:
+                            enum:
+                              - Scheduling
+                              - Pulling
+                              - Starting
+                              - Serving
+                              - Failing
+                              - Stopping
+                              - Stopped
+                              - Killed
+                              - Unknown
+                            type: string
+                          stateDeadline:
+                            description: StateDeadline is set only while Stopping.
+                            format: date-time
+                            type: string
+                          stateSince:
+                            format: date-time
+                            type: string
+                          uid:
+                            type: string
+                        required:
+                          - name
+                          - state
+                          - uid
+                        type: object
+                      type: array
+                      x-kubernetes-list-map-keys:
+                        - uid
+                      x-kubernetes-list-type: map
+                    stopped:
+                      description: |-
+                        StoppedRevision is a placement revision Loco stopped: a replica used up its restart policy, or
+                        the revision did not become healthy within its deploy timeout.
+                      properties:
+                        at:
+                          format: date-time
+                          type: string
+                        detail:
+                          maxLength: 1024
+                          type: string
+                        facts:
+                          description: ProblemFacts are the numbers a problem reports; a fact the problem does not have is unset.
+                          properties:
+                            exitCode:
+                              description: ExitCode is how the replica's container last exited.
+                              format: int32
+                              type: integer
+                            maxRestarts:
+                              description: MaxRestarts is the restarts the restart policy allows; unset without a limit.
+                              format: int32
+                              type: integer
+                            restarts:
+                              description: Restarts is the replica's restarts since it last stayed up for the health window.
+                              format: int32
+                              type: integer
+                          type: object
+                        lastRestart:
+                          properties:
+                            at:
+                              format: date-time
+                              type: string
+                            cause:
+                              enum:
+                                - exit
+                                - health_check
+                                - out_of_memory
+                              type: string
+                            exitCode:
+                              format: int32
+                              type: integer
+                          required:
+                            - at
+                            - cause
+                            - exitCode
+                          type: object
+                        placementRevision:
+                          format: int64
+                          type: integer
+                        reason:
+                          enum:
+                            - build_failed
+                            - apply_failed
+                            - reconcile_failed
+                            - unschedulable
+                            - image_pull_failed
+                            - config_error
+                            - restarting
+                            - restarts_exhausted
+                            - out_of_memory
+                            - health_check_failing
+                            - deploy_timeout
+                            - unclean_shutdown
+                          type: string
+                        replica:
+                          description: Replica is the replica whose restarts stopped the revision.
+                          type: string
+                        restarts:
+                          description: Restarts is how many times the replica restarted since it last stayed up for the health window.
+                          format: int32
+                          type: integer
+                        rollout:
+                          description: Rollout is set when a previous version took the stopped revision's place.
+                          type: boolean
+                      required:
+                        - at
+                        - placementRevision
+                        - reason
+                      type: object
+                  type: object
+              type: object
+          required:
+            - spec
+          type: object
+      served: true
+      storage: true
+      subresources:
+        status: {}
+{{- end }}

@@ -137,6 +137,12 @@ cluster:
   # @schema enum: [apps, builds, all]
   role: all
 
+# The Placement CRD and, when cluster.role runs builds, the Build CRD. Helm upgrades them with the
+# release and keeps them on uninstall.
+# @schema additionalProperties: false
+crds:
+  enabled: true
+
 # @schema additionalProperties: false
 agent:
   # @schema additionalProperties: false

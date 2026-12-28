@@ -21,11 +21,11 @@ jobs:
       - run: mise run test:platform-release
       - run: mise run test:platform-render
       - run: mise run test:gitops
-      - name: Check that changed CRD bundles bump their versions
+      - name: Check that a changed gateway-helm dependency bumps its CRD bundle version
         env:
           BASE_REF: ${{ github.base_ref }}
         run: mise run lint:crd-versions "origin/$BASE_REF"
-      - name: Check that mirrored charts and CRD bundles match the versions already published
+      - name: Check that mirrored charts and the Gateway CRD bundle match the versions already published
         env:
           RELEASE_REPOSITORY: ${{ github.repository }}
         run: mise run lint:published-versions "${RELEASE_REPOSITORY,,}"
