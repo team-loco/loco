@@ -6,8 +6,8 @@ Run mise commands from the repository root.
   the change and passes after it. Assert the changed property; do not use `matchSnapshot`.
   See [TESTING.md](TESTING.md) for `mise run lint:charts`, `mise run test:charts` and the
   collector configuration tests that use pytest.
-- Bump the chart version when a packaged file changes; `lint:charts` enforces this.
-  `tests/` and `ci/` are not packaged.
+- Leave `version` in `Chart.yaml` at `0.0.0`. A release packages each chart at the Loco version,
+  with its image digests and `releaseVersion` as the defaults in `values.yaml`.
 - After changing `values.yaml` schema annotations, run `mise run chart:schema`.
   Do not edit generated `values.schema.json` files directly.
 - Charts do not install CRDs. Before installing charts, run `mise run crds:apply` to apply

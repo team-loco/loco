@@ -24,15 +24,14 @@ mise run lint:charts
 
 - Chart.yaml against ct's schema
 - yamllint on Chart.yaml, values.yaml and `ci/*-values.yaml`
-- a version above the one on `origin/main`
 - `helm lint` with each `ci/*-values.yaml`, which also validates the values against the schema
 
-For pull requests, CI checks the proposed commit against its most recent shared ancestor with the current base branch. Chart selection and old versions use that ancestor. On pushes, CI compares against the commit before the push. Local runs use `origin/main` by default.
+For pull requests, CI checks the proposed commit against its most recent shared ancestor with the current base branch. Chart selection uses that ancestor. On pushes, CI compares against the commit before the push. Local runs use `origin/main` by default.
 
-`.ct.yaml` holds the configuration. Files a chart's `.helmignore` excludes, such as `ci/` and `tests/`, need no version bump. Arguments after `--` go to `ct lint`; to lint both charts without the version check:
+`.ct.yaml` holds the configuration. Arguments after `--` go to `ct lint`; to lint both charts:
 
 ```sh
-mise run lint:charts -- --all --check-version-increment=false
+mise run lint:charts -- --all
 ```
 
 After editing a `# @schema` annotation, regenerate the schemas:

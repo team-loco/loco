@@ -15,7 +15,6 @@ import (
 const (
 	artifactsCommand      = "artifacts"
 	bundleCommand         = "bundle"
-	mainCommand           = "main"
 	checkPublishedCommand = "check-published"
 	localCommand          = "local"
 )
@@ -37,13 +36,13 @@ func parseOptions(args []string) (commandOptions, error) {
 	options := commandOptions{}
 	if len(args) == 0 {
 		return options, errors.New(
-			"usage: platform-release {artifacts|bundle|main|local|check-published|check-versions|render} [flags]",
+			"usage: platform-release {artifacts|bundle|local|check-published|check-versions|render} [flags]",
 		)
 	}
 	options.mode = args[0]
 	flags := flag.NewFlagSet(options.mode, flag.ContinueOnError)
 	switch options.mode {
-	case artifactsCommand, bundleCommand, mainCommand, localCommand:
+	case artifactsCommand, bundleCommand, localCommand:
 		flags.StringVar(&options.repository, "repository", "", "Artifact owner/repository")
 		if options.mode != localCommand {
 			flags.StringVar(&options.commit, "commit", "", "Source commit")
@@ -65,7 +64,7 @@ func parseOptions(args []string) (commandOptions, error) {
 		flags.StringVar(&options.base, "base", "", "Comparison ref")
 	case "render":
 		flags.StringVar(&options.input, "manifest", "", "Release manifest JSON")
-		flags.StringVar(&options.output, "output", "", "Bundle output directory")
+		flags.StringVar(&options.output, "output", "", "Output directory for the bundle and the Loco charts")
 	default:
 		return options, fmt.Errorf("unknown command: %s", options.mode)
 	}
@@ -108,7 +107,7 @@ func (options commandOptions) registry() (*registry, error) {
 			return nil, errors.New("--push, --address, --username and --password are required")
 		}
 		host = options.push
-	} else if options.mode != mainCommand && options.mode != checkPublishedCommand {
+	} else if options.mode != checkPublishedCommand {
 		username = os.Getenv("GITHUB_ACTOR")
 		password = os.Getenv("GH_TOKEN")
 		if username == "" || password == "" {
@@ -146,8 +145,6 @@ func (t *tool) execute(options commandOptions) (any, error) {
 	switch options.mode {
 	case localCommand:
 		return t.localRelease(r, localOptions{options.address, options.prebuilt, options.cache})
-	case mainCommand:
-		return t.mainRelease(options.commit, r)
 	case checkPublishedCommand:
 		return nil, t.checkPublished(r)
 	case artifactsCommand:

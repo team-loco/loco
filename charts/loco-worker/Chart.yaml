@@ -2,7 +2,8 @@ apiVersion: v2
 name: loco-worker
 description: "Loco worker cluster: agent, controllers, Envoy Gateway and OpenTelemetry collectors"
 type: application
-version: 0.4.65
+# A release packages the chart at the Loco version.
+version: 0.0.0
 dependencies:
     - name: metrics-server
       version: 3.14.0

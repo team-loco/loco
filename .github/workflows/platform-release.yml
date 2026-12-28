@@ -25,7 +25,7 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: mise run lint:crd-versions "origin/$BASE_REF"
-      - name: Check that packaged charts and CRD bundles match the versions already published
+      - name: Check that mirrored charts and CRD bundles match the versions already published
         env:
           RELEASE_REPOSITORY: ${{ github.repository }}
         run: mise run lint:published-versions "${RELEASE_REPOSITORY,,}"
@@ -58,7 +58,7 @@ jobs:
           mise run test:platform-render
           mise run test:gitops
 
-      - name: Publish every chart and CRD bundle version not yet in the registry
+      - name: Publish every CRD bundle and mirrored chart version not yet in the registry
         env:
           RELEASE_REPOSITORY: ${{ github.repository }}
         run: |

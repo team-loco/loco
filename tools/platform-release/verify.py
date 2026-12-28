@@ -1,4 +1,3 @@
-import io
 import json
 import subprocess
 import tarfile
@@ -14,16 +13,7 @@ def run(*args):
     return subprocess.check_output(args, cwd=ROOT, text=True).strip()
 
 
-def archive_files(data):
-    with tarfile.open(fileobj=io.BytesIO(data)) as archive:
-        return {
-            entry.name: archive.extractfile(entry).read()
-            for entry in archive.getmembers()
-            if entry.isfile()
-        }
-
-
-FIXTURE_VERSION = "0.0.0"
+FIXTURE_VERSION = "1.2.3"
 FIXTURE_COMMIT = "a" * 40
 FIXTURE_DIGEST = "sha256:" + "b" * 64
 
@@ -121,16 +111,17 @@ def main():
                 raise RuntimeError("bundle layer rendered no resources")
         name = "loco-worker"
         hr = json.loads(files["layers/worker/" + name + "-helmrelease.yaml"])
-        values = hr["spec"]["values"]
-        values["certManager"] = {
-            "issuer": {
-                "email": "release-test@example.invalid",
-                "solvers": [{"dns01": {"route53": {"region": "us-east-1"}}}],
-            }
-        }
-        values["global"] = {
-            "region": "release-test-region",
-            "exporter": {"endpoint": "https://ingest.release-test.example.invalid"},
+        values = {
+            "certManager": {
+                "issuer": {
+                    "email": "release-test@example.invalid",
+                    "solvers": [{"dns01": {"route53": {"region": "us-east-1"}}}],
+                }
+            },
+            "global": {
+                "region": "release-test-region",
+                "exporter": {"endpoint": "https://ingest.release-test.example.invalid"},
+            },
         }
         path = temp / (name + "-values.json")
         path.write_text(json.dumps(values))
@@ -138,7 +129,7 @@ def main():
             "helm",
             "template",
             name,
-            str(ROOT / "charts" / name),
+            str(temp / (name + ".tgz")),
             "--namespace",
             hr["spec"]["targetNamespace"],
             "--include-crds",
@@ -150,19 +141,19 @@ def main():
             raise RuntimeError(
                 name + " rendered CRDs despite independent CRD ownership"
             )
-        pinned_images = set()
-        for item in resources:
-            if item.get("kind") == "Deployment":
-                for container in item["spec"]["template"]["spec"]["containers"]:
-                    image = container["image"]
-                    if image.startswith("ghcr.io/example/platform-"):
-                        if not image.endswith("@" + FIXTURE_DIGEST):
-                            raise RuntimeError(
-                                "Loco deployment image is not digest pinned"
-                            )
-                        pinned_images.add(image)
-        if not pinned_images:
-            raise RuntimeError("chart rendered no digest-pinned Loco deployments")
+        tag = f"sha-{FIXTURE_COMMIT}@{FIXTURE_DIGEST}"
+        repository = {name: image.split("@")[0] for name, image in images.items()}
+        for reference in (
+            f"{repository['agent']}:{tag}",
+            f"{repository['controller']}:{tag}",
+            f'\\"repository\\":\\"{repository["builder"]}\\",\\"tag\\":\\"{tag}\\"',
+        ):
+            if reference not in rendered:
+                raise RuntimeError(f"worker chart does not render {reference}")
+        if "ghcr.io/team-loco/" in rendered:
+            raise RuntimeError(
+                "worker chart renders a Loco image the release does not pin"
+            )
         gateway_chart = next(
             (ROOT / "charts/loco-worker/charts").glob("gateway-helm-*.tgz")
         )
@@ -225,11 +216,6 @@ def main():
                 }
             },
         }
-        cp_pinned = json.loads(
-            files["layers/control-plane/loco-control-plane-helmrelease.yaml"]
-        )["spec"]["values"]
-        for component in ("api", "ui", "obsProxy"):
-            cp_values.setdefault(component, {})["image"] = cp_pinned[component]["image"]
         cp_path = temp / "control-plane-values.json"
         cp_path.write_text(json.dumps(cp_values))
         cp_resources = documents(
@@ -237,7 +223,7 @@ def main():
                 "helm",
                 "template",
                 "regional",
-                str(ROOT / "charts/loco-control-plane"),
+                str(temp / "loco-control-plane.tgz"),
                 "--namespace",
                 "loco-system",
                 "--values",
@@ -279,7 +265,7 @@ def main():
                 "helm",
                 "template",
                 "regional",
-                str(ROOT / "charts/loco-control-plane"),
+                str(temp / "loco-control-plane.tgz"),
                 "--namespace",
                 "loco-system",
                 "--values",
@@ -309,32 +295,13 @@ def main():
                 "the API does not read DATABASE_URL from the CloudNativePG app Secret"
             )
         for name in CHARTS:
-            run(
-                "helm",
-                "package",
-                str(ROOT / "charts" / name),
-                "--destination",
-                directory,
-            )
-            version = documents(
-                run("helm", "show", "chart", str(ROOT / "charts" / name))
-            )[0]["version"]
-            package = temp / (name + "-" + version + ".tgz")
-            metadata = documents(run("helm", "show", "chart", str(package)))[0]
-            if metadata["version"] != version:
-                raise RuntimeError("packaged chart version differs from its Chart.yaml")
-            again = temp / "again"
-            run(
-                "helm",
-                "package",
-                str(ROOT / "charts" / name),
-                "--destination",
-                str(again),
-            )
-            if archive_files((again / package.name).read_bytes()) != archive_files(
-                package.read_bytes()
-            ):
-                raise RuntimeError("packaged chart content is not reproducible")
+            metadata = documents(
+                run("helm", "show", "chart", str(temp / (name + ".tgz")))
+            )[0]
+            if (metadata["version"], metadata["appVersion"]) != (FIXTURE_VERSION,) * 2:
+                raise RuntimeError(
+                    f"packaged {name} does not carry the release version"
+                )
         with tarfile.open(gateway_chart) as archive:
             if not any(
                 "/crds/crds/" in entry.name and entry.isfile()

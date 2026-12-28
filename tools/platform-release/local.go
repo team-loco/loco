@@ -62,15 +62,6 @@ func (t *tool) localRelease(r *registry, options localOptions) (releaseManifest,
 	if err != nil {
 		return manifest, err
 	}
-	names := repositories(r.repository)
-	for _, artifact := range artifacts {
-		// Use the artifact version in its manifest so a new local tag does not force a chart upgrade.
-		digest, publishErr := r.publish(t.ctx, names[artifact.name], version, artifact, true)
-		if publishErr != nil {
-			return manifest, publishErr
-		}
-		manifest.Artifacts[artifact.name] = options.address + "/" + names[artifact.name] + "@" + digest
-	}
 	auth := base64.StdEncoding.EncodeToString([]byte(r.username + ":" + r.password))
 	config := encoded(object{"auths": object{r.host: object{"auth": auth}}})
 	if checkErr := os.WriteFile(filepath.Join(directory, "config.json"), config, 0o600); checkErr != nil {
@@ -105,6 +96,19 @@ func (t *tool) localRelease(r *registry, options localOptions) (releaseManifest,
 		}
 		manifest.Images[name] = result.reference
 		nextCache[name] = result.cache
+	}
+	packaged, err := t.packagedCharts(manifest)
+	if err != nil {
+		return manifest, err
+	}
+	names := repositories(r.repository)
+	for _, artifact := range append(artifacts, packaged...) {
+		// Use the artifact version in its manifest so a new local tag does not force an upgrade.
+		digest, publishErr := r.publish(t.ctx, names[artifact.name], version, artifact, true)
+		if publishErr != nil {
+			return manifest, publishErr
+		}
+		manifest.Artifacts[artifact.name] = options.address + "/" + names[artifact.name] + "@" + digest
 	}
 	files, err := t.bundle(manifest)
 	if err != nil {

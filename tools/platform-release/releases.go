@@ -4,13 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/team-loco/loco/internal/platformrelease"
 )
-
-const mainCommits = 50
 
 func (t *tool) publishArtifacts(commit string, r *registry) (map[string]string, error) {
 	if checkErr := t.validateCommit(commit); checkErr != nil {
@@ -27,32 +24,33 @@ func (t *tool) publishArtifacts(commit string, r *registry) (map[string]string, 
 	}
 	names := repositories(r.repository)
 	result := map[string]string{}
-	public := r.public()
 	for _, artifact := range artifacts {
-		ref, err := r.ensure(
-			t.ctx,
-			names[artifact.name],
-			artifact.version,
-			artifact.data,
-			artifact.config,
-			artifact.mediaType,
-		)
+		ref, err := t.ensurePublic(r, names[artifact.name], artifact)
 		if err != nil {
 			return nil, err
-		}
-		found, err := public.manifest(t.ctx, names[artifact.name], ref, false)
-		if err != nil {
-			return nil, err
-		}
-		if found != ref {
-			return nil, fmt.Errorf("artifact must permit anonymous pulls: %s", artifact.name)
 		}
 		result[artifact.name] = r.host + "/" + names[artifact.name] + ":" + artifact.version + "@" + ref
 	}
 	return result, nil
 }
 
-// checkPublished fails when a packaged chart or CRD bundle differs from the same version in the registry.
+// ensurePublic publishes item, or accepts the same content published before, and requires anonymous pulls.
+func (t *tool) ensurePublic(r *registry, repository string, item artifact) (string, error) {
+	published, err := r.ensure(t.ctx, repository, item.version, item.data, item.config, item.mediaType)
+	if err != nil {
+		return "", err
+	}
+	found, err := r.public().manifest(t.ctx, repository, published, false)
+	if err != nil {
+		return "", err
+	}
+	if found != published {
+		return "", fmt.Errorf("artifact must permit anonymous pulls: %s", item.name)
+	}
+	return published, nil
+}
+
+// checkPublished fails when a mirrored chart or CRD bundle differs from the same version in the registry.
 func (t *tool) checkPublished(r *registry) error {
 	directory, err := os.MkdirTemp("", "loco-release-")
 	if err != nil {
@@ -72,11 +70,12 @@ func (t *tool) checkPublished(r *registry) error {
 	return nil
 }
 
-func (t *tool) published(commit string, r *registry, ref string) (releaseManifest, error) {
+// published returns the CRD bundles, mirrored charts and images CI published for commit.
+func (t *tool) published(commit string, r *registry) (releaseManifest, error) {
 	manifest := releaseManifest{CoreCommit: commit, Artifacts: map[string]string{}, Images: map[string]string{}}
 	names := repositories(r.repository)
 	public := r.public()
-	versions, err := t.versions(ref)
+	versions, err := t.versions()
 	if err != nil {
 		return manifest, err
 	}
@@ -143,11 +142,26 @@ func (t *tool) publishBundle(version, commit string, r *registry) (releaseManife
 	if checkErr := r.assertAbsent(t.ctx, repository, version); checkErr != nil {
 		return releaseManifest{}, checkErr
 	}
-	manifest, err := t.published(commit, r, "")
+	manifest, err := t.published(commit, r)
 	if err != nil {
 		return manifest, err
 	}
 	manifest.Version = version
+	if _, err = t.run("mise", "run", "helm:deps"); err != nil {
+		return manifest, err
+	}
+	packaged, err := t.packagedCharts(manifest)
+	if err != nil {
+		return manifest, err
+	}
+	names := repositories(r.repository)
+	for _, chart := range packaged {
+		published, publishErr := t.ensurePublic(r, names[chart.name], chart)
+		if publishErr != nil {
+			return manifest, publishErr
+		}
+		manifest.Artifacts[chart.name] = r.host + "/" + names[chart.name] + "@" + published
+	}
 	files, err := t.bundle(manifest)
 	if err != nil {
 		return manifest, err
@@ -178,47 +192,4 @@ func (t *tool) publishBundle(version, commit string, r *registry) (releaseManife
 	}
 	fmt.Fprintf(os.Stderr, "published %s/%s:%s@%s\n", r.host, repository, version, digest)
 	return manifest, nil
-}
-
-func (t *tool) newestPublishedCommit(r *registry) (string, error) {
-	commits, err := t.run("git", "rev-list", "--first-parent", "-n", strconv.Itoa(mainCommits), "origin/main")
-	if err != nil {
-		return "", err
-	}
-	for commit := range strings.FieldsSeq(commits) {
-		complete := true
-		for _, name := range platformrelease.Images {
-			found, err := r.manifest(t.ctx, r.repository+"-"+name, "sha-"+commit, true)
-			if err != nil {
-				return "", err
-			}
-			if found == "" {
-				complete = false
-				break
-			}
-		}
-		if complete {
-			return commit, nil
-		}
-	}
-	return "", fmt.Errorf("none of the last %d commits of origin/main has published images", mainCommits)
-}
-
-func (t *tool) mainRelease(commit string, r *registry) (releaseManifest, error) {
-	var err error
-	if commit == "" {
-		commit, err = t.newestPublishedCommit(r)
-		if err != nil {
-			return releaseManifest{}, err
-		}
-	}
-	if !shaPattern.MatchString(commit) {
-		return releaseManifest{}, errors.New("core commit must be a full lowercase Git SHA")
-	}
-	if _, checkErr := t.run("git", "merge-base", "--is-ancestor", commit, "origin/main"); checkErr != nil {
-		return releaseManifest{}, checkErr
-	}
-	manifest, err := t.published(commit, r, commit)
-	manifest.Version = "0.0.0-main.g" + commit[:12]
-	return manifest, err
 }

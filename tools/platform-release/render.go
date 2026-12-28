@@ -33,5 +33,14 @@ func (t *tool) render(input, output string) error {
 			return writeErr
 		}
 	}
+	packaged, err := t.packagedCharts(manifest)
+	if err != nil {
+		return err
+	}
+	for _, chart := range packaged {
+		if writeErr := os.WriteFile(filepath.Join(output, chart.name+".tgz"), chart.data, 0o600); writeErr != nil {
+			return writeErr
+		}
+	}
 	return nil
 }

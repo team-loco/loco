@@ -51,6 +51,28 @@ func testTool(t *testing.T) *tool {
 			),
 		)
 	}
+	write("charts/loco-control-plane/values.yaml", []byte(`# The API.
+api:
+  image:
+    repository: example.invalid/api
+    tag: ""
+  releaseVersion: ""
+  replicaCount: 2 # Kept.
+ui:
+  image: {repository: "", tag: ""}
+obsProxy:
+  image: {repository: "", tag: ""}
+`))
+	write("charts/loco-worker/values.yaml", []byte(`agent:
+  image: {repository: "", tag: ""}
+  releaseVersion: ""
+controller:
+  image: {repository: "", tag: "", pullPolicy: Always}
+builds:
+  builderImage: {repository: "", tag: "", pullPolicy: Always}
+gateway-helm:
+  enabled: true
+`))
 	write(
 		crdVersions,
 		encoded(object{placementsName: fixtureVersion, buildsName: fixtureVersion, gatewayName: fixtureVersion}),
@@ -175,19 +197,20 @@ func (fixture commandFixture) git() error {
 			return err
 		}
 		fmt.Print(string(data))
-	case "rev-list":
-		fmt.Print(strings.Repeat("b", 40))
 	}
 
 	return nil
 }
 
 func (fixture commandFixture) helm() error {
-	name := filepath.Base(fixture.args[2]) + "-0.1.0"
-	if fixture.args[1] == "pull" {
-		name = fixture.args[2] + "-" + fixture.argument("--version")
-	}
+	name := filepath.Base(fixture.args[2]) + "-" + fixture.argument("--version")
 	data, err := fixture.read("chart.tgz")
+	if fixture.args[1] == "package" {
+		var values []byte
+		if values, err = os.ReadFile(filepath.Join(fixture.args[2], "values.yaml")); err == nil {
+			data, err = archive(releaseFiles{"values.yaml": values})
+		}
+	}
 	if err != nil {
 		return err
 	}

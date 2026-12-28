@@ -1,6 +1,6 @@
 name: Release
 
-# Publishes one Loco version: the platform bundle X.Y.Z, then release vX.Y.Z
+# Publishes one Loco version: the Loco charts and platform bundle X.Y.Z, then release vX.Y.Z
 # with the CLI binaries and the bundle's release.json, from the main commit it
 # is dispatched on, once every CI check passes on that commit.
 on:
@@ -56,6 +56,8 @@ jobs:
             version="${major#v}.${minor}.$((patch + 1))"
           fi
           [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || fail "version must be X.Y.Z without a v prefix: $version"
+          # The registry holds charts numbered separately from Loco up to 0.12.83.
+          [[ "$(printf '%s\n' 0.13.0 "$version" | sort -V | sed -n 1p)" == 0.13.0 ]] || fail "version must be 0.13.0 or higher, above every published chart: $version"
           if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
             fail "tag v$version already exists"
           fi
@@ -162,7 +164,7 @@ jobs:
         with:
           password: ${{ env.GH_TOKEN }}
 
-      - name: Publish the platform bundle
+      - name: Publish the Loco charts and the platform bundle
         env:
           RELEASE_REPOSITORY: ${{ github.repository }}
         run: |

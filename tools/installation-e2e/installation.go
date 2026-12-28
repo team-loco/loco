@@ -22,8 +22,8 @@ const (
 	// The baseline is one minor version behind the head, the furthest a worker may trail the control plane.
 	baselineVersion = "0.1.0"
 	headVersion     = "0.2.0"
-	// baselineChartVersion sorts below every version the Loco charts carry.
-	baselineChartVersion = "0.0.1"
+	// baselineChartVersion sorts below the version release:local gives the Loco charts.
+	baselineChartVersion = "0.0.0-baseline"
 )
 
 var errReleaseArtifacts = errors.New("fixture release has no artifacts")

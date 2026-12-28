@@ -187,7 +187,7 @@ stringData:
 
 To skip ACME, set `certManager.issuer.create: false` with the `name` and `kind` of an existing issuer, or serve your own TLS Secret with the worker's `certManager.existingTLSSecret` or the control plane's `gateway.tlsSecretName`. The control plane serves `gateway.tlsSecretName` on every Gateway listener, which limits a Gateway with more than one listener to HTTP/1.1; worker agents need HTTP/2 to the API, so use cert-manager there.
 
-With cert-manager, the control plane issues one Certificate per Gateway hostname. Upgrading from chart 0.12.21 or earlier leaves the shared Certificate's Secret `<release>-tls` in `gatewayNamespace`; nothing reads it, and `kubectl -n <gatewayNamespace> delete secret <release>-tls` removes it. Each listener serves no HTTPS until cert-manager issues its new Certificate.
+With cert-manager, the control plane issues one Certificate per Gateway hostname. Each listener serves no HTTPS until cert-manager issues its new Certificate.
 
 ### DNS records
 
@@ -455,15 +455,15 @@ Each release reads its values from the `<release>-base-values` and `<release>-va
 
 `locoadm` and Flux install the same Helm charts, which Helm can also install from the directory `locoadm init` writes. Loco tests installation through `locoadm` and Flux.
 
-Each release's `release.json` pins its charts, CRDs and images by digest. The registry also holds chart versions that no Loco release uses, so install the charts `release.json` names. Every cluster needs the namespace `loco-system`, the Secrets, the CRDs and these charts, in this order:
+A release publishes `loco-control-plane` and `loco-worker` at its own version, with its image digests as the default values. Its `release.json` pins the other charts and the CRDs by digest. Every cluster needs the namespace `loco-system`, the Secrets, the CRDs and these charts, in this order:
 
 | Release | Namespace | Artifact in `release.json` | Values Loco sets |
 |---|---|---|---|
 | `cert-manager` | `cert-manager` | `cert-manager-chart` | `crds.enabled` |
 | `envoy-gateway` | `loco-system` | `gateway-chart` | the four settings in the commands below |
 | `cloudnative-pg`, with `postgres.enabled` | `cnpg-system` | `cloudnative-pg-chart` | none |
-| `loco-control-plane` | `loco-system` | `loco-control-plane` | `api.image`, `api.releaseVersion`, `ui.image`, `obsProxy.image` |
-| `loco-worker` | `loco-system` | `loco-worker` | `agent.image`, `agent.releaseVersion`, `controller.image`, `builds.builderImage`, `gateway-helm.enabled: false` |
+| `loco-control-plane` | `loco-system` | `loco-control-plane` | none |
+| `loco-worker` | `loco-system` | `loco-worker` | none |
 
 With Helm 4 and `jq`, prepare the control-plane cluster from the directory that holds `loco/`. `context` is the cluster's kubeconfig context and `directory` holds its settings:
 
@@ -498,36 +498,27 @@ helm --kube-context "$context" upgrade --install cloudnative-pg "$(chart cloudna
   --namespace cnpg-system --create-namespace --wait
 ```
 
-Then install the control plane with its pinned images and the version it reports:
+Then install the control plane:
 
 ```sh
-jq '.version as $version | .coreCommit as $commit | .images
-  | map_values(split("@") | {repository: .[0], tag: "sha-\($commit)@\(.[1])"})
-  | {api: {image: .api, releaseVersion: $version}, ui: {image: .ui}, obsProxy: {image: .["obs-proxy"]}}' \
-  release.json > control-plane-images.json
-helm --kube-context "$context" upgrade --install loco-control-plane "$(chart loco-control-plane)" \
-  --namespace loco-system --values "$directory/loco-control-plane.yaml" \
-  --values control-plane-images.json --wait=legacy --wait-for-jobs --timeout 15m
+helm --kube-context "$context" upgrade --install loco-control-plane \
+  oci://ghcr.io/team-loco/loco/charts/loco-control-plane --version "$version" \
+  --namespace loco-system --values "$directory/loco-control-plane.yaml" --wait=legacy --wait-for-jobs --timeout 15m
 ```
 
 Prepare a worker cluster with the first block, with `context=worker` and `directory=loco/worker`. [Sign in](#sign-in), register the worker and install its chart:
 
 ```sh
 locoadm cluster create --name worker-1 --country us --subdivision ca --kube-context "$context"
-jq '.version as $version | .coreCommit as $commit | .images
-  | map_values(split("@") | {repository: .[0], tag: "sha-\($commit)@\(.[1])"})
-  | {agent: {image: .agent, releaseVersion: $version}, controller: {image: .controller},
-     builds: {builderImage: .builder}, "gateway-helm": {enabled: false}}' \
-  release.json > worker-images.json
-helm --kube-context "$context" upgrade --install loco-worker "$(chart loco-worker)" \
-  --namespace loco-system --values "$directory/loco-worker.yaml" \
-  --values worker-images.json --wait=legacy --timeout 15m
+helm --kube-context "$context" upgrade --install loco-worker \
+  oci://ghcr.io/team-loco/loco/charts/loco-worker --version "$version" \
+  --namespace loco-system --values "$directory/loco-worker.yaml" --wait=legacy --timeout 15m
 ```
 
-To upgrade, repeat the `curl`, CRD, `jq` and `helm` commands with the new version. Helm does not update the CRDs inside a chart, so apply the control-plane chart's before its upgrade. `--force-conflicts` takes over the fields Helm set when it installed them:
+To upgrade, repeat the `curl`, CRD and `helm` commands with the new version. Helm does not update the CRDs inside a chart, so apply the control-plane chart's before its upgrade. `--force-conflicts` takes over the fields Helm set when it installed them:
 
 ```sh
-helm show crds "$(chart loco-control-plane)" \
+helm show crds oci://ghcr.io/team-loco/loco/charts/loco-control-plane --version "$version" \
   | kubectl --context "$context" apply --server-side --force-conflicts -f -
 ```
 
