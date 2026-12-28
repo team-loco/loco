@@ -13,6 +13,7 @@ import (
 	registryname "github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 
+	"github.com/team-loco/loco/internal/platformrelease"
 	"github.com/team-loco/loco/tools/internal/chartvalues"
 )
 
@@ -74,9 +75,6 @@ func (f *fixture) prepareInstallation(ctx context.Context, allowances []map[stri
 	case toolHelm:
 		return f.writeGuide(ctx, files)
 	case toolFlux:
-		if err = f.writeCheckoutRelease(files); err != nil {
-			return err
-		}
 		return f.publishRepositories(ctx, directory)
 	default:
 		return f.writeReleases(ctx, files)
@@ -85,16 +83,6 @@ func (f *fixture) prepareInstallation(ctx context.Context, allowances []map[stri
 
 // operatorFiles is the host's copy of what the operator pod holds at operatorFiles.
 func (f *fixture) operatorFiles() string { return filepath.Join(f.dir, "operator") }
-
-// writeCheckoutRelease copies release:local's release.json, which checkoutVersion reads, to files.
-func (f *fixture) writeCheckoutRelease(files string) error {
-	data, err := os.ReadFile(filepath.Join(f.dir, "release.json"))
-	if err != nil {
-		return err
-	}
-	//nolint:gosec // The directory is the run's.
-	return os.WriteFile(filepath.Join(files, "release.json"), data, 0600)
-}
 
 // writeReleases writes head.json and baseline.json, a release and the one before it. Both install the checkout's
 // charts and images.
@@ -143,7 +131,7 @@ func (f *fixture) publishChart(ctx context.Context, chart, version string) (stri
 		return "", err
 	}
 	if _, err := command(ctx, f.root, nil, helmExecutable, "pull", "oci://"+registry+"/platform/loco/charts/"+chart,
-		"--version", f.version, "--plain-http", "--untar", "--untardir", directory); err != nil {
+		"--version", platformrelease.LocalVersion, "--plain-http", "--untar", "--untardir", directory); err != nil {
 		return "", err
 	}
 	paths := []string{filepath.Join(source, "values.yaml")}

@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/team-loco/loco/internal/platformrelease"
 )
 
 const (
@@ -82,7 +84,7 @@ func (f *fixture) publishRepositories(ctx context.Context, directory string) err
 	if err = f.publishRepository(ctx, repository, fluxTagBaseline, baselineChartVersion); err != nil {
 		return err
 	}
-	if err = f.publishRepository(ctx, repository, fluxTagHead, f.version); err != nil {
+	if err = f.publishRepository(ctx, repository, fluxTagHead, platformrelease.LocalVersion); err != nil {
 		return err
 	}
 	return f.bootstrapFlux(ctx)

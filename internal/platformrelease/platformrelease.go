@@ -16,6 +16,9 @@ const (
 	fieldCRDs    = "crds"
 )
 
+// LocalVersion is the version of every release from source.
+const LocalVersion = "0.0.0-local"
+
 // GatewayCRDs is the artifact holding the Gateway API and Envoy Gateway CRDs.
 const GatewayCRDs = "loco-gateway-crd"
 

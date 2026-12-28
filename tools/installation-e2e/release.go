@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -24,35 +23,22 @@ func fixtureRegistryAuth() authn.Authenticator {
 
 const operatorImage = "installation-operator"
 
-var errReleaseVersion = errors.New("fixture release has no version")
-
 // release publishes the checkout's images and charts and builds the operator's locoadm.
 func (f *fixture) release(ctx context.Context) error {
 	if err := f.pullPrebuilt(ctx); err != nil {
 		return err
 	}
 	fmt.Println("Publishing head charts and images")
-	output, err := f.releaseManifest(ctx)
-	if err != nil {
+	if err := f.publishCheckout(ctx); err != nil {
 		return err
 	}
-	var manifest struct {
-		Version string `json:"version"`
-	}
-	if err = json.Unmarshal(output, &manifest); err != nil {
-		return err
-	}
-	if manifest.Version == "" {
-		return errReleaseVersion
-	}
-	f.version = manifest.Version
 	return f.buildLocoadm(ctx, headVersion)
 }
 
-func (f *fixture) releaseManifest(ctx context.Context) ([]byte, error) {
-	path := filepath.Join(f.dir, "release.json")
+// publishCheckout runs release:local and keeps its release.json, unless the run reuses an earlier one.
+func (f *fixture) publishCheckout(ctx context.Context) error {
 	if f.skip {
-		return os.ReadFile(path)
+		return nil
 	}
 	args := []string{"run", "--quiet", "release:local", "--repository", "platform/loco",
 		"--push", strings.Replace(strings.TrimPrefix(f.registryURL, "http://"), "127.0.0.1:", "localhost:", 1),
@@ -66,13 +52,9 @@ func (f *fixture) releaseManifest(ctx context.Context) ([]byte, error) {
 	cmd.Stdout = &stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("publish fixture release: %w", err)
+		return fmt.Errorf("publish fixture release: %w", err)
 	}
-	output := stdout.Bytes()
-	if err := os.WriteFile(path, output, 0600); err != nil {
-		return nil, err
-	}
-	return output, nil
+	return os.WriteFile(filepath.Join(f.dir, "release.json"), stdout.Bytes(), 0600)
 }
 
 func (f *fixture) buildLocoadm(ctx context.Context, version string) error {

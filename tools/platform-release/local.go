@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/team-loco/loco/internal/platformrelease"
 	"github.com/team-loco/loco/tools/internal/imageinputs"
 )
 
@@ -18,9 +19,6 @@ const (
 	pushOperation  = "push"
 	tagOperation   = "tag"
 )
-
-// localVersion is the version of every release from source.
-const localVersion = "0.0.0-local"
 
 type imageCacheEntry struct {
 	Fingerprint string `json:"fingerprint"`
@@ -43,7 +41,7 @@ func (t *tool) localRelease(r *registry, options localOptions) (releaseManifest,
 		return releaseManifest{}, errors.New("core commit must be a full lowercase Git SHA")
 	}
 	manifest := releaseManifest{
-		Version:    localVersion,
+		Version:    platformrelease.LocalVersion,
 		CoreCommit: commit,
 		Artifacts:  map[string]string{},
 		Images:     map[string]string{},
@@ -127,7 +125,7 @@ func (t *tool) publishImage(
 	fingerprint string,
 ) imageResult {
 	repository := r.repository + "-" + name
-	tag := r.host + "/" + repository + ":" + localVersion
+	tag := r.host + "/" + repository + ":" + platformrelease.LocalVersion
 	if options.cache != "" && previous.Fingerprint == fingerprint && previous.Repository == r.host+"/"+repository {
 		found, err := r.manifest(t.ctx, repository, previous.Digest, true)
 		if err != nil {
@@ -145,7 +143,7 @@ func (t *tool) publishImage(
 			dockerCommand,
 			buildOperation,
 			"--build-arg",
-			"VERSION="+localVersion,
+			"VERSION="+platformrelease.LocalVersion,
 			"-f",
 			dockerfiles[name],
 			"-t",
@@ -167,7 +165,7 @@ func (t *tool) publishImage(
 	); checkErr != nil {
 		return imageResult{err: checkErr}
 	}
-	digest, err := r.manifest(t.ctx, repository, localVersion, false)
+	digest, err := r.manifest(t.ctx, repository, platformrelease.LocalVersion, false)
 	if err != nil {
 		return imageResult{err: err}
 	}

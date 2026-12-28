@@ -33,17 +33,6 @@ def documents(data):
 
 
 def main():
-    names = (
-        *CHARTS,
-        "loco-gateway-crd",
-        "cert-manager-chart",
-        "cloudnative-pg-chart",
-        "gateway-chart",
-    )
-    refs = {
-        name: "ghcr.io/example/platform/" + name + "@" + FIXTURE_DIGEST
-        for name in names
-    }
     images = {
         name: "ghcr.io/example/platform-" + name + "@" + FIXTURE_DIGEST
         for name in IMAGES
@@ -56,7 +45,6 @@ def main():
                 {
                     "version": FIXTURE_VERSION,
                     "coreCommit": FIXTURE_COMMIT,
-                    "artifacts": refs,
                     "images": images,
                 }
             )

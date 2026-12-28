@@ -93,12 +93,6 @@ func check(ctx context.Context, root string) error {
 	if validationErr != nil {
 		return validationErr
 	}
-	for chart, directory := range map[string]string{controlPlaneChart: "control-plane", workerChart: "worker"} {
-		args := chartArgs(root, chart, filepath.Join(example, directory, chart+".yaml"))
-		if err = checkStableRender(ctx, root, args); err != nil {
-			return err
-		}
-	}
 	return checkInstallations(ctx, root, scratch)
 }
 
@@ -257,20 +251,20 @@ func pinnedVersions(root string) (map[string]string, error) {
 	return versions, nil
 }
 
-// checkStableRender fails when two renders of the same values differ, as they do when a template generates a value.
-func checkStableRender(ctx context.Context, root string, args []string) error {
+// stableRender renders twice and fails when the renders differ, as they do when a template generates a value.
+func stableRender(ctx context.Context, root string, args []string) ([]byte, error) {
 	first, err := command(ctx, root, nil, "helm", args...)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	second, err := command(ctx, root, nil, "helm", args...)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !bytes.Equal(first, second) {
-		return fmt.Errorf("two renders of chart %s with the same values differ", args[1])
+		return nil, fmt.Errorf("two renders of chart %s with the same values differ", args[1])
 	}
-	return nil
+	return first, nil
 }
 
 func command(ctx context.Context, dir string, input []byte, name string, args ...string) ([]byte, error) {
@@ -378,7 +372,7 @@ func checkInstallations(ctx context.Context, root, scratch string) error {
 				return fmt.Errorf("locoadm init %v writes %d %s values files, want one", flags, len(values), chart)
 			}
 			args := chartArgs(root, chart, values[0])
-			rendered, err := command(ctx, root, nil, "helm", args...)
+			rendered, err := stableRender(ctx, root, args)
 			if err != nil {
 				return fmt.Errorf("locoadm init %v: %w", flags, err)
 			}

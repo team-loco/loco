@@ -30,7 +30,7 @@ func localFixture(t *testing.T) (*tool, *registryFixture) {
 	)
 	for _, name := range imageNames {
 		repository := fixture.registry.repository + "-" + name
-		fixture.manifests[repository+"@"+localVersion] = data
+		fixture.manifests[repository+"@"+platformrelease.LocalVersion] = data
 		fixture.manifests[repository+"@sha-"+strings.Repeat("b", 40)] = data
 		fixture.manifests[repository+"@"+digest(data)] = data
 	}
@@ -143,7 +143,8 @@ func TestLocalReleaseFailurePublishesNoChartAndKeepsTheCache(t *testing.T) {
 			data, err := os.ReadFile(cache)
 			require.NoError(t, err)
 			require.Equal(t, "{}", string(data))
-			_, exists := fixture.manifests[repositories(fixture.registry.repository)[platformrelease.Worker]+"@"+localVersion]
+			worker := repositories(fixture.registry.repository)[platformrelease.Worker]
+			_, exists := fixture.manifests[worker+"@"+platformrelease.LocalVersion]
 			require.False(t, exists)
 		})
 	}

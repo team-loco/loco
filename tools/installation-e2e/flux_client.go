@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/team-loco/loco/internal/platformrelease"
 )
 
 var (
@@ -90,14 +92,10 @@ func upgradeWithFlux(ctx context.Context) error {
 		return err
 	}
 	operatorPhase(phaseReady)
-	version, err := checkoutVersion()
-	if err != nil {
+	if err := waitVersions(ctx, platformrelease.LocalVersion); err != nil {
 		return err
 	}
-	if err = waitVersions(ctx, version); err != nil {
-		return err
-	}
-	if err = waitPlatformReady(ctx); err != nil {
+	if err := waitPlatformReady(ctx); err != nil {
 		return err
 	}
 	return requireCRDs(ctx, false)

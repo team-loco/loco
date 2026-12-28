@@ -21,6 +21,7 @@ import (
 
 	"sigs.k8s.io/yaml"
 
+	"github.com/team-loco/loco/internal/platformrelease"
 	"github.com/team-loco/loco/internal/portforward"
 	"github.com/team-loco/loco/internal/testres"
 )
@@ -60,8 +61,6 @@ type fixture struct {
 	skip                                     bool
 	// tool installs and upgrades Loco: toolLocoadm, toolFlux or toolHelm.
 	tool string
-	// version is the version release:local gives the checkout.
-	version string
 	// images names prebuilt images, with * standing for the image name.
 	images string
 	// dockerHubMirror is the address of a registry mirroring Docker Hub, which CI serves from its cache.
@@ -229,7 +228,7 @@ func (f *fixture) acceptance(ctx context.Context) error {
 	if err = f.release(ctx); err != nil {
 		return err
 	}
-	operatorImage, err := f.buildOperator(ctx, f.version)
+	operatorImage, err := f.buildOperator(ctx, platformrelease.LocalVersion)
 	if err != nil {
 		return err
 	}

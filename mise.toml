@@ -17,7 +17,6 @@ buf = "1.76.0"
 "github:pressly/goose" = "3.30.2"
 yq = "4.55.1"
 "github:kubernetes-sigs/controller-tools" = { version = "0.23.0", bin = "controller-gen" }
-kustomize = "5.8.3"
 
 golangci-lint = "2.16.0"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
