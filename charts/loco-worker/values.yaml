@@ -591,8 +591,9 @@ nodeCollector:
   configMap:
     create: false
     existingName: '{{ include "opentelemetry-collector.fullname" . }}-agent'
+  enableConfigChecksumAnnotation: false
   podAnnotations:
-    checksum/platform-telemetry: '{{ toJson .Values | sha256sum }}'
+    checksum/config: '{{ required "configChecksum is unset" .Values.configChecksum }}'
   namespaceOverride: loco-obs-node
   mode: daemonset
   command:
@@ -1083,8 +1084,9 @@ workloadCollector:
   configMap:
     create: false
     existingName: '{{ include "opentelemetry-collector.fullname" . }}'
+  enableConfigChecksumAnnotation: false
   podAnnotations:
-    checksum/platform-telemetry: '{{ toJson .Values | sha256sum }}'
+    checksum/config: '{{ required "configChecksum is unset" .Values.configChecksum }}'
   initContainers: &exporterInitContainers [*exporterTokenWait]
   extraVolumes: &exporterVolumes [*exporterTokenVolume]
   extraVolumeMounts: *exporterVolumeMounts
@@ -1255,8 +1257,9 @@ clusterCollector:
   configMap:
     create: false
     existingName: '{{ include "opentelemetry-collector.fullname" . }}'
+  enableConfigChecksumAnnotation: false
   podAnnotations:
-    checksum/platform-telemetry: '{{ toJson .Values | sha256sum }}'
+    checksum/config: '{{ required "configChecksum is unset" .Values.configChecksum }}'
   mode: statefulset
   statefulset: *exporterQueueClaims
   replicaCount: 1

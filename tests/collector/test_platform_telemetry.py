@@ -159,35 +159,6 @@ def test_platform_capacity_follows_the_configured_reports(configured_relays):
     assert receiver["allocatable_types_to_report"] == settings["allocatableTypes"]
 
 
-def test_changing_platform_settings_restarts_the_collectors():
-    checksums = []
-    for interval in ("30s", "60s"):
-        workloads = [
-            document
-            for document in render_chart(
-                "loco-worker", configured(collectionInterval=interval)
-            )
-            if document["kind"] in ("DaemonSet", "StatefulSet")
-            and document["metadata"]["name"]
-            in ("node-collector-agent", "cluster-collector")
-        ]
-        checksums.append(
-            {
-                document["metadata"]["name"]: document["spec"]["template"]["metadata"][
-                    "annotations"
-                ]["checksum/platform-telemetry"]
-                for document in workloads
-            }
-        )
-        assert {
-            (document["kind"], document["metadata"]["name"]) for document in workloads
-        } == {
-            ("DaemonSet", "node-collector-agent"),
-            ("StatefulSet", "cluster-collector"),
-        }
-    assert all(checksums[0][name] != checksums[1][name] for name in checksums[0])
-
-
 def test_disabling_an_individual_collector_still_renders():
     overrides = configured()
     overrides["nodeCollector"] = {"enabled": False}

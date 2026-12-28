@@ -90,7 +90,7 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: platform telemetry requires one clusterCollector replica with autoscaling disabled
-        template: templates/collectors/collector-configs.yaml
+        template: templates/collectors/config/checksums.yaml
 
   - it: rejects an autoscaled cluster collector
     set:
@@ -98,7 +98,7 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: platform telemetry requires one clusterCollector replica with autoscaling disabled
-        template: templates/collectors/collector-configs.yaml
+        template: templates/collectors/config/checksums.yaml
 
   - it: deletes the platform marker from the telemetry workloads send
     template: templates/collectors/collector-configs.yaml

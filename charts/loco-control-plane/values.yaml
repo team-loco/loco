@@ -777,9 +777,8 @@ nodeCollector:
   namespaceOverride: loco-obs-control-plane
   mode: daemonset
   enableConfigChecksumAnnotation: false
-  # Parent-owned exporter settings can change on each Helm upgrade.
   podAnnotations:
-    loco.io/release-revision: '{{ .Release.Revision }}'
+    checksum/config: '{{ required "configChecksum is unset" .Values.configChecksum }}'
   configMap:
     create: false
     existingName: '{{ .Release.Name }}-node-collector'
@@ -971,7 +970,7 @@ clusterCollector:
   replicaCount: 1
   enableConfigChecksumAnnotation: false
   podAnnotations:
-    loco.io/release-revision: '{{ .Release.Revision }}'
+    checksum/config: '{{ required "configChecksum is unset" .Values.configChecksum }}'
   configMap:
     create: false
     existingName: '{{ .Release.Name }}-cluster-collector'
