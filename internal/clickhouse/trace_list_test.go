@@ -59,6 +59,10 @@ func insertListSpans(t *testing.T, f *queryFixture, start time.Time) []listSpan 
 				if i == 0 && trace != 3 {
 					span.parent = ""
 				}
+				if trace == 9 && i == 1 {
+					// A second root that starts before the first.
+					span.parent, span.at = "", span.at.Add(-300*time.Millisecond)
+				}
 				if trace%5 == 2 {
 					span.service = "own-name"
 				}
@@ -222,8 +226,10 @@ func TestListTracesOrdersEveryPage(t *testing.T) {
 	f := newQueryFixture(t)
 	start := f.start.Add(time.Minute)
 	spans := insertListSpans(t, f, start)
+	// The names order the resources in reverse of their IDs.
+	resources := []ResourceName{{ID: testResourceID, Name: "zebra"}, {ID: testWorkerResourceID, Name: "ant"}}
 	names := make(map[string]string)
-	for _, resource := range testResourceNames() {
+	for _, resource := range resources {
 		names["resource-"+resource.ID] = resource.Name
 	}
 	for order, compare := range map[observabilityv1.TraceOrder]func(a, b *observabilityv1.TraceSummary) int{
@@ -257,7 +263,7 @@ func TestListTracesOrdersEveryPage(t *testing.T) {
 					})
 					req := listRequest(scope, start)
 					req.Params.OrderBy, req.Params.Descending = order, sign < 0
-					checkTraceList(t, f, req, TraceFilter{Resources: testResourceNames()}, 3, want)
+					checkTraceList(t, f, req, TraceFilter{Resources: resources}, 3, want)
 				})
 			}
 		}
@@ -275,7 +281,6 @@ func TestListTracesFiltersEveryPage(t *testing.T) {
 		return trace.summary.GetStatus() == observabilityv1.TraceStatus_TRACE_STATUS_ERROR
 	}
 	matches := map[string]func(listedTrace) bool{
-		"":             func(listedTrace) bool { return true },
 		"status:error": failed,
 		"status:ok":    func(trace listedTrace) bool { return !failed(trace) },
 		"duration:>=700": func(trace listedTrace) bool {
@@ -308,11 +313,7 @@ func TestListTracesFiltersEveryPage(t *testing.T) {
 					return cmp.Or(b.summary.GetStartTime().AsTime().Compare(a.summary.GetStartTime().AsTime()),
 						cmp.Compare(a.summary.GetTraceId(), b.summary.GetTraceId()))
 				})
-				filter := TraceFilter{}
-				if query != "" {
-					filter = traceFilter(t, query)
-				}
-				checkTraceList(t, f, listRequest(scope, start), filter, 3, want)
+				checkTraceList(t, f, listRequest(scope, start), traceFilter(t, query), 3, want)
 			})
 		}
 	}
