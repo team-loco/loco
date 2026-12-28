@@ -138,7 +138,7 @@ service ResourceService {
   rpc ListBucketObjects(ListBucketObjectsRequest) returns (ListBucketObjectsResponse);
   // GetBucketObjectURL returns a link that downloads one object without credentials until
   // expires_at. The bucket's current keys sign it, so it stops earlier when a rotation retires
-  // them: 24 hours after the rotation, or at once with revoke_previous.
+  // them: 24 hours after the rotation, or at once with revoke_previous. Each link is audited.
   rpc GetBucketObjectURL(GetBucketObjectURLRequest) returns (GetBucketObjectURLResponse);
   // DeleteBucketObject deletes one object. Deleting a key that does not exist succeeds.
   rpc DeleteBucketObject(DeleteBucketObjectRequest) returns (DeleteBucketObjectResponse);

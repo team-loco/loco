@@ -6406,7 +6406,7 @@ export const ResourceService: GenService<{
   /**
    * GetBucketObjectURL returns a link that downloads one object without credentials until
    * expires_at. The bucket's current keys sign it, so it stops earlier when a rotation retires
-   * them: 24 hours after the rotation, or at once with revoke_previous.
+   * them: 24 hours after the rotation, or at once with revoke_previous. Each link is audited.
    *
    * @generated from rpc loco.resource.v1.ResourceService.GetBucketObjectURL
    */

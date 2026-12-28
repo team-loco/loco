@@ -135,7 +135,9 @@ loco bucket link uploads photos/2026/cat.png --lifetime 24h
 
 Through the API, `GetBucketObjectURL` takes a `lifetime` from 1 minute to 7 days, the longest a signed S3 URL can last, and returns the link with its `expires_at`. Without a `lifetime` the link works for 1 hour, unless the operator sets [`LOCO_BUCKET_LINK_TTL`](../reference/api-environment.md#buckets).
 
-The bucket's current keys sign the link, and Loco keeps no list of links. A link stops before its expiry when:
+Each link Loco makes is recorded in the [audit log](audit-log.md) as `bucket_object.link_created`: who asked for it, the object's key and when the link expires, never the link itself. **Download** in the console and `loco bucket download` fetch the object through a link, so they are recorded too.
+
+The bucket's current keys sign the link. A link stops before its expiry when:
 
 - **The bucket's keys are rotated.** The link stops with the keys that signed it, 24 hours after [the rotation](#rotate-keys), or at once with `--revoke-old`. This is the way to stop a link early while keeping the object, and it stops every link to the bucket's objects.
 - **The object is deleted**, by a person, a client or an expiry rule. A new object under the same key is readable through the link.

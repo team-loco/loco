@@ -28,6 +28,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/locofile"
@@ -572,6 +573,7 @@ func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 		if status, _ := download(t, parsed.String()); status != http.StatusForbidden {
 			t.Errorf("the object without the link's signature: HTTP %d, want 403", status)
 		}
+		assertLinkAudited(t, w, bucketID)
 	})
 
 	t.Run("DeleteBucketObject deletes one object", func(t *testing.T) {
@@ -644,6 +646,22 @@ func TestTheAPIBrowsesABucketAndKeepsSignedURLsOutOfTelemetry(t *testing.T) {
 			t.Error(err)
 		}
 	})
+}
+
+// assertLinkAudited fails the test unless the audit log records a link to linkedKey.
+func assertLinkAudited(t *testing.T, w *platform.Workspace, bucketID string) {
+	t.Helper()
+	listed, err := p.User.Audit.ListAudit(t.Context(), &auditv1.ListAuditRequest{
+		OrgId: w.OrgID, ResourceId: bucketID, Actions: []string{"bucket_object.link_created"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(listed.GetRecords(), func(record *auditv1.AuditRecord) bool {
+		return record.GetData().GetFields()["key"].GetStringValue() == linkedKey
+	}) {
+		t.Errorf("the audit log lacks the link to %s: %v", linkedKey, listed.GetRecords())
+	}
 }
 
 // noLogHolds fails the test for each of the bucket's log entries since started that holds signature.

@@ -49,6 +49,7 @@ const (
 	JobRunCancelRequested = "job_run.cancel_requested"
 	BucketObjectUploaded  = "bucket_object.uploaded"
 	BucketObjectDeleted   = "bucket_object.deleted"
+	BucketLinkCreated     = "bucket_object.link_created"
 	DomainCreated         = "domain.created"
 	DomainUpdated         = "domain.updated"
 	DomainDeleted         = "domain.deleted"
@@ -148,6 +149,7 @@ var Actions = []string{
 	JobRunCancelRequested,
 	BucketObjectUploaded,
 	BucketObjectDeleted,
+	BucketLinkCreated,
 	DomainCreated,
 	DomainUpdated,
 	DomainDeleted,

@@ -43,7 +43,7 @@ test("names an API token by its recorded name and owner kind, also after deletio
 
 test("workspace updates say what changed", () => {
 	const summary = (data: JsonObject) => {
-		const event = { type: "workspace.updated", subjectId: "", data };
+		const event = { type: "workspace.updated", subjectId: "", targetName: "acme", data };
 		return `${auditLabel(event.type, data)} ${auditDetail(event, new Map()) ?? ""}`.trim();
 	};
 	expect(summary({ name: "acme-prod", old: { name: "acme" }, new: { name: "acme-prod" } })).toBe(
@@ -65,4 +65,13 @@ test("workspace updates say what changed", () => {
 		}),
 	).toBe("Updated a workspace name acme → acme-prod, log retention org limit → 30 days");
 	expect(summary({ name: "acme", old: { name: "acme" }, new: { name: "acme" } })).toBe("Updated a workspace");
+});
+
+test("bucket object events name the object and its bucket", () => {
+	const detail = (type: string, data: JsonObject) =>
+		auditDetail({ type, subjectId: "", targetName: "uploads", data }, new Map());
+	for (const type of ["bucket_object.uploaded", "bucket_object.deleted", "bucket_object.link_created"]) {
+		expect(detail(type, { key: "photos/cat.png" })).toBe("photos/cat.png in uploads");
+		expect(detail(type, {})).toBeUndefined();
+	}
 });

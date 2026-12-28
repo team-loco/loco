@@ -9520,7 +9520,7 @@
           "loco.resource.v1.ResourceService"
         ],
         "summary": "GetBucketObjectURL",
-        "description": "GetBucketObjectURL returns a link that downloads one object without credentials until\n expires_at. The bucket's current keys sign it, so it stops earlier when a rotation retires\n them: 24 hours after the rotation, or at once with revoke_previous.",
+        "description": "GetBucketObjectURL returns a link that downloads one object without credentials until\n expires_at. The bucket's current keys sign it, so it stops earlier when a rotation retires\n them: 24 hours after the rotation, or at once with revoke_previous. Each link is audited.",
         "operationId": "loco.resource.v1.ResourceService.GetBucketObjectURL",
         "parameters": [
           {

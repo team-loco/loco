@@ -103,6 +103,7 @@ const AUDIT_TYPES: Record<string, AuditType> = {
 	"job_run.cancel_requested": { label: "Canceled a job run", category: "deploys" },
 	"bucket_object.uploaded": { label: "Uploaded a bucket object", category: "deploys" },
 	"bucket_object.deleted": { label: "Deleted a bucket object", category: "deploys" },
+	"bucket_object.link_created": { label: "Created an object download link", category: "deploys" },
 	"deployment.requested": { label: "Deployed", category: "deploys" },
 	"deployment.cancel_requested": { label: "Canceled a deployment", category: "deploys" },
 	"build.requested": { label: "Requested a build", category: "deploys" },
@@ -284,6 +285,7 @@ interface ActorFields {
 interface DetailFields {
 	type: string;
 	subjectId: string;
+	targetName: string;
 	data?: JsonObject | undefined;
 }
 
@@ -362,6 +364,12 @@ export function auditDetail(event: DetailFields, users: ReadonlyMap<string, Audi
 		}
 		case "secret.deleted": {
 			return strings(data, "names").join(", ");
+		}
+		case "bucket_object.uploaded":
+		case "bucket_object.deleted":
+		case "bucket_object.link_created": {
+			const key = text(data, "key");
+			return key === undefined ? undefined : `${key} in ${event.targetName}`;
 		}
 		case "workspace.updated": {
 			const changes = workspaceChanges(data);

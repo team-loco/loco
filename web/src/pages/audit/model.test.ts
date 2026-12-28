@@ -34,6 +34,7 @@ function entry(fields: Partial<Omit<AuditEntry, "record">>): AuditEntry {
 		actedAsOperator: false,
 		subjectType: "",
 		subjectId: "",
+		targetName: "",
 		requestId: "",
 		data: {},
 		createdAt: undefined,
