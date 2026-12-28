@@ -175,7 +175,7 @@ def test_changing_platform_settings_restarts_the_collectors():
             {
                 document["metadata"]["name"]: document["spec"]["template"]["metadata"][
                     "annotations"
-                ]["checksum/platform-telemetry"]
+                ]["checksum/config"]
                 for document in workloads
             }
         )

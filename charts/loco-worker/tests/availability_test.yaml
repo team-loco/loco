@@ -153,7 +153,7 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: workloadCollector runs a fixed replica count; autoscaling would strand the queues of removed replicas
-        template: templates/collectors/collector-configs.yaml
+        template: templates/collectors/config/checksums.yaml
 
   - it: runs two workload collectors without an autoscaler, with a disruption budget, spread across nodes
     asserts:

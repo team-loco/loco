@@ -1,0 +1,7 @@
+{{- /* Helm renders the deepest templates first, so the collector subcharts read the checksums set here. */ -}}
+{{- range $name := list "nodeCollector" "workloadCollector" "clusterCollector" -}}
+{{- if index $.Values $name "enabled" -}}
+{{- $config := include "loco-worker.collectorConfig" (dict "root" $ "collector" (index $.Subcharts $name) "name" $name) -}}
+{{- $_ := set (index $.Values $name) "configChecksum" (sha256sum $config) -}}
+{{- end -}}
+{{- end -}}

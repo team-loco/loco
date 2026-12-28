@@ -2,13 +2,13 @@ suite: control-plane platform collectors
 release:
   name: regional
   namespace: loco-system
-  revision: 7
 values:
   - ../ci/default-values.yaml
 set:
   platformTelemetry.region: test-region
 templates:
   - templates/platform-collectors.yaml
+  - templates/collectors/config/checksums.yaml
   - templates/api-deployment.yaml
   - templates/obs-proxy-ingest-network-policy.yaml
   - charts/nodeCollector/templates/daemonset.yaml
@@ -45,7 +45,6 @@ tests:
     asserts:
       - equal: {path: metadata.name, value: node-collector-agent}
       - equal: {path: metadata.namespace, value: loco-obs-control-plane}
-      - equal: {path: 'spec.template.metadata.annotations["loco.io/release-revision"]', value: "7"}
       - equal: {path: 'spec.template.spec.containers[0].securityContext.runAsUser', value: 10001}
       - equal: {path: 'spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem', value: true}
       - contains:
@@ -246,7 +245,7 @@ tests:
           pattern: 'resource\.attributes\["service\.name"\] == "clickhouse"'
 
   - it: refuses a collection interval a collector's metric reader cannot take
-    template: templates/platform-collectors.yaml
+    template: templates/collectors/config/checksums.yaml
     set:
       platformTelemetry.enabled: true
       platformTelemetry.collectionInterval: 1h

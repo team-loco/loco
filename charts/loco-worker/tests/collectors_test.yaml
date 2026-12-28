@@ -69,7 +69,7 @@ tests:
           pattern: 'set\(attributes\["k8s.namespace.name"\], cache\["namespace"\]\)'
 
   - it: rejects a platform service name that renders empty
-    template: templates/collectors/collector-configs.yaml
+    template: templates/collectors/config/checksums.yaml
     set:
       platformServices.names: ['{{ .Values.missing }}']
     asserts:
@@ -165,7 +165,7 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: global.exporter.endpoint is required
-        template: templates/collectors/collector-configs.yaml
+        template: templates/collectors/config/checksums.yaml
 
   - it: requires a region
     set:
@@ -173,7 +173,7 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: global.region is required
-        template: templates/collectors/collector-configs.yaml
+        template: templates/collectors/config/checksums.yaml
 
   - it: mounts the bearer token Secret and the export queue in every collector
     set:
@@ -489,7 +489,7 @@ tests:
     set:
       global.platformTelemetry: {enabled: true, installation: test, cluster: test, environment: test}
       nodeCollector.config.service.pipelines.logs.processors: [memory_limiter, k8s_attributes/pod_uid, resource/region]
-    template: templates/collectors/collector-configs.yaml
+    template: templates/collectors/config/checksums.yaml
     asserts:
       - failedTemplate:
           errorPattern: needs transform/workload_logs
