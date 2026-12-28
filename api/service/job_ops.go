@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
@@ -31,7 +32,7 @@ var (
 	)
 )
 
-// TriggerJobRun queues a run of the job's live version in each region it runs in, or in one.
+// TriggerJobRun queues a run of the job's placed version in each region that holds one, or in one.
 func (s *ResourceServer) TriggerJobRun(
 	ctx context.Context,
 	req *resourcev1.TriggerJobRunRequest,
@@ -267,26 +268,23 @@ func lockJob(
 	return spec.GetJob(), nil
 }
 
-// placedJobRegions lists the regions where a job's version is placed, or the one asked for.
+// placedJobRegions locks and returns the placements holding a version, in every region or the one named.
 func placedJobRegions(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	resourceID, environmentID uuid.UUID,
 	region string,
-) ([]liveDeployment, error) {
-	live, err := listLiveDeploymentsForEnvironment(ctx, qtx, resourceID, environmentID)
+) ([]genDb.Placement, error) {
+	placements, err := qtx.ListResourceEnvironmentPlacements(ctx, genDb.ListResourceEnvironmentPlacementsParams{
+		ResourceID: resourceID, EnvironmentID: environmentID,
+	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list job placements: %w", err)
 	}
-	var placed []liveDeployment
-	for _, deployment := range live {
-		if deployment.PlacementStatus == genDb.PlacementStatusPending {
-			continue
-		}
-		if region == "" || deployment.Region == region {
-			placed = append(placed, deployment)
-		}
-	}
+	placed := slices.DeleteFunc(placements, func(p genDb.Placement) bool {
+		otherRegion := region != "" && p.Region != region
+		return p.DeploymentID == nil || otherRegion
+	})
 	if len(placed) > 0 {
 		return placed, nil
 	}

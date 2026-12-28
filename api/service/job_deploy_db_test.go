@@ -36,6 +36,15 @@ type jobFixture struct {
 
 func newJobFixture(t *testing.T, schedule string) *jobFixture {
 	t.Helper()
+	job := newUndeployedJobFixture(t, schedule)
+	job.deployJob(t, &deploymentv1.JobDeploymentSpec{
+		Build: &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
+	})
+	return job
+}
+
+func newUndeployedJobFixture(t *testing.T, schedule string) *jobFixture {
+	t.Helper()
 	f := newDeployFixture(t)
 	f.markClustersHealthy(t)
 	var workspaceID uuid.UUID
@@ -72,11 +81,7 @@ func newJobFixture(t *testing.T, schedule string) *jobFixture {
 		t.Fatalf("create job: %v", err)
 	}
 	f.resourceID = uuid.MustParse(created.GetResourceId())
-	job := &jobFixture{deployFixture: f, resources: server, ctx: ctx, workspaceScopes: scopes}
-	job.deployJob(t, &deploymentv1.JobDeploymentSpec{
-		Build: &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
-	})
-	return job
+	return &jobFixture{deployFixture: f, resources: server, ctx: ctx, workspaceScopes: scopes}
 }
 
 func testJobSpec() *resourcev1.JobSpec {
@@ -267,6 +272,16 @@ func TestRunNowRunsWhilePausedAndIsRefusedPastTheQueue(t *testing.T) {
 
 func (f *jobFixture) report(t *testing.T, runID, jobUID string, outcome deploymentv1.JobRunOutcome) {
 	t.Helper()
+	f.reportVersion(t, runID, jobUID, *f.placement(t, f.clusterID).DeploymentID, outcome)
+}
+
+func (f *jobFixture) reportVersion(
+	t *testing.T,
+	runID, jobUID string,
+	deploymentID uuid.UUID,
+	outcome deploymentv1.JobRunOutcome,
+) {
+	t.Helper()
 	generation, err := f.queries.BeginClusterSync(f.ctx, f.clusterID)
 	if err != nil {
 		t.Fatal(err)
@@ -278,7 +293,7 @@ func (f *jobFixture) report(t *testing.T, runID, jobUID string, outcome deployme
 	}
 	report := &agentv1.JobRunReport{
 		PlacementId: placement.ID.String(), JobUid: jobUID, JobName: jobUID, RunId: runID, Trigger: trigger,
-		DeploymentId: placement.DeploymentID.String(), ScheduledAt: timestamppb.Now(), Outcome: outcome,
+		DeploymentId: deploymentID.String(), ScheduledAt: timestamppb.Now(), Outcome: outcome,
 	}
 	if outcome != deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_RUNNING {
 		report.FinishedAt = timestamppb.Now()

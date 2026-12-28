@@ -142,7 +142,11 @@ func TestRecordingABuildSuccessWaitsForAnImageDeleteOfItsResource(t *testing.T) 
 func (f *buildFixture) reportSuccess(build genDb.Build) error {
 	status := buildStatus(build.ID.String(), agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED)
 	status.ImageDigest = testImageDigest
-	return f.agentServer().recordBuildStatus(f.ctx, *build.ClusterID, 0, build.ID, status)
+	generation, err := f.queries.GetClusterSyncGeneration(f.ctx, *build.ClusterID)
+	if err != nil {
+		return err
+	}
+	return f.agentServer().recordBuildStatus(f.ctx, *build.ClusterID, generation, build.ID, status)
 }
 
 func (f *buildFixture) succeed(t *testing.T, buildID string) string {

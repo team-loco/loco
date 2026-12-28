@@ -54,6 +54,13 @@ func newBuildFixture(t *testing.T) *buildFixture {
 		t.Fatalf("name the resource apart from its slug: %v", err)
 	}
 
+	return buildFixtureFor(t, f)
+}
+
+// buildFixtureFor builds for the deploy fixture's resource.
+func buildFixtureFor(t *testing.T, f *deployFixture) *buildFixture {
+	t.Helper()
+	ctx := context.Background()
 	bucket := sourcebuckettest.New()
 	server := NewBuildServer(f.pool, f.queries, bucket, BuildConfig{TargetPlatform: testPlatform,
 		ClusterSilentAfter: testClusterSilentAfter,

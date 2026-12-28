@@ -99,7 +99,7 @@ loco resource runs nightly-backup 0199b6c4-5d1e-7f00-8000-000000000001
 
 `loco resource runs` lists runs, newest scheduled first, with their region, trigger, duration, result, exit code and attempts; `--region`, `--status` and `--limit` narrow the list. With a run ID it shows that run and each attempt with its replica, exit code and reason, such as `OOMKilled`.
 
-`loco resource run` is Run now: it queues one run of the live version in each region the job runs in, or in `--region`. A region runs one run at a time, so a queued run starts once the active run ends. A paused job runs too and stays paused. Run now is not held to the 5-minute minimum between scheduled times. With `--wait` the command prints each run's result and exits with an error when one does not succeed.
+`loco resource run` is Run now: it queues one run in each region the job runs in, or in `--region`. A run that starts while a newer version builds uses the deployed version. A run still queued when that build finishes uses the new one. A region that has never had a version deployed refuses the run. A region runs one run at a time, so a queued run starts once the active run ends. A paused job runs too and stays paused. Run now is not held to the 5-minute minimum between scheduled times. With `--wait` the command prints each run's result and exits with an error when one does not succeed.
 
 ```sh
 loco resource run nightly-backup --env production --region us-ca-1 --wait

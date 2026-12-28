@@ -84,12 +84,24 @@ test("a job never deployed cannot be run, and says what to do first", async () =
 	await expect.element(page.getByText(/Use Run now|press Run now/)).not.toBeInTheDocument();
 });
 
-test("a job whose deploy has not reached a region cannot be run yet", async () => {
+test("a job whose first version is building cannot be run yet", async () => {
 	const f = jobFixture();
-	f.resource.environmentStatuses[0]!.regions[0]!.placementStatus = PlacementStatus.PENDING;
+	const region = f.resource.environmentStatuses[0]!.regions[0]!;
+	region.placementStatus = PlacementStatus.PENDING;
+	region.placedDeploymentId = "";
 	await renderProgress(f);
 	await expect.element(runNow()).toBeDisabled();
 	await expect.element(runNow()).toHaveAttribute("title", "Wait for the deploy to finish.");
+});
+
+test("a job can be run while a new version builds", async () => {
+	const f = jobFixture();
+	f.resource.environmentStatuses[0]!.regions[0]!.placementStatus = PlacementStatus.PENDING;
+	f.api.on(ResourceService, { triggerJobRun: () => ({}) });
+	await renderProgress(f);
+	await runNow().click();
+	const dialog = page.getByRole("alertdialog");
+	await expect.element(dialog).toMatchTextContent("Runs in us-ca-1");
 });
 
 test("canceling a job's deployment speaks of regions, not replicas", async () => {

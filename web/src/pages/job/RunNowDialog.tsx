@@ -31,7 +31,7 @@ export function RunNowDialog({
 					Run <InlineCode>{name}</InlineCode> now?
 				</>
 			}
-			description="This starts one run of the live version outside the schedule."
+			description="This starts one run of the deployed version outside the schedule."
 			confirmLabel="Run now"
 			confirmVariant="default"
 			pendingLabel="Starting"

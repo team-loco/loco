@@ -378,7 +378,9 @@ type ResourceServiceClient interface {
 	// GetJobRun returns one run with its attempts.
 	GetJobRun(context.Context, *v1.GetJobRunRequest) (*v1.GetJobRunResponse, error)
 	// TriggerJobRun is Run now: it queues one run in each region the job runs in, or in one
-	// region. A region runs one run at a time, so a queued run starts once the active run ends.
+	// region. A run that starts while a newer version builds uses the one already placed; a run still
+	// queued when that build finishes uses the new one. A region runs one run at a time, so a queued
+	// run starts once the active run ends.
 	// Refused while ten runs already wait in a region; a paused job runs and stays paused.
 	TriggerJobRun(context.Context, *v1.TriggerJobRunRequest) (*v1.TriggerJobRunResponse, error)
 	// CancelJobRun stops a pending or running run. A pending run is canceled at once; a running
@@ -486,7 +488,9 @@ type ResourceServiceHandler interface {
 	// GetJobRun returns one run with its attempts.
 	GetJobRun(context.Context, *v1.GetJobRunRequest) (*v1.GetJobRunResponse, error)
 	// TriggerJobRun is Run now: it queues one run in each region the job runs in, or in one
-	// region. A region runs one run at a time, so a queued run starts once the active run ends.
+	// region. A run that starts while a newer version builds uses the one already placed; a run still
+	// queued when that build finishes uses the new one. A region runs one run at a time, so a queued
+	// run starts once the active run ends.
 	// Refused while ten runs already wait in a region; a paused job runs and stays paused.
 	TriggerJobRun(context.Context, *v1.TriggerJobRunRequest) (*v1.TriggerJobRunResponse, error)
 	// CancelJobRun stops a pending or running run. A pending run is canceled at once; a running
