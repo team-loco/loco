@@ -93,6 +93,7 @@ export interface AuditEntry {
 	actedAsOperator: boolean;
 	subjectType: string;
 	subjectId: string;
+	targetName: string;
 	requestId: string;
 	data: JsonObject;
 	createdAt: Timestamp | undefined;
@@ -124,6 +125,7 @@ export function auditEvent(record: AuditRecord): AuditEntry {
 		actedAsOperator: record.actedAsOperator,
 		subjectType: record.target?.type ?? "",
 		subjectId: record.target?.id ?? "",
+		targetName: record.target?.name ?? "",
 		requestId: record.requestId,
 		data,
 		createdAt: record.occurredAt,
@@ -168,7 +170,7 @@ export function auditRow(
 		ms: tsMs(event.createdAt),
 		actor: auditActor(event),
 		label: auditLabel(event.type, event.data),
-		detail: detail === "" ? (event.record.target?.name ?? "") : detail,
+		detail: detail === "" ? event.targetName : detail,
 		credential: credentialText(event.record),
 		outcome: outcomeMark(event.record),
 		org: event.orgId === "" ? "Installation" : orgLabel(event, names),

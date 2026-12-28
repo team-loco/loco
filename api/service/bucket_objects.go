@@ -65,11 +65,11 @@ func (s *ResourceServer) GetBucketObjectURL(
 		return nil, err
 	}
 	lifetime := cmp.Or(req.GetLifetime().AsDuration(), s.placer.config.LinkTTL)
-	expires := time.Now().Add(lifetime)
 	link, err := client.Link(ctx, req.GetKey(), lifetime)
 	if err != nil {
 		return nil, objectError(target, err)
 	}
+	expires := time.Now().Add(lifetime)
 	err = s.recordObject(ctx, audit.BucketLinkCreated, target, map[string]any{
 		fieldObjectKey: req.GetKey(), events.FieldExpiresAt: expires.UTC().Format(time.RFC3339),
 	})

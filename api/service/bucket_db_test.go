@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"regexp"
 	"slices"
@@ -997,7 +998,12 @@ func TestBucketObjectRequestsUseTheBucketKeysAndMapS3Errors(t *testing.T) {
 func TestBucketObjectLinksAreAudited(t *testing.T) {
 	t.Parallel()
 	b := newBucketFixture(t)
-	b.serveObjects(t, &stubS3{ready: true, objects: map[string]string{testObjectKey: "meow"}})
+	stub := &stubS3{ready: true, objects: map[string]string{testObjectKey: "meow"}}
+	b.serveObjects(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// A slow store: the link is signed over a second after the request arrives.
+		time.Sleep(1100 * time.Millisecond)
+		stub.ServeHTTP(w, r)
+	}))
 	linkTo := func(ctx context.Context, key string) (*resourcev1.GetBucketObjectURLResponse, error) {
 		return b.resources.GetBucketObjectURL(ctx, &resourcev1.GetBucketObjectURLRequest{
 			ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(), Key: key,
@@ -1051,6 +1057,17 @@ func TestBucketObjectLinksAreAudited(t *testing.T) {
 	}
 	if !maps.Equal(data, want) {
 		t.Fatalf("recorded %v, want %v", data, want)
+	}
+	signed, err := url.Parse(link.GetUrl())
+	if err != nil {
+		t.Fatal(err)
+	}
+	signedAt, err := time.Parse("20060102T150405Z", signed.Query().Get("X-Amz-Date"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stops := signedAt.Add(24 * time.Hour).Format(time.RFC3339); data["expires_at"] < stops {
+		t.Fatalf("recorded expiry %s, but the link works until %s", data["expires_at"], stops)
 	}
 	for _, part := range []string{testBucketS3Domain, "X-Amz-"} {
 		if strings.Contains(got[0].Row, part) {

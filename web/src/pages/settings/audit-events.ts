@@ -285,6 +285,7 @@ interface ActorFields {
 interface DetailFields {
 	type: string;
 	subjectId: string;
+	targetName: string;
 	data?: JsonObject | undefined;
 }
 
@@ -363,6 +364,12 @@ export function auditDetail(event: DetailFields, users: ReadonlyMap<string, Audi
 		}
 		case "secret.deleted": {
 			return strings(data, "names").join(", ");
+		}
+		case "bucket_object.uploaded":
+		case "bucket_object.deleted":
+		case "bucket_object.link_created": {
+			const key = text(data, "key");
+			return key === undefined ? undefined : `${key} in ${event.targetName}`;
 		}
 		case "workspace.updated": {
 			const changes = workspaceChanges(data);
