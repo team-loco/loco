@@ -342,14 +342,14 @@ export function JobRunSheet({
 			}}
 		>
 			<SheetContent size="wide">
-				<SheetHeader>
-					<div className="flex min-w-0 flex-1 items-center gap-2.5">
-						<SheetTitle className="shrink-0 text-[20px] font-normal tracking-[-0.02em]">
+				<SheetHeader className="flex-wrap">
+					<div className="flex flex-auto flex-wrap items-center gap-2.5">
+						<SheetTitle className="text-[20px] font-normal tracking-[-0.02em]">
 							Run {runId === null ? "" : formatShortId(runId)}
 						</SheetTitle>
 						{run !== undefined && <OutcomeBadge outcome={run.outcome} attempts={run.attemptCount} />}
 					</div>
-					<div className="flex shrink-0 items-center gap-0.5">
+					<div className="flex flex-wrap items-center gap-0.5">
 						<Button
 							variant="outline"
 							size="sm"
