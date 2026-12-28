@@ -18,20 +18,26 @@ const (
 	// sliceTolerance is how much wider than the chosen slice one that does not fit may be. Each step
 	// takes the square root of the ratio between them, so a week needs six.
 	sliceTolerance = 1.25
+	// resourceRows is two index blocks of otel_traces, what a resource can cost in one part.
+	resourceRows = 2 * 8192
 )
 
 // serviceMapLimits bounds the rows one service map reads.
 type serviceMapLimits struct {
-	// budget is what a slice may read, unless the narrowest one needs more: every resource and part
-	// costs at least one granule.
+	// budget is what a slice may read, unless its resources or the narrowest slice need more: every
+	// resource and part costs at least one index block.
 	budget uint64
+	// perResource raises the budget to this many rows for each resource.
+	perResource uint64
 	// ceiling is the most any slice may read.
 	ceiling uint64
 	// backstop is where the server stops a read that outgrew its estimate.
 	backstop uint64
 }
 
-var defaultServiceMapLimits = serviceMapLimits{budget: 500_000, ceiling: 2_000_000, backstop: 4_000_000}
+var defaultServiceMapLimits = serviceMapLimits{
+	budget: 500_000, perResource: resourceRows, ceiling: 2_000_000, backstop: 4_000_000,
+}
 
 // ServiceMapQuery selects the spans of one environment. Resources are the only ones a line can start
 // or end at; a resource's name is its private hostname.
@@ -94,7 +100,8 @@ func (c *Client) serviceMapStart(
 		return time.Time{}, false, err
 	}
 	narrow, wide := narrowestSlice, q.End.Sub(q.Start)
-	if wideRows <= limits.budget || wide <= narrow {
+	budget := min(max(limits.budget, limits.perResource*uint64(len(q.Resources))), limits.ceiling)
+	if wideRows <= budget || wide <= narrow {
 		return q.Start, wideRows <= limits.ceiling, nil
 	}
 	estimate := func(width time.Duration) (uint64, error) {
@@ -106,7 +113,7 @@ func (c *Client) serviceMapStart(
 	if err != nil || narrowRows > limits.ceiling {
 		return time.Time{}, false, err
 	}
-	budget := min(max(limits.budget, narrowRows*3/2), limits.ceiling)
+	budget = min(max(budget, narrowRows*3/2), limits.ceiling)
 	if wideRows <= budget {
 		return q.Start, true, nil
 	}
@@ -197,9 +204,8 @@ const calledHost = `splitByChar(':', multiIf(
  SpanAttributes['peer.service'] != '', SpanAttributes['peer.service'],
  extract(SpanAttributes['url.full'], '://(?:[^/?#]*@)?([^/:?#]+)')))[1]`
 
-// trafficLinesQuery joins calls in one scan by grouping on the calling span: every span that is not
-// internal is a row under its own ID as a possible caller, and a server span is also a row under its
-// parent's ID as the callee. A call whose server span has an internal span as its parent has no caller.
+// trafficLinesQuery joins calls in one scan by grouping on the calling span: every span is a row under
+// its own ID as a possible caller, and a server span is also a row under its parent's ID as the callee.
 // A client span is one call to each callee; under any other span, each server span is a call.
 // Resources are their positions in ids, 0 for none. A private hostname is the resource's name, alone or
 // followed by its namespace, which ends with the environment's ID.
@@ -225,7 +231,7 @@ FROM (
    arrayJoin(if(SpanKind IN ('Server', 'Consumer') AND ParentSpanId != '',
     [(SpanId, self, 0), (ParentSpanId, 0, self)], [(SpanId, self, 0)])) AS side,
    cityHash64(TraceId, side.1) AS call, side.2 AS own, side.3 AS server
-  FROM otel_traces WHERE ` + q.where(b) + ` AND SpanKind != 'Internal'
+  FROM otel_traces WHERE ` + q.where(b) + `
  ) GROUP BY call HAVING caller != 0
 ) ARRAY JOIN lines AS line
 WHERE line.1 NOT IN (0, caller)

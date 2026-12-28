@@ -163,6 +163,9 @@ func TestServiceMapLines(t *testing.T) {
 			client("1", statusOK, "10.0.0.1"),
 			{resource: mapAPI, id: "2", parent: "1", kind: kindServer, status: statusError, environment: testOtherEnvironmentID},
 		}, []string{}},
+		{"an internal span as the caller", []mapSpan{
+			{resource: mapWeb, id: "1", kind: "Internal"}, server(mapAPI, "2", "1", statusOK),
+		}, []string{webCallsAPI}},
 		{"another environment's caller", []mapSpan{
 			{resource: mapWeb, id: "1", kind: kindClient, attributes: callTo("api"), environment: testOtherEnvironmentID},
 		}, []string{}},
@@ -224,19 +227,19 @@ func TestServiceMapReadsTheNewestSliceThatFits(t *testing.T) {
 		lines             []string
 	}{
 		{
-			"the whole range when it fits", oldest, newest, serviceMapLimits{unlimited, unlimited, unlimited},
+			"the whole range when it fits", oldest, newest, serviceMapLimits{unlimited, 0, unlimited, unlimited},
 			newest.Sub(oldest), newest.Sub(oldest), line,
 		},
 		{
-			"the newest slice when it does not", oldest, newest, serviceMapLimits{40_000, unlimited, unlimited},
+			"the newest slice when it does not", oldest, newest, serviceMapLimits{40_000, 0, unlimited, unlimited},
 			time.Hour, 3 * time.Hour, line,
 		},
 		{
-			"more than the budget when one second costs more", oldest, newest, serviceMapLimits{1, unlimited, unlimited},
+			"more than the budget when one second costs more", oldest, newest, serviceMapLimits{1, 0, unlimited, unlimited},
 			time.Minute, time.Hour, line,
 		},
-		{"nothing when one second is over the ceiling", oldest, newest, serviceMapLimits{1, 1, unlimited}, 0, 0, nil},
-		{"nothing when the server stops the read", oldest, newest, serviceMapLimits{unlimited, unlimited, 1}, 0, 0, nil},
+		{"nothing when one second is over the ceiling", oldest, newest, serviceMapLimits{1, 0, 1, unlimited}, 0, 0, nil},
+		{"nothing when the server stops the read", oldest, newest, serviceMapLimits{unlimited, 0, unlimited, 1}, 0, 0, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			response, err := client.queryServiceMap(t.Context(), mapQuery(tc.start, tc.end), tc.limits)
@@ -265,6 +268,60 @@ func TestServiceMapReadsTheNewestSliceThatFits(t *testing.T) {
 					read, response.GetReadEndTime().AsTime(), tc.shortest, tc.longest, tc.end)
 			}
 		})
+	}
+}
+
+// TestServiceMapReadsPastTheNewestPart stores 10,000 seconds of three resources calling each other in one
+// part, and ten newer seconds of web calling api in another. The first part costs each resource at least
+// one index block, more than the budget together.
+func TestServiceMapReadsPastTheNewestPart(t *testing.T) {
+	db := clickhousetest.New(t, "loco_obs_service_map_")
+	if err := migrations.Up(t.Context(), migrations.Config{DSN: db.DSN, Database: db.Name}); err != nil {
+		t.Fatal(err)
+	}
+	client, err := NewClient(db.DSN, db.Name, testMaxConns, testQueryTimeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(client.Close)
+	const perSecond = 4
+	noon := time.Now().UTC().Truncate(24 * time.Hour).Add(-12 * time.Hour)
+	insert := func(caller, callee string, end time.Time, period time.Duration) {
+		t.Helper()
+		if err = db.Admin.Exec(
+			t.Context(),
+			"INSERT INTO "+db.Name+".otel_traces "+
+				"(Timestamp, TraceId, SpanId, SpanKind, SpanAttributes, ResourceAttributes) "+
+				"SELECT fromUnixTimestamp64Nano(?) - toIntervalMillisecond(number * 250), hex(number), ?, 'Client', "+
+				"map('server.address', ?), ? FROM numbers(?) SETTINGS max_insert_threads = 1",
+			end.UnixNano(),
+			caller+end.String(),
+			callee,
+			tenantAttributes(testWorkspaceID, testEnvironmentID, mapResourceIDs[caller]),
+			int(period.Seconds())*perSecond,
+		); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const older = 10_000 * time.Second
+	insert(mapWeb, mapAPI, noon, older)
+	insert(mapAPI, mapWorker, noon, older)
+	insert(mapWorker, mapWeb, noon, older)
+	for _, statement := range []string{"OPTIMIZE TABLE %s.otel_traces FINAL", "SYSTEM STOP MERGES %s.otel_traces"} {
+		if err = db.Admin.Exec(t.Context(), fmt.Sprintf(statement, db.Name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	end := noon.Add(10 * time.Second)
+	insert(mapWeb, mapAPI, end, 10*time.Second)
+	limits := defaultServiceMapLimits
+	limits.budget = 10_000
+	response, err := client.queryServiceMap(t.Context(), mapQuery(noon.Add(-older), end), limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := mapLines(response), []string{"api>worker", webCallsAPI, "worker>web"}; !slices.Equal(got, want) {
+		t.Errorf("lines = %v since %v, want %v", got, response.GetReadStartTime().AsTime(), want)
 	}
 }
 
