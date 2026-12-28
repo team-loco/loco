@@ -569,6 +569,70 @@ func (s *ObservabilityServer) GetTrace(
 	return response, nil
 }
 
+// QueryServiceMap reads the lines between the resources the environment holds, of those the scope names.
+func (s *ObservabilityServer) QueryServiceMap(
+	ctx context.Context,
+	req *observabilityv1.QueryServiceMapRequest,
+) (*observabilityv1.QueryServiceMapResponse, error) {
+	if err := guardrails.ValidateServiceMapRequest(req); err != nil {
+		return nil, rpcerr.New(connect.CodeInvalidArgument, err)
+	}
+	scope := req.GetScope()
+	if err := s.authorizeRead(ctx, scope); err != nil {
+		return nil, err
+	}
+	start, err := s.keptStart(ctx, scope.GetWorkspaceId(), s.platform, traceRetention, req.GetStartTime().AsTime())
+	if err != nil {
+		return nil, err
+	}
+	end := req.GetEndTime().AsTime()
+	if now := time.Now(); end.After(now) {
+		end = now
+	}
+	if start.After(end) {
+		return &observabilityv1.QueryServiceMapResponse{}, nil
+	}
+	resources, err := s.environmentResources(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	response, err := s.clickhouse.QueryServiceMap(ctx, chClient.ServiceMapQuery{
+		WorkspaceID:   scope.GetWorkspaceId(),
+		EnvironmentID: scope.GetEnvironmentId(),
+		Resources:     resources,
+		Start:         start,
+		End:           end,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("query service map: %w", err)
+	}
+	return response, nil
+}
+
+// environmentResources lists the resources configured in the scope's environment, of those the scope
+// names when it names any.
+func (s *ObservabilityServer) environmentResources(
+	ctx context.Context,
+	scope *observabilityv1.Scope,
+) ([]chClient.ResourceName, error) {
+	params := genDb.ListEnvironmentResourceSlugsParams{
+		WorkspaceID:   uuid.MustParse(scope.GetWorkspaceId()),
+		EnvironmentID: uuid.MustParse(scope.GetEnvironmentId()),
+	}
+	for _, id := range scope.GetResourceIds() {
+		params.ResourceIds = append(params.ResourceIds, uuid.MustParse(id))
+	}
+	rows, err := s.queries.ListEnvironmentResourceSlugs(ctx, params)
+	if err != nil {
+		return nil, fmt.Errorf("list environment resources: %w", err)
+	}
+	resources := make([]chClient.ResourceName, len(rows))
+	for i, row := range rows {
+		resources[i] = chClient.ResourceName{ID: row.ID.String(), Name: row.Slug}
+	}
+	return resources, nil
+}
+
 // authorizeRead checks that the caller can read the workspace or, for a scope that names
 // resources, every named resource. Every ClickHouse query also filters on the workspace, so a
 // named resource from another workspace matches no rows. The installation scope needs system read;

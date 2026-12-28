@@ -102,6 +102,13 @@ func ValidateTraceBucketsRequest(req *observabilityv1.QueryTraceBucketsRequest, 
 	return validateBuckets(params.GetStartTime(), params.GetEndTime(), params.GetIntervalSeconds(), limits)
 }
 
+func ValidateServiceMapRequest(req *observabilityv1.QueryServiceMapRequest) error {
+	if err := ValidateScope(req.GetScope()); err != nil {
+		return err
+	}
+	return validateQueryTimeRange(req.GetStartTime(), req.GetEndTime())
+}
+
 // validateBuckets checks the range and that it spans at most the bucket limit.
 func validateBuckets(start, end *timestamppb.Timestamp, intervalSeconds int32, limits Limits) error {
 	if err := validateQueryTimeRange(start, end); err != nil {

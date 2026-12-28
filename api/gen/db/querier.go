@@ -380,6 +380,8 @@ type Querier interface {
 	ListEnvironmentGitHubSources(ctx context.Context, arg ListEnvironmentGitHubSourcesParams) ([]GithubSource, error)
 	ListEnvironmentKeys(ctx context.Context) ([]EnvironmentKey, error)
 	ListEnvironmentResourceDomains(ctx context.Context, arg ListEnvironmentResourceDomainsParams) ([]ResourceDomain, error)
+	// The workspace's resources configured in the environment, only those among resource_ids when it is set.
+	ListEnvironmentResourceSlugs(ctx context.Context, arg ListEnvironmentResourceSlugsParams) ([]ListEnvironmentResourceSlugsRow, error)
 	ListEnvironmentSecretCiphertexts(ctx context.Context, environmentID uuid.UUID) ([]ListEnvironmentSecretCiphertextsRow, error)
 	// The variables stored as written for each service and job with settings in the environment.
 	ListEnvironmentStoredEnvs(ctx context.Context, environmentID uuid.UUID) ([][]byte, error)

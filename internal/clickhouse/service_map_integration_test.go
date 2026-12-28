@@ -1,0 +1,268 @@
+package clickhouse
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+
+	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
+	"github.com/team-loco/loco/internal/clickhouse/clickhousetest"
+	"github.com/team-loco/loco/internal/clickhouse/migrations"
+)
+
+const (
+	kindClient  = "Client"
+	kindServer  = "Server"
+	statusOK    = "Ok"
+	statusError = "Error"
+	hostKey     = "server.address"
+
+	mapWeb    = "web"
+	mapAPI    = "api"
+	mapWorker = "worker"
+	// mapHidden is a resource of the environment the caller did not ask for.
+	mapHidden = "hidden"
+
+	webCallsAPI = "web>api"
+	webFailsAPI = webCallsAPI + "!"
+)
+
+var mapResourceIDs = map[string]string{
+	mapWeb:    testResourceID,
+	mapAPI:    "aaaaaaaa-0000-0000-0000-000000000001",
+	mapWorker: testWorkerResourceID,
+	mapHidden: "aaaaaaaa-0000-0000-0000-000000000002",
+}
+
+// mapSpan is a span of the trace its test case holds; an empty workspace or environment is the test's.
+type mapSpan struct {
+	resource, id, parent, kind, status string
+	attributes                         map[string]string
+	workspace, environment             string
+}
+
+func (f *queryFixture) insertMapSpans(t *testing.T, at time.Time, trace string, spans []mapSpan) {
+	t.Helper()
+	batch, err := f.conn.PrepareBatch(t.Context(), "INSERT INTO otel_traces "+
+		"(Timestamp, TraceId, SpanId, ParentSpanId, SpanKind, StatusCode, SpanAttributes, ResourceAttributes)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, span := range spans {
+		workspace, environment := testWorkspaceID, testEnvironmentID
+		if span.workspace != "" {
+			workspace = span.workspace
+		}
+		if span.environment != "" {
+			environment = span.environment
+		}
+		attributes := span.attributes
+		if attributes == nil {
+			attributes = map[string]string{}
+		}
+		if err = batch.Append(at, trace, span.id, span.parent, span.kind, span.status, attributes,
+			tenantAttributes(workspace, environment, mapResourceIDs[span.resource])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = batch.Send(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mapQuery(start, end time.Time) ServiceMapQuery {
+	q := ServiceMapQuery{WorkspaceID: testWorkspaceID, EnvironmentID: testEnvironmentID, Start: start, End: end}
+	for _, name := range []string{mapWeb, mapAPI, mapWorker} {
+		q.Resources = append(q.Resources, ResourceName{ID: mapResourceIDs[name], Name: name})
+	}
+	return q
+}
+
+// mapLines writes each line as caller>callee, with a ! when most of its calls failed.
+func mapLines(response *observabilityv1.QueryServiceMapResponse) []string {
+	names := map[string]string{}
+	for name, id := range mapResourceIDs {
+		names[id] = name
+	}
+	lines := make([]string, 0, len(response.GetLines()))
+	for _, line := range response.GetLines() {
+		text := names[line.GetCallerResourceId()] + ">" + names[line.GetCalleeResourceId()]
+		if line.GetMostlyFailed() {
+			text += "!"
+		}
+		lines = append(lines, text)
+	}
+	slices.Sort(lines)
+	return lines
+}
+
+func callTo(host string) map[string]string { return map[string]string{hostKey: host} }
+
+func TestServiceMapLines(t *testing.T) {
+	f := newQueryFixture(t)
+	namespace := ".loco-ws-" + testEnvironmentID
+	client := func(id, status, host string) mapSpan {
+		return mapSpan{resource: mapWeb, id: id, kind: kindClient, status: status, attributes: callTo(host)}
+	}
+	server := func(resource, id, parent, status string) mapSpan {
+		return mapSpan{resource: resource, id: id, parent: parent, kind: kindServer, status: status}
+	}
+	for i, tc := range []struct {
+		name  string
+		spans []mapSpan
+		want  []string
+	}{
+		{"a private hostname", []mapSpan{client("1", statusOK, "api")}, []string{webCallsAPI}},
+		{"a private hostname with a port", []mapSpan{client("1", statusOK, "api:8080")}, []string{webCallsAPI}},
+		{"a URL", []mapSpan{
+			{resource: mapWeb, id: "1", kind: kindClient, attributes: map[string]string{"url.full": "http://api:8080/a?b=c"}},
+		}, []string{webCallsAPI}},
+		{"a qualified hostname", []mapSpan{
+			client("1", statusOK, "api"+namespace+".svc.cluster.local:50051"),
+		}, []string{webCallsAPI}},
+		{"another environment's qualified hostname", []mapSpan{
+			client("1", statusOK, "api.loco-ws-"+testOtherEnvironmentID+".svc.cluster.local"),
+		}, []string{}},
+		{"a public hostname that starts with a resource's name", []mapSpan{
+			client("1", statusOK, "api.example.com"),
+		}, []string{}},
+		{"a hostname no resource has", []mapSpan{client("1", statusOK, "nothing")}, []string{}},
+		{"a hostname that is SQL", []mapSpan{client("1", statusOK, `api') OR 1=1 --`)}, []string{}},
+		{"a hostname of a resource left out", []mapSpan{client("1", statusOK, mapHidden)}, []string{}},
+		{"the callee's own span", []mapSpan{
+			client("1", statusOK, "10.0.0.1"), server(mapAPI, "2", "1", statusOK),
+		}, []string{webCallsAPI}},
+		{"the callee's own span when it is left out", []mapSpan{
+			client("1", statusOK, "10.0.0.1"), server(mapHidden, "2", "1", statusError),
+		}, []string{}},
+		{"a caller left out", []mapSpan{
+			{resource: mapHidden, id: "1", kind: kindClient, attributes: callTo("api")}, server(mapAPI, "2", "1", statusOK),
+		}, []string{}},
+		{"a resource calling itself", []mapSpan{
+			client("1", statusOK, mapWeb), server(mapWeb, "2", "1", statusOK),
+		}, []string{}},
+		{"half of the calls failing", []mapSpan{
+			client("1", statusOK, "api"), client("2", statusError, "api"), server(mapAPI, "3", "2", statusError),
+		}, []string{webCallsAPI}},
+		{"most calls failing", []mapSpan{
+			client("1", statusOK, "api"), client("2", statusError, "api"), client("3", statusError, "api"),
+		}, []string{webFailsAPI}},
+		{"a failure only the callee reports", []mapSpan{
+			client("1", statusOK, "api"), server(mapAPI, "2", "1", statusError),
+		}, []string{webFailsAPI}},
+		{"one span calling two resources, one of which fails", []mapSpan{
+			server(mapWeb, "1", "", statusError), server(mapAPI, "2", "1", statusError), server(mapWorker, "3", "1", statusOK),
+		}, []string{webFailsAPI, "web>worker"}},
+		{"another workspace's span under the same trace and parent", []mapSpan{
+			client("1", statusOK, "10.0.0.1"),
+			{resource: mapAPI, id: "2", parent: "1", kind: kindServer, status: statusError, workspace: testOtherWorkspaceID},
+		}, []string{}},
+		{"another environment's span under the same trace and parent", []mapSpan{
+			client("1", statusOK, "10.0.0.1"),
+			{resource: mapAPI, id: "2", parent: "1", kind: kindServer, status: statusError, environment: testOtherEnvironmentID},
+		}, []string{}},
+		{"another environment's caller", []mapSpan{
+			{resource: mapWeb, id: "1", kind: kindClient, attributes: callTo("api"), environment: testOtherEnvironmentID},
+		}, []string{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			at := f.start.Add(time.Duration(i) * time.Second)
+			f.insertMapSpans(t, at, fmt.Sprintf("%032x", i+1), tc.spans)
+			response, err := f.client.QueryServiceMap(t.Context(), mapQuery(at, at))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := mapLines(response); !slices.Equal(got, tc.want) {
+				t.Fatalf("lines = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestServiceMapReadsTheNewestSliceThatFits stores calls from web to api at one a second for 100,000
+// seconds, in one part, so every read costs whole 8,192-row granules.
+func TestServiceMapReadsTheNewestSliceThatFits(t *testing.T) {
+	db := clickhousetest.New(t, "loco_obs_service_map_")
+	if err := migrations.Up(t.Context(), migrations.Config{DSN: db.DSN, Database: db.Name}); err != nil {
+		t.Fatal(err)
+	}
+	// The API's own grants run the estimates and the read.
+	client, err := NewClient(db.GrantedUser(t, readerGrants(t, db.Name)...), db.Name, testMaxConns, testQueryTimeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(client.Close)
+	const spans = 100_000
+	// The spans end at noon, inside one day's partition with the hours around them.
+	newest := time.Now().UTC().Truncate(24 * time.Hour).Add(-12 * time.Hour)
+	oldest := newest.Add(-spans * time.Second / 4)
+	if err = db.Admin.Exec(t.Context(), "INSERT INTO "+db.Name+".otel_traces "+
+		"(Timestamp, TraceId, SpanId, SpanKind, SpanAttributes, ResourceAttributes) "+
+		"SELECT fromUnixTimestamp64Nano(?) - toIntervalMillisecond(number * 250), hex(number), '1', 'Client', "+
+		"map('server.address', 'api'), ? FROM numbers(?) SETTINGS max_insert_threads = 1, "+
+		"max_partitions_per_insert_block = 10",
+		newest.UnixNano(), tenantAttributes(testWorkspaceID, testEnvironmentID, testResourceID), spans); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Admin.Exec(t.Context(), "OPTIMIZE TABLE "+db.Name+".otel_traces FINAL"); err != nil {
+		t.Fatal(err)
+	}
+	unlimited := uint64(10 * spans)
+	line := []string{webCallsAPI}
+	for _, tc := range []struct {
+		name       string
+		start, end time.Time
+		limits     serviceMapLimits
+		// shortest and longest bound the period read; both 0 when nothing is read.
+		shortest, longest time.Duration
+		lines             []string
+	}{
+		{
+			"the whole range when it fits", oldest, newest, serviceMapLimits{unlimited, unlimited, unlimited},
+			newest.Sub(oldest), newest.Sub(oldest), line,
+		},
+		{
+			"the newest slice when it does not", oldest, newest, serviceMapLimits{40_000, unlimited, unlimited},
+			time.Hour, 3 * time.Hour, line,
+		},
+		{
+			"more than the budget when one second costs more", oldest, newest, serviceMapLimits{1, unlimited, unlimited},
+			time.Minute, time.Hour, line,
+		},
+		{
+			"as far back as the newest calls", oldest, newest.Add(time.Hour), serviceMapLimits{1, unlimited, unlimited},
+			time.Hour, 90 * time.Minute, line,
+		},
+		{"nothing when one second is over the ceiling", oldest, newest, serviceMapLimits{1, 1, unlimited}, 0, 0, nil},
+		{"nothing when the server stops the read", oldest, newest, serviceMapLimits{unlimited, unlimited, 1}, 0, 0, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			response, err := client.queryServiceMap(t.Context(), mapQuery(tc.start, tc.end), tc.limits)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(mapLines(response), tc.lines) {
+				t.Errorf("lines = %v, want %v", mapLines(response), tc.lines)
+			}
+			if response.GetTooMuchTraffic() != (tc.longest == 0) {
+				t.Fatalf("too much traffic = %v", response.GetTooMuchTraffic())
+			}
+			if tc.longest == 0 {
+				if response.GetReadStartTime() != nil || response.GetReadEndTime() != nil {
+					t.Fatalf(
+						"period read = %v to %v, want none",
+						response.GetReadStartTime(),
+						response.GetReadEndTime(),
+					)
+				}
+				return
+			}
+			read := response.GetReadEndTime().AsTime().Sub(response.GetReadStartTime().AsTime())
+			if !response.GetReadEndTime().AsTime().Equal(tc.end) || read < tc.shortest || read > tc.longest {
+				t.Errorf("read %v to %v, want %v to %v before %v",
+					read, response.GetReadEndTime().AsTime(), tc.shortest, tc.longest, tc.end)
+			}
+		})
+	}
+}

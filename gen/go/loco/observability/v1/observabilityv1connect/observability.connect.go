@@ -51,6 +51,9 @@ const (
 	// ObservabilityServiceGetTraceProcedure is the procedure name of the ObservabilityService's
 	// GetTrace RPC.
 	ObservabilityServiceGetTraceProcedure = "/loco.observability.v1.ObservabilityService/GetTrace"
+	// ObservabilityServiceQueryServiceMapProcedure is the procedure name of the ObservabilityService's
+	// QueryServiceMap RPC.
+	ObservabilityServiceQueryServiceMapProcedure = "/loco.observability.v1.ObservabilityService/QueryServiceMap"
 )
 
 var (
@@ -117,6 +120,13 @@ var (
 			Procedure:  ObservabilityServiceGetTraceProcedure,
 		}
 	})
+	observabilityServiceQueryServiceMapSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_observability_v1_observability_proto.Services().ByName("ObservabilityService").Methods().ByName("QueryServiceMap"),
+			Procedure:  ObservabilityServiceQueryServiceMapProcedure,
+		}
+	})
 )
 
 // ObservabilityServiceClient is a client for the loco.observability.v1.ObservabilityService
@@ -139,6 +149,10 @@ type ObservabilityServiceClient interface {
 	// per time bucket.
 	QueryTraceBuckets(context.Context, *v1.QueryTraceBucketsRequest) (*v1.QueryTraceBucketsResponse, error)
 	GetTrace(context.Context, *v1.GetTraceRequest) (*v1.GetTraceResponse, error)
+	// QueryServiceMap reads which resources of one environment called each other from the newest traces
+	// of a time range. It reads as much of the range as one query may, so a line it does not return is
+	// no proof that two resources do not talk.
+	QueryServiceMap(context.Context, *v1.QueryServiceMapRequest) (*v1.QueryServiceMapResponse, error)
 }
 
 // NewObservabilityServiceClient constructs a client for the
@@ -210,6 +224,10 @@ type ObservabilityServiceHandler interface {
 	// per time bucket.
 	QueryTraceBuckets(context.Context, *v1.QueryTraceBucketsRequest) (*v1.QueryTraceBucketsResponse, error)
 	GetTrace(context.Context, *v1.GetTraceRequest) (*v1.GetTraceResponse, error)
+	// QueryServiceMap reads which resources of one environment called each other from the newest traces
+	// of a time range. It reads as much of the range as one query may, so a line it does not return is
+	// no proof that two resources do not talk.
+	QueryServiceMap(context.Context, *v1.QueryServiceMapRequest) (*v1.QueryServiceMapResponse, error)
 }
 
 // RegisterObservabilityServiceHandler registers svc as the
@@ -226,6 +244,7 @@ func RegisterObservabilityServiceHandler(server *connect.Server, svc Observabili
 		connect.Method{Spec: observabilityServiceTailTracesSpec(), Handler: adapter.tailTraces},
 		connect.Method{Spec: observabilityServiceQueryTraceBucketsSpec(), Handler: adapter.queryTraceBuckets},
 		connect.Method{Spec: observabilityServiceGetTraceSpec(), Handler: adapter.getTrace},
+		connect.Method{Spec: observabilityServiceQueryServiceMapSpec(), Handler: adapter.queryServiceMap},
 	)
 }
 
@@ -300,6 +319,10 @@ func (UnimplementedObservabilityServiceHandler) GetTrace(context.Context, *v1.Ge
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.observability.v1.ObservabilityService.GetTrace is not implemented")
 }
 
+func (UnimplementedObservabilityServiceHandler) QueryServiceMap(context.Context, *v1.QueryServiceMapRequest) (*v1.QueryServiceMapResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.observability.v1.ObservabilityService.QueryServiceMap is not implemented")
+}
+
 type observabilityServiceClient struct {
 	client *connect.Client
 }
@@ -371,6 +394,14 @@ func (c *observabilityServiceClient) QueryTraceBuckets(ctx context.Context, req 
 func (c *observabilityServiceClient) GetTrace(ctx context.Context, req *v1.GetTraceRequest) (*v1.GetTraceResponse, error) {
 	var res v1.GetTraceResponse
 	if err := c.client.CallUnary(ctx, observabilityServiceGetTraceSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *observabilityServiceClient) QueryServiceMap(ctx context.Context, req *v1.QueryServiceMapRequest) (*v1.QueryServiceMapResponse, error) {
+	var res v1.QueryServiceMapResponse
+	if err := c.client.CallUnary(ctx, observabilityServiceQueryServiceMapSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -472,6 +503,18 @@ func (h observabilityServiceHandler) getTrace(ctx context.Context, _ connect.Spe
 		return err
 	}
 	res, err := h.svc.GetTrace(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h observabilityServiceHandler) queryServiceMap(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.QueryServiceMapRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.QueryServiceMap(ctx, &req)
 	if err != nil {
 		return err
 	}

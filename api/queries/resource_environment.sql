@@ -88,3 +88,11 @@ UPDATE resource_environments
 SET run = sqlc.arg(run), run_revision = run_revision + 1, updated_at = NOW()
 WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environment_id)
     AND run IS DISTINCT FROM sqlc.arg(run)::jsonb;
+
+-- name: ListEnvironmentResourceSlugs :many
+-- The workspace's resources configured in the environment, only those among resource_ids when it is set.
+SELECT r.id, r.slug
+FROM resource_environments re
+JOIN resources r ON r.id = re.resource_id
+WHERE re.environment_id = sqlc.arg(environment_id) AND re.workspace_id = sqlc.arg(workspace_id)
+  AND (sqlc.narg(resource_ids)::uuid[] IS NULL OR re.resource_id = ANY(sqlc.narg(resource_ids)::uuid[]));

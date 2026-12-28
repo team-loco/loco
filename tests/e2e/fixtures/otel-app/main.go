@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/sdk/resource"
@@ -21,9 +22,12 @@ import (
 )
 
 const (
-	listenAddr               = ":8080"
-	readHeaderTimeout        = 5 * time.Second
-	shutdownTimeout          = 10 * time.Second
+	listenAddr        = ":8080"
+	readHeaderTimeout = 5 * time.Second
+	shutdownTimeout   = 10 * time.Second
+	callTimeout       = 5 * time.Second
+	// calledHost is unreadyApp in tests/e2e/telemetry/observability_test.go.
+	calledHost               = "e2e-unready-app"
 	tracerName               = "github.com/team-loco/loco/tests/e2e/fixtures/otel-app"
 	forgedSpanName           = "forged-workspace-span"
 	startSpanName            = "otel-app.start"
@@ -92,6 +96,7 @@ func run(logger *slog.Logger) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthz)
 	mux.HandleFunc("GET /status/{code}", status)
+	mux.HandleFunc("GET /call", a.call)
 	mux.HandleFunc("GET /", a.serve)
 	server := &http.Server{Addr: listenAddr, Handler: mux, ReadHeaderTimeout: readHeaderTimeout}
 
@@ -156,6 +161,30 @@ func status(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(code)
+}
+
+// call requests calledHost inside a client span that names it.
+func (a *app) call(w http.ResponseWriter, r *http.Request) {
+	parent := a.propagator.Extract(r.Context(), propagation.HeaderCarrier(r.Header))
+	ctx, span := a.tracer.Start(parent, "GET", trace.WithSpanKind(trace.SpanKindClient),
+		trace.WithAttributes(attribute.String("server.address", calledHost)))
+	defer span.End()
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+calledHost+"/", nil)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	a.propagator.Inject(ctx, propagation.HeaderCarrier(request.Header))
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		span.SetStatus(codes.Error, err.Error())
+		return
+	}
+	if err := response.Body.Close(); err != nil {
+		a.logger.Error("close response", "error", err)
+	}
 }
 
 func (a *app) serve(w http.ResponseWriter, r *http.Request) {

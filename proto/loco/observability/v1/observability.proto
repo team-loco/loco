@@ -29,6 +29,10 @@ service ObservabilityService {
   // per time bucket.
   rpc QueryTraceBuckets(QueryTraceBucketsRequest) returns (QueryTraceBucketsResponse);
   rpc GetTrace(GetTraceRequest) returns (GetTraceResponse);
+  // QueryServiceMap reads which resources of one environment called each other from the newest traces
+  // of a time range. It reads as much of the range as one query may, so a line it does not return is
+  // no proof that two resources do not talk.
+  rpc QueryServiceMap(QueryServiceMapRequest) returns (QueryServiceMapResponse);
 }
 
 enum LogBucketGroup {
@@ -699,4 +703,40 @@ message TraceSpanLink {
   string trace_id = 1;
   string span_id = 2;
   map<string, string> attributes = 3;
+}
+
+message QueryServiceMapRequest {
+  // Needs an environment_id. With resource_ids, both ends of a line are among them.
+  Scope scope = 1 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp start_time = 2 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp end_time = 3 [(buf.validate.field).required = true];
+
+  option (buf.validate.message).cel = {
+    id: "scope.needs_environment"
+    message: "scope needs an environment_id"
+    expression: "this.scope.environment_id != ''"
+  };
+  option (buf.validate.message).cel = {
+    id: "time_range.start_lte_end"
+    message: "start_time must be before or equal to end_time"
+    expression: "this.start_time <= this.end_time"
+  };
+}
+
+message QueryServiceMapResponse {
+  repeated TrafficLine lines = 1;
+  // The period the lines were read from: the end of the requested range, or all of it. Unset when
+  // nothing was read, because the range ends before the oldest trace kept or too_much_traffic is set.
+  google.protobuf.Timestamp read_start_time = 2;
+  google.protobuf.Timestamp read_end_time = 3;
+  // One second of the environment's traces is more than one query may read.
+  bool too_much_traffic = 4;
+}
+
+// TrafficLine says one resource was seen calling another. A response has at most one per caller and callee.
+message TrafficLine {
+  string caller_resource_id = 1;
+  string callee_resource_id = 2;
+  // More than half of the calls read failed.
+  bool mostly_failed = 3;
 }

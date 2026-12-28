@@ -47,3 +47,12 @@ export const queryTraceBuckets = ObservabilityService.method.queryTraceBuckets;
  * @generated from rpc loco.observability.v1.ObservabilityService.GetTrace
  */
 export const getTrace = ObservabilityService.method.getTrace;
+
+/**
+ * QueryServiceMap reads which resources of one environment called each other from the newest traces
+ * of a time range. It reads as much of the range as one query may, so a line it does not return is
+ * no proof that two resources do not talk.
+ *
+ * @generated from rpc loco.observability.v1.ObservabilityService.QueryServiceMap
+ */
+export const queryServiceMap = ObservabilityService.method.queryServiceMap;
