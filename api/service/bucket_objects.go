@@ -55,7 +55,7 @@ func (s *ResourceServer) ListBucketObjects(
 	return response, nil
 }
 
-// GetBucketObjectURL returns a link that downloads one object until it expires.
+// GetBucketObjectURL returns a link that downloads one object until it expires, and records its key and expiry.
 func (s *ResourceServer) GetBucketObjectURL(
 	ctx context.Context,
 	req *resourcev1.GetBucketObjectURLRequest,
@@ -69,6 +69,12 @@ func (s *ResourceServer) GetBucketObjectURL(
 	link, err := client.Link(ctx, req.GetKey(), lifetime)
 	if err != nil {
 		return nil, objectError(target, err)
+	}
+	err = s.recordObject(ctx, audit.BucketLinkCreated, target, map[string]any{
+		fieldObjectKey: req.GetKey(), events.FieldExpiresAt: expires.UTC().Format(time.RFC3339),
+	})
+	if err != nil {
+		return nil, err
 	}
 	return &resourcev1.GetBucketObjectURLResponse{Url: link, ExpiresAt: timestamppb.New(expires)}, nil
 }

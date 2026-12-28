@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/team-loco/loco/api/audit"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -989,6 +991,82 @@ func TestBucketObjectRequestsUseTheBucketKeysAndMapS3Errors(t *testing.T) {
 		if host != b.name+"."+testBucketS3Domain {
 			t.Fatalf("a request went to %q, want the bucket's host %s.%s", host, b.name, testBucketS3Domain)
 		}
+	}
+}
+
+func TestBucketObjectLinksAreAudited(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	b.serveObjects(t, &stubS3{ready: true, objects: map[string]string{testObjectKey: "meow"}})
+	linkTo := func(ctx context.Context, key string) (*resourcev1.GetBucketObjectURLResponse, error) {
+		return b.resources.GetBucketObjectURL(ctx, &resourcev1.GetBucketObjectURLRequest{
+			ResourceId: b.bucketID.String(), EnvironmentId: b.envID.String(), Key: key,
+			Lifetime: durationpb.New(24 * time.Hour),
+		})
+	}
+	type record struct{ Data, Row string }
+	records := func() []record {
+		t.Helper()
+		rows, err := b.pool.Query(t.Context(),
+			`SELECT data::text, to_jsonb(a)::text AS row FROM audit_log a WHERE action = $1 AND target_id = $2`,
+			audit.BucketLinkCreated, b.bucketID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found, err := pgx.CollectRows(rows, pgx.RowToStructByName[record])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return found
+	}
+
+	stranger := reqctx.WithPrincipal(t.Context(), reqctx.Principal{
+		UserID: b.userID, ActorType: genDb.DeploymentActorTypeUser, Method: genDb.DeploymentMethodWeb,
+	})
+	if link, err := linkTo(stranger, testObjectKey); err == nil {
+		t.Fatalf("a caller without access got %v", link)
+	}
+	reader := b.as(t, genDb.ScopeRead)
+	if _, err := linkTo(reader, "photos/dog.png"); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Fatalf("link to a missing object: %v, want NotFound", err)
+	}
+	if got := records(); len(got) != 0 {
+		t.Fatalf("requests that made no link recorded %v", got)
+	}
+
+	link, err := linkTo(reader, testObjectKey)
+	if err != nil {
+		t.Fatalf("link: %v", err)
+	}
+	got := records()
+	if len(got) != 1 {
+		t.Fatalf("one link recorded %v", got)
+	}
+	var data map[string]string
+	if err = json.Unmarshal([]byte(got[0].Data), &data); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"key": testObjectKey, "expires_at": link.GetExpiresAt().AsTime().Format(time.RFC3339),
+	}
+	if !maps.Equal(data, want) {
+		t.Fatalf("recorded %v, want %v", data, want)
+	}
+	for _, part := range []string{testBucketS3Domain, "X-Amz-"} {
+		if strings.Contains(got[0].Row, part) {
+			t.Fatalf("the record holds %q, a part of the link: %s", part, got[0].Row)
+		}
+	}
+
+	if _, err = b.pool.Exec(t.Context(), failEventInsertsSQL); err != nil {
+		t.Fatal(err)
+	}
+	link, err = linkTo(reader, testObjectKey)
+	if err == nil || link != nil {
+		t.Fatalf("link without its record = %v, %v, want only an error", link, err)
+	}
+	if strings.Contains(err.Error(), "X-Amz-") {
+		t.Fatalf("the error holds a part of the link: %v", err)
 	}
 }
 

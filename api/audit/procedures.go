@@ -54,8 +54,7 @@ func deniedActionName(procedure string) (string, bool) {
 	}
 }
 
-// declared maps each state-changing RPC to the audit actions it records. Read-only RPCs and those
-// in notAudited are not listed.
+// declared maps each RPC to the audit actions it records. RPCs that record none are not listed.
 var declared = map[string][]string{
 	adminv1connect.SystemRoleServiceGrantSystemRoleProcedure:      {SystemRoleGranted},
 	adminv1connect.SystemRoleServiceRevokeSystemRoleProcedure:     {SystemRoleRevoked},
@@ -128,6 +127,7 @@ var declared = map[string][]string{
 	resourcev1connect.ResourceServiceSetJobPausedProcedure:       {ResourcePaused, ResourceResumed},
 	resourcev1connect.ResourceServiceRotateBucketKeysProcedure:   {ResourceKeysRotated, DeploymentRequested},
 	resourcev1connect.ResourceServiceRevealBucketKeysProcedure:   {ResourceKeysRevealed},
+	resourcev1connect.ResourceServiceGetBucketObjectURLProcedure: {BucketLinkCreated},
 	resourcev1connect.ResourceServiceDeleteBucketObjectProcedure: {BucketObjectDeleted},
 
 	resourcev1connect.ResourceServiceCompleteBucketUploadProcedure: {BucketObjectUploaded},
