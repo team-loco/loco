@@ -44,25 +44,7 @@ func changeAPIEnvironment(ctx context.Context) error {
 	if len(config.GetOrgLinks()) == 0 {
 		return errAPIEnvironment
 	}
-	path := filepath.Join(installationDirectory(), "secrets", "api-env.yaml")
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	var secret map[string]any
-	if err = yaml.Unmarshal(data, &secret); err != nil {
-		return err
-	}
-	variables, ok := secret["stringData"].(map[string]any)
-	if !ok {
-		return errAPIEnvironment
-	}
-	delete(variables, removedVariable)
-	variables[addedVariable] = addedTokenLifetime.String()
-	if data, err = yaml.Marshal(secret); err != nil {
-		return err
-	}
-	if err = os.WriteFile(path, data, 0600); err != nil {
+	if err = editAPIEnvironment(); err != nil {
 		return err
 	}
 	want, err := chartRevisions(ctx)
@@ -87,6 +69,29 @@ func changeAPIEnvironment(ctx context.Context) error {
 		}
 	}
 	return waitAPIEnvironment(ctx, client)
+}
+
+// editAPIEnvironment adds a variable to the API environment's Secret file and removes another.
+func editAPIEnvironment() error {
+	path := filepath.Join(installationDirectory(), "secrets", "api-env.yaml")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var secret map[string]any
+	if err = yaml.Unmarshal(data, &secret); err != nil {
+		return err
+	}
+	variables, ok := secret["stringData"].(map[string]any)
+	if !ok {
+		return errAPIEnvironment
+	}
+	delete(variables, removedVariable)
+	variables[addedVariable] = addedTokenLifetime.String()
+	if data, err = yaml.Marshal(secret); err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0600)
 }
 
 // waitAPIEnvironment waits until the API reports the added variable and the removed one's default.

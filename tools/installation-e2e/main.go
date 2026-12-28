@@ -29,6 +29,19 @@ var (
 	errSuiteOptions   = errors.New("invalid installation suite options")
 )
 
+const (
+	toolLocoadm = "locoadm"
+	toolFlux    = "flux"
+	toolHelm    = "helm"
+)
+
+// flows holds the operator's acceptance flow for each tool that installs and upgrades Loco.
+var flows = map[string]func(context.Context, *leakAudit) error{
+	toolLocoadm: clientFlow,
+	toolFlux:    fluxFlow,
+	toolHelm:    helmFlow,
+}
+
 func main() {
 	if checkErr := run(); checkErr != nil {
 		fmt.Fprintln(os.Stderr, checkErr)
@@ -43,7 +56,7 @@ func run() error {
 	options := flag.NewFlagSet(suiteName, flag.ContinueOnError)
 	options.SetOutput(io.Discard)
 	client := options.Bool("client", false, "Run operator acceptance inside the fixture pod")
-	flux := options.Bool("flux", false, "Upgrade the newest published release to the checkout through Flux")
+	tool := options.String("tool", toolLocoadm, "What installs and upgrades Loco: locoadm, flux or helm")
 	keep := options.Bool("no-teardown", false, "Keep this suite's kind cluster for inspection")
 	skip := options.Bool("skip-build", false, "Reuse this suite's built images and binaries")
 	timeout := options.Duration("timeout", hostTimeout, "Maximum duration of host setup and acceptance")
@@ -53,16 +66,17 @@ func run() error {
 	if options.NArg() != 0 {
 		return errSuiteFilters
 	}
+	flow, ok := flows[*tool]
+	if !ok {
+		return errSuiteOptions
+	}
 	if *timeout <= 0 {
 		return errSuiteTimeout
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if *client {
-		if *flux {
-			return auditedAcceptance(ctx, fluxFlow)
-		}
-		return auditedAcceptance(ctx, clientFlow)
+		return auditedAcceptance(ctx, flow)
 	}
 	ctx, cancel := context.WithTimeout(ctx, *timeout)
 	defer cancel()
@@ -73,7 +87,7 @@ func run() error {
 	if _, checkErr := os.Stat(filepath.Join(root, "mise.toml")); checkErr != nil {
 		return errSuiteDirectory
 	}
-	fixture, err := newFixture(ctx, root, *skip, *flux, os.Getenv("E2E_IMAGES"), os.Getenv("DOCKER_HUB_MIRROR"))
+	fixture, err := newFixture(ctx, root, *skip, *tool, os.Getenv("E2E_IMAGES"), os.Getenv("DOCKER_HUB_MIRROR"))
 	if err != nil {
 		return err
 	}

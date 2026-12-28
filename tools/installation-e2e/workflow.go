@@ -48,7 +48,7 @@ var knownPhases = []string{
 
 var errOperatorOutputLimit = errors.New("operator output exceeded capture limit")
 
-func operatorWorkflow(ctx context.Context, dir string, flux bool) ([]byte, string, error) {
+func operatorWorkflow(ctx context.Context, dir, tool string) ([]byte, string, error) {
 	cmd := exec.CommandContext(
 		ctx,
 		"kubectl",
@@ -59,7 +59,7 @@ func operatorWorkflow(ctx context.Context, dir string, flux bool) ([]byte, strin
 		"--",
 		"installation-e2e",
 		"--client",
-		fmt.Sprintf("--flux=%t", flux),
+		"--tool="+tool,
 	)
 	cmd.Dir = dir
 	// Keep stdout private on failure; stderr carries the operator and kubectl diagnostics.

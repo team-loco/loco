@@ -62,8 +62,8 @@ type fixture struct {
 	// commit is the checkout's commit, as its release.json names it.
 	commit string
 	skip   bool
-	// flux upgrades the newest published release through Flux and runs only the checks that path needs.
-	flux    bool
+	// tool installs and upgrades Loco: toolLocoadm, toolFlux or toolHelm.
+	tool    string
 	version string
 	// images names prebuilt images, with * standing for the image name.
 	images string
@@ -81,13 +81,13 @@ type fixture struct {
 func newFixture(
 	ctx context.Context,
 	root string,
-	skip, flux bool,
-	images, dockerHubMirror string,
+	skip bool,
+	tool, images, dockerHubMirror string,
 ) (*fixture, error) {
 	digest := sha256.Sum256([]byte(root))
 	name := "loco-installation-" + hex.EncodeToString(digest[:4])
-	if flux {
-		name += "-flux"
+	if tool != toolLocoadm {
+		name += "-" + tool
 	}
 	directory := filepath.Join(root, "tests", "e2e", "runs", name)
 	if checkErr := os.MkdirAll(directory, 0700); checkErr != nil {
@@ -111,7 +111,7 @@ func newFixture(
 		name:            name,
 		kubeconfig:      filepath.Join(directory, "kubeconfig"),
 		skip:            skip,
-		flux:            flux,
+		tool:            tool,
 		version:         "0.0.0-e2e.head",
 		images:          images,
 		dockerHubMirror: dockerHubMirror,
@@ -259,7 +259,7 @@ func (f *fixture) acceptance(ctx context.Context) error {
 		filepath.Join(f.dir, "locoadm"), "operator:/usr/local/bin/locoadm"); err != nil {
 		return err
 	}
-	if !f.flux {
+	if f.tool != toolFlux {
 		if _, err := command(ctx, f.root, nil, "kubectl", "-n", fixtureNamespace, "cp",
 			f.operatorFiles(), "operator:"+operatorFiles); err != nil {
 			return err
@@ -270,7 +270,7 @@ func (f *fixture) acceptance(ctx context.Context) error {
 }
 
 func (f *fixture) runOperator(ctx context.Context) error {
-	out, phase, err := operatorWorkflow(ctx, f.root, f.flux)
+	out, phase, err := operatorWorkflow(ctx, f.root, f.tool)
 	if err != nil {
 		inspection, cancel := context.WithTimeout(context.WithoutCancel(ctx), failureSnapshotTimeout)
 		defer cancel()

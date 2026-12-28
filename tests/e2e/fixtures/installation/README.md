@@ -1,11 +1,12 @@
 # Installation acceptance
 
-Two suites install Loco on a disposable kind cluster. `tools/installation-e2e` owns the runner; this directory owns its external fixtures: PostgreSQL, an identity provider, a registry and S3 buckets.
+Three suites install Loco on a disposable kind cluster. `tools/installation-e2e` owns the runner; this directory owns its external fixtures: PostgreSQL, an identity provider, a registry and S3 buckets.
 
 - `mise run e2e:installation` installs and upgrades with `locoadm install` and `locoadm upgrade`, then runs the public operator and application commands.
 - `mise run e2e:installation-flux` installs the newest published release through Flux, upgrades it to the checkout and checks its identities, credentials and a source deploy.
+- `mise run e2e:installation-helm` installs and upgrades the packaged charts with the `helm` and `kubectl` commands of the [installation guide](../../../../docs/content/reference/installation.md#install-the-charts-with-other-tools).
 
-Both write their settings with `locoadm init --single-cluster --name installation`, deep-merge the per-release overrides under `values/` into them and add the registry Secrets of `values/secrets.yaml`. An operator pod in the cluster runs every command; fixture DNS points at cloud-provider-kind LoadBalancers, including wildcard application routing. `locoadm` runs `install` and `upgrade` with an empty `PATH`. A secret audit searches command output, subprocess arguments, operator files and Helm's records for the values of every credential Secret, after the worker attaches and at the end.
+Each writes its settings with `locoadm init --single-cluster --name installation`, deep-merges the per-release overrides under `values/` into them and adds the registry Secrets of `values/secrets.yaml`. An operator pod in the cluster runs every command; fixture DNS points at cloud-provider-kind LoadBalancers, including wildcard application routing. `locoadm` runs `install` and `upgrade` with an empty `PATH`. A secret audit searches command output, subprocess arguments, operator files and Helm's records for the values of every credential Secret, after the worker attaches and at the end.
 
 ## `locoadm install` and `locoadm upgrade`
 
@@ -25,10 +26,25 @@ The baseline is the newest stable published release, read with `gh api`. Its bun
 
 After the upgrade every platform workload must run its current revision with all replicas ready, the API and the agent must run the checkout's image digests and report its release, the worker must send a heartbeat under the same registration and agent key, and the OpenBao and ClickHouse credentials must be unchanged. The three copies of the system ingest token must keep their UIDs. The recovery checks above run around this upgrade too, followed by a fresh sign-in, a source deploy served over HTTPS and `locoadm verify`.
 
+## Helm
+
+The operator pod runs the shell blocks of the guide's section as written, with the fixture's context, settings directory and registry in place of the guide's, and the checkout's `release.json` and namespace manifest in place of the downloads. `helm` runs with `--plain-http`, since the fixture's registry serves no TLS. The suite picks each block by the command it must contain, and fails when a block is missing, repeated or out of order.
+
+`release:local` packages the head charts. The runner pulls both, sets `0.0.0-baseline` as their version, their `releaseVersion` and every description in the Placement, Build and ClickHouse operator CRDs, and publishes them again as the charts to upgrade from. ClickHouse runs in the cluster, as `locoadm init` configures it.
+
+The suite registers the worker with the API call the dashboard's **Add cluster** makes. The baseline must report its version from the API and the agent, build and serve an application over HTTPS and pass `locoadm verify`. The upgrade reruns the cert-manager, Envoy Gateway, control-plane and worker blocks. Then the API and the agent must report the head version, every workload must be ready, the credentials and the worker's identity must be unchanged, the application must answer, and no Loco or ClickHouse operator CRD may hold a baseline description. The ClickHouse operator's CRDs reach that state through its hook Job alone.
+
+The suite then adds a variable to the API environment, removes another and runs the guide's restart block, after which the API must use both changes. Last, a second source deploy must build, serve over HTTPS and pass `locoadm verify` on the upgraded platform.
+
+`locoadm` writes the settings, signs in, and reads the reported versions. It installs and upgrades nothing.
+
 ## Not covered
 
 - A control plane and a worker on separate clusters, and a second worker.
-- The Helm commands of the installation guide.
+- The guide's Helm blocks for the bundled PostgreSQL and the external-dns CRDs.
+- An upgrade between different images with Helm. The baseline charts run the head's images; no published release has complete charts to upgrade from.
+- cert-manager in the control-plane chart, which the fixture turns off: its ACME ClusterIssuer, the certificates and HTTPS listeners of the API, dashboard and ingest, and the worker's use of the control plane's issuer. The worker uses an issuer of the fixture.
+- The dashboard's **Add cluster** form. The Helm suite makes its API call.
 
 ## Running
 

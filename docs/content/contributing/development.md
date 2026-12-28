@@ -80,12 +80,13 @@ CI runs it on the packages a ready pull request changes, reporting failures with
 
 ## Installation end-to-end suite
 
-`e2e:installation` installs the checkout with `locoadm install`, interrupts it and runs it again, upgrades it with `locoadm upgrade`, checks retained identities and encryption keys, then exercises login, source deployment, verification and recovery. `e2e:installation-flux` installs the newest published release through Flux, upgrades it to the checkout, checks that the platform is ready and kept its identities and credentials, runs the recovery checks, then signs in again, deploys from source and runs `locoadm verify`. CI runs both, each on its own cluster.
+`e2e:installation` installs the checkout with `locoadm install`, interrupts it and runs it again, upgrades it with `locoadm upgrade`, checks retained identities and encryption keys, then exercises login, source deployment, verification and recovery. `e2e:installation-flux` installs the newest published release through Flux, upgrades it to the checkout, checks that the platform is ready and kept its identities and credentials, runs the recovery checks, then signs in again, deploys from source and runs `locoadm verify`. `e2e:installation-helm` installs and upgrades the checkout's charts with the Helm commands of the [installation guide](../reference/installation.md#install-the-charts-with-other-tools). CI runs all three, each on its own cluster.
 
 ```sh
 mise run e2e:installation --no-teardown
 mise run e2e:installation --skip-build
 mise run e2e:installation-flux
+mise run e2e:installation-helm
 ```
 
 The [fixture README](https://github.com/team-loco/loco/blob/main/tests/e2e/fixtures/installation/README.md) describes what each suite checks. Each suite of a checkout owns its kind cluster; `--no-teardown` keeps it for inspection and `--skip-build` reuses its images. Default cleanup removes fixtures after success or failure.

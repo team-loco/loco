@@ -488,19 +488,8 @@ services:
 	if _, checkErr := os.Stat(filepath.Join(app, "loco.yaml")); checkErr != nil {
 		return checkErr
 	}
-	// Fixture routing resolves this public hostname through the worker Gateway service.
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+hostname+"/healthz", nil)
-	if err != nil {
-		return err
-	}
-	roots, err := fixtureRoots(ctx)
-	if err != nil {
-		return err
-	}
-	transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}
-	client := &http.Client{Timeout: time.Minute, Transport: transport}
 	operatorPhase(phaseSourceHTTPS)
-	if err := waitHTTPS(ctx, client, request); err != nil {
+	if err := requireServing(ctx, hostname); err != nil {
 		return err
 	}
 	operatorPhase(phaseSourceVerify)
@@ -519,6 +508,22 @@ services:
 		return fmt.Errorf("operator verification: %w", verifyErr)
 	}
 	return nil
+}
+
+// requireServing waits until the application answers over HTTPS with a certificate of the fixture's CA.
+func requireServing(ctx context.Context, hostname string) error {
+	// Fixture routing resolves this public hostname through the worker Gateway service.
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+hostname+"/healthz", nil)
+	if err != nil {
+		return err
+	}
+	roots, err := fixtureRoots(ctx)
+	if err != nil {
+		return err
+	}
+	transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}
+	client := &http.Client{Timeout: time.Minute, Transport: transport}
+	return waitHTTPS(ctx, client, request)
 }
 
 func provisionIssuer(ctx context.Context) error {

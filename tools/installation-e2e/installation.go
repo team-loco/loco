@@ -60,6 +60,9 @@ func (f *fixture) prepareInstallation(ctx context.Context, allowances []map[stri
 	if err = os.WriteFile(filepath.Join(directory, "secrets", "registry.yaml"), secrets, 0600); err != nil {
 		return err
 	}
+	if f.tool == toolHelm {
+		return f.writeGuide(ctx, files)
+	}
 	return f.writeReleases(ctx, files)
 }
 
@@ -86,7 +89,7 @@ func (f *fixture) writeReleases(ctx context.Context, files string) error {
 		return err
 	}
 	for _, chart := range platformCharts {
-		if artifacts[chart], err = f.publishBaselineChart(ctx, chart); err != nil {
+		if artifacts[chart], err = f.publishBaselineChart(ctx, filepath.Join("charts", chart)); err != nil {
 			return err
 		}
 	}
@@ -102,8 +105,10 @@ func writeRelease(path string, manifest map[string]any) error {
 	return os.WriteFile(path, data, 0600)
 }
 
-func (f *fixture) publishBaselineChart(ctx context.Context, chart string) (string, error) {
-	if _, err := command(ctx, f.root, nil, helmExecutable, "package", filepath.Join("charts", chart),
+// publishBaselineChart packages the chart in source, a directory with the chart's name, as baselineChartVersion.
+func (f *fixture) publishBaselineChart(ctx context.Context, source string) (string, error) {
+	chart := filepath.Base(source)
+	if _, err := command(ctx, f.root, nil, helmExecutable, "package", source,
 		"--version", baselineChartVersion, "--destination", f.dir); err != nil {
 		return "", err
 	}

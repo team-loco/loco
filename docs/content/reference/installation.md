@@ -453,7 +453,7 @@ Each release reads its values from the `<release>-base-values` and `<release>-va
 
 ## Install the charts with other tools
 
-`locoadm` and Flux install the same Helm charts, which Helm can also install from the directory `locoadm init` writes. Loco tests installation through `locoadm` and Flux.
+`locoadm` and Flux install the same Helm charts, which Helm can also install from the directory `locoadm init` writes. Loco tests installation and upgrades through `locoadm`, Flux and the commands of this section.
 
 A release publishes `loco-control-plane` and `loco-worker` at its own version, with its image digests as the default values. Its `release.json` pins the other charts by digest. Every cluster needs the namespace `loco-system`, the Secrets, the Gateway API and Envoy Gateway CRDs and these charts, in this order:
 
@@ -465,19 +465,27 @@ A release publishes `loco-control-plane` and `loco-worker` at its own version, w
 | `loco-control-plane` | `loco-system` | `loco-control-plane` | none |
 | `loco-worker` | `loco-system` | `loco-worker` | none |
 
-With Helm 4 and `jq`, prepare the control-plane cluster from the directory that holds `loco/`. `context` is the cluster's kubeconfig context and `directory` holds its settings:
+With Helm 4 and `jq`, work from the directory that holds `loco/`. `version` is the Loco release, `context` the cluster's kubeconfig context and `directory` the cluster's settings. For a control plane and worker on one cluster, `directory` is the one directory `init --single-cluster` writes, such as `loco/local`:
 
 ```sh
 version=X.Y.Z
 context=control-plane
 directory=loco/control-plane
-source=https://raw.githubusercontent.com/team-loco/loco/v$version
 curl -fsSLO https://github.com/team-loco/loco/releases/download/v$version/release.json
 chart() { jq -r --arg name "$1" '"oci://" + .artifacts[$name]' release.json; }
+```
 
+Create the namespaces and the Secrets:
+
+```sh
 kubectl --context "$context" create namespace cert-manager
-kubectl --context "$context" apply -f "$source/manifests/namespaces/loco-system.yaml"
+kubectl --context "$context" apply -f https://raw.githubusercontent.com/team-loco/loco/v$version/manifests/namespaces/loco-system.yaml
 [ -z "$(ls "$directory/secrets")" ] || kubectl --context "$context" apply -f "$directory/secrets"
+```
+
+Install cert-manager and Envoy Gateway:
+
+```sh
 helm show crds "$(chart gateway-chart)" | kubectl --context "$context" apply --server-side -f -
 helm --kube-context "$context" upgrade --install cert-manager "$(chart cert-manager-chart)" \
   --namespace cert-manager --set crds.enabled=true --wait
@@ -495,7 +503,7 @@ helm --kube-context "$context" upgrade --install cloudnative-pg "$(chart cloudna
   --namespace cnpg-system --create-namespace --wait
 ```
 
-Then install the control plane:
+Install the control plane:
 
 ```sh
 helm --kube-context "$context" upgrade --install loco-control-plane \
@@ -503,18 +511,38 @@ helm --kube-context "$context" upgrade --install loco-control-plane \
   --namespace loco-system --values "$directory/loco-control-plane.yaml" --wait=legacy --wait-for-jobs --timeout 15m
 ```
 
-Prepare a worker cluster with the first block, with `context=worker` and `directory=loco/worker`. [Sign in](#sign-in), register the worker and install its chart:
+Without [`dns.enabled`](#dns-records), point the hostnames of the API, the dashboard, the ingest and the bundled registry at the address `kubectl --context "$context" get gateway --namespace loco-system` prints. Wait until `curl -f https://api.example.com/readyz` succeeds.
+
+For a worker on its own cluster, set `context=worker` and `directory=loco/worker` and run the first three blocks again: the variables, the namespaces and Secrets, and cert-manager with Envoy Gateway. A worker on the control plane's cluster keeps `context` and `directory` and needs none of them again. There, `loco-worker.yaml` must set `certManager.issuer.create: false`, as `init --single-cluster` does: both charts create the ClusterIssuer `letsencrypt-prod` by default, and Helm refuses to install a chart whose objects belong to another release. The worker uses the control plane's issuer; keep `certManager.issuer.name` the same for both charts.
+
+Register the worker to get a join token. In the dashboard, a system administrator switches on **System** in the user menu, opens **Clusters** and chooses **Add cluster**. For the first worker in a region, choose **New region** with its country and state; the region must be the `global.region` of `loco-worker.yaml`, such as `us-ca-1` for the first region in California. Save the token in the file `join-token` and create the Secret the agent reads:
 
 ```sh
-locoadm cluster create --name worker-1 --country us --subdivision ca --kube-context "$context"
+kubectl --context "$context" --namespace loco-system create secret generic loco-agent-join-token \
+  --from-file=join-token --dry-run=client -o yaml | kubectl --context "$context" apply -f -
+```
+
+A token works once and expires after an hour by default. If it expires before the worker connects, choose **Issue join token** in the cluster's row menu, save the new token and run the block again.
+
+[`locoadm cluster create --kube-context`](cluster-attachment.md#register-a-worker) registers the worker and creates the Secret in one step. Then install the worker:
+
+```sh
 helm --kube-context "$context" upgrade --install loco-worker \
   oci://ghcr.io/team-loco/loco/charts/loco-worker --version "$version" \
   --namespace loco-system --values "$directory/loco-worker.yaml" --wait=legacy --timeout 15m
 ```
 
-The worker chart installs the Placement and Build CRDs, upgrades them with the release and keeps them when it is uninstalled.
+Then point the app domains at the worker and check it, as [Verify](#verify) describes.
 
-To upgrade, repeat the `curl`, `helm show crds` and `helm` commands with the new version. Helm does not update the CRDs the control-plane chart ships for other operators, so apply them before its upgrade. `--force-conflicts` takes over the fields Helm set when it installed them:
+### Upgrade with Helm
+
+Upgrade the control plane before the workers. Set `version`, `context` and `directory` with the first block, then run the blocks above again in this order:
+
+1. On every cluster, the block that installs cert-manager and Envoy Gateway.
+2. On the control-plane cluster, the CloudNativePG block with the bundled PostgreSQL, the external-dns block below with `externalDns.enabled`, and the control-plane block.
+3. On each worker cluster, the worker block.
+
+The worker chart upgrades the Placement and Build CRDs and keeps them when it is uninstalled. A Job of the control-plane chart upgrades the CRDs of the ClickHouse operator. Helm leaves the external-dns CRDs as they are, so apply them before the control-plane block. `--force-conflicts` takes over the fields Helm set when it installed them:
 
 ```sh
 helm show crds oci://ghcr.io/team-loco/loco/charts/loco-control-plane --version "$version" \
@@ -522,3 +550,14 @@ helm show crds oci://ghcr.io/team-loco/loco/charts/loco-control-plane --version 
 ```
 
 The control-plane chart names its OpenBao setup Job after Helm's revision number. A tool that renders every revision as 1, as Argo CD does, must delete the finished Job before it applies a changed one.
+
+### Restart workloads after a Secret changes
+
+Pods read a Secret when they start, and only `locoadm upgrade` restarts them after one changes. With Helm or another tool, replace the changed Secret and restart the workloads that read it, such as the API after a change to `loco-api-env`. `kubectl apply` keeps a variable you removed from the file, and `kubectl replace` drops it:
+
+```sh
+kubectl --context "$context" replace -f "$directory/secrets/api-env.yaml"
+kubectl --context "$context" --namespace loco-system rollout restart deployment/loco-control-plane-api
+```
+
+[Some Secrets](#change-settings-and-secrets) cannot change after installation.

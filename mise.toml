@@ -325,7 +325,11 @@ run = "go run ./tools/installation-e2e"
 
 [tasks."e2e:installation-flux"]
 description = "Upgrade the newest published release to this checkout through Flux, check that platform state survives, then verify source deployment and recovery; accepts --no-teardown and --skip-build"
-run = "go run ./tools/installation-e2e --flux"
+run = "go run ./tools/installation-e2e --tool=flux"
+
+[tasks."e2e:installation-helm"]
+description = "Install and upgrade this checkout's charts with the Helm and kubectl commands of the installation guide, and check that a source deployment keeps serving; accepts --no-teardown and --skip-build"
+run = "go run ./tools/installation-e2e --tool=helm"
 
 [tasks."stack:install"]
 description = "Install this checkout's control plane and local worker through locoadm"
