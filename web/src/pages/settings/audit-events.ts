@@ -103,7 +103,7 @@ const AUDIT_TYPES: Record<string, AuditType> = {
 	"job_run.cancel_requested": { label: "Canceled a job run", category: "deploys" },
 	"bucket_object.uploaded": { label: "Uploaded a bucket object", category: "deploys" },
 	"bucket_object.deleted": { label: "Deleted a bucket object", category: "deploys" },
-	"bucket_object.link_created": { label: "Created a download link to a bucket object", category: "deploys" },
+	"bucket_object.link_created": { label: "Created an object download link", category: "deploys" },
 	"deployment.requested": { label: "Deployed", category: "deploys" },
 	"deployment.cancel_requested": { label: "Canceled a deployment", category: "deploys" },
 	"build.requested": { label: "Requested a build", category: "deploys" },
