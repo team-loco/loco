@@ -20,6 +20,7 @@ import { layoutMap } from "@/pages/map/layout";
 import { base, desktop, setup } from "../dashboard/dashboard-fixture";
 import {
 	API,
+	VARIABLES,
 	WEB,
 	asReader,
 	box,
@@ -32,6 +33,7 @@ import {
 	reading,
 	scroller,
 	service,
+	showVariables,
 	touchScreen,
 } from "./map-fixture";
 
@@ -123,6 +125,7 @@ test("the widget draws its boxes beside a failed read of the references", async 
 		},
 	});
 	await setup("dashboard", desktop, api);
+	await showVariables();
 	await expect.element(page.getByText("Couldn’t load the lines")).toBeVisible();
 	await expect.element(box("web")).toBeVisible();
 });
@@ -140,7 +143,9 @@ test.each(["map", "dashboard"] as const)("the %s keeps its banner while a retry 
 				return reading("PUBLIC_URL");
 			},
 		}),
+		VARIABLES,
 	);
+	if (view === "dashboard") await showVariables();
 	const banner = page.getByRole("alert");
 	await expect.element(banner.getByText("Couldn’t load the lines")).toBeVisible();
 	await banner.getByRole("button", { name: "Retry", exact: true }).click();
@@ -166,11 +171,12 @@ test("the dashboard widget draws the map and links to it", async () => {
 	await setup("dashboard", desktop, mapApi());
 	await expect.element(page.getByRole("heading", { name: "Service map" })).toBeVisible();
 	await expect.element(box("web")).toBeVisible();
+	await showVariables();
 	await expect.poll(() => lines("reference")).toBe(1);
 	await expect.element(box("web")).not.toHaveAttribute("aria-describedby");
 	await expect
 		.element(page.getByRole("link", { name: "Open map" }))
-		.toHaveAttribute("href", `${base}/map?env=production`);
+		.toHaveAttribute("href", `${base}/map?env=production&lines=variables`);
 });
 
 /** The chain paused at its first box and failing at its last, which opens out of view on a phone. */
@@ -247,7 +253,7 @@ test("a box names the region a problem is limited to", async () => {
 });
 
 test("a reader dragging from a box pans the map without opening it, and dragging in its details does not", async () => {
-	await setup("map", [390, 844], asReader(chainApi()));
+	await setup("map", [390, 844], asReader(chainApi()), VARIABLES);
 	await expect.element(box("b")).toBeVisible();
 	await userEvent.dragAndDrop(box("b"), box("a"));
 	await expect.poll(() => scroller().scrollLeft).toBeGreaterThan(0);
@@ -264,7 +270,7 @@ test("a reader dragging from a box pans the map without opening it, and dragging
 });
 
 test("a drag released outside the map is over", async () => {
-	await setup("map", [390, 844], asReader(chainApi()));
+	await setup("map", [390, 844], asReader(chainApi()), VARIABLES);
 	const outside = page.getByRole("heading", { name: "Service map" });
 	await box("a").click();
 	await userEvent.keyboard("{Escape}");
@@ -280,7 +286,7 @@ test("a drag released outside the map is over", async () => {
 });
 
 test("a press whose release never arrives neither follows the pointer nor doubles the next drag", async () => {
-	await setup("map", [390, 844], chainApi());
+	await setup("map", [390, 844], chainApi(), VARIABLES);
 	await expect.element(box("b")).toBeVisible();
 	const map = scroller();
 	const { left, top } = map.getBoundingClientRect();
@@ -569,7 +575,7 @@ test.each([30, 31])("the widget asks for one page of %i resources and draws at m
 });
 
 test("Fit zooms out until the whole map is in view", async () => {
-	await setup("map", [390, 844], chainApi());
+	await setup("map", [390, 844], chainApi(), VARIABLES);
 	await expect.element(page.getByText("81%", { exact: true })).toBeVisible();
 	expect(scroller().scrollWidth).toBeGreaterThan(scroller().clientWidth);
 	await page.getByRole("button", { name: "Fit to view" }).click();
@@ -584,7 +590,7 @@ function inFrame(element: Element) {
 }
 
 test.each(["map", "dashboard"] as const)("focusing a box out of view on the %s brings it into view", async (view) => {
-	await setup(view, [390, 844], chainApi());
+	await setup(view, [390, 844], chainApi(), VARIABLES);
 	await expect.element(box("d")).toBeInTheDocument();
 	expect(inFrame(box("d").element())).toBe(false);
 	(box("d").element() as HTMLElement).focus();
@@ -592,7 +598,7 @@ test.each(["map", "dashboard"] as const)("focusing a box out of view on the %s b
 });
 
 test("a map too wide to read opens on its first problem", async () => {
-	await setup("map", [390, 844], degradedChain());
+	await setup("map", [390, 844], degradedChain(), VARIABLES);
 	await expect.element(box("d")).toBeInTheDocument();
 	await expect.poll(() => inFrame(box("d").element())).toBe(true);
 });
@@ -625,7 +631,7 @@ async function swipe(element: Element, x: number, y: number) {
 
 test("a finger drags the map on a phone", async () => {
 	await touchScreen();
-	await setup("map", [390, 844], chainApi());
+	await setup("map", [390, 844], chainApi(), VARIABLES);
 	await expect.element(box("b")).toBeVisible();
 	await swipe(scroller(), -150, 0);
 	await expect.poll(() => scroller().scrollLeft).toBeGreaterThan(0);

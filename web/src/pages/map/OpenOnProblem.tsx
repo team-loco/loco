@@ -3,13 +3,13 @@ import { useState, type ReactNode } from "react";
 import { isTrouble } from "@/pages/resources/row-status";
 
 import type { MapLayout, MapSize } from "./geometry";
-import type { Graph } from "./graph";
+import { isBad, type Graph } from "./graph";
 
-/** Where the leftmost box that is failing, or ends a line that can't resolve, sits, if any does. */
+/** Where the leftmost box that is failing, or ends a flagged line, sits, if any does. */
 function firstProblem(graph: Graph, layout: MapLayout) {
-	const unreached = new Set(graph.edges.flatMap((edge) => (edge.unresolved.length > 0 ? [edge.from, edge.to] : [])));
+	const flagged = new Set(graph.edges.flatMap((edge) => (isBad(edge) ? [edge.from, edge.to] : [])));
 	return graph.nodes
-		.filter(({ id, status }) => (status !== undefined && isTrouble(status)) || unreached.has(id))
+		.filter(({ id, status }) => (status !== undefined && isTrouble(status)) || flagged.has(id))
 		.flatMap(({ id }) => layout.positions.get(id) ?? [])
 		.toSorted((a, b) => a.x - b.x || a.y - b.y)[0];
 }

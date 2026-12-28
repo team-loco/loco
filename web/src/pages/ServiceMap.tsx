@@ -1,7 +1,8 @@
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { MaximizeIcon, MinusIcon, PlusIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useQueryState } from "nuqs";
+import { useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/design/Button";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
@@ -17,9 +18,11 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMyScopes } from "@/hooks/useMyScopes";
+import { useOnScreen } from "@/hooks/useOnScreen";
 import { useWidth } from "@/hooks/useWidth";
+import { lineKindParser, type LineKind } from "@/lib/routes";
 import { cn } from "@/lib/utils";
-import { align, arrange, drop, hold } from "@/pages/map/arrange";
+import { align, arrange, drop } from "@/pages/map/arrange";
 import {
 	changesFrom,
 	NO_BOXES,
@@ -32,9 +35,19 @@ import {
 	type Boxes,
 } from "@/pages/map/boxes";
 import { dragBox } from "@/pages/map/drag-box";
-import { matchesFilter, withIcons, type Graph, type MapNode } from "@/pages/map/graph";
-import { CARD_SIZE, fitZoom, join, type Area, type MapLayout } from "@/pages/map/geometry";
-import { MapCanvas, boxAt, createDetailsHandle } from "@/pages/map/MapCanvas";
+import {
+	isBad,
+	matchesFilter,
+	publicIds,
+	withIcons,
+	type Graph,
+	type MapNode,
+	type VariableEdge,
+} from "@/pages/map/graph";
+import { CARD_SIZE, fitZoom, join, type Area, type MapLayout, type Point } from "@/pages/map/geometry";
+import { drawnMap } from "@/pages/map/lines";
+import { LineToggle } from "@/pages/map/LineToggle";
+import { FailingMark, MapCanvas, boxAt, createDetailsHandle } from "@/pages/map/MapCanvas";
 import { nodeLabel } from "@/pages/map/node-kind";
 import { OpenOnProblem } from "@/pages/map/OpenOnProblem";
 import { useBoxes, useSaveBoxes } from "@/pages/map/useBoxes";
@@ -42,6 +55,8 @@ import { useDragPan } from "@/pages/map/useDragPan";
 import { useMapLayout } from "@/pages/map/useMapLayout";
 import { MapError } from "@/pages/map/MapError";
 import { useServiceMap, type MapScope } from "@/pages/map/useServiceMap";
+import { trafficEdges, useTraffic } from "@/pages/map/useTraffic";
+import { TrafficStatus } from "@/pages/map/TrafficStatus";
 import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 
 /** The smallest the zoom buttons reach; Fit goes below it to show everything. */
@@ -74,27 +89,45 @@ interface Room {
 }
 
 function MapView({
-	graph,
+	graph: references,
+	traffic,
+	kind,
+	setKind,
+	known,
+	status,
 	layout: resting,
 	scope,
-	linesUnknown,
 	arranging,
 	opened,
 	setOpened,
 }: {
-	graph: Graph;
+	/** The boxes, with the lines variables draw. */
+	graph: Graph<VariableEdge>;
+	traffic: Graph["edges"];
+	kind: LineKind;
+	setKind: (kind: LineKind) => void;
+	/** Whether the lines of this kind are read. */
+	known: boolean;
+	/** What the lines stand for, or why there are none. */
+	status: ReactNode;
 	layout: MapLayout;
 	scope: MapScope;
-	linesUnknown: boolean;
 	arranging: Arranging | undefined;
 	/** Fit and going back to a saved layout close it. */
 	opened: Room | null;
 	setOpened: (room: Room | null) => void;
 }) {
 	const [details] = useState(createDetailsHandle);
-	const [held, setHeld] = useState<{ id: string; layout: MapLayout } | null>(null);
-	const layout = held?.layout ?? resting;
-	const area = opened === null ? layout : join(opened.area, layout);
+	const [held, setHeld] = useState<{ id: string; at: Point } | null>(null);
+	const lines = {
+		references: references.edges,
+		traffic,
+		publicIds: publicIds(references.nodes, scope.environmentId),
+		kind,
+	};
+	const map = drawnMap({ ...lines, resting, held });
+	const graph: Graph = kind === "variables" ? references : { nodes: references.nodes, edges: traffic };
+	const area = opened === null ? map : join(opened.area, map);
 	const canvasRef = useRef<HTMLDivElement>(null);
 	const [query, setQuery] = useState("");
 	const [region, setRegion] = useState(ALL_REGIONS);
@@ -107,18 +140,18 @@ function MapView({
 	const inRegion = region === ALL_REGIONS ? "" : region;
 	const matches = (node: MapNode) => matchesFilter(node, nodeLabel(node), query, inRegion);
 	const filtering = query.trim() !== "" || inRegion !== "";
-	const zoom = picked ?? (width === 0 ? 1 : Math.max(OPENING_ZOOM, fitZoom(layout, width)));
+	const zoom = picked ?? (width === 0 ? 1 : Math.max(OPENING_ZOOM, fitZoom(map, width)));
 	const pan = useDragPan((target, press) => {
 		const id = boxAt(target);
 		if (arranging === undefined || id === undefined) return undefined;
-		const from = layout.positions.get(id);
+		const from = resting.positions.get(id);
 		const [scroller, canvas] = [viewportRef.current, canvasRef.current];
 		if (from === undefined) return undefined;
 		if (scroller === null || canvas === null) return undefined;
 		details.close();
 		setPicked(zoom);
 		const height = opened?.height ?? scroller.offsetHeight;
-		const others = [...layout.positions].filter(([other]) => other !== id).map(([, at]) => at);
+		const others = [...resting.positions].filter(([other]) => other !== id).map(([, at]) => at);
 		return dragBox({
 			press,
 			from,
@@ -128,12 +161,15 @@ function MapView({
 			canvas,
 			layoutAt: (at, dropped) => {
 				const lined = align(at, others);
-				return dropped ? drop(layout, id, lined, graph.edges) : hold(layout, id, lined, graph.edges);
+				return dropped
+					? drawnMap({ ...lines, resting: drop(resting, id, lined, references.edges), held: null })
+					: drawnMap({ ...lines, resting, held: { id, at: lined } });
 			},
 			show: (next, over, dropped) => {
-				setHeld(dropped ? null : { id, layout: next });
+				const at = next.positions.get(id)!;
+				setHeld(dropped ? null : { id, at });
 				setOpened({ area: over, height });
-				if (dropped) arranging.change(id, { position: next.positions.get(id)! });
+				if (dropped) arranging.change(id, { position: at });
 			},
 			cancel: () => {
 				setHeld(null);
@@ -145,12 +181,13 @@ function MapView({
 		if (box === null) return;
 		const tallest = Math.max(420, window.innerHeight - 320);
 		setOpened(null);
-		setPicked(fitZoom(layout, box.clientWidth, tallest));
+		setPicked(fitZoom(map, box.clientWidth, tallest));
 		box.scrollTo(0, 0);
 	};
 	return (
 		<>
 			<div ref={measure} className="flex flex-wrap items-center gap-2.5">
+				<LineToggle value={kind} onChange={setKind} />
 				<SearchInput
 					className="w-[220px]"
 					aria-label="Filter resources"
@@ -239,13 +276,19 @@ function MapView({
 				{...pan}
 			>
 				{width > 0 && (
-					<OpenOnProblem graph={graph} layout={layout} size={CARD_SIZE} zoom={zoom} className="m-auto shrink-0">
+					<OpenOnProblem
+						graph={graph}
+						layout={{ ...map, ...area }}
+						size={CARD_SIZE}
+						zoom={zoom}
+						className="m-auto shrink-0"
+					>
 						<MapCanvas
 							graph={graph}
 							ref={canvasRef}
-							layout={{ ...layout, ...area }}
+							layout={{ ...map, ...area }}
 							scope={scope}
-							linesHidden={linesUnknown}
+							known={known ? kind : undefined}
 							zoom={zoom}
 							details={details}
 							matches={matches}
@@ -261,14 +304,23 @@ function MapView({
 				)}
 			</div>
 			<div className="flex flex-wrap items-center gap-4 text-[12.5px] text-fg3">
-				{!linesUnknown && <Legend label="Reads variables from" />}
-				{graph.edges.some((edge) => edge.unresolved.length > 0) && <Legend label="Can’t resolve in a region" broken />}
+				{known && kind === "variables" && <Legend label="Reads variables from" />}
+				{known && kind === "traffic" && (
+					<>
+						<Legend label="Calls" />
+						<Legend label="Most calls failing" failing />
+					</>
+				)}
+				{graph.edges.some((edge) => edge.kind === "variables" && isBad(edge)) && (
+					<Legend label="Can’t resolve in a region" broken />
+				)}
+				{status}
 				{arranging !== undefined && <span className="hidden pointer-fine:inline">Drag a resource to move it.</span>}
 				<FactChips
 					className="ml-auto"
 					facts={[
 						{ label: "Resources", value: String(graph.nodes.length) },
-						...(linesUnknown ? [] : [{ label: "References", value: String(graph.edges.length) }]),
+						...(known ? [{ label: COUNTED[kind], value: String(graph.edges.length) }] : []),
 					]}
 				/>
 			</div>
@@ -276,16 +328,20 @@ function MapView({
 	);
 }
 
-function Legend({ label, broken = false }: { label: string; broken?: boolean }) {
+/** What the lines of each kind are counted as. */
+const COUNTED: Record<LineKind, string> = { traffic: "Traffic lines", variables: "References" };
+
+function Legend({ label, broken = false, failing = false }: { label: string; broken?: boolean; failing?: boolean }) {
 	return (
 		<span className="flex items-center gap-2">
-			<svg width={28} height={6} aria-hidden>
+			<svg width={28} height={16} aria-hidden>
 				<path
-					d="M0 3 H28"
-					stroke={broken ? "var(--err)" : "var(--fg4)"}
+					d="M0 8 H28"
+					stroke={broken || failing ? "var(--err)" : "var(--fg4)"}
 					strokeWidth={1.4}
 					strokeDasharray={broken ? "5 4" : undefined}
 				/>
+				{failing && <FailingMark x={14} y={8} />}
 			</svg>
 			{label}
 		</span>
@@ -300,6 +356,14 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 	const [draft, setDraft] = useState(NO_BOXES);
 	const [opened, setOpened] = useState<Room | null>(null);
 	const [resetting, setResetting] = useState(false);
+	const [kind, setKind] = useQueryState("lines", lineKindParser);
+	const { ref: seen, onScreen } = useOnScreen();
+	const {
+		traffic,
+		error: trafficError,
+		left,
+		refetch: refetchTraffic,
+	} = useTraffic(scope, graph?.nodes, onScreen && kind === "traffic");
 	const writes = useMyScopes().holds(scope.orgId, scope.workspaceId, Scope.WRITE);
 	if (error !== null)
 		return <ErrorState error={error} what="the service map" rpc={listWorkspaceResources} onRetry={refetch} />;
@@ -341,31 +405,58 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 						setResetting(true);
 					},
 	};
+	const called = trafficEdges(traffic, graph.nodes);
+	const noReferences = kind === "variables" && !linesUnknown && graph.edges.length === 0;
+	const status =
+		kind === "traffic" ? (
+			<TrafficStatus
+				traffic={traffic}
+				edges={called}
+				left={left}
+				drawn={graph.nodes.length}
+				error={trafficError}
+				onRetry={refetchTraffic}
+				onShowVariables={() => {
+					void setKind("variables");
+				}}
+			/>
+		) : (
+			<div className="order-last flex w-full flex-col gap-2 empty:hidden">
+				{linesHidden && <Notice tone="lock">Lines need read access to the whole workspace.</Notice>}
+				{referencesError !== null && (
+					<MapError title="Couldn’t load the lines" error={referencesError} onRetry={refetch} />
+				)}
+				{noReferences && (
+					<Notice>
+						No references yet. A line appears when a variable reads another resource, such as{" "}
+						<InlineCode>{"${{ api.PRIVATE_URL }}"}</InlineCode>.
+					</Notice>
+				)}
+			</div>
+		);
 	return (
 		<>
-			{linesHidden && <Notice tone="lock">Lines need read access to the whole workspace.</Notice>}
-			{referencesError !== null && (
-				<MapError title="Couldn’t load the lines" error={referencesError} onRetry={refetch} />
-			)}
 			{jobRunsError !== null && <MapError title="Couldn’t load job runs" error={jobRunsError} onRetry={refetch} />}
 			{boxesError !== null && (
 				<MapError title="Couldn’t load the saved layout" error={boxesError} onRetry={refetchBoxes} />
 			)}
-			{!linesUnknown && graph.edges.length === 0 && (
-				<Notice>
-					No references yet. A line appears when a variable reads another resource, such as{" "}
-					<InlineCode>{"${{ api.PRIVATE_URL }}"}</InlineCode>.
-				</Notice>
-			)}
-			<MapView
-				graph={withIcons(graph, boxes)}
-				layout={layout}
-				scope={scope}
-				linesUnknown={linesUnknown}
-				arranging={writes && boxesError === null ? arranging : undefined}
-				opened={opened}
-				setOpened={setOpened}
-			/>
+			<div ref={seen} className="flex flex-col gap-[22px]">
+				<MapView
+					graph={withIcons(graph, boxes)}
+					traffic={called}
+					kind={kind}
+					setKind={(next) => {
+						void setKind(next);
+					}}
+					known={kind === "variables" ? !linesUnknown : traffic?.state === "read"}
+					status={status}
+					layout={layout}
+					scope={scope}
+					arranging={writes && boxesError === null ? arranging : undefined}
+					opened={opened}
+					setOpened={setOpened}
+				/>
+			</div>
 			{changes.size > 0 && (
 				<SaveBar
 					count={changes.size}

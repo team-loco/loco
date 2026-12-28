@@ -201,7 +201,11 @@ export function dashboardApi() {
 		})
 		.on(BuildService, { listBuilds: () => ({}) })
 		.on(EventService, { listEvents: () => ({ events: [] }), async *streamEvents() {} })
-		.on(ObservabilityService, { queryMetrics: () => ({ series: [] }), queryRequestMetrics: () => ({ buckets: [] }) })
+		.on(ObservabilityService, {
+			queryMetrics: () => ({ series: [] }),
+			queryRequestMetrics: () => ({ buckets: [] }),
+			queryServiceMap: () => ({}),
+		})
 		.on(SecretService, { listSecrets: () => ({ secrets: [] }) })
 		.on(AuditService, {
 			listAudit: () => ({

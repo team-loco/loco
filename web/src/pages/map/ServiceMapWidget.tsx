@@ -10,9 +10,10 @@ import { ErrorState } from "@/components/design/ErrorState";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
+import { useOnScreen } from "@/hooks/useOnScreen";
 import { useWidth } from "@/hooks/useWidth";
 import { formatTotal } from "@/lib/paging";
-import { serviceMapPath } from "@/lib/routes";
+import { serviceMapPath, type LineKind } from "@/lib/routes";
 import { trackScroll } from "@/lib/track-scroll";
 import { useSelection } from "@/pages/dashboard/useSelections";
 import type { DashboardScope } from "@/pages/dashboard/widgets";
@@ -21,7 +22,9 @@ import { WidgetNotes } from "@/pages/dashboard/WidgetNotes";
 import { arrange, shrink } from "./arrange";
 import { NO_BOXES, positionsOf } from "./boxes";
 import { CARD_SIZE, PILL_SIZE, fitZoom, type MapLayout } from "./geometry";
-import { withIcons, type Graph } from "./graph";
+import { publicIds, withIcons, type Graph } from "./graph";
+import { drawnMap } from "./lines";
+import { LineToggle } from "./LineToggle";
 import { MapCanvas, createDetailsHandle } from "./MapCanvas";
 import { OpenOnProblem } from "./OpenOnProblem";
 import { MapError } from "./MapError";
@@ -29,6 +32,8 @@ import { useBoxes } from "./useBoxes";
 import { useDragPan } from "./useDragPan";
 import { useMapLayout } from "./useMapLayout";
 import { useServiceMap, type MapScope } from "./useServiceMap";
+import { trafficEdges, useTraffic } from "./useTraffic";
+import { TrafficStatus } from "./TrafficStatus";
 
 const HEIGHT = 280;
 /** The most resources the widget draws. */
@@ -41,13 +46,13 @@ function Frame({
 	graph,
 	layout,
 	scope,
-	linesHidden,
+	known,
 	zoom,
 }: {
 	graph: Graph;
 	layout: MapLayout;
 	scope: MapScope;
-	linesHidden: boolean;
+	known: LineKind | undefined;
 	zoom: number;
 }) {
 	const pan = useDragPan();
@@ -64,15 +69,7 @@ function Frame({
 				{...pan}
 			>
 				<OpenOnProblem graph={graph} layout={layout} size={PILL_SIZE} zoom={zoom} className="w-max min-w-full">
-					<MapCanvas
-						graph={graph}
-						layout={layout}
-						scope={scope}
-						linesHidden={linesHidden}
-						zoom={zoom}
-						details={details}
-						compact
-					/>
+					<MapCanvas graph={graph} layout={layout} scope={scope} known={known} zoom={zoom} details={details} compact />
 				</OpenOnProblem>
 			</div>
 			<span
@@ -107,7 +104,17 @@ function Frame({
 	);
 }
 
-function WidgetBody({ scope, hidden }: { scope: DashboardScope; hidden: readonly string[] }) {
+function WidgetBody({
+	scope,
+	hidden,
+	kind,
+	showVariables,
+}: {
+	scope: DashboardScope;
+	hidden: readonly string[];
+	kind: LineKind;
+	showVariables: () => void;
+}) {
 	const { graph, total, linesUnknown, error, referencesError, jobRunsError, refetch } = useServiceMap(
 		scope,
 		LIMIT,
@@ -122,6 +129,13 @@ function WidgetBody({ scope, hidden }: { scope: DashboardScope; hidden: readonly
 	const fullSize = automatic?.size.width === CARD_SIZE.width;
 	const layout = fullSize ? shrink(arrange(automatic, placed, graph?.edges ?? []), PILL_SIZE) : automatic;
 	const [width, measure] = useWidth();
+	const { ref: seen, onScreen } = useOnScreen();
+	const {
+		traffic,
+		error: trafficError,
+		left,
+		refetch: refetchTraffic,
+	} = useTraffic(scope, graph?.nodes, onScreen && kind === "traffic");
 	if (error !== null)
 		return <ErrorState error={error} what="the service map" rpc={listWorkspaceResources} onRetry={refetch} />;
 	if (total !== undefined) return <EmptyState title={`${formatTotal(total)} resources`} />;
@@ -144,13 +158,19 @@ function WidgetBody({ scope, hidden }: { scope: DashboardScope; hidden: readonly
 		);
 	const loaded = graph !== undefined && saved !== undefined;
 	if (!loaded || layout === undefined) return <Skeleton className="w-full" style={{ height: HEIGHT }} />;
+	const called = trafficEdges(traffic, graph.nodes);
+	const drawn = drawnMap({
+		resting: layout,
+		held: null,
+		references: graph.edges,
+		traffic: called,
+		publicIds: publicIds(graph.nodes, scope.environmentId),
+		kind,
+	});
+	const shown: Graph = kind === "variables" ? graph : { nodes: graph.nodes, edges: called };
+	const read = kind === "variables" ? !linesUnknown : traffic?.state === "read";
 	return (
-		<>
-			{referencesError !== null && (
-				<div className="p-2">
-					<MapError title="Couldn’t load the lines" error={referencesError} onRetry={refetch} />
-				</div>
-			)}
+		<div ref={seen}>
 			{boxesError !== null && (
 				<div className="p-2">
 					<MapError title="Couldn’t load the saved layout" error={boxesError} onRetry={refetchBoxes} />
@@ -164,15 +184,33 @@ function WidgetBody({ scope, hidden }: { scope: DashboardScope; hidden: readonly
 			<div ref={measure}>
 				{width > 0 && (
 					<Frame
-						graph={withIcons(graph, saved)}
-						layout={layout}
+						graph={withIcons(shown, saved)}
+						layout={drawn}
 						scope={scope}
-						linesHidden={linesUnknown}
-						zoom={Math.max(SMALLEST, fitZoom(layout, width, HEIGHT))}
+						known={read ? kind : undefined}
+						zoom={Math.max(SMALLEST, fitZoom(drawn, width, HEIGHT))}
 					/>
 				)}
 			</div>
-		</>
+			{kind === "traffic" && (
+				<div className="flex flex-col gap-2 p-2">
+					<TrafficStatus
+						traffic={traffic}
+						edges={called}
+						left={left}
+						drawn={graph.nodes.length}
+						error={trafficError}
+						onRetry={refetchTraffic}
+						onShowVariables={showVariables}
+					/>
+				</div>
+			)}
+			{kind === "variables" && referencesError !== null && (
+				<div className="p-2">
+					<MapError title="Couldn’t load the lines" error={referencesError} onRetry={refetch} />
+				</div>
+			)}
+		</div>
 	);
 }
 
@@ -186,23 +224,34 @@ export function ServiceMapWidget({
 	scope: DashboardScope;
 }) {
 	const hidden = useSelection({ workspaceId: scope.workspaceId }, settings.hiddenResourceIds);
+	const [kind, setKind] = useState<LineKind>("traffic");
 	return (
 		<Section
 			title="Service map"
 			meta={<WidgetNotes widget={widget} scope={scope} selection={hidden} />}
 			actions={
-				<Button
-					variant="outline"
-					size="sm"
-					nativeButton={false}
-					render={<Link to={serviceMapPath(scope.orgId, scope.workspaceId, scope.envSlug)} />}
-				>
-					Open map
-					<ArrowRightIcon />
-				</Button>
+				<>
+					<LineToggle value={kind} onChange={setKind} />
+					<Button
+						variant="outline"
+						size="sm"
+						nativeButton={false}
+						render={<Link to={serviceMapPath(scope.orgId, scope.workspaceId, scope.envSlug, kind)} />}
+					>
+						Open map
+						<ArrowRightIcon />
+					</Button>
+				</>
 			}
 		>
-			<WidgetBody scope={scope} hidden={settings.hiddenResourceIds} />
+			<WidgetBody
+				scope={scope}
+				hidden={settings.hiddenResourceIds}
+				kind={kind}
+				showVariables={() => {
+					setKind("variables");
+				}}
+			/>
 		</Section>
 	);
 }

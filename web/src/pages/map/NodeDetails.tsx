@@ -12,16 +12,16 @@ import { useCurrentDeployments } from "@/hooks/useWorkspaceDeployments";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useNow } from "@/hooks/useNow";
 import { environmentStatus } from "@/lib/resource-status";
-import { observabilityPath, resourcePath } from "@/lib/routes";
+import { observabilityPath, resourcePath, type LineKind } from "@/lib/routes";
 import { ResourceCellContext, plainCells } from "@/pages/resources/cells";
 import { RowActions } from "@/pages/resources/RowActions";
 import { buildRows } from "@/pages/resources/table";
 import { NO_BUCKET_USAGE } from "@/pages/resources/useBucketUsage";
 
-import type { Graph, MapEdge, MapNode } from "./graph";
+import { INTERNET, type Graph, type MapEdge, type MapNode } from "./graph";
 import { IconPicker } from "./IconPicker";
 import { nodeLabel } from "./node-kind";
-import { ReferenceList, Unresolved } from "./References";
+import { LineNote } from "./LineDetails";
 import type { MapScope } from "./useServiceMap";
 
 const NOW_TICK_MS = 60_000;
@@ -45,12 +45,15 @@ function views(node: MapNode, { orgId, workspaceId, envSlug }: MapScope) {
 
 function Connections({
 	title,
+	none,
 	lines,
 	end,
 	graph,
 	onSelect,
 }: {
 	title: string;
+	/** Said when there are no lines. */
+	none: string;
 	lines: readonly MapEdge[];
 	end: "from" | "to";
 	graph: Graph;
@@ -60,23 +63,25 @@ function Connections({
 	return (
 		<section aria-label={title} className="flex flex-col gap-1.5 border-t border-line pt-2">
 			<span className="text-[12px] text-fg3">{title}</span>
-			{lines.length === 0 && <span className="text-[12.5px] text-fg4">None</span>}
+			{lines.length === 0 && <span className="text-[12.5px] text-fg4">{none}</span>}
 			{lines.map((line) => {
-				const other = byId.get(line[end])!;
-				const target = byId.get(line.to)!;
+				const id = line[end];
 				return (
-					<div key={other.id} className="flex flex-col gap-1">
-						<button
-							type="button"
-							className="max-w-full self-start text-left text-[13px] break-all underline-offset-2 hover:underline"
-							onClick={() => {
-								onSelect(other.id);
-							}}
-						>
-							{other.resource.name}
-						</button>
-						<ReferenceList references={line.references} />
-						{line.unresolved.length > 0 && <Unresolved target={target.resource.name} regions={line.unresolved} />}
+					<div key={id} className="flex flex-col gap-1">
+						{id === INTERNET ? (
+							<span className="text-[13px]">Internet</span>
+						) : (
+							<button
+								type="button"
+								className="max-w-full self-start text-left text-[13px] break-all underline-offset-2 hover:underline"
+								onClick={() => {
+									onSelect(id);
+								}}
+							>
+								{byId.get(id)!.resource.name}
+							</button>
+						)}
+						<LineNote line={line} target={byId.get(line.to)!.resource.name} />
 					</div>
 				);
 			})}
@@ -84,18 +89,25 @@ function Connections({
 	);
 }
 
+/** The headings of a box's lines in and out, and what an empty list says. */
+const CONNECTIONS = {
+	variables: { into: "Read by", out: "Reads from", none: "None" },
+	traffic: { into: "Called by", out: "Calls", none: "None seen" },
+};
+
 export function NodeDetails({
 	node,
 	graph,
 	scope,
-	linesHidden,
+	connections,
 	onSelect,
 	onPickIcon,
 }: {
 	node: MapNode;
 	graph: Graph;
 	scope: MapScope;
-	linesHidden: boolean;
+	/** The kind of line the graph has, once its lines are read. */
+	connections: LineKind | undefined;
 	onSelect: (id: string) => void;
 	onPickIcon?: ((id: string, icon: ServiceMapIcon) => void) | undefined;
 }) {
@@ -181,17 +193,19 @@ export function NodeDetails({
 					}}
 				/>
 			)}
-			{!linesHidden && (
+			{connections !== undefined && (
 				<>
 					<Connections
-						title="Read by"
+						title={CONNECTIONS[connections].into}
+						none={CONNECTIONS[connections].none}
 						lines={graph.edges.filter((edge) => edge.to === node.id)}
 						end="from"
 						graph={graph}
 						onSelect={onSelect}
 					/>
 					<Connections
-						title="Reads from"
+						title={CONNECTIONS[connections].out}
+						none={CONNECTIONS[connections].none}
 						lines={graph.edges.filter((edge) => edge.from === node.id)}
 						end="to"
 						graph={graph}
