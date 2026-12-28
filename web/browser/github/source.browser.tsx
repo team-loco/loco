@@ -10,8 +10,7 @@ import { cleanup } from "vitest-browser-react";
 
 import { toast } from "@/lib/toast";
 import { openGroup } from "../fixture";
-
-import { settingsFixture } from "../settings/settings-fixture";
+import { discard, renderResource, save, settingsFixture } from "../settings/settings-fixture";
 
 import {
 	BuildService,
@@ -24,7 +23,6 @@ import {
 	SAVED,
 	unavailable,
 } from "./github-fixture";
-import { discard, renderResource, save, settingsFixture } from "../settings/settings-fixture";
 
 const HINT = "Build this service from a repository on GitHub.";
 
@@ -594,4 +592,23 @@ test("a service built from a repository has no image to edit, and saving keeps i
 	expect(fixture.api.requests(DeploymentService, "createDeployment")).toMatchObject([
 		{ spec: { spec: { case: "service", value: { build: { type: "dockerfile", buildId: "build-1" } } } } },
 	]);
+});
+
+test("an image typed before a repository was connected is not an unsaved change", async () => {
+	const fixture = settingsFixture();
+	const state: { source?: typeof SAVED } = {};
+	fixture.api
+		.on(GitHubService, {
+			getSource: () => ({ ...state, revision: 1n }),
+			listInstallations: () => ({ configured: true }),
+		})
+		.on(BuildService, { listBuilds: () => ({}) });
+	const { queryClient } = await renderResource(fixture);
+	const leaving = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+	await page.getByRole("textbox", { name: "Tag or digest", exact: true }).fill("3");
+	await expect.poll(leaving).toBe(true);
+	state.source = SAVED;
+	await queryClient.invalidateQueries();
+	await expect.element(page.getByText("Your image change won't be saved", { exact: false })).toBeVisible();
+	await expect.poll(leaving).toBe(false);
 });

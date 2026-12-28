@@ -5,6 +5,7 @@ import {
 	DeploymentSpecSchema,
 	DeploymentStatus,
 	PlacementStatus,
+	RegionDeploymentTargetSchema,
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { GitHubService } from "@gen/loco/github/v1/github_pb";
 import {
@@ -117,4 +118,17 @@ test("canceling a job's deployment speaks of regions, not replicas", async () =>
 	const dialog = page.getByRole("alertdialog");
 	await expect.element(dialog).toMatchTextContent("Regions that run it keep it.");
 	await expect.element(dialog).not.toMatchTextContent("replicas");
+});
+
+test("a job with different sizes shows each region's size", async () => {
+	const f = jobFixture();
+	const spec = f.current.spec!.spec;
+	if (spec.case !== "job") throw new Error("Expected job");
+	spec.value.regions["us-va-1"] = create(RegionDeploymentTargetSchema, { cpu: "500m", memory: "512Mi" });
+	await renderProgress(f);
+	const p = panel("Building");
+	await p.getByRole("button", { name: "Spec", exact: true }).click();
+	await expect.element(p.getByText(`Size in ${REGION}`, { exact: true })).toBeVisible();
+	await expect.element(p.getByText("Size in us-va-1", { exact: true })).toBeVisible();
+	await expect.element(p.getByText("0.5 vCPU, 512 Mi", { exact: true })).toBeVisible();
 });

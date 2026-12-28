@@ -44,6 +44,7 @@ import {
 	type Baseline,
 	type DraftErrors,
 	type SettingsDraft,
+	savableDraft,
 } from "./settings-draft";
 import {
 	CommandSection,
@@ -178,9 +179,8 @@ export function SettingsView({
 	const savedSource = sourceQuery.data?.source;
 	// The image is the user's to edit only once the API says no repository builds it.
 	const imageEditable = sourceQuery.isSuccess && savedSource === undefined;
-	const { image: typedImage, ...withoutImage } = edited;
-	const draft: SettingsDraft = savedSource === undefined ? edited : withoutImage;
-	const droppedImageEdit = savedSource !== undefined && typedImage !== undefined && typedImage !== base.image;
+	const draft = savableDraft(edited, savedSource);
+	const droppedImageEdit = savedSource !== undefined && edited.image !== undefined && edited.image !== base.image;
 	const domains = resource.domains.filter((domain) => domain.environmentId === environmentId);
 	const worker = isWorker(
 		resource,

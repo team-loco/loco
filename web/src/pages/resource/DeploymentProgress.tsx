@@ -10,6 +10,7 @@ import {
 	type Deployment,
 	DeploymentStatus,
 	type FinishedRegion,
+	type RegionDeploymentTarget,
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { BellIcon, ChevronDownIcon, GitCompareIcon, Undo2Icon, XIcon } from "lucide-react";
 import { Link } from "react-router";
@@ -107,6 +108,14 @@ const HEADLINE_GLYPH: Record<"run" | "ok" | "warn" | "err" | "off", Glyph> = {
 	off: "off",
 };
 
+function sizeLabel({ cpu, memory }: RegionDeploymentTarget): string {
+	const parts = [
+		cpu === undefined ? "" : formatCpu(parseCpuMilli(cpu)),
+		memory === undefined ? "" : formatMemory(parseMemMi(memory)),
+	];
+	return parts.filter(Boolean).join(", ");
+}
+
 function ProgressPanel({
 	job,
 	members,
@@ -145,7 +154,8 @@ function ProgressPanel({
 	const live = isInFlight(phase);
 	const nowMs = useNow(live ? 1000 : 60000).getTime();
 	const service = getServiceSpec(deployment);
-	const size = regionTarget(service ?? getJobSpec(deployment), region.name);
+	const spec = service ?? getJobSpec(deployment);
+	const size = regionTarget(spec, region.name);
 	const placement = placementIn(deployment, region.name);
 	const problem = deploymentProblem(deployment);
 	const buildId = deploymentBuild(deployment)?.buildId ?? "";
@@ -205,8 +215,10 @@ function ProgressPanel({
 	const fields: [string, ReactNode][] = [];
 	const image = depImage(deployment);
 	if (image !== "") fields.push(["Image", <ImageRef key="image" image={image} />]);
-	if (size?.cpu !== undefined && size.memory !== undefined)
-		fields.push(["Size", `${formatCpu(parseCpuMilli(size.cpu))}, ${formatMemory(parseMemMi(size.memory))}`]);
+	const regionSizes = Object.entries(spec?.regions ?? {}).map(([name, target]) => [name, sizeLabel(target)] as const);
+	if (new Set(regionSizes.map(([, label]) => label)).size > 1)
+		fields.push(...regionSizes.map(([name, label]): [string, string] => [`Size in ${name}`, label]));
+	else if (size?.cpu !== undefined && size.memory !== undefined) fields.push(["Size", sizeLabel(size)]);
 	else {
 		if (size?.cpu !== undefined) fields.push(["CPU", formatCpu(parseCpuMilli(size.cpu))]);
 		if (size?.memory !== undefined) fields.push(["Memory", formatMemory(parseMemMi(size.memory))]);
