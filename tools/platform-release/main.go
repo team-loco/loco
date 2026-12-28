@@ -20,7 +20,7 @@ const (
 )
 
 type commandOptions struct {
-	mode, commit, version, repository, address, push, username, password, cache, prebuilt, base, input, output string
+	mode, commit, version, repository, address, push, username, password, cache, prebuilt, input, output string
 }
 
 func main() {
@@ -36,7 +36,7 @@ func parseOptions(args []string) (commandOptions, error) {
 	options := commandOptions{}
 	if len(args) == 0 {
 		return options, errors.New(
-			"usage: platform-release {artifacts|bundle|local|check-published|check-versions|render} [flags]",
+			"usage: platform-release {artifacts|bundle|local|check-published|render} [flags]",
 		)
 	}
 	options.mode = args[0]
@@ -60,8 +60,6 @@ func parseOptions(args []string) (commandOptions, error) {
 		}
 	case checkPublishedCommand:
 		flags.StringVar(&options.repository, "repository", "", "Artifact owner/repository")
-	case "check-versions":
-		flags.StringVar(&options.base, "base", "", "Comparison ref")
 	case "render":
 		flags.StringVar(&options.input, "manifest", "", "Release manifest JSON")
 		flags.StringVar(&options.output, "output", "", "Output directory for the bundle and the Loco charts")
@@ -118,22 +116,7 @@ func (options commandOptions) registry() (*registry, error) {
 }
 
 func (t *tool) execute(options commandOptions) (any, error) {
-	switch options.mode {
-	case "check-versions":
-		if options.base == "" {
-			return nil, errors.New("--base is required")
-		}
-		stale, err := t.staleGatewayCRDs(options.base)
-		if err != nil {
-			return nil, err
-		}
-		if stale {
-			return nil, fmt.Errorf(
-				"gateway-helm changed since %s without a higher gateway version in %s", options.base, crdVersions,
-			)
-		}
-		return nil, nil
-	case "render":
+	if options.mode == "render" {
 		return nil, t.render(options.input, options.output)
 	}
 	r, err := options.registry()

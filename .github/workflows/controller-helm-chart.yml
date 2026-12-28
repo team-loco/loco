@@ -24,7 +24,7 @@ jobs:
         with:
           go-cache: controller-codegen
 
-      - name: Regenerate CRDs, RBAC, deepcopy, and the chart's copies
+      - name: Regenerate CRDs, RBAC, deepcopy, and the chart's RBAC copies
         run: mise run controller:gen
 
       - name: Fail if anything is out of date

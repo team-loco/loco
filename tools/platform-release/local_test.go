@@ -257,29 +257,6 @@ func TestChartWithoutAReleaseValueIsRefused(t *testing.T) {
 	require.ErrorContains(t, err, "api: image: the file lacks 1 of the keys a release sets")
 }
 
-func TestVersionCheckRejectsAStaleGatewayCRDBundle(t *testing.T) {
-	tool := testTool(t)
-	stale, err := tool.staleGatewayCRDs("origin/main")
-	require.NoError(t, err)
-	require.False(t, stale)
-	write := func(file string, content object) {
-		path := filepath.Join(tool.root, file)
-		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o750))
-		require.NoError(t, os.WriteFile(path, encoded(content), 0o600))
-	}
-	write("base/"+crdVersions, object{gatewayName: fixtureVersion})
-	write("base/charts/loco-worker/Chart.yaml", object{
-		"dependencies": []object{{fieldName: gatewayChart, fieldVersion: "0.9.0"}},
-	})
-	stale, err = tool.staleGatewayCRDs("origin/main")
-	require.NoError(t, err)
-	require.True(t, stale)
-	write(crdVersions, object{gatewayName: "0.1.1"})
-	stale, err = tool.staleGatewayCRDs("origin/main")
-	require.NoError(t, err)
-	require.False(t, stale)
-}
-
 func TestInvalidReleaseInputsPublishNothing(t *testing.T) {
 	t.Parallel()
 	fixture := testRegistry(t)

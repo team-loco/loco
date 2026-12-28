@@ -96,8 +96,8 @@ description = "Generate Go, TypeScript and OpenAPI from the protos, and Go from 
 run = ["buf generate", "buf generate --template buf.gen.googleapis.yaml", "cd api && sqlc generate"]
 
 [tasks."controller:gen"]
-description = "Generate the controller's CRDs, RBAC and deepcopy code, and sync the chart's copies"
-run = ["make -C controller manifests generate", "mise run chart:sync"]
+description = "Generate the controller's CRDs, RBAC and deepcopy code, and sync the chart's RBAC copies"
+run = ["make -C controller manifests generate", "mise run chart:sync-rbac"]
 
 [tasks.test]
 description = "Run every test suite"
@@ -299,7 +299,7 @@ depends = ["helm:deps"]
 run = "untt --strict charts/loco-worker charts/loco-control-plane"
 
 [tasks."test:platform-release"]
-description = "Test chart and CRD publication, version checks and Flux release manifests offline"
+description = "Test chart and CRD bundle publication and Flux release manifests offline"
 run = "go test -race ./tools/platform-release"
 
 [tasks."release:artifacts"]

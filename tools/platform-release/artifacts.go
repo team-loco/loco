@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -39,7 +38,7 @@ type artifact struct {
 }
 
 func (t *tool) stringValue(manifestPath, key string) (string, error) {
-	value, err := t.value(manifestPath, key, "")
+	value, err := t.value(manifestPath, key)
 	if err != nil {
 		return "", err
 	}
@@ -65,7 +64,7 @@ func (t *tool) versions() (map[string]string, error) {
 			return nil, err
 		}
 	}
-	gateway, err := t.gateway("")
+	gateway, err := t.gateway()
 	if err != nil {
 		return nil, err
 	}
@@ -89,33 +88,6 @@ func repositories(repository string) map[string]string {
 	result["gateway-chart"] = repository + "/charts/gateway-helm"
 	result[platformName] = repository + "/platform"
 	return result
-}
-
-// staleGatewayCRDs reports whether the gateway-helm dependency changed since base without a higher version of the
-// CRD bundle made from it.
-func (t *tool) staleGatewayCRDs(base string) (bool, error) {
-	old, err := t.value(crdVersions, gatewayName, base)
-	if err != nil || old == nil {
-		return false, err
-	}
-	before, err := t.gateway(base)
-	if err != nil {
-		return false, err
-	}
-	after, err := t.gateway("")
-	if err != nil || bytes.Equal(encoded(before), encoded(after)) {
-		return false, err
-	}
-	previous, ok := old.(string)
-	if !ok {
-		return false, errors.New("old CRD version must be a string")
-	}
-	current, err := t.stringValue(crdVersions, gatewayName)
-	if err != nil {
-		return false, err
-	}
-	order, err := compareVersions(current, previous)
-	return order <= 0, err
 }
 
 func gatewayCRDs(data []byte) ([]byte, error) {
@@ -193,8 +165,8 @@ func (t *tool) packagedArtifacts(directory, commit string) ([]artifact, error) {
 	}), nil
 }
 
-func (t *tool) gateway(ref string) (object, error) {
-	dependencies, err := t.value("charts/loco-worker/Chart.yaml", "dependencies", ref)
+func (t *tool) gateway() (object, error) {
+	dependencies, err := t.value("charts/loco-worker/Chart.yaml", "dependencies")
 	if err != nil {
 		return nil, err
 	}
@@ -216,7 +188,7 @@ func (t *tool) gateway(ref string) (object, error) {
 
 // pullUpstream downloads the chart the settings file pins, as the artifact name.
 func (t *tool) pullUpstream(directory, name, settingsPath, version string) (artifact, error) {
-	value, err := t.value(settingsPath, "", "")
+	value, err := t.value(settingsPath, "")
 	if err != nil {
 		return artifact{}, err
 	}

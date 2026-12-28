@@ -167,21 +167,8 @@ func (fixture commandFixture) argument(flag string) string {
 }
 
 func (fixture commandFixture) git() error {
-	switch fixture.args[1] {
-	case "rev-parse":
+	if fixture.args[1] == "rev-parse" {
 		fmt.Print(os.Getenv("LOCO_RELEASE_TEST_HEAD"))
-	case "ls-tree":
-		fmt.Print(fixture.args[len(fixture.args)-1])
-	case "show":
-		_, path, _ := strings.Cut(fixture.args[2], ":")
-		data, err := fixture.read(filepath.Join("base", path))
-		if os.IsNotExist(err) {
-			data, err = fixture.read(path)
-		}
-		if err != nil {
-			return err
-		}
-		fmt.Print(string(data))
 	}
 
 	return nil

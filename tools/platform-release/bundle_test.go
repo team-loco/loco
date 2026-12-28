@@ -167,16 +167,10 @@ func TestCanonicalJSONSortsKeysAndEscapesNonASCII(t *testing.T) {
 	require.True(t, bytes.Equal(want, got), "canonical JSON differs: want %q, got %q", want, got)
 }
 
-func TestVersionOrdering(t *testing.T) {
+func TestVersionFormat(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"v0.1.0", "1.2", "1.02.0", "1.2.3-beta.1", "1.2.3-rc.01", "1.2.3+build"} {
 		require.Error(t, validateVersion(version))
-	}
-	versions := []string{"0.1.0-rc.1", "0.1.0-rc.2", "0.1.0-rc.10", fixtureVersion, "0.2.0", "1.0.0"}
-	for index := 1; index < len(versions); index++ {
-		comparison, err := compareVersions(versions[index-1], versions[index])
-		require.NoError(t, err)
-		require.Negative(t, comparison)
 	}
 }
 

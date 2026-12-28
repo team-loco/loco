@@ -113,7 +113,7 @@ func kustomization(resources []string) []byte {
 }
 
 func (t *tool) bundle(manifest releaseManifest) (releaseFiles, error) {
-	namespace, err := t.value("manifests/namespaces/loco-system.yaml", "", "")
+	namespace, err := t.value("manifests/namespaces/loco-system.yaml", "")
 	if err != nil {
 		return nil, err
 	}

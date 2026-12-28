@@ -14,11 +14,10 @@ Bump the CRD bundle's version when the `gateway-helm` dependency changes. Pull r
 
 ```sh
 mise run lint:charts
-mise run lint:crd-versions
 mise run lint:published-versions OWNER/REPOSITORY
 ```
 
-`lint:charts` runs `ct lint` on the changed charts. `lint:crd-versions` compares against the merge base with `origin/main`; pass another ref as its argument for a stacked branch. `lint:published-versions` packages the CRD bundle and every mirrored chart and compares each with the same version in the registry, the comparison below; it fails a pull request that changes their content without a version bump.
+`lint:charts` runs `ct lint` on the changed charts. `lint:published-versions` packages the CRD bundle and every mirrored chart and compares each with the same version in the registry, the comparison below; it fails a pull request that changes their content without a version bump.
 
 Every push to `main` that touches charts, CRDs or this tooling runs `mise run release:artifacts`. It publishes each version the registry does not hold yet and skips a version already published with the same content. A version already published with different content fails the run. The check compares the files inside the published layer with the new package and ignores tar metadata and compression, so repackaging the same content compares equal. A failure names the differing files.
 
@@ -102,6 +101,5 @@ Validate packaging and failure paths without registry writes:
 mise run test:platform-release
 mise run test:platform-render
 mise run lint:charts
-mise run lint:crd-versions
 mise run lint:actions
 ```

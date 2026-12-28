@@ -165,7 +165,7 @@ Do not edit generated files directly. Regenerate after changing their sources:
 - Kubernetes API types or controller markers: `mise run controller:gen` (deep copies, CRDs, RBAC and chart copies).
 
 Review generated diffs; CI checks for drift. When the `gateway-helm` dependency changes, bump the
-version of its CRD bundle in `tools/platform-release/crds.yaml` and run `mise run lint:crd-versions`.
+version of its CRD bundle in `tools/platform-release/crds.yaml`; CI checks it against the published version.
 
 ## Charts
 

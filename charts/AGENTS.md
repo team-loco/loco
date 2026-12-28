@@ -10,6 +10,6 @@ Run mise commands from the repository root.
   with its image digests and `releaseVersion` as the defaults in `values.yaml`.
 - After changing `values.yaml` schema annotations, run `mise run chart:schema`.
   Do not edit generated `values.schema.json` files directly.
-- `loco-worker` installs the Placement and Build CRDs from `templates/crds/`, which
+- `loco-worker` installs the Placement and Build CRDs from `files/crds/`, which
   `mise run controller:gen` generates. Before installing a chart, run `mise run crds:apply` to
   apply the Gateway API and Envoy Gateway CRDs.

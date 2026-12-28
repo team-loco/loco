@@ -1,0 +1,6 @@
+{{- if .Values.crds.enabled }}
+{{ .Files.Get "files/crds/infra.loco.io_placements.yaml" }}
+{{- if include "loco-worker.runsBuilds" . }}
+{{ .Files.Get "files/crds/infra.loco.io_builds.yaml" }}
+{{- end }}
+{{- end }}
