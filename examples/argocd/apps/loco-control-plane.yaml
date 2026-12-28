@@ -15,9 +15,9 @@ spec:
         valuesObject:
           openbao:
             setup:
-              # A deleted Job is drift: Argo CD would create it, and run setup, again.
+              # Keeps the finished Job.
               ttlSecondsAfterFinished: null
-              # A new Job replaces the old one without an approval.
+              # Argo CD deletes the old Job without an approval.
               annotations: {argocd.argoproj.io/sync-options: Prune=true}
     - repoURL: https://git.example.com/operator/loco.git
       targetRevision: main

@@ -618,13 +618,15 @@ The Applications sync at the same time. One that needs another chart's CRDs fail
 
 Point the hostnames of the control plane at its gateway, then register the worker and create its join token as [above](#install-the-charts-with-other-tools). The `loco-worker` Application stays Progressing or Degraded until the Secret exists.
 
-For a worker on its own cluster, [add the cluster to Argo CD](https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/#clusters). Then add Applications for cert-manager, Envoy Gateway and `loco-worker` with that cluster as their `destination` and their own `metadata.name`, and set `helm.releaseName` to the release names of the table above. With the [bundled PostgreSQL](#bundled-postgresql), add an Application for the chart `cloudnative-pg` in the namespace `cnpg-system`.
+For a worker on its own cluster, [add the cluster to Argo CD](https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/#clusters). Then add Applications for cert-manager, Envoy Gateway and `loco-worker` with that cluster as their `destination` and their own `metadata.name`, and set `helm.releaseName` to the release names of the table above. With the [bundled PostgreSQL](#bundled-postgresql), add an Application for the chart `cloudnative-pg` in the namespace `cnpg-system`, at the version in [`examples/gitops/infrastructure/cloudnative-pg`](https://github.com/team-loco/loco/tree/main/examples/gitops/infrastructure/cloudnative-pg) of your Loco release.
 
 ### Upgrade with Argo CD
 
-1. Set `targetRevision` in `apps/cert-manager.yaml` and `apps/envoy-gateway.yaml` to the versions in the example of the new release.
+1. Set `targetRevision` in `apps/cert-manager.yaml` and `apps/envoy-gateway.yaml` to the versions in the example of the new release. Do the same for the cert-manager and Envoy Gateway Applications of a separate worker. An Application for `cloudnative-pg` takes its version from `examples/gitops/infrastructure/cloudnative-pg` of that release.
 2. Set the first `targetRevision` in `apps/loco-control-plane.yaml` to the new version and commit. Wait until Argo CD reports the Application Synced and Healthy.
-3. Do the same in `apps/loco-worker.yaml`.
+3. Do the same in `apps/loco-worker.yaml`, and then in the Application of each separate worker.
+
+When a new version removes a resource, the sync waits until you [approve the deletion](#approve-deletions-in-argo-cd).
 
 Edit a values file and commit to change a setting.
 

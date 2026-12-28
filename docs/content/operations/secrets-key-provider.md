@@ -53,15 +53,35 @@ bao operator generate-root -decode=ENCODED_TOKEN -otp=OTP
 
 Run the third command once per recovery key, up to the threshold.
 
+### Setup with Argo CD
+
+With the [Argo CD example](../reference/installation.md#install-through-argo-cd), the setup Job runs when the chart version or a value under `openbao` changes, and the finished Job stays. To run setup again, delete the Job. Argo CD creates it again:
+
+```sh
+kubectl -n loco-system delete job --selector app=loco-control-plane-openbao-setup
+```
+
+Argo CD also creates the StatefulSet again as soon as you delete it, and its new pods can mount the old volumes. Pause Argo CD before you delete the StatefulSet:
+
+```sh
+kubectl -n argocd annotate application loco-control-plane argocd.argoproj.io/skip-reconcile=true
+```
+
+When the StatefulSet, its PersistentVolumeClaims and the init Secret are gone, delete the Job as above and resume. Argo CD then creates OpenBao and runs setup:
+
+```sh
+kubectl -n argocd annotate application loco-control-plane argocd.argoproj.io/skip-reconcile-
+```
+
 ### Lost init output
 
-When OpenBao is initialized, `<release>-openbao-init` holds no recovery keys and the setup role cannot log in, the Job fails with `OpenBao at ... is initialized, but the Secret ... holds no init output`. With the recovery keys and generate-root token offline, generate a root token as above and recreate the role `openbao.kubernetesAuth.setupRole` with the `loco-setup` policy, bound to the ServiceAccount `<release>-openbao-setup`. Without them, and before the API has stored a secret, delete the StatefulSet `<release>-openbao`, its PersistentVolumeClaims and the `<release>-openbao-init` Secret, and run `helm upgrade` again: the setup Job initializes a new OpenBao. Once the API has stored secrets, restore the latest snapshot as below instead; it brings back the Kubernetes auth roles it was taken with.
+When OpenBao is initialized, `<release>-openbao-init` holds no recovery keys and the setup role cannot log in, the Job fails with `OpenBao at ... is initialized, but the Secret ... holds no init output`. With the recovery keys and generate-root token offline, generate a root token as above and recreate the role `openbao.kubernetesAuth.setupRole` with the `loco-setup` policy, bound to the ServiceAccount `<release>-openbao-setup`. Without them, and before the API has stored a secret, delete the StatefulSet `<release>-openbao`, its PersistentVolumeClaims and the `<release>-openbao-init` Secret, and run `helm upgrade` again: the setup Job initializes a new OpenBao. With Argo CD, [pause it, then delete the Job and resume](#setup-with-argo-cd) in place of `helm upgrade`. Once the API has stored secrets, restore the latest snapshot as below instead; it brings back the Kubernetes auth roles it was taken with.
 
 ### Snapshots and restore
 
 The CronJob `<release>-openbao-snapshot` takes a raft snapshot on `openbao.snapshots.schedule` (hourly) and uploads it to `openbao.snapshots.s3.bucket` under `openbao.snapshots.s3.prefix` at the S3-compatible `openbao.snapshots.s3.endpoint`, with the access key in the Secret `openbao.snapshots.s3.existingSecret`. It deletes snapshots older than `openbao.snapshots.retention` (`30d`). It logs in with its own Kubernetes auth role, `openbao.snapshots.role`, whose policy allows only reading `sys/storage/raft/snapshot`. The install fails without the bucket, the endpoint and the Secret; `openbao.snapshots.enabled: false` turns snapshots off.
 
-A snapshot restores only into an OpenBao with the same seal key, and after the restore its recovery keys and Kubernetes auth roles are those of the snapshot. To restore one:
+A snapshot restores only into an OpenBao with the same seal key, and after the restore its recovery keys and Kubernetes auth roles are those of the snapshot. To restore one with Helm, follow these steps. With Argo CD, [pause it](#setup-with-argo-cd) before step 1, delete the Job and resume in place of step 2, and delete the Job in place of `helm upgrade` in step 4:
 
 1. Delete the StatefulSet `<release>-openbao`, its PersistentVolumeClaims and the `<release>-openbao-init` Secret if it still exists.
 2. Run `helm upgrade` with the same values. The setup Job initializes a new OpenBao and writes its recovery keys and generate-root token to a new `<release>-openbao-init` Secret.
@@ -69,14 +89,6 @@ A snapshot restores only into an OpenBao with the same seal key, and after the r
 4. Delete the new `<release>-openbao-init` Secret; the recovery keys and generate-root token from your offline copy apply again. Run `helm upgrade` again: the setup Job logs in with its restored role.
 
 The API logs in again once the restored OpenBao rejects its token, without a restart.
-
-Argo CD creates the Job only when the chart version or a value under `openbao` changes. To run setup again without a change, delete the finished Job, and Argo CD creates it again:
-
-```sh
-kubectl -n loco-system delete job --selector app=loco-control-plane-openbao-setup
-```
-
-With the [Argo CD example](../reference/installation.md#install-through-argo-cd), use this command in place of `helm upgrade` in steps 2 and 4.
 
 `mise run e2e controlplane TestControlPlane` runs these steps and checks that the API still decrypts a secret written before the snapshot.
 

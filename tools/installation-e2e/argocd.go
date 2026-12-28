@@ -31,6 +31,8 @@ const (
 	argoPrerequired = "cert-manager"
 	argoGateway     = "envoy-gateway"
 	argoSetupLabel  = "app=loco-control-plane-openbao-setup"
+	argoAgent       = "deployment/loco-worker-agent"
+	argoPaused      = "argocd.argoproj.io/skip-reconcile"
 	argoApproval    = "waiting for pruning confirmation of"
 	gitBackend      = "/usr/libexec/git-core/git-http-backend"
 	gitAddress      = ":8080"
@@ -42,9 +44,11 @@ const (
 var (
 	errArgoApplications = errors.New("the Argo CD Applications are not Synced and Healthy")
 	errArgoSyncedAgain  = errors.New("an Application nobody changed was synced again")
-	errArgoPruned       = errors.New("a kept resource was deleted")
+	errArgoPruned       = errors.New("a resource was deleted that must stay")
 	errArgoDeletion     = errors.New("deleting the Application left the worker's agent in place")
-	errArgoSetup        = errors.New("no new OpenBao setup Job completed")
+	errArgoSetup        = errors.New("want one new OpenBao setup Job, finished and without a time to live")
+	errArgoPaused       = errors.New("setup ran while Argo CD was paused")
+	errArgoConfirm      = errors.New("the control plane's Application deletes without an approval")
 )
 
 // writeArgoRepository writes the Git repository the Argo CD guide describes: the example's Applications with the
@@ -275,21 +279,23 @@ func upgradeWithArgo(ctx context.Context) error {
 	return requireIdentity(ctx, before)
 }
 
-// requireNewSetup requires a single OpenBao setup Job, other than before, that succeeded. It returns its UID.
+// requireNewSetup requires a single OpenBao setup Job, other than before, that succeeded and has no time to
+// live. It returns its UID.
 func requireNewSetup(ctx context.Context, before string) (string, error) {
-	output, err := kubectl(ctx, "-n", controlNamespace, kubectlGet, "jobs", "--selector", argoSetupLabel,
-		"-o", `jsonpath={range .items[*]}{.metadata.uid} {.status.succeeded}{"\n"}{end}`)
+	output, err := kubectl(ctx, "-n", controlNamespace, kubectlGet, "jobs", "--selector", argoSetupLabel, "-o",
+		`jsonpath={range .items[*]}{.metadata.uid} {.status.succeeded} {.spec.ttlSecondsAfterFinished}{"\n"}{end}`)
 	if err != nil {
 		return "", err
 	}
-	setup, succeeded, _ := strings.Cut(strings.TrimSpace(string(output)), " ")
-	if succeeded != "1" || setup == before {
+	setup, state, _ := strings.Cut(strings.TrimSpace(string(output)), " ")
+	if state != "1" || setup == before {
 		return "", fmt.Errorf("%w: %s", errArgoSetup, output)
 	}
 	return setup, nil
 }
 
-// rerunSetup runs the setup Job again, first by a commit that changes only that Job, then by deleting the finished one.
+// rerunSetup runs the setup Job again, first by a commit that changes only that Job, then by deleting the finished one
+// while Argo CD is paused.
 func rerunSetup(ctx context.Context) error {
 	before, err := requireNewSetup(ctx, "")
 	if err != nil {
@@ -312,13 +318,48 @@ func rerunSetup(ctx context.Context) error {
 	if before, err = requireNewSetup(ctx, before); err != nil {
 		return err
 	}
+	if err = annotate(ctx, controlPlaneRelease, argoPaused+"=true"); err != nil {
+		return err
+	}
 	if _, err = kubectl(ctx, "-n", controlNamespace, "delete", "jobs", "--selector", argoSetupLabel); err != nil {
+		return err
+	}
+	// The root Application must leave the annotation in place.
+	if err = refreshApplications(ctx); err != nil {
+		return err
+	}
+	if err = giveArgoTime(ctx); err != nil {
+		return err
+	}
+	jobs, err := kubectl(ctx, "-n", controlNamespace, kubectlGet, "jobs", "--selector", argoSetupLabel, "-o", "name")
+	if err != nil {
+		return err
+	}
+	if len(jobs) > 0 {
+		return errArgoPaused
+	}
+	if err = annotate(ctx, controlPlaneRelease, argoPaused+"-"); err != nil {
 		return err
 	}
 	return waitApplication(ctx, controlPlaneRelease, func(application argoApplication) bool {
 		_, setupErr := requireNewSetup(ctx, before)
 		return setupErr == nil && application.settled()
 	})
+}
+
+func annotate(ctx context.Context, application, annotation string) error {
+	_, err := kubectl(ctx, "-n", argoNamespace, "annotate", argoResource, application, annotation)
+	return err
+}
+
+// giveArgoTime waits long enough for Argo CD to act on a change, which takes it seconds.
+func giveArgoTime(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(time.Minute):
+		return nil
+	}
 }
 
 // requireArgoRelease checks that every Application, component and CRD is at version.
@@ -449,11 +490,8 @@ func requireSettled(ctx context.Context, before map[string]argoApplication) erro
 	if err := refreshApplications(ctx); err != nil {
 		return err
 	}
-	// Argo CD starts a sync within seconds of finding drift.
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-time.After(time.Minute):
+	if err := giveArgoTime(ctx); err != nil {
+		return err
 	}
 	if err := waitApplications(ctx, slices.Collect(maps.Keys(before))...); err != nil {
 		return err
@@ -471,7 +509,7 @@ func requireSettled(ctx context.Context, before map[string]argoApplication) erro
 }
 
 // requireKept takes the build namespace out of the worker's settings and requires Argo CD to wait for an approval
-// before it deletes the namespace. It then ends the waiting sync.
+// before it deletes the namespace. It then ends the waiting sync. The control plane needs the same option.
 func requireKept(ctx context.Context) error {
 	path := filepath.Join(argoRepository, argoValues, workerRelease+".yaml")
 	if err := chartvalues.Merge(path, []byte("builds: {createNamespace: false}")); err != nil {
@@ -494,9 +532,20 @@ func requireKept(ctx context.Context) error {
 	if err := patchWorker(ctx, `{"status": {"operationState": {"phase": "Terminating"}}}`); err != nil {
 		return err
 	}
-	return waitApplication(ctx, workerRelease, func(application argoApplication) bool {
+	if err := waitApplication(ctx, workerRelease, func(application argoApplication) bool {
 		return application.Status.OperationState.Phase == "Failed"
-	})
+	}); err != nil {
+		return err
+	}
+	options, err := kubectl(ctx, "-n", argoNamespace, kubectlGet, argoResource, controlPlaneRelease,
+		"-o", "jsonpath={.spec.syncPolicy.syncOptions}")
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(string(options), "Prune=confirm") {
+		return errArgoConfirm
+	}
+	return nil
 }
 
 func patchWorker(ctx context.Context, patch string) error {
@@ -504,8 +553,8 @@ func patchWorker(ctx context.Context, patch string) error {
 	return err
 }
 
-// requireKeptAfterDeletion deletes the worker's Application with everything it applied, approves that, and requires
-// what the chart keeps to stay.
+// requireKeptAfterDeletion deletes the worker's Application with everything it applied. Nothing may go before the
+// approval, and what the chart keeps must stay after it.
 func requireKeptAfterDeletion(ctx context.Context) error {
 	// The root Application would create the worker's again.
 	if _, err := kubectl(ctx, "-n", argoNamespace, "delete", argoResource, argoRoot); err != nil {
@@ -519,16 +568,22 @@ func requireKeptAfterDeletion(ctx context.Context) error {
 	if _, err := kubectl(ctx, "-n", argoNamespace, "delete", argoResource, workerRelease, "--wait=false"); err != nil {
 		return err
 	}
-	if _, err := kubectl(ctx, "-n", argoNamespace, "annotate", argoResource, workerRelease,
-		"argocd.argoproj.io/deletion-approved="+time.Now().UTC().Format(time.RFC3339)); err != nil {
+	if err := giveArgoTime(ctx); err != nil {
+		return err
+	}
+	if err := requireInPlace(ctx, argoAgent); err != nil {
+		return err
+	}
+	// This fails when the Application is gone.
+	approval := "argocd.argoproj.io/deletion-approved=" + time.Now().UTC().Format(time.RFC3339)
+	if err := annotate(ctx, workerRelease, approval); err != nil {
 		return err
 	}
 	if _, err := kubectl(ctx, "-n", argoNamespace, "wait", "--for=delete", argoResource+"/"+workerRelease,
 		"--timeout="+fixtureReadyTimeout); err != nil {
 		return err
 	}
-	agent, err := kubectl(ctx, "-n", controlNamespace, kubectlGet, "deployment", "loco-worker-agent",
-		"--ignore-not-found", "-o", "name")
+	agent, err := kubectl(ctx, "-n", controlNamespace, kubectlGet, argoAgent, "--ignore-not-found", "-o", "name")
 	if err != nil {
 		return err
 	}
@@ -542,7 +597,7 @@ func requireKeptAfterDeletion(ctx context.Context) error {
 // requireInPlace checks that every resource exists and is not being deleted.
 func requireInPlace(ctx context.Context, resources ...string) error {
 	for _, resource := range resources {
-		found, err := kubectl(ctx, kubectlGet, resource, "--ignore-not-found",
+		found, err := kubectl(ctx, "-n", controlNamespace, kubectlGet, resource, "--ignore-not-found",
 			"-o", "jsonpath={.metadata.name} {.metadata.deletionTimestamp}")
 		if err != nil {
 			return err

@@ -163,6 +163,9 @@ tests:
       - matchRegex:
           path: metadata.name
           pattern: ^loco-control-plane-openbao-setup-7-[0-9a-f]{8}$
+      - equal:
+          path: metadata.labels.app
+          value: loco-control-plane-openbao-setup
       - notExists:
           path: metadata.annotations["helm.sh/hook"]
       - equal:

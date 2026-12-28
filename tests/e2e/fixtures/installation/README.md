@@ -45,9 +45,9 @@ The operator pod installs the Argo CD version `operator.Dockerfile` pins and ser
 
 The suite creates the namespaces, the Secrets and the worker's join token with the guide's blocks and applies `root.yaml`; Argo CD applies everything else. The upgrade is two commits, the control plane's version and then the worker's. Every Application must be Synced and Healthy at the committed version. The new version must run a new OpenBao setup Job. The checks of the Helm suite on versions, CRDs, credentials and serving apply.
 
-Two more changes must each run a new setup Job: a commit to a setting only that Job reads, and the deletion of the finished Job. The suite then deploys a second application, and no Application may sync again.
+Two more changes must each run a new setup Job: a commit to a setting only that Job reads, and the deletion of the finished Job. The suite pauses Argo CD before that deletion, and no Job may run until it resumes. The suite then deploys a second application, and no Application may sync again.
 
-Last, a commit takes the build namespace out of the worker's settings. Argo CD must wait for an approval with the namespace in place, and the suite ends that sync. It then deletes the worker's Application and approves the deletion, which must remove the agent and leave the namespaces and CRDs the chart keeps.
+Last, a commit takes the build namespace out of the worker's settings. Argo CD must wait for an approval with the namespace in place, and the suite ends that sync. It then deletes the worker's Application. The agent must stay until the suite approves the deletion, which must remove it and leave the namespaces and CRDs the chart keeps.
 
 ## Not covered
 
