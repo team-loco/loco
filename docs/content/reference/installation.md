@@ -447,7 +447,7 @@ Then edit the files in `fleet/`:
 3. List each Secret you add in the `resources` of `control-plane/kustomization.yaml` or `worker/kustomization.yaml`.
 4. For the [bundled PostgreSQL](#bundled-postgresql), uncomment `components` in `clusters/control-plane/infrastructure.yaml`.
 
-The files in `control-plane/secrets/` are plaintext. Encrypt them before you commit, or remove them from `control-plane/kustomization.yaml` and create the same Secrets another way, such as with External Secrets. With SOPS, uncomment `decryption` in the cluster's `loco-control-plane.yaml` or `loco-worker.yaml` under `clusters/`, and put the key in `flux-system` before you push the encrypted files.
+The Secrets in `control-plane/secrets/` are plaintext. Encrypt them before you commit, or remove them from `control-plane/kustomization.yaml` and create the same Secrets another way, such as with External Secrets. Keep `collector-namespaces.yaml`, which holds no Secret: it creates two namespaces the control plane needs. With SOPS, uncomment `decryption` in the cluster's `loco-control-plane.yaml` or `loco-worker.yaml` under `clusters/`, and put the key in `flux-system` before you push the encrypted files.
 
 Push the repository and bootstrap Flux on the control-plane cluster:
 
@@ -470,7 +470,7 @@ For each further worker, copy `worker/` and `clusters/worker/` under new names a
 
 ### Upgrade with Flux
 
-Read the release notes, then change the version in `control-plane/release.yaml` and push. When `flux get helmreleases --all-namespaces` reports it ready, change the version of each worker. Take the prerequisites' versions in `infrastructure/` from the example of the new version; push them before the control plane's.
+Read the release notes, then change the version in `control-plane/release.yaml` and push. When `flux get helmreleases --all-namespaces` reports it ready, change the version of each worker. Take the prerequisites' versions in `infrastructure/` from the example of the new version; push them before the control plane's. Every cluster applies `infrastructure/`, so that push upgrades the prerequisites on all of them at once. To upgrade one cluster at a time, give each its own copy of the directory and set `spec.path` in its `clusters/` `infrastructure.yaml`.
 
 The charts upgrade Loco's CRDs, and the example's `upgrade.crds: CreateReplace` upgrades those of Envoy Gateway and external-dns. Flux retries a failed upgrade and then rolls it back. Database migrations stay applied.
 

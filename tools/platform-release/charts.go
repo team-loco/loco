@@ -104,6 +104,14 @@ func (t *tool) packagedChart(directory, name string, manifest releaseManifest) (
 	if err != nil {
 		return artifact{}, err
 	}
+	// helm package stamps each file with its modification time; the same content must give the same digest.
+	files, err := archiveFiles(data)
+	if err != nil {
+		return artifact{}, err
+	}
+	if data, err = archive(files); err != nil {
+		return artifact{}, err
+	}
 	config, err := t.value("charts/"+name+"/Chart.yaml", "")
 	if err != nil {
 		return artifact{}, err

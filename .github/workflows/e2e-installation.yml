@@ -32,7 +32,7 @@ jobs:
           - task: e2e:installation-helm
             suffix: " (Helm)"
     env:
-      MISE_ENABLE_TOOLS: go,helm,kubectl,kind,yq,github:project-zot/zot,flux2,gh,github:pressly/goose
+      MISE_ENABLE_TOOLS: go,helm,kubectl,kind,yq,github:project-zot/zot,flux2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-tools
@@ -45,6 +45,5 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Run the installation suite
         env:
-          GH_TOKEN: ${{ github.token }}
           E2E_IMAGES: ${{ inputs.images }}
         run: mise run ${{ matrix.task }}

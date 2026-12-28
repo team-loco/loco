@@ -16,3 +16,5 @@ api:
     LOCO_REGISTRY_URL: http://registry.{{ .Domain }}:{{ .RegistryPort }}
 platformTelemetry: {region: local-1}
 certManager: {enabled: false, issuer: {email: dev@loco.test}}
+# Leaves room for both roles on one node of a 10 GB Docker VM.
+clickhouse: {clickhouse: {resources: {requests: {memory: 1Gi}}}}

@@ -13,6 +13,8 @@ import (
 	"github.com/team-loco/loco/internal/platformrelease"
 )
 
+const fixturePrebuilt = "prebuilt-*:test"
+
 func localFixture(t *testing.T) (*tool, *registryFixture) {
 	t.Helper()
 	tool := testTool(t)
@@ -73,7 +75,7 @@ func TestLocalReleaseOverlapsBuildsAndPushes(t *testing.T) {
 
 func TestLocalReleaseKeepsUnchangedMirroredChartDigestsAcrossCommits(t *testing.T) {
 	tool, fixture := localFixture(t)
-	options := localOptions{address: fixtureAddress, prebuilt: "prebuilt-*:test"}
+	options := localOptions{address: fixtureAddress, prebuilt: fixturePrebuilt}
 	first, err := tool.localRelease(fixture.registry, options)
 	require.NoError(t, err)
 
@@ -86,11 +88,21 @@ func TestLocalReleaseKeepsUnchangedMirroredChartDigestsAcrossCommits(t *testing.
 	}
 }
 
+func TestLocalReleaseOfAnUnchangedCheckoutKeepsEveryDigest(t *testing.T) {
+	tool, fixture := localFixture(t)
+	options := localOptions{address: fixtureAddress, prebuilt: fixturePrebuilt}
+	first, err := tool.localRelease(fixture.registry, options)
+	require.NoError(t, err)
+	second, err := tool.localRelease(fixture.registry, options)
+	require.NoError(t, err)
+	require.Equal(t, first, second)
+}
+
 func TestLocalReleaseUsesPrebuiltImages(t *testing.T) {
 	tool, fixture := localFixture(t)
 	_, err := tool.localRelease(
 		fixture.registry,
-		localOptions{address: fixtureAddress, prebuilt: "prebuilt-*:test"},
+		localOptions{address: fixtureAddress, prebuilt: fixturePrebuilt},
 	)
 	require.NoError(t, err)
 	tags := 0

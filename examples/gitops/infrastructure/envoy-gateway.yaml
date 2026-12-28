@@ -16,6 +16,8 @@ spec:
   upgrade:
     # Upgrades the Gateway API and Envoy Gateway CRDs, which the chart holds.
     crds: CreateReplace
+    # Rolls back an upgrade that keeps failing.
+    remediation: {retries: 2}
   driftDetection: {mode: enabled}
   values:
     config:

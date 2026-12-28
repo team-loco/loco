@@ -16,4 +16,6 @@ worker/            The loco-worker HelmRelease and its values
 
 To upgrade Loco, change `spec.chart.spec.version` in `control-plane/release.yaml`, wait until the release is ready, then change it in `worker/release.yaml`.
 
+Every cluster shares the prerequisite versions in `infrastructure/`, so changing one upgrades it on all of them. To upgrade one cluster at a time, give each its own copy of the directory and set `spec.path` in its `infrastructure.yaml`.
+
 The Secrets in `control-plane/secrets/` hold example credentials. `locoadm init` generates real ones. Encrypt them before you commit them.
