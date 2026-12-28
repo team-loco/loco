@@ -58,6 +58,7 @@ pinned charts/loco-control-plane/values.yaml "$(yq '.openbao.curlImage' charts/l
 pinned charts/loco-control-plane/values.yaml "$(yq '.postgres.image' charts/loco-control-plane/values.yaml)"
 pinned charts/loco-control-plane/values.yaml "$(yq '.postgres.pooler.image' charts/loco-control-plane/values.yaml)"
 pinned charts/loco-control-plane/values.yaml "$(yq '.registry.image' charts/loco-control-plane/values.yaml)"
+pinned charts/loco-control-plane/values.yaml "$(yq '.clickhouse.operator.crdHook.image | .repository + ":" + .tag' charts/loco-control-plane/values.yaml)"
 pinned charts/loco-worker/values.yaml "$(yq ' .["metrics-server"].image | .repository + ":" + .tag' charts/loco-worker/values.yaml)"
 check golang "$(yq -p toml -oy '.tools.go' mise.toml)"
 check oven/bun "$(yq -p toml -oy '.tools.bun' mise.toml)"
