@@ -37,7 +37,7 @@ export function ResourceField({
 	const [text, setText] = useState("");
 	const [open, setOpen] = useState(false);
 	const anchorRef = useRef<HTMLDivElement>(null);
-	const selection = useSelection(scope.workspaceId, value);
+	const selection = useSelection(setting.anyEnvironment === true ? { workspaceId: scope.workspaceId } : scope, value);
 	const here = { environmentId: scope.environmentId, environmentScoped: true };
 	const narrow = {
 		...(setting.anyEnvironment === true ? {} : here),

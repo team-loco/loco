@@ -25,17 +25,31 @@ export interface Selection {
 	retry: (...data: (() => Promise<unknown>)[]) => Promise<unknown>;
 }
 
+/** Where named resources are looked for; with an environment, only its resources are found. */
+export interface SelectionScope {
+	workspaceId: string;
+	environmentId?: string | undefined;
+}
+
 /**
  * Each list of named resources looked up on the server. Equal lists share a read. A request that takes
  * the empty list for every resource is sent only while `ready`.
  */
-export function useSelections(workspaceId: string, lists: readonly (readonly string[])[]): Selection[] {
+export function useSelections(
+	{ workspaceId, environmentId }: SelectionScope,
+	lists: readonly (readonly string[])[],
+): Selection[] {
 	const transport = useTransport();
 	const sorted = lists.map((list) => list.toSorted());
 	const unique = [...new Map(sorted.filter((l) => l.length > 0).map((l) => [l.join(), l])).values()];
+	const here = environmentId === undefined ? {} : { environmentId, environmentScoped: true };
 	const queries = useQueries({
 		queries: unique.map((resourceIds) =>
-			createQueryOptions(listWorkspaceResources, { workspaceId, resourceIds, pageSize: NAMED_PAGE }, { transport }),
+			createQueryOptions(
+				listWorkspaceResources,
+				{ workspaceId, ...here, resourceIds, pageSize: NAMED_PAGE },
+				{ transport },
+			),
 		),
 	});
 	const reads = new Map(unique.map((list, i) => [list.join(), queries[i]!]));
@@ -59,6 +73,6 @@ export function useSelections(workspaceId: string, lists: readonly (readonly str
 	});
 }
 
-export function useSelection(workspaceId: string, list: readonly string[]): Selection {
-	return useSelections(workspaceId, [list])[0]!;
+export function useSelection(scope: SelectionScope, list: readonly string[]): Selection {
+	return useSelections(scope, [list])[0]!;
 }
