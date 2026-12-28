@@ -56,6 +56,8 @@ jobs:
             version="${major#v}.${minor}.$((patch + 1))"
           fi
           [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || fail "version must be X.Y.Z without a v prefix: $version"
+          # The registry holds charts numbered separately from Loco up to 0.12.83.
+          [[ "$(printf '%s\n' 0.13.0 "$version" | sort -V | sed -n 1p)" == 0.13.0 ]] || fail "version must be 0.13.0 or higher, above every published chart: $version"
           if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
             fail "tag v$version already exists"
           fi

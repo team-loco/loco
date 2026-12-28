@@ -206,7 +206,10 @@ func (fixture commandFixture) helm() error {
 	name := filepath.Base(fixture.args[2]) + "-" + fixture.argument("--version")
 	data, err := fixture.read("chart.tgz")
 	if fixture.args[1] == "package" {
-		data, err = os.ReadFile(filepath.Join(fixture.args[2], "values.yaml"))
+		var values []byte
+		if values, err = os.ReadFile(filepath.Join(fixture.args[2], "values.yaml")); err == nil {
+			data, err = archive(releaseFiles{"values.yaml": values})
+		}
 	}
 	if err != nil {
 		return err

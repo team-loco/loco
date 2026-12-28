@@ -13,51 +13,22 @@ import (
 
 const yamlIndent = 2
 
-// publishCharts publishes the release's Loco charts and records their references, on the registry clusters know
-// as address, in manifest.
-func (t *tool) publishCharts(
-	directory string, r *registry, address string, manifest releaseManifest, replace bool,
-) error {
-	names := repositories(r.repository)
-	for _, name := range charts {
-		chart, err := t.packagedChart(directory, name, manifest)
-		if err != nil {
-			return err
-		}
-		published, err := r.publish(t.ctx, names[name], manifest.Version, chart, replace)
-		if err != nil {
-			return err
-		}
-		if !replace {
-			found, publicErr := r.public().manifest(t.ctx, names[name], published, false)
-			if publicErr != nil {
-				return fmt.Errorf("chart must permit anonymous pulls: %w", publicErr)
-			}
-			if found != published {
-				return fmt.Errorf("chart must permit anonymous pulls: %s", name)
-			}
-		}
-		manifest.Artifacts[name] = address + "/" + names[name] + "@" + published
-	}
-	return nil
-}
-
-func (t *tool) renderCharts(output string, manifest releaseManifest) error {
+// packagedCharts packages both Loco charts for the release in manifest.
+func (t *tool) packagedCharts(manifest releaseManifest) ([]artifact, error) {
 	directory, err := os.MkdirTemp("", "loco-release-")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer os.RemoveAll(directory)
+	packaged := make([]artifact, 0, len(charts))
 	for _, name := range charts {
 		chart, packageErr := t.packagedChart(directory, name, manifest)
 		if packageErr != nil {
-			return packageErr
+			return nil, packageErr
 		}
-		if err = os.WriteFile(filepath.Join(output, name+".tgz"), chart.data, 0o600); err != nil {
-			return err
-		}
+		packaged = append(packaged, chart)
 	}
-	return nil
+	return packaged, nil
 }
 
 // packagedChart packages a Loco chart at the release's version, with the release's values as its defaults.

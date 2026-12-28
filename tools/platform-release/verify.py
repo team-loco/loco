@@ -77,7 +77,7 @@ def main():
         files = {
             str(path.relative_to(temp)): path.read_bytes()
             for path in temp.rglob("*")
-            if path.is_file() and path != manifest and path.suffix != ".tgz"
+            if path.is_file() and path != manifest
         }
         for layer in (
             "control-plane",
@@ -141,19 +141,19 @@ def main():
             raise RuntimeError(
                 name + " rendered CRDs despite independent CRD ownership"
             )
-        pinned_images = set()
-        for item in resources:
-            if item.get("kind") == "Deployment":
-                for container in item["spec"]["template"]["spec"]["containers"]:
-                    image = container["image"]
-                    if image.startswith("ghcr.io/example/platform-"):
-                        if not image.endswith("@" + FIXTURE_DIGEST):
-                            raise RuntimeError(
-                                "Loco deployment image is not digest pinned"
-                            )
-                        pinned_images.add(image)
-        if not pinned_images:
-            raise RuntimeError("chart rendered no digest-pinned Loco deployments")
+        tag = f"sha-{FIXTURE_COMMIT}@{FIXTURE_DIGEST}"
+        repository = {name: image.split("@")[0] for name, image in images.items()}
+        for reference in (
+            f"{repository['agent']}:{tag}",
+            f"{repository['controller']}:{tag}",
+            f'\\"repository\\":\\"{repository["builder"]}\\",\\"tag\\":\\"{tag}\\"',
+        ):
+            if reference not in rendered:
+                raise RuntimeError(f"worker chart does not render {reference}")
+        if "ghcr.io/team-loco/" in rendered:
+            raise RuntimeError(
+                "worker chart renders a Loco image the release does not pin"
+            )
         gateway_chart = next(
             (ROOT / "charts/loco-worker/charts").glob("gateway-helm-*.tgz")
         )

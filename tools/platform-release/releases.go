@@ -24,29 +24,30 @@ func (t *tool) publishArtifacts(commit string, r *registry) (map[string]string, 
 	}
 	names := repositories(r.repository)
 	result := map[string]string{}
-	public := r.public()
 	for _, artifact := range artifacts {
-		ref, err := r.ensure(
-			t.ctx,
-			names[artifact.name],
-			artifact.version,
-			artifact.data,
-			artifact.config,
-			artifact.mediaType,
-		)
+		ref, err := t.ensurePublic(r, names[artifact.name], artifact)
 		if err != nil {
 			return nil, err
-		}
-		found, err := public.manifest(t.ctx, names[artifact.name], ref, false)
-		if err != nil {
-			return nil, err
-		}
-		if found != ref {
-			return nil, fmt.Errorf("artifact must permit anonymous pulls: %s", artifact.name)
 		}
 		result[artifact.name] = r.host + "/" + names[artifact.name] + ":" + artifact.version + "@" + ref
 	}
 	return result, nil
+}
+
+// ensurePublic publishes item, or accepts the same content published before, and requires anonymous pulls.
+func (t *tool) ensurePublic(r *registry, repository string, item artifact) (string, error) {
+	published, err := r.ensure(t.ctx, repository, item.version, item.data, item.config, item.mediaType)
+	if err != nil {
+		return "", err
+	}
+	found, err := r.public().manifest(t.ctx, repository, published, false)
+	if err != nil {
+		return "", err
+	}
+	if found != published {
+		return "", fmt.Errorf("artifact must permit anonymous pulls: %s", item.name)
+	}
+	return published, nil
 }
 
 // checkPublished fails when a mirrored chart or CRD bundle differs from the same version in the registry.
@@ -149,13 +150,17 @@ func (t *tool) publishBundle(version, commit string, r *registry) (releaseManife
 	if _, err = t.run("mise", "run", "helm:deps"); err != nil {
 		return manifest, err
 	}
-	directory, err := os.MkdirTemp("", "loco-release-")
+	packaged, err := t.packagedCharts(manifest)
 	if err != nil {
 		return manifest, err
 	}
-	defer os.RemoveAll(directory)
-	if err = t.publishCharts(directory, r, r.host, manifest, false); err != nil {
-		return manifest, err
+	names := repositories(r.repository)
+	for _, chart := range packaged {
+		published, publishErr := t.ensurePublic(r, names[chart.name], chart)
+		if publishErr != nil {
+			return manifest, publishErr
+		}
+		manifest.Artifacts[chart.name] = r.host + "/" + names[chart.name] + "@" + published
 	}
 	files, err := t.bundle(manifest)
 	if err != nil {

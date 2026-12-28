@@ -186,9 +186,6 @@ func TestReleasePublishesCompleteCharts(t *testing.T) {
 		Config struct {
 			Digest string `json:"digest"`
 		} `json:"config"`
-		Layers []struct {
-			Digest string `json:"digest"`
-		} `json:"layers"`
 	}
 	require.NoError(t, json.Unmarshal(fixture.manifests[repository+"@"+release], &published))
 	var metadata object
@@ -199,12 +196,58 @@ func TestReleasePublishesCompleteCharts(t *testing.T) {
 		repository, pinned, _ := strings.Cut(manifest.Images[component], "@")
 		return "    repository: " + repository + "\n    tag: sha-" + commit + "@" + pinned + "\n"
 	}
-	values := string(fixture.blobs[published.Layers[0].Digest])
+	values := chartValues(t, fixture, platformrelease.ControlPlane, release)
 	require.Contains(t, values, "# The API.\napi:\n  image:\n"+image(imageAPI)+
 		"  releaseVersion: "+release+"\n  replicaCount: 2 # Kept.\n")
 
+	worker := chartValues(t, fixture, platformrelease.Worker, release)
+	for _, component := range []string{imageAgent, imageController, "builder"} {
+		repository, pinned, _ := strings.Cut(manifest.Images[component], "@")
+		require.Contains(t, worker, "repository: '"+repository+"', tag: 'sha-"+commit+"@"+pinned, component)
+	}
+	require.Contains(t, worker, "gateway-helm:\n  enabled: false\n")
+
 	_, err = tool.publishBundle(release, commit, fixture.registry)
 	require.ErrorContains(t, err, "immutable release already exists")
+}
+
+func chartValues(t *testing.T, fixture *registryFixture, chart, version string) string {
+	t.Helper()
+	var published struct {
+		Layers []struct {
+			Digest string `json:"digest"`
+		} `json:"layers"`
+	}
+	body := fixture.manifests[repositories(fixture.registry.repository)[chart]+"@"+version]
+	require.NoError(t, json.Unmarshal(body, &published))
+	require.Len(t, published.Layers, 1)
+	files, err := archiveFiles(fixture.blobs[published.Layers[0].Digest])
+	require.NoError(t, err)
+	return string(files["values.yaml"])
+}
+
+func TestReleaseRetryAcceptsOnlyTheChartsItPublished(t *testing.T) {
+	tool, fixture := localFixture(t)
+	const release = "0.13.0"
+	commit := strings.Repeat("b", 40)
+	_, err := tool.publishArtifacts(commit, fixture.registry)
+	require.NoError(t, err)
+	manifest, err := tool.publishBundle(release, commit, fixture.registry)
+	require.NoError(t, err)
+	bundle := repositories(fixture.registry.repository)[platformName] + "@" + release
+	delete(fixture.manifests, bundle)
+
+	retried, err := tool.publishBundle(release, commit, fixture.registry)
+	require.NoError(t, err)
+	require.Equal(t, manifest, retried)
+
+	delete(fixture.manifests, bundle)
+	values := filepath.Join(tool.root, "charts", platformrelease.Worker, "values.yaml")
+	data, err := os.ReadFile(values)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(values, append(data, "added: true\n"...), 0o600))
+	_, err = tool.publishBundle(release, commit, fixture.registry)
+	require.ErrorContains(t, err, "already published with different content")
 }
 
 func TestChartWithoutAReleaseValueIsRefused(t *testing.T) {
