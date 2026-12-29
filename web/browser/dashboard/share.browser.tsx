@@ -42,6 +42,11 @@ const dialog = () => page.getByRole("dialog", { name: "Import dashboard", exact:
 const inDialog = (name: string) => dialog().getByRole("button", { name, exact: true });
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 const field = () => page.getByRole("textbox", { name: "Share link", exact: true });
+const menuItem = (name: string) => page.getByRole("menuitem", { name, exact: true });
+const choose = async (name: string) => {
+	await button("More dashboard actions").click();
+	await menuItem(name).click();
+};
 const saved = (api: FakeApi) => api.preferences.dashboards.get("env-1");
 const writes = (api: FakeApi) => api.requests(UserService, "updatePreferences").length;
 /** Widgets without their ids, which an import replaces. */
@@ -73,7 +78,7 @@ async function reload(api: FakeApi) {
 async function copiedLink(layout: DashboardWidget[]) {
 	const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
 	await setup("dashboard", desktop, reader(layout));
-	await button("Copy link").click();
+	await choose("Copy link");
 	await expect.element(page.getByText("Link copied", { exact: true })).toBeVisible();
 	const link = write.mock.calls[0]![0];
 	write.mockRestore();
@@ -132,10 +137,41 @@ test("a layout with no room left is replaced only once the person picks that", a
 	expect(contents(saved(api))).toEqual(contents(theirs));
 });
 
+test("the header shows Customize and New resource, and the rest sits in the More menu", async () => {
+	await setup("dashboard", desktop, reader());
+	await expect.element(button("Customize")).toBeVisible();
+	await expect.element(button("New resource")).toBeVisible();
+	await expect.element(button("Copy link")).not.toBeInTheDocument();
+	await expect.element(button("Import")).not.toBeInTheDocument();
+	await button("More dashboard actions").click();
+	await expect.element(menuItem("Copy link")).toBeVisible();
+	await expect.element(menuItem("Import")).toBeVisible();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(button("More dashboard actions")).toHaveFocus();
+});
+
+test("the keyboard opens the More menu and activates Import", async () => {
+	await setup("dashboard", desktop, reader());
+	button("More dashboard actions").element().focus();
+	await userEvent.keyboard("{Enter}");
+	await expect.element(menuItem("Copy link")).toHaveFocus();
+	await userEvent.keyboard("{ArrowDown}");
+	await expect.element(menuItem("Import")).toHaveFocus();
+	await userEvent.keyboard("{Enter}");
+	await expect.element(field()).toHaveFocus();
+});
+
+test("customizing hides the More menu", async () => {
+	await setup("dashboard", desktop, reader());
+	await button("Customize").click();
+	await expect.element(button("Done")).toBeVisible();
+	await expect.element(button("More dashboard actions")).not.toBeInTheDocument();
+});
+
 test("a pasted link is previewed and imported", async () => {
 	const api = reader();
 	await setup("dashboard", desktop, api);
-	await button("Import").click();
+	await choose("Import");
 	await expect.element(field()).toHaveFocus();
 	await expect.element(inDialog("Import")).toBeDisabled();
 	await field().fill(linkOf(theirs));

@@ -10,6 +10,8 @@ import { ErrorState } from "@/components/design/ErrorState";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Notice } from "@/components/design/Notice";
 import { PageHeader, Section } from "@/components/design/Page";
+import { DropdownMenuItem } from "@/components/design/DropdownMenu";
+import { RowMenu } from "@/components/design/RowMenu";
 import { SaveBar } from "@/components/design/SaveBar";
 import { useCopy } from "@/hooks/useCopy";
 import { getErrorMessage } from "@/lib/error-handler";
@@ -130,26 +132,27 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 			{followsRange && <RangeSwitch scope={scope} />}
 			{draft === undefined ? (
 				<>
-					{saved.length > 0 && (
-						<Button variant="outline" onClick={copyLink}>
-							<LinkIcon />
-							Copy link
-						</Button>
-					)}
-					<Button
-						variant="outline"
-						onClick={() => {
-							save.reset();
-							setTyped("");
-						}}
-					>
-						<DownloadIcon />
-						Import
-					</Button>
 					<Button variant="outline" onClick={customize}>
 						<LayoutGridIcon />
 						Customize
 					</Button>
+					<RowMenu label="More dashboard actions">
+						{saved.length > 0 && (
+							<DropdownMenuItem onClick={copyLink}>
+								<LinkIcon />
+								Copy link
+							</DropdownMenuItem>
+						)}
+						<DropdownMenuItem
+							onClick={() => {
+								save.reset();
+								setTyped("");
+							}}
+						>
+							<DownloadIcon />
+							Import
+						</DropdownMenuItem>
+					</RowMenu>
 					{newResource}
 				</>
 			) : (
