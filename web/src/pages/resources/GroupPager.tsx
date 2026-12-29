@@ -17,6 +17,7 @@ export function GroupPager({ group, extra = 0 }: { group: ResourceGroup; extra?:
 		<Pager
 			{...pager}
 			{...shown}
+			label={group.loading ? "" : shown.label}
 			total={resources.length + extra}
 			pageSizes={GROUP_PAGE_SIZES[group.kind]}
 			pageSize={size}
