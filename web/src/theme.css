@@ -104,6 +104,9 @@
 	--color-code-bg: var(--code-bg);
 
 	--animate-pulse-soft: pulse-soft 1.6s ease-in-out infinite;
+	/* Hidden for its first 300ms, so a load that finishes sooner shows no placeholder. */
+	--animate-skeleton:
+		skeleton-in 250ms ease-out 300ms backwards, skeleton-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) 550ms infinite;
 	--animate-pod-pop: pod-pop 220ms ease-out;
 	--animate-pod-starting: pod-pop 220ms ease-out, pulse-soft 0.8s 220ms ease-in-out infinite;
 	--animate-log-in: log-in 200ms ease-out;
