@@ -27,7 +27,7 @@ export function ResourceSkeleton() {
 						<Skeleton className="h-6 w-20" />
 					</div>
 				</div>
-				<div className="flex shrink-0 flex-wrap items-center gap-2">
+				<div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
 					<Skeleton className="h-8 w-28" />
 					<Skeleton className="h-8 w-24" />
 					<Skeleton className="h-[30px] w-36" />
