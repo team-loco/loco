@@ -32,6 +32,11 @@ function deployment(name: string, minutesAgo: number, status: DeploymentStatus) 
 	});
 }
 
+const broken = (name: string, message: string) => ({
+	...deployment(name, 1, DeploymentStatus.FAILED),
+	placements: [create(DeploymentPlacementSchema, { region: "us-ca-1", problem: { message } })],
+});
+
 const rollout = [
 	deployment("api", 1, DeploymentStatus.RUNNING),
 	deployment("web", 2, DeploymentStatus.RUNNING),
@@ -41,7 +46,37 @@ const rollout = [
 const deployments = () => page.getByRole("region", { name: "Deployments", exact: true });
 const table = () => page.getByRole("table", { name: "Deployments", exact: true });
 
+function showMessageColumn() {
+	localStorage.setItem("loco-layout", JSON.stringify({ "table.dashboard-deployments.columns": { message: true } }));
+}
+
+test("the Message column is off until it is picked, and picking it shows each rollout's message", async () => {
+	const api = dashboardApi().on(DeploymentService, { listDeployments: () => ({ deployments: rollout }) });
+	await setup("dashboard", desktop, api);
+	await expect.element(table().getByRole("columnheader", { name: "Deployed by", exact: true })).toBeVisible();
+	await expect.element(table().getByRole("columnheader", { name: "Message", exact: true })).not.toBeInTheDocument();
+	await expect.element(table()).not.toHaveTextContent("Cache session lookups");
+	const headers = table()
+		.getByRole("columnheader")
+		.elements()
+		.map((header) => header.textContent);
+	expect(headers.slice(-3)).toEqual(["Deployed by", "When", ""]);
+	const pickerWidth = () =>
+		table().getByRole("button", { name: "Add a column", exact: true }).element().closest("th")!.getBoundingClientRect()
+			.width;
+	const withoutMessage = pickerWidth();
+	const picker = table().getByRole("button", { name: "Add a column", exact: true });
+	await picker.click();
+	await page.getByRole("option", { name: "Message", exact: true }).click();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(table().getByRole("columnheader", { name: "Message", exact: true })).toBeVisible();
+	await expect.element(table()).toMatchTextContent("Cache session lookups");
+	// The spare width goes to a data column in both states, so the picker column keeps its width.
+	expect(pickerWidth()).toBeCloseTo(withoutMessage, 0);
+});
+
 test("a rollout is one row that opens to its resources, failures first", async () => {
+	showMessageColumn();
 	const api = dashboardApi().on(DeploymentService, { listDeployments: () => ({ deployments: rollout }) });
 	const { router } = await setup("dashboard", desktop, api);
 	const row = table().getByRole("row").filter({ hasText: "Cache session lookups" });
@@ -90,6 +125,7 @@ test("under a status filter the server lists the deployments and the rollout cou
 });
 
 test("a rollout shows and is ordered by when it became ready", async () => {
+	showMessageColumn();
 	const ready = (d: ReturnType<typeof deployment>, minutesAgo: number) => ({
 		...d,
 		startedAt: timestampFromMs(Date.now() - minutesAgo * 60_000),
@@ -107,6 +143,7 @@ test("a rollout shows and is ordered by when it became ready", async () => {
 });
 
 test("a rollback of several resources says so", async () => {
+	showMessageColumn();
 	const rollback = rollout.map((d) => ({ ...d, trigger: DeploymentTrigger.ROLLBACK }));
 	const api = dashboardApi().on(DeploymentService, { listDeployments: () => ({ deployments: rollback }) });
 	await setup("dashboard", desktop, api);
@@ -114,10 +151,7 @@ test("a rollback of several resources says so", async () => {
 });
 
 test("a failed rollout shows the first resource's problem", async () => {
-	const broken = (name: string, message: string) => ({
-		...deployment(name, 1, DeploymentStatus.FAILED),
-		placements: [create(DeploymentPlacementSchema, { region: "us-ca-1", problem: { message } })],
-	});
+	showMessageColumn();
 	const api = dashboardApi().on(DeploymentService, {
 		listDeployments: () => ({
 			deployments: [broken("web", "Image not found"), broken("api", "Out of memory")],
@@ -129,6 +163,7 @@ test("a failed rollout shows the first resource's problem", async () => {
 });
 
 test("an opened rollout stays open when its oldest deployment is no longer loaded", async () => {
+	showMessageColumn();
 	let listed = rollout;
 	const api = dashboardApi().on(DeploymentService, { listDeployments: () => ({ deployments: listed }) });
 	const { queryClient } = await setup("dashboard", desktop, api);
@@ -141,6 +176,7 @@ test("an opened rollout stays open when its oldest deployment is no longer loade
 });
 
 test("switching environment never shows the previous environment's rows or an empty state", async () => {
+	showMessageColumn();
 	const held = new Promise<never>(() => {});
 	const api = dashboardApi()
 		.on(EnvironmentService, {
@@ -308,4 +344,27 @@ test("jobs lists scheduled jobs with their last and next run", async () => {
 	await row.getByRole("link", { name: "Open the last run: Failed" }).click();
 	await expect.poll(() => router.state.location.pathname).toMatch(/\/resource\/job-nightly-etl$/);
 	expect(new URLSearchParams(router.state.location.search).get("run")).toBe("run-9");
+});
+
+test("hovering a failed row's status shows its reason while Message is off", async () => {
+	const api = dashboardApi().on(DeploymentService, {
+		listDeployments: () => ({ deployments: [broken("web", "Image not found")] }),
+	});
+	await setup("dashboard", desktop, api);
+	await expect.element(table().getByRole("columnheader", { name: "Message", exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByText("Image not found")).not.toBeInTheDocument();
+	await table().getByText("Failed", { exact: true }).hover();
+	await expect.element(page.getByText("Image not found")).toBeVisible();
+});
+
+test("hovering a failed rollout's status shows how many failed and the first reason", async () => {
+	const api = dashboardApi().on(DeploymentService, {
+		listDeployments: () => ({
+			deployments: [broken("web", "Image not found"), broken("api", "Out of memory")],
+		}),
+	});
+	await setup("dashboard", desktop, api);
+	await table().getByText("Failed", { exact: true }).hover();
+	await expect.element(page.getByText("Out of memory")).toBeVisible();
+	await expect.poll(() => page.getByText("2 failed").elements()).toHaveLength(2);
 });

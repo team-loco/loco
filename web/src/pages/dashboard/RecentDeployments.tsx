@@ -22,6 +22,7 @@ import { PartialError } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { DeploymentStatusBadge } from "@/components/design/StatusBadge";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { deploymentMessage } from "@/hooks/deployment-watch";
 import {
 	deploymentHeadline,
@@ -97,12 +98,37 @@ function rolloutTitle(rollout: Rollout): string {
 	return ships && message !== "" ? message : deploymentHeadline(lead);
 }
 
-/** The first problem among the resources, failed ones first; the title when there is none. */
-function rolloutMessage(rollout: Rollout): string {
-	const problem = failuresFirst(rollout.deployments)
+/** The first problem among the resources, failed ones first. */
+function rolloutProblem(rollout: Rollout): string | undefined {
+	return failuresFirst(rollout.deployments)
 		.map(deploymentMessage)
 		.find((message) => message !== "");
-	return problem ?? rolloutTitle(rollout);
+}
+
+/** The first problem among the resources; the title when there is none. */
+function rolloutMessage(rollout: Rollout): string {
+	return rolloutProblem(rollout) ?? rolloutTitle(rollout);
+}
+
+/** What a failed or degraded status badge explains on hover, so the reason shows without the Message column. */
+function StatusReason({ lines, children }: { lines: string[]; children: ReactNode }): ReactNode {
+	if (lines.length === 0) return children;
+	return (
+		<Tooltip>
+			<TooltipTrigger render={<span className="inline-flex" />}>{children}</TooltipTrigger>
+			<TooltipContent>
+				<div className="flex max-w-80 flex-col gap-0.5">
+					{lines.map((line) => (
+						<div key={line}>{line}</div>
+					))}
+				</div>
+			</TooltipContent>
+		</Tooltip>
+	);
+}
+
+function isProblem(status: DeploymentStatus): boolean {
+	return status === DeploymentStatus.FAILED || status === DeploymentStatus.DEGRADED;
 }
 
 /** The resources of a rollout: how many are done, or under a status filter how many are listed. */
@@ -159,7 +185,15 @@ function rolloutColumns({
 	const cells: Partial<Record<string, (rollout: Rollout) => ReactNode>> = {
 		status: (rollout) => {
 			const status = rolloutStatus(rollout);
-			return <DeploymentStatusBadge phase={status} superseded={status === DeploymentStatus.SUPERSEDED} />;
+			const { failed } = rolloutProgress(rollout);
+			const lines = isProblem(status)
+				? [failed > 0 ? `${failed.toString()} failed` : "", rolloutProblem(rollout) ?? ""].filter((line) => line !== "")
+				: [];
+			return (
+				<StatusReason lines={lines}>
+					<DeploymentStatusBadge phase={status} superseded={status === DeploymentStatus.SUPERSEDED} />
+				</StatusReason>
+			);
 		},
 		resource: (rollout) => (
 			<RolloutResources
@@ -184,10 +218,17 @@ function rolloutColumns({
 		if (summary === undefined) return column;
 		return {
 			...column,
+			// Message is off until picked.
+			...(column.id === "message" && { meta: { ...column.meta, defaultHidden: true } }),
 			cell: (context): ReactNode => {
 				const { rollout, member } = context.row.original;
 				if (rollout !== undefined) return summary(rollout);
-				const cell = flexRender(single, context);
+				const reason = isProblem(context.row.original.deployment.status)
+					? deploymentMessage(context.row.original.deployment)
+					: "";
+				const shown = flexRender(single, context);
+				const cell =
+					column.id === "status" ? <StatusReason lines={reason === "" ? [] : [reason]}>{shown}</StatusReason> : shown;
 				const indented = member === true && column.id === "resource";
 				return indented ? <span className="flex min-w-0 pl-[30px]">{cell}</span> : cell;
 			},
