@@ -36,8 +36,8 @@ function RequestsCell({ id }: { id: string }) {
 	const { buckets } = useCells();
 	const requests = buckets.usage.get(id)?.requests ?? [];
 	const rateText = () => {
-		if (buckets.loading) return "…";
 		if (buckets.requestsFailed) return <Unavailable what="requests" />;
+		if (buckets.loading) return "…";
 		return rateLabel(requests) === "—" ? DASH : rateLabel(requests);
 	};
 	return (

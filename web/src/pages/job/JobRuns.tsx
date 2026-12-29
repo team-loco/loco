@@ -1,4 +1,3 @@
-import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useQuery } from "@connectrpc/connect-query";
 import { keepPreviousData } from "@tanstack/react-query";
 import { GlobeIcon, SearchXIcon } from "lucide-react";
@@ -7,6 +6,7 @@ import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
 import { listJobRuns } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";
 import { ErrorState } from "@/components/design/ErrorState";

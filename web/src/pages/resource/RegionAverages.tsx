@@ -8,7 +8,7 @@ import { MarkerHit, MarkerTag } from "@/components/design/MarkerTag";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/design/Chart";
 import { PartialError } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
-import { useHeldError } from "@/hooks/useHeldError";
+import { failedRead, retrying, useHeldError } from "@/hooks/useHeldError";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { mergeMarkers } from "@/lib/deploy-markers";
 import type { LimitStep } from "@/lib/limit-history";
@@ -182,15 +182,10 @@ export function RegionAverages({
 			}),
 		),
 	});
-	// A region retried after an error stays failed until the retry answers.
-	const failed = (r: (typeof results)[number]) => r.isError || (r.isFetching && r.errorUpdatedAt > r.dataUpdatedAt);
-	const loading = results.some((r) => r.isLoading && !failed(r));
-	const failedRegions = new Set(regions.filter((_, i) => results[i] !== undefined && failed(results[i])));
-	const failedResults = results.filter(failed);
-	const error = useHeldError(
-		results.find((r) => r.error !== null)?.error ?? null,
-		results.some((r) => r.isFetching),
-	);
+	const loading = results.some((r) => r.isLoading && !failedRead(r));
+	const failedRegions = new Set(regions.filter((_, i) => results[i] !== undefined && failedRead(results[i])));
+	const failedResults = results.filter(failedRead);
+	const error = useHeldError(results.find((r) => r.error !== null)?.error ?? null, results.some(retrying));
 	const data = usageRows(
 		regions.map((region, i) => ({ region, values: results[i]?.data ?? [] })),
 		resourceId,

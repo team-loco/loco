@@ -1,9 +1,9 @@
-import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { createQueryOptions, useTransport } from "@connectrpc/connect-query";
 import { getDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { Dialog, DialogContent, DialogTitle } from "@/components/design/Dialog";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";

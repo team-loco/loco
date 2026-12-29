@@ -1,4 +1,3 @@
-import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useMutation, useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -22,6 +21,7 @@ import { deleteResource } from "@gen/loco/resource/v1/resource-ResourceService_c
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { DeleteResourceDialog } from "@/components/DeleteResourceDialog";
 import { Button } from "@/components/design/Button";
 import { Dialog } from "@/components/design/Dialog";

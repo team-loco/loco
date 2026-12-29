@@ -1,5 +1,5 @@
-import { useHeldError } from "@/hooks/useHeldError";
 import type { ReactNode } from "react";
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { withCode } from "@/components/design/InlineCode";
 import { formatShortId } from "@/lib/utils";
 import { createQueryOptions, skipToken, useQuery, useTransport } from "@connectrpc/connect-query";
@@ -264,7 +264,7 @@ export function useResourceData(resourceId: string) {
 			deploymentsQuery.error ??
 			currentQueries.find((query) => query.error !== null)?.error ??
 			null,
-		resourceQuery.isFetching || deploymentsQuery.isFetching || currentQueries.some((query) => query.isFetching),
+		[resourceQuery, deploymentsQuery, ...currentQueries].some(retrying),
 	);
 	const refresh = async () => {
 		await Promise.all([

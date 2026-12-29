@@ -1,10 +1,10 @@
-import { useHeldError } from "@/hooks/useHeldError";
 import { useQuery } from "@connectrpc/connect-query";
 import { useQuery as useTanstackQuery } from "@tanstack/react-query";
 import { parseAsString, useQueryStates } from "nuqs";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { ErrorState } from "@/components/design/ErrorState";
 import { LimitCount, LimitedAction } from "@/components/design/LimitedAction";
 import { Page, PageHeader, Section } from "@/components/design/Page";
@@ -67,7 +67,7 @@ export function Resources() {
 	const { drafts } = useDrafts(orgId, workspaceId, active?.id);
 
 	const data = scoped ? granted : counted;
-	const failure = listFailure(useHeldError(data.error, data.isFetching), scoped);
+	const failure = listFailure(useHeldError(data.error, retrying(data)), scoped);
 	const loading = envsLoading || grants === undefined || data.isPending;
 	const limits = useOrgLimits(orgId);
 	const usage =

@@ -8,7 +8,7 @@ import { useLocation } from "react-router";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 
 import { useOrgWorkspace } from "@/context/ContextProvider";
-import { useHeldError } from "@/hooks/useHeldError";
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useStoredValue } from "@/lib/useStorage";
 
@@ -40,6 +40,8 @@ export function useEnvironments(enabled = true) {
 		isLoading: environmentsLoading,
 		error: queryError,
 		isFetching,
+		errorUpdatedAt,
+		dataUpdatedAt,
 		refetch,
 	} = useQuery(
 		listEnvironments,
@@ -47,7 +49,7 @@ export function useEnvironments(enabled = true) {
 		// A page that shows a loading state for this list unmounts its readers, so a retry on mount never ends.
 		{ enabled: enabled && canListEnvironments, retryOnMount: false },
 	);
-	const error = useHeldError(queryError, isFetching);
+	const error = useHeldError(queryError, retrying({ isFetching, errorUpdatedAt, dataUpdatedAt }));
 	const environments = data?.environments ?? [];
 
 	const [storedEnv, storeEnv] = useStoredValue(storageKey(activeWorkspaceId ?? ""), "");

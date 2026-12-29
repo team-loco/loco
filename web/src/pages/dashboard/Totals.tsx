@@ -1,4 +1,3 @@
-import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { hashKey, useQueries, keepPreviousData } from "@tanstack/react-query";
 import { createQueryOptions, useQuery, useTransport } from "@connectrpc/connect-query";
@@ -10,6 +9,7 @@ import {
 } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { GetEnvironmentAllocationResponse, Resource } from "@gen/loco/resource/v1/resource_pb";
 import { ErrorStatuses, type DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { trafficCountQueries, useTrafficCounts, type TrafficCountOptions } from "@/hooks/useTrafficCounts";
 import {
 	changeLabel,

@@ -1,4 +1,3 @@
-import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useTransport } from "@connectrpc/connect-query";
 import { queryMetrics } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import { ResourceMetric, type DashboardWidget, type ResourceChartWidget } from "@gen/loco/user/v1/preferences_pb";
@@ -7,6 +6,7 @@ import { ArrowRightIcon, RocketIcon, ScrollTextIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
 import { EmptyState } from "@/components/design/EmptyState";
 import { ErrorState } from "@/components/design/ErrorState";

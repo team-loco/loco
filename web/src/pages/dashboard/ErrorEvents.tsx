@@ -1,4 +1,3 @@
-import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useQuery } from "@connectrpc/connect-query";
 import { listEvents } from "@gen/loco/event/v1/event-EventService_connectquery";
 import type { Event } from "@gen/loco/event/v1/event_pb";
@@ -7,6 +6,7 @@ import { keepPreviousData } from "@tanstack/react-query";
 import { ArrowRightIcon } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";

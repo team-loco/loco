@@ -1,4 +1,3 @@
-import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useState } from "react";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useNavigate } from "react-router";
@@ -6,6 +5,7 @@ import { keepPreviousData } from "@tanstack/react-query";
 import { listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { DataTable, useDataTable } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";
 import { ErrorState } from "@/components/design/ErrorState";

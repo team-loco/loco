@@ -1,9 +1,9 @@
-import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useTransport } from "@connectrpc/connect-query";
 import { useQueries } from "@tanstack/react-query";
 import { parseAsStringLiteral, useQueryStates } from "nuqs";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 
+import { failedRead, retrying, useHeldError } from "@/hooks/useHeldError";
 import { EmptyState } from "@/components/design/EmptyState";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
@@ -116,7 +116,7 @@ export function UsageSection({ resource, environmentId }: { resource: Resource; 
 		size: useHeldError(size.error, retrying(size)),
 		objects: useHeldError(objects.error, retrying(objects)),
 	};
-	const loading = results.some((result, i) => result.isLoading && Object.values(errors)[i] === null);
+	const loading = [traffic, size, objects].some((result) => result.isLoading && !failedRead(result));
 	const endMs = Math.max(...results.map((result) => result.dataUpdatedAt));
 	const rows = usageRows(traffic.data, size.data, objects.data, stepMs, { startMs: endMs - spanMs, endMs });
 	const toggle = (

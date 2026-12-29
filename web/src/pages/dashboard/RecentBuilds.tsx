@@ -1,10 +1,10 @@
-import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useQuery } from "@connectrpc/connect-query";
 import { listBuilds } from "@gen/loco/build/v1/build-BuildService_connectquery";
 import { BuildStatus, type Build } from "@gen/loco/build/v1/build_pb";
 import type { BuildsWidget, DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
 import { useNavigate } from "react-router";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";
 import { ErrorState } from "@/components/design/ErrorState";

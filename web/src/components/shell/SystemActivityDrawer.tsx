@@ -1,10 +1,10 @@
-import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useInfiniteQuery } from "@connectrpc/connect-query";
 import { listEvents } from "@gen/loco/admin/v1/event-EventAdminService_connectquery";
 import type { Event } from "@gen/loco/event/v1/event_pb";
 import { parseAsString, useQueryState } from "nuqs";
 import { Link } from "react-router";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
 import { ErrorState } from "@/components/design/ErrorState";
 import { FactChips } from "@/components/design/FactChips";

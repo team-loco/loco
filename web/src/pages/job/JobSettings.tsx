@@ -1,4 +1,3 @@
-import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { callUnaryMethod, useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
@@ -15,6 +14,7 @@ import {
 } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { JobSpec, Resource } from "@gen/loco/resource/v1/resource_pb";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { DangerZone } from "@/components/design/DangerZone";
 import { EmptyState } from "@/components/design/EmptyState";
 import { Field } from "@/components/design/Field";

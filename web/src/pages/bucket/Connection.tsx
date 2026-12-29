@@ -1,10 +1,10 @@
-import { retrying, useHeldError } from "@/hooks/useHeldError";
 import type { ConnectError } from "@connectrpc/connect";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { CheckIcon, CopyIcon, EyeIcon, EyeOffIcon } from "lucide-react";
 import { listResourceOutputs } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { ListResourceOutputsResponse, Resource } from "@gen/loco/resource/v1/resource_pb";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
 import { CopyButton } from "@/components/design/CopyButton";
 import { ErrorState } from "@/components/design/ErrorState";

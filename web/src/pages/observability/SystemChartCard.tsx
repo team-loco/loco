@@ -1,7 +1,7 @@
-import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { queryMetrics } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import type { UseQueryResult } from "@tanstack/react-query";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
 

@@ -1,4 +1,3 @@
-import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useQuery } from "@connectrpc/connect-query";
 import { ChevronDownIcon, ChevronUpIcon, PlayIcon, XIcon } from "lucide-react";
 import { useState } from "react";
@@ -7,6 +6,7 @@ import { LogOrder } from "@gen/loco/observability/v1/observability_pb";
 import { type JobRun, type JobRunAttempt, JobRunOutcome } from "@gen/loco/deployment/v1/job_pb";
 import { getJobRun } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
 import { DetailFact } from "@/components/design/DetailFact";
 import { ErrorState } from "@/components/design/ErrorState";

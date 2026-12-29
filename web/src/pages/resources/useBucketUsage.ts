@@ -2,6 +2,7 @@ import { useTransport } from "@connectrpc/connect-query";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
+import { failedRead } from "@/hooks/useHeldError";
 import { metricsQueryOptions, requestMetricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { BUCKET_METRICS, latestGauge } from "@/lib/bucket";
 import { HOUR_MS, stepSeconds } from "@/lib/obs-time";
@@ -75,11 +76,10 @@ export function useBucketUsage(workspaceId: string, environmentId: string, bucke
 			),
 		[idsKey, sizeData, objectsData, gatewayData, gatewayUpdatedMs, intervalSeconds],
 	);
-	const queries = [size, objects, gateway];
 	return {
 		usage,
-		loading: queries.some((q) => q.isLoading),
-		sizeFailed: size.isError || objects.isError,
-		requestsFailed: gateway.isError,
+		loading: [size, objects, gateway].some((q) => q.isLoading && !failedRead(q)),
+		sizeFailed: failedRead(size) || failedRead(objects),
+		requestsFailed: failedRead(gateway),
 	};
 }

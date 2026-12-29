@@ -1,4 +1,3 @@
-import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useInfiniteQuery } from "@connectrpc/connect-query";
 import { keepPreviousData } from "@tanstack/react-query";
 import { listBucketObjects } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
@@ -6,6 +5,7 @@ import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 import { FolderOpenIcon } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList } from "@/components/design/Breadcrumb";
 import { Button } from "@/components/design/Button";
 import { type DataColumn, CellText, DataTable, useDataTable } from "@/components/design/DataTable";

@@ -1,4 +1,3 @@
-import { useHeldError } from "@/hooks/useHeldError";
 import { useQuery, useTransport } from "@connectrpc/connect-query";
 import { getOrg } from "@gen/loco/org/v1/org-OrgService_connectquery";
 import { Scope } from "@gen/loco/token/v1/token_pb";
@@ -6,6 +5,7 @@ import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_
 import type { Workspace } from "@gen/loco/workspace/v1/workspace_pb";
 import { useQuery as useTanstackQuery } from "@tanstack/react-query";
 import { Building2Icon, LayersIcon, UserIcon } from "lucide-react";
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { toast } from "@/lib/toast";
 import { startTransition, useEffect, useState } from "react";
 import { useQueryStates } from "nuqs";
@@ -69,7 +69,7 @@ export function Settings() {
 		...orgMembersOptions(transport, orgId),
 		enabled: orgId !== "" && canReadOrg,
 	});
-	const orgError = useHeldError(orgQuery.error, orgQuery.isFetching);
+	const orgError = useHeldError(orgQuery.error, retrying(orgQuery));
 	const org = orgQuery.data?.organization;
 	const users = (membersQuery.data?.members ?? []).flatMap((m) => (m.user ? [m.user] : []));
 	const currentWs = workspaceQuery.data?.workspace;

@@ -1,4 +1,4 @@
-import { useHeldError } from "@/hooks/useHeldError";
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { charCount, clampChars } from "@/lib/characters";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { callUnaryMethod, useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
@@ -63,8 +63,9 @@ export function WorkspaceTab({
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
 	const transport = useTransport();
-	const { data, isLoading, isFetching, error: queryError, refetch } = useQuery(getWorkspace, { workspaceId });
-	const error = useHeldError(queryError, isFetching);
+	const query = useQuery(getWorkspace, { workspaceId });
+	const { data, isLoading, refetch } = query;
+	const error = useHeldError(query.error, retrying(query));
 	const update = useMutation(updateWorkspace);
 	const remove = useMutation(deleteWorkspace);
 

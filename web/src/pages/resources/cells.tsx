@@ -128,8 +128,8 @@ export function Unavailable({ what }: { what: string }) {
 /** A bucket usage value: a skeleton while the usage loads, red when it failed and a muted dash for a value the bucket has none of. */
 export function UsageText({ text, className, failed }: { text: string; className: string; failed: boolean }) {
 	const { buckets } = useCells();
-	if (buckets.loading) return <Skeleton className="h-3 w-14" />;
 	if (failed) return <Unavailable what="usage" />;
+	if (buckets.loading) return <Skeleton className="h-3 w-14" />;
 	return text === "—" ? DASH : <CellText text={text} className={className} />;
 }
 

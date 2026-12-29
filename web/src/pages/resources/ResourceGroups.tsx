@@ -8,6 +8,7 @@ import { FilterMenu } from "@/components/design/FilterMenu";
 import { Section } from "@/components/design/Page";
 import { ReservationCoverage } from "@/components/ReservationCoverage";
 import { useEnvironments } from "@/hooks/useEnvironment";
+import { failedRead } from "@/hooks/useHeldError";
 
 import { BucketsGroup } from "./BucketRows";
 import type { SharedCellValues } from "./cells";
@@ -61,7 +62,7 @@ export function ResourceGroups({ orgId, workspaceId }: { orgId: string; workspac
 		reservations: new Map((reservations.data?.resources ?? []).map((row) => [row.resourceId, row])),
 		reservationCoverage: reservations.data?.coverage,
 		reservationsLoading: reservedPending || reservations.isLoading || reservations.isPlaceholderData,
-		reservationsFailed: reservations.error !== null,
+		reservationsFailed: failedRead(reservations),
 	};
 	const settled = groups.every((group) => !group.loading && group.error === null);
 	const nothingMatches = settled && drafts.length === 0 && groups.every((group) => group.resources.length === 0);

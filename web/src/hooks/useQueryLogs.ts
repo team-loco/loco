@@ -1,9 +1,9 @@
-import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError, createClient, type Transport } from "@connectrpc/connect";
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { LogOrder } from "@gen/loco/observability/v1/observability_pb";
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { msToTimestamp } from "@/lib/time";
 
 import { observabilityMethod, observabilityService, scopedRequest, scopeReady } from "./observability-scope";

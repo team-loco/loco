@@ -1,4 +1,4 @@
-import { useHeldError } from "@/hooks/useHeldError";
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useSearchShortcut } from "@/hooks/useSearchShortcut";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { createConnectQueryKey, useMutation, useQuery } from "@connectrpc/connect-query";
@@ -65,7 +65,7 @@ export function WebhooksPage({
 		workspaceId,
 		installation: workspaceId === "",
 	});
-	const error = useHeldError(query.error, query.isFetching);
+	const error = useHeldError(query.error, retrying(query));
 	const limits = useOrgLimits(orgId);
 	const remove = useMutation(deleteWebhook);
 	const [{ new: creating, types, hook: openId }, setParams] = useQueryStates({

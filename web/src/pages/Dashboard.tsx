@@ -1,9 +1,9 @@
-import { useHeldError } from "@/hooks/useHeldError";
 import { useQuery } from "@connectrpc/connect-query";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import { Link } from "react-router";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { EmptyState } from "@/components/design/EmptyState";
 import { NavArrow } from "@/components/design/NavArrow";
 import { ErrorState } from "@/components/design/ErrorState";
@@ -42,7 +42,7 @@ export function Dashboard() {
 	const granted = usePollingWorkspaceResources(activeWorkspaceId, scoped);
 	const data = scoped ? granted : counted;
 	// A failed refresh keeps a layout being edited on screen; a workspace gone or refused takes the whole route.
-	const error = useHeldError(data.error, data.isFetching);
+	const error = useHeldError(data.error, retrying(data));
 	const editable = !scoped && data.data !== undefined;
 	const failure = editable ? null : listFailure(error, scoped);
 	// The widgets cover the whole workspace, so the empty state waits on the workspace total.
