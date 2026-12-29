@@ -254,9 +254,13 @@ export function RegionAverages({
 			{loading ? (
 				<Skeleton className="h-[170px] w-full" />
 			) : data.length === 0 ? (
-				<div className="flex h-[170px] items-center justify-center rounded-md border border-dashed border-line2 text-sm text-fg3">
-					{failedRegions.size === 0 && "No data in this range"}
-				</div>
+				failedRegions.size === 0 ? (
+					<div className="flex h-[170px] items-center justify-center rounded-md border border-dashed border-line2 text-sm text-fg3">
+						No data in this range
+					</div>
+				) : (
+					<div className="h-[170px]" />
+				)
 			) : (
 				<ChartContainer
 					config={config}

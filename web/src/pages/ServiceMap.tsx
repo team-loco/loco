@@ -7,7 +7,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/design/Button";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { EmptyState } from "@/components/design/EmptyState";
-import { ErrorState } from "@/components/design/ErrorState";
+import { ErrorState, PartialError } from "@/components/design/ErrorState";
 import { FactChips } from "@/components/design/FactChips";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Notice } from "@/components/design/Notice";
@@ -53,7 +53,7 @@ import { OpenOnProblem } from "@/pages/map/OpenOnProblem";
 import { useBoxes, useSaveBoxes } from "@/pages/map/useBoxes";
 import { useDragPan } from "@/pages/map/useDragPan";
 import { useMapLayout } from "@/pages/map/useMapLayout";
-import { MapError, MapFailures } from "@/pages/map/MapError";
+import { FailedReads } from "@/components/design/FailedReads";
 import { useServiceMap, type MapScope } from "@/pages/map/useServiceMap";
 import { trafficEdges, useTraffic } from "@/pages/map/useTraffic";
 import { TrafficStatus } from "@/pages/map/TrafficStatus";
@@ -367,7 +367,7 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 	const writes = useMyScopes().holds(scope.orgId, scope.workspaceId, Scope.WRITE);
 	if (error !== null)
 		return <ErrorState error={error} what="the service map" rpc={listWorkspaceResources} onRetry={refetch} />;
-	if (layoutError !== null) return <MapError title="Couldn’t draw the map" error={layoutError} onRetry={retry} />;
+	if (layoutError !== null) return <PartialError title="Couldn’t draw the map" error={layoutError} onRetry={retry} />;
 	const loaded = graph !== undefined && saved !== undefined;
 	if (!loaded || automatic === undefined) return <PageLoading />;
 	if (graph.nodes.length === 0)
@@ -443,7 +443,7 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 		);
 	return (
 		<>
-			<MapFailures failures={failures} />
+			<FailedReads failures={failures} />
 			<div ref={seen} className="flex flex-col gap-[22px]">
 				<MapView
 					graph={withIcons(graph, boxes)}

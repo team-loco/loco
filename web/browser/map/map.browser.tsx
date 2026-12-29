@@ -432,6 +432,7 @@ test.each(["map", "dashboard"] as const)("the %s shows one banner when several r
 	const banner = page.getByRole("alert").filter({ hasText: /^Couldn’t load the saved layout/ });
 	await expect.element(banner).toHaveLength(1);
 	await expect.element(banner).toMatchTextContent("Couldn’t load the saved layout, job runs, and the lines");
+	await expect.element(banner).not.toHaveTextContent("database offline");
 	await expect.element(page.getByRole("button", { name: /^nightly, / })).toBeVisible();
 	fail = false;
 	await banner.getByRole("button", { name: "Retry", exact: true }).click();

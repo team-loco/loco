@@ -26,7 +26,7 @@ import { drawnMap } from "./lines";
 import { LineToggle } from "./LineToggle";
 import { MapCanvas, createDetailsHandle } from "./MapCanvas";
 import { OpenOnProblem } from "./OpenOnProblem";
-import { MapError, MapFailures } from "./MapError";
+import { FailedReads } from "@/components/design/FailedReads";
 import { useBoxes } from "./useBoxes";
 import { useDragPan } from "./useDragPan";
 import { useMapLayout } from "./useMapLayout";
@@ -156,7 +156,7 @@ function WidgetBody({
 	if (layoutError !== null)
 		return (
 			<div className="p-2">
-				<MapError title="Couldn’t draw the map" error={layoutError} onRetry={retry} />
+				<PartialError title="Couldn’t draw the map" error={layoutError} onRetry={retry} />
 			</div>
 		);
 	const loaded = graph !== undefined && saved !== undefined;
@@ -186,7 +186,7 @@ function WidgetBody({
 	return (
 		<div ref={seen}>
 			<div className="empty:hidden [&:not(:empty)]:p-2">
-				<MapFailures failures={failures} />
+				<FailedReads failures={failures} />
 			</div>
 			<div ref={measure}>
 				{width > 0 && (

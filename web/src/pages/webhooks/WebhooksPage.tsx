@@ -366,7 +366,7 @@ function webhookColumns({
 const NO_TOKENS: string[] = [];
 
 function DeliveryTicks({ workspaceId, webhookId }: { workspaceId: string; webhookId: string }) {
-	const { query, counts } = useTokenPage(
+	const { query, error, counts } = useTokenPage(
 		listWebhookDeliveries,
 		{ workspaceId, webhookId, installation: workspaceId === "" },
 		NO_TOKENS,
@@ -374,10 +374,8 @@ function DeliveryTicks({ workspaceId, webhookId }: { workspaceId: string; webhoo
 			refetchInterval: (q) => (hasPending(q.state.data?.deliveries) ? PENDING_REFRESH_MS : false),
 		},
 	);
-	if (query.isPending) return <Skeleton className="h-4 w-36" />;
-	if (query.error !== null) {
-		return <Unavailable what="deliveries" />;
-	}
+	if (error !== null) return <Unavailable what="deliveries" />;
+	if (query.data === undefined) return <Skeleton className="h-4 w-36" />;
 	const ticks = tickStrip(query.data.deliveries);
 	if (ticks.length === 0) return <span className="text-[12px] text-fg3">No deliveries</span>;
 	const errors = counts?.failingCount ?? 0;

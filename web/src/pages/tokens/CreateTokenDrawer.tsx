@@ -82,6 +82,7 @@ export function CreateTokenDrawer({
 	const nameRef = useRef<HTMLInputElement>(null);
 	const config = useQuery(getConfig, {}, { enabled: draft !== null });
 	const configError = useHeldError(config.error, retrying(config));
+	const configuring = secret === null && draft !== null;
 	return (
 		<Sheet
 			open={draft !== null || viewing !== null}
@@ -111,7 +112,7 @@ export function CreateTokenDrawer({
 						}}
 					/>
 				)}
-				{secret === null && draft !== null && config.data !== undefined && (
+				{configuring && config.data !== undefined && (
 					<CreateForm
 						nameRef={nameRef}
 						maximum={config.data.apiTokenMaxLifetimeSeconds}
@@ -125,10 +126,8 @@ export function CreateTokenDrawer({
 						}}
 					/>
 				)}
-				{secret === null && draft !== null && config.isPending && configError === null && (
-					<SheetBody>Loading token settings…</SheetBody>
-				)}
-				{secret === null && draft !== null && configError !== null && (
+				{configuring && config.isPending && configError === null && <SheetBody>Loading token settings…</SheetBody>}
+				{configuring && configError !== null && (
 					<SheetBody>
 						<ErrorState error={configError} what="token settings" rpc={getConfig} onRetry={config.refetch} />
 					</SheetBody>

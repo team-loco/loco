@@ -13,7 +13,8 @@ import { parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryStates } f
 import { Button } from "@/components/design/Button";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
-import { ErrorState, PartialError } from "@/components/design/ErrorState";
+import { ErrorState } from "@/components/design/ErrorState";
+import { FailedReads } from "@/components/design/FailedReads";
 import { StatusBadge } from "@/components/design/StatusBadge";
 import { Section } from "@/components/design/Page";
 import { Pager } from "@/components/design/Pager";
@@ -25,7 +26,7 @@ import { observabilityMethod, scopedRequest, scopeReady as canRun } from "@/hook
 import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
 import { useTraceBuckets } from "@/hooks/useTraceBuckets";
 import { attributeGroup } from "@/lib/attribute-groups";
-import { getErrorMessage, isUnimplemented } from "@/lib/error-handler";
+import { isUnimplemented } from "@/lib/error-handler";
 import { formatCount } from "@/lib/format";
 import { type TimeWindow, WINDOW_PARSERS, resolveWindow, windowValues } from "@/lib/obs-time";
 import { pageTokensParser, pagingParsers, tokenPageLabel, tokenPager } from "@/lib/paging";
@@ -211,8 +212,6 @@ function TraceSession({
 	const attributeNames = traces.flatMap((trace) => columns.byId.get(trace.traceId)?.names ?? []);
 	const queryAttributes = attributeNames.filter(keyFits);
 	const columnsFailure = useHeldError(columns.read.error, retrying(columns.read));
-	const columnsError = columnsFailure === null ? undefined : getErrorMessage(columnsFailure, "Could not load columns.");
-	const attributeColumnsShown = attributeKeys.length > 0 && !pickerOpen;
 	const traceCount = overview.data?.total?.traceCount;
 	const total = scopeReady && traceCount !== undefined ? Number(traceCount) : undefined;
 	const countLabel = (count: bigint | undefined) => (count === undefined ? undefined : formatCount(Number(count)));
@@ -350,6 +349,12 @@ function TraceSession({
 			{header}
 			<QueryBar valueCounts={valueCounts} attributes={queryAttributes} onOpenChange={setSuggesting} />
 			{rejected !== null && <QueryErrorLine error={rejected} />}
+			<FailedReads
+				failures={[
+					{ what: "the trace overview", error: overviewError, retry: overview.refetch },
+					{ what: "the column values", error: columnsFailure, retry: columns.read.refetch },
+				]}
+			/>
 			<Section
 				title="Overview"
 				card={false}
@@ -365,8 +370,7 @@ function TraceSession({
 				<TraceOverview
 					data={scopeReady ? overview.data : undefined}
 					loading={scopeReady && overview.isLoading}
-					error={overviewError}
-					onRetry={overview.refetch}
+					failed={overviewError !== null}
 					widthSeconds={widthSeconds}
 					from={bounds.from}
 					to={bounds.to}
@@ -391,22 +395,12 @@ function TraceSession({
 						</ToggleGroupItem>
 					</ToggleGroup>
 				</div>
-				{columnsFailure !== null && attributeColumnsShown && (
-					<div className="px-5 pb-2">
-						<PartialError
-							title="Couldn’t load the column values"
-							error={columnsFailure}
-							onRetry={columns.read.refetch}
-						/>
-					</div>
-				)}
 				<TraceList
 					columns={visibleColumns}
 					onColumns={(traceCols) => {
 						void setParams({ traceCols }, { history: "replace" });
 					}}
 					columnsLoading={pickerOpen && columns.read.isFetching && attributeNames.length === 0}
-					columnsError={columnsError}
 					attributeNames={attributeNames}
 					columnValues={columns.byId}
 					pendingIds={columns.pending}
@@ -703,7 +697,6 @@ function TraceList({
 	columns: shown,
 	onColumns,
 	columnsLoading,
-	columnsError,
 	attributeNames,
 	columnValues,
 	pendingIds,
@@ -725,7 +718,6 @@ function TraceList({
 	columns: string[];
 	onColumns: (next: string[]) => void;
 	columnsLoading: boolean;
-	columnsError: string | undefined;
 	attributeNames: string[];
 	columnValues: Map<string, ColumnValues>;
 	pendingIds: Set<string>;
@@ -762,7 +754,7 @@ function TraceList({
 			columns: shown,
 			onColumns,
 			loading: columnsLoading,
-			error: columnsError ?? (full ? FULL_MESSAGE : undefined),
+			error: full ? FULL_MESSAGE : undefined,
 			onOpenChange: onPickerOpen,
 			options: [
 				...standard

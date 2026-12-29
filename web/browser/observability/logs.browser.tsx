@@ -7,6 +7,7 @@ import {
 	ObservabilityService,
 	type LogEntry,
 } from "@gen/loco/observability/v1/observability_pb";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderTraces, traceApi } from "./trace-fixture";
@@ -50,6 +51,48 @@ for (const pending of [false, true])
 		const info = page.getByRole("group", { name: "Log levels" }).getByRole("button", { name: /^Info/ });
 		await expect.element(info).toMatchTextContent(pending ? "—" : "1");
 	});
+
+test("a live tail that fails after delivering lines shows the banner above them and keeps them across Retry", async () => {
+	const api = logsApi();
+	let streams = 0;
+	api.on(ObservabilityService, {
+		queryLogs: () => ({ entries: [] }),
+		async *tailLogs() {
+			streams += 1;
+			if (streams > 1) {
+				await new Promise(() => undefined);
+				return;
+			}
+			yield await Promise.resolve({
+				entries: [
+					create(LogEntrySchema, {
+						timestamp: timestampFromMs(Date.now()),
+						level: LogLevel.INFO,
+						body: "Streamed before the failure",
+						resourceId: "res-1",
+					}),
+				],
+				cursor: "c1",
+			});
+			throw new ConnectError("no longer allowed", Code.PermissionDenied);
+		},
+	});
+	await renderLogs(api, "&view=logs");
+	const line = page.getByText("Streamed before the failure", { exact: true });
+	const banner = page.getByRole("alert").filter({ hasText: "Couldn’t load logs" });
+	await expect.element(line).toBeVisible();
+	await expect.element(banner).toBeVisible();
+	await expect.element(banner).not.toHaveTextContent("no longer allowed");
+	await banner.getByRole("button", { name: "Retry", exact: true }).click();
+	await expect.element(banner.getByRole("button", { name: /Retrying$/ })).toHaveAttribute("aria-busy", "true");
+	await expect.element(banner).toBeVisible();
+	await expect.element(line).toBeVisible();
+	await expect
+		.poll(() => api.requests(ObservabilityService, "tailLogs").at(-1))
+		.toMatchObject({ params: { cursor: "c1" } });
+	await expect.element(banner).not.toBeInTheDocument();
+	await expect.element(line).toBeVisible();
+});
 
 test("Live/Pause keeps focus and volume while pending, suppresses duplicate starts and resumes a fixed window", async () => {
 	const api = logsApi();

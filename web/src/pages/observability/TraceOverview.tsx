@@ -1,7 +1,6 @@
 import type { QueryTraceBucketsResponse } from "@gen/loco/observability/v1/observability_pb";
 import { useState, type PointerEvent, type ReactNode } from "react";
 
-import { PartialError } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
 import { TimeAxis } from "@/components/design/TimeAxis";
 import { formatCount } from "@/lib/format";
@@ -48,17 +47,15 @@ const pct = (value: number) => `${String(value * 100)}%`;
 export function TraceOverview({
 	data,
 	loading,
-	error,
+	failed,
 	widthSeconds,
 	from,
 	to,
-	onRetry,
 	onZoom,
 }: {
 	data: Pick<QueryTraceBucketsResponse, "buckets" | "total"> | undefined;
 	loading: boolean;
-	error: unknown;
-	onRetry: () => Promise<unknown>;
+	failed: boolean;
 	widthSeconds: number;
 	from: number;
 	to: number;
@@ -166,9 +163,7 @@ export function TraceOverview({
 	const axis = <TimeAxis from={domainFrom} to={domainTo} />;
 	const width = `${String(widthSeconds)}-second bucket`;
 
-	if (error !== null) {
-		return <PartialError title="Couldn’t load the trace overview" error={error} onRetry={onRetry} />;
-	}
+	if (failed) return null;
 
 	return (
 		<div data-slot="trace-overview" className="relative grid grid-cols-2 gap-4 max-[900px]:grid-cols-1">

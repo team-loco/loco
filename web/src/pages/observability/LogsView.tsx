@@ -612,6 +612,15 @@ export function LogsView() {
 								{held} {held === 1 ? "new line" : "new lines"}
 							</button>
 						)}
+						{error !== null && (
+							<div className="p-3">
+								<PartialError
+									title="Couldn’t load logs"
+									error={error}
+									onRetry={logs.error === null ? tailState.retry : logs.refetch}
+								/>
+							</div>
+						)}
 						<LogTable
 							rows={pageRows}
 							attributes={attributes}
@@ -622,15 +631,7 @@ export function LogsView() {
 							highlightAfter={tail ? nowMs - FRESH_MS : null}
 							loading={isLoading}
 							empty={
-								error !== null ? (
-									<div className="p-3">
-										<PartialError
-											title="Couldn’t load logs"
-											error={error}
-											onRetry={logs.error === null ? tailState.retry : logs.refetch}
-										/>
-									</div>
-								) : tail ? (
+								error !== null ? null : tail ? (
 									<div className="px-3 py-6 text-fg3">Waiting for new logs…</div>
 								) : query !== "" ? (
 									<div className="px-6 py-7 text-center text-[13px] text-fg3">No lines match these filters.</div>

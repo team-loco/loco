@@ -34,10 +34,12 @@ interface TailState {
 	key: string;
 	/** Newest first. */
 	entries: LogEntry[];
+	/** Where a reconnect resumes. */
+	cursor: string;
 	error: Error | null;
 }
 
-const NO_TAIL: Omit<TailState, "key"> = { entries: [], error: null };
+const NO_TAIL: Omit<TailState, "key"> = { entries: [], cursor: "", error: null };
 
 /** The request that starts a tail at sinceMs, or resumes one after cursor. */
 export function tailLogsRequest(options: TailOptions, cursor = "") {
@@ -102,12 +104,7 @@ export function useTailLogs(options: UseTailLogsOptions) {
 	const reconnectedRef = useRef<(() => void) | null>(null);
 	const attemptFailedRef = useRef(false);
 	const streamKey = JSON.stringify(
-		[
-			enabled,
-			attempt,
-			createConnectQueryKey({ schema: service, transport, cardinality: "finite" }),
-			tailLogsRequest(options),
-		],
+		[enabled, createConnectQueryKey({ schema: service, transport, cardinality: "finite" }), tailLogsRequest(options)],
 		(_, value: unknown) => (typeof value === "bigint" ? value.toString() : value),
 	);
 	const [tail, setTail] = useState<TailState>({ key: streamKey, ...NO_TAIL });
@@ -116,11 +113,12 @@ export function useTailLogs(options: UseTailLogsOptions) {
 	}
 	const openStream = useEffectEvent((signal: AbortSignal) => {
 		if (!enabled || !scopeReady({ workspaceId, environmentId, installation }, allEnvironments)) return;
-		const addBatch = (entries: LogEntry[]) => {
+		const addBatch = (entries: LogEntry[], cursor: string) => {
 			reconnectedRef.current?.();
 			setTail((previous) => ({
 				key: streamKey,
 				entries: [...entries.toReversed(), ...previous.entries].slice(0, MAX_TAIL_ENTRIES),
+				cursor,
 				error: null,
 			}));
 		};
@@ -128,7 +126,7 @@ export function useTailLogs(options: UseTailLogsOptions) {
 		void followTail({
 			transport,
 			tail: options,
-			cursor: "",
+			cursor: tail.cursor,
 			onBatch: addBatch,
 			signal,
 			onAttemptFailed: () => {
@@ -147,11 +145,12 @@ export function useTailLogs(options: UseTailLogsOptions) {
 		return () => {
 			abort.abort();
 		};
-	}, [streamKey]);
+	}, [streamKey, attempt]);
 
 	/** Reconnects, and resolves once the new stream has delivered lines, has ended in an error, or has gone a moment without failing. */
 	const retry = async () => {
 		setReconnecting(true);
+		setTail((previous) => ({ ...previous, error: null }));
 		setAttempt((count) => count + 1);
 		await new Promise<void>((resolve) => {
 			const timers = [

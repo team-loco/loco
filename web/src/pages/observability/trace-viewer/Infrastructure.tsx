@@ -21,7 +21,7 @@ import { useObs } from "../context";
 import type { TraceSummary } from "../traces";
 import { traceBounds } from "./trace-time";
 import { type InfraPoint, limitOf, networkPoints, sampleAt, valuePoints } from "./infra-series";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { failedRead, retrying, useHeldError } from "@/hooks/useHeldError";
 
 const WINDOWS = [
 	{ value: 5, label: "±5m" },
@@ -130,6 +130,8 @@ export function Infrastructure({
 			fmt: (value: number) => trafficValue(value, "B/s"),
 		},
 	];
+	const failedPanels = panels.filter((panel) => panel.indices.some((i) => failedRead(queries[i]!)));
+	const failedReads = failedPanels.flatMap((panel) => panel.indices.map((i) => queries[i]!)).filter(failedRead);
 	return (
 		<section aria-label="Trace infrastructure" className="flex min-w-0 flex-col gap-3 px-5 py-3">
 			<div className="flex flex-wrap items-center gap-2">
@@ -154,170 +156,168 @@ export function Infrastructure({
 			{pod === "" ? (
 				<p className="m-0 text-[12px] text-fg3">No replica identity was recorded for this span.</p>
 			) : (
-				<div className="grid min-w-0 gap-4 sm:grid-cols-3">
-					{panels.map((panel) => {
-						const { data, limit, fmt } = panel;
-						const network = panel.title === "Network";
-						const sample = sampleAt(data, hoverTime ?? start);
-						const peak = data.reduce<number | undefined>(
-							(max, point) =>
-								point.value === undefined ? max : max === undefined ? point.value : Math.max(max, point.value),
-							undefined,
-						);
-						const axis = limit === undefined ? undefined : limitAxis(limit, peak ?? 0);
-						const hot = limit !== undefined && peak !== undefined && peak > limit * HOT_SHARE;
-						const failed = panel.indices.some((i) => queries[i]?.isError === true || retrying(queries[i]!));
-						const error = failed
-							? (panel.indices.map((i) => queries[i]?.error).find(Boolean) ?? heldError ?? undefined)
-							: undefined;
-						const loading = !failed && panel.indices.some((i) => queries[i]?.isLoading === true);
-						return (
-							<section key={panel.title} aria-label={`${panel.title} for ${pod}`} className="min-w-0">
-								<div className="flex min-h-5 items-baseline gap-2">
-									<h4 className="m-0 text-[12.5px] font-normal text-fg2">{panel.title}</h4>
-									<output
-										aria-live="off"
-										aria-label={`${panel.title} at ${hoverTime === null ? "trace start" : "cursor"}`}
-										className="min-w-0 truncate font-mono text-[13px] text-foreground"
-									>
-										{network ? networkLabel(sample) : sample?.value === undefined ? "—" : fmt(sample.value)}
-										{hoverTime !== null && (
-											<span className="text-[11.5px] text-fg3">{` at ${formatHourMinute(hoverTime, timePref)}`}</span>
-										)}
-									</output>
-									{network ? (
-										<span className="ml-auto inline-flex shrink-0 items-center gap-1 text-[11.5px] text-fg3">
-											<i aria-hidden className="w-2 border-t-2" style={{ borderColor: panel.color }} />
-											in
-											<i
-												aria-hidden
-												className="ml-2 w-2 border-t-2 border-dashed"
-												style={{ borderColor: panel.color }}
-											/>
-											out
-										</span>
-									) : (
-										peak !== undefined && (
-											<span className="ml-auto shrink-0 text-[11.5px] whitespace-nowrap text-fg3">
-												peak <span className={cn("font-mono text-fg2", hot && "text-bad-fg")}>{fmt(peak)}</span>
-												{hot && <span className="sr-only">, near the limit</span>}
-											</span>
-										)
-									)}
-								</div>
-								{loading ? (
-									<div role="status" className="mt-1 flex h-36 items-center justify-center gap-2 text-fg3">
-										<Spinner />
-										Loading metrics…
-									</div>
-								) : error !== undefined ? (
-									<div className="mt-1 flex h-36 items-center">
-										<PartialError
-											title="Couldn’t load replica metrics"
-											error={error}
-											onRetry={async () =>
-												await Promise.all(panel.indices.map(async (i) => await queries[i]?.refetch()))
-											}
-										/>
-									</div>
-								) : data.length === 0 ? (
-									<div className="mt-1 flex h-36 items-center justify-center rounded-md border border-dashed border-line text-[12px] text-fg3">
-										No metrics in this range
-									</div>
-								) : (
-									<div className="mt-1">
-										<ChartContainer
-											role="group"
-											aria-label={`${panel.title} usage`}
-											config={CHART_CONFIG}
-											className="tv-infra-chart h-36 w-full aspect-auto"
+				<>
+					{failedPanels.length > 0 && heldError !== null && (
+						<PartialError
+							title={`Couldn’t load replica metrics for ${new Intl.ListFormat("en").format(failedPanels.map((panel) => panel.title))}`}
+							error={heldError}
+							onRetry={async () => await Promise.all(failedReads.map(async (read) => await read.refetch()))}
+						/>
+					)}
+					<div className="grid min-w-0 gap-4 sm:grid-cols-3">
+						{panels.map((panel) => {
+							const { data, limit, fmt } = panel;
+							const network = panel.title === "Network";
+							const sample = sampleAt(data, hoverTime ?? start);
+							const peak = data.reduce<number | undefined>(
+								(max, point) =>
+									point.value === undefined ? max : max === undefined ? point.value : Math.max(max, point.value),
+								undefined,
+							);
+							const axis = limit === undefined ? undefined : limitAxis(limit, peak ?? 0);
+							const hot = limit !== undefined && peak !== undefined && peak > limit * HOT_SHARE;
+							const failed = failedPanels.includes(panel);
+							const loading = !failed && panel.indices.some((i) => queries[i]?.isLoading === true);
+							return (
+								<section key={panel.title} aria-label={`${panel.title} for ${pod}`} className="min-w-0">
+									<div className="flex min-h-5 items-baseline gap-2">
+										<h4 className="m-0 text-[12.5px] font-normal text-fg2">{panel.title}</h4>
+										<output
+											aria-live="off"
+											aria-label={`${panel.title} at ${hoverTime === null ? "trace start" : "cursor"}`}
+											className="min-w-0 truncate font-mono text-[13px] text-foreground"
 										>
-											<ComposedChart
-												data={data}
-												margin={{ top: PLOT_TOP, right: PLOT_RIGHT, bottom: 0, left: 0 }}
-												onMouseMove={(state) => {
-													const time = Number(state.activeLabel);
-													if (Number.isFinite(time)) setHoverTime(time);
-												}}
-												onMouseLeave={() => {
-													setHoverTime(null);
-												}}
-											>
-												<CartesianGrid vertical={false} stroke="var(--line)" />
-												<XAxis
-													dataKey="time"
-													type="number"
-													domain={[from, to]}
-													ticks={timeAxis(from, to, timePref)}
-													tickFormatter={(time: number) => formatHourMinute(time, timePref)}
-													tickLine={false}
-													axisLine={false}
-													minTickGap={30}
-													height={X_AXIS_HEIGHT}
-													allowDataOverflow
+											{network ? networkLabel(sample) : sample?.value === undefined ? "—" : fmt(sample.value)}
+											{hoverTime !== null && (
+												<span className="text-[11.5px] text-fg3">{` at ${formatHourMinute(hoverTime, timePref)}`}</span>
+											)}
+										</output>
+										{network ? (
+											<span className="ml-auto inline-flex shrink-0 items-center gap-1 text-[11.5px] text-fg3">
+												<i aria-hidden className="w-2 border-t-2" style={{ borderColor: panel.color }} />
+												in
+												<i
+													aria-hidden
+													className="ml-2 w-2 border-t-2 border-dashed"
+													style={{ borderColor: panel.color }}
 												/>
-												<YAxis
-													{...(axis === undefined
-														? { domain: [0, "auto"] }
-														: { domain: [0, axis.maximum], ticks: axis.ticks })}
-													tickFormatter={fmt}
-													tickLine={false}
-													axisLine={false}
-													width={AXIS_WIDTH}
-												/>
-												<ReferenceLine x={start} stroke="var(--fg2)" strokeDasharray="3 3" />
-												{limit !== undefined && (
-													<ReferenceLine
-														y={limit}
-														stroke="var(--err)"
-														strokeDasharray="4 3"
-														strokeOpacity={0.6}
-														label={{
-															value: `limit ${fmt(limit)}`,
-															fill: "var(--err)",
-															fontSize: 10.5,
-															position: "insideBottomRight",
-														}}
-													/>
-												)}
-												{hoverTime !== null && <ReferenceLine x={hoverTime} stroke="var(--fg3)" />}
-												<ChartTooltip cursor={false} content={() => null} />
-												{network ? (
-													<>
-														<Line
-															dataKey="value"
-															name="In"
-															stroke={panel.color}
-															dot={loneSampleDot(data.filter((row) => row.value !== undefined).length, panel.color)}
-															isAnimationActive={false}
-														/>
-														<Line
-															dataKey="out"
-															name="Out"
-															stroke={panel.color}
-															strokeDasharray="4 3"
-															dot={loneSampleDot(data.filter((row) => row.out !== undefined).length, panel.color)}
-															isAnimationActive={false}
-														/>
-													</>
-												) : (
-													<Area
-														type="monotone"
-														dataKey="value"
-														stroke={panel.color}
-														fill={panel.color}
-														fillOpacity={0.1}
-														isAnimationActive={false}
-													/>
-												)}
-											</ComposedChart>
-										</ChartContainer>
+												out
+											</span>
+										) : (
+											peak !== undefined && (
+												<span className="ml-auto shrink-0 text-[11.5px] whitespace-nowrap text-fg3">
+													peak <span className={cn("font-mono text-fg2", hot && "text-bad-fg")}>{fmt(peak)}</span>
+													{hot && <span className="sr-only">, near the limit</span>}
+												</span>
+											)
+										)}
 									</div>
-								)}
-							</section>
-						);
-					})}
-				</div>
+									{loading ? (
+										<div role="status" className="mt-1 flex h-36 items-center justify-center gap-2 text-fg3">
+											<Spinner />
+											Loading metrics…
+										</div>
+									) : failed ? (
+										<div className="mt-1 h-36" />
+									) : data.length === 0 ? (
+										<div className="mt-1 flex h-36 items-center justify-center rounded-md border border-dashed border-line text-[12px] text-fg3">
+											No metrics in this range
+										</div>
+									) : (
+										<div className="mt-1">
+											<ChartContainer
+												role="group"
+												aria-label={`${panel.title} usage`}
+												config={CHART_CONFIG}
+												className="tv-infra-chart h-36 w-full aspect-auto"
+											>
+												<ComposedChart
+													data={data}
+													margin={{ top: PLOT_TOP, right: PLOT_RIGHT, bottom: 0, left: 0 }}
+													onMouseMove={(state) => {
+														const time = Number(state.activeLabel);
+														if (Number.isFinite(time)) setHoverTime(time);
+													}}
+													onMouseLeave={() => {
+														setHoverTime(null);
+													}}
+												>
+													<CartesianGrid vertical={false} stroke="var(--line)" />
+													<XAxis
+														dataKey="time"
+														type="number"
+														domain={[from, to]}
+														ticks={timeAxis(from, to, timePref)}
+														tickFormatter={(time: number) => formatHourMinute(time, timePref)}
+														tickLine={false}
+														axisLine={false}
+														minTickGap={30}
+														height={X_AXIS_HEIGHT}
+														allowDataOverflow
+													/>
+													<YAxis
+														{...(axis === undefined
+															? { domain: [0, "auto"] }
+															: { domain: [0, axis.maximum], ticks: axis.ticks })}
+														tickFormatter={fmt}
+														tickLine={false}
+														axisLine={false}
+														width={AXIS_WIDTH}
+													/>
+													<ReferenceLine x={start} stroke="var(--fg2)" strokeDasharray="3 3" />
+													{limit !== undefined && (
+														<ReferenceLine
+															y={limit}
+															stroke="var(--err)"
+															strokeDasharray="4 3"
+															strokeOpacity={0.6}
+															label={{
+																value: `limit ${fmt(limit)}`,
+																fill: "var(--err)",
+																fontSize: 10.5,
+																position: "insideBottomRight",
+															}}
+														/>
+													)}
+													{hoverTime !== null && <ReferenceLine x={hoverTime} stroke="var(--fg3)" />}
+													<ChartTooltip cursor={false} content={() => null} />
+													{network ? (
+														<>
+															<Line
+																dataKey="value"
+																name="In"
+																stroke={panel.color}
+																dot={loneSampleDot(data.filter((row) => row.value !== undefined).length, panel.color)}
+																isAnimationActive={false}
+															/>
+															<Line
+																dataKey="out"
+																name="Out"
+																stroke={panel.color}
+																strokeDasharray="4 3"
+																dot={loneSampleDot(data.filter((row) => row.out !== undefined).length, panel.color)}
+																isAnimationActive={false}
+															/>
+														</>
+													) : (
+														<Area
+															type="monotone"
+															dataKey="value"
+															stroke={panel.color}
+															fill={panel.color}
+															fillOpacity={0.1}
+															isAnimationActive={false}
+														/>
+													)}
+												</ComposedChart>
+											</ChartContainer>
+										</div>
+									)}
+								</section>
+							);
+						})}
+					</div>
+				</>
 			)}
 		</section>
 	);
