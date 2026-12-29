@@ -33,6 +33,8 @@ type Cluster struct {
 	keep          bool
 	skipBuild     bool
 	clusterReused bool
+	// portMappings are the host ports of the kind node's ports, by node port.
+	portMappings map[int]int
 	// dockerHubMirror is the address of a registry mirroring Docker Hub, which CI serves from its cache.
 	dockerHubMirror string
 	// pullimage is the built tools/pullimage binary; pullimageMu guards its build.

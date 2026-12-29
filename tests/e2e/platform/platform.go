@@ -174,6 +174,7 @@ func New(features Features) *Platform {
 			platformOTLP: reserved[12],
 		},
 	}
+	c.portMappings = map[int]int{gatewayHTTPNodePort: p.ports.gateway, gatewayHTTPSNodePort: p.ports.gatewayTLS}
 	p.values = readValues(c.root)
 	p.Namespace = locoNamespace
 	p.BuildNamespace = p.values.buildNamespace

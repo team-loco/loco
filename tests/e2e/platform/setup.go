@@ -33,6 +33,14 @@ const (
 	gatewayTLSSecret = "e2e-gateway-tls" //nolint:gosec // a Secret name, not a credential
 )
 
+const (
+	// The Envoy pods listen 10000 above a Gateway port below 1024.
+	gatewayHTTPPodPort   = 10080
+	gatewayHTTPSPodPort  = 10443
+	gatewayHTTPNodePort  = 30080
+	gatewayHTTPSNodePort = 30443
+)
+
 // up reserves the Compose network, then builds and starts the platform.
 func (p *Platform) up(ctx context.Context) error {
 	if err := p.lease.Add(ctx, testres.Compose, p.composeProject); err != nil {
@@ -122,7 +130,7 @@ func (p *Platform) up(ctx context.Context) error {
 			return err
 		}
 	}
-	if err := p.forwardGateway(ctx); err != nil {
+	if err := p.exposeGateway(ctx); err != nil {
 		return err
 	}
 	if err := p.startObsProxy(ctx); err != nil {
@@ -138,9 +146,6 @@ func (p *Platform) checkPorts(ctx context.Context) error {
 	required := map[string]int{
 		"API": p.ports.api, "API replica": p.ports.apiReplica, "observability proxy": p.ports.obsProxy,
 		"OTLP/gRPC ingest": p.ports.otlpGRPC, "OTLP/HTTP ingest": p.ports.otlpHTTP,
-	}
-	if p.Observability || p.ApplicationFallback {
-		required["gateway"] = p.ports.gateway
 	}
 	for purpose, port := range required {
 		dialer := net.Dialer{Timeout: time.Second}
@@ -587,20 +592,34 @@ func (p *Platform) resetClusterState(ctx context.Context) error {
 	return err
 }
 
-// forwardGateway forwards the Envoy proxy Service to the host for requests from the tests, in the
-// shards that send them.
-func (p *Platform) forwardGateway(ctx context.Context) error {
+// exposeGateway puts the Envoy proxy's listeners on the node ports the kind node maps to the host, for
+// requests from the tests, in the shards that send them.
+func (p *Platform) exposeGateway(ctx context.Context) error {
 	if !p.Observability && !p.ApplicationFallback && !p.Buckets {
 		return nil
 	}
-	service, err := p.GatewayService(ctx)
-	if err != nil {
-		return err
-	}
-	if err := p.forwardHost(ctx, "gateway", p.ports.gateway, "service/"+service, gatewayHTTPPort); err != nil {
-		return err
-	}
-	return p.forwardHost(ctx, "gateway TLS", p.ports.gatewayTLS, "service/"+service, gatewayHTTPSPort)
+	return p.Apply(ctx, fmt.Sprintf(`apiVersion: v1
+kind: Service
+metadata:
+  name: e2e-gateway
+  namespace: %s
+spec:
+  type: NodePort
+  selector:
+    gateway.envoyproxy.io/owning-gateway-name: %s
+    gateway.envoyproxy.io/owning-gateway-namespace: %s
+  ports:
+    - name: http
+      port: %d
+      targetPort: %d
+      nodePort: %d
+    - name: https
+      port: %d
+      targetPort: %d
+      nodePort: %d
+`, locoNamespace, gatewayName, locoNamespace,
+		gatewayHTTPPort, gatewayHTTPPodPort, gatewayHTTPNodePort,
+		gatewayHTTPSPort, gatewayHTTPSPodPort, gatewayHTTPSNodePort))
 }
 
 const gatewaySelector = "gateway.envoyproxy.io/owning-gateway-name=" + gatewayName +

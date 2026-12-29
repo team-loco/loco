@@ -191,7 +191,7 @@ func (p *Platform) tunnel(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// dialApps dials the gateway's forwarded HTTPS port for an app domain host on 443, and address
+// dialApps dials the gateway's HTTPS host port for an app domain host on 443, and address
 // itself otherwise.
 func (p *Platform) dialApps(ctx context.Context, network, address string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
