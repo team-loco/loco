@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { Section } from "@/components/design/Page";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 
-import { seriesColor } from "./context";
+import { seriesColor } from "./series-color";
 import type { ChartSeries, PinAction } from "./MetricChart";
 import { lineColor, type SystemScope } from "./system-metrics";
 import { SystemChartCard } from "./SystemChartCard";

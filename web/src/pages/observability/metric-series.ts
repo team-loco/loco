@@ -1,17 +1,12 @@
 import type { MetricSeries, RequestMetricBucket } from "@gen/loco/observability/v1/observability_pb";
 import type { ChartSeries } from "./MetricChart";
 import { REPLICA_ATTRIBUTE } from "@/lib/replica";
+import { seriesColor } from "./series-color";
 
 export const REGION_LABEL = "loco.region";
-// Derive hue from identity, so filtering or discovering a region never changes another region's color.
-export function regionalColors(regions: string[]): Map<string, string> {
-	return new Map(
-		regions.map((region) => {
-			let hash = 2166136261;
-			for (const letter of region) hash = Math.imul(hash ^ letter.charCodeAt(0), 16777619) >>> 0;
-			return [region, `oklch(from var(--series-0) l c ${String((hash % 360) + hash / 2 ** 32)})`];
-		}),
-	);
+// A name's slot is its place in the sorted set of names, so a filter that hides names keeps the rest's colors.
+export function regionalColors(names: string[]): Map<string, string> {
+	return new Map([...new Set(names)].toSorted().map((name, i) => [name, seriesColor(i)]));
 }
 const STYLES = ["", "7 3", "2 3", "9 3 2 3"];
 function seriesKey(parts: string[]): string {

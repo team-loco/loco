@@ -4,7 +4,7 @@ import { useNow } from "@/hooks/useNow";
 import { useMetricQueries } from "@/hooks/useQueryMetrics";
 import { maybeTsMs } from "@/lib/time";
 
-import { seriesColor } from "./context";
+import { seriesColor } from "./series-color";
 import type { ChartSeries } from "./MetricChart";
 import {
 	chartQueries,

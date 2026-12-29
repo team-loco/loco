@@ -22,7 +22,7 @@ import { reservationQuantity as allocationQuantity } from "@/lib/reservation";
 import { pageParser, pageRangeLabel } from "@/lib/paging";
 import { resourcePath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
-import { seriesColor } from "@/pages/observability/context";
+import { seriesColor } from "@/pages/observability/series-color";
 import { SpanTip, SpanTipTrigger } from "@/pages/observability/trace-viewer/SpanTip";
 
 import { allocationRects, allocationTiles, consumerLabel, consumerNamespace } from "./node-allocation";
