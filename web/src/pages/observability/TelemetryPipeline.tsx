@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { Section } from "@/components/design/Page";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 
-import { seriesColors } from "./series-color";
+import { useSeriesColors } from "./series-color";
 import type { ChartSeries, PinAction } from "./MetricChart";
 import type { SystemScope } from "./system-metrics";
 import { SystemChartCard } from "./SystemChartCard";
@@ -54,7 +54,7 @@ export function usePipelineCharts(
 			}),
 		),
 	});
-	return charts.map((chart) => {
+	const owned = charts.map((chart) => {
 		const own = results.filter((_, i) => plan[i]?.chart === chart);
 		const lines = pipelineLines(
 			chart,
@@ -62,18 +62,19 @@ export function usePipelineCharts(
 			scope,
 			clusterNames,
 		);
-		const colors = seriesColors(lines.map((line) => line.key));
-		return {
-			chart,
-			results: own,
-			series: lines.map((line) => ({
-				...line,
-				color: colors.get(line.key) ?? "",
-				dashed: false,
-				limits: [],
-			})),
-		};
+		return { chart, own, lines };
 	});
+	const colors = useSeriesColors(owned.flatMap(({ lines }) => lines.map((line) => line.key)));
+	return owned.map(({ chart, own, lines }) => ({
+		chart,
+		results: own,
+		series: lines.map((line) => ({
+			...line,
+			color: colors.get(line.key)!,
+			dashed: false,
+			limits: [],
+		})),
+	}));
 }
 
 export function PipelineChartCard({ entry, ...window }: PipelineWindow & { entry: PipelineEntry }) {

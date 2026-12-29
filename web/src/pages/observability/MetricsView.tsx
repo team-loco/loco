@@ -36,7 +36,7 @@ import { chartMarkers, deploymentNear } from "./chart-markers";
 import { DeploymentDetails } from "./DeploymentDetails";
 import { MetricResources, MetricRegions } from "./MetricSelectors";
 import { errorPercentSeries, pathLatencySeries, regionalSeries, REGION_LABEL } from "./metric-series";
-import { seriesColors } from "./series-color";
+import { useSeriesColors } from "./series-color";
 import { parseQuery, queryError, queryStr, readChoices, withChoice } from "./query";
 import { QueryErrorLine } from "./QueryBar";
 
@@ -226,7 +226,8 @@ export function MetricsView() {
 	]
 		.filter(Boolean)
 		.toSorted();
-	const colors = seriesColors(regionNames);
+	const colors = useSeriesColors(regionNames);
+	const pathColors = useSeriesColors(paths);
 	const names = new Map(selected.filter(() => selected.length > 1).map((r) => [r.id, r.name]));
 	const series = queries.map((q, i) => {
 		let divisor = 1;
@@ -313,7 +314,7 @@ export function MetricsView() {
 	const requestUnit = totalRequests ? " requests" : "req/s";
 	const trafficUnit = prefs.traffic === "5xx" ? "%" : requestUnit;
 	const latencySeries = pathMode
-		? pathLatencySeries(pathQuery.data?.buckets ?? [], prefs.percentile)
+		? pathLatencySeries(pathQuery.data?.buckets ?? [], prefs.percentile, pathColors)
 		: (series[4] ?? []);
 	const latencyQuery = pathMode ? pathQuery : queries[4]!;
 	const metricQueries = [...queries.filter((_, index) => visibility[index]), ...(pathMode ? [pathQuery] : [])];
