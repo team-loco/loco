@@ -15,7 +15,8 @@ import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { Resource } from "@/pages/Resource";
 import { Secrets } from "@/pages/Secrets";
 
-import { Link, Route, Routes } from "react-router";
+import { Link, Route, Routes, useParams } from "react-router";
+import { useResourceData } from "@/pages/resource/model";
 import { AuthProvider } from "@/auth/AuthProvider";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { ThemeProvider } from "@/lib/ThemeProvider";
@@ -318,32 +319,56 @@ test("read held offers the pages that need read", async () => {
 	await expect.poll(() => api.requests(ResourceService, "listWorkspaceResources").length).toBeGreaterThan(0);
 });
 
-test("resting on a resource link fetches what its page first shows", async () => {
+function OpenedResource() {
+	const { resourceId = "" } = useParams();
+	const { resource, isLoading } = useResourceData(resourceId);
+	return isLoading ? <p>Loading resource</p> : <h1>{resource?.name}</h1>;
+}
+
+test("a resource page opened after resting on its link shows the prefetched data", async () => {
+	// Only the prefetch is answered; the page's own requests stay pending, so it can show data only from the prefetch.
+	const later = shellApi().hold<never>();
+	let answered = false;
+	const once = async <T,>(value: T): Promise<T> => (answered ? await later.response : value);
 	const api = shellApi()
 		.on(ResourceService, {
-			getResource: () => ({
-				resource: {
-					id: "res-1",
-					workspaceId: "ws-1",
-					name: "web",
-					slug: "web",
-					environmentStatuses: [{ environmentId: "env-1", regions: [{ region: "us-ca-1", deploymentId: "dep-1" }] }],
-				},
-			}),
+			getResource: async () =>
+				await once({
+					resource: {
+						id: "res-1",
+						workspaceId: "ws-1",
+						name: "web",
+						slug: "web",
+						environmentStatuses: [
+							{
+								environmentId: "env-1",
+								environmentSlug: "production",
+								regions: [{ region: "us-ca-1", deploymentId: "dep-1" }],
+							},
+						],
+					},
+				}),
 		})
 		.on(DeploymentService, {
-			listDeployments: () => ({ deployments: [] }),
-			getDeployment: ({ deploymentId }) => ({ deployment: { id: deploymentId } }),
+			listDeployments: async () => await once({ deployments: [] }),
+			getDeployment: async ({ deploymentId }) => await once({ deployment: { id: deploymentId } }),
 		});
-	await setup(<Link to={`${base}/resource/res-1?env=production`}>web</Link>, api);
-	await expect.poll(() => api.requests(EnvironmentService, "listEnvironments").length).toBeGreaterThan(0);
-	expect(api.requests(ResourceService, "getResource")).toHaveLength(0);
+	await setup(
+		<Routes>
+			<Route path="resource/:resourceId" element={<OpenedResource />} />
+			<Route path="*" element={<Link to={`${base}/resource/res-1?env=production`}>web</Link>} />
+		</Routes>,
+		api,
+	);
 	await page.getByRole("link", { name: "web", exact: true }).hover();
+	await expect.poll(() => api.requests(ResourceService, "getResource").length).toBe(1);
 	await expect.poll(() => api.requests(DeploymentService, "getDeployment").length).toBe(1);
-	expect(api.requests(ResourceService, "getResource")).toHaveLength(1);
 	expect(api.requests(DeploymentService, "listDeployments")[0]).toMatchObject({
 		resourceId: "res-1",
 		environmentId: "env-1",
 	});
-	expect(api.requests(DeploymentService, "getDeployment")[0]).toMatchObject({ deploymentId: "dep-1" });
+	answered = true;
+	await page.getByRole("link", { name: "web", exact: true }).click();
+	await expect.element(page.getByRole("heading", { name: "web", exact: true })).toBeVisible();
+	expect(document.body.textContent).not.toContain("Loading resource");
 });

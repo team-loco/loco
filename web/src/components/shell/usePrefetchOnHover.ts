@@ -3,7 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { matchPath } from "react-router";
 
-const RESOURCE_PATH = "/org/:orgId/wks/:workspaceId/resource/:resourceId";
+import { WORKSPACE_ROUTE } from "@/lib/routes";
+
 // A pointer resting this long on a link counts as aiming at it, not passing over it.
 const INTENT_MS = 80;
 
@@ -17,11 +18,11 @@ export function usePrefetchOnHover() {
 			clearTimeout(timer);
 			const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
 			if (!(link instanceof HTMLAnchorElement) || link.origin !== window.location.origin) return;
-			const params = matchPath(RESOURCE_PATH, link.pathname)?.params;
-			if (params?.workspaceId === undefined || params.resourceId === undefined) return;
+			const workspace = matchPath(WORKSPACE_ROUTE, link.pathname)?.params;
+			const resourceId = matchPath("/resource/:resourceId", `/${workspace?.["*"] ?? ""}`)?.params.resourceId;
+			if (resourceId === undefined) return;
 			const target = {
-				workspaceId: params.workspaceId,
-				resourceId: params.resourceId,
+				resourceId,
 				env: new URLSearchParams(link.search).get("env"),
 			};
 			timer = setTimeout(() => {
