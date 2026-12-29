@@ -21,7 +21,6 @@ import { draftSearch, resourcePath } from "@/lib/routes";
 import { formatMonthDayYear, formatRelative, readyMs } from "@/lib/time";
 import { latestTraffic, trafficSeries, trafficValue, type TrafficPoint } from "@/lib/traffic";
 import { useTimePreferences } from "@/lib/useTimePreferences";
-import { cn } from "@/lib/utils";
 
 import { objectsLabel, sizeLabel } from "./bucket-row";
 import { rowStatus } from "./row-status";
@@ -137,10 +136,13 @@ export function UsageText({ text, className, failed }: { text: string; className
 export function BucketSizeCell({ id }: { id: string }) {
 	const { buckets } = useCells();
 	const usage = buckets.usage.get(id);
-	if (buckets.sizeFailed && !buckets.loading) return <Unavailable what="bucket size" />;
 	return (
 		<div className="flex min-w-0 flex-col gap-0.5">
-			<UsageText text={sizeLabel(usage)} className="font-mono text-[12.5px] text-foreground" failed={false} />
+			<UsageText
+				text={sizeLabel(usage)}
+				className="font-mono text-[12.5px] text-foreground"
+				failed={buckets.sizeFailed}
+			/>
 			<CellText text={objectsLabel(usage)} className="text-[12px] text-fg3" />
 		</div>
 	);
@@ -239,27 +241,17 @@ export function TrafficCell({ row }: { row: ListRow }) {
 	if (noTraffic) return <span className="text-fg3">—</span>;
 	const { id } = row.resource;
 	const idle = traffic.loading || traffic.failed;
-	let rate = trafficValue(latestTraffic(traffic.points, id)?.requests, "/s");
-	if (traffic.loading) rate = "…";
-	else if (traffic.failed) rate = "Unavailable";
+	let rate: ReactNode = trafficValue(latestTraffic(traffic.points, id)?.requests, "/s");
+	if (traffic.failed) rate = <Unavailable what="traffic" />;
+	else if (traffic.loading) rate = "…";
 	const markers = deployMarkers(traffic.deploys.get(id) ?? [], nowMs - HOUR_MS, nowMs, nowMs);
 	return (
-		<span
-			className="flex items-center gap-2.5"
-			title={traffic.failed ? "Failed to load traffic" : "Requests per second over the last hour"}
-		>
+		<span className="flex items-center gap-2.5" title="Requests per second over the last hour">
 			<span className="relative min-w-0 flex-1">
 				<Sparkline values={idle ? [] : trafficSeries(traffic.points, "requests", id)} className="h-6 text-fg2" />
 				{!idle && <DeployMarkers markers={markers} />}
 			</span>
-			<span
-				className={cn(
-					"min-w-[62px] shrink-0 text-right font-mono text-[12px] whitespace-nowrap",
-					traffic.failed && "text-err",
-				)}
-			>
-				{rate}
-			</span>
+			<span className="min-w-[62px] shrink-0 text-right font-mono text-[12px] whitespace-nowrap">{rate}</span>
 		</span>
 	);
 }
