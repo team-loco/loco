@@ -12,7 +12,7 @@ import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { ResourceSchema, ResourceService, ResourceStatus, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { draftsKey } from "@/lib/drafts";
 import {
@@ -243,7 +243,7 @@ test("resource-list failure retries the page", async () => {
 	await expect.element(resourcesTable().getByRole("link", { name: longName, exact: true })).toBeVisible();
 });
 
-test("deployment-card failure copies its scope and retries", async () => {
+test("a deployment-card failure shows a banner in the card and retries", async () => {
 	let failing = true;
 	const api = dashboardApi().on(DeploymentService, {
 		listDeployments: () => {
@@ -251,20 +251,13 @@ test("deployment-card failure copies its scope and retries", async () => {
 			return { deployments };
 		},
 	});
-	const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
-	try {
-		await setup("dashboard", desktop, api);
-		const card = page.getByRole("region", { name: "Deployments", exact: true });
-		const alert = card.getByRole("alert");
-		await expect.element(alert.getByRole("heading")).toHaveTextContent("Couldn’t load deployments");
-		await alert.getByRole("button", { name: "Copy details", exact: true }).click();
-		expect(write).toHaveBeenCalledWith(expect.stringContaining("Org: acme  Workspace: shared  Env: production"));
-		failing = false;
-		await alert.getByRole("button", { name: "Retry", exact: true }).click();
-		await expect.element(card.getByRole("table", { name: "Deployments", exact: true })).toBeVisible();
-	} finally {
-		write.mockRestore();
-	}
+	await setup("dashboard", desktop, api);
+	const card = page.getByRole("region", { name: "Deployments", exact: true });
+	const alert = card.getByRole("alert");
+	await expect.element(alert).toMatchTextContent("Couldn’t load deployments");
+	failing = false;
+	await alert.getByRole("button", { name: "Retry", exact: true }).click();
+	await expect.element(card.getByRole("table", { name: "Deployments", exact: true })).toBeVisible();
 });
 
 test("an empty environment omits its label and keeps the creation environment and documentation link", async () => {

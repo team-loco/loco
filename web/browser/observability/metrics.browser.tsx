@@ -109,7 +109,10 @@ test("metric scopes, replica and region selection preserve filters in path break
 	await expect.element(page.getByRole("button", { name: "Clear search", exact: true })).not.toBeInTheDocument();
 	await filter.fill("broad");
 	await page.getByRole("button", { name: "Apply", exact: true }).click();
-	await expect.element(page.getByRole("alert").filter({ hasText: "Path breakdown is too broad." })).toBeVisible();
+	const broad = page.getByRole("alert").filter({ hasText: "Couldn’t load response time" });
+	await expect.element(broad).toBeVisible();
+	await expect.element(broad).toMatchTextContent("The query covers too much data.");
+	await expect.element(broad).not.toMatchTextContent("Path breakdown is too broad");
 	await filter.fill("products");
 	await page.getByRole("button", { name: "Apply", exact: true }).click();
 	await expect.element(page.getByRole("listitem").filter({ hasText: "/products/123" })).toBeVisible();
@@ -246,9 +249,27 @@ test("a chosen resource that fails to load shows why, keeps the traffic charts a
 		},
 	});
 	await renderControls(api, `&view=metrics&q=${encodeURIComponent("resource:gone")}`);
-	await expect.element(page.getByRole("alert").filter({ hasText: "resource not found" })).toBeVisible();
+	await expect
+		.element(page.getByRole("alert").filter({ hasText: "Couldn’t load the selected resources" }))
+		.toBeVisible();
 	await expect.element(page.getByRole("heading", { name: "Traffic", exact: true })).toBeVisible();
 	expect(metricRequests(api)).toHaveLength(0);
+});
+
+test("several charts that fail share one banner and draw empty", async () => {
+	const api = regionalApi();
+	api.on(ObservabilityService, {
+		queryMetrics: (req) => {
+			if (req.params?.metricName === "k8s.pod.cpu.usage" || req.params?.metricName === "k8s.pod.memory.working_set")
+				throw new ConnectError("database offline", Code.Internal);
+			return { series: [] };
+		},
+	});
+	await renderControls(api, "&view=metrics&range=1h");
+	const banner = page.getByRole("alert").filter({ hasText: "Couldn’t load" });
+	await expect.element(banner).toHaveLength(1);
+	await expect.element(banner).toMatchTextContent(/Couldn’t load CPU and memory/);
+	await expect.element(banner).not.toMatchTextContent("database offline");
 });
 
 test("a lone metric sample has a visible dot beside a full series", async () => {

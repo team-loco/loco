@@ -8,13 +8,14 @@ import {
 import type { Installation, ListInstallationSourcesResponse } from "@gen/loco/github/v1/github_pb";
 import { useQueryClient } from "@tanstack/react-query";
 
+import { useHeldRead } from "@/hooks/useHeldError";
+import { PartialError } from "@/components/design/ErrorState";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { FactChips } from "@/components/design/FactChips";
 import { InlineCode } from "@/components/design/InlineCode";
-import { Notice } from "@/components/design/Notice";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
-import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
+import { toastConnectError } from "@/lib/error-handler";
 import { formatCount } from "@/lib/format";
 import { toast } from "@/lib/toast";
 
@@ -39,6 +40,7 @@ export function DisconnectGitHubDialog({
 		{ orgId, installationId: shown?.id ?? 0n },
 		{ enabled: open, staleTime: 0, gcTime: 0 },
 	);
+	const loadError = useHeldRead(affected);
 	const confirm = async () => {
 		if (shown === null) return;
 		try {
@@ -75,8 +77,12 @@ export function DisconnectGitHubDialog({
 		>
 			{affected.data !== undefined ? (
 				<AffectedSources affected={affected.data} />
-			) : affected.error !== null ? (
-				<Notice tone="bad">{getErrorMessage(affected.error, "Couldn't load the services and jobs that use it")}</Notice>
+			) : loadError !== null ? (
+				<PartialError
+					title="Couldn’t load the services and jobs that use it"
+					error={loadError}
+					onRetry={affected.refetch}
+				/>
 			) : (
 				<Skeleton className="h-9 w-full" />
 			)}

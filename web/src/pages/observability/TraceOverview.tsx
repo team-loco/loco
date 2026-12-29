@@ -3,7 +3,6 @@ import { useState, type PointerEvent, type ReactNode } from "react";
 
 import { Skeleton } from "@/components/design/Skeleton";
 import { TimeAxis } from "@/components/design/TimeAxis";
-import { getErrorMessage } from "@/lib/error-handler";
 import { formatCount } from "@/lib/format";
 import { tsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
@@ -48,7 +47,7 @@ const pct = (value: number) => `${String(value * 100)}%`;
 export function TraceOverview({
 	data,
 	loading,
-	error,
+	failed,
 	widthSeconds,
 	from,
 	to,
@@ -56,7 +55,7 @@ export function TraceOverview({
 }: {
 	data: Pick<QueryTraceBucketsResponse, "buckets" | "total"> | undefined;
 	loading: boolean;
-	error: unknown;
+	failed: boolean;
 	widthSeconds: number;
 	from: number;
 	to: number;
@@ -164,13 +163,7 @@ export function TraceOverview({
 	const axis = <TimeAxis from={domainFrom} to={domainTo} />;
 	const width = `${String(widthSeconds)}-second bucket`;
 
-	if (error !== null) {
-		return (
-			<p role="alert" className="m-0 rounded-card bg-panel px-5 py-4 text-[12.5px] text-bad-fg">
-				{getErrorMessage(error, "The trace overview could not load.")}
-			</p>
-		);
-	}
+	if (failed) return null;
 
 	return (
 		<div data-slot="trace-overview" className="relative grid grid-cols-2 gap-4 max-[900px]:grid-cols-1">

@@ -6,9 +6,9 @@ import { CartesianGrid, ComposedChart, Line, XAxis, YAxis, usePlotArea } from "r
 
 import { MarkerHit, MarkerTag } from "@/components/design/MarkerTag";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/design/Chart";
-import { PartialError } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
-import { failedRead, retrying, useHeldError } from "@/hooks/useHeldError";
+import { Unavailable } from "@/components/design/Unavailable";
+import { failedRead } from "@/hooks/useHeldError";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { mergeMarkers } from "@/lib/deploy-markers";
 import type { LimitStep } from "@/lib/limit-history";
@@ -138,38 +138,26 @@ function ChartAnnotations({
 	);
 }
 
-/** One average line per region, with the limit as a dashed line. */
-export function RegionAverages({
-	title,
+/** The average of one metric in each region over the range. */
+export function useRegionAverages({
 	metricName,
-	unitsPerValue,
 	regions,
 	workspaceId,
 	environmentId,
 	resourceId,
 	range,
-	limits,
-	markers,
-	format,
-	scale,
+	enabled,
 }: {
-	title: string;
 	metricName: string;
-	unitsPerValue: number;
 	regions: string[];
 	workspaceId: string;
 	environmentId: string;
 	resourceId: string;
 	range: MetricRange;
-	limits: Map<string, LimitStep[]>;
-	markers: readonly ChartMarker[];
-	format: (value: number) => string;
-	/** The unit the axis and the limit label read in, given the limit. */
-	scale: (limit: number) => AxisScale;
+	enabled: boolean;
 }) {
-	const timePref = useTimePreferences();
 	const transport = useTransport();
-	const results = useQueries({
+	return useQueries({
 		queries: regions.map((region) =>
 			metricsQueryOptions(transport, {
 				workspaceId,
@@ -179,13 +167,40 @@ export function RegionAverages({
 				environmentId,
 				region,
 				aggregation: "avg",
+				enabled,
 			}),
 		),
 	});
+}
+
+/** One average line per region, with the limit as a dashed line. */
+export function RegionAverages({
+	title,
+	unitsPerValue,
+	regions,
+	results,
+	resourceId,
+	range,
+	limits,
+	markers,
+	format,
+	scale,
+}: {
+	title: string;
+	unitsPerValue: number;
+	regions: string[];
+	results: ReturnType<typeof useRegionAverages>;
+	resourceId: string;
+	range: MetricRange;
+	limits: Map<string, LimitStep[]>;
+	markers: readonly ChartMarker[];
+	format: (value: number) => string;
+	/** The unit the axis and the limit label read in, given the limit. */
+	scale: (limit: number) => AxisScale;
+}) {
+	const timePref = useTimePreferences();
 	const loading = results.some((r) => r.isLoading && !failedRead(r));
 	const failedRegions = new Set(regions.filter((_, i) => results[i] !== undefined && failedRead(results[i])));
-	const failedResults = results.filter(failedRead);
-	const error = useHeldError(results.find((r) => r.error !== null)?.error ?? null, results.some(retrying));
 	const data = usageRows(
 		regions.map((region, i) => ({ region, values: results[i]?.data ?? [] })),
 		resourceId,
@@ -205,7 +220,9 @@ export function RegionAverages({
 	const latest = (region: string) => data.findLast((row) => row[region] !== undefined)?.[region];
 	const legendValue = (region: string, value: number | undefined) =>
 		failedRegions.has(region) ? (
-			<span className="ml-1.5 text-[12px] text-bad-fg">Failed to load</span>
+			<span className="ml-1.5">
+				<Unavailable what="metrics" />
+			</span>
 		) : (
 			<span className="ml-1.5 font-mono text-[12px] text-foreground">{value === undefined ? "—" : format(value)}</span>
 		);
@@ -234,19 +251,16 @@ export function RegionAverages({
 					);
 				})}
 			</div>
-			{failedResults.length > 0 && (
-				<PartialError
-					title={`Couldn’t load metrics for ${[...failedRegions].join(", ")}`}
-					error={error}
-					onRetry={async () => await Promise.all(failedResults.map(async (r) => await r.refetch()))}
-				/>
-			)}
 			{loading ? (
 				<Skeleton className="h-[170px] w-full" />
 			) : data.length === 0 ? (
-				<div className="flex h-[170px] items-center justify-center rounded-md border border-dashed border-line2 text-sm text-fg3">
-					{failedResults.length > 0 ? "Failed to load metrics" : "No data in this range"}
-				</div>
+				failedRegions.size === 0 ? (
+					<div className="flex h-[170px] items-center justify-center rounded-md border border-dashed border-line2 text-sm text-fg3">
+						No data in this range
+					</div>
+				) : (
+					<div className="h-[170px]" />
+				)
 			) : (
 				<ChartContainer
 					config={config}

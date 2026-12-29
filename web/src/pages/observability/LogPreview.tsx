@@ -2,6 +2,7 @@ import { functionalUpdate } from "@tanstack/react-table";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 
+import { PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { Sheet, SheetContent, SheetTitle } from "@/components/design/Sheet";
@@ -9,7 +10,6 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useNow } from "@/hooks/useNow";
 import { isRefused, useQueryLogs } from "@/hooks/useQueryLogs";
-import { getErrorMessage } from "@/lib/error-handler";
 import { AROUND_MS, aroundWindow, HOUR_MS } from "@/lib/obs-time";
 import { msToTimestamp } from "@/lib/time";
 
@@ -154,7 +154,6 @@ export function LogPreview({
 			setWidths(functionalUpdate(updater, widths));
 		},
 	});
-	const failure = isRefused(logs.error) ? getErrorMessage(logs.error) : "Failed to load logs";
 	const openedIndex = opened === null ? -1 : rows.findIndex((row) => row.key === opened.key);
 	return (
 		<div className="flex min-w-0 flex-col gap-1.5">
@@ -172,9 +171,19 @@ export function LogPreview({
 					skeleton={SKELETON}
 					skeletonRows={2}
 					empty={
-						<div className="px-3 py-2.5 font-mono text-[11.5px] whitespace-pre-wrap text-fg3 [overflow-wrap:anywhere]">
-							{logs.error === null ? empty : failure}
-						</div>
+						logs.error === null ? (
+							<div className="px-3 py-2.5 font-mono text-[11.5px] whitespace-pre-wrap text-fg3 [overflow-wrap:anywhere]">
+								{empty}
+							</div>
+						) : (
+							<div className="p-2">
+								<PartialError
+									title={isRefused(logs.error) ? "Couldn’t read the log query" : "Couldn’t load logs"}
+									error={logs.error}
+									onRetry={logs.refetch}
+								/>
+							</div>
+						)
 					}
 					activeRowId={opened?.key ?? null}
 					onRowClick={(row) => {

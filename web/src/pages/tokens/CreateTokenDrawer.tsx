@@ -8,6 +8,7 @@ import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery
 import { TokenService, type Token } from "@gen/loco/token/v1/token_pb";
 
 import { BASE_URL } from "@/auth/connect-transport";
+import { ErrorState } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { CodeBlock } from "@/components/design/CodeBlock";
 import { DateTimePicker } from "@/components/design/DateTimePicker";
@@ -41,6 +42,7 @@ import {
 } from "./model";
 import type { OwnerKey } from "./model";
 import type { TokenData } from "./useTokenData";
+import { useHeldRead } from "@/hooks/useHeldError";
 
 export interface CreateDraft {
 	owner: OwnerKey;
@@ -79,6 +81,31 @@ export function CreateTokenDrawer({
 	const [secret, setSecret] = useState<{ name: string; value: string } | null>(null);
 	const nameRef = useRef<HTMLInputElement>(null);
 	const config = useQuery(getConfig, {}, { enabled: draft !== null });
+	const configError = useHeldRead(config);
+	let settings: ReactNode = null;
+	if (secret !== null || draft === null) settings = null;
+	else if (config.data !== undefined)
+		settings = (
+			<CreateForm
+				nameRef={nameRef}
+				maximum={config.data.apiTokenMaxLifetimeSeconds}
+				draft={draft}
+				data={data}
+				now={now}
+				onCancel={onClose}
+				onCreated={(owner, name, value) => {
+					setSecret({ name, value });
+					onCreated(owner);
+				}}
+			/>
+		);
+	else if (configError !== null)
+		settings = (
+			<SheetBody>
+				<ErrorState error={configError} what="token settings" rpc={getConfig} onRetry={config.refetch} />
+			</SheetBody>
+		);
+	else settings = <SheetBody>Loading token settings…</SheetBody>;
 	return (
 		<Sheet
 			open={draft !== null || viewing !== null}
@@ -108,33 +135,7 @@ export function CreateTokenDrawer({
 						}}
 					/>
 				)}
-				{secret === null && draft !== null && config.data !== undefined && (
-					<CreateForm
-						nameRef={nameRef}
-						maximum={config.data.apiTokenMaxLifetimeSeconds}
-						draft={draft}
-						data={data}
-						now={now}
-						onCancel={onClose}
-						onCreated={(owner, name, value) => {
-							setSecret({ name, value });
-							onCreated(owner);
-						}}
-					/>
-				)}
-				{secret === null && draft !== null && config.isPending && <SheetBody>Loading token settings…</SheetBody>}
-				{secret === null && draft !== null && config.isError && (
-					<SheetBody>
-						<p role="alert">{getErrorMessage(config.error, "Failed to load token settings")}</p>
-						<Button
-							onClick={() => {
-								void config.refetch();
-							}}
-						>
-							Retry
-						</Button>
-					</SheetBody>
-				)}
+				{settings}
 			</SheetContent>
 		</Sheet>
 	);

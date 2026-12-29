@@ -1,6 +1,7 @@
 import { XIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import {
 	Combobox,
@@ -12,7 +13,6 @@ import {
 } from "@/components/design/Combobox";
 import type { ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { useResourceSearch } from "@/hooks/workspace-resources";
-import { getErrorMessage } from "@/lib/error-handler";
 
 import { useSelection } from "./useSelections";
 import type { DashboardScope } from "./widgets";
@@ -147,9 +147,16 @@ export function ResourceField({
 				</ComboboxContent>
 			</Combobox>
 			{failure !== null && (
-				<span role="alert" className="text-[12.5px] text-bad-fg">
-					{getErrorMessage(failure, "Could not load the resources.")}
-				</span>
+				<PartialError
+					title="Couldn’t load the resources"
+					error={failure}
+					onRetry={async () =>
+						await Promise.all([
+							selection.error === null ? undefined : selection.retry(),
+							search.error === null ? undefined : search.refetch(),
+						])
+					}
+				/>
 			)}
 		</div>
 	);

@@ -1,6 +1,7 @@
 import { ServerIcon } from "lucide-react";
 
-import { ErrorCard } from "@/components/ErrorCard";
+import { listClusters } from "@gen/loco/cluster/v1/cluster-ClusterAdminService_connectquery";
+import { ErrorState } from "@/components/design/ErrorState";
 import { EmptyState } from "@/components/design/EmptyState";
 import { Page, PageHeader, PageLoading, Section } from "@/components/design/Page";
 import { pluralize } from "@/lib/format";
@@ -13,7 +14,7 @@ export function SystemOverview() {
 	const fleet = useFleet();
 	if (fleet.isLoading) return <PageLoading />;
 	if (fleet.error !== null) {
-		return <ErrorCard error={fleet.error} fallbackMessage="Failed to load the clusters" minHeight="min-h-48" />;
+		return <ErrorState error={fleet.error} what="the clusters" rpc={listClusters} onRetry={fleet.refetch} />;
 	}
 	const groups = regionGroups(fleet.clusters.filter((c) => c.removedAt === undefined));
 	return (

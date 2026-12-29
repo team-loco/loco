@@ -877,7 +877,7 @@ test("a failed column read shows its error above the table", async () => {
 	});
 	await renderTraces(api, "&traceCols=when,attr:tenant.id");
 	await expect.element(traceRow()).toBeVisible();
-	await expect.element(page.getByRole("alert")).toMatchTextContent(/attribute read failed/i);
+	await expect.element(page.getByRole("alert")).toMatchTextContent("Couldn’t load the column values");
 });
 
 test("attribute cells stay empty while their values load, then show them", async () => {

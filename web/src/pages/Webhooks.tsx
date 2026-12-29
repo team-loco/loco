@@ -5,7 +5,7 @@ import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_
 import { Page } from "@/components/design/Page";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { WebhooksPage } from "./webhooks/WebhooksPage";
 
@@ -14,7 +14,7 @@ export function Webhooks() {
 	const scopes = useMyScopes();
 	const admin = scopes.holds(orgId, workspaceId, Scope.ADMIN);
 	const query = useQuery(getWorkspace, { workspaceId }, { enabled: admin });
-	const error = useHeldError(query.error, retrying(query));
+	const error = useHeldRead(query);
 	const workspaceLoading = admin && query.isPending && error === null;
 	if (scopes.isLoading || workspaceLoading)
 		return (

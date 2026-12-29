@@ -4,12 +4,13 @@ import type { OrgTelemetryStorage as OrgStorage } from "@gen/loco/cluster/v1/clu
 import { DatabaseIcon } from "lucide-react";
 import { Link } from "react-router";
 
-import { ErrorCard } from "@/components/ErrorCard";
+import { PartialError } from "@/components/design/ErrorState";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";
 import { Section } from "@/components/design/Page";
 import { orgPath } from "@/lib/system";
 import { formatBytes } from "@/lib/traffic";
+import { useHeldRead } from "@/hooks/useHeldError";
 
 const POLL_MS = 5 * 60_000;
 const BYTES_CELL = "font-mono text-[12.5px]";
@@ -72,6 +73,7 @@ const columns: DataColumn<StorageRow>[] = [
 /** The organizations whose telemetry takes the most ClickHouse disk, largest first. */
 export function OrgTelemetryStorage() {
 	const storage = useQuery(listOrgTelemetryStorage, {}, { refetchInterval: POLL_MS });
+	const failure = useHeldRead(storage);
 	const disk = Number(storage.data?.totalBytes ?? 0n);
 	const row = (org: OrgStorage, unattributed: boolean): StorageRow => {
 		const total = Number(org.logBytes + org.metricBytes + org.traceBytes);
@@ -88,8 +90,8 @@ export function OrgTelemetryStorage() {
 		data: rows,
 		getRowId: (r) => (r.unattributed ? "unattributed" : r.org.orgId),
 	});
-	if (storage.error !== null) {
-		return <ErrorCard error={storage.error} fallbackMessage="Failed to load telemetry storage" minHeight="min-h-32" />;
+	if (failure !== null) {
+		return <PartialError title="Couldn’t load telemetry storage" error={failure} onRetry={storage.refetch} />;
 	}
 	return (
 		<div className="flex flex-col gap-2">

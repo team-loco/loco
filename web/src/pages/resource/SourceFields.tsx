@@ -4,6 +4,8 @@ import { Scope } from "@gen/loco/token/v1/token_pb";
 import { SettingsIcon } from "lucide-react";
 import { useId } from "react";
 
+import { useHeldRead } from "@/hooks/useHeldError";
+import { PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { Field } from "@/components/design/Field";
 import { InlineCode } from "@/components/design/InlineCode";
@@ -54,21 +56,24 @@ export function SourceFields({
 	// With one connected account there is nothing to choose.
 	const onlyAccount = list.length === 1 ? list[0] : undefined;
 	const account = value.installationId === "" ? (onlyAccount?.id.toString() ?? "") : value.installationId;
+	const installError = useHeldRead(installations);
 	const repositories = useRepositories(workspaceId, account);
 	const branches = useBranches(workspaceId, value.repository);
 
 	if (scopes.isLoading) return <Skeleton className="h-24 w-full" />;
 	if (!scopes.orgMember(orgId)) return <Notice>{MEMBERS_ONLY_TEXT}</Notice>;
-	if (installations.isPending) return <Skeleton className="h-24 w-full" />;
-	if (installations.error !== null) {
-		return (
-			<Notice tone="bad">
-				{isGitHubUnavailable(installations.error)
-					? UNAVAILABLE_TEXT
-					: getErrorMessage(installations.error, "Couldn't load the connected GitHub accounts")}
-			</Notice>
+	if (installError !== null) {
+		return isGitHubUnavailable(installError) ? (
+			<Notice tone="bad">{UNAVAILABLE_TEXT}</Notice>
+		) : (
+			<PartialError
+				title="Couldn’t load the connected GitHub accounts"
+				error={installError}
+				onRetry={installations.refetch}
+			/>
 		);
 	}
+	if (installations.data === undefined) return <Skeleton className="h-24 w-full" />;
 	if (!installations.data.configured) return <Notice>{UNAVAILABLE_TEXT}</Notice>;
 	if (list.length === 0) {
 		return (
@@ -100,11 +105,22 @@ export function SourceFields({
 	const loadError = repositories.error ?? branches.error;
 	return (
 		<div className="flex flex-col gap-4">
-			{loadError !== null && (
-				<Notice tone="bad">
-					{isGitHubUnavailable(loadError) ? UNAVAILABLE_TEXT : getErrorMessage(loadError, "Couldn't load from GitHub")}
-				</Notice>
-			)}
+			{loadError !== null &&
+				(isGitHubUnavailable(loadError) ? (
+					<Notice tone="bad">{UNAVAILABLE_TEXT}</Notice>
+				) : (
+					<PartialError
+						title="Couldn’t load from GitHub"
+						error={loadError}
+						onRetry={async () =>
+							await Promise.all(
+								[repositories, branches]
+									.filter((read) => read.error !== null)
+									.map(async (read) => await read.refetch()),
+							)
+						}
+					/>
+				))}
 			{connect.error !== null && !connect.unavailable && (
 				<Notice tone="bad">{getErrorMessage(connect.error, "Couldn't open GitHub")}</Notice>
 			)}

@@ -9,7 +9,7 @@ import { useQueryStates } from "nuqs";
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 
-import { ErrorCard } from "@/components/ErrorCard";
+import { ErrorState, PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { CopyId } from "@/components/design/CopyId";
@@ -30,6 +30,7 @@ import { OrgWorkspaces } from "./OrgWorkspaces";
 import { OrgSuspensionButton } from "./OrgActions";
 import { OrgLimitsSection } from "./OrgLimits";
 import { OrgStateBadge, SystemDate, SystemTime } from "./shared";
+import { useHeldRead } from "@/hooks/useHeldError";
 
 function orgTeamPath(orgId: string): string {
 	return `/org/${orgId}/team`;
@@ -97,6 +98,7 @@ function Members({ orgId, total }: { orgId: string; total: number | undefined })
 		{ orgId, pageSize: MEMBER_PAGE, pageToken: params.members.at(-1) ?? "" },
 		{ placeholderData: keepPreviousData },
 	);
+	const membersError = useHeldRead(members);
 	const rows = members.data?.members ?? [];
 	const pager = tokenPager(params.members, members.data?.nextPageToken ?? "", (tokens) => {
 		if (!members.isPlaceholderData) void setParams({ members: tokens });
@@ -113,8 +115,10 @@ function Members({ orgId, total }: { orgId: string; total: number | undefined })
 	});
 	return (
 		<Section title="Members" count={total === undefined ? undefined : formatCount(total)}>
-			{members.error !== null ? (
-				<ErrorCard error={members.error} fallbackMessage="Failed to load the members" minHeight="min-h-32" />
+			{membersError !== null ? (
+				<div className="p-3">
+					<PartialError title="Couldn’t load the members" error={membersError} onRetry={members.refetch} />
+				</div>
 			) : (
 				<>
 					<DataTable table={table} label="Members" loading={members.isPending} />
@@ -143,10 +147,18 @@ export function SystemOrgDetail() {
 	// Without an elevation the installation's organization list still names the organization, for Suspend and Resume.
 	const elevate = elevationRequired(got.error);
 	const listed = elevate ? found : got;
-	if (listed.isPending) return <PageLoading />;
+	const listedError = useHeldRead(listed);
+	if (listed.isPending && listedError === null) return <PageLoading />;
 	if (resourceMissing(got.error, false)) notFound();
-	if (listed.error !== null) {
-		return <ErrorCard error={listed.error} fallbackMessage="Failed to load the organization" minHeight="min-h-48" />;
+	if (listedError !== null) {
+		return (
+			<ErrorState
+				error={listedError}
+				what="the organization"
+				rpc={elevate ? listOrgs : getOrg}
+				onRetry={listed.refetch}
+			/>
+		);
 	}
 	// The owners and counts come from the organization list, which matches the ID as text.
 	const summary = found.data?.orgs.find((s) => s.organization?.id === orgId);

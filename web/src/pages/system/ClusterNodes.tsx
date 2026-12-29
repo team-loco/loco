@@ -4,14 +4,14 @@ import { getNodeAllocations, listClusterNodes } from "@gen/loco/cluster/v1/clust
 import type { AllocationConsumer, GetNodeAllocationsResponse, NodeCapacity } from "@gen/loco/cluster/v1/cluster_pb";
 import { keepPreviousData } from "@tanstack/react-query";
 import { functionalUpdate } from "@tanstack/react-table";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { useShownPage } from "@/hooks/useTokenPage";
 import { parseAsBoolean, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { Link } from "react-router";
 
 import { Button } from "@/components/design/Button";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
-import { ErrorState, PartialError } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { Pager } from "@/components/design/Pager";
 import { SearchInput } from "@/components/design/SearchInput";
@@ -19,7 +19,6 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { StatusBadge } from "@/components/design/StatusBadge";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { reservationQuantity as allocationQuantity } from "@/lib/reservation";
-import { getErrorMessage } from "@/lib/error-handler";
 import { pageParser, pageRangeLabel } from "@/lib/paging";
 import { resourcePath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
@@ -408,8 +407,8 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 			if (sort !== null) void setParams({ sort, ascending: !next?.desc, consumersPage: 0 });
 		},
 	});
-	const nodesError = useHeldError(nodes.error, retrying(nodes));
-	const inspectorError = useHeldError(inspector.error, retrying(inspector));
+	const nodesError = useHeldRead(nodes);
+	const inspectorError = useHeldRead(inspector);
 	const changedSample = inspector.error instanceof ConnectError && inspector.error.code === Code.Aborted;
 	const retryInspector = async () => {
 		if (changedSample) await nodes.refetch();
@@ -439,12 +438,7 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 			<SpanTip />
 			{nodesError !== null && (
 				<div className="p-5">
-					<ErrorState
-						error={nodesError}
-						what="nodes"
-						rpc={listClusterNodes}
-						onRetry={async () => await nodes.refetch()}
-					/>
+					<PartialError title="Couldn’t load nodes" error={nodesError} onRetry={async () => await nodes.refetch()} />
 				</div>
 			)}
 			<div className="grid min-w-0 grid-cols-1 xl:grid-cols-[minmax(300px,0.8fr)_minmax(0,1.2fr)]">
@@ -524,12 +518,7 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 					)}
 					{inspector.isLoading && inspectorError === null && <Skeleton className="h-96 w-full" />}
 					{inspectorError !== null && (
-						<PartialError
-							title="Node reservations unavailable"
-							detail={getErrorMessage(inspectorError, "Failed to load node reservations")}
-							error={inspectorError}
-							onRetry={retryInspector}
-						/>
+						<PartialError title="Couldn’t load node reservations" error={inspectorError} onRetry={retryInspector} />
 					)}
 					{data !== undefined && node !== undefined && (
 						<>

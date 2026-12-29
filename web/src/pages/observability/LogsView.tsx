@@ -3,13 +3,13 @@ import { useTimePreferences } from "@/lib/useTimePreferences";
 import { TimeAxis } from "@/components/design/TimeAxis";
 import { createParser, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useEffect, useRef, useState } from "react";
-import { queryLogBuckets, queryLogs } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
+import { queryLogs } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import { LogBucketGroup, LogOrder } from "@gen/loco/observability/v1/observability_pb";
 import { ArrowUpIcon } from "lucide-react";
 
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { Button } from "@/components/design/Button";
-import { ErrorState } from "@/components/design/ErrorState";
+import { ErrorState, PartialError } from "@/components/design/ErrorState";
 import { Pager } from "@/components/design/Pager";
 import { Sheet, SheetContent, SheetTitle } from "@/components/design/Sheet";
 import { Skeleton } from "@/components/design/Skeleton";
@@ -19,7 +19,7 @@ import { useHeldError } from "@/hooks/useHeldError";
 import { useLogBuckets } from "@/hooks/useLogBuckets";
 import { useQueryLogs } from "@/hooks/useQueryLogs";
 import { useTailLogs } from "@/hooks/useTailLogs";
-import { getErrorMessage, isUnimplemented } from "@/lib/error-handler";
+import { isUnimplemented } from "@/lib/error-handler";
 import { formatCount } from "@/lib/format";
 import { pagingParsers } from "@/lib/paging";
 import { createLogHistory, moveLogHistory, oldestLogHistory } from "@/lib/log-history";
@@ -403,7 +403,10 @@ export function LogsView() {
 	};
 
 	const freeWords = searchWords(text);
-	const error = logs.error ?? (tail ? tailState.error : null);
+	const tailError = tail ? tailState.error : null;
+	const error = logs.error ?? tailError;
+	// The failed read is the lines' query when it failed, otherwise the live tail.
+	const retryFailedRead = logs.error === null ? tailState.retry : logs.refetch;
 	const query = queryStr(tokens, text);
 	const setColumns = (next: ColumnKey[]) => {
 		void setParams({ cols: next });
@@ -574,7 +577,7 @@ export function LogsView() {
 							})}
 						</ToggleGroup>
 						{volumeError !== null ? (
-							<ErrorState error={volumeError} what="log volume" rpc={queryLogBuckets} onRetry={volume.refetch} />
+							<PartialError title="Couldn’t load log volume" error={volumeError} onRetry={volume.refetch} />
 						) : (
 							<>
 								{volume.isLoading || environmentLoading ? (
@@ -612,6 +615,11 @@ export function LogsView() {
 								{held} {held === 1 ? "new line" : "new lines"}
 							</button>
 						)}
+						{error !== null && (
+							<div className="p-3">
+								<PartialError title="Couldn’t load logs" error={error} onRetry={retryFailedRead} />
+							</div>
+						)}
 						<LogTable
 							rows={pageRows}
 							attributes={attributes}
@@ -622,11 +630,7 @@ export function LogsView() {
 							highlightAfter={tail ? nowMs - FRESH_MS : null}
 							loading={isLoading}
 							empty={
-								error !== null ? (
-									<div role="alert" className="px-3 py-6 break-words text-bad-fg">
-										{getErrorMessage(error, "Failed to load logs")}
-									</div>
-								) : tail ? (
+								tailError !== null ? null : tail ? (
 									<div className="px-3 py-6 text-fg3">Waiting for new logs…</div>
 								) : query !== "" ? (
 									<div className="px-6 py-7 text-center text-[13px] text-fg3">No lines match these filters.</div>

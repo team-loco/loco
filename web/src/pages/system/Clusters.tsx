@@ -3,7 +3,8 @@ import { PlusIcon, SearchXIcon, ServerIcon } from "lucide-react";
 import { parseAsBoolean, parseAsString, useQueryStates } from "nuqs";
 import { Link } from "react-router";
 
-import { ErrorCard } from "@/components/ErrorCard";
+import { listClusters } from "@gen/loco/cluster/v1/cluster-ClusterAdminService_connectquery";
+import { ErrorState } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { EmptyState } from "@/components/design/EmptyState";
 import { PickFilter } from "@/components/design/FilterPopover";
@@ -58,7 +59,7 @@ export function SystemClusters() {
 				}
 			/>
 			{fleet.error !== null ? (
-				<ErrorCard error={fleet.error} fallbackMessage="Failed to load the clusters" minHeight="min-h-48" />
+				<ErrorState error={fleet.error} what="the clusters" rpc={listClusters} onRetry={fleet.refetch} />
 			) : (
 				<Section
 					filters={

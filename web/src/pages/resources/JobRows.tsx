@@ -1,10 +1,9 @@
 import { useMemo } from "react";
 import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
-import { queryJobActivity } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { JobActivity } from "@gen/loco/resource/v1/resource_pb";
 
 import { CellText, type DataColumn } from "@/components/design/DataTable";
-import { ErrorState } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
 import { FactChips } from "@/components/design/FactChips";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { Values } from "@/components/design/Values";
@@ -28,6 +27,7 @@ import type { ResourceGroup } from "./query";
 import { isDraftRow, regionNames, rowName, type DraftRow, type ListRow, type ResourceRow } from "./table";
 import { NO_BUCKET_USAGE } from "./useBucketUsage";
 import type { ResourceView } from "./useResourceView";
+import { useHeldRead } from "@/hooks/useHeldError";
 
 const DAY_MS = 86_400_000;
 const PAST_BUCKETS = 200;
@@ -264,6 +264,7 @@ export function JobsGroup({
 		bucketCount: PAST_BUCKETS,
 		nowMs,
 	});
+	const activityError = useHeldRead(activity);
 	const activityJobs = activity.data?.jobs;
 	const activities = useMemo(() => new Map((activityJobs ?? []).map((c) => [c.resourceId, c])), [activityJobs]);
 	const cols = useMemo(
@@ -278,11 +279,10 @@ export function JobsGroup({
 			columns={cols}
 			cells={plainCells(cells, NO_BUCKET_USAGE)}
 			notice={
-				activity.error !== null && (
-					<ErrorState
-						error={activity.error}
-						what="job activity"
-						rpc={queryJobActivity}
+				activityError !== null && (
+					<PartialError
+						title="Couldn’t load job activity"
+						error={activityError}
 						onRetry={async () => await activity.refetch()}
 					/>
 				)

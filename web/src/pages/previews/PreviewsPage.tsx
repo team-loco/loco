@@ -10,7 +10,7 @@ import { ClockIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { DocsButton } from "@/components/design/DocsButton";
@@ -48,7 +48,7 @@ export function PreviewsPage({
 }) {
 	const queryClient = useQueryClient();
 	const query = useQuery(listPreviews, { workspaceId });
-	const error = useHeldError(query.error, retrying(query));
+	const error = useHeldRead(query);
 	const extend = useMutation(extendPreview);
 	const remove = useMutation(deleteEnvironment);
 	const [deleting, setDeleting] = useState<Preview | null>(null);

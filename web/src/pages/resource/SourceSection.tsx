@@ -3,6 +3,8 @@ import { deleteSource, getSource, setSource } from "@gen/loco/github/v1/github-G
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState, type ReactNode } from "react";
 
+import { useHeldRead } from "@/hooks/useHeldError";
+import { PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter } from "@/components/design/Dialog";
@@ -67,13 +69,14 @@ export function SourceSection({
 }) {
 	const { resourceId, environmentId } = scope;
 	const saved = useQuery(getSource, { resourceId, environmentId }, { enabled: environmentId !== "" });
+	const loadError = useHeldRead(saved);
 	const source = saved.data?.source;
 	const revision = saved.data?.revision ?? 0n;
 	const reload = async () => {
 		await saved.refetch();
 	};
 
-	if (saved.isPending) {
+	if (saved.isPending && loadError === null) {
 		return (
 			<SectionBody>
 				<Skeleton className="h-24 w-full" />
@@ -81,8 +84,8 @@ export function SourceSection({
 		);
 	}
 	let body: ReactNode;
-	if (saved.error !== null) {
-		body = <Notice tone="bad">{getErrorMessage(saved.error, "Couldn't load the source")}</Notice>;
+	if (loadError !== null) {
+		body = <PartialError title="Couldn’t load the source" error={loadError} onRetry={saved.refetch} />;
 	} else if (source === undefined && managed) {
 		body = <span className="text-[13px] text-fg3">No repository is connected in this environment.</span>;
 	} else if (source === undefined) {

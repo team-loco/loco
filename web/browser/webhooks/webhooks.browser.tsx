@@ -353,9 +353,11 @@ test("failed refresh retains deliveries and send/retry/redeliver preserve focus 
 	sent.release({});
 	await expect.element(page.getByText("Sent a test event", { exact: true })).toBeVisible();
 	await expect.element(send).toHaveFocus();
-	await expect.element(drawer().getByRole("alert")).toHaveTextContent("Could not refresh deliveries.");
+	await expect.element(drawer().getByRole("alert")).toMatchTextContent("Couldn’t refresh deliveries");
 	await expect.element(deliveries().getByRole("listitem")).toHaveLength(25);
-	const retry = drawer().getByRole("button", { name: "Retry deliveries", exact: true });
+	const retry = drawer()
+		.getByRole("alert")
+		.getByRole("button", { name: /^Retry/ });
 	const box = retry.element().getBoundingClientRect();
 	await userEvent.pointer([{ keys: "[MouseLeft>]", coords: { x: box.x + 10, y: box.y + box.height / 2 } }]);
 	await page.getByText("Sent a test event", { exact: true }).hover();
@@ -365,7 +367,7 @@ test("failed refresh retains deliveries and send/retry/redeliver preserve focus 
 	const failedReads = api.requests(WebhookService, "listWebhookDeliveries").length;
 	await userEvent.keyboard("{Enter}");
 	await expect.poll(() => api.requests(WebhookService, "listWebhookDeliveries").length).toBeGreaterThan(failedReads);
-	await expect.element(drawer().getByRole("alert")).toHaveTextContent("Could not refresh deliveries.");
+	await expect.element(drawer().getByRole("alert")).toMatchTextContent("Couldn’t refresh deliveries");
 	await expect.element(retry).toHaveFocus();
 	retrying = true;
 	f.state.failReads = false;

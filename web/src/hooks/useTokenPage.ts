@@ -3,6 +3,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { useQuery, type UseQueryOptions } from "@connectrpc/connect-query";
 import { useEffect } from "react";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 
 /**
@@ -41,6 +42,7 @@ export function useTokenPage<M extends DescMethodUnary>(
 	useEffect(() => {
 		if (invalid) onInvalidTokens();
 	}, [invalid, onInvalidTokens]);
+	const error = useHeldError(invalid ? null : query.error, retrying(query));
 	const counted = useQuery<M["input"], M["output"]>(
 		schema,
 		withPage(countInput ?? input, { pageSize: 1, pageToken: "", includeTotalCount: true }),
@@ -53,7 +55,7 @@ export function useTokenPage<M extends DescMethodUnary>(
 	const counts = countsWithRows ? query.data : counted.data;
 	return {
 		query,
-		error: invalid ? null : query.error,
+		error,
 		/** Whether the list waits for onInvalidTokens to take it to the first page. */
 		resetting: invalid,
 		nextPageToken: (query.data as { nextPageToken: string } | undefined)?.nextPageToken ?? "",

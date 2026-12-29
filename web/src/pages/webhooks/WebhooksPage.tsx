@@ -1,4 +1,4 @@
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { useSearchShortcut } from "@/hooks/useSearchShortcut";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { createConnectQueryKey, useMutation, useQuery } from "@connectrpc/connect-query";
@@ -13,6 +13,7 @@ import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "@/lib/toast";
 
+import { Unavailable } from "@/components/design/Unavailable";
 import { Button } from "@/components/design/Button";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { ErrorState } from "@/components/design/ErrorState";
@@ -23,7 +24,7 @@ import { WebhookActions } from "./WebhookActions";
 import { Skeleton } from "@/components/design/Skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
-import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
+import { toastConnectError } from "@/lib/error-handler";
 import { useTokenPage } from "@/hooks/useTokenPage";
 import { formatTotal } from "@/lib/paging";
 import { cn } from "@/lib/utils";
@@ -65,7 +66,7 @@ export function WebhooksPage({
 		workspaceId,
 		installation: workspaceId === "",
 	});
-	const error = useHeldError(query.error, retrying(query));
+	const error = useHeldRead(query);
 	const limits = useOrgLimits(orgId);
 	const remove = useMutation(deleteWebhook);
 	const [{ new: creating, types, hook: openId }, setParams] = useQueryStates({
@@ -365,7 +366,7 @@ function webhookColumns({
 const NO_TOKENS: string[] = [];
 
 function DeliveryTicks({ workspaceId, webhookId }: { workspaceId: string; webhookId: string }) {
-	const { query, counts } = useTokenPage(
+	const { query, error, counts } = useTokenPage(
 		listWebhookDeliveries,
 		{ workspaceId, webhookId, installation: workspaceId === "" },
 		NO_TOKENS,
@@ -373,10 +374,8 @@ function DeliveryTicks({ workspaceId, webhookId }: { workspaceId: string; webhoo
 			refetchInterval: (q) => (hasPending(q.state.data?.deliveries) ? PENDING_REFRESH_MS : false),
 		},
 	);
-	if (query.isPending) return <Skeleton className="h-4 w-36" />;
-	if (query.error !== null) {
-		return <span className="text-[12px] text-bad-fg">{getErrorMessage(query.error, "Failed to load deliveries")}</span>;
-	}
+	if (error !== null) return <Unavailable what="deliveries" />;
+	if (query.data === undefined) return <Skeleton className="h-4 w-36" />;
 	const ticks = tickStrip(query.data.deliveries);
 	if (ticks.length === 0) return <span className="text-[12px] text-fg3">No deliveries</span>;
 	const errors = counts?.failingCount ?? 0;

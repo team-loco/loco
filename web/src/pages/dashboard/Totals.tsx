@@ -9,7 +9,7 @@ import {
 } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { GetEnvironmentAllocationResponse, Resource } from "@gen/loco/resource/v1/resource_pb";
 import { ErrorStatuses, type DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead, useHeldReads } from "@/hooks/useHeldError";
 import { trafficCountQueries, useTrafficCounts, type TrafficCountOptions } from "@/hooks/useTrafficCounts";
 import {
 	changeLabel,
@@ -762,10 +762,7 @@ export function TrafficError({ widgets, scope }: { widgets: readonly DashboardWi
 	const unique = [...new Map(queries.map((query) => [hashKey(query.queryKey), query])).values()];
 	// The tiles start these reads; this only hears how they went.
 	const results = useQueries({ queries: unique.map((query) => ({ ...query, enabled: false })) });
-	const readError = useHeldError(
-		results.find((read) => read.error !== null)?.error ?? null,
-		results.some((read) => retrying(read)),
-	);
+	const readError = useHeldReads(results);
 	const error = selections.find((read) => read.error !== null)?.error ?? readError;
 	if (error === null) return null;
 	return (
@@ -785,7 +782,7 @@ export function TrafficError({ widgets, scope }: { widgets: readonly DashboardWi
 
 export function AllocationError({ scope }: { scope: DashboardScope }) {
 	const allocation = useAllocation(scope);
-	const error = useHeldError(allocation.error, retrying(allocation));
+	const error = useHeldRead(allocation);
 	if (error === null) return null;
 	return (
 		<PartialError

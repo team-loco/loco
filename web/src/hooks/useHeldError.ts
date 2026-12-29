@@ -24,3 +24,13 @@ export function retrying(read: Omit<Read, "isError">): boolean {
 export function failedRead(read: Read): boolean {
 	return read.isError || retrying(read);
 }
+
+/** The error of one read, kept while the read retries. */
+export function useHeldRead<E>(read: Omit<Read, "isError"> & { error: E | null }): E | null {
+	return useHeldError(read.error, retrying(read));
+}
+
+/** The first error among reads, kept while any of them retries. */
+export function useHeldReads<E>(reads: readonly (Omit<Read, "isError"> & { error: E | null })[]): E | null {
+	return useHeldError(reads.find((read) => read.error !== null)?.error ?? null, reads.some(retrying));
+}

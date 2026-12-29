@@ -7,7 +7,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/design/Button";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { EmptyState } from "@/components/design/EmptyState";
-import { ErrorState } from "@/components/design/ErrorState";
+import { ErrorState, PartialError } from "@/components/design/ErrorState";
 import { FactChips } from "@/components/design/FactChips";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Notice } from "@/components/design/Notice";
@@ -53,9 +53,10 @@ import { OpenOnProblem } from "@/pages/map/OpenOnProblem";
 import { useBoxes, useSaveBoxes } from "@/pages/map/useBoxes";
 import { useDragPan } from "@/pages/map/useDragPan";
 import { useMapLayout } from "@/pages/map/useMapLayout";
-import { MapError } from "@/pages/map/MapError";
+import { FailedReads } from "@/components/design/FailedReads";
 import { useServiceMap, type MapScope } from "@/pages/map/useServiceMap";
 import { trafficEdges, useTraffic } from "@/pages/map/useTraffic";
+import { mapFailures } from "@/pages/map/map-failures";
 import { TrafficStatus } from "@/pages/map/TrafficStatus";
 import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 
@@ -367,7 +368,7 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 	const writes = useMyScopes().holds(scope.orgId, scope.workspaceId, Scope.WRITE);
 	if (error !== null)
 		return <ErrorState error={error} what="the service map" rpc={listWorkspaceResources} onRetry={refetch} />;
-	if (layoutError !== null) return <MapError title="Couldn’t draw the map" error={layoutError} onRetry={retry} />;
+	if (layoutError !== null) return <PartialError title="Couldn’t draw the map" error={layoutError} onRetry={retry} />;
 	const loaded = graph !== undefined && saved !== undefined;
 	if (!loaded || automatic === undefined) return <PageLoading />;
 	if (graph.nodes.length === 0)
@@ -406,6 +407,14 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 					},
 	};
 	const called = trafficEdges(traffic, graph.nodes);
+	const failures = mapFailures({
+		kind,
+		layout: { error: boxesError, retry: refetchBoxes },
+		jobRuns: { error: jobRunsError, retry: refetch },
+		references: { error: referencesError, retry: refetch },
+		traffic,
+		trafficLines: { error: trafficError, retry: refetchTraffic },
+	});
 	const noReferences = kind === "variables" && !linesUnknown && graph.edges.length === 0;
 	const status =
 		kind === "traffic" ? (
@@ -414,8 +423,7 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 				edges={called}
 				left={left}
 				drawn={graph.nodes.length}
-				error={trafficError}
-				onRetry={refetchTraffic}
+				failed={trafficError !== null}
 				onShowVariables={() => {
 					void setKind("variables");
 				}}
@@ -423,9 +431,6 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 		) : (
 			<div className="order-last flex w-full flex-col gap-2 empty:hidden">
 				{linesHidden && <Notice tone="lock">Lines need read access to the whole workspace.</Notice>}
-				{referencesError !== null && (
-					<MapError title="Couldn’t load the lines" error={referencesError} onRetry={refetch} />
-				)}
 				{noReferences && (
 					<Notice>
 						No references yet. A line appears when a variable reads another resource, such as{" "}
@@ -436,10 +441,7 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 		);
 	return (
 		<>
-			{jobRunsError !== null && <MapError title="Couldn’t load job runs" error={jobRunsError} onRetry={refetch} />}
-			{boxesError !== null && (
-				<MapError title="Couldn’t load the saved layout" error={boxesError} onRetry={refetchBoxes} />
-			)}
+			<FailedReads failures={failures} />
 			<div ref={seen} className="flex flex-col gap-[22px]">
 				<MapView
 					graph={withIcons(graph, boxes)}

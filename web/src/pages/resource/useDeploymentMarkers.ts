@@ -5,21 +5,21 @@ import { queryDeploymentBuckets } from "@gen/loco/deployment/v1/deployment-Deplo
 import { MARKER_DEPLOYMENTS } from "@/lib/deploy-markers";
 import { msToTimestamp } from "@/lib/time";
 
-import { deploymentMarkers, RANGE_MS, type ChartMarker, type MetricRange } from "./metric";
+import { deploymentMarkers, RANGE_MS, type MetricRange } from "./metric";
 import { REFRESH_MS } from "./model";
 
 const MARKER_BUCKETS = 200;
 // nowMs ticks once a minute; the window runs a minute past it to cover the charts' newer end.
 const MARKER_LEAD_MS = 60_000;
 
-/** The resource's deployments in the charts' window, as chart markers. */
+/** The resource's deployments in the charts' window, as chart markers, with the read that found them. */
 export function useDeploymentMarkers(target: {
 	workspaceId: string;
 	environmentId: string;
 	resourceId: string;
 	range: MetricRange;
 	nowMs: number;
-}): ChartMarker[] {
+}) {
 	const buckets = useQuery(
 		queryDeploymentBuckets,
 		{
@@ -33,5 +33,5 @@ export function useDeploymentMarkers(target: {
 		},
 		{ placeholderData: keepPreviousData, refetchInterval: REFRESH_MS },
 	);
-	return deploymentMarkers(buckets.data?.buckets ?? [], target.nowMs);
+	return { markers: deploymentMarkers(buckets.data?.buckets ?? [], target.nowMs), read: buckets };
 }

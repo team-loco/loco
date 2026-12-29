@@ -12,13 +12,13 @@ import {
 import { DeploymentListView, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { DeploymentsFilter, type DashboardWidget, type DeploymentsWidget } from "@gen/loco/user/v1/preferences_pb";
 
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldReads } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { DeploymentMessageCell, DeploymentWhen } from "@/components/design/DeploymentOrigin";
 import { RegionChips } from "@/components/design/PlacementChips";
 import { EmptyState } from "@/components/design/EmptyState";
-import { ErrorState } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { DeploymentStatusBadge } from "@/components/design/StatusBadge";
@@ -265,7 +265,7 @@ export function RecentDeployments({
 	const rows = groupRollouts(listed.data?.deployments ?? [], (listed.data?.nextPageToken ?? "") !== "")
 		.slice(0, settings.rows)
 		.flatMap((rollout) => rolloutRows(rollout, openId));
-	const error = useHeldError(listed.error ?? charted.error, retrying(listed) || retrying(charted));
+	const error = useHeldReads([listed, charted]);
 	// A failed refresh leaves the loaded rows in place.
 	const nothingToShow = listed.data === undefined || rows.length === 0;
 	const noRows = total === 0 && rows.length === 0;
@@ -329,12 +329,13 @@ export function RecentDeployments({
 			filters={toolbar}
 		>
 			{error !== null && nothingToShow ? (
-				<ErrorState
-					error={error}
-					what="deployments"
-					rpc={listDeployments}
-					onRetry={async () => await Promise.all([listed.refetch(), charted.refetch()])}
-				/>
+				<div className="p-3">
+					<PartialError
+						title="Couldn’t load deployments"
+						error={error}
+						onRetry={async () => await Promise.all([listed.refetch(), charted.refetch()])}
+					/>
+				</div>
 			) : quietDay ? (
 				<EmptyState
 					title={

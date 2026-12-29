@@ -10,7 +10,7 @@ import { BanIcon, RotateCcwIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { listUserOrgs } from "@gen/loco/org/v1/org-OrgService_connectquery";
-import { ErrorCard } from "@/components/ErrorCard";
+import { ErrorState, PartialError } from "@/components/design/ErrorState";
 import { Badge } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
@@ -24,6 +24,7 @@ import { userLabel } from "@/lib/user";
 import { MemberAvatar } from "@/pages/team/MemberAvatar";
 
 import { SystemTime } from "./shared";
+import { useHeldRead } from "@/hooks/useHeldError";
 
 function Fact({ term, children }: { term: string; children: ReactNode }) {
 	return (
@@ -64,11 +65,12 @@ const STATUS_COPY = {
 
 function Organizations({ userId }: { userId: string }) {
 	const orgs = useQuery(listUserOrgs, { userId, pageSize: 200 });
+	const orgsError = useHeldRead(orgs);
 	return (
 		<div className="flex flex-col gap-2">
 			<h3 className="m-0 text-[13px] font-medium">Organizations</h3>
-			{orgs.error !== null ? (
-				<ErrorCard error={orgs.error} fallbackMessage="Failed to load the organizations" minHeight="min-h-24" />
+			{orgsError !== null ? (
+				<PartialError title="Couldn’t load the organizations" error={orgsError} onRetry={orgs.refetch} />
 			) : orgs.data === undefined ? (
 				<Skeleton className="h-16 w-full" />
 			) : orgs.data.orgs.length === 0 ? (
@@ -190,6 +192,7 @@ export function UserDrawer({
 	onClose: () => void;
 }) {
 	const found = useQuery(getUser, { key: { case: "userId", value: userId ?? "" } }, { enabled: userId !== null });
+	const foundError = useHeldRead(found);
 	const user = found.data?.user;
 	return (
 		<Sheet
@@ -216,15 +219,13 @@ export function UserDrawer({
 					)}
 					{user === undefined && <SheetTitle>User</SheetTitle>}
 				</SheetHeader>
-				{found.isLoading && (
+				{found.isLoading && foundError === null && (
 					<SheetBody>
 						<Skeleton className="h-24 w-full" />
 						<Skeleton className="h-16 w-full" />
 					</SheetBody>
 				)}
-				{found.error !== null && (
-					<ErrorCard error={found.error} fallbackMessage="Failed to load the user" minHeight="min-h-48" />
-				)}
+				{foundError !== null && <ErrorState error={foundError} what="the user" rpc={getUser} onRetry={found.refetch} />}
 				{user !== undefined && <UserBody key={user.id} user={user} canChange={canChange} />}
 			</SheetContent>
 		</Sheet>

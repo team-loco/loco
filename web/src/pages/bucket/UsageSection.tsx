@@ -1,18 +1,16 @@
 import { useTransport } from "@connectrpc/connect-query";
 import { useQueries } from "@tanstack/react-query";
 import { parseAsStringLiteral, useQueryStates } from "nuqs";
-import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 
-import { failedRead, retrying, useHeldError } from "@/hooks/useHeldError";
+import { failedRead, useHeldRead } from "@/hooks/useHeldError";
 import { EmptyState } from "@/components/design/EmptyState";
-import { ErrorState } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { metricsQueryOptions, requestMetricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { BUCKET_METRICS, formatBinary } from "@/lib/bucket";
 import { formatCount } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { formatBytes, formatCompact } from "@/lib/traffic";
 
 import { USAGE_RANGES, USAGE_RANGE_VALUES, formatLatency, hasUsage, usageRows } from "./bucket-metrics";
@@ -76,8 +74,11 @@ const CHARTS: ChartSpec[] = [
 	{ title: "Objects", source: "objects", series: STORED_OBJECTS, kind: "lines", format: formatCount, className: "" },
 ];
 
-const requestMetricsRpc = ObservabilityService.method.queryRequestMetrics;
-const metricsRpc = ObservabilityService.method.queryMetrics;
+const SOURCES = [
+	{ key: "traffic", what: "request metrics" },
+	{ key: "size", what: "the stored size" },
+	{ key: "objects", what: "the object count" },
+] as const;
 
 const RANGE_PARAMS = { range: parseAsStringLiteral(USAGE_RANGE_VALUES).withDefault("7d") };
 
@@ -112,9 +113,9 @@ export function UsageSection({ resource, environmentId }: { resource: Resource; 
 	});
 	const results = [traffic, size, objects];
 	const errors = {
-		traffic: useHeldError(traffic.error, retrying(traffic)),
-		size: useHeldError(size.error, retrying(size)),
-		objects: useHeldError(objects.error, retrying(objects)),
+		traffic: useHeldRead(traffic),
+		size: useHeldRead(size),
+		objects: useHeldRead(objects),
 	};
 	const loading = [traffic, size, objects].some((result) => result.isLoading && !failedRead(result));
 	const endMs = Math.max(...results.map((result) => result.dataUpdatedAt));
@@ -137,7 +138,8 @@ export function UsageSection({ resource, environmentId }: { resource: Resource; 
 		</ToggleGroup>
 	);
 	const queries = { traffic, size, objects };
-	const anyFailed = Object.values(errors).some((error) => error !== null);
+	const failed = SOURCES.filter((source) => errors[source.key] !== null);
+	const anyFailed = failed.length > 0;
 	return (
 		<Section title="Usage" actions={toggle} card={false}>
 			<StorageMeter storage={storage} />
@@ -148,11 +150,16 @@ export function UsageSection({ resource, environmentId }: { resource: Resource; 
 					<EmptyState title="No usage in this range" />
 				</div>
 			) : (
-				<div className="grid grid-cols-1 gap-3 min-[1100px]:grid-cols-2">
-					{CHARTS.map((chart) => {
-						const query = queries[chart.source];
-						const error = errors[chart.source];
-						return error === null ? (
+				<>
+					{anyFailed && (
+						<PartialError
+							title={`Couldn’t load ${new Intl.ListFormat("en").format(failed.map((source) => source.what))}`}
+							error={errors[failed[0]!.key]}
+							onRetry={async () => await Promise.all(failed.map(async (source) => await queries[source.key].refetch()))}
+						/>
+					)}
+					<div className="grid grid-cols-1 gap-3 min-[1100px]:grid-cols-2">
+						{CHARTS.filter((chart) => errors[chart.source] === null).map((chart) => (
 							<UsageChart
 								key={chart.title}
 								title={chart.title}
@@ -163,18 +170,9 @@ export function UsageSection({ resource, environmentId }: { resource: Resource; 
 								format={chart.format}
 								className={chart.className}
 							/>
-						) : (
-							<div key={chart.title} className={cn("rounded-card bg-panel", chart.className)}>
-								<ErrorState
-									error={error}
-									what={chart.title.toLowerCase()}
-									rpc={chart.source === "traffic" ? requestMetricsRpc : metricsRpc}
-									onRetry={async () => await query.refetch()}
-								/>
-							</div>
-						);
-					})}
-				</div>
+						))}
+					</div>
+				</>
 			)}
 		</Section>
 	);

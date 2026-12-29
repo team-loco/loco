@@ -4,10 +4,11 @@ import { BoxIcon, CheckIcon, GlobeIcon } from "lucide-react";
 import { ResourceOrder, type Resource } from "@gen/loco/resource/v1/resource_pb";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
+import { PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { CommandGroup, CommandItem } from "@/components/design/Command";
 import { FilterPopover } from "@/components/design/FilterPopover";
-import { getErrorMessage } from "@/lib/error-handler";
+import { useHeldRead } from "@/hooks/useHeldError";
 
 const RESOURCE_PAGE_SIZE = 20;
 
@@ -41,6 +42,7 @@ export function MetricResources({
 			getNextPageParam: (last) => last.nextPageToken || undefined,
 		},
 	);
+	const failure = useHeldRead(pages);
 	const listed = pages.data?.pages.flatMap((page) => page.resources) ?? [];
 	const pinned = selected.filter((resource) => !listed.some((item) => item.id === resource.id));
 	let value = pending ? "Loading resources…" : "All resources";
@@ -73,8 +75,8 @@ export function MetricResources({
 			onSearch={setSearch}
 			width="w-max min-w-(--anchor-width) max-w-[min(20rem,calc(100vw-32px))]"
 			footer={
-				pages.error === null ? undefined : (
-					<span role="alert">{getErrorMessage(pages.error, "Could not search resources")}</span>
+				failure === null ? undefined : (
+					<PartialError title="Couldn’t search resources" error={failure} onRetry={pages.refetch} />
 				)
 			}
 		>
@@ -94,7 +96,7 @@ export function MetricResources({
 					)}
 					{pinned.length > 0 && <CommandGroup heading="Selected">{pinned.map(option)}</CommandGroup>}
 					<CommandGroup>{listed.map(option)}</CommandGroup>
-					{pages.isPending && (
+					{pages.isPending && failure === null && (
 						<div role="status" className="px-3 py-2 text-[12px] text-fg3">
 							Loading resources…
 						</div>

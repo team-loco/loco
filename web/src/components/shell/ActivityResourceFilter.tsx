@@ -4,9 +4,10 @@ import { ResourceOrder, type Resource } from "@gen/loco/resource/v1/resource_pb"
 import { BoxIcon, CheckIcon } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 
+import { PartialError } from "@/components/design/ErrorState";
 import { CommandGroup, CommandItem } from "@/components/design/Command";
 import { FilterPopover } from "@/components/design/FilterPopover";
-import { getErrorMessage } from "@/lib/error-handler";
+import { useHeldRead } from "@/hooks/useHeldError";
 
 const RESOURCE_PAGE_SIZE = 20;
 
@@ -30,6 +31,7 @@ export function ActivityResourceFilter({
 		{ workspaceId, query, pageSize: RESOURCE_PAGE_SIZE, orderBy: ResourceOrder.NAME, pageToken: "" },
 		{ pageParamKey: "pageToken", getNextPageParam: (last) => last.nextPageToken || undefined },
 	);
+	const failure = useHeldRead(pages);
 	const listed = pages.data?.pages.flatMap((page) => page.resources) ?? [];
 	const pinned =
 		selected !== undefined && matchesSearch(selected, query) && !listed.some((r) => r.id === selected.id)
@@ -63,8 +65,8 @@ export function ActivityResourceFilter({
 						}
 			}
 			footer={
-				pages.error === null ? undefined : (
-					<span role="alert">{getErrorMessage(pages.error, "Could not search resources")}</span>
+				failure === null ? undefined : (
+					<PartialError title="Couldn’t search resources" error={failure} onRetry={pages.refetch} />
 				)
 			}
 		>
@@ -84,7 +86,7 @@ export function ActivityResourceFilter({
 					)}
 					{pinned.map((r) => option(r, close))}
 					<CommandGroup>{listed.map((r) => option(r, close))}</CommandGroup>
-					{pages.isPending && (
+					{pages.isPending && failure === null && (
 						<div role="status" className="px-3 py-2 text-[12px] text-fg3">
 							Loading resources…
 						</div>

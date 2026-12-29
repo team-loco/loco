@@ -1,4 +1,3 @@
-import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { DashboardWidget, ServiceMapWidget as MapSettings } from "@gen/loco/user/v1/preferences_pb";
 import { ArrowRightIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
 import { useState } from "react";
@@ -6,7 +5,7 @@ import { Link } from "react-router";
 
 import { Button } from "@/components/design/Button";
 import { EmptyState } from "@/components/design/EmptyState";
-import { ErrorState } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
@@ -27,12 +26,13 @@ import { drawnMap } from "./lines";
 import { LineToggle } from "./LineToggle";
 import { MapCanvas, createDetailsHandle } from "./MapCanvas";
 import { OpenOnProblem } from "./OpenOnProblem";
-import { MapError } from "./MapError";
+import { FailedReads } from "@/components/design/FailedReads";
 import { useBoxes } from "./useBoxes";
 import { useDragPan } from "./useDragPan";
 import { useMapLayout } from "./useMapLayout";
 import { useServiceMap, type MapScope } from "./useServiceMap";
 import { trafficEdges, useTraffic } from "./useTraffic";
+import { mapFailures } from "./map-failures";
 import { TrafficStatus } from "./TrafficStatus";
 
 const HEIGHT = 280;
@@ -137,7 +137,11 @@ function WidgetBody({
 		refetch: refetchTraffic,
 	} = useTraffic(scope, graph?.nodes, onScreen && kind === "traffic");
 	if (error !== null)
-		return <ErrorState error={error} what="the service map" rpc={listWorkspaceResources} onRetry={refetch} />;
+		return (
+			<div className="p-3">
+				<PartialError title="Couldn’t load the service map" error={error} onRetry={refetch} />
+			</div>
+		);
 	if (total !== undefined) return <EmptyState title={`${formatTotal(total)} resources`} />;
 	if (graph?.nodes.length === 0)
 		return (
@@ -153,12 +157,20 @@ function WidgetBody({
 	if (layoutError !== null)
 		return (
 			<div className="p-2">
-				<MapError title="Couldn’t draw the map" error={layoutError} onRetry={retry} />
+				<PartialError title="Couldn’t draw the map" error={layoutError} onRetry={retry} />
 			</div>
 		);
 	const loaded = graph !== undefined && saved !== undefined;
 	if (!loaded || layout === undefined) return <Skeleton className="w-full" style={{ height: HEIGHT }} />;
 	const called = trafficEdges(traffic, graph.nodes);
+	const failures = mapFailures({
+		kind,
+		layout: { error: boxesError, retry: refetchBoxes },
+		jobRuns: { error: jobRunsError, retry: refetch },
+		references: { error: referencesError, retry: refetch },
+		traffic,
+		trafficLines: { error: trafficError, retry: refetchTraffic },
+	});
 	const drawn = drawnMap({
 		resting: layout,
 		held: null,
@@ -171,16 +183,9 @@ function WidgetBody({
 	const read = kind === "variables" ? !linesUnknown : traffic?.state === "read";
 	return (
 		<div ref={seen}>
-			{boxesError !== null && (
-				<div className="p-2">
-					<MapError title="Couldn’t load the saved layout" error={boxesError} onRetry={refetchBoxes} />
-				</div>
-			)}
-			{jobRunsError !== null && (
-				<div className="p-2">
-					<MapError title="Couldn’t load job runs" error={jobRunsError} onRetry={refetch} />
-				</div>
-			)}
+			<div className="empty:hidden [&:not(:empty)]:p-2">
+				<FailedReads failures={failures} />
+			</div>
 			<div ref={measure}>
 				{width > 0 && (
 					<Frame
@@ -199,15 +204,9 @@ function WidgetBody({
 						edges={called}
 						left={left}
 						drawn={graph.nodes.length}
-						error={trafficError}
-						onRetry={refetchTraffic}
+						failed={trafficError !== null}
 						onShowVariables={showVariables}
 					/>
-				</div>
-			)}
-			{kind === "variables" && referencesError !== null && (
-				<div className="p-2">
-					<MapError title="Couldn’t load the lines" error={referencesError} onRetry={refetch} />
 				</div>
 			)}
 		</div>

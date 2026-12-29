@@ -8,6 +8,7 @@ import { useMyScopes } from "@/hooks/useMyScopes";
 
 import { entityNode } from "./model";
 import type { EntityNode } from "./model";
+import { failedRead, useHeldReads } from "@/hooks/useHeldError";
 
 // Each list the picker sends asks for one page of this many.
 export const CHOICE_PAGE = 40;
@@ -22,9 +23,9 @@ export interface AccessChoices {
 	workspacesLoading: boolean;
 	resourcesLoading: boolean;
 	error: unknown;
-	/** The message for an error that carries none. */
-	errorFallback: string;
-	retry: () => void;
+	/** What failed to load, for the banner's title. */
+	errorWhat: string;
+	retry: () => Promise<unknown>;
 }
 
 /**
@@ -112,17 +113,18 @@ export function useAccessChoices({
 			: Math.max(0, wsPage.totalCount - wsPage.workspaces.length);
 
 	const resourceLists = searchesOrg ? [orgResQuery, ...resourceQueries] : resourceQueries;
-	const resourcesError = resourceLists.find((q) => q.error !== null)?.error ?? null;
+	const error = useHeldReads([wsQuery, ...resourceLists]);
 	return {
 		workspaces: slash !== -1 ? [] : owned !== null ? listed.filter(named) : listed,
 		resources: [...orgResources, ...resources],
 		more: workspacesMore + resourcesMore,
 		workspacesLoading: listsWorkspaces && wsQuery.isPending,
 		resourcesLoading: resourceLists.some((q) => q.isPending && q.fetchStatus !== "idle"),
-		error: wsQuery.error ?? resourcesError,
-		errorFallback: wsQuery.error === null ? "Failed to load resources" : "Failed to load workspaces",
-		retry: () => {
-			for (const q of [wsQuery, ...resourceLists]) if (q.error !== null) void q.refetch();
-		},
+		error,
+		errorWhat: failedRead(wsQuery) ? "workspaces" : "resources",
+		retry: async () =>
+			await Promise.all(
+				[wsQuery, ...resourceLists].filter((q) => q.error !== null).map(async (q) => await q.refetch()),
+			),
 	};
 }

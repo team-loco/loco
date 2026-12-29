@@ -40,7 +40,7 @@ test("deletion stays disabled when the impact check fails and Retry restores it"
 		},
 	});
 	await setup(undefined, api);
-	await expect.element(page.getByText("Account check unavailable.", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("Couldn’t check account deletion", { exact: true })).toBeVisible();
 	await expect.element(deleteButton()).toBeDisabled();
 	failed = false;
 	await page.getByRole("button", { name: "Retry", exact: true }).click();
@@ -173,7 +173,7 @@ test("active sessions retry reads, label devices and allow retrying a failed inl
 		},
 	});
 	await setup(<PersonalSettings />, api);
-	await expect.element(page.getByText("Session list unavailable.", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("Couldn’t load active sessions", { exact: true })).toBeVisible();
 	failed = false;
 	await page.getByRole("button", { name: "Retry", exact: true }).click();
 	const sessions = page.getByRole("table", { name: "Active sessions", exact: true });

@@ -10,6 +10,8 @@ import {
 } from "@gen/loco/webhook/v1/webhook-WebhookService_connectquery";
 import { useState } from "react";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { CheckIcon, CopyIcon, RotateCwIcon } from "lucide-react";
 import { CopyId } from "@/components/design/CopyId";
@@ -22,7 +24,7 @@ import { useCopy } from "@/hooks/useCopy";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { useNow } from "@/hooks/useNow";
 import { useTokenPage } from "@/hooks/useTokenPage";
-import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
+import { toastConnectError } from "@/lib/error-handler";
 import { formatTotal, tokenPageLabel, tokenPager } from "@/lib/paging";
 import { formatClock, formatDate, maybeTsMs, tsMs } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -137,6 +139,7 @@ function WebhookDetail({
 		tokens,
 		{ refetchInterval: 15_000, placeholderData: keepPreviousData },
 	);
+	const loadError = useHeldError(query.data === undefined ? query.error : null, retrying(query));
 	const loaded = query.data?.deliveries ?? [];
 	// The shown page stays while the next one loads, so the pressed button keeps its keyboard focus.
 	const pager = tokenPager(tokens, nextPageToken, (next) => {
@@ -268,14 +271,13 @@ function WebhookDetail({
 					</ToggleGroup>
 				</div>
 				{query.data !== undefined && query.isRefetchError && (
-					<p role="alert" className="m-0 text-bad-fg">
-						{getErrorMessage(query.error, "Could not refresh deliveries")}
-					</p>
+					<PartialError title="Couldn’t refresh deliveries" error={query.error} onRetry={query.refetch} />
 				)}
 				<DeliveryList
 					deliveries={loaded}
-					isLoading={query.isPending}
-					error={query.data === undefined ? query.error : null}
+					isLoading={query.isPending && loadError === null}
+					error={loadError}
+					onRetry={query.refetch}
 					onRedeliver={(deliveryId) => {
 						const eventType = loaded.find((d) => d.id === deliveryId)?.eventType ?? "event";
 						redeliver.mutate(
@@ -295,16 +297,6 @@ function WebhookDetail({
 					redelivering={redeliver.isPending}
 					empty={filter === ALL ? "No deliveries" : "No failed deliveries"}
 				/>
-				{query.error !== null && (
-					<Button
-						variant="outline"
-						onClick={() => {
-							if (!query.isFetching) void query.refetch();
-						}}
-					>
-						Retry deliveries
-					</Button>
-				)}
 				<Pager
 					label={tokenPageLabel(pager.page, size, loaded.length, total)}
 					page={pager.page}
@@ -328,6 +320,7 @@ function DeliveryList({
 	deliveries,
 	isLoading,
 	error,
+	onRetry,
 	empty,
 	onRedeliver,
 	redelivering,
@@ -335,6 +328,7 @@ function DeliveryList({
 	deliveries: WebhookDelivery[];
 	isLoading: boolean;
 	error: unknown;
+	onRetry: () => Promise<unknown>;
 	empty: string;
 	onRedeliver: (id: string) => void;
 	redelivering: boolean;
@@ -351,7 +345,7 @@ function DeliveryList({
 		);
 	}
 	if (error !== null) {
-		return <p className="m-0 py-6 text-center text-bad-fg">{getErrorMessage(error, "Failed to load deliveries")}</p>;
+		return <PartialError title="Couldn’t load deliveries" error={error} onRetry={onRetry} />;
 	}
 	if (deliveries.length === 0) return <p className="m-0 py-6 text-center text-fg3">{empty}</p>;
 	return (

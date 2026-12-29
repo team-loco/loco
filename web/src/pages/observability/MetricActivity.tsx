@@ -2,9 +2,9 @@ import { createQueryOptions, useTransport } from "@connectrpc/connect-query";
 import { useQuery } from "@tanstack/react-query";
 import { listEvents } from "@gen/loco/event/v1/event-EventService_connectquery";
 import { ArrowUpRightIcon } from "lucide-react";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
-import { ErrorState } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
 import { ACTIVITY_EVENT_TYPES, runtimeEvent } from "@/lib/runtime-events";
 import { formatHourMinute, msToTimestamp, tsMs } from "@/lib/time";
@@ -44,10 +44,10 @@ export function MetricActivity({
 		),
 		refetchInterval: range.kind === "relative" ? 60000 : false,
 	});
-	const error = useHeldError(query.error, retrying(query));
+	const error = useHeldRead(query);
 	let content;
 	if (error !== null)
-		content = <ErrorState error={error} what="replica activity" rpc={listEvents} onRetry={query.refetch} />;
+		content = <PartialError title="Couldn’t load replica activity" error={error} onRetry={query.refetch} />;
 	else if (query.isLoading) content = <Skeleton className="h-32" />;
 	else if (query.data?.events.length === 0)
 		content = <p className="my-auto py-8 text-[12px] text-fg3">No replica activity in this range</p>;

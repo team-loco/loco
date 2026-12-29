@@ -5,8 +5,8 @@ import { UsersIcon } from "lucide-react";
 import { parseAsNumberLiteral, parseAsString, useQueryStates } from "nuqs";
 
 import { useTokenPage, useShownPage } from "@/hooks/useTokenPage";
+import { ErrorState } from "@/components/design/ErrorState";
 import { SearchInput } from "@/components/design/SearchInput";
-import { ErrorCard } from "@/components/ErrorCard";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";
 import { Page, PageHeader, Section } from "@/components/design/Page";
@@ -99,8 +99,8 @@ export function SystemUsers() {
 					/>
 				}
 			>
-				{page.error !== null ? (
-					<ErrorCard error={page.error} fallbackMessage="Failed to load the users" minHeight="min-h-48" />
+				{loaded.error !== null ? (
+					<ErrorState error={loaded.error} what="the users" rpc={listUsers} onRetry={page.refetch} />
 				) : (
 					<>
 						<DataTable

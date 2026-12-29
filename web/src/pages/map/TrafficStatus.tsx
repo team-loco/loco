@@ -7,7 +7,6 @@ import { useTimePreferences } from "@/lib/useTimePreferences";
 import type { TrafficWindow } from "@/lib/traffic";
 
 import { INTERNET, type TrafficEdge } from "./graph";
-import { MapError } from "./MapError";
 import type { Traffic } from "./useTraffic";
 
 /** Periods shorter than this are told to the second. */
@@ -37,8 +36,7 @@ export function TrafficStatus({
 	edges,
 	left,
 	drawn,
-	error,
-	onRetry,
+	failed,
 	onShowVariables,
 }: {
 	traffic: Traffic | undefined;
@@ -47,16 +45,11 @@ export function TrafficStatus({
 	/** How many of the `drawn` resources the read leaves out. */
 	left: number;
 	drawn: number;
-	error: unknown;
-	onRetry: () => Promise<unknown>;
+	/** The traffic read failed; the map shows it. */
+	failed: boolean;
 	onShowVariables: () => void;
 }) {
 	const periodText = usePeriodText();
-	const failure = error !== null && (
-		<Below>
-			<MapError title="Couldn’t load the traffic lines" error={error} onRetry={onRetry} />
-		</Below>
-	);
 	const variables = (
 		<Button variant="outline" size="sm" onClick={onShowVariables}>
 			Show variables
@@ -64,7 +57,7 @@ export function TrafficStatus({
 	);
 	if (traffic === undefined)
 		return (
-			failure || (
+			!failed && (
 				<p role="status" className="m-0 text-[12.5px] text-fg3">
 					Reading traffic…
 				</p>
@@ -72,23 +65,14 @@ export function TrafficStatus({
 		);
 	if (traffic.state === "tooMuch")
 		return (
-			<>
-				{failure}
-				<Below>
-					<Notice action={variables}>There is too much traffic in this environment to draw lines.</Notice>
-				</Below>
-			</>
+			<Below>
+				<Notice action={variables}>There is too much traffic in this environment to draw lines.</Notice>
+			</Below>
 		);
 	const period = traffic.period === undefined ? "" : ` ${periodText(traffic.period)}`;
 	const between = edges.some((edge) => edge.from !== INTERNET);
 	return (
 		<>
-			{failure}
-			{traffic.internetError !== undefined && (
-				<Below>
-					<MapError title="Couldn’t load the calls from the internet" error={traffic.internetError} onRetry={onRetry} />
-				</Below>
-			)}
 			{between ? (
 				<p className="m-0 text-[12.5px] text-fg3">Calls seen{period}. Only calls seen in that time have a line.</p>
 			) : (

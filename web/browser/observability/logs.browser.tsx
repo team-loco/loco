@@ -7,6 +7,7 @@ import {
 	ObservabilityService,
 	type LogEntry,
 } from "@gen/loco/observability/v1/observability_pb";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderTraces, traceApi } from "./trace-fixture";
@@ -50,6 +51,53 @@ for (const pending of [false, true])
 		const info = page.getByRole("group", { name: "Log levels" }).getByRole("button", { name: /^Info/ });
 		await expect.element(info).toMatchTextContent(pending ? "—" : "1");
 	});
+
+test("a live tail that fails after delivering lines shows the banner above them, and Retry keeps the banner and the lines until it connects", async () => {
+	const api = logsApi();
+	const reconnect = api.hold<never>();
+	let streams = 0;
+	api.on(ObservabilityService, {
+		queryLogs: () => ({ entries: [] }),
+		async *tailLogs() {
+			streams += 1;
+			if (streams === 1) {
+				yield await Promise.resolve({
+					entries: [
+						create(LogEntrySchema, {
+							timestamp: timestampFromMs(Date.now()),
+							level: LogLevel.INFO,
+							body: "Streamed before the failure",
+							resourceId: "res-1",
+						}),
+					],
+					cursor: "c1",
+				});
+				throw new ConnectError("no longer allowed", Code.PermissionDenied);
+			}
+			if (streams === 2) await reconnect.response;
+			await new Promise(() => undefined);
+		},
+	});
+	await renderLogs(api, "&view=logs");
+	const line = page.getByText("Streamed before the failure", { exact: true });
+	const banner = page.getByRole("alert").filter({ hasText: "Couldn’t load logs" });
+	await expect.element(line).toBeVisible();
+	await expect.element(banner).toBeVisible();
+	await expect.element(banner).not.toMatchTextContent("no longer allowed");
+	await banner.getByRole("button", { name: "Retry", exact: true }).click();
+	await expect.poll(() => streams).toBe(2);
+	await expect.element(banner.getByRole("button", { name: /Retrying$/ })).toHaveAttribute("aria-busy", "true");
+	// The second connection fails after a while; the tail retries and the banner stays up throughout.
+	await new Promise((resolve) => setTimeout(resolve, 2000));
+	await expect.element(banner.getByRole("button", { name: /Retrying$/ })).toHaveAttribute("aria-busy", "true");
+	reconnect.fail(new ConnectError("unavailable", Code.Unavailable));
+	await expect.poll(() => streams, { timeout: 5000 }).toBe(3);
+	await expect.element(banner).not.toBeInTheDocument();
+	await expect.element(line).toBeVisible();
+	expect(page.getByText("Streamed before the failure", { exact: true }).elements()).toHaveLength(1);
+	const cursors = api.requests(ObservabilityService, "tailLogs").map((request) => request.params?.cursor);
+	expect(cursors).toEqual(["", "c1", "c1", "c1"].slice(0, cursors.length));
+});
 
 test("Live/Pause keeps focus and volume while pending, suppresses duplicate starts and resumes a fixed window", async () => {
 	const api = logsApi();

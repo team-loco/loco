@@ -8,7 +8,7 @@ import { Scope } from "@gen/loco/token/v1/token_pb";
 import { listUserOrgs } from "@gen/loco/org/v1/org-OrgService_connectquery";
 
 import { useAuth } from "@/auth/AuthProvider";
-import { ErrorCard } from "@/components/ErrorCard";
+import { ErrorState } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { EmptyState } from "@/components/design/EmptyState";
 import { LimitCount, LimitedAction } from "@/components/design/LimitedAction";
@@ -51,13 +51,13 @@ export function Organizations() {
 	const [createOrgOpen, setCreateOrgOpen] = useQueryState("new", parseAsInteger.withDefault(0));
 	const scopes = useMyScopes();
 	const [params, setParams] = useQueryStates(PAGE_PARAMS, { history: "replace" });
-	const { query, nextPageToken, total } = useTokenPage(
+	const { query, error, nextPageToken, total } = useTokenPage(
 		listUserOrgs,
 		{ userId: user?.id ?? "", pageSize: params.size },
 		params.pages,
 		{ enabled: user !== null },
 	);
-	const { isLoading, error } = query;
+	const { isLoading, refetch } = query;
 	const orgs = query.data?.orgs ?? [];
 	const pager = tokenPager(params.pages, nextPageToken, (pages) => {
 		void setParams({ pages });
@@ -92,11 +92,11 @@ export function Organizations() {
 	};
 
 	const renderBody = () => {
+		if (error !== null) {
+			return <ErrorState error={error} what="organizations" rpc={listUserOrgs} onRetry={refetch} />;
+		}
 		if (isLoading) {
 			return <OrgListSkeleton />;
-		}
-		if (error) {
-			return <ErrorCard error={error} fallbackMessage="Failed to load organizations" minHeight="min-h-48" />;
 		}
 		if (orgs.length === 0 && params.pages.length === 0) {
 			return (

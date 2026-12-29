@@ -1,6 +1,7 @@
 import { ActivityIcon } from "lucide-react";
 
-import { ErrorCard } from "@/components/ErrorCard";
+import { listTelemetryFreshness } from "@gen/loco/cluster/v1/cluster-ClusterAdminService_connectquery";
+import { ErrorState } from "@/components/design/ErrorState";
 import { EmptyState } from "@/components/design/EmptyState";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Notice } from "@/components/design/Notice";
@@ -88,7 +89,12 @@ export function SystemControlPlane() {
 	if (freshness.isLoading) return <PageLoading />;
 	if (freshness.error !== null) {
 		return (
-			<ErrorCard error={freshness.error} fallbackMessage="Failed to load the control plane" minHeight="min-h-48" />
+			<ErrorState
+				error={freshness.error}
+				what="the control plane"
+				rpc={listTelemetryFreshness}
+				onRetry={freshness.refetch}
+			/>
 		);
 	}
 	const own = freshness.data?.clusters.find((c) => c.clusterId === CONTROL_PLANE);

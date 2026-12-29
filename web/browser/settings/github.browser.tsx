@@ -86,7 +86,9 @@ test("the dialog says when the person can see none of the affected services", as
 test("nothing can be disconnected while what it affects is unknown", async () => {
 	const api = await renderSection(new ConnectError("Sources unavailable", Code.Unavailable));
 	await disconnectButton("acme").click();
-	await expect.element(dialog.getByText("Sources unavailable", { exact: false })).toBeVisible();
+	await expect
+		.element(dialog.getByText("Couldn’t load the services and jobs that use it", { exact: true }))
+		.toBeVisible();
 	await expect.element(confirmButton).toBeDisabled();
 	await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
 	expect(api.requests(GitHubService, "disconnectInstallation")).toHaveLength(0);

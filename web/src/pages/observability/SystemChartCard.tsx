@@ -1,8 +1,7 @@
-import { queryMetrics } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import type { UseQueryResult } from "@tanstack/react-query";
 
-import { retrying, useHeldError } from "@/hooks/useHeldError";
-import { ErrorState } from "@/components/design/ErrorState";
+import { useHeldReads } from "@/hooks/useHeldError";
+import { PartialError } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
 
 import { MetricChart, type ChartSeries, type PinAction } from "./MetricChart";
@@ -31,10 +30,7 @@ export function SystemChartCard({
 	to: number;
 	actions: (t: number) => PinAction[];
 }) {
-	const failed = useHeldError(
-		results.find((r) => r.error !== null)?.error ?? null,
-		results.some((r) => retrying(r)),
-	);
+	const failed = useHeldReads(results);
 	const loading = failed === null && results.some((r) => r.isLoading);
 	return (
 		<section aria-label={title} className="flex min-w-0 flex-col gap-3.5 rounded-card bg-panel px-5 pt-[18px] pb-4">
@@ -43,10 +39,9 @@ export function SystemChartCard({
 				<span className="font-mono text-[12px] text-fg3">{noun}</span>
 			</div>
 			{failed !== null ? (
-				<ErrorState
+				<PartialError
+					title={`Couldn’t load ${title.toLowerCase()}`}
 					error={failed}
-					what={title}
-					rpc={queryMetrics}
 					onRetry={async () => await Promise.all(results.map(async (r) => await r.refetch()))}
 				/>
 			) : loading ? (

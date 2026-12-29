@@ -1,4 +1,5 @@
 import { MetricCard } from "./MetricCard";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { useState, type ReactNode } from "react";
 import { createQueryOptions, useTransport } from "@connectrpc/connect-query";
 import { useQueries, useQuery } from "@tanstack/react-query";
@@ -11,21 +12,21 @@ import {
 } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import { RocketIcon, ScrollTextIcon } from "lucide-react";
 import { Button } from "@/components/design/Button";
-import { ErrorState } from "@/components/design/ErrorState";
+import { ErrorState, PartialError } from "@/components/design/ErrorState";
+import { FailedReads } from "@/components/design/FailedReads";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Section } from "@/components/design/Page";
 import { SegmentedChoice } from "@/components/design/SegmentedChoice";
 import { SearchInput } from "@/components/design/SearchInput";
 import { ToggleChip } from "@/components/design/ToggleChip";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { failedRead, useHeldError, useHeldRead, useHeldReads } from "@/hooks/useHeldError";
 import { aroundWindow, resolveWindow, stepSeconds, windowSpan } from "@/lib/obs-time";
 import { msToTimestamp } from "@/lib/time";
 import { formatCpu, formatMemory, BYTES_PER_MI, MILLI_PER_CORE } from "@/lib/quantity";
 import { MARKER_DEPLOYMENTS } from "@/lib/deploy-markers";
 import { formatPercent } from "@/lib/compute-chart";
 import { TRAFFIC_METRICS, trafficValue } from "@/lib/traffic";
-import { getErrorMessage } from "@/lib/error-handler";
 import { useObs, useObsNow } from "./context";
 import { NoTelemetry } from "./NoTelemetry";
 import { ViewHeader } from "./ViewHeader";
@@ -100,7 +101,7 @@ export function MetricsView() {
 	const selected = selectedQueries.flatMap((q) => (q.data?.resource === undefined ? [] : [q.data.resource]));
 	const ready = !environmentLoading && !resourcesLoading;
 	const resolving = selectedQueries.some((q) => q.isPending);
-	const selectedError = selectedQueries.find((q) => q.error !== null)?.error ?? null;
+	const selectedError = useHeldReads(selectedQueries);
 	const selectionReady = !resolving && selectedError === null;
 	const resourceIds = selected.map((r) => r.id);
 	const single = selected.length === 1;
@@ -296,10 +297,8 @@ export function MetricsView() {
 			<MetricCard
 				title={title}
 				series={override ?? series[index] ?? []}
-				loading={pageLoading || results.some((result) => result.isLoading)}
-				fetching={results.some((result) => result.isFetching)}
-				error={results.find((result) => result.error !== null)?.error ?? null}
-				retry={async () => await Promise.all(results.map(async (q) => await q.refetch()))}
+				loading={pageLoading || results.some((result) => result.isLoading && !failedRead(result))}
+				failed={results.some(failedRead)}
 				from={from}
 				to={to}
 				unit={unit}
@@ -326,13 +325,36 @@ export function MetricsView() {
 		allMetricsFailed ? metricQueries[0]!.error : null,
 		metricsFetching && !metricsRecovered,
 	);
-	const regionError = useHeldError(regionQuery.error, retrying(regionQuery));
+	const regionError = useHeldRead(regionQuery);
+	const chartError = useHeldReads(metricQueries);
+	const chartFailures = [
+		{
+			what: prefs.traffic === "Requests" ? "requests" : "server errors",
+			reads: [queries[2]!, ...(prefs.traffic === "5xx" ? [queries[3]!] : [])],
+			visible: showTraffic,
+		},
+		{ what: "response time", reads: [latencyQuery], visible: showTraffic },
+		{ what: "CPU", reads: [queries[0]!], visible: true },
+		{ what: "memory", reads: [queries[1]!], visible: true },
+		{ what: "network", reads: [queries[5]!, queries[6]!], visible: single },
+	].flatMap(({ what, reads, visible }) => {
+		if (!visible || !reads.some(failedRead)) return [];
+		const error = reads.find((read) => read.error !== null)?.error ?? chartError;
+		return [{ what, error, retry: async () => await Promise.all(reads.map(async (read) => await read.refetch())) }];
+	});
+	const tooBroad = chartFailures.some(
+		({ error }) => error instanceof ConnectError && error.code === Code.FailedPrecondition,
+	);
 	let selectionError: ReactNode;
 	if (selectedError !== null)
 		selectionError = (
-			<p role="alert" className="text-sm text-bad-fg">
-				{getErrorMessage(selectedError, "Could not load selected resources")}
-			</p>
+			<PartialError
+				title="Couldn’t load the selected resources"
+				error={selectedError}
+				onRetry={async () =>
+					await Promise.all(selectedQueries.filter((q) => q.error !== null).map(async (q) => await q.refetch()))
+				}
+			/>
 		);
 	if (regionError !== null) {
 		return (
@@ -436,6 +458,12 @@ export function MetricsView() {
 		<>
 			<ViewHeader />
 			{filters}
+			<FailedReads
+				failures={chartFailures}
+				{...(tooBroad
+					? { detail: "The query covers too much data. Shorten the time range or narrow the filters." }
+					: {})}
+			/>
 			{showTraffic && (
 				<Section title="Traffic" card={false}>
 					<div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -469,7 +497,6 @@ export function MetricsView() {
 						)}
 						<MetricCard
 							title="Response time"
-							rpc={pathMode ? queryRequestMetrics : queryMetrics}
 							filter={
 								pathMode && (
 									<form
@@ -506,10 +533,8 @@ export function MetricsView() {
 								)
 							}
 							series={latencySeries}
-							loading={pageLoading || latencyQuery.isLoading}
-							fetching={latencyQuery.isFetching}
-							error={latencyQuery.error}
-							retry={latencyQuery.refetch}
+							loading={pageLoading || (latencyQuery.isLoading && !failedRead(latencyQuery))}
+							failed={failedRead(latencyQuery)}
 							from={from}
 							to={to}
 							unit="ms"

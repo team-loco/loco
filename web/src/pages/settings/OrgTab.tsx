@@ -1,4 +1,4 @@
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { type TimePreferences, formatDate, maybeTsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { useMutation, useQuery } from "@connectrpc/connect-query";
@@ -241,8 +241,8 @@ export function OrgTab({
 		pageSize: NAMED_WITH_RESOURCES,
 		includeTotalCount: true,
 	});
-	const listedError = useHeldError(listed.query.error, retrying(listed.query));
-	const withResourcesError = useHeldError(withResources.error, retrying(withResources));
+	const listedError = useHeldRead(listed.query);
+	const withResourcesError = useHeldRead(withResources);
 	const [newOpen, setNewOpen] = useState(false);
 	const [deleteOpen, setDeleteOpen] = useState(false);
 

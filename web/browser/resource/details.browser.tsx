@@ -236,8 +236,29 @@ test("the resource switcher keeps its filter when the list fails to load", async
 	});
 	await renderResource(fixture);
 	await page.getByRole("button", { name: "Switch resource", exact: true }).click();
-	await expect.element(page.getByText("Couldn’t load resources.", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("Couldn’t load resources", { exact: true })).toBeVisible();
 	await expect.element(page.getByPlaceholder("Filter resources", { exact: true })).toBeVisible();
+});
+
+test("the resource switcher keeps its error with a busy Retry while a retry is in flight", async () => {
+	const fixture = resourceFixture();
+	const retried = fixture.api.hold<{ resources: never[] }>();
+	let reads = 0;
+	fixture.api.on(ResourceService, {
+		listWorkspaceResources: async () => {
+			reads += 1;
+			if (reads === 1) throw new ConnectError("down", Code.Unavailable);
+			return await retried.response;
+		},
+	});
+	await renderResource(fixture);
+	await page.getByRole("button", { name: "Switch resource", exact: true }).click();
+	const banner = page.getByRole("alert").filter({ hasText: "Couldn’t load resources" });
+	await banner.getByRole("button", { name: "Retry", exact: true }).click();
+	await expect.element(banner.getByRole("button", { name: /Retrying$/ })).toHaveAttribute("aria-busy", "true");
+	expect(reads).toBeGreaterThan(1);
+	retried.release({ resources: [] });
+	await expect.element(banner).not.toBeInTheDocument();
 });
 
 test("restart cancellation sends nothing, confirmation sends the source once and failure is shown", async () => {

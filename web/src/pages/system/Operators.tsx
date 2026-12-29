@@ -5,7 +5,7 @@ import { SearchXIcon, ShieldCheckIcon, UserPlusIcon } from "lucide-react";
 import { parseAsString, useQueryStates } from "nuqs";
 import { useState } from "react";
 
-import { ErrorCard } from "@/components/ErrorCard";
+import { ErrorState } from "@/components/design/ErrorState";
 import { Badge } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
@@ -16,6 +16,7 @@ import { useMyScopes } from "@/hooks/useMyScopes";
 import { effectiveRole, roleSource, SYSTEM_ROLE_LABEL, systemAccess } from "@/lib/system";
 
 import { GrantRoleDialog, OperatorRowMenu } from "./OperatorActions";
+import { useHeldRead } from "@/hooks/useHeldError";
 
 const PARAMS = { q: parseAsString.withDefault("") };
 
@@ -86,6 +87,7 @@ export function SystemOperators() {
 	const [{ q }, setParams] = useQueryStates(PARAMS, { history: "replace" });
 	const [granting, setGranting] = useState(false);
 	const needle = q.trim().toLowerCase();
+	const rolesError = useHeldRead(roles);
 	const all = roles.data?.holders ?? [];
 	const holders = all.filter((h) => h.email.toLowerCase().includes(needle));
 	const unclaimed = (roles.data?.unclaimed ?? []).filter((u) => u.email.toLowerCase().includes(needle));
@@ -123,8 +125,8 @@ export function SystemOperators() {
 					)
 				}
 			/>
-			{roles.error !== null ? (
-				<ErrorCard error={roles.error} fallbackMessage="Failed to load the operators" minHeight="min-h-48" />
+			{rolesError !== null ? (
+				<ErrorState error={rolesError} what="the operators" rpc={listSystemRoles} onRetry={roles.refetch} />
 			) : (
 				<>
 					<Section

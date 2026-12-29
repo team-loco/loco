@@ -6,10 +6,10 @@ import { LogOrder } from "@gen/loco/observability/v1/observability_pb";
 import { type JobRun, type JobRunAttempt, JobRunOutcome } from "@gen/loco/deployment/v1/job_pb";
 import { getJobRun } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
 import { DetailFact } from "@/components/design/DetailFact";
-import { ErrorState } from "@/components/design/ErrorState";
+import { ErrorState, PartialError } from "@/components/design/ErrorState";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/components/design/Sheet";
 import { Skeleton } from "@/components/design/Skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
@@ -78,8 +78,11 @@ function AttemptLogs({
 			className="flex max-h-[360px] min-w-0 flex-col overflow-auto rounded-lg bg-panel p-3 font-mono text-[11.5px] leading-normal"
 		>
 			{logs.isLoading && <span className="text-fg3">Loading…</span>}
-			{!logs.isLoading && logs.entries.length === 0 && (
-				<span className="text-fg3">{logs.error === null ? "No logs for this attempt" : "Failed to load logs"}</span>
+			{logs.error !== null && logs.entries.length === 0 && (
+				<PartialError title="Couldn’t load logs" error={logs.error} onRetry={logs.refetch} />
+			)}
+			{!logs.isLoading && logs.entries.length === 0 && logs.error === null && (
+				<span className="text-fg3">No logs for this attempt</span>
 			)}
 			{logs.entries.map((entry, i) => {
 				const ms = maybeTsMs(entry.timestamp);
@@ -331,7 +334,7 @@ export function JobRunSheet({
 				q.state.data?.run !== undefined && isActiveOutcome(q.state.data.run.outcome) ? ACTIVE_RUN_POLL_MS : false,
 		},
 	);
-	const error = useHeldError(query.error, retrying(query));
+	const error = useHeldRead(query);
 	const run = query.data?.run;
 	const at = runId === null ? -1 : runIds.indexOf(runId);
 	const newer = at > 0 ? runIds[at - 1] : undefined;

@@ -1,4 +1,4 @@
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { maybeTsMs } from "@/lib/time";
 import { useQuery } from "@connectrpc/connect-query";
 import { getClusterOperations } from "@gen/loco/cluster/v1/cluster-ClusterAdminService_connectquery";
@@ -8,7 +8,7 @@ import { Link } from "react-router";
 import { Badge } from "@/components/design/Badge";
 import { FactChips } from "@/components/design/FactChips";
 import { InlineCode, InlineCodeList } from "@/components/design/InlineCode";
-import { ErrorState } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { problemFacts } from "@/lib/facts";
@@ -28,7 +28,7 @@ export function ClusterOperations({ clusterId, healthMessage = "" }: { clusterId
 	const healthIssue = healthMessage !== "";
 	const health = healthIssue ? <p className="m-0 px-5 py-4 text-[13px] text-fg2">{healthMessage}</p> : null;
 	const result = useQuery(getClusterOperations, { clusterId }, { refetchInterval: 30_000 });
-	const error = useHeldError(result.error, retrying(result));
+	const error = useHeldRead(result);
 	if (result.isLoading && error === null)
 		return (
 			<Section title="Issues">
@@ -41,10 +41,9 @@ export function ClusterOperations({ clusterId, healthMessage = "" }: { clusterId
 			<Section title="Issues">
 				{health}
 				<div className="p-5">
-					<ErrorState
+					<PartialError
+						title="Couldn’t load cluster issues"
 						error={error}
-						what="cluster issues"
-						rpc={getClusterOperations}
 						onRetry={async () => await result.refetch()}
 					/>
 				</div>

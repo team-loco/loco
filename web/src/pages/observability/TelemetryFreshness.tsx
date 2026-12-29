@@ -4,12 +4,12 @@ import { listCollectorFreshness } from "@gen/loco/cluster/v1/cluster-ClusterAdmi
 import type { ClusterFreshness, CollectorFreshness } from "@gen/loco/cluster/v1/cluster_pb";
 import { ServerIcon } from "lucide-react";
 
-import { ErrorCard } from "@/components/ErrorCard";
+import { PartialError } from "@/components/design/ErrorState";
 import { Badge } from "@/components/design/Badge";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";
 import { Section } from "@/components/design/Page";
-import { getErrorMessage } from "@/lib/error-handler";
+import { Unavailable } from "@/components/design/Unavailable";
 import { maybeTsMs } from "@/lib/time";
 
 import { LastTelemetry } from "../system/ClusterTable";
@@ -59,11 +59,7 @@ const columns: DataColumn<FreshnessRow>[] = [
 /** How many of a cluster's collectors reported, with how many are stale or missing from a node. */
 function CollectorCounts({ row }: { row: FreshnessRow }) {
 	if (row.collectorError !== null) {
-		return (
-			<span className="text-bad-fg" title={getErrorMessage(row.collectorError)}>
-				Unavailable
-			</span>
-		);
+		return <Unavailable what="collectors" />;
 	}
 	const freshness = row.collectors;
 	if (freshness === undefined || row.cluster.lastReceivedAt === undefined) return <span className="text-fg3">—</span>;
@@ -123,7 +119,7 @@ export function TelemetryFreshness({
 		getRowId: (r) => r.cluster.clusterId,
 	});
 	if (freshness.error !== null && freshness.data === undefined) {
-		return <ErrorCard error={freshness.error} fallbackMessage="Failed to load telemetry times" minHeight="min-h-32" />;
+		return <PartialError title="Couldn’t load telemetry times" error={freshness.error} onRetry={freshness.refetch} />;
 	}
 	return (
 		<Section>

@@ -5,11 +5,11 @@ import { useTimePreferences } from "@/lib/useTimePreferences";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { TraceSpan } from "@gen/loco/observability/v1/observability_pb";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
+import { PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { Spinner } from "@/components/design/Spinner";
 import { Tabs, TabsList, TabsTrigger, TabsContent, TabsCount } from "@/components/design/Tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
-import { getErrorMessage } from "@/lib/error-handler";
 import { formatClock } from "@/lib/time";
 import { layoutNumber, useLayout } from "@/lib/layout";
 import { cn } from "@/lib/utils";
@@ -247,9 +247,9 @@ export function TraceLogPanel({
 										</p>
 									)}
 									{logs.error !== null && (
-										<p role="alert" className="px-5 py-3 text-bad-fg">
-											{getErrorMessage(logs.error, "Couldn’t load trace logs")}
-										</p>
+										<div className="px-5 py-3">
+											<PartialError title="Couldn’t load trace logs" error={logs.error} onRetry={logs.refetch} />
+										</div>
 									)}
 									{!logs.isLoading && logs.error === null && rows.length === 0 && (
 										<p className="px-5 py-4 text-[12px] text-fg3">

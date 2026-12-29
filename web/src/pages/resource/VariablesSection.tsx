@@ -9,6 +9,8 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { listSecrets } from "@gen/loco/secret/v1/secret-SecretService_connectquery";
 
 import { VariableReferenceInput, type ReferenceOptions } from "@/components/VariableReferenceInput";
+import { useHeldRead } from "@/hooks/useHeldError";
+import { PartialError } from "@/components/design/ErrorState";
 import { Badge } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter } from "@/components/design/Dialog";
@@ -29,7 +31,6 @@ import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { DotEnvNotes } from "@/components/DotEnvNotes";
 import { dotEnvNotes, parseDotEnv } from "@/lib/dotenv";
-import { getErrorMessage } from "@/lib/error-handler";
 import { resourcePath, secretsPath, withEnv } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
@@ -377,6 +378,7 @@ export function VariablesSection({
 	const removedEnv = new Set(draft.removedEnv ?? []);
 	const added = draft.added ?? [];
 	const canEditVariables = !managed && configured && canWrite;
+	const envError = useHeldRead(envQuery);
 	const current = envQuery.data?.env ?? {};
 	const existing = Object.entries(current).toSorted(([a], [b]) => a.localeCompare(b));
 	const problems = addedProblems(draft, current);
@@ -499,15 +501,15 @@ export function VariablesSection({
 				</p>
 			)}
 			<div className={BOX}>
-				{envQuery.isLoading && (
+				{envQuery.isLoading && envError === null && (
 					<div className="flex flex-col gap-2 p-3.5">
 						<Skeleton className="h-8 w-full" />
 						<Skeleton className="h-8 w-full" />
 					</div>
 				)}
-				{envQuery.error !== null && (
-					<div role="alert" className="px-3.5 py-3 text-bad-fg">
-						{getErrorMessage(envQuery.error, "Failed to load variables")}
+				{envError !== null && (
+					<div className="p-3">
+						<PartialError title="Couldn’t load the variables" error={envError} onRetry={envQuery.refetch} />
 					</div>
 				)}
 				{!envQuery.isLoading && count === 0 && <div className="px-3.5 py-4 text-fg3">No variables.</div>}

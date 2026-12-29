@@ -1,13 +1,12 @@
 import { useTransport } from "@connectrpc/connect-query";
 import { useQueryStates } from "nuqs";
 
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldReads } from "@/hooks/useHeldError";
 import { PartialError } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useNow } from "@/hooks/useNow";
 import { useMetricQueries } from "@/hooks/useQueryMetrics";
 import { useTelemetryRetention } from "@/hooks/useTelemetryRetention";
-import { getErrorMessage } from "@/lib/error-handler";
 import {
 	HOUR_MS,
 	resolveWindow,
@@ -94,10 +93,7 @@ function Signal({
 			}),
 		})),
 	);
-	const failed = useHeldError(
-		results.find((result) => result.error !== null)?.error ?? null,
-		results.some((result) => retrying(result)),
-	);
+	const failed = useHeldReads(results);
 	const loading = results.some((result) => result.isLoading);
 	let content = (
 		<MetricChart
@@ -117,7 +113,6 @@ function Signal({
 		content = (
 			<PartialError
 				title={`${signal.title} unavailable`}
-				detail={getErrorMessage(failed, `Failed to load ${signal.title.toLowerCase()}`)}
 				error={failed}
 				onRetry={async () => await Promise.all(results.map(async (result) => await result.refetch()))}
 			/>
