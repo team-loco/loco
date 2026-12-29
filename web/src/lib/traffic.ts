@@ -83,6 +83,11 @@ function inSeconds(value: number, unit: string): { value: number; unit: string }
 		: { value, unit };
 }
 
+/** " request" for exactly one, otherwise the unit as given. */
+function countUnit(value: number, unit: string): string {
+	return Math.abs(value - 1) < 0.005 && unit === " requests" ? " request" : unit;
+}
+
 /** A traffic value and its unit, kept apart; the number is "—" without a value. */
 export function trafficParts(value: number | undefined, unit: string): { number: string; unit: string } {
 	if (value === undefined) return { number: "—", unit: "" };
@@ -92,7 +97,7 @@ export function trafficParts(value: number | undefined, unit: string): { number:
 	const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2, notation: "compact" }).format(
 		shown.value,
 	);
-	return { number, unit: shown.unit };
+	return { number, unit: countUnit(shown.value, shown.unit) };
 }
 
 export function trafficValue(value: number | undefined, unit: string): string {
@@ -131,7 +136,7 @@ export function trafficAxis(
 	return {
 		ticks,
 		top: count * step * scale,
-		format: (value) => `${format.format(value / scale)}${shownUnit}`,
+		format: (value) => `${format.format(value / scale)}${countUnit(value / scale, shownUnit)}`,
 	};
 }
 

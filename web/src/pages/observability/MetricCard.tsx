@@ -16,6 +16,7 @@ export function MetricCard({
 	markers,
 	controls,
 	filter,
+	total = false,
 }: {
 	title: string;
 	series: ChartSeries[];
@@ -30,10 +31,16 @@ export function MetricCard({
 	markers: ChartMarker[];
 	controls?: ReactNode;
 	filter?: ReactNode;
+	/** The series are counts per bucket: the headline is their sum over the range, across every series, not the latest bucket. */
+	total?: boolean;
 }) {
 	const multiRegion = new Set(series.map((s) => s.group)).size > 1;
-	const latestValue = (entry: ChartSeries) => {
-		const point = entry.points.at(-1);
+	const headline = () => {
+		if (total) {
+			const points = series.flatMap((entry) => entry.points);
+			return points.length === 0 ? "—" : format(points.reduce((sum, point) => sum + point.v, 0));
+		}
+		const point = series[0]!.points.at(-1);
 		return point === undefined ? "—" : format(point.v);
 	};
 	let content: ReactNode;
@@ -66,9 +73,9 @@ export function MetricCard({
 				<h3 className="m-0 text-[14px] font-medium">{title}</h3>
 				{controls}
 			</div>
-			{series.length === 1 && (
+			{(series.length === 1 || (total && series.length > 1)) && (
 				<div className="font-mono text-[23px] leading-tight tracking-tight tabular-nums">
-					{failed ? <Unavailable what={title.toLowerCase()} /> : latestValue(series[0]!)}
+					{failed ? <Unavailable what={title.toLowerCase()} /> : headline()}
 				</div>
 			)}
 			{filter}

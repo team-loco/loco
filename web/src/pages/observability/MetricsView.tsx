@@ -291,6 +291,7 @@ export function MetricsView() {
 		controls?: ReactNode,
 		override?: ChartSeries[],
 		dependencies: number[] = [],
+		total = false,
 	) => {
 		const results = [queries[index]!, ...dependencies.map((dependency) => queries[dependency]!)];
 		return (
@@ -306,6 +307,7 @@ export function MetricsView() {
 				markers={markers}
 				actions={actions}
 				controls={controls}
+				total={total}
 			/>
 		);
 	};
@@ -494,6 +496,7 @@ export function MetricsView() {
 							</div>,
 							prefs.traffic === "5xx" ? errorPercentSeries(series[2] ?? [], series[3] ?? []) : (series[2] ?? []),
 							prefs.traffic === "5xx" ? [3] : [],
+							totalRequests,
 						)}
 						<MetricCard
 							title="Response time"

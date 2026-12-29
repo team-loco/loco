@@ -313,6 +313,42 @@ test("request totals show the recorded count while rates stay per second", async
 	expect(api.requests(ObservabilityService, "queryMetrics").at(-1)?.params?.aggregation).toBe("increase");
 });
 
+const requestCounts = (regionValues: Record<string, number[]>) =>
+	controlsApi().on(ObservabilityService, {
+		queryMetrics: (req) => {
+			if (req.params!.metricName !== "cluster.upstream_rq_completed") return { series: [] };
+			return {
+				series: Object.entries(regionValues).map(([region, values]) => ({
+					resourceId: "",
+					labels: { "loco.region": region },
+					points: values.map((value, i) => ({ timestamp: stamp((values.length - i) * 60_000), value })),
+				})),
+			};
+		},
+	});
+
+test("the request total is the sum of every bucket in the range", async () => {
+	await renderControls(requestCounts({ "us-ny-1": [4, 1, 1] }), "&view=metrics&range=1h&requests=Total");
+	const card = page.getByRole("region", { name: "Requests", exact: true });
+	await expect.element(card.getByText("6 requests", { exact: true })).toBeVisible();
+});
+
+test("the request total adds up every region shown", async () => {
+	await renderControls(
+		requestCounts({ "us-ny-1": [4, 1, 1], "eu-de-1": [2, 2] }),
+		"&view=metrics&range=1h&requests=Total",
+	);
+	const card = page.getByRole("region", { name: "Requests", exact: true });
+	await expect.element(card.getByText("10 requests", { exact: true })).toBeVisible();
+});
+
+test("one request is written in the singular", async () => {
+	await renderControls(requestCounts({ "us-ny-1": [1] }), "&view=metrics&range=1h&requests=Total");
+	const card = page.getByRole("region", { name: "Requests", exact: true });
+	await expect.element(card.getByText("1 request", { exact: true }).first()).toBeVisible();
+	await expect.element(card.getByText("1 requests", { exact: true })).not.toBeInTheDocument();
+});
+
 test("a metrics error stays visible while the minute refresh is pending", async () => {
 	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
 	try {

@@ -120,6 +120,13 @@ describe("traffic values", () => {
 		expect(trafficValue(undefined, "/s")).toBe("—");
 	});
 
+	it("writes one request in the singular", () => {
+		expect(trafficValue(1, " requests")).toBe("1 request");
+		expect(trafficValue(6, " requests")).toBe("6 requests");
+		expect(trafficValue(0, " requests")).toBe("0 requests");
+		expect(trafficAxis(1, " requests").format(1)).toBe("1 request");
+	});
+
 	it("reads a latency from one second up in seconds", () => {
 		expect(trafficValue(950, " ms")).toBe("950 ms");
 		expect(trafficValue(1200, " ms")).toBe("1.2 s");
