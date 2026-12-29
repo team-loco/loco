@@ -1,0 +1,162 @@
+syntax = "proto3";
+
+package loco.activity.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "loco/build/v1/build.proto";
+import "loco/deployment/v1/deployment.proto";
+import "loco/deployment/v1/job.proto";
+
+option go_package = "github.com/team-loco/loco/gen/go/loco/activity/v1;activityv1";
+
+// ActivityService lists what happened in one environment of a workspace: its deployments, its
+// builds and its job runs, newest first, in one list.
+service ActivityService {
+  // ListActivity lists the events of a window the caller can read.
+  rpc ListActivity(ListActivityRequest) returns (ListActivityResponse);
+  // QueryActivityBuckets counts the events of a window per equal time bucket, kind and state.
+  rpc QueryActivityBuckets(QueryActivityBucketsRequest) returns (QueryActivityBucketsResponse);
+}
+
+enum ActivityKind {
+  ACTIVITY_KIND_UNSPECIFIED = 0;
+  ACTIVITY_KIND_DEPLOYMENT = 1;
+  ACTIVITY_KIND_BUILD = 2;
+  ACTIVITY_KIND_JOB_RUN = 3;
+}
+
+// ActivityState groups the statuses of every kind. Each event keeps its own status in its detail.
+enum ActivityState {
+  ACTIVITY_STATE_UNSPECIFIED = 0;
+  // A building or deploying deployment; a build waiting for its source, queued or running; a pending
+  // or running job run.
+  ACTIVITY_STATE_IN_PROGRESS = 1;
+  // A running deployment; a succeeded build or job run.
+  ACTIVITY_STATE_SUCCEEDED = 2;
+  // A failed or degraded deployment; a failed build; a failed or timed-out job run.
+  ACTIVITY_STATE_FAILED = 3;
+  // A canceled or superseded deployment; a canceled build; a canceled or missed job run.
+  ACTIVITY_STATE_OTHER = 4;
+}
+
+// ActivityEvent is one deployment, build or job run.
+message ActivityEvent {
+  // When a deployment or build was created, or the time a job run was scheduled for.
+  google.protobuf.Timestamp at = 1;
+  ActivityState state = 2;
+  oneof detail {
+    // The summary view, as ListDeployments returns it.
+    loco.deployment.v1.Deployment deployment = 3;
+    loco.build.v1.Build build = 4;
+    loco.deployment.v1.JobRun job_run = 5;
+  }
+}
+
+// ListActivityRequest selects the events of [start_time, end_time), at most 30 days, by their time.
+message ListActivityRequest {
+  option (buf.validate.message).cel = {
+    id: "list_activity.window"
+    message: "start_time must precede end_time"
+    expression: "this.start_time < this.end_time"
+  };
+  option (buf.validate.message).cel = {
+    id: "list_activity.window_length"
+    message: "the window spans at most 30 days"
+    expression: "this.end_time - this.start_time <= duration('720h')"
+  };
+  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
+  string environment_id = 2 [(buf.validate.field).string.uuid = true];
+  google.protobuf.Timestamp start_time = 3 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp end_time = 4 [(buf.validate.field).required = true];
+  // Lists only these kinds; empty lists every kind.
+  repeated ActivityKind kinds = 5 [(buf.validate.field).repeated = {
+    unique: true
+    items: {
+      enum: {
+        defined_only: true
+        not_in: [0]
+      }
+    }
+  }];
+  // Lists only events in these states; empty lists every state.
+  repeated ActivityState states = 6 [(buf.validate.field).repeated = {
+    unique: true
+    items: {
+      enum: {
+        defined_only: true
+        not_in: [0]
+      }
+    }
+  }];
+  int32 page_size = 7 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }]; // default: 50, max: 200
+  // next_page_token from the previous page of the same request; empty for the first page.
+  string page_token = 8 [(buf.validate.field).string.max_len = 1024];
+  // Sets total_count in the response.
+  bool include_total_count = 9;
+}
+
+// ListActivityResponse is one page of events, newest first.
+message ListActivityResponse {
+  repeated ActivityEvent events = 1;
+  string next_page_token = 2; // empty on the last page
+  // The events the filters match, ignoring page_token; set when include_total_count is.
+  // Exact up to 10,000; 10,001 means more than 10,000.
+  int32 total_count = 3;
+}
+
+// QueryActivityBucketsRequest splits [start_time, end_time), at most 30 days, into bucket_count equal
+// buckets by event time.
+message QueryActivityBucketsRequest {
+  option (buf.validate.message).cel = {
+    id: "query_activity_buckets.window"
+    message: "start_time must precede end_time"
+    expression: "this.start_time < this.end_time"
+  };
+  option (buf.validate.message).cel = {
+    id: "query_activity_buckets.window_length"
+    message: "the window spans at most 30 days"
+    expression: "this.end_time - this.start_time <= duration('720h')"
+  };
+  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
+  string environment_id = 2 [(buf.validate.field).string.uuid = true];
+  google.protobuf.Timestamp start_time = 3 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp end_time = 4 [(buf.validate.field).required = true];
+  // Counts only these kinds; empty counts every kind.
+  repeated ActivityKind kinds = 5 [(buf.validate.field).repeated = {
+    unique: true
+    items: {
+      enum: {
+        defined_only: true
+        not_in: [0]
+      }
+    }
+  }];
+  int32 bucket_count = 6 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 200
+  }];
+}
+
+// QueryActivityBucketsResponse holds the nonempty buckets, ordered by index. Missed job runs are not
+// counted: they started nothing.
+message QueryActivityBucketsResponse {
+  repeated ActivityBucket buckets = 1;
+}
+
+// ActivityBucket counts the events of one bucket of the window.
+message ActivityBucket {
+  // The bucket's position in the window, from 0 to bucket_count - 1.
+  int32 index = 1;
+  // The events per kind and state, ordered by kind, then state; pairs without events are left out.
+  repeated ActivityCount counts = 2;
+}
+
+message ActivityCount {
+  ActivityKind kind = 1;
+  ActivityState state = 2;
+  int32 count = 3;
+}

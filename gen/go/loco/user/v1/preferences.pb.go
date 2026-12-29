@@ -8,6 +8,7 @@ package userv1
 
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
+	v1 "github.com/team-loco/loco/gen/go/loco/activity/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -397,6 +398,7 @@ type DeploymentsFilter int32
 const (
 	DeploymentsFilter_DEPLOYMENTS_FILTER_UNSPECIFIED DeploymentsFilter = 0
 	DeploymentsFilter_DEPLOYMENTS_FILTER_ALL         DeploymentsFilter = 1
+	// Opens on Succeeded: running deployments, succeeded builds and succeeded job runs.
 	DeploymentsFilter_DEPLOYMENTS_FILTER_RUNNING     DeploymentsFilter = 2
 	DeploymentsFilter_DEPLOYMENTS_FILTER_IN_PROGRESS DeploymentsFilter = 3
 	DeploymentsFilter_DEPLOYMENTS_FILTER_FAILED      DeploymentsFilter = 4
@@ -1741,8 +1743,10 @@ func (x *ErrorEventsWidget) GetRows() int32 {
 type DeploymentsWidget struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The status filter the widget opens with.
-	Filter        DeploymentsFilter `protobuf:"varint,1,opt,name=filter,proto3,enum=loco.user.v1.DeploymentsFilter" json:"filter,omitempty"`
-	Rows          int32             `protobuf:"varint,2,opt,name=rows,proto3" json:"rows,omitempty"`
+	Filter DeploymentsFilter `protobuf:"varint,1,opt,name=filter,proto3,enum=loco.user.v1.DeploymentsFilter" json:"filter,omitempty"`
+	Rows   int32             `protobuf:"varint,2,opt,name=rows,proto3" json:"rows,omitempty"`
+	// The kinds of activity the widget shows; empty shows deployments only.
+	Kinds         []v1.ActivityKind `protobuf:"varint,3,rep,packed,name=kinds,proto3,enum=loco.activity.v1.ActivityKind" json:"kinds,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1789,6 +1793,13 @@ func (x *DeploymentsWidget) GetRows() int32 {
 		return x.Rows
 	}
 	return 0
+}
+
+func (x *DeploymentsWidget) GetKinds() []v1.ActivityKind {
+	if x != nil {
+		return x.Kinds
+	}
+	return nil
 }
 
 type BuildsWidget struct {
@@ -2019,7 +2030,7 @@ var File_loco_user_v1_preferences_proto protoreflect.FileDescriptor
 
 const file_loco_user_v1_preferences_proto_rawDesc = "" +
 	"\n" +
-	"\x1eloco/user/v1/preferences.proto\x12\floco.user.v1\x1a\x1bbuf/validate/validate.proto\"{\n" +
+	"\x1eloco/user/v1/preferences.proto\x12\floco.user.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1floco/activity/v1/activity.proto\"{\n" +
 	"\x15GetPreferencesRequest\x12.\n" +
 	"\fworkspace_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\vworkspaceId\x122\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\renvironmentId\"\xa6\x02\n" +
@@ -2122,12 +2133,13 @@ const file_loco_user_v1_preferences_proto_rawDesc = "" +
 	"\fresource_ids\x18\x01 \x03(\tB\x11\xbaH\x0e\x92\x01\v\x10d\x18\x01\"\x05r\x03\xb0\x01\x01R\vresourceIds\x12)\n" +
 	"\x10include_warnings\x18\x02 \x01(\bR\x0fincludeWarnings\x12\x1d\n" +
 	"\x04rows\x18\x03 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\n" +
-	"(\x03R\x04rows\"w\n" +
+	"(\x03R\x04rows\"\xc0\x01\n" +
 	"\x11DeploymentsWidget\x12C\n" +
 	"\x06filter\x18\x01 \x01(\x0e2\x1f.loco.user.v1.DeploymentsFilterB\n" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x06filter\x12\x1d\n" +
 	"\x04rows\x18\x02 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\n" +
-	"(\x03R\x04rows\"\x84\x01\n" +
+	"(\x03R\x04rows\x12G\n" +
+	"\x05kinds\x18\x03 \x03(\x0e2\x1e.loco.activity.v1.ActivityKindB\x11\xbaH\x0e\x92\x01\v\x18\x01\"\a\x82\x01\x04\x10\x01 \x00R\x05kinds\"\x84\x01\n" +
 	"\fBuildsWidget\x124\n" +
 	"\fresource_ids\x18\x01 \x03(\tB\x11\xbaH\x0e\x92\x01\v\x10d\x18\x01\"\x05r\x03\xb0\x01\x01R\vresourceIds\x12\x1f\n" +
 	"\vfailed_only\x18\x02 \x01(\bR\n" +
@@ -2244,6 +2256,7 @@ var file_loco_user_v1_preferences_proto_goTypes = []any{
 	(*JobsWidget)(nil),                // 29: loco.user.v1.JobsWidget
 	(*ResourceChartWidget)(nil),       // 30: loco.user.v1.ResourceChartWidget
 	(*LogsWidget)(nil),                // 31: loco.user.v1.LogsWidget
+	(v1.ActivityKind)(0),              // 32: loco.activity.v1.ActivityKind
 }
 var file_loco_user_v1_preferences_proto_depIdxs = []int32{
 	13, // 0: loco.user.v1.GetPreferencesResponse.account:type_name -> loco.user.v1.AccountPreferences
@@ -2280,12 +2293,13 @@ var file_loco_user_v1_preferences_proto_depIdxs = []int32{
 	5,  // 31: loco.user.v1.ErrorsWidget.statuses:type_name -> loco.user.v1.ErrorStatuses
 	6,  // 32: loco.user.v1.LatencyWidget.percentile:type_name -> loco.user.v1.LatencyPercentile
 	7,  // 33: loco.user.v1.DeploymentsWidget.filter:type_name -> loco.user.v1.DeploymentsFilter
-	8,  // 34: loco.user.v1.ResourceChartWidget.metric:type_name -> loco.user.v1.ResourceMetric
-	35, // [35:35] is the sub-list for method output_type
-	35, // [35:35] is the sub-list for method input_type
-	35, // [35:35] is the sub-list for extension type_name
-	35, // [35:35] is the sub-list for extension extendee
-	0,  // [0:35] is the sub-list for field type_name
+	32, // 34: loco.user.v1.DeploymentsWidget.kinds:type_name -> loco.activity.v1.ActivityKind
+	8,  // 35: loco.user.v1.ResourceChartWidget.metric:type_name -> loco.user.v1.ResourceMetric
+	36, // [36:36] is the sub-list for method output_type
+	36, // [36:36] is the sub-list for method input_type
+	36, // [36:36] is the sub-list for extension type_name
+	36, // [36:36] is the sub-list for extension extendee
+	0,  // [0:36] is the sub-list for field type_name
 }
 
 func init() { file_loco_user_v1_preferences_proto_init() }

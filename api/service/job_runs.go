@@ -158,6 +158,18 @@ func jobRunsProto(
 	if err != nil {
 		return nil, fmt.Errorf("list job run attempts: %w", err)
 	}
+	resourceIDs := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		resourceIDs = append(resourceIDs, row.ResourceID)
+	}
+	resources, err := q.ListResourcesByIDs(ctx, resourceIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list job run resources: %w", err)
+	}
+	names := make(map[uuid.UUID]string, len(resources))
+	for _, resource := range resources {
+		names[resource.ID] = resource.Name
+	}
 	byRun := make(map[uuid.UUID][]genDb.JobRunAttempt, len(rows))
 	for _, attempt := range attempts {
 		byRun[attempt.RunID] = append(byRun[attempt.RunID], attempt)
@@ -165,6 +177,7 @@ func jobRunsProto(
 	runs := make([]*deploymentv1.JobRun, 0, len(rows))
 	for _, row := range rows {
 		run := jobRunProto(row, byRun[row.ID], withAttempts)
+		run.ResourceName = names[row.ResourceID]
 		if row.RequestedByAuditID != nil {
 			run.RequestedBy = snapshots[*row.RequestedByAuditID]
 		}

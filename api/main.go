@@ -55,6 +55,7 @@ import (
 	"github.com/team-loco/loco/api/sweepers"
 	"github.com/team-loco/loco/api/tvm"
 	"github.com/team-loco/loco/api/webhooks"
+	"github.com/team-loco/loco/gen/go/loco/activity/v1/activityv1connect"
 	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
 	"github.com/team-loco/loco/gen/go/loco/audit/v1/auditv1connect"
@@ -344,6 +345,7 @@ type deps struct {
 	workspace     *service.WorkspaceServer
 	resource      *service.ResourceServer
 	deployment    *service.DeploymentServer
+	activity      *service.ActivityServer
 	build         *service.BuildServer
 	domain        *service.DomainServer
 	token         *service.TokenServer
@@ -652,6 +654,7 @@ func newDeps(
 			deployment,
 		),
 		deployment: deployment,
+		activity:   service.NewActivityServer(pool, queries),
 		build:      build,
 		domain:     service.NewDomainServer(pool, queries, ac.ServiceDefaults, clusterSilentAfter),
 		token:      service.NewTokenServer(pool, queries, machine, ac.CountLimits),
@@ -751,6 +754,7 @@ func registerHandlers(mux *http.ServeMux, baseServer, authenticatedServer *conne
 	workspacev1connect.RegisterWorkspaceServiceHandler(authenticatedServer, d.workspace)
 	resourcev1connect.RegisterResourceServiceHandler(authenticatedServer, d.resource)
 	deploymentv1connect.RegisterDeploymentServiceHandler(authenticatedServer, d.deployment)
+	activityv1connect.RegisterActivityServiceHandler(authenticatedServer, d.activity)
 	buildv1connect.RegisterBuildServiceHandler(authenticatedServer, d.build)
 	githubv1connect.RegisterGitHubServiceHandler(authenticatedServer, d.github)
 	domainv1connect.RegisterDomainServiceHandler(authenticatedServer, d.domain)

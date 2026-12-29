@@ -235,6 +235,7 @@ type JobRun struct {
 	MissedReason JobMissedReason `protobuf:"varint,17,opt,name=missed_reason,json=missedReason,proto3,enum=loco.deployment.v1.JobMissedReason" json:"missed_reason,omitempty"`
 	// The run still going when a still-running missed run was due; empty when unknown or for other reasons.
 	BlockedByRunId string `protobuf:"bytes,18,opt,name=blocked_by_run_id,json=blockedByRunId,proto3" json:"blocked_by_run_id,omitempty"`
+	ResourceName   string `protobuf:"bytes,19,opt,name=resource_name,json=resourceName,proto3" json:"resource_name,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -391,6 +392,13 @@ func (x *JobRun) GetMissedReason() JobMissedReason {
 func (x *JobRun) GetBlockedByRunId() string {
 	if x != nil {
 		return x.BlockedByRunId
+	}
+	return ""
+}
+
+func (x *JobRun) GetResourceName() string {
+	if x != nil {
+		return x.ResourceName
 	}
 	return ""
 }
@@ -728,7 +736,7 @@ var File_loco_deployment_v1_job_proto protoreflect.FileDescriptor
 
 const file_loco_deployment_v1_job_proto_rawDesc = "" +
 	"\n" +
-	"\x1cloco/deployment/v1/job.proto\x12\x12loco.deployment.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\"\xfa\x06\n" +
+	"\x1cloco/deployment/v1/job.proto\x12\x12loco.deployment.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\"\x9f\a\n" +
 	"\x06JobRun\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vresource_id\x18\x02 \x01(\tR\n" +
@@ -751,7 +759,8 @@ const file_loco_deployment_v1_job_proto_rawDesc = "" +
 	"\rattempt_count\x18\x0f \x01(\x05R\fattemptCount\x12=\n" +
 	"\battempts\x18\x10 \x03(\v2!.loco.deployment.v1.JobRunAttemptR\battempts\x12H\n" +
 	"\rmissed_reason\x18\x11 \x01(\x0e2#.loco.deployment.v1.JobMissedReasonR\fmissedReason\x12)\n" +
-	"\x11blocked_by_run_id\x18\x12 \x01(\tR\x0eblockedByRunIdB\r\n" +
+	"\x11blocked_by_run_id\x18\x12 \x01(\tR\x0eblockedByRunId\x12#\n" +
+	"\rresource_name\x18\x13 \x01(\tR\fresourceNameB\r\n" +
 	"\v_started_atB\x0e\n" +
 	"\f_finished_atB\f\n" +
 	"\n" +
