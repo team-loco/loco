@@ -10,6 +10,7 @@ import { AuthProvider } from "@/auth/AuthProvider";
 import { authClient } from "@/auth/connect-transport";
 import { AppLoaderProvider } from "@/context/AppLoader";
 import { ThemeProvider } from "@/lib/ThemeProvider";
+import { Toaster } from "@/components/design/Sonner";
 import { Splash } from "@/pages/Splash";
 import { CliDevice } from "@/pages/cli/CliDevice";
 
@@ -106,6 +107,32 @@ test("the closing section copies the install command and starts sign-in from Get
 	await expect.element(close.getByRole("button", { name: "Get started" })).toBeDisabled();
 	await expect.element(page.getByRole("banner").getByRole("button", { name: "Sign in", exact: true })).toBeDisabled();
 	expect(startWebLogin).toHaveBeenCalledTimes(1);
+});
+
+test("starting sign-in twice against a refusing server shows one error toast", async () => {
+	const startWebLogin = vi
+		.spyOn(authClient, "startWebLogin")
+		.mockRejectedValue(new ConnectError("sign-in is down", Code.Unavailable));
+	onTestFinished(() => {
+		startWebLogin.mockRestore();
+	});
+	await renderPublic(
+		<>
+			<Toaster />
+			<Splash />
+		</>,
+		signedOutApi(),
+	);
+	const start = page
+		.getByRole("region", { name: "Own your cloud today." })
+		.getByRole("button", { name: "Get started" });
+	await start.click();
+	await expect.poll(() => document.querySelectorAll("[data-sonner-toast]").length).toBe(1);
+	await expect.element(start).toBeEnabled();
+	await start.click();
+	await expect.poll(() => startWebLogin.mock.calls.length).toBe(2);
+	await expect.element(start).toBeEnabled();
+	expect(document.querySelectorAll("[data-sonner-toast]")).toHaveLength(1);
 });
 
 test("the comparison ends with the open source row and the top bar has one Sign in", async () => {
