@@ -51,6 +51,8 @@ COPY --from=operator-tools /flux /usr/local/bin/
 # renovate: datasource=github-releases depName=argoproj/argo-cd
 ARG ARGOCD_VERSION=v3.6.7
 ADD --chmod=0644 https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml /fixture/argocd.yaml
+# The nodes pull Docker Hub images through the suite's mirror.
+RUN sed -i 's|public.ecr.aws/docker/library/|docker.io/library/|' /fixture/argocd.yaml
 RUN ln -s /usr/local/bin/installation-e2e /usr/local/bin/helm \
  && ln -s /usr/local/bin/installation-e2e /usr/local/bin/kubectl
 COPY --from=builder /loco /installation-e2e /usr/local/bin/

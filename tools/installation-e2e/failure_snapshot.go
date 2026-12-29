@@ -91,17 +91,19 @@ func (f *fixture) failureSnapshot(ctx context.Context, phase string) {
 	counts := map[string]int{}
 	var controlPlane []snapshotObject
 	queries := [][]string{
-		{kubectlGet, "pods,jobs,builds,events", "--all-namespaces"},
+		{kubectlGet, "pods,jobs,events"},
+		// kubectl fails the whole query when the cluster lacks one of its kinds.
+		{kubectlGet, "builds"},
 		{kubectlGet, "nodes"},
 	}
 	if f.tool == toolFlux {
 		queries = append(
 			queries,
-			[]string{kubectlGet, "kustomizations,helmreleases,ocirepositories,helmrepositories", "--all-namespaces"},
+			[]string{kubectlGet, "kustomizations,helmreleases,ocirepositories,helmrepositories"},
 		)
 	}
 	for _, args := range queries {
-		args = append(args, "-o", "json")
+		args = append(args, "--all-namespaces", "-o", "json")
 		invocation := append([]string{"--kubeconfig", f.kubeconfig}, args...)
 		cmd := exec.CommandContext(ctx, kubectlExecutable, invocation...)
 		cmd.Dir = f.root

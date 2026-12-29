@@ -322,6 +322,10 @@ func rerunSetup(ctx context.Context) error {
 	if err = annotate(ctx, controlPlaneRelease, argoPaused+"=true"); err != nil {
 		return err
 	}
+	// A comparison that started before the pause still ends in a sync.
+	if err = giveArgoTime(ctx); err != nil {
+		return err
+	}
 	if _, err = kubectl(ctx, "-n", controlNamespace, "delete", "jobs", "--selector", argoSetupLabel); err != nil {
 		return err
 	}
