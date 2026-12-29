@@ -17,7 +17,7 @@ const links = [
 	["auth", "postgres"],
 ].map(([from, to]) => ({ from: from!, to: to! }));
 const automatic = layoutMap(
-	ids.map((id) => ({ id, name: id })),
+	ids.map((id) => ({ id, name: id, public: false })),
 	links,
 	CARD_SIZE,
 );

@@ -118,6 +118,15 @@ test("with no traces or requests the Internet calls the public service and not t
 	await expect.element(line("Internet calls api")).not.toBeInTheDocument();
 });
 
+test("with no read period the Internet still calls the public service", async () => {
+	const api = mapApi("PUBLIC_URL", [PUBLIC_WEB, API]).on(ObservabilityService, {
+		queryServiceMap: () => ({ lines: [{ callerResourceId: WEB.id, calleeResourceId: API.id }] }),
+	});
+	await setup("map", desktop, api);
+	await expect.element(line("Internet calls web")).toBeInTheDocument();
+	expect(api.requests(ObservabilityService, "queryMetrics")).toHaveLength(0);
+});
+
 test("a failed count of the public requests keeps the calls between resources", async () => {
 	const api = publicApi(10, 0).on(ObservabilityService, {
 		queryMetrics: () => {
@@ -127,6 +136,8 @@ test("a failed count of the public requests keeps the calls between resources", 
 	await setup("map", desktop, api);
 	await expect.element(line("web calls api")).toBeInTheDocument();
 	await expect.element(page.getByRole("alert").getByText("Couldn’t load the calls from the internet")).toBeVisible();
+	await expect.element(line("Internet calls web")).toBeInTheDocument();
+	expect(marks()).toBe(0);
 });
 
 const corners = (...elements: Element[]) =>
