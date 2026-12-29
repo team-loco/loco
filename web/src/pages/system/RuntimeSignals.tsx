@@ -18,7 +18,7 @@ import {
 } from "@/lib/obs-time";
 import { BYTES_PER_MI, formatMemory } from "@/lib/quantity";
 import { maybeTsMs } from "@/lib/time";
-import { seriesColor } from "@/pages/observability/context";
+import { seriesColor } from "@/pages/observability/series-color";
 import { MetricChart } from "@/pages/observability/MetricChart";
 import { TimeRangePicker } from "@/pages/observability/Toolbar";
 

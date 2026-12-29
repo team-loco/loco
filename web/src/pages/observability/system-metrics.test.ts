@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { create } from "@bufbuild/protobuf";
 import { MetricGroup, MetricSeriesSchema } from "@gen/loco/observability/v1/observability_pb";
 
-import { lineColor, namedSeries, type SystemScope } from "./system-metrics";
+import { namedSeries, type SystemScope } from "./system-metrics";
 
 const series = (labels: Record<string, string>, rest = false) => create(MetricSeriesSchema, { labels, rest });
 const fleet: SystemScope = { attributes: {}, query: "", byRegion: false };
@@ -66,12 +66,4 @@ test("clusters that share a name keep separate lines", () => {
 	);
 	expect(lines.map((l) => l.name)).toEqual(["edge", "edge"]);
 	expect(new Set(lines.map((l) => l.key)).size).toBe(2);
-});
-
-test("a line's colour follows its key, not its position", () => {
-	const keysOf = (order: ReturnType<typeof series>[]) =>
-		namedSeries(order, fleet, MetricGroup.CLUSTER, names).map((l) => lineColor(l.key));
-	const cluster = series({ "loco.cluster.id": "7f3c" });
-	const rest = series({}, true);
-	expect(keysOf([cluster, rest])).toEqual(keysOf([rest, cluster]));
 });

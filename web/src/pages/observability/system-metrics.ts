@@ -394,10 +394,3 @@ export function namedSeries(
 
 /** The labels that tell one line of a request from another. */
 const IDENTITY_LABELS = ["loco.cluster.id", REPLICA_ATTRIBUTE, "loco.region"];
-
-/** A colour index fixed by a line's key. */
-export function lineColor(name: string): number {
-	let hash = 2166136261;
-	for (const char of name) hash = Math.imul(hash ^ (char.codePointAt(0) ?? 0), 16777619);
-	return hash >>> 0;
-}

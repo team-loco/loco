@@ -4,11 +4,10 @@ import { useNow } from "@/hooks/useNow";
 import { useMetricQueries } from "@/hooks/useQueryMetrics";
 import { maybeTsMs } from "@/lib/time";
 
-import { seriesColor } from "./context";
+import { useSeriesColors } from "./series-color";
 import type { ChartSeries } from "./MetricChart";
 import {
 	chartQueries,
-	lineColor,
 	namedSeries,
 	TOP_GROUPS,
 	type SystemChart,
@@ -56,10 +55,10 @@ export function useSystemCharts(
 		now,
 	);
 	const resultsOf = (index: number) => results.filter((_, i) => requests[i]?.index === index);
-	const seriesOf = (index: number): ChartSeries[] => {
+	const linesOf = (index: number) => {
 		const entry = charts[index];
 		if (entry === undefined) return [];
-		const lines = chartQueries(entry.chart, entry.group).flatMap((query, q) => {
+		return chartQueries(entry.chart, entry.group).flatMap((query, q) => {
 			const data = results[requests.findIndex((r) => r.index === index && r.q === q)]?.data ?? [];
 			return namedSeries(data, scope, query.split, clusterNames).map(({ key, name, series }) => ({
 				key: `${String(q)}/${key}`,
@@ -69,10 +68,15 @@ export function useSystemCharts(
 				dash: query.ceiling === "Requested" ? "3 3" : "8 4",
 			}));
 		});
-		return lines.map(({ key, name, series, dashed, dash }) => ({
+	};
+	const colors = useSeriesColors(charts.flatMap((_, index) => linesOf(index).map((line) => line.key)));
+	const seriesOf = (index: number): ChartSeries[] => {
+		const entry = charts[index];
+		if (entry === undefined) return [];
+		return linesOf(index).map(({ key, name, series, dashed, dash }) => ({
 			key,
 			name,
-			color: seriesColor(lineColor(key)),
+			color: colors.get(key)!,
 			dashed,
 			dash: dashed ? dash : "",
 			limits: [],

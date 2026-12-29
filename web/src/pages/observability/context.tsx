@@ -23,10 +23,10 @@ import {
 } from "@/lib/routes";
 import { configuredRegions } from "@/lib/resource-regions";
 
+import { seriesColor } from "./series-color";
 import { carriedQuery, liveTokens, QUERY_PARSERS, queryStr, queryValues, toQuery, type Token } from "./query";
 import { EVENTS_MAX_MS, toWindow, WINDOW_PARSERS, windowValues, type TimeWindow } from "@/lib/obs-time";
 
-const SERIES_COLORS = 8;
 const TELEMETRY_KEYS = [ObservabilityService, ObservabilityAdminService, EventService, EventAdminService].map(
 	(schema) => createConnectQueryKey({ schema, cardinality: undefined }),
 );
@@ -44,10 +44,6 @@ const OBS_PARAMS = {
 	event: parseAsString,
 };
 const CLEARED_VIEW_STATE = { page: null, at: null, trace: null, span: null, log: null, event: null };
-
-export function seriesColor(index: number): string {
-	return `var(--series-${String(index % SERIES_COLORS)})`;
-}
 
 export interface ObsResource {
 	id: string;

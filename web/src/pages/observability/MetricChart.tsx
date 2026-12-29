@@ -55,7 +55,7 @@ export interface PinAction {
 const PERCENT = 100;
 const DASH = "4 3";
 const TOOLTIP_ROWS = 8;
-const DIMMED = 0.12;
+const DIMMED = 0.3;
 const X_AXIS_HEIGHT = 28;
 const TOP_MARGIN = 14;
 const MARGIN = 4;
