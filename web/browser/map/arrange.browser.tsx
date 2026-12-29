@@ -269,7 +269,7 @@ test("a reader sees the arrangement without its controls", async () => {
 	await expect.element(button("Auto layout")).not.toBeInTheDocument();
 	await button("web, Web app").click();
 	const details = page.getByRole("dialog");
-	await expect.element(details.getByText("Status", { exact: true })).toBeVisible();
+	await expect.element(details.getByRole("link", { name: "Open web" })).toBeVisible();
 	await expect.element(details.getByRole("group", { name: "Shown as" })).not.toBeInTheDocument();
 	await userEvent.keyboard("{Escape}");
 	await drag("api", 700, 60);
