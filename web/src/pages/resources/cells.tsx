@@ -12,6 +12,7 @@ import { DeployMarkers } from "@/components/design/DeployMarkers";
 import { Skeleton } from "@/components/design/Skeleton";
 import { Sparkline } from "@/components/design/Sparkline";
 import { StatusBadge } from "@/components/design/StatusBadge";
+import { Unavailable } from "@/components/design/Unavailable";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { deployMarkers } from "@/lib/deploy-markers";
 import { DRAFT_NOTE, draftRepository } from "@/lib/drafts";
@@ -114,15 +115,6 @@ export function ImageCell({ row }: { row: ListRow }) {
 }
 
 const DASH = <span className="text-fg4">—</span>;
-
-/** A value whose data failed to load. */
-export function Unavailable({ what }: { what: string }) {
-	return (
-		<span title={`Failed to load ${what}`}>
-			<CellText text="Unavailable" className="font-mono text-[12px] text-err" />
-		</span>
-	);
-}
 
 /** A bucket usage value: a skeleton while the usage loads, red when it failed and a muted dash for a value the bucket has none of. */
 export function UsageText({ text, className, failed }: { text: string; className: string; failed: boolean }) {

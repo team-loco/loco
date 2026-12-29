@@ -9,6 +9,8 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { listSecrets } from "@gen/loco/secret/v1/secret-SecretService_connectquery";
 
 import { VariableReferenceInput, type ReferenceOptions } from "@/components/VariableReferenceInput";
+import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { PartialError } from "@/components/design/ErrorState";
 import { Badge } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter } from "@/components/design/Dialog";
@@ -29,7 +31,6 @@ import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { DotEnvNotes } from "@/components/DotEnvNotes";
 import { dotEnvNotes, parseDotEnv } from "@/lib/dotenv";
-import { getErrorMessage } from "@/lib/error-handler";
 import { resourcePath, secretsPath, withEnv } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
@@ -47,6 +48,7 @@ import {
 	type Resolution,
 	type Unknown,
 } from "./variables";
+import { getErrorMessage } from "@/lib/error-handler";
 
 const ROW =
 	"grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b border-line py-2 pr-2.5 pl-3.5 last:border-b-0 md:grid-cols-[minmax(150px,0.7fr)_minmax(0,1.5fr)_72px]";
@@ -377,6 +379,7 @@ export function VariablesSection({
 	const removedEnv = new Set(draft.removedEnv ?? []);
 	const added = draft.added ?? [];
 	const canEditVariables = !managed && configured && canWrite;
+	const envError = useHeldError(envQuery.error, retrying(envQuery));
 	const current = envQuery.data?.env ?? {};
 	const existing = Object.entries(current).toSorted(([a], [b]) => a.localeCompare(b));
 	const problems = addedProblems(draft, current);
@@ -499,15 +502,20 @@ export function VariablesSection({
 				</p>
 			)}
 			<div className={BOX}>
-				{envQuery.isLoading && (
+				{envQuery.isLoading && envError === null && (
 					<div className="flex flex-col gap-2 p-3.5">
 						<Skeleton className="h-8 w-full" />
 						<Skeleton className="h-8 w-full" />
 					</div>
 				)}
-				{envQuery.error !== null && (
-					<div role="alert" className="px-3.5 py-3 text-bad-fg">
-						{getErrorMessage(envQuery.error, "Failed to load variables")}
+				{envError !== null && (
+					<div className="p-3">
+						<PartialError
+							title="Couldn’t load the variables"
+							detail={getErrorMessage(envError)}
+							error={envError}
+							onRetry={envQuery.refetch}
+						/>
 					</div>
 				)}
 				{!envQuery.isLoading && count === 0 && <div className="px-3.5 py-4 text-fg3">No variables.</div>}

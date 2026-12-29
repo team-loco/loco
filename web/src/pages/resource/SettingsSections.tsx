@@ -1,13 +1,12 @@
 import { createContext, use, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { getResource } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { useQuery } from "@connectrpc/connect-query";
 import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
 import type { RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 
 import { RegionCard, RegionCards } from "@/components/design/RegionCards";
 import { StartCommandFields } from "@/components/design/StartCommandFields";
-import { ErrorState } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
 import { Field } from "@/components/design/Field";
 import { Input } from "@/components/design/Input";
 import { SegmentedChoice } from "@/components/design/SegmentedChoice";
@@ -465,10 +464,10 @@ export function DeploymentSection({ draft, base, errors, locked, describedBy, on
 	return (
 		<SectionBody hint="Changes apply on the next rollout.">
 			{base.failurePolicyMissing ? (
-				<ErrorState
+				<PartialError
+					title="Couldn’t load the failure policy"
+					detail="The API returned no failure policy for this service."
 					error={new Error("The API returned no failure policy for this service")}
-					what="the failure policy"
-					rpc={getResource}
 					onRetry={async () => {
 						await queryClient.refetchQueries();
 					}}

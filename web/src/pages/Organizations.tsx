@@ -8,7 +8,7 @@ import { Scope } from "@gen/loco/token/v1/token_pb";
 import { listUserOrgs } from "@gen/loco/org/v1/org-OrgService_connectquery";
 
 import { useAuth } from "@/auth/AuthProvider";
-import { ErrorCard } from "@/components/ErrorCard";
+import { ErrorState } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { EmptyState } from "@/components/design/EmptyState";
 import { LimitCount, LimitedAction } from "@/components/design/LimitedAction";
@@ -57,7 +57,7 @@ export function Organizations() {
 		params.pages,
 		{ enabled: user !== null },
 	);
-	const { isLoading, error } = query;
+	const { isLoading, error, refetch } = query;
 	const orgs = query.data?.orgs ?? [];
 	const pager = tokenPager(params.pages, nextPageToken, (pages) => {
 		void setParams({ pages });
@@ -96,7 +96,7 @@ export function Organizations() {
 			return <OrgListSkeleton />;
 		}
 		if (error) {
-			return <ErrorCard error={error} fallbackMessage="Failed to load organizations" minHeight="min-h-48" />;
+			return <ErrorState error={error} what="organizations" rpc={listUserOrgs} onRetry={refetch} />;
 		}
 		if (orgs.length === 0 && params.pages.length === 0) {
 			return (

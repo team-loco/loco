@@ -1,4 +1,3 @@
-import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { functionalUpdate } from "@tanstack/react-table";
 import { useQueryStates } from "nuqs";
 import { useMemo, type ReactNode } from "react";
@@ -6,7 +5,7 @@ import { useLocation, useNavigate } from "react-router";
 
 import { columnVisibilityParser } from "@/components/design/column-visibility";
 import { DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
-import { ErrorState } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
 import { useCurrentDeployments } from "@/hooks/useWorkspaceDeployments";
 
 import { ResourceCellContext, rowPath, type ResourceCellValues } from "./cells";
@@ -65,10 +64,9 @@ export function GroupTable({
 	});
 	if (group.error !== null)
 		return (
-			<ErrorState
+			<PartialError
+				title={`Couldn’t load the ${LABELS[kind].toLowerCase()}`}
 				error={group.error}
-				what={`the ${LABELS[kind].toLowerCase()}`}
-				rpc={listWorkspaceResources}
 				onRetry={group.query.refetch}
 			/>
 		);

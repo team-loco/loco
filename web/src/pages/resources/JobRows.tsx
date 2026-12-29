@@ -1,10 +1,9 @@
 import { useMemo } from "react";
 import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
-import { queryJobActivity } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { JobActivity } from "@gen/loco/resource/v1/resource_pb";
 
 import { CellText, type DataColumn } from "@/components/design/DataTable";
-import { ErrorState } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
 import { FactChips } from "@/components/design/FactChips";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { Values } from "@/components/design/Values";
@@ -279,10 +278,9 @@ export function JobsGroup({
 			cells={plainCells(cells, NO_BUCKET_USAGE)}
 			notice={
 				activity.error !== null && (
-					<ErrorState
+					<PartialError
+						title="Couldn’t load job activity"
 						error={activity.error}
-						what="job activity"
-						rpc={queryJobActivity}
 						onRetry={async () => await activity.refetch()}
 					/>
 				)

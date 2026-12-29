@@ -57,6 +57,7 @@ export function useFleet() {
 		apiVersion: config.data?.apiVersion ?? "",
 		isLoading: clusters.isLoading,
 		error: clusters.error,
+		refetch: clusters.refetch,
 		stateOf: clusterState,
 	};
 }

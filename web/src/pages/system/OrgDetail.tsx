@@ -9,7 +9,7 @@ import { useQueryStates } from "nuqs";
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 
-import { ErrorCard } from "@/components/ErrorCard";
+import { ErrorState, PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { CopyId } from "@/components/design/CopyId";
@@ -30,6 +30,7 @@ import { OrgWorkspaces } from "./OrgWorkspaces";
 import { OrgSuspensionButton } from "./OrgActions";
 import { OrgLimitsSection } from "./OrgLimits";
 import { OrgStateBadge, SystemDate, SystemTime } from "./shared";
+import { getErrorMessage } from "@/lib/error-handler";
 
 function orgTeamPath(orgId: string): string {
 	return `/org/${orgId}/team`;
@@ -114,7 +115,14 @@ function Members({ orgId, total }: { orgId: string; total: number | undefined })
 	return (
 		<Section title="Members" count={total === undefined ? undefined : formatCount(total)}>
 			{members.error !== null ? (
-				<ErrorCard error={members.error} fallbackMessage="Failed to load the members" minHeight="min-h-32" />
+				<div className="p-3">
+					<PartialError
+						title="Couldn’t load the members"
+						detail={getErrorMessage(members.error)}
+						error={members.error}
+						onRetry={members.refetch}
+					/>
+				</div>
 			) : (
 				<>
 					<DataTable table={table} label="Members" loading={members.isPending} />
@@ -146,7 +154,14 @@ export function SystemOrgDetail() {
 	if (listed.isPending) return <PageLoading />;
 	if (resourceMissing(got.error, false)) notFound();
 	if (listed.error !== null) {
-		return <ErrorCard error={listed.error} fallbackMessage="Failed to load the organization" minHeight="min-h-48" />;
+		return (
+			<ErrorState
+				error={listed.error}
+				what="the organization"
+				rpc={elevate ? listOrgs : getOrg}
+				onRetry={listed.refetch}
+			/>
+		);
 	}
 	// The owners and counts come from the organization list, which matches the ID as text.
 	const summary = found.data?.orgs.find((s) => s.organization?.id === orgId);

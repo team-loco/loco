@@ -4,6 +4,7 @@ import { BoxIcon, CheckIcon, GlobeIcon } from "lucide-react";
 import { ResourceOrder, type Resource } from "@gen/loco/resource/v1/resource_pb";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
+import { PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { CommandGroup, CommandItem } from "@/components/design/Command";
 import { FilterPopover } from "@/components/design/FilterPopover";
@@ -74,7 +75,12 @@ export function MetricResources({
 			width="w-max min-w-(--anchor-width) max-w-[min(20rem,calc(100vw-32px))]"
 			footer={
 				pages.error === null ? undefined : (
-					<span role="alert">{getErrorMessage(pages.error, "Could not search resources")}</span>
+					<PartialError
+						title="Couldn’t search resources"
+						detail={getErrorMessage(pages.error)}
+						error={pages.error}
+						onRetry={pages.refetch}
+					/>
 				)
 			}
 		>

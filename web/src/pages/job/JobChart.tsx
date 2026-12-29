@@ -1,10 +1,9 @@
 import type { ComponentProps } from "react";
 import { Bar, BarChart, CartesianGrid, Rectangle, ReferenceArea, XAxis, YAxis } from "recharts";
 import type { ConnectError } from "@connectrpc/connect";
-import { queryJobActivity } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { JobActivity } from "@gen/loco/resource/v1/resource_pb";
 
-import { ErrorState } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { ChartContainer, ChartTooltip } from "@/components/design/Chart";
@@ -169,7 +168,9 @@ export function JobChart({
 	if (error !== null)
 		return (
 			<Section title="Runs" actions={toggle}>
-				<ErrorState error={error} what="run activity" rpc={queryJobActivity} onRetry={onRetry} />
+				<div className="p-3">
+					<PartialError title="Couldn’t load run activity" error={error} onRetry={onRetry} />
+				</div>
 			</Section>
 		);
 	if (loading)

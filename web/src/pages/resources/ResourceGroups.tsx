@@ -1,9 +1,8 @@
 import { useQuery as useConnectQuery } from "@connectrpc/connect-query";
-import { listEnvironments } from "@gen/loco/environment/v1/environment-EnvironmentService_connectquery";
 import { listResourceAllocations } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { GlobeIcon } from "lucide-react";
 
-import { ErrorState } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
 import { FilterMenu } from "@/components/design/FilterMenu";
 import { Section } from "@/components/design/Page";
 import { ReservationCoverage } from "@/components/ReservationCoverage";
@@ -112,10 +111,9 @@ export function ResourceGroups({ orgId, workspaceId }: { orgId: string; workspac
 			<WorkspaceBuilds reservations={reservations.data} />
 			{environments.error !== null && (
 				<div className="px-5 py-3">
-					<ErrorState
+					<PartialError
+						title="Couldn’t load the environments"
 						error={environments.error}
-						what="environments"
-						rpc={listEnvironments}
 						onRetry={async () => await environments.refetch()}
 					/>
 				</div>

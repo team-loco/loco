@@ -19,6 +19,7 @@ export interface BuildLog {
 	truncated: boolean;
 	isLoading: boolean;
 	error: Error | null;
+	refetch: () => Promise<unknown>;
 }
 
 interface TailedLog {
@@ -90,6 +91,7 @@ export function useBuildLog(workspaceId: string, buildId: string, source: BuildL
 			truncated: entries.length >= BUILD_LOG_LIMIT,
 			isLoading: false,
 			error: tail.error,
+			refetch: tail.refetch,
 		};
 	}
 	return {
@@ -97,6 +99,7 @@ export function useBuildLog(workspaceId: string, buildId: string, source: BuildL
 		truncated: (newest ? query.olderCursor : query.newerCursor) !== "",
 		isLoading: query.isLoading,
 		error: query.error,
+		refetch: query.refetch,
 	};
 }
 
@@ -123,6 +126,7 @@ export function useResourceBuilds(
 		isLoading: query.isLoading,
 		isFetching: query.isFetching,
 		error: query.error,
+		refetch: query.refetch,
 		refresh: () => {
 			void query.refetch();
 		},

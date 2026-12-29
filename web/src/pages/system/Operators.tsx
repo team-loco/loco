@@ -5,7 +5,7 @@ import { SearchXIcon, ShieldCheckIcon, UserPlusIcon } from "lucide-react";
 import { parseAsString, useQueryStates } from "nuqs";
 import { useState } from "react";
 
-import { ErrorCard } from "@/components/ErrorCard";
+import { ErrorState } from "@/components/design/ErrorState";
 import { Badge } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
@@ -124,7 +124,7 @@ export function SystemOperators() {
 				}
 			/>
 			{roles.error !== null ? (
-				<ErrorCard error={roles.error} fallbackMessage="Failed to load the operators" minHeight="min-h-48" />
+				<ErrorState error={roles.error} what="the operators" rpc={listSystemRoles} onRetry={roles.refetch} />
 			) : (
 				<>
 					<Section

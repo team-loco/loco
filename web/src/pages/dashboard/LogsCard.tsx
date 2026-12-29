@@ -1,7 +1,6 @@
-import { queryLogs } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import type { DashboardWidget, LogsWidget } from "@gen/loco/user/v1/preferences_pb";
 
-import { ErrorState } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { useOnScreen } from "@/hooks/useOnScreen";
 import { observabilityPath } from "@/lib/routes";
@@ -36,10 +35,9 @@ export function LogsCard({
 				{selection.gone ? (
 					<GoneResources />
 				) : selection.error !== null ? (
-					<ErrorState
+					<PartialError
+						title="Couldn’t load logs"
 						error={selection.error}
-						what="logs"
-						rpc={queryLogs}
 						onRetry={async () => await selection.retry()}
 					/>
 				) : (

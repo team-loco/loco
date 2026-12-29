@@ -1,13 +1,12 @@
 import type { ConnectError } from "@connectrpc/connect";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { CheckIcon, CopyIcon, EyeIcon, EyeOffIcon } from "lucide-react";
-import { listResourceOutputs } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { ListResourceOutputsResponse, Resource } from "@gen/loco/resource/v1/resource_pb";
 
 import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
 import { CopyButton } from "@/components/design/CopyButton";
-import { ErrorState } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { maskSecret } from "@/components/design/SecretValue";
@@ -112,7 +111,7 @@ export function Connection({
 				Other resources in {envName} can use these to reach this bucket.
 			</p>
 			{error !== null && (
-				<ErrorState error={error} what="the connection variables" rpc={listResourceOutputs} onRetry={query.refetch} />
+				<PartialError title="Couldn’t load the connection variables" error={error} onRetry={query.refetch} />
 			)}
 			{query.isPending && error === null && <Skeleton className="h-40 w-full rounded-card" />}
 			{query.isSuccess && outputs.length === 0 && (

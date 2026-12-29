@@ -24,10 +24,10 @@ import { BucketPage } from "@/pages/bucket/BucketPage";
 import { JobPage } from "@/pages/job/JobPage";
 
 import { DeleteResourceDialog } from "@/components/DeleteResourceDialog";
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { InlineCode, InlineCodeList, withCode } from "@/components/design/InlineCode";
 import { PageCommands, type PageCommand } from "@/components/shell/CommandMenu";
 import { Dialog } from "@/components/design/Dialog";
-import { EmptyState } from "@/components/design/EmptyState";
 import { NotDeployedYet } from "@/pages/resource/NotDeployedYet";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Page, Section } from "@/components/design/Page";
@@ -38,7 +38,7 @@ import { useNow } from "@/hooks/useNow";
 import { runtimeEventsOptions } from "@/hooks/runtime-events";
 import { invalidateWorkspaceResources } from "@/hooks/workspace-resources";
 import { deploymentRegions } from "@/lib/deployment-utils";
-import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
+import { toastConnectError } from "@/lib/error-handler";
 import { notFound, resourceMissing } from "@/lib/not-found";
 import { configuredRegions, resourceConfiguration } from "@/lib/resource-regions";
 import { environmentStatus } from "@/lib/resource-status";
@@ -126,6 +126,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 	const { holds } = useMyScopes();
 	const nowMs = useNow(CLOCK_TICK_MS).getTime();
 	const configQuery = useQuery(getConfig, {});
+	const configError = useHeldError(configQuery.error, retrying(configQuery));
 	const eventScope = {
 		orgId: activeOrgId ?? "",
 		workspaceId: activeWorkspaceId ?? "",
@@ -217,16 +218,14 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 		);
 	if (loaded?.type === ResourceType.BUCKET)
 		return <BucketPage resource={loaded} environmentId={environmentId} refresh={refresh} />;
-	if (configQuery.isPending) return <ResourceSkeleton />;
-	if (configQuery.error !== null)
+	if (configQuery.isPending && configError === null) return <ResourceSkeleton />;
+	if (configError !== null)
 		return (
 			<Page>
-				<EmptyState title="Couldn't load service defaults">
-					{getErrorMessage(configQuery.error, "Failed to load service defaults")}
-				</EmptyState>
+				<ErrorState error={configError} what="service defaults" rpc={getConfig} onRetry={configQuery.refetch} />
 			</Page>
 		);
-	const defaults = configQuery.data.serviceDefaults;
+	const defaults = configQuery.data?.serviceDefaults;
 	if (defaults === undefined) return <ResourceSkeleton />;
 
 	if (error !== null && resourceMissing(error, canListResources)) notFound();

@@ -11,7 +11,7 @@ import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";
-import { ErrorState } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
@@ -171,13 +171,16 @@ export function JobSchedule({
 			{selection.gone ? (
 				<GoneResources />
 			) : error !== null ? (
-				<ErrorState
-					error={error}
-					what="jobs"
-					rpc={listWorkspaceResources}
-					// With no job listed there is no activity to read.
-					onRetry={async () => await selection.retry(listed.refetch, ...(jobs.length === 0 ? [] : [activity.refetch]))}
-				/>
+				<div className="p-3">
+					<PartialError
+						title="Couldn’t load the jobs"
+						error={error}
+						// With no job listed there is no activity to read.
+						onRetry={async () =>
+							await selection.retry(listed.refetch, ...(jobs.length === 0 ? [] : [activity.refetch]))
+						}
+					/>
+				</div>
 			) : data !== undefined && jobs.length === 0 ? (
 				<EmptyState
 					title={

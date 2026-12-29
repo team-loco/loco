@@ -83,8 +83,14 @@ export function useTailLogs(options: UseTailLogsOptions) {
 	const { workspaceId, installation, environmentId, allEnvironments = false, enabled = true } = options;
 	const transport = useTransport();
 	const service = observabilityService(options);
+	const [attempt, setAttempt] = useState(0);
 	const streamKey = JSON.stringify(
-		[enabled, createConnectQueryKey({ schema: service, transport, cardinality: "finite" }), tailLogsRequest(options)],
+		[
+			enabled,
+			attempt,
+			createConnectQueryKey({ schema: service, transport, cardinality: "finite" }),
+			tailLogsRequest(options),
+		],
 		(_, value: unknown) => (typeof value === "bigint" ? value.toString() : value),
 	);
 	const [tail, setTail] = useState<TailState>({ key: streamKey, ...NO_TAIL });
@@ -113,5 +119,9 @@ export function useTailLogs(options: UseTailLogsOptions) {
 		};
 	}, [streamKey]);
 
-	return tail.key === streamKey ? tail : NO_TAIL;
+	const retry = async () => {
+		setAttempt((count) => count + 1);
+		await Promise.resolve();
+	};
+	return { ...(tail.key === streamKey ? tail : NO_TAIL), retry };
 }

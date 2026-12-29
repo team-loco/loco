@@ -2,6 +2,8 @@ import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import type { Installation } from "@gen/loco/github/v1/github_pb";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { Notice } from "@/components/design/Notice";
 import { Skeleton } from "@/components/design/Skeleton";
@@ -18,6 +20,7 @@ import { SettingsCard, SettingsSection } from "./parts";
 export function GitHubSection({ orgId, canWrite }: { orgId: string; canWrite: boolean }) {
 	const timePref = useTimePreferences();
 	const installations = useInstallations(orgId);
+	const loadError = useHeldError(installations.error, retrying(installations));
 	const connect = useConnectGitHub(orgId);
 	const list = installations.data?.installations ?? [];
 	const [leaving, setLeaving] = useState<Installation | null>(null);
@@ -41,10 +44,15 @@ export function GitHubSection({ orgId, canWrite }: { orgId: string; canWrite: bo
 				{connect.error !== null && !unavailable && (
 					<Notice tone="bad">{getErrorMessage(connect.error, "Couldn't start the connection")}</Notice>
 				)}
-				{installations.isPending ? (
+				{loadError !== null ? (
+					<PartialError
+						title="Couldn’t load the connected accounts"
+						detail={getErrorMessage(loadError)}
+						error={loadError}
+						onRetry={installations.refetch}
+					/>
+				) : installations.isPending ? (
 					<Skeleton className="h-9 w-full" />
-				) : installations.error !== null ? (
-					<Notice tone="bad">{getErrorMessage(installations.error, "Couldn't load the connected accounts")}</Notice>
 				) : list.length === 0 ? (
 					unavailable ? null : (
 						<span className="text-[13px] text-fg3">

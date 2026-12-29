@@ -1,3 +1,4 @@
+import { PartialError } from "@/components/design/ErrorState";
 import { TIME_CELL, TimeAgo } from "@/components/design/TableCells";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMutation } from "@connectrpc/connect-query";
@@ -15,7 +16,7 @@ import { DropdownMenuItem } from "@/components/design/DropdownMenu";
 import { RowMenu } from "@/components/design/RowMenu";
 import { CellText, type DataColumn, DataTable, expandColumn, useDataTable } from "@/components/design/DataTable";
 import { StatusBadge } from "@/components/design/StatusBadge";
-import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
+import { toastConnectError } from "@/lib/error-handler";
 import { railpackStart } from "@/lib/start-command";
 import { formatDuration, maybeTsMs } from "@/lib/time";
 import { cn, formatShortId } from "@/lib/utils";
@@ -35,6 +36,7 @@ import {
 } from "./builds";
 import { useBuildLog } from "./useBuilds";
 import { withCode } from "@/components/design/InlineCode";
+import { getErrorMessage } from "@/lib/error-handler";
 
 export interface BuildDeploymentLink {
 	tag: string;
@@ -48,12 +50,12 @@ export function BuildLog({ build, workspaceId }: { build: Build; workspaceId: st
 	const cutStart = failed && log.truncated;
 	if (log.error !== null) {
 		return (
-			<div
-				role="alert"
-				className="rounded-lg bg-panel px-4 py-4 text-[12.5px] text-bad-fg shadow-[inset_0_0_0_1px_var(--line)]"
-			>
-				{getErrorMessage(log.error, "Could not load build logs.")}
-			</div>
+			<PartialError
+				title="Couldn’t load build logs"
+				detail={getErrorMessage(log.error)}
+				error={log.error}
+				onRetry={log.refetch}
+			/>
 		);
 	}
 	if (log.entries.length === 0) {

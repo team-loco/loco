@@ -3,7 +3,9 @@ import { keepPreviousData } from "@tanstack/react-query";
 import { listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import { DeploymentListView, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 
+import { PartialError } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
+import { failedRead, retrying, useHeldError } from "@/hooks/useHeldError";
 import { limitSteps, type LimitStep, type Sizing } from "@/lib/limit-history";
 import {
 	BYTES_PER_MI,
@@ -18,7 +20,7 @@ import { msToTimestamp } from "@/lib/time";
 
 import { RANGE_MS, type MetricRange } from "./metric";
 import { RangeToggle } from "./RangeToggle";
-import { RegionAverages, type AxisScale } from "./RegionAverages";
+import { RegionAverages, useRegionAverages, type AxisScale } from "./RegionAverages";
 import { isDeployed, REFRESH_MS, type RegionView } from "./model";
 import { ReplicaCells } from "./ReplicaCells";
 import { useDeploymentMarkers } from "./useDeploymentMarkers";
@@ -28,7 +30,11 @@ const CPU_METRIC = "k8s.pod.cpu.usage";
 const MEMORY_METRIC = "k8s.pod.memory.working_set";
 const WINDOW_DEPLOYMENTS = 200;
 
-const cpuScale = (): AxisScale => ({ divisor: MILLI_PER_CORE, unit: "vCPU", decimals: 3 });
+const cpuScale = (): AxisScale => ({
+	divisor: MILLI_PER_CORE,
+	unit: "vCPU",
+	decimals: 3,
+});
 const memoryScale = (limit: number): AxisScale =>
 	limit >= MI_PER_GI ? { divisor: MI_PER_GI, unit: "Gi", decimals: 2 } : { divisor: 1, unit: "Mi", decimals: 0 };
 
@@ -75,11 +81,38 @@ export function MetricsPanel({
 	const windowed =
 		useQuery(
 			listDeployments,
-			{ resourceId, environmentId, startTime, pageSize: WINDOW_DEPLOYMENTS, view: DeploymentListView.FULL },
+			{
+				resourceId,
+				environmentId,
+				startTime,
+				pageSize: WINDOW_DEPLOYMENTS,
+				view: DeploymentListView.FULL,
+			},
 			{ placeholderData: keepPreviousData, refetchInterval: REFRESH_MS },
 		).data?.deployments ?? [];
-	const markers = useDeploymentMarkers({ workspaceId, environmentId, resourceId, range, nowMs });
-	const chart = { regions: deployed.map((r) => r.name), workspaceId, environmentId, resourceId, range, markers };
+	const markers = useDeploymentMarkers({
+		workspaceId,
+		environmentId,
+		resourceId,
+		range,
+		nowMs,
+	});
+	const names = deployed.map((r) => r.name);
+	const query = {
+		regions: names,
+		workspaceId,
+		environmentId,
+		resourceId,
+		range,
+		enabled: pendingName === undefined,
+	};
+	const cpu = useRegionAverages({ ...query, metricName: CPU_METRIC });
+	const memory = useRegionAverages({ ...query, metricName: MEMORY_METRIC });
+	const reads = [...cpu, ...memory];
+	const failed = reads.filter(failedRead);
+	const error = useHeldError(reads.find((r) => r.error !== null)?.error ?? null, reads.some(retrying));
+	const failedRegions = names.filter((_, i) => failedRead(cpu[i]!) || failedRead(memory[i]!));
+	const chart = { regions: names, resourceId, range, markers };
 
 	return (
 		<Section
@@ -92,26 +125,35 @@ export function MetricsPanel({
 					CPU and memory show up a couple of minutes after <InlineCode>{pendingName}</InlineCode> first starts.
 				</p>
 			) : (
-				<div className="grid grid-cols-[repeat(auto-fit,minmax(min(320px,100%),1fr))] gap-7">
-					<RegionAverages
-						{...chart}
-						title="CPU"
-						metricName={CPU_METRIC}
-						unitsPerValue={MILLI_PER_CORE}
-						limits={regionLimits(deployed, windowed, cpuSize)}
-						format={formatCpu}
-						scale={cpuScale}
-					/>
-					<RegionAverages
-						{...chart}
-						title="Memory"
-						metricName={MEMORY_METRIC}
-						unitsPerValue={1 / BYTES_PER_MI}
-						limits={regionLimits(deployed, windowed, memorySize)}
-						format={formatMemory}
-						scale={memoryScale}
-					/>
-				</div>
+				<>
+					{failed.length > 0 && (
+						<PartialError
+							title={`Couldn’t load metrics for ${failedRegions.join(", ")}`}
+							error={error}
+							onRetry={async () => await Promise.all(failed.map(async (r) => await r.refetch()))}
+						/>
+					)}
+					<div className="grid grid-cols-[repeat(auto-fit,minmax(min(320px,100%),1fr))] gap-7">
+						<RegionAverages
+							{...chart}
+							title="CPU"
+							results={cpu}
+							unitsPerValue={MILLI_PER_CORE}
+							limits={regionLimits(deployed, windowed, cpuSize)}
+							format={formatCpu}
+							scale={cpuScale}
+						/>
+						<RegionAverages
+							{...chart}
+							title="Memory"
+							results={memory}
+							unitsPerValue={1 / BYTES_PER_MI}
+							limits={regionLimits(deployed, windowed, memorySize)}
+							format={formatMemory}
+							scale={memoryScale}
+						/>
+					</div>
+				</>
 			)}
 			<div className="grid min-w-0 grid-cols-[max-content_max-content_minmax(0,1fr)] items-start gap-x-4 gap-y-2 border-t border-line2 pt-3.5">
 				{deployed.map((r) => (

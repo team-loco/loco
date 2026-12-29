@@ -8,7 +8,7 @@ import { WorkspaceSchema, type Workspace } from "@gen/loco/workspace/v1/workspac
 import { parseAsBoolean, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useNavigate } from "react-router";
 import type { DataColumn } from "@/components/design/DataTable";
-import { ErrorState } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { Pager } from "@/components/design/Pager";
 import { SearchInput } from "@/components/design/SearchInput";
@@ -91,10 +91,9 @@ export function OrgWorkspaces({ orgId }: { orgId: string }) {
 			{result.isLoading && error === null && <Skeleton className="m-5 h-40" />}
 			{error !== null && (
 				<div className="p-5">
-					<ErrorState
+					<PartialError
+						title="Couldn’t load workspace reservations"
 						error={error}
-						what="workspace reservations"
-						rpc={listWorkspaceAllocations}
 						onRetry={async () => await result.refetch()}
 					/>
 				</div>

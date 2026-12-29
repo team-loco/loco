@@ -2,6 +2,7 @@ import { useMemo, type ReactElement } from "react";
 
 import type { DataColumn } from "@/components/design/DataTable";
 import { Sparkline } from "@/components/design/Sparkline";
+import { Unavailable } from "@/components/design/Unavailable";
 
 import { latencyLabel, rateLabel } from "./bucket-row";
 import {
@@ -10,7 +11,6 @@ import {
 	plainCells,
 	Regions,
 	StatusCell,
-	Unavailable,
 	UsageText,
 	useCells,
 	type SharedCellValues,

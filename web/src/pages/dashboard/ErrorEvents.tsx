@@ -10,7 +10,7 @@ import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";
-import { ErrorState } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Section } from "@/components/design/Page";
 import { formatTotal } from "@/lib/paging";
@@ -125,20 +125,14 @@ export function ErrorEvents({
 		>
 			{selection.gone ? (
 				<GoneResources />
-			) : selection.error !== null ? (
-				<ErrorState
-					error={selection.error}
-					what="error events"
-					rpc={listEvents}
-					onRetry={async () => await selection.retry(listed.refetch)}
-				/>
-			) : listedError !== null ? (
-				<ErrorState
-					error={listedError}
-					what="error events"
-					rpc={listEvents}
-					onRetry={async () => await selection.retry(listed.refetch)}
-				/>
+			) : (selection.error ?? listedError) !== null ? (
+				<div className="p-3">
+					<PartialError
+						title="Couldn’t load error events"
+						error={selection.error ?? listedError}
+						onRetry={async () => await selection.retry(listed.refetch)}
+					/>
+				</div>
 			) : total === 0 ? (
 				<EmptyState
 					title={

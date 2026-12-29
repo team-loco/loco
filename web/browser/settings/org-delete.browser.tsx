@@ -55,7 +55,11 @@ test("a failed resource check blocks deletion with its error until Retry succeed
 	await expect.element(page.getByText("Empty workspaces are deleted with it.")).not.toBeInTheDocument();
 
 	state.failing = false;
-	await page.getByRole("button", { name: "Retry", exact: true }).first().click();
+	await page
+		.getByRole("alert")
+		.filter({ hasText: "Couldn’t check the workspaces" })
+		.getByRole("button", { name: "Retry", exact: true })
+		.click();
 	await expect.element(page.getByText("Empty workspaces are deleted with it.")).toBeVisible();
 	await expect.element(deleteButton()).toBeEnabled();
 });

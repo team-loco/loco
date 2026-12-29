@@ -6,11 +6,31 @@ import { page, userEvent } from "vitest/browser";
 
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { ThemeContext } from "@/lib/theme-context";
-import { RegionAverages } from "@/pages/resource/RegionAverages";
+import { RegionAverages, useRegionAverages } from "@/pages/resource/RegionAverages";
 
 import { FakeApi, renderApp, staticTheme } from "../fixture";
+import { renderResource, resourceFixture } from "./resource-fixture";
 
 const MINUTE = 60_000;
+
+type Props = Omit<Parameters<typeof RegionAverages>[0], "results"> & {
+	metricName: string;
+	workspaceId: string;
+	environmentId: string;
+};
+
+function Averages({ metricName, workspaceId, environmentId, ...props }: Props) {
+	const results = useRegionAverages({
+		metricName,
+		workspaceId,
+		environmentId,
+		regions: props.regions,
+		resourceId: props.resourceId,
+		range: props.range,
+		enabled: true,
+	});
+	return <RegionAverages {...props} results={results} />;
+}
 
 test("the hover dot follows the cursor to the nearest sample when data covers only the end of the window", async () => {
 	await page.viewport(1000, 700);
@@ -31,7 +51,7 @@ test("the hover dot follows the cursor to the nearest sample when data covers on
 	await renderApp(
 		<ThemeContext value={staticTheme}>
 			<div style={{ width: 900 }}>
-				<RegionAverages
+				<Averages
 					title="CPU"
 					metricName="cpu"
 					unitsPerValue={1000}
@@ -66,7 +86,7 @@ test("the hover dot follows the cursor to the nearest sample when data covers on
 	}
 });
 
-test("a region whose metrics failed shows its failure while another region's data stays visible", async () => {
+test("a region whose metrics failed reads Unavailable in the legend while another region's data stays visible", async () => {
 	const now = Date.now();
 	const api = new FakeApi().on(ObservabilityService, {
 		queryMetrics: (request) => {
@@ -87,7 +107,7 @@ test("a region whose metrics failed shows its failure while another region's dat
 	await renderApp(
 		<ThemeContext value={staticTheme}>
 			<div style={{ width: 900 }}>
-				<RegionAverages
+				<Averages
 					title="CPU"
 					metricName="cpu"
 					unitsPerValue={1000}
@@ -106,9 +126,9 @@ test("a region whose metrics failed shows its failure while another region's dat
 		{ api },
 	);
 	await expect.element(page.getByLabelText("CPU: average per region")).toBeVisible();
-	await expect.element(page.getByText("Couldn’t load metrics for west")).toBeVisible();
-	await expect.element(page.getByText("Failed to load", { exact: true })).toBeVisible();
-	await expect.element(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+	await expect.element(page.getByText("Unavailable", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("500.0 m").first()).toBeVisible();
+	await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
 });
 
 function Refresh() {
@@ -125,7 +145,7 @@ function Refresh() {
 	);
 }
 
-test("a region whose refresh fails keeps its earlier data on the chart and is marked failed", async () => {
+test("a region whose refresh fails keeps its earlier data on the chart and reads Unavailable", async () => {
 	const now = Date.now();
 	let westFails = false;
 	const api = new FakeApi().on(ObservabilityService, {
@@ -148,7 +168,7 @@ test("a region whose refresh fails keeps its earlier data on the chart and is ma
 		<ThemeContext value={staticTheme}>
 			<Refresh />
 			<div style={{ width: 900 }}>
-				<RegionAverages
+				<Averages
 					title="CPU"
 					metricName="cpu"
 					unitsPerValue={1000}
@@ -167,12 +187,26 @@ test("a region whose refresh fails keeps its earlier data on the chart and is ma
 		{ api },
 	);
 	await expect.element(page.getByText("500.0 m").first()).toBeVisible();
-	await expect.element(page.getByText("Failed to load", { exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByText("Unavailable", { exact: true })).not.toBeInTheDocument();
 
 	westFails = true;
 	await page.getByRole("button", { name: "Refresh", exact: true }).click();
-	await expect.element(page.getByText("Couldn’t load metrics for west")).toBeVisible();
-	await expect.element(page.getByText("Failed to load", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("Unavailable", { exact: true })).toBeVisible();
 	await expect.element(page.getByLabelText("CPU: average per region")).toBeVisible();
 	await expect.element(page.getByText("500.0 m")).toBeVisible();
+});
+
+test("the Metrics section shows one banner when both charts fail", async () => {
+	const fixture = resourceFixture();
+	fixture.api.on(ObservabilityService, {
+		queryMetrics: () => {
+			throw new ConnectError("metrics store is down", Code.Internal);
+		},
+	});
+	await renderResource(fixture);
+	const banner = page.getByRole("alert").filter({ hasText: "Couldn’t load metrics" });
+	await expect.element(banner).toBeVisible();
+	await expect.element(banner).toHaveLength(1);
+	await expect.element(page.getByText("Failed to load", { exact: false })).not.toBeInTheDocument();
+	await expect.element(page.getByText("No data in this range")).not.toBeInTheDocument();
 });

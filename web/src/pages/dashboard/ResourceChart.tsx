@@ -1,5 +1,4 @@
 import { useTransport } from "@connectrpc/connect-query";
-import { queryMetrics } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import { ResourceMetric, type DashboardWidget, type ResourceChartWidget } from "@gen/loco/user/v1/preferences_pb";
 import { useQueries } from "@tanstack/react-query";
 import { ArrowRightIcon, RocketIcon, ScrollTextIcon } from "lucide-react";
@@ -9,7 +8,7 @@ import { Link, useNavigate } from "react-router";
 import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
 import { EmptyState } from "@/components/design/EmptyState";
-import { ErrorState } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useOnScreen } from "@/hooks/useOnScreen";
@@ -194,12 +193,13 @@ function ChartBody({
 	let chart = <Skeleton style={{ height: HEIGHT }} />;
 	if (error !== null)
 		chart = (
-			<ErrorState
-				error={error}
-				what="metrics"
-				rpc={queryMetrics}
-				onRetry={async () => await selection.retry(...results.map((r) => r.refetch))}
-			/>
+			<div className="p-3">
+				<PartialError
+					title="Couldn’t load metrics"
+					error={error}
+					onRetry={async () => await selection.retry(...results.map((r) => r.refetch))}
+				/>
+			</div>
 		);
 	else if (answered && line.length === 0)
 		chart = (

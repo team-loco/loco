@@ -1,5 +1,5 @@
 import { Scope, type Token } from "@gen/loco/token/v1/token_pb";
-import { AccessRow } from "./AccessPicker";
+import { AccessRow } from "./AccessRow";
 import { chipName, nodeKey, resolveNode, type Entities } from "./model";
 
 const SCOPE_LABEL: Record<Scope, string> = {

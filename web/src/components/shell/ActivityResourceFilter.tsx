@@ -4,6 +4,7 @@ import { ResourceOrder, type Resource } from "@gen/loco/resource/v1/resource_pb"
 import { BoxIcon, CheckIcon } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 
+import { PartialError } from "@/components/design/ErrorState";
 import { CommandGroup, CommandItem } from "@/components/design/Command";
 import { FilterPopover } from "@/components/design/FilterPopover";
 import { getErrorMessage } from "@/lib/error-handler";
@@ -64,7 +65,12 @@ export function ActivityResourceFilter({
 			}
 			footer={
 				pages.error === null ? undefined : (
-					<span role="alert">{getErrorMessage(pages.error, "Could not search resources")}</span>
+					<PartialError
+						title="Couldn’t search resources"
+						detail={getErrorMessage(pages.error)}
+						error={pages.error}
+						onRetry={pages.refetch}
+					/>
 				)
 			}
 		>

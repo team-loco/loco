@@ -16,6 +16,8 @@ import { getResource, listRegions } from "@gen/loco/resource/v1/resource-Resourc
 import type { RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 
+import { failedRead, useHeldError } from "@/hooks/useHeldError";
+import { ErrorState } from "@/components/design/ErrorState";
 import { CollapsibleRow } from "@/components/design/CollapsibleRow";
 import { RegionCard, RegionCards } from "@/components/design/RegionCards";
 import { Button } from "@/components/design/Button";
@@ -475,8 +477,16 @@ function DraftPanel({
 	const [nameText, setNameText] = useState<string | null>(null);
 
 	// Only a service has a domain.
-	const domainsError = draft?.type === "service" ? domainsQuery.error : null;
-	const loadError = configQuery.error ?? regionsQuery.error ?? domainsError;
+	const loads = [
+		{ query: configQuery, what: "the service defaults", rpc: getConfig },
+		{ query: regionsQuery, what: "the regions", rpc: listRegions },
+		...(draft?.type === "service" ? [{ query: domainsQuery, what: "the domains", rpc: listAppDomains }] : []),
+	];
+	const failedLoad = loads.find((load) => failedRead(load.query));
+	const loadError = useHeldError(
+		loads.find((load) => load.query.error !== null)?.query.error ?? null,
+		loads.some((load) => load.query.isFetching),
+	);
 	const config = configQuery.data;
 	const defaults = config?.serviceDefaults;
 	const persist = (saved: boolean) => {
@@ -544,7 +554,16 @@ function DraftPanel({
 		if (loadError !== null) {
 			return (
 				<SheetBody>
-					<EmptyState title="Couldn't load the form">{getErrorMessage(loadError, "Failed to load")}</EmptyState>
+					<ErrorState
+						error={loadError}
+						what={failedLoad?.what ?? "the form"}
+						rpc={failedLoad?.rpc ?? getConfig}
+						onRetry={async () =>
+							await Promise.all(
+								loads.filter((load) => failedRead(load.query)).map(async (load) => await load.query.refetch()),
+							)
+						}
+					/>
 				</SheetBody>
 			);
 		}

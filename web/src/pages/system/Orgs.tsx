@@ -6,7 +6,7 @@ import { Building2Icon, CircleDotIcon, SearchXIcon } from "lucide-react";
 import { parseAsBoolean, parseAsNumberLiteral, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { Link, useNavigate } from "react-router";
 
-import { ErrorCard } from "@/components/ErrorCard";
+import { ErrorState } from "@/components/design/ErrorState";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";
 import { FilterMenu } from "@/components/design/FilterMenu";
@@ -203,7 +203,7 @@ export function SystemOrgs() {
 				}
 			>
 				{page.error !== null ? (
-					<ErrorCard error={page.error} fallbackMessage="Failed to load the organizations" minHeight="min-h-48" />
+					<ErrorState error={page.error} what="the organizations" rpc={listOrgs} onRetry={page.query.refetch} />
 				) : (
 					<>
 						<DataTable

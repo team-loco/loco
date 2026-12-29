@@ -22,9 +22,9 @@ export interface AccessChoices {
 	workspacesLoading: boolean;
 	resourcesLoading: boolean;
 	error: unknown;
-	/** The message for an error that carries none. */
-	errorFallback: string;
-	retry: () => void;
+	/** What failed to load, for the banner's title. */
+	errorWhat: string;
+	retry: () => Promise<unknown>;
 }
 
 /**
@@ -120,9 +120,10 @@ export function useAccessChoices({
 		workspacesLoading: listsWorkspaces && wsQuery.isPending,
 		resourcesLoading: resourceLists.some((q) => q.isPending && q.fetchStatus !== "idle"),
 		error: wsQuery.error ?? resourcesError,
-		errorFallback: wsQuery.error === null ? "Failed to load resources" : "Failed to load workspaces",
-		retry: () => {
-			for (const q of [wsQuery, ...resourceLists]) if (q.error !== null) void q.refetch();
-		},
+		errorWhat: wsQuery.error === null ? "resources" : "workspaces",
+		retry: async () =>
+			await Promise.all(
+				[wsQuery, ...resourceLists].filter((q) => q.error !== null).map(async (q) => await q.refetch()),
+			),
 	};
 }

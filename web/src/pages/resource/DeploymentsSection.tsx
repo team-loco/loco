@@ -1,3 +1,5 @@
+import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { PartialError } from "@/components/design/ErrorState";
 import { CopyCell, TimeAgo, TIME_CELL } from "@/components/design/TableCells";
 import { DeploymentListView } from "@gen/loco/deployment/v1/deployment_pb";
 import type { Build } from "@gen/loco/build/v1/build_pb";
@@ -23,7 +25,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/design/Ta
 import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
 import { ImageRef } from "@/components/design/ImageRef";
 import { deploymentImage, deploymentTrigger } from "@/lib/deployment-utils";
-import { getErrorMessage } from "@/lib/error-handler";
 import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
 import { formatDuration, maybeTsMs } from "@/lib/time";
 import { formatShortId } from "@/lib/utils";
@@ -42,6 +43,7 @@ import {
 	DeploymentWhen,
 } from "@/components/design/DeploymentOrigin";
 import { InlineCode } from "@/components/design/InlineCode";
+import { getErrorMessage } from "@/lib/error-handler";
 
 const BUILD_PAGE_SIZE = 5;
 const BUILD_PAGE_SIZES = [BUILD_PAGE_SIZE];
@@ -367,6 +369,7 @@ export function DeploymentsSection({
 	const selected = useQuery(getBuild, selectedBuild === null ? skipToken : { buildId: selectedBuild }, {
 		refetchInterval: (query) => buildPollInterval(query.state.data?.build),
 	});
+	const selectedError = useHeldError(selected.error, retrying(selected));
 	const selectedStatus =
 		selected.data?.build === undefined
 			? undefined
@@ -511,8 +514,13 @@ export function DeploymentsSection({
 						onNext={deployPager.onNext}
 					/>
 					{history.query.error !== null && (
-						<div role="alert" className="px-5 pb-3 text-bad-fg">
-							{getErrorMessage(history.query.error, "Could not load deployments.")}
+						<div className="px-5 pb-3">
+							<PartialError
+								title="Couldn’t load deployments"
+								detail={getErrorMessage(history.query.error)}
+								error={history.query.error}
+								onRetry={history.query.refetch}
+							/>
 						</div>
 					)}
 				</TabsContent>
@@ -553,8 +561,13 @@ export function DeploymentsSection({
 						onNext={buildPager.onNext}
 					/>
 					{builds.error !== null && (
-						<div role="alert" className="px-5 pb-3 text-bad-fg">
-							{getErrorMessage(builds.error, "Could not load builds.")}
+						<div className="px-5 pb-3">
+							<PartialError
+								title="Couldn’t load builds"
+								detail={getErrorMessage(builds.error)}
+								error={builds.error}
+								onRetry={builds.refetch}
+							/>
 						</div>
 					)}
 				</TabsContent>
@@ -567,15 +580,18 @@ export function DeploymentsSection({
 			>
 				<DialogContent size="wide" title={`Build ${selectedBuild === null ? "" : formatShortId(selectedBuild)}`}>
 					<DialogBody>
-						{selected.isPending && (
+						{selected.isPending && selectedError === null && (
 							<div role="status" className="flex items-center gap-2 py-5 text-fg3">
 								<Spinner /> Loading build
 							</div>
 						)}
-						{selected.error !== null && (
-							<div role="alert" className="py-5 text-bad-fg">
-								{getErrorMessage(selected.error, "Could not load build.")}
-							</div>
+						{selectedError !== null && (
+							<PartialError
+								title="Couldn’t load the build"
+								detail={getErrorMessage(selectedError)}
+								error={selectedError}
+								onRetry={selected.refetch}
+							/>
 						)}
 						{selectedStatus !== undefined && <StatusBadge {...selectedStatus} className="self-start" />}
 						{selected.data?.build !== undefined && (

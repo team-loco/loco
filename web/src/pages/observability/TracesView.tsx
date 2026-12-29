@@ -10,6 +10,7 @@ import { functionalUpdate } from "@tanstack/react-table";
 import { ArrowRightIcon, GlobeIcon, ZoomOutIcon } from "lucide-react";
 import { parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 
+import { PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
@@ -209,8 +210,8 @@ function TraceSession({
 	});
 	const attributeNames = traces.flatMap((trace) => columns.byId.get(trace.traceId)?.names ?? []);
 	const queryAttributes = attributeNames.filter(keyFits);
-	const columnsError =
-		columns.read.error === null ? undefined : getErrorMessage(columns.read.error, "Could not load columns.");
+	const columnsFailure = useHeldError(columns.read.error, retrying(columns.read));
+	const columnsError = columnsFailure === null ? undefined : getErrorMessage(columnsFailure, "Could not load columns.");
 	const attributeColumnsShown = attributeKeys.length > 0 && !pickerOpen;
 	const traceCount = overview.data?.total?.traceCount;
 	const total = scopeReady && traceCount !== undefined ? Number(traceCount) : undefined;
@@ -365,6 +366,7 @@ function TraceSession({
 					data={scopeReady ? overview.data : undefined}
 					loading={scopeReady && overview.isLoading}
 					error={rejected === null ? overview.error : null}
+					onRetry={overview.refetch}
 					widthSeconds={widthSeconds}
 					from={bounds.from}
 					to={bounds.to}
@@ -389,10 +391,15 @@ function TraceSession({
 						</ToggleGroupItem>
 					</ToggleGroup>
 				</div>
-				{columnsError !== undefined && attributeColumnsShown && (
-					<p role="alert" className="m-0 px-5 pb-1.5 text-xs text-bad-fg">
-						{columnsError}
-					</p>
+				{columnsFailure !== null && attributeColumnsShown && (
+					<div className="px-5 pb-2">
+						<PartialError
+							title="Couldn’t load the column values"
+							detail={getErrorMessage(columnsFailure)}
+							error={columnsFailure}
+							onRetry={columns.read.refetch}
+						/>
+					</div>
 				)}
 				<TraceList
 					columns={visibleColumns}

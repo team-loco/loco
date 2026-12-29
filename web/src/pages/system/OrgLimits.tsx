@@ -8,7 +8,7 @@ import { setOrgLimits } from "@gen/loco/admin/v1/org-OrgAdminService_connectquer
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { ErrorCard } from "@/components/ErrorCard";
+import { PartialError } from "@/components/design/ErrorState";
 import { Badge } from "@/components/design/Badge";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { DropdownMenuItem } from "@/components/design/DropdownMenu";
@@ -23,6 +23,7 @@ import { toast } from "@/lib/toast";
 
 import { ReasonDialog } from "./ReasonDialog";
 import { refreshOrgs, SystemTime } from "./shared";
+import { getErrorMessage } from "@/lib/error-handler";
 
 interface LimitRow {
 	key: LimitKey;
@@ -241,7 +242,14 @@ export function OrgLimitsSection({ orgId, admin }: { orgId: string; admin: boole
 			}
 		>
 			{failure !== null ? (
-				<ErrorCard error={failure} fallbackMessage="Failed to load the limits" minHeight="min-h-32" />
+				<div className="p-3">
+					<PartialError
+						title="Couldn’t load the limits"
+						detail={getErrorMessage(failure)}
+						error={failure}
+						onRetry={async () => await Promise.all([limits.refetch(), config.refetch()])}
+					/>
+				</div>
 			) : (
 				<DataTable table={table} label="Limits" loading={limits.isPending || config.isPending} />
 			)}

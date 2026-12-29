@@ -15,6 +15,7 @@ import { switchResourcePath } from "@/lib/routes";
 import type { Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 import type { EnvironmentStatus, Resource } from "@gen/loco/resource/v1/resource_pb";
 
+import { PartialError } from "@/components/design/ErrorState";
 import { ToggleChip } from "@/components/design/ToggleChip";
 import { Button } from "@/components/design/Button";
 import {
@@ -67,6 +68,7 @@ export function Switcher({
 		hasMore,
 		isSearching,
 		error,
+		refetch,
 	} = useResourceSearch(
 		workspaceId,
 		text,
@@ -105,7 +107,11 @@ export function Switcher({
 						/>
 					)}
 					<CommandList className="max-h-80 p-1">
-						{error !== null && <div className="px-3 py-3 text-[13px] text-fg3">Couldn’t load resources.</div>}
+						{error !== null && (
+							<div className="p-1">
+								<PartialError title="Couldn’t load resources" error={error} onRetry={refetch} />
+							</div>
+						)}
 						{!isSearching && error === null && <CommandEmpty>No resources match.</CommandEmpty>}
 						{resources.map((r) => (
 							<CommandItem

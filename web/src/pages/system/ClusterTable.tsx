@@ -7,7 +7,7 @@ import { Link, useNavigate } from "react-router";
 import { Badge } from "@/components/design/Badge";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { useNow } from "@/hooks/useNow";
-import { getErrorMessage } from "@/lib/error-handler";
+import { Unavailable } from "@/components/design/Unavailable";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { formatFullTime, formatRelative, maybeTsMs } from "@/lib/time";
 import { CONTROL_PLANE, type ClusterState, ROLE_LABEL, agentBehind, clusterPath } from "@/lib/system";
@@ -35,11 +35,7 @@ export function LastTelemetry({
 	const now = useNow(NOW_TICK_MS).getTime();
 	const pref = useTimePreferences();
 	if (error !== null) {
-		return (
-			<span className="text-bad-fg" title={getErrorMessage(error)}>
-				Unavailable
-			</span>
-		);
+		return <Unavailable what="last received time" />;
 	}
 	const ms = maybeTsMs(freshness?.lastReceivedAt);
 	if (freshness === undefined) return <span className="text-fg3">—</span>;

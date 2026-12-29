@@ -15,10 +15,10 @@ import {
 import type { JobSpec, Resource } from "@gen/loco/resource/v1/resource_pb";
 
 import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { ErrorState, PartialError } from "@/components/design/ErrorState";
 import { DangerZone } from "@/components/design/DangerZone";
 import { EmptyState } from "@/components/design/EmptyState";
 import { Field } from "@/components/design/Field";
-import { PartialError } from "@/components/design/ErrorState";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Input } from "@/components/design/Input";
 import { Notice } from "@/components/design/Notice";
@@ -231,9 +231,7 @@ export function JobSettingsView({
 	if (env === undefined)
 		return <EmptyState title="No environment">This job has no environment to configure.</EmptyState>;
 	if (configQuery.error !== null) {
-		return (
-			<EmptyState title="Couldn't load the settings">{getErrorMessage(configQuery.error, "Failed to load")}</EmptyState>
-		);
+		return <ErrorState error={configQuery.error} what="the settings" rpc={getConfig} onRetry={configQuery.refetch} />;
 	}
 	const regionsLoading = regionsQuery.isPending && regionsError === null;
 	if (defaults === undefined || regionsLoading) {

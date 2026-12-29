@@ -1,8 +1,7 @@
-import { queryMetrics } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import type { UseQueryResult } from "@tanstack/react-query";
 
 import { retrying, useHeldError } from "@/hooks/useHeldError";
-import { ErrorState } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
 
 import { MetricChart, type ChartSeries, type PinAction } from "./MetricChart";
@@ -43,10 +42,9 @@ export function SystemChartCard({
 				<span className="font-mono text-[12px] text-fg3">{noun}</span>
 			</div>
 			{failed !== null ? (
-				<ErrorState
+				<PartialError
+					title={`Couldn’t load ${title.toLowerCase()}`}
 					error={failed}
-					what={title}
-					rpc={queryMetrics}
 					onRetry={async () => await Promise.all(results.map(async (r) => await r.refetch()))}
 				/>
 			) : loading ? (

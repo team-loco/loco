@@ -8,6 +8,7 @@ import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery
 import { TokenService, type Token } from "@gen/loco/token/v1/token_pb";
 
 import { BASE_URL } from "@/auth/connect-transport";
+import { ErrorState } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { CodeBlock } from "@/components/design/CodeBlock";
 import { DateTimePicker } from "@/components/design/DateTimePicker";
@@ -125,14 +126,7 @@ export function CreateTokenDrawer({
 				{secret === null && draft !== null && config.isPending && <SheetBody>Loading token settings…</SheetBody>}
 				{secret === null && draft !== null && config.isError && (
 					<SheetBody>
-						<p role="alert">{getErrorMessage(config.error, "Failed to load token settings")}</p>
-						<Button
-							onClick={() => {
-								void config.refetch();
-							}}
-						>
-							Retry
-						</Button>
+						<ErrorState error={config.error} what="token settings" rpc={getConfig} onRetry={config.refetch} />
 					</SheetBody>
 				)}
 			</SheetContent>

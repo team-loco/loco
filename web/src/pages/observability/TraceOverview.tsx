@@ -1,6 +1,7 @@
 import type { QueryTraceBucketsResponse } from "@gen/loco/observability/v1/observability_pb";
 import { useState, type PointerEvent, type ReactNode } from "react";
 
+import { PartialError } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
 import { TimeAxis } from "@/components/design/TimeAxis";
 import { getErrorMessage } from "@/lib/error-handler";
@@ -52,11 +53,13 @@ export function TraceOverview({
 	widthSeconds,
 	from,
 	to,
+	onRetry,
 	onZoom,
 }: {
 	data: Pick<QueryTraceBucketsResponse, "buckets" | "total"> | undefined;
 	loading: boolean;
 	error: unknown;
+	onRetry: () => Promise<unknown>;
 	widthSeconds: number;
 	from: number;
 	to: number;
@@ -166,9 +169,12 @@ export function TraceOverview({
 
 	if (error !== null) {
 		return (
-			<p role="alert" className="m-0 rounded-card bg-panel px-5 py-4 text-[12.5px] text-bad-fg">
-				{getErrorMessage(error, "The trace overview could not load.")}
-			</p>
+			<PartialError
+				title="Couldn’t load the trace overview"
+				detail={getErrorMessage(error)}
+				error={error}
+				onRetry={onRetry}
+			/>
 		);
 	}
 

@@ -4,6 +4,7 @@ import type { TraceSpan } from "@gen/loco/observability/v1/observability_pb";
 import { useQueries } from "@tanstack/react-query";
 import { useTransport } from "@connectrpc/connect-query";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, XAxis, YAxis } from "recharts";
+import { PartialError } from "@/components/design/ErrorState";
 import { ChartContainer, ChartTooltip } from "@/components/design/Chart";
 import { Spinner } from "@/components/design/Spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
@@ -11,7 +12,6 @@ import { useEnvironments } from "@/hooks/useEnvironment";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { formatHourMinute, timeAxis } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
-import { getErrorMessage } from "@/lib/error-handler";
 import { limitAxis } from "@/lib/compute-chart";
 import { BYTES_PER_MI, MILLI_PER_CORE, formatCpu, formatMemory } from "@/lib/quantity";
 import { trafficValue } from "@/lib/traffic";
@@ -21,6 +21,7 @@ import { useObs } from "../context";
 import type { TraceSummary } from "../traces";
 import { traceBounds } from "./trace-time";
 import { type InfraPoint, limitOf, networkPoints, sampleAt, valuePoints } from "./infra-series";
+import { getErrorMessage } from "@/lib/error-handler";
 
 const WINDOWS = [
 	{ value: 5, label: "±5m" },
@@ -206,9 +207,16 @@ export function Infrastructure({
 										Loading metrics…
 									</div>
 								) : error !== undefined ? (
-									<p role="alert" className="m-0 mt-1 flex h-36 items-center text-[12px] text-bad-fg">
-										{getErrorMessage(error, "Couldn’t load replica metrics")}
-									</p>
+									<div className="mt-1 flex h-36 items-center">
+										<PartialError
+											title="Couldn’t load replica metrics"
+											detail={getErrorMessage(error)}
+											error={error}
+											onRetry={async () =>
+												await Promise.all(panel.indices.map(async (i) => await queries[i]?.refetch()))
+											}
+										/>
+									</div>
 								) : data.length === 0 ? (
 									<div className="mt-1 flex h-36 items-center justify-center rounded-md border border-dashed border-line text-[12px] text-fg3">
 										No metrics in this range

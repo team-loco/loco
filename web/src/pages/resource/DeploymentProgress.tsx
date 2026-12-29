@@ -15,6 +15,7 @@ import {
 import { BellIcon, ChevronDownIcon, GitCompareIcon, Undo2Icon, XIcon } from "lucide-react";
 import { Link } from "react-router";
 import { Fragment, type ReactElement, type ReactNode, useEffect, useId, useState } from "react";
+import { PartialError } from "@/components/design/ErrorState";
 import { ImageRef } from "@/components/design/ImageRef";
 import { toast } from "@/lib/toast";
 
@@ -39,7 +40,7 @@ import {
 	regionTarget,
 } from "@/lib/deployment-utils";
 import { shortSha } from "@/lib/github-source";
-import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
+import { toastConnectError } from "@/lib/error-handler";
 import { observabilityPath } from "@/lib/routes";
 import { formatCpu, formatMemory, parseCpuMilli, parseMemMi } from "@/lib/quantity";
 import { formatDuration, formatFullTime, maybeTsMs, tsMs } from "@/lib/time";
@@ -74,6 +75,7 @@ import {
 } from "./model";
 import { type FlowNode, RolloutFlow } from "./RolloutFlow";
 import { withCode } from "@/components/design/InlineCode";
+import { getErrorMessage } from "@/lib/error-handler";
 
 function regionPhase(m: RolloutMember): DeploymentStatus {
 	const placement = placementIn(m.deployment, m.region.name);
@@ -464,17 +466,12 @@ function ProgressPanel({
 				</Collapsible>
 			)}
 			{buildQuery.error !== null && (
-				<div className="flex items-center gap-3 text-[12.5px] text-fg3">
-					<span>{getErrorMessage(buildQuery.error, "Failed to load build details")}</span>
-					<Button
-						variant="outline"
-						onClick={() => {
-							void buildQuery.refetch();
-						}}
-					>
-						Retry
-					</Button>
-				</div>
+				<PartialError
+					title="Couldn’t load build details"
+					detail={getErrorMessage(buildQuery.error)}
+					error={buildQuery.error}
+					onRetry={buildQuery.refetch}
+				/>
 			)}
 			<ConfirmDialog
 				open={confirmingCancel}

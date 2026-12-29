@@ -1,9 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { getErrorMessage } from "@/lib/error-handler";
 import type { ReactNode } from "react";
-import type { DescMethod } from "@bufbuild/protobuf";
-import { queryMetrics } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
-import { ErrorState } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useHeldError } from "@/hooks/useHeldError";
 import { MetricChart, type ChartMarker, type ChartSeries, type PinAction } from "./MetricChart";
@@ -23,7 +21,6 @@ export function MetricCard({
 	markers,
 	controls,
 	filter,
-	rpc = queryMetrics,
 }: {
 	title: string;
 	series: ChartSeries[];
@@ -39,7 +36,6 @@ export function MetricCard({
 	markers: ChartMarker[];
 	controls?: ReactNode;
 	filter?: ReactNode;
-	rpc?: DescMethod;
 }) {
 	const heldError = useHeldError(error, fetching);
 	const multiRegion = new Set(series.map((s) => s.group)).size > 1;
@@ -56,7 +52,7 @@ export function MetricCard({
 			</p>
 		);
 	else if (heldError !== null)
-		content = <ErrorState error={heldError} what={title.toLowerCase()} rpc={rpc} onRetry={retry} />;
+		content = <PartialError title={`Couldn’t load ${title.toLowerCase()}`} error={heldError} onRetry={retry} />;
 	else if (loading) content = <Skeleton style={{ height: CHART_HEIGHT }} />;
 	else if (!series.some((entry) => entry.points.length > 0))
 		content = (

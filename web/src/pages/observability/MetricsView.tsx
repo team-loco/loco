@@ -10,6 +10,7 @@ import {
 	queryRequestMetrics,
 } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import { RocketIcon, ScrollTextIcon } from "lucide-react";
+import { PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { ErrorState } from "@/components/design/ErrorState";
 import { InlineCode } from "@/components/design/InlineCode";
@@ -25,7 +26,6 @@ import { formatCpu, formatMemory, BYTES_PER_MI, MILLI_PER_CORE } from "@/lib/qua
 import { MARKER_DEPLOYMENTS } from "@/lib/deploy-markers";
 import { formatPercent } from "@/lib/compute-chart";
 import { TRAFFIC_METRICS, trafficValue } from "@/lib/traffic";
-import { getErrorMessage } from "@/lib/error-handler";
 import { useObs, useObsNow } from "./context";
 import { NoTelemetry } from "./NoTelemetry";
 import { ViewHeader } from "./ViewHeader";
@@ -37,6 +37,7 @@ import { MetricResources, MetricRegions } from "./MetricSelectors";
 import { errorPercentSeries, pathLatencySeries, regionalSeries, REGION_LABEL, regionalColors } from "./metric-series";
 import { parseQuery, queryError, queryStr, readChoices, withChoice } from "./query";
 import { QueryErrorLine } from "./QueryBar";
+import { getErrorMessage } from "@/lib/error-handler";
 
 const REFRESH_MS = 60_000;
 /** The most resources a list or deployment request can name. */
@@ -330,9 +331,14 @@ export function MetricsView() {
 	let selectionError: ReactNode;
 	if (selectedError !== null)
 		selectionError = (
-			<p role="alert" className="text-sm text-bad-fg">
-				{getErrorMessage(selectedError, "Could not load selected resources")}
-			</p>
+			<PartialError
+				title="Couldn’t load the selected resources"
+				detail={getErrorMessage(selectedError)}
+				error={selectedError}
+				onRetry={async () =>
+					await Promise.all(selectedQueries.filter((q) => q.error !== null).map(async (q) => await q.refetch()))
+				}
+			/>
 		);
 	if (regionError !== null) {
 		return (
@@ -469,7 +475,6 @@ export function MetricsView() {
 						)}
 						<MetricCard
 							title="Response time"
-							rpc={pathMode ? queryRequestMetrics : queryMetrics}
 							filter={
 								pathMode && (
 									<form

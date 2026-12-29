@@ -11,7 +11,7 @@ import { Link } from "react-router";
 
 import { Button } from "@/components/design/Button";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
-import { ErrorState, PartialError } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { Pager } from "@/components/design/Pager";
 import { SearchInput } from "@/components/design/SearchInput";
@@ -19,7 +19,6 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { StatusBadge } from "@/components/design/StatusBadge";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { reservationQuantity as allocationQuantity } from "@/lib/reservation";
-import { getErrorMessage } from "@/lib/error-handler";
 import { pageParser, pageRangeLabel } from "@/lib/paging";
 import { resourcePath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
@@ -29,6 +28,7 @@ import { SpanTip, SpanTipTrigger } from "@/pages/observability/trace-viewer/Span
 import { allocationRects, allocationTiles, consumerLabel, consumerNamespace } from "./node-allocation";
 import { NodeRuntimeSignals } from "./RuntimeSignals";
 import { SystemTime } from "./shared";
+import { getErrorMessage } from "@/lib/error-handler";
 
 const PAGE_SIZE = 10;
 // GetNodeAllocationsRequest.query max_len.
@@ -439,12 +439,7 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 			<SpanTip />
 			{nodesError !== null && (
 				<div className="p-5">
-					<ErrorState
-						error={nodesError}
-						what="nodes"
-						rpc={listClusterNodes}
-						onRetry={async () => await nodes.refetch()}
-					/>
+					<PartialError title="Couldn’t load nodes" error={nodesError} onRetry={async () => await nodes.refetch()} />
 				</div>
 			)}
 			<div className="grid min-w-0 grid-cols-1 xl:grid-cols-[minmax(300px,0.8fr)_minmax(0,1.2fr)]">
@@ -525,8 +520,8 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 					{inspector.isLoading && inspectorError === null && <Skeleton className="h-96 w-full" />}
 					{inspectorError !== null && (
 						<PartialError
-							title="Node reservations unavailable"
-							detail={getErrorMessage(inspectorError, "Failed to load node reservations")}
+							title="Couldn’t load node reservations"
+							detail={getErrorMessage(inspectorError)}
 							error={inspectorError}
 							onRetry={retryInspector}
 						/>

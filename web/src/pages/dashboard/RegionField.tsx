@@ -2,11 +2,12 @@ import { useQuery } from "@connectrpc/connect-query";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
 
+import { PartialError } from "@/components/design/ErrorState";
 import { Field } from "@/components/design/Field";
 import { SegmentedChoice } from "@/components/design/SegmentedChoice";
-import { getErrorMessage } from "@/lib/error-handler";
 
 import { namedResources, type DashboardScope } from "./widgets";
+import { getErrorMessage } from "@/lib/error-handler";
 
 /** The option for every region; a region's name holds no space. */
 const EVERY = "every region";
@@ -50,9 +51,12 @@ export function RegionField({
 				className="flex w-auto grid-cols-none flex-wrap"
 			/>
 			{listed.error !== null && (
-				<span role="alert" className="text-[12.5px] text-bad-fg">
-					{getErrorMessage(listed.error, "Could not load the regions.")}
-				</span>
+				<PartialError
+					title="Couldn’t load the regions"
+					detail={getErrorMessage(listed.error)}
+					error={listed.error}
+					onRetry={listed.refetch}
+				/>
 			)}
 		</Field>
 	);

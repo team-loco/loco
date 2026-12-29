@@ -236,7 +236,7 @@ test("the resource switcher keeps its filter when the list fails to load", async
 	});
 	await renderResource(fixture);
 	await page.getByRole("button", { name: "Switch resource", exact: true }).click();
-	await expect.element(page.getByText("Couldn’t load resources.", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("Couldn’t load resources", { exact: true })).toBeVisible();
 	await expect.element(page.getByPlaceholder("Filter resources", { exact: true })).toBeVisible();
 });
 

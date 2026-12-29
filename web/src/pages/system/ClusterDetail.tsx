@@ -1,6 +1,7 @@
 import { Link, useParams } from "react-router";
 
-import { ErrorCard } from "@/components/ErrorCard";
+import { listClusters } from "@gen/loco/cluster/v1/cluster-ClusterAdminService_connectquery";
+import { ErrorState } from "@/components/design/ErrorState";
 import { CopyId } from "@/components/design/CopyId";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Page, PageHeader, PageLoading, Section } from "@/components/design/Page";
@@ -23,7 +24,7 @@ export function SystemClusterDetail() {
 	const canChange = systemAccess(useMyScopes().scopes) === "admin";
 	if (fleet.isLoading) return <PageLoading />;
 	if (fleet.error !== null) {
-		return <ErrorCard error={fleet.error} fallbackMessage="Failed to load the cluster" minHeight="min-h-48" />;
+		return <ErrorState error={fleet.error} what="the cluster" rpc={listClusters} onRetry={fleet.refetch} />;
 	}
 	const cluster = fleet.clusters.find((c) => c.id === clusterId);
 	if (cluster === undefined) notFound();

@@ -6,6 +6,8 @@ import { LogOutIcon, MonitorIcon, SmartphoneIcon, TerminalIcon } from "lucide-re
 import { type ReactNode, useState } from "react";
 import { toast } from "@/lib/toast";
 
+import { failedRead, retrying, useHeldError } from "@/hooks/useHeldError";
+import { PartialError } from "@/components/design/ErrorState";
 import { Badge } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
@@ -34,6 +36,7 @@ export function ActiveSessions() {
 	const queryClient = useQueryClient();
 	const options = createQueryOptions(listSessions, {}, { transport });
 	const sessions = useQuery(options);
+	const loadError = useHeldError(sessions.error, retrying(sessions));
 	const nowMs = useNow(60_000).getTime();
 	const [asking, setAsking] = useState<string | null>(null);
 	const [loggingOut, setLoggingOut] = useState(false);
@@ -125,17 +128,15 @@ export function ActiveSessions() {
 				Active sessions
 				{sessions.isSuccess && <span className="font-mono text-[12px] font-normal text-fg3">{rows.length}</span>}
 			</h3>
-			{sessions.isError && (
-				<div className="flex items-center gap-3">
-					<p role="alert" className="flex-1 text-[13.5px] text-fg3">
-						{getErrorMessage(sessions.error, "Could not load active sessions")}
-					</p>
-					<Button variant="outline" size="sm" disabled={sessions.isFetching} onClick={() => void sessions.refetch()}>
-						Retry
-					</Button>
-				</div>
+			{loadError !== null && (
+				<PartialError
+					title="Couldn’t load active sessions"
+					detail={getErrorMessage(loadError)}
+					error={loadError}
+					onRetry={sessions.refetch}
+				/>
 			)}
-			{(!sessions.isError || rows.length > 0) && (
+			{(!failedRead(sessions) || rows.length > 0) && (
 				<SettingsCard>
 					<DataTable
 						table={table}

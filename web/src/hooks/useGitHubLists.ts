@@ -14,6 +14,7 @@ function useAllPages<P, T>(
 		error: unknown;
 		data: { pages: P[] } | undefined;
 		fetchNextPage: () => unknown;
+		refetch: () => Promise<unknown>;
 	},
 	items: (page: P) => T[],
 ) {
@@ -33,6 +34,7 @@ function useAllPages<P, T>(
 		/** The list is longer than the pages loaded; the rest cannot be searched. */
 		truncated: pages.hasNextPage && !hasRoom,
 		error: pages.error,
+		refetch: pages.refetch,
 	};
 }
 

@@ -4,12 +4,13 @@ import type { OrgTelemetryStorage as OrgStorage } from "@gen/loco/cluster/v1/clu
 import { DatabaseIcon } from "lucide-react";
 import { Link } from "react-router";
 
-import { ErrorCard } from "@/components/ErrorCard";
+import { PartialError } from "@/components/design/ErrorState";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";
 import { Section } from "@/components/design/Page";
 import { orgPath } from "@/lib/system";
 import { formatBytes } from "@/lib/traffic";
+import { getErrorMessage } from "@/lib/error-handler";
 
 const POLL_MS = 5 * 60_000;
 const BYTES_CELL = "font-mono text-[12.5px]";
@@ -89,7 +90,14 @@ export function OrgTelemetryStorage() {
 		getRowId: (r) => (r.unattributed ? "unattributed" : r.org.orgId),
 	});
 	if (storage.error !== null) {
-		return <ErrorCard error={storage.error} fallbackMessage="Failed to load telemetry storage" minHeight="min-h-32" />;
+		return (
+			<PartialError
+				title="Couldn’t load telemetry storage"
+				detail={getErrorMessage(storage.error)}
+				error={storage.error}
+				onRetry={storage.refetch}
+			/>
+		);
 	}
 	return (
 		<div className="flex flex-col gap-2">

@@ -7,6 +7,7 @@ import { type JobRun, type JobRunAttempt, JobRunOutcome } from "@gen/loco/deploy
 import { getJobRun } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
 import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { DetailFact } from "@/components/design/DetailFact";
 import { ErrorState } from "@/components/design/ErrorState";
@@ -34,6 +35,7 @@ import {
 	triggerLabel,
 	weekdayDateTime,
 } from "./runs";
+import { getErrorMessage } from "@/lib/error-handler";
 
 const ACTIVE_RUN_POLL_MS = 5_000;
 const LOG_LINES = 200;
@@ -78,8 +80,16 @@ function AttemptLogs({
 			className="flex max-h-[360px] min-w-0 flex-col overflow-auto rounded-lg bg-panel p-3 font-mono text-[11.5px] leading-normal"
 		>
 			{logs.isLoading && <span className="text-fg3">Loading…</span>}
-			{!logs.isLoading && logs.entries.length === 0 && (
-				<span className="text-fg3">{logs.error === null ? "No logs for this attempt" : "Failed to load logs"}</span>
+			{logs.error !== null && logs.entries.length === 0 && (
+				<PartialError
+					title="Couldn’t load logs"
+					detail={getErrorMessage(logs.error)}
+					error={logs.error}
+					onRetry={logs.refetch}
+				/>
+			)}
+			{!logs.isLoading && logs.entries.length === 0 && logs.error === null && (
+				<span className="text-fg3">No logs for this attempt</span>
 			)}
 			{logs.entries.map((entry, i) => {
 				const ms = maybeTsMs(entry.timestamp);

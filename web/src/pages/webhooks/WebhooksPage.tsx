@@ -13,6 +13,7 @@ import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "@/lib/toast";
 
+import { Unavailable } from "@/components/design/Unavailable";
 import { Button } from "@/components/design/Button";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { ErrorState } from "@/components/design/ErrorState";
@@ -23,7 +24,7 @@ import { WebhookActions } from "./WebhookActions";
 import { Skeleton } from "@/components/design/Skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
-import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
+import { toastConnectError } from "@/lib/error-handler";
 import { useTokenPage } from "@/hooks/useTokenPage";
 import { formatTotal } from "@/lib/paging";
 import { cn } from "@/lib/utils";
@@ -375,7 +376,7 @@ function DeliveryTicks({ workspaceId, webhookId }: { workspaceId: string; webhoo
 	);
 	if (query.isPending) return <Skeleton className="h-4 w-36" />;
 	if (query.error !== null) {
-		return <span className="text-[12px] text-bad-fg">{getErrorMessage(query.error, "Failed to load deliveries")}</span>;
+		return <Unavailable what="deliveries" />;
 	}
 	const ticks = tickStrip(query.data.deliveries);
 	if (ticks.length === 0) return <span className="text-[12px] text-fg3">No deliveries</span>;

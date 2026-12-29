@@ -167,5 +167,6 @@ export function useResourceSearch(
 		isLoading: result.isLoading,
 		isSearching: result.isFetching,
 		error: result.error,
+		refetch: result.refetch,
 	};
 }

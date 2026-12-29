@@ -10,7 +10,7 @@ import { BanIcon, RotateCcwIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { listUserOrgs } from "@gen/loco/org/v1/org-OrgService_connectquery";
-import { ErrorCard } from "@/components/ErrorCard";
+import { ErrorState, PartialError } from "@/components/design/ErrorState";
 import { Badge } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
@@ -24,6 +24,7 @@ import { userLabel } from "@/lib/user";
 import { MemberAvatar } from "@/pages/team/MemberAvatar";
 
 import { SystemTime } from "./shared";
+import { getErrorMessage } from "@/lib/error-handler";
 
 function Fact({ term, children }: { term: string; children: ReactNode }) {
 	return (
@@ -68,7 +69,12 @@ function Organizations({ userId }: { userId: string }) {
 		<div className="flex flex-col gap-2">
 			<h3 className="m-0 text-[13px] font-medium">Organizations</h3>
 			{orgs.error !== null ? (
-				<ErrorCard error={orgs.error} fallbackMessage="Failed to load the organizations" minHeight="min-h-24" />
+				<PartialError
+					title="Couldn’t load the organizations"
+					detail={getErrorMessage(orgs.error)}
+					error={orgs.error}
+					onRetry={orgs.refetch}
+				/>
 			) : orgs.data === undefined ? (
 				<Skeleton className="h-16 w-full" />
 			) : orgs.data.orgs.length === 0 ? (
@@ -223,7 +229,7 @@ export function UserDrawer({
 					</SheetBody>
 				)}
 				{found.error !== null && (
-					<ErrorCard error={found.error} fallbackMessage="Failed to load the user" minHeight="min-h-48" />
+					<ErrorState error={found.error} what="the user" rpc={getUser} onRetry={found.refetch} />
 				)}
 				{user !== undefined && <UserBody key={user.id} user={user} canChange={canChange} />}
 			</SheetContent>

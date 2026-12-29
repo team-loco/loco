@@ -1,5 +1,5 @@
 import { ChevronRightIcon, SearchIcon, XIcon } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 
 import {
 	Combobox,
@@ -11,17 +11,19 @@ import {
 	ComboboxLabel,
 	ComboboxList,
 } from "@/components/design/Combobox";
+import { PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
-import { getErrorMessage } from "@/lib/error-handler";
 import { cn } from "@/lib/utils";
 
 import { LEVEL_LABEL } from "@/lib/access";
 
 import { ALLOWS, heldLevel, LEVELS } from "./model";
 import type { EntityNode, HeldScopes, Level, NodeKind } from "./model";
+import { AccessRow } from "./AccessRow";
 import { kindIcon } from "./icons";
 import { CHOICE_PAGE, useAccessChoices } from "./useAccessChoices";
+import { getErrorMessage } from "@/lib/error-handler";
 
 export interface AccessItem {
 	node: EntityNode;
@@ -35,27 +37,6 @@ const GROUPS: { label: string; kinds: NodeKind[] }[] = [
 	{ label: "Workspaces", kinds: ["ws"] },
 	{ label: "Resources", kinds: ["res"] },
 ];
-
-export function AccessRow({
-	node,
-	description,
-	children,
-}: {
-	node: EntityNode;
-	description: ReactNode;
-	children: ReactNode;
-}) {
-	return (
-		<div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-line py-2 pr-2.5 pl-3">
-			<span className="flex shrink-0 text-fg3 [&_svg]:size-3.5">{kindIcon(node.kind)}</span>
-			<span className="flex min-w-[9rem] flex-1 flex-col gap-px">
-				<span className="font-mono text-[12.5px] [overflow-wrap:anywhere]">{node.label}</span>
-				<span className="text-[11.5px] text-fg3 [overflow-wrap:anywhere]">{description}</span>
-			</span>
-			{children}
-		</div>
-	);
-}
 
 export function AccessPicker({
 	roots,
@@ -324,11 +305,13 @@ export function AccessPicker({
 							</ComboboxEmpty>
 						)}
 						{choices.error !== null && (
-							<div role="alert" className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-sm">
-								<span className="text-bad-fg">{getErrorMessage(choices.error, choices.errorFallback)}</span>
-								<Button type="button" variant="outline" size="sm" disabled={loading} onClick={choices.retry}>
-									Retry
-								</Button>
+							<div className="p-1.5">
+								<PartialError
+									title={`Couldn’t load ${choices.errorWhat}`}
+									detail={getErrorMessage(choices.error)}
+									error={choices.error}
+									onRetry={choices.retry}
+								/>
 							</div>
 						)}
 						{loading && (

@@ -9,6 +9,8 @@ import { Link } from "react-router";
 import { toast } from "@/lib/toast";
 
 import { useAuth } from "@/auth/AuthProvider";
+import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { ConfirmDeleteDialog } from "@/components/design/ConfirmDeleteDialog";
 import { DangerZone } from "@/components/design/DangerZone";
@@ -33,6 +35,7 @@ export function DeleteAccount({ user }: { user: User }) {
 		{ pageSize: TOKEN_PAGE_SIZE, pageToken: pages.at(-1) ?? "" },
 		{ placeholderData: keepPreviousData },
 	);
+	const impactError = useHeldError(impact.error, retrying(impact));
 	const remove = useMutation(deleteUser);
 	const [deleteOpen, setDeleteOpen] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -87,24 +90,18 @@ export function DeleteAccount({ user }: { user: User }) {
 						{error}
 					</p>
 				)}
-				{impact.isPending ? (
+				{impactError !== null ? (
+					<PartialError
+						title="Couldn’t check account deletion"
+						detail={getErrorMessage(impactError)}
+						error={impactError}
+						onRetry={impact.refetch}
+					/>
+				) : impact.data === undefined ? (
 					<p role="status" className="flex items-center gap-2 text-sm text-fg3">
 						<Spinner className="size-4" />
 						Checking account deletion…
 					</p>
-				) : impact.isError ? (
-					<div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-bad-fg">
-						<span>{getErrorMessage(impact.error, "Failed to check account deletion")}</span>
-						<Button
-							variant="outline"
-							size="sm"
-							onClick={() => {
-								void impact.refetch();
-							}}
-						>
-							Retry
-						</Button>
-					</div>
 				) : (
 					<>
 						<p className="text-sm font-medium">Automation tokens</p>

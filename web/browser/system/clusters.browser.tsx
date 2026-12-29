@@ -409,7 +409,7 @@ test("failed reservation searches keep correction controls and recover to resour
 	const search = page.getByRole("textbox", { name: "Search reservations", exact: true });
 	await expect.element(search).toHaveAttribute("maxlength", "200");
 	await search.fill("rejected-search");
-	await expect.element(page.getByText("Node reservations unavailable", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("Couldn’t load node reservations", { exact: true })).toBeVisible();
 	await expect.element(search).toBeEnabled();
 	await expect.element(page.getByRole("button", { name: "All namespaces", exact: true })).toBeVisible();
 	await search.fill("0999");

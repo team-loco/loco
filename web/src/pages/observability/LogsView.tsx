@@ -3,13 +3,13 @@ import { useTimePreferences } from "@/lib/useTimePreferences";
 import { TimeAxis } from "@/components/design/TimeAxis";
 import { createParser, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useEffect, useRef, useState } from "react";
-import { queryLogBuckets, queryLogs } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
+import { queryLogs } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import { LogBucketGroup, LogOrder } from "@gen/loco/observability/v1/observability_pb";
 import { ArrowUpIcon } from "lucide-react";
 
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { Button } from "@/components/design/Button";
-import { ErrorState } from "@/components/design/ErrorState";
+import { ErrorState, PartialError } from "@/components/design/ErrorState";
 import { Pager } from "@/components/design/Pager";
 import { Sheet, SheetContent, SheetTitle } from "@/components/design/Sheet";
 import { Skeleton } from "@/components/design/Skeleton";
@@ -19,7 +19,7 @@ import { useHeldError } from "@/hooks/useHeldError";
 import { useLogBuckets } from "@/hooks/useLogBuckets";
 import { useQueryLogs } from "@/hooks/useQueryLogs";
 import { useTailLogs } from "@/hooks/useTailLogs";
-import { getErrorMessage, isUnimplemented } from "@/lib/error-handler";
+import { isUnimplemented } from "@/lib/error-handler";
 import { formatCount } from "@/lib/format";
 import { pagingParsers } from "@/lib/paging";
 import { createLogHistory, moveLogHistory, oldestLogHistory } from "@/lib/log-history";
@@ -52,6 +52,7 @@ import { CLUSTER_ATTRIBUTE, type LogRow, logAttributeKeys, toRows, visibleLogRow
 import { PAGE_SIZES, VOLUME_BARS_HEIGHT, VolumeBars, type VolumeBucket } from "./shared";
 import { ViewHeader } from "./ViewHeader";
 import { InlineCode } from "@/components/design/InlineCode";
+import { getErrorMessage } from "@/lib/error-handler";
 
 const BATCH = 1000;
 const BUCKETS = 60;
@@ -574,7 +575,7 @@ export function LogsView() {
 							})}
 						</ToggleGroup>
 						{volumeError !== null ? (
-							<ErrorState error={volumeError} what="log volume" rpc={queryLogBuckets} onRetry={volume.refetch} />
+							<PartialError title="Couldn’t load log volume" error={volumeError} onRetry={volume.refetch} />
 						) : (
 							<>
 								{volume.isLoading || environmentLoading ? (
@@ -623,8 +624,13 @@ export function LogsView() {
 							loading={isLoading}
 							empty={
 								error !== null ? (
-									<div role="alert" className="px-3 py-6 break-words text-bad-fg">
-										{getErrorMessage(error, "Failed to load logs")}
+									<div className="p-3">
+										<PartialError
+											title="Couldn’t load logs"
+											detail={getErrorMessage(error)}
+											error={error}
+											onRetry={logs.error === null ? tailState.retry : logs.refetch}
+										/>
 									</div>
 								) : tail ? (
 									<div className="px-3 py-6 text-fg3">Waiting for new logs…</div>

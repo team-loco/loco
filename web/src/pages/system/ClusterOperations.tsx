@@ -8,7 +8,7 @@ import { Link } from "react-router";
 import { Badge } from "@/components/design/Badge";
 import { FactChips } from "@/components/design/FactChips";
 import { InlineCode, InlineCodeList } from "@/components/design/InlineCode";
-import { ErrorState } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { problemFacts } from "@/lib/facts";
@@ -41,10 +41,9 @@ export function ClusterOperations({ clusterId, healthMessage = "" }: { clusterId
 			<Section title="Issues">
 				{health}
 				<div className="p-5">
-					<ErrorState
+					<PartialError
+						title="Couldn’t load cluster issues"
 						error={error}
-						what="cluster issues"
-						rpc={getClusterOperations}
 						onRetry={async () => await result.refetch()}
 					/>
 				</div>

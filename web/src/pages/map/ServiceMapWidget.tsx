@@ -1,4 +1,3 @@
-import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { DashboardWidget, ServiceMapWidget as MapSettings } from "@gen/loco/user/v1/preferences_pb";
 import { ArrowRightIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
 import { useState } from "react";
@@ -6,7 +5,7 @@ import { Link } from "react-router";
 
 import { Button } from "@/components/design/Button";
 import { EmptyState } from "@/components/design/EmptyState";
-import { ErrorState } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
@@ -137,7 +136,11 @@ function WidgetBody({
 		refetch: refetchTraffic,
 	} = useTraffic(scope, graph?.nodes, onScreen && kind === "traffic");
 	if (error !== null)
-		return <ErrorState error={error} what="the service map" rpc={listWorkspaceResources} onRetry={refetch} />;
+		return (
+			<div className="p-3">
+				<PartialError title="Couldn’t load the service map" error={error} onRetry={refetch} />
+			</div>
+		);
 	if (total !== undefined) return <EmptyState title={`${formatTotal(total)} resources`} />;
 	if (graph?.nodes.length === 0)
 		return (
