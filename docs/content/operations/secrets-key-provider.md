@@ -67,7 +67,7 @@ Argo CD also creates the StatefulSet again as soon as you delete it, and its new
 kubectl -n argocd annotate application loco-control-plane argocd.argoproj.io/skip-reconcile=true
 ```
 
-When the StatefulSet, its PersistentVolumeClaims and the init Secret are gone, delete the Job as above and resume. Argo CD then creates OpenBao and runs setup:
+Argo CD still finishes a comparison or sync that was running, so wait a minute before you delete anything. When the StatefulSet, its PersistentVolumeClaims and the init Secret are gone, delete the Job as above and resume. Argo CD then creates OpenBao and runs setup:
 
 ```sh
 kubectl -n argocd annotate application loco-control-plane argocd.argoproj.io/skip-reconcile-
