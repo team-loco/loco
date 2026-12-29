@@ -38,7 +38,7 @@ const (
 	gatewayHTTPPodPort   = 10080
 	gatewayHTTPSPodPort  = 10443
 	gatewayHTTPNodePort  = 30080
-	gatewayHTTPSNodePort = 30443
+	gatewayHTTPSNodePort = 30081
 )
 
 // up reserves the Compose network, then builds and starts the platform.
