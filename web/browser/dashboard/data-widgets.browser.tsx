@@ -1,6 +1,7 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
+import { DeploymentService, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { LogLevel, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import {
@@ -158,6 +159,54 @@ test("the resource, metric and region picked for a chart are read and saved", as
 	const link = card.getByRole("link", { name: "Open in Metrics" });
 	const query = () => new URL(link.element().getAttribute("href")!, location.origin).searchParams;
 	await expect.poll(() => query().get("q")).toBe(`resource:${lastName} region:us-ca-1`);
+});
+
+const MI = 1_048_576;
+
+test("a memory chart spells MiB the same everywhere and draws the limit across the whole plot", async () => {
+	const fake = api([chart({ resourceId: "res-1", metric: ResourceMetric.MEMORY })]).on(ObservabilityService, {
+		queryMetrics: (request) => {
+			const params = request.params!;
+			const end = Number(params.endTime!.seconds) * 1000;
+			const at = (ago: number, value: number) => ({ timestamp: timestampFromMs(end - ago), value });
+			if (params.metricName.endsWith("limit.current")) return { series: [{ points: [at(0, 256 * MI)] }] };
+			return { series: [{ points: [at(600_000, 2 * MI), at(0, 3 * MI)] }] };
+		},
+	});
+	fake.on(DeploymentService, {
+		queryDeploymentBuckets: (request) => {
+			const at = Number(request.endTime!.seconds) * 1000 - 10 * 60_000;
+			return {
+				buckets: [
+					{
+						meanCreatedAt: timestampFromMs(at),
+						deploymentCount: 1,
+						deployments: [
+							{
+								resourceName: lastName,
+								image: "registry.example/app:sha256-fcb75f691c8b",
+								status: DeploymentStatus.RUNNING,
+								createdAt: timestampFromMs(at),
+							},
+						],
+						statusCounts: [{ status: DeploymentStatus.RUNNING, count: 1 }],
+					},
+				],
+			};
+		},
+	});
+	await open([], fake);
+	const card = section(`${lastName} memory`);
+	await expect.element(card).toMatchTextContent("3 MiBper replica now, limit 256 MiB");
+	await expect.element(card.getByText("limit 256 MiB", { exact: true })).toBeVisible();
+	const ticks = () =>
+		[...card.element().querySelectorAll(".recharts-yAxis-tick-labels text")].map((tick) => tick.textContent);
+	await expect.poll(ticks).toContain("300 MiB");
+	const plot = () => card.element().querySelector(".recharts-cartesian-grid-horizontal line")!.getBoundingClientRect();
+	const limit = () => card.element().querySelector(".recharts-reference-line-line")!.getBoundingClientRect();
+	await expect.poll(() => Math.round(limit().width)).toBe(Math.round(plot().width));
+	const marker = () => card.element().querySelector('[data-slot="chart-marker"] rect')!.getBoundingClientRect();
+	await expect.poll(() => marker().bottom).toBeLessThanOrEqual(plot().top + 1);
 });
 
 test("picking another resource drops the region picked for the last one", async () => {

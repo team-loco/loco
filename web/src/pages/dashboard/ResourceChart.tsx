@@ -19,14 +19,7 @@ import { chartMarkers, deploymentNear } from "@/pages/observability/chart-marker
 import { DeploymentDetails } from "@/pages/observability/DeploymentDetails";
 import { MetricChart, type ChartSeries, type PinAction } from "@/pages/observability/MetricChart";
 
-import {
-	CHART_METRICS,
-	currentLimit,
-	currentValue,
-	limitPoints,
-	usagePoints,
-	type ChartMetric,
-} from "./resource-chart";
+import { CHART_METRICS, currentLimit, currentValue, usagePoints, type ChartMetric } from "./resource-chart";
 import { useRange, useTileMarkers } from "./Totals";
 import { useSelection, type Selection } from "./useSelections";
 import { widgetSpanMs, type DashboardScope } from "./widgets";
@@ -34,7 +27,6 @@ import { WidgetNotes } from "./WidgetNotes";
 
 const HEIGHT = 200;
 const MARKER_BUCKETS = 100;
-const LIMIT_COLOR = "color-mix(in oklab, var(--err) 55%, transparent)";
 
 /** One metric of one resource over the widget's range, with its current value and limit. */
 export function ResourceChart({
@@ -145,14 +137,10 @@ function ChartBody({
 		metric,
 		reads.map((r) => r.data ?? []),
 	);
-	const limit = limitPoints(metric, limits[0]?.data ?? []);
 	const current = currentValue(line, to, stepMs);
 	const limitNow = currentLimit(metric, limits[0]?.data ?? [], to, stepMs);
 	const series: ChartSeries[] = [
 		{ key: "usage", name: metric.name, color: "var(--series-0)", dashed: false, limits: [], points: line },
-		...(limit.length === 0
-			? []
-			: [{ key: "limit", name: "Limit", color: LIMIT_COLOR, dashed: true, limits: [], points: limit }]),
 	];
 	const actions = (t: number): PinAction[] => {
 		const logs: PinAction = {
@@ -214,6 +202,7 @@ function ChartBody({
 				fmt={metric.format}
 				highlight={null}
 				unit={metric.unit}
+				limit={limitNow}
 				height={HEIGHT}
 				markers={chartMarkers(buckets, nowMs)}
 				actions={actions}

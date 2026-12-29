@@ -98,6 +98,7 @@ import {
 	formatMonthYear,
 	parseClockInput,
 	timeAxis,
+	fitTimeAxis,
 	timeZoneLabel,
 } from "./time";
 
@@ -131,6 +132,18 @@ test("drops a round tick closer to either end than one step", () => {
 	expect(ticks.at(-1)).toBe(to);
 	expect(ticks).not.toContain(midnight + 18 * hour);
 	expect(ticks.map((t) => formatAxisTime(t, to - hour, to, utc24)).slice(-3)).toEqual(["17:40", "17:50", "18:08"]);
+});
+
+test("fits round ticks to the width the labels need", () => {
+	const to = Date.UTC(2026, 9, 20, 18, 21);
+	const from = to - DAY_MS;
+	const label = (t: number) => formatAxisTime(t, from, to, utcPref24);
+	const wide = fitTimeAxis(from, to, utcPref24, 1000, 6.6, 16).map(label);
+	expect(wide).toEqual(["Oct 19 18:21", "Oct 20 00:00", "03:00", "06:00", "09:00", "12:00", "15:00", "Oct 20 18:21"]);
+	const narrow = fitTimeAxis(from, to, utcPref24, 300, 6.6, 16);
+	expect(narrow.length).toBeLessThan(wide.length);
+	expect(narrow[0]).toBe(from);
+	expect(narrow.at(-1)).toBe(to);
 });
 
 test("parses clock input without changing midnight and noon", () => {
@@ -174,13 +187,16 @@ test("spreads ticks across the requested range, independent of sparse samples", 
 	expect(ticks).toEqual([from, ...Array.from({ length: 6 }, (_, i) => from + ((i + 1) * hour) / 6)]);
 });
 
-test("labels a window that crosses midnight with dates on every label", () => {
+test("labels a window that crosses midnight with dates on both ends and at midnight only", () => {
 	const from = Date.UTC(2026, 9, 19, 15, 7);
 	const to = from + DAY_MS;
 	const labels = timeAxis(from, to, utcPref24).map((t) => formatAxisTime(t, from, to, utcPref24));
 	expect(labels[0]).toBe("Oct 19 15:07");
 	expect(labels.at(-1)).toBe("Oct 20 15:07");
-	expect(labels.every((label) => /^Oct \d+ \d\d:\d\d$/.test(label))).toBe(true);
+	expect(labels).toContain("Oct 20 00:00");
+	expect(labels.slice(1, -1).filter((label) => label !== "Oct 20 00:00")).toSatisfy((rest: string[]) =>
+		rest.every((label) => /^\d\d:\d\d$/.test(label)),
+	);
 });
 
 test("labels a window within one day with clock times", () => {
@@ -192,7 +208,8 @@ test("labels a window within one day with clock times", () => {
 
 test("labels a 12-hour clock window that crosses midnight", () => {
 	const from = Date.UTC(2026, 9, 19, 21, 0);
-	expect(formatAxisTime(from + 6 * 3_600_000, from, from + 12 * 3_600_000, utc12)).toBe("Oct 20 3:00 AM");
+	expect(formatAxisTime(from + 3 * 3_600_000, from, from + 12 * 3_600_000, utc12)).toBe("Oct 20 12:00 AM");
+	expect(formatAxisTime(from + 6 * 3_600_000, from, from + 12 * 3_600_000, utc12)).toBe("3:00 AM");
 });
 
 test("labels windows longer than four days with dates", () => {

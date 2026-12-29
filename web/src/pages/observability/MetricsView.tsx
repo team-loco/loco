@@ -23,7 +23,7 @@ import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { failedRead, useHeldError, useHeldRead, useHeldReads } from "@/hooks/useHeldError";
 import { aroundWindow, resolveWindow, stepSeconds, windowSpan } from "@/lib/obs-time";
 import { msToTimestamp } from "@/lib/time";
-import { formatCpu, formatMemory, BYTES_PER_MI, MILLI_PER_CORE } from "@/lib/quantity";
+import { formatCpu, formatMemoryMiB, BYTES_PER_MI, MILLI_PER_CORE } from "@/lib/quantity";
 import { MARKER_DEPLOYMENTS } from "@/lib/deploy-markers";
 import { formatPercent } from "@/lib/compute-chart";
 import { TRAFFIC_METRICS, trafficValue } from "@/lib/traffic";
@@ -599,8 +599,13 @@ export function MetricsView() {
 				}
 			>
 				<div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-					{renderCard(0, "CPU", percent ? "%" : "vCPU", percent ? formatPercent : (v) => formatCpu(v * MILLI_PER_CORE))}
-					{renderCard(1, "Memory", percent ? "%" : "MiB", percent ? formatPercent : formatMemory)}
+					{renderCard(
+						0,
+						"CPU",
+						percent ? "%" : " vCPU",
+						percent ? formatPercent : (v) => formatCpu(v * MILLI_PER_CORE),
+					)}
+					{renderCard(1, "Memory", percent ? "%" : " MiB", percent ? formatPercent : formatMemoryMiB)}
 				</div>
 			</Section>
 			{single && (

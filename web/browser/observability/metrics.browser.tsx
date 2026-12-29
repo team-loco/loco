@@ -371,9 +371,13 @@ test("every y-axis label stays on one line and a count axis shows bare numbers",
 		},
 	});
 	await renderControls(api, `&view=metrics&range=1h&q=${encodeURIComponent("resource:controls-pilot")}`);
+	const wrapsOrClips = (label: SVGTextElement) => {
+		const box = label.getBoundingClientRect();
+		return box.height > 16 || box.left < label.ownerSVGElement!.getBoundingClientRect().left;
+	};
 	const tickLabels = () => [...document.querySelectorAll(".recharts-yAxis-tick-labels text")] as SVGTextElement[];
 	await expect.poll(() => tickLabels().length).toBeGreaterThan(10);
-	expect(tickLabels().filter((label) => label.querySelectorAll("tspan").length > 1)).toEqual([]);
+	expect(tickLabels().filter(wrapsOrClips)).toEqual([]);
 	const card = page.getByRole("region", { name: "Requests", exact: true });
 	await card.getByRole("button", { name: "Total", exact: true }).click();
 	await expect.element(card.getByText("360 requests", { exact: true })).toBeVisible();
@@ -381,7 +385,7 @@ test("every y-axis label stays on one line and a count axis shows bare numbers",
 		[...card.element().querySelectorAll(".recharts-yAxis-tick-labels text")].map((label) => label.textContent.trim());
 	await expect.poll(requestTicks).toEqual(["0", "100", "200", "300"]);
 	await card.getByRole("button", { name: "5xx", exact: true }).click();
-	await expect.poll(() => tickLabels().filter((label) => label.querySelectorAll("tspan").length > 1)).toEqual([]);
+	await expect.poll(() => tickLabels().filter(wrapsOrClips)).toEqual([]);
 });
 
 test("a metrics error stays visible while the minute refresh is pending", async () => {

@@ -3,7 +3,7 @@ import { axisTimeTick } from "@/components/design/axis-time-tick";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { Fragment, type ReactNode, useRef, useState } from "react";
 import { ListIcon } from "lucide-react";
-import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis, usePlotArea } from "recharts";
+import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis, useChartWidth, usePlotArea } from "recharts";
 
 import { Button } from "@/components/design/Button";
 import { type ChartConfig, ChartContainer, ChartTooltip } from "@/components/design/Chart";
@@ -22,7 +22,7 @@ import { formatPercent, quarterAxis } from "@/lib/compute-chart";
 import { type LimitStep, limitAt } from "@/lib/limit-history";
 import { trafficAxis } from "@/lib/traffic";
 import { cn } from "@/lib/utils";
-import { formatAxisTime, formatDateTime, timeAxis } from "@/lib/time";
+import { fitTimeAxis, formatAxisTime, formatDateTime } from "@/lib/time";
 
 export interface ChartSeries {
 	key: string;
@@ -63,8 +63,62 @@ const LABEL_HEIGHT_PX = 14;
 /** Width of one 10.5px monospace tick character, and the room around the label. */
 const AXIS_CHAR_WIDTH = 6.6;
 const AXIS_PADDING = 8;
+/** Least room between two x-axis labels. */
+const TICK_GAP = 16;
+const LIMIT_COLOR = "color-mix(in oklab, var(--err) 55%, transparent)";
 
 type Datum = { t: number; [series: string]: number };
+
+/** A y-axis label on one line, however narrow the axis. */
+function axisValueTick(format: (value: number) => string) {
+	return function AxisValueTick({
+		x,
+		y,
+		payload,
+	}: {
+		x?: number | string;
+		y?: number | string;
+		payload?: { value: number };
+	}) {
+		if (payload === undefined) return null;
+		return (
+			<text x={x} y={y} dy="0.32em" textAnchor="end" fontSize={10.5} fill="var(--fg3)" fontFamily="var(--font-mono)">
+				{format(payload.value)}
+			</text>
+		);
+	};
+}
+
+/** The x axis with as many round times as their labels leave room for. */
+function TimeAxis({ from, to, yAxisWidth }: { from: number; to: number; yAxisWidth: number }) {
+	const timePref = useTimePreferences();
+	const chartWidth = useChartWidth();
+	const ticks = fitTimeAxis(
+		from,
+		to,
+		timePref,
+		Math.max(0, (chartWidth ?? 0) - yAxisWidth - MARGIN),
+		AXIS_CHAR_WIDTH,
+		TICK_GAP,
+	);
+	return (
+		<XAxis
+			dataKey="t"
+			type="number"
+			scale="time"
+			domain={[from, to]}
+			allowDataOverflow
+			ticks={ticks}
+			interval="preserveStartEnd"
+			minTickGap={0}
+			tickLine={false}
+			height={X_AXIS_HEIGHT}
+			axisLine={{ stroke: "var(--line)" }}
+			tickFormatter={(time: number) => formatAxisTime(time, from, to, timePref)}
+			tick={axisTimeTick(from, to, timePref, 10.5)}
+		/>
+	);
+}
 
 /** Deployment lines and labels drawn over the plot, merged where their labels would overlap. */
 function DeployMarkers({ markers, from, to }: { markers: ChartMarker[]; from: number; to: number }) {
@@ -72,6 +126,8 @@ function DeployMarkers({ markers, from, to }: { markers: ChartMarker[]; from: nu
 	if (area === undefined) return null;
 	const left = area.x;
 	const right = area.x + area.width;
+	// Labels sit in the band above the plot, clear of its top grid line.
+	const top = area.y - LABEL_HEIGHT_PX;
 	const spots = markers
 		.filter((m) => m.t >= from && m.t <= to)
 		.map((m) => ({ ...m, x: left + ((m.t - from) / Math.max(1, to - from)) * area.width }));
@@ -79,18 +135,11 @@ function DeployMarkers({ markers, from, to }: { markers: ChartMarker[]; from: nu
 		<g pointerEvents="none" fontSize={10} fontFamily="var(--font-mono)">
 			{mergeMarkers(spots, left, right).map((g) => (
 				<g key={g.t}>
-					<line x1={g.x} x2={g.x} y1={area.y} y2={area.y + area.height} stroke="var(--fg4)" strokeDasharray="3 3" />
+					<line x1={g.x} x2={g.x} y1={top} y2={area.y + area.height} stroke="var(--fg4)" strokeDasharray="3 3" />
 					{g.label === "" ? (
-						<MarkerHit x={g.x} y={area.y} height={area.height} tip={g.tip} />
+						<MarkerHit x={g.x} y={top} height={area.height + LABEL_HEIGHT_PX} tip={g.tip} />
 					) : (
-						<MarkerTag
-							start={g.start}
-							y={area.y}
-							width={g.width}
-							height={LABEL_HEIGHT_PX}
-							label={g.label}
-							tip={g.tip}
-						/>
+						<MarkerTag start={g.start} y={top} width={g.width} height={LABEL_HEIGHT_PX} label={g.label} tip={g.tip} />
 					)}
 				</g>
 			))}
@@ -270,6 +319,7 @@ export function MetricChart({
 	height,
 	actions,
 	unit,
+	limit,
 	markerMenu = false,
 }: {
 	title: string;
@@ -283,15 +333,16 @@ export function MetricChart({
 	actions: (t: number) => PinAction[];
 	/** Plots values in this unit from zero; without one, values are percentages of each series' limit. */
 	unit?: string;
+	/** A limit in `unit`, drawn as a dashed line across the whole plot with its value beside it. */
+	limit?: number | undefined;
 	/** Lists the markers in a menu under the chart. */
 	markerMenu?: boolean;
 }) {
-	const timePref = useTimePreferences();
 	const [pin, setPin] = useState<{ t: number; dx: number; dy: number } | null>(null);
 	const triggerRef = useRef<HTMLDivElement>(null);
 	const [nearest, setNearest] = useState<string | null>(null);
 	const peaks = series.map((s) => ({ key: s.key, peak: Math.max(...s.points.map((p) => p.v)) }));
-	const peak = Math.max(0, ...peaks.map((p) => p.peak));
+	const peak = Math.max(0, limit ?? 0, ...peaks.map((p) => p.peak));
 	const traffic = unit === undefined ? null : trafficAxis(peak, unit);
 	const axis =
 		traffic === null
@@ -312,7 +363,6 @@ export function MetricChart({
 	}
 	const data = [...byT.values()].toSorted((a, b) => a.t - b.t);
 	const config: ChartConfig = Object.fromEntries(series.map((s) => [s.key, { label: s.name, color: s.color }]));
-	const ticks = timeAxis(from, to, timePref);
 
 	return (
 		<>
@@ -365,21 +415,7 @@ export function MetricChart({
 							}}
 						>
 							<CartesianGrid vertical={false} stroke="var(--line)" />
-							<XAxis
-								dataKey="t"
-								type="number"
-								scale="time"
-								domain={[from, to]}
-								allowDataOverflow
-								ticks={ticks}
-								interval="preserveStartEnd"
-								minTickGap={24}
-								tickLine={false}
-								height={X_AXIS_HEIGHT}
-								axisLine={{ stroke: "var(--line)" }}
-								tickFormatter={(time: number) => formatAxisTime(time, from, to, timePref)}
-								tick={axisTimeTick(from, to, timePref, 10.5)}
-							/>
+							<TimeAxis from={from} to={to} yAxisWidth={axisWidth} />
 							<YAxis
 								domain={[0, axis.maximum]}
 								ticks={axis.ticks}
@@ -387,12 +423,7 @@ export function MetricChart({
 								tickLine={false}
 								axisLine={false}
 								width={axisWidth}
-								tick={{
-									fontSize: 10.5,
-									fill: "var(--fg3)",
-									fontFamily: "var(--font-mono)",
-									dy: 0,
-								}}
+								tick={axisValueTick(axis.format)}
 							/>
 							{pin === null && (
 								<ChartTooltip
@@ -409,6 +440,19 @@ export function MetricChart({
 									strokeDasharray="5 4"
 									label={{
 										value: "limit",
+										position: "insideBottomLeft",
+										fill: "var(--color-bad-fg)",
+										fontSize: 10,
+									}}
+								/>
+							)}
+							{limit !== undefined && (
+								<ReferenceLine
+									y={limit}
+									stroke={LIMIT_COLOR}
+									strokeDasharray="5 4"
+									label={{
+										value: `limit ${fmt(limit)}`,
 										position: "insideBottomLeft",
 										fill: "var(--color-bad-fg)",
 										fontSize: 10,
