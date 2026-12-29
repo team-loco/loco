@@ -61,12 +61,18 @@ test("the Message column is off until it is picked, and picking it shows each ro
 		.elements()
 		.map((header) => header.textContent);
 	expect(headers.slice(-3)).toEqual(["Deployed by", "When", ""]);
+	const pickerWidth = () =>
+		table().getByRole("button", { name: "Add a column", exact: true }).element().closest("th")!.getBoundingClientRect()
+			.width;
+	const withoutMessage = pickerWidth();
 	const picker = table().getByRole("button", { name: "Add a column", exact: true });
 	await picker.click();
 	await page.getByRole("option", { name: "Message", exact: true }).click();
 	await userEvent.keyboard("{Escape}");
 	await expect.element(table().getByRole("columnheader", { name: "Message", exact: true })).toBeVisible();
 	await expect.element(table()).toMatchTextContent("Cache session lookups");
+	// The spare width goes to a data column in both states, so the picker column keeps its width.
+	expect(pickerWidth()).toBeCloseTo(withoutMessage, 0);
 });
 
 test("a rollout is one row that opens to its resources, failures first", async () => {

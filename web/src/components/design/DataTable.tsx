@@ -219,7 +219,10 @@ export function useDataTable<T extends RowData>(
 /** One grid track per visible column: resized and fixed columns take their width, `fit` columns their widest cell. */
 function growIndexOf<T extends RowData>(columns: Column<Features, T>[], sizing: ColumnSizingState): number {
 	const grow = columns.findIndex((c) => c.columnDef.meta?.grow === true && !(c.id in sizing));
-	return grow === -1 ? columns.length - 1 : grow;
+	if (grow !== -1) return grow;
+	// Without a grow column the last data column takes the spare width, not the pinned actions or picker after it.
+	const lastData = columns.findLastIndex((c) => c.columnDef.meta?.pinEnd !== true);
+	return lastData === -1 ? columns.length - 1 : lastData;
 }
 
 /** The column's width in `sizing`, which may hold a drag in progress, within its bounds; its default size otherwise. */

@@ -218,9 +218,8 @@ function rolloutColumns({
 		if (summary === undefined) return column;
 		return {
 			...column,
-			// Message is off until picked; When takes the spare width while it is off.
+			// Message is off until picked.
 			...(column.id === "message" && { meta: { ...column.meta, defaultHidden: true } }),
-			...(column.id === "when" && { meta: { ...column.meta, grow: true } }),
 			cell: (context): ReactNode => {
 				const { rollout, member } = context.row.original;
 				if (rollout !== undefined) return summary(rollout);
