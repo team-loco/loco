@@ -14,7 +14,7 @@ import { DeploymentsFilter, type DashboardWidget, type DeploymentsWidget } from 
 
 import { useHeldReads } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
-import { CellText, DataTable, useDataTable, type DataColumn, type DataColumnMeta } from "@/components/design/DataTable";
+import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { DeploymentMessageCell, DeploymentWhen } from "@/components/design/DeploymentOrigin";
 import { RegionChips } from "@/components/design/PlacementChips";
 import { EmptyState } from "@/components/design/EmptyState";
@@ -210,18 +210,15 @@ function rolloutColumns({
 		message: (rollout) => <DeploymentMessageCell message={rolloutMessage(rollout)} />,
 		when: (rollout) => <DeploymentWhen deployment={rolloutReady(rollout)} nowMs={nowMs} />,
 	};
-	// Message is off until picked; When takes the spare width when Message is off.
-	const widgetMeta: Partial<Record<string, DataColumnMeta>> = {
-		message: { defaultHidden: true },
-		when: { grow: true },
-	};
 	return deploymentColumns<Row>(hrefOf, nowMs).map((column) => {
 		const summary = cells[column.id];
 		const single = column.cell;
 		if (summary === undefined) return column;
 		return {
 			...column,
-			...(widgetMeta[column.id] !== undefined && { meta: { ...column.meta, ...widgetMeta[column.id] } }),
+			// Message is off until picked; When takes the spare width while it is off.
+			...(column.id === "message" && { meta: { ...column.meta, defaultHidden: true } }),
+			...(column.id === "when" && { meta: { ...column.meta, grow: true } }),
 			cell: (context): ReactNode => {
 				const { rollout, member } = context.row.original;
 				if (rollout !== undefined) return summary(rollout);
