@@ -14,6 +14,11 @@ import { useStoredValue } from "@/lib/useStorage";
 
 const storageKey = (workspaceId: string) => `loco:env:v1:${workspaceId}`;
 
+/** The environment shown for a request: the one it names, else the workspace's first. */
+export function activeEnvironment(environments: Environment[], requested: string | null): Environment | undefined {
+	return environments.find((e) => e.slug === requested || e.id === requested) ?? environments[0];
+}
+
 /** The workspace's environments; `enabled` false for a page with no workspace, which then lists none. */
 export function useEnvironments(enabled = true) {
 	const { activeOrgId, activeWorkspaceId } = useOrgWorkspace();
@@ -54,8 +59,7 @@ export function useEnvironments(enabled = true) {
 
 	const [storedEnv, storeEnv] = useStoredValue(storageKey(activeWorkspaceId ?? ""), "");
 	const requested = envParam ?? (activeWorkspaceId !== null && storedEnv !== "" ? storedEnv : null);
-	const active: Environment | undefined =
-		environments.find((e) => e.slug === requested || e.id === requested) ?? environments[0];
+	const active = activeEnvironment(environments, requested);
 
 	const setActive = (env: Environment) => {
 		if (activeWorkspaceId !== null) storeEnv(env.slug);

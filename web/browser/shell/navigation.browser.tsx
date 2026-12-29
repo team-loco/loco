@@ -6,6 +6,7 @@ import { page, userEvent } from "vitest/browser";
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
+import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { SecretService } from "@gen/loco/secret/v1/secret_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
@@ -14,7 +15,7 @@ import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 import { Resource } from "@/pages/Resource";
 import { Secrets } from "@/pages/Secrets";
 
-import { Route, Routes } from "react-router";
+import { Link, Route, Routes } from "react-router";
 import { AuthProvider } from "@/auth/AuthProvider";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { ThemeProvider } from "@/lib/ThemeProvider";
@@ -315,4 +316,34 @@ test("read held offers the pages that need read", async () => {
 	await search().click();
 	await expect.element(query()).toBeVisible();
 	await expect.poll(() => api.requests(ResourceService, "listWorkspaceResources").length).toBeGreaterThan(0);
+});
+
+test("resting on a resource link fetches what its page first shows", async () => {
+	const api = shellApi()
+		.on(ResourceService, {
+			getResource: () => ({
+				resource: {
+					id: "res-1",
+					workspaceId: "ws-1",
+					name: "web",
+					slug: "web",
+					environmentStatuses: [{ environmentId: "env-1", regions: [{ region: "us-ca-1", deploymentId: "dep-1" }] }],
+				},
+			}),
+		})
+		.on(DeploymentService, {
+			listDeployments: () => ({ deployments: [] }),
+			getDeployment: ({ deploymentId }) => ({ deployment: { id: deploymentId } }),
+		});
+	await setup(<Link to={`${base}/resource/res-1?env=production`}>web</Link>, api);
+	await expect.poll(() => api.requests(EnvironmentService, "listEnvironments").length).toBeGreaterThan(0);
+	expect(api.requests(ResourceService, "getResource")).toHaveLength(0);
+	await page.getByRole("link", { name: "web", exact: true }).hover();
+	await expect.poll(() => api.requests(DeploymentService, "getDeployment").length).toBe(1);
+	expect(api.requests(ResourceService, "getResource")).toHaveLength(1);
+	expect(api.requests(DeploymentService, "listDeployments")[0]).toMatchObject({
+		resourceId: "res-1",
+		environmentId: "env-1",
+	});
+	expect(api.requests(DeploymentService, "getDeployment")[0]).toMatchObject({ deploymentId: "dep-1" });
 });

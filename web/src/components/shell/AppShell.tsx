@@ -9,9 +9,11 @@ import { useStoredValue } from "@/lib/useStorage";
 import { AppSidebar } from "./AppSidebar";
 import { SuspensionBanner } from "./SuspensionBanner";
 import { TopBar } from "./TopBar";
+import { usePrefetchOnHover } from "./usePrefetchOnHover";
 
 export function AppShell({ children }: { children: ReactNode }) {
 	const [sidebar, setSidebar] = useStoredValue("loco-sidebar", "open");
+	usePrefetchOnHover();
 	useEffect(() => {
 		for (const load of Object.values(pageImporters)) load().catch(() => undefined);
 	}, []);

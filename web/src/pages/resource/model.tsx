@@ -2,8 +2,17 @@ import type { ReactNode } from "react";
 import { useHeldReads } from "@/hooks/useHeldError";
 import { withCode } from "@/components/design/InlineCode";
 import { formatShortId } from "@/lib/utils";
-import { createQueryOptions, skipToken, useQuery, useTransport } from "@connectrpc/connect-query";
-import { useQueries } from "@tanstack/react-query";
+import {
+	createConnectQueryKey,
+	createQueryOptions,
+	skipToken,
+	useQuery,
+	useTransport,
+} from "@connectrpc/connect-query";
+import { useQueries, type QueryClient } from "@tanstack/react-query";
+import type { Transport } from "@connectrpc/connect";
+import { listEnvironments } from "@gen/loco/environment/v1/environment-EnvironmentService_connectquery";
+import type { ListEnvironmentsResponse } from "@gen/loco/environment/v1/environment_pb";
 import { getDeployment, listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import {
 	DeploymentListView,
@@ -21,7 +30,7 @@ import {
 	type Resource,
 } from "@gen/loco/resource/v1/resource_pb";
 
-import { useEnvironments } from "@/hooks/useEnvironment";
+import { activeEnvironment, useEnvironments } from "@/hooks/useEnvironment";
 import { deploymentEndMs, deploymentImage, deploymentRegions, isInFlight, placementIn } from "@/lib/deployment-utils";
 import { imageTag } from "@/lib/image";
 import { environmentStatus } from "@/lib/resource-status";
@@ -228,6 +237,49 @@ export function statusEnvironmentId(resource: Resource, requested: string | null
 	return match?.environmentId;
 }
 
+/** The deployments each region of the environment runs, is rolling out or last ran well. */
+function regionDeploymentIds(resource: Resource, environmentId: string | undefined): string[] {
+	const regions = environmentStatus(resource, environmentId)?.regions ?? [];
+	return [
+		...new Set(
+			regions
+				.flatMap((region) => [region.deploymentId, region.servingDeploymentId, region.lastGoodDeploymentId])
+				.filter((id) => id !== ""),
+		),
+	];
+}
+
+/**
+ * Fetches what the resource page first shows and the cache lacks, so opening it soon after shows it at once:
+ * the resource, its deployments in the environment the address names, and each region's current deployments.
+ * It reads the workspace's environments only from the cache.
+ */
+export async function prefetchResource(
+	queryClient: QueryClient,
+	transport: Transport,
+	{ workspaceId, resourceId, env }: { workspaceId: string; resourceId: string; env: string | null },
+) {
+	const cached = <T extends object>(options: T) => ({ ...options, staleTime: "static" as const });
+	const { resource } = await queryClient.query(
+		cached(createQueryOptions(getResource, { key: { case: "resourceId", value: resourceId } }, { transport })),
+	);
+	const environments = queryClient.getQueryData<ListEnvironmentsResponse>(
+		createConnectQueryKey({ schema: listEnvironments, input: { workspaceId }, transport, cardinality: "finite" }),
+	)?.environments;
+	if (resource === undefined || environments === undefined) return;
+	const environmentId = activeEnvironment(environments, env)?.id ?? statusEnvironmentId(resource, env);
+	if (environmentId === undefined) return;
+	await Promise.all([
+		queryClient.query(
+			cached(createQueryOptions(listDeployments, deploymentsRequest(resourceId, environmentId), { transport })),
+		),
+		...regionDeploymentIds(resource, environmentId).map(
+			async (deploymentId) =>
+				await queryClient.query(cached(createQueryOptions(getDeployment, { deploymentId }, { transport }))),
+		),
+	]);
+}
+
 export function useResourceData(resourceId: string) {
 	const transport = useTransport();
 	const { active, requested, isLoading: environmentsLoading } = useEnvironments();
@@ -245,14 +297,7 @@ export function useResourceData(resourceId: string) {
 		refetchInterval: REFRESH_MS,
 		staleTime: REFRESH_MS,
 	});
-	const environment = resource === undefined ? undefined : environmentStatus(resource, environmentId);
-	const currentIds = [
-		...new Set(
-			environment?.regions
-				.flatMap((region) => [region.deploymentId, region.servingDeploymentId, region.lastGoodDeploymentId])
-				.filter((id) => id !== ""),
-		),
-	];
+	const currentIds = resource === undefined ? [] : regionDeploymentIds(resource, environmentId);
 	const currentQueries = useQueries({
 		queries: currentIds.map((deploymentId) => ({
 			...createQueryOptions(getDeployment, { deploymentId }, { transport }),
