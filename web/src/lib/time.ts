@@ -199,7 +199,7 @@ export function timeAxis(from: number, to: number, pref: TimePreferences, maxSte
 			}
 		}
 	}
-	const gap = step * 60_000 * 0.75;
+	const gap = step * 60_000;
 	const inner = ticks.filter((t) => t - from >= gap && to - t >= gap);
 	const all = [from, ...inner, to];
 	return all.length >= 3 ? all : [from, from + (to - from) / 2, to];

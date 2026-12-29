@@ -123,6 +123,16 @@ test("places ticks on round boundaries within an unaligned range", () => {
 	expect(timeAxis(from, from, utc12)).toEqual([]);
 });
 
+test("drops a round tick closer to either end than one step", () => {
+	const hour = 3_600_000;
+	const utc24 = { zone: "utc", clock: "24" } as const;
+	const to = midnight + 18 * hour + 8 * 60_000;
+	const ticks = timeAxis(to - hour, to, utc24);
+	expect(ticks.at(-1)).toBe(to);
+	expect(ticks).not.toContain(midnight + 18 * hour);
+	expect(ticks.map((t) => formatAxisTime(t, to - hour, to, utc24)).slice(-3)).toEqual(["17:40", "17:50", "18:08"]);
+});
+
 test("parses clock input without changing midnight and noon", () => {
 	expect(parseClockInput("12:00 AM", utc12)).toBe("00:00");
 	expect(parseClockInput("12:00 PM", utc12)).toBe("12:00");
