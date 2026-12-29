@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
+import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { ThemeContext } from "@/lib/theme-context";
 import { RegionAverages, useRegionAverages } from "@/pages/resource/RegionAverages";
@@ -209,4 +210,22 @@ test("the Metrics section shows one banner when both charts fail", async () => {
 	await expect.element(banner).toHaveLength(1);
 	await expect.element(page.getByText("Failed to load", { exact: false })).not.toBeInTheDocument();
 	await expect.element(page.getByText("No data in this range")).not.toBeInTheDocument();
+});
+
+test("the deployments behind the limits and the markers share the Metrics banner", async () => {
+	const fixture = resourceFixture();
+	fixture.api.on(DeploymentService, {
+		queryDeploymentBuckets: () => {
+			throw new ConnectError("buckets are down", Code.Internal);
+		},
+		listDeployments: (request) => {
+			if (request.startTime !== undefined) throw new ConnectError("deployments are down", Code.Internal);
+			return { deployments: fixture.state.deployments };
+		},
+	});
+	await renderResource(fixture);
+	const banner = page.getByRole("alert").filter({ hasText: "Couldn’t load the deployments that set the limits" });
+	await expect.element(banner).toBeVisible();
+	await expect.element(banner).toMatchTextContent("the deployments that set the limits and the deployment markers");
+	await expect.element(page.getByRole("alert").filter({ hasText: "Couldn’t load" })).toHaveLength(1);
 });

@@ -150,7 +150,12 @@ export function ResourceField({
 				<PartialError
 					title="Couldn’t load the resources"
 					error={failure}
-					onRetry={async () => await (selection.error === null ? search.refetch() : selection.retry())}
+					onRetry={async () =>
+						await Promise.all([
+							selection.error === null ? undefined : selection.retry(),
+							search.error === null ? undefined : search.refetch(),
+						])
+					}
 				/>
 			)}
 		</div>

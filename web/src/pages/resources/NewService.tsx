@@ -67,7 +67,6 @@ import {
 	sourceDockerfile,
 } from "@/lib/github-source";
 import { useInstallations } from "@/hooks/useGitHubConnect";
-import { getErrorMessage } from "@/lib/error-handler";
 import { DRAFT_PARAM, resourcePath } from "@/lib/routes";
 import {
 	blockedNotice,
@@ -1187,7 +1186,7 @@ function address(
 }
 
 function addressErrorText(error: Error | null): string | null {
-	return error === null ? null : `Couldn't read the service's address: ${getErrorMessage(error, "Failed")}`;
+	return error === null ? null : "Couldn't read the service's address.";
 }
 
 function HealthSection({

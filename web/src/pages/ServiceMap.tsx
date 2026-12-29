@@ -56,6 +56,7 @@ import { useMapLayout } from "@/pages/map/useMapLayout";
 import { FailedReads } from "@/components/design/FailedReads";
 import { useServiceMap, type MapScope } from "@/pages/map/useServiceMap";
 import { trafficEdges, useTraffic } from "@/pages/map/useTraffic";
+import { mapFailures } from "@/pages/map/map-failures";
 import { TrafficStatus } from "@/pages/map/TrafficStatus";
 import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 
@@ -406,17 +407,14 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 					},
 	};
 	const called = trafficEdges(traffic, graph.nodes);
-	const failures = [
-		{ what: "the saved layout", error: boxesError, retry: refetchBoxes },
-		{ what: "job runs", error: jobRunsError, retry: refetch },
-		{ what: "the lines", error: referencesError, retry: refetch },
-		{ what: "the traffic lines", error: trafficError, retry: refetchTraffic },
-		{
-			what: "the calls from the internet",
-			error: (traffic?.state === "read" ? traffic.internetError : undefined) ?? null,
-			retry: refetchTraffic,
-		},
-	];
+	const failures = mapFailures({
+		kind,
+		layout: { error: boxesError, retry: refetchBoxes },
+		jobRuns: { error: jobRunsError, retry: refetch },
+		references: { error: referencesError, retry: refetch },
+		traffic,
+		trafficLines: { error: trafficError, retry: refetchTraffic },
+	});
 	const noReferences = kind === "variables" && !linesUnknown && graph.edges.length === 0;
 	const status =
 		kind === "traffic" ? (

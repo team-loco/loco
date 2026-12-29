@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { PlacementStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { EnvironmentStatusSchema, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
@@ -108,6 +109,20 @@ test("replica popovers show identity, state, restarts and usage, close and link 
 				expect.arrayContaining([expect.objectContaining({ region, resourceIds: ["res-1"], metricName, byPod: true })]),
 			);
 		}
+});
+
+test("replica usage that could not be read says Unavailable, not a dash", async () => {
+	const fixture = replicasFixture();
+	fixture.api.on(ObservabilityService, {
+		queryMetrics: (request) => {
+			if (request.byPod) throw new ConnectError("metrics store is down", Code.Internal);
+			return { series: [] };
+		},
+	});
+	await overview(fixture);
+	await cells(WEST).getByRole("button", { name: /^a1, / }).click();
+	await expect.element(popover()).toMatchTextContent("CPU Unavailable");
+	await expect.element(popover()).toMatchTextContent("Mem Unavailable");
 });
 
 test("many replica controls coexist with average charts and remain reachable on a phone without page overflow", async () => {

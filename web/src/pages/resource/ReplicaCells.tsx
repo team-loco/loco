@@ -9,6 +9,8 @@ import { Link } from "react-router";
 import type { BadgeTone } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/design/Popover";
+import { Unavailable } from "@/components/design/Unavailable";
+import { failedRead } from "@/hooks/useHeldError";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { MI_PER_GI, MILLI_PER_CORE, formatMemory } from "@/lib/quantity";
 import { formatRelative, maybeTsMs } from "@/lib/time";
@@ -71,6 +73,7 @@ function ReplicaCell({
 	region,
 	cpu,
 	memory,
+	usageFailed,
 	logsHref,
 	usageHidden,
 }: {
@@ -78,6 +81,8 @@ function ReplicaCell({
 	region: RegionView;
 	cpu: number | undefined;
 	memory: number | undefined;
+	/** The usage reads failed, so a replica's usage is unknown rather than absent. */
+	usageFailed: { cpu: boolean; memory: boolean };
 	logsHref: string | undefined;
 	usageHidden: boolean;
 }) {
@@ -130,11 +135,20 @@ function ReplicaCell({
 				{!usageHidden && (
 					<div className="flex items-center gap-4 text-fg3">
 						<span>
-							CPU <span className="ml-1 font-mono text-[12px] text-foreground">{cpuText(cpu, limit.cpuMilli)}</span>
+							CPU{" "}
+							{usageFailed.cpu ? (
+								<Unavailable what="CPU usage" />
+							) : (
+								<span className="ml-1 font-mono text-[12px] text-foreground">{cpuText(cpu, limit.cpuMilli)}</span>
+							)}
 						</span>
 						<span>
 							Mem{" "}
-							<span className="ml-1 font-mono text-[12px] text-foreground">{memoryText(memory, limit.memoryMi)}</span>
+							{usageFailed.memory ? (
+								<Unavailable what="memory usage" />
+							) : (
+								<span className="ml-1 font-mono text-[12px] text-foreground">{memoryText(memory, limit.memoryMi)}</span>
+							)}
 						</span>
 					</div>
 				)}
@@ -195,6 +209,7 @@ export function ReplicaCells({
 							region={region}
 							cpu={cpuUsage.get(name)}
 							memory={memoryUsage.get(name)}
+							usageFailed={{ cpu: failedRead(cpu!), memory: failedRead(memory!) }}
 							logsHref={replicaLogsHref(replica.name)}
 							usageHidden={usageHidden}
 						/>

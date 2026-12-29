@@ -403,7 +403,10 @@ export function LogsView() {
 	};
 
 	const freeWords = searchWords(text);
-	const error = logs.error ?? (tail ? tailState.error : null);
+	const tailError = tail ? tailState.error : null;
+	const error = logs.error ?? tailError;
+	// The failed read is the lines' query when it failed, otherwise the live tail.
+	const retryFailedRead = logs.error === null ? tailState.retry : logs.refetch;
 	const query = queryStr(tokens, text);
 	const setColumns = (next: ColumnKey[]) => {
 		void setParams({ cols: next });
@@ -614,11 +617,7 @@ export function LogsView() {
 						)}
 						{error !== null && (
 							<div className="p-3">
-								<PartialError
-									title="Couldn’t load logs"
-									error={error}
-									onRetry={logs.error === null ? tailState.retry : logs.refetch}
-								/>
+								<PartialError title="Couldn’t load logs" error={error} onRetry={retryFailedRead} />
 							</div>
 						)}
 						<LogTable
@@ -631,7 +630,7 @@ export function LogsView() {
 							highlightAfter={tail ? nowMs - FRESH_MS : null}
 							loading={isLoading}
 							empty={
-								error !== null ? null : tail ? (
+								tailError !== null ? null : tail ? (
 									<div className="px-3 py-6 text-fg3">Waiting for new logs…</div>
 								) : query !== "" ? (
 									<div className="px-6 py-7 text-center text-[13px] text-fg3">No lines match these filters.</div>

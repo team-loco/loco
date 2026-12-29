@@ -81,7 +81,7 @@ function RetryButton({ onRetry, outline = false }: { onRetry: () => Promise<unkn
 	);
 }
 
-function Unavailable({ onRetry, className }: { onRetry: () => Promise<unknown>; className: string | undefined }) {
+function ApiUnreachable({ onRetry, className }: { onRetry: () => Promise<unknown>; className: string | undefined }) {
 	const end =
 		"inline-flex h-8 items-center gap-[7px] rounded-lg border border-line bg-background px-[11px] [&_svg]:text-fg3";
 	return (
@@ -437,7 +437,7 @@ export function ErrorState({
 		case null:
 			return null;
 		case "unavailable":
-			return <Unavailable onRetry={onRetry} className={className} />;
+			return <ApiUnreachable onRetry={onRetry} className={className} />;
 		case "internal":
 			return (
 				<Internal

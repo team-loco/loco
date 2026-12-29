@@ -11,7 +11,7 @@ export interface FailedRead {
  * The one banner for every read of a section that failed. List the reads in the order the title names
  * them; each error is already held while its read retries.
  */
-export function FailedReads({ failures }: { failures: readonly FailedRead[] }) {
+export function FailedReads({ failures, detail }: { failures: readonly FailedRead[]; detail?: string }) {
 	const failed = failures.filter((failure) => failure.error !== null);
 	const first = failed[0];
 	if (first === undefined) return null;
@@ -20,6 +20,7 @@ export function FailedReads({ failures }: { failures: readonly FailedRead[] }) {
 		<PartialError
 			title={`Couldn’t load ${new Intl.ListFormat("en").format(failed.map((failure) => failure.what))}`}
 			error={first.error}
+			{...(detail === undefined ? {} : { detail })}
 			onRetry={async () => await Promise.all(retries.map(async (retry) => await retry()))}
 		/>
 	);

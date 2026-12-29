@@ -205,6 +205,38 @@ test("a query the server refuses is named in the card, its message shows in the 
 	await expect.element(page.getByRole("dialog")).toMatchTextContent(SHOWN);
 });
 
+test("Retry in a resource field reads again whichever of the chosen resources and the search failed", async () => {
+	const layout = [logsWidget({ resourceIds: ["res-0"] })];
+	const base = api(layout);
+	const fake = lines(base).on(ResourceService, {
+		listWorkspaceResources: (request) => {
+			if (request.resourceIds.length > 0 || request.query !== "") {
+				throw new ConnectError("database offline", Code.Internal);
+			}
+			return { resources: resources.slice(0, request.pageSize), totalCount: resources.length };
+		},
+	});
+	await open(layout, fake);
+	await button("Customize").click();
+	await button("Logs settings").click();
+	await page.getByRole("combobox", { name: "Add to resources" }).fill("a");
+	const title = page.getByText("Couldn’t load the resources", { exact: true });
+	await expect.element(title).toBeVisible();
+	const reads = () => fake.requests(ResourceService, "listWorkspaceResources");
+	const [chosen, searched] = [
+		() => reads().filter((request) => request.resourceIds.length > 0).length,
+		() => reads().filter((request) => request.query !== "").length,
+	];
+	await expect.poll(() => searched()).toBeGreaterThan(0);
+	await new Promise((resolve) => setTimeout(resolve, 200));
+	const before = [chosen(), searched()];
+	// The open list makes the rest of the sheet inert, so the button takes a DOM click.
+	const retry = title.element().closest("[role=alert]")!.querySelector<HTMLButtonElement>("button:last-of-type")!;
+	retry.click();
+	await expect.poll(() => chosen()).toBeGreaterThan(before[0]!);
+	await expect.poll(() => searched()).toBeGreaterThan(before[1]!);
+});
+
 test("a query typed or picked from the pinned ones is saved", async () => {
 	const layout = [logsWidget({})];
 	const fake = lines(api(layout));

@@ -32,6 +32,7 @@ import { useDragPan } from "./useDragPan";
 import { useMapLayout } from "./useMapLayout";
 import { useServiceMap, type MapScope } from "./useServiceMap";
 import { trafficEdges, useTraffic } from "./useTraffic";
+import { mapFailures } from "./map-failures";
 import { TrafficStatus } from "./TrafficStatus";
 
 const HEIGHT = 280;
@@ -162,17 +163,14 @@ function WidgetBody({
 	const loaded = graph !== undefined && saved !== undefined;
 	if (!loaded || layout === undefined) return <Skeleton className="w-full" style={{ height: HEIGHT }} />;
 	const called = trafficEdges(traffic, graph.nodes);
-	const failures = [
-		{ what: "the saved layout", error: boxesError, retry: refetchBoxes },
-		{ what: "job runs", error: jobRunsError, retry: refetch },
-		{ what: "the lines", error: referencesError, retry: refetch },
-		{ what: "the traffic lines", error: trafficError, retry: refetchTraffic },
-		{
-			what: "the calls from the internet",
-			error: (traffic?.state === "read" ? traffic.internetError : undefined) ?? null,
-			retry: refetchTraffic,
-		},
-	];
+	const failures = mapFailures({
+		kind,
+		layout: { error: boxesError, retry: refetchBoxes },
+		jobRuns: { error: jobRunsError, retry: refetch },
+		references: { error: referencesError, retry: refetch },
+		traffic,
+		trafficLines: { error: trafficError, retry: refetchTraffic },
+	});
 	const drawn = drawnMap({
 		resting: layout,
 		held: null,

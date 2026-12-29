@@ -118,6 +118,19 @@ test("a failed read of the references keeps the boxes and can be retried", async
 	await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
 });
 
+test("the map shows the lines banner only in the variables mode", async () => {
+	const api = mapApi().on(ResourceService, {
+		listResourceOutputs: () => {
+			throw new ConnectError("database offline", Code.Internal);
+		},
+	});
+	await setup("dashboard", desktop, api);
+	await expect.element(page.getByRole("button", { name: /^web, / })).toBeVisible();
+	await expect.element(page.getByText("Couldn’t load the lines")).not.toBeInTheDocument();
+	await showVariables();
+	await expect.element(page.getByText("Couldn’t load the lines")).toBeVisible();
+});
+
 test("the widget draws its boxes beside a failed read of the references", async () => {
 	const api = mapApi().on(ResourceService, {
 		listResourceOutputs: () => {
@@ -429,10 +442,11 @@ test.each(["map", "dashboard"] as const)("the %s shows one banner when several r
 				},
 			}),
 	);
+	await showVariables();
 	const banner = page.getByRole("alert").filter({ hasText: /^Couldn’t load the saved layout/ });
 	await expect.element(banner).toHaveLength(1);
 	await expect.element(banner).toMatchTextContent("Couldn’t load the saved layout, job runs, and the lines");
-	await expect.element(banner).not.toHaveTextContent("database offline");
+	await expect.element(banner).not.toMatchTextContent("database offline");
 	await expect.element(page.getByRole("button", { name: /^nightly, / })).toBeVisible();
 	fail = false;
 	await banner.getByRole("button", { name: "Retry", exact: true }).click();

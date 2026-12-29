@@ -1,18 +1,13 @@
-import { Code, ConnectError } from "@connectrpc/connect";
-import { getErrorMessage } from "@/lib/error-handler";
 import type { ReactNode } from "react";
-import { PartialError } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
-import { useHeldError } from "@/hooks/useHeldError";
+import { Unavailable } from "@/components/design/Unavailable";
 import { MetricChart, type ChartMarker, type ChartSeries, type PinAction } from "./MetricChart";
 const CHART_HEIGHT = 220;
 export function MetricCard({
 	title,
 	series,
 	loading,
-	fetching,
-	error,
-	retry,
+	failed,
 	from,
 	to,
 	unit,
@@ -25,9 +20,8 @@ export function MetricCard({
 	title: string;
 	series: ChartSeries[];
 	loading: boolean;
-	fetching: boolean;
-	error: unknown;
-	retry: () => Promise<unknown>;
+	/** The read failed; the section's banner says so and the card draws empty. */
+	failed: boolean;
 	from: number;
 	to: number;
 	unit: string;
@@ -37,22 +31,13 @@ export function MetricCard({
 	controls?: ReactNode;
 	filter?: ReactNode;
 }) {
-	const heldError = useHeldError(error, fetching);
 	const multiRegion = new Set(series.map((s) => s.group)).size > 1;
-	const queryTooBroad = heldError instanceof ConnectError && heldError.code === Code.FailedPrecondition;
 	const latestValue = (entry: ChartSeries) => {
 		const point = entry.points.at(-1);
 		return point === undefined ? "—" : format(point.v);
 	};
 	let content: ReactNode;
-	if (queryTooBroad)
-		content = (
-			<p role="alert" className="flex items-center text-sm text-fg3" style={{ height: CHART_HEIGHT }}>
-				{getErrorMessage(heldError)}
-			</p>
-		);
-	else if (heldError !== null)
-		content = <PartialError title={`Couldn’t load ${title.toLowerCase()}`} error={heldError} onRetry={retry} />;
+	if (failed) content = <div style={{ height: CHART_HEIGHT }} />;
 	else if (loading) content = <Skeleton style={{ height: CHART_HEIGHT }} />;
 	else if (!series.some((entry) => entry.points.length > 0))
 		content = (
@@ -82,7 +67,9 @@ export function MetricCard({
 				{controls}
 			</div>
 			{series.length === 1 && (
-				<div className="font-mono text-[23px] leading-tight tracking-tight tabular-nums">{latestValue(series[0]!)}</div>
+				<div className="font-mono text-[23px] leading-tight tracking-tight tabular-nums">
+					{failed ? <Unavailable what={title.toLowerCase()} /> : latestValue(series[0]!)}
+				</div>
 			)}
 			{filter}
 			{content}

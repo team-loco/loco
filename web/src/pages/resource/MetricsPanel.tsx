@@ -74,13 +74,13 @@ export function MetricsPanel({
 	const deployed = regions.filter(isDeployed);
 	const startTime = msToTimestamp(nowMs - RANGE_MS[range]);
 	// The deployments created in the chart's window draw its limit steps.
-	const windowed =
-		useQuery(
-			listDeployments,
-			{ resourceId, environmentId, startTime, pageSize: WINDOW_DEPLOYMENTS, view: DeploymentListView.FULL },
-			{ placeholderData: keepPreviousData, refetchInterval: REFRESH_MS },
-		).data?.deployments ?? [];
-	const markers = useDeploymentMarkers({ workspaceId, environmentId, resourceId, range, nowMs });
+	const windowedRead = useQuery(
+		listDeployments,
+		{ resourceId, environmentId, startTime, pageSize: WINDOW_DEPLOYMENTS, view: DeploymentListView.FULL },
+		{ placeholderData: keepPreviousData, refetchInterval: REFRESH_MS },
+	);
+	const windowed = windowedRead.data?.deployments ?? [];
+	const { markers, read: markersRead } = useDeploymentMarkers({ workspaceId, environmentId, resourceId, range, nowMs });
 	const names = deployed.map((r) => r.name);
 	const query = {
 		regions: names,
@@ -92,10 +92,16 @@ export function MetricsPanel({
 	};
 	const cpu = useRegionAverages({ ...query, metricName: CPU_METRIC });
 	const memory = useRegionAverages({ ...query, metricName: MEMORY_METRIC });
-	const reads = [...cpu, ...memory];
+	const usage = [...cpu, ...memory];
+	const reads = [...usage, windowedRead, markersRead];
 	const failed = reads.filter(failedRead);
 	const error = useHeldReads(reads);
 	const failedRegions = names.filter((_, i) => failedRead(cpu[i]!) || failedRead(memory[i]!));
+	const failedWhat = [
+		...(failedRegions.length > 0 ? [`metrics for ${failedRegions.join(", ")}`] : []),
+		...(failedRead(windowedRead) ? ["the deployments that set the limits"] : []),
+		...(failedRead(markersRead) ? ["the deployment markers"] : []),
+	];
 	const chart = { regions: names, resourceId, range, markers };
 
 	return (
@@ -112,7 +118,7 @@ export function MetricsPanel({
 				<>
 					{failed.length > 0 && (
 						<PartialError
-							title={`Couldn’t load metrics for ${failedRegions.join(", ")}`}
+							title={`Couldn’t load ${new Intl.ListFormat("en").format(failedWhat)}`}
 							error={error}
 							onRetry={async () => await Promise.all(failed.map(async (r) => await r.refetch()))}
 						/>
