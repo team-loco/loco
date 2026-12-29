@@ -24,6 +24,7 @@ import { columnVisibilityParser } from "@/components/design/column-visibility";
 import {
 	ALL,
 	buildRows,
+	DEFAULT_PLACEHOLDER_ROWS,
 	FILTER_URL_KEYS,
 	draftRows,
 	linkEnvironment,
@@ -325,6 +326,6 @@ describe("placeholderRows", () => {
 
 	test("before the facets load only services hold rows", () => {
 		expect(placeholderRows(undefined, "job", 10)).toBe(0);
-		expect(placeholderRows(undefined, "service", 25)).toBeGreaterThan(0);
+		expect(placeholderRows(undefined, "service", 25)).toBe(DEFAULT_PLACEHOLDER_ROWS);
 	});
 });

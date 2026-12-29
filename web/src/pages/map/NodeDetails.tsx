@@ -115,7 +115,7 @@ export function NodeDetails({
 	const { resource, status } = node;
 	const { environments, active } = useEnvironments();
 	const nowMs = useNow(NOW_TICK_MS).getTime();
-	const { deployments, loading: deploymentsLoading } = useCurrentDeployments([resource], environmentId);
+	const { deployments } = useCurrentDeployments([resource], environmentId);
 	const row = buildRows([resource], deployments, environments, environmentId)[0]!;
 	const regions = environmentStatus(resource, environmentId)?.regions ?? [];
 	// The row menu reads none of the reservations.
@@ -147,7 +147,7 @@ export function NodeDetails({
 				>
 					<ArrowRightIcon />
 				</Button>
-				<ResourceCellContext value={{ ...cells, deploymentsLoading }}>
+				<ResourceCellContext value={cells}>
 					<RowActions row={row} />
 				</ResourceCellContext>
 			</div>

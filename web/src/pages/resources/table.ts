@@ -89,6 +89,8 @@ export interface ResourceRow {
 	cells: Map<string, EnvCell>;
 	/** The resource's loaded deployments, newest first. */
 	deployments: Deployment[];
+	/** Whether a current deployment of the resource is still loading, so its image and deploy time are not known yet. */
+	deploymentsPending: boolean;
 	replicas: { min: number; max: number } | null;
 	address: string | null;
 	image: string;
@@ -171,6 +173,7 @@ export function buildRows(
 	deployments: Deployment[][],
 	environments: Environment[],
 	activeEnvironmentId: string | undefined,
+	pending: readonly boolean[] = [],
 ): ResourceRow[] {
 	return resources.map((resource, i) => {
 		const mine = (deployments[i] ?? []).toSorted(newestFirst);
@@ -187,6 +190,7 @@ export function buildRows(
 			resource,
 			cells,
 			deployments: mine,
+			deploymentsPending: pending[i] ?? false,
 			replicas: minReplicas === undefined || maxReplicas === undefined ? null : { min: minReplicas, max: maxReplicas },
 			address: resource.type === ResourceType.BUCKET ? null : environmentDomain(resource, activeEnvironmentId),
 			image: latest === undefined ? "" : deploymentImage(latest),
@@ -209,6 +213,7 @@ export function draftRows(
 			regions: draftRegions(draft, defaultRegion),
 			cells: new Map(),
 			deployments: [],
+			deploymentsPending: false,
 			replicas: size === undefined ? null : { min: size.replicas, max: size.replicas },
 			address: null,
 			image: draftSource(draft),
@@ -289,7 +294,7 @@ export function placeholderRows(facets: ResourceFacets | undefined, kind: GroupK
 	return Math.min(facets.types.find((t) => t.type === type)?.count ?? 0, pageSize);
 }
 
-const DEFAULT_PLACEHOLDER_ROWS = 5;
+export const DEFAULT_PLACEHOLDER_ROWS = 5;
 
 /** The type filter's options with the facet count of each type. */
 export function typeOptions(facets: ResourceFacets | undefined) {

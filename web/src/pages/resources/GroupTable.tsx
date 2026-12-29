@@ -8,7 +8,7 @@ import { DataTable, useDataTable, type DataColumn } from "@/components/design/Da
 import { PartialError } from "@/components/design/ErrorState";
 import { useCurrentDeployments } from "@/hooks/useWorkspaceDeployments";
 
-import { ResourceCellContext, rowPath, type GroupCellValues } from "./cells";
+import { ResourceCellContext, rowPath, type ResourceCellValues } from "./cells";
 import { GroupHeading } from "./GroupHeading";
 import { GroupPager } from "./GroupPager";
 import type { ResourceGroup } from "./query";
@@ -42,7 +42,7 @@ export function GroupTable({
 	group: ResourceGroup;
 	drafts: DraftRow[];
 	columns: DataColumn<ListRow>[];
-	cells: GroupCellValues;
+	cells: ResourceCellValues;
 	/** Shown between the heading and the table. */
 	notice?: ReactNode;
 }) {
@@ -55,8 +55,8 @@ export function GroupTable({
 		history: "replace",
 		urlKeys: { cols: GROUP_PARAMS[kind].cols },
 	});
-	const { deployments, loading: deploymentsLoading } = useCurrentDeployments(kind === "bucket" ? [] : resources);
-	const rows = buildRows(resources, deployments, environments, active?.id);
+	const { deployments, loading: deploymentsPending } = useCurrentDeployments(kind === "bucket" ? [] : resources);
+	const rows = buildRows(resources, deployments, environments, active?.id, deploymentsPending);
 	const shownDrafts = group.pager.page === 0 ? drafts : [];
 	const data: ListRow[] = [...rows, ...shownDrafts];
 	const sorting = [view.state.sort];
@@ -80,9 +80,10 @@ export function GroupTable({
 		);
 	const { loading } = group;
 	const placeholders = placeholderRows(view.facets, kind, group.size);
-	if (loading ? placeholders === 0 : resources.length + drafts.length === 0) return null;
+	const claimsNoRows = loading ? placeholders === 0 : resources.length + drafts.length === 0;
+	if (claimsNoRows) return null;
 	return (
-		<ResourceCellContext value={{ ...cells, deploymentsLoading }}>
+		<ResourceCellContext value={cells}>
 			<GroupHeading kind={kind} count={loading ? undefined : (total ?? 0) + drafts.length} view={view} />
 			{notice}
 			<DataTable
