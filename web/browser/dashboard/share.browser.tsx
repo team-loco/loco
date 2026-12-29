@@ -149,6 +149,13 @@ test("the header shows New resource and the actions menu, and the rest sits in t
 	await expect.element(menuItem("Import")).toBeVisible();
 });
 
+test("an empty layout has no Copy link in the menu", async () => {
+	await setup("dashboard", desktop, reader([]));
+	await button("Dashboard actions").click();
+	await expect.element(menuItem("Import")).toBeVisible();
+	await expect.element(menuItem("Copy link")).not.toBeInTheDocument();
+});
+
 test("the keyboard opens the dashboard actions menu and activates Import", async () => {
 	await setup("dashboard", desktop, reader());
 	button("Dashboard actions").element().focus();
