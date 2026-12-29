@@ -169,7 +169,7 @@ test("a reference to the resource's own saved variable previews its value when t
 		}),
 	});
 	await renderApp(<Section />, { api, ...route });
-	await expect.element(page.getByRole("alert")).toMatchTextContent("Down.");
+	await expect.element(page.getByRole("alert")).toMatchTextContent("Couldn’t load the variables");
 	await page.getByRole("button", { name: "Add", exact: true }).click();
 	await userEvent.fill(page.getByLabelText("Name of new variable"), "COPY");
 	await userEvent.fill(page.getByLabelText("Value of COPY"), "${{ web.LOG_LEVEL }}");

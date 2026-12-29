@@ -163,7 +163,7 @@ test("infrastructure follows a new pod, explains missing identity, and distingui
 	await expect.element(infra().getByText("No metrics in this range", { exact: true })).toHaveLength(3);
 	fixture.mode("error");
 	await infra().getByRole("button", { name: "±30m", exact: true }).click();
-	await expect.element(infra().getByRole("alert").first()).toMatchTextContent("Replica metrics unavailable");
+	await expect.element(infra().getByRole("alert").first()).toMatchTextContent("Couldn’t load replica metrics");
 	fixture.mode("normal");
 	await infra().getByRole("button", { name: "±1h", exact: true }).click();
 	await expect.element(cpu.getByRole("group", { name: "CPU usage", exact: true })).toBeVisible();

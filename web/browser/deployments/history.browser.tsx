@@ -168,14 +168,14 @@ test("failed pages retry with the same token and pending pages retain their rows
 		exact: true,
 	});
 	await next.click();
-	await expect.element(section().getByText("Pilot page failure", { exact: false })).toBeVisible();
+	await expect.element(section().getByText("Couldn’t load deployments", { exact: true })).toBeVisible();
 	await section().getByRole("button", { name: "Previous page", exact: true }).click();
 	await expect.element(section().getByText("1–50 of 121", { exact: false })).toBeVisible();
 	next.element().focus();
 	await userEvent.keyboard("{Enter}");
 	await expect.element(section().getByText("51–100 of 121", { exact: false })).toBeVisible();
 	await expect.element(spec(50)).toBeVisible();
-	await expect.element(section().getByText("Pilot page failure", { exact: false })).not.toBeInTheDocument();
+	await expect.element(section().getByText("Couldn’t load deployments", { exact: true })).not.toBeInTheDocument();
 	const held = api.hold<ListDeploymentsResponse>();
 	state.held = held;
 	await next.click();

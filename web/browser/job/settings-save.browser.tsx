@@ -350,7 +350,7 @@ test("an image job can connect a repository from its settings", async () => {
 test("a job whose source cannot be read shows why, offers no image and keeps its build on save", async () => {
 	const { api } = await renderJobSettings(jobResource({}), { sourceFails: true });
 	const source = page.getByRole("region", { name: "Source", exact: true });
-	await expect.element(source.getByText(/source store unavailable/i)).toBeVisible();
+	await expect.element(source.getByText("Couldn’t load the source", { exact: true })).toBeVisible();
 	await expect.element(tag()).not.toBeInTheDocument();
 	await page.getByRole("group", { name: "Command", exact: true }).getByRole("button", { name: "Add" }).click();
 	await page.getByRole("textbox", { name: "Command 1", exact: true }).fill("./report");

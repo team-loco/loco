@@ -246,7 +246,9 @@ test("a chosen resource that fails to load shows why, keeps the traffic charts a
 		},
 	});
 	await renderControls(api, `&view=metrics&q=${encodeURIComponent("resource:gone")}`);
-	await expect.element(page.getByRole("alert").filter({ hasText: "resource not found" })).toBeVisible();
+	await expect
+		.element(page.getByRole("alert").filter({ hasText: "Couldn’t load the selected resources" }))
+		.toBeVisible();
 	await expect.element(page.getByRole("heading", { name: "Traffic", exact: true })).toBeVisible();
 	expect(metricRequests(api)).toHaveLength(0);
 });
