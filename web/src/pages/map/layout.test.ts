@@ -6,7 +6,7 @@ import { layoutMap as place } from "./layout";
 /** A layout of boxes each named after its id. */
 const layoutMap = (ids: readonly string[], links: readonly Link[], size: MapSize) =>
 	place(
-		ids.map((id) => ({ id, name: id })),
+		ids.map((id) => ({ id, name: id, public: false })),
 		links,
 		size,
 	);
@@ -131,6 +131,19 @@ test("boxes with no line wrap into rows under the connected ones", () => {
 	const rows = new Set(loose.map((id) => positions.get(id)!.y));
 	expect(rows.size).toBe(3);
 	expect(Math.min(...rows)).toBeGreaterThan(positions.get("a")!.y + CARD_SIZE.height);
+});
+
+test("a public box with no line takes the first place in the grid, whatever its name", () => {
+	const boxes = ["api", "cache", "web"].map((name) => ({ id: name, name, public: name === "web" }));
+	const { positions } = place(boxes, [], CARD_SIZE);
+	const xs = ["web", "api", "cache"].map((id) => positions.get(id)!.x);
+	expect(xs).toEqual(xs.toSorted((p, q) => p - q));
+	expect(new Set(xs).size).toBe(3);
+});
+
+test("a public flag on connected boxes moves none of them", () => {
+	const flagged = SCENE.ids.map((id) => ({ id, name: id, public: true }));
+	expect(place(flagged, SCENE.links, CARD_SIZE)).toEqual(layoutMap(SCENE.ids, SCENE.links, CARD_SIZE));
 });
 
 test("line ends on one side of a box are apart and in the order of where they go", () => {

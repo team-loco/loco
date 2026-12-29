@@ -107,11 +107,24 @@ test.each([
 	expect(Number(asked[0]!.params!.endTime!.seconds)).toBe(END / 1000);
 });
 
-test("a public resource with no requests has the Internet's box and no line from it", async () => {
-	await setup("map", desktop, publicApi(0, 0));
-	await expect.element(line("web calls api")).toBeInTheDocument();
+test("with no traces or requests the Internet calls the public service and not the private one", async () => {
+	const api = mapApi("PUBLIC_URL", [PUBLIC_WEB, API]).on(ObservabilityService, {
+		queryServiceMap: () => ({ lines: [] }),
+	});
+	await setup("map", desktop, api);
+	await expect.element(line("Internet calls web")).toBeInTheDocument();
 	await expect.element(page.getByRole("group", { name: "Internet" })).toBeVisible();
 	expect(lines("traffic")).toBe(1);
+	await expect.element(line("Internet calls api")).not.toBeInTheDocument();
+});
+
+test("with no read period the Internet still calls the public service", async () => {
+	const api = mapApi("PUBLIC_URL", [PUBLIC_WEB, API]).on(ObservabilityService, {
+		queryServiceMap: () => ({ lines: [{ callerResourceId: WEB.id, calleeResourceId: API.id }] }),
+	});
+	await setup("map", desktop, api);
+	await expect.element(line("Internet calls web")).toBeInTheDocument();
+	expect(api.requests(ObservabilityService, "queryMetrics")).toHaveLength(0);
 });
 
 test("a failed count of the public requests keeps the calls between resources", async () => {
@@ -123,6 +136,8 @@ test("a failed count of the public requests keeps the calls between resources", 
 	await setup("map", desktop, api);
 	await expect.element(line("web calls api")).toBeInTheDocument();
 	await expect.element(page.getByRole("alert").getByText("Couldn’t load the calls from the internet")).toBeVisible();
+	await expect.element(line("Internet calls web")).toBeInTheDocument();
+	expect(marks()).toBe(0);
 });
 
 const corners = (...elements: Element[]) =>
@@ -172,16 +187,6 @@ test("dropping the leftmost box leaves the others where they are", async () => {
 test("too much traffic says so and offers the variables", async () => {
 	await setup("map", desktop, mapApi().on(ObservabilityService, { queryServiceMap: () => ({ tooMuchTraffic: true }) }));
 	await expect.element(page.getByText("There is too much traffic", { exact: false })).toBeVisible();
-	await expect.element(page.getByText("No calls between resources", { exact: false })).not.toBeInTheDocument();
-	await page.getByRole("button", { name: "Show variables" }).click();
-	await expect.poll(() => lines("reference")).toBe(1);
-});
-
-test("no calls seen says apps must send traces and offers the variables", async () => {
-	await setup("map", desktop, trafficApi(read()));
-	await expect
-		.element(page.getByText(/^No calls between resources were seen from .*\. .*your apps must send them\.$/))
-		.toBeVisible();
 	await page.getByRole("button", { name: "Show variables" }).click();
 	await expect.poll(() => lines("reference")).toBe(1);
 });
@@ -200,7 +205,6 @@ test("a failed read of the traffic is an error that can be retried", async () =>
 	);
 	const banner = page.getByRole("alert");
 	await expect.element(banner.getByText("Couldn’t load the traffic lines")).toBeVisible();
-	await expect.element(page.getByText("No calls between resources", { exact: false })).not.toBeInTheDocument();
 	await expect.element(box("web")).toBeVisible();
 	fail = false;
 	await banner.getByRole("button", { name: "Retry", exact: true }).click();

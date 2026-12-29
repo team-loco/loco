@@ -18,6 +18,8 @@ const WIDEST = 2;
 interface Box {
 	id: string;
 	name: string;
+	/** The Internet calls it, so it goes first in the grid, next to the Internet's box. */
+	public: boolean;
 }
 
 const names = new Intl.Collator(undefined, { numeric: true });
@@ -173,12 +175,14 @@ function connect(ids: readonly string[], links: readonly Link[], size: MapSize) 
 }
 
 /**
- * Referring boxes sit left of what they read, placed by dagre; boxes with no line fill a grid underneath. The result
- * depends on the sets of boxes and lines alone, not on their order.
+ * Referring boxes sit left of what they read, placed by dagre; boxes with no line fill a grid underneath, the public
+ * ones first. The result depends on the sets of boxes and lines alone, not on their order.
  */
 export function layoutMap(boxes: readonly Box[], links: readonly Link[], size: MapSize): MapLayout {
 	const { width, height, ranksep, nodesep, margin } = size;
-	const ids = boxes.toSorted((a, b) => names.compare(a.name, b.name) || compare(a.id, b.id)).map((box) => box.id);
+	const ids = boxes
+		.toSorted((a, b) => Number(b.public) - Number(a.public) || names.compare(a.name, b.name) || compare(a.id, b.id))
+		.map((box) => box.id);
 	const ordered = links.toSorted((a, b) => compare(a.from, b.from) || compare(a.to, b.to));
 	const linked = new Set(ordered.flatMap(({ from, to }) => [from, to]));
 	const connected = ids.filter((id) => linked.has(id));

@@ -351,7 +351,7 @@ function Legend({ label, broken = false, failing = false }: { label: string; bro
 
 function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 	const { graph, linesHidden, linesUnknown, error, referencesError, jobRunsError, refetch } = useServiceMap(scope);
-	const { layout: automatic, error: layoutError, retry } = useMapLayout(graph, CARD_SIZE);
+	const { layout: automatic, error: layoutError, retry } = useMapLayout(graph, CARD_SIZE, scope.environmentId);
 	const { saved, error: boxesError, refetch: refetchBoxes } = useBoxes(scope.environmentId);
 	const { save, clear } = useSaveBoxes(scope.environmentId);
 	const [draft, setDraft] = useState(NO_BOXES);

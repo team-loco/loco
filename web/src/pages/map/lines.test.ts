@@ -23,7 +23,7 @@ const traffic = [
 ];
 const laidOut = (size: MapSize) =>
 	layoutMap(
-		ids.map((id) => ({ id, name: id })),
+		ids.map((id) => ({ id, name: id, public: false })),
 		references,
 		size,
 	);

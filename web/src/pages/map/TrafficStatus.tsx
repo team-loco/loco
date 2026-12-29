@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 import { Button } from "@/components/design/Button";
 import { Notice } from "@/components/design/Notice";
 import { formatClock, formatDateTime, formatHourMinute, formatMonthDay } from "@/lib/time";
@@ -23,11 +21,6 @@ function usePeriodText() {
 		const end = sameDay ? clock : time(endMs);
 		return `from ${time(startMs)} to ${end}`;
 	};
-}
-
-/** A notice on its own line under the legend. */
-function Below({ children }: { children: ReactNode }) {
-	return <div className="order-last w-full">{children}</div>;
 }
 
 /** What the traffic lines stand for: the period read, or why there are none. */
@@ -65,22 +58,16 @@ export function TrafficStatus({
 		);
 	if (traffic.state === "tooMuch")
 		return (
-			<Below>
+			<div className="order-last w-full">
 				<Notice action={variables}>There is too much traffic in this environment to draw lines.</Notice>
-			</Below>
+			</div>
 		);
 	const period = traffic.period === undefined ? "" : ` ${periodText(traffic.period)}`;
 	const between = edges.some((edge) => edge.from !== INTERNET);
 	return (
 		<>
-			{between ? (
+			{between && (
 				<p className="m-0 text-[12.5px] text-fg3">Calls seen{period}. Only calls seen in that time have a line.</p>
-			) : (
-				<Below>
-					<Notice action={variables}>
-						No calls between resources were seen{period}. Traffic lines come from traces, so your apps must send them.
-					</Notice>
-				</Below>
 			)}
 			{left > 0 && (
 				<p className="m-0 text-[12.5px] text-fg3">
