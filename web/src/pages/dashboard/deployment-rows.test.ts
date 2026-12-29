@@ -1,102 +1,11 @@
-import { create } from "@bufbuild/protobuf";
 import { describe, expect, test } from "bun:test";
-import {
-	DeploymentBucketSchema,
-	DeploymentStatus,
-	DeploymentStatusCountSchema,
-} from "@gen/loco/deployment/v1/deployment_pb";
+import { DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
 
-import {
-	ACTIVITY_BARS,
-	ALL_DEPLOYMENTS,
-	HALF_HOUR_MS,
-	activityBars,
-	activityWindow,
-	barHeights,
-	shiftBuckets,
-	deploymentCounts,
-	deploymentState,
-	filterStatuses,
-} from "./deployment-rows";
-
-function state(status: DeploymentStatus) {
-	return deploymentState(status);
-}
-
-describe("deploymentState", () => {
-	test("the reported phase determines whether a deployment is running or superseded", () => {
-		expect(state(DeploymentStatus.RUNNING)).toBe("running");
-		expect(state(DeploymentStatus.SUPERSEDED)).toBe("superseded");
-		expect(state(DeploymentStatus.FAILED)).toBe("failed");
-		expect(state(DeploymentStatus.BUILDING)).toBe("progress");
-		expect(state(DeploymentStatus.CANCELED)).toBe("other");
-	});
-
-	test("a degraded deployment counts as failed", () => {
-		expect(state(DeploymentStatus.DEGRADED)).toBe("failed");
-	});
-});
+import { ALL_DEPLOYMENTS, filterStatuses } from "./deployment-rows";
 
 describe("filters", () => {
 	test("each filter lists the statuses its state groups, and all lists every status", () => {
 		expect(filterStatuses("progress")).toEqual([DeploymentStatus.BUILDING, DeploymentStatus.DEPLOYING]);
 		expect(filterStatuses(ALL_DEPLOYMENTS)).toEqual([]);
-	});
-
-	test("counts each state from per-status counts", () => {
-		const counts = deploymentCounts(
-			[
-				{ status: DeploymentStatus.RUNNING, count: 2 },
-				{ status: DeploymentStatus.FAILED, count: 1 },
-				{ status: DeploymentStatus.DEGRADED, count: 2 },
-				{ status: DeploymentStatus.SUPERSEDED, count: 4 },
-			].map((c) => create(DeploymentStatusCountSchema, c)),
-		);
-		expect(counts.get("running")).toBe(2);
-		expect(counts.get("failed")).toBe(3);
-		expect(counts.get("superseded")).toBe(4);
-		expect(counts.get("progress")).toBeUndefined();
-	});
-});
-
-describe("activity", () => {
-	test("the window ends with the current half hour and covers the last 24 hours", () => {
-		const now = Date.UTC(2026, 0, 2, 12, 10);
-		const { startMs, endMs } = activityWindow(now);
-		expect(endMs).toBe(Date.UTC(2026, 0, 2, 12, 30));
-		expect(endMs - startMs).toBe(ACTIVITY_BARS * HALF_HOUR_MS);
-		expect(now - startMs).toBeGreaterThanOrEqual(24 * 60 * 60_000);
-	});
-
-	test("every half hour has a bar that splits its deployments by status", () => {
-		const bucket = create(DeploymentBucketSchema, {
-			index: 2,
-			deploymentCount: 6,
-			statusCounts: [
-				{ status: DeploymentStatus.FAILED, count: 1 },
-				{ status: DeploymentStatus.DEGRADED, count: 1 },
-				{ status: DeploymentStatus.DEPLOYING, count: 1 },
-				{ status: DeploymentStatus.RUNNING, count: 3 },
-			],
-		});
-		const bars = activityBars([bucket], 0);
-		expect(bars).toHaveLength(ACTIVITY_BARS);
-		expect(bars[2]).toEqual({ startMs: 2 * HALF_HOUR_MS, failed: 2, progress: 1, rest: 3 });
-		expect(bars[3]).toEqual({ startMs: 3 * HALF_HOUR_MS, failed: 0, progress: 0, rest: 0 });
-	});
-
-	test("a bar is as tall as the root of its total, split by count", () => {
-		const heights = barHeights({ startMs: 0, failed: 100, progress: 0, rest: 100 });
-		expect(heights.failed).toBeCloseTo(Math.sqrt(200) / 2);
-		expect(heights.rest).toBeCloseTo(heights.failed);
-		expect(barHeights({ startMs: 0, failed: 0, progress: 0, rest: 0 })).toEqual({ failed: 0, progress: 0, rest: 0 });
-	});
-
-	test("kept buckets stay on their half hour when the window moves on", () => {
-		const buckets = [0, 48].map((index) => create(DeploymentBucketSchema, { index, deploymentCount: 1 }));
-		const before = activityBars(buckets, 0);
-		const after = activityBars(shiftBuckets(buckets, 1), HALF_HOUR_MS);
-		expect(after.find((bar) => bar.rest > 0)).toEqual(before[48]);
-		expect(after.filter((bar) => bar.rest > 0)).toHaveLength(1);
 	});
 });

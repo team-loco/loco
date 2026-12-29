@@ -110,7 +110,10 @@ with session(out) as browser:
     card = page.get_by_role("region", name="Deployments", exact=True)
     expect(card.get_by_role("row").filter(has_text=hour_id[-8:])).to_be_visible()
     card.get_by_role("link", name="View all", exact=True).click()
-    expect(page).to_have_url(re.compile(r"/deployments\?env=production&deploys=all$"))
+    expect(page).to_have_url(
+        re.compile(r"/activity\?env=production&kinds=deployments$")
+    )
+    page.goto(base + "/deployments?env=production&deploys=all")
     expect(
         page.get_by_role("heading", name="Deployments", exact=True, level=1)
     ).to_be_visible()
@@ -133,8 +136,9 @@ with session(out) as browser:
     card = page.get_by_role("region", name="Deployments", exact=True)
     card.get_by_role("link", name="View all", exact=True).click()
     expect(page).to_have_url(
-        re.compile(r"/deployments\?env=production&deploys=failed$")
+        re.compile(r"/activity\?env=production&kinds=deployments&tab=failed$")
     )
+    page.goto(base + "/deployments?env=production&deploys=failed")
     expect(table.get_by_role("row").filter(has_text=failure_id[-8:])).to_be_visible()
     table.get_by_role("row").filter(has_text=failure_id[-8:]).get_by_role(
         "link", name="hour-old-history", exact=True

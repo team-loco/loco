@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
+import { ActivityService } from "@gen/loco/activity/v1/activity_pb";
 import {
 	DeploymentSchema,
 	DeploymentService,
@@ -17,6 +18,7 @@ import { page } from "vitest/browser";
 import { draftsKey } from "@/lib/drafts";
 import {
 	dashboardApi,
+	deploymentEvents,
 	deployments,
 	desktop,
 	lastName,
@@ -42,9 +44,9 @@ test("the dashboard bounds its deployment history queries", async () => {
 	const { api } = await setup("dashboard", desktop);
 	await expect.element(page.getByRole("table", { name: "Deployments", exact: true })).toBeVisible();
 	await expect
-		.poll(() => api.requests(DeploymentService, "queryDeploymentBuckets").some((r) => r.bucketCount === 49))
+		.poll(() => api.requests(ActivityService, "queryActivityBuckets").some((r) => r.bucketCount === 49))
 		.toBe(true);
-	const listed = api.requests(DeploymentService, "listDeployments");
+	const listed = api.requests(ActivityService, "listActivity");
 	expect(listed.length).toBeGreaterThan(0);
 	for (const request of listed) {
 		expect(request.pageSize).toBe(200);
@@ -245,10 +247,10 @@ test("resource-list failure retries the page", async () => {
 
 test("a deployment-card failure shows a banner in the card and retries", async () => {
 	let failing = true;
-	const api = dashboardApi().on(DeploymentService, {
-		listDeployments: () => {
+	const api = dashboardApi().on(ActivityService, {
+		listActivity: () => {
 			if (failing) throw new ConnectError("boom", Code.Internal);
-			return { deployments };
+			return { events: deploymentEvents(deployments) };
 		},
 	});
 	await setup("dashboard", desktop, api);

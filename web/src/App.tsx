@@ -46,6 +46,7 @@ import { pageImporters } from "@/lib/lazy-pages";
 import { keepSharedLayout } from "@/lib/shared-layout";
 
 const Deployments = lazy(async () => ({ default: (await pageImporters.Deployments()).Deployments }));
+const Activity = lazy(async () => ({ default: (await pageImporters.Activity()).Activity }));
 const Dashboard = lazy(async () => ({ default: (await pageImporters.Dashboard()).Dashboard }));
 const ServiceMap = lazy(async () => ({ default: (await pageImporters.ServiceMap()).ServiceMap }));
 const Resources = lazy(async () => ({ default: (await pageImporters.Resources()).Resources }));
@@ -364,6 +365,15 @@ export function AppRoutes() {
 								<>
 									<PageTitle title="Deployments" />
 									<Deployments />
+								</>
+							}
+						/>
+						<Route
+							path="activity"
+							element={
+								<>
+									<PageTitle title="Activity" />
+									<Activity />
 								</>
 							}
 						/>

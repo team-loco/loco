@@ -1,5 +1,6 @@
 export const pageImporters = {
 	Deployments: async () => await import("@/pages/Deployments"),
+	Activity: async () => await import("@/pages/Activity"),
 	Dashboard: async () => await import("@/pages/Dashboard"),
 	ServiceMap: async () => await import("@/pages/ServiceMap"),
 	Resources: async () => await import("@/pages/Resources"),

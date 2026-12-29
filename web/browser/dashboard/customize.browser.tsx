@@ -19,7 +19,7 @@ const DEFAULT_NAMES = [
 	"Allocated",
 	"Service map",
 	"Error events",
-	"Deployments",
+	"Activity",
 	"Builds",
 	"Jobs",
 ];
@@ -70,8 +70,8 @@ test("a saved layout is what the next load draws", async () => {
 
 test("discard returns to the saved layout and writes nothing", async () => {
 	const { api } = await customize();
-	await button("Remove Deployments").click();
-	await expect.element(widget("Deployments")).not.toBeInTheDocument();
+	await button("Remove Activity").click();
+	await expect.element(widget("Activity")).not.toBeInTheDocument();
 	await button("Discard").click();
 	await expect.element(section("Deployments")).toBeVisible();
 	await expect.element(button("Dashboard actions")).toBeVisible();
@@ -125,9 +125,9 @@ test("a widget is resized with the arrow keys, between 3 and 12 columns", async 
 	handle("Requests").element().focus();
 	await userEvent.keyboard("{ArrowLeft}");
 	await expect.element(handle("Requests")).toHaveAttribute("aria-valuenow", "3");
-	handle("Deployments").element().focus();
+	handle("Activity").element().focus();
 	await userEvent.keyboard("{ArrowRight}");
-	await expect.element(handle("Deployments")).toHaveAttribute("aria-valuenow", "12");
+	await expect.element(handle("Activity")).toHaveAttribute("aria-valuenow", "12");
 	await expect.element(bar()).toMatchTextContent("1 unsaved change");
 	await button("Save").click();
 	await expect.poll(() => saved(api)?.find((w) => w.id === "builds")?.columns).toBe(7);
@@ -182,22 +182,22 @@ test("the arrow keys carry a tile past a full-width widget and back", async () =
 		}
 		await userEvent.keyboard(" ");
 	};
-	await move("{ArrowDown}", ["Deployments", "Builds"]);
-	await expect.poll(names).toEqual(["Deployments", "Builds", "Requests"]);
-	await move("{ArrowUp}", ["Builds", "Deployments"]);
-	await expect.poll(names).toEqual(["Requests", "Deployments", "Builds"]);
+	await move("{ArrowDown}", ["Activity", "Builds"]);
+	await expect.poll(names).toEqual(["Activity", "Builds", "Requests"]);
+	await move("{ArrowUp}", ["Builds", "Activity"]);
+	await expect.poll(names).toEqual(["Requests", "Activity", "Builds"]);
 });
 
 test("a kind is added twice, each widget under its own id", async () => {
 	const { api } = await customize();
 	await button("Add widget").click();
 	const sheet = page.getByRole("dialog", { name: "Add widget", exact: true });
-	await sheet.getByRole("button", { name: "Add Deployments", exact: true }).click();
-	await sheet.getByRole("button", { name: "Add Deployments", exact: true }).click();
+	await sheet.getByRole("button", { name: "Add Activity", exact: true }).click();
+	await sheet.getByRole("button", { name: "Add Activity", exact: true }).click();
 	await expect.element(sheet).toMatchTextContent("3 on the dashboard");
 	await userEvent.keyboard("{Escape}");
 	await expect.element(bar()).toMatchTextContent("2 unsaved changes");
-	await expect.element(widget("Deployments 3")).toBeVisible();
+	await expect.element(widget("Activity 3")).toBeVisible();
 	await button("Save").click();
 	await expect.element(button("Dashboard actions")).toBeVisible();
 	const ids = saved(api)!.map((w) => w.id);

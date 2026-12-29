@@ -1,7 +1,7 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
+import { ActivityService, ActivityState } from "@gen/loco/activity/v1/activity_pb";
 import { BuildService, BuildStatus } from "@gen/loco/build/v1/build_pb";
-import { DeploymentService, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { EventService } from "@gen/loco/event/v1/event_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import {
@@ -146,10 +146,10 @@ test("each Deployments widget opens on its own saved filter", async () => {
 			.getByRole("group", { name: "Filter deployments by status" })
 			.elements()
 			.map((group) => group.querySelector('[aria-pressed="true"]')!.textContent.replace(/\d+$/, ""));
-	await expect.poll(pressed).toEqual(["Running", "Failed"]);
+	await expect.poll(pressed).toEqual(["Succeeded", "Failed"]);
 	await expect
-		.poll(() => fake.requests(DeploymentService, "listDeployments").map((r) => r.statuses))
-		.toContainEqual([DeploymentStatus.RUNNING]);
+		.poll(() => fake.requests(ActivityService, "listActivity").map((r) => r.states))
+		.toContainEqual([ActivityState.SUCCEEDED]);
 	await page.getByRole("button", { name: /^All/ }).first().click();
 	await expect.poll(pressed).toEqual(["All", "Failed"]);
 });
@@ -242,11 +242,11 @@ const pick = async (at: number, name: string) => {
 test("each Deployments widget keeps its picked filter in the address", async () => {
 	await open([rollouts("a", DeploymentsFilter.ALL), rollouts("b", DeploymentsFilter.FAILED)]);
 	await expect.poll(() => [picked(0), picked(1)]).toEqual(["All", "Failed"]);
-	await pick(0, "Running");
+	await pick(0, "Succeeded");
 	await pick(1, "In progress");
-	await expect.poll(() => new URLSearchParams(location.search).get("deploys")).toBe("running");
+	await expect.poll(() => new URLSearchParams(location.search).get("deploys")).toBe("succeeded");
 	await expect.poll(() => new URLSearchParams(location.search).get("deploys-b")).toBe("progress");
-	await expect.poll(() => [picked(0), picked(1)]).toEqual(["Running", "In progress"]);
+	await expect.poll(() => [picked(0), picked(1)]).toEqual(["Succeeded", "In progress"]);
 });
 
 test("Back returns to the picked filter", async () => {
@@ -254,17 +254,17 @@ test("Back returns to the picked filter", async () => {
 	const { router } = await setup("dashboard", desktop, fake);
 	await pick(0, "Failed");
 	await section("Deployments").getByRole("link", { name: "View all" }).click();
-	await expect.poll(() => router.state.location.pathname).toContain("/deployments");
+	await expect.poll(() => router.state.location.pathname).toContain("/activity");
 	await router.navigate(-1);
 	await expect.poll(() => picked(0)).toBe("Failed");
 });
 
 test("a saved filter changed in Customize shows over the picked one", async () => {
 	const fake = api([rollouts("a", DeploymentsFilter.ALL)]);
-	await setup("dashboard", desktop, fake, "?env=production&deploys=running");
-	await expect.poll(() => picked(0)).toBe("Running");
+	await setup("dashboard", desktop, fake, "?env=production&deploys=succeeded");
+	await expect.poll(() => picked(0)).toBe("Succeeded");
 	await startCustomizing();
-	await button("Deployments settings").click();
+	await button("Activity settings").click();
 	await page.getByRole("group", { name: "Opens on" }).getByRole("button", { name: "Failed" }).click();
 	await button("Close").click();
 	await expect.poll(() => picked(0)).toBe("Failed");
@@ -365,24 +365,24 @@ test("the map's hidden list offers resources of every environment", async () => 
 const parameter = () => new URLSearchParams(location.search).get("deploys");
 const saveOpensOnFailed = async () => {
 	await startCustomizing();
-	await button("Deployments settings").click();
+	await button("Activity settings").click();
 	await page.getByRole("group", { name: "Opens on" }).getByRole("button", { name: "Failed" }).click();
 	await button("Close").click();
 };
 
 test("Discard brings back the filter picked before Customize", async () => {
 	const fake = api([rollouts("a", DeploymentsFilter.ALL)]);
-	await setup("dashboard", desktop, fake, "?env=production&deploys=running");
+	await setup("dashboard", desktop, fake, "?env=production&deploys=succeeded");
 	await saveOpensOnFailed();
 	await expect.poll(parameter).toBeNull();
 	await button("Discard").click();
-	await expect.poll(() => picked(0)).toBe("Running");
-	expect(parameter()).toBe("running");
+	await expect.poll(() => picked(0)).toBe("Succeeded");
+	expect(parameter()).toBe("succeeded");
 });
 
 test("Reset to default clears the picked filter", async () => {
 	const fake = api([rollouts("a", DeploymentsFilter.FAILED)]);
-	await setup("dashboard", desktop, fake, "?env=production&deploys=running");
+	await setup("dashboard", desktop, fake, "?env=production&deploys=succeeded");
 	await startCustomizing();
 	await button("Reset to default").click();
 	await button("Reset layout").click();

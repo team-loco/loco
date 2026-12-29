@@ -128,10 +128,14 @@ export function isInFlight(phase: DeploymentStatus): boolean {
 	}
 }
 
-export function deploymentActor(d: Deployment): string {
-	const who = d.requestedBy;
+/** Who a principal is: the token's name, or the person's. */
+export function principalActor(who: Deployment["requestedBy"]): string {
 	if (who?.type === "api_token") return who.name === "" ? "Deleted token" : who.name;
 	return who === undefined ? "" : principalLabel(who);
+}
+
+export function deploymentActor(d: Deployment): string {
+	return principalActor(d.requestedBy);
 }
 
 /** A principal's name, else its email, else its id. */

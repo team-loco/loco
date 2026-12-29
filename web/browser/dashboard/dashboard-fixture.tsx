@@ -1,3 +1,4 @@
+import { ActivityKind, ActivityService } from "@gen/loco/activity/v1/activity_pb";
 import { DomainService } from "@gen/loco/domain/v1/domain_pb";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
@@ -22,6 +23,7 @@ import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { SecretService } from "@gen/loco/secret/v1/secret_pb";
 import { UserService } from "@gen/loco/user/v1/user_pb";
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
+import { Activity } from "@/pages/Activity";
 import { Audit } from "@/pages/Audit";
 import { Resource } from "@/pages/Resource";
 import { Dashboard } from "@/pages/Dashboard";
@@ -29,6 +31,9 @@ import { Resources } from "@/pages/Resources";
 import { ServiceMap } from "@/pages/ServiceMap";
 
 import { FakeApi, renderConsole } from "../fixture";
+import { deploymentEvents } from "./activity-events";
+
+export { deploymentBuckets, deploymentEvents } from "./activity-events";
 
 export const desktop = [1280, 900] as const;
 export const resourcesTable = () => page.getByRole("table", { name: "Services", exact: true });
@@ -117,6 +122,12 @@ export const views = {
 		path: "/org/:orgId/wks/:workspaceId/resource/:resourceId",
 		table: "Deployments",
 	},
+	activity: {
+		ui: <Activity />,
+		route: `${base}/activity`,
+		path: "/org/:orgId/wks/:workspaceId/activity",
+		table: "Activity",
+	},
 	map: { ui: <ServiceMap />, route: `${base}/map`, path: "/org/:orgId/wks/:workspaceId/map", table: "" },
 	audit: { ui: <Audit />, route: "/org/org-1/audit", path: "/org/:orgId/audit", table: "Audit events" },
 };
@@ -198,6 +209,12 @@ export function dashboardApi() {
 				deployment: deployments.find((deployment) => deployment.id === request.deploymentId),
 			}),
 			queryDeploymentBuckets: () => ({ buckets: [] }),
+		})
+		.on(ActivityService, {
+			listActivity: (request) => ({
+				events: request.kinds.includes(ActivityKind.DEPLOYMENT) ? deploymentEvents(deployments) : [],
+			}),
+			queryActivityBuckets: () => ({ buckets: [] }),
 		})
 		.on(BuildService, { listBuilds: () => ({}) })
 		.on(EventService, { listEvents: () => ({ events: [] }), async *streamEvents() {} })

@@ -7,7 +7,7 @@ import { JobSchedule } from "./JobSchedule";
 import { LatencyTile } from "./LatencyTile";
 import { LogsCard } from "./LogsCard";
 import { RecentBuilds } from "./RecentBuilds";
-import { RecentDeployments } from "./RecentDeployments";
+import { RecentActivity } from "./RecentActivity";
 import { ResourceChart } from "./ResourceChart";
 import { AllocatedWidget, SpendWidget, TrafficWidget } from "./Totals";
 import type { DashboardScope } from "./widgets";
@@ -43,7 +43,7 @@ export function WidgetView({
 		case "errorEvents":
 			return <ErrorEvents widget={widget} settings={widget.settings.value} scope={scope} />;
 		case "deployments":
-			return <RecentDeployments widget={widget} settings={widget.settings.value} scope={scope} />;
+			return <RecentActivity widget={widget} settings={widget.settings.value} scope={scope} />;
 		case "builds":
 			return <RecentBuilds widget={widget} settings={widget.settings.value} scope={scope} />;
 		case "jobs":

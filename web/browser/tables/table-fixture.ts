@@ -3,6 +3,7 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { PrincipalSnapshotSchema } from "@gen/loco/audit/v1/audit_pb";
 
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
+import { ActivityService } from "@gen/loco/activity/v1/activity_pb";
 import { DeploymentSchema, DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
@@ -12,6 +13,7 @@ import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { UserService } from "@gen/loco/user/v1/user_pb";
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
 
+import { deploymentEvents } from "../dashboard/activity-events";
 import { BuildService, BuildStatus } from "@gen/loco/build/v1/build_pb";
 import { WebhookService } from "@gen/loco/webhook/v1/webhook_pb";
 import {
@@ -141,6 +143,7 @@ export function tableApi() {
 			listResourceOutputs: () => ({ resources: [] }),
 			getResourceEnv: () => ({ env: {} }),
 		})
+		.on(ActivityService, { listActivity: () => ({ events: deploymentEvents(deployments) }) })
 		.on(DeploymentService, {
 			listDeployments: (request) => ({
 				deployments: deployments.filter(

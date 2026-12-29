@@ -115,6 +115,8 @@ export function useDashboardLayout(environmentId: string) {
 	const { data, refetch } = query;
 	const error = useHeldRead(query);
 	const save = useMutation({
+		// Saves replace the whole layout, so they reach the API in the order they were made.
+		scope: { id: "dashboard-layout" },
 		mutationFn: async (widgets: DashboardWidget[] | undefined) =>
 			await callUnaryMethod(
 				transport,

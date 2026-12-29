@@ -1,9 +1,9 @@
 import { create } from "@bufbuild/protobuf";
+import { ActivityService, ActivityState, type ListActivityRequest } from "@gen/loco/activity/v1/activity_pb";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import {
 	DeploymentPlacementSchema,
 	DeploymentSchema,
-	DeploymentService,
 	DeploymentStatus,
 	DeploymentTrigger,
 } from "@gen/loco/deployment/v1/deployment_pb";
@@ -14,7 +14,7 @@ import { ResourceSchema, ResourceService, ResourceType } from "@gen/loco/resourc
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import { dashboardApi, desktop, setup } from "./dashboard-fixture";
+import { dashboardApi, deploymentBuckets, deploymentEvents, desktop, setup } from "./dashboard-fixture";
 
 const SHA = "b".repeat(40);
 const HOUR = 3_600_000;
@@ -51,7 +51,7 @@ function showMessageColumn() {
 }
 
 test("the Message column is off until it is picked, and picking it shows each rollout's message", async () => {
-	const api = dashboardApi().on(DeploymentService, { listDeployments: () => ({ deployments: rollout }) });
+	const api = dashboardApi().on(ActivityService, { listActivity: () => ({ events: deploymentEvents(rollout) }) });
 	await setup("dashboard", desktop, api);
 	await expect.element(table().getByRole("columnheader", { name: "Deployed by", exact: true })).toBeVisible();
 	await expect.element(table().getByRole("columnheader", { name: "Message", exact: true })).not.toBeInTheDocument();
@@ -77,7 +77,7 @@ test("the Message column is off until it is picked, and picking it shows each ro
 
 test("a rollout is one row that opens to its resources, failures first", async () => {
 	showMessageColumn();
-	const api = dashboardApi().on(DeploymentService, { listDeployments: () => ({ deployments: rollout }) });
+	const api = dashboardApi().on(ActivityService, { listActivity: () => ({ events: deploymentEvents(rollout) }) });
 	const { router } = await setup("dashboard", desktop, api);
 	const row = table().getByRole("row").filter({ hasText: "Cache session lookups" });
 	await expect.element(row).toMatchTextContent("2 of 3 done");
@@ -97,21 +97,22 @@ test("a rollout is one row that opens to its resources, failures first", async (
 });
 
 test("a rollout the loaded page may cut off counts its resources as at least that many", async () => {
-	const api = dashboardApi().on(DeploymentService, {
-		listDeployments: () => ({ deployments: rollout, nextPageToken: "older" }),
+	const api = dashboardApi().on(ActivityService, {
+		listActivity: () => ({ events: deploymentEvents(rollout), nextPageToken: "older" }),
 	});
 	await setup("dashboard", desktop, api);
 	await expect.element(table()).toMatchTextContent("2 of 3+ done");
 });
 
 test("under a status filter the server lists the deployments and the rollout counts those", async () => {
-	const api = dashboardApi().on(DeploymentService, {
-		listDeployments: (request) => ({
-			deployments:
-				request.statuses.length === 0 ? rollout : [rollout[2]!, deployment("cron", 4, DeploymentStatus.FAILED)],
+	const api = dashboardApi().on(ActivityService, {
+		listActivity: (request) => ({
+			events: deploymentEvents(
+				request.states.length === 0 ? rollout : [rollout[2]!, deployment("cron", 4, DeploymentStatus.FAILED)],
+			),
 		}),
-		queryDeploymentBuckets: () => ({
-			buckets: [{ deploymentCount: 40, statusCounts: [{ status: DeploymentStatus.FAILED, count: 7 }] }],
+		queryActivityBuckets: () => ({
+			buckets: deploymentBuckets([0, [ActivityState.SUCCEEDED, 33], [ActivityState.FAILED, 7]]),
 		}),
 	});
 	await setup("dashboard", desktop, api);
@@ -120,8 +121,8 @@ test("under a status filter the server lists the deployments and the rollout cou
 		.click();
 	await expect.element(table()).toMatchTextContent("2 failed");
 	await expect.element(deployments().getByRole("button", { name: /^Failed/ })).toMatchTextContent("7");
-	const listed = api.requests(DeploymentService, "listDeployments").filter((r) => r.pageSize === 200);
-	expect(listed.at(-1)!.statuses).toEqual([DeploymentStatus.FAILED, DeploymentStatus.DEGRADED]);
+	const listed = api.requests(ActivityService, "listActivity").filter((r) => r.pageSize === 200);
+	expect(listed.at(-1)!.states).toEqual([ActivityState.FAILED]);
 });
 
 test("a rollout shows and is ordered by when it became ready", async () => {
@@ -133,8 +134,8 @@ test("a rollout shows and is ordered by when it became ready", async () => {
 	const slow = [deployment("api", 50, DeploymentStatus.RUNNING), deployment("web", 51, DeploymentStatus.RUNNING)];
 	const quick = deployment("cron", 30, DeploymentStatus.RUNNING);
 	quick.commit!.sha = "c".repeat(40);
-	const api = dashboardApi().on(DeploymentService, {
-		listDeployments: () => ({ deployments: [ready(quick, 20), ready(slow[0]!, 3), ready(slow[1]!, 40)] }),
+	const api = dashboardApi().on(ActivityService, {
+		listActivity: () => ({ events: deploymentEvents([ready(quick, 20), ready(slow[0]!, 3), ready(slow[1]!, 40)]) }),
 	});
 	await setup("dashboard", desktop, api);
 	await expect.element(table().getByRole("row").nth(1)).toMatchTextContent("Cache session lookups");
@@ -145,16 +146,16 @@ test("a rollout shows and is ordered by when it became ready", async () => {
 test("a rollback of several resources says so", async () => {
 	showMessageColumn();
 	const rollback = rollout.map((d) => ({ ...d, trigger: DeploymentTrigger.ROLLBACK }));
-	const api = dashboardApi().on(DeploymentService, { listDeployments: () => ({ deployments: rollback }) });
+	const api = dashboardApi().on(ActivityService, { listActivity: () => ({ events: deploymentEvents(rollback) }) });
 	await setup("dashboard", desktop, api);
 	await expect.element(table()).toMatchTextContent("Rollback to bbbbbbb");
 });
 
 test("a failed rollout shows the first resource's problem", async () => {
 	showMessageColumn();
-	const api = dashboardApi().on(DeploymentService, {
-		listDeployments: () => ({
-			deployments: [broken("web", "Image not found"), broken("api", "Out of memory")],
+	const api = dashboardApi().on(ActivityService, {
+		listActivity: () => ({
+			events: deploymentEvents([broken("web", "Image not found"), broken("api", "Out of memory")]),
 		}),
 	});
 	await setup("dashboard", desktop, api);
@@ -165,7 +166,7 @@ test("a failed rollout shows the first resource's problem", async () => {
 test("an opened rollout stays open when its oldest deployment is no longer loaded", async () => {
 	showMessageColumn();
 	let listed = rollout;
-	const api = dashboardApi().on(DeploymentService, { listDeployments: () => ({ deployments: listed }) });
+	const api = dashboardApi().on(ActivityService, { listActivity: () => ({ events: deploymentEvents(listed) }) });
 	const { queryClient } = await setup("dashboard", desktop, api);
 	await table().getByText("Cache session lookups").click();
 	await expect.element(table().getByRole("link", { name: "search", exact: true })).toBeVisible();
@@ -187,8 +188,9 @@ test("switching environment never shows the previous environment's rows or an em
 				],
 			}),
 		})
-		.on(DeploymentService, {
-			listDeployments: async (request) => (request.environmentId === "env-1" ? { deployments: rollout } : await held),
+		.on(ActivityService, {
+			listActivity: async (request) =>
+				request.environmentId === "env-1" ? { events: deploymentEvents(rollout) } : await held,
 		})
 		.on(ResourceService, {
 			listWorkspaceResources: async (request) => (request.environmentId === "env-2" ? await held : { resources: [] }),
@@ -203,15 +205,13 @@ test("switching environment never shows the previous environment's rows or an em
 });
 
 test("a half hour of the activity chart narrows the table and its counts to that window", async () => {
-	const api = dashboardApi().on(DeploymentService, {
-		listDeployments: (request) => ({
-			deployments: request.endTime === undefined ? rollout : [deployment("cron", 90, DeploymentStatus.FAILED)],
+	const half = (request: ListActivityRequest) => request.endTime!.seconds - request.startTime!.seconds === 1800n;
+	const api = dashboardApi().on(ActivityService, {
+		listActivity: (request) => ({
+			events: deploymentEvents(half(request) ? [deployment("cron", 90, DeploymentStatus.FAILED)] : rollout),
 		}),
-		queryDeploymentBuckets: () => ({
-			buckets: [
-				{ index: 10, deploymentCount: 2, statusCounts: [{ status: DeploymentStatus.RUNNING, count: 2 }] },
-				{ index: 45, deploymentCount: 1, statusCounts: [{ status: DeploymentStatus.FAILED, count: 1 }] },
-			],
+		queryActivityBuckets: () => ({
+			buckets: deploymentBuckets([10, [ActivityState.SUCCEEDED, 2]], [45, [ActivityState.FAILED, 1]]),
 		}),
 	});
 	await setup("dashboard", desktop, api);
@@ -231,11 +231,9 @@ test("a half hour of the activity chart narrows the table and its counts to that
 	await expect.element(all).toMatchTextContent("1");
 	await failed.click();
 	await expect.element(failed).toMatchTextContent("1");
-	await expect
-		.poll(() => api.requests(DeploymentService, "listDeployments").at(-1)!.statuses)
-		.toEqual([DeploymentStatus.FAILED, DeploymentStatus.DEGRADED]);
-	const narrowed = api.requests(DeploymentService, "listDeployments").at(-1)!;
-	const day = api.requests(DeploymentService, "queryDeploymentBuckets").find((r) => r.bucketCount === 49)!;
+	await expect.poll(() => api.requests(ActivityService, "listActivity").at(-1)!.states).toEqual([ActivityState.FAILED]);
+	const narrowed = api.requests(ActivityService, "listActivity").at(-1)!;
+	const day = api.requests(ActivityService, "queryActivityBuckets").find((r) => r.bucketCount === 49)!;
 	expect(narrowed.startTime!.seconds).toBe(day.startTime!.seconds + 45n * 1800n);
 	expect(narrowed.endTime!.seconds).toBe(narrowed.startTime!.seconds + 1800n);
 	await deployments()
@@ -245,9 +243,9 @@ test("a half hour of the activity chart narrows the table and its counts to that
 });
 
 test("Enter picks the half hour the arrow keys point at", async () => {
-	const api = dashboardApi().on(DeploymentService, {
-		listDeployments: () => ({ deployments: rollout }),
-		queryDeploymentBuckets: () => ({ buckets: [{ index: 0, deploymentCount: 3 }] }),
+	const api = dashboardApi().on(ActivityService, {
+		listActivity: () => ({ events: deploymentEvents(rollout) }),
+		queryActivityBuckets: () => ({ buckets: deploymentBuckets([0, [ActivityState.SUCCEEDED, 3]]) }),
 	});
 	await setup("dashboard", desktop, api);
 	const chart = page.getByRole("group", { name: "Deployments per half hour" });
@@ -347,8 +345,8 @@ test("jobs lists scheduled jobs with their last and next run", async () => {
 });
 
 test("hovering a failed row's status shows its reason while Message is off", async () => {
-	const api = dashboardApi().on(DeploymentService, {
-		listDeployments: () => ({ deployments: [broken("web", "Image not found")] }),
+	const api = dashboardApi().on(ActivityService, {
+		listActivity: () => ({ events: deploymentEvents([broken("web", "Image not found")]) }),
 	});
 	await setup("dashboard", desktop, api);
 	await expect.element(table().getByRole("columnheader", { name: "Message", exact: true })).not.toBeInTheDocument();
@@ -358,9 +356,9 @@ test("hovering a failed row's status shows its reason while Message is off", asy
 });
 
 test("hovering a failed rollout's status shows how many failed and the first reason", async () => {
-	const api = dashboardApi().on(DeploymentService, {
-		listDeployments: () => ({
-			deployments: [broken("web", "Image not found"), broken("api", "Out of memory")],
+	const api = dashboardApi().on(ActivityService, {
+		listActivity: () => ({
+			events: deploymentEvents([broken("web", "Image not found"), broken("api", "Out of memory")]),
 		}),
 	});
 	await setup("dashboard", desktop, api);

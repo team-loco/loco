@@ -1,3 +1,4 @@
+import type { ActivityKind } from "@gen/loco/activity/v1/activity_pb";
 import { ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import {
 	DeploymentsFilter,
@@ -173,8 +174,8 @@ const WIDGET_KINDS: Partial<Record<WidgetKind, WidgetKindInfo>> = {
 		],
 	},
 	deployments: {
-		name: "Deployments",
-		description: "Rollouts to this environment",
+		name: "Activity",
+		description: "Deployments, builds and job runs in this environment",
 		fixedSpanMs: DAY_MS,
 		settings: [
 			{
@@ -183,7 +184,7 @@ const WIDGET_KINDS: Partial<Record<WidgetKind, WidgetKindInfo>> = {
 				label: "Opens on",
 				options: [
 					{ value: DeploymentsFilter.ALL, label: "All" },
-					{ value: DeploymentsFilter.RUNNING, label: "Running" },
+					{ value: DeploymentsFilter.RUNNING, label: "Succeeded" },
 					{ value: DeploymentsFilter.IN_PROGRESS, label: "In progress" },
 					{ value: DeploymentsFilter.FAILED, label: "Failed" },
 				],
@@ -281,6 +282,12 @@ export function pickSetting(widget: DashboardWidget, setting: Setting, value: un
 	return stale ? withSetting(picked, setting.clears, "") : picked;
 }
 
+/** The Activity widget showing these kinds; whatever else it stores is kept. */
+export function withKinds(widget: DashboardWidget, kinds: readonly ActivityKind[]): DashboardWidget {
+	if (widget.settings.case !== "deployments") return widget;
+	return { ...widget, settings: { case: "deployments", value: { ...widget.settings.value, kinds: [...kinds] } } };
+}
+
 /** The widget showing `seconds` before now; undefined follows the dashboard. */
 export function withRange(widget: DashboardWidget, seconds: number | undefined): DashboardWidget {
 	const { rangeSeconds: _, ...rest } = widget;
@@ -362,11 +369,11 @@ export interface DashboardScope {
 	nowMs: number;
 	/** The range the page header picks; unset while no widget follows it. */
 	rangeMs?: number | undefined;
-	/** The page's first Deployments widget, whose picked filter is `deploys` in the address. */
+	/** The page's first Activity widget, whose picked tab is `deploys` in the address. */
 	firstDeploymentsId?: string | undefined;
 }
 
-/** The address parameter holding the filter picked on one Deployments widget. */
+/** The address parameter holding the tab picked on one Activity widget. */
 export function deploysParam(widgetId: string, { firstDeploymentsId }: DashboardScope): string {
 	return widgetId === firstDeploymentsId ? "deploys" : `deploys-${widgetId}`;
 }
