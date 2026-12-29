@@ -55,7 +55,7 @@ function currentDeploymentIds(resource: Resource, environmentId: string | undefi
 	];
 }
 
-/** The current deployments of each of resources, in resources' order, in environmentId or every environment. */
+/** The current deployments of each of resources, in resources' order, in environmentId or every environment, and whether each resource's are still loading. */
 export function useCurrentDeployments(resources: readonly Resource[], environmentId?: string) {
 	const transport = useTransport();
 	const ids = [...new Set(resources.flatMap((r) => currentDeploymentIds(r, environmentId)))];
@@ -65,5 +65,9 @@ export function useCurrentDeployments(resources: readonly Resource[], environmen
 			q.data?.deployment === undefined ? [] : ([[q.data.deployment.id, q.data.deployment]] as const),
 		),
 	);
-	return resources.map((r) => currentDeploymentIds(r, environmentId).flatMap((id) => byId.get(id) ?? []));
+	const loadingIds = new Set(ids.filter((_, i) => deploymentQueries[i]?.isPending === true));
+	return {
+		deployments: resources.map((r) => currentDeploymentIds(r, environmentId).flatMap((id) => byId.get(id) ?? [])),
+		loading: resources.map((r) => currentDeploymentIds(r, environmentId).some((id) => loadingIds.has(id))),
+	};
 }

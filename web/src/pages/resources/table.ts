@@ -89,6 +89,8 @@ export interface ResourceRow {
 	cells: Map<string, EnvCell>;
 	/** The resource's loaded deployments, newest first. */
 	deployments: Deployment[];
+	/** Whether a current deployment of the resource is still loading, so its image and deploy time are not known yet. */
+	deploymentsPending: boolean;
 	replicas: { min: number; max: number } | null;
 	address: string | null;
 	image: string;
@@ -171,6 +173,7 @@ export function buildRows(
 	deployments: Deployment[][],
 	environments: Environment[],
 	activeEnvironmentId: string | undefined,
+	pending: readonly boolean[] = [],
 ): ResourceRow[] {
 	return resources.map((resource, i) => {
 		const mine = (deployments[i] ?? []).toSorted(newestFirst);
@@ -187,6 +190,7 @@ export function buildRows(
 			resource,
 			cells,
 			deployments: mine,
+			deploymentsPending: pending[i] ?? false,
 			replicas: minReplicas === undefined || maxReplicas === undefined ? null : { min: minReplicas, max: maxReplicas },
 			address: resource.type === ResourceType.BUCKET ? null : environmentDomain(resource, activeEnvironmentId),
 			image: latest === undefined ? "" : deploymentImage(latest),
@@ -209,6 +213,7 @@ export function draftRows(
 			regions: draftRegions(draft, defaultRegion),
 			cells: new Map(),
 			deployments: [],
+			deploymentsPending: false,
 			replicas: size === undefined ? null : { min: size.replicas, max: size.replicas },
 			address: null,
 			image: draftSource(draft),
@@ -278,6 +283,18 @@ export const FILTER_PARSERS = {
 export function typeInput(value: string): ResourceType {
 	return TYPE_FILTERS.find((o) => o.value === value)?.type ?? ResourceType.UNSPECIFIED;
 }
+
+/**
+ * How many rows a group's loading placeholder holds: the facet count capped at the page size, and nothing for a type the
+ * facets count none of. Before the facets load only services claim rows, the type nearly every workspace has.
+ */
+export function placeholderRows(facets: ResourceFacets | undefined, kind: GroupKind, pageSize: number): number {
+	if (facets === undefined) return kind === "service" ? DEFAULT_PLACEHOLDER_ROWS : 0;
+	const type = TYPE_FILTERS.find((o) => o.value === kind)?.type;
+	return Math.min(facets.types.find((t) => t.type === type)?.count ?? 0, pageSize);
+}
+
+export const DEFAULT_PLACEHOLDER_ROWS = 5;
 
 /** The type filter's options with the facet count of each type. */
 export function typeOptions(facets: ResourceFacets | undefined) {

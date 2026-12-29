@@ -144,6 +144,7 @@ export function BucketSizeCell({ id }: { id: string }) {
 export function VersionCell({ row }: { row: ListRow }) {
 	const cell = useActiveCell(row);
 	if (isDraftRow(row)) return <ImageCell row={row} />;
+	if (row.deploymentsPending) return <Skeleton className="h-3 w-24" />;
 	return cell === undefined || cell.image === "" || cell.bucketRegion !== undefined ? (
 		<Mono text={null} />
 	) : (
@@ -224,6 +225,7 @@ export function DeployedCell({ row }: { row: ListRow }) {
 	// A row keeps its deployments newest first.
 	const last = row.deployments.find((d) => d.environmentId === active?.id);
 	const deployedMs = last === undefined ? undefined : readyMs(last);
+	if (row.deploymentsPending) return <Skeleton className="h-3 w-12" />;
 	return <>{deployedMs === undefined ? "—" : formatRelative(deployedMs, nowMs, { past: true })}</>;
 }
 
