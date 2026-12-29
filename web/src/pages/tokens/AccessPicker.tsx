@@ -312,7 +312,7 @@ export function AccessPicker({
 								/>
 							</div>
 						)}
-						{loading && (
+						{loading && choices.error === null && (
 							<div className="px-2.5 py-1.5 text-sm text-fg3">
 								{choices.workspacesLoading ? "Loading workspaces…" : "Loading resources…"}
 							</div>

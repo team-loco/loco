@@ -42,6 +42,7 @@ import {
 } from "./model";
 import type { OwnerKey } from "./model";
 import type { TokenData } from "./useTokenData";
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 
 export interface CreateDraft {
 	owner: OwnerKey;
@@ -80,6 +81,7 @@ export function CreateTokenDrawer({
 	const [secret, setSecret] = useState<{ name: string; value: string } | null>(null);
 	const nameRef = useRef<HTMLInputElement>(null);
 	const config = useQuery(getConfig, {}, { enabled: draft !== null });
+	const configError = useHeldError(config.error, retrying(config));
 	return (
 		<Sheet
 			open={draft !== null || viewing !== null}
@@ -123,10 +125,12 @@ export function CreateTokenDrawer({
 						}}
 					/>
 				)}
-				{secret === null && draft !== null && config.isPending && <SheetBody>Loading token settings…</SheetBody>}
-				{secret === null && draft !== null && config.isError && (
+				{secret === null && draft !== null && config.isPending && configError === null && (
+					<SheetBody>Loading token settings…</SheetBody>
+				)}
+				{secret === null && draft !== null && configError !== null && (
 					<SheetBody>
-						<ErrorState error={config.error} what="token settings" rpc={getConfig} onRetry={config.refetch} />
+						<ErrorState error={configError} what="token settings" rpc={getConfig} onRetry={config.refetch} />
 					</SheetBody>
 				)}
 			</SheetContent>

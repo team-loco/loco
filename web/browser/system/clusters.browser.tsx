@@ -312,6 +312,48 @@ test("node source failures preserve agent capacity and management with a retry",
 	await expect.element(page.getByRole("button", { name: "Issue join token", exact: true })).toBeVisible();
 });
 
+test("the nodes banner stays up with a busy Retry while a retry is in flight", async () => {
+	const api = clusterApi();
+	const retried = api.hold<{ nodes: ReturnType<typeof capacityNode>[]; totalCount: number }>();
+	let reads = 0;
+	api.on(ClusterAdminService, {
+		listClusterNodes: async () => {
+			reads += 1;
+			if (reads === 1) throw new ConnectError("Capacity source unavailable", Code.Unavailable);
+			return await retried.response;
+		},
+	});
+	await setup(api, detail);
+	const nodes = page.getByRole("region", { name: "Nodes", exact: true });
+	await nodes.getByRole("button", { name: "Retry", exact: true }).click();
+	await expect.poll(() => reads).toBe(2);
+	await expect.element(nodes.getByText("Couldn’t load nodes", { exact: true })).toBeVisible();
+	await expect.element(nodes.getByRole("button", { name: /Retrying$/ })).toHaveAttribute("aria-busy", "true");
+	retried.release({ nodes: [capacityNode("node-0000")], totalCount: 1 });
+	await expect.element(nodes.getByText("Couldn’t load nodes", { exact: true })).not.toBeInTheDocument();
+});
+
+test("the fleet error panel stays up with a busy Retry while a retry is in flight", async () => {
+	const api = clusterApi();
+	const retried = api.hold<{ clusters: typeof clusters }>();
+	let reads = 0;
+	api.on(ClusterAdminService, {
+		listClusters: async () => {
+			reads += 1;
+			if (reads === 1) throw new ConnectError("fleet unavailable", Code.Unavailable);
+			return await retried.response;
+		},
+	});
+	await setup(api, "/system");
+	const alert = page.getByRole("alert");
+	await expect.element(alert).toBeVisible();
+	await alert.getByRole("button", { name: "Retry", exact: true }).click();
+	await expect.poll(() => reads).toBe(2);
+	await expect.element(alert.getByRole("button", { name: /Retrying$/ })).toHaveAttribute("aria-busy", "true");
+	retried.release({ clusters });
+	await expect.element(alert).not.toBeInTheDocument();
+});
+
 test("node and cluster transitions clear previous usage while sending installation-scoped metrics", async () => {
 	const api = capacityApi(clusterApi());
 	const held = api.hold<{}>();

@@ -16,7 +16,7 @@ import { getResource, listRegions } from "@gen/loco/resource/v1/resource-Resourc
 import type { RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 
-import { failedRead, useHeldError } from "@/hooks/useHeldError";
+import { failedRead, retrying, useHeldError } from "@/hooks/useHeldError";
 import { ErrorState } from "@/components/design/ErrorState";
 import { CollapsibleRow } from "@/components/design/CollapsibleRow";
 import { RegionCard, RegionCards } from "@/components/design/RegionCards";
@@ -485,7 +485,7 @@ function DraftPanel({
 	const failedLoad = loads.find((load) => failedRead(load.query));
 	const loadError = useHeldError(
 		loads.find((load) => load.query.error !== null)?.query.error ?? null,
-		loads.some((load) => load.query.isFetching),
+		loads.some((load) => retrying(load.query)),
 	);
 	const config = configQuery.data;
 	const defaults = config?.serviceDefaults;
@@ -776,7 +776,16 @@ function ServiceForm({
 	onDiscard: () => void;
 }) {
 	const { edits, image, name, slug } = draft;
-	const { deployError, deploy, isPending, resourceId, created, retrying, sourceLocked, requestLocked } = deployment;
+	const {
+		deployError,
+		deploy,
+		isPending,
+		resourceId,
+		created,
+		retrying: redeploying,
+		sourceLocked,
+		requestLocked,
+	} = deployment;
 	// A service from a repository whose deployment failed can be deployed again; any other created service is done.
 	const finished = resourceId !== undefined && !created;
 	const [scalingOpen, setScalingOpen] = useState(false);
@@ -1157,7 +1166,7 @@ function ServiceForm({
 				)}
 				<Button type="submit" className="max-w-full" disabled={deployHeld}>
 					{(isPending || addressLoading || readingPort) && <Spinner aria-hidden />}
-					<span className="truncate">{retrying ? "Retry deployment" : `Deploy ${name}`}</span>
+					<span className="truncate">{redeploying ? "Retry deployment" : `Deploy ${name}`}</span>
 				</Button>
 			</SheetFooter>
 		</form>

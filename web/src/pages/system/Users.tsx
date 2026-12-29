@@ -99,8 +99,8 @@ export function SystemUsers() {
 					/>
 				}
 			>
-				{page.error !== null ? (
-					<ErrorState error={page.error} what="the users" rpc={listUsers} onRetry={page.refetch} />
+				{loaded.error !== null ? (
+					<ErrorState error={loaded.error} what="the users" rpc={listUsers} onRetry={page.refetch} />
 				) : (
 					<>
 						<DataTable

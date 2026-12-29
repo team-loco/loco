@@ -7,10 +7,9 @@ import { type JobRun, type JobRunAttempt, JobRunOutcome } from "@gen/loco/deploy
 import { getJobRun } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
 import { retrying, useHeldError } from "@/hooks/useHeldError";
-import { PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { DetailFact } from "@/components/design/DetailFact";
-import { ErrorState } from "@/components/design/ErrorState";
+import { ErrorState, PartialError } from "@/components/design/ErrorState";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/components/design/Sheet";
 import { Skeleton } from "@/components/design/Skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";

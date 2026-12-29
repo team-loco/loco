@@ -30,11 +30,7 @@ const CPU_METRIC = "k8s.pod.cpu.usage";
 const MEMORY_METRIC = "k8s.pod.memory.working_set";
 const WINDOW_DEPLOYMENTS = 200;
 
-const cpuScale = (): AxisScale => ({
-	divisor: MILLI_PER_CORE,
-	unit: "vCPU",
-	decimals: 3,
-});
+const cpuScale = (): AxisScale => ({ divisor: MILLI_PER_CORE, unit: "vCPU", decimals: 3 });
 const memoryScale = (limit: number): AxisScale =>
 	limit >= MI_PER_GI ? { divisor: MI_PER_GI, unit: "Gi", decimals: 2 } : { divisor: 1, unit: "Mi", decimals: 0 };
 
@@ -81,22 +77,10 @@ export function MetricsPanel({
 	const windowed =
 		useQuery(
 			listDeployments,
-			{
-				resourceId,
-				environmentId,
-				startTime,
-				pageSize: WINDOW_DEPLOYMENTS,
-				view: DeploymentListView.FULL,
-			},
+			{ resourceId, environmentId, startTime, pageSize: WINDOW_DEPLOYMENTS, view: DeploymentListView.FULL },
 			{ placeholderData: keepPreviousData, refetchInterval: REFRESH_MS },
 		).data?.deployments ?? [];
-	const markers = useDeploymentMarkers({
-		workspaceId,
-		environmentId,
-		resourceId,
-		range,
-		nowMs,
-	});
+	const markers = useDeploymentMarkers({ workspaceId, environmentId, resourceId, range, nowMs });
 	const names = deployed.map((r) => r.name);
 	const query = {
 		regions: names,

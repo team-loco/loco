@@ -1,7 +1,8 @@
-import { useState, useEffect, useEffectEvent } from "react";
+import { useState, useEffect, useEffectEvent, useRef } from "react";
 import { createClient, type Transport } from "@connectrpc/connect";
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
 import type { LogEntry } from "@gen/loco/observability/v1/observability_pb";
+import { useHeldError } from "@/hooks/useHeldError";
 import { followEvents } from "@/lib/follow-events";
 import { msToTimestamp } from "@/lib/time";
 
@@ -10,6 +11,9 @@ import { observabilityService, scopedRequest, scopeReady } from "./observability
 const MAX_TAIL_ENTRIES = 500;
 const RETRY_MS = 1_000;
 const MAX_RETRIES = 3;
+/** How long a reconnect with no failed attempt is taken to have connected, since an idle tail sends nothing. */
+const CONNECTED_MS = 1_500;
+const RECONNECT_CAP_MS = 10_000;
 
 export interface TailOptions {
 	workspaceId: string;
@@ -49,13 +53,22 @@ interface FollowTail {
 	cursor: string;
 	onBatch: (entries: LogEntry[], cursor: string) => void;
 	signal: AbortSignal;
+	/** Runs when an attempt fails, before the stream reconnects. */
+	onAttemptFailed?: () => void;
 }
 
 /**
  * Follows a tail until signal aborts, reconnecting after a closed or failed stream from the last
  * batch's cursor. Resolves with the error that ended it, or null when aborted.
  */
-export async function followTail({ transport, tail, cursor, onBatch, signal }: FollowTail): Promise<Error | null> {
+export async function followTail({
+	transport,
+	tail,
+	cursor,
+	onBatch,
+	signal,
+	onAttemptFailed,
+}: FollowTail): Promise<Error | null> {
 	const client = createClient(observabilityService(tail), transport);
 	let failure: Error | null = null;
 	await followEvents(
@@ -71,6 +84,7 @@ export async function followTail({ transport, tail, cursor, onBatch, signal }: F
 			retryMs: RETRY_MS,
 			maxRetries: MAX_RETRIES,
 			onError: (error) => {
+				onAttemptFailed?.();
 				failure = error instanceof Error ? error : new Error("Log tail failed");
 			},
 		},
@@ -84,6 +98,9 @@ export function useTailLogs(options: UseTailLogsOptions) {
 	const transport = useTransport();
 	const service = observabilityService(options);
 	const [attempt, setAttempt] = useState(0);
+	const [reconnecting, setReconnecting] = useState(false);
+	const reconnectedRef = useRef<(() => void) | null>(null);
+	const attemptFailedRef = useRef(false);
 	const streamKey = JSON.stringify(
 		[
 			enabled,
@@ -100,14 +117,27 @@ export function useTailLogs(options: UseTailLogsOptions) {
 	const openStream = useEffectEvent((signal: AbortSignal) => {
 		if (!enabled || !scopeReady({ workspaceId, environmentId, installation }, allEnvironments)) return;
 		const addBatch = (entries: LogEntry[]) => {
+			reconnectedRef.current?.();
 			setTail((previous) => ({
 				key: streamKey,
 				entries: [...entries.toReversed(), ...previous.entries].slice(0, MAX_TAIL_ENTRIES),
 				error: null,
 			}));
 		};
-		void followTail({ transport, tail: options, cursor: "", onBatch: addBatch, signal }).then((error) => {
+		attemptFailedRef.current = false;
+		void followTail({
+			transport,
+			tail: options,
+			cursor: "",
+			onBatch: addBatch,
+			signal,
+			onAttemptFailed: () => {
+				attemptFailedRef.current = true;
+			},
+		}).then((error) => {
+			if (signal.aborted) return;
 			if (error !== null) setTail((previous) => ({ ...previous, error }));
+			reconnectedRef.current?.();
 		});
 	});
 
@@ -119,9 +149,27 @@ export function useTailLogs(options: UseTailLogsOptions) {
 		};
 	}, [streamKey]);
 
+	/** Reconnects, and resolves once the new stream has delivered lines, has ended in an error, or has gone a moment without failing. */
 	const retry = async () => {
+		setReconnecting(true);
 		setAttempt((count) => count + 1);
-		await Promise.resolve();
+		await new Promise<void>((resolve) => {
+			const timers = [
+				setTimeout(() => {
+					if (!attemptFailedRef.current) done();
+				}, CONNECTED_MS),
+				setTimeout(done, RECONNECT_CAP_MS),
+			];
+			function done() {
+				timers.forEach(clearTimeout);
+				reconnectedRef.current = null;
+				setReconnecting(false);
+				resolve();
+			}
+			reconnectedRef.current = done;
+		});
 	};
-	return { ...(tail.key === streamKey ? tail : NO_TAIL), retry };
+	const current = tail.key === streamKey ? tail : NO_TAIL;
+	const error = useHeldError(current.error, reconnecting);
+	return { ...current, error, retry };
 }

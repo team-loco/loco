@@ -16,6 +16,7 @@ import { useMyScopes } from "@/hooks/useMyScopes";
 import { effectiveRole, roleSource, SYSTEM_ROLE_LABEL, systemAccess } from "@/lib/system";
 
 import { GrantRoleDialog, OperatorRowMenu } from "./OperatorActions";
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 
 const PARAMS = { q: parseAsString.withDefault("") };
 
@@ -86,6 +87,7 @@ export function SystemOperators() {
 	const [{ q }, setParams] = useQueryStates(PARAMS, { history: "replace" });
 	const [granting, setGranting] = useState(false);
 	const needle = q.trim().toLowerCase();
+	const rolesError = useHeldError(roles.error, retrying(roles));
 	const all = roles.data?.holders ?? [];
 	const holders = all.filter((h) => h.email.toLowerCase().includes(needle));
 	const unclaimed = (roles.data?.unclaimed ?? []).filter((u) => u.email.toLowerCase().includes(needle));
@@ -123,8 +125,8 @@ export function SystemOperators() {
 					)
 				}
 			/>
-			{roles.error !== null ? (
-				<ErrorState error={roles.error} what="the operators" rpc={listSystemRoles} onRetry={roles.refetch} />
+			{rolesError !== null ? (
+				<ErrorState error={rolesError} what="the operators" rpc={listSystemRoles} onRetry={roles.refetch} />
 			) : (
 				<>
 					<Section

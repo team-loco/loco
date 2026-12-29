@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { listBuilds } from "@gen/loco/build/v1/build-BuildService_connectquery";
 import { LogOrder, type LogEntry } from "@gen/loco/observability/v1/observability_pb";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useNow } from "@/hooks/useNow";
 import { useQueryLogs } from "@/hooks/useQueryLogs";
 import { useTokenPage } from "@/hooks/useTokenPage";
@@ -84,13 +85,14 @@ export function useBuildLog(workspaceId: string, buildId: string, source: BuildL
 		enabled: source.kind === "query",
 	});
 	const tail = useBuildLogTail(filter, buildId, source.kind === "tail" ? source.sinceMs : undefined);
+	const tailError = useHeldError(tail.error, retrying(tail));
 	if (source.kind === "tail") {
 		const entries = tail.data?.entries ?? [];
 		return {
 			entries,
 			truncated: entries.length >= BUILD_LOG_LIMIT,
 			isLoading: false,
-			error: tail.error,
+			error: tailError,
 			refetch: tail.refetch,
 		};
 	}
@@ -110,7 +112,7 @@ export function useResourceBuilds(
 	pageSize: number,
 	tokens: readonly string[],
 ) {
-	const { query, nextPageToken, total } = useTokenPage(
+	const { query, error, nextPageToken, total } = useTokenPage(
 		listBuilds,
 		{ resourceId, originEnvironmentId: originEnvironmentId ?? "", pageSize },
 		tokens,
@@ -125,7 +127,7 @@ export function useResourceBuilds(
 		total,
 		isLoading: query.isLoading,
 		isFetching: query.isFetching,
-		error: query.error,
+		error,
 		refetch: query.refetch,
 		refresh: () => {
 			void query.refetch();

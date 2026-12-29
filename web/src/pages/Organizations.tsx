@@ -51,13 +51,13 @@ export function Organizations() {
 	const [createOrgOpen, setCreateOrgOpen] = useQueryState("new", parseAsInteger.withDefault(0));
 	const scopes = useMyScopes();
 	const [params, setParams] = useQueryStates(PAGE_PARAMS, { history: "replace" });
-	const { query, nextPageToken, total } = useTokenPage(
+	const { query, error, nextPageToken, total } = useTokenPage(
 		listUserOrgs,
 		{ userId: user?.id ?? "", pageSize: params.size },
 		params.pages,
 		{ enabled: user !== null },
 	);
-	const { isLoading, error, refetch } = query;
+	const { isLoading, refetch } = query;
 	const orgs = query.data?.orgs ?? [];
 	const pager = tokenPager(params.pages, nextPageToken, (pages) => {
 		void setParams({ pages });
@@ -92,11 +92,11 @@ export function Organizations() {
 	};
 
 	const renderBody = () => {
+		if (error !== null) {
+			return <ErrorState error={error} what="organizations" rpc={listUserOrgs} onRetry={refetch} />;
+		}
 		if (isLoading) {
 			return <OrgListSkeleton />;
-		}
-		if (error) {
-			return <ErrorState error={error} what="organizations" rpc={listUserOrgs} onRetry={refetch} />;
 		}
 		if (orgs.length === 0 && params.pages.length === 0) {
 			return (

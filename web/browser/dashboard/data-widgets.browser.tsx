@@ -191,7 +191,7 @@ test("a logs widget whose resources are all gone reads nothing", async () => {
 	expect(logs(fake)).toHaveLength(0);
 });
 
-test("a query the server refuses shows its message in the card and the settings, and is not repeated", async () => {
+test("a query the server refuses is named in the card, its message shows in the settings, and it is not repeated", async () => {
 	const layout = [logsWidget({ query: "(" })];
 	const fake = api(layout).on(ObservabilityService, {
 		queryLogs: () => {
@@ -199,7 +199,7 @@ test("a query the server refuses shows its message in the card and the settings,
 		},
 	});
 	await open(layout, fake);
-	await expect.element(section("Logs")).toMatchTextContent(SHOWN);
+	await expect.element(section("Logs")).toMatchTextContent("Couldn’t read the log query");
 	await button("Customize").click();
 	await button("Logs settings").click();
 	await expect.element(page.getByRole("dialog")).toMatchTextContent(SHOWN);

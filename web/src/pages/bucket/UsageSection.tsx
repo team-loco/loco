@@ -70,22 +70,8 @@ const CHARTS: ChartSpec[] = [
 		format: formatBytes,
 		className: "",
 	},
-	{
-		title: "Stored size",
-		source: "size",
-		series: STORED_SIZE,
-		kind: "lines",
-		format: formatBinary,
-		className: "",
-	},
-	{
-		title: "Objects",
-		source: "objects",
-		series: STORED_OBJECTS,
-		kind: "lines",
-		format: formatCount,
-		className: "",
-	},
+	{ title: "Stored size", source: "size", series: STORED_SIZE, kind: "lines", format: formatBinary, className: "" },
+	{ title: "Objects", source: "objects", series: STORED_OBJECTS, kind: "lines", format: formatCount, className: "" },
 ];
 
 const SOURCES = [
@@ -94,15 +80,11 @@ const SOURCES = [
 	{ key: "objects", what: "the object count" },
 ] as const;
 
-const RANGE_PARAMS = {
-	range: parseAsStringLiteral(USAGE_RANGE_VALUES).withDefault("7d"),
-};
+const RANGE_PARAMS = { range: parseAsStringLiteral(USAGE_RANGE_VALUES).withDefault("7d") };
 
 /** Requests by outcome, latency and data transfer of the bucket over a range. */
 export function UsageSection({ resource, environmentId }: { resource: Resource; environmentId: string }) {
-	const [{ range }, setParams] = useQueryStates(RANGE_PARAMS, {
-		history: "replace",
-	});
+	const [{ range }, setParams] = useQueryStates(RANGE_PARAMS, { history: "replace" });
 	const { spanMs, stepMs } = USAGE_RANGES.find((r) => r.value === range) ?? USAGE_RANGES[1];
 	const transport = useTransport();
 	const storage = useBucketStorage(resource, environmentId);
@@ -137,10 +119,7 @@ export function UsageSection({ resource, environmentId }: { resource: Resource; 
 	};
 	const loading = [traffic, size, objects].some((result) => result.isLoading && !failedRead(result));
 	const endMs = Math.max(...results.map((result) => result.dataUpdatedAt));
-	const rows = usageRows(traffic.data, size.data, objects.data, stepMs, {
-		startMs: endMs - spanMs,
-		endMs,
-	});
+	const rows = usageRows(traffic.data, size.data, objects.data, stepMs, { startMs: endMs - spanMs, endMs });
 	const toggle = (
 		<ToggleGroup
 			variant="segmented"
@@ -159,7 +138,8 @@ export function UsageSection({ resource, environmentId }: { resource: Resource; 
 		</ToggleGroup>
 	);
 	const queries = { traffic, size, objects };
-	const anyFailed = Object.values(errors).some((error) => error !== null);
+	const failed = SOURCES.filter((source) => errors[source.key] !== null);
+	const anyFailed = failed.length > 0;
 	return (
 		<Section title="Usage" actions={toggle} card={false}>
 			<StorageMeter storage={storage} />
@@ -171,19 +151,13 @@ export function UsageSection({ resource, environmentId }: { resource: Resource; 
 				</div>
 			) : (
 				<>
-					{SOURCES.map((source) => {
-						const error = errors[source.key];
-						return (
-							error !== null && (
-								<PartialError
-									key={source.key}
-									title={`Couldn’t load ${source.what}`}
-									error={error}
-									onRetry={async () => await queries[source.key].refetch()}
-								/>
-							)
-						);
-					})}
+					{anyFailed && (
+						<PartialError
+							title={`Couldn’t load ${new Intl.ListFormat("en").format(failed.map((source) => source.what))}`}
+							error={errors[failed[0]!.key]}
+							onRetry={async () => await Promise.all(failed.map(async (source) => await queries[source.key].refetch()))}
+						/>
+					)}
 					<div className="grid grid-cols-1 gap-3 min-[1100px]:grid-cols-2">
 						{CHARTS.filter((chart) => errors[chart.source] === null).map((chart) => (
 							<UsageChart

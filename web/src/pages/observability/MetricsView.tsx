@@ -10,9 +10,8 @@ import {
 	queryRequestMetrics,
 } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import { RocketIcon, ScrollTextIcon } from "lucide-react";
-import { PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
-import { ErrorState } from "@/components/design/ErrorState";
+import { ErrorState, PartialError } from "@/components/design/ErrorState";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Section } from "@/components/design/Page";
 import { SegmentedChoice } from "@/components/design/SegmentedChoice";
@@ -100,7 +99,10 @@ export function MetricsView() {
 	const selected = selectedQueries.flatMap((q) => (q.data?.resource === undefined ? [] : [q.data.resource]));
 	const ready = !environmentLoading && !resourcesLoading;
 	const resolving = selectedQueries.some((q) => q.isPending);
-	const selectedError = selectedQueries.find((q) => q.error !== null)?.error ?? null;
+	const selectedError = useHeldError(
+		selectedQueries.find((q) => q.error !== null)?.error ?? null,
+		selectedQueries.some(retrying),
+	);
 	const selectionReady = !resolving && selectedError === null;
 	const resourceIds = selected.map((r) => r.id);
 	const single = selected.length === 1;

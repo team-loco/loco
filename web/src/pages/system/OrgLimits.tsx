@@ -23,6 +23,7 @@ import { toast } from "@/lib/toast";
 
 import { ReasonDialog } from "./ReasonDialog";
 import { refreshOrgs, SystemTime } from "./shared";
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 
 interface LimitRow {
 	key: LimitKey;
@@ -227,7 +228,7 @@ export function OrgLimitsSection({ orgId, admin }: { orgId: string; admin: boole
 		data: rows,
 		getRowId: (r) => r.key,
 	});
-	const failure = limits.error ?? config.error;
+	const failure = useHeldError(limits.error ?? config.error, retrying(limits) || retrying(config));
 	const changedAt = current?.reason === "" ? undefined : current?.updatedAt;
 	return (
 		<Section

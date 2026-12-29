@@ -21,6 +21,7 @@ import { useObs } from "../context";
 import type { TraceSummary } from "../traces";
 import { traceBounds } from "./trace-time";
 import { type InfraPoint, limitOf, networkPoints, sampleAt, valuePoints } from "./infra-series";
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 
 const WINDOWS = [
 	{ value: 5, label: "±5m" },
@@ -87,6 +88,7 @@ export function Infrastructure({
 			}),
 		),
 	});
+	const heldError = useHeldError(queries.find((q) => q.error !== null)?.error ?? null, queries.some(retrying));
 	const [cpu, cpuShare, memory, memoryShare, incoming, outgoing] = queries.map((query) =>
 		query.data?.filter((series) => series.labels[REPLICA_ATTRIBUTE] === pod),
 	);
@@ -164,8 +166,11 @@ export function Infrastructure({
 						);
 						const axis = limit === undefined ? undefined : limitAxis(limit, peak ?? 0);
 						const hot = limit !== undefined && peak !== undefined && peak > limit * HOT_SHARE;
-						const error = panel.indices.map((i) => queries[i]?.error).find((e) => e !== null && e !== undefined);
-						const loading = panel.indices.some((i) => queries[i]?.isLoading === true);
+						const failed = panel.indices.some((i) => queries[i]?.isError === true || retrying(queries[i]!));
+						const error = failed
+							? (panel.indices.map((i) => queries[i]?.error).find(Boolean) ?? heldError ?? undefined)
+							: undefined;
+						const loading = !failed && panel.indices.some((i) => queries[i]?.isLoading === true);
 						return (
 							<section key={panel.title} aria-label={`${panel.title} for ${pod}`} className="min-w-0">
 								<div className="flex min-h-5 items-baseline gap-2">

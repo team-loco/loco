@@ -10,7 +10,6 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useNow } from "@/hooks/useNow";
 import { isRefused, useQueryLogs } from "@/hooks/useQueryLogs";
-import { getErrorMessage } from "@/lib/error-handler";
 import { AROUND_MS, aroundWindow, HOUR_MS } from "@/lib/obs-time";
 import { msToTimestamp } from "@/lib/time";
 
@@ -179,8 +178,7 @@ export function LogPreview({
 						) : (
 							<div className="p-2">
 								<PartialError
-									title="Couldn’t load logs"
-									{...(isRefused(logs.error) ? { detail: getErrorMessage(logs.error) } : {})}
+									title={isRefused(logs.error) ? "Couldn’t read the log query" : "Couldn’t load logs"}
 									error={logs.error}
 									onRetry={logs.refetch}
 								/>

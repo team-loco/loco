@@ -492,9 +492,9 @@ export function DeploymentsSection({
 							table={deployTable}
 
 							label="Deployments"
-							loading={history.query.isLoading}
+							loading={history.query.isLoading && history.error === null}
 							empty={
-								history.query.error === null ? (
+								history.error === null ? (
 									<div className="flex h-24 items-center justify-center text-fg3">No deployments yet.</div>
 								) : null
 							}
@@ -512,13 +512,9 @@ export function DeploymentsSection({
 						onPrev={deployPager.onPrev}
 						onNext={deployPager.onNext}
 					/>
-					{history.query.error !== null && (
+					{history.error !== null && (
 						<div className="px-5 pb-3">
-							<PartialError
-								title="Couldn’t load deployments"
-								error={history.query.error}
-								onRetry={history.query.refetch}
-							/>
+							<PartialError title="Couldn’t load deployments" error={history.error} onRetry={history.query.refetch} />
 						</div>
 					)}
 				</TabsContent>

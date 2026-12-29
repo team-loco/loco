@@ -222,6 +222,7 @@ export function JobSettingsView({
 			: "This job has no deployment, so its command and variables can't be saved here.";
 	}
 	const defaults = configQuery.data;
+	const configError = useHeldError(configQuery.error, retrying(configQuery));
 	const regions = regionsQuery.data?.regions ?? [];
 	const regionsError = useHeldError(regionsQuery.error, retrying(regionsQuery));
 	const regionsFailed = regionsError !== null && ConnectError.from(regionsError).code !== Code.PermissionDenied;
@@ -230,8 +231,8 @@ export function JobSettingsView({
 
 	if (env === undefined)
 		return <EmptyState title="No environment">This job has no environment to configure.</EmptyState>;
-	if (configQuery.error !== null) {
-		return <ErrorState error={configQuery.error} what="the settings" rpc={getConfig} onRetry={configQuery.refetch} />;
+	if (configError !== null) {
+		return <ErrorState error={configError} what="the settings" rpc={getConfig} onRetry={configQuery.refetch} />;
 	}
 	const regionsLoading = regionsQuery.isPending && regionsError === null;
 	if (defaults === undefined || regionsLoading) {

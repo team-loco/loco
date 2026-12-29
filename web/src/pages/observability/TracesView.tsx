@@ -10,11 +10,10 @@ import { functionalUpdate } from "@tanstack/react-table";
 import { ArrowRightIcon, GlobeIcon, ZoomOutIcon } from "lucide-react";
 import { parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 
-import { PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
-import { ErrorState } from "@/components/design/ErrorState";
+import { ErrorState, PartialError } from "@/components/design/ErrorState";
 import { StatusBadge } from "@/components/design/StatusBadge";
 import { Section } from "@/components/design/Page";
 import { Pager } from "@/components/design/Pager";
@@ -171,6 +170,7 @@ function TraceSession({
 		intervalSeconds: widthSeconds,
 		enabled: scopeReady,
 	});
+	const overviewError = useHeldError(rejected === null ? overview.error : null, retrying(overview));
 	const readingNow = browse.isFetching || overview.isFetching;
 	if (reading !== readingNow) setReading(readingNow);
 	const unfiltered = tokens.filter((t) => t.key !== "status");
@@ -365,7 +365,7 @@ function TraceSession({
 				<TraceOverview
 					data={scopeReady ? overview.data : undefined}
 					loading={scopeReady && overview.isLoading}
-					error={rejected === null ? overview.error : null}
+					error={overviewError}
 					onRetry={overview.refetch}
 					widthSeconds={widthSeconds}
 					from={bounds.from}

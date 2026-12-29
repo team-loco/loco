@@ -30,6 +30,7 @@ import { OrgWorkspaces } from "./OrgWorkspaces";
 import { OrgSuspensionButton } from "./OrgActions";
 import { OrgLimitsSection } from "./OrgLimits";
 import { OrgStateBadge, SystemDate, SystemTime } from "./shared";
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 
 function orgTeamPath(orgId: string): string {
 	return `/org/${orgId}/team`;
@@ -97,6 +98,7 @@ function Members({ orgId, total }: { orgId: string; total: number | undefined })
 		{ orgId, pageSize: MEMBER_PAGE, pageToken: params.members.at(-1) ?? "" },
 		{ placeholderData: keepPreviousData },
 	);
+	const membersError = useHeldError(members.error, retrying(members));
 	const rows = members.data?.members ?? [];
 	const pager = tokenPager(params.members, members.data?.nextPageToken ?? "", (tokens) => {
 		if (!members.isPlaceholderData) void setParams({ members: tokens });
@@ -113,9 +115,9 @@ function Members({ orgId, total }: { orgId: string; total: number | undefined })
 	});
 	return (
 		<Section title="Members" count={total === undefined ? undefined : formatCount(total)}>
-			{members.error !== null ? (
+			{membersError !== null ? (
 				<div className="p-3">
-					<PartialError title="Couldn’t load the members" error={members.error} onRetry={members.refetch} />
+					<PartialError title="Couldn’t load the members" error={membersError} onRetry={members.refetch} />
 				</div>
 			) : (
 				<>
@@ -145,12 +147,13 @@ export function SystemOrgDetail() {
 	// Without an elevation the installation's organization list still names the organization, for Suspend and Resume.
 	const elevate = elevationRequired(got.error);
 	const listed = elevate ? found : got;
-	if (listed.isPending) return <PageLoading />;
+	const listedError = useHeldError(listed.error, retrying(listed));
+	if (listed.isPending && listedError === null) return <PageLoading />;
 	if (resourceMissing(got.error, false)) notFound();
-	if (listed.error !== null) {
+	if (listedError !== null) {
 		return (
 			<ErrorState
-				error={listed.error}
+				error={listedError}
 				what="the organization"
 				rpc={elevate ? listOrgs : getOrg}
 				onRetry={listed.refetch}
