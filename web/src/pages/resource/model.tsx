@@ -2,17 +2,9 @@ import type { ReactNode } from "react";
 import { useHeldReads } from "@/hooks/useHeldError";
 import { withCode } from "@/components/design/InlineCode";
 import { formatShortId } from "@/lib/utils";
-import {
-	createConnectQueryKey,
-	createQueryOptions,
-	skipToken,
-	useQuery,
-	useTransport,
-} from "@connectrpc/connect-query";
+import { createQueryOptions, skipToken, useQuery, useTransport } from "@connectrpc/connect-query";
 import { useQueries, type QueryClient } from "@tanstack/react-query";
 import type { Transport } from "@connectrpc/connect";
-import { listEnvironments } from "@gen/loco/environment/v1/environment-EnvironmentService_connectquery";
-import type { ListEnvironmentsResponse } from "@gen/loco/environment/v1/environment_pb";
 import { getDeployment, listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import {
 	DeploymentListView,
@@ -30,7 +22,7 @@ import {
 	type Resource,
 } from "@gen/loco/resource/v1/resource_pb";
 
-import { activeEnvironment, useEnvironments } from "@/hooks/useEnvironment";
+import { useEnvironments } from "@/hooks/useEnvironment";
 import { deploymentEndMs, deploymentImage, deploymentRegions, isInFlight, placementIn } from "@/lib/deployment-utils";
 import { imageTag } from "@/lib/image";
 import { environmentStatus } from "@/lib/resource-status";
@@ -252,22 +244,18 @@ function regionDeploymentIds(resource: Resource, environmentId: string | undefin
 /**
  * Fetches what the resource page first shows and the cache lacks, so opening it soon after shows it at once:
  * the resource, its deployments in the environment the address names, and each region's current deployments.
- * It reads the workspace's environments only from the cache.
  */
 export async function prefetchResource(
 	queryClient: QueryClient,
 	transport: Transport,
-	{ workspaceId, resourceId, env }: { workspaceId: string; resourceId: string; env: string | null },
+	{ resourceId, env }: { resourceId: string; env: string | null },
 ) {
 	const cached = <T extends object>(options: T) => ({ ...options, staleTime: "static" as const });
 	const { resource } = await queryClient.query(
 		cached(createQueryOptions(getResource, { key: { case: "resourceId", value: resourceId } }, { transport })),
 	);
-	const environments = queryClient.getQueryData<ListEnvironmentsResponse>(
-		createConnectQueryKey({ schema: listEnvironments, input: { workspaceId }, transport, cardinality: "finite" }),
-	)?.environments;
-	if (resource === undefined || environments === undefined) return;
-	const environmentId = activeEnvironment(environments, env)?.id ?? statusEnvironmentId(resource, env);
+	if (resource === undefined) return;
+	const environmentId = statusEnvironmentId(resource, env);
 	if (environmentId === undefined) return;
 	await Promise.all([
 		queryClient.query(
