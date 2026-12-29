@@ -20,6 +20,7 @@ function Toaster() {
 			mobileOffset={12}
 			gap={8}
 			closeButton
+			swipeDirections={[]}
 			style={card}
 			icons={{
 				success: <CircleCheckIcon className="size-4 text-ok" />,
