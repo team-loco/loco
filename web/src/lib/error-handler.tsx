@@ -73,7 +73,7 @@ export function errorKind(error: unknown): ErrorKind | null {
 export function toastConnectError(
 	error: unknown,
 	fallback: ReactNode = "An unexpected error occurred.",
-	options?: { duration: number },
+	options?: { duration?: number; id?: string },
 ): void {
 	const id = error instanceof ConnectError && error.code === Code.Internal ? requestId(error) : null;
 	if (id === null) {
@@ -83,11 +83,15 @@ export function toastConnectError(
 			) : (
 				<>{fallback}.</>
 			);
-		toast.error(message, { duration: options?.duration ?? 5000 });
+		toast.error(message, {
+			duration: options?.duration ?? 5000,
+			...(options?.id === undefined ? {} : { id: options.id }),
+		});
 		return;
 	}
 	toast.error(fallback, {
 		duration: options?.duration ?? 7000,
+		...(options?.id === undefined ? {} : { id: options.id }),
 		description: (
 			<span data-request-id className="flex flex-col items-start">
 				Something failed on Loco’s side. Send support this request ID.

@@ -23,7 +23,7 @@ export function useSignIn() {
 		try {
 			await startSignIn(next, loginHint);
 		} catch (err) {
-			toastConnectError(err, SIGN_IN_FAILED);
+			toastConnectError(err, SIGN_IN_FAILED, { id: SIGN_IN_FAILED });
 			setRedirecting(false);
 			setFailed(true);
 		}
