@@ -76,6 +76,13 @@ func (c *Cluster) setupKind(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if len(c.portMappings) > 0 {
+		config = append(config, "    extraPortMappings:\n"...)
+	}
+	for nodePort, hostPort := range c.portMappings {
+		config = fmt.Appendf(config, "      - {containerPort: %d, hostPort: %d, listenAddress: 127.0.0.1}\n",
+			nodePort, hostPort)
+	}
 	reserved, err := c.lease.Ports(ctx, 1)
 	if err != nil {
 		return err
