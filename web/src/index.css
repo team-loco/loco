@@ -263,6 +263,18 @@
 	}
 }
 
+@keyframes skeleton-in {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes skeleton-pulse {
+	50% {
+		opacity: 0.5;
+	}
+}
+
 @keyframes pulse-soft {
 	0%,
 	100% {
