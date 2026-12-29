@@ -19,10 +19,11 @@ SELECT COUNT(*) FROM (
    JOIN resources r ON r.id = d.resource_id
    JOIN workspaces w ON w.id = r.workspace_id
    WHERE 'deployment' = ANY($2::text[])
-     AND r.workspace_id = $3 AND d.environment_id = $4
+     AND d.environment_id = $3 AND EXISTS (
+       SELECT 1 FROM environments e WHERE e.id = $3 AND e.workspace_id = $4)
      AND ($5::bool
           OR w.org_id = ANY($6::uuid[])
-          OR $3::uuid = ANY($7::uuid[])
+          OR $4::uuid = ANY($7::uuid[])
           OR r.id = ANY($8::uuid[]))
      AND d.created_at >= $9 AND d.created_at < $10
      AND (COALESCE(cardinality($11::text[]), 0) = 0
@@ -34,10 +35,11 @@ SELECT COUNT(*) FROM (
    JOIN resources r ON r.id = b.resource_id
    JOIN workspaces w ON w.id = r.workspace_id
    WHERE 'build' = ANY($2::text[])
-     AND r.workspace_id = $3 AND b.origin_environment_id = $4
+     AND b.origin_environment_id = $3 AND EXISTS (
+       SELECT 1 FROM environments e WHERE e.id = $3 AND e.workspace_id = $4)
      AND ($5::bool
           OR w.org_id = ANY($6::uuid[])
-          OR $3::uuid = ANY($7::uuid[])
+          OR $4::uuid = ANY($7::uuid[])
           OR r.id = ANY($8::uuid[]))
      AND b.created_at >= $9 AND b.created_at < $10
      AND (COALESCE(cardinality($12::text[]), 0) = 0
@@ -49,10 +51,11 @@ SELECT COUNT(*) FROM (
    JOIN resources r ON r.id = jr.resource_id
    JOIN workspaces w ON w.id = r.workspace_id
    WHERE 'job_run' = ANY($2::text[])
-     AND r.workspace_id = $3 AND jr.environment_id = $4
+     AND jr.environment_id = $3 AND EXISTS (
+       SELECT 1 FROM environments e WHERE e.id = $3 AND e.workspace_id = $4)
      AND ($5::bool
           OR w.org_id = ANY($6::uuid[])
-          OR $3::uuid = ANY($7::uuid[])
+          OR $4::uuid = ANY($7::uuid[])
           OR r.id = ANY($8::uuid[]))
      AND jr.scheduled_at >= $9 AND jr.scheduled_at < $10
      AND (COALESCE(cardinality($13::text[]), 0) = 0
@@ -65,8 +68,8 @@ SELECT COUNT(*) FROM (
 type CountActivityParams struct {
 	RowLimit           int32       `json:"rowLimit"`
 	Kinds              []string    `json:"kinds"`
-	WorkspaceID        uuid.UUID   `json:"workspaceId"`
 	EnvironmentID      uuid.UUID   `json:"environmentId"`
+	WorkspaceID        uuid.UUID   `json:"workspaceId"`
 	SystemRead         bool        `json:"systemRead"`
 	OrganizationIds    []uuid.UUID `json:"organizationIds"`
 	WorkspaceIds       []uuid.UUID `json:"workspaceIds"`
@@ -82,8 +85,8 @@ func (q *Queries) CountActivity(ctx context.Context, arg CountActivityParams) (i
 	row := q.db.QueryRow(ctx, countActivity,
 		arg.RowLimit,
 		arg.Kinds,
-		arg.WorkspaceID,
 		arg.EnvironmentID,
+		arg.WorkspaceID,
 		arg.SystemRead,
 		arg.OrganizationIds,
 		arg.WorkspaceIds,
@@ -107,10 +110,11 @@ SELECT events.kind::text AS kind, events.id::uuid AS id, events.at::timestamptz 
    JOIN resources r ON r.id = d.resource_id
    JOIN workspaces w ON w.id = r.workspace_id
    WHERE 'deployment' = ANY($1::text[])
-     AND r.workspace_id = $2 AND d.environment_id = $3
+     AND d.environment_id = $2 AND EXISTS (
+       SELECT 1 FROM environments e WHERE e.id = $2 AND e.workspace_id = $3)
      AND ($4::bool
           OR w.org_id = ANY($5::uuid[])
-          OR $2::uuid = ANY($6::uuid[])
+          OR $3::uuid = ANY($6::uuid[])
           OR r.id = ANY($7::uuid[]))
      AND d.created_at >= $8 AND d.created_at < $9
      AND (COALESCE(cardinality($10::text[]), 0) = 0
@@ -125,10 +129,11 @@ SELECT events.kind::text AS kind, events.id::uuid AS id, events.at::timestamptz 
    JOIN resources r ON r.id = b.resource_id
    JOIN workspaces w ON w.id = r.workspace_id
    WHERE 'build' = ANY($1::text[])
-     AND r.workspace_id = $2 AND b.origin_environment_id = $3
+     AND b.origin_environment_id = $2 AND EXISTS (
+       SELECT 1 FROM environments e WHERE e.id = $2 AND e.workspace_id = $3)
      AND ($4::bool
           OR w.org_id = ANY($5::uuid[])
-          OR $2::uuid = ANY($6::uuid[])
+          OR $3::uuid = ANY($6::uuid[])
           OR r.id = ANY($7::uuid[]))
      AND b.created_at >= $8 AND b.created_at < $9
      AND (COALESCE(cardinality($14::text[]), 0) = 0
@@ -143,10 +148,11 @@ SELECT events.kind::text AS kind, events.id::uuid AS id, events.at::timestamptz 
    JOIN resources r ON r.id = jr.resource_id
    JOIN workspaces w ON w.id = r.workspace_id
    WHERE 'job_run' = ANY($1::text[])
-     AND r.workspace_id = $2 AND jr.environment_id = $3
+     AND jr.environment_id = $2 AND EXISTS (
+       SELECT 1 FROM environments e WHERE e.id = $2 AND e.workspace_id = $3)
      AND ($4::bool
           OR w.org_id = ANY($5::uuid[])
-          OR $2::uuid = ANY($6::uuid[])
+          OR $3::uuid = ANY($6::uuid[])
           OR r.id = ANY($7::uuid[]))
      AND jr.scheduled_at >= $8 AND jr.scheduled_at < $9
      AND (COALESCE(cardinality($15::text[]), 0) = 0
@@ -162,8 +168,8 @@ LIMIT $13
 
 type ListActivityParams struct {
 	Kinds              []string    `json:"kinds"`
-	WorkspaceID        uuid.UUID   `json:"workspaceId"`
 	EnvironmentID      uuid.UUID   `json:"environmentId"`
+	WorkspaceID        uuid.UUID   `json:"workspaceId"`
 	SystemRead         bool        `json:"systemRead"`
 	OrganizationIds    []uuid.UUID `json:"organizationIds"`
 	WorkspaceIds       []uuid.UUID `json:"workspaceIds"`
@@ -186,15 +192,18 @@ type ListActivityRow struct {
 
 // Activity queries: the deployments, builds and job runs of one workspace environment.
 // Each branch filters on its kind's own statuses; an empty status list keeps every status, and a
-// branch whose kind is not in kinds reads nothing. A workspace grant compares the parameter, so the
-// planner resolves it and walks the environment's index.
+// branch whose kind is not in kinds reads nothing. The environment must belong to the workspace, and
+// every resource with events in an environment belongs to that workspace, so the resource join only
+// checks grants. A filter on the resource's workspace makes the planner expect few of the
+// environment's events and sort all of them. A workspace grant compares the parameter, so the planner
+// resolves it and walks the environment's index.
 // Each branch takes its newest page_size events from its environment index before the outer sort
 // merges them. A deployment's status, which reads its regions, is computed only under a status filter.
 func (q *Queries) ListActivity(ctx context.Context, arg ListActivityParams) ([]ListActivityRow, error) {
 	rows, err := q.db.Query(ctx, listActivity,
 		arg.Kinds,
-		arg.WorkspaceID,
 		arg.EnvironmentID,
+		arg.WorkspaceID,
 		arg.SystemRead,
 		arg.OrganizationIds,
 		arg.WorkspaceIds,
@@ -368,10 +377,11 @@ FROM (
   JOIN resources r ON r.id = d.resource_id
   JOIN workspaces w ON w.id = r.workspace_id
   WHERE 'deployment' = ANY($4::text[])
-    AND r.workspace_id = $5 AND d.environment_id = $6
+    AND d.environment_id = $5 AND EXISTS (
+       SELECT 1 FROM environments e WHERE e.id = $5 AND e.workspace_id = $6)
     AND ($7::bool
          OR w.org_id = ANY($8::uuid[])
-         OR $5::uuid = ANY($9::uuid[])
+         OR $6::uuid = ANY($9::uuid[])
          OR r.id = ANY($10::uuid[]))
     AND d.created_at >= $1 AND d.created_at < $3
   UNION ALL
@@ -380,10 +390,11 @@ FROM (
   JOIN resources r ON r.id = b.resource_id
   JOIN workspaces w ON w.id = r.workspace_id
   WHERE 'build' = ANY($4::text[])
-    AND r.workspace_id = $5 AND b.origin_environment_id = $6
+    AND b.origin_environment_id = $5 AND EXISTS (
+       SELECT 1 FROM environments e WHERE e.id = $5 AND e.workspace_id = $6)
     AND ($7::bool
          OR w.org_id = ANY($8::uuid[])
-         OR $5::uuid = ANY($9::uuid[])
+         OR $6::uuid = ANY($9::uuid[])
          OR r.id = ANY($10::uuid[]))
     AND b.created_at >= $1 AND b.created_at < $3
   UNION ALL
@@ -392,10 +403,11 @@ FROM (
   JOIN resources r ON r.id = jr.resource_id
   JOIN workspaces w ON w.id = r.workspace_id
   WHERE 'job_run' = ANY($4::text[])
-    AND r.workspace_id = $5 AND jr.environment_id = $6
+    AND jr.environment_id = $5 AND EXISTS (
+       SELECT 1 FROM environments e WHERE e.id = $5 AND e.workspace_id = $6)
     AND ($7::bool
          OR w.org_id = ANY($8::uuid[])
-         OR $5::uuid = ANY($9::uuid[])
+         OR $6::uuid = ANY($9::uuid[])
          OR r.id = ANY($10::uuid[]))
     AND jr.scheduled_at >= $1 AND jr.scheduled_at < $3
     AND jr.outcome <> 'missed'
@@ -409,8 +421,8 @@ type QueryActivityBucketsParams struct {
 	BucketCount     int32       `json:"bucketCount"`
 	Until           time.Time   `json:"until"`
 	Kinds           []string    `json:"kinds"`
-	WorkspaceID     uuid.UUID   `json:"workspaceId"`
 	EnvironmentID   uuid.UUID   `json:"environmentId"`
+	WorkspaceID     uuid.UUID   `json:"workspaceId"`
 	SystemRead      bool        `json:"systemRead"`
 	OrganizationIds []uuid.UUID `json:"organizationIds"`
 	WorkspaceIds    []uuid.UUID `json:"workspaceIds"`
@@ -432,8 +444,8 @@ func (q *Queries) QueryActivityBuckets(ctx context.Context, arg QueryActivityBuc
 		arg.BucketCount,
 		arg.Until,
 		arg.Kinds,
-		arg.WorkspaceID,
 		arg.EnvironmentID,
+		arg.WorkspaceID,
 		arg.SystemRead,
 		arg.OrganizationIds,
 		arg.WorkspaceIds,

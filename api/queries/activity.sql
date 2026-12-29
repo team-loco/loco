@@ -1,7 +1,10 @@
 -- Activity queries: the deployments, builds and job runs of one workspace environment.
 -- Each branch filters on its kind's own statuses; an empty status list keeps every status, and a
--- branch whose kind is not in kinds reads nothing. A workspace grant compares the parameter, so the
--- planner resolves it and walks the environment's index.
+-- branch whose kind is not in kinds reads nothing. The environment must belong to the workspace, and
+-- every resource with events in an environment belongs to that workspace, so the resource join only
+-- checks grants. A filter on the resource's workspace makes the planner expect few of the
+-- environment's events and sort all of them. A workspace grant compares the parameter, so the planner
+-- resolves it and walks the environment's index.
 
 -- name: ListActivity :many
 -- Each branch takes its newest page_size events from its environment index before the outer sort
@@ -12,7 +15,8 @@ SELECT events.kind::text AS kind, events.id::uuid AS id, events.at::timestamptz 
    JOIN resources r ON r.id = d.resource_id
    JOIN workspaces w ON w.id = r.workspace_id
    WHERE 'deployment' = ANY(sqlc.arg('kinds')::text[])
-     AND r.workspace_id = sqlc.arg('workspace_id') AND d.environment_id = sqlc.arg('environment_id')
+     AND d.environment_id = sqlc.arg('environment_id') AND EXISTS (
+       SELECT 1 FROM environments e WHERE e.id = sqlc.arg('environment_id') AND e.workspace_id = sqlc.arg('workspace_id'))
      AND (sqlc.arg('system_read')::bool
           OR w.org_id = ANY(sqlc.arg('organization_ids')::uuid[])
           OR sqlc.arg('workspace_id')::uuid = ANY(sqlc.arg('workspace_ids')::uuid[])
@@ -30,7 +34,8 @@ SELECT events.kind::text AS kind, events.id::uuid AS id, events.at::timestamptz 
    JOIN resources r ON r.id = b.resource_id
    JOIN workspaces w ON w.id = r.workspace_id
    WHERE 'build' = ANY(sqlc.arg('kinds')::text[])
-     AND r.workspace_id = sqlc.arg('workspace_id') AND b.origin_environment_id = sqlc.arg('environment_id')
+     AND b.origin_environment_id = sqlc.arg('environment_id') AND EXISTS (
+       SELECT 1 FROM environments e WHERE e.id = sqlc.arg('environment_id') AND e.workspace_id = sqlc.arg('workspace_id'))
      AND (sqlc.arg('system_read')::bool
           OR w.org_id = ANY(sqlc.arg('organization_ids')::uuid[])
           OR sqlc.arg('workspace_id')::uuid = ANY(sqlc.arg('workspace_ids')::uuid[])
@@ -48,7 +53,8 @@ SELECT events.kind::text AS kind, events.id::uuid AS id, events.at::timestamptz 
    JOIN resources r ON r.id = jr.resource_id
    JOIN workspaces w ON w.id = r.workspace_id
    WHERE 'job_run' = ANY(sqlc.arg('kinds')::text[])
-     AND r.workspace_id = sqlc.arg('workspace_id') AND jr.environment_id = sqlc.arg('environment_id')
+     AND jr.environment_id = sqlc.arg('environment_id') AND EXISTS (
+       SELECT 1 FROM environments e WHERE e.id = sqlc.arg('environment_id') AND e.workspace_id = sqlc.arg('workspace_id'))
      AND (sqlc.arg('system_read')::bool
           OR w.org_id = ANY(sqlc.arg('organization_ids')::uuid[])
           OR sqlc.arg('workspace_id')::uuid = ANY(sqlc.arg('workspace_ids')::uuid[])
@@ -71,7 +77,8 @@ SELECT COUNT(*) FROM (
    JOIN resources r ON r.id = d.resource_id
    JOIN workspaces w ON w.id = r.workspace_id
    WHERE 'deployment' = ANY(sqlc.arg('kinds')::text[])
-     AND r.workspace_id = sqlc.arg('workspace_id') AND d.environment_id = sqlc.arg('environment_id')
+     AND d.environment_id = sqlc.arg('environment_id') AND EXISTS (
+       SELECT 1 FROM environments e WHERE e.id = sqlc.arg('environment_id') AND e.workspace_id = sqlc.arg('workspace_id'))
      AND (sqlc.arg('system_read')::bool
           OR w.org_id = ANY(sqlc.arg('organization_ids')::uuid[])
           OR sqlc.arg('workspace_id')::uuid = ANY(sqlc.arg('workspace_ids')::uuid[])
@@ -86,7 +93,8 @@ SELECT COUNT(*) FROM (
    JOIN resources r ON r.id = b.resource_id
    JOIN workspaces w ON w.id = r.workspace_id
    WHERE 'build' = ANY(sqlc.arg('kinds')::text[])
-     AND r.workspace_id = sqlc.arg('workspace_id') AND b.origin_environment_id = sqlc.arg('environment_id')
+     AND b.origin_environment_id = sqlc.arg('environment_id') AND EXISTS (
+       SELECT 1 FROM environments e WHERE e.id = sqlc.arg('environment_id') AND e.workspace_id = sqlc.arg('workspace_id'))
      AND (sqlc.arg('system_read')::bool
           OR w.org_id = ANY(sqlc.arg('organization_ids')::uuid[])
           OR sqlc.arg('workspace_id')::uuid = ANY(sqlc.arg('workspace_ids')::uuid[])
@@ -101,7 +109,8 @@ SELECT COUNT(*) FROM (
    JOIN resources r ON r.id = jr.resource_id
    JOIN workspaces w ON w.id = r.workspace_id
    WHERE 'job_run' = ANY(sqlc.arg('kinds')::text[])
-     AND r.workspace_id = sqlc.arg('workspace_id') AND jr.environment_id = sqlc.arg('environment_id')
+     AND jr.environment_id = sqlc.arg('environment_id') AND EXISTS (
+       SELECT 1 FROM environments e WHERE e.id = sqlc.arg('environment_id') AND e.workspace_id = sqlc.arg('workspace_id'))
      AND (sqlc.arg('system_read')::bool
           OR w.org_id = ANY(sqlc.arg('organization_ids')::uuid[])
           OR sqlc.arg('workspace_id')::uuid = ANY(sqlc.arg('workspace_ids')::uuid[])
@@ -126,7 +135,8 @@ FROM (
   JOIN resources r ON r.id = d.resource_id
   JOIN workspaces w ON w.id = r.workspace_id
   WHERE 'deployment' = ANY(sqlc.arg('kinds')::text[])
-    AND r.workspace_id = sqlc.arg('workspace_id') AND d.environment_id = sqlc.arg('environment_id')
+    AND d.environment_id = sqlc.arg('environment_id') AND EXISTS (
+       SELECT 1 FROM environments e WHERE e.id = sqlc.arg('environment_id') AND e.workspace_id = sqlc.arg('workspace_id'))
     AND (sqlc.arg('system_read')::bool
          OR w.org_id = ANY(sqlc.arg('organization_ids')::uuid[])
          OR sqlc.arg('workspace_id')::uuid = ANY(sqlc.arg('workspace_ids')::uuid[])
@@ -138,7 +148,8 @@ FROM (
   JOIN resources r ON r.id = b.resource_id
   JOIN workspaces w ON w.id = r.workspace_id
   WHERE 'build' = ANY(sqlc.arg('kinds')::text[])
-    AND r.workspace_id = sqlc.arg('workspace_id') AND b.origin_environment_id = sqlc.arg('environment_id')
+    AND b.origin_environment_id = sqlc.arg('environment_id') AND EXISTS (
+       SELECT 1 FROM environments e WHERE e.id = sqlc.arg('environment_id') AND e.workspace_id = sqlc.arg('workspace_id'))
     AND (sqlc.arg('system_read')::bool
          OR w.org_id = ANY(sqlc.arg('organization_ids')::uuid[])
          OR sqlc.arg('workspace_id')::uuid = ANY(sqlc.arg('workspace_ids')::uuid[])
@@ -150,7 +161,8 @@ FROM (
   JOIN resources r ON r.id = jr.resource_id
   JOIN workspaces w ON w.id = r.workspace_id
   WHERE 'job_run' = ANY(sqlc.arg('kinds')::text[])
-    AND r.workspace_id = sqlc.arg('workspace_id') AND jr.environment_id = sqlc.arg('environment_id')
+    AND jr.environment_id = sqlc.arg('environment_id') AND EXISTS (
+       SELECT 1 FROM environments e WHERE e.id = sqlc.arg('environment_id') AND e.workspace_id = sqlc.arg('workspace_id'))
     AND (sqlc.arg('system_read')::bool
          OR w.org_id = ANY(sqlc.arg('organization_ids')::uuid[])
          OR sqlc.arg('workspace_id')::uuid = ANY(sqlc.arg('workspace_ids')::uuid[])

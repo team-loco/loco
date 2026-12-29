@@ -314,8 +314,11 @@ type Querier interface {
 	ListActiveBuildSourceKeys(ctx context.Context, keys []string) ([]string, error)
 	// Activity queries: the deployments, builds and job runs of one workspace environment.
 	// Each branch filters on its kind's own statuses; an empty status list keeps every status, and a
-	// branch whose kind is not in kinds reads nothing. A workspace grant compares the parameter, so the
-	// planner resolves it and walks the environment's index.
+	// branch whose kind is not in kinds reads nothing. The environment must belong to the workspace, and
+	// every resource with events in an environment belongs to that workspace, so the resource join only
+	// checks grants. A filter on the resource's workspace makes the planner expect few of the
+	// environment's events and sort all of them. A workspace grant compares the parameter, so the planner
+	// resolves it and walks the environment's index.
 	// Each branch takes its newest page_size events from its environment index before the outer sort
 	// merges them. A deployment's status, which reads its regions, is computed only under a status filter.
 	ListActivity(ctx context.Context, arg ListActivityParams) ([]ListActivityRow, error)

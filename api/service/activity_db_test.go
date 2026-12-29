@@ -245,6 +245,19 @@ func TestListActivityKeepsResourcesTheCallerCanRead(t *testing.T) {
 	if got := f.list(t, &activityv1.ListActivityRequest{}, nil).GetEvents(); len(got) != 0 {
 		t.Errorf("a caller without grants sees %v", eventIDs(got))
 	}
+	other := f.tenant.workspace(t, "other")
+	req := &activityv1.ListActivityRequest{
+		WorkspaceId:   other.String(),
+		EnvironmentId: f.envID.String(),
+		StartTime:     timestamppb.New(bucketsBase),
+		EndTime:       timestamppb.New(bucketsBase.Add(activityWindowLength)),
+	}
+	scopes := []genDb.EntityScope{{EntityType: genDb.EntityTypeWorkspace, EntityID: other, Scope: genDb.ScopeRead}}
+	ctx := reqctx.WithPrincipal(context.Background(), reqctx.Principal{Scopes: scopes})
+	resp, err := NewActivityServer(f.pool, f.queries).ListActivity(ctx, req)
+	if err != nil || len(resp.GetEvents()) != 0 {
+		t.Errorf("a reader of another workspace naming this environment sees %v, %v", eventIDs(resp.GetEvents()), err)
+	}
 }
 
 func TestQueryActivityBucketsCountsKindsAndStates(t *testing.T) {
