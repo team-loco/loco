@@ -6,6 +6,8 @@ import { useTimePreferences } from "@/lib/useTimePreferences";
 
 /** Width of one monospace label character per pixel of font size. */
 const CHAR_PER_FONT_PX = 0.63;
+/** Room kept between labels when the width is too narrow for the fitted ticks. */
+const MIN_TICK_GAP = 8;
 
 /** A chart's x axis with as many round times as its labels leave room for; `inset` is the width the chart gives to its other axes and margins. */
 export function ChartTimeAxis({
@@ -43,7 +45,7 @@ export function ChartTimeAxis({
 			allowDataOverflow
 			ticks={ticks}
 			interval="preserveStartEnd"
-			minTickGap={0}
+			minTickGap={MIN_TICK_GAP}
 			tickLine={false}
 			axisLine={axisLine ? { stroke: "var(--line)" } : false}
 			{...(height === undefined ? {} : { height })}

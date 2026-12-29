@@ -128,7 +128,7 @@ export function Infrastructure({
 			color: "var(--series-2)",
 			data: points.network,
 			limit: undefined,
-			fmt: (value: number) => trafficValue(value, "B/s"),
+			fmt: (value: number) => trafficValue(value, " B/s"),
 		},
 	];
 	const failedPanels = panels.filter((panel) => panel.indices.some((i) => failedRead(queries[i]!)));

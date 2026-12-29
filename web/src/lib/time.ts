@@ -231,8 +231,8 @@ export function formatAxisTime(ms: number, from: number, to: number, pref: TimeP
 	if (formatIsoDate(from, pref) !== formatIsoDate(to, pref)) {
 		const p = parts(ms, pref);
 		const startsDay = p.hour === 0 && p.minute === 0;
-		const carriesDate = ms === from || ms === to || startsDay;
-		if (carriesDate) return `${formatMonthDay(ms, pref)} ${formatHourMinute(ms, pref)}`;
+		const atEnd = ms === from || ms === to;
+		if (atEnd || startsDay) return `${formatMonthDay(ms, pref)} ${formatHourMinute(ms, pref)}`;
 	}
 	return formatHourMinute(ms, pref);
 }

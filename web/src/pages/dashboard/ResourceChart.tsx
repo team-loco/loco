@@ -146,10 +146,10 @@ function ChartBody({
 	);
 	const current = currentValue(line, to, stepMs);
 	const limitHistory = limitPoints(metric, limits[0]?.data ?? []);
-	// One limit across the range is a line across the plot, even when only the newest bucket reports it.
-	const limitChanged = new Set(limitHistory.map((point) => point.v)).size > 1;
-	const limit = limitChanged ? undefined : limitHistory.at(-1)?.v;
 	const limitNow = currentLimit(metric, limits[0]?.data ?? [], to, stepMs);
+	// A limit that held across the range is a line across the plot, agreeing with the headline's.
+	const limitChanged = new Set(limitHistory.map((point) => point.v)).size > 1;
+	const limit = limitChanged ? undefined : limitNow;
 	const series: ChartSeries[] = [
 		{ key: "usage", name: metric.name, color: "var(--series-0)", dashed: false, limits: [], points: line },
 		...(limitChanged
