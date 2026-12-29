@@ -35,7 +35,6 @@ import { Badge } from "./Badge";
 import { Button } from "./Button";
 import { CopyId } from "./CopyId";
 import { EmptyHero } from "./EmptyHero";
-import { Spinner } from "./Spinner";
 import { withCode } from "@/components/design/InlineCode";
 
 /** What the caller is missing when the load is denied: the workspace, an admin role, an admin role for the audit log, the installation admin role for the installation's audit log, or the whole organization. */
@@ -67,6 +66,7 @@ function RetryButton({ onRetry, outline = false }: { onRetry: () => Promise<unkn
 			variant={outline ? "outline" : "default"}
 			disabled={busy}
 			focusableWhenDisabled
+			aria-busy={busy}
 			onClick={() => {
 				setBusy(true);
 				void onRetry().finally(() => {
@@ -74,7 +74,7 @@ function RetryButton({ onRetry, outline = false }: { onRetry: () => Promise<unkn
 				});
 			}}
 		>
-			{busy ? <Spinner /> : <RotateCwIcon />}
+			<RotateCwIcon className={cn(busy && "animate-spin motion-reduce:animate-none")} />
 			{busy ? "Retrying" : "Retry"}
 		</Button>
 	);
@@ -382,7 +382,7 @@ export function PartialError({
 	onRetry,
 }: {
 	title: string;
-	detail: string;
+	detail?: string;
 	error: unknown;
 	onRetry: () => Promise<unknown>;
 }) {
@@ -396,7 +396,7 @@ export function PartialError({
 			<TriangleAlertIcon aria-hidden className="size-[15px] shrink-0 text-warn" />
 			<span className="flex min-w-0 grow basis-[220px] flex-wrap items-baseline gap-x-2">
 				<span>{title}</span>
-				<span className="text-[12.5px] text-fg2">{detail}</span>
+				{detail !== undefined && <span className="text-[12.5px] text-fg2">{detail}</span>}
 			</span>
 			{id !== null && (
 				<CopyId

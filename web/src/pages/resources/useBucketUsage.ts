@@ -11,11 +11,19 @@ import { type BucketUsage, latestP95, requestRates } from "./bucket-row";
 export interface BucketUsages {
 	usage: ReadonlyMap<string, BucketUsage>;
 	loading: boolean;
-	failed: boolean;
+	/** The size and object counts failed to load. */
+	sizeFailed: boolean;
+	/** The request rates and latencies failed to load. */
+	requestsFailed: boolean;
 }
 
 /** The usage of no buckets. */
-export const NO_BUCKET_USAGE: BucketUsages = { usage: new Map(), loading: false, failed: false };
+export const NO_BUCKET_USAGE: BucketUsages = {
+	usage: new Map(),
+	loading: false,
+	sizeFailed: false,
+	requestsFailed: false,
+};
 
 /** The usage of the given buckets in one environment: one gauge batch per metric and one request-metrics read. */
 export function useBucketUsage(workspaceId: string, environmentId: string, bucketIds: readonly string[]): BucketUsages {
@@ -71,6 +79,7 @@ export function useBucketUsage(workspaceId: string, environmentId: string, bucke
 	return {
 		usage,
 		loading: queries.some((q) => q.isLoading),
-		failed: queries.some((q) => q.isError),
+		sizeFailed: size.isError || objects.isError,
+		requestsFailed: gateway.isError,
 	};
 }

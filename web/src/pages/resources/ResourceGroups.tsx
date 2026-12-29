@@ -61,6 +61,7 @@ export function ResourceGroups({ orgId, workspaceId }: { orgId: string; workspac
 		reservations: new Map((reservations.data?.resources ?? []).map((row) => [row.resourceId, row])),
 		reservationCoverage: reservations.data?.coverage,
 		reservationsLoading: reservedPending || reservations.isLoading || reservations.isPlaceholderData,
+		reservationsFailed: reservations.error !== null,
 	};
 	const settled = groups.every((group) => !group.loading && group.error === null);
 	const nothingMatches = settled && drafts.length === 0 && groups.every((group) => group.resources.length === 0);
@@ -108,16 +109,6 @@ export function ResourceGroups({ orgId, workspaceId }: { orgId: string; workspac
 		>
 			<ReservationCoverage coverage={reservations.data?.coverage} />
 			<WorkspaceBuilds reservations={reservations.data} />
-			{reservations.error !== null && (
-				<div className="px-5 py-3">
-					<ErrorState
-						error={reservations.error}
-						what="resource reservations"
-						rpc={listResourceAllocations}
-						onRetry={async () => await reservations.refetch()}
-					/>
-				</div>
-			)}
 			{environments.error !== null && (
 				<div className="px-5 py-3">
 					<ErrorState

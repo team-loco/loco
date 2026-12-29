@@ -10,6 +10,7 @@ import {
 	plainCells,
 	Regions,
 	StatusCell,
+	Unavailable,
 	UsageText,
 	useCells,
 	type SharedCellValues,
@@ -34,21 +35,30 @@ const DASH = <span className="text-fg4">—</span>;
 function RequestsCell({ id }: { id: string }) {
 	const { buckets } = useCells();
 	const requests = buckets.usage.get(id)?.requests ?? [];
+	const rateText = () => {
+		if (buckets.loading) return "…";
+		if (buckets.requestsFailed) return <Unavailable what="requests" />;
+		return rateLabel(requests) === "—" ? DASH : rateLabel(requests);
+	};
 	return (
 		<span className="flex items-center gap-3" title="Requests per second over the last hour">
 			<span className="min-w-0 flex-1">
 				<Sparkline values={buckets.loading ? [] : requests} className="h-6.5 max-w-24 text-fg2" />
 			</span>
-			<span className="min-w-[62px] shrink-0 text-right font-mono text-[12px] whitespace-nowrap">
-				{buckets.loading ? "…" : rateLabel(requests) === "—" ? DASH : rateLabel(requests)}
-			</span>
+			<span className="min-w-[62px] shrink-0 text-right font-mono text-[12px] whitespace-nowrap">{rateText()}</span>
 		</span>
 	);
 }
 
 function LatencyCell({ id }: { id: string }) {
 	const { buckets } = useCells();
-	return <UsageText text={latencyLabel(buckets.usage.get(id))} className="font-mono text-[12.5px] text-foreground" />;
+	return (
+		<UsageText
+			text={latencyLabel(buckets.usage.get(id))}
+			className="font-mono text-[12.5px] text-foreground"
+			failed={buckets.requestsFailed}
+		/>
+	);
 }
 
 /** A usage cell of a bucket's row; a draft has no usage. */

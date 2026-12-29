@@ -181,9 +181,11 @@ export function RegionAverages({
 			}),
 		),
 	});
-	const loading = results.some((r) => r.isLoading);
-	const failedRegions = new Set(regions.filter((_, i) => results[i]?.isError));
-	const failedResults = results.filter((r) => r.isError);
+	// A region retried after an error stays failed until the retry answers.
+	const failed = (r: (typeof results)[number]) => r.isError || (r.isFetching && r.errorUpdatedAt > r.dataUpdatedAt);
+	const loading = results.some((r) => r.isLoading && !failed(r));
+	const failedRegions = new Set(regions.filter((_, i) => results[i] !== undefined && failed(results[i])));
+	const failedResults = results.filter(failed);
 	const data = usageRows(
 		regions.map((region, i) => ({ region, values: results[i]?.data ?? [] })),
 		resourceId,
@@ -235,7 +237,6 @@ export function RegionAverages({
 			{failedResults.length > 0 && (
 				<PartialError
 					title={`Couldn’t load metrics for ${[...failedRegions].join(", ")}`}
-					detail="Their values are missing or out of date."
 					error={failedResults[0]?.error}
 					onRetry={async () => await Promise.all(failedResults.map(async (r) => await r.refetch()))}
 				/>
