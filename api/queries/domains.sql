@@ -54,16 +54,12 @@ WHERE rd.resource_id = $1
 ORDER BY rd.created_at ASC;
 
 -- name: ListResourceDomainsForResources :many
-SELECT
-    rd.id,
-    rd.resource_id,
-    rd.environment_id,
-    rd.domain,
-    rd.domain_source,
-    rd.subdomain_label,
-    rd.app_domain,
-    rd.created_at,
-    rd.updated_at
+-- bucket_hostname is the hostname of the store that holds a bucket, or '' without one.
+SELECT sqlc.embed(rd),
+    COALESCE((
+        SELECT h.hostname FROM bucket_hostnames h
+        WHERE h.resource_id = rd.resource_id AND h.environment_id = rd.environment_id
+    ), '')::text AS bucket_hostname
 FROM resource_domains rd
 WHERE rd.resource_id = ANY(sqlc.arg(resource_ids)::uuid[])
 ORDER BY rd.resource_id, rd.created_at ASC;

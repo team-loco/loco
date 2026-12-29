@@ -52,6 +52,11 @@ func (p *pool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // newTestClient returns a client whose every connection reaches the pool, whatever host it dials.
 func newTestClient(t *testing.T) (*Client, *pool) {
 	t.Helper()
+	return newTestClientAt(t, testEndpoint, false)
+}
+
+func newTestClientAt(t *testing.T, endpoint string, pathStyle bool) (*Client, *pool) {
+	t.Helper()
 	store := &pool{}
 	server := httptest.NewTLSServer(store)
 	t.Cleanup(server.Close)
@@ -68,7 +73,7 @@ func newTestClient(t *testing.T) (*Client, *pool) {
 	transport.TLSClientConfig.ServerName = "example.com"
 	httpClient.Transport = transport
 	return New(httpClient, Bucket{
-		Endpoint: testEndpoint, Region: "us-test-1", Name: testName,
+		Endpoint: endpoint, PathStyle: pathStyle, Region: "us-test-1", Name: testName,
 		AccessKeyID: "AKIDEXAMPLE", SecretAccessKey: "secret",
 	}), store
 }
@@ -101,6 +106,26 @@ func TestRequestsAddressTheBucketByItsHost(t *testing.T) {
 				request.Method,
 				request.Header.Get("Authorization"),
 			)
+		}
+	}
+}
+
+func TestPathStyleRequestsAndLinksKeepTheEndpointsHost(t *testing.T) {
+	const host = "s3-us-test-1.example.test"
+	client, store := newTestClientAt(t, "https://"+host, true)
+	if _, err := client.List(t.Context(), "docs/", "", 10); err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	link, err := client.Link(t.Context(), "docs/a.txt", time.Hour)
+	if err != nil {
+		t.Fatalf("link: %v", err)
+	}
+	if want := "https://" + host + "/" + testName + "/docs/a.txt?"; !strings.HasPrefix(link, want) {
+		t.Errorf("link = %s, want it to start with %s", link, want)
+	}
+	for _, request := range store.requests {
+		if request.Host != host || !strings.HasPrefix(request.URL.Path, "/"+testName) {
+			t.Errorf("%s %s%s, want the bucket in the path", request.Method, request.Host, request.URL.Path)
 		}
 	}
 }

@@ -199,6 +199,20 @@ def test_path_style_access_logs_carry_the_bucket_of_their_path(worker_relays, tm
     }
 
 
+def test_a_store_hostname_carries_the_bucket_of_its_path(worker_relays, tmp_path):
+    hosts = ["s3-local-1.onloco.app", "files.s3.example.com", "s3.example.com"]
+    route = f"httproute/{RELEASE_NAMESPACE}/loco-object-store/rule/2/match/0/"
+    logs = through_tenancy(
+        worker_relays,
+        tmp_path,
+        [(route + host.replace(".", "_"), host, "/uploads/a.txt") for host in hosts],
+    )
+    buckets = {
+        record["authority"]: item.get("loco.resource.id") for item, record in logs
+    }
+    assert buckets == dict.fromkeys(hosts, "uploads")
+
+
 def test_only_the_object_store_route_names_a_bucket(gateway_logs):
     app, _ = gateway_logs["invoices.s3.local-1.onloco.app"]
     assert app.get("loco.resource.id") == "r1", app

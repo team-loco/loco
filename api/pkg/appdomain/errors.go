@@ -23,6 +23,10 @@ var (
 		connect.CodeInvalidArgument,
 		"the label s3 is reserved for the app domain's S3 endpoint",
 	)
+	ErrReservedHostname = rpcerr.NewCoded(
+		connect.CodeInvalidArgument,
+		"the domain is reserved for a worker's S3 endpoint",
+	)
 	ErrPreviewLabel = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
 		"labels ending in -pr- and a number, or -ref- and 6 hex digits, are reserved for preview environments",

@@ -53,7 +53,7 @@ type applier struct {
 	builds           map[string]*deploymentv1.BuildSource
 	repositoryBuilds map[string]githubapp.Commit
 	deployed         map[string]bool
-	appDomains       []string
+	clusters         []appdomain.Cluster
 	defaults         servicedefaults.Defaults
 	started          []*planv1.StartedDeployment
 	provisioning     bool
@@ -314,7 +314,7 @@ func (a *applier) createDomain(
 	resourceID uuid.UUID,
 	domain string,
 ) error {
-	appDomain, label, err := appdomain.Match(domain, a.appDomains, previewSlugOf(a.env))
+	appDomain, label, err := appdomain.Match(domain, a.clusters, previewSlugOf(a.env))
 	if err != nil {
 		return &invalidInputError{public: publicInvalidRequest, err: err}
 	}

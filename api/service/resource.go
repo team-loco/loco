@@ -25,6 +25,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/appdomain"
+	"github.com/team-loco/loco/api/pkg/bucketaddress"
 	"github.com/team-loco/loco/api/pkg/capacity"
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
@@ -402,7 +403,7 @@ func (s *ResourceServer) GetResource(
 		return nil, err
 	}
 
-	resourceDomains, err := s.queries.ListResourceDomains(ctx, res.ID)
+	resourceDomains, err := s.queries.ListResourceDomainsForResources(ctx, []uuid.UUID{res.ID})
 	if err != nil {
 		return nil, fmt.Errorf("list resource domains: %w", err)
 	}
@@ -1228,10 +1229,14 @@ func applyScale(r *resourcev1.ScaleResourceRequest, target *deploymentv1.RegionD
 	target.Scalers = &deploymentv1.Scalers{}
 }
 
-// resourceDomainToListProto converts a slice of ResourceDomain to proto ResourceDomain list
-func resourceDomainToListProto(domains []genDb.ResourceDomain) []*domainv1.ResourceDomain {
+// resourceDomainToListProto converts the domains of a resource, giving a bucket's its address. A bucket on a
+// store with a hostname has that hostname as its domain, which is under no app domain.
+func resourceDomainToListProto(
+	domains []genDb.ListResourceDomainsForResourcesRow, resourceType genDb.ResourceType,
+) []*domainv1.ResourceDomain {
 	protoDomains := make([]*domainv1.ResourceDomain, 0, len(domains))
-	for _, d := range domains {
+	for _, row := range domains {
+		d := row.ResourceDomain
 		domain := &domainv1.ResourceDomain{
 			Id:            d.ID.String(),
 			ResourceId:    d.ResourceID.String(),
@@ -1244,6 +1249,13 @@ func resourceDomainToListProto(domains []genDb.ResourceDomain) []*domainv1.Resou
 
 		domain.SubdomainLabel = d.SubdomainLabel
 		domain.AppDomain = d.AppDomain
+		if resourceType == genDb.ResourceTypeBucket {
+			address := bucketaddress.Of(d.Domain, row.BucketHostname)
+			domain.BucketAddress = &domainv1.BucketAddress{Endpoint: address.Endpoint, Url: address.URL}
+			if row.BucketHostname != "" {
+				domain.Domain, domain.SubdomainLabel, domain.AppDomain = row.BucketHostname, nil, nil
+			}
+		}
 
 		protoDomains = append(protoDomains, domain)
 	}
@@ -1256,7 +1268,7 @@ func (s *ResourceServer) dbResourceToProto(
 	res genDb.Resource,
 	configs []genDb.ResourceEnvironment,
 	statuses []*resourcev1.EnvironmentStatus,
-	domains []genDb.ResourceDomain,
+	domains []genDb.ListResourceDomainsForResourcesRow,
 ) (*resourcev1.Resource, error) {
 	environments, err := resourceEnvironmentsToProto(configs, res.Type, s.defaults)
 	if err != nil {
@@ -1274,7 +1286,7 @@ func (s *ResourceServer) dbResourceToProto(
 		Name:                res.Name,
 		Type:                resourceType,
 		Environments:        environments,
-		Domains:             resourceDomainToListProto(domains),
+		Domains:             resourceDomainToListProto(domains, res.Type),
 		CreatedBy:           res.CreatedBy.String(),
 		CreatedAt:           timestamppb.New(res.CreatedAt),
 		UpdatedAt:           timestamppb.New(res.UpdatedAt),

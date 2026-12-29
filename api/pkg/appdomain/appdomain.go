@@ -17,6 +17,8 @@ type Cluster struct {
 	Region      string
 	Domains     []string
 	ObjectStore bool
+	// StoreHostnames are the hostnames of every cluster's object store, which no service takes.
+	StoreHostnames []string
 }
 
 // Served returns the sorted, distinct app domains the clusters serve.
@@ -33,7 +35,7 @@ func Served(clusters []Cluster) []string {
 // cluster to serve the one it matches. It returns the app domain and the label in front of it.
 // preview is the slug of the preview environment the domain belongs to, as Match takes it.
 func Check(domain string, clusters, targets []Cluster, preview string) (string, string, error) {
-	matched, label, err := Match(domain, Served(clusters), preview)
+	matched, label, err := Match(domain, clusters, preview)
 	if err != nil {
 		return "", "", err
 	}
@@ -56,16 +58,16 @@ func Check(domain string, clusters, targets []Cluster, preview string) (string, 
 // takes it.
 const S3Label = "s3"
 
-// Match returns the app domain a service domain belongs to and the label in
+// Match returns the app domain of clusters a service domain belongs to and the label in
 // front of it. When app domains nest, the longest suffix wins, so with loco.test and
 // stage.loco.test served, api.stage.loco.test is the label api under stage.loco.test. The
-// domain must be exactly one label under that app domain, other than S3Label. preview is the
-// slug of the preview environment the domain belongs to, empty for a standard environment. A
-// preview's label ends in a hyphen and its slug, as locofile.PreviewLabel makes it, and a
-// standard environment's label ends in no preview slug.
-func Match(domain string, appDomains []string, preview string) (string, string, error) {
+// domain must be exactly one label under that app domain, other than S3Label, and no object
+// store's hostname. preview is the slug of the preview environment the domain belongs to,
+// empty for a standard environment. A preview's label ends in a hyphen and its slug, as
+// locofile.PreviewLabel makes it, and a standard environment's label ends in no preview slug.
+func Match(domain string, clusters []Cluster, preview string) (string, string, error) {
 	matched := ""
-	for _, served := range appDomains {
+	for _, served := range Served(clusters) {
 		if strings.HasSuffix(domain, "."+served) && len(served) > len(matched) {
 			matched = served
 		}
@@ -82,6 +84,9 @@ func Match(domain string, appDomains []string, preview string) (string, string, 
 	}
 	if label == S3Label {
 		return "", "", ErrReservedLabel.Detail("%s", domain)
+	}
+	if slices.ContainsFunc(clusters, func(c Cluster) bool { return slices.Contains(c.StoreHostnames, domain) }) {
+		return "", "", ErrReservedHostname.Detail("%s", domain)
 	}
 	if preview == "" && previewLabel.MatchString(label) {
 		return "", "", ErrPreviewLabel.Detail("%s", domain)

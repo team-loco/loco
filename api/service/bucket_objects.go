@@ -150,10 +150,8 @@ func (s *ResourceServer) bucketObjects(
 		return nil, bucketTarget{}, err
 	}
 	client := bucketobjects.New(s.placer.config.HTTPClient, bucketobjects.Bucket{
-		Endpoint: s3Endpoint(
-			spec.GetBucket().GetRegion(),
-			target.appDomain,
-		),
+		Endpoint:        target.address.Endpoint,
+		PathStyle:       target.address.PathStyle,
 		Region:          spec.GetBucket().GetRegion(),
 		Name:            target.bucket.BucketName,
 		AccessKeyID:     target.bucket.AccessKeyID,

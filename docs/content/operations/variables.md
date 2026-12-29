@@ -46,7 +46,7 @@ A variable can also refer to an output of another resource in the workspace as `
 | `PRIVATE_URL` | `http://<slug>:<port>` with its saved port; only a resource with a port provides it |
 | `PUBLIC_URL` | `https://` and its domain in the environment; only a resource with a domain provides it |
 
-A [bucket](buckets.md#connect-to-a-bucket) provides `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` in place of these. `S3_SECRET_ACCESS_KEY` reaches the container as a secret, like a `${{ secrets.NAME }}` reference.
+A [bucket](buckets.md#connect-to-a-bucket) provides `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_FORCE_PATH_STYLE`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` in place of these. `S3_SECRET_ACCESS_KEY` reaches the container as a secret, like a `${{ secrets.NAME }}` reference.
 
 Any other key names one of that resource's variables, as saved for it in the environment, whether or not a deployment runs them. In the dashboard, **Add reference** picks a secret or an output, and each value shows what it resolves to, or why it does not resolve, as you type. There is no escape for `${{`: every `${{ … }}` in a value is a reference.
 

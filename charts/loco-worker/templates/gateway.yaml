@@ -52,7 +52,7 @@ spec:
       allowedRoutes:
         namespaces:
           from: Same
-    {{- if $.Values.objectStore.enabled }}
+    {{- if and $.Values.objectStore.enabled (not $.Values.objectStore.hostname) }}
     - name: https-s3-{{ $index }}
       hostname: {{ printf "*.%s" (include "loco-worker.objectStoreDomain" (list $ $domain)) | quote }}
       protocol: HTTPS
@@ -80,6 +80,21 @@ spec:
             kind: Secret
             group: ""
     {{- end }}
+    {{- end }}
+    {{- if and .Values.objectStore.enabled .Values.objectStore.hostname }}
+    - name: https-s3
+      hostname: {{ .Values.objectStore.hostname | quote }}
+      protocol: HTTPS
+      port: {{ include "loco-worker.gatewayHTTPSPort" $ }}
+      allowedRoutes:
+        namespaces:
+          from: Same
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: {{ include "loco-worker.objectStoreTLSSecret" (list $ .Values.objectStore.hostname) }}
+            kind: Secret
+            group: ""
     {{- end }}
 ---
 apiVersion: gateway.networking.k8s.io/v1

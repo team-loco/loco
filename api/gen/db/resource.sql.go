@@ -231,7 +231,9 @@ func (q *Queries) ListClusterRegions(ctx context.Context, arg ListClusterRegions
 
 const listEligibleClusters = `-- name: ListEligibleClusters :many
 SELECT DISTINCT ON (region) id, name, region, provider, is_active, is_default, endpoint, health_status,
-       last_heartbeat, agent_version, created_at, updated_at, domains, object_store
+       last_heartbeat, agent_version, created_at, updated_at, domains, object_store,
+       ARRAY(SELECT o.object_store_hostname FROM clusters o
+             WHERE o.removed_at IS NULL AND o.object_store_hostname <> '')::text[] AS store_hostnames
 FROM clusters JOIN cluster_heartbeats ON cluster_id = id
 WHERE cluster_is_eligible(is_active, removed_at, health_status, last_heartbeat, $1::float8)
   AND role IN ('apps', 'all')
@@ -245,23 +247,25 @@ type ListEligibleClustersParams struct {
 }
 
 type ListEligibleClustersRow struct {
-	ID            uuid.UUID `json:"id"`
-	Name          string    `json:"name"`
-	Region        string    `json:"region"`
-	Provider      string    `json:"provider"`
-	IsActive      bool      `json:"isActive"`
-	IsDefault     bool      `json:"isDefault"`
-	Endpoint      *string   `json:"endpoint"`
-	HealthStatus  string    `json:"healthStatus"`
-	LastHeartbeat time.Time `json:"lastHeartbeat"`
-	AgentVersion  *string   `json:"agentVersion"`
-	CreatedAt     time.Time `json:"createdAt"`
-	UpdatedAt     time.Time `json:"updatedAt"`
-	Domains       []string  `json:"domains"`
-	ObjectStore   bool      `json:"objectStore"`
+	ID             uuid.UUID `json:"id"`
+	Name           string    `json:"name"`
+	Region         string    `json:"region"`
+	Provider       string    `json:"provider"`
+	IsActive       bool      `json:"isActive"`
+	IsDefault      bool      `json:"isDefault"`
+	Endpoint       *string   `json:"endpoint"`
+	HealthStatus   string    `json:"healthStatus"`
+	LastHeartbeat  time.Time `json:"lastHeartbeat"`
+	AgentVersion   *string   `json:"agentVersion"`
+	CreatedAt      time.Time `json:"createdAt"`
+	UpdatedAt      time.Time `json:"updatedAt"`
+	Domains        []string  `json:"domains"`
+	ObjectStore    bool      `json:"objectStore"`
+	StoreHostnames []string  `json:"storeHostnames"`
 }
 
 // ListDNSClusters orders clusters the same way, so a domain's records follow the cluster that takes its placements.
+// store_hostnames is the same on every row: the hostname of every cluster's object store that has one.
 func (q *Queries) ListEligibleClusters(ctx context.Context, arg ListEligibleClustersParams) ([]ListEligibleClustersRow, error) {
 	rows, err := q.db.Query(ctx, listEligibleClusters, arg.SilentAfterSeconds, arg.Platform)
 	if err != nil {
@@ -286,6 +290,7 @@ func (q *Queries) ListEligibleClusters(ctx context.Context, arg ListEligibleClus
 			&i.UpdatedAt,
 			&i.Domains,
 			&i.ObjectStore,
+			&i.StoreHostnames,
 		); err != nil {
 			return nil, err
 		}

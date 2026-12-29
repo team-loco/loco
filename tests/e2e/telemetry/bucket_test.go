@@ -210,37 +210,12 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 			outputs["S3_BUCKET"])
 	})
 
+	t.Run("signatures hold when a proxy replaces Accept-Encoding", func(t *testing.T) {
+		signaturesSurviveAProxy(t, store, outputs)
+	})
+
 	t.Run("the gateway hides the object store's admin API", func(t *testing.T) {
-		if status, body := store.get(t, store.endpoint+adminUsers); status != http.StatusOK {
-			t.Fatalf(
-				"%s at the object store's Service with the root keys: HTTP %d %s, want 200",
-				adminUsers,
-				status,
-				body,
-			)
-		}
-		host := "https://" + outputs["S3_BUCKET"] + ".s3." + p.Region + "." + p.Domain
-		if status, body := store.get(t, host+"/e2e-missing.txt"); status != http.StatusNotFound ||
-			!strings.Contains(body, "<Code>NoSuchKey</Code>") {
-			t.Errorf("a missing object through the gateway: HTTP %d %s, want the store's 404 NoSuchKey", status, body)
-		}
-		for _, path := range []string{
-			adminUsers, "/minio/admin/v3/list-users", "/rustfs/rpc/read_file", "/node_service.NodeService/Ping",
-			"/rustfs/console/", "/profile", "/iceberg/v1/config", "/_iceberg/v1/config",
-		} {
-			for _, target := range []string{host + path, outputs["S3_ENDPOINT"] + path} {
-				status, body := store.get(t, target)
-				if status != http.StatusNotFound || strings.Contains(body, "<Error>") {
-					t.Errorf("%s with the root keys: HTTP %d %s, want the gateway's 404", target, status, body)
-				}
-			}
-		}
-		keys := s3Client(t, outputs, outputs["S3_ACCESS_KEY_ID"], outputs["S3_SECRET_ACCESS_KEY"])
-		object := "rustfs/e2e.txt"
-		put(t, keys, outputs["S3_BUCKET"], object, object)
-		if got := get(t, keys, outputs["S3_BUCKET"], object); got != object {
-			t.Errorf("object %s reads %q", object, got)
-		}
+		gatewayHidesAdminAPI(t, store, outputs)
 	})
 
 	t.Run("no workload pod reaches the object store but through the gateway", func(t *testing.T) {
@@ -409,6 +384,82 @@ func answersBrowsers(t *testing.T, client *s3.Client, name string) {
 		if granted := headers.Values("Access-Control-Allow-Origin"); len(granted) > 0 {
 			t.Errorf("%s from another origin: Access-Control-Allow-Origin %q, want none", method, granted)
 		}
+	}
+}
+
+// signaturesSurviveAProxy writes and reads as clients whose Accept-Encoding a proxy replaced after they
+// signed it, and as one that signs gzip.
+func signaturesSurviveAProxy(t *testing.T, store rootStore, outputs map[string]string) {
+	t.Helper()
+	if outputs["S3_FORCE_PATH_STYLE"] != "false" {
+		t.Errorf("S3_FORCE_PATH_STYLE = %q on a worker without a hostname", outputs["S3_FORCE_PATH_STYLE"])
+	}
+	for _, encoding := range []string{"br, gzip", "gzip, br", "gzip,br;q=0.9"} {
+		keys := s3Client(t, outputs, outputs["S3_ACCESS_KEY_ID"], outputs["S3_SECRET_ACCESS_KEY"])
+		proxied := s3.New(keys.Options(), func(o *s3.Options) {
+			o.HTTPClient = proxiedClient(p.AppsClient(t), encoding)
+		})
+		for style, client := range map[string]*s3.Client{"host": proxied, "path": pathStyle(proxied)} {
+			object := "proxied-" + style + ".txt"
+			put(t, client, outputs["S3_BUCKET"], object, encoding)
+			if got := get(t, client, outputs["S3_BUCKET"], object); got != encoding {
+				t.Errorf("%s-style object through Accept-Encoding %q reads %q", style, encoding, got)
+			}
+		}
+	}
+	request, err := http.NewRequestWithContext(
+		t.Context(), http.MethodGet, outputs["S3_ENDPOINT"]+"/"+outputs["S3_BUCKET"]+"/e2e-missing.txt", nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Accept-Encoding", "gzip")
+	if err = store.sign(t.Context(), request); err != nil {
+		t.Fatal(err)
+	}
+	status, body, err := fetch(store.client, request)
+	if err != nil || status != http.StatusNotFound || !strings.Contains(body, "<Code>NoSuchKey</Code>") {
+		t.Errorf("a client that signs gzip: HTTP %d %s (%v), want the store's 404", status, body, err)
+	}
+}
+
+// gatewayHidesAdminAPI asks for RustFS's own paths with the root keys, whatever Accept-Encoding a request names.
+func gatewayHidesAdminAPI(t *testing.T, store rootStore, outputs map[string]string) {
+	t.Helper()
+	if status, body := store.get(t, store.endpoint+adminUsers); status != http.StatusOK {
+		t.Fatalf(
+			"%s at the object store's Service with the root keys: HTTP %d %s, want 200",
+			adminUsers,
+			status,
+			body,
+		)
+	}
+	host := "https://" + outputs["S3_BUCKET"] + ".s3." + p.Region + "." + p.Domain
+	if status, body := store.get(t, host+"/e2e-missing.txt"); status != http.StatusNotFound ||
+		!strings.Contains(body, "<Code>NoSuchKey</Code>") {
+		t.Errorf("a missing object through the gateway: HTTP %d %s, want the store's 404 NoSuchKey", status, body)
+	}
+	for _, path := range []string{
+		adminUsers, "/minio/admin/v3/list-users", "/rustfs/rpc/read_file", "/node_service.NodeService/Ping",
+		"/rustfs/console/", "/profile", "/iceberg/v1/config", "/_iceberg/v1/config",
+	} {
+		for _, target := range []string{host + path, outputs["S3_ENDPOINT"] + path} {
+			for _, encoding := range []string{"identity", "br", "gzip, br"} {
+				proxied := store
+				proxied.client = proxiedClient(store.client, encoding)
+				status, body := proxied.get(t, target)
+				if status != http.StatusNotFound || strings.Contains(body, "<Error>") {
+					t.Errorf("%s with the root keys and Accept-Encoding %q: HTTP %d %s, want the gateway's 404",
+						target, encoding, status, body)
+				}
+			}
+		}
+	}
+	keys := s3Client(t, outputs, outputs["S3_ACCESS_KEY_ID"], outputs["S3_SECRET_ACCESS_KEY"])
+	object := "rustfs/e2e.txt"
+	put(t, keys, outputs["S3_BUCKET"], object, object)
+	if got := get(t, keys, outputs["S3_BUCKET"], object); got != object {
+		t.Errorf("object %s reads %q", object, got)
 	}
 }
 
@@ -702,12 +753,16 @@ func bucketFile(t *testing.T, round string, days int32, withBucket bool) locofil
 	if !withBucket {
 		return file
 	}
-	for _, key := range []string{"S3_ENDPOINT", "S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"} {
+	for _, key := range bucketOutputKeys {
 		service.Env[key] = "${{ " + bucket + "." + key + " }}"
 	}
 	service.Env["E2E_GATEWAY_CA"] = p.GatewayCA(t)
 	file.Buckets = map[string]locofile.Bucket{bucket: bucketSpec(days)}
 	return file
+}
+
+var bucketOutputKeys = []string{
+	"S3_ENDPOINT", "S3_REGION", "S3_BUCKET", "S3_FORCE_PATH_STYLE", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY",
 }
 
 // waitBucketReady waits for the bucket to be healthy in the workspace's environment.
@@ -740,7 +795,7 @@ func bucketOutputs(t *testing.T, w *platform.Workspace, dir string) map[string]s
 			outputs[key] = value
 		}
 	}
-	for _, key := range []string{"S3_ENDPOINT", "S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"} {
+	for _, key := range bucketOutputKeys {
 		if outputs[key] == "" {
 			t.Fatalf("loco resource outputs --reveal printed no %s:\n%s", key, printed.Output())
 		}
@@ -926,6 +981,22 @@ func s3Client(t *testing.T, outputs map[string]string, accessKey, secretKey stri
 	})
 }
 
+// proxiedClient is client behind a proxy that replaces Accept-Encoding and adds a forwarded host.
+func proxiedClient(client *http.Client, encoding string) *http.Client {
+	proxied := *client
+	proxied.Transport = roundTripper(func(request *http.Request) (*http.Response, error) {
+		request = request.Clone(request.Context())
+		request.Header.Set("Accept-Encoding", encoding)
+		request.Header.Set("X-Forwarded-Host", "proxy.e2e.test")
+		return client.Transport.RoundTrip(request)
+	})
+	return &proxied
+}
+
+type roundTripper func(*http.Request) (*http.Response, error)
+
+func (r roundTripper) RoundTrip(request *http.Request) (*http.Response, error) { return r(request) }
+
 // pathStyle is client with its requests sent to the region's S3 address, the bucket in the path.
 func pathStyle(client *s3.Client) *s3.Client {
 	return s3.New(client.Options(), func(o *s3.Options) { o.UsePathStyle = true })
@@ -1032,9 +1103,14 @@ func (r rootStore) signed(ctx context.Context, target string) (*http.Request, er
 	if err != nil {
 		return nil, err
 	}
+	return request, r.sign(ctx, request)
+}
+
+// sign signs a request without a body with the root keys.
+func (r rootStore) sign(ctx context.Context, request *http.Request) error {
 	request.Header.Set("X-Amz-Content-Sha256", emptyPayload)
 	signing := aws.Credentials{AccessKeyID: r.accessKey, SecretAccessKey: r.secretKey}
-	return request, v4.NewSigner().SignHTTP(ctx, signing, request, emptyPayload, "s3", p.Region, time.Now())
+	return v4.NewSigner().SignHTTP(ctx, signing, request, emptyPayload, "s3", p.Region, time.Now())
 }
 
 // get GETs target, at the object store's Service or through the gateway, signed with the root keys.

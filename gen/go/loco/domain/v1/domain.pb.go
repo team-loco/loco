@@ -185,6 +185,62 @@ func (x *DomainInput) GetAppDomain() string {
 	return ""
 }
 
+// BucketAddress is where S3 clients reach a bucket.
+type BucketAddress struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// endpoint is the address S3 clients take, without the bucket's name.
+	Endpoint string `protobuf:"bytes,1,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
+	// url is the bucket's own address: https://<bucket>.<host>, or https://<host>/<bucket> on a worker with its own
+	// objectStore.hostname.
+	Url           string `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BucketAddress) Reset() {
+	*x = BucketAddress{}
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BucketAddress) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BucketAddress) ProtoMessage() {}
+
+func (x *BucketAddress) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BucketAddress.ProtoReflect.Descriptor instead.
+func (*BucketAddress) Descriptor() ([]byte, []int) {
+	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *BucketAddress) GetEndpoint() string {
+	if x != nil {
+		return x.Endpoint
+	}
+	return ""
+}
+
+func (x *BucketAddress) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
 // ResourceDomain is a hostname routing to a resource in one environment.
 type ResourceDomain struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
@@ -197,13 +253,15 @@ type ResourceDomain struct {
 	CreatedAt      *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt      *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	EnvironmentId  string                 `protobuf:"bytes,10,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// bucket_address is set on a bucket's domain.
+	BucketAddress *BucketAddress `protobuf:"bytes,11,opt,name=bucket_address,json=bucketAddress,proto3" json:"bucket_address,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ResourceDomain) Reset() {
 	*x = ResourceDomain{}
-	mi := &file_loco_domain_v1_domain_proto_msgTypes[2]
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -215,7 +273,7 @@ func (x *ResourceDomain) String() string {
 func (*ResourceDomain) ProtoMessage() {}
 
 func (x *ResourceDomain) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_domain_v1_domain_proto_msgTypes[2]
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -228,7 +286,7 @@ func (x *ResourceDomain) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourceDomain.ProtoReflect.Descriptor instead.
 func (*ResourceDomain) Descriptor() ([]byte, []int) {
-	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{2}
+	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ResourceDomain) GetId() string {
@@ -294,6 +352,13 @@ func (x *ResourceDomain) GetEnvironmentId() string {
 	return ""
 }
 
+func (x *ResourceDomain) GetBucketAddress() *BucketAddress {
+	if x != nil {
+		return x.BucketAddress
+	}
+	return nil
+}
+
 // ListAppDomainsRequest names the environment whose clusters' domains to list.
 type ListAppDomainsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -304,7 +369,7 @@ type ListAppDomainsRequest struct {
 
 func (x *ListAppDomainsRequest) Reset() {
 	*x = ListAppDomainsRequest{}
-	mi := &file_loco_domain_v1_domain_proto_msgTypes[3]
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -316,7 +381,7 @@ func (x *ListAppDomainsRequest) String() string {
 func (*ListAppDomainsRequest) ProtoMessage() {}
 
 func (x *ListAppDomainsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_domain_v1_domain_proto_msgTypes[3]
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -329,7 +394,7 @@ func (x *ListAppDomainsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAppDomainsRequest.ProtoReflect.Descriptor instead.
 func (*ListAppDomainsRequest) Descriptor() ([]byte, []int) {
-	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{3}
+	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ListAppDomainsRequest) GetEnvironmentId() string {
@@ -349,7 +414,7 @@ type ListAppDomainsResponse struct {
 
 func (x *ListAppDomainsResponse) Reset() {
 	*x = ListAppDomainsResponse{}
-	mi := &file_loco_domain_v1_domain_proto_msgTypes[4]
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -361,7 +426,7 @@ func (x *ListAppDomainsResponse) String() string {
 func (*ListAppDomainsResponse) ProtoMessage() {}
 
 func (x *ListAppDomainsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_domain_v1_domain_proto_msgTypes[4]
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -374,7 +439,7 @@ func (x *ListAppDomainsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAppDomainsResponse.ProtoReflect.Descriptor instead.
 func (*ListAppDomainsResponse) Descriptor() ([]byte, []int) {
-	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{4}
+	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListAppDomainsResponse) GetAppDomains() []*AppDomain {
@@ -396,7 +461,7 @@ type CreateResourceDomainRequest struct {
 
 func (x *CreateResourceDomainRequest) Reset() {
 	*x = CreateResourceDomainRequest{}
-	mi := &file_loco_domain_v1_domain_proto_msgTypes[5]
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -408,7 +473,7 @@ func (x *CreateResourceDomainRequest) String() string {
 func (*CreateResourceDomainRequest) ProtoMessage() {}
 
 func (x *CreateResourceDomainRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_domain_v1_domain_proto_msgTypes[5]
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -421,7 +486,7 @@ func (x *CreateResourceDomainRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateResourceDomainRequest.ProtoReflect.Descriptor instead.
 func (*CreateResourceDomainRequest) Descriptor() ([]byte, []int) {
-	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{5}
+	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *CreateResourceDomainRequest) GetResourceId() string {
@@ -455,7 +520,7 @@ type CreateResourceDomainResponse struct {
 
 func (x *CreateResourceDomainResponse) Reset() {
 	*x = CreateResourceDomainResponse{}
-	mi := &file_loco_domain_v1_domain_proto_msgTypes[6]
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -467,7 +532,7 @@ func (x *CreateResourceDomainResponse) String() string {
 func (*CreateResourceDomainResponse) ProtoMessage() {}
 
 func (x *CreateResourceDomainResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_domain_v1_domain_proto_msgTypes[6]
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -480,7 +545,7 @@ func (x *CreateResourceDomainResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateResourceDomainResponse.ProtoReflect.Descriptor instead.
 func (*CreateResourceDomainResponse) Descriptor() ([]byte, []int) {
-	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{6}
+	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *CreateResourceDomainResponse) GetDomainId() string {
@@ -502,7 +567,7 @@ type UpdateResourceDomainRequest struct {
 
 func (x *UpdateResourceDomainRequest) Reset() {
 	*x = UpdateResourceDomainRequest{}
-	mi := &file_loco_domain_v1_domain_proto_msgTypes[7]
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -514,7 +579,7 @@ func (x *UpdateResourceDomainRequest) String() string {
 func (*UpdateResourceDomainRequest) ProtoMessage() {}
 
 func (x *UpdateResourceDomainRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_domain_v1_domain_proto_msgTypes[7]
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -527,7 +592,7 @@ func (x *UpdateResourceDomainRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateResourceDomainRequest.ProtoReflect.Descriptor instead.
 func (*UpdateResourceDomainRequest) Descriptor() ([]byte, []int) {
-	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{7}
+	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *UpdateResourceDomainRequest) GetDomainId() string {
@@ -561,7 +626,7 @@ type UpdateResourceDomainResponse struct {
 
 func (x *UpdateResourceDomainResponse) Reset() {
 	*x = UpdateResourceDomainResponse{}
-	mi := &file_loco_domain_v1_domain_proto_msgTypes[8]
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -573,7 +638,7 @@ func (x *UpdateResourceDomainResponse) String() string {
 func (*UpdateResourceDomainResponse) ProtoMessage() {}
 
 func (x *UpdateResourceDomainResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_domain_v1_domain_proto_msgTypes[8]
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -586,7 +651,7 @@ func (x *UpdateResourceDomainResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateResourceDomainResponse.ProtoReflect.Descriptor instead.
 func (*UpdateResourceDomainResponse) Descriptor() ([]byte, []int) {
-	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{8}
+	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *UpdateResourceDomainResponse) GetDomainId() string {
@@ -606,7 +671,7 @@ type DeleteResourceDomainRequest struct {
 
 func (x *DeleteResourceDomainRequest) Reset() {
 	*x = DeleteResourceDomainRequest{}
-	mi := &file_loco_domain_v1_domain_proto_msgTypes[9]
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -618,7 +683,7 @@ func (x *DeleteResourceDomainRequest) String() string {
 func (*DeleteResourceDomainRequest) ProtoMessage() {}
 
 func (x *DeleteResourceDomainRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_domain_v1_domain_proto_msgTypes[9]
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -631,7 +696,7 @@ func (x *DeleteResourceDomainRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteResourceDomainRequest.ProtoReflect.Descriptor instead.
 func (*DeleteResourceDomainRequest) Descriptor() ([]byte, []int) {
-	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{9}
+	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *DeleteResourceDomainRequest) GetDomainId() string {
@@ -650,7 +715,7 @@ type DeleteResourceDomainResponse struct {
 
 func (x *DeleteResourceDomainResponse) Reset() {
 	*x = DeleteResourceDomainResponse{}
-	mi := &file_loco_domain_v1_domain_proto_msgTypes[10]
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -662,7 +727,7 @@ func (x *DeleteResourceDomainResponse) String() string {
 func (*DeleteResourceDomainResponse) ProtoMessage() {}
 
 func (x *DeleteResourceDomainResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_domain_v1_domain_proto_msgTypes[10]
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -675,7 +740,7 @@ func (x *DeleteResourceDomainResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteResourceDomainResponse.ProtoReflect.Descriptor instead.
 func (*DeleteResourceDomainResponse) Descriptor() ([]byte, []int) {
-	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{10}
+	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{11}
 }
 
 // CheckDomainAvailabilityRequest is the request to check if a domain is available.
@@ -688,7 +753,7 @@ type CheckDomainAvailabilityRequest struct {
 
 func (x *CheckDomainAvailabilityRequest) Reset() {
 	*x = CheckDomainAvailabilityRequest{}
-	mi := &file_loco_domain_v1_domain_proto_msgTypes[11]
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -700,7 +765,7 @@ func (x *CheckDomainAvailabilityRequest) String() string {
 func (*CheckDomainAvailabilityRequest) ProtoMessage() {}
 
 func (x *CheckDomainAvailabilityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_domain_v1_domain_proto_msgTypes[11]
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -713,7 +778,7 @@ func (x *CheckDomainAvailabilityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckDomainAvailabilityRequest.ProtoReflect.Descriptor instead.
 func (*CheckDomainAvailabilityRequest) Descriptor() ([]byte, []int) {
-	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{11}
+	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *CheckDomainAvailabilityRequest) GetDomain() string {
@@ -733,7 +798,7 @@ type CheckDomainAvailabilityResponse struct {
 
 func (x *CheckDomainAvailabilityResponse) Reset() {
 	*x = CheckDomainAvailabilityResponse{}
-	mi := &file_loco_domain_v1_domain_proto_msgTypes[12]
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -745,7 +810,7 @@ func (x *CheckDomainAvailabilityResponse) String() string {
 func (*CheckDomainAvailabilityResponse) ProtoMessage() {}
 
 func (x *CheckDomainAvailabilityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_domain_v1_domain_proto_msgTypes[12]
+	mi := &file_loco_domain_v1_domain_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -758,7 +823,7 @@ func (x *CheckDomainAvailabilityResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckDomainAvailabilityResponse.ProtoReflect.Descriptor instead.
 func (*CheckDomainAvailabilityResponse) Descriptor() ([]byte, []int) {
-	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{12}
+	return file_loco_domain_v1_domain_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CheckDomainAvailabilityResponse) GetIsAvailable() bool {
@@ -786,7 +851,10 @@ const file_loco_domain_v1_domain_proto_rawDesc = "" +
 	"\x17app.app_domain_required\x12&app_domain is required for app domains\x1aJthis.domain_source != 1 || (has(this.app_domain) && this.app_domain != '')B\f\n" +
 	"\n" +
 	"_subdomainB\r\n" +
-	"\v_app_domain\"\xae\x03\n" +
+	"\v_app_domain\"=\n" +
+	"\rBucketAddress\x12\x1a\n" +
+	"\bendpoint\x18\x01 \x01(\tR\bendpoint\x12\x10\n" +
+	"\x03url\x18\x02 \x01(\tR\x03url\"\xf4\x03\n" +
 	"\x0eResourceDomain\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vresource_id\x18\x02 \x01(\tR\n" +
@@ -801,7 +869,8 @@ const file_loco_domain_v1_domain_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12%\n" +
 	"\x0eenvironment_id\x18\n" +
-	" \x01(\tR\renvironmentIdB\x12\n" +
+	" \x01(\tR\renvironmentId\x12D\n" +
+	"\x0ebucket_address\x18\v \x01(\v2\x1d.loco.domain.v1.BucketAddressR\rbucketAddressB\x12\n" +
 	"\x10_subdomain_labelB\r\n" +
 	"\v_app_domain\"H\n" +
 	"\x15ListAppDomainsRequest\x12/\n" +
@@ -854,48 +923,50 @@ func file_loco_domain_v1_domain_proto_rawDescGZIP() []byte {
 }
 
 var file_loco_domain_v1_domain_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_loco_domain_v1_domain_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_loco_domain_v1_domain_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_loco_domain_v1_domain_proto_goTypes = []any{
 	(DomainSource)(0),                       // 0: loco.domain.v1.DomainSource
 	(*AppDomain)(nil),                       // 1: loco.domain.v1.AppDomain
 	(*DomainInput)(nil),                     // 2: loco.domain.v1.DomainInput
-	(*ResourceDomain)(nil),                  // 3: loco.domain.v1.ResourceDomain
-	(*ListAppDomainsRequest)(nil),           // 4: loco.domain.v1.ListAppDomainsRequest
-	(*ListAppDomainsResponse)(nil),          // 5: loco.domain.v1.ListAppDomainsResponse
-	(*CreateResourceDomainRequest)(nil),     // 6: loco.domain.v1.CreateResourceDomainRequest
-	(*CreateResourceDomainResponse)(nil),    // 7: loco.domain.v1.CreateResourceDomainResponse
-	(*UpdateResourceDomainRequest)(nil),     // 8: loco.domain.v1.UpdateResourceDomainRequest
-	(*UpdateResourceDomainResponse)(nil),    // 9: loco.domain.v1.UpdateResourceDomainResponse
-	(*DeleteResourceDomainRequest)(nil),     // 10: loco.domain.v1.DeleteResourceDomainRequest
-	(*DeleteResourceDomainResponse)(nil),    // 11: loco.domain.v1.DeleteResourceDomainResponse
-	(*CheckDomainAvailabilityRequest)(nil),  // 12: loco.domain.v1.CheckDomainAvailabilityRequest
-	(*CheckDomainAvailabilityResponse)(nil), // 13: loco.domain.v1.CheckDomainAvailabilityResponse
-	(*timestamppb.Timestamp)(nil),           // 14: google.protobuf.Timestamp
-	(*fieldmaskpb.FieldMask)(nil),           // 15: google.protobuf.FieldMask
+	(*BucketAddress)(nil),                   // 3: loco.domain.v1.BucketAddress
+	(*ResourceDomain)(nil),                  // 4: loco.domain.v1.ResourceDomain
+	(*ListAppDomainsRequest)(nil),           // 5: loco.domain.v1.ListAppDomainsRequest
+	(*ListAppDomainsResponse)(nil),          // 6: loco.domain.v1.ListAppDomainsResponse
+	(*CreateResourceDomainRequest)(nil),     // 7: loco.domain.v1.CreateResourceDomainRequest
+	(*CreateResourceDomainResponse)(nil),    // 8: loco.domain.v1.CreateResourceDomainResponse
+	(*UpdateResourceDomainRequest)(nil),     // 9: loco.domain.v1.UpdateResourceDomainRequest
+	(*UpdateResourceDomainResponse)(nil),    // 10: loco.domain.v1.UpdateResourceDomainResponse
+	(*DeleteResourceDomainRequest)(nil),     // 11: loco.domain.v1.DeleteResourceDomainRequest
+	(*DeleteResourceDomainResponse)(nil),    // 12: loco.domain.v1.DeleteResourceDomainResponse
+	(*CheckDomainAvailabilityRequest)(nil),  // 13: loco.domain.v1.CheckDomainAvailabilityRequest
+	(*CheckDomainAvailabilityResponse)(nil), // 14: loco.domain.v1.CheckDomainAvailabilityResponse
+	(*timestamppb.Timestamp)(nil),           // 15: google.protobuf.Timestamp
+	(*fieldmaskpb.FieldMask)(nil),           // 16: google.protobuf.FieldMask
 }
 var file_loco_domain_v1_domain_proto_depIdxs = []int32{
 	0,  // 0: loco.domain.v1.DomainInput.domain_source:type_name -> loco.domain.v1.DomainSource
 	0,  // 1: loco.domain.v1.ResourceDomain.domain_source:type_name -> loco.domain.v1.DomainSource
-	14, // 2: loco.domain.v1.ResourceDomain.created_at:type_name -> google.protobuf.Timestamp
-	14, // 3: loco.domain.v1.ResourceDomain.updated_at:type_name -> google.protobuf.Timestamp
-	1,  // 4: loco.domain.v1.ListAppDomainsResponse.app_domains:type_name -> loco.domain.v1.AppDomain
-	2,  // 5: loco.domain.v1.CreateResourceDomainRequest.domain:type_name -> loco.domain.v1.DomainInput
-	15, // 6: loco.domain.v1.UpdateResourceDomainRequest.update_mask:type_name -> google.protobuf.FieldMask
-	4,  // 7: loco.domain.v1.DomainService.ListAppDomains:input_type -> loco.domain.v1.ListAppDomainsRequest
-	6,  // 8: loco.domain.v1.DomainService.CreateResourceDomain:input_type -> loco.domain.v1.CreateResourceDomainRequest
-	8,  // 9: loco.domain.v1.DomainService.UpdateResourceDomain:input_type -> loco.domain.v1.UpdateResourceDomainRequest
-	10, // 10: loco.domain.v1.DomainService.DeleteResourceDomain:input_type -> loco.domain.v1.DeleteResourceDomainRequest
-	12, // 11: loco.domain.v1.DomainService.CheckDomainAvailability:input_type -> loco.domain.v1.CheckDomainAvailabilityRequest
-	5,  // 12: loco.domain.v1.DomainService.ListAppDomains:output_type -> loco.domain.v1.ListAppDomainsResponse
-	7,  // 13: loco.domain.v1.DomainService.CreateResourceDomain:output_type -> loco.domain.v1.CreateResourceDomainResponse
-	9,  // 14: loco.domain.v1.DomainService.UpdateResourceDomain:output_type -> loco.domain.v1.UpdateResourceDomainResponse
-	11, // 15: loco.domain.v1.DomainService.DeleteResourceDomain:output_type -> loco.domain.v1.DeleteResourceDomainResponse
-	13, // 16: loco.domain.v1.DomainService.CheckDomainAvailability:output_type -> loco.domain.v1.CheckDomainAvailabilityResponse
-	12, // [12:17] is the sub-list for method output_type
-	7,  // [7:12] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	15, // 2: loco.domain.v1.ResourceDomain.created_at:type_name -> google.protobuf.Timestamp
+	15, // 3: loco.domain.v1.ResourceDomain.updated_at:type_name -> google.protobuf.Timestamp
+	3,  // 4: loco.domain.v1.ResourceDomain.bucket_address:type_name -> loco.domain.v1.BucketAddress
+	1,  // 5: loco.domain.v1.ListAppDomainsResponse.app_domains:type_name -> loco.domain.v1.AppDomain
+	2,  // 6: loco.domain.v1.CreateResourceDomainRequest.domain:type_name -> loco.domain.v1.DomainInput
+	16, // 7: loco.domain.v1.UpdateResourceDomainRequest.update_mask:type_name -> google.protobuf.FieldMask
+	5,  // 8: loco.domain.v1.DomainService.ListAppDomains:input_type -> loco.domain.v1.ListAppDomainsRequest
+	7,  // 9: loco.domain.v1.DomainService.CreateResourceDomain:input_type -> loco.domain.v1.CreateResourceDomainRequest
+	9,  // 10: loco.domain.v1.DomainService.UpdateResourceDomain:input_type -> loco.domain.v1.UpdateResourceDomainRequest
+	11, // 11: loco.domain.v1.DomainService.DeleteResourceDomain:input_type -> loco.domain.v1.DeleteResourceDomainRequest
+	13, // 12: loco.domain.v1.DomainService.CheckDomainAvailability:input_type -> loco.domain.v1.CheckDomainAvailabilityRequest
+	6,  // 13: loco.domain.v1.DomainService.ListAppDomains:output_type -> loco.domain.v1.ListAppDomainsResponse
+	8,  // 14: loco.domain.v1.DomainService.CreateResourceDomain:output_type -> loco.domain.v1.CreateResourceDomainResponse
+	10, // 15: loco.domain.v1.DomainService.UpdateResourceDomain:output_type -> loco.domain.v1.UpdateResourceDomainResponse
+	12, // 16: loco.domain.v1.DomainService.DeleteResourceDomain:output_type -> loco.domain.v1.DeleteResourceDomainResponse
+	14, // 17: loco.domain.v1.DomainService.CheckDomainAvailability:output_type -> loco.domain.v1.CheckDomainAvailabilityResponse
+	13, // [13:18] is the sub-list for method output_type
+	8,  // [8:13] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_loco_domain_v1_domain_proto_init() }
@@ -904,15 +975,15 @@ func file_loco_domain_v1_domain_proto_init() {
 		return
 	}
 	file_loco_domain_v1_domain_proto_msgTypes[1].OneofWrappers = []any{}
-	file_loco_domain_v1_domain_proto_msgTypes[2].OneofWrappers = []any{}
-	file_loco_domain_v1_domain_proto_msgTypes[7].OneofWrappers = []any{}
+	file_loco_domain_v1_domain_proto_msgTypes[3].OneofWrappers = []any{}
+	file_loco_domain_v1_domain_proto_msgTypes[8].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_domain_v1_domain_proto_rawDesc), len(file_loco_domain_v1_domain_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   13,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

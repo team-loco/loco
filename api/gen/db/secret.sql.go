@@ -106,6 +106,10 @@ SELECT r.id, r.slug, r.type,
        dom.domain AS domain,
        dom.app_domain AS app_domain,
        b.bucket_name AS bucket_name,
+       COALESCE((
+           SELECT h.hostname FROM bucket_hostnames h
+           WHERE h.resource_id = b.resource_id AND h.environment_id = b.environment_id
+       ), '')::text AS bucket_hostname,
        b.access_key_id AS bucket_access_key_id,
        b.keys_created_at AS bucket_keys_created_at,
        b.previous_expires_at AS bucket_previous_keys_expire_at
@@ -134,6 +138,7 @@ type GetEnvironmentTargetRow struct {
 	Domain                     *string      `json:"domain"`
 	AppDomain                  *string      `json:"appDomain"`
 	BucketName                 *string      `json:"bucketName"`
+	BucketHostname             string       `json:"bucketHostname"`
 	BucketAccessKeyID          *string      `json:"bucketAccessKeyId"`
 	BucketKeysCreatedAt        *time.Time   `json:"bucketKeysCreatedAt"`
 	BucketPreviousKeysExpireAt *time.Time   `json:"bucketPreviousKeysExpireAt"`
@@ -153,6 +158,7 @@ func (q *Queries) GetEnvironmentTarget(ctx context.Context, arg GetEnvironmentTa
 		&i.Domain,
 		&i.AppDomain,
 		&i.BucketName,
+		&i.BucketHostname,
 		&i.BucketAccessKeyID,
 		&i.BucketKeysCreatedAt,
 		&i.BucketPreviousKeysExpireAt,
@@ -342,6 +348,10 @@ SELECT r.id, r.slug, r.type,
        dom.domain AS domain,
        dom.app_domain AS app_domain,
        b.bucket_name AS bucket_name,
+       COALESCE((
+           SELECT h.hostname FROM bucket_hostnames h
+           WHERE h.resource_id = b.resource_id AND h.environment_id = b.environment_id
+       ), '')::text AS bucket_hostname,
        b.access_key_id AS bucket_access_key_id,
        b.keys_created_at AS bucket_keys_created_at,
        b.previous_expires_at AS bucket_previous_keys_expire_at
@@ -370,13 +380,14 @@ type ListEnvironmentTargetsRow struct {
 	Domain                     *string      `json:"domain"`
 	AppDomain                  *string      `json:"appDomain"`
 	BucketName                 *string      `json:"bucketName"`
+	BucketHostname             string       `json:"bucketHostname"`
 	BucketAccessKeyID          *string      `json:"bucketAccessKeyId"`
 	BucketKeysCreatedAt        *time.Time   `json:"bucketKeysCreatedAt"`
 	BucketPreviousKeysExpireAt *time.Time   `json:"bucketPreviousKeysExpireAt"`
 }
 
 // Every resource of the workspace with what references to it read in the environment: its stored
-// configuration and run settings, its domain there and, for a bucket, its name and keys.
+// configuration and run settings, its domain there and, for a bucket, its name, its store's hostname and keys.
 func (q *Queries) ListEnvironmentTargets(ctx context.Context, arg ListEnvironmentTargetsParams) ([]ListEnvironmentTargetsRow, error) {
 	rows, err := q.db.Query(ctx, listEnvironmentTargets, arg.EnvironmentID, arg.WorkspaceID)
 	if err != nil {
@@ -395,6 +406,7 @@ func (q *Queries) ListEnvironmentTargets(ctx context.Context, arg ListEnvironmen
 			&i.Domain,
 			&i.AppDomain,
 			&i.BucketName,
+			&i.BucketHostname,
 			&i.BucketAccessKeyID,
 			&i.BucketKeysCreatedAt,
 			&i.BucketPreviousKeysExpireAt,

@@ -38,10 +38,10 @@ import { useNow } from "@/hooks/useNow";
 import { useOrgLimitDetails } from "@/hooks/useOrgLimits";
 import { useWidth } from "@/hooks/useWidth";
 import { workspaceResourcesKey } from "@/hooks/workspace-resources";
-import { bucketAddress, configuredBucket, s3Endpoint } from "@/lib/bucket";
+import { bucketAddress, configuredBucket } from "@/lib/bucket";
 import { describeRules } from "@/lib/bucket-expiry";
 import { toastConnectError } from "@/lib/error-handler";
-import { environmentDomain, environmentStatus } from "@/lib/resource-status";
+import { environmentStatus } from "@/lib/resource-status";
 import { resourcesPath, withEnv } from "@/lib/routes";
 import { maybeTsMs } from "@/lib/time";
 import { toast } from "@/lib/toast";
@@ -109,9 +109,7 @@ export function BucketPage({
 	const notice = bucketNotice(status);
 	const uploadsPaused = useOrgLimitDetails(activeOrgId ?? "")?.bucketWritesPaused === true;
 	const bucket = configuredBucket(resource, envId);
-	const domain = environmentDomain(resource, environmentId);
-	const address = bucketAddress(domain);
-	const endpoint = s3Endpoint(mine?.outputs ?? [], domain);
+	const address = bucketAddress(resource, environmentId);
 
 	// The server decides whether the replaced keys still work, so the dialog reads a fresh answer.
 	const openRotate = () => {
@@ -160,7 +158,7 @@ export function BucketPage({
 							<ResourceStatusBadge status={status?.status} />
 						)}
 					</div>
-					{address !== null && <ResourceAddress url={address} copyName="Copy bucket address" />}
+					{address !== undefined && <ResourceAddress url={address.url} copyName="Copy bucket address" />}
 					{(resource.description ?? "") !== "" && <p className="m-0 text-[13.5px] text-fg2">{resource.description}</p>}
 				</div>
 				<div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
@@ -184,7 +182,7 @@ export function BucketPage({
 							<EllipsisIcon />
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="end" className="w-auto min-w-[200px] rounded-lg p-1">
-							<BucketCopyItems address={address} endpoint={endpoint} />
+							<BucketCopyItems address={address} />
 							<DropdownMenuItem
 								disabled={!canWrite || bucket === undefined}
 								title={canWrite ? undefined : NEEDS_WRITE}

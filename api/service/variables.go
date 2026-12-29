@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/bucketaddress"
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/varref"
@@ -57,7 +58,7 @@ func listEnvironmentTargets(
 func environmentTargets(rows []genDb.ListEnvironmentTargetsRow) ([]environmentTarget, error) {
 	targets := make([]environmentTarget, 0, len(rows))
 	for _, row := range rows {
-		unaddressed := row.BucketName == nil || row.AppDomain == nil
+		unaddressed := row.BucketName == nil || row.Domain == nil
 		if row.Type == genDb.ResourceTypeBucket && unaddressed {
 			continue
 		}
@@ -77,12 +78,14 @@ func environmentTargets(rows []genDb.ListEnvironmentTargetsRow) ([]environmentTa
 			target.Port = spec.GetService().GetRouting().GetPort()
 			target.Env = run.GetEnv()
 			if row.BucketName != nil {
+				address := bucketaddress.Of(*row.Domain, row.BucketHostname)
 				target.Bucket = &varref.Bucket{
-					Endpoint:      s3Endpoint(spec.GetBucket().GetRegion(), *row.AppDomain),
-					Name:          *row.BucketName,
-					Region:        spec.GetBucket().GetRegion(),
-					AccessKeyID:   *row.BucketAccessKeyID,
-					SecretKeyName: bucketSecretName(row.ID, *row.BucketAccessKeyID),
+					Endpoint:       address.Endpoint,
+					ForcePathStyle: address.PathStyle,
+					Name:           *row.BucketName,
+					Region:         spec.GetBucket().GetRegion(),
+					AccessKeyID:    *row.BucketAccessKeyID,
+					SecretKeyName:  bucketSecretName(row.ID, *row.BucketAccessKeyID),
 				}
 			}
 		}

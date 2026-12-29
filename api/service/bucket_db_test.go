@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -21,8 +22,10 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/team-loco/loco/api/audit"
+	"github.com/team-loco/loco/api/authz/actions"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/pkg/bucketaddress"
 	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/varref"
@@ -45,6 +48,7 @@ const (
 	testBucketSlug      = "media"
 	testBucketAppDomain = "apps.test"
 	testBucketS3Domain  = "s3." + testRegion + "." + testBucketAppDomain
+	testStoreHostname   = "s3-" + testRegion + "." + testBucketAppDomain
 )
 
 // bucketFixture is a bucket created through the API in the deploy fixture's workspace.
@@ -593,6 +597,107 @@ func TestRevealBucketKeysNeedsWriteAndIsAudited(t *testing.T) {
 	}
 	if revealed != 1 {
 		t.Fatalf("%d %s records, want 1", revealed, audit.ResourceKeysRevealed)
+	}
+}
+
+// addresses reads every place that states the fixture bucket's address and fails unless each says want, and that
+// clients need path style exactly when pathStyle.
+func (b *bucketFixture) addresses(t *testing.T, domain, endpoint, address string, pathStyle bool) {
+	t.Helper()
+	target, err := b.resources.bucketTarget(
+		b.as(t, genDb.ScopeRead), b.bucketID.String(), b.envID.String(), actions.GetResource,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (bucketaddress.Address{Endpoint: endpoint, URL: address, PathStyle: pathStyle}); target.address != want {
+		t.Errorf("the API's own client reaches %+v, want %+v", target.address, want)
+	}
+	listed, err := b.resources.ListResourceOutputs(b.as(t, genDb.ScopeRead), &resourcev1.ListResourceOutputsRequest{
+		EnvironmentId: b.envID.String(), ResourceId: b.bucketID.String(),
+	})
+	if err != nil || len(listed.GetResources()) != 1 {
+		t.Fatalf("list bucket outputs: %v %v", listed, err)
+	}
+	values := map[string]string{}
+	for _, output := range listed.GetResources()[0].GetOutputs() {
+		values[output.GetKey()] = output.GetValue()
+	}
+	if values[varref.S3Endpoint] != endpoint || values[varref.S3ForcePathStyle] != strconv.FormatBool(pathStyle) {
+		t.Errorf("outputs = %v, want endpoint %s and path style %v", values, endpoint, pathStyle)
+	}
+	got, err := b.resources.GetResource(b.as(t, genDb.ScopeRead), &resourcev1.GetResourceRequest{
+		Key: &resourcev1.GetResourceRequest_ResourceId{ResourceId: b.bucketID.String()},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stated := got.GetResource().GetDomains()[0]
+	if stated.GetDomain() != domain || stated.GetBucketAddress().GetEndpoint() != endpoint ||
+		stated.GetBucketAddress().GetUrl() != address {
+		t.Errorf("resource domain = %v, want %s, endpoint %s and URL %s", stated, domain, endpoint, address)
+	}
+}
+
+func (b *bucketFixture) setStoreHostname(t *testing.T, clusterID uuid.UUID, hostname string) {
+	t.Helper()
+	if _, err := b.pool.Exec(
+		t.Context(), `UPDATE clusters SET object_store_hostname = $2 WHERE id = $1`, clusterID, hostname,
+	); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestABucketsAddressFollowsTheHostnameOfTheStoreThatHoldsIt(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	regionDomain := b.name + "." + testBucketS3Domain
+	atRegion := func() {
+		t.Helper()
+		b.addresses(t, regionDomain, "https://"+testBucketS3Domain, "https://"+regionDomain, false)
+	}
+	atRegion()
+
+	for _, hostname := range []string{testStoreHostname, "files.example.test"} {
+		b.setStoreHostname(t, b.clusterID, hostname)
+		b.addresses(t, hostname, "https://"+hostname, "https://"+hostname+"/"+b.name, true)
+	}
+
+	var other uuid.UUID
+	if err := b.pool.QueryRow(t.Context(), `
+INSERT INTO clusters (name, region, provider, is_active, is_default, domains, object_store, object_store_hostname)
+VALUES ('newer', $1, 'kubernetes', true, true, ARRAY[$2], true, 'newer.example.test') RETURNING id`,
+		testRegion, testBucketAppDomain).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	b.addresses(t, "files.example.test", "https://files.example.test", "https://files.example.test/"+b.name, true)
+
+	b.setStoreHostname(t, b.clusterID, "")
+	atRegion()
+}
+
+func TestABucketAtItsStoresHostnameNeedsNoAppDomain(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	unserved := func() []string {
+		t.Helper()
+		var domains []string
+		if err := b.pool.QueryRow(t.Context(),
+			`SELECT unserved_domains FROM resource_region_inputs WHERE resource_id = $1`, b.bucketID,
+		).Scan(&domains); err != nil {
+			t.Fatal(err)
+		}
+		return domains
+	}
+	if _, err := b.pool.Exec(t.Context(), `UPDATE clusters SET domains = ARRAY['other.test']`); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{b.name + "." + testBucketS3Domain}; !slices.Equal(unserved(), want) {
+		t.Fatalf("unserved domains = %v, want %v", unserved(), want)
+	}
+	b.setStoreHostname(t, b.clusterID, testStoreHostname)
+	if got := unserved(); len(got) != 0 {
+		t.Fatalf("unserved domains at the store's hostname = %v, want none", got)
 	}
 }
 

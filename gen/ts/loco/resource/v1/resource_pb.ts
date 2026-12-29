@@ -3442,8 +3442,8 @@ export type ResourceOutput = Message<"loco.resource.v1.ResourceOutput"> & {
 
   /**
    * built_in is true for the outputs Loco provides: PRIVATE_HOST, PORT, PRIVATE_URL and
-   * PUBLIC_URL for a service; S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID and
-   * S3_SECRET_ACCESS_KEY for a bucket. The others are the resource's variables.
+   * PUBLIC_URL for a service; S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_FORCE_PATH_STYLE,
+   * S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY for a bucket. The others are the resource's variables.
    *
    * @generated from field: bool built_in = 3;
    */
@@ -3479,8 +3479,8 @@ export type ResourceOutputJson = {
 
   /**
    * built_in is true for the outputs Loco provides: PRIVATE_HOST, PORT, PRIVATE_URL and
-   * PUBLIC_URL for a service; S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID and
-   * S3_SECRET_ACCESS_KEY for a bucket. The others are the resource's variables.
+   * PUBLIC_URL for a service; S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_FORCE_PATH_STYLE,
+   * S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY for a bucket. The others are the resource's variables.
    *
    * @generated from field: bool built_in = 3;
    */

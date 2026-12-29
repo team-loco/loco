@@ -20,6 +20,7 @@ const (
 	testAgentNamespace   = "loco-system"
 	testControlPlaneURL  = "https://api.loco.test"
 	testAgentVersion     = "sha-test"
+	testStoreHostname    = "s3-us-ny-1.apps.test"
 	testIngestSecret     = "loco-otlp-exporter" //nolint:gosec
 	testIngestSecretKey  = "token"
 	testIngestNamespaces = "observability,observability-node"
@@ -55,6 +56,7 @@ func agentEnv() map[string]string {
 		envAppDomains:               "apps.test,other.test",
 		envRegion:                   "us-ca-1",
 		envObjectStore:              strconv.FormatBool(true),
+		envObjectStoreHostname:      testStoreHostname,
 		envRegistryAuth:             locoControllerV1.RegistryAuthToken,
 		envRegistryCheckInterval:    "6m",
 		envProbeAddress:             ":8081",
@@ -113,6 +115,7 @@ func TestParseAgentConfigReadsTheEnvironment(t *testing.T) {
 		ProbeAddress:             ":8081",
 		Metrics:                  true,
 		ObjectStore:              true,
+		ObjectStoreHostname:      testStoreHostname,
 	}
 	if !reflect.DeepEqual(*cfg, want) {
 		t.Errorf("config = %+v, want %+v", *cfg, want)

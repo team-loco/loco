@@ -145,6 +145,25 @@ func TestDesired(t *testing.T) {
 			},
 		},
 		{
+			name:    "an object store with a hostname adds that name alone, under an allowed domain only",
+			allowed: []string{testDomain},
+			clusters: []Cluster{
+				{
+					Region: testRegion, Domains: []string{testDomain}, ObjectStore: true,
+					ObjectStoreHostname: "s3-us-ca-1.apps.test", Addresses: []string{testIPFirst},
+				},
+				{
+					Region: testOtherRegion, Domains: []string{testDomain}, ObjectStore: true,
+					ObjectStoreHostname: "s3.other.test", Addresses: []string{testIPSecond},
+				},
+			},
+			want: []Record{
+				{Name: testAppsWildcard, Type: TypeA, Targets: []string{testIPFirst}},
+				{Name: "s3-us-ca-1.apps.test", Type: TypeA, Targets: []string{testIPFirst}},
+			},
+			refused: []string{"s3.other.test"},
+		},
+		{
 			name: "the first cluster serving a domain holds its wildcard",
 			clusters: []Cluster{
 				{Region: testRegion, Domains: []string{testDomain}, Addresses: []string{testIPFirst}},

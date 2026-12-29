@@ -3,16 +3,9 @@ import { expect, test } from "bun:test";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { MetricPointSchema, MetricSeriesSchema } from "@gen/loco/observability/v1/observability_pb";
+import { ResourceSchema } from "@gen/loco/resource/v1/resource_pb";
 
-import {
-	bucketAddress,
-	formatBinary,
-	latestGauge,
-	locoYamlSnippet,
-	regionEndpoint,
-	s3Endpoint,
-	ttfbMillis,
-} from "./bucket";
+import { bucketAddress, formatBinary, latestGauge, locoYamlSnippet, ttfbMillis } from "./bucket";
 
 test("the loco.yaml snippet refers to every variable and copies no value", () => {
 	expect(locoYamlSnippet("uploads")).toBe(`services:
@@ -21,6 +14,7 @@ test("the loco.yaml snippet refers to every variable and copies no value", () =>
       S3_ENDPOINT: \${{ uploads.S3_ENDPOINT }}
       S3_REGION: \${{ uploads.S3_REGION }}
       S3_BUCKET: \${{ uploads.S3_BUCKET }}
+      S3_FORCE_PATH_STYLE: \${{ uploads.S3_FORCE_PATH_STYLE }}
       S3_ACCESS_KEY_ID: \${{ uploads.S3_ACCESS_KEY_ID }}
       S3_SECRET_ACCESS_KEY: \${{ uploads.S3_SECRET_ACCESS_KEY }}
 `);
@@ -43,14 +37,6 @@ test("a first byte time that is not a number is missing", () => {
 	expect(ttfbMillis(0)).toBe(0);
 });
 
-test("a bucket's address is its URL and the region's endpoint is that address without the bucket's name", () => {
-	const domain = "uploads-3fa1.s3.us-ca-1.apps.example.test";
-	expect(bucketAddress(domain)).toBe("https://uploads-3fa1.s3.us-ca-1.apps.example.test");
-	expect(regionEndpoint(domain)).toBe("https://s3.us-ca-1.apps.example.test");
-	expect(bucketAddress(null)).toBeNull();
-	expect(regionEndpoint(null)).toBeNull();
-});
-
 test("stored bytes read in binary units", () => {
 	expect(formatBinary(0)).toBe("0 B");
 	expect(formatBinary(1536)).toBe("1.5 KiB");
@@ -58,9 +44,19 @@ test("stored bytes read in binary units", () => {
 	expect(formatBinary(1_000_000_000)).toBe("953.7 MiB");
 });
 
-test("the endpoint is the S3_ENDPOINT output, else the bucket's address without its name", () => {
-	const outputs = [{ key: "S3_ENDPOINT", value: "https://s3.us-ca-1.example.test" }];
-	expect(s3Endpoint(outputs, "uploads-3fa1.s3.us-ca-1.example.test")).toBe("https://s3.us-ca-1.example.test");
-	expect(s3Endpoint([], "uploads-3fa1.s3.us-ca-1.example.test")).toBe("https://s3.us-ca-1.example.test");
-	expect(s3Endpoint([{ key: "S3_ENDPOINT", value: "" }], null)).toBeNull();
+test("a bucket's address is the one the API gives its environment", () => {
+	const resource = create(ResourceSchema, {
+		domains: [
+			{
+				environmentId: "env-1",
+				bucketAddress: { endpoint: "https://s3.example.test", url: "https://s3.example.test/a" },
+			},
+			{
+				environmentId: "env-2",
+				bucketAddress: { endpoint: "https://s3.example.test", url: "https://s3.example.test/b" },
+			},
+		],
+	});
+	expect(bucketAddress(resource, "env-2")?.url).toBe("https://s3.example.test/b");
+	expect(bucketAddress(resource, "env-3")).toBeUndefined();
 });

@@ -28,13 +28,14 @@ func (a *Agent) heartbeat(ctx context.Context) *agentv1.Heartbeat {
 	health := a.getHealth(ctx)
 	gateway, read := a.readGateway(ctx)
 	return &agentv1.Heartbeat{
-		Capacity:         capacity,
-		Health:           health,
-		Role:             a.cfg.Role,
-		Domains:          gateway.Domains,
-		ObjectStore:      a.cfg.ObjectStore,
-		GatewayAddresses: gateway.Addresses,
-		GatewayUnread:    !read,
+		Capacity:            capacity,
+		Health:              health,
+		Role:                a.cfg.Role,
+		Domains:             gateway.Domains,
+		ObjectStore:         a.cfg.ObjectStore,
+		ObjectStoreHostname: a.cfg.ObjectStoreHostname,
+		GatewayAddresses:    gateway.Addresses,
+		GatewayUnread:       !read,
 	}
 }
 

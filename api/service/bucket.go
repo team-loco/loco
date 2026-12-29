@@ -21,7 +21,7 @@ import (
 	"github.com/team-loco/loco/api/authz/actions"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/pkg/appdomain"
+	"github.com/team-loco/loco/api/pkg/bucketaddress"
 	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/secretkeys"
@@ -126,12 +126,6 @@ func newBucketName(slug string) string {
 		slug = strings.TrimRight(slug[:63-len(tag)], "-")
 	}
 	return slug + tag
-}
-
-// s3Endpoint is the URL of a region's S3 endpoint under an app domain its cluster serves; each
-// bucket is the label in front of its host. App domains span regions, so the host names the region.
-func s3Endpoint(region, appDomain string) string {
-	return "https://" + appdomain.S3Label + "." + region + "." + appDomain
 }
 
 // bucketSecretPrefix starts the name of every secrets row that holds a bucket's secret key.
@@ -434,9 +428,10 @@ func (p *BucketPlacer) createBucket(
 		return uuid.Nil, err
 	}
 	appDomain := cluster.Domains[0]
-	label := name + "." + appdomain.S3Label + "." + cluster.Region
+	domain := name + "." + bucketaddress.RegionHost(cluster.Region, appDomain)
+	label := strings.TrimSuffix(domain, "."+appDomain)
 	_, err = qtx.CreateResourceDomain(ctx, genDb.CreateResourceDomainParams{
-		ResourceID: resource.ID, EnvironmentID: keys.env.ID, Domain: label + "." + appDomain,
+		ResourceID: resource.ID, EnvironmentID: keys.env.ID, Domain: domain,
 		DomainSource: genDb.DomainSourceApp, SubdomainLabel: &label, AppDomain: &appDomain,
 	})
 	if err != nil {
@@ -749,8 +744,7 @@ type bucketTarget struct {
 	resource genDb.Resource
 	env      genDb.Environment
 	bucket   genDb.Bucket
-	// appDomain is the app domain its region's S3 endpoint is under.
-	appDomain string
+	address  bucketaddress.Address
 }
 
 // bucketTarget authorizes action on the bucket and reads it in the environment.
@@ -790,7 +784,7 @@ func (s *ResourceServer) bucketTarget(
 	if env.WorkspaceID != resource.WorkspaceID {
 		return bucketTarget{}, ErrEnvironmentNotFound
 	}
-	row, err := s.queries.GetBucketWithAppDomain(ctx, genDb.GetBucketWithAppDomainParams{
+	row, err := s.queries.GetBucketWithDomain(ctx, genDb.GetBucketWithDomainParams{
 		ResourceID: resourceID, EnvironmentID: env.ID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -799,7 +793,10 @@ func (s *ResourceServer) bucketTarget(
 	if err != nil {
 		return bucketTarget{}, fmt.Errorf("get bucket: %w", err)
 	}
-	return bucketTarget{resource: resource, env: env, bucket: row.Bucket, appDomain: row.AppDomain}, nil
+	return bucketTarget{
+		resource: resource, env: env, bucket: row.Bucket,
+		address: bucketaddress.Of(row.Domain, row.BucketHostname),
+	}, nil
 }
 
 // bucketSecret is the secret key paired with the bucket's current access key id. It reads the

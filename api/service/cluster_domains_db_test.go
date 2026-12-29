@@ -12,6 +12,7 @@ import (
 
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/appdomain"
 	"github.com/team-loco/loco/api/reqctx"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
@@ -361,6 +362,35 @@ func (c *domainClient) addUnder(label, appDomain string) error {
 	}
 	_, err := c.server.CreateResourceDomain(c.ctx, req)
 	return err
+}
+
+func TestDomainRPCsRefuseAStoresHostname(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	client := newDomainClient(t, f)
+	f.serveDomains(t, testAppDomain)
+	hostname := "files." + testAppDomain
+	if _, err := f.pool.Exec(
+		t.Context(), `UPDATE clusters SET object_store_hostname = $2 WHERE id = $1`, f.otherCluster, hostname,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.add("ok." + testAppDomain); err != nil {
+		t.Fatalf("add ok: %v", err)
+	}
+	_, updateErr := client.server.UpdateResourceDomain(client.ctx, &domainv1.UpdateResourceDomainRequest{
+		DomainId: client.domainID(t, "ok."+testAppDomain), Domain: &hostname,
+	})
+	_, checkErr := client.server.CheckDomainAvailability(
+		client.ctx, &domainv1.CheckDomainAvailabilityRequest{Domain: hostname},
+	)
+	for call, err := range map[string]error{
+		"create": client.add(hostname), "update": updateErr, "check": checkErr,
+	} {
+		if err == nil || !strings.Contains(err.Error(), appdomain.ErrReservedHostname.Error()) {
+			t.Errorf("%s with the store's hostname: %v, want %v", call, err, appdomain.ErrReservedHostname)
+		}
+	}
 }
 
 func TestDomainRPCsRejectLabelsThatAreNotDNSLabels(t *testing.T) {

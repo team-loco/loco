@@ -13,11 +13,18 @@ stdout 'Address: https://uploads-1a2b3c4d\.s3\.us-ca-1\.apps\.loco\.test'
 stdout 'Expiry:  tmp/ after 7 days, every object after 365 days'
 stdout 'CORS:    https://app\.loco\.test, http://localhost:\*'
 
+# a bucket on a worker with an S3 hostname is a path of it.
+fakeapi bucket photos us-ca-1
+fakeapi bucket-hostname photos s3-us-ca-1.loco.test
+exec loco resource status photos
+stdout 'Address: https://s3-us-ca-1\.loco\.test/uploads-1a2b3c4d'
+
 # the outputs come from the bucket alone, which read on the bucket is enough for.
 exec loco resource outputs uploads
 stdout '^S3_ENDPOINT=https://s3\.us-ca-1\.apps\.loco\.test$'
 stdout '^S3_REGION=us-ca-1$'
 stdout '^S3_BUCKET=uploads-1a2b3c4d$'
+stdout '^S3_FORCE_PATH_STYLE=false$'
 stdout '^S3_ACCESS_KEY_ID=AKFAKEBUCKETKEY00001$'
 stdout '^S3_SECRET_ACCESS_KEY=$'
 stderr '^S3_SECRET_ACCESS_KEY is hidden; pass --reveal to print it\.$'

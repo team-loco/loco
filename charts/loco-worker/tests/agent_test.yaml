@@ -92,6 +92,23 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: LOCO_OBJECT_STORE, value: "true"}
+  - it: tells the agent the object store's hostname
+    set:
+      objectStore.enabled: true
+      objectStore.hostname: s3-us-ny-1.apps.test
+    template: templates/agent-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_OBJECT_STORE_HOSTNAME, value: s3-us-ny-1.apps.test}
+  - it: reports no hostname for an object store that does not run
+    set:
+      objectStore.hostname: s3-us-ny-1.apps.test
+    template: templates/agent-deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_OBJECT_STORE_HOSTNAME, value: s3-us-ny-1.apps.test}
   - it: reads the app domains, Gateway and Certificate the chart renders
     asserts:
       - contains:

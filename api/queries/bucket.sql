@@ -7,9 +7,13 @@ ON CONFLICT (bucket_name) DO NOTHING;
 -- name: GetBucket :one
 SELECT * FROM buckets WHERE resource_id = $1 AND environment_id = $2;
 
--- name: GetBucketWithAppDomain :one
--- A bucket with the app domain of its region's cluster, which its S3 endpoint is under.
-SELECT sqlc.embed(b), d.app_domain::text AS app_domain
+-- name: GetBucketWithDomain :one
+-- A bucket with its domain and the hostname of the store that holds it, or '' without one.
+SELECT sqlc.embed(b), d.domain,
+    COALESCE((
+        SELECT h.hostname FROM bucket_hostnames h
+        WHERE h.resource_id = b.resource_id AND h.environment_id = b.environment_id
+    ), '')::text AS bucket_hostname
 FROM buckets b
 JOIN resource_domains d ON d.resource_id = b.resource_id AND d.environment_id = b.environment_id
 WHERE b.resource_id = $1 AND b.environment_id = $2;

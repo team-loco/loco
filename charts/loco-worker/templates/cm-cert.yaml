@@ -1,5 +1,6 @@
 {{- if not .Values.certManager.existingTLSSecret }}
 {{- $domains := .Values.global.domain.apps }}
+{{- $issueS3 := and .Values.objectStore.enabled (not .Values.objectStore.existingTLSSecret) }}
 {{- $owners := dict }}
 {{- range $name := .Values.certManager.additionalDNSNames }}
 {{- $owner := "" }}
@@ -30,7 +31,7 @@ spec:
         - {{ $name | quote }}
         {{- end }}
         {{- end }}
-{{- if and $.Values.objectStore.enabled (not $.Values.objectStore.existingTLSSecret) }}
+{{- if and $issueS3 (not $.Values.objectStore.hostname) }}
 {{- $wildcard := printf "*.%s" (include "loco-worker.objectStoreDomain" (list $ $domain)) }}
 ---
 apiVersion: cert-manager.io/v1
@@ -63,5 +64,20 @@ spec:
     dnsNames:
         - {{ $endpoint | quote }}
 {{- end }}
+{{- end }}
+{{- if and $issueS3 .Values.objectStore.hostname }}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+    name: {{ include "loco-worker.objectStoreCertificate" (list $ .Values.objectStore.hostname) }}
+    namespace: {{ $.Release.Namespace }}
+spec:
+    secretName: {{ include "loco-worker.objectStoreTLSSecret" (list $ .Values.objectStore.hostname) }}
+    issuerRef:
+        name: {{ $.Values.certManager.issuer.name }}
+        kind: {{ $.Values.certManager.issuer.kind }}
+    dnsNames:
+        - {{ .Values.objectStore.hostname | quote }}
 {{- end }}
 {{- end }}

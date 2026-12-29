@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -27,6 +28,7 @@ const (
     env:
       S3_ENDPOINT: ${{ uploads.S3_ENDPOINT }}
       S3_BUCKET: ${{ uploads.S3_BUCKET }}
+      S3_FORCE_PATH_STYLE: ${{ uploads.S3_FORCE_PATH_STYLE }}
       S3_SECRET: ${{ uploads.S3_SECRET_ACCESS_KEY }}
     regions:
       us-ca-1: { cpu: 100m, memory: 64Mi, replicas: { min: 1, max: 1 } }
@@ -112,6 +114,84 @@ func TestApplyCreatesABucketBeforeTheServiceThatReadsIt(t *testing.T) {
 	}
 	if len(again.GetOperations()) != 0 || len(again.GetErrors()) != 0 {
 		t.Fatalf("plan after apply = %v, want no operations", again)
+	}
+}
+
+func TestApplyGivesAServiceTheHostnameOfTheStoreItsNewBucketIsOn(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	if _, err := f.pool.Exec(
+		t.Context(), `UPDATE clusters SET object_store_hostname = $1`, testStoreHostname,
+	); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := applyFile(t, f, applyBucketFile, applyOptions{}, f.applyScopes(t))
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	for _, started := range resp.GetDeployments() {
+		if started.GetService() != "api" {
+			continue
+		}
+		deployment, getErr := f.queries.GetDeploymentByID(t.Context(), uuid.MustParse(started.GetDeploymentId()))
+		if getErr != nil {
+			t.Fatal(getErr)
+		}
+		if env := deployment.PlainEnv; env["S3_ENDPOINT"] != "https://"+testStoreHostname ||
+			env["S3_FORCE_PATH_STYLE"] != strconv.FormatBool(true) {
+			t.Fatalf("service env = %v, want path style at %s", env, testStoreHostname)
+		}
+		return
+	}
+	t.Fatalf("deployments = %v, want the service's", resp.GetDeployments())
+}
+
+func TestApplyRefusesADomainAStoreAnswersAt(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	hostname := "files." + applyAppDomain
+	if _, err := f.pool.Exec(t.Context(), `
+INSERT INTO clusters (name, region, provider, is_active, is_default, object_store, object_store_hostname)
+VALUES ('paused', $1, 'kubernetes', false, false, true, $2)`, testRegion, hostname); err != nil {
+		t.Fatal(err)
+	}
+	file := planFileHeader + strings.Replace(planFileNew, "routing: {}", "domains: ["+hostname+"]", 1)
+	planned, err := plan(t, f, file, f.workspaceReadScopes(t))
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	if errs := planned.GetErrors(); len(errs) != 1 ||
+		!strings.Contains(errs[0].GetMessage(), "reserved for a worker's S3 endpoint") {
+		t.Fatalf("plan errors = %v, want the hostname refused", errs)
+	}
+}
+
+func TestPlanRefusesAServiceAtAStoresHostnameUntilItsDomainChanges(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	fileAt := func(label string) string {
+		domains := "domains: [" + label + "." + applyAppDomain + "]"
+		return planFileHeader + strings.Replace(planFileNew, "routing: {}", domains, 1)
+	}
+	if _, err := applyFile(t, f, fileAt("files"), applyOptions{}, f.applyScopes(t)); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if _, err := f.pool.Exec(
+		t.Context(), `UPDATE clusters SET object_store_hostname = $1`, "files."+applyAppDomain,
+	); err != nil {
+		t.Fatal(err)
+	}
+	for label, wantErrors := range map[string]int{"files": 1, "shop": 0} {
+		planned, err := plan(t, f, fileAt(label), f.workspaceReadScopes(t))
+		if err != nil {
+			t.Fatalf("Plan at %s: %v", label, err)
+		}
+		if errs := planned.GetErrors(); len(errs) != wantErrors {
+			t.Errorf("plan errors at %s = %v, want %d", label, errs, wantErrors)
+		}
 	}
 }
 

@@ -150,7 +150,7 @@ func (s *PlanServer) Apply(
 		a.repositoryBuilds = repositoryBuilds
 		a.sources = planned.sources
 		a.keepSavedSources = req.GetKeepSavedSources()
-		a.appDomains = planned.appDomains
+		a.clusters = planned.clusters
 		a.provisioning = len(req.GetProvision()) > 0
 		a.commit = req.GetCommit()
 		a.placer = s.placer

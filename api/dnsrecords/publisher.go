@@ -132,8 +132,8 @@ func (p *Publisher) run(ctx context.Context) (published, error) {
 	clusters := make([]Cluster, 0, len(rows))
 	for _, row := range rows {
 		clusters = append(clusters, Cluster{
-			Region: row.Region, Domains: row.Domains, ObjectStore: row.ObjectStore, Addresses: row.GatewayAddresses,
-			Serving: row.Serving,
+			Region: row.Region, Domains: row.Domains, ObjectStore: row.ObjectStore,
+			ObjectStoreHostname: row.ObjectStoreHostname, Addresses: row.GatewayAddresses, Serving: row.Serving,
 		})
 	}
 	plan := Desired(clusters, p.domains)

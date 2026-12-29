@@ -218,40 +218,42 @@ func (q *Queries) ListResourceDomains(ctx context.Context, resourceID uuid.UUID)
 }
 
 const listResourceDomainsForResources = `-- name: ListResourceDomainsForResources :many
-SELECT
-    rd.id,
-    rd.resource_id,
-    rd.environment_id,
-    rd.domain,
-    rd.domain_source,
-    rd.subdomain_label,
-    rd.app_domain,
-    rd.created_at,
-    rd.updated_at
+SELECT rd.id, rd.resource_id, rd.environment_id, rd.domain, rd.domain_source, rd.subdomain_label, rd.app_domain, rd.created_at, rd.updated_at,
+    COALESCE((
+        SELECT h.hostname FROM bucket_hostnames h
+        WHERE h.resource_id = rd.resource_id AND h.environment_id = rd.environment_id
+    ), '')::text AS bucket_hostname
 FROM resource_domains rd
 WHERE rd.resource_id = ANY($1::uuid[])
 ORDER BY rd.resource_id, rd.created_at ASC
 `
 
-func (q *Queries) ListResourceDomainsForResources(ctx context.Context, resourceIds []uuid.UUID) ([]ResourceDomain, error) {
+type ListResourceDomainsForResourcesRow struct {
+	ResourceDomain ResourceDomain `json:"resourceDomain"`
+	BucketHostname string         `json:"bucketHostname"`
+}
+
+// bucket_hostname is the hostname of the store that holds a bucket, or ” without one.
+func (q *Queries) ListResourceDomainsForResources(ctx context.Context, resourceIds []uuid.UUID) ([]ListResourceDomainsForResourcesRow, error) {
 	rows, err := q.db.Query(ctx, listResourceDomainsForResources, resourceIds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ResourceDomain
+	var items []ListResourceDomainsForResourcesRow
 	for rows.Next() {
-		var i ResourceDomain
+		var i ListResourceDomainsForResourcesRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.ResourceID,
-			&i.EnvironmentID,
-			&i.Domain,
-			&i.DomainSource,
-			&i.SubdomainLabel,
-			&i.AppDomain,
-			&i.CreatedAt,
-			&i.UpdatedAt,
+			&i.ResourceDomain.ID,
+			&i.ResourceDomain.ResourceID,
+			&i.ResourceDomain.EnvironmentID,
+			&i.ResourceDomain.Domain,
+			&i.ResourceDomain.DomainSource,
+			&i.ResourceDomain.SubdomainLabel,
+			&i.ResourceDomain.AppDomain,
+			&i.ResourceDomain.CreatedAt,
+			&i.ResourceDomain.UpdatedAt,
+			&i.BucketHostname,
 		); err != nil {
 			return nil, err
 		}

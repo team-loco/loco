@@ -80,10 +80,11 @@ func testDomainsWith(t *testing.T, funcs interceptor.Funcs) *domains.Reporter {
 
 func testConfig() *Config {
 	return &Config{
-		Role:        clusterv1.ClusterRole_CLUSTER_ROLE_BUILDS,
-		AppDomains:  []string{testServedDomain},
-		Region:      testRegion,
-		ObjectStore: true,
+		Role:                clusterv1.ClusterRole_CLUSTER_ROLE_BUILDS,
+		AppDomains:          []string{testServedDomain},
+		Region:              testRegion,
+		ObjectStore:         true,
+		ObjectStoreHostname: testStoreHostname,
 	}
 }
 
@@ -119,6 +120,9 @@ func TestSendHeartbeatsEnqueuesOneAtOnceAndOneEveryInterval(t *testing.T) {
 			}
 			if !msg.GetHeartbeat().GetObjectStore() {
 				t.Fatalf("sent %v, want a heartbeat that reports the object store", msg)
+			}
+			if got := msg.GetHeartbeat().GetObjectStoreHostname(); got != testStoreHostname {
+				t.Fatalf("sent object store hostname %q, want %s", got, testStoreHostname)
 			}
 			if !slices.Equal(msg.GetHeartbeat().GetGatewayAddresses(), []string{testGatewayAddress}) {
 				t.Fatalf("sent %v, want a heartbeat that reports the gateway address %s", msg, testGatewayAddress)

@@ -2,6 +2,9 @@
 {{- if not (include "loco-worker.runsApps" .) }}
 {{- fail "objectStore.enabled needs cluster.role apps or all: the Placement controller creates its buckets" }}
 {{- end }}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" .Values.global.region) }}
+{{- fail (printf "objectStore.enabled needs global.region to be one DNS label, such as us-ca-1; got %q" .Values.global.region) }}
+{{- end }}
 {{- $store := .Values.objectStore }}
 {{- $tracing := include "loco-worker.objectStoreTracing" . }}
 {{- $name := include "loco-worker.objectStore" . }}
@@ -23,8 +26,12 @@
 {{- /* The URL form lets an operator append a second pool to RUSTFS_VOLUMES later. */}}
 {{- $volumes := printf "http://%s.%s.%s.svc.cluster.local:%s%s" $hosts $peers .Release.Namespace $port $paths }}
 {{- $domains := list }}
+{{- if $store.hostname }}
+{{- $domains = list $store.hostname }}
+{{- else }}
 {{- range .Values.global.domain.apps }}
 {{- $domains = append $domains (include "loco-worker.objectStoreDomain" (list $ .)) }}
+{{- end }}
 {{- end }}
 apiVersion: v1
 kind: Service
@@ -326,11 +333,16 @@ metadata:
   namespace: {{ .Release.Namespace }}
 spec:
   parentRefs:
+    {{- if $store.hostname }}
+    - name: {{ include "loco-worker.gateway" . }}
+      sectionName: https-s3
+    {{- else }}
     {{- range $index, $domain := .Values.global.domain.apps }}
     - name: {{ include "loco-worker.gateway" $ }}
       sectionName: {{ printf "https-s3-%d" $index }}
     - name: {{ include "loco-worker.gateway" $ }}
       sectionName: {{ printf "https-s3-endpoint-%d" $index }}
+    {{- end }}
     {{- end }}
   rules:
     - filters:
@@ -359,6 +371,18 @@ spec:
             group: gateway.envoyproxy.io
             kind: HTTPRouteFilter
             name: {{ printf "%s-not-found" $name }}
+    # Cloudflare replaces the Accept-Encoding: identity that S3 SDKs sign with "gzip, br" or "br, gzip". No SDK
+    # signs br; rclone signs gzip alone, which stays. The rule above still matches first: its paths are longer.
+    - matches:
+        - headers: [{name: Accept-Encoding, type: RegularExpression, value: "(.*[ ,])?br([ ,;].*)?"}]
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [X-Forwarded-Host, Forwarded]
+            set: [{name: Accept-Encoding, value: identity}]
+      backendRefs:
+        - name: {{ $name }}
+          port: {{ $port }}
 ---
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: HTTPRouteFilter

@@ -32,9 +32,9 @@ import { invalidateDeploys } from "@/hooks/workspace-deployments";
 import { deploymentRegions } from "@/lib/deployment-utils";
 import { toastConnectError } from "@/lib/error-handler";
 import { pluralize } from "@/lib/format";
-import { bucketAddress, s3Endpoint } from "@/lib/bucket";
+import { bucketAddress } from "@/lib/bucket";
 import { BucketCopyItems } from "@/pages/bucket/BucketCopyItems";
-import { environmentDomain, environmentStatus } from "@/lib/resource-status";
+import { environmentStatus } from "@/lib/resource-status";
 import { activitySearch, draftSearch, observabilityPath, resourcePath } from "@/lib/routes";
 import { toast } from "@/lib/toast";
 import { RedeployDialogContent, RollbackDialogContent } from "@/pages/resource/Dialogs";
@@ -260,7 +260,6 @@ function BucketActions({ row }: { row: ResourceRow }) {
 	const navigate = useNavigate();
 	const { resource } = row;
 	const env = linkEnvironment(row, environments, active);
-	const domain = environmentDomain(resource, env?.id);
 	const envSlug = env?.slug ?? null;
 	const objects = resourcePath(orgId, workspaceId, resource.id, { env: envSlug, browse: "1" });
 	const settings = resourcePath(orgId, workspaceId, resource.id, { tab: "settings", env: envSlug });
@@ -270,7 +269,7 @@ function BucketActions({ row }: { row: ResourceRow }) {
 				<FolderOpenIcon className="text-fg3" />
 				Browse objects
 			</DropdownMenuItem>
-			<BucketCopyItems address={bucketAddress(domain)} endpoint={s3Endpoint([], domain)} />
+			<BucketCopyItems address={bucketAddress(resource, env?.id)} />
 			<DropdownMenuSeparator />
 			<DropdownMenuItem onClick={() => void navigate(settings)}>
 				<Settings2Icon className="text-fg3" />

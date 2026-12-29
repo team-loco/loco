@@ -128,13 +128,17 @@ WHERE s.environment_id = sqlc.arg(environment_id)
 
 -- name: ListEnvironmentTargets :many
 -- Every resource of the workspace with what references to it read in the environment: its stored
--- configuration and run settings, its domain there and, for a bucket, its name and keys.
+-- configuration and run settings, its domain there and, for a bucket, its name, its store's hostname and keys.
 SELECT r.id, r.slug, r.type,
        re.spec AS spec,
        re.run AS run,
        dom.domain AS domain,
        dom.app_domain AS app_domain,
        b.bucket_name AS bucket_name,
+       COALESCE((
+           SELECT h.hostname FROM bucket_hostnames h
+           WHERE h.resource_id = b.resource_id AND h.environment_id = b.environment_id
+       ), '')::text AS bucket_hostname,
        b.access_key_id AS bucket_access_key_id,
        b.keys_created_at AS bucket_keys_created_at,
        b.previous_expires_at AS bucket_previous_keys_expire_at
@@ -157,6 +161,10 @@ SELECT r.id, r.slug, r.type,
        dom.domain AS domain,
        dom.app_domain AS app_domain,
        b.bucket_name AS bucket_name,
+       COALESCE((
+           SELECT h.hostname FROM bucket_hostnames h
+           WHERE h.resource_id = b.resource_id AND h.environment_id = b.environment_id
+       ), '')::text AS bucket_hostname,
        b.access_key_id AS bucket_access_key_id,
        b.keys_created_at AS bucket_keys_created_at,
        b.previous_expires_at AS bucket_previous_keys_expire_at

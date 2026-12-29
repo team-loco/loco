@@ -179,14 +179,10 @@ loco-object-store
 
 {{/* The pool's S3 domain under one apps domain, s3.<region>.<apps domain>: path-style requests go to it and virtual-hosted ones to its subdomains. */}}
 {{- define "loco-worker.objectStoreDomain" -}}
-{{- $root := index . 0 -}}
-{{- $region := $root.Values.global.region -}}
-{{- if not (regexMatch "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" $region) -}}
-{{- fail (printf "objectStore.enabled needs global.region to be one DNS label, such as us-ca-1; got %q" $region) -}}
-{{- end -}}
-{{- printf "s3.%s.%s" $region (index . 1) -}}
+{{- printf "s3.%s.%s" (index . 0).Values.global.region (index . 1) -}}
 {{- end -}}
 
+{{/* The certificate of the bucket hosts under one apps domain, or of objectStore.hostname. */}}
 {{- define "loco-worker.objectStoreCertificate" -}}
 {{- printf "%s-s3-%s" (index . 0).Release.Name (index . 1) -}}
 {{- end -}}
@@ -197,7 +193,7 @@ loco-object-store
 {{- if $values.objectStore.existingTLSSecret -}}
 {{- $values.objectStore.existingTLSSecret -}}
 {{- else if $values.certManager.existingTLSSecret -}}
-{{- fail "objectStore.enabled with certManager.existingTLSSecret needs objectStore.existingTLSSecret, a Secret covering s3.<region>.<app domain> and *.s3.<region>.<app domain>" -}}
+{{- fail "objectStore.enabled with certManager.existingTLSSecret needs objectStore.existingTLSSecret, a Secret covering objectStore.hostname, or s3.<region>.<app domain> and *.s3.<region>.<app domain> without one" -}}
 {{- else -}}
 {{- printf "%s-tls" (include "loco-worker.objectStoreCertificate" .) -}}
 {{- end -}}

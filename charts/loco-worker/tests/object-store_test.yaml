@@ -348,6 +348,24 @@ tests:
           path: spec.rules[0].backendRefs
           value: [{name: loco-object-store, port: 9000}]
 
+  - it: restores the Accept-Encoding S3 SDKs sign when a proxy added br, and keeps any other
+    template: templates/object-store.yaml
+    documentSelector: {path: kind, value: HTTPRoute}
+    asserts:
+      - notExists:
+          path: spec.rules[0].filters[0].requestHeaderModifier.set
+      - equal:
+          path: spec.rules[2]
+          value:
+            matches:
+              - headers: [{name: Accept-Encoding, type: RegularExpression, value: "(.*[ ,])?br([ ,;].*)?"}]
+            filters:
+              - type: RequestHeaderModifier
+                requestHeaderModifier:
+                  remove: [X-Forwarded-Host, Forwarded]
+                  set: [{name: Accept-Encoding, value: identity}]
+            backendRefs: [{name: loco-object-store, port: 9000}]
+
   - it: answers 404 at the gateway for the admin API
     asserts:
       - equal:
@@ -386,10 +404,13 @@ tests:
       - notExists:
           path: spec.rules[0].matches
 
-  - it: lets transfers run while they keep moving
+  - it: lets transfers of every rule run while they keep moving
     template: templates/object-store.yaml
     documentSelector: {path: kind, value: BackendTrafficPolicy}
     asserts:
+      - equal:
+          path: spec.targetRefs
+          value: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: loco-object-store}]
       - equal:
           path: spec.timeout.http
           value: {requestTimeout: 0s, streamIdleTimeout: 5m}
@@ -488,6 +509,75 @@ tests:
       - hasDocuments:
           count: 0
         template: templates/cm-cert.yaml
+
+  - it: serves only the operator's hostname, whatever the number of apps domains
+    set:
+      objectStore.hostname: s3-us-ny-1.onloco.app
+    asserts:
+      - lengthEqual:
+          path: spec.listeners
+          count: 5
+        template: templates/gateway.yaml
+        documentSelector: {path: kind, value: Gateway}
+      - equal:
+          path: spec.listeners[4]
+          value:
+            name: https-s3
+            hostname: s3-us-ny-1.onloco.app
+            protocol: HTTPS
+            port: 443
+            allowedRoutes: {namespaces: {from: Same}}
+            tls:
+              mode: Terminate
+              certificateRefs: [{name: loco-worker-s3-s3-us-ny-1.onloco.app-tls, kind: Secret, group: ""}]
+        template: templates/gateway.yaml
+        documentSelector: {path: kind, value: Gateway}
+      - hasDocuments:
+          count: 3
+        template: templates/cm-cert.yaml
+      - equal:
+          path: spec.dnsNames
+          value: [s3-us-ny-1.onloco.app]
+        template: templates/cm-cert.yaml
+        documentSelector: {path: spec.secretName, value: loco-worker-s3-s3-us-ny-1.onloco.app-tls}
+      - equal:
+          path: spec.parentRefs
+          value: [{name: eg, sectionName: https-s3}]
+        template: templates/object-store.yaml
+        documentSelector: {path: kind, value: HTTPRoute}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: RUSTFS_SERVER_DOMAINS, value: s3-us-ny-1.onloco.app}
+        template: templates/object-store.yaml
+        documentSelector: {path: kind, value: StatefulSet}
+
+  - it: serves the operator's hostname from the operator's Secret
+    set:
+      objectStore.hostname: s3-us-ny-1.onloco.app
+      objectStore.existingTLSSecret: s3-hostname
+    asserts:
+      - equal:
+          path: spec.listeners[4].tls.certificateRefs
+          value: [{name: s3-hostname, kind: Secret, group: ""}]
+        template: templates/gateway.yaml
+        documentSelector: {path: kind, value: Gateway}
+      - hasDocuments:
+          count: 2
+        template: templates/cm-cert.yaml
+
+  - it: refuses a wildcard hostname
+    set:
+      objectStore.hostname: "*.onloco.app"
+    asserts:
+      - failedTemplate:
+          errorPattern: "/objectStore/hostname"
+
+  - it: refuses a hostname of one label
+    set:
+      objectStore.hostname: localhost
+    asserts:
+      - failedTemplate:
+          errorPattern: "/objectStore/hostname"
 
   - it: refuses a region that is not one DNS label
     set:

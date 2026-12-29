@@ -32,6 +32,7 @@ const (
 	S3Endpoint        = "S3_ENDPOINT"
 	S3Region          = "S3_REGION"
 	S3Bucket          = "S3_BUCKET"
+	S3ForcePathStyle  = "S3_FORCE_PATH_STYLE"
 	S3AccessKeyID     = "S3_ACCESS_KEY_ID"
 	S3SecretAccessKey = "S3_SECRET_ACCESS_KEY"
 )
@@ -142,11 +143,13 @@ type Target struct {
 
 // Bucket is what a bucket provides to references.
 type Bucket struct {
-	// Endpoint is the base URL of its region's S3 endpoint, which SDKs address it under by name.
-	Endpoint    string
-	Name        string
-	Region      string
-	AccessKeyID string
+	// Endpoint is the base URL of its region's S3 endpoint, which SDKs address it under by name, in the
+	// path with ForcePathStyle.
+	Endpoint       string
+	ForcePathStyle bool
+	Name           string
+	Region         string
+	AccessKeyID    string
 	// SecretKeyName is the secret that holds its secret access key.
 	SecretKeyName string
 }
@@ -166,6 +169,7 @@ func Outputs(name string, t Target) []Output {
 			{Key: S3Endpoint, Value: b.Endpoint},
 			{Key: S3Region, Value: b.Region},
 			{Key: S3Bucket, Value: b.Name},
+			{Key: S3ForcePathStyle, Value: strconv.FormatBool(b.ForcePathStyle)},
 			{Key: S3AccessKeyID, Value: b.AccessKeyID},
 			{Key: S3SecretAccessKey, Value: Ref{Source: Secrets, Key: b.SecretKeyName}.String(), Secret: true},
 		}

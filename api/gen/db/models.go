@@ -1151,6 +1151,12 @@ type Bucket struct {
 	PreviousExpiresAt   *time.Time `json:"previousExpiresAt"`
 }
 
+type BucketHostname struct {
+	ResourceID    uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	Hostname      string    `json:"hostname"`
+}
+
 type Build struct {
 	ID                       uuid.UUID   `json:"id"`
 	ResourceID               uuid.UUID   `json:"resourceId"`
@@ -1186,28 +1192,29 @@ type Build struct {
 }
 
 type Cluster struct {
-	ID                 uuid.UUID   `json:"id"`
-	Name               string      `json:"name"`
-	ClusterKey         *uuid.UUID  `json:"clusterKey"`
-	RemovedAt          *time.Time  `json:"removedAt"`
-	Region             string      `json:"region"`
-	Provider           string      `json:"provider"`
-	IsActive           bool        `json:"isActive"`
-	IsDefault          bool        `json:"isDefault"`
-	Endpoint           *string     `json:"endpoint"`
-	Platforms          []string    `json:"platforms"`
-	AgentVersion       *string     `json:"agentVersion"`
-	SyncGeneration     int64       `json:"syncGeneration"`
-	Domains            []string    `json:"domains"`
-	ObjectStore        bool        `json:"objectStore"`
-	GatewayAddresses   []string    `json:"gatewayAddresses"`
-	AgentPublicKey     []byte      `json:"agentPublicKey"`
-	JoinTokenHash      *string     `json:"joinTokenHash"`
-	JoinTokenExpiresAt *time.Time  `json:"joinTokenExpiresAt"`
-	JoinTokenUsedAt    *time.Time  `json:"joinTokenUsedAt"`
-	Role               ClusterRole `json:"role"`
-	CreatedAt          time.Time   `json:"createdAt"`
-	UpdatedAt          time.Time   `json:"updatedAt"`
+	ID                  uuid.UUID   `json:"id"`
+	Name                string      `json:"name"`
+	ClusterKey          *uuid.UUID  `json:"clusterKey"`
+	RemovedAt           *time.Time  `json:"removedAt"`
+	Region              string      `json:"region"`
+	Provider            string      `json:"provider"`
+	IsActive            bool        `json:"isActive"`
+	IsDefault           bool        `json:"isDefault"`
+	Endpoint            *string     `json:"endpoint"`
+	Platforms           []string    `json:"platforms"`
+	AgentVersion        *string     `json:"agentVersion"`
+	SyncGeneration      int64       `json:"syncGeneration"`
+	Domains             []string    `json:"domains"`
+	ObjectStore         bool        `json:"objectStore"`
+	GatewayAddresses    []string    `json:"gatewayAddresses"`
+	AgentPublicKey      []byte      `json:"agentPublicKey"`
+	JoinTokenHash       *string     `json:"joinTokenHash"`
+	JoinTokenExpiresAt  *time.Time  `json:"joinTokenExpiresAt"`
+	JoinTokenUsedAt     *time.Time  `json:"joinTokenUsedAt"`
+	Role                ClusterRole `json:"role"`
+	CreatedAt           time.Time   `json:"createdAt"`
+	UpdatedAt           time.Time   `json:"updatedAt"`
+	ObjectStoreHostname string      `json:"objectStoreHostname"`
 }
 
 type ClusterAssertion struct {

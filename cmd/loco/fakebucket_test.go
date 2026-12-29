@@ -83,6 +83,13 @@ func cmdFakeBucket(ts *testscript.TestScript, api *fakeAPI, neg bool, args []str
 	case "bucket":
 		requireArgs(ts, neg, args, 3, "fakeapi bucket <name> <region>")
 		addFakeBucket(api.platform, args[1], args[2], api.platform.environments[0])
+	case "bucket-hostname":
+		requireArgs(ts, neg, args, 3, "fakeapi bucket-hostname <name> <hostname>")
+		domain := api.platform.resourceBySlug(args[1]).GetDomains()[0]
+		domain.Domain = args[2]
+		domain.BucketAddress = &domainv1.BucketAddress{
+			Endpoint: "https://" + args[2], Url: "https://" + args[2] + "/" + fakeBucketName,
+		}
 	case "bucket-rotated":
 		checkRotated(ts, api.platform, neg, args)
 	case "bucket-revoked":
@@ -136,7 +143,12 @@ func addFakeBucket(platform *fakePlatform, name, region string, env *environment
 	res := platform.resourceBySlug(name)
 	res.Type = resourcev1.ResourceType_RESOURCE_TYPE_BUCKET
 	host := fakeBucketName + ".s3." + region + "." + fakeAppsDomain
-	res.Domains = []*domainv1.ResourceDomain{{EnvironmentId: env.GetId(), Domain: host}}
+	res.Domains = []*domainv1.ResourceDomain{{
+		EnvironmentId: env.GetId(), Domain: host,
+		BucketAddress: &domainv1.BucketAddress{
+			Endpoint: "https://s3." + region + "." + fakeAppsDomain, Url: "https://" + host,
+		},
+	}}
 	res.Environments = []*resourcev1.ResourceEnvironment{{
 		EnvironmentId: env.GetId(),
 		Spec: &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Bucket{Bucket: &deploymentv1.BucketSpec{
@@ -214,9 +226,10 @@ func (s *fakeResourceService) ListResourceOutputs(
 		resp.Resources = append(resp.Resources, &resourcev1.ResourceOutputs{
 			ResourceId: res.GetId(), ResourceSlug: res.GetSlug(), PreviousKeysExpireAt: previousExpiry,
 			Outputs: []*resourcev1.ResourceOutput{
-				{Key: "S3_ENDPOINT", Value: "https://s3." + region + "." + fakeAppsDomain, BuiltIn: true},
+				{Key: "S3_ENDPOINT", Value: res.GetDomains()[0].GetBucketAddress().GetEndpoint(), BuiltIn: true},
 				{Key: "S3_REGION", Value: region, BuiltIn: true},
 				{Key: "S3_BUCKET", Value: fakeBucketName, BuiltIn: true},
+				{Key: "S3_FORCE_PATH_STYLE", Value: "false", BuiltIn: true},
 				{Key: "S3_ACCESS_KEY_ID", Value: fakeBucketAccessKey, BuiltIn: true},
 				{Key: "S3_SECRET_ACCESS_KEY", BuiltIn: true, Secret: true},
 			},
