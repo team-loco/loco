@@ -26,7 +26,7 @@ import { drawnMap } from "./lines";
 import { LineToggle } from "./LineToggle";
 import { MapCanvas, createDetailsHandle } from "./MapCanvas";
 import { OpenOnProblem } from "./OpenOnProblem";
-import { MapError } from "./MapError";
+import { MapError, MapFailures } from "./MapError";
 import { useBoxes } from "./useBoxes";
 import { useDragPan } from "./useDragPan";
 import { useMapLayout } from "./useMapLayout";
@@ -114,8 +114,12 @@ function WidgetBody({
 	kind: LineKind;
 	showVariables: () => void;
 }) {
-	const { graph, total, linesUnknown, error, referencesError, refetch } = useServiceMap(scope, LIMIT, hidden);
-	const { saved } = useBoxes(scope.environmentId);
+	const { graph, total, linesUnknown, error, referencesError, jobRunsError, refetch } = useServiceMap(
+		scope,
+		LIMIT,
+		hidden,
+	);
+	const { saved, error: boxesError, refetch: refetchBoxes } = useBoxes(scope.environmentId);
 	const placed = positionsOf(saved ?? NO_BOXES, graph?.nodes ?? []);
 	// Positions are saved for full-size boxes, so a map that has some is laid out at full size and shrunk.
 	const size = placed.size > 0 ? CARD_SIZE : PILL_SIZE;
@@ -158,6 +162,17 @@ function WidgetBody({
 	const loaded = graph !== undefined && saved !== undefined;
 	if (!loaded || layout === undefined) return <Skeleton className="w-full" style={{ height: HEIGHT }} />;
 	const called = trafficEdges(traffic, graph.nodes);
+	const failures = [
+		{ what: "the saved layout", error: boxesError, retry: refetchBoxes },
+		{ what: "job runs", error: jobRunsError, retry: refetch },
+		{ what: "the lines", error: referencesError, retry: refetch },
+		{ what: "the traffic lines", error: trafficError, retry: refetchTraffic },
+		{
+			what: "the calls from the internet",
+			error: (traffic?.state === "read" ? traffic.internetError : undefined) ?? null,
+			retry: refetchTraffic,
+		},
+	];
 	const drawn = drawnMap({
 		resting: layout,
 		held: null,
@@ -170,6 +185,9 @@ function WidgetBody({
 	const read = kind === "variables" ? !linesUnknown : traffic?.state === "read";
 	return (
 		<div ref={seen}>
+			<div className="empty:hidden [&:not(:empty)]:p-2">
+				<MapFailures failures={failures} />
+			</div>
 			<div ref={measure}>
 				{width > 0 && (
 					<Frame
@@ -188,15 +206,9 @@ function WidgetBody({
 						edges={called}
 						left={left}
 						drawn={graph.nodes.length}
-						error={trafficError}
-						onRetry={refetchTraffic}
+						failed={trafficError !== null}
 						onShowVariables={showVariables}
 					/>
-				</div>
-			)}
-			{kind === "variables" && referencesError !== null && (
-				<div className="p-2">
-					<MapError title="Couldn’t load the lines" error={referencesError} onRetry={refetch} />
 				</div>
 			)}
 		</div>

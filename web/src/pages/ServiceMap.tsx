@@ -53,7 +53,7 @@ import { OpenOnProblem } from "@/pages/map/OpenOnProblem";
 import { useBoxes, useSaveBoxes } from "@/pages/map/useBoxes";
 import { useDragPan } from "@/pages/map/useDragPan";
 import { useMapLayout } from "@/pages/map/useMapLayout";
-import { MapError } from "@/pages/map/MapError";
+import { MapError, MapFailures } from "@/pages/map/MapError";
 import { useServiceMap, type MapScope } from "@/pages/map/useServiceMap";
 import { trafficEdges, useTraffic } from "@/pages/map/useTraffic";
 import { TrafficStatus } from "@/pages/map/TrafficStatus";
@@ -349,9 +349,9 @@ function Legend({ label, broken = false, failing = false }: { label: string; bro
 }
 
 function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
-	const { graph, linesHidden, linesUnknown, error, referencesError, refetch } = useServiceMap(scope);
+	const { graph, linesHidden, linesUnknown, error, referencesError, jobRunsError, refetch } = useServiceMap(scope);
 	const { layout: automatic, error: layoutError, retry } = useMapLayout(graph, CARD_SIZE);
-	const { saved, error: boxesError } = useBoxes(scope.environmentId);
+	const { saved, error: boxesError, refetch: refetchBoxes } = useBoxes(scope.environmentId);
 	const { save, clear } = useSaveBoxes(scope.environmentId);
 	const [draft, setDraft] = useState(NO_BOXES);
 	const [opened, setOpened] = useState<Room | null>(null);
@@ -406,6 +406,17 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 					},
 	};
 	const called = trafficEdges(traffic, graph.nodes);
+	const failures = [
+		{ what: "the saved layout", error: boxesError, retry: refetchBoxes },
+		{ what: "job runs", error: jobRunsError, retry: refetch },
+		{ what: "the lines", error: referencesError, retry: refetch },
+		{ what: "the traffic lines", error: trafficError, retry: refetchTraffic },
+		{
+			what: "the calls from the internet",
+			error: (traffic?.state === "read" ? traffic.internetError : undefined) ?? null,
+			retry: refetchTraffic,
+		},
+	];
 	const noReferences = kind === "variables" && !linesUnknown && graph.edges.length === 0;
 	const status =
 		kind === "traffic" ? (
@@ -414,8 +425,7 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 				edges={called}
 				left={left}
 				drawn={graph.nodes.length}
-				error={trafficError}
-				onRetry={refetchTraffic}
+				failed={trafficError !== null}
 				onShowVariables={() => {
 					void setKind("variables");
 				}}
@@ -423,9 +433,6 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 		) : (
 			<div className="order-last flex w-full flex-col gap-2 empty:hidden">
 				{linesHidden && <Notice tone="lock">Lines need read access to the whole workspace.</Notice>}
-				{referencesError !== null && (
-					<MapError title="Couldn’t load the lines" error={referencesError} onRetry={refetch} />
-				)}
 				{noReferences && (
 					<Notice>
 						No references yet. A line appears when a variable reads another resource, such as{" "}
@@ -436,6 +443,7 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 		);
 	return (
 		<>
+			<MapFailures failures={failures} />
 			<div ref={seen} className="flex flex-col gap-[22px]">
 				<MapView
 					graph={withIcons(graph, boxes)}
