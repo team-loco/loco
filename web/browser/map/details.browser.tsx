@@ -84,7 +84,8 @@ test("a service in several regions shows each region's status beside the overall
 	await expect.element(rows.nth(1).getByText("Degraded", { exact: true })).toBeVisible();
 });
 
-test("a job in one region shows the outcome of its newest run once", async () => {
+test.each([1, 2])("a job in %i region(s) shows the outcome of its newest run once", async (count) => {
+	const names = ["us-ny-1", "eu-de-1"].slice(0, count);
 	const job = create(ResourceSchema, {
 		id: "res-nightly",
 		workspaceId: "wks-1",
@@ -96,7 +97,7 @@ test("a job in one region shows the outcome of its newest run once", async () =>
 			{
 				environmentId: "env-1",
 				status: ResourceStatus.HEALTHY,
-				regions: [{ region: "us-ny-1", status: ResourceStatus.HEALTHY, desiredReplicas: 1 }],
+				regions: names.map((region) => ({ region, status: ResourceStatus.HEALTHY, desiredReplicas: 1 })),
 			},
 		],
 	});
@@ -110,6 +111,7 @@ test("a job in one region shows the outcome of its newest run once", async () =>
 	const details = page.getByRole("dialog");
 	await expect.element(details.getByText("Failing", { exact: true })).toBeVisible();
 	await expect.element(details.getByText("us-ny-1", { exact: true })).toBeVisible();
+	if (count === 2) await expect.element(details.getByText("eu-de-1", { exact: true })).toBeVisible();
 	await expect.element(details.getByText("Healthy", { exact: true })).not.toBeInTheDocument();
 });
 

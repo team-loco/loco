@@ -127,6 +127,8 @@ export function NodeDetails({
 	const { deployments } = useCurrentDeployments([resource], environmentId);
 	const row = buildRows([resource], deployments, environments, environmentId)[0]!;
 	const regions = environmentStatus(resource, environmentId)?.regions ?? [];
+	// A job's header already says how its last run went, which a region's status would contradict.
+	const showRegionStatus = regions.length > 1 && resource.type !== ResourceType.JOB;
 	// The row menu reads none of the reservations.
 	const reservations = {
 		reservations: new Map(),
@@ -189,7 +191,7 @@ export function NodeDetails({
 												</span>
 											)}
 										</span>
-										{regions.length > 1 && <StatusBadge {...regionStatus} />}
+										{showRegionStatus && <StatusBadge {...regionStatus} />}
 									</li>
 								);
 							})}
