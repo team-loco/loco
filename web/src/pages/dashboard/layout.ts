@@ -1,11 +1,6 @@
 import { arrayMove } from "@dnd-kit/sortable";
-import { create, equals, type MessageInitShape } from "@bufbuild/protobuf";
-import {
-	DashboardWidgetSchema,
-	DeploymentsFilter,
-	ErrorStatuses,
-	type DashboardWidget,
-} from "@gen/loco/user/v1/preferences_pb";
+import { equals } from "@bufbuild/protobuf";
+import { DashboardWidgetSchema, type DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
 
 import { widgetKind } from "./widgets";
 
@@ -14,28 +9,6 @@ export const MIN_COLUMNS = 3;
 /** The most widgets the API stores in one layout. */
 export const MAX_WIDGETS = 30;
 const TILES_PER_ROW = 5;
-
-const FALLBACK_WIDGETS = [
-	{ id: "requests", columns: 3, settings: { case: "requests", value: {} } },
-	{ id: "errors", columns: 3, settings: { case: "errors", value: { statuses: ErrorStatuses.SERVER } } },
-	{ id: "bandwidth-out", columns: 3, settings: { case: "bandwidthOut", value: {} } },
-	{ id: "spend", columns: 3, settings: { case: "spend", value: {} } },
-	{ id: "allocated", columns: 3, settings: { case: "allocated", value: {} } },
-	{ id: "service-map", columns: 7, settings: { case: "serviceMap", value: {} } },
-	{ id: "error-events", columns: 5, settings: { case: "errorEvents", value: { rows: 5 } } },
-	{
-		id: "deployments",
-		columns: 12,
-		settings: { case: "deployments", value: { filter: DeploymentsFilter.ALL, rows: 10 } },
-	},
-	{ id: "builds", columns: 6, settings: { case: "builds", value: { rows: 5 } } },
-	{ id: "jobs", columns: 6, settings: { case: "jobs", value: {} } },
-].map((widget) => create(DashboardWidgetSchema, widget as MessageInitShape<typeof DashboardWidgetSchema>));
-
-/** The layout drawn while the person's own cannot be read: the API's default one, with Spend only on the hosted service. */
-export function fallbackLayout(multiTenant: boolean): DashboardWidget[] {
-	return multiTenant ? FALLBACK_WIDGETS : FALLBACK_WIDGETS.filter((widget) => widget.id !== "spend");
-}
 
 export function isTile(widget: DashboardWidget): boolean {
 	return widget.columns === MIN_COLUMNS && widgetKind(widget)?.tile === true;

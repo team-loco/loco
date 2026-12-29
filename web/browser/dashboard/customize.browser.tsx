@@ -153,10 +153,7 @@ test("six tiles are as wide in Customize as on the page", async () => {
 	const api = dashboardApi();
 	api.preferences.dashboards.set(
 		"env-1",
-		Array.from({ length: 6 }, (_, i) => ({
-			...pick("allocated")[0]!,
-			id: `allocated-${String(i)}`,
-		})),
+		Array.from({ length: 6 }, (_, i) => ({ ...pick("allocated")[0]!, id: `allocated-${String(i)}` })),
 	);
 	await setup("dashboard", desktop, api);
 	const tiles = page.getByRole("group", { name: /^Allocated: / });
@@ -246,14 +243,7 @@ function refusingWorkspace() {
 	const api = dashboardApi().on(WorkspaceService, {
 		getWorkspace: () => {
 			if (refusal !== undefined) throw new ConnectError("refused", refusal);
-			return {
-				workspace: {
-					id: "wks-1",
-					orgId: "org-1",
-					name: "shared",
-					resourceCount: 3,
-				},
-			};
+			return { workspace: { id: "wks-1", orgId: "org-1", name: "shared", resourceCount: 3 } };
 		},
 	});
 	return { api, refuse: (code: Code) => (refusal = code) };
@@ -314,9 +304,7 @@ test("leaving while a save is under way asks first", async () => {
 	await button("Remove Jobs").click();
 	await button("Save").click();
 	void router.navigate("/org/org-1/wks/wks-1?env=staging");
-	const dialog = page.getByRole("alertdialog", {
-		name: "Discard unsaved changes?",
-	});
+	const dialog = page.getByRole("alertdialog", { name: "Discard unsaved changes?" });
 	await expect.element(dialog).toBeVisible();
 	held.fail(new ConnectError("store is down", Code.Unavailable));
 	await dialog.getByRole("button", { name: "Keep editing" }).click();
@@ -356,12 +344,7 @@ const twoEnvironments = () =>
 	dashboardApi().on(EnvironmentService, {
 		listEnvironments: () => ({
 			environments: [
-				{
-					id: "env-1",
-					workspaceId: "wks-1",
-					slug: "production",
-					name: "production",
-				},
+				{ id: "env-1", workspaceId: "wks-1", slug: "production", name: "production" },
 				{ id: "env-2", workspaceId: "wks-1", slug: "staging", name: "staging" },
 			],
 		}),
@@ -371,9 +354,7 @@ test("switching environment with changes asks, and the draft stays behind", asyn
 	const { api, router } = await customize(twoEnvironments());
 	await button("Remove Jobs").click();
 	await router.navigate("/org/org-1/wks/wks-1?env=staging");
-	const dialog = page.getByRole("alertdialog", {
-		name: "Discard unsaved changes?",
-	});
+	const dialog = page.getByRole("alertdialog", { name: "Discard unsaved changes?" });
 	await expect.element(dialog).toMatchTextContent("your dashboard layout");
 	await dialog.getByRole("button", { name: "Discard changes" }).click();
 	await expect.element(button("Customize")).toBeVisible();
@@ -432,9 +413,7 @@ test("a hosted installation moves and removes Spend like any tile", async () => 
 
 test("nothing is drawn before the layout answers", async () => {
 	const api = dashboardApi();
-	const held = api.hold<{
-		environment: { dashboard: { widgets: DashboardWidget[] } };
-	}>();
+	const held = api.hold<{ environment: { dashboard: { widgets: DashboardWidget[] } } }>();
 	api.on(UserService, {
 		getPreferences: async (request) => (request.environmentId === "" ? {} : await held.response),
 	});
@@ -447,16 +426,51 @@ test("nothing is drawn before the layout answers", async () => {
 	await expect.element(section("Deployments")).not.toBeInTheDocument();
 });
 
-test("a layout that cannot load shows the default layout without editing", async () => {
+test("a layout that cannot load shows the error with Retry, not the default", async () => {
+	let down = true;
 	const api = dashboardApi().on(UserService, {
 		getPreferences: (request) => {
-			if (request.environmentId !== "") throw new ConnectError("store is down", Code.Internal);
-			return {};
+			if (down && request.environmentId !== "") throw new ConnectError("store is down", Code.Internal);
+			return { environment: { dashboard: { widgets: pick("builds") } } };
 		},
 	});
 	await setup("dashboard", desktop, api);
-	await expect.element(section("Deployments")).toBeVisible();
-	await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
-	await expect.element(button("Customize")).not.toBeInTheDocument();
-	await expect.element(button("Import")).not.toBeInTheDocument();
+	await expect.element(button("Retry")).toBeVisible();
+	await expect.element(section("Deployments")).not.toBeInTheDocument();
+	down = false;
+	await button("Retry").click();
+	await expect.element(section("Builds")).toBeVisible();
+});
+
+test("retrying the layout keeps the error and its Retry button until the request settles", async () => {
+	const api = dashboardApi();
+	const failedRetry = api.hold<Record<string, never>>();
+	const recoveredRetry = api.hold<{ environment: { dashboard: { widgets: DashboardWidget[] } } }>();
+	let reads = 0;
+	api.on(UserService, {
+		getPreferences: async (request) => {
+			if (request.environmentId === "") return {};
+			reads += 1;
+			if (reads === 1) throw new ConnectError("store is down", Code.Internal);
+			if (reads === 2) return await failedRetry.response;
+			return await recoveredRetry.response;
+		},
+	});
+	await setup("dashboard", desktop, api);
+	const error = page.getByRole("alert");
+	const retrying = page.getByRole("button", { name: /Retrying$/ });
+	await expect.element(error).toMatchTextContent("Couldn’t load the dashboard layout");
+	await button("Retry").click();
+	await expect.poll(() => reads).toBe(2);
+	await expect.element(retrying).toHaveAttribute("aria-busy", "true");
+	await expect.element(error).toMatchTextContent("Couldn’t load the dashboard layout");
+	failedRetry.fail(new ConnectError("store is down", Code.Internal));
+	await expect.element(button("Retry")).toBeEnabled();
+	await button("Retry").click();
+	await expect.poll(() => reads).toBe(3);
+	await expect.element(retrying).toHaveAttribute("aria-busy", "true");
+	await expect.element(error).toMatchTextContent("Couldn’t load the dashboard layout");
+	recoveredRetry.release({ environment: { dashboard: { widgets: pick("builds") } } });
+	await expect.element(section("Builds")).toBeVisible();
+	await expect.element(error).not.toBeInTheDocument();
 });
