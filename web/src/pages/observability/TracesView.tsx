@@ -395,7 +395,6 @@ function TraceSession({
 					<div className="px-5 pb-2">
 						<PartialError
 							title="Couldn’t load the column values"
-							detail={getErrorMessage(columnsFailure)}
 							error={columnsFailure}
 							onRetry={columns.read.refetch}
 						/>

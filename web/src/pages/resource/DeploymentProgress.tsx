@@ -75,7 +75,6 @@ import {
 } from "./model";
 import { type FlowNode, RolloutFlow } from "./RolloutFlow";
 import { withCode } from "@/components/design/InlineCode";
-import { getErrorMessage } from "@/lib/error-handler";
 
 function regionPhase(m: RolloutMember): DeploymentStatus {
 	const placement = placementIn(m.deployment, m.region.name);
@@ -466,12 +465,7 @@ function ProgressPanel({
 				</Collapsible>
 			)}
 			{buildQuery.error !== null && (
-				<PartialError
-					title="Couldn’t load build details"
-					detail={getErrorMessage(buildQuery.error)}
-					error={buildQuery.error}
-					onRetry={buildQuery.refetch}
-				/>
+				<PartialError title="Couldn’t load build details" error={buildQuery.error} onRetry={buildQuery.refetch} />
 			)}
 			<ConfirmDialog
 				open={confirmingCancel}

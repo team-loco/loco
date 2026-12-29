@@ -114,12 +114,8 @@ function WidgetBody({
 	kind: LineKind;
 	showVariables: () => void;
 }) {
-	const { graph, total, linesUnknown, error, referencesError, jobRunsError, refetch } = useServiceMap(
-		scope,
-		LIMIT,
-		hidden,
-	);
-	const { saved, error: boxesError, refetch: refetchBoxes } = useBoxes(scope.environmentId);
+	const { graph, total, linesUnknown, error, referencesError, refetch } = useServiceMap(scope, LIMIT, hidden);
+	const { saved } = useBoxes(scope.environmentId);
 	const placed = positionsOf(saved ?? NO_BOXES, graph?.nodes ?? []);
 	// Positions are saved for full-size boxes, so a map that has some is laid out at full size and shrunk.
 	const size = placed.size > 0 ? CARD_SIZE : PILL_SIZE;
@@ -174,16 +170,6 @@ function WidgetBody({
 	const read = kind === "variables" ? !linesUnknown : traffic?.state === "read";
 	return (
 		<div ref={seen}>
-			{boxesError !== null && (
-				<div className="p-2">
-					<MapError title="Couldn’t load the saved layout" error={boxesError} onRetry={refetchBoxes} />
-				</div>
-			)}
-			{jobRunsError !== null && (
-				<div className="p-2">
-					<MapError title="Couldn’t load job runs" error={jobRunsError} onRetry={refetch} />
-				</div>
-			)}
 			<div ref={measure}>
 				{width > 0 && (
 					<Frame

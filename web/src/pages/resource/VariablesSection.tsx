@@ -48,7 +48,6 @@ import {
 	type Resolution,
 	type Unknown,
 } from "./variables";
-import { getErrorMessage } from "@/lib/error-handler";
 
 const ROW =
 	"grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b border-line py-2 pr-2.5 pl-3.5 last:border-b-0 md:grid-cols-[minmax(150px,0.7fr)_minmax(0,1.5fr)_72px]";
@@ -510,12 +509,7 @@ export function VariablesSection({
 				)}
 				{envError !== null && (
 					<div className="p-3">
-						<PartialError
-							title="Couldn’t load the variables"
-							detail={getErrorMessage(envError)}
-							error={envError}
-							onRetry={envQuery.refetch}
-						/>
+						<PartialError title="Couldn’t load the variables" error={envError} onRetry={envQuery.refetch} />
 					</div>
 				)}
 				{!envQuery.isLoading && count === 0 && <div className="px-3.5 py-4 text-fg3">No variables.</div>}

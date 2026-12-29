@@ -7,7 +7,6 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { useNow } from "@/hooks/useNow";
 import { useMetricQueries } from "@/hooks/useQueryMetrics";
 import { useTelemetryRetention } from "@/hooks/useTelemetryRetention";
-import { getErrorMessage } from "@/lib/error-handler";
 import {
 	HOUR_MS,
 	resolveWindow,
@@ -117,7 +116,6 @@ function Signal({
 		content = (
 			<PartialError
 				title={`${signal.title} unavailable`}
-				detail={getErrorMessage(failed, `Failed to load ${signal.title.toLowerCase()}`)}
 				error={failed}
 				onRetry={async () => await Promise.all(results.map(async (result) => await result.refetch()))}
 			/>

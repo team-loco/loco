@@ -21,7 +21,6 @@ import { durationLabel, isPartial, type TraceSummary } from "../traces";
 import { Infrastructure } from "./Infrastructure";
 import type { useTraceLogs } from "./useTraceLogs";
 import { descendantIds } from "../flame";
-import { getErrorMessage } from "@/lib/error-handler";
 
 const MIN_HEIGHT = 192;
 const parseHeight = layoutNumber(310, MIN_HEIGHT, 620);
@@ -249,12 +248,7 @@ export function TraceLogPanel({
 									)}
 									{logs.error !== null && (
 										<div className="px-5 py-3">
-											<PartialError
-												title="Couldn’t load trace logs"
-												detail={getErrorMessage(logs.error)}
-												error={logs.error}
-												onRetry={logs.refetch}
-											/>
+											<PartialError title="Couldn’t load trace logs" error={logs.error} onRetry={logs.refetch} />
 										</div>
 									)}
 									{!logs.isLoading && logs.error === null && rows.length === 0 && (

@@ -35,7 +35,6 @@ import {
 	triggerLabel,
 	weekdayDateTime,
 } from "./runs";
-import { getErrorMessage } from "@/lib/error-handler";
 
 const ACTIVE_RUN_POLL_MS = 5_000;
 const LOG_LINES = 200;
@@ -81,12 +80,7 @@ function AttemptLogs({
 		>
 			{logs.isLoading && <span className="text-fg3">Loading…</span>}
 			{logs.error !== null && logs.entries.length === 0 && (
-				<PartialError
-					title="Couldn’t load logs"
-					detail={getErrorMessage(logs.error)}
-					error={logs.error}
-					onRetry={logs.refetch}
-				/>
+				<PartialError title="Couldn’t load logs" error={logs.error} onRetry={logs.refetch} />
 			)}
 			{!logs.isLoading && logs.entries.length === 0 && logs.error === null && (
 				<span className="text-fg3">No logs for this attempt</span>

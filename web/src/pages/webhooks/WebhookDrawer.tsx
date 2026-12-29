@@ -42,7 +42,6 @@ import {
 	refreshDeliveries,
 } from "./webhooks";
 import { withCode } from "@/components/design/InlineCode";
-import { getErrorMessage } from "@/lib/error-handler";
 
 const PAGE_SIZES = [25, 50, 100] as const;
 const SKELETON_ROWS = [0, 1, 2];
@@ -272,12 +271,7 @@ function WebhookDetail({
 					</ToggleGroup>
 				</div>
 				{query.data !== undefined && query.isRefetchError && (
-					<PartialError
-						title="Couldn’t refresh deliveries"
-						detail={getErrorMessage(query.error)}
-						error={query.error}
-						onRetry={query.refetch}
-					/>
+					<PartialError title="Couldn’t refresh deliveries" error={query.error} onRetry={query.refetch} />
 				)}
 				<DeliveryList
 					deliveries={loaded}
@@ -351,9 +345,7 @@ function DeliveryList({
 		);
 	}
 	if (error !== null) {
-		return (
-			<PartialError title="Couldn’t load deliveries" detail={getErrorMessage(error)} error={error} onRetry={onRetry} />
-		);
+		return <PartialError title="Couldn’t load deliveries" error={error} onRetry={onRetry} />;
 	}
 	if (deliveries.length === 0) return <p className="m-0 py-6 text-center text-fg3">{empty}</p>;
 	return (

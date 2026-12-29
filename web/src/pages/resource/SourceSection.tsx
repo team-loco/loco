@@ -85,14 +85,7 @@ export function SourceSection({
 	}
 	let body: ReactNode;
 	if (loadError !== null) {
-		body = (
-			<PartialError
-				title="Couldn’t load the source"
-				detail={getErrorMessage(loadError)}
-				error={loadError}
-				onRetry={saved.refetch}
-			/>
-		);
+		body = <PartialError title="Couldn’t load the source" error={loadError} onRetry={saved.refetch} />;
 	} else if (source === undefined && managed) {
 		body = <span className="text-[13px] text-fg3">No repository is connected in this environment.</span>;
 	} else if (source === undefined) {

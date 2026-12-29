@@ -91,12 +91,7 @@ export function DeleteAccount({ user }: { user: User }) {
 					</p>
 				)}
 				{impactError !== null ? (
-					<PartialError
-						title="Couldn’t check account deletion"
-						detail={getErrorMessage(impactError)}
-						error={impactError}
-						onRetry={impact.refetch}
-					/>
+					<PartialError title="Couldn’t check account deletion" error={impactError} onRetry={impact.refetch} />
 				) : impact.data === undefined ? (
 					<p role="status" className="flex items-center gap-2 text-sm text-fg3">
 						<Spinner className="size-4" />

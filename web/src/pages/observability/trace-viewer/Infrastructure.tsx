@@ -21,7 +21,6 @@ import { useObs } from "../context";
 import type { TraceSummary } from "../traces";
 import { traceBounds } from "./trace-time";
 import { type InfraPoint, limitOf, networkPoints, sampleAt, valuePoints } from "./infra-series";
-import { getErrorMessage } from "@/lib/error-handler";
 
 const WINDOWS = [
 	{ value: 5, label: "±5m" },
@@ -210,7 +209,6 @@ export function Infrastructure({
 									<div className="mt-1 flex h-36 items-center">
 										<PartialError
 											title="Couldn’t load replica metrics"
-											detail={getErrorMessage(error)}
 											error={error}
 											onRetry={async () =>
 												await Promise.all(panel.indices.map(async (i) => await queries[i]?.refetch()))

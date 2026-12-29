@@ -84,7 +84,7 @@ export function TrafficStatus({
 	return (
 		<>
 			{failure}
-			{traffic.internetError !== undefined && (
+			{!failure && traffic.internetError !== undefined && (
 				<Below>
 					<MapError title="Couldn’t load the calls from the internet" error={traffic.internetError} onRetry={onRetry} />
 				</Below>

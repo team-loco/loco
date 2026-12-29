@@ -68,7 +68,6 @@ export function SourceFields({
 		) : (
 			<PartialError
 				title="Couldn’t load the connected GitHub accounts"
-				detail={getErrorMessage(installError)}
 				error={installError}
 				onRetry={installations.refetch}
 			/>
@@ -112,7 +111,6 @@ export function SourceFields({
 				) : (
 					<PartialError
 						title="Couldn’t load from GitHub"
-						detail={getErrorMessage(loadError)}
 						error={loadError}
 						onRetry={async () => await Promise.all([repositories.refetch(), branches.refetch()])}
 					/>

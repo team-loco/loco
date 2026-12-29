@@ -23,7 +23,6 @@ import type { EntityNode, HeldScopes, Level, NodeKind } from "./model";
 import { AccessRow } from "./AccessRow";
 import { kindIcon } from "./icons";
 import { CHOICE_PAGE, useAccessChoices } from "./useAccessChoices";
-import { getErrorMessage } from "@/lib/error-handler";
 
 export interface AccessItem {
 	node: EntityNode;
@@ -308,7 +307,6 @@ export function AccessPicker({
 							<div className="p-1.5">
 								<PartialError
 									title={`Couldn’t load ${choices.errorWhat}`}
-									detail={getErrorMessage(choices.error)}
 									error={choices.error}
 									onRetry={choices.retry}
 								/>

@@ -37,7 +37,6 @@ import { MetricResources, MetricRegions } from "./MetricSelectors";
 import { errorPercentSeries, pathLatencySeries, regionalSeries, REGION_LABEL, regionalColors } from "./metric-series";
 import { parseQuery, queryError, queryStr, readChoices, withChoice } from "./query";
 import { QueryErrorLine } from "./QueryBar";
-import { getErrorMessage } from "@/lib/error-handler";
 
 const REFRESH_MS = 60_000;
 /** The most resources a list or deployment request can name. */
@@ -333,7 +332,6 @@ export function MetricsView() {
 		selectionError = (
 			<PartialError
 				title="Couldn’t load the selected resources"
-				detail={getErrorMessage(selectedError)}
 				error={selectedError}
 				onRetry={async () =>
 					await Promise.all(selectedQueries.filter((q) => q.error !== null).map(async (q) => await q.refetch()))

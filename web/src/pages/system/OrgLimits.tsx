@@ -23,7 +23,6 @@ import { toast } from "@/lib/toast";
 
 import { ReasonDialog } from "./ReasonDialog";
 import { refreshOrgs, SystemTime } from "./shared";
-import { getErrorMessage } from "@/lib/error-handler";
 
 interface LimitRow {
 	key: LimitKey;
@@ -245,7 +244,6 @@ export function OrgLimitsSection({ orgId, admin }: { orgId: string; admin: boole
 				<div className="p-3">
 					<PartialError
 						title="Couldn’t load the limits"
-						detail={getErrorMessage(failure)}
 						error={failure}
 						onRetry={async () => await Promise.all([limits.refetch(), config.refetch()])}
 					/>

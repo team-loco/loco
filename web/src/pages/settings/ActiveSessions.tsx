@@ -129,12 +129,7 @@ export function ActiveSessions() {
 				{sessions.isSuccess && <span className="font-mono text-[12px] font-normal text-fg3">{rows.length}</span>}
 			</h3>
 			{loadError !== null && (
-				<PartialError
-					title="Couldn’t load active sessions"
-					detail={getErrorMessage(loadError)}
-					error={loadError}
-					onRetry={sessions.refetch}
-				/>
+				<PartialError title="Couldn’t load active sessions" error={loadError} onRetry={sessions.refetch} />
 			)}
 			{(!failedRead(sessions) || rows.length > 0) && (
 				<SettingsCard>

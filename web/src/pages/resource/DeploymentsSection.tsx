@@ -43,7 +43,6 @@ import {
 	DeploymentWhen,
 } from "@/components/design/DeploymentOrigin";
 import { InlineCode } from "@/components/design/InlineCode";
-import { getErrorMessage } from "@/lib/error-handler";
 
 const BUILD_PAGE_SIZE = 5;
 const BUILD_PAGE_SIZES = [BUILD_PAGE_SIZE];
@@ -517,7 +516,6 @@ export function DeploymentsSection({
 						<div className="px-5 pb-3">
 							<PartialError
 								title="Couldn’t load deployments"
-								detail={getErrorMessage(history.query.error)}
 								error={history.query.error}
 								onRetry={history.query.refetch}
 							/>
@@ -562,12 +560,7 @@ export function DeploymentsSection({
 					/>
 					{builds.error !== null && (
 						<div className="px-5 pb-3">
-							<PartialError
-								title="Couldn’t load builds"
-								detail={getErrorMessage(builds.error)}
-								error={builds.error}
-								onRetry={builds.refetch}
-							/>
+							<PartialError title="Couldn’t load builds" error={builds.error} onRetry={builds.refetch} />
 						</div>
 					)}
 				</TabsContent>
@@ -586,12 +579,7 @@ export function DeploymentsSection({
 							</div>
 						)}
 						{selectedError !== null && (
-							<PartialError
-								title="Couldn’t load the build"
-								detail={getErrorMessage(selectedError)}
-								error={selectedError}
-								onRetry={selected.refetch}
-							/>
+							<PartialError title="Couldn’t load the build" error={selectedError} onRetry={selected.refetch} />
 						)}
 						{selectedStatus !== undefined && <StatusBadge {...selectedStatus} className="self-start" />}
 						{selected.data?.build !== undefined && (

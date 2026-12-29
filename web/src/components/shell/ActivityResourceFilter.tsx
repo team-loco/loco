@@ -7,7 +7,6 @@ import { useDeferredValue, useState } from "react";
 import { PartialError } from "@/components/design/ErrorState";
 import { CommandGroup, CommandItem } from "@/components/design/Command";
 import { FilterPopover } from "@/components/design/FilterPopover";
-import { getErrorMessage } from "@/lib/error-handler";
 
 const RESOURCE_PAGE_SIZE = 20;
 
@@ -65,12 +64,7 @@ export function ActivityResourceFilter({
 			}
 			footer={
 				pages.error === null ? undefined : (
-					<PartialError
-						title="Couldn’t search resources"
-						detail={getErrorMessage(pages.error)}
-						error={pages.error}
-						onRetry={pages.refetch}
-					/>
+					<PartialError title="Couldn’t search resources" error={pages.error} onRetry={pages.refetch} />
 				)
 			}
 		>

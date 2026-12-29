@@ -349,9 +349,9 @@ function Legend({ label, broken = false, failing = false }: { label: string; bro
 }
 
 function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
-	const { graph, linesHidden, linesUnknown, error, referencesError, jobRunsError, refetch } = useServiceMap(scope);
+	const { graph, linesHidden, linesUnknown, error, referencesError, refetch } = useServiceMap(scope);
 	const { layout: automatic, error: layoutError, retry } = useMapLayout(graph, CARD_SIZE);
-	const { saved, error: boxesError, refetch: refetchBoxes } = useBoxes(scope.environmentId);
+	const { saved, error: boxesError } = useBoxes(scope.environmentId);
 	const { save, clear } = useSaveBoxes(scope.environmentId);
 	const [draft, setDraft] = useState(NO_BOXES);
 	const [opened, setOpened] = useState<Room | null>(null);
@@ -436,10 +436,6 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 		);
 	return (
 		<>
-			{jobRunsError !== null && <MapError title="Couldn’t load job runs" error={jobRunsError} onRetry={refetch} />}
-			{boxesError !== null && (
-				<MapError title="Couldn’t load the saved layout" error={boxesError} onRetry={refetchBoxes} />
-			)}
 			<div ref={seen} className="flex flex-col gap-[22px]">
 				<MapView
 					graph={withIcons(graph, boxes)}

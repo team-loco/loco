@@ -4,7 +4,6 @@ import { useState, type PointerEvent, type ReactNode } from "react";
 import { PartialError } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
 import { TimeAxis } from "@/components/design/TimeAxis";
-import { getErrorMessage } from "@/lib/error-handler";
 import { formatCount } from "@/lib/format";
 import { tsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
@@ -168,14 +167,7 @@ export function TraceOverview({
 	const width = `${String(widthSeconds)}-second bucket`;
 
 	if (error !== null) {
-		return (
-			<PartialError
-				title="Couldn’t load the trace overview"
-				detail={getErrorMessage(error)}
-				error={error}
-				onRetry={onRetry}
-			/>
-		);
+		return <PartialError title="Couldn’t load the trace overview" error={error} onRetry={onRetry} />;
 	}
 
 	return (

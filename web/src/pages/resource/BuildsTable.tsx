@@ -36,7 +36,6 @@ import {
 } from "./builds";
 import { useBuildLog } from "./useBuilds";
 import { withCode } from "@/components/design/InlineCode";
-import { getErrorMessage } from "@/lib/error-handler";
 
 export interface BuildDeploymentLink {
 	tag: string;
@@ -49,14 +48,7 @@ export function BuildLog({ build, workspaceId }: { build: Build; workspaceId: st
 	const log = useBuildLog(workspaceId, build.id, buildLogSource(build), failed);
 	const cutStart = failed && log.truncated;
 	if (log.error !== null) {
-		return (
-			<PartialError
-				title="Couldn’t load build logs"
-				detail={getErrorMessage(log.error)}
-				error={log.error}
-				onRetry={log.refetch}
-			/>
-		);
+		return <PartialError title="Couldn’t load build logs" error={log.error} onRetry={log.refetch} />;
 	}
 	if (log.entries.length === 0) {
 		return (

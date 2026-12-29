@@ -7,7 +7,6 @@ import { Field } from "@/components/design/Field";
 import { SegmentedChoice } from "@/components/design/SegmentedChoice";
 
 import { namedResources, type DashboardScope } from "./widgets";
-import { getErrorMessage } from "@/lib/error-handler";
 
 /** The option for every region; a region's name holds no space. */
 const EVERY = "every region";
@@ -51,12 +50,7 @@ export function RegionField({
 				className="flex w-auto grid-cols-none flex-wrap"
 			/>
 			{listed.error !== null && (
-				<PartialError
-					title="Couldn’t load the regions"
-					detail={getErrorMessage(listed.error)}
-					error={listed.error}
-					onRetry={listed.refetch}
-				/>
+				<PartialError title="Couldn’t load the regions" error={listed.error} onRetry={listed.refetch} />
 			)}
 		</Field>
 	);

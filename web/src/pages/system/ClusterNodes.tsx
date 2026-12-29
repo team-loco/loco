@@ -28,7 +28,6 @@ import { SpanTip, SpanTipTrigger } from "@/pages/observability/trace-viewer/Span
 import { allocationRects, allocationTiles, consumerLabel, consumerNamespace } from "./node-allocation";
 import { NodeRuntimeSignals } from "./RuntimeSignals";
 import { SystemTime } from "./shared";
-import { getErrorMessage } from "@/lib/error-handler";
 
 const PAGE_SIZE = 10;
 // GetNodeAllocationsRequest.query max_len.
@@ -519,12 +518,7 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 					)}
 					{inspector.isLoading && inspectorError === null && <Skeleton className="h-96 w-full" />}
 					{inspectorError !== null && (
-						<PartialError
-							title="Couldn’t load node reservations"
-							detail={getErrorMessage(inspectorError)}
-							error={inspectorError}
-							onRetry={retryInspector}
-						/>
+						<PartialError title="Couldn’t load node reservations" error={inspectorError} onRetry={retryInspector} />
 					)}
 					{data !== undefined && node !== undefined && (
 						<>

@@ -10,7 +10,6 @@ import { EmptyState } from "@/components/design/EmptyState";
 import { Section } from "@/components/design/Page";
 import { orgPath } from "@/lib/system";
 import { formatBytes } from "@/lib/traffic";
-import { getErrorMessage } from "@/lib/error-handler";
 
 const POLL_MS = 5 * 60_000;
 const BYTES_CELL = "font-mono text-[12.5px]";
@@ -90,14 +89,7 @@ export function OrgTelemetryStorage() {
 		getRowId: (r) => (r.unattributed ? "unattributed" : r.org.orgId),
 	});
 	if (storage.error !== null) {
-		return (
-			<PartialError
-				title="Couldn’t load telemetry storage"
-				detail={getErrorMessage(storage.error)}
-				error={storage.error}
-				onRetry={storage.refetch}
-			/>
-		);
+		return <PartialError title="Couldn’t load telemetry storage" error={storage.error} onRetry={storage.refetch} />;
 	}
 	return (
 		<div className="flex flex-col gap-2">

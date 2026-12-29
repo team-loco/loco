@@ -14,7 +14,6 @@ import { maybeTsMs } from "@/lib/time";
 
 import { LastTelemetry } from "../system/ClusterTable";
 import { POLL_MS, useTelemetryFreshness } from "../system/useTelemetryFreshness";
-import { getErrorMessage } from "@/lib/error-handler";
 
 interface FreshnessRow {
 	cluster: ClusterFreshness;
@@ -120,14 +119,7 @@ export function TelemetryFreshness({
 		getRowId: (r) => r.cluster.clusterId,
 	});
 	if (freshness.error !== null && freshness.data === undefined) {
-		return (
-			<PartialError
-				title="Couldn’t load telemetry times"
-				detail={getErrorMessage(freshness.error)}
-				error={freshness.error}
-				onRetry={freshness.refetch}
-			/>
-		);
+		return <PartialError title="Couldn’t load telemetry times" error={freshness.error} onRetry={freshness.refetch} />;
 	}
 	return (
 		<Section>

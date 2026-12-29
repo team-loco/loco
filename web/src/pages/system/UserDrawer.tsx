@@ -24,7 +24,6 @@ import { userLabel } from "@/lib/user";
 import { MemberAvatar } from "@/pages/team/MemberAvatar";
 
 import { SystemTime } from "./shared";
-import { getErrorMessage } from "@/lib/error-handler";
 
 function Fact({ term, children }: { term: string; children: ReactNode }) {
 	return (
@@ -69,12 +68,7 @@ function Organizations({ userId }: { userId: string }) {
 		<div className="flex flex-col gap-2">
 			<h3 className="m-0 text-[13px] font-medium">Organizations</h3>
 			{orgs.error !== null ? (
-				<PartialError
-					title="Couldn’t load the organizations"
-					detail={getErrorMessage(orgs.error)}
-					error={orgs.error}
-					onRetry={orgs.refetch}
-				/>
+				<PartialError title="Couldn’t load the organizations" error={orgs.error} onRetry={orgs.refetch} />
 			) : orgs.data === undefined ? (
 				<Skeleton className="h-16 w-full" />
 			) : orgs.data.orgs.length === 0 ? (

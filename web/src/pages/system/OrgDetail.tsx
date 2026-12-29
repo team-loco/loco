@@ -30,7 +30,6 @@ import { OrgWorkspaces } from "./OrgWorkspaces";
 import { OrgSuspensionButton } from "./OrgActions";
 import { OrgLimitsSection } from "./OrgLimits";
 import { OrgStateBadge, SystemDate, SystemTime } from "./shared";
-import { getErrorMessage } from "@/lib/error-handler";
 
 function orgTeamPath(orgId: string): string {
 	return `/org/${orgId}/team`;
@@ -116,12 +115,7 @@ function Members({ orgId, total }: { orgId: string; total: number | undefined })
 		<Section title="Members" count={total === undefined ? undefined : formatCount(total)}>
 			{members.error !== null ? (
 				<div className="p-3">
-					<PartialError
-						title="Couldn’t load the members"
-						detail={getErrorMessage(members.error)}
-						error={members.error}
-						onRetry={members.refetch}
-					/>
+					<PartialError title="Couldn’t load the members" error={members.error} onRetry={members.refetch} />
 				</div>
 			) : (
 				<>

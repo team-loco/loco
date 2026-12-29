@@ -52,7 +52,6 @@ import { CLUSTER_ATTRIBUTE, type LogRow, logAttributeKeys, toRows, visibleLogRow
 import { PAGE_SIZES, VOLUME_BARS_HEIGHT, VolumeBars, type VolumeBucket } from "./shared";
 import { ViewHeader } from "./ViewHeader";
 import { InlineCode } from "@/components/design/InlineCode";
-import { getErrorMessage } from "@/lib/error-handler";
 
 const BATCH = 1000;
 const BUCKETS = 60;
@@ -627,7 +626,6 @@ export function LogsView() {
 									<div className="p-3">
 										<PartialError
 											title="Couldn’t load logs"
-											detail={getErrorMessage(error)}
 											error={error}
 											onRetry={logs.error === null ? tailState.retry : logs.refetch}
 										/>

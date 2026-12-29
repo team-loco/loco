@@ -47,7 +47,6 @@ export function GitHubSection({ orgId, canWrite }: { orgId: string; canWrite: bo
 				{loadError !== null ? (
 					<PartialError
 						title="Couldn’t load the connected accounts"
-						detail={getErrorMessage(loadError)}
 						error={loadError}
 						onRetry={installations.refetch}
 					/>

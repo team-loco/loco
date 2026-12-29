@@ -18,7 +18,6 @@ import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { toastConnectError } from "@/lib/error-handler";
 import { formatCount } from "@/lib/format";
 import { toast } from "@/lib/toast";
-import { getErrorMessage } from "@/lib/error-handler";
 
 /** Lists the services and jobs that build through a connected GitHub account, then disconnects it. */
 export function DisconnectGitHubDialog({
@@ -81,7 +80,6 @@ export function DisconnectGitHubDialog({
 			) : loadError !== null ? (
 				<PartialError
 					title="Couldn’t load the services and jobs that use it"
-					detail={getErrorMessage(loadError)}
 					error={loadError}
 					onRetry={affected.refetch}
 				/>

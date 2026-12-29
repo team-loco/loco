@@ -16,7 +16,6 @@ import { useResourceSearch } from "@/hooks/workspace-resources";
 
 import { useSelection } from "./useSelections";
 import type { DashboardScope } from "./widgets";
-import { getErrorMessage } from "@/lib/error-handler";
 
 const PAGE = 20;
 
@@ -150,7 +149,6 @@ export function ResourceField({
 			{failure !== null && (
 				<PartialError
 					title="Couldn’t load the resources"
-					detail={getErrorMessage(failure)}
 					error={failure}
 					onRetry={async () => await (selection.error === null ? search.refetch() : selection.retry())}
 				/>
