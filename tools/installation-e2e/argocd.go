@@ -31,6 +31,7 @@ const (
 	argoPrerequired = "cert-manager"
 	argoGateway     = "envoy-gateway"
 	argoSetupLabel  = "app=loco-control-plane-openbao-setup"
+	argoCollectors  = "component in (agent-collector, statefulset-collector)"
 	argoAgent       = "deployment/loco-worker-agent"
 	argoPaused      = "argocd.argoproj.io/skip-reconcile"
 	argoApproval    = "waiting for pruning confirmation of"
@@ -41,12 +42,20 @@ const (
 	exampleVersion  = "X.Y.Z"
 )
 
+// argoCollectorNames are the release and name of every collector of both charts.
+var argoCollectorNames = []string{
+	"loco-control-plane/cluster-collector", "loco-control-plane/node-collector",
+	"loco-worker/cluster-collector", "loco-worker/node-collector", "loco-worker/workload-collector",
+}
+
 var (
 	errArgoApplications = errors.New("the Argo CD Applications are not Synced and Healthy")
 	errArgoSyncedAgain  = errors.New("an Application nobody changed was synced again")
 	errArgoPruned       = errors.New("a resource was deleted that must stay")
 	errArgoDeletion     = errors.New("deleting the Application left the worker's agent in place")
 	errArgoSetup        = errors.New("want one new OpenBao setup Job, finished and without a time to live")
+	errArgoCollectors   = errors.New("a new configuration must replace every collector pod")
+	errArgoNoCollector  = errors.New("a collector has no pod")
 	errArgoPaused       = errors.New("setup ran while Argo CD was paused")
 	errArgoConfirm      = errors.New("the control plane's Application deletes without an approval")
 )
@@ -153,6 +162,9 @@ func argoFlow(ctx context.Context, audit *leakAudit) error {
 		return err
 	}
 	if err = rerunSetup(ctx); err != nil {
+		return err
+	}
+	if err = restartCollectors(ctx); err != nil {
 		return err
 	}
 	settled, err := applications(ctx)
@@ -301,18 +313,7 @@ func rerunSetup(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	settings := filepath.Join(argoRepository, argoValues, controlPlaneRelease+".yaml")
-	if err = chartvalues.Merge(settings, []byte("openbao: {recovery: {threshold: 4}}")); err != nil {
-		return err
-	}
-	if err = commit(ctx, "Change the setup Job"); err != nil {
-		return err
-	}
-	revision, err := git(ctx, "rev-parse", "HEAD")
-	if err != nil {
-		return err
-	}
-	if err = waitVersion(ctx, controlPlaneRelease, strings.TrimSpace(string(revision))); err != nil {
+	if err = changeSettings(ctx, controlPlaneRelease, "openbao: {recovery: {threshold: 4}}"); err != nil {
 		return err
 	}
 	if before, err = requireNewSetup(ctx, before); err != nil {
@@ -345,6 +346,69 @@ func rerunSetup(ctx context.Context) error {
 		_, setupErr := requireNewSetup(ctx, before)
 		return setupErr == nil && application.settled()
 	})
+}
+
+// changeSettings merges values into the settings of chart with a commit and waits until Argo CD has applied it.
+func changeSettings(ctx context.Context, chart, values string) error {
+	if err := chartvalues.Merge(filepath.Join(argoRepository, argoValues, chart+".yaml"), []byte(values)); err != nil {
+		return err
+	}
+	if err := commit(ctx, "Change the settings of "+chart); err != nil {
+		return err
+	}
+	revision, err := git(ctx, "rev-parse", "HEAD")
+	if err != nil {
+		return err
+	}
+	return waitVersion(ctx, chart, strings.TrimSpace(string(revision)))
+}
+
+// restartCollectors changes a setting that every collector of both charts reads and requires new pods for all of them.
+func restartCollectors(ctx context.Context) error {
+	before, err := collectorPods(ctx)
+	if err != nil {
+		return err
+	}
+	found := slices.Compact(slices.Sorted(maps.Values(before)))
+	if !slices.Equal(found, argoCollectorNames) {
+		return fmt.Errorf("%w: want %v, got %v", errArgoNoCollector, argoCollectorNames, found)
+	}
+	if err = changeSettings(ctx, controlPlaneRelease, "platformTelemetry: {collectionInterval: 45s}"); err != nil {
+		return err
+	}
+	if err = changeSettings(ctx, workerRelease, "global: {platformTelemetry: {collectionInterval: 45s}}"); err != nil {
+		return err
+	}
+	var after map[string]string
+	// An old pod can still be shutting down when Argo CD reports the Application Healthy.
+	if err = waitApplication(ctx, workerRelease, func(argoApplication) bool {
+		var listErr error
+		after, listErr = collectorPods(ctx)
+		oldPodLeft := slices.ContainsFunc(slices.Collect(maps.Keys(after)), func(uid string) bool {
+			return before[uid] != ""
+		})
+		replaced := len(after) == len(before) && !oldPodLeft
+		return listErr == nil && replaced
+	}); err != nil {
+		return fmt.Errorf("%w: %v, then %v: %w", errArgoCollectors, before, after, err)
+	}
+	return nil
+}
+
+// collectorPods maps the UID of each collector pod of both charts to its release and name.
+func collectorPods(ctx context.Context) (map[string]string, error) {
+	output, err := kubectl(ctx, kubectlGet, "pods", "--all-namespaces", "--selector", argoCollectors, "-o",
+		`jsonpath={range .items[*]}{.metadata.uid} {.metadata.labels.app\.kubernetes\.io/instance}/`+
+			`{.metadata.labels.app\.kubernetes\.io/name}{"\n"}{end}`)
+	if err != nil {
+		return nil, err
+	}
+	pods := map[string]string{}
+	for line := range strings.Lines(string(output)) {
+		uid, collector, _ := strings.Cut(strings.TrimSpace(line), " ")
+		pods[uid] = collector
+	}
+	return pods, nil
 }
 
 func annotate(ctx context.Context, application, annotation string) error {
