@@ -58,7 +58,7 @@ export function errorPercentSeries(requests: ChartSeries[], errors: ChartSeries[
 	}));
 }
 export function pathLatencySeries(buckets: RequestMetricBucket[], percentile: "p50" | "p95" | "p99"): ChartSeries[] {
-	const colors = seriesColors([...new Set(buckets.map((b) => b.path))]);
+	const colors = seriesColors(buckets.map((b) => b.path));
 	const regions = [...new Set(buckets.map((b) => b.region))].toSorted();
 	const groups = Map.groupBy(buckets, (b) => seriesKey([b.region, b.path]));
 	return [...groups]
