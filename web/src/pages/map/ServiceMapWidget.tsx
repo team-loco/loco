@@ -125,7 +125,11 @@ function WidgetBody({
 	// Positions are saved for full-size boxes, so a map that has some is laid out at full size and shrunk.
 	const size = placed.size > 0 ? CARD_SIZE : PILL_SIZE;
 	const drawable = total === undefined && saved !== undefined;
-	const { layout: automatic, error: layoutError, retry } = useMapLayout(drawable ? graph : undefined, size);
+	const {
+		layout: automatic,
+		error: layoutError,
+		retry,
+	} = useMapLayout(drawable ? graph : undefined, size, scope.environmentId);
 	const fullSize = automatic?.size.width === CARD_SIZE.width;
 	const layout = fullSize ? shrink(arrange(automatic, placed, graph?.edges ?? []), PILL_SIZE) : automatic;
 	const [width, measure] = useWidth();

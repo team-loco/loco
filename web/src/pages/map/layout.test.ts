@@ -133,6 +133,14 @@ test("boxes with no line wrap into rows under the connected ones", () => {
 	expect(Math.min(...rows)).toBeGreaterThan(positions.get("a")!.y + CARD_SIZE.height);
 });
 
+test("a public box with no line takes the first place in the grid, whatever its name", () => {
+	const boxes = ["api", "cache", "web"].map((name) => ({ id: name, name, public: name === "web" }));
+	const { positions } = place(boxes, [], CARD_SIZE);
+	const xs = ["web", "api", "cache"].map((id) => positions.get(id)!.x);
+	expect(xs).toEqual(xs.toSorted((p, q) => p - q));
+	expect(new Set(xs).size).toBe(3);
+});
+
 test("line ends on one side of a box are apart and in the order of where they go", () => {
 	const { lines } = layoutMap(SCENE.ids, SCENE.links, CARD_SIZE);
 	const firsts = ["api", "media", "postgres"].map((to) => lines.get(lineKey("worker", to))![0]!);
