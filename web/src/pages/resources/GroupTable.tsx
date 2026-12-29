@@ -8,11 +8,19 @@ import { DataTable, useDataTable, type DataColumn } from "@/components/design/Da
 import { PartialError } from "@/components/design/ErrorState";
 import { useCurrentDeployments } from "@/hooks/useWorkspaceDeployments";
 
-import { ResourceCellContext, rowPath, type ResourceCellValues } from "./cells";
+import { ResourceCellContext, rowPath, type GroupCellValues } from "./cells";
 import { GroupHeading } from "./GroupHeading";
 import { GroupPager } from "./GroupPager";
 import type { ResourceGroup } from "./query";
-import { buildRows, GROUP_PARAMS, isDraftRow, serverSorting, type DraftRow, type ListRow } from "./table";
+import {
+	buildRows,
+	GROUP_PARAMS,
+	isDraftRow,
+	placeholderRows,
+	serverSorting,
+	type DraftRow,
+	type ListRow,
+} from "./table";
 import type { ResourceView } from "./useResourceView";
 
 const LABELS = { service: "Services", job: "Jobs", bucket: "Buckets" } as const;
@@ -34,7 +42,7 @@ export function GroupTable({
 	group: ResourceGroup;
 	drafts: DraftRow[];
 	columns: DataColumn<ListRow>[];
-	cells: ResourceCellValues;
+	cells: GroupCellValues;
 	/** Shown between the heading and the table. */
 	notice?: ReactNode;
 }) {
@@ -47,7 +55,7 @@ export function GroupTable({
 		history: "replace",
 		urlKeys: { cols: GROUP_PARAMS[kind].cols },
 	});
-	const deployments = useCurrentDeployments(kind === "bucket" ? [] : resources);
+	const { deployments, loading: deploymentsLoading } = useCurrentDeployments(kind === "bucket" ? [] : resources);
 	const rows = buildRows(resources, deployments, environments, active?.id);
 	const shownDrafts = group.pager.page === 0 ? drafts : [];
 	const data: ListRow[] = [...rows, ...shownDrafts];
@@ -71,15 +79,17 @@ export function GroupTable({
 			/>
 		);
 	const { loading } = group;
-	if (!loading && resources.length + drafts.length === 0) return null;
+	const placeholders = placeholderRows(view.facets, kind, group.size);
+	if (loading ? placeholders === 0 : resources.length + drafts.length === 0) return null;
 	return (
-		<ResourceCellContext value={cells}>
+		<ResourceCellContext value={{ ...cells, deploymentsLoading }}>
 			<GroupHeading kind={kind} count={loading ? undefined : (total ?? 0) + drafts.length} view={view} />
 			{notice}
 			<DataTable
 				table={table}
 				label={LABELS[kind]}
 				loading={loading}
+				skeletonRows={placeholders}
 				rowAction="navigate"
 				onRowClick={(row) => void navigate(rowPath(row.original, orgId, workspaceId, search, active?.slug))}
 				className="[--row-h:62px]"

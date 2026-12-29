@@ -20,6 +20,7 @@ export function GroupPager({ group, extra = 0 }: { group: ResourceGroup; extra?:
 			total={resources.length + extra}
 			pageSizes={GROUP_PAGE_SIZES[group.kind]}
 			pageSize={size}
+			loading={group.loading}
 			onPageSize={group.setSize}
 		/>
 	);

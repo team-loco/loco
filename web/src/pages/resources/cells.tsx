@@ -50,13 +50,18 @@ export interface ResourceCellValues {
 	reservationsFailed: boolean;
 	traffic: TrafficCellValues;
 	buckets: BucketUsages;
+	/** Whether the rows' current deployments are still loading, which the version and deployed columns read. */
+	deploymentsLoading: boolean;
 }
 
 /** The cell values every group of the resources page shares. */
-export type SharedCellValues = Omit<ResourceCellValues, "traffic" | "buckets">;
+export type SharedCellValues = Omit<ResourceCellValues, "traffic" | "buckets" | "deploymentsLoading">;
+
+/** The cell values a group supplies; its table adds whether the deployments loaded. */
+export type GroupCellValues = Omit<ResourceCellValues, "deploymentsLoading">;
 
 /** The cell values of rows that show no traffic, such as jobs and buckets. */
-export function plainCells(base: SharedCellValues, buckets: BucketUsages): ResourceCellValues {
+export function plainCells(base: SharedCellValues, buckets: BucketUsages): GroupCellValues {
 	return { ...base, traffic: { points: [], deploys: new Map(), loading: false, failed: false }, buckets };
 }
 
@@ -143,7 +148,9 @@ export function BucketSizeCell({ id }: { id: string }) {
 /** The image a service runs, or the image or repository a draft names; a bucket runs none. */
 export function VersionCell({ row }: { row: ListRow }) {
 	const cell = useActiveCell(row);
+	const { deploymentsLoading } = useCells();
 	if (isDraftRow(row)) return <ImageCell row={row} />;
+	if (deploymentsLoading && cell?.image === "") return <Skeleton className="h-3 w-24" />;
 	return cell === undefined || cell.image === "" || cell.bucketRegion !== undefined ? (
 		<Mono text={null} />
 	) : (
@@ -220,10 +227,11 @@ export function Regions({ row }: { row: ListRow }) {
 }
 
 export function DeployedCell({ row }: { row: ListRow }) {
-	const { nowMs, active } = useCells();
+	const { nowMs, active, deploymentsLoading } = useCells();
 	// A row keeps its deployments newest first.
 	const last = row.deployments.find((d) => d.environmentId === active?.id);
 	const deployedMs = last === undefined ? undefined : readyMs(last);
+	if (deployedMs === undefined && deploymentsLoading) return <Skeleton className="h-3 w-12" />;
 	return <>{deployedMs === undefined ? "—" : formatRelative(deployedMs, nowMs, { past: true })}</>;
 }
 

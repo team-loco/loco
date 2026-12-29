@@ -279,6 +279,18 @@ export function typeInput(value: string): ResourceType {
 	return TYPE_FILTERS.find((o) => o.value === value)?.type ?? ResourceType.UNSPECIFIED;
 }
 
+/**
+ * How many rows a group's loading placeholder holds: the facet count capped at the page size, and nothing for a type the
+ * facets count none of. Before the facets load only services claim rows, the type nearly every workspace has.
+ */
+export function placeholderRows(facets: ResourceFacets | undefined, kind: GroupKind, pageSize: number): number {
+	if (facets === undefined) return kind === "service" ? DEFAULT_PLACEHOLDER_ROWS : 0;
+	const type = TYPE_FILTERS.find((o) => o.value === kind)?.type;
+	return Math.min(facets.types.find((t) => t.type === type)?.count ?? 0, pageSize);
+}
+
+const DEFAULT_PLACEHOLDER_ROWS = 5;
+
 /** The type filter's options with the facet count of each type. */
 export function typeOptions(facets: ResourceFacets | undefined) {
 	const all = facets?.types.reduce((n, c) => n + c.count, 0);
