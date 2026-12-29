@@ -52,7 +52,7 @@ export const CHART_METRICS: Record<ResourceMetric, ChartMetric> = {
 	},
 	[ResourceMetric.REQUESTS]: {
 		name: "requests",
-		unit: "req/s",
+		unit: " req/s",
 		reads: [TRAFFIC_METRICS[0]],
 		divisor: 1,
 		format: (v) => trafficValue(v, " req/s"),

@@ -16,7 +16,7 @@ import {
 	windowValues,
 	type TimeWindow,
 } from "@/lib/obs-time";
-import { BYTES_PER_MI, formatMemory } from "@/lib/quantity";
+import { BYTES_PER_MI, formatMemoryMiB } from "@/lib/quantity";
 import { maybeTsMs } from "@/lib/time";
 import { seriesColor } from "@/pages/observability/context";
 import { MetricChart } from "@/pages/observability/MetricChart";
@@ -37,9 +37,9 @@ const SIGNALS = [
 		usage: "k8s.node.memory.working_set",
 		requested: "loco_pod_memory_request_bytes",
 		allocatable: "k8s.node.allocatable_memory",
-		scale: 1024 ** 3,
-		unit: " GiB",
-		format: (value: number) => `${formatMemory(value / BYTES_PER_MI)}B`,
+		scale: BYTES_PER_MI,
+		unit: " MiB",
+		format: (value: number) => formatMemoryMiB(value / BYTES_PER_MI),
 	},
 ];
 

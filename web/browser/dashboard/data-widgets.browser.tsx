@@ -209,6 +209,24 @@ test("a memory chart spells MiB the same everywhere and draws the limit across t
 	await expect.poll(() => marker().bottom).toBeLessThanOrEqual(plot().top + 1);
 });
 
+test("a limit that changed inside the range is drawn as its history, not one line", async () => {
+	const fake = api([chart({ resourceId: "res-1", metric: ResourceMetric.MEMORY })]).on(ObservabilityService, {
+		queryMetrics: (request) => {
+			const params = request.params!;
+			const end = Number(params.endTime!.seconds) * 1000;
+			const at = (ago: number, value: number) => ({ timestamp: timestampFromMs(end - ago), value });
+			if (params.metricName.endsWith("limit.current"))
+				return { series: [{ points: [at(600_000, 128 * MI), at(0, 256 * MI)] }] };
+			return { series: [{ points: [at(600_000, 2 * MI), at(0, 3 * MI)] }] };
+		},
+	});
+	await open([], fake);
+	const card = section(`${lastName} memory`);
+	await expect.element(card.getByText("3 MiB", { exact: true })).toBeVisible();
+	await expect.poll(() => card.element().querySelectorAll(".recharts-line").length).toBe(2);
+	expect(card.element().querySelector(".recharts-reference-line-line")).toBeNull();
+});
+
 test("picking another resource drops the region picked for the last one", async () => {
 	const fake = await open([chart({ resourceId: "res-0", metric: ResourceMetric.CPU, region: "us-ca-1" })]);
 	await button("Customize").click();

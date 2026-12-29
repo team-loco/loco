@@ -17,9 +17,16 @@ import { aroundWindow, stepSeconds, windowValues } from "@/lib/obs-time";
 import { observabilityPath } from "@/lib/routes";
 import { chartMarkers, deploymentNear } from "@/pages/observability/chart-markers";
 import { DeploymentDetails } from "@/pages/observability/DeploymentDetails";
-import { MetricChart, type ChartSeries, type PinAction } from "@/pages/observability/MetricChart";
+import { LIMIT_COLOR, MetricChart, type ChartSeries, type PinAction } from "@/pages/observability/MetricChart";
 
-import { CHART_METRICS, currentLimit, currentValue, usagePoints, type ChartMetric } from "./resource-chart";
+import {
+	CHART_METRICS,
+	currentLimit,
+	currentValue,
+	limitPoints,
+	usagePoints,
+	type ChartMetric,
+} from "./resource-chart";
 import { useRange, useTileMarkers } from "./Totals";
 import { useSelection, type Selection } from "./useSelections";
 import { widgetSpanMs, type DashboardScope } from "./widgets";
@@ -138,9 +145,16 @@ function ChartBody({
 		reads.map((r) => r.data ?? []),
 	);
 	const current = currentValue(line, to, stepMs);
+	const limitHistory = limitPoints(metric, limits[0]?.data ?? []);
+	// One limit across the range is a line across the plot, even when only the newest bucket reports it.
+	const limitChanged = new Set(limitHistory.map((point) => point.v)).size > 1;
+	const limit = limitChanged ? undefined : limitHistory.at(-1)?.v;
 	const limitNow = currentLimit(metric, limits[0]?.data ?? [], to, stepMs);
 	const series: ChartSeries[] = [
 		{ key: "usage", name: metric.name, color: "var(--series-0)", dashed: false, limits: [], points: line },
+		...(limitChanged
+			? [{ key: "limit", name: "Limit", color: LIMIT_COLOR, dashed: true, limits: [], points: limitHistory }]
+			: []),
 	];
 	const actions = (t: number): PinAction[] => {
 		const logs: PinAction = {
@@ -202,7 +216,7 @@ function ChartBody({
 				fmt={metric.format}
 				highlight={null}
 				unit={metric.unit}
-				limit={limitNow}
+				limit={limit}
 				height={HEIGHT}
 				markers={chartMarkers(buckets, nowMs)}
 				actions={actions}

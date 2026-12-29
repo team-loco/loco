@@ -43,6 +43,7 @@ export function MetricCard({
 		const point = series[0]!.points.at(-1);
 		return point === undefined ? "—" : format(point.v);
 	};
+	const showsHeadline = series.length === 1 || total;
 	let content: ReactNode;
 	if (failed) content = <div style={{ height: CHART_HEIGHT }} />;
 	else if (loading) content = <Skeleton style={{ height: CHART_HEIGHT }} />;
@@ -73,7 +74,7 @@ export function MetricCard({
 				<h3 className="m-0 text-[14px] font-medium">{title}</h3>
 				{controls}
 			</div>
-			{(series.length === 1 || (total && series.length > 1)) && (
+			{showsHeadline && (
 				<div className="font-mono text-[23px] leading-tight tracking-tight tabular-nums">
 					{failed ? <Unavailable what={title.toLowerCase()} /> : headline()}
 				</div>

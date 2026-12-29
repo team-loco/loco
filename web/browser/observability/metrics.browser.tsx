@@ -306,7 +306,7 @@ test("request totals show the recorded count while rates stay per second", async
 	});
 	await renderControls(api, "&view=metrics&range=1h");
 	const card = page.getByRole("region", { name: "Requests", exact: true });
-	await expect.element(card.getByText("0.04req/s", { exact: true }).first()).toBeVisible();
+	await expect.element(card.getByText("0.04 req/s", { exact: true }).first()).toBeVisible();
 	await card.getByRole("button", { name: "Total", exact: true }).click();
 	await expect.element(card.getByText("3 requests", { exact: true }).first()).toBeVisible();
 	await expect.element(card.getByText("2.64 requests", { exact: true })).not.toBeInTheDocument();

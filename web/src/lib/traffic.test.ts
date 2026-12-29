@@ -12,6 +12,7 @@ import {
 	trafficPoints,
 	trafficSeries,
 	trafficTotals,
+	REQUESTS_UNIT,
 	trafficValue,
 	windowSeries,
 } from "./traffic";
@@ -121,12 +122,13 @@ describe("traffic values", () => {
 	});
 
 	it("writes one request in the singular and counts on the axis without a unit", () => {
-		expect(trafficValue(1, " requests")).toBe("1 request");
-		expect(trafficValue(6, " requests")).toBe("6 requests");
-		expect(trafficValue(0, " requests")).toBe("0 requests");
-		const { format } = trafficAxis(4, " requests");
+		expect(trafficValue(1, REQUESTS_UNIT)).toBe("1 request");
+		expect(trafficValue(6, REQUESTS_UNIT)).toBe("6 requests");
+		expect(trafficValue(0, REQUESTS_UNIT)).toBe("0 requests");
+		const { format } = trafficAxis(4, REQUESTS_UNIT);
 		expect([format(0), format(1), format(4)]).toEqual(["0", "1", "4"]);
-		expect(trafficAxis(4000, " requests").format(2000)).toBe("2K");
+		expect(trafficAxis(4000, REQUESTS_UNIT).format(2000)).toBe("2K");
+		expect(trafficAxis(4096, " MiB").format(2048)).toBe("2,048 MiB");
 		expect(trafficAxis(4, "/s").format(1)).toBe("1/s");
 	});
 
