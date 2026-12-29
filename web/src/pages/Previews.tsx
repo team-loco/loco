@@ -15,7 +15,8 @@ export function Previews() {
 	const reader = scopes.holds(orgId, workspaceId, Scope.READ);
 	const query = useQuery(getWorkspace, { workspaceId }, { enabled: reader });
 	const error = useHeldError(query.error, retrying(query));
-	if (scopes.isLoading || (reader && query.isPending && error === null))
+	const workspaceLoading = reader && query.isPending && error === null;
+	if (scopes.isLoading || workspaceLoading)
 		return (
 			<Page>
 				<Skeleton className="h-40" />

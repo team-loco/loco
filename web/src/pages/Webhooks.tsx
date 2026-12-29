@@ -15,7 +15,8 @@ export function Webhooks() {
 	const admin = scopes.holds(orgId, workspaceId, Scope.ADMIN);
 	const query = useQuery(getWorkspace, { workspaceId }, { enabled: admin });
 	const error = useHeldError(query.error, retrying(query));
-	if (scopes.isLoading || (admin && query.isPending && error === null))
+	const workspaceLoading = admin && query.isPending && error === null;
+	if (scopes.isLoading || workspaceLoading)
 		return (
 			<Page>
 				<Skeleton className="h-40" />

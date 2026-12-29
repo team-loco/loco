@@ -235,7 +235,8 @@ export function JobSettingsView({
 			<EmptyState title="Couldn't load the settings">{getErrorMessage(configQuery.error, "Failed to load")}</EmptyState>
 		);
 	}
-	if (defaults === undefined || (regionsQuery.isPending && regionsError === null)) {
+	const regionsLoading = regionsQuery.isPending && regionsError === null;
+	if (defaults === undefined || regionsLoading) {
 		return (
 			<div role="status" aria-label="Loading settings" className="flex flex-col gap-3">
 				<Skeleton className="h-14 w-full" />

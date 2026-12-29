@@ -266,6 +266,8 @@ export function useResourceData(resourceId: string) {
 			null,
 		[resourceQuery, deploymentsQuery, ...currentQueries].some(retrying),
 	);
+	const anyLoading =
+		environmentsLoading || [resourceQuery, deploymentsQuery, ...currentQueries].some((query) => query.isLoading);
 	const refresh = async () => {
 		await Promise.all([
 			resourceQuery.refetch(),
@@ -280,12 +282,7 @@ export function useResourceData(resourceId: string) {
 		currentDeployments: currentQueries.flatMap((query) =>
 			query.data?.deployment === undefined ? [] : [query.data.deployment],
 		),
-		isLoading:
-			error === null &&
-			(resourceQuery.isLoading ||
-				environmentsLoading ||
-				deploymentsQuery.isLoading ||
-				currentQueries.some((query) => query.isLoading)),
+		isLoading: error === null && anyLoading,
 		error,
 		refresh,
 	};

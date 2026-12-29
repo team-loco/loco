@@ -62,6 +62,8 @@ export function useEnvironments(enabled = true) {
 		void setEnvParam(env.slug);
 	};
 
+	const grantsLoading = hasResourceGrants && grantedResources.isLoading;
+	const listLoading = environmentsLoading && error === null;
 	return {
 		environments,
 		active,
@@ -70,8 +72,7 @@ export function useEnvironments(enabled = true) {
 		error,
 		refetch,
 		// A disabled query reports loading while another view fetches the same list.
-		isLoading:
-			scopes.isLoading || (hasResourceGrants && grantedResources.isLoading) || (environmentsLoading && error === null),
+		isLoading: scopes.isLoading || grantsLoading || listLoading,
 	};
 }
 
