@@ -168,6 +168,33 @@ VALUES ('paused', $1, 'kubernetes', false, false, true, $2)`, testRegion, hostna
 	}
 }
 
+func TestPlanRefusesAServiceAtAStoresHostnameUntilItsDomainChanges(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	fileAt := func(label string) string {
+		domains := "domains: [" + label + "." + applyAppDomain + "]"
+		return planFileHeader + strings.Replace(planFileNew, "routing: {}", domains, 1)
+	}
+	if _, err := applyFile(t, f, fileAt("files"), applyOptions{}, f.applyScopes(t)); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if _, err := f.pool.Exec(
+		t.Context(), `UPDATE clusters SET object_store_hostname = $1`, "files."+applyAppDomain,
+	); err != nil {
+		t.Fatal(err)
+	}
+	for label, wantErrors := range map[string]int{"files": 1, "shop": 0} {
+		planned, err := plan(t, f, fileAt(label), f.workspaceReadScopes(t))
+		if err != nil {
+			t.Fatalf("Plan at %s: %v", label, err)
+		}
+		if errs := planned.GetErrors(); len(errs) != wantErrors {
+			t.Errorf("plan errors at %s = %v, want %d", label, errs, wantErrors)
+		}
+	}
+}
+
 func TestApplyReplacesABucketsExpiryRules(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)

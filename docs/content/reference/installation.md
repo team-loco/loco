@@ -179,7 +179,8 @@ objectStore:
 - **Certificate.** The chart adds one HTTPS listener and one Certificate for the hostname, for any number of app domains, and the certificate solvers must be able to answer for it. `objectStore.existingTLSSecret` names your own certificate for it. When the hostname is one label under one of the worker's app domains, the app wildcard certificate covers it too, and Envoy Gateway then serves both the hostname and that app domain over HTTP/1.1 only. A hostname outside the app domains keeps HTTP/2 for apps.
 - **DNS.** Point the hostname at the worker gateway, or at your proxy. With [DNS records](#dns-records) on, the control plane publishes it at the worker gateway when it is under one of `dns.domains`.
 - **S3 clients.** Every client needs path-style addressing. Each bucket's `S3_FORCE_PATH_STYLE` output is `true`, and [Connect to a bucket](../operations/buckets.md#connect-to-a-bucket) shows how to use it.
-- **Apps.** No service can take the hostname as its domain. Pick a name that none uses.
+- **One worker each.** Give every worker its own hostname. Two workers with the same one share one DNS record, so clients cannot reach the buckets of one of them.
+- **Apps.** No service can take the hostname as its domain. If one already has it, its traffic goes to the object store, and plans of its `loco.yaml` fail until its domain changes.
 
 Setting, changing or removing the hostname moves every bucket of the worker at once, and the addresses before it stop answering. Running services and jobs keep the S3 outputs of their deployment, and so do a scale, a redeploy and a rollback. Deploy each one that reads `S3_ENDPOINT`, and make new links to objects.
 
