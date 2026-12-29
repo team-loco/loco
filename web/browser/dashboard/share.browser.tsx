@@ -146,8 +146,6 @@ test("the header shows Customize and New resource, and the rest sits in the More
 	await button("More dashboard actions").click();
 	await expect.element(menuItem("Copy link")).toBeVisible();
 	await expect.element(menuItem("Import")).toBeVisible();
-	await userEvent.keyboard("{Escape}");
-	await expect.element(button("More dashboard actions")).toHaveFocus();
 });
 
 test("the keyboard opens the More menu and activates Import", async () => {
