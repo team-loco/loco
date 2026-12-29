@@ -13,7 +13,7 @@ import {
 import { expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import { dashboardApi, desktop, lastName, longName, resources, setup } from "./dashboard-fixture";
+import { dashboardApi, desktop, lastName, longName, resources, setup, startCustomizing } from "./dashboard-fixture";
 
 const GONE = "00000000-0000-4000-8000-0000000000ff";
 const WHOLE_RANGE_SECONDS = 2 ** 31 - 1;
@@ -111,13 +111,13 @@ test("latency is the server's percentile over every resource at once, never one 
 
 test("the chosen percentile is sent to the server and saved", async () => {
 	const fake = await open([tile(LatencyPercentile.P95)]);
-	await button("Customize").click();
+	await startCustomizing();
 	await button("Latency settings").click();
 	await button("p99").click();
 	await expect.poll(() => metrics(fake).at(-1)?.params?.aggregation).toBe("p99");
 	await button("Close").click();
 	await button("Save").click();
-	await expect.element(button("Customize")).toBeVisible();
+	await expect.element(button("Dashboard actions")).toBeVisible();
 	expect(saved(fake)[0]!.settings.value).toMatchObject({ percentile: LatencyPercentile.P99 });
 	await expect.element(latency()).toHaveAccessibleName(/^Latency, p99: 182 ms/);
 });
@@ -140,7 +140,7 @@ test("a resource chart of a resource that can't be read names nothing and reads 
 
 test("the resource, metric and region picked for a chart are read and saved", async () => {
 	const fake = await open([chart({ metric: ResourceMetric.CPU })]);
-	await button("Customize").click();
+	await startCustomizing();
 	await button("Resource chart settings").click();
 	await page.getByRole("combobox", { name: "Search for a resource" }).fill("second");
 	await page.getByRole("option", { name: lastName }).click();
@@ -149,7 +149,7 @@ test("the resource, metric and region picked for a chart are read and saved", as
 	await expect.poll(() => metrics(fake).at(-1)?.params?.region).toBe("us-ca-1");
 	await button("Close").click();
 	await button("Save").click();
-	await expect.element(button("Customize")).toBeVisible();
+	await expect.element(button("Dashboard actions")).toBeVisible();
 	expect(saved(fake)[0]!.settings.value).toMatchObject({ resourceId: "res-1", region: "us-ca-1" });
 
 	const card = section(`${lastName} CPU`);
@@ -162,13 +162,13 @@ test("the resource, metric and region picked for a chart are read and saved", as
 
 test("picking another resource drops the region picked for the last one", async () => {
 	const fake = await open([chart({ resourceId: "res-0", metric: ResourceMetric.CPU, region: "us-ca-1" })]);
-	await button("Customize").click();
+	await startCustomizing();
 	await button("Resource chart settings").click();
 	await page.getByRole("combobox", { name: "Search for a resource" }).fill("second");
 	await page.getByRole("option", { name: lastName }).click();
 	await button("Close").click();
 	await button("Save").click();
-	await expect.element(button("Customize")).toBeVisible();
+	await expect.element(button("Dashboard actions")).toBeVisible();
 	expect(saved(fake)[0]!.settings.value).toMatchObject({ resourceId: "res-1", region: "" });
 });
 
@@ -200,7 +200,7 @@ test("a query the server refuses is named in the card, its message shows in the 
 	});
 	await open(layout, fake);
 	await expect.element(section("Logs")).toMatchTextContent("Couldn’t read the log query");
-	await button("Customize").click();
+	await startCustomizing();
 	await button("Logs settings").click();
 	await expect.element(page.getByRole("dialog")).toMatchTextContent(SHOWN);
 });
@@ -217,7 +217,7 @@ test("Retry in a resource field reads again whichever of the chosen resources an
 		},
 	});
 	await open(layout, fake);
-	await button("Customize").click();
+	await startCustomizing();
 	await button("Logs settings").click();
 	await page.getByRole("combobox", { name: "Add to resources" }).fill("a");
 	const title = page.getByText("Couldn’t load the resources", { exact: true });
@@ -245,7 +245,7 @@ test("a query typed or picked from the pinned ones is saved", async () => {
 		create(WorkspacePreferencesSchema, { pinnedLogs: { queries: ["level:warn"] } }),
 	);
 	await open(layout, fake);
-	await button("Customize").click();
+	await startCustomizing();
 	await button("Logs settings").click();
 	await page.getByRole("textbox", { name: "Query" }).fill("timeout");
 	await userEvent.keyboard("{Enter}");
@@ -253,7 +253,7 @@ test("a query typed or picked from the pinned ones is saved", async () => {
 	await button("level:warn").click();
 	await button("Close").click();
 	await button("Save").click();
-	await expect.element(button("Customize")).toBeVisible();
+	await expect.element(button("Dashboard actions")).toBeVisible();
 	expect(saved(fake)[0]!.settings.value).toMatchObject({ query: "level:warn" });
 });
 
@@ -370,12 +370,12 @@ for (const [name, leave] of [
 	test(`a query left in the box by ${name} is kept`, async () => {
 		const layout = [logsWidget({})];
 		const fake = await open(layout, lines(api(layout)));
-		await button("Customize").click();
+		await startCustomizing();
 		await button("Logs settings").click();
 		await page.getByRole("textbox", { name: "Query" }).fill("timeout");
 		await leave();
 		await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 		await button("Save").click();
-		await expect.element(button("Customize")).toBeVisible();
+		await expect.element(button("Dashboard actions")).toBeVisible();
 		expect(saved(fake)[0]!.settings.value).toMatchObject({ query: "timeout" });
 	});

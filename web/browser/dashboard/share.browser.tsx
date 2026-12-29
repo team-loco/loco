@@ -44,7 +44,7 @@ const button = (name: string) => page.getByRole("button", { name, exact: true })
 const field = () => page.getByRole("textbox", { name: "Share link", exact: true });
 const menuItem = (name: string) => page.getByRole("menuitem", { name, exact: true });
 const choose = async (name: string) => {
-	await button("More dashboard actions").click();
+	await button("Dashboard actions").click();
 	await menuItem(name).click();
 };
 const saved = (api: FakeApi) => api.preferences.dashboards.get("env-1");
@@ -72,7 +72,7 @@ async function reload(api: FakeApi) {
 	await cleanup();
 	keepSharedLayout();
 	await setup("dashboard", desktop, api);
-	await expect.element(button("Customize")).toBeVisible();
+	await expect.element(button("Dashboard actions")).toBeVisible();
 }
 
 async function copiedLink(layout: DashboardWidget[]) {
@@ -137,21 +137,24 @@ test("a layout with no room left is replaced only once the person picks that", a
 	expect(contents(saved(api))).toEqual(contents(theirs));
 });
 
-test("the header shows Customize and New resource, and the rest sits in the More menu", async () => {
+test("the header shows New resource and the actions menu, and the rest sits in the menu", async () => {
 	await setup("dashboard", desktop, reader());
-	await expect.element(button("Customize")).toBeVisible();
 	await expect.element(button("New resource")).toBeVisible();
+	await expect.element(button("Customize")).not.toBeInTheDocument();
 	await expect.element(button("Copy link")).not.toBeInTheDocument();
 	await expect.element(button("Import")).not.toBeInTheDocument();
-	await button("More dashboard actions").click();
+	await button("Dashboard actions").click();
+	await expect.element(menuItem("Customize")).toBeVisible();
 	await expect.element(menuItem("Copy link")).toBeVisible();
 	await expect.element(menuItem("Import")).toBeVisible();
 });
 
-test("the keyboard opens the More menu and activates Import", async () => {
+test("the keyboard opens the dashboard actions menu and activates Import", async () => {
 	await setup("dashboard", desktop, reader());
-	button("More dashboard actions").element().focus();
+	button("Dashboard actions").element().focus();
 	await userEvent.keyboard("{Enter}");
+	await expect.element(menuItem("Customize")).toHaveFocus();
+	await userEvent.keyboard("{ArrowDown}");
 	await expect.element(menuItem("Copy link")).toHaveFocus();
 	await userEvent.keyboard("{ArrowDown}");
 	await expect.element(menuItem("Import")).toHaveFocus();
@@ -159,11 +162,12 @@ test("the keyboard opens the More menu and activates Import", async () => {
 	await expect.element(field()).toHaveFocus();
 });
 
-test("customizing hides the More menu", async () => {
+test("Customize from the menu enters customize mode and hides the menu", async () => {
 	await setup("dashboard", desktop, reader());
-	await button("Customize").click();
+	await choose("Customize");
 	await expect.element(button("Done")).toBeVisible();
-	await expect.element(button("More dashboard actions")).not.toBeInTheDocument();
+	await expect.element(button("Add widget")).toBeVisible();
+	await expect.element(button("Dashboard actions")).not.toBeInTheDocument();
 });
 
 test("a pasted link is previewed and imported", async () => {
