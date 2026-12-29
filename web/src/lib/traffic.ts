@@ -124,7 +124,8 @@ export function trafficAxis(
 ): { ticks: number[]; top: number; format: (value: number) => string } {
 	const max = peak > 0 ? Math.max(peak, MIN_AXIS_TOP) : 0;
 	const scale = unit.trim() === "ms" && max >= MS_PER_SECOND ? MS_PER_SECOND : 1;
-	const shownUnit = scale === 1 ? unit : " s";
+	// The headline and tooltip carry the unit of a count; its axis shows the bare number.
+	const shownUnit = unit === " requests" ? "" : scale === 1 ? unit : " s";
 	const step = niceStep(max > 0 ? max / scale / AXIS_INTERVALS : 1);
 	const count = max > 0 ? Math.ceil(max / scale / step) : 1;
 	const ticks = Array.from({ length: count + 1 }, (_, i) => Number((i * step * scale).toPrecision(12)));
@@ -136,7 +137,7 @@ export function trafficAxis(
 	return {
 		ticks,
 		top: count * step * scale,
-		format: (value) => `${format.format(value / scale)}${countUnit(value / scale, shownUnit)}`,
+		format: (value) => `${format.format(value / scale)}${shownUnit}`,
 	};
 }
 

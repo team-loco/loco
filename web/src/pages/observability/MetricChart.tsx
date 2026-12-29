@@ -60,6 +60,9 @@ const X_AXIS_HEIGHT = 28;
 const TOP_MARGIN = 14;
 const MARGIN = 4;
 const LABEL_HEIGHT_PX = 14;
+/** Width of one 10.5px monospace tick character, and the room around the label. */
+const AXIS_CHAR_WIDTH = 6.6;
+const AXIS_PADDING = 8;
 
 type Datum = { t: number; [series: string]: number };
 
@@ -295,6 +298,9 @@ export function MetricChart({
 			? { ...quarterAxis(peak), format: String }
 			: { ticks: traffic.ticks, maximum: traffic.top, format: traffic.format };
 
+	const axisWidth =
+		Math.ceil(Math.max(...axis.ticks.map((tick) => axis.format(tick).length)) * AXIS_CHAR_WIDTH) + AXIS_PADDING;
+
 	const highlightKey = highlight ?? nearest;
 	const byT = new Map<number, Datum>();
 	for (const s of series) {
@@ -380,7 +386,7 @@ export function MetricChart({
 								tickFormatter={axis.format}
 								tickLine={false}
 								axisLine={false}
-								width={72}
+								width={axisWidth}
 								tick={{
 									fontSize: 10.5,
 									fill: "var(--fg3)",

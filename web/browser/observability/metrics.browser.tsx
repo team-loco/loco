@@ -349,6 +349,41 @@ test("one request is written in the singular", async () => {
 	await expect.element(card.getByText("1 requests", { exact: true })).not.toBeInTheDocument();
 });
 
+test("every y-axis label stays on one line and a count axis shows bare numbers", async () => {
+	const unitByMetric: Record<string, number> = {
+		"k8s.pod.memory.working_set": 400 * 1048576,
+		"k8s.pod.network.io": 2_500_000,
+		"cluster.upstream_rq_time": 1800,
+	};
+	const api = controlsApi().on(ObservabilityService, {
+		queryMetrics: (req) => {
+			const scale = unitByMetric[req.params!.metricName] ?? 1;
+			const count = req.params!.aggregation === "increase" ? 60 : 1;
+			return {
+				series: [
+					{
+						resourceId: pilot.id,
+						labels: { "loco.region": "us-ny-1" },
+						points: [4, 1, 1].map((v, i) => ({ timestamp: stamp((3 - i) * 20 * 60_000), value: v * scale * count })),
+					},
+				],
+			};
+		},
+	});
+	await renderControls(api, `&view=metrics&range=1h&q=${encodeURIComponent("resource:controls-pilot")}`);
+	const tickLabels = () => [...document.querySelectorAll(".recharts-yAxis-tick-labels text")] as SVGTextElement[];
+	await expect.poll(() => tickLabels().length).toBeGreaterThan(10);
+	expect(tickLabels().filter((label) => label.querySelectorAll("tspan").length > 1)).toEqual([]);
+	const card = page.getByRole("region", { name: "Requests", exact: true });
+	await card.getByRole("button", { name: "Total", exact: true }).click();
+	await expect.element(card.getByText("360 requests", { exact: true })).toBeVisible();
+	const requestTicks = () =>
+		[...card.element().querySelectorAll(".recharts-yAxis-tick-labels text")].map((label) => label.textContent.trim());
+	await expect.poll(requestTicks).toEqual(["0", "100", "200", "300"]);
+	await card.getByRole("button", { name: "5xx", exact: true }).click();
+	await expect.poll(() => tickLabels().filter((label) => label.querySelectorAll("tspan").length > 1)).toEqual([]);
+});
+
 test("a metrics error stays visible while the minute refresh is pending", async () => {
 	vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
 	try {
