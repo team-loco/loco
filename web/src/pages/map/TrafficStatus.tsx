@@ -73,14 +73,8 @@ export function TrafficStatus({
 	const between = edges.some((edge) => edge.from !== INTERNET);
 	return (
 		<>
-			{between ? (
+			{between && (
 				<p className="m-0 text-[12.5px] text-fg3">Calls seen{period}. Only calls seen in that time have a line.</p>
-			) : (
-				<Below>
-					<Notice action={variables}>
-						No calls between resources were seen{period}. Traffic lines come from traces, so your apps must send them.
-					</Notice>
-				</Below>
 			)}
 			{left > 0 && (
 				<p className="m-0 text-[12.5px] text-fg3">

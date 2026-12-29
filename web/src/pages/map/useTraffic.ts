@@ -26,9 +26,9 @@ export type Traffic =
 	| { state: "read"; period: TrafficWindow | undefined; edges: TrafficEdge[]; internetError?: unknown };
 
 /**
- * The calls seen between the nodes, from traces, and from the internet to the public ones, from their request
- * metrics over the same period. Reads at most once in five minutes, and only while `enabled`. A caller who reads the
- * whole workspace names no resource; `left` counts the resources another caller's read leaves out.
+ * The calls seen between the nodes, from traces, and from the internet to each public one, marked failing by
+ * their request metrics over the same period. Reads at most once in five minutes, and only while `enabled`. A caller
+ * who reads the whole workspace names no resource; `left` counts the resources another caller's read leaves out.
  */
 export function useTraffic(
 	{ orgId, workspaceId, environmentId }: MapScope,
@@ -46,6 +46,9 @@ export function useTraffic(
 		.filter((id) => whole || named.includes(id))
 		.toSorted();
 
+	const fromInternet = (failing: (id: string) => boolean = () => false): TrafficEdge[] =>
+		reached.map((to) => ({ kind: "traffic", from: INTERNET, to, failing: failing(to) }));
+
 	const internetEdges = async ({ startMs, endMs }: TrafficWindow): Promise<TrafficEdge[]> => {
 		if (reached.length === 0) return [];
 		const queries = trafficCountQueries(transport, {
@@ -60,11 +63,7 @@ export function useTraffic(
 		const series = await Promise.all(queries.map(async (q) => await queryClient.query({ ...q, gcTime: 0 })));
 		const points = trafficPoints(series);
 		const [requests, errors] = [trafficTotals(points, "requests"), trafficTotals(points, "errors")];
-		return reached.flatMap((to): TrafficEdge[] => {
-			const count = requests.get(to) ?? 0;
-			if (count === 0) return [];
-			return [{ kind: "traffic", from: INTERNET, to, failing: (errors.get(to) ?? 0) * 2 > count }];
-		});
+		return fromInternet((to) => (errors.get(to) ?? 0) * 2 > (requests.get(to) ?? 0));
 	};
 
 	const read = async (signal: AbortSignal): Promise<Traffic> => {
@@ -79,7 +78,8 @@ export function useTraffic(
 		);
 		if (response.tooMuchTraffic) return { state: "tooMuch" };
 		const [startMs, endMs] = [maybeTsMs(response.readStartTime), maybeTsMs(response.readEndTime)];
-		if (startMs === undefined || endMs === undefined) return { state: "read", period: undefined, edges: [] };
+		if (startMs === undefined || endMs === undefined)
+			return { state: "read", period: undefined, edges: fromInternet() };
 		const period = { startMs, endMs };
 		const calls = response.lines.map((line): TrafficEdge => ({
 			kind: "traffic",
@@ -90,7 +90,7 @@ export function useTraffic(
 		try {
 			return { state: "read", period, edges: [...calls, ...(await internetEdges(period))] };
 		} catch (internetError) {
-			return { state: "read", period, edges: calls, internetError };
+			return { state: "read", period, edges: [...calls, ...fromInternet()], internetError };
 		}
 	};
 

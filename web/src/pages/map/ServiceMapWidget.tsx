@@ -198,7 +198,7 @@ function WidgetBody({
 				)}
 			</div>
 			{kind === "traffic" && (
-				<div className="flex flex-col gap-2 p-2">
+				<div className="flex flex-col gap-2 empty:hidden [&:not(:empty)]:p-2">
 					<TrafficStatus
 						traffic={traffic}
 						edges={called}
