@@ -41,7 +41,31 @@ const rollout = [
 const deployments = () => page.getByRole("region", { name: "Deployments", exact: true });
 const table = () => page.getByRole("table", { name: "Deployments", exact: true });
 
+function showMessageColumn() {
+	localStorage.setItem("loco-layout", JSON.stringify({ "table.dashboard-deployments.columns": { message: true } }));
+}
+
+test("the Message column is off until it is picked, and picking it shows each rollout's message", async () => {
+	const api = dashboardApi().on(DeploymentService, { listDeployments: () => ({ deployments: rollout }) });
+	await setup("dashboard", desktop, api);
+	await expect.element(table().getByRole("columnheader", { name: "Deployed by", exact: true })).toBeVisible();
+	await expect.element(table().getByRole("columnheader", { name: "Message", exact: true })).not.toBeInTheDocument();
+	await expect.element(table()).not.toHaveTextContent("Cache session lookups");
+	const picker = table().getByRole("button", { name: "Add a column", exact: true });
+	const whenEdge = table()
+		.getByRole("columnheader", { name: "When", exact: true })
+		.element()
+		.getBoundingClientRect().right;
+	expect(picker.element().getBoundingClientRect().left - whenEdge).toBeLessThan(24);
+	await picker.click();
+	await page.getByRole("option", { name: "Message", exact: true }).click();
+	await userEvent.keyboard("{Escape}");
+	await expect.element(table().getByRole("columnheader", { name: "Message", exact: true })).toBeVisible();
+	await expect.element(table()).toMatchTextContent("Cache session lookups");
+});
+
 test("a rollout is one row that opens to its resources, failures first", async () => {
+	showMessageColumn();
 	const api = dashboardApi().on(DeploymentService, { listDeployments: () => ({ deployments: rollout }) });
 	const { router } = await setup("dashboard", desktop, api);
 	const row = table().getByRole("row").filter({ hasText: "Cache session lookups" });
@@ -90,6 +114,7 @@ test("under a status filter the server lists the deployments and the rollout cou
 });
 
 test("a rollout shows and is ordered by when it became ready", async () => {
+	showMessageColumn();
 	const ready = (d: ReturnType<typeof deployment>, minutesAgo: number) => ({
 		...d,
 		startedAt: timestampFromMs(Date.now() - minutesAgo * 60_000),
@@ -107,6 +132,7 @@ test("a rollout shows and is ordered by when it became ready", async () => {
 });
 
 test("a rollback of several resources says so", async () => {
+	showMessageColumn();
 	const rollback = rollout.map((d) => ({ ...d, trigger: DeploymentTrigger.ROLLBACK }));
 	const api = dashboardApi().on(DeploymentService, { listDeployments: () => ({ deployments: rollback }) });
 	await setup("dashboard", desktop, api);
@@ -114,6 +140,7 @@ test("a rollback of several resources says so", async () => {
 });
 
 test("a failed rollout shows the first resource's problem", async () => {
+	showMessageColumn();
 	const broken = (name: string, message: string) => ({
 		...deployment(name, 1, DeploymentStatus.FAILED),
 		placements: [create(DeploymentPlacementSchema, { region: "us-ca-1", problem: { message } })],
@@ -129,6 +156,7 @@ test("a failed rollout shows the first resource's problem", async () => {
 });
 
 test("an opened rollout stays open when its oldest deployment is no longer loaded", async () => {
+	showMessageColumn();
 	let listed = rollout;
 	const api = dashboardApi().on(DeploymentService, { listDeployments: () => ({ deployments: listed }) });
 	const { queryClient } = await setup("dashboard", desktop, api);
@@ -141,6 +169,7 @@ test("an opened rollout stays open when its oldest deployment is no longer loade
 });
 
 test("switching environment never shows the previous environment's rows or an empty state", async () => {
+	showMessageColumn();
 	const held = new Promise<never>(() => {});
 	const api = dashboardApi()
 		.on(EnvironmentService, {
