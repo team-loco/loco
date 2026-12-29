@@ -8,7 +8,13 @@ import { describe, expect, test } from "bun:test";
 import { createLoader, createSerializer } from "nuqs";
 import { DeploymentSchema, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 import { EnvironmentSchema } from "@gen/loco/environment/v1/environment_pb";
-import { ResourceSchema, ResourceStatus, ResourceType, type Resource } from "@gen/loco/resource/v1/resource_pb";
+import {
+	ResourceFacetsSchema,
+	ResourceSchema,
+	ResourceStatus,
+	ResourceType,
+	type Resource,
+} from "@gen/loco/resource/v1/resource_pb";
 
 import type { DraftEdits, ServiceDraft } from "@/lib/drafts";
 
@@ -21,6 +27,7 @@ import {
 	FILTER_URL_KEYS,
 	draftRows,
 	linkEnvironment,
+	placeholderRows,
 	replicasLabel,
 	tableParsers,
 	type ListRow,
@@ -298,5 +305,26 @@ describe("URL state", () => {
 	test("an empty column list hides every optional column", () => {
 		const { cols } = load("?cols=");
 		expect(Object.values(cols).some((on) => on)).toBe(false);
+	});
+});
+
+describe("placeholderRows", () => {
+	const facets = create(ResourceFacetsSchema, { types: [{ type: ResourceType.SERVICE, count: 40 }] });
+
+	test("a type the facets count none of holds no rows", () => {
+		expect(placeholderRows(facets, "job", 10)).toBe(0);
+		expect(placeholderRows(facets, "bucket", 10)).toBe(0);
+	});
+
+	test("a counted type holds its count up to the page size", () => {
+		expect(placeholderRows(facets, "service", 25)).toBe(25);
+		expect(
+			placeholderRows(create(ResourceFacetsSchema, { types: [{ type: ResourceType.JOB, count: 3 }] }), "job", 10),
+		).toBe(3);
+	});
+
+	test("before the facets load only services hold rows", () => {
+		expect(placeholderRows(undefined, "job", 10)).toBe(0);
+		expect(placeholderRows(undefined, "service", 25)).toBeGreaterThan(0);
 	});
 });
