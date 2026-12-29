@@ -19,7 +19,7 @@ import { Section } from "@/components/design/Page";
 import { Pager } from "@/components/design/Pager";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useGetTrace } from "@/hooks/useGetTrace";
-import { useHeldError } from "@/hooks/useHeldError";
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { observabilityMethod, scopedRequest, scopeReady as canRun } from "@/hooks/observability-scope";
 import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
@@ -227,6 +227,7 @@ function TraceSession({
 	);
 	const listLoading = browse.isLoading || listed.resetting;
 	const loading = environmentLoading || listLoading || (!scopeReady && resourcesLoading);
+	const detailError = useHeldError(detail.error, retrying(detail));
 	const openTrace = detail.data === undefined ? undefined : summarizeTrace(detail.data);
 	const open = (id: string) => {
 		void setParams({ trace: id, span: null });
@@ -442,8 +443,8 @@ function TraceSession({
 				trace={openTrace}
 				links={detail.data}
 				arriving={spansMayArrive(openTrace, detail.dataUpdatedAt)}
-				loading={detail.isLoading}
-				error={detail.error}
+				loading={detail.isLoading && detailError === null}
+				error={detailError}
 				onRetry={async () => await detail.refetch()}
 				onClose={close}
 			/>

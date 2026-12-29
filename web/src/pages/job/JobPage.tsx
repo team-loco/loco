@@ -1,3 +1,4 @@
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useMutation, useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -203,6 +204,7 @@ export function JobPage({
 		bucketCount: BUCKETS[chartRange],
 		nowMs,
 	});
+	const activityError = useHeldError(activityQuery.error, retrying(activityQuery));
 	const activity = activityQuery.data?.jobs.find((c) => c.resourceId === resource.id);
 	const last = activity?.lastFinishedRun ?? snapshot.last;
 	const upcoming = (activity?.nextRuns ?? []).map((t) => maybeTsMs(t) ?? 0);
@@ -445,7 +447,7 @@ export function JobPage({
 							<JobChart
 								activity={activity}
 								loading={activityQuery.isPending}
-								error={activityQuery.error}
+								error={activityError}
 								onRetry={activityQuery.refetch}
 								range={chartRange}
 								onRange={(next) => void setParams({ runs: next }, { history: "replace" })}

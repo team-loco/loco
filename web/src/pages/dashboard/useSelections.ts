@@ -1,3 +1,4 @@
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { createQueryOptions, useTransport } from "@connectrpc/connect-query";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
@@ -52,6 +53,11 @@ export function useSelections(
 			),
 		),
 	});
+	// A retry with no data clears each read's error, so one failure stays up while any failed read retries.
+	const held = useHeldError(
+		queries.find((q) => q.error !== null)?.error ?? null,
+		queries.some((q) => retrying(q)),
+	);
 	const reads = new Map(unique.map((list, i) => [list.join(), queries[i]!]));
 	return sorted.map((list) => {
 		const read = reads.get(list.join());
@@ -66,7 +72,7 @@ export function useSelections(
 			missing: found ? list.length - resources.length : 0,
 			ready,
 			gone,
-			error: found ? null : (read?.error ?? null),
+			error: found ? null : (read?.error ?? (read !== undefined && retrying(read) ? held : null)),
 			retry: async (...data) =>
 				await Promise.all([read?.refetch(), ...(ready ? data.map(async (again) => await again()) : [])]),
 		};

@@ -100,10 +100,12 @@ export function useServiceMap(
 		{ environmentId, referencesOnly: true },
 		{ enabled: readsReferences && small, refetchInterval: REFERENCES_POLL_MS },
 	);
-	const failure = listFailure(listed.error, !readsReferences);
+	// A retry with no data clears the query's error.
+	const listedError = useHeldError(listed.error, listed.isFetching);
+	const failure = listFailure(listedError, !readsReferences);
 	// A refusal for a caller with no grant in this workspace is an empty list.
 	const drawn = listed.data?.resources.filter((r) => !hidden.includes(r.id));
-	const resources = drawn ?? (listed.error !== null && failure === null ? [] : undefined);
+	const resources = drawn ?? (listedError !== null && failure === null ? [] : undefined);
 	const jobRuns = useJobRuns(environmentId, tooMany ? [] : (resources ?? []));
 	const unread = grants === undefined ? undefined : [];
 	// A retry with no data clears the query's error.

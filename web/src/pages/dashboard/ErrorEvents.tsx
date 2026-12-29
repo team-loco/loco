@@ -1,3 +1,4 @@
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useQuery } from "@connectrpc/connect-query";
 import { listEvents } from "@gen/loco/event/v1/event-EventService_connectquery";
 import type { Event } from "@gen/loco/event/v1/event_pb";
@@ -104,6 +105,7 @@ export function ErrorEvents({
 		q: q.join(" "),
 		range: DAY_MS,
 	});
+	const listedError = useHeldError(listed.error, retrying(listed));
 	const table = useDataTable("dashboard-error-events", {
 		columns: columns(nowMs),
 		data: events,
@@ -130,9 +132,9 @@ export function ErrorEvents({
 					rpc={listEvents}
 					onRetry={async () => await selection.retry(listed.refetch)}
 				/>
-			) : listed.error !== null ? (
+			) : listedError !== null ? (
 				<ErrorState
-					error={listed.error}
+					error={listedError}
 					what="error events"
 					rpc={listEvents}
 					onRetry={async () => await selection.retry(listed.refetch)}

@@ -1,3 +1,4 @@
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { hashKey, useQueries, keepPreviousData } from "@tanstack/react-query";
 import { createQueryOptions, useQuery, useTransport } from "@connectrpc/connect-query";
@@ -761,7 +762,11 @@ export function TrafficError({ widgets, scope }: { widgets: readonly DashboardWi
 	const unique = [...new Map(queries.map((query) => [hashKey(query.queryKey), query])).values()];
 	// The tiles start these reads; this only hears how they went.
 	const results = useQueries({ queries: unique.map((query) => ({ ...query, enabled: false })) });
-	const error = [...selections, ...results].find((read) => read.error !== null)?.error ?? null;
+	const readError = useHeldError(
+		results.find((read) => read.error !== null)?.error ?? null,
+		results.some((read) => retrying(read)),
+	);
+	const error = selections.find((read) => read.error !== null)?.error ?? readError;
 	if (error === null) return null;
 	return (
 		<PartialError
@@ -780,12 +785,13 @@ export function TrafficError({ widgets, scope }: { widgets: readonly DashboardWi
 
 export function AllocationError({ scope }: { scope: DashboardScope }) {
 	const allocation = useAllocation(scope);
-	if (allocation.error === null) return null;
+	const error = useHeldError(allocation.error, retrying(allocation));
+	if (error === null) return null;
 	return (
 		<PartialError
 			title="Couldn’t load allocation"
 			detail="The CPU and memory the environment is allocated are missing."
-			error={allocation.error}
+			error={error}
 			onRetry={allocation.refetch}
 		/>
 	);

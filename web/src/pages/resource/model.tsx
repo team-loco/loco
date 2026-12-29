@@ -1,3 +1,4 @@
+import { useHeldError } from "@/hooks/useHeldError";
 import type { ReactNode } from "react";
 import { withCode } from "@/components/design/InlineCode";
 import { formatShortId } from "@/lib/utils";
@@ -258,6 +259,13 @@ export function useResourceData(resourceId: string) {
 			refetchInterval: REFRESH_MS,
 		})),
 	});
+	const error = useHeldError(
+		resourceQuery.error ??
+			deploymentsQuery.error ??
+			currentQueries.find((query) => query.error !== null)?.error ??
+			null,
+		resourceQuery.isFetching || deploymentsQuery.isFetching || currentQueries.some((query) => query.isFetching),
+	);
 	const refresh = async () => {
 		await Promise.all([
 			resourceQuery.refetch(),
@@ -273,15 +281,12 @@ export function useResourceData(resourceId: string) {
 			query.data?.deployment === undefined ? [] : [query.data.deployment],
 		),
 		isLoading:
-			resourceQuery.isLoading ||
-			environmentsLoading ||
-			deploymentsQuery.isLoading ||
-			currentQueries.some((query) => query.isLoading),
-		error:
-			resourceQuery.error ??
-			deploymentsQuery.error ??
-			currentQueries.find((query) => query.error !== null)?.error ??
-			null,
+			error === null &&
+			(resourceQuery.isLoading ||
+				environmentsLoading ||
+				deploymentsQuery.isLoading ||
+				currentQueries.some((query) => query.isLoading)),
+		error,
 		refresh,
 	};
 }

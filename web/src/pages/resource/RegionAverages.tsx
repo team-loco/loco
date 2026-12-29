@@ -8,6 +8,7 @@ import { MarkerHit, MarkerTag } from "@/components/design/MarkerTag";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/design/Chart";
 import { PartialError } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
+import { useHeldError } from "@/hooks/useHeldError";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { mergeMarkers } from "@/lib/deploy-markers";
 import type { LimitStep } from "@/lib/limit-history";
@@ -186,6 +187,10 @@ export function RegionAverages({
 	const loading = results.some((r) => r.isLoading && !failed(r));
 	const failedRegions = new Set(regions.filter((_, i) => results[i] !== undefined && failed(results[i])));
 	const failedResults = results.filter(failed);
+	const error = useHeldError(
+		results.find((r) => r.error !== null)?.error ?? null,
+		results.some((r) => r.isFetching),
+	);
 	const data = usageRows(
 		regions.map((region, i) => ({ region, values: results[i]?.data ?? [] })),
 		resourceId,
@@ -237,7 +242,7 @@ export function RegionAverages({
 			{failedResults.length > 0 && (
 				<PartialError
 					title={`Couldn’t load metrics for ${[...failedRegions].join(", ")}`}
-					error={failedResults[0]?.error}
+					error={error}
 					onRetry={async () => await Promise.all(failedResults.map(async (r) => await r.refetch()))}
 				/>
 			)}
@@ -245,7 +250,7 @@ export function RegionAverages({
 				<Skeleton className="h-[170px] w-full" />
 			) : data.length === 0 ? (
 				<div className="flex h-[170px] items-center justify-center rounded-md border border-dashed border-line2 text-sm text-fg3">
-					{results.some((r) => r.error !== null) ? "Failed to load metrics" : "No data in this range"}
+					{failedResults.length > 0 ? "Failed to load metrics" : "No data in this range"}
 				</div>
 			) : (
 				<ChartContainer

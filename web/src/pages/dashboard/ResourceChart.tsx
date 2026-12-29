@@ -1,3 +1,4 @@
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useTransport } from "@connectrpc/connect-query";
 import { queryMetrics } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import { ResourceMetric, type DashboardWidget, type ResourceChartWidget } from "@gen/loco/user/v1/preferences_pb";
@@ -139,7 +140,11 @@ function ChartBody({
 	});
 
 	const results = [...reads, ...limits];
-	const error = selection.error ?? results.find((r) => r.error !== null)?.error ?? null;
+	const readError = useHeldError(
+		results.find((r) => r.error !== null)?.error ?? null,
+		results.some((r) => retrying(r)),
+	);
+	const error = selection.error ?? readError;
 	const line = usagePoints(
 		metric,
 		reads.map((r) => r.data ?? []),

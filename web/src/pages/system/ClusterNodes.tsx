@@ -1,3 +1,4 @@
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useQuery } from "@connectrpc/connect-query";
 import { getNodeAllocations, listClusterNodes } from "@gen/loco/cluster/v1/cluster-ClusterAdminService_connectquery";
@@ -407,6 +408,8 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 			if (sort !== null) void setParams({ sort, ascending: !next?.desc, consumersPage: 0 });
 		},
 	});
+	const nodesError = useHeldError(nodes.error, retrying(nodes));
+	const inspectorError = useHeldError(inspector.error, retrying(inspector));
 	const changedSample = inspector.error instanceof ConnectError && inspector.error.code === Code.Aborted;
 	const retryInspector = async () => {
 		if (changedSample) await nodes.refetch();
@@ -434,10 +437,10 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 			}
 		>
 			<SpanTip />
-			{nodes.error !== null && (
+			{nodesError !== null && (
 				<div className="p-5">
 					<ErrorState
-						error={nodes.error}
+						error={nodesError}
 						what="nodes"
 						rpc={listClusterNodes}
 						onRetry={async () => await nodes.refetch()}
@@ -519,12 +522,12 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 							<NodeReady node={listed} />
 						</div>
 					)}
-					{inspector.isLoading && <Skeleton className="h-96 w-full" />}
-					{inspector.error !== null && (
+					{inspector.isLoading && inspectorError === null && <Skeleton className="h-96 w-full" />}
+					{inspectorError !== null && (
 						<PartialError
 							title="Node reservations unavailable"
-							detail={getErrorMessage(inspector.error, "Failed to load node reservations")}
-							error={inspector.error}
+							detail={getErrorMessage(inspectorError, "Failed to load node reservations")}
+							error={inspectorError}
 							onRetry={retryInspector}
 						/>
 					)}

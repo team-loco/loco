@@ -1,3 +1,4 @@
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useQuery } from "@connectrpc/connect-query";
 import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
@@ -143,7 +144,8 @@ export function JobSchedule({
 		data: jobs,
 		getRowId: (job) => job.id,
 	});
-	const error = selection.error ?? listed.error ?? activity.error;
+	const readError = useHeldError(listed.error ?? activity.error, retrying(listed) || retrying(activity));
+	const error = selection.error ?? readError;
 	const count = data === undefined ? undefined : `${scheduled.length.toString()}${more ? "+" : ""}`;
 	return (
 		<Section

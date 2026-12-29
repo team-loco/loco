@@ -67,7 +67,9 @@ test("retry keeps the listing error visible until the response arrives", async (
 	await expect.element(alert).toBeVisible();
 	await alert.getByRole("button", { name: "Retry", exact: true }).click();
 	await expect.poll(() => requestedPrefixes(api)).toEqual(["", ""]);
-	await expect.element(alert.getByText("Retrying", { exact: true })).toBeVisible();
+	await expect
+		.element(alert.getByRole("button", { name: "Retrying", exact: true }))
+		.toHaveAttribute("aria-busy", "true");
 	held.release({ objects: [] });
 	await expect.element(page.getByText("No objects yet")).toBeVisible();
 });

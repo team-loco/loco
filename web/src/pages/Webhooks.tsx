@@ -5,6 +5,7 @@ import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_
 import { Page } from "@/components/design/Page";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
+import { useHeldError } from "@/hooks/useHeldError";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { WebhooksPage } from "./webhooks/WebhooksPage";
 
@@ -13,7 +14,8 @@ export function Webhooks() {
 	const scopes = useMyScopes();
 	const admin = scopes.holds(orgId, workspaceId, Scope.ADMIN);
 	const query = useQuery(getWorkspace, { workspaceId }, { enabled: admin });
-	if (scopes.isLoading || (admin && query.isPending))
+	const error = useHeldError(query.error, query.isFetching);
+	if (scopes.isLoading || (admin && query.isPending && error === null))
 		return (
 			<Page>
 				<Skeleton className="h-40" />
@@ -23,7 +25,7 @@ export function Webhooks() {
 	if (query.data?.workspace === undefined)
 		return (
 			<Page>
-				<ErrorState error={query.error} what="webhooks" rpc={getWorkspace} scope="role" onRetry={query.refetch} />
+				<ErrorState error={error} what="webhooks" rpc={getWorkspace} scope="role" onRetry={query.refetch} />
 			</Page>
 		);
 	return (

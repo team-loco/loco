@@ -1,3 +1,4 @@
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { createQueryOptions, useTransport } from "@connectrpc/connect-query";
 import { getDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import { useQuery } from "@tanstack/react-query";
@@ -12,6 +13,7 @@ import { SpecDialogContent } from "@/pages/resource/SpecDialog";
 export function DeploymentDetails({ id, onClose }: { id: string; onClose: () => void }) {
 	const transport = useTransport();
 	const query = useQuery(createQueryOptions(getDeployment, { deploymentId: id }, { transport }));
+	const error = useHeldError(query.error, retrying(query));
 	const deployment = query.data?.deployment;
 	let content: ReactNode = (
 		<DialogContent>
@@ -19,11 +21,11 @@ export function DeploymentDetails({ id, onClose }: { id: string; onClose: () => 
 			<Skeleton className="h-32" />
 		</DialogContent>
 	);
-	if (query.error !== null)
+	if (error !== null)
 		content = (
 			<DialogContent>
 				<DialogTitle>Deployment</DialogTitle>
-				<ErrorState error={query.error} what="deployment" rpc={getDeployment} onRetry={query.refetch} />
+				<ErrorState error={error} what="deployment" rpc={getDeployment} onRetry={query.refetch} />
 			</DialogContent>
 		);
 	if (deployment !== undefined)

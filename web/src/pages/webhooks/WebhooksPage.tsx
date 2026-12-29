@@ -1,3 +1,4 @@
+import { useHeldError } from "@/hooks/useHeldError";
 import { useSearchShortcut } from "@/hooks/useSearchShortcut";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { createConnectQueryKey, useMutation, useQuery } from "@connectrpc/connect-query";
@@ -64,6 +65,7 @@ export function WebhooksPage({
 		workspaceId,
 		installation: workspaceId === "",
 	});
+	const error = useHeldError(query.error, query.isFetching);
 	const limits = useOrgLimits(orgId);
 	const remove = useMutation(deleteWebhook);
 	const [{ new: creating, types, hook: openId }, setParams] = useQueryStates({
@@ -188,12 +190,12 @@ export function WebhooksPage({
 						/>
 					}
 				>
-					{query.isPending ? (
+					{query.isPending && error === null ? (
 						<div className="flex flex-col gap-2 px-5 py-3">
 							<Skeleton className="h-9 w-full" />
 						</div>
-					) : query.error !== null ? (
-						<ErrorState error={query.error} what="webhooks" rpc={listWebhooks} onRetry={query.refetch} />
+					) : error !== null ? (
+						<ErrorState error={error} what="webhooks" rpc={listWebhooks} onRetry={query.refetch} />
 					) : filtered.length === 0 ? (
 						<div className="px-5 py-7 text-center text-[13px] text-fg3">No webhooks match.</div>
 					) : (

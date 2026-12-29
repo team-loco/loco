@@ -1,3 +1,4 @@
+import { useHeldError } from "@/hooks/useHeldError";
 import { createContext, use, useEffect } from "react";
 import { callUnaryMethod, createConnectQueryKey, useQuery, useTransport } from "@connectrpc/connect-query";
 import { useMutation, useMutationState, useQueryClient } from "@tanstack/react-query";
@@ -110,7 +111,8 @@ export function useSaveAccountPreferences() {
 export function useDashboardLayout(environmentId: string) {
 	const input = { environmentId };
 	const { transport, queryClient, queryKey, confirm } = useConfirmedPreferences(input);
-	const { data, error, refetch } = useQuery(getPreferences, input);
+	const { data, error: queryError, isFetching, refetch } = useQuery(getPreferences, input);
+	const error = useHeldError(queryError, isFetching);
 	const save = useMutation({
 		mutationFn: async (widgets: DashboardWidget[] | undefined) =>
 			await callUnaryMethod(

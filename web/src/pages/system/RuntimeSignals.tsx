@@ -1,3 +1,4 @@
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useTransport } from "@connectrpc/connect-query";
 import { useQueryStates } from "nuqs";
 
@@ -93,7 +94,10 @@ function Signal({
 			}),
 		})),
 	);
-	const failed = results.find((result) => result.error !== null);
+	const failed = useHeldError(
+		results.find((result) => result.error !== null)?.error ?? null,
+		results.some((result) => retrying(result)),
+	);
 	const loading = results.some((result) => result.isLoading);
 	let content = (
 		<MetricChart
@@ -109,12 +113,12 @@ function Signal({
 			actions={() => []}
 		/>
 	);
-	if (failed !== undefined) {
+	if (failed !== null) {
 		content = (
 			<PartialError
 				title={`${signal.title} unavailable`}
-				detail={getErrorMessage(failed.error, `Failed to load ${signal.title.toLowerCase()}`)}
-				error={failed.error}
+				detail={getErrorMessage(failed, `Failed to load ${signal.title.toLowerCase()}`)}
+				error={failed}
 				onRetry={async () => await Promise.all(results.map(async (result) => await result.refetch()))}
 			/>
 		);

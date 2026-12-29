@@ -1,3 +1,4 @@
+import { useHeldError } from "@/hooks/useHeldError";
 import { createQueryOptions, useQuery, useTransport } from "@connectrpc/connect-query";
 import { useQueries } from "@tanstack/react-query";
 import { listOrgResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
@@ -121,18 +122,23 @@ export function useTokenData(): TokenData {
 		{ enabled: personalOwner.canList },
 	);
 
-	const wrap = (owner: Owner, q: typeof orgTokens): OwnerTokens => ({
+	const orgError = useHeldError(orgTokens.error, orgTokens.isFetching);
+	const wsError = useHeldError(wsTokens.error, wsTokens.isFetching);
+	const personalError = useHeldError(personalTokens.error, personalTokens.isFetching);
+	const scopesError = useHeldError(scopesQuery.error, scopesQuery.isFetching);
+
+	const wrap = (owner: Owner, q: typeof orgTokens, error: Error | null): OwnerTokens => ({
 		owner,
 		tokens: q.data?.tokens ?? [],
 		isLoading: treeLoading || (owner.canList && q.isLoading),
-		error: q.error,
+		error,
 		refetch: async () => await Promise.all([scopesQuery.refetch(), ...(owner.canList ? [q.refetch()] : [])]),
 	});
 
 	const owners: Record<OwnerKey, OwnerTokens> = {
-		org: wrap(orgOwner, orgTokens),
-		ws: wrap(wsOwner, wsTokens),
-		user: wrap(personalOwner, personalTokens),
+		org: wrap(orgOwner, orgTokens, orgError),
+		ws: wrap(wsOwner, wsTokens, wsError),
+		user: wrap(personalOwner, personalTokens, personalError),
 	};
 
 	// Each organization lists by ID the workspaces and resources tokens name there; only personal tokens reach others.
@@ -190,6 +196,6 @@ export function useTokenData(): TokenData {
 		entitiesLoading: [...resourceQueries, ...workspaceQueries].some((q) => q.isPending),
 		held,
 		scopesLoading: treeLoading,
-		scopesError: scopesQuery.error,
+		scopesError,
 	};
 }

@@ -1,3 +1,4 @@
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useQuery } from "@connectrpc/connect-query";
 import { getBuild } from "@gen/loco/build/v1/build-BuildService_connectquery";
 import type { BuildSource } from "@gen/loco/deployment/v1/deployment_pb";
@@ -30,14 +31,15 @@ export function useRailpackStart(build: BuildSource | undefined, source?: Source
 				state.data?.build !== undefined && !isBuildFinished(state.data.build.status) ? BUILD_POLL_MS : false,
 		},
 	);
+	const error = useHeldError(query.error, retrying(query));
 	const built = query.data?.build;
 	let start: RailpackStart | undefined;
 	if (built !== undefined) start = railpackStart(built);
 	else if (build === undefined && source !== undefined) start = sourceStart(source);
 	return {
 		start,
-		loading: query.isLoading,
-		error: built === undefined ? query.error : null,
+		loading: query.isLoading && error === null,
+		error: built === undefined ? error : null,
 		refetch: query.refetch,
 	};
 }

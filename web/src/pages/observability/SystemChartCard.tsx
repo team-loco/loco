@@ -1,3 +1,4 @@
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { queryMetrics } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import type { UseQueryResult } from "@tanstack/react-query";
 
@@ -30,7 +31,10 @@ export function SystemChartCard({
 	to: number;
 	actions: (t: number) => PinAction[];
 }) {
-	const failed = results.find((r) => r.error !== null && !r.isFetching)?.error ?? null;
+	const failed = useHeldError(
+		results.find((r) => r.error !== null)?.error ?? null,
+		results.some((r) => retrying(r)),
+	);
 	const loading = failed === null && results.some((r) => r.isLoading);
 	return (
 		<section aria-label={title} className="flex min-w-0 flex-col gap-3.5 rounded-card bg-panel px-5 pt-[18px] pb-4">

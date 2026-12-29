@@ -7,3 +7,8 @@ export function useHeldError<E>(error: E | null, fetching: boolean): E | null {
 	if (error === null && !fetching && held !== null) setHeld(null);
 	return error ?? (fetching ? held : null);
 }
+
+/** A read fetching again after it failed, whose error a refetch with no data clears. */
+export function retrying(read: { isFetching: boolean; errorUpdatedAt: number }): boolean {
+	return read.isFetching && read.errorUpdatedAt > 0;
+}

@@ -1,3 +1,4 @@
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useQuery } from "@connectrpc/connect-query";
 import { keepPreviousData } from "@tanstack/react-query";
 import { GlobeIcon, SearchXIcon } from "lucide-react";
@@ -179,6 +180,7 @@ export function JobRuns({
 		{ ...request, pageToken: state.runPage.at(-1) ?? "" },
 		{ placeholderData: keepPreviousData, refetchInterval: RUNS_POLL_MS },
 	);
+	const error = useHeldError(listed.error, retrying(listed));
 	const pager = tokenPager(state.runPage, listed.data?.nextPageToken ?? "", (page) => void setState({ runPage: page }));
 	const runs = listed.data?.runs ?? [];
 	const idsKey = runs.map((run) => run.id).join(",");
@@ -238,7 +240,7 @@ export function JobRuns({
 
 	return (
 		<Section filters={filters}>
-			{listed.error === null ? (
+			{error === null ? (
 				<>
 					<DataTable
 						table={table}
@@ -265,7 +267,7 @@ export function JobRuns({
 					/>
 				</>
 			) : (
-				<ErrorState error={listed.error} what="runs" rpc={listJobRuns} onRetry={listed.refetch} />
+				<ErrorState error={error} what="runs" rpc={listJobRuns} onRetry={listed.refetch} />
 			)}
 		</Section>
 	);

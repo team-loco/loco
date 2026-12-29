@@ -1,3 +1,4 @@
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useInfiniteQuery } from "@connectrpc/connect-query";
 import { listEvents } from "@gen/loco/admin/v1/event-EventAdminService_connectquery";
 import type { Event } from "@gen/loco/event/v1/event_pb";
@@ -46,17 +47,18 @@ function SystemEvents() {
 		},
 	);
 	const { hasNextPage, isFetchingNextPage, fetchNextPage } = pages;
-	if (pages.isLoading)
+	const error = useHeldError(pages.error, retrying(pages));
+	if (pages.isLoading && error === null)
 		return (
 			<li>
 				<Skeleton className="h-28" />
 			</li>
 		);
-	if (pages.error !== null)
+	if (error !== null)
 		return (
 			<li>
 				<ErrorState
-					error={pages.error}
+					error={error}
 					what="system activity"
 					rpc={listEvents}
 					scope="installation"

@@ -1,3 +1,4 @@
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { ArrowRightIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState, type ReactNode } from "react";
@@ -264,7 +265,7 @@ export function RecentDeployments({
 	const rows = groupRollouts(listed.data?.deployments ?? [], (listed.data?.nextPageToken ?? "") !== "")
 		.slice(0, settings.rows)
 		.flatMap((rollout) => rolloutRows(rollout, openId));
-	const error = listed.error ?? charted.error;
+	const error = useHeldError(listed.error ?? charted.error, retrying(listed) || retrying(charted));
 	// A failed refresh leaves the loaded rows in place.
 	const nothingToShow = listed.data === undefined || rows.length === 0;
 	const noRows = total === 0 && rows.length === 0;

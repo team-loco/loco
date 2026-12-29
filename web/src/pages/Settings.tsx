@@ -1,3 +1,4 @@
+import { useHeldError } from "@/hooks/useHeldError";
 import { useQuery, useTransport } from "@connectrpc/connect-query";
 import { getOrg } from "@gen/loco/org/v1/org-OrgService_connectquery";
 import { Scope } from "@gen/loco/token/v1/token_pb";
@@ -68,6 +69,7 @@ export function Settings() {
 		...orgMembersOptions(transport, orgId),
 		enabled: orgId !== "" && canReadOrg,
 	});
+	const orgError = useHeldError(orgQuery.error, orgQuery.isFetching);
 	const org = orgQuery.data?.organization;
 	const users = (membersQuery.data?.members ?? []).flatMap((m) => (m.user ? [m.user] : []));
 	const currentWs = workspaceQuery.data?.workspace;
@@ -143,10 +145,10 @@ export function Settings() {
 				</ToggleGroupItem>
 			</ToggleGroup>
 
-			{scope === "org" && orgQuery.error !== null && (
-				<ErrorState error={orgQuery.error} what="settings" rpc={getOrg} scope="role" onRetry={orgQuery.refetch} />
+			{scope === "org" && orgError !== null && (
+				<ErrorState error={orgError} what="settings" rpc={getOrg} scope="role" onRetry={orgQuery.refetch} />
 			)}
-			{((scopes.isLoading && scope !== "personal") || (scope === "org" && orgQuery.error === null && !org)) && (
+			{((scopes.isLoading && scope !== "personal") || (scope === "org" && orgError === null && !org)) && (
 				<SettingsSkeleton />
 			)}
 			{!scopes.isLoading && scope === "workspace" && !readsWorkspace(workspaceId) && (

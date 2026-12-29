@@ -441,3 +441,36 @@ test("a layout that cannot load shows the error with Retry, not the default", as
 	await button("Retry").click();
 	await expect.element(section("Builds")).toBeVisible();
 });
+
+test("retrying the layout keeps the error and its Retry button until the request settles", async () => {
+	const api = dashboardApi();
+	const failedRetry = api.hold<Record<string, never>>();
+	const recoveredRetry = api.hold<{ environment: { dashboard: { widgets: DashboardWidget[] } } }>();
+	let reads = 0;
+	api.on(UserService, {
+		getPreferences: async (request) => {
+			if (request.environmentId === "") return {};
+			reads += 1;
+			if (reads === 1) throw new ConnectError("store is down", Code.Internal);
+			if (reads === 2) return await failedRetry.response;
+			return await recoveredRetry.response;
+		},
+	});
+	await setup("dashboard", desktop, api);
+	const error = page.getByRole("alert");
+	const retrying = page.getByRole("button", { name: /Retrying$/ });
+	await expect.element(error).toMatchTextContent("Couldn’t load the dashboard layout");
+	await button("Retry").click();
+	await expect.poll(() => reads).toBe(2);
+	await expect.element(retrying).toHaveAttribute("aria-busy", "true");
+	await expect.element(error).toMatchTextContent("Couldn’t load the dashboard layout");
+	failedRetry.fail(new ConnectError("store is down", Code.Internal));
+	await expect.element(button("Retry")).toBeEnabled();
+	await button("Retry").click();
+	await expect.poll(() => reads).toBe(3);
+	await expect.element(retrying).toHaveAttribute("aria-busy", "true");
+	await expect.element(error).toMatchTextContent("Couldn’t load the dashboard layout");
+	recoveredRetry.release({ environment: { dashboard: { widgets: pick("builds") } } });
+	await expect.element(section("Builds")).toBeVisible();
+	await expect.element(error).not.toBeInTheDocument();
+});

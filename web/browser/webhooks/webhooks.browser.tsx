@@ -555,3 +555,36 @@ test("installation webhook rows load recent delivery status with the installatio
 		api.requests(WebhookService, "listWebhookDeliveries").every((req) => req.installation && req.workspaceId === ""),
 	).toBe(true);
 });
+
+test("retrying the workspace load keeps the error and its Retry button until the request settles", async () => {
+	const f = fixture();
+	const failedRetry = f.api.hold<Record<string, never>>();
+	const recoveredRetry = f.api.hold<{ workspace: { id: string; name: string; orgId: string } }>();
+	let reads = 0;
+	f.api.on(WorkspaceService, {
+		getWorkspace: async () => {
+			reads += 1;
+			if (reads === 1) throw new ConnectError("store is down", Code.Internal);
+			if (reads === 2) return await failedRetry.response;
+			return await recoveredRetry.response;
+		},
+	});
+	await setup(f);
+	const error = page.getByRole("alert");
+	const retry = page.getByRole("button", { name: "Retry", exact: true });
+	const retrying = page.getByRole("button", { name: /Retrying$/ });
+	await expect.element(error).toMatchTextContent("Couldn’t load webhooks");
+	await retry.click();
+	await expect.poll(() => reads).toBe(2);
+	await expect.element(retrying).toHaveAttribute("aria-busy", "true");
+	await expect.element(error).toMatchTextContent("Couldn’t load webhooks");
+	failedRetry.fail(new ConnectError("store is down", Code.Internal));
+	await expect.element(retry).toBeEnabled();
+	await retry.click();
+	await expect.poll(() => reads).toBe(3);
+	await expect.element(retrying).toHaveAttribute("aria-busy", "true");
+	await expect.element(error).toMatchTextContent("Couldn’t load webhooks");
+	recoveredRetry.release({ workspace: { id: "ws-1", name: "shared", orgId: "org-1" } });
+	await expect.element(page.getByRole("button", { name: `Deliveries for ${url}`, exact: true })).toBeVisible();
+	await expect.element(error).not.toBeInTheDocument();
+});

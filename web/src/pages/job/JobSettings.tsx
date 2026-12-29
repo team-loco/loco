@@ -1,3 +1,4 @@
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { callUnaryMethod, useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
@@ -222,7 +223,8 @@ export function JobSettingsView({
 	}
 	const defaults = configQuery.data;
 	const regions = regionsQuery.data?.regions ?? [];
-	const regionsFailed = regionsQuery.isError && ConnectError.from(regionsQuery.error).code !== Code.PermissionDenied;
+	const regionsError = useHeldError(regionsQuery.error, retrying(regionsQuery));
+	const regionsFailed = regionsError !== null && ConnectError.from(regionsError).code !== Code.PermissionDenied;
 	const existing = sizesOf(config, version);
 	const sizesDiffer = new Set(Object.values(existing).map((s) => `${s.cpu}/${s.memory}`)).size > 1;
 
@@ -233,7 +235,7 @@ export function JobSettingsView({
 			<EmptyState title="Couldn't load the settings">{getErrorMessage(configQuery.error, "Failed to load")}</EmptyState>
 		);
 	}
-	if (defaults === undefined || regionsQuery.isPending) {
+	if (defaults === undefined || (regionsQuery.isPending && regionsError === null)) {
 		return (
 			<div role="status" aria-label="Loading settings" className="flex flex-col gap-3">
 				<Skeleton className="h-14 w-full" />
@@ -435,7 +437,7 @@ export function JobSettingsView({
 							<PartialError
 								title="Couldn’t load the regions"
 								detail="Region health is unavailable."
-								error={regionsQuery.error}
+								error={regionsError}
 								onRetry={regionsQuery.refetch}
 							/>
 						)}

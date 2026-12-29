@@ -67,6 +67,7 @@ function RetryButton({ onRetry, outline = false }: { onRetry: () => Promise<unkn
 			disabled={busy}
 			focusableWhenDisabled
 			aria-busy={busy}
+			aria-label={busy ? "Retrying" : undefined}
 			onClick={() => {
 				setBusy(true);
 				void onRetry().finally(() => {
@@ -75,7 +76,7 @@ function RetryButton({ onRetry, outline = false }: { onRetry: () => Promise<unkn
 			}}
 		>
 			<RotateCwIcon className={cn(busy && "animate-spin motion-reduce:animate-none")} />
-			{busy ? "Retrying" : "Retry"}
+			Retry
 		</Button>
 	);
 }
@@ -387,6 +388,7 @@ export function PartialError({
 	onRetry: () => Promise<unknown>;
 }) {
 	const id = requestId(error);
+	const [copied, copy] = useCopy(1400);
 	return (
 		<div
 			role="alert"
@@ -398,15 +400,17 @@ export function PartialError({
 				<span>{title}</span>
 				{detail !== undefined && <span className="text-[12.5px] text-fg2">{detail}</span>}
 			</span>
-			{id !== null && (
-				<CopyId
-					value={id}
-					title="Copy request ID"
-					className="max-w-full min-w-0 rounded-md border border-line bg-background px-[7px] py-0.5 font-mono text-[11px] font-normal text-fg2 hover:border-fg3 hover:text-foreground"
-				>
-					<span className="min-w-0 truncate">{id}</span>
-				</CopyId>
-			)}
+			<Button
+				variant="outline"
+				disabled={id === null}
+				title={id === null ? "This failure has no request ID" : undefined}
+				onClick={() => {
+					if (id !== null) copy("id", id);
+				}}
+			>
+				{copied === null ? <CopyIcon className="text-fg3" /> : <CheckIcon className="text-fg3" />}
+				{copied === null ? "Copy request ID" : "Copied"}
+			</Button>
 			<RetryButton onRetry={onRetry} outline />
 		</div>
 	);

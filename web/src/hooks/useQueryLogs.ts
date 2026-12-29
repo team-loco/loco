@@ -1,3 +1,4 @@
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError, createClient, type Transport } from "@connectrpc/connect";
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
@@ -134,14 +135,15 @@ export function useQueryLogs(options: UseQueryLogsOptions) {
 						isRefused(q.state.error) ? false : options.refetchMs!,
 				}),
 	});
+	const error = useHeldError(query.error, retrying(query));
 	return {
 		entries: query.data?.entries ?? [],
 		olderCursor: query.data?.olderCursor ?? "",
 		newerCursor: query.data?.newerCursor ?? "",
-		isLoading: query.isLoading,
-		isPending: query.isPending,
+		isLoading: query.isLoading && error === null,
+		isPending: query.isPending && error === null,
 		isPlaceholderData: query.isPlaceholderData,
-		error: query.error,
+		error,
 		refetch: query.refetch,
 		refetchLatest: () => {
 			const end = Date.now();

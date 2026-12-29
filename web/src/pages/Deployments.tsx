@@ -1,3 +1,4 @@
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useState } from "react";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useNavigate } from "react-router";
@@ -86,6 +87,7 @@ function History({
 			refetchInterval: (q) => (q.state.data?.deployments.some((d) => isInFlight(d.status)) ? POLL_MS : IDLE_POLL_MS),
 		},
 	);
+	const error = useHeldError(history.error, retrying(history.query));
 	const deployments = history.query.data?.deployments ?? [];
 	const pager = tokenPager(tokens, history.nextPageToken, (next) => {
 		if (!history.query.isPlaceholderData) setTokens(next ?? []);
@@ -127,8 +129,8 @@ function History({
 		<Page>
 			<PageHeader title="Deployments" />
 			<Section filters={filters}>
-				{history.error !== null ? (
-					<ErrorState error={history.error} what="deployments" rpc={listDeployments} onRetry={history.query.refetch} />
+				{error !== null ? (
+					<ErrorState error={error} what="deployments" rpc={listDeployments} onRetry={history.query.refetch} />
 				) : (
 					<>
 						<DataTable

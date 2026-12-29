@@ -4,7 +4,7 @@ import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { dashboardApi, desktop, setup } from "./dashboard-fixture";
 
@@ -112,7 +112,10 @@ test("metrics diagnostics include the request ID and metrics and allocation retr
 	const metrics = page.getByRole("alert").filter({ hasText: "Couldn’t load metrics" });
 	const unallocated = page.getByRole("alert").filter({ hasText: "Couldn’t load allocation" });
 	await expect.element(metrics).toMatchTextContent("Some requests, errors, latency or bandwidth are missing");
-	await expect.element(metrics.getByTitle("Copy request ID", { exact: true })).toHaveTextContent(requestId);
+	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+	await metrics.getByRole("button", { name: "Copy request ID", exact: true }).click();
+	expect(copy).toHaveBeenLastCalledWith(requestId);
+	await expect.element(metrics).not.toMatchTextContent(requestId);
 	await expect.element(unallocated).toBeVisible();
 	await expect.element(page.getByRole("group", { name: "Allocated: unavailable", exact: true })).toBeVisible();
 	metricsFailed = false;

@@ -1,3 +1,4 @@
+import { useHeldError } from "@/hooks/useHeldError";
 import { useQuery } from "@connectrpc/connect-query";
 import { useQuery as useTanstackQuery } from "@tanstack/react-query";
 import { parseAsString, useQueryStates } from "nuqs";
@@ -66,7 +67,7 @@ export function Resources() {
 	const { drafts } = useDrafts(orgId, workspaceId, active?.id);
 
 	const data = scoped ? granted : counted;
-	const failure = listFailure(data.error, scoped);
+	const failure = listFailure(useHeldError(data.error, data.isFetching), scoped);
 	const loading = envsLoading || grants === undefined || data.isPending;
 	const limits = useOrgLimits(orgId);
 	const usage =
