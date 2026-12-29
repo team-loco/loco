@@ -1,4 +1,3 @@
-import { getPreferences } from "@gen/loco/user/v1/user-UserService_connectquery";
 import type { DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
 import { DownloadIcon, LayoutGridIcon, LinkIcon, PlusIcon } from "lucide-react";
 import { lazy, Suspense, useState, type ReactNode } from "react";
@@ -6,12 +5,12 @@ import { lazy, Suspense, useState, type ReactNode } from "react";
 import { Button } from "@/components/design/Button";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { EmptyState } from "@/components/design/EmptyState";
-import { ErrorState } from "@/components/design/ErrorState";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Notice } from "@/components/design/Notice";
 import { PageHeader, Section } from "@/components/design/Page";
 import { SaveBar } from "@/components/design/SaveBar";
 import { useCopy } from "@/hooks/useCopy";
+import { useMultiTenant } from "@/hooks/useMultiTenant";
 import { getErrorMessage } from "@/lib/error-handler";
 import { useDashboardLayout } from "@/lib/preferences";
 import { PENDING_LAYOUT_KEY } from "@/lib/shared-layout";
@@ -22,7 +21,7 @@ import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 import { AddWidgetSheet } from "./AddWidgetSheet";
 import { CustomizeGrid } from "./CustomizeGrid";
 import { DashboardSkeleton } from "./DashboardSkeleton";
-import { addWidget, countChanges } from "./layout";
+import { addWidget, countChanges, fallbackLayout } from "./layout";
 import { AllocationError, RangeSwitch, TrafficError, useRange } from "./Totals";
 import { hasLogQuery, layoutLink } from "./share-link";
 import { usePickedFilters } from "./usePickedFilters";
@@ -42,7 +41,10 @@ interface Draft {
 
 /** One environment's dashboard in the person's layout, and the mode that edits it. */
 export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardScope; newResource: ReactNode }) {
-	const { saved, defaults, error, refetch, save } = useDashboardLayout(scope.environmentId);
+	const { saved: stored, defaults, failed, save } = useDashboardLayout(scope.environmentId);
+	const multiTenant = useMultiTenant();
+	// Without the person's own layout the default one is drawn, and it cannot be edited or replaced.
+	const saved = stored ?? (failed ? fallbackLayout(multiTenant === true) : undefined);
 	// Set while customizing: the layout the person started from, theirs, and the filters picked then.
 	const [draft, setDraft] = useState<Draft>();
 	const [adding, setAdding] = useState(false);
@@ -59,11 +61,7 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 		return (
 			<>
 				<PageHeader title="Dashboard" actions={newResource} />
-				{error === null ? (
-					<DashboardSkeleton />
-				) : (
-					<ErrorState error={error} what="the dashboard layout" rpc={getPreferences} onRetry={refetch} />
-				)}
+				<DashboardSkeleton />
 			</>
 		);
 	}
@@ -128,7 +126,9 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 	const actions = (
 		<div className="flex flex-wrap items-center gap-2">
 			{followsRange && <RangeSwitch scope={scope} />}
-			{draft === undefined ? (
+			{stored === undefined ? (
+				newResource
+			) : draft === undefined ? (
 				<>
 					{saved.length > 0 && (
 						<Button variant="outline" onClick={copyLink}>
@@ -215,7 +215,7 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 					)}
 				</div>
 			)}
-			{draft === undefined && importing !== null && (
+			{stored !== undefined && draft === undefined && importing !== null && (
 				<Suspense>
 					<ImportDialog
 						link={importing}
