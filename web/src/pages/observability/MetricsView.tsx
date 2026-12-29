@@ -35,7 +35,8 @@ import { MetricActivity } from "./MetricActivity";
 import { chartMarkers, deploymentNear } from "./chart-markers";
 import { DeploymentDetails } from "./DeploymentDetails";
 import { MetricResources, MetricRegions } from "./MetricSelectors";
-import { errorPercentSeries, pathLatencySeries, regionalSeries, REGION_LABEL, regionalColors } from "./metric-series";
+import { errorPercentSeries, pathLatencySeries, regionalSeries, REGION_LABEL } from "./metric-series";
+import { seriesColors } from "./series-color";
 import { parseQuery, queryError, queryStr, readChoices, withChoice } from "./query";
 import { QueryErrorLine } from "./QueryBar";
 
@@ -225,7 +226,7 @@ export function MetricsView() {
 	]
 		.filter(Boolean)
 		.toSorted();
-	const colors = regionalColors(regionNames);
+	const colors = seriesColors(regionNames);
 	const names = new Map(selected.filter(() => selected.length > 1).map((r) => [r.id, r.name]));
 	const series = queries.map((q, i) => {
 		let divisor = 1;

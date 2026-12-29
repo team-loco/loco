@@ -1,13 +1,9 @@
 import type { MetricSeries, RequestMetricBucket } from "@gen/loco/observability/v1/observability_pb";
 import type { ChartSeries } from "./MetricChart";
 import { REPLICA_ATTRIBUTE } from "@/lib/replica";
-import { seriesColor } from "./series-color";
+import { seriesColors } from "./series-color";
 
 export const REGION_LABEL = "loco.region";
-// A name's slot is its place in the sorted set of names, so a filter that hides names keeps the rest's colors.
-export function regionalColors(names: string[]): Map<string, string> {
-	return new Map([...new Set(names)].toSorted().map((name, i) => [name, seriesColor(i)]));
-}
 const STYLES = ["", "7 3", "2 3", "9 3 2 3"];
 function seriesKey(parts: string[]): string {
 	return btoa(encodeURIComponent(JSON.stringify(parts)))
@@ -62,7 +58,7 @@ export function errorPercentSeries(requests: ChartSeries[], errors: ChartSeries[
 	}));
 }
 export function pathLatencySeries(buckets: RequestMetricBucket[], percentile: "p50" | "p95" | "p99"): ChartSeries[] {
-	const colors = regionalColors([...new Set(buckets.map((b) => b.path))]);
+	const colors = seriesColors([...new Set(buckets.map((b) => b.path))]);
 	const regions = [...new Set(buckets.map((b) => b.region))].toSorted();
 	const groups = Map.groupBy(buckets, (b) => seriesKey([b.region, b.path]));
 	return [...groups]

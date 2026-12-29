@@ -6,9 +6,9 @@ import type { ReactNode } from "react";
 import { Section } from "@/components/design/Page";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 
-import { seriesColor } from "./series-color";
+import { seriesColors } from "./series-color";
 import type { ChartSeries, PinAction } from "./MetricChart";
-import { lineColor, type SystemScope } from "./system-metrics";
+import type { SystemScope } from "./system-metrics";
 import { SystemChartCard } from "./SystemChartCard";
 import { chartQueries, pipelineLines, type PipelineChart } from "./telemetry-pipeline";
 
@@ -62,12 +62,13 @@ export function usePipelineCharts(
 			scope,
 			clusterNames,
 		);
+		const colors = seriesColors(lines.map((line) => line.key));
 		return {
 			chart,
 			results: own,
 			series: lines.map((line) => ({
 				...line,
-				color: seriesColor(lineColor(line.name)),
+				color: colors.get(line.key) ?? "",
 				dashed: false,
 				limits: [],
 			})),

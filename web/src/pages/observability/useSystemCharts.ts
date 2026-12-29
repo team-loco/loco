@@ -4,11 +4,10 @@ import { useNow } from "@/hooks/useNow";
 import { useMetricQueries } from "@/hooks/useQueryMetrics";
 import { maybeTsMs } from "@/lib/time";
 
-import { seriesColor } from "./series-color";
+import { seriesColors } from "./series-color";
 import type { ChartSeries } from "./MetricChart";
 import {
 	chartQueries,
-	lineColor,
 	namedSeries,
 	TOP_GROUPS,
 	type SystemChart,
@@ -69,10 +68,11 @@ export function useSystemCharts(
 				dash: query.ceiling === "Requested" ? "3 3" : "8 4",
 			}));
 		});
+		const colors = seriesColors(lines.map((line) => line.key));
 		return lines.map(({ key, name, series, dashed, dash }) => ({
 			key,
 			name,
-			color: seriesColor(lineColor(key)),
+			color: colors.get(key) ?? "",
 			dashed,
 			dash: dashed ? dash : "",
 			limits: [],
