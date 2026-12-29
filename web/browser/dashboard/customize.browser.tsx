@@ -10,7 +10,7 @@ import { cleanup } from "vitest-browser-react";
 
 import type { FakeApi } from "../fixture";
 import { defaultLayout, widgetDefaults } from "../widget-defaults";
-import { dashboardApi, desktop, setup } from "./dashboard-fixture";
+import { dashboardApi, desktop, setup, startCustomizing } from "./dashboard-fixture";
 
 const DEFAULT_NAMES = [
 	"Requests",
@@ -40,7 +40,7 @@ const DEFAULT_COUNT = defaultLayout(false).length;
 
 async function customize(api = dashboardApi()) {
 	const screen = await setup("dashboard", desktop, api);
-	await button("Customize").click();
+	await startCustomizing();
 	await expect.element(button("Add widget")).toBeVisible();
 	return { ...screen, api };
 }
@@ -56,7 +56,7 @@ test("a saved layout is what the next load draws", async () => {
 	await button("Remove Errors").click();
 	await expect.element(bar()).toMatchTextContent("1 unsaved change");
 	await button("Save").click();
-	await expect.element(button("Customize")).toBeVisible();
+	await expect.element(button("Dashboard actions")).toBeVisible();
 	await expect.element(page.getByRole("group", { name: /^Errors: / })).not.toBeInTheDocument();
 	expect(kinds(saved(api))).not.toContain("errors");
 	expect(saved(api)).toHaveLength(DEFAULT_COUNT - 1);
@@ -74,7 +74,7 @@ test("discard returns to the saved layout and writes nothing", async () => {
 	await expect.element(widget("Deployments")).not.toBeInTheDocument();
 	await button("Discard").click();
 	await expect.element(section("Deployments")).toBeVisible();
-	await expect.element(button("Customize")).toBeVisible();
+	await expect.element(button("Dashboard actions")).toBeVisible();
 	expect(api.requests(UserService, "updatePreferences")).toHaveLength(0);
 });
 
@@ -82,7 +82,7 @@ test("Done leaves a draft with no changes", async () => {
 	await customize();
 	await expect.element(bar()).not.toBeInTheDocument();
 	await button("Done").click();
-	await expect.element(button("Customize")).toBeVisible();
+	await expect.element(button("Dashboard actions")).toBeVisible();
 });
 
 test("a widget moves by keyboard", async () => {
@@ -162,7 +162,7 @@ test("six tiles are as wide in Customize as on the page", async () => {
 	const sixthToFirst = (elements: Element[]) =>
 		elements[5]!.getBoundingClientRect().width / elements[0]!.getBoundingClientRect().width;
 	expect(sixthToFirst(tiles.elements())).toBeCloseTo(1.25, 1);
-	await button("Customize").click();
+	await startCustomizing();
 	const cells = page.getByRole("group", { name: / widget$/ });
 	await expect.poll(() => cells.elements()).toHaveLength(6);
 	expect(sixthToFirst(cells.elements())).toBeCloseTo(1.25, 1);
@@ -199,7 +199,7 @@ test("a kind is added twice, each widget under its own id", async () => {
 	await expect.element(bar()).toMatchTextContent("2 unsaved changes");
 	await expect.element(widget("Deployments 3")).toBeVisible();
 	await button("Save").click();
-	await expect.element(button("Customize")).toBeVisible();
+	await expect.element(button("Dashboard actions")).toBeVisible();
 	const ids = saved(api)!.map((w) => w.id);
 	expect(new Set(ids).size).toBe(DEFAULT_COUNT + 2);
 	await expect.poll(() => page.getByRole("region", { name: "Deployments", exact: true }).elements()).toHaveLength(3);
@@ -335,7 +335,7 @@ test("a widget of an unknown kind is not drawn and stays in the layout", async (
 	handle("Builds").element().focus();
 	await userEvent.keyboard("{ArrowRight}");
 	await button("Save").click();
-	await expect.element(button("Customize")).toBeVisible();
+	await expect.element(button("Dashboard actions")).toBeVisible();
 	expect(saved(api)!.map((w) => w.id)).toEqual(["later", "builds"]);
 	expect(saved(api)![0]!.$unknown).toEqual(later.$unknown);
 });
@@ -357,7 +357,7 @@ test("switching environment with changes asks, and the draft stays behind", asyn
 	const dialog = page.getByRole("alertdialog", { name: "Discard unsaved changes?" });
 	await expect.element(dialog).toMatchTextContent("your dashboard layout");
 	await dialog.getByRole("button", { name: "Discard changes" }).click();
-	await expect.element(button("Customize")).toBeVisible();
+	await expect.element(button("Dashboard actions")).toBeVisible();
 	await expect.element(section("Jobs")).toBeVisible();
 	expect(api.requests(UserService, "updatePreferences")).toHaveLength(0);
 });
@@ -369,7 +369,7 @@ test("reset returns to the default layout", async () => {
 	await button("Reset to default").click();
 	await button("Reset layout").click();
 	await expect.element(section("Deployments")).toBeVisible();
-	await expect.element(button("Customize")).toBeVisible();
+	await expect.element(button("Dashboard actions")).toBeVisible();
 	expect(saved(api)).toBeUndefined();
 	expect(api.requests(UserService, "updatePreferences")).toMatchObject([
 		{ environmentId: "env-1", resetDashboard: true },
@@ -395,7 +395,7 @@ test("the range switch shows only while a widget follows it", async () => {
 	await setup("dashboard", desktop, api);
 	await expect.element(section("Deployments")).toBeVisible();
 	await expect.element(page.getByRole("group", { name: "Time range" })).not.toBeInTheDocument();
-	await button("Customize").click();
+	await startCustomizing();
 	await button("Add widget").click();
 	await button("Add Requests").click();
 	await userEvent.keyboard("{Escape}");
@@ -420,7 +420,7 @@ test("nothing is drawn before the layout answers", async () => {
 	await setup("dashboard", desktop, api);
 	await expect.element(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
 	await expect.element(section("Deployments")).not.toBeInTheDocument();
-	await expect.element(button("Customize")).not.toBeInTheDocument();
+	await expect.element(button("Dashboard actions")).not.toBeInTheDocument();
 	held.release({ environment: { dashboard: { widgets: pick("builds") } } });
 	await expect.element(section("Builds")).toBeVisible();
 	await expect.element(section("Deployments")).not.toBeInTheDocument();

@@ -232,3 +232,9 @@ export async function setup(
 	const route = `${target.route}${search}`;
 	return await renderConsole(target.ui, { api, route, path: target.path });
 }
+
+/** Opens the dashboard actions menu and chooses Customize. */
+export async function startCustomizing() {
+	await page.getByRole("button", { name: "Dashboard actions", exact: true }).click();
+	await page.getByRole("menuitem", { name: "Customize", exact: true }).click();
+}

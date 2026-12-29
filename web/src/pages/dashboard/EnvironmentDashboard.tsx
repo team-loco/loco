@@ -10,7 +10,15 @@ import { ErrorState } from "@/components/design/ErrorState";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Notice } from "@/components/design/Notice";
 import { PageHeader, Section } from "@/components/design/Page";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/components/design/DropdownMenu";
 import { SaveBar } from "@/components/design/SaveBar";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { useCopy } from "@/hooks/useCopy";
 import { getErrorMessage } from "@/lib/error-handler";
 import { useDashboardLayout } from "@/lib/preferences";
@@ -130,26 +138,42 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 			{followsRange && <RangeSwitch scope={scope} />}
 			{draft === undefined ? (
 				<>
-					{saved.length > 0 && (
-						<Button variant="outline" onClick={copyLink}>
-							<LinkIcon />
-							Copy link
-						</Button>
-					)}
-					<Button
-						variant="outline"
-						onClick={() => {
-							save.reset();
-							setTyped("");
-						}}
-					>
-						<DownloadIcon />
-						Import
-					</Button>
-					<Button variant="outline" onClick={customize}>
-						<LayoutGridIcon />
-						Customize
-					</Button>
+					<DropdownMenu>
+						<Tooltip>
+							<TooltipTrigger
+								render={
+									<DropdownMenuTrigger
+										render={<Button variant="outline" size="icon" aria-label="Dashboard actions" className="size-8" />}
+									/>
+								}
+							>
+								<LayoutGridIcon className="size-4" />
+							</TooltipTrigger>
+							<TooltipContent>Dashboard</TooltipContent>
+						</Tooltip>
+						<DropdownMenuContent align="end" className="w-auto min-w-[200px]">
+							<DropdownMenuItem onClick={customize}>
+								<LayoutGridIcon />
+								Customize
+							</DropdownMenuItem>
+							<DropdownMenuSeparator />
+							{saved.length > 0 && (
+								<DropdownMenuItem onClick={copyLink}>
+									<LinkIcon />
+									Copy link
+								</DropdownMenuItem>
+							)}
+							<DropdownMenuItem
+								onClick={() => {
+									save.reset();
+									setTyped("");
+								}}
+							>
+								<DownloadIcon />
+								Import
+							</DropdownMenuItem>
+						</DropdownMenuContent>
+					</DropdownMenu>
 					{newResource}
 				</>
 			) : (

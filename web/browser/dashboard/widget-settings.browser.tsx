@@ -19,7 +19,7 @@ import {
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 
-import { dashboardApi, desktop, lastName, longName, resources, setup } from "./dashboard-fixture";
+import { dashboardApi, desktop, lastName, longName, resources, setup, startCustomizing } from "./dashboard-fixture";
 
 const GONE = "00000000-0000-4000-8000-0000000000ff";
 
@@ -68,7 +68,7 @@ const spanSeconds = (request: ReturnType<typeof metrics>[number]) =>
 
 test("settings are a draft: the preview obeys them, and Save stores them", async () => {
 	const fake = await open([widget("b", { case: "builds", value: { rows: 5 } })]);
-	await button("Customize").click();
+	await startCustomizing();
 	await button("Builds settings").click();
 	await button("Failed only").click();
 	await button("Increase rows shown").click();
@@ -77,13 +77,13 @@ test("settings are a draft: the preview obeys them, and Save stores them", async
 	await button("Close").click();
 	await expect.element(section("Builds")).toMatchTextContent("No failed builds in production");
 	await button("Save").click();
-	await expect.element(button("Customize")).toBeVisible();
+	await expect.element(button("Dashboard actions")).toBeVisible();
 	expect(saved(fake)[0]!.settings.value).toMatchObject({ failedOnly: true, rows: 6 });
 });
 
 test("Discard drops a setting", async () => {
 	const fake = await open([widget("b", { case: "builds", value: { rows: 5 } })]);
-	await button("Customize").click();
+	await startCustomizing();
 	await button("Builds settings").click();
 	await button("Failed only").click();
 	await button("Close").click();
@@ -94,7 +94,7 @@ test("Discard drops a setting", async () => {
 
 test("a resource found by the server's search narrows the widget, and the card says so", async () => {
 	const fake = await open([widget("r", { case: "requests", value: {} }, { columns: 3 })]);
-	await button("Customize").click();
+	await startCustomizing();
 	await button("Requests settings").click();
 	await page.getByRole("combobox", { name: "Add to resources" }).fill("second");
 	await page.getByRole("option", { name: lastName }).click();
@@ -121,7 +121,7 @@ test("a widget whose resources are all gone asks for nothing and can be cleared"
 	expect(fake.requests(BuildService, "listBuilds")).toHaveLength(0);
 	expect(fake.requests(EventService, "listEvents").filter((r) => r.filter !== undefined)).toHaveLength(0);
 
-	await button("Customize").click();
+	await startCustomizing();
 	await button("Builds settings").click();
 	await button("Remove unavailable resource").click();
 	await button("Close").click();
@@ -158,7 +158,7 @@ test("a widget with its own range reads it and says so, and the header's range l
 	const fake = await open([widget("r", { case: "requests", value: {} }, { columns: 3 })]);
 	const header = page.getByRole("group", { name: "Time range" });
 	await expect.element(header).toBeVisible();
-	await button("Customize").click();
+	await startCustomizing();
 	await button("Requests time range: Dashboard range").click();
 	await page.getByRole("menuitemradio", { name: "1h" }).click();
 	await expect.element(header).not.toBeInTheDocument();
@@ -199,7 +199,7 @@ test("error events takes warnings and shows as many rows as set", async () => {
 	// The header row is one of them.
 	const rows = () => section("Error events").getByRole("row").elements().length - 1;
 	await expect.poll(rows).toBe(3);
-	await button("Customize").click();
+	await startCustomizing();
 	await button("Error events settings").click();
 	await button("Increase rows shown").click();
 	await button("Close").click();
@@ -263,7 +263,7 @@ test("a saved filter changed in Customize shows over the picked one", async () =
 	const fake = api([rollouts("a", DeploymentsFilter.ALL)]);
 	await setup("dashboard", desktop, fake, "?env=production&deploys=running");
 	await expect.poll(() => picked(0)).toBe("Running");
-	await button("Customize").click();
+	await startCustomizing();
 	await button("Deployments settings").click();
 	await page.getByRole("group", { name: "Opens on" }).getByRole("button", { name: "Failed" }).click();
 	await button("Close").click();
@@ -311,7 +311,7 @@ test("names already in the settings form stay while the changed list is read", a
 		},
 	});
 	await setup("dashboard", desktop, fake);
-	await button("Customize").click();
+	await startCustomizing();
 	await button("Builds settings").click();
 	const list = page.getByRole("group", { name: "Resources", exact: true });
 	await expect.element(list).toMatchTextContent(longName);
@@ -354,7 +354,7 @@ test("the rest of a narrowed tile's resources open Metrics on the same resources
 
 test("the map's hidden list offers resources of every environment", async () => {
 	const fake = await open([widget("m", { case: "serviceMap", value: {} }, { columns: 12 })]);
-	await button("Customize").click();
+	await startCustomizing();
 	await button("Service map settings").click();
 	await page.getByRole("combobox", { name: "Add to hidden resources" }).fill("second");
 	await expect
@@ -364,7 +364,7 @@ test("the map's hidden list offers resources of every environment", async () => 
 
 const parameter = () => new URLSearchParams(location.search).get("deploys");
 const saveOpensOnFailed = async () => {
-	await button("Customize").click();
+	await startCustomizing();
 	await button("Deployments settings").click();
 	await page.getByRole("group", { name: "Opens on" }).getByRole("button", { name: "Failed" }).click();
 	await button("Close").click();
@@ -383,9 +383,9 @@ test("Discard brings back the filter picked before Customize", async () => {
 test("Reset to default clears the picked filter", async () => {
 	const fake = api([rollouts("a", DeploymentsFilter.FAILED)]);
 	await setup("dashboard", desktop, fake, "?env=production&deploys=running");
-	await button("Customize").click();
+	await startCustomizing();
 	await button("Reset to default").click();
 	await button("Reset layout").click();
-	await expect.element(button("Customize")).toBeVisible();
+	await expect.element(button("Dashboard actions")).toBeVisible();
 	await expect.poll(parameter).toBeNull();
 });
