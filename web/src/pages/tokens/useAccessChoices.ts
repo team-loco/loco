@@ -8,7 +8,7 @@ import { useMyScopes } from "@/hooks/useMyScopes";
 
 import { entityNode } from "./model";
 import type { EntityNode } from "./model";
-import { failedRead, retrying, useHeldError } from "@/hooks/useHeldError";
+import { failedRead, useHeldReads } from "@/hooks/useHeldError";
 
 // Each list the picker sends asks for one page of this many.
 export const CHOICE_PAGE = 40;
@@ -113,8 +113,7 @@ export function useAccessChoices({
 			: Math.max(0, wsPage.totalCount - wsPage.workspaces.length);
 
 	const resourceLists = searchesOrg ? [orgResQuery, ...resourceQueries] : resourceQueries;
-	const resourcesError = resourceLists.find((q) => q.error !== null)?.error ?? null;
-	const error = useHeldError(wsQuery.error ?? resourcesError, retrying(wsQuery) || resourceLists.some(retrying));
+	const error = useHeldReads([wsQuery, ...resourceLists]);
 	return {
 		workspaces: slash !== -1 ? [] : owned !== null ? listed.filter(named) : listed,
 		resources: [...orgResources, ...resources],

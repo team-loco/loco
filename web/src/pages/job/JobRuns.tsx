@@ -6,7 +6,7 @@ import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
 import { listJobRuns } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";
 import { ErrorState } from "@/components/design/ErrorState";
@@ -180,7 +180,7 @@ export function JobRuns({
 		{ ...request, pageToken: state.runPage.at(-1) ?? "" },
 		{ placeholderData: keepPreviousData, refetchInterval: RUNS_POLL_MS },
 	);
-	const error = useHeldError(listed.error, retrying(listed));
+	const error = useHeldRead(listed);
 	const pager = tokenPager(state.runPage, listed.data?.nextPageToken ?? "", (page) => void setState({ runPage: page }));
 	const runs = listed.data?.runs ?? [];
 	const idsKey = runs.map((run) => run.id).join(",");

@@ -7,7 +7,7 @@ import { keepPreviousData } from "@tanstack/react-query";
 import { ArrowRightIcon } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldReads } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";
@@ -144,7 +144,7 @@ export function JobSchedule({
 		data: jobs,
 		getRowId: (job) => job.id,
 	});
-	const readError = useHeldError(listed.error ?? activity.error, retrying(listed) || retrying(activity));
+	const readError = useHeldReads([listed, activity]);
 	const error = selection.error ?? readError;
 	const count = data === undefined ? undefined : `${scheduled.length.toString()}${more ? "+" : ""}`;
 	return (

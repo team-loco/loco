@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/design/EmptyState";
 import { Section } from "@/components/design/Page";
 import { orgPath } from "@/lib/system";
 import { formatBytes } from "@/lib/traffic";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 
 const POLL_MS = 5 * 60_000;
 const BYTES_CELL = "font-mono text-[12.5px]";
@@ -73,7 +73,7 @@ const columns: DataColumn<StorageRow>[] = [
 /** The organizations whose telemetry takes the most ClickHouse disk, largest first. */
 export function OrgTelemetryStorage() {
 	const storage = useQuery(listOrgTelemetryStorage, {}, { refetchInterval: POLL_MS });
-	const failure = useHeldError(storage.error, retrying(storage));
+	const failure = useHeldRead(storage);
 	const disk = Number(storage.data?.totalBytes ?? 0n);
 	const row = (org: OrgStorage, unattributed: boolean): StorageRow => {
 		const total = Number(org.logBytes + org.metricBytes + org.traceBytes);

@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from "@connectrpc/connect-query";
 import { listBranches, listRepositories } from "@gen/loco/github/v1/github-GitHubService_connectquery";
 import { useEffect } from "react";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 
 // A list longer than this many pages is cut off; the search box narrows what was loaded.
 const MAX_PAGES = 30;
@@ -22,7 +22,7 @@ function useAllPages<P, T>(
 	},
 	items: (page: P) => T[],
 ) {
-	const error = useHeldError(pages.error, retrying(pages));
+	const error = useHeldRead(pages);
 	const loaded = pages.data?.pages.length ?? 0;
 	const hasRoom = loaded < MAX_PAGES;
 	const wantsMore = pages.hasNextPage && hasRoom;

@@ -4,7 +4,7 @@ import { BuildStatus, type Build } from "@gen/loco/build/v1/build_pb";
 import type { BuildsWidget, DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
 import { useNavigate } from "react-router";
 
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";
 import { PartialError } from "@/components/design/ErrorState";
@@ -130,7 +130,7 @@ export function RecentBuilds({
 				q.state.data?.builds.some((b) => !isBuildFinished(b.status)) === true ? POLL_MS : IDLE_POLL_MS,
 		},
 	);
-	const listedError = useHeldError(listed.error, retrying(listed));
+	const listedError = useHeldRead(listed);
 	// Until the chosen resources are found, the key is the one every resource is read with.
 	const data = selection.ready ? listed.data : undefined;
 	const table = useDataTable("dashboard-builds", {

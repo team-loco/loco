@@ -3,7 +3,7 @@ import { Code, ConnectError, createClient, type Transport } from "@connectrpc/co
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { LogOrder } from "@gen/loco/observability/v1/observability_pb";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { msToTimestamp } from "@/lib/time";
 
 import { observabilityMethod, observabilityService, scopedRequest, scopeReady } from "./observability-scope";
@@ -135,7 +135,7 @@ export function useQueryLogs(options: UseQueryLogsOptions) {
 						isRefused(q.state.error) ? false : options.refetchMs!,
 				}),
 	});
-	const error = useHeldError(query.error, retrying(query));
+	const error = useHeldRead(query);
 	return {
 		entries: query.data?.entries ?? [],
 		olderCursor: query.data?.olderCursor ?? "",

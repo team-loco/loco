@@ -16,7 +16,7 @@ import { getResource, listRegions } from "@gen/loco/resource/v1/resource-Resourc
 import type { RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 
-import { failedRead, retrying, useHeldError } from "@/hooks/useHeldError";
+import { failedRead, useHeldReads } from "@/hooks/useHeldError";
 import { ErrorState } from "@/components/design/ErrorState";
 import { CollapsibleRow } from "@/components/design/CollapsibleRow";
 import { RegionCard, RegionCards } from "@/components/design/RegionCards";
@@ -483,10 +483,7 @@ function DraftPanel({
 		...(draft?.type === "service" ? [{ query: domainsQuery, what: "the domains", rpc: listAppDomains }] : []),
 	];
 	const failedLoad = loads.find((load) => failedRead(load.query));
-	const loadError = useHeldError(
-		loads.find((load) => load.query.error !== null)?.query.error ?? null,
-		loads.some((load) => retrying(load.query)),
-	);
+	const loadError = useHeldReads(loads.map((load) => load.query));
 	const config = configQuery.data;
 	const defaults = config?.serviceDefaults;
 	const persist = (saved: boolean) => {

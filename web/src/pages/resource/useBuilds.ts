@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { listBuilds } from "@gen/loco/build/v1/build-BuildService_connectquery";
 import { LogOrder, type LogEntry } from "@gen/loco/observability/v1/observability_pb";
 
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { useNow } from "@/hooks/useNow";
 import { useQueryLogs } from "@/hooks/useQueryLogs";
 import { useTokenPage } from "@/hooks/useTokenPage";
@@ -85,7 +85,7 @@ export function useBuildLog(workspaceId: string, buildId: string, source: BuildL
 		enabled: source.kind === "query",
 	});
 	const tail = useBuildLogTail(filter, buildId, source.kind === "tail" ? source.sinceMs : undefined);
-	const tailError = useHeldError(tail.error, retrying(tail));
+	const tailError = useHeldRead(tail);
 	if (source.kind === "tail") {
 		const entries = tail.data?.entries ?? [];
 		return {

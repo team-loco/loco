@@ -1,4 +1,4 @@
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { PartialError } from "@/components/design/ErrorState";
 import { CopyCell, TimeAgo, TIME_CELL } from "@/components/design/TableCells";
 import { DeploymentListView } from "@gen/loco/deployment/v1/deployment_pb";
@@ -368,7 +368,7 @@ export function DeploymentsSection({
 	const selected = useQuery(getBuild, selectedBuild === null ? skipToken : { buildId: selectedBuild }, {
 		refetchInterval: (query) => buildPollInterval(query.state.data?.build),
 	});
-	const selectedError = useHeldError(selected.error, retrying(selected));
+	const selectedError = useHeldRead(selected);
 	const selectedStatus =
 		selected.data?.build === undefined
 			? undefined

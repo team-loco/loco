@@ -5,7 +5,7 @@ import { DeploymentListView, type Deployment } from "@gen/loco/deployment/v1/dep
 
 import { PartialError } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
-import { failedRead, retrying, useHeldError } from "@/hooks/useHeldError";
+import { failedRead, useHeldReads } from "@/hooks/useHeldError";
 import { limitSteps, type LimitStep, type Sizing } from "@/lib/limit-history";
 import {
 	BYTES_PER_MI,
@@ -94,7 +94,7 @@ export function MetricsPanel({
 	const memory = useRegionAverages({ ...query, metricName: MEMORY_METRIC });
 	const reads = [...cpu, ...memory];
 	const failed = reads.filter(failedRead);
-	const error = useHeldError(reads.find((r) => r.error !== null)?.error ?? null, reads.some(retrying));
+	const error = useHeldReads(reads);
 	const failedRegions = names.filter((_, i) => failedRead(cpu[i]!) || failedRead(memory[i]!));
 	const chart = { regions: names, resourceId, range, markers };
 

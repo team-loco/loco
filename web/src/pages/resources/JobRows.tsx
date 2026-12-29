@@ -27,7 +27,7 @@ import type { ResourceGroup } from "./query";
 import { isDraftRow, regionNames, rowName, type DraftRow, type ListRow, type ResourceRow } from "./table";
 import { NO_BUCKET_USAGE } from "./useBucketUsage";
 import type { ResourceView } from "./useResourceView";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 
 const DAY_MS = 86_400_000;
 const PAST_BUCKETS = 200;
@@ -264,7 +264,7 @@ export function JobsGroup({
 		bucketCount: PAST_BUCKETS,
 		nowMs,
 	});
-	const activityError = useHeldError(activity.error, retrying(activity));
+	const activityError = useHeldRead(activity);
 	const activityJobs = activity.data?.jobs;
 	const activities = useMemo(() => new Map((activityJobs ?? []).map((c) => [c.resourceId, c])), [activityJobs]);
 	const cols = useMemo(

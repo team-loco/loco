@@ -30,7 +30,7 @@ import { OrgWorkspaces } from "./OrgWorkspaces";
 import { OrgSuspensionButton } from "./OrgActions";
 import { OrgLimitsSection } from "./OrgLimits";
 import { OrgStateBadge, SystemDate, SystemTime } from "./shared";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 
 function orgTeamPath(orgId: string): string {
 	return `/org/${orgId}/team`;
@@ -98,7 +98,7 @@ function Members({ orgId, total }: { orgId: string; total: number | undefined })
 		{ orgId, pageSize: MEMBER_PAGE, pageToken: params.members.at(-1) ?? "" },
 		{ placeholderData: keepPreviousData },
 	);
-	const membersError = useHeldError(members.error, retrying(members));
+	const membersError = useHeldRead(members);
 	const rows = members.data?.members ?? [];
 	const pager = tokenPager(params.members, members.data?.nextPageToken ?? "", (tokens) => {
 		if (!members.isPlaceholderData) void setParams({ members: tokens });
@@ -147,7 +147,7 @@ export function SystemOrgDetail() {
 	// Without an elevation the installation's organization list still names the organization, for Suspend and Resume.
 	const elevate = elevationRequired(got.error);
 	const listed = elevate ? found : got;
-	const listedError = useHeldError(listed.error, retrying(listed));
+	const listedError = useHeldRead(listed);
 	if (listed.isPending && listedError === null) return <PageLoading />;
 	if (resourceMissing(got.error, false)) notFound();
 	if (listedError !== null) {

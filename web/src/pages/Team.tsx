@@ -1,4 +1,4 @@
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { useSearchShortcut } from "@/hooks/useSearchShortcut";
 import { useMutation } from "@connectrpc/connect-query";
 import {
@@ -125,7 +125,7 @@ export function Team() {
 	const accessMember =
 		rows.flatMap((r) => (r.kind === "member" && r.member.member.user?.id === accessId ? [r.member] : []))[0] ?? null;
 	const justYou = counted !== undefined && counted.memberCount <= 1 && counted.invitationCount === 0;
-	const peopleError = useHeldError(people.query.error, retrying(people.query));
+	const peopleError = useHeldRead(people.query);
 	const error = data.orgError ?? peopleError;
 
 	const setInviteOpen = (open: boolean) => {

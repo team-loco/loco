@@ -14,7 +14,7 @@ import {
 } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { JobSpec, Resource } from "@gen/loco/resource/v1/resource_pb";
 
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { ErrorState, PartialError } from "@/components/design/ErrorState";
 import { DangerZone } from "@/components/design/DangerZone";
 import { EmptyState } from "@/components/design/EmptyState";
@@ -222,9 +222,9 @@ export function JobSettingsView({
 			: "This job has no deployment, so its command and variables can't be saved here.";
 	}
 	const defaults = configQuery.data;
-	const configError = useHeldError(configQuery.error, retrying(configQuery));
+	const configError = useHeldRead(configQuery);
 	const regions = regionsQuery.data?.regions ?? [];
-	const regionsError = useHeldError(regionsQuery.error, retrying(regionsQuery));
+	const regionsError = useHeldRead(regionsQuery);
 	const regionsFailed = regionsError !== null && ConnectError.from(regionsError).code !== Code.PermissionDenied;
 	const existing = sizesOf(config, version);
 	const sizesDiffer = new Set(Object.values(existing).map((s) => `${s.cpu}/${s.memory}`)).size > 1;

@@ -13,7 +13,7 @@ import { useTimePreferences } from "@/lib/useTimePreferences";
 import { StatusBadge, type StatusStyle } from "@/components/design/StatusBadge";
 import { clusterState, regionCounts, STATE_LABEL, type ClusterState } from "@/lib/system";
 import { formatDateTime, formatMonthDayYear, maybeTsMs, timeZoneLabel } from "@/lib/time";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 
 const POLL_MS = 30_000;
 
@@ -51,7 +51,7 @@ export function SystemTime({ ts }: { ts: Timestamp | undefined }) {
 export function useFleet() {
 	const clusters = useQuery(listClusters, {}, { refetchInterval: POLL_MS });
 	const config = useQuery(getConfig, {});
-	const error = useHeldError(clusters.error, retrying(clusters));
+	const error = useHeldRead(clusters);
 	const list = clusters.data?.clusters ?? [];
 	return {
 		clusters: list,

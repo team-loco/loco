@@ -4,7 +4,7 @@ import { getNodeAllocations, listClusterNodes } from "@gen/loco/cluster/v1/clust
 import type { AllocationConsumer, GetNodeAllocationsResponse, NodeCapacity } from "@gen/loco/cluster/v1/cluster_pb";
 import { keepPreviousData } from "@tanstack/react-query";
 import { functionalUpdate } from "@tanstack/react-table";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { useShownPage } from "@/hooks/useTokenPage";
 import { parseAsBoolean, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { Link } from "react-router";
@@ -407,8 +407,8 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 			if (sort !== null) void setParams({ sort, ascending: !next?.desc, consumersPage: 0 });
 		},
 	});
-	const nodesError = useHeldError(nodes.error, retrying(nodes));
-	const inspectorError = useHeldError(inspector.error, retrying(inspector));
+	const nodesError = useHeldRead(nodes);
+	const inspectorError = useHeldRead(inspector);
 	const changedSample = inspector.error instanceof ConnectError && inspector.error.code === Code.Aborted;
 	const retryInspector = async () => {
 		if (changedSample) await nodes.refetch();

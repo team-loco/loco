@@ -9,7 +9,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { listSecrets } from "@gen/loco/secret/v1/secret-SecretService_connectquery";
 
 import { VariableReferenceInput, type ReferenceOptions } from "@/components/VariableReferenceInput";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { PartialError } from "@/components/design/ErrorState";
 import { Badge } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
@@ -378,7 +378,7 @@ export function VariablesSection({
 	const removedEnv = new Set(draft.removedEnv ?? []);
 	const added = draft.added ?? [];
 	const canEditVariables = !managed && configured && canWrite;
-	const envError = useHeldError(envQuery.error, retrying(envQuery));
+	const envError = useHeldRead(envQuery);
 	const current = envQuery.data?.env ?? {};
 	const existing = Object.entries(current).toSorted(([a], [b]) => a.localeCompare(b));
 	const problems = addedProblems(draft, current);

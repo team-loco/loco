@@ -25,7 +25,7 @@ import {
 } from "nuqs";
 import { useLocation, useParams, useSearchParams } from "react-router";
 
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
 import { ErrorState } from "@/components/design/ErrorState";
 import { PickFilter } from "@/components/design/FilterPopover";
@@ -287,7 +287,7 @@ export function Audit({ system = false }: { system?: boolean }) {
 	const first = rows[0];
 	const last = rows.at(-1);
 	const loading = choicesLoading || query.isLoading;
-	const queryError = useHeldError(query.error, retrying(query));
+	const queryError = useHeldRead(query);
 	const filterRejected = auditFilterViolations(queryError).length > 0;
 	const loadError = filterRejected ? null : queryError;
 	const showRows = !filterRejected && loadError === null;

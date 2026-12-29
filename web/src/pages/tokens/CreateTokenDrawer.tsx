@@ -42,7 +42,7 @@ import {
 } from "./model";
 import type { OwnerKey } from "./model";
 import type { TokenData } from "./useTokenData";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 
 export interface CreateDraft {
 	owner: OwnerKey;
@@ -81,7 +81,7 @@ export function CreateTokenDrawer({
 	const [secret, setSecret] = useState<{ name: string; value: string } | null>(null);
 	const nameRef = useRef<HTMLInputElement>(null);
 	const config = useQuery(getConfig, {}, { enabled: draft !== null });
-	const configError = useHeldError(config.error, retrying(config));
+	const configError = useHeldRead(config);
 	const configuring = secret === null && draft !== null;
 	return (
 		<Sheet

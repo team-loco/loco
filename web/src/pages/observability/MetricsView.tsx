@@ -18,7 +18,7 @@ import { SegmentedChoice } from "@/components/design/SegmentedChoice";
 import { SearchInput } from "@/components/design/SearchInput";
 import { ToggleChip } from "@/components/design/ToggleChip";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldError, useHeldRead, useHeldReads } from "@/hooks/useHeldError";
 import { aroundWindow, resolveWindow, stepSeconds, windowSpan } from "@/lib/obs-time";
 import { msToTimestamp } from "@/lib/time";
 import { formatCpu, formatMemory, BYTES_PER_MI, MILLI_PER_CORE } from "@/lib/quantity";
@@ -99,10 +99,7 @@ export function MetricsView() {
 	const selected = selectedQueries.flatMap((q) => (q.data?.resource === undefined ? [] : [q.data.resource]));
 	const ready = !environmentLoading && !resourcesLoading;
 	const resolving = selectedQueries.some((q) => q.isPending);
-	const selectedError = useHeldError(
-		selectedQueries.find((q) => q.error !== null)?.error ?? null,
-		selectedQueries.some(retrying),
-	);
+	const selectedError = useHeldReads(selectedQueries);
 	const selectionReady = !resolving && selectedError === null;
 	const resourceIds = selected.map((r) => r.id);
 	const single = selected.length === 1;
@@ -328,7 +325,7 @@ export function MetricsView() {
 		allMetricsFailed ? metricQueries[0]!.error : null,
 		metricsFetching && !metricsRecovered,
 	);
-	const regionError = useHeldError(regionQuery.error, retrying(regionQuery));
+	const regionError = useHeldRead(regionQuery);
 	let selectionError: ReactNode;
 	if (selectedError !== null)
 		selectionError = (

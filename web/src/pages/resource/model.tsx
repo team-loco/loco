@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldReads } from "@/hooks/useHeldError";
 import { withCode } from "@/components/design/InlineCode";
 import { formatShortId } from "@/lib/utils";
 import { createQueryOptions, skipToken, useQuery, useTransport } from "@connectrpc/connect-query";
@@ -259,13 +259,7 @@ export function useResourceData(resourceId: string) {
 			refetchInterval: REFRESH_MS,
 		})),
 	});
-	const error = useHeldError(
-		resourceQuery.error ??
-			deploymentsQuery.error ??
-			currentQueries.find((query) => query.error !== null)?.error ??
-			null,
-		[resourceQuery, deploymentsQuery, ...currentQueries].some(retrying),
-	);
+	const error = useHeldReads([resourceQuery, deploymentsQuery, ...currentQueries]);
 	const anyLoading =
 		environmentsLoading || [resourceQuery, deploymentsQuery, ...currentQueries].some((query) => query.isLoading);
 	const refresh = async () => {

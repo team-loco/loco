@@ -7,7 +7,7 @@ import type { EntityScope, Token } from "@gen/loco/token/v1/token_pb";
 import { listOrgWorkspaces } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import type { Workspace } from "@gen/loco/workspace/v1/workspace_pb";
 
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { useAuth } from "@/auth/AuthProvider";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { MAX_PAGE, useWorkspace } from "@/hooks/useWorkspace";
@@ -122,10 +122,10 @@ export function useTokenData(): TokenData {
 		{ enabled: personalOwner.canList },
 	);
 
-	const orgError = useHeldError(orgTokens.error, retrying(orgTokens));
-	const wsError = useHeldError(wsTokens.error, retrying(wsTokens));
-	const personalError = useHeldError(personalTokens.error, retrying(personalTokens));
-	const scopesError = useHeldError(scopesQuery.error, retrying(scopesQuery));
+	const orgError = useHeldRead(orgTokens);
+	const wsError = useHeldRead(wsTokens);
+	const personalError = useHeldRead(personalTokens);
+	const scopesError = useHeldRead(scopesQuery);
 
 	const wrap = (owner: Owner, q: typeof orgTokens, error: Error | null): OwnerTokens => ({
 		owner,

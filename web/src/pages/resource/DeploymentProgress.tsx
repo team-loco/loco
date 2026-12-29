@@ -75,7 +75,7 @@ import {
 } from "./model";
 import { type FlowNode, RolloutFlow } from "./RolloutFlow";
 import { withCode } from "@/components/design/InlineCode";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 
 function regionPhase(m: RolloutMember): DeploymentStatus {
 	const placement = placementIn(m.deployment, m.region.name);
@@ -169,7 +169,7 @@ function ProgressPanel({
 			refetchInterval: (query) => buildPollInterval(query.state.data?.build),
 		},
 	);
-	const buildError = useHeldError(buildQuery.error, retrying(buildQuery));
+	const buildError = useHeldRead(buildQuery);
 	const [confirmingCancel, setConfirmingCancel] = useState(false);
 	const [rollbackFinished, setRollbackFinished] = useState(false);
 	const cancel = useMutation(cancelDeployment);

@@ -9,7 +9,7 @@ import { Link } from "react-router";
 import { toast } from "@/lib/toast";
 
 import { useAuth } from "@/auth/AuthProvider";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { ConfirmDeleteDialog } from "@/components/design/ConfirmDeleteDialog";
@@ -35,7 +35,7 @@ export function DeleteAccount({ user }: { user: User }) {
 		{ pageSize: TOKEN_PAGE_SIZE, pageToken: pages.at(-1) ?? "" },
 		{ placeholderData: keepPreviousData },
 	);
-	const impactError = useHeldError(impact.error, retrying(impact));
+	const impactError = useHeldRead(impact);
 	const remove = useMutation(deleteUser);
 	const [deleteOpen, setDeleteOpen] = useState(false);
 	const [error, setError] = useState<string | null>(null);

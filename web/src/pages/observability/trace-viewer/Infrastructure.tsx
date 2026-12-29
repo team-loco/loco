@@ -21,7 +21,7 @@ import { useObs } from "../context";
 import type { TraceSummary } from "../traces";
 import { traceBounds } from "./trace-time";
 import { type InfraPoint, limitOf, networkPoints, sampleAt, valuePoints } from "./infra-series";
-import { failedRead, retrying, useHeldError } from "@/hooks/useHeldError";
+import { failedRead, useHeldReads } from "@/hooks/useHeldError";
 
 const WINDOWS = [
 	{ value: 5, label: "±5m" },
@@ -88,7 +88,7 @@ export function Infrastructure({
 			}),
 		),
 	});
-	const heldError = useHeldError(queries.find((q) => q.error !== null)?.error ?? null, queries.some(retrying));
+	const heldError = useHeldReads(queries);
 	const [cpu, cpuShare, memory, memoryShare, incoming, outgoing] = queries.map((query) =>
 		query.data?.filter((series) => series.labels[REPLICA_ATTRIBUTE] === pod),
 	);

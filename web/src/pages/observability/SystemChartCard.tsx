@@ -1,6 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldReads } from "@/hooks/useHeldError";
 import { PartialError } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
 
@@ -30,10 +30,7 @@ export function SystemChartCard({
 	to: number;
 	actions: (t: number) => PinAction[];
 }) {
-	const failed = useHeldError(
-		results.find((r) => r.error !== null)?.error ?? null,
-		results.some((r) => retrying(r)),
-	);
+	const failed = useHeldReads(results);
 	const loading = failed === null && results.some((r) => r.isLoading);
 	return (
 		<section aria-label={title} className="flex min-w-0 flex-col gap-3.5 rounded-card bg-panel px-5 pt-[18px] pb-4">

@@ -3,7 +3,7 @@ import { deleteSource, getSource, setSource } from "@gen/loco/github/v1/github-G
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState, type ReactNode } from "react";
 
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
@@ -69,7 +69,7 @@ export function SourceSection({
 }) {
 	const { resourceId, environmentId } = scope;
 	const saved = useQuery(getSource, { resourceId, environmentId }, { enabled: environmentId !== "" });
-	const loadError = useHeldError(saved.error, retrying(saved));
+	const loadError = useHeldRead(saved);
 	const source = saved.data?.source;
 	const revision = saved.data?.revision ?? 0n;
 	const reload = async () => {

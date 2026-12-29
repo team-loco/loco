@@ -6,7 +6,7 @@ import { LogOutIcon, MonitorIcon, SmartphoneIcon, TerminalIcon } from "lucide-re
 import { type ReactNode, useState } from "react";
 import { toast } from "@/lib/toast";
 
-import { failedRead, retrying, useHeldError } from "@/hooks/useHeldError";
+import { failedRead, useHeldRead } from "@/hooks/useHeldError";
 import { PartialError } from "@/components/design/ErrorState";
 import { Badge } from "@/components/design/Badge";
 import { Button } from "@/components/design/Button";
@@ -36,7 +36,7 @@ export function ActiveSessions() {
 	const queryClient = useQueryClient();
 	const options = createQueryOptions(listSessions, {}, { transport });
 	const sessions = useQuery(options);
-	const loadError = useHeldError(sessions.error, retrying(sessions));
+	const loadError = useHeldRead(sessions);
 	const nowMs = useNow(60_000).getTime();
 	const [asking, setAsking] = useState<string | null>(null);
 	const [loggingOut, setLoggingOut] = useState(false);

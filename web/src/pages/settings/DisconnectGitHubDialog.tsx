@@ -8,7 +8,7 @@ import {
 import type { Installation, ListInstallationSourcesResponse } from "@gen/loco/github/v1/github_pb";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { PartialError } from "@/components/design/ErrorState";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { FactChips } from "@/components/design/FactChips";
@@ -40,7 +40,7 @@ export function DisconnectGitHubDialog({
 		{ orgId, installationId: shown?.id ?? 0n },
 		{ enabled: open, staleTime: 0, gcTime: 0 },
 	);
-	const loadError = useHeldError(affected.error, retrying(affected));
+	const loadError = useHeldRead(affected);
 	const confirm = async () => {
 		if (shown === null) return;
 		try {

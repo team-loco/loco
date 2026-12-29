@@ -2,7 +2,7 @@ import { createQueryOptions, useTransport } from "@connectrpc/connect-query";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 import { useQueries } from "@tanstack/react-query";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { retrying, useHeldReads } from "@/hooks/useHeldError";
 
 /** The most resources one widget names. */
 const NAMED_PAGE = 100;
@@ -54,7 +54,7 @@ export function useSelections(
 		),
 	});
 	// A retry with no data clears each read's error, so one failure stays up while any failed read retries.
-	const held = useHeldError(queries.find((q) => q.error !== null)?.error ?? null, queries.some(retrying));
+	const held = useHeldReads(queries);
 	const reads = new Map(unique.map((list, i) => [list.join(), queries[i]!]));
 	const readError = (read: (typeof queries)[number] | undefined) => {
 		if (read === undefined) return null;

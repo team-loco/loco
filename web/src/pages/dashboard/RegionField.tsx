@@ -7,7 +7,7 @@ import { Field } from "@/components/design/Field";
 import { SegmentedChoice } from "@/components/design/SegmentedChoice";
 
 import { namedResources, type DashboardScope } from "./widgets";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 
 /** The option for every region; a region's name holds no space. */
 const EVERY = "every region";
@@ -35,7 +35,7 @@ export function RegionField({
 		{ workspaceId, environmentId, resourceIds, pageSize: 1, includeFacets: true },
 		{ enabled: resourceIds.length > 0 },
 	);
-	const failure = useHeldError(listed.error, retrying(listed));
+	const failure = useHeldRead(listed);
 	const found = resourceIds.length === 0 ? [] : (listed.data?.facets?.regions.map((r) => r.region) ?? []);
 	// A stored region the resource has left stays a choice.
 	const regions = [...new Set([...found, value])].filter(Boolean).toSorted();

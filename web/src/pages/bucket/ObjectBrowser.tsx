@@ -5,7 +5,7 @@ import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 import { FolderOpenIcon } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList } from "@/components/design/Breadcrumb";
 import { Button } from "@/components/design/Button";
 import { type DataColumn, CellText, DataTable, useDataTable } from "@/components/design/DataTable";
@@ -103,7 +103,7 @@ export function ObjectBrowser({
 	const crumbs = [{ label: resource.name, path: "" }, ...folderCrumbs(path)];
 	const filtered = filter !== "";
 	const bucketTop = path === "" && !filtered;
-	const error = useHeldError(query.error, retrying(query));
+	const error = useHeldRead(query);
 
 	let body;
 	if (error !== null && query.data === undefined) {

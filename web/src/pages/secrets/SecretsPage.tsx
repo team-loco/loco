@@ -1,4 +1,4 @@
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { useSearchShortcut } from "@/hooks/useSearchShortcut";
 import { createConnectQueryKey, useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
 import { deleteSecrets, listSecrets } from "@gen/loco/secret/v1/secret-SecretService_connectquery";
@@ -63,7 +63,7 @@ export function SecretsPage({
 	const now = useNow();
 	const [, copy] = useCopy();
 	const query = useQuery(listSecrets, { environmentId });
-	const error = useHeldError(query.error, retrying(query));
+	const error = useHeldRead(query);
 	const { data: membersRes } = useTanstackQuery(workspaceMembersOptions(transport, workspaceId));
 	const remove = useMutation(deleteSecrets);
 	const [{ q: search }, setParams] = useQueryStates(PAGE_PARAMS, { history: "replace" });

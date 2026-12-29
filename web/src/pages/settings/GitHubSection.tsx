@@ -2,7 +2,7 @@ import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import type { Installation } from "@gen/loco/github/v1/github_pb";
 
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { Notice } from "@/components/design/Notice";
@@ -20,7 +20,7 @@ import { SettingsCard, SettingsSection } from "./parts";
 export function GitHubSection({ orgId, canWrite }: { orgId: string; canWrite: boolean }) {
 	const timePref = useTimePreferences();
 	const installations = useInstallations(orgId);
-	const loadError = useHeldError(installations.error, retrying(installations));
+	const loadError = useHeldRead(installations);
 	const connect = useConnectGitHub(orgId);
 	const list = installations.data?.installations ?? [];
 	const [leaving, setLeaving] = useState<Installation | null>(null);

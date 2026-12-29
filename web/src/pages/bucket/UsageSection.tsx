@@ -2,7 +2,7 @@ import { useTransport } from "@connectrpc/connect-query";
 import { useQueries } from "@tanstack/react-query";
 import { parseAsStringLiteral, useQueryStates } from "nuqs";
 
-import { failedRead, retrying, useHeldError } from "@/hooks/useHeldError";
+import { failedRead, useHeldRead } from "@/hooks/useHeldError";
 import { EmptyState } from "@/components/design/EmptyState";
 import { PartialError } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
@@ -113,9 +113,9 @@ export function UsageSection({ resource, environmentId }: { resource: Resource; 
 	});
 	const results = [traffic, size, objects];
 	const errors = {
-		traffic: useHeldError(traffic.error, retrying(traffic)),
-		size: useHeldError(size.error, retrying(size)),
-		objects: useHeldError(objects.error, retrying(objects)),
+		traffic: useHeldRead(traffic),
+		size: useHeldRead(size),
+		objects: useHeldRead(objects),
 	};
 	const loading = [traffic, size, objects].some((result) => result.isLoading && !failedRead(result));
 	const endMs = Math.max(...results.map((result) => result.dataUpdatedAt));

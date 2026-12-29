@@ -24,7 +24,7 @@ import { BucketPage } from "@/pages/bucket/BucketPage";
 import { JobPage } from "@/pages/job/JobPage";
 
 import { DeleteResourceDialog } from "@/components/DeleteResourceDialog";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { InlineCode, InlineCodeList, withCode } from "@/components/design/InlineCode";
 import { PageCommands, type PageCommand } from "@/components/shell/CommandMenu";
 import { Dialog } from "@/components/design/Dialog";
@@ -126,7 +126,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 	const { holds } = useMyScopes();
 	const nowMs = useNow(CLOCK_TICK_MS).getTime();
 	const configQuery = useQuery(getConfig, {});
-	const configError = useHeldError(configQuery.error, retrying(configQuery));
+	const configError = useHeldRead(configQuery);
 	const eventScope = {
 		orgId: activeOrgId ?? "",
 		workspaceId: activeWorkspaceId ?? "",

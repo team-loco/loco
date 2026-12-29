@@ -3,7 +3,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { CheckIcon, CopyIcon, EyeIcon, EyeOffIcon } from "lucide-react";
 import type { ListResourceOutputsResponse, Resource } from "@gen/loco/resource/v1/resource_pb";
 
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
 import { CopyButton } from "@/components/design/CopyButton";
 import { PartialError } from "@/components/design/ErrorState";
@@ -84,7 +84,7 @@ export function Connection({
 	const [copied, copy] = useCopy(COPIED_MS);
 	const { environments } = useEnvironments();
 	const envName = environments.find((env) => env.id === environmentId)?.name ?? "this environment";
-	const error = useHeldError(query.error, retrying(query));
+	const error = useHeldRead(query);
 	const mine = query.data?.resources.find((r) => r.resourceId === resource.id);
 	const keysMadeAt = maybeTsMs(mine?.keysCreatedAt);
 	const outputs = BUCKET_KEYS.flatMap((key) => mine?.outputs.find((o) => o.key === key) ?? []);

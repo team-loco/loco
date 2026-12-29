@@ -24,7 +24,7 @@ import { userLabel } from "@/lib/user";
 import { MemberAvatar } from "@/pages/team/MemberAvatar";
 
 import { SystemTime } from "./shared";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 
 function Fact({ term, children }: { term: string; children: ReactNode }) {
 	return (
@@ -65,7 +65,7 @@ const STATUS_COPY = {
 
 function Organizations({ userId }: { userId: string }) {
 	const orgs = useQuery(listUserOrgs, { userId, pageSize: 200 });
-	const orgsError = useHeldError(orgs.error, retrying(orgs));
+	const orgsError = useHeldRead(orgs);
 	return (
 		<div className="flex flex-col gap-2">
 			<h3 className="m-0 text-[13px] font-medium">Organizations</h3>
@@ -192,7 +192,7 @@ export function UserDrawer({
 	onClose: () => void;
 }) {
 	const found = useQuery(getUser, { key: { case: "userId", value: userId ?? "" } }, { enabled: userId !== null });
-	const foundError = useHeldError(found.error, retrying(found));
+	const foundError = useHeldRead(found);
 	const user = found.data?.user;
 	return (
 		<Sheet

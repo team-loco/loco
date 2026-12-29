@@ -7,7 +7,7 @@ import { useDeferredValue, useState } from "react";
 import { PartialError } from "@/components/design/ErrorState";
 import { CommandGroup, CommandItem } from "@/components/design/Command";
 import { FilterPopover } from "@/components/design/FilterPopover";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 
 const RESOURCE_PAGE_SIZE = 20;
 
@@ -31,7 +31,7 @@ export function ActivityResourceFilter({
 		{ workspaceId, query, pageSize: RESOURCE_PAGE_SIZE, orderBy: ResourceOrder.NAME, pageToken: "" },
 		{ pageParamKey: "pageToken", getNextPageParam: (last) => last.nextPageToken || undefined },
 	);
-	const failure = useHeldError(pages.error, retrying(pages));
+	const failure = useHeldRead(pages);
 	const listed = pages.data?.pages.flatMap((page) => page.resources) ?? [];
 	const pinned =
 		selected !== undefined && matchesSearch(selected, query) && !listed.some((r) => r.id === selected.id)

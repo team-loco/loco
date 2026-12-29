@@ -2,7 +2,7 @@ import { createQueryOptions, useTransport } from "@connectrpc/connect-query";
 import { useQuery } from "@tanstack/react-query";
 import { listEvents } from "@gen/loco/event/v1/event-EventService_connectquery";
 import { ArrowUpRightIcon } from "lucide-react";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
 import { PartialError } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
@@ -44,7 +44,7 @@ export function MetricActivity({
 		),
 		refetchInterval: range.kind === "relative" ? 60000 : false,
 	});
-	const error = useHeldError(query.error, retrying(query));
+	const error = useHeldRead(query);
 	let content;
 	if (error !== null)
 		content = <PartialError title="Couldn’t load replica activity" error={error} onRetry={query.refetch} />;

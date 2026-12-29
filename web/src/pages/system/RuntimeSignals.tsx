@@ -1,7 +1,7 @@
 import { useTransport } from "@connectrpc/connect-query";
 import { useQueryStates } from "nuqs";
 
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldReads } from "@/hooks/useHeldError";
 import { PartialError } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useNow } from "@/hooks/useNow";
@@ -93,10 +93,7 @@ function Signal({
 			}),
 		})),
 	);
-	const failed = useHeldError(
-		results.find((result) => result.error !== null)?.error ?? null,
-		results.some((result) => retrying(result)),
-	);
+	const failed = useHeldReads(results);
 	const loading = results.some((result) => result.isLoading);
 	let content = (
 		<MetricChart

@@ -4,7 +4,7 @@ import { Scope } from "@gen/loco/token/v1/token_pb";
 import { SettingsIcon } from "lucide-react";
 import { useId } from "react";
 
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { Field } from "@/components/design/Field";
@@ -56,7 +56,7 @@ export function SourceFields({
 	// With one connected account there is nothing to choose.
 	const onlyAccount = list.length === 1 ? list[0] : undefined;
 	const account = value.installationId === "" ? (onlyAccount?.id.toString() ?? "") : value.installationId;
-	const installError = useHeldError(installations.error, retrying(installations));
+	const installError = useHeldRead(installations);
 	const repositories = useRepositories(workspaceId, account);
 	const branches = useBranches(workspaceId, value.repository);
 

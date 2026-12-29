@@ -12,7 +12,7 @@ import {
 } from "@gen/loco/resource/v1/resource_pb";
 import { collectPages } from "@/lib/collect-pages";
 import { SHARED_STALE_MS } from "@/lib/query-policy";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 
 const RESOURCE_PAGE_SIZE = 200;
 
@@ -162,7 +162,7 @@ export function useResourceSearch(
 		placeholderData: keepPreviousData,
 		staleTime: SHARED_STALE_MS,
 	});
-	const error = useHeldError(result.error, retrying(result));
+	const error = useHeldRead(result);
 	return {
 		resources: result.data?.resources ?? [],
 		hasMore: (result.data?.nextPageToken ?? "") !== "",

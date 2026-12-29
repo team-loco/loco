@@ -20,7 +20,7 @@ import { Section } from "@/components/design/Page";
 import { Pager } from "@/components/design/Pager";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useGetTrace } from "@/hooks/useGetTrace";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { retrying, useHeldError, useHeldRead } from "@/hooks/useHeldError";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { observabilityMethod, scopedRequest, scopeReady as canRun } from "@/hooks/observability-scope";
 import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
@@ -211,7 +211,7 @@ function TraceSession({
 	});
 	const attributeNames = traces.flatMap((trace) => columns.byId.get(trace.traceId)?.names ?? []);
 	const queryAttributes = attributeNames.filter(keyFits);
-	const columnsFailure = useHeldError(columns.read.error, retrying(columns.read));
+	const columnsFailure = useHeldRead(columns.read);
 	const traceCount = overview.data?.total?.traceCount;
 	const total = scopeReady && traceCount !== undefined ? Number(traceCount) : undefined;
 	const countLabel = (count: bigint | undefined) => (count === undefined ? undefined : formatCount(Number(count)));
@@ -227,7 +227,7 @@ function TraceSession({
 	);
 	const listLoading = browse.isLoading || listed.resetting;
 	const loading = environmentLoading || listLoading || (!scopeReady && resourcesLoading);
-	const detailError = useHeldError(detail.error, retrying(detail));
+	const detailError = useHeldRead(detail);
 	const openTrace = detail.data === undefined ? undefined : summarizeTrace(detail.data);
 	const open = (id: string) => {
 		void setParams({ trace: id, span: null });

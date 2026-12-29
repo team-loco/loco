@@ -3,7 +3,7 @@ import { getDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentServ
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { Dialog, DialogContent, DialogTitle } from "@/components/design/Dialog";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
@@ -13,7 +13,7 @@ import { SpecDialogContent } from "@/pages/resource/SpecDialog";
 export function DeploymentDetails({ id, onClose }: { id: string; onClose: () => void }) {
 	const transport = useTransport();
 	const query = useQuery(createQueryOptions(getDeployment, { deploymentId: id }, { transport }));
-	const error = useHeldError(query.error, retrying(query));
+	const error = useHeldRead(query);
 	const deployment = query.data?.deployment;
 	let content: ReactNode = (
 		<DialogContent>

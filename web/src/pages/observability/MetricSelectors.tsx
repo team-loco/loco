@@ -8,7 +8,7 @@ import { PartialError } from "@/components/design/ErrorState";
 import { Button } from "@/components/design/Button";
 import { CommandGroup, CommandItem } from "@/components/design/Command";
 import { FilterPopover } from "@/components/design/FilterPopover";
-import { retrying, useHeldError } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 
 const RESOURCE_PAGE_SIZE = 20;
 
@@ -42,7 +42,7 @@ export function MetricResources({
 			getNextPageParam: (last) => last.nextPageToken || undefined,
 		},
 	);
-	const failure = useHeldError(pages.error, retrying(pages));
+	const failure = useHeldRead(pages);
 	const listed = pages.data?.pages.flatMap((page) => page.resources) ?? [];
 	const pinned = selected.filter((resource) => !listed.some((item) => item.id === resource.id));
 	let value = pending ? "Loading resources…" : "All resources";
