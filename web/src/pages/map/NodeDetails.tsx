@@ -6,6 +6,7 @@ import { Link } from "react-router";
 import { Button } from "@/components/design/Button";
 import { DetailFact } from "@/components/design/DetailFact";
 import { ImageRef } from "@/components/design/ImageRef";
+import { InlineCode } from "@/components/design/InlineCode";
 import { RegionChips } from "@/components/design/PlacementChips";
 import { StatusBadge, resourceStatusStyle } from "@/components/design/StatusBadge";
 import { useCurrentDeployments } from "@/hooks/useWorkspaceDeployments";
@@ -25,6 +26,9 @@ import { LineNote } from "./LineDetails";
 import type { MapScope } from "./useServiceMap";
 
 const NOW_TICK_MS = 60_000;
+
+/** Narrower than the other detail sheets: the map's card is 300px wide. */
+const LABEL_WIDTH = "4rem";
 
 function views(node: MapNode, { orgId, workspaceId, envSlug }: MapScope) {
 	const { id, slug, type } = node.resource;
@@ -61,30 +65,35 @@ function Connections({
 }) {
 	const byId = new Map(graph.nodes.map((node) => [node.id, node]));
 	return (
-		<section aria-label={title} className="flex flex-col gap-1.5 border-t border-line pt-2">
-			<span className="text-[12px] text-fg3">{title}</span>
-			{lines.length === 0 && <span className="text-[12.5px] text-fg4">{none}</span>}
-			{lines.map((line) => {
-				const id = line[end];
-				return (
-					<div key={id} className="flex flex-col gap-1">
-						{id === INTERNET ? (
-							<span className="text-[13px]">Internet</span>
-						) : (
-							<button
-								type="button"
-								className="max-w-full self-start text-left text-[13px] break-all underline-offset-2 hover:underline"
-								onClick={() => {
-									onSelect(id);
-								}}
-							>
-								{byId.get(id)!.resource.name}
-							</button>
-						)}
-						<LineNote line={line} target={byId.get(line.to)!.resource.name} />
+		<section aria-label={title}>
+			<dl className="m-0 text-[12.5px]">
+				<DetailFact term={title} labelWidth={LABEL_WIDTH}>
+					<div className="flex flex-col gap-1">
+						{lines.length === 0 && <span className="text-fg4">{none}</span>}
+						{lines.map((line) => {
+							const id = line[end];
+							return (
+								<div key={id} className="flex flex-col gap-1">
+									{id === INTERNET ? (
+										<span>Internet</span>
+									) : (
+										<button
+											type="button"
+											className="max-w-full self-start text-left break-all underline-offset-2 hover:underline"
+											onClick={() => {
+												onSelect(id);
+											}}
+										>
+											{byId.get(id)!.resource.name}
+										</button>
+									)}
+									<LineNote line={line} target={byId.get(line.to)!.resource.name} />
+								</div>
+							);
+						})}
 					</div>
-				);
-			})}
+				</DetailFact>
+			</dl>
 		</section>
 	);
 }
@@ -118,6 +127,8 @@ export function NodeDetails({
 	const { deployments } = useCurrentDeployments([resource], environmentId);
 	const row = buildRows([resource], deployments, environments, environmentId)[0]!;
 	const regions = environmentStatus(resource, environmentId)?.regions ?? [];
+	// A job's header already says how its last run went, which a region's status would contradict.
+	const showRegionStatus = regions.length > 1 && resource.type !== ResourceType.JOB;
 	// The row menu reads none of the reservations.
 	const reservations = {
 		reservations: new Map(),
@@ -132,11 +143,14 @@ export function NodeDetails({
 	return (
 		<>
 			<div className="flex items-center gap-2">
-				<span className="flex min-w-0 flex-1 flex-col">
+				<span className="flex min-w-0 flex-1 flex-col gap-0.5">
 					<span title={resource.name} className="truncate text-[13.5px] font-medium">
 						{resource.name}
 					</span>
-					<span className="text-[11.5px] text-fg3">{nodeLabel(node)}</span>
+					<span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] text-fg3">
+						{nodeLabel(node)}
+						{status !== undefined && <StatusBadge {...status} />}
+					</span>
 				</span>
 				<Button
 					variant="ghost"
@@ -152,39 +166,42 @@ export function NodeDetails({
 				</ResourceCellContext>
 			</div>
 			<dl className="m-0 text-[12.5px]">
-				<DetailFact term="Status">{status === undefined ? "—" : <StatusBadge {...status} />}</DetailFact>
 				{row.image !== "" && (
-					<DetailFact term="Image">
+					<DetailFact term="Image" labelWidth={LABEL_WIDTH}>
 						<ImageRef image={row.image} />
 					</DetailFact>
 				)}
 				{regions.length === 0 && node.regions.length > 0 && (
-					<DetailFact term="Regions">
+					<DetailFact term={node.regions.length === 1 ? "Region" : "Regions"} labelWidth={LABEL_WIDTH}>
 						<RegionChips regions={node.regions} />
 					</DetailFact>
 				)}
+				{regions.length > 0 && (
+					<DetailFact term={regions.length === 1 ? "Region" : "Regions"} labelWidth={LABEL_WIDTH}>
+						<ul aria-label="Regions" className="m-0 flex list-none flex-col gap-1 p-0">
+							{regions.map((region) => {
+								const regionStatus = resourceStatusStyle(region.status);
+								return (
+									<li key={region.region} className="flex items-center justify-between gap-2">
+										<span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+											<InlineCode>{region.region}</InlineCode>
+											{resource.type === ResourceType.SERVICE && (
+												<span className="text-[12px] text-fg3">
+													{region.readyReplicas} of {region.desiredReplicas} replicas
+												</span>
+											)}
+										</span>
+										{showRegionStatus && <StatusBadge {...regionStatus} />}
+									</li>
+								);
+							})}
+						</ul>
+					</DetailFact>
+				)}
 			</dl>
-			{regions.length > 0 && (
-				<ul aria-label="Regions" className="m-0 list-none rounded-control border border-line p-0">
-					{regions.map((region) => (
-						<li
-							key={region.region}
-							className="flex items-center gap-2 border-b border-line px-2.5 py-1.5 last:border-b-0"
-						>
-							<span className="flex-1 font-mono text-[12px]">{region.region}</span>
-							<StatusBadge {...resourceStatusStyle(region.status)} />
-							{resource.type === ResourceType.SERVICE && (
-								<span className="text-[12px] text-fg3">
-									{region.readyReplicas} of {region.desiredReplicas} replicas
-								</span>
-							)}
-						</li>
-					))}
-				</ul>
-			)}
-			<nav aria-label="Views" className="flex flex-wrap gap-1.5">
+			<nav aria-label="Views" className="-mx-1.5 flex flex-wrap gap-0.5">
 				{views(node, scope).map((view) => (
-					<Button key={view.label} variant="outline" size="xs" nativeButton={false} render={<Link to={view.to} />}>
+					<Button key={view.label} variant="ghost" size="xs" nativeButton={false} render={<Link to={view.to} />}>
 						{view.icon}
 						{view.label}
 					</Button>
@@ -199,7 +216,7 @@ export function NodeDetails({
 				/>
 			)}
 			{connections !== undefined && (
-				<>
+				<div className="flex flex-col gap-1.5 border-t border-line pt-2">
 					<Connections
 						title={CONNECTIONS[connections].into}
 						none={CONNECTIONS[connections].none}
@@ -216,7 +233,7 @@ export function NodeDetails({
 						graph={graph}
 						onSelect={onSelect}
 					/>
-				</>
+				</div>
 			)}
 		</>
 	);

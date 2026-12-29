@@ -276,7 +276,7 @@ test("a reader dragging from a box pans the map without opening it, and dragging
 	const heading = page.getByRole("dialog").getByText("Reads from", { exact: true });
 	await expect.element(heading).toBeInTheDocument();
 	await userEvent.dragAndDrop(heading, heading, {
-		sourcePosition: { x: 80, y: 5 },
+		sourcePosition: { x: 40, y: 5 },
 		targetPosition: { x: 5, y: 5 },
 	});
 	expect(scroller().scrollLeft).toBe(panned);
@@ -342,7 +342,7 @@ test("without read on the workspace nothing claims there are no references", asy
 	await expect.element(page.getByText("Lines need read access", { exact: false })).toBeVisible();
 	await expect.element(page.getByText("References")).not.toBeInTheDocument();
 	await box("web").click();
-	await expect.element(page.getByRole("dialog").getByText("Status", { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("dialog").getByRole("link", { name: "Open web" })).toBeVisible();
 	await expect.element(page.getByText("Read by")).not.toBeInTheDocument();
 	await expect.element(page.getByText("Reads from")).not.toBeInTheDocument();
 });
