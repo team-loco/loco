@@ -557,6 +557,10 @@ func TestGetTraceCountsASpanStoredTwiceOnce(t *testing.T) {
 // insertWideSpans stores 150 root spans, each with 500 kB in column and the ID the SQL expression span gives.
 func insertWideSpans(t *testing.T, f *queryFixture, span, column string) {
 	t.Helper()
+	// A merged part has one ServiceName dictionary, which a read loads whole.
+	if err := f.conn.Exec(t.Context(), "SYSTEM STOP MERGES otel_traces"); err != nil {
+		t.Fatal(err)
+	}
 	if err := f.conn.Exec(t.Context(), "INSERT INTO otel_traces (Timestamp, TraceId, SpanId, ResourceAttributes, "+
 		column+") SELECT ? + toIntervalMillisecond(number), ?, "+span+", ?, "+
 		"concat(toString(number), repeat('x', 500000)) FROM numbers(150) "+
