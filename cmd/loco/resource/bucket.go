@@ -24,7 +24,7 @@ func newOutputsCmd() *cobra.Command {
 		Short: "Print the values other resources can refer to",
 		Long: `Print a resource's outputs in one environment as KEY=value lines, the values
 ${{ <name>.KEY }} refers to. A bucket's outputs are S3_ENDPOINT, S3_REGION, S3_BUCKET,
-S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY, which any S3 client connects with.
+S3_FORCE_PATH_STYLE, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY, which any S3 client connects with.
 
 The secret key prints empty unless --reveal is set; each reveal is recorded in the audit log.
 --env or LOCO_ENV names the environment; a workspace with a single environment uses it.

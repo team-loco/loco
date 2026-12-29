@@ -328,8 +328,7 @@ func (s *DomainServer) CheckDomainAvailability(
 	if err != nil {
 		return nil, fmt.Errorf("list clusters: %w", err)
 	}
-	served := appdomain.Served(regionClusters(eligible))
-	if _, _, matchErr := appdomain.Match(req.GetDomain(), served, ""); matchErr != nil &&
+	if _, _, matchErr := appdomain.Match(req.GetDomain(), regionClusters(eligible), ""); matchErr != nil &&
 		!errors.Is(matchErr, appdomain.ErrCustomDomain) {
 		return nil, matchErr
 	}

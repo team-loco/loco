@@ -61,12 +61,21 @@ const bucketResource = (id: string, name: string, domain: string) =>
 		name,
 		description: "Files people upload",
 		type: ResourceType.BUCKET,
-		domains: domain === "" ? [] : [{ domain, environmentId: "env-1" }],
+		domains:
+			domain === ""
+				? []
+				: [
+						{
+							domain,
+							environmentId: "env-1",
+							bucketAddress: { endpoint: `https://${domain}`, url: `https://${domain}/${name}-3fa1` },
+						},
+					],
 		environments: [{ environmentId: "env-1", spec: { spec: { case: "bucket", value: { region: "us-east-1" } } } }],
 		environmentStatuses: status("us-east-1"),
 	});
-const ADDRESS = "uploads-3fa1.s3.us-east-1.onloco.app";
-const bucket = bucketResource("bkt-1", "uploads", ADDRESS);
+const S3_HOST = "s3-us-east-1.onloco.app";
+const bucket = bucketResource("bkt-1", "uploads", S3_HOST);
 
 const everything = [...resources, job, bucket];
 
@@ -280,11 +289,11 @@ test("the bucket row menu browses, copies the address and the endpoint and opens
 		for (const name of ["Browse objects", "Copy bucket address", "Copy S3 endpoint", "Settings", "Delete"])
 			await expect.element(menu.getByRole("menuitem", { name, exact: true })).toBeVisible();
 		await menu.getByRole("menuitem", { name: "Copy bucket address", exact: true }).click();
-		expect(write).toHaveBeenLastCalledWith(`https://${ADDRESS}`);
-		await expect.element(page.getByText(`Copied https://${ADDRESS}`)).toBeVisible();
+		expect(write).toHaveBeenLastCalledWith(`https://${S3_HOST}/uploads-3fa1`);
+		await expect.element(page.getByText(`Copied https://${S3_HOST}/uploads-3fa1`)).toBeVisible();
 		await open();
 		await page.getByRole("menuitem", { name: "Copy S3 endpoint", exact: true }).click();
-		expect(write).toHaveBeenLastCalledWith("https://s3.us-east-1.onloco.app");
+		expect(write).toHaveBeenLastCalledWith(`https://${S3_HOST}`);
 		await open();
 		await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
 		expect(router.state.location.pathname).toMatch(/\/resource\/bkt-1$/);

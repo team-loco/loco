@@ -43,6 +43,15 @@ message DomainInput {
   };
 }
 
+// BucketAddress is where S3 clients reach a bucket.
+message BucketAddress {
+  // endpoint is the address S3 clients take, without the bucket's name.
+  string endpoint = 1;
+  // url is the bucket's own address: https://<bucket>.<host>, or https://<host>/<bucket> on a worker with its own
+  // objectStore.hostname.
+  string url = 2;
+}
+
 // ResourceDomain is a hostname routing to a resource in one environment.
 message ResourceDomain {
   string id = 1;
@@ -54,6 +63,8 @@ message ResourceDomain {
   google.protobuf.Timestamp created_at = 8;
   google.protobuf.Timestamp updated_at = 9;
   string environment_id = 10;
+  // bucket_address is set on a bucket's domain.
+  BucketAddress bucket_address = 11;
 }
 
 // --- Service ---

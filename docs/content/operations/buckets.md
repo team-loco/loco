@@ -53,19 +53,20 @@ Listing, downloading and linking need read access to the bucket, and uploading a
 
 ## Connect to a bucket
 
-A bucket provides five outputs. A service or job reads them as `${{ uploads.KEY }}` references in its `env`, and an S3 client connects with them:
+A bucket provides six outputs. A service or job reads them as `${{ uploads.KEY }}` references in its `env`, and an S3 client connects with them:
 
 | Output | Value |
 |---|---|
-| `S3_ENDPOINT` | the region's S3 endpoint, such as `https://s3.us-ca-1.apps.example.com` |
+| `S3_ENDPOINT` | the region's S3 endpoint, such as `https://s3.us-ca-1.apps.example.com`, or `https://s3-us-ca-1.example.com` where the operator chose its hostname |
 | `S3_REGION` | the bucket's region, such as `us-ca-1`, which requests are signed for |
 | `S3_BUCKET` | the bucket's S3 name: its slug and a random suffix, such as `uploads-3fa1b2c4` |
+| `S3_FORCE_PATH_STYLE` | `true` when a client must send the bucket's name in the path instead of the host, else `false` |
 | `S3_ACCESS_KEY_ID` | the access key |
 | `S3_SECRET_ACCESS_KEY` | the secret key, which reaches the container as a secret and never appears in a plan, a deployment record or `ListResourceOutputs` |
 
 Loco picks the S3 name when it creates the bucket, and the name never changes. Read it from `S3_BUCKET` instead of writing the slug into code.
 
-Give any S3 client `S3_ENDPOINT`, `S3_REGION` and the keys, and name the bucket in each request; every other setting can stay at its default. With boto3:
+Give any S3 client `S3_ENDPOINT`, `S3_REGION` and the keys, turn on its path-style setting when `S3_FORCE_PATH_STYLE` is `true`, and name the bucket in each request; every other setting can stay at its default. With boto3:
 
 ```python
 import os
@@ -97,6 +98,7 @@ import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 const s3 = new S3Client({
   endpoint: process.env.S3_ENDPOINT,
   region: process.env.S3_REGION,
+  forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "true",
   credentials: {
     accessKeyId: process.env.S3_ACCESS_KEY_ID,
     secretAccessKey: process.env.S3_SECRET_ACCESS_KEY,
@@ -105,7 +107,7 @@ const s3 = new S3Client({
 await s3.send(new PutObjectCommand({ Bucket: process.env.S3_BUCKET, Key: "tmp/report.csv", Body: "id,total\n" }));
 ```
 
-A bucket answers at two addresses, both over HTTPS only, and a client can use either:
+While `S3_FORCE_PATH_STYLE` is `false`, a bucket answers at two addresses, both over HTTPS only, and a client can use either:
 
 | Addressing | Address |
 |---|---|
@@ -113,6 +115,8 @@ A bucket answers at two addresses, both over HTTPS only, and a client can use ei
 | Virtual-hosted | `https://<S3_BUCKET>.s3.<region>.<apps domain>/<key>`, such as `https://uploads-3fa1b2c4.s3.us-ca-1.apps.example.com/tmp/report.csv` |
 
 With `S3_ENDPOINT` set, boto3 and the AWS CLI use path-style addressing by default and the JavaScript SDK virtual-hosted. A presigned URL carries the address its client uses.
+
+`S3_FORCE_PATH_STYLE` is `true` when the operator serves the region's buckets at [one hostname](../reference/installation.md#one-hostname-for-buckets), such as `s3-us-ca-1.example.com`. A bucket then answers only at `https://<hostname>/<S3_BUCKET>/<key>`. SDKs that pick virtual-hosted addressing on their own, such as those for JavaScript, Go and Java, need their path-style setting; boto3 and the AWS CLI need nothing.
 
 Every request needs the keys: a signed S3 request, or a presigned URL made with the keys. There is no public read. The keys reach this one bucket and nothing else: they can list, read, write and delete its objects and read its location, and cannot change its settings or reach another bucket. Listing buckets returns this bucket only.
 

@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/domain/v1/domain.proto.
  */
 export const file_loco_domain_v1_domain: GenFile = /*@__PURE__*/
-  fileDesc("Chtsb2NvL2RvbWFpbi92MS9kb21haW4ucHJvdG8SDmxvY28uZG9tYWluLnYxIiwKCUFwcERvbWFpbhIOCgZkb21haW4YASABKAkSDwoHcmVnaW9ucxgCIAMoCSLIAwoLRG9tYWluSW5wdXQSPwoNZG9tYWluX3NvdXJjZRgBIAEoDjIcLmxvY28uZG9tYWluLnYxLkRvbWFpblNvdXJjZUIKukgHggEEEAEgABIWCglzdWJkb21haW4YAiABKAlIAIgBARIgCgphcHBfZG9tYWluGAMgASgJQge6SARyAmgBSAGIAQE6oAK6SJwCGokBChZhcHAuc3ViZG9tYWluX3JlcXVpcmVkEiVzdWJkb21haW4gaXMgcmVxdWlyZWQgZm9yIGFwcCBkb21haW5zGkh0aGlzLmRvbWFpbl9zb3VyY2UgIT0gMSB8fCAoaGFzKHRoaXMuc3ViZG9tYWluKSAmJiB0aGlzLnN1YmRvbWFpbiAhPSAnJykajQEKF2FwcC5hcHBfZG9tYWluX3JlcXVpcmVkEiZhcHBfZG9tYWluIGlzIHJlcXVpcmVkIGZvciBhcHAgZG9tYWlucxpKdGhpcy5kb21haW5fc291cmNlICE9IDEgfHwgKGhhcyh0aGlzLmFwcF9kb21haW4pICYmIHRoaXMuYXBwX2RvbWFpbiAhPSAnJylCDAoKX3N1YmRvbWFpbkINCgtfYXBwX2RvbWFpbiLIAgoOUmVzb3VyY2VEb21haW4SCgoCaWQYASABKAkSEwoLcmVzb3VyY2VfaWQYAiABKAkSDgoGZG9tYWluGAMgASgJEjMKDWRvbWFpbl9zb3VyY2UYBCABKA4yHC5sb2NvLmRvbWFpbi52MS5Eb21haW5Tb3VyY2USHAoPc3ViZG9tYWluX2xhYmVsGAUgASgJSACIAQESFwoKYXBwX2RvbWFpbhgGIAEoCUgBiAEBEi4KCmNyZWF0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhYKDmVudmlyb25tZW50X2lkGAogASgJQhIKEF9zdWJkb21haW5fbGFiZWxCDQoLX2FwcF9kb21haW4iOQoVTGlzdEFwcERvbWFpbnNSZXF1ZXN0EiAKDmVudmlyb25tZW50X2lkGAEgASgJQgi6SAVyA7ABASJIChZMaXN0QXBwRG9tYWluc1Jlc3BvbnNlEi4KC2FwcF9kb21haW5zGAEgAygLMhkubG9jby5kb21haW4udjEuQXBwRG9tYWluIpMBChtDcmVhdGVSZXNvdXJjZURvbWFpblJlcXVlc3QSHQoLcmVzb3VyY2VfaWQYASABKAlCCLpIBXIDsAEBEjMKBmRvbWFpbhgCIAEoCzIbLmxvY28uZG9tYWluLnYxLkRvbWFpbklucHV0Qga6SAPIAQESIAoOZW52aXJvbm1lbnRfaWQYAyABKAlCCLpIBXIDsAEBIjEKHENyZWF0ZVJlc291cmNlRG9tYWluUmVzcG9uc2USEQoJZG9tYWluX2lkGAEgASgJIpQBChtVcGRhdGVSZXNvdXJjZURvbWFpblJlcXVlc3QSGwoJZG9tYWluX2lkGAEgASgJQgi6SAVyA7ABARIvCgt1cGRhdGVfbWFzaxgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2sSHAoGZG9tYWluGAMgASgJQge6SARyAhABSACIAQFCCQoHX2RvbWFpbiIxChxVcGRhdGVSZXNvdXJjZURvbWFpblJlc3BvbnNlEhEKCWRvbWFpbl9pZBgBIAEoCSI6ChtEZWxldGVSZXNvdXJjZURvbWFpblJlcXVlc3QSGwoJZG9tYWluX2lkGAEgASgJQgi6SAVyA7ABASIeChxEZWxldGVSZXNvdXJjZURvbWFpblJlc3BvbnNlIjkKHkNoZWNrRG9tYWluQXZhaWxhYmlsaXR5UmVxdWVzdBIXCgZkb21haW4YASABKAlCB7pIBHICEAEiNwofQ2hlY2tEb21haW5BdmFpbGFiaWxpdHlSZXNwb25zZRIUCgxpc19hdmFpbGFibGUYASABKAgqRAoMRG9tYWluU291cmNlEh0KGURPTUFJTl9TT1VSQ0VfVU5TUEVDSUZJRUQQABIVChFET01BSU5fU09VUkNFX0FQUBABMsUECg1Eb21haW5TZXJ2aWNlEl8KDkxpc3RBcHBEb21haW5zEiUubG9jby5kb21haW4udjEuTGlzdEFwcERvbWFpbnNSZXF1ZXN0GiYubG9jby5kb21haW4udjEuTGlzdEFwcERvbWFpbnNSZXNwb25zZRJxChRDcmVhdGVSZXNvdXJjZURvbWFpbhIrLmxvY28uZG9tYWluLnYxLkNyZWF0ZVJlc291cmNlRG9tYWluUmVxdWVzdBosLmxvY28uZG9tYWluLnYxLkNyZWF0ZVJlc291cmNlRG9tYWluUmVzcG9uc2UScQoUVXBkYXRlUmVzb3VyY2VEb21haW4SKy5sb2NvLmRvbWFpbi52MS5VcGRhdGVSZXNvdXJjZURvbWFpblJlcXVlc3QaLC5sb2NvLmRvbWFpbi52MS5VcGRhdGVSZXNvdXJjZURvbWFpblJlc3BvbnNlEnEKFERlbGV0ZVJlc291cmNlRG9tYWluEisubG9jby5kb21haW4udjEuRGVsZXRlUmVzb3VyY2VEb21haW5SZXF1ZXN0GiwubG9jby5kb21haW4udjEuRGVsZXRlUmVzb3VyY2VEb21haW5SZXNwb25zZRJ6ChdDaGVja0RvbWFpbkF2YWlsYWJpbGl0eRIuLmxvY28uZG9tYWluLnYxLkNoZWNrRG9tYWluQXZhaWxhYmlsaXR5UmVxdWVzdBovLmxvY28uZG9tYWluLnYxLkNoZWNrRG9tYWluQXZhaWxhYmlsaXR5UmVzcG9uc2VCOlo4Z2l0aHViLmNvbS90ZWFtLWxvY28vbG9jby9nZW4vZ28vbG9jby9kb21haW4vdjE7ZG9tYWludjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("Chtsb2NvL2RvbWFpbi92MS9kb21haW4ucHJvdG8SDmxvY28uZG9tYWluLnYxIiwKCUFwcERvbWFpbhIOCgZkb21haW4YASABKAkSDwoHcmVnaW9ucxgCIAMoCSLIAwoLRG9tYWluSW5wdXQSPwoNZG9tYWluX3NvdXJjZRgBIAEoDjIcLmxvY28uZG9tYWluLnYxLkRvbWFpblNvdXJjZUIKukgHggEEEAEgABIWCglzdWJkb21haW4YAiABKAlIAIgBARIgCgphcHBfZG9tYWluGAMgASgJQge6SARyAmgBSAGIAQE6oAK6SJwCGokBChZhcHAuc3ViZG9tYWluX3JlcXVpcmVkEiVzdWJkb21haW4gaXMgcmVxdWlyZWQgZm9yIGFwcCBkb21haW5zGkh0aGlzLmRvbWFpbl9zb3VyY2UgIT0gMSB8fCAoaGFzKHRoaXMuc3ViZG9tYWluKSAmJiB0aGlzLnN1YmRvbWFpbiAhPSAnJykajQEKF2FwcC5hcHBfZG9tYWluX3JlcXVpcmVkEiZhcHBfZG9tYWluIGlzIHJlcXVpcmVkIGZvciBhcHAgZG9tYWlucxpKdGhpcy5kb21haW5fc291cmNlICE9IDEgfHwgKGhhcyh0aGlzLmFwcF9kb21haW4pICYmIHRoaXMuYXBwX2RvbWFpbiAhPSAnJylCDAoKX3N1YmRvbWFpbkINCgtfYXBwX2RvbWFpbiIuCg1CdWNrZXRBZGRyZXNzEhAKCGVuZHBvaW50GAEgASgJEgsKA3VybBgCIAEoCSL/AgoOUmVzb3VyY2VEb21haW4SCgoCaWQYASABKAkSEwoLcmVzb3VyY2VfaWQYAiABKAkSDgoGZG9tYWluGAMgASgJEjMKDWRvbWFpbl9zb3VyY2UYBCABKA4yHC5sb2NvLmRvbWFpbi52MS5Eb21haW5Tb3VyY2USHAoPc3ViZG9tYWluX2xhYmVsGAUgASgJSACIAQESFwoKYXBwX2RvbWFpbhgGIAEoCUgBiAEBEi4KCmNyZWF0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhYKDmVudmlyb25tZW50X2lkGAogASgJEjUKDmJ1Y2tldF9hZGRyZXNzGAsgASgLMh0ubG9jby5kb21haW4udjEuQnVja2V0QWRkcmVzc0ISChBfc3ViZG9tYWluX2xhYmVsQg0KC19hcHBfZG9tYWluIjkKFUxpc3RBcHBEb21haW5zUmVxdWVzdBIgCg5lbnZpcm9ubWVudF9pZBgBIAEoCUIIukgFcgOwAQEiSAoWTGlzdEFwcERvbWFpbnNSZXNwb25zZRIuCgthcHBfZG9tYWlucxgBIAMoCzIZLmxvY28uZG9tYWluLnYxLkFwcERvbWFpbiKTAQobQ3JlYXRlUmVzb3VyY2VEb21haW5SZXF1ZXN0Eh0KC3Jlc291cmNlX2lkGAEgASgJQgi6SAVyA7ABARIzCgZkb21haW4YAiABKAsyGy5sb2NvLmRvbWFpbi52MS5Eb21haW5JbnB1dEIGukgDyAEBEiAKDmVudmlyb25tZW50X2lkGAMgASgJQgi6SAVyA7ABASIxChxDcmVhdGVSZXNvdXJjZURvbWFpblJlc3BvbnNlEhEKCWRvbWFpbl9pZBgBIAEoCSKUAQobVXBkYXRlUmVzb3VyY2VEb21haW5SZXF1ZXN0EhsKCWRvbWFpbl9pZBgBIAEoCUIIukgFcgOwAQESLwoLdXBkYXRlX21hc2sYAiABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrEhwKBmRvbWFpbhgDIAEoCUIHukgEcgIQAUgAiAEBQgkKB19kb21haW4iMQocVXBkYXRlUmVzb3VyY2VEb21haW5SZXNwb25zZRIRCglkb21haW5faWQYASABKAkiOgobRGVsZXRlUmVzb3VyY2VEb21haW5SZXF1ZXN0EhsKCWRvbWFpbl9pZBgBIAEoCUIIukgFcgOwAQEiHgocRGVsZXRlUmVzb3VyY2VEb21haW5SZXNwb25zZSI5Ch5DaGVja0RvbWFpbkF2YWlsYWJpbGl0eVJlcXVlc3QSFwoGZG9tYWluGAEgASgJQge6SARyAhABIjcKH0NoZWNrRG9tYWluQXZhaWxhYmlsaXR5UmVzcG9uc2USFAoMaXNfYXZhaWxhYmxlGAEgASgIKkQKDERvbWFpblNvdXJjZRIdChlET01BSU5fU09VUkNFX1VOU1BFQ0lGSUVEEAASFQoRRE9NQUlOX1NPVVJDRV9BUFAQATLFBAoNRG9tYWluU2VydmljZRJfCg5MaXN0QXBwRG9tYWlucxIlLmxvY28uZG9tYWluLnYxLkxpc3RBcHBEb21haW5zUmVxdWVzdBomLmxvY28uZG9tYWluLnYxLkxpc3RBcHBEb21haW5zUmVzcG9uc2UScQoUQ3JlYXRlUmVzb3VyY2VEb21haW4SKy5sb2NvLmRvbWFpbi52MS5DcmVhdGVSZXNvdXJjZURvbWFpblJlcXVlc3QaLC5sb2NvLmRvbWFpbi52MS5DcmVhdGVSZXNvdXJjZURvbWFpblJlc3BvbnNlEnEKFFVwZGF0ZVJlc291cmNlRG9tYWluEisubG9jby5kb21haW4udjEuVXBkYXRlUmVzb3VyY2VEb21haW5SZXF1ZXN0GiwubG9jby5kb21haW4udjEuVXBkYXRlUmVzb3VyY2VEb21haW5SZXNwb25zZRJxChREZWxldGVSZXNvdXJjZURvbWFpbhIrLmxvY28uZG9tYWluLnYxLkRlbGV0ZVJlc291cmNlRG9tYWluUmVxdWVzdBosLmxvY28uZG9tYWluLnYxLkRlbGV0ZVJlc291cmNlRG9tYWluUmVzcG9uc2USegoXQ2hlY2tEb21haW5BdmFpbGFiaWxpdHkSLi5sb2NvLmRvbWFpbi52MS5DaGVja0RvbWFpbkF2YWlsYWJpbGl0eVJlcXVlc3QaLy5sb2NvLmRvbWFpbi52MS5DaGVja0RvbWFpbkF2YWlsYWJpbGl0eVJlc3BvbnNlQjpaOGdpdGh1Yi5jb20vdGVhbS1sb2NvL2xvY28vZ2VuL2dvL2xvY28vZG9tYWluL3YxO2RvbWFpbnYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * AppDomain is a domain the clusters of an environment serve, with the regions whose cluster serves it.
@@ -116,6 +116,57 @@ export const DomainInputSchema: GenMessage<DomainInput, {jsonType: DomainInputJs
   messageDesc(file_loco_domain_v1_domain, 1);
 
 /**
+ * BucketAddress is where S3 clients reach a bucket.
+ *
+ * @generated from message loco.domain.v1.BucketAddress
+ */
+export type BucketAddress = Message<"loco.domain.v1.BucketAddress"> & {
+  /**
+   * endpoint is the address S3 clients take, without the bucket's name.
+   *
+   * @generated from field: string endpoint = 1;
+   */
+  endpoint: string;
+
+  /**
+   * url is the bucket's own address: https://<bucket>.<host>, or https://<host>/<bucket> on a worker with its own
+   * objectStore.hostname.
+   *
+   * @generated from field: string url = 2;
+   */
+  url: string;
+};
+
+/**
+ * BucketAddress is where S3 clients reach a bucket.
+ *
+ * @generated from message loco.domain.v1.BucketAddress
+ */
+export type BucketAddressJson = {
+  /**
+   * endpoint is the address S3 clients take, without the bucket's name.
+   *
+   * @generated from field: string endpoint = 1;
+   */
+  endpoint?: string;
+
+  /**
+   * url is the bucket's own address: https://<bucket>.<host>, or https://<host>/<bucket> on a worker with its own
+   * objectStore.hostname.
+   *
+   * @generated from field: string url = 2;
+   */
+  url?: string;
+};
+
+/**
+ * Describes the message loco.domain.v1.BucketAddress.
+ * Use `create(BucketAddressSchema)` to create a new message.
+ */
+export const BucketAddressSchema: GenMessage<BucketAddress, {jsonType: BucketAddressJson}> = /*@__PURE__*/
+  messageDesc(file_loco_domain_v1_domain, 2);
+
+/**
  * ResourceDomain is a hostname routing to a resource in one environment.
  *
  * @generated from message loco.domain.v1.ResourceDomain
@@ -165,6 +216,13 @@ export type ResourceDomain = Message<"loco.domain.v1.ResourceDomain"> & {
    * @generated from field: string environment_id = 10;
    */
   environmentId: string;
+
+  /**
+   * bucket_address is set on a bucket's domain.
+   *
+   * @generated from field: loco.domain.v1.BucketAddress bucket_address = 11;
+   */
+  bucketAddress?: BucketAddress | undefined;
 };
 
 /**
@@ -217,6 +275,13 @@ export type ResourceDomainJson = {
    * @generated from field: string environment_id = 10;
    */
   environmentId?: string;
+
+  /**
+   * bucket_address is set on a bucket's domain.
+   *
+   * @generated from field: loco.domain.v1.BucketAddress bucket_address = 11;
+   */
+  bucketAddress?: BucketAddressJson;
 };
 
 /**
@@ -224,7 +289,7 @@ export type ResourceDomainJson = {
  * Use `create(ResourceDomainSchema)` to create a new message.
  */
 export const ResourceDomainSchema: GenMessage<ResourceDomain, {jsonType: ResourceDomainJson}> = /*@__PURE__*/
-  messageDesc(file_loco_domain_v1_domain, 2);
+  messageDesc(file_loco_domain_v1_domain, 3);
 
 /**
  * ListAppDomainsRequest names the environment whose clusters' domains to list.
@@ -255,7 +320,7 @@ export type ListAppDomainsRequestJson = {
  * Use `create(ListAppDomainsRequestSchema)` to create a new message.
  */
 export const ListAppDomainsRequestSchema: GenMessage<ListAppDomainsRequest, {jsonType: ListAppDomainsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_domain_v1_domain, 3);
+  messageDesc(file_loco_domain_v1_domain, 4);
 
 /**
  * ListAppDomainsResponse contains the domains the environment's clusters serve.
@@ -286,7 +351,7 @@ export type ListAppDomainsResponseJson = {
  * Use `create(ListAppDomainsResponseSchema)` to create a new message.
  */
 export const ListAppDomainsResponseSchema: GenMessage<ListAppDomainsResponse, {jsonType: ListAppDomainsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_domain_v1_domain, 4);
+  messageDesc(file_loco_domain_v1_domain, 5);
 
 /**
  * CreateResourceDomainRequest is the request to add a domain to a resource.
@@ -337,7 +402,7 @@ export type CreateResourceDomainRequestJson = {
  * Use `create(CreateResourceDomainRequestSchema)` to create a new message.
  */
 export const CreateResourceDomainRequestSchema: GenMessage<CreateResourceDomainRequest, {jsonType: CreateResourceDomainRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_domain_v1_domain, 5);
+  messageDesc(file_loco_domain_v1_domain, 6);
 
 /**
  * CreateResourceDomainResponse is the response containing the created resource domain ID.
@@ -368,7 +433,7 @@ export type CreateResourceDomainResponseJson = {
  * Use `create(CreateResourceDomainResponseSchema)` to create a new message.
  */
 export const CreateResourceDomainResponseSchema: GenMessage<CreateResourceDomainResponse, {jsonType: CreateResourceDomainResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_domain_v1_domain, 6);
+  messageDesc(file_loco_domain_v1_domain, 7);
 
 /**
  * UpdateResourceDomainRequest is the request to update a resource's domain.
@@ -419,7 +484,7 @@ export type UpdateResourceDomainRequestJson = {
  * Use `create(UpdateResourceDomainRequestSchema)` to create a new message.
  */
 export const UpdateResourceDomainRequestSchema: GenMessage<UpdateResourceDomainRequest, {jsonType: UpdateResourceDomainRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_domain_v1_domain, 7);
+  messageDesc(file_loco_domain_v1_domain, 8);
 
 /**
  * UpdateResourceDomainResponse is the response containing the updated resource domain ID.
@@ -450,7 +515,7 @@ export type UpdateResourceDomainResponseJson = {
  * Use `create(UpdateResourceDomainResponseSchema)` to create a new message.
  */
 export const UpdateResourceDomainResponseSchema: GenMessage<UpdateResourceDomainResponse, {jsonType: UpdateResourceDomainResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_domain_v1_domain, 8);
+  messageDesc(file_loco_domain_v1_domain, 9);
 
 /**
  * DeleteResourceDomainRequest is the request to remove a domain from a resource.
@@ -481,7 +546,7 @@ export type DeleteResourceDomainRequestJson = {
  * Use `create(DeleteResourceDomainRequestSchema)` to create a new message.
  */
 export const DeleteResourceDomainRequestSchema: GenMessage<DeleteResourceDomainRequest, {jsonType: DeleteResourceDomainRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_domain_v1_domain, 9);
+  messageDesc(file_loco_domain_v1_domain, 10);
 
 /**
  * DeleteResourceDomainResponse is the response after removing a domain from a resource.
@@ -504,7 +569,7 @@ export type DeleteResourceDomainResponseJson = {
  * Use `create(DeleteResourceDomainResponseSchema)` to create a new message.
  */
 export const DeleteResourceDomainResponseSchema: GenMessage<DeleteResourceDomainResponse, {jsonType: DeleteResourceDomainResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_domain_v1_domain, 10);
+  messageDesc(file_loco_domain_v1_domain, 11);
 
 /**
  * CheckDomainAvailabilityRequest is the request to check if a domain is available.
@@ -535,7 +600,7 @@ export type CheckDomainAvailabilityRequestJson = {
  * Use `create(CheckDomainAvailabilityRequestSchema)` to create a new message.
  */
 export const CheckDomainAvailabilityRequestSchema: GenMessage<CheckDomainAvailabilityRequest, {jsonType: CheckDomainAvailabilityRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_domain_v1_domain, 11);
+  messageDesc(file_loco_domain_v1_domain, 12);
 
 /**
  * CheckDomainAvailabilityResponse contains the availability check result.
@@ -566,7 +631,7 @@ export type CheckDomainAvailabilityResponseJson = {
  * Use `create(CheckDomainAvailabilityResponseSchema)` to create a new message.
  */
 export const CheckDomainAvailabilityResponseSchema: GenMessage<CheckDomainAvailabilityResponse, {jsonType: CheckDomainAvailabilityResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_domain_v1_domain, 12);
+  messageDesc(file_loco_domain_v1_domain, 13);
 
 /**
  * DomainSource indicates the source of a domain.

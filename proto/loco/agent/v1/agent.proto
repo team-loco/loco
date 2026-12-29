@@ -45,6 +45,12 @@ message RegisterRequest {
   // set by an agent that has not read its Gateway yet: the API keeps the cluster's stored domains and
   // gateway addresses, and ignores domains and gateway_addresses.
   bool gateway_unread = 12;
+  // the worker chart's objectStore.hostname: the one hostname that serves the cluster's buckets, path-style.
+  // Empty serves them under s3.<region>. of each app domain.
+  string object_store_hostname = 13 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.hostname = true
+  ];
 }
 
 // Enrollment binds the agent's public key to the cluster that issued the join token.
@@ -386,6 +392,11 @@ message Heartbeat {
   // set by an agent that has not read its Gateway yet: the API keeps the cluster's stored domains and
   // gateway addresses, and ignores domains and gateway_addresses.
   bool gateway_unread = 7;
+  // the worker chart's objectStore.hostname; see RegisterRequest.object_store_hostname.
+  string object_store_hostname = 8 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.hostname = true
+  ];
 }
 
 // AgentCapacity reports cluster resource capacity.

@@ -203,8 +203,8 @@ type Querier interface {
 	GetAuditUser(ctx context.Context, id uuid.UUID) (GetAuditUserRow, error)
 	GetAuthState(ctx context.Context, key string) ([]byte, error)
 	GetBucket(ctx context.Context, arg GetBucketParams) (Bucket, error)
-	// A bucket with the app domain of its region's cluster, which its S3 endpoint is under.
-	GetBucketWithAppDomain(ctx context.Context, arg GetBucketWithAppDomainParams) (GetBucketWithAppDomainRow, error)
+	// A bucket with its domain and the hostname of the store that holds it, or '' without one.
+	GetBucketWithDomain(ctx context.Context, arg GetBucketWithDomainParams) (GetBucketWithDomainRow, error)
 	GetBuildByID(ctx context.Context, id uuid.UUID) (Build, error)
 	GetBuildCluster(ctx context.Context, arg GetBuildClusterParams) (uuid.UUID, error)
 	GetBuildEventContext(ctx context.Context, id uuid.UUID) (GetBuildEventContextRow, error)
@@ -359,6 +359,7 @@ type Querier interface {
 	ListDeploymentRegionViews(ctx context.Context, deploymentIds []uuid.UUID) ([]ListDeploymentRegionViewsRow, error)
 	ListDisplacedDeployments(ctx context.Context, arg ListDisplacedDeploymentsParams) ([]Deployment, error)
 	// ListDNSClusters orders clusters the same way, so a domain's records follow the cluster that takes its placements.
+	// store_hostnames is the same on every row: the hostname of every cluster's object store that has one.
 	ListEligibleClusters(ctx context.Context, arg ListEligibleClustersParams) ([]ListEligibleClustersRow, error)
 	// The unfinished builds an environment's deploys started.
 	ListEnvironmentActiveBuilds(ctx context.Context, originEnvironmentID *uuid.UUID) ([]ListEnvironmentActiveBuildsRow, error)
@@ -386,7 +387,7 @@ type Querier interface {
 	// The variables stored as written for each service and job with settings in the environment.
 	ListEnvironmentStoredEnvs(ctx context.Context, environmentID uuid.UUID) ([][]byte, error)
 	// Every resource of the workspace with what references to it read in the environment: its stored
-	// configuration and run settings, its domain there and, for a bucket, its name and keys.
+	// configuration and run settings, its domain there and, for a bucket, its name, its store's hostname and keys.
 	ListEnvironmentTargets(ctx context.Context, arg ListEnvironmentTargetsParams) ([]ListEnvironmentTargetsRow, error)
 	// The events events_matching selects, newest first.
 	ListEvents(ctx context.Context, arg ListEventsParams) ([]ListEventsRow, error)
@@ -456,7 +457,8 @@ type Querier interface {
 	ListResourceBucketNames(ctx context.Context, resourceIds []uuid.UUID) ([]string, error)
 	ListResourceDeployments(ctx context.Context, arg ListResourceDeploymentsParams) ([]ListResourceDeploymentsRow, error)
 	ListResourceDomains(ctx context.Context, resourceID uuid.UUID) ([]ResourceDomain, error)
-	ListResourceDomainsForResources(ctx context.Context, resourceIds []uuid.UUID) ([]ResourceDomain, error)
+	// bucket_hostname is the hostname of the store that holds a bucket, or '' without one.
+	ListResourceDomainsForResources(ctx context.Context, resourceIds []uuid.UUID) ([]ListResourceDomainsForResourcesRow, error)
 	ListResourceEnvironmentPlacements(ctx context.Context, arg ListResourceEnvironmentPlacementsParams) ([]Placement, error)
 	// Leaves run out, as NULL: a list of settings reads no variables. ListResourceEnvironmentsWithRun
 	// reads them.

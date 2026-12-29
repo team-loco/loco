@@ -1,5 +1,5 @@
 // Package bucketobjects lists, links, uploads and deletes the objects of one Loco bucket through its
-// region's public S3 endpoint, at the bucket's own host, with the bucket's application keys.
+// region's public S3 endpoint, at the bucket's public address, with the bucket's application keys.
 package bucketobjects
 
 import (
@@ -36,8 +36,10 @@ const completeTimeout = 2 * time.Minute
 
 // Bucket is one bucket under its region's S3 endpoint.
 type Bucket struct {
-	// Endpoint is the base URL that requests address the bucket under, as <name>.<endpoint host>.
+	// Endpoint is the base URL that requests address the bucket under, as <name>.<endpoint host>, or as
+	// <endpoint>/<name> with PathStyle.
 	Endpoint        string
+	PathStyle       bool
 	Region          string
 	Name            string
 	AccessKeyID     string
@@ -57,6 +59,7 @@ func New(httpClient *http.Client, bucket Bucket) *Client {
 		HTTPClient:   httpClient,
 		Region:       bucket.Region,
 		BaseEndpoint: aws.String(bucket.Endpoint),
+		UsePathStyle: bucket.PathStyle,
 		Credentials: credentials.NewStaticCredentialsProvider(
 			bucket.AccessKeyID,
 			bucket.SecretAccessKey,

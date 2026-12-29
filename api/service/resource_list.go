@@ -384,9 +384,10 @@ func (s *ResourceServer) listedResources(ctx context.Context, keys []resourceKey
 			}
 		}
 	}
-	domainsByResource := make(map[uuid.UUID][]genDb.ResourceDomain, len(ids))
+	domainsByResource := make(map[uuid.UUID][]genDb.ListResourceDomainsForResourcesRow, len(ids))
 	for _, domain := range allDomains {
-		domainsByResource[domain.ResourceID] = append(domainsByResource[domain.ResourceID], domain)
+		resourceID := domain.ResourceDomain.ResourceID
+		domainsByResource[resourceID] = append(domainsByResource[resourceID], domain)
 	}
 	byID := make(map[uuid.UUID]*resourcev1.Resource, len(dbResources))
 	for _, dbResource := range dbResources {

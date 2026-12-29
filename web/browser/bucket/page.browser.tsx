@@ -63,11 +63,12 @@ test("a bucket without rules says Off", async () => {
 	await expect.element(page.getByText("Off", { exact: true })).toBeVisible();
 });
 
-test("connection rows list the five variables, mask the secret key and copy references", async () => {
+test("connection rows list every variable, mask the secret key and copy references", async () => {
 	const copy = spyClipboard();
 	await renderBucket(bucketFixture());
 	await expect.element(page.getByText(KEY_ID, { exact: true })).toBeVisible();
 	await expect.element(page.getByText(ENDPOINT, { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Copy S3_FORCE_PATH_STYLE", exact: true })).toBeVisible();
 	await expect.element(page.getByText("s3cr3t-value")).not.toBeInTheDocument();
 	await page.getByRole("button", { name: "Copy ${{ uploads.S3_SECRET_ACCESS_KEY }}" }).click();
 	expect(copy).toHaveBeenLastCalledWith("${{ uploads.S3_SECRET_ACCESS_KEY }}");
@@ -117,7 +118,7 @@ test("Copy as loco.yaml copies the env block that references every variable", as
 	await expect.element(page.getByRole("button", { name: "Copied", exact: true })).toBeVisible();
 });
 
-test("the menu copies the bucket's virtual-hosted address and the region's S3 endpoint", async () => {
+test("the menu copies the bucket's address and its S3 endpoint", async () => {
 	const copy = spyClipboard();
 	await renderBucket(bucketFixture());
 	await more().click();

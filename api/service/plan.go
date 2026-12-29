@@ -112,13 +112,13 @@ func NewPlanServer(
 // plannedFile is a loco.yaml file planned against one environment: the parsed file, the
 // environment, the services the environment runs and the plan.
 type plannedFile struct {
-	file       *locofile.File
-	env        genDb.Environment
-	live       liveEnvironment
-	appDomains []string
-	images     map[string]string
-	sources    map[configplan.Source]configplan.SourceResult
-	plan       configplan.Plan
+	file     *locofile.File
+	env      genDb.Environment
+	live     liveEnvironment
+	clusters []appdomain.Cluster
+	images   map[string]string
+	sources  map[configplan.Source]configplan.SourceResult
+	plan     configplan.Plan
 }
 
 // liveEnvironment is every service of the workspace as the environment runs it, with the rows
@@ -289,13 +289,13 @@ func (s *PlanServer) loadPlan(
 		plan.Desired = nil
 	}
 	return &plannedFile{
-		file:       file,
-		env:        env,
-		live:       live,
-		appDomains: appdomain.Served(targets),
-		images:     pinnedImages(images),
-		sources:    sources,
-		plan:       plan,
+		file:     file,
+		env:      env,
+		live:     live,
+		clusters: targets,
+		images:   pinnedImages(images),
+		sources:  sources,
+		plan:     plan,
 	}, nil
 }
 

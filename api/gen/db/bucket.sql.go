@@ -63,27 +63,32 @@ func (q *Queries) GetBucket(ctx context.Context, arg GetBucketParams) (Bucket, e
 	return i, err
 }
 
-const getBucketWithAppDomain = `-- name: GetBucketWithAppDomain :one
-SELECT b.resource_id, b.environment_id, b.bucket_name, b.access_key_id, b.keys_created_at, b.previous_access_key_id, b.previous_expires_at, d.app_domain::text AS app_domain
+const getBucketWithDomain = `-- name: GetBucketWithDomain :one
+SELECT b.resource_id, b.environment_id, b.bucket_name, b.access_key_id, b.keys_created_at, b.previous_access_key_id, b.previous_expires_at, d.domain,
+    COALESCE((
+        SELECT h.hostname FROM bucket_hostnames h
+        WHERE h.resource_id = b.resource_id AND h.environment_id = b.environment_id
+    ), '')::text AS bucket_hostname
 FROM buckets b
 JOIN resource_domains d ON d.resource_id = b.resource_id AND d.environment_id = b.environment_id
 WHERE b.resource_id = $1 AND b.environment_id = $2
 `
 
-type GetBucketWithAppDomainParams struct {
+type GetBucketWithDomainParams struct {
 	ResourceID    uuid.UUID `json:"resourceId"`
 	EnvironmentID uuid.UUID `json:"environmentId"`
 }
 
-type GetBucketWithAppDomainRow struct {
-	Bucket    Bucket `json:"bucket"`
-	AppDomain string `json:"appDomain"`
+type GetBucketWithDomainRow struct {
+	Bucket         Bucket `json:"bucket"`
+	Domain         string `json:"domain"`
+	BucketHostname string `json:"bucketHostname"`
 }
 
-// A bucket with the app domain of its region's cluster, which its S3 endpoint is under.
-func (q *Queries) GetBucketWithAppDomain(ctx context.Context, arg GetBucketWithAppDomainParams) (GetBucketWithAppDomainRow, error) {
-	row := q.db.QueryRow(ctx, getBucketWithAppDomain, arg.ResourceID, arg.EnvironmentID)
-	var i GetBucketWithAppDomainRow
+// A bucket with its domain and the hostname of the store that holds it, or ” without one.
+func (q *Queries) GetBucketWithDomain(ctx context.Context, arg GetBucketWithDomainParams) (GetBucketWithDomainRow, error) {
+	row := q.db.QueryRow(ctx, getBucketWithDomain, arg.ResourceID, arg.EnvironmentID)
+	var i GetBucketWithDomainRow
 	err := row.Scan(
 		&i.Bucket.ResourceID,
 		&i.Bucket.EnvironmentID,
@@ -92,7 +97,8 @@ func (q *Queries) GetBucketWithAppDomain(ctx context.Context, arg GetBucketWithA
 		&i.Bucket.KeysCreatedAt,
 		&i.Bucket.PreviousAccessKeyID,
 		&i.Bucket.PreviousExpiresAt,
-		&i.AppDomain,
+		&i.Domain,
+		&i.BucketHostname,
 	)
 	return i, err
 }

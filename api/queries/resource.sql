@@ -54,8 +54,11 @@ SELECT workspace_id FROM resources WHERE id = $1;
 
 -- name: ListEligibleClusters :many
 -- ListDNSClusters orders clusters the same way, so a domain's records follow the cluster that takes its placements.
+-- store_hostnames is the same on every row: the hostname of every cluster's object store that has one.
 SELECT DISTINCT ON (region) id, name, region, provider, is_active, is_default, endpoint, health_status,
-       last_heartbeat, agent_version, created_at, updated_at, domains, object_store
+       last_heartbeat, agent_version, created_at, updated_at, domains, object_store,
+       ARRAY(SELECT o.object_store_hostname FROM clusters o
+             WHERE o.removed_at IS NULL AND o.object_store_hostname <> '')::text[] AS store_hostnames
 FROM clusters JOIN cluster_heartbeats ON cluster_id = id
 WHERE cluster_is_eligible(is_active, removed_at, health_status, last_heartbeat, sqlc.arg(silent_after_seconds)::float8)
   AND role IN ('apps', 'all')

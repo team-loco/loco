@@ -51,6 +51,7 @@ const (
 	envAppDomains               = "LOCO_APP_DOMAINS"
 	envRegion                   = "LOCO_REGION"
 	envObjectStore              = "LOCO_OBJECT_STORE"
+	envObjectStoreHostname      = "LOCO_OBJECT_STORE_HOSTNAME"
 	listSeparator               = ","
 	envIngestTokenSecret        = "LOCO_INGEST_TOKEN_SECRET"     //nolint:gosec
 	envIngestTokenSecretKey     = "LOCO_INGEST_TOKEN_SECRET_KEY" //nolint:gosec
@@ -123,6 +124,8 @@ type Config struct {
 	Metrics bool
 	// ObjectStore reports that the cluster runs the shared pool that holds buckets.
 	ObjectStore bool
+	// ObjectStoreHostname is the one hostname that serves its buckets, empty for the names under each app domain.
+	ObjectStoreHostname string
 }
 
 func (c *Config) RunsBuilds() bool {
@@ -188,6 +191,7 @@ func parseAgentConfig(getenv func(string) string, agentVersion string) (*Config,
 	if cfg.ObjectStore, err = strconv.ParseBool(rawObjectStore); err != nil {
 		return nil, fmt.Errorf("%s %q: %w", envObjectStore, rawObjectStore, err)
 	}
+	cfg.ObjectStoreHostname = getenv(envObjectStoreHostname)
 	if certificates := getenv(envCertificates); certificates != "" {
 		cfg.Certificates = strings.Split(certificates, listSeparator)
 	}

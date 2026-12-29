@@ -3771,8 +3771,8 @@ type ResourceOutput struct {
 	// secrets stay as ${{ secrets.NAME }}.
 	Value string `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
 	// built_in is true for the outputs Loco provides: PRIVATE_HOST, PORT, PRIVATE_URL and
-	// PUBLIC_URL for a service; S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID and
-	// S3_SECRET_ACCESS_KEY for a bucket. The others are the resource's variables.
+	// PUBLIC_URL for a service; S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_FORCE_PATH_STYLE,
+	// S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY for a bucket. The others are the resource's variables.
 	BuiltIn bool `protobuf:"varint,3,opt,name=built_in,json=builtIn,proto3" json:"built_in,omitempty"`
 	// secret is true for an output that holds a credential, such as S3_SECRET_ACCESS_KEY. Its
 	// value is never returned: value stays empty.

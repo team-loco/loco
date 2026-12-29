@@ -6,6 +6,7 @@ SET agent_version = $2,
     role = sqlc.arg(role),
     domains = CASE WHEN sqlc.arg(gateway_unread)::boolean THEN domains ELSE sqlc.arg(domains)::text[] END,
     object_store = sqlc.arg(object_store),
+    object_store_hostname = sqlc.arg(object_store_hostname),
     gateway_addresses = CASE WHEN sqlc.arg(gateway_unread)::boolean THEN gateway_addresses
                              ELSE sqlc.arg(gateway_addresses)::text[] END,
     platforms = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(platforms)::text[] ELSE platforms END,
@@ -69,15 +70,17 @@ UPDATE clusters
 SET role = sqlc.arg(role)::cluster_role,
     domains = CASE WHEN sqlc.arg(gateway_unread)::boolean THEN domains ELSE sqlc.arg(domains)::text[] END,
     object_store = sqlc.arg(object_store),
+    object_store_hostname = sqlc.arg(object_store_hostname),
     gateway_addresses = CASE WHEN sqlc.arg(gateway_unread)::boolean THEN gateway_addresses
                              ELSE sqlc.arg(gateway_addresses)::text[] END,
     platforms = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(platforms)::text[] ELSE platforms END,
     updated_at = NOW()
 WHERE id = sqlc.arg(id) AND removed_at IS NULL AND sync_generation = sqlc.arg(generation)
-  AND (role, domains, object_store, gateway_addresses, platforms) IS DISTINCT FROM
+  AND (role, domains, object_store, object_store_hostname, gateway_addresses, platforms) IS DISTINCT FROM
       (sqlc.arg(role)::cluster_role,
        CASE WHEN sqlc.arg(gateway_unread)::boolean THEN domains ELSE sqlc.arg(domains)::text[] END,
        sqlc.arg(object_store)::boolean,
+       sqlc.arg(object_store_hostname)::text,
        CASE WHEN sqlc.arg(gateway_unread)::boolean THEN gateway_addresses ELSE sqlc.arg(gateway_addresses)::text[] END,
        CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(platforms)::text[] ELSE platforms END);
 
@@ -265,7 +268,7 @@ WHERE h.cluster_id = ANY(sqlc.arg(cluster_ids)::uuid[]);
 -- name: ListDNSClusters :many
 -- The clusters that run apps on the platform and are not removed, in the order ListEligibleClusters picks a
 -- region's cluster, each marked serving or not.
-SELECT c.region, c.domains, c.object_store, c.gateway_addresses,
+SELECT c.region, c.domains, c.object_store, c.object_store_hostname, c.gateway_addresses,
        COALESCE(cluster_is_serving(c.is_active, c.removed_at, h.last_heartbeat,
            sqlc.arg(silent_after_seconds)::float8), false)::boolean AS serving
 FROM clusters c LEFT JOIN cluster_heartbeats h ON h.cluster_id = c.id

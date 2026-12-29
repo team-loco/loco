@@ -86,6 +86,9 @@ func (f *fakeRegistrar) Register(
 	if !req.GetObjectStore() {
 		f.t.Error("registration does not report the object store")
 	}
+	if req.GetObjectStoreHostname() != testStoreHostname {
+		f.t.Errorf("object store hostname %q, want %s", req.GetObjectStoreHostname(), testStoreHostname)
+	}
 	if !slices.Equal(req.GetGatewayAddresses(), []string{testGatewayAddress}) {
 		f.t.Errorf("gateway addresses %v, want [%s]", req.GetGatewayAddresses(), testGatewayAddress)
 	}

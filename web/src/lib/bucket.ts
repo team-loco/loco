@@ -1,4 +1,5 @@
 import type { BucketSpec } from "@gen/loco/deployment/v1/bucket_pb";
+import type { BucketAddress } from "@gen/loco/domain/v1/domain_pb";
 import type { MetricSeries } from "@gen/loco/observability/v1/observability_pb";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 
@@ -10,6 +11,7 @@ export const BUCKET_KEYS = [
 	"S3_ENDPOINT",
 	"S3_REGION",
 	"S3_BUCKET",
+	"S3_FORCE_PATH_STYLE",
 	"S3_ACCESS_KEY_ID",
 	"S3_SECRET_ACCESS_KEY",
 ] as const;
@@ -58,21 +60,9 @@ export function formatBinary(bytes: number): string {
 	return `${text} ${BINARY_UNITS[unit] ?? ""}`;
 }
 
-/** The bucket's address under its region's app domain, `<name>.s3.<region>.<apps domain>`, as a URL; null when it has none. */
-export function bucketAddress(domain: string | null): string | null {
-	return domain === null ? null : `https://${domain}`;
-}
-
-/** The region's S3 endpoint, `s3.<region>.<apps domain>`, which is the bucket's address without the bucket's name. */
-export function regionEndpoint(domain: string | null): string | null {
-	const dot = domain?.indexOf(".") ?? -1;
-	return domain === null || dot < 0 ? null : `https://${domain.slice(dot + 1)}`;
-}
-
-/** The region's S3 endpoint a client connects to: the bucket's S3_ENDPOINT output when its outputs are loaded, else its address without the bucket's name. */
-export function s3Endpoint(outputs: readonly { key: string; value: string }[], domain: string | null): string | null {
-	const output = outputs.find((o) => o.key === "S3_ENDPOINT")?.value ?? "";
-	return output === "" ? regionEndpoint(domain) : output;
+/** Where S3 clients reach a bucket in an environment; undefined when it has no address there. */
+export function bucketAddress(resource: Resource, environmentId: string | undefined): BucketAddress | undefined {
+	return resource.domains.find((d) => d.environmentId === environmentId)?.bucketAddress;
 }
 
 /** What the bucket's delete dialog and danger zone say it deletes. */
@@ -88,6 +78,7 @@ export function locoYamlSnippet(slug: string): string {
 		`      S3_ENDPOINT: ${ref("S3_ENDPOINT")}`,
 		`      S3_REGION: ${ref("S3_REGION")}`,
 		`      S3_BUCKET: ${ref("S3_BUCKET")}`,
+		`      S3_FORCE_PATH_STYLE: ${ref("S3_FORCE_PATH_STYLE")}`,
 		`      S3_ACCESS_KEY_ID: ${ref("S3_ACCESS_KEY_ID")}`,
 		`      S3_SECRET_ACCESS_KEY: ${ref("S3_SECRET_ACCESS_KEY")}`,
 		"",

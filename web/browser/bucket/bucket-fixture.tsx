@@ -55,7 +55,14 @@ export function bucketFixture({
 		description: "Files people upload",
 		type: ResourceType.BUCKET,
 		createdAt: timestampFromMs(Date.now() - 20 * 86_400_000),
-		domains: [{ id: "dom-1", environmentId: "env-1", domain: `${NAME}.s3.${REGION}.apps.example.test` }],
+		domains: [
+			{
+				id: "dom-1",
+				environmentId: "env-1",
+				domain: `${NAME}.s3.${REGION}.apps.example.test`,
+				bucketAddress: { endpoint: ENDPOINT, url: ADDRESS },
+			},
+		],
 		environments: [
 			{
 				environmentId: "env-1",
@@ -82,6 +89,7 @@ export function bucketFixture({
 		{ key: "S3_ENDPOINT", value: ENDPOINT, builtIn: true },
 		{ key: "S3_REGION", value: REGION, builtIn: true },
 		{ key: "S3_BUCKET", value: NAME, builtIn: true },
+		{ key: "S3_FORCE_PATH_STYLE", value: "false", builtIn: true },
 		{ key: "S3_ACCESS_KEY_ID", value: KEY_ID, builtIn: true },
 		{ key: "S3_SECRET_ACCESS_KEY", value: "", builtIn: true, secret: true },
 	];

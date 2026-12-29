@@ -10,7 +10,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/util/validation"
 
-	"github.com/team-loco/loco/api/pkg/appdomain"
+	"github.com/team-loco/loco/api/pkg/bucketaddress"
 )
 
 // Record types.
@@ -27,6 +27,8 @@ type Cluster struct {
 	Region      string
 	Domains     []string
 	ObjectStore bool
+	// ObjectStoreHostname is the one name the cluster's object store answers at, empty for its region's S3 names.
+	ObjectStoreHostname string
 	// Addresses are the IPs and hostnames in the status of the cluster's Gateway.
 	Addresses []string
 	// Serving clusters are active and heard from recently; see cluster_is_serving.
@@ -55,8 +57,8 @@ type Plan struct {
 // cluster that reports it, so a paused or silent cluster keeps its records until a serving one takes them.
 // Each app domain's wildcard goes to its first claimant. Each region's S3 address and bucket wildcard, which
 // does not match the address, go to the region's first claimant that runs an object store, the only clusters
-// that hold buckets. A cluster with no address a record may point at claims nothing. Only names under allowed
-// are published.
+// that hold buckets. An object store with a hostname claims that name and none of its region's. A cluster
+// with no address a record may point at claims nothing. Only names under allowed are published.
 func Desired(clusters []Cluster, allowed []string) Plan {
 	var plan Plan
 	owners := map[string][]string{}
@@ -80,11 +82,14 @@ func Desired(clusters []Cluster, allowed []string) Plan {
 		if cluster.ObjectStore && !bucketRegion {
 			plan.Refused = append(plan.Refused, "region "+cluster.Region)
 		}
+		if bucketRegion && cluster.ObjectStoreHostname != "" {
+			claim(normalize(cluster.ObjectStoreHostname), targets)
+		}
 		for _, domain := range cluster.Domains {
 			domain = normalize(domain)
 			claim(wildcardPrefix+domain, targets)
-			if bucketRegion {
-				endpoint := appdomain.S3Label + "." + cluster.Region + "." + domain
+			if bucketRegion && cluster.ObjectStoreHostname == "" {
+				endpoint := bucketaddress.RegionHost(cluster.Region, domain)
 				claim(endpoint, targets)
 				claim(wildcardPrefix+endpoint, targets)
 			}

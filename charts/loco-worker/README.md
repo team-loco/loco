@@ -93,7 +93,9 @@ certManager:
     kind: ClusterIssuer
 ```
 
-To use an existing TLS Secret, set its name. This skips the chart's Certificates and ClusterIssuer. The supplied Secret must exist in the release's namespace and cover every configured Gateway hostname. Every HTTPS listener serves it, so with more than one app domain the listeners' certificates overlap and Envoy Gateway serves them HTTP/1.1 only. `objectStore.existingTLSSecret` does the same for the bucket listeners: its certificate must cover `s3.<global.region>.<domain>` and `*.s3.<global.region>.<domain>` of every app domain, and those listeners then serve HTTP/1.1 only.
+To use an existing TLS Secret, set its name. This skips the chart's Certificates and ClusterIssuer. The supplied Secret must exist in the release's namespace and cover every configured Gateway hostname. Every HTTPS listener serves it, so with more than one app domain the listeners' certificates overlap and Envoy Gateway serves them HTTP/1.1 only. `objectStore.existingTLSSecret` does the same for the bucket listeners: its certificate must cover `s3.<global.region>.<domain>` and `*.s3.<global.region>.<domain>` of every app domain, or `objectStore.hostname` when it is set, and those listeners then serve HTTP/1.1 only.
+
+`objectStore.hostname` serves every bucket of the worker at that one name, path-style, on one listener with one Certificate, in place of the `s3.<global.region>.<domain>` names. [One hostname for buckets](../../docs/content/reference/installation.md#one-hostname-for-buckets) covers its certificate, DNS, S3 clients and Cloudflare.
 
 ```yaml
 certManager:

@@ -148,14 +148,15 @@ func TestRegisterAndHeartbeatRecordTheClusterRoleAndObjectStore(t *testing.T) {
 	agentv1connect.RegisterAgentServiceHandler(rpcServer, server)
 	transport := connectinprocess.New(rpcServer)
 	registerClient := agentv1connect.NewAgentServiceClient(connect.NewClient(transport))
-	register := func(role clusterv1.ClusterRole, objectStore bool) {
+	register := func(role clusterv1.ClusterRole, objectStore bool, hostname string) {
 		t.Helper()
 		req := &agentv1.RegisterRequest{
-			AgentVersion: "test",
-			Region:       testRegion,
-			Role:         role,
-			ClusterKey:   f.clusterID.String(),
-			ObjectStore:  objectStore,
+			AgentVersion:        "test",
+			Region:              testRegion,
+			Role:                role,
+			ClusterKey:          f.clusterID.String(),
+			ObjectStore:         objectStore,
+			ObjectStoreHostname: hostname,
 		}
 		ctx := agentContext(f.ctx, t, f.clusterID)
 		resp, err := registerClient.Register(ctx, req)
@@ -184,11 +185,24 @@ func TestRegisterAndHeartbeatRecordTheClusterRoleAndObjectStore(t *testing.T) {
 		return stored
 	}
 
-	register(clusterv1.ClusterRole_CLUSTER_ROLE_APPS, true)
+	storeHostname := func() string {
+		t.Helper()
+		var stored string
+		if err := f.pool.QueryRow(f.ctx, `SELECT object_store_hostname FROM clusters WHERE id = $1`, f.clusterID).
+			Scan(&stored); err != nil {
+			t.Fatalf("read object store hostname: %v", err)
+		}
+		return stored
+	}
+
+	register(clusterv1.ClusterRole_CLUSTER_ROLE_APPS, true, testStoreHostname)
+	if got := storeHostname(); got != testStoreHostname {
+		t.Fatalf("object store hostname = %q after the agent registered with %s", got, testStoreHostname)
+	}
 	if got := role(); got != genDb.ClusterRoleApps || !objectStore() {
 		t.Fatalf("role = %s, object store %t after the agent registered as apps with one", got, objectStore())
 	}
-	register(clusterv1.ClusterRole_CLUSTER_ROLE_BUILDS, false)
+	register(clusterv1.ClusterRole_CLUSTER_ROLE_BUILDS, false, "")
 	if got := role(); got != genDb.ClusterRoleBuilds || objectStore() {
 		t.Fatalf("role = %s, object store %t after the agent registered as builds without one", got, objectStore())
 	}
@@ -199,14 +213,16 @@ func TestRegisterAndHeartbeatRecordTheClusterRoleAndObjectStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, heartbeat := range []*agentv1.Heartbeat{{}, {Role: clusterv1.ClusterRole_CLUSTER_ROLE_ALL, ObjectStore: true}} {
+	for _, heartbeat := range []*agentv1.Heartbeat{{}, {
+		Role: clusterv1.ClusterRole_CLUSTER_ROLE_ALL, ObjectStore: true, ObjectStoreHostname: testStoreHostname,
+	}} {
 		message := &agentv1.SyncRequest{Message: &agentv1.SyncRequest_Heartbeat{Heartbeat: heartbeat}}
 		if err := stream.Send(message); err != nil {
 			t.Fatalf("send heartbeat: %v", err)
 		}
 	}
-	waitFor(t, "role all and an object store after a heartbeat reporting both", func() bool {
-		return role() == genDb.ClusterRoleAll && objectStore()
+	waitFor(t, "role all and an object store with a hostname after a heartbeat reporting them", func() bool {
+		return role() == genDb.ClusterRoleAll && objectStore() && storeHostname() == testStoreHostname
 	})
 }
 

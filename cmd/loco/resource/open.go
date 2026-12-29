@@ -52,6 +52,9 @@ Examples:
 func publicURL(resource *resourcev1.Resource, environmentID string) string {
 	for _, domain := range resource.GetDomains() {
 		if domain.GetEnvironmentId() == environmentID {
+			if address := domain.GetBucketAddress(); address != nil {
+				return address.GetUrl()
+			}
 			return "https://" + domain.GetDomain()
 		}
 	}
