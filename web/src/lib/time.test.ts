@@ -98,7 +98,7 @@ import {
 	formatMonthYear,
 	parseClockInput,
 	timeAxis,
-	fitTimeAxis,
+	fitTimeTicks,
 	timeZoneLabel,
 } from "./time";
 
@@ -137,13 +137,21 @@ test("drops a round tick closer to either end than one step", () => {
 test("fits round ticks to the width the labels need", () => {
 	const to = Date.UTC(2026, 9, 20, 18, 21);
 	const from = to - DAY_MS;
-	const label = (t: number) => formatAxisTime(t, from, to, utcPref24);
-	const wide = fitTimeAxis(from, to, utcPref24, 1000, 6.6, 16).map(label);
-	expect(wide).toEqual(["Oct 19 18:21", "Oct 20 00:00", "03:00", "06:00", "09:00", "12:00", "15:00", "Oct 20 18:21"]);
-	const narrow = fitTimeAxis(from, to, utcPref24, 300, 6.6, 16);
+	const wide = fitTimeTicks(from, to, utcPref24, 2000, 6.6);
+	expect(wide.map((t) => formatAxisTime(t, from, to, utcPref24))).toEqual([
+		"Oct 19 18:21",
+		"Oct 20 00:00",
+		"03:00",
+		"06:00",
+		"09:00",
+		"12:00",
+		"15:00",
+		"Oct 20 18:21",
+	]);
+	expect(fitTimeTicks(from, to, utcPref24, undefined, 6.6)).toEqual(wide);
+	const narrow = fitTimeTicks(from, to, utcPref24, 300, 6.6);
+	expect(narrow).toEqual(timeAxis(from, to, utcPref24, 2));
 	expect(narrow.length).toBeLessThan(wide.length);
-	expect(narrow[0]).toBe(from);
-	expect(narrow.at(-1)).toBe(to);
 });
 
 test("parses clock input without changing midnight and noon", () => {

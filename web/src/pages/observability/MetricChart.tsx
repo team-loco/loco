@@ -1,9 +1,8 @@
 import { loneSampleDot } from "@/lib/chart-dot";
-import { axisTimeTick } from "@/components/design/axis-time-tick";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { Fragment, type ReactNode, useRef, useState } from "react";
 import { ListIcon } from "lucide-react";
-import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis, useChartWidth, usePlotArea } from "recharts";
+import { CartesianGrid, Line, LineChart, ReferenceLine, YAxis, usePlotArea } from "recharts";
 
 import { Button } from "@/components/design/Button";
 import { type ChartConfig, ChartContainer, ChartTooltip } from "@/components/design/Chart";
@@ -22,7 +21,8 @@ import { formatPercent, quarterAxis } from "@/lib/compute-chart";
 import { type LimitStep, limitAt } from "@/lib/limit-history";
 import { trafficAxis } from "@/lib/traffic";
 import { cn } from "@/lib/utils";
-import { fitTimeAxis, formatAxisTime, formatDateTime } from "@/lib/time";
+import { formatDateTime } from "@/lib/time";
+import { ChartTimeAxis } from "@/components/design/ChartTimeAxis";
 
 export interface ChartSeries {
 	key: string;
@@ -63,9 +63,7 @@ const LABEL_HEIGHT_PX = 14;
 /** Width of one 10.5px monospace tick character, and the room around the label. */
 const AXIS_CHAR_WIDTH = 6.6;
 const AXIS_PADDING = 8;
-/** Least room between two x-axis labels. */
-const TICK_GAP = 16;
-const LIMIT_COLOR = "color-mix(in oklab, var(--err) 55%, transparent)";
+export const LIMIT_COLOR = "color-mix(in oklab, var(--err) 55%, transparent)";
 
 type Datum = { t: number; [series: string]: number };
 
@@ -87,37 +85,6 @@ function axisValueTick(format: (value: number) => string) {
 			</text>
 		);
 	};
-}
-
-/** The x axis with as many round times as their labels leave room for. */
-function TimeAxis({ from, to, yAxisWidth }: { from: number; to: number; yAxisWidth: number }) {
-	const timePref = useTimePreferences();
-	const chartWidth = useChartWidth();
-	const ticks = fitTimeAxis(
-		from,
-		to,
-		timePref,
-		Math.max(0, (chartWidth ?? 0) - yAxisWidth - MARGIN),
-		AXIS_CHAR_WIDTH,
-		TICK_GAP,
-	);
-	return (
-		<XAxis
-			dataKey="t"
-			type="number"
-			scale="time"
-			domain={[from, to]}
-			allowDataOverflow
-			ticks={ticks}
-			interval="preserveStartEnd"
-			minTickGap={0}
-			tickLine={false}
-			height={X_AXIS_HEIGHT}
-			axisLine={{ stroke: "var(--line)" }}
-			tickFormatter={(time: number) => formatAxisTime(time, from, to, timePref)}
-			tick={axisTimeTick(from, to, timePref, 10.5)}
-		/>
-	);
 }
 
 /** Deployment lines and labels drawn over the plot, merged where their labels would overlap. */
@@ -415,7 +382,7 @@ export function MetricChart({
 							}}
 						>
 							<CartesianGrid vertical={false} stroke="var(--line)" />
-							<TimeAxis from={from} to={to} yAxisWidth={axisWidth} />
+							<ChartTimeAxis from={from} to={to} dataKey="t" inset={axisWidth + MARGIN} height={X_AXIS_HEIGHT} />
 							<YAxis
 								domain={[0, axis.maximum]}
 								ticks={axis.ticks}

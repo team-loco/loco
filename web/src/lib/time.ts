@@ -171,7 +171,6 @@ export function formatFullTime(ms: number, withMs: boolean, pref: TimePreference
 }
 
 const TWELVE_HOUR_TICK_TARGET = 5;
-const MIN_FIT_STEPS = 2;
 const AXIS_MINUTES = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 10080];
 
 /** Tick times across [from, to]: both ends plus round times between, at most `maxSteps` intervals apart end to end. */
@@ -206,26 +205,21 @@ export function timeAxis(from: number, to: number, pref: TimePreferences, maxSte
 	return all.length >= 3 ? all : [from, from + (to - from) / 2, to];
 }
 
-/** Tick times that leave room for their labels in a plot `widthPx` wide, as many as fit up to the usual eight intervals. */
-export function fitTimeAxis(
+/**
+ * Round ticks that leave room for their labels in a plot `widthPx` wide. Edge labels anchor to their tick, so
+ * ticks sit two label widths apart. Without a width, the usual ticks.
+ */
+export function fitTimeTicks(
 	from: number,
 	to: number,
 	pref: TimePreferences,
-	widthPx: number,
+	widthPx: number | undefined,
 	charPx: number,
-	gapPx: number,
-): number[] {
-	// Labels centre on their tick, except the first and last, which sit inside the plot's edges.
-	const crowded = (ticks: number[]) =>
-		ticks.slice(1).some((t, i) => {
-			const [before, after] = [ticks[i]!, t].map((tick) => formatAxisTime(tick, from, to, pref).length * charPx);
-			const reach = (i === 0 ? before! : before! / 2) + (i === ticks.length - 2 ? after! : after! / 2);
-			return ((t - ticks[i]!) / (to - from)) * widthPx < reach + gapPx;
-		});
-	let ticks = timeAxis(from, to, pref);
-	for (let steps = 8; steps > MIN_FIT_STEPS && ticks.length > 2 && crowded(ticks); steps--)
-		ticks = timeAxis(from, to, pref, steps - 1);
-	return ticks;
+) {
+	const ticks = timeAxis(from, to, pref);
+	if (widthPx === undefined || widthPx <= 0) return ticks;
+	const widest = Math.max(...ticks.map((t) => formatAxisTime(t, from, to, pref).length)) * charPx;
+	return timeAxis(from, to, pref, Math.max(2, Math.floor(widthPx / (2 * widest))));
 }
 
 /**
@@ -237,7 +231,8 @@ export function formatAxisTime(ms: number, from: number, to: number, pref: TimeP
 	if (formatIsoDate(from, pref) !== formatIsoDate(to, pref)) {
 		const p = parts(ms, pref);
 		const startsDay = p.hour === 0 && p.minute === 0;
-		if (ms === from || ms === to || startsDay) return `${formatMonthDay(ms, pref)} ${formatHourMinute(ms, pref)}`;
+		const carriesDate = ms === from || ms === to || startsDay;
+		if (carriesDate) return `${formatMonthDay(ms, pref)} ${formatHourMinute(ms, pref)}`;
 	}
 	return formatHourMinute(ms, pref);
 }

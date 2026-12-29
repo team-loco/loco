@@ -1,0 +1,54 @@
+import { XAxis, useChartWidth } from "recharts";
+
+import { axisTimeTick } from "@/components/design/axis-time-tick";
+import { fitTimeTicks, formatAxisTime } from "@/lib/time";
+import { useTimePreferences } from "@/lib/useTimePreferences";
+
+/** Width of one monospace label character per pixel of font size. */
+const CHAR_PER_FONT_PX = 0.63;
+
+/** A chart's x axis with as many round times as its labels leave room for; `inset` is the width the chart gives to its other axes and margins. */
+export function ChartTimeAxis({
+	from,
+	to,
+	dataKey,
+	inset,
+	fontSize = 10.5,
+	height,
+	axisLine = true,
+}: {
+	from: number;
+	to: number;
+	dataKey: string;
+	inset: number;
+	fontSize?: number;
+	height?: number;
+	axisLine?: boolean;
+}) {
+	const timePref = useTimePreferences();
+	const chartWidth = useChartWidth();
+	const ticks = fitTimeTicks(
+		from,
+		to,
+		timePref,
+		chartWidth === undefined ? undefined : chartWidth - inset,
+		fontSize * CHAR_PER_FONT_PX,
+	);
+	return (
+		<XAxis
+			dataKey={dataKey}
+			type="number"
+			scale="time"
+			domain={[from, to]}
+			allowDataOverflow
+			ticks={ticks}
+			interval="preserveStartEnd"
+			minTickGap={0}
+			tickLine={false}
+			axisLine={axisLine ? { stroke: "var(--line)" } : false}
+			{...(height === undefined ? {} : { height })}
+			tickFormatter={(time: number) => formatAxisTime(time, from, to, timePref)}
+			tick={axisTimeTick(from, to, timePref, fontSize)}
+		/>
+	);
+}

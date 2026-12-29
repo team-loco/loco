@@ -3,14 +3,15 @@ import { useMemo, useState } from "react";
 import type { TraceSpan } from "@gen/loco/observability/v1/observability_pb";
 import { useQueries } from "@tanstack/react-query";
 import { useTransport } from "@connectrpc/connect-query";
-import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, XAxis, YAxis } from "recharts";
+import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, YAxis } from "recharts";
 import { PartialError } from "@/components/design/ErrorState";
 import { ChartContainer, ChartTooltip } from "@/components/design/Chart";
 import { Spinner } from "@/components/design/Spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
-import { formatHourMinute, timeAxis } from "@/lib/time";
+import { formatHourMinute } from "@/lib/time";
+import { ChartTimeAxis } from "@/components/design/ChartTimeAxis";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { limitAxis } from "@/lib/compute-chart";
 import { BYTES_PER_MI, MILLI_PER_CORE, formatCpu, formatMemory } from "@/lib/quantity";
@@ -243,17 +244,13 @@ export function Infrastructure({
 													}}
 												>
 													<CartesianGrid vertical={false} stroke="var(--line)" />
-													<XAxis
+													<ChartTimeAxis
+														from={from}
+														to={to}
 														dataKey="time"
-														type="number"
-														domain={[from, to]}
-														ticks={timeAxis(from, to, timePref)}
-														tickFormatter={(time: number) => formatHourMinute(time, timePref)}
-														tickLine={false}
-														axisLine={false}
-														minTickGap={30}
+														inset={AXIS_WIDTH + PLOT_RIGHT}
 														height={X_AXIS_HEIGHT}
-														allowDataOverflow
+														axisLine={false}
 													/>
 													<YAxis
 														{...(axis === undefined
