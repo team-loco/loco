@@ -1,3 +1,4 @@
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { type TimePreferences, formatDate, maybeTsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { useMutation, useQuery } from "@connectrpc/connect-query";
@@ -240,17 +241,19 @@ export function OrgTab({
 		pageSize: NAMED_WITH_RESOURCES,
 		includeTotalCount: true,
 	});
+	const listedError = useHeldError(listed.query.error, retrying(listed.query));
+	const withResourcesError = useHeldError(withResources.error, retrying(withResources));
 	const [newOpen, setNewOpen] = useState(false);
 	const [deleteOpen, setDeleteOpen] = useState(false);
 
 	const workspaceList = ((): ReactNode => {
-		if (listed.query.isError && rows.length === 0) {
+		if (listedError !== null && rows.length === 0) {
 			return (
 				<div className="px-3 py-3">
 					<PartialError
 						title="Couldn’t load the workspaces"
 						detail="The list is missing, not empty."
-						error={listed.query.error}
+						error={listedError}
 						onRetry={listed.query.refetch}
 					/>
 				</div>
@@ -462,11 +465,11 @@ export function OrgTab({
 			<GitHubSection orgId={org.id} canWrite={canWrite} />
 
 			<SettingsSection id="organization-danger" title="Danger zone">
-				{withResources.isError && (
+				{withResourcesError !== null && (
 					<PartialError
 						title="Couldn’t check the workspaces"
 						detail="Whether any still have resources is unknown, so deletion is blocked."
-						error={withResources.error}
+						error={withResourcesError}
 						onRetry={withResources.refetch}
 					/>
 				)}

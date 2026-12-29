@@ -5,6 +5,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
 import { FactChips } from "@/components/design/FactChips";
+import { failedRead } from "@/hooks/useHeldError";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { MARKER_DEPLOYMENTS } from "@/lib/deploy-markers";
 import { HOUR_MS } from "@/lib/obs-time";
@@ -73,8 +74,8 @@ export function ServicesGroup({
 				traffic: {
 					points: trafficPoints([traffic.data ?? []]),
 					deploys: Map.groupBy(deployBuckets ?? [], (b) => b.resourceId),
-					loading: traffic.isLoading,
-					failed: traffic.error !== null,
+					loading: traffic.isLoading && !failedRead(traffic),
+					failed: failedRead(traffic),
 				},
 				buckets: NO_BUCKET_USAGE,
 			}}

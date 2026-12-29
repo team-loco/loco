@@ -18,7 +18,7 @@ import { SegmentedChoice } from "@/components/design/SegmentedChoice";
 import { SearchInput } from "@/components/design/SearchInput";
 import { ToggleChip } from "@/components/design/ToggleChip";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
-import { useHeldError } from "@/hooks/useHeldError";
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { aroundWindow, resolveWindow, stepSeconds, windowSpan } from "@/lib/obs-time";
 import { msToTimestamp } from "@/lib/time";
 import { formatCpu, formatMemory, BYTES_PER_MI, MILLI_PER_CORE } from "@/lib/quantity";
@@ -326,6 +326,7 @@ export function MetricsView() {
 		allMetricsFailed ? metricQueries[0]!.error : null,
 		metricsFetching && !metricsRecovered,
 	);
+	const regionError = useHeldError(regionQuery.error, retrying(regionQuery));
 	let selectionError: ReactNode;
 	if (selectedError !== null)
 		selectionError = (
@@ -333,16 +334,11 @@ export function MetricsView() {
 				{getErrorMessage(selectedError, "Could not load selected resources")}
 			</p>
 		);
-	if (regionQuery.error !== null) {
+	if (regionError !== null) {
 		return (
 			<>
 				<ViewHeader />
-				<ErrorState
-					error={regionQuery.error}
-					what="resources"
-					rpc={listWorkspaceResources}
-					onRetry={regionQuery.refetch}
-				/>
+				<ErrorState error={regionError} what="resources" rpc={listWorkspaceResources} onRetry={regionQuery.refetch} />
 			</>
 		);
 	}

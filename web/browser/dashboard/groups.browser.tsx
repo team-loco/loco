@@ -253,6 +253,21 @@ test("a bucket without metrics shows dashes", async () => {
 	await expect.element(row.getByText("12.4 GiB")).not.toBeInTheDocument();
 });
 
+test("bucket usage that fails to load reads Unavailable instead of a dash", async () => {
+	const api = groupsApi().on(ObservabilityService, {
+		queryMetrics: () => {
+			throw new ConnectError("metrics unavailable", Code.Internal);
+		},
+		queryRequestMetrics: () => {
+			throw new ConnectError("metrics unavailable", Code.Internal);
+		},
+	});
+	await setup("resources", desktop, api);
+	const row = page.getByRole("table", { name: "Buckets", exact: true }).getByRole("row").filter({ hasText: "uploads" });
+	await expect.poll(() => row.getByText("Unavailable", { exact: true }).elements()).toHaveLength(2);
+	expect(row.getByText("—", { exact: true }).elements()).toHaveLength(0);
+});
+
 test("the bucket row menu browses, copies the address and the endpoint and opens settings", async () => {
 	const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
 	try {
@@ -762,6 +777,18 @@ test("jobs keep their reservations when the services fail to load", async () => 
 	await setup("resources", desktop, api, "?env=production&jobCols=status,reserved-cpu");
 	const row = page.getByRole("table", { name: "Jobs", exact: true }).getByRole("row").filter({ hasText: job.name });
 	await expect.element(row).toMatchTextContent("0.25 vCPU");
+});
+
+test("reservations that fail to load read Unavailable in their cells and leave the table in place", async () => {
+	const api = groupsApi().on(ResourceService, {
+		listResourceAllocations: () => {
+			throw new ConnectError("reservations unavailable", Code.Internal);
+		},
+	});
+	await setup("resources", desktop, api, "?env=production&jobCols=status,reserved-cpu");
+	const row = page.getByRole("table", { name: "Jobs", exact: true }).getByRole("row").filter({ hasText: job.name });
+	await expect.element(row).toMatchTextContent("Unavailable");
+	expect(page.getByRole("alert").elements()).toHaveLength(0);
 });
 
 test("with only buckets shown the reservations request names no resource", async () => {

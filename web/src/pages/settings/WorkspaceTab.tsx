@@ -1,3 +1,4 @@
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { charCount, clampChars } from "@/lib/characters";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { callUnaryMethod, useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
@@ -62,14 +63,16 @@ export function WorkspaceTab({
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
 	const transport = useTransport();
-	const { data, isLoading, error, refetch } = useQuery(getWorkspace, { workspaceId });
+	const query = useQuery(getWorkspace, { workspaceId });
+	const { data, isLoading, refetch } = query;
+	const error = useHeldError(query.error, retrying(query));
 	const update = useMutation(updateWorkspace);
 	const remove = useMutation(deleteWorkspace);
 
 	const [deleteOpen, setDeleteOpen] = useState(false);
 
 	const ws = data?.workspace;
-	if (isLoading) return <SettingsSkeleton />;
+	if (isLoading && error === null) return <SettingsSkeleton />;
 	if (!ws) return <ErrorState error={error} what="settings" rpc={getWorkspace} onRetry={refetch} />;
 
 	const current: WorkspaceDraft = draft ?? { name: ws.name, desc: ws.description };

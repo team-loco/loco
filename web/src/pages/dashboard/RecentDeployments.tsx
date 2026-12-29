@@ -12,6 +12,7 @@ import {
 import { DeploymentListView, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { DeploymentsFilter, type DashboardWidget, type DeploymentsWidget } from "@gen/loco/user/v1/preferences_pb";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { DeploymentMessageCell, DeploymentWhen } from "@/components/design/DeploymentOrigin";
@@ -264,7 +265,7 @@ export function RecentDeployments({
 	const rows = groupRollouts(listed.data?.deployments ?? [], (listed.data?.nextPageToken ?? "") !== "")
 		.slice(0, settings.rows)
 		.flatMap((rollout) => rolloutRows(rollout, openId));
-	const error = listed.error ?? charted.error;
+	const error = useHeldError(listed.error ?? charted.error, retrying(listed) || retrying(charted));
 	// A failed refresh leaves the loaded rows in place.
 	const nothingToShow = listed.data === undefined || rows.length === 0;
 	const noRows = total === 0 && rows.length === 0;

@@ -1,3 +1,4 @@
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { maybeTsMs } from "@/lib/time";
 import { useQuery } from "@connectrpc/connect-query";
 import { getClusterOperations } from "@gen/loco/cluster/v1/cluster-ClusterAdminService_connectquery";
@@ -27,20 +28,21 @@ export function ClusterOperations({ clusterId, healthMessage = "" }: { clusterId
 	const healthIssue = healthMessage !== "";
 	const health = healthIssue ? <p className="m-0 px-5 py-4 text-[13px] text-fg2">{healthMessage}</p> : null;
 	const result = useQuery(getClusterOperations, { clusterId }, { refetchInterval: 30_000 });
-	if (result.isLoading)
+	const error = useHeldError(result.error, retrying(result));
+	if (result.isLoading && error === null)
 		return (
 			<Section title="Issues">
 				{health}
 				<Skeleton className="m-5 h-40" />
 			</Section>
 		);
-	if (result.error !== null)
+	if (error !== null)
 		return (
 			<Section title="Issues">
 				{health}
 				<div className="p-5">
 					<ErrorState
-						error={result.error}
+						error={error}
 						what="cluster issues"
 						rpc={getClusterOperations}
 						onRetry={async () => await result.refetch()}

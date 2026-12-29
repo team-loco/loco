@@ -25,6 +25,7 @@ import {
 } from "nuqs";
 import { useLocation, useParams, useSearchParams } from "react-router";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
 import { ErrorState } from "@/components/design/ErrorState";
 import { PickFilter } from "@/components/design/FilterPopover";
@@ -286,8 +287,9 @@ export function Audit({ system = false }: { system?: boolean }) {
 	const first = rows[0];
 	const last = rows.at(-1);
 	const loading = choicesLoading || query.isLoading;
-	const filterRejected = auditFilterViolations(query.error).length > 0;
-	const loadError = filterRejected ? null : query.error;
+	const queryError = useHeldError(query.error, retrying(query));
+	const filterRejected = auditFilterViolations(queryError).length > 0;
+	const loadError = filterRejected ? null : queryError;
 	const showRows = !filterRejected && loadError === null;
 	const timeWindow: TimeWindow = custom ? { kind: "absolute", from, to } : { kind: "relative", spanMs: range.ms };
 	const setWindow = (next: TimeWindow) => {
@@ -449,7 +451,7 @@ export function Audit({ system = false }: { system?: boolean }) {
 						}}
 					/>
 				)}
-				{filterRejected && query.error !== null && <AuditFilterError error={query.error} onFix={fixFilter} />}
+				{filterRejected && queryError !== null && <AuditFilterError error={queryError} onFix={fixFilter} />}
 				{showRows && (
 					<AuditTable
 						rows={rows}

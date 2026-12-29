@@ -6,6 +6,7 @@ import { ArrowRightIcon, RocketIcon, ScrollTextIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
 import { EmptyState } from "@/components/design/EmptyState";
 import { ErrorState } from "@/components/design/ErrorState";
@@ -139,7 +140,11 @@ function ChartBody({
 	});
 
 	const results = [...reads, ...limits];
-	const error = selection.error ?? results.find((r) => r.error !== null)?.error ?? null;
+	const readError = useHeldError(
+		results.find((r) => r.error !== null)?.error ?? null,
+		results.some((r) => retrying(r)),
+	);
+	const error = selection.error ?? readError;
 	const line = usagePoints(
 		metric,
 		reads.map((r) => r.data ?? []),

@@ -21,6 +21,7 @@ import { deleteResource } from "@gen/loco/resource/v1/resource-ResourceService_c
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { DeleteResourceDialog } from "@/components/DeleteResourceDialog";
 import { Button } from "@/components/design/Button";
 import { Dialog } from "@/components/design/Dialog";
@@ -203,6 +204,7 @@ export function JobPage({
 		bucketCount: BUCKETS[chartRange],
 		nowMs,
 	});
+	const activityError = useHeldError(activityQuery.error, retrying(activityQuery));
 	const activity = activityQuery.data?.jobs.find((c) => c.resourceId === resource.id);
 	const last = activity?.lastFinishedRun ?? snapshot.last;
 	const upcoming = (activity?.nextRuns ?? []).map((t) => maybeTsMs(t) ?? 0);
@@ -445,7 +447,7 @@ export function JobPage({
 							<JobChart
 								activity={activity}
 								loading={activityQuery.isPending}
-								error={activityQuery.error}
+								error={activityError}
 								onRetry={activityQuery.refetch}
 								range={chartRange}
 								onRange={(next) => void setParams({ runs: next }, { history: "replace" })}

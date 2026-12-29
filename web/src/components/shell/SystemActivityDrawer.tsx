@@ -4,6 +4,7 @@ import type { Event } from "@gen/loco/event/v1/event_pb";
 import { parseAsString, useQueryState } from "nuqs";
 import { Link } from "react-router";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
 import { ErrorState } from "@/components/design/ErrorState";
 import { FactChips } from "@/components/design/FactChips";
@@ -46,17 +47,18 @@ function SystemEvents() {
 		},
 	);
 	const { hasNextPage, isFetchingNextPage, fetchNextPage } = pages;
-	if (pages.isLoading)
+	const error = useHeldError(pages.error, retrying(pages));
+	if (pages.isLoading && error === null)
 		return (
 			<li>
 				<Skeleton className="h-28" />
 			</li>
 		);
-	if (pages.error !== null)
+	if (error !== null)
 		return (
 			<li>
 				<ErrorState
-					error={pages.error}
+					error={error}
 					what="system activity"
 					rpc={listEvents}
 					scope="installation"

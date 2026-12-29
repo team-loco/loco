@@ -1,4 +1,5 @@
 import { keepPreviousData } from "@tanstack/react-query";
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useShownPage } from "@/hooks/useTokenPage";
 import { create } from "@bufbuild/protobuf";
 import { useQuery } from "@connectrpc/connect-query";
@@ -44,6 +45,7 @@ export function OrgWorkspaces({ orgId }: { orgId: string }) {
 			resourceCount: row.resourceCount,
 		}),
 	);
+	const error = useHeldError(result.error, retrying(result));
 	const coverage = result.data?.coverage;
 	const columns = ([false, true] as const).map((memory): DataColumn<Workspace> => ({
 		id: memory ? "memory" : "cpu",
@@ -86,11 +88,11 @@ export function OrgWorkspaces({ orgId }: { orgId: string }) {
 			}
 		>
 			<ReservationCoverage coverage={coverage} />
-			{result.isLoading && <Skeleton className="m-5 h-40" />}
-			{result.error !== null && (
+			{result.isLoading && error === null && <Skeleton className="m-5 h-40" />}
+			{error !== null && (
 				<div className="p-5">
 					<ErrorState
-						error={result.error}
+						error={error}
 						what="workspace reservations"
 						rpc={listWorkspaceAllocations}
 						onRetry={async () => await result.refetch()}

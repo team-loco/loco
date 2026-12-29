@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { Route, Routes } from "react-router";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -169,4 +170,41 @@ test("slash focuses page search and allows immediate typing", async () => {
 	await expect.element(search).toHaveValue("checkout");
 	await userEvent.keyboard("/");
 	await expect.element(search).toHaveValue("checkout/");
+});
+
+test("retrying the environments keeps the error and its Retry button until the request settles", async () => {
+	const api = fixture();
+	const failedRetry = api.hold<Record<string, never>>();
+	const recoveredRetry = api.hold<{
+		environments: { id: string; workspaceId: string; name: string; slug: string }[];
+	}>();
+	let reads = 0;
+	api.on(EnvironmentService, {
+		listEnvironments: async () => {
+			reads += 1;
+			if (reads === 1) throw new ConnectError("store is down", Code.Internal);
+			if (reads === 2) return await failedRetry.response;
+			return await recoveredRetry.response;
+		},
+	});
+	await setup(api);
+	const error = page.getByRole("alert");
+	const retry = page.getByRole("button", { name: "Retry", exact: true });
+	const retrying = page.getByRole("button", { name: /Retrying$/ });
+	await expect.element(error).toMatchTextContent("Couldn’t load environments");
+	await retry.click();
+	await expect.poll(() => reads).toBe(2);
+	await expect.element(retrying).toHaveAttribute("aria-busy", "true");
+	await expect.element(error).toMatchTextContent("Couldn’t load environments");
+	failedRetry.fail(new ConnectError("store is down", Code.Internal));
+	await expect.element(retry).toBeEnabled();
+	await retry.click();
+	await expect.poll(() => reads).toBe(3);
+	await expect.element(retrying).toHaveAttribute("aria-busy", "true");
+	await expect.element(error).toMatchTextContent("Couldn’t load environments");
+	recoveredRetry.release({
+		environments: [{ id: "env-1", workspaceId: "ws-1", name: "production", slug: "production" }],
+	});
+	await expect.element(page.getByText("DATABASE_URL", { exact: true })).toBeVisible();
+	await expect.element(error).not.toBeInTheDocument();
 });

@@ -4,6 +4,7 @@ import { BuildStatus, type Build } from "@gen/loco/build/v1/build_pb";
 import type { BuildsWidget, DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
 import { useNavigate } from "react-router";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";
 import { ErrorState } from "@/components/design/ErrorState";
@@ -129,6 +130,7 @@ export function RecentBuilds({
 				q.state.data?.builds.some((b) => !isBuildFinished(b.status)) === true ? POLL_MS : IDLE_POLL_MS,
 		},
 	);
+	const listedError = useHeldError(listed.error, retrying(listed));
 	// Until the chosen resources are found, the key is the one every resource is read with.
 	const data = selection.ready ? listed.data : undefined;
 	const table = useDataTable("dashboard-builds", {
@@ -137,7 +139,7 @@ export function RecentBuilds({
 		getRowId: (build) => build.id,
 	});
 	// A failed refresh leaves the loaded rows in place.
-	const failure = data === undefined ? (selection.error ?? listed.error) : null;
+	const failure = data === undefined ? (selection.error ?? listedError) : null;
 	return (
 		<Section title="Builds" meta={<WidgetNotes widget={widget} scope={scope} selection={selection} />}>
 			{selection.gone ? (

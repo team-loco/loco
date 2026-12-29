@@ -5,6 +5,7 @@ import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_
 import type { Workspace } from "@gen/loco/workspace/v1/workspace_pb";
 import { useQuery as useTanstackQuery } from "@tanstack/react-query";
 import { Building2Icon, LayersIcon, UserIcon } from "lucide-react";
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { toast } from "@/lib/toast";
 import { startTransition, useEffect, useState } from "react";
 import { useQueryStates } from "nuqs";
@@ -68,6 +69,7 @@ export function Settings() {
 		...orgMembersOptions(transport, orgId),
 		enabled: orgId !== "" && canReadOrg,
 	});
+	const orgError = useHeldError(orgQuery.error, retrying(orgQuery));
 	const org = orgQuery.data?.organization;
 	const users = (membersQuery.data?.members ?? []).flatMap((m) => (m.user ? [m.user] : []));
 	const currentWs = workspaceQuery.data?.workspace;
@@ -143,10 +145,10 @@ export function Settings() {
 				</ToggleGroupItem>
 			</ToggleGroup>
 
-			{scope === "org" && orgQuery.error !== null && (
-				<ErrorState error={orgQuery.error} what="settings" rpc={getOrg} scope="role" onRetry={orgQuery.refetch} />
+			{scope === "org" && orgError !== null && (
+				<ErrorState error={orgError} what="settings" rpc={getOrg} scope="role" onRetry={orgQuery.refetch} />
 			)}
-			{((scopes.isLoading && scope !== "personal") || (scope === "org" && orgQuery.error === null && !org)) && (
+			{((scopes.isLoading && scope !== "personal") || (scope === "org" && orgError === null && !org)) && (
 				<SettingsSkeleton />
 			)}
 			{!scopes.isLoading && scope === "workspace" && !readsWorkspace(workspaceId) && (

@@ -3,6 +3,7 @@ import { useQueries } from "@tanstack/react-query";
 import { parseAsStringLiteral, useQueryStates } from "nuqs";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 
+import { failedRead, retrying, useHeldError } from "@/hooks/useHeldError";
 import { EmptyState } from "@/components/design/EmptyState";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
@@ -110,7 +111,12 @@ export function UsageSection({ resource, environmentId }: { resource: Resource; 
 		],
 	});
 	const results = [traffic, size, objects];
-	const loading = results.some((result) => result.isLoading);
+	const errors = {
+		traffic: useHeldError(traffic.error, retrying(traffic)),
+		size: useHeldError(size.error, retrying(size)),
+		objects: useHeldError(objects.error, retrying(objects)),
+	};
+	const loading = [traffic, size, objects].some((result) => result.isLoading && !failedRead(result));
 	const endMs = Math.max(...results.map((result) => result.dataUpdatedAt));
 	const rows = usageRows(traffic.data, size.data, objects.data, stepMs, { startMs: endMs - spanMs, endMs });
 	const toggle = (
@@ -131,7 +137,7 @@ export function UsageSection({ resource, environmentId }: { resource: Resource; 
 		</ToggleGroup>
 	);
 	const queries = { traffic, size, objects };
-	const anyFailed = results.some((result) => result.error !== null);
+	const anyFailed = Object.values(errors).some((error) => error !== null);
 	return (
 		<Section title="Usage" actions={toggle} card={false}>
 			<StorageMeter storage={storage} />
@@ -145,7 +151,8 @@ export function UsageSection({ resource, environmentId }: { resource: Resource; 
 				<div className="grid grid-cols-1 gap-3 min-[1100px]:grid-cols-2">
 					{CHARTS.map((chart) => {
 						const query = queries[chart.source];
-						return query.error === null ? (
+						const error = errors[chart.source];
+						return error === null ? (
 							<UsageChart
 								key={chart.title}
 								title={chart.title}
@@ -159,7 +166,7 @@ export function UsageSection({ resource, environmentId }: { resource: Resource; 
 						) : (
 							<div key={chart.title} className={cn("rounded-card bg-panel", chart.className)}>
 								<ErrorState
-									error={query.error}
+									error={error}
 									what={chart.title.toLowerCase()}
 									rpc={chart.source === "traffic" ? requestMetricsRpc : metricsRpc}
 									onRetry={async () => await query.refetch()}

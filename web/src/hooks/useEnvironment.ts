@@ -8,6 +8,7 @@ import { useLocation } from "react-router";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 
 import { useOrgWorkspace } from "@/context/ContextProvider";
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useStoredValue } from "@/lib/useStorage";
 
@@ -37,7 +38,10 @@ export function useEnvironments(enabled = true) {
 	const {
 		data,
 		isLoading: environmentsLoading,
-		error,
+		error: queryError,
+		isFetching,
+		errorUpdatedAt,
+		dataUpdatedAt,
 		refetch,
 	} = useQuery(
 		listEnvironments,
@@ -45,6 +49,7 @@ export function useEnvironments(enabled = true) {
 		// A page that shows a loading state for this list unmounts its readers, so a retry on mount never ends.
 		{ enabled: enabled && canListEnvironments, retryOnMount: false },
 	);
+	const error = useHeldError(queryError, retrying({ isFetching, errorUpdatedAt, dataUpdatedAt }));
 	const environments = data?.environments ?? [];
 
 	const [storedEnv, storeEnv] = useStoredValue(storageKey(activeWorkspaceId ?? ""), "");
@@ -57,6 +62,8 @@ export function useEnvironments(enabled = true) {
 		void setEnvParam(env.slug);
 	};
 
+	const grantsLoading = hasResourceGrants && grantedResources.isLoading;
+	const listLoading = environmentsLoading && error === null;
 	return {
 		environments,
 		active,
@@ -65,7 +72,7 @@ export function useEnvironments(enabled = true) {
 		error,
 		refetch,
 		// A disabled query reports loading while another view fetches the same list.
-		isLoading: scopes.isLoading || (hasResourceGrants && grantedResources.isLoading) || environmentsLoading,
+		isLoading: scopes.isLoading || grantsLoading || listLoading,
 	};
 }
 

@@ -7,3 +7,20 @@ export function useHeldError<E>(error: E | null, fetching: boolean): E | null {
 	if (error === null && !fetching && held !== null) setHeld(null);
 	return error ?? (fetching ? held : null);
 }
+
+interface Read {
+	isError: boolean;
+	isFetching: boolean;
+	errorUpdatedAt: number;
+	dataUpdatedAt: number;
+}
+
+/** A read fetching again after its last answer was an error, which a refetch with no data clears. */
+export function retrying(read: Omit<Read, "isError">): boolean {
+	return read.isFetching && read.errorUpdatedAt > read.dataUpdatedAt;
+}
+
+/** A read whose last answer was an error, including while it retries. */
+export function failedRead(read: Read): boolean {
+	return read.isError || retrying(read);
+}

@@ -5,6 +5,7 @@ import { keepPreviousData } from "@tanstack/react-query";
 import { listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { DataTable, useDataTable } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";
 import { ErrorState } from "@/components/design/ErrorState";
@@ -86,6 +87,7 @@ function History({
 			refetchInterval: (q) => (q.state.data?.deployments.some((d) => isInFlight(d.status)) ? POLL_MS : IDLE_POLL_MS),
 		},
 	);
+	const error = useHeldError(history.error, retrying(history.query));
 	const deployments = history.query.data?.deployments ?? [];
 	const pager = tokenPager(tokens, history.nextPageToken, (next) => {
 		if (!history.query.isPlaceholderData) setTokens(next ?? []);
@@ -127,8 +129,8 @@ function History({
 		<Page>
 			<PageHeader title="Deployments" />
 			<Section filters={filters}>
-				{history.error !== null ? (
-					<ErrorState error={history.error} what="deployments" rpc={listDeployments} onRetry={history.query.refetch} />
+				{error !== null ? (
+					<ErrorState error={error} what="deployments" rpc={listDeployments} onRetry={history.query.refetch} />
 				) : (
 					<>
 						<DataTable

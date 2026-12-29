@@ -7,7 +7,7 @@ import {
 import { ResourceService, ResourceType, type Resource } from "@gen/loco/resource/v1/resource_pb";
 import { useQueries } from "@tanstack/react-query";
 
-import { useHeldError } from "@/hooks/useHeldError";
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { resourcesPollMs, usePollingWorkspaceResources } from "@/hooks/useWorkspaceDeployments";
 import { listFailure } from "@/hooks/workspace-resources";
@@ -100,14 +100,16 @@ export function useServiceMap(
 		{ environmentId, referencesOnly: true },
 		{ enabled: readsReferences && small, refetchInterval: REFERENCES_POLL_MS },
 	);
-	const failure = listFailure(listed.error, !readsReferences);
+	// A retry with no data clears the query's error.
+	const listedError = useHeldError(listed.error, retrying(listed));
+	const failure = listFailure(listedError, !readsReferences);
 	// A refusal for a caller with no grant in this workspace is an empty list.
 	const drawn = listed.data?.resources.filter((r) => !hidden.includes(r.id));
-	const resources = drawn ?? (listed.error !== null && failure === null ? [] : undefined);
+	const resources = drawn ?? (listedError !== null && failure === null ? [] : undefined);
 	const jobRuns = useJobRuns(environmentId, tooMany ? [] : (resources ?? []));
 	const unread = grants === undefined ? undefined : [];
 	// A retry with no data clears the query's error.
-	const outputsError = useHeldError(outputs.error, outputs.isFetching);
+	const outputsError = useHeldError(outputs.error, retrying(outputs));
 	// A failed read of the references leaves the boxes, without lines.
 	const failed = outputs.data === undefined && outputs.errorUpdateCount > 0;
 	const references = readsReferences ? (outputs.data?.resources ?? (failed ? [] : undefined)) : unread;

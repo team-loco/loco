@@ -5,6 +5,7 @@ import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_
 import { Page } from "@/components/design/Page";
 import { ErrorState } from "@/components/design/ErrorState";
 import { Skeleton } from "@/components/design/Skeleton";
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { PreviewsPage } from "./previews/PreviewsPage";
 
@@ -13,7 +14,9 @@ export function Previews() {
 	const scopes = useMyScopes();
 	const reader = scopes.holds(orgId, workspaceId, Scope.READ);
 	const query = useQuery(getWorkspace, { workspaceId }, { enabled: reader });
-	if (scopes.isLoading || (reader && query.isPending))
+	const error = useHeldError(query.error, retrying(query));
+	const workspaceLoading = reader && query.isPending && error === null;
+	if (scopes.isLoading || workspaceLoading)
 		return (
 			<Page>
 				<Skeleton className="h-40" />
@@ -23,7 +26,7 @@ export function Previews() {
 	if (query.data?.workspace === undefined)
 		return (
 			<Page>
-				<ErrorState error={query.error} what="previews" rpc={getWorkspace} scope="role" onRetry={query.refetch} />
+				<ErrorState error={error} what="previews" rpc={getWorkspace} scope="role" onRetry={query.refetch} />
 			</Page>
 		);
 	return (

@@ -15,6 +15,7 @@ import {
 import { create } from "@bufbuild/protobuf";
 import { Code } from "@connectrpc/connect";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import type { ObservabilityView } from "@/lib/routes";
 
 import { toastConnectError } from "./error-handler";
@@ -110,7 +111,9 @@ export function useSaveAccountPreferences() {
 export function useDashboardLayout(environmentId: string) {
 	const input = { environmentId };
 	const { transport, queryClient, queryKey, confirm } = useConfirmedPreferences(input);
-	const { data, error, refetch } = useQuery(getPreferences, input);
+	const query = useQuery(getPreferences, input);
+	const { data, refetch } = query;
+	const error = useHeldError(query.error, retrying(query));
 	const save = useMutation({
 		mutationFn: async (widgets: DashboardWidget[] | undefined) =>
 			await callUnaryMethod(

@@ -7,6 +7,7 @@ import type { EntityScope, Token } from "@gen/loco/token/v1/token_pb";
 import { listOrgWorkspaces } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import type { Workspace } from "@gen/loco/workspace/v1/workspace_pb";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useAuth } from "@/auth/AuthProvider";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { MAX_PAGE, useWorkspace } from "@/hooks/useWorkspace";
@@ -121,18 +122,23 @@ export function useTokenData(): TokenData {
 		{ enabled: personalOwner.canList },
 	);
 
-	const wrap = (owner: Owner, q: typeof orgTokens): OwnerTokens => ({
+	const orgError = useHeldError(orgTokens.error, retrying(orgTokens));
+	const wsError = useHeldError(wsTokens.error, retrying(wsTokens));
+	const personalError = useHeldError(personalTokens.error, retrying(personalTokens));
+	const scopesError = useHeldError(scopesQuery.error, retrying(scopesQuery));
+
+	const wrap = (owner: Owner, q: typeof orgTokens, error: Error | null): OwnerTokens => ({
 		owner,
 		tokens: q.data?.tokens ?? [],
 		isLoading: treeLoading || (owner.canList && q.isLoading),
-		error: q.error,
+		error,
 		refetch: async () => await Promise.all([scopesQuery.refetch(), ...(owner.canList ? [q.refetch()] : [])]),
 	});
 
 	const owners: Record<OwnerKey, OwnerTokens> = {
-		org: wrap(orgOwner, orgTokens),
-		ws: wrap(wsOwner, wsTokens),
-		user: wrap(personalOwner, personalTokens),
+		org: wrap(orgOwner, orgTokens, orgError),
+		ws: wrap(wsOwner, wsTokens, wsError),
+		user: wrap(personalOwner, personalTokens, personalError),
 	};
 
 	// Each organization lists by ID the workspaces and resources tokens name there; only personal tokens reach others.
@@ -190,6 +196,6 @@ export function useTokenData(): TokenData {
 		entitiesLoading: [...resourceQueries, ...workspaceQueries].some((q) => q.isPending),
 		held,
 		scopesLoading: treeLoading,
-		scopesError: scopesQuery.error,
+		scopesError,
 	};
 }

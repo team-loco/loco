@@ -35,7 +35,6 @@ import { Badge } from "./Badge";
 import { Button } from "./Button";
 import { CopyId } from "./CopyId";
 import { EmptyHero } from "./EmptyHero";
-import { Spinner } from "./Spinner";
 import { withCode } from "@/components/design/InlineCode";
 
 /** What the caller is missing when the load is denied: the workspace, an admin role, an admin role for the audit log, the installation admin role for the installation's audit log, or the whole organization. */
@@ -67,6 +66,8 @@ function RetryButton({ onRetry, outline = false }: { onRetry: () => Promise<unkn
 			variant={outline ? "outline" : "default"}
 			disabled={busy}
 			focusableWhenDisabled
+			aria-busy={busy}
+			aria-label={busy ? "Retrying" : undefined}
 			onClick={() => {
 				setBusy(true);
 				void onRetry().finally(() => {
@@ -74,8 +75,8 @@ function RetryButton({ onRetry, outline = false }: { onRetry: () => Promise<unkn
 				});
 			}}
 		>
-			{busy ? <Spinner /> : <RotateCwIcon />}
-			{busy ? "Retrying" : "Retry"}
+			<RotateCwIcon className={cn(busy && "animate-spin motion-reduce:animate-none")} />
+			Retry
 		</Button>
 	);
 }
@@ -382,11 +383,12 @@ export function PartialError({
 	onRetry,
 }: {
 	title: string;
-	detail: string;
+	detail?: string;
 	error: unknown;
 	onRetry: () => Promise<unknown>;
 }) {
 	const id = requestId(error);
+	const [copied, copy] = useCopy(1400);
 	return (
 		<div
 			role="alert"
@@ -396,17 +398,19 @@ export function PartialError({
 			<TriangleAlertIcon aria-hidden className="size-[15px] shrink-0 text-warn" />
 			<span className="flex min-w-0 grow basis-[220px] flex-wrap items-baseline gap-x-2">
 				<span>{title}</span>
-				<span className="text-[12.5px] text-fg2">{detail}</span>
+				{detail !== undefined && <span className="text-[12.5px] text-fg2">{detail}</span>}
 			</span>
-			{id !== null && (
-				<CopyId
-					value={id}
-					title="Copy request ID"
-					className="max-w-full min-w-0 rounded-md border border-line bg-background px-[7px] py-0.5 font-mono text-[11px] font-normal text-fg2 hover:border-fg3 hover:text-foreground"
-				>
-					<span className="min-w-0 truncate">{id}</span>
-				</CopyId>
-			)}
+			<Button
+				variant="outline"
+				disabled={id === null}
+				title={id === null ? "This failure has no request ID" : undefined}
+				onClick={() => {
+					if (id !== null) copy("id", id);
+				}}
+			>
+				{copied === null ? <CopyIcon className="text-fg3" /> : <CheckIcon className="text-fg3" />}
+				{copied === null ? "Copy request ID" : "Copied"}
+			</Button>
 			<RetryButton onRetry={onRetry} outline />
 		</div>
 	);

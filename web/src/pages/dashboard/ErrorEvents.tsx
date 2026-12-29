@@ -6,6 +6,7 @@ import { keepPreviousData } from "@tanstack/react-query";
 import { ArrowRightIcon } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";
@@ -104,6 +105,7 @@ export function ErrorEvents({
 		q: q.join(" "),
 		range: DAY_MS,
 	});
+	const listedError = useHeldError(listed.error, retrying(listed));
 	const table = useDataTable("dashboard-error-events", {
 		columns: columns(nowMs),
 		data: events,
@@ -130,9 +132,9 @@ export function ErrorEvents({
 					rpc={listEvents}
 					onRetry={async () => await selection.retry(listed.refetch)}
 				/>
-			) : listed.error !== null ? (
+			) : listedError !== null ? (
 				<ErrorState
-					error={listed.error}
+					error={listedError}
 					what="error events"
 					rpc={listEvents}
 					onRetry={async () => await selection.retry(listed.refetch)}

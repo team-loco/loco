@@ -46,6 +46,7 @@ export interface ResourceCellValues {
 	reservations: ReadonlyMap<string, ResourceReservation>;
 	reservationCoverage: AllocationCoverage | undefined;
 	reservationsLoading: boolean;
+	reservationsFailed: boolean;
 	traffic: TrafficCellValues;
 	buckets: BucketUsages;
 }
@@ -114,9 +115,19 @@ export function ImageCell({ row }: { row: ListRow }) {
 
 const DASH = <span className="text-fg4">—</span>;
 
-/** A bucket usage value: a skeleton while the usage loads and a muted dash for a value the bucket has none of. */
-export function UsageText({ text, className }: { text: string; className: string }) {
+/** A value whose data failed to load. */
+export function Unavailable({ what }: { what: string }) {
+	return (
+		<span title={`Failed to load ${what}`}>
+			<CellText text="Unavailable" className="font-mono text-[12px] text-err" />
+		</span>
+	);
+}
+
+/** A bucket usage value: a skeleton while the usage loads, red when it failed and a muted dash for a value the bucket has none of. */
+export function UsageText({ text, className, failed }: { text: string; className: string; failed: boolean }) {
 	const { buckets } = useCells();
+	if (failed) return <Unavailable what="usage" />;
 	if (buckets.loading) return <Skeleton className="h-3 w-14" />;
 	return text === "—" ? DASH : <CellText text={text} className={className} />;
 }
@@ -127,7 +138,11 @@ export function BucketSizeCell({ id }: { id: string }) {
 	const usage = buckets.usage.get(id);
 	return (
 		<div className="flex min-w-0 flex-col gap-0.5">
-			<UsageText text={sizeLabel(usage)} className="font-mono text-[12.5px] text-foreground" />
+			<UsageText
+				text={sizeLabel(usage)}
+				className="font-mono text-[12.5px] text-foreground"
+				failed={buckets.sizeFailed}
+			/>
 			<CellText text={objectsLabel(usage)} className="text-[12px] text-fg3" />
 		</div>
 	);
@@ -190,9 +205,10 @@ export function Mono({ text }: { text: string | null }) {
 }
 
 export function ReservationCell({ row, memory }: { row: ListRow; memory: boolean }) {
-	const { reservations, reservationCoverage, reservationsLoading } = useCells();
+	const { reservations, reservationCoverage, reservationsLoading, reservationsFailed } = useCells();
 	if (isDraftRow(row) || row.resource.type === ResourceType.BUCKET) return <Mono text={null} />;
 	const reservation = reservations.get(row.resource.id);
+	if (reservation === undefined && reservationsFailed) return <Unavailable what="reservations" />;
 	if (reservation === undefined)
 		return reservationsLoading ? <Skeleton className="h-3 w-20" /> : <Mono text="Not reported" />;
 	const value = memory ? reservation.memoryBytes : reservation.cpuMillicores;
@@ -225,15 +241,12 @@ export function TrafficCell({ row }: { row: ListRow }) {
 	if (noTraffic) return <span className="text-fg3">—</span>;
 	const { id } = row.resource;
 	const idle = traffic.loading || traffic.failed;
-	let rate = trafficValue(latestTraffic(traffic.points, id)?.requests, "/s");
-	if (traffic.loading) rate = "…";
-	else if (traffic.failed) rate = "Unavailable";
+	let rate: ReactNode = trafficValue(latestTraffic(traffic.points, id)?.requests, "/s");
+	if (traffic.failed) rate = <Unavailable what="traffic" />;
+	else if (traffic.loading) rate = "…";
 	const markers = deployMarkers(traffic.deploys.get(id) ?? [], nowMs - HOUR_MS, nowMs, nowMs);
 	return (
-		<span
-			className="flex items-center gap-2.5"
-			title={traffic.failed ? "Failed to load traffic" : "Requests per second over the last hour"}
-		>
+		<span className="flex items-center gap-2.5" title="Requests per second over the last hour">
 			<span className="relative min-w-0 flex-1">
 				<Sparkline values={idle ? [] : trafficSeries(traffic.points, "requests", id)} className="h-6 text-fg2" />
 				{!idle && <DeployMarkers markers={markers} />}

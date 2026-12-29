@@ -10,6 +10,7 @@ import { ClockIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { DocsButton } from "@/components/design/DocsButton";
@@ -47,6 +48,7 @@ export function PreviewsPage({
 }) {
 	const queryClient = useQueryClient();
 	const query = useQuery(listPreviews, { workspaceId });
+	const error = useHeldError(query.error, retrying(query));
 	const extend = useMutation(extendPreview);
 	const remove = useMutation(deleteEnvironment);
 	const [deleting, setDeleting] = useState<Preview | null>(null);
@@ -108,14 +110,14 @@ export function PreviewsPage({
 	});
 
 	let list = <DataTable table={table} label="Previews" />;
-	if (query.isPending)
+	if (query.isPending && error === null)
 		list = (
 			<div className="flex flex-col gap-2 px-5 py-3">
 				<Skeleton className="h-9 w-full" />
 			</div>
 		);
 	else if (query.data === undefined)
-		list = <ErrorState error={query.error} what="previews" rpc={listPreviews} onRetry={query.refetch} />;
+		list = <ErrorState error={error} what="previews" rpc={listPreviews} onRetry={query.refetch} />;
 
 	return (
 		<Page className="gap-[22px]">

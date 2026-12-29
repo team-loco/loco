@@ -119,7 +119,12 @@ export function NodeDetails({
 	const row = buildRows([resource], deployments, environments, environmentId)[0]!;
 	const regions = environmentStatus(resource, environmentId)?.regions ?? [];
 	// The row menu reads none of the reservations.
-	const reservations = { reservations: new Map(), reservationCoverage: undefined, reservationsLoading: false };
+	const reservations = {
+		reservations: new Map(),
+		reservationCoverage: undefined,
+		reservationsLoading: false,
+		reservationsFailed: false,
+	};
 	const cells = plainCells(
 		{ orgId, workspaceId, environments, active, nowMs, creators: new Map(), ...reservations },
 		NO_BUCKET_USAGE,

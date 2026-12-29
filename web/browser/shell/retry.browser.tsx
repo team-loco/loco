@@ -22,9 +22,9 @@ test("Retry is busy and keeps focus until the load ends", async () => {
 			}}
 		/>,
 	);
-	const button = page.getByRole("button");
+	const button = page.getByRole("button", { name: /Retry/ });
 	await button.click();
-	await expect.element(button).toMatchTextContent("Retrying");
+	await expect.element(button).toHaveAttribute("aria-busy", "true");
 	await expect.element(button).toHaveAttribute("aria-disabled", "true");
 	await expect.element(button).toHaveFocus();
 	await button.click({ force: true });
@@ -65,7 +65,7 @@ test.each([
 	const style = getComputedStyle(button.element());
 	const border = style.borderColor;
 	await button.click();
-	await expect.element(button).toMatchTextContent("Retrying");
+	await expect.element(button).toHaveAttribute("aria-busy", "true");
 	await settled();
 	expect(button.element().matches(":hover")).toBe(true);
 	expect(style.opacity).toBe("0.45");

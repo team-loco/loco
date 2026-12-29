@@ -6,6 +6,7 @@ import { LogOrder } from "@gen/loco/observability/v1/observability_pb";
 import { type JobRun, type JobRunAttempt, JobRunOutcome } from "@gen/loco/deployment/v1/job_pb";
 import { getJobRun } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
+import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
 import { DetailFact } from "@/components/design/DetailFact";
 import { ErrorState } from "@/components/design/ErrorState";
@@ -330,6 +331,7 @@ export function JobRunSheet({
 				q.state.data?.run !== undefined && isActiveOutcome(q.state.data.run.outcome) ? ACTIVE_RUN_POLL_MS : false,
 		},
 	);
+	const error = useHeldError(query.error, retrying(query));
 	const run = query.data?.run;
 	const at = runId === null ? -1 : runIds.indexOf(runId);
 	const newer = at > 0 ? runIds[at - 1] : undefined;
@@ -385,9 +387,9 @@ export function JobRunSheet({
 						</Button>
 					</div>
 				</SheetHeader>
-				{query.error !== null ? (
+				{error !== null ? (
 					<SheetBody>
-						<ErrorState error={query.error} what="this run" rpc={getJobRun} onRetry={query.refetch} />
+						<ErrorState error={error} what="this run" rpc={getJobRun} onRetry={query.refetch} />
 					</SheetBody>
 				) : run === undefined ? (
 					<SheetBody role="status" aria-label="Loading run">
