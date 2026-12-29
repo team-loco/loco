@@ -117,9 +117,11 @@ function StatusReason({ lines, children }: { lines: string[]; children: ReactNod
 		<Tooltip>
 			<TooltipTrigger render={<span className="inline-flex" />}>{children}</TooltipTrigger>
 			<TooltipContent>
-				{lines.map((line) => (
-					<div key={line}>{line}</div>
-				))}
+				<div className="flex max-w-80 flex-col gap-0.5">
+					{lines.map((line) => (
+						<div key={line}>{line}</div>
+					))}
+				</div>
 			</TooltipContent>
 		</Tooltip>
 	);
