@@ -158,6 +158,24 @@ test("the gear next to Account starts a GitHub connection to change access", asy
 	await expect.element(page.getByText("Github is down.", { exact: false })).toBeVisible();
 });
 
+test("Retry after the repositories fail asks for them again and not for branches of no repository", async () => {
+	const service = fixture();
+	let fail = true;
+	service.api.on(GitHubService, {
+		listRepositories: () => {
+			if (fail) throw new ConnectError("github is down", Code.Internal);
+			return { repositories: [{ fullName: "acme/web", defaultBranch: "main", installationId: 7n }] };
+		},
+	});
+	await renderService(service, repositoryDraft());
+	const banner = page.getByRole("alert").filter({ hasText: "Couldn’t load from GitHub" });
+	await expect.element(banner).toBeVisible();
+	fail = false;
+	await banner.getByRole("button", { name: "Retry", exact: true }).click();
+	await expect.element(banner).not.toBeInTheDocument();
+	expect(service.api.requests(GitHubService, "listBranches")).toHaveLength(0);
+});
+
 test("a repository service is created, given its source, built and deployed in order", async () => {
 	const { api } = await renderService(fixture(), repositoryDraft());
 	await pickRepository("acme/web");

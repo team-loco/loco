@@ -82,7 +82,30 @@ export function CreateTokenDrawer({
 	const nameRef = useRef<HTMLInputElement>(null);
 	const config = useQuery(getConfig, {}, { enabled: draft !== null });
 	const configError = useHeldRead(config);
-	const configuring = secret === null && draft !== null;
+	let settings: ReactNode = null;
+	if (secret !== null || draft === null) settings = null;
+	else if (config.data !== undefined)
+		settings = (
+			<CreateForm
+				nameRef={nameRef}
+				maximum={config.data.apiTokenMaxLifetimeSeconds}
+				draft={draft}
+				data={data}
+				now={now}
+				onCancel={onClose}
+				onCreated={(owner, name, value) => {
+					setSecret({ name, value });
+					onCreated(owner);
+				}}
+			/>
+		);
+	else if (configError !== null)
+		settings = (
+			<SheetBody>
+				<ErrorState error={configError} what="token settings" rpc={getConfig} onRetry={config.refetch} />
+			</SheetBody>
+		);
+	else settings = <SheetBody>Loading token settings…</SheetBody>;
 	return (
 		<Sheet
 			open={draft !== null || viewing !== null}
@@ -112,26 +135,7 @@ export function CreateTokenDrawer({
 						}}
 					/>
 				)}
-				{configuring && config.data !== undefined && (
-					<CreateForm
-						nameRef={nameRef}
-						maximum={config.data.apiTokenMaxLifetimeSeconds}
-						draft={draft}
-						data={data}
-						now={now}
-						onCancel={onClose}
-						onCreated={(owner, name, value) => {
-							setSecret({ name, value });
-							onCreated(owner);
-						}}
-					/>
-				)}
-				{configuring && config.isPending && configError === null && <SheetBody>Loading token settings…</SheetBody>}
-				{configuring && configError !== null && (
-					<SheetBody>
-						<ErrorState error={configError} what="token settings" rpc={getConfig} onRetry={config.refetch} />
-					</SheetBody>
-				)}
+				{settings}
 			</SheetContent>
 		</Sheet>
 	);

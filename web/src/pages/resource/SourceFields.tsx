@@ -112,7 +112,13 @@ export function SourceFields({
 					<PartialError
 						title="Couldn’t load from GitHub"
 						error={loadError}
-						onRetry={async () => await Promise.all([repositories.refetch(), branches.refetch()])}
+						onRetry={async () =>
+							await Promise.all(
+								[repositories, branches]
+									.filter((read) => read.error !== null)
+									.map(async (read) => await read.refetch()),
+							)
+						}
 					/>
 				))}
 			{connect.error !== null && !connect.unavailable && (
