@@ -1,10 +1,10 @@
 import type { ServiceMapIcon } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { ActivityIcon, ArrowRightIcon, FolderOpenIcon, ScrollTextIcon, WaypointsIcon } from "lucide-react";
-import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/design/Button";
+import { DetailFact } from "@/components/design/DetailFact";
 import { ImageRef } from "@/components/design/ImageRef";
 import { InlineCode } from "@/components/design/InlineCode";
 import { RegionChips } from "@/components/design/PlacementChips";
@@ -27,17 +27,8 @@ import type { MapScope } from "./useServiceMap";
 
 const NOW_TICK_MS = 60_000;
 
-/** The label column every row of the details shares. */
-const ROW = "grid grid-cols-[4.5rem_minmax(0,1fr)] items-baseline gap-x-2";
-
-function Fact({ term, children }: { term: string; children: ReactNode }) {
-	return (
-		<div className={`${ROW} text-[12.5px]`}>
-			<span className="text-[12px] text-fg3">{term}</span>
-			<div className="min-w-0 [overflow-wrap:anywhere]">{children}</div>
-		</div>
-	);
-}
+/** Narrower than the other detail sheets: the map's card is 300px wide. */
+const LABEL_WIDTH = "4rem";
 
 function views(node: MapNode, { orgId, workspaceId, envSlug }: MapScope) {
 	const { id, slug, type } = node.resource;
@@ -45,10 +36,7 @@ function views(node: MapNode, { orgId, workspaceId, envSlug }: MapScope) {
 		observabilityPath(orgId, workspaceId, view, { env: envSlug, r: [slug] });
 	const logs = { label: "Logs", icon: <ScrollTextIcon />, to: observe("logs") };
 	if (type === ResourceType.BUCKET) {
-		const to = resourcePath(orgId, workspaceId, id, {
-			env: envSlug,
-			browse: "1",
-		});
+		const to = resourcePath(orgId, workspaceId, id, { env: envSlug, browse: "1" });
 		return [{ label: "Browse objects", icon: <FolderOpenIcon />, to }];
 	}
 	if (type === ResourceType.JOB) return [logs];
@@ -77,32 +65,35 @@ function Connections({
 }) {
 	const byId = new Map(graph.nodes.map((node) => [node.id, node]));
 	return (
-		<section aria-label={title} className={`${ROW} text-[12.5px]`}>
-			<span className="text-[12px] text-fg3">{title}</span>
-			<div className="flex min-w-0 flex-col gap-1">
-				{lines.length === 0 && <span className="text-fg4">{none}</span>}
-				{lines.map((line) => {
-					const id = line[end];
-					return (
-						<div key={id} className="flex flex-col gap-1">
-							{id === INTERNET ? (
-								<span>Internet</span>
-							) : (
-								<button
-									type="button"
-									className="max-w-full self-start text-left break-all underline-offset-2 hover:underline"
-									onClick={() => {
-										onSelect(id);
-									}}
-								>
-									{byId.get(id)!.resource.name}
-								</button>
-							)}
-							<LineNote line={line} target={byId.get(line.to)!.resource.name} />
-						</div>
-					);
-				})}
-			</div>
+		<section aria-label={title}>
+			<dl className="m-0 text-[12.5px]">
+				<DetailFact term={title} labelWidth={LABEL_WIDTH}>
+					<div className="flex flex-col gap-1">
+						{lines.length === 0 && <span className="text-fg4">{none}</span>}
+						{lines.map((line) => {
+							const id = line[end];
+							return (
+								<div key={id} className="flex flex-col gap-1">
+									{id === INTERNET ? (
+										<span>Internet</span>
+									) : (
+										<button
+											type="button"
+											className="max-w-full self-start text-left break-all underline-offset-2 hover:underline"
+											onClick={() => {
+												onSelect(id);
+											}}
+										>
+											{byId.get(id)!.resource.name}
+										</button>
+									)}
+									<LineNote line={line} target={byId.get(line.to)!.resource.name} />
+								</div>
+							);
+						})}
+					</div>
+				</DetailFact>
+			</dl>
 		</section>
 	);
 }
@@ -144,15 +135,7 @@ export function NodeDetails({
 		reservationsFailed: false,
 	};
 	const cells = plainCells(
-		{
-			orgId,
-			workspaceId,
-			environments,
-			active,
-			nowMs,
-			creators: new Map(),
-			...reservations,
-		},
+		{ orgId, workspaceId, environments, active, nowMs, creators: new Map(), ...reservations },
 		NO_BUCKET_USAGE,
 	);
 	return (
@@ -162,7 +145,7 @@ export function NodeDetails({
 					<span title={resource.name} className="truncate text-[13.5px] font-medium">
 						{resource.name}
 					</span>
-					<span className="flex items-center gap-1.5 text-[11.5px] text-fg3">
+					<span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] text-fg3">
 						{nodeLabel(node)}
 						{status !== undefined && <StatusBadge {...status} />}
 					</span>
@@ -172,13 +155,7 @@ export function NodeDetails({
 					size="icon-xs"
 					aria-label={`Open ${resource.name}`}
 					nativeButton={false}
-					render={
-						<Link
-							to={resourcePath(orgId, workspaceId, resource.id, {
-								env: envSlug,
-							})}
-						/>
-					}
+					render={<Link to={resourcePath(orgId, workspaceId, resource.id, { env: envSlug })} />}
 				>
 					<ArrowRightIcon />
 				</Button>
@@ -186,23 +163,22 @@ export function NodeDetails({
 					<RowActions row={row} />
 				</ResourceCellContext>
 			</div>
-			<div className="flex flex-col gap-1.5">
+			<dl className="m-0 text-[12.5px]">
 				{row.image !== "" && (
-					<Fact term="Image">
+					<DetailFact term="Image" labelWidth={LABEL_WIDTH}>
 						<ImageRef image={row.image} />
-					</Fact>
+					</DetailFact>
 				)}
 				{regions.length === 0 && node.regions.length > 0 && (
-					<Fact term="Regions">
+					<DetailFact term={node.regions.length === 1 ? "Region" : "Regions"} labelWidth={LABEL_WIDTH}>
 						<RegionChips regions={node.regions} />
-					</Fact>
+					</DetailFact>
 				)}
 				{regions.length > 0 && (
-					<Fact term={regions.length === 1 ? "Region" : "Regions"}>
+					<DetailFact term={regions.length === 1 ? "Region" : "Regions"} labelWidth={LABEL_WIDTH}>
 						<ul aria-label="Regions" className="m-0 flex list-none flex-col gap-1 p-0">
 							{regions.map((region) => {
 								const regionStatus = resourceStatusStyle(region.status);
-								const showStatus = regions.length > 1 || regionStatus.label !== status?.label;
 								return (
 									<li key={region.region} className="flex items-center justify-between gap-2">
 										<span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -213,14 +189,14 @@ export function NodeDetails({
 												</span>
 											)}
 										</span>
-										{showStatus && <StatusBadge {...regionStatus} />}
+										{regions.length > 1 && <StatusBadge {...regionStatus} />}
 									</li>
 								);
 							})}
 						</ul>
-					</Fact>
+					</DetailFact>
 				)}
-			</div>
+			</dl>
 			<nav aria-label="Views" className="-mx-1.5 flex flex-wrap gap-0.5">
 				{views(node, scope).map((view) => (
 					<Button key={view.label} variant="ghost" size="xs" nativeButton={false} render={<Link to={view.to} />}>

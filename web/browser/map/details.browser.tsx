@@ -1,6 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { DeploymentSchema, DeploymentService, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
-import { ResourceSchema, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
+import { JobRunOutcome } from "@gen/loco/deployment/v1/job_pb";
+import { ResourceSchema, ResourceService, ResourceStatus, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
@@ -59,9 +60,9 @@ test("a service in one region shows its status once, beside its name", async () 
 	const details = page.getByRole("dialog");
 	await expect.element(details.getByText("Healthy", { exact: true })).toBeVisible();
 	expect(details.getByText("Healthy", { exact: true }).elements()).toHaveLength(1);
-	await expect
-		.poll(() => details.getByRole("list", { name: "Regions" }).element().textContent)
-		.toBe("us-ny-11 of 1 replicas");
+	const region = details.getByRole("list", { name: "Regions" }).getByRole("listitem");
+	await expect.element(region.getByText("us-ny-1", { exact: true })).toBeVisible();
+	await expect.element(region.getByText("1 of 1 replicas", { exact: true })).toBeVisible();
 });
 
 test("a service in several regions shows each region's status beside the overall one", async () => {
@@ -75,10 +76,41 @@ test("a service in several regions shows each region's status beside the overall
 	);
 	await openMap(mapApi("PUBLIC_URL", [web, API]));
 	await box("web").click();
-	const regions = page.getByRole("dialog").getByRole("list", { name: "Regions" });
-	const rows = regions.getByRole("listitem");
-	await expect.poll(() => rows.nth(0).element().textContent).toBe("us-ny-11 of 1 replicasHealthy");
-	await expect.poll(() => rows.nth(1).element().textContent).toBe("eu-de-10 of 1 replicasDegraded");
+	const rows = page.getByRole("dialog").getByRole("list", { name: "Regions" }).getByRole("listitem");
+	await expect.element(rows.nth(0).getByText("us-ny-1", { exact: true })).toBeVisible();
+	await expect.element(rows.nth(0).getByText("Healthy", { exact: true })).toBeVisible();
+	await expect.element(rows.nth(1).getByText("eu-de-1", { exact: true })).toBeVisible();
+	await expect.element(rows.nth(1).getByText("0 of 1 replicas", { exact: true })).toBeVisible();
+	await expect.element(rows.nth(1).getByText("Degraded", { exact: true })).toBeVisible();
+});
+
+test("a job in one region shows the outcome of its newest run once", async () => {
+	const job = create(ResourceSchema, {
+		id: "res-nightly",
+		workspaceId: "wks-1",
+		slug: "nightly",
+		name: "nightly",
+		type: ResourceType.JOB,
+		environments: [{ environmentId: "env-1", spec: { spec: { case: "job", value: { schedule: "@daily" } } } }],
+		environmentStatuses: [
+			{
+				environmentId: "env-1",
+				status: ResourceStatus.HEALTHY,
+				regions: [{ region: "us-ny-1", status: ResourceStatus.HEALTHY, desiredReplicas: 1 }],
+			},
+		],
+	});
+	const api = mapApi("PUBLIC_URL", [job, API]).on(ResourceService, {
+		queryJobActivity: () => ({
+			jobs: [{ resourceId: job.id, lastFinishedRun: { outcome: JobRunOutcome.FAILED } }],
+		}),
+	});
+	await openMap(api);
+	await page.getByRole("button", { name: /^nightly, / }).click();
+	const details = page.getByRole("dialog");
+	await expect.element(details.getByText("Failing", { exact: true })).toBeVisible();
+	await expect.element(details.getByText("us-ny-1", { exact: true })).toBeVisible();
+	await expect.element(details.getByText("Healthy", { exact: true })).not.toBeInTheDocument();
 });
 
 test("a long image is shortened, and its full reference is one hover or copy away", async () => {
