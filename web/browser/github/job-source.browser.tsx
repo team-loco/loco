@@ -132,8 +132,8 @@ test("switching the job dialog between image and repository keeps what was typed
 	await expect
 		.element(ask().getByRole("button", { name: "Repository", exact: true }).nth(1))
 		.toHaveTextContent("acme/web");
-	// The address holds the choice, so returning from GitHub lands on it.
-	expect(router.state.location.search).toContain("new=job&from=repository");
+	// The address holds the choice, so returning from GitHub lands on it. The address follows the page after a short delay.
+	await expect.poll(() => router.state.location.search).toContain("new=job&from=repository");
 });
 
 test("a job from a repository is created, given its source, built and deployed in order", async () => {
