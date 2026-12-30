@@ -672,7 +672,8 @@ CREATE INDEX idx_job_runs_deployment_id ON job_runs (deployment_id);
 
 CREATE INDEX idx_job_runs_cluster_id ON job_runs (cluster_id);
 
-CREATE INDEX idx_job_runs_environment_id ON job_runs (environment_id);
+-- An environment's runs, newest scheduled first.
+CREATE INDEX idx_job_runs_environment_scheduled ON job_runs (environment_id, scheduled_at DESC, id DESC);
 
 -- One pod of a run, keyed by its UID so a repeated report updates it in place.
 CREATE TABLE
