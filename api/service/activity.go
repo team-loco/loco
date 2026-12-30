@@ -36,10 +36,16 @@ const (
 	activityJobRun     = "job_run"
 )
 
-var activityKinds = map[activityv1.ActivityKind]string{
-	activityv1.ActivityKind_ACTIVITY_KIND_DEPLOYMENT: activityDeployment,
-	activityv1.ActivityKind_ACTIVITY_KIND_BUILD:      activityBuild,
-	activityv1.ActivityKind_ACTIVITY_KIND_JOB_RUN:    activityJobRun,
+type activityKindName struct {
+	kind activityv1.ActivityKind
+	name string
+}
+
+// activityKinds names each kind, in the order the queries receive them.
+var activityKinds = []activityKindName{
+	{activityv1.ActivityKind_ACTIVITY_KIND_DEPLOYMENT, activityDeployment},
+	{activityv1.ActivityKind_ACTIVITY_KIND_BUILD, activityBuild},
+	{activityv1.ActivityKind_ACTIVITY_KIND_JOB_RUN, activityJobRun},
 }
 
 // activityStatuses lists the stored statuses each kind counts under each state.
@@ -77,6 +83,20 @@ var activityStatuses = map[string]map[activityv1.ActivityState][]string{
 		},
 	},
 }
+
+// activityStates maps each kind's name to its stored statuses' states, the reverse of activityStatuses.
+var activityStates = func() map[string]map[string]activityv1.ActivityState {
+	states := map[string]map[string]activityv1.ActivityState{}
+	for kind, byState := range activityStatuses {
+		states[kind] = map[string]activityv1.ActivityState{}
+		for state, statuses := range byState {
+			for _, status := range statuses {
+				states[kind][status] = state
+			}
+		}
+	}
+	return states
+}()
 
 // ListActivity lists the events of a workspace environment the caller can read, newest first.
 func (s *ActivityServer) ListActivity(
@@ -238,9 +258,9 @@ func (s *ActivityServer) activityWindow(
 		until:         end.AsTime(),
 		readable:      s.authz.ReadableEntities(p.Scopes),
 	}
-	for kind, name := range activityKinds {
-		if len(kinds) == 0 || slices.Contains(kinds, kind) {
-			scope.kinds = append(scope.kinds, name)
+	for _, k := range activityKinds {
+		if len(kinds) == 0 || slices.Contains(kinds, k.kind) {
+			scope.kinds = append(scope.kinds, k.name)
 		}
 	}
 	scope.systemRead, err = systemReach(ctx, s.authz, p, actions.New(actions.ListResources, scope.workspaceID))
@@ -260,17 +280,12 @@ func statusesIn(kind string, states []activityv1.ActivityState) []string {
 }
 
 func activityKindState(kind, status string) (activityv1.ActivityKind, activityv1.ActivityState, error) {
-	for k, name := range activityKinds {
-		if name != kind {
-			continue
-		}
-		for state, statuses := range activityStatuses[kind] {
-			if slices.Contains(statuses, status) {
-				return k, state, nil
-			}
-		}
+	i := slices.IndexFunc(activityKinds, func(k activityKindName) bool { return k.name == kind })
+	state, ok := activityStates[kind][status]
+	if i < 0 || !ok {
+		return 0, 0, fmt.Errorf("no activity state for %s status %q", kind, status)
 	}
-	return 0, 0, fmt.Errorf("no activity state for %s status %q", kind, status)
+	return activityKinds[i].kind, state, nil
 }
 
 // activityEvents reads the details of the listed events with q and returns them in the listed order.

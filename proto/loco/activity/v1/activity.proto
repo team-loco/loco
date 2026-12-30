@@ -141,8 +141,7 @@ message QueryActivityBucketsRequest {
   }];
 }
 
-// QueryActivityBucketsResponse holds the nonempty buckets, ordered by index. Missed job runs are not
-// counted: they started nothing.
+// QueryActivityBucketsResponse holds the nonempty buckets, ordered by index.
 message QueryActivityBucketsResponse {
   repeated ActivityBucket buckets = 1;
 }

@@ -13713,7 +13713,7 @@
         },
         "title": "QueryActivityBucketsResponse",
         "additionalProperties": false,
-        "description": "QueryActivityBucketsResponse holds the nonempty buckets, ordered by index. Missed job runs are not\n counted: they started nothing."
+        "description": "QueryActivityBucketsResponse holds the nonempty buckets, ordered by index."
       },
       "loco.admin.v1.EndSystemElevationRequest": {
         "type": "object",

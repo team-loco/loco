@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -229,6 +230,31 @@ func TestListActivityPagesAcrossKinds(t *testing.T) {
 	}
 }
 
+func TestListActivityPagesEventsOfOneInstantOneAtATime(t *testing.T) {
+	t.Parallel()
+	f := newActivityFixture(t)
+	at := bucketsBase.Add(150 * time.Minute)
+	tied := []uuid.UUID{
+		f.insertBuild(t, f.web, f.envID, "succeeded", at),
+		f.insertRun(t, f.worker, f.envID, "failed", at),
+	}
+	slices.SortFunc(tied, func(a, b uuid.UUID) int { return -strings.Compare(a.String(), b.String()) })
+	var got []uuid.UUID
+	token := ""
+	for range 10 {
+		resp := f.list(t, &activityv1.ListActivityRequest{PageSize: 1, PageToken: token}, f.readers())
+		got = append(got, eventIDs(resp.GetEvents())...)
+		token = resp.GetNextPageToken()
+		if token == "" {
+			break
+		}
+	}
+	want := []uuid.UUID{f.run, tied[0], tied[1], f.build, f.deployment, f.degraded, f.missed}
+	if !slices.Equal(got, want) {
+		t.Errorf("pages = %v, want %v", got, want)
+	}
+}
+
 func TestListActivityKeepsResourcesTheCallerCanRead(t *testing.T) {
 	t.Parallel()
 	f := newActivityFixture(t)
@@ -281,9 +307,11 @@ func TestQueryActivityBucketsCountsKindsAndStates(t *testing.T) {
 	count := func(kind activityv1.ActivityKind, state activityv1.ActivityState, n int32) *activityv1.ActivityCount {
 		return &activityv1.ActivityCount{Kind: kind, State: state, Count: n}
 	}
-	// The missed run at 00:05 is not counted, and the hidden deployment is not readable.
+	// The hidden deployment is not readable.
 	want := []*activityv1.ActivityBucket{
-		{Index: 0, Counts: []*activityv1.ActivityCount{count(kindDeployment, stateFailed, 1)}},
+		{Index: 0, Counts: []*activityv1.ActivityCount{
+			count(kindDeployment, stateFailed, 1), count(kindJobRun, stateOther, 1),
+		}},
 		{Index: 1, Counts: []*activityv1.ActivityCount{count(kindDeployment, stateSucceeded, 1)}},
 		{Index: 2, Counts: []*activityv1.ActivityCount{count(kindBuild, stateFailed, 1)}},
 		{Index: 3, Counts: []*activityv1.ActivityCount{count(kindJobRun, stateSucceeded, 1)}},

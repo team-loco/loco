@@ -518,8 +518,7 @@ func (x *QueryActivityBucketsRequest) GetBucketCount() int32 {
 	return 0
 }
 
-// QueryActivityBucketsResponse holds the nonempty buckets, ordered by index. Missed job runs are not
-// counted: they started nothing.
+// QueryActivityBucketsResponse holds the nonempty buckets, ordered by index.
 type QueryActivityBucketsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Buckets       []*ActivityBucket      `protobuf:"bytes,1,rep,name=buckets,proto3" json:"buckets,omitempty"`

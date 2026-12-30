@@ -2,9 +2,8 @@
 -- Each branch filters on its kind's own statuses; an empty status list keeps every status, and a
 -- branch whose kind is not in kinds reads nothing. The environment must belong to the workspace, and
 -- every resource with events in an environment belongs to that workspace, so the resource join only
--- checks grants. A filter on the resource's workspace makes the planner expect few of the
--- environment's events and sort all of them. A workspace grant compares the parameter, so the planner
--- resolves it and walks the environment's index.
+-- checks grants. A workspace grant compares the parameter, so the planner resolves it and walks the
+-- environment's index.
 
 -- name: ListActivity :many
 -- Each branch takes its newest page_size events from its environment index before the outer sort
@@ -124,7 +123,7 @@ SELECT COUNT(*) FROM (
 
 -- name: QueryActivityBuckets :many
 -- Splits [since, until) into bucket_count equal buckets by event time, in exact numeric arithmetic,
--- and counts each kind's events per status. Missed runs started nothing and are not counted.
+-- and counts each kind's events per status.
 SELECT events.kind::text AS kind, events.status::text AS status,
        div(EXTRACT(EPOCH FROM events.at - sqlc.arg('since')::timestamptz) * sqlc.arg('bucket_count')::int,
            EXTRACT(EPOCH FROM sqlc.arg('until')::timestamptz - sqlc.arg('since')::timestamptz))::int AS bucket,
@@ -168,7 +167,6 @@ FROM (
          OR sqlc.arg('workspace_id')::uuid = ANY(sqlc.arg('workspace_ids')::uuid[])
          OR r.id = ANY(sqlc.arg('resource_ids')::uuid[]))
     AND jr.scheduled_at >= sqlc.arg('since') AND jr.scheduled_at < sqlc.arg('until')
-    AND jr.outcome <> 'missed'
 ) events
 GROUP BY 1, 2, 3
 ORDER BY 3, 1, 2;

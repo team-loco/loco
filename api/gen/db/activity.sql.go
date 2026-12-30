@@ -194,9 +194,8 @@ type ListActivityRow struct {
 // Each branch filters on its kind's own statuses; an empty status list keeps every status, and a
 // branch whose kind is not in kinds reads nothing. The environment must belong to the workspace, and
 // every resource with events in an environment belongs to that workspace, so the resource join only
-// checks grants. A filter on the resource's workspace makes the planner expect few of the
-// environment's events and sort all of them. A workspace grant compares the parameter, so the planner
-// resolves it and walks the environment's index.
+// checks grants. A workspace grant compares the parameter, so the planner resolves it and walks the
+// environment's index.
 // Each branch takes its newest page_size events from its environment index before the outer sort
 // merges them. A deployment's status, which reads its regions, is computed only under a status filter.
 func (q *Queries) ListActivity(ctx context.Context, arg ListActivityParams) ([]ListActivityRow, error) {
@@ -410,7 +409,6 @@ FROM (
          OR $6::uuid = ANY($9::uuid[])
          OR r.id = ANY($10::uuid[]))
     AND jr.scheduled_at >= $1 AND jr.scheduled_at < $3
-    AND jr.outcome <> 'missed'
 ) events
 GROUP BY 1, 2, 3
 ORDER BY 3, 1, 2
@@ -437,7 +435,7 @@ type QueryActivityBucketsRow struct {
 }
 
 // Splits [since, until) into bucket_count equal buckets by event time, in exact numeric arithmetic,
-// and counts each kind's events per status. Missed runs started nothing and are not counted.
+// and counts each kind's events per status.
 func (q *Queries) QueryActivityBuckets(ctx context.Context, arg QueryActivityBucketsParams) ([]QueryActivityBucketsRow, error) {
 	rows, err := q.db.Query(ctx, queryActivityBuckets,
 		arg.Since,

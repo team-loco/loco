@@ -388,8 +388,7 @@ export const QueryActivityBucketsRequestSchema: GenMessage<QueryActivityBucketsR
   messageDesc(file_loco_activity_v1_activity, 3);
 
 /**
- * QueryActivityBucketsResponse holds the nonempty buckets, ordered by index. Missed job runs are not
- * counted: they started nothing.
+ * QueryActivityBucketsResponse holds the nonempty buckets, ordered by index.
  *
  * @generated from message loco.activity.v1.QueryActivityBucketsResponse
  */
@@ -401,8 +400,7 @@ export type QueryActivityBucketsResponse = Message<"loco.activity.v1.QueryActivi
 };
 
 /**
- * QueryActivityBucketsResponse holds the nonempty buckets, ordered by index. Missed job runs are not
- * counted: they started nothing.
+ * QueryActivityBucketsResponse holds the nonempty buckets, ordered by index.
  *
  * @generated from message loco.activity.v1.QueryActivityBucketsResponse
  */
