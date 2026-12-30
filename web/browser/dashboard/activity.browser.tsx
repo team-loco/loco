@@ -54,7 +54,6 @@ const buildEvent: Event = {
 			resourceName: "web",
 			status: BuildStatus.FAILED,
 			gitCommit: "feedface".repeat(5),
-			gitBranch: "main",
 			createdAt: ago(10),
 			startedAt: ago(10),
 			finishedAt: ago(8),
@@ -324,15 +323,12 @@ test("a job run opens its run on the job", async () => {
 	expect(new URLSearchParams(router.state.location.search).get("run")).toBe("run-nightly-00000003");
 });
 
-test("the per-kind columns are in the picker and start hidden", async () => {
+test("Message is in the picker and starts hidden", async () => {
 	await setup("dashboard", desktop, activityApi(ALL_KINDS));
 	const table = activity().getByRole("table", { name: "Activity", exact: true });
 	await activity().getByRole("button", { name: "Add a column", exact: true }).click();
-	for (const name of ["Message", "Commit", "Branch", "Trigger", "Duration"])
-		await expect.element(page.getByRole("option", { name, exact: true })).toBeVisible();
-	await page.getByRole("option", { name: "Branch", exact: true }).click();
-	await expect.element(table.getByRole("columnheader", { name: "Branch", exact: true })).toBeVisible();
-	await expect.element(table.getByRole("row").filter({ hasText: "web" })).toMatchTextContent("main");
+	await page.getByRole("option", { name: "Message", exact: true }).click();
+	await expect.element(table.getByRole("columnheader", { name: "Message", exact: true })).toBeVisible();
 });
 
 test("View all carries the kinds, the tab and the picked half hour", async () => {

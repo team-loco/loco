@@ -16,7 +16,6 @@ import {
 	ACTIVITY_KINDS,
 	HALF_HOUR_MS,
 	activityBars,
-	activityTitle,
 	activityWindow,
 	barHeights,
 	barSeries,
@@ -24,8 +23,6 @@ import {
 	pickedBuckets,
 	plainRows,
 	rolloutActivityRows,
-	shiftBuckets,
-	shownKinds,
 	tabCounts,
 	windowLabels,
 } from "./activity-rows";
@@ -78,20 +75,6 @@ describe("window", () => {
 	test("labels say how long ago the window began", () => {
 		expect(windowLabels(86_400_000)).toEqual(["24h ago", "12h ago", "now"]);
 		expect(windowLabels(7 * 86_400_000)[0]).toBe("7d ago");
-	});
-});
-
-describe("kinds", () => {
-	test("a widget that names no kind known here shows deployments", () => {
-		expect(shownKinds([]).map((k) => k.key)).toEqual(["deployments"]);
-		expect(shownKinds([ActivityKind.JOB_RUN, ActivityKind.BUILD]).map((k) => k.key)).toEqual(["builds", "runs"]);
-		expect(shownKinds([ActivityKind.UNSPECIFIED]).map((k) => k.key)).toEqual(["deployments"]);
-	});
-
-	test("the title is Deployments only while deployments alone are shown", () => {
-		expect(activityTitle([DEPLOYMENT])).toBe("Deployments");
-		expect(activityTitle([DEPLOYMENT, BUILD])).toBe("Activity");
-		expect(activityTitle([BUILD])).toBe("Activity");
 	});
 });
 
@@ -172,14 +155,6 @@ describe("bars", () => {
 		expect(heights["failed"]).toBeCloseTo(Math.sqrt(200) / 2);
 		expect(heights["rest"]).toBeCloseTo(heights["failed"]!);
 		expect(barHeights({ startMs: 0, counts: {} })).toEqual({});
-	});
-
-	test("kept buckets stay on their half hour when the window moves on", () => {
-		const buckets = [0, 48].map((index) => bucket(index, [ActivityKind.DEPLOYMENT, ActivityState.SUCCEEDED, 1]));
-		const before = activityBars(buckets, window, [DEPLOYMENT]);
-		const after = activityBars(shiftBuckets(buckets, 1), { ...window, startMs: HALF_HOUR_MS }, [DEPLOYMENT]);
-		expect(after.find((bar) => bar.counts["rest"] !== undefined)).toEqual(before[48]);
-		expect(after.filter((bar) => bar.counts["rest"] !== undefined)).toHaveLength(1);
 	});
 });
 

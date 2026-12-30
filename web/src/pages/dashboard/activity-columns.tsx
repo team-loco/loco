@@ -30,11 +30,9 @@ import {
 	principalActor,
 } from "@/lib/deployment-utils";
 import { shortSha } from "@/lib/github-source";
-import { formatDuration } from "@/lib/time";
 import { cn, formatShortId } from "@/lib/utils";
 import { OutcomeBadge } from "@/pages/job/OutcomeBadge";
-import { runDurationMs, triggerLabel } from "@/pages/job/runs";
-import { buildStatusStyle, buildTookMs } from "@/pages/resource/builds";
+import { buildStatusStyle } from "@/pages/resource/builds";
 
 import { isOpen, type ActivityRow } from "./activity-rows";
 import { failuresFirst, rolloutProgress, rolloutReady, rolloutStatus, type Rollout } from "./rollouts";
@@ -178,11 +176,6 @@ function messageOf(row: ActivityRow): string {
 	return row.kind === "build" ? row.build.message : row.run.message;
 }
 
-function durationOf(row: ActivityRow, nowMs: number): number | undefined {
-	if (row.kind === "build") return buildTookMs(row.build);
-	return row.kind === "run" ? runDurationMs(row.run, nowMs) : undefined;
-}
-
 function StatusCell({ row }: { row: ActivityRow }) {
 	if (row.kind === "build") return <StatusBadge {...buildStatusStyle(row.build.status, row.build.sourceType)} />;
 	if (row.kind === "run") return <OutcomeBadge outcome={row.run.outcome} attempts={row.run.attemptCount} />;
@@ -320,7 +313,6 @@ export function activityColumns({
 			meta: { grow: true, defaultHidden: true },
 			cell: ({ row: { original: row } }) => <DeploymentMessageCell message={messageOf(row)} />,
 		},
-		...(mixed ? extraColumns(nowMs) : []),
 		{
 			id: "when",
 			header: "When",
@@ -331,64 +323,4 @@ export function activityColumns({
 		},
 	];
 	return columns;
-}
-
-/** The columns of one kind, which the picker offers and the table starts without. */
-function extraColumns(nowMs: number): DataColumn<ActivityRow>[] {
-	const hidden = { defaultHidden: true } as const;
-	return [
-		{
-			id: "commit",
-			header: "Commit",
-			size: 110,
-			minSize: 80,
-			meta: hidden,
-			cell: ({ row: { original: row } }) => {
-				const sha = row.kind === "build" ? (row.build.gitCommit ?? "") : "";
-				return sha === "" ? NONE : <CellText text={shortSha(sha)} className="font-mono text-[12.5px]" />;
-			},
-		},
-		{
-			id: "branch",
-			header: "Branch",
-			size: 120,
-			minSize: 80,
-			meta: hidden,
-			cell: ({ row: { original: row } }) => {
-				const branch = row.kind === "build" ? (row.build.gitBranch ?? "") : "";
-				return branch === "" ? NONE : <CellText text={branch} className="font-mono text-[12.5px]" />;
-			},
-		},
-		{
-			id: "trigger",
-			header: "Trigger",
-			size: 140,
-			minSize: 90,
-			meta: hidden,
-			cell: ({ row: { original: row } }) => {
-				if (row.kind === "build") return NONE;
-				return (
-					<CellText
-						text={row.kind === "run" ? triggerLabel(row.run) : deploymentTrigger(row.deployment)}
-						className="text-[13px]"
-					/>
-				);
-			},
-		},
-		{
-			id: "duration",
-			header: "Duration",
-			size: 100,
-			minSize: 72,
-			meta: hidden,
-			cell: ({ row: { original: row } }) => {
-				const ms = durationOf(row, nowMs);
-				return ms === undefined ? (
-					NONE
-				) : (
-					<span className="font-mono text-[12.5px]">{formatDuration(ms, { seconds: true })}</span>
-				);
-			},
-		},
-	];
 }
