@@ -166,6 +166,7 @@ function RefCell({ row }: { row: ActivityRow }) {
 		}
 		return <DeploymentId deployment={row.deployment} />;
 	}
+	if (row.kind === "run" && row.run.deploymentId === "") return NONE;
 	const text =
 		row.kind === "build"
 			? (row.build.gitCommit ?? "") === ""

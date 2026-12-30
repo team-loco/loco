@@ -83,7 +83,6 @@ const missedEvent: Event = {
 			id: "run-missed-00000004",
 			resourceId: "res-nightly",
 			resourceName: "nightly",
-			deploymentId: "dep-nightly-00000009",
 			region: "us-ca-1",
 			trigger: JobRunTrigger.SCHEDULE,
 			outcome: JobRunOutcome.MISSED,
@@ -220,7 +219,7 @@ test("builds and runs are rows of their own, each with its kind's reference and 
 	await expect.element(row("nightly").first()).toMatchTextContent("Job run");
 	await expect.element(row("nightly").first()).toMatchTextContent("00000009");
 	await expect.element(row("nightly").first()).toMatchTextContent("Schedule");
-	await expect.element(table.getByRole("row").filter({ hasText: "Missed" })).toBeVisible();
+	await expect.element(table.getByRole("row").filter({ hasText: "Missed" })).toMatchTextContent("—");
 	await table.getByRole("link", { name: "web", exact: true }).click();
 	await expect.poll(() => router.state.location.pathname).toBe("/org/org-1/wks/wks-1/resource/res-web");
 	const params = new URLSearchParams(router.state.location.search);
