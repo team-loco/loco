@@ -25,7 +25,7 @@ import { RangeMenu } from "./RangeMenu";
 import { ResizeHandle } from "./ResizeHandle";
 import { SettingsSheet } from "./SettingsSheet";
 import { WidgetView } from "./WidgetView";
-import { deploysParam, widgetKind, type DashboardScope } from "./widgets";
+import { statusParam, widgetKind, type DashboardScope } from "./widgets";
 
 /** Widgets stay in place during a drag: their sizes differ, so a preview of the new order would overlap them. */
 const holdStill = () => null;
@@ -180,14 +180,14 @@ export function CustomizeGrid({
 	const configured = widgets.find((widget) => widget.id === configuring);
 	const deployments = widgets.filter((widget) => widget.settings.case === "deployments");
 	const [, setPickedFilters] = useQueryStates(
-		Object.fromEntries(deployments.map((widget) => [deploysParam(widget.id, scope), parseAsString])),
+		Object.fromEntries(deployments.map((widget) => [statusParam(widget.id, scope), parseAsString])),
 		{ history: "replace" },
 	);
 	const change = (next: DashboardWidget) => {
 		// A new saved filter shows over the one picked in the address.
 		const previous = widgets.find((widget) => widget.id === next.id);
 		if (previous !== undefined && savedFilter(previous) !== savedFilter(next))
-			void setPickedFilters({ [deploysParam(next.id, scope)]: null });
+			void setPickedFilters({ [statusParam(next.id, scope)]: null });
 		onEdit((draft) => draft.map((widget) => (widget.id === next.id ? next : widget)));
 	};
 	const labels = widgetLabels(widgets);

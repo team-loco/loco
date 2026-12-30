@@ -369,11 +369,11 @@ export interface DashboardScope {
 	nowMs: number;
 	/** The range the page header picks; unset while no widget follows it. */
 	rangeMs?: number | undefined;
-	/** The page's first Activity widget, whose picked tab is `deploys` in the address. */
-	firstDeploymentsId?: string | undefined;
+	/** The page's first Activity widget, whose picked tab is `status` in the address. */
+	firstActivityId?: string | undefined;
 }
 
 /** The address parameter holding the tab picked on one Activity widget. */
-export function deploysParam(widgetId: string, { firstDeploymentsId }: DashboardScope): string {
-	return widgetId === firstDeploymentsId ? "deploys" : `deploys-${widgetId}`;
+export function statusParam(widgetId: string, { firstActivityId }: DashboardScope): string {
+	return widgetId === firstActivityId ? "status" : `status-${widgetId}`;
 }

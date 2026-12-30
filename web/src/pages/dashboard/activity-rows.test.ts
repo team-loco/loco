@@ -22,6 +22,7 @@ import {
 	barSeries,
 	keptBuckets,
 	pickedBuckets,
+	plainRows,
 	rolloutActivityRows,
 	shiftBuckets,
 	shownKinds,
@@ -139,9 +140,10 @@ describe("bars", () => {
 		expect(bars[3]).toEqual({ startMs: 3 * HALF_HOUR_MS, counts: {} });
 	});
 
-	test("several kinds stack by kind, each with its failures marked apart", () => {
+	test("several kinds stack canceled and missed events in grey, then by kind with failures marked apart", () => {
 		const kinds = [DEPLOYMENT, BUILD, RUN];
 		expect(barSeries(kinds).map((s) => s.key)).toEqual([
+			"rest",
 			"deployments",
 			"deployments:failed",
 			"builds",
@@ -162,7 +164,7 @@ describe("bars", () => {
 			window,
 			kinds,
 		);
-		expect(bar!.counts).toEqual({ deployments: 2, "builds:failed": 1, builds: 1, runs: 3 });
+		expect(bar!.counts).toEqual({ deployments: 2, "builds:failed": 1, builds: 1, rest: 3 });
 	});
 
 	test("a bar is as tall as the root of its total, split by count", () => {
@@ -233,24 +235,16 @@ describe("links", () => {
 	const place = { orgId: "org-1", workspaceId: "wks-1", envSlug: "production" };
 
 	test("a deployment opens its resource, a build its builds, a run its job", () => {
-		expect(
-			activityHref(
-				{ kind: "deployment", id: "d", deployment: create(DeploymentSchema, { resourceId: "res-1" }) },
-				place,
-			),
-		).toBe("/org/org-1/wks/wks-1/resource/res-1?env=production");
-		expect(
-			activityHref(
-				{ kind: "build", id: "b", build: create(BuildSchema, { id: "b", resourceId: "res-2" }), atMs: 0 },
-				place,
-			),
-		).toBe("/org/org-1/wks/wks-1/resource/res-2?env=production&hist=builds&build=b");
-		expect(
-			activityHref(
-				{ kind: "run", id: "r", run: create(JobRunSchema, { id: "r", resourceId: "res-3" }), atMs: 0 },
-				place,
-			),
-		).toBe("/org/org-1/wks/wks-1/resource/res-3?env=production&run=r");
+		const rows = plainRows([
+			create(ActivityEventSchema, { detail: { case: "deployment", value: { id: "d", resourceId: "res-1" } } }),
+			create(ActivityEventSchema, { detail: { case: "build", value: { id: "b", resourceId: "res-2" } } }),
+			create(ActivityEventSchema, { detail: { case: "jobRun", value: { id: "r", resourceId: "res-3" } } }),
+		]);
+		expect(rows.map((row) => activityHref(row, place))).toEqual([
+			"/org/org-1/wks/wks-1/resource/res-1?env=production",
+			"/org/org-1/wks/wks-1/resource/res-2?env=production&hist=builds&build=b",
+			"/org/org-1/wks/wks-1/resource/res-3?env=production&run=r",
+		]);
 	});
 
 	test("the Activity page link carries the kinds, the tab and the picked bar", () => {

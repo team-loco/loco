@@ -1,4 +1,5 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { ActivityKind, ActivityService, ActivityState } from "@gen/loco/activity/v1/activity_pb";
 import { BuildStatus } from "@gen/loco/build/v1/build_pb";
 import { expect, test } from "vitest";
@@ -108,10 +109,34 @@ test("the time range is up to 30 days and the picked half hour belongs to the ra
 	const request = api.requests(ActivityService, "queryActivityBuckets").at(-1)!;
 	const span = Number(request.endTime!.seconds - request.startTime!.seconds);
 	expect(span).toBeLessThanOrEqual(30 * 86_400);
+	await expect
+		.poll(() => api.requests(ActivityService, "listActivity").at(-1)!.startTime!.seconds)
+		.toBe(request.startTime!.seconds);
 	expect(
 		Number(
 			api.requests(ActivityService, "listActivity").at(-1)!.endTime!.seconds -
 				api.requests(ActivityService, "listActivity").at(-1)!.startTime!.seconds,
 		),
 	).toBe(span);
+});
+
+test("a failed count read shows one failure over the listed rows", async () => {
+	const api = pagedApi().on(ActivityService, {
+		queryActivityBuckets: () => {
+			throw new ConnectError("counts are down", Code.Unavailable);
+		},
+	});
+	await setup("activity", [1280, 900], api);
+	await expect.element(page.getByRole("alert")).toMatchTextContent("Couldn’t load activity");
+	await expect.element(view().getByRole("link", { name: "web-1", exact: true })).toBeVisible();
+	expect(page.getByRole("alert").elements()).toHaveLength(1);
+});
+
+test("a range with nothing in it says so", async () => {
+	const api = dashboardApi().on(ActivityService, {
+		listActivity: () => ({ events: [] }),
+		queryActivityBuckets: () => ({ buckets: [] }),
+	});
+	await setup("activity", [1280, 900], api);
+	await expect.element(page.getByText("No activity in this time range.")).toBeVisible();
 });

@@ -132,7 +132,7 @@ with session(out) as browser:
     page.goto(base + "/deployments?env=staging&deploys=failed")
     expect(table.get_by_role("row").filter(has_text=stage_id[-8:])).to_be_visible()
     expect(table.get_by_role("row").filter(has_text=failure_id[-8:])).to_have_count(0)
-    page.goto(base + "?env=production&deploys=failed")
+    page.goto(base + "?env=production&status=failed")
     card = page.get_by_role("region", name="Deployments", exact=True)
     card.get_by_role("link", name="View all", exact=True).click()
     expect(page).to_have_url(

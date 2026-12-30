@@ -244,8 +244,8 @@ test("each Deployments widget keeps its picked filter in the address", async () 
 	await expect.poll(() => [picked(0), picked(1)]).toEqual(["All", "Failed"]);
 	await pick(0, "Succeeded");
 	await pick(1, "In progress");
-	await expect.poll(() => new URLSearchParams(location.search).get("deploys")).toBe("succeeded");
-	await expect.poll(() => new URLSearchParams(location.search).get("deploys-b")).toBe("progress");
+	await expect.poll(() => new URLSearchParams(location.search).get("status")).toBe("succeeded");
+	await expect.poll(() => new URLSearchParams(location.search).get("status-b")).toBe("progress");
 	await expect.poll(() => [picked(0), picked(1)]).toEqual(["Succeeded", "In progress"]);
 });
 
@@ -261,7 +261,7 @@ test("Back returns to the picked filter", async () => {
 
 test("a saved filter changed in Customize shows over the picked one", async () => {
 	const fake = api([rollouts("a", DeploymentsFilter.ALL)]);
-	await setup("dashboard", desktop, fake, "?env=production&deploys=succeeded");
+	await setup("dashboard", desktop, fake, "?env=production&status=succeeded");
 	await expect.poll(() => picked(0)).toBe("Succeeded");
 	await startCustomizing();
 	await button("Activity settings").click();
@@ -362,7 +362,7 @@ test("the map's hidden list offers resources of every environment", async () => 
 		.toMatchObject({ environmentScoped: false, environmentId: "" });
 });
 
-const parameter = () => new URLSearchParams(location.search).get("deploys");
+const parameter = () => new URLSearchParams(location.search).get("status");
 const saveOpensOnFailed = async () => {
 	await startCustomizing();
 	await button("Activity settings").click();
@@ -372,7 +372,7 @@ const saveOpensOnFailed = async () => {
 
 test("Discard brings back the filter picked before Customize", async () => {
 	const fake = api([rollouts("a", DeploymentsFilter.ALL)]);
-	await setup("dashboard", desktop, fake, "?env=production&deploys=succeeded");
+	await setup("dashboard", desktop, fake, "?env=production&status=succeeded");
 	await saveOpensOnFailed();
 	await expect.poll(parameter).toBeNull();
 	await button("Discard").click();
@@ -382,7 +382,7 @@ test("Discard brings back the filter picked before Customize", async () => {
 
 test("Reset to default clears the picked filter", async () => {
 	const fake = api([rollouts("a", DeploymentsFilter.FAILED)]);
-	await setup("dashboard", desktop, fake, "?env=production&deploys=succeeded");
+	await setup("dashboard", desktop, fake, "?env=production&status=succeeded");
 	await startCustomizing();
 	await button("Reset to default").click();
 	await button("Reset layout").click();

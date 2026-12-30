@@ -5,7 +5,6 @@ import { Link, useNavigate } from "react-router";
 import { useQuery } from "@connectrpc/connect-query";
 import { keepPreviousData, useMutationState } from "@tanstack/react-query";
 import { listActivity, queryActivityBuckets } from "@gen/loco/activity/v1/activity-ActivityService_connectquery";
-import { ActivityState } from "@gen/loco/activity/v1/activity_pb";
 import { DeploymentsFilter, type DashboardWidget, type DeploymentsWidget } from "@gen/loco/user/v1/preferences_pb";
 
 import { Button } from "@/components/design/Button";
@@ -34,6 +33,7 @@ import {
 	barSeries,
 	isOpen,
 	keptBuckets,
+	pollFor,
 	onlyDeployments,
 	pickedBuckets,
 	rolloutActivityRows,
@@ -46,7 +46,7 @@ import {
 import { ActivityChart, barLabel } from "./ActivityChart";
 import { ActivityFilters } from "./ActivityFilters";
 import type { Rollout } from "./rollouts";
-import { deploysParam, withKinds, type DashboardScope } from "./widgets";
+import { statusParam, withKinds, type DashboardScope } from "./widgets";
 import { WidgetNotes } from "./WidgetNotes";
 
 // Each poll reads ACTIVITY_LOAD events, and deploy events refetch the list as they happen.
@@ -111,7 +111,7 @@ export function RecentActivity({
 	const { kinds, setKinds } = useShownKinds(widget, scope);
 	const mixed = !onlyDeployments(kinds);
 	const parser = parseAsStringLiteral(TAB_KEYS).withDefault(OPENS_ON[settings.filter] ?? "all");
-	const [tab, setTab] = useQueryState(deploysParam(widget.id, scope), parser.withOptions({ history: "replace" }));
+	const [tab, setTab] = useQueryState(statusParam(widget.id, scope), parser.withOptions({ history: "replace" }));
 	const [openId, setOpenId] = useState<string | null>(null);
 	const toggle = (rollout: Rollout) => {
 		setOpenId((open) => (isOpen(rollout, open) ? null : rollout.deployments[0]!.id));
@@ -136,11 +136,10 @@ export function RecentActivity({
 		},
 		{
 			placeholderData: keepPreviousData,
-			refetchInterval: (q) =>
-				q.state.data?.events.some((e) => e.state === ActivityState.IN_PROGRESS) === true ? POLL_MS : IDLE_POLL_MS,
+			refetchInterval: (q) => pollFor(q.state.data?.events, POLL_MS, IDLE_POLL_MS),
 		},
 	);
-	const pollMs = listed.data?.events.some((e) => e.state === ActivityState.IN_PROGRESS) ? POLL_MS : IDLE_POLL_MS;
+	const pollMs = pollFor(listed.data?.events, POLL_MS, IDLE_POLL_MS);
 	const charted = useQuery(
 		queryActivityBuckets,
 		{
@@ -168,7 +167,6 @@ export function RecentActivity({
 		openId,
 	);
 	const error = useHeldReads([listed, charted]);
-	// A failed refresh leaves the loaded rows in place.
 	const nothingToShow = listed.data === undefined || rows.length === 0;
 	const noRows = total === 0 && rows.length === 0;
 	const quietDay = noRows && selected === null;
@@ -216,7 +214,7 @@ export function RecentActivity({
 				/>
 			}
 		>
-			{error !== null && nothingToShow ? (
+			{error !== null && (
 				<div className="p-3">
 					<PartialError
 						title={`Couldn’t load ${noun}`}
@@ -224,7 +222,8 @@ export function RecentActivity({
 						onRetry={async () => await Promise.all([listed.refetch(), charted.refetch()])}
 					/>
 				</div>
-			) : quietDay ? (
+			)}
+			{error !== null && nothingToShow ? null : quietDay ? (
 				<EmptyState
 					title={
 						<>

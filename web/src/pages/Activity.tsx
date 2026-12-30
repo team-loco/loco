@@ -4,12 +4,12 @@ import { useNavigate } from "react-router";
 import { useQuery } from "@connectrpc/connect-query";
 import { keepPreviousData } from "@tanstack/react-query";
 import { listActivity, queryActivityBuckets } from "@gen/loco/activity/v1/activity-ActivityService_connectquery";
-import { ActivityState } from "@gen/loco/activity/v1/activity_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 
 import { DataTable, useDataTable } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";
-import { ErrorState } from "@/components/design/ErrorState";
+import { PartialError } from "@/components/design/ErrorState";
+import { useHeldReads } from "@/hooks/useHeldError";
 import { Page, PageHeader, PageLoading, Section } from "@/components/design/Page";
 import { Pager } from "@/components/design/Pager";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
@@ -32,6 +32,7 @@ import {
 	onlyDeployments,
 	pickedBuckets,
 	plainRows,
+	pollFor,
 	tabCounts,
 	tabStates,
 	type KindInfo,
@@ -89,8 +90,7 @@ function History({ orgId, workspaceId, env }: { orgId: string; workspaceId: stri
 		tokens,
 		{
 			placeholderData: keepPreviousData,
-			refetchInterval: (q) =>
-				q.state.data?.events.some((e) => e.state === ActivityState.IN_PROGRESS) === true ? POLL_MS : IDLE_POLL_MS,
+			refetchInterval: (q) => pollFor(q.state.data?.events, POLL_MS, IDLE_POLL_MS),
 		},
 		undefined,
 		() => {
@@ -110,6 +110,7 @@ function History({ orgId, workspaceId, env }: { orgId: string; workspaceId: stri
 		{ ...keptBuckets(window, kindValues), refetchInterval: IDLE_POLL_MS },
 	);
 	const events = history.query.data?.events ?? [];
+	const error = useHeldReads([history.query, charted]);
 	const mixed = !onlyDeployments(kinds);
 	const noun = activityNoun(kinds);
 	const counts =
@@ -174,9 +175,16 @@ function History({ orgId, workspaceId, env }: { orgId: string; workspaceId: stri
 				}
 			/>
 			<Section filters={filters}>
-				{history.error !== null ? (
-					<ErrorState error={history.error} what="activity" rpc={listActivity} onRetry={history.query.refetch} />
-				) : (
+				{error !== null && (
+					<div className="p-3">
+						<PartialError
+							title={`Couldn’t load ${noun}`}
+							error={error}
+							onRetry={async () => await Promise.all([history.query.refetch(), charted.refetch()])}
+						/>
+					</div>
+				)}
+				{error !== null && events.length === 0 ? null : (
 					<>
 						{charted.data !== undefined && (
 							<ActivityChart

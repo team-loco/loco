@@ -79,6 +79,11 @@ export function activityNoun(kinds: readonly KindInfo[]): string {
 	return "activity";
 }
 
+/** How often a read polls: fast while any of its events is in progress. */
+export function pollFor(events: readonly ActivityEvent[] | undefined, fastMs: number, slowMs: number): number {
+	return events?.some((e) => e.state === ActivityState.IN_PROGRESS) === true ? fastMs : slowMs;
+}
+
 export type TabKey = "all" | "progress" | "succeeded" | "failed";
 
 export const ACTIVITY_TABS: readonly { value: TabKey; label: string; states: readonly ActivityState[] }[] = [
@@ -174,7 +179,10 @@ const FAILED_SERIES = "failed";
 const PROGRESS_SERIES = "progress";
 const REST_SERIES = "rest";
 
-/** The slices of a stack from the bottom: by state for one kind, by kind with its failures marked for several. */
+/**
+ * The slices of a stack from the bottom: by state for one kind; for several, canceled, superseded and missed
+ * events in grey, then each kind with its failures marked.
+ */
 export function barSeries(kinds: readonly KindInfo[]): BarSeries[] {
 	if (kinds.length === 1) {
 		return [
@@ -183,10 +191,13 @@ export function barSeries(kinds: readonly KindInfo[]): BarSeries[] {
 			{ key: FAILED_SERIES, label: "Failed", color: "var(--err)" },
 		];
 	}
-	return kinds.flatMap((k) => [
-		{ key: k.key, label: k.label, color: k.color },
-		{ key: `${k.key}:${FAILED_SERIES}`, label: `Failed ${k.noun}`, color: "var(--err)" },
-	]);
+	return [
+		{ key: REST_SERIES, label: "Canceled or missed", color: "var(--fg4)" },
+		...kinds.flatMap((k) => [
+			{ key: k.key, label: k.label, color: k.color },
+			{ key: `${k.key}:${FAILED_SERIES}`, label: `Failed ${k.noun}`, color: "var(--err)" },
+		]),
+	];
 }
 
 function seriesKey(kinds: readonly KindInfo[], kind: ActivityKind, state: ActivityState): string | undefined {
@@ -194,6 +205,7 @@ function seriesKey(kinds: readonly KindInfo[], kind: ActivityKind, state: Activi
 		if (state === ActivityState.FAILED) return FAILED_SERIES;
 		return state === ActivityState.IN_PROGRESS ? PROGRESS_SERIES : REST_SERIES;
 	}
+	if (state === ActivityState.OTHER) return REST_SERIES;
 	const info = kindInfo(kind);
 	if (info === undefined) return undefined;
 	return state === ActivityState.FAILED ? `${info.key}:${FAILED_SERIES}` : info.key;
@@ -232,34 +244,42 @@ export function windowLabels(spanMs: number): [string, string, string] {
 	return [`${shortSpan(spanMs)} ago`, `${shortSpan(spanMs / 2)} ago`, "now"];
 }
 
-/** A deployment row, a rollout's summary or one of its resources, a build, or a job run. */
-export type ActivityRow =
-	| { kind: "deployment"; id: string; deployment: Deployment; rollout?: Rollout; member?: boolean }
-	| { kind: "build"; id: string; build: Build; atMs: number }
-	| { kind: "run"; id: string; run: JobRun; atMs: number };
+/** A deployment row, a rollout's summary or one of its resources, a build, or a job run, with its resource. */
+export type ActivityRow = { id: string; resourceId: string; resourceName: string } & (
+	| { kind: "deployment"; deployment: Deployment; rollout?: Rollout; member?: boolean }
+	| { kind: "build"; build: Build; atMs: number }
+	| { kind: "run"; run: JobRun; atMs: number }
+);
 
-function otherRow(event: ActivityEvent): ActivityRow | undefined {
+function deploymentRow(deployment: Deployment, id = deployment.id): ActivityRow & { kind: "deployment" } {
+	return {
+		kind: "deployment",
+		id,
+		resourceId: deployment.resourceId,
+		resourceName: deployment.resourceName,
+		deployment,
+	};
+}
+
+/** One event as one row. */
+function eventRow(event: ActivityEvent): ActivityRow | undefined {
 	const atMs = tsMs(event.at);
-	switch (event.detail.case) {
-		case "build":
-			return { kind: "build", id: event.detail.value.id, build: event.detail.value, atMs };
-		case "jobRun":
-			return { kind: "run", id: event.detail.value.id, run: event.detail.value, atMs };
+	const { case: kind, value } = event.detail;
+	if (value === undefined) return undefined;
+	const base = { id: value.id, resourceId: value.resourceId, resourceName: value.resourceName };
+	switch (kind) {
 		case "deployment":
-		case undefined:
-			return undefined;
+			return deploymentRow(value);
+		case "build":
+			return { ...base, kind: "build", build: value, atMs };
+		case "jobRun":
+			return { ...base, kind: "run", run: value, atMs };
 	}
 }
 
 /** Every event as its own row, as listed. */
 export function plainRows(events: readonly ActivityEvent[]): ActivityRow[] {
-	return events.flatMap((event): ActivityRow[] => {
-		if (event.detail.case === "deployment") {
-			return [{ kind: "deployment", id: event.detail.value.id, deployment: event.detail.value }];
-		}
-		const row = otherRow(event);
-		return row === undefined ? [] : [row];
-	});
+	return events.flatMap((event) => eventRow(event) ?? []);
 }
 
 /** Whether the opened row's deployment is one of this rollout's. */
@@ -269,15 +289,13 @@ export function isOpen(rollout: Rollout, openId: string | null): boolean {
 
 function rolloutRows(rollout: Rollout, openId: string | null): ActivityRow[] {
 	const lead = rollout.deployments[0]!;
-	if (rollout.deployments.length === 1 && !rollout.cut) return [{ kind: "deployment", id: lead.id, deployment: lead }];
-	const summary: ActivityRow = { kind: "deployment", id: `rollout-${rollout.id}`, deployment: lead, rollout };
+	if (rollout.deployments.length === 1 && !rollout.cut) return [deploymentRow(lead)];
+	const summary: ActivityRow = { ...deploymentRow(lead, `rollout-${rollout.id}`), rollout };
 	if (!isOpen(rollout, openId)) return [summary];
 	return [
 		summary,
 		...failuresFirst(rollout.deployments).map((deployment): ActivityRow => ({
-			kind: "deployment",
-			id: deployment.id,
-			deployment,
+			...deploymentRow(deployment),
 			member: true,
 		})),
 	];
@@ -299,7 +317,7 @@ export function rolloutActivityRows(
 		rows: rolloutRows(rollout, openId),
 	}));
 	for (const event of events) {
-		const row = otherRow(event);
+		const row = event.detail.case === "deployment" ? undefined : eventRow(event);
 		if (row !== undefined) timed.push({ atMs: tsMs(event.at), rows: [row] });
 	}
 	return timed

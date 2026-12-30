@@ -1,4 +1,5 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import {
 	ActivityKind,
@@ -15,7 +16,14 @@ import { UserService } from "@gen/loco/user/v1/user_pb";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 
-import { dashboardApi, deploymentBuckets, deploymentEvents, desktop, setup } from "./dashboard-fixture";
+import {
+	dashboardApi,
+	deploymentBuckets,
+	deploymentEvents,
+	desktop,
+	setup,
+	startCustomizing,
+} from "./dashboard-fixture";
 
 const SHA = "a1b2c3d4".repeat(5);
 
@@ -228,6 +236,35 @@ test("a deployment event refetches the list and the counts at once", async () =>
 	announce();
 	await expect.poll(() => api.requests(ActivityService, "listActivity").length).toBeGreaterThan(lists);
 	await expect.poll(() => api.requests(ActivityService, "queryActivityBuckets").length).toBeGreaterThan(counts);
+});
+
+test("a failed count read shows the section's failure over the loaded rows", async () => {
+	const api = activityApi(ALL_KINDS).on(ActivityService, {
+		queryActivityBuckets: () => {
+			throw new ConnectError("counts are down", Code.Unavailable);
+		},
+	});
+	await setup("dashboard", desktop, api);
+	await expect.element(activity().getByRole("alert")).toMatchTextContent("Couldn’t load activity");
+	await expect.element(activity().getByRole("link", { name: "web", exact: true })).toBeVisible();
+	expect(activity().getByRole("alert").elements()).toHaveLength(1);
+});
+
+test("Customize saves the widget's kinds with its other settings", async () => {
+	const api = activityApi([ActivityKind.BUILD]);
+	await setup("dashboard", desktop, api);
+	await expect.element(activity()).toBeVisible();
+	await startCustomizing();
+	await page.getByRole("button", { name: "Activity settings", exact: true }).click();
+	await page.getByRole("group", { name: "Opens on" }).getByRole("button", { name: "Failed" }).click();
+	await page.getByRole("button", { name: "Close", exact: true }).click();
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	await expect.poll(() => api.requests(UserService, "updatePreferences")).toHaveLength(1);
+	const [saved] = api.requests(UserService, "updatePreferences")[0]!.environment!.dashboard!.widgets;
+	expect(saved!.settings.case === "deployments" && saved!.settings.value).toMatchObject({
+		kinds: [ActivityKind.BUILD],
+		filter: DeploymentsFilter.FAILED,
+	});
 });
 
 test("the last kind stays chosen", async () => {

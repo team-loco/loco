@@ -81,13 +81,14 @@ const serializeResourceLink = createSerializer({
 	browse: parseAsString,
 	hist: parseAsString,
 	build: parseAsString,
+	run: parseAsString,
 });
 
 export function resourcePath(
 	orgId: string,
 	workspaceId: string,
 	resourceId: string,
-	link: { tab?: string; env?: string | null; browse?: string; hist?: string; build?: string } = {},
+	link: { tab?: string; env?: string | null; browse?: string; hist?: string; build?: string; run?: string } = {},
 ): string {
 	return serializeResourceLink(workspacePath(orgId, workspaceId, `resource/${resourceId}`), link);
 }

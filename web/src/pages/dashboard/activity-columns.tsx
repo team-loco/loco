@@ -137,13 +137,9 @@ function KindCell({ kind }: { kind: ActivityRow["kind"] }) {
 }
 
 function ResourceCell({ row, href }: { row: ActivityRow; href: string }) {
-	const name =
-		row.kind === "deployment"
-			? row.deployment.resourceName
-			: row.kind === "build"
-				? row.build.resourceName
-				: row.run.resourceName;
-	return <CellText text={name} render={<Link to={href} />} className="text-[14px] font-medium text-foreground" />;
+	return (
+		<CellText text={row.resourceName} render={<Link to={href} />} className="text-[14px] font-medium text-foreground" />
+	);
 }
 
 function ByCell({ row }: { row: ActivityRow }) {

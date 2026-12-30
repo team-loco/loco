@@ -42,10 +42,10 @@ export function activityHref(
 	const env = { env: envSlug };
 	switch (row.kind) {
 		case "deployment":
-			return resourcePath(orgId, workspaceId, row.deployment.resourceId, env);
+			return resourcePath(orgId, workspaceId, row.resourceId, env);
 		case "build":
-			return resourcePath(orgId, workspaceId, row.build.resourceId, { ...env, hist: "builds", build: row.build.id });
+			return resourcePath(orgId, workspaceId, row.resourceId, { ...env, hist: "builds", build: row.build.id });
 		case "run":
-			return `${resourcePath(orgId, workspaceId, row.run.resourceId, env)}&run=${row.run.id}`;
+			return resourcePath(orgId, workspaceId, row.resourceId, { ...env, run: row.run.id });
 	}
 }
