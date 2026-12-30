@@ -9,6 +9,7 @@ from helpers import (
     COLLECTOR_CONFIGMAPS,
     chart_values,
     collector_relays,
+    parse_documents,
     quantity,
     render_chart,
 )
@@ -105,6 +106,54 @@ def test_exporters_queue_on_file_storage_with_the_configured_settings(variant_re
             },
         }, collector
         assert "file_storage/exporter" in config["service"]["extensions"], collector
+
+
+@pytest.mark.parametrize(
+    ("chart", "overrides"),
+    [
+        ("loco-worker", {"global": {"platformTelemetry": PLATFORM_TELEMETRY}}),
+        (
+            "loco-worker",
+            {
+                "global": {
+                    "platformTelemetry": {
+                        **PLATFORM_TELEMETRY,
+                        "exporter": {"endpoint": "https://otel.example.com"},
+                    }
+                }
+            },
+        ),
+        ("loco-control-plane", {"platformTelemetry": {"enabled": True, "region": "a"}}),
+    ],
+)
+def test_full_queues_fit_in_the_volume_claim(chart, overrides):
+    documents = render_chart(chart, overrides)
+    names = {"workload-collector", "cluster-collector"}
+    configs = {
+        document["metadata"]["name"].removeprefix(f"{chart}-"): parse_documents(
+            document["data"]["relay"]
+        )[0]
+        for document in documents
+        if document["kind"] == "ConfigMap" and "relay" in document["data"]
+    }
+    claims = {
+        document["metadata"]["name"]: document["spec"]["volumeClaimTemplates"][0]
+        for document in documents
+        if document["kind"] == "StatefulSet" and document["metadata"]["name"] in names
+    }
+    assert claims
+    for name, claim in claims.items():
+        queues = {
+            (exporter, pipeline_name.split("/")[0])
+            for pipeline_name, pipeline in configs[name]["service"]["pipelines"].items()
+            for exporter in pipeline["exporters"]
+        }
+        exporters = configs[name]["exporters"]
+        queued = sum(exporters[e]["sending_queue"]["queue_size"] for e, _ in queues)
+        # A queue file takes up to about 1.5 times the bytes queued in it.
+        assert 1.5 * queued <= quantity(
+            claim["spec"]["resources"]["requests"]["storage"]
+        ), name
 
 
 def test_exporters_retry_with_the_configured_settings(worker_relays):

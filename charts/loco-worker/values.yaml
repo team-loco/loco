@@ -51,8 +51,8 @@ global:
     queue:
       directory: &exporterQueueDirectory /var/lib/otelcol-exporter
       num_consumers: 2
-      # Each signal has its own queue of this size, and a collector scans all of them before it is ready.
-      # Three queues and file_storage's overhead fit in a StatefulSet replica's 2Gi claim.
+      # Each exporter has a queue of this size per signal, and a collector scans them all before it is ready.
+      # The five queues of a cluster collector with its own platform exporter fit in its 2Gi claim.
       sizer: bytes
       queue_size: 268435456
       block_on_overflow: true
