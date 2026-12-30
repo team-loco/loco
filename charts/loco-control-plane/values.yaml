@@ -788,6 +788,8 @@ nodeCollector:
   image: &platformCollectorImage
     repository: otel/opentelemetry-collector-contrib
     tag: 0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0
+  # A collector answers its health check after it has scanned its queue files, for up to 10 minutes here.
+  startupProbe: &platformCollectorStartupProbe {periodSeconds: 5, timeoutSeconds: 3, failureThreshold: 120}
   command:
     # Both signal pipelines use one Kubernetes metadata cache and watch.
     extraArgs:
@@ -864,7 +866,10 @@ nodeCollector:
   config:
     extensions:
       file_storage: {directory: /var/lib/otelcol}
-      file_storage/exporter: {directory: /var/lib/otelcol-exporter}
+      file_storage/exporter: &platformCollectorQueueStorage
+        directory: /var/lib/otelcol-exporter
+        # A queue file keeps its largest size until compaction rewrites it.
+        compaction: {on_rebound: true, cleanup_on_start: true, directory: /var/lib/otelcol-exporter}
     exporters:
       otlp_http: &platformCollectorExporter
         endpoint: ""
@@ -872,9 +877,9 @@ nodeCollector:
           enabled: true
           storage: file_storage/exporter
           num_consumers: 2
-          # 1 GiB of queued protobuf fills half of the cluster collector's 2Gi claim; file_storage needs the rest.
+          # Each signal has its own queue of this size, and a collector scans all of them before it is ready.
           sizer: bytes
-          queue_size: 1073741824
+          queue_size: 268435456
           block_on_overflow: true
           batch: {sizer: items, min_size: 100, flush_timeout: 1s}
         retry_on_failure:
@@ -978,6 +983,7 @@ clusterCollector:
     create: false
     existingName: '{{ .Release.Name }}-cluster-collector'
   image: *platformCollectorImage
+  startupProbe: *platformCollectorStartupProbe
   podSecurityContext:
     runAsNonRoot: true
     runAsUser: 10001
@@ -1029,7 +1035,7 @@ clusterCollector:
           k8s.replicaset.available: {enabled: false}
     extensions:
       health_check: {endpoint: "${env:MY_POD_IP}:13133"}
-      file_storage/exporter: {directory: /var/lib/otelcol-exporter}
+      file_storage/exporter: *platformCollectorQueueStorage
     exporters:
       otlp_http: *platformCollectorExporter
     processors:

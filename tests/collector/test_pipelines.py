@@ -95,8 +95,14 @@ def test_exporters_queue_on_file_storage_with_the_configured_settings(variant_re
             "storage": "file_storage/exporter",
             **queue,
         }, collector
+        directory = settings["queue"]["directory"]
         assert config["extensions"]["file_storage/exporter"] == {
-            "directory": settings["queue"]["directory"]
+            "directory": directory,
+            "compaction": {
+                "on_rebound": True,
+                "cleanup_on_start": True,
+                "directory": directory,
+            },
         }, collector
         assert "file_storage/exporter" in config["service"]["extensions"], collector
 
