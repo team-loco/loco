@@ -2,6 +2,7 @@ import { createClient } from "@connectrpc/connect";
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
 import { listEnvironments } from "@gen/loco/environment/v1/environment-EnvironmentService_connectquery";
 import { listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
+import { listActivity, queryActivityBuckets } from "@gen/loco/activity/v1/activity-ActivityService_connectquery";
 import { EventService, type Event } from "@gen/loco/event/v1/event_pb";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -18,7 +19,7 @@ const DEPLOY_EVENT_TYPES = [
 ];
 /**
  * Streams the environment's deployment events from the position the history ended at, while the tab is visible,
- * and hands each batch to `onEvents`. Each batch refetches the deployment lists on screen and turns the result on,
+ * and hands each batch to `onEvents`. Each batch refetches the deployment and activity reads on screen and turns the result on,
  * so the shell starts reading deployments only once one changes; a new deployment also refetches the resource
  * list, for its name, and the environment list, for which environments can be deleted.
  * A tab that becomes visible again reads that position anew, then refetches the deployments once to catch up.
@@ -40,6 +41,12 @@ export function useDeployEvents(
 			setHeard(true);
 			void queryClient.invalidateQueries({
 				queryKey: createConnectQueryKey({ schema: listDeployments, cardinality: "finite" }),
+			});
+			void queryClient.invalidateQueries({
+				queryKey: createConnectQueryKey({ schema: listActivity, cardinality: "finite" }),
+			});
+			void queryClient.invalidateQueries({
+				queryKey: createConnectQueryKey({ schema: queryActivityBuckets, cardinality: "finite" }),
 			});
 			if (events.some((e) => e.type === "deployment.created")) {
 				void invalidateWorkspaceResources(queryClient, transport, workspaceId);

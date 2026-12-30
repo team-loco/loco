@@ -27,6 +27,7 @@ import {
 	activityNoun,
 	activityWindow,
 	barSeries,
+	keptBuckets,
 	kindsFromKeys,
 	onlyDeployments,
 	pickedBuckets,
@@ -106,7 +107,7 @@ function History({ orgId, workspaceId, env }: { orgId: string; workspaceId: stri
 			kinds: kindValues,
 			bucketCount: window.count,
 		},
-		{ placeholderData: keepPreviousData, refetchInterval: IDLE_POLL_MS },
+		{ ...keptBuckets(window, kindValues), refetchInterval: IDLE_POLL_MS },
 	);
 	const events = history.query.data?.events ?? [];
 	const mixed = !onlyDeployments(kinds);

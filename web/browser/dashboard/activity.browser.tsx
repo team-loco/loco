@@ -10,6 +10,7 @@ import { BuildStatus } from "@gen/loco/build/v1/build_pb";
 import { DeploymentSchema, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { JobRunOutcome, JobRunTrigger } from "@gen/loco/deployment/v1/job_pb";
 import { DashboardWidgetSchema, DeploymentsFilter, type DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
+import { EventSchema, EventService } from "@gen/loco/event/v1/event_pb";
 import { UserService } from "@gen/loco/user/v1/user_pb";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
@@ -175,6 +176,58 @@ test("the kind chips change what is requested, rename the card and save with the
 	await kindChip("Deployments").click();
 	await expect.poll(() => api.requests(ActivityService, "listActivity").at(-1)!.kinds).toEqual([ActivityKind.BUILD]);
 	await expect.poll(() => api.requests(UserService, "updatePreferences")).toHaveLength(2);
+});
+
+test("kinds chosen on two widgets while the first save runs are both saved", async () => {
+	const api = activityApi([]);
+	const second = create(DashboardWidgetSchema, { ...layout([])[0]!, id: "activity-2" });
+	api.preferences.dashboards.set("env-1", [...layout([]), second]);
+	let release = () => {};
+	const held = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	api.on(UserService, {
+		updatePreferences: async () => {
+			await held;
+			return {};
+		},
+	});
+	await setup("dashboard", desktop, api);
+	const chips = page.getByRole("group", { name: "Kinds shown" });
+	await chips.nth(0).getByRole("button", { name: "Builds" }).click();
+	await expect.poll(() => api.requests(UserService, "updatePreferences")).toHaveLength(1);
+	await chips.nth(1).getByRole("button", { name: "Job runs" }).click();
+	release();
+	await expect.poll(() => api.requests(UserService, "updatePreferences")).toHaveLength(2);
+	const widgets = api.requests(UserService, "updatePreferences")[1]!.environment!.dashboard!.widgets;
+	const kinds = widgets.map((w) => (w.settings.case === "deployments" ? w.settings.value.kinds : []));
+	expect(kinds).toEqual([
+		[ActivityKind.DEPLOYMENT, ActivityKind.BUILD],
+		[ActivityKind.DEPLOYMENT, ActivityKind.JOB_RUN],
+	]);
+});
+
+test("a deployment event refetches the list and the counts at once", async () => {
+	const api = activityApi(ALL_KINDS);
+	let announce = () => {};
+	const announced = new Promise<void>((resolve) => {
+		announce = resolve;
+	});
+	api.on(EventService, {
+		async *streamEvents() {
+			await announced;
+			yield { events: [create(EventSchema, { id: "evt-1", type: "deployment.created" })], cursor: "c1" };
+			await new Promise<never>(() => {});
+		},
+	});
+	await setup("dashboard", desktop, api);
+	await expect.element(activity()).toBeVisible();
+	await expect.poll(() => api.requests(ActivityService, "queryActivityBuckets").length).toBeGreaterThan(0);
+	const lists = api.requests(ActivityService, "listActivity").length;
+	const counts = api.requests(ActivityService, "queryActivityBuckets").length;
+	announce();
+	await expect.poll(() => api.requests(ActivityService, "listActivity").length).toBeGreaterThan(lists);
+	await expect.poll(() => api.requests(ActivityService, "queryActivityBuckets").length).toBeGreaterThan(counts);
 });
 
 test("the last kind stays chosen", async () => {

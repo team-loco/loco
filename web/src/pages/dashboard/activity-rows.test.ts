@@ -20,6 +20,7 @@ import {
 	activityWindow,
 	barHeights,
 	barSeries,
+	keptBuckets,
 	pickedBuckets,
 	rolloutActivityRows,
 	shiftBuckets,
@@ -55,6 +56,22 @@ describe("window", () => {
 			expect(window.startMs).toBeLessThan(Date.UTC(2026, 0, 2, 12, 10) - days * day + window.bucketMs);
 		}
 		expect(activityWindow(0, 30 * day).count).toBe(48);
+	});
+
+	test("a refetch keeps the previous counts renumbered for the new window, and drops counts of other kinds or sizes", () => {
+		const now = Date.UTC(2026, 0, 2, 12, 10);
+		const before = activityWindow(now);
+		const after = activityWindow(now + HALF_HOUR_MS);
+		const kinds = [ActivityKind.DEPLOYMENT];
+		const previous = { buckets: [bucket(0, [ActivityKind.DEPLOYMENT, ActivityState.FAILED, 1]), bucket(48)] };
+		const meta = keptBuckets(before, kinds).meta;
+		expect(
+			keptBuckets(after, kinds)
+				.placeholderData(previous, { meta })
+				?.buckets.map((b) => b.index),
+		).toEqual([47]);
+		expect(keptBuckets(after, [ActivityKind.BUILD]).placeholderData(previous, { meta })).toBeUndefined();
+		expect(keptBuckets(activityWindow(now, 7 * 86_400_000), kinds).placeholderData(previous, { meta })).toBeUndefined();
 	});
 
 	test("labels say how long ago the window began", () => {

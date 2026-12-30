@@ -104,6 +104,11 @@ export function useSaveAccountPreferences() {
 	return mutate;
 }
 
+/** The key of an environment's layout saves, so any caller can read the layouts still being saved. */
+export function dashboardLayoutKey(environmentId: string): readonly unknown[] {
+	return ["dashboard-layout", environmentId];
+}
+
 /**
  * The person's dashboard layout of an environment, the widgets that can be added to it, and the save
  * that replaces it with a list of widgets, or with none named returns it to the default.
@@ -115,6 +120,7 @@ export function useDashboardLayout(environmentId: string) {
 	const { data, refetch } = query;
 	const error = useHeldRead(query);
 	const save = useMutation({
+		mutationKey: dashboardLayoutKey(environmentId),
 		// Saves replace the whole layout, so they reach the API in the order they were made.
 		scope: { id: "dashboard-layout" },
 		mutationFn: async (widgets: DashboardWidget[] | undefined) =>

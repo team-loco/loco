@@ -133,6 +133,25 @@ export function activityWindow(nowMs: number, spanMs = DAY_MS): ActivityWindow {
 	return { startMs: endMs - count * bucketMs, endMs, bucketMs, count };
 }
 
+/**
+ * What a bucket read keeps on screen while it refetches: the previous counts renumbered for this window, or nothing
+ * when they were counted for other kinds or another bucket size.
+ */
+export function keptBuckets(window: ActivityWindow, kinds: readonly ActivityKind[]) {
+	const key = `${window.bucketMs.toString()}:${kinds.join()}`;
+	return {
+		meta: { startMs: window.startMs, key },
+		placeholderData: <D extends { buckets: ActivityBucket[] }>(
+			previous: D | undefined,
+			previousQuery: { meta?: Record<string, unknown> | undefined } | undefined,
+		): D | undefined => {
+			if (previous === undefined || previousQuery?.meta?.["key"] !== key) return undefined;
+			const passed = (window.startMs - Number(previousQuery.meta["startMs"])) / window.bucketMs;
+			return { ...previous, buckets: shiftBuckets(previous.buckets, passed) };
+		},
+	};
+}
+
 /** Buckets of a window that started `passed` buckets earlier, numbered for the window that starts now. */
 export function shiftBuckets<B extends { index: number }>(buckets: readonly B[], passed: number): B[] {
 	return buckets.map((b) => ({ ...b, index: b.index - passed })).filter((b) => b.index >= 0);

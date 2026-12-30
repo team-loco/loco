@@ -3,7 +3,7 @@ import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQuery } from "@connectrpc/connect-query";
-import { keepPreviousData } from "@tanstack/react-query";
+import { keepPreviousData, useMutationState } from "@tanstack/react-query";
 import { listActivity, queryActivityBuckets } from "@gen/loco/activity/v1/activity-ActivityService_connectquery";
 import { ActivityState } from "@gen/loco/activity/v1/activity_pb";
 import { DeploymentsFilter, type DashboardWidget, type DeploymentsWidget } from "@gen/loco/user/v1/preferences_pb";
@@ -16,7 +16,7 @@ import { InlineCode } from "@/components/design/InlineCode";
 import { Section } from "@/components/design/Page";
 import { useHeldReads } from "@/hooks/useHeldError";
 import { toastConnectError } from "@/lib/error-handler";
-import { useDashboardLayout } from "@/lib/preferences";
+import { dashboardLayoutKey, useDashboardLayout } from "@/lib/preferences";
 import { DAY_MS, msToTimestamp } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { cn } from "@/lib/utils";
@@ -33,10 +33,10 @@ import {
 	activityWindow,
 	barSeries,
 	isOpen,
+	keptBuckets,
 	onlyDeployments,
 	pickedBuckets,
 	rolloutActivityRows,
-	shiftBuckets,
 	shownKinds,
 	tabCounts,
 	tabStates,
@@ -62,10 +62,17 @@ const OPENS_ON: Partial<Record<DeploymentsFilter, TabKey>> = {
 	[DeploymentsFilter.FAILED]: "failed",
 };
 
-/** The kinds the widget shows, and the save that changes them. A save in flight shows at once. */
+/**
+ * The kinds the widget shows, and the save that changes them. A save in flight shows at once, and a change starts
+ * from the newest layout being saved by any widget.
+ */
 function useShownKinds(widget: DashboardWidget, scope: DashboardScope) {
 	const { saved, save } = useDashboardLayout(scope.environmentId);
-	const saving = save.isPending ? save.variables : undefined;
+	const pending = useMutationState({
+		filters: { mutationKey: dashboardLayoutKey(scope.environmentId), status: "pending" },
+		select: (mutation) => mutation.state.variables as DashboardWidget[] | undefined,
+	});
+	const saving = pending.at(-1);
 	const layout = saving ?? saved;
 	const current = saving?.find((w) => w.id === widget.id) ?? widget;
 	const kinds = shownKinds(current.settings.case === "deployments" ? current.settings.value.kinds : []);
@@ -145,18 +152,7 @@ export function RecentActivity({
 			bucketCount: window.count,
 		},
 		{
-			meta: { startMs: window.startMs, kinds: kindValues.join() },
-			// Kept buckets are numbered from the start of the window they were asked for, and count the kinds asked for.
-			placeholderData: (previous, previousQuery) => {
-				if (previousQuery?.meta?.["kinds"] !== kindValues.join()) return undefined;
-				const from = Number(previousQuery.meta["startMs"]);
-				return (
-					previous && {
-						...previous,
-						buckets: shiftBuckets(previous.buckets, (window.startMs - from) / window.bucketMs),
-					}
-				);
-			},
+			...keptBuckets(window, kindValues),
 			refetchInterval: pollMs,
 		},
 	);
