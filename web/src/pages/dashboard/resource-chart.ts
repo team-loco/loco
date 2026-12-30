@@ -1,7 +1,7 @@
 import type { MetricSeries } from "@gen/loco/observability/v1/observability_pb";
 import { ResourceMetric } from "@gen/loco/user/v1/preferences_pb";
 
-import { BYTES_PER_MI, MILLI_PER_CORE, formatCpu, formatMemory } from "@/lib/quantity";
+import { BYTES_PER_MI, MILLI_PER_CORE, formatCpu, formatMemoryMiB } from "@/lib/quantity";
 import { TRAFFIC_METRICS, trafficValue } from "@/lib/traffic";
 import { errorPercentSeries, regionalSeries } from "@/pages/observability/metric-series";
 
@@ -30,7 +30,7 @@ export interface ChartMetric {
 
 const CPU: ChartMetric = {
 	name: "CPU",
-	unit: "vCPU",
+	unit: " vCPU",
 	reads: [{ metricName: "k8s.pod.cpu.usage", aggregation: "avg" }],
 	limit: "k8s.pod.cpu.limit.current",
 	divisor: 1,
@@ -43,16 +43,16 @@ export const CHART_METRICS: Record<ResourceMetric, ChartMetric> = {
 	[ResourceMetric.CPU]: CPU,
 	[ResourceMetric.MEMORY]: {
 		name: "memory",
-		unit: "MiB",
+		unit: " MiB",
 		reads: [{ metricName: "k8s.pod.memory.working_set", aggregation: "avg" }],
 		limit: "k8s.pod.memory.limit.current",
 		divisor: BYTES_PER_MI,
-		format: formatMemory,
+		format: formatMemoryMiB,
 		note: "per replica now",
 	},
 	[ResourceMetric.REQUESTS]: {
 		name: "requests",
-		unit: "req/s",
+		unit: " req/s",
 		reads: [TRAFFIC_METRICS[0]],
 		divisor: 1,
 		format: (v) => trafficValue(v, " req/s"),

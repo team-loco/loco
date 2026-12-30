@@ -306,11 +306,86 @@ test("request totals show the recorded count while rates stay per second", async
 	});
 	await renderControls(api, "&view=metrics&range=1h");
 	const card = page.getByRole("region", { name: "Requests", exact: true });
-	await expect.element(card.getByText("0.04req/s", { exact: true }).first()).toBeVisible();
+	await expect.element(card.getByText("0.04 req/s", { exact: true }).first()).toBeVisible();
 	await card.getByRole("button", { name: "Total", exact: true }).click();
 	await expect.element(card.getByText("3 requests", { exact: true }).first()).toBeVisible();
 	await expect.element(card.getByText("2.64 requests", { exact: true })).not.toBeInTheDocument();
 	expect(api.requests(ObservabilityService, "queryMetrics").at(-1)?.params?.aggregation).toBe("increase");
+});
+
+const requestCounts = (regionValues: Record<string, number[]>) =>
+	controlsApi().on(ObservabilityService, {
+		queryMetrics: (req) => {
+			if (req.params!.metricName !== "cluster.upstream_rq_completed") return { series: [] };
+			return {
+				series: Object.entries(regionValues).map(([region, values]) => ({
+					resourceId: "",
+					labels: { "loco.region": region },
+					points: values.map((value, i) => ({ timestamp: stamp((values.length - i) * 60_000), value })),
+				})),
+			};
+		},
+	});
+
+test("the request total is the sum of every bucket in the range", async () => {
+	await renderControls(requestCounts({ "us-ny-1": [4, 1, 1] }), "&view=metrics&range=1h&requests=Total");
+	const card = page.getByRole("region", { name: "Requests", exact: true });
+	await expect.element(card.getByText("6 requests", { exact: true })).toBeVisible();
+});
+
+test("the request total adds up every region shown", async () => {
+	await renderControls(
+		requestCounts({ "us-ny-1": [4, 1, 1], "eu-de-1": [2, 2] }),
+		"&view=metrics&range=1h&requests=Total",
+	);
+	const card = page.getByRole("region", { name: "Requests", exact: true });
+	await expect.element(card.getByText("10 requests", { exact: true })).toBeVisible();
+});
+
+test("one request is written in the singular", async () => {
+	await renderControls(requestCounts({ "us-ny-1": [1] }), "&view=metrics&range=1h&requests=Total");
+	const card = page.getByRole("region", { name: "Requests", exact: true });
+	await expect.element(card.getByText("1 request", { exact: true }).first()).toBeVisible();
+	await expect.element(card.getByText("1 requests", { exact: true })).not.toBeInTheDocument();
+});
+
+test("every y-axis label stays on one line and a count axis shows bare numbers", async () => {
+	const unitByMetric: Record<string, number> = {
+		"k8s.pod.memory.working_set": 400 * 1048576,
+		"k8s.pod.network.io": 2_500_000,
+		"cluster.upstream_rq_time": 1800,
+	};
+	const api = controlsApi().on(ObservabilityService, {
+		queryMetrics: (req) => {
+			const scale = unitByMetric[req.params!.metricName] ?? 1;
+			const count = req.params!.aggregation === "increase" ? 60 : 1;
+			return {
+				series: [
+					{
+						resourceId: pilot.id,
+						labels: { "loco.region": "us-ny-1" },
+						points: [4, 1, 1].map((v, i) => ({ timestamp: stamp((3 - i) * 20 * 60_000), value: v * scale * count })),
+					},
+				],
+			};
+		},
+	});
+	await renderControls(api, `&view=metrics&range=1h&q=${encodeURIComponent("resource:controls-pilot")}`);
+	const wrapsOrClips = (label: SVGTextElement) => {
+		const box = label.getBoundingClientRect();
+		return box.height > 16 || box.left < label.ownerSVGElement!.getBoundingClientRect().left;
+	};
+	const tickLabels = () => [...document.querySelectorAll(".recharts-yAxis-tick-labels text")] as SVGTextElement[];
+	await expect.poll(() => tickLabels().length).toBeGreaterThan(10);
+	expect(tickLabels().filter(wrapsOrClips)).toEqual([]);
+	const card = page.getByRole("region", { name: "Requests", exact: true });
+	await card.getByRole("button", { name: "Total", exact: true }).click();
+	await expect.element(card.getByText("360 requests", { exact: true })).toBeVisible();
+	const requestTicks = () =>
+		[...card.element().querySelectorAll(".recharts-yAxis-tick-labels text")].map((label) => label.textContent.trim());
+	await expect.poll(requestTicks).toEqual(["0", "100", "200", "300"]);
+	await card.getByRole("button", { name: "5xx", exact: true }).click();
+	await expect.poll(() => tickLabels().filter(wrapsOrClips)).toEqual([]);
 });
 
 test("a metrics error stays visible while the minute refresh is pending", async () => {

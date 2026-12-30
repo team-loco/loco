@@ -199,17 +199,41 @@ export function timeAxis(from: number, to: number, pref: TimePreferences, maxSte
 			}
 		}
 	}
-	const gap = step * 60_000 * 0.75;
+	const gap = step * 60_000;
 	const inner = ticks.filter((t) => t - from >= gap && to - t >= gap);
 	const all = [from, ...inner, to];
 	return all.length >= 3 ? all : [from, from + (to - from) / 2, to];
 }
 
-/** One label format per axis: dates across more than four days, date and time when the window crosses midnight, clock times otherwise. */
+/**
+ * Round ticks that leave room for their labels in a plot `widthPx` wide. Edge labels anchor to their tick, so
+ * ticks sit two label widths apart. Without a width, the usual ticks.
+ */
+export function fitTimeTicks(
+	from: number,
+	to: number,
+	pref: TimePreferences,
+	widthPx: number | undefined,
+	charPx: number,
+) {
+	const ticks = timeAxis(from, to, pref);
+	if (widthPx === undefined || widthPx <= 0) return ticks;
+	const widest = Math.max(...ticks.map((t) => formatAxisTime(t, from, to, pref).length)) * charPx;
+	return timeAxis(from, to, pref, Math.max(2, Math.floor(widthPx / (2 * widest))));
+}
+
+/**
+ * One label format per axis: dates across more than four days, clock times within one day. Across midnight,
+ * the two ends and the midnight tick carry the date, so every other tick stays short enough to fit.
+ */
 export function formatAxisTime(ms: number, from: number, to: number, pref: TimePreferences): string {
 	if (to - from > 4 * DAY_MS) return formatMonthDay(ms, pref);
-	if (formatIsoDate(from, pref) !== formatIsoDate(to, pref))
-		return `${formatMonthDay(ms, pref)} ${formatHourMinute(ms, pref)}`;
+	if (formatIsoDate(from, pref) !== formatIsoDate(to, pref)) {
+		const p = parts(ms, pref);
+		const startsDay = p.hour === 0 && p.minute === 0;
+		const atEnd = ms === from || ms === to;
+		if (atEnd || startsDay) return `${formatMonthDay(ms, pref)} ${formatHourMinute(ms, pref)}`;
+	}
 	return formatHourMinute(ms, pref);
 }
 

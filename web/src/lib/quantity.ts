@@ -53,6 +53,12 @@ export function bytesToMi(bytes: bigint): number {
 	return Number(bytes) / BYTES_PER_MI;
 }
 
+/** Memory on a chart, always in MiB: "256 MiB". */
+export function formatMemoryMiB(mi: number): string {
+	if (mi > 0 && mi < 0.5) return "<1 MiB";
+	return `${Math.round(mi).toLocaleString()} MiB`;
+}
+
 export function formatMemory(mi: number): string {
 	if (mi >= MI_PER_GI) return `${trimDecimals(mi / MI_PER_GI, GI_DECIMALS)} Gi`;
 	if (mi > 0 && mi < 0.5) return "<1 Mi";

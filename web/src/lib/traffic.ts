@@ -83,6 +83,14 @@ function inSeconds(value: number, unit: string): { value: number; unit: string }
 		: { value, unit };
 }
 
+/** The unit of a request count, which reads " request" for exactly one. */
+export const REQUESTS_UNIT = " requests";
+
+/** " request" for exactly one, otherwise the unit as given. */
+function countUnit(value: number, unit: string): string {
+	return Math.abs(value - 1) < 0.005 && unit === REQUESTS_UNIT ? " request" : unit;
+}
+
 /** A traffic value and its unit, kept apart; the number is "—" without a value. */
 export function trafficParts(value: number | undefined, unit: string): { number: string; unit: string } {
 	if (value === undefined) return { number: "—", unit: "" };
@@ -92,7 +100,7 @@ export function trafficParts(value: number | undefined, unit: string): { number:
 	const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2, notation: "compact" }).format(
 		shown.value,
 	);
-	return { number, unit: shown.unit };
+	return { number, unit: countUnit(shown.value, shown.unit) };
 }
 
 export function trafficValue(value: number | undefined, unit: string): string {
@@ -119,14 +127,17 @@ export function trafficAxis(
 ): { ticks: number[]; top: number; format: (value: number) => string } {
 	const max = peak > 0 ? Math.max(peak, MIN_AXIS_TOP) : 0;
 	const scale = unit.trim() === "ms" && max >= MS_PER_SECOND ? MS_PER_SECOND : 1;
-	const shownUnit = scale === 1 ? unit : " s";
+	// The headline and tooltip carry the unit of a count; its axis shows the bare number.
+	const shownUnit = unit === REQUESTS_UNIT ? "" : scale === 1 ? unit : " s";
 	const step = niceStep(max > 0 ? max / scale / AXIS_INTERVALS : 1);
 	const count = max > 0 ? Math.ceil(max / scale / step) : 1;
 	const ticks = Array.from({ length: count + 1 }, (_, i) => Number((i * step * scale).toPrecision(12)));
 	const digits = fractionDigits(step);
+	// Memory keeps its thousands separators so the axis reads like the headline: "4,096 MiB".
+	const compact = step >= MS_PER_SECOND && unit.trim() !== "MiB";
 	const format = new Intl.NumberFormat(undefined, {
-		maximumFractionDigits: step >= MS_PER_SECOND ? 1 : digits,
-		notation: step >= MS_PER_SECOND ? "compact" : "standard",
+		maximumFractionDigits: compact ? 1 : digits,
+		notation: compact ? "compact" : "standard",
 	});
 	return {
 		ticks,

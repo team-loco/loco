@@ -23,10 +23,10 @@ import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { failedRead, useHeldError, useHeldRead, useHeldReads } from "@/hooks/useHeldError";
 import { aroundWindow, resolveWindow, stepSeconds, windowSpan } from "@/lib/obs-time";
 import { msToTimestamp } from "@/lib/time";
-import { formatCpu, formatMemory, BYTES_PER_MI, MILLI_PER_CORE } from "@/lib/quantity";
+import { formatCpu, formatMemoryMiB, BYTES_PER_MI, MILLI_PER_CORE } from "@/lib/quantity";
 import { MARKER_DEPLOYMENTS } from "@/lib/deploy-markers";
 import { formatPercent } from "@/lib/compute-chart";
-import { TRAFFIC_METRICS, trafficValue } from "@/lib/traffic";
+import { REQUESTS_UNIT, TRAFFIC_METRICS, trafficValue } from "@/lib/traffic";
 import { useObs, useObsNow } from "./context";
 import { NoTelemetry } from "./NoTelemetry";
 import { ViewHeader } from "./ViewHeader";
@@ -293,6 +293,7 @@ export function MetricsView() {
 		controls?: ReactNode,
 		override?: ChartSeries[],
 		dependencies: number[] = [],
+		total = false,
 	) => {
 		const results = [queries[index]!, ...dependencies.map((dependency) => queries[dependency]!)];
 		return (
@@ -308,10 +309,11 @@ export function MetricsView() {
 				markers={markers}
 				actions={actions}
 				controls={controls}
+				total={total}
 			/>
 		);
 	};
-	const requestUnit = totalRequests ? " requests" : "req/s";
+	const requestUnit = totalRequests ? REQUESTS_UNIT : " req/s";
 	const trafficUnit = prefs.traffic === "5xx" ? "%" : requestUnit;
 	const latencySeries = pathMode
 		? pathLatencySeries(pathQuery.data?.buckets ?? [], prefs.percentile, pathColors)
@@ -496,6 +498,7 @@ export function MetricsView() {
 							</div>,
 							prefs.traffic === "5xx" ? errorPercentSeries(series[2] ?? [], series[3] ?? []) : (series[2] ?? []),
 							prefs.traffic === "5xx" ? [3] : [],
+							totalRequests,
 						)}
 						<MetricCard
 							title="Response time"
@@ -598,8 +601,13 @@ export function MetricsView() {
 				}
 			>
 				<div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-					{renderCard(0, "CPU", percent ? "%" : "vCPU", percent ? formatPercent : (v) => formatCpu(v * MILLI_PER_CORE))}
-					{renderCard(1, "Memory", percent ? "%" : "MiB", percent ? formatPercent : formatMemory)}
+					{renderCard(
+						0,
+						"CPU",
+						percent ? "%" : " vCPU",
+						percent ? formatPercent : (v) => formatCpu(v * MILLI_PER_CORE),
+					)}
+					{renderCard(1, "Memory", percent ? "%" : " MiB", percent ? formatPercent : formatMemoryMiB)}
 				</div>
 			</Section>
 			{single && (
@@ -608,8 +616,8 @@ export function MetricsView() {
 						{renderCard(
 							5,
 							"Network",
-							"B/s",
-							(v) => trafficValue(v, "B/s"),
+							" B/s",
+							(v) => trafficValue(v, " B/s"),
 							undefined,
 							[
 								...(series[5] ?? []).map((s) => ({

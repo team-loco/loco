@@ -1,8 +1,8 @@
 import { loneSampleDot } from "@/lib/chart-dot";
-import { axisTimeTick } from "@/components/design/axis-time-tick";
+import { ChartTimeAxis } from "@/components/design/ChartTimeAxis";
 import { useTransport } from "@connectrpc/connect-query";
 import { useQueries } from "@tanstack/react-query";
-import { CartesianGrid, ComposedChart, Line, XAxis, YAxis, usePlotArea } from "recharts";
+import { CartesianGrid, ComposedChart, Line, YAxis, usePlotArea } from "recharts";
 
 import { MarkerHit, MarkerTag } from "@/components/design/MarkerTag";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/design/Chart";
@@ -12,13 +12,15 @@ import { failedRead } from "@/hooks/useHeldError";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { mergeMarkers } from "@/lib/deploy-markers";
 import type { LimitStep } from "@/lib/limit-history";
-import { formatAxisTime, formatFullTime, timeAxis } from "@/lib/time";
+import { formatFullTime } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
 import { chartMax, limitLabelX } from "./chart-layout";
 import { type AllocationRow, type ChartMarker, type MetricRange, RANGE_MS, allocationRows, usageRows } from "./metric";
 
 const AXIS_FONT = 11;
+/** The plot margin to the right of the plot; the y axis is hidden. */
+const X_INSET = 4;
 const CHAR_PX = 6;
 const MARKER_BAND = 14;
 const LIMIT_LABEL_X = 64;
@@ -269,20 +271,7 @@ export function RegionAverages({
 				>
 					<ComposedChart data={data} margin={{ top: MARKER_BAND, right: 4, bottom: 0, left: 0 }}>
 						<CartesianGrid vertical={false} stroke="var(--line)" syncWithTicks />
-						<XAxis
-							dataKey="time"
-							type="number"
-							scale="time"
-							domain={[from, to]}
-							allowDataOverflow
-							ticks={timeAxis(from, to, timePref)}
-							interval="preserveStartEnd"
-							minTickGap={24}
-							tickFormatter={(time: number) => formatAxisTime(time, from, to, timePref)}
-							tick={axisTimeTick(from, to, timePref, AXIS_FONT)}
-							tickLine={false}
-							axisLine={false}
-						/>
+						<ChartTimeAxis from={from} to={to} dataKey="time" inset={X_INSET} fontSize={AXIS_FONT} axisLine={false} />
 						<YAxis hide domain={[0, max]} ticks={GRID_FRACTIONS.map((q) => max * q)} interval={0} allowDataOverflow />
 						<ChartAnnotations
 							from={from}

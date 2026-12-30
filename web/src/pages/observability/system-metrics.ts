@@ -1,6 +1,6 @@
 import { MetricGroup, type MetricSeries } from "@gen/loco/observability/v1/observability_pb";
 
-import { formatCpu, formatMemory } from "@/lib/quantity";
+import { formatCpu, formatMemoryMiB } from "@/lib/quantity";
 import { CONTROL_PLANE } from "@/lib/system";
 import { formatBytes, trafficValue } from "@/lib/traffic";
 
@@ -106,9 +106,9 @@ export const MEMORY_VS_LIMIT: SystemChart = {
 	title: "Memory vs limit",
 	metric: "k8s.pod.memory.working_set",
 	aggregation: "avg",
-	unit: " Mi",
+	unit: " MiB",
 	noun: "working set / requested / limit",
-	format: formatMemory,
+	format: formatMemoryMiB,
 	scale: 1 / MEBIBYTE,
 	ceiling: { metric: "k8s.pod.memory.limit.current", name: "Limit", split: MetricGroup.POD },
 	request: { metric: "k8s.pod.memory.request.current", name: "Requested" },
