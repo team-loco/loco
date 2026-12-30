@@ -1,11 +1,9 @@
-import { useHeldRead } from "@/hooks/useHeldError";
 import { PartialError } from "@/components/design/ErrorState";
 import { CopyCell, TimeAgo, TIME_CELL } from "@/components/design/TableCells";
 import { DeploymentListView } from "@gen/loco/deployment/v1/deployment_pb";
 import type { Build } from "@gen/loco/build/v1/build_pb";
 import { deploymentMessage } from "@/hooks/deployment-watch";
 import { skipToken, useQuery } from "@connectrpc/connect-query";
-import { getBuild } from "@gen/loco/build/v1/build-BuildService_connectquery";
 import { listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import { keepPreviousData } from "@tanstack/react-query";
 import { FileCodeIcon, GitCompareIcon, Undo2Icon, XIcon } from "lucide-react";
@@ -17,10 +15,7 @@ import { Button } from "@/components/design/Button";
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
 import { DropdownMenuItem } from "@/components/design/DropdownMenu";
 import { RowMenu } from "@/components/design/RowMenu";
-import { Dialog, DialogBody, DialogContent } from "@/components/design/Dialog";
-import { Spinner } from "@/components/design/Spinner";
 import { Pager } from "@/components/design/Pager";
-import { StatusBadge } from "@/components/design/StatusBadge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/design/Tabs";
 import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
 import { ImageRef } from "@/components/design/ImageRef";
@@ -29,8 +24,9 @@ import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
 import { formatDuration, maybeTsMs } from "@/lib/time";
 import { formatShortId } from "@/lib/utils";
 
-import { buildPollInterval, buildStatusStyle, deploymentBuildId } from "./builds";
-import { BuildDetail, BuildsTable } from "./BuildsTable";
+import { deploymentBuildId } from "./builds";
+import { BuildSheet } from "./BuildSheet";
+import { BuildsTable } from "./BuildsTable";
 import { DeployLatest } from "./DeployLatest";
 import { canRollBackTo, DEFAULT_PAGE_SIZE, depTag, PAGE_SIZES, REFRESH_MS, tookMs, type RegionView } from "./model";
 import { useResourceBuilds } from "./useBuilds";
@@ -365,14 +361,6 @@ export function DeploymentsSection({
 		void setBuildPages(pages);
 	});
 	const [selectedBuild, setSelectedBuild] = useQueryState("build", openedBuildParser);
-	const selected = useQuery(getBuild, selectedBuild === null ? skipToken : { buildId: selectedBuild }, {
-		refetchInterval: (query) => buildPollInterval(query.state.data?.build),
-	});
-	const selectedError = useHeldRead(selected);
-	const selectedStatus =
-		selected.data?.build === undefined
-			? undefined
-			: buildStatusStyle(selected.data.build.status, selected.data.build.sourceType);
 	const [hist, setHist] = useQueryState("hist", runs === undefined ? histParser : runsHistParser);
 
 	const regionIndex = new Map(regions.map((r, i) => [r.name, i]));
@@ -432,14 +420,11 @@ export function DeploymentsSection({
 		setBuildFilter(buildId);
 		setDeployPages([]);
 	};
-	const buildDeployment = (buildId: string) => {
+	const buildDeployments = (buildId: string) => {
 		if (built === undefined || deploymentBuildId(built) !== buildId) return undefined;
-		return {
-			tag: depTag(built),
-			onOpen: () => {
-				void setSelectedBuild(null);
-				showBuildDeployments(buildId);
-			},
+		return () => {
+			void setSelectedBuild(null);
+			showBuildDeployments(buildId);
 		};
 	};
 
@@ -527,7 +512,7 @@ export function DeploymentsSection({
 							canWrite={canWrite}
 							openId={openBuild}
 							onOpen={setOpenBuild}
-							deploymentFor={buildDeployment}
+							deploymentsFor={buildDeployments}
 							onShowDeployments={showBuildDeployments}
 							logsHref={buildLogsHref}
 							onCanceled={builds.refresh}
@@ -561,39 +546,17 @@ export function DeploymentsSection({
 					)}
 				</TabsContent>
 			</Tabs>
-			<Dialog
-				open={selectedBuild !== null}
-				onOpenChange={(isOpen) => {
-					if (!isOpen) void setSelectedBuild(null);
+			<BuildSheet
+				buildId={selectedBuild}
+				workspaceId={workspaceId}
+				canWrite={canWrite}
+				deploymentsFor={buildDeployments}
+				logsHref={buildLogsHref}
+				onCanceled={builds.refresh}
+				onClose={() => {
+					void setSelectedBuild(null);
 				}}
-			>
-				<DialogContent size="wide" title={`Build ${selectedBuild === null ? "" : formatShortId(selectedBuild)}`}>
-					<DialogBody>
-						{selected.isPending && selectedError === null && (
-							<div role="status" className="flex items-center gap-2 py-5 text-fg3">
-								<Spinner /> Loading build
-							</div>
-						)}
-						{selectedError !== null && (
-							<PartialError title="Couldn’t load the build" error={selectedError} onRetry={selected.refetch} />
-						)}
-						{selectedStatus !== undefined && <StatusBadge {...selectedStatus} className="self-start" />}
-						{selected.data?.build !== undefined && (
-							<BuildDetail
-								build={selected.data.build}
-								workspaceId={workspaceId}
-								canWrite={canWrite}
-								deployment={buildDeployment(selected.data.build.id)}
-								logsHref={buildLogsHref(selected.data.build.id, selected.data.build)}
-								onCanceled={() => {
-									builds.refresh();
-									void selected.refetch();
-								}}
-							/>
-						)}
-					</DialogBody>
-				</DialogContent>
-			</Dialog>
+			/>
 		</section>
 	);
 }

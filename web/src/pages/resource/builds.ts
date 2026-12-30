@@ -97,14 +97,6 @@ export function buildImageLabel(build: Build): { text: string; muted: boolean } 
 	return { text: isBuildFinished(build.status) ? "no image" : "pending", muted: true };
 }
 
-export function buildImageDigest(build: Build): string {
-	const digest = build.imageDigest ?? "";
-	if (digest === "") return "—";
-	if (build.imageDeletedAt !== undefined) return `${digest} (deleted)`;
-	if (build.imageDeletionStartedAt !== undefined) return `${digest} (deleting)`;
-	return digest;
-}
-
 export function buildMessage(build: Build): string | undefined {
 	const ended = build.status === BuildStatus.FAILED || build.status === BuildStatus.CANCELED;
 	return (ended ? build.message : waitingReason(build)) || undefined;

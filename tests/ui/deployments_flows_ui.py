@@ -412,7 +412,7 @@ def history(browser):
     expect(detail.get_by_text("Origin environment", exact=True)).to_be_visible()
     expect(detail.get_by_text("staging", exact=True)).to_be_visible()
     expect(
-        detail.get_by_role("link", name="Open in Logs", exact=True)
+        detail.get_by_role("link", name=re.compile(r"^Open in Logs"))
     ).to_have_attribute("href", re.compile(f"q=build:{builds['deployed']}"))
     page.keyboard.press("Escape")
     expect(source_link).to_be_focused()

@@ -3,7 +3,7 @@ import { TIME_CELL, TimeAgo } from "@/components/design/TableCells";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMutation } from "@connectrpc/connect-query";
 import { RocketIcon, ScrollTextIcon, XIcon } from "lucide-react";
-import { Fragment, type ReactNode, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { toast } from "@/lib/toast";
 import { cancelBuild } from "@gen/loco/build/v1/build-BuildService_connectquery";
@@ -12,19 +12,21 @@ import { type Build, BuildStatus } from "@gen/loco/build/v1/build_pb";
 import { Button } from "@/components/design/Button";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { CopyButton } from "@/components/design/CopyButton";
+import { DetailFact } from "@/components/design/DetailFact";
+import { ImageRef } from "@/components/design/ImageRef";
 import { DropdownMenuItem } from "@/components/design/DropdownMenu";
 import { RowMenu } from "@/components/design/RowMenu";
 import { CellText, type DataColumn, DataTable, expandColumn, useDataTable } from "@/components/design/DataTable";
 import { StatusBadge } from "@/components/design/StatusBadge";
 import { toastConnectError } from "@/lib/error-handler";
 import { railpackStart } from "@/lib/start-command";
-import { formatDuration, maybeTsMs } from "@/lib/time";
+import { formatDateTime, formatDuration, maybeTsMs } from "@/lib/time";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { cn, formatShortId } from "@/lib/utils";
 import { logLevel } from "@/pages/observability/query";
 import { MemberAvatar } from "@/pages/team/MemberAvatar";
 
 import {
-	buildImageDigest,
 	buildImageLabel,
 	buildLogSource,
 	buildMessage,
@@ -33,16 +35,20 @@ import {
 	buildTookMs,
 	canCancelBuild,
 	emptyBuildLogText,
+	GITHUB_SOURCE,
 } from "./builds";
 import { useBuildLog } from "./useBuilds";
-import { withCode } from "@/components/design/InlineCode";
+import { InlineCode, withCode } from "@/components/design/InlineCode";
 
-export interface BuildDeploymentLink {
-	tag: string;
-	onOpen: () => void;
-}
-
-export function BuildLog({ build, workspaceId }: { build: Build; workspaceId: string }) {
+export function BuildLog({
+	build,
+	workspaceId,
+	className,
+}: {
+	build: Build;
+	workspaceId: string;
+	className?: string | undefined;
+}) {
 	// A failed build's error is at the end of its log.
 	const failed = build.status === BuildStatus.FAILED;
 	const log = useBuildLog(workspaceId, build.id, buildLogSource(build), failed);
@@ -61,10 +67,13 @@ export function BuildLog({ build, workspaceId }: { build: Build; workspaceId: st
 		);
 	}
 	return (
-		<div className="flex flex-col gap-1.5">
+		<div className="flex min-h-0 flex-col gap-1.5">
 			<pre
 				tabIndex={0}
-				className="m-0 flex max-h-[280px] flex-col-reverse overflow-auto rounded-lg bg-panel py-2.5 font-mono text-[12px] leading-[1.7] whitespace-pre-wrap shadow-[inset_0_0_0_1px_var(--line)] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+				className={cn(
+					"m-0 flex max-h-[280px] flex-col-reverse overflow-auto rounded-lg bg-panel py-2.5 font-mono text-[12px] leading-[1.7] whitespace-pre-wrap shadow-[inset_0_0_0_1px_var(--line)] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+					className,
+				)}
 			>
 				<span className="block">
 					{log.entries.map((entry, i) => {
@@ -98,96 +107,153 @@ export function BuildLog({ build, workspaceId }: { build: Build; workspaceId: st
 	);
 }
 
-export function BuildDetail({
+/** Why a build failed, was canceled or waits; nothing for any other build. */
+export function BuildMessage({ build }: { build: Build }) {
+	const message = buildMessage(build);
+	if (message === undefined) return null;
+	return (
+		<div
+			className={cn(
+				"shrink-0 rounded-md px-2.5 py-2 text-[12.5px] [overflow-wrap:anywhere]",
+				build.status === BuildStatus.FAILED ? "bg-bad-bg text-bad-fg" : "bg-panel2 text-fg2",
+			)}
+		>
+			{message}
+		</div>
+	);
+}
+
+/** A build's log under its heading, with a link to the same lines on the Logs page. */
+export function BuildLogSection({
 	build,
 	workspaceId,
-	deployment,
 	logsHref,
+	className,
+	logClassName,
+}: {
+	build: Build;
+	workspaceId: string;
+	logsHref: string | undefined;
+	className?: string;
+	logClassName?: string;
+}) {
+	return (
+		<section className={cn("flex min-w-0 flex-col gap-2", className)}>
+			<div className="flex items-baseline justify-between gap-3">
+				<h3 className="m-0 text-[13px] font-normal text-fg3">Logs</h3>
+				{logsHref !== undefined && (
+					<Button variant="link" nativeButton={false} render={<Link to={logsHref} />}>
+						Open in Logs
+					</Button>
+				)}
+			</div>
+			<BuildLog build={build} workspaceId={workspaceId} className={logClassName} />
+		</section>
+	);
+}
+
+function BuildImage({ build }: { build: Build }) {
+	const digest = build.imageDigest ?? "";
+	const label = buildImageLabel(build);
+	if (digest === "") return <span className="text-fg3">{label.text}</span>;
+	return (
+		<span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+			<ImageRef image={`${build.imageRepository}@${digest}`} />
+			{label.muted && <span className="text-fg3">({label.text})</span>}
+		</span>
+	);
+}
+
+export function BuildFacts({ build }: { build: Build }) {
+	const pref = useTimePreferences();
+	const { environments } = useEnvironments();
+	const origin =
+		environments.find((environment) => environment.id === build.originEnvironmentId)?.slug ?? build.originEnvironmentId;
+	const starter = buildStarter(build);
+	const startedMs = maybeTsMs(build.startedAt);
+	const took = buildTookMs(build);
+	const builderKnown = railpackStart(build)?.state !== "undecided";
+	return (
+		<dl className="m-0 shrink-0 text-[13px]">
+			<BuildFact term="Started by">{starter.name}</BuildFact>
+			{starter.detail !== "" && <BuildFact term="Started from">{starter.detail}</BuildFact>}
+			{startedMs !== undefined && <BuildFact term="Started">{formatDateTime(startedMs, true, false, pref)}</BuildFact>}
+			{took !== undefined && <BuildFact term="Duration">{formatDuration(took, { seconds: true })}</BuildFact>}
+			<BuildFact term="Origin environment">
+				{origin === undefined ? "Not recorded" : <InlineCode>{origin}</InlineCode>}
+			</BuildFact>
+			<BuildFact term="Source">{build.sourceType === GITHUB_SOURCE ? "GitHub" : "Upload"}</BuildFact>
+			{builderKnown && (
+				<BuildFact term="Builder">{build.dockerfilePath === undefined ? "Railpack" : "Dockerfile"}</BuildFact>
+			)}
+			{build.dockerfilePath !== undefined && (
+				<BuildFact term="Dockerfile path">
+					<InlineCode>{build.dockerfilePath}</InlineCode>
+				</BuildFact>
+			)}
+			<BuildFact term="Context">
+				<InlineCode>{build.context === "" ? "." : build.context}</InlineCode>
+			</BuildFact>
+			<BuildFact term="Image">
+				<BuildImage build={build} />
+			</BuildFact>
+			<BuildFact term="Build ID">
+				<span className="flex min-w-0 items-center gap-1">
+					<span className="min-w-0 font-mono text-[12px]">{build.id}</span>
+					<CopyButton text={build.id} label="Copy ID" name={`Copy build ID ${formatShortId(build.id)}`} />
+				</span>
+			</BuildFact>
+		</dl>
+	);
+}
+
+function BuildFact({ term, children }: { term: string; children: ReactNode }) {
+	return (
+		<DetailFact term={term} labelWidth="130px">
+			{children}
+		</DetailFact>
+	);
+}
+
+/** What a viewer can do with a build: see its deployments, or cancel it. */
+export function BuildButtons({
+	build,
+	onShowDeployments,
 	canWrite,
 	onCanceled,
 }: {
 	build: Build;
-	workspaceId: string;
-	deployment: BuildDeploymentLink | undefined;
-	logsHref: string | undefined;
+	/** Absent when no deployment runs the build. */
+	onShowDeployments: (() => void) | undefined;
 	canWrite: boolean;
 	onCanceled: () => void;
 }) {
 	const [confirming, setConfirming] = useState(false);
-	const { environments } = useEnvironments();
-	const origin =
-		environments.find((environment) => environment.id === build.originEnvironmentId)?.slug ??
-		build.originEnvironmentId ??
-		"Not recorded";
-	const message = buildMessage(build);
-	const starter = buildStarter(build);
-	const facts: [string, string][] = [
-		["Build ID", build.id],
-		["Started by", starter.name],
-		...(starter.detail === "" ? [] : [["Started from", starter.detail] as [string, string]]),
-		["Origin environment", origin],
-		...(railpackStart(build)?.state === "undecided"
-			? []
-			: [["Builder", build.dockerfilePath === undefined ? "Railpack" : "Dockerfile"] as [string, string]]),
-		...(build.dockerfilePath === undefined ? [] : [["Dockerfile path", build.dockerfilePath] as [string, string]]),
-		["Context", build.context === "" ? "." : build.context],
-		["Source", build.sourceType],
-		["Image digest", buildImageDigest(build)],
-	];
+	const cancelable = canWrite && canCancelBuild(build.status);
 	return (
 		<>
-			<div className="grid grid-cols-1 gap-6 pt-1 pb-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(260px,1fr)] lg:pl-8">
-				<div className="flex min-w-0 flex-col gap-2">
-					{message !== undefined && (
-						<div
-							className={cn(
-								"rounded-md px-2.5 py-2 text-[12.5px]",
-								build.status === BuildStatus.FAILED ? "bg-bad-bg text-bad-fg" : "bg-panel2 text-fg2",
-							)}
-						>
-							{message}
-						</div>
+			{(onShowDeployments !== undefined || cancelable) && (
+				<div className="flex shrink-0 flex-wrap gap-2">
+					{onShowDeployments !== undefined && (
+						<Button variant="outline" size="sm" onClick={onShowDeployments}>
+							<RocketIcon />
+							Deployments using this build
+						</Button>
 					)}
-					<BuildLog build={build} workspaceId={workspaceId} />
+					{cancelable && (
+						<Button
+							variant="destructive-outline"
+							size="sm"
+							onClick={() => {
+								setConfirming(true);
+							}}
+						>
+							<XIcon />
+							Cancel build
+						</Button>
+					)}
 				</div>
-				<div className="flex min-w-0 flex-col gap-3.5">
-					<dl className="m-0 grid grid-cols-[90px_minmax(0,1fr)] gap-x-3 gap-y-[7px] text-[12.5px]">
-						{facts.map(([k, v]) => (
-							<Fragment key={k}>
-								<dt className="text-fg3">{k}</dt>
-								<dd className="m-0 font-mono text-[12px] [overflow-wrap:anywhere]">{v}</dd>
-							</Fragment>
-						))}
-					</dl>
-					<div className="flex flex-wrap gap-2">
-						{deployment !== undefined && (
-							<Button variant="outline" size="sm" onClick={deployment.onOpen}>
-								<RocketIcon />
-								Deployment <span className="font-mono">{deployment.tag}</span>
-							</Button>
-						)}
-						{logsHref !== undefined && (
-							<Button variant="outline" size="sm" nativeButton={false} render={<Link to={logsHref} />}>
-								<ScrollTextIcon />
-								Open in Logs
-							</Button>
-						)}
-						<CopyButton text={build.id} label="Copy ID" name={`Copy build ID ${formatShortId(build.id)}`} />
-						{canWrite && canCancelBuild(build.status) && (
-							<Button
-								variant="destructive-outline"
-								size="sm"
-								onClick={() => {
-									setConfirming(true);
-								}}
-							>
-								<XIcon />
-								Cancel build
-							</Button>
-						)}
-					</div>
-				</div>
-			</div>
+			)}
 			<CancelBuildDialog
 				build={build}
 				open={confirming}
@@ -406,7 +472,7 @@ export function BuildsTable({
 	canWrite,
 	openId,
 	onOpen,
-	deploymentFor,
+	deploymentsFor,
 	onShowDeployments,
 	logsHref,
 	onCanceled,
@@ -418,7 +484,8 @@ export function BuildsTable({
 	canWrite: boolean;
 	openId: string | null;
 	onOpen: (id: string | null) => void;
-	deploymentFor: (buildId: string) => BuildDeploymentLink | undefined;
+	/** Opens the deployments of a build; undefined when none runs it. */
+	deploymentsFor: (buildId: string) => (() => void) | undefined;
 	onShowDeployments: (buildId: string) => void;
 	logsHref: (buildId: string, build?: Build) => string | undefined;
 	onCanceled: () => void;
@@ -449,14 +516,25 @@ export function BuildsTable({
 			}}
 			renderExpanded={(row) =>
 				openId === row.id ? (
-					<BuildDetail
-						build={row.original}
-						workspaceId={workspaceId}
-						deployment={deploymentFor(row.id)}
-						logsHref={logsHref(row.id, row.original)}
-						canWrite={canWrite}
-						onCanceled={onCanceled}
-					/>
+					<div className="grid grid-cols-1 gap-6 pt-1 pb-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)] lg:pl-8">
+						<div className="flex min-w-0 flex-col gap-3">
+							<BuildMessage build={row.original} />
+							<BuildLogSection
+								build={row.original}
+								workspaceId={workspaceId}
+								logsHref={logsHref(row.id, row.original)}
+							/>
+						</div>
+						<div className="flex min-w-0 flex-col gap-3">
+							<BuildFacts build={row.original} />
+							<BuildButtons
+								build={row.original}
+								onShowDeployments={deploymentsFor(row.id)}
+								canWrite={canWrite}
+								onCanceled={onCanceled}
+							/>
+						</div>
+					</div>
 				) : null
 			}
 		/>
