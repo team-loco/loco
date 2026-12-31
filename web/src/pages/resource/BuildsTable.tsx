@@ -40,15 +40,7 @@ import {
 import { useBuildLog } from "./useBuilds";
 import { InlineCode, withCode } from "@/components/design/InlineCode";
 
-export function BuildLog({
-	build,
-	workspaceId,
-	className,
-}: {
-	build: Build;
-	workspaceId: string;
-	className?: string | undefined;
-}) {
+export function BuildLog({ build, workspaceId }: { build: Build; workspaceId: string }) {
 	// A failed build's error is at the end of its log.
 	const failed = build.status === BuildStatus.FAILED;
 	const log = useBuildLog(workspaceId, build.id, buildLogSource(build), failed);
@@ -70,10 +62,7 @@ export function BuildLog({
 		<div className="flex min-h-0 flex-col gap-1.5">
 			<pre
 				tabIndex={0}
-				className={cn(
-					"m-0 flex max-h-[280px] flex-col-reverse overflow-auto rounded-lg bg-panel py-2.5 font-mono text-[12px] leading-[1.7] whitespace-pre-wrap shadow-[inset_0_0_0_1px_var(--line)] outline-none focus-visible:ring-2 focus-visible:ring-ring",
-					className,
-				)}
+				className="m-0 flex max-h-[280px] flex-col-reverse overflow-auto rounded-lg bg-panel py-2.5 font-mono text-[12px] leading-[1.7] whitespace-pre-wrap shadow-[inset_0_0_0_1px_var(--line)] outline-none focus-visible:ring-2 focus-visible:ring-ring"
 			>
 				<span className="block">
 					{log.entries.map((entry, i) => {
@@ -129,13 +118,11 @@ export function BuildLogSection({
 	workspaceId,
 	logsHref,
 	className,
-	logClassName,
 }: {
 	build: Build;
 	workspaceId: string;
 	logsHref: string | undefined;
 	className?: string;
-	logClassName?: string;
 }) {
 	return (
 		<section className={cn("flex min-w-0 flex-col gap-2", className)}>
@@ -147,7 +134,7 @@ export function BuildLogSection({
 					</Button>
 				)}
 			</div>
-			<BuildLog build={build} workspaceId={workspaceId} className={logClassName} />
+			<BuildLog build={build} workspaceId={workspaceId} />
 		</section>
 	);
 }
@@ -232,28 +219,26 @@ export function BuildButtons({
 	const cancelable = canWrite && canCancelBuild(build.status);
 	return (
 		<>
-			{(onShowDeployments !== undefined || cancelable) && (
-				<div className="flex shrink-0 flex-wrap gap-2">
-					{onShowDeployments !== undefined && (
-						<Button variant="outline" size="sm" onClick={onShowDeployments}>
-							<RocketIcon />
-							Deployments using this build
-						</Button>
-					)}
-					{cancelable && (
-						<Button
-							variant="destructive-outline"
-							size="sm"
-							onClick={() => {
-								setConfirming(true);
-							}}
-						>
-							<XIcon />
-							Cancel build
-						</Button>
-					)}
-				</div>
-			)}
+			<div className="flex shrink-0 flex-wrap gap-2 empty:hidden">
+				{onShowDeployments !== undefined && (
+					<Button variant="outline" size="sm" onClick={onShowDeployments}>
+						<RocketIcon />
+						Deployments using this build
+					</Button>
+				)}
+				{cancelable && (
+					<Button
+						variant="destructive-outline"
+						size="sm"
+						onClick={() => {
+							setConfirming(true);
+						}}
+					>
+						<XIcon />
+						Cancel build
+					</Button>
+				)}
+			</div>
 			<CancelBuildDialog
 				build={build}
 				open={confirming}

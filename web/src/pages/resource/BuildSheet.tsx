@@ -75,8 +75,7 @@ export function BuildSheet({
 								build={build}
 								workspaceId={workspaceId}
 								logsHref={logsHref(build.id, build)}
-								className="min-h-[280px] flex-1"
-								logClassName="max-h-none"
+								className="min-h-[280px] flex-1 [&_pre]:max-h-none"
 							/>
 						</>
 					)}
