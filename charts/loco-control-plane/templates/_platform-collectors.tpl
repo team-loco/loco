@@ -53,6 +53,10 @@ true
 {{- $_ := set $config.receivers.k8s_cluster "collection_interval" $settings.collectionInterval -}}
 {{- $_ := set $config.receivers.k8s_cluster "node_conditions_to_report" $settings.nodeConditions -}}
 {{- $_ := set $config.receivers.k8s_cluster "allocatable_types_to_report" $settings.allocatableTypes -}}
+{{- if not (include "loco-control-plane.gatewayTracing" $root) -}}
+{{- $_ := set $config "receivers" (omit $config.receivers "otlp") -}}
+{{- $_ := set $config.service "pipelines" (omit $config.service.pipelines "traces") -}}
+{{- end -}}
 {{- end -}}
 {{- $enabledExtensions := dict -}}
 {{- range $extensions -}}

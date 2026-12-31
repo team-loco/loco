@@ -251,27 +251,13 @@ gateway:
   # milliseconds the upstream took. It shows every client per-request upstream timing, which
   # sharpens timing attacks. Keep it off in production.
   envoyHeaders: false
-  # Gateway spans use the built-in system ingest when platform telemetry is enabled.
+  # Gateway spans go through clusterCollector to the built-in system ingest.
   # @schema additionalProperties: false
   tracing:
     # Percentage of ingress requests to trace.
     # @schema minimum: 0
     # @schema maximum: 100
     samplingRate: 100
-    # @schema additionalProperties: false
-    collector:
-      # renovate: datasource=docker depName=otel/opentelemetry-collector-contrib
-      image: otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0
-      # Separate from the proxy's authenticated OTLP listener.
-      port: 4319
-      # @schema skipProperties
-      resources:
-        requests:
-          cpu: 100m
-          memory: 128Mi
-        limits:
-          cpu: "2"
-          memory: 256Mi
   # @schema additionalProperties: false
   tls:
     # -- Minimum client TLS version; empty keeps Envoy Gateway defaults.
@@ -1019,9 +1005,9 @@ clusterCollector:
   extraVolumeMounts:
     - {name: exporter-queue, mountPath: /var/lib/otelcol-exporter}
     - {name: exporter-token, mountPath: /etc/otelcol-exporter, readOnly: true}
-  service: {enabled: false}
   ports:
-    otlp: {enabled: false}
+    # The gateway's traces.
+    otlp: {containerPort: 4317, servicePort: 4317}
     otlp-http: {enabled: false}
     jaeger-compact: {enabled: false}
     jaeger-thrift: {enabled: false}
@@ -1029,6 +1015,9 @@ clusterCollector:
     zipkin: {enabled: false}
   alternateConfig:
     receivers:
+      otlp:
+        protocols:
+          grpc: {endpoint: "${env:MY_POD_IP}:{{ .Values.ports.otlp.containerPort }}"}
       k8s_cluster:
         metrics:
           k8s.replicaset.desired: {enabled: false}
@@ -1069,4 +1058,8 @@ clusterCollector:
         logs:
           receivers: [k8sobjects]
           processors: [memory_limiter, transform/event_namespace, filter/platform_namespace, resource/platform]
+          exporters: [otlp_http]
+        traces:
+          receivers: [otlp]
+          processors: [memory_limiter]
           exporters: [otlp_http]

@@ -1,10 +1,10 @@
 {{- $gatewayTracing := include "loco-control-plane.gatewayTracing" . }}
-{{- if and $gatewayTracing (ne .Values.gatewayNamespace .Release.Namespace) }}
+{{- if and $gatewayTracing (ne .Values.gatewayNamespace .Values.clusterCollector.namespaceOverride) }}
 apiVersion: gateway.networking.k8s.io/v1beta1
 kind: ReferenceGrant
 metadata:
   name: {{ .Release.Name }}-gateway-tracing
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ .Values.clusterCollector.namespaceOverride }}
 spec:
   from:
     - group: gateway.envoyproxy.io
@@ -13,5 +13,5 @@ spec:
   to:
     - group: ""
       kind: Service
-      name: {{ .Release.Name }}-obs-proxy-ingest
+      name: {{ include "opentelemetry-collector.fullname" .Subcharts.clusterCollector }}
 {{- end }}

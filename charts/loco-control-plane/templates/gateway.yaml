@@ -70,9 +70,9 @@ spec:
         type: OpenTelemetry
         serviceName: loco-gateway
         backendRefs:
-          - name: {{ .Release.Name }}-obs-proxy-ingest
-            namespace: {{ .Release.Namespace }}
-            port: {{ .Values.gateway.tracing.collector.port }}
+          - name: {{ include "opentelemetry-collector.fullname" .Subcharts.clusterCollector }}
+            namespace: {{ .Values.clusterCollector.namespaceOverride }}
+            port: {{ .Values.clusterCollector.ports.otlp.servicePort }}
         openTelemetry:
           resourceAttributes:
             loco.telemetry.scope: platform

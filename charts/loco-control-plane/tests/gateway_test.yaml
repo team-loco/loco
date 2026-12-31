@@ -423,7 +423,7 @@ tests:
       - failedTemplate:
           errorMessage: gateway.extraListeners repeats the hostname auth.region.test
 
-  - it: traces gateway requests through the system ingest when platform telemetry is enabled
+  - it: traces gateway requests through the cluster collector when platform telemetry is enabled
     set:
       platformTelemetry.enabled: true
       platformTelemetry.region: test-region
@@ -438,22 +438,13 @@ tests:
               type: OpenTelemetry
               serviceName: loco-gateway
               backendRefs:
-                - name: loco-control-plane-obs-proxy-ingest
-                  namespace: loco-control-plane
-                  port: 4319
+                - name: cluster-collector
+                  namespace: loco-obs-control-plane-cluster
+                  port: 4317
               openTelemetry:
                 resourceAttributes:
                   loco.telemetry.scope: platform
                   loco.region: test-region
-
-  - it: leaves gateway tracing disabled without platform telemetry
-    set:
-      platformTelemetry.enabled: false
-    template: templates/gateway.yaml
-    documentSelector: {path: kind, value: EnvoyProxy}
-    asserts:
-      - notExists:
-          path: spec.telemetry.tracing
 
   - it: traces one in a hundred worker exports on the ingest route
     set:

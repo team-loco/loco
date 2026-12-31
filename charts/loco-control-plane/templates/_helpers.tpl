@@ -411,8 +411,9 @@ true
 {{- end -}}
 {{- end -}}
 
+{{/* Non-empty when the chart's gateway sends its traces to the cluster collector, which exports them to the system ingest. */}}
 {{- define "loco-control-plane.gatewayTracing" -}}
-{{- if and .Values.gateway.create (include "loco-control-plane.systemIngest" .) -}}
+{{- if and .Values.gateway.create (hasKey .Subcharts "clusterCollector") (include "loco-control-plane.systemIngest" .) -}}
 true
 {{- end -}}
 {{- end -}}
