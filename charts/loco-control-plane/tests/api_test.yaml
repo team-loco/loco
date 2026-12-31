@@ -438,6 +438,16 @@ tests:
           path: spec.template.spec.containers[0].env
           content: {name: LOCO_SCHEMA_URL, value: https://app.region.example.test/schemas/loco.v1.json}
 
+  - it: points loco.yaml files at a plain HTTP schema address when the Gateway serves no TLS
+    template: templates/api-deployment.yaml
+    set:
+      ui.hostname: app.region.example.test
+      certManager.enabled: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_SCHEMA_URL, value: http://app.region.example.test/schemas/loco.v1.json}
+
   - it: keeps a schema address set in api.env
     template: templates/api-deployment.yaml
     set:

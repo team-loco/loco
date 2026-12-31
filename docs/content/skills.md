@@ -4,10 +4,10 @@ name: loco-deploy
 description: Deploy an application to Loco's multi-tenant platform with the CLI. Use when a user asks to deploy or update an application on Loco.
 ---
 
-Install the CLI on Linux or macOS (amd64 or arm64), then sign in. Set `LOCO` to the scheme and host of the URL that served this guide, which is the Loco dashboard, such as `https://loco.build` for `https://loco.build/skills.md`. The copy on `https://docs.loco.build` belongs to `https://loco.build`. The dashboard serves the install script at `/install.sh` and its API at `/api`.
+Install the CLI on Linux or macOS (amd64 or arm64), then sign in. Set `LOCO` to the scheme and host of this guide's URL, such as `https://loco.build` for `https://loco.build/skills.md`. The copy on `docs.loco.build` is for `https://loco.build`.
 
 ```sh
-LOCO=https://loco.build
+LOCO="https://<host of this guide's URL>"
 curl -fsSL "$LOCO/install.sh" | sh
 loco login --host "$LOCO/api" --web-host "$LOCO"
 ```
