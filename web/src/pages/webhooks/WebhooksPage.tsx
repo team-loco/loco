@@ -148,6 +148,7 @@ export function WebhooksPage({
 		<LimitedAction reason={createBlocked}>
 			<Button
 				variant="default"
+				className={createBlocked === null && createUnknown ? "disabled:cursor-pointer disabled:opacity-100" : undefined}
 				disabled={createBlocked !== null || createUnknown}
 				onClick={() => {
 					setCreating(true);

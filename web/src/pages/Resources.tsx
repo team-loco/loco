@@ -139,6 +139,7 @@ export function Resources() {
 								jobHref={jobHref}
 								bucketHref={bucketHref}
 								disabled={createBlocked !== null || limitsRead.loading}
+								pending={createBlocked === null && limitsRead.loading}
 							/>
 						</LimitedAction>
 					</div>
