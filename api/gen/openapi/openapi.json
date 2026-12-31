@@ -29854,6 +29854,11 @@
             "format": "int32",
             "description": "The time range before now the widget shows; unset follows the dashboard's."
           },
+          "startsRow": {
+            "type": "boolean",
+            "title": "starts_row",
+            "description": "Whether the widget is the first of a row even when the row before has room for it."
+          },
           "requests": {
             "title": "requests",
             "$ref": "#/components/schemas/loco.user.v1.RequestsWidget"

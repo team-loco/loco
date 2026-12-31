@@ -2,7 +2,17 @@ import { create } from "@bufbuild/protobuf";
 import { DashboardWidgetSchema, type DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
 import { describe, expect, test } from "bun:test";
 
-import { addWidget, blocks, countChanges, moveWidget, removeWidget, resizeWidget, rows, spans } from "./layout";
+import {
+	addWidget,
+	blocks,
+	countChanges,
+	dropOver,
+	moveWidget,
+	removeWidget,
+	resizeWidget,
+	rows,
+	spans,
+} from "./layout";
 
 type Kind = "requests" | "deployments";
 
@@ -41,6 +51,44 @@ describe("rows", () => {
 	});
 });
 
+describe("dropping", () => {
+	const map = widget("map", 7, "deployments");
+	const events = widget("events", 5, "deployments");
+	const wide = widget("wide", 12, "deployments");
+	const saved = [...tiles(5), map, events, wide];
+	const drop = (id: string, over: string, left: boolean, top: boolean, from: readonly DashboardWidget[] = saved) =>
+		moveWidget(from, id, dropOver(from, id, over, { left, top })!);
+	const layout = (widgets: readonly DashboardWidget[]) => rows(widgets).map(ids);
+
+	test("a tile goes to the left of the first widget of the row below", () => {
+		const placed = drop("t4", "map", true, false);
+		expect(layout(placed)).toEqual([["t0", "t1", "t2", "t3"], ["t4", "map"], ["events"], ["wide"]]);
+		expect(countChanges(saved, placed)).toBe(1);
+	});
+
+	test("a tile goes to the right of it, and back to the row above", () => {
+		expect(layout(drop("t4", "map", false, false))[1]).toEqual(["map", "t4"]);
+		const back = drop("t4", "t3", false, false, drop("t4", "map", true, false));
+		expect(layout(back)).toEqual(layout(saved));
+		expect(countChanges(saved, back)).toBe(0);
+	});
+
+	test("above or below a full-width widget is a row of its own", () => {
+		expect(layout(drop("t4", "wide", true, true)).slice(1)).toEqual([["map", "events"], ["t4"], ["wide"]]);
+		expect(layout(drop("t4", "wide", true, false)).slice(1)).toEqual([["map", "events"], ["wide"], ["t4"]]);
+	});
+
+	test("a full-width widget never splits a row", () => {
+		expect(layout(drop("wide", "events", true, true)).slice(1)).toEqual([["wide"], ["map", "events"]]);
+	});
+
+	test("the next widget starts the row its first one leaves", () => {
+		const row = [...tiles(2), { ...widget("a", 3), startsRow: true }, widget("b", 3), wide];
+		expect(layout(drop("a", "wide", true, false, row))).toEqual([["t0", "t1"], ["b"], ["wide"], ["a"]]);
+		expect(layout(removeWidget(row, "a"))).toEqual([["t0", "t1"], ["b"], ["wide"]]);
+	});
+});
+
 describe("editing", () => {
 	const saved = [widget("a", 3), widget("b", 3), widget("c", 6, "deployments")];
 
@@ -51,7 +99,7 @@ describe("editing", () => {
 	});
 
 	test("moves, resizes and removes one widget", () => {
-		expect(ids(moveWidget(saved, "c", "a"))).toEqual(["c", "a", "b"]);
+		expect(ids(moveWidget(saved, "c", dropOver(saved, "c", "a")!))).toEqual(["c", "a", "b"]);
 		expect(resizeWidget(saved, "b", 9).map((w) => w.columns)).toEqual([3, 9, 6]);
 		expect(ids(removeWidget(saved, "b"))).toEqual(["a", "c"]);
 		expect(ids(saved)).toEqual(["a", "b", "c"]);
@@ -59,8 +107,8 @@ describe("editing", () => {
 
 	test("counts what was added, removed, resized and moved", () => {
 		expect(countChanges(saved, [...saved])).toBe(0);
-		expect(countChanges(saved, moveWidget(saved, "c", "a"))).toBe(1);
-		expect(countChanges(saved, moveWidget(saved, "a", "c"))).toBe(1);
+		expect(countChanges(saved, moveWidget(saved, "c", dropOver(saved, "c", "a")!))).toBe(1);
+		expect(countChanges(saved, moveWidget(saved, "a", dropOver(saved, "a", "c")!))).toBe(1);
 		expect(countChanges(saved, resizeWidget(saved, "a", 4))).toBe(1);
 		expect(countChanges(saved, removeWidget(saved, "a"))).toBe(1);
 		expect(countChanges(saved, addWidget(removeWidget(saved, "a"), saved[0]!, "d"))).toBe(2);

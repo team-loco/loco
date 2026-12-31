@@ -1084,6 +1084,8 @@ type DashboardWidget struct {
 	Columns int32 `protobuf:"varint,2,opt,name=columns,proto3" json:"columns,omitempty"`
 	// The time range before now the widget shows; unset follows the dashboard's.
 	RangeSeconds *int32 `protobuf:"varint,3,opt,name=range_seconds,json=rangeSeconds,proto3,oneof" json:"range_seconds,omitempty"`
+	// Whether the widget is the first of a row even when the row before has room for it.
+	StartsRow bool `protobuf:"varint,17,opt,name=starts_row,json=startsRow,proto3" json:"starts_row,omitempty"`
 	// Types that are valid to be assigned to Settings:
 	//
 	//	*DashboardWidget_Requests
@@ -1153,6 +1155,13 @@ func (x *DashboardWidget) GetRangeSeconds() int32 {
 		return *x.RangeSeconds
 	}
 	return 0
+}
+
+func (x *DashboardWidget) GetStartsRow() bool {
+	if x != nil {
+		return x.StartsRow
+	}
+	return false
 }
 
 func (x *DashboardWidget) GetSettings() isDashboardWidget_Settings {
@@ -2078,11 +2087,13 @@ const file_loco_user_v1_preferences_proto_rawDesc = "" +
 	"\tdashboard\x18\x01 \x01(\v2\x1d.loco.user.v1.DashboardLayoutR\tdashboard\"\xaf\x01\n" +
 	"\x0fDashboardLayout\x12\x9b\x01\n" +
 	"\awidgets\x18\x01 \x03(\v2\x1d.loco.user.v1.DashboardWidgetBb\xbaH_\xba\x01W\n" +
-	"\x14dashboard.widget_ids\x12\x19widget ids must be unique\x1a$this.map(widget, widget.id).unique()\x92\x01\x02\x10\x1eR\awidgets\"\xc4\a\n" +
+	"\x14dashboard.widget_ids\x12\x19widget ids must be unique\x1a$this.map(widget, widget.id).unique()\x92\x01\x02\x10\x1eR\awidgets\"\xe3\a\n" +
 	"\x0fDashboardWidget\x12\x19\n" +
 	"\x02id\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18@R\x02id\x12#\n" +
 	"\acolumns\x18\x02 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\f(\x03R\acolumns\x126\n" +
-	"\rrange_seconds\x18\x03 \x01(\x05B\f\xbaH\t\x1a\a\x18\x80\x9a\x9e\x01(<H\x01R\frangeSeconds\x88\x01\x01\x12:\n" +
+	"\rrange_seconds\x18\x03 \x01(\x05B\f\xbaH\t\x1a\a\x18\x80\x9a\x9e\x01(<H\x01R\frangeSeconds\x88\x01\x01\x12\x1d\n" +
+	"\n" +
+	"starts_row\x18\x11 \x01(\bR\tstartsRow\x12:\n" +
 	"\brequests\x18\x04 \x01(\v2\x1c.loco.user.v1.RequestsWidgetH\x00R\brequests\x124\n" +
 	"\x06errors\x18\x05 \x01(\v2\x1a.loco.user.v1.ErrorsWidgetH\x00R\x06errors\x127\n" +
 	"\alatency\x18\x06 \x01(\v2\x1b.loco.user.v1.LatencyWidgetH\x00R\alatency\x12G\n" +

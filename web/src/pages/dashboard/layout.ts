@@ -1,4 +1,3 @@
-import { arrayMove } from "@dnd-kit/sortable";
 import { equals } from "@bufbuild/protobuf";
 import { DashboardWidgetSchema, type DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
 
@@ -17,8 +16,9 @@ export function isTile(widget: DashboardWidget): boolean {
 	return widget.columns === MIN_COLUMNS && widgetKind(widget)?.tile === true;
 }
 
-/** Whether a row takes one more widget: it fits the 12 columns, or is the next of five tiles. */
+/** Whether a row takes one more widget that starts no row: it fits the 12 columns, or is the next of five tiles. */
 function takes(row: readonly DashboardWidget[], used: number, widget: DashboardWidget): boolean {
+	if (widget.startsRow) return false;
 	const fits = used + widget.columns <= ROW_COLUMNS;
 	const oneMoreTile = row.length < TILES_PER_ROW && [...row, widget].every(isTile);
 	return fits || oneMoreTile;
@@ -76,18 +76,66 @@ export function addWidget(widgets: readonly DashboardWidget[], template: Dashboa
 }
 
 export function removeWidget(widgets: readonly DashboardWidget[], id: string) {
-	return widgets.filter((widget) => widget.id !== id);
+	const row = rows(widgets).find((members) => members.some((widget) => widget.id === id));
+	const rest = widgets.filter((widget) => widget.id !== id);
+	// The row stays when its first widget leaves: the next one starts it, unless it already does.
+	const heir = row?.[0]?.id === id && row[0].startsRow ? row[1]?.id : undefined;
+	if (heir === undefined || rows(rest).some((members) => members[0]!.id === heir)) return rest;
+	return rest.map((widget) => (widget.id === heir ? { ...widget, startsRow: true } : widget));
 }
 
 export function resizeWidget(widgets: readonly DashboardWidget[], id: string, columns: number) {
 	return widgets.map((widget) => (widget.id === id ? { ...widget, columns } : widget));
 }
 
-/** Puts the widget `id` where `overId` is. */
-export function moveWidget(widgets: readonly DashboardWidget[], id: string, overId: string) {
+/** Which half of a widget the pointer is over. */
+export interface Half {
+	left: boolean;
+	top: boolean;
+}
+
+/** Where a dragged widget goes: beside another one, and whether it is the first of a row there. */
+export interface Drop {
+	besideId: string;
+	before: boolean;
+	startsRow: boolean;
+}
+
+/**
+ * Where the widget `id` goes when dropped over `overId`; undefined over itself. In its own row, or with no pointer, it
+ * takes the other's place. In another row it goes on the side the pointer is on, and above or below the whole row when
+ * the two do not fit side by side.
+ */
+export function dropOver(
+	widgets: readonly DashboardWidget[],
+	id: string,
+	overId: string,
+	half?: Half,
+): Drop | undefined {
 	const from = widgets.findIndex((widget) => widget.id === id);
 	const to = widgets.findIndex((widget) => widget.id === overId);
-	return arrayMove([...widgets], from, to);
+	const moved = widgets[from];
+	const over = widgets[to];
+	const row = rows(widgets).find((members) => members.some((widget) => widget.id === overId));
+	if (moved === undefined || over === undefined || row === undefined || from === to) return undefined;
+	const at = (beside: DashboardWidget, before: boolean) => ({
+		besideId: beside.id,
+		before,
+		startsRow: before && beside === row[0],
+	});
+	if (half === undefined || row.includes(moved)) return at(over, to < from);
+	if (moved.columns + over.columns <= ROW_COLUMNS) return at(over, half.left);
+	return half.top ? at(row[0]!, true) : at(row.at(-1)!, false);
+}
+
+export function moveWidget(widgets: readonly DashboardWidget[], id: string, { besideId, before, startsRow }: Drop) {
+	const moved = widgets.find((widget) => widget.id === id);
+	if (moved === undefined) return [...widgets];
+	return removeWidget(widgets, id).flatMap((widget) => {
+		if (widget.id !== besideId) return [widget];
+		const placed = { ...moved, startsRow };
+		return before ? [placed, { ...widget, startsRow: widget.startsRow && !startsRow }] : [widget, placed];
+	});
 }
 
 /** The length of the longest increasing subsequence. */
@@ -109,7 +157,11 @@ export function countChanges(saved: readonly DashboardWidget[], draft: readonly 
 	});
 	const added = draft.length - kept.length;
 	const removed = saved.length - kept.length;
-	const edited = kept.filter(({ widget, old }) => !equals(DashboardWidgetSchema, widget, old.widget)).length;
-	const moved = kept.length - longestRise(kept.map(({ old }) => old.index));
-	return added + removed + edited + moved;
+	const edited = kept.filter(
+		({ widget, old }) => !equals(DashboardWidgetSchema, { ...widget, startsRow: old.widget.startsRow }, old.widget),
+	).length;
+	const reordered = kept.length - longestRise(kept.map(({ old }) => old.index));
+	const rowStarts = kept.filter(({ widget, old }) => widget.startsRow && !old.widget.startsRow).length;
+	// One move can both change the order and start a row.
+	return added + removed + edited + Math.max(reordered, rowStarts);
 }

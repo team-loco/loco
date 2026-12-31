@@ -42,19 +42,19 @@ function Tiles({ block, scope }: { block: Block; scope: DashboardScope }) {
 function Rows({ block, scope }: { block: Block; scope: DashboardScope }) {
 	const cells = block.rows.flatMap((row) => {
 		let end = 0;
-		return row.map((widget) => {
+		return row.map((widget, i) => {
 			end += widget.columns;
-			return { widget, last: end === ROW_COLUMNS };
+			return { widget, first: i === 0, last: end === ROW_COLUMNS };
 		});
 	});
 	return (
 		<div className="@container">
 			<div className="grid grid-cols-12 gap-6">
-				{cells.map(({ widget, last }) => (
+				{cells.map(({ widget, first, last }) => (
 					<div
 						key={widget.id}
-						className={cn("col-span-full min-w-0 @4xl:[grid-column:span_var(--span)]", ROW_SECTION)}
-						style={{ "--span": widget.columns } as CSSProperties}
+						className={cn("col-span-full min-w-0 @4xl:[grid-column:var(--start)_/_span_var(--span)]", ROW_SECTION)}
+						style={{ "--start": first ? 1 : "auto", "--span": widget.columns } as CSSProperties}
 					>
 						<WidgetView widget={widget} scope={scope} growLeft={last} />
 					</div>
