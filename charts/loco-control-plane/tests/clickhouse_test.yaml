@@ -154,7 +154,7 @@ tests:
           path: spec.configuration.clusters[0].layout.replicasCount
           value: 1
 
-  - it: keeps recent insert hashes so a retried insert lands once
+  - it: keeps the hashes of each table's latest 10000 inserted blocks
     template: charts/clickhouse/templates/chi.yaml
     asserts:
       - matchRegex:

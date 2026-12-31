@@ -585,7 +585,7 @@ clickhouse:
         <logger>
           <level>information</level>
         </logger>
-        <!-- plain MergeTree keeps no insert hashes by default, so a retried OTLP insert would land twice -->
+        <!-- an insert identical to one of its table's latest blocks is dropped; records sent again in a different batch are stored again -->
         <merge_tree>
           <non_replicated_deduplication_window>10000</non_replicated_deduplication_window>
         </merge_tree>
