@@ -20,7 +20,8 @@ const (
 	clustersSilencedAttr    = "loco.sweep.clusters_silenced"
 )
 
-// ClusterSilenceSweeper records cluster.silent once for a cluster whose last heartbeat is older than silentAfter.
+// ClusterSilenceSweeper records cluster.silent once for a cluster whose last heartbeat, or whose agent's join when it
+// has sent none, is older than silentAfter.
 // The heartbeat that ends the silence records cluster.recovered.
 type ClusterSilenceSweeper struct {
 	db          *pgxpool.Pool
@@ -41,7 +42,7 @@ func (s *ClusterSilenceSweeper) Run(ctx context.Context) error {
 }
 
 // Sweep records cluster.silent for each cluster it newly finds silent and returns how many. Replicas may sweep
-// at once: the conditional update of silent_since lets exactly one of them record each silence.
+// at once: the conditional write of silent_since lets exactly one of them record each silence.
 func (s *ClusterSilenceSweeper) Sweep(ctx context.Context) (int, error) {
 	var silenced int
 	err := pgx.BeginTxFunc(ctx, s.db, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {

@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/team-loco/loco/api/db/dbtest"
+	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 )
 
@@ -24,9 +25,9 @@ ON CONFLICT (cluster_id) DO UPDATE SET last_heartbeat = EXCLUDED.last_heartbeat`
 	}
 }
 
-func (f *fixture) clusterEvents(t *testing.T, eventType string, cluster uuid.UUID) []map[string]any {
+func (f *fixture) silentEvents(t *testing.T, cluster uuid.UUID) []map[string]any {
 	t.Helper()
-	return dbtest.InstallEvents(t, f.pool, eventType, cluster)
+	return dbtest.InstallEvents(t, f.pool, events.ClusterSilent, cluster)
 }
 
 func (f *fixture) sweepClusters(t *testing.T) {
@@ -47,7 +48,7 @@ func TestClusterSilenceRecordsOneSilentEventPerOutage(t *testing.T) {
 	}
 	wg.Wait()
 	f.sweepClusters(t)
-	silent := f.clusterEvents(t, "cluster.silent", f.clusterID)
+	silent := f.silentEvents(t, f.clusterID)
 	if len(silent) != 1 {
 		t.Fatalf("cluster.silent events = %v, want one", silent)
 	}
@@ -88,12 +89,41 @@ func TestClusterSilenceWaitsForAPauseThatIsCommitting(t *testing.T) {
 	if silenced := <-swept; silenced != 0 {
 		t.Fatalf("sweep silenced %d clusters, want none for a cluster paused before the sweep read it", silenced)
 	}
-	if got := f.clusterEvents(t, "cluster.silent", f.clusterID); len(got) != 0 {
+	if got := f.silentEvents(t, f.clusterID); len(got) != 0 {
 		t.Fatalf("paused cluster recorded %v", got)
 	}
 }
 
-func TestClusterSilenceSkipsHeardPausedRemovedAndNeverReportedClusters(t *testing.T) {
+func (f *fixture) setJoined(t *testing.T, cluster uuid.UUID, joinedAgo time.Duration) {
+	t.Helper()
+	if _, err := f.pool.Exec(f.ctx, `UPDATE clusters SET join_token_used_at = $2 WHERE id = $1`,
+		cluster, time.Now().Add(-joinedAgo),
+	); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestClusterSilenceRecordsAJoinedClusterThatNeverReportedOnce(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.setJoined(t, f.clusterID, 10*time.Minute)
+	f.setJoined(t, f.otherCluster, time.Second)
+
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() { f.sweepClusters(t) })
+	}
+	wg.Wait()
+	f.sweepClusters(t)
+	if silent := f.silentEvents(t, f.clusterID); len(silent) != 1 {
+		t.Fatalf("cluster.silent events = %v, want one", silent)
+	}
+	if silent := f.silentEvents(t, f.otherCluster); len(silent) != 0 {
+		t.Fatalf("cluster that joined a second ago recorded %v", silent)
+	}
+}
+
+func TestClusterSilenceSkipsHeardPausedRemovedAndNeverJoinedClusters(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	var paused, removed, heard uuid.UUID
@@ -111,11 +141,12 @@ SELECT p.id, r.id, h.id FROM p, r, h`).Scan(&paused, &removed, &heard); err != n
 		f.setHeartbeat(t, id, time.Hour)
 	}
 	f.setHeartbeat(t, heard, time.Second)
+	f.setJoined(t, heard, time.Hour)
 	f.sweepClusters(t)
 	for name, id := range map[string]uuid.UUID{
-		"paused": paused, "removed": removed, "heard": heard, "never reported": f.otherCluster,
+		"paused": paused, "removed": removed, "heard": heard, "never joined": f.otherCluster,
 	} {
-		if got := f.clusterEvents(t, "cluster.silent", id); len(got) != 0 {
+		if got := f.silentEvents(t, id); len(got) != 0 {
 			t.Errorf("%s cluster recorded %v", name, got)
 		}
 	}

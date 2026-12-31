@@ -225,8 +225,8 @@ Cluster events belong to the installation, not to an organization, so install we
 
 | Event | Recorded when | Extra `data` fields |
 | --- | --- | --- |
-| `cluster.silent` | A cluster's agent has not reported for three heartbeat intervals (`LOCO_AGENT_HEARTBEAT_INTERVAL`, 30 seconds by default), the point at which the API stops placing work there | none |
-| `cluster.recovered` | A silent cluster's agent reports again | `silentSeconds`, the time from the last heartbeat before the silence to the heartbeat that ended it |
+| `cluster.silent` | A cluster's agent has not reported for three heartbeat intervals (`LOCO_AGENT_HEARTBEAT_INTERVAL`, 30 seconds by default) since its last heartbeat, or since it enrolled when it has sent none, the point at which the API stops placing work there | none |
+| `cluster.recovered` | A silent cluster's agent reports again | `silentSeconds`, the time from the last heartbeat before the silence, or from enrollment when there was none, to the heartbeat that ended it |
 | `cluster.health_changed` | The agent reports a different health than its previous heartbeat: `healthy`, `degraded` or `unhealthy` | `old`, `new` |
 
 Each transition records one event, whatever the number of API replicas or restarts. A cluster's first heartbeat records no `cluster.health_changed`.

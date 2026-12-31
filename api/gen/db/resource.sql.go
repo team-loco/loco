@@ -247,21 +247,21 @@ type ListEligibleClustersParams struct {
 }
 
 type ListEligibleClustersRow struct {
-	ID             uuid.UUID `json:"id"`
-	Name           string    `json:"name"`
-	Region         string    `json:"region"`
-	Provider       string    `json:"provider"`
-	IsActive       bool      `json:"isActive"`
-	IsDefault      bool      `json:"isDefault"`
-	Endpoint       *string   `json:"endpoint"`
-	HealthStatus   string    `json:"healthStatus"`
-	LastHeartbeat  time.Time `json:"lastHeartbeat"`
-	AgentVersion   *string   `json:"agentVersion"`
-	CreatedAt      time.Time `json:"createdAt"`
-	UpdatedAt      time.Time `json:"updatedAt"`
-	Domains        []string  `json:"domains"`
-	ObjectStore    bool      `json:"objectStore"`
-	StoreHostnames []string  `json:"storeHostnames"`
+	ID             uuid.UUID  `json:"id"`
+	Name           string     `json:"name"`
+	Region         string     `json:"region"`
+	Provider       string     `json:"provider"`
+	IsActive       bool       `json:"isActive"`
+	IsDefault      bool       `json:"isDefault"`
+	Endpoint       *string    `json:"endpoint"`
+	HealthStatus   *string    `json:"healthStatus"`
+	LastHeartbeat  *time.Time `json:"lastHeartbeat"`
+	AgentVersion   *string    `json:"agentVersion"`
+	CreatedAt      time.Time  `json:"createdAt"`
+	UpdatedAt      time.Time  `json:"updatedAt"`
+	Domains        []string   `json:"domains"`
+	ObjectStore    bool       `json:"objectStore"`
+	StoreHostnames []string   `json:"storeHostnames"`
 }
 
 // ListDNSClusters orders clusters the same way, so a domain's records follow the cluster that takes its placements.

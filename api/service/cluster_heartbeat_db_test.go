@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/team-loco/loco/api/db/dbtest"
+	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/sweepers"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
@@ -469,6 +470,46 @@ func TestHeartbeatsEndASilenceOnceAndTheNextOutageIsReported(t *testing.T) {
 	recovered := f.clusterEvents(t, "cluster.recovered")
 	if seconds, ok := recovered[0]["silentSeconds"].(float64); !ok || seconds < 590 {
 		t.Fatalf("cluster.recovered data = %v, want about 600 silent seconds", recovered[0])
+	}
+}
+
+func TestFirstHeartbeatEndsTheSilenceOfAClusterThatNeverReported(t *testing.T) {
+	t.Parallel()
+	f := newSilentDeployFixture(t)
+	if _, err := f.pool.Exec(t.Context(),
+		`UPDATE clusters SET join_token_used_at = now() - interval '10 minutes' WHERE id = $1`, f.clusterID,
+	); err != nil {
+		t.Fatal(err)
+	}
+	sweeper := sweepers.NewClusterSilenceSweeper(f.pool, ClusterSilentAfter(testHeartbeatInterval))
+	if silenced, err := sweeper.Sweep(t.Context()); err != nil || silenced != 1 {
+		t.Fatalf("sweep silenced %d clusters, error %v, want 1", silenced, err)
+	}
+	eligible := func() int {
+		t.Helper()
+		clusters, err := f.queries.ListEligibleClusters(t.Context(), genDb.ListEligibleClustersParams{
+			SilentAfterSeconds: ClusterSilentAfter(testHeartbeatInterval).Seconds(), Platform: testPlatform,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(clusters)
+	}
+	if got := eligible(); got != 0 {
+		t.Fatalf("%d clusters take deploys before any heartbeat, want 0", got)
+	}
+
+	f.concurrentHeartbeats(f.agentServer(), 4)
+	want := []string{events.ClusterSilent, events.ClusterRecovered}
+	if got := dbtest.InstallEventTypes(t, f.pool, f.clusterID); !slices.Equal(got, want) {
+		t.Fatalf("cluster events = %v, want %v", got, want)
+	}
+	recovered := f.clusterEvents(t, events.ClusterRecovered)
+	if seconds, ok := recovered[0]["silentSeconds"].(float64); !ok || seconds < 590 {
+		t.Fatalf("cluster.recovered data = %v, want about 600 silent seconds", recovered[0])
+	}
+	if got := eligible(); got != 1 {
+		t.Fatalf("%d clusters take deploys after a healthy heartbeat, want 1", got)
 	}
 }
 

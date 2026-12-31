@@ -303,9 +303,11 @@ func (s *AgentServer) recordHeartbeat(
 			})
 		}
 		silentSince := previous.SilentSince
-		missedSilence := cluster.IsActive && at.Sub(previous.LastHeartbeat) > ClusterSilentAfter(s.heartbeatInterval)
-		if silentSince == nil && missedSilence {
-			silentSince = &previous.LastHeartbeat
+		// A row without a silence holds a last heartbeat.
+		missedSilence := silentSince == nil && cluster.IsActive &&
+			at.Sub(*previous.LastHeartbeat) > ClusterSilentAfter(s.heartbeatInterval)
+		if missedSilence {
+			silentSince = previous.LastHeartbeat
 			if err = event(events.ClusterSilent, map[string]any{}); err != nil {
 				return err
 			}
@@ -316,11 +318,11 @@ func (s *AgentServer) recordHeartbeat(
 				return err
 			}
 		}
-		if previous.HealthStatus == status {
+		if previous.HealthStatus == nil || *previous.HealthStatus == status {
 			return nil
 		}
 		return event(events.ClusterHealthChanged, map[string]any{
-			events.FieldOld: previous.HealthStatus,
+			events.FieldOld: *previous.HealthStatus,
 			events.FieldNew: status,
 		})
 	})

@@ -44,24 +44,28 @@ WHERE cluster_id = sqlc.arg(id)
 RETURNING last_heartbeat;
 
 -- name: MarkSilentClusters :many
--- Marks each active cluster whose last heartbeat is older than silent_after_seconds on the database clock, the clock
--- heartbeats are stamped with, and returns it once. The cluster rows
+-- Marks each active cluster whose last heartbeat, or whose agent's join when it has sent none, is older than
+-- silent_after_seconds on the database clock, the clock both are stamped with, and returns it once. The cluster rows
 -- are share-locked first, so a pause or removal either commits before and excludes the cluster, or waits for this
--- transaction.
+-- transaction. A heartbeat that commits meanwhile leaves its cluster unmarked.
 WITH due AS (
-    SELECT c.id, c.name, c.region FROM clusters c JOIN cluster_heartbeats h ON h.cluster_id = c.id
+    SELECT c.id, c.name, c.region, COALESCE(h.last_heartbeat, c.join_token_used_at) AS since
+    FROM clusters c LEFT JOIN cluster_heartbeats h ON h.cluster_id = c.id
     WHERE c.removed_at IS NULL AND c.is_active
       AND h.silent_since IS NULL
-      AND h.last_heartbeat < clock_timestamp() - make_interval(secs => sqlc.arg(silent_after_seconds)::float8)
+      AND COALESCE(h.last_heartbeat, c.join_token_used_at)
+          < clock_timestamp() - make_interval(secs => sqlc.arg(silent_after_seconds)::float8)
     ORDER BY c.id
     FOR SHARE OF c
+), marked AS (
+    INSERT INTO cluster_heartbeats AS h (cluster_id, silent_since)
+    SELECT id, since FROM due
+    ON CONFLICT (cluster_id) DO UPDATE SET silent_since = h.last_heartbeat
+    WHERE h.silent_since IS NULL
+      AND h.last_heartbeat < clock_timestamp() - make_interval(secs => sqlc.arg(silent_after_seconds)::float8)
+    RETURNING cluster_id
 )
-UPDATE cluster_heartbeats h
-SET silent_since = h.last_heartbeat
-FROM due
-WHERE h.cluster_id = due.id AND h.silent_since IS NULL
-  AND h.last_heartbeat < clock_timestamp() - make_interval(secs => sqlc.arg(silent_after_seconds)::float8)
-RETURNING due.id, due.name, due.region;
+SELECT due.id, due.name, due.region FROM due JOIN marked ON marked.cluster_id = due.id;
 
 -- name: UpdateClusterReport :exec
 -- Matches only a changed report from the current stream; an unchanged one takes no lock on the cluster. An agent
