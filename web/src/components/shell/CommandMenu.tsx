@@ -57,6 +57,7 @@ import { useMyScopes } from "@/hooks/useMyScopes";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { pause, SEARCH_DEBOUNCE_MS, useResourceSearch } from "@/hooks/workspace-resources";
 import { scorePaletteItem } from "@/lib/command-palette";
+import { preloadPage } from "@/lib/lazy-pages";
 import { environmentStatus } from "@/lib/resource-status";
 import {
 	accountSettingsPath,
@@ -127,6 +128,8 @@ interface PaletteItem {
 	meta?: ReactNode;
 	icon: ReactNode;
 	run: (() => void) | SubList;
+	/** The address `run` opens; the page's code downloads while the item is highlighted. */
+	to?: string;
 	list?: string;
 	// Shown only once the person types, so browsing lists each resource once.
 	searchOnly?: boolean;
@@ -245,6 +248,7 @@ function useResourceItems(query: string, openResource: Resource | undefined): Pa
 			label: r.name,
 			keywords: `${r.slug} ${r.description ?? ""}`,
 			icon: <StatusGlyph glyph={resourceStatusStyle(environmentStatus(r, activeEnv?.id)?.status).glyph} />,
+			to: resourcePath(orgId, workspaceId, r.id, { env }),
 			run: go(resourcePath(orgId, workspaceId, r.id, { env })),
 		});
 		for (const v of RESOURCE_VIEWS) {
@@ -427,6 +431,7 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 			label: page.name,
 			keywords: page.keywords,
 			icon: page.icon,
+			to: page.to,
 			run: go(page.to),
 		});
 	}
@@ -437,6 +442,7 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 			label: "Workspace settings",
 			keywords: "workspace environments",
 			icon: <Settings2Icon />,
+			to: settingsPath(activeOrgId, activeWorkspaceId, "workspace"),
 			run: go(settingsPath(activeOrgId, activeWorkspaceId, "workspace")),
 		});
 	}
@@ -447,6 +453,7 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 			label: "Organization settings",
 			keywords: "org members billing",
 			icon: <Settings2Icon />,
+			to: orgSettingsPath(activeOrgId, activeWorkspaceId),
 			run: go(orgSettingsPath(activeOrgId, activeWorkspaceId)),
 		});
 	}
@@ -457,6 +464,7 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 			label: "Organizations",
 			keywords: "orgs",
 			icon: <Building2Icon />,
+			to: "/organizations",
 			run: go("/organizations"),
 		},
 		{
@@ -465,6 +473,7 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 			label: "Account settings",
 			keywords: "profile personal",
 			icon: <UserCogIcon />,
+			to: accountSettingsPath(activeOrgId, activeWorkspaceId),
 			run: go(accountSettingsPath(activeOrgId, activeWorkspaceId)),
 		},
 	);
@@ -583,6 +592,10 @@ function PaletteBody({ items: commands, onClose }: { items: readonly PaletteItem
 	const [list, setList] = useState<SubList | null>(null);
 	const resourceItems = useResourceItems(list?.resource === undefined ? query : "", list?.resource);
 	const items = [...commands, ...resourceItems, ...workspaceItems];
+	const highlighted = items.find((item) => item.id === selected)?.to;
+	useEffect(() => {
+		if (highlighted !== undefined) preloadPage(new URL(highlighted, window.location.origin).pathname);
+	}, [highlighted]);
 	const inputRef = useRef<HTMLInputElement>(null);
 	const placeholder = list?.placeholder ?? PLACEHOLDER;
 	const back = () => {

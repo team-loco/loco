@@ -1,9 +1,8 @@
-import { Suspense, useEffect, type ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 
 import { PageLoading } from "@/components/design/Page";
 import { SidebarInset, SidebarProvider } from "@/components/design/Sidebar";
 import { TooltipProvider } from "@/components/design/Tooltip";
-import { pageImporters } from "@/lib/lazy-pages";
 import { useStoredValue } from "@/lib/useStorage";
 
 import { AppSidebar } from "./AppSidebar";
@@ -11,13 +10,12 @@ import { OfflineNotice } from "./OfflineNotice";
 import { SuspensionBanner } from "./SuspensionBanner";
 import { TopBar } from "./TopBar";
 import { usePrefetchOnHover } from "./usePrefetchOnHover";
+import { usePreloadPageOnIntent } from "./usePreloadPageOnIntent";
 
 export function AppShell({ children }: { children: ReactNode }) {
 	const [sidebar, setSidebar] = useStoredValue("loco-sidebar", "open");
 	usePrefetchOnHover();
-	useEffect(() => {
-		for (const load of Object.values(pageImporters)) load().catch(() => undefined);
-	}, []);
+	usePreloadPageOnIntent();
 	return (
 		<TooltipProvider>
 			<SidebarProvider
