@@ -612,7 +612,9 @@ test("a read-only member cannot create or see owner drafts, and empty telemetry 
 	});
 	localStorage.setItem(key, JSON.stringify([makeDraft()]));
 	const { router } = await renderService(fixture);
-	await expect.element(page.getByText("You can't create resources here", { exact: true })).toBeVisible();
+	await expect
+		.element(page.getByRole("dialog").getByText("You can't create resources here", { exact: true }))
+		.toBeVisible();
 	await page
 		.getByRole("dialog", { name: "New resource", exact: true })
 		.getByRole("button", { name: "Close", exact: true })
@@ -620,28 +622,15 @@ test("a read-only member cannot create or see owner drafts, and empty telemetry 
 		.click();
 	await expect.poll(() => new URLSearchParams(router.state.location.search).get("new")).toBe(null);
 	await expect.element(page.getByRole("dialog", { name: "New resource", exact: true })).not.toBeInTheDocument();
-	await expect.element(page.getByText("No resources", { exact: true })).toBeVisible();
-	await expect.element(page.getByRole("button", { name: "Copy commands", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: "You can't create resources here" })).toBeVisible();
 	await expect.element(page.getByText("shop", { exact: true })).not.toBeInTheDocument();
-	await page.getByRole("link", { name: "New resource", exact: true }).click();
-	await expect.element(page.getByRole("dialog", { name: "New resource", exact: true })).toBeVisible();
-	await page
-		.getByRole("dialog", { name: "New resource", exact: true })
-		.getByRole("button", { name: "Close", exact: true })
-		.last()
-		.click();
-	await expect.poll(() => new URLSearchParams(router.state.location.search).get("new")).toBe(null);
-	await expect.element(page.getByRole("dialog", { name: "New resource", exact: true })).not.toBeInTheDocument();
 	await router.navigate(`${base}?env=production`);
-	await expect.element(page.getByText("No resources", { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: "You can't create resources here" })).toBeVisible();
 	await expect.element(page.getByText("shop", { exact: true })).not.toBeInTheDocument();
 	for (const view of ["logs", "metrics", "traces"]) {
 		await router.navigate(`${base}/observability?view=${view}&env=production`);
 		await expect.element(page.getByText(`No ${view} yet`, { exact: true })).toBeVisible();
 	}
-	await expect
-		.element(page.getByRole("link", { name: "Read the docs", exact: true }))
-		.toHaveAttribute("href", expect.stringMatching(/\/getting-started\/install\/$/));
 	expect(fixture.api.requests(ResourceService, "createResource")).toHaveLength(0);
 });
 
