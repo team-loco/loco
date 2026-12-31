@@ -1,7 +1,9 @@
 import { expect, onTestFinished, test, vi } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { page, userEvent } from "vitest/browser";
 
-import { pageForAddress, pageImporters } from "@/lib/lazy-pages";
+import { pageForAddress, pageImporters, preloadRemainingPages } from "@/lib/lazy-pages";
 
 import { AppRoutes } from "@/App";
 import { AuthProvider } from "@/auth/AuthProvider";
@@ -102,12 +104,23 @@ test("a click on a page whose code is still downloading shows the page placehold
 	const link = sidebar().getByRole("link", { name: "Resources", exact: true });
 	await expect.element(link).toBeVisible();
 	await expect.poll(() => document.querySelector('[data-slot="page-loader"]')).toBeNull();
+	expect(document.body.innerText).toContain("Overview");
 	// A bare click, with no pointer movement before it, as a tap or a shortcut gives.
 	(link.element() as HTMLElement).click();
 	await expect.poll(() => document.querySelector('[data-slot="page-loader"]') !== null).toBe(true);
+	// The page that was open does not come back between the placeholder and the new page.
+	let oldPageBack = false;
+	const watch = new MutationObserver(() => {
+		if (document.body.innerText.includes("Overview")) oldPageBack = true;
+	});
+	watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+	onTestFinished(() => {
+		watch.disconnect();
+	});
 	release();
 	await expect.element(page.getByRole("table", { name: "Services", exact: true })).toBeVisible();
 	expect(document.querySelector('[data-slot="page-loader"]')).toBeNull();
+	expect(oldPageBack).toBe(false);
 });
 
 test("an address maps to the page that renders it, the system audit log to Audit and the rest of the system area to System", () => {
@@ -119,7 +132,7 @@ test("an address maps to the page that renders it, the system audit log to Audit
 	expect(pageForAddress("/nowhere")).toBeNull();
 });
 
-test("the other pages download after the opened page has settled, and not on a data-saving connection", async () => {
+test("the other pages download once no request is in flight, and not on a data-saving connection", async () => {
 	const order: string[] = [];
 	for (const name of Object.keys(pageImporters) as (keyof typeof pageImporters)[]) {
 		const original = pageImporters[name];
@@ -132,6 +145,9 @@ test("the other pages download after the opened page has settled, and not on a d
 			spy.mockRestore();
 		});
 	}
+	const api = shellApi();
+	const held = api.hold<{ resources: never[]; totalCount: number }>();
+	api.on(ResourceService, { listWorkspaceResources: async () => await held.response });
 	localStorage.setItem("loco:active-org:v1", "org-acme-12345678");
 	localStorage.setItem("loco:active-workspace:v1", "wks-shared");
 	await page.viewport(1280, 900);
@@ -142,11 +158,22 @@ test("the other pages download after the opened page has settled, and not on a d
 				<AppRoutes />
 			</ThemeProvider>
 		</AuthProvider>,
-		{ api: shellApi(), route: `${base}?env=production`, path: "*" },
+		{ api, route: `${base}?env=production`, path: "*" },
 	);
 	await expect.element(sidebar().getByRole("link", { name: "Resources", exact: true })).toBeVisible();
-	await expect.poll(() => document.querySelector('[data-slot="page-loader"]')).toBeNull();
-	expect(order).toEqual([]);
-	await expect.poll(() => order, { timeout: 20_000 }).toContain("Webhooks");
-	expect(order[0]).toBe("Resources");
+	const others = () => order.filter((name) => name !== "Dashboard");
+	// A request is still in flight, so nothing else downloads however long the tab is idle.
+	await new Promise((resolve) => setTimeout(resolve, 3000));
+	expect(others()).toEqual([]);
+	held.release({ resources: [], totalCount: 0 });
+	await expect.poll(others, { timeout: 30_000 }).toContain("Webhooks");
+	expect(others()[0]).toBe("Resources");
+	expect(new Set(others()).size).toBe(others().length);
+});
+
+test("a data-saving connection downloads no other page", async () => {
+	saveData();
+	const importer = spyOnImporters();
+	await preloadRemainingPages(new AbortController().signal, new QueryClient());
+	for (const name of Object.keys(pageImporters)) expect(importer(name)).not.toHaveBeenCalled();
 });

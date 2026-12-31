@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { matchPath } from "react-router";
 
@@ -92,8 +93,8 @@ export async function loadPage<K extends PageName>(name: K): Promise<Awaited<Ret
 	}
 }
 
-// Pages fetched once the opened page has settled, the ones the sidebar links to first.
-const IDLE_PAGES: readonly PageName[] = [
+// The pages fetched first once the opened page has settled; the rest follow in the order of `pageImporters`.
+const IDLE_PRIORITY: readonly PageName[] = [
 	"Resources",
 	"Observability",
 	"Secrets",
@@ -107,9 +108,12 @@ const IDLE_PAGES: readonly PageName[] = [
 	"Deployments",
 	"ServiceMap",
 	"Resource",
-	"Organizations",
 ];
-const IDLE_SETTLE_MS = 1000;
+const IDLE_PAGES: readonly PageName[] = [
+	...IDLE_PRIORITY,
+	...(Object.keys(pageImporters) as PageName[]).filter((page) => !IDLE_PRIORITY.includes(page)),
+];
+const IDLE_POLL_MS = 1000;
 const IDLE_TIMEOUT_MS = 1000;
 
 interface NetworkInformation {
@@ -117,9 +121,17 @@ interface NetworkInformation {
 	effectiveType?: string;
 }
 
-function onSlowOrMeteredNetwork(): boolean {
-	const connection = (navigator as { connection?: NetworkInformation }).connection;
-	return connection?.saveData === true || connection?.effectiveType === "2g" || connection?.effectiveType === "slow-2g";
+function connection(): NetworkInformation | undefined {
+	return (navigator as { connection?: NetworkInformation }).connection;
+}
+
+function savesData(): boolean {
+	return connection()?.saveData === true;
+}
+
+function onSlowCellular(): boolean {
+	const type = connection()?.effectiveType;
+	return type === "2g" || type === "slow-2g";
 }
 
 async function afterIdle(): Promise<void> {
@@ -135,19 +147,28 @@ async function afterIdle(): Promise<void> {
 	});
 }
 
-/** Downloads the code of the other pages one at a time, once the opened page's code has arrived and the browser is idle. Does nothing on a data-saving or 2g connection. */
-export async function preloadRemainingPages(signal: AbortSignal): Promise<void> {
-	if (onSlowOrMeteredNetwork()) return;
+async function download(page: PageName): Promise<void> {
+	await pageImporters[page]().catch(async () => await pageImporters[page]().catch(() => undefined));
+}
+
+/**
+ * Downloads the code of every page, one at a time, once the opened page has settled: no page code and no data
+ * request in flight, the tab visible and the browser idle. Does nothing on a data-saving or 2g connection.
+ */
+export async function preloadRemainingPages(signal: AbortSignal, queryClient: QueryClient): Promise<void> {
+	if (savesData() || onSlowCellular()) return;
 	const stopped = () => signal.aborted;
-	for (;;) {
-		await new Promise((resolve) => setTimeout(resolve, IDLE_SETTLE_MS));
-		if (stopped()) return;
-		if (pendingLoads === 0) break;
-	}
+	const settled = () => pendingLoads === 0 && queryClient.isFetching() === 0 && document.visibilityState === "visible";
+	const untilSettled = async () => {
+		do await new Promise((resolve) => setTimeout(resolve, IDLE_POLL_MS));
+		while (!stopped() && !settled());
+	};
+	await untilSettled();
 	for (const page of IDLE_PAGES) {
+		if (!settled()) await untilSettled();
 		await afterIdle();
 		if (stopped()) return;
-		await pageImporters[page]().catch(() => undefined);
+		await download(page);
 	}
 }
 
