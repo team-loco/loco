@@ -136,7 +136,9 @@ func releaseCommandHelper(root string, args []string) error {
 		return fixture.helm()
 	case dockerCommand:
 		return fixture.docker()
-	case "mise", "gh":
+	case "gh":
+		return fixture.gh()
+	case "mise":
 		return nil
 	default:
 		return fmt.Errorf("unexpected fixture command %s", args[0])
@@ -169,6 +171,19 @@ func (fixture commandFixture) git() error {
 	}
 
 	return nil
+}
+
+// gh prints the file under gh/ named by an API call's endpoint, and nothing for other calls.
+func (fixture commandFixture) gh() error {
+	if fixture.args[1] != "api" {
+		return nil
+	}
+	data, err := fixture.read(filepath.Join("gh", fixture.args[len(fixture.args)-1]))
+	if err != nil {
+		return err
+	}
+	_, err = os.Stdout.Write(data)
+	return err
 }
 
 func (fixture commandFixture) helm() error {

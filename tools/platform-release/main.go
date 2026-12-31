@@ -17,10 +17,11 @@ const (
 	releaseCommand        = "release"
 	checkPublishedCommand = "check-published"
 	localCommand          = "local"
+	mainCommand           = "main"
 )
 
 type commandOptions struct {
-	mode, commit, version, repository, address, push, username, password, cache, prebuilt, input, output string
+	mode, commit, version, run, repository, address, push, username, password, cache, prebuilt, input, output string
 }
 
 func main() {
@@ -36,7 +37,7 @@ func parseOptions(args []string) (commandOptions, error) {
 	options := commandOptions{}
 	if len(args) == 0 {
 		return options, errors.New(
-			"usage: platform-release {artifacts|release|local|check-published|render} [flags]",
+			"usage: platform-release {artifacts|release|main|local|check-published|render} [flags]",
 		)
 	}
 	options.mode = args[0]
@@ -58,6 +59,9 @@ func parseOptions(args []string) (commandOptions, error) {
 			flags.StringVar(&options.cache, "cache", "", "Image input cache for local development")
 			flags.StringVar(&options.prebuilt, "images", "", "Prebuilt image template, with * for the component")
 		}
+	case mainCommand:
+		flags.StringVar(&options.repository, "repository", "", "Artifact owner/repository")
+		flags.StringVar(&options.run, "run", "", "ID of the CI push run that published the commit's images")
 	case checkPublishedCommand:
 		flags.StringVar(&options.repository, "repository", "", "Artifact owner/repository")
 	case "render":
@@ -138,6 +142,11 @@ func (t *tool) execute(options commandOptions) (any, error) {
 			return nil, errors.New("--commit and --version are required")
 		}
 		return t.publishRelease(options.version, options.commit, r)
+	case mainCommand:
+		if options.run == "" {
+			return nil, errors.New("--run is required")
+		}
+		return t.publishMain(options.run, r)
 	}
 	return nil, fmt.Errorf("unknown command: %s", options.mode)
 }

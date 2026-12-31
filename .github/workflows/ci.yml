@@ -8,7 +8,8 @@
 # push to main, the pass-markers job saves one for each check that passed. Path
 # filters on the called workflows' own triggers would leave a required check
 # without a result whenever they skipped it. After a push to main passes the
-# gate, the publish jobs tag the images Images built. The pr-state job reads the
+# gate, the publish jobs tag the images Images built, and main-charts publishes
+# the Loco charts of the commit at a pre-release version. The pr-state job reads the
 # pull request's current draft state and head from the API; a pull request that
 # is a draft, or whose head is not the commit the event names, runs no checks,
 # and the gate fails and cancels its own run.
@@ -438,6 +439,42 @@ jobs:
     with:
       image_name: ${{ github.repository }}-${{ matrix.image }}
       tag_suffix: ${{ matrix.tag_suffix || '' }}
+
+  # A run that release.yml calls has its caller's event, workflow_dispatch, and publishes no main charts.
+  main-charts:
+    name: Publish Main Charts
+    needs: [gate, publish]
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment: platform-release
+    permissions:
+      actions: read
+      attestations: read
+      contents: read
+      packages: write
+    env:
+      MISE_ENABLE_TOOLS: go,helm,gh
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-tools
+
+      - name: Authenticate image provenance verification
+        uses: ./.github/actions/registry-login
+        with:
+          password: ${{ env.GH_TOKEN }}
+
+      - name: Publish the Loco charts of this commit
+        env:
+          RELEASE_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mise run release:main -- --run "$GITHUB_RUN_ID" --repository "${RELEASE_REPOSITORY,,}" | tee main-charts.json
+          jq -r '.[] | "- `" + . + "`"' main-charts.json >> "$GITHUB_STEP_SUMMARY"
 
   # Stress runs only by hand from stress.yml; uncomment to run it on pull requests, outside the gate.
   # stress:
