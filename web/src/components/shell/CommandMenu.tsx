@@ -212,6 +212,7 @@ function useResourceItems(query: string, openResource: Resource | undefined): Pa
 	const go = (to: string) => () => {
 		void navigate(to);
 	};
+	const goTo = (to: string) => ({ to, run: go(to) });
 	const copyEnv =
 		activeEnv === undefined
 			? undefined
@@ -258,7 +259,7 @@ function useResourceItems(query: string, openResource: Resource | undefined): Pa
 				label: `${v.label} for ${r.name}`,
 				keywords: `${v.view} ${r.slug}`,
 				icon: v.icon,
-				run: go(
+				...goTo(
 					observabilityPath(orgId, workspaceId, v.view, {
 						...envParams,
 						r: [r.slug],
@@ -286,13 +287,13 @@ function useResourceItems(query: string, openResource: Resource | undefined): Pa
 			label: `Open ${r.name}`,
 			keywords: "overview",
 			icon: <ArrowRightIcon />,
-			run: go(resourcePath(orgId, workspaceId, r.id, { env })),
+			...goTo(resourcePath(orgId, workspaceId, r.id, { env })),
 		});
 		for (const v of RESOURCE_VIEWS)
 			sub(v.view, {
 				label: v.label,
 				icon: v.icon,
-				run: go(
+				...goTo(
 					observabilityPath(orgId, workspaceId, v.view, {
 						...envParams,
 						r: [r.slug],
@@ -303,7 +304,7 @@ function useResourceItems(query: string, openResource: Resource | undefined): Pa
 			label: "Settings",
 			keywords: "variables env scaling",
 			icon: <Settings2Icon />,
-			run: go(resourcePath(orgId, workspaceId, r.id, { tab: "settings", env })),
+			...goTo(resourcePath(orgId, workspaceId, r.id, { tab: "settings", env })),
 		});
 		sub("copy-id", {
 			...copyItem(copy, `${r.name} resource ID`, r.id, ""),
