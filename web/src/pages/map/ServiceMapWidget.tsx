@@ -20,11 +20,12 @@ import { WidgetNotes } from "@/pages/dashboard/WidgetNotes";
 
 import { arrange, shrink } from "./arrange";
 import { NO_BOXES, positionsOf } from "./boxes";
+import { createDetailsHandle } from "./details-handle";
 import { CARD_SIZE, PILL_SIZE, fitZoom, type MapLayout } from "./geometry";
 import { publicIds, withIcons, type Graph } from "./graph";
 import { drawnMap } from "./lines";
 import { LineToggle } from "./LineToggle";
-import { MapCanvas, createDetailsHandle } from "./MapCanvas";
+import { MapCanvas } from "./MapCanvas";
 import { OpenOnProblem } from "./OpenOnProblem";
 import { FailedReads } from "@/components/design/FailedReads";
 import { useBoxes } from "./useBoxes";

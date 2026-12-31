@@ -47,7 +47,10 @@ import {
 import { CARD_SIZE, fitZoom, join, type Area, type MapLayout, type Point } from "@/pages/map/geometry";
 import { drawnMap } from "@/pages/map/lines";
 import { LineToggle } from "@/pages/map/LineToggle";
-import { FailingMark, MapCanvas, boxAt, createDetailsHandle } from "@/pages/map/MapCanvas";
+import { createDetailsHandle } from "@/pages/map/details-handle";
+import { boxAt } from "@/pages/map/MapBox";
+import { MapCanvas } from "@/pages/map/MapCanvas";
+import { FailingMark } from "@/pages/map/MapLine";
 import { nodeLabel } from "@/pages/map/node-kind";
 import { OpenOnProblem } from "@/pages/map/OpenOnProblem";
 import { useBoxes, useSaveBoxes } from "@/pages/map/useBoxes";
@@ -119,7 +122,8 @@ function MapView({
 	setOpened: (room: Room | null) => void;
 }) {
 	const [details] = useState(createDetailsHandle);
-	const [held, setHeld] = useState<{ id: string; at: Point } | null>(null);
+	// The box being dragged, and the area its drag has opened up so far.
+	const [held, setHeld] = useState<{ id: string; at: Point; area: Area } | null>(null);
 	const lines = {
 		references: references.edges,
 		traffic,
@@ -128,7 +132,8 @@ function MapView({
 	};
 	const map = drawnMap({ ...lines, resting, held });
 	const graph: Graph = kind === "variables" ? references : { nodes: references.nodes, edges: traffic };
-	const area = opened === null ? map : join(opened.area, map);
+	const room = held?.area ?? opened?.area;
+	const area = room === undefined ? map : join(room, map);
 	const canvasRef = useRef<HTMLDivElement>(null);
 	const [query, setQuery] = useState("");
 	const [region, setRegion] = useState(ALL_REGIONS);
@@ -152,6 +157,7 @@ function MapView({
 		details.close();
 		setPicked(zoom);
 		const height = opened?.height ?? scroller.offsetHeight;
+		setOpened({ area, height });
 		const others = [...resting.positions].filter(([other]) => other !== id).map(([, at]) => at);
 		return dragBox({
 			press,
@@ -168,12 +174,17 @@ function MapView({
 			},
 			show: (next, over, dropped) => {
 				const at = next.positions.get(id)!;
-				setHeld(dropped ? null : { id, at });
-				setOpened({ area: over, height });
-				if (dropped) arranging.change(id, { position: at });
-			},
-			cancel: () => {
+				if (!dropped) {
+					setHeld({ id, at, area: over });
+					return;
+				}
 				setHeld(null);
+				setOpened({ area: over, height });
+				arranging.change(id, { position: at });
+			},
+			cancel: (over) => {
+				setHeld(null);
+				setOpened({ area: over, height });
 			},
 		});
 	});
