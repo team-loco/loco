@@ -432,7 +432,7 @@ export function OrgTab({
 					</div>
 				</div>
 				{listed.query.isPending ? (
-					<div className="flex flex-col gap-2 px-5 py-3">
+					<div className="reveal-late flex flex-col gap-2 px-5 py-3">
 						<Skeleton className="h-9 w-full" />
 						<Skeleton className="h-9 w-full" />
 					</div>

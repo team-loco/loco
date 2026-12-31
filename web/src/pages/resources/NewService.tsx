@@ -637,6 +637,7 @@ function DraftPanel({
 				regions={regionsQuery.data.regions}
 				defaultRegion={config.defaultRegion}
 				appDomains={domainsQuery.data?.appDomains ?? []}
+				domainsUnknown={domainsQuery.data === undefined}
 				storedDomain={storedDomain}
 				serviceGone={serviceGone}
 				addressLoading={deployment.created && stored.isPending}
@@ -717,6 +718,7 @@ function ServiceForm({
 	regions,
 	defaultRegion,
 	appDomains,
+	domainsUnknown,
 	storedDomain,
 	serviceGone,
 	addressLoading,
@@ -741,6 +743,8 @@ function ServiceForm({
 	regions: RegionInfo[];
 	defaultRegion: string;
 	appDomains: AppDomain[];
+	/** The app domain list has not loaded, so no domain is known to be missing. */
+	domainsUnknown: boolean;
 	/** The address the created service stores. */
 	storedDomain: ResourceDomain | undefined;
 	/** The created service's address is still being read. */
@@ -822,7 +826,11 @@ function ServiceForm({
 	const shown = (e: ReactNode, field: keyof NewResourceForm): ReactNode => (tried || field in edits ? e : null);
 	const apiError = (field: ApiField) => (deployError?.field?.field === field ? deployError.field.message : null);
 	const subdomainError =
-		check.state !== "empty" ? null : form.subdomain === "" ? shown(errors.subdomain, "subdomain") : errors.subdomain;
+		domainsUnknown || check.state !== "empty"
+			? null
+			: form.subdomain === ""
+				? shown(errors.subdomain, "subdomain")
+				: errors.subdomain;
 	const set = onEdit;
 	const setHealth = (patch: Partial<HealthForm>) => {
 		set({ health: { ...form.health, ...patch } });

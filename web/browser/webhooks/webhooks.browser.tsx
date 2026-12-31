@@ -590,3 +590,48 @@ test("retrying the workspace load keeps the error and its Retry button until the
 	await expect.element(page.getByRole("button", { name: `Deliveries for ${url}`, exact: true })).toBeVisible();
 	await expect.element(error).not.toBeInTheDocument();
 });
+
+const loaders = () => document.querySelectorAll('[data-slot="list-loader"]');
+const emptyHero = () => page.getByRole("heading", { name: "No webhooks yet", exact: true });
+const newWebhook = () => page.getByRole("button", { name: "New webhook", exact: true }).first();
+
+test("a list still loading shows the real header, one placeholder and no empty state; a fast answer never reveals it", async () => {
+	const f = fixture(true);
+	const held = f.api.hold<{ webhooks: never[] }>();
+	f.api.on(WebhookService, { listWebhooks: async () => await held.response });
+	await setup(f);
+	await expect.element(page.getByRole("heading", { name: "Webhooks", exact: true })).toBeVisible();
+	await expect.poll(() => loaders().length).toBe(1);
+	// The placeholder is laid out at once and stays transparent for 300 ms, so an answer before then shows none.
+	const style = getComputedStyle(loaders()[0]!);
+	expect(style.animationName).toBe("skeleton-in");
+	expect(style.animationDelay).toBe("0.3s");
+	await expect.element(emptyHero()).not.toBeInTheDocument();
+	held.release({ webhooks: [] });
+	await expect.element(emptyHero()).toBeVisible();
+	expect(loaders()).toHaveLength(0);
+});
+
+test("the create action is shown and disabled while the permissions or the limit are unknown", async () => {
+	const f = fixture();
+	const limits = f.api.hold<{ limits: { limits: { webhooksPerWorkspace: number } } }>();
+	f.api.on(OrgService, { getOrgLimits: async () => await limits.response });
+	await setup(f);
+	await expect.element(page.getByRole("button", { name: `Deliveries for ${url}`, exact: true })).toBeVisible();
+	await expect.element(newWebhook()).toBeDisabled();
+	limits.release({ limits: { limits: { webhooksPerWorkspace: 10 } } });
+	await expect.element(newWebhook()).toBeEnabled();
+});
+
+test("a table with rows stays on screen while its list reloads", async () => {
+	const f = fixture();
+	const { queryClient } = await setup(f);
+	const row = page.getByRole("button", { name: `Deliveries for ${url}`, exact: true });
+	await expect.element(row).toBeVisible();
+	const held = f.api.hold<{ webhooks: never[] }>();
+	f.api.on(WebhookService, { listWebhooks: async () => await held.response });
+	void queryClient.invalidateQueries();
+	await expect.poll(() => f.api.requests(WebhookService, "listWebhooks").length).toBe(2);
+	await expect.element(row).toBeVisible();
+	expect(loaders()).toHaveLength(0);
+});

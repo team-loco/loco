@@ -4,7 +4,6 @@ import { Scope } from "@gen/loco/token/v1/token_pb";
 import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import { Page } from "@/components/design/Page";
 import { ErrorState } from "@/components/design/ErrorState";
-import { Skeleton } from "@/components/design/Skeleton";
 import { useHeldRead } from "@/hooks/useHeldError";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { PreviewsPage } from "./previews/PreviewsPage";
@@ -16,14 +15,9 @@ export function Previews() {
 	const query = useQuery(getWorkspace, { workspaceId }, { enabled: reader });
 	const error = useHeldRead(query);
 	const workspaceLoading = reader && query.isPending && error === null;
-	if (scopes.isLoading || workspaceLoading)
-		return (
-			<Page>
-				<Skeleton className="h-40" />
-			</Page>
-		);
-	if (!reader) return <Navigate to=".." relative="path" replace />;
-	if (query.data?.workspace === undefined)
+	const gating = scopes.isLoading || workspaceLoading;
+	if (!gating && !reader) return <Navigate to=".." relative="path" replace />;
+	if (!gating && query.data?.workspace === undefined)
 		return (
 			<Page>
 				<ErrorState error={error} what="previews" rpc={getWorkspace} scope="role" onRetry={query.refetch} />
@@ -34,9 +28,10 @@ export function Previews() {
 			key={workspaceId}
 			orgId={orgId}
 			workspaceId={workspaceId}
-			workspaceName={query.data.workspace.name}
+			workspaceName={query.data?.workspace?.name ?? ""}
 			canWrite={scopes.holds(orgId, workspaceId, Scope.WRITE)}
 			canAdmin={scopes.holds(orgId, workspaceId, Scope.ADMIN)}
+			gating={gating}
 		/>
 	);
 }

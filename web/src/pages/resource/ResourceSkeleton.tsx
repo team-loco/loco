@@ -20,7 +20,7 @@ export function ResourceSkeleton() {
 			<span role="status" className="sr-only">
 				Loading resource
 			</span>
-			<div aria-hidden className="contents">
+			<div aria-hidden className="reveal-late flex flex-col gap-5">
 				<div className="flex flex-wrap items-start justify-between gap-4">
 					<div className="flex min-w-0 grow basis-64 flex-col gap-2">
 						<div className="flex flex-wrap items-center gap-3">

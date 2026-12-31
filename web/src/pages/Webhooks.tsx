@@ -4,7 +4,6 @@ import { Scope } from "@gen/loco/token/v1/token_pb";
 import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import { Page } from "@/components/design/Page";
 import { ErrorState } from "@/components/design/ErrorState";
-import { Skeleton } from "@/components/design/Skeleton";
 import { useHeldRead } from "@/hooks/useHeldError";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { WebhooksPage } from "./webhooks/WebhooksPage";
@@ -16,20 +15,21 @@ export function Webhooks() {
 	const query = useQuery(getWorkspace, { workspaceId }, { enabled: admin });
 	const error = useHeldRead(query);
 	const workspaceLoading = admin && query.isPending && error === null;
-	if (scopes.isLoading || workspaceLoading)
-		return (
-			<Page>
-				<Skeleton className="h-40" />
-			</Page>
-		);
-	if (!admin) return <Navigate to=".." relative="path" replace />;
-	if (query.data?.workspace === undefined)
+	const gating = scopes.isLoading || workspaceLoading;
+	if (!gating && !admin) return <Navigate to=".." relative="path" replace />;
+	if (!gating && query.data?.workspace === undefined)
 		return (
 			<Page>
 				<ErrorState error={error} what="webhooks" rpc={getWorkspace} scope="role" onRetry={query.refetch} />
 			</Page>
 		);
 	return (
-		<WebhooksPage key={workspaceId} orgId={orgId} workspaceId={workspaceId} workspaceName={query.data.workspace.name} />
+		<WebhooksPage
+			key={workspaceId}
+			orgId={orgId}
+			workspaceId={workspaceId}
+			workspaceName={query.data?.workspace?.name ?? ""}
+			gating={gating}
+		/>
 	);
 }

@@ -19,7 +19,6 @@ import { ErrorState } from "@/components/design/ErrorState";
 import { Page, PageHeader, Section } from "@/components/design/Page";
 import { RowMenu } from "@/components/design/RowMenu";
 import { SearchInput } from "@/components/design/SearchInput";
-import { Skeleton } from "@/components/design/Skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { workspaceMembersOptions } from "@/hooks/complete-members";
@@ -48,6 +47,7 @@ export function SecretsPage({
 	environmentName,
 	environmentSlug,
 	canWrite,
+	gating = false,
 }: {
 	orgId: string;
 	workspaceId: string;
@@ -55,6 +55,8 @@ export function SecretsPage({
 	environmentName: string;
 	environmentSlug: string;
 	canWrite: boolean;
+	/** The caller's access or the environment is still being read, so nothing can be listed or written yet. */
+	gating?: boolean;
 }) {
 	const searchRef = useSearchShortcut();
 	const transport = useTransport();
@@ -62,7 +64,7 @@ export function SecretsPage({
 	const timePref = useTimePreferences();
 	const now = useNow();
 	const [, copy] = useCopy();
-	const query = useQuery(listSecrets, { environmentId });
+	const query = useQuery(listSecrets, { environmentId }, { enabled: !gating });
 	const error = useHeldRead(query);
 	const { data: membersRes } = useTanstackQuery(workspaceMembersOptions(transport, workspaceId));
 	const remove = useMutation(deleteSecrets);
@@ -114,10 +116,11 @@ export function SecretsPage({
 			<PageHeader
 				title="Secrets"
 				actions={
-					canWrite && (
+					(canWrite || gating) && (
 						<div className="flex gap-2">
 							<Button
 								variant="outline"
+								disabled={gating}
 								onClick={() => {
 									setModal({ kind: "import" });
 								}}
@@ -125,7 +128,7 @@ export function SecretsPage({
 								<UploadIcon />
 								Import .env
 							</Button>
-							<Button onClick={openNew}>
+							<Button disabled={gating} onClick={openNew}>
 								<PlusIcon />
 								New secret
 							</Button>
@@ -159,35 +162,28 @@ export function SecretsPage({
 						/>
 					}
 				>
-					{query.isPending ? (
-						<div className="flex flex-col gap-2 px-5 py-3">
-							<Skeleton className="h-9 w-full" />
-							<Skeleton className="h-9 w-full" />
-						</div>
-					) : (
-						<DataTable
-							table={table}
-							label="Secrets"
-
-							empty={
-								secrets.length === 0 ? (
-									<EmptyHero title={withCode`No secrets in ${environmentName}`} className="rounded-none">
-										<div className="mt-1.5 flex flex-wrap justify-center gap-2">
-											{canWrite && (
-												<Button onClick={openNew}>
-													<PlusIcon />
-													New secret
-												</Button>
-											)}
-											<DocsButton href={SECRETS_DOCS} />
-										</div>
-									</EmptyHero>
-								) : (
-									<div className="px-5 py-7 text-center text-[13px] text-fg3">No secrets match.</div>
-								)
-							}
-						/>
-					)}
+					<DataTable
+						table={table}
+						label="Secrets"
+						loading={gating || query.isPending}
+						empty={
+							secrets.length === 0 ? (
+								<EmptyHero title={withCode`No secrets in ${environmentName}`} className="rounded-none">
+									<div className="mt-1.5 flex flex-wrap justify-center gap-2">
+										{canWrite && (
+											<Button onClick={openNew}>
+												<PlusIcon />
+												New secret
+											</Button>
+										)}
+										<DocsButton href={SECRETS_DOCS} />
+									</div>
+								</EmptyHero>
+							) : (
+								<div className="px-5 py-7 text-center text-[13px] text-fg3">No secrets match.</div>
+							)
+						}
+					/>
 				</Section>
 			)}
 			<SecretDialog

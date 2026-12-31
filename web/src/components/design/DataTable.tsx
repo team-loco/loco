@@ -536,7 +536,10 @@ export function DataTable<T extends RowData>({
 			ref={trackScroll}
 			data-slot="data-table"
 			data-separators=""
-			className="@container relative w-full overflow-x-auto [--row-h:52px]"
+			className={cn(
+				"@container relative w-full overflow-x-auto [--row-h:52px]",
+				loading && rows.length === 0 && "reveal-late",
+			)}
 		>
 			<table
 				data-slot="table"

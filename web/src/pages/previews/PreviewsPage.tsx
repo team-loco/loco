@@ -18,9 +18,8 @@ import { DropdownMenuItem } from "@/components/design/DropdownMenu";
 import { EmptyHero } from "@/components/design/EmptyHero";
 import { ErrorState } from "@/components/design/ErrorState";
 import { InlineCode, withCode } from "@/components/design/InlineCode";
-import { Page, PageHeader, Section } from "@/components/design/Page";
+import { ListLoading, Page, PageHeader, Section } from "@/components/design/Page";
 import { RowMenu } from "@/components/design/RowMenu";
-import { Skeleton } from "@/components/design/Skeleton";
 import { useNow } from "@/hooks/useNow";
 import { toastConnectError } from "@/lib/error-handler";
 import { EXTEND_HOURS, extendHours, previewSource } from "@/lib/previews";
@@ -39,15 +38,18 @@ export function PreviewsPage({
 	workspaceName,
 	canWrite,
 	canAdmin,
+	gating = false,
 }: {
 	orgId: string;
 	workspaceId: string;
 	workspaceName: string;
 	canWrite: boolean;
 	canAdmin: boolean;
+	/** The caller's access or the workspace is still being read, so nothing can be listed yet. */
+	gating?: boolean;
 }) {
 	const queryClient = useQueryClient();
-	const query = useQuery(listPreviews, { workspaceId });
+	const query = useQuery(listPreviews, { workspaceId }, { enabled: !gating });
 	const error = useHeldRead(query);
 	const extend = useMutation(extendPreview);
 	const remove = useMutation(deleteEnvironment);
@@ -109,20 +111,17 @@ export function PreviewsPage({
 		}),
 	});
 
+	const listPending = gating || (query.isPending && error === null);
+	const noPreviews = query.data !== undefined && previews.length === 0;
 	let list = <DataTable table={table} label="Previews" />;
-	if (query.isPending && error === null)
-		list = (
-			<div className="flex flex-col gap-2 px-5 py-3">
-				<Skeleton className="h-9 w-full" />
-			</div>
-		);
-	else if (query.data === undefined)
+	if (query.data === undefined)
 		list = <ErrorState error={error} what="previews" rpc={listPreviews} onRetry={query.refetch} />;
 
 	return (
 		<Page className="gap-[22px]">
 			<PageHeader title="Previews" actions={previews.length > 0 ? <DocsButton href={PREVIEW_DOCS} /> : undefined} />
-			{query.data !== undefined && previews.length === 0 ? (
+			{listPending && <ListLoading />}
+			{!listPending && noPreviews && (
 				<EmptyHero
 					title="No previews"
 					subtitle={
@@ -136,9 +135,8 @@ export function PreviewsPage({
 						<DocsButton href={PREVIEW_DOCS} />
 					</div>
 				</EmptyHero>
-			) : (
-				<Section>{list}</Section>
 			)}
+			{!listPending && !noPreviews && <Section>{list}</Section>}
 
 			<ConfirmDialog
 				open={deleting !== null}

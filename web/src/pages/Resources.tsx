@@ -10,8 +10,7 @@ import { Button } from "@/components/design/Button";
 import { useHeldRead } from "@/hooks/useHeldError";
 import { ErrorState } from "@/components/design/ErrorState";
 import { LimitCount, LimitedAction } from "@/components/design/LimitedAction";
-import { Page, PageHeader, Section } from "@/components/design/Page";
-import { Skeleton } from "@/components/design/Skeleton";
+import { ListLoading, Page, PageHeader } from "@/components/design/Page";
 import { ResourceAccess } from "@/components/ResourceAccess";
 
 import { useOrgWorkspace } from "@/context/ContextProvider";
@@ -41,7 +40,6 @@ import { ResourceGroups } from "@/pages/resources/ResourceGroups";
 
 const TYPED_KINDS = new Set([NEW_JOB, NEW_BUCKET]);
 const TOTAL_POLL_MS = 15_000;
-const SKELETON_ROWS = 6;
 const RESOURCES_PARAMS = {
 	[DRAFT_PARAM]: parseAsString,
 	[NEW_RESOURCE_PARAM]: parseAsString,
@@ -103,17 +101,7 @@ export function Resources() {
 				/>
 			);
 		}
-		if (loading) {
-			return (
-				<Section>
-					<div className="flex flex-col gap-2 p-5">
-						{Array.from({ length: SKELETON_ROWS }, (_, i) => (
-							<Skeleton key={i} className="h-11 w-full" />
-						))}
-					</div>
-				</Section>
-			);
-		}
+		if (loading) return <ListLoading />;
 		if (scoped)
 			return <ResourceAccess orgId={orgId} workspaceId={workspaceId} resources={granted.data?.resources ?? []} />;
 		if (total === 0) return <EmptyWorkspace />;

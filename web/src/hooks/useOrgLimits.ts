@@ -15,6 +15,11 @@ import { hasOrganizationMembership } from "@/hooks/useMyScopes";
  * reads the workspace-level limits without who raised them and why.
  */
 export function useOrgLimitDetails(orgId: string): OrgLimits | undefined {
+	return useOrgLimitsRead(orgId).limits;
+}
+
+/** The limits read: `loading` is true only while a read that can succeed has no answer yet. */
+export function useOrgLimitsRead(orgId: string): { limits: OrgLimits | undefined; loading: boolean } {
 	const scopes = useQuery(getScopes, {});
 	const { activeOrgId, activeWorkspaceId } = useOrgWorkspace();
 	const held = scopes.data?.scopes ?? [];
@@ -24,7 +29,7 @@ export function useOrgLimitDetails(orgId: string): OrgLimits | undefined {
 	const onResource = held.some((s) => s.entityType === EntityType.RESOURCE);
 	const scoped = hasOrganizationMembership(held, orgId) || inWorkspace || onResource;
 	const query = useQuery(getOrgLimits, { orgId }, { enabled: orgId !== "" && scoped, retry: false });
-	return query.data?.limits;
+	return { limits: query.data?.limits, loading: scopes.isLoading || query.isLoading };
 }
 
 export function useOrgLimits(orgId: string): CountLimits | undefined {
