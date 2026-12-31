@@ -119,7 +119,7 @@ export function ObjectBrowser({
 	} else if (entries.length === 0 && bucketTop) {
 		body = (
 			<EmptyState icon={<FolderOpenIcon />} title="No objects yet">
-				Upload a file with <InlineCode>{`loco bucket upload ${resource.name} <file>`}</InlineCode>, or use an S3 client
+				Upload a file with <InlineCode>{`loco bucket upload ${resource.slug} <file>`}</InlineCode>, or use an S3 client
 				with the bucket's connection details.
 			</EmptyState>
 		);
