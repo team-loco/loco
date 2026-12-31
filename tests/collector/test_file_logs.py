@@ -210,6 +210,11 @@ LINKED = json.dumps({"level": "info", "trace_id": TRACE_ID, "span_id": SPAN_ID})
 TRACE_LINES = {
     LINKED: (TRACE_ID, SPAN_ID),
     json.dumps({"trace_id": TRACE_ID}): (TRACE_ID, ""),
+    json.dumps({"trace_id": TRACE_ID.upper(), "span_id": SPAN_ID.upper()}): (
+        TRACE_ID,
+        SPAN_ID,
+    ),
+    json.dumps({"trace_id": "0" * 32, "span_id": "0" * 16}): ("", ""),
     json.dumps({"trace_id": "not-hex", "span_id": SPAN_ID}): ("", SPAN_ID),
     json.dumps({"trace_id": 7, "span_id": None}): ("", ""),
     json.dumps({"context": {"trace_id": TRACE_ID}}): ("", ""),

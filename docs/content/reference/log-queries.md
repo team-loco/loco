@@ -41,7 +41,7 @@ A value that contains a space, a colon, `..`, a quote or a parenthesis must be q
 
 ## Message fields
 
-`@path:value` matches lines whose message is JSON and holds `value` at `path`. Keys are joined by `.` and array elements are counted from 0 in brackets: `{"user":{"id":"42"},"roles":["admin"]}` matches `@user.id:42` and `@roles[0]:admin`. A message sent as a structured OpenTelemetry body is stored as JSON and reads the same way. Path keys are letters, digits, `_`, `-` and `/`; a JSON key that holds a `.` or other characters can't be written as a path.
+`@path:value` matches lines whose message is JSON and holds `value` at `path`. Keys are joined by `.` and array elements are counted from 0 in brackets: `{"user":{"id":"42"},"roles":["admin"]}` matches `@user.id:42` and `@roles[0]:admin`. Path keys are letters, digits, `_`, `-` and `/`; a JSON key that holds a `.` or other characters can't be written as a path.
 
 Strings, numbers and `true` or `false` compare as text, and numbers read in their shortest form, so `1.50` in a message matches `@amount:1.5`. A line whose message is not JSON, or has no value at the path, matches the field's negation, as a line without an attribute does; `@nickname:""` matches only lines whose message holds an empty string as `nickname`. Prefixes, numbers and ranges below work on message fields too. To use the message text index, a message field first looks for the words of its path and value in the raw message, so a message that writes plain ASCII letters or digits as `\u` escapes, such as `\u0041` for `A`, or a whole number with an exponent, such as `4.2e1`, does not match.
 
@@ -53,11 +53,11 @@ A value ending in `*` matches values that start with it: `path:/api/*` matches `
 
 | Query | Matches |
 | --- | --- |
-| `status:>499` | greater than 499 |
-| `status:>=500` | 500 or more |
-| `duration_ms:<100` | less than 100 |
+| `response_code:>499` | greater than 499 |
+| `response_code:>=500` | 500 or more |
+| `duration:<100` | less than 100 |
 | `@duration_ms:<=100` | 100 or less, read from the JSON message |
-| `status:200..299` | from 200 to 299, both included |
+| `response_code:200..299` | from 200 to 299, both included |
 
 A line whose field is missing or is not a number does not match a number comparison.
 
@@ -75,12 +75,12 @@ Terms separated by spaces must all match. `AND` says the same explicitly, `OR` m
 | `-level:debug -level:info` | everything but debug and info lines |
 | `resource:api level:warn` | warnings from the `api` resource |
 | `method:POST path:/api/*` | POST requests under `/api/` |
-| `status:>=500` | requests that failed with a server error |
-| `duration_ms:1000..5000` | requests that took one to five seconds |
+| `response_code:>=500` | requests that failed with a server error |
+| `duration:1000..5000` | requests that took one to five seconds |
 | `trace:4bf92f3577b34da6a3ce929d0e0e4736` | every line of one trace |
 | `@user.id:42 -level:debug` | a user's lines from a JSON message, without debug output |
 | `"connection refused" OR "connection reset"` | either phrase |
-| `(level:error OR status:>=500) -path:/healthz` | failures outside health checks |
+| `(level:error OR response_code:>=500) -path:/healthz` | failures outside health checks |
 
 ## Trace queries
 

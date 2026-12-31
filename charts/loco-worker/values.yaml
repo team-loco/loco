@@ -846,8 +846,6 @@ nodeCollector:
         error_mode: silent
         log_statements:
           - context: log
-            conditions:
-              - severity_number == 0 and severity_text == ""
             statements:
               - set(cache["message"], body) where IsString(body)
               - replace_pattern(cache["message"], "\\x1b\\[[0-?]*[ -/]*[@-~]", "") where IsString(cache["message"])
@@ -945,8 +943,6 @@ nodeCollector:
               - delete_matching_keys(cache["record"], "^(spans?|uri|peer_addr|user_agent|bucket|object|version_id|account)$") where resource.attributes["k8s.container.name"] == "rustfs" and IsMap(cache["record"])
               - set(body, String(cache["record"])) where resource.attributes["k8s.container.name"] == "rustfs" and IsMap(cache["record"])
               - set(body, cache["record"]["msg"]) where IsString(cache["record"]["msg"])
-              - set(trace_id, TraceID(cache["record"]["trace_id"])) where IsString(cache["record"]["trace_id"])
-              - set(span_id, SpanID(cache["record"]["span_id"])) where IsString(cache["record"]["span_id"])
               - set(time, Time(cache["record"]["time"], "%Y-%m-%dT%H:%M:%S.%f%z")) where IsString(cache["record"]["time"])
               - merge_maps(attributes, cache["record"], "upsert") where IsMap(cache["record"]) and IsString(cache["record"]["msg"])
               - delete_matching_keys(attributes, "^(msg|level|time|trace_id|span_id)$")

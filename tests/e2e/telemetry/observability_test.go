@@ -58,7 +58,6 @@ const (
 	organizationAttr     = "loco.organization.id"
 	sampledTraceFlags    = "01"
 	otlpProtobuf         = "http/protobuf"
-	otelServiceName      = "OTEL_SERVICE_NAME"
 	metricTablesSelected = "otel_metrics_sum otel_metrics_gauge otel_metrics_histogram"
 	allTables            = "otel_traces otel_logs otel_metrics_sum otel_metrics_gauge otel_metrics_histogram " +
 		"otel_metrics_exponential_histogram otel_metrics_summary"
@@ -222,16 +221,12 @@ func telemetryEnvMatches(ctx context.Context, w *platform.Workspace, resourceID,
 	if err != nil {
 		return err
 	}
-	for name, want := range map[string]string{
-		"OTEL_EXPORTER_OTLP_ENDPOINT": p.CollectorEndpoint(),
-		"OTEL_EXPORTER_OTLP_PROTOCOL": otlpProtobuf,
-		"OTEL_METRICS_EXPORTER":       "none",
-		"OTEL_LOGS_EXPORTER":          "none",
-		otelServiceName:               service,
-	} {
-		if env[name] != want {
-			return fmt.Errorf("SDK environment %v, want %s=%s", env, name, want)
-		}
+	if env["OTEL_EXPORTER_OTLP_ENDPOINT"] != p.CollectorEndpoint() ||
+		env["OTEL_EXPORTER_OTLP_PROTOCOL"] != otlpProtobuf ||
+		env["OTEL_METRICS_EXPORTER"] != "none" ||
+		env["OTEL_LOGS_EXPORTER"] != "none" ||
+		env["OTEL_SERVICE_NAME"] != service {
+		return fmt.Errorf("SDK environment %v", env)
 	}
 	return nil
 }
@@ -372,7 +367,7 @@ func (o *observed) dependencySpans(t *testing.T) {
 	spec.Containers[0].Env = []corev1.EnvVar{
 		{Name: "OTEL_EXPORTER_OTLP_ENDPOINT", Value: p.CollectorEndpoint()},
 		{Name: "OTEL_EXPORTER_OTLP_PROTOCOL", Value: otlpProtobuf},
-		{Name: otelServiceName, Value: dependency},
+		{Name: "OTEL_SERVICE_NAME", Value: dependency},
 		{
 			Name: "OTEL_RESOURCE_ATTRIBUTES",
 			Value: "k8s.namespace.name=" + second.Namespace + ",k8s.pod.name=forged-pod" +
@@ -1521,7 +1516,7 @@ func (o *observed) userSDKConfiguration(t *testing.T) {
 	custom := otelApp + "-custom"
 	service := file.Services[otelApp]
 	service.Observability = &locofile.Observability{InjectOtel: new(true)}
-	service.Env = map[string]string{otelServiceName: custom}
+	service.Env = map[string]string{"OTEL_SERVICE_NAME": custom}
 	file.Services[otelApp] = service
 	platform.WriteLocoFile(t, dir, file)
 	w.MustLoco(t, dir, "infra", "apply", "--yes", "--wait")
