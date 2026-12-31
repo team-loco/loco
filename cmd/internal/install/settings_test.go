@@ -128,10 +128,15 @@ func TestCheckComparesTheSettingsBothChartsHold(t *testing.T) {
 			"controlPlaneHostname is api.loco.test, and env.CONTROL_PLANE_URL in loco-worker.yaml is " +
 				"https://api.svc-eu.loco.test",
 		},
-		"Service":                {"global: {exporter: {endpoint: 'http://ingest:4318'}}", ""},
-		"Service in a namespace": {"global: {exporter: {endpoint: 'http://ingest.loco-system.svc:4318'}}", ""},
-		"Service's full hostname": {
-			"{env: {CONTROL_PLANE_URL: 'http://api.loco-system.svc.cluster.local'}, agent: {controlPlaneAddress: ''}}", "",
+		"ingest's Service": {
+			"global: {exporter: {endpoint: 'http://loco-control-plane-obs-proxy-ingest.loco-system.svc:4318'}}",
+			"obsProxy.ingest.hostname is ingest.loco.test, and global.exporter.endpoint in loco-worker.yaml is " +
+				"http://loco-control-plane-obs-proxy-ingest.loco-system.svc:4318",
+		},
+		"API's Service": {
+			"{env: {CONTROL_PLANE_URL: 'http://loco-control-plane-api.loco-system.svc'}, agent: {controlPlaneAddress: ''}}",
+			"controlPlaneHostname is api.loco.test, and env.CONTROL_PLANE_URL in loco-worker.yaml is " +
+				"http://loco-control-plane-api.loco-system.svc",
 		},
 		"API below a path": {"env: {CONTROL_PLANE_URL: 'https://api.loco.test/api'}", ""},
 	} {

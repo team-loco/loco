@@ -256,10 +256,6 @@ func differences(controlPlane, worker chartValues, sameCluster bool) []string {
 		value := have
 		if address, err := url.Parse(have); err == nil && address.Host != "" {
 			value = address.Hostname()
-			// A worker can reach the control plane beside it at its Service.
-			if inCluster(value) {
-				continue
-			}
 		}
 		if !strings.EqualFold(value, want) {
 			found = append(found, fmt.Sprintf("%s: %s is %s, and %s in %s is %s",
