@@ -19,8 +19,10 @@ const (
 	envOTLPProtocol           = "OTEL_EXPORTER_OTLP_PROTOCOL"
 	envOTelServiceName        = "OTEL_SERVICE_NAME"
 	envOTelResourceAttributes = "OTEL_RESOURCE_ATTRIBUTES"
+	envMetricsExporter        = "OTEL_METRICS_EXPORTER"
 	envTracesSampler          = "OTEL_TRACES_SAMPLER"
 	envTracesSamplerArg       = "OTEL_TRACES_SAMPLER_ARG"
+	exporterNone              = "none"
 	tracesSamplerParentRatio  = "parentbased_traceidratio"
 	tracePercentBase          = 100
 	otlpProtocolHTTP          = "http/protobuf"
@@ -79,6 +81,7 @@ func openTelemetryEnvVars(
 		corev1.EnvVar{Name: envOTLPEndpoint, Value: telemetry.otlpHTTPEndpoint()},
 		corev1.EnvVar{Name: envOTLPProtocol, Value: otlpProtocolHTTP},
 		corev1.EnvVar{Name: envOTelServiceName, Value: app.Spec.Slug},
+		corev1.EnvVar{Name: envMetricsExporter, Value: exporterNone},
 		corev1.EnvVar{Name: envTracesSampler, Value: tracesSamplerParentRatio},
 		corev1.EnvVar{Name: envTracesSamplerArg, Value: samplingRatio(container.Observability.TraceSampling)},
 	)

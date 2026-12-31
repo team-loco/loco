@@ -30,7 +30,8 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
     """Exercise real pod association and namespace lookup, including an unmatched sender.
 
     A self-named sender is an app pod that names itself loco-gateway: it gets the mark and loses
-    its k8s.* attributes, but its records stay in its own namespace's workspace.
+    its k8s.* attributes, but its records stay in its own namespace's workspace. Every sender copies
+    the gateway's pod labels into its attributes; only metrics from the gateway's own pod are kept.
     """
     gateway = sender_kind == "gateway"
     name = f"loco-namespace-tenancy-{uuid.uuid4().hex}"
@@ -138,7 +139,9 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
             ) as collector,
         ):
             received = {}
-            for signal, (cluster_key, payload, records) in SIGNALS.items():
+            # Metrics go first: the later signals, once written, show that the file holds every kept metric.
+            for signal in ("metrics", "traces", "logs"):
+                cluster_key, payload, records = SIGNALS[signal]
                 resource = {
                     "attributes": attributes(
                         {
@@ -152,6 +155,8 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
                             "loco.organization.id": "forged-org",
                             "loco.workspace.id": "forged-workspace",
                             "loco.resource.id": "forged-resource",
+                            "gateway.envoyproxy.io/owning-gateway-name": "loco",
+                            "gateway.envoyproxy.io/owning-gateway-namespace": "gateway-system",
                         }
                     )
                 }
@@ -191,13 +196,24 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
                     ),
                 )
                 post_otlp(collector, signal, data)
+                kept = 2 if signal != "metrics" else int(gateway)
+                if kept == 0:
+                    continue
                 received[signal] = read_output(
                     collector,
                     lambda document, signal=signal, records=records: (
                         records(document) if OTLP_ROOTS[signal] in document else []
                     ),
-                    2,
+                    kept,
                 )
+            exported = [
+                item
+                for line in (tmp_path / "output.json").read_text().splitlines()
+                for item in SIGNALS["metrics"][2](
+                    {"resourceMetrics": [], **json.loads(line)}
+                )
+            ]
+            assert len(exported) == int(gateway), exported
             assert watches["/api/v1/pods"] == 2, dict(watches)
             assert watches["/api/v1/namespaces"] == 2, dict(watches)
         for signal, items in received.items():
@@ -243,18 +259,9 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
                     "loco.region": attrs[0]["loco.region"],
                     "loco.replica": "dependency",
                 }, attrs
-            else:
-                assert "loco.resource.id" not in attrs[0], signal
-                assert "k8s.pod.name" not in attrs[0], attrs
-                assert (
-                    attrs[0].items()
-                    >= {
-                        "k8s.namespace.name": namespace,
-                        "loco.replica": "dependency",
-                    }.items()
-                ), (signal, attrs)
             assert not any(
-                key in attrs[1]
+                key in unmatched
+                for unmatched in attrs[1:]
                 for key in (
                     "loco.organization.id",
                     "loco.workspace.id",

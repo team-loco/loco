@@ -457,7 +457,7 @@ tests:
       - exists: *collectorRequests
         template: charts/clusterCollector/templates/statefulset.yaml
 
-  - it: strips SDK detector attributes at every OTLP entry point and trims workload spans last
+  - it: strips SDK detector attributes from spans, trims workload spans last and drops app metrics first
     template: templates/collectors/collector-configs.yaml
     documentSelector: {path: metadata.name, value: workload-collector}
     asserts:
@@ -466,7 +466,7 @@ tests:
           pattern: '\n    traces:\n(?:      .*\n)*?      - resource/strip_tenancy\n      - transform/sdk_resource\n(?:      .*\n)*?      - transform/replica\n      - transform/workload_spans\n      - resource/region\n'
       - matchRegex:
           path: data.relay
-          pattern: '\n    metrics:\n(?:      .*\n)*?      - resource/strip_tenancy\n      - transform/sdk_resource\n(?:      .*\n)*?      - transform/replica\n      - resource/region\n'
+          pattern: '\n    metrics:\n(?:      .*\n)*?      - resource/strip_tenancy\n      - k8s_attributes/connection\n      - filter/gateway_metrics\n'
 
   - it: renames old HTTP attributes on workload spans and logs
     template: templates/collectors/collector-configs.yaml

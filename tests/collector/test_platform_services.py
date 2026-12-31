@@ -175,8 +175,8 @@ def test_the_workload_collector_keeps_only_the_gateway_metrics_loco_reads(
             "cluster.upstream_rq_xxx",
             "server.memory_allocated",
         ],
-        "app": ["cluster.upstream_rq_retry"],
-        "self-named": ["cluster.upstream_rq_retry"],
+        "app": ["checkout.orders", "cluster.upstream_rq_completed"],
+        "self-named": ["cluster.upstream_rq_completed"],
     }
     resources = {
         "gateway": {"service.name": "loco-gateway", gateway: "eg"},
@@ -219,12 +219,10 @@ def test_the_workload_collector_keeps_only_the_gateway_metrics_loco_reads(
                 for scope in resource["scopeMetrics"]
                 for metric in scope["metrics"]
             ],
-            6,
+            4,
         )
     assert sorted(received) == sorted(
         [
-            ("app", "cluster.upstream_rq_retry"),
-            ("self-named", "cluster.upstream_rq_retry"),
             ("gateway", "cluster.upstream_rq_completed"),
             ("gateway", "cluster.upstream_rq_xx"),
             ("gateway", "cluster.upstream_cx_rx_bytes_total"),

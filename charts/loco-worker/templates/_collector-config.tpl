@@ -9,12 +9,12 @@
 {{- $_ := unset $config.processors "batch" -}}
 {{- if eq .name "workloadCollector" -}}
 {{- $_ := set $config.processors "transform/platform_services" (include "loco-worker.platformServicesTransform" .root | fromYaml) -}}
-{{/* The gateway pod's label, which k8s_attributes/connection sets, marks Envoy's own metrics. */}}
+{{/* Only the gateway's metrics pass: k8s_attributes/connection sets this attribute from the label of the pod the connection comes from. */}}
 {{- $kept := list -}}
 {{- range .root.Values.envoyProxy.metrics -}}
 {{- $kept = append $kept (regexQuoteMeta .) -}}
 {{- end -}}
-{{- $condition := printf "resource.attributes[\"gateway.envoyproxy.io/owning-gateway-name\"] != nil and not IsMatch(metric.name, %s)" (printf "^(%s)$" (join "|" $kept) | toJson) -}}
+{{- $condition := printf "resource.attributes[\"gateway.envoyproxy.io/owning-gateway-name\"] == nil or not IsMatch(metric.name, %s)" (printf "^(%s)$" (join "|" $kept) | toJson) -}}
 {{- $_ := set $config.processors "filter/gateway_metrics" (dict "error_mode" "propagate" "metric_conditions" (list $condition)) -}}
 {{- $processors := list -}}
 {{- range $config.service.pipelines.metrics.processors -}}

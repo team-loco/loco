@@ -96,6 +96,7 @@ func TestDesiredDeploymentPointsOpenTelemetryAtTheCollector(t *testing.T) {
 	requireEnv(t, dep, envOTelServiceName, app.Spec.Slug)
 	requireEnv(t, dep, envOTelResourceAttributes,
 		"deployment.environment.name=production,loco.deployment.id="+testDeploymentID)
+	requireEnv(t, dep, "OTEL_METRICS_EXPORTER", "none")
 	requireEnv(t, dep, envTracesSampler, tracesSamplerParentRatio)
 	requireEnv(t, dep, envTracesSamplerArg, "0.25")
 }
@@ -160,7 +161,7 @@ func TestResourceAttributesSkipEmptyValues(t *testing.T) {
 
 var injectedOpenTelemetryVars = []string{
 	envOTLPEndpoint, envOTLPProtocol, envOTelServiceName, envOTelResourceAttributes,
-	envTracesSampler, envTracesSamplerArg,
+	envMetricsExporter, envTracesSampler, envTracesSamplerArg,
 }
 
 func TestUserOpenTelemetryVariableReplacesOnlyItsDefault(t *testing.T) {
@@ -202,6 +203,7 @@ func injectedValue(app *locov1alpha1.Placement, name string) string {
 		envOTLPProtocol:           otlpProtocolHTTP,
 		envOTelServiceName:        app.Spec.Slug,
 		envOTelResourceAttributes: "deployment.environment.name=production,loco.deployment.id=" + testDeploymentID,
+		envMetricsExporter:        exporterNone,
 		envTracesSampler:          tracesSamplerParentRatio,
 		envTracesSamplerArg:       "0.25",
 	}[name]

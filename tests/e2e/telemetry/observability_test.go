@@ -223,6 +223,7 @@ func telemetryEnvMatches(ctx context.Context, w *platform.Workspace, resourceID,
 	}
 	if env["OTEL_EXPORTER_OTLP_ENDPOINT"] != p.CollectorEndpoint() ||
 		env["OTEL_EXPORTER_OTLP_PROTOCOL"] != otlpProtobuf ||
+		env["OTEL_METRICS_EXPORTER"] != "none" ||
 		env["OTEL_SERVICE_NAME"] != service {
 		return fmt.Errorf("SDK environment %v", env)
 	}
