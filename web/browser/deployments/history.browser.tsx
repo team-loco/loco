@@ -222,7 +222,7 @@ test("build links filter deployments and historical failures keep bounded logs a
 			api.requests(DeploymentService, "listDeployments").some((r) => r.buildId === deployed.id && r.pageSize === 1),
 		)
 		.toBe(true);
-	await section().getByRole("button", { name: "Deployment release-002", exact: true }).click();
+	await section().getByRole("button", { name: "Deployments using this build", exact: true }).click();
 	await expect
 		.element(
 			section().getByRole("button", {
@@ -277,8 +277,7 @@ test("build links filter deployments and historical failures keep bounded logs a
 	await expect.element(section().getByText(failed.message, { exact: true })).toBeVisible();
 	await expect.element(section().getByText("Pilot build step failed", { exact: true })).toBeVisible();
 	const link = section().getByRole("link", {
-		name: "Open in Logs",
-		exact: true,
+		name: /^Open in Logs/,
 	});
 	const query = new URL(link.element().getAttribute("href")!, location.origin).searchParams;
 	expect(query.get("q")).toBe(`build:${failed.id}`);
@@ -406,6 +405,29 @@ test("a link to a build opens that build over the build history, and closing it 
 		.toHaveAttribute("aria-selected", "true");
 });
 
+test("a linked build shows its facts and log, copies its ID and opens its deployments", async () => {
+	const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+	onTestFinished(() => {
+		copy.mockRestore();
+	});
+	const fixture = historyFixture();
+	const deployed = fixture.builds[2]!;
+	await setup("resource", [1280, 900], fixture.api, `?env=production&hist=builds&build=${deployed.id}`);
+	const opened = page.getByRole("dialog", { name: `Build ${deployed.id.slice(-8)}`, exact: true });
+	await expect.element(opened.getByText("Succeeded", { exact: true })).toBeVisible();
+	await expect.element(opened.getByText("1m 48s", { exact: true })).toBeVisible();
+	await expect.element(opened.getByText("ci/Dockerfile", { exact: true })).toBeVisible();
+	await expect
+		.element(opened.getByRole("link", { name: /^Open in Logs/ }))
+		.toHaveAttribute("href", expect.stringContaining(`q=build:${deployed.id}`));
+	await opened.getByRole("button", { name: `Copy build ID ${deployed.id.slice(-8)}`, exact: true }).click();
+	expect(copy).toHaveBeenCalledWith(deployed.id);
+	await opened.getByRole("button", { name: "Deployments using this build", exact: true }).click();
+	await expect.element(opened).not.toBeInTheDocument();
+	await expect.element(section().getByRole("button", { name: "Clear build filter", exact: true })).toBeVisible();
+	await expect.element(spec(1)).toBeVisible();
+});
+
 test("the dialog of a running build follows it to its failure", async () => {
 	const fixture = historyFixture();
 	const failed = fixture.builds[3]!;
@@ -435,7 +457,9 @@ test("the dialog of a repository build names its builder once the source is down
 	});
 	await setup("resource", [1280, 900], fixture.api, `?env=production&hist=builds&build=${waiting.id}`);
 	const opened = page.getByRole("dialog", { name: `Build ${waiting.id.slice(-8)}`, exact: true });
+	await expect.element(opened).toHaveFocus();
 	await expect.element(opened.getByText("Source", { exact: true })).toBeVisible();
+	await expect.element(opened.getByText("Created", { exact: true })).toBeVisible();
 	await expect.element(opened.getByText("Builder", { exact: true })).not.toBeInTheDocument();
 	current = create(BuildSchema, { ...waiting, status: BuildStatus.RUNNING, sourceSize: 10n });
 	await vi.advanceTimersByTimeAsync(15_000);
