@@ -45,7 +45,8 @@ export function EmptyWorkspace() {
 		);
 	}
 
-	const env: Record<string, string> = active === undefined ? {} : { env: active.slug };
+	// A missing environment is one of the blocked notices above.
+	const env = { env: active!.slug };
 	const serviceHref = newResourcePath(orgId, workspaceId, env);
 	const repositoryHref = newResourcePath(orgId, workspaceId, { ...env, [NEW_SOURCE_PARAM]: NEW_REPOSITORY });
 
@@ -54,7 +55,7 @@ export function EmptyWorkspace() {
 			<h2 className="m-0 mb-7 text-2xl font-normal tracking-[-0.03em]">Create your first resource</h2>
 			<div className="flex flex-wrap items-start gap-x-12 gap-y-8">
 				<div className="min-w-0 flex-[1_1_320px]">
-					<h3 className="m-0 mb-3 text-sm font-medium">Choose a type</h3>
+					<h3 className="m-0 mb-3 text-md font-medium">Choose a type</h3>
 					<ul className="m-0 list-none divide-y divide-line overflow-hidden rounded-lg border border-line bg-background p-0">
 						<TypeRow
 							icon={<GitBranchIcon />}
@@ -83,7 +84,7 @@ export function EmptyWorkspace() {
 					</ul>
 				</div>
 				<div className="min-w-0 flex-[1_1_320px]">
-					<h3 className="m-0 mb-3 text-sm font-medium">Use the CLI</h3>
+					<h3 className="m-0 mb-3 text-md font-medium">Use the CLI</h3>
 					<ol className="m-0 flex list-none flex-col gap-4 p-0">
 						<Step number={1} title="Install the CLI" command={INSTALL_COMMAND} />
 						<Step number={2} title="Sign in" command={signInCommand(BASE_URL, window.location.origin)} />
@@ -123,7 +124,7 @@ function TypeRow({
 		<>
 			<span className="flex text-fg2">{icon}</span>
 			<span className="flex min-w-0 flex-1 flex-col gap-0.5">
-				<span className="text-sm font-medium">{title}</span>
+				<span className="text-md font-medium">{title}</span>
 				<span className="text-[13px] text-fg3">{description}</span>
 			</span>
 		</>
