@@ -147,10 +147,10 @@ When automatic environment configuration is enabled, Loco supplies these variabl
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL` | the region's OpenTelemetry collector over OTLP/HTTP (`http/protobuf`) |
 | `OTEL_SERVICE_NAME` | the resource's slug, such as `checkout`; changing the slug restarts every replica |
 | `OTEL_RESOURCE_ATTRIBUTES` | `deployment.environment.name` and `loco.deployment.id` |
-| `OTEL_METRICS_EXPORTER` | `none`; Loco does not take [metrics from an application](#metrics-an-application-sends) |
+| `OTEL_METRICS_EXPORTER` | `none`, unless the application sets its own OTLP endpoint; Loco does not take [metrics from an application](#metrics-an-application-sends) |
 | `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | `parentbased_traceidratio` at the resource's [trace sampling](#trace-sampling) rate, such as `0.1` for 10 percent |
 
-A variable with the same name replaces that one default; Loco still injects the others. Other OpenTelemetry variables, such as signal-specific exporter settings like `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE` and `OTEL_LOG_LEVEL`, leave all the defaults in place.
+A variable with the same name replaces that one default; Loco still injects the others. An endpoint the application sets for its metrics also leaves `OTEL_METRICS_EXPORTER` unset. Other OpenTelemetry variables, such as signal-specific exporter settings like `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE` and `OTEL_LOG_LEVEL`, leave all the defaults in place.
 
 Setting `injectOtel` to `false` removes the injected set on rollout and preserves user-supplied variables. It does not disable an SDK configured by the application or its image, or stop Loco from collecting telemetry sent to it. Loco does not inspect configuration inside the application or its image.
 
@@ -166,17 +166,16 @@ The **Variables** row of the **Environment** group in a resource's settings list
 
 Loco measures CPU, memory, network and gateway traffic itself and does not store metrics an application's SDK sends. With `injectOtel` on, `OTEL_METRICS_EXPORTER=none` turns the metrics exporter off in SDKs that read the variable. The region's collector accepts metrics from any other SDK without an error and drops them.
 
-To send metrics to a backend of your own, set the exporter and its endpoint under `env`:
+To send metrics to a backend of your own, set its endpoint under `env`, as a plain value or a secret:
 
 ```yaml
 services:
   web:
     env:
-      OTEL_METRICS_EXPORTER: otlp
       OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: https://otel.example.com/v1/metrics
 ```
 
-Setting the endpoint alone sends nothing: the injected `none` stays until `OTEL_METRICS_EXPORTER` replaces it.
+With `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` or `OTEL_EXPORTER_OTLP_ENDPOINT` set, Loco leaves `OTEL_METRICS_EXPORTER` unset and the SDK uses its own default. `OTEL_EXPORTER_OTLP_ENDPOINT` moves traces and logs to that backend too. An `OTEL_METRICS_EXPORTER` the application sets always applies.
 
 ### Trace sampling
 

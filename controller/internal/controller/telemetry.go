@@ -20,6 +20,7 @@ const (
 	envOTelServiceName        = "OTEL_SERVICE_NAME"
 	envOTelResourceAttributes = "OTEL_RESOURCE_ATTRIBUTES"
 	envMetricsExporter        = "OTEL_METRICS_EXPORTER"
+	envOTLPMetricsEndpoint    = "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"
 	envTracesSampler          = "OTEL_TRACES_SAMPLER"
 	envTracesSamplerArg       = "OTEL_TRACES_SAMPLER_ARG"
 	exporterNone              = "none"
@@ -81,15 +82,23 @@ func openTelemetryEnvVars(
 		corev1.EnvVar{Name: envOTLPEndpoint, Value: telemetry.otlpHTTPEndpoint()},
 		corev1.EnvVar{Name: envOTLPProtocol, Value: otlpProtocolHTTP},
 		corev1.EnvVar{Name: envOTelServiceName, Value: app.Spec.Slug},
-		corev1.EnvVar{Name: envMetricsExporter, Value: exporterNone},
 		corev1.EnvVar{Name: envTracesSampler, Value: tracesSamplerParentRatio},
 		corev1.EnvVar{Name: envTracesSamplerArg, Value: samplingRatio(container.Observability.TraceSampling)},
 	)
-	// A variable the application sets as plain env or a secret replaces only the default of the same name.
-	return slices.DeleteFunc(defaults, func(v corev1.EnvVar) bool {
-		_, plain := container.Env[v.Name]
-		return plain || slices.Contains(secretNames, v.Name)
-	})
+	setByApp := func(name string) bool {
+		_, plain := container.Env[name]
+		return plain || slices.Contains(secretNames, name)
+	}
+	if !hasOwnOTLPEndpoint(setByApp, envOTLPMetricsEndpoint) {
+		defaults = append(defaults, corev1.EnvVar{Name: envMetricsExporter, Value: exporterNone})
+	}
+	// A variable the application sets as plain env or a secret replaces the default of the same name.
+	return slices.DeleteFunc(defaults, func(v corev1.EnvVar) bool { return setByApp(v.Name) })
+}
+
+// hasOwnOTLPEndpoint reports whether the application names where a signal goes, for all signals or for that one.
+func hasOwnOTLPEndpoint(setByApp func(name string) bool, signalEndpoint string) bool {
+	return setByApp(envOTLPEndpoint) || setByApp(signalEndpoint)
 }
 
 // samplingRatio writes a percent as the 0 to 1 ratio the SDK sampler reads.

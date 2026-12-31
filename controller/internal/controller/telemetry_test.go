@@ -96,7 +96,7 @@ func TestDesiredDeploymentPointsOpenTelemetryAtTheCollector(t *testing.T) {
 	requireEnv(t, dep, envOTelServiceName, app.Spec.Slug)
 	requireEnv(t, dep, envOTelResourceAttributes,
 		"deployment.environment.name=production,loco.deployment.id="+testDeploymentID)
-	requireEnv(t, dep, "OTEL_METRICS_EXPORTER", "none")
+	requireEnv(t, dep, envMetricsExporter, exporterNone)
 	requireEnv(t, dep, envTracesSampler, tracesSamplerParentRatio)
 	requireEnv(t, dep, envTracesSamplerArg, "0.25")
 }
@@ -172,10 +172,35 @@ func TestUserOpenTelemetryVariableReplacesOnlyItsDefault(t *testing.T) {
 			dep := buildDeployment(t, app)
 			requireSingleEnv(t, dep, name, userEnvValue)
 			for _, injected := range injectedOpenTelemetryVars {
-				if injected != name {
+				if !slices.Contains(replacedDefaults(name), injected) {
 					requireSingleEnv(t, dep, injected, injectedValue(app, injected))
 				}
 			}
+		})
+	}
+}
+
+// replacedDefaults lists the injected variables an application drops by setting name.
+func replacedDefaults(name string) []string {
+	if name == envOTLPEndpoint {
+		return []string{name, envMetricsExporter}
+	}
+	return []string{name}
+}
+
+func TestAnAppsOwnOTLPEndpointLeavesTheMetricsExporterUnset(t *testing.T) {
+	for _, name := range []string{envOTLPEndpoint, envOTLPMetricsEndpoint} {
+		t.Run(name, func(t *testing.T) {
+			app := telemetryTestPlacement()
+			app.Spec.ServiceSpec.Deployment.Env[name] = userEnvValue
+			requireNoEnv(t, buildDeployment(t, app), envMetricsExporter)
+
+			app.Spec.ServiceSpec.Deployment.Env[envMetricsExporter] = userEnvValue
+			requireSingleEnv(t, buildDeployment(t, app), envMetricsExporter, userEnvValue)
+
+			app = telemetryTestPlacement()
+			r, _, _ := telemetrySecretFixture(t, app, name)
+			requireNoEnv(t, mountTelemetryDeployment(t, r, app), envMetricsExporter)
 		})
 	}
 }
