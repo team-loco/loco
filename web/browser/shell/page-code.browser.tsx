@@ -1,8 +1,9 @@
-import { expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { page, userEvent } from "vitest/browser";
 
-import { pageForAddress, pageImporters, preloadPageSoon } from "@/lib/lazy-pages";
+import { loadPage, pageForAddress, pageImporters, preloadPageSoon } from "@/lib/lazy-pages";
+import { reload } from "@/lib/reload";
 
 import { AppRoutes } from "@/App";
 import { AuthProvider } from "@/auth/AuthProvider";
@@ -228,4 +229,84 @@ test("an address maps to the page that renders it, the system audit log to Audit
 	expect(pageForAddress("/system/audit")).toBe("Audit");
 	expect(pageForAddress("/system/clusters/c1")).toBe("System");
 	expect(pageForAddress("/nowhere")).toBeNull();
+});
+
+vi.mock("@/lib/reload", () => ({ reload: vi.fn() }));
+
+describe("a page whose code fails to download", () => {
+	let meta: HTMLMetaElement;
+	const serve = (version: string | null) =>
+		vi
+			.spyOn(window, "fetch")
+			.mockImplementation(
+				async () => await Promise.resolve(version === null ? Response.error() : Response.json({ version })),
+			);
+
+	beforeEach(() => {
+		sessionStorage.clear();
+		meta = document.createElement("meta");
+		meta.name = "loco-version";
+		meta.content = "build-1";
+		document.head.append(meta);
+		vi.mocked(reload).mockClear();
+		vi.spyOn(pageImporters, "Resources").mockRejectedValue(new Error("chunk is gone"));
+	});
+	afterEach(() => {
+		meta.remove();
+		sessionStorage.clear();
+		vi.useRealTimers();
+		vi.restoreAllMocks();
+	});
+
+	test("shows the error when the same build is served", async () => {
+		serve("build-1");
+		await expect(loadPage("Resources")).rejects.toThrow("chunk is gone");
+		expect(reload).not.toHaveBeenCalled();
+	});
+
+	test("shows the error when the served build cannot be read", async () => {
+		serve(null);
+		await expect(loadPage("Resources")).rejects.toThrow("chunk is gone");
+		expect(reload).not.toHaveBeenCalled();
+	});
+
+	test("shows the error when the tab reloaded a moment ago", async () => {
+		serve("build-2");
+		sessionStorage.setItem("loco:page-code-reload:v1", String(Date.now() - 1000));
+		await expect(loadPage("Resources")).rejects.toThrow("chunk is gone");
+		expect(reload).not.toHaveBeenCalled();
+	});
+
+	test("shows the error when the browser blocks storage", async () => {
+		serve("build-2");
+		vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+			throw new DOMException("blocked", "SecurityError");
+		});
+		await expect(loadPage("Resources")).rejects.toThrow("chunk is gone");
+		expect(reload).not.toHaveBeenCalled();
+	});
+
+	test("reloads once for a newer build, however many downloads fail, then shows the error if the reload never starts", async () => {
+		vi.useFakeTimers({ toFake: ["setTimeout"] });
+		serve("build-2");
+		const settled = vi.fn();
+		const first = loadPage("Resources").then(settled, settled);
+		const second = loadPage("Resources").then(settled, settled);
+		await vi.waitFor(() => {
+			expect(reload).toHaveBeenCalledTimes(1);
+		});
+		expect(settled).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(3000);
+		await Promise.all([first, second]);
+		expect(settled).toHaveBeenCalledTimes(2);
+		expect(reload).toHaveBeenCalledTimes(1);
+
+		await vi.advanceTimersByTimeAsync(0);
+		const third = loadPage("Resources").then(settled, settled);
+		await vi.waitFor(() => {
+			expect(reload).toHaveBeenCalledTimes(2);
+		});
+		await vi.advanceTimersByTimeAsync(3000);
+		await third;
+	});
 });
