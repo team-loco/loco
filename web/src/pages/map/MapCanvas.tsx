@@ -8,9 +8,10 @@ import type { LineKind } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 import type { DetailsHandle } from "./details-handle";
-import { lineKey, type MapLayout } from "./geometry";
+import { lineKey, markOf, pathOf, type MapLayout } from "./geometry";
 import { INTERNET, isBad, type Graph, type MapEdge, type MapNode } from "./graph";
 import { LineDetails } from "./LineDetails";
+import { Guides } from "./Guides";
 import { MapBox } from "./MapBox";
 import { MapLine } from "./MapLine";
 import { pointing } from "./pointing";
@@ -72,6 +73,8 @@ export function MapCanvas({
 	const triggerId = (key: string) => `${canvasId}${key}`;
 	// The box or line pointed at or focused from the keyboard.
 	const [active, setActive] = useState<string | null>(null);
+	// The pointer rests on a box that was just dropped, which is no reason to fade the others.
+	if (held !== undefined && active !== null) setActive(null);
 	const { positions, size, x, y, width, height } = layout;
 	const byId = new Map(graph.nodes.map((node) => [node.id, node]));
 	const matched = new Set(graph.nodes.filter((node) => matches?.(node) ?? true).map((node) => node.id));
@@ -154,14 +157,26 @@ export function MapCanvas({
 								<path d="M0,0 L8,4 L0,8 z" fill={`var(--${tone})`} />
 							</marker>
 						))}
+						{["fg4", "fg2", "err"].map((tone) => (
+							<marker
+								key={tone}
+								id={`map-tail-${tone}`}
+								viewBox="-4 -4 8 8"
+								markerWidth="8"
+								markerHeight="8"
+								markerUnits="userSpaceOnUse"
+							>
+								<circle r={3} fill={`var(--${tone})`} />
+							</marker>
+						))}
 					</defs>
 					{/* Flagged lines paint last, on top of the lines they share a run with. */}
 					{graph.edges
 						.toSorted((a, b) => Number(isBad(a)) - Number(isBad(b)))
 						.map((edge) => {
 							const key = edgeKey(edge);
-							const curves = layout.lines.get(key);
-							if (curves === undefined) return null;
+							const line = layout.lines.get(key);
+							if (line === undefined) return null;
 							const lit = isLit(edge);
 							const unrelated = pointed !== null && !lit;
 							const hidden = !matched.has(edge.from) && !matched.has(edge.to);
@@ -171,7 +186,8 @@ export function MapCanvas({
 									id={triggerId(key)}
 									lineKey={key}
 									edge={edge}
-									curves={curves}
+									path={pathOf(line)}
+									mark={markOf(line)}
 									from={nameOf(edge.from)}
 									to={nameOf(edge.to)}
 									details={popover}
@@ -181,6 +197,7 @@ export function MapCanvas({
 								/>
 							);
 						})}
+					{held !== undefined && <Guides positions={positions} held={held} size={size} />}
 				</svg>
 				{/* The map's origin, which the boxes are placed from: a drag that grows the area around them moves only this. */}
 				<div className="absolute" style={{ transform: `translate(${String(-x)}px, ${String(-y)}px)` }}>
@@ -208,8 +225,7 @@ export function MapCanvas({
 							aria-label="Internet"
 							{...pointing(INTERNET, setActive)}
 							className={cn(
-								"absolute block overflow-hidden bg-panel outline-1 outline-fg4 -outline-offset-1 outline-dashed",
-								compact ? "rounded-control" : "rounded-card",
+								"absolute block overflow-hidden rounded-control bg-panel outline-1 outline-fg4 -outline-offset-1 outline-dashed",
 								pointed !== null && !near.has(INTERNET) && "opacity-30",
 							)}
 							style={{ left: internet.x, top: internet.y, width: size.width, height: size.height }}

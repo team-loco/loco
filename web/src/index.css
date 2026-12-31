@@ -562,3 +562,28 @@
 	border-top-width: 0;
 	padding-inline: 12px;
 }
+
+/* The service map's paper: a square grid with every fifth line stronger. */
+@utility bg-blueprint {
+	--grid: color-mix(in oklab, var(--line) 55%, transparent);
+	background-image:
+		linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px),
+		linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+	background-size:
+		100px 100px,
+		100px 100px,
+		20px 20px,
+		20px 20px;
+}
+
+/* Dashes along a pointed-at traffic line, moving the way its calls go. */
+@media (prefers-reduced-motion: no-preference) {
+	.map-flow {
+		animation: mapFlow 0.6s linear infinite;
+	}
+}
+@keyframes mapFlow {
+	to {
+		stroke-dashoffset: -16;
+	}
+}

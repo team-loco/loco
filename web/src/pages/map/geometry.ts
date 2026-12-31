@@ -33,8 +33,8 @@ export interface Point {
 	y: number;
 }
 
-/** A cubic Bézier: start, two controls, end. */
-export type Curve = readonly [Point, Point, Point, Point];
+/** The corners of a line of level and upright stretches, its two ends included. */
+export type Line = readonly Point[];
 
 /** A part of the map, from its top left corner. */
 export interface Area extends Point {
@@ -47,7 +47,7 @@ export interface MapLayout extends Area {
 	/** Each box's top left corner. */
 	positions: ReadonlyMap<string, Point>;
 	/** Each line, under `lineKey`. */
-	lines: ReadonlyMap<string, readonly Curve[]>;
+	lines: ReadonlyMap<string, Line>;
 	size: MapSize;
 }
 
@@ -61,12 +61,37 @@ export function join(a: Area, b: Area): Area {
 /** The key a line's curves are held under. */
 export const lineKey = (from: string, to: string) => `${from}:${to}`;
 
-/** The SVG path through a line's curves. */
-export function pathOf(curves: readonly Curve[]): string {
+/** How far from a corner a line starts to turn. */
+const ROUNDING = 8;
+
+/** The SVG path along a line, its corners rounded. */
+export function pathOf(line: Line): string {
 	const at = ({ x, y }: Point) => `${String(x)},${String(y)}`;
-	const [first] = curves;
-	if (first === undefined) return "";
-	return `M${at(first[0])}${curves.map(([, a, b, c]) => ` C${at(a)} ${at(b)} ${at(c)}`).join("")}`;
+	const toward = (from: Point, to: Point, by: number): Point => {
+		const share = by / Math.hypot(to.x - from.x, to.y - from.y);
+		return { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share };
+	};
+	const turns = line.slice(1, -1).map((corner, i) => {
+		const [before, after] = [line[i]!, line[i + 2]!];
+		const room = [before, after].map((end) => Math.hypot(end.x - corner.x, end.y - corner.y) / 2);
+		const by = Math.min(ROUNDING, ...room);
+		return ` L${at(toward(corner, before, by))} Q${at(corner)} ${at(toward(corner, after, by))}`;
+	});
+	return `M${at(line[0]!)}${turns.join("")} L${at(line.at(-1)!)}`;
+}
+
+/** The shortest stretch with room for a mark beside its arrowhead. */
+const MARKED = 32;
+
+/** Where a line is marked, as text: on its last stretch, which only lines to the same box share, or its longest. */
+export function markOf(line: Line): string {
+	const stretches = line.slice(1).map((to, i) => {
+		const from = line[i]!;
+		return { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2, length: Math.hypot(to.x - from.x, to.y - from.y) };
+	});
+	const last = stretches.at(-1)!;
+	const { x, y } = last.length >= MARKED ? last : stretches.toSorted((a, b) => b.length - a.length)[0]!;
+	return `${String(x)} ${String(y)}`;
 }
 
 /** The most a graph drawn `width` wide, and `height` tall when given, is scaled to show all of it. */

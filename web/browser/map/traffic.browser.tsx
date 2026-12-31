@@ -184,6 +184,47 @@ test("dropping the leftmost box leaves the others where they are", async () => {
 	expect(corners(box("api").element())).toEqual(api);
 });
 
+test("a box dropped left of the Internet leaves it and the other lines where they are", async () => {
+	const publicWith = (slug: string) => {
+		const made = service(slug, ["us-ca-1"]);
+		made.domains = [create(ResourceDomainSchema, { environmentId: "env-1", domain: `${slug}.example.test` })];
+		return made;
+	};
+	const api = mapApi("PUBLIC_URL", ["echo", "hotrod", "nginx"].map(publicWith)).on(ObservabilityService, {
+		queryServiceMap: () => ({ lines: [] }),
+	});
+	api.on(ResourceService, { listResourceOutputs: () => ({}) });
+	await setup("map", desktop, api);
+	const seen = () => [
+		page.getByRole("group", { name: "Internet" }).element(),
+		...["Internet calls echo", "Internet calls hotrod"].map((name) => line(name).element()),
+	];
+	await expect.element(line("Internet calls nginx")).toBeInTheDocument();
+	const before = corners(...seen());
+	const paths = () =>
+		seen()
+			.slice(1)
+			.map((path) => path.getAttribute("d"));
+	const drawn = paths();
+	await userEvent.dragAndDrop(box("nginx"), page.getByRole("region", { name: "Map" }), {
+		targetPosition: { x: 110, y: 260 },
+	});
+	await expect.element(page.getByRole("button", { name: "Save layout" })).toBeVisible();
+	const [internet] = seen();
+	expect(box("nginx").element().getBoundingClientRect().x).toBeLessThan(internet!.getBoundingClientRect().x);
+	expect(corners(...seen())).toEqual(before);
+	expect(paths()).toEqual(drawn);
+});
+
+test("the slash key goes to the resource filter", async () => {
+	await setup("map", desktop, trafficApi());
+	await expect.element(box("web")).toBeVisible();
+	await userEvent.keyboard("/");
+	const filter = page.getByRole("textbox", { name: "Filter resources" });
+	await expect.element(filter).toHaveFocus();
+	await expect.element(filter).toHaveValue("");
+});
+
 test("too much traffic says so and offers the variables", async () => {
 	await setup("map", desktop, mapApi().on(ObservabilityService, { queryServiceMap: () => ({ tooMuchTraffic: true }) }));
 	await expect.element(page.getByText("There is too much traffic", { exact: false })).toBeVisible();

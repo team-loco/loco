@@ -23,7 +23,7 @@ import { NO_BOXES, positionsOf } from "./boxes";
 import { createDetailsHandle } from "./details-handle";
 import { CARD_SIZE, PILL_SIZE, fitZoom, type MapLayout } from "./geometry";
 import { publicIds, withIcons, type Graph } from "./graph";
-import { drawnMap } from "./lines";
+import { drawnMap, withInternet } from "./lines";
 import { LineToggle } from "./LineToggle";
 import { MapCanvas } from "./MapCanvas";
 import { OpenOnProblem } from "./OpenOnProblem";
@@ -65,7 +65,7 @@ function Frame({
 				ref={trackScroll}
 				aria-label="Map"
 				role="region"
-				className="peer cursor-grab overflow-auto bg-[radial-gradient(circle,var(--line)_1px,transparent_1.5px)] bg-local bg-size-[20px_20px] select-none active:cursor-grabbing pointer-coarse:overflow-y-hidden"
+				className="peer cursor-grab overflow-auto bg-blueprint bg-local select-none active:cursor-grabbing pointer-coarse:overflow-y-hidden"
 				style={{ maxHeight: HEIGHT }}
 				{...pan}
 			>
@@ -132,7 +132,10 @@ function WidgetBody({
 		retry,
 	} = useMapLayout(drawable ? graph : undefined, size, scope.environmentId);
 	const fullSize = automatic?.size.width === CARD_SIZE.width;
-	const layout = fullSize ? shrink(arrange(automatic, placed, graph?.edges ?? []), PILL_SIZE) : automatic;
+	const open = publicIds(graph?.nodes ?? [], scope.environmentId);
+	const arranged = fullSize ? arrange(automatic, placed, graph?.edges ?? []) : automatic;
+	const whole = arranged && automatic && withInternet(arranged, automatic, open);
+	const layout = whole && fullSize ? shrink(whole, PILL_SIZE) : whole;
 	const [width, measure] = useWidth();
 	const { ref: seen, onScreen } = useOnScreen();
 	const {
@@ -181,7 +184,6 @@ function WidgetBody({
 		held: null,
 		references: graph.edges,
 		traffic: called,
-		publicIds: publicIds(graph.nodes, scope.environmentId),
 		kind,
 	});
 	const shown: Graph = kind === "variables" ? graph : { nodes: graph.nodes, edges: called };

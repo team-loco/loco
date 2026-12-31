@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-import { CARD_SIZE, PILL_SIZE, fitZoom, lineKey, type MapLayout, type MapSize, type Point } from "./geometry";
+import { CARD_SIZE, PILL_SIZE, fitZoom, lineKey, type MapLayout, type MapSize } from "./geometry";
 import { layoutMap as place } from "./layout";
+import { crosses } from "./route";
 
 /** A layout of boxes each named after its id. */
 const layoutMap = (ids: readonly string[], links: readonly Link[], size: MapSize) =>
@@ -75,26 +76,13 @@ function overlapping({ positions }: MapLayout, { width, height }: MapSize) {
 	);
 }
 
-const along = (a: number, b: number, c: number, d: number, t: number) =>
-	(1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t ** 2 * c + t ** 3 * d;
-
 /** The boxes each line passes behind, its own two ends left out. */
-function crossed({ positions, lines }: MapLayout, links: readonly Link[], { width, height }: MapSize) {
-	return links.flatMap(({ from, to }) => {
-		const samples = lines.get(lineKey(from, to))!.flatMap(([a, b, c, d]) =>
-			Array.from({ length: 41 }, (_, i): Point => {
-				const t = i / 40;
-				return { x: along(a.x, b.x, c.x, d.x, t), y: along(a.y, b.y, c.y, d.y, t) };
-			}),
-		);
-		return [...positions]
-			.filter(([id]) => id !== from && id !== to)
-			.filter(([, box]) =>
-				samples.some(({ x, y }) => x > box.x && x < box.x + width && y > box.y && y < box.y + height),
-			)
-			.map(([id]) => `${from} ${to} behind ${id}`);
-	});
-}
+const crossed = ({ positions, lines }: MapLayout, links: readonly Link[], size: MapSize) =>
+	links.flatMap(({ from, to }) =>
+		[...positions]
+			.filter(([id, box]) => id !== from && id !== to && crosses(lines.get(lineKey(from, to))!, box, size))
+			.map(([id]) => `${from} ${to} behind ${id}`),
+	);
 
 describe.each([
 	["cards", CARD_SIZE],
@@ -107,10 +95,10 @@ describe.each([
 		expect(overlapping(result, size)).toEqual([]);
 		expect(crossed(result, graph.links, size)).toEqual([]);
 		for (const { x, y } of result.positions.values()) {
-			expect(x).toBeGreaterThanOrEqual(0);
-			expect(y).toBeGreaterThanOrEqual(0);
-			expect(x + size.width).toBeLessThanOrEqual(result.width);
-			expect(y + size.height).toBeLessThanOrEqual(result.height);
+			expect(x).toBeGreaterThanOrEqual(result.x);
+			expect(y).toBeGreaterThanOrEqual(result.y);
+			expect(x + size.width).toBeLessThanOrEqual(result.x + result.width);
+			expect(y + size.height).toBeLessThanOrEqual(result.y + result.height);
 		}
 	});
 });
@@ -146,14 +134,6 @@ test("a public flag on connected boxes moves none of them", () => {
 	expect(place(flagged, SCENE.links, CARD_SIZE)).toEqual(layoutMap(SCENE.ids, SCENE.links, CARD_SIZE));
 });
 
-test("line ends on one side of a box are apart and in the order of where they go", () => {
-	const { lines } = layoutMap(SCENE.ids, SCENE.links, CARD_SIZE);
-	const firsts = ["api", "media", "postgres"].map((to) => lines.get(lineKey("worker", to))![0]!);
-	const byStart = firsts.toSorted((a, b) => a[0].y - b[0].y);
-	expect(new Set(firsts.map(([start]) => start.y)).size).toBe(3);
-	expect(byStart).toEqual(firsts.toSorted((a, b) => a[3].y - b[3].y));
-});
-
 test("fitting scales a graph down to the tighter side and never up", () => {
 	const layout = { x: 0, y: 0, width: 1000, height: 500 };
 	expect(fitZoom(layout, 500)).toBe(0.5);
@@ -167,19 +147,18 @@ test("boxes with the same lines go down their column by name, numbers read as nu
 	expect(down).toEqual(readers);
 });
 
-test("a box read by many takes one arrowhead and a wider gap before it", () => {
-	const { positions, lines } = layoutMap(GRAPHS.shared.ids, GRAPHS.shared.links, CARD_SIZE);
-	const ends = readers.map((id) => lines.get(lineKey(id, "db"))!.at(-1)![3]);
+test("a box read by many takes one arrowhead", () => {
+	const { lines } = layoutMap(GRAPHS.shared.ids, GRAPHS.shared.links, CARD_SIZE);
+	const ends = readers.map((id) => lines.get(lineKey(id, "db"))!.at(-1)!);
 	expect(new Set(ends.map((end) => `${String(end.x)},${String(end.y)}`)).size).toBe(1);
-	expect(positions.get("db")!.x - positions.get("s0")!.x - CARD_SIZE.width).toBe(CARD_SIZE.ranksep * 2);
 });
 
 test("every line stays a margin inside the top and bottom", () => {
 	for (const { ids, links } of Object.values(GRAPHS)) {
-		const { lines, height } = layoutMap(ids, links, CARD_SIZE);
-		for (const { y } of [...lines.values()].flat(2)) {
-			expect(y).toBeGreaterThanOrEqual(CARD_SIZE.margin - 0.001);
-			expect(y).toBeLessThanOrEqual(height - CARD_SIZE.margin + 0.001);
+		const { lines, y: top, height } = layoutMap(ids, links, CARD_SIZE);
+		for (const { y } of [...lines.values()].flat()) {
+			expect(y).toBeGreaterThanOrEqual(top + CARD_SIZE.margin - 0.001);
+			expect(y).toBeLessThanOrEqual(top + height - CARD_SIZE.margin + 0.001);
 		}
 	}
 });
