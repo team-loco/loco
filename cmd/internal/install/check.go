@@ -307,17 +307,22 @@ func (c *Cluster) checkStep(
 	if err != nil {
 		return err
 	}
-	return c.checkAPIServices(ctx, step, manifest, installed)
+	objects, err := decodeObjects([]byte(manifest))
+	if err != nil {
+		return fmt.Errorf("read the objects of %s: %w", step.Release, err)
+	}
+	if err = c.checkAPIServices(ctx, step, objects, installed); err != nil {
+		return err
+	}
+	return c.checkKubelets(ctx, objects)
 }
 
 // checkAPIServices fails when the cluster serves an API that a chart's manifest also registers, such as
 // metrics.k8s.io, through an APIService the chart does not own. Argo CD leaves out Helm's ownership annotations, so
 // under Flux or Argo CD an APIService that sends requests to the chart's Service is the chart's.
-func (c *Cluster) checkAPIServices(ctx context.Context, step Step, manifest string, installed helmRelease) error {
-	objects, err := decodeObjects([]byte(manifest))
-	if err != nil {
-		return fmt.Errorf("read the objects of %s: %w", step.Release, err)
-	}
+func (c *Cluster) checkAPIServices(
+	ctx context.Context, step Step, objects []*unstructured.Unstructured, installed helmRelease,
+) error {
 	for _, object := range objects {
 		if object.GetKind() != "APIService" {
 			continue

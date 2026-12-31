@@ -235,14 +235,19 @@ func (c *Cluster) applyCRDs(ctx context.Context, crds []*unstructured.Unstructur
 	return nil
 }
 
-func established(object *unstructured.Unstructured) (bool, error) {
-	var crd struct {
+func established(crd *unstructured.Unstructured) (bool, error) {
+	return conditionTrue(crd, string(apiextensionsv1.Established))
+}
+
+// conditionTrue reports whether an object's status holds a condition that is true.
+func conditionTrue(object *unstructured.Unstructured, condition string) (bool, error) {
+	var current struct {
 		Status struct {
 			Conditions []metav1.Condition `json:"conditions"`
 		} `json:"status"`
 	}
-	if err := fromUnstructured(object.Object, &crd); err != nil {
+	if err := fromUnstructured(object.Object, &current); err != nil {
 		return false, err
 	}
-	return meta.IsStatusConditionTrue(crd.Status.Conditions, string(apiextensionsv1.Established)), nil
+	return meta.IsStatusConditionTrue(current.Status.Conditions, condition), nil
 }

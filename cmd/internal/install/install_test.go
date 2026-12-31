@@ -786,6 +786,16 @@ apiVersion: apiregistration.k8s.io/v1
 kind: APIService
 metadata: {name: v1beta1.metrics.k8s.io}
 spec: {service: {name: metrics-server, namespace: {{ .Release.Namespace }}}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: metrics-server}
+spec:
+  selector: {matchLabels: {app: metrics-server}}
+  template:
+    metadata: {labels: {app: metrics-server}}
+    spec:
+      containers: [{name: metrics-server, image: metrics, args: {{ toJson (index .Values "metrics-server").args }}}]
 {{ end }}
 `
 		case ControlPlane:

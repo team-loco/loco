@@ -415,7 +415,7 @@ It reads every directory under the one you name that holds `loco-control-plane.y
 
 It checks against the release this `locoadm` installs, or the local `release.json` of `--release FILE`, and downloads its charts.
 
-With `--kube-context CONTEXT`, the directory must hold the settings of that one cluster, such as `fleet/control-plane`. `check` then also runs the checks of `install` that read the cluster: a cert-manager or Envoy Gateway that Loco cannot use, an APIService for `metrics.k8s.io` that the worker chart would conflict with, a newer Gateway API, and a solver Secret that the cluster's cert-manager would not read. It leaves out the checks that do not apply when Flux or Argo CD installs Loco: that Flux manages Loco, Helm releases that locoadm did not install or that Helm records as still running, and Secrets that differ from the files.
+With `--kube-context CONTEXT`, the directory must hold the settings of that one cluster, such as `fleet/control-plane`. `check` then also runs the checks of `install` that read the cluster: a cert-manager or Envoy Gateway that Loco cannot use, an APIService for `metrics.k8s.io` that the worker chart would conflict with, kubelet serving certificates that metrics-server would not trust, a newer Gateway API, and a solver Secret that the cluster's cert-manager would not read. It leaves out the checks that do not apply when Flux or Argo CD installs Loco: that Flux manages Loco, Helm releases that locoadm did not install or that Helm records as still running, and Secrets that differ from the files.
 
 ## Install
 
@@ -435,6 +435,7 @@ It checks the cluster before it changes anything, and stops with the reason when
 - a value or a file in `secrets/` still holds an `example.com` hostname or a placeholder such as `PASSWORD`, or a region or the certificate solvers are empty; it names the file and the setting
 - `loco-control-plane.yaml` and `loco-worker.yaml` in one directory [disagree](#write-the-settings) on the API's address, the ingest address, the region or the registry mode, or `agent.controlPlaneAddress` names a Service where the control plane's gateway does not accept the agent
 - the worker chart would install metrics-server and the cluster already serves `metrics.k8s.io`
+- the worker chart would install metrics-server, the cluster does not serve `metrics.k8s.io` yet, and the cluster CA signed [none of the kubelets' serving certificates](#worker-nodes); it reads them through port-forwards to Pods on the nodes' network, and continues when it cannot read one within five seconds
 - a Secret in the cluster holds different data than its file and a Loco chart has finished installing; change it with [`upgrade`](#change-settings-and-secrets)
 
 Before the first installation of a worker, it also starts a test Pod with its own user namespace in the `default` namespace, on one node for each combination of OS image, kernel and container runtime, and deletes it. It stops when a Pod does not start within a minute, and names the node and the reason. It skips cordoned and tainted nodes. When no other node exists, it says that it checked none and continues. It does not check nodes you add later.
