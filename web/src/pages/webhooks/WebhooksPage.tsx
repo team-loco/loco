@@ -32,6 +32,7 @@ import { LimitCount, LimitedAction } from "@/components/design/LimitedAction";
 import { DocsButton } from "@/components/design/DocsButton";
 import { EmptyHero } from "@/components/design/EmptyHero";
 import { useOrgLimitsRead } from "@/hooks/useOrgLimits";
+import { pageView } from "@/lib/page-gate";
 import { limitReason, limitUsage } from "@/lib/limits";
 
 import { NewWebhookDialog } from "./NewWebhookDialog";
@@ -59,7 +60,7 @@ export function WebhooksPage({
 }: {
 	orgId: string;
 	workspaceId: string;
-	workspaceName: string;
+	workspaceName?: string | undefined;
 	/** The caller's access or the workspace is still being read, so nothing can be listed or created yet. */
 	gating?: boolean;
 }) {
@@ -126,7 +127,7 @@ export function WebhooksPage({
 	const table = useDataTable("webhooks", {
 		columns: webhookColumns({
 			workspaceId,
-			workspaceName,
+			workspaceName: workspaceName ?? "",
 			onOpen: setOpenId,
 			onDelete: setDeleting,
 			onChanged,
@@ -141,7 +142,7 @@ export function WebhooksPage({
 			: limitUsage(webhooks.length, limits?.webhooksPerWorkspace, "webhooks", "workspace");
 	const createBlocked = limitReason(usage);
 	// Creating waits for the list and the limit, so a click never opens the dialog at a limit.
-	const listPending = gating || (query.isPending && error === null);
+	const listPending = query.isPending && error === null;
 	const createUnknown = listPending || limitsRead.loading;
 	const newWebhook = (
 		<LimitedAction reason={createBlocked}>
@@ -158,25 +159,13 @@ export function WebhooksPage({
 		</LimitedAction>
 	);
 
-	let listBody = (
-		<DataTable
-			table={table}
-			label="Webhooks"
-			activeRowId={openId}
-			onRowClick={(row) => {
-				setOpenId(row.id);
-			}}
-		/>
-	);
-	if (error !== null) {
-		listBody = <ErrorState error={error} what="webhooks" rpc={listWebhooks} onRetry={query.refetch} />;
-	} else if (filtered.length === 0) {
-		listBody = <div className="px-5 py-7 text-center text-[13px] text-fg3">No webhooks match.</div>;
-	}
 	const noWebhooks = query.data !== undefined && webhooks.length === 0;
-	let view: "loading" | "empty" | "list" = "list";
-	if (listPending) view = "loading";
-	else if (noWebhooks) view = "empty";
+	const view = pageView({
+		pending: listPending,
+		failed: error !== null,
+		empty: noWebhooks,
+		unmatched: filtered.length === 0,
+	});
 
 	return (
 		<Page className="gap-[22px]">
@@ -189,8 +178,7 @@ export function WebhooksPage({
 				}
 				actions={newWebhook}
 			/>
-			{view === "loading" && <ListLoading />}
-			{view === "empty" && (
+			{view === "empty" ? (
 				<EmptyHero
 					title="No webhooks yet"
 					subtitle={
@@ -205,8 +193,7 @@ export function WebhooksPage({
 						<DocsButton href={WEBHOOK_DOCS} />
 					</div>
 				</EmptyHero>
-			)}
-			{view === "list" && (
+			) : (
 				<Section
 					search={
 						<SearchInput
@@ -224,13 +211,25 @@ export function WebhooksPage({
 						/>
 					}
 				>
-					{listBody}
+					{view === "loading" && <ListLoading />}
+					{view === "failed" && <ErrorState error={error} what="webhooks" rpc={listWebhooks} onRetry={query.refetch} />}
+					{view === "unmatched" && <div className="px-5 py-7 text-center text-[13px] text-fg3">No webhooks match.</div>}
+					{view === "list" && (
+						<DataTable
+							table={table}
+							label="Webhooks"
+							activeRowId={openId}
+							onRowClick={(row) => {
+								setOpenId(row.id);
+							}}
+						/>
+					)}
 				</Section>
 			)}
 
 			<WebhookDrawer
 				workspaceId={workspaceId}
-				workspaceName={workspaceName}
+				workspaceName={workspaceName ?? ""}
 				webhook={opened}
 				onDelete={() => {
 					setDeleting(opened);
@@ -242,7 +241,7 @@ export function WebhooksPage({
 
 			<NewWebhookDialog
 				workspaceId={workspaceId}
-				workspaceName={workspaceName}
+				workspaceName={workspaceName ?? ""}
 				initialTypes={types?.split(",").filter(Boolean) ?? []}
 				open={creating === "1"}
 				onClose={() => {

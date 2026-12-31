@@ -10,14 +10,14 @@ import { Button } from "@/components/design/Button";
 import { useHeldRead } from "@/hooks/useHeldError";
 import { ErrorState } from "@/components/design/ErrorState";
 import { LimitCount, LimitedAction } from "@/components/design/LimitedAction";
-import { ListLoading, Page, PageHeader } from "@/components/design/Page";
+import { ListLoading, Page, PageHeader, Section } from "@/components/design/Page";
 import { ResourceAccess } from "@/components/ResourceAccess";
 
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useDrafts } from "@/hooks/useDrafts";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMyScopes } from "@/hooks/useMyScopes";
-import { useOrgLimits } from "@/hooks/useOrgLimits";
+import { useOrgLimitsRead } from "@/hooks/useOrgLimits";
 import { listFailure, useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
 import { limitReason, limitUsage } from "@/lib/limits";
 import {
@@ -71,7 +71,8 @@ export function Resources() {
 	const data = scoped ? granted : counted;
 	const failure = listFailure(useHeldRead(data), scoped);
 	const loading = envsLoading || grants === undefined || data.isPending;
-	const limits = useOrgLimits(orgId);
+	const limitsRead = useOrgLimitsRead(orgId);
+	const limits = limitsRead.limits?.limits;
 	const usage =
 		loading || scoped || counted.error !== null
 			? null
@@ -101,7 +102,12 @@ export function Resources() {
 				/>
 			);
 		}
-		if (loading) return <ListLoading />;
+		if (loading)
+			return (
+				<Section>
+					<ListLoading />
+				</Section>
+			);
 		if (scoped)
 			return <ResourceAccess orgId={orgId} workspaceId={workspaceId} resources={granted.data?.resources ?? []} />;
 		if (total === 0) return <EmptyWorkspace />;
@@ -132,7 +138,7 @@ export function Resources() {
 								serviceHref={serviceHref}
 								jobHref={jobHref}
 								bucketHref={bucketHref}
-								disabled={createBlocked !== null}
+								disabled={createBlocked !== null || limitsRead.loading}
 							/>
 						</LimitedAction>
 					</div>

@@ -16,7 +16,7 @@ import { DocsButton } from "@/components/design/DocsButton";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/design/DropdownMenu";
 import { EmptyHero } from "@/components/design/EmptyHero";
 import { ErrorState } from "@/components/design/ErrorState";
-import { Page, PageHeader, Section } from "@/components/design/Page";
+import { ListLoading, Page, PageHeader, Section } from "@/components/design/Page";
 import { RowMenu } from "@/components/design/RowMenu";
 import { SearchInput } from "@/components/design/SearchInput";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
@@ -43,28 +43,25 @@ type Modal = { kind: "edit"; name: string | null } | { kind: "import" } | { kind
 export function SecretsPage({
 	orgId,
 	workspaceId,
-	environmentId,
-	environmentName,
-	environmentSlug,
+	environment,
 	canWrite,
-	gating = false,
 }: {
 	orgId: string;
 	workspaceId: string;
-	environmentId: string;
-	environmentName: string;
-	environmentSlug: string;
+	/** Undefined while the environment is still being read. */
+	environment?: { id: string; name: string; slug: string } | undefined;
 	canWrite: boolean;
-	/** The caller's access or the environment is still being read, so nothing can be listed or written yet. */
-	gating?: boolean;
 }) {
+	const environmentId = environment?.id ?? "";
+	const environmentName = environment?.name ?? "";
+	const environmentSlug = environment?.slug ?? "";
 	const searchRef = useSearchShortcut();
 	const transport = useTransport();
 	const queryClient = useQueryClient();
 	const timePref = useTimePreferences();
 	const now = useNow();
 	const [, copy] = useCopy();
-	const query = useQuery(listSecrets, { environmentId }, { enabled: !gating });
+	const query = useQuery(listSecrets, { environmentId }, { enabled: environment !== undefined });
 	const error = useHeldRead(query);
 	const { data: membersRes } = useTanstackQuery(workspaceMembersOptions(transport, workspaceId));
 	const remove = useMutation(deleteSecrets);
@@ -116,11 +113,11 @@ export function SecretsPage({
 			<PageHeader
 				title="Secrets"
 				actions={
-					(canWrite || gating) && (
+					environment !== undefined &&
+					canWrite && (
 						<div className="flex gap-2">
 							<Button
 								variant="outline"
-								disabled={gating}
 								onClick={() => {
 									setModal({ kind: "import" });
 								}}
@@ -128,7 +125,7 @@ export function SecretsPage({
 								<UploadIcon />
 								Import .env
 							</Button>
-							<Button disabled={gating} onClick={openNew}>
+							<Button onClick={openNew}>
 								<PlusIcon />
 								New secret
 							</Button>
@@ -162,28 +159,31 @@ export function SecretsPage({
 						/>
 					}
 				>
-					<DataTable
-						table={table}
-						label="Secrets"
-						loading={gating || query.isPending}
-						empty={
-							secrets.length === 0 ? (
-								<EmptyHero title={withCode`No secrets in ${environmentName}`} className="rounded-none">
-									<div className="mt-1.5 flex flex-wrap justify-center gap-2">
-										{canWrite && (
-											<Button onClick={openNew}>
-												<PlusIcon />
-												New secret
-											</Button>
-										)}
-										<DocsButton href={SECRETS_DOCS} />
-									</div>
-								</EmptyHero>
-							) : (
-								<div className="px-5 py-7 text-center text-[13px] text-fg3">No secrets match.</div>
-							)
-						}
-					/>
+					{query.isPending ? (
+						<ListLoading />
+					) : (
+						<DataTable
+							table={table}
+							label="Secrets"
+							empty={
+								secrets.length === 0 ? (
+									<EmptyHero title={withCode`No secrets in ${environmentName}`} className="rounded-none">
+										<div className="mt-1.5 flex flex-wrap justify-center gap-2">
+											{canWrite && (
+												<Button onClick={openNew}>
+													<PlusIcon />
+													New secret
+												</Button>
+											)}
+											<DocsButton href={SECRETS_DOCS} />
+										</div>
+									</EmptyHero>
+								) : (
+									<div className="px-5 py-7 text-center text-[13px] text-fg3">No secrets match.</div>
+								)
+							}
+						/>
+					)}
 				</Section>
 			)}
 			<SecretDialog

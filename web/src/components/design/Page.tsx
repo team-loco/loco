@@ -27,16 +27,10 @@ export function PageLoading() {
 	);
 }
 
-/** The body of a list page until its first answer: a card of table-row bars, invisible for the first 300 ms. */
+/** The body of a list page until its first answer: table-row bars to sit inside a Section, invisible for the first 300 ms. */
 export function ListLoading({ rows = 5 }: { rows?: number }) {
 	return (
-		<div
-			data-slot="list-loader"
-			role="status"
-			aria-busy
-			aria-label="Loading"
-			className="reveal-late rounded-card bg-panel px-5"
-		>
+		<div data-slot="list-loader" role="status" aria-busy aria-label="Loading" className="reveal-late px-5">
 			{Array.from({ length: rows }, (_, i) => (
 				<div key={i} className="flex h-[52px] items-center border-b border-line2 last:border-b-0">
 					<Skeleton className="h-3 w-full" />
