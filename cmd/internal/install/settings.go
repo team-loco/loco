@@ -62,16 +62,16 @@ var sharedSettings = []struct {
 	{"api.registry.auth", "registry.auth", false},
 }
 
-// CheckDirectories runs the settings checks of install on each directory, keyed by its path, and compares the
-// settings each worker shares with its control plane: the one in its directory, or else the only one among them.
-// It names every finding.
+// CheckDirectories fails when a directory, keyed by its path, still holds what locoadm init leaves for the operator
+// to fill in, or when a worker disagrees on a shared setting with its control plane: the one in its directory, or
+// else the only one among them. It names every such setting.
 func (c *Charts) CheckDirectories(ctx context.Context, directories map[string]Directory, release Release) error {
-	var unset, different, controlPlanes, workers []string
-	charts := map[string]map[string]chartValues{}
+	var unset []string
+	controlPlanes, workers := map[string]chartValues{}, map[string]chartValues{}
 	for _, path := range slices.Sorted(maps.Keys(directories)) {
 		found, merged, err := c.unsetSettings(ctx, directories[path], release)
 		if err != nil {
-			return fmt.Errorf("%s: %w", path, err)
+			return inDirectoryError(path, err)
 		}
 		for _, line := range found {
 			unset = append(unset, inDirectory(path, line))
@@ -79,48 +79,52 @@ func (c *Charts) CheckDirectories(ctx context.Context, directories map[string]Di
 		if len(found) == 0 {
 			refused, err := c.unrenderable(ctx, path, directories[path], release)
 			if err != nil {
-				return fmt.Errorf("%s: %w", path, err)
+				return inDirectoryError(path, err)
 			}
 			unset = append(unset, refused...)
 		}
-		charts[path] = map[string]chartValues{}
-		for name, values := range merged {
-			charts[path][name] = chartValues{inDirectory(path, name+".yaml"), values}
+		if values, ok := merged[ControlPlane]; ok {
+			controlPlanes[path] = chartValues{inDirectory(path, ControlPlane+".yaml"), values}
 		}
-		_, hasControlPlane := merged[ControlPlane]
-		_, hasWorker := merged[Worker]
-		switch {
-		case hasControlPlane && hasWorker:
-			different = append(different, differences(charts[path][ControlPlane], charts[path][Worker], true)...)
-		case hasWorker:
-			workers = append(workers, path)
-		}
-		if hasControlPlane {
-			controlPlanes = append(controlPlanes, path)
+		if values, ok := merged[Worker]; ok {
+			workers[path] = chartValues{inDirectory(path, Worker+".yaml"), values}
 		}
 	}
-	if len(controlPlanes) > 1 && len(workers) > 0 {
-		different = append(different, fmt.Sprintf(
-			"the directories %s hold one control plane each; check one installation's directories to compare "+
-				"the workers in %s with their control plane",
-			strings.Join(controlPlanes, ", "), strings.Join(workers, ", ")))
-	} else if len(controlPlanes) == 1 {
-		for _, worker := range workers {
-			different = append(different,
-				differences(charts[controlPlanes[0]][ControlPlane], charts[worker][Worker], false)...)
-		}
-	}
-	var sections []string
 	if len(unset) > 0 {
-		sections = append(sections, "set these values before installing:\n"+strings.Join(unset, "\n"))
+		return errors.New("set these values before installing:\n" + strings.Join(unset, "\n"))
 	}
-	if len(different) > 0 {
-		sections = append(sections, "make these values agree before installing:\n"+strings.Join(different, "\n"))
-	}
-	if len(sections) > 0 {
-		return errors.New(strings.Join(sections, "\n"))
+	if different := compareWorkers(controlPlanes, workers); len(different) > 0 {
+		return errors.New("make these values agree before installing:\n" + strings.Join(different, "\n"))
 	}
 	return nil
+}
+
+// compareWorkers lists the shared settings on which each worker disagrees with its control plane: the one in its
+// directory, or else the only one. With several control planes, a worker without one in its directory has none.
+func compareWorkers(controlPlanes, workers map[string]chartValues) []string {
+	var found, unmatched []string
+	for _, path := range slices.Sorted(maps.Keys(workers)) {
+		if controlPlane, ok := controlPlanes[path]; ok {
+			found = append(found, differences(controlPlane, workers[path], true)...)
+			continue
+		}
+		switch len(controlPlanes) {
+		case 0:
+		case 1:
+			for _, controlPlane := range controlPlanes {
+				found = append(found, differences(controlPlane, workers[path], false)...)
+			}
+		default:
+			unmatched = append(unmatched, path)
+		}
+	}
+	if len(unmatched) > 0 {
+		found = append(found, fmt.Sprintf(
+			"the directories %s hold one control plane each; check one installation's directories to compare "+
+				"the workers in %s with their control plane",
+			strings.Join(slices.Sorted(maps.Keys(controlPlanes)), ", "), strings.Join(unmatched, ", ")))
+	}
+	return found
 }
 
 // unrenderable names each chart of the directory at path that refuses its values, such as one its schema rejects,
@@ -141,14 +145,6 @@ func (c *Charts) unrenderable(
 		}
 	}
 	return refused, nil
-}
-
-// inDirectory prefixes a line that starts with a file of the directory at path with that path.
-func inDirectory(path, line string) string {
-	if path == "." {
-		return line
-	}
-	return path + "/" + line
 }
 
 // checkSettings fails when the directory still holds what locoadm init leaves for the operator to fill in, or when
@@ -172,6 +168,22 @@ func (c *Charts) checkSettings(ctx context.Context, directory Directory, release
 		return errors.New("make these values agree before installing:\n" + strings.Join(different, "\n"))
 	}
 	return nil
+}
+
+// inDirectory prefixes a line that starts with a file of the directory at path with that path.
+func inDirectory(path, line string) string {
+	if path == "." {
+		return line
+	}
+	return path + "/" + line
+}
+
+// inDirectoryError names the directory at path in err.
+func inDirectoryError(path string, err error) error {
+	if path == "." {
+		return err
+	}
+	return fmt.Errorf("%s: %w", path, err)
 }
 
 // unsetSettings names what the directory still holds of what locoadm init leaves for the operator to fill in, each
