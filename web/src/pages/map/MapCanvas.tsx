@@ -46,7 +46,7 @@ function CardBody({ node, statusId }: { node: MapNode; statusId: string }) {
 	const [troubled, ...more] = status?.troubled ?? [];
 	return (
 		<span className="flex size-full items-center gap-2.5 px-3">
-			<span className="flex size-8 shrink-0 items-center justify-center rounded-[7px] bg-panel2 text-fg2 [&_svg]:size-4">
+			<span className="shrink-0 text-fg2 [&_svg]:size-5">
 				<NodeIcon node={node} />
 			</span>
 			<span className="flex min-w-0 flex-col">

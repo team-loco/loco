@@ -85,9 +85,9 @@ const (
 	ServiceMapIcon_SERVICE_MAP_ICON_API         ServiceMapIcon = 3
 	ServiceMapIcon_SERVICE_MAP_ICON_WORKER      ServiceMapIcon = 4
 	ServiceMapIcon_SERVICE_MAP_ICON_PROXY       ServiceMapIcon = 5
-	ServiceMapIcon_SERVICE_MAP_ICON_GATEWAY     ServiceMapIcon = 6
-	ServiceMapIcon_SERVICE_MAP_ICON_AUTH        ServiceMapIcon = 7
-	ServiceMapIcon_SERVICE_MAP_ICON_SEARCH      ServiceMapIcon = 8
+	ServiceMapIcon_SERVICE_MAP_ICON_DATABASE    ServiceMapIcon = 6
+	ServiceMapIcon_SERVICE_MAP_ICON_CACHE       ServiceMapIcon = 7
+	ServiceMapIcon_SERVICE_MAP_ICON_QUEUE       ServiceMapIcon = 8
 )
 
 // Enum value maps for ServiceMapIcon.
@@ -99,9 +99,9 @@ var (
 		3: "SERVICE_MAP_ICON_API",
 		4: "SERVICE_MAP_ICON_WORKER",
 		5: "SERVICE_MAP_ICON_PROXY",
-		6: "SERVICE_MAP_ICON_GATEWAY",
-		7: "SERVICE_MAP_ICON_AUTH",
-		8: "SERVICE_MAP_ICON_SEARCH",
+		6: "SERVICE_MAP_ICON_DATABASE",
+		7: "SERVICE_MAP_ICON_CACHE",
+		8: "SERVICE_MAP_ICON_QUEUE",
 	}
 	ServiceMapIcon_value = map[string]int32{
 		"SERVICE_MAP_ICON_UNSPECIFIED": 0,
@@ -110,9 +110,9 @@ var (
 		"SERVICE_MAP_ICON_API":         3,
 		"SERVICE_MAP_ICON_WORKER":      4,
 		"SERVICE_MAP_ICON_PROXY":       5,
-		"SERVICE_MAP_ICON_GATEWAY":     6,
-		"SERVICE_MAP_ICON_AUTH":        7,
-		"SERVICE_MAP_ICON_SEARCH":      8,
+		"SERVICE_MAP_ICON_DATABASE":    6,
+		"SERVICE_MAP_ICON_CACHE":       7,
+		"SERVICE_MAP_ICON_QUEUE":       8,
 	}
 )
 
@@ -1360,17 +1360,17 @@ const file_loco_environment_v1_environment_proto_rawDesc = "" +
 	"\x0fEnvironmentKind\x12 \n" +
 	"\x1cENVIRONMENT_KIND_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19ENVIRONMENT_KIND_STANDARD\x10\x01\x12\x1c\n" +
-	"\x18ENVIRONMENT_KIND_PREVIEW\x10\x02*\x93\x02\n" +
+	"\x18ENVIRONMENT_KIND_PREVIEW\x10\x02*\x94\x02\n" +
 	"\x0eServiceMapIcon\x12 \n" +
 	"\x1cSERVICE_MAP_ICON_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18SERVICE_MAP_ICON_SERVICE\x10\x01\x12\x18\n" +
 	"\x14SERVICE_MAP_ICON_WEB\x10\x02\x12\x18\n" +
 	"\x14SERVICE_MAP_ICON_API\x10\x03\x12\x1b\n" +
 	"\x17SERVICE_MAP_ICON_WORKER\x10\x04\x12\x1a\n" +
-	"\x16SERVICE_MAP_ICON_PROXY\x10\x05\x12\x1c\n" +
-	"\x18SERVICE_MAP_ICON_GATEWAY\x10\x06\x12\x19\n" +
-	"\x15SERVICE_MAP_ICON_AUTH\x10\a\x12\x1b\n" +
-	"\x17SERVICE_MAP_ICON_SEARCH\x10\b2\xac\b\n" +
+	"\x16SERVICE_MAP_ICON_PROXY\x10\x05\x12\x1d\n" +
+	"\x19SERVICE_MAP_ICON_DATABASE\x10\x06\x12\x1a\n" +
+	"\x16SERVICE_MAP_ICON_CACHE\x10\a\x12\x1a\n" +
+	"\x16SERVICE_MAP_ICON_QUEUE\x10\b2\xac\b\n" +
 	"\x12EnvironmentService\x12r\n" +
 	"\x11CreateEnvironment\x12-.loco.environment.v1.CreateEnvironmentRequest\x1a..loco.environment.v1.CreateEnvironmentResponse\x12i\n" +
 	"\x0eGetEnvironment\x12*.loco.environment.v1.GetEnvironmentRequest\x1a+.loco.environment.v1.GetEnvironmentResponse\x12o\n" +

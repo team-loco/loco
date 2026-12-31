@@ -39,6 +39,14 @@
 	--series-5: light-dark(oklch(0.58 0.16 350), oklch(0.74 0.13 350));
 	--series-6: light-dark(oklch(0.66 0.13 95), oklch(0.82 0.12 95));
 	--series-7: light-dark(oklch(0.55 0.02 260), oklch(0.72 0.02 260));
+	/* The service map's icons, away from the hues of the ok, warn and bad statuses. */
+	--icon-web: light-dark(oklch(0.5 0.13 240), oklch(0.8 0.11 240));
+	--icon-api: light-dark(oklch(0.5 0.13 295), oklch(0.8 0.11 295));
+	--icon-worker: light-dark(oklch(0.5 0.13 80), oklch(0.8 0.11 80));
+	--icon-proxy: light-dark(oklch(0.5 0.13 190), oklch(0.8 0.11 190));
+	--icon-database: light-dark(oklch(0.5 0.13 268), oklch(0.8 0.11 268));
+	--icon-cache: light-dark(oklch(0.5 0.13 335), oklch(0.8 0.11 335));
+	--icon-queue: light-dark(oklch(0.5 0.13 110), oklch(0.8 0.11 110));
 	--sh-property: light-dark(#2348a8, #8fb0f5);
 	--sh-string: light-dark(#a13b14, #f2a97a);
 	--sh-keyword: light-dark(#7b3fb5, #c8a5f4);
