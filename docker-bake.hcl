@@ -103,7 +103,6 @@ target "ui" {
   args = {
     DOCS_ENVIRONMENT = "production"
     PUBLIC_API_URL   = "https://api.loco.build"
-    PUBLIC_WEB_URL   = "https://loco.build"
     PUBLIC_APP_ENV   = "PRODUCTION"
   }
   cache-from = [cache("ui")]
@@ -118,7 +117,6 @@ target "ui-staging" {
     VERSION          = "${VERSION}-staging"
     DOCS_ENVIRONMENT = "staging"
     PUBLIC_API_URL   = "https://api.staging.loco.build"
-    PUBLIC_WEB_URL   = "https://staging.loco.build"
     PUBLIC_APP_ENV   = "STAGING"
   }
   cache-from = [cache("ui")]
