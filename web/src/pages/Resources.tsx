@@ -1,9 +1,12 @@
 import { useQuery } from "@connectrpc/connect-query";
 import { useQuery as useTanstackQuery } from "@tanstack/react-query";
+import { ArrowRightIcon } from "lucide-react";
 import { parseAsString, useQueryStates } from "nuqs";
+import { Link } from "react-router";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 
+import { Button } from "@/components/design/Button";
 import { useHeldRead } from "@/hooks/useHeldError";
 import { ErrorState } from "@/components/design/ErrorState";
 import { LimitCount, LimitedAction } from "@/components/design/LimitedAction";
@@ -28,6 +31,7 @@ import {
 	newBucketPath,
 	newJobPath,
 	newResourcePath,
+	serviceMapPath,
 } from "@/lib/routes";
 import { NewResourceMenu } from "@/pages/resources/NewResourceMenu";
 import { NewBucket } from "@/pages/resources/NewBucket";
@@ -127,6 +131,14 @@ export function Resources() {
 				}
 				actions={
 					<div className="flex items-center gap-2.5">
+						<Button
+							variant="outline"
+							nativeButton={false}
+							render={<Link to={serviceMapPath(orgId, workspaceId, active?.slug)} />}
+						>
+							Open map
+							<ArrowRightIcon />
+						</Button>
 						<LimitedAction reason={createBlocked}>
 							<NewResourceMenu
 								serviceHref={serviceHref}

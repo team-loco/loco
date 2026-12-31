@@ -192,6 +192,13 @@ test("the dashboard widget draws the map and links to it", async () => {
 		.toHaveAttribute("href", `${base}/map?env=production&lines=variables`);
 });
 
+test("the resources page links to the map of its environment", async () => {
+	await setup("resources", desktop, mapApi());
+	await expect
+		.element(page.getByRole("link", { name: "Open map" }))
+		.toHaveAttribute("href", `${base}/map?env=production`);
+});
+
 /** The chain paused at its first box and failing at its last, which opens out of view on a phone. */
 function degradedChain() {
 	const resources = chain.map((slug) => service(slug, ["us-ca-1"]));
