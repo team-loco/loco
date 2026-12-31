@@ -25,27 +25,19 @@ func TestCookieAuthenticationRequiresConnectAndTrustedOrigin(t *testing.T) {
 		corsOrigin  = "https://preview.example.test"
 		otherOrigin = "https://other.example.test"
 	)
-	policy, err := auth.ParseSignupPolicy("open")
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := newProviderFixture(t, policy)
-	provider := f.issuer.Sign("k1", f.issuer.Claims("web-user", "web@example.test", true))
+	f := newAuthFixture(t)
 	const procedure = userv1connect.UserServiceWhoAmIProcedure
-	ctx, err := f.interceptor.authenticate(t.Context(), procedure, withBearer(provider))
+	ctx := t.Context()
+	web, _, err := f.machine.IssueWebSession(ctx, f.user.ID, netip.Addr{}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	principal, _ := reqctx.PrincipalFrom(ctx)
-	web, _, err := f.machine.IssueWebSession(ctx, principal.UserID, netip.Addr{}, "")
+	cli, _, err := f.machine.IssueSession(ctx, f.user.ID, netip.Addr{}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	cli, _, err := f.machine.IssueSession(ctx, principal.UserID, netip.Addr{}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	apiToken, _, err := f.machine.Issue(ctx, "api", principal.UserID, principal.Entity, principal.Scopes, time.Hour)
+	apiToken, _, err := f.machine.Issue(ctx, "api", f.user.ID,
+		genDb.Entity{Type: genDb.EntityTypeUser, ID: f.user.ID}, []genDb.EntityScope{}, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

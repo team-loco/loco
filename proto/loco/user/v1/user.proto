@@ -88,9 +88,8 @@ message WhoAmIRequest {}
 
 // WhoAmIResponse is the response containing the current user.
 message WhoAmIResponse {
+  reserved 2;
   User user = 1;
-  // claimed_orgs lists the organizations whose invitations this request claimed.
-  repeated ClaimedOrg claimed_orgs = 2;
 }
 
 // ClaimedOrg is an organization the user joined through an invitation.

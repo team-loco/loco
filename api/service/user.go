@@ -17,7 +17,6 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/team-loco/loco/api/audit"
-	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/authz/actions"
 	"github.com/team-loco/loco/api/events"
@@ -137,9 +136,7 @@ func (s *UserServer) WhoAmI(
 	user := dbUserToProto(dbUser)
 	slog.InfoContext(ctx, "returning user")
 
-	// API tokens carry no provider login and claim no invitations.
-	login, _ := auth.LoginFrom(ctx)
-	return &userv1.WhoAmIResponse{User: user, ClaimedOrgs: claimedOrgsProto(login.ClaimedOrgs)}, nil
+	return &userv1.WhoAmIResponse{User: user}, nil
 }
 
 // fieldAvatarURL names an avatar change in user.updated.
@@ -380,19 +377,14 @@ func (s *UserServer) SetUserStatus(
 	return &adminv1.SetUserStatusResponse{}, nil
 }
 
-// Logout revokes the caller's Loco session token. Provider tokens are left to the provider.
+// Logout revokes the credential of the call.
 func (s *UserServer) Logout(
 	ctx context.Context,
 	_ *userv1.LogoutRequest,
 ) (*userv1.LogoutResponse, error) {
-	res := &userv1.LogoutResponse{}
-
 	p, err := principalFrom(ctx)
 	if err != nil {
 		return nil, err
-	}
-	if !tvm.IsLocoToken(p.Token) {
-		return res, nil
 	}
 	err = s.tvm.Revoke(ctx, p.Token)
 	if err != nil {
@@ -400,7 +392,7 @@ func (s *UserServer) Logout(
 	}
 
 	slog.InfoContext(ctx, "user logged out")
-	return res, nil
+	return &userv1.LogoutResponse{}, nil
 }
 
 // Helper methods

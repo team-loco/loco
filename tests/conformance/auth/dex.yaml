@@ -25,3 +25,4 @@ staticClients:
     secret: loco-conformance
     redirectURIs:
       - http://localhost:5173/auth/callback
+      - https://app.loco.test/auth/callback

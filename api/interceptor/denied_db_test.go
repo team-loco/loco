@@ -75,8 +75,7 @@ func TestDeniedRecordSurvivesTheRefusedTransaction(t *testing.T) {
 	}
 	server := connect.NewServer(
 		NewContextInterceptor(0).Interceptor(),
-		NewAuthInterceptor(machine, auth.NewVerifier(http.DefaultClient, nil), nil, authz.New(queries),
-			auth.StreamConfig{Interval: time.Minute, Timeout: time.Second}).Interceptor(),
+		NewAuthInterceptor(machine, auth.StreamConfig{Interval: time.Minute, Timeout: time.Second}).Interceptor(),
 		NewDeniedInterceptor(pool),
 	)
 	orgv1connect.RegisterOrgServiceHandler(server, renameThenRefuse{pool: pool})

@@ -5,10 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,27 +19,15 @@ import (
 	webhookv1 "github.com/team-loco/loco/gen/go/loco/webhook/v1"
 	"github.com/team-loco/loco/internal/bearer"
 	"github.com/team-loco/loco/internal/rpc"
+	"github.com/team-loco/loco/internal/weblogin"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
 
 const (
-	fixtureClient   = "loco-e2e"
 	fixturePassword = "carolpw"
 	// fixtureUser is the application user the identity provider fixture lists.
 	fixtureUser = "e2e@test.local"
 )
-
-var errProvider = errors.New("fixture identity provider sign-in failed")
-
-// ProviderToken signs a fixture human in through the configured identity provider.
-func (p *Platform) ProviderToken(tb testing.TB, email string) string {
-	tb.Helper()
-	token, err := p.providerLogin(tb.Context(), email)
-	if err != nil {
-		tb.Fatal(err)
-	}
-	return token
-}
 
 // session is a CLI session the API issued, in the CLI's credentials file format
 // (cmd/internal/keychain.UserToken).
@@ -93,26 +78,33 @@ func (p *Platform) signIn(ctx context.Context) error {
 }
 
 func (p *Platform) cliSession(ctx context.Context, email string) (session, error) {
-	proof, err := p.providerLogin(ctx, email)
+	_, tokens, err := p.webAndCLILogin(ctx, email)
 	if err != nil {
 		return session{}, err
 	}
-	clients := rpc.ForHost(p.APIURL, proof)
-	code, err := ApproveCLILogin(ctx, clients)
-	if err != nil {
-		return session{}, err
-	}
-	exchanged, err := clients.Auth.ExchangeCLICode(ctx, code)
-	if err != nil {
-		return session{}, err
-	}
-	tokens := exchanged.GetTokens()
 	return session{
 		Host:         p.APIURL,
 		ExpiresAt:    time.Now().Add(time.Duration(tokens.GetExpiresIn()) * time.Second),
 		Token:        tokens.GetAccessToken(),
 		RefreshToken: tokens.GetRefreshToken(),
 	}, nil
+}
+
+// webAndCLILogin signs a fixture human in as the dashboard does, then approves a CLI login from that session.
+func (p *Platform) webAndCLILogin(ctx context.Context, email string) (*rpc.Clients, *authv1.CLITokens, error) {
+	web, err := weblogin.SignIn(ctx, p.APIURL, email, fixturePassword)
+	if err != nil {
+		return nil, nil, fmt.Errorf("sign in as %s: %w", email, err)
+	}
+	code, err := ApproveCLILogin(ctx, web.Clients)
+	if err != nil {
+		return nil, nil, err
+	}
+	exchanged, err := p.Clients("").Auth.ExchangeCLICode(ctx, code)
+	if err != nil {
+		return nil, nil, err
+	}
+	return web.Clients, exchanged.GetTokens(), nil
 }
 
 // ApproveCLILogin approves a PKCE CLI login as the signed-in human of clients and returns the
@@ -134,16 +126,11 @@ func ApproveCLILogin(ctx context.Context, clients *rpc.Clients) (*authv1.Exchang
 // returns its web clients and CLI tokens.
 func (p *Platform) SignIn(tb testing.TB, email string) (*rpc.Clients, *authv1.CLITokens) {
 	tb.Helper()
-	web := p.Clients(p.ProviderToken(tb, email))
-	code, err := ApproveCLILogin(tb.Context(), web)
+	web, tokens, err := p.webAndCLILogin(tb.Context(), email)
 	if err != nil {
 		tb.Fatal(err)
 	}
-	exchanged, err := p.Clients("").Auth.ExchangeCLICode(tb.Context(), code)
-	if err != nil {
-		tb.Fatal(err)
-	}
-	return web, exchanged.GetTokens()
+	return web, tokens
 }
 
 // Invite invites email to the organization as admin.
@@ -154,44 +141,6 @@ func Invite(tb testing.TB, admin *rpc.Clients, orgID, email string) {
 	}); err != nil {
 		tb.Fatal(err)
 	}
-}
-
-func (p *Platform) providerLogin(ctx context.Context, email string) (string, error) {
-	form := url.Values{
-		"grant_type": {"password"},
-		"client_id":  {fixtureClient},
-		"username":   {email},
-		"password":   {fixturePassword},
-		"scope":      {"openid email profile"},
-	}
-	request, err := http.NewRequestWithContext(
-		ctx,
-		http.MethodPost,
-		p.authIssuer()+"/token",
-		strings.NewReader(form.Encode()),
-	)
-	if err != nil {
-		return "", err
-	}
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	response, err := http.DefaultClient.Do(request)
-	if err != nil {
-		return "", err
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("%w for %s: HTTP %d", errProvider, email, response.StatusCode)
-	}
-	var token struct {
-		Identity string `json:"id_token"`
-	}
-	if err := json.NewDecoder(response.Body).Decode(&token); err != nil {
-		return "", fmt.Errorf("%w for %s: %w", errProvider, email, err)
-	}
-	if token.Identity == "" {
-		return "", fmt.Errorf("%w for %s: no ID token", errProvider, email)
-	}
-	return token.Identity, nil
 }
 
 func writeCredentials(home string, credentials session) error {

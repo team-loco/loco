@@ -14,7 +14,6 @@ web:
   allowedOrigins:
     - {{ .Env.WEB_URL }}
 oauth2:
-  passwordConnector: local
   skipApprovalScreen: true
 enablePasswordDB: true
 staticPasswords:

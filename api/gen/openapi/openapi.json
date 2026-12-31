@@ -30701,14 +30701,6 @@
           "user": {
             "title": "user",
             "$ref": "#/components/schemas/loco.user.v1.User"
-          },
-          "claimedOrgs": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/loco.user.v1.ClaimedOrg"
-            },
-            "title": "claimed_orgs",
-            "description": "claimed_orgs lists the organizations whose invitations this request claimed."
           }
         },
         "title": "WhoAmIResponse",

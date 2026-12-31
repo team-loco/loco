@@ -7,7 +7,7 @@ Provide these dependencies before installing the chart:
 | Dependency | Configuration |
 | --- | --- |
 | PostgreSQL | `DATABASE_URL` in the API environment Secret; use a direct connection for startup migrations. Set `DATABASE_POOL_ADDRESS` to route ordinary queries through a transaction pooler. Or `postgres.enabled: true` runs it on CloudNativePG; see [Bundled PostgreSQL](#bundled-postgresql). |
-| Identity provider | `AUTH_ISSUERS` in the API environment Secret, with the issuer, audience and web-client settings supported by the API. |
+| Identity provider | `AUTH_ISSUERS` in the API environment Secret, with the issuer, the audience and the `web` client people sign in with. Everyone signs in through the first issuer that has `web`. |
 | Source object storage | Existing S3-compatible bucket and `LOCO_SOURCE_BUCKET*` API environment settings. Without a bucket, source builds are disabled. |
 | Application image registry | Existing registry and `LOCO_REGISTRY_*` API environment settings. Builders and worker nodes must also reach this registry. Or `registry.enabled: true` runs one; see [Bundled registry](#bundled-registry). |
 | Regional ClickHouse | `clickhouse.enabled: true` runs it in the release namespace, or provide an external ClickHouse with Keeper and supply the API reader, proxy migrator and proxy ingest DSNs through existing Secrets. |

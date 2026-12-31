@@ -16,8 +16,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/team-loco/loco/api/auth"
-	"github.com/team-loco/loco/api/auth/authtest"
-	"github.com/team-loco/loco/api/authz"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/interceptor"
 	"github.com/team-loco/loco/api/limits"
@@ -67,16 +65,9 @@ FROM audit_log WHERE outcome = 'denied' ORDER BY seq`, uuid.Nil)
 // fixture's resource, through the API's interceptor chain.
 func viewerDeploymentClient(t *testing.T, f *deployFixture) (deploymentv1connect.DeploymentServiceClient, uuid.UUID) {
 	t.Helper()
-	issuer := authtest.NewIssuer(t)
-	resolver := openResolver(t, f.pool)
-	viewer, _, err := resolver.Resolve(t.Context(), auth.Identity{
-		Issuer: issuer.URL(), Subject: "viewer", Email: "viewer@example.test", EmailVerified: true,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = f.queries.AddUserScope(t.Context(), genDb.AddUserScopeParams{
-		UserID: viewer.ID, EntityType: genDb.EntityTypeResource, EntityID: f.resourceID, Scope: genDb.ScopeRead,
+	viewerID := signUp(t, openResolver(t, f.pool), "viewer", "viewer@example.test")
+	if err := f.queries.AddUserScope(t.Context(), genDb.AddUserScopeParams{
+		UserID: viewerID, EntityType: genDb.EntityTypeResource, EntityID: f.resourceID, Scope: genDb.ScopeRead,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -84,8 +75,8 @@ func viewerDeploymentClient(t *testing.T, f *deployFixture) (deploymentv1connect
 	server := connect.NewServer(
 		interceptor.NewErrorInterceptor(),
 		interceptor.NewContextInterceptor(0).Interceptor(),
-		interceptor.NewAuthInterceptor(machine, auth.NewVerifier(http.DefaultClient, nil), resolver,
-			authz.New(f.queries), auth.StreamConfig{Interval: time.Minute, Timeout: time.Second},
+		interceptor.NewAuthInterceptor(machine,
+			auth.StreamConfig{Interval: time.Minute, Timeout: time.Second},
 		).Interceptor(),
 		interceptor.NewDeniedInterceptor(f.pool),
 		validate.NewServerInterceptor(),
@@ -98,11 +89,11 @@ func viewerDeploymentClient(t *testing.T, f *deployFixture) (deploymentv1connect
 	connecthttp.Mount(mux, server)
 	endpoint := httptest.NewServer(mux)
 	t.Cleanup(endpoint.Close)
-	token, _, err := machine.IssueSession(t.Context(), viewer.ID, netip.Addr{}, "")
+	token, _, err := machine.IssueSession(t.Context(), viewerID, netip.Addr{}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return rpc.ForHost(endpoint.URL, token).Deployment, viewer.ID
+	return rpc.ForHost(endpoint.URL, token).Deployment, viewerID
 }
 
 func TestDeniedCancelIsRecordedOnceAMinute(t *testing.T) {

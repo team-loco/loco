@@ -126,7 +126,7 @@ If the cluster already serves `metrics.k8s.io`, as K3s does, set `metrics-server
 
 Register an OpenID Connect client for authorization code with PKCE. Set `WEB_URL` to the dashboard origin, such as `https://app.example.com`, and register that origin followed by `/auth/callback` as the redirect URI. Use a provider that verifies administrator email addresses.
 
-Set `web.clientId` on the dashboard issuer in the API environment Secret's `AUTH_ISSUERS` entry. A public PKCE client can use its existing registration if the provider allows a server to exchange the code. For a confidential client, also set `web.clientSecret` in the Secret.
+Set `web.clientId` on the issuer in the API environment Secret's `AUTH_ISSUERS`. Everyone signs in through the first issuer that has `web`; if none has it, nobody can sign in. A public PKCE client can use its existing registration if the provider allows a server to exchange the code. For a confidential client, also set `web.clientSecret` in the Secret.
 
 - **Microsoft Entra ID.** Move the existing callback URI from **Single-page application** to **Web** in the app registration, then set `web.clientSecret`. Use the tenant-specific issuer. [Microsoft authorization code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow)
 - **Google.** Use a **Web application** client and set `web.clientSecret`. [Google OpenID Connect setup](https://developers.google.com/identity/openid-connect/openid-connect)

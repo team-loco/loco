@@ -12,7 +12,7 @@ The registry implements the OCI image distribution interface. Operators configur
 
 The API owns platform state in PostgreSQL and exposes ConnectRPC services to the CLI, dashboard and agents. Protobuf definitions in [`proto/`](../proto/) define the RPC contract; generated clients live in [`gen/`](../gen/). Agents apply desired Application and Build resources to their clusters and report status to the API. Controllers reconcile those resources through the Kubernetes API.
 
-User authentication accepts configured OIDC issuers through `AUTH_ISSUERS`, including issuer, audience, claims and browser client settings. The CLI and dashboard authenticate with that configuration. Cluster enrollment and agent assertions authenticate worker communication. OpenBao Transit supplies the keys for platform secret encryption and signed registry and telemetry tokens. See [API configuration](../charts/loco-control-plane/README.md) and [secrets key provider](content/operations/secrets-key-provider.md).
+User authentication accepts configured OIDC issuers through `AUTH_ISSUERS`, including issuer, audience, claims and browser client settings. People sign in to the dashboard through the first issuer with a browser client, and approve CLI logins there. API calls take the sessions and tokens Loco issues, not tokens the issuer signs. Cluster enrollment and agent assertions authenticate worker communication. OpenBao Transit supplies the keys for platform secret encryption and signed registry and telemetry tokens. See [API configuration](../charts/loco-control-plane/README.md) and [secrets key provider](content/operations/secrets-key-provider.md).
 
 ## Networking and certificates
 

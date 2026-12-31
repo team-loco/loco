@@ -29,7 +29,7 @@ const (
 	telemetryPurgeDelay = "40s"
 	// systemAdmin is the admin the API's LOCO_SYSTEM_ADMINS lists.
 	systemAdmin = "loco-admin@test.local"
-	// DashboardOrigin is the browser origin the API allows.
+	// DashboardOrigin is the dashboard URL the API is configured with, which nothing serves.
 	DashboardOrigin = "https://dashboard.e2e.test"
 	apiProcess      = "api"
 	replicaProcess  = "api-replica"
@@ -72,7 +72,7 @@ func (p *Platform) startAPI(ctx context.Context, name string, port int) error {
 	}
 	env := []string{
 		"LOCO_TARGET_PLATFORM=" + p.TargetPlatform,
-		`AUTH_ISSUERS=[{"issuer":"` + p.authIssuer() + `","audience":"loco-e2e"}]`,
+		`AUTH_ISSUERS=[{"issuer":"` + p.authIssuer() + `","audience":"loco-e2e","web":{"clientId":"loco-e2e"}}]`,
 		"AUTH_SIGNUP_MODE=open",
 		"LOCO_SYSTEM_ADMINS=" + systemAdmin,
 		// Every test tenant is an organization of the one e2e user.
@@ -88,7 +88,7 @@ func (p *Platform) startAPI(ctx context.Context, name string, port int) error {
 		"LOCO_OBSERVABILITY_MAX_LIMIT=1000",
 		"LOCO_OBSERVABILITY_MAX_TAIL_DURATION=10m",
 		"LOCO_AGENT_HEARTBEAT_INTERVAL=" + agentHeartbeatInterval,
-		"CORS_ALLOWED_ORIGINS=" + DashboardOrigin,
+		"WEB_URL=" + DashboardOrigin,
 		"APP_ENV=test",
 		"LOG_LEVEL=debug",
 		"LOCO_REGISTRY_HOST=" + p.RegistryHost,

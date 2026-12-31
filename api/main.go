@@ -322,9 +322,6 @@ type deps struct {
 	jobs               *river.Client[pgx.Tx]
 	machine            *tvm.VendingMachine
 	queries            *genDb.Queries
-	verifier           *auth.Verifier
-	resolver           *auth.Resolver
-	authorizer         *authz.Authorizer
 	placementNotifier  *pgnotify.Notifier
 	deploymentNotifier *pgnotify.Notifier
 	eventNotifier      *pgnotify.Notifier
@@ -601,9 +598,6 @@ func newDeps(
 		jobs:               jobs,
 		machine:            machine,
 		queries:            queries,
-		verifier:           verifier,
-		resolver:           resolver,
-		authorizer:         authorizer,
 		pool:               pool,
 		placementNotifier:  placementNotifier,
 		deploymentNotifier: deploymentNotifier,
@@ -713,7 +707,7 @@ func newRPCServers(
 		deadlineInterceptor.Interceptor(),
 		errorInterceptor,
 		interceptor.NewContextInterceptor(ac.TrustedProxyHops).Interceptor(),
-		interceptor.NewAuthInterceptor(d.machine, d.verifier, d.resolver, d.authorizer, ac.StreamAuth).
+		interceptor.NewAuthInterceptor(d.machine, ac.StreamAuth).
 			WebCookies(auth.NewWebCookies(ac.WebURL, ac.CORSAllowedOrigins)).
 			Elevations(d.pool, d.reaches).
 			Interceptor(),

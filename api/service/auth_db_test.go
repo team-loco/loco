@@ -17,7 +17,6 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/reqctx"
@@ -47,8 +46,7 @@ func newAuthFixture(t *testing.T) *authFixture {
 	queries := genDb.New(pool)
 	machine := testMachine(queries)
 
-	identity := auth.Identity{Issuer: testIssuer, Subject: "sub-1", Email: "dev@example.test", EmailVerified: true}
-	userID := signUp(t, openResolver(t, pool), identity.Subject, identity.Email)
+	userID := signUp(t, openResolver(t, pool), "sub-1", "dev@example.test")
 
 	f := &authFixture{
 		pool:    pool,
@@ -63,11 +61,10 @@ func newAuthFixture(t *testing.T) *authFixture {
 	transport := connectinprocess.New(rpcServer)
 	f.client = authv1connect.NewAuthServiceClient(connect.NewClient(transport))
 	entity := genDb.Entity{Type: genDb.EntityTypeUser, ID: userID}
-	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{
+	f.webCtx = reqctx.WithPrincipal(t.Context(), reqctx.Principal{
 		Entity: entity, UserID: userID, Method: genDb.DeploymentMethodWeb,
 		ActorType: genDb.DeploymentActorTypeUser, ActorID: userID,
 	})
-	f.webCtx = auth.WithLogin(ctx, auth.Login{Identity: identity})
 	return f
 }
 

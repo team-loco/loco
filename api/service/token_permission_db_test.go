@@ -3,6 +3,7 @@ package service
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"testing"
 	"time"
 
@@ -10,38 +11,26 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/google/uuid"
 	"github.com/team-loco/loco/api/auth"
-	"github.com/team-loco/loco/api/auth/authtest"
-	"github.com/team-loco/loco/api/authz"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/interceptor"
 	"github.com/team-loco/loco/api/limits"
-	"github.com/team-loco/loco/api/tvm"
 	tokenv1 "github.com/team-loco/loco/gen/go/loco/token/v1"
 	"github.com/team-loco/loco/gen/go/loco/token/v1/tokenv1connect"
 )
 
-func TestCheckPermissionForAuthenticatedProviderToken(t *testing.T) {
+func TestCheckPermissionAnswersForTheCaller(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
-	issuer := authtest.NewIssuer(t)
-	verifier := auth.NewVerifier(http.DefaultClient, []auth.IssuerConfig{{
-		Issuer: issuer.URL(), JWKSURL: issuer.URL() + "/keys", Audience: "authenticated",
-		Claims: auth.ClaimPaths{Subject: "sub", Email: "email", EmailVerified: "email_verified"},
-	}})
-	policy := auth.SignupPolicy{}
-	resolver := auth.NewResolver(f.pool, policy, limits.Defaults(), time.Hour)
-	identity := auth.Identity{Issuer: issuer.URL(), Subject: "reader", Email: "reader@example.com", EmailVerified: true}
-	user, _, err := resolver.Resolve(t.Context(), identity)
-	if err != nil {
-		t.Fatalf("resolve user: %v", err)
-	}
+	resolver := openResolver(t, f.pool)
+	userID := signUp(t, resolver, "reader", "reader@example.test")
+	foreignID := signUp(t, resolver, "another-reader", "other@example.test")
 	var workspaceID uuid.UUID
 	if workspaceErr := f.pool.QueryRow(t.Context(), "SELECT workspace_id FROM resources WHERE id = $1", f.resourceID).
 		Scan(&workspaceID); workspaceErr != nil {
 		t.Fatalf("workspace: %v", workspaceErr)
 	}
 	grant := genDb.AddUserScopeParams{
-		UserID:     user.ID,
+		UserID:     userID,
 		EntityType: genDb.EntityTypeWorkspace,
 		EntityID:   workspaceID,
 		Scope:      genDb.ScopeRead,
@@ -49,16 +38,9 @@ func TestCheckPermissionForAuthenticatedProviderToken(t *testing.T) {
 	if grantErr := f.queries.AddUserScope(t.Context(), grant); grantErr != nil {
 		t.Fatalf("grant read: %v", grantErr)
 	}
-	machine := tvm.NewVendingMachine(f.queries,
-		tvm.Config{LastUsedUpdateInterval: time.Minute, MaxAPITokenDuration: time.Hour},
-	)
-	authorizer := authz.New(f.queries)
+	machine := testMachine(f.queries)
 	authInterceptor := interceptor.NewAuthInterceptor(
-		machine,
-		verifier,
-		resolver,
-		authorizer,
-		auth.StreamConfig{Interval: time.Minute, Timeout: time.Second},
+		machine, auth.StreamConfig{Interval: time.Minute, Timeout: time.Second},
 	)
 	service := NewTokenServer(f.pool, f.queries, machine, limits.Defaults())
 	serverInterceptor := authInterceptor.Interceptor()
@@ -71,8 +53,10 @@ func TestCheckPermissionForAuthenticatedProviderToken(t *testing.T) {
 	transport := connecthttp.NewTransport(server.Client(), server.URL)
 	connectClient := connect.NewClient(transport)
 	client := tokenv1connect.NewTokenServiceClient(connectClient)
-	claims := issuer.Claims("reader", "test@example.com", true)
-	token := issuer.Sign("k1", claims)
+	token, _, err := machine.IssueWebSession(t.Context(), userID, netip.Addr{}, "")
+	if err != nil {
+		t.Fatalf("issue session: %v", err)
+	}
 	check := func(bearer string, id uuid.UUID, scope tokenv1.Scope) (bool, error) {
 		t.Helper()
 		message := &tokenv1.CheckPermissionRequest{
@@ -107,31 +91,22 @@ func TestCheckPermissionForAuthenticatedProviderToken(t *testing.T) {
 	}
 	entity := genDb.Entity{Type: genDb.EntityTypeWorkspace, ID: workspaceID}
 	scopes := []genDb.EntityScope{{EntityType: entity.Type, EntityID: entity.ID, Scope: genDb.ScopeRead}}
-	apiToken, _, err := machine.Issue(t.Context(), "permission-reader", user.ID, entity, scopes, time.Hour)
+	apiToken, _, err := machine.Issue(t.Context(), "permission-reader", userID, entity, scopes, time.Hour)
 	if err != nil {
 		t.Fatalf("issue API token: %v", err)
 	}
-	if allowed, err := check(apiToken, workspaceID, tokenv1.Scope_SCOPE_READ); err != nil || !allowed {
-		t.Fatalf("API token self-check = %t, %v; want true", allowed, err)
+	if allowed, checkErr := check(apiToken, workspaceID, tokenv1.Scope_SCOPE_READ); checkErr != nil || !allowed {
+		t.Fatalf("API token self-check = %t, %v; want true", allowed, checkErr)
 	}
-	foreignClaims := issuer.Claims("another-reader", "other@example.test", true)
-	foreign := issuer.Sign("k1", foreignClaims)
+	foreign, _, err := machine.IssueWebSession(t.Context(), foreignID, netip.Addr{}, "")
+	if err != nil {
+		t.Fatalf("issue another user's session: %v", err)
+	}
 	if allowed, err := check(foreign, workspaceID, tokenv1.Scope_SCOPE_READ); err != nil || allowed {
-		t.Fatalf("another subject = %t, %v; want false", allowed, err)
-	}
-	claims["exp"] = time.Now().Add(-time.Hour).Unix()
-	expired := issuer.Sign("k1", claims)
-	if _, err := check(
-		expired,
-		workspaceID,
-		tokenv1.Scope_SCOPE_READ,
-	); connect.CodeOf(
-		err,
-	) != connect.CodeUnauthenticated {
-		t.Fatalf("expired token: %v", err)
+		t.Fatalf("another user = %t, %v; want false", allowed, err)
 	}
 	remove := genDb.RemoveUserScopeParams{
-		UserID:     user.ID,
+		UserID:     userID,
 		EntityType: grant.EntityType,
 		EntityID:   workspaceID,
 		Scope:      grant.Scope,

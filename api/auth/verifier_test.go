@@ -17,7 +17,7 @@ func TestVerifyMapsNestedClaims(t *testing.T) {
 	v := NewVerifier(http.DefaultClient, []IssuerConfig{testConfig(ti)})
 
 	claims := ti.Claims("user-1", "Dev@Example.test", true)
-	id, err := v.Verify(t.Context(), ti.Sign("k1", claims))
+	id, err := v.Verify(t.Context(), ti.Sign("k1", claims), ti.URL(), "")
 	if err != nil {
 		t.Fatalf("verify: %v", err)
 	}
@@ -54,20 +54,22 @@ func TestVerifyRejectsBadTokens(t *testing.T) {
 	cases := []struct {
 		name  string
 		token string
+		nonce string
 		want  error
 	}{
-		{"expired", ti.Sign("k1", expired), ErrInvalidToken},
-		{"wrong audience", ti.Sign("k1", wrongAud), ErrInvalidToken},
-		{"untrusted issuer", other.Sign("k1", other.Claims("u", "u@example.test", true)), ErrUnknownIssuer},
-		{"signed by another issuer's key", other.Sign("k1", forgedIss), ErrInvalidToken},
-		{"unpublished key", ti.Sign("unpublished", ti.Claims("u", "u@example.test", true)), ErrInvalidToken},
-		{"missing subject", ti.Sign("k1", noSub), ErrMissingClaim},
-		{"loco token", "loco_s_abc", ErrNotJWT},
-		{"garbage", "a.b.c", ErrInvalidToken},
+		{"expired", ti.Sign("k1", expired), "", ErrInvalidToken},
+		{"wrong audience", ti.Sign("k1", wrongAud), "", ErrInvalidToken},
+		{"another issuer", other.Sign("k1", other.Claims("u", "u@example.test", true)), "", ErrInvalidToken},
+		{"signed by another issuer's key", other.Sign("k1", forgedIss), "", ErrInvalidToken},
+		{"unpublished key", ti.Sign("unpublished", ti.Claims("u", "u@example.test", true)), "", ErrInvalidToken},
+		{"missing subject", ti.Sign("k1", noSub), "", ErrMissingClaim},
+		{"another sign-in's nonce", ti.Sign("k1", ti.Claims("u", "u@example.test", true)), "nonce", ErrInvalidToken},
+		{"loco token", "loco_s_abc", "", ErrInvalidToken},
+		{"garbage", "a.b.c", "", ErrInvalidToken},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := v.Verify(t.Context(), tc.token)
+			_, err := v.Verify(t.Context(), tc.token, ti.URL(), tc.nonce)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("err = %v, want %v", err, tc.want)
 			}
@@ -86,13 +88,21 @@ func TestVerifyRejectsWrongAudienceForParsedConfig(t *testing.T) {
 
 	wrongAud := ti.Claims("u", "u@example.test", true)
 	wrongAud["aud"] = "someone-else"
-	if _, verifyErr := v.Verify(t.Context(), ti.Sign("k1", wrongAud)); !errors.Is(verifyErr, ErrInvalidToken) {
+	if _, verifyErr := v.Verify(
+		t.Context(),
+		ti.Sign("k1", wrongAud),
+		ti.URL(),
+		"",
+	); !errors.Is(
+		verifyErr,
+		ErrInvalidToken,
+	) {
 		t.Fatalf("wrong audience err = %v, want %v", verifyErr, ErrInvalidToken)
 	}
 
 	rightAud := ti.Claims("u", "u@example.test", true)
 	rightAud["aud"] = "loco"
-	if _, verifyErr := v.Verify(t.Context(), ti.Sign("k1", rightAud)); verifyErr != nil {
+	if _, verifyErr := v.Verify(t.Context(), ti.Sign("k1", rightAud), ti.URL(), ""); verifyErr != nil {
 		t.Fatalf("right audience: %v", verifyErr)
 	}
 }
@@ -102,13 +112,23 @@ func TestVerifyPicksUpRotatedKeys(t *testing.T) {
 	ti := authtest.NewIssuer(t)
 	v := NewVerifier(http.DefaultClient, []IssuerConfig{testConfig(ti)})
 
-	if _, err := v.Verify(t.Context(), ti.Sign("k1", ti.Claims("u", "u@example.test", true))); err != nil {
+	if _, err := v.Verify(
+		t.Context(),
+		ti.Sign("k1", ti.Claims("u", "u@example.test", true)),
+		ti.URL(),
+		"",
+	); err != nil {
 		t.Fatalf("verify with first key: %v", err)
 	}
 
 	ti.AddKey("k2", false)
 	ti.Publish("k2")
-	if _, err := v.Verify(t.Context(), ti.Sign("k2", ti.Claims("u", "u@example.test", true))); err != nil {
+	if _, err := v.Verify(
+		t.Context(),
+		ti.Sign("k2", ti.Claims("u", "u@example.test", true)),
+		ti.URL(),
+		"",
+	); err != nil {
 		t.Fatalf("verify with rotated key: %v", err)
 	}
 }
@@ -119,7 +139,7 @@ func TestVerifyUnverifiedEmailUnlessAuthoritative(t *testing.T) {
 	token := ti.Sign("k1", ti.Claims("u", "u@corp.test", false))
 
 	plain := NewVerifier(http.DefaultClient, []IssuerConfig{testConfig(ti)})
-	id, err := plain.Verify(t.Context(), token)
+	id, err := plain.Verify(t.Context(), token, ti.URL(), "")
 	if err != nil {
 		t.Fatalf("verify: %v", err)
 	}
@@ -129,28 +149,12 @@ func TestVerifyUnverifiedEmailUnlessAuthoritative(t *testing.T) {
 
 	authoritative := testConfig(ti)
 	authoritative.EmailAuthoritative = true
-	id, err = NewVerifier(http.DefaultClient, []IssuerConfig{authoritative}).Verify(t.Context(), token)
+	id, err = NewVerifier(http.DefaultClient, []IssuerConfig{authoritative}).Verify(t.Context(), token, ti.URL(), "")
 	if err != nil {
 		t.Fatalf("verify: %v", err)
 	}
 	if !id.EmailVerified {
 		t.Fatal("authoritative issuer email not treated as verified")
-	}
-}
-
-func TestLooksLikeJWT(t *testing.T) {
-	t.Parallel()
-	for token, want := range map[string]bool{
-		"a.b.c":         true,
-		"loco_s_x.y.z":  false,
-		"loco_k_abc":    false,
-		"not-a-token":   false,
-		"a.b":           false,
-		"eyJ.eyJ.sig.x": false,
-	} {
-		if got := LooksLikeJWT(token); got != want {
-			t.Errorf("LooksLikeJWT(%q) = %v, want %v", token, got, want)
-		}
 	}
 }
 
@@ -160,7 +164,7 @@ func TestVerifyDiscoversKeys(t *testing.T) {
 	config := testConfig(ti)
 	config.JWKSURL = ""
 	v := NewVerifier(http.DefaultClient, []IssuerConfig{config})
-	id, err := v.Verify(t.Context(), ti.Sign("k1", ti.Claims("user-1", "dev@example.test", true)))
+	id, err := v.Verify(t.Context(), ti.Sign("k1", ti.Claims("user-1", "dev@example.test", true)), ti.URL(), "")
 	if err != nil || id.Subject != "user-1" {
 		t.Fatalf("verify through discovery = %+v (%v)", id, err)
 	}
@@ -185,7 +189,7 @@ func TestVerifyRefusesDiscoveryForAnotherIssuer(t *testing.T) {
 	v := NewVerifier(http.DefaultClient, []IssuerConfig{config})
 	claims := ti.Claims("user-1", "dev@example.test", true)
 	claims["iss"] = impostor.URL
-	if _, err := v.Verify(t.Context(), ti.Sign("k1", claims)); !errors.Is(err, ErrInvalidToken) {
+	if _, err := v.Verify(t.Context(), ti.Sign("k1", claims), impostor.URL, ""); !errors.Is(err, ErrInvalidToken) {
 		t.Fatalf("verify with a mismatched discovery document = %v", err)
 	}
 }

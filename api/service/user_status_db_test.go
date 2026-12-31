@@ -4,16 +4,12 @@ import (
 	"testing"
 
 	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
-	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 
 	"github.com/team-loco/loco/api/audit"
-	"github.com/team-loco/loco/api/auth"
-	"github.com/team-loco/loco/api/authz"
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/reqctx"
 	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
 )
 
@@ -159,44 +155,5 @@ func TestSetUserStatusRejectsSelf(t *testing.T) {
 		if n := a.countEvents(t, event, admin.id); n != 0 {
 			t.Fatalf("%s events = %d, want 0", event, n)
 		}
-	}
-}
-
-func TestWhoAmIReturnsClaimedOrgs(t *testing.T) {
-	t.Parallel()
-	o := newMembershipOrg(t)
-	member := o.api.signUp(t, "member")
-	scopes, err := authz.New(o.api.queries).UserScopes(t.Context(), member.id)
-	if err != nil {
-		t.Fatalf("scopes: %v", err)
-	}
-	orgID := uuid.MustParse(o.orgID)
-	server := NewUserServer(
-		o.api.pool,
-		o.api.queries,
-		o.api.machine,
-		configv1.DeploymentMode_DEPLOYMENT_MODE_SELF_HOSTED,
-	)
-	call := func(claimed []auth.ClaimedOrg) *userv1.WhoAmIResponse {
-		entity := genDb.Entity{Type: genDb.EntityTypeUser, ID: member.id}
-		ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{
-			Entity: entity, UserID: member.id, ActorType: genDb.DeploymentActorTypeUser, ActorID: member.id,
-			Method: genDb.DeploymentMethodWeb, Scopes: scopes,
-		})
-		ctx = auth.WithLogin(ctx, auth.Login{ClaimedOrgs: claimed})
-		resp, whoErr := server.WhoAmI(ctx, &userv1.WhoAmIRequest{})
-		if whoErr != nil {
-			t.Fatalf("whoami: %v", whoErr)
-		}
-		return resp
-	}
-
-	if got := call(nil).GetClaimedOrgs(); len(got) != 0 {
-		t.Fatalf("claimed orgs without a claim = %v", got)
-	}
-	got := call([]auth.ClaimedOrg{{OrgID: orgID, OrgName: membershipOrgName, InviterName: "Owner"}}).GetClaimedOrgs()
-	if len(got) != 1 || got[0].GetOrgId() != o.orgID || got[0].GetOrgName() != membershipOrgName ||
-		got[0].GetInviterName() != "Owner" {
-		t.Fatalf("claimed orgs = %v", got)
 	}
 }
