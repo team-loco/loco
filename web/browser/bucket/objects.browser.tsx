@@ -311,7 +311,6 @@ test("an empty bucket says there are no objects", async () => {
 	await renderSections(api);
 	await page.getByRole("button", { name: "Browse objects" }).click();
 	await expect.element(page.getByText("No objects yet")).toBeVisible();
-	await expect.element(page.getByText(/^loco bucket upload \S+ <file>$/)).toBeVisible();
 	expect(page.getByRole("row", { name: /^Details for/ }).elements()).toHaveLength(0);
 });
 

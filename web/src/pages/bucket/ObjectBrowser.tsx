@@ -15,6 +15,7 @@ import { InlineCode } from "@/components/design/InlineCode";
 import { SearchInput } from "@/components/design/SearchInput";
 import { Spinner } from "@/components/design/Spinner";
 import { TimeAgo } from "@/components/design/TableCells";
+import { useEnvironments } from "@/hooks/useEnvironment";
 import { useNow } from "@/hooks/useNow";
 import { formatBinary } from "@/lib/bucket";
 
@@ -70,7 +71,7 @@ function columns(nowMs: number): DataColumn<ObjectEntry>[] {
 export function ObjectBrowser({
 	resource,
 	environmentId,
-	canDeleteObjects,
+	canWrite,
 	path,
 	objectKey,
 	onPath,
@@ -78,14 +79,16 @@ export function ObjectBrowser({
 }: {
 	resource: Resource;
 	environmentId: string;
-	/** Whether the caller can delete objects, which needs write access; listing and links need read. */
-	canDeleteObjects: boolean;
+	/** Whether the caller can upload and delete objects; listing and links need read. */
+	canWrite: boolean;
 	path: string;
 	objectKey: string | null;
 	onPath: (path: string) => void;
 	onObject: (key: string | null) => void;
 }) {
 	const nowMs = useNow(CLOCK_TICK_MS).getTime();
+	const { environments } = useEnvironments();
+	const envSlug = environments.find((e) => e.id === environmentId)?.slug;
 	const [filter, setFilter] = useState("");
 	const prefix = path + useDeferredValue(filter).replace(/^\/+/, "");
 	const query = useInfiniteQuery(
@@ -119,8 +122,12 @@ export function ObjectBrowser({
 	} else if (entries.length === 0 && bucketTop) {
 		body = (
 			<EmptyState icon={<FolderOpenIcon />} title="No objects yet">
-				Upload a file with <InlineCode>{`loco bucket upload ${resource.slug} <file>`}</InlineCode>, or use an S3 client
-				with the bucket's connection details.
+				{canWrite && envSlug !== undefined && (
+					<>
+						Upload a file with <InlineCode>{`loco bucket upload ${resource.slug} <file> --env ${envSlug}`}</InlineCode>,
+						or use an S3 client with the bucket's connection details.
+					</>
+				)}
 			</EmptyState>
 		);
 	} else if (entries.length === 0) {
@@ -211,7 +218,7 @@ export function ObjectBrowser({
 			<ObjectDrawer
 				resourceId={resource.id}
 				environmentId={environmentId}
-				canDeleteObjects={canDeleteObjects}
+				canDeleteObjects={canWrite}
 				objectKey={objectKey}
 				entry={open?.kind === "object" ? open : undefined}
 				previous={around.previous}
