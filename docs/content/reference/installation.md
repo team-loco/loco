@@ -38,6 +38,60 @@ Provide Kubernetes with its CNI, PostgreSQL or a StorageClass for the [bundled P
 
 The control plane and each worker run on their own cluster, or together on one. Keep the staging and production installations of Loco on separate clusters. A team’s user environments can share worker clusters within one installation.
 
+### Cluster size
+
+With the bundled PostgreSQL and ClickHouse, a control plane and worker on one node request about 4.8 CPU and 11.1 GiB with the chart defaults. With one replica of each component and no PostgreSQL pooler they request about 3.3 CPU and 8.1 GiB, and a component is unavailable while its one pod restarts.
+
+| Cluster | Chart defaults | Small values |
+|---|---|---|
+| Control plane and worker on one node | 4.8 CPU, 11.1 GiB | 3.3 CPU, 8.1 GiB |
+| Control plane on its own cluster | 2.9 CPU, 8.6 GiB | 2.0 CPU, 6.5 GiB |
+| Worker on its own cluster | 2.1 CPU, 2.7 GiB | 1.4 CPU, 1.8 GiB |
+
+These are the Pod requests of Loco and Envoy Gateway on one node; the node collectors add their requests on every further node. A running build requests another 1 CPU and 1 GiB, all on one node. Each [bucket object store](#bucket-object-store) pod requests 250m and 1 GiB. cert-manager, the CloudNativePG operator, your apps and the cluster's own components need room too.
+
+The small values, in `loco-control-plane.yaml`:
+
+```yaml
+api:
+  replicaCount: 1
+ui:
+  replicaCount: 1
+gateway:
+  autoscaling:
+    minReplicas: 1
+obsProxy:
+  ingest:
+    autoscaling:
+      minReplicas: 1
+openbao:
+  replicas: 1
+postgres:
+  enabled: true
+  instances: 1
+  pooler:
+    enabled: false
+```
+
+In `loco-worker.yaml`:
+
+```yaml
+envoyProxy:
+  autoscaling:
+    minReplicas: 1
+metrics-server:
+  replicas: 1
+controller:
+  replicas: 1
+builds:
+  controller:
+    replicas: 1
+workloadCollector:
+  replicaCount: 1
+```
+
+Merge them into the keys the files already have. Set them before the first installation: an installed OpenBao of three nodes loses quorum when scaled to one.
+
 ### Worker nodes
 
 Every app Pod runs in its own Linux user namespace. Worker nodes need Kubernetes 1.35, Linux 6.3 and containerd 2.0 or CRI-O 1.25, or newer, and a kernel that allows user namespaces; see [application worker requirements](../operations/self-hosting.md#application-worker-requirements).
@@ -78,6 +132,25 @@ Set `web.clientId` on the dashboard issuer in the API environment Secret's `AUTH
 - **Google.** Use a **Web application** client and set `web.clientSecret`. [Google OpenID Connect setup](https://developers.google.com/identity/openid-connect/openid-connect)
 
 The API exchanges the sign-in code and sets Loco session cookies. The control-plane chart routes dashboard RPCs through `/api` on the dashboard origin.
+
+### An identity provider on the control-plane cluster
+
+A provider such as Dex can run on the control-plane cluster, behind the control plane's gateway. The control plane installs and becomes ready without reaching it; signing in needs it.
+
+1. In `loco-control-plane.yaml`, add a listener for the provider's hostname that admits routes from its namespace:
+
+   ```yaml
+   gateway:
+     extraListeners:
+       - hostname: auth.example.com
+         namespaces: [dex]
+   ```
+
+2. [Install](#install) the control plane and create its DNS records, which include this hostname.
+3. Start the provider, with an HTTPRoute for the hostname whose parent is the Gateway `loco-control-plane` in `loco-system`. If a NetworkPolicy restricts traffic to the provider, it must admit the Envoy pods in `loco-system`.
+4. Install the worker, which signs you in through the provider.
+
+With the one directory of `locoadm init --single-cluster`, `install` goes on to the worker by itself. Start the provider before you approve the sign-in, and run the command again if the sign-in times out.
 
 ## Write the settings
 
@@ -164,7 +237,32 @@ Loco can run a zot registry for build images in the control plane. Uncomment the
 
 Buckets live in one RustFS pool on each worker that runs applications. The pool is off by default; set `objectStore.enabled: true` in the worker values to run it. A worker without it refuses bucket placements with a configuration error. The agent reports whether the pool runs, and the API refuses a bucket in a region whose cluster runs none: the error reads "the region's cluster runs no object store to hold buckets". Setting it back to `false` blocks the delete of every bucket placement created while it ran: the placement stays with a configuration error until the pool runs again, and the controller then deletes the bucket, its objects and its keys. Removing the placement's `loco.io/bucket-cleanup` finalizer by hand ends the delete at once and leaves them in the pool's volumes. Each bucket is served over HTTPS at `s3.<region>.<app domain>/<bucket>`, by path-style addressing, and at `<bucket>.s3.<region>.<app domain>`, by virtual-hosted addressing. `<region>` is the worker's `global.region`, which must then be a single DNS label such as `us-ca-1`. For each app domain the chart adds two Gateway HTTPS listeners, one for `s3.<region>.<app domain>` and one for `*.s3.<region>.<app domain>`, each with its own Certificate, so the DNS-01 solver issues two more certificates. With `certManager.existingTLSSecret`, set `objectStore.existingTLSSecret` to a Secret in the worker's namespace whose certificate covers both names of every app domain; a certificate with only the wildcard leaves clients that use path-style addressing with a certificate error. Both S3 listeners then serve that one certificate, so Envoy Gateway serves them over HTTP/1.1 only. Point `s3.<region>.<app domain>` and `*.s3.<region>.<app domain>` at the worker gateway: a DNS wildcard does not match the name it sits under, so each needs a record. With [DNS records](#dns-records) on, the control plane publishes both. A Gateway holds at most 64 listeners, so a worker with the object store serves up to 16 app domains.
 
-`objectStore.nodes` sets the pool's pods and `objectStore.disksPerNode`, `objectStore.diskSize` and `objectStore.storageClassName` each pod's disks; every disk is its own volume, and RustFS refuses two disks on one device. The default, four pods with one disk each, keeps reading and writing with one pod down; a pool of more than one pod needs that many nodes, one pod on each. One pod needs at least two disks, which suits small installs: RustFS runs one disk alone only as a plain path that can never gain a second pool, so the chart refuses that layout. Every restart of a one-pod pool is a full outage, which grows with the bucket count while RustFS loads every bucket's keys (about 45 seconds at 11,000 buckets). Every pool renders in the URL form, so an operator can grow it by appending a second pool to its `RUSTFS_VOLUMES`. On kind, where every volume is a directory on one disk, set `objectStore.allowSharedDevice: true`; it turns off RustFS's check that each disk is its own device. The controller generates the pool's root keys and an IAM master key, which encrypts every bucket's secret keys on the pool's volumes, into the Secret `loco-object-store-root` in the worker's namespace; they never leave the cluster, and the volumes and that Secret stay when the chart is removed. Back that Secret up with the cluster: without its master key, the pool cannot read any bucket's keys. A multipart upload left unfinished for a day is deleted, by each bucket's lifecycle rule and by the pool's own sweep (`objectStore.staleUploadsExpiry`, checked every `objectStore.staleUploadsCleanupInterval`). Until then its parts count toward no bucket's size, so watch the pool's disk usage. Buckets carry no RustFS quota. While an organization stores its [bucket storage limit](../operations/buckets.md#organization-bucket-storage) or more, the API marks each of its bucket placements `orgStorageFull`, and the controller swaps each bucket's policy for one that allows reading, listing and deleting only, then restores the full policy once the API clears the mark. RustFS serves some paths itself before any bucket, and the gateway answers 404 for the ones that are not S3: an object whose key starts with `rustfs/admin`, `minio/admin`, `rustfs/rpc`, `node_service.NodeService`, `rustfs/console`, `profile`, `iceberg/v1` or `_iceberg/v1`, followed by `/` or nothing, cannot be reached at the bucket's own address. RustFS also answers `health`, `favicon.ico` and the Apple touch icons itself, so objects with those keys are out of reach there too. Path-style requests, whose path starts with the bucket, reach all of them. The gateway's access logs of bucket requests carry the bucket name as `loco.resource.id`, no workspace, and signed URL credentials replaced with `REDACTED`.
+`objectStore.nodes` sets the pool's pods and `objectStore.disksPerNode`, `objectStore.diskSize` and `objectStore.storageClassName` each pod's disks; every disk is its own volume, and RustFS refuses two disks on one device. The default, four pods with one disk each, keeps reading and writing with one pod down; a pool of more than one pod needs that many nodes, one pod on each. One pod needs at least two disks, which suits small installs: RustFS runs one disk alone only as a plain path that can never gain a second pool, so the chart refuses that layout. Every restart of a one-pod pool is a full outage, which grows with the bucket count while RustFS loads every bucket's keys (about 45 seconds at 11,000 buckets). Every pool renders in the URL form, so an operator can grow it by appending a second pool to its `RUSTFS_VOLUMES`. On kind, where every volume is a directory on one disk, set `objectStore.allowSharedDevice: true`; it turns off RustFS's check that each disk is its own device, as on [nodes with one disk](#nodes-with-one-disk). The controller generates the pool's root keys and an IAM master key, which encrypts every bucket's secret keys on the pool's volumes, into the Secret `loco-object-store-root` in the worker's namespace; they never leave the cluster, and the volumes and that Secret stay when the chart is removed. Back that Secret up with the cluster: without its master key, the pool cannot read any bucket's keys. A multipart upload left unfinished for a day is deleted, by each bucket's lifecycle rule and by the pool's own sweep (`objectStore.staleUploadsExpiry`, checked every `objectStore.staleUploadsCleanupInterval`). Until then its parts count toward no bucket's size, so watch the pool's disk usage. Buckets carry no RustFS quota. While an organization stores its [bucket storage limit](../operations/buckets.md#organization-bucket-storage) or more, the API marks each of its bucket placements `orgStorageFull`, and the controller swaps each bucket's policy for one that allows reading, listing and deleting only, then restores the full policy once the API clears the mark. RustFS serves some paths itself before any bucket, and the gateway answers 404 for the ones that are not S3: an object whose key starts with `rustfs/admin`, `minio/admin`, `rustfs/rpc`, `node_service.NodeService`, `rustfs/console`, `profile`, `iceberg/v1` or `_iceberg/v1`, followed by `/` or nothing, cannot be reached at the bucket's own address. RustFS also answers `health`, `favicon.ico` and the Apple touch icons itself, so objects with those keys are out of reach there too. Path-style requests, whose path starts with the bucket, reach all of them. The gateway's access logs of bucket requests carry the bucket name as `loco.resource.id`, no workspace, and signed URL credentials replaced with `REDACTED`.
+
+#### Nodes with one disk
+
+On two nodes with one disk each, run one pod on each:
+
+```yaml
+objectStore:
+  enabled: true
+  nodes: 2
+  disksPerNode: 1
+```
+
+The pool holds about one disk's worth of objects. With one node down, reads work and writes fail with 503 until the node returns.
+
+On a single node with one disk, run one pod with two volumes on that disk:
+
+```yaml
+objectStore:
+  enabled: true
+  nodes: 1
+  disksPerNode: 2
+  allowSharedDevice: true
+```
+
+`allowSharedDevice` turns off RustFS's check that each volume of a pod is on its own device. Every file is stored twice on the one disk, and losing that disk loses every bucket. Leave it off on a node with several disks, where two volumes on one disk fail together.
 
 #### One hostname for buckets
 
@@ -223,7 +321,7 @@ With cert-manager, the control plane issues one Certificate per Gateway hostname
 
 ### DNS records
 
-The control plane can publish every DNS record Loco needs, so no worker runs external-dns. Workers still solve their certificates' DNS-01 challenges with the [solver credentials](#configure-certificate-solvers). Set `dns.enabled: true` and `dns.domains` in the control-plane values, and `externalDns.enabled: true` with your provider's [external-dns settings](https://github.com/kubernetes-sigs/external-dns/tree/master/charts/external-dns) to install external-dns beside the control plane:
+The control plane can publish every DNS record Loco needs, so no worker runs external-dns. `dns.enabled` publishes each gateway's own address, so behind a tunnel leave it off and point the names at the tunnel. Workers still solve their certificates' DNS-01 challenges with the [solver credentials](#configure-certificate-solvers). Set `dns.enabled: true` and `dns.domains` in the control-plane values, and `externalDns.enabled: true` with your provider's [external-dns settings](https://github.com/kubernetes-sigs/external-dns/tree/master/charts/external-dns) to install external-dns beside the control plane:
 
 ```yaml
 dns:
@@ -291,6 +389,8 @@ An AWS Network Load Balancer with `instance` targets keeps the client's address 
 
 **Trusted addresses.** Envoy believes any PROXY header, so only the load balancer may reach the gateway. A NetworkPolicy admits only the `trustedCIDRs` to the gateway's listeners, through its node ports too. The ranges must not contain pod addresses, or an app could name any client: with the AWS VPC CNI, pods share the VPC's subnets, so list the load balancer's own subnets and run no pods in them. The policy needs a CNI that enforces NetworkPolicy. The Service must use `externalTrafficPolicy: Local`, Envoy Gateway's default; both charts refuse `proxyProtocol` with `Cluster`.
 
+**A proxy that sets `X-Forwarded-For`.** A reverse proxy in front of the control plane's gateway that ends the client's connection and names the client in `X-Forwarded-For`, such as `cloudflared` for a Cloudflare Tunnel, is a second hop: the gateway appends the address the proxy connected from. Set `api.trustedProxyHops: 2` in `loco-control-plane.yaml`, in place of the default `1` for the gateway alone, and sessions and the audit log show the visitor's address. The gateway's access logs still show the proxy's address as `downstream_remote_address`. The value is trustworthy only when the gateway is reachable through the proxy alone: a client that connects to the gateway directly can name any address.
+
 **HTTP/3.** The worker chart refuses `envoyProxy.http3` together with `envoyProxy.proxyProtocol`, since Envoy cannot read the header over UDP.
 
 When the control plane and a worker share a cluster, upgrade both charts to a release with `proxyProtocol` before you set it on either. Turn it off before you roll either chart back to a release without it.
@@ -350,6 +450,8 @@ Create the records and wait until the API answers over HTTPS, which `curl -f htt
 ```sh
 locoadm install ./loco/worker --kube-context worker --name worker-1
 ```
+
+Without a terminal, such as in a script, add `--device` to the worker's `install`: it prints a link and a code that lasts 10 minutes, then waits for you to approve the sign-in in a browser.
 
 `install` signs you in when no session exists, registers the cluster under `--name`, which defaults to the directory's name, delivers its join token and installs the worker chart. It then prints the DNS records of the app domains; create them unless the control plane has `dns.enabled`. [Cluster enrollment](cluster-attachment.md) describes registration and tokens.
 

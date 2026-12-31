@@ -410,8 +410,9 @@ objectStore:
   # Disks per pod. Each disk is its own volume; RustFS refuses two disks on one device.
   # @schema type: integer; minimum: 1
   disksPerNode: 1
-  # Lets the disks share a device, which RustFS refuses otherwise. Only for kind and tests, where every
-  # volume is a directory on one disk; a real pool loses its redundancy with it.
+  # Lets the disks share a device, which RustFS refuses otherwise. For one node with one disk (nodes 1,
+  # disksPerNode 2), where every file is stored twice on that disk and losing it loses every bucket, and
+  # for kind and tests. Leave it off on a node with several disks: volumes on one disk fail together.
   allowSharedDevice: false
   # Size of each disk. A pool holds about nodes x disksPerNode x diskSize, less the erasure-code parity.
   diskSize: 100Gi
