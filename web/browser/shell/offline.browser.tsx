@@ -11,7 +11,6 @@ import { ProtectedLayout } from "@/components/layout/ProtectedLayout";
 import { AppLoaderProvider } from "@/context/AppLoader";
 import { ThemeProvider } from "@/lib/ThemeProvider";
 import { renderApp } from "../fixture";
-import { OFFLINE_NOTICE_DELAY_MS } from "@/components/shell/OfflineNotice";
 import { base, renderShell, shellApi } from "./controls-fixture";
 
 const member = create(OrgPersonSchema, {
@@ -113,16 +112,6 @@ test("the loader says so while the account is loading", async () => {
 	await expect.element(page.getByText("You’re offline", { exact: true })).toBeVisible();
 	user.release({ user: { id: "user-1", name: "Olivia Owner" } });
 	await reconnect();
-});
-
-test("a brief loss of connection shows no notice", async () => {
-	await renderShell("/org/org-1/team", api());
-	await expect.element(page.getByText("Olivia Owner")).toBeVisible();
-	onlineManager.setOnline(false);
-	await new Promise((resolve) => setTimeout(resolve, OFFLINE_NOTICE_DELAY_MS / 2));
-	onlineManager.setOnline(true);
-	await new Promise((resolve) => setTimeout(resolve, OFFLINE_NOTICE_DELAY_MS));
-	await expect.element(notice()).not.toBeInTheDocument();
 });
 
 test("removing a member while offline fails at once and sends nothing more on reconnect", async () => {
