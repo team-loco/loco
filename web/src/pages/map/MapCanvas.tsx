@@ -11,7 +11,7 @@ import type { DetailsHandle } from "./details-handle";
 import { lineKey, type MapLayout } from "./geometry";
 import { INTERNET, isBad, type Graph, type MapEdge, type MapNode } from "./graph";
 import { LineDetails } from "./LineDetails";
-import { MapBox, boxStyle, originStyle } from "./MapBox";
+import { MapBox } from "./MapBox";
 import { MapLine } from "./MapLine";
 import { pointing } from "./pointing";
 import type { MapScope } from "./useServiceMap";
@@ -129,9 +129,8 @@ export function MapCanvas({
 	return (
 		<div ref={ref} className="relative m-auto shrink-0" style={{ width: width * zoom, height: height * zoom }}>
 			<div
-				className="absolute top-0 left-0 origin-top-left"
-				// Boxes are placed from the map's origin, so the others stay put when a drag grows the area around them.
-				style={{ width, height, transform: `scale(${String(zoom)})`, ...originStyle({ x, y }) }}
+				className="absolute top-0 left-0 origin-top-left overflow-clip"
+				style={{ width, height, transform: `scale(${String(zoom)})` }}
 			>
 				<svg
 					width={width}
@@ -183,39 +182,42 @@ export function MapCanvas({
 							);
 						})}
 				</svg>
-				{graph.nodes.map((node) => {
-					const at = positions.get(node.id);
-					if (at === undefined) return null;
-					return (
-						<MapBox
-							key={node.id}
-							id={triggerId(node.id)}
-							node={node}
-							at={at}
-							size={size}
-							details={popover}
-							compact={compact}
-							faded={faded(node.id)}
-							held={node.id === held}
-							onPoint={setActive}
-						/>
-					);
-				})}
-				{internet !== undefined && (
-					<div
-						role="group"
-						aria-label="Internet"
-						{...pointing(INTERNET, setActive)}
-						className={cn(
-							"absolute block overflow-hidden bg-panel outline-1 outline-fg4 -outline-offset-1 outline-dashed",
-							compact ? "rounded-control" : "rounded-card",
-							pointed !== null && !near.has(INTERNET) && "opacity-30",
-						)}
-						style={boxStyle(internet, size)}
-					>
-						<InternetBody compact={compact} />
-					</div>
-				)}
+				{/* The map's origin, which the boxes are placed from: a drag that grows the area around them moves only this. */}
+				<div className="absolute" style={{ transform: `translate(${String(-x)}px, ${String(-y)}px)` }}>
+					{graph.nodes.map((node) => {
+						const at = positions.get(node.id);
+						if (at === undefined) return null;
+						return (
+							<MapBox
+								key={node.id}
+								id={triggerId(node.id)}
+								node={node}
+								at={at}
+								size={size}
+								details={popover}
+								compact={compact}
+								faded={faded(node.id)}
+								held={node.id === held}
+								onPoint={setActive}
+							/>
+						);
+					})}
+					{internet !== undefined && (
+						<div
+							role="group"
+							aria-label="Internet"
+							{...pointing(INTERNET, setActive)}
+							className={cn(
+								"absolute block overflow-hidden bg-panel outline-1 outline-fg4 -outline-offset-1 outline-dashed",
+								compact ? "rounded-control" : "rounded-card",
+								pointed !== null && !near.has(INTERNET) && "opacity-30",
+							)}
+							style={{ left: internet.x, top: internet.y, width: size.width, height: size.height }}
+						>
+							<InternetBody compact={compact} />
+						</div>
+					)}
+				</div>
 				<Popover handle={popover}>{({ payload }) => content(payload)}</Popover>
 			</div>
 		</div>

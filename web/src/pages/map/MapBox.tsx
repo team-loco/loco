@@ -1,4 +1,4 @@
-import { memo, type CSSProperties } from "react";
+import { memo } from "react";
 
 import { RegionChip } from "@/components/design/PlacementChips";
 import { PopoverTrigger } from "@/components/design/Popover";
@@ -67,18 +67,6 @@ function PillBody({ node, statusId }: { node: MapNode; statusId: string }) {
 /** The ID of the box an element is part of. */
 export const boxAt = (element: Element) => element.closest("[data-box]")?.getAttribute("data-box") ?? undefined;
 
-/** Tells the boxes inside an element which point of the map is its top left corner. */
-export const originStyle = ({ x, y }: Point) =>
-	({ "--map-x": `${String(x)}px`, "--map-y": `${String(y)}px` }) as CSSProperties;
-
-/** Puts a box at its place on the map. */
-export const boxStyle = ({ x, y }: Point, { width, height }: MapSize): CSSProperties => ({
-	left: `calc(${String(x)}px - var(--map-x))`,
-	top: `calc(${String(y)}px - var(--map-y))`,
-	width,
-	height,
-});
-
 /** A resource's box, which opens its details. It draws again only when one of its props changes. */
 export const MapBox = memo(function MapBox({
 	id,
@@ -119,7 +107,7 @@ export const MapBox = memo(function MapBox({
 				faded && "opacity-30",
 				held && "z-10 shadow-pop",
 			)}
-			style={boxStyle(at, size)}
+			style={{ left: at.x, top: at.y, width: size.width, height: size.height }}
 		>
 			{compact ? <PillBody node={node} statusId={statusId} /> : <CardBody node={node} statusId={statusId} />}
 		</PopoverTrigger>
