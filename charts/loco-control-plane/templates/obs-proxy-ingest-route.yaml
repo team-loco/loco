@@ -14,6 +14,9 @@ spec:
         - path:
             type: PathPrefix
             value: /v1/
+      # The worker collectors' request timeout; Envoy's default is 15s.
+      timeouts:
+        request: 30s
       backendRefs:
         - name: {{ .Release.Name }}-obs-proxy-ingest
           port: {{ .Values.obsProxy.ingest.httpPort }}

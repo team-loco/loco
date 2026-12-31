@@ -177,6 +177,7 @@ tests:
           path: spec.rules
           value:
             - matches: [{path: {type: PathPrefix, value: /v1/}}]
+              timeouts: {request: 30s}
               backendRefs: [{name: loco-control-plane-obs-proxy-ingest, port: 14318}]
             - matches: [{path: {type: Exact, value: /readyz}, method: GET}]
               backendRefs: [{name: loco-control-plane-obs-proxy-ingest, port: 18080}]
