@@ -219,6 +219,45 @@ func TestParseAgentConfigControlPlaneURL(t *testing.T) {
 	}
 }
 
+func TestParseAgentConfigControlPlaneAddress(t *testing.T) {
+	for _, test := range []struct {
+		url, address string
+		want         error
+	}{
+		{testControlPlaneURL, "", nil},
+		{testControlPlaneURL, "loco-control-plane.loco-system.svc:443", nil},
+		{testControlPlaneURL, "10.96.0.10:443", nil},
+		{testControlPlaneURL, "loco-control-plane.loco-system.svc", errInvalidAddress},
+		{testControlPlaneURL, "https://gateway.loco-system.svc:443", errInvalidAddress},
+		{testControlPlaneURL, "gateway.loco-system.svc:https", errInvalidAddress},
+		{testControlPlaneURL, "gateway.loco-system.svc:0", errInvalidAddress},
+		{testControlPlaneURL, "gateway.loco-system.svc:65536", errInvalidAddress},
+		{testControlPlaneURL, "gateway_1:443", errInvalidAddress},
+		{testControlPlaneURL, "gateway..svc:443", errInvalidAddress},
+		{testControlPlaneURL, "[fd00::10]:443", errInvalidAddress},
+		{testControlPlaneURL, ":443", errInvalidAddress},
+		{"http://api.loco.test", "gateway.loco-system.svc:80", errAddressCleartext},
+	} {
+		t.Run(test.url+" at "+test.address, func(t *testing.T) {
+			env := agentEnv()
+			env[envControlPlaneURL], env[envControlPlaneAddress] = test.url, test.address
+			cfg, err := parseAgentConfig(lookup(env), testAgentVersion)
+			if !errors.Is(err, test.want) {
+				t.Fatalf("err = %v, want %v", err, test.want)
+			}
+			if err != nil {
+				if !strings.Contains(err.Error(), envControlPlaneAddress) {
+					t.Errorf("err = %v, want it to name %s", err, envControlPlaneAddress)
+				}
+				return
+			}
+			if cfg.ControlPlaneAddress != test.address {
+				t.Errorf("address = %q, want %q", cfg.ControlPlaneAddress, test.address)
+			}
+		})
+	}
+}
+
 func TestIsCleartext(t *testing.T) {
 	for value, want := range map[string]bool{
 		"http://localhost:8080": true,

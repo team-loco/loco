@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"sigs.k8s.io/yaml"
+
+	"github.com/team-loco/loco/tools/internal/chartvalues"
 )
 
 var (
@@ -42,6 +44,11 @@ func verifyTLSMinimum(ctx context.Context, hostname string) (result error) {
 	if err = os.WriteFile(path, []byte(values), 0600); err != nil {
 		return err
 	}
+	if err = chartvalues.Merge(filepath.Join(installationDirectory(), workerRelease+".yaml"), []byte(
+		"env: {CONTROL_PLANE_URL: 'https://"+fixtureAPIHost+"'}\nagent: {controlPlaneAddress: '"+gatewayServiceAddress+"'}\n",
+	)); err != nil {
+		return err
+	}
 	if err = upgradePlatform(ctx, installationDirectory()); err != nil {
 		return err
 	}
@@ -60,7 +67,10 @@ func verifyTLSMinimum(ctx context.Context, hostname string) (result error) {
 			return fmt.Errorf("TLS for %s: %w", target.serverName, err)
 		}
 	}
-	return requireNoHTTP3(ctx)
+	if err := requireNoHTTP3(ctx); err != nil {
+		return err
+	}
+	return verifyAgentAddress(ctx)
 }
 
 // requireNoHTTP3 checks that the worker's Envoy Service serves TCP 443 and, with HTTP/3 off, no UDP 443.

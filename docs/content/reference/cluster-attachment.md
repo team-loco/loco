@@ -50,6 +50,33 @@ With [DNS records](installation.md#dns-records) on, the control plane points the
 
 The agent and the API exchange heartbeats, inventories and deployments over one HTTP/2 stream that stays open and carries messages both ways at once. Every proxy between them must pass the agent's messages on as they arrive. Behind a proxy that holds them back, the agent registers but its heartbeats never reach the API, and the region stays unavailable. Hostnames on a Cloudflare Tunnel do this. Give the agent a path to the control plane's gateway that avoids the tunnel.
 
+### Control plane and worker on one cluster
+
+The public name of the API may not work well from inside the cluster: it can lead through a proxy that holds messages back, or to a load balancer that pods cannot reach. On one cluster, `agent.controlPlaneAddress` has the agent connect to the Service of the control plane's gateway. With both charts in `loco-system`, the worker's values are:
+
+```yaml
+env:
+  CONTROL_PLANE_URL: https://api.example.com
+agent:
+  controlPlaneAddress: loco-control-plane.loco-system.svc:443
+```
+
+The control plane's values need nothing for it:
+
+```yaml
+controlPlaneHostname: api.example.com
+```
+
+`locoadm init --single-cluster` writes the address. By default the agent connects to the address of `CONTROL_PLANE_URL`. The Service has the name in the control plane's `gateway.service.name`, or in `gateway.name`, `loco-control-plane` by default, and the namespace in `gatewayNamespace`.
+
+`CONTROL_PLANE_URL` stays the public HTTPS URL. The agent asks the gateway for that hostname and verifies its certificate, so the gateway needs a certificate for the API's public hostname that the agent trusts, such as one from Let's Encrypt. Remove the address when only an outside proxy trusts the certificate, such as a CDN's origin certificate: `locoadm` cannot check that. The agent refuses to start when the address is not a host and a port, or when `CONTROL_PLANE_URL` is not HTTPS.
+
+The address covers what the agent sends to the API: registration, the sync stream and requests for registry credentials and ingest tokens. Telemetry collectors, builds and image pulls connect to the public hostnames of the ingest, the registry and the API.
+
+Do not set it together with the control plane's [`gateway.proxyProtocol.mode`](installation.md#client-addresses), `optional` or `required`: the gateway then admits only the load balancer. `locoadm check` and `install` refuse the two in one directory. There they also refuse an address that names another Service than the gateway's, and a gateway that is off or serves no TLS. They cannot compare the values files when they are in different directories, as in a Flux repository.
+
+### Check the stream
+
 The agent logs `sync stream connected` once the API answers its inventory. After two heartbeat intervals without an answer it logs a warning that starts with `the API has not answered the inventory`:
 
 ```sh

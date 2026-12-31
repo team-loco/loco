@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	example "github.com/team-loco/loco/examples/gitops"
+	"github.com/team-loco/loco/internal/platformrelease"
 )
 
 // Options selects the directories Init writes.
@@ -87,6 +88,18 @@ const sharedIssuer = `certManager:
     create: false
 `
 
+// gatewayService is the Service Envoy Gateway creates for the control plane's Gateway, named after gateway.name in the
+// loco-control-plane chart.
+const gatewayService = "loco-control-plane"
+
+// sharedAddress is the worker's agent setting on a cluster whose control plane runs beside it.
+const sharedAddress = `agent:
+  # The Service of the control plane's gateway, which the agent connects to for env.CONTROL_PLANE_URL. Remove it to
+  # connect to the URL's public address, such as when loco-control-plane.yaml sets gateway.proxyProtocol, or when only
+  # an outside proxy such as a CDN trusts the gateway's certificate.
+  controlPlaneAddress: ` + gatewayService + "." + platformrelease.Namespace + `.svc:443
+`
+
 // singleCluster moves both clusters' files into the directory name.
 func singleCluster(files map[string][]byte, name string) map[string][]byte {
 	combined := map[string][]byte{}
@@ -94,6 +107,7 @@ func singleCluster(files map[string][]byte, name string) map[string][]byte {
 		_, relative, _ := strings.Cut(file, "/")
 		if relative == workerValues {
 			settings, _, _ := bytes.Cut(data, []byte("certManager:\n"))
+			settings = bytes.Replace(settings, []byte("agent:\n"), []byte(sharedAddress), 1)
 			data = slices.Concat(settings, []byte(sharedIssuer))
 		}
 		combined[path.Join(name, relative)] = data

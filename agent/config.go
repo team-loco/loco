@@ -5,10 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"strconv"
 	"strings"
 	"time"
+
+	"k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/team-loco/loco/agent/pkg/telemetrytoken"
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
@@ -20,6 +23,7 @@ import (
 
 const (
 	envControlPlaneURL          = "CONTROL_PLANE_URL"
+	envControlPlaneAddress      = "LOCO_CONTROL_PLANE_ADDRESS"
 	envJoinTokenFile            = "LOCO_JOIN_TOKEN_FILE"  //nolint:gosec
 	envJoinToken                = "LOCO_JOIN_TOKEN"       //nolint:gosec
 	envKeySecret                = "LOCO_AGENT_KEY_SECRET" //nolint:gosec
@@ -70,6 +74,10 @@ var (
 	errInvalidInteger  = errors.New("must be a positive integer")
 	errInvalidAuth     = errors.New("must be static or token")
 	errInvalidRole     = errors.New("must be apps, builds or all")
+	errInvalidAddress  = errors.New(
+		"must be a DNS name or IPv4 address and a port, such as gateway.loco-system.svc:443",
+	)
+	errAddressCleartext = errors.New("needs an https:// " + envControlPlaneURL)
 )
 
 var version string
@@ -82,8 +90,10 @@ var clusterRoles = map[string]clusterv1.ClusterRole{
 }
 
 type Config struct {
-	LogLevel                 slog.Level
-	ControlPlaneURL          string
+	LogLevel        slog.Level
+	ControlPlaneURL string
+	// ControlPlaneAddress is the host:port the agent connects to for ControlPlaneURL, empty for the URL's own.
+	ControlPlaneAddress      string
 	JoinToken                string
 	JoinTokenFile            string
 	KeySecret                string
@@ -136,6 +146,18 @@ func (c *Config) RegistryTokenMode() bool {
 	return c.RegistryAuth == locoControllerV1.RegistryAuthToken
 }
 
+func isHostPort(address string) bool {
+	host, rawPort, err := net.SplitHostPort(address)
+	if err != nil {
+		return false
+	}
+	port, err := strconv.ParseUint(rawPort, 10, 16)
+	if err != nil || port == 0 {
+		return false
+	}
+	return len(validation.IsDNS1123Subdomain(host)) == 0
+}
+
 func newAgentConfig() *Config {
 	agentVersion := buildinfo.Version(version)
 	cfg, err := parseAgentConfig(os.Getenv, agentVersion)
@@ -178,6 +200,14 @@ func parseAgentConfig(getenv func(string) string, agentVersion string) (*Config,
 	}
 	if _, err := endpointurl.Parse(cfg.ControlPlaneURL); err != nil {
 		return nil, fmt.Errorf("%s: %w", envControlPlaneURL, err)
+	}
+	if cfg.ControlPlaneAddress = getenv(envControlPlaneAddress); cfg.ControlPlaneAddress != "" {
+		if isCleartext(cfg.ControlPlaneURL) {
+			return nil, fmt.Errorf("%s %w", envControlPlaneAddress, errAddressCleartext)
+		}
+		if !isHostPort(cfg.ControlPlaneAddress) {
+			return nil, fmt.Errorf("%s %q %w", envControlPlaneAddress, cfg.ControlPlaneAddress, errInvalidAddress)
+		}
 	}
 	appDomains, err := requireEnv(getenv, envAppDomains)
 	if err != nil {

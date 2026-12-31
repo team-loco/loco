@@ -1,15 +1,18 @@
 package install
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	"helm.sh/helm/v4/pkg/chart/v2/loader"
 	chartutil "helm.sh/helm/v4/pkg/chart/v2/util"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/yaml"
 
 	"github.com/team-loco/loco/cmd/internal/starter"
@@ -125,10 +128,12 @@ func TestCheckComparesTheSettingsBothChartsHold(t *testing.T) {
 			"controlPlaneHostname is api.loco.test, and env.CONTROL_PLANE_URL in loco-worker.yaml is " +
 				"https://api.svc-eu.loco.test",
 		},
-		"Service":                 {"global: {exporter: {endpoint: 'http://ingest:4318'}}", ""},
-		"Service in a namespace":  {"global: {exporter: {endpoint: 'http://ingest.loco-system.svc:4318'}}", ""},
-		"Service's full hostname": {"env: {CONTROL_PLANE_URL: 'http://api.loco-system.svc.cluster.local'}", ""},
-		"API below a path":        {"env: {CONTROL_PLANE_URL: 'https://api.loco.test/api'}", ""},
+		"Service":                {"global: {exporter: {endpoint: 'http://ingest:4318'}}", ""},
+		"Service in a namespace": {"global: {exporter: {endpoint: 'http://ingest.loco-system.svc:4318'}}", ""},
+		"Service's full hostname": {
+			"{env: {CONTROL_PLANE_URL: 'http://api.loco-system.svc.cluster.local'}, agent: {controlPlaneAddress: ''}}", "",
+		},
+		"API below a path": {"env: {CONTROL_PLANE_URL: 'https://api.loco.test/api'}", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			directory := fillIn(t, initialize(t, true))
@@ -146,6 +151,87 @@ func TestCheckComparesTheSettingsBothChartsHold(t *testing.T) {
 				"make these values agree before installing:\nloco-control-plane.yaml: "+test.want)
 		})
 	}
+}
+
+func TestCheckRefusesAnAgentAddressTheGatewayDoesNotServe(t *testing.T) {
+	cluster, release := connect(t), locoRelease(t)
+	const (
+		service = "loco-control-plane.loco-system.svc:443"
+		remove  = "; remove agent.controlPlaneAddress from loco-worker.yaml"
+		proxied = "{gateway: {proxyProtocol: {mode: optional, trustedCIDRs: [192.0.2.0/24]}}}"
+	)
+	for name, test := range map[string]struct{ controlPlane, address, want string }{
+		"gateway's Service":     {"{}", service, ""},
+		"Service's full name":   {"{}", "loco-control-plane.loco-system.svc.cluster.local:443", ""},
+		"no address":            {proxied, "", ""},
+		"address outside":       {proxied, "192.0.2.10:443", ""},
+		"Service's name is set": {"{gateway: {service: {name: edge}}}", "edge.loco-system.svc:443", ""},
+		"another gateway":       {"{gateway: {create: false}}", "edge.gateways.svc:443", ""},
+		"another Service": {
+			"{gateway: {service: {name: edge}}}", service, "loco-worker.yaml: agent.controlPlaneAddress is " + service +
+				", and the gateway of loco-control-plane.yaml is at edge.loco-system.svc:443",
+		},
+		"another namespace": {
+			"{gatewayNamespace: edge}", service, "loco-worker.yaml: agent.controlPlaneAddress is " + service +
+				", and the gateway of loco-control-plane.yaml is at loco-control-plane.edge.svc:443",
+		},
+		"another port": {
+			"{}", "loco-control-plane.loco-system.svc:8443", "loco-worker.yaml: agent.controlPlaneAddress is " +
+				"loco-control-plane.loco-system.svc:8443, and the gateway of loco-control-plane.yaml is at " + service,
+		},
+		"no gateway": {
+			"{gateway: {create: false}}", service, "loco-control-plane.yaml: gateway.create is false" + remove,
+		},
+		"no TLS": {
+			"{certManager: {enabled: false}}", service, "loco-control-plane.yaml: the gateway serves no TLS, with " +
+				"certManager.enabled false and gateway.tlsSecretName empty" + remove,
+		},
+		"PROXY protocol": {
+			proxied, service, "loco-control-plane.yaml: gateway.proxyProtocol.mode is optional, which admits only the " +
+				"load balancer to the gateway" + remove,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			directory := fillIn(t, initialize(t, true))
+			values, err := loader.LoadValues(strings.NewReader(test.controlPlane))
+			require.NoError(t, err)
+			directory.Values[ControlPlane] = loader.MergeMaps(directory.Values[ControlPlane], values)
+			directory.Values[Worker] = loader.MergeMaps(
+				directory.Values[Worker], map[string]any{"agent": map[string]any{"controlPlaneAddress": test.address}})
+
+			err = cluster.Check(t.Context(), directory, release)
+			if test.want == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.EqualError(t, err, "make these values agree before installing:\n"+test.want)
+		})
+	}
+}
+
+func TestSingleClusterAgentConnectsToTheGatewaysService(t *testing.T) {
+	directory := fillIn(t, initialize(t, true))
+	steps := Steps()
+	step := steps[slices.IndexFunc(steps, func(step Step) bool { return step.Release == ControlPlane })]
+	manifest, err := NewCharts().render(t.Context(), step, directory.Values[ControlPlane], locoRelease(t))
+	require.NoError(t, err)
+	objects, err := decodeObjects([]byte(manifest))
+	require.NoError(t, err)
+	var service string
+	for _, object := range objects {
+		if object.GetKind() != "Gateway" {
+			continue
+		}
+		listeners, _, err := unstructured.NestedSlice(object.Object, "spec", "listeners")
+		require.NoError(t, err)
+		for _, item := range listeners {
+			if listener, ok := item.(map[string]any); ok && listener["hostname"] == "api.loco.test" {
+				// Envoy Gateway gives the Service the Gateway's name and namespace.
+				service = fmt.Sprintf("%s.%s.svc:%v", object.GetName(), object.GetNamespace(), listener["port"])
+			}
+		}
+	}
+	require.Equal(t, service, setting(directory.Values[Worker], agentAddress))
 }
 
 func TestPlaceholdersNameThePathOfEachHostname(t *testing.T) {

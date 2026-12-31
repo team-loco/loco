@@ -1,5 +1,8 @@
 env:
   CONTROL_PLANE_URL: http://api.{{ .Domain }}:{{ .AppPort }}
+agent:
+  # The gateway serves plain HTTP here.
+  controlPlaneAddress: ""
 metrics-server:
   enabled: true
   args: [--kubelet-insecure-tls]
