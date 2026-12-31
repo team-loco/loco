@@ -304,8 +304,9 @@ func (s *AgentServer) recordHeartbeat(
 		}
 		silentSince := previous.SilentSince
 		// A row without a silence holds a last heartbeat.
-		if silentSince == nil && cluster.IsActive &&
-			at.Sub(*previous.LastHeartbeat) > ClusterSilentAfter(s.heartbeatInterval) {
+		missedSilence := silentSince == nil && cluster.IsActive &&
+			at.Sub(*previous.LastHeartbeat) > ClusterSilentAfter(s.heartbeatInterval)
+		if missedSilence {
 			silentSince = previous.LastHeartbeat
 			if err = event(events.ClusterSilent, map[string]any{}); err != nil {
 				return err
