@@ -333,13 +333,15 @@ export function DeploymentsSection({
 		environmentId: environmentId ?? "",
 		...(buildFilter === null ? {} : { buildId: buildFilter }),
 	};
+	const firstPageUnfiltered = deployPages.length === 0 && buildFilter === null;
+	const readsNewestPage = firstPageUnfiltered && deploySize === DEFAULT_PAGE_SIZE;
 	const history = useTokenPage(
 		listDeployments,
 		{ ...deploymentFilters, pageSize: deploySize, view: DeploymentListView.FULL },
 		deployPages,
 		{
 			enabled: environmentId !== undefined,
-			refetchInterval: REFRESH_MS,
+			refetchInterval: () => (readsNewestPage ? false : REFRESH_MS),
 			staleTime: REFRESH_MS,
 			placeholderData: keepPreviousData,
 		},

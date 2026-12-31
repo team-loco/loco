@@ -1,11 +1,14 @@
 import { useQueryState } from "nuqs";
 import { useInSystem } from "@/hooks/useInSystem";
 import { Scope } from "@gen/loco/token/v1/token_pb";
-import { useQuery as useConnectQuery } from "@connectrpc/connect-query";
+import { createConnectQueryKey, useQuery as useConnectQuery, useTransport } from "@connectrpc/connect-query";
 import { getResource } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 import { listOrgWorkspaces } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
-import { keepPreviousData } from "@tanstack/react-query";
+import { createClient } from "@connectrpc/connect";
+import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
+import { SHARED_STALE_MS } from "@/lib/query-policy";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
 	ArrowRightIcon,
 	Building2Icon,
@@ -52,7 +55,7 @@ import { useCopy } from "@/hooks/useCopy";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useWorkspace } from "@/hooks/useWorkspace";
-import { useResourceSearch } from "@/hooks/workspace-resources";
+import { pause, SEARCH_DEBOUNCE_MS, useResourceSearch } from "@/hooks/workspace-resources";
 import { scorePaletteItem } from "@/lib/command-palette";
 import { environmentStatus } from "@/lib/resource-status";
 import {
@@ -538,11 +541,22 @@ function useWorkspaceItems(query: string): PaletteItem[] {
 	const text = query.trim();
 	const enabled = text !== "" && activeOrgId !== null && !scopes.isLoading && scopes.orgMember(activeOrgId);
 	const newest = useConnectQuery(listOrgWorkspaces, { orgId, pageSize: PALETTE_WORKSPACES }, { enabled });
-	const matching = useConnectQuery(
-		listOrgWorkspaces,
-		{ orgId, pageSize: PALETTE_WORKSPACES, query: text },
-		{ enabled, placeholderData: keepPreviousData },
-	);
+	const transport = useTransport();
+	const request = { orgId, pageSize: PALETTE_WORKSPACES, query: text };
+	// Typing waits for a pause before it asks the server, as the resource search does.
+	const matching = useQuery({
+		queryKey: [
+			...createConnectQueryKey({ schema: listOrgWorkspaces, input: request, transport, cardinality: "finite" }),
+			"search",
+		],
+		queryFn: async ({ signal }) => {
+			await pause(SEARCH_DEBOUNCE_MS, signal);
+			return await createClient(WorkspaceService, transport).listOrgWorkspaces(request, { signal });
+		},
+		enabled,
+		staleTime: SHARED_STALE_MS,
+		placeholderData: keepPreviousData,
+	});
 	const workspaces = new Map(
 		[...(newest.data?.workspaces ?? []), ...(matching.data?.workspaces ?? [])].map((w) => [w.id, w]),
 	);

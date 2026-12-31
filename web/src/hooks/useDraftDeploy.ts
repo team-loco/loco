@@ -11,6 +11,7 @@ import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { DOMAIN_AVAILABILITY_KEY } from "@/hooks/useDomainAvailability";
 import { resolveDraftImage } from "@/hooks/useImageCheck";
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
+import { countCreatedResource } from "@/hooks/workspace-resources";
 import type { DeployPlan } from "@/lib/deploy-plan";
 import type { RetainedJob } from "@/lib/drafts";
 import { getErrorMessage, serverAnswered } from "@/lib/error-handler";
@@ -121,6 +122,7 @@ export function useDraftDeploy(
 			const { image } = await resolveDraftImage(queryClient, transport, workspaceId, plan.image);
 			const resources = createClient(ResourceService, transport);
 			const { resourceId } = await resources.createResource(plan.resource);
+			countCreatedResource(queryClient, transport, workspaceId);
 			onRetain?.({ resourceId, failure: "unconfirmed" });
 			try {
 				await deployments.createDeployment(plan.deployment(resourceId, { type: "image", image }, crypto.randomUUID()));
@@ -186,6 +188,7 @@ export function useDraftDeploy(
 		try {
 			if (done.resourceId === undefined) {
 				const created = await createClient(ResourceService, transport).createResource(plan.resource);
+				countCreatedResource(queryClient, transport, workspaceId);
 				done.resourceId = created.resourceId;
 				done.regions = plan.regions;
 				done.port = plan.port;

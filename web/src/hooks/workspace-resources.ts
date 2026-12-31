@@ -4,6 +4,7 @@ import { Code, ConnectError, createClient, type Transport } from "@connectrpc/co
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
 import { getResource, listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
+import { GetWorkspaceResponseSchema } from "@gen/loco/workspace/v1/workspace_pb";
 import {
 	ListWorkspaceResourcesResponseSchema,
 	ResourceOrder,
@@ -49,6 +50,19 @@ export async function invalidateWorkspaceResources(
 	);
 }
 
+/** Adds a resource created here to the workspace's cached resource count. */
+export function countCreatedResource(queryClient: QueryClient, transport: Transport, workspaceId: string) {
+	queryClient.setQueryData(
+		createConnectQueryKey({ schema: getWorkspace, input: { workspaceId }, transport, cardinality: "finite" }),
+		(cached) =>
+			cached?.workspace === undefined
+				? cached
+				: create(GetWorkspaceResponseSchema, {
+						workspace: { ...cached.workspace, resourceCount: (cached.workspace.resourceCount ?? 0) + 1 },
+					}),
+	);
+}
+
 /** Refreshes every view of the workspace's resources after their settings changed in an environment. */
 export async function invalidateResourceSettings(queryClient: QueryClient, transport: Transport, workspaceId: string) {
 	await Promise.all([
@@ -88,33 +102,39 @@ export function workspaceResourcesOptions(transport: Transport, workspaceId: str
 	});
 }
 
-/**
- * The workspace's resource with exactly this slug, or null when none has it. A `debounceMs` waits
- * that long before asking, so a lookup for text still being typed is cancelled by the next key.
- */
-export function resourceBySlugOptions(transport: Transport, workspaceId: string, slug: string, debounceMs = 0) {
+/** The workspace's resources holding each of `slugs`: the first is asked alone, the rest only when it is taken. */
+export function resourcesBySlugOptions(
+	transport: Transport,
+	workspaceId: string,
+	slugs: readonly string[],
+	debounceMs = 0,
+) {
 	const client = createClient(ResourceService, transport);
+	const holder = async (slug: string, signal: AbortSignal) => {
+		try {
+			const response = await client.getResource({ key: { case: "slugKey", value: { workspaceId, slug } } }, { signal });
+			return response.resource ?? null;
+		} catch (error) {
+			if (error instanceof ConnectError && error.code === Code.NotFound) return null;
+			throw error;
+		}
+	};
 	return queryOptions({
-		queryKey: [...workspaceResourcesKey(transport, workspaceId), "by-slug", slug] as const,
+		queryKey: [...workspaceResourcesKey(transport, workspaceId), "by-slug", slugs] as const,
 		queryFn: async ({ signal }) => {
 			await pause(debounceMs, signal);
-			try {
-				const response = await client.getResource(
-					{ key: { case: "slugKey", value: { workspaceId, slug } } },
-					{ signal },
-				);
-				return response.resource ?? null;
-			} catch (error) {
-				if (error instanceof ConnectError && error.code === Code.NotFound) return null;
-				throw error;
-			}
+			const [first, ...rest] = slugs;
+			const head = first === undefined ? null : await holder(first, signal);
+			if (head === null) return [];
+			const others = await Promise.all(rest.map(async (slug) => await holder(slug, signal)));
+			return [head, ...others.filter((r) => r !== null)];
 		},
-		enabled: workspaceId !== "" && slug !== "",
+		enabled: workspaceId !== "" && slugs.length > 0,
 		staleTime: SHARED_STALE_MS,
 	});
 }
 
-async function pause(ms: number, signal: AbortSignal) {
+export async function pause(ms: number, signal: AbortSignal) {
 	if (ms === 0) return;
 	await new Promise((resolve) => setTimeout(resolve, ms));
 	signal.throwIfAborted();
@@ -128,7 +148,7 @@ export function listFailure(error: Error | null, grantsOnly: boolean): Error | n
 	return grantsOnly && error !== null && ConnectError.from(error).code === Code.PermissionDenied ? null : error;
 }
 
-const SEARCH_DEBOUNCE_MS = 250;
+export const SEARCH_DEBOUNCE_MS = 250;
 
 /**
  * One page of the workspace's resources whose name, slug or description holds `text`, by name;

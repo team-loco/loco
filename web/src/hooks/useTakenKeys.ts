@@ -1,7 +1,7 @@
-import { useQueries } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useTransport } from "@connectrpc/connect-query";
 
-import { resourceBySlugOptions } from "@/hooks/workspace-resources";
+import { resourcesBySlugOptions } from "@/hooks/workspace-resources";
 import type { Draft } from "@/lib/drafts";
 import { slug } from "@/lib/slug";
 
@@ -20,8 +20,9 @@ export interface TakenKeys {
 
 /**
  * The names and slugs of the workspace's resources that clash with `candidates`, leaving out
- * resource `except`, plus the names and slugs of `drafts`. Each candidate costs one lookup of the
- * resource holding its slug, so the check does not depend on how many resources the workspace has.
+ * resource `except`, plus the names and slugs of `drafts`. A candidate costs one lookup of the
+ * resource holding its slug, so the check does not depend on how many resources the workspace has;
+ * the first candidate is looked up alone and the rest only when it is taken.
  */
 export function useTakenKeys(
 	workspaceId: string,
@@ -30,14 +31,14 @@ export function useTakenKeys(
 	except?: string,
 ): TakenKeys {
 	const transport = useTransport();
-	const slugs = [...new Set(candidates.map(slug).filter((s) => s !== ""))];
-	const lookups = useQueries({
-		queries: slugs.map((s) => resourceBySlugOptions(transport, workspaceId, s, TAKEN_DEBOUNCE_MS)),
-	});
-	const resources = lookups.flatMap((q) => (q.data == null || q.data.id === except ? [] : [q.data]));
-	const failed = lookups.some((q) => q.isError);
+	const draftSlugs = new Set(drafts.map((d) => d.slug));
+	const slugs = [...new Set(candidates.map(slug).filter((s) => s !== "" && !draftSlugs.has(s)))];
+	const lookup = useQuery(resourcesBySlugOptions(transport, workspaceId, slugs, TAKEN_DEBOUNCE_MS));
+	const resources = (lookup.data ?? []).filter((r) => r.id !== except);
+	const failed = lookup.isError;
+	const checked = slugs.length === 0 || !lookup.isPending;
 	return {
-		ready: !failed && lookups.every((q) => !q.isPending),
+		ready: !failed && checked,
 		problem: failed ? "Couldn't check whether this name is taken" : null,
 		names: new Set([...resources.map((r) => r.name), ...drafts.map((d) => d.name)]),
 		slugs: new Set([...resources.map((r) => r.slug), ...drafts.map((d) => d.slug)]),

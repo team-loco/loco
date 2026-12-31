@@ -45,6 +45,7 @@ describe("deploymentsRequest", () => {
 			environmentId: PRODUCTION_ID,
 			pageSize: 10,
 			view: DeploymentListView.FULL,
+			includeTotalCount: true,
 		});
 	});
 
