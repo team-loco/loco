@@ -590,3 +590,42 @@ test("retrying the workspace load keeps the error and its Retry button until the
 	await expect.element(page.getByRole("button", { name: `Deliveries for ${url}`, exact: true })).toBeVisible();
 	await expect.element(error).not.toBeInTheDocument();
 });
+
+const loaders = () => document.querySelectorAll('[data-slot="list-loader"]');
+const emptyHero = () => page.getByRole("heading", { name: "No webhooks yet", exact: true });
+const newWebhook = () => page.getByRole("button", { name: "New webhook", exact: true }).first();
+
+test("a list still loading shows the real header, one placeholder and no empty state until it answers", async () => {
+	const f = fixture(true);
+	const held = f.api.hold<{ webhooks: never[] }>();
+	f.api.on(WebhookService, { listWebhooks: async () => await held.response });
+	await setup(f);
+	await expect.element(page.getByRole("heading", { name: "Webhooks", exact: true })).toBeVisible();
+	await expect.poll(() => loaders().length).toBe(1);
+	await expect.element(emptyHero()).not.toBeInTheDocument();
+	held.release({ webhooks: [] });
+	await expect.element(emptyHero()).toBeVisible();
+	expect(loaders()).toHaveLength(0);
+});
+
+test("the create action is shown and disabled while the permissions or the limit are unknown", async () => {
+	const f = fixture();
+	const limits = f.api.hold<{ limits: { limits: { webhooksPerWorkspace: number } } }>();
+	f.api.on(OrgService, { getOrgLimits: async () => await limits.response });
+	await setup(f);
+	await expect.element(page.getByRole("button", { name: `Deliveries for ${url}`, exact: true })).toBeVisible();
+	await expect.element(newWebhook()).toBeDisabled();
+	limits.release({ limits: { limits: { webhooksPerWorkspace: 10 } } });
+	await expect.element(newWebhook()).toBeEnabled();
+});
+
+test("a caller without Admin leaves the page once their scopes arrive, and nothing is listed", async () => {
+	const f = fixture();
+	const scopes = f.api.hold<{ scopes: { entityType: EntityType; entityId: string; scope: Scope }[] }>();
+	f.api.on(TokenService, { getScopes: async () => await scopes.response });
+	await setup(f);
+	await expect.element(page.getByRole("heading", { name: "Webhooks", exact: true })).toBeVisible();
+	scopes.release({ scopes: [{ entityType: EntityType.WORKSPACE, entityId: "ws-1", scope: Scope.READ }] });
+	await expect.element(page.getByRole("heading", { name: "Webhooks", exact: true })).not.toBeInTheDocument();
+	expect(f.api.requests(WebhookService, "listWebhooks")).toHaveLength(0);
+});

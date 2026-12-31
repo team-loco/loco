@@ -17,7 +17,7 @@ import { Unavailable } from "@/components/design/Unavailable";
 import { Button } from "@/components/design/Button";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { ErrorState } from "@/components/design/ErrorState";
-import { Page, PageHeader, Section } from "@/components/design/Page";
+import { ListLoading, Page, PageHeader, Section } from "@/components/design/Page";
 import { SearchInput } from "@/components/design/SearchInput";
 import { parseAsString, useQueryStates } from "nuqs";
 import { WebhookActions } from "./WebhookActions";
@@ -31,7 +31,8 @@ import { cn } from "@/lib/utils";
 import { LimitCount, LimitedAction } from "@/components/design/LimitedAction";
 import { DocsButton } from "@/components/design/DocsButton";
 import { EmptyHero } from "@/components/design/EmptyHero";
-import { useOrgLimits } from "@/hooks/useOrgLimits";
+import { useOrgLimitsRead } from "@/hooks/useOrgLimits";
+import { pageView } from "@/lib/page-gate";
 import { limitReason, limitUsage } from "@/lib/limits";
 
 import { NewWebhookDialog } from "./NewWebhookDialog";
@@ -55,19 +56,27 @@ export function WebhooksPage({
 	orgId,
 	workspaceId,
 	workspaceName,
+	gating = false,
 }: {
 	orgId: string;
 	workspaceId: string;
-	workspaceName: string;
+	workspaceName?: string | undefined;
+	/** The caller's access or the workspace is still being read, so nothing can be listed or created yet. */
+	gating?: boolean;
 }) {
 	const searchRef = useSearchShortcut();
 	const queryClient = useQueryClient();
-	const query = useQuery(listWebhooks, {
-		workspaceId,
-		installation: workspaceId === "",
-	});
+	const query = useQuery(
+		listWebhooks,
+		{
+			workspaceId,
+			installation: workspaceId === "",
+		},
+		{ enabled: !gating },
+	);
 	const error = useHeldRead(query);
-	const limits = useOrgLimits(orgId);
+	const limitsRead = useOrgLimitsRead(orgId);
+	const limits = limitsRead.limits?.limits;
 	const remove = useMutation(deleteWebhook);
 	const [{ new: creating, types, hook: openId }, setParams] = useQueryStates({
 		new: parseAsString,
@@ -118,7 +127,7 @@ export function WebhooksPage({
 	const table = useDataTable("webhooks", {
 		columns: webhookColumns({
 			workspaceId,
-			workspaceName,
+			workspaceName: workspaceName ?? "",
 			onOpen: setOpenId,
 			onDelete: setDeleting,
 			onChanged,
@@ -132,11 +141,15 @@ export function WebhooksPage({
 			? null
 			: limitUsage(webhooks.length, limits?.webhooksPerWorkspace, "webhooks", "workspace");
 	const createBlocked = limitReason(usage);
+	// Creating waits for the list and the limit, so a click never opens the dialog at a limit.
+	const listPending = query.isPending && error === null;
+	const createUnknown = listPending || limitsRead.loading;
 	const newWebhook = (
 		<LimitedAction reason={createBlocked}>
 			<Button
 				variant="default"
-				disabled={createBlocked !== null}
+				className={createBlocked === null && createUnknown ? "disabled:cursor-pointer disabled:opacity-100" : undefined}
+				disabled={createBlocked !== null || createUnknown}
 				onClick={() => {
 					setCreating(true);
 				}}
@@ -146,6 +159,14 @@ export function WebhooksPage({
 			</Button>
 		</LimitedAction>
 	);
+
+	const noWebhooks = query.data !== undefined && webhooks.length === 0;
+	const view = pageView({
+		pending: listPending,
+		failed: error !== null,
+		empty: noWebhooks,
+		unmatched: filtered.length === 0,
+	});
 
 	return (
 		<Page className="gap-[22px]">
@@ -158,7 +179,7 @@ export function WebhooksPage({
 				}
 				actions={newWebhook}
 			/>
-			{query.data !== undefined && webhooks.length === 0 ? (
+			{view === "empty" ? (
 				<EmptyHero
 					title="No webhooks yet"
 					subtitle={
@@ -175,6 +196,7 @@ export function WebhooksPage({
 				</EmptyHero>
 			) : (
 				<Section
+					loading={view === "loading"}
 					search={
 						<SearchInput
 							ref={searchRef}
@@ -191,19 +213,13 @@ export function WebhooksPage({
 						/>
 					}
 				>
-					{query.isPending && error === null ? (
-						<div className="flex flex-col gap-2 px-5 py-3">
-							<Skeleton className="h-9 w-full" />
-						</div>
-					) : error !== null ? (
-						<ErrorState error={error} what="webhooks" rpc={listWebhooks} onRetry={query.refetch} />
-					) : filtered.length === 0 ? (
-						<div className="px-5 py-7 text-center text-[13px] text-fg3">No webhooks match.</div>
-					) : (
+					{view === "loading" && <ListLoading />}
+					{view === "failed" && <ErrorState error={error} what="webhooks" rpc={listWebhooks} onRetry={query.refetch} />}
+					{view === "unmatched" && <div className="px-5 py-7 text-center text-[13px] text-fg3">No webhooks match.</div>}
+					{view === "list" && (
 						<DataTable
 							table={table}
 							label="Webhooks"
-
 							activeRowId={openId}
 							onRowClick={(row) => {
 								setOpenId(row.id);
@@ -215,7 +231,7 @@ export function WebhooksPage({
 
 			<WebhookDrawer
 				workspaceId={workspaceId}
-				workspaceName={workspaceName}
+				workspaceName={workspaceName ?? ""}
 				webhook={opened}
 				onDelete={() => {
 					setDeleting(opened);
@@ -227,7 +243,7 @@ export function WebhooksPage({
 
 			<NewWebhookDialog
 				workspaceId={workspaceId}
-				workspaceName={workspaceName}
+				workspaceName={workspaceName ?? ""}
 				initialTypes={types?.split(",").filter(Boolean) ?? []}
 				open={creating === "1"}
 				onClose={() => {

@@ -16,10 +16,9 @@ import { DocsButton } from "@/components/design/DocsButton";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/design/DropdownMenu";
 import { EmptyHero } from "@/components/design/EmptyHero";
 import { ErrorState } from "@/components/design/ErrorState";
-import { Page, PageHeader, Section } from "@/components/design/Page";
+import { ListLoading, Page, PageHeader, Section } from "@/components/design/Page";
 import { RowMenu } from "@/components/design/RowMenu";
 import { SearchInput } from "@/components/design/SearchInput";
-import { Skeleton } from "@/components/design/Skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
 import { workspaceMembersOptions } from "@/hooks/complete-members";
@@ -44,25 +43,25 @@ type Modal = { kind: "edit"; name: string | null } | { kind: "import" } | { kind
 export function SecretsPage({
 	orgId,
 	workspaceId,
-	environmentId,
-	environmentName,
-	environmentSlug,
+	environment,
 	canWrite,
 }: {
 	orgId: string;
 	workspaceId: string;
-	environmentId: string;
-	environmentName: string;
-	environmentSlug: string;
+	/** Undefined while the environment is still being read. */
+	environment?: { id: string; name: string; slug: string } | undefined;
 	canWrite: boolean;
 }) {
+	const environmentId = environment?.id ?? "";
+	const environmentName = environment?.name ?? "";
+	const environmentSlug = environment?.slug ?? "";
 	const searchRef = useSearchShortcut();
 	const transport = useTransport();
 	const queryClient = useQueryClient();
 	const timePref = useTimePreferences();
 	const now = useNow();
 	const [, copy] = useCopy();
-	const query = useQuery(listSecrets, { environmentId });
+	const query = useQuery(listSecrets, { environmentId }, { enabled: environment !== undefined });
 	const error = useHeldRead(query);
 	const { data: membersRes } = useTanstackQuery(workspaceMembersOptions(transport, workspaceId));
 	const remove = useMutation(deleteSecrets);
@@ -114,6 +113,7 @@ export function SecretsPage({
 			<PageHeader
 				title="Secrets"
 				actions={
+					environment !== undefined &&
 					canWrite && (
 						<div className="flex gap-2">
 							<Button
@@ -137,6 +137,7 @@ export function SecretsPage({
 				<ErrorState error={error} what="secrets" rpc={listSecrets} onRetry={query.refetch} />
 			) : (
 				<Section
+					loading={query.isPending}
 					filters={
 						<span className="min-w-0 flex-[1_1_320px] text-[12.5px] leading-[22px] text-fg3">
 							Sealed when you save, and never shown again. Reference one with{" "}
@@ -160,15 +161,11 @@ export function SecretsPage({
 					}
 				>
 					{query.isPending ? (
-						<div className="flex flex-col gap-2 px-5 py-3">
-							<Skeleton className="h-9 w-full" />
-							<Skeleton className="h-9 w-full" />
-						</div>
+						<ListLoading />
 					) : (
 						<DataTable
 							table={table}
 							label="Secrets"
-
 							empty={
 								secrets.length === 0 ? (
 									<EmptyHero title={withCode`No secrets in ${environmentName}`} className="rounded-none">

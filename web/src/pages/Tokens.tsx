@@ -224,6 +224,7 @@ export function Tokens() {
 				actions={<LimitedAction reason={createBlocked}>{newTokenButton}</LimitedAction>}
 			/>
 			<Section
+				loading={current.isLoading}
 				filters={
 					<ToggleGroup
 						variant="segmented"

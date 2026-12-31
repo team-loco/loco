@@ -347,6 +347,7 @@ export function Audit({ system = false }: { system?: boolean }) {
 				<ErrorState error={loadError} what="the audit log" rpc={method} scope={deniedScope} onRetry={query.refetch} />
 			)}
 			<Section
+				loading={loading}
 				filters={
 					<>
 						<EventFilter

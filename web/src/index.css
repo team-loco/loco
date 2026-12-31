@@ -269,6 +269,16 @@
 	}
 }
 
+/* A placeholder is laid out at once and stays invisible for the first 300 ms, as a Skeleton does. */
+.reveal-late {
+	animation: skeleton-in 250ms ease-out 300ms backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+	.reveal-late {
+		animation-duration: 1ms;
+	}
+}
+
 @keyframes skeleton-pulse {
 	50% {
 		opacity: 0.5;

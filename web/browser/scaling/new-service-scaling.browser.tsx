@@ -2,6 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { BadRequestSchema } from "@gen/google/rpc/error_details_pb";
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
+import { DomainService } from "@gen/loco/domain/v1/domain_pb";
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { ResourceSchema, ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
@@ -738,4 +739,28 @@ test("a narrow stale draft can be kept or discarded, and new names detect collis
 		await field("Name").fill(name ?? "");
 		await expect.element(page.getByText(message ?? "", { exact: true })).toBeVisible();
 	}
+});
+
+test("the address shows no missing-domain error until the domain list has answered", async () => {
+	const fixture = serviceFixture();
+	const held = fixture.api.hold<{ appDomains: { domain: string; regions: string[] }[] }>();
+	fixture.api.on(DomainService, { listAppDomains: async () => await held.response });
+	await renderService(fixture, makeDraft());
+	await expect.element(field("Name")).toBeVisible();
+	await expect.element(page.getByText("No app domain is served in every selected region")).not.toBeInTheDocument();
+	held.release({ appDomains: [] });
+	await expect.element(page.getByText("No app domain is served in every selected region")).toBeVisible();
+});
+
+test("the address shows no missing-domain error when the domain list failed to load", async () => {
+	const fixture = serviceFixture();
+	fixture.api.on(DomainService, {
+		listAppDomains: () => {
+			throw new ConnectError("unavailable", Code.Unavailable);
+		},
+	});
+	await renderService(fixture, makeDraft());
+	await expect.element(field("Name")).toBeVisible();
+	await expect.element(page.getByText("Couldn’t load the domains")).toBeVisible();
+	await expect.element(page.getByText("No app domain is served in every selected region")).not.toBeInTheDocument();
 });

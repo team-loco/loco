@@ -30,11 +30,14 @@ export function NewResourceMenu({
 	jobHref,
 	bucketHref,
 	disabled,
+	pending = false,
 }: {
 	serviceHref: string;
 	jobHref: string;
 	bucketHref: string;
 	disabled: boolean;
+	/** The action is inert only until a limit is known, so it keeps its enabled look. */
+	pending?: boolean;
 }) {
 	const links = [
 		{ href: serviceHref, label: "New service", icon: <ServerIcon /> },
@@ -43,7 +46,10 @@ export function NewResourceMenu({
 	];
 	return (
 		<DropdownMenu>
-			<DropdownMenuTrigger disabled={disabled} render={<Button />}>
+			<DropdownMenuTrigger
+				disabled={disabled}
+				render={<Button className={pending ? "disabled:cursor-pointer disabled:opacity-100" : undefined} />}
+			>
 				<PlusIcon />
 				New resource
 				<ChevronDownIcon className="opacity-70" />

@@ -18,9 +18,9 @@ import { DropdownMenuItem } from "@/components/design/DropdownMenu";
 import { EmptyHero } from "@/components/design/EmptyHero";
 import { ErrorState } from "@/components/design/ErrorState";
 import { InlineCode, withCode } from "@/components/design/InlineCode";
-import { Page, PageHeader, Section } from "@/components/design/Page";
+import { pageView } from "@/lib/page-gate";
+import { ListLoading, Page, PageHeader, Section } from "@/components/design/Page";
 import { RowMenu } from "@/components/design/RowMenu";
-import { Skeleton } from "@/components/design/Skeleton";
 import { useNow } from "@/hooks/useNow";
 import { toastConnectError } from "@/lib/error-handler";
 import { EXTEND_HOURS, extendHours, previewSource } from "@/lib/previews";
@@ -39,15 +39,18 @@ export function PreviewsPage({
 	workspaceName,
 	canWrite,
 	canAdmin,
+	gating = false,
 }: {
 	orgId: string;
 	workspaceId: string;
-	workspaceName: string;
+	workspaceName?: string | undefined;
 	canWrite: boolean;
 	canAdmin: boolean;
+	/** The caller's access or the workspace is still being read, so nothing can be listed yet. */
+	gating?: boolean;
 }) {
 	const queryClient = useQueryClient();
-	const query = useQuery(listPreviews, { workspaceId });
+	const query = useQuery(listPreviews, { workspaceId }, { enabled: !gating });
 	const error = useHeldRead(query);
 	const extend = useMutation(extendPreview);
 	const remove = useMutation(deleteEnvironment);
@@ -100,7 +103,7 @@ export function PreviewsPage({
 		columns: previewColumns({
 			orgId,
 			workspaceId,
-			workspaceName,
+			workspaceName: workspaceName ?? "",
 			now,
 			canWrite,
 			canAdmin,
@@ -109,20 +112,18 @@ export function PreviewsPage({
 		}),
 	});
 
-	let list = <DataTable table={table} label="Previews" />;
-	if (query.isPending && error === null)
-		list = (
-			<div className="flex flex-col gap-2 px-5 py-3">
-				<Skeleton className="h-9 w-full" />
-			</div>
-		);
-	else if (query.data === undefined)
-		list = <ErrorState error={error} what="previews" rpc={listPreviews} onRetry={query.refetch} />;
+	const listPending = query.isPending && error === null;
+	const view = pageView({
+		pending: listPending,
+		failed: query.data === undefined,
+		empty: previews.length === 0,
+		unmatched: false,
+	});
 
 	return (
 		<Page className="gap-[22px]">
 			<PageHeader title="Previews" actions={previews.length > 0 ? <DocsButton href={PREVIEW_DOCS} /> : undefined} />
-			{query.data !== undefined && previews.length === 0 ? (
+			{view === "empty" ? (
 				<EmptyHero
 					title="No previews"
 					subtitle={
@@ -137,7 +138,11 @@ export function PreviewsPage({
 					</div>
 				</EmptyHero>
 			) : (
-				<Section>{list}</Section>
+				<Section loading={view === "loading"}>
+					{view === "loading" && <ListLoading />}
+					{view === "failed" && <ErrorState error={error} what="previews" rpc={listPreviews} onRetry={query.refetch} />}
+					{view === "list" && <DataTable table={table} label="Previews" />}
+				</Section>
 			)}
 
 			<ConfirmDialog

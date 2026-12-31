@@ -10,15 +10,14 @@ import { Button } from "@/components/design/Button";
 import { useHeldRead } from "@/hooks/useHeldError";
 import { ErrorState } from "@/components/design/ErrorState";
 import { LimitCount, LimitedAction } from "@/components/design/LimitedAction";
-import { Page, PageHeader, Section } from "@/components/design/Page";
-import { Skeleton } from "@/components/design/Skeleton";
+import { ListLoading, Page, PageHeader, Section } from "@/components/design/Page";
 import { ResourceAccess } from "@/components/ResourceAccess";
 
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useDrafts } from "@/hooks/useDrafts";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMyScopes } from "@/hooks/useMyScopes";
-import { useOrgLimits } from "@/hooks/useOrgLimits";
+import { useOrgLimitsRead } from "@/hooks/useOrgLimits";
 import { listFailure, useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
 import { limitReason, limitUsage } from "@/lib/limits";
 import {
@@ -41,7 +40,6 @@ import { ResourceGroups } from "@/pages/resources/ResourceGroups";
 
 const TYPED_KINDS = new Set([NEW_JOB, NEW_BUCKET]);
 const TOTAL_POLL_MS = 15_000;
-const SKELETON_ROWS = 6;
 const RESOURCES_PARAMS = {
 	[DRAFT_PARAM]: parseAsString,
 	[NEW_RESOURCE_PARAM]: parseAsString,
@@ -73,7 +71,8 @@ export function Resources() {
 	const data = scoped ? granted : counted;
 	const failure = listFailure(useHeldRead(data), scoped);
 	const loading = envsLoading || grants === undefined || data.isPending;
-	const limits = useOrgLimits(orgId);
+	const limitsRead = useOrgLimitsRead(orgId);
+	const limits = limitsRead.limits?.limits;
 	const usage =
 		loading || scoped || counted.error !== null
 			? null
@@ -103,17 +102,12 @@ export function Resources() {
 				/>
 			);
 		}
-		if (loading) {
+		if (loading)
 			return (
-				<Section>
-					<div className="flex flex-col gap-2 p-5">
-						{Array.from({ length: SKELETON_ROWS }, (_, i) => (
-							<Skeleton key={i} className="h-11 w-full" />
-						))}
-					</div>
+				<Section loading>
+					<ListLoading />
 				</Section>
 			);
-		}
 		if (scoped)
 			return <ResourceAccess orgId={orgId} workspaceId={workspaceId} resources={granted.data?.resources ?? []} />;
 		if (total === 0) return <EmptyWorkspace />;
@@ -144,7 +138,8 @@ export function Resources() {
 								serviceHref={serviceHref}
 								jobHref={jobHref}
 								bucketHref={bucketHref}
-								disabled={createBlocked !== null}
+								disabled={createBlocked !== null || limitsRead.loading}
+								pending={createBlocked === null && limitsRead.loading}
 							/>
 						</LimitedAction>
 					</div>

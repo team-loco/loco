@@ -27,6 +27,19 @@ export function PageLoading() {
 	);
 }
 
+/** The body of a list page until its first answer: table-row bars to sit inside a Section, invisible for the first 300 ms. */
+export function ListLoading({ rows = 5 }: { rows?: number }) {
+	return (
+		<div data-slot="list-loader" role="status" aria-busy aria-label="Loading" className="px-5">
+			{Array.from({ length: rows }, (_, i) => (
+				<div key={i} className="flex h-[52px] items-center border-b border-line2 last:border-b-0">
+					<Skeleton className="h-3 w-full" />
+				</div>
+			))}
+		</div>
+	);
+}
+
 export function PageHeader({
 	title,
 	children,
@@ -57,6 +70,7 @@ export function Section({
 	filters,
 	search,
 	card = true,
+	loading = false,
 	className,
 	bodyClassName,
 	children,
@@ -69,6 +83,8 @@ export function Section({
 	filters?: ReactNode;
 	search?: ReactNode;
 	card?: boolean;
+	/** The first answer is pending: the card is laid out at once and fades in after 300 ms. */
+	loading?: boolean;
 	className?: string;
 	bodyClassName?: string;
 	children?: ReactNode;
@@ -92,7 +108,7 @@ export function Section({
 	);
 	if (title === undefined)
 		return (
-			<section id={id} ref={scrollToHash} className={cn(CARD, className)}>
+			<section id={id} ref={scrollToHash} className={cn(CARD, loading && "reveal-late", className)}>
 				{body}
 			</section>
 		);
@@ -120,7 +136,7 @@ export function Section({
 					<div className="mt-[2.5px] ml-auto flex min-h-8.5 flex-wrap items-center justify-end gap-2">{actions}</div>
 				)}
 			</div>
-			{card ? <div className={CARD}>{body}</div> : children}
+			{card ? <div className={cn(CARD, loading && "reveal-late")}>{body}</div> : children}
 		</section>
 	);
 }
