@@ -22,7 +22,7 @@ import { SearchInput } from "@/components/design/SearchInput";
 import { ToggleChip } from "@/components/design/ToggleChip";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
-import { failedRead, useHeldError, useHeldRead, useHeldReads } from "@/hooks/useHeldError";
+import { failedRead, useHeldError, useHeldReads } from "@/hooks/useHeldError";
 import { aroundWindow, resolveWindow, stepSeconds, windowSpan } from "@/lib/obs-time";
 import { msToTimestamp } from "@/lib/time";
 import { formatCpu, formatMemoryMiB, BYTES_PER_MI, MILLI_PER_CORE } from "@/lib/quantity";
@@ -337,7 +337,7 @@ export function MetricsView() {
 		allMetricsFailed ? metricQueries[0]!.error : null,
 		metricsFetching && !metricsRecovered,
 	);
-	const regionError = useHeldRead(regionQuery);
+	const listError = useHeldReads([regionQuery, workspaceQuery]);
 	const chartError = useHeldReads(metricQueries);
 	const chartFailures = [
 		{
@@ -368,11 +368,16 @@ export function MetricsView() {
 				}
 			/>
 		);
-	if (regionError !== null) {
+	if (listError !== null) {
 		return (
 			<>
 				<ViewHeader />
-				<ErrorState error={regionError} what="resources" rpc={listWorkspaceResources} onRetry={regionQuery.refetch} />
+				<ErrorState
+					error={listError}
+					what="resources"
+					rpc={listWorkspaceResources}
+					onRetry={failedRead(regionQuery) ? regionQuery.refetch : workspaceQuery.refetch}
+				/>
 			</>
 		);
 	}

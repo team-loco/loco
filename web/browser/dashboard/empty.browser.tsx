@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { GitHubService } from "@gen/loco/github/v1/github_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
@@ -170,4 +171,19 @@ test("metrics name an environment without the filtered resource, then one withou
 	await page.getByRole("button", { name: "Clear filters", exact: true }).click();
 	await expect.element(page.getByRole("heading", { name: "No resources in staging" })).toBeVisible();
 	expect(new URLSearchParams(router.state.location.search).get("q")).toBe(null);
+});
+
+test("metrics show a failed check for resources in other environments and retry it", async () => {
+	let failing = true;
+	const api = elsewhere().on(ResourceService, {
+		listWorkspaceResources: (req) => {
+			if (req.environmentId === "" && failing) throw new ConnectError("database offline", Code.Internal);
+			return { resources: [], totalCount: 0 };
+		},
+	});
+	await open("/observability?view=metrics&env=staging", api);
+	await expect.element(page.getByRole("heading", { name: "Couldn’t load resources" })).toBeVisible();
+	failing = false;
+	await page.getByRole("button", { name: "Retry", exact: true }).click();
+	await expect.element(page.getByRole("heading", { name: "No metrics yet" })).toBeVisible();
 });
