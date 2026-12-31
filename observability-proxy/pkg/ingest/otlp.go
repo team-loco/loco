@@ -161,10 +161,7 @@ func (s *Service) logsSignal() signal[plogotlp.ExportRequest, plogotlp.ExportRes
 		filter:      (*tenancyFilter).logs,
 		count:       plog.Logs.LogRecordCount,
 		size:        (&plog.ProtoMarshaler{}).LogsSize,
-		consume: func(ctx context.Context, logs plog.Logs) error {
-			normalizeLogs(logs)
-			return s.consumers.Logs.ConsumeLogs(ctx, logs)
-		},
+		consume:     s.consumers.Logs.ConsumeLogs,
 		reject: func(response plogotlp.ExportResponse, rejected int64, message string) {
 			response.PartialSuccess().SetRejectedLogRecords(rejected)
 			response.PartialSuccess().SetErrorMessage(message)
