@@ -41,7 +41,7 @@ func Command() *cobra.Command {
 			if kubeContext == "" {
 				err = install.NewCharts().CheckDirectories(cmd.Context(), directories, release)
 			} else {
-				err = checkCluster(cmd, kubeContext, directories[paths[0]], release)
+				err = checkCluster(cmd, kubeContext, directories, directories[paths[0]], release)
 			}
 			if err != nil {
 				return err
@@ -60,11 +60,18 @@ func Command() *cobra.Command {
 	return command
 }
 
-func checkCluster(cmd *cobra.Command, kubeContext string, directory install.Directory, release install.Release) error {
+// checkCluster checks the settings of the one directory of a cluster, and the cluster.
+func checkCluster(
+	cmd *cobra.Command,
+	kubeContext string,
+	directories map[string]install.Directory,
+	directory install.Directory,
+	release install.Release,
+) error {
 	cluster, err := install.Connect(kubeContext)
 	if err != nil {
 		return err
 	}
-	settings := cluster.CheckDirectories(cmd.Context(), map[string]install.Directory{".": directory}, release)
+	settings := cluster.CheckDirectories(cmd.Context(), directories, release)
 	return errors.Join(settings, cluster.CheckManaged(cmd.Context(), directory, release))
 }
