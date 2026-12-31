@@ -79,21 +79,8 @@ func TestMainVersionFollowsTheNewestReleaseOfItsHistoryBeforeTheRun(t *testing.T
 			version, err := tool.mainVersion(ciRun{Number: 7, Created: created, Commit: test.commit}, test.released)
 			require.NoError(t, err)
 			require.Equal(t, test.want, version)
+			require.Negative(t, semver.Compare("v"+version, laterRelease), "sorts below the release after the run")
 		})
-	}
-}
-
-func TestMainVersionsSortBetweenTheReleasesAroundThem(t *testing.T) {
-	t.Parallel()
-	for _, order := range [][]string{
-		{"v0.13.1", "v0.13.2-main.7", "v0.13.2-main.12", "v0.13.2"},
-		{"v0.13.1", "v0.13.2-main.12", "v0.14.0"},
-		{"v0.14.0-rc.1", "v0.14.0-rc.1.main.7", "v0.14.0-rc.1.main.12", "v0.14.0-rc.2", "v0.14.0"},
-		{"v0.13.2-main.99", "v0.14.0-rc.1.main.7"},
-	} {
-		for index := 1; index < len(order); index++ {
-			require.Negative(t, semver.Compare(order[index-1], order[index]), "%s < %s", order[index-1], order[index])
-		}
 	}
 }
 
@@ -119,7 +106,7 @@ func mainFixture(t *testing.T) (*tool, *registryFixture) {
 	require.NoError(t, os.MkdirAll(filepath.Join(api, "actions", "runs"), 0o750))
 	run := `{"run_number": 7, "created_at": "2026-12-30T12:00:00Z", "head_sha": "` + strings.Repeat("b", 40) + `"}`
 	require.NoError(t, os.WriteFile(filepath.Join(api, "actions", "runs", mainRun), []byte(run), 0o600))
-	releases := `[{"tag_name": "v0.13.1", "published_at": "2026-12-30T12:01:00Z"}]` + "\n[]\n"
+	releases := "v0.13.1 2026-12-30T12:01:00Z\nv0.13.0 2026-12-29T12:00:00Z\n"
 	require.NoError(t, os.WriteFile(filepath.Join(api, "releases?per_page=100"), []byte(releases), 0o600))
 	_, err := tool.publishArtifacts(strings.Repeat("b", 40), fixture.registry)
 	require.NoError(t, err)

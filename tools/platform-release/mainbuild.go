@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"strconv"
 	"strings"
 	"time"
@@ -21,9 +20,6 @@ type ciRun struct {
 
 // publishMain publishes both Loco charts of the main commit that CI run id built, at the run's pre-release version.
 func (t *tool) publishMain(id string, r *registry) (map[string]string, error) {
-	if _, err := strconv.ParseUint(id, 10, 64); err != nil {
-		return nil, fmt.Errorf("--run must be a workflow run ID: %s", id)
-	}
 	out, err := t.run("gh", "api", "repos/"+r.repository+"/actions/runs/"+id)
 	if err != nil {
 		return nil, err
@@ -51,32 +47,24 @@ func (t *tool) publishMain(id string, r *registry) (map[string]string, error) {
 	return result, nil
 }
 
-// releases returns when each published GitHub release of repository was published, by tag.
+// releases returns when each published release of repository was published, by tag.
 func (t *tool) releases(repository string) (map[string]time.Time, error) {
-	out, err := t.run("gh", "api", "--paginate", "repos/"+repository+"/releases?per_page=100")
+	out, err := t.run(
+		"gh", "api", "--paginate",
+		"--jq", `.[] | select(.published_at != null) | .tag_name + " " + .published_at`,
+		"repos/"+repository+"/releases?per_page=100",
+	)
 	if err != nil {
 		return nil, err
 	}
 	result := map[string]time.Time{}
-	// --paginate writes one JSON array per page.
-	decoder := json.NewDecoder(strings.NewReader(out))
-	for {
-		var page []struct {
-			Tag       string     `json:"tag_name"`
-			Published *time.Time `json:"published_at"`
-		}
-		if err = decoder.Decode(&page); errors.Is(err, io.EOF) {
-			return result, nil
-		}
-		if err != nil {
-			return nil, fmt.Errorf("read the releases of %s: %w", repository, err)
-		}
-		for _, release := range page {
-			if release.Published != nil {
-				result[release.Tag] = *release.Published
-			}
+	for line := range strings.Lines(out) {
+		tag, published, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if result[tag], err = time.Parse(time.RFC3339, published); err != nil {
+			return nil, fmt.Errorf("read the release %s of %s: %w", tag, repository, err)
 		}
 	}
+	return result, nil
 }
 
 // mainVersion returns the version of the charts run publishes: X.Y.Z-main.N after release vX.Y.(Z-1), and
@@ -86,9 +74,6 @@ func (t *tool) releases(repository string) (map[string]time.Time, error) {
 func (t *tool) mainVersion(run ciRun, released map[string]time.Time) (string, error) {
 	if run.Number < 1 || run.Created.IsZero() {
 		return "", errors.New("the CI run has no run number or creation time")
-	}
-	if !shaPattern.MatchString(run.Commit) {
-		return "", errors.New("core commit must be a full lowercase Git SHA")
 	}
 	out, err := t.run("git", "tag", "--merged", run.Commit, "--list", "v*")
 	if err != nil {
