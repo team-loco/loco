@@ -88,7 +88,8 @@ export function EmptyWorkspace() {
 					<ol className="m-0 flex list-none flex-col gap-4 p-0">
 						<Step number={1} title="Install the CLI" command={INSTALL_COMMAND} />
 						<Step number={2} title="Sign in" command={signInCommand(BASE_URL, window.location.origin)} />
-						<Step number={3} title="Deploy from your app's folder" command="loco deploy --port 8080">
+						<Step number={3} title="Choose this workspace" command={`loco use ${orgId}/${workspaceId}`} />
+						<Step number={4} title="Deploy from your app's folder" command="loco deploy --port 8080">
 							<span className="text-[12.5px] text-fg3">
 								Use the port your app listens on. Leave out <InlineCode>--port</InlineCode> for a worker.
 							</span>

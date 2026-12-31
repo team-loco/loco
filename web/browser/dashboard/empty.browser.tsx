@@ -100,6 +100,7 @@ test("each copy button copies its command for this installation", async () => {
 	const copies: [string, string][] = [
 		["Copy command: Install the CLI", `curl -fsSL ${origin}/install.sh | sh`],
 		["Copy command: Sign in", `loco login --host ${BASE_URL} --web-host ${origin}`],
+		["Copy command: Choose this workspace", "loco use org-1/wks-1"],
 		["Copy command: Deploy from your app's folder", "loco deploy --port 8080"],
 		["Copy prompt", `Deploy my app to Loco: ${origin}/skills.md`],
 	];
