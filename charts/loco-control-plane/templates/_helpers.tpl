@@ -299,6 +299,9 @@ capabilities:
 {{- $_ := set $settings "LOCO_REGISTRY_HOST" (include "loco-control-plane.registryHostname" $) }}
 {{- $_ := set $settings "LOCO_REGISTRY_URL" (printf "%s://%s" (include "loco-control-plane.registryScheme" $) (include "loco-control-plane.registryHostname" $)) }}
 {{- end }}
+{{- if and $.Values.ui.enabled (not (hasKey $.Values.api.env "LOCO_SCHEMA_URL")) }}
+{{- $_ := set $settings "LOCO_SCHEMA_URL" (printf "%s://%s/schemas/loco.v1.json" (include "loco-control-plane.registryScheme" $) $.Values.ui.hostname) }}
+{{- end }}
 {{- toYaml $settings }}
 {{- end }}
 
