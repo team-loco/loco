@@ -1,3 +1,4 @@
+import { followRouter } from "@/lib/lazy-pages";
 import { MUTATION_DEFAULTS, shareRecentAnswers } from "@/lib/query-policy";
 import { type DescService, type MessageInitShape, type MessageShape } from "@bufbuild/protobuf";
 import {
@@ -251,6 +252,7 @@ export async function renderApp(
 			initialEntries: [route],
 		},
 	);
+	followRouter(router);
 	// A memory router does not write browser history; nuqs reads and observes that URL.
 	const unsubscribe = router.subscribe(({ location: next }) => {
 		const address = next.pathname + next.search + next.hash;

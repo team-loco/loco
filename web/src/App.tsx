@@ -42,37 +42,37 @@ import {
 } from "@/lib/routes";
 
 import { MUTATION_DEFAULTS, shareRecentAnswers } from "@/lib/query-policy";
-import { pageImporters } from "@/lib/lazy-pages";
+import { followRouter, loadPage } from "@/lib/lazy-pages";
 import { keepSharedLayout } from "@/lib/shared-layout";
 
-const Deployments = lazy(async () => ({ default: (await pageImporters.Deployments()).Deployments }));
-const Dashboard = lazy(async () => ({ default: (await pageImporters.Dashboard()).Dashboard }));
-const ServiceMap = lazy(async () => ({ default: (await pageImporters.ServiceMap()).ServiceMap }));
-const Resources = lazy(async () => ({ default: (await pageImporters.Resources()).Resources }));
-const Resource = lazy(async () => ({ default: (await pageImporters.Resource()).Resource }));
-const Observability = lazy(async () => ({ default: (await pageImporters.Observability()).Observability }));
-const Webhooks = lazy(async () => ({ default: (await pageImporters.Webhooks()).Webhooks }));
-const Previews = lazy(async () => ({ default: (await pageImporters.Previews()).Previews }));
-const Secrets = lazy(async () => ({ default: (await pageImporters.Secrets()).Secrets }));
-const Settings = lazy(async () => ({ default: (await pageImporters.Settings()).Settings }));
-const Team = lazy(async () => ({ default: (await pageImporters.Team()).Team }));
-const Audit = lazy(async () => ({ default: (await pageImporters.Audit()).Audit }));
-const Tokens = lazy(async () => ({ default: (await pageImporters.Tokens()).Tokens }));
-const Organizations = lazy(async () => ({ default: (await pageImporters.Organizations()).Organizations }));
-const PersonalSettings = lazy(async () => ({ default: (await pageImporters.Settings()).PersonalSettings }));
-const SystemWebhooks = lazy(async () => ({ default: (await pageImporters.System()).SystemWebhooks }));
-const SystemOverview = lazy(async () => ({ default: (await pageImporters.System()).SystemOverview }));
-const SystemClusters = lazy(async () => ({ default: (await pageImporters.System()).SystemClusters }));
-const SystemClusterDetail = lazy(async () => ({ default: (await pageImporters.System()).SystemClusterDetail }));
-const SystemControlPlane = lazy(async () => ({ default: (await pageImporters.System()).SystemControlPlane }));
-const SystemOrgs = lazy(async () => ({ default: (await pageImporters.System()).SystemOrgs }));
-const SystemOrgDetail = lazy(async () => ({ default: (await pageImporters.System()).SystemOrgDetail }));
-const SystemObservability = lazy(async () => ({ default: (await pageImporters.System()).SystemObservability }));
-const SystemAddCluster = lazy(async () => ({ default: (await pageImporters.System()).SystemAddCluster }));
-const SystemOperators = lazy(async () => ({ default: (await pageImporters.System()).SystemOperators }));
-const SystemUsers = lazy(async () => ({ default: (await pageImporters.System()).SystemUsers }));
-const GitHubSetup = lazy(async () => ({ default: (await pageImporters.GitHubSetup()).GitHubSetup }));
-const DashboardRedirect = lazy(async () => ({ default: (await pageImporters.DashboardRedirect()).DashboardRedirect }));
+const Deployments = lazy(async () => ({ default: (await loadPage("Deployments")).Deployments }));
+const Dashboard = lazy(async () => ({ default: (await loadPage("Dashboard")).Dashboard }));
+const ServiceMap = lazy(async () => ({ default: (await loadPage("ServiceMap")).ServiceMap }));
+const Resources = lazy(async () => ({ default: (await loadPage("Resources")).Resources }));
+const Resource = lazy(async () => ({ default: (await loadPage("Resource")).Resource }));
+const Observability = lazy(async () => ({ default: (await loadPage("Observability")).Observability }));
+const Webhooks = lazy(async () => ({ default: (await loadPage("Webhooks")).Webhooks }));
+const Previews = lazy(async () => ({ default: (await loadPage("Previews")).Previews }));
+const Secrets = lazy(async () => ({ default: (await loadPage("Secrets")).Secrets }));
+const Settings = lazy(async () => ({ default: (await loadPage("Settings")).Settings }));
+const Team = lazy(async () => ({ default: (await loadPage("Team")).Team }));
+const Audit = lazy(async () => ({ default: (await loadPage("Audit")).Audit }));
+const Tokens = lazy(async () => ({ default: (await loadPage("Tokens")).Tokens }));
+const Organizations = lazy(async () => ({ default: (await loadPage("Organizations")).Organizations }));
+const PersonalSettings = lazy(async () => ({ default: (await loadPage("Settings")).PersonalSettings }));
+const SystemWebhooks = lazy(async () => ({ default: (await loadPage("System")).SystemWebhooks }));
+const SystemOverview = lazy(async () => ({ default: (await loadPage("System")).SystemOverview }));
+const SystemClusters = lazy(async () => ({ default: (await loadPage("System")).SystemClusters }));
+const SystemClusterDetail = lazy(async () => ({ default: (await loadPage("System")).SystemClusterDetail }));
+const SystemControlPlane = lazy(async () => ({ default: (await loadPage("System")).SystemControlPlane }));
+const SystemOrgs = lazy(async () => ({ default: (await loadPage("System")).SystemOrgs }));
+const SystemOrgDetail = lazy(async () => ({ default: (await loadPage("System")).SystemOrgDetail }));
+const SystemObservability = lazy(async () => ({ default: (await loadPage("System")).SystemObservability }));
+const SystemAddCluster = lazy(async () => ({ default: (await loadPage("System")).SystemAddCluster }));
+const SystemOperators = lazy(async () => ({ default: (await loadPage("System")).SystemOperators }));
+const SystemUsers = lazy(async () => ({ default: (await loadPage("System")).SystemUsers }));
+const GitHubSetup = lazy(async () => ({ default: (await loadPage("GitHubSetup")).GitHubSetup }));
+const DashboardRedirect = lazy(async () => ({ default: (await loadPage("DashboardRedirect")).DashboardRedirect }));
 
 import { onSessionExpired, transport } from "./auth/connect-transport";
 
@@ -463,6 +463,7 @@ function AppProviders() {
 // Before the router reads the address.
 keepSharedLayout();
 const router = createBrowserRouter([{ path: "*", Component: AppProviders }]);
+followRouter(router);
 
 export default function App() {
 	return <RouterProvider router={router} />;
