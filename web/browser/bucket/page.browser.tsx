@@ -143,6 +143,15 @@ test("the 30 day usage range stays selected on the resource page", async () => {
 	await expect.poll(() => new URLSearchParams(router.state.location.search).get("range")).toBe("30d");
 });
 
+test("an empty bucket gives the upload command for its environment", async () => {
+	const fixture = bucketFixture();
+	fixture.api.on(ResourceService, { listBucketObjects: () => ({ objects: [] }) });
+	await renderBucket(fixture, "&browse=1");
+	await expect
+		.element(page.getByText("loco bucket upload uploads <file> --env production", { exact: true }))
+		.toBeVisible();
+});
+
 test("a reader cannot reveal the secret key", async () => {
 	const fixture = bucketFixture({ scope: Scope.READ });
 	await renderBucket(fixture);

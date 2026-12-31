@@ -6,6 +6,7 @@ import { useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/design/Button";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
+import { NoEnvironments } from "@/components/NoEnvironments";
 import { EmptyState } from "@/components/design/EmptyState";
 import { ErrorState, PartialError } from "@/components/design/ErrorState";
 import { FactChips } from "@/components/design/FactChips";
@@ -549,9 +550,7 @@ export function ServiceMap() {
 		<Page>
 			<PageHeader title="Service map" />
 			{active === undefined ? (
-				<Section>
-					<EmptyState title="No environments yet" />
-				</Section>
+				<NoEnvironments />
 			) : (
 				<MapBody
 					key={active.id}

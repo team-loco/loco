@@ -55,7 +55,7 @@ export function ObjectsSection({
 					key={folder}
 					resource={resource}
 					environmentId={environmentId}
-					canDeleteObjects={canWrite}
+					canWrite={canWrite}
 					path={folder}
 					objectKey={obj}
 					onPath={(next) => {

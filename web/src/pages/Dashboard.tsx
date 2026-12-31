@@ -1,13 +1,10 @@
 import { useQuery } from "@connectrpc/connect-query";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
-import { Link } from "react-router";
-
 import { useHeldRead } from "@/hooks/useHeldError";
-import { EmptyState } from "@/components/design/EmptyState";
-import { NavArrow } from "@/components/design/NavArrow";
+import { NoEnvironments } from "@/components/NoEnvironments";
 import { ErrorState } from "@/components/design/ErrorState";
-import { Page, Section } from "@/components/design/Page";
+import { Page } from "@/components/design/Page";
 import { ResourceAccess } from "@/components/ResourceAccess";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useDrafts } from "@/hooks/useDrafts";
@@ -16,7 +13,7 @@ import { useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
 import { usePollingWorkspaceResources } from "@/hooks/useWorkspaceDeployments";
 import { listFailure } from "@/hooks/workspace-resources";
-import { newBucketPath, newJobPath, newResourcePath, settingsPath } from "@/lib/routes";
+import { newBucketPath, newJobPath, newResourcePath } from "@/lib/routes";
 import { DashboardSkeleton } from "@/pages/dashboard/DashboardSkeleton";
 import { EmptyWorkspace } from "@/pages/dashboard/EmptyWorkspace";
 import { EnvironmentDashboard } from "@/pages/dashboard/EnvironmentDashboard";
@@ -84,16 +81,7 @@ export function Dashboard() {
 		return (
 			<Page>
 				{heading}
-				<Section>
-					<EmptyState title="No environments yet">
-						Create one in{" "}
-						<Link to={settingsPath(orgId, workspaceId, "workspace")} className="group/nav text-foreground">
-							workspace settings
-							<NavArrow className="ml-1 inline-block" />
-						</Link>{" "}
-						to start deploying.
-					</EmptyState>
-				</Section>
+				<NoEnvironments />
 			</Page>
 		);
 	}
