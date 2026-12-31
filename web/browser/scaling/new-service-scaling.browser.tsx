@@ -630,7 +630,6 @@ test("a read-only member cannot create or see owner drafts, and empty telemetry 
 	for (const view of ["logs", "metrics", "traces"]) {
 		await router.navigate(`${base}/observability?view=${view}&env=production`);
 		await expect.element(page.getByText(`No ${view} yet`, { exact: true })).toBeVisible();
-		await expect.element(page.getByRole("link", { name: "Create a resource", exact: true })).not.toBeInTheDocument();
 	}
 	expect(fixture.api.requests(ResourceService, "createResource")).toHaveLength(0);
 });

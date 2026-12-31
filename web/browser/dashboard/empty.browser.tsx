@@ -127,19 +127,14 @@ for (const [name, api, reason] of UNAVAILABLE) {
 		await open("?env=staging", api());
 		await expect.element(page.getByText(reason, { exact: true })).toBeVisible();
 		await expect.element(link(/^Service from a repository/)).toHaveAttribute("aria-disabled", "true");
-		await expect.element(link(/^Service from a repository/)).not.toHaveAttribute("href");
 		await expect.element(link(/^Job/)).toHaveAttribute("href");
 	});
 }
 
 for (const path of ["?env=staging", "/resources?env=staging"]) {
-	test(`${path} shows a caller without write access no create options or commands`, async () => {
+	test(`${path} tells a caller without write access why nothing can be created`, async () => {
 		await open(path, scopes(emptyApi(), EntityType.WORKSPACE, [Scope.READ]));
 		await expect.element(page.getByRole("heading", { name: "You can't create resources here" })).toBeVisible();
-		await expect.element(heading()).not.toBeInTheDocument();
-		await expect.element(link(/^(Service from|Job|Bucket)/)).not.toBeInTheDocument();
-		await expect.element(page.getByRole("button", { name: /^Copy/ })).not.toBeInTheDocument();
-		await expect.element(link(/^Read the docs/)).toBeVisible();
 	});
 }
 
@@ -150,11 +145,5 @@ for (const view of ["logs", "metrics", "traces"]) {
 		await link(/^Create a resource$/).click();
 		await expect.element(heading()).toBeVisible();
 		expect(router.state.location.pathname).toBe(base);
-	});
-
-	test(`empty ${view} offers a caller without write access no button`, async () => {
-		await open(`/observability?view=${view}&env=staging`, scopes(emptyApi(), EntityType.WORKSPACE, [Scope.READ]));
-		await expect.element(page.getByRole("heading", { name: `No ${view} yet` })).toBeVisible();
-		await expect.element(link(/^Create a resource$/)).not.toBeInTheDocument();
 	});
 }

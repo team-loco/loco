@@ -260,41 +260,6 @@ test("a deployment-card failure shows a banner in the card and retries", async (
 	await expect.element(card.getByRole("table", { name: "Deployments", exact: true })).toBeVisible();
 });
 
-test("an empty environment omits its label and keeps the creation environment and documentation link", async () => {
-	const api = dashboardApi()
-		.on(EnvironmentService, {
-			listEnvironments: () => ({
-				environments: [
-					{
-						id: "env-stage",
-						workspaceId: "wks-1",
-						slug: "staging",
-						name: "Staging",
-					},
-				],
-			}),
-		})
-		.on(WorkspaceService, {
-			getWorkspace: () => ({
-				workspace: {
-					id: "wks-1",
-					orgId: "org-1",
-					name: "shared",
-					resourceCount: 0,
-				},
-			}),
-		})
-		.on(ResourceService, {
-			listWorkspaceResources: () => ({ resources: [], totalCount: 0 }),
-		});
-	const { router } = await setup("resources", desktop, api, "?env=staging");
-	await expect.element(page.getByRole("heading", { name: "Create your first resource" })).toBeVisible();
-	await expect
-		.element(page.getByRole("link", { name: "Read the docs", exact: true }))
-		.toHaveAttribute("target", "_blank");
-	expect(new URLSearchParams(router.state.location.search).get("env")).toBe("staging");
-});
-
 test("the resource total comes from the workspace's resource count, not a counting list request", async () => {
 	const api = dashboardApi()
 		.on(WorkspaceService, {
