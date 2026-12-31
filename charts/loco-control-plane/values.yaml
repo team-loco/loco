@@ -1027,6 +1027,14 @@ clusterCollector:
       file_storage/exporter: *platformCollectorQueueStorage
     exporters:
       otlp_http: *platformCollectorExporter
+      # The gateway's traces wait in memory, apart from cluster state and events, and are dropped when their queue is full.
+      otlp_http/gateway:
+        sending_queue:
+          num_consumers: 4
+          sizer: bytes
+          queue_size: 16777216
+          # The ingest proxy refuses a request over 4 MiB.
+          batch: {sizer: bytes, min_size: 1048576, max_size: 3145728, flush_timeout: 200ms}
     processors:
       memory_limiter:
         check_interval: 1s
@@ -1062,4 +1070,4 @@ clusterCollector:
         traces:
           receivers: [otlp]
           processors: [memory_limiter]
-          exporters: [otlp_http]
+          exporters: [otlp_http/gateway]

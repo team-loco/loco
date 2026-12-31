@@ -219,7 +219,7 @@ Without `platformTelemetry.exporter.endpoint`, the API and proxy send to `<relea
 
 The chart's gateway also traces requests, as `loco-gateway`, and sends its spans to `clusterCollector` over OTLP/gRPC. The collector adds the system token and exports them to the system ingest. The gateway removes trace headers clients send, and the API and proxy continue the gateway's trace. `gateway.tracing.samplingRate` defaults to 100 percent. A BackendTrafficPolicy on the ingest route traces 1 in 100 worker exports, and the gateway writes no access log for a successful request to `obsProxy.ingest.hostname`. The collector's NetworkPolicy admits only the managed gateway's pods, on `clusterCollector.ports.otlp`, and a ReferenceGrant in the collector's namespace lets the gateway use its Service. The collector exports straight to the internal ingest Service, so its exports do not pass through the gateway.
 
-Requests never wait for tracing: the gateway drops spans the collector does not take, such as while the collector restarts or its queue is full.
+Requests never wait for tracing. The collector queues up to 16 MiB of gateway traces in memory, apart from the persistent queue that holds cluster state and events. Spans are dropped while that queue is full or the collector restarts.
 
 Gateway tracing is on only with the built-in system ingest and `clusterCollector` enabled; without it the API and proxy start their own traces. With an external endpoint, configure gateway tracing separately against an OTLP/gRPC collector; `platformTelemetry.exporter.endpoint` configures OTLP/HTTP SDK exporters.
 

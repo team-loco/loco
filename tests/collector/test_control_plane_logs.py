@@ -150,6 +150,14 @@ def test_control_plane_config_is_valid_and_uses_the_selected_exporter(
         assert config["receivers"]["file_log"]["storage"] == "file_storage"
     exporter = config["exporters"]["otlp_http"]
     assert exporter["sending_queue"]["storage"] == "file_storage/exporter"
+    if "traces" in pipelines:
+        gateway = config["exporters"]["otlp_http/gateway"]
+        assert config["service"]["pipelines"]["traces"]["exporters"] == [
+            "otlp_http/gateway"
+        ]
+        assert not gateway["sending_queue"].get("block_on_overflow")
+        for key in ("endpoint", "auth"):
+            assert gateway[key] == exporter[key]
     storage = config["extensions"]["file_storage/exporter"]
     assert storage["compaction"] == {
         "on_rebound": True,

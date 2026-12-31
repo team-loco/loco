@@ -79,7 +79,7 @@ tests:
                       gateway.envoyproxy.io/owning-gateway-name: public
                       gateway.envoyproxy.io/owning-gateway-namespace: edge
               ports: [{protocol: TCP, port: 5317}]
-        documentIndex: 3
+        documentSelector: {path: 'spec.podSelector.matchLabels["app.kubernetes.io/name"]', value: cluster-collector}
 
   - it: keeps the gateway out of the ingest proxy without a public ingest route
     set:
@@ -150,7 +150,7 @@ tests:
     asserts:
       - notExists: {path: spec.ingress}
         template: templates/platform-collectors.yaml
-        documentIndex: 3
+        documentSelector: {path: 'spec.podSelector.matchLabels["app.kubernetes.io/name"]', value: cluster-collector}
       - notContains: *untrusted
         template: templates/api-deployment.yaml
       - notContains: *untrusted
