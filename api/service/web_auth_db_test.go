@@ -15,6 +15,7 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/google/uuid"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/auth/authtest"
@@ -495,9 +496,9 @@ func TestWebSignInReturnsTheOrgsItClaimed(t *testing.T) {
 		t.Fatal(err)
 	}
 	claimed := signedIn.GetClaimedOrgs()
-	if len(claimed) != 1 || claimed[0].GetOrgId() != org.ID.String() || claimed[0].GetOrgName() != invitingOrg ||
-		claimed[0].GetInviterName() != "dev@example.test" {
-		t.Fatalf("claimed orgs = %v, want inviting-org from dev@example.test", claimed)
+	want := &userv1.ClaimedOrg{OrgId: org.ID.String(), OrgName: invitingOrg, InviterName: "dev@example.test"}
+	if len(claimed) != 1 || !proto.Equal(claimed[0], want) {
+		t.Fatalf("claimed orgs = %v, want %v", claimed, want)
 	}
 	if signedIn, err = f.signIn(t); err != nil || len(signedIn.GetClaimedOrgs()) != 0 {
 		t.Fatalf("claimed orgs of the next sign-in = %v (%v), want none", signedIn.GetClaimedOrgs(), err)

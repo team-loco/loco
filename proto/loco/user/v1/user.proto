@@ -88,6 +88,7 @@ message WhoAmIRequest {}
 
 // WhoAmIResponse is the response containing the current user.
 message WhoAmIResponse {
+  reserved 2;
   User user = 1;
 }
 

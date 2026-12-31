@@ -12,9 +12,8 @@ import (
 )
 
 var (
-	ErrUnknownIssuer = errors.New("issuer is not configured")
-	ErrInvalidToken  = errors.New("token is invalid or expired")
-	ErrMissingClaim  = errors.New("token is missing a required claim")
+	ErrInvalidToken = errors.New("token is invalid or expired")
+	ErrMissingClaim = errors.New("token is missing a required claim")
 )
 
 type Identity struct {
@@ -60,7 +59,7 @@ func NewVerifier(httpClient *http.Client, issuers []IssuerConfig) *Verifier {
 func (v *Verifier) Verify(ctx context.Context, raw, issuer, nonce string) (Identity, error) {
 	iv, ok := v.issuers[issuer]
 	if !ok {
-		return Identity{}, fmt.Errorf("%w: %s", ErrUnknownIssuer, issuer)
+		return Identity{}, fmt.Errorf("%w: issuer %s is not configured", ErrInvalidToken, issuer)
 	}
 	tok, err := iv.verifier.Verify(ctx, raw)
 	if err != nil {

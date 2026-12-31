@@ -1353,9 +1353,9 @@ const file_loco_user_v1_user_proto_rawDesc = "" +
 	"\x05_name\"-\n" +
 	"\x12UpdateUserResponse\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\"\x0f\n" +
-	"\rWhoAmIRequest\"8\n" +
+	"\rWhoAmIRequest\">\n" +
 	"\x0eWhoAmIResponse\x12&\n" +
-	"\x04user\x18\x01 \x01(\v2\x12.loco.user.v1.UserR\x04user\"a\n" +
+	"\x04user\x18\x01 \x01(\v2\x12.loco.user.v1.UserR\x04userJ\x04\b\x02\x10\x03\"a\n" +
 	"\n" +
 	"ClaimedOrg\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x19\n" +
