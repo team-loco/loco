@@ -94,7 +94,7 @@ loco/
     secrets/                  Secrets you add for the worker
 ```
 
-For a control plane and worker on one cluster, add `--single-cluster --name local`. It writes one directory, `loco/local/`, with both values files and `secrets/`. Each release runs its own collectors; see [platform telemetry](../operations/platform-telemetry.md#configure-it).
+For a control plane and worker on one cluster, add `--single-cluster --name local`. It writes one directory, `loco/local/`, with both values files and `secrets/`, and has the agent [connect to the control plane's gateway inside the cluster](cluster-attachment.md#control-plane-and-worker-on-one-cluster). Each release runs its own collectors; see [platform telemetry](../operations/platform-telemetry.md#configure-it).
 
 The files are ordinary Helm values and Kubernetes manifests, and a comment above each setting says what it is. Fill them in:
 
@@ -114,7 +114,7 @@ These settings appear in both values files and must agree:
 | `api.registry.auth: token` | `registry.auth: token` |
 | `platformTelemetry.region: us-ca-1`, on a shared cluster | `global.region: us-ca-1` |
 
-`install` compares them when one directory holds both files, and [`check`](#check-the-settings) also compares each worker's directory with the control plane's. A worker on the control plane's cluster can also use the in-cluster addresses of the API and the ingest.
+`install` compares them when one directory holds both files, and [`check`](#check-the-settings) also compares each worker's directory with the control plane's. `CONTROL_PLANE_URL` and `global.exporter.endpoint` stay public on a shared cluster too: the NetworkPolicies of the API and the ingest admit no worker. The agent can [connect to the control plane's gateway inside the cluster](cluster-attachment.md#control-plane-and-worker-on-one-cluster).
 
 `init` generates the credentials Loco uses internally: a static OpenBao seal key, the ClickHouse passwords and the system ingest token. They and the API environment are plaintext files with mode `0600`. Keep the directory private, and encrypt the Secrets before committing it. Keep an offline copy of `secrets/openbao-seal.yaml`: without its key, nobody can read the secrets Loco stores.
 
@@ -265,7 +265,7 @@ kubectl --context control-plane logs -n loco-system -c envoy \
   -l gateway.envoyproxy.io/owning-gateway-name=loco-control-plane
 ```
 
-Set `gateway.proxyProtocol` in `loco-control-plane.yaml` for the control plane, and `envoyProxy.proxyProtocol` in `loco-worker.yaml` for a worker. The two gateways are independent. `trustedCIDRs` holds the addresses the load balancer connects from, as its provider documents them:
+Set `gateway.proxyProtocol` in `loco-control-plane.yaml` for the control plane, without [`agent.controlPlaneAddress`](cluster-attachment.md#control-plane-and-worker-on-one-cluster) in a worker on its cluster, and `envoyProxy.proxyProtocol` in `loco-worker.yaml` for a worker. The two gateways are independent. `trustedCIDRs` holds the addresses the load balancer connects from, as its provider documents them:
 
 ```yaml
 gateway:
@@ -333,7 +333,7 @@ It checks the cluster before it changes anything, and stops with the reason when
 - Flux manages Loco on the cluster
 - another version of Loco is installed; use [`upgrade`](#upgrade)
 - a value or a file in `secrets/` still holds an `example.com` hostname or a placeholder such as `PASSWORD`, or a region or the certificate solvers are empty; it names the file and the setting
-- `loco-control-plane.yaml` and `loco-worker.yaml` in one directory [disagree](#write-the-settings) on the API's address, the ingest address, the region or the registry mode
+- `loco-control-plane.yaml` and `loco-worker.yaml` in one directory [disagree](#write-the-settings) on the API's address, the ingest address, the region or the registry mode, or set both `gateway.proxyProtocol.mode` and `agent.controlPlaneAddress`
 - the worker chart would install metrics-server and the cluster already serves `metrics.k8s.io`
 - a Secret in the cluster holds different data than its file and a Loco chart has finished installing; change it with [`upgrade`](#change-settings-and-secrets)
 

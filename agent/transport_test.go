@@ -2,11 +2,16 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
+	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -82,16 +87,109 @@ func (b *blackHole) pipe(to io.WriteCloser, from io.ReadCloser) {
 	}
 }
 
+// echoSyncServer answers each message with the name the client asked TLS for and the Host it sent.
+type echoSyncServer struct {
+	agentv1connect.UnimplementedAgentServiceHandler
+}
+
+type requestNames struct{}
+
+func (echoSyncServer) Sync(ctx context.Context, stream agentv1connect.AgentServiceSyncServerStream) error {
+	names := fmt.Sprint(ctx.Value(requestNames{}))
+	for {
+		if _, err := stream.Receive(); err != nil {
+			return err
+		}
+		if err := stream.Send(&agentv1.SyncResponse{Message: &agentv1.SyncResponse_Apply{
+			Apply: &agentv1.Apply{PlacementId: names},
+		}}); err != nil {
+			return err
+		}
+	}
+}
+
+func TestControlPlaneAddressKeepsThePublicHostname(t *testing.T) {
+	mux := http.NewServeMux()
+	server := connect.NewServer()
+	agentv1connect.RegisterAgentServiceHandler(server, echoSyncServer{})
+	connecthttp.Mount(mux, server)
+	backend := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		names := r.TLS.ServerName + " " + r.Host
+		mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), requestNames{}, names)))
+	}))
+	backend.EnableHTTP2 = true
+	backend.Config.ErrorLog = log.New(io.Discard, "", 0)
+	backend.StartTLS()
+	t.Cleanup(func() { backend.CloseClientConnections(); backend.Close() })
+	roots := x509.NewCertPool()
+	roots.AddCert(backend.Certificate())
+
+	open := func(t *testing.T, url string) (agentv1connect.AgentServiceSyncClientStream, error) {
+		t.Helper()
+		transport := controlPlaneTransport(url, backend.Listener.Addr().String(), testPingAfter, testPingTimeout)
+		transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
+		t.Cleanup(transport.CloseIdleConnections)
+		stream, err := agentv1connect.NewAgentServiceClient(
+			connect.NewClient(connecthttp.NewTransport(&http.Client{Transport: transport}, url)),
+		).Sync(t.Context())
+		if err != nil {
+			return stream, err
+		}
+		return stream, stream.Send(&agentv1.SyncRequest{})
+	}
+
+	t.Run("syncs both ways", func(t *testing.T) {
+		// The test certificate names example.com, its subdomains and the address the agent connects to.
+		stream, err := open(t, "https://api.example.com")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			response, err := stream.Receive()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if names := response.GetApply().GetPlacementId(); names != "api.example.com api.example.com" {
+				t.Fatalf("TLS server name and Host = %q, want the public hostname in both", names)
+			}
+			if err = stream.Send(&agentv1.SyncRequest{}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	t.Run("refuses a certificate for another name", func(t *testing.T) {
+		stream, err := open(t, "https://api.loco.test")
+		// Send reports only io.EOF when the connection fails; Receive has its error.
+		if err == nil || errors.Is(err, io.EOF) {
+			_, err = stream.Receive()
+		}
+		if err == nil || !strings.Contains(err.Error(), "not api.loco.test") {
+			t.Fatalf("err = %v, want the certificate refused for api.loco.test", err)
+		}
+	})
+}
+
 func TestControlPlaneTransportEndsAStreamOnASilentConnection(t *testing.T) {
+	t.Run("cleartext", func(t *testing.T) { checkSilentConnection(t, false) })
+	t.Run("TLS at a control plane address", func(t *testing.T) { checkSilentConnection(t, true) })
+}
+
+func checkSilentConnection(t *testing.T, atAddress bool) {
+	t.Helper()
 	handler := &silentSyncServer{opened: make(chan struct{})}
 	mux := http.NewServeMux()
 	server := connect.NewServer()
 	agentv1connect.RegisterAgentServiceHandler(server, handler)
 	connecthttp.Mount(mux, server)
 	backend := httptest.NewUnstartedServer(mux)
-	backend.Config.Protocols = new(http.Protocols)
-	backend.Config.Protocols.SetUnencryptedHTTP2(true)
-	backend.Start()
+	if atAddress {
+		backend.EnableHTTP2 = true
+		backend.StartTLS()
+	} else {
+		backend.Config.Protocols = new(http.Protocols)
+		backend.Config.Protocols.SetUnencryptedHTTP2(true)
+		backend.Start()
+	}
 	// The proxy may be dropping frames, so close the server's side of the connections first.
 	t.Cleanup(func() { backend.CloseClientConnections(); backend.Close() })
 	var listen net.ListenConfig
@@ -107,8 +205,16 @@ func TestControlPlaneTransportEndsAStreamOnASilentConnection(t *testing.T) {
 	proxy := &blackHole{listener: proxyListener, target: backend.Listener.Addr().String()}
 	go proxy.serve(t.Context())
 
-	url := "http://" + proxyListener.Addr().String()
-	transport := controlPlaneTransport(url, testPingAfter, testPingTimeout)
+	url, address := "http://"+proxyListener.Addr().String(), ""
+	if atAddress {
+		url, address = "https://api.example.com", proxyListener.Addr().String()
+	}
+	transport := controlPlaneTransport(url, address, testPingAfter, testPingTimeout)
+	if atAddress {
+		roots := x509.NewCertPool()
+		roots.AddCert(backend.Certificate())
+		transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
+	}
 	t.Cleanup(transport.CloseIdleConnections)
 	client := agentv1connect.NewAgentServiceClient(
 		connect.NewClient(connecthttp.NewTransport(&http.Client{Transport: transport}, url)),

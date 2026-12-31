@@ -22,6 +22,9 @@ const (
 	solversPath = "certManager.issuer.solvers"
 	apiHostname = "controlPlaneHostname"
 	standIn     = "unset"
+
+	proxyProtocolMode = "gateway.proxyProtocol.mode"
+	agentAddress      = "agent.controlPlaneAddress"
 )
 
 // placeholderHost matches example.com and the hostnames under it, alone or inside a URL or an email address.
@@ -237,6 +240,11 @@ type chartValues struct {
 // are on one cluster.
 func differences(controlPlane, worker chartValues, sameCluster bool) []string {
 	var found []string
+	address, proxyProtocol := setting(worker.values, agentAddress), setting(controlPlane.values, proxyProtocolMode)
+	if sameCluster && address != "" && proxyProtocol != "" {
+		found = append(found, fmt.Sprintf("%s: %s is %s, which admits only the load balancer to the gateway; "+
+			"remove %s from %s", controlPlane.file, proxyProtocolMode, proxyProtocol, agentAddress, worker.file))
+	}
 	for _, shared := range sharedSettings {
 		if shared.sameCluster && !sameCluster {
 			continue

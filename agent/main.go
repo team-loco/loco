@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -57,7 +58,8 @@ func isCleartext(controlPlaneURL string) bool {
 }
 
 // controlPlaneTransport pings a connection silent for pingAfter and closes it if pingTimeout passes unanswered.
-func controlPlaneTransport(controlPlaneURL string, pingAfter, pingTimeout time.Duration) *http.Transport {
+// A non-empty address is where it connects; TLS and the Host header keep the hostname of controlPlaneURL.
+func controlPlaneTransport(controlPlaneURL, address string, pingAfter, pingTimeout time.Duration) *http.Transport {
 	transport := &http.Transport{HTTP2: &http.HTTP2Config{
 		SendPingTimeout: pingAfter,
 		PingTimeout:     pingTimeout,
@@ -68,6 +70,12 @@ func controlPlaneTransport(controlPlaneURL string, pingAfter, pingTimeout time.D
 	} else {
 		transport.Protocols.SetHTTP1(true)
 		transport.Protocols.SetHTTP2(true)
+	}
+	if address != "" {
+		transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+			var dialer net.Dialer
+			return dialer.DialContext(ctx, network, address)
+		}
 	}
 	return transport
 }
@@ -83,13 +91,16 @@ func main() {
 
 	slog.Info("starting loco agent",
 		"control_plane", cfg.ControlPlaneURL,
+		"control_plane_address", cfg.ControlPlaneAddress,
 		"version", cfg.AgentVersion,
 		"namespace", cfg.Namespace,
 		"controller_deployment", cfg.ControllerDeployment,
 		"build_namespace", cfg.BuildNamespace,
 		"registry_auth", cfg.RegistryAuth,
 	)
-	transport := controlPlaneTransport(cfg.ControlPlaneURL, controlPlanePingAfter, controlPlanePingTimeout)
+	transport := controlPlaneTransport(
+		cfg.ControlPlaneURL, cfg.ControlPlaneAddress, controlPlanePingAfter, controlPlanePingTimeout,
+	)
 	httpClient := &http.Client{Transport: transport}
 
 	credentials := identity.NewCredentials(cfg.AssertionLifetime)

@@ -80,11 +80,17 @@ func TestInitWritesInstallationDirectories(t *testing.T) {
 						Create *bool `json:"create"`
 					} `json:"issuer"`
 				} `json:"certManager"`
+				Agent struct {
+					ControlPlaneAddress string `json:"controlPlaneAddress"`
+				} `json:"agent"`
 			}
 			readValues(t, filepath.Join(options.Output, test.worker, workerValues), &worker)
 			create := worker.CertManager.Issuer.Create
 			if shared := create != nil && !*create; shared != test.single {
 				t.Errorf("worker uses the control plane's certificate issuer: %v, want %v", shared, test.single)
+			}
+			if address := worker.Agent.ControlPlaneAddress; (address != "") != test.single {
+				t.Errorf("the agent's control plane address is %q", address)
 			}
 			readme, err := fs.ReadFile(output, "README.md")
 			if err != nil {

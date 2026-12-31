@@ -309,6 +309,53 @@ tests:
         template: templates/agent-rbac.yaml
         documentSelector: {path: kind, value: Role}
 
+  - it: gives the agent the address it connects to the control plane at
+    set:
+      env.CONTROL_PLANE_URL: https://api.example.test
+      agent.controlPlaneAddress: loco-control-plane.loco-system.svc:443
+    template: templates/agent-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_CONTROL_PLANE_ADDRESS, value: "loco-control-plane.loco-system.svc:443"}
+
+  - it: leaves the agent connecting to the control plane's URL by default
+    set:
+      env.CONTROL_PLANE_URL: https://api.example.test
+    template: templates/agent-deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_CONTROL_PLANE_ADDRESS}
+          any: true
+
+  - it: rejects a control plane address without a port
+    set:
+      env.CONTROL_PLANE_URL: https://api.example.test
+      agent.controlPlaneAddress: loco-control-plane.loco-system.svc
+    asserts:
+      - failedTemplate:
+          errorPattern: "/agent/controlPlaneAddress"
+        template: templates/agent-deployment.yaml
+
+  - it: rejects a control plane address that is a URL
+    set:
+      env.CONTROL_PLANE_URL: https://api.example.test
+      agent.controlPlaneAddress: https://loco-control-plane.loco-system.svc:443
+    asserts:
+      - failedTemplate:
+          errorPattern: "/agent/controlPlaneAddress"
+        template: templates/agent-deployment.yaml
+
+  - it: rejects a control plane address without an HTTPS control plane URL
+    set:
+      env.CONTROL_PLANE_URL: http://api.example.test
+      agent.controlPlaneAddress: loco-control-plane.loco-system.svc:80
+    asserts:
+      - failedTemplate:
+          errorMessage: agent.controlPlaneAddress needs an https:// env.CONTROL_PLANE_URL, whose hostname the agent verifies
+        template: templates/agent-deployment.yaml
+
   - it: rejects an unknown cluster role
     set:
       cluster.role: everything

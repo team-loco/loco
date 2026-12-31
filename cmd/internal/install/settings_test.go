@@ -1,6 +1,7 @@
 package install
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -10,6 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"helm.sh/helm/v4/pkg/chart/v2/loader"
 	chartutil "helm.sh/helm/v4/pkg/chart/v2/util"
+	appsv1 "k8s.io/api/apps/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/yaml"
 
 	"github.com/team-loco/loco/cmd/internal/starter"
@@ -125,10 +129,12 @@ func TestCheckComparesTheSettingsBothChartsHold(t *testing.T) {
 			"controlPlaneHostname is api.loco.test, and env.CONTROL_PLANE_URL in loco-worker.yaml is " +
 				"https://api.svc-eu.loco.test",
 		},
-		"Service":                 {"global: {exporter: {endpoint: 'http://ingest:4318'}}", ""},
-		"Service in a namespace":  {"global: {exporter: {endpoint: 'http://ingest.loco-system.svc:4318'}}", ""},
-		"Service's full hostname": {"env: {CONTROL_PLANE_URL: 'http://api.loco-system.svc.cluster.local'}", ""},
-		"API below a path":        {"env: {CONTROL_PLANE_URL: 'https://api.loco.test/api'}", ""},
+		"Service":                {"global: {exporter: {endpoint: 'http://ingest:4318'}}", ""},
+		"Service in a namespace": {"global: {exporter: {endpoint: 'http://ingest.loco-system.svc:4318'}}", ""},
+		"Service's full hostname": {
+			"{env: {CONTROL_PLANE_URL: 'http://api.loco-system.svc.cluster.local'}, agent: {controlPlaneAddress: ''}}", "",
+		},
+		"API below a path": {"env: {CONTROL_PLANE_URL: 'https://api.loco.test/api'}", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			directory := fillIn(t, initialize(t, true))
@@ -146,6 +152,72 @@ func TestCheckComparesTheSettingsBothChartsHold(t *testing.T) {
 				"make these values agree before installing:\nloco-control-plane.yaml: "+test.want)
 		})
 	}
+}
+
+func TestCheckRefusesAnAgentAddressBehindTheProxyProtocol(t *testing.T) {
+	cluster, release := connect(t), locoRelease(t)
+	for _, mode := range []string{"optional", "required"} {
+		directory := fillIn(t, initialize(t, true))
+		directory.Values[ControlPlane] = loader.MergeMaps(directory.Values[ControlPlane], map[string]any{
+			"gateway": map[string]any{"proxyProtocol": map[string]any{
+				"mode": mode, "trustedCIDRs": []any{"192.0.2.0/24"},
+			}},
+		})
+		require.EqualError(t, cluster.Check(t.Context(), directory, release),
+			"make these values agree before installing:\nloco-control-plane.yaml: gateway.proxyProtocol.mode is "+mode+
+				", which admits only the load balancer to the gateway; remove agent.controlPlaneAddress from "+
+				"loco-worker.yaml")
+
+		directory.Values[Worker] = loader.MergeMaps(
+			directory.Values[Worker], map[string]any{"agent": map[string]any{"controlPlaneAddress": ""}})
+		require.NoError(t, cluster.Check(t.Context(), directory, release))
+	}
+}
+
+func TestSingleClusterAgentConnectsToTheGatewaysService(t *testing.T) {
+	charts, release := NewCharts(), locoRelease(t)
+	directory := fillIn(t, initialize(t, true))
+	var host, port, address string
+	for _, step := range Steps() {
+		if step.Release != ControlPlane && step.Release != Worker {
+			continue
+		}
+		manifest, err := charts.render(t.Context(), step, directory.Values[step.Release], release)
+		require.NoError(t, err)
+		objects, err := decodeObjects([]byte(manifest))
+		require.NoError(t, err)
+		for _, object := range objects {
+			switch {
+			case step.Release == ControlPlane && object.GetKind() == "EnvoyProxy":
+				_, named, err := unstructured.NestedString(
+					object.Object, "spec", "provider", "kubernetes", "envoyService", "name")
+				require.NoError(t, err)
+				require.False(t, named, "the Service has a name of its own")
+			case step.Release == ControlPlane && object.GetKind() == "Gateway":
+				// In GatewayNamespace mode, Envoy Gateway gives the Service the Gateway's name and namespace.
+				host = object.GetName() + "." + object.GetNamespace() + ".svc"
+				listeners, _, err := unstructured.NestedSlice(object.Object, "spec", "listeners")
+				require.NoError(t, err)
+				for _, item := range listeners {
+					listener, ok := item.(map[string]any)
+					require.True(t, ok)
+					if listener["hostname"] == "api.loco.test" {
+						port = fmt.Sprint(listener["port"])
+					}
+				}
+			case object.GetKind() == "Deployment" && object.GetName() == Worker+"-agent":
+				var agent appsv1.Deployment
+				require.NoError(t, runtime.DefaultUnstructuredConverter.FromUnstructured(object.Object, &agent))
+				for _, variable := range agent.Spec.Template.Spec.Containers[0].Env {
+					if variable.Name == "LOCO_CONTROL_PLANE_ADDRESS" {
+						address = variable.Value
+					}
+				}
+			}
+		}
+	}
+	require.Equal(t, "loco-control-plane.loco-system.svc:443", address)
+	require.Equal(t, host+":"+port, address)
 }
 
 func TestPlaceholdersNameThePathOfEachHostname(t *testing.T) {

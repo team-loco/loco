@@ -41,6 +41,13 @@ spec:
             - name: LOCO_RELEASE_VERSION
               value: {{ . | quote }}
             {{- end }}
+            {{- with .Values.agent.controlPlaneAddress }}
+            {{- if not (hasPrefix "https://" (lower (default "" $.Values.env.CONTROL_PLANE_URL))) }}
+            {{- fail "agent.controlPlaneAddress needs an https:// env.CONTROL_PLANE_URL, whose hostname the agent verifies" }}
+            {{- end }}
+            - name: LOCO_CONTROL_PLANE_ADDRESS
+              value: {{ . | quote }}
+            {{- end }}
             - name: LOCO_AGENT_KEY_SECRET
               value: {{ include "loco-worker.agentKeySecret" . | quote }}
             - name: LOCO_ASSERTION_LIFETIME
