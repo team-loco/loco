@@ -240,9 +240,9 @@ test("a picked icon is shown, found by the filter and saved without a position",
 });
 
 test("Auto layout asks first, then drops saved and unsaved positions and keeps icons", async () => {
-	const { api, store } = arrangedApi([placed("web", 900, 400, ServiceMapIcon.GATEWAY)]);
+	const { api, store } = arrangedApi([placed("web", 900, 400, ServiceMapIcon.DATABASE)]);
 	await setup("map", desktop, api, VARIABLES);
-	await expect.element(button("web, Gateway")).toBeVisible();
+	await expect.element(button("web, Database")).toBeVisible();
 	await drag("api", 300, 300);
 	await expect.element(page.getByText("1 unsaved change")).toBeVisible();
 	await button("Auto layout").click();
@@ -254,8 +254,8 @@ test("Auto layout asks first, then drops saved and unsaved positions and keeps i
 	await dialog.getByRole("button", { name: "Auto layout" }).click();
 	await expect.element(dialog).not.toBeInTheDocument();
 	await expect.element(page.getByText("1 unsaved change")).not.toBeInTheDocument();
-	await expect.element(button("web, Gateway")).toBeVisible();
-	expect(store.boxes).toEqual([{ resourceId: "res-web", icon: ServiceMapIcon.GATEWAY }]);
+	await expect.element(button("web, Database")).toBeVisible();
+	expect(store.boxes).toEqual([{ resourceId: "res-web", icon: ServiceMapIcon.DATABASE }]);
 	await expect.element(button("Auto layout")).toBeDisabled();
 });
 
@@ -270,7 +270,7 @@ test("a reader sees the arrangement without its controls", async () => {
 	await button("web, Web app").click();
 	const details = page.getByRole("dialog");
 	await expect.element(details.getByRole("link", { name: "Open web" })).toBeVisible();
-	await expect.element(details.getByRole("group", { name: "Shown as" })).not.toBeInTheDocument();
+	await expect.element(details.getByRole("group", { name: "Icon", exact: true })).not.toBeInTheDocument();
 	await userEvent.keyboard("{Escape}");
 	await drag("api", 700, 60);
 	await expect.element(button("Save layout")).not.toBeInTheDocument();
@@ -401,7 +401,10 @@ test("an icon picked back while a save is on its way is still unsaved after it",
 	await userEvent.keyboard("{Escape}");
 	await button("Save layout").click();
 	await button("web, Web app").click();
-	await page.getByRole("group", { name: "Shown as" }).getByRole("button", { name: "Service", exact: true }).click();
+	await page
+		.getByRole("group", { name: "Icon", exact: true })
+		.getByRole("button", { name: "Service", exact: true })
+		.click();
 	await userEvent.keyboard("{Escape}");
 	reply.resolve();
 	await expect.element(page.getByText("1 unsaved change")).toBeVisible();

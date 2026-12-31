@@ -168,9 +168,9 @@ enum ServiceMapIcon {
   SERVICE_MAP_ICON_API = 3;
   SERVICE_MAP_ICON_WORKER = 4;
   SERVICE_MAP_ICON_PROXY = 5;
-  SERVICE_MAP_ICON_GATEWAY = 6;
-  SERVICE_MAP_ICON_AUTH = 7;
-  SERVICE_MAP_ICON_SEARCH = 8;
+  SERVICE_MAP_ICON_DATABASE = 6;
+  SERVICE_MAP_ICON_CACHE = 7;
+  SERVICE_MAP_ICON_QUEUE = 8;
 }
 
 // ServiceMapBox is what is saved about one resource's box on an environment's service map.

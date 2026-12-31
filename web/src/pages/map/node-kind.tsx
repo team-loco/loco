@@ -27,8 +27,9 @@ const TYPE_ICON: Record<ResourceType, LucideIcon> = {
 };
 
 export function NodeIcon({ node: { resource, icon } }: { node: MapNode }) {
-	const Icon = SERVICE_ICONS.find((kind) => kind.icon === icon)?.Icon ?? TYPE_ICON[resource.type];
-	return <Icon />;
+	const picked = SERVICE_ICONS.find((kind) => kind.icon === icon);
+	const Icon = picked?.Icon ?? TYPE_ICON[resource.type];
+	return <Icon className={picked?.color} />;
 }
 
 export type NodeStatus = StatusStyle & {

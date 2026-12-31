@@ -21565,9 +21565,9 @@
           "SERVICE_MAP_ICON_API",
           "SERVICE_MAP_ICON_WORKER",
           "SERVICE_MAP_ICON_PROXY",
-          "SERVICE_MAP_ICON_GATEWAY",
-          "SERVICE_MAP_ICON_AUTH",
-          "SERVICE_MAP_ICON_SEARCH"
+          "SERVICE_MAP_ICON_DATABASE",
+          "SERVICE_MAP_ICON_CACHE",
+          "SERVICE_MAP_ICON_QUEUE"
         ],
         "description": "ServiceMapIcon is what a service is drawn as. A resource of another type is drawn as its type."
       },

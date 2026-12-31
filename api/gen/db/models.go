@@ -853,14 +853,14 @@ func (ns NullResourceType) Value() (driver.Value, error) {
 type ServiceMapIcon string
 
 const (
-	ServiceMapIconService ServiceMapIcon = "service"
-	ServiceMapIconWeb     ServiceMapIcon = "web"
-	ServiceMapIconApi     ServiceMapIcon = "api"
-	ServiceMapIconWorker  ServiceMapIcon = "worker"
-	ServiceMapIconProxy   ServiceMapIcon = "proxy"
-	ServiceMapIconGateway ServiceMapIcon = "gateway"
-	ServiceMapIconAuth    ServiceMapIcon = "auth"
-	ServiceMapIconSearch  ServiceMapIcon = "search"
+	ServiceMapIconService  ServiceMapIcon = "service"
+	ServiceMapIconWeb      ServiceMapIcon = "web"
+	ServiceMapIconApi      ServiceMapIcon = "api"
+	ServiceMapIconWorker   ServiceMapIcon = "worker"
+	ServiceMapIconProxy    ServiceMapIcon = "proxy"
+	ServiceMapIconDatabase ServiceMapIcon = "database"
+	ServiceMapIconCache    ServiceMapIcon = "cache"
+	ServiceMapIconQueue    ServiceMapIcon = "queue"
 )
 
 func (e *ServiceMapIcon) Scan(src interface{}) error {

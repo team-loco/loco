@@ -282,9 +282,9 @@ CREATE TYPE service_map_icon AS ENUM (
     'api',
     'worker',
     'proxy',
-    'gateway',
-    'auth',
-    'search'
+    'database',
+    'cache',
+    'queue'
 );
 
 -- What is saved about a resource's box on an environment's service map. The first save that moves a
