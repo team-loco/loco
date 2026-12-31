@@ -4,7 +4,9 @@ import { expect, onTestFinished, test } from "vitest";
 import { page } from "vitest/browser";
 
 import { OrgPersonSchema, OrgService } from "@gen/loco/org/v1/org_pb";
+import { UserService } from "@gen/loco/user/v1/user_pb";
 import { WebhookService } from "@gen/loco/webhook/v1/webhook_pb";
+import { OFFLINE_NOTICE_DELAY_MS } from "@/components/shell/OfflineNotice";
 import { base, renderShell, shellApi } from "./controls-fixture";
 
 const member = create(OrgPersonSchema, {
@@ -16,31 +18,31 @@ const member = create(OrgPersonSchema, {
 		},
 	},
 });
+const other = create(OrgPersonSchema, {
+	person: { case: "member", value: { user: { id: "user-2", name: "Max Member" }, scopes: ["read"] } },
+});
 const api = () =>
 	shellApi()
 		.on(OrgService, {
-			listOrgPeople: () => ({
-				people: [member],
-				memberCount: 1,
-				totalCount: 1,
-			}),
+			listOrgPeople: () => ({ people: [member, other], memberCount: 2, totalCount: 2 }),
+			removeOrgMember: () => ({}),
 		})
-		.on(WebhookService, {
-			listWebhooks: () => ({
-				webhooks: [{ id: "hook-1", url: "https://hooks.invalid/loco" }],
-			}),
-		});
+		.on(WebhookService, { listWebhooks: () => ({ webhooks: [{ id: "hook-1", url: "https://hooks.invalid/loco" }] }) });
 
 const notice = () => page.getByRole("status").filter({ hasText: "You’re offline" });
+
+function goOffline() {
+	onlineManager.setOnline(false);
+	onTestFinished(() => {
+		onlineManager.setOnline(true);
+	});
+}
 
 /** Loads Resources, goes offline, then opens `to`, a page whose data is not cached. */
 async function openWhileOffline(to: string) {
 	const shell = await renderShell(`${base}/resources?env=production`, api());
 	await expect.element(page.getByRole("table", { name: "Services", exact: true })).toBeVisible();
-	onlineManager.setOnline(false);
-	onTestFinished(() => {
-		onlineManager.setOnline(true);
-	});
+	goOffline();
 	await expect.element(notice()).toBeVisible();
 	await shell.router.navigate(to);
 }
@@ -78,13 +80,44 @@ test("Settings tells the person they are offline and loads on reconnect", async 
 test("Resources tells the person they are offline and loads on reconnect", async () => {
 	const shell = await renderShell("/org/org-1/team", api());
 	await expect.element(page.getByText("Olivia Owner")).toBeVisible();
-	onlineManager.setOnline(false);
-	onTestFinished(() => {
-		onlineManager.setOnline(true);
-	});
+	goOffline();
 	await shell.router.navigate(`${base}/resources?env=production`);
 	await expect.element(notice()).toBeVisible();
-	await expect.element(page.getByRole("table", { name: "Services", exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByText("controls-pilot")).not.toBeInTheDocument();
 	await reconnect();
-	await expect.element(page.getByRole("table", { name: "Services", exact: true })).toBeVisible();
+	await expect.element(page.getByText("controls-pilot")).toBeVisible();
+});
+
+test("the notice also shows while the account is loading", async () => {
+	const fake = shellApi();
+	const user = fake.hold<{ user: { id: string; name: string } }>();
+	fake.on(UserService, { whoAmI: async () => await user.response });
+	await renderShell("/org/org-1/team", fake);
+	goOffline();
+	await expect.element(notice()).toBeVisible();
+	user.release({ user: { id: "user-1", name: "Olivia Owner" } });
+	await reconnect();
+});
+
+test("a brief loss of connection shows no notice", async () => {
+	await renderShell("/org/org-1/team", api());
+	await expect.element(page.getByText("Olivia Owner")).toBeVisible();
+	onlineManager.setOnline(false);
+	await new Promise((resolve) => setTimeout(resolve, OFFLINE_NOTICE_DELAY_MS / 2));
+	onlineManager.setOnline(true);
+	await new Promise((resolve) => setTimeout(resolve, OFFLINE_NOTICE_DELAY_MS));
+	await expect.element(notice()).not.toBeInTheDocument();
+});
+
+test("removing a member while offline fails at once and sends nothing more on reconnect", async () => {
+	const shell = await renderShell("/org/org-1/team", api().unreachable(OrgService, "removeOrgMember"));
+	await page.getByRole("button", { name: "Actions for Max Member" }).click();
+	await page.getByRole("menuitem", { name: /^Remove from acme/ }).click();
+	goOffline();
+	await page.getByRole("button", { name: "Remove", exact: true }).click();
+	await expect.element(page.getByText("Failed to remove the member").or(page.getByText(/fetch/i))).toBeVisible();
+	expect(shell.api.requests(OrgService, "removeOrgMember")).toHaveLength(1);
+	onlineManager.setOnline(true);
+	await new Promise((resolve) => setTimeout(resolve, 500));
+	expect(shell.api.requests(OrgService, "removeOrgMember")).toHaveLength(1);
 });

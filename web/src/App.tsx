@@ -41,7 +41,7 @@ import {
 	SYSTEM_OBSERVABILITY_VIEWS,
 } from "@/lib/routes";
 
-import { shareRecentAnswers } from "@/lib/query-policy";
+import { MUTATION_DEFAULTS, shareRecentAnswers } from "@/lib/query-policy";
 import { pageImporters } from "@/lib/lazy-pages";
 import { keepSharedLayout } from "@/lib/shared-layout";
 
@@ -82,9 +82,7 @@ const queryClient = new QueryClient({
 			retry: false,
 			gcTime: 1000 * 60 * 60 * 24,
 		},
-		mutations: {
-			retry: false,
-		},
+		mutations: MUTATION_DEFAULTS,
 	},
 });
 

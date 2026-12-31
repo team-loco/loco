@@ -7,6 +7,7 @@ import { createClient, type CallOptions, type Transport } from "@connectrpc/conn
 import { useTransport } from "@connectrpc/connect-query";
 import { AuditService, StreamAuditRequestSchema } from "@gen/loco/audit/v1/audit_pb";
 import { EventService, StreamEventsRequestSchema } from "@gen/loco/event/v1/event_pb";
+import { onlineManager } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useState } from "react";
 
 import { followEvents } from "@/lib/follow-events";
@@ -110,8 +111,19 @@ function useStreamSubscription(
 			abort.abort();
 		};
 	}, [ready, input, transport, attempt]);
+	const failed = ready && failure?.input === input;
+	const reconnect = useEffectEvent(() => {
+		if (failed) setAttempt((value) => value + 1);
+	});
+	useEffect(
+		() =>
+			onlineManager.subscribe((online) => {
+				if (online) reconnect();
+			}),
+		[],
+	);
 	return {
-		error: ready && failure?.input === input ? failure.error : null,
+		error: failed ? failure.error : null,
 		retry: () => {
 			setAttempt((value) => value + 1);
 		},

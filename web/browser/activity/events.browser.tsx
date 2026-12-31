@@ -5,7 +5,8 @@ import { EventSchema, EventService } from "@gen/loco/event/v1/event_pb";
 import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { WebhookService } from "@gen/loco/webhook/v1/webhook_pb";
 import { Route, Routes } from "react-router";
-import { expect, test, vi } from "vitest";
+import { onlineManager } from "@tanstack/react-query";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Observability } from "@/pages/Observability";
 import { useEnvironmentInUrl } from "@/hooks/useEnvironment";
@@ -289,6 +290,32 @@ test("a refused event stream preserves history and reconnects explicitly", async
 	const count = api.requests(EventService, "streamEvents").length;
 	refused = false;
 	await notice.getByRole("button", { name: "Reconnect", exact: true }).click();
+	await expect.poll(() => api.requests(EventService, "streamEvents").length).toBeGreaterThan(count);
+	await expect.element(notice).not.toBeInTheDocument();
+});
+
+test("a failed event stream reconnects when the browser comes back online", async () => {
+	const api = eventsApi();
+	let refused = true;
+	api.on(EventService, {
+		listEvents: () => ({ events, totalCount: 5, streamCursor: "event-cursor" }),
+		async *streamEvents() {
+			if (refused) throw new ConnectError("Failed to fetch", Code.Unavailable);
+			yield { events: [], cursor: "event-cursor" };
+			yield await api.hold<{ events: typeof events; cursor: string }>().response;
+		},
+	});
+	await setup(api, "");
+	const notice = page.getByRole("status").filter({ hasText: "Live updates disconnected" });
+	await expect.element(notice).toBeVisible();
+	await new Promise((resolve) => setTimeout(resolve, 3_500));
+	const count = api.requests(EventService, "streamEvents").length;
+	refused = false;
+	onlineManager.setOnline(false);
+	onTestFinished(() => {
+		onlineManager.setOnline(true);
+	});
+	onlineManager.setOnline(true);
 	await expect.poll(() => api.requests(EventService, "streamEvents").length).toBeGreaterThan(count);
 	await expect.element(notice).not.toBeInTheDocument();
 });

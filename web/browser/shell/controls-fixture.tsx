@@ -25,11 +25,7 @@ export const environmentId = "env-production";
 export const base = `/org/${orgId}/wks/${workspaceId}`;
 
 export function shellApi() {
-	const deployment = {
-		...deployments[0]!,
-		resourceId: resources[0]!.id,
-		environmentId,
-	};
+	const deployment = { ...deployments[0]!, resourceId: resources[0]!.id, environmentId };
 	return dashboardApi()
 		.on(TokenService, {
 			listTokens: () => ({ tokens: [] }),
@@ -42,36 +38,16 @@ export function shellApi() {
 		})
 		.on(OrgService, {
 			getOrg: () => ({ organization: { id: orgId, name: "acme" } }),
-			getOrgLimits: () => ({
-				limits: {
-					limits: { tokensPerEntity: 20, expiredTokenRetentionDays: 30 },
-				},
-			}),
+			getOrgLimits: () => ({ limits: { limits: { tokensPerEntity: 20, expiredTokenRetentionDays: 30 } } }),
 			listOrgPeople: () => ({ people: [] }),
 		})
 		.on(WorkspaceService, {
-			getWorkspace: () => ({
-				workspace: {
-					id: workspaceId,
-					orgId,
-					name: "shared",
-					resourceCount: resources.length,
-				},
-			}),
-			listOrgWorkspaces: () => ({
-				workspaces: [{ id: workspaceId, orgId, name: "shared" }],
-			}),
+			getWorkspace: () => ({ workspace: { id: workspaceId, orgId, name: "shared", resourceCount: resources.length } }),
+			listOrgWorkspaces: () => ({ workspaces: [{ id: workspaceId, orgId, name: "shared" }] }),
 		})
 		.on(EnvironmentService, {
 			listEnvironments: () => ({
-				environments: [
-					{
-						id: environmentId,
-						workspaceId,
-						name: "production",
-						slug: "production",
-					},
-				],
+				environments: [{ id: environmentId, workspaceId, name: "production", slug: "production" }],
 			}),
 		})
 		.on(ConfigService, {
@@ -93,13 +69,7 @@ export function shellApi() {
 			listOrgResources: (req) => ({
 				resources: resources
 					.filter((resource) => resource.name.includes(req.query))
-					.map(({ id, name, slug }) => ({
-						id,
-						name,
-						slug,
-						workspaceId,
-						orgId,
-					})),
+					.map(({ id, name, slug }) => ({ id, name, slug, workspaceId, orgId })),
 			}),
 			getResource: () => ({ resource: resources[0] }),
 		})

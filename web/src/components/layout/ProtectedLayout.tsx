@@ -8,6 +8,7 @@ import { nextPathState, signInOnClickState } from "@/auth/next";
 import { ClaimedOrgsBanner } from "@/components/ClaimedOrgsBanner";
 import { ErrorCard } from "@/components/ErrorCard";
 import { PageLoading } from "@/components/design/Page";
+import { OfflineNotice } from "@/components/shell/OfflineNotice";
 import { AppShell } from "@/components/shell/AppShell";
 import { ElevationRequired } from "@/components/shell/ElevationControl";
 import { KeyboardShortcutsProvider } from "@/components/shell/KeyboardShortcuts";
@@ -29,6 +30,15 @@ interface ProtectedLayoutProps {
 }
 
 export function ProtectedLayout({ children }: ProtectedLayoutProps) {
+	return (
+		<>
+			<OfflineNotice />
+			<ProtectedContent>{children}</ProtectedContent>
+		</>
+	);
+}
+
+function ProtectedContent({ children }: ProtectedLayoutProps) {
 	const { orgId: orgParam, workspaceId: workspaceParam } = useParams();
 	const { pathname, search, hash } = useLocation();
 	const { user, signedOut, signInHeld, isPending, error } = useAuth();

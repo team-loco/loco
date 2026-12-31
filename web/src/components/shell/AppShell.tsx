@@ -7,7 +7,6 @@ import { pageImporters } from "@/lib/lazy-pages";
 import { useStoredValue } from "@/lib/useStorage";
 
 import { AppSidebar } from "./AppSidebar";
-import { OfflineNotice } from "./OfflineNotice";
 import { SuspensionBanner } from "./SuspensionBanner";
 import { TopBar } from "./TopBar";
 import { usePrefetchOnHover } from "./usePrefetchOnHover";
@@ -29,7 +28,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 				<AppSidebar />
 				<SidebarInset>
 					<TopBar />
-					<OfflineNotice />
 					<SuspensionBanner />
 					<div className="isolate flex min-w-0 flex-1 flex-col">
 						<Suspense fallback={<PageLoading />}>{children}</Suspense>
