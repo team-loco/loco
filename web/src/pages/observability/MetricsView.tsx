@@ -12,15 +12,17 @@ import {
 } from "@gen/loco/observability/v1/observability-ObservabilityService_connectquery";
 import { RocketIcon, ScrollTextIcon } from "lucide-react";
 import { Button } from "@/components/design/Button";
+import { EmptyHero } from "@/components/design/EmptyHero";
 import { ErrorState, PartialError } from "@/components/design/ErrorState";
 import { FailedReads } from "@/components/design/FailedReads";
-import { InlineCode } from "@/components/design/InlineCode";
+import { InlineCode, withCode } from "@/components/design/InlineCode";
 import { Section } from "@/components/design/Page";
 import { SegmentedChoice } from "@/components/design/SegmentedChoice";
 import { SearchInput } from "@/components/design/SearchInput";
 import { ToggleChip } from "@/components/design/ToggleChip";
+import { useEnvironments } from "@/hooks/useEnvironment";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
-import { failedRead, useHeldError, useHeldRead, useHeldReads } from "@/hooks/useHeldError";
+import { failedRead, useHeldError, useHeldReads } from "@/hooks/useHeldError";
 import { aroundWindow, resolveWindow, stepSeconds, windowSpan } from "@/lib/obs-time";
 import { msToTimestamp } from "@/lib/time";
 import { formatCpu, formatMemoryMiB, BYTES_PER_MI, MILLI_PER_CORE } from "@/lib/quantity";
@@ -77,6 +79,7 @@ function Choice({
 export function MetricsView() {
 	const { workspaceId, environmentId, environmentLoading, resourcesLoading, tokens, text, setQuery, range, goTo } =
 		useObs();
+	const { active: environment } = useEnvironments();
 	const transport = useTransport();
 	const [prefs, setPrefs] = useQueryStates(PREFS, { history: "replace" });
 	const [path, setPath] = useState("");
@@ -142,10 +145,15 @@ export function MetricsView() {
 		enabled: ready && selectionReady,
 	});
 	const hasResources = (regionQuery.data?.resources.length ?? 0) > 0;
+	const noneListed = regionQuery.data?.resources.length === 0;
+	const workspaceQuery = useQuery({
+		...createQueryOptions(listWorkspaceResources, { workspaceId, pageSize: 1 }, { transport }),
+		enabled: noneListed && slugs.length === 0,
+	});
 	const selectionEnabled = ready && selectionReady;
 	const enabled = selectionEnabled && hasResources;
 	const selectionLoading = !ready || resolving;
-	const pageLoading = selectionLoading || regionQuery.isPending;
+	const pageLoading = selectionLoading || regionQuery.isPending || workspaceQuery.isLoading;
 	const common = {
 		workspaceId,
 		environmentId,
@@ -329,7 +337,7 @@ export function MetricsView() {
 		allMetricsFailed ? metricQueries[0]!.error : null,
 		metricsFetching && !metricsRecovered,
 	);
-	const regionError = useHeldRead(regionQuery);
+	const listError = useHeldReads([regionQuery, workspaceQuery]);
 	const chartError = useHeldReads(metricQueries);
 	const chartFailures = [
 		{
@@ -360,19 +368,40 @@ export function MetricsView() {
 				}
 			/>
 		);
-	if (regionError !== null) {
+	if (listError !== null) {
 		return (
 			<>
 				<ViewHeader />
-				<ErrorState error={regionError} what="resources" rpc={listWorkspaceResources} onRetry={regionQuery.refetch} />
+				<ErrorState
+					error={listError}
+					what="resources"
+					rpc={listWorkspaceResources}
+					onRetry={failedRead(regionQuery) ? regionQuery.refetch : workspaceQuery.refetch}
+				/>
 			</>
 		);
 	}
-	if (regionQuery.data?.resources.length === 0) {
+	if (noneListed && !workspaceQuery.isLoading) {
 		return (
 			<>
 				<ViewHeader />
-				<NoTelemetry what="Metrics" />
+				{workspaceQuery.data?.resources.length === 0 ? (
+					<NoTelemetry what="Metrics" />
+				) : (
+					<EmptyHero
+						title={
+							slugs.length > 0
+								? withCode`Selected resources aren't in ${environment?.name}`
+								: withCode`No resources in ${environment?.name}`
+						}
+					>
+						{slugs.length > 0 && (
+							<Button variant="outline" onClick={clearQuery}>
+								Clear filters
+							</Button>
+						)}
+					</EmptyHero>
+				)}
 			</>
 		);
 	}
