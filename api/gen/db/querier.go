@@ -166,7 +166,7 @@ type Querier interface {
 	DeleteSessionTokenByAccessHash(ctx context.Context, accessTokenHash string) error
 	DeleteSessionsForUser(ctx context.Context, userID uuid.UUID) error
 	DeleteStoppedBuildRegistryCredentials(ctx context.Context) (int64, error)
-	DeleteSystemElevationsEndedBefore(ctx context.Context, arg DeleteSystemElevationsEndedBeforeParams) (int64, error)
+	DeleteSystemElevationsEndedBefore(ctx context.Context, cutoff time.Time) (int64, error)
 	DeleteUser(ctx context.Context, id uuid.UUID) error
 	DeleteWebSessionByAccessHash(ctx context.Context, accessTokenHash string) error
 	DeleteWebhook(ctx context.Context, arg DeleteWebhookParams) (int64, error)

@@ -167,6 +167,7 @@ func TestRetentionDeletesClosedInvitationsAndEndedElevations(t *testing.T) {
 			('revoked-old', '1 day', NULL, '-2 hours'),
 			('revoked-recently', '1 day', NULL, '-1 minute'),
 			('expired-old', '-2 hours', NULL, NULL),
+			('revoked-after-expiring', '-2 hours', NULL, '-1 minute'),
 			('expired-recently', '-1 minute', NULL, NULL),
 			('open', '1 day', NULL, NULL)
 		) AS i (email, expires, claimed, revoked)`, f.orgID, f.userID); err != nil {
@@ -209,6 +210,27 @@ func TestRetentionDeletesClosedInvitationsAndEndedElevations(t *testing.T) {
 	}
 }
 
+func TestRetentionDeletesEveryBatchOfInvitations(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	if _, err := f.pool.Exec(t.Context(), `
+		INSERT INTO invitations (org_id, email, role, invited_by, expires_at)
+		SELECT $1, n || '@example.test', 'member', $2, now() - interval '2 hours' FROM generate_series(1, $3::int) n`,
+		f.orgID, f.userID, 2*audit.RetentionBatch+1); err != nil {
+		t.Fatal(err)
+	}
+	if err := audit.DeleteExpired(t.Context(), f.queries, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM invitations`).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	if left != 0 {
+		t.Fatalf("invitations left = %d, want none", left)
+	}
+}
+
 func TestRetentionKeepsAnExpiredInvitationBeingResent(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -233,5 +255,28 @@ func TestRetentionKeepsAnExpiredInvitationBeingResent(t *testing.T) {
 	}
 	if _, err = f.queries.GetInvitation(t.Context(), invitation.ID); err != nil {
 		t.Fatalf("read the resent invitation: %v", err)
+	}
+}
+
+func TestRetentionDeletesTheRestWhenAuditRecordsFail(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	if _, err := f.pool.Exec(t.Context(), `DROP FUNCTION audit_log_expire`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(t.Context(), `
+		INSERT INTO invitations (org_id, email, role, invited_by, expires_at)
+		VALUES ($1, 'grace@example.test', 'member', $2, now() - interval '2 hours')`, f.orgID, f.userID); err != nil {
+		t.Fatal(err)
+	}
+	if err := audit.DeleteExpired(t.Context(), f.queries, time.Hour); err == nil {
+		t.Fatal("the failed deletion of audit records is not reported")
+	}
+	var left int
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM invitations`).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	if left != 0 {
+		t.Fatalf("invitations left = %d, want none", left)
 	}
 }

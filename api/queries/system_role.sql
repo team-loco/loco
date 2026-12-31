@@ -103,9 +103,4 @@ SELECT sqlc.arg('elevation_id'), id FROM organizations WHERE id = sqlc.arg('org_
 ON CONFLICT DO NOTHING;
 
 -- name: DeleteSystemElevationsEndedBefore :execrows
-DELETE FROM system_elevations
-WHERE id IN (
-    SELECT e.id FROM system_elevations e
-    WHERE e.ends_at < sqlc.arg('cutoff')
-    LIMIT sqlc.arg('batch_size')
-);
+DELETE FROM system_elevations WHERE ends_at < sqlc.arg('cutoff');
