@@ -6,6 +6,11 @@ import { page } from "vitest/browser";
 import { OrgPersonSchema, OrgService } from "@gen/loco/org/v1/org_pb";
 import { UserService } from "@gen/loco/user/v1/user_pb";
 import { WebhookService } from "@gen/loco/webhook/v1/webhook_pb";
+import { AuthProvider } from "@/auth/AuthProvider";
+import { ProtectedLayout } from "@/components/layout/ProtectedLayout";
+import { AppLoaderProvider } from "@/context/AppLoader";
+import { ThemeProvider } from "@/lib/ThemeProvider";
+import { renderApp } from "../fixture";
 import { OFFLINE_NOTICE_DELAY_MS } from "@/components/shell/OfflineNotice";
 import { base, renderShell, shellApi } from "./controls-fixture";
 
@@ -88,13 +93,24 @@ test("Resources tells the person they are offline and loads on reconnect", async
 	await expect.element(page.getByText("controls-pilot")).toBeVisible();
 });
 
-test("the notice also shows while the account is loading", async () => {
+test("the loader says so while the account is loading", async () => {
 	const fake = shellApi();
 	const user = fake.hold<{ user: { id: string; name: string } }>();
 	fake.on(UserService, { whoAmI: async () => await user.response });
-	await renderShell("/org/org-1/team", fake);
+	await renderApp(
+		<AppLoaderProvider>
+			<AuthProvider>
+				<ThemeProvider>
+					<ProtectedLayout>
+						<h1>Account</h1>
+					</ProtectedLayout>
+				</ThemeProvider>
+			</AuthProvider>
+		</AppLoaderProvider>,
+		{ api: fake, route: "/org/org-1/team", path: "/org/:orgId/team" },
+	);
 	goOffline();
-	await expect.element(notice()).toBeVisible();
+	await expect.element(page.getByText("You’re offline", { exact: true })).toBeVisible();
 	user.release({ user: { id: "user-1", name: "Olivia Owner" } });
 	await reconnect();
 });
@@ -115,7 +131,7 @@ test("removing a member while offline fails at once and sends nothing more on re
 	await page.getByRole("menuitem", { name: /^Remove from acme/ }).click();
 	goOffline();
 	await page.getByRole("button", { name: "Remove", exact: true }).click();
-	await expect.element(page.getByText("Failed to remove the member").or(page.getByText(/fetch/i))).toBeVisible();
+	await expect.element(page.getByText("Failed to fetch.", { exact: true })).toBeVisible();
 	expect(shell.api.requests(OrgService, "removeOrgMember")).toHaveLength(1);
 	onlineManager.setOnline(true);
 	await new Promise((resolve) => setTimeout(resolve, 500));

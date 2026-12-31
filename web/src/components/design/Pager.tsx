@@ -49,6 +49,7 @@ function Pager({
 	onLast,
 	text,
 	loading = false,
+	pending = false,
 	className,
 }: {
 	label: ReactNode;
@@ -70,8 +71,10 @@ function Pager({
 	onLast?: (() => void) | null | undefined;
 	/** Shows text buttons with these labels instead of chevrons; the first-page button shows only when it can act. */
 	text?: { first: string; prev: string; next: string } | undefined;
-	/** Keeps the pager under loading rows, with its controls disabled and no label while no row is known. */
+	/** Keeps the pager under loading rows, with its controls disabled. */
 	loading?: boolean | undefined;
+	/** No page has loaded yet: the label is left out. */
+	pending?: boolean | undefined;
 	className?: string | undefined;
 }) {
 	if (total === 0 && onPrev === null && onNext === null && !loading) return null;
@@ -84,7 +87,7 @@ function Pager({
 				className,
 			)}
 		>
-			<span className="tabular-nums">{loading && total === 0 ? null : label}</span>
+			<span className="tabular-nums">{pending ? null : label}</span>
 			<span className="flex-1" />
 			{sizes && (
 				<span className="flex items-center gap-2 text-fg3">

@@ -276,6 +276,7 @@ export function Team() {
 						{...shown}
 						total={rows.length}
 						loading={isLoading}
+						pending={isLoading}
 						pageSizes={PAGE_SIZES}
 						pageSize={size}
 						onPageSize={(next) => {

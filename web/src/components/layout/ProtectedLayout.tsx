@@ -8,8 +8,8 @@ import { nextPathState, signInOnClickState } from "@/auth/next";
 import { ClaimedOrgsBanner } from "@/components/ClaimedOrgsBanner";
 import { ErrorCard } from "@/components/ErrorCard";
 import { PageLoading } from "@/components/design/Page";
-import { OfflineNotice } from "@/components/shell/OfflineNotice";
 import { AppShell } from "@/components/shell/AppShell";
+import { useOffline } from "@/components/shell/OfflineNotice";
 import { ElevationRequired } from "@/components/shell/ElevationControl";
 import { KeyboardShortcutsProvider } from "@/components/shell/KeyboardShortcuts";
 import { CommandPaletteProvider } from "@/components/shell/CommandMenu";
@@ -30,18 +30,10 @@ interface ProtectedLayoutProps {
 }
 
 export function ProtectedLayout({ children }: ProtectedLayoutProps) {
-	return (
-		<>
-			<OfflineNotice />
-			<ProtectedContent>{children}</ProtectedContent>
-		</>
-	);
-}
-
-function ProtectedContent({ children }: ProtectedLayoutProps) {
 	const { orgId: orgParam, workspaceId: workspaceParam } = useParams();
 	const { pathname, search, hash } = useLocation();
 	const { user, signedOut, signInHeld, isPending, error } = useAuth();
+	const offline = useOffline();
 
 	const orgsQuery = useQuery(listUserOrgs, { userId: user?.id ?? "" }, { enabled: !!user });
 	const orgs = orgsQuery.data?.orgs;
@@ -121,7 +113,7 @@ function ProtectedContent({ children }: ProtectedLayoutProps) {
 	}
 
 	if (isPending) {
-		return <AppLoading />;
+		return <AppLoading message={offline ? "You’re offline" : undefined} />;
 	}
 
 	if (error) {

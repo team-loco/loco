@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 
 import { Notice } from "@/components/design/Notice";
 
-/** How long the browser stays offline before the notice shows, so a flapping connection does not shift the page. */
+/** Milliseconds the browser stays offline before the notice shows. */
 export const OFFLINE_NOTICE_DELAY_MS = 1000;
 
 let shown = false;
@@ -32,17 +32,16 @@ function subscribe(notify: () => void) {
 	};
 }
 
-/** Says so while the browser is offline, above the loader and the shell alike. */
+/** Whether the browser has been offline for OFFLINE_NOTICE_DELAY_MS. */
+export function useOffline(): boolean {
+	return useSyncExternalStore(subscribe, () => shown);
+}
+
+/** The offline notice, in the page flow under the top bar. */
 export function OfflineNotice() {
-	const offline = useSyncExternalStore(subscribe, () => shown);
-	if (!offline) return null;
+	if (!useOffline()) return null;
 	return (
-		<Notice
-			tone="warn"
-			role="status"
-			title="You’re offline"
-			className="fixed bottom-4 left-1/2 z-50 w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 shadow-lg"
-		>
+		<Notice tone="warn" role="status" title="You’re offline" className="mx-[clamp(16px,3vw,28px)] mt-4 w-auto">
 			New data loads again when you reconnect. Changes can’t be saved until then.
 		</Notice>
 	);

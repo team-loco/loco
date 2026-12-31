@@ -166,6 +166,7 @@ function History({
 							onPrev={pager.onPrev}
 							onNext={pager.onNext}
 							loading={history.query.isFetching}
+							pending={history.query.isPending}
 						/>
 					</>
 				)}

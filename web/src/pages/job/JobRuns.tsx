@@ -258,6 +258,7 @@ export function JobRuns({
 						{...pager}
 						{...shown}
 						total={runs.length}
+						pending={listed.isPending}
 						pageSizes={PAGE_SIZES}
 						pageSize={pageSize}
 						onPageSize={(size) => {

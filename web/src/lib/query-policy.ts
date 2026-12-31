@@ -25,5 +25,5 @@ export function shareRecentAnswers(queryClient: QueryClient): void {
 	});
 }
 
-/** Mutations run even while the browser reports offline, so they fail at once instead of waiting to fire on reconnect. */
+/** Mutations run while the browser reports offline and fail at once. */
 export const MUTATION_DEFAULTS = { retry: false, networkMode: "always" } as const;

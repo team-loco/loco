@@ -308,7 +308,7 @@ test("a failed event stream reconnects when the browser comes back online", asyn
 	await setup(api, "");
 	const notice = page.getByRole("status").filter({ hasText: "Live updates disconnected" });
 	await expect.element(notice).toBeVisible();
-	await new Promise((resolve) => setTimeout(resolve, 3_500));
+	await expect.poll(() => api.requests(EventService, "streamEvents").length, { timeout: 5_000 }).toBe(4);
 	const count = api.requests(EventService, "streamEvents").length;
 	refused = false;
 	onlineManager.setOnline(false);
