@@ -13,10 +13,15 @@ import { SuspensionBanner } from "./SuspensionBanner";
 import { TopBar } from "./TopBar";
 import { usePrefetchOnHover } from "./usePrefetchOnHover";
 
-// A page whose code downloads slowly shows the placeholder; the router keeps the old page on screen until then.
+// The old page stays mounted, hidden, while the placeholder shows.
 function PageSlot({ children }: { children: ReactNode }) {
 	const slow = useSlowPageLoad();
-	return <Suspense fallback={<PageLoading />}>{slow ? <PageLoading /> : children}</Suspense>;
+	return (
+		<Suspense fallback={<PageLoading />}>
+			{slow && <PageLoading />}
+			<div className={slow ? "hidden" : "contents"}>{children}</div>
+		</Suspense>
+	);
 }
 
 export function AppShell({ children }: { children: ReactNode }) {

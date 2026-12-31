@@ -57,7 +57,7 @@ import { useMyScopes } from "@/hooks/useMyScopes";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { pause, SEARCH_DEBOUNCE_MS, useResourceSearch } from "@/hooks/workspace-resources";
 import { scorePaletteItem } from "@/lib/command-palette";
-import { preloadPage } from "@/lib/lazy-pages";
+import { cancelPreload, preloadPageSoon } from "@/lib/lazy-pages";
 import { environmentStatus } from "@/lib/resource-status";
 import {
 	accountSettingsPath,
@@ -209,10 +209,12 @@ function useResourceItems(query: string, openResource: Resource | undefined): Pa
 	const workspaceId = activeWorkspaceId;
 	const hereId = /\/resource\/([^/]+)/.exec(pathname)?.[1] ?? "";
 	const envParams: Record<string, string> = env !== null ? { env } : {};
-	const go = (to: string) => () => {
-		void navigate(to);
-	};
-	const goTo = (to: string) => ({ to, run: go(to) });
+	const goTo = (to: string) => ({
+		to,
+		run: () => {
+			void navigate(to);
+		},
+	});
 	const copyEnv =
 		activeEnv === undefined
 			? undefined
@@ -249,8 +251,7 @@ function useResourceItems(query: string, openResource: Resource | undefined): Pa
 			label: r.name,
 			keywords: `${r.slug} ${r.description ?? ""}`,
 			icon: <StatusGlyph glyph={resourceStatusStyle(environmentStatus(r, activeEnv?.id)?.status).glyph} />,
-			to: resourcePath(orgId, workspaceId, r.id, { env }),
-			run: go(resourcePath(orgId, workspaceId, r.id, { env })),
+			...goTo(resourcePath(orgId, workspaceId, r.id, { env })),
 		});
 		for (const v of RESOURCE_VIEWS) {
 			items.push({
@@ -335,9 +336,12 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 	).data?.resource;
 
 	const envParams: Record<string, string> = env !== null ? { env } : {};
-	const go = (to: string) => () => {
-		void navigate(to);
-	};
+	const goTo = (to: string) => ({
+		to,
+		run: () => {
+			void navigate(to);
+		},
+	});
 	const copyOf = (what: string, id: string, keywords: string) => copyItem(copy, what, id, keywords);
 	const items: PaletteItem[] = [...pageItems];
 
@@ -351,7 +355,7 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 			label: "New resource",
 			keywords: "create deploy service",
 			icon: <PlusIcon />,
-			run: go(newResourcePath(orgId, workspaceId, envParams)),
+			...goTo(newResourcePath(orgId, workspaceId, envParams)),
 		});
 		const copyEnv =
 			activeEnv === undefined ? undefined : copyOf(`${activeEnv.name} environment ID`, activeEnv.id, "environment env");
@@ -395,7 +399,7 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 		label: "New token",
 		keywords: "create api ci key",
 		icon: <KeyRoundIcon />,
-		run: go("/tokens?new=1"),
+		...goTo("/tokens?new=1"),
 	});
 	if (inWorkspace && scopes.holds(activeOrgId, activeWorkspaceId, Scope.ADMIN))
 		items.push({
@@ -404,7 +408,7 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 			label: "New webhook",
 			keywords: "create endpoint subscription",
 			icon: <WebhookIcon />,
-			run: go(webhooksPath(activeOrgId, activeWorkspaceId, "")),
+			...goTo(webhooksPath(activeOrgId, activeWorkspaceId, "")),
 		});
 	if (activeOrgId !== null && scopes.holds(activeOrgId, "", Scope.ADMIN)) {
 		items.push({
@@ -413,7 +417,7 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 			label: "Invite people",
 			keywords: "team member email add",
 			icon: <UserPlusIcon />,
-			run: go(`/org/${activeOrgId}/team?invite=1`),
+			...goTo(`/org/${activeOrgId}/team?invite=1`),
 		});
 	}
 	items.push({
@@ -422,7 +426,7 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 		label: "New organization",
 		keywords: "create org",
 		icon: <Building2Icon />,
-		run: go("/organizations?new=1"),
+		...goTo("/organizations?new=1"),
 	});
 	for (const page of navPages) {
 		if (page.to === undefined) continue;
@@ -432,8 +436,7 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 			label: page.name,
 			keywords: page.keywords,
 			icon: page.icon,
-			to: page.to,
-			run: go(page.to),
+			...goTo(page.to),
 		});
 	}
 	if (activeOrgId !== null && activeWorkspaceId !== null) {
@@ -443,8 +446,7 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 			label: "Workspace settings",
 			keywords: "workspace environments",
 			icon: <Settings2Icon />,
-			to: settingsPath(activeOrgId, activeWorkspaceId, "workspace"),
-			run: go(settingsPath(activeOrgId, activeWorkspaceId, "workspace")),
+			...goTo(settingsPath(activeOrgId, activeWorkspaceId, "workspace")),
 		});
 	}
 	if (activeOrgId !== null) {
@@ -454,8 +456,7 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 			label: "Organization settings",
 			keywords: "org members billing",
 			icon: <Settings2Icon />,
-			to: orgSettingsPath(activeOrgId, activeWorkspaceId),
-			run: go(orgSettingsPath(activeOrgId, activeWorkspaceId)),
+			...goTo(orgSettingsPath(activeOrgId, activeWorkspaceId)),
 		});
 	}
 	items.push(
@@ -465,8 +466,7 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 			label: "Organizations",
 			keywords: "orgs",
 			icon: <Building2Icon />,
-			to: "/organizations",
-			run: go("/organizations"),
+			...goTo("/organizations"),
 		},
 		{
 			id: "page-account",
@@ -474,8 +474,7 @@ function usePaletteItems(open: boolean, pageItems: readonly PaletteItem[]): Pale
 			label: "Account settings",
 			keywords: "profile personal",
 			icon: <UserCogIcon />,
-			to: accountSettingsPath(activeOrgId, activeWorkspaceId),
-			run: go(accountSettingsPath(activeOrgId, activeWorkspaceId)),
+			...goTo(accountSettingsPath(activeOrgId, activeWorkspaceId)),
 		},
 	);
 
@@ -596,7 +595,8 @@ function PaletteBody({ items: commands, onClose }: { items: readonly PaletteItem
 	const highlight = (id: string) => {
 		setSelected(id);
 		const to = items.find((item) => item.id === id)?.to;
-		if (to !== undefined) preloadPage(to);
+		if (to === undefined) cancelPreload();
+		else preloadPageSoon(to);
 	};
 	const inputRef = useRef<HTMLInputElement>(null);
 	const placeholder = list?.placeholder ?? PLACEHOLDER;

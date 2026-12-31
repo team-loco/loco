@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
-import { matchPath } from "react-router";
+import { matchPath, type DataRouter } from "react-router";
 
 export const pageImporters = {
 	Deployments: async () => await import("@/pages/Deployments"),
@@ -59,38 +59,101 @@ export function pageForAddress(address: string): PageName | null {
 	return matches[0]?.page ?? null;
 }
 
-/** Starts downloading the code of the page an address opens; a failed download is retried when the page renders. */
-export function preloadPage(address: string): void {
-	const page = pageForAddress(address);
-	if (page !== null) pageImporters[page]().catch(() => undefined);
-}
-
+// A pointer or highlight resting on a link this long counts as aiming at it, not passing over it.
+export const INTENT_MS = 80;
 // A page whose code is still downloading this long after it was asked for shows a placeholder.
 const SLOW_MS = 150;
 
-let pendingLoads = 0;
-let slow = false;
+const loaded = new Set<PageName>();
+
+async function load<K extends PageName>(name: K): Promise<Awaited<ReturnType<(typeof pageImporters)[K]>>> {
+	const module = (await pageImporters[name]()) as Awaited<ReturnType<(typeof pageImporters)[K]>>;
+	loaded.add(name);
+	return module;
+}
+
+interface NetworkInformation {
+	saveData?: boolean;
+	effectiveType?: string;
+}
+
+function dataIsScarce(): boolean {
+	const connection = (navigator as { connection?: NetworkInformation }).connection;
+	return connection?.saveData === true || connection?.effectiveType === "2g" || connection?.effectiveType === "slow-2g";
+}
+
+/** Starts downloading the code of the page an address opens; a failed download is retried when the page renders. */
+export function preloadPage(address: string): void {
+	const page = pageForAddress(address);
+	if (page !== null && !dataIsScarce()) load(page).catch(() => undefined);
+}
+
+let intent: ReturnType<typeof setTimeout> | undefined;
+
+/** Preloads the page for an address once the pointer or highlight has rested on it; a later call or `cancelPreload` withdraws it. */
+export function preloadPageSoon(address: string): void {
+	clearTimeout(intent);
+	intent = setTimeout(() => {
+		preloadPage(address);
+	}, INTENT_MS);
+}
+
+export function cancelPreload(): void {
+	clearTimeout(intent);
+}
+
+const pending = new Map<PageName, number>();
+const slowPages = new Set<PageName>();
+let currentPage: PageName | null = null;
 const watchers = new Set<() => void>();
 
-function setSlow(next: boolean) {
-	if (slow === next) return;
-	slow = next;
+function notify() {
 	for (const watcher of watchers) watcher();
 }
 
-/** Downloads a page's code for rendering; `useSlowPageLoad` reports a download that outlasts `SLOW_MS`. */
+/** Follows the router's address, which changes when a navigation starts, before the page it opens is shown. */
+export function followRouter(router: Pick<DataRouter, "state" | "subscribe">): void {
+	const follow = (pathname: string) => {
+		currentPage = pageForAddress(pathname);
+		notify();
+	};
+	follow(router.state.location.pathname);
+	router.subscribe((state) => {
+		follow(state.location.pathname);
+	});
+}
+
+/** Downloads a page's code for rendering; the page counts as slow once the download outlasts `SLOW_MS`. */
 export async function loadPage<K extends PageName>(name: K): Promise<Awaited<ReturnType<(typeof pageImporters)[K]>>> {
-	pendingLoads += 1;
+	pending.set(name, (pending.get(name) ?? 0) + 1);
 	const timer = setTimeout(() => {
-		setSlow(pendingLoads > 0);
+		slowPages.add(name);
+		notify();
 	}, SLOW_MS);
 	try {
-		return (await pageImporters[name]()) as Awaited<ReturnType<(typeof pageImporters)[K]>>;
+		return await load(name);
 	} finally {
 		clearTimeout(timer);
-		pendingLoads -= 1;
-		if (pendingLoads === 0) setSlow(false);
+		const left = (pending.get(name) ?? 1) - 1;
+		if (left === 0) {
+			pending.delete(name);
+			slowPages.delete(name);
+		} else pending.set(name, left);
+		notify();
 	}
+}
+
+/** Whether the code of the page the address opens has been downloading for longer than a moment. */
+export function useSlowPageLoad(): boolean {
+	return useSyncExternalStore(
+		(watcher) => {
+			watchers.add(watcher);
+			return () => {
+				watchers.delete(watcher);
+			};
+		},
+		() => currentPage !== null && slowPages.has(currentPage),
+	);
 }
 
 // The pages fetched first once the opened page has settled; the rest follow in the order of `pageImporters`.
@@ -109,30 +172,9 @@ const IDLE_PRIORITY: readonly PageName[] = [
 	"ServiceMap",
 	"Resource",
 ];
-const IDLE_PAGES: readonly PageName[] = [
-	...IDLE_PRIORITY,
-	...(Object.keys(pageImporters) as PageName[]).filter((page) => !IDLE_PRIORITY.includes(page)),
-];
+const IDLE_PAGES: readonly PageName[] = [...new Set([...IDLE_PRIORITY, ...(Object.keys(pageImporters) as PageName[])])];
 const IDLE_POLL_MS = 1000;
 const IDLE_TIMEOUT_MS = 1000;
-
-interface NetworkInformation {
-	saveData?: boolean;
-	effectiveType?: string;
-}
-
-function connection(): NetworkInformation | undefined {
-	return (navigator as { connection?: NetworkInformation }).connection;
-}
-
-function savesData(): boolean {
-	return connection()?.saveData === true;
-}
-
-function onSlowCellular(): boolean {
-	const type = connection()?.effectiveType;
-	return type === "2g" || type === "slow-2g";
-}
 
 async function afterIdle(): Promise<void> {
 	await new Promise<void>((resolve) => {
@@ -148,17 +190,17 @@ async function afterIdle(): Promise<void> {
 }
 
 async function download(page: PageName): Promise<void> {
-	await pageImporters[page]().catch(async () => await pageImporters[page]().catch(() => undefined));
+	await load(page).catch(async () => await load(page).catch(() => undefined));
 }
 
 /**
- * Downloads the code of every page, one at a time, once the opened page has settled: no page code and no data
- * request in flight, the tab visible and the browser idle. Does nothing on a data-saving or 2g connection.
+ * Downloads the code of every page not yet downloaded, one at a time, once the opened page has settled: no page code
+ * and no data request in flight, the tab visible and the browser idle. Does nothing on a data-saving or 2g connection.
  */
 export async function preloadRemainingPages(signal: AbortSignal, queryClient: QueryClient): Promise<void> {
-	if (savesData() || onSlowCellular()) return;
+	if (dataIsScarce()) return;
 	const stopped = () => signal.aborted;
-	const settled = () => pendingLoads === 0 && queryClient.isFetching() === 0 && document.visibilityState === "visible";
+	const settled = () => pending.size === 0 && queryClient.isFetching() === 0 && document.visibilityState === "visible";
 	const untilSettled = async () => {
 		do await new Promise((resolve) => setTimeout(resolve, IDLE_POLL_MS));
 		while (!stopped() && !settled());
@@ -168,19 +210,6 @@ export async function preloadRemainingPages(signal: AbortSignal, queryClient: Qu
 		if (!settled()) await untilSettled();
 		await afterIdle();
 		if (stopped()) return;
-		await download(page);
+		if (!loaded.has(page)) await download(page);
 	}
-}
-
-/** Whether a page being opened has waited on its code for longer than a moment. */
-export function useSlowPageLoad(): boolean {
-	return useSyncExternalStore(
-		(watcher) => {
-			watchers.add(watcher);
-			return () => {
-				watchers.delete(watcher);
-			};
-		},
-		() => slow,
-	);
 }
