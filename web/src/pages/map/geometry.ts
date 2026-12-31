@@ -58,7 +58,7 @@ export function join(a: Area, b: Area): Area {
 	return { x, y, width: right - x, height: bottom - y };
 }
 
-/** The key a line's curves are held under. */
+/** The key a line is held under. */
 export const lineKey = (from: string, to: string) => `${from}:${to}`;
 
 /** How far from a corner a line starts to turn. */
@@ -80,18 +80,24 @@ export function pathOf(line: Line): string {
 	return `M${at(line[0]!)}${turns.join("")} L${at(line.at(-1)!)}`;
 }
 
-/** The shortest stretch with room for a mark beside its arrowhead. */
-const MARKED = 32;
+/** The least a mark keeps from the end of its line, clear of the arrowhead. */
+const MARKED = 20;
 
-/** Where a line is marked, as text: on its last stretch, which only lines to the same box share, or its longest. */
+/** Where a line is marked, as text: halfway along its last stretch, or back past the corner when that is short. */
 export function markOf(line: Line): string {
-	const stretches = line.slice(1).map((to, i) => {
-		const from = line[i]!;
-		return { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2, length: Math.hypot(to.x - from.x, to.y - from.y) };
-	});
-	const last = stretches.at(-1)!;
-	const { x, y } = last.length >= MARKED ? last : stretches.toSorted((a, b) => b.length - a.length)[0]!;
-	return `${String(x)} ${String(y)}`;
+	let to = line.at(-1)!;
+	let left = MARKED;
+	for (const from of line.slice(0, -1).toReversed()) {
+		const length = Math.hypot(to.x - from.x, to.y - from.y);
+		const along = to === line.at(-1) ? Math.max(left, length / 2) : left;
+		if (along <= length) {
+			const share = along / length;
+			return `${String(to.x + (from.x - to.x) * share)} ${String(to.y + (from.y - to.y) * share)}`;
+		}
+		left -= length;
+		to = from;
+	}
+	return `${String(to.x)} ${String(to.y)}`;
 }
 
 /** The most a graph drawn `width` wide, and `height` tall when given, is scaled to show all of it. */

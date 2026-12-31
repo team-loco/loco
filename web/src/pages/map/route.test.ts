@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { CARD_SIZE, lineKey, type Point } from "./geometry";
+import { CARD_SIZE, lineKey, markOf, type Line, type Point } from "./geometry";
 import { crosses, routeLines } from "./route";
 
 const at = new Map<string, Point>(
@@ -59,7 +59,30 @@ test("the line between two boxes that are nearly level is straight", () => {
 	expect(between({ x: 400, y: 80 })).toHaveLength(4);
 });
 
-test("boxes that call each other have two lines apart", () => {
+/** The stretches of a line, as the areas they cover. */
+const stretches = (line: Line) =>
+	line.slice(1).map((to, i) => {
+		const from = line[i]!;
+		const [left, right] = [Math.min(from.x, to.x), Math.max(from.x, to.x)];
+		return { left, right, top: Math.min(from.y, to.y), bottom: Math.max(from.y, to.y) };
+	});
+
+const touch = (one: Line, other: Line) =>
+	stretches(one).some((a) =>
+		stretches(other).some((b) => {
+			const across = a.left <= b.right && b.left <= a.right;
+			return across && a.top <= b.bottom && b.top <= a.bottom;
+		}),
+	);
+
+test.each([
+	{ x: 400, y: 0 },
+	{ x: 400, y: 150 },
+	{ x: 400, y: -150 },
+	{ x: 100, y: 200 },
+	{ x: -100, y: 200 },
+	{ x: 0, y: 200 },
+])("the lines of two boxes that call each other never meet, one at $x,$y from the other", (b) => {
 	const both = [
 		{ from: "a", to: "b" },
 		{ from: "b", to: "a" },
@@ -68,12 +91,43 @@ test("boxes that call each other have two lines apart", () => {
 		...routeLines(
 			new Map([
 				["a", { x: 0, y: 0 }],
-				["b", { x: 400, y: 0 }],
+				["b", b],
 			]),
 			both,
 		).values(),
 	];
-	expect(one![0]!.y).not.toBe(other![0]!.y);
+	expect(touch(one!, other!)).toBe(false);
+});
+
+test("a call to a box and a call from the same side of it stay apart", () => {
+	const chained = routeLines(
+		new Map([
+			["a", { x: 0, y: 0 }],
+			["m", { x: 400, y: 100 }],
+			["z", { x: 0, y: 200 }],
+		]),
+		[
+			{ from: "a", to: "m" },
+			{ from: "m", to: "z" },
+		],
+	);
+	expect(touch(chained.get("a:m")!, chained.get("m:z")!)).toBe(false);
+});
+
+test("a mark stands on the part of a line no line to another box shares", () => {
+	expect(
+		markOf([
+			{ x: 0, y: 0 },
+			{ x: 100, y: 0 },
+		]),
+	).toBe("50 0");
+	const short = [
+		{ x: 0, y: 0 },
+		{ x: 90, y: 0 },
+		{ x: 90, y: 100 },
+		{ x: 102, y: 100 },
+	];
+	expect(markOf(short)).toBe("90 92");
 });
 
 test("a line keeps its distance from the boxes it passes", () => {

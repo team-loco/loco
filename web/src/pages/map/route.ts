@@ -17,8 +17,8 @@ const TIGHT_COST = 40;
 const DOWN_COST = 60;
 /** How far off level two boxes can be and still have a straight line between them. */
 const LEVEL = 8;
-/** How far from the middle of a side the lines of two boxes that call each other stand. */
-const PAIR = 8;
+/** How far lines that run back, leftwards or upwards, stand from those that run the other way. */
+const BACK = 10;
 /** How far the lines of different callers turn from each other, by the caller's turn. */
 const LANES = [0, 8, -8, 16, -16];
 
@@ -39,22 +39,15 @@ interface Field {
 	height: number;
 }
 
-/** What sets a line apart from the others: neither depends on where any box is. */
-interface Apart {
-	/** How far from the middle of a side it leaves and arrives. */
-	port: number;
-	/** How far from the middle of a gap it turns. */
-	lane: number;
-}
-
 /** The line without the corners it goes straight through. */
 const straighten = (line: Line): Line => {
 	const distinct = line.filter((at, i) => i === 0 || at.x !== line[i - 1]!.x || at.y !== line[i - 1]!.y);
 	return distinct.filter((at, i) => {
 		const [before, after] = [distinct[i - 1], distinct[i + 1]];
 		if (before === undefined || after === undefined) return true;
-		const straight = (before.x === at.x && at.x === after.x) || (before.y === at.y && at.y === after.y);
-		return !straight;
+		const upright = before.x === at.x && at.x === after.x;
+		const level = before.y === at.y && at.y === after.y;
+		return !upright && !level;
 	});
 };
 
@@ -105,10 +98,10 @@ function freeHeight(aim: number, left: number, right: number, field: Field): num
 }
 
 /** The boxes a line between two others runs over or against. */
-const boxesMet = ({ from, to }: Link, line: Line, field: Field) =>
-	[...field.at]
-		.filter(([id, box]) => id !== from && id !== to && crosses(line, box, field, TIGHT / 3))
-		.map(([, box]) => box);
+function boxesMet({ from, to }: Link, line: Line, field: Field): Point[] {
+	const others = [...field.at].filter(([id]) => id !== from && id !== to).map(([, box]) => box);
+	return others.filter((box) => crosses(line, box, field, TIGHT / 3));
+}
 
 /** The line from `start` to `end`, around the boxes in its way. */
 function around(link: Link, start: Point, end: Point, field: Field, lane: number): Line {
@@ -140,16 +133,24 @@ function around(link: Link, start: Point, end: Point, field: Field, lane: number
 	}
 }
 
-/** The line that leaves one side of a box for the facing side of another, and how bad it looks. */
-function plan(link: Link, field: Field, { port, lane }: Apart): { line: Line; cost: number } {
+/**
+ * The line that leaves one side of a box for the facing side of another, and how bad it looks. Lines that run back have
+ * places of their own on a side, so a box's calls and the calls to it stand apart. `callersLane` is unset when
+ * the other box calls back.
+ */
+function plan(link: Link, field: Field, callersLane: number | undefined) {
 	const { at, width, height } = field;
 	const [a, b] = [at.get(link.from)!, at.get(link.to)!];
-	const [startX, endX] = b.x >= a.x ? [a.x + width, b.x] : [a.x, b.x + width];
+	const back = b.x < a.x;
+	const port = back ? BACK : 0;
+	// Of two lines between the same boxes, the lower one turns outside the other.
+	const lane = callersLane ?? (b.y < a.y ? -BACK / 2 : BACK / 2);
+	const [startX, endX] = back ? [a.x, b.x + width] : [a.x + width, b.x];
 	const [startY, endY] = [a.y + height / 2 + port, b.y + height / 2 + port];
 	const start = { x: startX, y: startY };
 	const line = around(link, start, { x: endX, y: Math.abs(endY - startY) <= LEVEL ? startY : endY }, field, lane);
 	// The two boxes leave no room between their sides.
-	if ((endX - startX) * (b.x >= a.x ? 1 : -1) <= 0) return { line, cost: Number.POSITIVE_INFINITY };
+	if ((endX - startX) * (back ? -1 : 1) <= 0) return { line, cost: Number.POSITIVE_INFINITY };
 	const lengths = line.slice(1).map((to, i) => Math.abs(to.x - line[i]!.x) + Math.abs(to.y - line[i]!.y));
 	const kinked = line.length > 2 && Math.min(lengths[0]!, lengths.at(-1)!) <= TIGHT;
 	const cost =
@@ -180,12 +181,9 @@ export function routeLines(at: ReadonlyMap<string, Point>, links: readonly Link[
 	return new Map(
 		links.map((link) => {
 			const { from, to } = link;
-			const side = from < to ? PAIR : -PAIR;
-			const apart = {
-				port: keys.has(lineKey(to, from)) ? side : 0,
-				lane: LANES[turn.get(from)! % LANES.length]!,
-			};
-			const [beside, below] = [plan(link, level, apart), plan(link, upright, apart)];
+			const mutual = keys.has(lineKey(to, from));
+			const lane = mutual ? undefined : LANES[turn.get(from)! % LANES.length]!;
+			const [beside, below] = [plan(link, level, lane), plan(link, upright, lane)];
 			const line = beside.cost <= below.cost + DOWN_COST ? beside.line : below.line.map(flip);
 			return [lineKey(from, to), line];
 		}),

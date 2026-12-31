@@ -14,8 +14,9 @@ export function Guides({
 	if (at === undefined) return null;
 	const middle = ({ x, y }: Point) => ({ x: x + size.width / 2, y: y + size.height / 2 });
 	const from = middle(at);
+	const linedUp = ({ x, y }: Point) => Math.abs(x - at.x) < 1 || Math.abs(y - at.y) < 1;
 	return [...positions]
-		.filter(([id, other]) => id !== held && (Math.abs(other.x - at.x) < 1 || Math.abs(other.y - at.y) < 1))
+		.filter(([id, other]) => id !== held && linedUp(other))
 		.map(([id, other]) => {
 			const to = middle(other);
 			return (
