@@ -22,6 +22,7 @@ import {
 	type Resource,
 } from "@gen/loco/resource/v1/resource_pb";
 
+import { useWatchedDeployments } from "@/hooks/useDeploymentWatch";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { deploymentEndMs, deploymentImage, deploymentRegions, isInFlight, placementIn } from "@/lib/deployment-utils";
 import { imageTag } from "@/lib/image";
@@ -214,10 +215,16 @@ export function tookMs(dep: Deployment): number | undefined {
 	return Math.max(0, end - created);
 }
 
-/** The newest page of the environment's deployments, the history table's first page at its default size. */
+/** The newest page of the environment's deployments with their total, the history table's first page at its default size. */
 export function deploymentsRequest(resourceId: string, environmentId: string | undefined) {
 	if (resourceId === "" || environmentId === undefined) return skipToken;
-	return { resourceId, environmentId, pageSize: DEFAULT_PAGE_SIZE, view: DeploymentListView.FULL };
+	return {
+		resourceId,
+		environmentId,
+		pageSize: DEFAULT_PAGE_SIZE,
+		view: DeploymentListView.FULL,
+		includeTotalCount: true,
+	};
 }
 
 export function statusEnvironmentId(resource: Resource, requested: string | null): string | undefined {
@@ -280,16 +287,18 @@ export function useResourceData(resourceId: string) {
 	const environmentId =
 		active?.id ??
 		(resource === undefined || environmentsLoading ? undefined : statusEnvironmentId(resource, requested));
-	// The history table's first page shares this request and mounts after it.
+	// The history table's first page shares this request, so it leaves the polling to this one.
 	const deploymentsQuery = useQuery(listDeployments, deploymentsRequest(resourceId, environmentId), {
 		refetchInterval: REFRESH_MS,
 		staleTime: REFRESH_MS,
 	});
 	const currentIds = resource === undefined ? [] : regionDeploymentIds(resource, environmentId);
+	// A deployment whose stream is open arrives through it, so it is not polled.
+	const watched = useWatchedDeployments();
 	const currentQueries = useQueries({
 		queries: currentIds.map((deploymentId) => ({
 			...createQueryOptions(getDeployment, { deploymentId }, { transport }),
-			refetchInterval: REFRESH_MS,
+			refetchInterval: watched.has(deploymentId) ? false : REFRESH_MS,
 		})),
 	});
 	const error = useHeldReads([resourceQuery, deploymentsQuery, ...currentQueries]);

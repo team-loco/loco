@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
+import { countCreatedResource } from "@/hooks/workspace-resources";
 import { rulesToSpec, type RuleDraft } from "@/lib/bucket-expiry";
 import { getErrorMessage } from "@/lib/error-handler";
 
@@ -40,6 +41,7 @@ export function useBucketCreate(workspaceId: string, env: Environment) {
 					},
 				},
 			});
+			countCreatedResource(queryClient, transport, workspaceId);
 			void invalidateDeploys(queryClient, transport, workspaceId, resourceId);
 			return resourceId;
 		} catch (err) {

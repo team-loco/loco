@@ -21,3 +21,39 @@ export function statusKey(deployment: Deployment): string {
 export function deploymentMessage(deployment: Deployment): string {
 	return deploymentProblem(deployment)?.message ?? "";
 }
+
+const watched = new Map<string, number>();
+const listeners = new Set<() => void>();
+let watchedIds: ReadonlySet<string> = new Set();
+
+function publishWatched() {
+	watchedIds = new Set(watched.keys());
+	for (const listener of listeners) listener();
+}
+
+/** Records that a stream is delivering the deployment; the returned function records that it stopped. */
+export function markWatched(deploymentId: string): () => void {
+	watched.set(deploymentId, (watched.get(deploymentId) ?? 0) + 1);
+	publishWatched();
+	let released = false;
+	return () => {
+		if (released) return;
+		released = true;
+		const count = (watched.get(deploymentId) ?? 1) - 1;
+		if (count === 0) watched.delete(deploymentId);
+		else watched.set(deploymentId, count);
+		publishWatched();
+	};
+}
+
+export function subscribeWatched(listener: () => void): () => void {
+	listeners.add(listener);
+	return () => {
+		listeners.delete(listener);
+	};
+}
+
+/** The deployments a stream is delivering now, by ID. */
+export function watchedDeployments(): ReadonlySet<string> {
+	return watchedIds;
+}

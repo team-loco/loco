@@ -3,7 +3,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { BadRequestSchema } from "@gen/google/rpc/error_details_pb";
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
-import { ResourceSchema, ResourceService } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceSchema, ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -65,7 +65,7 @@ test("the draft keeps an increase made right before autoscaling and deploys with
 	}
 });
 
-test("a new image derives its draft name and looks up each candidate name once", async () => {
+test("a new image derives its draft name and looks up only the first candidate name while it is free", async () => {
 	const { api, router } = await renderService();
 	const ask = page.getByRole("dialog", { name: "New resource", exact: true });
 	const image = field("Container image");
@@ -87,8 +87,38 @@ test("a new image derives its draft name and looks up each candidate name once",
 	const slugs = api
 		.requests(ResourceService, "getResource")
 		.flatMap((r) => (r.key.case === "slugKey" ? [r.key.value.slug] : []));
-	expect(new Set(slugs).size).toBe(slugs.length);
-	expect(slugs.every((s) => s === "shop" || /^shop-\d$/.test(s))).toBe(true);
+	expect(slugs).toEqual(["shop"]);
+});
+
+test("deploying a draft refreshes the resource lists once, without the empty state in between", async () => {
+	const fixture = serviceFixture();
+	const draft = makeDraft({ isPublic: false, port: "8080" });
+	const { api } = await renderService(fixture, draft);
+	await expect.element(deploy()).toBeEnabled();
+	await expect.poll(() => api.requests(ResourceService, "listWorkspaceResources").length).toBeGreaterThan(0);
+	const services = () =>
+		api
+			.requests(ResourceService, "listWorkspaceResources")
+			.filter((r) => r.type === ResourceType.SERVICE && r.pageSize === 25);
+	const before = services().length;
+	await deploy().click();
+	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	await expect.element(page.getByText("Deploying", { exact: false }).first()).toBeVisible();
+	await new Promise((resolve) => setTimeout(resolve, 500));
+	expect(services().length - before).toBeLessThanOrEqual(1);
+});
+
+test("typing an image name sends one name lookup after the pause", async () => {
+	const { api } = await renderService();
+	const image = field("Container image");
+	await image.click();
+	await userEvent.keyboard(IMAGE);
+	await expect.element(field("Name")).toHaveValue("shop");
+	await expect
+		.poll(() =>
+			api.requests(ResourceService, "getResource").flatMap((r) => (r.key.case === "slugKey" ? [r.key.value.slug] : [])),
+		)
+		.toEqual(["shop"]);
 });
 
 test("Continue waits for the lookup of the current name", async () => {

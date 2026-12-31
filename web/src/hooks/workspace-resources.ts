@@ -4,10 +4,12 @@ import { Code, ConnectError, createClient, type Transport } from "@connectrpc/co
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
 import { getResource, listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
+import { GetWorkspaceResponseSchema } from "@gen/loco/workspace/v1/workspace_pb";
 import {
 	ListWorkspaceResourcesResponseSchema,
 	ResourceOrder,
 	ResourceService,
+	type Resource,
 	type ResourceType,
 } from "@gen/loco/resource/v1/resource_pb";
 import { collectPages } from "@/lib/collect-pages";
@@ -46,6 +48,23 @@ export async function invalidateWorkspaceResources(
 		[workspaceResourcesKey(transport, workspaceId), workspaceCountKey(transport, workspaceId)].map(async (queryKey) => {
 			await queryClient.invalidateQueries({ queryKey });
 		}),
+	);
+}
+
+/**
+ * Adds a resource created here to the workspace's cached resource count, so the count never reads
+ * zero between the draft leaving the list and the refreshed count arriving, which would swap the
+ * resource lists for the empty state and abort their reads.
+ */
+export function countCreatedResource(queryClient: QueryClient, transport: Transport, workspaceId: string) {
+	queryClient.setQueryData(
+		createConnectQueryKey({ schema: getWorkspace, input: { workspaceId }, transport, cardinality: "finite" }),
+		(cached) =>
+			cached?.workspace === undefined
+				? cached
+				: create(GetWorkspaceResponseSchema, {
+						workspace: { ...cached.workspace, resourceCount: (cached.workspace.resourceCount ?? 0) + 1 },
+					}),
 	);
 }
 
@@ -89,32 +108,43 @@ export function workspaceResourcesOptions(transport: Transport, workspaceId: str
 }
 
 /**
- * The workspace's resource with exactly this slug, or null when none has it. A `debounceMs` waits
- * that long before asking, so a lookup for text still being typed is cancelled by the next key.
+ * The workspace's resources holding each of `slugs`, checked in order until one is free, so a list of
+ * candidate names costs one lookup while the first is free. A `debounceMs` waits that long before
+ * asking, so a lookup for text still being typed is cancelled by the next key.
  */
-export function resourceBySlugOptions(transport: Transport, workspaceId: string, slug: string, debounceMs = 0) {
+export function resourcesBySlugOptions(
+	transport: Transport,
+	workspaceId: string,
+	slugs: readonly string[],
+	debounceMs = 0,
+) {
 	const client = createClient(ResourceService, transport);
 	return queryOptions({
-		queryKey: [...workspaceResourcesKey(transport, workspaceId), "by-slug", slug] as const,
+		queryKey: [...workspaceResourcesKey(transport, workspaceId), "by-slug", slugs] as const,
 		queryFn: async ({ signal }) => {
 			await pause(debounceMs, signal);
-			try {
-				const response = await client.getResource(
-					{ key: { case: "slugKey", value: { workspaceId, slug } } },
-					{ signal },
-				);
-				return response.resource ?? null;
-			} catch (error) {
-				if (error instanceof ConnectError && error.code === Code.NotFound) return null;
-				throw error;
+			const held: Resource[] = [];
+			for (const slug of slugs) {
+				try {
+					const response = await client.getResource(
+						{ key: { case: "slugKey", value: { workspaceId, slug } } },
+						{ signal },
+					);
+					if (response.resource === undefined) break;
+					held.push(response.resource);
+				} catch (error) {
+					if (error instanceof ConnectError && error.code === Code.NotFound) break;
+					throw error;
+				}
 			}
+			return held;
 		},
-		enabled: workspaceId !== "" && slug !== "",
+		enabled: workspaceId !== "" && slugs.length > 0,
 		staleTime: SHARED_STALE_MS,
 	});
 }
 
-async function pause(ms: number, signal: AbortSignal) {
+export async function pause(ms: number, signal: AbortSignal) {
 	if (ms === 0) return;
 	await new Promise((resolve) => setTimeout(resolve, ms));
 	signal.throwIfAborted();
@@ -128,7 +158,7 @@ export function listFailure(error: Error | null, grantsOnly: boolean): Error | n
 	return grantsOnly && error !== null && ConnectError.from(error).code === Code.PermissionDenied ? null : error;
 }
 
-const SEARCH_DEBOUNCE_MS = 250;
+export const SEARCH_DEBOUNCE_MS = 250;
 
 /**
  * One page of the workspace's resources whose name, slug or description holds `text`, by name;

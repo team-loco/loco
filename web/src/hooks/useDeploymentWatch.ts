@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { createClient } from "@connectrpc/connect";
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getDeployment, listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import {
 	DeploymentService,
@@ -13,7 +13,14 @@ import {
 import { getResource } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
 import { getErrorMessage } from "@/lib/error-handler";
-import { deploymentEnded, mergeActivity, statusKey } from "./deployment-watch";
+import {
+	deploymentEnded,
+	markWatched,
+	mergeActivity,
+	statusKey,
+	subscribeWatched,
+	watchedDeployments,
+} from "./deployment-watch";
 
 export interface DeploymentWatch {
 	deployment: Deployment | undefined;
@@ -23,6 +30,11 @@ export interface DeploymentWatch {
 
 const IDLE: DeploymentWatch = { deployment: undefined, activity: [], error: undefined };
 const ID_SEPARATOR = ",";
+
+/** The deployments a stream is delivering now, which need no poll. */
+export function useWatchedDeployments(): ReadonlySet<string> {
+	return useSyncExternalStore(subscribeWatched, watchedDeployments);
+}
 
 export function useDeploymentWatch(deploymentIds: readonly string[]): (id: string | undefined) => DeploymentWatch {
 	const transport = useTransport();
@@ -35,6 +47,11 @@ export function useDeploymentWatch(deploymentIds: readonly string[]): (id: strin
 		const controller = new AbortController();
 		const isAborted = () => controller.signal.aborted;
 		const client = createClient(DeploymentService, transport);
+		const open = new Map<string, () => void>();
+		const closed = (deploymentId: string) => {
+			open.get(deploymentId)?.();
+			open.delete(deploymentId);
+		};
 		const watch = async (deploymentId: string) => {
 			let backoff = 1000;
 			let status: string | undefined;
@@ -48,6 +65,7 @@ export function useDeploymentWatch(deploymentIds: readonly string[]): (id: strin
 						if (isAborted()) return;
 						const deployment = ev.deployment;
 						if (deployment === undefined) throw new Error("Deployment watch returned no deployment");
+						if (!open.has(deploymentId)) open.set(deploymentId, markWatched(deploymentId));
 						const last = ev.activity.at(-1)?.seq;
 						if (last !== undefined) cursorsRef.current.set(deploymentId, last);
 						terminal = deploymentEnded(deployment);
@@ -89,9 +107,11 @@ export function useDeploymentWatch(deploymentIds: readonly string[]): (id: strin
 							void queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false });
 						}
 					}
+					closed(deploymentId);
 					if (terminal) return;
 					throw new Error("Deployment stream disconnected");
 				} catch (error) {
+					closed(deploymentId);
 					if (isAborted()) return;
 					setStates((prev) => ({
 						...prev,
@@ -108,6 +128,7 @@ export function useDeploymentWatch(deploymentIds: readonly string[]): (id: strin
 		for (const id of key.split(ID_SEPARATOR)) void watch(id);
 		return () => {
 			controller.abort();
+			for (const deploymentId of open.keys()) closed(deploymentId);
 		};
 	}, [key, transport, queryClient]);
 	return (id) => (id === undefined ? IDLE : (states[id] ?? IDLE));
