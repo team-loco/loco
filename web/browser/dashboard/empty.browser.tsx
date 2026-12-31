@@ -148,3 +148,31 @@ for (const view of ["logs", "metrics", "traces"]) {
 		expect(router.state.location.pathname).toBe(base);
 	});
 }
+
+/** The workspace's only resource is outside the active environment. */
+const elsewhere = () =>
+	emptyApi().on(ResourceService, {
+		getResource: () => ({
+			resource: { id: "res-1", workspaceId: "wks-1", slug: "web", name: "web" },
+		}),
+		listWorkspaceResources: (req) =>
+			req.environmentId === ""
+				? {
+						resources: [{ id: "res-1", workspaceId: "wks-1", slug: "web", name: "web" }],
+						totalCount: 1,
+					}
+				: { resources: [], totalCount: 0 },
+	});
+
+test("metrics name an environment that has no resources", async () => {
+	await open("/observability?view=metrics&env=staging", elsewhere());
+	await expect.element(page.getByRole("heading", { name: "No resources in staging" })).toBeVisible();
+});
+
+test("metrics of a resource outside the environment offer to clear the filters", async () => {
+	const { router } = await open("/observability?view=metrics&env=staging&q=resource:web", elsewhere());
+	await expect.element(page.getByRole("heading", { name: "Selected resources aren't in staging" })).toBeVisible();
+	await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+	await expect.element(page.getByRole("heading", { name: "No resources in staging" })).toBeVisible();
+	expect(new URLSearchParams(router.state.location.search).get("q")).toBe(null);
+});
