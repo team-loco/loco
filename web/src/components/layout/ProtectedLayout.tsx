@@ -1,5 +1,5 @@
 import { useMyScopes } from "@/hooks/useMyScopes";
-import { useWorkspace, WORKSPACE_STALE_MS } from "@/hooks/useWorkspace";
+import { useWorkspace } from "@/hooks/useWorkspace";
 import { elevationRequired } from "@/lib/elevation";
 import { refetchUnlessMissing, resourceMissing, routeKnown } from "@/lib/not-found";
 import { NotFound, NotFoundBoundary } from "@/pages/NotFound";
@@ -62,7 +62,6 @@ export function ProtectedLayout({ children }: ProtectedLayoutProps) {
 		{ workspaceId: workspaceParam ?? "" },
 		{
 			enabled: workspaceLookup,
-			staleTime: WORKSPACE_STALE_MS,
 			retryOnMount: false,
 			refetchOnWindowFocus: refetchUnlessMissing(true),
 		},
