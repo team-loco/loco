@@ -57,9 +57,8 @@ func (c *Cluster) Apply(
 			return err
 		}
 		if record.Info.Status.IsPending() {
-			record.SetStatus(helmcommon.StatusFailed, "Interrupted")
-			if err = configuration.Releases.Update(record); err != nil {
-				return fmt.Errorf("record the interrupted operation on %s: %w", step.Release, err)
+			if err = recordInterruption(configuration, record); err != nil {
+				return err
 			}
 		}
 	}
@@ -111,6 +110,15 @@ func (c *Cluster) Apply(
 		return err
 	}
 	return errors.Join(err, rollback(configuration, upgraded))
+}
+
+// recordInterruption marks a pending revision, whose operation has ended, as failed.
+func recordInterruption(configuration *action.Configuration, record *helmrelease.Release) error {
+	record.SetStatus(helmcommon.StatusFailed, "Interrupted")
+	if err := configuration.Releases.Update(record); err != nil {
+		return fmt.Errorf("record the interrupted operation on %s: %w", record.Name, err)
+	}
+	return nil
 }
 
 func installChart(

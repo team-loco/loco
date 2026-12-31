@@ -601,6 +601,8 @@ func connect(t *testing.T) *Cluster {
 	cluster, err := Connect(testContext)
 	require.NoError(t, err)
 	ctx := t.Context()
+	require.NoError(t, cluster.client.CoordinationV1().Leases(metav1.NamespaceDefault).
+		DeleteCollection(ctx, metav1.DeleteOptions{}, metav1.ListOptions{}))
 	for _, name := range []string{platformrelease.Namespace, platformrelease.CertManager, "cnpg-system", foreignSpace} {
 		_, err = cluster.client.CoreV1().Namespaces().
 			Create(ctx, &corev1.Namespace{Name: name}, metav1.CreateOptions{})

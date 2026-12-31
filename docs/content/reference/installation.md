@@ -341,7 +341,7 @@ Before the first installation of a worker, it also starts a test Pod with its ow
 
 If the first installation fails because of a wrong setting, such as `DATABASE_URL` in `secrets/api-env.yaml`, correct the file and run `install` again. Until a Loco chart has finished installing, it applies the changed Secrets.
 
-If the command is interrupted, run it again and it finishes the installation. If it was killed while it installed a chart, the rerun refuses to continue until 15 minutes after that chart's installation started, then takes over.
+If the command is interrupted, run it again and it finishes the installation. One `install` or `upgrade` runs on a cluster at a time, and it holds the Lease `locoadm` in the `default` namespace meanwhile. If it was killed or lost its connection, a rerun watches the Lease for 15 seconds, then takes over. While the other run is still active, the rerun stops and names it.
 
 When the control plane is installed, the command waits up to two minutes for the load balancer's address and prints the DNS records of the control plane's hostnames. If the address is not known by then, run the command again later to print them. With [`dns.enabled`](#dns-records) it prints nothing; Loco publishes the records.
 
@@ -410,7 +410,7 @@ locoadm upgrade --kube-context worker
 
 The API supports agents at its own minor version and the preceding minor. `upgrade` refuses a control-plane version that leaves a worker further behind, a new major version while workers are registered, a worker version ahead of its control plane, and an older version than the installed one. Versions other than `X.Y.Z` and `X.Y.Z-rc.N`, such as development builds, cannot be compared; `--allow-unknown-version` upgrades anyway and skips no other check. `locoadm status` reports enrollment, heartbeats, version skew and unclaimed administrators from the API.
 
-A chart upgrade that fails is rolled back, and the command reports why. If `locoadm` is killed while it upgrades a chart, a rerun refuses to continue until 15 minutes after that chart's upgrade started, then takes over.
+A chart upgrade that fails is rolled back, and the command reports why. If `locoadm` is killed while it upgrades a chart, a rerun takes over after 15 seconds, as [`install`](#install) does. After a `helm` command that was killed, it waits until 15 minutes after that command started.
 
 ### Undo an upgrade
 

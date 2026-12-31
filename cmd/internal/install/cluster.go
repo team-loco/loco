@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"sync/atomic"
 	"time"
 
 	"helm.sh/helm/v4/pkg/action"
@@ -41,6 +43,8 @@ type Cluster struct {
 	*Charts
 	// nodeCheckTimeout bounds how long CheckNodes waits for its Pods.
 	nodeCheckTimeout time.Duration
+	// lease is the one Hold has; nil outside it.
+	lease atomic.Pointer[lease]
 }
 
 // Connect loads kubeContext from the kubeconfig.
@@ -71,6 +75,7 @@ func (c *Cluster) flags(namespace string) *genericclioptions.ConfigFlags {
 	flags.WrapConfigFn = func(config *rest.Config) *rest.Config {
 		config.QPS, config.Burst = clientQPS, clientBurst
 		config.WarningHandler = rest.NoWarnings{}
+		config.Wrap(func(next http.RoundTripper) http.RoundTripper { return fence{c, next} })
 		return config
 	}
 	return flags
