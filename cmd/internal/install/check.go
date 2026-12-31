@@ -146,7 +146,7 @@ func (c *Cluster) Check(ctx context.Context, directory Directory, release Releas
 	if err := c.checkFlux(ctx); err != nil {
 		return err
 	}
-	if err := c.checkSettings(ctx, directory, release); err != nil {
+	if err := c.CheckDirectories(ctx, map[string]Directory{".": directory}, release); err != nil {
 		return err
 	}
 	releases := map[string]helmRelease{}

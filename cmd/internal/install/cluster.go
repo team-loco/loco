@@ -47,7 +47,7 @@ func Connect(kubeContext string) (*Cluster, error) {
 	// The helm command owns the fields it applies under this name. Under another one, helm rollback conflicts.
 	kube.ManagedFieldsManager = "helm"
 	cluster := &Cluster{context: kubeContext, nodeCheckTimeout: nodeCheckTimeout}
-	cluster.Charts = &Charts{artifacts: map[string][]byte{}, kubeVersion: cluster.kubeVersion}
+	cluster.Charts = newCharts(cluster.serverVersion)
 	var err error
 	if cluster.config, err = cluster.flags("").ToRESTConfig(); err != nil {
 		return nil, fmt.Errorf("load Kubernetes context %s: %w", kubeContext, err)
@@ -118,8 +118,8 @@ func lastRevision(configuration *action.Configuration, name string) (*helmreleas
 	return record, true, nil
 }
 
-// kubeVersion reads the cluster's Kubernetes version.
-func (c *Cluster) kubeVersion() (*common.KubeVersion, error) {
+// serverVersion reads the cluster's Kubernetes version.
+func (c *Cluster) serverVersion() (*common.KubeVersion, error) {
 	version, err := c.client.Discovery().ServerVersion()
 	if err != nil {
 		return nil, fmt.Errorf("read the cluster's Kubernetes version: %w", err)

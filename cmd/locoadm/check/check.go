@@ -38,9 +38,9 @@ func Command() *cobra.Command {
 				return err
 			}
 			if kubeContext == "" {
-				err = install.NewCharts().CheckDirectories(cmd.Context(), directories, release)
+				err = checkOffline(cmd, directories, release)
 			} else {
-				err = checkCluster(cmd, kubeContext, directories, directories[paths[0]], release)
+				err = checkCluster(cmd, kubeContext, paths[0], directories[paths[0]], release)
 			}
 			if err != nil {
 				return err
@@ -59,19 +59,29 @@ func Command() *cobra.Command {
 	return command
 }
 
-// checkCluster checks the settings of the one directory of a cluster, and the cluster.
+// checkOffline checks the settings of every directory, and renders their charts for the oldest Kubernetes version
+// Loco supports.
+func checkOffline(cmd *cobra.Command, directories map[string]install.Directory, release install.Release) error {
+	charts := install.NewCharts()
+	if err := charts.CheckDirectories(cmd.Context(), directories, release); err != nil {
+		return err
+	}
+	return charts.CheckRender(cmd.Context(), directories, release)
+}
+
+// checkCluster checks the settings of a cluster's directory at path, then the cluster, which renders its charts.
 func checkCluster(
-	cmd *cobra.Command,
-	kubeContext string,
-	directories map[string]install.Directory,
-	directory install.Directory,
-	release install.Release,
+	cmd *cobra.Command, kubeContext, path string, directory install.Directory, release install.Release,
 ) error {
 	cluster, err := install.Connect(kubeContext)
 	if err != nil {
 		return err
 	}
-	if err = cluster.CheckDirectories(cmd.Context(), directories, release); err != nil {
+	if err = cluster.CheckDirectories(
+		cmd.Context(),
+		map[string]install.Directory{path: directory},
+		release,
+	); err != nil {
 		return err
 	}
 	return cluster.CheckManaged(cmd.Context(), directory, release)

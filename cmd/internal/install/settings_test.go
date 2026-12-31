@@ -276,7 +276,8 @@ func TestCheckDirectoriesComparesWorkersWithTheirControlPlane(t *testing.T) {
 	refused := fillIn(t, initialize(t, true))
 	refused.Values[ControlPlane] = loader.MergeMaps(
 		refused.Values[ControlPlane], map[string]any{"ui": map[string]any{replicaCount: "two"}})
-	err = charts.CheckDirectories(t.Context(), map[string]Directory{shared: refused}, release)
+	require.NoError(t, charts.CheckDirectories(t.Context(), map[string]Directory{shared: refused}, release))
+	err = charts.CheckRender(t.Context(), map[string]Directory{shared: refused}, release)
 	require.ErrorContains(t, err, "shared/loco-control-plane.yaml: loco-control-plane cannot be installed")
 	require.ErrorContains(t, err, replicaCount)
 

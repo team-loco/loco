@@ -25,9 +25,13 @@ type Charts struct {
 
 // NewCharts renders charts without a cluster, for the oldest Kubernetes version Loco supports.
 func NewCharts() *Charts {
-	return &Charts{artifacts: map[string][]byte{}, kubeVersion: func() (*common.KubeVersion, error) {
+	return newCharts(func() (*common.KubeVersion, error) {
 		return common.ParseKubeVersion(platformrelease.OldestKubernetes)
-	}}
+	})
+}
+
+func newCharts(kubeVersion func() (*common.KubeVersion, error)) *Charts {
+	return &Charts{artifacts: map[string][]byte{}, kubeVersion: kubeVersion}
 }
 
 func (c *Charts) artifact(ctx context.Context, release Release, name string) ([]byte, error) {

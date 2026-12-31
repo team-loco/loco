@@ -76,13 +76,6 @@ func (c *Charts) CheckDirectories(ctx context.Context, directories map[string]Di
 		for _, line := range found {
 			unset = append(unset, inDirectory(path, line))
 		}
-		if len(found) == 0 {
-			refused, err := c.unrenderable(ctx, path, directories[path], release)
-			if err != nil {
-				return inDirectoryError(path, err)
-			}
-			unset = append(unset, refused...)
-		}
 		if values, ok := merged[ControlPlane]; ok {
 			controlPlanes[path] = chartValues{inDirectory(path, ControlPlane+".yaml"), values}
 		}
@@ -95,6 +88,23 @@ func (c *Charts) CheckDirectories(ctx context.Context, directories map[string]Di
 	}
 	if different := compareWorkers(controlPlanes, workers); len(different) > 0 {
 		return errors.New("make these values agree before installing:\n" + strings.Join(different, "\n"))
+	}
+	return nil
+}
+
+// CheckRender renders the charts of each directory, keyed by its path, with its values, and fails at the first one
+// that refuses them, such as a value its schema rejects. install finds the same when it checks the cluster.
+func (c *Charts) CheckRender(ctx context.Context, directories map[string]Directory, release Release) error {
+	for _, path := range slices.Sorted(maps.Keys(directories)) {
+		directory := directories[path]
+		for _, step := range Steps() {
+			if !step.Enabled(directory) {
+				continue
+			}
+			if _, err := c.render(ctx, step, directory.Values[step.Release], release); err != nil {
+				return fmt.Errorf("%s: %w", inDirectory(path, step.Release+".yaml"), err)
+			}
+		}
 	}
 	return nil
 }
@@ -125,49 +135,6 @@ func compareWorkers(controlPlanes, workers map[string]chartValues) []string {
 			strings.Join(slices.Sorted(maps.Keys(controlPlanes)), ", "), strings.Join(unmatched, ", ")))
 	}
 	return found
-}
-
-// unrenderable names each chart of the directory at path that refuses its values, such as one its schema rejects,
-// once the directory holds every setting. install finds the same when it renders the charts.
-func (c *Charts) unrenderable(
-	ctx context.Context, path string, directory Directory, release Release,
-) ([]string, error) {
-	var refused []string
-	for _, step := range Steps() {
-		if !step.Enabled(directory) {
-			continue
-		}
-		if _, err := c.chart(ctx, step, release); err != nil {
-			return nil, err
-		}
-		if _, err := c.render(ctx, step, directory.Values[step.Release], release); err != nil {
-			refused = append(refused, inDirectory(path, fmt.Sprintf("%s.yaml: %v", step.Release, err)))
-		}
-	}
-	return refused, nil
-}
-
-// checkSettings fails when the directory still holds what locoadm init leaves for the operator to fill in, or when
-// both charts are on one cluster and disagree on a setting. It names every such setting.
-func (c *Charts) checkSettings(ctx context.Context, directory Directory, release Release) error {
-	unset, merged, err := c.unsetSettings(ctx, directory, release)
-	if err != nil {
-		return err
-	}
-	if len(unset) > 0 {
-		return errors.New("set these values before installing:\n" + strings.Join(unset, "\n"))
-	}
-	controlPlane, hasControlPlane := merged[ControlPlane]
-	worker, hasWorker := merged[Worker]
-	if !hasControlPlane || !hasWorker {
-		return nil
-	}
-	different := differences(
-		chartValues{ControlPlane + ".yaml", controlPlane}, chartValues{Worker + ".yaml", worker}, true)
-	if len(different) > 0 {
-		return errors.New("make these values agree before installing:\n" + strings.Join(different, "\n"))
-	}
-	return nil
 }
 
 // inDirectory prefixes a line that starts with a file of the directory at path with that path.
