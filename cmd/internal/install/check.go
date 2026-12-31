@@ -149,11 +149,22 @@ func (c *Cluster) Check(ctx context.Context, directory Directory, release Releas
 	if err := c.checkSettings(ctx, directory, release); err != nil {
 		return err
 	}
+	return c.checkCluster(ctx, directory, release, true)
+}
+
+// CheckManaged runs the checks of Check that read the cluster, for a cluster on which Flux or Argo CD installs Loco
+// instead of locoadm, and changes nothing. It leaves out the settings checks and ignores Helm's records of releases.
+func (c *Cluster) CheckManaged(ctx context.Context, directory Directory, release Release) error {
+	return c.checkCluster(ctx, directory, release, false)
+}
+
+// checkCluster checks that the cluster can take the directory's charts. byLocoadm is set when locoadm installs them.
+func (c *Cluster) checkCluster(ctx context.Context, directory Directory, release Release, byLocoadm bool) error {
 	for _, step := range Steps() {
 		if !step.Enabled(directory) {
 			continue
 		}
-		if err := c.checkStep(ctx, step, directory, release); err != nil {
+		if err := c.checkStep(ctx, step, directory, release, byLocoadm); err != nil {
 			return err
 		}
 	}
@@ -239,14 +250,21 @@ func (c *Cluster) checkFlux(ctx context.Context) error {
 	return nil
 }
 
-func (c *Cluster) checkStep(ctx context.Context, step Step, directory Directory, release Release) error {
-	configuration, err := c.helm(step.Namespace)
-	if err != nil {
-		return err
-	}
-	record, found, err := lastRevision(configuration, step.Release)
-	if err != nil {
-		return err
+func (c *Cluster) checkStep(
+	ctx context.Context, step Step, directory Directory, release Release, byLocoadm bool,
+) error {
+	var configuration *action.Configuration
+	var record *helmrelease.Release
+	found := false
+	// Flux's Helm records lack locoadm's label, which external refuses.
+	if byLocoadm {
+		var err error
+		if configuration, err = c.helm(step.Namespace); err != nil {
+			return err
+		}
+		if record, found, err = lastRevision(configuration, step.Release); err != nil {
+			return err
+		}
 	}
 	external, err := c.external(ctx, step, record, release)
 	if err != nil {
@@ -260,20 +278,23 @@ func (c *Cluster) checkStep(ctx context.Context, step Step, directory Directory,
 			return err
 		}
 	}
-	strategy := action.DryRunClient
-	if step.prerequisite() && !found {
-		strategy = action.DryRunServer
+	values := directory.Values[step.Release]
+	var manifest string
+	if byLocoadm && step.prerequisite() && !found {
+		manifest, err = c.renderWith(ctx, configuration, action.DryRunServer, step, values, release)
+	} else {
+		manifest, err = c.render(ctx, step, values, release)
 	}
-	manifest, err := c.render(ctx, step, directory.Values[step.Release], release, strategy)
 	if err != nil {
 		return err
 	}
-	return c.checkAPIServices(ctx, step, manifest)
+	return c.checkAPIServices(ctx, step, manifest, byLocoadm)
 }
 
 // checkAPIServices fails when the cluster serves an API that a chart's manifest also registers, such as
-// metrics.k8s.io, through an APIService the chart does not own.
-func (c *Cluster) checkAPIServices(ctx context.Context, step Step, manifest string) error {
+// metrics.k8s.io, through an APIService the chart does not own. Argo CD leaves out Helm's ownership annotations, so
+// without locoadm an APIService that sends requests to the chart's Service is the chart's.
+func (c *Cluster) checkAPIServices(ctx context.Context, step Step, manifest string, byLocoadm bool) error {
 	objects, err := decodeObjects([]byte(manifest))
 	if err != nil {
 		return fmt.Errorf("read the objects of %s: %w", step.Release, err)
@@ -290,8 +311,9 @@ func (c *Cluster) checkAPIServices(ctx context.Context, step Step, manifest stri
 			return fmt.Errorf("read APIService %s: %w", object.GetName(), getErr)
 		}
 		owner := current.GetAnnotations()
-		if owner["meta.helm.sh/release-name"] == step.Release &&
-			owner["meta.helm.sh/release-namespace"] == step.Namespace {
+		ownedByHelm := owner["meta.helm.sh/release-name"] == step.Release &&
+			owner["meta.helm.sh/release-namespace"] == step.Namespace
+		if ownedByHelm || !byLocoadm && sameService(current, object) {
 			continue
 		}
 		return fmt.Errorf(
@@ -303,6 +325,13 @@ func (c *Cluster) checkAPIServices(ctx context.Context, step Step, manifest stri
 		)
 	}
 	return nil
+}
+
+// sameService reports whether two APIServices send requests to the same Service.
+func sameService(current, want *unstructured.Unstructured) bool {
+	name, namespace := setting(current.Object, "spec.service.name"), setting(current.Object, "spec.service.namespace")
+	return name != "" && name == setting(want.Object, "spec.service.name") &&
+		namespace == setting(want.Object, "spec.service.namespace")
 }
 
 // checkSolverSecrets fails when a cert-manager in another namespace would look there for a Secret that a solver
@@ -385,44 +414,6 @@ func checkPending(record *helmrelease.Release) error {
 		started.Local().Format(time.TimeOnly),
 		started.Add(chartTimeout).Local().Format(time.TimeOnly),
 	)
-}
-
-// render renders a chart with the operator's values and returns its manifest. The server strategy also checks
-// that no object of the chart exists; the client strategy works before the chart's CRDs are installed.
-func (c *Cluster) render(
-	ctx context.Context,
-	step Step,
-	values map[string]any,
-	release Release,
-	strategy action.DryRunStrategy,
-) (string, error) {
-	content, err := c.chart(ctx, step, release)
-	if err != nil {
-		return "", err
-	}
-	configuration, err := c.helm(step.Namespace)
-	if err != nil {
-		return "", err
-	}
-	version, err := c.client.Discovery().ServerVersion()
-	if err != nil {
-		return "", fmt.Errorf("read the cluster's Kubernetes version: %w", err)
-	}
-	install := action.NewInstall(configuration)
-	install.ReleaseName, install.Namespace = step.Release, step.Namespace
-	install.DryRunStrategy = strategy
-	install.KubeVersion = &common.KubeVersion{
-		Version: version.GitVersion, Major: version.Major, Minor: version.Minor,
-	}
-	rendered, err := install.RunWithContext(ctx, content, fixValues(content, values, step.Values()))
-	if err != nil {
-		return "", fmt.Errorf("%s cannot be installed: %w", step.Release, err)
-	}
-	record, ok := rendered.(*helmrelease.Release)
-	if !ok {
-		return "", fmt.Errorf("render %s: unexpected record %T", step.Release, rendered)
-	}
-	return record.Manifest, nil
 }
 
 // existing reports whether the cluster runs a prerequisite locoadm did not install, and fails when Loco

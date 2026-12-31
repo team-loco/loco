@@ -54,7 +54,12 @@ const (
 	replicaCount       = "replicaCount"
 	imageKey           = "image"
 	regionKey          = "region"
-	mirror             = "mirror.test/loco/api"
+	globalKey          = "global"
+
+	// controlPlaneDirectory and workerDirectory are the directories locoadm init writes for two clusters.
+	controlPlaneDirectory = "control-plane"
+	workerDirectory       = "worker"
+	mirror                = "mirror.test/loco/api"
 )
 
 // brokenService passes a dry run and is refused when it is created.
@@ -655,7 +660,7 @@ func install(t *testing.T, cluster *Cluster, directory Directory, release Releas
 }
 
 func controlPlane() Directory {
-	return Directory{Name: "control-plane", Values: map[string]map[string]any{ControlPlane: {}}}
+	return Directory{Name: controlPlaneDirectory, Values: map[string]map[string]any{ControlPlane: {}}}
 }
 
 func rendered(t *testing.T, cluster *Cluster) string {
@@ -778,6 +783,7 @@ func publish(t *testing.T, version string, templates map[string]string) Release 
 apiVersion: apiregistration.k8s.io/v1
 kind: APIService
 metadata: {name: v1beta1.metrics.k8s.io}
+spec: {service: {name: metrics-server, namespace: {{ .Release.Namespace }}}}
 {{ end }}
 `
 		case ControlPlane:

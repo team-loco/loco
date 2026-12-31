@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 
-	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/chart/common"
 	"helm.sh/helm/v4/pkg/chart/v2/loader"
 	corev1 "k8s.io/api/core/v1"
@@ -51,17 +50,110 @@ var standIns = map[string]map[string]any{
 	},
 }
 
-// sharedSettings pairs the control plane's settings with the worker's that hold the same value or its URL.
-var sharedSettings = []struct{ controlPlane, worker string }{
-	{apiHostname, "env.CONTROL_PLANE_URL"},
-	{"obsProxy.ingest.hostname", "global.exporter.endpoint"},
-	{regionPaths[ControlPlane], regionPaths[Worker]},
-	{"api.registry.auth", "registry.auth"},
+// sharedSettings pairs the control plane's settings with the worker's that hold the same value or its URL. A worker
+// on its own cluster has its own region.
+var sharedSettings = []struct {
+	controlPlane, worker string
+	sameCluster          bool
+}{
+	{apiHostname, "env.CONTROL_PLANE_URL", false},
+	{"obsProxy.ingest.hostname", "global.exporter.endpoint", false},
+	{regionPaths[ControlPlane], regionPaths[Worker], true},
+	{"api.registry.auth", "registry.auth", false},
+}
+
+// CheckDirectories runs the settings checks of install on each directory, keyed by its path, and compares the
+// settings each worker shares with its control plane: the one in its directory, or else the only one among them.
+// It names every finding.
+func (c *Charts) CheckDirectories(ctx context.Context, directories map[string]Directory, release Release) error {
+	var unset, different, controlPlanes, workers []string
+	charts := map[string]map[string]chartValues{}
+	for _, path := range slices.Sorted(maps.Keys(directories)) {
+		found, merged, err := c.unsetSettings(ctx, directories[path], release)
+		if err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+		for _, line := range found {
+			unset = append(unset, inDirectory(path, line))
+		}
+		charts[path] = map[string]chartValues{}
+		for name, values := range merged {
+			charts[path][name] = chartValues{inDirectory(path, name+".yaml"), values}
+		}
+		_, hasControlPlane := merged[ControlPlane]
+		_, hasWorker := merged[Worker]
+		switch {
+		case hasControlPlane && hasWorker:
+			different = append(different, differences(charts[path][ControlPlane], charts[path][Worker], true)...)
+		case hasWorker:
+			workers = append(workers, path)
+		}
+		if hasControlPlane {
+			controlPlanes = append(controlPlanes, path)
+		}
+	}
+	if len(controlPlanes) > 1 && len(workers) > 0 {
+		different = append(different, fmt.Sprintf(
+			"the directories %s hold one control plane each; check one installation's directories to compare "+
+				"the workers in %s with their control plane",
+			strings.Join(controlPlanes, ", "), strings.Join(workers, ", ")))
+	} else if len(controlPlanes) == 1 {
+		for _, worker := range workers {
+			different = append(different,
+				differences(charts[controlPlanes[0]][ControlPlane], charts[worker][Worker], false)...)
+		}
+	}
+	var sections []string
+	if len(unset) > 0 {
+		sections = append(sections, "set these values before installing:\n"+strings.Join(unset, "\n"))
+	}
+	if len(different) > 0 {
+		sections = append(sections, "make these values agree before installing:\n"+strings.Join(different, "\n"))
+	}
+	if len(sections) > 0 {
+		return errors.New(strings.Join(sections, "\n"))
+	}
+	return nil
+}
+
+// inDirectory prefixes a line that starts with a file of the directory at path with that path.
+func inDirectory(path, line string) string {
+	if path == "." {
+		return line
+	}
+	return path + "/" + line
 }
 
 // checkSettings fails when the directory still holds what locoadm init leaves for the operator to fill in, or when
 // both charts are on one cluster and disagree on a setting. It names every such setting.
-func (c *Cluster) checkSettings(ctx context.Context, directory Directory, release Release) error {
+func (c *Charts) checkSettings(ctx context.Context, directory Directory, release Release) error {
+	unset, merged, err := c.unsetSettings(ctx, directory, release)
+	if err != nil {
+		return err
+	}
+	if len(unset) > 0 {
+		return errors.New("set these values before installing:\n" + strings.Join(unset, "\n"))
+	}
+	controlPlane, hasControlPlane := merged[ControlPlane]
+	worker, hasWorker := merged[Worker]
+	if !hasControlPlane || !hasWorker {
+		return nil
+	}
+	different := differences(
+		chartValues{ControlPlane + ".yaml", controlPlane}, chartValues{Worker + ".yaml", worker}, true)
+	if len(different) > 0 {
+		return errors.New("make these values agree before installing:\n" + strings.Join(different, "\n"))
+	}
+	return nil
+}
+
+// unsetSettings names what the directory still holds of what locoadm init leaves for the operator to fill in, each
+// line starting with its file. It returns the values of the directory's Loco charts merged with the charts' defaults.
+func (c *Charts) unsetSettings(
+	ctx context.Context,
+	directory Directory,
+	release Release,
+) ([]string, map[string]map[string]any, error) {
 	var unset []string
 	merged := map[string]map[string]any{}
 	for _, step := range Steps() {
@@ -78,7 +170,7 @@ func (c *Cluster) checkSettings(ctx context.Context, directory Directory, releas
 		}
 		content, err := c.chart(ctx, step, release)
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 		settings := loader.MergeMaps(content.Values, values)
 		merged[step.Release] = settings
@@ -89,20 +181,13 @@ func (c *Cluster) checkSettings(ctx context.Context, directory Directory, releas
 		}
 		missing, err := c.missingSolvers(ctx, step, values, release)
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 		if missing {
 			unset = append(unset, fmt.Sprintf("%s: %s is empty; see %s", file, solversPath, starter.SolversURL))
 		}
 	}
-	unset = append(unset, directory.placeholders...)
-	if len(unset) > 0 {
-		return errors.New("set these values before installing:\n" + strings.Join(unset, "\n"))
-	}
-	if different := differences(merged[ControlPlane], merged[Worker]); len(different) > 0 {
-		return errors.New("make these values agree before installing:\n" + strings.Join(different, "\n"))
-	}
-	return nil
+	return append(unset, directory.placeholders...), merged, nil
 }
 
 // requiredSettings lists the settings a Loco chart refuses to render without.
@@ -136,11 +221,21 @@ func isEmpty(settings map[string]any, path string) bool {
 	return isList && len(list) == 0
 }
 
-// differences lists the shared settings on which the two Loco charts of one cluster disagree.
-func differences(controlPlane, worker map[string]any) []string {
+// chartValues are the values of a Loco chart and the file messages name them by.
+type chartValues struct {
+	file   string
+	values map[string]any
+}
+
+// differences lists the shared settings on which a control plane and a worker disagree. sameCluster is set when they
+// are on one cluster.
+func differences(controlPlane, worker chartValues, sameCluster bool) []string {
 	var found []string
 	for _, shared := range sharedSettings {
-		want, have := setting(controlPlane, shared.controlPlane), setting(worker, shared.worker)
+		if shared.sameCluster && !sameCluster {
+			continue
+		}
+		want, have := setting(controlPlane.values, shared.controlPlane), setting(worker.values, shared.worker)
 		if want == "" || have == "" {
 			continue
 		}
@@ -153,8 +248,8 @@ func differences(controlPlane, worker map[string]any) []string {
 			}
 		}
 		if !strings.EqualFold(value, want) {
-			found = append(found, fmt.Sprintf("%s.yaml: %s is %s, and %s in %s.yaml is %s",
-				ControlPlane, shared.controlPlane, want, shared.worker, Worker, have))
+			found = append(found, fmt.Sprintf("%s: %s is %s, and %s in %s is %s",
+				controlPlane.file, shared.controlPlane, want, shared.worker, worker.file, have))
 		}
 	}
 	return found
@@ -225,7 +320,7 @@ func placeholders(path string, value any) []string {
 
 // missingSolvers reports whether the chart creates an ACME issuer that has no solvers. The chart refuses to
 // render without one, or without its required settings, so it renders with stand-ins and looks for the issuer.
-func (c *Cluster) missingSolvers(
+func (c *Charts) missingSolvers(
 	ctx context.Context,
 	step Step,
 	values map[string]any,
@@ -236,7 +331,7 @@ func (c *Cluster) missingSolvers(
 			return false, nil
 		}
 	}
-	manifest, err := c.render(ctx, step, loader.MergeMaps(values, standIns[step.Release]), release, action.DryRunClient)
+	manifest, err := c.render(ctx, step, loader.MergeMaps(values, standIns[step.Release]), release)
 	if err != nil {
 		return false, err
 	}

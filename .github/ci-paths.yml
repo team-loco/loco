@@ -84,7 +84,7 @@ charts:
     - "docs/build.ts"
     - "tests/e2e/fixtures/control-plane/**"
     - "api/seed/e2e.sql"
-    - "agent/pkg/cluster/kubernetes.json"
+    - "internal/platformrelease/kubernetes.json"
     - "tests/conformance/transit/compose.yaml"
     - "dev/compose.yaml"
     - "dev/api.env"

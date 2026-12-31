@@ -291,15 +291,3 @@ func (c *Cluster) unready(ctx context.Context, step Step) error {
 	}
 	return errors.Join(problems...)
 }
-
-func (c *Cluster) chart(ctx context.Context, step Step, release Release) (*chart.Chart, error) {
-	data, err := c.artifact(ctx, release, step.Artifact)
-	if err != nil {
-		return nil, err
-	}
-	content, err := loader.LoadArchive(bytes.NewReader(data))
-	if err != nil {
-		return nil, fmt.Errorf("read chart %s: %w", step.Release, err)
-	}
-	return content, nil
-}

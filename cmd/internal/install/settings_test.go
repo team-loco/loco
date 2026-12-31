@@ -73,7 +73,7 @@ func TestCheckListsTheHostnamesAnOperatorRemoves(t *testing.T) {
 			"additionalDNSNames": []any{"*.edge.apps.loco.test"},
 			"issuer":             map[string]any{"create": true, "email": "ops@loco.test", "solvers": []any{}},
 		},
-		"global": map[string]any{"domain": map[string]any{"apps": []any{}}},
+		globalKey: map[string]any{"domain": map[string]any{"apps": []any{}}},
 	})
 
 	require.EqualError(t, cluster.Check(t.Context(), directory, release), `set these values before installing:
@@ -88,7 +88,7 @@ loco-worker.yaml: certManager.issuer.solvers is empty; see `+starter.SolversURL)
 
 func TestCheckListsTheSettingsOfAWorkerOnItsOwnCluster(t *testing.T) {
 	path := initialize(t, false)
-	directory, err := ReadDirectory(filepath.Join(filepath.Dir(path), "worker"))
+	directory, err := ReadDirectory(filepath.Join(filepath.Dir(path), workerDirectory))
 	require.NoError(t, err)
 
 	err = connect(t).Check(t.Context(), directory, locoRelease(t))
@@ -184,7 +184,7 @@ func initialize(t *testing.T, single bool) string {
 	if single {
 		return filepath.Join(output, "west")
 	}
-	return filepath.Join(output, "control-plane")
+	return filepath.Join(output, controlPlaneDirectory)
 }
 
 // fillIn edits the starter files at path the way an operator does, and reads them.
@@ -241,4 +241,54 @@ func locoRelease(t *testing.T) Release {
 		release.Artifacts[name] = push(t, server, name, data)
 	}
 	return release
+}
+
+func TestCheckDirectoriesComparesWorkersWithTheirControlPlane(t *testing.T) {
+	charts, release := NewCharts(), locoRelease(t)
+	installation := filepath.Dir(initialize(t, false))
+	fillIn(t, filepath.Join(installation, controlPlaneDirectory))
+	replaceIn(t, filepath.Join(installation, workerDirectory, Worker+".yaml"), "example.com", "loco.test",
+		`region: ""`, "region: us-ca-1",
+		"solvers: []", "solvers: [{dns01: {webhook: {groupName: acme.test, solverName: check}}}]")
+	directories, err := FindDirectories(installation)
+	require.NoError(t, err)
+	require.NoError(t, charts.CheckDirectories(t.Context(), directories, release))
+
+	workerValues := filepath.Join(installation, workerDirectory, Worker+".yaml")
+	replaceIn(t, workerValues, "https://api.loco.test", "https://api.other.test", "region: us-ca-1", "region: us-ca-2")
+	directories, err = FindDirectories(installation)
+	require.NoError(t, err)
+	require.EqualError(t, charts.CheckDirectories(t.Context(), directories, release),
+		"make these values agree before installing:\n"+
+			"control-plane/loco-control-plane.yaml: controlPlaneHostname is api.loco.test, and env.CONTROL_PLANE_URL in "+
+			"worker/loco-worker.yaml is https://api.other.test",
+		"a worker on its own cluster has its own region")
+
+	single := fillIn(t, initialize(t, true))
+	single.Values[Worker] = loader.MergeMaps(
+		single.Values[Worker], map[string]any{globalKey: map[string]any{regionKey: "us-ca-2"}})
+	err = charts.CheckDirectories(t.Context(), map[string]Directory{"west": single}, release)
+	require.EqualError(t, err, "make these values agree before installing:\n"+
+		"west/loco-control-plane.yaml: platformTelemetry.region is us-ca-1, and global.region in "+
+		"west/loco-worker.yaml is us-ca-2")
+
+	directories["other"] = single
+	delete(single.Values, Worker)
+	require.ErrorContains(t, charts.CheckDirectories(t.Context(), directories, release),
+		"the directories control-plane, other hold one control plane each")
+}
+
+func TestCheckDirectoriesNamesEachFileItsPathUnder(t *testing.T) {
+	directories, err := FindDirectories(filepath.Join(examples, "gitops"))
+	require.NoError(t, err)
+	err = NewCharts().CheckDirectories(t.Context(), directories, locoRelease(t))
+	require.ErrorContains(t, err, "set these values before installing:\n"+
+		"control-plane/loco-control-plane.yaml: api.env.WEB_URL holds an example.com hostname\n")
+	require.ErrorContains(
+		t,
+		err,
+		"control-plane/secrets/api-env.yaml: LOCO_REGISTRY_HOST holds an example.com hostname\n"+
+			"worker/loco-worker.yaml: certManager.issuer.email holds an example.com hostname\n",
+	)
+	require.NotContains(t, err.Error(), "make these values agree")
 }

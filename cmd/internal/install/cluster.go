@@ -1,13 +1,13 @@
 package install
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
 	"helm.sh/helm/v4/pkg/action"
+	"helm.sh/helm/v4/pkg/chart/common"
 	"helm.sh/helm/v4/pkg/kube"
 	helmrelease "helm.sh/helm/v4/pkg/release/v1"
 	"helm.sh/helm/v4/pkg/storage/driver"
@@ -36,8 +36,8 @@ type Cluster struct {
 	config  *rest.Config
 	client  kubernetes.Interface
 	dynamic dynamic.Interface
-	// artifacts holds pulled artifacts by reference: the checks and the installation read the same ones.
-	artifacts map[string][]byte
+	// Charts renders for the cluster's Kubernetes version.
+	*Charts
 	// nodeCheckTimeout bounds how long CheckNodes waits for its Pods.
 	nodeCheckTimeout time.Duration
 }
@@ -46,9 +46,8 @@ type Cluster struct {
 func Connect(kubeContext string) (*Cluster, error) {
 	// The helm command owns the fields it applies under this name. Under another one, helm rollback conflicts.
 	kube.ManagedFieldsManager = "helm"
-	cluster := &Cluster{
-		context: kubeContext, artifacts: map[string][]byte{}, nodeCheckTimeout: nodeCheckTimeout,
-	}
+	cluster := &Cluster{context: kubeContext, nodeCheckTimeout: nodeCheckTimeout}
+	cluster.Charts = &Charts{artifacts: map[string][]byte{}, kubeVersion: cluster.kubeVersion}
 	var err error
 	if cluster.config, err = cluster.flags("").ToRESTConfig(); err != nil {
 		return nil, fmt.Errorf("load Kubernetes context %s: %w", kubeContext, err)
@@ -119,15 +118,11 @@ func lastRevision(configuration *action.Configuration, name string) (*helmreleas
 	return record, true, nil
 }
 
-func (c *Cluster) artifact(ctx context.Context, release Release, name string) ([]byte, error) {
-	reference := release.Artifacts[name]
-	if data, ok := c.artifacts[reference]; ok {
-		return data, nil
-	}
-	data, err := pullLayer(ctx, reference)
+// kubeVersion reads the cluster's Kubernetes version.
+func (c *Cluster) kubeVersion() (*common.KubeVersion, error) {
+	version, err := c.client.Discovery().ServerVersion()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read the cluster's Kubernetes version: %w", err)
 	}
-	c.artifacts[reference] = data
-	return data, nil
+	return &common.KubeVersion{Version: version.GitVersion, Major: version.Major, Minor: version.Minor}, nil
 }

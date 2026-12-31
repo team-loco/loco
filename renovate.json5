@@ -235,7 +235,7 @@
     {
       customType: "regex",
       description: "Keep Kubernetes endpoint images on their declared minors; changing the range requires a support-policy review",
-      managerFilePatterns: ["/^agent/pkg/cluster/kubernetes\\.json$/"],
+      managerFilePatterns: ["/^internal/platformrelease/kubernetes\\.json$/"],
       matchStrings: ['"(?:oldest|newest)": "(?<depName>kindest/node):(?<currentValue>v\\d+\\.\\d+\\.\\d+)@(?<currentDigest>sha256:[a-f0-9]+)"'],
       datasourceTemplate: "docker",
       versioningTemplate: "regex:^v(?<compatibility>\\d+\\.\\d+)\\.(?<patch>\\d+)$",

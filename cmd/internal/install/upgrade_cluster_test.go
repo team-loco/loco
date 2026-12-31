@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"helm.sh/helm/v4/pkg/action"
 	helmcommon "helm.sh/helm/v4/pkg/release/common"
 	helmrelease "helm.sh/helm/v4/pkg/release/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -66,7 +65,7 @@ func TestRealChartsOnlyGainTheChecksum(t *testing.T) {
 		secret(t, platformrelease.Namespace, "loco-api-env", "value"),
 	}}))
 	values := fillIn(t, initialize(t, true)).Values[ControlPlane]
-	manifest, err := cluster.render(t.Context(), controlPlaneStep(t), values, release, action.DryRunClient)
+	manifest, err := cluster.render(t.Context(), controlPlaneStep(t), values, release)
 	require.NoError(t, err)
 
 	stamped, changed, err := cluster.stampChecksums(t.Context(), platformrelease.Namespace, manifest)

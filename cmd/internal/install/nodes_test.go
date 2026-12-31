@@ -251,10 +251,10 @@ func TestUnreadyMetricsServerNamesTheSetting(t *testing.T) {
 }
 
 func worker() Directory {
-	values := map[string]any{"global": map[string]any{
+	values := map[string]any{globalKey: map[string]any{
 		regionKey: "us-ca-1", "domain": map[string]any{"apps": []any{"apps.loco.test"}},
 	}}
-	return Directory{Name: "worker", Values: map[string]map[string]any{Worker: values}}
+	return Directory{Name: workerDirectory, Values: map[string]map[string]any{Worker: values}}
 }
 
 func addNode(t *testing.T, cluster *Cluster, name, image string, change func(*corev1.Node)) {

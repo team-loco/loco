@@ -173,7 +173,7 @@ func fromImages(dockerfile string) []string {
 // kindNodeImage is the node image of E2E_KUBERNETES_VERSION, oldest or newest.
 func kindNodeImage(root string) string {
 	var versions map[string]string
-	if err := ReadYAML(filepath.Join(root, "agent", "pkg", "cluster", "kubernetes.json"), &versions); err != nil {
+	if err := ReadYAML(filepath.Join(root, "internal", "platformrelease", "kubernetes.json"), &versions); err != nil {
 		panic(err)
 	}
 	version := envconfig.String("E2E_KUBERNETES_VERSION", "newest")
