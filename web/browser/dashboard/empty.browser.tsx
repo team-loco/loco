@@ -164,12 +164,7 @@ const elsewhere = () =>
 				: { resources: [], totalCount: 0 },
 	});
 
-test("metrics name an environment that has no resources", async () => {
-	await open("/observability?view=metrics&env=staging", elsewhere());
-	await expect.element(page.getByRole("heading", { name: "No resources in staging" })).toBeVisible();
-});
-
-test("metrics of a resource outside the environment offer to clear the filters", async () => {
+test("metrics name an environment without the filtered resource, then one without any", async () => {
 	const { router } = await open("/observability?view=metrics&env=staging&q=resource:web", elsewhere());
 	await expect.element(page.getByRole("heading", { name: "Selected resources aren't in staging" })).toBeVisible();
 	await page.getByRole("button", { name: "Clear filters", exact: true }).click();

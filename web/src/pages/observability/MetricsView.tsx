@@ -391,12 +391,7 @@ export function MetricsView() {
 						}
 					>
 						{slugs.length > 0 && (
-							<Button
-								variant="outline"
-								onClick={() => {
-									setQuery([], "");
-								}}
-							>
+							<Button variant="outline" onClick={clearQuery}>
 								Clear filters
 							</Button>
 						)}
