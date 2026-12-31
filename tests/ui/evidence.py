@@ -2601,6 +2601,10 @@ def stop_state(state):
 def cmd_down(args):
     reap()
     if args.all:
+        if not sys.stdin.isatty():
+            raise EvidenceError(
+                "down --all stops every session's runs and only runs from a terminal; use down --state"
+            )
         for lease in testres("list").splitlines():
             if Path(lease).name.startswith(LABEL + "-"):
                 testres("release", lease)

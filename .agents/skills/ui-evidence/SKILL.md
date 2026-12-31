@@ -192,7 +192,7 @@ mise exec -- uv run --script "$E" <command>
    mise exec -- uv run --script "$E" down --state "$after"
    ```
 
-   Reserve `down --all` for manual machine-wide cleanup; it stops other callers' runs.
+   `down --all` stops every session's runs and refuses to run outside a terminal.
    Each run holds a two-hour lease in `tools/testres`; every `up`, `shoot` and `down` also stops
    expired runs and leftovers whose owner is gone. A failed `up` stops itself after printing its
    API and UI logs. Runs share one Postgres server per Postgres image and one seeded OpenBao per
