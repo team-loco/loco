@@ -13,7 +13,7 @@ import { ResourceSchema, ResourceService, ResourceStatus, ResourceType } from "@
 import { TokenService } from "@gen/loco/token/v1/token_pb";
 import { EntityType, Scope } from "@gen/loco/token/v1/token_pb";
 import { expect, onTestFinished, test, vi } from "vitest";
-import { cdp, page, userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { layoutMap } from "@/pages/map/layout";
 
@@ -34,6 +34,7 @@ import {
 	scroller,
 	service,
 	showVariables,
+	swipe,
 	touchScreen,
 } from "./map-fixture";
 
@@ -662,27 +663,6 @@ test("the widget opened on a problem says there is more to the left", async () =
 	await setup("dashboard", [390, 844], degradedChain());
 	await expect.element(page.getByRole("img", { name: "More of the map to the left" })).toBeVisible();
 });
-
-/** A finger drawn from the middle of the element, as a touch screen reports it. */
-async function swipe(element: Element, x: number, y: number) {
-	const from = element.getBoundingClientRect();
-	// The test page sits, scaled, in a frame of the runner's page, which is what the browser is driven in.
-	const frame = window.frameElement!.getBoundingClientRect();
-	const scale = frame.width / window.innerWidth;
-	const at = (part: number) => [
-		{
-			x: frame.left + (from.left + from.width / 2 + x * part) * scale,
-			y: frame.top + (from.top + from.height / 2 + y * part) * scale,
-		},
-	];
-	const STEPS = 10;
-	await cdp().send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
-	for (let step = 1; step <= STEPS; step++)
-		await cdp().send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(step / STEPS) });
-	// The finger rests before it lifts: a flick coasts on, and the next touch only stops it.
-	await new Promise((resolve) => setTimeout(resolve, 100));
-	await cdp().send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-}
 
 test("a finger drags the map on a phone", async () => {
 	await touchScreen();

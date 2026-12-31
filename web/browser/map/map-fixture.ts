@@ -1,3 +1,4 @@
+/// <reference types="@vitest/browser-playwright" />
 import { create } from "@bufbuild/protobuf";
 import { ResourceSchema, ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
@@ -81,4 +82,36 @@ export async function touchScreen() {
 		await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
 	});
 	expect(matchMedia("(pointer: coarse)").matches).toBe(true);
+}
+
+/** Tells the browser which fingers are on the screen, at places in the test page. */
+export async function touch(
+	type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
+	fingers: { x: number; y: number }[] = [],
+) {
+	// The test page sits, scaled, in a frame of the runner's page, which is what the browser is driven in.
+	const frame = window.frameElement!.getBoundingClientRect();
+	const scale = frame.width / window.innerWidth;
+	const touchPoints = fingers.map(({ x, y }, id) => ({ id, x: frame.left + x * scale, y: frame.top + y * scale }));
+	await cdp().send("Input.dispatchTouchEvent", { type, touchPoints });
+}
+
+export const middleOf = (element: Element) => {
+	const { x, y, width, height } = element.getBoundingClientRect();
+	return { x: x + width / 2, y: y + height / 2 };
+};
+
+/** A finger drawn from the middle of the element. */
+export async function swipe(element: Element, x: number, y: number) {
+	const from = middleOf(element);
+	const STEPS = 10;
+	const moveTo = async (step: number) => {
+		await touch("touchMove", [{ x: from.x + (x * step) / STEPS, y: from.y + (y * step) / STEPS }]);
+	};
+	// Sent together: a finger slow to move off is a hold.
+	await Promise.all([touch("touchStart", [from]), moveTo(1)]);
+	for (let step = 2; step <= STEPS; step++) await moveTo(step);
+	// The finger rests before it lifts: a flick coasts on, and the next touch only stops it.
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	await touch("touchEnd");
 }
