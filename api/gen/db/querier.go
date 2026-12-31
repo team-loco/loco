@@ -55,7 +55,6 @@ type Querier interface {
 	CopyGitHubSources(ctx context.Context, arg CopyGitHubSourcesParams) error
 	// Copies one service's or job's settings as CopyEnvironmentResourceEnvironments copies each.
 	CopyResourceEnvironment(ctx context.Context, arg CopyResourceEnvironmentParams) ([]uuid.UUID, error)
-	CountActivity(ctx context.Context, arg CountActivityParams) (int64, error)
 	// Counts the records audit_matching selects, at most row_limit of them.
 	CountAuditRecords(ctx context.Context, arg CountAuditRecordsParams) (int64, error)
 	CountBuildsForResource(ctx context.Context, arg CountBuildsForResourceParams) (int64, error)
@@ -312,15 +311,6 @@ type Querier interface {
 	ListAccountDeletionBlockingOrganizations(ctx context.Context, arg ListAccountDeletionBlockingOrganizationsParams) ([]ListAccountDeletionBlockingOrganizationsRow, error)
 	ListAccountDeletionTokens(ctx context.Context, arg ListAccountDeletionTokensParams) ([]ListAccountDeletionTokensRow, error)
 	ListActiveBuildSourceKeys(ctx context.Context, keys []string) ([]string, error)
-	// Activity queries: the deployments, builds and job runs of one workspace environment.
-	// Each branch filters on its kind's own statuses; an empty status list keeps every status, and a
-	// branch whose kind is not in kinds reads nothing. The environment must belong to the workspace, and
-	// every resource with events in an environment belongs to that workspace, so the resource join only
-	// checks grants. A workspace grant compares the parameter, so the planner resolves it and walks the
-	// environment's index.
-	// Each branch takes its newest page_size events from its environment index before the outer sort
-	// merges them. A deployment's status, which reads its regions, is computed only under a status filter.
-	ListActivity(ctx context.Context, arg ListActivityParams) ([]ListActivityRow, error)
 	ListAdminClusters(ctx context.Context) ([]ListAdminClustersRow, error)
 	ListAdminRegions(ctx context.Context) ([]ListAdminRegionsRow, error)
 	ListAlerts(ctx context.Context) ([]Alert, error)
@@ -337,7 +327,6 @@ type Querier interface {
 	ListBuildStatesByIDs(ctx context.Context, ids []uuid.UUID) ([]ListBuildStatesByIDsRow, error)
 	ListBuildTagStates(ctx context.Context, ids []uuid.UUID) ([]ListBuildTagStatesRow, error)
 	ListBuildingDeployments(ctx context.Context, buildID uuid.UUID) ([]Deployment, error)
-	ListBuildsByID(ctx context.Context, ids []uuid.UUID) ([]Build, error)
 	ListBuildsForResource(ctx context.Context, arg ListBuildsForResourceParams) ([]Build, error)
 	ListClusterAttention(ctx context.Context, arg ListClusterAttentionParams) ([]ListClusterAttentionRow, error)
 	// The room admitted to the cluster that a capacity report taken at reported_at cannot show: live placements
@@ -368,7 +357,6 @@ type Querier interface {
 	// deployment_requests holds the resource, environment and creation time without the deployments view's status.
 	// OFFSET 0 keeps the live check a lookup per region rather than a hash of every live region.
 	ListDeploymentRegionViews(ctx context.Context, deploymentIds []uuid.UUID) ([]ListDeploymentRegionViewsRow, error)
-	ListDeploymentViewsByID(ctx context.Context, ids []uuid.UUID) ([]ListDeploymentViewsByIDRow, error)
 	ListDisplacedDeployments(ctx context.Context, arg ListDisplacedDeploymentsParams) ([]Deployment, error)
 	// ListDNSClusters orders clusters the same way, so a domain's records follow the cluster that takes its placements.
 	// store_hostnames is the same on every row: the hostname of every cluster's object store that has one.
@@ -616,9 +604,6 @@ type Querier interface {
 	PruneJobRunHistory(ctx context.Context, arg PruneJobRunHistoryParams) (int64, error)
 	// Numbers the unpublished events and audit records together, in seq order.
 	PublishEvents(ctx context.Context, arg PublishEventsParams) (int64, error)
-	// Splits [since, until) into bucket_count equal buckets by event time, in exact numeric arithmetic,
-	// and counts each kind's events per status.
-	QueryActivityBuckets(ctx context.Context, arg QueryActivityBucketsParams) ([]QueryActivityBucketsRow, error)
 	// Splits [since, until) into bucket_count equal buckets by creation time, in exact numeric arithmetic.
 	QueryDeploymentBuckets(ctx context.Context, arg QueryDeploymentBucketsParams) ([]QueryDeploymentBucketsRow, error)
 	// Summarizes the runs scheduled in [since, until) per job and bucket_count equal buckets. The

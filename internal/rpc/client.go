@@ -6,7 +6,6 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
-	"github.com/team-loco/loco/gen/go/loco/activity/v1/activityv1connect"
 	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
 	"github.com/team-loco/loco/gen/go/loco/audit/v1/auditv1connect"
@@ -33,7 +32,6 @@ import (
 )
 
 type Clients struct {
-	Activity           activityv1connect.ActivityServiceClient
 	ClusterAdmin       clusterv1connect.ClusterAdminServiceClient
 	RegionAdmin        clusterv1connect.RegionAdminServiceClient
 	SystemRole         adminv1connect.SystemRoleServiceClient
@@ -87,7 +85,6 @@ func NewHTTPClients(httpClient *http.Client, host, token string) *Clients {
 
 func NewClients(connectClient *connect.Client) *Clients {
 	return &Clients{
-		Activity:           activityv1connect.NewActivityServiceClient(connectClient),
 		ClusterAdmin:       clusterv1connect.NewClusterAdminServiceClient(connectClient),
 		RegionAdmin:        clusterv1connect.NewRegionAdminServiceClient(connectClient),
 		SystemRole:         adminv1connect.NewSystemRoleServiceClient(connectClient),

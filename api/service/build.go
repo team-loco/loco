@@ -699,7 +699,7 @@ func (s *BuildServer) buildPage(
 	pageSize, total int32,
 ) (*buildv1.ListBuildsResponse, error) {
 	rows, token := trimPage(rows, pageSize, func(b genDb.Build) (uuid.UUID, time.Time) { return b.ID, b.CreatedAt })
-	builds, err := buildsProto(ctx, s.queries, rows)
+	builds, err := s.buildsProto(ctx, rows)
 	if err != nil {
 		return nil, err
 	}
@@ -841,7 +841,7 @@ func buildStatusNames(statuses []buildv1.BuildStatus) []string {
 }
 
 func (s *BuildServer) buildProto(ctx context.Context, b genDb.Build) (*buildv1.Build, error) {
-	out, err := buildsProto(ctx, s.queries, []genDb.Build{b})
+	out, err := s.buildsProto(ctx, []genDb.Build{b})
 	if err != nil {
 		return nil, err
 	}
@@ -850,7 +850,7 @@ func (s *BuildServer) buildProto(ctx context.Context, b genDb.Build) (*buildv1.B
 
 // buildsProto reads each build's resource name and the principals of the audit records that
 // requested and canceled it.
-func buildsProto(ctx context.Context, q genDb.Querier, rows []genDb.Build) ([]*buildv1.Build, error) {
+func (s *BuildServer) buildsProto(ctx context.Context, rows []genDb.Build) ([]*buildv1.Build, error) {
 	ids := make([]uuid.UUID, 0, len(rows))
 	resourceIDs := make([]uuid.UUID, 0, len(rows))
 	for _, b := range rows {
@@ -860,7 +860,7 @@ func buildsProto(ctx context.Context, q genDb.Querier, rows []genDb.Build) ([]*b
 			ids = append(ids, *b.CanceledByAuditID)
 		}
 	}
-	principals, err := q.ListAuditPrincipals(ctx, ids)
+	principals, err := s.queries.ListAuditPrincipals(ctx, ids)
 	if err != nil {
 		return nil, fmt.Errorf("list build principals: %w", err)
 	}
@@ -870,7 +870,7 @@ func buildsProto(ctx context.Context, q genDb.Querier, rows []genDb.Build) ([]*b
 			return nil, err
 		}
 	}
-	resources, err := q.ListResourcesByIDs(ctx, resourceIDs)
+	resources, err := s.queries.ListResourcesByIDs(ctx, resourceIDs)
 	if err != nil {
 		return nil, fmt.Errorf("list build resources: %w", err)
 	}

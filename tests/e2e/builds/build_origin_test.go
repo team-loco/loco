@@ -1,17 +1,13 @@
 package builds
 
 import (
-	"slices"
 	"testing"
-	"time"
 
-	activityv1 "github.com/team-loco/loco/gen/go/loco/activity/v1"
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/tests/e2e/platform"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 func TestBuildOriginDoesNotBindItsImageToAnEnvironment(t *testing.T) {
@@ -79,52 +75,6 @@ func TestBuildOriginDoesNotBindItsImageToAnEnvironment(t *testing.T) {
 	if err != nil || len(all.GetBuilds()) != 1 || all.GetBuilds()[0].GetId() != build.GetId() {
 		t.Fatalf("builds after reuse = %v, error %v; production must not rebuild", all, err)
 	}
-	checkActivity(t, w.ID, originID, []activityv1.ActivityKind{
-		activityv1.ActivityKind_ACTIVITY_KIND_DEPLOYMENT, activityv1.ActivityKind_ACTIVITY_KIND_BUILD,
-	})
-	checkActivity(t, w.ID, w.EnvironmentID, []activityv1.ActivityKind{activityv1.ActivityKind_ACTIVITY_KIND_DEPLOYMENT})
 	w.MustLoco(t, dir, "build", "get", build.GetId())
 	w.MustLoco(t, dir, "build", "logs", build.GetId())
-}
-
-// checkActivity checks that an environment's activity over the last hour lists and counts exactly these kinds,
-// each succeeded.
-func checkActivity(t *testing.T, workspaceID, environmentID string, want []activityv1.ActivityKind) {
-	t.Helper()
-	start, end := timestamppb.New(time.Now().Add(-time.Hour)), timestamppb.New(time.Now().Add(time.Minute))
-	listed, err := p.User.Activity.ListActivity(t.Context(), &activityv1.ListActivityRequest{
-		WorkspaceId: workspaceID, EnvironmentId: environmentID, StartTime: start, EndTime: end,
-		States: []activityv1.ActivityState{activityv1.ActivityState_ACTIVITY_STATE_SUCCEEDED},
-	})
-	if err != nil {
-		t.Fatalf("environment %s activity: %v", environmentID, err)
-	}
-	var kinds []activityv1.ActivityKind
-	for _, event := range listed.GetEvents() {
-		switch {
-		case event.GetDeployment() != nil:
-			kinds = append(kinds, activityv1.ActivityKind_ACTIVITY_KIND_DEPLOYMENT)
-		case event.GetBuild() != nil:
-			kinds = append(kinds, activityv1.ActivityKind_ACTIVITY_KIND_BUILD)
-		}
-	}
-	slices.Sort(kinds)
-	if !slices.Equal(kinds, want) {
-		t.Fatalf("environment %s activity kinds = %v, want %v", environmentID, kinds, want)
-	}
-	counted, err := p.User.Activity.QueryActivityBuckets(t.Context(), &activityv1.QueryActivityBucketsRequest{
-		WorkspaceId: workspaceID, EnvironmentId: environmentID, StartTime: start, EndTime: end, BucketCount: 1,
-	})
-	if err != nil {
-		t.Fatalf("environment %s activity buckets: %v", environmentID, err)
-	}
-	var total int32
-	for _, bucket := range counted.GetBuckets() {
-		for _, count := range bucket.GetCounts() {
-			total += count.GetCount()
-		}
-	}
-	if total != int32(len(want)) {
-		t.Fatalf("environment %s activity buckets = %v, want %d events", environmentID, counted.GetBuckets(), len(want))
-	}
 }

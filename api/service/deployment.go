@@ -975,7 +975,13 @@ func (s *DeploymentServer) ListDeployments(
 		return nil, err
 	}
 	for _, deployment := range deployments {
-		listed(deployment, req.GetView() == deploymentv1.DeploymentListView_DEPLOYMENT_LIST_VIEW_FULL)
+		for _, placement := range deployment.GetPlacements() {
+			placement.Replicas = nil
+		}
+		if req.GetView() != deploymentv1.DeploymentListView_DEPLOYMENT_LIST_VIEW_FULL {
+			deployment.Build = deploymentBuild(deployment.GetSpec())
+			deployment.Spec = nil
+		}
 	}
 	total, err := totalCount(ctx, req.GetIncludeTotalCount(), func(ctx context.Context, limit int32) (int64, error) {
 		return genDb.New(plannedPerCall{s.db}).CountDeployments(ctx, genDb.CountDeploymentsParams{
@@ -989,18 +995,6 @@ func (s *DeploymentServer) ListDeployments(
 		return nil, fmt.Errorf("count deployments: %w", err)
 	}
 	return &deploymentv1.ListDeploymentsResponse{Deployments: deployments, NextPageToken: token, TotalCount: total}, nil
-}
-
-// listed trims a deployment to what a list returns: no replicas, and unless full, its build in
-// place of its runtime spec.
-func listed(deployment *deploymentv1.Deployment, full bool) {
-	for _, placement := range deployment.GetPlacements() {
-		placement.Replicas = nil
-	}
-	if !full {
-		deployment.Build = deploymentBuild(deployment.GetSpec())
-		deployment.Spec = nil
-	}
 }
 
 // DeleteDeployment takes a deployment out of service and removes its Placements.
