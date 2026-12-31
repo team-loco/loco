@@ -1,9 +1,9 @@
-import { Suspense, type ReactNode } from "react";
+import { Suspense, useEffect, type ReactNode } from "react";
 
 import { PageLoading } from "@/components/design/Page";
 import { SidebarInset, SidebarProvider } from "@/components/design/Sidebar";
 import { TooltipProvider } from "@/components/design/Tooltip";
-import { useSlowPageLoad } from "@/lib/lazy-pages";
+import { preloadRemainingPages, useSlowPageLoad } from "@/lib/lazy-pages";
 import { useStoredValue } from "@/lib/useStorage";
 
 import { AppSidebar } from "./AppSidebar";
@@ -16,6 +16,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 	const [sidebar, setSidebar] = useStoredValue("loco-sidebar", "open");
 	usePrefetchOnHover();
 	const slowPage = useSlowPageLoad();
+	// Not at module scope: signed-out visitors on the sign-in page must not download the pages.
+	useEffect(() => {
+		const stop = new AbortController();
+		void preloadRemainingPages(stop.signal);
+		return () => {
+			stop.abort();
+		};
+	}, []);
 	return (
 		<TooltipProvider>
 			<SidebarProvider

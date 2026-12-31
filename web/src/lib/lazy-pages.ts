@@ -92,6 +92,65 @@ export async function loadPage<K extends PageName>(name: K): Promise<Awaited<Ret
 	}
 }
 
+// Pages fetched once the opened page has settled, the ones the sidebar links to first.
+const IDLE_PAGES: readonly PageName[] = [
+	"Resources",
+	"Observability",
+	"Secrets",
+	"Previews",
+	"Webhooks",
+	"Team",
+	"Audit",
+	"Tokens",
+	"Settings",
+	"Dashboard",
+	"Deployments",
+	"ServiceMap",
+	"Resource",
+	"Organizations",
+];
+const IDLE_SETTLE_MS = 1000;
+const IDLE_TIMEOUT_MS = 1000;
+
+interface NetworkInformation {
+	saveData?: boolean;
+	effectiveType?: string;
+}
+
+function onSlowOrMeteredNetwork(): boolean {
+	const connection = (navigator as { connection?: NetworkInformation }).connection;
+	return connection?.saveData === true || connection?.effectiveType === "2g" || connection?.effectiveType === "slow-2g";
+}
+
+async function afterIdle(): Promise<void> {
+	await new Promise<void>((resolve) => {
+		if ("requestIdleCallback" in window)
+			window.requestIdleCallback(
+				() => {
+					resolve();
+				},
+				{ timeout: IDLE_TIMEOUT_MS },
+			);
+		else setTimeout(resolve, IDLE_TIMEOUT_MS);
+	});
+}
+
+/** Downloads the code of the other pages one at a time, once the opened page's code has arrived and the browser is idle. Does nothing on a data-saving or 2g connection. */
+export async function preloadRemainingPages(signal: AbortSignal): Promise<void> {
+	if (onSlowOrMeteredNetwork()) return;
+	const stopped = () => signal.aborted;
+	for (;;) {
+		await new Promise((resolve) => setTimeout(resolve, IDLE_SETTLE_MS));
+		if (stopped()) return;
+		if (pendingLoads === 0) break;
+	}
+	for (const page of IDLE_PAGES) {
+		await afterIdle();
+		if (stopped()) return;
+		await pageImporters[page]().catch(() => undefined);
+	}
+}
+
 /** Whether a page being opened has waited on its code for longer than a moment. */
 export function useSlowPageLoad(): boolean {
 	return useSyncExternalStore(
