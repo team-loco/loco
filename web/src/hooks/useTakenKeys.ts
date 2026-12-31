@@ -31,7 +31,8 @@ export function useTakenKeys(
 	except?: string,
 ): TakenKeys {
 	const transport = useTransport();
-	const slugs = [...new Set(candidates.map(slug).filter((s) => s !== ""))];
+	const draftSlugs = new Set(drafts.map((d) => d.slug));
+	const slugs = [...new Set(candidates.map(slug).filter((s) => s !== "" && !draftSlugs.has(s)))];
 	const lookup = useQuery(resourcesBySlugOptions(transport, workspaceId, slugs, TAKEN_DEBOUNCE_MS));
 	const resources = (lookup.data ?? []).filter((r) => r.id !== except);
 	const failed = lookup.isError;

@@ -90,6 +90,17 @@ test("a new image derives its draft name and looks up only the first candidate n
 	expect(slugs).toEqual(["shop"]);
 });
 
+test("a new image skips a name a local draft holds and one the workspace holds", async () => {
+	localStorage.setItem(key, JSON.stringify([makeDraft()]));
+	const service = serviceFixture();
+	service.state.resources = [
+		create(ResourceSchema, { id: "res-two", name: "shop-2", slug: "shop-2", type: ResourceType.SERVICE }),
+	];
+	await renderService(service);
+	await field("Container image").fill(IMAGE);
+	await expect.element(field("Name")).toHaveValue("shop-3");
+});
+
 test("deploying a draft refreshes the resource lists once, without the empty state in between", async () => {
 	const fixture = serviceFixture();
 	const draft = makeDraft({ isPublic: false, port: "8080" });
