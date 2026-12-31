@@ -8,4 +8,4 @@ version = "1.48.0"
 ecosystem = "Go"
 vulnerability.ignore = true
 effectiveUntil = 2027-03-31
-reason = "GHSA-fjhj-hvgg-j937 affects this module only before v1.3.0, when it held the retry code; the GHSA record gives that range, and the OSV record dropped its upper bound. At v1.48.0 the module holds no retry code, and the exporters that carry the fix, otlptracehttp and otlpmetrichttp, run at the fixed v1.48.0. Drop this when the OSV record gives the module a fixed version."
+reason = "False positive: only otlptrace versions before 1.3.0 have this bug."
