@@ -12,15 +12,14 @@ export function NoEnvironments() {
 	return (
 		<Section>
 			<EmptyState title="No environments yet">
-				Create one in{" "}
+				To start deploying, create one in{" "}
 				<Link
 					to={settingsPath(activeOrgId ?? "", activeWorkspaceId ?? "", "workspace")}
 					className="group/nav text-foreground"
 				>
 					workspace settings
 					<NavArrow className="ml-1 inline-block" />
-				</Link>{" "}
-				to start deploying.
+				</Link>
 			</EmptyState>
 		</Section>
 	);
