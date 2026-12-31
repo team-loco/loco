@@ -39,6 +39,8 @@ export default defineConfig({
 	optimizeDeps: {
 		entries: ["browser/**/*.browser.tsx"],
 	},
+	// Pages download on first use; transforming them when the server starts keeps a test's first visit to a page from paying for it.
+	server: { warmup: { clientFiles: ["src/pages/*.tsx"] } },
 	test: {
 		include: ["browser/**/*.browser.tsx"],
 		setupFiles: ["browser/setup.ts"],
