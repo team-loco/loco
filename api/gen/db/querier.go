@@ -564,10 +564,10 @@ type Querier interface {
 	MarkPlacementDeleted(ctx context.Context, arg MarkPlacementDeletedParams) ([]MarkPlacementDeletedRow, error)
 	MarkPlacementDeployed(ctx context.Context, arg MarkPlacementDeployedParams) (int64, error)
 	MarkResourcePlacementsDeleted(ctx context.Context, resourceID uuid.UUID) ([]MarkResourcePlacementsDeletedRow, error)
-	// Marks each active cluster whose last heartbeat is older than silent_after_seconds on the database clock, the clock
-	// heartbeats are stamped with, and returns it once. The cluster rows
+	// Marks each active cluster whose last heartbeat, or whose agent's join when it has sent none, is older than
+	// silent_after_seconds on the database clock, the clock both are stamped with, and returns it once. The cluster rows
 	// are share-locked first, so a pause or removal either commits before and excludes the cluster, or waits for this
-	// transaction.
+	// transaction. A heartbeat that commits meanwhile leaves its cluster unmarked.
 	MarkSilentClusters(ctx context.Context, silentAfterSeconds float64) ([]MarkSilentClustersRow, error)
 	// MergeUserPreferences replaces the settings the patch names; a null takes one back to its default.
 	MergeUserPreferences(ctx context.Context, arg MergeUserPreferencesParams) error
@@ -620,7 +620,7 @@ type Querier interface {
 	RecordClusterCapacity(ctx context.Context, arg RecordClusterCapacityParams) error
 	// Stamps the heartbeat with the database clock under the row lock, so the time never moves backwards, and ends
 	// any silence mark.
-	RecordClusterHeartbeat(ctx context.Context, arg RecordClusterHeartbeatParams) (time.Time, error)
+	RecordClusterHeartbeat(ctx context.Context, arg RecordClusterHeartbeatParams) (*time.Time, error)
 	RecordDeploymentTimes(ctx context.Context, arg RecordDeploymentTimesParams) (RecordDeploymentTimesRow, error)
 	// Affects no row when the delivery was recorded before.
 	RecordGitHubDelivery(ctx context.Context, id uuid.UUID) (int64, error)

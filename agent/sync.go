@@ -17,6 +17,10 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
 )
 
+// unansweredHeartbeats is how many heartbeat intervals the API may leave a stream unanswered before the agent warns.
+// The API answers every inventory, so a working stream hears from it within seconds.
+const unansweredHeartbeats = 2
+
 func (a *Agent) runSync(ctx context.Context) error {
 	return a.reconnectLoop(ctx, a.syncLoop)
 }
@@ -143,16 +147,25 @@ func (a *Agent) syncLoop(ctx context.Context) (result error) {
 	recvErr := make(chan error, 1)
 	workers.Go(func() { receiveSync(streamCtx, stream, received, recvErr) })
 
+	unanswered := time.NewTimer(unansweredHeartbeats * a.heartbeatInterval)
+	defer unanswered.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case <-unanswered.C:
+			slog.WarnContext(ctx, "the API has not answered on the sync stream; "+
+				"a proxy or tunnel between the agent and the API may not carry two-way HTTP/2 streams",
+				"control_plane_url", a.cfg.ControlPlaneURL)
 		case err := <-sendErr:
 			return fmt.Errorf("send sync message: %w", err)
 		case err := <-recvErr:
 			return fmt.Errorf("receive sync message: %w", err)
 		case msg := <-received:
-			a.stats.connected.Store(1)
+			if a.stats.connected.Swap(1) == 0 {
+				unanswered.Stop()
+				slog.InfoContext(ctx, "sync stream connected")
+			}
 			if keep := msg.GetKeepWorkspaces(); keep != nil {
 				queuePrune(prunes, keep)
 				continue
@@ -233,14 +246,7 @@ func (a *Agent) reportState(ctx context.Context, session *syncSession) error {
 			return ctx.Err()
 		})
 	}
-	if err := a.sendInventory(ctx, session, func(inventory *agentv1.Inventory) error {
-		if err := send(inventory); err != nil {
-			return err
-		}
-		slog.InfoContext(ctx, "sync stream connected", "inventory", len(inventory.GetEntries()),
-			"builds", len(inventory.GetBuilds()))
-		return nil
-	}); err != nil {
+	if err := a.sendInventory(ctx, session, send); err != nil {
 		return err
 	}
 	detach := a.watcher.Attach(func(status *agentv1.PlacementStatus) {

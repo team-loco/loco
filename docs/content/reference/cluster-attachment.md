@@ -46,6 +46,16 @@ kubectl --context worker-staging get gateway -n loco-system
 
 With [DNS records](installation.md#dns-records) on, the control plane points the application wildcard, such as `*.apps.example.com`, at that address once the agent reports it. Otherwise point it there yourself. [Regions](regions.md#hostnames) describes the record. Wait for certificates. Application environments can share a worker cluster. Each keeps separate workloads, secrets and deployment history. Loco’s own staging and production installations use separate clusters.
 
+## Path from the agent to the API
+
+The agent and the API exchange heartbeats, inventories and deployments over one HTTP/2 stream that stays open and carries messages both ways at once. Every proxy between them must pass the agent's messages on as they arrive. Behind a proxy that holds them back, the agent registers but its heartbeats never reach the API, and the region stays unavailable. Hostnames on a Cloudflare Tunnel do this. Give the agent a path to the control plane's gateway that avoids the tunnel.
+
+The agent logs `sync stream connected` once the API answers on the stream. After two heartbeat intervals without an answer it logs a warning that starts with `the API has not answered on the sync stream`:
+
+```sh
+kubectl --context worker-staging logs -n loco-system -l app.kubernetes.io/name=loco-agent
+```
+
 ## Renew a pending token
 
 ```sh
@@ -64,6 +74,6 @@ locoadm region list
 
 `list` prints every region's code and the number of its clusters that are not removed. The API's `LOCO_DEFAULT_REGION` names the [default region](regions.md#default-region).
 
-The dashboard's **System** area shows the same clusters to users with a system role: switch it on in the user menu. **Overview** lists every cluster by region with its state, last heartbeat and agent version, problems first, and **Clusters** adds a row menu for system admins to issue a join token, pause, resume, remove and restore a cluster. **Add cluster** creates a cluster and shows its join token, masked until revealed, with the commands that give it to the worker chart. A cluster is *not reporting* when its agent has missed three heartbeats.
+The dashboard's **System** area shows the same clusters to users with a system role: switch it on in the user menu. **Overview** lists every cluster by region with its state, last heartbeat and agent version, problems first, and **Clusters** adds a row menu for system admins to issue a join token, pause, resume, remove and restore a cluster. **Add cluster** creates a cluster and shows its join token, masked until revealed, with the commands that give it to the worker chart. A cluster is *not reporting* when its agent has missed three heartbeats, or has sent none for as long after it enrolled.
 
 Cluster pause, resume, remove and restore are also API operations. Removing an API registration does not provision or destroy Kubernetes infrastructure. Manage the cluster and its software through the operator's own infrastructure tools.

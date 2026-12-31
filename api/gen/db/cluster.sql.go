@@ -677,8 +677,8 @@ SELECT health_status, last_heartbeat, silent_since FROM cluster_heartbeats WHERE
 `
 
 type LockClusterHeartbeatRow struct {
-	HealthStatus  string     `json:"healthStatus"`
-	LastHeartbeat time.Time  `json:"lastHeartbeat"`
+	HealthStatus  *string    `json:"healthStatus"`
+	LastHeartbeat *time.Time `json:"lastHeartbeat"`
 	SilentSince   *time.Time `json:"silentSince"`
 }
 
@@ -734,19 +734,23 @@ func (q *Queries) LockClusterRegistration(ctx context.Context, id uuid.UUID) (Lo
 
 const markSilentClusters = `-- name: MarkSilentClusters :many
 WITH due AS (
-    SELECT c.id, c.name, c.region FROM clusters c JOIN cluster_heartbeats h ON h.cluster_id = c.id
+    SELECT c.id, c.name, c.region, COALESCE(h.last_heartbeat, c.join_token_used_at) AS since
+    FROM clusters c LEFT JOIN cluster_heartbeats h ON h.cluster_id = c.id
     WHERE c.removed_at IS NULL AND c.is_active
       AND h.silent_since IS NULL
-      AND h.last_heartbeat < clock_timestamp() - make_interval(secs => $1::float8)
+      AND COALESCE(h.last_heartbeat, c.join_token_used_at)
+          < clock_timestamp() - make_interval(secs => $1::float8)
     ORDER BY c.id
     FOR SHARE OF c
+), marked AS (
+    INSERT INTO cluster_heartbeats AS h (cluster_id, silent_since)
+    SELECT id, since FROM due
+    ON CONFLICT (cluster_id) DO UPDATE SET silent_since = h.last_heartbeat
+    WHERE h.silent_since IS NULL
+      AND h.last_heartbeat < clock_timestamp() - make_interval(secs => $1::float8)
+    RETURNING cluster_id
 )
-UPDATE cluster_heartbeats h
-SET silent_since = h.last_heartbeat
-FROM due
-WHERE h.cluster_id = due.id AND h.silent_since IS NULL
-  AND h.last_heartbeat < clock_timestamp() - make_interval(secs => $1::float8)
-RETURNING due.id, due.name, due.region
+SELECT due.id, due.name, due.region FROM due JOIN marked ON marked.cluster_id = due.id
 `
 
 type MarkSilentClustersRow struct {
@@ -755,10 +759,10 @@ type MarkSilentClustersRow struct {
 	Region string    `json:"region"`
 }
 
-// Marks each active cluster whose last heartbeat is older than silent_after_seconds on the database clock, the clock
-// heartbeats are stamped with, and returns it once. The cluster rows
+// Marks each active cluster whose last heartbeat, or whose agent's join when it has sent none, is older than
+// silent_after_seconds on the database clock, the clock both are stamped with, and returns it once. The cluster rows
 // are share-locked first, so a pause or removal either commits before and excludes the cluster, or waits for this
-// transaction.
+// transaction. A heartbeat that commits meanwhile leaves its cluster unmarked.
 func (q *Queries) MarkSilentClusters(ctx context.Context, silentAfterSeconds float64) ([]MarkSilentClustersRow, error) {
 	rows, err := q.db.Query(ctx, markSilentClusters, silentAfterSeconds)
 	if err != nil {
@@ -862,9 +866,9 @@ type RecordClusterHeartbeatParams struct {
 
 // Stamps the heartbeat with the database clock under the row lock, so the time never moves backwards, and ends
 // any silence mark.
-func (q *Queries) RecordClusterHeartbeat(ctx context.Context, arg RecordClusterHeartbeatParams) (time.Time, error) {
+func (q *Queries) RecordClusterHeartbeat(ctx context.Context, arg RecordClusterHeartbeatParams) (*time.Time, error) {
 	row := q.db.QueryRow(ctx, recordClusterHeartbeat, arg.HealthStatus, arg.ID)
-	var last_heartbeat time.Time
+	var last_heartbeat *time.Time
 	err := row.Scan(&last_heartbeat)
 	return last_heartbeat, err
 }

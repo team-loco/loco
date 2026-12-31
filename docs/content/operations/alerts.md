@@ -18,7 +18,7 @@ On **System → Webhooks**, create a webhook for your receiver and choose `alert
 
 An install webhook with an empty `eventTypes` receives alerts too. Workspace webhooks never do: alerts belong to the installation.
 
-`cluster.silent` and `cluster.recovered` are the alert for a disconnected agent: the API records `cluster.silent` once an active cluster's agent misses three heartbeats and `cluster.recovered` when it reports again. See [cluster events](webhooks.md#cluster-events).
+`cluster.silent` and `cluster.recovered` are the alert for a disconnected agent: the API records `cluster.silent` once an active cluster's agent misses three heartbeats, or sends none for as long after it enrolls, and `cluster.recovered` when it reports again. See [cluster events](webhooks.md#cluster-events).
 
 ## How an alert moves
 
