@@ -75,7 +75,6 @@ message JobRun {
   JobMissedReason missed_reason = 17;
   // The run still going when a still-running missed run was due; empty when unknown or for other reasons.
   string blocked_by_run_id = 18;
-  string resource_name = 19;
 }
 
 // JobRunAttempt is one pod of a run; a run with retries has several.

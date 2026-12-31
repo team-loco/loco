@@ -3,7 +3,6 @@ syntax = "proto3";
 package loco.user.v1;
 
 import "buf/validate/validate.proto";
-import "loco/activity/v1/activity.proto";
 
 option go_package = "github.com/team-loco/loco/gen/go/loco/user/v1;userv1";
 
@@ -333,22 +332,11 @@ message DeploymentsWidget {
     gte: 3
     lte: 10
   }];
-  // The kinds of activity the widget shows; empty shows deployments only.
-  repeated loco.activity.v1.ActivityKind kinds = 3 [(buf.validate.field).repeated = {
-    unique: true
-    items: {
-      enum: {
-        defined_only: true
-        not_in: [0]
-      }
-    }
-  }];
 }
 
 enum DeploymentsFilter {
   DEPLOYMENTS_FILTER_UNSPECIFIED = 0;
   DEPLOYMENTS_FILTER_ALL = 1;
-  // Opens on Succeeded: running deployments, succeeded builds and succeeded job runs.
   DEPLOYMENTS_FILTER_RUNNING = 2;
   DEPLOYMENTS_FILTER_IN_PROGRESS = 3;
   DEPLOYMENTS_FILTER_FAILED = 4;
