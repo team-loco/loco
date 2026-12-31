@@ -62,6 +62,11 @@ clickhouse:
   enabled: true
 
 openbao:
+  # Recovery keys OpenBao creates, and how many of them a recovery needs. One operator can hold a single key;
+  # set this before the first installation.
+  # recovery:
+  #   shares: 1
+  #   threshold: 1
   seal:
     static:
       # The Secret in openbao-seal.yaml.
