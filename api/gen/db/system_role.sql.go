@@ -69,6 +69,28 @@ func (q *Queries) ClaimSystemRole(ctx context.Context, arg ClaimSystemRoleParams
 	return result.RowsAffected(), nil
 }
 
+const deleteSystemElevationsEndedBefore = `-- name: DeleteSystemElevationsEndedBefore :execrows
+DELETE FROM system_elevations
+WHERE id IN (
+    SELECT e.id FROM system_elevations e
+    WHERE e.ends_at < $1
+    LIMIT $2
+)
+`
+
+type DeleteSystemElevationsEndedBeforeParams struct {
+	Cutoff    time.Time `json:"cutoff"`
+	BatchSize int32     `json:"batchSize"`
+}
+
+func (q *Queries) DeleteSystemElevationsEndedBefore(ctx context.Context, arg DeleteSystemElevationsEndedBeforeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteSystemElevationsEndedBefore, arg.Cutoff, arg.BatchSize)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const endSystemElevation = `-- name: EndSystemElevation :one
 UPDATE system_elevations SET ends_at = NOW()
 WHERE user_id = $1 AND ends_at > NOW()

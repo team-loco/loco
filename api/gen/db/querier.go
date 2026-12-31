@@ -152,6 +152,8 @@ type Querier interface {
 	// environments' revisions on.
 	DeleteGitHubInstallationSources(ctx context.Context, arg DeleteGitHubInstallationSourcesParams) ([]DeleteGitHubInstallationSourcesRow, error)
 	DeleteGitHubSource(ctx context.Context, arg DeleteGitHubSourceParams) (int64, error)
+	// Deletes the invitations claimed, revoked or expired before the cutoff. The lock leaves out one being resent.
+	DeleteInvitationsClosedBefore(ctx context.Context, arg DeleteInvitationsClosedBeforeParams) (int64, error)
 	DeleteOrg(ctx context.Context, id uuid.UUID) error
 	DeleteResource(ctx context.Context, id uuid.UUID) error
 	DeleteResourceDomain(ctx context.Context, id uuid.UUID) error
@@ -164,6 +166,7 @@ type Querier interface {
 	DeleteSessionTokenByAccessHash(ctx context.Context, accessTokenHash string) error
 	DeleteSessionsForUser(ctx context.Context, userID uuid.UUID) error
 	DeleteStoppedBuildRegistryCredentials(ctx context.Context) (int64, error)
+	DeleteSystemElevationsEndedBefore(ctx context.Context, arg DeleteSystemElevationsEndedBeforeParams) (int64, error)
 	DeleteUser(ctx context.Context, id uuid.UUID) error
 	DeleteWebSessionByAccessHash(ctx context.Context, accessTokenHash string) error
 	DeleteWebhook(ctx context.Context, arg DeleteWebhookParams) (int64, error)

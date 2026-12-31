@@ -222,7 +222,7 @@ The API answers a delivery before it builds anything and refuses one without a v
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `EVENTS_RETENTION` | `2160h` | How long operational events are kept. |
-| `AUDIT_RETENTION` | `8760h` | How long audit records are kept. The API refuses to start when it is shorter than `EVENTS_RETENTION`. A record is deleted only after this time and only when nothing references it. |
+| `AUDIT_RETENTION` | `8760h` | How long audit records, closed invitations and ended [elevations](../operations/self-hosting.md#elevation) are kept. The API refuses to start when it is shorter than `EVENTS_RETENTION`. An audit record is deleted only after this time and only when nothing references it. |
 | `WEBHOOK_TIMEOUT` | `10s` | Limit on each delivery attempt. |
 | `WEBHOOK_RETRY_DELAYS` | `30s,2m,10m,1h,6h,24h` | Comma-separated waits between delivery attempts. |
 | `WEBHOOK_ALLOW_PRIVATE_NETWORKS` | `false` | Allow workspace webhooks to use `http` URLs and deliver to private, loopback and link-local addresses. |
