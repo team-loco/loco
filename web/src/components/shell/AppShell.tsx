@@ -22,7 +22,10 @@ function PageShown({ onShown }: { onShown: Dispatch<boolean> }) {
 }
 
 // Shows the placeholder while the code of the page being opened downloads slowly. The page that was open stays
-// covered until the router has committed the new one, so it does not reappear between the two.
+// covered until the router has committed the new one, so it does not reappear between the two. When the router
+// commits the new address before its page, the cover has nothing to wait for and ends shortly after the download.
+const COVER_END_MS = 500;
+
 function PageSlot({ children }: { children: ReactNode }) {
 	const slow = useSlowPageLoad();
 	const { key } = useLocation();
@@ -30,6 +33,15 @@ function PageSlot({ children }: { children: ReactNode }) {
 	const [coveredKey, setCoveredKey] = useState<string | null>(null);
 	if (slow && shown && coveredKey === null) setCoveredKey(key);
 	if (!slow && coveredKey !== null && coveredKey !== key) setCoveredKey(null);
+	useEffect(() => {
+		if (slow || coveredKey === null) return;
+		const timer = setTimeout(() => {
+			setCoveredKey(null);
+		}, COVER_END_MS);
+		return () => {
+			clearTimeout(timer);
+		};
+	}, [slow, coveredKey]);
 	return (
 		<Suspense fallback={<PageLoading />}>
 			<PageShown onShown={setShown} />
