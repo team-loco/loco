@@ -52,7 +52,7 @@ async function openLine(name: string | RegExp) {
 
 /** Opens the region filter and checks each region in turn, then closes it. */
 async function pickRegions(...names: string[]) {
-	await page.getByRole("button", { name: /regions?$|^[a-z]+-[a-z]+-\d+$/i }).click();
+	await page.getByRole("button", { name: /^(all regions|\d+ regions|[a-z]+-[a-z]+-\d+)$/i }).click();
 	for (const name of names) await page.getByRole("option", { name, exact: true }).click();
 	await userEvent.keyboard("{Escape}");
 }
@@ -594,7 +594,7 @@ test.each(["map", "resources"] as const)(
 	},
 );
 
-test("a picked region that no box is in any more gives way to all regions", async () => {
+test("a picked region that no box is in any more drops out, and the last region leaves the map showing everything", async () => {
 	let resources = [WEB, API];
 	const { queryClient } = await openMap(
 		mapApi().on(ResourceService, { listWorkspaceResources: () => ({ resources }) }),
@@ -605,6 +605,23 @@ test("a picked region that no box is in any more gives way to all regions", asyn
 	await queryClient.refetchQueries();
 	await expect.element(page.getByRole("button", { name: "All regions" })).toBeVisible();
 	await expect.element(page.getByText("1 of 2", { exact: true })).not.toBeInTheDocument();
+});
+
+test("a pick that loses one of two regions leaves the other picked; one region left shows everything", async () => {
+	let resources = [service("web", ["us-ca-1"]), service("api", ["eu-de-1"]), service("worker", ["ap-south-1"])];
+	const { queryClient } = await openMap(
+		mapApi("PUBLIC_URL", resources).on(ResourceService, { listWorkspaceResources: () => ({ resources }) }),
+	);
+	await pickRegions("us-ca-1", "eu-de-1");
+	await expect.element(page.getByText("2 of 3", { exact: true })).toBeVisible();
+	resources = [service("web", ["us-ca-1"]), service("worker", ["ap-south-1"])];
+	await queryClient.refetchQueries();
+	await expect.element(page.getByRole("button", { name: "us-ca-1", exact: true })).toBeVisible();
+	await expect.element(page.getByText("1 of 2", { exact: true })).toBeVisible();
+	resources = [service("web", ["us-ca-1"])];
+	await queryClient.refetchQueries();
+	await expect.element(page.getByText("1 of 1", { exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByRole("button", { name: /regions?$/i })).not.toBeInTheDocument();
 });
 
 test("the widget says there is more to the right once its map grows", async () => {

@@ -135,9 +135,9 @@ function MapView({
 	const [width, measure] = useWidth();
 	const viewportRef = useRef<HTMLDivElement>(null);
 	const regions = [...new Set(graph.nodes.flatMap((node) => node.regions))].toSorted();
-	// A picked region that no box is in any more drops out of the pick.
-	if (inRegions.some((name) => !regions.includes(name)))
-		setInRegions(inRegions.filter((name) => regions.includes(name)));
+	// A picked region that no box is in any more drops out; with one region or fewer left the pick is empty.
+	const kept = regions.length > 1 ? inRegions.filter((name) => regions.includes(name)) : [];
+	if (kept.length !== inRegions.length) setInRegions(kept);
 	const matches = (node: MapNode) => matchesFilter(node, nodeLabel(node), query, inRegions);
 	const filtering = query.trim() !== "" || inRegions.length > 0;
 	const opening = width === 0 ? 1 : Math.max(OPENING_ZOOM, fitZoom(map, width));

@@ -126,5 +126,6 @@ export function publicIds(nodes: readonly MapNode[], environmentId: string): str
 export function matchesFilter(node: MapNode, typeLabel: string, query: string, regions: readonly string[]): boolean {
 	const text = query.trim().toLowerCase();
 	const named = node.resource.name.toLowerCase().includes(text) || typeLabel.toLowerCase().includes(text);
-	return named && (regions.length === 0 || regions.some((region) => node.regions.includes(region)));
+	const inPickedRegions = regions.length === 0 || regions.some((region) => node.regions.includes(region));
+	return named && inPickedRegions;
 }
