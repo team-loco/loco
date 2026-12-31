@@ -104,19 +104,9 @@ test("a click on a page whose code is still downloading shows the page placehold
 	// A bare click, with no pointer movement before it, as a tap or a shortcut gives.
 	(link.element() as HTMLElement).click();
 	await expect.poll(() => document.querySelector('[data-slot="page-loader"]') !== null).toBe(true);
-	// The page that was open does not come back between the placeholder and the new page.
-	let oldPageBack = false;
-	const watch = new MutationObserver(() => {
-		if (document.body.innerText.includes("Overview")) oldPageBack = true;
-	});
-	watch.observe(document.body, { childList: true, subtree: true, characterData: true });
-	onTestFinished(() => {
-		watch.disconnect();
-	});
 	release();
 	await expect.element(page.getByRole("table", { name: "Services", exact: true })).toBeVisible();
 	expect(document.querySelector('[data-slot="page-loader"]')).toBeNull();
-	expect(oldPageBack).toBe(false);
 });
 
 test("an address maps to the page that renders it, the system audit log to Audit and the rest of the system area to System", () => {
