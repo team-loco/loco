@@ -20,9 +20,10 @@ type Touch =
 const pointOf = ({ clientX, clientY }: { clientX: number; clientY: number }): Point => ({ x: clientX, y: clientY });
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
-function pinchOf(touches: TouchList) {
-	const [a, b] = [pointOf(touches[0]!), pointOf(touches[1]!)];
-	return { distance: distance(a, b), middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+function pinchOf([one, other]: globalThis.Touch[]) {
+	const [a, b] = [pointOf(one!), pointOf(other!)];
+	// Fingers that touch count as a pixel apart, which keeps the zoom a number.
+	return { distance: Math.max(1, distance(a, b)), middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
 }
 
 /**
@@ -53,6 +54,16 @@ export function useMapGestures(
 			if (touch?.kind === "dragging") touch.drag.end(kept && touch.moved);
 			touch = undefined;
 		};
+		const fingersOn = (event: TouchEvent) =>
+			[...event.touches].filter((finger) => finger.target instanceof Node && element.contains(finger.target));
+		const lift = (event: Event) => {
+			// Otherwise the browser clicks the box that was let go.
+			if (touch?.kind === "dragging") event.preventDefault();
+			finish(event.target instanceof Node && element.contains(event.target));
+		};
+		const cancel = () => {
+			finish(false);
+		};
 		element.addEventListener(
 			"wheel",
 			(event) => {
@@ -66,14 +77,17 @@ export function useMapGestures(
 		);
 		element.addEventListener(
 			"touchstart",
-			({ touches, target }) => {
-				const alone = touches.length === 1;
-				if (touch?.kind === "dragging" && !alone) return;
-				// The end of a touch goes unheard when its box went away.
+			(event) => {
+				const { target } = event;
+				const fingers = fingersOn(event);
+				// On what the finger landed on: a box that leaves the page still hears its touch end, and the map doesn't.
+				target?.addEventListener("touchend", lift, { passive: false, signal });
+				target?.addEventListener("touchcancel", cancel, { signal });
+				if (touch?.kind === "dragging") return;
 				finish(false);
-				if (touches.length === 2) touch = { kind: "pinching", ...pinchOf(touches) };
-				if (!alone || !(target instanceof Element)) return;
-				const { clientX, clientY } = touches[0]!;
+				if (fingers.length === 2) touch = { kind: "pinching", ...pinchOf(fingers) };
+				if (fingers.length !== 1 || !(target instanceof Element)) return;
+				const { clientX, clientY } = fingers[0]!;
 				const from = { x: clientX, y: clientY };
 				hold = window.setTimeout(() => {
 					const drag = onGrab(target, { clientX, clientY });
@@ -87,10 +101,16 @@ export function useMapGestures(
 			"touchmove",
 			(event) => {
 				if (touch === undefined) return;
-				const [finger] = event.touches;
+				const fingers = fingersOn(event);
+				const [finger] = fingers;
 				if (touch.kind === "pinching") {
+					// The browser is scrolling with these fingers already.
+					if (!event.cancelable) {
+						finish(false);
+						return;
+					}
 					event.preventDefault();
-					const next = pinchOf(event.touches);
+					const next = pinchOf(fingers);
 					onZoom(next.distance / touch.distance, touch.middle, next.middle);
 					touch = { kind: "pinching", ...next };
 					return;
@@ -105,22 +125,6 @@ export function useMapGestures(
 				if (touch.moved) touch.drag.move(finger!);
 			},
 			{ passive: false, signal },
-		);
-		element.addEventListener(
-			"touchend",
-			(event) => {
-				// Otherwise the browser clicks the box that was let go.
-				if (touch?.kind === "dragging") event.preventDefault();
-				finish(true);
-			},
-			{ passive: false, signal },
-		);
-		element.addEventListener(
-			"touchcancel",
-			() => {
-				finish(false);
-			},
-			{ signal },
 		);
 		element.addEventListener(
 			"contextmenu",

@@ -56,11 +56,11 @@ test.each([{ ctrlKey: true }, { metaKey: true }])("a wheel turned with %o zooms 
 	expect(wheel("b", -120, keys)).toBe(true);
 	expect(zoomOf("b") / zoom).toBeGreaterThan(1.05);
 	expect(zoomOf("b") / zoom).toBeLessThan(1.15);
-	for (let i = 0; i < 20; i++) wheel("b", -120, keys);
+	for (let i = 0; i < 10; i++) wheel("b", -120, keys);
 	await expect.element(page.getByText("150%", { exact: true })).toBeVisible();
 	expect(near(placeOf("b"), at)).toBeLessThan(10);
 	expect(scroller().getBoundingClientRect().height).toBe(height);
-	for (let i = 0; i < 40; i++) wheel("b", 120, keys);
+	for (let i = 0; i < 20; i++) wheel("b", 120, keys);
 	await expect.element(page.getByText("30%", { exact: true })).toBeVisible();
 	expect(scroller().getBoundingClientRect().height).toBe(height);
 });
@@ -103,6 +103,56 @@ test("two fingers zoom the map between them and move it along", async () => {
 	expect(near(placeOf("b"), { x: at.x + 30, y: at.y })).toBeLessThan(10);
 	expect(scroller().getBoundingClientRect().height).toBe(height);
 	expect(page.getByRole("dialog").elements()).toHaveLength(0);
+});
+
+test("a finger beside the map leaves the one on it to scroll", async () => {
+	await touchScreen();
+	await setup("map", phone, chainApi(), VARIABLES);
+	await expect.element(box("a")).toBeVisible();
+	const [zoom, at, frame] = [zoomOf("a"), placeOf("a"), scroller().getBoundingClientRect()];
+	const beside = { x: frame.x + 40, y: frame.bottom + 60 };
+	await touch("touchStart", [beside]);
+	await touch("touchStart", [beside, at]);
+	for (let step = 1; step <= 10; step++) await touch("touchMove", [beside, { x: at.x, y: at.y - 6 * step }]);
+	await touch("touchEnd");
+	expect(zoomOf("a")).toBe(zoom);
+});
+
+test("two fingers that begin while the map scrolls only scroll it", async () => {
+	await touchScreen();
+	await setup("map", phone, chainApi(), VARIABLES);
+	await expect.element(box("b")).toBeVisible();
+	const at = middleOf(scroller());
+	await touch("touchStart", [at]);
+	for (let step = 1; step <= 5; step++) await touch("touchMove", [{ x: at.x - 8 * step, y: at.y }]);
+	await expect.poll(() => scroller().scrollLeft).toBeGreaterThan(0);
+	const fingers = (dx: number) => [
+		{ x: at.x - 40 - dx, y: at.y },
+		{ x: at.x + 40 - dx, y: at.y },
+	];
+	await touch("touchStart", fingers(0));
+	const before = placeOf("b").x;
+	for (let step = 1; step <= 10; step++) await touch("touchMove", fingers(6 * step));
+	// Moved along by the browser and by the map, it would go about twice as far as the fingers.
+	await expect.poll(() => before - placeOf("b").x).toBeGreaterThan(40);
+	expect(before - placeOf("b").x).toBeLessThan(75);
+	await touch("touchEnd");
+});
+
+test("fingers that meet keep the zoom within its limits", async () => {
+	await touchScreen();
+	await setup("map", phone, chainApi(), VARIABLES);
+	await expect.element(box("b")).toBeVisible();
+	const at = middleOf(scroller());
+	await touch("touchStart", [at, at]);
+	await touch("touchMove", [
+		{ x: at.x - 60, y: at.y },
+		{ x: at.x + 60, y: at.y },
+	]);
+	await expect.element(page.getByText("150%", { exact: true })).toBeVisible();
+	await touch("touchMove", [at, at]);
+	await expect.element(page.getByText("30%", { exact: true })).toBeVisible();
+	await touch("touchEnd");
 });
 
 test("a held box follows the finger and stays where it is let go", async () => {
@@ -151,8 +201,8 @@ test("a tap opens a box's details, and a hold without a move changes nothing", a
 	await expect.poll(() => near(placeOf("web"), before)).toBeLessThan(1);
 	await expect.element(unsaved()).not.toBeInTheDocument();
 	expect(page.getByRole("dialog").elements()).toHaveLength(0);
-	await touch("touchStart", [placeOf("web")]);
-	await touch("touchEnd");
+	// Sent together: a finger slow to lift is a hold.
+	await Promise.all([touch("touchStart", [placeOf("web")]), touch("touchEnd")]);
 	await expect.element(page.getByRole("dialog")).toBeVisible();
 });
 
@@ -181,6 +231,9 @@ test("a box deleted while it is held leaves the others free to move", async () =
 	await queryClient.refetchQueries();
 	await expect.element(box("web")).not.toBeInTheDocument();
 	await touch("touchEnd");
+	const zoom = zoomOf("api");
+	wheel("api", -120, { ctrlKey: true });
+	expect(zoomOf("api")).toBeGreaterThan(zoom);
 	const before = placeOf("api");
 	const next = await hold("api");
 	await touch("touchMove", [{ x: next.x - 80, y: next.y + 80 }]);
