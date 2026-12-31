@@ -13,6 +13,7 @@ import { INTERNET, isBad, type Graph, type MapEdge, type MapNode } from "./graph
 import { LineDetails } from "./LineDetails";
 import { MapBox, boxStyle, originStyle } from "./MapBox";
 import { MapLine } from "./MapLine";
+import { pointing } from "./pointing";
 import type { MapScope } from "./useServiceMap";
 
 /** A box's details bring the Resources page's row menu, so they load when first opened. */
@@ -204,12 +205,7 @@ export function MapCanvas({
 					<div
 						role="group"
 						aria-label="Internet"
-						onPointerEnter={() => {
-							setActive(INTERNET);
-						}}
-						onPointerLeave={() => {
-							setActive(null);
-						}}
+						{...pointing(INTERNET, setActive)}
 						className={cn(
 							"absolute block overflow-hidden bg-panel outline-1 outline-fg4 -outline-offset-1 outline-dashed",
 							compact ? "rounded-control" : "rounded-card",
