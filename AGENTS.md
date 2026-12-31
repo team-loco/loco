@@ -80,7 +80,8 @@ For optional static UI audits, configure `sourceRoots` for the relevant frontend
 
 ## Principles
 
-- **Every change has a test** that fails before it and passes after it.
+- **Prefer a test for each change**, one that fails before it and passes after it. It is not required: a wording or
+  styling change can go without one, and a review doesn't block on it.
 - **Own regressions.** A test that fails after your change is yours to diagnose; don't argue it was already broken without proof.
 - **No assumptions.** Before implementing, state the assumptions the design rests on, and
   check each against the code, the docs or a test. If one can't be checked, or there is
