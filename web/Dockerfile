@@ -47,18 +47,14 @@ WORKDIR /app/docs
 COPY docs ./
 ARG DOCS_ENVIRONMENT=production
 ARG PUBLIC_API_URL=https://api.loco.build
-ARG PUBLIC_WEB_URL=https://loco.build
-# The deployment guide names this install's API and dashboard in place of production's.
-RUN bun run build dashboard "$DOCS_ENVIRONMENT" && \
-    sed -e "s|https://loco.build|${PUBLIC_WEB_URL}|g" -e "s|https://api.loco.build|${PUBLIC_API_URL}|g" content/skills.md > /skills.md
+RUN bun run build dashboard "$DOCS_ENVIRONMENT"
 
 FROM ghcr.io/static-web-server/static-web-server:2.44.4@sha256:9816c7236b4ff2b591f0866870943efd56887803bf6fd4e7d7195790933b58d9
 
 COPY --from=docs-builder /app/docs/.sws.toml /etc/sws.toml
 COPY --from=builder /app/web/dist /public
 COPY --from=docs-builder /app/docs/site-mounted /public/docs
-COPY --from=docs-builder /skills.md /public/skills.md
-COPY --from=docs-builder /skills.md /public/docs/skills.md
+COPY --from=docs-builder /app/docs/content/skills.md /public/skills.md
 COPY schemas/loco.v1.json /public/schemas/loco.v1.json
 
 EXPOSE 8080

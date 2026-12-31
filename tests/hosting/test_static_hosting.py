@@ -30,7 +30,6 @@ IMAGE = "loco-ui-docs-test"
 UI_HOST = "loco.build"
 DOCS_URL = "https://docs.loco.build/"
 API_HOST = "api.example.test"
-WEB_URL = "https://web.example.test"
 HTTP_ISSUER_HOST = "dex.loco.localhost:5556"
 VERSION = "sha-test"
 RUNTIME_CONFIG = 'window.locoConfig = {"apiURL":"/api"};\n'
@@ -100,8 +99,6 @@ def image():
         "web/Dockerfile",
         "--build-arg",
         f"PUBLIC_API_URL=https://{API_HOST}",
-        "--build-arg",
-        f"PUBLIC_WEB_URL={WEB_URL}",
         "--build-arg",
         "PUBLIC_APP_ENV=PRODUCTION",
         "--build-arg",
@@ -311,11 +308,7 @@ def test_agent_skill_is_served_as_markdown(url, prefix):
     status, skill, headers = response(url + prefix + "/skills.md", UI_HOST)
     assert status == 200
     source = (ROOT / "docs/content/skills.md").read_text()
-    assert skill == source.replace("https://loco.build", WEB_URL).replace(
-        "https://api.loco.build", f"https://{API_HOST}"
-    )
-    assert "https://api.loco.build" not in skill
-    assert "https://loco.build" not in skill
+    assert skill == source
     assert headers["Content-Type"].startswith("text/markdown")
 
 

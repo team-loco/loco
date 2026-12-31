@@ -4,11 +4,12 @@ name: loco-deploy
 description: Deploy an application to Loco's multi-tenant platform with the CLI. Use when a user asks to deploy or update an application on Loco.
 ---
 
-Install the CLI on Linux or macOS (amd64 or arm64), then sign in:
+Install the CLI on Linux or macOS (amd64 or arm64), then sign in. Set `LOCO` to the scheme and host of this guide's URL, such as `https://loco.build` for `https://loco.build/skills.md`. The copy on `docs.loco.build` is for `https://loco.build`.
 
 ```sh
-curl -fsSL https://loco.build/install.sh | sh
-loco login --host https://api.loco.build --web-host https://loco.build
+LOCO="https://<host of this guide's URL>"
+curl -fsSL "$LOCO/install.sh" | sh
+loco login --host "$LOCO/api" --web-host "$LOCO"
 ```
 
 Inspect the project before deploying. Decide whether it has one service (like a single web-server) or several (like separate ui / backend). Run deployment commands from the project directory.
@@ -32,6 +33,6 @@ To change them, set `replicas` per region and `observability.traceSampling` (0 t
 
 ## Configuration in the repository
 
-For multiple services, create `loco.yaml` even when none exists. Run `loco infra init --name <service>` to create a starter file, then define each service under `services` with its own `context`, `dockerfile` or `image`, `port`, and regions as needed. The hosted JSON Schema is [https://loco.build/schemas/loco.v1.json](https://loco.build/schemas/loco.v1.json); `loco infra init` writes its URL into the file for editor validation. For file storage, declare a bucket under `buckets`, or create one with `loco bucket create <name> --region <region>`; `loco bucket list`, `upload`, `download`, `link` and `delete` work with [its objects](https://docs.loco.build/operations/buckets/#work-with-objects). Follow the [loco.yaml reference](https://docs.loco.build/deployment/loco-yaml/) for the fields and environment overrides. Run `loco infra validate`, `loco infra plan`, and `loco deploy`. If `loco.yaml` already exists, update it and deploy from the directory that holds it.
+For multiple services, create `loco.yaml` even when none exists. Run `loco infra init --name <service>` to create a starter file, then define each service under `services` with its own `context`, `dockerfile` or `image`, `port`, and regions as needed. The dashboard serves the JSON Schema at `$LOCO/schemas/loco.v1.json`; `loco infra init` writes its URL into the file for editor validation. For file storage, declare a bucket under `buckets`, or create one with `loco bucket create <name> --region <region>`; `loco bucket list`, `upload`, `download`, `link` and `delete` work with [its objects](https://docs.loco.build/operations/buckets/#work-with-objects). Follow the [loco.yaml reference](https://docs.loco.build/deployment/loco-yaml/) for the fields and environment overrides. Run `loco infra validate`, `loco infra plan`, and `loco deploy`. If `loco.yaml` already exists, update it and deploy from the directory that holds it.
 
 After either path, run `loco resource status <service>` to check the deployment. A service is one kind of Loco resource; `resource` is the current CLI command for status. Report the service, environment, status, and public URL if one was assigned.

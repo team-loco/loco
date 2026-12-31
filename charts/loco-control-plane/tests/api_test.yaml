@@ -428,3 +428,44 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: api.github.appId needs api.github.appSlug, api.github.clientId and api.github.existingSecret.name
+
+  - it: points loco.yaml files at the schema the dashboard serves
+    template: templates/api-deployment.yaml
+    set:
+      ui.hostname: app.region.example.test
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_SCHEMA_URL, value: https://app.region.example.test/schemas/loco.v1.json}
+
+  - it: points loco.yaml files at a plain HTTP schema address when the Gateway serves no TLS
+    template: templates/api-deployment.yaml
+    set:
+      ui.hostname: app.region.example.test
+      certManager.enabled: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_SCHEMA_URL, value: http://app.region.example.test/schemas/loco.v1.json}
+
+  - it: keeps a schema address set in api.env
+    template: templates/api-deployment.yaml
+    set:
+      ui.hostname: app.region.example.test
+      api.env.LOCO_SCHEMA_URL: https://schemas.example.test/loco.v1.json
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_SCHEMA_URL, value: https://schemas.example.test/loco.v1.json}
+
+  - it: leaves the API's schema address alone on a headless installation
+    template: templates/api-deployment.yaml
+    set:
+      ui.enabled: false
+      ui.hostname: ""
+      ui.image.tag: ""
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_SCHEMA_URL}
+          any: true
