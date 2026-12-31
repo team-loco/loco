@@ -99,7 +99,7 @@ func (c *Cluster) Hold(ctx context.Context, out io.Writer, change func(context.C
 	defer cancel()
 	context.AfterFunc(alive, cancel)
 	err = change(running)
-	if lost := context.Cause(alive); lost != nil {
+	if lost := context.Cause(alive); lost != nil && !errors.Is(err, lost) {
 		return errors.Join(lost, err)
 	}
 	return err
@@ -151,8 +151,6 @@ type lease struct {
 	// previous is what the last run left in the Lease; its holder is empty when that run released it.
 	previous    resourcelock.LeaderElectionRecord
 	previousRaw []byte
-	// holder is the last one read from the cluster.
-	holder string
 }
 
 func (l *lease) Get(ctx context.Context) (*resourcelock.LeaderElectionRecord, []byte, error) {
@@ -163,24 +161,26 @@ func (l *lease) Get(ctx context.Context) (*resourcelock.LeaderElectionRecord, []
 		}
 		return nil, nil, err
 	}
-	l.holder = record.HolderIdentity
 	if l.expiry != nil {
 		return record, raw, nil
 	}
-	if record.HolderIdentity != "" && l.previous.HolderIdentity != "" && !bytes.Equal(raw, l.previousRaw) {
+	holder, before := record.HolderIdentity, l.previous.HolderIdentity
+	if holder != "" && before != "" && !bytes.Equal(raw, l.previousRaw) {
 		l.refuse(fmt.Errorf(
-			"another locoadm run, %s, is changing Loco on this cluster; run this again once it has ended", l.holder))
+			"another locoadm run, %s, is changing Loco on this cluster; run this again once it has ended", holder))
 	}
-	if record.HolderIdentity != "" && l.previous.HolderIdentity == "" {
+	if holder != "" && before == "" {
 		fmt.Fprintf(
-			l.out, "Checking for up to %s whether another locoadm run, %s, is still active\n", leaseDuration, l.holder,
-		)
+			l.out, "Checking for up to %s whether another locoadm run, %s, is still active\n", leaseDuration, holder)
 	}
 	l.previous, l.previousRaw = *record, raw
 	return record, raw, nil
 }
 
 func (l *lease) Create(ctx context.Context, record resourcelock.LeaderElectionRecord) error {
+	if err := l.writable(); err != nil {
+		return err
+	}
 	err := l.Interface.Create(ctx, record)
 	if err != nil {
 		if !apierrors.IsAlreadyExists(err) {
@@ -193,9 +193,8 @@ func (l *lease) Create(ctx context.Context, record resourcelock.LeaderElectionRe
 }
 
 func (l *lease) Update(ctx context.Context, record resourcelock.LeaderElectionRecord) error {
-	releases := record.HolderIdentity == ""
-	if releases && l.holder != "" && l.holder != l.Identity() {
-		return fmt.Errorf("the Lease belongs to %s", l.holder)
+	if err := l.writable(); err != nil {
+		return err
 	}
 	err := l.Interface.Update(ctx, record)
 	if err != nil {
@@ -204,10 +203,28 @@ func (l *lease) Update(ctx context.Context, record resourcelock.LeaderElectionRe
 		}
 		return err
 	}
-	if !releases {
+	if record.HolderIdentity != "" {
 		l.renew(record)
 	}
 	return nil
+}
+
+// writable fails once this process has lost the Lease it held. Another run may have changed the cluster since, so
+// taking the Lease back is unsafe, and a released Lease would hide from the next run that this one left a release
+// pending.
+func (l *lease) writable() error {
+	if l.expiry == nil {
+		return nil
+	}
+	return l.lost()
+}
+
+// lost returns errLeaseLost from renewDeadline after the last renewal on.
+func (l *lease) lost() error {
+	if time.Since(time.Unix(0, l.renewed.Load())) > renewDeadline {
+		l.lose(errLeaseLost)
+	}
+	return context.Cause(l.alive)
 }
 
 // fail ends an election that has not given this process the Lease yet. Once it holds the Lease, the elector retries.
@@ -238,13 +255,13 @@ func (f fence) RoundTrip(request *http.Request) (*http.Response, error) {
 	if held == nil {
 		return f.next.RoundTrip(request)
 	}
-	if time.Since(time.Unix(0, held.renewed.Load())) > renewDeadline {
-		held.lose(errLeaseLost)
+	if err := held.lost(); err != nil {
+		if request.Body != nil {
+			err = errors.Join(err, request.Body.Close())
+		}
+		return nil, err
 	}
 	ctx, cancel := context.WithCancelCause(request.Context())
 	context.AfterFunc(held.alive, func() { cancel(context.Cause(held.alive)) })
-	if held.alive.Err() != nil {
-		cancel(context.Cause(held.alive))
-	}
 	return f.next.RoundTrip(request.WithContext(ctx))
 }

@@ -81,21 +81,20 @@ func (c *Cluster) flags(namespace string) *genericclioptions.ConfigFlags {
 	return flags
 }
 
-// helm returns Helm's client for the releases recorded in namespace.
+// helm returns Helm's client for the releases recorded in namespace. Its waits end when the Lease is lost.
 func (c *Cluster) helm(namespace string) (*action.Configuration, error) {
-	configuration := action.NewConfiguration(action.ConfigurationSetLogger(slog.DiscardHandler))
-	if err := configuration.Init(c.flags(namespace), namespace, "secret"); err != nil {
-		return nil, fmt.Errorf("initialize Helm: %w", err)
+	if held := c.lease.Load(); held != nil {
+		return c.helmUntil(held.alive, namespace)
 	}
-	return configuration, nil
+	return c.helmUntil(context.Background(), namespace)
 }
 
 // helmUntil returns Helm's client for one operation, whose waits end with ctx. An operation takes no context itself:
 // after a cancellation Helm returns while its work goes on, and that work can still record the release as pending.
 func (c *Cluster) helmUntil(ctx context.Context, namespace string) (*action.Configuration, error) {
-	configuration, err := c.helm(namespace)
-	if err != nil {
-		return nil, err
+	configuration := action.NewConfiguration(action.ConfigurationSetLogger(slog.DiscardHandler))
+	if err := configuration.Init(c.flags(namespace), namespace, "secret"); err != nil {
+		return nil, fmt.Errorf("initialize Helm: %w", err)
 	}
 	client, ok := configuration.KubeClient.(*kube.Client)
 	if !ok {
