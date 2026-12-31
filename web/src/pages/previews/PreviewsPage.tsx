@@ -138,7 +138,7 @@ export function PreviewsPage({
 					</div>
 				</EmptyHero>
 			) : (
-				<Section>
+				<Section loading={view === "loading"}>
 					{view === "loading" && <ListLoading />}
 					{view === "failed" && <ErrorState error={error} what="previews" rpc={listPreviews} onRetry={query.refetch} />}
 					{view === "list" && <DataTable table={table} label="Previews" />}

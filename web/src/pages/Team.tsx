@@ -308,6 +308,7 @@ export function Team() {
 				/>
 			) : (
 				<Section
+					loading={isLoading}
 					filters={
 						<>
 							<ToggleGroup

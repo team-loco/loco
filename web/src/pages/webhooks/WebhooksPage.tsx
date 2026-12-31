@@ -196,6 +196,7 @@ export function WebhooksPage({
 				</EmptyHero>
 			) : (
 				<Section
+					loading={view === "loading"}
 					search={
 						<SearchInput
 							ref={searchRef}

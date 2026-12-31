@@ -137,6 +137,7 @@ export function SecretsPage({
 				<ErrorState error={error} what="secrets" rpc={listSecrets} onRetry={query.refetch} />
 			) : (
 				<Section
+					loading={query.isPending}
 					filters={
 						<span className="min-w-0 flex-[1_1_320px] text-[12.5px] leading-[22px] text-fg3">
 							Sealed when you save, and never shown again. Reference one with{" "}

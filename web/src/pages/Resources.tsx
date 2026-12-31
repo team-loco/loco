@@ -104,7 +104,7 @@ export function Resources() {
 		}
 		if (loading)
 			return (
-				<Section>
+				<Section loading>
 					<ListLoading />
 				</Section>
 			);
