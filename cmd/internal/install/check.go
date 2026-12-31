@@ -314,7 +314,7 @@ func (c *Cluster) checkStep(
 	if err = c.checkAPIServices(ctx, step, objects, installed); err != nil {
 		return err
 	}
-	return c.checkKubelets(ctx, step, objects)
+	return c.checkKubelets(ctx, objects)
 }
 
 // checkAPIServices fails when the cluster serves an API that a chart's manifest also registers, such as
