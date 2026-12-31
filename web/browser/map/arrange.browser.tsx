@@ -469,13 +469,16 @@ test("a saved position of a resource that is not on the map leaves it automatic"
 	await expect.element(button("Auto layout")).toBeDisabled();
 });
 
-test("the hint to drag shows only where there is a mouse", async () => {
+test("the hint says how a mouse or a finger moves a box", async () => {
 	const hint = page.getByText("Drag a resource to move it.");
+	const held = page.getByText("Press and hold a resource to move it.");
 	const view = await setup("map", desktop, arrangedApi().api, VARIABLES);
 	await expect.element(hint).toBeVisible();
+	await expect.element(held).not.toBeVisible();
 	await view.unmount();
 	await touchScreen();
 	await setup("map", [390, 844], arrangedApi().api, VARIABLES);
 	await expect.element(box("web")).toBeVisible();
 	await expect.element(hint).not.toBeVisible();
+	await expect.element(held).toBeVisible();
 });

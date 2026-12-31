@@ -54,7 +54,9 @@ import { FailingMark } from "@/pages/map/MapLine";
 import { nodeLabel } from "@/pages/map/node-kind";
 import { OpenOnProblem } from "@/pages/map/OpenOnProblem";
 import { useBoxes, useSaveBoxes } from "@/pages/map/useBoxes";
-import { useDragPan } from "@/pages/map/useDragPan";
+import { useDragPan, type Grab } from "@/pages/map/useDragPan";
+import { useMapGestures } from "@/pages/map/useMapGestures";
+import { allowedZoom, zoomAround } from "@/pages/map/zoom";
 import { useMapLayout } from "@/pages/map/useMapLayout";
 import { FailedReads } from "@/components/design/FailedReads";
 import { useServiceMap, type MapScope } from "@/pages/map/useServiceMap";
@@ -63,21 +65,13 @@ import { mapFailures } from "@/pages/map/map-failures";
 import { TrafficStatus } from "@/pages/map/TrafficStatus";
 import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 
-/** The smallest the zoom buttons reach; Fit goes below it to show everything. */
-const MIN_ZOOM = 0.3;
 /** The smallest zoom the map opens at: names are 13.5px at full size and stay at least 11px. */
 const OPENING_ZOOM = 11 / 13.5;
-const MAX_ZOOM = 1.5;
 const ZOOM_STEP = 0.1;
 const ALL_REGIONS = "all";
 /** The map's frame follows the height of what it draws, between these. */
 const MIN_HEIGHT = 360;
 const MAX_HEIGHT = "max(420px, 100svh - 320px)";
-
-/** A zoom one step from `zoom`; below the smallest step, as after Fit, stepping out stays put. */
-function stepZoom(zoom: number, step: number): number {
-	return Math.max(Math.min(MIN_ZOOM, zoom), Math.min(MAX_ZOOM, zoom + step));
-}
 
 /** What a person who can arrange the map does with it. */
 interface Arranging {
@@ -137,7 +131,8 @@ function MapView({
 	const canvasRef = useRef<HTMLDivElement>(null);
 	const [query, setQuery] = useState("");
 	const [region, setRegion] = useState(ALL_REGIONS);
-	const [picked, setPicked] = useState<number | null>(null);
+	// The zoom picked, and the one the frame's height follows: a wheel or a pinch leaves the frame as it is.
+	const [picked, setPicked] = useState<{ zoom: number; frame: number } | null>(null);
 	const [width, measure] = useWidth();
 	const viewportRef = useRef<HTMLDivElement>(null);
 	const regions = [...new Set(graph.nodes.flatMap((node) => node.regions))].toSorted();
@@ -146,8 +141,15 @@ function MapView({
 	const inRegion = region === ALL_REGIONS ? "" : region;
 	const matches = (node: MapNode) => matchesFilter(node, nodeLabel(node), query, inRegion);
 	const filtering = query.trim() !== "" || inRegion !== "";
-	const zoom = picked ?? (width === 0 ? 1 : Math.max(OPENING_ZOOM, fitZoom(map, width)));
-	const pan = useDragPan((target, press) => {
+	const opening = width === 0 ? 1 : Math.max(OPENING_ZOOM, fitZoom(map, width));
+	const { zoom, frame } = picked ?? { zoom: opening, frame: opening };
+	const zoomTo = (to: number) => {
+		const next = allowedZoom(zoom, to);
+		zoomAround(viewportRef.current!, canvasRef.current!, () => {
+			setPicked({ zoom: next, frame: next });
+		});
+	};
+	const grab: Grab = (target, press) => {
 		const id = boxAt(target);
 		if (arranging === undefined || id === undefined) return undefined;
 		const from = resting.positions.get(id);
@@ -155,7 +157,7 @@ function MapView({
 		if (from === undefined) return undefined;
 		if (scroller === null || canvas === null) return undefined;
 		details.close();
-		setPicked(zoom);
+		setPicked({ zoom, frame });
 		const height = opened?.height ?? scroller.offsetHeight;
 		setOpened({ area, height });
 		const others = [...resting.positions].filter(([other]) => other !== id).map(([, at]) => at);
@@ -187,13 +189,26 @@ function MapView({
 				setOpened({ area: over, height });
 			},
 		});
+	};
+	const pan = useDragPan(grab);
+	useMapGestures(viewportRef, {
+		grab,
+		zoomBy: (factor, from, to) => {
+			// A drag places its box by the zoom it began at.
+			if (held !== null) return;
+			const show = () => {
+				setPicked({ zoom: allowedZoom(zoom, zoom * factor), frame });
+			};
+			zoomAround(viewportRef.current!, canvasRef.current!, show, from, to);
+		},
 	});
 	const fit = () => {
 		const box = viewportRef.current;
 		if (box === null) return;
 		const tallest = Math.max(420, window.innerHeight - 320);
 		setOpened(null);
-		setPicked(fitZoom(map, box.clientWidth, tallest));
+		const whole = fitZoom(map, box.clientWidth, tallest);
+		setPicked({ zoom: whole, frame: whole });
 		box.scrollTo(0, 0);
 	};
 	return (
@@ -256,7 +271,7 @@ function MapView({
 						size="icon-sm"
 						aria-label="Zoom out"
 						onClick={() => {
-							setPicked(stepZoom(zoom, -ZOOM_STEP));
+							zoomTo(zoom - ZOOM_STEP);
 						}}
 					>
 						<MinusIcon />
@@ -267,7 +282,7 @@ function MapView({
 						size="icon-sm"
 						aria-label="Zoom in"
 						onClick={() => {
-							setPicked(stepZoom(zoom, ZOOM_STEP));
+							zoomTo(zoom + ZOOM_STEP);
 						}}
 					>
 						<PlusIcon />
@@ -281,9 +296,9 @@ function MapView({
 				ref={viewportRef}
 				aria-label="Map"
 				role="region"
-				className="flex cursor-grab overflow-auto rounded-card border border-line bg-panel bg-[radial-gradient(circle,var(--line)_1px,transparent_1.5px)] bg-local bg-size-[20px_20px] select-none active:cursor-grabbing"
+				className="flex cursor-grab touch-pan-x touch-pan-y overflow-auto rounded-card border border-line bg-panel bg-[radial-gradient(circle,var(--line)_1px,transparent_1.5px)] bg-local bg-size-[20px_20px] select-none active:cursor-grabbing"
 				style={{
-					height: `clamp(${String(MIN_HEIGHT)}px, ${String(opened?.height ?? Math.ceil(area.height * zoom) + 2)}px, ${MAX_HEIGHT})`,
+					height: `clamp(${String(MIN_HEIGHT)}px, ${String(opened?.height ?? Math.ceil(area.height * frame) + 2)}px, ${MAX_HEIGHT})`,
 				}}
 				{...pan}
 			>
@@ -327,7 +342,12 @@ function MapView({
 					<Legend label="Can’t resolve in a region" broken />
 				)}
 				{status}
-				{arranging !== undefined && <span className="hidden pointer-fine:inline">Drag a resource to move it.</span>}
+				{arranging !== undefined && (
+					<>
+						<span className="hidden pointer-fine:inline">Drag a resource to move it.</span>
+						<span className="pointer-fine:hidden">Press and hold a resource to move it.</span>
+					</>
+				)}
 				<FactChips
 					className="ml-auto"
 					facts={[

@@ -1,7 +1,7 @@
 import { useRef, type MouseEvent, type PointerEvent } from "react";
 
 /** How far a press moves before it pans and stops being a click. */
-const SLOP = 4;
+export const SLOP = 4;
 
 function onScrollbar(element: HTMLElement, press: PointerEvent): boolean {
 	const { offsetX, offsetY } = press.nativeEvent;
@@ -15,11 +15,14 @@ export interface Drag {
 	end: (kept: boolean) => void;
 }
 
+/** Takes a drag over, given what it presses and where. */
+export type Grab = (target: Element, press: { clientX: number; clientY: number }) => Drag | undefined;
+
 /**
  * Mouse drag to pan a scroller, for presses that start inside its own element rather than in a popover. `grab` can
  * take a drag over, given where its press began.
  */
-export function useDragPan(grab?: (target: Element, press: { clientX: number; clientY: number }) => Drag | undefined) {
+export function useDragPan(grab?: Grab) {
 	const pannedRef = useRef(false);
 	const releaseRef = useRef<(() => void) | null>(null);
 	return {
