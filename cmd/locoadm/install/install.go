@@ -2,6 +2,7 @@ package install
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"strings"
 
@@ -30,7 +31,10 @@ func Command() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return run(cmd, cluster, directory, release, cmp.Or(name, directory.Name))
+			return cluster.Hold(cmd.Context(), cmd.OutOrStdout(), func(ctx context.Context) error {
+				cmd.SetContext(ctx)
+				return run(cmd, cluster, directory, release, cmp.Or(name, directory.Name))
+			})
 		},
 	}
 	command.Flags().StringVar(&kubeContext, "kube-context", "", "Kubernetes context of the cluster to install on")

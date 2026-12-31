@@ -2,6 +2,7 @@
 package upgrade
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -24,33 +25,37 @@ func Command() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			installed, err := cluster.Installation(cmd.Context())
-			if err != nil {
-				return err
-			}
-			directory := install.Directory{Values: installed.Values}
-			var missing []string
-			if len(args) == 1 {
-				if directory, missing, err = installed.With(args[0]); err != nil {
+			// The Lease also covers reading what is installed, which another run could change until then.
+			return cluster.Hold(cmd.Context(), cmd.OutOrStdout(), func(ctx context.Context) error {
+				cmd.SetContext(ctx)
+				installed, err := cluster.Installation(cmd.Context())
+				if err != nil {
 					return err
 				}
-			}
-			release, err := install.LoadRelease(cmd.Context(), cmd.Root().Version, releaseFile)
-			if err != nil {
-				return err
-			}
-			rules := install.Versions{Target: release.Version, AllowUnknown: allowUnknown}
-			if err = checkVersions(cmd.Context(), rules, installed, directory.Values); err != nil {
-				return err
-			}
-			if err = run(cmd, cluster, directory, release); err != nil {
-				return err
-			}
-			for _, chart := range missing {
-				fmt.Fprintf(cmd.OutOrStdout(), "%s is not installed; to add it, run\n"+
-					"locoadm install %s --kube-context %s\n", chart, args[0], kubeContext)
-			}
-			return nil
+				directory := install.Directory{Values: installed.Values}
+				var missing []string
+				if len(args) == 1 {
+					if directory, missing, err = installed.With(args[0]); err != nil {
+						return err
+					}
+				}
+				release, err := install.LoadRelease(cmd.Context(), cmd.Root().Version, releaseFile)
+				if err != nil {
+					return err
+				}
+				rules := install.Versions{Target: release.Version, AllowUnknown: allowUnknown}
+				if err = checkVersions(cmd.Context(), rules, installed, directory.Values); err != nil {
+					return err
+				}
+				if err = run(cmd, cluster, directory, release); err != nil {
+					return err
+				}
+				for _, chart := range missing {
+					fmt.Fprintf(cmd.OutOrStdout(), "%s is not installed; to add it, run\n"+
+						"locoadm install %s --kube-context %s\n", chart, args[0], kubeContext)
+				}
+				return nil
+			})
 		},
 	}
 	command.Flags().StringVar(&kubeContext, "kube-context", "", "Kubernetes context of the cluster to upgrade")
