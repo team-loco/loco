@@ -89,12 +89,16 @@ func (c *Cluster) Apply(
 	}
 	bounded, cancel := context.WithTimeout(ctx, chartTimeout)
 	defer cancel()
+	operation, err := c.helmUntil(bounded, step.Namespace)
+	if err != nil {
+		return err
+	}
 	renderer := checksums{bounded, c, step.Namespace}
 	var upgraded *helmrelease.Release
 	if found {
-		upgraded, err = upgradeChart(bounded, configuration, step, content, values, labels, renderer)
+		upgraded, err = upgradeChart(operation, step, content, values, labels, renderer)
 	} else {
-		err = installChart(bounded, configuration, step, content, values, labels, renderer)
+		err = installChart(operation, step, content, values, labels, renderer)
 	}
 	if err == nil {
 		return nil
@@ -110,7 +114,6 @@ func (c *Cluster) Apply(
 }
 
 func installChart(
-	ctx context.Context,
 	configuration *action.Configuration,
 	step Step,
 	content *chart.Chart,
@@ -124,13 +127,12 @@ func installChart(
 	install.WaitStrategy, install.WaitForJobs, install.Timeout = kube.LegacyStrategy, true, chartTimeout
 	install.Labels = labels
 	install.PostRenderer, install.PostRenderStrategy = renderer, action.PostRenderStrategyNoHooks
-	_, err := install.RunWithContext(ctx, content, values)
+	_, err := install.Run(content, values)
 	return err
 }
 
 // upgradeChart returns the revision it attempted, also when it fails. The revision is nil when Helm made none.
 func upgradeChart(
-	ctx context.Context,
 	configuration *action.Configuration,
 	step Step,
 	content *chart.Chart,
@@ -144,7 +146,7 @@ func upgradeChart(
 	upgrade.WaitStrategy, upgrade.WaitForJobs, upgrade.Timeout = kube.LegacyStrategy, true, chartTimeout
 	upgrade.Labels = labels
 	upgrade.PostRenderer, upgrade.PostRenderStrategy = renderer, action.PostRenderStrategyNoHooks
-	result, err := upgrade.RunWithContext(ctx, step.Release, content, values)
+	result, err := upgrade.Run(step.Release, content, values)
 	revision, ok := result.(*helmrelease.Release)
 	if !ok {
 		return nil, err

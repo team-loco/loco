@@ -1,6 +1,7 @@
 package install
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -81,6 +82,21 @@ func (c *Cluster) helm(namespace string) (*action.Configuration, error) {
 	if err := configuration.Init(c.flags(namespace), namespace, "secret"); err != nil {
 		return nil, fmt.Errorf("initialize Helm: %w", err)
 	}
+	return configuration, nil
+}
+
+// helmUntil returns Helm's client for one operation, whose waits end with ctx. An operation takes no context itself:
+// after a cancellation Helm returns while its work goes on, and that work can still record the release as pending.
+func (c *Cluster) helmUntil(ctx context.Context, namespace string) (*action.Configuration, error) {
+	configuration, err := c.helm(namespace)
+	if err != nil {
+		return nil, err
+	}
+	client, ok := configuration.KubeClient.(*kube.Client)
+	if !ok {
+		return nil, fmt.Errorf("initialize Helm: unexpected client %T", configuration.KubeClient)
+	}
+	client.WaitContext = ctx //nolint:staticcheck // kube.LegacyStrategy reads no other context.
 	return configuration, nil
 }
 
