@@ -1,3 +1,11 @@
 [[IgnoredVulns]]
 id = "GHSA-gcqx-w48m-w2h4"
 reason = "deepmerge has no fixed release. Only the shadcn CLI in web devDependencies uses it; the UI image ships web/dist alone. Drop this when deepmerge or shadcn ships a fix."
+
+[[PackageOverrides]]
+name = "go.opentelemetry.io/otel/exporters/otlp/otlptrace"
+version = "1.48.0"
+ecosystem = "Go"
+vulnerability.ignore = true
+effectiveUntil = 2027-03-31
+reason = "GHSA-fjhj-hvgg-j937 affects this module only before v1.3.0, when it held the retry code; the GHSA record gives that range, and the OSV record dropped its upper bound. At v1.48.0 the module holds no retry code, and the exporters that carry the fix, otlptracehttp and otlpmetrichttp, run at the fixed v1.48.0. Drop this when the OSV record gives the module a fixed version."
