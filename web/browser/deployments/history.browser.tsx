@@ -457,7 +457,9 @@ test("the dialog of a repository build names its builder once the source is down
 	});
 	await setup("resource", [1280, 900], fixture.api, `?env=production&hist=builds&build=${waiting.id}`);
 	const opened = page.getByRole("dialog", { name: `Build ${waiting.id.slice(-8)}`, exact: true });
+	await expect.element(opened).toHaveFocus();
 	await expect.element(opened.getByText("Source", { exact: true })).toBeVisible();
+	await expect.element(opened.getByText("Created", { exact: true })).toBeVisible();
 	await expect.element(opened.getByText("Builder", { exact: true })).not.toBeInTheDocument();
 	current = create(BuildSchema, { ...waiting, status: BuildStatus.RUNNING, sourceSize: 10n });
 	await vi.advanceTimersByTimeAsync(15_000);

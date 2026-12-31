@@ -20,7 +20,7 @@ import { CellText, type DataColumn, DataTable, expandColumn, useDataTable } from
 import { StatusBadge } from "@/components/design/StatusBadge";
 import { toastConnectError } from "@/lib/error-handler";
 import { railpackStart } from "@/lib/start-command";
-import { formatDateTime, formatDuration, maybeTsMs } from "@/lib/time";
+import { formatDateTime, formatDuration, maybeTsMs, tsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { cn, formatShortId } from "@/lib/utils";
 import { logLevel } from "@/pages/observability/query";
@@ -164,7 +164,11 @@ export function BuildFacts({ build }: { build: Build }) {
 		<dl className="m-0 shrink-0 text-[13px]">
 			<BuildFact term="Started by">{starter.name}</BuildFact>
 			{starter.detail !== "" && <BuildFact term="Started from">{starter.detail}</BuildFact>}
-			{startedMs !== undefined && <BuildFact term="Started">{formatDateTime(startedMs, true, false, pref)}</BuildFact>}
+			{startedMs === undefined ? (
+				<BuildFact term="Created">{formatDateTime(tsMs(build.createdAt), true, false, pref)}</BuildFact>
+			) : (
+				<BuildFact term="Started">{formatDateTime(startedMs, true, false, pref)}</BuildFact>
+			)}
 			{took !== undefined && <BuildFact term="Duration">{formatDuration(took, { seconds: true })}</BuildFact>}
 			<BuildFact term="Origin environment">
 				{origin === undefined ? "Not recorded" : <InlineCode>{origin}</InlineCode>}
@@ -187,7 +191,7 @@ export function BuildFacts({ build }: { build: Build }) {
 			<BuildFact term="Build ID">
 				<span className="flex min-w-0 items-center gap-1">
 					<span className="min-w-0 font-mono text-[12px]">{build.id}</span>
-					<CopyButton text={build.id} label="Copy ID" name={`Copy build ID ${formatShortId(build.id)}`} />
+					<CopyButton text={build.id} name={`Copy build ID ${formatShortId(build.id)}`} />
 				</span>
 			</BuildFact>
 		</dl>

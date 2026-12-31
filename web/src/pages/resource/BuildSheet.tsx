@@ -1,12 +1,14 @@
 import { skipToken, useQuery } from "@connectrpc/connect-query";
 import { getBuild } from "@gen/loco/build/v1/build-BuildService_connectquery";
 import type { Build } from "@gen/loco/build/v1/build_pb";
+import { useRef } from "react";
 
 import { PartialError } from "@/components/design/ErrorState";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/components/design/Sheet";
 import { Skeleton } from "@/components/design/Skeleton";
 import { StatusBadge } from "@/components/design/StatusBadge";
 import { useHeldRead } from "@/hooks/useHeldError";
+import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { formatShortId } from "@/lib/utils";
 
 import { buildPollInterval, buildStatusStyle } from "./builds";
@@ -32,22 +34,25 @@ export function BuildSheet({
 	onCanceled: () => void;
 	onClose: () => void;
 }) {
-	const query = useQuery(getBuild, buildId === null ? skipToken : { buildId }, {
-		refetchInterval: (q) => buildPollInterval(q.state.data?.build),
+	const popupRef = useRef<HTMLDivElement>(null);
+	const open = buildId !== null;
+	const shownId = useHeldWhileClosed(buildId, open);
+	const query = useQuery(getBuild, shownId === null ? skipToken : { buildId: shownId }, {
+		refetchInterval: (q) => open && buildPollInterval(q.state.data?.build),
 	});
 	const error = useHeldRead(query);
 	const build = query.data?.build;
-	const loading = buildId !== null && query.isPending && error === null;
+	const loading = query.isLoading && error === null;
 	return (
 		<Sheet
-			open={buildId !== null}
-			onOpenChange={(open) => {
-				if (!open) onClose();
+			open={open}
+			onOpenChange={(next) => {
+				if (!next) onClose();
 			}}
 		>
-			<SheetContent size="wide" resizeKey="build">
+			<SheetContent ref={popupRef} initialFocus={popupRef} size="wide" resizeKey="build" className="outline-none">
 				<SheetHeader className="flex-wrap gap-2">
-					<SheetTitle>Build {buildId === null ? "" : formatShortId(buildId)}</SheetTitle>
+					<SheetTitle>Build {shownId === null ? "" : formatShortId(shownId)}</SheetTitle>
 					{build !== undefined && <StatusBadge {...buildStatusStyle(build.status, build.sourceType)} />}
 				</SheetHeader>
 				<SheetBody>
