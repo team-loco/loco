@@ -122,9 +122,10 @@ export function publicIds(nodes: readonly MapNode[], environmentId: string): str
 		.map(({ id }) => id);
 }
 
-/** Whether a node's name or type holds the filter text, and it runs in the region when one is picked. */
-export function matchesFilter(node: MapNode, typeLabel: string, query: string, region: string): boolean {
+/** Whether a node's name or type holds the filter text, and it runs in one of the picked regions (none picked: any). */
+export function matchesFilter(node: MapNode, typeLabel: string, query: string, regions: readonly string[]): boolean {
 	const text = query.trim().toLowerCase();
 	const named = node.resource.name.toLowerCase().includes(text) || typeLabel.toLowerCase().includes(text);
-	return named && (region === "" || node.regions.includes(region));
+	const inPickedRegions = regions.length === 0 || regions.some((region) => node.regions.includes(region));
+	return named && inPickedRegions;
 }

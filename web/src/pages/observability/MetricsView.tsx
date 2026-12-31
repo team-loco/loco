@@ -36,7 +36,8 @@ import { type ChartSeries, type PinAction } from "./MetricChart";
 import { MetricActivity } from "./MetricActivity";
 import { chartMarkers, deploymentNear } from "./chart-markers";
 import { DeploymentDetails } from "./DeploymentDetails";
-import { MetricResources, MetricRegions } from "./MetricSelectors";
+import { MetricResources } from "./MetricSelectors";
+import { RegionFilter } from "@/components/design/RegionFilter";
 import { errorPercentSeries, pathLatencySeries, regionalSeries, REGION_LABEL } from "./metric-series";
 import { useSeriesColors } from "./series-color";
 import { parseQuery, queryError, queryStr, readChoices, withChoice } from "./query";
@@ -437,7 +438,7 @@ export function MetricsView() {
 						);
 					}}
 				/>
-				<MetricRegions
+				<RegionFilter
 					regions={regionNames}
 					selected={regions}
 					colors={colors}

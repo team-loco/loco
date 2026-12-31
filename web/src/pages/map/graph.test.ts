@@ -88,9 +88,10 @@ describe("buildGraph", () => {
 
 test("matchesFilter reads the name, the type and the region", () => {
 	const web = { id: "w", resource: service("web", ["us"]), regions: ["us"] };
-	expect(matchesFilter(web, "Service", "serv", "")).toBe(true);
-	expect(matchesFilter(web, "Service", "api", "")).toBe(false);
-	expect(matchesFilter(web, "Service", "", "eu")).toBe(false);
+	expect(matchesFilter(web, "Service", "serv", [])).toBe(true);
+	expect(matchesFilter(web, "Service", "api", [])).toBe(false);
+	expect(matchesFilter(web, "Service", "", ["eu"])).toBe(false);
+	expect(matchesFilter(web, "Service", "", ["eu", "us"])).toBe(true);
 });
 
 test("nodeStatus gives a resource with no status in the environment none", () => {
