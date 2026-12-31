@@ -41,7 +41,7 @@ The API's client connection pool connects directly to PostgreSQL unless `DATABAS
 
 | Variable | Default | Effect |
 | --- | --- | --- |
-| `AUTH_ISSUERS` | empty | JSON array of OpenID Connect issuers, each with `issuer`, `audience` and an optional `web` dashboard client. See [installation](installation.md#register-the-dashboard-with-your-identity-provider). |
+| `AUTH_ISSUERS` | empty | JSON array of OpenID Connect issuers, each with `issuer`, `audience` and an optional `web` dashboard client. People sign in through the first issuer with `web`. API calls take Loco sessions and tokens, not tokens the issuer signs. See [installation](installation.md#register-the-dashboard-with-your-identity-provider). |
 | `AUTH_SIGNUP_MODE` | `open` | `closed` refuses sign-in to anyone without an account. |
 | `LOCO_SYSTEM_ADMINS` | empty | Comma-separated emails that become system admins on their first verified sign-in. See [installation roles](../operations/self-hosting.md#installation-roles). |
 | `LOCO_SYSTEM_READERS` | empty | Comma-separated emails that become system readers on their first verified sign-in. An email cannot appear in both lists. |

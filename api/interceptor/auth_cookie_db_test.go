@@ -37,7 +37,7 @@ func TestCookieAuthenticationRequiresConnectAndTrustedOrigin(t *testing.T) {
 		t.Fatal(err)
 	}
 	apiToken, _, err := f.machine.Issue(ctx, "api", f.user.ID,
-		genDb.Entity{Type: genDb.EntityTypeUser, ID: f.user.ID}, nil, time.Hour)
+		genDb.Entity{Type: genDb.EntityTypeUser, ID: f.user.ID}, []genDb.EntityScope{}, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

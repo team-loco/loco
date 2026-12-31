@@ -623,7 +623,7 @@ func TestResolveWithoutInvitation(t *testing.T) {
 	}
 }
 
-func TestResolveClaimsAnInvitationOnTheNextRequest(t *testing.T) {
+func TestResolveClaimsAnInvitationOnTheNextSignIn(t *testing.T) {
 	t.Parallel()
 	f := newInvitationFixture(t)
 	r := f.resolver(t, "open")
@@ -636,7 +636,7 @@ func TestResolveClaimsAnInvitationOnTheNextRequest(t *testing.T) {
 
 	_, claimed, err := r.Resolve(t.Context(), identity(inviteeSubject, inviteeEmail, true))
 	if err != nil {
-		t.Fatalf("next request: %v", err)
+		t.Fatalf("next sign-in: %v", err)
 	}
 	want := []ClaimedOrg{{OrgID: orgID, OrgName: "acme", InviterName: f.inviter.Email}}
 	if !slices.Equal(claimed, want) {
@@ -644,10 +644,10 @@ func TestResolveClaimsAnInvitationOnTheNextRequest(t *testing.T) {
 	}
 	_, again, err := r.Resolve(t.Context(), identity(inviteeSubject, inviteeEmail, true))
 	if err != nil || len(again) != 0 {
-		t.Fatalf("claimed orgs on the following request = %+v %v, want none", again, err)
+		t.Fatalf("claimed orgs on the following sign-in = %+v %v, want none", again, err)
 	}
 	if !f.isMember(t, user.ID, orgID) {
-		t.Fatal("existing user is not a member after the next request")
+		t.Fatal("existing user is not a member after the next sign-in")
 	}
 	if claimed := f.claimedBy(t, invitation.ID); claimed == nil || *claimed != user.ID {
 		t.Fatalf("claimed_by = %v, want %s", claimed, user.ID)
@@ -790,7 +790,7 @@ func TestResolveRemovedMemberIsNotReAdded(t *testing.T) {
 	}
 
 	if _, _, err := r.Resolve(t.Context(), identity(inviteeSubject, inviteeEmail, true)); err != nil {
-		t.Fatalf("next request: %v", err)
+		t.Fatalf("next sign-in: %v", err)
 	}
 	if f.isMember(t, user.ID, orgID) {
 		t.Fatal("removed member was re-added")
