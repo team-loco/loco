@@ -41,7 +41,7 @@ export function ResizeHandle({
 			<span
 				aria-hidden="true"
 				className={cn(
-					"invisible text-[12px] text-fg2 tabular-nums group-focus-within/resize:visible",
+					"invisible rounded-md border border-line bg-background px-2 py-0.5 text-[12px] text-fg2 tabular-nums group-focus-within/resize:visible",
 					dragging && "visible",
 				)}
 			>
