@@ -8,6 +8,7 @@ import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { DataTable, useDataTable } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";
 import { ErrorState } from "@/components/design/ErrorState";
+import { withCode } from "@/components/design/InlineCode";
 import { Page, PageHeader, PageLoading, Section } from "@/components/design/Page";
 import { Pager } from "@/components/design/Pager";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
@@ -142,7 +143,15 @@ function History({
 								void navigate(hrefOf(row.original));
 							}}
 							rowAction="navigate"
-							empty={<EmptyState title="No deployments with this status." />}
+							empty={
+								<EmptyState
+									title={
+										filter === ALL_DEPLOYMENTS
+											? withCode`No deployments in ${env.name}`
+											: "No deployments with this status."
+									}
+								/>
+							}
 						/>
 						<Pager
 							total={deployments.length}
