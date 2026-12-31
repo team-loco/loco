@@ -18,4 +18,6 @@ To upgrade Loco, change `spec.chart.spec.version` in `control-plane/release.yaml
 
 Every cluster shares the prerequisite versions in `infrastructure/`, so changing one upgrades it on all of them. To upgrade one cluster at a time, give each its own copy of the directory and set `spec.path` in its `infrastructure.yaml`.
 
+Run `locoadm check .` before you push; it names the settings you have not filled in.
+
 The Secrets in `control-plane/secrets/` hold example credentials. `locoadm init` generates real ones. Encrypt them before you commit them.

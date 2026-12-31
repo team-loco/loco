@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"helm.sh/helm/v4/pkg/chart/v2/loader"
@@ -36,7 +38,7 @@ type Directory struct {
 	placeholders []string
 }
 
-// ReadDirectory reads the values files and Secret manifests in path.
+// ReadDirectory reads the values files and Secret manifests in path. It skips the files of a Flux repository.
 func ReadDirectory(path string) (Directory, error) {
 	absolute, err := filepath.Abs(path)
 	if err != nil {
@@ -48,16 +50,19 @@ func ReadDirectory(path string) (Directory, error) {
 		return Directory{}, err
 	}
 	for _, file := range files {
+		data, readErr := os.ReadFile(file)
+		if readErr != nil {
+			return Directory{}, readErr
+		}
+		if gitOpsFile(file, data) {
+			continue
+		}
 		release := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
 		if _, ok := platformrelease.Lookup(release); !ok {
 			return Directory{}, fmt.Errorf("read %s: no chart Loco installs has that name", file)
 		}
 		if directory.Values[release] != nil {
 			return Directory{}, fmt.Errorf("read %s: the directory has two values files for %s", file, release)
-		}
-		data, readErr := os.ReadFile(file)
-		if readErr != nil {
-			return Directory{}, readErr
 		}
 		values, valuesErr := loader.LoadValues(bytes.NewReader(data))
 		if valuesErr != nil {
@@ -92,6 +97,85 @@ func ReadDirectory(path string) (Directory, error) {
 		}
 	}
 	return directory, nil
+}
+
+// FindDirectories reads every directory under root, root included, that holds the values of a Loco chart, keyed by
+// its slash-separated path relative to root. It skips hidden directories, such as .git.
+func FindDirectories(root string) (map[string]Directory, error) {
+	directories := map[string]Directory{}
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.IsDir() {
+			return err
+		}
+		if path != root && strings.HasPrefix(entry.Name(), ".") {
+			return filepath.SkipDir
+		}
+		holds, err := holdsLocoValues(path)
+		if err != nil || !holds {
+			return err
+		}
+		directory, err := ReadDirectory(path)
+		if err != nil {
+			return err
+		}
+		relative, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		directories[filepath.ToSlash(relative)] = directory
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(directories) == 0 {
+		return nil, fmt.Errorf("no directory in %s holds %s.yaml or %s.yaml; write them with locoadm init",
+			root, ControlPlane, Worker)
+	}
+	return directories, nil
+}
+
+// holdsLocoValues reports whether the directory at path holds a values file of a Loco chart.
+func holdsLocoValues(path string) (bool, error) {
+	files, err := yamlFiles(path)
+	if err != nil {
+		return false, err
+	}
+	for _, file := range files {
+		release := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
+		if release != ControlPlane && release != Worker {
+			continue
+		}
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return false, err
+		}
+		if !gitOpsFile(file, data) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// gitOpsGroups are the API groups of the objects Flux and Argo CD read from a repository.
+var gitOpsGroups = []string{"kustomize.config.k8s.io", "toolkit.fluxcd.io", "argoproj.io"}
+
+// gitOpsFile reports whether a file is for kustomize, Flux or Argo CD: a kustomization, or a file of their objects
+// only. A Flux repository names such files after a chart, as in examples/gitops/clusters.
+func gitOpsFile(file string, data []byte) bool {
+	if name := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file)); name == "kustomization" {
+		return true
+	}
+	objects, err := decodeObjects(data)
+	if err != nil || len(objects) == 0 {
+		return false
+	}
+	return !slices.ContainsFunc(objects, func(object *unstructured.Unstructured) bool {
+		group, _, _ := strings.Cut(object.GetAPIVersion(), "/")
+		return object.GetKind() == "" || !slices.ContainsFunc(gitOpsGroups, func(gitOps string) bool {
+			return group == gitOps || strings.HasSuffix(group, "."+gitOps)
+		})
+	})
 }
 
 func yamlFiles(path string) ([]string, error) {

@@ -86,6 +86,9 @@ func check(ctx context.Context, root string) error {
 	if err = checkPrerequisites(root, resources); err != nil {
 		return err
 	}
+	if err = checkArgoCD(root); err != nil {
+		return err
+	}
 	_, validationErr := command(ctx, root, resources, "kubeconform", "-strict", "-summary",
 		"-kubernetes-version", strings.TrimPrefix(client.ClientVersion.GitVersion, "v"),
 		"-schema-location", "default", "-schema-location",
@@ -209,6 +212,37 @@ func checkPrerequisites(root string, resources []byte) error {
 	for _, chart := range platformrelease.Charts {
 		if !slices.Contains(found, chart.Release) {
 			return fmt.Errorf("the example has no HelmRelease %s", chart.Release)
+		}
+	}
+	return nil
+}
+
+// checkArgoCD requires the Argo CD example's third-party charts to have the versions a release has.
+func checkArgoCD(root string) error {
+	versions, err := pinnedVersions(root)
+	if err != nil {
+		return err
+	}
+	for _, name := range []string{platformrelease.CertManager, platformrelease.EnvoyGateway} {
+		file := filepath.Join(root, "examples", "argocd", "apps", name+".yaml")
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		var application struct {
+			Spec struct {
+				Source struct {
+					Chart          string `yaml:"chart"`
+					TargetRevision string `yaml:"targetRevision"`
+				} `yaml:"source"`
+			} `yaml:"spec"`
+		}
+		if err = yaml.Unmarshal(data, &application); err != nil {
+			return fmt.Errorf("%s: %w", file, err)
+		}
+		source := application.Spec.Source
+		if want := versions[source.Chart]; source.TargetRevision != want {
+			return fmt.Errorf("%s installs %s %s, want %q", file, source.Chart, source.TargetRevision, want)
 		}
 	}
 	return nil

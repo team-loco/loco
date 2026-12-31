@@ -16,6 +16,7 @@ loco config --help
 | --- | --- |
 | `locoadm update` | Update the installed operator CLI |
 | `locoadm init` | Write starter Helm values and plaintext Secrets of a new [installation](installation.md#write-the-settings) |
+| `locoadm check DIR [--kube-context CONTEXT] [--release FILE]` | [Check](installation.md#check-the-settings) the settings of every installation directory under `DIR`, and with `--kube-context` the cluster of one, without changing anything |
 | `locoadm install DIR --kube-context CONTEXT [--name CLUSTER] [--release FILE] [--device]` | [Install](installation.md#install) the control plane, a worker or both on a cluster |
 | `locoadm upgrade [DIR] --kube-context CONTEXT [--release FILE] [--allow-unknown-version]` | [Upgrade](installation.md#upgrade) the Loco charts on a cluster |
 | `locoadm github-app create --api URL --web URL --name NAME --output FILE [--org ORG] [--public]` | Create the [GitHub App](api-environment.md#github) and write its credentials to a new YAML file |

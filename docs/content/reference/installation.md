@@ -2,7 +2,7 @@
 title: "Installation"
 ---
 
-`locoadm` installs Loco on Kubernetes with three commands: `init` writes starter settings and Secrets to a directory, `install` installs them on a cluster, and `upgrade` moves a cluster to a newer version. It needs a kubeconfig context with cluster-admin rights, and no `helm`, `kubectl` or `flux` binary.
+`locoadm` installs Loco on Kubernetes with four commands: `init` writes starter settings and Secrets to a directory, `check` finds the settings you missed, `install` installs them on a cluster, and `upgrade` moves a cluster to a newer version. It needs a kubeconfig context with cluster-admin rights, and no `helm`, `kubectl` or `flux` binary.
 
 1. Install `locoadm`:
 
@@ -114,7 +114,7 @@ These settings appear in both values files and must agree:
 | `api.registry.auth: token` | `registry.auth: token` |
 | `platformTelemetry.region: us-ca-1`, on a shared cluster | `global.region: us-ca-1` |
 
-`install` compares them when one directory holds both files. With a directory per cluster, compare them yourself. A worker on the control plane's cluster can also use the in-cluster addresses of the API and the ingest.
+`install` compares them when one directory holds both files, and [`check`](#check-the-settings) also compares each worker's directory with the control plane's. A worker on the control plane's cluster can also use the in-cluster addresses of the API and the ingest.
 
 `init` generates the credentials Loco uses internally: a static OpenBao seal key, the ClickHouse passwords and the system ingest token. They and the API environment are plaintext files with mode `0600`. Keep the directory private, and encrypt the Secrets before committing it. Keep an offline copy of `secrets/openbao-seal.yaml`: without its key, nobody can read the secrets Loco stores.
 
@@ -303,6 +303,20 @@ A gateway that requires the header refuses a load balancer that sends none, and 
 
 Finish step 2 soon after step 1: until the load balancer writes the header, a client can write its own. The gateway accepts new connections throughout. Open streams reconnect in steps 1 and 3, and in step 2 the load balancer may drop connections while it reloads. To turn it off, go back through the same steps in reverse.
 
+### Check the settings
+
+`locoadm check` runs the settings checks of `install` without a cluster and changes nothing:
+
+```sh
+locoadm check ./loco
+```
+
+It reads every directory under the one you name that holds `loco-control-plane.yaml` or `loco-worker.yaml`: the directory `locoadm init` writes, a [Flux repository](#install-through-flux) or an [Argo CD repository](#install-through-argo-cd). In each, it finds the `example.com` hostnames, placeholders such as `PASSWORD`, and empty regions and certificate solvers that `install` refuses, and names the file and the setting. Once a directory holds every setting, it renders each of its charts with its values, as `install` does, and names a chart that refuses them, such as a value its schema rejects. It compares the settings in the table above between the two files of one directory, and between each worker's directory and the control plane's, except the region: a worker on its own cluster has its own. When the directories hold more than one control plane, it compares only the files of one directory and asks you to check one installation's directories. It skips hidden directories such as `.git`, and the files of kustomize, Flux and Argo CD. It cannot read a value you encrypted, such as with SOPS. It exits with an error on any finding.
+
+It checks against the release this `locoadm` installs, or the local `release.json` of `--release FILE`, and downloads its charts.
+
+With `--kube-context CONTEXT`, the directory must hold the settings of that one cluster, such as `fleet/control-plane`. `check` then also runs the checks of `install` that read the cluster: a cert-manager or Envoy Gateway that Loco cannot use, an APIService for `metrics.k8s.io` that the worker chart would conflict with, a newer Gateway API, and a solver Secret that the cluster's cert-manager would not read. It leaves out the checks that do not apply when Flux or Argo CD installs Loco: that Flux manages Loco, Helm releases that locoadm did not install or that Helm records as still running, and Secrets that differ from the files.
+
 ## Install
 
 Install the control plane first:
@@ -466,7 +480,7 @@ cp loco/worker/loco-worker.yaml fleet/worker/
 Then edit the files in `fleet/`:
 
 1. Set `spec.chart.spec.version` to the Loco version in `control-plane/release.yaml` and `worker/release.yaml`.
-2. [Fill in the settings](#write-the-settings). Flux does not check for values you missed.
+2. [Fill in the settings](#write-the-settings), and run `locoadm check fleet` until it finds nothing. Flux does not check for values you missed.
 3. List each Secret you add in the `resources` of `control-plane/kustomization.yaml` or `worker/kustomization.yaml`.
 4. For the [bundled PostgreSQL](#bundled-postgresql), uncomment `components` in `clusters/control-plane/infrastructure.yaml`.
 
@@ -489,7 +503,9 @@ locoadm cluster create --name worker --country us --subdivision ca --kube-contex
 
 To run the worker on the control plane's cluster, use `locoadm init --single-cluster --name local`, copy `loco/local/loco-worker.yaml` to `worker/` and the rest of `loco/local/` to `control-plane/`. Move `clusters/worker/loco-worker.yaml` to `clusters/control-plane/`, and register the worker once the control plane is ready.
 
-For each further worker, copy `worker/` and `clusters/worker/` under new names and set `spec.path` in the copied `loco-worker.yaml`.
+For each further worker, copy `worker/` and `clusters/worker/` under new names and set `spec.path` in the copied `loco-worker.yaml`. Run `locoadm check fleet` before each push.
+
+`locoadm install` and `locoadm upgrade` also take a directory of the repository, such as `fleet/control-plane`, and skip its `kustomization.yaml` and its Flux objects, such as `release.yaml`.
 
 ### Upgrade with Flux
 
@@ -501,7 +517,7 @@ Flux upgrades a release when its values change. After a Secret changes, [restart
 
 ## Install the charts with other tools
 
-`locoadm` and Flux install the same Helm charts, which Helm can also install from the directory `locoadm init` writes, once you [fill in its files](#write-the-settings). Helm does not check for `example.com` values you missed or for settings that disagree between the two charts. Loco tests installation and upgrades through `locoadm`, Flux, the commands of this section and [Argo CD](#install-through-argo-cd).
+`locoadm` and Flux install the same Helm charts, which Helm can also install from the directory `locoadm init` writes, once you [fill in its files](#write-the-settings). Helm does not check for `example.com` values you missed or for settings that disagree between the two charts; run [`locoadm check`](#check-the-settings) on the directory first. Loco tests installation and upgrades through `locoadm`, Flux, the commands of this section and [Argo CD](#install-through-argo-cd).
 
 A release publishes `loco-control-plane` and `loco-worker` at its own version, with its image digests as the default values. Its `release.json` pins the other charts by digest. Every cluster needs the namespace `loco-system`, the Secrets, the Gateway API and Envoy Gateway CRDs and these charts, in this order:
 
@@ -626,7 +642,7 @@ kubectl --context "$context" --namespace loco-system rollout restart deployment/
 [Argo CD](https://argo-cd.readthedocs.io) keeps a cluster in step with a Git repository and corrects drift. The [Argo CD example](https://github.com/team-loco/loco/tree/main/examples/argocd) has one Application for each chart of the [section above](#install-the-charts-with-other-tools), for a control plane and worker on one cluster. Loco tests it with Argo CD 3.6.
 
 1. Install Argo CD in the namespace `argocd`.
-2. Run `locoadm init --single-cluster --name local` and [fill in its files](#write-the-settings).
+2. Run `locoadm init --single-cluster --name local`, [fill in its files](#write-the-settings), and run `locoadm check loco` until it finds nothing. Run it again before each push.
 3. Create the namespaces and the Secrets with the [first two blocks](#install-the-charts-with-other-tools) of the section above and `directory=loco/local`.
 4. In your Git repository, commit `root.yaml` and `apps/` from the example with `loco/local/loco-control-plane.yaml` and `loco/local/loco-worker.yaml`. Replace the repository address and `X.Y.Z`, the Loco version. Keep `loco/local/secrets/` out of Git, or encrypt it with a tool of yours.
 5. For a private repository, [give Argo CD access to it](https://argo-cd.readthedocs.io/en/stable/user-guide/private-repositories/).
