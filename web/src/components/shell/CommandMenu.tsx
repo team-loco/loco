@@ -592,10 +592,11 @@ function PaletteBody({ items: commands, onClose }: { items: readonly PaletteItem
 	const [list, setList] = useState<SubList | null>(null);
 	const resourceItems = useResourceItems(list?.resource === undefined ? query : "", list?.resource);
 	const items = [...commands, ...resourceItems, ...workspaceItems];
-	const highlighted = items.find((item) => item.id === selected)?.to;
-	useEffect(() => {
-		if (highlighted !== undefined) preloadPage(new URL(highlighted, window.location.origin).pathname);
-	}, [highlighted]);
+	const highlight = (id: string) => {
+		setSelected(id);
+		const to = items.find((item) => item.id === id)?.to;
+		if (to !== undefined) preloadPage(to);
+	};
 	const inputRef = useRef<HTMLInputElement>(null);
 	const placeholder = list?.placeholder ?? PLACEHOLDER;
 	const back = () => {
@@ -634,7 +635,7 @@ function PaletteBody({ items: commands, onClose }: { items: readonly PaletteItem
 	return (
 		<Command
 			value={selected}
-			onValueChange={setSelected}
+			onValueChange={highlight}
 			label={placeholder}
 			shouldFilter={false}
 			onKeyDownCapture={(event) => {

@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import { matchPath } from "react-router";
 
 export const pageImporters = {
@@ -24,33 +25,82 @@ type PageName = keyof typeof pageImporters;
 
 const WORKSPACE = "/org/:orgId/wks/:workspaceId";
 
-// Which page's code an address needs, first match wins.
-const PAGE_ROUTES: readonly (readonly [pattern: string, page: PageName])[] = [
-	["/dashboard", "DashboardRedirect"],
-	["/organizations", "Organizations"],
-	["/github/setup", "GitHubSetup"],
-	["/profile", "Settings"],
-	["/tokens", "Tokens"],
-	["/team", "Team"],
-	["/org/:orgId/team", "Team"],
-	["/org/:orgId/audit", "Audit"],
-	["/org/:orgId/settings", "Settings"],
-	["/system/audit", "Audit"],
-	["/system/*", "System"],
-	[WORKSPACE, "Dashboard"],
-	[`${WORKSPACE}/deployments`, "Deployments"],
-	[`${WORKSPACE}/map`, "ServiceMap"],
-	[`${WORKSPACE}/resources`, "Resources"],
-	[`${WORKSPACE}/resource/:resourceId`, "Resource"],
-	[`${WORKSPACE}/secrets`, "Secrets"],
-	[`${WORKSPACE}/previews`, "Previews"],
-	[`${WORKSPACE}/webhooks`, "Webhooks"],
-	[`${WORKSPACE}/observability`, "Observability"],
-	[`${WORKSPACE}/settings`, "Settings"],
-];
+// The addresses each page renders; a page with no link to it lists none.
+const PAGE_PATTERNS: Record<PageName, readonly string[]> = {
+	Deployments: [`${WORKSPACE}/deployments`],
+	Dashboard: [WORKSPACE],
+	ServiceMap: [`${WORKSPACE}/map`],
+	Resources: [`${WORKSPACE}/resources`],
+	Resource: [`${WORKSPACE}/resource/:resourceId`],
+	Observability: [`${WORKSPACE}/observability`],
+	Webhooks: [`${WORKSPACE}/webhooks`],
+	Previews: [`${WORKSPACE}/previews`],
+	Secrets: [`${WORKSPACE}/secrets`],
+	Settings: [`${WORKSPACE}/settings`, "/org/:orgId/settings", "/profile"],
+	Team: ["/org/:orgId/team"],
+	Audit: ["/org/:orgId/audit", "/system/audit"],
+	Tokens: ["/tokens"],
+	System: ["/system/*"],
+	Organizations: ["/organizations"],
+	GitHubSetup: [],
+	DashboardRedirect: ["/dashboard"],
+};
+
+const PAGE_ROUTES = Object.entries(PAGE_PATTERNS).flatMap(([page, patterns]) =>
+	patterns.map((pattern) => ({ page: page as PageName, pattern })),
+);
+
+/** The page whose code an address needs; of several matching patterns the longest, the most specific, wins. */
+export function pageForAddress(address: string): PageName | null {
+	const pathname = address.split(/[?#]/, 1)[0] ?? "";
+	const matches = PAGE_ROUTES.filter(({ pattern }) => matchPath(pattern, pathname) !== null);
+	matches.sort((a, b) => b.pattern.length - a.pattern.length);
+	return matches[0]?.page ?? null;
+}
 
 /** Starts downloading the code of the page an address opens; a failed download is retried when the page renders. */
-export function preloadPage(pathname: string): void {
-	const page = PAGE_ROUTES.find(([pattern]) => matchPath(pattern, pathname) !== null)?.[1];
-	if (page !== undefined) pageImporters[page]().catch(() => undefined);
+export function preloadPage(address: string): void {
+	const page = pageForAddress(address);
+	if (page !== null) pageImporters[page]().catch(() => undefined);
+}
+
+// A page whose code is still downloading this long after it was asked for shows a placeholder.
+const SLOW_MS = 150;
+
+let pendingLoads = 0;
+let slow = false;
+const watchers = new Set<() => void>();
+
+function setSlow(next: boolean) {
+	if (slow === next) return;
+	slow = next;
+	for (const watcher of watchers) watcher();
+}
+
+/** Downloads a page's code for rendering; `useSlowPageLoad` reports a download that outlasts `SLOW_MS`. */
+export async function loadPage<K extends PageName>(name: K): Promise<Awaited<ReturnType<(typeof pageImporters)[K]>>> {
+	pendingLoads += 1;
+	const timer = setTimeout(() => {
+		setSlow(pendingLoads > 0);
+	}, SLOW_MS);
+	try {
+		return (await pageImporters[name]()) as Awaited<ReturnType<(typeof pageImporters)[K]>>;
+	} finally {
+		clearTimeout(timer);
+		pendingLoads -= 1;
+		if (pendingLoads === 0) setSlow(false);
+	}
+}
+
+/** Whether a page being opened has waited on its code for longer than a moment. */
+export function useSlowPageLoad(): boolean {
+	return useSyncExternalStore(
+		(watcher) => {
+			watchers.add(watcher);
+			return () => {
+				watchers.delete(watcher);
+			};
+		},
+		() => slow,
+	);
 }

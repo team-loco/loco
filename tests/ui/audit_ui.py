@@ -136,8 +136,8 @@ with session(out) as browser:
     )
 
     # Reproduce a lazy import that exceeds Playwright's default assertion timeout,
-    # with the workspace's environments arriving while it loads. The shell starts
-    # the download as soon as it mounts.
+    # with the workspace's environments arriving while it loads. The download
+    # starts when the pointer reaches the sidebar link.
     def delayed_audit(route):
         response = route.fetch()
         page.wait_for_timeout(6000)
@@ -145,9 +145,11 @@ with session(out) as browser:
 
     audit_module = re.compile(r"/assets/Audit-[^/]+\.js$")
     page.route(audit_module, delayed_audit, times=1)
+    page.goto(state["ui_url"] + f"/org/{org}/wks/{shared}")
+    audit_link = page.get_by_role("link", name="Audit log", exact=True)
     with page.expect_request(audit_module):
-        page.goto(state["ui_url"] + f"/org/{org}/wks/{shared}")
-    page.get_by_role("link", name="Audit log", exact=True).click()
+        audit_link.hover()
+    audit_link.click()
     assert environments, "the workspace's environments loaded before the click"
     environments[0].continue_()
     page.wait_for_url("**" + audit_path)

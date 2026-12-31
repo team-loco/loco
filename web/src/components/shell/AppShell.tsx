@@ -3,6 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { PageLoading } from "@/components/design/Page";
 import { SidebarInset, SidebarProvider } from "@/components/design/Sidebar";
 import { TooltipProvider } from "@/components/design/Tooltip";
+import { useSlowPageLoad } from "@/lib/lazy-pages";
 import { useStoredValue } from "@/lib/useStorage";
 
 import { AppSidebar } from "./AppSidebar";
@@ -10,12 +11,11 @@ import { OfflineNotice } from "./OfflineNotice";
 import { SuspensionBanner } from "./SuspensionBanner";
 import { TopBar } from "./TopBar";
 import { usePrefetchOnHover } from "./usePrefetchOnHover";
-import { usePreloadPageOnIntent } from "./usePreloadPageOnIntent";
 
 export function AppShell({ children }: { children: ReactNode }) {
 	const [sidebar, setSidebar] = useStoredValue("loco-sidebar", "open");
 	usePrefetchOnHover();
-	usePreloadPageOnIntent();
+	const slowPage = useSlowPageLoad();
 	return (
 		<TooltipProvider>
 			<SidebarProvider
@@ -30,7 +30,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 					<OfflineNotice />
 					<SuspensionBanner />
 					<div className="isolate flex min-w-0 flex-1 flex-col">
-						<Suspense fallback={<PageLoading />}>{children}</Suspense>
+						<Suspense fallback={<PageLoading />}>{slowPage ? <PageLoading /> : children}</Suspense>
 					</div>
 				</SidebarInset>
 			</SidebarProvider>
