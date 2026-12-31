@@ -87,12 +87,13 @@ func startSyncServer(t *testing.T, handler agentv1connect.AgentServiceHandler) a
 	return agentv1connect.NewAgentServiceClient(connect.NewClient(connecthttp.NewTransport(srv.Client(), srv.URL)))
 }
 
-// applyingServer answers the agent's inventory with one valid and one invalid placement, then
+// applyingServer sends one valid and one invalid placement, answers the agent's inventory once told to, then
 // holds the stream until released.
 type applyingServer struct {
 	agentv1connect.UnimplementedAgentServiceHandler
 	application []byte
 	applied     chan struct{}
+	answer      chan struct{}
 	release     chan struct{}
 }
 
@@ -122,6 +123,13 @@ func (s *applyingServer) Sync(_ context.Context, stream agentv1connect.AgentServ
 		}
 	}
 	close(s.applied)
+	<-s.answer
+	keep := &agentv1.SyncResponse{
+		Message: &agentv1.SyncResponse_KeepWorkspaces{KeepWorkspaces: &agentv1.KeepWorkspaces{}},
+	}
+	if err := stream.Send(keep); err != nil {
+		return err
+	}
 	<-s.release
 	return connect.NewError(connect.CodeUnavailable, testAPIGone)
 }
@@ -178,7 +186,12 @@ func TestSyncMetricsFollowTheStreamAndItsApplies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := &applyingServer{application: application, applied: make(chan struct{}), release: make(chan struct{})}
+	server := &applyingServer{
+		application: application,
+		answer:      make(chan struct{}),
+		applied:     make(chan struct{}),
+		release:     make(chan struct{}),
+	}
 	a := syncAgent(t, startSyncServer(t, server), 1)
 	metrics := readMetrics(t, &a.stats)
 	if got := metrics()[metricConnected]; got != 0 {
@@ -194,9 +207,16 @@ func TestSyncMetricsFollowTheStreamAndItsApplies(t *testing.T) {
 		t.Fatal("the API received no apply reports")
 	}
 	open := metrics()
-	for name, want := range map[string]float64{metricConnected: 1, metricApplySuccesses: 1, metricApplyFailures: 1} {
+	for name, want := range map[string]float64{metricConnected: 0, metricApplySuccesses: 1, metricApplyFailures: 1} {
 		if open[name] != want {
-			t.Errorf("%s while the API answers = %v, want %v", name, open[name], want)
+			t.Errorf("%s before the API answers the inventory = %v, want %v", name, open[name], want)
+		}
+	}
+
+	close(server.answer)
+	for deadline := time.Now().Add(metricWait); metrics()[metricConnected] != 1; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("%s stayed 0 after the API answered the inventory", metricConnected)
 		}
 	}
 

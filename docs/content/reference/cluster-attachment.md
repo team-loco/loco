@@ -50,10 +50,10 @@ With [DNS records](installation.md#dns-records) on, the control plane points the
 
 The agent and the API exchange heartbeats, inventories and deployments over one HTTP/2 stream that stays open and carries messages both ways at once. Every proxy between them must pass the agent's messages on as they arrive. Behind a proxy that holds them back, the agent registers but its heartbeats never reach the API, and the region stays unavailable. Hostnames on a Cloudflare Tunnel do this. Give the agent a path to the control plane's gateway that avoids the tunnel.
 
-The agent logs `sync stream connected` once the API answers on the stream. After two heartbeat intervals without an answer it logs a warning that starts with `the API has not answered on the sync stream`:
+The agent logs `sync stream connected` once the API answers its inventory. After two heartbeat intervals without an answer it logs a warning that starts with `the API has not answered the inventory`:
 
 ```sh
-kubectl --context worker-staging logs -n loco-system -l app.kubernetes.io/name=loco-agent
+kubectl --context worker-staging logs -n loco-system -l app.kubernetes.io/name=loco-agent --tail=-1
 ```
 
 ## Renew a pending token

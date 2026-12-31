@@ -18,7 +18,7 @@ import (
 )
 
 // unansweredHeartbeats is how many heartbeat intervals the API may leave a stream unanswered before the agent warns.
-// The API answers every inventory, so a working stream hears from it within seconds.
+// The API answers every inventory with KeepWorkspaces, so a working stream gets one within seconds.
 const unansweredHeartbeats = 2
 
 func (a *Agent) runSync(ctx context.Context) error {
@@ -154,7 +154,7 @@ func (a *Agent) syncLoop(ctx context.Context) (result error) {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-unanswered.C:
-			slog.WarnContext(ctx, "the API has not answered on the sync stream; "+
+			slog.WarnContext(ctx, "the API has not answered the inventory on the sync stream; "+
 				"a proxy or tunnel between the agent and the API may not carry two-way HTTP/2 streams",
 				"control_plane_url", a.cfg.ControlPlaneURL)
 		case err := <-sendErr:
@@ -162,11 +162,12 @@ func (a *Agent) syncLoop(ctx context.Context) (result error) {
 		case err := <-recvErr:
 			return fmt.Errorf("receive sync message: %w", err)
 		case msg := <-received:
-			if a.stats.connected.Swap(1) == 0 {
-				unanswered.Stop()
-				slog.InfoContext(ctx, "sync stream connected")
-			}
 			if keep := msg.GetKeepWorkspaces(); keep != nil {
+				// The API sends pending work unprompted; only this message shows that it receives what the agent sends.
+				if a.stats.connected.Swap(1) == 0 {
+					unanswered.Stop()
+					slog.InfoContext(ctx, "sync stream connected")
+				}
 				queuePrune(prunes, keep)
 				continue
 			}
