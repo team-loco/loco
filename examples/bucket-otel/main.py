@@ -8,7 +8,6 @@ import boto3
 from botocore.exceptions import ClientError, ConnectionError, HTTPClientError
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
-from opentelemetry import metrics
 
 # `opentelemetry-instrument` (see the Dockerfile) sets up the SDK from the OTEL_*
 # variables Loco injects and instruments FastAPI, botocore and logging. The logging
@@ -16,14 +15,6 @@ from opentelemetry import metrics
 # the app adds no stdout handler: Loco would collect each line a second time.
 log = logging.getLogger("bucket-otel")
 log.setLevel(logging.INFO)
-
-meter = metrics.get_meter("bucket-otel")
-uploads = meter.create_counter(
-    "bucket_otel.uploads", unit="{upload}", description="Files uploaded"
-)
-upload_size = meter.create_histogram(
-    "bucket_otel.upload.size", unit="By", description="Size of uploaded files"
-)
 
 BucketName = os.environ["S3_BUCKET"]
 s3 = boto3.client(
@@ -51,8 +42,6 @@ def upload(file: Annotated[UploadFile, File()], tmp: Annotated[bool, Form()] = F
     key = ("tmp/" if tmp else "") + name
     s3.put_object(Bucket=BucketName, Key=key, Body=file.file)
     size = s3.head_object(Bucket=BucketName, Key=key)["ContentLength"]
-    uploads.add(1, {"folder": "tmp" if tmp else "root"})
-    upload_size.record(size)
     log.info("uploaded %s (%d bytes)", key, size)
     return {"key": key, "size": size}
 
@@ -154,8 +143,6 @@ def load(
     try:
         for k in keys:
             s3.put_object(Bucket=BucketName, Key=k, Body=body)
-            uploads.add(1, {"folder": "load"})
-            upload_size.record(size)
         for k in keys:
             s3.get_object(Bucket=BucketName, Key=k)["Body"].read()
     finally:

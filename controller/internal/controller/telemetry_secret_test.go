@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -89,7 +90,7 @@ func TestMountedSecretReplacesOnlyItsOpenTelemetryDefault(t *testing.T) {
 			r, _, _ := telemetrySecretFixture(t, app, name)
 			dep := mountTelemetryDeployment(t, r, app)
 			for _, injected := range injectedOpenTelemetryVars {
-				if injected == name {
+				if slices.Contains(replacedDefaults(name), injected) {
 					requireNoEnv(t, dep, injected)
 				} else {
 					requireSingleEnv(t, dep, injected, injectedValue(app, injected))

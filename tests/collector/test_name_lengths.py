@@ -1,18 +1,16 @@
 import pytest
 from helpers import post_otlp, read_output, run_collector
 from test_route_tenancy import SIGNALS, attributes, flatten
-from test_sdk_resource import otlp_pipeline
+from test_sdk_resource import APP_SIGNALS, otlp_pipeline
 
 LIMIT = 1024
 SCOPES = {
     "traces": ("resourceSpans", "scopeSpans", "spans"),
     "logs": ("resourceLogs", "scopeLogs", "logRecords"),
-    "metrics": ("resourceMetrics", "scopeMetrics", "metrics"),
 }
 RECORD_NAMES = {
     "traces": ["name"],
     "logs": [],
-    "metrics": ["name", "description", "unit"],
 }
 # Each case: a name as sent, and as stored. The limit falls inside a two-byte character of "characters".
 NAMES = {
@@ -24,7 +22,7 @@ NAMES = {
 
 
 @pytest.mark.parametrize("collector", ["workload-collector", "node-collector-agent"])
-@pytest.mark.parametrize("signal", list(SIGNALS))
+@pytest.mark.parametrize("signal", APP_SIGNALS)
 def test_otlp_entry_points_cut_names_to_1_kib(
     worker_relays, tmp_path, collector, signal
 ):

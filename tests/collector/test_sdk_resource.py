@@ -2,6 +2,8 @@ import pytest
 from helpers import post_otlp, read_output, run_collector
 from test_route_tenancy import SIGNALS, attributes, flatten
 
+APP_SIGNALS = ("traces", "logs")
+
 # What OpenTelemetry SDK resource detectors and an app set on its resource.
 SENT = {
     "service.name": "checkout",
@@ -35,7 +37,7 @@ SENT = {
 
 
 @pytest.mark.parametrize("collector", ["workload-collector", "node-collector-agent"])
-@pytest.mark.parametrize("signal", list(SIGNALS))
+@pytest.mark.parametrize("signal", APP_SIGNALS)
 def test_otlp_entry_points_drop_sdk_detector_attributes(
     worker_relays, tmp_path, collector, signal
 ):
@@ -60,29 +62,7 @@ def test_otlp_entry_points_drop_sdk_detector_attributes(
         "custom.team": "payments",
         "loco.region": "local-1",
     }
-    if signal == "metrics":
-        kept["service.instance.id"] = SENT["service.instance.id"]
     assert flatten(exported[0][0]["attributes"]) == kept
-
-
-def test_processes_of_one_pod_keep_separate_metric_resources(worker_relays, tmp_path):
-    """Two processes of one pod export the same counter; service.instance.id keeps them apart."""
-    relay = worker_relays["workload-collector"]
-    config = otlp_pipeline(relay, relay["service"]["pipelines"]["metrics"], "metrics")
-    _, payload, records = SIGNALS["metrics"]
-    resources = [
-        payload(
-            {"attributes": attributes({**SENT, "service.instance.id": instance})}, []
-        )["resourceMetrics"][0]
-        for instance in ("worker-1", "worker-2")
-    ]
-    with run_collector(tmp_path, config, "workload-collector") as running:
-        post_otlp(running, "metrics", {"resourceMetrics": resources})
-        exported = read_output(running, records, 2)
-    assert sorted(
-        flatten(resource["attributes"])["service.instance.id"]
-        for resource, _ in exported
-    ) == ["worker-1", "worker-2"]
 
 
 def otlp_pipeline(relay, pipeline, signal):

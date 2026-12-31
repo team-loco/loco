@@ -239,7 +239,7 @@ envoyProxy:
     limits:
       memory: 1Gi
   statsFlushInterval: 60s
-  # Envoy metric names the workload collector stores; it drops the gateway's other stats.
+  # Envoy metric names the workload collector stores; it drops every other metric, including all that apps send.
   # The console's traffic charts and loco metrics read these.
   # @schema minItems: 1; uniqueItems: true
   metrics:
@@ -818,12 +818,11 @@ nodeCollector:
           - key: gateway.envoyproxy.io/owning-gateway-namespace
             action: delete
       # Every OTLP entry point deletes what SDK resource detectors add, and any k8s. key an app sets
-      # itself, right after the client's tenancy; k8s_attributes then adds the pod's own. Metrics keep
-      # service.instance.id, which keeps each process's cumulative series apart. The names an app gives its
-      # scopes, spans and metrics, and a metric's description and unit, are cut to 1 KiB.
+      # itself, right after the client's tenancy; k8s_attributes then adds the pod's own. The names an app
+      # gives its scopes and spans are cut to 1 KiB.
       transform/sdk_resource: &sdkResource
         error_mode: ignore
-        metric_statements:
+        log_statements:
           - &sdkDetectorKeys
             context: resource
             statements:
@@ -834,24 +833,16 @@ nodeCollector:
               - delete_matching_keys(attributes, "^telemetry\\.(sdk|distro)\\.")
               - delete_matching_keys(attributes, "^container\\.id$")
               - delete_matching_keys(attributes, "^k8s\\.")
+          - &sdkInstanceID
+            context: resource
+            statements:
+              - delete_key(attributes, "service.instance.id")
           - &scopeNames
             context: scope
             statements:
               # Lengths are in bytes; true keeps the cut between characters.
               - set(name, Substring(name, 0, 1024, true)) where Len(name) > 1024
               - set(version, Substring(version, 0, 1024, true)) where Len(version) > 1024
-          - context: metric
-            statements:
-              - set(name, Substring(name, 0, 1024, true)) where Len(name) > 1024
-              - set(description, Substring(description, 0, 1024, true)) where Len(description) > 1024
-              - set(unit, Substring(unit, 0, 1024, true)) where Len(unit) > 1024
-        log_statements:
-          - *sdkDetectorKeys
-          - &sdkInstanceID
-            context: resource
-            statements:
-              - delete_key(attributes, "service.instance.id")
-          - *scopeNames
         trace_statements:
           - *sdkDetectorKeys
           - *sdkInstanceID
@@ -1207,8 +1198,6 @@ workloadCollector:
               - set(attributes["loco.resource.id"], cache["bucket"]) where cache["bucket"] != nil
         metric_statements:
           - context: datapoint
-            statements: *dropRecordTenancy
-          - context: datapoint
             conditions: *envoyResource
             statements:
               - set(cache["cluster"], attributes["envoy.cluster_name"])
@@ -1258,7 +1247,7 @@ workloadCollector:
           processors: [memory_limiter, resource/strip_tenancy, transform/sdk_resource, k8s_attributes/connection, transform/envoy_tenancy, groupbyattrs/tenancy, k8s_attributes/route_namespace, transform/platform_services, transform/replica, transform/workload_logs, resource/region]
         metrics:
           receivers: [otlp]
-          processors: [memory_limiter, resource/strip_tenancy, transform/sdk_resource, k8s_attributes/connection, transform/envoy_tenancy, groupbyattrs/tenancy, k8s_attributes/route_namespace, transform/platform_services, transform/replica, resource/region]
+          processors: [memory_limiter, resource/strip_tenancy, k8s_attributes/connection, transform/envoy_tenancy, groupbyattrs/tenancy, k8s_attributes/route_namespace, transform/platform_services, resource/region]
         traces:
           receivers: [otlp, jaeger, zipkin]
           processors: [memory_limiter, resource/strip_tenancy, transform/sdk_resource, k8s_attributes/connection, transform/envoy_tenancy, groupbyattrs/tenancy, k8s_attributes/route_namespace, transform/platform_services, transform/replica, transform/workload_spans, resource/region]

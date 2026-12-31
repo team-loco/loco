@@ -122,7 +122,10 @@ SIGNALS = {
 
 @pytest.fixture(scope="module", params=list(SIGNALS))
 def route_records(request, worker_relays, tmp_path_factory):
-    """Send one record from a gateway and one from another pod, both naming a route and forging tenancy."""
+    """Send one record from a gateway and one from another pod, both naming a route and forging tenancy.
+
+    Metrics forge nothing: only the gateway's reach the transform.
+    """
     signal = request.param
     cluster, payload, records = SIGNALS[signal]
     transform = worker_relays["workload-collector"]["processors"][
@@ -146,7 +149,8 @@ def route_records(request, worker_relays, tmp_path_factory):
     if signal == "logs":
         # Local 503 replies have a matched route but no upstream cluster.
         route += "/match/0/app_example_test"
-    record = attributes({**FORGED, cluster: route})
+    forged = {} if signal == "metrics" else FORGED
+    record = attributes({**forged, cluster: route})
     directory = tmp_path_factory.mktemp(signal)
     with run_collector(directory, config, "workload-collector") as collector:
         for resource in ({GATEWAY_LABEL: "loco"}, {"service.name": "dependency"}):
