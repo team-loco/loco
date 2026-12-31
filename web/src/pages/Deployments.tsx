@@ -6,6 +6,7 @@ import { listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentSe
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 
 import { DataTable, useDataTable } from "@/components/design/DataTable";
+import { NoEnvironments } from "@/components/NoEnvironments";
 import { EmptyState } from "@/components/design/EmptyState";
 import { ErrorState } from "@/components/design/ErrorState";
 import { withCode } from "@/components/design/InlineCode";
@@ -37,9 +38,7 @@ export function Deployments() {
 		return (
 			<Page>
 				<PageHeader title="Deployments" />
-				<Section>
-					<EmptyState title="No environments yet" />
-				</Section>
+				<NoEnvironments />
 			</Page>
 		);
 	return (

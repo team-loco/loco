@@ -11,6 +11,7 @@ import { Button } from "@/components/design/Button";
 import { type DataColumn, CellText, DataTable, useDataTable } from "@/components/design/DataTable";
 import { EmptyState } from "@/components/design/EmptyState";
 import { ErrorState, PartialError } from "@/components/design/ErrorState";
+import { InlineCode } from "@/components/design/InlineCode";
 import { SearchInput } from "@/components/design/SearchInput";
 import { Spinner } from "@/components/design/Spinner";
 import { TimeAgo } from "@/components/design/TableCells";
@@ -118,7 +119,8 @@ export function ObjectBrowser({
 	} else if (entries.length === 0 && bucketTop) {
 		body = (
 			<EmptyState icon={<FolderOpenIcon />} title="No objects yet">
-				Use an S3 client with the bucket's connection details to upload objects.
+				Upload a file with <InlineCode>{`loco bucket upload ${resource.name} <file>`}</InlineCode>, or use an S3 client
+				with the bucket's connection details.
 			</EmptyState>
 		);
 	} else if (entries.length === 0) {

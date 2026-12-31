@@ -249,7 +249,10 @@ export function JobRuns({
 						onRowClick={(row) => void setState({ run: row.original.id })}
 						rowAction="navigate"
 						empty={
-							<EmptyState icon={<SearchXIcon />} title={filtered ? "No runs match" : "No runs yet"}>
+							<EmptyState
+								icon={filtered ? <SearchXIcon /> : undefined}
+								title={filtered ? "No runs match" : "No runs yet"}
+							>
 								{filtered ? "Try another result or region." : emptyDescription}
 							</EmptyState>
 						}
