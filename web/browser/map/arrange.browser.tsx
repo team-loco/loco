@@ -270,7 +270,7 @@ test("a reader sees the arrangement without its controls", async () => {
 	await button("web, Web app").click();
 	const details = page.getByRole("dialog");
 	await expect.element(details.getByRole("link", { name: "Open web" })).toBeVisible();
-	await expect.element(details.getByRole("group", { name: "Icon", exact: true })).not.toBeInTheDocument();
+	await expect.element(details.getByRole("group", { name: "Icon" })).not.toBeInTheDocument();
 	await userEvent.keyboard("{Escape}");
 	await drag("api", 700, 60);
 	await expect.element(button("Save layout")).not.toBeInTheDocument();
@@ -401,10 +401,7 @@ test("an icon picked back while a save is on its way is still unsaved after it",
 	await userEvent.keyboard("{Escape}");
 	await button("Save layout").click();
 	await button("web, Web app").click();
-	await page
-		.getByRole("group", { name: "Icon", exact: true })
-		.getByRole("button", { name: "Service", exact: true })
-		.click();
+	await page.getByRole("group", { name: "Icon" }).getByRole("button", { name: "Service", exact: true }).click();
 	await userEvent.keyboard("{Escape}");
 	reply.resolve();
 	await expect.element(page.getByText("1 unsaved change")).toBeVisible();
