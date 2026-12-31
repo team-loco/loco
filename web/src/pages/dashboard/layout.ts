@@ -10,8 +10,8 @@ export const MIN_COLUMNS = 3;
 export const MAX_WIDGETS = 30;
 const TILES_PER_ROW = 5;
 
-/** A widget's section as tall as its row, its header as tall as one with a button: the cards beside each other line up. */
-export const ROW_SECTION = "[&>section]:h-full [&>section>div:first-child]:min-h-9 [&>section>div:last-child]:flex-1";
+/** A widget as tall as its row, its header as tall as one with a button: the cards beside each other line up. */
+export const ROW_SECTION = "*:h-full [&>section>div:first-child]:min-h-9 [&>section>div:last-child]:flex-1";
 
 export function isTile(widget: DashboardWidget): boolean {
 	return widget.columns === MIN_COLUMNS && widgetKind(widget)?.tile === true;

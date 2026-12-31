@@ -58,7 +58,7 @@ export function ResizeHandle({
 				aria-valuemax={ROW_COLUMNS}
 				aria-valuetext={width}
 				title="Drag to resize"
-				className="flex size-7 cursor-ew-resize touch-none items-center justify-center rounded-md text-fg3 outline-none hover:bg-panel2 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+				className="flex size-7 cursor-ew-resize touch-none items-center justify-center rounded-md text-fg3 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
 				onKeyDown={(event) => {
 					const step = KEY_STEPS[event.key];
 					if (step === undefined) return;

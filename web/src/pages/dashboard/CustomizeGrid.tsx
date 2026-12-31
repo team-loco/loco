@@ -146,7 +146,7 @@ function Cell({
 					{children}
 				</div>
 				{/* Stacked widgets fill the width whatever their columns. */}
-				<div className="absolute right-2 bottom-2 z-10 hidden @4xl:flex">
+				<div className="absolute right-4 bottom-4 z-10 hidden @4xl:flex">
 					<ResizeHandle label={label} columns={widget.columns} disabled={disabled} onResize={onResize} />
 				</div>
 			</div>
