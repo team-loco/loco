@@ -41,6 +41,7 @@ export default defineConfig({
 	},
 	test: {
 		include: ["browser/**/*.browser.tsx"],
+		setupFiles: ["browser/setup.ts"],
 		retry: 0,
 		browser: {
 			enabled: true,

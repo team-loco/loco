@@ -12,11 +12,11 @@ import { ThemeProvider } from "@/lib/ThemeProvider";
 import { renderApp } from "../fixture";
 import { base, renderShell, shellApi } from "./controls-fixture";
 
-// The browser reports a data-saving connection, so the idle download of the other pages stays off.
-function saveData() {
-	Object.defineProperty(navigator, "connection", { value: { saveData: true }, configurable: true });
+// The setup file reports a data-saving connection; this one reports a normal connection.
+function ordinaryConnection() {
+	Object.defineProperty(navigator, "connection", { value: { saveData: false }, configurable: true });
 	onTestFinished(() => {
-		Reflect.deleteProperty(navigator, "connection");
+		Object.defineProperty(navigator, "connection", { value: { saveData: true }, configurable: true });
 	});
 }
 
@@ -34,7 +34,6 @@ function spyOnImporters() {
 const sidebar = () => page.elementLocator(document.querySelector('[data-slot="sidebar-content"]')!);
 
 test("opening the shell downloads no page's code, and a sidebar link's page downloads when the pointer reaches it", async () => {
-	saveData();
 	const importer = spyOnImporters();
 	await renderShell();
 	const resources = sidebar().getByRole("link", {
@@ -51,7 +50,6 @@ test("opening the shell downloads no page's code, and a sidebar link's page down
 });
 
 test("keyboard focus on a sidebar link downloads that page's code", async () => {
-	saveData();
 	const importer = spyOnImporters();
 	await renderShell();
 	const resources = sidebar().getByRole("link", {
@@ -64,7 +62,6 @@ test("keyboard focus on a sidebar link downloads that page's code", async () => 
 });
 
 test("highlighting a page in the command palette downloads that page's code", async () => {
-	saveData();
 	const importer = spyOnImporters();
 	await renderShell();
 	await page.getByRole("button", { name: "Search and run commands" }).click();
@@ -76,7 +73,6 @@ test("highlighting a page in the command palette downloads that page's code", as
 });
 
 test("a click on a page whose code is still downloading shows the page placeholder, then the page", async () => {
-	saveData();
 	const real = await import("@/pages/Resources");
 	let release = () => {};
 	const gate = new Promise<void>((resolve) => {
@@ -132,7 +128,8 @@ test("an address maps to the page that renders it, the system audit log to Audit
 	expect(pageForAddress("/nowhere")).toBeNull();
 });
 
-test("the other pages download once no request is in flight, and not on a data-saving connection", async () => {
+test("the other pages download once no request is in flight", async () => {
+	ordinaryConnection();
 	const order: string[] = [];
 	for (const name of Object.keys(pageImporters) as (keyof typeof pageImporters)[]) {
 		const original = pageImporters[name];
@@ -172,7 +169,6 @@ test("the other pages download once no request is in flight, and not on a data-s
 });
 
 test("a data-saving connection downloads no other page", async () => {
-	saveData();
 	const importer = spyOnImporters();
 	await preloadRemainingPages(new AbortController().signal, new QueryClient());
 	for (const name of Object.keys(pageImporters)) expect(importer(name)).not.toHaveBeenCalled();
