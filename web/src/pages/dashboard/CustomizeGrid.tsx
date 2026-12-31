@@ -1,52 +1,77 @@
 import {
-	closestCenter,
 	DndContext,
+	DragOverlay,
 	KeyboardSensor,
 	MouseSensor,
 	TouchSensor,
 	useSensor,
 	useSensors,
 	type Announcements,
+	type ClientRect,
+	type CollisionDetection,
 	type KeyboardCoordinateGetter,
 	type UniqueIdentifier,
 } from "@dnd-kit/core";
 import { SortableContext, useSortable } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
 import type { DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
 import { GripVerticalIcon, SettingsIcon, XIcon } from "lucide-react";
+import { MotionConfig, motion, useReducedMotion, type MotionStyle } from "motion/react";
 import { parseAsString, useQueryStates } from "nuqs";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/design/Button";
 import { cn } from "@/lib/utils";
 
 import { ROW_SECTION, isTile, moveWidget, removeWidget, resizeWidget, spans } from "./layout";
 import { RangeMenu } from "./RangeMenu";
-import { ResizeHandle } from "./ResizeHandle";
+import { ResizeHandle, type Pull } from "./ResizeHandle";
 import { SettingsSheet } from "./SettingsSheet";
 import { WidgetView } from "./WidgetView";
 import { deploysParam, widgetKind, type DashboardScope } from "./widgets";
 
-/** Widgets stay in place during a drag: their sizes differ, so a preview of the new order would overlap them. */
+/** The grid lays out the order a drop would give, so the sortable moves nothing itself. */
 const holdStill = () => null;
+
+const measuredOnce = { disabled: true };
+
+const SLIDE = { type: "spring", duration: 0.35, bounce: 0.1 } as const;
 
 const ORDER_STEPS: Partial<Record<string, number>> = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
 
-/** The arrow keys step through the widgets in reading order, which reaches every place whatever the sizes. */
-const stepInOrder: KeyboardCoordinateGetter = (event, { context: { active, over, collisionRect, droppableRects } }) => {
-	const step = ORDER_STEPS[event.code];
-	if (step === undefined) return undefined;
-	event.preventDefault();
-	const items = (active?.data.current?.["sortable"] as { items: UniqueIdentifier[] } | undefined)?.items ?? [];
-	const next = items[items.indexOf(over?.id ?? active?.id ?? "") + step];
-	const target = next === undefined ? undefined : droppableRects.get(next);
-	if (target === undefined || collisionRect === null) return undefined;
-	// Centred on the target, so that it is the widget the drag is over.
-	return {
-		x: target.left + (target.width - collisionRect.width) / 2,
-		y: target.top + (target.height - collisionRect.height) / 2,
+/**
+ * Where a drag would drop: the place nearest the pointer, or the one the arrow keys stepped to in reading order, which
+ * reaches every place whatever the sizes. Places are measured once, as the drag starts, so the widgets sliding under a
+ * still pointer never change the answer.
+ */
+function dropPlace() {
+	let stepped: UniqueIdentifier | undefined;
+	const step: KeyboardCoordinateGetter = (event, { context: { active, over, collisionRect, droppableRects } }) => {
+		const by = ORDER_STEPS[event.code];
+		if (by === undefined) return undefined;
+		event.preventDefault();
+		const items = (active?.data.current?.["sortable"] as { items: UniqueIdentifier[] } | undefined)?.items ?? [];
+		const next = items[items.indexOf(over?.id ?? active?.id ?? "") + by];
+		const target = next === undefined ? undefined : droppableRects.get(next);
+		if (target === undefined || collisionRect === null) return undefined;
+		stepped = next;
+		// The lifted copy goes to the middle of the place.
+		return {
+			x: target.left + (target.width - collisionRect.width) / 2,
+			y: target.top + (target.height - collisionRect.height) / 2,
+		};
 	};
-};
+	const detect: CollisionDetection = ({ active, pointerCoordinates, droppableRects }) => {
+		if (pointerCoordinates === null) return [{ id: stepped ?? active.id }];
+		const { x, y } = pointerCoordinates;
+		const distance = ({ left, right, top, bottom }: ClientRect) =>
+			Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom));
+		return [...droppableRects].toSorted(([, a], [, b]) => distance(a) - distance(b)).map(([id]) => ({ id }));
+	};
+	const reset = () => {
+		stepped = undefined;
+	};
+	return { step, detect, reset };
+}
 
 /** Each widget's name, numbered from the second of its kind. */
 function widgetLabels(widgets: readonly DashboardWidget[]): Map<UniqueIdentifier, string> {
@@ -78,6 +103,8 @@ function Cell({
 	widget,
 	label,
 	span,
+	order,
+	arrangement,
 	disabled,
 	onResize,
 	onRemove,
@@ -87,6 +114,10 @@ function Cell({
 	widget: DashboardWidget;
 	label: string;
 	span: number;
+	/** The widget's place in the grid. */
+	order: number;
+	/** Every widget's place and width as one string; the widget slides when it changes. */
+	arrangement: string;
 	disabled: boolean;
 	onResize: (columns: number) => void;
 	onRemove: () => void;
@@ -94,29 +125,30 @@ function Cell({
 	controls: ReactNode;
 	children: ReactNode;
 }) {
-	const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, isDragging, isOver } = useSortable({
+	const { setNodeRef, setActivatorNodeRef, attributes, listeners, isDragging } = useSortable({
 		id: widget.id,
 		disabled,
+		resizeObserverConfig: measuredOnce,
 	});
+	const [pull, setPull] = useState<Pull>();
+	const drawnColumns = span / 5;
+	// How far the dragged corner is past the widget's own edge, which moves in whole columns.
+	const stretchPx = pull === undefined ? 0 : (pull.columns - drawnColumns) * pull.columnPx;
 	return (
-		<div
+		<motion.div
 			ref={setNodeRef}
+			layout="position"
+			layoutDependency={arrangement}
 			role="group"
 			aria-label={`${label} widget`}
 			className={cn(
 				"relative col-span-full min-w-0 p-1.5 @4xl:[grid-column:span_var(--span)]",
 				isTile(widget) && "@lg:col-span-30",
-				isDragging && "z-30",
+				pull !== undefined && "z-10",
 			)}
-			style={{ "--span": span, transform: CSS.Translate.toString(transform) } as CSSProperties}
+			style={{ "--span": span, order } as MotionStyle}
 		>
-			<div
-				className={cn(
-					"flex h-full flex-col gap-1 rounded-card border border-dashed border-line2 p-2",
-					isDragging && "bg-background shadow-overlay",
-					isOver && !isDragging && "border-solid border-foreground bg-panel2",
-				)}
-			>
+			<div className={cn("flex h-full flex-col gap-1 border border-transparent p-2", isDragging && "opacity-30")}>
 				<div className="@container flex items-center justify-between">
 					<Button
 						ref={setActivatorNodeRef}
@@ -145,10 +177,40 @@ function Cell({
 				<div inert className={cn("min-w-0 flex-1", ROW_SECTION)}>
 					{children}
 				</div>
+			</div>
+			<div
+				className={cn(
+					"pointer-events-none absolute inset-1.5 z-10 rounded-card border border-dashed border-line2",
+					pull === undefined ? "transition-[right] duration-200 motion-reduce:transition-none" : "border-fg3",
+					isDragging && "border-solid bg-foreground/5",
+				)}
+				style={{ right: `calc(0.375rem - ${stretchPx.toString()}px)` }}
+			>
 				{/* Stacked widgets fill the width whatever their columns. */}
-				<div className="absolute right-4 bottom-4 z-10 hidden @4xl:flex">
-					<ResizeHandle label={label} columns={widget.columns} disabled={disabled} onResize={onResize} />
+				<div className="pointer-events-auto absolute right-2 bottom-2 hidden @4xl:flex">
+					<ResizeHandle
+						label={label}
+						columns={widget.columns}
+						drawnColumns={drawnColumns}
+						disabled={disabled}
+						onResize={onResize}
+						onPull={setPull}
+					/>
 				</div>
+			</div>
+		</motion.div>
+	);
+}
+
+/** The copy of a widget that follows the pointer. */
+function Lifted({ children }: { children: ReactNode }) {
+	return (
+		<div inert className="h-full cursor-grabbing p-1.5">
+			<div className="flex h-full flex-col gap-1 overflow-hidden rounded-card border border-line2 bg-background p-2 shadow-overlay">
+				<Button variant="ghost" size="icon-sm">
+					<GripVerticalIcon />
+				</Button>
+				<div className={cn("min-w-0 flex-1", ROW_SECTION)}>{children}</div>
 			</div>
 		</div>
 	);
@@ -170,10 +232,11 @@ export function CustomizeGrid({
 	disabled: boolean;
 	onEdit: (change: (draft: DashboardWidget[]) => DashboardWidget[]) => void;
 }) {
+	const [place] = useState(dropPlace);
 	const sensors = useSensors(
 		useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
 		useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
-		useSensor(KeyboardSensor, { coordinateGetter: stepInOrder }),
+		useSensor(KeyboardSensor, { coordinateGetter: place.step }),
 	);
 	// The widget whose settings are open.
 	const [configuring, setConfiguring] = useState<string>();
@@ -191,65 +254,93 @@ export function CustomizeGrid({
 		onEdit((draft) => draft.map((widget) => (widget.id === next.id ? next : widget)));
 	};
 	const labels = widgetLabels(widgets);
-	const shares = spans(widgets);
+	// The widget being dragged, and the one whose place it takes.
+	const [drag, setDrag] = useState<{ id: string; overId: string }>();
+	const lifted = widgets.find((widget) => widget.id === drag?.id);
+	const placed = drag === undefined ? widgets : moveWidget(widgets, drag.id, drag.overId);
+	const shares = spans(placed);
+	const arrangement = placed.map((widget) => `${widget.id}:${widget.columns.toString()}`).join();
+	const reducedMotion = useReducedMotion();
 	return (
 		<DndContext
 			sensors={sensors}
-			collisionDetection={closestCenter}
+			collisionDetection={place.detect}
 			accessibility={{ announcements: announcements(labels) }}
+			onDragStart={({ active }) => {
+				place.reset();
+				setDrag({ id: String(active.id), overId: String(active.id) });
+			}}
+			onDragOver={({ active, over }) => {
+				if (over !== null) setDrag({ id: String(active.id), overId: String(over.id) });
+			}}
+			onDragCancel={() => {
+				setDrag(undefined);
+			}}
 			onDragEnd={({ active, over }) => {
+				setDrag(undefined);
 				if (over !== null) onEdit((draft) => moveWidget(draft, String(active.id), String(over.id)));
 			}}
 		>
 			<SortableContext items={widgets.map((widget) => widget.id)} strategy={holdStill}>
-				<div className="@container">
-					<div data-columns className="-m-1.5 grid grid-cols-60">
-						{widgets.map((widget, i) => (
-							<Cell
-								key={widget.id}
-								widget={widget}
-								label={labels.get(widget.id)!}
-								span={shares[i]!}
-								disabled={disabled}
-								onResize={(columns) => {
-									onEdit((draft) => resizeWidget(draft, widget.id, columns));
-								}}
-								onRemove={() => {
-									onEdit((draft) => removeWidget(draft, widget.id));
-								}}
-								controls={
-									<>
-										{widgetKind(widget)?.followsRange === true && (
-											<RangeMenu
-												label={labels.get(widget.id)!}
-												widget={widget}
-												scope={scope}
-												disabled={disabled}
-												onChange={change}
-											/>
-										)}
-										{widgetKind(widget)?.settings !== undefined && (
-											<Button
-												variant="ghost"
-												size="icon-sm"
-												disabled={disabled}
-												aria-label={`${labels.get(widget.id)!} settings`}
-												onClick={() => {
-													setConfiguring(widget.id);
-												}}
-											>
-												<SettingsIcon />
-											</Button>
-										)}
-									</>
-								}
-							>
-								<WidgetView widget={widget} scope={scope} />
-							</Cell>
-						))}
+				<MotionConfig reducedMotion="user" transition={SLIDE}>
+					<div className="@container">
+						<div data-columns className="-m-1.5 grid grid-cols-60">
+							{widgets.map((widget) => (
+								<Cell
+									key={widget.id}
+									widget={widget}
+									label={labels.get(widget.id)!}
+									span={shares[placed.indexOf(widget)]!}
+									order={placed.indexOf(widget)}
+									arrangement={arrangement}
+									disabled={disabled}
+									onResize={(columns) => {
+										onEdit((draft) => resizeWidget(draft, widget.id, columns));
+									}}
+									onRemove={() => {
+										onEdit((draft) => removeWidget(draft, widget.id));
+									}}
+									controls={
+										<>
+											{widgetKind(widget)?.followsRange === true && (
+												<RangeMenu
+													label={labels.get(widget.id)!}
+													widget={widget}
+													scope={scope}
+													disabled={disabled}
+													onChange={change}
+												/>
+											)}
+											{widgetKind(widget)?.settings !== undefined && (
+												<Button
+													variant="ghost"
+													size="icon-sm"
+													disabled={disabled}
+													aria-label={`${labels.get(widget.id)!} settings`}
+													onClick={() => {
+														setConfiguring(widget.id);
+													}}
+												>
+													<SettingsIcon />
+												</Button>
+											)}
+										</>
+									}
+								>
+									<WidgetView widget={widget} scope={scope} />
+								</Cell>
+							))}
+						</div>
 					</div>
-				</div>
+				</MotionConfig>
 			</SortableContext>
+			<DragOverlay {...(reducedMotion === true && { dropAnimation: null })}>
+				{lifted !== undefined && (
+					<Lifted>
+						<WidgetView widget={lifted} scope={scope} />
+					</Lifted>
+				)}
+			</DragOverlay>
 			{configured !== undefined && (
 				<SettingsSheet
 					label={labels.get(configured.id)!}

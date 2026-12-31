@@ -112,6 +112,25 @@ test("a widget moves by mouse", async () => {
 	await expect.poll(() => names().slice(0, 3)).toEqual(["Errors", "Bandwidth out", "Requests"]);
 });
 
+test("the other widgets make room during a drag, and Escape puts them back", async () => {
+	const { api } = await customize();
+	const left = (name: string) => widget(name).element().getBoundingClientRect().left;
+	const from = centre(button("Move Requests").element());
+	const to = centre(button("Move Bandwidth out").element());
+	// One call for each step: the drag renders between them.
+	await userEvent.pointer([{ keys: "[MouseLeft>]", coords: from }]);
+	await userEvent.pointer([{ coords: { x: from.x + 10, y: from.y } }]);
+	await userEvent.pointer([{ coords: to }]);
+	await expect
+		.poll(() => left("Errors") < left("Bandwidth out") && left("Bandwidth out") < left("Requests"))
+		.toBe(true);
+	await userEvent.keyboard("{Escape}");
+	await userEvent.pointer([{ keys: "[/MouseLeft]" }]);
+	await expect.poll(() => left("Requests") < left("Errors") && left("Errors") < left("Bandwidth out")).toBe(true);
+	await expect.element(bar()).not.toBeInTheDocument();
+	expect(api.requests(UserService, "updatePreferences")).toHaveLength(0);
+});
+
 const handle = (name: string) => page.getByRole("slider", { name: `Resize ${name}`, exact: true });
 
 test("a widget is resized with the arrow keys, between 3 and 12 columns", async () => {
