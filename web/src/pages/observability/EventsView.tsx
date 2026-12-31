@@ -284,6 +284,7 @@ export function EventsView() {
 					<Pager
 						{...shown}
 						total={items.length}
+						pending={page.query.isPending}
 						pageSizes={PAGE_SIZES}
 						pageSize={params.size}
 						onPageSize={(size) => {

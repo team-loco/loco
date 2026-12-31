@@ -1,4 +1,4 @@
-import { shareRecentAnswers } from "@/lib/query-policy";
+import { MUTATION_DEFAULTS, shareRecentAnswers } from "@/lib/query-policy";
 import { type DescService, type MessageInitShape, type MessageShape } from "@bufbuild/protobuf";
 import {
 	Code,
@@ -233,7 +233,7 @@ export async function renderApp(
 		path = "*",
 	}: { api?: FakeApi; route?: string; path?: string | readonly string[] } = {},
 ) {
-	const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: MUTATION_DEFAULTS } });
 	shareRecentAnswers(queryClient);
 	onTestFinished(async () => {
 		await cleanup();

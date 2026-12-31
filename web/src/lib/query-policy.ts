@@ -24,3 +24,6 @@ export function shareRecentAnswers(queryClient: QueryClient): void {
 		staleTime: WORKSPACE_STALE_MS,
 	});
 }
+
+/** Mutations run while the browser reports offline and fail at once. */
+export const MUTATION_DEFAULTS = { retry: false, networkMode: "always" } as const;

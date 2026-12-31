@@ -13,6 +13,7 @@ import { Resource } from "@/pages/Resource";
 import { Settings } from "@/pages/Settings";
 import { Team } from "@/pages/Team";
 import { Tokens } from "@/pages/Tokens";
+import { Webhooks } from "@/pages/Webhooks";
 import { renderConsole } from "../fixture";
 import { dashboardApi, deployments } from "../dashboard/dashboard-fixture";
 import { resources } from "../observability/controls-fixture";
@@ -91,6 +92,7 @@ export async function renderShell(route = `${base}?env=production`, api = shellA
 			<Route path="/org/:orgId/wks/:workspaceId/resource/:resourceId" element={<Resource />} />
 			<Route path="/org/:orgId/wks/:workspaceId/settings" element={<Settings />} />
 			<Route path="/org/:orgId/settings" element={<Settings />} />
+			<Route path="/org/:orgId/wks/:workspaceId/webhooks" element={<Webhooks />} />
 			<Route path="/org/:orgId/team" element={<Team />} />
 		</Routes>,
 		{ api, route, path: "*" },
