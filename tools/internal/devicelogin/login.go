@@ -1,25 +1,21 @@
-// Package devicelogin approves CLI device logins through a development identity provider.
+// Package devicelogin approves CLI device logins from a dashboard session.
 package devicelogin
 
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"regexp"
-	"strings"
 	"time"
 
 	"connectrpc.com/connect/v2"
 
 	authv1 "github.com/team-loco/loco/gen/go/loco/auth/v1"
-	"github.com/team-loco/loco/internal/rpc"
+	"github.com/team-loco/loco/internal/weblogin"
 )
 
 var (
@@ -27,8 +23,7 @@ var (
 	errLoginDrain       = errors.New("drain locoadm login output failed")
 	errLoginOutputLimit = errors.New("locoadm login output exceeded scanner limit")
 	errLoginStop        = errors.New("stop locoadm login failed")
-	errProviderToken    = errors.New("development IdP did not issue an ID token")
-	errDeviceApproval   = errors.New("approve the device code with the IdP token failed")
+	errDeviceApproval   = errors.New("approve the device code from the dashboard session failed")
 )
 
 var deviceCodeLine = regexp.MustCompile(`^or open \S+ and enter the code (\S+)$`)
@@ -84,68 +79,48 @@ func stopLogin(cmd *exec.Cmd, output io.Reader) error {
 	return stopErr
 }
 
-// Identity holds the password-grant credentials of a development identity provider.
-type Identity struct {
-	Issuer   string
-	ClientID string
-	Email    string
-	Password string
+const (
+	unavailableAttempts = 5
+	unavailableRetry    = 2 * time.Second
+)
+
+// SignIn signs a development account in to the API at host as the dashboard does, retrying while the
+// API reports itself unavailable.
+func SignIn(ctx context.Context, host, email, password string) (*weblogin.Session, error) {
+	var session *weblogin.Session
+	err := whileUnavailable(ctx, func() error {
+		var err error
+		session, err = weblogin.SignIn(ctx, host, email, password)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return session, nil
 }
 
-// Token obtains an ID token without exposing provider response bodies in errors.
-func (identity Identity) Token(ctx context.Context) (string, error) {
-	form := url.Values{
-		"grant_type": {"password"},
-		"client_id":  {identity.ClientID},
-		"username":   {identity.Email},
-		"password":   {identity.Password},
-		"scope":      {"openid email profile"},
-	}
-	request, err := http.NewRequestWithContext(
-		ctx, http.MethodPost, identity.Issuer+"/token", strings.NewReader(form.Encode()),
-	)
+// Approve approves the device code from a dashboard session, retrying while the API reports itself unavailable.
+func Approve(ctx context.Context, session *weblogin.Session, code string) error {
+	err := whileUnavailable(ctx, func() error {
+		_, err := session.Clients.Auth.ApproveDeviceLogin(ctx, &authv1.ApproveDeviceLoginRequest{UserCode: code})
+		return err
+	})
 	if err != nil {
-		return "", errProviderToken
+		return fmt.Errorf("%w (RPC %s)", errDeviceApproval, connect.CodeOf(err))
 	}
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	response, err := (&http.Client{Timeout: time.Minute}).Do(request)
-	if err != nil {
-		return "", errProviderToken
-	}
-	defer response.Body.Close()
-	var tokens struct {
-		IDToken string `json:"id_token"`
-	}
-	if response.StatusCode != http.StatusOK ||
-		json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&tokens) != nil ||
-		tokens.IDToken == "" {
-		return "", errProviderToken
-	}
-	return tokens.IDToken, nil
+	return nil
 }
 
-const approveAttempts = 5
-
-var approveRetry = 2 * time.Second
-
-// Approve calls the same API as the dashboard's device-approval page, retrying while the API
-// reports itself unavailable.
-func Approve(ctx context.Context, host, idToken, code string) error {
-	client := rpc.ForHost(host, idToken).Auth
-	var err error
+func whileUnavailable(ctx context.Context, call func() error) error {
 	for attempt := 1; ; attempt++ {
-		_, err = client.ApproveDeviceLogin(ctx, &authv1.ApproveDeviceLoginRequest{UserCode: code})
-		if err == nil {
-			return nil
-		}
-		if connect.CodeOf(err) != connect.CodeUnavailable || attempt == approveAttempts {
-			break
+		err := call()
+		if connect.CodeOf(err) != connect.CodeUnavailable || attempt == unavailableAttempts {
+			return err
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("%w (RPC %s): %w", errDeviceApproval, connect.CodeOf(err), ctx.Err())
-		case <-time.After(approveRetry):
+			return errors.Join(err, ctx.Err())
+		case <-time.After(unavailableRetry):
 		}
 	}
-	return fmt.Errorf("%w (RPC %s)", errDeviceApproval, connect.CodeOf(err))
 }

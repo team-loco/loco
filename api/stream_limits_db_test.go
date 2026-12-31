@@ -12,7 +12,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/team-loco/loco/api/auth"
-	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/interceptor"
@@ -44,7 +43,7 @@ func TestAuthenticatedServerCapsStreamsButNotUnaryCalls(t *testing.T) {
 		StreamLimits: interceptor.StreamLimits{PerReplica: 1, PerPrincipal: 1},
 	}
 	base, authenticated, err := newRPCServers(
-		t.Context(), config, &deps{machine: machine, authorizer: authz.New(queries)}, apiMeters(nil),
+		t.Context(), config, &deps{machine: machine}, apiMeters(nil),
 	)
 	if err != nil {
 		t.Fatal(err)

@@ -122,10 +122,6 @@ func (tvm *VendingMachine) getToken(ctx context.Context, token string, touchLast
 	}
 }
 
-func IsLocoToken(token string) bool {
-	return tokenPrefix(token) != ""
-}
-
 // Revoke immediately invalidates the given token.
 func (tvm *VendingMachine) Revoke(ctx context.Context, token string) error {
 	hash := bearer.Hash(token)

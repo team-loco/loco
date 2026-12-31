@@ -15,7 +15,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/team-loco/loco/api/auth"
-	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/interceptor"
@@ -79,11 +78,10 @@ func newMembershipAPIWith(t *testing.T, invitations InvitationConfig) *membershi
 		SessionRefreshTokenDuration: membershipSessionDuration,
 		LastUsedUpdateInterval:      membershipSessionDuration,
 	})
-	authorizer := authz.New(queries)
 	server := connect.NewServer(
 		interceptor.NewErrorInterceptor(),
 		interceptor.NewContextInterceptor(0).Interceptor(),
-		interceptor.NewAuthInterceptor(machine, auth.NewVerifier(http.DefaultClient, nil), nil, authorizer,
+		interceptor.NewAuthInterceptor(machine,
 			auth.StreamConfig{Interval: time.Minute, Timeout: time.Second},
 		).Elevations(pool, pool).Interceptor(),
 		validate.NewServerInterceptor(),

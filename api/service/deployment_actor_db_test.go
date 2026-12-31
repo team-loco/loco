@@ -14,8 +14,6 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/team-loco/loco/api/auth"
-	"github.com/team-loco/loco/api/auth/authtest"
-	"github.com/team-loco/loco/api/authz"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/interceptor"
 	"github.com/team-loco/loco/api/limits"
@@ -205,10 +203,8 @@ func deploymentActorClients(
 	method genDb.DeploymentMethod,
 ) (*rpc.Clients, *auditv1.PrincipalSnapshot) {
 	t.Helper()
-	issuer := authtest.NewIssuer(t)
-	resolver := openResolver(t, f.pool)
-	user, _, err := resolver.Resolve(t.Context(), auth.Identity{
-		Issuer:        issuer.URL(),
+	user, _, err := openResolver(t, f.pool).Resolve(t.Context(), auth.Identity{
+		Issuer:        testIssuer,
 		Subject:       "deployer",
 		Email:         "deployer@example.test",
 		EmailVerified: true,
@@ -225,13 +221,9 @@ func deploymentActorClients(
 		}
 	}
 	machine := testMachine(f.queries)
-	verifier := auth.NewVerifier(http.DefaultClient, []auth.IssuerConfig{{
-		Issuer: issuer.URL(), JWKSURL: issuer.URL() + "/.well-known/jwks.json", Audience: "authenticated",
-		Claims: auth.ClaimPaths{Subject: "sub", Email: "email", EmailVerified: "email_verified"},
-	}})
 	server := connect.NewServer(
 		interceptor.NewErrorInterceptor(),
-		interceptor.NewAuthInterceptor(machine, verifier, resolver, authz.New(f.queries),
+		interceptor.NewAuthInterceptor(machine,
 			auth.StreamConfig{Interval: time.Minute, Timeout: time.Second},
 		).Interceptor(),
 		validate.NewServerInterceptor(),
@@ -273,8 +265,10 @@ func deploymentActorClients(
 		Type: string(genDb.PrincipalTypeUser), Id: user.ID.String(), Name: "Deployer", Email: "deployer@example.test",
 		CredentialType: string(genDb.CredentialTypeSession),
 	}
-	token := issuer.Sign("k1", issuer.Claims("deployer", "deployer@example.test", true))
+	var token string
 	switch method {
+	case genDb.DeploymentMethodWeb:
+		token, _, err = machine.IssueWebSession(t.Context(), user.ID, netip.Addr{}, "")
 	case genDb.DeploymentMethodCli:
 		requester.CredentialType = string(genDb.CredentialTypeCliSession)
 		token, _, err = machine.IssueSession(t.Context(), user.ID, netip.Addr{}, "")

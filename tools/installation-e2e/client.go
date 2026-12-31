@@ -54,9 +54,7 @@ const (
 	fixturePassword = "loco-dev"
 	// Endpoints match the fixture chart values.
 	fixtureIssuerHost      = "dex.installation-fixtures.svc.cluster.local"
-	fixtureIssuer          = "http://" + fixtureIssuerHost + ":5556/dex"
 	fixtureAPIURL          = "http://api.installation.test"
-	fixtureClient          = "loco"
 	clientTimeout          = 45 * time.Minute
 	fixtureWorkloadTimeout = 5 * time.Minute
 	httpsReadyTimeout      = 2 * time.Minute
@@ -302,25 +300,16 @@ func signIn(ctx context.Context, approve func(context.Context, string) error) (r
 }
 
 func approveDeviceCode(ctx context.Context, code string) error {
-	token, err := fixtureIDToken(ctx, fixtureIssuer)
+	session, err := devicelogin.SignIn(ctx, fixtureAPIURL, fixtureEmail, fixturePassword)
 	if err != nil {
 		return err
 	}
-	return devicelogin.Approve(ctx, fixtureAPIURL, token, code)
-}
-
-func fixtureIDToken(ctx context.Context, issuer string) (string, error) {
-	identity := devicelogin.Identity{
-		Issuer: issuer, ClientID: fixtureClient, Email: fixtureEmail, Password: fixturePassword,
-	}
-	token, err := identity.Token(ctx)
-	if err != nil {
-		return "", err
-	}
 	if audit, auditing := ctx.Value(auditKey{}).(*leakAudit); auditing {
-		audit.add([]byte(token))
+		for _, credential := range session.Credentials {
+			audit.add([]byte(credential))
+		}
 	}
-	return token, nil
+	return devicelogin.Approve(ctx, session, code)
 }
 
 // retainedCredential reports whether the Secret, as namespace/name, holds a credential an upgrade must keep.

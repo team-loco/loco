@@ -19,10 +19,15 @@ import (
 	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/auth/authtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/interceptor"
 	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/reqctx"
 	"github.com/team-loco/loco/api/tvm"
 	authv1 "github.com/team-loco/loco/gen/go/loco/auth/v1"
 	"github.com/team-loco/loco/gen/go/loco/auth/v1/authv1connect"
+	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
+	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
+	"github.com/team-loco/loco/gen/go/loco/user/v1/userv1connect"
 	"github.com/team-loco/loco/internal/rpc"
 )
 
@@ -30,6 +35,7 @@ const (
 	dashboardOrigin = "https://app.loco.test"
 	dashboardEmail  = "dashboard@example.test"
 	dashboardClient = "dashboard"
+	invitingOrg     = "inviting-org"
 )
 
 type webAuthFixture struct {
@@ -40,13 +46,23 @@ type webAuthFixture struct {
 
 type webTestProvider struct {
 	nonce, challenge string
+	account          auth.Identity
+	idToken          string
 	mu               sync.Mutex
+}
+
+func (p *webTestProvider) signInAs(account auth.Identity) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.account = account
 }
 
 func newWebAuthFixture(t *testing.T) *webAuthFixture {
 	t.Helper()
 	fixture := newAuthFixture(t)
-	out := &webAuthFixture{authFixture: fixture, OIDC: &webTestProvider{}}
+	out := &webAuthFixture{authFixture: fixture, OIDC: &webTestProvider{
+		account: auth.Identity{Subject: "dashboard-user", Email: dashboardEmail, EmailVerified: true},
+	}}
 
 	signing := authtest.NewIssuer(t)
 	var issuerURL string
@@ -72,14 +88,16 @@ func newWebAuthFixture(t *testing.T) *webAuthFixture {
 				w.WriteHeader(http.StatusBadRequest)
 				return
 			}
-			claims := signing.Claims("dashboard-user", dashboardEmail, true)
+			account := out.OIDC.account
+			claims := signing.Claims(account.Subject, account.Email, account.EmailVerified)
 			claims["iss"] = issuerURL
 			claims["nonce"] = out.OIDC.nonce
 			if r.Form.Get("code") == "bad-nonce" {
 				claims["nonce"] = "wrong"
 			}
+			out.OIDC.idToken = signing.Sign("k1", claims)
 			response = map[string]string{
-				"access_token": "provider-access", "id_token": signing.Sign("k1", claims),
+				"access_token": "provider-access", "id_token": out.OIDC.idToken,
 				"token_type": "Bearer",
 			}
 		default:
@@ -368,7 +386,7 @@ func TestSuspendedWebLoginReportsReasonWithoutIssuingSession(t *testing.T) {
 		if withInvitation {
 			org, createErr := f.queries.CreateOrg(
 				t.Context(),
-				genDb.CreateOrgParams{Name: "inviting-org", CreatedBy: new(userID)},
+				genDb.CreateOrgParams{Name: invitingOrg, CreatedBy: new(userID)},
 			)
 			if createErr != nil {
 				t.Fatal(createErr)
@@ -415,5 +433,103 @@ func TestSuspendedWebLoginReportsReasonWithoutIssuingSession(t *testing.T) {
 	t.Log("reinstated account: sign-in succeeds")
 	if restored.GetUser().GetId() != signedIn.GetUser().GetId() {
 		t.Fatal("reinstated sign-in returned a different account")
+	}
+}
+
+func (f *webAuthFixture) signIn(t *testing.T) (*authv1.CompleteWebLoginResponse, error) {
+	t.Helper()
+	callback, binding := f.start(t, "good-code")
+	ctx, _ := webCall(t, binding)
+	return f.client.CompleteWebLogin(ctx, callback)
+}
+
+func TestWebSignInRefusalsHideWhetherAnAccountExists(t *testing.T) {
+	t.Parallel()
+	f := newWebAuthFixture(t)
+	if _, err := f.signIn(t); err != nil {
+		t.Fatal(err)
+	}
+	refusal := func(email string, verified bool) error {
+		f.OIDC.signInAs(auth.Identity{Subject: "stranger", Email: email, EmailVerified: verified})
+		_, err := f.signIn(t)
+		if connect.CodeOf(err) != connect.CodeUnauthenticated {
+			t.Fatalf("sign-in as %q verified=%t = %v, want unauthenticated", email, verified, err)
+		}
+		return err
+	}
+	for _, closed := range []bool{false, true} {
+		f.server.web.Resolver = auth.NewResolver(
+			f.server.db, auth.SignupPolicy{Closed: closed}, limits.Defaults(), time.Hour,
+		)
+		for _, verified := range []bool{false, true} {
+			if verified && !closed {
+				continue // Open signup creates an account for an unused verified email.
+			}
+			taken, unused := refusal(dashboardEmail, verified), refusal("unused@example.test", verified)
+			if taken.Error() != unused.Error() || signInReason(t, taken) != signInReason(t, unused) {
+				t.Fatalf("closed=%t verified=%t: taken email = %v (%s), unused email = %v (%s)", closed, verified,
+					taken, signInReason(t, taken), unused, signInReason(t, unused))
+			}
+		}
+	}
+}
+
+func TestWebSignInReturnsTheOrgsItClaimed(t *testing.T) {
+	t.Parallel()
+	f := newWebAuthFixture(t)
+	inviter, _ := reqctx.PrincipalFrom(f.webCtx)
+	org, err := f.queries.CreateOrg(t.Context(), genDb.CreateOrgParams{
+		Name: invitingOrg, CreatedBy: new(inviter.UserID),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.queries.CreateInvitation(t.Context(), genDb.CreateInvitationParams{
+		OrgID: org.ID, Email: dashboardEmail, Role: genDb.OrgRoleMember, InvitedBy: inviter.UserID,
+		ExpiresAt: time.Now().Add(time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	signedIn, err := f.signIn(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claimed := signedIn.GetClaimedOrgs()
+	if len(claimed) != 1 || claimed[0].GetOrgId() != org.ID.String() || claimed[0].GetOrgName() != invitingOrg ||
+		claimed[0].GetInviterName() != "dev@example.test" {
+		t.Fatalf("claimed orgs = %v, want inviting-org from dev@example.test", claimed)
+	}
+	if signedIn, err = f.signIn(t); err != nil || len(signedIn.GetClaimedOrgs()) != 0 {
+		t.Fatalf("claimed orgs of the next sign-in = %v (%v), want none", signedIn.GetClaimedOrgs(), err)
+	}
+}
+
+func TestIdentityProviderTokenIsNotAnAPICredential(t *testing.T) {
+	t.Parallel()
+	f := newWebAuthFixture(t)
+	if _, err := f.signIn(t); err != nil {
+		t.Fatal(err)
+	}
+	server := connect.NewServer(interceptor.NewErrorInterceptor(), interceptor.NewAuthInterceptor(
+		f.machine, auth.StreamConfig{Interval: time.Minute, Timeout: time.Second},
+	).WebCookies(f.server.web.Cookies).Interceptor())
+	userv1connect.RegisterUserServiceHandler(server,
+		NewUserServer(f.pool, f.queries, f.machine, configv1.DeploymentMode_DEPLOYMENT_MODE_SELF_HOSTED))
+	mux := http.NewServeMux()
+	connecthttp.Mount(mux, server)
+	endpoint := httptest.NewServer(mux)
+	t.Cleanup(endpoint.Close)
+
+	whoAmI := func(token string) error {
+		_, err := rpc.ForHost(endpoint.URL, token).User.WhoAmI(t.Context(), &userv1.WhoAmIRequest{})
+		return err
+	}
+	session, _ := f.issueWebSession(t)
+	if err := whoAmI(session); err != nil {
+		t.Fatalf("Loco session: %v", err)
+	}
+	refused, invalid := whoAmI(f.OIDC.idToken), whoAmI("loco_s_invalid")
+	if connect.CodeOf(refused) != connect.CodeUnauthenticated || refused.Error() != invalid.Error() {
+		t.Fatalf("identity provider token = %v, want the refusal of an invalid token: %v", refused, invalid)
 	}
 }

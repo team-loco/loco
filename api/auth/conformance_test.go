@@ -175,7 +175,7 @@ func TestProviderConformance(t *testing.T) {
 			for _, a := range p.accounts {
 				t.Run(a.name, func(t *testing.T) {
 					token := a.token(t)
-					id, err := verifier.Verify(t.Context(), token)
+					id, err := verifier.Verify(t.Context(), token, issuers[0].Issuer, "")
 					if err != nil {
 						t.Fatalf("verify: %v", err)
 					}
@@ -192,6 +192,8 @@ func TestProviderConformance(t *testing.T) {
 					if _, tamperErr := verifier.Verify(
 						t.Context(),
 						tamper(token),
+						issuers[0].Issuer,
+						"",
 					); !errors.Is(
 						tamperErr,
 						auth.ErrInvalidToken,

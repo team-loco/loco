@@ -4,8 +4,6 @@ storage:
 web:
   http: 0.0.0.0:5556
 oauth2:
-  passwordConnector: local
-  grantTypes: [password, authorization_code]
   skipApprovalScreen: true
 enablePasswordDB: true
 staticPasswords:
@@ -114,4 +112,4 @@ staticClients:
     name: Loco component test fixtures
     public: true
     redirectURIs:
-      - http://localhost/callback
+      - https://dashboard.e2e.test/auth/callback

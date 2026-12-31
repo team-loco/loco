@@ -198,7 +198,7 @@ func TestIdleDashboardStreamClosesAfterSuspension(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := streamCredentialServer(f.machine, f.queries)
+	server := streamCredentialServer(f.machine)
 	eventv1connect.RegisterEventServiceHandler(server, f.events)
 	adminv1connect.RegisterEventAdminServiceHandler(server, f.adminEvents)
 	mux := http.NewServeMux()
@@ -255,7 +255,7 @@ func TestIdleEventStreamReportsDatabaseConnectionFailure(t *testing.T) {
 	t.Cleanup(validationPool.Close)
 	queries := genDb.New(validationPool)
 	machine := tvm.NewVendingMachine(queries, f.machine.Cfg)
-	server := streamCredentialServer(machine, queries)
+	server := streamCredentialServer(machine)
 	eventv1connect.RegisterEventServiceHandler(server, f.events)
 	adminv1connect.RegisterEventAdminServiceHandler(server, f.adminEvents)
 	token := issueStreamCredential(t, f, userID, workspaceID, streamSession, nil)
@@ -372,7 +372,7 @@ func TestOwnedEventStreamSurvivesIssuerDeletionUntilRevocation(t *testing.T) {
 	// A second API instance revokes the first instance's credential through the RPC.
 	// Its independently authenticated workspace token also survives issuer deletion.
 	secondMachine := tvm.NewVendingMachine(f.queries, f.machine.Cfg)
-	secondAPI := streamCredentialServer(secondMachine, f.queries)
+	secondAPI := streamCredentialServer(secondMachine)
 	tokenv1connect.RegisterTokenServiceHandler(
 		secondAPI,
 		NewTokenServer(f.pool, f.queries, secondMachine, limits.Defaults()),
@@ -436,7 +436,7 @@ func issueStreamCredential(t *testing.T, f *eventFixture, userID, workspaceID uu
 
 func streamCredentialClients(t *testing.T, f *eventFixture, token string) *rpc.Clients {
 	t.Helper()
-	server := streamCredentialServer(f.machine, f.queries)
+	server := streamCredentialServer(f.machine)
 	eventv1connect.RegisterEventServiceHandler(server, f.events)
 	adminv1connect.RegisterEventAdminServiceHandler(server, f.adminEvents)
 	return streamHTTPClients(t, server, token)
@@ -448,10 +448,9 @@ var streamCheck = auth.StreamConfig{Interval: 5 * time.Second, Timeout: 5 * time
 // A stream ends within one recheck interval plus timeout of an access change; clients wait twice that.
 var streamWait = 2 * (streamCheck.Interval + streamCheck.Timeout)
 
-func streamCredentialServer(machine *tvm.VendingMachine, queries *genDb.Queries) *connect.Server {
+func streamCredentialServer(machine *tvm.VendingMachine) *connect.Server {
 	return connect.NewServer(interceptor.NewErrorInterceptor(), interceptor.NewAuthInterceptor(
-		machine, auth.NewVerifier(http.DefaultClient, nil), nil, authz.New(queries),
-		streamCheck,
+		machine, streamCheck,
 	).WebCookies(auth.NewWebCookies("https://app.loco.test", nil)).Interceptor())
 }
 
@@ -492,7 +491,7 @@ func TestIdleDeploymentWatchClosesAfterRevocation(t *testing.T) {
 	}
 	deployments, _ := f.deploymentWriter(t)
 	deployments.notifier = pgnotify.New(f.pool.Config().ConnConfig, "deployment_activity", time.Hour)
-	server := streamCredentialServer(machine, f.queries)
+	server := streamCredentialServer(machine)
 	deploymentv1connect.RegisterDeploymentServiceHandler(server, deployments)
 	ctx, cancel := context.WithTimeout(t.Context(), streamWait)
 	defer cancel()
@@ -520,7 +519,7 @@ func TestIdleLogTailClosesAfterRevocation(t *testing.T) {
 	token := issueStreamCredential(t, f, userID, workspaceID, streamOwned, []genDb.EntityScope{
 		{EntityType: genDb.EntityTypeWorkspace, EntityID: workspaceID, Scope: genDb.ScopeRead},
 	})
-	server := streamCredentialServer(f.machine, f.queries)
+	server := streamCredentialServer(f.machine)
 	observabilityv1connect.RegisterObservabilityServiceHandler(server,
 		NewObservabilityServer(clickhouse, authz.New(f.queries), f.queries, observabilityTestConfig))
 	started := time.Now()

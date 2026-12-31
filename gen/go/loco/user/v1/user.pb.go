@@ -501,10 +501,8 @@ func (*WhoAmIRequest) Descriptor() ([]byte, []int) {
 
 // WhoAmIResponse is the response containing the current user.
 type WhoAmIResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	User  *User                  `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
-	// claimed_orgs lists the organizations whose invitations this request claimed.
-	ClaimedOrgs   []*ClaimedOrg `protobuf:"bytes,2,rep,name=claimed_orgs,json=claimedOrgs,proto3" json:"claimed_orgs,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	User          *User                  `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -542,13 +540,6 @@ func (*WhoAmIResponse) Descriptor() ([]byte, []int) {
 func (x *WhoAmIResponse) GetUser() *User {
 	if x != nil {
 		return x.User
-	}
-	return nil
-}
-
-func (x *WhoAmIResponse) GetClaimedOrgs() []*ClaimedOrg {
-	if x != nil {
-		return x.ClaimedOrgs
 	}
 	return nil
 }
@@ -1362,10 +1353,9 @@ const file_loco_user_v1_user_proto_rawDesc = "" +
 	"\x05_name\"-\n" +
 	"\x12UpdateUserResponse\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\"\x0f\n" +
-	"\rWhoAmIRequest\"u\n" +
+	"\rWhoAmIRequest\"8\n" +
 	"\x0eWhoAmIResponse\x12&\n" +
-	"\x04user\x18\x01 \x01(\v2\x12.loco.user.v1.UserR\x04user\x12;\n" +
-	"\fclaimed_orgs\x18\x02 \x03(\v2\x18.loco.user.v1.ClaimedOrgR\vclaimedOrgs\"a\n" +
+	"\x04user\x18\x01 \x01(\v2\x12.loco.user.v1.UserR\x04user\"a\n" +
 	"\n" +
 	"ClaimedOrg\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x19\n" +
@@ -1499,40 +1489,39 @@ var file_loco_user_v1_user_proto_depIdxs = []int32{
 	23, // 3: loco.user.v1.User.last_active_at:type_name -> google.protobuf.Timestamp
 	2,  // 4: loco.user.v1.GetUserResponse.user:type_name -> loco.user.v1.User
 	2,  // 5: loco.user.v1.WhoAmIResponse.user:type_name -> loco.user.v1.User
-	9,  // 6: loco.user.v1.WhoAmIResponse.claimed_orgs:type_name -> loco.user.v1.ClaimedOrg
-	24, // 7: loco.user.v1.AccountDeletionToken.entity_type:type_name -> loco.token.v1.EntityType
-	23, // 8: loco.user.v1.AccountDeletionToken.expires_at:type_name -> google.protobuf.Timestamp
-	15, // 9: loco.user.v1.GetAccountDeletionImpactResponse.last_active_admin_organizations:type_name -> loco.user.v1.AccountDeletionOrganization
-	16, // 10: loco.user.v1.GetAccountDeletionImpactResponse.owned_tokens:type_name -> loco.user.v1.AccountDeletionToken
-	1,  // 11: loco.user.v1.Session.kind:type_name -> loco.user.v1.SessionKind
-	23, // 12: loco.user.v1.Session.created_at:type_name -> google.protobuf.Timestamp
-	23, // 13: loco.user.v1.Session.last_used_at:type_name -> google.protobuf.Timestamp
-	18, // 14: loco.user.v1.ListSessionsResponse.sessions:type_name -> loco.user.v1.Session
-	3,  // 15: loco.user.v1.UserService.GetUser:input_type -> loco.user.v1.GetUserRequest
-	7,  // 16: loco.user.v1.UserService.WhoAmI:input_type -> loco.user.v1.WhoAmIRequest
-	5,  // 17: loco.user.v1.UserService.UpdateUser:input_type -> loco.user.v1.UpdateUserRequest
-	14, // 18: loco.user.v1.UserService.GetAccountDeletionImpact:input_type -> loco.user.v1.GetAccountDeletionImpactRequest
-	10, // 19: loco.user.v1.UserService.DeleteUser:input_type -> loco.user.v1.DeleteUserRequest
-	12, // 20: loco.user.v1.UserService.Logout:input_type -> loco.user.v1.LogoutRequest
-	19, // 21: loco.user.v1.UserService.ListSessions:input_type -> loco.user.v1.ListSessionsRequest
-	21, // 22: loco.user.v1.UserService.RevokeSession:input_type -> loco.user.v1.RevokeSessionRequest
-	25, // 23: loco.user.v1.UserService.GetPreferences:input_type -> loco.user.v1.GetPreferencesRequest
-	26, // 24: loco.user.v1.UserService.UpdatePreferences:input_type -> loco.user.v1.UpdatePreferencesRequest
-	4,  // 25: loco.user.v1.UserService.GetUser:output_type -> loco.user.v1.GetUserResponse
-	8,  // 26: loco.user.v1.UserService.WhoAmI:output_type -> loco.user.v1.WhoAmIResponse
-	6,  // 27: loco.user.v1.UserService.UpdateUser:output_type -> loco.user.v1.UpdateUserResponse
-	17, // 28: loco.user.v1.UserService.GetAccountDeletionImpact:output_type -> loco.user.v1.GetAccountDeletionImpactResponse
-	11, // 29: loco.user.v1.UserService.DeleteUser:output_type -> loco.user.v1.DeleteUserResponse
-	13, // 30: loco.user.v1.UserService.Logout:output_type -> loco.user.v1.LogoutResponse
-	20, // 31: loco.user.v1.UserService.ListSessions:output_type -> loco.user.v1.ListSessionsResponse
-	22, // 32: loco.user.v1.UserService.RevokeSession:output_type -> loco.user.v1.RevokeSessionResponse
-	27, // 33: loco.user.v1.UserService.GetPreferences:output_type -> loco.user.v1.GetPreferencesResponse
-	28, // 34: loco.user.v1.UserService.UpdatePreferences:output_type -> loco.user.v1.UpdatePreferencesResponse
-	25, // [25:35] is the sub-list for method output_type
-	15, // [15:25] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	24, // 6: loco.user.v1.AccountDeletionToken.entity_type:type_name -> loco.token.v1.EntityType
+	23, // 7: loco.user.v1.AccountDeletionToken.expires_at:type_name -> google.protobuf.Timestamp
+	15, // 8: loco.user.v1.GetAccountDeletionImpactResponse.last_active_admin_organizations:type_name -> loco.user.v1.AccountDeletionOrganization
+	16, // 9: loco.user.v1.GetAccountDeletionImpactResponse.owned_tokens:type_name -> loco.user.v1.AccountDeletionToken
+	1,  // 10: loco.user.v1.Session.kind:type_name -> loco.user.v1.SessionKind
+	23, // 11: loco.user.v1.Session.created_at:type_name -> google.protobuf.Timestamp
+	23, // 12: loco.user.v1.Session.last_used_at:type_name -> google.protobuf.Timestamp
+	18, // 13: loco.user.v1.ListSessionsResponse.sessions:type_name -> loco.user.v1.Session
+	3,  // 14: loco.user.v1.UserService.GetUser:input_type -> loco.user.v1.GetUserRequest
+	7,  // 15: loco.user.v1.UserService.WhoAmI:input_type -> loco.user.v1.WhoAmIRequest
+	5,  // 16: loco.user.v1.UserService.UpdateUser:input_type -> loco.user.v1.UpdateUserRequest
+	14, // 17: loco.user.v1.UserService.GetAccountDeletionImpact:input_type -> loco.user.v1.GetAccountDeletionImpactRequest
+	10, // 18: loco.user.v1.UserService.DeleteUser:input_type -> loco.user.v1.DeleteUserRequest
+	12, // 19: loco.user.v1.UserService.Logout:input_type -> loco.user.v1.LogoutRequest
+	19, // 20: loco.user.v1.UserService.ListSessions:input_type -> loco.user.v1.ListSessionsRequest
+	21, // 21: loco.user.v1.UserService.RevokeSession:input_type -> loco.user.v1.RevokeSessionRequest
+	25, // 22: loco.user.v1.UserService.GetPreferences:input_type -> loco.user.v1.GetPreferencesRequest
+	26, // 23: loco.user.v1.UserService.UpdatePreferences:input_type -> loco.user.v1.UpdatePreferencesRequest
+	4,  // 24: loco.user.v1.UserService.GetUser:output_type -> loco.user.v1.GetUserResponse
+	8,  // 25: loco.user.v1.UserService.WhoAmI:output_type -> loco.user.v1.WhoAmIResponse
+	6,  // 26: loco.user.v1.UserService.UpdateUser:output_type -> loco.user.v1.UpdateUserResponse
+	17, // 27: loco.user.v1.UserService.GetAccountDeletionImpact:output_type -> loco.user.v1.GetAccountDeletionImpactResponse
+	11, // 28: loco.user.v1.UserService.DeleteUser:output_type -> loco.user.v1.DeleteUserResponse
+	13, // 29: loco.user.v1.UserService.Logout:output_type -> loco.user.v1.LogoutResponse
+	20, // 30: loco.user.v1.UserService.ListSessions:output_type -> loco.user.v1.ListSessionsResponse
+	22, // 31: loco.user.v1.UserService.RevokeSession:output_type -> loco.user.v1.RevokeSessionResponse
+	27, // 32: loco.user.v1.UserService.GetPreferences:output_type -> loco.user.v1.GetPreferencesResponse
+	28, // 33: loco.user.v1.UserService.UpdatePreferences:output_type -> loco.user.v1.UpdatePreferencesResponse
+	24, // [24:34] is the sub-list for method output_type
+	14, // [14:24] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_loco_user_v1_user_proto_init() }

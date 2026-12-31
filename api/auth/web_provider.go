@@ -102,7 +102,7 @@ func (p *WebProvider) Exchange(ctx context.Context, code, verifier, nonce string
 	if !ok || raw == "" {
 		return Identity{}, errMissingIDToken
 	}
-	return p.verifier.verify(ctx, raw, p.issuer.Issuer, nonce)
+	return p.verifier.Verify(ctx, raw, p.issuer.Issuer, nonce)
 }
 
 func (p *WebProvider) oauthConfig(ctx context.Context) (*oauth2.Config, error) {

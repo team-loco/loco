@@ -97,16 +97,8 @@ func TestAgentMetricsReachTheSystemTenant(t *testing.T) {
 // tenant's ID is not a workspace, and that a user without the role is denied.
 func TestSystemReaderReadsTheControllersLogs(t *testing.T) {
 	t.Parallel()
-	web := p.Clients(p.ProviderToken(t, systemReaderEmail))
-	code, err := platform.ApproveCLILogin(t.Context(), web)
-	if err != nil {
-		t.Fatal(err)
-	}
-	exchanged, err := p.Clients("").Auth.ExchangeCLICode(t.Context(), code)
-	if err != nil {
-		t.Fatal(err)
-	}
-	reader := p.Clients(exchanged.GetTokens().GetAccessToken())
+	_, tokens := p.SignIn(t, systemReaderEmail)
+	reader := p.Clients(tokens.GetAccessToken())
 	me, err := reader.User.WhoAmI(t.Context(), &userv1.WhoAmIRequest{})
 	if err != nil {
 		t.Fatal(err)

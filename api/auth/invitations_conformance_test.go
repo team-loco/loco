@@ -22,23 +22,22 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
 
 	"github.com/team-loco/loco/api/auth"
-	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/interceptor"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/service"
 	"github.com/team-loco/loco/api/tvm"
+	"github.com/team-loco/loco/gen/go/loco/auth/v1/authv1connect"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 	"github.com/team-loco/loco/gen/go/loco/org/v1/orgv1connect"
 	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
 	"github.com/team-loco/loco/gen/go/loco/user/v1/userv1connect"
 	"github.com/team-loco/loco/internal/rpc"
+	"github.com/team-loco/loco/internal/weblogin"
 )
 
 const (
-	dexClientToken = "loco-conformance"
-
 	journeyOrgName = "Acme"
 	journeyWebURL  = "https://app.loco.test"
 	journeyTTL     = time.Hour
@@ -57,59 +56,27 @@ const (
 	signupModeClosed = "closed"
 	signupModeOpen   = "open"
 
-	rejectedSignIn = "Sign-in failed."
+	rejectedSignIn = "Could not sign you in"
 )
 
 type journeyAPI struct {
-	pool     *pgxpool.Pool
-	queries  *genDb.Queries
-	verifier *auth.Verifier
-	url      string
-	admin    *rpc.Clients
-	adminID  uuid.UUID
+	pool    *pgxpool.Pool
+	queries *genDb.Queries
+	machine *tvm.VendingMachine
+	url     string
+	admin   *rpc.Clients
 }
 
 func newJourneyAPI(t *testing.T, mode string) *journeyAPI {
 	t.Helper()
 	pool := dbtest.NewPool(t)
 	queries := genDb.New(pool)
-	machine := tvm.NewVendingMachine(queries, tvm.Config{
+	api := &journeyAPI{pool: pool, queries: queries, machine: tvm.NewVendingMachine(queries, tvm.Config{
 		SessionAccessTokenDuration:  time.Hour,
 		SessionRefreshTokenDuration: time.Hour,
 		LastUsedUpdateInterval:      time.Hour,
-	})
-
-	issuers, err := auth.ParseIssuers(`[{"issuer":"` + dexURL + `","audience":"` + conformanceClientID + `"}]`)
-	if err != nil {
-		t.Fatalf("AUTH_ISSUERS: %v", err)
-	}
-	policy, err := auth.ParseSignupPolicy(mode)
-	if err != nil {
-		t.Fatalf("policy: %v", err)
-	}
-	verifier := auth.NewVerifier(http.DefaultClient, issuers)
-	resolver := auth.NewResolver(pool, policy, limits.Defaults(), time.Hour)
-	authorizer := authz.New(queries)
-
-	server := connect.NewServer(
-		interceptor.NewErrorInterceptor(),
-		interceptor.NewContextInterceptor(0).Interceptor(),
-		interceptor.NewAuthInterceptor(machine, verifier, resolver, authorizer,
-			auth.StreamConfig{Interval: time.Minute, Timeout: time.Second},
-		).Interceptor(),
-		validate.NewServerInterceptor(),
-	)
-	invitations := service.InvitationConfig{TTL: journeyTTL, WebURL: journeyWebURL}
-	orgs := service.NewOrgServer(pool, queries, invitations, limits.Defaults(), nil)
-	orgv1connect.RegisterOrgServiceHandler(server, orgs)
-	adminv1connect.RegisterOrgAdminServiceHandler(server, orgs)
-	users := service.NewUserServer(pool, queries, machine, configv1.DeploymentMode_DEPLOYMENT_MODE_SELF_HOSTED)
-	userv1connect.RegisterUserServiceHandler(server, users)
-	adminv1connect.RegisterUserAdminServiceHandler(server, users)
-	mux := http.NewServeMux()
-	connecthttp.Mount(mux, server)
-	httpServer := httptest.NewServer(mux)
-	t.Cleanup(httpServer.Close)
+	})}
+	api.url = api.serve(t, mode)
 
 	openPolicy, err := auth.ParseSignupPolicy(signupModeOpen)
 	if err != nil {
@@ -126,41 +93,76 @@ func newJourneyAPI(t *testing.T, mode string) *journeyAPI {
 	if err != nil {
 		t.Fatalf("configured admin sign-in: %v", err)
 	}
-	session, _, err := machine.IssueSession(t.Context(), admin.ID, netip.Addr{}, "journey")
+	session, _, err := api.machine.IssueSession(t.Context(), admin.ID, netip.Addr{}, "journey")
 	if err != nil {
 		t.Fatalf("admin session: %v", err)
 	}
-	return &journeyAPI{
-		pool:     pool,
-		queries:  queries,
-		verifier: verifier,
-		url:      httpServer.URL,
-		admin:    rpc.NewHTTPClients(http.DefaultClient, httpServer.URL, session),
-		adminID:  admin.ID,
-	}
+	api.admin = rpc.NewHTTPClients(http.DefaultClient, api.url, session)
+	return api
 }
 
-// existingAccount creates the account for the Dex identity behind email while signup is open.
-func (a *journeyAPI) existingAccount(t *testing.T, email, password string) {
+// serve starts an API with the signup mode on the journey's database and returns its URL.
+func (a *journeyAPI) serve(t *testing.T, mode string) string {
 	t.Helper()
-	openPolicy, err := auth.ParseSignupPolicy(signupModeOpen)
+	issuers, err := auth.ParseIssuers(`[{"issuer":"` + dexURL + `","audience":"` + conformanceClientID +
+		`","web":{"clientId":"` + conformanceClientID + `","clientSecret":"loco-conformance"}}]`)
+	if err != nil {
+		t.Fatalf("AUTH_ISSUERS: %v", err)
+	}
+	policy, err := auth.ParseSignupPolicy(mode)
 	if err != nil {
 		t.Fatalf("policy: %v", err)
 	}
-	id, err := a.verifier.Verify(t.Context(), passwordGrant(dexURL+"/token", dexClientToken, email, password)(t))
-	if err != nil {
-		t.Fatalf("verify the Dex token for %s: %v", email, err)
-	}
-	if _, _, err = auth.NewResolver(a.pool, openPolicy, limits.Defaults(), time.Hour).
-		Resolve(t.Context(), id); err != nil {
-		t.Fatalf("existing account for %s: %v", email, err)
+	cookies := auth.NewWebCookies(journeyWebURL, nil)
+	server := connect.NewServer(
+		interceptor.NewErrorInterceptor(),
+		interceptor.NewContextInterceptor(0).Interceptor(),
+		interceptor.NewAuthInterceptor(a.machine, auth.StreamConfig{Interval: time.Minute, Timeout: time.Second}).
+			WebCookies(cookies).
+			Interceptor(),
+		validate.NewServerInterceptor(),
+	)
+	authv1connect.RegisterAuthServiceHandler(server, service.NewAuthServer(
+		a.pool, a.queries, a.machine, journeyWebURL, service.WebAuth{
+			Provider: auth.NewWebProvider(
+				http.DefaultClient, auth.NewVerifier(http.DefaultClient, issuers), issuers[0], journeyWebURL,
+			),
+			Resolver: auth.NewResolver(a.pool, policy, limits.Defaults(), time.Hour),
+			Cookies:  cookies,
+		},
+	))
+	invitations := service.InvitationConfig{TTL: journeyTTL, WebURL: journeyWebURL}
+	orgs := service.NewOrgServer(a.pool, a.queries, invitations, limits.Defaults(), nil)
+	orgv1connect.RegisterOrgServiceHandler(server, orgs)
+	adminv1connect.RegisterOrgAdminServiceHandler(server, orgs)
+	users := service.NewUserServer(a.pool, a.queries, a.machine, configv1.DeploymentMode_DEPLOYMENT_MODE_SELF_HOSTED)
+	userv1connect.RegisterUserServiceHandler(server, users)
+	adminv1connect.RegisterUserAdminServiceHandler(server, users)
+	mux := http.NewServeMux()
+	connecthttp.Mount(mux, server)
+	httpServer := httptest.NewServer(mux)
+	t.Cleanup(httpServer.Close)
+	return httpServer.URL
+}
+
+// existingAccounts creates the accounts for the Dex identities behind emails while signup is open.
+func (a *journeyAPI) existingAccounts(t *testing.T, passwords map[string]string) {
+	t.Helper()
+	open := a.serve(t, signupModeOpen)
+	for email, password := range passwords {
+		if _, err := weblogin.SignIn(t.Context(), open, email, password); err != nil {
+			t.Fatalf("existing account for %s: %v", email, err)
+		}
 	}
 }
 
-func (a *journeyAPI) dexClients(t *testing.T, email, password string) *rpc.Clients {
+func (a *journeyAPI) signIn(t *testing.T, email, password string) *weblogin.Session {
 	t.Helper()
-	token := passwordGrant(dexURL+"/token", dexClientToken, email, password)(t)
-	return rpc.NewHTTPClients(http.DefaultClient, a.url, token)
+	session, err := weblogin.SignIn(t.Context(), a.url, email, password)
+	if err != nil {
+		t.Fatalf("sign in as %s: %v", email, err)
+	}
+	return session
 }
 
 func requireRPCError(t *testing.T, err error, code connect.Code, messagePart string) {
@@ -186,8 +188,7 @@ type sentInvitations struct {
 func TestInvitationsJourney(t *testing.T) {
 	t.Parallel()
 	api := newJourneyAPI(t, signupModeClosed)
-	api.existingAccount(t, carolEmail, carolPass)
-	api.existingAccount(t, daveEmail, davePass)
+	api.existingAccounts(t, map[string]string{carolEmail: carolPass, daveEmail: davePass})
 	ctx := t.Context()
 
 	org, err := api.admin.Org.CreateOrg(ctx, &orgv1.CreateOrgRequest{Name: new(journeyOrgName)})
@@ -229,15 +230,14 @@ func TestInvitationsJourney(t *testing.T) {
 func TestInvitationsOpenSignup(t *testing.T) {
 	t.Parallel()
 	api := newJourneyAPI(t, signupModeOpen)
-	erin := api.dexClients(t, erinEmail, erinPass)
-	whoami, err := erin.User.WhoAmI(t.Context(), &userv1.WhoAmIRequest{})
-	if err != nil {
-		t.Fatalf("step 6 (open): erin whoami: %v", err)
+	erin := api.signIn(t, erinEmail, erinPass)
+	if len(erin.Login.GetClaimedOrgs()) != 0 {
+		t.Fatalf("step 6 (open): claimed orgs = %v", erin.Login.GetClaimedOrgs())
 	}
-	if len(whoami.GetClaimedOrgs()) != 0 {
-		t.Fatalf("step 6 (open): claimed orgs = %v", whoami.GetClaimedOrgs())
-	}
-	orgs, err := erin.Org.ListUserOrgs(t.Context(), &orgv1.ListUserOrgsRequest{UserId: whoami.GetUser().GetId()})
+	orgs, err := erin.Clients.Org.ListUserOrgs(
+		t.Context(),
+		&orgv1.ListUserOrgsRequest{UserId: erin.Login.GetUser().GetId()},
+	)
 	if err != nil {
 		t.Fatalf("step 6 (open): erin list orgs: %v", err)
 	}
@@ -250,17 +250,13 @@ func TestInvitationsOpenSignup(t *testing.T) {
 func (a *journeyAPI) signInSteps(t *testing.T, orgID, carolInvitationID string) {
 	t.Helper()
 	ctx := t.Context()
-	carol := a.dexClients(t, carolEmail, carolPass)
-	whoami, err := carol.User.WhoAmI(ctx, &userv1.WhoAmIRequest{})
-	if err != nil {
-		t.Fatalf("step 4: carol whoami: %v", err)
-	}
-	carolID := whoami.GetUser().GetId()
-	claimed := whoami.GetClaimedOrgs()
+	carol := a.signIn(t, carolEmail, carolPass)
+	carolID := carol.Login.GetUser().GetId()
+	claimed := carol.Login.GetClaimedOrgs()
 	if len(claimed) != 1 || claimed[0].GetOrgId() != orgID || claimed[0].GetOrgName() != journeyOrgName {
 		t.Fatalf("step 4: claimed orgs = %v", claimed)
 	}
-	orgs, err := carol.Org.ListUserOrgs(ctx, &orgv1.ListUserOrgsRequest{UserId: carolID})
+	orgs, err := carol.Clients.Org.ListUserOrgs(ctx, &orgv1.ListUserOrgsRequest{UserId: carolID})
 	if err != nil {
 		t.Fatalf("step 4: carol list orgs: %v", err)
 	}
@@ -284,15 +280,14 @@ func (a *journeyAPI) signInSteps(t *testing.T, orgID, carolInvitationID string) 
 	t.Logf("step 4: carol signed in to her account via Dex, claimed %s, ListUserOrgs = [%s], invitation claimed_by her",
 		journeyOrgName, journeyOrgName)
 
-	dave := a.dexClients(t, daveEmail, davePass)
-	daveWhoami, err := dave.User.WhoAmI(ctx, &userv1.WhoAmIRequest{})
-	if err != nil {
-		t.Fatalf("step 5: dave whoami: %v", err)
+	dave := a.signIn(t, daveEmail, davePass)
+	if len(dave.Login.GetClaimedOrgs()) != 0 {
+		t.Fatalf("step 5: dave claimed orgs = %v, want none from a revoked invitation", dave.Login.GetClaimedOrgs())
 	}
-	if len(daveWhoami.GetClaimedOrgs()) != 0 {
-		t.Fatalf("step 5: dave claimed orgs = %v, want none from a revoked invitation", daveWhoami.GetClaimedOrgs())
-	}
-	daveOrgs, err := dave.Org.ListUserOrgs(ctx, &orgv1.ListUserOrgsRequest{UserId: daveWhoami.GetUser().GetId()})
+	daveOrgs, err := dave.Clients.Org.ListUserOrgs(
+		ctx,
+		&orgv1.ListUserOrgsRequest{UserId: dave.Login.GetUser().GetId()},
+	)
 	if err != nil {
 		t.Fatalf("step 5: dave list orgs: %v", err)
 	}
@@ -301,10 +296,8 @@ func (a *journeyAPI) signInSteps(t *testing.T, orgID, carolInvitationID string) 
 	}
 	t.Logf("step 5: dave signed in to his existing account via Dex, revoked invitation not claimed")
 
-	erin := a.dexClients(t, erinEmail, erinPass)
-	_, err = erin.User.WhoAmI(ctx, &userv1.WhoAmIRequest{})
+	_, err = weblogin.SignIn(ctx, a.url, erinEmail, erinPass)
 	requireRPCError(t, err, connect.CodeUnauthenticated, rejectedSignIn)
-	refusal := err.Error()
 	if _, lookupErr := a.queries.GetUserByEmail(ctx, erinEmail); lookupErr == nil {
 		t.Fatal("step 6: erin was provisioned")
 	}
@@ -319,17 +312,16 @@ func (a *journeyAPI) signInSteps(t *testing.T, orgID, carolInvitationID string) 
 	if err = setStatus(userv1.UserStatus_USER_STATUS_SUSPENDED); err != nil {
 		t.Fatalf("step 7: suspend: %v", err)
 	}
-	_, err = carol.User.WhoAmI(ctx, &userv1.WhoAmIRequest{})
+	_, err = carol.Clients.User.WhoAmI(ctx, &userv1.WhoAmIRequest{})
 	if connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("step 7: suspended carol call = %v, want unauthenticated", err)
 	}
-	if err.Error() != refusal {
-		t.Fatalf("sign-in refusals differ: %v, %s", err, refusal)
-	}
+	_, err = weblogin.SignIn(ctx, a.url, carolEmail, carolPass)
+	requireRPCError(t, err, connect.CodeUnauthenticated, rejectedSignIn)
 	if err = setStatus(userv1.UserStatus_USER_STATUS_ACTIVE); err != nil {
 		t.Fatalf("step 7: reinstate: %v", err)
 	}
-	if _, err = carol.User.WhoAmI(ctx, &userv1.WhoAmIRequest{}); err != nil {
+	if _, err = carol.Clients.User.WhoAmI(ctx, &userv1.WhoAmIRequest{}); err != nil {
 		t.Fatalf("step 7: reinstated carol call: %v", err)
 	}
 	t.Logf("step 7: suspended carol rejected (unauthenticated), reinstated carol served")
@@ -339,14 +331,11 @@ func (a *journeyAPI) signInSteps(t *testing.T, orgID, carolInvitationID string) 
 	}); err != nil {
 		t.Fatalf("step 8: remove member: %v", err)
 	}
-	again, err := carol.User.WhoAmI(ctx, &userv1.WhoAmIRequest{})
-	if err != nil {
-		t.Fatalf("step 8: carol after removal: %v", err)
+	again := a.signIn(t, carolEmail, carolPass)
+	if len(again.Login.GetClaimedOrgs()) != 0 {
+		t.Fatalf("step 8: claimed orgs after removal = %v", again.Login.GetClaimedOrgs())
 	}
-	if len(again.GetClaimedOrgs()) != 0 {
-		t.Fatalf("step 8: claimed orgs after removal = %v", again.GetClaimedOrgs())
-	}
-	orgs, err = carol.Org.ListUserOrgs(ctx, &orgv1.ListUserOrgsRequest{UserId: carolID})
+	orgs, err = carol.Clients.Org.ListUserOrgs(ctx, &orgv1.ListUserOrgsRequest{UserId: carolID})
 	if err != nil {
 		t.Fatalf("step 8: carol list orgs: %v", err)
 	}

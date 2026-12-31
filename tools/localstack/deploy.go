@@ -96,19 +96,13 @@ func (cfg config) deploy(ctx context.Context) error {
 	return cfg.waitRunning(ctx)
 }
 
-// approve signs in to the development identity provider and approves a device code with that identity.
+// approve signs the development account in as the dashboard does and approves a device code from that session.
 func (cfg config) approve(ctx context.Context, code string) error {
-	identity := devicelogin.Identity{
-		Issuer:   "http://dex." + cfg.Domain + ":" + cfg.DexPort + "/dex",
-		ClientID: "loco",
-		Email:    "dev@loco.test",
-		Password: "loco-dev",
-	}
-	token, err := identity.Token(ctx)
+	session, err := devicelogin.SignIn(ctx, cfg.apiURL(), "dev@loco.test", "loco-dev")
 	if err != nil {
 		return err
 	}
-	return devicelogin.Approve(ctx, cfg.apiURL(), token, code)
+	return devicelogin.Approve(ctx, session, code)
 }
 
 // settings returns the directory locoadm installs from. locoadm init writes it once, so its generated credentials
