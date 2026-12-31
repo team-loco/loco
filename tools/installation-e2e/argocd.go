@@ -157,6 +157,9 @@ func argoFlow(ctx context.Context, audit *leakAudit) error {
 	if err = upgradeWithArgo(ctx); err != nil {
 		return err
 	}
+	if err = checkWithLocoadm(ctx); err != nil {
+		return err
+	}
 	operatorPhase(phaseSourceHTTPS)
 	if err = requireServing(ctx, hostname); err != nil {
 		return err
@@ -185,6 +188,22 @@ func argoFlow(ctx context.Context, audit *leakAudit) error {
 		return err
 	}
 	fmt.Println("Argo CD installation passed: installed and upgraded from Git, stayed Synced, apps served.")
+	return nil
+}
+
+// checkWithLocoadm runs locoadm check on the repository's settings and the cluster Argo CD installed Loco on, which
+// finds nothing.
+func checkWithLocoadm(ctx context.Context) error {
+	cmd, stderr := platformCommand(
+		ctx,
+		"check",
+		argoRepository,
+		"--release",
+		filepath.Join(operatorFiles, "release.json"),
+	)
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("locoadm check: %w: %s", err, stderr.Bytes())
+	}
 	return nil
 }
 

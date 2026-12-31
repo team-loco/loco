@@ -2,7 +2,6 @@
 package check
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -72,6 +71,8 @@ func checkCluster(
 	if err != nil {
 		return err
 	}
-	settings := cluster.CheckDirectories(cmd.Context(), directories, release)
-	return errors.Join(settings, cluster.CheckManaged(cmd.Context(), directory, release))
+	if err = cluster.CheckDirectories(cmd.Context(), directories, release); err != nil {
+		return err
+	}
+	return cluster.CheckManaged(cmd.Context(), directory, release)
 }

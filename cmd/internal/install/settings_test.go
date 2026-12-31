@@ -267,10 +267,17 @@ func TestCheckDirectoriesComparesWorkersWithTheirControlPlane(t *testing.T) {
 	single := fillIn(t, initialize(t, true))
 	single.Values[Worker] = loader.MergeMaps(
 		single.Values[Worker], map[string]any{globalKey: map[string]any{regionKey: "us-ca-2"}})
-	err = charts.CheckDirectories(t.Context(), map[string]Directory{"west": single}, release)
+	err = charts.CheckDirectories(t.Context(), map[string]Directory{"shared": single}, release)
 	require.EqualError(t, err, "make these values agree before installing:\n"+
-		"west/loco-control-plane.yaml: platformTelemetry.region is us-ca-1, and global.region in "+
-		"west/loco-worker.yaml is us-ca-2")
+		"shared/loco-control-plane.yaml: platformTelemetry.region is us-ca-1, and global.region in "+
+		"shared/loco-worker.yaml is us-ca-2")
+
+	refused := fillIn(t, initialize(t, true))
+	refused.Values[ControlPlane] = loader.MergeMaps(
+		refused.Values[ControlPlane], map[string]any{"ui": map[string]any{replicaCount: "two"}})
+	err = charts.CheckDirectories(t.Context(), map[string]Directory{"shared": refused}, release)
+	require.ErrorContains(t, err, "shared/loco-control-plane.yaml: loco-control-plane cannot be installed")
+	require.ErrorContains(t, err, replicaCount)
 
 	directories["other"] = single
 	delete(single.Values, Worker)

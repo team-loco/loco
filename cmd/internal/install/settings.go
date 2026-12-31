@@ -76,6 +76,13 @@ func (c *Charts) CheckDirectories(ctx context.Context, directories map[string]Di
 		for _, line := range found {
 			unset = append(unset, inDirectory(path, line))
 		}
+		if len(found) == 0 {
+			refused, err := c.unrenderable(ctx, path, directories[path], release)
+			if err != nil {
+				return fmt.Errorf("%s: %w", path, err)
+			}
+			unset = append(unset, refused...)
+		}
 		charts[path] = map[string]chartValues{}
 		for name, values := range merged {
 			charts[path][name] = chartValues{inDirectory(path, name+".yaml"), values}
@@ -114,6 +121,26 @@ func (c *Charts) CheckDirectories(ctx context.Context, directories map[string]Di
 		return errors.New(strings.Join(sections, "\n"))
 	}
 	return nil
+}
+
+// unrenderable names each chart of the directory at path that refuses its values, such as one its schema rejects,
+// once the directory holds every setting. install finds the same when it renders the charts.
+func (c *Charts) unrenderable(
+	ctx context.Context, path string, directory Directory, release Release,
+) ([]string, error) {
+	var refused []string
+	for _, step := range Steps() {
+		if !step.Enabled(directory) {
+			continue
+		}
+		if _, err := c.chart(ctx, step, release); err != nil {
+			return nil, err
+		}
+		if _, err := c.render(ctx, step, directory.Values[step.Release], release); err != nil {
+			refused = append(refused, inDirectory(path, fmt.Sprintf("%s.yaml: %v", step.Release, err)))
+		}
+	}
+	return refused, nil
 }
 
 // inDirectory prefixes a line that starts with a file of the directory at path with that path.
