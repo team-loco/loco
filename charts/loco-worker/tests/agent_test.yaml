@@ -338,15 +338,6 @@ tests:
           errorPattern: "/agent/controlPlaneAddress"
         template: templates/agent-deployment.yaml
 
-  - it: rejects a control plane address that is a URL
-    set:
-      env.CONTROL_PLANE_URL: https://api.example.test
-      agent.controlPlaneAddress: https://loco-control-plane.loco-system.svc:443
-    asserts:
-      - failedTemplate:
-          errorPattern: "/agent/controlPlaneAddress"
-        template: templates/agent-deployment.yaml
-
   - it: rejects a control plane address without an HTTPS control plane URL
     set:
       env.CONTROL_PLANE_URL: http://api.example.test

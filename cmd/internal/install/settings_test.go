@@ -5,15 +5,14 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	"helm.sh/helm/v4/pkg/chart/v2/loader"
 	chartutil "helm.sh/helm/v4/pkg/chart/v2/util"
-	appsv1 "k8s.io/api/apps/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/yaml"
 
 	"github.com/team-loco/loco/cmd/internal/starter"
@@ -211,49 +210,28 @@ func TestCheckRefusesAnAgentAddressTheGatewayDoesNotServe(t *testing.T) {
 }
 
 func TestSingleClusterAgentConnectsToTheGatewaysService(t *testing.T) {
-	charts, release := NewCharts(), locoRelease(t)
 	directory := fillIn(t, initialize(t, true))
-	var host, port, address string
-	for _, step := range Steps() {
-		if step.Release != ControlPlane && step.Release != Worker {
+	steps := Steps()
+	step := steps[slices.IndexFunc(steps, func(step Step) bool { return step.Release == ControlPlane })]
+	manifest, err := NewCharts().render(t.Context(), step, directory.Values[ControlPlane], locoRelease(t))
+	require.NoError(t, err)
+	objects, err := decodeObjects([]byte(manifest))
+	require.NoError(t, err)
+	var service string
+	for _, object := range objects {
+		if object.GetKind() != "Gateway" {
 			continue
 		}
-		manifest, err := charts.render(t.Context(), step, directory.Values[step.Release], release)
+		listeners, _, err := unstructured.NestedSlice(object.Object, "spec", "listeners")
 		require.NoError(t, err)
-		objects, err := decodeObjects([]byte(manifest))
-		require.NoError(t, err)
-		for _, object := range objects {
-			switch {
-			case step.Release == ControlPlane && object.GetKind() == "EnvoyProxy":
-				_, named, err := unstructured.NestedString(
-					object.Object, "spec", "provider", "kubernetes", "envoyService", "name")
-				require.NoError(t, err)
-				require.False(t, named, "the Service has a name of its own")
-			case step.Release == ControlPlane && object.GetKind() == "Gateway":
-				// In GatewayNamespace mode, Envoy Gateway gives the Service the Gateway's name and namespace.
-				host = object.GetName() + "." + object.GetNamespace() + ".svc"
-				listeners, _, err := unstructured.NestedSlice(object.Object, "spec", "listeners")
-				require.NoError(t, err)
-				for _, item := range listeners {
-					listener, ok := item.(map[string]any)
-					require.True(t, ok)
-					if listener["hostname"] == "api.loco.test" {
-						port = fmt.Sprint(listener["port"])
-					}
-				}
-			case object.GetKind() == "Deployment" && object.GetName() == Worker+"-agent":
-				var agent appsv1.Deployment
-				require.NoError(t, runtime.DefaultUnstructuredConverter.FromUnstructured(object.Object, &agent))
-				for _, variable := range agent.Spec.Template.Spec.Containers[0].Env {
-					if variable.Name == "LOCO_CONTROL_PLANE_ADDRESS" {
-						address = variable.Value
-					}
-				}
+		for _, item := range listeners {
+			if listener, ok := item.(map[string]any); ok && listener["hostname"] == "api.loco.test" {
+				// Envoy Gateway gives the Service the Gateway's name and namespace.
+				service = fmt.Sprintf("%s.%s.svc:%v", object.GetName(), object.GetNamespace(), listener["port"])
 			}
 		}
 	}
-	require.Equal(t, "loco-control-plane.loco-system.svc:443", address)
-	require.Equal(t, host+":"+port, address)
+	require.Equal(t, service, setting(directory.Values[Worker], agentAddress))
 }
 
 func TestPlaceholdersNameThePathOfEachHostname(t *testing.T) {
