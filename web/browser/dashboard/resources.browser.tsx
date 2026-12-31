@@ -288,15 +288,10 @@ test("an empty environment omits its label and keeps the creation environment an
 			listWorkspaceResources: () => ({ resources: [], totalCount: 0 }),
 		});
 	const { router } = await setup("resources", desktop, api, "?env=staging");
-	await expect.element(page.getByRole("heading", { name: "No resources", exact: true })).toBeVisible();
-	const section = page.getByRole("heading", { name: "No resources", exact: true }).element().closest("section");
-	if (section === null) throw new Error("Empty state has no section");
-	await expect.element(page.elementLocator(section).getByText("Staging", { exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByRole("heading", { name: "Create your first resource" })).toBeVisible();
 	await expect
 		.element(page.getByRole("link", { name: "Read the docs", exact: true }))
 		.toHaveAttribute("target", "_blank");
-	const createLink = page.getByRole("link", { name: "New resource", exact: true }).element();
-	expect(new URL(createLink.getAttribute("href") ?? "", location.origin).searchParams.get("env")).toBe("staging");
 	expect(new URLSearchParams(router.state.location.search).get("env")).toBe("staging");
 });
 

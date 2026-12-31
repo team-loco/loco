@@ -61,12 +61,10 @@ import {
 	firstSourceError,
 	parseSourceForm,
 	sourceErrors,
-	MEMBERS_ONLY_TEXT,
-	UNAVAILABLE_TEXT,
 	type SourceForm,
 	sourceDockerfile,
 } from "@/lib/github-source";
-import { useInstallations } from "@/hooks/useGitHubConnect";
+import { useRepositoryBlockedReason } from "@/hooks/useGitHubConnect";
 import { DRAFT_PARAM, resourcePath } from "@/lib/routes";
 import {
 	blockedNotice,
@@ -126,12 +124,6 @@ function parseForm(value: unknown): DialogForm {
 	};
 }
 
-function repositoryBlockedReason(scopesLoading: boolean, configured: boolean, member: boolean): string | null {
-	if (scopesLoading) return null;
-	if (!configured) return UNAVAILABLE_TEXT;
-	return member ? null : MEMBERS_ONLY_TEXT;
-}
-
 const COMMAND_FIELDS: ReadonlySet<ApiField> = new Set(["command", "args"]);
 
 const DIALOG_COPY = {
@@ -162,9 +154,7 @@ export function NewImageResource({
 	onCreated: (draftId: string) => void;
 }) {
 	const store = useDrafts(orgId, workspaceId, env?.id);
-	const scopes = useMyScopes();
-	const configured = useInstallations(orgId).data?.configured !== false;
-	const repositoryBlocked = repositoryBlockedReason(scopes.isLoading, configured, scopes.orgMember(orgId));
+	const repositoryBlocked = useRepositoryBlockedReason(orgId);
 	const kind = repositoryBlocked === null ? chosenKind : "image";
 	const copy = DIALOG_COPY[type];
 	// The dialog edits its own copy, saved to the tab's session when storage allows.

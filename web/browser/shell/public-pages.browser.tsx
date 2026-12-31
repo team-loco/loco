@@ -101,7 +101,7 @@ test("the closing section copies the install command and starts sign-in from Get
 	await expect.element(close.getByText("100% open source and self-hostable. MIT licensed.")).toBeVisible();
 	expect(close.getByRole("listitem").elements()).toHaveLength(9);
 	await close.getByRole("button", { name: /curl -fsSL/ }).click();
-	expect(copy).toHaveBeenLastCalledWith("curl -fsSL https://loco.build/install.sh | sh");
+	expect(copy).toHaveBeenLastCalledWith(`curl -fsSL ${window.location.origin}/install.sh | sh`);
 
 	await close.getByRole("button", { name: "Get started" }).click();
 	await expect.element(close.getByRole("button", { name: "Get started" })).toBeDisabled();

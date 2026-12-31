@@ -1,7 +1,7 @@
 import { CheckIcon, CopyIcon } from "lucide-react";
 
 import { useCopy } from "@/hooks/useCopy";
-import { COPIED_MS } from "./links";
+import { AGENT_PROMPT, COPIED_MS } from "./links";
 import "./splash.css";
 
 const CLAUDE_CODE_PATH =
@@ -21,7 +21,7 @@ export function AgentPrompt() {
 			aria-label="Copy a prompt that onboards your agent to Loco"
 			data-copied={done ? "" : undefined}
 			onClick={() => {
-				copy("agent", `Deploy my app to Loco: ${window.location.origin}/skills.md`);
+				copy("agent", AGENT_PROMPT);
 			}}
 		>
 			<span className="sp-agent-slot">
