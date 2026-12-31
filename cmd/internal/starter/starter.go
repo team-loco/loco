@@ -95,7 +95,8 @@ const gatewayService = "loco-control-plane"
 // sharedAddress is the worker's agent setting on a cluster whose control plane runs beside it.
 const sharedAddress = `agent:
   # The Service of the control plane's gateway, which the agent connects to for env.CONTROL_PLANE_URL. Remove it to
-  # connect to the URL's public address, such as when loco-control-plane.yaml sets gateway.proxyProtocol.
+  # connect to the URL's public address, such as when loco-control-plane.yaml sets gateway.proxyProtocol, or when only
+  # an outside proxy such as a CDN trusts the gateway's certificate.
   controlPlaneAddress: ` + gatewayService + "." + platformrelease.Namespace + `.svc:443
 `
 

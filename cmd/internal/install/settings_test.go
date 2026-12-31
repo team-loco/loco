@@ -154,23 +154,59 @@ func TestCheckComparesTheSettingsBothChartsHold(t *testing.T) {
 	}
 }
 
-func TestCheckRefusesAnAgentAddressBehindTheProxyProtocol(t *testing.T) {
+func TestCheckRefusesAnAgentAddressTheGatewayDoesNotServe(t *testing.T) {
 	cluster, release := connect(t), locoRelease(t)
-	for _, mode := range []string{"optional", "required"} {
-		directory := fillIn(t, initialize(t, true))
-		directory.Values[ControlPlane] = loader.MergeMaps(directory.Values[ControlPlane], map[string]any{
-			"gateway": map[string]any{"proxyProtocol": map[string]any{
-				"mode": mode, "trustedCIDRs": []any{"192.0.2.0/24"},
-			}},
-		})
-		require.EqualError(t, cluster.Check(t.Context(), directory, release),
-			"make these values agree before installing:\nloco-control-plane.yaml: gateway.proxyProtocol.mode is "+mode+
-				", which admits only the load balancer to the gateway; remove agent.controlPlaneAddress from "+
-				"loco-worker.yaml")
+	const (
+		service = "loco-control-plane.loco-system.svc:443"
+		remove  = "; remove agent.controlPlaneAddress from loco-worker.yaml"
+		proxied = "{gateway: {proxyProtocol: {mode: optional, trustedCIDRs: [192.0.2.0/24]}}}"
+	)
+	for name, test := range map[string]struct{ controlPlane, address, want string }{
+		"gateway's Service":     {"{}", service, ""},
+		"Service's full name":   {"{}", "loco-control-plane.loco-system.svc.cluster.local:443", ""},
+		"no address":            {proxied, "", ""},
+		"address outside":       {proxied, "192.0.2.10:443", ""},
+		"Service's name is set": {"{gateway: {service: {name: edge}}}", "edge.loco-system.svc:443", ""},
+		"another gateway":       {"{gateway: {create: false}}", "edge.gateways.svc:443", ""},
+		"another Service": {
+			"{gateway: {service: {name: edge}}}", service, "loco-worker.yaml: agent.controlPlaneAddress is " + service +
+				", and the gateway of loco-control-plane.yaml is at edge.loco-system.svc:443",
+		},
+		"another namespace": {
+			"{gatewayNamespace: edge}", service, "loco-worker.yaml: agent.controlPlaneAddress is " + service +
+				", and the gateway of loco-control-plane.yaml is at loco-control-plane.edge.svc:443",
+		},
+		"another port": {
+			"{}", "loco-control-plane.loco-system.svc:8443", "loco-worker.yaml: agent.controlPlaneAddress is " +
+				"loco-control-plane.loco-system.svc:8443, and the gateway of loco-control-plane.yaml is at " + service,
+		},
+		"no gateway": {
+			"{gateway: {create: false}}", service, "loco-control-plane.yaml: gateway.create is false" + remove,
+		},
+		"no TLS": {
+			"{certManager: {enabled: false}}", service, "loco-control-plane.yaml: the gateway serves no TLS, with " +
+				"certManager.enabled false and gateway.tlsSecretName empty" + remove,
+		},
+		"PROXY protocol": {
+			proxied, service, "loco-control-plane.yaml: gateway.proxyProtocol.mode is optional, which admits only the " +
+				"load balancer to the gateway" + remove,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			directory := fillIn(t, initialize(t, true))
+			values, err := loader.LoadValues(strings.NewReader(test.controlPlane))
+			require.NoError(t, err)
+			directory.Values[ControlPlane] = loader.MergeMaps(directory.Values[ControlPlane], values)
+			directory.Values[Worker] = loader.MergeMaps(
+				directory.Values[Worker], map[string]any{"agent": map[string]any{"controlPlaneAddress": test.address}})
 
-		directory.Values[Worker] = loader.MergeMaps(
-			directory.Values[Worker], map[string]any{"agent": map[string]any{"controlPlaneAddress": ""}})
-		require.NoError(t, cluster.Check(t.Context(), directory, release))
+			err = cluster.Check(t.Context(), directory, release)
+			if test.want == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.EqualError(t, err, "make these values agree before installing:\n"+test.want)
+		})
 	}
 }
 

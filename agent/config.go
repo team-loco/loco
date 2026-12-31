@@ -69,12 +69,14 @@ const (
 )
 
 var (
-	errMissingEnv       = errors.New("is required")
-	errInvalidDuration  = errors.New("must be a positive duration")
-	errInvalidInteger   = errors.New("must be a positive integer")
-	errInvalidAuth      = errors.New("must be static or token")
-	errInvalidRole      = errors.New("must be apps, builds or all")
-	errInvalidAddress   = errors.New("must be a DNS name or IP address and a port, such as gateway.loco-system.svc:443")
+	errMissingEnv      = errors.New("is required")
+	errInvalidDuration = errors.New("must be a positive duration")
+	errInvalidInteger  = errors.New("must be a positive integer")
+	errInvalidAuth     = errors.New("must be static or token")
+	errInvalidRole     = errors.New("must be apps, builds or all")
+	errInvalidAddress  = errors.New(
+		"must be a DNS name or IPv4 address and a port, such as gateway.loco-system.svc:443",
+	)
 	errAddressCleartext = errors.New("needs an https:// " + envControlPlaneURL)
 )
 
@@ -153,7 +155,7 @@ func isHostPort(address string) bool {
 	if err != nil || port == 0 {
 		return false
 	}
-	return net.ParseIP(host) != nil || len(validation.IsDNS1123Subdomain(host)) == 0
+	return len(validation.IsDNS1123Subdomain(host)) == 0
 }
 
 func newAgentConfig() *Config {

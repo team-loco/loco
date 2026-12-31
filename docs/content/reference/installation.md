@@ -333,7 +333,7 @@ It checks the cluster before it changes anything, and stops with the reason when
 - Flux manages Loco on the cluster
 - another version of Loco is installed; use [`upgrade`](#upgrade)
 - a value or a file in `secrets/` still holds an `example.com` hostname or a placeholder such as `PASSWORD`, or a region or the certificate solvers are empty; it names the file and the setting
-- `loco-control-plane.yaml` and `loco-worker.yaml` in one directory [disagree](#write-the-settings) on the API's address, the ingest address, the region or the registry mode, or set both `gateway.proxyProtocol.mode` and `agent.controlPlaneAddress`
+- `loco-control-plane.yaml` and `loco-worker.yaml` in one directory [disagree](#write-the-settings) on the API's address, the ingest address, the region or the registry mode, or `agent.controlPlaneAddress` names a Service where the control plane's gateway does not accept the agent
 - the worker chart would install metrics-server and the cluster already serves `metrics.k8s.io`
 - a Secret in the cluster holds different data than its file and a Loco chart has finished installing; change it with [`upgrade`](#change-settings-and-secrets)
 

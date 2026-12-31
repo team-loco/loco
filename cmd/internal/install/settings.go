@@ -1,10 +1,12 @@
 package install
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"maps"
+	"net"
 	"net/url"
 	"regexp"
 	"slices"
@@ -240,10 +242,8 @@ type chartValues struct {
 // are on one cluster.
 func differences(controlPlane, worker chartValues, sameCluster bool) []string {
 	var found []string
-	address, proxyProtocol := setting(worker.values, agentAddress), setting(controlPlane.values, proxyProtocolMode)
-	if sameCluster && address != "" && proxyProtocol != "" {
-		found = append(found, fmt.Sprintf("%s: %s is %s, which admits only the load balancer to the gateway; "+
-			"remove %s from %s", controlPlane.file, proxyProtocolMode, proxyProtocol, agentAddress, worker.file))
+	if sameCluster {
+		found = append(found, unreachableGateway(controlPlane, worker)...)
 	}
 	for _, shared := range sharedSettings {
 		if shared.sameCluster && !sameCluster {
@@ -267,6 +267,46 @@ func differences(controlPlane, worker chartValues, sameCluster bool) []string {
 		}
 	}
 	return found
+}
+
+// unreachableGateway names what keeps the agent from the control plane's gateway when agent.controlPlaneAddress is a
+// Service. Any other address passes.
+func unreachableGateway(controlPlane, worker chartValues) []string {
+	address := setting(worker.values, agentAddress)
+	host, port, err := net.SplitHostPort(address)
+	if err != nil || !inCluster(host) {
+		return nil
+	}
+	create, _, err := unstructured.NestedBool(controlPlane.values, "gateway", "create")
+	create = create && err == nil
+	service := gatewayAddress(controlPlane.values)
+	if net.JoinHostPort(strings.TrimSuffix(host, ".cluster.local"), port) != service {
+		if !create {
+			return nil
+		}
+		return []string{fmt.Sprintf("%s: %s is %s, and the gateway of %s is at %s",
+			worker.file, agentAddress, address, controlPlane.file, service)}
+	}
+	var reason string
+	mode := setting(controlPlane.values, proxyProtocolMode)
+	switch {
+	case !create:
+		reason = "gateway.create is false"
+	case !enabled(controlPlane.values, "certManager") && setting(controlPlane.values, "gateway.tlsSecretName") == "":
+		reason = "the gateway serves no TLS, with certManager.enabled false and gateway.tlsSecretName empty"
+	case mode != "":
+		reason = fmt.Sprintf("%s is %s, which admits only the load balancer to the gateway", proxyProtocolMode, mode)
+	default:
+		return nil
+	}
+	return []string{fmt.Sprintf("%s: %s; remove %s from %s", controlPlane.file, reason, agentAddress, worker.file)}
+}
+
+// gatewayAddress is the Service of the control plane's gateway and its HTTPS port. Envoy Gateway gives the Service the
+// Gateway's name unless gateway.service.name is set.
+func gatewayAddress(controlPlane map[string]any) string {
+	name := cmp.Or(setting(controlPlane, "gateway.service.name"), setting(controlPlane, "gateway.name"))
+	return name + "." + setting(controlPlane, "gatewayNamespace") + ".svc:443"
 }
 
 // inCluster reports whether host is the name of a Kubernetes Service.
