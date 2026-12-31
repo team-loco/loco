@@ -1,2 +1,2 @@
-// Pages download in the background after the shell settles; tests report a data-saving connection so only the pages they open download.
+// Reports a data-saving connection, so no page downloads in the background.
 Object.defineProperty(navigator, "connection", { value: { saveData: true }, configurable: true });

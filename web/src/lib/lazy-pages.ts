@@ -193,10 +193,7 @@ async function download(page: PageName): Promise<void> {
 	await load(page).catch(async () => await load(page).catch(() => undefined));
 }
 
-/**
- * Downloads the code of every page not yet downloaded, one at a time, once the opened page has settled: no page code
- * and no data request in flight, the tab visible and the browser idle. Does nothing on a data-saving or 2g connection.
- */
+/** Downloads the pages not yet downloaded, one at a time, once nothing is loading and the browser is idle. */
 export async function preloadRemainingPages(signal: AbortSignal, queryClient: QueryClient): Promise<void> {
 	if (dataIsScarce()) return;
 	const stopped = () => signal.aborted;

@@ -2,14 +2,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { page, userEvent } from "vitest/browser";
 
-import {
-	loadPage,
-	pageForAddress,
-	pageImporters,
-	preloadPage,
-	preloadPageSoon,
-	preloadRemainingPages,
-} from "@/lib/lazy-pages";
+import { pageForAddress, pageImporters, preloadPageSoon } from "@/lib/lazy-pages";
 
 import { AppRoutes } from "@/App";
 import { AuthProvider } from "@/auth/AuthProvider";
@@ -83,18 +76,30 @@ async function renderRoutes() {
 	await expect.poll(loader).toBeNull();
 }
 
-// The pages downloaded stay downloaded for the rest of the file, so the tests of the background download come first, in this order.
+async function freshLazyPages() {
+	vi.resetModules();
+	return await import("@/lib/lazy-pages");
+}
+
 test("a data-saving or 2g connection downloads no page in the background or on aim", async () => {
-	const importer = spyOnImporters();
+	const lazy = await freshLazyPages();
+	const spies = (Object.keys(lazy.pageImporters) as PageName[]).map((name) => {
+		const spy = vi.spyOn(lazy.pageImporters, name);
+		onTestFinished(() => {
+			spy.mockRestore();
+		});
+		return spy;
+	});
 	for (const connection of [{ saveData: true }, { effectiveType: "2g" }, { effectiveType: "slow-2g" }]) {
 		reportConnection(connection);
-		await preloadRemainingPages(new AbortController().signal, new QueryClient());
-		preloadPage(`${base}/webhooks`);
+		await lazy.preloadRemainingPages(new AbortController().signal, new QueryClient());
+		lazy.preloadPage(`${base}/webhooks`);
 	}
-	for (const name of pageNames) expect(importer(name)).not.toHaveBeenCalled();
+	for (const spy of spies) expect(spy).not.toHaveBeenCalled();
 });
 
 test("the other pages download once no request is in flight, sidebar pages first, each once", async () => {
+	const lazy = await freshLazyPages();
 	ordinaryConnection();
 	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 	onTestFinished(() => {
@@ -108,7 +113,7 @@ test("the other pages download once no request is in flight, sidebar pages first
 	});
 	const calls: string[] = [];
 	for (const name of pageNames) {
-		vi.spyOn(pageImporters, name).mockImplementation(async () => {
+		vi.spyOn(lazy.pageImporters, name).mockImplementation(async () => {
 			calls.push(name);
 			if (name === "Webhooks" && calls.filter((called) => called === name).length === 1) throw new Error("failed once");
 			return (await Promise.resolve({})) as never;
@@ -118,11 +123,11 @@ test("the other pages download once no request is in flight, sidebar pages first
 		vi.restoreAllMocks();
 	});
 	// The opened page is already downloaded.
-	await loadPage("Dashboard");
+	await lazy.loadPage("Dashboard");
 	const queryClient = new QueryClient();
 	let fetching = 1;
 	vi.spyOn(queryClient, "isFetching").mockImplementation(() => fetching);
-	const run = preloadRemainingPages(new AbortController().signal, queryClient);
+	const run = lazy.preloadRemainingPages(new AbortController().signal, queryClient);
 	await vi.advanceTimersByTimeAsync(10_000);
 	expect(calls).toEqual(["Dashboard"]);
 	fetching = 0;

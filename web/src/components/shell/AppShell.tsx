@@ -28,7 +28,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 	const [sidebar, setSidebar] = useStoredValue("loco-sidebar", "open");
 	usePrefetchOnHover();
 	const queryClient = useQueryClient();
-	// Not at module scope: signed-out visitors on the sign-in page must not download the pages.
 	useEffect(() => {
 		const stop = new AbortController();
 		void preloadRemainingPages(stop.signal, queryClient);
