@@ -319,22 +319,15 @@ func buildLogPageQuery(q LogQuery, queryTimeout time.Duration) (string, namedBin
 }
 
 func logFilters(q LogQuery, b namedBinder) []string {
-	whereParts := logScope(q, b)
+	scopes := tenancyScopes(q.WorkspaceID, q.EnvironmentID, q.ResourceIDs, q.BucketNames)
+	whereParts := []string{
+		tenancyWhere(scopes, b),
+		"Timestamp >= fromUnixTimestamp64Nano(" + b.num(q.Start.UnixNano()) + ")",
+	}
 	if q.Filter != nil {
 		whereParts = append(whereParts, logFilterSQL(q.Filter, q.Names, b))
 	}
-	// container stdout rows of a replica that exported OTLP log rows repeat what its SDK exported; a
-	// job run's stdout stays, since its SDK can exit before exporting its last lines. A replica name
-	// is unique only within its resource.
-	exporters := append(logScope(q, b), "LogIOStream = ''", "Replica != ''", "RunId = ''")
-	return append(whereParts, "NOT (LogIOStream = 'stdout' AND has((SELECT groupUniqArray((ResourceId, Replica)) "+
-		"FROM otel_logs WHERE "+strings.Join(exporters, " AND ")+"), (ResourceId, Replica)))")
-}
-
-// logScope selects the rows of q's workspace, environment and resources from q.Start onward.
-func logScope(q LogQuery, b namedBinder) []string {
-	scopes := tenancyScopes(q.WorkspaceID, q.EnvironmentID, q.ResourceIDs, q.BucketNames)
-	return []string{tenancyWhere(scopes, b), "Timestamp >= fromUnixTimestamp64Nano(" + b.num(q.Start.UnixNano()) + ")"}
+	return whereParts
 }
 
 func columnIn(column string, values []string, b binder) string {

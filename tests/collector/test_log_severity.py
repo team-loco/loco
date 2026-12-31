@@ -24,7 +24,7 @@ STDERR_CASES = [
 @pytest.mark.parametrize("source", ["otlp", "file_log"])
 def test_collected_log_severity(tmp_path, source):
     transform = chart_values("loco-worker")["nodeCollector"]["config"]["processors"][
-        "transform/log_severity"
+        "transform/log_fields"
     ]
     cases = [
         ('{"level":"warning","message":"low memory"}', "WARN", 13, {}),
@@ -58,13 +58,13 @@ def test_collected_log_severity(tmp_path, source):
     ]
     config = {
         "receivers": {"otlp": {"protocols": {"http": {"endpoint": "0.0.0.0:4318"}}}},
-        "processors": {"transform/log_severity": transform},
+        "processors": {"transform/log_fields": transform},
         "exporters": {"file": {"path": "/data/output.json", "flush_interval": "100ms"}},
         "service": {
             "pipelines": {
                 "logs": {
                     "receivers": ["otlp"],
-                    "processors": ["transform/log_severity"],
+                    "processors": ["transform/log_fields"],
                     "exporters": ["file"],
                 }
             }

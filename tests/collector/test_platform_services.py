@@ -149,7 +149,7 @@ def test_service_names_are_templates_matched_literally(tmp_path):
 def test_the_workload_collector_keeps_only_the_gateway_metrics_loco_reads(
     worker_relays, tmp_path
 ):
-    step = "filter/gateway_metrics"
+    step = "filter/gateway"
     config = {
         "receivers": {"otlp": {"protocols": {"http": {"endpoint": "0.0.0.0:4318"}}}},
         "processors": {step: worker_relays["workload-collector"]["processors"][step]},
@@ -229,3 +229,33 @@ def test_the_workload_collector_keeps_only_the_gateway_metrics_loco_reads(
             ("gateway", "cluster.upstream_rq_time"),
         ]
     )
+
+
+def test_the_workload_collector_keeps_only_the_gateway_logs(worker_relays, tmp_path):
+    step = "filter/gateway"
+    _, payload, records = SIGNALS["logs"]
+    config = {
+        "receivers": {"otlp": {"protocols": {"http": {"endpoint": "0.0.0.0:4318"}}}},
+        "processors": {step: worker_relays["workload-collector"]["processors"][step]},
+        "exporters": {"file": {"path": "/data/output.json", "flush_interval": "100ms"}},
+        "service": {
+            "pipelines": {
+                "logs": {
+                    "receivers": ["otlp"],
+                    "processors": [step],
+                    "exporters": ["file"],
+                }
+            }
+        },
+    }
+    app = {"service.name": "loco-gateway", "sender": "app"}
+    gateway = {"gateway.envoyproxy.io/owning-gateway-name": "eg", "sender": "gateway"}
+    with run_collector(tmp_path, config, "workload-collector") as collector:
+        for resource in (app, gateway):
+            post_otlp(
+                collector, "logs", payload({"attributes": attributes(resource)}, [])
+            )
+        received = read_output(collector, records, 1)
+    assert [flatten(resource["attributes"])["sender"] for resource, _ in received] == [
+        "gateway"
+    ]

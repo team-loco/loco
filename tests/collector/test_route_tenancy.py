@@ -124,7 +124,7 @@ SIGNALS = {
 def route_records(request, worker_relays, tmp_path_factory):
     """Send one record from a gateway and one from another pod, both naming a route and forging tenancy.
 
-    Metrics forge nothing: only the gateway's reach the transform.
+    Only traces forge: metrics and logs reach the transform from the gateway alone.
     """
     signal = request.param
     cluster, payload, records = SIGNALS[signal]
@@ -149,7 +149,7 @@ def route_records(request, worker_relays, tmp_path_factory):
     if signal == "logs":
         # Local 503 replies have a matched route but no upstream cluster.
         route += "/match/0/app_example_test"
-    forged = {} if signal == "metrics" else FORGED
+    forged = FORGED if signal == "traces" else {}
     record = attributes({**forged, cluster: route})
     directory = tmp_path_factory.mktemp(signal)
     with run_collector(directory, config, "workload-collector") as collector:

@@ -1,4 +1,3 @@
-import pytest
 from helpers import post_otlp, read_output, run_collector
 from test_route_tenancy import SIGNALS, attributes, flatten
 
@@ -14,13 +13,11 @@ CURRENT = {
     "url.full": "https://app.example.test/a",
     "url.path": "/a",
 }
-PROCESSORS = {"traces": "transform/workload_spans", "logs": "transform/workload_logs"}
 
 
-@pytest.mark.parametrize("signal", list(PROCESSORS))
-def test_old_http_attribute_names_become_current_ones(signal, worker_relays, tmp_path):
-    _, payload, records = SIGNALS[signal]
-    processor = PROCESSORS[signal]
+def test_old_http_attribute_names_become_current_ones(worker_relays, tmp_path):
+    _, payload, records = SIGNALS["traces"]
+    processor = "transform/workload_spans"
     config = {
         "receivers": {"otlp": {"protocols": {"http": {"endpoint": "0.0.0.0:4318"}}}},
         "processors": {
@@ -29,7 +26,7 @@ def test_old_http_attribute_names_become_current_ones(signal, worker_relays, tmp
         "exporters": {"file": {"path": "/data/output.json", "flush_interval": "100ms"}},
         "service": {
             "pipelines": {
-                signal: {
+                "traces": {
                     "receivers": ["otlp"],
                     "processors": [processor],
                     "exporters": ["file"],
@@ -42,7 +39,7 @@ def test_old_http_attribute_names_become_current_ones(signal, worker_relays, tmp
         for name, record in sent.items():
             post_otlp(
                 collector,
-                signal,
+                "traces",
                 payload(
                     {"attributes": attributes({"test.case": name})}, attributes(record)
                 ),

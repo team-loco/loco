@@ -494,14 +494,14 @@ def test_file_logs_extract_application_severity(worker_relays):
         if "file_log" not in pipeline["receivers"]:
             continue
         processors = pipeline["processors"]
-        assert "transform/log_severity" in processors
-        assert processors.index("transform/log_severity") > processors.index(
+        assert "transform/log_fields" in processors
+        assert processors.index("transform/log_fields") > processors.index(
             "memory_limiter"
         )
-        assert processors.index("transform/log_severity") < processors.index(
+        assert processors.index("transform/log_fields") < processors.index(
             "resource/region"
         )
-        assert "log_statements" in config["processors"]["transform/log_severity"]
+        assert "log_statements" in config["processors"]["transform/log_fields"]
 
 
 def test_the_collector_parses_routes_in_the_controllers_environment_namespaces():

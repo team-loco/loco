@@ -58,6 +58,7 @@ const (
 	organizationAttr     = "loco.organization.id"
 	sampledTraceFlags    = "01"
 	otlpProtobuf         = "http/protobuf"
+	otelServiceName      = "OTEL_SERVICE_NAME"
 	metricTablesSelected = "otel_metrics_sum otel_metrics_gauge otel_metrics_histogram"
 	allTables            = "otel_traces otel_logs otel_metrics_sum otel_metrics_gauge otel_metrics_histogram " +
 		"otel_metrics_exponential_histogram otel_metrics_summary"
@@ -67,7 +68,7 @@ const (
 // its cluster, over the collectors and OTLP ingest into ClickHouse, and back out through the API:
 // injected SDK settings, cluster events stored once, traces, logs with the workspace's retention,
 // access logs, Envoy and cluster metrics, forged tenancy attributes, workspace isolation, user-owned
-// SDK settings, injection turned off, dependency spans, and replay of acknowledged logs after a
+// SDK settings, injection turned off, dependency spans, and replay of acknowledged spans after a
 // collector SIGKILL.
 func TestObservability(t *testing.T) {
 	t.Parallel()
@@ -221,11 +222,16 @@ func telemetryEnvMatches(ctx context.Context, w *platform.Workspace, resourceID,
 	if err != nil {
 		return err
 	}
-	if env["OTEL_EXPORTER_OTLP_ENDPOINT"] != p.CollectorEndpoint() ||
-		env["OTEL_EXPORTER_OTLP_PROTOCOL"] != otlpProtobuf ||
-		env["OTEL_METRICS_EXPORTER"] != "none" ||
-		env["OTEL_SERVICE_NAME"] != service {
-		return fmt.Errorf("SDK environment %v", env)
+	for name, want := range map[string]string{
+		"OTEL_EXPORTER_OTLP_ENDPOINT": p.CollectorEndpoint(),
+		"OTEL_EXPORTER_OTLP_PROTOCOL": otlpProtobuf,
+		"OTEL_METRICS_EXPORTER":       "none",
+		"OTEL_LOGS_EXPORTER":          "none",
+		otelServiceName:               service,
+	} {
+		if env[name] != want {
+			return fmt.Errorf("SDK environment %v, want %s=%s", env, name, want)
+		}
 	}
 	return nil
 }
@@ -366,7 +372,7 @@ func (o *observed) dependencySpans(t *testing.T) {
 	spec.Containers[0].Env = []corev1.EnvVar{
 		{Name: "OTEL_EXPORTER_OTLP_ENDPOINT", Value: p.CollectorEndpoint()},
 		{Name: "OTEL_EXPORTER_OTLP_PROTOCOL", Value: otlpProtobuf},
-		{Name: "OTEL_SERVICE_NAME", Value: dependency},
+		{Name: otelServiceName, Value: dependency},
 		{
 			Name: "OTEL_RESOURCE_ATTRIBUTES",
 			Value: "k8s.namespace.name=" + second.Namespace + ",k8s.pod.name=forged-pod" +
@@ -472,8 +478,8 @@ func (o *observed) dependencySpans(t *testing.T) {
 	}
 }
 
-// collectorCrashReplay holds acknowledged logs in the OTLP gateway collector's queue, SIGKILLs it
-// before the queue flushes, and checks every log arrives after the restart.
+// collectorCrashReplay holds acknowledged spans in the OTLP gateway collector's queue, SIGKILLs it
+// before the queue flushes, and checks every span arrives after the restart.
 func collectorCrashReplay(t *testing.T) {
 	namespace, collector := p.CollectorNamespace(), p.CollectorName()
 	var config corev1.ConfigMap
@@ -512,9 +518,12 @@ func collectorCrashReplay(t *testing.T) {
 	now := strconv.FormatInt(time.Now().Unix(), 10) + "000000000"
 	records := make([]string, crashRecords)
 	for i := range records {
-		records[i] = fmt.Sprintf(`{"timeUnixNano":%q,"body":{"stringValue":"%s-%d"}}`, now, marker, i+1)
+		records[i] = fmt.Sprintf(
+			`{"traceId":%q,"spanId":%q,"name":"%s-%d","startTimeUnixNano":%q,"endTimeUnixNano":%q}`,
+			platform.RandomHex(16), platform.RandomHex(8), marker, i+1, now, now,
+		)
 	}
-	body := `{"resourceLogs":[{"scopeLogs":[{"logRecords":[` + strings.Join(records, ",") + `]}]}]}`
+	body := `{"resourceSpans":[{"scopeSpans":[{"spans":[` + strings.Join(records, ",") + `]}]}]}`
 	if _, err = p.Command(t.Context(), "docker", "stop", p.IngestContainer()); err != nil {
 		t.Fatal(err)
 	}
@@ -556,7 +565,7 @@ func collectorCrashReplay(t *testing.T) {
 	request, err := http.NewRequestWithContext(
 		t.Context(),
 		http.MethodPost,
-		fmt.Sprintf("http://127.0.0.1:%d/v1/logs", local),
+		fmt.Sprintf("http://127.0.0.1:%d/v1/traces", local),
 		strings.NewReader(body),
 	)
 	if err != nil {
@@ -569,7 +578,7 @@ func collectorCrashReplay(t *testing.T) {
 	}
 	var exported struct {
 		PartialSuccess struct {
-			RejectedLogRecords json.Number `json:"rejectedLogRecords"`
+			RejectedSpans json.Number `json:"rejectedSpans"`
 		} `json:"partialSuccess"`
 	}
 	decodeErr := json.NewDecoder(response.Body).Decode(&exported)
@@ -577,13 +586,13 @@ func collectorCrashReplay(t *testing.T) {
 		t.Error(err)
 	}
 	if response.StatusCode != http.StatusOK || decodeErr != nil ||
-		exported.PartialSuccess.RejectedLogRecords.String() != "" &&
-			exported.PartialSuccess.RejectedLogRecords.String() != "0" {
+		exported.PartialSuccess.RejectedSpans.String() != "" &&
+			exported.PartialSuccess.RejectedSpans.String() != "0" {
 		t.Fatalf(
 			"the collector answered HTTP %d (%v) with %s rejected",
 			response.StatusCode,
 			decodeErr,
-			exported.PartialSuccess.RejectedLogRecords,
+			exported.PartialSuccess.RejectedSpans,
 		)
 	}
 	acknowledged := time.Since(windowStarted)
@@ -617,8 +626,8 @@ func collectorCrashReplay(t *testing.T) {
 		return nil
 	})
 	restore()
-	waitCount(t, fmt.Sprintf("all %d acknowledged logs to replay after SIGKILL", crashRecords),
-		fmt.Sprintf("SELECT count(DISTINCT Body) FROM otel_logs WHERE startsWith(Body, '%s-')", marker),
+	waitCount(t, fmt.Sprintf("all %d acknowledged spans to replay after SIGKILL", crashRecords),
+		fmt.Sprintf("SELECT count(DISTINCT SpanName) FROM otel_traces WHERE startsWith(SpanName, '%s-')", marker),
 		func(count int) bool { return count == crashRecords })
 }
 
@@ -1512,7 +1521,7 @@ func (o *observed) userSDKConfiguration(t *testing.T) {
 	custom := otelApp + "-custom"
 	service := file.Services[otelApp]
 	service.Observability = &locofile.Observability{InjectOtel: new(true)}
-	service.Env = map[string]string{"OTEL_SERVICE_NAME": custom}
+	service.Env = map[string]string{otelServiceName: custom}
 	file.Services[otelApp] = service
 	platform.WriteLocoFile(t, dir, file)
 	w.MustLoco(t, dir, "infra", "apply", "--yes", "--wait")

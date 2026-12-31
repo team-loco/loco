@@ -31,7 +31,7 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
 
     A self-named sender is an app pod that names itself loco-gateway: it gets the mark and loses
     its k8s.* attributes, but its records stay in its own namespace's workspace. Every sender copies
-    the gateway's pod labels into its attributes; only metrics from the gateway's own pod are kept.
+    the gateway's pod labels into its attributes; only metrics and logs from the gateway's own pod are kept.
     """
     gateway = sender_kind == "gateway"
     name = f"loco-namespace-tenancy-{uuid.uuid4().hex}"
@@ -139,8 +139,8 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
             ) as collector,
         ):
             received = {}
-            # Metrics go first: the later signals, once written, show that the file holds every kept metric.
-            for signal in ("metrics", "traces", "logs"):
+            # Traces go last: once written, they show that the file holds every kept metric and log.
+            for signal in ("metrics", "logs", "traces"):
                 cluster_key, payload, records = SIGNALS[signal]
                 resource = {
                     "attributes": attributes(
@@ -196,7 +196,7 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
                     ),
                 )
                 post_otlp(collector, signal, data)
-                kept = 2 if signal != "metrics" else int(gateway)
+                kept = 2 if signal == "traces" else int(gateway)
                 if kept == 0:
                     continue
                 received[signal] = read_output(
@@ -206,14 +206,15 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
                     ),
                     kept,
                 )
-            exported = [
-                item
-                for line in (tmp_path / "output.json").read_text().splitlines()
-                for item in SIGNALS["metrics"][2](
-                    {"resourceMetrics": [], **json.loads(line)}
-                )
-            ]
-            assert len(exported) == int(gateway), exported
+            for signal in ("metrics", "logs"):
+                exported = [
+                    item
+                    for line in (tmp_path / "output.json").read_text().splitlines()
+                    for item in SIGNALS[signal][2](
+                        {OTLP_ROOTS[signal]: [], **json.loads(line)}
+                    )
+                ]
+                assert len(exported) == int(gateway), exported
             assert watches["/api/v1/pods"] == 2, dict(watches)
             assert watches["/api/v1/namespaces"] == 2, dict(watches)
         for signal, items in received.items():
@@ -246,11 +247,7 @@ def test_ownership_uses_the_connected_pod_or_gateway_route_namespace(
                     signal,
                     attrs,
                 )
-            elif signal == "logs":
-                assert "loco.resource.id" not in attrs[0], signal
-                assert attrs[0]["loco.replica"] == "dependency", attrs
-                assert not [key for key in attrs[0] if key.startswith("k8s.")], attrs
-            elif signal == "traces":
+            else:
                 assert attrs[0] == {
                     "service.name": "dependency",
                     "loco.organization.id": "organization-a",
