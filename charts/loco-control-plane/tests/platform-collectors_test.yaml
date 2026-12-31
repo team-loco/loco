@@ -84,6 +84,16 @@ tests:
               accessModes: [ReadWriteOnce]
               resources:
                 requests: {storage: 2Gi}
+  - it: gives each collector ten minutes to scan its queues before it is restarted
+    set:
+      platformTelemetry.enabled: true
+    templates:
+      - charts/nodeCollector/templates/daemonset.yaml
+      - charts/clusterCollector/templates/statefulset.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value: {periodSeconds: 5, timeoutSeconds: 3, failureThreshold: 120, httpGet: {path: /, port: 13133}}
   - it: names the collector namespace that lacks the system ingest token
     template: templates/platform-collectors.yaml
     kubernetesProvider: &tokenCluster

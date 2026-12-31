@@ -51,9 +51,10 @@ global:
     queue:
       directory: &exporterQueueDirectory /var/lib/otelcol-exporter
       num_consumers: 2
-      # 1 GiB of queued protobuf fills half of a StatefulSet replica's 2Gi claim; file_storage needs the rest.
+      # Each exporter has a queue of this size per signal, and a collector scans them all before it is ready.
+      # The five queues of a cluster collector with its own platform exporter fit in its 2Gi claim.
       sizer: bytes
-      queue_size: 1073741824
+      queue_size: 268435456
       block_on_overflow: true
       # @schema additionalProperties: false
       batch:
@@ -680,6 +681,11 @@ nodeCollector:
   image: &collectorImage
     repository: "otel/opentelemetry-collector-contrib"
     tag: "0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0"
+  # A collector answers its health check after it has scanned its queue files, for up to 10 minutes here.
+  startupProbe: &collectorStartupProbe
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 120
   # The collector chart sets GOMEMLIMIT to 80% of the memory limit.
   resources:
     requests:
@@ -1098,6 +1104,7 @@ workloadCollector:
   extraVolumes: &exporterVolumes [*exporterTokenVolume]
   extraVolumeMounts: *exporterVolumeMounts
   image: *collectorImage
+  startupProbe: *collectorStartupProbe
   podSecurityContext: &collectorPodSecurityContext
     runAsNonRoot: true
     fsGroup: *collectorUser
@@ -1274,6 +1281,7 @@ clusterCollector:
   extraVolumes: *exporterVolumes
   extraVolumeMounts: *exporterVolumeMounts
   image: *collectorImage
+  startupProbe: *collectorStartupProbe
   podSecurityContext: *collectorPodSecurityContext
   securityContext: *collectorSecurityContext
   resources:

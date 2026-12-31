@@ -58,7 +58,9 @@
 {{- end -}}
 {{- $queueStorage := "file_storage/exporter" -}}
 {{- $exporter := dict "endpoint" (required "global.exporter.endpoint is required" $export.endpoint) "headers" $export.headers "sending_queue" (dict "enabled" true "storage" $queueStorage "num_consumers" $export.queue.num_consumers "sizer" $export.queue.sizer "queue_size" $export.queue.queue_size "block_on_overflow" $export.queue.block_on_overflow "batch" $export.queue.batch) "retry_on_failure" (merge (dict "enabled" true) $export.retry) -}}
-{{- $extensions := dict $queueStorage (dict "directory" $export.queue.directory) -}}
+{{/* A queue file keeps its largest size until compaction rewrites it. */}}
+{{- $compaction := dict "on_rebound" true "cleanup_on_start" true "directory" $export.queue.directory -}}
+{{- $extensions := dict $queueStorage (dict "directory" $export.queue.directory "compaction" $compaction) -}}
 {{- if $export.ingestToken.enabled -}}
 {{- $authenticator := "bearertokenauth/exporter" -}}
 {{- $_ := set $extensions $authenticator (dict "filename" (printf "%s/%s" $export.ingestToken.directory $export.ingestToken.secretKey)) -}}

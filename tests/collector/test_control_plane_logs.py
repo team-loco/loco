@@ -141,6 +141,12 @@ def test_control_plane_config_is_valid_and_uses_the_selected_exporter(
         assert config["receivers"]["file_log"]["storage"] == "file_storage"
     exporter = config["exporters"]["otlp_http"]
     assert exporter["sending_queue"]["storage"] == "file_storage/exporter"
+    storage = config["extensions"]["file_storage/exporter"]
+    assert storage["compaction"] == {
+        "on_rebound": True,
+        "cleanup_on_start": True,
+        "directory": storage["directory"],
+    }
     assert exporter["retry_on_failure"]["max_elapsed_time"] == "0s"
     if external:
         assert exporter["endpoint"] == settings["exporter"]["endpoint"]
