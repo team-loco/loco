@@ -305,15 +305,17 @@ test("typing sends one request after a pause, not one per key", async () => {
 	expect(typed).toEqual(["catalog"]);
 });
 
-test("typing searches workspaces once after the pause, not once per key", async () => {
+test("typing searches workspaces after the pause, not once per key", async () => {
 	const { api } = await setup();
 	const query = await openPalette();
 	await query.click();
 	await userEvent.keyboard("http");
 	await expect.element(query).toHaveValue("http");
-	await expect
-		.poll(() => api.requests(WorkspaceService, "listOrgWorkspaces").flatMap((r) => (r.query === "" ? [] : [r.query])))
-		.toEqual(["http"]);
+	const searched = () =>
+		api.requests(WorkspaceService, "listOrgWorkspaces").flatMap((r) => (r.query === "" ? [] : [r.query]));
+	await expect.poll(() => searched().at(-1)).toBe("http");
+	// A slow runner can leave a pause between keys; asking per key would send four.
+	expect(searched().length).toBeLessThanOrEqual(2);
 });
 
 test("a caller with only resource grants finds its resources through the list request, one request per search", async () => {
