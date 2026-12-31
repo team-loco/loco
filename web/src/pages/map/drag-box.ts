@@ -35,8 +35,8 @@ export function dragBox({
 	/** The map with the box held at a place, or dropped there. */
 	layoutAt: (at: Point, dropped: boolean) => MapLayout;
 	show: (layout: MapLayout, area: Area, dropped: boolean) => void;
-	/** Puts the box back where the drag began. */
-	cancel: () => void;
+	/** Puts the box back where the drag began, on the area drawn so far. */
+	cancel: (area: Area) => void;
 }): Drag {
 	let drawn = area;
 	let last = pointer(press);
@@ -90,7 +90,7 @@ export function dragBox({
 		end: (kept) => {
 			cancelAnimationFrame(frame);
 			if (kept) redraw(true);
-			else cancel();
+			else cancel(drawn);
 		},
 	};
 }
