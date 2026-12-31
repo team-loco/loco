@@ -52,6 +52,14 @@ Set these GHCR packages to public. Artifact publication fails until every publis
 
 `release:platform` verifies each reused `sha-<commit>` image's GitHub attestation against the main source commit and `build-push.yml` signer. Helm dependency versions come from the chart lockfiles.
 
+## Main builds
+
+Every push to `main` also publishes the two Loco charts of its commit, once the `CI` push run's `CI Gate` passes and every image of the commit is published. The `Publish Main Charts` job runs `mise run release:main -- --run "$GITHUB_RUN_ID"`, which packages the charts as `release:platform` does, with the same checks on each `sha-<commit>` image, at a pre-release version. It writes no `release.json` and creates no tag or release. Pull requests and the run a release calls publish none.
+
+The version is `X.Y.Z-main.N`, where `N` is the run number and `X.Y.Z` is the next patch after the newest `v*` tag reachable from the commit whose release was published before the run was created. After a release candidate `vX.Y.Z-rc.K` it is `X.Y.Z-rc.K.main.N`. A later commit's version sorts above an earlier one's, and every version sorts below a release that contains its commit. A re-run keeps the run number, its creation time and the images, so it publishes the same version with the same content.
+
+Flux and Argo CD follow `main` with the version range `>=0.0.0-0` on the same registry; the range also matches every release candidate and release. These builds are untested pre-releases. The registry keeps every version.
+
 ## Releases from source
 
 `locoadm install` and `locoadm upgrade` read a local `release.json` with `--release FILE`.
