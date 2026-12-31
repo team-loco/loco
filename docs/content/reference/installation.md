@@ -147,7 +147,7 @@ A provider such as Dex can run on the control-plane cluster, behind the control 
    ```
 
 2. [Install](#install) the control plane and create its DNS records, which include this hostname.
-3. Start the provider, with an HTTPRoute for the hostname whose parent is the Gateway `loco-control-plane` in `loco-system`. A NetworkPolicy in its namespace must admit the Envoy pods in `loco-system`.
+3. Start the provider, with an HTTPRoute for the hostname whose parent is the Gateway `loco-control-plane` in `loco-system`. If a NetworkPolicy restricts traffic to the provider, it must admit the Envoy pods in `loco-system`.
 4. Install the worker, which signs you in through the provider.
 
 With the one directory of `locoadm init --single-cluster`, `install` goes on to the worker by itself. Start the provider before you approve the sign-in, and run the command again if the sign-in times out.
