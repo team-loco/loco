@@ -11,7 +11,8 @@
 # gate, the publish jobs tag the images Images built. The pr-state job reads the
 # pull request's current draft state and head from the API; a pull request that
 # is a draft, or whose head is not the commit the event names, runs no checks,
-# and the gate fails and cancels its own run.
+# and the gate fails and cancels its own run. After the images are published,
+# main-charts publishes the commit's Loco charts at a pre-release version.
 name: CI
 
 on:
@@ -438,6 +439,42 @@ jobs:
     with:
       image_name: ${{ github.repository }}-${{ matrix.image }}
       tag_suffix: ${{ matrix.tag_suffix || '' }}
+
+  # publish is skipped in a run release.yml calls, and main-charts with it.
+  main-charts:
+    name: Publish Main Charts
+    needs: [publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment: platform-release
+    permissions:
+      actions: read
+      attestations: read
+      contents: read
+      packages: write
+    env:
+      MISE_ENABLE_TOOLS: go,helm,gh
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-tools
+
+      - name: Authenticate image provenance verification
+        uses: ./.github/actions/registry-login
+        with:
+          password: ${{ env.GH_TOKEN }}
+
+      - name: Publish the Loco charts of this commit
+        env:
+          RELEASE_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mise run release:main -- --run "$GITHUB_RUN_ID" --repository "${RELEASE_REPOSITORY,,}" | tee main-charts.json
+          jq -r '.[] | "- `" + . + "`"' main-charts.json >> "$GITHUB_STEP_SUMMARY"
 
   # Stress runs only by hand from stress.yml; uncomment to run it on pull requests, outside the gate.
   # stress:

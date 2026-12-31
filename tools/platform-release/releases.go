@@ -134,6 +134,11 @@ func (t *tool) publishRelease(version, commit string, r *registry) (releaseManif
 	if strings.Contains(version, "-") {
 		return releaseManifest{}, errors.New("a release requires a stable X.Y.Z version")
 	}
+	return t.publishCharts(version, commit, r)
+}
+
+// publishCharts publishes both Loco charts as version, with the images CI published for commit.
+func (t *tool) publishCharts(version, commit string, r *registry) (releaseManifest, error) {
 	if checkErr := t.validateCommit(commit); checkErr != nil {
 		return releaseManifest{}, checkErr
 	}

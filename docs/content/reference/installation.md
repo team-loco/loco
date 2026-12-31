@@ -617,6 +617,19 @@ The charts upgrade Loco's CRDs, and the example's `upgrade.crds: CreateReplace` 
 
 Flux upgrades a release when its values change. After a Secret changes, [restart the workloads that read it](#restart-workloads-after-a-secret-changes).
 
+### Follow main with Flux
+
+Every commit on `main` whose images pass CI publishes both Loco charts to the same registry at a pre-release version, such as `0.13.2-main.11520`: the next patch after the last release, then the CI run number. A later commit's charts always sort above an earlier one's. These builds are untested pre-releases: CI on a push to `main` runs only the checks the commit's files select, while a release runs every check, including the installation and upgrade tests. Set the version range in `control-plane/release.yaml` and each worker's `release.yaml`:
+
+```yaml
+chart:
+  spec:
+    chart: loco-control-plane
+    version: ">=0.0.0-0"
+```
+
+Flux then installs the newest version and checks for a newer one at the `interval` of the `HelmRelease`. The range also matches release candidates (`-rc.N`) and releases, so a release replaces the `main` builds before it, and the next `main` build replaces the release. The control plane and the workers upgrade on their own, so a worker can run a newer build than its control plane until the control plane upgrades. Take `infrastructure/` from `main` too.
+
 ## Install the charts with other tools
 
 `locoadm` and Flux install the same Helm charts, which Helm can also install from the directory `locoadm init` writes, once you [fill in its files](#write-the-settings). Helm does not check for `example.com` values you missed or for settings that disagree between the two charts; run [`locoadm check`](#check-the-settings) on the directory first. Loco tests installation and upgrades through `locoadm`, Flux, the commands of this section and [Argo CD](#install-through-argo-cd).
@@ -772,6 +785,10 @@ When a new version removes a resource, the sync waits until you [approve the del
 Edit a values file and commit to change a setting.
 
 Argo CD does not apply the files in `secrets/`. After a change there, [restart the workloads that read them](#restart-workloads-after-a-secret-changes).
+
+### Follow main with Argo CD
+
+The [`main` builds](#follow-main-with-flux) of the Loco charts are untested pre-releases in the same registry. To follow them, set the first `targetRevision` in `apps/loco-control-plane.yaml` and `apps/loco-worker.yaml` to `">=0.0.0-0"`. Argo CD then syncs the newest version. The range also matches release candidates (`-rc.N`) and releases. Take the versions of cert-manager and Envoy Gateway from the example on `main`.
 
 ### Approve deletions in Argo CD
 

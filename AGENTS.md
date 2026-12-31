@@ -125,9 +125,9 @@ For optional static UI audits, configure `sourceRoots` for the relevant frontend
   `images.yml` passes the tag `ci.yml` publishes (`sha-<commit>`), the CLI release its git
   tag (`vX.Y.Z`), and e2e `e2e` for the images it builds itself. Without one, a binary reports its Go
   module version, `(devel)` inside Docker. The API and the agent report `LOCO_RELEASE_VERSION` when it is set, which
-  the platform release sets through each chart's `releaseVersion` value. The UI build reads the same `VERSION` build arg and
+  the platform release and each main build set through each chart's `releaseVersion` value. The UI build reads the same `VERSION` build arg and
   serves it as `/version.json` and a `loco-version` meta tag, `(devel)` without one. The charts
-  in this repository have no default tag for Loco images; a release sets it in the charts it packages.
+  in this repository have no default tag for Loco images; a release and each main build set it in the charts they package.
 - **One source per value.** Don't repeat a chart value as a Go default or a script constant.
 - **Read configuration once at startup** into a config struct, like `newAPIConfig()` in
   `api/config.go`, with the typed env readers in `internal/envconfig` (shared) and `api/env.go` (API-only); no `os.Getenv` elsewhere. Invalid configuration panics. Limits, timeouts

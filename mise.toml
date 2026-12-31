@@ -309,6 +309,10 @@ run = "go run ./tools/platform-release artifacts"
 description = "Publish the Loco charts of a release, with the image digests set, and print its release.json"
 run = "go run ./tools/platform-release release"
 
+[tasks."release:main"]
+description = "Publish the Loco charts of the main commit a CI push run built, at a pre-release version, with the image digests set"
+run = "go run ./tools/platform-release main"
+
 [tasks."release:local"]
 description = "Build and push the checkout's images, charts and CRDs with --push, --address, --username and --password; print its release.json"
 run = "go run ./tools/platform-release local"
