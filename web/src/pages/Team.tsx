@@ -67,7 +67,9 @@ const TEAM_PARAMS = {
 export function Team() {
 	const searchRef = useSearchShortcut();
 	const { orgId = "" } = useParams<{ orgId: string }>();
-	const [params, setParams] = useQueryStates(TEAM_PARAMS, { history: "replace" });
+	const [params, setParams] = useQueryStates(TEAM_PARAMS, {
+		history: "replace",
+	});
 	const { user } = useAuth();
 	const [, copy] = useCopy();
 	const meId = user?.id ?? "";
@@ -79,8 +81,15 @@ export function Team() {
 	const resend = useMutation(resendInvitation);
 	const changeRole = useMutation(setOrgMemberRole);
 	const remove = useMutation(removeOrgMember);
-	const [removing, setRemoving] = useState<{ userId: string; name: string } | null>(null);
-	const [roleChange, setRoleChange] = useState<{ userId: string; name: string; role: Role } | null>(null);
+	const [removing, setRemoving] = useState<{
+		userId: string;
+		name: string;
+	} | null>(null);
+	const [roleChange, setRoleChange] = useState<{
+		userId: string;
+		name: string;
+		role: Role;
+	} | null>(null);
 	const { view, q, ws: wsFilter, access: accessId, size } = params;
 	const [revoking, setRevoking] = useState<Invitation | null>(null);
 
@@ -236,7 +245,12 @@ export function Team() {
 						canChangeRoles,
 						onRole: (member, role) => {
 							const target = member.member.user;
-							if (target !== undefined) setRoleChange({ userId: target.id, name: userLabel(target), role });
+							if (target !== undefined)
+								setRoleChange({
+									userId: target.id,
+									name: userLabel(target),
+									role,
+								});
 						},
 						onRemove: (member) => {
 							const target = member.member.user;
@@ -274,12 +288,16 @@ export function Team() {
 					<Pager
 						{...pager}
 						{...shown}
+						label={isLoading ? "" : shown.label}
 						total={rows.length}
 						loading={isLoading}
 						pageSizes={PAGE_SIZES}
 						pageSize={size}
 						onPageSize={(next) => {
-							void setParams({ size: PAGE_SIZES.find((n) => n === next) ?? null, ...resetPage });
+							void setParams({
+								size: PAGE_SIZES.find((n) => n === next) ?? null,
+								...resetPage,
+							});
 						}}
 					/>
 				)}

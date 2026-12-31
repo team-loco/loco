@@ -13,6 +13,7 @@ import { Resource } from "@/pages/Resource";
 import { Settings } from "@/pages/Settings";
 import { Team } from "@/pages/Team";
 import { Tokens } from "@/pages/Tokens";
+import { Webhooks } from "@/pages/Webhooks";
 import { renderConsole } from "../fixture";
 import { dashboardApi, deployments } from "../dashboard/dashboard-fixture";
 import { resources } from "../observability/controls-fixture";
@@ -24,7 +25,11 @@ export const environmentId = "env-production";
 export const base = `/org/${orgId}/wks/${workspaceId}`;
 
 export function shellApi() {
-	const deployment = { ...deployments[0]!, resourceId: resources[0]!.id, environmentId };
+	const deployment = {
+		...deployments[0]!,
+		resourceId: resources[0]!.id,
+		environmentId,
+	};
 	return dashboardApi()
 		.on(TokenService, {
 			listTokens: () => ({ tokens: [] }),
@@ -37,16 +42,36 @@ export function shellApi() {
 		})
 		.on(OrgService, {
 			getOrg: () => ({ organization: { id: orgId, name: "acme" } }),
-			getOrgLimits: () => ({ limits: { limits: { tokensPerEntity: 20, expiredTokenRetentionDays: 30 } } }),
+			getOrgLimits: () => ({
+				limits: {
+					limits: { tokensPerEntity: 20, expiredTokenRetentionDays: 30 },
+				},
+			}),
 			listOrgPeople: () => ({ people: [] }),
 		})
 		.on(WorkspaceService, {
-			getWorkspace: () => ({ workspace: { id: workspaceId, orgId, name: "shared", resourceCount: resources.length } }),
-			listOrgWorkspaces: () => ({ workspaces: [{ id: workspaceId, orgId, name: "shared" }] }),
+			getWorkspace: () => ({
+				workspace: {
+					id: workspaceId,
+					orgId,
+					name: "shared",
+					resourceCount: resources.length,
+				},
+			}),
+			listOrgWorkspaces: () => ({
+				workspaces: [{ id: workspaceId, orgId, name: "shared" }],
+			}),
 		})
 		.on(EnvironmentService, {
 			listEnvironments: () => ({
-				environments: [{ id: environmentId, workspaceId, name: "production", slug: "production" }],
+				environments: [
+					{
+						id: environmentId,
+						workspaceId,
+						name: "production",
+						slug: "production",
+					},
+				],
 			}),
 		})
 		.on(ConfigService, {
@@ -68,7 +93,13 @@ export function shellApi() {
 			listOrgResources: (req) => ({
 				resources: resources
 					.filter((resource) => resource.name.includes(req.query))
-					.map(({ id, name, slug }) => ({ id, name, slug, workspaceId, orgId })),
+					.map(({ id, name, slug }) => ({
+						id,
+						name,
+						slug,
+						workspaceId,
+						orgId,
+					})),
 			}),
 			getResource: () => ({ resource: resources[0] }),
 		})
@@ -91,6 +122,7 @@ export async function renderShell(route = `${base}?env=production`, api = shellA
 			<Route path="/org/:orgId/wks/:workspaceId/resource/:resourceId" element={<Resource />} />
 			<Route path="/org/:orgId/wks/:workspaceId/settings" element={<Settings />} />
 			<Route path="/org/:orgId/settings" element={<Settings />} />
+			<Route path="/org/:orgId/wks/:workspaceId/webhooks" element={<Webhooks />} />
 			<Route path="/org/:orgId/team" element={<Team />} />
 		</Routes>,
 		{ api, route, path: "*" },
