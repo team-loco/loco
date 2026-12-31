@@ -50,6 +50,13 @@ async function openLine(name: string | RegExp) {
 	await userEvent.keyboard("{Enter}");
 }
 
+/** Opens the region filter and checks each region in turn, then closes it. */
+async function pickRegions(...names: string[]) {
+	await page.getByRole("button", { name: /regions?$|^[a-z]+-[a-z]+-\d+$/i }).click();
+	for (const name of names) await page.getByRole("option", { name, exact: true }).click();
+	await userEvent.keyboard("{Escape}");
+}
+
 test("a box opens its connections with the variables that read them", async () => {
 	const { api } = await openMap();
 	await expect.element(box("web")).toBeVisible();
@@ -82,8 +89,20 @@ test("filtering and picking a region count the matching resources", async () => 
 	await expect.element(count).toBeVisible();
 	await filter.fill("");
 	await expect.element(count).not.toBeInTheDocument();
-	await page.getByRole("button", { name: "eu-de-1", exact: true }).click();
+	await pickRegions("eu-de-1");
 	await expect.element(count).toBeVisible();
+});
+
+test("picking two regions counts the boxes in either and clearing counts them all", async () => {
+	const resources = [service("web", ["us-ca-1"]), service("api", ["eu-de-1"]), service("worker", ["ap-south-1"])];
+	await openMap(mapApi("PUBLIC_URL", resources));
+	await pickRegions("us-ca-1", "eu-de-1");
+	await expect.element(page.getByRole("button", { name: "2 regions" })).toBeVisible();
+	await expect.element(page.getByText("2 of 3", { exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "2 regions" }).click();
+	await page.getByRole("button", { name: "Clear regions" }).click();
+	await expect.element(page.getByText("2 of 3", { exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByRole("button", { name: "All regions" })).toBeVisible();
 });
 
 test("resources with no references are drawn with how to make one", async () => {
@@ -580,11 +599,11 @@ test("a picked region that no box is in any more gives way to all regions", asyn
 	const { queryClient } = await openMap(
 		mapApi().on(ResourceService, { listWorkspaceResources: () => ({ resources }) }),
 	);
-	await page.getByRole("button", { name: "eu-de-1", exact: true }).click();
+	await pickRegions("eu-de-1");
 	await expect.element(page.getByText("1 of 2", { exact: true })).toBeVisible();
 	resources = [service("web", ["us-ca-1"]), service("api", ["ap-south-1"])];
 	await queryClient.refetchQueries();
-	await expect.element(page.getByRole("button", { name: "All regions" })).toHaveAttribute("aria-pressed", "true");
+	await expect.element(page.getByRole("button", { name: "All regions" })).toBeVisible();
 	await expect.element(page.getByText("1 of 2", { exact: true })).not.toBeInTheDocument();
 });
 

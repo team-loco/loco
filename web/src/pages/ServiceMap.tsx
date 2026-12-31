@@ -14,7 +14,7 @@ import { Notice } from "@/components/design/Notice";
 import { Page, PageHeader, PageLoading, Section } from "@/components/design/Page";
 import { SaveBar } from "@/components/design/SaveBar";
 import { SearchInput } from "@/components/design/SearchInput";
-import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
+import { RegionFilter } from "@/components/design/RegionFilter";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMyScopes } from "@/hooks/useMyScopes";
@@ -68,7 +68,6 @@ import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 /** The smallest zoom the map opens at: names are 13.5px at full size and stay at least 11px. */
 const OPENING_ZOOM = 11 / 13.5;
 const ZOOM_STEP = 0.1;
-const ALL_REGIONS = "all";
 /** The map's frame follows the height of what it draws, between these. */
 const MIN_HEIGHT = 360;
 const MAX_HEIGHT = "max(420px, 100svh - 320px)";
@@ -130,17 +129,17 @@ function MapView({
 	const area = room === undefined ? map : join(room, map);
 	const canvasRef = useRef<HTMLDivElement>(null);
 	const [query, setQuery] = useState("");
-	const [region, setRegion] = useState(ALL_REGIONS);
+	const [inRegions, setInRegions] = useState<string[]>([]);
 	// The zoom picked, and the one the frame's height follows: a wheel or a pinch leaves the frame as it is.
 	const [picked, setPicked] = useState<{ zoom: number; frame: number } | null>(null);
 	const [width, measure] = useWidth();
 	const viewportRef = useRef<HTMLDivElement>(null);
 	const regions = [...new Set(graph.nodes.flatMap((node) => node.regions))].toSorted();
-	// A picked region that no box is in any more gives way to all of them.
-	if (region !== ALL_REGIONS && !regions.includes(region)) setRegion(ALL_REGIONS);
-	const inRegion = region === ALL_REGIONS ? "" : region;
-	const matches = (node: MapNode) => matchesFilter(node, nodeLabel(node), query, inRegion);
-	const filtering = query.trim() !== "" || inRegion !== "";
+	// A picked region that no box is in any more drops out of the pick.
+	if (inRegions.some((name) => !regions.includes(name)))
+		setInRegions(inRegions.filter((name) => regions.includes(name)));
+	const matches = (node: MapNode) => matchesFilter(node, nodeLabel(node), query, inRegions);
+	const filtering = query.trim() !== "" || inRegions.length > 0;
 	const opening = width === 0 ? 1 : Math.max(OPENING_ZOOM, fitZoom(map, width));
 	const { zoom, frame } = picked ?? { zoom: opening, frame: opening };
 	const zoomTo = (to: number) => {
@@ -227,24 +226,7 @@ function MapView({
 						setQuery("");
 					}}
 				/>
-				{regions.length > 1 && (
-					<ToggleGroup
-						variant="segmented"
-						aria-label="Region"
-						className="max-w-full overflow-x-auto"
-						value={[region]}
-						onValueChange={(next: string[]) => {
-							if (next[0] !== undefined) setRegion(next[0]);
-						}}
-					>
-						<ToggleGroupItem value={ALL_REGIONS}>All regions</ToggleGroupItem>
-						{regions.map((name) => (
-							<ToggleGroupItem key={name} value={name}>
-								{name}
-							</ToggleGroupItem>
-						))}
-					</ToggleGroup>
-				)}
+				{regions.length > 1 && <RegionFilter regions={regions} selected={inRegions} onChange={setInRegions} />}
 				{filtering && (
 					<span className="text-[12.5px] text-fg3">
 						{graph.nodes.filter(matches).length} of {graph.nodes.length}

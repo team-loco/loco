@@ -1,11 +1,10 @@
 import { useDeferredValue, useState } from "react";
 import { useInfiniteQuery } from "@connectrpc/connect-query";
-import { BoxIcon, CheckIcon, GlobeIcon } from "lucide-react";
+import { BoxIcon, CheckIcon } from "lucide-react";
 import { ResourceOrder, type Resource } from "@gen/loco/resource/v1/resource_pb";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
 import { PartialError } from "@/components/design/ErrorState";
-import { Button } from "@/components/design/Button";
 import { CommandGroup, CommandItem } from "@/components/design/Command";
 import { FilterPopover } from "@/components/design/FilterPopover";
 import { useHeldRead } from "@/hooks/useHeldError";
@@ -105,78 +104,6 @@ export function MetricResources({
 						<CommandItem value="more" disabled={pages.isFetchingNextPage} onSelect={() => void pages.fetchNextPage()}>
 							Show more
 						</CommandItem>
-					)}
-				</>
-			)}
-		</FilterPopover>
-	);
-}
-
-export function MetricRegions({
-	regions,
-	selected,
-	colors,
-	custom,
-	onChange,
-}: {
-	regions: string[];
-	selected: string[];
-	colors: Map<string, string>;
-	/** The page's query is one this list can't show; choosing replaces it. */
-	custom: boolean;
-	onChange: (regions: string[]) => void;
-}) {
-	let value = "All regions";
-	if (selected.length === 1) value = selected[0] ?? value;
-	if (selected.length > 1) value = `${selected.length.toString()} regions`;
-	if (custom) value = "";
-	const choices = [...new Set([...regions, ...selected])].toSorted();
-	return (
-		<FilterPopover
-			icon={<GlobeIcon />}
-			label="Regions"
-			value={value}
-			placeholder="Search regions…"
-			width="w-max min-w-(--anchor-width) max-w-[min(20rem,calc(100vw-32px))]"
-		>
-			{(close) => (
-				<>
-					<CommandItem
-						value="all"
-						onSelect={() => {
-							onChange([]);
-							close();
-						}}
-					>
-						<span>All regions</span>
-						{selected.length === 0 && !custom && <CheckIcon />}
-					</CommandItem>
-					{choices.map((region) => (
-						<CommandItem
-							key={region}
-							value={region}
-							onSelect={() => {
-								onChange(
-									selected.includes(region) ? selected.filter((item) => item !== region) : [...selected, region],
-								);
-							}}
-						>
-							<span className="size-2 rounded-[2px]" style={{ background: colors.get(region) }} />
-							<span className="min-w-0 truncate font-mono text-[12px]">{region}</span>
-							{selected.includes(region) && <CheckIcon />}
-						</CommandItem>
-					))}
-					{selected.length > 0 && (
-						<Button
-							variant="ghost"
-							size="xs"
-							onClick={() => {
-								onChange([]);
-								close();
-							}}
-						>
-							Clear regions
-						</Button>
 					)}
 				</>
 			)}
