@@ -9,7 +9,6 @@ import {
 	ListWorkspaceResourcesResponseSchema,
 	ResourceOrder,
 	ResourceService,
-	type Resource,
 	type ResourceType,
 } from "@gen/loco/resource/v1/resource_pb";
 import { collectPages } from "@/lib/collect-pages";
@@ -51,11 +50,7 @@ export async function invalidateWorkspaceResources(
 	);
 }
 
-/**
- * Adds a resource created here to the workspace's cached resource count, so the count never reads
- * zero between the draft leaving the list and the refreshed count arriving, which would swap the
- * resource lists for the empty state and abort their reads.
- */
+/** Adds a resource created here to the workspace's cached resource count. */
 export function countCreatedResource(queryClient: QueryClient, transport: Transport, workspaceId: string) {
 	queryClient.setQueryData(
 		createConnectQueryKey({ schema: getWorkspace, input: { workspaceId }, transport, cardinality: "finite" }),
@@ -107,11 +102,7 @@ export function workspaceResourcesOptions(transport: Transport, workspaceId: str
 	});
 }
 
-/**
- * The workspace's resources holding each of `slugs`, checked in order until one is free, so a list of
- * candidate names costs one lookup while the first is free. A `debounceMs` waits that long before
- * asking, so a lookup for text still being typed is cancelled by the next key.
- */
+/** The workspace's resources holding each of `slugs`: the first is asked alone, the rest only when it is taken. */
 export function resourcesBySlugOptions(
 	transport: Transport,
 	workspaceId: string,
@@ -119,25 +110,24 @@ export function resourcesBySlugOptions(
 	debounceMs = 0,
 ) {
 	const client = createClient(ResourceService, transport);
+	const holder = async (slug: string, signal: AbortSignal) => {
+		try {
+			const response = await client.getResource({ key: { case: "slugKey", value: { workspaceId, slug } } }, { signal });
+			return response.resource ?? null;
+		} catch (error) {
+			if (error instanceof ConnectError && error.code === Code.NotFound) return null;
+			throw error;
+		}
+	};
 	return queryOptions({
 		queryKey: [...workspaceResourcesKey(transport, workspaceId), "by-slug", slugs] as const,
 		queryFn: async ({ signal }) => {
 			await pause(debounceMs, signal);
-			const held: Resource[] = [];
-			for (const slug of slugs) {
-				try {
-					const response = await client.getResource(
-						{ key: { case: "slugKey", value: { workspaceId, slug } } },
-						{ signal },
-					);
-					if (response.resource === undefined) break;
-					held.push(response.resource);
-				} catch (error) {
-					if (error instanceof ConnectError && error.code === Code.NotFound) break;
-					throw error;
-				}
-			}
-			return held;
+			const [first, ...rest] = slugs;
+			const head = first === undefined ? null : await holder(first, signal);
+			if (head === null) return [];
+			const others = await Promise.all(rest.map(async (slug) => await holder(slug, signal)));
+			return [head, ...others.filter((r) => r !== null)];
 		},
 		enabled: workspaceId !== "" && slugs.length > 0,
 		staleTime: SHARED_STALE_MS,

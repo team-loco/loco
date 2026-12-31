@@ -22,7 +22,7 @@ export interface TakenKeys {
  * The names and slugs of the workspace's resources that clash with `candidates`, leaving out
  * resource `except`, plus the names and slugs of `drafts`. A candidate costs one lookup of the
  * resource holding its slug, so the check does not depend on how many resources the workspace has;
- * candidates are looked up in order, each only when the ones before it are taken.
+ * the first candidate is looked up alone and the rest only when it is taken.
  */
 export function useTakenKeys(
 	workspaceId: string,
@@ -35,8 +35,9 @@ export function useTakenKeys(
 	const lookup = useQuery(resourcesBySlugOptions(transport, workspaceId, slugs, TAKEN_DEBOUNCE_MS));
 	const resources = (lookup.data ?? []).filter((r) => r.id !== except);
 	const failed = lookup.isError;
+	const checked = slugs.length === 0 || !lookup.isPending;
 	return {
-		ready: !failed && (slugs.length === 0 || !lookup.isPending),
+		ready: !failed && checked,
 		problem: failed ? "Couldn't check whether this name is taken" : null,
 		names: new Set([...resources.map((r) => r.name), ...drafts.map((d) => d.name)]),
 		slugs: new Set([...resources.map((r) => r.slug), ...drafts.map((d) => d.slug)]),

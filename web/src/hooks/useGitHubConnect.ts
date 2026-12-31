@@ -12,19 +12,13 @@ export function useInstallations(orgId: string) {
 	return useQuery(listInstallations, { orgId }, { enabled: orgId !== "" && member });
 }
 
-/** Why a caller outside the organization cannot build from its repositories, or null when they can or it isn't known yet. */
-export function useMembersOnlyReason(orgId: string): string | null {
-	const scopes = useMyScopes();
-	if (scopes.isLoading) return null;
-	return scopes.orgMember(orgId) ? null : MEMBERS_ONLY_TEXT;
-}
-
 /** Why the caller cannot start a service from a repository here, or null when they can or it isn't known yet. */
 export function useRepositoryBlockedReason(orgId: string): string | null {
-	const membersOnly = useMembersOnlyReason(orgId);
+	const scopes = useMyScopes();
 	const configured = useInstallations(orgId).data?.configured !== false;
-	if (membersOnly !== null) return membersOnly;
-	return configured ? null : UNAVAILABLE_TEXT;
+	if (scopes.isLoading) return null;
+	if (!configured) return UNAVAILABLE_TEXT;
+	return scopes.orgMember(orgId) ? null : MEMBERS_ONLY_TEXT;
 }
 
 /** Starts a connection and sends the user to GitHub's authorize page; they come back to this address. */

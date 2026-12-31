@@ -275,6 +275,11 @@ export async function prefetchResource(
 	]);
 }
 
+/** A stream updates a deployment only once a read has cached it. */
+function streamKeepsCurrent(streamOpen: boolean, cached: unknown) {
+	return streamOpen && cached !== undefined;
+}
+
 export function useResourceData(resourceId: string) {
 	const transport = useTransport();
 	const { active, requested, isLoading: environmentsLoading } = useEnvironments();
@@ -293,12 +298,12 @@ export function useResourceData(resourceId: string) {
 		staleTime: REFRESH_MS,
 	});
 	const currentIds = resource === undefined ? [] : regionDeploymentIds(resource, environmentId);
-	// A deployment whose stream is open arrives through it, so it is not polled.
 	const watched = useWatchedDeployments();
 	const currentQueries = useQueries({
 		queries: currentIds.map((deploymentId) => ({
 			...createQueryOptions(getDeployment, { deploymentId }, { transport }),
-			refetchInterval: watched.has(deploymentId) ? false : REFRESH_MS,
+			refetchInterval: (query: { state: { data: unknown } }) =>
+				streamKeepsCurrent(watched.has(deploymentId), query.state.data) ? false : REFRESH_MS,
 		})),
 	});
 	const error = useHeldReads([resourceQuery, deploymentsQuery, ...currentQueries]);

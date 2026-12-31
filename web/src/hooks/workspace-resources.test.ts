@@ -68,7 +68,7 @@ describe("complete workspace resources", () => {
 		}
 	});
 
-	test("asks about a later candidate slug only when the earlier ones are taken", async () => {
+	test("asks about the other candidate slugs only when the first is taken", async () => {
 		const asked: string[] = [];
 		const transport = createRouterTransport((router) => {
 			router.service(ResourceService, {
@@ -86,7 +86,7 @@ describe("complete workspace resources", () => {
 			expect(asked).toEqual(["api"]);
 			asked.length = 0;
 			const held = await client.query(resourcesBySlugOptions(transport, "workspace", ["web", "web-2", "web-3"]));
-			expect(asked).toEqual(["web", "web-2"]);
+			expect(asked).toEqual(["web", "web-2", "web-3"]);
 			expect(held.map((r) => r.id)).toEqual(["res-web"]);
 		} finally {
 			client.clear();

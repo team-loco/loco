@@ -64,7 +64,7 @@ import {
 	type SourceForm,
 	sourceDockerfile,
 } from "@/lib/github-source";
-import { useMembersOnlyReason } from "@/hooks/useGitHubConnect";
+import { useRepositoryBlockedReason } from "@/hooks/useGitHubConnect";
 import { DRAFT_PARAM, resourcePath } from "@/lib/routes";
 import {
 	blockedNotice,
@@ -154,7 +154,7 @@ export function NewImageResource({
 	onCreated: (draftId: string) => void;
 }) {
 	const store = useDrafts(orgId, workspaceId, env?.id);
-	const repositoryBlocked = useMembersOnlyReason(orgId);
+	const repositoryBlocked = useRepositoryBlockedReason(orgId);
 	const kind = repositoryBlocked === null ? chosenKind : "image";
 	const copy = DIALOG_COPY[type];
 	// The dialog edits its own copy, saved to the tab's session when storage allows.

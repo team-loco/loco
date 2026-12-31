@@ -107,11 +107,9 @@ export function useDeploymentWatch(deploymentIds: readonly string[]): (id: strin
 							void queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false });
 						}
 					}
-					closed(deploymentId);
 					if (terminal) return;
 					throw new Error("Deployment stream disconnected");
 				} catch (error) {
-					closed(deploymentId);
 					if (isAborted()) return;
 					setStates((prev) => ({
 						...prev,
@@ -120,6 +118,8 @@ export function useDeploymentWatch(deploymentIds: readonly string[]): (id: strin
 							error: getErrorMessage(error, "Deployment stream disconnected"),
 						},
 					}));
+				} finally {
+					closed(deploymentId);
 				}
 				await reconnectDelay(controller.signal, backoff);
 				backoff = Math.min(backoff * 2, 30000);

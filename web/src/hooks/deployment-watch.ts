@@ -27,7 +27,9 @@ const listeners = new Set<() => void>();
 let watchedIds: ReadonlySet<string> = new Set();
 
 function publishWatched() {
-	watchedIds = new Set(watched.keys());
+	const ids = new Set(watched.keys());
+	if (ids.size === watchedIds.size && [...ids].every((id) => watchedIds.has(id))) return;
+	watchedIds = ids;
 	for (const listener of listeners) listener();
 }
 
@@ -35,10 +37,7 @@ function publishWatched() {
 export function markWatched(deploymentId: string): () => void {
 	watched.set(deploymentId, (watched.get(deploymentId) ?? 0) + 1);
 	publishWatched();
-	let released = false;
 	return () => {
-		if (released) return;
-		released = true;
 		const count = (watched.get(deploymentId) ?? 1) - 1;
 		if (count === 0) watched.delete(deploymentId);
 		else watched.set(deploymentId, count);

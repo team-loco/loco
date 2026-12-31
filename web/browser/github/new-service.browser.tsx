@@ -4,7 +4,7 @@ import { BuildService, BuildStatus, CreateGitHubBuildResponseSchema } from "@gen
 import { CreateDeploymentRequestSchema, DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { DomainService } from "@gen/loco/domain/v1/domain_pb";
 import { GitHubService } from "@gen/loco/github/v1/github_pb";
-import { ResourceSchema, ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 
@@ -343,21 +343,14 @@ test("a branch that cannot be saved can be changed before deploying again", asyn
 	expect(api.requests(GitHubService, "setSource")).toMatchObject([{ branch: "main" }, { branch: "dev" }]);
 });
 
-test("choosing Repository says so when the server has no app, and installations are read only then", async () => {
+test("the repository option is disabled with the reason when the server has no app", async () => {
 	const service = fixture();
 	service.api.on(GitHubService, { listInstallations: () => ({ installations: [], configured: false }) });
-	// A workspace with a resource shows its lists, not the empty state, which reads installations itself.
-	service.state.resources = [
-		create(ResourceSchema, { id: "res-other", name: "other", slug: "other", type: ResourceType.SERVICE }),
-	];
-	const { api } = await renderService(service);
+	await renderService(service);
 	const ask = page.getByRole("dialog", { name: "New resource", exact: true });
-	await expect.element(field("Container image")).toBeVisible();
-	expect(api.requests(GitHubService, "listInstallations")).toHaveLength(0);
-	await ask.getByRole("button", { name: "Repository", exact: true }).click();
+	await expect.element(ask.getByRole("button", { name: "Repository", exact: true })).toBeDisabled();
 	await expect.element(ask).toMatchTextContent("Deploying from a repository isn't set up on this Loco server.");
-	expect(api.requests(GitHubService, "listInstallations")).toHaveLength(1);
-	await expect.element(ask.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
+	await expect.element(field("Container image")).toBeVisible();
 });
 
 test("choosing Repository with no connected account offers to connect one before continuing", async () => {

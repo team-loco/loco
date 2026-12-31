@@ -1,13 +1,13 @@
 import { useQueryState } from "nuqs";
 import { useInSystem } from "@/hooks/useInSystem";
 import { Scope } from "@gen/loco/token/v1/token_pb";
-import { useQuery as useConnectQuery } from "@connectrpc/connect-query";
+import { createConnectQueryKey, useQuery as useConnectQuery, useTransport } from "@connectrpc/connect-query";
 import { getResource } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 import { listOrgWorkspaces } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import { createClient } from "@connectrpc/connect";
-import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
+import { SHARED_STALE_MS } from "@/lib/query-policy";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
 	ArrowRightIcon,
@@ -554,6 +554,7 @@ function useWorkspaceItems(query: string): PaletteItem[] {
 			return await createClient(WorkspaceService, transport).listOrgWorkspaces(request, { signal });
 		},
 		enabled,
+		staleTime: SHARED_STALE_MS,
 		placeholderData: keepPreviousData,
 	});
 	const workspaces = new Map(

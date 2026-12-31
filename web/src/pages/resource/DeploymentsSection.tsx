@@ -333,8 +333,8 @@ export function DeploymentsSection({
 		environmentId: environmentId ?? "",
 		...(buildFilter === null ? {} : { buildId: buildFilter }),
 	};
-	// The newest page at the default size is the read the resource page already polls.
-	const readsNewestPage = deployPages.length === 0 && deploySize === DEFAULT_PAGE_SIZE && buildFilter === null;
+	const firstPageUnfiltered = deployPages.length === 0 && buildFilter === null;
+	const readsNewestPage = firstPageUnfiltered && deploySize === DEFAULT_PAGE_SIZE;
 	const history = useTokenPage(
 		listDeployments,
 		{ ...deploymentFilters, pageSize: deploySize, view: DeploymentListView.FULL },
