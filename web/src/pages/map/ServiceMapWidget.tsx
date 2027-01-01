@@ -230,7 +230,7 @@ export function ServiceMapWidget({
 	scope: DashboardScope;
 }) {
 	const hidden = useSelection({ workspaceId: scope.workspaceId }, settings.hiddenResourceIds);
-	const [kind, setKind] = useState<LineKind>("traffic");
+	const [kind, setKind] = useState<LineKind>("variables");
 	return (
 		<Section
 			title="Service map"

@@ -365,6 +365,8 @@ test("a service map below the fold reads no traffic until it is scrolled to", as
 	const reads = () => fake.requests(ObservabilityService, "queryServiceMap").length;
 	await expect.element(section("Service map")).toBeInTheDocument();
 	await expect.poll(() => fake.requests(ResourceService, "listWorkspaceResources").length).toBeGreaterThan(0);
+	// Clicked from script: a pointer would scroll the map into view.
+	(section("Service map").getByRole("button", { name: "Traffic", exact: true }).element() as HTMLElement).click();
 	await new Promise((resolve) => setTimeout(resolve, 200));
 	expect(reads()).toBe(0);
 	section("Service map").element().scrollIntoView();
@@ -375,7 +377,7 @@ const tileReads = (fake: ReturnType<typeof api>) => metrics(fake).filter((r) => 
 
 test("a latency tile below the fold reads nothing until it is scrolled to", async () => {
 	const fake = await open(
-		[widget("m", { case: "serviceMap", value: {} }, 12), tile(LatencyPercentile.P95)],
+		[logsWidget({}), widget("m", { case: "serviceMap", value: {} }, 12), tile(LatencyPercentile.P95)],
 		undefined,
 		[1280, 300],
 	);
