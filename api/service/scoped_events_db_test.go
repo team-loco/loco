@@ -666,3 +666,34 @@ func TestListEventsFailsWhenAnAccessCheckFails(t *testing.T) {
 		})
 	}
 }
+
+func TestOrganizationHistoryFailsWhenTheOperatorReachIsNotRecorded(t *testing.T) {
+	t.Parallel()
+	f := newScopedAuditFixture(t)
+	errRecorder := errors.New("connection reset")
+	operator := scopedPrincipal(t, genDb.EntityTypeSystem, uuid.Nil, genDb.ScopeAdmin)
+	failing := reqctx.WithReachRecorder(operator, func(context.Context, uuid.UUID) error { return errRecorder })
+	for name, read := range map[string]func(context.Context) error{
+		"events": func(ctx context.Context) error {
+			_, err := f.events.ListEvents(ctx, &eventv1.ListEventsRequest{OrgId: f.orgID})
+			return err
+		},
+		"audit": func(ctx context.Context) error {
+			_, err := f.audit.ListAudit(ctx, &auditv1.ListAuditRequest{OrgId: f.orgID})
+			return err
+		},
+	} {
+		if err := read(failing); !errors.Is(err, errRecorder) {
+			t.Errorf("%s while the recorder fails: err = %v, want %v", name, err, errRecorder)
+		}
+		if err := read(operator); err != nil {
+			t.Errorf("%s with an elevation: %v", name, err)
+		}
+		withoutElevation := reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: []genDb.EntityScope{
+			{EntityType: genDb.EntityTypeSystem, Scope: genDb.ScopeAdmin},
+		}})
+		if err := read(withoutElevation); err != nil {
+			t.Errorf("%s without an elevation: %v", name, err)
+		}
+	}
+}

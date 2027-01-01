@@ -297,15 +297,10 @@ func (s *EventServer) readableResourceGrants(
 
 // authorizeResourceEvents passes a caller who can read or administer the resource.
 func (s *EventServer) authorizeResourceEvents(ctx context.Context, resourceID uuid.UUID) error {
-	readErr := authorize(ctx, s.authz, actions.ListResourceAuditEvents, resourceID)
-	if !accessDenied(readErr) {
-		return readErr
-	}
-	adminErr := authorize(ctx, s.authz, actions.ListResourceAuditAdminEvents, resourceID)
-	if accessDenied(adminErr) {
-		return readErr
-	}
-	return adminErr
+	return authorizeEither(
+		func() error { return authorize(ctx, s.authz, actions.ListResourceAuditEvents, resourceID) },
+		func() error { return authorize(ctx, s.authz, actions.ListResourceAuditAdminEvents, resourceID) },
+	)
 }
 
 func (s *EventServer) authorizeListScope(
@@ -407,10 +402,11 @@ func (s *EventServer) authorizeListScope(
 			resourcesOnly: resourcesOnly,
 		}, nil
 	}
-	if err := authorize(ctx, s.authz, actions.ListOrgAuditEvents, orgID); err != nil {
-		if systemErr := authorizeSystem(ctx, s.authz, actions.ListInstallationEvents); systemErr != nil {
-			return eventScope{}, err
-		}
+	if err := authorizeEither(
+		func() error { return authorize(ctx, s.authz, actions.ListOrgAuditEvents, orgID) },
+		func() error { return authorizeSystem(ctx, s.authz, actions.ListInstallationEvents) },
+	); err != nil {
+		return eventScope{}, err
 	}
 	return eventScope{kind: eventScopeOrg, orgID: orgID}, nil
 }

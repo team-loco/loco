@@ -34,6 +34,19 @@ func authorizeSystem(ctx context.Context, authorizer *authz.Authorizer, action a
 	return check(ctx, authorizer, p, actions.NewSystem(action))
 }
 
+// authorizeEither passes a caller whom either check allows, and runs the second only when the first
+// refuses. A caller both refuse gets the first refusal.
+func authorizeEither(first, second func() error) error {
+	refused := first()
+	if !accessDenied(refused) {
+		return refused
+	}
+	if err := second(); !accessDenied(err) {
+		return err
+	}
+	return refused
+}
+
 // requireSession returns the caller when it signed in with a session, and PermissionDenied for
 // an API token.
 func requireSession(ctx context.Context) (reqctx.Principal, error) {
