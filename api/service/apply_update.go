@@ -109,7 +109,7 @@ func (a *applier) updatedSpecJSON(res genDb.Resource, desired configplan.State) 
 }
 
 // storeUndeployedRuns stores the file's run settings for each service and job the operations
-// created or updated without deploying it; a deployment stores its own.
+// created, updated or imported without deploying it; a deployment stores its own.
 func (a *applier) storeUndeployedRuns(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -135,11 +135,11 @@ func (a *applier) storeUndeployedRuns(
 	return nil
 }
 
-// declaresRun reports whether the operation carries the file's run settings for a service or job: a
-// create or update of one. Disabling a service in the environment declares none, so its stored
+// declaresRun reports whether the operation carries the file's run settings for a service or job: any
+// but a delete. Disabling a service in the environment declares none, so its stored
 // settings stay for the apply that enables it again.
 func declaresRun(op configplan.Operation) bool {
-	if op.Kind != configplan.KindCreate && op.Kind != configplan.KindUpdate {
+	if op.Kind == configplan.KindDelete {
 		return false
 	}
 	return !op.Desired.Stores() && !op.Disabled

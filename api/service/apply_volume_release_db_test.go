@@ -142,6 +142,47 @@ func TestABuiltVersionDoesNotRunAfterItsVolumeChanged(t *testing.T) {
 	}
 }
 
+func TestAnImportThatWaitsForABuildStoresTheVolumeOfTheFile(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		attached bool
+		extra    string
+	}{
+		"takes the volume":  {attached: true},
+		"gives it a volume": {extra: fileMount},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newVolumeFixture(t)
+			f.prepareApply(t)
+			if test.attached {
+				f.attach(t)
+			}
+			f.exec(t, "UPDATE resources SET partial = $2 WHERE id = $1", f.volumeID, testPartial)
+			file := volumeFile(testVolumeSize, strings.Replace(
+				volumeService(planSvc, test.extra), "image: nginx:1.27", "dockerfile: "+applyBuildDockerfile, 1,
+			))
+			if applied := f.apply(t, file); len(applied.GetDeployments()) != 0 {
+				t.Fatalf("started = %v, want nothing before the build", applied.GetDeployments())
+			}
+			run, err := storedRun(t.Context(), f.queries, f.resourceID, f.envID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := ""
+			if test.extra != "" {
+				want = f.volumeID.String()
+			}
+			if got := run.GetVolume().GetVolumeId(); got != want {
+				t.Errorf("the settings name volume %q, want %q", got, want)
+			}
+			if got := f.attachedTo(t) != ""; got != (want != "") {
+				t.Errorf("the volume is attached = %t, want %t", got, want != "")
+			}
+		})
+	}
+}
+
 func TestAVolumeLeftByAServiceThatWaitsForABuildKeepsItsFiles(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
