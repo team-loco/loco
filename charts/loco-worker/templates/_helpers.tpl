@@ -169,15 +169,6 @@ true
 {{- end -}}
 {{- end -}}
 
-{{- define "loco-worker.volumeStorageClass" -}}
-{{- with .Values.volumes.storageClassName -}}
-{{- if not (include "loco-worker.runsApps" $) -}}
-{{- fail "volumes.storageClassName needs cluster.role apps or all: the Placement controller creates the volumes" -}}
-{{- end -}}
-{{- . -}}
-{{- end -}}
-{{- end -}}
-
 {{- define "loco-worker.objectStore" -}}
 loco-object-store
 {{- end -}}

@@ -64,7 +64,7 @@ rules:
   - apiGroups: ["batch"]
     resources: ["jobs"]
     verbs: ["get", "list", "watch", "patch"]
-  {{- if include "loco-worker.volumeStorageClass" . }}
+  {{- if .Values.volumes.storageClassName }}
   # Report the free space for volumes, which a storage driver publishes in its own namespace.
   - apiGroups: ["storage.k8s.io"]
     resources: ["csistoragecapacities"]

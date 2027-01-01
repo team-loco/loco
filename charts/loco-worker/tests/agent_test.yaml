@@ -118,6 +118,7 @@ tests:
     set:
       volumes.storageClassName: disks
       cluster.role: builds
+    template: templates/agent-deployment.yaml
     asserts:
       - failedTemplate:
           errorPattern: "volumes.storageClassName needs cluster.role apps or all"

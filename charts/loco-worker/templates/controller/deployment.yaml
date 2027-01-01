@@ -59,7 +59,7 @@ spec:
                     - name: LOCO_OBJECT_STORE_REGION
                       value: {{ .Values.global.region | quote }}
                     {{- end }}
-                    {{- with include "loco-worker.volumeStorageClass" . }}
+                    {{- with .Values.volumes.storageClassName }}
                     - name: LOCO_VOLUME_STORAGE_CLASS
                       value: {{ . | quote }}
                     {{- end }}
