@@ -309,9 +309,9 @@ export function Tokens() {
 					setViewing(null);
 					void setParams({ [NEW_PARAM]: null });
 				}}
-				onCreated={(created) => {
+				onCreated={() => void invalidate()}
+				onOwner={(created) => {
 					if (created !== ownerKey) setOwner(created);
-					void invalidate();
 				}}
 			/>
 			<RevokeDialog

@@ -1,7 +1,7 @@
 import { callUnaryMethod, useQuery, useTransport } from "@connectrpc/connect-query";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import { ArrowRightIcon } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { matchPath, useLocation, useNavigate } from "react-router";
 
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
@@ -11,12 +11,14 @@ import type { Workspace } from "@gen/loco/workspace/v1/workspace_pb";
 
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbSeparator } from "@/components/design/Breadcrumb";
 import { DropdownMenuItem } from "@/components/design/DropdownMenu";
+import { withCode } from "@/components/design/InlineCode";
 import { useOrgWorkspace, WORKSPACE_STORAGE_KEY } from "@/context/ContextProvider";
 import { useEnvironments, useSwitchEnvironment } from "@/hooks/useEnvironment";
 import { useEnvironmentCreateBlock } from "@/hooks/useEnvironmentCreateBlock";
 import { useInSystem } from "@/hooks/useInSystem";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useWorkspace } from "@/hooks/useWorkspace";
+import { toastConnectError } from "@/lib/error-handler";
 import { standardEnvironments } from "@/lib/previews";
 import { orgSettingsPath, settingsPath, switchWorkspacePath, WORKSPACE_ROUTE, workspacePath } from "@/lib/routes";
 import { writeStorage } from "@/lib/storage";
@@ -37,10 +39,17 @@ function OrgSwitcher({ org, onCreate }: { org: Organization; onCreate: () => voi
 	const navigate = useNavigate();
 	const transport = useTransport();
 	const { orgs } = useOrgWorkspace();
-	const open = async (orgId: string) => {
-		const { workspaces } = await callUnaryMethod(transport, listOrgWorkspaces, { orgId, pageSize: 1 });
-		const first = workspaces[0];
-		void navigate(first === undefined ? `/org/${orgId}/team` : workspacePath(orgId, first.id));
+	const chosenRef = useRef<string>(null);
+	const open = async ({ id, name }: Organization) => {
+		chosenRef.current = id;
+		try {
+			const { workspaces } = await callUnaryMethod(transport, listOrgWorkspaces, { orgId: id, pageSize: 1 });
+			if (chosenRef.current !== id) return;
+			const first = workspaces[0];
+			void navigate(first === undefined ? `/org/${id}/team` : workspacePath(id, first.id));
+		} catch (err) {
+			if (chosenRef.current === id) toastConnectError(err, withCode`Failed to open ${name}`);
+		}
 	};
 
 	return (
@@ -54,7 +63,8 @@ function OrgSwitcher({ org, onCreate }: { org: Organization; onCreate: () => voi
 				name: o.name,
 				active: o.id === org.id,
 				onSelect: () => {
-					if (o.id !== org.id) void open(o.id);
+					if (o.id === org.id) chosenRef.current = null;
+					else void open(o);
 				},
 				gear: {
 					label: `Settings for ${o.name}`,

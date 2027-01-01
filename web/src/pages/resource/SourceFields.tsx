@@ -150,7 +150,9 @@ export function SourceFields({
 					disabled={disabled}
 					mono
 					onChange={(installationId) => {
-						if (installationId !== account) onChange({ installationId, repository: "", branch: "" });
+						if (installationId === account) return;
+						resolve.reset();
+						onChange({ installationId, repository: "", branch: "" });
 					}}
 				/>
 			</Field>
@@ -200,6 +202,7 @@ export function SourceFields({
 					disabled={disabled || account === ""}
 					mono
 					onChange={(repository) => {
+						resolve.reset();
 						const picked = repositories.items.find((r) => r.fullName === repository);
 						onChange({ installationId: account, repository, branch: picked?.defaultBranch ?? "" });
 					}}

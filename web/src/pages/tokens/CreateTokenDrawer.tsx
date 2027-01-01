@@ -1,5 +1,5 @@
 import { useTimePreferences } from "@/lib/useTimePreferences";
-import { Code, ConnectError } from "@connectrpc/connect";
+import { Code } from "@connectrpc/connect";
 import { useMutation, useQuery } from "@connectrpc/connect-query";
 import { CheckIcon, EyeIcon, EyeOffIcon } from "lucide-react";
 import { useRef, useState, type RefObject, type ReactNode } from "react";
@@ -70,13 +70,16 @@ export function CreateTokenDrawer({
 	now,
 	onClose,
 	onCreated,
+	onOwner,
 }: {
 	draft: CreateDraft | null;
 	viewing?: { token: Token; owner: OwnerKey } | null;
 	data: TokenData;
 	now: number;
 	onClose: () => void;
-	onCreated: (owner: OwnerKey) => void;
+	onCreated: () => void;
+	/** Shows the list of the owner that got the token. */
+	onOwner: (owner: OwnerKey) => void;
 }) {
 	const [secret, setSecret] = useState<{ name: string; value: string } | null>(null);
 	const nameRef = useRef<HTMLInputElement>(null);
@@ -93,9 +96,10 @@ export function CreateTokenDrawer({
 				data={data}
 				now={now}
 				onCancel={onClose}
-				onCreated={(owner, name, value) => {
+				onCreated={onCreated}
+				onReveal={(owner, name, value) => {
 					setSecret({ name, value });
-					onCreated(owner);
+					onOwner(owner);
 				}}
 			/>
 		);
@@ -223,6 +227,7 @@ function CreateForm({
 	now,
 	onCancel,
 	onCreated,
+	onReveal,
 }: {
 	maximum: bigint;
 	nameRef: RefObject<HTMLInputElement | null>;
@@ -230,7 +235,9 @@ function CreateForm({
 	data: TokenData;
 	now: number;
 	onCancel: () => void;
-	onCreated: (owner: OwnerKey, name: string, secret: string) => void;
+	onCreated: () => void;
+	/** Hands over the secret while the form is still open. */
+	onReveal: (owner: OwnerKey, name: string, secret: string) => void;
 }) {
 	const timePref = useTimePreferences();
 	const [ownerKey, setOwnerKey] = useState(draft.owner);
@@ -259,7 +266,7 @@ function CreateForm({
 		setItemsByOwner((prev) => ({ ...prev, [ownerKey]: next }));
 	};
 	const [nameTaken, setNameTaken] = useState<string | null>(null);
-	const mutation = useMutation(createToken);
+	const mutation = useMutation(createToken, { onSuccess: onCreated });
 	const owner = data.owners[ownerKey].owner;
 
 	const nameErr =
@@ -275,25 +282,28 @@ function CreateForm({
 					: null);
 	const valid = name !== "" && nameErr === null && items.length > 0 && expiryErr === null;
 	const allows = allowsFor(items.map((r) => ({ kind: r.node.kind, level: r.level })));
-	const submit = async () => {
+	const submit = () => {
 		if (name === "") setNameTouched(true);
 		if (mutation.isPending || owner.id === null || !owner.canCreate || !valid) return;
-		try {
-			const res = await mutation.mutateAsync({
+		// These callbacks run only while the form is open.
+		mutation.mutate(
+			{
 				name,
 				entityType: owner.entityType,
 				entityId: owner.id,
 				scopes: grantsToScopes(items),
 				expiresInSec: BigInt(seconds),
-			});
-			onCreated(ownerKey, name, res.token);
-		} catch (err) {
-			if (err instanceof ConnectError && err.code === Code.AlreadyExists) {
-				setNameTaken(getErrorMessage(err));
-				return;
-			}
-			toastConnectError(err, "Failed to create token");
-		}
+			},
+			{
+				onSuccess: (res) => {
+					onReveal(ownerKey, name, res.token);
+				},
+				onError: (err) => {
+					if (err.code === Code.AlreadyExists) setNameTaken(getErrorMessage(err));
+					else toastConnectError(err, "Failed to create token");
+				},
+			},
+		);
 	};
 
 	return (
@@ -302,7 +312,7 @@ function CreateForm({
 			className="contents"
 			onSubmit={(e) => {
 				e.preventDefault();
-				void submit();
+				submit();
 			}}
 		>
 			<TokenFields
