@@ -47,6 +47,8 @@ The API sets up PostgreSQL 18, Redis 8 or MongoDB 8 in one call, `DatabaseServic
 
 If one of the three names is taken, or the region has no room, it creates nothing. Services of the same environment in the same region connect with `${{ orders-db.DATABASE_URL }}`, or `REDIS_URL` or `MONGO_URL` for the other two. Deleting the service keeps the volume and the secret, because the files still need that password.
 
+In the dashboard, choose **New resource**, then **New database** or **New cache**, and enter a name. A database starts on PostgreSQL and a cache on Redis. In the draft you can pick another engine, the region and the disk size, then create it. Afterwards, **Connect** on the service's page shows the reference to set as a variable of another service or job.
+
 - **Names.** The environments of a workspace share their names. After `orders-db` exists in production, creating `orders-db` in staging is refused, so give the staging database another name. Adding the production service to staging, or copying the environment, brings the service [without its volume](#environments-and-previews): the database then starts empty, and loses its data whenever its replica is replaced.
 - **Updates.** A database keeps the exact image it was created with. To update it, save the image of the same major version, such as `postgres:18`, in the service's settings and deploy the service. Another major version cannot read the files: move the data with a dump.
 - **Memory.** Redis refuses writes once its data takes 192 MB of its 256 MiB. When you raise the memory of its service, raise `--maxmemory` in its `args` to about three quarters of the new memory. MongoDB sizes its cache by the memory of its service.
