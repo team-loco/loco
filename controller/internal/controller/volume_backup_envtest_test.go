@@ -986,6 +986,21 @@ var _ = Describe("Volume backups", Ordered, func() {
 		f.expectGone()
 	})
 
+	It("deletes the copies of a lost volume with it", func() {
+		f := newDisklessFixture(cached, "lost-purge", func(app *locov1alpha1.Placement) {
+			app.Spec.VolumeSpec.HadDisk = true
+		})
+		f.reconcile()
+		f.expectProblem("gone from the cluster with its data")
+		f.clock.SetTime(nextVolumeCopy(f.app).Add(time.Hour))
+		f.backUp()
+		f.deleteForGood()
+		f.reach(locov1alpha1.VolumeCopyPurge)
+		f.awaitJob()
+		f.finishJob(volumecopy.Result{})
+		f.expectGone()
+	})
+
 	It("cleans up a running copy after backups are turned off", func() {
 		f := newBackupFixture(cached, "turned-off")
 		f.reach(locov1alpha1.VolumeCopyUpload)

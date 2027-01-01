@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
@@ -103,5 +104,35 @@ func TestASuspendedVolumeIsSentAsOneThatHadADisk(t *testing.T) {
 	f.mustSuspend(t)
 	if !f.sentHadDisk(t) {
 		t.Error("the suspended volume's cluster would make an empty disk")
+	}
+}
+
+func TestABackupReportAloneDoesNotCountAsADisk(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	f.reportDisk(t, &agentv1.PlacementStatus{
+		VolumeBackups: &deploymentv1.VolumeBackups{}, VolumeSizeGib: new(int32(0)),
+	})
+	if f.sentHadDisk(t) {
+		t.Error("the cluster would make no disk for a volume that never had one")
+	}
+}
+
+func TestABackupOfALostVolumeIsRestored(t *testing.T) {
+	t.Parallel()
+	f := newBackedUpVolume(t)
+	f.reportSize(t, f.volumePlacement(t), testVolumeSize)
+	// The rebuilt cluster has neither the disk nor a list of the backups.
+	f.reportDisk(t, &agentv1.PlacementStatus{VolumeBackups: &deploymentv1.VolumeBackups{}})
+	if !f.sentHadDisk(t) {
+		t.Fatal("the volume is not lost")
+	}
+	id, err := f.restore(t, nil)
+	if err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	f.volumeID = id
+	if f.sentHadDisk(t) || f.placedVolumeSpec(t, f.clusterID).RestoreFrom == nil {
+		t.Error("the new volume does not start with the backup")
 	}
 }

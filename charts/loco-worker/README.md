@@ -234,9 +234,9 @@ The Job runs on a node with the operating system and architecture of the region'
 
 Restores and daily backups share `maxConcurrent`. At the default of 10, filling 1,000 volumes that take 10 minutes each needs about 17 hours, and no daily backup starts meanwhile. Raise the value before you restore a whole region.
 
-A cluster that is set up again after it lost everything gets empty disks, also for a volume that once started with a backup. Restore each volume's last backup to a new volume.
+A cluster that is set up again after it lost everything makes no empty disk for a volume that had one. The volume reports that its disk is gone, and its services do not start. Restore its last backup to a new volume and attach that one.
 
-A volume whose Placement or namespace is deleted by hand gets a new, empty disk, and its backups stay in the bucket. Loco still lists them, and the new disk's own backups join them. Each of those pushes out the oldest one, so restore the last good backup to a new volume within 7 days.
+The same goes for a volume whose Placement or namespace is deleted by hand. Its backups stay in the bucket, and Loco still lists them. It makes no new ones, so none of them is pushed out.
 
 #### Deletion
 
@@ -247,9 +247,9 @@ The deletion fails for good when `encryptionKey` was changed or the bucket is go
 Loco cannot delete backups in these cases. Delete everything under `<environment ID>/<volume ID>/` in the bucket by hand:
 
 - The volume was deleted while its cluster was gone for good.
-- The volume's Placement or namespace was deleted by hand, and the volume was then deleted in Loco before its next backup.
+- The volume's Placement or namespace was deleted by hand, and the volume was then deleted in Loco within a day.
 - The volume was deleted while `endpoint` was empty. Turning backups off also lets go of the volumes that wait for the deletion of their backups.
-- The volume was set up again in a rebuilt cluster, and was deleted before its first backup there.
+- The volume was set up again in a rebuilt cluster, and was deleted there within a day.
 
 Loco does not limit the backups of one organization. One with many volumes can hold all places for a while, and the other volumes wait for their turn.
 
