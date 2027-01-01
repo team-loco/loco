@@ -153,6 +153,7 @@ func checkIndex(index v1.ImageIndex, limit int64, platform workloadplatform.Plat
 	}
 	found := false
 	var shared v1.Config
+	volumes := map[string]struct{}{}
 	for _, m := range manifest.Manifests {
 		if m.Platform != nil && (m.Platform.OS != "linux" || m.Platform.Architecture != platform.Architecture()) {
 			continue
@@ -177,6 +178,7 @@ func checkIndex(index v1.ImageIndex, limit int64, platform workloadplatform.Plat
 		if err != nil {
 			return v1.Config{}, err
 		}
+		maps.Copy(volumes, config.Volumes)
 		if !found {
 			shared = config
 		} else {
@@ -189,18 +191,13 @@ func checkIndex(index v1.ImageIndex, limit int64, platform workloadplatform.Plat
 			if !maps.Equal(shared.ExposedPorts, config.ExposedPorts) {
 				shared.ExposedPorts = nil
 			}
-			volumes := maps.Clone(config.Volumes)
-			if volumes == nil {
-				volumes = map[string]struct{}{}
-			}
-			maps.Copy(volumes, shared.Volumes)
-			shared.Volumes = volumes
 		}
 		found = true
 	}
 	if !found {
 		return v1.Config{}, fmt.Errorf("%w: %s", ErrPlatformUnsupported, platform)
 	}
+	shared.Volumes = volumes
 	return shared, nil
 }
 

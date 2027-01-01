@@ -87,24 +87,31 @@ func updateBuildingDeployments(
 		if err != nil {
 			return fmt.Errorf("list building placements: %w", err)
 		}
-		end, err := finishedBuildEnd(ctx, qtx, deployment, build)
-		if err != nil {
-			return err
-		}
-		if end.status == genDb.PlacementStatusDeploying {
-			if placeErr := placeBuiltDeployment(ctx, qtx, deployment, placements, build, defaults); placeErr != nil {
+		status, cause := genDb.PlacementStatusCanceled, transitionCause{message: build.Message}
+		switch build.Status {
+		case genDb.BuildStatusSucceeded:
+			refusal, placeErr := placeBuiltDeployment(ctx, qtx, deployment, placements, build, defaults)
+			if placeErr != nil {
 				return placeErr
 			}
-		} else {
+			status = genDb.PlacementStatusDeploying
+			if refusal != "" {
+				status = genDb.PlacementStatusFailed
+				cause = transitionCause{message: refusal, reason: string(loco.ProblemConfigError)}
+			}
+		case genDb.BuildStatusFailed:
+			status, cause.reason = genDb.PlacementStatusFailed, string(loco.ProblemBuildFailed)
+		}
+		if status != genDb.PlacementStatusDeploying {
 			for _, placement := range placements {
 				if placement.Status != genDb.PlacementStatusPending {
 					continue
 				}
 				payload := []byte("{}")
-				if end.status == genDb.PlacementStatusFailed {
+				if status == genDb.PlacementStatusFailed {
 					payload, err = json.Marshal(rolloutSnapshot{Problem: &agentv1.ProblemReport{
-						Reason: string(end.reason),
-						Detail: end.message,
+						Reason: cause.reason,
+						Detail: cause.message,
 						Since:  optionalTimestamp(build.FinishedAt),
 					}})
 					if err != nil {
@@ -114,7 +121,7 @@ func updateBuildingDeployments(
 				if err := qtx.FinishPendingRegion(ctx, genDb.FinishPendingRegionParams{
 					DeploymentID: &deployment.ID,
 					ClusterID:    placement.ClusterID,
-					Outcome:      end.status,
+					Outcome:      status,
 					Snapshot:     payload,
 				}); err != nil {
 					return fmt.Errorf("finish build region: %w", err)
@@ -128,7 +135,6 @@ func updateBuildingDeployments(
 				return fmt.Errorf("record the cancel of deployment %s with its build: %w", deployment.ID, err)
 			}
 		}
-		cause := transitionCause{message: end.message, reason: string(end.reason)}
 		if err := recordDeploymentStatus(ctx, qtx, deployment, cause); err != nil {
 			return err
 		}
@@ -136,42 +142,8 @@ func updateBuildingDeployments(
 	return nil
 }
 
-// buildEnd is what a finished build makes of a deployment that waits for it: deploying, or failed or
-// canceled for a reason.
-type buildEnd struct {
-	status  genDb.PlacementStatus
-	reason  loco.ProblemReason
-	message string
-}
-
-// finishedBuildEnd fails a deployment whose build failed, or whose image cannot run with its volume.
-func finishedBuildEnd(
-	ctx context.Context, qtx *genDb.Queries, deployment genDb.Deployment, build genDb.Build,
-) (buildEnd, error) {
-	switch build.Status {
-	case genDb.BuildStatusFailed:
-		return buildEnd{genDb.PlacementStatusFailed, loco.ProblemBuildFailed, build.Message}, nil
-	case genDb.BuildStatusCanceled:
-		return buildEnd{status: genDb.PlacementStatusCanceled, message: build.Message}, nil
-	}
-	resource, err := qtx.GetResourceByID(ctx, deployment.ResourceID)
-	if err != nil {
-		return buildEnd{}, fmt.Errorf("read build deployment resource: %w", err)
-	}
-	spec, err := converter.StoredDeploymentSpec(deployment, resource.Type)
-	if err != nil {
-		return buildEnd{}, err
-	}
-	refusal, err := imageVolumesRefusal(ctx, qtx, deploymentBuild(spec), deploymentVolume(spec))
-	if err != nil {
-		return buildEnd{}, err
-	}
-	if refusal != "" {
-		return buildEnd{genDb.PlacementStatusFailed, loco.ProblemConfigError, refusal}, nil
-	}
-	return buildEnd{status: genDb.PlacementStatusDeploying, message: build.Message}, nil
-}
-
+// placeBuiltDeployment places the version with the built image, or returns why the image cannot run with
+// the version's volume.
 func placeBuiltDeployment(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -179,18 +151,22 @@ func placeBuiltDeployment(
 	placements []genDb.DeploymentRegion,
 	build genDb.Build,
 	defaults servicedefaults.Defaults,
-) error {
+) (string, error) {
 	resource, err := qtx.GetResourceByID(ctx, deployment.ResourceID)
 	if err != nil {
-		return fmt.Errorf("read build deployment resource: %w", err)
+		return "", fmt.Errorf("read build deployment resource: %w", err)
 	}
 	spec, err := converter.StoredDeploymentSpec(deployment, resource.Type)
 	if err != nil {
-		return err
+		return "", err
+	}
+	refusal, err := imageVolumesRefusal(ctx, qtx, deploymentBuild(spec), deploymentVolume(spec))
+	if refusal != "" || err != nil {
+		return refusal, err
 	}
 	render, err := newPlacementRenderer(ctx, qtx, resource, deployment.EnvironmentID, defaults)
 	if err != nil {
-		return err
+		return "", err
 	}
 	image := buildImage(build)
 	deploymentBuild(spec).Image = image
@@ -200,13 +176,13 @@ func placeBuiltDeployment(
 		}
 		target := placementTarget{region: placement.Region, clusterID: placement.ClusterID}
 		if err := placeDeployment(ctx, qtx, render, deployment, target, spec); err != nil {
-			return err
+			return "", err
 		}
 		if err := finalizeSupersededDeployments(ctx, qtx, deployment.ID); err != nil {
-			return err
+			return "", err
 		}
 	}
-	return qtx.SetDeploymentBuildImage(ctx, genDb.SetDeploymentBuildImageParams{
+	return "", qtx.SetDeploymentBuildImage(ctx, genDb.SetDeploymentBuildImageParams{
 		ID:          deployment.ID,
 		ImageDigest: *build.ImageDigest,
 	})
