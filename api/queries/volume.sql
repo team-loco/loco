@@ -50,7 +50,7 @@ WHERE m.resource_id = $1
 ORDER BY e.slug;
 
 -- name: GetRunningReplica :one
--- The size of the replica a service runs on the cluster and its node: of the reported one that holds a
+-- The version and size of the replica a service runs on the cluster and its node: of the reported one that holds a
 -- node, a ready one first, or while none is reported of the newest version that started there, without a
 -- node. No row when the reported replicas hold no node.
 WITH observed AS (
@@ -71,7 +71,7 @@ WITH observed AS (
      ORDER BY d.created_at DESC, d.id DESC LIMIT 1)
 )
 SELECT COALESCE(d.spec->'regions'->c.region->>'cpu', '')::text AS cpu,
-       COALESCE(d.spec->'regions'->c.region->>'memory', '')::text AS memory, running.node::text AS node
+       COALESCE(d.spec->'regions'->c.region->>'memory', '')::text AS memory, running.node::text AS node, d.id AS deployment_id
 FROM running
 JOIN deployment_requests d ON d.id = running.deployment_id
 JOIN clusters c ON c.id = sqlc.arg(cluster_id);

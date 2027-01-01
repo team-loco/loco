@@ -152,3 +152,15 @@ func TestAHoldOnANodeTakesRoomOnlyThere(t *testing.T) {
 		t.Errorf("Fits = %d, want the roomy node's 5", got)
 	}
 }
+
+func TestAHoldOnANodeComesBeforeOneThatFloats(t *testing.T) {
+	size := Replica{CPU: 150, Memory: 1}
+	room := Room{Nodes: []Node{
+		{Name: "first", Platform: amd64, CPU: 200, Memory: 10, Pods: 5},
+		{Name: "second", Platform: amd64, CPU: 150, Memory: 10, Pods: 5},
+	}}.Hold(Hold{Platform: amd64, Replica: size, Count: 1}).
+		Hold(Hold{Platform: amd64, Node: "first", Replica: size, Count: 1})
+	if got := room.Fits(amd64, size); got != 0 {
+		t.Errorf("Fits = %d, want 0 with both nodes held", got)
+	}
+}

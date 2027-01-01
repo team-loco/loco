@@ -71,11 +71,11 @@ func (d regionDemand) admit(room capacity.Room) (admission, error) {
 	if d.autoscaled {
 		replicas = max(replicas, current)
 	}
-	room = room.Without(d.service)
-	added := capacity.Added(replicas, running, current, locoControllerV1.RolloutSurgePercent)
 	if running && d.replaced != nil {
 		return d.admitInPlace(room, size)
 	}
+	room = room.Without(d.service)
+	added := capacity.Added(replicas, running, current, locoControllerV1.RolloutSurgePercent)
 	if added == 0 {
 		return admission{size: size}, nil
 	}
@@ -93,17 +93,29 @@ func (d regionDemand) admit(room capacity.Room) (admission, error) {
 	return admission{replicas: added, size: size}, nil
 }
 
-// runningReplica is the size of the replica a service runs and its node, empty while none is reported.
+// runningReplica is the version and size of the replica a service runs and its node, empty while none is reported.
 type runningReplica struct {
-	size capacity.Replica
-	node string
+	deployment string
+	size       capacity.Replica
+	node       string
 }
 
 // admitInPlace checks that the node of the replaced replica has room for what the new one takes beyond
-// it, and admits that much.
+// it, and admits that much. What the latest report does not show of the replaced replica is held, and the
+// new hold takes its place.
 func (d regionDemand) admitInPlace(room capacity.Room, size capacity.Replica) (admission, error) {
+	reported := d.replaced.size
+	room.Holds = slices.DeleteFunc(slices.Clone(room.Holds), func(hold capacity.Hold) bool {
+		if hold.Deployment != d.replaced.deployment {
+			return false
+		}
+		reported.CPU -= hold.Replica.CPU
+		reported.Memory -= hold.Replica.Memory
+		return true
+	})
+	room = room.Without(d.service)
 	more := capacity.Replica{
-		CPU: max(size.CPU-d.replaced.size.CPU, 0), Memory: max(size.Memory-d.replaced.size.Memory, 0),
+		CPU: max(size.CPU-reported.CPU, 0), Memory: max(size.Memory-reported.Memory, 0),
 	}
 	if more == (capacity.Replica{}) {
 		return admission{size: size}, nil
@@ -137,7 +149,7 @@ func replacedReplica(
 	if err != nil {
 		return nil, err
 	}
-	return &runningReplica{size: size, node: replica.Node}, nil
+	return &runningReplica{deployment: replica.DeploymentID.String(), size: size, node: replica.Node}, nil
 }
 
 // serviceKey names a resource environment as ListClusterCapacityHolds does.
@@ -181,6 +193,7 @@ func clusterRoom(ctx context.Context, q genDb.Querier, clusterID uuid.UUID) (cap
 	}
 	for _, hold := range holds {
 		room.Holds = append(room.Holds, capacity.Hold{
+			Deployment: hold.DeploymentID.String(),
 			Platform:   hold.Platform,
 			Node:       hold.Node,
 			Replica:    capacity.Replica{CPU: hold.AdmittedCpuMillicores, Memory: hold.AdmittedMemoryBytes},
