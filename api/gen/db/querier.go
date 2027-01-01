@@ -544,7 +544,8 @@ type Querier interface {
 	LockGitHubInstallation(ctx context.Context, arg LockGitHubInstallationParams) (GithubInstallation, error)
 	LockJobRun(ctx context.Context, id uuid.UUID) (JobRun, error)
 	LockManualJobRun(ctx context.Context, arg LockManualJobRunParams) (LockManualJobRunRow, error)
-	// Orders the transactions that start an organization's builds.
+	// Orders the transactions of one lock class in an organization: those that start its builds, or those
+	// that create or grow its volumes.
 	LockOrg(ctx context.Context, arg LockOrgParams) error
 	LockOrgForCreate(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	LockOrgForDeletion(ctx context.Context, id uuid.UUID) error

@@ -1533,7 +1533,8 @@ type LockOrgParams struct {
 	OrgID uuid.UUID `json:"orgId"`
 }
 
-// Orders the transactions that start an organization's builds.
+// Orders the transactions of one lock class in an organization: those that start its builds, or those
+// that create or grow its volumes.
 func (q *Queries) LockOrg(ctx context.Context, arg LockOrgParams) error {
 	_, err := q.db.Exec(ctx, lockOrg, arg.Class, arg.OrgID)
 	return err

@@ -174,7 +174,8 @@ WHERE id = sqlc.arg(id)
   AND status = 'awaiting_upload';
 
 -- name: LockOrg :exec
--- Orders the transactions that start an organization's builds.
+-- Orders the transactions of one lock class in an organization: those that start its builds, or those
+-- that create or grow its volumes.
 SELECT pg_advisory_xact_lock(sqlc.arg(class)::int, hashtext(sqlc.arg(org_id)::uuid::text));
 
 -- name: CountOrgStartedBuilds :one
