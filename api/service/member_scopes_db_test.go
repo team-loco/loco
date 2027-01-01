@@ -99,8 +99,10 @@ func TestSetMemberScopesChangesOnlyTheWorkspaceScopes(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f := newScopesFixture(t, tc.before...)
+			request := slices.Clone(tc.after)
+			slices.Reverse(request)
 			for range 2 {
-				if err := f.set(t, f.owner, f.member, tc.after...); err != nil {
+				if err := f.set(t, f.owner, f.member, request...); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -123,9 +125,8 @@ func TestSetMemberScopesChangesOnlyTheWorkspaceScopes(t *testing.T) {
 			if err := json.Unmarshal(raw, &change); err != nil {
 				t.Fatal(err)
 			}
-			slices.Sort(change.Before)
-			before := slices.Sorted(slices.Values(tc.before))
-			if target != f.member.id || !slices.Equal(change.Before, before) || !slices.Equal(change.After, tc.after) {
+			if target != f.member.id || !slices.Equal(change.Before, tc.before) ||
+				!slices.Equal(change.After, tc.after) {
 				t.Fatalf("recorded %+v for %s, want %v to %v for %s", change, target, tc.before, tc.after, f.member.id)
 			}
 		})

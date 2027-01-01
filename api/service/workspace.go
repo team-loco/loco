@@ -650,18 +650,22 @@ func setMemberScopes(ctx context.Context, qtx *genDb.Queries, wsID, userID uuid.
 	if err != nil {
 		return fmt.Errorf("get workspace member scopes: %w", err)
 	}
-	previous := make([]genDb.Scope, len(held))
-	var remove []genDb.EntityScope
-	for i, grant := range held {
-		previous[i] = grant.Scope
-		if !slices.Contains(scopes, grant.Scope) {
-			remove = append(remove, genDb.EntityScope(grant))
+	var before, after []genDb.Scope
+	var add, remove []genDb.EntityScope
+	for _, scope := range []genDb.Scope{genDb.ScopeRead, genDb.ScopeWrite, genDb.ScopeAdmin} {
+		grant := genDb.EntityScope{EntityType: genDb.EntityTypeWorkspace, EntityID: wsID, Scope: scope}
+		holds, wants := slices.Contains(held, genDb.GetUserScopesOnEntityRow(grant)), slices.Contains(scopes, scope)
+		if holds {
+			before = append(before, scope)
 		}
-	}
-	var add []genDb.EntityScope
-	for _, scope := range scopes {
-		if !slices.Contains(previous, scope) {
-			add = append(add, genDb.EntityScope{EntityType: genDb.EntityTypeWorkspace, EntityID: wsID, Scope: scope})
+		if wants {
+			after = append(after, scope)
+		}
+		if wants && !holds {
+			add = append(add, grant)
+		}
+		if holds && !wants {
+			remove = append(remove, grant)
 		}
 	}
 	required := append([]genDb.EntityScope{actions.New(actions.AddWorkspaceMember, wsID)}, add...)
@@ -686,8 +690,8 @@ func setMemberScopes(ctx context.Context, qtx *genDb.Queries, wsID, userID uuid.
 		Name:        audit.MemberAccessChanged,
 		WorkspaceID: new(wsID),
 		Target:      target,
-		Changes:     map[string]audit.Change{events.FieldScopes: {Before: previous, After: scopes}},
-		Data:        map[string]any{events.FieldScopes: scopes},
+		Changes:     map[string]audit.Change{events.FieldScopes: {Before: before, After: after}},
+		Data:        map[string]any{events.FieldScopes: after},
 	}); err != nil {
 		return err
 	}
