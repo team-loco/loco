@@ -133,10 +133,14 @@ describe("arrangedMap", () => {
 		expect(arranged({ [INTERNET]: { x: 300, y: -500 } }, []).positions).toEqual(new Map(automatic.positions));
 	});
 
-	test("draws the variables' lines as they are without the Internet, wherever it is placed", () => {
-		const { lines } = arranged({ a: at(automatic, "a") }, []);
-		const between = { x: (at(automatic, "a").x + at(automatic, "b").x) / 2, y: -500 };
-		expect(arranged({ a: at(automatic, "a"), [INTERNET]: between }).lines).toEqual(lines);
+	test("draws the variables' lines as they are without the Internet, even through its box", () => {
+		const ends = { a: { x: 0, y: -2000 }, b: { x: 2000, y: -2000 } };
+		const between = { x: 1000, y: -2000 };
+		const { lines } = arranged(ends, []);
+		const withInternet = arranged({ ...ends, [INTERNET]: between });
+		expect(withInternet.positions.get(INTERNET)).toEqual(between);
+		expect(crosses(lines.get(lineKey("a", "b"))!, between, CARD_SIZE)).toBe(true);
+		expect(withInternet.lines).toEqual(lines);
 	});
 });
 
