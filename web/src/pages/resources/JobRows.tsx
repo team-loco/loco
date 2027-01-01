@@ -170,7 +170,7 @@ function columns(
 			id: "regions",
 			header: "Region",
 			size: 110,
-			minSize: 77,
+			minSize: 78,
 			accessorFn: (row) => regionNames(row)[0] ?? "",
 			meta: { fit: true },
 			cell: ({ row }) => <Regions row={row.original} />,
@@ -184,7 +184,7 @@ function columns(
 					<span className="text-right">in 24h</span>
 				</span>
 			),
-			size: 170,
+			size: 162,
 			enableSorting: false,
 			meta: { grow: true, label: "Timeline" },
 			cell: ({ row }) =>
