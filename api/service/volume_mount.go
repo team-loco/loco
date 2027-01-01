@@ -52,6 +52,10 @@ var (
 	)
 )
 
+// builtVolumeChanged is why a version that waited for its build does not run.
+const builtVolumeChanged = "The volume of the service or job changed while this version waited for its build. " +
+	"Deploy again to run with the volume it has now."
+
 // deploymentVolume is the volume a service or job snapshot mounts, nil for none.
 func deploymentVolume(spec *deploymentv1.DeploymentSpec) *deploymentv1.VolumeMount {
 	return cmp.Or(spec.GetJob().GetVolume(), spec.GetService().GetVolume())
@@ -272,6 +276,28 @@ func attachedVolume(
 	return &volume, nil
 }
 
+// versionVolume is the volume attached to the resource, nil for none. It fails with errVolumeVersion when the
+// version mounts another one.
+func versionVolume(
+	ctx context.Context, q genDb.Querier, resourceID, environmentID uuid.UUID, spec *deploymentv1.DeploymentSpec,
+) (*genDb.GetAttachedVolumeRow, error) {
+	volume, err := attachedVolume(ctx, q, resourceID, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	mounted := deploymentVolume(spec).GetVolumeId()
+	if volume == nil {
+		if mounted != "" {
+			return nil, errVolumeVersion
+		}
+		return nil, nil
+	}
+	if mounted != volume.VolumeID.String() {
+		return nil, errVolumeVersion.Detail("%s is attached", volume.Slug)
+	}
+	return volume, nil
+}
+
 // checkVolumeVersion refuses a version that would run without the volume attached to its resource,
 // with another one, anywhere but on the volume's cluster, as more than one replica, or with an image that
 // keeps files outside the volume.
@@ -282,19 +308,9 @@ func checkVolumeVersion(
 	spec *deploymentv1.DeploymentSpec,
 	targets []placementTarget,
 ) error {
-	volume, err := attachedVolume(ctx, q, resourceID, environmentID)
-	if err != nil {
+	volume, err := versionVolume(ctx, q, resourceID, environmentID, spec)
+	if err != nil || volume == nil {
 		return err
-	}
-	mounted := deploymentVolume(spec).GetVolumeId()
-	if volume == nil {
-		if mounted != "" {
-			return errVolumeVersion
-		}
-		return nil
-	}
-	if mounted != volume.VolumeID.String() {
-		return errVolumeVersion.Detail("%s is attached", volume.Slug)
 	}
 	if !slices.Equal(targets, []placementTarget{{region: volume.Region, clusterID: volume.ClusterID}}) {
 		return errVolumeRegion.Detail("%s is in %s", volume.Slug, volume.Region)

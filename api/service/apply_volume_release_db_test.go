@@ -12,6 +12,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/reqctx"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
 )
 
@@ -57,31 +58,88 @@ func (f *volumeFixture) wantDiskUntilStopped(t *testing.T, stop func()) {
 	}
 }
 
-func TestADroppedVolumeOutlivesAFailedBuildOfTheVersionWithoutIt(t *testing.T) {
-	t.Parallel()
+// repositoryVolumeFixture applies files whose worker builds from a repository.
+type repositoryVolumeFixture struct {
+	*volumeFixture
+
+	repo   *repoPlanFixture
+	builds *buildFixture
+}
+
+func newRepositoryVolumeFixture(t *testing.T) *repositoryVolumeFixture {
+	t.Helper()
 	repo := newRepoPlanFixture(t)
 	f := &volumeFixture{bucketFixture: bucketFixtureFor(t, repo.deployFixture)}
 	repo.server.placer = newPlanServer(f.deployFixture).placer
 	f.exec(t, "UPDATE clusters SET volumes = true")
-	builds := buildFixtureFor(t, f.deployFixture)
-	service := strings.Replace(volumeService(applyWorker, fileMount), "image: nginx:1.27", "repo: "+acmeRepo, 1)
-	apply := func(file string) string {
-		applied := repo.apply(t, file, &planv1.ApplyRequest{
-			RepositoryBuilds: []string{applyWorker},
-		})
-		buildID := applied.GetBuilds()[0].GetBuildId()
-		// The download of the repository sends the build to its cluster.
-		f.exec(t, "UPDATE builds SET status = 'queued', cluster_id = $2 WHERE id = $1", buildID, f.clusterID)
-		return buildID
-	}
-	builds.succeed(t, apply(volumeFile(testVolumeSize, service)))
+	return &repositoryVolumeFixture{volumeFixture: f, repo: repo, builds: buildFixtureFor(t, f.deployFixture)}
+}
+
+// repositoryWorker is the service that builds from the repository, with the extra line, which can be empty.
+func repositoryWorker(extra string) string {
+	return strings.Replace(volumeService(applyWorker, extra), "image: nginx:1.27", "repo: "+acmeRepo, 1)
+}
+
+// start applies the file with a new build of the worker and returns the build's ID.
+func (f *repositoryVolumeFixture) start(t *testing.T, file string) string {
+	t.Helper()
+	applied := f.repo.apply(t, file, &planv1.ApplyRequest{RepositoryBuilds: []string{applyWorker}})
+	buildID := applied.GetBuilds()[0].GetBuildId()
+	// The download of the repository sends the build to its cluster.
+	f.exec(t, "UPDATE builds SET status = 'queued', cluster_id = $2 WHERE id = $1", buildID, f.clusterID)
+	return buildID
+}
+
+func TestADroppedVolumeOutlivesAFailedBuildOfTheVersionWithoutIt(t *testing.T) {
+	t.Parallel()
+	f := newRepositoryVolumeFixture(t)
+	f.builds.succeed(t, f.start(t, volumeFile(testVolumeSize, repositoryWorker(fileMount))))
 	volume, _ := f.resourceByName(t, testVolumeSlug)
 	f.volumeID = volume.ID
 	f.finishRollouts(t)
 
-	dropped := volumeFile(0, strings.Replace(service, "    "+fileMount+"\n", "", 1))
-	builds.report(t, apply(dropped), agentv1.BuildPhase_BUILD_PHASE_FAILED)
-	f.wantDiskUntilStopped(t, func() { builds.succeed(t, apply(dropped)) })
+	dropped := volumeFile(0, repositoryWorker(""))
+	f.builds.report(t, f.start(t, dropped), agentv1.BuildPhase_BUILD_PHASE_FAILED)
+	f.wantDiskUntilStopped(t, func() { f.builds.succeed(t, f.start(t, dropped)) })
+}
+
+func TestABuiltVersionDoesNotRunAfterItsVolumeChanged(t *testing.T) {
+	t.Parallel()
+	with, without := repositoryWorker(fileMount), repositoryWorker("")
+	for name, test := range map[string]struct{ before, after string }{
+		"given to another service": {
+			volumeFile(testVolumeSize, with, volumeService(fileRival, "")),
+			volumeFile(testVolumeSize, without, volumeService(fileRival, fileMount)),
+		},
+		"deleted":  {volumeFile(testVolumeSize, with), volumeFile(0, without)},
+		"attached": {volumeFile(testVolumeSize, without), volumeFile(testVolumeSize, with)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newRepositoryVolumeFixture(t)
+			buildID := f.start(t, test.before)
+			f.repo.apply(t, test.after, &planv1.ApplyRequest{})
+			f.builds.succeed(t, buildID)
+
+			f.useFileService(t, applyWorker)
+			var placed int
+			var deploymentID string
+			if err := f.pool.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM placements WHERE resource_id = $1), "+
+				"(SELECT id::text FROM deployments WHERE build_id = $2)", f.resourceID, buildID,
+			).Scan(&placed, &deploymentID); err != nil {
+				t.Fatal(err)
+			}
+			if placed != 0 {
+				t.Error("the built version is placed without the volume its service has")
+			}
+			got := f.getDeployment(t, deploymentID)
+			problem := got.GetPlacements()[0].GetProblem()
+			if got.GetStatus() != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_FAILED ||
+				problem.GetDetail() != builtVolumeChanged {
+				t.Errorf("deployment = %v with problem %v, want it failed for its volume", got.GetStatus(), problem)
+			}
+		})
+	}
 }
 
 func TestAVolumeLeftByAServiceThatWaitsForABuildKeepsItsFiles(t *testing.T) {
