@@ -167,9 +167,6 @@ func (s *PlanServer) loadPlan(
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidLocofile).WithCause(err)
 	}
-	if countErr := s.checkServiceCount(file); countErr != nil {
-		return nil, countErr
-	}
 
 	environmentID := uuid.MustParse(rawEnvironmentID)
 	env, err := visibleEnvironment(ctx, s.queries, s.authz, environmentID, action)
@@ -199,6 +196,10 @@ func (s *PlanServer) loadPlan(
 	mergeSpan.End()
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidLocofile).WithCause(err)
+	}
+
+	if err = s.checkServiceCount(file, len(volumes)); err != nil {
+		return nil, err
 	}
 
 	environments, err := s.queries.ListWorkspaceEnvironments(ctx, genDb.ListWorkspaceEnvironmentsParams{
@@ -514,13 +515,13 @@ func pinnedImages(images map[string]configplan.ImageResult) map[string]string {
 }
 
 // checkServiceCount refuses a file with more entries than the limit, before any
-// image lookup.
-func (s *PlanServer) checkServiceCount(file *locofile.File) error {
+// image lookup. volumes counts the ones its services and jobs define too.
+func (s *PlanServer) checkServiceCount(file *locofile.File, volumes int) error {
 	limit, err := limits.ServicesPerFile.Get(limits.Install(s.counts))
 	if err != nil {
 		return err
 	}
-	declared := len(file.Services) + len(file.Jobs) + len(file.Buckets) + len(file.Volumes)
+	declared := len(file.Services) + len(file.Jobs) + len(file.Buckets) + volumes
 	if declared <= int(limit) {
 		return nil
 	}

@@ -64,7 +64,12 @@ type JobRegion struct {
 
 // ResolveJobs returns every job as it applies to env, like Resolve does for services.
 func ResolveJobs(file *File, env string) (map[string]Job, error) {
-	return resolve(file, env, keyJobs, validateJob)
+	jobs, err := resolve(file, env, keyJobs, validateJob)
+	for name, job := range jobs {
+		job.Volume = job.Volume.named(name)
+		jobs[name] = job
+	}
+	return jobs, err
 }
 
 func validateJob(path string, job Job) []error {

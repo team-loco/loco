@@ -25,6 +25,12 @@ stdout '^  - pgdata  \(volume, destructive\)$'
 stdout '^      deletes every file on the volume after 48 hours, once no version runs with it; until then, loco volume restore pgdata keeps them$'
 stderr '  pgdata is destructive and needs --confirm-destructive'
 
+cd ../defined
+exec loco infra validate
+stdout '^Volumes: postgres-data$'
+! exec loco deploy postgres-data --yes
+stderr '(?i)postgres-data is a volume, and volumes have no deploys'
+
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
 -- home/.loco/config.yaml --
@@ -46,6 +52,16 @@ services:
       us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
 volumes:
   pgdata: { region: us-ca-1, size: 10Gi }
+-- defined/loco.yaml --
+version: 1
+partial: web
+services:
+  postgres:
+    image: postgres:18
+    port: 5432
+    volume: { size: 10Gi, path: /var/lib/postgresql, user: 999 }
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
 -- plan.json --
 {
   "revision": "7",

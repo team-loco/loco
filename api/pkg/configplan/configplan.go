@@ -168,6 +168,9 @@ func Compute(in Input) (Plan, error) {
 	}
 
 	for _, name := range declaredNames(in) {
+		if waitsForItsService(name, live[name], in.Disabled) {
+			continue
+		}
 		desired, stateErrs, err := declaredState(name, in)
 		if err != nil {
 			return Plan{}, err

@@ -60,8 +60,12 @@ func validateCmdFunc(cmd *cobra.Command, path string) error {
 	}
 
 	environments := append([]string{""}, locofile.EnvironmentNames(file)...)
+	volumes, err := volumeNames(file, environments)
+	if err != nil {
+		return err
+	}
 	if cmdutil.JSONOutput(cmd) {
-		if err = writeValidJSON(cmd, path, file); err != nil {
+		if err = writeValidJSON(cmd, path, file, volumes); err != nil {
 			return err
 		}
 		return warnMultiRegionJobs(os.Stderr, file, environments)
@@ -72,8 +76,24 @@ func validateCmdFunc(cmd *cobra.Command, path string) error {
 	printNames("Services", slices.Sorted(maps.Keys(file.Services)))
 	printNames("Jobs", slices.Sorted(maps.Keys(file.Jobs)))
 	printNames("Buckets", slices.Sorted(maps.Keys(file.Buckets)))
-	printNames("Volumes", slices.Sorted(maps.Keys(file.Volumes)))
+	printNames("Volumes", volumes)
 	return warnMultiRegionJobs(os.Stderr, file, environments)
+}
+
+// volumeNames returns, sorted, the volumes the file has in any of the environments, including the ones its
+// services and jobs define.
+func volumeNames(file *locofile.File, environments []string) ([]string, error) {
+	names := map[string]bool{}
+	for _, environment := range environments {
+		volumes, err := locofile.ResolveVolumes(file, environment)
+		if err != nil {
+			return nil, err
+		}
+		for name := range volumes {
+			names[name] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(names)), nil
 }
 
 // printNames prints the file's names of one kind on one line after label, and nothing when it has none.
@@ -84,7 +104,7 @@ func printNames(label string, names []string) {
 }
 
 // writeValidJSON prints the checked file's path, partial, and service, job, bucket and volume names as one object.
-func writeValidJSON(cmd *cobra.Command, path string, file *locofile.File) error {
+func writeValidJSON(cmd *cobra.Command, path string, file *locofile.File, volumes []string) error {
 	names := func(declared []string) []any {
 		list := make([]any, len(declared))
 		for i, name := range declared {
@@ -98,7 +118,7 @@ func writeValidJSON(cmd *cobra.Command, path string, file *locofile.File) error 
 		"services": names(slices.Sorted(maps.Keys(file.Services))),
 		"jobs":     names(slices.Sorted(maps.Keys(file.Jobs))),
 		"buckets":  names(slices.Sorted(maps.Keys(file.Buckets))),
-		"volumes":  names(slices.Sorted(maps.Keys(file.Volumes))),
+		"volumes":  names(volumes),
 	})
 	if err != nil {
 		return fmt.Errorf("encode validation result: %w", err)

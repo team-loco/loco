@@ -1173,7 +1173,12 @@
         "name": {
           "type": "string",
           "minLength": 1,
-          "description": "Name of a volume the file declares under volumes."
+          "description": "Name of a volume under volumes. With size, the name of the volume defined here, <service or job>-data by default."
+        },
+        "size": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,8}Gi$",
+          "description": "Defines the volume here, with this size in whole gibibytes, such as 10Gi, in the one region the service or job runs in. Without it, name is a volume under volumes. A volume that exists can only grow."
         },
         "path": {
           "type": "string",
@@ -1191,8 +1196,19 @@
       "additionalProperties": false,
       "type": "object",
       "required": [
-        "name",
         "path"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "name"
+          ]
+        },
+        {
+          "required": [
+            "size"
+          ]
+        }
       ]
     },
     "OverrideVolumeMount": {
@@ -1203,7 +1219,15 @@
             "null"
           ],
           "minLength": 1,
-          "description": "Name of a volume the file declares under volumes."
+          "description": "Name of a volume under volumes. With size, the name of the volume defined here, <service or job>-data by default."
+        },
+        "size": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[1-9][0-9]{0,8}Gi$",
+          "description": "Defines the volume here, with this size in whole gibibytes, such as 10Gi, in the one region the service or job runs in. Without it, name is a volume under volumes. A volume that exists can only grow."
         },
         "path": {
           "type": [

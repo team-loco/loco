@@ -251,7 +251,24 @@ Services, jobs, buckets and [volumes](#volumes) share one set of names: a key un
 
 ## Volumes
 
-A [volume](../operations/volumes.md) is a disk that keeps the files of one service or job across deploys and restarts. Declare volumes under `volumes:`, and name one in the `volume` of the service or job that uses it:
+A [volume](../operations/volumes.md) is a disk that keeps the files of one service or job across deploys and restarts. Define it in the `volume` of the service or job that uses it:
+
+```yaml
+services:
+  postgres:
+    image: postgres:18
+    port: 5432
+    volume:
+      size: 10Gi
+      path: /var/lib/postgresql
+      user: 999
+    regions:
+      us-ca-1: { cpu: 500m, memory: 1Gi, replicas: { min: 1, max: 1 } }
+```
+
+This volume is called `postgres-data`, after its service. It is in the one region the service runs in, and it is deleted when the service or its `volume` leaves the file.
+
+To keep a volume when its service leaves the file, declare it under `volumes:` and name it in the service or job:
 
 ```yaml
 volumes:
@@ -281,7 +298,8 @@ services:
 
 | Field of `volume` in a service or job | Required | Meaning |
 |---|---|---|
-| `name` | yes | A key under `volumes:` in the same file. |
+| `size` | without `name` | Defines the volume here, with this size: a whole number of gibibytes, such as `10Gi`. It cannot get smaller than the volume's disk. |
+| `name` | without `size` | A key under `volumes:` in the same file. With `size`, the name of the volume defined here, which is `<service or job>-data` by default and cannot also be a key in the file. |
 | `path` | yes | The folder where the container sees the files: an absolute path other than `/`. |
 | `user` | no | The numeric user and group the container runs as, 1 to 65535, which also own the files. Without it the container runs as the image's [user](#runtime-user). |
 
@@ -291,7 +309,7 @@ One service or job uses a volume, in the volume's region only. A service with a 
 
 An apply creates and grows volumes before it deploys the services that use them, and deletes volumes last. A larger `size` deploys nothing; the service keeps running. Every other change that deploys a service with a volume stops the running version before the new one starts, and the plan warns that the service is down in between.
 
-Removing a volume from the file deletes it, and removing `volume` from a service detaches it. Both need `--confirm-destructive`. Loco keeps the files of a deleted volume for 48 hours, and `loco volume restore` brings them back; in a preview environment they are deleted without that wait. Files are never deleted while a version runs with the volume. Setting `volume: null` in an environment that turns the service off detaches it there. Renaming a volume deletes it and creates an empty one.
+Removing a volume from `volumes:` deletes it, and removing `volume` from a service detaches it. Removing a service or job that defines its volume, or only its `volume`, deletes that volume too. All of these need `--confirm-destructive`. Loco keeps the files of a deleted volume for 48 hours, and `loco volume restore` brings them back; in a preview environment they are deleted without that wait. Files are never deleted while a version runs with the volume. Setting `volume: null` in an environment that turns the service off detaches it there, and deletes the volume if the service defines it. A service that is off keeps the volume it defines; an environment that has no such volume gets one when the service is turned on. Renaming a volume deletes it and creates an empty one. Renaming a service or job also renames the volume it defines, unless `name` is set. Moving a volume between a service and `volumes:` keeps its files as long as its name and region stay the same.
 
 A volume made in the dashboard or with the CLI belongs to no partial: a file that does not declare it leaves it alone, and a file that declares it imports it with its files, with `--confirm-import`. When a file imports a service that has a volume, the file decides: keep `volume` in it, or the plan shows that the service is detached. A plan fails when a service outside the file uses a volume that the file deletes or gives to another service.
 
@@ -340,6 +358,8 @@ Move a service to another partial, so that the file declaring that partial owns 
 ```sh
 loco infra transfer api --to platform
 ```
+
+A volume that the service defines does not move with it: transfer the volume too, with `loco infra transfer api-data --to platform`.
 
 ## Plan, apply and deploy
 

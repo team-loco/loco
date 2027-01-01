@@ -312,6 +312,7 @@ func TestSchemaAcceptsWhatParseAndResolveAccept(t *testing.T) {
 		"overrides and toggle": tddExample,
 		"jobs only":            jobFile,
 		"volumes":              volumeFile,
+		"a service's volume":   definedVolumeFile,
 		"services and jobs":    minimalFile + strings.TrimPrefix(jobFile, "version: 1\npartial: api\n"),
 	}
 	for name, file := range files {

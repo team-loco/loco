@@ -13,7 +13,6 @@ const (
 	keyImage    = "image"
 	keyDomains  = "domains"
 	keyEnv      = "env"
-	keyRegions  = "regions"
 	keyHealth   = "health"
 	keyMax      = "max"
 	keyPath     = "path"

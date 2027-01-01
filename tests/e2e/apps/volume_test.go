@@ -152,6 +152,42 @@ func TestLocoYAMLKeepsADroppedVolumesFiles(t *testing.T) {
 	w.MustLoco(t, dir, "volume", "delete", volume, "--now", "--yes")
 }
 
+// TestAServiceDefinesItsVolume deploys a service that defines its volume in loco.yaml, moves the definition under
+// volumes and back without losing a file, and deletes the volume with the service's volume field.
+func TestAServiceDefinesItsVolume(t *testing.T) {
+	t.Parallel()
+	const app, volume, size, file = "defined-volume", "defined-volume-data", "1Gi", volumeFolder + "/kept"
+	w := p.NewTenant(t)
+	dir := t.TempDir()
+	service := platform.ImageService(p.PublicImage)
+	service.Volume = &locofile.VolumeMount{Size: size, Path: volumeFolder, User: new(int64(101))}
+	defined := locofile.File{Partial: app, Services: map[string]locofile.Service{app: service}}
+	service.Volume = &locofile.VolumeMount{Name: volume, Path: volumeFolder, User: new(int64(101))}
+	separate := locofile.File{
+		Partial:  app,
+		Services: map[string]locofile.Service{app: service},
+		Volumes:  map[string]locofile.Volume{volume: {Region: p.Region, Size: size}},
+	}
+
+	platform.WriteLocoFile(t, dir, defined)
+	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
+	a := &volumeApp{w: w, serviceID: w.ResourceID(t, app), volumeID: w.ResourceID(t, volume)}
+	a.exec(t, "cp", "/etc/hostname", file)
+	written := a.exec(t, "cat", file)
+
+	for _, same := range []locofile.File{separate, defined} {
+		platform.WriteLocoFile(t, dir, same)
+		w.MustLoco(t, dir, "deploy", "--yes", "--wait")
+		a.waitFile(t, file, written)
+	}
+
+	service.Volume = nil
+	platform.WriteLocoFile(t, dir, locofile.File{Partial: app, Services: map[string]locofile.Service{app: service}})
+	w.MustLoco(t, dir, "deploy", "--yes", "--wait", "--confirm-destructive")
+	a.waitFree(t)
+	w.MustLoco(t, dir, "volume", "delete", volume, "--now", "--yes")
+}
+
 // TestAVolumeAboveAFolderTheImageKeepsIsRefused uses an image that declares a folder with VOLUME: a mount above
 // the folder is refused, one beside it is warned about, and a mount at it keeps its files.
 func TestAVolumeAboveAFolderTheImageKeepsIsRefused(t *testing.T) {

@@ -4,19 +4,16 @@ title: "Volumes"
 
 A volume is a disk in one region that one service or job keeps files on. The files outlive deploys, restarts and crashes, so a volume is where a database such as PostgreSQL, Redis or MongoDB stores its data. To share files between services, or to serve them over HTTPS, use a [bucket](buckets.md).
 
-Declare a volume in [loco.yaml](../deployment/loco-yaml.md#volumes), name it in the service that uses it, and apply the file:
+Define a volume on its service in [loco.yaml](../deployment/loco-yaml.md#volumes), and apply the file:
 
 ```yaml
-volumes:
-  pgdata:
-    region: us-ca-1
-    size: 10Gi
 services:
   postgres:
     image: postgres:18
     port: 5432
     volume:
       name: pgdata
+      size: 10Gi
       path: /var/lib/postgresql
       user: 999
     env:
@@ -28,6 +25,8 @@ services:
 ```sh
 loco infra apply --env production
 ```
+
+The volume is deleted when the service leaves the file. To keep it then, declare it [under `volumes:`](../deployment/loco-yaml.md#volumes) instead. Without `name`, the volume is called `postgres-data`, after its service.
 
 `path` is the folder where the container sees the volume's files. `user` is the numeric user and group the container runs as, which also own the files; without it the container runs as the image's user.
 
@@ -70,14 +69,12 @@ The Alpine variants, such as `postgres:18-alpine`, can use other user numbers. P
 Redis:
 
 ```yaml
-volumes:
-  cache-data: { region: us-ca-1, size: 1Gi }
 services:
   cache:
     image: redis:8
     port: 6379
     args: [redis-server, --appendonly, "yes", --requirepass, $(REDIS_PASSWORD)]
-    volume: { name: cache-data, path: /data, user: 999 }
+    volume: { size: 1Gi, path: /data, user: 999 }
     env:
       REDIS_PASSWORD: "${{ secrets.REDIS_PASSWORD }}"
     regions:
@@ -87,13 +84,11 @@ services:
 MongoDB:
 
 ```yaml
-volumes:
-  mongo-data: { region: us-ca-1, size: 10Gi }
 services:
   mongo:
     image: mongo:8
     port: 27017
-    volume: { name: mongo-data, path: /data/db, user: 999 }
+    volume: { size: 10Gi, path: /data/db, user: 999 }
     env:
       MONGO_INITDB_ROOT_USERNAME: root
       MONGO_INITDB_ROOT_PASSWORD: "${{ secrets.MONGO_PASSWORD }}"
@@ -154,7 +149,7 @@ loco volume restore pgdata
 
 Loco refuses to delete a volume that a service or job uses. It keeps the files of a deleted volume for 48 hours, and restoring the volume brings them back; attach it again to use it. After 48 hours the files are deleted and cannot be recovered. To delete them sooner, run `loco volume delete pgdata --now` on the deleted volume.
 
-Removing a volume from `loco.yaml` plans the same delete, which `loco infra apply` and `loco deploy` carry out only with `--confirm-destructive`. Remove the mount from its service in the same change. The running version keeps the volume until the version without it starts, and Loco deletes the files only after that, even when it takes longer than 48 hours because a build fails. Declaring the volume again within the 48 hours is an error until you restore it.
+Removing a volume from `loco.yaml` plans the same delete, which `loco infra apply` and `loco deploy` carry out only with `--confirm-destructive`. Remove the mount from its service in the same change. A volume that its service defines is deleted with the service or its `volume`. The running version keeps the volume until the version without it starts, and Loco deletes the files only after that, even when it takes longer than 48 hours because a build fails. Declaring the volume again within the 48 hours is an error until you restore it.
 
 An environment, workspace or organization that holds a volume cannot be deleted, and the error names each one. That includes deleted volumes that can still be restored: delete each with `--now` first.
 
@@ -179,7 +174,7 @@ A volume's backups can be restored when its disk or its whole cluster is lost, a
 
 ## Environments and previews
 
-A volume belongs to one environment. Applying the same file to another environment creates a separate, empty volume there, and `environments.<name>.size` gives it another size. [Adding a service or job](../deployment/environments.md#copy-settings-from-another-environment) to another environment also creates a separate, empty volume there, in the same region and of the same size. If that environment still has the volume from before, the service gets it back with its files. Copying a whole environment creates no volumes: a service with a volume comes without it, so its files are lost when its replica is replaced, until you attach a volume.
+A volume belongs to one environment. Applying the same file to another environment creates a separate, empty volume there, and `environments.<name>.size` gives it another size, or `environments.<name>.volume.size` of the service that defines it. [Adding a service or job](../deployment/environments.md#copy-settings-from-another-environment) to another environment also creates a separate, empty volume there, in the same region and of the same size. If that environment still has the volume from before, the service gets it back with its files. Copying a whole environment creates no volumes: a service with a volume comes without it, so its files are lost when its replica is replaced, until you attach a volume.
 
 Each [preview environment](../deployment/previews.md) gets its own empty volume at the declared size. Nothing keeps its files for 48 hours: they are deleted when the preview ends, or when the file no longer declares the volume and no version runs with it.
 

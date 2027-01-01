@@ -129,6 +129,18 @@ func volumeErrors(name string, current Service, desired *Volume, clusters []appd
 	return nil
 }
 
+// waitsForItsService reports whether name is a volume that a service or job the environment turns off defines,
+// and that the environment does not hold: turning the service or job on creates it.
+func waitsForItsService(name string, current Service, disabled map[string]Disabled) bool {
+	for _, service := range disabled {
+		if service.Mount.Defines() && service.Mount.Name == name {
+			isVolume := current.Type == resourcev1.ResourceType_RESOURCE_TYPE_VOLUME
+			return current.Name == "" || isVolume && !current.here()
+		}
+	}
+	return false
+}
+
 // CheckVolumeRoom refuses to add addedGiB of volume in region when its cluster has no storage for
 // volumes, or reports that less is free. largestFree is nil when the cluster does not know.
 func CheckVolumeRoom(region string, hasStorage bool, largestFree *int64, addedGiB int32) error {

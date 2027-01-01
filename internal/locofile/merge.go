@@ -34,7 +34,12 @@ func merge(service, override map[string]any) map[string]any {
 // Resolve returns every service as it applies to env, with that environment's override merged
 // in and services the override disables left out. Each merged service is validated.
 func Resolve(file *File, env string) (map[string]Service, error) {
-	return resolve(file, env, keyServices, validateService)
+	services, err := resolve(file, env, keyServices, validateService)
+	for name, service := range services {
+		service.Volume = service.Volume.named(name)
+		services[name] = service
+	}
+	return services, err
 }
 
 func resolve[T any](file *File, env, section string, check func(string, T) []error) (map[string]T, error) {
@@ -87,14 +92,8 @@ func DisabledVolume(file *File, name, env string) (*VolumeMount, error) {
 	if err != nil {
 		return nil, err
 	}
-	merged, _ := environmentEntry(entries[name], env)
-	entry, err := decodeEntry[struct {
-		Volume *VolumeMount `json:"volume"`
-	}](map[string]any{keyVolume: merged[keyVolume]})
-	if err != nil {
-		return nil, &FieldError{Path: entryPath(section, name, keyEnvironments, env), Err: err}
-	}
-	return entry.Volume, nil
+	fields, err := volumeUser(entries[name], section, name, env)
+	return fields.Volume, err
 }
 
 // Disabled returns, sorted, the names of the services and jobs the file disables for env.

@@ -203,3 +203,29 @@ func volumeServiceState(mount *locofile.VolumeMount, running, unmanaged bool) Se
 	}
 	return service
 }
+
+func TestAServiceThatIsOffKeepsTheVolumeItDefinesAndCreatesNone(t *testing.T) {
+	off := map[string]Disabled{workerService: {
+		Type:  resourcev1.ResourceType_RESOURCE_TYPE_SERVICE,
+		Mount: &locofile.VolumeMount{Name: dataVolume, Size: tenGibibytes, Path: volumeFolder},
+	}}
+	for name, disk := range map[string]*Disk{
+		"no volume yet":             nil,
+		"a volume":                  {Storage: true},
+		"a volume that was deleted": {Deleting: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := volumeInput(testRegion, tenGibibytes, disk)
+			in.Disabled = off
+			if plan := compute(t, in); len(plan.Errors) != 0 || len(plan.Operations) != 0 {
+				t.Errorf("plan = %+v, want no operations and no errors", plan)
+			}
+		})
+	}
+	taken := volumeInput(testRegion, tenGibibytes, nil)
+	taken.Disabled = off
+	taken.Live = []Service{{
+		Name: dataVolume, Type: resourcev1.ResourceType_RESOURCE_TYPE_BUCKET, Partial: testPartial,
+	}}
+	onlyError(t, compute(t, taken), ErrKindChanged)
+}

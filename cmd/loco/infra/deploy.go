@@ -52,6 +52,7 @@ type buildTarget struct {
 type resolvedFile struct {
 	services map[string]locofile.Service
 	jobs     map[string]locofile.Job
+	volumes  map[string]locofile.Volume
 }
 
 // source is how a service or job gets its image: a public image, or a source build from the
@@ -312,7 +313,11 @@ func resolveFile(file *locofile.File, filePath, environment string) (resolvedFil
 	if err != nil {
 		return resolvedFile{}, fmt.Errorf("%s does not resolve for environment %s: %w", filePath, environment, err)
 	}
-	return resolvedFile{services: services, jobs: jobs}, nil
+	volumes, err := locofile.ResolveVolumes(file, environment)
+	if err != nil {
+		return resolvedFile{}, fmt.Errorf("%s does not resolve for environment %s: %w", filePath, environment, err)
+	}
+	return resolvedFile{services: services, jobs: jobs, volumes: volumes}, nil
 }
 
 func deployTargets(
@@ -328,7 +333,7 @@ func deployTargets(
 		if _, isBucket := file.Buckets[name]; isBucket {
 			return resolvedFile{}, nil, nil, fmt.Errorf("%s %w", name, errBucketDeploy)
 		}
-		if _, isVolume := file.Volumes[name]; isVolume {
+		if _, isVolume := resolved.volumes[name]; isVolume {
 			return resolvedFile{}, nil, nil, fmt.Errorf("%s %w", name, errVolumeDeploy)
 		}
 	}

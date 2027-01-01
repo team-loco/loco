@@ -20,6 +20,7 @@ const (
 	keyBuckets      = "buckets"
 	keyVolumes      = "volumes"
 	keyVolume       = "volume"
+	keyRegions      = "regions"
 	keyPreviews     = "previews"
 	keyEnvironments = "environments"
 	keyEnabled      = "enabled"
