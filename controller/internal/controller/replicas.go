@@ -142,8 +142,14 @@ func classifyReplica(pod *corev1.Pod, events *podEvent, now time.Time) loco.Repl
 			return result
 		}
 	}
+	why := strings.TrimSpace(pod.Status.Reason + " " + pod.Status.Message)
+	if pod.Status.Phase == corev1.PodPending {
+		// The node has the pod and has not reported its containers yet.
+		result.State, result.Detail = loco.ReplicaStarting, why
+		return result
+	}
 	result.Detail = string(pod.Status.Phase)
-	if why := strings.TrimSpace(pod.Status.Reason + " " + pod.Status.Message); why != "" {
+	if why != "" {
 		result.Detail += ": " + why
 	}
 	return result

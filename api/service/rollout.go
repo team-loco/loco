@@ -95,11 +95,15 @@ func diffRollout(previous rolloutSnapshot, report *agentv1.PlacementStatus) []ac
 			)
 		}
 	}
-	if previous.DesiredReplicas != report.GetDesiredReplicas() {
+	if desired := report.GetDesiredReplicas(); previous.DesiredReplicas != desired {
+		message := fmt.Sprintf("Scaled to %d replicas", desired)
+		if desired == 1 {
+			message = "Scaled to 1 replica"
+		}
 		entries = append(
 			entries,
 			activityEntry{
-				Message:  fmt.Sprintf("Scaled to %d replicas", report.GetDesiredReplicas()),
+				Message:  message,
 				Severity: activityInfo,
 			},
 		)
