@@ -110,8 +110,7 @@ func newBackupFixture(cached client.Client, name string) *backupFixture {
 	createStorageClass(name, storagev1.VolumeBindingWaitForFirstConsumer, corev1.PersistentVolumeReclaimDelete, true)
 	f := &backupFixture{
 		volumeFixture: newVolumeFixture(name), cached: cached, live: k8sClient,
-		// Every slot of the day has passed since the volume was created. Events keep no nanoseconds.
-		clock: testingclock.NewFakePassiveClock(time.Now().Truncate(time.Second).Add(volumeCopyPeriod + time.Hour)),
+		clock: testingclock.NewFakePassiveClock(time.Now()),
 		config: VolumeBackupConfig{
 			Endpoint: testBackupEndpoint, Bucket: testBackupBucket, Region: "us-east-1", SecretName: testBackupSecret,
 			SnapshotClassName: name, MaxConcurrent: 100, Image: "controller:test",
@@ -129,6 +128,8 @@ func newBackupFixture(cached client.Client, name string) *backupFixture {
 	f.reconcile()
 	f.bind(testVolumeSize)
 	f.placeDisk(testBackupNode)
+	// The volume's ID picks its slot: this one is an hour old, and the next one is 23 hours away.
+	f.clock.SetTime(nextVolumeCopy(f.app).Add(time.Hour))
 	return f
 }
 
@@ -140,11 +141,25 @@ func (f *backupFixture) backUp() ctrl.Result {
 		began: f.began,
 	}
 	r.admissions.waiting = f.admissions
+	f.awaitCache()
 	result, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(f.app)})
 	Expect(err).NotTo(HaveOccurred())
 	err = k8sClient.Get(ctx, client.ObjectKeyFromObject(f.app), f.app)
 	Expect(client.IgnoreNotFound(err)).To(Succeed())
 	return result
+}
+
+// awaitCache waits until the cache holds the volume as the test left it. A controller whose cache is behind does
+// nothing and gets the change as an event later.
+func (f *backupFixture) awaitCache() {
+	GinkgoHelper()
+	Eventually(func() bool {
+		live, seen := &locov1alpha1.Placement{}, &locov1alpha1.Placement{}
+		key := client.ObjectKeyFromObject(f.app)
+		Expect(client.IgnoreNotFound(f.cached.Get(ctx, key, seen))).To(Succeed())
+		Expect(client.IgnoreNotFound(k8sClient.Get(ctx, key, live))).To(Succeed())
+		return live.ResourceVersion == seen.ResourceVersion
+	}).Should(BeTrue())
 }
 
 func (f *backupFixture) backups() locov1alpha1.VolumeBackupStatus {
