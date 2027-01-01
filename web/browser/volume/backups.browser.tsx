@@ -122,11 +122,16 @@ test("a failed backup shows why and when, and keeps the list", async () => {
 	await expect.element(restoreButtons()).toHaveLength(2);
 });
 
-test("a grant on the volume alone lists its backups without reading the regions", async () => {
+test("a grant on the volume alone lists its backups without reading the regions, also after Retry", async () => {
 	const result = fixture();
+	let failing = true;
 	result.api.on(ResourceService, {
 		listRegions: () => {
 			throw new ConnectError("not found", Code.NotFound);
+		},
+		listVolumeBackups: () => {
+			if (failing) throw new ConnectError("unavailable", Code.Unavailable);
+			return { enabled: true, backups: { backups: copies } };
 		},
 	});
 	const scopes = [Scope.READ, Scope.WRITE].map((scope) => ({
@@ -135,6 +140,9 @@ test("a grant on the volume alone lists its backups without reading the regions"
 		scope,
 	}));
 	await renderResource(result, { route: ROUTE, scopes });
+	await expect.element(page.getByRole("alert")).toMatchTextContent("Couldn’t load backups");
+	failing = false;
+	await page.getByRole("button", { name: "Retry", exact: true }).click();
 	await expect.element(restoreButtons()).toHaveLength(2);
 	await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
 	expect(result.api.requests(ResourceService, "listRegions")).toHaveLength(0);

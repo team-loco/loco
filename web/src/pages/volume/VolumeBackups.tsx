@@ -146,7 +146,9 @@ export function VolumeBackupsSection({
 						title={backupsError === null ? "Couldn’t load the region’s status" : "Couldn’t load backups"}
 						error={error}
 						onRetry={async () => {
-							await Promise.all([query.refetch(), regionsQuery.refetch()]);
+							// refetch() runs a disabled query too.
+							const regions = canReadWorkspace ? regionsQuery.refetch() : undefined;
+							await Promise.all([query.refetch(), regions]);
 						}}
 					/>
 				</div>
