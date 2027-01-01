@@ -49,9 +49,14 @@ tests:
           pattern: '"bucket":"copies","endpoint":"https://s3.example","image":"registry.test/controller:v1","maxConcurrent":10,"region":"us-east-1"'
         template: templates/controller/deployment.yaml
       - equal:
-          path: metadata.name
-          value: loco-volume-copy
+          path: metadata.labels["pod-security.kubernetes.io/enforce"]
+          value: baseline
         documentIndex: 1
+        template: templates/controller/serviceaccount.yaml
+      - equal:
+          path: metadata.namespace
+          value: loco-volume-copies
+        documentIndex: 2
         template: templates/controller/serviceaccount.yaml
 
   - it: refuses backup storage without its Secret

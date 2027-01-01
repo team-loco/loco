@@ -34,7 +34,7 @@ const (
 	testBackupEndpoint = "https://s3.backups.example"
 	testSnapshotHandle = "handle-of-"
 	testBackupNode     = "backup-node"
-	// testBackupNamespace enforces Pod Security's baseline level on the copies' pods.
+	// testBackupNamespace stands in for Loco's namespace, with the operator's Secret.
 	testBackupNamespace = "loco-backups"
 )
 
@@ -165,13 +165,13 @@ func (f *backupFixture) reach(phase locov1alpha1.VolumeCopyPhase) {
 }
 
 func (f *backupFixture) copyKey() client.ObjectKey {
-	return client.ObjectKey{Namespace: testBackupNamespace, Name: volumeCopyName(f.app)}
+	return client.ObjectKey{Namespace: volumeCopyNamespace, Name: volumeCopyName(f.app)}
 }
 
 // serveStorage stands in for the snapshot controller, the storage driver and the garbage collector.
 func (f *backupFixture) serveStorage() {
 	GinkgoHelper()
-	for _, object := range f.copyObjects() {
+	for _, object := range copyObjects(f.app) {
 		if k8sClient.Get(ctx, client.ObjectKeyFromObject(object), object) != nil {
 			continue
 		}
@@ -221,15 +221,10 @@ func (f *backupFixture) readySnapshot(snapshot *snapshotv1.VolumeSnapshot) {
 	Expect(k8sClient.Status().Update(ctx, snapshot)).To(Succeed())
 }
 
-func (f *backupFixture) copyObjects() []client.Object {
-	r := &VolumeBackupReconciler{LocoNamespace: testBackupNamespace}
-	return r.copyObjects(f.app)
-}
-
 func (f *backupFixture) leftovers() []string {
 	GinkgoHelper()
 	var left []string
-	for _, object := range f.copyObjects() {
+	for _, object := range copyObjects(f.app) {
 		err := k8sClient.Get(ctx, client.ObjectKeyFromObject(object), object)
 		if apierrors.IsNotFound(err) {
 			continue
@@ -242,7 +237,7 @@ func (f *backupFixture) leftovers() []string {
 
 func (f *backupFixture) removeObjects() {
 	GinkgoHelper()
-	for _, object := range f.copyObjects() {
+	for _, object := range copyObjects(f.app) {
 		if k8sClient.Get(ctx, client.ObjectKeyFromObject(object), object) != nil {
 			continue
 		}
@@ -301,10 +296,12 @@ var _ = Describe("Volume backups", Ordered, func() {
 
 	BeforeAll(func() {
 		cached = newCachedClient()
-		namespace := &corev1.Namespace{
-			Name: testBackupNamespace, Labels: map[string]string{"pod-security.kubernetes.io/enforce": "baseline"},
+		// The levels of the worker chart's two namespaces.
+		for name, level := range map[string]string{testBackupNamespace: "restricted", volumeCopyNamespace: "baseline"} {
+			Expect(k8sClient.Create(ctx, &corev1.Namespace{
+				Name: name, Labels: map[string]string{"pod-security.kubernetes.io/enforce": level},
+			})).To(Succeed())
 		}
-		Expect(k8sClient.Create(ctx, namespace)).To(Succeed())
 		secret := &corev1.Secret{Name: testBackupSecret, Namespace: testBackupNamespace, StringData: backupSecretData}
 		Expect(k8sClient.Create(ctx, secret)).To(Succeed())
 		DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, secret))).To(Succeed()) })
@@ -357,11 +354,13 @@ var _ = Describe("Volume backups", Ordered, func() {
 				Name: volumecopy.EnvRepository, Value: f.app.Spec.EnvironmentID + "/" + f.app.Spec.ResourceID,
 			},
 		))
-		password := &corev1.Secret{}
-		Expect(k8sClient.Get(ctx, f.copyKey(), password)).To(Succeed())
+		keys := &corev1.Secret{}
+		Expect(k8sClient.Get(ctx, f.copyKey(), keys)).To(Succeed())
 		want, err := volumecopy.Password(backupSecretData[backupEncryptionKey], volumeRepository(f.app))
 		Expect(err).NotTo(HaveOccurred())
-		Expect(password.Data).To(HaveKeyWithValue(volumeCopyPassword, []byte(want)))
+		Expect(keys.Data).To(Equal(map[string][]byte{
+			backupAccessKey: []byte("access"), backupSecretKey: []byte("secret-key"), volumeCopyPassword: []byte(want),
+		}))
 		spec, err := json.Marshal(pod)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(string(spec)).NotTo(ContainSubstring(backupEncryptionKey), "it opens every volume's copies")

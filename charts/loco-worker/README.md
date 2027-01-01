@@ -209,11 +209,10 @@ The cluster needs:
 | A driver that makes a volume from a snapshot | OpenEBS LVM does it for thin volumes only (`thinProvision: "yes"`), and refuses a `StorageClass` that sets `thinPoolName`. |
 | Free space in the storage pool | The temporary disk shares the original's blocks. While a copy runs, every block the app overwrites takes new space, so the pool needs as much free space as apps write during a copy. |
 | User namespaces | The copy's pod reads the files as root of its own user namespace, like every app's pod. |
-| At most the `baseline` Pod Security level on the release's namespace | The copy's container reads files of any user with the `DAC_OVERRIDE` capability. |
 
-A copy is a Job in the release's namespace, never in a customer's. The node mounts the temporary disk writable, as ext4 and XFS replay their journal first, and the container sees it read-only. A disk made from an XFS snapshot has the original's filesystem UUID, and the same node mounts both only after the driver gives the new disk another UUID, as OpenEBS LVM does, or mounts it with `nouuid`.
+A copy is a Job in the namespace `loco-volume-copies`, never in a customer's. The chart makes that namespace with the `baseline` Pod Security level, as the copy's container reads files of any user with the `DAC_OVERRIDE` capability. The node mounts the temporary disk writable, as ext4 and XFS replay their journal first, and the container sees it read-only. A disk made from an XFS snapshot has the original's filesystem UUID, and the same node mounts both only after the driver gives the new disk another UUID, as OpenEBS LVM does, or mounts it with `nouuid`.
 
-The copy's pod gets the two storage keys and the password of its own volume's copies. `encryptionKey` stays with the controller.
+The copy's pod gets the two storage keys and the password of its own volume's copies. `encryptionKey` stays in the release's namespace.
 
 `volumes.backups.maxConcurrent` limits the copies that run at once, and a node runs one at a time. Each copy has a time limit of one hour plus the time its disk's size takes at 10 MiB a second, 12 hours at most. A copy that reaches it is tried again at the volume's next daily time; any other failed copy after an hour. A copy that waits 12 hours for a free place counts as failed.
 

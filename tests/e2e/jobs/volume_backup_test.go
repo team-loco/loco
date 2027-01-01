@@ -22,6 +22,8 @@ const (
 	// volumeCopyTimeout covers a snapshot, a clone, the copy's pod and its upload of a small disk.
 	volumeCopyTimeout = 5 * time.Minute
 	encryptionKey     = "e2e-encryption-key"
+	// copyNamespace is where the worker chart lets copies run.
+	copyNamespace = "loco-volume-copies"
 	// volumeTestUser owns the written files, which the copy's container has to read all the same.
 	volumeTestUser = 999
 )
@@ -51,9 +53,9 @@ func TestAVolumeIsCopiedToBackupStorage(t *testing.T) {
 	v := &backedUpVolume{w: w, id: created.GetResourceId(), phases: map[string]bool{}}
 	t.Cleanup(func() {
 		if t.Failed() {
-			p.LogKubectl(t, "-n "+p.Namespace+" get jobs,pods,pvc,volumesnapshots,volumesnapshotcontents -o wide",
-				"-n "+p.Namespace+" logs deployment/loco-controller --tail=200",
-				"-n "+p.Namespace+" get events --sort-by=.metadata.creationTimestamp",
+			p.LogKubectl(t, "-n "+copyNamespace+" get jobs,pods,pvc,volumesnapshots,volumesnapshotcontents -o wide",
+				"-n "+p.Namespace+" logs deployment/loco-controller --tail=100",
+				"-n "+copyNamespace+" get events --sort-by=.metadata.creationTimestamp",
 				"-n e2e-volumes logs deployment/driver --all-containers --tail=100")
 		}
 	})
@@ -280,7 +282,7 @@ func (v *backedUpVolume) restore(t *testing.T, id string) map[string]string {
 	image := strings.TrimSpace(p.MustKubectl(t, "-n", p.Namespace, "get", "deployment", "loco-controller",
 		"-o", "jsonpath={.spec.template.spec.containers[0].image}"))
 	name := "restore-" + id[:8]
-	p.DeleteOnCleanup(t, "-n", p.Namespace, "pod", name)
+	p.DeleteOnCleanup(t, "-n", copyNamespace, "pod", name)
 	p.MustApply(t, fmt.Sprintf(`
 apiVersion: v1
 kind: Pod
@@ -305,12 +307,12 @@ spec:
       command: [sleep, "600"]
       volumeMounts: [{name: restored, mountPath: /restored}]
   volumes: [{name: restored, emptyDir: {}}]
-`, name, p.Namespace, image, id, "s3:"+p.S3Endpoint+"/volume-copies/"+repository, hex.EncodeToString(key),
+`, name, copyNamespace, image, id, "s3:"+p.S3Endpoint+"/volume-copies/"+repository, hex.EncodeToString(key),
 		platform.BackupAccessKey, platform.BackupSecretKey, p.PublicImage))
-	p.MustKubectl(t, "-n", p.Namespace, "wait", "pod/"+name, "--for=condition=Ready", "--timeout=3m")
+	p.MustKubectl(t, "-n", copyNamespace, "wait", "pod/"+name, "--for=condition=Ready", "--timeout=3m")
 	files := map[string]string{}
 	for file, read := range map[string]string{"rows": "cat", "log": "cat", "blob": "sha256sum"} {
-		files[file] = strings.TrimSpace(p.MustKubectl(t, "-n", p.Namespace, "exec", name, "-c", "files", "--",
+		files[file] = strings.TrimSpace(p.MustKubectl(t, "-n", copyNamespace, "exec", name, "-c", "files", "--",
 			"sh", "-c", read+" < /restored/volume/data/"+file))
 	}
 	return files

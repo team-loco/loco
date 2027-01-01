@@ -531,7 +531,7 @@ func (r *VolumeBackupReconciler) removeCopyObjects(
 	app *locov1alpha1.Placement,
 	since time.Time,
 ) (wait time.Duration, late bool, err error) {
-	left, err := r.remove(ctx, r.copyObjects(app)...)
+	left, err := r.remove(ctx, copyObjects(app)...)
 	if err != nil || len(left) == 0 {
 		return 0, false, err
 	}
