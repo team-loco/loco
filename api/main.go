@@ -62,6 +62,7 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/cluster/v1/clusterv1connect"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	"github.com/team-loco/loco/gen/go/loco/config/v1/configv1connect"
+	"github.com/team-loco/loco/gen/go/loco/database/v1/databasev1connect"
 	"github.com/team-loco/loco/gen/go/loco/deployment/v1/deploymentv1connect"
 	"github.com/team-loco/loco/gen/go/loco/domain/v1/domainv1connect"
 	environmentv1connect "github.com/team-loco/loco/gen/go/loco/environment/v1/environmentv1connect"
@@ -346,6 +347,7 @@ type deps struct {
 	environment   *service.EnvironmentServer
 	secret        *service.SecretServer
 	preview       *service.PreviewServer
+	database      *service.DatabaseServer
 	observability *service.ObservabilityServer
 	github        *service.GitHubServer
 	// gitHubWebhook is nil unless push-to-deploy is configured.
@@ -579,6 +581,9 @@ func newDeps(
 		placer,
 	)
 	preview := service.NewPreviewServer(pool, queries, ac.CountLimits, secrets)
+	resource := service.NewResourceServer(
+		pool, queries, ac.ServiceDefaults, clusterSilentAfter, ac.CountLimits, clickhouse, purges, placer, deployment,
+	)
 	pullRequestPreviews.Previews, pullRequestPreviews.Plans, pullRequestPreviews.Purges = preview, plan, purges
 	return &deps{
 		jobs:               jobs,
@@ -623,12 +628,9 @@ func newDeps(
 		webhook: service.NewWebhookServer(
 			pool, queries, secretKeyProvider, ac.WebhooksAllowPrivate, ac.CountLimits,
 		),
-		org:       service.NewOrgServer(pool, queries, ac.Invitations, ac.CountLimits, purges),
-		workspace: service.NewWorkspaceServer(pool, queries, ac.CountLimits, purges),
-		resource: service.NewResourceServer(
-			pool, queries, ac.ServiceDefaults, clusterSilentAfter, ac.CountLimits, clickhouse, purges, placer,
-			deployment,
-		),
+		org:        service.NewOrgServer(pool, queries, ac.Invitations, ac.CountLimits, purges),
+		workspace:  service.NewWorkspaceServer(pool, queries, ac.CountLimits, purges),
+		resource:   resource,
 		deployment: deployment,
 		build:      build,
 		domain:     service.NewDomainServer(pool, queries, ac.ServiceDefaults, clusterSilentAfter),
@@ -654,6 +656,7 @@ func newDeps(
 		environment:   service.NewEnvironmentServer(pool, queries, secretKeyProvider, ac.CountLimits, purges),
 		secret:        secrets,
 		preview:       preview,
+		database:      service.NewDatabaseServer(pool, resource, deployment, secrets),
 		observability: service.NewObservabilityServer(clickhouse, authorizer, queries, ac.Observability),
 		github:        service.NewGitHubServer(pool, queries, gitHubApp),
 		gitHubWebhook: gitHubWebhook,
@@ -737,6 +740,7 @@ func registerHandlers(mux *http.ServeMux, baseServer, authenticatedServer *conne
 	environmentv1connect.RegisterEnvironmentServiceHandler(authenticatedServer, d.environment)
 	secretv1connect.RegisterSecretServiceHandler(authenticatedServer, d.secret)
 	previewv1connect.RegisterPreviewServiceHandler(authenticatedServer, d.preview)
+	databasev1connect.RegisterDatabaseServiceHandler(authenticatedServer, d.database)
 	adminv1connect.RegisterSecretAdminServiceHandler(authenticatedServer, d.secret)
 	observabilityv1connect.RegisterObservabilityServiceHandler(authenticatedServer, d.observability)
 	adminv1connect.RegisterObservabilityAdminServiceHandler(

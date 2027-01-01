@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/team-loco/loco/api/authz"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
@@ -220,7 +221,7 @@ func (s *DeploymentServer) deployJob(ctx context.Context, qtx *genDb.Queries, d 
 	if len(regions) == 0 {
 		regions = regiontarget.Enabled(resourceSpec.GetJob().GetRegions())
 	}
-	if err = settleVolume(ctx, s.authz, config, input.spec, d); err != nil {
+	if err = settleVolume(ctx, authz.New(qtx), config, input.spec, d); err != nil {
 		return uuid.Nil, err
 	}
 	targets, err := deploymentTargets(

@@ -154,112 +154,135 @@ func (s *ResourceServer) CreateResource(
 		return nil, err
 	}
 
-	name, slug, err := newResourceKeys(req)
+	resource, err := s.checkNewResource(req)
 	if err != nil {
 		return nil, err
 	}
-
-	resourceType, specJSON, err := s.newResourceSpec(req)
-	if err != nil {
-		return nil, err
-	}
-	var keys bucketKeys
-	if resourceType == genDb.ResourceTypeBucket {
+	if resource.resourceType == genDb.ResourceTypeBucket {
 		env, envErr := resourceConfigurationEnvironment(ctx, s.queries, workspaceID, req.GetEnvironmentId())
 		if envErr != nil {
 			return nil, envErr
 		}
-		if keys, err = s.placer.bucketKeys(ctx, env); err != nil {
+		if resource.keys, err = s.placer.bucketKeys(ctx, env); err != nil {
 			return nil, err
 		}
-		defer keys.zero()
+		defer resource.keys.zero()
 	}
 
-	params := genDb.CreateResourceParams{
-		WorkspaceID: workspaceID,
-		CreatedBy:   p.ActorID,
-		Slug:        slug,
-		Name:        name,
-		Type:        resourceType,
-		Description: req.GetDescription(),
-	}
 	var resourceID uuid.UUID
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		if limitErr := checkWorkspaceLimit(
-			ctx, qtx, s.counts, limits.ResourcesPerWorkspace, workspaceID, qtx.CountWorkspaceResources,
-		); limitErr != nil {
-			return limitErr
-		}
-		if lockErr := lockWorkspaceEnvironments(ctx, qtx, workspaceID); lockErr != nil {
-			return lockErr
-		}
 		var createErr error
-		resourceID, createErr = qtx.CreateResource(ctx, params)
-		if keyErr := resourceKeyConflict(createErr, name, slug); keyErr != nil {
-			return keyErr
-		}
-		if createErr != nil {
-			return fmt.Errorf("insert resource: %w", createErr)
-		}
-		env, envErr := resourceConfigurationEnvironment(ctx, qtx, workspaceID, req.GetEnvironmentId())
-		if envErr != nil {
-			return envErr
-		}
-		actionID := uuid.Must(uuid.NewV7())
-		if _, configErr := qtx.UpsertResourceEnvironment(ctx, genDb.UpsertResourceEnvironmentParams{
-			ResourceID: resourceID, EnvironmentID: env.ID, WorkspaceID: workspaceID,
-			Spec: specJSON, SpecVersion: specVersion, PausedByAuditID: &actionID,
-		}); configErr != nil {
-			return fmt.Errorf("create resource environment: %w", configErr)
-		}
-		if bumpErr := bumpResourceEnvironmentRevisions(ctx, qtx, resourceID); bumpErr != nil {
-			return bumpErr
-		}
-		if req.GetDomain() != nil {
-			if domainErr := s.createAppDomain(ctx, qtx, resourceID, workspaceID, req); domainErr != nil {
-				return domainErr
-			}
-		}
-		if resourceType == genDb.ResourceTypeBucket {
-			resource, getErr := qtx.GetResourceByID(ctx, resourceID)
-			if getErr != nil {
-				return fmt.Errorf("get bucket resource: %w", getErr)
-			}
-			if _, bucketErr := s.placer.createBucket(
-				ctx,
-				qtx,
-				keys,
-				resource,
-				req.GetSpec().GetBucket(),
-				actionID,
-			); bucketErr != nil {
-				return bucketErr
-			}
-		}
-		if resourceType == genDb.ResourceTypeVolume {
-			resource, getErr := qtx.GetResourceByID(ctx, resourceID)
-			if getErr != nil {
-				return fmt.Errorf("get volume resource: %w", getErr)
-			}
-			if _, volumeErr := s.placer.createVolume(
-				ctx, qtx, resource, env.ID, req.GetSpec().GetVolume(),
-			); volumeErr != nil {
-				return volumeErr
-			}
-		}
-		return audit.Record(ctx, qtx, audit.Action{
-			ID:          actionID,
-			Name:        audit.ResourceCreated,
-			WorkspaceID: new(workspaceID),
-			Target:      audit.Target{Type: events.SubjectResource, ID: new(resourceID)},
-			Data:        map[string]any{events.FieldName: name},
-		})
+		resourceID, createErr = s.createResource(ctx, qtx, workspaceID, p.ActorID, resource)
+		return createErr
 	})
 	if err != nil {
 		return nil, err
 	}
 
 	return &resourcev1.CreateResourceResponse{ResourceId: resourceID.String()}, nil
+}
+
+// newResource is a checked request for a resource. keys encrypts a bucket's access keys.
+type newResource struct {
+	req          *resourcev1.CreateResourceRequest
+	resourceType genDb.ResourceType
+	spec         []byte
+	name, slug   string
+	keys         bucketKeys
+}
+
+func (s *ResourceServer) checkNewResource(req *resourcev1.CreateResourceRequest) (newResource, error) {
+	name, slug, err := newResourceKeys(req)
+	if err != nil {
+		return newResource{}, err
+	}
+	resourceType, specJSON, err := s.newResourceSpec(req)
+	if err != nil {
+		return newResource{}, err
+	}
+	return newResource{req: req, resourceType: resourceType, spec: specJSON, name: name, slug: slug}, nil
+}
+
+// createResource stores a resource with its settings in one environment, and places a bucket or volume.
+func (s *ResourceServer) createResource(
+	ctx context.Context, qtx *genDb.Queries, workspaceID, createdBy uuid.UUID, r newResource,
+) (uuid.UUID, error) {
+	req := r.req
+	if limitErr := checkWorkspaceLimit(
+		ctx, qtx, s.counts, limits.ResourcesPerWorkspace, workspaceID, qtx.CountWorkspaceResources,
+	); limitErr != nil {
+		return uuid.Nil, limitErr
+	}
+	if lockErr := lockWorkspaceEnvironments(ctx, qtx, workspaceID); lockErr != nil {
+		return uuid.Nil, lockErr
+	}
+	resourceID, createErr := qtx.CreateResource(ctx, genDb.CreateResourceParams{
+		WorkspaceID: workspaceID,
+		CreatedBy:   createdBy,
+		Slug:        r.slug,
+		Name:        r.name,
+		Type:        r.resourceType,
+		Description: req.GetDescription(),
+	})
+	if keyErr := resourceKeyConflict(createErr, r.name, r.slug); keyErr != nil {
+		return uuid.Nil, keyErr
+	}
+	if createErr != nil {
+		return uuid.Nil, fmt.Errorf("insert resource: %w", createErr)
+	}
+	env, envErr := resourceConfigurationEnvironment(ctx, qtx, workspaceID, req.GetEnvironmentId())
+	if envErr != nil {
+		return uuid.Nil, envErr
+	}
+	actionID := uuid.Must(uuid.NewV7())
+	if _, configErr := qtx.UpsertResourceEnvironment(ctx, genDb.UpsertResourceEnvironmentParams{
+		ResourceID: resourceID, EnvironmentID: env.ID, WorkspaceID: workspaceID,
+		Spec: r.spec, SpecVersion: specVersion, PausedByAuditID: &actionID,
+	}); configErr != nil {
+		return uuid.Nil, fmt.Errorf("create resource environment: %w", configErr)
+	}
+	if bumpErr := bumpResourceEnvironmentRevisions(ctx, qtx, resourceID); bumpErr != nil {
+		return uuid.Nil, bumpErr
+	}
+	if req.GetDomain() != nil {
+		if domainErr := s.createAppDomain(ctx, qtx, resourceID, workspaceID, req); domainErr != nil {
+			return uuid.Nil, domainErr
+		}
+	}
+	if r.resourceType == genDb.ResourceTypeBucket {
+		resource, getErr := qtx.GetResourceByID(ctx, resourceID)
+		if getErr != nil {
+			return uuid.Nil, fmt.Errorf("get bucket resource: %w", getErr)
+		}
+		if _, bucketErr := s.placer.createBucket(
+			ctx,
+			qtx,
+			r.keys,
+			resource,
+			req.GetSpec().GetBucket(),
+			actionID,
+		); bucketErr != nil {
+			return uuid.Nil, bucketErr
+		}
+	}
+	if r.resourceType == genDb.ResourceTypeVolume {
+		resource, getErr := qtx.GetResourceByID(ctx, resourceID)
+		if getErr != nil {
+			return uuid.Nil, fmt.Errorf("get volume resource: %w", getErr)
+		}
+		if _, volumeErr := s.placer.createVolume(
+			ctx, qtx, resource, env.ID, req.GetSpec().GetVolume(),
+		); volumeErr != nil {
+			return uuid.Nil, volumeErr
+		}
+	}
+	return resourceID, audit.Record(ctx, qtx, audit.Action{
+		ID:          actionID,
+		Name:        audit.ResourceCreated,
+		WorkspaceID: new(workspaceID),
+		Target:      audit.Target{Type: events.SubjectResource, ID: new(resourceID)},
+		Data:        map[string]any{events.FieldName: r.name},
+	})
 }
 
 // newUpdateResourceParams checks the identity fields an update sets.
@@ -1506,8 +1529,16 @@ func providedOutputs(env varref.Environment, target environmentTarget) []*resour
 			Key: output.Key, Value: value, BuiltIn: true, Secret: output.Secret,
 		})
 	}
+	connections := map[string]bool{}
+	for _, usage := range varref.ResourceUsages(target.target.Env) {
+		if usage.Ref == (varref.Ref{Source: target.slug, Key: varref.PrivateHost}) {
+			connections[usage.Variable] = true
+		}
+	}
 	for _, key := range slices.Sorted(maps.Keys(resolved)) {
-		outputs = append(outputs, &resourcev1.ResourceOutput{Key: key, Value: resolved[key]})
+		outputs = append(outputs, &resourcev1.ResourceOutput{
+			Key: key, Value: resolved[key], Connection: connections[key],
+		})
 	}
 	return outputs
 }

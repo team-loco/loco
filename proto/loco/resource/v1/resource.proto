@@ -931,6 +931,9 @@ message ResourceOutput {
   // secret is true for an output that holds a credential, such as S3_SECRET_ACCESS_KEY. Its
   // value is never returned: value stays empty.
   bool secret = 4;
+  // connection is true for a variable whose stored value refers to its own resource's PRIVATE_HOST, such
+  // as a database's DATABASE_URL: other resources connect to this one with it.
+  bool connection = 5;
 }
 
 // VariableReference is one reference a variable makes to another resource's output:

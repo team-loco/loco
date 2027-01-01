@@ -53,6 +53,10 @@ while IFS= read -r file; do
 	done < <(yq '.jobs[] | (.services[]?.image, .container.image?) | select(. != null)' "$file")
 done < <(git ls-files '.github/workflows/*.yml')
 
+while IFS= read -r image; do
+	pinned api/pkg/database/images.json "$image"
+done < <(yq -r '.[]' api/pkg/database/images.json)
+
 pinned charts/loco-control-plane/values.yaml "$(yq '.openbao.image' charts/loco-control-plane/values.yaml)"
 pinned charts/loco-control-plane/values.yaml "$(yq '.openbao.curlImage' charts/loco-control-plane/values.yaml)"
 pinned charts/loco-control-plane/values.yaml "$(yq '.postgres.image' charts/loco-control-plane/values.yaml)"

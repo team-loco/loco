@@ -9,6 +9,7 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/auth/v1/authv1connect"
 	"github.com/team-loco/loco/gen/go/loco/build/v1/buildv1connect"
 	"github.com/team-loco/loco/gen/go/loco/cluster/v1/clusterv1connect"
+	"github.com/team-loco/loco/gen/go/loco/database/v1/databasev1connect"
 	"github.com/team-loco/loco/gen/go/loco/deployment/v1/deploymentv1connect"
 	"github.com/team-loco/loco/gen/go/loco/domain/v1/domainv1connect"
 	"github.com/team-loco/loco/gen/go/loco/environment/v1/environmentv1connect"
@@ -134,7 +135,8 @@ var declared = map[string][]string{
 
 	resourcev1connect.ResourceServiceCompleteBucketUploadProcedure: {BucketObjectUploaded},
 
-	secretv1connect.SecretServiceSetSecretsProcedure: {SecretSet},
+	secretv1connect.SecretServiceSetSecretsProcedure:         {SecretSet},
+	databasev1connect.DatabaseServiceCreateDatabaseProcedure: {ResourceCreated, SecretSet, DeploymentRequested},
 	previewv1connect.PreviewServiceCreatePreviewProcedure: {
 		EnvironmentCreated,
 		EnvironmentUpdated,

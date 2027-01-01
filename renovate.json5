@@ -58,6 +58,12 @@
       },
     },
     {
+      description: "A database image of another major version cannot read the files of the one before, or keeps them in another folder",
+      matchFileNames: ["api/pkg/database/images.json"],
+      matchUpdateTypes: ["major"],
+      enabled: false,
+    },
+    {
       groupName: "metrics-server",
       matchPackageNames: ["metrics-server", "registry.k8s.io/metrics-server/metrics-server"],
     },
@@ -236,6 +242,13 @@
     },
   ],
   customManagers: [
+    {
+      customType: "regex",
+      description: "The images new databases run",
+      managerFilePatterns: ["/^api/pkg/database/images\\.json$/"],
+      matchStrings: ['": "(?<depName>[a-z]+):(?<currentValue>\\d+)@(?<currentDigest>sha256:[a-f0-9]+)"'],
+      datasourceTemplate: "docker",
+    },
     {
       customType: "regex",
       description: "Keep Kubernetes endpoint images on their declared minors; changing the range requires a support-policy review",

@@ -3827,6 +3827,68 @@
         }
       }
     },
+    "/loco.database.v1.DatabaseService/CreateDatabase": {
+      "post": {
+        "tags": [
+          "loco.database.v1.DatabaseService"
+        ],
+        "summary": "CreateDatabase creates a running database in one environment: a service named name that runs the\n engine with one replica and no domain, a volume named \u003cslug\u003e-data that holds its files, and a secret\n named after the slug, such as ORDERS_DB_PASSWORD, with a generated password. Other services\n connect with ${{ \u003cslug\u003e.DATABASE_URL }}, REDIS_URL or MONGO_URL. It creates all of them or, when it\n fails, none. It fails with ALREADY_EXISTS when one of the names is taken, with FAILED_PRECONDITION\n when the region's cluster has no storage or no room for the volume, and with UNAVAILABLE when the registry\n of the engine's image does not answer. Deleting the service keeps the volume and the secret.",
+        "description": "The environments of a workspace share their names: a database of one environment takes its name in all of\n them. Do not add its service to another environment with EnvironmentService.AddResource: the service comes\n without its volume, and its data goes with its replica.",
+        "operationId": "loco.database.v1.DatabaseService.CreateDatabase",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.database.v1.CreateDatabaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.database.v1.CreateDatabaseResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.deployment.v1.DeploymentService/CancelDeployment": {
       "post": {
         "tags": [
@@ -18012,6 +18074,39 @@
         "additionalProperties": false,
         "description": "CountLimits cap how many of each thing can exist. A create past a cap fails with\n RESOURCE_EXHAUSTED. A build past concurrent_builds_per_org waits, deployment_history and\n build_history delete the oldest finished records, and the retention limits expire telemetry older\n than that many days. Per-workspace and per-resource limits apply to each workspace or resource."
       },
+      "loco.config.v1.DatabaseConfig": {
+        "type": "object",
+        "properties": {
+          "engine": {
+            "title": "engine",
+            "$ref": "#/components/schemas/loco.database.v1.DatabaseEngine"
+          },
+          "version": {
+            "type": "string",
+            "title": "version",
+            "description": "e.g., \"18\""
+          },
+          "cpu": {
+            "type": "string",
+            "title": "cpu",
+            "description": "e.g., \"500m\""
+          },
+          "memory": {
+            "type": "string",
+            "title": "memory",
+            "description": "e.g., \"1Gi\""
+          },
+          "defaultDiskGib": {
+            "type": "integer",
+            "title": "default_disk_gib",
+            "format": "int32",
+            "description": "The size to suggest for the volume, in gibibytes."
+          }
+        },
+        "title": "DatabaseConfig",
+        "additionalProperties": false,
+        "description": "DatabaseConfig is the version a new database of an engine runs and the sizes it starts with."
+      },
       "loco.config.v1.DefaultJobConfig": {
         "type": "object",
         "properties": {
@@ -18207,6 +18302,14 @@
             "title": "volume_retention",
             "description": "volume_retention is how long a deleted volume can be restored before its disk is deleted.",
             "$ref": "#/components/schemas/google.protobuf.Duration"
+          },
+          "databases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.config.v1.DatabaseConfig"
+            },
+            "title": "databases",
+            "description": "databases are the engines CreateDatabase sets up, in the order to show them."
           }
         },
         "title": "GetConfigResponse",
@@ -18282,6 +18385,71 @@
         "title": "SizeLimits",
         "additionalProperties": false,
         "description": "SizeLimits are the inclusive bounds a service's CPU, memory and replica counts must\n fall within; requests outside them are rejected."
+      },
+      "loco.database.v1.CreateDatabaseRequest": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "title": "name",
+            "description": "The label the dashboard shows. Other services connect by the slug derived from it, which starts with a\n letter from a to z, has at most 58 characters and is unique in the workspace."
+          },
+          "engine": {
+            "not": {
+              "enum": [
+                "DATABASE_ENGINE_UNSPECIFIED"
+              ]
+            },
+            "title": "engine",
+            "$ref": "#/components/schemas/loco.database.v1.DatabaseEngine"
+          },
+          "region": {
+            "type": "string",
+            "title": "region",
+            "maxLength": 63,
+            "minLength": 1
+          },
+          "diskGib": {
+            "type": "integer",
+            "title": "disk_gib",
+            "minimum": 1,
+            "format": "int32",
+            "description": "The volume's size in gibibytes. It only grows."
+          }
+        },
+        "title": "CreateDatabaseRequest",
+        "additionalProperties": false
+      },
+      "loco.database.v1.CreateDatabaseResponse": {
+        "type": "object",
+        "properties": {
+          "serviceId": {
+            "type": "string",
+            "title": "service_id"
+          },
+          "volumeId": {
+            "type": "string",
+            "title": "volume_id"
+          }
+        },
+        "title": "CreateDatabaseResponse",
+        "additionalProperties": false
+      },
+      "loco.database.v1.DatabaseEngine": {
+        "type": "string",
+        "title": "DatabaseEngine",
+        "enum": [
+          "DATABASE_ENGINE_UNSPECIFIED",
+          "DATABASE_ENGINE_POSTGRESQL",
+          "DATABASE_ENGINE_REDIS",
+          "DATABASE_ENGINE_MONGODB"
+        ],
+        "description": "DatabaseEngine is the database software."
       },
       "loco.deployment.v1.Activity": {
         "type": "object",
@@ -27596,6 +27764,11 @@
             "type": "boolean",
             "title": "secret",
             "description": "secret is true for an output that holds a credential, such as S3_SECRET_ACCESS_KEY. Its\n value is never returned: value stays empty."
+          },
+          "connection": {
+            "type": "boolean",
+            "title": "connection",
+            "description": "connection is true for a variable whose stored value refers to its own resource's PRIVATE_HOST, such\n as a database's DATABASE_URL: other resources connect to this one with it."
           }
         },
         "title": "ResourceOutput",
@@ -31704,6 +31877,10 @@
     {
       "name": "loco.admin.v1.ObservabilityAdminService",
       "description": "ObservabilityAdminService reads Loco's own telemetry. Every RPC requires system read. Each\n request carries the same params as its ObservabilityService counterpart, without a scope."
+    },
+    {
+      "name": "loco.database.v1.DatabaseService",
+      "description": "DatabaseService sets up databases. A database is an ordinary service with a volume and a secret,\n which ResourceService, DeploymentService and SecretService manage once it exists."
     },
     {
       "name": "loco.deployment.v1.DeploymentService",

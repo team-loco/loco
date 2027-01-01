@@ -57,8 +57,9 @@ var (
 )
 
 // builtVolumeChanged is why a version that waited for its build does not run.
-const builtVolumeChanged = "The volume of the service or job changed while this version waited for its build. " +
-	"Deploy again to run with the volume it has now."
+const builtVolumeChanged = "The volume of the service or job changed while this version waited for its build, so it " +
+	"cannot run, not even with a redeploy. Start a new deploy. If loco.yaml manages the service or job, run loco deploy " +
+	"or push a commit."
 
 // deploymentVolume is the volume a service or job snapshot mounts, nil for none.
 func deploymentVolume(spec *deploymentv1.DeploymentSpec) *deploymentv1.VolumeMount {
