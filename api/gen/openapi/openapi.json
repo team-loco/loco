@@ -28481,6 +28481,14 @@
           "resourceId": {
             "type": "string",
             "title": "resource_id"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "warnings",
+            "description": "warnings say which files of the saved image the saved volume does not keep."
           }
         },
         "title": "UpdateResourceResponse",

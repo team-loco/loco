@@ -164,6 +164,19 @@ func imageMountErrors(
 	return errs, nil
 }
 
+// warnOfFolders adds the folder warnings of each operation that changes the image or the mount.
+func warnOfFolders(operations []configplan.Operation) {
+	for i, op := range operations {
+		changed := func(change configplan.Change) bool { return configplan.ChangesImageOrMount(change.Path) }
+		if op.Desired.Mount == nil || !slices.ContainsFunc(op.Changes, changed) {
+			continue
+		}
+		operations[i].Warnings = slices.Concat(
+			op.Warnings, folderWarnings(op.Desired.Mount.Path, op.Desired.ImageVolumes),
+		)
+	}
+}
+
 // volumeUseErrors reports each operation that gives a service or job a volume, or deletes one, while another
 // service or job keeps it: what syncVolumeMount and deleteVolume refuse once the operations have freed theirs.
 func volumeUseErrors(

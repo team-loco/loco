@@ -716,6 +716,8 @@ message RegionTargets {
 // UpdateResourceResponse is the response containing the updated resource ID.
 message UpdateResourceResponse {
   string resource_id = 1;
+  // warnings say which files of the saved image the saved volume does not keep.
+  repeated string warnings = 2;
 }
 
 // DeleteResourceRequest is the request to delete a resource.
