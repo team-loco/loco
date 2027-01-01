@@ -7,6 +7,7 @@ from pathlib import Path
 import evidence
 from harness import (
     call,
+    choose,
     expect_rpc,
     load_state,
     open_page,
@@ -97,7 +98,7 @@ with session(repo / "tests/ui/out/tokens") as browser:
     context, page, errors = open_page(browser, state=state)
     page.goto(state["ui_url"] + "/tokens?owner=org")
     page.get_by_role("button", name="Actions for ci-source").click()
-    page.get_by_role("menuitem", name="Duplicate").click()
+    choose(page.get_by_role("menuitem", name="Duplicate"))
     drawer = page.get_by_role("dialog", name="New token")
     name = drawer.get_by_label("Name", exact=True)
     expect(name).to_have_value("ci-source-copy")

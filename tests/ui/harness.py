@@ -181,6 +181,11 @@ def open_page(
     return context, page, errors
 
 
+def choose(item):
+    # A retried pointer click scrolls the page, which moves a row's menu from under the pointer.
+    item.press("Enter")
+
+
 @contextlib.contextmanager
 def expect_rpc(page, method, match):
     """Waits for the response to the `method` request whose JSON body satisfies `match`."""

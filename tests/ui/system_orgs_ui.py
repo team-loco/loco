@@ -1,7 +1,7 @@
 import argparse
 import re
 
-from harness import call, expect_rpc, load_state, open_page, repo, session
+from harness import call, choose, expect_rpc, load_state, open_page, repo, session
 from playwright.sync_api import expect
 
 parser = argparse.ArgumentParser(
@@ -48,7 +48,7 @@ def limit_row(page, label):
 
 def limit_menu(page, label, item):
     page.get_by_role("button", name=f"Actions for {label}", exact=True).click()
-    page.get_by_role("menuitem", name=item, exact=True).click()
+    choose(page.get_by_role("menuitem", name=item, exact=True))
 
 
 def limits_of(org):

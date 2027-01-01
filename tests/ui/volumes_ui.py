@@ -2,7 +2,7 @@ import argparse
 import re
 from pathlib import Path
 
-from harness import evidence, load_state, open_page, repo, session, sql
+from harness import choose, evidence, load_state, open_page, repo, session, sql
 from playwright.sync_api import expect
 
 parser = argparse.ArgumentParser(
@@ -59,7 +59,7 @@ def check_lifecycle(state, browser):
 
     def delete(menu_item, confirm):
         page.get_by_role("button", name="More actions", exact=True).click()
-        page.get_by_role("menuitem", name=menu_item, exact=True).click()
+        choose(page.get_by_role("menuitem", name=menu_item, exact=True))
         prompt = page.get_by_role("alertdialog")
         prompt.get_by_role("textbox").fill("pgdata")
         prompt.get_by_role("button", name=confirm, exact=True).click()

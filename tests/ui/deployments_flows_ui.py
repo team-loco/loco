@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 
 from harness import (
     call,
+    choose,
     evidence,
     expect_rpc,
     load_state,
@@ -339,7 +340,7 @@ def history(browser):
     section.get_by_role(
         "button", name=f"Actions for build {builds['awaiting'][-8:]}", exact=True
     ).click()
-    page.get_by_role("menuitem", name="Cancel build", exact=True).click()
+    choose(page.get_by_role("menuitem", name="Cancel build", exact=True))
     keep = page.get_by_role("alertdialog", name=re.compile(r"^Cancel build"))
     keep.get_by_role("button", name="Keep building", exact=True).click()
     expect(keep).to_have_count(0)

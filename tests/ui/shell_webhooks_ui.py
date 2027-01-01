@@ -5,6 +5,7 @@ from urllib.parse import parse_qs, urlparse
 
 from harness import (
     call,
+    choose,
     expect_rpc,
     load_state,
     open_page,
@@ -52,7 +53,7 @@ def check_webhooks(page):
     page.keyboard.press("Escape")
     drawer.wait_for(state="hidden")
     page.get_by_role("button", name=f"Actions for {endpoint}", exact=True).click()
-    page.get_by_role("menuitem", name="Delete", exact=True).click()
+    choose(page.get_by_role("menuitem", name="Delete", exact=True))
     page.get_by_role("alertdialog", name="Delete webhook?").get_by_role(
         "button", name="Delete webhook", exact=True
     ).click()
@@ -221,7 +222,7 @@ COMMIT;""",
     all_filter.click()
     expect(deliveries.locator("li")).to_have_count(25)
     drawer.get_by_role("button", name="Actions for https://hooks.invalid/loco").click()
-    page.get_by_role("menuitem", name="Edit", exact=True).click()
+    choose(page.get_by_role("menuitem", name="Edit", exact=True))
     edit = page.get_by_role("dialog", name="Edit webhook", exact=True)
     url = edit.get_by_role("textbox", name="Endpoint URL", exact=True)
     expect(url).to_have_value("https://hooks.invalid/loco")
@@ -240,7 +241,7 @@ COMMIT;""",
     drawer.get_by_role(
         "button", name="Actions for https://hooks.invalid/updated"
     ).click()
-    page.get_by_role("menuitem", name="Rotate signing secret", exact=True).click()
+    choose(page.get_by_role("menuitem", name="Rotate signing secret", exact=True))
     rotation = page.get_by_role("dialog", name="Rotate signing secret", exact=True)
     rotation.get_by_role("button", name="1 hour", exact=True).click()
     rotation.get_by_role("button", name="Rotate", exact=True).click()

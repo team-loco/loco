@@ -4,6 +4,7 @@ import uuid
 
 from harness import (
     call,
+    choose,
     copied_text,
     evidence,
     expect_rpc,
@@ -40,7 +41,7 @@ with session(repo / "tests/ui/out/org_roles") as browser:
     expect(row.get_by_role("cell").nth(3)).to_have_text("3")
     page.get_by_role("button", name="Actions for acme", exact=True).click()
     expect(page.get_by_role("menuitem", name="Settings", exact=True)).to_be_visible()
-    page.get_by_role("menuitem", name="Delete organization", exact=True).click()
+    choose(page.get_by_role("menuitem", name="Delete organization", exact=True))
     expect(page).to_have_url(re.compile(r"#organization-danger$"))
     expect(
         page.get_by_role("button", name="Delete organization", exact=True)
@@ -144,15 +145,15 @@ with session(repo / "tests/ui/out/org_roles") as browser:
     expect(owner_role).to_be_disabled()
     expect(owner_role).to_have_text("Admin")
     member_role.click()
-    page.get_by_role("menuitem", name=re.compile(r"^Admin")).click()
+    choose(page.get_by_role("menuitem", name=re.compile(r"^Admin")))
     page.get_by_role("button", name="Change role", exact=True).click()
     expect(member_role).to_have_text("Admin")
     member_row = page.get_by_role("row").filter(has_text="Max Member")
     expect(member_row.get_by_role("cell").nth(1)).to_have_text("Member")
     expect(member_row.get_by_text("All workspaces", exact=True)).to_be_visible()
     page.get_by_role("button", name="Actions for Max Member", exact=True).click()
-    page.get_by_role("menuitem", name="Change role", exact=True).click()
-    page.get_by_role("menuitem", name=re.compile(r"^Member")).click()
+    choose(page.get_by_role("menuitem", name="Change role", exact=True))
+    choose(page.get_by_role("menuitem", name=re.compile(r"^Member")))
     page.get_by_role("button", name="Change role", exact=True).click()
     expect(member_role).to_have_text("Member")
     expect(member_row.get_by_text("shared", exact=True)).to_be_visible()
@@ -179,7 +180,7 @@ with session(repo / "tests/ui/out/org_roles") as browser:
     page.get_by_role("button", name="Clear workspace filter", exact=True).click()
     expect(page.get_by_role("row").filter(has_text="Lee Leaver")).to_have_count(1)
     page.get_by_role("button", name="Actions for Max Member", exact=True).click()
-    page.get_by_role("menuitem", name="Workspace access", exact=True).click()
+    choose(page.get_by_role("menuitem", name="Workspace access", exact=True))
     drawer = page.get_by_role("dialog", name="Max Member")
     expect(page).to_have_url(re.compile(r"[?&]access="))
     expect(
@@ -253,7 +254,7 @@ with session(repo / "tests/ui/out/org_roles") as browser:
     expect(member_row.get_by_text("shared", exact=True)).to_be_visible()
     scopes_before = sum(url.endswith("/GetScopes") for url in requests)
     page.get_by_role("button", name="Actions for Max Member", exact=True).click()
-    page.get_by_role("menuitem", name="Workspace access", exact=True).click()
+    choose(page.get_by_role("menuitem", name="Workspace access", exact=True))
     drawer.get_by_role("button", name=re.compile(r"^Has access")).click()
     expect(sibling_read).to_have_attribute("aria-pressed", "true")
     sibling_access.get_by_role("button", name="None", exact=True).click()
@@ -262,12 +263,12 @@ with session(repo / "tests/ui/out/org_roles") as browser:
     page.keyboard.press("Escape")
     expect(page).not_to_have_url(re.compile(r"[?&]access="))
     member_role.click()
-    page.get_by_role("menuitem", name=re.compile(r"^Admin")).click()
+    choose(page.get_by_role("menuitem", name=re.compile(r"^Admin")))
     page.get_by_role("button", name="Change role", exact=True).click()
     expect(member_role).to_have_text("Admin")
     assert sum(url.endswith("/GetScopes") for url in requests) == scopes_before
     page.get_by_role("button", name="Actions for Lee Leaver", exact=True).click()
-    page.get_by_role("menuitem", name="Remove from acme", exact=True).click()
+    choose(page.get_by_role("menuitem", name="Remove from acme", exact=True))
     expect(page.get_by_role("alertdialog")).to_contain_text("Remove Lee Leaver?")
     page.get_by_role("button", name="Remove", exact=True).click()
     expect(page.get_by_text("Removed Lee Leaver", exact=True)).to_be_visible()
@@ -388,11 +389,11 @@ with session(repo / "tests/ui/out/org_roles") as browser:
     page.reload()
     expect(row.get_by_text("Expired", exact=True)).to_be_visible()
     row.get_by_role("button", name=f"Actions for invite to {email}", exact=True).click()
-    page.get_by_role("menuitem", name="Send a new invite", exact=True).click()
+    choose(page.get_by_role("menuitem", name="Send a new invite", exact=True))
     expect(page.get_by_text(f"Sent invite to {email}", exact=True)).to_be_visible()
     expect(row.get_by_text("Invited", exact=True)).to_be_visible()
     row.get_by_role("button", name=f"Actions for invite to {email}", exact=True).click()
-    page.get_by_role("menuitem", name="Copy invite link", exact=True).click()
+    choose(page.get_by_role("menuitem", name="Copy invite link", exact=True))
     assert copied_text(page) == invitation["link"]
     assert not errors, errors
     context.close()
