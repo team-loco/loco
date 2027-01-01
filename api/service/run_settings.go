@@ -2,11 +2,13 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"connectrpc.com/connect/v2"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/converter"
@@ -15,17 +17,7 @@ import (
 	"github.com/team-loco/loco/internal/rpcerr"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
-)
-
-// deploymentIntent says who chose what a deployment runs. A requested deployment, which a deploy,
-// redeploy, rollback, push or apply asks for, stores what it runs as the resource's run settings
-// in the environment. A system deployment, which a region rollout, a scale or a cancel makes,
-// leaves them as they are.
-type deploymentIntent int
-
-const (
-	systemDeployment deploymentIntent = iota
-	requestedDeployment
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 var errRunRevisionMoved = rpcerr.NewCoded(
@@ -37,6 +29,72 @@ var errNothingToDeploy = rpcerr.NewCoded(
 	connect.CodeFailedPrecondition,
 	"no image is saved for this resource in the environment: deploy with a spec or save an image first",
 )
+
+var errBaseDeploymentMoved = rpcerr.NewCoded(
+	connect.CodeFailedPrecondition,
+	"another deployment replaced the one this spec was edited from",
+)
+
+// portPath is the save_mask path of the port, which the environment's service settings store.
+const portPath = "port"
+
+// checkBaseDeployment refuses an edit of a deployment that is not live in every requested region.
+// The caller holds the resource's lock.
+func checkBaseDeployment(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	config genDb.ResourceEnvironment,
+	req *deploymentv1.CreateDeploymentRequest,
+) error {
+	if req.GetBaseDeploymentId() == "" {
+		return nil
+	}
+	base := uuid.MustParse(req.GetBaseDeploymentId())
+	for _, region := range req.GetRegions() {
+		live, err := qtx.GetLiveDeploymentForRegion(ctx, genDb.GetLiveDeploymentForRegionParams{
+			ResourceID: config.ResourceID, EnvironmentID: config.EnvironmentID, Region: region,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errBaseDeploymentMoved
+		}
+		if err != nil {
+			return fmt.Errorf("read the live deployment in %s: %w", region, err)
+		}
+		if live.Deployment.ID != base {
+			return errBaseDeploymentMoved
+		}
+	}
+	return nil
+}
+
+// requestedRun is the run settings a requested deployment stores: what it runs, or for an edit of a
+// running deployment the stored ones with only the fields save_mask names taken from it.
+func requestedRun(
+	config genDb.ResourceEnvironment,
+	req *deploymentv1.CreateDeploymentRequest,
+	deployed proto.Message,
+) (*resourcev1.RunSettings, error) {
+	edited := snapshotRun(deployed)
+	if req.GetBaseDeploymentId() == "" {
+		return edited, nil
+	}
+	run, err := decodeRun(config.Run)
+	if err != nil {
+		return nil, err
+	}
+	target, source := run.ProtoReflect(), edited.ProtoReflect()
+	for _, path := range req.GetSaveMask().GetPaths() {
+		if path == portPath {
+			continue
+		}
+		field := target.Descriptor().Fields().ByName(protoreflect.Name(path))
+		target.Clear(field)
+		if source.Has(field) {
+			target.Set(field, source.Get(field))
+		}
+	}
+	return run, nil
+}
 
 // storedDeploymentSpec is the request a deploy without a spec makes: the run settings stored for
 // the resource in the environment, with everything else left to the stored configuration, and the

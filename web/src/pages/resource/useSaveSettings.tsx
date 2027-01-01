@@ -2,7 +2,9 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { InlineCodeList, withCode } from "@/components/design/InlineCode";
 import { callUnaryMethod, useMutation, useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { create, toJsonString } from "@bufbuild/protobuf";
+import { useRef, useState } from "react";
+import { CreateDeploymentRequestSchema } from "@gen/loco/deployment/v1/deployment_pb";
 import { createDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import { createResourceDomain, deleteResourceDomain } from "@gen/loco/domain/v1/domain-DomainService_connectquery";
 import { DomainSource } from "@gen/loco/domain/v1/domain_pb";
@@ -15,6 +17,7 @@ import type { GetResourceEnvResponse, Resource, ResourceEnvironment } from "@gen
 import type { DefaultServiceConfig } from "@gen/loco/config/v1/config_pb";
 
 import { resourceConfiguration } from "@/lib/resource-regions";
+import { environmentStatus } from "@/lib/resource-status";
 import { getErrorMessage } from "@/lib/error-handler";
 
 import { GROUPS, ROWS, sectionId, type RowId } from "./settings-groups";
@@ -35,6 +38,7 @@ import {
 	regionChanges,
 	regionTargets,
 	resolved,
+	savedPaths,
 	type Baseline,
 	type DraftErrors,
 	type SettingsDraft,
@@ -84,32 +88,32 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 	const deploy = useMutation(createDeployment);
 	const transport = useTransport();
 	const queryClient = useQueryClient();
+	// The key of each deployment whose reply has not arrived, by its request: sending it again repeats nothing.
+	const keysRef = useRef(new Map<string, string>());
 
-	// The API refuses stale settings with FAILED_PRECONDITION; only a moved revision means someone else saved first.
-	const moved = async (
-		err: unknown,
-		resource: Resource,
-		environmentId: string,
-		revisionOf: (configuration: ResourceEnvironment | undefined) => bigint | undefined,
-	) => {
+	// The API refuses stale settings with FAILED_PRECONDITION; only what moved since the page loaded it means
+	// someone else saved first.
+	const moved = async (err: unknown, resource: Resource, since: (latest: Resource | undefined) => boolean) => {
 		if (!(err instanceof ConnectError) || err.code !== Code.FailedPrecondition) return false;
 		try {
 			const latest = await callUnaryMethod(transport, getResource, {
 				key: { case: "resourceId", value: resource.id },
 			});
-			const latestConfiguration =
-				latest.resource === undefined ? undefined : resourceConfiguration(latest.resource, environmentId);
-			return revisionOf(latestConfiguration) !== revisionOf(resourceConfiguration(resource, environmentId));
+			return since(latest.resource);
 		} catch {
 			return false;
 		}
 	};
-	const revisionMoved = async (err: unknown, resource: Resource, environmentId: string) =>
-		await moved(err, resource, environmentId, (configuration) => configuration?.revision);
-
-	// The API refuses stale run settings with FAILED_PRECONDITION; only a moved run revision means someone else saved first.
-	const runRevisionMoved = async (err: unknown, resource: Resource, environmentId: string) =>
-		await moved(err, resource, environmentId, (configuration) => configuration?.runRevision);
+	const revisionMoved = async (
+		err: unknown,
+		resource: Resource,
+		environmentId: string,
+		revisionOf: (configuration: ResourceEnvironment | undefined) => bigint | undefined,
+	) =>
+		await moved(err, resource, (latest) => {
+			const configuration = latest === undefined ? undefined : resourceConfiguration(latest, environmentId);
+			return revisionOf(configuration) !== revisionOf(resourceConfiguration(resource, environmentId));
+		});
 
 	const saveAll = async ({
 		resource,
@@ -219,7 +223,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 				await update.mutateAsync({ resourceId, environmentId, regions: { targets }, revision: configuration.revision });
 				next = omit(next, REGION_MAP_KEYS);
 			} catch (err) {
-				if (await revisionMoved(err, resource, environmentId)) {
+				if (await revisionMoved(err, resource, environmentId, (c) => c?.revision)) {
 					await onDone(omit(next, REGION_MAP_KEYS), {
 						tone: "warn",
 						title: withCode`${resource.name} changed since you opened it`,
@@ -247,20 +251,38 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 		const sent = domainsSaved
 			? deploys
 			: planSave(regions, omit(draft, DOMAIN_KEYS), base, plainEnv(current?.env ?? {}, draft));
+		const changedElsewhere: Notice = {
+			tone: "warn",
+			title: withCode`${resource.name} changed since you opened it`,
+			message: "Showing its current settings with your changes on top. Check them and save again.",
+		};
 		const savedRegions: string[] = [];
 		for (const planned of sent) {
+			const request = create(CreateDeploymentRequestSchema, {
+				resourceId,
+				environmentId,
+				...planned,
+				saveMask: { paths: savedPaths(draft) },
+				removeHealthCheck: draft.health?.form.enabled === false,
+			});
+			const content = toJsonString(CreateDeploymentRequestSchema, request);
+			const idempotencyKey = keysRef.current.get(content) ?? crypto.randomUUID();
+			keysRef.current.set(content, idempotencyKey);
 			try {
-				await deploy.mutateAsync({
-					resourceId,
-					regions: planned.regions,
-					spec: planned.spec,
-					environmentId,
-					commit: planned.commit,
-					removeHealthCheck: draft.health?.form.enabled === false,
-					idempotencyKey: crypto.randomUUID(),
-				});
+				await deploy.mutateAsync({ ...request, idempotencyKey });
+				keysRef.current.delete(content);
 				savedRegions.push(...planned.regions);
 			} catch (err) {
+				const replaced = (latest: Resource | undefined) =>
+					latest !== undefined &&
+					(environmentStatus(latest, environmentId)?.regions ?? []).some(
+						(region) => planned.regions.includes(region.region) && region.deploymentId !== planned.baseDeploymentId,
+					);
+				if (await moved(err, resource, replaced)) {
+					if (current !== undefined) await refreshVariables(queryClient, resourceId, environmentId);
+					await onDone(next, changedElsewhere);
+					return {};
+				}
 				failed(planned.regions.join(", "), [...SPEC_KEYS, ...DOMAIN_KEYS, ...RUN_KEYS], err);
 			}
 		}
@@ -283,20 +305,16 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 				});
 				next = omit(next, RUN_KEYS);
 			} catch (err) {
-				if (await runRevisionMoved(err, resource, environmentId)) {
-					await onDone(next, {
-						tone: "warn",
-						title: withCode`${resource.name} changed since you opened it`,
-						message: "Showing its current settings with your changes on top. Check them and save again.",
-					});
+				if (await revisionMoved(err, resource, environmentId, (c) => c?.runRevision)) {
+					await onDone(next, changedElsewhere);
 					return {};
 				}
 				failed(containerStored ? "Image, start command and variables" : "Variables", RUN_KEYS, err);
 			}
 		}
-		// Deployment settings clear once any deployment saved; what the stored settings carry clears once they saved.
+		// Deployment settings clear once every deployment saved; what the stored settings carry clears once they saved.
 		const deployedKeys = storesRun ? SPEC_KEYS : [...SPEC_KEYS, ...RUN_KEYS];
-		if (sent.length === 0 || savedRegions.length > 0) next = omit(next, deployedKeys);
+		if (savedRegions.length === sent.flatMap((planned) => planned.regions).length) next = omit(next, deployedKeys);
 		if (current !== undefined) await refreshVariables(queryClient, resourceId, environmentId);
 
 		if (failures.length > 0) {

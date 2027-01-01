@@ -50,8 +50,10 @@ type newDeployment struct {
 	targets        []placementTarget
 	render         func(spec *deploymentv1.DeploymentSpec, deploymentID uuid.UUID, region string) ([]byte, error)
 	restores       bool
-	// intent says whether the deployment stores what it runs as the resource's run settings.
-	intent deploymentIntent
+	// run is what the deployment stores as the resource's run settings. A deployment someone asked
+	// for, by a deploy, redeploy, rollback, push or apply, sets it. A region rollout, a scale and a
+	// cancel leave it nil and the stored settings as they are.
+	run *resourcev1.RunSettings
 	// placed marks targets that already hold the resource, such as a bucket's cluster, which takes
 	// the new placement even while paused.
 	placed bool
@@ -122,8 +124,8 @@ func createDeployment(
 	if err != nil {
 		return uuid.UUID{}, fmt.Errorf("failed to create deployment: %w", err)
 	}
-	if d.intent == requestedDeployment {
-		if err = recordRunSettings(ctx, qtx, params.ResourceID, params.EnvironmentID, d.runSettings()); err != nil {
+	if d.run != nil {
+		if err = recordRunSettings(ctx, qtx, params.ResourceID, params.EnvironmentID, d.run); err != nil {
 			return uuid.UUID{}, err
 		}
 	}

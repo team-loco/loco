@@ -3,6 +3,7 @@ syntax = "proto3";
 package loco.deployment.v1;
 
 import "buf/validate/validate.proto";
+import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 import "loco/audit/v1/audit.proto";
 import "loco/deployment/v1/bucket.proto";
@@ -343,7 +344,35 @@ message CreateDeploymentRequest {
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.pattern = "^[A-Za-z0-9_-]{1,64}$"
   ];
+  // The deployment whose spec the client edited into spec. The request is refused with
+  // FAILED_PRECONDITION unless it is the live deployment of every requested region, and it stores
+  // only what save_mask names.
+  string base_deployment_id = 13 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  // The settings a request with base_deployment_id stores for the next deploy: port and the fields
+  // of RunSettings. The others keep their stored values.
+  google.protobuf.FieldMask save_mask = 14 [(buf.validate.field).field_mask = {
+    in: [
+      "build",
+      "env",
+      "command",
+      "args",
+      "port"
+    ]
+  }];
 
+  option (buf.validate.message).cel = {
+    id: "create_deployment.base_needs_spec_and_regions"
+    message: "base_deployment_id needs a spec and the regions to deploy to"
+    expression: "this.base_deployment_id == '' || (has(this.spec) && size(this.regions) > 0)"
+  };
+  option (buf.validate.message).cel = {
+    id: "create_deployment.save_mask_needs_base"
+    message: "save_mask needs base_deployment_id"
+    expression: "!has(this.save_mask) || this.base_deployment_id != ''"
+  };
   option (buf.validate.message).cel = {
     id: "create_deployment.source_snapshot_only"
     message: "redeploy and rollback use only their source snapshot"

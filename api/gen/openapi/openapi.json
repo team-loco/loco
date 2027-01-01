@@ -18261,11 +18261,29 @@
             ],
             "title": "idempotency_key",
             "description": "A key the client picks once per deploy and resends when it retries that deploy. A request\n whose key an earlier deployment of this resource in this environment recorded creates\n nothing and returns that deployment; the same key with a different request is refused.\n A key is honoured while its deployment exists; history pruning keeps a keyed deployment\n for at least a day."
+          },
+          "baseDeploymentId": {
+            "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "base_deployment_id",
+            "description": "The deployment whose spec the client edited into spec. The request is refused with\n FAILED_PRECONDITION unless it is the live deployment of every requested region, and it stores\n only what save_mask names."
+          },
+          "saveMask": {
+            "title": "save_mask",
+            "description": "The settings a request with base_deployment_id stores for the next deploy: port and the fields\n of RunSettings. The others keep their stored values.\nfield_mask.in = [\"build\", \"env\", \"command\", \"args\", \"port\"]\n",
+            "$ref": "#/components/schemas/google.protobuf.FieldMask"
           }
         },
         "title": "CreateDeploymentRequest",
         "additionalProperties": false,
-        "description": "CreateDeploymentRequest is the request to create a new deployment.\nremove_health_check needs a spec without a health_check\nredeploy and rollback use only their source snapshot\n"
+        "description": "CreateDeploymentRequest is the request to create a new deployment.\nbase_deployment_id needs a spec and the regions to deploy to\nremove_health_check needs a spec without a health_check\nsave_mask needs base_deployment_id\nredeploy and rollback use only their source snapshot\n"
       },
       "loco.deployment.v1.CreateDeploymentResponse": {
         "type": "object",

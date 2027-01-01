@@ -306,6 +306,16 @@ describe("planSave", () => {
 	});
 });
 
+test("a setting the regions disagree on is a change even at the value shown", () => {
+	const west = deployment("west", WEST, 3);
+	if (west.spec?.spec.case !== "service") throw new Error("Expected a service");
+	west.spec.spec.value.port = 9090;
+	const views = [regions[0]!, region(WEST, west)];
+	const mixed = baseline("shop", "shop", "", views, [EAST, WEST], true, defaults, POLICY);
+	expect([...changedFields({ port: "8080", image: IMAGE }, mixed)]).toEqual(["port"]);
+	expect(planWith(views, effectiveDraft({ port: "8080" }, mixed), mixed).map((d) => d.regions)).toEqual([[WEST]]);
+});
+
 describe("regionTargets", () => {
 	test("leaves the region map alone when the draft does not change it", () => {
 		expect(regionTargets(stored, {}, base, defaults)).toBeUndefined();
@@ -348,6 +358,13 @@ describe("regionTargets", () => {
 		const targets = regionTargets(stored, { cpu: "1" }, base, defaults);
 		expect([targets?.[EAST]?.cpu, targets?.[WEST]?.cpu, targets?.[SPARE]?.cpu]).toEqual(["1", "1", "1"]);
 		expect(targets?.[SPARE]?.enabled).toBe(false);
+	});
+
+	test("a scaling change keeps each region's own size", () => {
+		const sized = { ...stored, [WEST]: target("2", 3) };
+		const targets = regionTargets(sized, { scaling: { [WEST]: scaling(4) } }, base, defaults);
+		expect([targets?.[EAST], targets?.[WEST]]).toEqual([target("250m", 2), target("2", 4)]);
+		expect(regionTargets(sized, { memory: "1Gi" }, base, defaults)?.[WEST]).toMatchObject({ cpu: "2", memory: "1Gi" });
 	});
 
 	test("sends enabled, changed and disabled autoscaling per region", () => {

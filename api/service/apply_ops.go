@@ -387,7 +387,6 @@ func (a *applier) deploy(
 		resolved: a.resolved[res.Slug],
 		targets:  targets,
 		render:   render.payload,
-		intent:   a.intent(),
 	}
 	if state.Job != nil {
 		version.job, err = a.jobVersion(res, config, state, regions, build)
@@ -396,6 +395,10 @@ func (a *applier) deploy(
 	}
 	if err != nil {
 		return err
+	}
+	// An apply stores what it deploys; a region edit's rollout does not.
+	if !a.scaling {
+		version.run = version.runSettings()
 	}
 	deploymentID, err := createDeployment(ctx, qtx, &a.counts, version)
 	if err != nil {
@@ -433,15 +436,6 @@ func (a *applier) serviceVersion(
 		return nil, &invalidSpecError{err: err}
 	}
 	return service, nil
-}
-
-// intent is whether the deployments of this apply store what they run: an apply's do, a region
-// edit's rollout does not.
-func (a *applier) intent() deploymentIntent {
-	if a.scaling {
-		return systemDeployment
-	}
-	return requestedDeployment
 }
 
 // trigger is what the deployments of this apply record as their cause.

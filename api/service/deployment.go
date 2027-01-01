@@ -375,7 +375,7 @@ func (s *DeploymentServer) deployOnce(
 	}
 	d := deploymentRequest{
 		req: req, resource: resource, env: env, trigger: trigger, source: source, idem: idem,
-		savesPort: req.GetSpec() != nil || source != nil,
+		savesPort: savesPort(req, source),
 	}
 	if d.input, err = s.loadInput(ctx, s.queries, d); err != nil {
 		return nil, err
@@ -421,6 +421,15 @@ type deploymentRequest struct {
 	input     deploymentInput
 	idem      idempotency
 	savesPort bool
+}
+
+// savesPort is whether a deployment stores its port: an edit of a running deployment does only when
+// its save_mask names the port.
+func savesPort(req *deploymentv1.CreateDeploymentRequest, source *genDb.Deployment) bool {
+	if req.GetBaseDeploymentId() != "" {
+		return slices.Contains(req.GetSaveMask().GetPaths(), portPath)
+	}
+	return req.GetSpec() != nil || source != nil
 }
 
 // loadInput reads the snapshot a service or job deployment records and pins its image. A deploy
@@ -495,6 +504,9 @@ func (s *DeploymentServer) deployService(
 	if err = checkRunRevision(config, input.runRevision); err != nil {
 		return uuid.Nil, err
 	}
+	if err = checkBaseDeployment(ctx, qtx, config, req); err != nil {
+		return uuid.Nil, err
+	}
 	render, err := newPlacementRenderer(ctx, qtx, lockedResource, d.env.ID, s.defaults)
 	if err != nil {
 		return uuid.Nil, err
@@ -538,6 +550,10 @@ func (s *DeploymentServer) deployService(
 		return uuid.Nil, err
 	}
 
+	run, err := requestedRun(config, req, mergedServiceSpec)
+	if err != nil {
+		return uuid.Nil, err
+	}
 	requested := uuid.Must(uuid.NewV7())
 	deploymentID, err := createDeployment(ctx, qtx, &counts, newDeployment{
 		params: genDb.CreateDeploymentParams{
@@ -555,7 +571,7 @@ func (s *DeploymentServer) deployService(
 		resolved: resolved,
 		targets:  targets,
 		render:   render.payload,
-		intent:   requestedDeployment,
+		run:      run,
 	})
 	if err != nil {
 		return uuid.Nil, err

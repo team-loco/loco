@@ -16,6 +16,7 @@ import (
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
 )
 
 const (
@@ -224,6 +225,78 @@ func TestCancelWithRollbackLeavesTheStoredRunSettings(t *testing.T) {
 	if after := testResourceConfiguration(t, f.queries, worker.ID, f.envID).RunRevision; after != before {
 		t.Fatalf("run revision %d -> %d, want unchanged", before, after)
 	}
+}
+
+// editRequest edits the deployment base to run service and stores what paths name.
+func editRequest(
+	f *deployFixture,
+	base string,
+	service *deploymentv1.ServiceDeploymentSpec,
+	paths ...string,
+) *deploymentv1.CreateDeploymentRequest {
+	return &deploymentv1.CreateDeploymentRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Regions: []string{testRegion},
+		Spec:             &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Service{Service: service}},
+		BaseDeploymentId: base, SaveMask: &fieldmaskpb.FieldMask{Paths: paths},
+	}
+}
+
+func TestAnEditStoresOnlyWhatItNames(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	seedDeployment(t, f, sameRegionSpec)
+	running := deployEnv(t, f, rolledBackValue)
+	f.finishRollouts(t)
+	if err := f.cancelDeployment(t, deployEnv(t, f, deployedValue)); err != nil {
+		t.Fatal(err)
+	}
+	saved := map[string]string{buildModeKey: deployedValue}
+	wantRun(t, storedRunOf(t, f, f.resourceID, f.envID), saved, nil)
+
+	service := imageService()
+	service.Env = map[string]string{buildModeKey: rolledBackValue}
+	service.Command = []string{serverCommand}
+	service.Port = new(int32(9090))
+	port := f.savedService(t).GetRouting().GetPort()
+	created, err := deployRequest(t, f, editRequest(f, running, service, "command"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ran := f.getDeployment(t, created.GetDeploymentId()).GetSpec().GetService()
+	if !maps.Equal(ran.GetEnv(), service.GetEnv()) || ran.GetPort() != service.GetPort() {
+		t.Fatalf("deployed env %v and port %d, want the request's", ran.GetEnv(), ran.GetPort())
+	}
+	wantRun(t, storedRunOf(t, f, f.resourceID, f.envID), saved, service.GetCommand())
+	if got := f.savedService(t).GetRouting().GetPort(); got != port {
+		t.Fatalf("stored port = %d, want the unnamed %d", got, port)
+	}
+
+	service.Command = nil
+	if _, err = deployRequest(t, f, editRequest(f, created.GetDeploymentId(), service, "command", "port")); err != nil {
+		t.Fatal(err)
+	}
+	wantRun(t, storedRunOf(t, f, f.resourceID, f.envID), saved, nil)
+	if got := f.savedService(t).GetRouting().GetPort(); got != service.GetPort() {
+		t.Fatalf("stored port = %d, want %d", got, service.GetPort())
+	}
+}
+
+func TestAnEditOfAReplacedDeploymentIsRefused(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	seedDeployment(t, f, sameRegionSpec)
+	loaded := deployEnv(t, f, rolledBackValue)
+	f.finishRollouts(t)
+	newer := deployEnv(t, f, deployedValue)
+
+	_, err := deployRequest(t, f, editRequest(f, loaded, imageService(), "port"))
+	if !errors.Is(err, errBaseDeploymentMoved) {
+		t.Fatalf("edit of a replaced deployment: %v, want %v", err, errBaseDeploymentMoved)
+	}
+	if live := f.liveDeployment(t).String(); live != newer {
+		t.Fatalf("live deployment = %s, want %s", live, newer)
+	}
+	wantRun(t, storedRunOf(t, f, f.resourceID, f.envID), map[string]string{buildModeKey: deployedValue}, nil)
 }
 
 func TestRegionRolloutLeavesTheStoredRunSettings(t *testing.T) {
