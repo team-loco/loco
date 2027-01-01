@@ -1,32 +1,24 @@
-/** Box size and the gaps dagre keeps around boxes and lines. */
+/** Box size, and the margin around the map. */
 export interface MapSize {
 	width: number;
 	height: number;
-	/** Between columns. */
-	ranksep: number;
-	/** Between boxes in a column. */
-	nodesep: number;
-	/** Between lines passing a column. */
-	edgesep: number;
 	margin: number;
 }
 
 export const CARD_SIZE: MapSize = {
 	width: 190,
 	height: 64,
-	ranksep: 90,
-	nodesep: 36,
-	edgesep: 24,
 	margin: 44,
 };
 export const PILL_SIZE: MapSize = {
 	width: 128,
 	height: 38,
-	ranksep: 40,
-	nodesep: 18,
-	edgesep: 14,
 	margin: 14,
 };
+
+/** Between full-size boxes: from the Internet's column to the next, and down a column or along a row. */
+export const COLUMN_GAP = 90;
+export const ROW_GAP = 36;
 
 export interface Point {
 	x: number;
@@ -42,6 +34,13 @@ export interface Area extends Point {
 	height: number;
 }
 
+/** Where the layout put full-size boxes, and the lines it drew between them. */
+export interface Drawing {
+	positions: ReadonlyMap<string, Point>;
+	/** Each line, under `lineKey`. */
+	lines: ReadonlyMap<string, Line>;
+}
+
 /** Everything drawn, and the area that holds it. */
 export interface MapLayout extends Area {
 	/** Each box's top left corner. */
@@ -49,6 +48,7 @@ export interface MapLayout extends Area {
 	/** Each line, under `lineKey`. */
 	lines: ReadonlyMap<string, Line>;
 	size: MapSize;
+	drawing: Drawing;
 }
 
 /** The smallest area that holds both. */

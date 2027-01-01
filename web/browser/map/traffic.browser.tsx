@@ -212,7 +212,9 @@ test("a box dropped left of the Internet leaves it and the other lines where the
 	await expect.element(page.getByRole("button", { name: "Save layout" })).toBeVisible();
 	const [internet] = seen();
 	expect(box("nginx").element().getBoundingClientRect().x).toBeLessThan(internet!.getBoundingClientRect().x);
-	expect(corners(...seen())).toEqual(before);
+	// The drop scrolls a zoomed map, which settles within a pixel.
+	for (const [i, [x, y]] of corners(...seen()).entries())
+		expect(Math.hypot(x! - before[i]![0]!, y! - before[i]![1]!)).toBeLessThanOrEqual(1);
 	expect(paths()).toEqual(drawn);
 });
 

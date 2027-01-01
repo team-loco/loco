@@ -2,14 +2,13 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { useHeldError } from "@/hooks/useHeldError";
 
-import type { MapSize } from "./geometry";
 import { publicIds, type Graph } from "./graph";
 
 /**
- * Where the graph's boxes and lines go. It is worked out again only when the set of boxes or lines changes, and the
- * layout library is loaded with the first one.
+ * Where the graph's full-size boxes and lines go. It is worked out again only when the set of boxes or lines changes,
+ * and the layout library is loaded with the first one. Nothing is worked out while `wanted` is false.
  */
-export function useMapLayout(graph: Graph | undefined, size: MapSize, environmentId: string) {
+export function useMapLayout(graph: Graph | undefined, environmentId: string, wanted = true) {
 	const open = new Set(publicIds(graph?.nodes ?? [], environmentId));
 	const boxes = (
 		graph?.nodes.map(({ id, resource }) => ({ id, name: resource.name, public: open.has(id) })) ?? []
@@ -18,12 +17,12 @@ export function useMapLayout(graph: Graph | undefined, size: MapSize, environmen
 		(a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to),
 	);
 	const query = useQuery({
-		queryKey: ["service-map-layout", size, boxes, links],
+		queryKey: ["service-map-layout", boxes, links],
 		queryFn: async () => {
 			const { layoutMap } = await import("./layout");
-			return layoutMap(boxes, links, size);
+			return await layoutMap(boxes, links);
 		},
-		enabled: graph !== undefined,
+		enabled: graph !== undefined && wanted,
 		placeholderData: keepPreviousData,
 		staleTime: Number.POSITIVE_INFINITY,
 		networkMode: "always",

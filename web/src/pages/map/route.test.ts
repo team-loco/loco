@@ -44,6 +44,14 @@ test("moving a box that is in no line's way changes only its own lines", () => {
 	expect(moved.get("worker:mailer")).not.toEqual(lineOf({ from: "worker", to: "mailer" }));
 });
 
+test("a line between other boxes moves no line, whatever its caller is named", () => {
+	const more = routeLines(new Map(at).set("aaa", { x: 2000, y: 2000 }).set("zzz", { x: 2400, y: 2000 }), [
+		...links,
+		{ from: "aaa", to: "zzz" },
+	]);
+	for (const link of links) expect(more.get(lineKey(link.from, link.to))).toEqual(lineOf(link));
+});
+
 test("the line between two boxes that are nearly level is straight", () => {
 	const pair = [{ from: "a", to: "b" }];
 	const between = (b: Point) =>

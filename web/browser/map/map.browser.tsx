@@ -238,8 +238,16 @@ const nightly = (status: ResourceStatus) =>
 		environmentStatuses: [{ environmentId: "env-1", status }],
 	});
 
+/** Scrolls the dashboard to its map widget, which draws its map once on screen. */
+async function showWidget() {
+	const heading = page.getByRole("heading", { name: "Service map" });
+	await expect.element(heading).toBeInTheDocument();
+	heading.element().scrollIntoView();
+}
+
 test("a map wider than its widget says there is more to the right", async () => {
 	await setup("dashboard", [390, 844], chainApi());
+	await showWidget();
 	const more = page.getByRole("img", { name: "More of the map to the right" });
 	await expect.element(more).toBeVisible();
 	// The widget takes half of a desktop dashboard.
@@ -521,6 +529,7 @@ test("a map taller than its widget says which way there is more", async () => {
 test("on a touch screen the widget opens at the top, with what it cuts off below", async () => {
 	await touchScreen();
 	await setup("dashboard", [390, 844], tallApi());
+	await showWidget();
 	await expect.element(below()).toBeVisible();
 	expect(scroller().scrollTop).toBe(0);
 });
@@ -626,6 +635,7 @@ test("the widget says there is more to the right once its map grows", async () =
 		listResourceOutputs: () => inTurn(slugs),
 	});
 	const { queryClient } = await setup("dashboard", [390, 844], api);
+	await showWidget();
 	const more = page.getByRole("img", { name: "More of the map to the right" });
 	await expect.element(box("b")).toBeVisible();
 	await expect.element(more).not.toBeInTheDocument();
@@ -670,6 +680,31 @@ test("Fit zooms out until the whole map is in view", async () => {
 	await expect.element(page.getByText("81%", { exact: true })).not.toBeInTheDocument();
 });
 
+test("a map a little wider than its frame opens whole", async () => {
+	const slugs = ["a", "b", "c", "d", "e"];
+	const api = mapApi(
+		"PUBLIC_URL",
+		slugs.map((slug) => service(slug, ["us-ca-1"])),
+	).on(ResourceService, { listResourceOutputs: () => inTurn(slugs) });
+	await setup("map", desktop, api, VARIABLES);
+	await expect.element(box("e")).toBeInTheDocument();
+	await expect.poll(() => inFrame(box("e").element()) && inFrame(box("a").element())).toBe(true);
+	expect(scroller().scrollWidth).toBeLessThanOrEqual(scroller().clientWidth);
+	await expect.element(page.getByText("81%", { exact: true })).not.toBeInTheDocument();
+});
+
+test("the widget draws its map once it is on screen", async () => {
+	const api = chainApi();
+	await setup("dashboard", [390, 200], api);
+	const heading = page.getByRole("heading", { name: "Service map" });
+	await expect.poll(() => api.requests(ResourceService, "listResourceOutputs").length).toBeGreaterThan(0);
+	// A layout of this map takes a few milliseconds.
+	await new Promise((resolve) => setTimeout(resolve, 500));
+	await expect.element(box("b")).not.toBeInTheDocument();
+	heading.element().scrollIntoView();
+	await expect.element(box("b")).toBeVisible();
+});
+
 /** Whether the element is inside the map's frame. */
 function inFrame(element: Element) {
 	const [frame, rect] = [scroller().getBoundingClientRect(), element.getBoundingClientRect()];
@@ -678,6 +713,7 @@ function inFrame(element: Element) {
 
 test.each(["map", "dashboard"] as const)("focusing a box out of view on the %s brings it into view", async (view) => {
 	await setup(view, [390, 844], chainApi(), VARIABLES);
+	if (view === "dashboard") await showWidget();
 	await expect.element(box("d")).toBeInTheDocument();
 	expect(inFrame(box("d").element())).toBe(false);
 	(box("d").element() as HTMLElement).focus();
@@ -692,6 +728,7 @@ test("a map too wide to read opens on its first problem", async () => {
 
 test("the widget opened on a problem says there is more to the left", async () => {
 	await setup("dashboard", [390, 844], degradedChain());
+	await showWidget();
 	await expect.element(page.getByRole("img", { name: "More of the map to the left" })).toBeVisible();
 });
 
@@ -706,6 +743,7 @@ test("a finger drags the map on a phone", async () => {
 test("on a phone the widget takes a sideways swipe and leaves an upward one to the dashboard", async () => {
 	await touchScreen();
 	await setup("dashboard", [390, 500], chainApi());
+	await showWidget();
 	await expect.element(box("b")).toBeInTheDocument();
 	scroller().scrollIntoView({ block: "center" });
 	const widgetTop = () => scroller().getBoundingClientRect().top;

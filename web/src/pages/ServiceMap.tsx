@@ -58,7 +58,7 @@ import { OpenOnProblem } from "@/pages/map/OpenOnProblem";
 import { useBoxes, useSaveBoxes } from "@/pages/map/useBoxes";
 import { useDragPan, type Grab } from "@/pages/map/useDragPan";
 import { useMapGestures } from "@/pages/map/useMapGestures";
-import { allowedZoom, zoomAround } from "@/pages/map/zoom";
+import { allowedZoom, openingZoom, zoomAround } from "@/pages/map/zoom";
 import { useMapLayout } from "@/pages/map/useMapLayout";
 import { FailedReads } from "@/components/design/FailedReads";
 import { useServiceMap, type MapScope } from "@/pages/map/useServiceMap";
@@ -67,12 +67,12 @@ import { mapFailures } from "@/pages/map/map-failures";
 import { TrafficStatus } from "@/pages/map/TrafficStatus";
 import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 
-/** The smallest zoom the map opens at: names are 13.5px at full size and stay at least 11px. */
-const OPENING_ZOOM = 11 / 13.5;
 const ZOOM_STEP = 0.1;
 /** The map's frame follows the height of what it draws, between these. */
 const MIN_HEIGHT = 360;
 const MAX_HEIGHT = "max(420px, 100svh - 320px)";
+/** MAX_HEIGHT in pixels. */
+const tallest = () => Math.max(420, window.innerHeight - 320);
 
 /** What a person who can arrange the map does with it. */
 interface Arranging {
@@ -142,7 +142,8 @@ function MapView({
 	if (kept.length !== inRegions.length) setInRegions(kept);
 	const matches = (node: MapNode) => matchesFilter(node, nodeLabel(node), query, inRegions);
 	const filtering = query.trim() !== "" || inRegions.length > 0;
-	const opening = width === 0 ? 1 : Math.max(OPENING_ZOOM, fitZoom(map, width));
+	// The frame's border takes a pixel on each side of the width.
+	const opening = width === 0 ? 1 : openingZoom(map, width - 2, tallest());
 	const { zoom, frame } = picked ?? { zoom: opening, frame: opening };
 	const zoomTo = (to: number) => {
 		const next = allowedZoom(zoom, to);
@@ -210,9 +211,8 @@ function MapView({
 	const fit = () => {
 		const box = viewportRef.current;
 		if (box === null) return;
-		const tallest = Math.max(420, window.innerHeight - 320);
 		setOpened(null);
-		const whole = fitZoom(map, box.clientWidth, tallest);
+		const whole = fitZoom(map, box.clientWidth, tallest());
 		setPicked({ zoom: whole, frame: whole });
 		box.scrollTo(0, 0);
 	};
@@ -372,7 +372,7 @@ function Legend({ label, broken = false, failing = false }: { label: string; bro
 
 function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 	const { graph, linesHidden, linesUnknown, error, referencesError, jobRunsError, refetch } = useServiceMap(scope);
-	const { layout: automatic, error: layoutError, retry } = useMapLayout(graph, CARD_SIZE, scope.environmentId);
+	const { layout: automatic, error: layoutError, retry } = useMapLayout(graph, scope.environmentId);
 	const { saved, error: boxesError, refetch: refetchBoxes } = useBoxes(scope.environmentId);
 	const { save, clear } = useSaveBoxes(scope.environmentId);
 	const [draft, setDraft] = useState(NO_BOXES);

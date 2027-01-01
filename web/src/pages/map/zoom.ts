@@ -1,10 +1,21 @@
 import { flushSync } from "react-dom";
 
-import type { Point } from "./geometry";
+import { fitZoom, type Area, type Point } from "./geometry";
 
 /** The smallest the zoom buttons reach; Fit goes below it to show everything. */
 const MIN_ZOOM = 0.3;
 const MAX_ZOOM = 1.5;
+
+/** The least a map opens at to show all of it: names are 13.5px at full size and stay at least 9px. */
+const WHOLE_ZOOM = 9 / 13.5;
+/** The smallest a map too big for that opens at: names stay at least 11px. */
+const OPENING_ZOOM = 11 / 13.5;
+
+/** The zoom a map opens at in a frame `width` wide that grows as tall as `tallest`. */
+export function openingZoom(map: Area, width: number, tallest: number): number {
+	const whole = fitZoom(map, width, tallest);
+	return whole >= WHOLE_ZOOM ? whole : Math.max(OPENING_ZOOM, fitZoom(map, width));
+}
 
 /** The zoom asked for, within what the map allows. Below the smallest, as after Fit, zooming out stays put. */
 export function allowedZoom(from: number, to: number): number {
