@@ -1,0 +1,8 @@
+# login keeps a stored token the API accepts.
+fakeapi identity-provider
+exec loco login --device
+stdout 'Already logged in!'
+! fakeapi called StartDeviceLogin
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}

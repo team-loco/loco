@@ -67,5 +67,6 @@ func displayError(err error) error {
 		message = "could not reach the Loco API: " + message
 	}
 	text := strings.Replace(err.Error(), connectErr.Error(), message, 1)
-	return errors.New(text)
+	// fang ends the error with a full stop.
+	return errors.New(strings.TrimSuffix(text, "."))
 }

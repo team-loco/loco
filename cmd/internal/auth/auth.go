@@ -19,7 +19,9 @@ import (
 )
 
 var (
-	errTokenExpired  = errors.New("token is expired. Please re-login via `loco login`")
+	errSessionEnded = connect.NewError(
+		connect.CodeUnauthenticated, "your session ended. Run `loco login` to sign in again",
+	)
 	ErrLoginRequired = errors.New("login required - please run 'loco login'")
 )
 
@@ -46,7 +48,12 @@ func ResolveLogin(cmd *cobra.Command) (Login, error) {
 	if err != nil {
 		return Login{}, err
 	}
-	locoToken, err := FreshToken(cmd.Context(), apiHost, store)
+	return StoredLogin(cmd.Context(), apiHost, store)
+}
+
+// StoredLogin is the login in store, refreshed when its token is near expiry.
+func StoredLogin(ctx context.Context, apiHost string, store keychain.TokenStore) (Login, error) {
+	locoToken, err := FreshToken(ctx, apiHost, store)
 	if err != nil {
 		return Login{}, err
 	}
@@ -74,6 +81,9 @@ func (l *storedLogin) accessToken(ctx context.Context, refused string) (string, 
 			return "", err
 		}
 		l.token = token
+	}
+	if l.token.Token == refused {
+		return "", errSessionEnded
 	}
 	return l.token.Token, nil
 }
@@ -108,7 +118,7 @@ func FreshToken(ctx context.Context, apiHost string, store keychain.TokenStore) 
 
 	slog.Debug("token is expired or will expire soon", "expires_at", locoToken.ExpiresAt)
 	if locoToken.RefreshToken == "" {
-		return nil, errTokenExpired
+		return nil, errSessionEnded
 	}
 	slog.Debug("attempting silent token refresh")
 	refreshed, err := refreshLocoToken(ctx, apiHost, locoToken.RefreshToken, store)
@@ -116,6 +126,9 @@ func FreshToken(ctx context.Context, apiHost string, store keychain.TokenStore) 
 		if stored := awaitRenewal(ctx, store, locoToken); stored != nil {
 			return stored, nil
 		}
+	}
+	if connect.CodeOf(err) == connect.CodeUnauthenticated {
+		return nil, errSessionEnded
 	}
 	if err != nil {
 		return nil, fmt.Errorf("token expired and refresh failed. Please re-login via `loco login`: %w", err)

@@ -12,7 +12,6 @@ import (
 	"github.com/team-loco/loco/cmd/internal/ui"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
-	"github.com/team-loco/loco/internal/rpc"
 )
 
 func newWhoAmICmd(env Env) *cobra.Command {
@@ -38,12 +37,12 @@ func newWhoAmICmd(env Env) *cobra.Command {
 				return err
 			}
 
-			t, err := auth.FreshToken(ctx, host, store)
+			login, err := auth.StoredLogin(ctx, host, store)
 			if err != nil {
 				return err
 			}
 
-			resp, err := rpc.ForHost(host, t.Token).User.WhoAmI(ctx, &userv1.WhoAmIRequest{})
+			resp, err := login.Clients.User.WhoAmI(ctx, &userv1.WhoAmIRequest{})
 			if err != nil {
 				return fmt.Errorf("failed to get user info: %w", err)
 			}

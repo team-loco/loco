@@ -1,0 +1,9 @@
+# login signs in again when the API refuses the stored token.
+fakeapi identity-provider
+fakeapi device-login approved
+exec loco login --device
+stdout 'Authentication successful!'
+! stdout 'Already logged in!'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"not-a-known-token","RefreshToken":""}

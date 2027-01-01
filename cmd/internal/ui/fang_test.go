@@ -27,6 +27,11 @@ func TestDisplayErrorUsesTheConnectMessage(t *testing.T) {
 			want: "list: could not reach the Loco API: connection refused",
 		},
 		{name: "denied", err: denied, want: "not a system admin"},
+		{
+			name: "full stop",
+			err:  connect.NewError(connect.CodeInternal, "Something failed. Try again."),
+			want: "Something failed. Try again",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
