@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"slices"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -30,11 +31,8 @@ func replicaProblemReason(
 			best = reason
 		}
 	}
-	for _, c := range pod.Status.Conditions {
-		if c.Type == corev1.PodScheduled && c.Status == corev1.ConditionFalse &&
-			c.Reason == corev1.PodReasonUnschedulable {
-			found(loco.ProblemUnschedulable)
-		}
+	if slices.ContainsFunc(pod.Status.Conditions, refusedByScheduler) && !now.Before(volumeReleaseDeadline(replica)) {
+		found(loco.ProblemUnschedulable)
 	}
 	if restartedWithin(replica, healthyAfter, now) {
 		found(loco.ProblemRestarting)
@@ -63,6 +61,20 @@ func replicaProblemReason(
 		}
 	}
 	return best
+}
+
+// volumeReleaseDeadline is when a replica that waits for the previous one to release the volume has waited too
+// long. It is zero for every other replica.
+func volumeReleaseDeadline(replica loco.ReplicaStatus) time.Time {
+	if replica.Detail != detailVolumeInUse || replica.StateSince == nil {
+		return time.Time{}
+	}
+	return replica.StateSince.Add(volumeReleaseTime)
+}
+
+func refusedByScheduler(condition corev1.PodCondition) bool {
+	notScheduled := condition.Type == corev1.PodScheduled && condition.Status == corev1.ConditionFalse
+	return notScheduled && condition.Reason == corev1.PodReasonUnschedulable
 }
 
 func waitingProblemReason(reason string) loco.ProblemReason {

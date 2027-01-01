@@ -112,7 +112,8 @@ func deployTimeout(seconds int32) string {
 }
 
 // detailNothingServes ends the detail of a stopped version whose service has a volume.
-const detailNothingServes = "; nothing is serving, because the previous version stopped to release the volume"
+const detailNothingServes = "nothing is serving, " +
+	"because a version with a volume starts only after the previous version stopped"
 
 const annotationDeploymentRevision = "deployment.kubernetes.io/revision"
 
