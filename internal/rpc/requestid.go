@@ -11,7 +11,11 @@ import (
 	"github.com/google/uuid"
 )
 
+// RequestIDHeader is on every answer of the services people call, and on none of a proxy's own.
 const RequestIDHeader = "X-Loco-Request-Id"
+
+// ErrUnreachable is in the chain of a CodeUnavailable error without an answer that has a request ID.
+var ErrUnreachable = errors.New("the Loco API did not answer")
 
 // ResolveRequestID keeps the caller's request ID so one ID follows a request across services.
 func ResolveRequestID(existing string) string {
@@ -33,8 +37,8 @@ func RequestIDFrom(ctx context.Context) (string, bool) {
 	return id, ok
 }
 
-// RequestIDInterceptor forwards the request ID of the request ctx serves, and logs a failed
-// call's ID at DEBUG.
+// RequestIDInterceptor forwards the request ID of the request ctx serves, logs a failed call's ID at
+// DEBUG and marks an unanswered call with ErrUnreachable.
 func RequestIDInterceptor(next connect.ClientFunc) connect.ClientFunc {
 	return func(ctx context.Context, spec connect.Spec) (connect.ClientStream, error) {
 		if id, ok := RequestIDFrom(ctx); ok && id != "" {
@@ -44,7 +48,7 @@ func RequestIDInterceptor(next connect.ClientFunc) connect.ClientFunc {
 		}
 		stream, err := next(ctx, spec)
 		if err != nil {
-			return nil, err
+			return nil, markUnreachable(err, "")
 		}
 		return &requestIDStream{ClientStream: stream, ctx: ctx, procedure: spec.Procedure}, nil
 	}
@@ -58,23 +62,35 @@ type requestIDStream struct {
 }
 
 func (s *requestIDStream) Send(msg any) error {
-	return s.log(s.ClientStream.Send(msg))
+	return s.failed(s.ClientStream.Send(msg))
 }
 
 func (s *requestIDStream) Receive(msg any) error {
-	return s.log(s.ClientStream.Receive(msg))
+	return s.failed(s.ClientStream.Receive(msg))
 }
 
-func (s *requestIDStream) log(err error) error {
+func (s *requestIDStream) failed(err error) error {
 	if err == nil || errors.Is(err, io.EOF) {
 		return err
 	}
+	var requestID string
+	if info, ok := connect.CallInfoForClientContext(s.ctx); ok {
+		requestID = info.ResponseHeader().Get(RequestIDHeader)
+	}
 	s.once.Do(func() {
-		var requestID string
-		if info, ok := connect.CallInfoForClientContext(s.ctx); ok {
-			requestID = info.ResponseHeader().Get(RequestIDHeader)
-		}
 		slog.DebugContext(s.ctx, "rpc failed", "procedure", s.procedure, "request_id", requestID, "error", err)
 	})
-	return err
+	return markUnreachable(err, requestID)
+}
+
+// markUnreachable leaves an error the API sent, which has the answer's request ID and no local cause.
+func markUnreachable(err error, requestID string) error {
+	unavailable, ok := errors.AsType[*connect.Error](err)
+	if !ok || unavailable.Code() != connect.CodeUnavailable {
+		return err
+	}
+	if requestID != "" && unavailable.Unwrap() == nil {
+		return err
+	}
+	return unavailable.WithCause(ErrUnreachable)
 }
