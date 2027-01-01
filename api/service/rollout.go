@@ -308,7 +308,7 @@ func capturePlacementRollout(
 		var err error
 		id, err = uuid.Parse(report.GetDeploymentId())
 		if err != nil {
-			return genDb.Deployment{}, fmt.Errorf("%w: reported deployment id: %w", errUnsavableReport, err)
+			return genDb.Deployment{}, fmt.Errorf("reported deployment id: %w", err)
 		}
 	}
 	notOwned := fmt.Errorf("%w: reported deployment %s does not belong to placement %s",

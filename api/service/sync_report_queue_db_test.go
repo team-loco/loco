@@ -59,6 +59,17 @@ func (s *AgentServer) recordStatus(
 	}
 }
 
+// recordApplied saves an apply report as a sync stream does, and logs one the stream would end on or drop.
+func (s *AgentServer) recordApplied(
+	ctx context.Context,
+	clusterID uuid.UUID,
+	applied *agentv1.Applied,
+) {
+	if err := s.saveApplied(ctx, clusterID, 0, applied); err != nil {
+		slog.ErrorContext(ctx, "failed to save apply report", "error", err)
+	}
+}
+
 // handleBuildStatus applies and settles a build report as a sync stream does.
 func (ss *syncSession) handleBuildStatus(ctx context.Context, status *agentv1.BuildStatus) error {
 	return ss.handleNow(ctx, &agentv1.SyncRequest{Message: &agentv1.SyncRequest_BuildStatus{BuildStatus: status}})

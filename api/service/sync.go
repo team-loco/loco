@@ -16,7 +16,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
+	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -168,11 +168,6 @@ func lockSyncGeneration(ctx context.Context, qtx *genDb.Queries, clusterID uuid.
 		return rpcerr.New(connect.CodeAborted, errSyncSuperseded)
 	}
 	return nil
-}
-
-// fencedOut reports whether a report was refused because its stream no longer owns the cluster.
-func fencedOut(err error) bool {
-	return errors.Is(err, errSyncSuperseded) || errors.Is(err, ErrClusterRemoved)
 }
 
 // receiveReports admits reports independently of response writes, so bounded queues in both
@@ -446,7 +441,9 @@ func (ss *syncSession) reject(ctx context.Context, placement genDb.Placement, er
 		Error:       err.Error(),
 	}
 	return ss.queueReport(ctx, func(ctx context.Context) (settleFunc, error) {
-		ss.server.recordApplyError(ctx, ss.clusterID, ss.generation, placement.ID, applied)
+		if err := ss.server.recordApplyError(ctx, ss.clusterID, ss.generation, placement.ID, applied); err != nil {
+			return nil, err
+		}
 		return ss.retryUnsent(placement.ID, placement.DesiredRevision), nil
 	})
 }
@@ -504,18 +501,34 @@ func placementMessage(
 	}
 }
 
-// unsavable reports whether saving the same report again fails the same way: it is marked
-// errUnsavableReport, or PostgreSQL refuses a value with a data exception or a check violation.
-func unsavable(err error) bool {
-	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
-		return strings.HasPrefix(pgErr.Code, "22") || pgErr.Code == "23514"
+// removeNULs removes the NUL characters from the message's strings: PostgreSQL text cannot hold them.
+func removeNULs(msg protoreflect.Message) {
+	clean := func(v protoreflect.Value) protoreflect.Value {
+		return protoreflect.ValueOfString(strings.ReplaceAll(v.String(), "\x00", ""))
 	}
-	return errors.Is(err, errUnsavableReport)
+	msg.Range(func(field protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		switch {
+		case field.Message() != nil && field.IsList():
+			for i := range v.List().Len() {
+				removeNULs(v.List().Get(i).Message())
+			}
+		case field.Message() != nil:
+			removeNULs(v.Message())
+		case field.Kind() == protoreflect.StringKind && field.IsList():
+			for i := range v.List().Len() {
+				v.List().Set(i, clean(v.List().Get(i)))
+			}
+		case field.Kind() == protoreflect.StringKind:
+			msg.Set(field, clean(v))
+		}
+		return true
+	})
 }
 
 // handle records a heartbeat at once and queues every other report. A report the API fails to save
 // ends the stream, and the agent sends it again on its next one; an unsavable report is dropped.
 func (ss *syncSession) handle(ctx context.Context, msg *agentv1.SyncRequest) error {
+	removeNULs(msg.ProtoReflect())
 	if heartbeat := msg.GetHeartbeat(); heartbeat != nil {
 		ss.recordHeartbeat(ctx, heartbeat)
 		return nil
@@ -524,7 +537,7 @@ func (ss *syncSession) handle(ctx context.Context, msg *agentv1.SyncRequest) err
 		ctx, span := ss.server.requestSpan(ctx, ss.clusterID, msg)
 		settle, err := ss.apply(ctx, msg)
 		tracespan.End(span, err)
-		if unsavable(err) {
+		if errors.Is(err, errUnsavableReport) {
 			slog.ErrorContext(ctx, "dropping an agent report that cannot be saved",
 				"cluster_id", ss.clusterID, "error", err)
 			return nil, nil
@@ -558,7 +571,9 @@ func (ss *syncSession) apply(ctx context.Context, msg *agentv1.SyncRequest) (set
 	case *agentv1.SyncRequest_InventoryChunk:
 		return ss.applyInventoryChunk(ctx, m.InventoryChunk)
 	case *agentv1.SyncRequest_Applied:
-		ss.server.recordApplied(ctx, ss.clusterID, ss.generation, m.Applied)
+		if err := ss.server.saveApplied(ctx, ss.clusterID, ss.generation, m.Applied); err != nil {
+			return nil, err
+		}
 		return ss.retryAfterFailedApply(m.Applied), nil
 	case *agentv1.SyncRequest_BuildStatus:
 		return ss.applyBuildStatus(ctx, m.BuildStatus)
@@ -789,7 +804,7 @@ func markApplied(ctx context.Context, qtx *genDb.Queries, clusterID, placementID
 		DesiredRevision: revision,
 	})
 	if err != nil {
-		return fmt.Errorf("record applied placement %s revision %d: %w", placementID, revision, err)
+		return fmt.Errorf("mark placement %s revision %d applied: %w", placementID, revision, err)
 	}
 	return nil
 }
@@ -799,24 +814,20 @@ func agentReports(ctx context.Context, clusterID uuid.UUID) context.Context {
 	return events.WithProducer(ctx, events.Producer{Type: genDb.ProducerTypeAgent, ID: &clusterID})
 }
 
-func (s *AgentServer) recordApplied(
+// saveApplied saves the agent's report that it applied or deleted a placement, or could not.
+func (s *AgentServer) saveApplied(
 	ctx context.Context,
 	clusterID uuid.UUID,
 	generation int64,
 	applied *agentv1.Applied,
-) {
+) error {
 	ctx = agentReports(ctx, clusterID)
 	placementID, err := uuid.Parse(applied.GetPlacementId())
 	if err != nil {
-		slog.WarnContext(ctx, "ignoring applied report with invalid placement id",
-			"cluster_id", clusterID,
-			"placement_id", applied.GetPlacementId(),
-		)
-		return
+		return fmt.Errorf("%w: applied placement id: %w", errUnsavableReport, err)
 	}
 	if applied.GetError() != "" {
-		s.recordApplyError(ctx, clusterID, generation, placementID, applied)
-		return
+		return s.recordApplyError(ctx, clusterID, generation, placementID, applied)
 	}
 	revision := applied.GetRevision()
 	var removed int32
@@ -838,18 +849,13 @@ func (s *AgentServer) recordApplied(
 		}
 		return markApplied(ctx, qtx, clusterID, placementID, revision)
 	})
-	switch {
-	case fencedOut(err):
-	case err != nil:
-		slog.ErrorContext(ctx, "failed to record applied placement",
-			"cluster_id", clusterID,
-			"placement_id", placementID,
-			"revision", revision,
-			"error", err,
-		)
-	case removed > 0:
+	if err != nil {
+		return fmt.Errorf("record applied placement %s revision %d: %w", placementID, revision, err)
+	}
+	if removed > 0 {
 		slog.InfoContext(ctx, "placement removed from cluster", "placement_id", placementID, "cluster_id", clusterID)
 	}
+	return nil
 }
 
 func (s *AgentServer) recordApplyError(
@@ -858,7 +864,7 @@ func (s *AgentServer) recordApplyError(
 	generation int64,
 	placementID uuid.UUID,
 	applied *agentv1.Applied,
-) {
+) error {
 	revision := applied.GetRevision()
 	errMessage := applied.GetError()
 	slog.WarnContext(ctx, "placement failed to apply",
@@ -903,9 +909,10 @@ func (s *AgentServer) recordApplyError(
 		return advancePlacementStatus(ctx, qtx, *row.DeploymentID, clusterID, genDb.PlacementStatusFailed,
 			live, cause)
 	})
-	if err != nil && !fencedOut(err) {
-		slog.ErrorContext(ctx, "failed to record apply error", "placement_id", placementID, "error", err)
+	if err != nil {
+		return fmt.Errorf("record apply error of placement %s: %w", placementID, err)
 	}
+	return nil
 }
 
 // saveStatus saves a placement's status and what it changes about the placement's deployment.

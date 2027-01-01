@@ -15,18 +15,17 @@ import (
 // function runs.
 func failPlacementWrites(t *testing.T, f *deployFixture) func() {
 	t.Helper()
-	exec := func(statement string) {
-		t.Helper()
-		if _, err := f.pool.Exec(t.Context(), statement); err != nil {
-			t.Fatal(err)
-		}
+	const create = `CREATE FUNCTION refuse_write() RETURNS trigger LANGUAGE plpgsql AS
+		$$ BEGIN RAISE EXCEPTION 'could not extend file' USING ERRCODE = '53100'; END $$;
+		CREATE TRIGGER refuse_write BEFORE UPDATE ON placements FOR EACH ROW EXECUTE FUNCTION refuse_write()`
+	if _, err := f.pool.Exec(t.Context(), create); err != nil {
+		t.Fatal(err)
 	}
-	exec(`CREATE FUNCTION refuse_write() RETURNS trigger LANGUAGE plpgsql AS
-		$$ BEGIN RAISE EXCEPTION 'could not extend file' USING ERRCODE = '53100'; END $$`)
-	exec(`CREATE TRIGGER refuse_write BEFORE UPDATE ON placements FOR EACH ROW EXECUTE FUNCTION refuse_write()`)
 	return func() {
 		t.Helper()
-		exec(`DROP TRIGGER refuse_write ON placements`)
+		if _, err := f.pool.Exec(t.Context(), `DROP TRIGGER refuse_write ON placements`); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -54,6 +53,67 @@ func TestAStatusTheAPIFailedToSaveIsSavedOnTheNextStream(t *testing.T) {
 	}
 }
 
+func TestAnApplyFailureTheAPIFailedToSaveIsReportedOnTheNextStream(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	if _, err := f.deploy(t.Context(), staticSpec); err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	p := f.placement(t, f.clusterID)
+	refused := &agentv1.SyncRequest{Message: &agentv1.SyncRequest_Applied{Applied: &agentv1.Applied{
+		PlacementId: p.ID.String(), Revision: p.DesiredRevision, Error: "quota exceeded",
+	}}}
+	// The agent applies each placement a stream sends and reports the result on that stream.
+	applyAll := func(session *syncSession, sent *sentMessages) error {
+		if err := session.sendPendingNow(t.Context()); err != nil {
+			t.Fatalf("send pending: %v", err)
+		}
+		if msgs := sent.take(); len(msgs) != 1 || msgs[0].GetApply().GetPlacementId() != p.ID.String() {
+			t.Fatalf("sent %v, want the placement", msgs)
+		}
+		return session.handleNow(t.Context(), refused)
+	}
+
+	restore := failPlacementWrites(t, f)
+	sent := &sentMessages{}
+	if err := applyAll(newSyncSession(f.agentServer(), f.clusterID, sent.send), sent); err == nil {
+		t.Fatal("the stream goes on after losing an apply failure")
+	}
+	restore()
+
+	if err := applyAll(newSyncSession(f.agentServer(), f.clusterID, sent.send), sent); err != nil {
+		t.Fatalf("report the failure again: %v", err)
+	}
+	if got := f.placement(t, f.clusterID).AppliedError; got == nil || *got != "quota exceeded" {
+		t.Fatalf("apply error = %v, want the agent's", got)
+	}
+}
+
+func TestReportTextIsSavedWithoutNULs(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	if _, err := f.deploy(t.Context(), staticSpec); err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	p := f.placement(t, f.clusterID)
+	status := statusReport(p.ID, p.DesiredRevision, 1)
+	status.GetStatus().Replicas = []*deploymentv1.Replica{
+		{Uid: "a", State: string(loco.ReplicaStarting), Detail: "exit\x00 code 1"},
+	}
+	session := newSyncSession(f.agentServer(), f.clusterID, func(*agentv1.SyncResponse) error { return nil })
+	if err := session.handleNow(t.Context(), status); err != nil {
+		t.Fatalf("report the status: %v", err)
+	}
+	var detail string
+	if err := f.pool.QueryRow(t.Context(),
+		`SELECT rollout->'replicas'->0->>'detail' FROM placements WHERE id = $1`, p.ID).Scan(&detail); err != nil {
+		t.Fatal(err)
+	}
+	if detail != "exit code 1" {
+		t.Fatalf("saved detail = %q, want %q", detail, "exit code 1")
+	}
+}
+
 func TestAStatusThatCanNeverBeSavedKeepsTheStream(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
@@ -65,9 +125,6 @@ func TestAStatusThatCanNeverBeSavedKeepsTheStream(t *testing.T) {
 	for name, change := range map[string]func(*agentv1.PlacementStatus){
 		"malformed deployment id": func(s *agentv1.PlacementStatus) { s.DeploymentId = "deployment" },
 		"deleted deployment":      func(s *agentv1.PlacementStatus) { s.DeploymentId = uuid.NewString() },
-		"text the database cannot hold": func(s *agentv1.PlacementStatus) {
-			s.Replicas = []*deploymentv1.Replica{{Uid: "a", State: string(loco.ReplicaStarting), Detail: "a\x00b"}}
-		},
 	} {
 		status := statusReport(p.ID, p.DesiredRevision, 1)
 		change(status.GetStatus())

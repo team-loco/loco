@@ -641,7 +641,7 @@ func TestDeleteAcknowledgementKeepsAReplacementWaitingForItsBuild(t *testing.T) 
 	buildID := f.queued(t)
 	replacement := deployBuild(t, f, buildID)
 	server := f.agentServer()
-	server.recordApplied(f.ctx, f.clusterID, 0, applied(deleted.ID, deleted.DesiredRevision))
+	server.recordApplied(f.ctx, f.clusterID, applied(deleted.ID, deleted.DesiredRevision))
 	if got := f.deploymentStatus(t, replacement); got != genDb.DeploymentStatusBuilding {
 		t.Fatalf("deletion ACK lost the pending replacement: %s", got)
 	}
@@ -765,7 +765,7 @@ func TestPendingBuildFinishKeepsAnUnacknowledgedDeletion(t *testing.T) {
 			if len(sent) != 1 || sent[0].GetDelete().GetPlacementId() != deleted.ID.String() {
 				t.Fatalf("lost outstanding deletion: %v", sent)
 			}
-			f.agentServer().recordApplied(f.ctx, f.clusterID, 0, applied(deleted.ID, deleted.DesiredRevision))
+			f.agentServer().recordApplied(f.ctx, f.clusterID, applied(deleted.ID, deleted.DesiredRevision))
 			if got := f.count(t, "SELECT count(*) FROM placements WHERE resource_id=$1"); got != 0 {
 				t.Fatalf("acknowledged tombstones = %d", got)
 			}
@@ -818,7 +818,7 @@ func TestReplacingAPendingRegionKeepsItsHistoryOnAnotherWorker(t *testing.T) {
 				if !retired.DesiredDeleted || retired.DesiredRevision != deleted.DesiredRevision {
 					t.Fatalf("changed outstanding deletion: before=%+v after=%+v", deleted, retired)
 				}
-				f.agentServer().recordApplied(f.ctx, f.clusterID, 0, applied(deleted.ID, deleted.DesiredRevision))
+				f.agentServer().recordApplied(f.ctx, f.clusterID, applied(deleted.ID, deleted.DesiredRevision))
 				if n := f.count(t, "SELECT count(*) FROM placements WHERE resource_id=$1 AND desired_deleted"); n != 0 {
 					t.Fatalf("acknowledged tombstones=%d", n)
 				}
@@ -877,7 +877,7 @@ func TestDeletionAcknowledgementClearsTheOldPlacementsRuntimeFacts(t *testing.T)
 	}
 	buildID := f.queued(t)
 	deployBuild(t, f, buildID)
-	f.agentServer().recordApplied(f.ctx, f.clusterID, 0, applied(deleted.ID, deleted.DesiredRevision))
+	f.agentServer().recordApplied(f.ctx, f.clusterID, applied(deleted.ID, deleted.DesiredRevision))
 	retained := f.placement(t, f.clusterID)
 	if retained.RegionTransitionTo != "" || retained.ProblemReason != "" {
 		t.Fatalf("old diagnostic facts retained: %+v", retained)
