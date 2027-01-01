@@ -7,6 +7,7 @@
 package configv1
 
 import (
+	v11 "github.com/team-loco/loco/gen/go/loco/database/v1"
 	v1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -146,8 +147,10 @@ type GetConfigResponse struct {
 	BucketCorsDefaults *v1.BucketCorsRule `protobuf:"bytes,19,opt,name=bucket_cors_defaults,json=bucketCorsDefaults,proto3" json:"bucket_cors_defaults,omitempty"`
 	// volume_retention is how long a deleted volume can be restored before its disk is deleted.
 	VolumeRetention *durationpb.Duration `protobuf:"bytes,20,opt,name=volume_retention,json=volumeRetention,proto3" json:"volume_retention,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// databases are the engines CreateDatabase sets up, in the order to show them.
+	Databases     []*DatabaseConfig `protobuf:"bytes,21,rep,name=databases,proto3" json:"databases,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetConfigResponse) Reset() {
@@ -299,6 +302,91 @@ func (x *GetConfigResponse) GetVolumeRetention() *durationpb.Duration {
 	return nil
 }
 
+func (x *GetConfigResponse) GetDatabases() []*DatabaseConfig {
+	if x != nil {
+		return x.Databases
+	}
+	return nil
+}
+
+// DatabaseConfig is the version a new database of an engine runs and the sizes it starts with.
+type DatabaseConfig struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Engine  v11.DatabaseEngine     `protobuf:"varint,1,opt,name=engine,proto3,enum=loco.database.v1.DatabaseEngine" json:"engine,omitempty"`
+	Version string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"` // e.g., "18"
+	Cpu     string                 `protobuf:"bytes,3,opt,name=cpu,proto3" json:"cpu,omitempty"`         // e.g., "500m"
+	Memory  string                 `protobuf:"bytes,4,opt,name=memory,proto3" json:"memory,omitempty"`   // e.g., "1Gi"
+	// The size to suggest for the volume, in gibibytes.
+	DefaultDiskGib int32 `protobuf:"varint,5,opt,name=default_disk_gib,json=defaultDiskGib,proto3" json:"default_disk_gib,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *DatabaseConfig) Reset() {
+	*x = DatabaseConfig{}
+	mi := &file_loco_config_v1_config_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DatabaseConfig) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DatabaseConfig) ProtoMessage() {}
+
+func (x *DatabaseConfig) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_config_v1_config_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DatabaseConfig.ProtoReflect.Descriptor instead.
+func (*DatabaseConfig) Descriptor() ([]byte, []int) {
+	return file_loco_config_v1_config_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *DatabaseConfig) GetEngine() v11.DatabaseEngine {
+	if x != nil {
+		return x.Engine
+	}
+	return v11.DatabaseEngine(0)
+}
+
+func (x *DatabaseConfig) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *DatabaseConfig) GetCpu() string {
+	if x != nil {
+		return x.Cpu
+	}
+	return ""
+}
+
+func (x *DatabaseConfig) GetMemory() string {
+	if x != nil {
+		return x.Memory
+	}
+	return ""
+}
+
+func (x *DatabaseConfig) GetDefaultDiskGib() int32 {
+	if x != nil {
+		return x.DefaultDiskGib
+	}
+	return 0
+}
+
 // DefaultJobConfig holds the values a job runs with when it sets none, and the shortest
 // interval its schedule may have.
 type DefaultJobConfig struct {
@@ -319,7 +407,7 @@ type DefaultJobConfig struct {
 
 func (x *DefaultJobConfig) Reset() {
 	*x = DefaultJobConfig{}
-	mi := &file_loco_config_v1_config_proto_msgTypes[2]
+	mi := &file_loco_config_v1_config_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -331,7 +419,7 @@ func (x *DefaultJobConfig) String() string {
 func (*DefaultJobConfig) ProtoMessage() {}
 
 func (x *DefaultJobConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_config_v1_config_proto_msgTypes[2]
+	mi := &file_loco_config_v1_config_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -344,7 +432,7 @@ func (x *DefaultJobConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DefaultJobConfig.ProtoReflect.Descriptor instead.
 func (*DefaultJobConfig) Descriptor() ([]byte, []int) {
-	return file_loco_config_v1_config_proto_rawDescGZIP(), []int{2}
+	return file_loco_config_v1_config_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *DefaultJobConfig) GetCpu() string {
@@ -416,7 +504,7 @@ type HistoryRetention struct {
 
 func (x *HistoryRetention) Reset() {
 	*x = HistoryRetention{}
-	mi := &file_loco_config_v1_config_proto_msgTypes[3]
+	mi := &file_loco_config_v1_config_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -428,7 +516,7 @@ func (x *HistoryRetention) String() string {
 func (*HistoryRetention) ProtoMessage() {}
 
 func (x *HistoryRetention) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_config_v1_config_proto_msgTypes[3]
+	mi := &file_loco_config_v1_config_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -441,7 +529,7 @@ func (x *HistoryRetention) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HistoryRetention.ProtoReflect.Descriptor instead.
 func (*HistoryRetention) Descriptor() ([]byte, []int) {
-	return file_loco_config_v1_config_proto_rawDescGZIP(), []int{3}
+	return file_loco_config_v1_config_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *HistoryRetention) GetBuildImagesPerResource() int32 {
@@ -511,7 +599,7 @@ type CountLimits struct {
 
 func (x *CountLimits) Reset() {
 	*x = CountLimits{}
-	mi := &file_loco_config_v1_config_proto_msgTypes[4]
+	mi := &file_loco_config_v1_config_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -523,7 +611,7 @@ func (x *CountLimits) String() string {
 func (*CountLimits) ProtoMessage() {}
 
 func (x *CountLimits) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_config_v1_config_proto_msgTypes[4]
+	mi := &file_loco_config_v1_config_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -536,7 +624,7 @@ func (x *CountLimits) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CountLimits.ProtoReflect.Descriptor instead.
 func (*CountLimits) Descriptor() ([]byte, []int) {
-	return file_loco_config_v1_config_proto_rawDescGZIP(), []int{4}
+	return file_loco_config_v1_config_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *CountLimits) GetOrgsPerUser() int32 {
@@ -702,7 +790,7 @@ type SizeLimits struct {
 
 func (x *SizeLimits) Reset() {
 	*x = SizeLimits{}
-	mi := &file_loco_config_v1_config_proto_msgTypes[5]
+	mi := &file_loco_config_v1_config_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -714,7 +802,7 @@ func (x *SizeLimits) String() string {
 func (*SizeLimits) ProtoMessage() {}
 
 func (x *SizeLimits) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_config_v1_config_proto_msgTypes[5]
+	mi := &file_loco_config_v1_config_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -727,7 +815,7 @@ func (x *SizeLimits) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SizeLimits.ProtoReflect.Descriptor instead.
 func (*SizeLimits) Descriptor() ([]byte, []int) {
-	return file_loco_config_v1_config_proto_rawDescGZIP(), []int{5}
+	return file_loco_config_v1_config_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *SizeLimits) GetMinCpuMillis() int32 {
@@ -782,7 +870,7 @@ type OrgLink struct {
 
 func (x *OrgLink) Reset() {
 	*x = OrgLink{}
-	mi := &file_loco_config_v1_config_proto_msgTypes[6]
+	mi := &file_loco_config_v1_config_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -794,7 +882,7 @@ func (x *OrgLink) String() string {
 func (*OrgLink) ProtoMessage() {}
 
 func (x *OrgLink) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_config_v1_config_proto_msgTypes[6]
+	mi := &file_loco_config_v1_config_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -807,7 +895,7 @@ func (x *OrgLink) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrgLink.ProtoReflect.Descriptor instead.
 func (*OrgLink) Descriptor() ([]byte, []int) {
-	return file_loco_config_v1_config_proto_rawDescGZIP(), []int{6}
+	return file_loco_config_v1_config_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *OrgLink) GetLabel() string {
@@ -845,7 +933,7 @@ type DefaultServiceConfig struct {
 
 func (x *DefaultServiceConfig) Reset() {
 	*x = DefaultServiceConfig{}
-	mi := &file_loco_config_v1_config_proto_msgTypes[7]
+	mi := &file_loco_config_v1_config_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -857,7 +945,7 @@ func (x *DefaultServiceConfig) String() string {
 func (*DefaultServiceConfig) ProtoMessage() {}
 
 func (x *DefaultServiceConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_config_v1_config_proto_msgTypes[7]
+	mi := &file_loco_config_v1_config_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -870,7 +958,7 @@ func (x *DefaultServiceConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DefaultServiceConfig.ProtoReflect.Descriptor instead.
 func (*DefaultServiceConfig) Descriptor() ([]byte, []int) {
-	return file_loco_config_v1_config_proto_rawDescGZIP(), []int{7}
+	return file_loco_config_v1_config_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *DefaultServiceConfig) GetHealthCheck() *v1.HealthCheckConfig {
@@ -933,8 +1021,8 @@ var File_loco_config_v1_config_proto protoreflect.FileDescriptor
 
 const file_loco_config_v1_config_proto_rawDesc = "" +
 	"\n" +
-	"\x1bloco/config/v1/config.proto\x12\x0eloco.config.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1floco/deployment/v1/bucket.proto\x1a#loco/deployment/v1/deployment.proto\"\x12\n" +
-	"\x10GetConfigRequest\"\xab\b\n" +
+	"\x1bloco/config/v1/config.proto\x12\x0eloco.config.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1floco/database/v1/database.proto\x1a\x1floco/deployment/v1/bucket.proto\x1a#loco/deployment/v1/deployment.proto\"\x12\n" +
+	"\x10GetConfigRequest\"\xe9\b\n" +
 	"\x11GetConfigResponse\x12O\n" +
 	"\x10service_defaults\x18\x01 \x01(\v2$.loco.config.v1.DefaultServiceConfigR\x0fserviceDefaults\x12&\n" +
 	"\x0fmin_cli_version\x18\x02 \x01(\tR\rminCliVersion\x12\x1d\n" +
@@ -955,7 +1043,14 @@ const file_loco_config_v1_config_proto_rawDesc = "" +
 	"\x15system_retention_days\x18\x10 \x01(\x05R\x13systemRetentionDays\x12K\n" +
 	"\x14bucket_link_lifetime\x18\x12 \x01(\v2\x19.google.protobuf.DurationR\x12bucketLinkLifetime\x12T\n" +
 	"\x14bucket_cors_defaults\x18\x13 \x01(\v2\".loco.deployment.v1.BucketCorsRuleR\x12bucketCorsDefaults\x12D\n" +
-	"\x10volume_retention\x18\x14 \x01(\v2\x19.google.protobuf.DurationR\x0fvolumeRetentionJ\x04\b\x11\x10\x12R\x15bucket_max_size_bytes\"\xd1\x02\n" +
+	"\x10volume_retention\x18\x14 \x01(\v2\x19.google.protobuf.DurationR\x0fvolumeRetention\x12<\n" +
+	"\tdatabases\x18\x15 \x03(\v2\x1e.loco.config.v1.DatabaseConfigR\tdatabasesJ\x04\b\x11\x10\x12R\x15bucket_max_size_bytes\"\xb8\x01\n" +
+	"\x0eDatabaseConfig\x128\n" +
+	"\x06engine\x18\x01 \x01(\x0e2 .loco.database.v1.DatabaseEngineR\x06engine\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\tR\aversion\x12\x10\n" +
+	"\x03cpu\x18\x03 \x01(\tR\x03cpu\x12\x16\n" +
+	"\x06memory\x18\x04 \x01(\tR\x06memory\x12(\n" +
+	"\x10default_disk_gib\x18\x05 \x01(\x05R\x0edefaultDiskGib\"\xd1\x02\n" +
 	"\x10DefaultJobConfig\x12\x10\n" +
 	"\x03cpu\x18\x01 \x01(\tR\x03cpu\x12\x16\n" +
 	"\x06memory\x18\x02 \x01(\tR\x06memory\x12'\n" +
@@ -1034,46 +1129,50 @@ func file_loco_config_v1_config_proto_rawDescGZIP() []byte {
 }
 
 var file_loco_config_v1_config_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_loco_config_v1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_loco_config_v1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_loco_config_v1_config_proto_goTypes = []any{
 	(DeploymentMode)(0),            // 0: loco.config.v1.DeploymentMode
 	(*GetConfigRequest)(nil),       // 1: loco.config.v1.GetConfigRequest
 	(*GetConfigResponse)(nil),      // 2: loco.config.v1.GetConfigResponse
-	(*DefaultJobConfig)(nil),       // 3: loco.config.v1.DefaultJobConfig
-	(*HistoryRetention)(nil),       // 4: loco.config.v1.HistoryRetention
-	(*CountLimits)(nil),            // 5: loco.config.v1.CountLimits
-	(*SizeLimits)(nil),             // 6: loco.config.v1.SizeLimits
-	(*OrgLink)(nil),                // 7: loco.config.v1.OrgLink
-	(*DefaultServiceConfig)(nil),   // 8: loco.config.v1.DefaultServiceConfig
-	(*durationpb.Duration)(nil),    // 9: google.protobuf.Duration
-	(*v1.BucketCorsRule)(nil),      // 10: loco.deployment.v1.BucketCorsRule
-	(*v1.ObservabilityConfig)(nil), // 11: loco.deployment.v1.ObservabilityConfig
-	(*v1.HealthCheckConfig)(nil),   // 12: loco.deployment.v1.HealthCheckConfig
-	(*v1.FailurePolicy)(nil),       // 13: loco.deployment.v1.FailurePolicy
+	(*DatabaseConfig)(nil),         // 3: loco.config.v1.DatabaseConfig
+	(*DefaultJobConfig)(nil),       // 4: loco.config.v1.DefaultJobConfig
+	(*HistoryRetention)(nil),       // 5: loco.config.v1.HistoryRetention
+	(*CountLimits)(nil),            // 6: loco.config.v1.CountLimits
+	(*SizeLimits)(nil),             // 7: loco.config.v1.SizeLimits
+	(*OrgLink)(nil),                // 8: loco.config.v1.OrgLink
+	(*DefaultServiceConfig)(nil),   // 9: loco.config.v1.DefaultServiceConfig
+	(*durationpb.Duration)(nil),    // 10: google.protobuf.Duration
+	(*v1.BucketCorsRule)(nil),      // 11: loco.deployment.v1.BucketCorsRule
+	(v11.DatabaseEngine)(0),        // 12: loco.database.v1.DatabaseEngine
+	(*v1.ObservabilityConfig)(nil), // 13: loco.deployment.v1.ObservabilityConfig
+	(*v1.HealthCheckConfig)(nil),   // 14: loco.deployment.v1.HealthCheckConfig
+	(*v1.FailurePolicy)(nil),       // 15: loco.deployment.v1.FailurePolicy
 }
 var file_loco_config_v1_config_proto_depIdxs = []int32{
-	8,  // 0: loco.config.v1.GetConfigResponse.service_defaults:type_name -> loco.config.v1.DefaultServiceConfig
-	7,  // 1: loco.config.v1.GetConfigResponse.org_links:type_name -> loco.config.v1.OrgLink
-	6,  // 2: loco.config.v1.GetConfigResponse.size_limits:type_name -> loco.config.v1.SizeLimits
-	5,  // 3: loco.config.v1.GetConfigResponse.count_limits:type_name -> loco.config.v1.CountLimits
-	4,  // 4: loco.config.v1.GetConfigResponse.history_retention:type_name -> loco.config.v1.HistoryRetention
+	9,  // 0: loco.config.v1.GetConfigResponse.service_defaults:type_name -> loco.config.v1.DefaultServiceConfig
+	8,  // 1: loco.config.v1.GetConfigResponse.org_links:type_name -> loco.config.v1.OrgLink
+	7,  // 2: loco.config.v1.GetConfigResponse.size_limits:type_name -> loco.config.v1.SizeLimits
+	6,  // 3: loco.config.v1.GetConfigResponse.count_limits:type_name -> loco.config.v1.CountLimits
+	5,  // 4: loco.config.v1.GetConfigResponse.history_retention:type_name -> loco.config.v1.HistoryRetention
 	0,  // 5: loco.config.v1.GetConfigResponse.deployment_mode:type_name -> loco.config.v1.DeploymentMode
-	3,  // 6: loco.config.v1.GetConfigResponse.job_defaults:type_name -> loco.config.v1.DefaultJobConfig
-	9,  // 7: loco.config.v1.GetConfigResponse.bucket_link_lifetime:type_name -> google.protobuf.Duration
-	10, // 8: loco.config.v1.GetConfigResponse.bucket_cors_defaults:type_name -> loco.deployment.v1.BucketCorsRule
-	9,  // 9: loco.config.v1.GetConfigResponse.volume_retention:type_name -> google.protobuf.Duration
-	11, // 10: loco.config.v1.DefaultJobConfig.observability:type_name -> loco.deployment.v1.ObservabilityConfig
-	9,  // 11: loco.config.v1.HistoryRetention.events:type_name -> google.protobuf.Duration
-	12, // 12: loco.config.v1.DefaultServiceConfig.health_check:type_name -> loco.deployment.v1.HealthCheckConfig
-	11, // 13: loco.config.v1.DefaultServiceConfig.observability:type_name -> loco.deployment.v1.ObservabilityConfig
-	13, // 14: loco.config.v1.DefaultServiceConfig.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
-	1,  // 15: loco.config.v1.ConfigService.GetConfig:input_type -> loco.config.v1.GetConfigRequest
-	2,  // 16: loco.config.v1.ConfigService.GetConfig:output_type -> loco.config.v1.GetConfigResponse
-	16, // [16:17] is the sub-list for method output_type
-	15, // [15:16] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	4,  // 6: loco.config.v1.GetConfigResponse.job_defaults:type_name -> loco.config.v1.DefaultJobConfig
+	10, // 7: loco.config.v1.GetConfigResponse.bucket_link_lifetime:type_name -> google.protobuf.Duration
+	11, // 8: loco.config.v1.GetConfigResponse.bucket_cors_defaults:type_name -> loco.deployment.v1.BucketCorsRule
+	10, // 9: loco.config.v1.GetConfigResponse.volume_retention:type_name -> google.protobuf.Duration
+	3,  // 10: loco.config.v1.GetConfigResponse.databases:type_name -> loco.config.v1.DatabaseConfig
+	12, // 11: loco.config.v1.DatabaseConfig.engine:type_name -> loco.database.v1.DatabaseEngine
+	13, // 12: loco.config.v1.DefaultJobConfig.observability:type_name -> loco.deployment.v1.ObservabilityConfig
+	10, // 13: loco.config.v1.HistoryRetention.events:type_name -> google.protobuf.Duration
+	14, // 14: loco.config.v1.DefaultServiceConfig.health_check:type_name -> loco.deployment.v1.HealthCheckConfig
+	13, // 15: loco.config.v1.DefaultServiceConfig.observability:type_name -> loco.deployment.v1.ObservabilityConfig
+	15, // 16: loco.config.v1.DefaultServiceConfig.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
+	1,  // 17: loco.config.v1.ConfigService.GetConfig:input_type -> loco.config.v1.GetConfigRequest
+	2,  // 18: loco.config.v1.ConfigService.GetConfig:output_type -> loco.config.v1.GetConfigResponse
+	18, // [18:19] is the sub-list for method output_type
+	17, // [17:18] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_loco_config_v1_config_proto_init() }
@@ -1087,7 +1186,7 @@ func file_loco_config_v1_config_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_config_v1_config_proto_rawDesc), len(file_loco_config_v1_config_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   8,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

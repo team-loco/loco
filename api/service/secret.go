@@ -173,17 +173,26 @@ func (s *SecretServer) SetSecrets(
 		}
 	}
 
-	for range setSecretsAttempts {
-		response, setErr := s.setSecretsOnce(ctx, target, names, values)
-		if errors.Is(setErr, errKeyChanged) {
-			continue
-		}
-		if setErr != nil {
-			return nil, setErr
-		}
-		return response, nil
+	var response *secretv1.SetSecretsResponse
+	err = retryKeyChange(func() error {
+		var setErr error
+		response, setErr = s.setSecretsOnce(ctx, target, names, values)
+		return setErr
+	})
+	if err != nil {
+		return nil, err
 	}
-	return nil, rpcerr.New(connect.CodeAborted, ErrSecretKeyChanging)
+	return response, nil
+}
+
+// retryKeyChange runs a write under an environment's data key again while it fails with errKeyChanged.
+func retryKeyChange(write func() error) error {
+	for range setSecretsAttempts {
+		if err := write(); !errors.Is(err, errKeyChanged) {
+			return err
+		}
+	}
+	return rpcerr.New(connect.CodeAborted, ErrSecretKeyChanging)
 }
 
 // checkRequestSize refuses a request naming more secrets than an environment can hold, so an
@@ -214,76 +223,92 @@ func (s *SecretServer) setSecretsOnce(
 
 	var response *secretv1.SetSecretsResponse
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		response = &secretv1.SetSecretsResponse{Versions: make([]*secretv1.SecretVersion, 0, len(names))}
-		locked, revision, lockErr := s.lockTarget(ctx, qtx, target)
-		if lockErr != nil {
-			return lockErr
-		}
-		if !bytes.Equal(locked.WrappedDek, key.WrappedDek) {
-			return errKeyChanged
-		}
-		existing, listErr := qtx.ListSecretCiphertexts(ctx, genDb.ListSecretCiphertextsParams{
-			EnvironmentID: target.env.ID, Names: names,
-		})
-		if listErr != nil {
-			return fmt.Errorf("list secret ciphertexts: %w", listErr)
-		}
-		current := make(map[string]genDb.ListSecretCiphertextsRow, len(existing))
-		for _, row := range existing {
-			current[row.Name] = row
-		}
-
-		params := genDb.UpsertSecretsParams{
-			EnvironmentID: target.env.ID,
-			AuditID:       uuid.Must(uuid.NewV7()),
-		}
-		added := int64(0)
-		for _, name := range names {
-			row, found := current[name]
-			if found {
-				same, sameErr := storedValueEquals(dek, target, row, values[name])
-				if sameErr != nil {
-					return sameErr
-				}
-				if same {
-					response.Versions = append(
-						response.Versions,
-						&secretv1.SecretVersion{Name: name, Version: row.Version},
-					)
-					continue
-				}
-			}
-			if !found {
-				added++
-			}
-			version := row.Version + 1
-			nonce, ciphertext, sealErr := secretkeys.Seal(dek, []byte(values[name]), target.aad(name, version))
-			if sealErr != nil {
-				return fmt.Errorf("seal %s: %w", name, sealErr)
-			}
-			params.Names = append(params.Names, name)
-			params.Versions = append(params.Versions, version)
-			params.Nonces = append(params.Nonces, nonce)
-			params.Ciphertexts = append(params.Ciphertexts, ciphertext)
-			params.FormatVersions = append(params.FormatVersions, secretFormatVersion)
-			response.Versions = append(response.Versions, &secretv1.SecretVersion{Name: name, Version: version})
-		}
-
-		if len(params.Names) == 0 {
-			response.Revision = revision
-			return nil
-		}
-		users, usersErr := secretUsers(ctx, qtx, target.env)
-		if usersErr != nil {
-			return usersErr
-		}
-		response.UsedBy = usersOf(users, params.Names)
-		return s.writeSecrets(ctx, qtx, target, revision, params, added, response)
+		var storeErr error
+		response, storeErr = s.storeSecrets(ctx, qtx, target, key, dek, names, values)
+		return storeErr
 	})
 	if err != nil {
 		return nil, err
 	}
 	return response, nil
+}
+
+// storeSecrets seals and stores values under the environment's data key, which key wraps. It fails with
+// errKeyChanged when the environment's key is another one by now.
+func (s *SecretServer) storeSecrets(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	target secretTarget,
+	key genDb.EnvironmentKey,
+	dek []byte,
+	names []string,
+	values map[string]string,
+) (*secretv1.SetSecretsResponse, error) {
+	response := &secretv1.SetSecretsResponse{Versions: make([]*secretv1.SecretVersion, 0, len(names))}
+	locked, revision, lockErr := s.lockTarget(ctx, qtx, target)
+	if lockErr != nil {
+		return nil, lockErr
+	}
+	if !bytes.Equal(locked.WrappedDek, key.WrappedDek) {
+		return nil, errKeyChanged
+	}
+	existing, listErr := qtx.ListSecretCiphertexts(ctx, genDb.ListSecretCiphertextsParams{
+		EnvironmentID: target.env.ID, Names: names,
+	})
+	if listErr != nil {
+		return nil, fmt.Errorf("list secret ciphertexts: %w", listErr)
+	}
+	current := make(map[string]genDb.ListSecretCiphertextsRow, len(existing))
+	for _, row := range existing {
+		current[row.Name] = row
+	}
+
+	params := genDb.UpsertSecretsParams{
+		EnvironmentID: target.env.ID,
+		AuditID:       uuid.Must(uuid.NewV7()),
+	}
+	added := int64(0)
+	for _, name := range names {
+		row, found := current[name]
+		if found {
+			same, sameErr := storedValueEquals(dek, target, row, values[name])
+			if sameErr != nil {
+				return nil, sameErr
+			}
+			if same {
+				response.Versions = append(
+					response.Versions,
+					&secretv1.SecretVersion{Name: name, Version: row.Version},
+				)
+				continue
+			}
+		}
+		if !found {
+			added++
+		}
+		version := row.Version + 1
+		nonce, ciphertext, sealErr := secretkeys.Seal(dek, []byte(values[name]), target.aad(name, version))
+		if sealErr != nil {
+			return nil, fmt.Errorf("seal %s: %w", name, sealErr)
+		}
+		params.Names = append(params.Names, name)
+		params.Versions = append(params.Versions, version)
+		params.Nonces = append(params.Nonces, nonce)
+		params.Ciphertexts = append(params.Ciphertexts, ciphertext)
+		params.FormatVersions = append(params.FormatVersions, secretFormatVersion)
+		response.Versions = append(response.Versions, &secretv1.SecretVersion{Name: name, Version: version})
+	}
+
+	if len(params.Names) == 0 {
+		response.Revision = revision
+		return response, nil
+	}
+	users, usersErr := secretUsers(ctx, qtx, target.env)
+	if usersErr != nil {
+		return nil, usersErr
+	}
+	response.UsedBy = usersOf(users, params.Names)
+	return response, s.writeSecrets(ctx, qtx, target, revision, params, added, response)
 }
 
 func (s *SecretServer) writeSecrets(

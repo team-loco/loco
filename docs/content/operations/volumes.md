@@ -39,13 +39,21 @@ loco volume create pgdata --region us-ca-1 --size 10Gi --env production
 
 ## Run a database
 
-Each database image keeps its data in its own folder and runs as its own user. These settings work with the official images:
+The API sets up PostgreSQL 18, Redis 8 or MongoDB 8 in one call, `DatabaseService.CreateDatabase`, which takes a name, an environment, a region and a disk size. For the name `orders-db` it creates:
+
+- the service `orders-db`, with one replica and no public address
+- the volume `orders-db-data`
+- the [secret](variables.md) `ORDERS_DB_PASSWORD` with a generated password
+
+If one of the three names is taken, or the region has no room, it creates nothing. Other services of the environment connect with `${{ orders-db.DATABASE_URL }}`, or `REDIS_URL` or `MONGO_URL` for the other two. Deleting the service keeps the volume and the secret, because the files still need that password.
+
+To set a database up yourself, start from its image. Each image keeps its data in its own folder and runs as its own user. These settings work with the official images:
 
 | Image | `path` | `user` | Also set |
 |---|---|---|---|
 | `postgres:18` and newer | `/var/lib/postgresql` | `999` | |
 | `postgres:17` and older | `/var/lib/postgresql/data` | `999` | `PGDATA: /var/lib/postgresql/data/pgdata` in `env` |
-| `redis:8` | `/data` | `999` | `args: [redis-server, --appendonly, "yes"]`, so Redis writes every change to the volume |
+| `redis:8` | `/data` | `999` | The `args` below: Redis writes every change to the volume and asks for a password |
 | `mongo:8` | `/data/db` | `999` | |
 
 The Alpine variants, such as `postgres:18-alpine`, can use other user numbers. Print the number of an image with `docker run --rm --entrypoint id <image> postgres`, or with `redis` in place of `postgres`.
@@ -59,8 +67,10 @@ services:
   cache:
     image: redis:8
     port: 6379
-    args: [redis-server, --appendonly, "yes"]
+    args: [redis-server, --appendonly, "yes", --requirepass, $(REDIS_PASSWORD)]
     volume: { name: cache-data, path: /data, user: 999 }
+    env:
+      REDIS_PASSWORD: "${{ secrets.REDIS_PASSWORD }}"
     regions:
       us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
 ```
@@ -89,7 +99,7 @@ Leave out `domains`, so the database gets no public address. A service of the sa
       DATABASE_URL: "postgres://postgres:${{ secrets.POSTGRES_PASSWORD }}@postgres:5432/postgres"
 ```
 
-The passwords above are [secrets](variables.md); store them with `loco secret set` before the first deploy. A database reads them only when it starts on an empty volume, so changing the secret later does not change the password inside the database.
+The passwords above are [secrets](variables.md); store them with `loco secret set` before the first deploy. PostgreSQL and MongoDB read the password only when they start on an empty volume, so changing the secret later does not change the password inside the database. Redis reads it at every start.
 
 ## What a volume changes for its service or job
 

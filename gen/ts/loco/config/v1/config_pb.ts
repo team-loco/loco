@@ -6,6 +6,8 @@ import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobu
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Duration, DurationJson } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_duration } from "@bufbuild/protobuf/wkt";
+import type { DatabaseEngine, DatabaseEngineJson } from "../../database/v1/database_pb";
+import { file_loco_database_v1_database } from "../../database/v1/database_pb";
 import type { BucketCorsRule, BucketCorsRuleJson } from "../../deployment/v1/bucket_pb";
 import { file_loco_deployment_v1_bucket } from "../../deployment/v1/bucket_pb";
 import type { FailurePolicy, FailurePolicyJson, HealthCheckConfig, HealthCheckConfigJson, ObservabilityConfig, ObservabilityConfigJson } from "../../deployment/v1/deployment_pb";
@@ -16,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/config/v1/config.proto.
  */
 export const file_loco_config_v1_config: GenFile = /*@__PURE__*/
-  fileDesc("Chtsb2NvL2NvbmZpZy92MS9jb25maWcucHJvdG8SDmxvY28uY29uZmlnLnYxIhIKEEdldENvbmZpZ1JlcXVlc3QimQYKEUdldENvbmZpZ1Jlc3BvbnNlEj4KEHNlcnZpY2VfZGVmYXVsdHMYASABKAsyJC5sb2NvLmNvbmZpZy52MS5EZWZhdWx0U2VydmljZUNvbmZpZxIXCg9taW5fY2xpX3ZlcnNpb24YAiABKAkSEgoKc2NoZW1hX3VybBgEIAEoCRIqCglvcmdfbGlua3MYBSADKAsyFy5sb2NvLmNvbmZpZy52MS5PcmdMaW5rEiYKHmFwaV90b2tlbl9tYXhfbGlmZXRpbWVfc2Vjb25kcxgGIAEoAxIvCgtzaXplX2xpbWl0cxgHIAEoCzIaLmxvY28uY29uZmlnLnYxLlNpemVMaW1pdHMSMQoMY291bnRfbGltaXRzGAggASgLMhsubG9jby5jb25maWcudjEuQ291bnRMaW1pdHMSOwoRaGlzdG9yeV9yZXRlbnRpb24YCSABKAsyIC5sb2NvLmNvbmZpZy52MS5IaXN0b3J5UmV0ZW50aW9uEhMKC2FwaV92ZXJzaW9uGAsgASgJEhgKEHdlYl9hdXRoX2VuYWJsZWQYDCABKAgSFgoOZGVmYXVsdF9yZWdpb24YDSABKAkSNwoPZGVwbG95bWVudF9tb2RlGA4gASgOMh4ubG9jby5jb25maWcudjEuRGVwbG95bWVudE1vZGUSNgoMam9iX2RlZmF1bHRzGA8gASgLMiAubG9jby5jb25maWcudjEuRGVmYXVsdEpvYkNvbmZpZxIdChVzeXN0ZW1fcmV0ZW50aW9uX2RheXMYECABKAUSNwoUYnVja2V0X2xpbmtfbGlmZXRpbWUYEiABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SQAoUYnVja2V0X2NvcnNfZGVmYXVsdHMYEyABKAsyIi5sb2NvLmRlcGxveW1lbnQudjEuQnVja2V0Q29yc1J1bGUSMwoQdm9sdW1lX3JldGVudGlvbhgUIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbkoECBEQElIVYnVja2V0X21heF9zaXplX2J5dGVzIukBChBEZWZhdWx0Sm9iQ29uZmlnEgsKA2NwdRgBIAEoCRIOCgZtZW1vcnkYAiABKAkSFwoPdGltZW91dF9zZWNvbmRzGAMgASgFEg8KB3JldHJpZXMYBCABKAUSHAoUbWluX2ludGVydmFsX3NlY29uZHMYBSABKAUSPgoNb2JzZXJ2YWJpbGl0eRgGIAEoCzInLmxvY28uZGVwbG95bWVudC52MS5PYnNlcnZhYmlsaXR5Q29uZmlnEhsKE21heF90aW1lb3V0X3NlY29uZHMYByABKAUSEwoLbWF4X3JldHJpZXMYCCABKAUiYAoQSGlzdG9yeVJldGVudGlvbhIhChlidWlsZF9pbWFnZXNfcGVyX3Jlc291cmNlGAEgASgFEikKBmV2ZW50cxgCIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbiL4BAoLQ291bnRMaW1pdHMSFQoNb3Jnc19wZXJfdXNlchgBIAEoBRIaChJ3b3Jrc3BhY2VzX3Blcl9vcmcYAiABKAUSFwoPbWVtYmVyc19wZXJfb3JnGAMgASgFEhsKE2ludml0YXRpb25zX3Blcl9vcmcYBCABKAUSIgoaZW52aXJvbm1lbnRzX3Blcl93b3Jrc3BhY2UYBSABKAUSHwoXcmVzb3VyY2VzX3Blcl93b3Jrc3BhY2UYBiABKAUSHgoWd2ViaG9va3NfcGVyX3dvcmtzcGFjZRgHIAEoBRIZChF0b2tlbnNfcGVyX2VudGl0eRgIIAEoBRIfChdzZWNyZXRzX3Blcl9lbnZpcm9ubWVudBgKIAEoBRIaChJkZXBsb3ltZW50X2hpc3RvcnkYCyABKAUSFQoNYnVpbGRfaGlzdG9yeRgMIAEoBRIaChJsb2dfcmV0ZW50aW9uX2RheXMYDSABKAUSHAoUdHJhY2VfcmV0ZW50aW9uX2RheXMYDiABKAUSHQoVbWV0cmljX3JldGVudGlvbl9kYXlzGA8gASgFEiQKHGV4cGlyZWRfdG9rZW5fcmV0ZW50aW9uX2RheXMYECABKAUSGQoRc2VydmljZXNfcGVyX2ZpbGUYESABKAUSFwoPam9iX3J1bl9oaXN0b3J5GBIgASgFEhoKEmJ1Y2tldF9zdG9yYWdlX2dpYhgTIAEoBRIeChZwcmV2aWV3c19wZXJfd29ya3NwYWNlGBQgASgFEiEKGWNvbmN1cnJlbnRfYnVpbGRzX3Blcl9vcmcYFSABKAUSGgoSdm9sdW1lX3N0b3JhZ2VfZ2liGBYgASgFIpwBCgpTaXplTGltaXRzEhYKDm1pbl9jcHVfbWlsbGlzGAEgASgFEhYKDm1heF9jcHVfbWlsbGlzGAIgASgFEhgKEG1pbl9tZW1vcnlfYnl0ZXMYAyABKAMSGAoQbWF4X21lbW9yeV9ieXRlcxgEIAEoAxIUCgxtaW5fcmVwbGljYXMYBSABKAUSFAoMbWF4X3JlcGxpY2FzGAYgASgFIiUKB09yZ0xpbmsSDQoFbGFiZWwYASABKAkSCwoDdXJsGAIgASgJIqsCChREZWZhdWx0U2VydmljZUNvbmZpZxI7CgxoZWFsdGhfY2hlY2sYASABKAsyJS5sb2NvLmRlcGxveW1lbnQudjEuSGVhbHRoQ2hlY2tDb25maWcSCwoDY3B1GAIgASgJEg4KBm1lbW9yeRgDIAEoCRIUCgxtaW5fcmVwbGljYXMYBCABKAUSFAoMbWF4X3JlcGxpY2FzGAUgASgFEhIKCmNwdV90YXJnZXQYCCABKAUSPgoNb2JzZXJ2YWJpbGl0eRgJIAEoCzInLmxvY28uZGVwbG95bWVudC52MS5PYnNlcnZhYmlsaXR5Q29uZmlnEjkKDmZhaWx1cmVfcG9saWN5GAsgASgLMiEubG9jby5kZXBsb3ltZW50LnYxLkZhaWx1cmVQb2xpY3kqkwEKDkRlcGxveW1lbnRNb2RlEh8KG0RFUExPWU1FTlRfTU9ERV9VTlNQRUNJRklFRBAAEh8KG0RFUExPWU1FTlRfTU9ERV9TRUxGX0hPU1RFRBABEh0KGURFUExPWU1FTlRfTU9ERV9ERURJQ0FURUQQAhIgChxERVBMT1lNRU5UX01PREVfTVVMVElfVEVOQU5UEAMyZgoNQ29uZmlnU2VydmljZRJVCglHZXRDb25maWcSIC5sb2NvLmNvbmZpZy52MS5HZXRDb25maWdSZXF1ZXN0GiEubG9jby5jb25maWcudjEuR2V0Q29uZmlnUmVzcG9uc2UiA5ACAUI6WjhnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2NvbmZpZy92MTtjb25maWd2MWIGcHJvdG8z", [file_google_protobuf_duration, file_loco_deployment_v1_bucket, file_loco_deployment_v1_deployment]);
+  fileDesc("Chtsb2NvL2NvbmZpZy92MS9jb25maWcucHJvdG8SDmxvY28uY29uZmlnLnYxIhIKEEdldENvbmZpZ1JlcXVlc3QizAYKEUdldENvbmZpZ1Jlc3BvbnNlEj4KEHNlcnZpY2VfZGVmYXVsdHMYASABKAsyJC5sb2NvLmNvbmZpZy52MS5EZWZhdWx0U2VydmljZUNvbmZpZxIXCg9taW5fY2xpX3ZlcnNpb24YAiABKAkSEgoKc2NoZW1hX3VybBgEIAEoCRIqCglvcmdfbGlua3MYBSADKAsyFy5sb2NvLmNvbmZpZy52MS5PcmdMaW5rEiYKHmFwaV90b2tlbl9tYXhfbGlmZXRpbWVfc2Vjb25kcxgGIAEoAxIvCgtzaXplX2xpbWl0cxgHIAEoCzIaLmxvY28uY29uZmlnLnYxLlNpemVMaW1pdHMSMQoMY291bnRfbGltaXRzGAggASgLMhsubG9jby5jb25maWcudjEuQ291bnRMaW1pdHMSOwoRaGlzdG9yeV9yZXRlbnRpb24YCSABKAsyIC5sb2NvLmNvbmZpZy52MS5IaXN0b3J5UmV0ZW50aW9uEhMKC2FwaV92ZXJzaW9uGAsgASgJEhgKEHdlYl9hdXRoX2VuYWJsZWQYDCABKAgSFgoOZGVmYXVsdF9yZWdpb24YDSABKAkSNwoPZGVwbG95bWVudF9tb2RlGA4gASgOMh4ubG9jby5jb25maWcudjEuRGVwbG95bWVudE1vZGUSNgoMam9iX2RlZmF1bHRzGA8gASgLMiAubG9jby5jb25maWcudjEuRGVmYXVsdEpvYkNvbmZpZxIdChVzeXN0ZW1fcmV0ZW50aW9uX2RheXMYECABKAUSNwoUYnVja2V0X2xpbmtfbGlmZXRpbWUYEiABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SQAoUYnVja2V0X2NvcnNfZGVmYXVsdHMYEyABKAsyIi5sb2NvLmRlcGxveW1lbnQudjEuQnVja2V0Q29yc1J1bGUSMwoQdm9sdW1lX3JldGVudGlvbhgUIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIxCglkYXRhYmFzZXMYFSADKAsyHi5sb2NvLmNvbmZpZy52MS5EYXRhYmFzZUNvbmZpZ0oECBEQElIVYnVja2V0X21heF9zaXplX2J5dGVzIooBCg5EYXRhYmFzZUNvbmZpZxIwCgZlbmdpbmUYASABKA4yIC5sb2NvLmRhdGFiYXNlLnYxLkRhdGFiYXNlRW5naW5lEg8KB3ZlcnNpb24YAiABKAkSCwoDY3B1GAMgASgJEg4KBm1lbW9yeRgEIAEoCRIYChBkZWZhdWx0X2Rpc2tfZ2liGAUgASgFIukBChBEZWZhdWx0Sm9iQ29uZmlnEgsKA2NwdRgBIAEoCRIOCgZtZW1vcnkYAiABKAkSFwoPdGltZW91dF9zZWNvbmRzGAMgASgFEg8KB3JldHJpZXMYBCABKAUSHAoUbWluX2ludGVydmFsX3NlY29uZHMYBSABKAUSPgoNb2JzZXJ2YWJpbGl0eRgGIAEoCzInLmxvY28uZGVwbG95bWVudC52MS5PYnNlcnZhYmlsaXR5Q29uZmlnEhsKE21heF90aW1lb3V0X3NlY29uZHMYByABKAUSEwoLbWF4X3JldHJpZXMYCCABKAUiYAoQSGlzdG9yeVJldGVudGlvbhIhChlidWlsZF9pbWFnZXNfcGVyX3Jlc291cmNlGAEgASgFEikKBmV2ZW50cxgCIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbiL4BAoLQ291bnRMaW1pdHMSFQoNb3Jnc19wZXJfdXNlchgBIAEoBRIaChJ3b3Jrc3BhY2VzX3Blcl9vcmcYAiABKAUSFwoPbWVtYmVyc19wZXJfb3JnGAMgASgFEhsKE2ludml0YXRpb25zX3Blcl9vcmcYBCABKAUSIgoaZW52aXJvbm1lbnRzX3Blcl93b3Jrc3BhY2UYBSABKAUSHwoXcmVzb3VyY2VzX3Blcl93b3Jrc3BhY2UYBiABKAUSHgoWd2ViaG9va3NfcGVyX3dvcmtzcGFjZRgHIAEoBRIZChF0b2tlbnNfcGVyX2VudGl0eRgIIAEoBRIfChdzZWNyZXRzX3Blcl9lbnZpcm9ubWVudBgKIAEoBRIaChJkZXBsb3ltZW50X2hpc3RvcnkYCyABKAUSFQoNYnVpbGRfaGlzdG9yeRgMIAEoBRIaChJsb2dfcmV0ZW50aW9uX2RheXMYDSABKAUSHAoUdHJhY2VfcmV0ZW50aW9uX2RheXMYDiABKAUSHQoVbWV0cmljX3JldGVudGlvbl9kYXlzGA8gASgFEiQKHGV4cGlyZWRfdG9rZW5fcmV0ZW50aW9uX2RheXMYECABKAUSGQoRc2VydmljZXNfcGVyX2ZpbGUYESABKAUSFwoPam9iX3J1bl9oaXN0b3J5GBIgASgFEhoKEmJ1Y2tldF9zdG9yYWdlX2dpYhgTIAEoBRIeChZwcmV2aWV3c19wZXJfd29ya3NwYWNlGBQgASgFEiEKGWNvbmN1cnJlbnRfYnVpbGRzX3Blcl9vcmcYFSABKAUSGgoSdm9sdW1lX3N0b3JhZ2VfZ2liGBYgASgFIpwBCgpTaXplTGltaXRzEhYKDm1pbl9jcHVfbWlsbGlzGAEgASgFEhYKDm1heF9jcHVfbWlsbGlzGAIgASgFEhgKEG1pbl9tZW1vcnlfYnl0ZXMYAyABKAMSGAoQbWF4X21lbW9yeV9ieXRlcxgEIAEoAxIUCgxtaW5fcmVwbGljYXMYBSABKAUSFAoMbWF4X3JlcGxpY2FzGAYgASgFIiUKB09yZ0xpbmsSDQoFbGFiZWwYASABKAkSCwoDdXJsGAIgASgJIqsCChREZWZhdWx0U2VydmljZUNvbmZpZxI7CgxoZWFsdGhfY2hlY2sYASABKAsyJS5sb2NvLmRlcGxveW1lbnQudjEuSGVhbHRoQ2hlY2tDb25maWcSCwoDY3B1GAIgASgJEg4KBm1lbW9yeRgDIAEoCRIUCgxtaW5fcmVwbGljYXMYBCABKAUSFAoMbWF4X3JlcGxpY2FzGAUgASgFEhIKCmNwdV90YXJnZXQYCCABKAUSPgoNb2JzZXJ2YWJpbGl0eRgJIAEoCzInLmxvY28uZGVwbG95bWVudC52MS5PYnNlcnZhYmlsaXR5Q29uZmlnEjkKDmZhaWx1cmVfcG9saWN5GAsgASgLMiEubG9jby5kZXBsb3ltZW50LnYxLkZhaWx1cmVQb2xpY3kqkwEKDkRlcGxveW1lbnRNb2RlEh8KG0RFUExPWU1FTlRfTU9ERV9VTlNQRUNJRklFRBAAEh8KG0RFUExPWU1FTlRfTU9ERV9TRUxGX0hPU1RFRBABEh0KGURFUExPWU1FTlRfTU9ERV9ERURJQ0FURUQQAhIgChxERVBMT1lNRU5UX01PREVfTVVMVElfVEVOQU5UEAMyZgoNQ29uZmlnU2VydmljZRJVCglHZXRDb25maWcSIC5sb2NvLmNvbmZpZy52MS5HZXRDb25maWdSZXF1ZXN0GiEubG9jby5jb25maWcudjEuR2V0Q29uZmlnUmVzcG9uc2UiA5ACAUI6WjhnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2NvbmZpZy92MTtjb25maWd2MWIGcHJvdG8z", [file_google_protobuf_duration, file_loco_database_v1_database, file_loco_deployment_v1_bucket, file_loco_deployment_v1_deployment]);
 
 /**
  * @generated from message loco.config.v1.GetConfigRequest
@@ -145,6 +147,13 @@ export type GetConfigResponse = Message<"loco.config.v1.GetConfigResponse"> & {
    * @generated from field: google.protobuf.Duration volume_retention = 20;
    */
   volumeRetention?: Duration | undefined;
+
+  /**
+   * databases are the engines CreateDatabase sets up, in the order to show them.
+   *
+   * @generated from field: repeated loco.config.v1.DatabaseConfig databases = 21;
+   */
+  databases: DatabaseConfig[];
 };
 
 /**
@@ -255,6 +264,13 @@ export type GetConfigResponseJson = {
    * @generated from field: google.protobuf.Duration volume_retention = 20;
    */
   volumeRetention?: DurationJson;
+
+  /**
+   * databases are the engines CreateDatabase sets up, in the order to show them.
+   *
+   * @generated from field: repeated loco.config.v1.DatabaseConfig databases = 21;
+   */
+  databases?: DatabaseConfigJson[];
 };
 
 /**
@@ -263,6 +279,93 @@ export type GetConfigResponseJson = {
  */
 export const GetConfigResponseSchema: GenMessage<GetConfigResponse, {jsonType: GetConfigResponseJson}> = /*@__PURE__*/
   messageDesc(file_loco_config_v1_config, 1);
+
+/**
+ * DatabaseConfig is the version a new database of an engine runs and the sizes it starts with.
+ *
+ * @generated from message loco.config.v1.DatabaseConfig
+ */
+export type DatabaseConfig = Message<"loco.config.v1.DatabaseConfig"> & {
+  /**
+   * @generated from field: loco.database.v1.DatabaseEngine engine = 1;
+   */
+  engine: DatabaseEngine;
+
+  /**
+   * e.g., "18"
+   *
+   * @generated from field: string version = 2;
+   */
+  version: string;
+
+  /**
+   * e.g., "500m"
+   *
+   * @generated from field: string cpu = 3;
+   */
+  cpu: string;
+
+  /**
+   * e.g., "1Gi"
+   *
+   * @generated from field: string memory = 4;
+   */
+  memory: string;
+
+  /**
+   * The size to suggest for the volume, in gibibytes.
+   *
+   * @generated from field: int32 default_disk_gib = 5;
+   */
+  defaultDiskGib: number;
+};
+
+/**
+ * DatabaseConfig is the version a new database of an engine runs and the sizes it starts with.
+ *
+ * @generated from message loco.config.v1.DatabaseConfig
+ */
+export type DatabaseConfigJson = {
+  /**
+   * @generated from field: loco.database.v1.DatabaseEngine engine = 1;
+   */
+  engine?: DatabaseEngineJson;
+
+  /**
+   * e.g., "18"
+   *
+   * @generated from field: string version = 2;
+   */
+  version?: string;
+
+  /**
+   * e.g., "500m"
+   *
+   * @generated from field: string cpu = 3;
+   */
+  cpu?: string;
+
+  /**
+   * e.g., "1Gi"
+   *
+   * @generated from field: string memory = 4;
+   */
+  memory?: string;
+
+  /**
+   * The size to suggest for the volume, in gibibytes.
+   *
+   * @generated from field: int32 default_disk_gib = 5;
+   */
+  defaultDiskGib?: number;
+};
+
+/**
+ * Describes the message loco.config.v1.DatabaseConfig.
+ * Use `create(DatabaseConfigSchema)` to create a new message.
+ */
+export const DatabaseConfigSchema: GenMessage<DatabaseConfig, {jsonType: DatabaseConfigJson}> = /*@__PURE__*/
+  messageDesc(file_loco_config_v1_config, 2);
 
 /**
  * DefaultJobConfig holds the values a job runs with when it sets none, and the shortest
@@ -381,7 +484,7 @@ export type DefaultJobConfigJson = {
  * Use `create(DefaultJobConfigSchema)` to create a new message.
  */
 export const DefaultJobConfigSchema: GenMessage<DefaultJobConfig, {jsonType: DefaultJobConfigJson}> = /*@__PURE__*/
-  messageDesc(file_loco_config_v1_config, 2);
+  messageDesc(file_loco_config_v1_config, 3);
 
 /**
  * @generated from message loco.config.v1.HistoryRetention
@@ -428,7 +531,7 @@ export type HistoryRetentionJson = {
  * Use `create(HistoryRetentionSchema)` to create a new message.
  */
 export const HistoryRetentionSchema: GenMessage<HistoryRetention, {jsonType: HistoryRetentionJson}> = /*@__PURE__*/
-  messageDesc(file_loco_config_v1_config, 3);
+  messageDesc(file_loco_config_v1_config, 4);
 
 /**
  * CountLimits cap how many of each thing can exist. A create past a cap fails with
@@ -733,7 +836,7 @@ export type CountLimitsJson = {
  * Use `create(CountLimitsSchema)` to create a new message.
  */
 export const CountLimitsSchema: GenMessage<CountLimits, {jsonType: CountLimitsJson}> = /*@__PURE__*/
-  messageDesc(file_loco_config_v1_config, 4);
+  messageDesc(file_loco_config_v1_config, 5);
 
 /**
  * SizeLimits are the inclusive bounds a service's CPU, memory and replica counts must
@@ -816,7 +919,7 @@ export type SizeLimitsJson = {
  * Use `create(SizeLimitsSchema)` to create a new message.
  */
 export const SizeLimitsSchema: GenMessage<SizeLimits, {jsonType: SizeLimitsJson}> = /*@__PURE__*/
-  messageDesc(file_loco_config_v1_config, 5);
+  messageDesc(file_loco_config_v1_config, 6);
 
 /**
  * @generated from message loco.config.v1.OrgLink
@@ -853,7 +956,7 @@ export type OrgLinkJson = {
  * Use `create(OrgLinkSchema)` to create a new message.
  */
 export const OrgLinkSchema: GenMessage<OrgLink, {jsonType: OrgLinkJson}> = /*@__PURE__*/
-  messageDesc(file_loco_config_v1_config, 6);
+  messageDesc(file_loco_config_v1_config, 7);
 
 /**
  * DefaultServiceConfig contains default values for service deployments.
@@ -976,7 +1079,7 @@ export type DefaultServiceConfigJson = {
  * Use `create(DefaultServiceConfigSchema)` to create a new message.
  */
 export const DefaultServiceConfigSchema: GenMessage<DefaultServiceConfig, {jsonType: DefaultServiceConfigJson}> = /*@__PURE__*/
-  messageDesc(file_loco_config_v1_config, 7);
+  messageDesc(file_loco_config_v1_config, 8);
 
 /**
  * DeploymentMode says who runs a Loco install and who shares it.

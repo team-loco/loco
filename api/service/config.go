@@ -152,5 +152,6 @@ func (s *ConfigServer) GetConfig(
 			MaxRetries:         locoControllerV1.MaxJobRetries,
 		},
 		BucketCorsDefaults: servicedefaults.BucketCORS(),
+		Databases:          databaseDefaults(),
 	}, nil
 }

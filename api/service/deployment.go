@@ -517,7 +517,7 @@ func (s *DeploymentServer) deployService(
 	if len(regions) == 0 {
 		regions = regiontarget.Enabled(resourceSpec.GetService().GetRegions())
 	}
-	if err = settleVolume(ctx, s.authz, config, requestSpec, d); err != nil {
+	if err = settleVolume(ctx, authz.New(qtx), config, requestSpec, d); err != nil {
 		return uuid.Nil, err
 	}
 	targets, err := deploymentTargets(

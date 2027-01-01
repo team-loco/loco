@@ -3,6 +3,7 @@ syntax = "proto3";
 package loco.config.v1;
 
 import "google/protobuf/duration.proto";
+import "loco/database/v1/database.proto";
 import "loco/deployment/v1/bucket.proto";
 import "loco/deployment/v1/deployment.proto";
 
@@ -49,6 +50,18 @@ message GetConfigResponse {
   deployment.v1.BucketCorsRule bucket_cors_defaults = 19;
   // volume_retention is how long a deleted volume can be restored before its disk is deleted.
   google.protobuf.Duration volume_retention = 20;
+  // databases are the engines CreateDatabase sets up, in the order to show them.
+  repeated DatabaseConfig databases = 21;
+}
+
+// DatabaseConfig is the version a new database of an engine runs and the sizes it starts with.
+message DatabaseConfig {
+  database.v1.DatabaseEngine engine = 1;
+  string version = 2; // e.g., "18"
+  string cpu = 3; // e.g., "500m"
+  string memory = 4; // e.g., "1Gi"
+  // The size to suggest for the volume, in gibibytes.
+  int32 default_disk_gib = 5;
 }
 
 // DefaultJobConfig holds the values a job runs with when it sets none, and the shortest
