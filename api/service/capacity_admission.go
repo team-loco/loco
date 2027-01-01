@@ -93,12 +93,11 @@ type runningReplica struct {
 }
 
 // admitInPlace checks that the node of the replaced replica has room for what the new one takes beyond
-// it, and admits that much. What the latest report does not show of the replaced replica is held, and the
-// new hold takes its place.
+// it, and admits that much. A hold of the replaced replica that this deploy cancels goes into the new one.
 func (d regionDemand) admitInPlace(room capacity.Room, size capacity.Replica) (capacity.Hold, error) {
 	reported := d.replaced.size
 	room.Holds = slices.DeleteFunc(slices.Clone(room.Holds), func(hold capacity.Hold) bool {
-		if hold.Deployment != d.replaced.deployment {
+		if hold.Deployment != d.replaced.deployment || hold.CanceledBy != d.service {
 			return false
 		}
 		reported.CPU -= hold.Replica.CPU

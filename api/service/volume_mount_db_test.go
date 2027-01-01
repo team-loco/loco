@@ -425,25 +425,32 @@ func TestAServiceWithAVolumeGrowsOnlyIntoRoomOnItsNode(t *testing.T) {
 
 func TestGrowingAgainBeforeANodeReportHoldsTheWholeDifference(t *testing.T) {
 	t.Parallel()
-	f := newVolumeFixture(t)
-	seedDeployment(t, f.deployFixture, sameRegionSpec)
-	if err := f.deployCPU(t, "200m"); err != nil {
-		t.Fatal(err)
-	}
-	f.reportReplica(t, locoControllerV1.ReplicaServing)
-	f.reportRoom(t, 1000, 400)
-	for _, step := range []struct {
-		cpu  string
-		free int64
-	}{{"300m", 300}, {"400m", 200}, {"400m", 200}} {
-		if err := f.deployCPU(t, step.cpu); err != nil {
-			t.Fatalf("grow to %s: %v", step.cpu, err)
-		}
-		f.wantNodeRoom(t, step.free)
-		f.reportReplica(t, locoControllerV1.ReplicaPulling)
-	}
-	if err := f.deployCPU(t, "601m"); !errors.Is(err, errNoRoom) {
-		t.Errorf("grow past the node = %v, want %v", err, errNoRoom)
+	for name, state := range map[string]locoControllerV1.ReplicaState{
+		"before the replica starts": locoControllerV1.ReplicaPulling,
+		"once the replica serves":   locoControllerV1.ReplicaServing,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newVolumeFixture(t)
+			seedDeployment(t, f.deployFixture, sameRegionSpec)
+			if err := f.deployCPU(t, "200m"); err != nil {
+				t.Fatal(err)
+			}
+			f.reportReplica(t, locoControllerV1.ReplicaServing)
+			f.reportRoom(t, 1000, 400)
+			if err := f.deployCPU(t, "300m"); err != nil {
+				t.Fatal(err)
+			}
+			f.wantNodeRoom(t, 300)
+			f.reportReplica(t, state)
+			if err := f.deployCPU(t, "601m"); !errors.Is(err, errNoRoom) {
+				t.Errorf("grow past the node = %v, want %v", err, errNoRoom)
+			}
+			if err := f.deployCPU(t, "400m"); err != nil {
+				t.Fatal(err)
+			}
+			f.wantNodeRoom(t, 200)
+		})
 	}
 }
 
