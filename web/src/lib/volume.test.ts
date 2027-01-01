@@ -26,7 +26,7 @@ describe("sizeError", () => {
 
 	test("refuses a size below the volume's", () => {
 		expect(sizeError("10", 10)).toBeNull();
-		expect(sizeError("9", 10)).toBe("A volume only grows. Enter at least 10 GiB.");
+		expect(sizeError("9", 10)).toBe("A disk never shrinks. Enter at least 10 GiB.");
 	});
 });
 

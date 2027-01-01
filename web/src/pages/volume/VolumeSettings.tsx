@@ -47,7 +47,7 @@ const SECTIONS: Record<keyof VolumeForm, string> = {
 	size: "Size",
 };
 
-/** The settings of a volume: it grows, and takes a new name and description; its region never changes. */
+/** The settings of a volume: its size, name and description; its region never changes. */
 export function VolumeSettingsView({
 	resource,
 	environmentId,
@@ -90,7 +90,7 @@ export function VolumeSettingsView({
 	const nameProblem = nameEdited
 		? (nameError(form.name.trim(), taken.names) ?? derivedSlugError(form.name.trim(), taken.slugs))
 		: null;
-	const sizeProblem = sizeEdited ? sizeError(form.size, savedSize) : null;
+	const sizeProblem = sizeEdited ? sizeError(form.size, Math.max(1, state?.minSizeGib ?? 1)) : null;
 	let blocked: string | null = null;
 	if (nameEdited && !taken.ready) blocked = "Resource names must load before saving.";
 	else if (nameProblem !== null || sizeProblem !== null) blocked = "Fix the highlighted fields first.";
@@ -154,7 +154,7 @@ export function VolumeSettingsView({
 					<SettingsBlock
 						id="set-size"
 						title="Size"
-						hint={deleting ? "Restore the volume to grow it." : "A volume can grow, and never shrinks."}
+						hint={deleting ? "Restore the volume to grow it." : "A disk can grow, and never shrinks."}
 					>
 						<VolumeSizeInput
 							value={form.size}
