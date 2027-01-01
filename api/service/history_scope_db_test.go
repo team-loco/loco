@@ -35,24 +35,6 @@ func TestPublicHistoryRejectsNilOrganization(t *testing.T) {
 			_, err := audit.ListAudit(ctx, &auditv1.ListAuditRequest{OrgId: uuid.Nil.String()})
 			return err
 		},
-		"event subscription": func(ctx context.Context) error {
-			stream, err := events.StreamEvents(ctx, &eventv1.StreamEventsRequest{OrgId: uuid.Nil.String()})
-			if err != nil {
-				return err
-			}
-			defer stream.Close()
-			_, err = stream.Receive()
-			return err
-		},
-		"audit subscription": func(ctx context.Context) error {
-			stream, err := audit.StreamAudit(ctx, &auditv1.StreamAuditRequest{OrgId: uuid.Nil.String()})
-			if err != nil {
-				return err
-			}
-			defer stream.Close()
-			_, err = stream.Receive()
-			return err
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), time.Second)

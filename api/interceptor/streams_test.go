@@ -20,8 +20,8 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/interceptor/interceptortest"
 	"github.com/team-loco/loco/api/reqctx"
-	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
-	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	"github.com/team-loco/loco/gen/go/loco/deployment/v1/deploymentv1connect"
 )
 
 const streamReleaseWait = 5 * time.Second
@@ -36,7 +36,7 @@ func TestStreamLimitsRefuseStreamsButNotUnaryCalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := newHeldEventClient(t, limiter)
+	client := newHeldWatchClient(t, limiter)
 	cancelFirst := mustOpen(t, client, "alice")
 	mustOpen(t, client, "alice")
 	if _, err := openStream(t, client, "alice"); connect.CodeOf(err) != connect.CodeResourceExhausted {
@@ -46,7 +46,9 @@ func TestStreamLimitsRefuseStreamsButNotUnaryCalls(t *testing.T) {
 	if _, err := openStream(t, client, "carol"); connect.CodeOf(err) != connect.CodeResourceExhausted {
 		t.Fatalf("fourth stream on the replica = %v, want resource_exhausted", err)
 	}
-	if _, err := client.ListEvents(callerContext(t.Context(), "carol"), &eventv1.ListEventsRequest{}); err != nil {
+	if _, err := client.GetDeployment(
+		callerContext(t.Context(), "carol"), &deploymentv1.GetDeploymentRequest{},
+	); err != nil {
 		t.Fatalf("unary call with every stream slot taken: %v", err)
 	}
 	if got, want := streamMetrics(t, reader), map[string]int64{
@@ -103,8 +105,8 @@ func TestStreamLimitsAdmitExactlyTheLimitAtOnce(t *testing.T) {
 	}
 }
 
-// newHeldEventClient serves interceptortest.HeldEvents behind limiter, as the principal its Authorization header names.
-func newHeldEventClient(t *testing.T, limiter *streamLimiter) eventv1connect.EventServiceClient {
+// newHeldWatchClient serves interceptortest.HeldWatches behind limiter, as the principal Authorization names.
+func newHeldWatchClient(t *testing.T, limiter *streamLimiter) deploymentv1connect.DeploymentServiceClient {
 	t.Helper()
 	var mu sync.Mutex
 	entities := map[string]genDb.Entity{}
@@ -123,12 +125,12 @@ func newHeldEventClient(t *testing.T, limiter *streamLimiter) eventv1connect.Eve
 		}
 	}
 	rpcServer := connect.NewServer(NewErrorInterceptor(), principals, limiter.Interceptor())
-	eventv1connect.RegisterEventServiceHandler(rpcServer, interceptortest.HeldEvents{})
+	deploymentv1connect.RegisterDeploymentServiceHandler(rpcServer, interceptortest.HeldWatches{})
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer)
 	httpServer := httptest.NewServer(mux)
 	t.Cleanup(httpServer.Close)
-	return eventv1connect.NewEventServiceClient(
+	return deploymentv1connect.NewDeploymentServiceClient(
 		connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL)),
 	)
 }
@@ -139,13 +141,15 @@ func callerContext(ctx context.Context, caller string) context.Context {
 	return ctx
 }
 
-// openStream opens an event stream as caller and reads its first batch; the stream stays open
+// openStream opens a deployment watch as caller and reads its first message; the stream stays open
 // until the returned cancel or the test's end.
-func openStream(t *testing.T, client eventv1connect.EventServiceClient, caller string) (context.CancelFunc, error) {
+func openStream(
+	t *testing.T, client deploymentv1connect.DeploymentServiceClient, caller string,
+) (context.CancelFunc, error) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(callerContext(t.Context(), caller))
 	t.Cleanup(cancel)
-	stream, err := client.StreamEvents(ctx, &eventv1.StreamEventsRequest{})
+	stream, err := client.WatchDeployment(ctx, &deploymentv1.WatchDeploymentRequest{})
 	if err != nil {
 		return cancel, err
 	}
@@ -158,7 +162,7 @@ func openStream(t *testing.T, client eventv1connect.EventServiceClient, caller s
 	return cancel, err
 }
 
-func mustOpen(t *testing.T, client eventv1connect.EventServiceClient, caller string) context.CancelFunc {
+func mustOpen(t *testing.T, client deploymentv1connect.DeploymentServiceClient, caller string) context.CancelFunc {
 	t.Helper()
 	cancel, err := openStream(t, client, caller)
 	if err != nil {

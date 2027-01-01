@@ -17,8 +17,8 @@ import (
 	"github.com/team-loco/loco/api/interceptor"
 	"github.com/team-loco/loco/api/interceptor/interceptortest"
 	"github.com/team-loco/loco/api/tvm"
-	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
-	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	"github.com/team-loco/loco/gen/go/loco/deployment/v1/deploymentv1connect"
 	"github.com/team-loco/loco/internal/bearer"
 )
 
@@ -48,18 +48,20 @@ func TestAuthenticatedServerCapsStreamsButNotUnaryCalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eventv1connect.RegisterEventServiceHandler(authenticated, interceptortest.HeldEvents{})
+	deploymentv1connect.RegisterDeploymentServiceHandler(authenticated, interceptortest.HeldWatches{})
 	mux := http.NewServeMux()
 	mountRPCServers(mux, base, authenticated)
 	httpServer := httptest.NewServer(mux)
 	t.Cleanup(httpServer.Close)
-	client := eventv1connect.NewEventServiceClient(
+	client := deploymentv1connect.NewDeploymentServiceClient(
 		connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL)),
 	)
 	ctx, info := connect.NewClientContext(t.Context())
 	info.RequestHeader().Set("Authorization", bearer.Header(token))
 	open := func() error {
-		stream, openErr := client.StreamEvents(ctx, &eventv1.StreamEventsRequest{OrgId: uuid.NewString()})
+		stream, openErr := client.WatchDeployment(
+			ctx, &deploymentv1.WatchDeploymentRequest{DeploymentId: uuid.NewString()},
+		)
 		if openErr != nil {
 			return openErr
 		}
@@ -77,7 +79,9 @@ func TestAuthenticatedServerCapsStreamsButNotUnaryCalls(t *testing.T) {
 	if err = open(); connect.CodeOf(err) != connect.CodeResourceExhausted {
 		t.Fatalf("stream past the cap = %v, want resource_exhausted", err)
 	}
-	if _, err = client.ListEvents(ctx, &eventv1.ListEventsRequest{OrgId: uuid.NewString()}); err != nil {
+	if _, err = client.GetDeployment(
+		ctx, &deploymentv1.GetDeploymentRequest{DeploymentId: uuid.NewString()},
+	); err != nil {
 		t.Fatalf("unary call at the stream cap: %v", err)
 	}
 }

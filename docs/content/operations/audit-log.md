@@ -2,7 +2,7 @@
 title: "Audit log"
 ---
 
-The audit log records who did what in an organization, and the installation's own changes. An organization's admins and installation admins read it with `AuditService.ListAudit`, which pages newest first, and follow it live with `StreamAudit`. `loco audit list` prints the same records from the terminal: newest first with their time, principal, action and target, for the current organization or the `--workspace` it names. `--since` and `--until` take a duration ago such as `24h` or an RFC 3339 time, `--actor`, `--actor-type`, `--action` (repeatable) and `--resource` map to the filters below, and `--limit` (50 by default) caps the count. The dashboard's Audit log page shows the same records.
+The audit log records who did what in an organization, and the installation's own changes. An organization's admins and installation admins read it with `AuditService.ListAudit`, which pages newest first and can [check for new records](#new-records). `loco audit list` prints the same records from the terminal: newest first with their time, principal, action and target, for the current organization or the `--workspace` it names. `--since` and `--until` take a duration ago such as `24h` or an RFC 3339 time, `--actor`, `--actor-type`, `--action` (repeatable) and `--resource` map to the filters below, and `--limit` (50 by default) caps the count. The dashboard's Audit log page shows the same records.
 
 The API keeps audit records for `AUDIT_RETENTION` (365 days by default). The retention job deletes an audit record only after that time and only when nothing references it. The same job deletes, after the same time, invitations that were claimed, revoked or expired and [elevations](self-hosting.md#elevation) that ended. The audit records about them stay for their own full time and keep the invited email address and the elevation's reason.
 
@@ -12,7 +12,7 @@ When the API refuses a state-changing call for lack of permission, it writes a `
 
 ## Filters
 
-`ListAudit` and `StreamAudit` keep the records that match every filter they are given:
+`ListAudit` keeps the records that match every filter it is given:
 
 | Field | Keeps |
 | --- | --- |
@@ -27,3 +27,7 @@ When the API refuses a state-changing call for lack of permission, it writes a `
 | `actor_type` | The records of principals of one type: `user`, `api_token` or `system`; any other value is `InvalidArgument`. |
 
 `include_total_count` sets `total_count`, exact up to 10,000.
+
+## New records
+
+A client that shows the log and keeps it current lists it once with `include_follow_cursor`, then calls `ListAudit` every few seconds with the last response's `follow_cursor` as the request's. Each such call returns at most `page_size` of the records saved since, and a new cursor. Call again at once while `more` is set. When `reload` is set the database failed over, and the client lists the log again. Each call checks the caller's permissions, as any other does. `EventService.ListEvents` works the same way.

@@ -15,57 +15,9 @@ RETURNING seq;
 DELETE FROM events
 WHERE seq IN (
     SELECT e.seq FROM events e
-    WHERE e.recorded_at < sqlc.arg('cutoff') AND e.stream_position IS NOT NULL
+    WHERE e.recorded_at < sqlc.arg('cutoff')
     LIMIT sqlc.arg('batch_size')
 );
-
--- name: GetEventStreamPosition :one
-SELECT position FROM event_stream_counter WHERE singleton;
-
--- name: LockEventStreamCounter :one
-SELECT position FROM event_stream_counter WHERE singleton FOR UPDATE;
-
--- name: PublishEvents :one
--- Numbers the unpublished events and audit records together, in seq order.
-WITH unpublished AS (
-    SELECT u.seq FROM (
-        (SELECT seq FROM events WHERE stream_position IS NULL ORDER BY seq LIMIT sqlc.arg('batch_size'))
-        UNION ALL
-        (SELECT seq FROM audit_log WHERE stream_position IS NULL ORDER BY seq LIMIT sqlc.arg('batch_size'))
-    ) u
-    ORDER BY u.seq
-    LIMIT sqlc.arg('batch_size')
-), batch AS (
-    SELECT seq, sqlc.arg('position')::bigint + row_number() OVER (ORDER BY seq) AS position FROM unpublished
-), published_events AS (
-    UPDATE events SET stream_position = batch.position FROM batch WHERE events.seq = batch.seq
-    RETURNING events.stream_position
-), published_audit AS (
-    UPDATE audit_log SET stream_position = batch.position FROM batch WHERE audit_log.seq = batch.seq
-    RETURNING audit_log.stream_position
-)
-UPDATE event_stream_counter
-SET position = COALESCE((
-    SELECT max(p.stream_position) FROM (
-        SELECT stream_position FROM published_events UNION ALL SELECT stream_position FROM published_audit
-    ) p
-), position)
-WHERE singleton
-RETURNING position;
-
--- name: NotifyPublishedRecords :exec
--- Notifies the routing keys of the records published after after_position: the nil UUID, and each record's
--- organization, workspace and resource. The payload names scopes only; streams read the records themselves.
-SELECT pg_notify(k.channel, k.key::text) FROM (
-    SELECT sqlc.arg('events_channel')::text AS channel,
-        unnest(ARRAY[e.org_id, e.workspace_id, e.resource_id, '00000000-0000-0000-0000-000000000000'::uuid]) AS key
-    FROM events e WHERE e.stream_position > sqlc.arg('after_position')::bigint
-    UNION
-    SELECT sqlc.arg('audit_channel')::text,
-        unnest(ARRAY[a.org_id, a.workspace_id, a.resource_id, '00000000-0000-0000-0000-000000000000'::uuid])
-    FROM audit_log a WHERE a.stream_position > sqlc.arg('after_position')::bigint
-) k
-WHERE k.key IS NOT NULL;
 
 -- name: ListEvents :many
 -- The events events_matching selects, newest first.
@@ -76,7 +28,7 @@ FROM events_matching(
     sqlc.narg('workspace_id')::uuid, sqlc.narg('resource_id')::uuid, sqlc.narg('resource_ids')::uuid[],
     sqlc.arg('resources_only')::bool, sqlc.narg('environment_id')::uuid, sqlc.narg('deployment_id')::uuid,
     sqlc.narg('start_time')::timestamptz, sqlc.narg('end_time')::timestamptz,
-    sqlc.narg('after_position')::bigint, sqlc.narg('before_seq')::bigint, sqlc.arg('filter_types')::text[],
+    sqlc.narg('before_seq')::bigint, sqlc.arg('filter_types')::text[],
     sqlc.arg('severities')::text[], sqlc.arg('regions')::text[], sqlc.arg('reasons')::text[],
     sqlc.arg('producers')::text[], sqlc.arg('resources')::text[],
     sqlc.narg('request_id')::text) e
@@ -89,28 +41,6 @@ WHERE sqlc.narg('seqs')::bigint[] IS NULL OR e.seq = ANY(sqlc.narg('seqs')::bigi
 ORDER BY e.seq DESC
 LIMIT sqlc.arg('row_limit');
 
--- name: StreamEvents :many
--- The events events_matching selects, in stream order.
-SELECT e.*, event_severity(e.type, e.data) AS severity, event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator,
-    COALESCE(r.name, '')::text AS resource_name, COALESCE(r.slug, '')::text AS resource_slug
-FROM events_matching(
-    sqlc.narg('org_id')::uuid, sqlc.arg('installation_only')::bool, sqlc.arg('types')::text[],
-    sqlc.narg('workspace_id')::uuid, sqlc.narg('resource_id')::uuid, sqlc.narg('resource_ids')::uuid[],
-    sqlc.arg('resources_only')::bool, sqlc.narg('environment_id')::uuid, sqlc.narg('deployment_id')::uuid,
-    sqlc.narg('start_time')::timestamptz, sqlc.narg('end_time')::timestamptz,
-    sqlc.narg('after_position')::bigint, sqlc.narg('before_seq')::bigint, sqlc.arg('filter_types')::text[],
-    sqlc.arg('severities')::text[], sqlc.arg('regions')::text[], sqlc.arg('reasons')::text[],
-    sqlc.arg('producers')::text[], sqlc.arg('resources')::text[],
-    sqlc.narg('request_id')::text) e
-LEFT JOIN organizations o ON o.id = e.org_id
-LEFT JOIN resources r ON r.id = e.resource_id
-LEFT JOIN builds sb ON e.subject_type = 'build' AND sb.id = e.subject_id
-LEFT JOIN deployments sd ON e.subject_type = 'deployment' AND sd.id = e.subject_id
-LEFT JOIN audit_principals ip ON ip.id = COALESCE(sb.requested_by_audit_id, sd.requested_by_audit_id)
-WHERE sqlc.narg('seqs')::bigint[] IS NULL OR e.seq = ANY(sqlc.narg('seqs')::bigint[])
-ORDER BY e.stream_position
-LIMIT sqlc.arg('row_limit');
-
 -- name: CountEvents :one
 -- Counts the events events_matching selects, at most row_limit of them.
 SELECT count(*) FROM (
@@ -119,7 +49,7 @@ SELECT count(*) FROM (
     sqlc.narg('workspace_id')::uuid, sqlc.narg('resource_id')::uuid, sqlc.narg('resource_ids')::uuid[],
     sqlc.arg('resources_only')::bool, sqlc.narg('environment_id')::uuid, sqlc.narg('deployment_id')::uuid,
     sqlc.narg('start_time')::timestamptz, sqlc.narg('end_time')::timestamptz,
-    sqlc.narg('after_position')::bigint, sqlc.narg('before_seq')::bigint, sqlc.arg('filter_types')::text[],
+    sqlc.narg('before_seq')::bigint, sqlc.arg('filter_types')::text[],
     sqlc.arg('severities')::text[], sqlc.arg('regions')::text[], sqlc.arg('reasons')::text[],
     sqlc.arg('producers')::text[], sqlc.arg('resources')::text[],
     sqlc.narg('request_id')::text) e
@@ -137,7 +67,7 @@ FROM (
     sqlc.narg('workspace_id')::uuid, sqlc.narg('resource_id')::uuid, sqlc.narg('resource_ids')::uuid[],
     sqlc.arg('resources_only')::bool, sqlc.narg('environment_id')::uuid, sqlc.narg('deployment_id')::uuid,
     sqlc.narg('start_time')::timestamptz, sqlc.narg('end_time')::timestamptz,
-    sqlc.narg('after_position')::bigint, sqlc.narg('before_seq')::bigint, '{}', '{}', '{}', '{}', '{}', '{}', NULL) e
+    sqlc.narg('before_seq')::bigint, '{}', '{}', '{}', '{}', '{}', '{}', NULL) e
     LEFT JOIN resources rn ON rn.id = e.resource_id
     ORDER BY e.seq DESC
     LIMIT sqlc.arg('row_limit')

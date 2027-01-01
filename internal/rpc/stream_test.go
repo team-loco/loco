@@ -13,26 +13,28 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/stretchr/testify/require"
 
-	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
-	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	"github.com/team-loco/loco/gen/go/loco/deployment/v1/deploymentv1connect"
 	"github.com/team-loco/loco/internal/rpc/rpctest"
 )
 
-type eventStream = eventv1connect.EventServiceStreamEventsServerStream
+type deploymentStream = deploymentv1connect.DeploymentServiceWatchDeploymentServerStream
 
-type eventServer struct {
-	eventv1connect.UnimplementedEventServiceHandler
+type deploymentServer struct {
+	deploymentv1connect.UnimplementedDeploymentServiceHandler
 
-	stream func(ctx context.Context, stream eventStream) error
+	stream func(ctx context.Context, stream deploymentStream) error
 }
 
-func (s eventServer) StreamEvents(ctx context.Context, _ *eventv1.StreamEventsRequest, stream eventStream) error {
+func (s deploymentServer) WatchDeployment(
+	ctx context.Context, _ *deploymentv1.WatchDeploymentRequest, stream deploymentStream,
+) error {
 	return s.stream(ctx, stream)
 }
 
-func (s eventServer) server() *connect.Server {
+func (s deploymentServer) server() *connect.Server {
 	server := connect.NewServer()
-	eventv1connect.RegisterEventServiceHandler(server, s)
+	deploymentv1connect.RegisterDeploymentServiceHandler(server, s)
 	return server
 }
 
@@ -51,9 +53,9 @@ func TestStreamDropped(t *testing.T) {
 		{"API refusal", func() error { return connect.NewError(connect.CodePermissionDenied, "no") }, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			server := eventServer{stream: func(context.Context, eventStream) error { return test.end() }}
-			client := eventv1connect.NewEventServiceClient(rpctest.HTTP2Client(t, server.server()))
-			stream, err := client.StreamEvents(t.Context(), &eventv1.StreamEventsRequest{})
+			server := deploymentServer{stream: func(context.Context, deploymentStream) error { return test.end() }}
+			client := deploymentv1connect.NewDeploymentServiceClient(rpctest.HTTP2Client(t, server.server()))
+			stream, err := client.WatchDeployment(t.Context(), &deploymentv1.WatchDeploymentRequest{})
 			if err == nil {
 				_, err = stream.Receive()
 			}
@@ -86,9 +88,9 @@ func TestLostConnectionDropsItsStreams(t *testing.T) {
 		},
 		"read fails": func(conn net.Conn, _ *atomic.Bool) error { return conn.Close() },
 	}
-	opens := map[string]func(eventStream) error{
-		"before the response": func(eventStream) error { return nil },
-		"between events":      func(stream eventStream) error { return stream.SendHeaders() },
+	opens := map[string]func(deploymentStream) error{
+		"before the response": func(deploymentStream) error { return nil },
+		"between events":      func(stream deploymentStream) error { return stream.SendHeaders() },
 	}
 	for loss, lose := range losses {
 		for moment, open := range opens {
@@ -97,9 +99,9 @@ func TestLostConnectionDropsItsStreams(t *testing.T) {
 	}
 }
 
-func testLostConnection(t *testing.T, open func(eventStream) error, lose func(net.Conn, *atomic.Bool) error) {
+func testLostConnection(t *testing.T, open func(deploymentStream) error, lose func(net.Conn, *atomic.Bool) error) {
 	t.Helper()
-	server := eventServer{stream: func(ctx context.Context, stream eventStream) error {
+	server := deploymentServer{stream: func(ctx context.Context, stream deploymentStream) error {
 		if err := open(stream); err != nil {
 			return err
 		}
@@ -124,10 +126,10 @@ func testLostConnection(t *testing.T, open func(eventStream) error, lose func(ne
 		dialed <- conn
 		return silentConn{Conn: conn, silent: &silent}, nil
 	}
-	client := NewHTTPClients(&http.Client{Transport: transport}, srv.URL, "").Event
+	client := NewHTTPClients(&http.Client{Transport: transport}, srv.URL, "").Deployment
 	received := make(chan error, 1)
 	go func() {
-		stream, err := client.StreamEvents(t.Context(), &eventv1.StreamEventsRequest{})
+		stream, err := client.WatchDeployment(t.Context(), &deploymentv1.WatchDeploymentRequest{})
 		if err == nil {
 			_, err = stream.Receive()
 		}

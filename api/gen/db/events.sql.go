@@ -21,10 +21,10 @@ FROM (
     $4::uuid, $5::uuid, $6::uuid[],
     $7::bool, $8::uuid, $9::uuid,
     $10::timestamptz, $11::timestamptz,
-    $12::bigint, $13::bigint, '{}', '{}', '{}', '{}', '{}', '{}', NULL) e
+    $12::bigint, '{}', '{}', '{}', '{}', '{}', '{}', NULL) e
     LEFT JOIN resources rn ON rn.id = e.resource_id
     ORDER BY e.seq DESC
-    LIMIT $14
+    LIMIT $13
 ) e
 CROSS JOIN LATERAL (VALUES
     ('type'::text, e.type), ('severity', event_severity(e.type, e.data)), ('region', event_region(e.data)),
@@ -47,7 +47,6 @@ type CountEventFacetsParams struct {
 	DeploymentID     *uuid.UUID  `json:"deploymentId"`
 	StartTime        *time.Time  `json:"startTime"`
 	EndTime          *time.Time  `json:"endTime"`
-	AfterPosition    *int64      `json:"afterPosition"`
 	BeforeSeq        *int64      `json:"beforeSeq"`
 	RowLimit         int32       `json:"rowLimit"`
 }
@@ -72,7 +71,6 @@ func (q *Queries) CountEventFacets(ctx context.Context, arg CountEventFacetsPara
 		arg.DeploymentID,
 		arg.StartTime,
 		arg.EndTime,
-		arg.AfterPosition,
 		arg.BeforeSeq,
 		arg.RowLimit,
 	)
@@ -101,12 +99,12 @@ SELECT count(*) FROM (
     $4::uuid, $5::uuid, $6::uuid[],
     $7::bool, $8::uuid, $9::uuid,
     $10::timestamptz, $11::timestamptz,
-    $12::bigint, $13::bigint, $14::text[],
-    $15::text[], $16::text[], $17::text[],
-    $18::text[], $19::text[],
-    $20::text) e
-    WHERE $21::bigint[] IS NULL OR e.seq = ANY($21::bigint[])
-    LIMIT $22
+    $12::bigint, $13::text[],
+    $14::text[], $15::text[], $16::text[],
+    $17::text[], $18::text[],
+    $19::text) e
+    WHERE $20::bigint[] IS NULL OR e.seq = ANY($20::bigint[])
+    LIMIT $21
 ) capped
 `
 
@@ -122,7 +120,6 @@ type CountEventsParams struct {
 	DeploymentID     *uuid.UUID  `json:"deploymentId"`
 	StartTime        *time.Time  `json:"startTime"`
 	EndTime          *time.Time  `json:"endTime"`
-	AfterPosition    *int64      `json:"afterPosition"`
 	BeforeSeq        *int64      `json:"beforeSeq"`
 	FilterTypes      []string    `json:"filterTypes"`
 	Severities       []string    `json:"severities"`
@@ -149,7 +146,6 @@ func (q *Queries) CountEvents(ctx context.Context, arg CountEventsParams) (int64
 		arg.DeploymentID,
 		arg.StartTime,
 		arg.EndTime,
-		arg.AfterPosition,
 		arg.BeforeSeq,
 		arg.FilterTypes,
 		arg.Severities,
@@ -170,7 +166,7 @@ const deleteEventsBefore = `-- name: DeleteEventsBefore :execrows
 DELETE FROM events
 WHERE seq IN (
     SELECT e.seq FROM events e
-    WHERE e.recorded_at < $1 AND e.stream_position IS NOT NULL
+    WHERE e.recorded_at < $1
     LIMIT $2
 )
 `
@@ -186,17 +182,6 @@ func (q *Queries) DeleteEventsBefore(ctx context.Context, arg DeleteEventsBefore
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const getEventStreamPosition = `-- name: GetEventStreamPosition :one
-SELECT position FROM event_stream_counter WHERE singleton
-`
-
-func (q *Queries) GetEventStreamPosition(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, getEventStreamPosition)
-	var position int64
-	err := row.Scan(&position)
-	return position, err
 }
 
 const insertEvent = `-- name: InsertEvent :one
@@ -257,25 +242,25 @@ func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) (int64
 }
 
 const listEvents = `-- name: ListEvents :many
-SELECT e.seq, e.stream_position, e.id, e.type, e.org_id, e.workspace_id, e.resource_id, e.environment_id, e.deployment_id, e.producer_type, e.producer_id, e.subject_type, e.subject_id, e.reason, e.message, e.request_id, e.traceparent, e.data, e.occurred_at, e.recorded_at, event_severity(e.type, e.data) AS severity, event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator,
+SELECT e.seq, e.id, e.type, e.org_id, e.workspace_id, e.resource_id, e.environment_id, e.deployment_id, e.producer_type, e.producer_id, e.subject_type, e.subject_id, e.reason, e.message, e.request_id, e.traceparent, e.data, e.occurred_at, e.recorded_at, event_severity(e.type, e.data) AS severity, event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator,
     COALESCE(r.name, '')::text AS resource_name, COALESCE(r.slug, '')::text AS resource_slug
 FROM events_matching(
     $1::uuid, $2::bool, $3::text[],
     $4::uuid, $5::uuid, $6::uuid[],
     $7::bool, $8::uuid, $9::uuid,
     $10::timestamptz, $11::timestamptz,
-    $12::bigint, $13::bigint, $14::text[],
-    $15::text[], $16::text[], $17::text[],
-    $18::text[], $19::text[],
-    $20::text) e
+    $12::bigint, $13::text[],
+    $14::text[], $15::text[], $16::text[],
+    $17::text[], $18::text[],
+    $19::text) e
 LEFT JOIN organizations o ON o.id = e.org_id
 LEFT JOIN resources r ON r.id = e.resource_id
 LEFT JOIN builds sb ON e.subject_type = 'build' AND sb.id = e.subject_id
 LEFT JOIN deployments sd ON e.subject_type = 'deployment' AND sd.id = e.subject_id
 LEFT JOIN audit_principals ip ON ip.id = COALESCE(sb.requested_by_audit_id, sd.requested_by_audit_id)
-WHERE $21::bigint[] IS NULL OR e.seq = ANY($21::bigint[])
+WHERE $20::bigint[] IS NULL OR e.seq = ANY($20::bigint[])
 ORDER BY e.seq DESC
-LIMIT $22
+LIMIT $21
 `
 
 type ListEventsParams struct {
@@ -290,7 +275,6 @@ type ListEventsParams struct {
 	DeploymentID     *uuid.UUID  `json:"deploymentId"`
 	StartTime        *time.Time  `json:"startTime"`
 	EndTime          *time.Time  `json:"endTime"`
-	AfterPosition    *int64      `json:"afterPosition"`
 	BeforeSeq        *int64      `json:"beforeSeq"`
 	FilterTypes      []string    `json:"filterTypes"`
 	Severities       []string    `json:"severities"`
@@ -304,32 +288,31 @@ type ListEventsParams struct {
 }
 
 type ListEventsRow struct {
-	Seq            int64        `json:"seq"`
-	StreamPosition *int64       `json:"streamPosition"`
-	ID             uuid.UUID    `json:"id"`
-	Type           string       `json:"type"`
-	OrgID          *uuid.UUID   `json:"orgId"`
-	WorkspaceID    *uuid.UUID   `json:"workspaceId"`
-	ResourceID     *uuid.UUID   `json:"resourceId"`
-	EnvironmentID  *uuid.UUID   `json:"environmentId"`
-	DeploymentID   *uuid.UUID   `json:"deploymentId"`
-	ProducerType   ProducerType `json:"producerType"`
-	ProducerID     *uuid.UUID   `json:"producerId"`
-	SubjectType    *string      `json:"subjectType"`
-	SubjectID      *uuid.UUID   `json:"subjectId"`
-	Reason         string       `json:"reason"`
-	Message        string       `json:"message"`
-	RequestID      *string      `json:"requestId"`
-	Traceparent    *string      `json:"traceparent"`
-	Data           []byte       `json:"data"`
-	OccurredAt     time.Time    `json:"occurredAt"`
-	RecordedAt     time.Time    `json:"recordedAt"`
-	Severity       string       `json:"severity"`
-	Region         string       `json:"region"`
-	OrgName        string       `json:"orgName"`
-	Initiator      []byte       `json:"initiator"`
-	ResourceName   string       `json:"resourceName"`
-	ResourceSlug   string       `json:"resourceSlug"`
+	Seq           int64        `json:"seq"`
+	ID            uuid.UUID    `json:"id"`
+	Type          string       `json:"type"`
+	OrgID         *uuid.UUID   `json:"orgId"`
+	WorkspaceID   *uuid.UUID   `json:"workspaceId"`
+	ResourceID    *uuid.UUID   `json:"resourceId"`
+	EnvironmentID *uuid.UUID   `json:"environmentId"`
+	DeploymentID  *uuid.UUID   `json:"deploymentId"`
+	ProducerType  ProducerType `json:"producerType"`
+	ProducerID    *uuid.UUID   `json:"producerId"`
+	SubjectType   *string      `json:"subjectType"`
+	SubjectID     *uuid.UUID   `json:"subjectId"`
+	Reason        string       `json:"reason"`
+	Message       string       `json:"message"`
+	RequestID     *string      `json:"requestId"`
+	Traceparent   *string      `json:"traceparent"`
+	Data          []byte       `json:"data"`
+	OccurredAt    time.Time    `json:"occurredAt"`
+	RecordedAt    time.Time    `json:"recordedAt"`
+	Severity      string       `json:"severity"`
+	Region        string       `json:"region"`
+	OrgName       string       `json:"orgName"`
+	Initiator     []byte       `json:"initiator"`
+	ResourceName  string       `json:"resourceName"`
+	ResourceSlug  string       `json:"resourceSlug"`
 }
 
 // The events events_matching selects, newest first.
@@ -346,7 +329,6 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListE
 		arg.DeploymentID,
 		arg.StartTime,
 		arg.EndTime,
-		arg.AfterPosition,
 		arg.BeforeSeq,
 		arg.FilterTypes,
 		arg.Severities,
@@ -367,232 +349,6 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListE
 		var i ListEventsRow
 		if err := rows.Scan(
 			&i.Seq,
-			&i.StreamPosition,
-			&i.ID,
-			&i.Type,
-			&i.OrgID,
-			&i.WorkspaceID,
-			&i.ResourceID,
-			&i.EnvironmentID,
-			&i.DeploymentID,
-			&i.ProducerType,
-			&i.ProducerID,
-			&i.SubjectType,
-			&i.SubjectID,
-			&i.Reason,
-			&i.Message,
-			&i.RequestID,
-			&i.Traceparent,
-			&i.Data,
-			&i.OccurredAt,
-			&i.RecordedAt,
-			&i.Severity,
-			&i.Region,
-			&i.OrgName,
-			&i.Initiator,
-			&i.ResourceName,
-			&i.ResourceSlug,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const lockEventStreamCounter = `-- name: LockEventStreamCounter :one
-SELECT position FROM event_stream_counter WHERE singleton FOR UPDATE
-`
-
-func (q *Queries) LockEventStreamCounter(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, lockEventStreamCounter)
-	var position int64
-	err := row.Scan(&position)
-	return position, err
-}
-
-const notifyPublishedRecords = `-- name: NotifyPublishedRecords :exec
-SELECT pg_notify(k.channel, k.key::text) FROM (
-    SELECT $1::text AS channel,
-        unnest(ARRAY[e.org_id, e.workspace_id, e.resource_id, '00000000-0000-0000-0000-000000000000'::uuid]) AS key
-    FROM events e WHERE e.stream_position > $2::bigint
-    UNION
-    SELECT $3::text,
-        unnest(ARRAY[a.org_id, a.workspace_id, a.resource_id, '00000000-0000-0000-0000-000000000000'::uuid])
-    FROM audit_log a WHERE a.stream_position > $2::bigint
-) k
-WHERE k.key IS NOT NULL
-`
-
-type NotifyPublishedRecordsParams struct {
-	EventsChannel string `json:"eventsChannel"`
-	AfterPosition int64  `json:"afterPosition"`
-	AuditChannel  string `json:"auditChannel"`
-}
-
-// Notifies the routing keys of the records published after after_position: the nil UUID, and each record's
-// organization, workspace and resource. The payload names scopes only; streams read the records themselves.
-func (q *Queries) NotifyPublishedRecords(ctx context.Context, arg NotifyPublishedRecordsParams) error {
-	_, err := q.db.Exec(ctx, notifyPublishedRecords, arg.EventsChannel, arg.AfterPosition, arg.AuditChannel)
-	return err
-}
-
-const publishEvents = `-- name: PublishEvents :one
-WITH unpublished AS (
-    SELECT u.seq FROM (
-        (SELECT seq FROM events WHERE stream_position IS NULL ORDER BY seq LIMIT $1)
-        UNION ALL
-        (SELECT seq FROM audit_log WHERE stream_position IS NULL ORDER BY seq LIMIT $1)
-    ) u
-    ORDER BY u.seq
-    LIMIT $1
-), batch AS (
-    SELECT seq, $2::bigint + row_number() OVER (ORDER BY seq) AS position FROM unpublished
-), published_events AS (
-    UPDATE events SET stream_position = batch.position FROM batch WHERE events.seq = batch.seq
-    RETURNING events.stream_position
-), published_audit AS (
-    UPDATE audit_log SET stream_position = batch.position FROM batch WHERE audit_log.seq = batch.seq
-    RETURNING audit_log.stream_position
-)
-UPDATE event_stream_counter
-SET position = COALESCE((
-    SELECT max(p.stream_position) FROM (
-        SELECT stream_position FROM published_events UNION ALL SELECT stream_position FROM published_audit
-    ) p
-), position)
-WHERE singleton
-RETURNING position
-`
-
-type PublishEventsParams struct {
-	BatchSize int32 `json:"batchSize"`
-	Position  int64 `json:"position"`
-}
-
-// Numbers the unpublished events and audit records together, in seq order.
-func (q *Queries) PublishEvents(ctx context.Context, arg PublishEventsParams) (int64, error) {
-	row := q.db.QueryRow(ctx, publishEvents, arg.BatchSize, arg.Position)
-	var position int64
-	err := row.Scan(&position)
-	return position, err
-}
-
-const streamEvents = `-- name: StreamEvents :many
-SELECT e.seq, e.stream_position, e.id, e.type, e.org_id, e.workspace_id, e.resource_id, e.environment_id, e.deployment_id, e.producer_type, e.producer_id, e.subject_type, e.subject_id, e.reason, e.message, e.request_id, e.traceparent, e.data, e.occurred_at, e.recorded_at, event_severity(e.type, e.data) AS severity, event_region(e.data) AS region, COALESCE(o.name, '')::text AS org_name, ip.principal AS initiator,
-    COALESCE(r.name, '')::text AS resource_name, COALESCE(r.slug, '')::text AS resource_slug
-FROM events_matching(
-    $1::uuid, $2::bool, $3::text[],
-    $4::uuid, $5::uuid, $6::uuid[],
-    $7::bool, $8::uuid, $9::uuid,
-    $10::timestamptz, $11::timestamptz,
-    $12::bigint, $13::bigint, $14::text[],
-    $15::text[], $16::text[], $17::text[],
-    $18::text[], $19::text[],
-    $20::text) e
-LEFT JOIN organizations o ON o.id = e.org_id
-LEFT JOIN resources r ON r.id = e.resource_id
-LEFT JOIN builds sb ON e.subject_type = 'build' AND sb.id = e.subject_id
-LEFT JOIN deployments sd ON e.subject_type = 'deployment' AND sd.id = e.subject_id
-LEFT JOIN audit_principals ip ON ip.id = COALESCE(sb.requested_by_audit_id, sd.requested_by_audit_id)
-WHERE $21::bigint[] IS NULL OR e.seq = ANY($21::bigint[])
-ORDER BY e.stream_position
-LIMIT $22
-`
-
-type StreamEventsParams struct {
-	OrgID            *uuid.UUID  `json:"orgId"`
-	InstallationOnly bool        `json:"installationOnly"`
-	Types            []string    `json:"types"`
-	WorkspaceID      *uuid.UUID  `json:"workspaceId"`
-	ResourceID       *uuid.UUID  `json:"resourceId"`
-	ResourceIds      []uuid.UUID `json:"resourceIds"`
-	ResourcesOnly    bool        `json:"resourcesOnly"`
-	EnvironmentID    *uuid.UUID  `json:"environmentId"`
-	DeploymentID     *uuid.UUID  `json:"deploymentId"`
-	StartTime        *time.Time  `json:"startTime"`
-	EndTime          *time.Time  `json:"endTime"`
-	AfterPosition    *int64      `json:"afterPosition"`
-	BeforeSeq        *int64      `json:"beforeSeq"`
-	FilterTypes      []string    `json:"filterTypes"`
-	Severities       []string    `json:"severities"`
-	Regions          []string    `json:"regions"`
-	Reasons          []string    `json:"reasons"`
-	Producers        []string    `json:"producers"`
-	Resources        []string    `json:"resources"`
-	RequestID        *string     `json:"requestId"`
-	Seqs             []int64     `json:"seqs"`
-	RowLimit         int32       `json:"rowLimit"`
-}
-
-type StreamEventsRow struct {
-	Seq            int64        `json:"seq"`
-	StreamPosition *int64       `json:"streamPosition"`
-	ID             uuid.UUID    `json:"id"`
-	Type           string       `json:"type"`
-	OrgID          *uuid.UUID   `json:"orgId"`
-	WorkspaceID    *uuid.UUID   `json:"workspaceId"`
-	ResourceID     *uuid.UUID   `json:"resourceId"`
-	EnvironmentID  *uuid.UUID   `json:"environmentId"`
-	DeploymentID   *uuid.UUID   `json:"deploymentId"`
-	ProducerType   ProducerType `json:"producerType"`
-	ProducerID     *uuid.UUID   `json:"producerId"`
-	SubjectType    *string      `json:"subjectType"`
-	SubjectID      *uuid.UUID   `json:"subjectId"`
-	Reason         string       `json:"reason"`
-	Message        string       `json:"message"`
-	RequestID      *string      `json:"requestId"`
-	Traceparent    *string      `json:"traceparent"`
-	Data           []byte       `json:"data"`
-	OccurredAt     time.Time    `json:"occurredAt"`
-	RecordedAt     time.Time    `json:"recordedAt"`
-	Severity       string       `json:"severity"`
-	Region         string       `json:"region"`
-	OrgName        string       `json:"orgName"`
-	Initiator      []byte       `json:"initiator"`
-	ResourceName   string       `json:"resourceName"`
-	ResourceSlug   string       `json:"resourceSlug"`
-}
-
-// The events events_matching selects, in stream order.
-func (q *Queries) StreamEvents(ctx context.Context, arg StreamEventsParams) ([]StreamEventsRow, error) {
-	rows, err := q.db.Query(ctx, streamEvents,
-		arg.OrgID,
-		arg.InstallationOnly,
-		arg.Types,
-		arg.WorkspaceID,
-		arg.ResourceID,
-		arg.ResourceIds,
-		arg.ResourcesOnly,
-		arg.EnvironmentID,
-		arg.DeploymentID,
-		arg.StartTime,
-		arg.EndTime,
-		arg.AfterPosition,
-		arg.BeforeSeq,
-		arg.FilterTypes,
-		arg.Severities,
-		arg.Regions,
-		arg.Reasons,
-		arg.Producers,
-		arg.Resources,
-		arg.RequestID,
-		arg.Seqs,
-		arg.RowLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []StreamEventsRow
-	for rows.Next() {
-		var i StreamEventsRow
-		if err := rows.Scan(
-			&i.Seq,
-			&i.StreamPosition,
 			&i.ID,
 			&i.Type,
 			&i.OrgID,

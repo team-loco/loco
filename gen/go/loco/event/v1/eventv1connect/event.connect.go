@@ -26,8 +26,6 @@ const (
 const (
 	// EventServiceListEventsProcedure is the procedure name of the EventService's ListEvents RPC.
 	EventServiceListEventsProcedure = "/loco.event.v1.EventService/ListEvents"
-	// EventServiceStreamEventsProcedure is the procedure name of the EventService's StreamEvents RPC.
-	EventServiceStreamEventsProcedure = "/loco.event.v1.EventService/StreamEvents"
 )
 
 var (
@@ -38,19 +36,11 @@ var (
 			Procedure:  EventServiceListEventsProcedure,
 		}
 	})
-	eventServiceStreamEventsSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeServer,
-			Schema:     v1.File_loco_event_v1_event_proto.Services().ByName("EventService").Methods().ByName("StreamEvents"),
-			Procedure:  EventServiceStreamEventsProcedure,
-		}
-	})
 )
 
 // EventServiceClient is a client for the loco.event.v1.EventService service.
 type EventServiceClient interface {
 	ListEvents(context.Context, *v1.ListEventsRequest) (*v1.ListEventsResponse, error)
-	StreamEvents(context.Context, *v1.StreamEventsRequest) (EventServiceStreamEventsClientStream, error)
 }
 
 // NewEventServiceClient constructs a client for the loco.event.v1.EventService service. Multiple
@@ -59,31 +49,9 @@ func NewEventServiceClient(client *connect.Client) EventServiceClient {
 	return &eventServiceClient{client: client}
 }
 
-// EventServiceStreamEventsClientStream is the client stream for the EventService's StreamEvents
-// RPC.
-type EventServiceStreamEventsClientStream struct {
-	stream connect.ClientStream
-}
-
-// Receive returns the next response message from the server.
-func (s EventServiceStreamEventsClientStream) Receive() (*v1.StreamEventsResponse, error) {
-	var res v1.StreamEventsResponse
-	if err := s.stream.Receive(&res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-// Close releases the stream's resources. It is idempotent and is typically deferred to clean up a
-// stream abandoned before io.EOF.
-func (s EventServiceStreamEventsClientStream) Close() error {
-	return s.stream.Close()
-}
-
 // EventServiceHandler is an implementation of the loco.event.v1.EventService service.
 type EventServiceHandler interface {
 	ListEvents(context.Context, *v1.ListEventsRequest) (*v1.ListEventsResponse, error)
-	StreamEvents(context.Context, *v1.StreamEventsRequest, EventServiceStreamEventsServerStream) error
 }
 
 // RegisterEventServiceHandler registers svc as the loco.event.v1.EventService implementation on
@@ -92,24 +60,7 @@ func RegisterEventServiceHandler(server *connect.Server, svc EventServiceHandler
 	adapter := eventServiceHandler{svc: svc}
 	server.Register(
 		connect.Method{Spec: eventServiceListEventsSpec(), Handler: adapter.listEvents},
-		connect.Method{Spec: eventServiceStreamEventsSpec(), Handler: adapter.streamEvents},
 	)
-}
-
-// EventServiceStreamEventsServerStream is the server stream for the EventService's StreamEvents
-// RPC.
-type EventServiceStreamEventsServerStream struct {
-	stream connect.ServerStream
-}
-
-// SendHeaders flushes the response headers without a message. The first Send does this implicitly.
-func (s EventServiceStreamEventsServerStream) SendHeaders() error {
-	return s.stream.SendHeaders()
-}
-
-// Send sends a response message to the client.
-func (s EventServiceStreamEventsServerStream) Send(res *v1.StreamEventsResponse) error {
-	return s.stream.Send(res)
 }
 
 // UnimplementedEventServiceHandler returns CodeUnimplemented from all methods.
@@ -117,10 +68,6 @@ type UnimplementedEventServiceHandler struct{}
 
 func (UnimplementedEventServiceHandler) ListEvents(context.Context, *v1.ListEventsRequest) (*v1.ListEventsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.event.v1.EventService.ListEvents is not implemented")
-}
-
-func (UnimplementedEventServiceHandler) StreamEvents(context.Context, *v1.StreamEventsRequest, EventServiceStreamEventsServerStream) error {
-	return connect.NewError(connect.CodeUnimplemented, "loco.event.v1.EventService.StreamEvents is not implemented")
 }
 
 type eventServiceClient struct {
@@ -135,14 +82,6 @@ func (c *eventServiceClient) ListEvents(ctx context.Context, req *v1.ListEventsR
 	return &res, nil
 }
 
-func (c *eventServiceClient) StreamEvents(ctx context.Context, req *v1.StreamEventsRequest) (EventServiceStreamEventsClientStream, error) {
-	stream, err := c.client.CallServerStream(ctx, eventServiceStreamEventsSpec(), req)
-	if err != nil {
-		return EventServiceStreamEventsClientStream{}, err
-	}
-	return EventServiceStreamEventsClientStream{stream: stream}, nil
-}
-
 type eventServiceHandler struct{ svc EventServiceHandler }
 
 func (h eventServiceHandler) listEvents(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
@@ -155,12 +94,4 @@ func (h eventServiceHandler) listEvents(ctx context.Context, _ connect.Spec, str
 		return err
 	}
 	return stream.Send(res)
-}
-
-func (h eventServiceHandler) streamEvents(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.StreamEventsRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	return h.svc.StreamEvents(ctx, &req, EventServiceStreamEventsServerStream{stream: stream})
 }

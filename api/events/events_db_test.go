@@ -111,7 +111,7 @@ func TestObserveFillsProducerScopeAndRequest(t *testing.T) {
 	}
 }
 
-func TestEventsAreAppendOnlyAndRetentionDeletesPublished(t *testing.T) {
+func TestEventsAreAppendOnlyAndRetentionDeletesInBatches(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	q := genDb.New(pool)
 	ctx := t.Context()
@@ -124,17 +124,7 @@ func TestEventsAreAppendOnlyAndRetentionDeletesPublished(t *testing.T) {
 		t.Fatal("events could be updated")
 	}
 
-	deleted, err := q.DeleteEventsBefore(
-		ctx,
-		genDb.DeleteEventsBeforeParams{Cutoff: time.Now().Add(time.Minute), BatchSize: 10},
-	)
-	if err != nil || deleted != 0 {
-		t.Fatalf("unpublished deleted %d (%v)", deleted, err)
-	}
-	if publishErr := events.Publish(ctx, pool); publishErr != nil {
-		t.Fatal(publishErr)
-	}
-	deleted, err = q.DeleteEventsBefore(ctx, genDb.DeleteEventsBeforeParams{
+	deleted, err := q.DeleteEventsBefore(ctx, genDb.DeleteEventsBeforeParams{
 		Cutoff:    time.Now().Add(time.Minute),
 		BatchSize: 1,
 	})
@@ -223,9 +213,6 @@ func TestDeleteExpiredRemovesEveryBatchAndSparesRecentEvents(t *testing.T) {
 	if err != nil {
 		t.Fatalf("insert recent event: %v", err)
 	}
-	if err = events.Publish(t.Context(), pool); err != nil {
-		t.Fatal(err)
-	}
 	if err = events.DeleteExpired(t.Context(), q, time.Hour); err != nil {
 		t.Fatal(err)
 	}
@@ -246,9 +233,6 @@ func TestEventRetentionNeverDeletesAuditRecords(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `
 		INSERT INTO events (type, producer_type, occurred_at, recorded_at)
 		VALUES ('build.failed', 'api', now() - interval '2 hours', now() - interval '2 hours')`); err != nil {
-		t.Fatal(err)
-	}
-	if err := events.Publish(t.Context(), pool); err != nil {
 		t.Fatal(err)
 	}
 	if err := events.DeleteExpired(t.Context(), q, time.Hour); err != nil {

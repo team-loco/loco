@@ -77,9 +77,6 @@ func TestDeliveriesSurviveEventAndAuditDeletion(t *testing.T) {
 	if n := deliveryCount(t, pool); n != 2 {
 		t.Fatalf("deliveries before deletion = %d, want one per record", n)
 	}
-	if err := events.Publish(t.Context(), pool); err != nil {
-		t.Fatal(err)
-	}
 	q := genDb.New(pool)
 	if _, err := q.ExpireAuditRecords(t.Context(), genDb.ExpireAuditRecordsParams{
 		Cutoff: time.Now().Add(-time.Hour), BatchSize: 10,

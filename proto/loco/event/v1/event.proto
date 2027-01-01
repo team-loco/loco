@@ -11,7 +11,6 @@ option go_package = "github.com/team-loco/loco/gen/go/loco/event/v1;eventv1";
 
 service EventService {
   rpc ListEvents(ListEventsRequest) returns (ListEventsResponse);
-  rpc StreamEvents(StreamEventsRequest) returns (stream StreamEventsResponse);
 }
 
 // Producer is the component that observed an event.
@@ -128,8 +127,6 @@ message ListEventsRequest {
       string: {uuid: true}
     }
   }];
-  // Only published events after this StreamEvents cursor, for counting new arrivals.
-  string after_cursor = 20 [(buf.validate.field).string.max_len = 64];
   // Only events of this deployment. Authorized by the scope the other fields name.
   string deployment_id = 21 [
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
@@ -137,7 +134,7 @@ message ListEventsRequest {
   ];
   // follow_cursor from an earlier response: only the events saved since, for a client that checks for new ones.
   // Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.
-  // Excludes page_token, after_cursor and include_facets.
+  // Excludes page_token and include_facets.
   string follow_cursor = 22 [(buf.validate.field).string.max_len = 65536];
   // Sets follow_cursor in the response. A request with follow_cursor always gets one.
   bool include_follow_cursor = 23;
@@ -166,9 +163,6 @@ message ListEventsResponse {
   // Set when include_facets is: counts per value of each facet key over the newest 10,001 events the
   // scope, time range and types match, ignoring filter and page_token.
   repeated EventFacet facets = 4;
-  // Publication boundary captured before reading history. Resume StreamEvents or count arrivals
-  // with after_cursor from here; transactions published after this boundary cannot be skipped.
-  string stream_cursor = 5;
   // Send it back as follow_cursor for the events saved after this response was read. An event saved while the
   // response was read may be in both.
   string follow_cursor = 6;
@@ -177,43 +171,4 @@ message ListEventsResponse {
   bool reload = 7;
   // More events were saved than this response covers, whether or not any matched the filter: check again now.
   bool more = 8;
-}
-
-message StreamEventsRequest {
-  string cursor = 1 [(buf.validate.field).string.max_len = 64];
-  string org_id = 2 [(buf.validate.field).string.uuid = true];
-  string workspace_id = 5 [
-    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
-    (buf.validate.field).string.uuid = true
-  ];
-  string resource_id = 6 [
-    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
-    (buf.validate.field).string.uuid = true
-  ];
-  string environment_id = 7 [
-    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
-    (buf.validate.field).string.uuid = true
-  ];
-  // Inclusive start and exclusive end of the time the events occurred.
-  google.protobuf.Timestamp start_time = 8;
-  google.protobuf.Timestamp end_time = 9;
-  EventFilter filter = 13;
-  repeated string types = 15 [(buf.validate.field).repeated.max_items = 100];
-  bool readable_resources = 17;
-  repeated string resource_ids = 18 [(buf.validate.field).repeated = {
-    max_items: 100
-    items: {
-      string: {uuid: true}
-    }
-  }];
-  // Only events of this deployment. Authorized by the scope the other fields name.
-  string deployment_id = 21 [
-    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
-    (buf.validate.field).string.uuid = true
-  ];
-}
-
-message StreamEventsResponse {
-  repeated Event events = 1;
-  string cursor = 2;
 }

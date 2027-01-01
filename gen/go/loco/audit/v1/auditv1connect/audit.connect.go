@@ -26,8 +26,6 @@ const (
 const (
 	// AuditServiceListAuditProcedure is the procedure name of the AuditService's ListAudit RPC.
 	AuditServiceListAuditProcedure = "/loco.audit.v1.AuditService/ListAudit"
-	// AuditServiceStreamAuditProcedure is the procedure name of the AuditService's StreamAudit RPC.
-	AuditServiceStreamAuditProcedure = "/loco.audit.v1.AuditService/StreamAudit"
 )
 
 var (
@@ -38,19 +36,11 @@ var (
 			Procedure:  AuditServiceListAuditProcedure,
 		}
 	})
-	auditServiceStreamAuditSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeServer,
-			Schema:     v1.File_loco_audit_v1_audit_proto.Services().ByName("AuditService").Methods().ByName("StreamAudit"),
-			Procedure:  AuditServiceStreamAuditProcedure,
-		}
-	})
 )
 
 // AuditServiceClient is a client for the loco.audit.v1.AuditService service.
 type AuditServiceClient interface {
 	ListAudit(context.Context, *v1.ListAuditRequest) (*v1.ListAuditResponse, error)
-	StreamAudit(context.Context, *v1.StreamAuditRequest) (AuditServiceStreamAuditClientStream, error)
 }
 
 // NewAuditServiceClient constructs a client for the loco.audit.v1.AuditService service. Multiple
@@ -59,30 +49,9 @@ func NewAuditServiceClient(client *connect.Client) AuditServiceClient {
 	return &auditServiceClient{client: client}
 }
 
-// AuditServiceStreamAuditClientStream is the client stream for the AuditService's StreamAudit RPC.
-type AuditServiceStreamAuditClientStream struct {
-	stream connect.ClientStream
-}
-
-// Receive returns the next response message from the server.
-func (s AuditServiceStreamAuditClientStream) Receive() (*v1.StreamAuditResponse, error) {
-	var res v1.StreamAuditResponse
-	if err := s.stream.Receive(&res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-// Close releases the stream's resources. It is idempotent and is typically deferred to clean up a
-// stream abandoned before io.EOF.
-func (s AuditServiceStreamAuditClientStream) Close() error {
-	return s.stream.Close()
-}
-
 // AuditServiceHandler is an implementation of the loco.audit.v1.AuditService service.
 type AuditServiceHandler interface {
 	ListAudit(context.Context, *v1.ListAuditRequest) (*v1.ListAuditResponse, error)
-	StreamAudit(context.Context, *v1.StreamAuditRequest, AuditServiceStreamAuditServerStream) error
 }
 
 // RegisterAuditServiceHandler registers svc as the loco.audit.v1.AuditService implementation on
@@ -91,23 +60,7 @@ func RegisterAuditServiceHandler(server *connect.Server, svc AuditServiceHandler
 	adapter := auditServiceHandler{svc: svc}
 	server.Register(
 		connect.Method{Spec: auditServiceListAuditSpec(), Handler: adapter.listAudit},
-		connect.Method{Spec: auditServiceStreamAuditSpec(), Handler: adapter.streamAudit},
 	)
-}
-
-// AuditServiceStreamAuditServerStream is the server stream for the AuditService's StreamAudit RPC.
-type AuditServiceStreamAuditServerStream struct {
-	stream connect.ServerStream
-}
-
-// SendHeaders flushes the response headers without a message. The first Send does this implicitly.
-func (s AuditServiceStreamAuditServerStream) SendHeaders() error {
-	return s.stream.SendHeaders()
-}
-
-// Send sends a response message to the client.
-func (s AuditServiceStreamAuditServerStream) Send(res *v1.StreamAuditResponse) error {
-	return s.stream.Send(res)
 }
 
 // UnimplementedAuditServiceHandler returns CodeUnimplemented from all methods.
@@ -115,10 +68,6 @@ type UnimplementedAuditServiceHandler struct{}
 
 func (UnimplementedAuditServiceHandler) ListAudit(context.Context, *v1.ListAuditRequest) (*v1.ListAuditResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.audit.v1.AuditService.ListAudit is not implemented")
-}
-
-func (UnimplementedAuditServiceHandler) StreamAudit(context.Context, *v1.StreamAuditRequest, AuditServiceStreamAuditServerStream) error {
-	return connect.NewError(connect.CodeUnimplemented, "loco.audit.v1.AuditService.StreamAudit is not implemented")
 }
 
 type auditServiceClient struct {
@@ -133,14 +82,6 @@ func (c *auditServiceClient) ListAudit(ctx context.Context, req *v1.ListAuditReq
 	return &res, nil
 }
 
-func (c *auditServiceClient) StreamAudit(ctx context.Context, req *v1.StreamAuditRequest) (AuditServiceStreamAuditClientStream, error) {
-	stream, err := c.client.CallServerStream(ctx, auditServiceStreamAuditSpec(), req)
-	if err != nil {
-		return AuditServiceStreamAuditClientStream{}, err
-	}
-	return AuditServiceStreamAuditClientStream{stream: stream}, nil
-}
-
 type auditServiceHandler struct{ svc AuditServiceHandler }
 
 func (h auditServiceHandler) listAudit(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
@@ -153,12 +94,4 @@ func (h auditServiceHandler) listAudit(ctx context.Context, _ connect.Spec, stre
 		return err
 	}
 	return stream.Send(res)
-}
-
-func (h auditServiceHandler) streamAudit(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.StreamAuditRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	return h.svc.StreamAudit(ctx, &req, AuditServiceStreamAuditServerStream{stream: stream})
 }

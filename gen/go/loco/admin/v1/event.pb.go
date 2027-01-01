@@ -50,13 +50,11 @@ type ListEventsRequest struct {
 	IncludeFacets bool `protobuf:"varint,16,opt,name=include_facets,json=includeFacets,proto3" json:"include_facets,omitempty"`
 	// Only events of these resources.
 	ResourceIds []string `protobuf:"bytes,18,rep,name=resource_ids,json=resourceIds,proto3" json:"resource_ids,omitempty"`
-	// Only published events after this StreamEvents cursor, for counting new arrivals.
-	AfterCursor string `protobuf:"bytes,20,opt,name=after_cursor,json=afterCursor,proto3" json:"after_cursor,omitempty"`
 	// Only events of this deployment. Authorized by the scope the other fields name.
 	DeploymentId string `protobuf:"bytes,21,opt,name=deployment_id,json=deploymentId,proto3" json:"deployment_id,omitempty"`
 	// follow_cursor from an earlier response: only the events saved since, for a client that checks for new ones.
 	// Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.
-	// Excludes page_token, after_cursor and include_facets.
+	// Excludes page_token and include_facets.
 	FollowCursor string `protobuf:"bytes,22,opt,name=follow_cursor,json=followCursor,proto3" json:"follow_cursor,omitempty"`
 	// Sets follow_cursor in the response. A request with follow_cursor always gets one.
 	IncludeFollowCursor bool `protobuf:"varint,23,opt,name=include_follow_cursor,json=includeFollowCursor,proto3" json:"include_follow_cursor,omitempty"`
@@ -192,13 +190,6 @@ func (x *ListEventsRequest) GetResourceIds() []string {
 	return nil
 }
 
-func (x *ListEventsRequest) GetAfterCursor() string {
-	if x != nil {
-		return x.AfterCursor
-	}
-	return ""
-}
-
 func (x *ListEventsRequest) GetDeploymentId() string {
 	if x != nil {
 		return x.DeploymentId
@@ -220,148 +211,12 @@ func (x *ListEventsRequest) GetIncludeFollowCursor() bool {
 	return false
 }
 
-type StreamEventsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Cursor        string                 `protobuf:"bytes,1,opt,name=cursor,proto3" json:"cursor,omitempty"`
-	OrgId         string                 `protobuf:"bytes,2,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
-	WorkspaceId   string                 `protobuf:"bytes,5,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	ResourceId    string                 `protobuf:"bytes,6,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	EnvironmentId string                 `protobuf:"bytes,7,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
-	// Inclusive start and exclusive end of the time the events occurred.
-	StartTime *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
-	EndTime   *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
-	Filter    *v1.EventFilter        `protobuf:"bytes,13,opt,name=filter,proto3" json:"filter,omitempty"`
-	// Uses the same scope, authorization and type filters as ListEvents.
-	InstallationOnly bool     `protobuf:"varint,19,opt,name=installation_only,json=installationOnly,proto3" json:"installation_only,omitempty"`
-	Types            []string `protobuf:"bytes,15,rep,name=types,proto3" json:"types,omitempty"`
-	ResourceIds      []string `protobuf:"bytes,18,rep,name=resource_ids,json=resourceIds,proto3" json:"resource_ids,omitempty"`
-	// Only events of this deployment. Authorized by the scope the other fields name.
-	DeploymentId  string `protobuf:"bytes,21,opt,name=deployment_id,json=deploymentId,proto3" json:"deployment_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *StreamEventsRequest) Reset() {
-	*x = StreamEventsRequest{}
-	mi := &file_loco_admin_v1_event_proto_msgTypes[1]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *StreamEventsRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*StreamEventsRequest) ProtoMessage() {}
-
-func (x *StreamEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_admin_v1_event_proto_msgTypes[1]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use StreamEventsRequest.ProtoReflect.Descriptor instead.
-func (*StreamEventsRequest) Descriptor() ([]byte, []int) {
-	return file_loco_admin_v1_event_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *StreamEventsRequest) GetCursor() string {
-	if x != nil {
-		return x.Cursor
-	}
-	return ""
-}
-
-func (x *StreamEventsRequest) GetOrgId() string {
-	if x != nil {
-		return x.OrgId
-	}
-	return ""
-}
-
-func (x *StreamEventsRequest) GetWorkspaceId() string {
-	if x != nil {
-		return x.WorkspaceId
-	}
-	return ""
-}
-
-func (x *StreamEventsRequest) GetResourceId() string {
-	if x != nil {
-		return x.ResourceId
-	}
-	return ""
-}
-
-func (x *StreamEventsRequest) GetEnvironmentId() string {
-	if x != nil {
-		return x.EnvironmentId
-	}
-	return ""
-}
-
-func (x *StreamEventsRequest) GetStartTime() *timestamppb.Timestamp {
-	if x != nil {
-		return x.StartTime
-	}
-	return nil
-}
-
-func (x *StreamEventsRequest) GetEndTime() *timestamppb.Timestamp {
-	if x != nil {
-		return x.EndTime
-	}
-	return nil
-}
-
-func (x *StreamEventsRequest) GetFilter() *v1.EventFilter {
-	if x != nil {
-		return x.Filter
-	}
-	return nil
-}
-
-func (x *StreamEventsRequest) GetInstallationOnly() bool {
-	if x != nil {
-		return x.InstallationOnly
-	}
-	return false
-}
-
-func (x *StreamEventsRequest) GetTypes() []string {
-	if x != nil {
-		return x.Types
-	}
-	return nil
-}
-
-func (x *StreamEventsRequest) GetResourceIds() []string {
-	if x != nil {
-		return x.ResourceIds
-	}
-	return nil
-}
-
-func (x *StreamEventsRequest) GetDeploymentId() string {
-	if x != nil {
-		return x.DeploymentId
-	}
-	return ""
-}
-
 type ListEventsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Events        []*v1.Event            `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
 	NextPageToken string                 `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
 	TotalCount    int32                  `protobuf:"varint,3,opt,name=total_count,json=totalCount,proto3" json:"total_count,omitempty"`
 	Facets        []*v1.EventFacet       `protobuf:"bytes,4,rep,name=facets,proto3" json:"facets,omitempty"`
-	StreamCursor  string                 `protobuf:"bytes,5,opt,name=stream_cursor,json=streamCursor,proto3" json:"stream_cursor,omitempty"`
 	// Send it back as follow_cursor for the events saved after this response was read. An event saved while the
 	// response was read may be in both.
 	FollowCursor string `protobuf:"bytes,6,opt,name=follow_cursor,json=followCursor,proto3" json:"follow_cursor,omitempty"`
@@ -376,7 +231,7 @@ type ListEventsResponse struct {
 
 func (x *ListEventsResponse) Reset() {
 	*x = ListEventsResponse{}
-	mi := &file_loco_admin_v1_event_proto_msgTypes[2]
+	mi := &file_loco_admin_v1_event_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -388,7 +243,7 @@ func (x *ListEventsResponse) String() string {
 func (*ListEventsResponse) ProtoMessage() {}
 
 func (x *ListEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_admin_v1_event_proto_msgTypes[2]
+	mi := &file_loco_admin_v1_event_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -401,7 +256,7 @@ func (x *ListEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEventsResponse.ProtoReflect.Descriptor instead.
 func (*ListEventsResponse) Descriptor() ([]byte, []int) {
-	return file_loco_admin_v1_event_proto_rawDescGZIP(), []int{2}
+	return file_loco_admin_v1_event_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *ListEventsResponse) GetEvents() []*v1.Event {
@@ -432,13 +287,6 @@ func (x *ListEventsResponse) GetFacets() []*v1.EventFacet {
 	return nil
 }
 
-func (x *ListEventsResponse) GetStreamCursor() string {
-	if x != nil {
-		return x.StreamCursor
-	}
-	return ""
-}
-
 func (x *ListEventsResponse) GetFollowCursor() string {
 	if x != nil {
 		return x.FollowCursor
@@ -460,63 +308,11 @@ func (x *ListEventsResponse) GetMore() bool {
 	return false
 }
 
-type StreamEventsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Events        []*v1.Event            `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
-	Cursor        string                 `protobuf:"bytes,2,opt,name=cursor,proto3" json:"cursor,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *StreamEventsResponse) Reset() {
-	*x = StreamEventsResponse{}
-	mi := &file_loco_admin_v1_event_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *StreamEventsResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*StreamEventsResponse) ProtoMessage() {}
-
-func (x *StreamEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_admin_v1_event_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use StreamEventsResponse.ProtoReflect.Descriptor instead.
-func (*StreamEventsResponse) Descriptor() ([]byte, []int) {
-	return file_loco_admin_v1_event_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *StreamEventsResponse) GetEvents() []*v1.Event {
-	if x != nil {
-		return x.Events
-	}
-	return nil
-}
-
-func (x *StreamEventsResponse) GetCursor() string {
-	if x != nil {
-		return x.Cursor
-	}
-	return ""
-}
-
 var File_loco_admin_v1_event_proto protoreflect.FileDescriptor
 
 const file_loco_admin_v1_event_proto_rawDesc = "" +
 	"\n" +
-	"\x19loco/admin/v1/event.proto\x12\rloco.admin.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/event/v1/event.proto\"\xda\x06\n" +
+	"\x19loco/admin/v1/event.proto\x12\rloco.admin.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/event/v1/event.proto\"\xae\x06\n" +
 	"\x11ListEventsRequest\x12\"\n" +
 	"\x06org_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x05orgId\x12+\n" +
 	"\x11installation_only\x18\x13 \x01(\bR\x10installationOnly\x12&\n" +
@@ -535,43 +331,22 @@ const file_loco_admin_v1_event_proto_rawDesc = "" +
 	"\x13include_total_count\x18\x0e \x01(\bR\x11includeTotalCount\x12\x1e\n" +
 	"\x05types\x18\x0f \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\x05types\x12%\n" +
 	"\x0einclude_facets\x18\x10 \x01(\bR\rincludeFacets\x122\n" +
-	"\fresource_ids\x18\x12 \x03(\tB\x0f\xbaH\f\x92\x01\t\x10d\"\x05r\x03\xb0\x01\x01R\vresourceIds\x12*\n" +
-	"\fafter_cursor\x18\x14 \x01(\tB\a\xbaH\x04r\x02\x18@R\vafterCursor\x120\n" +
+	"\fresource_ids\x18\x12 \x03(\tB\x0f\xbaH\f\x92\x01\t\x10d\"\x05r\x03\xb0\x01\x01R\vresourceIds\x120\n" +
 	"\rdeployment_id\x18\x15 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\fdeploymentId\x12.\n" +
 	"\rfollow_cursor\x18\x16 \x01(\tB\t\xbaH\x06r\x04\x18\x80\x80\x04R\ffollowCursor\x122\n" +
-	"\x15include_follow_cursor\x18\x17 \x01(\bR\x13includeFollowCursor\"\xc5\x04\n" +
-	"\x13StreamEventsRequest\x12\x1f\n" +
-	"\x06cursor\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\x06cursor\x12\"\n" +
-	"\x06org_id\x18\x02 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x05orgId\x12.\n" +
-	"\fworkspace_id\x18\x05 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\vworkspaceId\x12,\n" +
-	"\vresource_id\x18\x06 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\n" +
-	"resourceId\x122\n" +
-	"\x0eenvironment_id\x18\a \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\renvironmentId\x129\n" +
-	"\n" +
-	"start_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x125\n" +
-	"\bend_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x122\n" +
-	"\x06filter\x18\r \x01(\v2\x1a.loco.event.v1.EventFilterR\x06filter\x12+\n" +
-	"\x11installation_only\x18\x13 \x01(\bR\x10installationOnly\x12\x1e\n" +
-	"\x05types\x18\x0f \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\x05types\x122\n" +
-	"\fresource_ids\x18\x12 \x03(\tB\x0f\xbaH\f\x92\x01\t\x10d\"\x05r\x03\xb0\x01\x01R\vresourceIds\x120\n" +
-	"\rdeployment_id\x18\x15 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\fdeploymentId\"\xb4\x02\n" +
+	"\x15include_follow_cursor\x18\x17 \x01(\bR\x13includeFollowCursor\"\x8f\x02\n" +
 	"\x12ListEventsResponse\x12,\n" +
 	"\x06events\x18\x01 \x03(\v2\x14.loco.event.v1.EventR\x06events\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1f\n" +
 	"\vtotal_count\x18\x03 \x01(\x05R\n" +
 	"totalCount\x121\n" +
 	"\x06facets\x18\x04 \x03(\v2\x19.loco.event.v1.EventFacetR\x06facets\x12#\n" +
-	"\rstream_cursor\x18\x05 \x01(\tR\fstreamCursor\x12#\n" +
 	"\rfollow_cursor\x18\x06 \x01(\tR\ffollowCursor\x12\x16\n" +
 	"\x06reload\x18\a \x01(\bR\x06reload\x12\x12\n" +
-	"\x04more\x18\b \x01(\bR\x04more\"\\\n" +
-	"\x14StreamEventsResponse\x12,\n" +
-	"\x06events\x18\x01 \x03(\v2\x14.loco.event.v1.EventR\x06events\x12\x16\n" +
-	"\x06cursor\x18\x02 \x01(\tR\x06cursor2\xc1\x01\n" +
+	"\x04more\x18\b \x01(\bR\x04more2f\n" +
 	"\x11EventAdminService\x12Q\n" +
 	"\n" +
-	"ListEvents\x12 .loco.admin.v1.ListEventsRequest\x1a!.loco.admin.v1.ListEventsResponse\x12Y\n" +
-	"\fStreamEvents\x12\".loco.admin.v1.StreamEventsRequest\x1a#.loco.admin.v1.StreamEventsResponse0\x01B8Z6github.com/team-loco/loco/gen/go/loco/admin/v1;adminv1b\x06proto3"
+	"ListEvents\x12 .loco.admin.v1.ListEventsRequest\x1a!.loco.admin.v1.ListEventsResponseB8Z6github.com/team-loco/loco/gen/go/loco/admin/v1;adminv1b\x06proto3"
 
 var (
 	file_loco_admin_v1_event_proto_rawDescOnce sync.Once
@@ -585,36 +360,28 @@ func file_loco_admin_v1_event_proto_rawDescGZIP() []byte {
 	return file_loco_admin_v1_event_proto_rawDescData
 }
 
-var file_loco_admin_v1_event_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_loco_admin_v1_event_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_loco_admin_v1_event_proto_goTypes = []any{
 	(*ListEventsRequest)(nil),     // 0: loco.admin.v1.ListEventsRequest
-	(*StreamEventsRequest)(nil),   // 1: loco.admin.v1.StreamEventsRequest
-	(*ListEventsResponse)(nil),    // 2: loco.admin.v1.ListEventsResponse
-	(*StreamEventsResponse)(nil),  // 3: loco.admin.v1.StreamEventsResponse
-	(*timestamppb.Timestamp)(nil), // 4: google.protobuf.Timestamp
-	(*v1.EventFilter)(nil),        // 5: loco.event.v1.EventFilter
-	(*v1.Event)(nil),              // 6: loco.event.v1.Event
-	(*v1.EventFacet)(nil),         // 7: loco.event.v1.EventFacet
+	(*ListEventsResponse)(nil),    // 1: loco.admin.v1.ListEventsResponse
+	(*timestamppb.Timestamp)(nil), // 2: google.protobuf.Timestamp
+	(*v1.EventFilter)(nil),        // 3: loco.event.v1.EventFilter
+	(*v1.Event)(nil),              // 4: loco.event.v1.Event
+	(*v1.EventFacet)(nil),         // 5: loco.event.v1.EventFacet
 }
 var file_loco_admin_v1_event_proto_depIdxs = []int32{
-	4,  // 0: loco.admin.v1.ListEventsRequest.start_time:type_name -> google.protobuf.Timestamp
-	4,  // 1: loco.admin.v1.ListEventsRequest.end_time:type_name -> google.protobuf.Timestamp
-	5,  // 2: loco.admin.v1.ListEventsRequest.filter:type_name -> loco.event.v1.EventFilter
-	4,  // 3: loco.admin.v1.StreamEventsRequest.start_time:type_name -> google.protobuf.Timestamp
-	4,  // 4: loco.admin.v1.StreamEventsRequest.end_time:type_name -> google.protobuf.Timestamp
-	5,  // 5: loco.admin.v1.StreamEventsRequest.filter:type_name -> loco.event.v1.EventFilter
-	6,  // 6: loco.admin.v1.ListEventsResponse.events:type_name -> loco.event.v1.Event
-	7,  // 7: loco.admin.v1.ListEventsResponse.facets:type_name -> loco.event.v1.EventFacet
-	6,  // 8: loco.admin.v1.StreamEventsResponse.events:type_name -> loco.event.v1.Event
-	0,  // 9: loco.admin.v1.EventAdminService.ListEvents:input_type -> loco.admin.v1.ListEventsRequest
-	1,  // 10: loco.admin.v1.EventAdminService.StreamEvents:input_type -> loco.admin.v1.StreamEventsRequest
-	2,  // 11: loco.admin.v1.EventAdminService.ListEvents:output_type -> loco.admin.v1.ListEventsResponse
-	3,  // 12: loco.admin.v1.EventAdminService.StreamEvents:output_type -> loco.admin.v1.StreamEventsResponse
-	11, // [11:13] is the sub-list for method output_type
-	9,  // [9:11] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	2, // 0: loco.admin.v1.ListEventsRequest.start_time:type_name -> google.protobuf.Timestamp
+	2, // 1: loco.admin.v1.ListEventsRequest.end_time:type_name -> google.protobuf.Timestamp
+	3, // 2: loco.admin.v1.ListEventsRequest.filter:type_name -> loco.event.v1.EventFilter
+	4, // 3: loco.admin.v1.ListEventsResponse.events:type_name -> loco.event.v1.Event
+	5, // 4: loco.admin.v1.ListEventsResponse.facets:type_name -> loco.event.v1.EventFacet
+	0, // 5: loco.admin.v1.EventAdminService.ListEvents:input_type -> loco.admin.v1.ListEventsRequest
+	1, // 6: loco.admin.v1.EventAdminService.ListEvents:output_type -> loco.admin.v1.ListEventsResponse
+	6, // [6:7] is the sub-list for method output_type
+	5, // [5:6] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_loco_admin_v1_event_proto_init() }
@@ -628,7 +395,7 @@ func file_loco_admin_v1_event_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_admin_v1_event_proto_rawDesc), len(file_loco_admin_v1_event_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

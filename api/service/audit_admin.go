@@ -8,7 +8,6 @@ import (
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/authz/actions"
 	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
-	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 )
 
@@ -62,7 +61,6 @@ func (s *AuditAdminServer) ListAudit(
 		TargetId:            req.GetTargetId(),
 		PageSize:            req.GetPageSize(),
 		PageToken:           req.GetPageToken(),
-		AfterCursor:         req.GetAfterCursor(),
 		IncludeTotalCount:   req.GetIncludeTotalCount(),
 		FollowCursor:        req.GetFollowCursor(),
 		IncludeFollowCursor: req.GetIncludeFollowCursor(),
@@ -79,43 +77,8 @@ func (s *AuditAdminServer) ListAudit(
 		Records:       page.GetRecords(),
 		NextPageToken: page.GetNextPageToken(),
 		TotalCount:    page.GetTotalCount(),
-		StreamCursor:  page.GetStreamCursor(),
 		FollowCursor:  page.GetFollowCursor(),
 		Reload:        page.GetReload(),
 		More:          page.GetMore(),
 	}, nil
-}
-
-func (s *AuditAdminServer) StreamAudit(
-	ctx context.Context,
-	req *adminv1.StreamAuditRequest,
-	stream adminv1connect.AuditAdminServiceStreamAuditServerStream,
-) error {
-	scoped := &auditv1.ListAuditRequest{
-		OrgId:         req.GetOrgId(),
-		WorkspaceId:   req.GetWorkspaceId(),
-		ResourceId:    req.GetResourceId(),
-		EnvironmentId: req.GetEnvironmentId(),
-		StartTime:     req.GetStartTime(),
-		EndTime:       req.GetEndTime(),
-		Actions:       req.GetActions(),
-		ActorId:       req.GetActorId(),
-		ActorType:     req.GetActorType(),
-		RequestId:     req.GetRequestId(),
-		TargetId:      req.GetTargetId(),
-	}
-	query, err := s.query(ctx, scoped, req.GetInstallationOnly())
-	if err != nil {
-		return err
-	}
-	return s.reader.streamAudit(
-		ctx,
-		req.GetCursor(),
-		query,
-		s.authorize,
-		stream.SendHeaders,
-		func(records []*auditv1.AuditRecord, cursor string) error {
-			return stream.Send(&adminv1.StreamAuditResponse{Records: records, Cursor: cursor})
-		},
-	)
 }

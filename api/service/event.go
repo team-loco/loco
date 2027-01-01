@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
@@ -17,29 +16,23 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/authz/actions"
 	"github.com/team-loco/loco/api/events"
 	"github.com/team-loco/loco/api/follow"
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/pkg/pgnotify"
-	"github.com/team-loco/loco/api/pkg/tracing"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
-	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
 
 const (
-	defaultEventPage    = 100
-	streamBatch         = 500
-	eventStreamPollSpan = "events.stream.poll"
-	cursorBytes         = 8
+	defaultEventPage = 100
+	cursorBytes      = 8
 )
 
 var ErrInvalidCursor = errors.New("invalid event cursor")
 
-// eventPosition is an event's stream position or seq, as the opaque token clients send back.
+// eventPosition is an event's or audit record's seq, as the opaque token clients send back.
 type eventPosition int64
 
 func (p eventPosition) encode() string {
@@ -59,25 +52,16 @@ func decodeEventPosition(cursor string) (eventPosition, error) {
 	return eventPosition(binary.BigEndian.Uint64(raw)), nil
 }
 
-type eventReader struct {
-	db       genDb.DBTX
-	queries  genDb.Querier
-	notifier *pgnotify.Notifier
-	poll     time.Duration
-}
+type eventReader struct{ db genDb.DBTX }
 
 type EventServer struct {
 	eventReader
-	authz *authz.Authorizer
+	queries genDb.Querier
+	authz   *authz.Authorizer
 }
 
-// NewEventServer streams events as notifier wakes it, and polls at the notifier's interval.
-func NewEventServer(db genDb.DBTX, queries genDb.Querier, notifier *pgnotify.Notifier) *EventServer {
-	reader := eventReader{db: db, queries: queries, notifier: notifier, poll: notifier.PollInterval()}
-	return &EventServer{
-		eventReader: reader,
-		authz:       authz.New(queries),
-	}
+func NewEventServer(db genDb.DBTX, queries genDb.Querier) *EventServer {
+	return &EventServer{db: db, queries: queries, authz: authz.New(queries)}
 }
 
 func uuidString(id *uuid.UUID) string {
@@ -141,7 +125,6 @@ type eventReadRequest interface {
 	GetDeploymentId() string
 	GetTypes() []string
 	GetFilter() *eventv1.EventFilter
-	GetAfterCursor() string
 	GetPageToken() string
 	GetPageSize() int32
 	GetIncludeTotalCount() bool
@@ -175,10 +158,6 @@ func (s *eventReader) listPage(
 		}
 		followCursor = cursor.Encode()
 	}
-	position, err := s.queries.GetEventStreamPosition(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read event publication boundary: %w", err)
-	}
 	total, err := totalCount(ctx, req.GetIncludeTotalCount(), func(ctx context.Context, limit int32) (int64, error) {
 		counted := query
 		counted.Limit = limit
@@ -196,7 +175,6 @@ func (s *eventReader) listPage(
 	response := &eventv1.ListEventsResponse{
 		Events:       rows,
 		TotalCount:   total,
-		StreamCursor: eventPosition(position).encode(),
 		FollowCursor: followCursor,
 	}
 	if req.GetIncludeFacets() {
@@ -448,139 +426,6 @@ func entriesProto(rows []events.Entry) ([]*eventv1.Event, error) {
 	return out, nil
 }
 
-func (s *EventServer) StreamEvents(
-	ctx context.Context,
-	req *eventv1.StreamEventsRequest,
-	stream eventv1connect.EventServiceStreamEventsServerStream,
-) (err error) {
-	scoped := &eventv1.ListEventsRequest{
-		OrgId: req.GetOrgId(), WorkspaceId: req.GetWorkspaceId(), ResourceId: req.GetResourceId(),
-		EnvironmentId: req.GetEnvironmentId(),
-		StartTime:     req.GetStartTime(), EndTime: req.GetEndTime(), Filter: req.GetFilter(),
-		Types: req.GetTypes(), ReadableResources: req.GetReadableResources(), ResourceIds: req.GetResourceIds(),
-		DeploymentId: req.GetDeploymentId(),
-	}
-	if err = validateEventRange(scoped); err != nil {
-		return err
-	}
-	scope, err := s.authorizeListScope(ctx, scoped)
-	if err != nil {
-		return err
-	}
-	query, err := eventQuery(scoped, scope.query())
-	if err != nil {
-		return err
-	}
-	return s.streamEvents(ctx, query, req.GetCursor(), eventStream{
-		sendHeaders: stream.SendHeaders,
-		send: func(entries []*eventv1.Event, cursor string) error {
-			return stream.Send(&eventv1.StreamEventsResponse{Events: entries, Cursor: cursor})
-		},
-	}, func(check context.Context) error {
-		current, checkErr := s.authorizeListScope(check, scoped)
-		if checkErr != nil {
-			return checkErr
-		}
-		if eventScopeNarrowed(scope, current) {
-			return connect.NewError(connect.CodeAborted, "event subscription access changed")
-		}
-		return nil
-	})
-}
-
-type eventStream struct {
-	sendHeaders func() error
-	send        func([]*eventv1.Event, string) error
-}
-
-func (s *eventReader) streamEvents(
-	ctx context.Context, query events.Query, cursor string, stream eventStream,
-	recheck func(context.Context) error,
-) (err error) {
-	ctx, stop, err := auth.GuardStream(ctx, recheck)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if authErr := stop(); authErr != nil {
-			err = authErr
-		}
-	}()
-	position, err := decodeEventPosition(cursor)
-	if err != nil {
-		return connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).WithCause(err)
-	}
-	listener := s.notifier.Listen(query.StreamKey())
-	defer listener.Close()
-	// The stream sends only when events arrive; open it for the client before the first one.
-	if err = stream.sendHeaders(); err != nil {
-		return err
-	}
-	ticker := time.NewTicker(s.poll)
-	defer ticker.Stop()
-	for {
-		pollCtx, span := tracing.StartLinked(ctx, eventStreamPollSpan)
-		query.Stream, query.AfterPosition, query.Limit = true, new(int64(position)), streamBatch
-		rows, readErr := events.List(pollCtx, s.db, query)
-		err = readErr
-		tracing.EndLive(ctx, span, err)
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil
-			}
-			return fmt.Errorf("read events for stream: %w", err)
-		}
-		if len(rows) > 0 {
-			position = eventPosition(*rows[len(rows)-1].StreamPosition)
-			streamed, convertErr := entriesProto(rows)
-			if convertErr != nil {
-				return convertErr
-			}
-			if err = ctx.Err(); err != nil {
-				return err
-			}
-			if sendErr := stream.send(streamed, position.encode()); sendErr != nil {
-				return sendErr
-			}
-			if len(rows) == streamBatch {
-				continue
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-listener.Wake():
-		case <-ticker.C:
-		}
-	}
-}
-
-// A nil resource set grants every resource; an empty non-nil set grants none.
-func eventScopeNarrowed(previous, current eventScope) bool {
-	if current.resourcesOnly && !previous.resourcesOnly {
-		return true
-	}
-	if current.resourceIDs == nil {
-		return false
-	}
-	if previous.resourceIDs == nil {
-		return true
-	}
-	if slices.Equal(previous.resourceIDs, current.resourceIDs) {
-		return false
-	}
-	allowed := make(map[uuid.UUID]bool, len(current.resourceIDs))
-	for _, id := range current.resourceIDs {
-		allowed[id] = true
-	}
-	for _, id := range previous.resourceIDs {
-		if !allowed[id] {
-			return true
-		}
-	}
-	return false
-}
-
 func validateEventRange(req eventReadRequest) error {
 	if req.GetStartTime() != nil && req.GetEndTime() != nil &&
 		!req.GetStartTime().AsTime().Before(req.GetEndTime().AsTime()) {
@@ -607,17 +452,6 @@ func (scope eventScope) query() events.Query {
 
 func eventQuery(req eventReadRequest, query events.Query) (events.Query, error) {
 	query.Types, query.Filter = req.GetTypes(), eventFilter(req.GetFilter())
-	if req.GetAfterCursor() != "" {
-		position, err := decodeEventPosition(req.GetAfterCursor())
-		if err != nil || position < 0 {
-			return events.Query{}, fieldError(
-				"after_cursor",
-				"invalid event cursor",
-				"",
-			)
-		}
-		query.AfterPosition = new(int64(position))
-	}
 	if req.GetEnvironmentId() != "" {
 		id, err := parseID("environment_id", req.GetEnvironmentId())
 		if err != nil {

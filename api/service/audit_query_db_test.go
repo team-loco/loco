@@ -1,21 +1,16 @@
 package service
 
 import (
-	"context"
 	"slices"
 	"testing"
-	"time"
 
 	"buf.build/go/protovalidate"
 	"connectrpc.com/connect/v2"
-	"connectrpc.com/connect/v2/connectinprocess"
 	"github.com/google/uuid"
 
 	"github.com/team-loco/loco/api/audit"
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/reqctx"
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
-	"github.com/team-loco/loco/gen/go/loco/audit/v1/auditv1connect"
 )
 
 // actorRecords are the IDs of three audit records in the fixture's organization: two by users, one by Loco.
@@ -147,15 +142,9 @@ func TestAuditRequestFiltersAreValidated(t *testing.T) {
 	if err := protovalidate.Validate(&auditv1.ListAuditRequest{OrgId: wireEntityID, TargetId: notAnID}); err == nil {
 		t.Error("target_id not-an-id accepted by ListAuditRequest")
 	}
-	if err := protovalidate.Validate(&auditv1.StreamAuditRequest{OrgId: wireEntityID, TargetId: notAnID}); err == nil {
-		t.Error("target_id not-an-id accepted by StreamAuditRequest")
-	}
 	long := string(make([]byte, 129))
 	if err := protovalidate.Validate(&auditv1.ListAuditRequest{OrgId: wireEntityID, RequestId: long}); err == nil {
 		t.Error("a 129-byte request_id accepted by ListAuditRequest")
-	}
-	if err := protovalidate.Validate(&auditv1.StreamAuditRequest{OrgId: wireEntityID, RequestId: long}); err == nil {
-		t.Error("a 129-byte request_id accepted by StreamAuditRequest")
 	}
 }
 
@@ -165,63 +154,8 @@ func TestAuditActorTypeIsAPrincipalType(t *testing.T) {
 		if err := protovalidate.Validate(&auditv1.ListAuditRequest{OrgId: wireEntityID, ActorType: kind}); err != nil {
 			t.Errorf("actor_type %q rejected: %v", kind, err)
 		}
-		if err := protovalidate.Validate(
-			&auditv1.StreamAuditRequest{OrgId: wireEntityID, ActorType: kind},
-		); err != nil {
-			t.Errorf("stream actor_type %q rejected: %v", kind, err)
-		}
 	}
 	if err := protovalidate.Validate(&auditv1.ListAuditRequest{OrgId: wireEntityID, ActorType: "agent"}); err == nil {
 		t.Error("actor_type agent accepted by ListAuditRequest")
-	}
-	if err := protovalidate.Validate(&auditv1.StreamAuditRequest{OrgId: wireEntityID, ActorType: "agent"}); err == nil {
-		t.Error("actor_type agent accepted by StreamAuditRequest")
-	}
-}
-
-func TestStreamAuditFilters(t *testing.T) {
-	t.Parallel()
-	f := newEventFixture(t)
-	f.audit.poll = 10 * time.Millisecond
-	r := seedActorRecords(t, f)
-	publishEvents(t, f.pool)
-	principal, _ := reqctx.PrincipalFrom(f.owner)
-	server := connect.NewServer(eventPrincipalInjector{principal}.Interceptor)
-	auditv1connect.RegisterAuditServiceHandler(server, f.audit)
-	client := auditv1connect.NewAuditServiceClient(connect.NewClient(connectinprocess.New(server)))
-	for _, tc := range actorCases(r) {
-		if len(tc.actions) > 0 {
-			continue
-		}
-		t.Run(tc.name, func(t *testing.T) {
-			wait := 5 * time.Second
-			if len(tc.want) == 0 {
-				wait = 300 * time.Millisecond
-			}
-			ctx, cancel := context.WithTimeout(t.Context(), wait)
-			defer cancel()
-			stream, err := client.StreamAudit(ctx, &auditv1.StreamAuditRequest{
-				OrgId: f.orgID, ActorId: tc.actorID, ActorType: tc.actorType,
-				RequestId: tc.requestID, TargetId: tc.targetID,
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer stream.Close()
-			if len(tc.want) == 0 {
-				// Nothing matches, so the stream sends nothing until the context ends.
-				if batch, recvErr := stream.Receive(); recvErr == nil && len(r.ownIDs(batch.GetRecords())) > 0 {
-					t.Fatalf("stream sent %v, want none of the seeded records", batch.GetRecords())
-				}
-				return
-			}
-			batch, err := stream.Receive()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := r.ownIDs(batch.GetRecords()); !slices.Equal(got, slices.Sorted(slices.Values(tc.want))) {
-				t.Fatalf("StreamAudit = %v, want %v", got, tc.want)
-			}
-		})
 	}
 }

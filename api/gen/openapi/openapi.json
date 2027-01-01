@@ -67,172 +67,6 @@
         }
       }
     },
-    "/loco.admin.v1.AuditAdminService/StreamAudit": {
-      "post": {
-        "tags": [
-          "loco.admin.v1.AuditAdminService"
-        ],
-        "summary": "StreamAudit",
-        "operationId": "loco.admin.v1.AuditAdminService.StreamAudit",
-        "parameters": [
-          {
-            "name": "Connect-Protocol-Version",
-            "in": "header",
-            "description": "Define the version of the Connect protocol",
-            "schema": {
-              "$ref": "#/components/schemas/connect-protocol-version"
-            },
-            "example": 1
-          },
-          {
-            "name": "Connect-Timeout-Ms",
-            "in": "header",
-            "description": "Define the timeout, in ms",
-            "schema": {
-              "$ref": "#/components/schemas/connect-timeout-header"
-            },
-            "example": 1000
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/connect+json": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.admin.v1.StreamAuditRequest"
-              }
-            },
-            "application/connect+proto": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.admin.v1.StreamAuditRequest"
-              }
-            },
-            "application/grpc": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.admin.v1.StreamAuditRequest"
-              }
-            },
-            "application/grpc+proto": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.admin.v1.StreamAuditRequest"
-              }
-            },
-            "application/grpc+json": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.admin.v1.StreamAuditRequest"
-              }
-            },
-            "application/grpc-web": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.admin.v1.StreamAuditRequest"
-              }
-            },
-            "application/grpc-web+proto": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.admin.v1.StreamAuditRequest"
-              }
-            },
-            "application/grpc-web+json": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.admin.v1.StreamAuditRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "default": {
-            "description": "Error",
-            "content": {
-              "application/connect+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/connect+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc-web": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc-web+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc-web+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/connect+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.StreamAuditResponse"
-                }
-              },
-              "application/connect+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.StreamAuditResponse"
-                }
-              },
-              "application/grpc": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.StreamAuditResponse"
-                }
-              },
-              "application/grpc+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.StreamAuditResponse"
-                }
-              },
-              "application/grpc+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.StreamAuditResponse"
-                }
-              },
-              "application/grpc-web": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.StreamAuditResponse"
-                }
-              },
-              "application/grpc-web+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.StreamAuditResponse"
-                }
-              },
-              "application/grpc-web+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.StreamAuditResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/loco.admin.v1.EventAdminService/ListEvents": {
       "post": {
         "tags": [
@@ -287,172 +121,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/loco.admin.v1.ListEventsResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/loco.admin.v1.EventAdminService/StreamEvents": {
-      "post": {
-        "tags": [
-          "loco.admin.v1.EventAdminService"
-        ],
-        "summary": "StreamEvents",
-        "operationId": "loco.admin.v1.EventAdminService.StreamEvents",
-        "parameters": [
-          {
-            "name": "Connect-Protocol-Version",
-            "in": "header",
-            "description": "Define the version of the Connect protocol",
-            "schema": {
-              "$ref": "#/components/schemas/connect-protocol-version"
-            },
-            "example": 1
-          },
-          {
-            "name": "Connect-Timeout-Ms",
-            "in": "header",
-            "description": "Define the timeout, in ms",
-            "schema": {
-              "$ref": "#/components/schemas/connect-timeout-header"
-            },
-            "example": 1000
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/connect+json": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.admin.v1.StreamEventsRequest"
-              }
-            },
-            "application/connect+proto": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.admin.v1.StreamEventsRequest"
-              }
-            },
-            "application/grpc": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.admin.v1.StreamEventsRequest"
-              }
-            },
-            "application/grpc+proto": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.admin.v1.StreamEventsRequest"
-              }
-            },
-            "application/grpc+json": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.admin.v1.StreamEventsRequest"
-              }
-            },
-            "application/grpc-web": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.admin.v1.StreamEventsRequest"
-              }
-            },
-            "application/grpc-web+proto": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.admin.v1.StreamEventsRequest"
-              }
-            },
-            "application/grpc-web+json": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.admin.v1.StreamEventsRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "default": {
-            "description": "Error",
-            "content": {
-              "application/connect+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/connect+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc-web": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc-web+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc-web+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/connect+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.StreamEventsResponse"
-                }
-              },
-              "application/connect+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.StreamEventsResponse"
-                }
-              },
-              "application/grpc": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.StreamEventsResponse"
-                }
-              },
-              "application/grpc+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.StreamEventsResponse"
-                }
-              },
-              "application/grpc+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.StreamEventsResponse"
-                }
-              },
-              "application/grpc-web": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.StreamEventsResponse"
-                }
-              },
-              "application/grpc-web+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.StreamEventsResponse"
-                }
-              },
-              "application/grpc-web+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.admin.v1.StreamEventsResponse"
                 }
               }
             }
@@ -2134,172 +1802,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/loco.audit.v1.ListAuditResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/loco.audit.v1.AuditService/StreamAudit": {
-      "post": {
-        "tags": [
-          "loco.audit.v1.AuditService"
-        ],
-        "summary": "StreamAudit",
-        "operationId": "loco.audit.v1.AuditService.StreamAudit",
-        "parameters": [
-          {
-            "name": "Connect-Protocol-Version",
-            "in": "header",
-            "description": "Define the version of the Connect protocol",
-            "schema": {
-              "$ref": "#/components/schemas/connect-protocol-version"
-            },
-            "example": 1
-          },
-          {
-            "name": "Connect-Timeout-Ms",
-            "in": "header",
-            "description": "Define the timeout, in ms",
-            "schema": {
-              "$ref": "#/components/schemas/connect-timeout-header"
-            },
-            "example": 1000
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/connect+json": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.audit.v1.StreamAuditRequest"
-              }
-            },
-            "application/connect+proto": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.audit.v1.StreamAuditRequest"
-              }
-            },
-            "application/grpc": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.audit.v1.StreamAuditRequest"
-              }
-            },
-            "application/grpc+proto": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.audit.v1.StreamAuditRequest"
-              }
-            },
-            "application/grpc+json": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.audit.v1.StreamAuditRequest"
-              }
-            },
-            "application/grpc-web": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.audit.v1.StreamAuditRequest"
-              }
-            },
-            "application/grpc-web+proto": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.audit.v1.StreamAuditRequest"
-              }
-            },
-            "application/grpc-web+json": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.audit.v1.StreamAuditRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "default": {
-            "description": "Error",
-            "content": {
-              "application/connect+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/connect+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc-web": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc-web+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc-web+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/connect+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.audit.v1.StreamAuditResponse"
-                }
-              },
-              "application/connect+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.audit.v1.StreamAuditResponse"
-                }
-              },
-              "application/grpc": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.audit.v1.StreamAuditResponse"
-                }
-              },
-              "application/grpc+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.audit.v1.StreamAuditResponse"
-                }
-              },
-              "application/grpc+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.audit.v1.StreamAuditResponse"
-                }
-              },
-              "application/grpc-web": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.audit.v1.StreamAuditResponse"
-                }
-              },
-              "application/grpc-web+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.audit.v1.StreamAuditResponse"
-                }
-              },
-              "application/grpc-web+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.audit.v1.StreamAuditResponse"
                 }
               }
             }
@@ -5910,172 +5412,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/loco.event.v1.ListEventsResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/loco.event.v1.EventService/StreamEvents": {
-      "post": {
-        "tags": [
-          "loco.event.v1.EventService"
-        ],
-        "summary": "StreamEvents",
-        "operationId": "loco.event.v1.EventService.StreamEvents",
-        "parameters": [
-          {
-            "name": "Connect-Protocol-Version",
-            "in": "header",
-            "description": "Define the version of the Connect protocol",
-            "schema": {
-              "$ref": "#/components/schemas/connect-protocol-version"
-            },
-            "example": 1
-          },
-          {
-            "name": "Connect-Timeout-Ms",
-            "in": "header",
-            "description": "Define the timeout, in ms",
-            "schema": {
-              "$ref": "#/components/schemas/connect-timeout-header"
-            },
-            "example": 1000
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/connect+json": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.event.v1.StreamEventsRequest"
-              }
-            },
-            "application/connect+proto": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.event.v1.StreamEventsRequest"
-              }
-            },
-            "application/grpc": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.event.v1.StreamEventsRequest"
-              }
-            },
-            "application/grpc+proto": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.event.v1.StreamEventsRequest"
-              }
-            },
-            "application/grpc+json": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.event.v1.StreamEventsRequest"
-              }
-            },
-            "application/grpc-web": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.event.v1.StreamEventsRequest"
-              }
-            },
-            "application/grpc-web+proto": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.event.v1.StreamEventsRequest"
-              }
-            },
-            "application/grpc-web+json": {
-              "schema": {
-                "$ref": "#/components/schemas/loco.event.v1.StreamEventsRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "default": {
-            "description": "Error",
-            "content": {
-              "application/connect+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/connect+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc-web": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc-web+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              },
-              "application/grpc-web+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/connect.error"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/connect+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.event.v1.StreamEventsResponse"
-                }
-              },
-              "application/connect+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.event.v1.StreamEventsResponse"
-                }
-              },
-              "application/grpc": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.event.v1.StreamEventsResponse"
-                }
-              },
-              "application/grpc+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.event.v1.StreamEventsResponse"
-                }
-              },
-              "application/grpc+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.event.v1.StreamEventsResponse"
-                }
-              },
-              "application/grpc-web": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.event.v1.StreamEventsResponse"
-                }
-              },
-              "application/grpc-web+proto": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.event.v1.StreamEventsResponse"
-                }
-              },
-              "application/grpc-web+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/loco.event.v1.StreamEventsResponse"
                 }
               }
             }
@@ -13544,12 +12880,6 @@
             "maxItems": 100,
             "description": "Only records of these actions; empty matches every action."
           },
-          "afterCursor": {
-            "type": "string",
-            "title": "after_cursor",
-            "maxLength": 64,
-            "description": "Only published records after this StreamAudit cursor, for counting new arrivals."
-          },
           "actorId": {
             "type": "string",
             "anyOf": [
@@ -13603,7 +12933,7 @@
             "type": "string",
             "title": "follow_cursor",
             "maxLength": 65536,
-            "description": "follow_cursor from an earlier response: only the records saved since, for a client that checks for new ones.\n Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.\n Excludes page_token and after_cursor."
+            "description": "follow_cursor from an earlier response: only the records saved since, for a client that checks for new ones.\n Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.\n Excludes page_token."
           },
           "includeFollowCursor": {
             "type": "boolean",
@@ -13635,11 +12965,6 @@
             "title": "total_count",
             "format": "int32",
             "description": "The records the filters match, ignoring page_token; set when include_total_count is.\n Exact up to 10,000; 10,001 means more than 10,000."
-          },
-          "streamCursor": {
-            "type": "string",
-            "title": "stream_cursor",
-            "description": "Publication boundary captured before reading history. Resume StreamAudit or count arrivals\n with after_cursor from here."
           },
           "followCursor": {
             "type": "string",
@@ -13773,12 +13098,6 @@
             "maxItems": 100,
             "description": "Only events of these resources."
           },
-          "afterCursor": {
-            "type": "string",
-            "title": "after_cursor",
-            "maxLength": 64,
-            "description": "Only published events after this StreamEvents cursor, for counting new arrivals."
-          },
           "deploymentId": {
             "type": "string",
             "anyOf": [
@@ -13796,7 +13115,7 @@
             "type": "string",
             "title": "follow_cursor",
             "maxLength": 65536,
-            "description": "follow_cursor from an earlier response: only the events saved since, for a client that checks for new ones.\n Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.\n Excludes page_token, after_cursor and include_facets."
+            "description": "follow_cursor from an earlier response: only the events saved since, for a client that checks for new ones.\n Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.\n Excludes page_token and include_facets."
           },
           "includeFollowCursor": {
             "type": "boolean",
@@ -13832,10 +13151,6 @@
               "$ref": "#/components/schemas/loco.event.v1.EventFacet"
             },
             "title": "facets"
-          },
-          "streamCursor": {
-            "type": "string",
-            "title": "stream_cursor"
           },
           "followCursor": {
             "type": "string",
@@ -14321,275 +13636,6 @@
           }
         },
         "title": "StartSystemElevationResponse",
-        "additionalProperties": false
-      },
-      "loco.admin.v1.StreamAuditRequest": {
-        "type": "object",
-        "properties": {
-          "cursor": {
-            "type": "string",
-            "title": "cursor",
-            "maxLength": 64
-          },
-          "orgId": {
-            "type": "string",
-            "anyOf": [
-              {
-                "format": "uuid"
-              },
-              {
-                "const": ""
-              }
-            ],
-            "title": "org_id"
-          },
-          "installationOnly": {
-            "type": "boolean",
-            "title": "installation_only"
-          },
-          "workspaceId": {
-            "type": "string",
-            "anyOf": [
-              {
-                "format": "uuid"
-              },
-              {
-                "const": ""
-              }
-            ],
-            "title": "workspace_id"
-          },
-          "resourceId": {
-            "type": "string",
-            "anyOf": [
-              {
-                "format": "uuid"
-              },
-              {
-                "const": ""
-              }
-            ],
-            "title": "resource_id"
-          },
-          "environmentId": {
-            "type": "string",
-            "anyOf": [
-              {
-                "format": "uuid"
-              },
-              {
-                "const": ""
-              }
-            ],
-            "title": "environment_id"
-          },
-          "startTime": {
-            "title": "start_time",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "endTime": {
-            "title": "end_time",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "actions": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "title": "actions",
-            "maxItems": 100
-          },
-          "actorId": {
-            "type": "string",
-            "anyOf": [
-              {
-                "format": "uuid"
-              },
-              {
-                "const": ""
-              }
-            ],
-            "title": "actor_id"
-          },
-          "actorType": {
-            "type": "string",
-            "anyOf": [
-              {
-                "enum": [
-                  "user",
-                  "api_token",
-                  "system"
-                ]
-              },
-              {
-                "const": ""
-              }
-            ],
-            "title": "actor_type"
-          },
-          "requestId": {
-            "type": "string",
-            "title": "request_id",
-            "maxLength": 128
-          },
-          "targetId": {
-            "type": "string",
-            "anyOf": [
-              {
-                "format": "uuid"
-              },
-              {
-                "const": ""
-              }
-            ],
-            "title": "target_id"
-          }
-        },
-        "title": "StreamAuditRequest",
-        "additionalProperties": false
-      },
-      "loco.admin.v1.StreamAuditResponse": {
-        "type": "object",
-        "properties": {
-          "records": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/loco.audit.v1.AuditRecord"
-            },
-            "title": "records"
-          },
-          "cursor": {
-            "type": "string",
-            "title": "cursor"
-          }
-        },
-        "title": "StreamAuditResponse",
-        "additionalProperties": false
-      },
-      "loco.admin.v1.StreamEventsRequest": {
-        "type": "object",
-        "properties": {
-          "cursor": {
-            "type": "string",
-            "title": "cursor",
-            "maxLength": 64
-          },
-          "orgId": {
-            "type": "string",
-            "anyOf": [
-              {
-                "format": "uuid"
-              },
-              {
-                "const": ""
-              }
-            ],
-            "title": "org_id"
-          },
-          "workspaceId": {
-            "type": "string",
-            "anyOf": [
-              {
-                "format": "uuid"
-              },
-              {
-                "const": ""
-              }
-            ],
-            "title": "workspace_id"
-          },
-          "resourceId": {
-            "type": "string",
-            "anyOf": [
-              {
-                "format": "uuid"
-              },
-              {
-                "const": ""
-              }
-            ],
-            "title": "resource_id"
-          },
-          "environmentId": {
-            "type": "string",
-            "anyOf": [
-              {
-                "format": "uuid"
-              },
-              {
-                "const": ""
-              }
-            ],
-            "title": "environment_id"
-          },
-          "startTime": {
-            "title": "start_time",
-            "description": "Inclusive start and exclusive end of the time the events occurred.",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "endTime": {
-            "title": "end_time",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "filter": {
-            "title": "filter",
-            "$ref": "#/components/schemas/loco.event.v1.EventFilter"
-          },
-          "installationOnly": {
-            "type": "boolean",
-            "title": "installation_only",
-            "description": "Uses the same scope, authorization and type filters as ListEvents."
-          },
-          "types": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "title": "types",
-            "maxItems": 100
-          },
-          "resourceIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "title": "resource_ids",
-            "maxItems": 100
-          },
-          "deploymentId": {
-            "type": "string",
-            "anyOf": [
-              {
-                "format": "uuid"
-              },
-              {
-                "const": ""
-              }
-            ],
-            "title": "deployment_id",
-            "description": "Only events of this deployment. Authorized by the scope the other fields name."
-          }
-        },
-        "title": "StreamEventsRequest",
-        "additionalProperties": false
-      },
-      "loco.admin.v1.StreamEventsResponse": {
-        "type": "object",
-        "properties": {
-          "events": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/loco.event.v1.Event"
-            },
-            "title": "events"
-          },
-          "cursor": {
-            "type": "string",
-            "title": "cursor"
-          }
-        },
-        "title": "StreamEventsResponse",
         "additionalProperties": false
       },
       "loco.admin.v1.SuspendOrgRequest": {
@@ -16304,12 +15350,6 @@
             "maxItems": 100,
             "description": "Only records of these actions; empty matches every action."
           },
-          "afterCursor": {
-            "type": "string",
-            "title": "after_cursor",
-            "maxLength": 64,
-            "description": "Only published records after this StreamAudit cursor, for counting new arrivals."
-          },
           "actorId": {
             "type": "string",
             "anyOf": [
@@ -16363,7 +15403,7 @@
             "type": "string",
             "title": "follow_cursor",
             "maxLength": 65536,
-            "description": "follow_cursor from an earlier response: only the records saved since, for a client that checks for new ones.\n Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.\n Excludes page_token and after_cursor."
+            "description": "follow_cursor from an earlier response: only the records saved since, for a client that checks for new ones.\n Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.\n Excludes page_token."
           },
           "includeFollowCursor": {
             "type": "boolean",
@@ -16395,11 +15435,6 @@
             "title": "total_count",
             "format": "int32",
             "description": "The records the filters match, ignoring page_token; set when include_total_count is.\n Exact up to 10,000; 10,001 means more than 10,000."
-          },
-          "streamCursor": {
-            "type": "string",
-            "title": "stream_cursor",
-            "description": "Publication boundary captured before reading history. Resume StreamAudit or count arrivals\n with after_cursor from here."
           },
           "followCursor": {
             "type": "string",
@@ -16490,139 +15525,6 @@
         "title": "PrincipalSnapshot",
         "additionalProperties": false,
         "description": "PrincipalSnapshot is the principal an audit record names, as it was when the record was written.\n Builds, deployments and events that reference the record carry it."
-      },
-      "loco.audit.v1.StreamAuditRequest": {
-        "type": "object",
-        "properties": {
-          "cursor": {
-            "type": "string",
-            "title": "cursor",
-            "maxLength": 64
-          },
-          "orgId": {
-            "type": "string",
-            "title": "org_id",
-            "format": "uuid"
-          },
-          "workspaceId": {
-            "type": "string",
-            "anyOf": [
-              {
-                "format": "uuid"
-              },
-              {
-                "const": ""
-              }
-            ],
-            "title": "workspace_id"
-          },
-          "resourceId": {
-            "type": "string",
-            "anyOf": [
-              {
-                "format": "uuid"
-              },
-              {
-                "const": ""
-              }
-            ],
-            "title": "resource_id"
-          },
-          "environmentId": {
-            "type": "string",
-            "anyOf": [
-              {
-                "format": "uuid"
-              },
-              {
-                "const": ""
-              }
-            ],
-            "title": "environment_id"
-          },
-          "startTime": {
-            "title": "start_time",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "endTime": {
-            "title": "end_time",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "actions": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "title": "actions",
-            "maxItems": 100
-          },
-          "actorId": {
-            "type": "string",
-            "anyOf": [
-              {
-                "format": "uuid"
-              },
-              {
-                "const": ""
-              }
-            ],
-            "title": "actor_id"
-          },
-          "actorType": {
-            "type": "string",
-            "anyOf": [
-              {
-                "enum": [
-                  "user",
-                  "api_token",
-                  "system"
-                ]
-              },
-              {
-                "const": ""
-              }
-            ],
-            "title": "actor_type"
-          },
-          "requestId": {
-            "type": "string",
-            "title": "request_id",
-            "maxLength": 128
-          },
-          "targetId": {
-            "type": "string",
-            "anyOf": [
-              {
-                "format": "uuid"
-              },
-              {
-                "const": ""
-              }
-            ],
-            "title": "target_id"
-          }
-        },
-        "title": "StreamAuditRequest",
-        "additionalProperties": false,
-        "description": "StreamAuditRequest takes ListAuditRequest's scope, time range, actions, actor, request ID and target, and its authorization."
-      },
-      "loco.audit.v1.StreamAuditResponse": {
-        "type": "object",
-        "properties": {
-          "records": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/loco.audit.v1.AuditRecord"
-            },
-            "title": "records"
-          },
-          "cursor": {
-            "type": "string",
-            "title": "cursor"
-          }
-        },
-        "title": "StreamAuditResponse",
-        "additionalProperties": false
       },
       "loco.audit.v1.Target": {
         "type": "object",
@@ -22103,12 +21005,6 @@
             "maxItems": 100,
             "description": "With workspace_id and no resource_id: only the events of these resources. With\n readable_resources, only those of them the caller can list."
           },
-          "afterCursor": {
-            "type": "string",
-            "title": "after_cursor",
-            "maxLength": 64,
-            "description": "Only published events after this StreamEvents cursor, for counting new arrivals."
-          },
           "deploymentId": {
             "type": "string",
             "anyOf": [
@@ -22126,7 +21022,7 @@
             "type": "string",
             "title": "follow_cursor",
             "maxLength": 65536,
-            "description": "follow_cursor from an earlier response: only the events saved since, for a client that checks for new ones.\n Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.\n Excludes page_token, after_cursor and include_facets."
+            "description": "follow_cursor from an earlier response: only the events saved since, for a client that checks for new ones.\n Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.\n Excludes page_token and include_facets."
           },
           "includeFollowCursor": {
             "type": "boolean",
@@ -22167,11 +21063,6 @@
             "title": "facets",
             "description": "Set when include_facets is: counts per value of each facet key over the newest 10,001 events the\n scope, time range and types match, ignoring filter and page_token."
           },
-          "streamCursor": {
-            "type": "string",
-            "title": "stream_cursor",
-            "description": "Publication boundary captured before reading history. Resume StreamEvents or count arrivals\n with after_cursor from here; transactions published after this boundary cannot be skipped."
-          },
           "followCursor": {
             "type": "string",
             "title": "follow_cursor",
@@ -22208,124 +21099,6 @@
         "title": "Producer",
         "additionalProperties": false,
         "description": "Producer is the component that observed an event."
-      },
-      "loco.event.v1.StreamEventsRequest": {
-        "type": "object",
-        "properties": {
-          "cursor": {
-            "type": "string",
-            "title": "cursor",
-            "maxLength": 64
-          },
-          "orgId": {
-            "type": "string",
-            "title": "org_id",
-            "format": "uuid"
-          },
-          "workspaceId": {
-            "type": "string",
-            "anyOf": [
-              {
-                "format": "uuid"
-              },
-              {
-                "const": ""
-              }
-            ],
-            "title": "workspace_id"
-          },
-          "resourceId": {
-            "type": "string",
-            "anyOf": [
-              {
-                "format": "uuid"
-              },
-              {
-                "const": ""
-              }
-            ],
-            "title": "resource_id"
-          },
-          "environmentId": {
-            "type": "string",
-            "anyOf": [
-              {
-                "format": "uuid"
-              },
-              {
-                "const": ""
-              }
-            ],
-            "title": "environment_id"
-          },
-          "startTime": {
-            "title": "start_time",
-            "description": "Inclusive start and exclusive end of the time the events occurred.",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "endTime": {
-            "title": "end_time",
-            "$ref": "#/components/schemas/google.protobuf.Timestamp"
-          },
-          "filter": {
-            "title": "filter",
-            "$ref": "#/components/schemas/loco.event.v1.EventFilter"
-          },
-          "types": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "title": "types",
-            "maxItems": 100
-          },
-          "readableResources": {
-            "type": "boolean",
-            "title": "readable_resources"
-          },
-          "resourceIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "title": "resource_ids",
-            "maxItems": 100
-          },
-          "deploymentId": {
-            "type": "string",
-            "anyOf": [
-              {
-                "format": "uuid"
-              },
-              {
-                "const": ""
-              }
-            ],
-            "title": "deployment_id",
-            "description": "Only events of this deployment. Authorized by the scope the other fields name."
-          }
-        },
-        "title": "StreamEventsRequest",
-        "additionalProperties": false
-      },
-      "loco.event.v1.StreamEventsResponse": {
-        "type": "object",
-        "properties": {
-          "events": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/loco.event.v1.Event"
-            },
-            "title": "events"
-          },
-          "cursor": {
-            "type": "string",
-            "title": "cursor"
-          }
-        },
-        "title": "StreamEventsResponse",
-        "additionalProperties": false
       },
       "loco.github.v1.AuthorizeInstallationRequest": {
         "type": "object",

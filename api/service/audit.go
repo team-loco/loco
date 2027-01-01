@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
@@ -14,32 +13,21 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/team-loco/loco/api/audit"
-	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/authz/actions"
 	"github.com/team-loco/loco/api/follow"
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/pkg/pgnotify"
-	"github.com/team-loco/loco/api/pkg/tracing"
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
-	"github.com/team-loco/loco/gen/go/loco/audit/v1/auditv1connect"
 )
 
-const auditStreamPollSpan = "audit.stream.poll"
-
 type AuditServer struct {
-	db       genDb.DBTX
-	queries  genDb.Querier
-	authz    *authz.Authorizer
-	notifier *pgnotify.Notifier
-	poll     time.Duration
+	db      genDb.DBTX
+	queries genDb.Querier
+	authz   *authz.Authorizer
 }
 
-// NewAuditServer streams audit records as notifier wakes it, and polls at the notifier's interval.
-func NewAuditServer(db genDb.DBTX, queries genDb.Querier, notifier *pgnotify.Notifier) *AuditServer {
-	return &AuditServer{
-		db: db, queries: queries, authz: authz.New(queries), notifier: notifier, poll: notifier.PollInterval(),
-	}
+func NewAuditServer(db genDb.DBTX, queries genDb.Querier) *AuditServer {
+	return &AuditServer{db: db, queries: queries, authz: authz.New(queries)}
 }
 
 func (s *AuditServer) ListAudit(
@@ -62,13 +50,6 @@ func (s *AuditServer) listAudit(
 	if err != nil {
 		return nil, fieldError("page_token", publicInvalidPageToken, "")
 	}
-	if req.GetAfterCursor() != "" {
-		position, cursorErr := decodeEventPosition(req.GetAfterCursor())
-		if cursorErr != nil || position < 0 {
-			return nil, fieldError("after_cursor", "invalid event cursor", "")
-		}
-		query.AfterPosition = new(int64(position))
-	}
 	pageSize := req.GetPageSize()
 	if pageSize == 0 {
 		pageSize = defaultEventPage
@@ -84,10 +65,6 @@ func (s *AuditServer) listAudit(
 			return nil, fmt.Errorf("start following audit records: %w", startErr)
 		}
 		followCursor = cursor.Encode()
-	}
-	position, err := s.queries.GetEventStreamPosition(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read stream publication boundary: %w", err)
 	}
 	total, err := totalCount(ctx, req.GetIncludeTotalCount(), func(ctx context.Context, limit int32) (int64, error) {
 		counted := query
@@ -105,7 +82,6 @@ func (s *AuditServer) listAudit(
 	response := &auditv1.ListAuditResponse{
 		Records:      auditRecords(rows),
 		TotalCount:   total,
-		StreamCursor: eventPosition(position).encode(),
 		FollowCursor: followCursor,
 	}
 	if len(response.GetRecords()) > int(pageSize) {
@@ -148,90 +124,6 @@ func (s *AuditServer) newAuditRecords(
 		return nil, fmt.Errorf("count new audit records: %w", err)
 	}
 	return response, nil
-}
-
-func (s *AuditServer) StreamAudit(
-	ctx context.Context,
-	req *auditv1.StreamAuditRequest,
-	stream auditv1connect.AuditServiceStreamAuditServerStream,
-) (err error) {
-	scoped := &auditv1.ListAuditRequest{
-		OrgId: req.GetOrgId(), WorkspaceId: req.GetWorkspaceId(),
-		ResourceId: req.GetResourceId(), EnvironmentId: req.GetEnvironmentId(), StartTime: req.GetStartTime(),
-		EndTime: req.GetEndTime(), Actions: req.GetActions(), ActorId: req.GetActorId(),
-		ActorType: req.GetActorType(), RequestId: req.GetRequestId(), TargetId: req.GetTargetId(),
-	}
-	query, err := s.auditQuery(ctx, scoped)
-	if err != nil {
-		return err
-	}
-	return s.streamAudit(ctx, req.GetCursor(), query, func(check context.Context) error {
-		_, err := s.authorizeAudit(check, scoped)
-		return err
-	}, stream.SendHeaders, func(records []*auditv1.AuditRecord, cursor string) error {
-		return stream.Send(&auditv1.StreamAuditResponse{Records: records, Cursor: cursor})
-	})
-}
-
-func (s *AuditServer) streamAudit(
-	ctx context.Context,
-	cursor string,
-	query audit.Query,
-	authorize func(context.Context) error,
-	sendHeaders func() error,
-	send func([]*auditv1.AuditRecord, string) error,
-) (err error) {
-	ctx, stop, err := auth.GuardStream(ctx, authorize)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if authErr := stop(); authErr != nil {
-			err = authErr
-		}
-	}()
-	position, err := decodeEventPosition(cursor)
-	if err != nil {
-		return connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).WithCause(err)
-	}
-	listener := s.notifier.Listen(query.StreamKey())
-	defer listener.Close()
-	// The stream sends only when records arrive; open it for the client before the first one.
-	if err = sendHeaders(); err != nil {
-		return err
-	}
-	ticker := time.NewTicker(s.poll)
-	defer ticker.Stop()
-	for {
-		pollCtx, span := tracing.StartLinked(ctx, auditStreamPollSpan)
-		query.Stream, query.AfterPosition, query.Limit = true, new(int64(position)), streamBatch
-		rows, readErr := audit.List(pollCtx, s.queries, query)
-		tracing.EndLive(ctx, span, readErr)
-		if readErr != nil {
-			if ctx.Err() != nil {
-				return nil
-			}
-			return fmt.Errorf("read audit records for stream: %w", readErr)
-		}
-		if len(rows) > 0 {
-			position = eventPosition(*rows[len(rows)-1].StreamPosition)
-			if err = ctx.Err(); err != nil {
-				return err
-			}
-			if sendErr := send(auditRecords(rows), position.encode()); sendErr != nil {
-				return sendErr
-			}
-			if len(rows) == streamBatch {
-				continue
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-listener.Wake():
-		case <-ticker.C:
-		}
-	}
 }
 
 // auditQuery authorizes req and turns its filters into an audit.Query. Workspace, resource and

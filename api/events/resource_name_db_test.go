@@ -9,7 +9,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 )
 
-func TestListedAndStreamedEventsNameTheirResource(t *testing.T) {
+func TestListedEventsNameTheirResource(t *testing.T) {
 	pool := dbtest.NewPool(t)
 	q := genDb.New(pool)
 	var live, gone, orgID uuid.UUID
@@ -42,26 +42,21 @@ func TestListedAndStreamedEventsNameTheirResource(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), rename, live); err != nil {
 		t.Fatal(err)
 	}
-	if err := events.Publish(t.Context(), pool); err != nil {
+	want := map[string][2]string{live.String(): {"Gateway", "gateway"}, gone.String(): {"", ""}, "": {"", ""}}
+	rows, err := events.List(t.Context(), pool, events.Query{OrgID: orgID, Limit: 10})
+	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string][2]string{live.String(): {"Gateway", "gateway"}, gone.String(): {"", ""}, "": {"", ""}}
-	for _, stream := range []bool{false, true} {
-		rows, err := events.List(t.Context(), pool, events.Query{OrgID: orgID, Stream: stream, Limit: 10})
-		if err != nil {
-			t.Fatal(err)
+	if len(rows) != len(want) {
+		t.Fatalf("%d events, want %d", len(rows), len(want))
+	}
+	for _, row := range rows {
+		id := ""
+		if row.ResourceID != nil {
+			id = row.ResourceID.String()
 		}
-		if len(rows) != len(want) {
-			t.Fatalf("stream=%t: %d events, want %d", stream, len(rows), len(want))
-		}
-		for _, row := range rows {
-			id := ""
-			if row.ResourceID != nil {
-				id = row.ResourceID.String()
-			}
-			if got := [2]string{row.ResourceName, row.ResourceSlug}; got != want[id] {
-				t.Errorf("stream=%t: resource %q named %q, want %q", stream, id, got, want[id])
-			}
+		if got := [2]string{row.ResourceName, row.ResourceSlug}; got != want[id] {
+			t.Errorf("resource %q named %q, want %q", id, got, want[id])
 		}
 	}
 }
