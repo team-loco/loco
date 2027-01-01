@@ -73,14 +73,16 @@ test("a job whose build failed says why", async () => {
 	await expect.element(alert).toMatchTextContent("The Dockerfile has no FROM line. Nothing was deployed.");
 });
 
-test("a failed run's status in the runs table shows why on hover", async () => {
+test("a failed run says why on its status and in its panel", async () => {
 	const f = jobFixture(DeploymentStatus.RUNNING);
-	f.api.on(ResourceService, {
-		listJobRuns: () => ({ runs: [{ id: "run-1", outcome: JobRunOutcome.FAILED, message: "Out of memory" }] }),
-	});
+	const run = { id: "run-1", outcome: JobRunOutcome.FAILED, message: "Out of memory" };
+	f.api.on(ResourceService, { listJobRuns: () => ({ runs: [run] }), getJobRun: () => ({ run }) });
 	await renderProgress(f);
-	await page.getByRole("table").getByText("Failed", { exact: true }).hover();
+	const badge = page.getByRole("table").getByText("Failed", { exact: true });
+	await badge.hover();
 	await expect.poll(() => document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe("Out of memory");
+	await badge.click();
+	await expect.element(page.getByRole("dialog").getByText("Out of memory", { exact: true })).toBeVisible();
 });
 
 test("a job's deploy step counts no replicas", async () => {
