@@ -33,7 +33,6 @@ import {
 	reading,
 	scroller,
 	service,
-	showVariables,
 	swipe,
 	touchScreen,
 } from "./map-fixture";
@@ -145,10 +144,10 @@ test("the map shows the lines banner only in the variables mode", async () => {
 		},
 	});
 	await setup("dashboard", desktop, api);
+	await expect.element(page.getByText("Couldn’t load the lines")).toBeVisible();
+	await page.getByRole("group", { name: "Lines" }).getByRole("button", { name: "Traffic", exact: true }).click();
 	await expect.element(page.getByRole("button", { name: /^web, / })).toBeVisible();
 	await expect.element(page.getByText("Couldn’t load the lines")).not.toBeInTheDocument();
-	await showVariables();
-	await expect.element(page.getByText("Couldn’t load the lines")).toBeVisible();
 });
 
 test("the widget draws its boxes beside a failed read of the references", async () => {
@@ -158,7 +157,6 @@ test("the widget draws its boxes beside a failed read of the references", async 
 		},
 	});
 	await setup("dashboard", desktop, api);
-	await showVariables();
 	await expect.element(page.getByText("Couldn’t load the lines")).toBeVisible();
 	await expect.element(box("web")).toBeVisible();
 });
@@ -178,7 +176,6 @@ test.each(["map", "dashboard"] as const)("the %s keeps its banner while a retry 
 		}),
 		VARIABLES,
 	);
-	if (view === "dashboard") await showVariables();
 	const banner = page.getByRole("alert");
 	await expect.element(banner.getByText("Couldn’t load the lines")).toBeVisible();
 	await banner.getByRole("button", { name: "Retry", exact: true }).click();
@@ -204,12 +201,11 @@ test("the dashboard widget draws the map and links to it", async () => {
 	await setup("dashboard", desktop, mapApi());
 	await expect.element(page.getByRole("heading", { name: "Service map" })).toBeVisible();
 	await expect.element(box("web")).toBeVisible();
-	await showVariables();
 	await expect.poll(() => lines("reference")).toBe(1);
 	await expect.element(box("web")).not.toHaveAttribute("aria-describedby");
 	await expect
 		.element(page.getByRole("link", { name: "Open map" }))
-		.toHaveAttribute("href", `${base}/map?env=production&lines=variables`);
+		.toHaveAttribute("href", `${base}/map?env=production`);
 });
 
 test("the resources page links to the map of its environment", async () => {
@@ -469,7 +465,6 @@ test.each(["map", "dashboard"] as const)("the %s shows one banner when several r
 				},
 			}),
 	);
-	await showVariables();
 	const banner = page.getByRole("alert").filter({ hasText: /^Couldn’t load the saved layout/ });
 	await expect.element(banner).toHaveLength(1);
 	await expect.element(banner).toMatchTextContent("Couldn’t load the saved layout, job runs, and the lines");

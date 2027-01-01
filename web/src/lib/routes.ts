@@ -115,9 +115,9 @@ export function withEnv(path: string, env: string | null): string {
 }
 
 /** What the lines of a service map stand for. */
-export const LINE_KINDS = ["traffic", "variables"] as const;
+export const LINE_KINDS = ["variables", "traffic"] as const;
 export type LineKind = (typeof LINE_KINDS)[number];
-export const lineKindParser = parseAsStringLiteral(LINE_KINDS).withDefault("traffic");
+export const lineKindParser = parseAsStringLiteral(LINE_KINDS).withDefault("variables");
 
 const serializeMapLink = createSerializer({ env: parseAsString, lines: lineKindParser });
 
@@ -125,7 +125,7 @@ export function serviceMapPath(
 	orgId: string,
 	workspaceId: string,
 	env: string | null = null,
-	lines: LineKind = "traffic",
+	lines: LineKind = "variables",
 ): string {
 	return serializeMapLink(workspacePath(orgId, workspaceId, "map"), { env, lines });
 }

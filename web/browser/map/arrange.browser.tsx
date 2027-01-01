@@ -9,18 +9,7 @@ import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { desktop, setup } from "../dashboard/dashboard-fixture";
-import {
-	VARIABLES,
-	asReader,
-	box,
-	chainApi,
-	lines,
-	mapApi,
-	scroller,
-	service,
-	showVariables,
-	touchScreen,
-} from "./map-fixture";
+import { VARIABLES, asReader, box, chainApi, lines, mapApi, scroller, service, touchScreen } from "./map-fixture";
 
 type SavedBox = Pick<SaveServiceMapBoxesRequest["boxes"][number], "resourceId" | "icon"> & {
 	position?: { x: number; y: number } | undefined;
@@ -356,7 +345,6 @@ test("the dashboard widget draws the saved arrangement", async () => {
 	const target = box("api").element().getBoundingClientRect();
 	expect(Math.abs(target.x - web.x)).toBeLessThan(1);
 	expect(target.y).toBeGreaterThan(web.bottom);
-	await showVariables();
 	await expect.poll(() => lines("reference")).toBe(1);
 });
 

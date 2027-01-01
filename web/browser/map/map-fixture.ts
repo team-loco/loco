@@ -47,12 +47,10 @@ export function mapApi(key = "PUBLIC_URL", resources = [WEB, API]) {
 /** The address that opens the map on its variables lines. */
 export const VARIABLES = "?env=production&lines=variables";
 
-export const openMap = async (api = mapApi()) => await setup("map", desktop, api, VARIABLES);
+export const openMap = async (api = mapApi()) => await setup("map", desktop, api);
 
-/** Turns the dashboard widget to its variables lines. */
-export const showVariables = async () => {
-	await page.getByRole("group", { name: "Lines" }).getByRole("button", { name: "Variables", exact: true }).click();
-};
+/** The address that opens the map on its traffic lines. */
+export const TRAFFIC = "?env=production&lines=traffic";
 
 export const box = (name: string) => page.getByRole("button", { name: `${name}, Service`, exact: true });
 export const lines = (kind: string) => document.querySelectorAll(`[data-line="${kind}"]`).length;
