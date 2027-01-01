@@ -27,6 +27,7 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { StartCommandFields } from "@/components/design/StartCommandFields";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useEnvironments } from "@/hooks/useEnvironment";
+import { useFieldEdits } from "@/hooks/useFieldEdits";
 import { resolveDraftImage, useImageCheck } from "@/hooks/useImageCheck";
 import { NEEDS_ADMIN, NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { useRailpackStart } from "@/hooks/useRailpackStart";
@@ -34,11 +35,13 @@ import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { jobSettingsErrors, mergeVars, regionSizes, type JobCreateForm, type JobSize } from "@/lib/job-form";
 import { joinImage, splitImage } from "@/lib/image";
 import { getErrorMessage } from "@/lib/error-handler";
+import { isRevisionConflict } from "@/lib/github-source";
 import { envError, envVars, imageError, type EnvRow } from "@/lib/new-resource";
 import { resourceConfiguration } from "@/lib/resource-regions";
 import { sizeOptions } from "@/lib/sizing";
 import { derivedSlugError, nameError } from "@/lib/slug";
 import { toast } from "@/lib/toast";
+import { ChangedNotice } from "@/pages/resource/ChangedNotice";
 import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 import { SettingsBlock } from "@/pages/resource/SettingsSections";
 import { withCode } from "@/components/design/InlineCode";
@@ -67,6 +70,23 @@ const NAV = [
 
 const SETTINGS_KEYS = ["schedule", "timeZone", "regions", "cpu", "memory", "retries", "timeoutSeconds"] as const;
 const CONTAINER_KEYS = ["image", "command", "args"] as const;
+
+/** The section that shows each field. */
+const SECTIONS: Record<keyof JobSettingsForm, string> = {
+	schedule: "Schedule",
+	timeZone: "Schedule",
+	image: "Source",
+	command: "Start command",
+	args: "Start command",
+	vars: "Variables",
+	cpu: "Size",
+	memory: "Size",
+	regions: "Regions",
+	retries: "Retries and time limit",
+	timeoutSeconds: "Retries and time limit",
+	name: "General",
+	description: "General",
+};
 
 function varRows(env: Record<string, string>): EnvRow[] {
 	return Object.entries(env)
@@ -172,7 +192,10 @@ export function JobSettingsView({
 	const update = useMutation(updateResource);
 	const deploy = useMutation(createDeployment);
 	const base = baseline(resource, config, version, image);
-	const [edits, setEdits] = useState<Partial<JobSettingsForm>>({});
+	const { form: edited, edits, from, conflicts, patch, drop, clear } = useFieldEdits(base);
+	// The save merges variables one by one, so two people can change them at once.
+	const overwrites = conflicts.filter((key) => key !== "vars");
+	const [changed, setChanged] = useState<readonly string[]>([]);
 	const [generation, setGeneration] = useState(0);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -180,7 +203,7 @@ export function JobSettingsView({
 	const source = sourceQuery.data?.source;
 	// The image is the user's to edit only once the API says no repository builds it.
 	const imageEditable = sourceQuery.isSuccess && source === undefined;
-	const form: JobSettingsForm = { ...base, ...edits, ...(imageEditable ? {} : { image: base.image }) };
+	const form: JobSettingsForm = { ...edited, ...(imageEditable ? {} : { image: base.image }) };
 	const droppedImageEdit = source !== undefined && edits.image !== undefined && edits.image !== base.image;
 	const imageEdited = form.image !== base.image;
 	const imageCheck = useImageCheck(resource.workspaceId, imageEdited ? form.image : "");
@@ -190,7 +213,7 @@ export function JobSettingsView({
 	const descriptionEdited = form.description !== base.description;
 	const settingsChanges = differs(form, base, SETTINGS_KEYS);
 	const containerChanges = differs(form, base, CONTAINER_KEYS);
-	const varsChanged = !sameVars(form.vars, base.vars);
+	const varsChanged = !sameVars(form.vars, from.vars);
 	const names = [
 		...(nameEdited ? ["name"] : []),
 		...(descriptionEdited ? ["description"] : []),
@@ -245,6 +268,14 @@ export function JobSettingsView({
 	}
 
 	const save = async () => {
+		setChanged([]);
+		if (overwrites.length > 0) {
+			setError(null);
+			setChanged([...new Set(overwrites.map((key) => SECTIONS[key]))]);
+			drop(overwrites);
+			setGeneration((g) => g + 1);
+			return;
+		}
 		setSaving(true);
 		setError(null);
 		const containerChanged = containerChanges.length > 0 || varsChanged;
@@ -276,6 +307,7 @@ export function JobSettingsView({
 				});
 				updated = true;
 				await onSaved();
+				drop(["name", "description", ...SETTINGS_KEYS]);
 			}
 			if (containerChanged) {
 				const fresh = await callUnaryMethod(transport, getResourceEnv, { resourceId: resource.id, environmentId });
@@ -296,7 +328,7 @@ export function JobSettingsView({
 							case: "job",
 							value: {
 								build: nextBuild,
-								env: mergeVars(fresh.env, base.vars, form.vars),
+								env: mergeVars(fresh.env, from.vars, form.vars),
 								command: form.command,
 								args: form.args,
 							},
@@ -306,8 +338,9 @@ export function JobSettingsView({
 				await onSaved();
 			}
 			toast.success("Saved");
-			setEdits({});
+			clear();
 		} catch (err) {
+			if (isRevisionConflict(err)) await onSaved();
 			const message = getErrorMessage(err, "Couldn't save the settings");
 			setError(
 				updated && containerChanged ? `The settings saved, but the new version did not deploy. ${message}` : message,
@@ -320,10 +353,7 @@ export function JobSettingsView({
 	const disabled = !canWrite || saving;
 	const { repository, reference } = splitImage(form.image);
 	const setImage = (nextRepository: string, nextReference: string) => {
-		setEdits((c) => ({ ...c, image: joinImage(nextRepository, nextReference) }));
-	};
-	const patch = (change: Partial<JobSettingsForm>) => {
-		setEdits((c) => ({ ...c, ...change }));
+		patch({ image: joinImage(nextRepository, nextReference) });
 	};
 	return (
 		<div className="flex flex-col gap-5">
@@ -498,6 +528,11 @@ export function JobSettingsView({
 							</Notice>
 						</div>
 					)}
+					{changed.length > 0 && (
+						<div className="pt-4">
+							<ChangedNotice name={resource.name} sections={changed} />
+						</div>
+					)}
 					{names.length > 0 && canWrite && (
 						<SaveBar
 							count={names.length}
@@ -505,7 +540,8 @@ export function JobSettingsView({
 							saving={saving}
 							disabledReason={blocked}
 							onDiscard={() => {
-								setEdits({});
+								clear();
+								setChanged([]);
 								setGeneration((g) => g + 1);
 								setError(null);
 							}}

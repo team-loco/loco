@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useHeldReads } from "@/hooks/useHeldError";
 import { withCode } from "@/components/design/InlineCode";
 import { formatShortId } from "@/lib/utils";
@@ -297,7 +297,12 @@ export function useResourceData(resourceId: string) {
 		refetchInterval: REFRESH_MS,
 		staleTime: REFRESH_MS,
 	});
-	const currentIds = resource === undefined ? [] : regionDeploymentIds(resource, environmentId);
+	// What the page shows, held while the deployments a newer resource names load.
+	const [held, setHeld] = useState<{ resourceId: string; environmentId: string | undefined; resource: Resource }>();
+	const shown = held?.resourceId === resourceId && held.environmentId === environmentId ? held.resource : undefined;
+	const currentIds = [
+		...new Set([shown, resource].flatMap((r) => (r === undefined ? [] : regionDeploymentIds(r, environmentId)))),
+	];
 	const watched = useWatchedDeployments();
 	const currentQueries = useQueries({
 		queries: currentIds.map((deploymentId) => ({
@@ -309,6 +314,7 @@ export function useResourceData(resourceId: string) {
 	const error = useHeldReads([resourceQuery, deploymentsQuery, ...currentQueries]);
 	const anyLoading =
 		environmentsLoading || [resourceQuery, deploymentsQuery, ...currentQueries].some((query) => query.isLoading);
+	if (!anyLoading && resource !== undefined && resource !== shown) setHeld({ resourceId, environmentId, resource });
 	const refresh = async () => {
 		await Promise.all([
 			resourceQuery.refetch(),
@@ -317,13 +323,13 @@ export function useResourceData(resourceId: string) {
 		]);
 	};
 	return {
-		resource,
+		resource: shown ?? resource,
 		environmentId,
 		deployments: deploymentsQuery.data?.deployments ?? [],
 		currentDeployments: currentQueries.flatMap((query) =>
 			query.data?.deployment === undefined ? [] : [query.data.deployment],
 		),
-		isLoading: error === null && anyLoading,
+		isLoading: error === null && anyLoading && shown === undefined,
 		error,
 		refresh,
 	};

@@ -11,16 +11,19 @@ import { InlineCode } from "@/components/design/InlineCode";
 import { Input } from "@/components/design/Input";
 import { Notice } from "@/components/design/Notice";
 import { SaveBar } from "@/components/design/SaveBar";
+import { useFieldEdits } from "@/hooks/useFieldEdits";
 import { NEEDS_ADMIN, NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { BUCKET_DELETE_TEXT, configuredBucket } from "@/lib/bucket";
 import { corsDraft, corsMissesOrigin, corsToSpec, corsValid, sameCors, type CorsDraft } from "@/lib/bucket-cors";
 import { deletesSooner, rulesFromSpec, rulesToSpec, rulesValid, sameRules, type RuleDraft } from "@/lib/bucket-expiry";
 import { getErrorMessage } from "@/lib/error-handler";
+import { isRevisionConflict } from "@/lib/github-source";
 import { resourceConfiguration } from "@/lib/resource-regions";
 import { derivedSlugError, nameError } from "@/lib/slug";
 import { toast } from "@/lib/toast";
 import { useTimePreferences } from "@/lib/useTimePreferences";
+import { ChangedNotice } from "@/pages/resource/ChangedNotice";
 import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 import { SettingsNav } from "@/pages/resource/SettingsNav";
 import { SettingsBlock } from "@/pages/resource/SettingsSections";
@@ -43,6 +46,14 @@ interface BucketForm {
 	rules: RuleDraft[];
 	cors: CorsDraft[];
 }
+
+/** The section that shows each field. */
+const SECTIONS: Record<keyof BucketForm, string> = {
+	name: "General",
+	description: "General",
+	rules: "Expire objects",
+	cors: "Browser access",
+};
 
 function baseline(resource: Resource, environmentId: string): BucketForm {
 	const bucket = configuredBucket(resource, environmentId);
@@ -83,10 +94,10 @@ export function BucketSettingsView({
 	const [confirming, setConfirming] = useState(false);
 	const base = baseline(resource, environmentId);
 	const region = configuredBucket(resource, environmentId)?.region ?? "";
-	const [edits, setEdits] = useState<Partial<BucketForm>>({});
+	const { form, conflicts, patch, drop, clear } = useFieldEdits(base);
+	const [changed, setChanged] = useState<readonly string[]>([]);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const form: BucketForm = { ...base, ...edits };
 	const nameEdited = form.name.trim() !== base.name;
 	const descriptionEdited = form.description.trim() !== base.description;
 	const rulesEdited = !sameRules(form.rules, base.rules);
@@ -118,6 +129,7 @@ export function BucketSettingsView({
 		setConfirming(false);
 		setSaving(true);
 		setError(null);
+		setChanged([]);
 		try {
 			await update.mutateAsync({
 				resourceId: resource.id,
@@ -131,8 +143,9 @@ export function BucketSettingsView({
 			});
 			await onSaved();
 			toast.success("Saved");
-			setEdits({});
+			clear();
 		} catch (err) {
+			if (isRevisionConflict(err)) await onSaved();
 			const message = getErrorMessage(err, "Couldn't save the settings");
 			setError(message);
 			toast.error(message);
@@ -142,9 +155,6 @@ export function BucketSettingsView({
 	};
 
 	const disabled = !canWrite || saving;
-	const patch = (change: Partial<BucketForm>) => {
-		setEdits((current) => ({ ...current, ...change }));
-	};
 	const rotated =
 		keysCreatedAtMs === undefined ? "" : ` Last rotated ${dayLabel(keysCreatedAtMs, nowMs, pref, "today")}.`;
 	return (
@@ -251,6 +261,11 @@ export function BucketSettingsView({
 							</Notice>
 						</div>
 					)}
+					{changed.length > 0 && (
+						<div className="pt-4">
+							<ChangedNotice name={resource.name} sections={changed} />
+						</div>
+					)}
 					{names.length > 0 && canWrite && (
 						<SaveBar
 							count={names.length}
@@ -258,11 +273,16 @@ export function BucketSettingsView({
 							saving={saving}
 							disabledReason={blocked}
 							onDiscard={() => {
-								setEdits({});
+								clear();
 								setError(null);
+								setChanged([]);
 							}}
 							onSave={() => {
-								if (deletions.length > 0) setConfirming(true);
+								if (conflicts.length > 0) {
+									setError(null);
+									setChanged([...new Set(conflicts.map((key) => SECTIONS[key]))]);
+									drop(conflicts);
+								} else if (deletions.length > 0) setConfirming(true);
 								else void save();
 							}}
 						/>
