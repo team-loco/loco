@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -184,8 +185,8 @@ const diskFull = "a disk is full; if it is the volume, make the volume larger"
 // the server and every restart.
 func TestADatabaseThatFillsItsVolumeSaysADiskIsFull(t *testing.T) {
 	t.Parallel()
-	const app, password = "full-database", "full-database-e2e"
-	a := newVolumeApp(t, app, "database", p.PostgresImage)
+	const app, volume, password = "full-database", "database", "full-database-e2e"
+	a := newVolumeApp(t, app, volume, p.PostgresImage)
 	// The service's port is 8080. Small buffers leave its memory to the disk below, which counts toward it.
 	a.env = map[string]string{"PGPORT": "8080", "POSTGRES_PASSWORD": password}
 	a.command = []string{"docker-entrypoint.sh", "postgres", "-c", "shared_buffers=16MB"}
@@ -202,12 +203,12 @@ func TestADatabaseThatFillsItsVolumeSaysADiskIsFull(t *testing.T) {
 		"mount", "-t", "tmpfs", "-o", "size=96m,mode=0777", "tmpfs", folder); err != nil {
 		t.Fatalf("limit the volume's disk: %v", err)
 	}
-	t.Cleanup(func() {
-		if _, err := p.Command(context.WithoutCancel(t.Context()), "docker", "exec", p.Node(),
-			"umount", folder); err != nil {
+	unmount := sync.OnceFunc(func() {
+		if _, err := p.Command(t.Context(), "docker", "exec", p.Node(), "umount", folder); err != nil {
 			t.Errorf("remove the limit of the volume's disk: %v", err)
 		}
 	})
+	defer unmount()
 	a.deploy(t)
 	if out, err := p.Kubectl(t.Context(), a.execArgs("psql", "-U", "postgres", "-c",
 		"SELECT count(pg_logical_emit_message(false, 'fill', repeat('x', 1000000))) FROM generate_series(1, 200)",
@@ -220,6 +221,11 @@ func TestADatabaseThatFillsItsVolumeSaysADiskIsFull(t *testing.T) {
 		}
 		return nil
 	})
+
+	a.saveRun(t, nil)
+	a.waitFree(t)
+	unmount()
+	a.w.DeleteVolume(t, a.volumeID, volume)
 }
 
 // volumeDiskFolder is the disk's folder on its node.
