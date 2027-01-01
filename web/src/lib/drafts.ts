@@ -186,9 +186,14 @@ export function draftRegions(draft: ServiceDraft | JobDraft, defaultRegion: stri
 	return draft.edits.regions ?? draft.progress?.regions ?? defaultRegions(defaultRegion);
 }
 
-/** The chosen or default region of a bucket or volume draft where it can take one, else none. */
-export function storageRegion(draft: StorageDraft, regions: readonly RegionInfo[], defaultRegion: string): string {
+/** The chosen or default region of a bucket or volume draft, else none where the region list rules it out. */
+export function storageRegion(
+	draft: StorageDraft,
+	regions: readonly RegionInfo[] | undefined,
+	defaultRegion: string,
+): string {
 	const wanted = draft.edits.region ?? defaultRegion;
+	if (regions === undefined) return wanted;
 	return draft.type === "volume" ? suggestedVolumeRegion(regions, wanted) : suggestedRegion(regions, wanted);
 }
 

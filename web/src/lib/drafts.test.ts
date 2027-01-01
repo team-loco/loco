@@ -141,6 +141,7 @@ describe("bucket drafts", () => {
 		expect(storageRegion(bucket("a"), listed, "")).toBe("");
 		expect(storageRegion(bucket("a"), listed, "eu-west-1")).toBe("");
 		expect(storageRegion(bucket("a", { region: "ap-south-1" }), listed, "us-va-1")).toBe("");
+		expect(storageRegion(bucket("a", { region: "ap-south-1" }), undefined, "us-va-1")).toBe("ap-south-1");
 	});
 
 	test("edits reach only a bucket draft, and a description reaches either kind", () => {

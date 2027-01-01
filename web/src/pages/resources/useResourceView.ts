@@ -50,7 +50,7 @@ export function useResourceView(orgId: string, workspaceId: string) {
 					active.id,
 					configQuery.data?.serviceDefaults,
 					configQuery.data?.defaultRegion ?? "",
-					regionsQuery.data?.regions ?? [],
+					regionsQuery.data?.regions,
 				);
 	const transport = useTransport();
 	const { holds } = useMyScopes();

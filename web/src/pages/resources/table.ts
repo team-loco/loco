@@ -224,7 +224,7 @@ export function draftRows(
 	environmentId: string,
 	defaults: ServiceSizing | undefined,
 	defaultRegion: string,
-	listed: readonly RegionInfo[],
+	listed: readonly RegionInfo[] | undefined,
 ): DraftRow[] {
 	const regionsOf = (draft: Draft) => {
 		if (!isStorageDraft(draft)) return draftRegions(draft, defaultRegion);
