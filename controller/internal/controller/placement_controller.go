@@ -954,11 +954,12 @@ func podTemplate(
 			corev1.LabelArchStable: strings.TrimPrefix(workload.Platform, "linux/"),
 		}).
 		WithContainers(container)
-	mountVolume(podSpec, app.Spec.VolumeMount())
-	return corev1ac.PodTemplateSpec().
+	template := corev1ac.PodTemplateSpec().
 		WithLabels(podLabels).
 		WithAnnotations(podAnnotations).
 		WithSpec(podSpec)
+	mountVolume(template, app.Spec.VolumeMount())
+	return template
 }
 
 // listen opens the service port and its probes. A service without a port is a worker that never

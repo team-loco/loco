@@ -322,7 +322,7 @@ def test_workload_logs_carry_only_the_attributes_loco_reads(worker_relays, tmp_p
                     "name": replica_set,
                     "uid": "rs-a",
                 },
-                {"pod-template-hash": "5c9d7f456b"},
+                {"pod-template-hash": "5c9d7f456b", "loco.io/volume-id": "disk-a"},
             ),
             workload_pod(
                 "migrate-a-x7k2p",

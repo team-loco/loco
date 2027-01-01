@@ -769,9 +769,16 @@ nodeCollector:
         endpoint: "https://${env:OTEL_K8S_NODE_IP}:10250"
         insecure_skip_verify: true
         node: "${env:OTEL_K8S_NODE_NAME}"
+        metric_groups: [node, pod, container, volume]
         k8s_api_config:
           auth_type: serviceAccount
         metrics:
+          k8s.volume.inodes:
+            enabled: false
+          k8s.volume.inodes.free:
+            enabled: false
+          k8s.volume.inodes.used:
+            enabled: false
           k8s.pod.uptime:
             enabled: true
           k8s.node.uptime:
@@ -881,6 +888,24 @@ nodeCollector:
               - set(severity_number, 21) where severity_text == "FATAL"
               - set(trace_id, TraceID(cache["record"]["trace_id"])) where IsMap(cache["record"]) and IsString(cache["record"]["trace_id"])
               - set(span_id, SpanID(cache["record"]["span_id"])) where IsMap(cache["record"]) and IsString(cache["record"]["span_id"])
+      # A volume's size and free space belong to the volume, not to the replica that mounts it. Every other
+      # disk of a pod, such as its Secrets and scratch space, is dropped.
+      filter/volumes:
+        error_mode: propagate
+        metric_conditions:
+          - IsMatch(metric.name, "^k8s\\.volume\\.") and (resource.attributes["k8s.volume.name"] != "volume" or resource.attributes["k8s.pod.volume.id"] == nil)
+      transform/volumes:
+        error_mode: propagate
+        metric_statements:
+          - context: resource
+            conditions:
+              - attributes["k8s.volume.name"] != nil
+            statements:
+              - set(attributes["loco.resource.id"], attributes["k8s.pod.volume.id"])
+              - keep_keys(attributes, ["loco.organization.id", "loco.workspace.id", "loco.environment.id", "loco.resource.id"])
+          - context: resource
+            statements:
+              - delete_key(attributes, "k8s.pod.volume.id")
       # loco.replica replaces k8s.pod.name. A resource's replica is its pod name after its workload's
       # name: 5c9d7f456b-m7bpt for a Deployment's pod, the suffix for a Job's. Every other pod keeps its
       # whole name.
@@ -1034,7 +1059,7 @@ nodeCollector:
           processors: [memory_limiter, transform/log_fields, k8s_attributes/pod_uid, transform/replica, transform/workload_logs, transform/file_log_attributes, resource/region]
         metrics:
           receivers: [kubelet_stats]
-          processors: [memory_limiter, k8s_attributes/pod_uid, transform/replica, resource/region]
+          processors: [memory_limiter, k8s_attributes/pod_uid, filter/volumes, transform/volumes, transform/replica, resource/region]
         traces:
           receivers: [otlp, jaeger, zipkin]
           processors: [memory_limiter, resource/strip_tenancy, transform/sdk_resource, k8s_attributes/connection, transform/replica, transform/workload_spans, resource/region]

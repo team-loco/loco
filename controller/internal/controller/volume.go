@@ -23,6 +23,7 @@ import (
 
 	"github.com/team-loco/loco/controller/internal/managed"
 	"github.com/team-loco/loco/controller/internal/tracing"
+	locolabels "github.com/team-loco/loco/k8sapi/labels"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
@@ -412,10 +413,12 @@ func setVolumeReady(app *locov1alpha1.Placement, ready bool) {
 
 // mountVolume mounts the volume's data folder at the spec's path and runs the container as its owner. A new
 // disk's root holds lost+found, which databases refuse to start in.
-func mountVolume(pod *corev1ac.PodSpecApplyConfiguration, mount *locov1alpha1.VolumeMount) {
+func mountVolume(template *corev1ac.PodTemplateSpecApplyConfiguration, mount *locov1alpha1.VolumeMount) {
 	if mount == nil {
 		return
 	}
+	pod := template.Spec
+	template.WithLabels(map[string]string{locolabels.LabelVolumeID: mount.VolumeID})
 	claim := corev1ac.PersistentVolumeClaimVolumeSource().WithClaimName(locov1alpha1.VolumeClaimName(mount.VolumeID))
 	pod.WithVolumes(corev1ac.Volume().WithName(volumeName).WithPersistentVolumeClaim(claim))
 	pod.Containers[0].WithVolumeMounts(
@@ -431,6 +434,7 @@ func mountVolume(pod *corev1ac.PodSpecApplyConfiguration, mount *locov1alpha1.Vo
 }
 
 const (
+	// The node collector keeps the usage of pod volumes with this name (charts/loco-worker/values.yaml).
 	volumeName       = "volume"
 	volumeDataFolder = "data"
 )

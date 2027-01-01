@@ -16,6 +16,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	locolabels "github.com/team-loco/loco/k8sapi/labels"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
@@ -455,8 +456,10 @@ func volumeApp(name string) *locov1alpha1.Placement {
 	return app
 }
 
-func expectVolumeMounted(pod *corev1.PodSpec) {
+func expectVolumeMounted(template *corev1.PodTemplateSpec) {
 	GinkgoHelper()
+	Expect(template.Labels).To(HaveKeyWithValue(locolabels.LabelVolumeID, "disk"))
+	pod := template.Spec
 	Expect(pod.Volumes).To(HaveLen(1))
 	Expect(pod.Volumes[0].PersistentVolumeClaim.ClaimName).To(Equal(locov1alpha1.VolumeClaimName("disk")))
 	mounts := pod.Containers[0].VolumeMounts
@@ -493,7 +496,7 @@ var _ = Describe("Workloads with a volume", func() {
 		Expect(dep.Spec.Template.Spec.Containers[0].Lifecycle).To(BeNil())
 		Expect(dep.Spec.Template.Spec.TerminationGracePeriodSeconds).
 			To(HaveValue(BeEquivalentTo(corev1.DefaultTerminationGracePeriodSeconds)), "the process gets all of it")
-		expectVolumeMounted(&dep.Spec.Template.Spec)
+		expectVolumeMounted(&dep.Spec.Template)
 	})
 
 	It("leaves nothing serving after a failed version and says so", func() {
@@ -542,6 +545,6 @@ var _ = Describe("Workloads with a volume", func() {
 			envSecretMount{},
 		)
 		Expect(err).NotTo(HaveOccurred())
-		expectVolumeMounted(&job.Spec.Template.Spec)
+		expectVolumeMounted(&job.Spec.Template)
 	})
 })

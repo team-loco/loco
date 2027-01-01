@@ -10,6 +10,9 @@ const (
 	LabelWorkspaceID    = "loco.io/workspace-id"
 	LabelResourceID     = "loco.io/resource-id"
 	LabelEnvironmentID  = "loco.io/environment-id"
+	// LabelVolumeID names the volume a replica mounts. The node collector stores the disk's usage under it
+	// (charts/loco-worker/templates/_collector-config.tpl).
+	LabelVolumeID = "loco.io/volume-id"
 	// keep in sync with the namespace selectors in charts/loco-worker/templates
 	LabelLocoApp                = "loco.io/app"
 	AnnotationEnvSecretChecksum = "loco.io/env-secret-checksum" //nolint:gosec

@@ -171,6 +171,8 @@ A cloud's default class can have `reclaimPolicy: Retain`. Create a second class 
 
 The agent reports the largest disk that fits on one node, from the `CSIStorageCapacity` objects of the class, and the API refuses a volume above it. A driver publishes them when its CSIDriver sets `storageCapacity: true`. Without them the API does not check the size, and a volume that does not fit reports that no node has room.
 
+While a replica mounts a volume, the node collector stores two series for it, `k8s.volume.capacity` and `k8s.volume.available`, under the volume's resource ID. It drops the same metrics of every other disk a pod has.
+
 Each volume attaches to the node of its service, so a cloud's limit on attached disks per node also limits services with volumes per node.
 
 ## OpenTelemetry collectors
