@@ -74,11 +74,13 @@ type Manager struct {
 	// issuing runs one ensure per workspace at a time; callers for the same workspace share its result.
 	issuing singleflight.Group
 
-	// mu orders Secret removals with Ensure calls: ensured holds the sequence number of each
-	// workspace's latest Ensure, so a check skips removing a Secret ensured after the check began.
-	mu       sync.Mutex
-	sequence uint64
-	ensured  map[string]uint64
+	// mu orders Secret removals with Hold and its release.
+	mu sync.Mutex
+	// held counts each workspace's open holds.
+	held map[string]int
+	// released has the workspaces whose hold ended since the running check began: the check may have
+	// listed Placements before the holder wrote one.
+	released map[string]struct{}
 }
 
 func New(
@@ -118,25 +120,31 @@ func NewWithClient(
 		interval:   interval,
 		backoff:    backoff,
 		now:        time.Now,
-		ensured:    make(map[string]uint64),
+		held:       make(map[string]int),
+		released:   make(map[string]struct{}),
 	}
 }
 
-// Ensure writes the workspace's pull Secret unless it exists, and keeps a running check from removing it.
-func (m *Manager) Ensure(ctx context.Context, workspaceID string) error {
+// Hold keeps checks from removing the workspace's pull Secret until the returned release runs. An apply
+// holds from before Ensure until its Placement is written.
+func (m *Manager) Hold(workspaceID string) (release func()) {
 	m.mu.Lock()
-	m.sequence++
-	sequence := m.sequence
-	m.ensured[workspaceID] = sequence
-	m.mu.Unlock()
-	_, err := m.ensure(ctx, workspaceID)
-	if err != nil {
+	defer m.mu.Unlock()
+	m.held[workspaceID]++
+	return func() {
 		m.mu.Lock()
-		if m.ensured[workspaceID] == sequence {
-			delete(m.ensured, workspaceID)
+		defer m.mu.Unlock()
+		m.held[workspaceID]--
+		if m.held[workspaceID] == 0 {
+			delete(m.held, workspaceID)
 		}
-		m.mu.Unlock()
+		m.released[workspaceID] = struct{}{}
 	}
+}
+
+// Ensure writes the workspace's pull Secret unless it exists.
+func (m *Manager) Ensure(ctx context.Context, workspaceID string) error {
+	_, err := m.ensure(ctx, workspaceID)
 	return err
 }
 
@@ -219,7 +227,7 @@ func (m *Manager) Run(ctx context.Context) {
 
 func (m *Manager) check(ctx context.Context) (time.Time, error) {
 	m.mu.Lock()
-	started := m.sequence
+	clear(m.released)
 	m.mu.Unlock()
 	secrets := &corev1.SecretList{}
 	pullSecrets := client.HasLabels{locoControllerV1.LabelRegistryPull}
@@ -273,14 +281,14 @@ func (m *Manager) check(ctx context.Context) (time.Time, error) {
 		errs = append(errs, refused(ctx, workspaceID, ensureErr))
 	}
 	if len(unplaced) > 0 {
-		errs = append(errs, m.removeUnplaced(ctx, unplaced, started))
+		errs = append(errs, m.removeUnplaced(ctx, unplaced))
 	}
 	return next, errors.Join(errs...)
 }
 
 // removeUnplaced removes the Secrets of workspaces the cache shows unplaced and a live list confirms,
 // since the cache can miss a Placement written moments ago.
-func (m *Manager) removeUnplaced(ctx context.Context, secrets []*corev1.Secret, started uint64) error {
+func (m *Manager) removeUnplaced(ctx context.Context, secrets []*corev1.Secret) error {
 	placed, err := placedWorkspaces(ctx, m.client)
 	if err != nil {
 		return err
@@ -289,7 +297,7 @@ func (m *Manager) removeUnplaced(ctx context.Context, secrets []*corev1.Secret, 
 	for _, secret := range secrets {
 		workspaceID := secret.Labels[locoControllerV1.LabelRegistryPull]
 		if _, isPlaced := placed[workspaceID]; !isPlaced {
-			errs = append(errs, m.remove(ctx, secret, workspaceID, started))
+			errs = append(errs, m.remove(ctx, secret, workspaceID))
 		}
 	}
 	return errors.Join(errs...)
@@ -341,15 +349,15 @@ func annotationTime(secret *corev1.Secret, key string) (time.Time, bool) {
 	return parsed, true
 }
 
-// remove deletes the Secret of a workspace the check found unplaced, unless an Ensure for the
-// workspace began after the check started: that Ensure precedes a Placement the check did not list.
-func (m *Manager) remove(ctx context.Context, secret *corev1.Secret, workspaceID string, started uint64) error {
+// remove deletes the Secret of a workspace the check found unplaced, unless an apply holds it or
+// released it since the check began: that apply writes a Placement the check did not list.
+func (m *Manager) remove(ctx context.Context, secret *corev1.Secret, workspaceID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.ensured[workspaceID] > started {
+	_, released := m.released[workspaceID]
+	if released || m.held[workspaceID] > 0 {
 		return nil
 	}
-	delete(m.ensured, workspaceID)
 	precondition := client.Preconditions{ResourceVersion: &secret.ResourceVersion}
 	err := m.client.Delete(ctx, secret, precondition)
 	if client.IgnoreNotFound(err) != nil {

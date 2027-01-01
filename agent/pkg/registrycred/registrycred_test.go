@@ -405,17 +405,17 @@ func TestRunRenewsALifetimeShorterThanTwoIntervals(t *testing.T) {
 	})
 }
 
-func TestEnsureDuringACheckKeepsTheSecret(t *testing.T) {
+func TestAnApplyDuringACheckKeepsTheSecret(t *testing.T) {
 	ctx := context.Background()
 	listing := make(chan struct{})
-	release := make(chan struct{})
+	resume := make(chan struct{})
 	var once sync.Once
 	funcs := interceptor.Funcs{
 		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
 			if _, ok := list.(*locoControllerV1.PlacementList); ok {
 				once.Do(func() {
 					close(listing)
-					<-release
+					<-resume
 				})
 			}
 			return c.List(ctx, list, opts...)
@@ -433,16 +433,17 @@ func TestEnsureDuringACheckKeepsTheSecret(t *testing.T) {
 		checked <- err
 	}()
 	<-listing
-	// The check listed no Placement; the Ensure precedes the Placement its apply writes next.
+	release := f.manager.Hold(testWorkspace)
 	if err := f.manager.Ensure(ctx, testWorkspace); err != nil {
 		t.Fatalf("ensure: %v", err)
 	}
-	close(release)
+	release()
+	close(resume)
 	if err := <-checked; err != nil {
 		t.Fatalf("check: %v", err)
 	}
 	if _, err := f.secret(t, testWorkspace); err != nil {
-		t.Fatalf("pull Secret after Ensure raced a check: %v", err)
+		t.Fatalf("pull Secret after an apply raced a check: %v", err)
 	}
 }
 
