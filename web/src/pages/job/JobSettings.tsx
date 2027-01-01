@@ -583,7 +583,9 @@ export function JobSettingsView({
 						<VolumeAttachment
 							resource={resource}
 							env={env}
-							canWrite={canWrite && !saving}
+							canWrite={canWrite}
+							disabled={saving}
+							discards={settingsChanges.includes("regions")}
 							onAttached={() => {
 								drop(["regions"]);
 							}}

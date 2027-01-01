@@ -1,7 +1,6 @@
 import { useQuery } from "@connectrpc/connect-query";
 import { useState } from "react";
 import { Link } from "react-router";
-import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { getResource } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { ResourceType, type Resource } from "@gen/loco/resource/v1/resource_pb";
@@ -29,19 +28,24 @@ export function VolumeAttachment({
 	resource,
 	env,
 	canWrite,
+	disabled,
+	discards,
 	onAttached,
 }: {
 	resource: Resource;
 	env: Environment;
 	canWrite: boolean;
+	/** The page is saving its other settings. */
+	disabled: boolean;
+	/** The page has unsaved edits that attaching drops. */
+	discards: boolean;
 	/** Drops the page's pending region and scaling edits, which an attached volume locks. */
 	onAttached: () => void;
 }) {
 	const noun = resource.type === ResourceType.JOB ? "job" : "service";
 	const { activeOrgId } = useOrgWorkspace();
-	const config = useQuery(getConfig, {}).data;
-	const defaults = resource.type === ResourceType.JOB ? config?.jobDefaults : config?.serviceDefaults;
-	const attach = useAttachVolume(resource, env.id, { cpu: defaults?.cpu ?? "", memory: defaults?.memory ?? "" });
+	const attach = useAttachVolume(resource, env.id);
+	const busy = disabled || attach.pending;
 	const mount = mountedVolume(resource, env.id);
 	const volumeQuery = useQuery(
 		getResource,
@@ -104,7 +108,7 @@ export function VolumeAttachment({
 					<Button
 						variant="outline"
 						size="sm"
-						disabled={attach.pending}
+						disabled={busy}
 						onClick={() => {
 							setEditing(true);
 						}}
@@ -115,7 +119,7 @@ export function VolumeAttachment({
 						<Button
 							variant="destructive-outline"
 							size="sm"
-							disabled={attach.pending}
+							disabled={busy}
 							onClick={() => {
 								setDetaching(true);
 							}}
@@ -130,6 +134,8 @@ export function VolumeAttachment({
 					resource={resource}
 					env={env}
 					attach={attach}
+					disabled={disabled}
+					discards={discards}
 					onAttached={onAttached}
 					onDone={() => {
 						setEditing(false);

@@ -35,6 +35,7 @@ import { regionsWithDifferentVariables } from "./variables";
 import { NetworkingSection } from "./NetworkingSection";
 import {
 	effectiveDraft,
+	omit,
 	plainEnv,
 	changedFields,
 	domainsChange,
@@ -351,12 +352,11 @@ export function SettingsView({
 				<VolumeAttachment
 					resource={resource}
 					env={environment}
-					canWrite={canWrite && !saving}
+					canWrite={canWrite}
+					disabled={saving}
+					discards={changed.has("regions") || changed.has("scaling")}
 					onAttached={() => {
-						const kept = { ...edited };
-						delete kept.regions;
-						delete kept.scaling;
-						onDraft(kept);
+						onDraft(omit(edited, ["regions", "scaling"]));
 					}}
 				/>
 			),

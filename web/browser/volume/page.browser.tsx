@@ -3,7 +3,13 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { EnvironmentKind } from "@gen/loco/environment/v1/environment_pb";
-import { ResourceSchema, ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
+import {
+	EnvironmentStatusSchema,
+	ResourceSchema,
+	ResourceService,
+	ResourceStatus,
+	ResourceType,
+} from "@gen/loco/resource/v1/resource_pb";
 
 import { renderResource, settingsFixture } from "../settings/settings-fixture";
 
@@ -97,6 +103,31 @@ test("a volume still held by an older version says to wait, not to detach", asyn
 	await renderResource(volumeFixture({ usedBy: true, detached: true }), { route: ROUTE });
 	await expect.element(page.getByText("still runs a version that uses this volume", { exact: false })).toBeVisible();
 	await expect.element(page.getByText("detach it in the settings", { exact: false })).not.toBeInTheDocument();
+});
+
+test("a volume with a disk problem says what and why", async () => {
+	const fixture = volumeFixture();
+	const detail = "the node that holds the disk has no room to grow it to 20Gi; it keeps its current size and its data";
+	fixture.state.resource.environmentStatuses = [
+		create(EnvironmentStatusSchema, {
+			environmentId: "env-1",
+			status: ResourceStatus.DEGRADED,
+			regions: [
+				{
+					region: "us-va-1",
+					status: ResourceStatus.DEGRADED,
+					message: "Loco could not set up or grow the volume's disk.",
+					detail,
+				},
+			],
+		}),
+	];
+	await renderResource(fixture, { route: ROUTE });
+	await expect.element(page.getByText("Degraded", { exact: true })).toBeVisible();
+	await expect
+		.element(page.getByText("Loco could not set up or grow the volume's disk.", { exact: true }))
+		.toBeVisible();
+	await expect.element(page.getByText(detail, { exact: true })).toBeVisible();
 });
 
 test("a volume being deleted can be restored", async () => {

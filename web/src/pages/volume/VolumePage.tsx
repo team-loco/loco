@@ -71,6 +71,7 @@ export function VolumePage({
 	const deleting = deleteAfterMs !== undefined;
 	const status = environmentStatus(resource, environmentId);
 	const notice = failureNotice(status);
+	const deletable = spec !== undefined && user === undefined;
 	// The volume as the chosen environment has it.
 	const shown = environmentId !== undefined && spec !== undefined ? { environmentId, spec } : undefined;
 	const showSettings = shown !== undefined && settingsOpened;
@@ -118,7 +119,7 @@ export function VolumePage({
 				menu={
 					<DropdownMenuItem
 						variant="destructive"
-						disabled={!canDelete || spec === undefined || user !== undefined}
+						disabled={!canDelete || !deletable}
 						title={canDelete ? undefined : NEEDS_ADMIN}
 						onClick={() => {
 							setConfirming(true);

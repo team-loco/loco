@@ -306,6 +306,7 @@ function VolumeActions({ row }: { row: ResourceRow }) {
 	const state = volumeState(resource, env?.id ?? "");
 	const user = state?.usedBy;
 	const deleting = state?.deleteAfter !== undefined;
+	const deletable = env !== undefined && user === undefined;
 	const settings = resourcePath(orgId, workspaceId, resource.id, { tab: "settings", env: env?.slug ?? null });
 
 	const confirmDelete = async () => {
@@ -332,7 +333,7 @@ function VolumeActions({ row }: { row: ResourceRow }) {
 				)}
 				<DropdownMenuItem
 					variant="destructive"
-					disabled={!canDelete || env === undefined || user !== undefined}
+					disabled={!canDelete || !deletable}
 					title={canDelete ? undefined : NEEDS_ADMIN}
 					onClick={() => {
 						setConfirming(true);

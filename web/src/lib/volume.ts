@@ -1,5 +1,5 @@
 import type { VolumeMount, VolumeSpec } from "@gen/loco/deployment/v1/volume_pb";
-import type { RegionInfo, Resource, ResourceSpec, VolumeState } from "@gen/loco/resource/v1/resource_pb";
+import type { RegionInfo, RegionTarget, Resource, ResourceSpec, VolumeState } from "@gen/loco/resource/v1/resource_pb";
 
 import { resourceConfiguration } from "@/lib/resource-regions";
 
@@ -78,15 +78,28 @@ export function largestVolumeGib(region: RegionInfo | undefined): number | undef
 	return free === undefined || free < GIB ? undefined : Number(free / GIB);
 }
 
-/** Whether a service or job already runs as one with a volume must: in the volume's region only, as one replica. */
-export function fitsVolume(spec: ResourceSpec | undefined, region: string): boolean {
+/** The replica counts the API gives a region that sets none. */
+export interface ReplicaDefaults {
+	minReplicas: number;
+	maxReplicas: number;
+}
+
+function runsOneReplica(target: RegionTarget, defaults: ReplicaDefaults): boolean {
+	const min = target.minReplicas || defaults.minReplicas;
+	const max = target.maxReplicas || Math.max(defaults.maxReplicas, min);
+	const fixed = min === 1 && max === 1;
+	return fixed && target.scalers?.enabled !== true;
+}
+
+/**
+ * Whether a volume in `region` can be attached without moving the service or job: it is stopped, or it
+ * runs in that region only, a service as one replica.
+ */
+export function fitsVolume(spec: ResourceSpec | undefined, region: string, defaults: ReplicaDefaults): boolean {
 	const value = spec?.spec;
 	if (value?.case !== "service" && value?.case !== "job") return false;
-	const targets = value.value.regions;
-	const [only, ...others] = Object.entries(targets).filter(([, target]) => target.enabled);
-	if (only?.[0] !== region || others.length > 0) return false;
-	if (value.case === "job") return true;
-	const target = only[1];
-	const oneReplica = target.minReplicas === 1 && target.maxReplicas === 1;
-	return oneReplica && target.scalers === undefined;
+	const [only, ...others] = Object.entries(value.value.regions).filter(([, target]) => target.enabled);
+	if (only === undefined) return true;
+	if (others.length > 0 || only[0] !== region) return false;
+	return value.case === "job" || runsOneReplica(only[1], defaults);
 }

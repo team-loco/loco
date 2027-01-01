@@ -11,23 +11,23 @@ import { RegionTargetSchema, type Resource, type ResourceEnvironment } from "@ge
 import { invalidateResourceSettings } from "@/hooks/workspace-resources";
 import { getErrorMessage } from "@/lib/error-handler";
 import { resourceConfiguration } from "@/lib/resource-regions";
-import { fitsVolume } from "@/lib/volume";
 
 export interface Attachment {
 	mount: Pick<VolumeMount, "volumeId" | "path" | "user">;
-	/** The volume's region, where the service or job must run. */
-	region: string;
+	/** The volume's region, when the service or job has to move there. */
+	moveTo: string | undefined;
 }
 
 /**
  * The regions, or job settings, that run the service or job once in `region`, at the size it has there, else
- * the size another of its regions has, else `fallback`.
+ * the size another of its regions has.
  */
-function onePlacement(configuration: ResourceEnvironment, region: string, fallback: { cpu: string; memory: string }) {
+function onePlacement(configuration: ResourceEnvironment, region: string) {
 	const spec = configuration.spec?.spec;
 	const targets = spec?.case === "service" || spec?.case === "job" ? spec.value.regions : {};
 	const current = targets[region] ?? Object.values(targets).find((target) => target.enabled);
-	const size = { enabled: true, cpu: current?.cpu ?? fallback.cpu, memory: current?.memory ?? fallback.memory };
+	// The API fills an empty size with its default.
+	const size = { enabled: true, cpu: current?.cpu ?? "", memory: current?.memory ?? "" };
 	const { revision } = configuration;
 	if (spec?.case === "job")
 		return { revision, job: { ...spec.value, regions: { [region]: create(RegionTargetSchema, size) } } };
@@ -42,14 +42,10 @@ function folderRefusal(error: unknown): string | undefined {
 }
 
 /**
- * Attaches a volume to a service or job, or detaches it with `null`, by saving its run settings. One that
- * doesn't run as a single replica in the volume's region is moved there in the same request.
+ * Attaches a volume to a service or job, or detaches it with `null`, by saving its run settings, with the
+ * move to the volume's region in the same request.
  */
-export function useAttachVolume(
-	resource: Resource,
-	environmentId: string,
-	defaultSize: { cpu: string; memory: string },
-) {
+export function useAttachVolume(resource: Resource, environmentId: string) {
 	const transport = useTransport();
 	const queryClient = useQueryClient();
 	const { mutateAsync: update } = useMutation(updateResource);
@@ -65,11 +61,10 @@ export function useAttachVolume(
 		try {
 			const configuration = resourceConfiguration(resource, environmentId);
 			if (configuration === undefined) throw new Error(`${resource.name} is not in this environment yet.`);
-			const moves = attachment !== null && !fitsVolume(configuration.spec, attachment.region);
 			await update({
 				resourceId: resource.id,
 				environmentId,
-				...(moves ? onePlacement(configuration, attachment.region, defaultSize) : {}),
+				...(attachment?.moveTo === undefined ? {} : onePlacement(configuration, attachment.moveTo)),
 				runRevision: configuration.runRevision,
 				run: {
 					env: configuration.run?.env ?? {},
