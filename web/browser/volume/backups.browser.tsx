@@ -105,16 +105,25 @@ test("backups are listed newest first with their size", async () => {
 
 for (const [when, response, note] of [
 	["the region makes none", { enabled: false, backups: {} }, "This region makes no backups."],
-	["none is made yet", { enabled: true, backups: {} }, "No backups yet. Loco makes the first one within a day."],
+	[
+		"none is made yet",
+		{ enabled: true, backups: {} },
+		"No backups yet. Loco makes the first one within a day after a service or job first uses the volume.",
+	],
 	[
 		"the region never reported",
 		{ enabled: true },
 		"The region hasn't reported yet, so this volume's backups aren't known.",
 	],
 	[
-		"a silent region makes none",
+		"a region never heard from has backups off",
 		{ enabled: false },
-		"The region hasn't reported yet, so this volume's backups aren't known. The region makes no new backups.",
+		"The region hasn't reported yet, so this volume's backups aren't known.",
+	],
+	[
+		"the region reported and never made a backup",
+		{ enabled: false, regionReportedAt: timestampFromMs(0) },
+		"This region makes no backups.",
 	],
 	["one is being made", { enabled: true, backups: { runningSince: timestampFromMs(0) } }, "A backup is being made."],
 ] as const) {
@@ -190,7 +199,7 @@ test("an offline region that never reported says only that the backups aren't kn
 	await renderResource(fixture({ enabled: false }, { offline: true }), { route: ROUTE });
 	const unknown = "The region hasn't reported yet, so this volume's backups aren't known.";
 	await expect.element(page.getByText(unknown, { exact: true })).toBeVisible();
-	await expect.element(page.getByText(/makes no new backups|Loco last heard/)).not.toBeInTheDocument();
+	await expect.element(page.getByText(/makes no|Loco last heard/)).not.toBeInTheDocument();
 });
 
 test("an offline region says when Loco last heard from it", async () => {
@@ -338,6 +347,7 @@ test("a failed region read is named and leaves the backups listed", async () => 
 for (const [when, response, says] of [
 	["has backups", { enabled: true, backups: { backups: copies } }, true],
 	["has none", { enabled: true, backups: {} }, false],
+	["never had any", { enabled: false, regionReportedAt: timestampFromMs(0) }, false],
 ] as const) {
 	test(`deleting a volume that ${when} ${says ? "says its backups go too" : "doesn't mention backups"}`, async () => {
 		await renderResource(fixture(response), { route: ROUTE });
