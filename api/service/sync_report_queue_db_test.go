@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"sync"
 	"testing"
 	"time"
@@ -44,6 +45,29 @@ func (ss *syncSession) sendPendingNow(ctx context.Context) error {
 		return err
 	}
 	return applyQueuedReports(ctx, ss)
+}
+
+// recordStatus saves a status as a sync stream does, and logs one the stream would end on or drop.
+func (s *AgentServer) recordStatus(
+	ctx context.Context,
+	clusterID uuid.UUID,
+	generation int64,
+	status *agentv1.PlacementStatus,
+) {
+	if err := s.saveStatus(ctx, clusterID, generation, status); err != nil {
+		slog.ErrorContext(ctx, "failed to save placement status", "error", err)
+	}
+}
+
+// recordApplied saves an apply report as a sync stream does, and logs one the stream would end on or drop.
+func (s *AgentServer) recordApplied(
+	ctx context.Context,
+	clusterID uuid.UUID,
+	applied *agentv1.Applied,
+) {
+	if err := s.saveApplied(ctx, clusterID, 0, applied); err != nil {
+		slog.ErrorContext(ctx, "failed to save apply report", "error", err)
+	}
 }
 
 // handleBuildStatus applies and settles a build report as a sync stream does.
