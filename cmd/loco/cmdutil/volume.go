@@ -4,9 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 
+	"charm.land/lipgloss/v2"
+	"connectrpc.com/connect/v2"
+
 	"github.com/team-loco/loco/cmd/internal/sourcebuild"
+	"github.com/team-loco/loco/cmd/internal/ui"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
@@ -68,12 +73,31 @@ func VolumeSizeLabel(volume *deploymentv1.VolumeSpec) string {
 	return fmt.Sprintf("%d GiB", volume.GetSizeGib())
 }
 
-// VolumeUsedLabel is the used space of a volume, "unknown" for one nobody has measured.
-func VolumeUsedLabel(usage *resourcev1.VolumeUsage) string {
-	if usage == nil {
+// VolumeUsedLabel is the used space of a volume: "unavailable" when readErr stopped the read, and
+// "unknown" for a volume nobody has measured.
+func VolumeUsedLabel(usage *resourcev1.VolumeUsage, readErr error) string {
+	switch {
+	case readErr != nil:
+		return "unavailable"
+	case usage == nil:
 		return "unknown"
+	default:
+		return sourcebuild.FormatBytes(usage.GetUsedBytes())
 	}
-	return sourcebuild.FormatBytes(usage.GetUsedBytes())
+}
+
+// WarnVolumeUsage tells the user why the used space is unavailable, and prints nothing for a nil readErr.
+func WarnVolumeUsage(w io.Writer, readErr error) error {
+	if readErr == nil {
+		return nil
+	}
+	reason := readErr.Error()
+	if connectErr, ok := errors.AsType[*connect.Error](readErr); ok {
+		reason = connectErr.Message()
+	}
+	text := fmt.Sprintf("Warning: the used space of volumes is unavailable: %s.", reason)
+	_, err := lipgloss.Fprintln(w, lipgloss.NewStyle().Foreground(ui.Warn).Render(text))
+	return err
 }
 
 // VolumeUserLabel is the service or job a volume is attached to, or whose older version still runs with it.

@@ -13,25 +13,24 @@ import (
 )
 
 // renderVolumeStatus prints a volume's state, region, size, used space and user in each environment.
-func renderVolumeStatus(ctx context.Context, t cmdutil.Target, stdout io.Writer, volume *resourcev1.Resource) error {
+func renderVolumeStatus(
+	ctx context.Context, t cmdutil.Target, stdout, stderr io.Writer, volume *resourcev1.Resource,
+) error {
 	if err := renderStatusHeader(stdout, "Volume", volume.GetSlug()); err != nil {
 		return err
 	}
 	now := time.Now()
 	for _, status := range volume.GetEnvironmentStatuses() {
 		environment := cmdutil.EnvironmentVolume(volume, status.GetEnvironmentId())
-		usage, err := t.VolumeUsage(ctx, status.GetEnvironmentId(), []string{volume.GetId()})
-		if err != nil {
-			return err
-		}
-		if err = renderEnvironmentHeading(stdout, status, now); err != nil {
+		usage, usageErr := t.VolumeUsage(ctx, status.GetEnvironmentId(), []string{volume.GetId()})
+		if err := renderEnvironmentHeading(stdout, status, now); err != nil {
 			return err
 		}
 		used := usage[volume.GetId()]
 		lines := []string{
 			"Region:      " + environment.GetSpec().GetVolume().GetRegion(),
 			"Size:        " + cmdutil.VolumeSizeLabel(environment.GetSpec().GetVolume()),
-			"Used:        " + cmdutil.VolumeUsedLabel(used),
+			"Used:        " + cmdutil.VolumeUsedLabel(used, usageErr),
 		}
 		if used != nil {
 			lines = append(lines, "Measured:    "+rfc3339(used.GetMeasuredAt()))
@@ -45,7 +44,10 @@ func renderVolumeStatus(ctx context.Context, t cmdutil.Target, stdout io.Writer,
 				lines = append(lines, "Message:     "+message)
 			}
 		}
-		if _, err = lipgloss.Fprintln(stdout, tableMargin.Render(strings.Join(lines, "\n"))); err != nil {
+		if _, err := lipgloss.Fprintln(stdout, tableMargin.Render(strings.Join(lines, "\n"))); err != nil {
+			return err
+		}
+		if err := cmdutil.WarnVolumeUsage(stderr, usageErr); err != nil {
 			return err
 		}
 	}

@@ -62,10 +62,7 @@ func runList(cmd *cobra.Command) error {
 	for _, volume := range volumes {
 		ids = append(ids, volume.GetId())
 	}
-	usage, err := t.VolumeUsage(ctx, environmentID, ids)
-	if err != nil {
-		return err
-	}
+	usage, usageErr := t.VolumeUsage(ctx, environmentID, ids)
 	w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
 	fmt.Fprintln(w, "NAME\tSTATUS\tREGION\tSIZE\tUSED\tUSED BY\tDELETED ON")
 	for _, volume := range volumes {
@@ -79,12 +76,15 @@ func runList(cmd *cobra.Command) error {
 			statusLabel(volume, environmentID),
 			settings.GetSpec().GetVolume().GetRegion(),
 			cmdutil.VolumeSizeLabel(settings.GetSpec().GetVolume()),
-			cmdutil.VolumeUsedLabel(usage[volume.GetId()]),
+			cmdutil.VolumeUsedLabel(usage[volume.GetId()], usageErr),
 			cmdutil.VolumeUserLabel(settings.GetVolume().GetUsedBy()),
 			deleted,
 		)
 	}
-	return w.Flush()
+	if err = w.Flush(); err != nil {
+		return err
+	}
+	return cmdutil.WarnVolumeUsage(cmd.ErrOrStderr(), usageErr)
 }
 
 func statusLabel(volume *resourcev1.Resource, environmentID string) string {

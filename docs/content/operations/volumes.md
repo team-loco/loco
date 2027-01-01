@@ -122,7 +122,7 @@ loco volume list
 loco resource status pgdata
 ```
 
-Both show the volume's state, region, size, used space and the service or job it is attached to. The used space comes from the cluster's measurements while the volume is in use, so it is `unknown` until the first one and keeps its last value while nothing runs with the volume.
+Both show the volume's state, region, size, used space and the service or job it is attached to. The used space comes from the cluster's measurements while the volume is in use, so it is `unknown` until the first one and keeps its last value while nothing runs with the volume. It reads `unavailable`, with a warning that says why, while Loco cannot read its measurements.
 
 ## Delete and restore a volume
 

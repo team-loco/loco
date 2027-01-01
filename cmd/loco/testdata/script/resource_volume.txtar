@@ -19,6 +19,11 @@ exec loco resource status pgdata
 stdout 'Used: +1\.5 GiB'
 stdout 'Measured: +2026-12-04T09:30:00Z'
 stdout 'Used by: +postgres'
+fakeapi fail ListVolumeUsage unavailable
+exec loco resource status pgdata
+stdout 'Used: +unavailable'
+stdout 'Used by: +postgres'
+stderr '^Warning: the used space of volumes is unavailable: '
 exec loco volume delete pgdata --yes
 exec loco resource status pgdata
 stdout 'production  Being deleted'

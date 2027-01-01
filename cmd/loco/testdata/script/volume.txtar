@@ -19,6 +19,10 @@ stdout '^pgdata +healthy +us-ca-1 +10 GiB +unknown +none +-$'
 fakeapi volume-used pgdata postgres 1610612736
 exec loco volume list
 stdout '^pgdata +healthy +us-ca-1 +10 GiB +1\.5 GiB +postgres +-$'
+fakeapi fail ListVolumeUsage unavailable
+exec loco volume list
+stdout '^pgdata +healthy +us-ca-1 +10 GiB +unavailable +postgres +-$'
+stderr '^Warning: the used space of volumes is unavailable: '
 exec loco volume list -o json
 stdout '"sizeGib":10'
 

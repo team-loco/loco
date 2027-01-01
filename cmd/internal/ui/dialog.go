@@ -1,15 +1,16 @@
 package ui
 
 import (
-	"fmt"
 	"io"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 type yesNoModel struct {
 	Question string
 	Choice   string // "yes", "no", or ""
+	Width    int    // the terminal's width, 0 until it reports one
 }
 
 func newYesNoModel(question string) yesNoModel {
@@ -21,7 +22,10 @@ func (yesNoModel) Init() tea.Cmd {
 }
 
 func (m yesNoModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if msg, ok := msg.(tea.KeyPressMsg); ok {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.Width = msg.Width
+	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "y", "Y":
 			m.Choice = "yes"
@@ -38,7 +42,7 @@ func (m yesNoModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m yesNoModel) View() tea.View {
 	if m.Choice == "" {
-		return tea.NewView(fmt.Sprintf("%s (y/n): ", m.Question))
+		return tea.NewView(lipgloss.Wrap(m.Question+" (y/n): ", m.Width, ""))
 	}
 	return tea.NewView("")
 }

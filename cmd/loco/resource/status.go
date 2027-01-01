@@ -62,7 +62,7 @@ Examples:
 				return renderBucketStatus(cmd.OutOrStdout(), name, resource)
 			}
 			if cmdutil.IsVolume(resource) {
-				return renderVolumeStatus(ctx, t, cmd.OutOrStdout(), resource)
+				return renderVolumeStatus(ctx, t, cmd.OutOrStdout(), cmd.ErrOrStderr(), resource)
 			}
 			if cmdutil.IsJob(resource) {
 				return renderJobStatus(ctx, t, cmd.OutOrStdout(), cmd.ErrOrStderr(), resource)
