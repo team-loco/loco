@@ -28,9 +28,9 @@ export function resourceStatusStyle(status: ResourceStatus | undefined): StatusS
 		case ResourceStatus.PAUSED:
 			return { label: "Paused", glyph: "paused" };
 		case ResourceStatus.UNSPECIFIED:
-			return { label: "Pending", glyph: "draft" };
+			return { label: "Not deployed", glyph: "draft" };
 		case undefined:
-			return { label: "Pending", glyph: "draft" };
+			return { label: "Not deployed", glyph: "draft" };
 	}
 }
 

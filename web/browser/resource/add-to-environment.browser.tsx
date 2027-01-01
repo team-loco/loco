@@ -199,7 +199,7 @@ test("a preview environment's page offers no add", async () => {
 	await expect.element(page.getByRole("button", { name: /^Add to/ })).not.toBeInTheDocument();
 });
 
-test("after Add, the overview deploys the copied saved settings without a spec", async () => {
+test("after Add, the overview deploys the copied settings without a spec", async () => {
 	const fixture = notInProduction([STAGING.id]);
 	const [stored] = fixture.state.resource.environments;
 	if (stored === undefined) throw new Error("the fixture configures staging");
@@ -209,7 +209,7 @@ test("after Add, the overview deploys the copied saved settings without a spec",
 	});
 	await renderResource(fixture, { route: OVERVIEW, environments: [PRODUCTION, STAGING] });
 	await add().click();
-	await expect.element(page.getByText("saved settings, or run", { exact: false })).toBeVisible();
+	await expect.element(page.getByText("Deploy it here, or run", { exact: false })).toBeVisible();
 	await page.getByRole("button", { name: "Deploy", exact: true }).click();
 	await expect.poll(() => fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
 	const [request] = fixture.api.requests(DeploymentService, "createDeployment");

@@ -15,20 +15,30 @@ interface Scope {
 }
 
 /** Builds the saved branch and deploys it, for a service or job connected to a repository. */
-export function DeployLatest({ canWrite, ...scope }: Scope & { canWrite: boolean }) {
+export function DeployLatest({
+	canWrite,
+	className = "ml-auto",
+	...scope
+}: Scope & { canWrite: boolean; className?: string }) {
 	const saved = useQuery(getSource, { resourceId: scope.resourceId, environmentId: scope.environmentId });
 	const source = saved.data?.source;
 	if (!canWrite || source === undefined) return null;
 	// A build kept for a retry belongs to the source it was built from.
 	const sourceKey = [source.repository, source.branch, source.folder, source.dockerfilePath].join("\n");
-	return <DeployLatestButton key={sourceKey} {...scope} />;
+	return <DeployLatestButton key={sourceKey} className={className} {...scope} />;
 }
 
-function DeployLatestButton({ workspaceId, resourceId, environmentId, regions }: Scope) {
+function DeployLatestButton({
+	workspaceId,
+	resourceId,
+	environmentId,
+	regions,
+	className,
+}: Scope & { className: string }) {
 	const latest = useDeployLatest(workspaceId, resourceId, environmentId, regions);
 	return (
 		<DeployButton
-			className="ml-auto"
+			className={className}
 			label={latest.retrying ? "Retry deployment" : "Deploy latest"}
 			pending={latest.pending}
 			failureTitle="Deploy latest didn't finish"
