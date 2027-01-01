@@ -247,7 +247,7 @@ func (a *Agent) reportState(ctx context.Context, session *syncSession) error {
 			return ctx.Err()
 		})
 	}
-	// Until keeps retrying at the longest delay; ExponentialBackoffWithContext gives up when it reaches it.
+	// Retries at the longest delay until the stream ends.
 	retry := newReconnectBackoff(a.cfg).DelayFunc()
 	err := retry.Until(ctx, true, true, func(ctx context.Context) (bool, error) {
 		return a.sendInventory(ctx, session, send), nil
