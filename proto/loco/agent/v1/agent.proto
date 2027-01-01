@@ -57,7 +57,7 @@ message RegisterRequest {
   // the size of the largest volume that fits on one node right now. Unset when the cluster's storage
   // driver does not publish its free space.
   optional int64 volume_largest_free_bytes = 15 [(buf.validate.field).int64.gte = 0];
-  // the worker chart sets volumes.backups: the region copies its volumes every day.
+  // the worker chart sets volumes.backups: the region backs up its volumes every day.
   bool volume_backups = 16;
 }
 
@@ -170,7 +170,7 @@ message PlacementStatus {
   bool deployed = 20;
   // Set for a job.
   JobPlacementStatus job = 21;
-  // Set for a volume once its first copy started or failed.
+  // Set for a volume once its first backup started or failed.
   loco.deployment.v1.VolumeBackups volume_backups = 22;
 }
 

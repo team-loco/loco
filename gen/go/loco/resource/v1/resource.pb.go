@@ -1127,7 +1127,7 @@ type VolumeState struct {
 	UsedBy *VolumeUser `protobuf:"bytes,1,opt,name=used_by,json=usedBy,proto3" json:"used_by,omitempty"`
 	// When Loco deletes the volume's disk. Set from the delete until RestoreVolume or that time.
 	DeleteAfter *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=delete_after,json=deleteAfter,proto3" json:"delete_after,omitempty"`
-	// restoring is true while Loco fills the volume with the copy its spec names. A service or job
+	// restoring is true while Loco fills the volume with the backup its spec names. A service or job
 	// attached meanwhile starts once the files are there. A restore that fails is the region's problem
 	// volume_not_ready, and Loco tries again unless the problem says otherwise.
 	Restoring     bool `protobuf:"varint,3,opt,name=restoring,proto3" json:"restoring,omitempty"`
@@ -7066,12 +7066,12 @@ func (x *ListVolumeBackupsRequest) GetEnvironmentId() string {
 
 type ListVolumeBackupsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Whether the volume's region copies its volumes every day.
+	// Whether the volume's region backs up its volumes every day.
 	Enabled bool `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
 	// What the region last reported. Unset when it never reported, in which case it is not known
-	// whether the volume has copies.
+	// whether the volume has backups.
 	Backups *v1.VolumeBackups `protobuf:"bytes,2,opt,name=backups,proto3" json:"backups,omitempty"`
-	// When Loco last heard from the region: the list can lack newer copies.
+	// When Loco last heard from the region: the list can lack newer backups.
 	RegionReportedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=region_reported_at,json=regionReportedAt,proto3" json:"region_reported_at,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache

@@ -31,8 +31,8 @@ type VolumeSpec struct {
 	Region string `protobuf:"bytes,1,opt,name=region,proto3" json:"region,omitempty"`
 	// The disk's size in gibibytes. It only grows.
 	SizeGib int32 `protobuf:"varint,2,opt,name=size_gib,json=sizeGib,proto3" json:"size_gib,omitempty"`
-	// The copy Loco fills the new disk with before a service or job can use it, fixed once the volume
-	// exists. The region must be the copied volume's and the size at least that volume's.
+	// The backup Loco fills the new disk with before a service or job can use it, fixed once the volume
+	// exists. The region must be that of the volume it was made from and the size at least that volume's.
 	RestoreFrom   *VolumeRestoreSource `protobuf:"bytes,3,opt,name=restore_from,json=restoreFrom,proto3" json:"restore_from,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -89,12 +89,12 @@ func (x *VolumeSpec) GetRestoreFrom() *VolumeRestoreSource {
 	return nil
 }
 
-// VolumeRestoreSource is one copy of a volume of the same environment, which ListVolumeBackups lists.
+// VolumeRestoreSource is one backup of a volume of the same environment, which ListVolumeBackups lists.
 type VolumeRestoreSource struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The resource ID of the copied volume. It can be one that is being deleted.
+	// The resource ID of the volume the backup was made from. It can be one that is being deleted.
 	VolumeId string `protobuf:"bytes,1,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
-	// The copy's id in VolumeBackup.
+	// The backup's id in VolumeBackup.
 	BackupId      string `protobuf:"bytes,2,opt,name=backup_id,json=backupId,proto3" json:"backup_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -211,14 +211,14 @@ func (x *VolumeMount) GetUser() int64 {
 	return 0
 }
 
-// VolumeBackups is the daily copies of a volume in its region's backup storage.
+// VolumeBackups is the daily backups of a volume in its region's backup storage.
 type VolumeBackups struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The copies that can be restored, oldest first. Loco keeps the last 7.
+	// The backups that can be restored, oldest first. Loco keeps the last 7.
 	Backups []*VolumeBackup `protobuf:"bytes,1,rep,name=backups,proto3" json:"backups,omitempty"`
-	// The last failure since the newest copy. Loco tries again after an hour or at the next daily time.
+	// The last failure since the newest backup. Loco tries again after an hour or at the next daily time.
 	Failure *VolumeBackupFailure `protobuf:"bytes,2,opt,name=failure,proto3" json:"failure,omitempty"`
-	// When the copy being made started; unset while none is.
+	// When the backup being made started; unset while none is.
 	RunningSince  *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=running_since,json=runningSince,proto3" json:"running_since,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -275,13 +275,13 @@ func (x *VolumeBackups) GetRunningSince() *timestamppb.Timestamp {
 	return nil
 }
 
-// VolumeBackup is one copy of a volume's files.
+// VolumeBackup is one backup of a volume's files.
 type VolumeBackup struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// The moment the files were copied as they were.
+	// The moment whose files the backup holds.
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	// The size of the files in the copy.
+	// The size of the files in the backup.
 	SizeBytes     int64 `protobuf:"varint,3,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -338,7 +338,7 @@ func (x *VolumeBackup) GetSizeBytes() int64 {
 	return 0
 }
 
-// VolumeBackupFailure is why the last copy failed.
+// VolumeBackupFailure is why the last backup failed.
 type VolumeBackupFailure struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	FailedAt      *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=failed_at,json=failedAt,proto3" json:"failed_at,omitempty"`

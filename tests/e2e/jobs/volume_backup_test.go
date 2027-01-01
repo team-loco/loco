@@ -84,7 +84,7 @@ func TestAVolumeIsCopiedToBackupStorage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(backups.Failure.Reason, "backup storage refused the copy") {
+	if !strings.Contains(backups.Failure.Reason, "backup storage refused the backup") {
 		t.Fatalf("reason = %q", backups.Failure.Reason)
 	}
 

@@ -37,8 +37,8 @@ export type VolumeSpec = Message<"loco.deployment.v1.VolumeSpec"> & {
   sizeGib: number;
 
   /**
-   * The copy Loco fills the new disk with before a service or job can use it, fixed once the volume
-   * exists. The region must be the copied volume's and the size at least that volume's.
+   * The backup Loco fills the new disk with before a service or job can use it, fixed once the volume
+   * exists. The region must be that of the volume it was made from and the size at least that volume's.
    *
    * @generated from field: loco.deployment.v1.VolumeRestoreSource restore_from = 3;
    */
@@ -67,8 +67,8 @@ export type VolumeSpecJson = {
   sizeGib?: number;
 
   /**
-   * The copy Loco fills the new disk with before a service or job can use it, fixed once the volume
-   * exists. The region must be the copied volume's and the size at least that volume's.
+   * The backup Loco fills the new disk with before a service or job can use it, fixed once the volume
+   * exists. The region must be that of the volume it was made from and the size at least that volume's.
    *
    * @generated from field: loco.deployment.v1.VolumeRestoreSource restore_from = 3;
    */
@@ -83,20 +83,20 @@ export const VolumeSpecSchema: GenMessage<VolumeSpec, {jsonType: VolumeSpecJson}
   messageDesc(file_loco_deployment_v1_volume, 0);
 
 /**
- * VolumeRestoreSource is one copy of a volume of the same environment, which ListVolumeBackups lists.
+ * VolumeRestoreSource is one backup of a volume of the same environment, which ListVolumeBackups lists.
  *
  * @generated from message loco.deployment.v1.VolumeRestoreSource
  */
 export type VolumeRestoreSource = Message<"loco.deployment.v1.VolumeRestoreSource"> & {
   /**
-   * The resource ID of the copied volume. It can be one that is being deleted.
+   * The resource ID of the volume the backup was made from. It can be one that is being deleted.
    *
    * @generated from field: string volume_id = 1;
    */
   volumeId: string;
 
   /**
-   * The copy's id in VolumeBackup.
+   * The backup's id in VolumeBackup.
    *
    * @generated from field: string backup_id = 2;
    */
@@ -104,20 +104,20 @@ export type VolumeRestoreSource = Message<"loco.deployment.v1.VolumeRestoreSourc
 };
 
 /**
- * VolumeRestoreSource is one copy of a volume of the same environment, which ListVolumeBackups lists.
+ * VolumeRestoreSource is one backup of a volume of the same environment, which ListVolumeBackups lists.
  *
  * @generated from message loco.deployment.v1.VolumeRestoreSource
  */
 export type VolumeRestoreSourceJson = {
   /**
-   * The resource ID of the copied volume. It can be one that is being deleted.
+   * The resource ID of the volume the backup was made from. It can be one that is being deleted.
    *
    * @generated from field: string volume_id = 1;
    */
   volumeId?: string;
 
   /**
-   * The copy's id in VolumeBackup.
+   * The backup's id in VolumeBackup.
    *
    * @generated from field: string backup_id = 2;
    */
@@ -201,27 +201,27 @@ export const VolumeMountSchema: GenMessage<VolumeMount, {jsonType: VolumeMountJs
   messageDesc(file_loco_deployment_v1_volume, 2);
 
 /**
- * VolumeBackups is the daily copies of a volume in its region's backup storage.
+ * VolumeBackups is the daily backups of a volume in its region's backup storage.
  *
  * @generated from message loco.deployment.v1.VolumeBackups
  */
 export type VolumeBackups = Message<"loco.deployment.v1.VolumeBackups"> & {
   /**
-   * The copies that can be restored, oldest first. Loco keeps the last 7.
+   * The backups that can be restored, oldest first. Loco keeps the last 7.
    *
    * @generated from field: repeated loco.deployment.v1.VolumeBackup backups = 1;
    */
   backups: VolumeBackup[];
 
   /**
-   * The last failure since the newest copy. Loco tries again after an hour or at the next daily time.
+   * The last failure since the newest backup. Loco tries again after an hour or at the next daily time.
    *
    * @generated from field: loco.deployment.v1.VolumeBackupFailure failure = 2;
    */
   failure?: VolumeBackupFailure | undefined;
 
   /**
-   * When the copy being made started; unset while none is.
+   * When the backup being made started; unset while none is.
    *
    * @generated from field: google.protobuf.Timestamp running_since = 3;
    */
@@ -229,27 +229,27 @@ export type VolumeBackups = Message<"loco.deployment.v1.VolumeBackups"> & {
 };
 
 /**
- * VolumeBackups is the daily copies of a volume in its region's backup storage.
+ * VolumeBackups is the daily backups of a volume in its region's backup storage.
  *
  * @generated from message loco.deployment.v1.VolumeBackups
  */
 export type VolumeBackupsJson = {
   /**
-   * The copies that can be restored, oldest first. Loco keeps the last 7.
+   * The backups that can be restored, oldest first. Loco keeps the last 7.
    *
    * @generated from field: repeated loco.deployment.v1.VolumeBackup backups = 1;
    */
   backups?: VolumeBackupJson[];
 
   /**
-   * The last failure since the newest copy. Loco tries again after an hour or at the next daily time.
+   * The last failure since the newest backup. Loco tries again after an hour or at the next daily time.
    *
    * @generated from field: loco.deployment.v1.VolumeBackupFailure failure = 2;
    */
   failure?: VolumeBackupFailureJson;
 
   /**
-   * When the copy being made started; unset while none is.
+   * When the backup being made started; unset while none is.
    *
    * @generated from field: google.protobuf.Timestamp running_since = 3;
    */
@@ -264,7 +264,7 @@ export const VolumeBackupsSchema: GenMessage<VolumeBackups, {jsonType: VolumeBac
   messageDesc(file_loco_deployment_v1_volume, 3);
 
 /**
- * VolumeBackup is one copy of a volume's files.
+ * VolumeBackup is one backup of a volume's files.
  *
  * @generated from message loco.deployment.v1.VolumeBackup
  */
@@ -275,14 +275,14 @@ export type VolumeBackup = Message<"loco.deployment.v1.VolumeBackup"> & {
   id: string;
 
   /**
-   * The moment the files were copied as they were.
+   * The moment whose files the backup holds.
    *
    * @generated from field: google.protobuf.Timestamp created_at = 2;
    */
   createdAt?: Timestamp | undefined;
 
   /**
-   * The size of the files in the copy.
+   * The size of the files in the backup.
    *
    * @generated from field: int64 size_bytes = 3;
    */
@@ -290,7 +290,7 @@ export type VolumeBackup = Message<"loco.deployment.v1.VolumeBackup"> & {
 };
 
 /**
- * VolumeBackup is one copy of a volume's files.
+ * VolumeBackup is one backup of a volume's files.
  *
  * @generated from message loco.deployment.v1.VolumeBackup
  */
@@ -301,14 +301,14 @@ export type VolumeBackupJson = {
   id?: string;
 
   /**
-   * The moment the files were copied as they were.
+   * The moment whose files the backup holds.
    *
    * @generated from field: google.protobuf.Timestamp created_at = 2;
    */
   createdAt?: TimestampJson;
 
   /**
-   * The size of the files in the copy.
+   * The size of the files in the backup.
    *
    * @generated from field: int64 size_bytes = 3;
    */
@@ -323,7 +323,7 @@ export const VolumeBackupSchema: GenMessage<VolumeBackup, {jsonType: VolumeBacku
   messageDesc(file_loco_deployment_v1_volume, 4);
 
 /**
- * VolumeBackupFailure is why the last copy failed.
+ * VolumeBackupFailure is why the last backup failed.
  *
  * @generated from message loco.deployment.v1.VolumeBackupFailure
  */
@@ -340,7 +340,7 @@ export type VolumeBackupFailure = Message<"loco.deployment.v1.VolumeBackupFailur
 };
 
 /**
- * VolumeBackupFailure is why the last copy failed.
+ * VolumeBackupFailure is why the last backup failed.
  *
  * @generated from message loco.deployment.v1.VolumeBackupFailure
  */

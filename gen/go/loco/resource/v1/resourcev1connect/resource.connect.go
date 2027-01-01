@@ -483,10 +483,10 @@ type ResourceServiceClient interface {
 	// measured while a service or job mounts it; one never measured in the last 30 days is left out,
 	// and so is one the caller cannot read.
 	ListVolumeUsage(context.Context, *v1.ListVolumeUsageRequest) (*v1.ListVolumeUsageResponse, error)
-	// ListVolumeBackups returns the daily copies of a volume, as its region last reported them. They
+	// ListVolumeBackups returns the daily backups of a volume, as its region last reported them. They
 	// stay listed while the region is silent and after the disk is lost, until the volume is deleted
-	// for good, which also deletes the copies. To restore one, create a volume whose spec names it in
-	// restore_from; that needs write access to the copied volume.
+	// for good, which also deletes the backups. To restore one, create a volume whose spec names it in
+	// restore_from; that needs write access to the volume it was made from.
 	ListVolumeBackups(context.Context, *v1.ListVolumeBackupsRequest) (*v1.ListVolumeBackupsResponse, error)
 }
 
@@ -611,10 +611,10 @@ type ResourceServiceHandler interface {
 	// measured while a service or job mounts it; one never measured in the last 30 days is left out,
 	// and so is one the caller cannot read.
 	ListVolumeUsage(context.Context, *v1.ListVolumeUsageRequest) (*v1.ListVolumeUsageResponse, error)
-	// ListVolumeBackups returns the daily copies of a volume, as its region last reported them. They
+	// ListVolumeBackups returns the daily backups of a volume, as its region last reported them. They
 	// stay listed while the region is silent and after the disk is lost, until the volume is deleted
-	// for good, which also deletes the copies. To restore one, create a volume whose spec names it in
-	// restore_from; that needs write access to the copied volume.
+	// for good, which also deletes the backups. To restore one, create a volume whose spec names it in
+	// restore_from; that needs write access to the volume it was made from.
 	ListVolumeBackups(context.Context, *v1.ListVolumeBackupsRequest) (*v1.ListVolumeBackupsResponse, error)
 }
 

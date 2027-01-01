@@ -282,10 +282,10 @@ export const restoreVolume = ResourceService.method.restoreVolume;
 export const listVolumeUsage = ResourceService.method.listVolumeUsage;
 
 /**
- * ListVolumeBackups returns the daily copies of a volume, as its region last reported them. They
+ * ListVolumeBackups returns the daily backups of a volume, as its region last reported them. They
  * stay listed while the region is silent and after the disk is lost, until the volume is deleted
- * for good, which also deletes the copies. To restore one, create a volume whose spec names it in
- * restore_from; that needs write access to the copied volume.
+ * for good, which also deletes the backups. To restore one, create a volume whose spec names it in
+ * restore_from; that needs write access to the volume it was made from.
  *
  * @generated from rpc loco.resource.v1.ResourceService.ListVolumeBackups
  */

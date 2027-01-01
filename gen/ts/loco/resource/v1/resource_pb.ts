@@ -857,7 +857,7 @@ export type VolumeState = Message<"loco.resource.v1.VolumeState"> & {
   deleteAfter?: Timestamp | undefined;
 
   /**
-   * restoring is true while Loco fills the volume with the copy its spec names. A service or job
+   * restoring is true while Loco fills the volume with the backup its spec names. A service or job
    * attached meanwhile starts once the files are there. A restore that fails is the region's problem
    * volume_not_ready, and Loco tries again unless the problem says otherwise.
    *
@@ -887,7 +887,7 @@ export type VolumeStateJson = {
   deleteAfter?: TimestampJson;
 
   /**
-   * restoring is true while Loco fills the volume with the copy its spec names. A service or job
+   * restoring is true while Loco fills the volume with the backup its spec names. A service or job
    * attached meanwhile starts once the files are there. A restore that fails is the region's problem
    * volume_not_ready, and Loco tries again unless the problem says otherwise.
    *
@@ -6305,7 +6305,7 @@ export const ListVolumeBackupsRequestSchema: GenMessage<ListVolumeBackupsRequest
  */
 export type ListVolumeBackupsResponse = Message<"loco.resource.v1.ListVolumeBackupsResponse"> & {
   /**
-   * Whether the volume's region copies its volumes every day.
+   * Whether the volume's region backs up its volumes every day.
    *
    * @generated from field: bool enabled = 1;
    */
@@ -6313,14 +6313,14 @@ export type ListVolumeBackupsResponse = Message<"loco.resource.v1.ListVolumeBack
 
   /**
    * What the region last reported. Unset when it never reported, in which case it is not known
-   * whether the volume has copies.
+   * whether the volume has backups.
    *
    * @generated from field: loco.deployment.v1.VolumeBackups backups = 2;
    */
   backups?: VolumeBackups | undefined;
 
   /**
-   * When Loco last heard from the region: the list can lack newer copies.
+   * When Loco last heard from the region: the list can lack newer backups.
    *
    * @generated from field: google.protobuf.Timestamp region_reported_at = 3;
    */
@@ -6332,7 +6332,7 @@ export type ListVolumeBackupsResponse = Message<"loco.resource.v1.ListVolumeBack
  */
 export type ListVolumeBackupsResponseJson = {
   /**
-   * Whether the volume's region copies its volumes every day.
+   * Whether the volume's region backs up its volumes every day.
    *
    * @generated from field: bool enabled = 1;
    */
@@ -6340,14 +6340,14 @@ export type ListVolumeBackupsResponseJson = {
 
   /**
    * What the region last reported. Unset when it never reported, in which case it is not known
-   * whether the volume has copies.
+   * whether the volume has backups.
    *
    * @generated from field: loco.deployment.v1.VolumeBackups backups = 2;
    */
   backups?: VolumeBackupsJson;
 
   /**
-   * When Loco last heard from the region: the list can lack newer copies.
+   * When Loco last heard from the region: the list can lack newer backups.
    *
    * @generated from field: google.protobuf.Timestamp region_reported_at = 3;
    */
@@ -7175,10 +7175,10 @@ export const ResourceService: GenService<{
     output: typeof ListVolumeUsageResponseSchema;
   },
   /**
-   * ListVolumeBackups returns the daily copies of a volume, as its region last reported them. They
+   * ListVolumeBackups returns the daily backups of a volume, as its region last reported them. They
    * stay listed while the region is silent and after the disk is lost, until the volume is deleted
-   * for good, which also deletes the copies. To restore one, create a volume whose spec names it in
-   * restore_from; that needs write access to the copied volume.
+   * for good, which also deletes the backups. To restore one, create a volume whose spec names it in
+   * restore_from; that needs write access to the volume it was made from.
    *
    * @generated from rpc loco.resource.v1.ResourceService.ListVolumeBackups
    */
