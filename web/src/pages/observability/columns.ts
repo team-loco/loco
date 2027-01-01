@@ -44,11 +44,11 @@ const LABELS: Record<string, string> = {
 	duration: "Duration",
 };
 
-// Request columns read the first log attribute an app commonly writes, OpenTelemetry names first.
+// The gateway's access log writes method, path, response_code and duration; the other names come from JSON messages.
 const REQUEST_ATTRIBUTES: Record<string, string[]> = {
 	method: ["http.request.method", "http.method", "method"],
 	path: ["url.path", "http.route", "http.target", "path"],
-	status: ["http.response.status_code", "http.status_code", "status"],
+	status: ["http.response.status_code", "http.status_code", "response_code", "status"],
 	duration: ["duration", "duration_ms", "latency"],
 };
 
