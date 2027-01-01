@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -13,6 +14,8 @@ import (
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"github.com/team-loco/loco/gen/go/loco/observability/v1/observabilityv1connect"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	"github.com/team-loco/loco/gen/go/loco/resource/v1/resourcev1connect"
 	"github.com/team-loco/loco/internal/rpc"
 	"github.com/team-loco/loco/internal/rpc/rpctest"
 )
@@ -66,4 +69,51 @@ func TestFollowResumesAfterStreamReset(t *testing.T) {
 	require.Len(t, lines, 2)
 	require.JSONEq(t, `{"traceId":"listed"}`, lines[0])
 	require.JSONEq(t, `{"traceId":"a"}`, lines[1])
+}
+
+// unnamedServer sends one trace on each tail and is unavailable for the name of the trace's resource.
+type unnamedServer struct {
+	observabilityv1connect.UnimplementedObservabilityServiceHandler
+	resourcev1connect.UnimplementedResourceServiceHandler
+
+	tails atomic.Int32
+}
+
+func (s *unnamedServer) TailTraces(
+	ctx context.Context,
+	_ *observabilityv1.TailTracesRequest,
+	stream observabilityv1connect.ObservabilityServiceTailTracesServerStream,
+) error {
+	if s.tails.Add(1) > 1 {
+		return connect.NewError(connect.CodeInternal, "the follow opened a second tail")
+	}
+	if err := stream.Send(&observabilityv1.TailTracesResponse{
+		Summaries: []*observabilityv1.TraceSummary{{TraceId: "a", ResourceId: "r"}},
+	}); err != nil {
+		return err
+	}
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func (*unnamedServer) GetResource(
+	context.Context, *resourcev1.GetResourceRequest,
+) (*resourcev1.GetResourceResponse, error) {
+	return nil, connect.NewError(connect.CodeUnavailable, "down")
+}
+
+func TestFollowEndsWhenANameLookupFails(t *testing.T) {
+	service := &unnamedServer{}
+	server := connect.NewServer()
+	observabilityv1connect.RegisterObservabilityServiceHandler(server, service)
+	resourcev1connect.RegisterResourceServiceHandler(server, service)
+	var scope cmdutil.TelemetryScope
+	scope.Clients = rpc.NewClients(rpctest.HTTP2Client(t, server))
+	var out bytes.Buffer
+	p := &tracePrinter{out: &out, names: scope.ResourceNames(nil)}
+
+	err := follow(t.Context(), scope, "", time.Now(), p, nil)
+
+	require.ErrorContains(t, err, "get resource r")
+	require.Equal(t, int32(1), service.tails.Load())
 }

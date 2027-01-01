@@ -278,8 +278,7 @@ type stream struct {
 // follow prints events until ctx ends, reconnecting from the last cursor whenever the connection drops.
 func (s *stream) follow(ctx context.Context) error {
 	for {
-		err := s.receive(ctx)
-		if !rpc.StreamDropped(err) {
+		if err := s.receive(ctx); err != nil {
 			return fmt.Errorf("stream events: %w", err)
 		}
 		select {
@@ -290,16 +289,16 @@ func (s *stream) follow(ctx context.Context) error {
 	}
 }
 
-// receive reads one connection until it ends.
+// receive prints the events of one connection until it drops.
 func (s *stream) receive(ctx context.Context) error {
 	conn, err := s.client.StreamEvents(ctx, s.req)
 	if err != nil {
-		return err
+		return rpc.UnlessDropped(err)
 	}
 	for {
 		msg, err := conn.Receive()
 		if err != nil {
-			return errors.Join(err, conn.Close())
+			return rpc.UnlessDropped(errors.Join(err, conn.Close()))
 		}
 		fresh := slices.DeleteFunc(msg.GetEvents(), func(event *eventv1.Event) bool {
 			printed := s.seen[event.GetId()]

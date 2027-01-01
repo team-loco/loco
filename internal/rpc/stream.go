@@ -3,6 +3,7 @@ package rpc
 import (
 	"errors"
 	"io"
+	"net"
 
 	"connectrpc.com/connect/v2"
 	"golang.org/x/net/http2"
@@ -15,9 +16,12 @@ const connectionLost = "http2: client connection lost"
 // connection was lost or reset, or the API could not answer for now.
 //
 // A reset and a lost connection can arrive as CodeInternal, like an internal error of the API. They wrap the
-// net/http error that caused them, and an error the API sent wraps none.
+// net or net/http error that caused them, and an error the API sent wraps none.
 func StreamDropped(err error) bool {
 	if _, reset := errors.AsType[http2.StreamError](err); reset {
+		return true
+	}
+	if _, socket := errors.AsType[*net.OpError](err); socket {
 		return true
 	}
 	if sent, ok := errors.AsType[*connect.Error](err); ok {
@@ -31,4 +35,12 @@ func StreamDropped(err error) bool {
 	default:
 		return errors.Is(err, io.EOF)
 	}
+}
+
+// UnlessDropped is err, or nil when a new stream can resume the one err ended.
+func UnlessDropped(err error) error {
+	if StreamDropped(err) {
+		return nil
+	}
+	return err
 }

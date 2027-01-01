@@ -77,16 +77,26 @@ func (c silentConn) Write(p []byte) (int, error) {
 	return c.Conn.Write(p)
 }
 
-func TestSilentConnectionDropsItsStreams(t *testing.T) {
-	t.Run("before the response", func(t *testing.T) {
-		testSilentConnection(t, func(eventStream) error { return nil })
-	})
-	t.Run("between events", func(t *testing.T) {
-		testSilentConnection(t, func(stream eventStream) error { return stream.SendHeaders() })
-	})
+func TestLostConnectionDropsItsStreams(t *testing.T) {
+	losses := map[string]func(net.Conn, *atomic.Bool) error{
+		"silent": func(_ net.Conn, silent *atomic.Bool) error {
+			silent.Store(true)
+			return nil
+		},
+		"read fails": func(conn net.Conn, _ *atomic.Bool) error { return conn.Close() },
+	}
+	opens := map[string]func(eventStream) error{
+		"before the response": func(eventStream) error { return nil },
+		"between events":      func(stream eventStream) error { return stream.SendHeaders() },
+	}
+	for loss, lose := range losses {
+		for moment, open := range opens {
+			t.Run(loss+" "+moment, func(t *testing.T) { testLostConnection(t, open, lose) })
+		}
+	}
 }
 
-func testSilentConnection(t *testing.T, open func(eventStream) error) {
+func testLostConnection(t *testing.T, open func(eventStream) error, lose func(net.Conn, *atomic.Bool) error) {
 	t.Helper()
 	server := eventServer{stream: func(ctx context.Context, stream eventStream) error {
 		if err := open(stream); err != nil {
@@ -102,9 +112,14 @@ func testSilentConnection(t *testing.T, open func(eventStream) error) {
 	roots.AddCert(srv.Certificate())
 	transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
 	var silent atomic.Bool
+	dialed := make(chan net.Conn, 1)
 	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
 		conn, err := new(net.Dialer).DialContext(ctx, network, address)
-		return silentConn{Conn: conn, silent: &silent}, err
+		if err != nil {
+			return nil, err
+		}
+		dialed <- conn
+		return silentConn{Conn: conn, silent: &silent}, nil
 	}
 	client := NewHTTPClients(&http.Client{Transport: transport}, srv.URL, "").Event
 	received := make(chan error, 1)
@@ -120,13 +135,15 @@ func testSilentConnection(t *testing.T, open func(eventStream) error) {
 		t.Fatalf("the stream ended while pings were answered: %v", err)
 	case <-time.After(5 * ping):
 	}
-	silent.Store(true)
+	if err := lose(<-dialed, &silent); err != nil {
+		t.Fatal(err)
+	}
 	select {
 	case err := <-received:
 		if !StreamDropped(err) {
 			t.Fatalf("StreamDropped(%v) = false, want true", err)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("the stream stayed open on a silent connection")
+		t.Fatal("the stream stayed open on a lost connection")
 	}
 }

@@ -249,7 +249,7 @@ func follow(
 			})
 			return p.print(ctx, fresh)
 		})
-		if !rpc.StreamDropped(err) {
+		if err != nil {
 			return fmt.Errorf("tail traces: %w", err)
 		}
 		select {
@@ -261,7 +261,7 @@ func follow(
 }
 
 // receiveTraces passes each batch of one TailTraces connection to emit, moving req to the batch's
-// cursor once it is printed, until the connection ends.
+// cursor once it is printed, until the connection drops.
 func receiveTraces(
 	ctx context.Context,
 	s cmdutil.TelemetryScope,
@@ -270,12 +270,12 @@ func receiveTraces(
 ) error {
 	stream, err := s.Clients.Observability.TailTraces(ctx, req)
 	if err != nil {
-		return err
+		return rpc.UnlessDropped(err)
 	}
 	for {
 		msg, err := stream.Receive()
 		if err != nil {
-			return errors.Join(err, stream.Close())
+			return rpc.UnlessDropped(errors.Join(err, stream.Close()))
 		}
 		if err := emit(msg.GetSummaries()); err != nil {
 			return errors.Join(err, stream.Close())

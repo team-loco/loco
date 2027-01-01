@@ -150,7 +150,7 @@ func (c *Client) Tail(ctx context.Context, filter Filter, since time.Time, emit 
 		if stopped(ctx) {
 			return nil
 		}
-		if !rpc.StreamDropped(err) {
+		if err != nil {
 			return fmt.Errorf("tail logs: %w", err)
 		}
 		select {
@@ -161,17 +161,17 @@ func (c *Client) Tail(ctx context.Context, filter Filter, since time.Time, emit 
 	}
 }
 
-// receive passes the lines of one TailLogs stream to emit until it ends, moving req to the cursor of each batch
+// receive passes the lines of one TailLogs stream to emit until it drops, moving req to the cursor of each batch
 // it passed on.
 func (c *Client) receive(ctx context.Context, req *observabilityv1.TailLogsRequest, emit Emit) error {
 	stream, err := c.Observability.TailLogs(ctx, req)
 	if err != nil {
-		return err
+		return rpc.UnlessDropped(err)
 	}
 	for {
 		msg, err := stream.Receive()
 		if err != nil {
-			return errors.Join(err, stream.Close())
+			return rpc.UnlessDropped(errors.Join(err, stream.Close()))
 		}
 		for _, entry := range msg.GetEntries() {
 			if err := emit(entry); err != nil {

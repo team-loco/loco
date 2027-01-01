@@ -2,6 +2,7 @@ package logstream
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"sync"
@@ -416,5 +417,43 @@ func TestTailResumesAfterStreamReset(t *testing.T) {
 	}
 	if want := []string{"", "", "after-a"}; !slices.Equal(service.cursors, want) {
 		t.Fatalf("cursors = %q, want %q", service.cursors, want)
+	}
+}
+
+// steadyServer sends one line on each tail and keeps the stream open.
+type steadyServer struct {
+	observabilityv1connect.UnimplementedObservabilityServiceHandler
+}
+
+func (steadyServer) TailLogs(
+	ctx context.Context,
+	_ *observabilityv1.TailLogsRequest,
+	stream observabilityv1connect.ObservabilityServiceTailLogsServerStream,
+) error {
+	if err := stream.Send(&observabilityv1.TailLogsResponse{
+		Entries: []*observabilityv1.LogEntry{entry(5, "a")},
+	}); err != nil {
+		return err
+	}
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestTailEndsWhenEmitFails(t *testing.T) {
+	server := connect.NewServer()
+	observabilityv1connect.RegisterObservabilityServiceHandler(server, steadyServer{})
+	client := &Client{Observability: rpc.NewClients(rpctest.HTTP2Client(t, server)).Observability}
+	lookup := connect.NewError(connect.CodeUnavailable, "get resource")
+	calls := 0
+
+	err := client.Tail(t.Context(), Filter{}, base, func(*observabilityv1.LogEntry) error {
+		if calls++; calls > 1 {
+			return errors.New("the line was emitted twice")
+		}
+		return lookup
+	})
+
+	if !errors.Is(err, lookup) {
+		t.Fatalf("tail error = %v, want %v", err, lookup)
 	}
 }
