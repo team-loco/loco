@@ -7,6 +7,7 @@ import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 import "loco/audit/v1/audit.proto";
 import "loco/deployment/v1/bucket.proto";
+import "loco/deployment/v1/volume.proto";
 
 option go_package = "github.com/team-loco/loco/gen/go/loco/deployment/v1;deploymentv1";
 
@@ -167,6 +168,9 @@ message ServiceDeploymentSpec {
   // Filled from this environment's desired configuration when recording the snapshot.
   // Rollbacks and placement reconciliation keep this policy even if configuration changes.
   FailurePolicy failure_policy = 19;
+  // The volume the service mounts. In a request, without it the service keeps the volume attached to
+  // it in the environment; UpdateResource detaches one.
+  VolumeMount volume = 20;
 
   option (buf.validate.message).cel = {
     id: "service_deployment.health_check_requires_port"
@@ -237,6 +241,8 @@ message JobDeploymentSpec {
     gte: 0
     lte: 5
   }];
+  // The volume each run mounts, as in ServiceDeploymentSpec.volume.
+  VolumeMount volume = 12;
 }
 
 // DeploymentSpec is the immutable runtime snapshot for a deployment.
@@ -246,6 +252,7 @@ message DeploymentSpec {
     ServiceDeploymentSpec service = 1;
     JobDeploymentSpec job = 2;
     BucketSpec bucket = 3;
+    VolumeSpec volume = 4;
   }
 }
 

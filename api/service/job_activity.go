@@ -17,6 +17,7 @@ import (
 	"github.com/team-loco/loco/api/authz/actions"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/converter"
+	"github.com/team-loco/loco/api/reqctx"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -52,18 +53,9 @@ func (s *ResourceServer) QueryJobActivity(
 	}
 	environmentID := uuid.MustParse(req.GetEnvironmentId())
 	readable := s.authz.ReadableEntities(p.Scopes)
-	systemRead := false
-	if readable.System {
-		env, envErr := s.queries.GetEnvironmentByID(ctx, environmentID)
-		if envErr != nil && !errors.Is(envErr, pgx.ErrNoRows) {
-			return nil, fmt.Errorf("get environment %s: %w", environmentID, envErr)
-		}
-		if envErr == nil {
-			systemRead, err = systemReach(ctx, s.authz, p, actions.New(actions.ListResources, env.WorkspaceID))
-			if err != nil {
-				return nil, err
-			}
-		}
+	systemRead, err := s.systemReadsEnvironment(ctx, p, environmentID)
+	if err != nil {
+		return nil, err
 	}
 	jobs, err := s.queries.ListJobActivityJobs(ctx, genDb.ListJobActivityJobsParams{
 		EnvironmentID:     environmentID,
@@ -246,4 +238,22 @@ func nextJobRuns(schedules []placedSchedule, now time.Time) ([]time.Time, error)
 
 func secondsDuration(seconds float64) *durationpb.Duration {
 	return durationpb.New(time.Duration(seconds * float64(time.Second)))
+}
+
+// systemReadsEnvironment reports whether an installation role lets the caller read every resource of
+// the environment.
+func (s *ResourceServer) systemReadsEnvironment(
+	ctx context.Context, p reqctx.Principal, environmentID uuid.UUID,
+) (bool, error) {
+	if !s.authz.ReadableEntities(p.Scopes).System {
+		return false, nil
+	}
+	env, err := s.queries.GetEnvironmentByID(ctx, environmentID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("get environment %s: %w", environmentID, err)
+	}
+	return systemReach(ctx, s.authz, p, actions.New(actions.ListResources, env.WorkspaceID))
 }

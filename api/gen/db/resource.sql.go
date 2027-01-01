@@ -172,9 +172,10 @@ func (q *Queries) GetWorkspaceOrganizationIDByResourceID(ctx context.Context, id
 }
 
 const listClusterRegions = `-- name: ListClusterRegions :many
-SELECT id, name, role, region, health_status, available
+SELECT id, name, role, region, health_status, available, volumes, volume_largest_free_bytes
 FROM (
     SELECT DISTINCT ON (r.code) c.id, c.name, c.role, r.code AS region, h.health_status,
+           c.volumes, c.volume_largest_free_bytes,
            (cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat,
                $1::float8) IS TRUE)::boolean AS available
     FROM regions r JOIN clusters c ON c.region = r.code
@@ -194,12 +195,14 @@ type ListClusterRegionsParams struct {
 }
 
 type ListClusterRegionsRow struct {
-	ID           uuid.UUID   `json:"id"`
-	Name         string      `json:"name"`
-	Role         ClusterRole `json:"role"`
-	Region       string      `json:"region"`
-	HealthStatus *string     `json:"healthStatus"`
-	Available    bool        `json:"available"`
+	ID                     uuid.UUID   `json:"id"`
+	Name                   string      `json:"name"`
+	Role                   ClusterRole `json:"role"`
+	Region                 string      `json:"region"`
+	HealthStatus           *string     `json:"healthStatus"`
+	Available              bool        `json:"available"`
+	Volumes                bool        `json:"volumes"`
+	VolumeLargestFreeBytes *int64      `json:"volumeLargestFreeBytes"`
 }
 
 func (q *Queries) ListClusterRegions(ctx context.Context, arg ListClusterRegionsParams) ([]ListClusterRegionsRow, error) {
@@ -218,6 +221,8 @@ func (q *Queries) ListClusterRegions(ctx context.Context, arg ListClusterRegions
 			&i.Region,
 			&i.HealthStatus,
 			&i.Available,
+			&i.Volumes,
+			&i.VolumeLargestFreeBytes,
 		); err != nil {
 			return nil, err
 		}
@@ -232,6 +237,7 @@ func (q *Queries) ListClusterRegions(ctx context.Context, arg ListClusterRegions
 const listEligibleClusters = `-- name: ListEligibleClusters :many
 SELECT DISTINCT ON (region) id, name, region, provider, is_active, is_default, endpoint, health_status,
        last_heartbeat, agent_version, created_at, updated_at, domains, object_store,
+       volumes, volume_largest_free_bytes,
        ARRAY(SELECT o.object_store_hostname FROM clusters o
              WHERE o.removed_at IS NULL AND o.object_store_hostname <> '')::text[] AS store_hostnames
 FROM clusters JOIN cluster_heartbeats ON cluster_id = id
@@ -247,21 +253,23 @@ type ListEligibleClustersParams struct {
 }
 
 type ListEligibleClustersRow struct {
-	ID             uuid.UUID  `json:"id"`
-	Name           string     `json:"name"`
-	Region         string     `json:"region"`
-	Provider       string     `json:"provider"`
-	IsActive       bool       `json:"isActive"`
-	IsDefault      bool       `json:"isDefault"`
-	Endpoint       *string    `json:"endpoint"`
-	HealthStatus   *string    `json:"healthStatus"`
-	LastHeartbeat  *time.Time `json:"lastHeartbeat"`
-	AgentVersion   *string    `json:"agentVersion"`
-	CreatedAt      time.Time  `json:"createdAt"`
-	UpdatedAt      time.Time  `json:"updatedAt"`
-	Domains        []string   `json:"domains"`
-	ObjectStore    bool       `json:"objectStore"`
-	StoreHostnames []string   `json:"storeHostnames"`
+	ID                     uuid.UUID  `json:"id"`
+	Name                   string     `json:"name"`
+	Region                 string     `json:"region"`
+	Provider               string     `json:"provider"`
+	IsActive               bool       `json:"isActive"`
+	IsDefault              bool       `json:"isDefault"`
+	Endpoint               *string    `json:"endpoint"`
+	HealthStatus           *string    `json:"healthStatus"`
+	LastHeartbeat          *time.Time `json:"lastHeartbeat"`
+	AgentVersion           *string    `json:"agentVersion"`
+	CreatedAt              time.Time  `json:"createdAt"`
+	UpdatedAt              time.Time  `json:"updatedAt"`
+	Domains                []string   `json:"domains"`
+	ObjectStore            bool       `json:"objectStore"`
+	Volumes                bool       `json:"volumes"`
+	VolumeLargestFreeBytes *int64     `json:"volumeLargestFreeBytes"`
+	StoreHostnames         []string   `json:"storeHostnames"`
 }
 
 // ListDNSClusters orders clusters the same way, so a domain's records follow the cluster that takes its placements.
@@ -290,6 +298,8 @@ func (q *Queries) ListEligibleClusters(ctx context.Context, arg ListEligibleClus
 			&i.UpdatedAt,
 			&i.Domains,
 			&i.ObjectStore,
+			&i.Volumes,
+			&i.VolumeLargestFreeBytes,
 			&i.StoreHostnames,
 		); err != nil {
 			return nil, err

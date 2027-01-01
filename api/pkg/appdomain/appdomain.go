@@ -17,6 +17,10 @@ type Cluster struct {
 	Region      string
 	Domains     []string
 	ObjectStore bool
+	// Volumes is whether the cluster has storage for volumes, and VolumeLargestFreeBytes the largest
+	// one that fits, nil when unknown.
+	Volumes                bool
+	VolumeLargestFreeBytes *int64
 	// StoreHostnames are the hostnames of every cluster's object store, which no service takes.
 	StoreHostnames []string
 }

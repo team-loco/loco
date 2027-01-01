@@ -46,9 +46,9 @@ var (
 		connect.CodeFailedPrecondition,
 		"the bucket does not exist in this environment",
 	)
-	errBucketUnplaced = rpcerr.NewCoded(
+	errStorageUnplaced = rpcerr.NewCoded(
 		connect.CodeFailedPrecondition,
-		"the bucket has no cluster in this environment",
+		"no cluster holds the resource in this environment",
 	)
 	errBucketDomain = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
@@ -82,8 +82,8 @@ type BucketConfig struct {
 	Provider secretkeys.Provider
 }
 
-// BucketPlacer creates buckets and places them, for the RPCs and loco.yaml apply alike.
-type BucketPlacer struct {
+// StoragePlacer creates buckets and volumes and places them, for the RPCs and loco.yaml apply alike.
+type StoragePlacer struct {
 	queries            genDb.Querier
 	defaults           servicedefaults.Defaults
 	clusterSilentAfter time.Duration
@@ -91,15 +91,16 @@ type BucketPlacer struct {
 	config             BucketConfig
 }
 
-// NewBucketPlacer returns the placer the resource and plan servers create and change buckets with.
-func NewBucketPlacer(
+// NewStoragePlacer returns the placer the resource and plan servers create and change buckets
+// and volumes with.
+func NewStoragePlacer(
 	queries genDb.Querier,
 	defaults servicedefaults.Defaults,
 	clusterSilentAfter time.Duration,
 	counts *configv1.CountLimits,
 	config BucketConfig,
-) *BucketPlacer {
-	return &BucketPlacer{
+) *StoragePlacer {
+	return &StoragePlacer{
 		queries: queries, defaults: defaults, clusterSilentAfter: clusterSilentAfter, counts: counts, config: config,
 	}
 }
@@ -304,7 +305,7 @@ type bucketKeys struct {
 	dek []byte
 }
 
-func (p *BucketPlacer) bucketKeys(ctx context.Context, env genDb.Environment) (bucketKeys, error) {
+func (p *StoragePlacer) bucketKeys(ctx context.Context, env genDb.Environment) (bucketKeys, error) {
 	key, dek, err := environmentDEK(ctx, p.queries, p.config.Provider, env.ID)
 	if err != nil {
 		return bucketKeys{}, err
@@ -381,7 +382,7 @@ func (k bucketKeys) open(ctx context.Context, q genDb.Querier, name string) ([]b
 
 // createBucket makes a new bucket's keys, its endpoint under its region's cluster and its
 // placement there, inside the transaction that creates the resource.
-func (p *BucketPlacer) createBucket(
+func (p *StoragePlacer) createBucket(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	keys bucketKeys,
@@ -437,7 +438,7 @@ func (p *BucketPlacer) createBucket(
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("insert bucket domain: %w", err)
 	}
-	return p.placeBucket(
+	return p.placeStorage(
 		ctx,
 		qtx,
 		resource,
@@ -468,10 +469,10 @@ func insertBucket(
 	return "", errBucketNameTaken
 }
 
-// placeBucket records a deployment of the bucket's configuration in the environment and places it
-// on target, so its cluster applies the current expiry rules and keys. It returns the
-// deployment's ID.
-func (p *BucketPlacer) placeBucket(
+// placeStorage records a deployment of a bucket's or volume's configuration in the environment and
+// places it on target, so its cluster applies the current expiry rules and keys, or size. It returns
+// the deployment's ID.
+func (p *StoragePlacer) placeStorage(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	resource genDb.Resource,
@@ -483,9 +484,9 @@ func (p *BucketPlacer) placeBucket(
 	if err != nil {
 		return uuid.Nil, err
 	}
-	spec, err := converter.DeserializeResourceSpec(config.Spec, resource.Type)
+	storage, err := converter.DeserializeDeploymentSpec(config.Spec, resource.Type)
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("decode bucket configuration: %w", err)
+		return uuid.Nil, fmt.Errorf("decode %s configuration: %w", resource.Type, err)
 	}
 	render, err := newPlacementRenderer(ctx, qtx, resource, environmentID, p.defaults)
 	if err != nil {
@@ -495,21 +496,22 @@ func (p *BucketPlacer) placeBucket(
 	if err != nil {
 		return uuid.Nil, err
 	}
-	bucket := spec.GetBucket()
+	resolved := varref.Resolved{Plain: map[string]string{}, Secret: map[string]string{}}
+	if resource.Type == genDb.ResourceTypeBucket {
+		resolved.Secret = bucketSecretEnv(resource.ID, render.bucket, time.Now())
+	}
 	requested := uuid.Must(uuid.NewV7())
 	deploymentID, err := createDeployment(ctx, qtx, &counts, newDeployment{
 		params: genDb.CreateDeploymentParams{
 			ResourceID: resource.ID, EnvironmentID: environmentID, RequestedByAuditID: requested,
 			Trigger: genDb.DeploymentTriggerDeploy,
 		},
-		bucket:         bucket,
-		bucketPlatform: string(p.defaults.TargetPlatform),
-		resolved: varref.Resolved{
-			Plain: map[string]string{}, Secret: bucketSecretEnv(resource.ID, render.bucket, time.Now()),
-		},
-		targets: []placementTarget{target},
-		render:  render.payload,
-		placed:  placed,
+		storage:         storage,
+		storagePlatform: string(p.defaults.TargetPlatform),
+		resolved:        resolved,
+		targets:         []placementTarget{target},
+		render:          render.payload,
+		placed:          placed,
 	})
 	if err != nil {
 		return uuid.Nil, err
@@ -520,8 +522,8 @@ func (p *BucketPlacer) placeBucket(
 	)
 }
 
-// replaceBucket places a bucket again on the cluster that holds it, paused or not.
-func (p *BucketPlacer) replaceBucket(
+// replaceStorage places a bucket or volume again on the cluster that holds it, paused or not.
+func (p *StoragePlacer) replaceStorage(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	resource genDb.Resource,
@@ -531,19 +533,23 @@ func (p *BucketPlacer) replaceBucket(
 		ResourceID: resource.ID, EnvironmentID: environmentID,
 	})
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("list bucket placements: %w", err)
+		return uuid.Nil, fmt.Errorf("list %s placements: %w", resource.Type, err)
 	}
 	if len(placements) == 0 {
-		return uuid.Nil, errBucketUnplaced
+		return uuid.Nil, errStorageUnplaced.Detail("%s", resource.Slug)
 	}
 	target := placementTarget{region: placements[0].Region, clusterID: placements[0].ClusterID}
-	return p.placeBucket(ctx, qtx, resource, environmentID, target, true)
+	return p.placeStorage(ctx, qtx, resource, environmentID, target, true)
 }
 
-// rejectBucket returns err for a bucket, whose deployments and address Loco alone manages.
-func rejectBucket(resource genDb.Resource, err error) error {
-	if resource.Type == genDb.ResourceTypeBucket {
-		return err
+// rejectStorage returns bucketErr for a bucket and volumeErr for a volume, whose deployments and
+// addresses Loco alone manages.
+func rejectStorage(resource genDb.Resource, bucketErr, volumeErr error) error {
+	switch resource.Type {
+	case genDb.ResourceTypeBucket:
+		return bucketErr
+	case genDb.ResourceTypeVolume:
+		return volumeErr
 	}
 	return nil
 }
@@ -614,7 +620,7 @@ func (s *ResourceServer) updateBucket(
 	}); err != nil {
 		return nil, fmt.Errorf("store bucket configuration: %w", err)
 	}
-	if _, err = s.placer.replaceBucket(ctx, qtx, resource, environmentID); err != nil {
+	if _, err = s.placer.replaceStorage(ctx, qtx, resource, environmentID); err != nil {
 		return nil, err
 	}
 	return changes, nil
@@ -688,7 +694,7 @@ func (s *ResourceServer) RotateBucketKeys(
 		}); deleteErr != nil {
 			return fmt.Errorf("delete dropped bucket keys: %w", deleteErr)
 		}
-		if _, placeErr := s.placer.replaceBucket(ctx, qtx, resource, env.ID); placeErr != nil {
+		if _, placeErr := s.placer.replaceStorage(ctx, qtx, resource, env.ID); placeErr != nil {
 			return placeErr
 		}
 		if bumpErr := bumpEnvironmentRevision(ctx, qtx, env.ID); bumpErr != nil {

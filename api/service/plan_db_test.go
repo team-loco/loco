@@ -112,7 +112,7 @@ func newPlanServer(f *deployFixture) *PlanServer {
 		nil,
 		BuildConfig{},
 		nil,
-		NewBucketPlacer(
+		NewStoragePlacer(
 			f.queries,
 			testServiceDefaults(),
 			testClusterSilentAfter,

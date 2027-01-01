@@ -473,6 +473,9 @@ func (s *WorkspaceServer) DeleteWorkspace(
 		if listErr != nil {
 			return fmt.Errorf("list workspace resources: %w", listErr)
 		}
+		if volumeErr := checkNoVolumes(ctx, qtx, genDb.ListHeldVolumesParams{WorkspaceID: &wsID}); volumeErr != nil {
+			return volumeErr
+		}
 		if len(resources) > 0 && !req.GetConfirmDeleteApps() {
 			return ErrWorkspaceHasResources
 		}

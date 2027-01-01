@@ -1,0 +1,566 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect/v2"
+	"github.com/google/uuid"
+
+	"github.com/team-loco/loco/api/audit"
+	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/limits"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
+	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
+	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
+)
+
+const (
+	testVolumeSlug = "pgdata"
+	testVolumeSize = 10
+)
+
+// volumeFixture is the bucket fixture with storage for volumes on its clusters and one volume.
+type volumeFixture struct {
+	*bucketFixture
+	volumeID uuid.UUID
+}
+
+func newVolumeFixture(t *testing.T) *volumeFixture {
+	t.Helper()
+	b := newBucketFixture(t)
+	f := &volumeFixture{bucketFixture: b}
+	f.exec(t, "UPDATE clusters SET volumes = true")
+	id, err := f.createVolume(t, testVolumeSlug, testVolumeSize, f.envID)
+	if err != nil {
+		t.Fatalf("create volume: %v", err)
+	}
+	f.volumeID = id
+	return f
+}
+
+func (f *volumeFixture) exec(t *testing.T, statement string, args ...any) {
+	t.Helper()
+	if _, err := f.pool.Exec(t.Context(), statement, args...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *volumeFixture) createVolume(
+	t *testing.T, name string, sizeGiB int32, environmentID uuid.UUID,
+) (uuid.UUID, error) {
+	t.Helper()
+	return f.createVolumeIn(f.as(t, genDb.ScopeWrite), f.workspaceID(t), environmentID, name, sizeGiB)
+}
+
+func (f *volumeFixture) createVolumeIn(
+	ctx context.Context, workspaceID, environmentID uuid.UUID, name string, sizeGiB int32,
+) (uuid.UUID, error) {
+	created, err := f.resources.CreateResource(ctx, &resourcev1.CreateResourceRequest{
+		WorkspaceId: workspaceID.String(), Name: name, Type: resourcev1.ResourceType_RESOURCE_TYPE_VOLUME,
+		EnvironmentId: environmentID.String(),
+		Spec: &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Volume{
+			Volume: &deploymentv1.VolumeSpec{Region: testRegion, SizeGib: sizeGiB},
+		}},
+	})
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return uuid.MustParse(created.GetResourceId()), nil
+}
+
+// environment is the volume's settings and state in the fixture's environment, as GetResource shows them.
+func (f *volumeFixture) environment(t *testing.T) *resourcev1.ResourceEnvironment {
+	t.Helper()
+	got, err := f.resources.GetResource(f.as(t, genDb.ScopeRead), &resourcev1.GetResourceRequest{
+		Key: &resourcev1.GetResourceRequest_ResourceId{ResourceId: f.volumeID.String()},
+	})
+	if err != nil {
+		t.Fatalf("get volume: %v", err)
+	}
+	for _, environment := range got.GetResource().GetEnvironments() {
+		if environment.GetEnvironmentId() == f.envID.String() {
+			return environment
+		}
+	}
+	t.Fatal("the volume has no settings in the environment")
+	return nil
+}
+
+func (f *volumeFixture) grow(t *testing.T, sizeGiB int32, revision int64) error {
+	t.Helper()
+	_, err := f.resources.UpdateResource(f.as(t, genDb.ScopeWrite), &resourcev1.UpdateResourceRequest{
+		ResourceId: f.volumeID.String(), EnvironmentId: f.envID.String(),
+		VolumeSizeGib: &sizeGiB, Revision: revision,
+	})
+	return err
+}
+
+func (f *volumeFixture) deleteVolume(t *testing.T, confirm string, skip bool) (*time.Time, error) {
+	t.Helper()
+	deleted, err := f.resources.DeleteVolume(f.as(t, genDb.ScopeAdmin), &resourcev1.DeleteVolumeRequest{
+		ResourceId: f.volumeID.String(), EnvironmentId: f.envID.String(), ConfirmSlug: confirm, SkipRetention: skip,
+	})
+	if err != nil || deleted.GetDeleteAfter() == nil {
+		return nil, err
+	}
+	return new(deleted.GetDeleteAfter().AsTime()), nil
+}
+
+// attach makes the fixture's service the volume's user.
+func (f *volumeFixture) attach(t *testing.T) {
+	t.Helper()
+	if err := f.queries.AttachVolume(t.Context(), genDb.AttachVolumeParams{
+		ResourceID: f.resourceID, EnvironmentID: f.envID, VolumeID: f.volumeID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// placedSize is the size the volume's placement on the cluster carries.
+func (f *volumeFixture) placedSize(t *testing.T, clusterID uuid.UUID) string {
+	t.Helper()
+	placement, err := f.queries.GetResourceEnvironmentPlacement(
+		t.Context(),
+		genDb.GetResourceEnvironmentPlacementParams{
+			ResourceID: f.volumeID, EnvironmentID: f.envID, ClusterID: clusterID,
+		},
+	)
+	if err != nil {
+		t.Fatalf("volume placement: %v", err)
+	}
+	var payload locoControllerV1.PlacementPayload
+	if err = json.Unmarshal(placement.DesiredSpec, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.AppSpec.Type != locoControllerV1.ResourceTypeVolume || payload.AppSpec.Disk != "" {
+		t.Fatalf("placement = %+v, want a volume without a disk", payload.AppSpec)
+	}
+	if err = payload.AppSpec.VolumeSpec.Validate(); err != nil {
+		t.Fatalf("placed volume: %v", err)
+	}
+	return payload.AppSpec.VolumeSpec.Size
+}
+
+func (f *volumeFixture) resourceExists(t *testing.T) bool {
+	t.Helper()
+	var exists bool
+	if err := f.pool.QueryRow(
+		t.Context(), "SELECT EXISTS (SELECT 1 FROM resources WHERE id = $1)", f.volumeID,
+	).Scan(&exists); err != nil {
+		t.Fatal(err)
+	}
+	return exists
+}
+
+func wantDetail(t *testing.T, err error, code connect.Code, details ...string) {
+	t.Helper()
+	wantCode(t, err, code)
+	for _, detail := range details {
+		if !strings.Contains(err.Error(), detail) {
+			t.Errorf("error %q does not name %q", err, detail)
+		}
+	}
+}
+
+func TestCreatedVolumeIsPlacedAtItsSize(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	if size := f.placedSize(t, f.clusterID); size != "10Gi" {
+		t.Errorf("placed size = %s, want 10Gi", size)
+	}
+	environment := f.environment(t)
+	if spec := environment.GetSpec().
+		GetVolume(); spec.GetRegion() != testRegion ||
+		spec.GetSizeGib() != testVolumeSize {
+		t.Errorf("volume = %v, want %d GiB in %s", spec, testVolumeSize, testRegion)
+	}
+	if environment.GetVolume() == nil || environment.GetVolume().GetUsedBy() != nil {
+		t.Errorf("volume state = %v, want one that nothing uses", environment.GetVolume())
+	}
+}
+
+func TestVolumeIsRefusedWhereItCannotFit(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	for name, test := range map[string]struct {
+		cluster string
+		detail  []string
+	}{
+		"no storage": {"volumes = false", []string{testRegion}},
+		"full":       {"volume_largest_free_bytes = 0", []string{testRegion, "0 GiB more"}},
+		"too little": {"volume_largest_free_bytes = 3::bigint << 30", []string{testRegion, "3 GiB more"}},
+	} {
+		f.exec(t, "UPDATE clusters SET volumes = true, volume_largest_free_bytes = NULL")
+		f.exec(t, "UPDATE clusters SET "+test.cluster)
+		_, err := f.createVolume(t, "other", 4, f.envID)
+		wantDetail(t, err, connect.CodeFailedPrecondition, test.detail...)
+		err = f.grow(t, testVolumeSize+4, f.environment(t).GetRevision())
+		if t.Failed() || err == nil {
+			t.Fatalf("%s: create and grow = %v", name, err)
+		}
+		wantDetail(t, err, connect.CodeFailedPrecondition, test.detail...)
+	}
+	f.exec(t, "UPDATE clusters SET volumes = true, volume_largest_free_bytes = 4::bigint << 30")
+	if _, err := f.createVolume(t, "other", 4, f.envID); err != nil {
+		t.Errorf("create a volume of exactly the room left: %v", err)
+	}
+}
+
+func TestGrowingAVolumeStaysOnTheClusterThatHoldsIt(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	revision := f.environment(t).GetRevision()
+	// Deploys to the region go to the other cluster, which has no room.
+	f.exec(t, "UPDATE clusters SET is_default = false, is_active = false WHERE id = $1", f.clusterID)
+	f.exec(t, "UPDATE clusters SET is_default = true, volume_largest_free_bytes = 0 WHERE id = $1", f.otherCluster)
+
+	if err := f.grow(t, 20, revision); err != nil {
+		t.Fatalf("grow: %v", err)
+	}
+	if size := f.placedSize(t, f.clusterID); size != "20Gi" {
+		t.Errorf("placed size = %s, want 20Gi", size)
+	}
+	wantCode(t, f.grow(t, 30, revision), errResourceRevisionMoved.Code())
+	current := f.environment(t).GetRevision()
+	wantDetail(t, f.grow(t, 19, current), connect.CodeInvalidArgument, testVolumeSlug, "20 GiB")
+	if err := f.grow(t, 20, current); err != nil {
+		t.Errorf("save the same size: %v", err)
+	}
+	if size := f.environment(t).GetSpec().GetVolume().GetSizeGib(); size != 20 {
+		t.Errorf("size = %d, want 20", size)
+	}
+}
+
+func TestConcurrentVolumesCountEachOtherAgainstTheLimit(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	f.exec(t, `INSERT INTO org_limit_overrides (org_id, volume_storage_gib, reason)
+SELECT org_id, $2, 'test' FROM workspaces WHERE id = $1`, f.workspaceID(t), testVolumeSize+5)
+
+	var group sync.WaitGroup
+	errs := make([]error, 4)
+	for i := range errs {
+		// A workspace's own creates queue on its environments, so each one is in a workspace of its own.
+		workspaceID := f.tenant.workspace(t, "racer-"+string(rune('a'+i)))
+		ctx, environmentID := f.tenant.owner(t), f.tenant.defaultEnvironment(t, workspaceID)
+		group.Go(func() { _, errs[i] = f.createVolumeIn(ctx, workspaceID, environmentID, "racer", 5) })
+	}
+	group.Wait()
+	created := 0
+	for _, err := range errs {
+		if err == nil {
+			created++
+			continue
+		}
+		wantDetail(t, err, connect.CodeResourceExhausted, "15 GiB")
+	}
+	if created != 1 {
+		t.Errorf("%d volumes created, want the one that fits", created)
+	}
+	wantCode(t, f.grow(t, testVolumeSize+1, f.environment(t).GetRevision()), connect.CodeResourceExhausted)
+}
+
+func TestDeletedVolumeCanBeRestoredUntilItsDiskIsDeleted(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	sweeper := NewVolumeSweeper(f.pool, nil)
+	restore := func() error {
+		_, err := f.resources.RestoreVolume(f.as(t, genDb.ScopeWrite), &resourcev1.RestoreVolumeRequest{
+			ResourceId: f.volumeID.String(), EnvironmentId: f.envID.String(),
+		})
+		return err
+	}
+	wantCode(t, restore(), connect.CodeFailedPrecondition)
+	_, err := f.deleteVolume(t, "wrong", false)
+	wantDetail(t, err, connect.CodeInvalidArgument, testVolumeSlug)
+	_, err = f.deleteVolume(t, testVolumeSlug, true)
+	wantCode(t, err, connect.CodeFailedPrecondition)
+
+	deleteAfter, err := f.deleteVolume(t, testVolumeSlug, false)
+	if err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	if kept := time.Until(*deleteAfter); kept < volumeRetention-time.Minute || kept > volumeRetention {
+		t.Errorf("disk kept for %s, want %s", kept, volumeRetention)
+	}
+	revision := f.environmentRevision(t)
+	again, err := f.deleteVolume(t, testVolumeSlug, false)
+	if err != nil || again.Sub(*deleteAfter).Abs() > time.Millisecond {
+		t.Errorf("second delete = %v, %v, want the first one's time %v", again, err, deleteAfter)
+	}
+	if f.environmentRevision(t) != revision {
+		t.Error("a delete that changed nothing moved the environment's revision")
+	}
+	if shown := f.environment(t).GetVolume().GetDeleteAfter(); shown == nil {
+		t.Error("the volume shows no deletion time")
+	}
+	wantCode(t, f.grow(t, 20, f.environment(t).GetRevision()), connect.CodeFailedPrecondition)
+	if err = sweeper.Run(t.Context()); err != nil || !f.resourceExists(t) {
+		t.Fatalf("sweep deleted a volume in its retention (%v)", err)
+	}
+	if err = restore(); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	if shown := f.environment(t).GetVolume().GetDeleteAfter(); shown != nil {
+		t.Errorf("restored volume still shows deletion at %v", shown.AsTime())
+	}
+
+	if _, err = f.deleteVolume(t, testVolumeSlug, false); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(
+		t,
+		"UPDATE resource_environments SET volume_delete_after = now() - interval '1 second' WHERE resource_id = $1",
+		f.volumeID,
+	)
+	if err = sweeper.Run(t.Context()); err != nil {
+		t.Fatalf("sweep: %v", err)
+	}
+	if f.resourceExists(t) {
+		t.Error("the volume outlived its retention")
+	}
+	if f.livePlacements(t, f.envID) != 1 {
+		t.Error("the volume's placement is not marked deleted, or the bucket's is")
+	}
+	var principal genDb.PrincipalType
+	if err = f.pool.QueryRow(t.Context(),
+		"SELECT principal_type FROM audit_log WHERE action = $1", audit.VolumeDeleted).Scan(&principal); err != nil {
+		t.Fatal(err)
+	}
+	if principal != genDb.PrincipalTypeSystem {
+		t.Errorf("the deletion is recorded as %s, want system", principal)
+	}
+}
+
+func TestVolumeInItsRetentionCanBeDeletedAtOnce(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	if _, err := f.deleteVolume(t, testVolumeSlug, false); err != nil {
+		t.Fatal(err)
+	}
+	if deleteAfter, err := f.deleteVolume(t, testVolumeSlug, true); err != nil || deleteAfter != nil {
+		t.Fatalf("delete at once = %v, %v", deleteAfter, err)
+	}
+	if f.resourceExists(t) {
+		t.Error("the volume remains")
+	}
+	if n := f.environmentDeploymentCount(t, f.envID); n != 1 {
+		t.Errorf("%d deployments in the environment, want the bucket's alone", n)
+	}
+}
+
+func TestVolumeInUseCannotBeDeleted(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	f.attach(t)
+	_, err := f.deleteVolume(t, testVolumeSlug, false)
+	wantDetail(t, err, connect.CodeFailedPrecondition, "svc uses "+testVolumeSlug)
+
+	page, err := f.resources.ListWorkspaceResources(f.as(t, genDb.ScopeRead), &resourcev1.ListWorkspaceResourcesRequest{
+		WorkspaceId: f.workspaceID(t).String(),
+		Type:        resourcev1.ResourceType_RESOURCE_TYPE_VOLUME,
+	})
+	if err != nil || len(page.GetResources()) != 1 {
+		t.Fatalf("list volumes = %v, %v", page, err)
+	}
+	user := page.GetResources()[0].GetEnvironments()[0].GetVolume().GetUsedBy()
+	if user.GetResourceId() != f.resourceID.String() || user.GetResourceSlug() != planSvc ||
+		user.GetResourceType() != resourcev1.ResourceType_RESOURCE_TYPE_SERVICE {
+		t.Errorf("list shows user %v, want the service", user)
+	}
+}
+
+func TestDeleteResourceLeavesVolumesToDeleteVolume(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	_, err := f.resources.DeleteResource(f.as(t, genDb.ScopeAdmin), &resourcev1.DeleteResourceRequest{
+		ResourceId: f.volumeID.String(),
+	})
+	wantCode(t, err, connect.CodeFailedPrecondition)
+}
+
+func TestVolumesKeepWhatHoldsThemFromBeingDeleted(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	if _, err := f.deleteVolume(t, testVolumeSlug, false); err != nil {
+		t.Fatal(err)
+	}
+	owner := f.tenant.owner(t)
+	var orgID uuid.UUID
+	if err := f.pool.QueryRow(
+		t.Context(), "SELECT org_id FROM workspaces WHERE id = $1", f.workspaceID(t),
+	).Scan(&orgID); err != nil {
+		t.Fatal(err)
+	}
+	held := testVolumeSlug + " in " + statusProduction
+	_, err := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil).DeleteEnvironment(
+		owner, &environmentv1.DeleteEnvironmentRequest{EnvironmentId: f.envID.String()},
+	)
+	wantDetail(t, err, connect.CodeFailedPrecondition, held)
+	_, err = NewWorkspaceServer(f.pool, f.queries, limits.Defaults(), nil).DeleteWorkspace(
+		owner, &workspacev1.DeleteWorkspaceRequest{WorkspaceId: f.workspaceID(t).String(), ConfirmDeleteApps: true},
+	)
+	wantDetail(t, err, connect.CodeFailedPrecondition, held)
+	_, err = NewOrgServer(f.pool, f.queries, InvitationConfig{}, limits.Defaults(), nil).DeleteOrg(
+		owner, &orgv1.DeleteOrgRequest{OrgId: orgID.String()},
+	)
+	wantDetail(t, err, connect.CodeFailedPrecondition, held)
+}
+
+func TestPreviewVolumesGoAtOnce(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	preview := f.addPreview(t, f.envID, "pr-7", time.Now().Add(time.Hour))
+	id, err := f.createVolume(t, "scratch", 1, preview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleted, err := f.resources.DeleteVolume(f.as(t, genDb.ScopeAdmin), &resourcev1.DeleteVolumeRequest{
+		ResourceId: id.String(), EnvironmentId: preview.String(), ConfirmSlug: "scratch",
+	})
+	if err != nil || deleted.GetDeleteAfter() != nil {
+		t.Fatalf("delete a preview's volume = %v, %v, want it gone at once", deleted, err)
+	}
+
+	id, err = f.createVolume(t, "attached", 1, preview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `INSERT INTO resource_environments (resource_id, environment_id, workspace_id, spec, spec_version)
+SELECT resource_id, $2, workspace_id, spec, spec_version FROM resource_environments WHERE resource_id = $1`,
+		f.resourceID, preview)
+	if err = f.queries.AttachVolume(t.Context(), genDb.AttachVolumeParams{
+		ResourceID: f.resourceID, EnvironmentID: preview, VolumeID: id,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil).DeleteEnvironment(
+		f.tenant.owner(t), &environmentv1.DeleteEnvironmentRequest{EnvironmentId: preview.String()},
+	); err != nil {
+		t.Fatalf("delete a preview whose service uses a volume: %v", err)
+	}
+	if n := f.livePlacements(t, preview); n != 0 {
+		t.Errorf("%d placements of the preview are not marked deleted", n)
+	}
+}
+
+func TestSuspensionStopsTheServiceAndKeepsItsVolume(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	if _, err := f.deploy(t.Context(), staticSpec); err != nil {
+		t.Fatal(err)
+	}
+	f.mustSuspend(t)
+
+	revisions, err := f.queries.ListClusterPlacementRevisions(t.Context(), f.clusterID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]uuid.UUID, 0, len(revisions))
+	for _, revision := range revisions {
+		ids = append(ids, revision.ID)
+	}
+	listed, err := listSyncPlacements(t.Context(), f.queries, f.clusterID, ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleted := map[uuid.UUID]bool{}
+	for _, placement := range listed {
+		deleted[placement.ResourceID] = placement.DesiredDeleted
+	}
+	if stopped, sent := deleted[f.resourceID]; !sent || !stopped {
+		t.Errorf("service placement sent = %t, deleted = %t, want it deleted", sent, stopped)
+	}
+	if gone, sent := deleted[f.volumeID]; !sent || gone {
+		t.Errorf("volume placement sent = %t, deleted = %t, want it kept", sent, gone)
+	}
+}
+
+func (f *volumeFixture) environmentRevision(t *testing.T) int64 {
+	t.Helper()
+	env, err := f.queries.GetEnvironmentByID(t.Context(), f.envID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return env.Revision
+}
+
+func TestApplyLeavesVolumesTheFileDoesNotName(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	f.prepareApply(t)
+	_, err := f.resources.TransferPartial(f.as(t, genDb.ScopeAdmin), &resourcev1.TransferPartialRequest{
+		ResourceId: f.volumeID.String(), Partial: testPartial,
+	})
+	wantCode(t, err, connect.CodeFailedPrecondition)
+	if _, err = plan(t, f.deployFixture, applyBucketFile, f.workspaceReadScopes(t)); err != nil {
+		t.Fatalf("plan beside a volume: %v", err)
+	}
+	if _, err = applyFile(
+		t, f.deployFixture, applyBucketFile, applyOptions{confirmDestructive: true}, f.applyScopes(t),
+	); err != nil {
+		t.Fatalf("apply beside a volume: %v", err)
+	}
+	if state := f.environment(t).GetVolume(); state.GetDeleteAfter() != nil {
+		t.Errorf("apply deleted the volume: %v", state)
+	}
+}
+
+func TestVolumeMountsAreRefused(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	mount := &deploymentv1.VolumeMount{VolumeId: f.volumeID.String(), Path: "/data"}
+	service := imageService()
+	service.Volume = mount
+	_, err := deployServiceIn(t, f.deployFixture, service, f.envID)
+	wantCode(t, err, connect.CodeUnimplemented)
+	run := imageRun(nil)
+	run.Volume = mount
+	_, err = f.resources.UpdateResource(f.as(t, genDb.ScopeWrite), &resourcev1.UpdateResourceRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Run: run,
+	})
+	wantCode(t, err, connect.CodeUnimplemented)
+}
+
+func TestVolumeSizeIsSavedAlone(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	_, err := f.resources.UpdateResource(f.as(t, genDb.ScopeWrite), &resourcev1.UpdateResourceRequest{
+		ResourceId: f.volumeID.String(), EnvironmentId: f.envID.String(), VolumeSizeGib: new(int32(20)),
+		Revision: f.environment(t).GetRevision(), BucketExpiryRules: &resourcev1.BucketExpiryRules{},
+	})
+	wantCode(t, err, connect.CodeInvalidArgument)
+}
+
+func TestVolumeSweeperPassesVolumesItCannotDelete(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	// Volumes with unreadable settings fail. More of them than one batch are due first.
+	f.exec(t, `WITH broken AS (
+    INSERT INTO resources (workspace_id, name, slug, description, type, created_by)
+    SELECT workspace_id, 'broken-' || n, 'broken-' || n, '', 'volume', created_by
+    FROM resources, generate_series(1, $2::int) n WHERE id = $1 RETURNING id, workspace_id
+)
+INSERT INTO resource_environments (resource_id, environment_id, workspace_id, spec, spec_version, volume_delete_after)
+SELECT id, $3, workspace_id, '{"sizeGib": "not a number"}', 1, now() - interval '1 day' FROM broken`,
+		f.volumeID, volumeSweepBatch+1, f.envID)
+	f.exec(
+		t,
+		"UPDATE resource_environments SET volume_delete_after = now() - interval '1 second' WHERE resource_id = $1",
+		f.volumeID,
+	)
+	if err := NewVolumeSweeper(f.pool, nil).Run(t.Context()); err == nil {
+		t.Error("the sweep reported no error for the volumes it could not delete")
+	}
+	if f.resourceExists(t) {
+		t.Error("volumes that fail kept a later due volume")
+	}
+}

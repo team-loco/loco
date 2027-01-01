@@ -389,6 +389,10 @@ func (s *ResourceServer) listedResources(ctx context.Context, keys []resourceKey
 		resourceID := domain.ResourceDomain.ResourceID
 		domainsByResource[resourceID] = append(domainsByResource[resourceID], domain)
 	}
+	users, err := volumeUsers(ctx, s.queries, dbResources)
+	if err != nil {
+		return nil, err
+	}
 	byID := make(map[uuid.UUID]*resourcev1.Resource, len(dbResources))
 	for _, dbResource := range dbResources {
 		resource, protoErr := s.dbResourceToProto(
@@ -396,6 +400,7 @@ func (s *ResourceServer) listedResources(ctx context.Context, keys []resourceKey
 			configsByResource[dbResource.ID],
 			statuses[dbResource.ID],
 			domainsByResource[dbResource.ID],
+			users,
 		)
 		if protoErr != nil {
 			return nil, protoErr

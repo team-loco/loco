@@ -14,15 +14,21 @@ func TestSnapshotRunCopiesEveryRunSettingsField(t *testing.T) {
 	build := &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage, Entrypoint: []string{"/e"},
 		Cmd: []string{"c"}}
 	env := map[string]string{buildModeKey: releaseMode}
+	volume := &deploymentv1.VolumeMount{VolumeId: testDigest, Path: "/data", User: new(int64(999))}
 	want := &resourcev1.RunSettings{
 		Build:   &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
 		Env:     env,
 		Command: []string{serverCommand},
 		Args:    []string{"--a"},
+		Volume:  volume,
 	}
 	for _, snapshot := range []proto.Message{
-		&deploymentv1.ServiceDeploymentSpec{Build: build, Env: env, Command: want.GetCommand(), Args: want.GetArgs()},
-		&deploymentv1.JobDeploymentSpec{Build: build, Env: env, Command: want.GetCommand(), Args: want.GetArgs()},
+		&deploymentv1.ServiceDeploymentSpec{
+			Build: build, Env: env, Command: want.GetCommand(), Args: want.GetArgs(), Volume: volume,
+		},
+		&deploymentv1.JobDeploymentSpec{
+			Build: build, Env: env, Command: want.GetCommand(), Args: want.GetArgs(), Volume: volume,
+		},
 	} {
 		fields := (&resourcev1.RunSettings{}).ProtoReflect().Descriptor().Fields()
 		for i := range fields.Len() {

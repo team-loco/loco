@@ -396,8 +396,12 @@ func podRequestsQuery(req *MetricsQuery, metric string) (string, []any) {
 
 // metricSamples selects the recorded samples of one metric in [start, end].
 func metricSamples(metric string, start, end time.Time, b binder) []string {
+	return append([]string{"MetricName = " + b.str(metric)}, metricTimeRange(start, end, b)...)
+}
+
+// metricTimeRange selects the recorded samples in [start, end].
+func metricTimeRange(start, end time.Time, b binder) []string {
 	return []string{
-		"MetricName = " + b.str(metric),
 		"TimeUnix >= fromUnixTimestamp64Nano(" + b.num(start.UnixNano()) + ")",
 		"TimeUnix <= fromUnixTimestamp64Nano(" + b.num(end.UnixNano()) + ")",
 		fmt.Sprintf("bitAnd(Flags, %d) = 0", noRecordedValueFlag),

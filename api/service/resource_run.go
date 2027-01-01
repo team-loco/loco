@@ -28,6 +28,9 @@ func (s *ResourceServer) pinRunBuild(
 	resourceID uuid.UUID,
 	req *resourcev1.UpdateResourceRequest,
 ) (*deploymentv1.BuildSource, error) {
+	if req.GetRun().GetVolume() != nil {
+		return nil, errVolumeMount
+	}
 	environmentID, err := parseID("environment_id", req.GetEnvironmentId())
 	if err != nil {
 		return nil, err
@@ -76,7 +79,7 @@ func (s *ResourceServer) updateRun(
 	req *resourcev1.UpdateResourceRequest,
 	pinned *deploymentv1.BuildSource,
 ) (map[string]audit.Change, error) {
-	if err := rejectBucket(res, errBucketDeploy); err != nil {
+	if err := rejectStorage(res, errBucketDeploy, errVolumeDeploy); err != nil {
 		return nil, err
 	}
 	if res.Partial != nil {

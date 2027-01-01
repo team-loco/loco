@@ -76,8 +76,8 @@ func (s *EnvironmentServer) AddResource(
 	if err = authorize(ctx, s.authz, actions.SetSecrets, resource.WorkspaceID); err != nil {
 		return nil, err
 	}
-	if resource.Type == genDb.ResourceTypeBucket {
-		return nil, errAddBucket
+	if err = rejectStorage(resource, errAddBucket, errAddVolume); err != nil {
+		return nil, err
 	}
 	c := settingsCopy{resource: &resource.ID, auditID: uuid.Must(uuid.NewV7())}
 	if c.source, err = workspaceEnvironment(ctx, s.queries, sourceID, resource.WorkspaceID); err != nil {

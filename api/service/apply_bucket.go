@@ -123,7 +123,7 @@ func (a *applier) replaceBucket(
 	if err := a.storeBucket(ctx, qtx, res, bucketSpecFor(bucket)); err != nil {
 		return err
 	}
-	deploymentID, err := a.placer.replaceBucket(ctx, qtx, res, a.env.ID)
+	deploymentID, err := a.placer.replaceStorage(ctx, qtx, res, a.env.ID)
 	if err != nil {
 		return err
 	}

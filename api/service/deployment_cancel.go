@@ -51,8 +51,8 @@ func (s *DeploymentServer) CancelDeployment(
 		if getErr != nil {
 			return fmt.Errorf("get resource: %w", getErr)
 		}
-		if bucketErr := rejectBucket(resource, errBucketDeploy); bucketErr != nil {
-			return bucketErr
+		if storageErr := rejectStorage(resource, errBucketDeploy, errVolumeDeploy); storageErr != nil {
+			return storageErr
 		}
 		var rollback *limits.Effective
 		if req.GetRollbackFinishedRegions() {

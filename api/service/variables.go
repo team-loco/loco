@@ -58,6 +58,10 @@ func listEnvironmentTargets(
 func environmentTargets(rows []genDb.ListEnvironmentTargetsRow) ([]environmentTarget, error) {
 	targets := make([]environmentTarget, 0, len(rows))
 	for _, row := range rows {
+		// A volume provides nothing to references.
+		if row.Type == genDb.ResourceTypeVolume {
+			continue
+		}
 		unaddressed := row.BucketName == nil || row.Domain == nil
 		if row.Type == genDb.ResourceTypeBucket && unaddressed {
 			continue

@@ -104,7 +104,7 @@ type ResourceServer struct {
 	clusterSilentAfter time.Duration
 	counts             *configv1.CountLimits
 	purges             *purge.Queue
-	placer             *BucketPlacer
+	placer             *StoragePlacer
 	// deployments pins the images run settings name and rolls saved run settings out.
 	deployments *DeploymentServer
 }
@@ -119,7 +119,7 @@ func NewResourceServer(
 	counts *configv1.CountLimits,
 	clickhouse *chClient.Client,
 	purges *purge.Queue,
-	placer *BucketPlacer,
+	placer *StoragePlacer,
 	deployments *DeploymentServer,
 ) *ResourceServer {
 	return &ResourceServer{
@@ -235,6 +235,17 @@ func (s *ResourceServer) CreateResource(
 				return bucketErr
 			}
 		}
+		if resourceType == genDb.ResourceTypeVolume {
+			resource, getErr := qtx.GetResourceByID(ctx, resourceID)
+			if getErr != nil {
+				return fmt.Errorf("get volume resource: %w", getErr)
+			}
+			if _, volumeErr := s.placer.createVolume(
+				ctx, qtx, resource, env.ID, req.GetSpec().GetVolume(),
+			); volumeErr != nil {
+				return volumeErr
+			}
+		}
 		return audit.Record(ctx, qtx, audit.Action{
 			ID:          actionID,
 			Name:        audit.ResourceCreated,
@@ -269,7 +280,7 @@ func newUpdateResourceParams(
 	return params, nil
 }
 
-// newResourceSpec checks the configuration a new service, job or bucket starts with and encodes it.
+// newResourceSpec checks the configuration a new resource starts with and encodes it.
 func (s *ResourceServer) newResourceSpec(req *resourcev1.CreateResourceRequest) (genDb.ResourceType, []byte, error) {
 	switch {
 	case req.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_SERVICE && req.GetSpec().GetService() != nil:
@@ -281,6 +292,9 @@ func (s *ResourceServer) newResourceSpec(req *resourcev1.CreateResourceRequest) 
 			return "", nil, fmt.Errorf("marshal resource spec: %w", err)
 		}
 		return genDb.ResourceTypeBucket, specJSON, nil
+	case req.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_VOLUME && req.GetSpec().GetVolume() != nil:
+		specJSON, err := deploymentSpecJSON(req.GetSpec().GetVolume())
+		return genDb.ResourceTypeVolume, specJSON, err
 	default:
 		return "", nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest).
 			WithCause(errSpecTypeMismatch)
@@ -417,7 +431,11 @@ func (s *ResourceServer) GetResource(
 	if err != nil {
 		return nil, fmt.Errorf("list resource environments: %w", err)
 	}
-	resource, err := s.dbResourceToProto(res, configs, statuses[res.ID], resourceDomains)
+	users, err := volumeUsers(ctx, s.queries, []genDb.Resource{res})
+	if err != nil {
+		return nil, err
+	}
+	resource, err := s.dbResourceToProto(res, configs, statuses[res.ID], resourceDomains, users)
 	if err != nil {
 		return nil, err
 	}
@@ -520,12 +538,12 @@ func (s *ResourceServer) UpdateResource(
 			}
 			maps.Copy(changes, jobChanges)
 		}
-		if changesBucket(req) {
-			bucketChanges, updateErr := s.updateBucket(ctx, qtx, resource, environmentID, req)
+		if changesBucket(req) || req.VolumeSizeGib != nil {
+			storageChanges, updateErr := s.updateStorage(ctx, qtx, resource, environmentID, req)
 			if updateErr != nil {
 				return updateErr
 			}
-			maps.Copy(changes, bucketChanges)
+			maps.Copy(changes, storageChanges)
 		}
 		if req.GetRegions() != nil {
 			regionChanges, updateErr := s.updateRegions(ctx, qtx, resource, req)
@@ -575,6 +593,23 @@ func (s *ResourceServer) UpdateResource(
 	}
 
 	return &resourcev1.UpdateResourceResponse{ResourceId: req.GetResourceId()}, nil
+}
+
+// updateStorage changes a bucket's rules or a volume's size, whichever the request sets.
+func (s *ResourceServer) updateStorage(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	resource genDb.Resource,
+	environmentID uuid.UUID,
+	req *resourcev1.UpdateResourceRequest,
+) (map[string]audit.Change, error) {
+	if req.VolumeSizeGib != nil {
+		if changesBucket(req) {
+			return nil, errVolumeWithRules
+		}
+		return s.updateVolume(ctx, qtx, resource, environmentID, req)
+	}
+	return s.updateBucket(ctx, qtx, resource, environmentID, req)
 }
 
 // resourceChanges pairs each metadata field the update sets with its value before.
@@ -689,10 +724,10 @@ func lockResourceUpdate(
 }
 
 // changesPlacements reports whether the update can change what runs: regions, job settings, run
-// settings or a bucket's rules.
+// settings, a bucket's rules or a volume's size.
 func changesPlacements(req *resourcev1.UpdateResourceRequest) bool {
 	switch {
-	case req.GetRegions() != nil, req.GetJob() != nil, req.GetRun() != nil:
+	case req.GetRegions() != nil, req.GetJob() != nil, req.GetRun() != nil, req.VolumeSizeGib != nil:
 		return true
 	default:
 		return changesBucket(req)
@@ -772,6 +807,9 @@ func (s *ResourceServer) DeleteResource(
 	res, err := s.queries.GetResourceByID(ctx, resourceID)
 	if err != nil {
 		return nil, fmt.Errorf("get resource: %w", err)
+	}
+	if res.Type == genDb.ResourceTypeVolume {
+		return nil, errVolumeDelete
 	}
 
 	err = inTx(ctx, s.db, func(tx pgx.Tx) error {
@@ -854,6 +892,8 @@ func (s *ResourceServer) ListRegions(
 				Name:   cluster.Name,
 				Builds: runsBuilds(cluster.Role),
 			},
+			Volumes:                cluster.Volumes,
+			VolumeLargestFreeBytes: cluster.VolumeLargestFreeBytes,
 		})
 	}
 	return &resourcev1.ListRegionsResponse{Regions: regions}, nil
@@ -1269,8 +1309,9 @@ func (s *ResourceServer) dbResourceToProto(
 	configs []genDb.ResourceEnvironment,
 	statuses []*resourcev1.EnvironmentStatus,
 	domains []genDb.ListResourceDomainsForResourcesRow,
+	users map[resourceEnvironmentKey]*resourcev1.VolumeUser,
 ) (*resourcev1.Resource, error) {
-	environments, err := resourceEnvironmentsToProto(configs, res.Type, s.defaults)
+	environments, err := resourceEnvironmentsToProto(configs, res.Type, s.defaults, users)
 	if err != nil {
 		return nil, fmt.Errorf("decode spec of resource %s: %w", res.ID, err)
 	}

@@ -44,6 +44,8 @@ const (
 	dnsRecordsInterval = time.Minute
 	// previewSweepInterval is how often expired preview environments are torn down.
 	previewSweepInterval = 5 * time.Minute
+	// volumeSweepInterval is how often volumes past their retention are deleted.
+	volumeSweepInterval = 5 * time.Minute
 )
 
 // periodicInsertOpts queues no run of a job while another waits, runs or awaits a retry.
@@ -66,6 +68,7 @@ type housekeeping struct {
 	queries          genDb.Querier
 	placementWindows *sweepers.PlacementWindowSweeper
 	previews         *service.PreviewSweeper
+	volumes          *service.VolumeSweeper
 	clusterSilence   *sweepers.ClusterSilenceSweeper
 	sources          *sweepers.SourceSweeper
 	waitingBuilds    *service.WaitingBuildStarter
@@ -77,9 +80,9 @@ type housekeeping struct {
 	bucketStorage    *bucketstorage.Enforcer
 }
 
-// schedule adds each job's worker to workers and returns the jobs' schedules. The preview sweeper
-// needs the purge queue of the job queue these schedules go to, so its job reads h.previews when it
-// runs.
+// schedule adds each job's worker to workers and returns the jobs' schedules. The preview and
+// volume sweepers need the purge queue of the job queue these schedules go to, so their jobs read
+// h.previews and h.volumes when they run.
 func (h *housekeeping) schedule(workers *river.Workers, ac *APIConfig) []*river.PeriodicJob {
 	tokenRetention := limits.ExpiredTokenRetentionDays.Value(ac.CountLimits)
 	jobs := []*river.PeriodicJob{
@@ -106,6 +109,9 @@ func (h *housekeeping) schedule(workers *river.Workers, ac *APIConfig) []*river.
 		every[waitingBuildsArgs](workers, service.WaitingBuildsInterval, h.waitingBuilds.Run),
 		every[previewSweepArgs](workers, previewSweepInterval, func(ctx context.Context) error {
 			return h.previews.Run(ctx)
+		}),
+		every[volumeSweepArgs](workers, volumeSweepInterval, func(ctx context.Context) error {
+			return h.volumes.Run(ctx)
 		}),
 		every[clusterSilenceSweepArgs](workers, ac.HeartbeatInterval, h.clusterSilence.Run),
 		every[alertsArgs](workers, alertsInterval, h.alerts.Run),
@@ -192,6 +198,10 @@ func (gitHubDeliveryRetentionArgs) Kind() string { return "github_delivery_reten
 type previewSweepArgs struct{}
 
 func (previewSweepArgs) Kind() string { return "preview_sweep" }
+
+type volumeSweepArgs struct{}
+
+func (volumeSweepArgs) Kind() string { return "volume_sweep" }
 
 type placementWindowSweepArgs struct{}
 

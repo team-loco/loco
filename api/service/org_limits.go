@@ -75,6 +75,11 @@ func (s *OrgServer) GetOrgLimits(
 	}
 	result.BucketStorageBytes, result.UncountedBuckets = stored.UsedBytes, stored.UncountedBuckets
 	result.BucketWritesPaused = stored.WritesPaused
+	volumeSize, err := s.queries.SumOrgVolumeSize(ctx, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("sum organization volume sizes: %w", err)
+	}
+	result.VolumeSizeGib = volumeSize
 	if stored.UncountedSince != nil {
 		result.UncountedSince = timestamppb.New(*stored.UncountedSince)
 	}
@@ -178,6 +183,7 @@ func (s *OrgServer) SetOrgLimits(
 			BucketStorageGib:          row.BucketStorageGib,
 			PreviewsPerWorkspace:      row.PreviewsPerWorkspace,
 			ConcurrentBuildsPerOrg:    row.ConcurrentBuildsPerOrg,
+			VolumeStorageGib:          row.VolumeStorageGib,
 			Reason:                    req.GetReason(),
 			UpdatedBy:                 updatedBy,
 		})

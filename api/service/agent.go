@@ -153,16 +153,18 @@ func (s *AgentServer) Register(
 		}
 		agentVersion := req.GetAgentVersion()
 		if updateErr := qtx.UpdateClusterAgentInfo(ctx, genDb.UpdateClusterAgentInfoParams{
-			ID:                  cluster.id,
-			AgentVersion:        &agentVersion,
-			HasCapacity:         req.GetCapacity() != nil,
-			Role:                clusterRoleFromProto(req.GetRole()),
-			Domains:             sortedReportedValues(req.GetDomains()),
-			ObjectStore:         req.GetObjectStore(),
-			ObjectStoreHostname: req.GetObjectStoreHostname(),
-			Platforms:           sortedReportedValues(req.GetCapacity().GetPlatforms()),
-			GatewayAddresses:    sortedReportedValues(req.GetGatewayAddresses()),
-			GatewayUnread:       req.GetGatewayUnread(),
+			ID:                     cluster.id,
+			AgentVersion:           &agentVersion,
+			HasCapacity:            req.GetCapacity() != nil,
+			Role:                   clusterRoleFromProto(req.GetRole()),
+			Domains:                sortedReportedValues(req.GetDomains()),
+			ObjectStore:            req.GetObjectStore(),
+			ObjectStoreHostname:    req.GetObjectStoreHostname(),
+			Volumes:                req.GetVolumes(),
+			VolumeLargestFreeBytes: req.VolumeLargestFreeBytes,
+			Platforms:              sortedReportedValues(req.GetCapacity().GetPlatforms()),
+			GatewayAddresses:       sortedReportedValues(req.GetGatewayAddresses()),
+			GatewayUnread:          req.GetGatewayUnread(),
 		}); updateErr != nil {
 			return fmt.Errorf("update cluster %s agent info: %w", cluster.id, updateErr)
 		}
@@ -191,6 +193,7 @@ func (s *AgentServer) Register(
 		"domains", req.GetDomains(),
 		"object_store", req.GetObjectStore(),
 		"object_store_hostname", req.GetObjectStoreHostname(),
+		"volumes", req.GetVolumes(),
 		"gateway_addresses", req.GetGatewayAddresses(),
 	)
 
@@ -339,16 +342,18 @@ func (s *AgentServer) recordClusterReport(
 	heartbeat *agentv1.Heartbeat,
 ) {
 	err := s.queries.UpdateClusterReport(ctx, genDb.UpdateClusterReportParams{
-		ID:                  clusterID,
-		Generation:          generation,
-		HasCapacity:         heartbeat.GetCapacity() != nil,
-		Role:                clusterRoleFromProto(heartbeat.GetRole()),
-		Domains:             sortedReportedValues(heartbeat.GetDomains()),
-		ObjectStore:         heartbeat.GetObjectStore(),
-		ObjectStoreHostname: heartbeat.GetObjectStoreHostname(),
-		GatewayAddresses:    sortedReportedValues(heartbeat.GetGatewayAddresses()),
-		GatewayUnread:       heartbeat.GetGatewayUnread(),
-		Platforms:           sortedReportedValues(heartbeat.GetCapacity().GetPlatforms()),
+		ID:                     clusterID,
+		Generation:             generation,
+		HasCapacity:            heartbeat.GetCapacity() != nil,
+		Role:                   clusterRoleFromProto(heartbeat.GetRole()),
+		Domains:                sortedReportedValues(heartbeat.GetDomains()),
+		ObjectStore:            heartbeat.GetObjectStore(),
+		ObjectStoreHostname:    heartbeat.GetObjectStoreHostname(),
+		Volumes:                heartbeat.GetVolumes(),
+		VolumeLargestFreeBytes: heartbeat.VolumeLargestFreeBytes,
+		GatewayAddresses:       sortedReportedValues(heartbeat.GetGatewayAddresses()),
+		GatewayUnread:          heartbeat.GetGatewayUnread(),
+		Platforms:              sortedReportedValues(heartbeat.GetCapacity().GetPlatforms()),
 	})
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to update the cluster's report", "error", err, "cluster_id", clusterID)

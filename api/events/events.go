@@ -200,6 +200,7 @@ const (
 	FieldProcedure     = "procedure"
 	FieldElevationID   = "elevationId"
 	FieldGitHubLogin   = "githubLogin"
+	FieldDeleteAfter   = "deleteAfter"
 	FieldCommit        = "commit"
 )
 

@@ -550,6 +550,7 @@ func newDeps(
 		return nil, err
 	}
 	periodic.previews = service.NewPreviewSweeper(pool, purges)
+	periodic.volumes = service.NewVolumeSweeper(pool, purges)
 
 	var builds service.GitHubBuilds
 	if gitHubBuilds {
@@ -560,7 +561,7 @@ func newDeps(
 	if pushDeploys {
 		gitHubWebhook = service.NewGitHubWebhook(pool, queries, jobs, ac.GitHub.WebhookSecret)
 	}
-	placer := service.NewBucketPlacer(queries, ac.ServiceDefaults, clusterSilentAfter, ac.CountLimits, buckets)
+	placer := service.NewStoragePlacer(queries, ac.ServiceDefaults, clusterSilentAfter, ac.CountLimits, buckets)
 	secrets := service.NewSecretServer(pool, queries, secretKeyProvider, ac.SecretLimits, ac.CountLimits)
 	plan := service.NewPlanServer(
 		pool,

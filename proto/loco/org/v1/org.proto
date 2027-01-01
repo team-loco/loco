@@ -381,6 +381,9 @@ message OrgLimits {
   // bucket_writes_paused is whether every bucket of the organization refuses uploads because the
   // organization stores its bucket storage limit or more. Reads, lists and deletes still work.
   bool bucket_writes_paused = 9;
+  // volume_size_gib is what the sizes of every volume of the organization add up to, against
+  // limits.volume_storage_gib.
+  int64 volume_size_gib = 10;
 }
 
 // GetOrgLimitsRequest is the request for an organization's count limits.
