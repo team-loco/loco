@@ -188,7 +188,7 @@ run = ["actionlint -shellcheck=", "pinact run --check"]
 
 [tasks."lint:docker"]
 description = "Run hadolint on every Dockerfile; LINT_DOCKER_FORMAT selects the output format"
-run = "git ls-files '*Dockerfile' | grep -v '^examples/' | xargs hadolint --no-color -f \"${LINT_DOCKER_FORMAT:-tty}\" --failure-threshold error"
+run = "git ls-files '*Dockerfile' | xargs hadolint --no-color -f \"${LINT_DOCKER_FORMAT:-tty}\" --failure-threshold error"
 
 [tasks.ui]
 description = "Run the web UI dev server"
