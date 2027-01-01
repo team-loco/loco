@@ -9,8 +9,8 @@ import { ResourceType, type Resource } from "@gen/loco/resource/v1/resource_pb";
 import { Button } from "@/components/design/Button";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { PartialError } from "@/components/design/ErrorState";
-import { Field } from "@/components/design/Field";
-import { InlineCode } from "@/components/design/InlineCode";
+import { Field, FieldError } from "@/components/design/Field";
+import { InlineCode, withCode } from "@/components/design/InlineCode";
 import { Input } from "@/components/design/Input";
 import { Notice } from "@/components/design/Notice";
 import { SearchSelect } from "@/components/design/SearchSelect";
@@ -31,7 +31,7 @@ import {
 	mountUserError,
 	sizeError,
 	USER_HINT,
-	volumeRegionNote,
+	suggestedVolumeRegion,
 	volumeState,
 } from "@/lib/volume";
 
@@ -145,17 +145,20 @@ export function AttachVolumeForm({
 	const regions = regionsQuery.data?.regions ?? [];
 	const runsIn = configuredRegions(resource, env.id);
 	const onlyRegion = runsIn.length === 1 ? (runsIn[0] ?? "") : "";
-	const onlyInfo = regions.find((info) => info.region === onlyRegion);
-	const suggested = volumeRegionNote(onlyInfo) === undefined ? onlyRegion : "";
-	const newRegion = form.region ?? suggested;
+	const newRegion = suggestedVolumeRegion(regions, form.region ?? onlyRegion);
 	const picked = free.find((volume) => volume.id === volumeId);
 	const targetRegion =
 		source === "new" ? newRegion : picked === undefined ? "" : (configuredVolume(picked, env.id)?.region ?? "");
 	const moves = targetRegion !== "" && !fitsVolume(configuration?.spec, targetRegion, defaults);
 	const leaves = runsIn.filter((region) => region !== targetRegion);
+	/** It runs in the volume's region only, so where it doesn't fit the volume the save changes just its replicas. */
+	const staysPut = onlyRegion === targetRegion;
+	const submitLabel = mount === undefined ? "Attach volume" : "Save volume";
 
+	const noCluster = regionsQuery.data?.regions.length === 0;
 	const nameProblem = nameError(name, taken.names) ?? derivedSlugError(name, taken.slugs);
-	const newProblem = nameProblem ?? sizeError(size) ?? (newRegion === "" ? "Pick a region." : null);
+	const regionProblem = newRegion === "" ? "Pick a region." : null;
+	const newProblem = nameProblem ?? sizeError(size) ?? regionProblem;
 	const volumeProblem = source === "new" ? null : picked === undefined ? "Pick a volume." : null;
 	const pathProblem = mountPathError(path);
 	const userProblem = mountUserError(user);
@@ -258,14 +261,19 @@ export function AttachVolumeForm({
 								}}
 							/>
 						</Field>
-						<VolumeRegionCards
-							regions={regions}
-							value={newRegion}
-							disabled={busy}
-							onChange={(region) => {
-								patch({ region });
-							}}
-						/>
+						{noCluster ? (
+							<p className="m-0 text-[13px] text-fg3">{withCode`No cluster serves ${env.name} yet.`}</p>
+						) : (
+							<VolumeRegionCards
+								regions={regions}
+								value={newRegion}
+								disabled={busy}
+								onChange={(region) => {
+									patch({ region });
+								}}
+							/>
+						)}
+						{tried && !noCluster && regionProblem !== null && <FieldError>{regionProblem}</FieldError>}
 						<VolumeSizeInput
 							value={size}
 							region={regions.find((info) => info.region === newRegion)}
@@ -322,7 +330,7 @@ export function AttachVolumeForm({
 				)}
 				<div className="flex flex-wrap gap-2">
 					<Button type="submit" size="sm" disabled={busy}>
-						{mount === undefined ? "Attach volume" : "Save volume"}
+						{submitLabel}
 					</Button>
 					<Button type="button" variant="outline" size="sm" disabled={busy} onClick={onDone}>
 						Cancel
@@ -341,17 +349,32 @@ export function AttachVolumeForm({
 			<ConfirmDialog
 				open={confirming}
 				title={
-					<>
-						Move <InlineCode>{resource.name}</InlineCode> to {targetRegion}?
-					</>
+					staysPut ? (
+						<>
+							Run <InlineCode>{resource.name}</InlineCode> as one replica?
+						</>
+					) : (
+						<>
+							Move <InlineCode>{resource.name}</InlineCode> to {targetRegion}?
+						</>
+					)
 				}
-				description={[
-					resource.type === ResourceType.JOB
-						? `A job with a volume runs in the volume's region only. Saving moves it to ${targetRegion}.`
-						: `A service with a volume runs as one replica in the volume's region. Saving moves it to one replica in ${targetRegion} and turns autoscaling off.`,
-					...(leaves.length === 0 ? [] : [`It stops running in ${REGION_LIST.format(leaves)}.`]),
-				].join(" ")}
-				confirmLabel="Move and attach"
+				description={
+					staysPut ? (
+						<>
+							A service with a volume can't run more than one replica. Saving brings it down to one, turns autoscaling
+							off and keeps it in <span className="whitespace-nowrap">{targetRegion}</span>.
+						</>
+					) : (
+						[
+							resource.type === ResourceType.JOB
+								? `A job with a volume runs in the volume's region only. Saving moves it to ${targetRegion}.`
+								: `A service with a volume runs as one replica in the volume's region. Saving moves it to one replica in ${targetRegion} and turns autoscaling off.`,
+							...(leaves.length === 0 ? [] : [`It stops running in ${REGION_LIST.format(leaves)}.`]),
+						].join(" ")
+					)
+				}
+				confirmLabel={staysPut ? submitLabel : "Move and attach"}
 				onConfirm={() => void save()}
 				onClose={() => {
 					setConfirming(false);
