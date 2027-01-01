@@ -146,6 +146,7 @@ def open_page(
     options = {
         "viewport": evidence.NARROW if narrow else evidence.DESKTOP,
         "color_scheme": "light",
+        "timezone_id": "UTC",
         **context_options,
     }
     context = browser.new_context(**options)

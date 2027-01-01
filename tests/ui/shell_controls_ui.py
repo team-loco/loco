@@ -55,9 +55,7 @@ def mock_telemetry(context):
 
 def expired_session_leaves(browser, view, polled):
     rejected = {"code": "unauthenticated", "message": "session expired"}
-    context, page, errors = open_page(
-        browser, state=state, timezone_id="UTC", now=datetime.now(UTC)
-    )
+    context, page, errors = open_page(browser, state=state, now=datetime.now(UTC))
     mock_telemetry(context)
     expiry = []
 
@@ -94,9 +92,7 @@ def expired_session_leaves(browser, view, polled):
 
 
 def refresh_unavailable(browser):
-    context, page, errors = open_page(
-        browser, state=state, timezone_id="UTC", now=datetime.now(UTC)
-    )
+    context, page, errors = open_page(browser, state=state, now=datetime.now(UTC))
     mock_telemetry(context)
     page.goto(state["ui_url"] + base + "/observability?env=production&view=logs")
     expect(page.get_by_role("main")).to_be_visible()
@@ -275,7 +271,7 @@ out.mkdir(parents=True, exist_ok=True)
 with session(out) as browser:
     expired_session(browser)
     refresh_unavailable(browser)
-    context, page, errors = open_page(browser, state=state, timezone_id="UTC")
+    context, page, errors = open_page(browser, state=state)
     mock_telemetry(context)
     dashboard(page)
     resource_counts(page)
