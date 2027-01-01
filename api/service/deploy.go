@@ -589,7 +589,7 @@ func (r placementRenderer) placementSpec(
 		}
 		if from := deploymentSpec.GetVolume().GetRestoreFrom(); from != nil {
 			appSpec.VolumeSpec.RestoreFrom = &locoControllerV1.VolumeRestoreSource{
-				VolumeID: from.GetVolumeId(), BackupID: from.GetBackupId(),
+				VolumeID: from.GetVolumeId(), BackupID: from.GetBackupId(), Platform: string(r.defaults.TargetPlatform),
 			}
 		}
 

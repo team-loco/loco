@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -72,17 +73,17 @@ const (
 const (
 	reasonBackupSetup      = "backups are not set up correctly in this region; its operator must fix them"
 	reasonBackupServerDown = "the server that holds the volume's disk is down or closed for maintenance"
-	reasonBackupSnapshot   = "the region's storage could not make a copy of the disk; Loco tries again within a day"
+	reasonBackupSnapshot   = "the region's storage could not make a backup of the disk; Loco tries again within a day"
 	reasonBackupNoSpace    = "the server that holds the volume's disk has too little free space to copy it"
-	reasonBackupNotStarted = "the region had no room to run the copy"
-	reasonBackupTooLong    = "the copy took too long for a disk of this size; Loco makes the next one within a day"
-	reasonBackupWaited     = "the region had no free place for the copy; its operator must allow more copies at once"
-	reasonBackupNodeBusy   = "the server that holds the volume's disk is busy with other copies; the region's operator " +
+	reasonBackupNotStarted = "the region had no room to run the backup"
+	reasonBackupTooLong    = "the backup took too long for a disk of this size; Loco makes the next one within a day"
+	reasonBackupWaited     = "the region had no free place for the backup; its operator must allow more backups at once"
+	reasonBackupNodeBusy   = "the server that holds the volume's disk is busy with other backups; the region's operator " +
 		"must look at it"
-	reasonBackupLeftovers   = "the region could not remove what the last copy left behind; its operator must remove it"
-	reasonBackupUnfinished  = "the copy stopped before it was finished"
+	reasonBackupLeftovers   = "the region could not remove what the last backup left behind; its operator must remove it"
+	reasonBackupUnfinished  = "the backup stopped before it was finished"
 	reasonBackupUnreachable = "the region's backup storage did not answer"
-	reasonBackupRefused     = "the region's backup storage refused the copy; the region's operator must fix it"
+	reasonBackupRefused     = "the region's backup storage refused the backup; the region's operator must fix it"
 	reasonBackupFull        = "the region's backup storage is full"
 	reasonBackupUnreadable  = "some files on the disk could not be read"
 )
@@ -94,8 +95,6 @@ var copyFailureReasons = map[volumecopy.Failure]string{
 	volumecopy.FailureWrongKey:    reasonBackupRefused,
 	volumecopy.FailureFull:        reasonBackupFull,
 	volumecopy.FailureUnreadable:  reasonBackupUnreadable,
-	volumecopy.FailureLocked:      reasonBackupUnfinished,
-	volumecopy.FailureOther:       reasonBackupUnfinished,
 }
 
 var (
@@ -223,6 +222,10 @@ func (r *VolumeBackupReconciler) untilStart(
 	if due := nextVolumeCopy(app); due.After(now) {
 		return due.Sub(now), nil
 	}
+	if !r.Config.Enabled() {
+		// A restore fails at once.
+		return 0, nil
+	}
 	full, err := r.admissions.full(ctx, r.Client, r.Config.MaxConcurrent, requestCopy(app, "", now))
 	if err != nil || !full {
 		return 0, err
@@ -268,7 +271,7 @@ func (r *VolumeBackupReconciler) advance(ctx context.Context, req ctrl.Request) 
 			return ctrl.Result{}, fmt.Errorf("get node %s: %w", running.Node, err)
 		}
 		if err != nil || !nodeReady(node) {
-			return r.fail(ctx, app, reasonBackupServerDown, "the copy's node is gone or not ready")
+			return r.fail(ctx, app, reasonBackupServerDown, "the backup's node is gone or not ready")
 		}
 	}
 	switch running.Phase {
@@ -337,7 +340,7 @@ func (r *VolumeBackupReconciler) start(ctx context.Context, app *locov1alpha1.Pl
 		return ctrl.Result{}, err
 	}
 	if size := source.claim.Status.Capacity.Storage(); free != nil && free.Cmp(*size) < 0 {
-		return r.fail(ctx, app, reasonBackupNoSpace, fmt.Sprintf("a copy needs %s and %s is free", size, free))
+		return r.fail(ctx, app, reasonBackupNoSpace, fmt.Sprintf("a backup needs %s and %s is free", size, free))
 	}
 	if err = r.hold(ctx, app); err != nil {
 		return ctrl.Result{}, err
@@ -351,7 +354,7 @@ func (r *VolumeBackupReconciler) start(ctx context.Context, app *locov1alpha1.Pl
 	case refusal == "":
 		return ctrl.Result{RequeueAfter: volumeCopyStep}, nil
 	case r.overdue(app, now) && !saysItWaits(app):
-		return r.fail(ctx, app, refusal, fmt.Sprintf("the copy was due at %s", request.due))
+		return r.fail(ctx, app, refusal, fmt.Sprintf("the backup was due at %s", request.due))
 	default:
 		return ctrl.Result{RequeueAfter: volumeCopyWait}, nil
 	}
@@ -509,7 +512,8 @@ func (r *VolumeBackupReconciler) upload(ctx context.Context, app *locov1alpha1.P
 		}
 		return ctrl.Result{RequeueAfter: volumeCopyPoll}, nil
 	case run.result.Failure != "":
-		return r.fail(ctx, app, copyFailureReasons[run.result.Failure], run.result.Detail)
+		reason := cmp.Or(copyFailureReasons[run.result.Failure], reasonBackupUnfinished)
+		return r.fail(ctx, app, reason, run.result.Detail)
 	}
 	err = r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) {
 		backups.Copies, backups.Failure, backups.Running.Remove = run.result.Copies, nil, run.result.Remove
@@ -536,7 +540,7 @@ func (r *VolumeBackupReconciler) prune(ctx context.Context, app *locov1alpha1.Pl
 		result = run.result
 	}
 	if result.Failure != "" {
-		slog.ErrorContext(ctx, "a volume's old copies could not be removed", "resource", app.Spec.ResourceID,
+		slog.ErrorContext(ctx, "a volume's old backups could not be removed", "resource", app.Spec.ResourceID,
 			"environment", app.Spec.EnvironmentID, "copies", len(running.Remove), "detail", result.Detail)
 	}
 	err := r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) {
@@ -554,7 +558,7 @@ func retryVolumeCopy(app *locov1alpha1.Placement, reason string, now time.Time) 
 	case reasonBackupWaited, reasonBackupNodeBusy:
 		// It keeps its turn.
 		return nextVolumeCopy(app)
-	case reasonBackupTooLong, reasonBackupSnapshot, reasonRestoreMissing:
+	case reasonBackupTooLong, reasonBackupSnapshot, reasonRestoreMissing, reasonRestoreDiskFull:
 		return volumeCopySlot(app, now).Add(volumeCopyPeriod)
 	default:
 		return now.Add(volumeCopyRetry)
@@ -568,7 +572,7 @@ func (r *VolumeBackupReconciler) fail(
 	app *locov1alpha1.Placement,
 	reason, detail string,
 ) (ctrl.Result, error) {
-	slog.ErrorContext(ctx, "a volume's copy failed", "resource", app.Spec.ResourceID, "environment",
+	slog.ErrorContext(ctx, "a volume's backup failed", "resource", app.Spec.ResourceID, "environment",
 		app.Spec.EnvironmentID, "reason", reason, "detail", detail)
 	now := r.Clock.Now()
 	retryAt := retryVolumeCopy(app, reason, now)
@@ -651,7 +655,7 @@ func (r *VolumeBackupReconciler) removeCopyObjects(
 	if r.Clock.Since(since) <= volumeHoldTimeout {
 		return volumeCopyPoll, false, nil
 	}
-	slog.ErrorContext(ctx, "what a volume's copy left behind cannot be removed", "resource", app.Spec.ResourceID,
+	slog.ErrorContext(ctx, "what a volume's backup left behind cannot be removed", "resource", app.Spec.ResourceID,
 		"environment", app.Spec.EnvironmentID, "objects", left)
 	return volumeCleanupRetry, true, nil
 }

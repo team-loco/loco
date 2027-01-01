@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -15,20 +16,28 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	"sigs.k8s.io/controller-runtime/pkg/event"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/team-loco/loco/controller/internal/volumecopy"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-// volumeRestorePoll is how soon a volume notices that its restore has ended.
-const volumeRestorePoll = 5 * time.Second
+const (
+	// volumeRestoreRecheck is how often an app looks at its volume's restore, whose end it also gets as an event.
+	volumeRestoreRecheck = 10 * time.Minute
+	// volumeArrival is how long an app that has just been written waits for a volume that is not on the cluster.
+	volumeArrival = time.Minute
+)
 
 const (
 	reasonRestoreUnfinished = "the restore stopped before it was finished; Loco tries again within an hour"
 	reasonRestoreNoRoom     = "no server in this region has room for the restored disk; Loco tries again within an hour"
-	reasonRestoreMissing    = "the chosen copy no longer exists; delete this volume and restore another copy"
-	reasonRestoreRefused    = "the region's backup storage refused the restore; the region's operator must fix it"
-	reasonRestoreMove       = "the files are restored, but the disk cannot be attached; the region's operator must fix it"
+	reasonRestoreMissing    = "the chosen backup no longer exists; delete this volume and restore another backup"
+	reasonRestoreDiskFull   = "the files of the chosen backup do not fit on this disk; delete this volume and " +
+		"restore to a larger one"
+	reasonRestoreRefused = "the region's backup storage refused the restore; the region's operator must fix it"
+	reasonRestoreMove    = "the files are restored, but the disk cannot be attached; the region's operator must fix it"
 )
 
 // restoreFailureReasons are the words for the volume's owner; they name nothing of the region's storage.
@@ -37,23 +46,32 @@ var restoreFailureReasons = map[volumecopy.Failure]string{
 	volumecopy.FailureRefused:     reasonRestoreRefused,
 	volumecopy.FailureWrongKey:    reasonRestoreRefused,
 	volumecopy.FailureMissing:     reasonRestoreMissing,
+	volumecopy.FailureDiskFull:    reasonRestoreDiskFull,
 }
 
 // +kubebuilder:rbac:groups=core,resources=persistentvolumes,verbs=get;patch
 
 // awaitRestore reports a volume that gets its disk from the restore. Its claim does not exist until the files are
 // there, so nothing can mount it.
-func awaitRestore(app *locov1alpha1.Placement) ctrl.Result {
-	failure := ptr.Deref(app.Status.Backups, locov1alpha1.VolumeBackupStatus{}).Failure
-	if failure != nil {
-		setVolumeProblem(app, failure.Reason, false)
+func awaitRestore(app *locov1alpha1.Placement) {
+	if reason := backupFailure(app).Reason; reason != "" {
+		setVolumeProblem(app, reason, false)
 	} else {
 		setVolumeReady(app, false)
 	}
-	return ctrl.Result{RequeueAfter: volumeRestorePoll}
 }
 
-var errVolumeRestoring = errors.New("the volume's files are still being restored")
+// restoreMoved is whether a restore has ended, or failed for another reason.
+func restoreMoved(e event.UpdateEvent) bool {
+	before := e.ObjectOld.(*locov1alpha1.Placement) //nolint:errcheck // The predicate takes Placements only.
+	after := e.ObjectNew.(*locov1alpha1.Placement)  //nolint:errcheck // The predicate takes Placements only.
+	return before.Restoring() != after.Restoring() || backupFailure(before).Reason != backupFailure(after).Reason
+}
+
+var (
+	errVolumeRestoring = errors.New("the volume's files are still being restored")
+	errVolumeExpected  = errors.New("the volume is not on the cluster yet")
+)
 
 // awaitVolume holds back a service or job whose volume has no files yet. Its revision stays pending, so the time a
 // restore takes does not count against the deploy timeout.
@@ -65,13 +83,50 @@ func (r *PlacementReconciler) awaitVolume(ctx context.Context, app *locov1alpha1
 	volume := &locov1alpha1.Placement{}
 	key := client.ObjectKey{Namespace: app.Namespace, Name: locov1alpha1.PlacementName(mount.VolumeID)}
 	err := r.Get(ctx, key, volume)
-	if client.IgnoreNotFound(err) != nil {
+	if apierrors.IsNotFound(err) {
+		// Both can arrive together, in any order.
+		if r.Clock.Since(lastWritten(app)) < volumeArrival {
+			return errVolumeExpected
+		}
+		return nil
+	}
+	if err != nil {
 		return fmt.Errorf("get volume %s: %w", key, err)
 	}
 	if volume.Restoring() {
 		return errVolumeRestoring
 	}
 	return nil
+}
+
+// lastWritten is when the cluster last stored a change to the Placement other than to its status.
+func lastWritten(app *locov1alpha1.Placement) time.Time {
+	last := app.CreationTimestamp.Time
+	for _, fields := range app.ManagedFields {
+		if fields.Subresource == "" && fields.Time.After(last) {
+			last = fields.Time.Time
+		}
+	}
+	return last
+}
+
+// placementsForVolume are the services and jobs that wait for the volume's files.
+func (r *PlacementReconciler) placementsForVolume(ctx context.Context, obj client.Object) []reconcile.Request {
+	volume := obj.(*locov1alpha1.Placement) //nolint:errcheck // The watch is on Placements.
+	var apps locov1alpha1.PlacementList
+	err := r.List(ctx, &apps, client.InNamespace(volume.Namespace), client.UnsafeDisableDeepCopy)
+	if err != nil {
+		slog.WarnContext(ctx, "failed to list the apps of a restored volume", "error", err)
+		return nil
+	}
+	var requests []reconcile.Request
+	for i := range apps.Items {
+		mount := apps.Items[i].Spec.VolumeMount()
+		if mount != nil && mount.VolumeID == volume.Spec.ResourceID {
+			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&apps.Items[i])})
+		}
+	}
+	return requests
 }
 
 // startRestore begins to fill the new volume's disk when the region has a place for it.
@@ -145,10 +200,7 @@ func (r *VolumeBackupReconciler) restore(ctx context.Context, app *locov1alpha1.
 		return ctrl.Result{RequeueAfter: volumeCopyPoll}, nil
 	}
 	if failure := run.result.Failure; failure != "" {
-		reason, known := restoreFailureReasons[failure]
-		if !known {
-			reason = reasonRestoreUnfinished
-		}
+		reason := cmp.Or(restoreFailureReasons[failure], reasonRestoreUnfinished)
 		return r.fail(ctx, app, reason, run.result.Detail)
 	}
 	err = r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) {
@@ -263,10 +315,11 @@ func (r *VolumeBackupReconciler) handOver(
 	claim.OwnerReferences = []metav1.OwnerReference{
 		*metav1.NewControllerRef(app, locov1alpha1.GroupVersion.WithKind("Placement")),
 	}
-	if err := r.ensureClaim(ctx, claim); err != nil {
+	err := r.ensureClaim(ctx, claim)
+	if err != nil || claim.Spec.VolumeName != disk.Name {
 		return false, err
 	}
-	err := r.patchDisk(ctx, disk, func() {
+	err = r.patchDisk(ctx, disk, func() {
 		// With the claim's UID the cluster deletes the disk once that claim is gone.
 		disk.Spec.ClaimRef = &corev1.ObjectReference{
 			APIVersion: "v1", Kind: claimKind, Namespace: claim.Namespace, Name: claim.Name, UID: claim.UID,
@@ -328,10 +381,8 @@ func (r *VolumeBackupReconciler) restoredFrom(ctx context.Context, app *locov1al
 		if !other.Restoring() || !other.DeletionTimestamp.IsZero() {
 			continue
 		}
-		failure := ptr.Deref(ptr.Deref(other.Status.Backups, locov1alpha1.VolumeBackupStatus{}).Failure,
-			locov1alpha1.VolumeBackupFailure{})
 		reads := other.Spec.VolumeSpec.RestoreFrom.VolumeID == app.Spec.ResourceID
-		if reads && failure.Reason != reasonRestoreMissing {
+		if reads && backupFailure(other).Reason != reasonRestoreMissing {
 			return true, nil
 		}
 	}
@@ -355,12 +406,10 @@ func (r *VolumeBackupReconciler) release(ctx context.Context, app *locov1alpha1.
 		return ctrl.Result{RequeueAfter: wait}, err
 	}
 	if !r.Config.Enabled() {
-		return r.letGo(ctx, app)
+		return r.abandon(ctx, app)
 	}
 	now := r.Clock.Now()
-	failure := ptr.Deref(ptr.Deref(app.Status.Backups, locov1alpha1.VolumeBackupStatus{}).Failure,
-		locov1alpha1.VolumeBackupFailure{})
-	if failure.Reason == reasonPurge && failure.RetryAt.After(now) {
+	if failure := backupFailure(app); failure.Reason == reasonPurge && failure.RetryAt.After(now) {
 		return ctrl.Result{RequeueAfter: failure.RetryAt.Sub(now)}, nil
 	}
 	read, err := r.restoredFrom(ctx, app)
@@ -379,12 +428,12 @@ func (r *VolumeBackupReconciler) release(ctx context.Context, app *locov1alpha1.
 }
 
 // reasonPurge is never shown: the volume is deleted.
-const reasonPurge = "the copies could not be deleted"
+const reasonPurge = "the backups could not be deleted"
 
 // purge runs the Job that deletes the volume's copies. It is tried every hour until it succeeds.
 func (r *VolumeBackupReconciler) purge(ctx context.Context, app *locov1alpha1.Placement) (ctrl.Result, error) {
 	if !r.Config.Enabled() {
-		return r.letGo(ctx, app)
+		return r.abandon(ctx, app)
 	}
 	result := &volumecopy.Result{Failure: volumecopy.FailureOther, Detail: "the deletion reached its time limit"}
 	if r.Clock.Since(runningCopy(app).PhaseAt.Time) <= volumePruneTimeout {
@@ -400,7 +449,7 @@ func (r *VolumeBackupReconciler) purge(ctx context.Context, app *locov1alpha1.Pl
 	if result.Failure == "" {
 		return r.letGo(ctx, app)
 	}
-	slog.ErrorContext(ctx, "the copies of a deleted volume could not be deleted", "resource", app.Spec.ResourceID,
+	slog.ErrorContext(ctx, "the backups of a deleted volume could not be deleted", "resource", app.Spec.ResourceID,
 		"environment", app.Spec.EnvironmentID, "detail", result.Detail)
 	now := r.Clock.Now()
 	err := r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) {
@@ -411,6 +460,13 @@ func (r *VolumeBackupReconciler) purge(ctx context.Context, app *locov1alpha1.Pl
 	})
 	r.admissions.forget(client.ObjectKeyFromObject(app))
 	return ctrl.Result{RequeueAfter: volumeCopyStep}, err
+}
+
+// abandon lets a deleted volume go in a region whose backups were turned off, which leaves its copies in the store.
+func (r *VolumeBackupReconciler) abandon(ctx context.Context, app *locov1alpha1.Placement) (ctrl.Result, error) {
+	slog.WarnContext(ctx, "the backups of a deleted volume stay in the backup storage, because backups are off",
+		"resource", app.Spec.ResourceID, "environment", app.Spec.EnvironmentID)
+	return r.letGo(ctx, app)
 }
 
 // letGo deletes what the last Job left and ends the hold on the Placement.

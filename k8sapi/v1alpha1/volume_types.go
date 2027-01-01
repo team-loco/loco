@@ -5,12 +5,12 @@ import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 // ResourceTypeVolume is the Type of a Placement that holds one disk.
 const ResourceTypeVolume = "VOLUME"
 
-// FinalizerVolumeBackups holds a volume Placement until nothing of a running copy is left on the cluster and its
-// copies are deleted from the backup storage.
+// FinalizerVolumeBackups holds a volume Placement until nothing of a running backup is left on the cluster and its
+// backups are deleted from the backup storage.
 const FinalizerVolumeBackups = "loco.io/volume-backups"
 
 // VolumeSpec is one disk that outlives the service or job that mounts it.
-// +kubebuilder:validation:XValidation:rule="has(self.restoreFrom) == has(oldSelf.restoreFrom) && (!has(self.restoreFrom) || self.restoreFrom == oldSelf.restoreFrom)",message="the copy a volume starts with cannot change"
+// +kubebuilder:validation:XValidation:rule="!has(self.restoreFrom) || (has(oldSelf.restoreFrom) && self.restoreFrom == oldSelf.restoreFrom)",message="the backup a volume starts with cannot change"
 type VolumeSpec struct {
 	// Size is the disk's size as a Kubernetes quantity. It only grows.
 	// +required
@@ -19,25 +19,30 @@ type VolumeSpec struct {
 	// +kubebuilder:validation:XValidation:rule="quantity(self).compareTo(quantity(oldSelf)) >= 0",message="a volume's size can only grow"
 	Size string `json:"size"`
 
-	// RestoreFrom is the copy the new disk is filled with before anything can mount it.
+	// RestoreFrom is the backup the new disk is filled with before anything can mount it.
 	// +optional
 	RestoreFrom *VolumeRestoreSource `json:"restoreFrom,omitempty"`
 }
 
-// VolumeRestoreSource is one copy of a volume of the same environment.
+// VolumeRestoreSource is one backup of a volume of the same environment.
 type VolumeRestoreSource struct {
-	// VolumeID is the resource ID of the copied volume.
+	// VolumeID is the resource ID of the volume the backup was made from.
 	// +required
 	// +kubebuilder:validation:Pattern=`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`
 	VolumeID string `json:"volumeId"`
 
-	// BackupID is the copy's ID.
+	// BackupID is the backup's ID.
 	// +required
 	// +kubebuilder:validation:Pattern=`^[0-9a-f]{64}$`
 	BackupID string `json:"backupId"`
+
+	// Platform is what the region's services and jobs run on. The new disk can stay on the server that fills it.
+	// +required
+	// +kubebuilder:validation:Enum=linux/amd64;linux/arm64
+	Platform string `json:"platform"`
 }
 
-// Restoring is whether the volume still waits for the files of the copy it starts with.
+// Restoring is whether the volume still waits for the files of the backup it starts with.
 func (app *Placement) Restoring() bool {
 	if app.Spec.VolumeSpec == nil || app.Spec.VolumeSpec.RestoreFrom == nil {
 		return false
@@ -79,18 +84,18 @@ func (spec *PlacementSpec) VolumeMount() *VolumeMount {
 	}
 }
 
-// VolumeBackupStatus is the copies of a volume in the region's backup storage and the copy being made.
+// VolumeBackupStatus is the backups of a volume in the region's backup storage and the backup being made.
 type VolumeBackupStatus struct {
-	// Copies are the copies that can be restored, oldest first.
+	// Copies are the backups that can be restored, oldest first.
 	// +optional
 	// +kubebuilder:validation:MaxItems=7
 	Copies []VolumeCopy `json:"copies,omitempty"`
 
-	// Failure is the last failure since the newest copy.
+	// Failure is the last failure since the newest backup.
 	// +optional
 	Failure *VolumeBackupFailure `json:"failure,omitempty"`
 
-	// Running is the copy being made, restored, deleted or cleaned up after.
+	// Running is the backup being made, restored, deleted or cleaned up after.
 	// +optional
 	Running *RunningVolumeCopy `json:"running,omitempty"`
 
@@ -99,7 +104,7 @@ type VolumeBackupStatus struct {
 	Restored bool `json:"restored,omitempty"`
 }
 
-// VolumeCopy is one copy of a volume.
+// VolumeCopy is one backup of a volume.
 type VolumeCopy struct {
 	// +required
 	// +kubebuilder:validation:MinLength=1
@@ -107,27 +112,27 @@ type VolumeCopy struct {
 	ID string `json:"id"`
 	// +required
 	Time metav1.Time `json:"time"`
-	// SizeBytes is the size of the files in the copy.
+	// SizeBytes is the size of the files in the backup.
 	// +required
 	// +kubebuilder:validation:Minimum=0
 	SizeBytes int64 `json:"sizeBytes"`
 }
 
-// VolumeBackupFailure is why the last copy failed, in words for the volume's owner.
+// VolumeBackupFailure is why the last backup failed, in words for the volume's owner.
 type VolumeBackupFailure struct {
 	// +required
 	Time metav1.Time `json:"time"`
 	// +required
 	// +kubebuilder:validation:MaxLength=1024
 	Reason string `json:"reason"`
-	// RetryAt is the earliest time of the next copy.
+	// RetryAt is the earliest time of the next backup.
 	// +required
 	RetryAt metav1.Time `json:"retryAt"`
 }
 
-// VolumeCopyPhase is how far a running copy is: Snapshot, Upload, Cleanup, and then Prune and a second Cleanup when
-// it has old copies to remove. The disk can have a snapshot in Snapshot and Cleanup, and does not grow meanwhile. A
-// new volume that starts with a copy goes through Restore and Move, and a deleted one through Purge.
+// VolumeCopyPhase is how far a running backup is: Snapshot, Upload, Cleanup, and then Prune and a second Cleanup when
+// it has old backups to remove. The disk can have a snapshot in Snapshot and Cleanup, and does not grow meanwhile. A
+// new volume that starts with a backup goes through Restore and Move, and a deleted one through Purge.
 // +kubebuilder:validation:Enum=Snapshot;Upload;Cleanup;Prune;Restore;Move;Purge
 type VolumeCopyPhase string
 
@@ -136,19 +141,19 @@ const (
 	VolumeCopySnapshot VolumeCopyPhase = "Snapshot"
 	// VolumeCopyUpload sends the temporary disk's files to the backup storage.
 	VolumeCopyUpload VolumeCopyPhase = "Upload"
-	// VolumeCopyCleanup removes what the copy left on the cluster, after its result is recorded.
+	// VolumeCopyCleanup removes what the backup left on the cluster, after its result is recorded.
 	VolumeCopyCleanup VolumeCopyPhase = "Cleanup"
-	// VolumeCopyPrune removes old copies from the backup storage.
+	// VolumeCopyPrune removes old backups from the backup storage.
 	VolumeCopyPrune VolumeCopyPhase = "Prune"
-	// VolumeCopyRestore writes the chosen copy to a disk no app can reach.
+	// VolumeCopyRestore writes the chosen backup to a disk no app can reach.
 	VolumeCopyRestore VolumeCopyPhase = "Restore"
 	// VolumeCopyMove hands that disk to the volume.
 	VolumeCopyMove VolumeCopyPhase = "Move"
-	// VolumeCopyPurge deletes every copy of a deleted volume from the backup storage.
+	// VolumeCopyPurge deletes every backup of a deleted volume from the backup storage.
 	VolumeCopyPurge VolumeCopyPhase = "Purge"
 )
 
-// RunningVolumeCopy is a copy between its start and the removal of everything it made on the cluster.
+// RunningVolumeCopy is a backup between its start and the removal of everything it made on the cluster.
 type RunningVolumeCopy struct {
 	// +required
 	Phase VolumeCopyPhase `json:"phase"`
@@ -157,10 +162,10 @@ type RunningVolumeCopy struct {
 	PhaseAt metav1.Time `json:"phaseAt"`
 	// +required
 	StartedAt metav1.Time `json:"startedAt"`
-	// Node is the one node that reaches the volume's disk, empty when several do and once the copy is off the node.
+	// Node is the one node that reaches the volume's disk, empty when several do and once the backup is off the node.
 	// +optional
 	Node string `json:"node,omitempty"`
-	// Remove is the IDs of the old copies in the backup storage that Prune removes. None of them is in Copies.
+	// Remove is the IDs of the old backups in the backup storage that Prune removes. None of them is in Copies.
 	// +optional
 	// +kubebuilder:validation:MaxItems=20
 	Remove []string `json:"remove,omitempty"`

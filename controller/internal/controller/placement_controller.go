@@ -255,7 +255,9 @@ func waitFor(err error) time.Duration {
 	case errors.Is(err, errEnvSecretPending):
 		return envSecretRequeue
 	case errors.Is(err, errVolumeRestoring):
-		return volumeRestorePoll
+		return volumeRestoreRecheck
+	case errors.Is(err, errVolumeExpected):
+		return cacheBehindRequeue
 	default:
 		return 0
 	}
@@ -956,10 +958,7 @@ func podTemplate(
 		WithAutomountServiceAccountToken(false).
 		WithSecurityContext(podSecurity).
 		WithRestartPolicy(restartPolicy).
-		WithNodeSelector(map[string]string{
-			corev1.LabelOSStable:   "linux",
-			corev1.LabelArchStable: strings.TrimPrefix(workload.Platform, "linux/"),
-		}).
+		WithNodeSelector(platformNodes(workload.Platform)).
 		WithContainers(container)
 	template := corev1ac.PodTemplateSpec().
 		WithLabels(podLabels).
@@ -967,6 +966,14 @@ func podTemplate(
 		WithSpec(podSpec)
 	mountVolume(template, app.Spec.VolumeMount())
 	return template
+}
+
+// platformNodes select the nodes that run a platform such as linux/amd64.
+func platformNodes(platform string) map[string]string {
+	return map[string]string{
+		corev1.LabelOSStable:   "linux",
+		corev1.LabelArchStable: strings.TrimPrefix(platform, "linux/"),
+	}
 }
 
 // listen opens the service port and its probes. A service without a port is a worker that never
@@ -1209,6 +1216,10 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		handler.OnlyControllerOwner(),
 	)
 
+	ignored := func(event.CreateEvent) bool { return false }
+	restoreEnded := predicate.Funcs{CreateFunc: ignored, UpdateFunc: restoreMoved}
+	volumeAppsHandler := handler.EnqueueRequestsFromMapFunc(r.placementsForVolume)
+
 	controllerBuilder := ctrl.NewControllerManagedBy(mgr).
 		For(&locov1alpha1.Placement{}, builder.WithPredicates(placementChanged, predicate.Not(hasOwnQueue))).
 		Watches(&appsv1.Deployment{}, placementHandler).
@@ -1221,7 +1232,8 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&v1Gateway.HTTPRoute{}, placementHandler, routePredicates).
 		Watches(&corev1.Secret{}, envSecretHandler).
 		Watches(&corev1.ServiceAccount{}, placementHandler).
-		Watches(&networkingv1.NetworkPolicy{}, placementHandler)
+		Watches(&networkingv1.NetworkPolicy{}, placementHandler).
+		Watches(&locov1alpha1.Placement{}, volumeAppsHandler, builder.WithPredicates(isVolume, restoreEnded))
 	if r.copiesPullSecret() {
 		pullSecretHandler := handler.EnqueueRequestsFromMapFunc(r.placementsForPullSecret)
 		pullSecretChanges := r.pullSecretChanged()
@@ -1238,7 +1250,7 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	// Buckets and volumes have their own queues and workers, so a hung pool or many volumes never delay an
 	// app's reconcile.
 	err = ctrl.NewControllerManagedBy(mgr).
-		For(&locov1alpha1.Placement{}, builder.WithPredicates(placementChanged, isVolume)).
+		For(&locov1alpha1.Placement{}, builder.WithPredicates(predicate.Or(placementChanged, restoreEnded), isVolume)).
 		Watches(&corev1.PersistentVolumeClaim{}, placementHandler).
 		WithOptions(crcontroller.Options{MaxConcurrentReconciles: volumeWorkers}).
 		Named("volume-placement").

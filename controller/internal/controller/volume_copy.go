@@ -467,6 +467,8 @@ func readDisk(app *locov1alpha1.Placement, pod *corev1.PodSpec) {
 func writeDisk(app *locov1alpha1.Placement, pod *corev1.PodSpec) {
 	// Writes files of any user with their owners, modes and capabilities. Pod Security's baseline level allows it.
 	container := mountDisk(app, pod, "DAC_OVERRIDE", "CHOWN", "FOWNER", "FSETID", "SETFCAP")
+	// A disk that only this node reaches keeps the volume's apps here for good.
+	pod.NodeSelector = platformNodes(app.Spec.VolumeSpec.RestoreFrom.Platform)
 	container.Env = append(container.Env,
 		corev1.EnvVar{Name: volumecopy.EnvCopy, Value: app.Spec.VolumeSpec.RestoreFrom.BackupID},
 	)

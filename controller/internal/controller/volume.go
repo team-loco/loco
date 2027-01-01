@@ -55,8 +55,9 @@ const (
 	detailVolumeGrowFailed = "the region's storage could not grow the disk to %s" + detailVolumeUnchanged
 	detailVolumeGrowNoRoom = "the node that holds the disk has no room to grow it to %s" + detailVolumeUnchanged
 	detailVolumeGrowNoNode = "the node that holds the disk is gone, so the disk cannot grow to %s" + detailVolumeUnchanged
-	detailVolumeGrowCopied = "the disk grows to %s after the region finishes the disk's daily copy" + detailVolumeUnchanged
-	detailVolumeUnchanged  = "; it keeps its current size and its data, and Loco keeps trying"
+	detailVolumeGrowCopied = "the disk grows to %s after the region finishes the disk's daily backup" +
+		detailVolumeUnchanged
+	detailVolumeUnchanged = "; it keeps its current size and its data, and Loco keeps trying"
 )
 
 // errVolumeStorage is a fault in the cluster's storage settings that only its operator can fix.
@@ -82,7 +83,9 @@ func (r *PlacementReconciler) reconcileVolume(ctx context.Context, app *locov1al
 
 func (r *PlacementReconciler) ensureVolume(ctx context.Context, app *locov1alpha1.Placement) (ctrl.Result, error) {
 	if app.Restoring() {
-		return awaitRestore(app), nil
+		// The status of the restore brings the volume back.
+		awaitRestore(app)
+		return ctrl.Result{}, nil
 	}
 	claim := &corev1.PersistentVolumeClaim{}
 	key := client.ObjectKey{Namespace: app.Namespace, Name: locov1alpha1.VolumeClaimName(app.Spec.ResourceID)}

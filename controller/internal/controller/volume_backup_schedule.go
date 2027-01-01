@@ -59,8 +59,13 @@ func (r *VolumeBackupReconciler) overdue(app *locov1alpha1.Placement, now time.T
 
 // saysItWaits is whether the volume already tells its owner that its copy waits for a free place.
 func saysItWaits(app *locov1alpha1.Placement) bool {
+	return waitsForPlace(backupFailure(app).Reason)
+}
+
+// backupFailure is why the volume's last copy or restore failed, the zero value when it did not.
+func backupFailure(app *locov1alpha1.Placement) locov1alpha1.VolumeBackupFailure {
 	backups := ptr.Deref(app.Status.Backups, locov1alpha1.VolumeBackupStatus{})
-	return backups.Failure != nil && waitsForPlace(backups.Failure.Reason)
+	return ptr.Deref(backups.Failure, locov1alpha1.VolumeBackupFailure{})
 }
 
 func waitsForPlace(reason string) bool {
@@ -169,7 +174,7 @@ func (a *copyAdmissions) refuse(
 	limit int,
 	request copyRequest,
 ) (string, error) {
-	copies, err := a.running(ctx, reader)
+	copies, err := a.running(ctx, reader, request.key)
 	if err != nil {
 		return "", err
 	}
@@ -226,10 +231,12 @@ func (a *copyAdmissions) refusal(
 	return ""
 }
 
-// running lists the copies between their start and the end of their cleanup.
+// running lists the copies between their start and the end of their cleanup, without the one that asks: the place of
+// a deleted volume's copy passes to the deletion of its copies.
 func (a *copyAdmissions) running(
 	ctx context.Context,
 	reader client.Reader,
+	asks types.NamespacedName,
 ) ([]*locov1alpha1.RunningVolumeCopy, error) {
 	var placements locov1alpha1.PlacementList
 	err := reader.List(ctx, &placements,
@@ -239,11 +246,16 @@ func (a *copyAdmissions) running(
 	}
 	copies := make([]*locov1alpha1.RunningVolumeCopy, 0, len(placements.Items)+len(a.admitted))
 	for i := range placements.Items {
-		copies = append(copies, runningCopy(&placements.Items[i]))
-		delete(a.admitted, client.ObjectKeyFromObject(&placements.Items[i]))
+		key := client.ObjectKeyFromObject(&placements.Items[i])
+		delete(a.admitted, key)
+		if key != asks {
+			copies = append(copies, runningCopy(&placements.Items[i]))
+		}
 	}
-	for _, admitted := range a.admitted {
-		copies = append(copies, admitted)
+	for key, admitted := range a.admitted {
+		if key != asks {
+			copies = append(copies, admitted)
+		}
 	}
 	return copies, nil
 }

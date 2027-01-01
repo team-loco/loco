@@ -29,7 +29,7 @@ var problems = []struct {
 	{ProblemBuildFailed, "The build failed. Check the build logs for details."},
 	{ProblemApplyFailed, "Loco could not apply the deployment to the cluster."},
 	{ProblemReconcileFailed, "The controller could not reconcile the deployment resources."},
-	{ProblemVolumeNotReady, "Loco could not set up or grow the volume's disk."},
+	{ProblemVolumeNotReady, "Loco could not set up, grow or restore the volume's disk."},
 	{ProblemRestartsExhausted, "A replica restarted more often than its restart policy allows. " +
 		"A new version that does this while it rolls out is stopped. Check its logs."},
 	{ProblemDeployTimeout, "The new version did not become healthy within its deploy timeout, so Loco stopped it. " +
