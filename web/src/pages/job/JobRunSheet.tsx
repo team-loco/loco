@@ -205,7 +205,7 @@ function RunBody({
 					Cancel run
 				</Button>
 			)}
-			<section className="flex min-w-0 shrink-0 flex-col gap-3">
+			<section className="flex min-w-0 shrink-0 flex-col gap-3 [--card-bg:var(--bg)]">
 				<h3 className="m-0 text-[13px] font-normal text-fg3">Attempts</h3>
 				{run.attempts.length === 0 ? (
 					<span className="text-[13px] text-fg3">No attempt has started for this run.</span>

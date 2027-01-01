@@ -11,10 +11,11 @@ function attemptColumns(run: JobRun, nowMs: number): DataColumn<JobRunAttempt>[]
 	return [
 		{
 			id: "attempt",
-			header: "Attempt",
-			size: 80,
+			header: "#",
+			size: 48,
+			minSize: 40,
 			meta: { fit: true, primary: true },
-			cell: ({ row }) => <span className="font-mono text-[12.5px] text-fg3">#{row.index + 1}</span>,
+			cell: ({ row }) => <span className="font-mono text-[12.5px] text-fg3">{row.index + 1}</span>,
 		},
 		{
 			id: "status",
@@ -40,19 +41,13 @@ function attemptColumns(run: JobRun, nowMs: number): DataColumn<JobRunAttempt>[]
 		{
 			id: "reason",
 			header: "Reason",
-			size: 160,
+			size: 120,
 			minSize: 96,
 			meta: { grow: true },
 			cell: ({ row }) => {
 				const reason = attemptEndReason(row.original);
 				if (reason === undefined) return <span className="text-fg3">—</span>;
-				return (
-					<CellText
-						text={reason}
-						className="min-w-0 cursor-default rounded-sm text-left text-[12.5px] text-fg2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-						render={<button type="button" />}
-					/>
-				);
+				return <CellText text={reason} className="min-w-0 text-[12.5px] text-fg2" />;
 			},
 		},
 		{
@@ -76,7 +71,8 @@ function attemptColumns(run: JobRun, nowMs: number): DataColumn<JobRunAttempt>[]
 export function AttemptsTable({ run, nowMs }: { run: JobRun; nowMs: number }) {
 	const table = useDataTable("job-run-attempts", {
 		data: run.attempts,
-		columns: attemptColumns(run, nowMs),
+		// The run panel has no room for a column menu.
+		columns: attemptColumns(run, nowMs).map((column) => ({ ...column, enableHiding: false })),
 		getRowId: (attempt) => attempt.podName,
 		enableSorting: false,
 	});

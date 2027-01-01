@@ -77,10 +77,11 @@ test("a failed run says why on its status, in its panel and on its attempt", asy
 	const f = jobFixture(DeploymentStatus.RUNNING);
 	const message = "The run failed.\nNo retries are left.";
 	const run = { id: "run-1", outcome: JobRunOutcome.FAILED, message };
-	const attempt = { podName: "run-1-a", exitCode: 137, reason: "OOMKilled", finishedAt: { seconds: 1n } };
+	const attempt = { podName: "run-1-a", exitCode: 137, reason: "Evicted", finishedAt: { seconds: 1n } };
+	const retried = { podName: "run-1-b", exitCode: 0, finishedAt: { seconds: 2n } };
 	f.api.on(ResourceService, {
 		listJobRuns: () => ({ runs: [run] }),
-		getJobRun: () => ({ run: { ...run, attempts: [attempt] } }),
+		getJobRun: () => ({ run: { ...run, attempts: [attempt, retried] } }),
 	});
 	await renderProgress(f);
 	const badge = page.getByRole("table").getByText("Failed", { exact: true });
@@ -91,8 +92,13 @@ test("a failed run says why on its status, in its panel and on its attempt", asy
 	const note = dialog.getByText(/No retries are left/);
 	await expect.element(note).toBeVisible();
 	expect((note.element() as HTMLElement).innerText).toBe(message);
-	const row = dialog.getByRole("table", { name: "Attempts" }).getByRole("row").filter({ hasText: "#1" });
-	await expect.element(row).toMatchTextContent(/Out of memory.*137/);
+	const table = dialog.getByRole("table", { name: "Attempts" });
+	const row = table.getByRole("row").filter({ hasText: "Removed from its node" });
+	await expect.element(row).toMatchTextContent(/137/);
+	const reason = row.getByText("Removed from its node").element();
+	expect(reason.scrollWidth).toBeLessThanOrEqual(reason.clientWidth);
+	const scroller = table.element().parentElement!;
+	await expect.poll(() => scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
 });
 
 test("a job's deploy step counts no replicas", async () => {
