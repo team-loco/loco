@@ -91,6 +91,7 @@ async function renderJobSettings(
 		sourceFails = false,
 		deployed = true,
 		live,
+		settingsSavePlaces = false,
 	}: {
 		regionsFail?: Code | null;
 		repository?: string;
@@ -98,6 +99,8 @@ async function renderJobSettings(
 		deployed?: boolean;
 		/** The live deployment of each region that runs one; every configured region of a deployed job by default. */
 		live?: Record<string, string>;
+		/** The settings save places the job in its regions. */
+		settingsSavePlaces?: boolean;
 	} = {},
 ) {
 	const configured = initial.environments[0]?.spec?.spec;
@@ -192,6 +195,14 @@ async function renderJobSettings(
 				if (request.job !== undefined) {
 					config.spec = create(ResourceSpecSchema, { spec: { case: "job", value: request.job } });
 					config.revision += 1n;
+					if (settingsSavePlaces) {
+						state.stored.environmentStatuses = [
+							create(EnvironmentStatusSchema, {
+								environmentId: "env-1",
+								regions: Object.keys(request.job.regions).map((region) => ({ region, deploymentId: "dep-3" })),
+							}),
+						];
+					}
 				}
 				return {};
 			},
@@ -479,6 +490,20 @@ test("where nothing runs, a schedule change saves before the command and no depl
 		[false, true],
 	]);
 	expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
+});
+
+test("a settings save that places the job does not say nothing redeploys", async () => {
+	const { api } = await renderJobSettings(jobResource({ run: STORED }), {
+		repository: "acme/web",
+		live: {},
+		settingsSavePlaces: true,
+	});
+	await zone().fill("Europe/Berlin");
+	await command().fill("./report");
+	await saveAndSettle(api);
+	await expect.element(page.getByText("Saved", { exact: false }).first()).toBeVisible();
+	expect(runSaves(api)).toHaveLength(1);
+	await expect.element(page.getByText("No redeploy needed.")).not.toBeInTheDocument();
 });
 
 test("where nothing runs, a stale run revision saves nothing and says the job changed", async () => {

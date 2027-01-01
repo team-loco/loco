@@ -422,7 +422,8 @@ export function JobSettingsView({
 				}
 				await onSaved();
 			}
-			if (storesContainer) toast.success(withCode`Saved ${renamed}`, { description: NO_REDEPLOY });
+			// The settings save can place the job, and the stored command and variables then roll out.
+			if (storesContainer && editing === "") toast.success(withCode`Saved ${renamed}`, { description: NO_REDEPLOY });
 			else toast.success("Saved");
 			clear();
 		} catch (err) {
