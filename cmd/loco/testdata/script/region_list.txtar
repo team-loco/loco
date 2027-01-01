@@ -1,9 +1,9 @@
-# region list prints each region's code and status for the environment.
+# region list prints each region's code, status and volume support for the environment.
 exec loco region list
-stdout '^CODE +STATUS$'
-stdout '^us-ca-1 +available, default$'
-stdout '^us-va-1 +offline$'
-stdout '^us-tx-1 +full$'
+stdout '^CODE +STATUS +VOLUMES$'
+stdout '^us-ca-1 +available, default +daily backups$'
+stdout '^us-va-1 +offline +not available$'
+stdout '^us-tx-1 +full +no backups$'
 fakeapi called ListRegions 'Bearer test-token'
 
 

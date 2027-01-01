@@ -36,7 +36,7 @@ loco config --help
 | `loco org`, `loco workspace`, `loco use` | Manage organizations and workspaces and choose the current one |
 | `loco org limits`, `loco org member list\|set-role\|remove`, `loco org invitation list\|create\|resend\|revoke` | Show the organization's [count limits](../operations/access.md#count-limits), manage its [members](../operations/access.md#invite-and-remove-members) by email and its invitations |
 | `loco infra init`, `validate`, `plan`, `apply`, `transfer` | Work with [`loco.yaml`](../deployment/loco-yaml.md) |
-| `loco region list` | List the code and availability of each [region](regions.md) for an environment |
+| `loco region list` | List the code and availability of each [region](regions.md) for an environment, and whether it can hold [volumes](../operations/volumes.md) and backs them up |
 | `loco deploy` | Deploy from the current directory with API defaults, from a GitHub repository with `--repo`, or build and deploy the services and jobs of `loco.yaml`, building those with `repo` from GitHub unless `--local` is passed, and create or change its buckets and volumes |
 | `loco resource` | Inspect and manage applications, the runs of [jobs](../operations/applications.md#jobs), the status, outputs and logs of [buckets](../operations/buckets.md), and the status of [volumes](../operations/volumes.md) |
 | `loco bucket create <bucket> --region`, `list <bucket> [folder]`, `upload <bucket> <file> [object]`, `download <bucket> <object> [path]`, `link <bucket> <object>`, `delete <bucket> <object>`, `rotate-keys <bucket>` | Create a [bucket](../operations/buckets.md), work with [its objects](../operations/buckets.md#work-with-objects) and replace its keys |

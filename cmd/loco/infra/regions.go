@@ -18,8 +18,10 @@ func BuildRegionCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "region", Short: "List the regions services can run in"}
 	list := &cobra.Command{
 		Use:   "list",
-		Short: "List each region's code and availability for the environment",
-		Args:  cobra.NoArgs,
+		Short: "List each region's code, availability and volume support for the environment",
+		Long: `List each region's code and availability for the environment, whether it can hold volumes, and whether
+it backs them up every day. A volume stays in the region it is created in.`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			t, err := resolveTarget(cmd.Context(), cmd)
 			if err != nil {
@@ -70,13 +72,25 @@ var regionStatus = map[resourcev1.RegionAvailability]string{
 
 func writeRegions(w io.Writer, regions []*resourcev1.RegionInfo, defaultRegion string) error {
 	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(table, "CODE\tSTATUS")
+	fmt.Fprintln(table, "CODE\tSTATUS\tVOLUMES")
 	for _, region := range regions {
 		status := regionStatus[region.GetAvailability()]
 		if region.GetRegion() == defaultRegion {
 			status += ", default"
 		}
-		fmt.Fprintf(table, "%s\t%s\n", region.GetRegion(), status)
+		fmt.Fprintf(table, "%s\t%s\t%s\n", region.GetRegion(), status, volumesLabel(region))
 	}
 	return table.Flush()
+}
+
+// volumesLabel says whether a region can hold volumes and whether it backs them up.
+func volumesLabel(region *resourcev1.RegionInfo) string {
+	switch {
+	case !region.GetVolumes():
+		return "not available"
+	case region.GetVolumeBackups():
+		return "daily backups"
+	default:
+		return "no backups"
+	}
 }
