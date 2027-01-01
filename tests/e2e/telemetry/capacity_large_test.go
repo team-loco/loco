@@ -227,17 +227,7 @@ AND Attributes['source_id']='%s' AND bitAnd(Flags,1)=0`,
 	if encodeErr != nil {
 		t.Fatal(encodeErr)
 	}
-	response := do(
-		t,
-		t.Context(),
-		http.MethodPost,
-		"http://"+strings.TrimSpace(portOutput)+"/v1/logs",
-		map[string]string{contentType: protobufContentType},
-		payload,
-	)
-	if response.status != http.StatusOK {
-		t.Fatalf("valid large log not accepted by collector: %d", response.status)
-	}
+	sendLargeLog(t, "http://"+strings.TrimSpace(portOutput)+"/v1/logs", payload)
 	platform.Eventually(
 		t,
 		telemetryTimeout,
@@ -294,6 +284,21 @@ type capacityCollectorConfig struct {
 		Pipelines  map[string]capacityCollectorPipeline `json:"pipelines"`
 		Extensions []string                             `json:"extensions"`
 	} `json:"service"`
+}
+
+// sendLargeLog repeats the request on 503, the collector's answer while its memory is above the soft limit.
+func sendLargeLog(t *testing.T, url string, payload []byte) {
+	t.Helper()
+	platform.Eventually(t, telemetryTimeout, "the collector accepts a large log", func(ctx context.Context) error {
+		response := do(t, ctx, http.MethodPost, url, map[string]string{contentType: protobufContentType}, payload)
+		if response.status == http.StatusServiceUnavailable {
+			return fmt.Errorf("HTTP 503: %s", response.body)
+		}
+		if response.status != http.StatusOK {
+			t.Fatalf("valid large log not accepted by collector: HTTP %d: %s", response.status, response.body)
+		}
+		return nil
+	})
 }
 
 func capacityScaleSnapshot(t *testing.T, source string, captured time.Time, pods int) http.HandlerFunc {
