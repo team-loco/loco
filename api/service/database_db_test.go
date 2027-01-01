@@ -331,3 +331,30 @@ func TestTwoCreatesOfOneDatabaseMakeOne(t *testing.T) {
 		t.Errorf("%d creates were refused, want 1", refused)
 	}
 }
+
+func TestOutputsSayWhichVariablesConnectToTheirOwnResource(t *testing.T) {
+	t.Parallel()
+	f := newDatabaseFixture(t)
+	if _, err := f.server.CreateDatabase(f.as(t, genDb.ScopeWrite), databaseRequest(f)); err != nil {
+		t.Fatal(err)
+	}
+	f.saveSettings(t, f.resourceID, map[string]string{
+		"OWN_URL": "tcp://${{ svc.PRIVATE_HOST }}:${{ svc.PORT }}", "LOG_LEVEL": "quiet",
+		databaseURLName: "postgresql://${{ orders-db.PRIVATE_HOST }}/postgres",
+	})
+	connections := map[string]string{}
+	for _, resource := range f.listOutputs(t).GetResources() {
+		for _, output := range resource.GetOutputs() {
+			if output.GetConnection() {
+				connections[resource.GetResourceSlug()+"."+output.GetKey()] = output.GetValue()
+			}
+		}
+	}
+	want := map[string]string{
+		"orders-db.DATABASE_URL": "postgresql://postgres:${{ secrets.ORDERS_DB_PASSWORD }}@orders-db:5432/postgres",
+		"svc.OWN_URL":            "tcp://svc:9090",
+	}
+	if !maps.Equal(connections, want) {
+		t.Errorf("connections = %v, want %v", connections, want)
+	}
+}

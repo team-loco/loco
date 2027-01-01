@@ -1529,8 +1529,16 @@ func providedOutputs(env varref.Environment, target environmentTarget) []*resour
 			Key: output.Key, Value: value, BuiltIn: true, Secret: output.Secret,
 		})
 	}
+	connections := map[string]bool{}
+	for _, usage := range varref.ResourceUsages(target.target.Env) {
+		if usage.Ref == (varref.Ref{Source: target.slug, Key: varref.PrivateHost}) {
+			connections[usage.Variable] = true
+		}
+	}
 	for _, key := range slices.Sorted(maps.Keys(resolved)) {
-		outputs = append(outputs, &resourcev1.ResourceOutput{Key: key, Value: resolved[key]})
+		outputs = append(outputs, &resourcev1.ResourceOutput{
+			Key: key, Value: resolved[key], Connection: connections[key],
+		})
 	}
 	return outputs
 }

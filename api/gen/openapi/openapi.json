@@ -27764,6 +27764,11 @@
             "type": "boolean",
             "title": "secret",
             "description": "secret is true for an output that holds a credential, such as S3_SECRET_ACCESS_KEY. Its\n value is never returned: value stays empty."
+          },
+          "connection": {
+            "type": "boolean",
+            "title": "connection",
+            "description": "connection is true for a variable whose stored value refers to its own resource's PRIVATE_HOST, such\n as a database's DATABASE_URL: other resources connect to this one with it."
           }
         },
         "title": "ResourceOutput",

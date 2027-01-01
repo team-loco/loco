@@ -4014,7 +4014,10 @@ type ResourceOutput struct {
 	BuiltIn bool `protobuf:"varint,3,opt,name=built_in,json=builtIn,proto3" json:"built_in,omitempty"`
 	// secret is true for an output that holds a credential, such as S3_SECRET_ACCESS_KEY. Its
 	// value is never returned: value stays empty.
-	Secret        bool `protobuf:"varint,4,opt,name=secret,proto3" json:"secret,omitempty"`
+	Secret bool `protobuf:"varint,4,opt,name=secret,proto3" json:"secret,omitempty"`
+	// connection is true for a variable whose stored value refers to its own resource's PRIVATE_HOST, such
+	// as a database's DATABASE_URL: other resources connect to this one with it.
+	Connection    bool `protobuf:"varint,5,opt,name=connection,proto3" json:"connection,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4073,6 +4076,13 @@ func (x *ResourceOutput) GetBuiltIn() bool {
 func (x *ResourceOutput) GetSecret() bool {
 	if x != nil {
 		return x.Secret
+	}
+	return false
+}
+
+func (x *ResourceOutput) GetConnection() bool {
+	if x != nil {
+		return x.Connection
 	}
 	return false
 }
@@ -7676,12 +7686,15 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x0eenvironment_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12,\n" +
 	"\vresource_id\x18\x02 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12'\n" +
-	"\x0freferences_only\x18\x03 \x01(\bR\x0ereferencesOnly\"k\n" +
+	"\x0freferences_only\x18\x03 \x01(\bR\x0ereferencesOnly\"\x8b\x01\n" +
 	"\x0eResourceOutput\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\x12\x19\n" +
 	"\bbuilt_in\x18\x03 \x01(\bR\abuiltIn\x12\x16\n" +
-	"\x06secret\x18\x04 \x01(\bR\x06secret\"A\n" +
+	"\x06secret\x18\x04 \x01(\bR\x06secret\x12\x1e\n" +
+	"\n" +
+	"connection\x18\x05 \x01(\bR\n" +
+	"connection\"A\n" +
 	"\x11VariableReference\x12\x1a\n" +
 	"\bvariable\x18\x01 \x01(\tR\bvariable\x12\x10\n" +
 	"\x03key\x18\x02 \x01(\tR\x03key\"x\n" +
