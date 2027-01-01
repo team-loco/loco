@@ -285,12 +285,22 @@ func (s *EventServer) readableResourceGrants(
 	}
 	var readable []uuid.UUID
 	for _, id := range ids {
-		if authorize(ctx, s.authz, actions.ListResourceAuditEvents, id) == nil ||
-			authorize(ctx, s.authz, actions.ListResourceAuditAdminEvents, id) == nil {
+		accessErr := s.authorizeResourceEvents(ctx, id)
+		if accessErr == nil {
 			readable = append(readable, id)
+		} else if !accessDenied(accessErr) {
+			return nil, accessErr
 		}
 	}
 	return readable, nil
+}
+
+// authorizeResourceEvents passes a caller who can read or administer the resource.
+func (s *EventServer) authorizeResourceEvents(ctx context.Context, resourceID uuid.UUID) error {
+	return authorizeEither(
+		func() error { return authorize(ctx, s.authz, actions.ListResourceAuditEvents, resourceID) },
+		func() error { return authorize(ctx, s.authz, actions.ListResourceAuditAdminEvents, resourceID) },
+	)
 }
 
 func (s *EventServer) authorizeListScope(
@@ -315,11 +325,8 @@ func (s *EventServer) authorizeListScope(
 		if err != nil {
 			return eventScope{}, err
 		}
-		readErr := authorize(ctx, s.authz, actions.ListResourceAuditEvents, resourceID)
-		if readErr != nil {
-			if adminErr := authorize(ctx, s.authz, actions.ListResourceAuditAdminEvents, resourceID); adminErr != nil {
-				return eventScope{}, readErr
-			}
+		if accessErr := s.authorizeResourceEvents(ctx, resourceID); accessErr != nil {
+			return eventScope{}, accessErr
 		}
 		parents, err := s.queries.GetWorkspaceOrganizationIDByResourceID(ctx, resourceID)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -352,12 +359,15 @@ func (s *EventServer) authorizeListScope(
 		resources := requested
 		resourcesOnly := false
 		if denied != nil {
-			if !req.GetReadableResources() {
+			if !accessDenied(denied) || !req.GetReadableResources() {
 				return eventScope{}, denied
 			}
 			resourcesOnly = true
-			workspaceReadable := authorize(ctx, s.authz, actions.ListResources, workspaceID) == nil
-			if !workspaceReadable {
+			listErr := authorize(ctx, s.authz, actions.ListResources, workspaceID)
+			if listErr != nil && !accessDenied(listErr) {
+				return eventScope{}, listErr
+			}
+			if listErr != nil {
 				readable, readErr := s.readableResourceGrants(ctx, workspaceID)
 				if readErr != nil {
 					return eventScope{}, readErr
@@ -392,10 +402,11 @@ func (s *EventServer) authorizeListScope(
 			resourcesOnly: resourcesOnly,
 		}, nil
 	}
-	if err := authorize(ctx, s.authz, actions.ListOrgAuditEvents, orgID); err != nil {
-		if systemErr := authorizeSystem(ctx, s.authz, actions.ListInstallationEvents); systemErr != nil {
-			return eventScope{}, err
-		}
+	if err := authorizeEither(
+		func() error { return authorize(ctx, s.authz, actions.ListOrgAuditEvents, orgID) },
+		func() error { return authorizeSystem(ctx, s.authz, actions.ListInstallationEvents) },
+	); err != nil {
+		return eventScope{}, err
 	}
 	return eventScope{kind: eventScopeOrg, orgID: orgID}, nil
 }

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -625,6 +626,74 @@ func TestListEventsReadableResourcesOfAnAdminGrant(t *testing.T) {
 	for _, e := range got.GetEvents() {
 		if e.GetResourceId() != f.resourceID.String() {
 			t.Fatalf("event of resource %s, want only %s", e.GetResourceId(), f.resourceID)
+		}
+	}
+}
+
+// failingOwnerLookup fails the nth lookup of a workspace's organization.
+type failingOwnerLookup struct {
+	genDb.Querier
+	failOn int
+	calls  int
+}
+
+var errOwnerLookup = errors.New("connection reset")
+
+func (q *failingOwnerLookup) GetOrganizationIDByWorkspaceID(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	q.calls++
+	if q.calls == q.failOn {
+		return uuid.Nil, errOwnerLookup
+	}
+	return q.Querier.GetOrganizationIDByWorkspaceID(ctx, id)
+}
+
+func TestListEventsFailsWhenAnAccessCheckFails(t *testing.T) {
+	t.Parallel()
+	f := newScopedAuditFixture(t)
+	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: []genDb.EntityScope{
+		{EntityType: genDb.EntityTypeOrganization, EntityID: uuid.MustParse(f.orgID), Scope: genDb.ScopeRead},
+		{EntityType: genDb.EntityTypeResource, EntityID: f.resourceID, Scope: genDb.ScopeRead},
+	}})
+	for name, failOn := range map[string]int{"workspace events": 1, "workspace resources": 2} {
+		t.Run(name, func(t *testing.T) {
+			server := NewEventServer(f.pool, &failingOwnerLookup{Querier: f.queries, failOn: failOn})
+			got, err := server.ListEvents(ctx, &eventv1.ListEventsRequest{
+				OrgId: f.orgID, WorkspaceId: f.workspaceID.String(), ReadableResources: true,
+			})
+			if !errors.Is(err, errOwnerLookup) || accessDenied(err) {
+				t.Fatalf("got %d events, err = %v, want the failed check", len(got.GetEvents()), err)
+			}
+		})
+	}
+}
+
+func TestOrganizationHistoryFailsWhenTheOperatorReachIsNotRecorded(t *testing.T) {
+	t.Parallel()
+	f := newScopedAuditFixture(t)
+	errRecorder := errors.New("connection reset")
+	operator := scopedPrincipal(t, genDb.EntityTypeSystem, uuid.Nil, genDb.ScopeAdmin)
+	failing := reqctx.WithReachRecorder(operator, func(context.Context, uuid.UUID) error { return errRecorder })
+	for name, read := range map[string]func(context.Context) error{
+		"events": func(ctx context.Context) error {
+			_, err := f.events.ListEvents(ctx, &eventv1.ListEventsRequest{OrgId: f.orgID})
+			return err
+		},
+		"audit": func(ctx context.Context) error {
+			_, err := f.audit.ListAudit(ctx, &auditv1.ListAuditRequest{OrgId: f.orgID})
+			return err
+		},
+	} {
+		if err := read(failing); !errors.Is(err, errRecorder) {
+			t.Errorf("%s while the recorder fails: err = %v, want %v", name, err, errRecorder)
+		}
+		if err := read(operator); err != nil {
+			t.Errorf("%s with an elevation: %v", name, err)
+		}
+		withoutElevation := reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: []genDb.EntityScope{
+			{EntityType: genDb.EntityTypeSystem, Scope: genDb.ScopeAdmin},
+		}})
+		if err := read(withoutElevation); err != nil {
+			t.Errorf("%s without an elevation: %v", name, err)
 		}
 	}
 }

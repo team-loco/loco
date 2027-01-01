@@ -371,6 +371,25 @@ func TestCheckReportsDatabaseFailure(t *testing.T) {
 	}
 }
 
+func TestReadableWorkspacesReportsAFailedCheck(t *testing.T) {
+	a := authz.New(&fakeQueries{})
+	errRecorder := errors.New("connection reset")
+	ctx, _ := elevated(t, time.Hour)
+	ctx = reqctx.WithReachRecorder(ctx, func(context.Context, uuid.UUID) error { return errRecorder })
+	granted := []queries.EntityScope{
+		{EntityType: queries.EntityTypeSystem, Scope: queries.ScopeRead},
+		{EntityType: queries.EntityTypeWorkspace, EntityID: authztest.Workspace1, Scope: queries.ScopeRead},
+	}
+	all, workspaces, err := a.ReadableWorkspaces(ctx, granted, authztest.Org1)
+	if all || workspaces != nil || !errors.Is(err, errRecorder) {
+		t.Fatalf("readable workspaces = %t, %v, %v, want the recorder's error alone", all, workspaces, err)
+	}
+	all, workspaces, err = a.ReadableWorkspaces(t.Context(), granted, authztest.Org1)
+	if all || !slices.Equal(workspaces, []uuid.UUID{authztest.Workspace1}) || err != nil {
+		t.Fatalf("without an elevation = %t, %v, %v, want workspace 1", all, workspaces, err)
+	}
+}
+
 func TestReadableEntities(t *testing.T) {
 	a := authz.New(nil)
 	granted := []queries.EntityScope{
