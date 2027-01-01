@@ -140,6 +140,9 @@ export function CustomizeGrid({
 		// The grid settles its own copy of the layout only for a new compactor, also when the draft stays the same.
 		setCompactor(newCompactor);
 	};
+	// The widget an arrow key last moved or resized, whose place is read out.
+	const [keyedId, setKeyedId] = useState<string>();
+	const keyed = widgets.find((widget) => widget.id === keyedId);
 	const placeable = width >= GRID_PX;
 	const onArrow = (id: string) => (event: KeyboardEvent) => {
 		const step = STEPS[event.key];
@@ -149,6 +152,7 @@ export function CustomizeGrid({
 		const from = keyedRef.current?.item ?? layout.find((one) => one.i === id)!;
 		const item = event.shiftKey ? growPlace(from, ...step) : stepPlace(layout, from, ...step);
 		keyedRef.current = { item, layout };
+		setKeyedId(id);
 		onEdit((draft) => withLayout(draft, settle(layout, item)));
 	};
 	const toolbar = (widget: DashboardWidget) => {
@@ -217,6 +221,10 @@ export function CustomizeGrid({
 	));
 	return (
 		<div ref={containerRef}>
+			<div role="status" className="sr-only">
+				{keyed !== undefined &&
+					`${labels.get(keyed.id)!}: column ${(keyed.x + 1).toString()}, row ${(keyed.y + 1).toString()}, ${keyed.width.toString()} columns wide, ${keyed.height.toString()} rows tall`}
+			</div>
 			{mounted && !placeable && (
 				<div className="flex flex-col" style={{ gap: GAP_PX }}>
 					{items}

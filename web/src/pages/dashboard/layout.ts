@@ -66,7 +66,8 @@ function makeRoom(item: LayoutItem, placed: readonly LayoutItem[], free: LayoutI
 	const first = getFirstCollision(placed, item);
 	if (first === undefined) return item;
 	const mostlyCovered = shared(item.x, item.w, first.x, first.w) > item.w / 2;
-	if (free?.w === item.w && free.h === item.h && mostlyCovered) {
+	const sameSize = free?.w === item.w && free.h === item.h;
+	if (sameSize && mostlyCovered) {
 		const swapped = { ...item, x: free.x, y: free.y };
 		if (fits(swapped)) return swapped;
 	}

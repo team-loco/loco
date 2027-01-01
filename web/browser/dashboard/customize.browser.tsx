@@ -209,6 +209,9 @@ test("the arrow keys move a widget, and with Shift resize it", async () => {
 	await expect.poll(names).toEqual(["Jobs", "Builds"]);
 	await expect.element(grip).toHaveFocus();
 	await userEvent.keyboard("{ArrowRight}{Shift>}{ArrowRight}{ArrowDown}{/Shift}");
+	await expect
+		.element(page.getByText("Builds: column 2, row 8, 13 columns wide, 10 rows tall", { exact: true }))
+		.toBeInTheDocument();
 	await button("Save").click();
 	await expect.poll(() => place(api, "builds")).toEqual([1, 7, 13, 10]);
 });
