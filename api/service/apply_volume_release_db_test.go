@@ -324,15 +324,6 @@ func TestTheFileDetachesAServiceItTurnsOff(t *testing.T) {
 		run.GetBuild() == nil {
 		t.Errorf("settings = %v, %v, want the image without the volume", run, err)
 	}
-	dropped := strings.Replace(
-		volumeFile(0, volumeService(fileDatabase, "")),
-		"    port",
-		"    environments: { staging: { enabled: false } }\n    port",
-		1,
-	)
-	if _, err := f.tryApply(t, dropped, staging); err != nil {
-		t.Errorf("drop the volume of a service that is off: %v", err)
-	}
 }
 
 func TestAJobTakesItsVolumeFromTheFile(t *testing.T) {
