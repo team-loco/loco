@@ -3,11 +3,25 @@ import { functionalUpdate, type ColumnSort, type Updater } from "@tanstack/react
 import { parseAsString, parseAsStringLiteral } from "nuqs";
 import type { JobDeploymentSpec, Deployment, ServiceDeploymentSpec } from "@gen/loco/deployment/v1/deployment_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
-import { ResourceStatus, ResourceType, type Resource, type ResourceFacets } from "@gen/loco/resource/v1/resource_pb";
+import {
+	ResourceStatus,
+	ResourceType,
+	type RegionInfo,
+	type Resource,
+	type ResourceFacets,
+} from "@gen/loco/resource/v1/resource_pb";
 
 import { jobSchedule } from "@/lib/job";
 import { deploymentImage, getJobSpec, getServiceSpec, regionTarget } from "@/lib/deployment-utils";
-import { draftRegions, draftSizing, draftSource, type Draft, type ServiceSizing } from "@/lib/drafts";
+import {
+	draftRegions,
+	draftSizing,
+	draftSource,
+	isStorageDraft,
+	storageRegion,
+	type Draft,
+	type ServiceSizing,
+} from "@/lib/drafts";
 import { parseCpuMilli, parseMemMi } from "@/lib/quantity";
 import { configuredRegions, resourceConfiguration, storedRegion } from "@/lib/resource-regions";
 import { environmentDomain, environmentStatus, rolloutState, type Rollout } from "@/lib/resource-status";
@@ -132,20 +146,20 @@ function envCell(resource: Resource, environment: Environment, deployments: Depl
 	const active =
 		deployments.find((d) => d.id === activeId) ?? deployments.find((d) => d.environmentId === environment.id);
 	const image = active === undefined ? "" : deploymentImage(active);
-	const storageRegion = storedRegion(resource, environment.id);
+	const stored = storedRegion(resource, environment.id);
 	return {
 		status: status.status,
 		rollout: rolloutState(status.regions),
 		image,
 		ready: status.regions.reduce((n, r) => n + r.readyReplicas, 0),
 		desired: status.regions.reduce((n, r) => n + r.desiredReplicas, 0),
-		regions: storageRegion === undefined ? status.regions.map((r) => r.region) : [storageRegion],
+		regions: stored === undefined ? status.regions.map((r) => r.region) : [stored],
 		note: status.regions.find((r) => (r.message ?? "") !== "")?.message ?? "",
 		deployedMs: active === undefined ? 0 : (readyMs(active) ?? 0),
 		spec: active === undefined ? undefined : (getServiceSpec(active) ?? getJobSpec(active)),
 		deployment: active,
 		schedule: resource.type === ResourceType.JOB ? jobSchedule(resource, environment.id, active) || "—" : undefined,
-		storageRegion,
+		storageRegion: stored,
 	};
 }
 
@@ -210,13 +224,19 @@ export function draftRows(
 	environmentId: string,
 	defaults: ServiceSizing | undefined,
 	defaultRegion: string,
+	listed: readonly RegionInfo[] | undefined,
 ): DraftRow[] {
+	const regionsOf = (draft: Draft) => {
+		if (!isStorageDraft(draft)) return draftRegions(draft, defaultRegion);
+		const region = storageRegion(draft, listed, defaultRegion);
+		return region === "" ? [] : [region];
+	};
 	return drafts.map((draft) => {
 		const size = defaults === undefined ? undefined : draftSizing(draft, defaults);
 		return {
 			draft,
 			environmentId,
-			regions: draftRegions(draft, defaultRegion),
+			regions: regionsOf(draft),
 			cells: new Map(),
 			deployments: [],
 			deploymentsPending: false,

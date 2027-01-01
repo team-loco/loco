@@ -4,7 +4,9 @@ import { PlacementStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { JobRunOutcome, JobRunSchema } from "@gen/loco/deployment/v1/job_pb";
 import { expect, test } from "bun:test";
 
-import { rowStatus, troubledRegions } from "./row-status";
+import { resourceStatusStyle } from "@/components/design/StatusBadge";
+
+import { isTrouble, rowStatus, troubledRegions } from "./row-status";
 
 function job(schedule: string, health: ResourceStatus, paused = false) {
 	return create(ResourceSchema, {
@@ -80,7 +82,18 @@ test.each([
 		"Being deleted",
 		[],
 	],
+	[
+		"a deletion in some regions names none",
+		serviceIn(ResourceStatus.DELETING, [region("us", ResourceStatus.HEALTHY), region("eu", ResourceStatus.DELETING)]),
+		"Being deleted",
+		[],
+	],
 ])("%s", (_, resource, label, regions) => {
 	expect(rowStatus(resource, "env")?.label).toBe(label);
 	expect(troubledRegions(resource, "env")).toEqual(regions);
+});
+
+test("a deletion is no trouble, and a failing resource is", () => {
+	expect(isTrouble(resourceStatusStyle(ResourceStatus.DELETING))).toBe(false);
+	expect(isTrouble(resourceStatusStyle(ResourceStatus.DEGRADED))).toBe(true);
 });

@@ -7,8 +7,9 @@ import { environmentStatus, rolloutState } from "@/lib/resource-status";
 import { JOB_STATE_STYLE, jobBadge, jobSnapshot, jobState } from "@/pages/job/state";
 
 /** Whether a status says something is wrong. */
-export function isTrouble({ glyph }: StatusStyle): boolean {
-	return glyph === "err" || glyph === "warn";
+export function isTrouble({ glyph, asked }: StatusStyle): boolean {
+	const alarming = glyph === "err" || glyph === "warn";
+	return alarming && asked !== true;
 }
 
 /** A status with the environment's regions that give it; a job's run state belongs to no region. */

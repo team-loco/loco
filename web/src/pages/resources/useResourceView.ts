@@ -21,6 +21,7 @@ import {
 	ALL,
 	CLEARED_FILTERS,
 	draftRows,
+	regionNames,
 	DRAFT,
 	FILTER_URL_KEYS,
 	filtersActive,
@@ -45,7 +46,13 @@ export function useResourceView(orgId: string, workspaceId: string) {
 	const drafts =
 		active === undefined
 			? []
-			: draftRows(saved, active.id, configQuery.data?.serviceDefaults, configQuery.data?.defaultRegion ?? "");
+			: draftRows(
+					saved,
+					active.id,
+					configQuery.data?.serviceDefaults,
+					configQuery.data?.defaultRegion ?? "",
+					regionsQuery.data?.regions,
+				);
 	const transport = useTransport();
 	const { holds } = useMyScopes();
 	const members = useQuery({
@@ -75,21 +82,21 @@ export function useResourceView(orgId: string, workspaceId: string) {
 	};
 	const draftsOnly = filter.status === DRAFT;
 	const facets = useResourceFacets(counted, filter.region === ALL ? undefined : { ...counted, region: "" });
-	const draftCount = shownDrafts(drafts, { ...filter, status: DRAFT }).length;
+	const draftCount = shownDrafts(drafts, { ...filter, status: DRAFT }, regionNames).length;
 	const counts = statusCounts(facets.total, facets.facets, draftCount);
 
 	// The environment's online regions and the regions of drafts are choices even before a resource runs there.
-	const regionNames = new Set(
+	const choices = new Set(
 		(regionsQuery.data?.regions ?? [])
 			.filter((r) => r.availability !== RegionAvailability.OFFLINE)
 			.map((r) => r.region),
 	);
-	for (const draft of drafts) for (const name of draft.regions) regionNames.add(name);
-	for (const r of facets.facets?.regions ?? []) regionNames.add(r.region);
-	if (filter.region !== ALL) regionNames.add(filter.region);
+	for (const draft of drafts) for (const name of draft.regions) choices.add(name);
+	for (const r of facets.facets?.regions ?? []) choices.add(r.region);
+	if (filter.region !== ALL) choices.add(filter.region);
 	const regionOptions = [
 		{ value: ALL, label: "All regions", ...(facets.allRegions === undefined ? {} : { count: facets.allRegions }) },
-		...[...regionNames].map((name) => ({
+		...[...choices].map((name) => ({
 			value: name,
 			label: name,
 			count: facets.facets?.regions.find((r) => r.region === name)?.count ?? 0,
@@ -107,6 +114,8 @@ export function useResourceView(orgId: string, workspaceId: string) {
 	return {
 		cells,
 		drafts,
+		// A draft with no region of its own is in the default one, which the config names.
+		draftsPending: configQuery.isLoading,
 		state,
 		setState,
 		filter,

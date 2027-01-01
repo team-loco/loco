@@ -1,5 +1,5 @@
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
-import { RegionAvailability, type RegionInfo } from "@gen/loco/resource/v1/resource_pb";
+import type { RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 
 import { withCode } from "@/components/design/InlineCode";
 import { RegionCard, RegionCards } from "@/components/design/RegionCards";
@@ -42,10 +42,8 @@ export function BucketForm({
 	onCreated: (resourceId: string) => void;
 	onDiscard: () => void;
 }) {
-	const wanted = storageRegion(draft, defaultRegion);
 	// The API creates a bucket only in a listed region with a cluster online.
-	const online = regions.some((info) => info.region === wanted && info.availability !== RegionAvailability.OFFLINE);
-	const region = online ? wanted : "";
+	const region = storageRegion(draft, regions, defaultRegion);
 	const rules = draft.edits.rules ?? NO_RULES;
 	const problem = blocker(region, rules);
 	return (

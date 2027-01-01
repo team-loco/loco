@@ -3,7 +3,7 @@ import type { RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 
 import { withCode } from "@/components/design/InlineCode";
 import { storageRegion, type VolumeDraft, type VolumeEdits } from "@/lib/drafts";
-import { sizeError, suggestedVolumeRegion } from "@/lib/volume";
+import { sizeError } from "@/lib/volume";
 import { VolumeRegionCards, VolumeSizeInput } from "@/pages/volume/VolumeFields";
 
 import { DraftForm } from "./DraftForm";
@@ -32,7 +32,7 @@ export function VolumeForm({
 	onDiscard: () => void;
 }) {
 	// A default region that can't take a volume is not picked for the user.
-	const region = suggestedVolumeRegion(regions, storageRegion(draft, defaultRegion));
+	const region = storageRegion(draft, regions, defaultRegion);
 	const info = regions.find((other) => other.region === region);
 	const size = draft.edits.sizeGib ?? "";
 	const sizeProblem = sizeError(size);

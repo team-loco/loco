@@ -15,6 +15,7 @@ import { JobsGroup } from "./JobRows";
 import { VolumesGroup } from "./VolumeRows";
 import { NoResourcesMatch } from "./NoResourcesMatch";
 import { shownDrafts, useResourceGroup } from "./query";
+import { regionNames } from "./table";
 import { ResourceSearch, StatusFilter } from "./ResourceFilters";
 import { ServicesGroup, WorkspaceBuilds } from "./ResourceList";
 import { ALL, typeOptions, type GroupKind } from "./table";
@@ -36,7 +37,7 @@ export function ResourceGroups({ orgId, workspaceId }: { orgId: string; workspac
 	const buckets = useResourceGroup(view, "bucket");
 	const volumes = useResourceGroup(view, "volume");
 	const groups = [services, jobs, buckets, volumes];
-	const drafts = shownDrafts(view.drafts, filter);
+	const drafts = shownDrafts(view.drafts, filter, regionNames);
 	const reserved = [...services.resources, ...jobs.resources].map((resource) => resource.id).toSorted();
 	const reservedPending = services.loading || jobs.loading;
 	// A group still loading holds nothing back once the other has ids to ask about.
@@ -65,7 +66,8 @@ export function ResourceGroups({ orgId, workspaceId }: { orgId: string; workspac
 		reservationsLoading: reservedPending || reservations.isLoading || reservations.isPlaceholderData,
 		reservationsFailed: failedRead(reservations),
 	};
-	const settled = groups.every((group) => !group.loading && group.error === null);
+	const groupsRead = groups.every((group) => !group.loading && group.error === null);
+	const settled = groupsRead && !view.draftsPending;
 	const nothingMatches = settled && drafts.length === 0 && groups.every((group) => group.resources.length === 0);
 	const draftsOf = (kind: GroupKind) => drafts.filter((row) => row.draft.type === kind);
 	return (

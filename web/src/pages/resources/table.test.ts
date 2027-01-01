@@ -13,10 +13,12 @@ import {
 	ResourceSchema,
 	ResourceStatus,
 	ResourceType,
+	RegionAvailability,
+	RegionInfoSchema,
 	type Resource,
 } from "@gen/loco/resource/v1/resource_pb";
 
-import type { DraftEdits, ServiceDraft } from "@/lib/drafts";
+import type { Draft, DraftEdits, ServiceDraft } from "@/lib/drafts";
 
 import { resourceColumns } from "./columns";
 import { columnVisibilityParser } from "@/components/design/column-visibility";
@@ -222,14 +224,24 @@ describe("sort", () => {
 
 describe("draft rows", () => {
 	const sizing = { cpu: "500m", memory: "1Gi", minReplicas: 1, cpuTarget: 65 };
-	const drafts = draftRows([draft("web", { cpu: "2", replicas: 3 }), draft("api")], "e-prod", sizing, "");
+	const drafts = draftRows([draft("web", { cpu: "2", replicas: 3 }), draft("api")], "e-prod", sizing, "", []);
 
 	test("take sizing from the draft's edits, then the service defaults", () => {
 		const [web, api] = drafts;
 		expect(web?.replicas).toEqual({ min: 3, max: 3 });
 		expect(api?.replicas).toEqual({ min: 1, max: 1 });
-		expect(draftRows([draft("x")], "e-prod", undefined, "")[0]?.replicas).toBeNull();
+		expect(draftRows([draft("x")], "e-prod", undefined, "", [])[0]?.replicas).toBeNull();
 		expect(api?.image).toBe("ghcr.io/acme/api");
+	});
+
+	test("list a volume draft in no region where the default can't hold it", () => {
+		const volume: Draft = { type: "volume", id: "v", name: "v", slug: "v", createdMs: 1, edits: {} };
+		const region = (volumes: boolean) =>
+			create(RegionInfoSchema, { region: "us-va-1", availability: RegionAvailability.AVAILABLE, volumes });
+		const regions = (volumes: boolean) =>
+			draftRows([volume], "e-prod", undefined, "us-va-1", [region(volumes)])[0]?.regions;
+		expect(regions(true)).toEqual(["us-va-1"]);
+		expect(regions(false)).toEqual([]);
 	});
 });
 

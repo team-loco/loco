@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
+import { create } from "@bufbuild/protobuf";
+import { RegionAvailability, RegionInfoSchema } from "@gen/loco/resource/v1/resource_pb";
+
 import {
 	addDraft,
 	storageRegion,
@@ -127,12 +130,18 @@ describe("bucket drafts", () => {
 		expect(parseDrafts([untyped, { ...bucket("b"), type: "database" }])).toEqual([]);
 	});
 
-	test("the region is the chosen one, else the default, else none", () => {
-		expect(storageRegion(bucket("a", { region: "us-ca-1" }), "us-va-1")).toBe("us-ca-1");
-		expect(storageRegion(bucket("a"), "us-va-1")).toBe("us-va-1");
-		expect(storageRegion(bucket("a"), "")).toBe("");
-		expect(draftRegions(bucket("a"), "us-va-1")).toEqual(["us-va-1"]);
-		expect(draftRegions(bucket("a"), "")).toEqual([]);
+	test("the region is the chosen one, else the default, where it is listed and online, else none", () => {
+		const listed = [
+			create(RegionInfoSchema, { region: "us-va-1", availability: RegionAvailability.AVAILABLE }),
+			create(RegionInfoSchema, { region: "us-ca-1", availability: RegionAvailability.AVAILABLE }),
+			create(RegionInfoSchema, { region: "eu-west-1", availability: RegionAvailability.OFFLINE }),
+		];
+		expect(storageRegion(bucket("a", { region: "us-ca-1" }), listed, "us-va-1")).toBe("us-ca-1");
+		expect(storageRegion(bucket("a"), listed, "us-va-1")).toBe("us-va-1");
+		expect(storageRegion(bucket("a"), listed, "")).toBe("");
+		expect(storageRegion(bucket("a"), listed, "eu-west-1")).toBe("");
+		expect(storageRegion(bucket("a", { region: "ap-south-1" }), listed, "us-va-1")).toBe("");
+		expect(storageRegion(bucket("a", { region: "ap-south-1" }), undefined, "us-va-1")).toBe("ap-south-1");
 	});
 
 	test("edits reach only a bucket draft, and a description reaches either kind", () => {

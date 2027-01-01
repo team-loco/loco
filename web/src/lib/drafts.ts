@@ -5,6 +5,8 @@ import type { EnvRow, NewResourceForm } from "@/lib/new-resource";
 import type { RuleDraft } from "@/lib/bucket-expiry";
 import { imageName } from "@/lib/image";
 import { slug } from "@/lib/slug";
+import { suggestedVolumeRegion } from "@/lib/volume";
+import { RegionAvailability, type RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 
 export type DraftEdits = Partial<Omit<NewResourceForm, "image" | "name" | "slug">>;
 
@@ -180,17 +182,21 @@ export function removeDraft(drafts: readonly Draft[], id: string): Draft[] {
 	return drafts.filter((d) => d.id !== id);
 }
 
-export function draftRegions(draft: Draft, defaultRegion: string): string[] {
-	if (isStorageDraft(draft)) {
-		const region = storageRegion(draft, defaultRegion);
-		return region === "" ? [] : [region];
-	}
+export function draftRegions(draft: ServiceDraft | JobDraft, defaultRegion: string): string[] {
 	return draft.edits.regions ?? draft.progress?.regions ?? defaultRegions(defaultRegion);
 }
 
-/** The one region a bucket or volume draft is stored in; empty when none is chosen and the platform has no default. */
-export function storageRegion(draft: StorageDraft, defaultRegion: string): string {
-	return draft.edits.region ?? defaultRegion;
+/** The chosen or default region of a bucket or volume draft, else none where the region list rules it out. */
+export function storageRegion(
+	draft: StorageDraft,
+	regions: readonly RegionInfo[] | undefined,
+	defaultRegion: string,
+): string {
+	const wanted = draft.edits.region ?? defaultRegion;
+	if (regions === undefined) return wanted;
+	if (draft.type === "volume") return suggestedVolumeRegion(regions, wanted);
+	const online = regions.some((info) => info.region === wanted && info.availability !== RegionAvailability.OFFLINE);
+	return online ? wanted : "";
 }
 
 /** The regions a new resource starts in: the platform's default region, if it has one. */
