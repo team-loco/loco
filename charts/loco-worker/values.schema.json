@@ -1018,6 +1018,17 @@
       },
       "additionalProperties": false
     },
+    "volumes": {
+      "type": "object",
+      "properties": {
+        "storageClassName": {
+          "type": "string",
+          "pattern": "^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+          "maxLength": 253
+        }
+      },
+      "additionalProperties": false
+    },
     "workloadCollector": {
       "type": "object"
     }

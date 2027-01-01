@@ -368,6 +368,8 @@ var _ = Describe("Workloads with a volume", func() {
 		Expect(dep.Spec.Strategy).To(Equal(appsv1.DeploymentStrategy{Type: appsv1.RecreateDeploymentStrategyType}))
 		Expect(dep.Spec.Replicas).To(HaveValue(BeEquivalentTo(1)))
 		Expect(dep.Spec.Template.Spec.Containers[0].Lifecycle).To(BeNil())
+		Expect(dep.Spec.Template.Spec.TerminationGracePeriodSeconds).
+			To(HaveValue(BeEquivalentTo(corev1.DefaultTerminationGracePeriodSeconds)), "the process gets all of it")
 		expectVolumeMounted(&dep.Spec.Template.Spec)
 	})
 

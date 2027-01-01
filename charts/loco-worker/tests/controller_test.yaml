@@ -28,6 +28,15 @@ tests:
           pattern: ^builds(/.*)?$
         template: templates/controller/manager-role.yaml
 
+  - it: gives the Placement controller the storage class of volumes
+    set:
+      volumes.storageClassName: disks
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_VOLUME_STORAGE_CLASS, value: disks}
+        template: templates/controller/deployment.yaml
+
   - it: lets the Placement controller manage the run Jobs it starts
     asserts:
       - equal:

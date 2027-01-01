@@ -14,7 +14,7 @@ The Go runtime sets `GOMAXPROCS` from the container CPU limit, rounding a limit 
 
 `controller.minReadySeconds` requires a new replica to stay ready before it replaces an old one. `controller.drainSeconds` is the positive whole-second delay before Kubernetes signals a retiring service container to stop, defaulting to 5. The chart supplies it as `LOCO_DRAIN_SECONDS`; a Placement controller run outside the chart must set that variable too. Kubernetes runs the delay as a native preStop sleep, so application images need no shell or sleep command.
 
-The delay lets routing remove the retiring endpoint while the process accepts traffic. Increase it when endpoint withdrawal takes longer in the cluster; it does not guarantee convergence while the control plane or routing is stalled. The Pod's total termination grace is the drain delay plus Kubernetes' default 30-second process shutdown budget. Workers without ports stop without the delay. Changing the drain setting rolls serving Pod templates, and each Pod gets the hook when it is replaced.
+The delay lets routing remove the retiring endpoint while the process accepts traffic. Increase it when endpoint withdrawal takes longer in the cluster; it does not guarantee convergence while the control plane or routing is stalled. The Pod's total termination grace is the drain delay plus Kubernetes' default 30-second process shutdown budget. Workers without ports and services with a volume stop without the delay and keep the 30 seconds. Changing the drain setting rolls serving Pod templates, and each Pod gets the hook when it is replaced.
 
 `controller.healthyAfterSeconds`, 300 by default, is how long every replica of a rollout must run without a restart before the rollout counts as healthy. The chart supplies it as `LOCO_HEALTHY_AFTER_SECONDS`.
 
@@ -149,6 +149,29 @@ With `token`, the cluster holds no shared registry Secret and the chart fails wh
 registry:
   auth: token
 ```
+
+## Volumes
+
+`volumes.storageClassName` names the StorageClass that holds customers' volumes. Empty, the default, runs none, and the API refuses a volume in the region. Each volume is one `ReadWriteOncePod` PersistentVolumeClaim in its environment's namespace.
+
+```yaml
+volumes:
+  storageClassName: loco-volumes
+```
+
+The class needs:
+
+| Field | Value | Otherwise |
+| --- | --- | --- |
+| `reclaimPolicy` | `Delete` | The controller creates no disk, and each new volume reports the class as a problem. With `Retain`, a deleted volume would keep its disk. |
+| `allowVolumeExpansion` | `true` | A volume cannot grow: it keeps its size and reports a problem. |
+| `volumeBindingMode` | `WaitForFirstConsumer` | With `Immediate`, a disk can land on a node that has no room for its service. |
+
+A cloud's default class can have `reclaimPolicy: Retain`. Create a second class for volumes there, as a class's reclaim policy cannot change.
+
+The agent reports the largest disk that fits on one node, from the `CSIStorageCapacity` objects of the class, and the API refuses a volume above it. A driver publishes them when its CSIDriver sets `storageCapacity: true`. Without them the API does not check the size, and a volume that does not fit reports that no node has room.
+
+Each volume attaches to the node of its service, so a cloud's limit on attached disks per node also limits services with volumes per node.
 
 ## OpenTelemetry collectors
 

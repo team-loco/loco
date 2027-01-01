@@ -386,6 +386,15 @@ controller:
       cpu: "2"
       memory: 1Gi
 
+# The storage class that holds customers' volumes, one disk per volume. Empty runs no volumes, and the
+# control plane refuses them in this region.
+# The class needs reclaimPolicy Delete, so a deleted volume frees its disk, and allowVolumeExpansion true, so
+# volumes can grow. volumeBindingMode WaitForFirstConsumer puts a disk on the node that runs its service.
+# @schema additionalProperties: false
+volumes:
+  # @schema maxLength: 253; pattern: ^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$
+  storageClassName: ""
+
 # The cluster's shared S3 store: one RustFS pool that holds every bucket placed on this cluster,
 # served at s3.<global.region>.<apps domain>/<bucket> and <bucket>.s3.<global.region>.<apps domain>, or
 # only at <hostname>/<bucket> with hostname set.
