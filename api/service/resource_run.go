@@ -16,7 +16,6 @@ import (
 	"github.com/team-loco/loco/api/pkg/varref"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
-	"github.com/team-loco/loco/internal/regiontarget"
 	"github.com/team-loco/loco/internal/workloadplatform"
 	"google.golang.org/protobuf/proto"
 )
@@ -72,7 +71,7 @@ func unusableBuild(err error) bool {
 type runRollout struct {
 	pinned *deploymentv1.BuildSource
 	live   []liveDeployment
-	// moved runs them with the stored region settings, which the same update saved.
+	// moved runs the newest healthy one in the stored regions, which the same update saved.
 	moved bool
 }
 
@@ -128,7 +127,8 @@ func (s *ResourceServer) updateRun(
 		return nil, err
 	}
 	if rollout.moved {
-		rollout.live = movedDeployment(rollout.live, spec)
+		sortHealthyFirst(rollout.live)
+		rollout.live = rollout.live[:min(1, len(rollout.live))]
 	}
 	if err = s.rollOutRun(ctx, qtx, res, environmentID, run, rollout); err != nil {
 		return nil, err
@@ -168,24 +168,6 @@ func (s *ResourceServer) checkRun(
 	return err
 }
 
-// movedDeployment is the newest healthy deployment among live, or the newest without a healthy one,
-// in each region the stored settings enable; none when nothing is live.
-func movedDeployment(live []liveDeployment, stored *resourcev1.ResourceSpec) []liveDeployment {
-	if len(live) == 0 {
-		return nil
-	}
-	sortHealthyFirst(live)
-	regions := stored.GetService().GetRegions()
-	if job := stored.GetJob(); job != nil {
-		regions = job.GetRegions()
-	}
-	var moved []liveDeployment
-	for _, region := range regiontarget.Enabled(regions) {
-		moved = append(moved, liveDeployment{Deployment: live[0].Deployment, Region: region})
-	}
-	return moved
-}
-
 // rollOutRun deploys each deployment of the rollout again, in its regions, with the saved run
 // settings and the pinned image, or without one the image it runs.
 func (s *ResourceServer) rollOutRun(
@@ -215,8 +197,11 @@ func (s *ResourceServer) rollOutRun(
 			// sizes come from the stored job settings, not from a version a cancel may have left.
 			job.Schedule, job.TimeZone, job.TimeoutSeconds, job.Retries, job.Regions = nil, "", nil, nil, nil
 		}
-		if service := spec.GetService(); service != nil && rollout.moved {
-			service.Regions = nil
+		if rollout.moved {
+			running.regions = nil
+			if service := spec.GetService(); service != nil {
+				service.Regions = nil
+			}
 		}
 		input := deploymentInput{spec: spec, platform: workloadplatform.Platform(deploymentPlatform(spec))}
 		// The commit describes the image, so it stays only while the image does.

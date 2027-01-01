@@ -1218,10 +1218,7 @@ func (s *ResourceServer) redeployRegions(
 		for _, region := range plan.source {
 			regions = append(regions, region.Region)
 		}
-		mount := plan.service.GetVolume()
-		if plan.job != nil {
-			mount = plan.job.GetVolume()
-		}
+		mount := cmp.Or(plan.job.GetVolume(), plan.service.GetVolume())
 		targets, targetErr := deploymentTargets(
 			ctx, qtx, clusters, environmentID, mount, regions, plan.platform(), s.clusterSilentAfter,
 		)
