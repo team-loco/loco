@@ -191,7 +191,8 @@ export function VolumePage({
 				<>
 					{state?.restoring === true && !deleting && (
 						<Notice title="Restoring files">
-							Loco is putting the backup's files on this volume. A service or job you attach starts once they are there.
+							Loco is restoring the backup's files to this volume. A service or job you attach starts once they are
+							there.
 						</Notice>
 					)}
 					{notice !== null && (

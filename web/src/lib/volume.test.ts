@@ -102,7 +102,7 @@ describe("fitsVolume", () => {
 test("a restored volume is at least as large as the one its backup is of", () => {
 	expect(restoreSizeError("10", 10)).toBeNull();
 	expect(restoreSizeError("20", 10)).toBeNull();
-	expect(restoreSizeError("9", 10)).toBe("Enter at least 10 GiB, the size of the volume the backup is of.");
+	expect(restoreSizeError("9", 10)).toBe("Enter at least 10 GiB, the size of the volume this backup came from.");
 	expect(restoreSizeError("ten", 10)).toBe("Enter a whole number of GiB.");
 });
 

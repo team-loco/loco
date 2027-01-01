@@ -46,7 +46,7 @@ export function sizeError(text: string, min = 1): string | null {
 export function restoreSizeError(text: string, min: number): string | null {
 	const problem = sizeError(text);
 	if (problem !== null) return problem;
-	return Number(text) < min ? `Enter at least ${sizeLabel(min)}, the size of the volume the backup is of.` : null;
+	return Number(text) < min ? `Enter at least ${sizeLabel(min)}, the size of the volume this backup came from.` : null;
 }
 
 /** Whether a volume has backups, or may have because its region hasn't told Loco. */

@@ -112,7 +112,8 @@ export function RestoreBackupDialog({
 							}}
 						/>
 						<p className="m-0 text-[13px] text-fg3">
-							Region <span className="font-mono text-foreground">{spec.region}</span>, the same as the backup.
+							Region <span className="font-mono text-foreground">{spec.region}</span>, the same as the volume this
+							backup came from.
 						</p>
 						{error !== null && <Notice tone="bad">{error}</Notice>}
 					</DialogBody>

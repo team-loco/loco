@@ -92,12 +92,12 @@ for (const [when, response, note] of [
 	[
 		"the region never reported",
 		{ enabled: true },
-		"It isn't known yet whether this volume has backups: its region hasn't reported.",
+		"The region hasn't reported yet, so this volume's backups aren't known.",
 	],
 	[
 		"a silent region makes none",
 		{ enabled: false },
-		"It isn't known yet whether this volume has backups: its region hasn't reported. The region makes no new ones.",
+		"The region hasn't reported yet, so this volume's backups aren't known. The region makes no new backups.",
 	],
 	["one is being made", { enabled: true, backups: { runningSince: timestampFromMs(0) } }, "A backup is being made."],
 ] as const) {
@@ -182,7 +182,9 @@ test("a size under the source volume's can't be restored", async () => {
 	await restoreButtons().first().click();
 	await dialog().getByRole("textbox", { name: "Name" }).fill("pgdata-2");
 	await dialog().getByRole("textbox", { name: "Size" }).fill("9");
-	await expect.element(page.getByText("Enter at least 10 GiB, the size of the volume the backup is of.")).toBeVisible();
+	await expect
+		.element(page.getByText("Enter at least 10 GiB, the size of the volume this backup came from."))
+		.toBeVisible();
 	await expect.element(createButton()).toBeDisabled();
 });
 

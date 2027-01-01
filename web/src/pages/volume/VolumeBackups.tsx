@@ -35,8 +35,8 @@ function madeAt(backup: VolumeBackup, pref: TimePreferences): string {
 function listNote(response: ListVolumeBackupsResponse): string | null {
 	const { enabled, backups: report } = response;
 	if (report === undefined) {
-		const unknown = "It isn't known yet whether this volume has backups: its region hasn't reported.";
-		return enabled ? unknown : `${unknown} The region makes no new ones.`;
+		const unknown = "The region hasn't reported yet, so this volume's backups aren't known.";
+		return enabled ? unknown : `${unknown} The region makes no new backups.`;
 	}
 	const empty = report.backups.length === 0;
 	if (!enabled) return empty ? "This region makes no backups." : "This region makes no new backups.";
