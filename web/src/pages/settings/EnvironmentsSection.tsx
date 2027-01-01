@@ -13,11 +13,13 @@ import { Link } from "react-router";
 import { Button } from "@/components/design/Button";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
 import { CellText, type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
+import { PartialError } from "@/components/design/ErrorState";
 import { withCode } from "@/components/design/InlineCode";
 import { LimitedAction, LimitUsageCount } from "@/components/design/LimitedAction";
 import { Skeleton } from "@/components/design/Skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { useEnvironmentCreateBlock } from "@/hooks/useEnvironmentCreateBlock";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { toastConnectError } from "@/lib/error-handler";
 import { pluralize } from "@/lib/format";
@@ -149,6 +151,8 @@ export function EnvironmentsSection({
 }) {
 	const queryClient = useQueryClient();
 	const envsQuery = useQuery(listEnvironments, { workspaceId });
+	const envsError = useHeldRead(envsQuery);
+	const unknown = envsError !== null && envsQuery.data === undefined;
 	const remove = useMutation(deleteEnvironment);
 	const [editing, setEditing] = useState<Environment | "new" | null>(null);
 	const [deleting, setDeleting] = useState<Environment | null>(null);
@@ -226,8 +230,11 @@ export function EnvironmentsSection({
 				</LimitedAction>
 			}
 		>
+			{envsError !== null && (
+				<PartialError title="Couldn’t load environments" error={envsError} onRetry={envsQuery.refetch} />
+			)}
 			<SettingsCard>
-				{envsQuery.isPending ? (
+				{unknown ? null : envsQuery.isPending ? (
 					<div className="flex flex-col gap-2 px-5 py-3">
 						<Skeleton className="h-9 w-full" />
 						<Skeleton className="h-9 w-full" />
