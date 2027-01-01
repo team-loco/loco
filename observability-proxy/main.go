@@ -29,7 +29,7 @@ import (
 const (
 	readHeaderTimeout = 10 * time.Second
 	shutdownTimeout   = 30 * time.Second
-	serversPerProxy   = 3
+	serversPerProxy   = 2
 	serviceName       = "loco-obs-proxy"
 )
 
@@ -44,7 +44,6 @@ type proxy struct {
 
 type listeners struct {
 	main     net.Listener
-	otlpGRPC net.Listener
 	otlpHTTP net.Listener
 }
 
@@ -112,7 +111,7 @@ func (p *proxy) shutdown() error {
 		err = otelsetup.Stop(p.tracing)
 		p.tracing = nil
 	}
-	// The final export of the proxy's own metrics may go to this proxy's own listeners.
+	// The final export of the proxy's own metrics may go to this proxy's own listener.
 	err = errors.Join(err, stopMetrics(p.metrics))
 	p.metrics = nil
 	err = errors.Join(err, p.ingest.shutdown(shutdownCtx))
@@ -142,7 +141,7 @@ func (p *proxy) run(ctx context.Context, cfg *config.Config, ln listeners) error
 		}
 		return err
 	}
-	p.ingest.serve(ctx, ln.otlpGRPC, ln.otlpHTTP, serveErr)
+	p.ingest.serve(ctx, ln.otlpHTTP, serveErr)
 
 	select {
 	case <-ctx.Done():
@@ -173,9 +172,6 @@ func openListeners(ctx context.Context, cfg *config.Config) (listeners, error) {
 	var ln listeners
 	var err error
 	if ln.main, err = listen(ctx, cfg.Port); err != nil {
-		return ln, err
-	}
-	if ln.otlpGRPC, err = listen(ctx, cfg.OTLPGRPCPort); err != nil {
 		return ln, err
 	}
 	if ln.otlpHTTP, err = listen(ctx, cfg.OTLPHTTPPort); err != nil {

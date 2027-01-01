@@ -145,7 +145,7 @@ func (p *Platform) up(ctx context.Context) error {
 func (p *Platform) checkPorts(ctx context.Context) error {
 	required := map[string]int{
 		"API": p.ports.api, "API replica": p.ports.apiReplica, "observability proxy": p.ports.obsProxy,
-		"OTLP/gRPC ingest": p.ports.otlpGRPC, "OTLP/HTTP ingest": p.ports.otlpHTTP,
+		"OTLP/HTTP ingest": p.ports.otlpHTTP,
 	}
 	for purpose, port := range required {
 		dialer := net.Dialer{Timeout: time.Second}

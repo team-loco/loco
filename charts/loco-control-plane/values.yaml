@@ -369,7 +369,6 @@ obsProxy:
         cpu: "2"
         memory: 1Gi
     port: 8080
-    grpcPort: 4317
     httpPort: 4318
     hostname: ""
     # @schema additionalProperties: {type: string}
@@ -1033,7 +1032,7 @@ clusterCollector:
           num_consumers: 4
           sizer: bytes
           queue_size: 16777216
-          # The ingest proxy refuses a request over 4 MiB.
+          # The ingest proxy refuses a request over 10 MiB.
           batch: {sizer: bytes, min_size: 1048576, max_size: 3145728, flush_timeout: 200ms}
     processors:
       memory_limiter:

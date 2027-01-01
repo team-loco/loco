@@ -16,7 +16,6 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
-	"google.golang.org/grpc"
 
 	"github.com/team-loco/loco/internal/clickhouse/migrationlock"
 	"github.com/team-loco/loco/internal/clickhouse/migrations"
@@ -40,7 +39,6 @@ type ingestServer struct {
 	purgeConn driver.Conn
 	lock      *migrationlock.Lock
 	writer    *ingest.Writer
-	grpc      *grpc.Server
 	http      *http.Server
 	purge     *connect.Server
 	started   atomic.Bool
@@ -91,7 +89,6 @@ func newIngestServer(
 		purgeConn: purgeConn,
 		lock:      lock,
 		writer:    writer,
-		grpc:      service.GRPCServer(),
 		http:      server,
 		purge:     purge,
 	}, nil
@@ -134,14 +131,11 @@ func (s *ingestServer) start(ctx context.Context, cfg *config.Config) error {
 	return nil
 }
 
-func (s *ingestServer) serve(ctx context.Context, grpcLn, httpLn net.Listener, serveErr chan<- error) {
+func (s *ingestServer) serve(ctx context.Context, ln net.Listener, serveErr chan<- error) {
 	go func() {
-		serveErr <- s.grpc.Serve(grpcLn)
+		serveErr <- s.http.Serve(ln)
 	}()
-	go func() {
-		serveErr <- s.http.Serve(httpLn)
-	}()
-	slog.InfoContext(ctx, "otlp listening", "grpc", grpcLn.Addr().String(), "http", httpLn.Addr().String())
+	slog.InfoContext(ctx, "otlp listening", "addr", ln.Addr().String())
 }
 
 func (s *ingestServer) ready(ctx context.Context) error {
@@ -155,7 +149,6 @@ func (s *ingestServer) ready(ctx context.Context) error {
 }
 
 func (s *ingestServer) shutdown(ctx context.Context) error {
-	s.grpc.GracefulStop()
 	err := s.http.Shutdown(ctx)
 	if err != nil {
 		err = fmt.Errorf("shut down otlp http server: %w", err)

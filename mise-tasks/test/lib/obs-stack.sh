@@ -18,8 +18,8 @@ run_id=$testres_id
 clickhouse=$run_id-clickhouse
 workdir=$testres_lease
 ready_attempts=60
-ports=$(testres_ports 4) || exit $?
-read -r ingest_port ingest_grpc_port ingest_http_port control_plane_port <<<"$ports"
+ports=$(testres_ports 3) || exit $?
+read -r ingest_port ingest_http_port control_plane_port <<<"$ports"
 failures=0
 
 fail() {
@@ -189,7 +189,7 @@ wait_for_proxy() {
 	fi
 }
 
-start_proxy ingest "$ingest_port" "${proxy_own_metrics[@]}" OTLP_GRPC_PORT="$ingest_grpc_port" OTLP_HTTP_PORT="$ingest_http_port" \
+start_proxy ingest "$ingest_port" "${proxy_own_metrics[@]}" OTLP_HTTP_PORT="$ingest_http_port" \
 	CONTROL_PLANE_URL="http://127.0.0.1:$control_plane_port"
 wait_for_proxy ingest "$ingest_port"
 

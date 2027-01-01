@@ -33,11 +33,7 @@ import (
 	coltracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	"golang.org/x/sync/semaphore"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
-	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	_ "google.golang.org/grpc/encoding/gzip"
-	"google.golang.org/grpc/mem"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -53,10 +49,9 @@ const (
 	gzipEncoding        = "gzip"
 	bodyReadTimeout     = 10 * time.Second
 
-	authorizationHeader   = "Authorization"
-	authorizationMetadata = "authorization"
-	retryAfterHeader      = "Retry-After"
-	feedbackLogAttribute  = "loco.telemetry.internal"
+	authorizationHeader  = "Authorization"
+	retryAfterHeader     = "Retry-After"
+	feedbackLogAttribute = "loco.telemetry.internal"
 
 	tracerName          = "github.com/team-loco/loco/observability-proxy"
 	writeSpanName       = "ingest.write"
@@ -70,7 +65,6 @@ var (
 	errRequestTooLarge        = errors.New("request body too large")
 	errInvalidRequest         = errors.New("invalid OTLP request")
 	errStorageUnavailable     = errors.New("telemetry storage unavailable")
-	errNotEncoded             = errors.New("message is not encoded")
 	errBodyTimeout            = errors.New("request body not received in time")
 )
 
@@ -84,7 +78,6 @@ type Service struct {
 	consumers        Consumers
 	maxRequestBytes  int
 	maxExpandedBytes int64
-	maxReading       uint32
 	bodyTimeout      time.Duration
 	budget           budget
 	gate             *Gate
@@ -99,8 +92,8 @@ type ServiceConfig struct {
 	MaxExpandedBytes int64
 	// MaxDecodedBytes caps the memory of the decoded requests that wait to be written.
 	MaxDecodedBytes int64
-	// MaxReading caps the requests being read at once, and those open on one gRPC connection.
-	MaxReading uint32
+	// MaxReading caps the requests being read at once.
+	MaxReading int64
 	// MaxWait is the longest a request waits for room at each step.
 	MaxWait time.Duration
 	// RetryAfter is the longest wait, in whole seconds, that a refused sender is told.
@@ -114,10 +107,9 @@ func NewService(consumers Consumers, gate *Gate, cfg ServiceConfig, telemetry *T
 		consumers:        consumers,
 		maxRequestBytes:  cfg.MaxRequestBytes,
 		maxExpandedBytes: cfg.MaxExpandedBytes,
-		maxReading:       cfg.MaxReading,
 		bodyTimeout:      bodyReadTimeout,
 		budget: budget{
-			reading: semaphore.NewWeighted(int64(cfg.MaxReading)),
+			reading: semaphore.NewWeighted(cfg.MaxReading),
 			decoded: semaphore.NewWeighted(cfg.MaxDecodedBytes),
 			writing: semaphore.NewWeighted(cfg.MaxExpandedBytes),
 			maxWait: cfg.MaxWait,
@@ -522,83 +514,4 @@ func (s *Service) writeHTTPError(w http.ResponseWriter, httpStatus int, code cod
 	if _, err := w.Write(payload); err != nil {
 		slog.Warn("write OTLP error response", "error", err, feedbackLogAttribute, true)
 	}
-}
-
-func (s *Service) grpcError(ctx context.Context, cluster string, err error) error {
-	_, code, public := publicError(err)
-	logExportFailure(ctx, err, public, "code", code.String())
-	s.telemetry.refused(ctx, cluster, public)
-	return failureStatus(code, public, s.retryWait()).Err()
-}
-
-func (s *Service) admitGRPC(ctx context.Context) (*Admission, error) {
-	var authorization string
-	if md, ok := metadata.FromIncomingContext(ctx); ok {
-		if values := md.Get(authorizationMetadata); len(values) > 0 {
-			authorization = values[0]
-		}
-	}
-	return s.gate.Admit(ctx, authorization)
-}
-
-// grpcService serves one signal over gRPC. rawCodec leaves the request encoded until export limits it.
-func grpcService[Req otlpRequest, Resp otlpResponse, Payload any](
-	s *Service,
-	sig signal[Req, Resp, Payload],
-) *grpc.ServiceDesc {
-	handle := func(_ any, ctx context.Context, decode func(any) error, _ grpc.UnaryServerInterceptor) (any, error) {
-		admission, err := s.admitGRPC(ctx)
-		if err != nil {
-			return nil, s.grpcError(ctx, senderOf(err), err)
-		}
-		response, err := export(ctx, s, sig, admission, func() ([]byte, error) {
-			var body []byte
-			decodeErr := decode(&body)
-			return body, decodeErr
-		})
-		if err != nil {
-			return nil, s.grpcError(ctx, admission.ClusterID, err)
-		}
-		return response.MarshalProto()
-	}
-	return &grpc.ServiceDesc{
-		ServiceName: string(sig.message.ParentFile().Services().Get(0).FullName()),
-		HandlerType: (*any)(nil),
-		Methods:     []grpc.MethodDesc{{MethodName: "Export", Handler: handle}},
-	}
-}
-
-// rawCodec passes messages as encoded bytes.
-type rawCodec struct{}
-
-func (rawCodec) Name() string { return "proto" }
-
-func (rawCodec) Marshal(message any) (mem.BufferSlice, error) {
-	body, ok := message.([]byte)
-	if !ok {
-		return nil, fmt.Errorf("%w: %T", errNotEncoded, message)
-	}
-	return mem.BufferSlice{mem.SliceBuffer(body)}, nil
-}
-
-func (rawCodec) Unmarshal(data mem.BufferSlice, message any) error {
-	body, ok := message.(*[]byte)
-	if !ok {
-		return fmt.Errorf("%w: %T", errNotEncoded, message)
-	}
-	*body = data.Materialize()
-	return nil
-}
-
-func (s *Service) GRPCServer() *grpc.Server {
-	// gRPC receives a message before its handler runs, so the open requests bound the messages in memory.
-	server := grpc.NewServer(
-		grpc.MaxRecvMsgSize(s.maxRequestBytes),
-		grpc.MaxConcurrentStreams(s.maxReading),
-		grpc.ForceServerCodecV2(rawCodec{}),
-	)
-	server.RegisterService(grpcService(s, s.logsSignal()), nil)
-	server.RegisterService(grpcService(s, s.tracesSignal()), nil)
-	server.RegisterService(grpcService(s, s.metricsSignal()), nil)
-	return server
 }

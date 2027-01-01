@@ -23,8 +23,6 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
-	"google.golang.org/grpc/status"
 
 	"github.com/team-loco/loco/internal/bearer"
 	"github.com/team-loco/loco/internal/ingesttoken"
@@ -138,66 +136,17 @@ func TestHTTPAuthStatusMapping(t *testing.T) {
 				if retryAfter != "" {
 					t.Fatalf("Retry-After = %q, want none", retryAfter)
 				}
-			} else if seconds, err := strconv.Atoi(retryAfter); err != nil ||
-				!allowedRetryWait(time.Duration(seconds)*time.Second) {
-				t.Fatalf("Retry-After = %q, want %s to %s", retryAfter, testRetryAfter/2, testRetryAfter)
-			}
-			if len(recorder.received) != 0 {
-				t.Fatalf("consumer received %d requests, want none", len(recorder.received))
-			}
-		})
-	}
-}
-
-func TestGRPCAuthStatusMapping(t *testing.T) {
-	for _, test := range []struct {
-		name          string
-		authorization func(*controlPlane) string
-		setup         func(*ingesttest.State)
-		want          codes.Code
-	}{
-		{
-			name:          "missing token",
-			authorization: func(*controlPlane) string { return "" },
-			want:          codes.Unauthenticated,
-		},
-		{
-			name: "forged signature",
-			authorization: func(cp *controlPlane) string {
-				forger := newSigningKey(cp.t, testCurrentKeyID)
-				return bearer.Header(signedWith(cp.t, forger, ingesttoken.Audience, time.Now()))
-			},
-			want: codes.Unauthenticated,
-		},
-		{
-			name: "expired",
-			authorization: func(cp *controlPlane) string {
-				return bearer.Header(cp.token(time.Now().Add(-2 * testTokenLifetime)))
-			},
-			want: codes.Unavailable,
-		},
-		{
-			name:          "revoked cluster",
-			authorization: func(cp *controlPlane) string { return cp.bearer() },
-			setup:         func(s *ingesttest.State) { s.Revoked = true },
-			want:          codes.PermissionDenied,
-		},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			service, recorder, cp := newTestService(t, nil)
-			if test.setup != nil {
-				cp.Update(test.setup)
-			}
-			ctx := t.Context()
-			if authorization := test.authorization(cp); authorization != "" {
-				ctx = metadata.AppendToOutgoingContext(ctx, authorizationMetadata, authorization)
-			}
-			_, err := grpcClient(t, service).Export(ctx, testLogsRequest())
-			if got := status.Code(err); got != test.want {
-				t.Fatalf("code = %s, want %s (%v)", got, test.want, err)
-			}
-			if test.want == codes.Unavailable && !hasRetryInfo(err) {
-				t.Fatalf("retryable error %v carries no RetryInfo", err)
+			} else {
+				seconds, err := strconv.Atoi(retryAfter)
+				wait := time.Duration(seconds) * time.Second
+				if err != nil || !allowedRetryWait(wait) {
+					t.Fatalf("Retry-After = %q, want %s to %s", retryAfter, testRetryAfter/2, testRetryAfter)
+				}
+				var info errdetails.RetryInfo
+				if details := message.GetDetails(); len(details) != 1 || details[0].UnmarshalTo(&info) != nil ||
+					info.GetRetryDelay().AsDuration() != wait {
+					t.Fatalf("details = %v, want the %s wait of Retry-After", details, wait)
+				}
 			}
 			if len(recorder.received) != 0 {
 				t.Fatalf("consumer received %d requests, want none", len(recorder.received))
@@ -208,15 +157,6 @@ func TestGRPCAuthStatusMapping(t *testing.T) {
 
 func allowedRetryWait(wait time.Duration) bool {
 	return wait >= testRetryAfter/2 && wait <= testRetryAfter
-}
-
-func hasRetryInfo(err error) bool {
-	for _, detail := range status.Convert(err).Details() {
-		if info, ok := detail.(*errdetails.RetryInfo); ok && allowedRetryWait(info.GetRetryDelay().AsDuration()) {
-			return true
-		}
-	}
-	return false
 }
 
 func TestJWKSRefreshesOnAnUnknownKeyAtMostOncePerInterval(t *testing.T) {

@@ -131,11 +131,11 @@ type Platform struct {
 }
 
 type ports struct {
-	api, obsProxy, s3, clickhouse, gateway, apiReplica, otlpGRPC, otlpHTTP, registry, auth, gatewayTLS int
-	capacity, platformOTLP                                                                             int
+	api, obsProxy, s3, clickhouse, gateway, apiReplica, otlpHTTP, registry, auth, gatewayTLS int
+	capacity, platformOTLP                                                                   int
 }
 
-const portCount = 13
+const portCount = 12
 
 // New reads the run's configuration for a shard, claims its lease and reserves its ports, the
 // same ones for every run of the shard in this worktree. It starts nothing.
@@ -165,13 +165,12 @@ func New(features Features) *Platform {
 			clickhouse:   reserved[3],
 			gateway:      reserved[4],
 			apiReplica:   reserved[5],
-			otlpGRPC:     reserved[6],
-			otlpHTTP:     reserved[7],
-			registry:     reserved[8],
-			auth:         reserved[9],
-			gatewayTLS:   reserved[10],
-			capacity:     reserved[11],
-			platformOTLP: reserved[12],
+			otlpHTTP:     reserved[6],
+			registry:     reserved[7],
+			auth:         reserved[8],
+			gatewayTLS:   reserved[9],
+			capacity:     reserved[10],
+			platformOTLP: reserved[11],
 		},
 	}
 	c.portMappings = map[int]int{gatewayHTTPNodePort: p.ports.gateway, gatewayHTTPSNodePort: p.ports.gatewayTLS}

@@ -30,7 +30,7 @@ const (
 	defaultMigrationLockTTL     = 15 * time.Second
 	defaultMigrationLockRetry   = 2 * time.Second
 
-	defaultOTLPMaxRequestBytes = 4 << 20
+	defaultOTLPMaxRequestBytes = 10 << 20
 
 	defaultIngestJWKSRefreshInterval = 30 * time.Second
 	defaultIngestPlacementCacheTTL   = 30 * time.Second
@@ -57,7 +57,6 @@ type Config struct {
 	MigrationLockRetry     time.Duration
 
 	ClickHouseIngestURL string
-	OTLPGRPCPort        int
 	OTLPHTTPPort        int
 	OTLPMaxRequestBytes int
 	IngestTimeout       time.Duration
@@ -94,7 +93,6 @@ func Load() *Config {
 		MigrationLockRetry:     envconfig.PositiveDuration("MIGRATION_LOCK_RETRY_PERIOD", defaultMigrationLockRetry),
 
 		ClickHouseIngestURL: requiredStringEnv("CLICKHOUSE_INGEST_URL"),
-		OTLPGRPCPort:        envconfig.RequiredInt("OTLP_GRPC_PORT"),
 		OTLPHTTPPort:        envconfig.RequiredInt("OTLP_HTTP_PORT"),
 		OTLPMaxRequestBytes: int(envconfig.PositiveInt64("OTLP_MAX_REQUEST_BYTES", defaultOTLPMaxRequestBytes)),
 		IngestTimeout:       ingestTimeout,

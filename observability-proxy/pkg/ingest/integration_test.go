@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -27,9 +26,6 @@ import (
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	"go.uber.org/zap/zaptest"
 	"go.yaml.in/yaml/v3"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
@@ -264,32 +260,11 @@ func postOTLP(t *testing.T, endpoint, authorization string, body []byte) []byte 
 	return payload
 }
 
-func startServers(t *testing.T, service *Service) (string, ptraceotlp.GRPCClient) {
+func startServer(t *testing.T, service *Service) string {
 	t.Helper()
-	httpServer := httptest.NewServer(service.Handler())
-	t.Cleanup(httpServer.Close)
-	var lc net.ListenConfig
-	listener, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
-	grpcServer := service.GRPCServer()
-	go func() {
-		if serveErr := grpcServer.Serve(listener); serveErr != nil {
-			t.Errorf("serve grpc: %v", serveErr)
-		}
-	}()
-	t.Cleanup(grpcServer.Stop)
-	conn, err := grpc.NewClient(listener.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
-	if err != nil {
-		t.Fatalf("dial grpc: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := conn.Close(); err != nil {
-			t.Errorf("close grpc: %v", err)
-		}
-	})
-	return httpServer.URL, ptraceotlp.NewGRPCClient(conn)
+	server := httptest.NewServer(service.Handler())
+	t.Cleanup(server.Close)
+	return server.URL
 }
 
 func (f *ingestFixture) startedWriter(t *testing.T) *Writer {
@@ -324,7 +299,7 @@ func TestLogBodiesRoundTripAndRemainSearchable(t *testing.T) {
 	writer := f.startedWriter(t)
 	cp := newPlacedControlPlane(t)
 	service := newGatedService(writer.Consumers(), cp)
-	httpURL, _ := startServers(t, service)
+	httpURL := startServer(t, service)
 	reader := f.reader(t)
 	now := time.Now().UTC().Truncate(time.Second)
 	for _, tc := range []struct {
@@ -402,7 +377,7 @@ func TestOTLPIngestIsReadableThroughTheQueryPath(t *testing.T) {
 	writer := f.startedWriter(t)
 	cp := newPlacedControlPlane(t)
 	service := newGatedService(writer.Consumers(), cp)
-	httpURL, tracesClient := startServers(t, service)
+	httpURL := startServer(t, service)
 
 	now := time.Now().UTC().Truncate(time.Second)
 	logsRequest := plogotlp.NewExportRequestFromLogs(testLogs(now))
@@ -418,10 +393,11 @@ func TestOTLPIngestIsReadableThroughTheQueryPath(t *testing.T) {
 	}
 	postOTLP(t, httpURL+MetricsPath, cp.bearer(), metricsBody)
 	tracesRequest := ptraceotlp.NewExportRequestFromTraces(testTraces(now))
-	tracesCtx := metadata.AppendToOutgoingContext(t.Context(), authorizationMetadata, cp.bearer())
-	if _, err = tracesClient.Export(tracesCtx, tracesRequest); err != nil {
-		t.Fatalf("export traces over grpc: %v", err)
+	tracesBody, err := tracesRequest.MarshalProto()
+	if err != nil {
+		t.Fatalf("marshal traces: %v", err)
 	}
+	postOTLP(t, httpURL+TracesPath, cp.bearer(), tracesBody)
 
 	reader := f.reader(t)
 	start := now.Add(-testWindow)
@@ -498,7 +474,7 @@ func TestOnlyRecordsOfPlacedWorkspacesReachClickHouse(t *testing.T) {
 	writer := f.startedWriter(t)
 	cp := newPlacedControlPlane(t)
 	service := newGatedService(writer.Consumers(), cp)
-	httpURL, _ := startServers(t, service)
+	httpURL := startServer(t, service)
 
 	now := time.Now().UTC().Truncate(time.Second)
 	logs := testLogs(now)
@@ -605,7 +581,7 @@ func TestRecordsOfAWorkspaceDeletedBeforeARefetchAreRejected(t *testing.T) {
 			writer := f.startedWriter(t)
 			cp := newPlacedControlPlane(t)
 			service := newGatedService(writer.Consumers(), cp)
-			httpURL, _ := startServers(t, service)
+			httpURL := startServer(t, service)
 			now := time.Now().UTC().Truncate(time.Second)
 			priming, err := ptraceotlp.NewExportRequest().MarshalProto()
 			if err != nil {
@@ -652,7 +628,7 @@ func TestClusterLevelRowsStayOutOfTenantQueries(t *testing.T) {
 	writer := f.startedWriter(t)
 	cp := newPlacedControlPlane(t)
 	service := newGatedService(writer.Consumers(), cp)
-	httpURL, tracesClient := startServers(t, service)
+	httpURL := startServer(t, service)
 
 	now := time.Now().UTC().Truncate(time.Second)
 	logs := testLogs(now)
@@ -675,10 +651,11 @@ func TestClusterLevelRowsStayOutOfTenantQueries(t *testing.T) {
 		t.Fatalf("marshal metrics: %v", err)
 	}
 	postOTLP(t, httpURL+MetricsPath, cp.bearer(), metricsBody)
-	tracesCtx := metadata.AppendToOutgoingContext(t.Context(), authorizationMetadata, cp.bearer())
-	if _, err = tracesClient.Export(tracesCtx, ptraceotlp.NewExportRequestFromTraces(traces)); err != nil {
-		t.Fatalf("export traces: %v", err)
+	tracesBody, err := ptraceotlp.NewExportRequestFromTraces(traces).MarshalProto()
+	if err != nil {
+		t.Fatalf("marshal traces: %v", err)
 	}
+	postOTLP(t, httpURL+TracesPath, cp.bearer(), tracesBody)
 
 	for _, table := range []string{"otel_logs", "otel_traces", "otel_metrics_gauge"} {
 		var count uint64
@@ -841,7 +818,7 @@ func TestSystemTelemetryIsStoredUnderTheSystemTenant(t *testing.T) {
 	writer := f.startedWriter(t)
 	cp := newPlacedControlPlane(t)
 	service := newGatedService(writer.Consumers(), cp)
-	httpURL, _ := startServers(t, service)
+	httpURL := startServer(t, service)
 
 	now := time.Now().UTC().Truncate(time.Second)
 	body, err := plogotlp.NewExportRequestFromLogs(testLogs(now)).MarshalProto()

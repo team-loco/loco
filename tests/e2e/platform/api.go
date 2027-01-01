@@ -280,7 +280,6 @@ func (p *Platform) startObsProxy(ctx context.Context) error {
 		"CLICKHOUSE_DB=" + p.values.clickhouseDB,
 		"CLICKHOUSE_MIGRATOR_URL=" + dsn,
 		"CLICKHOUSE_INGEST_URL=" + dsn,
-		"OTLP_GRPC_PORT=" + strconv.Itoa(p.ports.otlpGRPC),
 		"OTLP_HTTP_PORT=" + strconv.Itoa(p.ports.otlpHTTP),
 		"SYSTEM_INGEST_TOKEN=" + SystemIngestToken,
 	}
@@ -311,7 +310,6 @@ func (p *Platform) startIngest(ctx context.Context, images *images) error {
 		"-e", "CONTROL_PLANE_URL=http://host.docker.internal:"+strconv.Itoa(p.ports.api),
 		"-e", "PORT="+strconv.Itoa(p.values.ingestPort),
 		"-e", "CLICKHOUSE_DB="+p.values.clickhouseDB,
-		"-e", "OTLP_GRPC_PORT="+strconv.Itoa(p.values.ingestGRPCPort),
 		"-e", "OTLP_HTTP_PORT="+strconv.Itoa(p.values.ingestHTTPPort),
 		"-e", "CLICKHOUSE_INGEST_URL="+native,
 		"-e", "CLICKHOUSE_MIGRATOR_URL="+native,

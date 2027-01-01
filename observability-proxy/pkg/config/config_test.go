@@ -24,7 +24,6 @@ const (
 	fractionalSeconds   = "1500ms"
 	testPort            = "8080"
 	testControlPlaneURL = "http://api.test"
-	testGRPCPort        = 4317
 	testHTTPPort        = 4318
 )
 
@@ -35,7 +34,6 @@ func setRequiredEnv(t *testing.T) {
 	t.Setenv("CONTROL_PLANE_URL", testControlPlaneURL)
 	t.Setenv("CLICKHOUSE_MIGRATOR_URL", testMigratorURL)
 	t.Setenv("CLICKHOUSE_INGEST_URL", testIngestURL)
-	t.Setenv("OTLP_GRPC_PORT", strconv.Itoa(testGRPCPort))
 	t.Setenv("OTLP_HTTP_PORT", strconv.Itoa(testHTTPPort))
 }
 
@@ -104,7 +102,6 @@ func TestLoadPanicsWithoutRequiredSettings(t *testing.T) {
 		"CONTROL_PLANE_URL",
 		"CLICKHOUSE_MIGRATOR_URL",
 		"CLICKHOUSE_INGEST_URL",
-		"OTLP_GRPC_PORT",
 		"OTLP_HTTP_PORT",
 	}
 	for _, name := range required {
@@ -124,7 +121,6 @@ func TestLoadPanicsOnInvalidValues(t *testing.T) {
 		"OTLP_HTTP_PORT":                    {"http"},
 		"MIGRATION_LOCK_TTL":                {"0s", "3s", "soon"},
 		"MIGRATION_LOCK_RETRY_PERIOD":       {"-1s", "8s"},
-		"OTLP_GRPC_PORT":                    {"grpc"},
 		"OTLP_MAX_REQUEST_BYTES":            {"0", "-1"},
 		"INGEST_JWKS_REFRESH_INTERVAL":      {"-1s"},
 		"INGEST_PLACEMENT_CACHE_TTL":        {"-30s"},
@@ -230,8 +226,8 @@ func TestLoadReadsIngestSettings(t *testing.T) {
 	if writer.MaxQueuedBytes < int64(cfg.OTLPMaxRequestBytes) {
 		t.Fatalf("MaxQueuedBytes = %d, below one request's %d bytes", writer.MaxQueuedBytes, cfg.OTLPMaxRequestBytes)
 	}
-	if cfg.Port != 8080 || cfg.OTLPGRPCPort != testGRPCPort || cfg.OTLPHTTPPort != testHTTPPort {
-		t.Fatalf("ports = %d, %d, %d", cfg.Port, cfg.OTLPGRPCPort, cfg.OTLPHTTPPort)
+	if cfg.Port != 8080 || cfg.OTLPHTTPPort != testHTTPPort {
+		t.Fatalf("ports = %d, %d", cfg.Port, cfg.OTLPHTTPPort)
 	}
 }
 
