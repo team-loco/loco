@@ -12,6 +12,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/team-loco/loco/internal/clip"
+	locolabels "github.com/team-loco/loco/k8sapi/labels"
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
@@ -117,12 +118,13 @@ const annotationDeploymentRevision = "deployment.kubernetes.io/revision"
 
 // stoppedReplicaSets lists the Deployment's ReplicaSets of the stopped revision and the one that
 // serves in its place: the newest ReplicaSet of another revision that still has replicas, else the
-// proven revision's. It is nil when neither exists.
+// proven revision's. The control plane releases a version's volume once a later revision is deployed, so
+// from then on the deployed revision's ReplicaSet takes the place of a proven one that mounts a volume.
+// It is nil when none exists.
 func (r *PlacementReconciler) stoppedReplicaSets(
 	ctx context.Context,
 	namespace, name string,
-	stopped *loco.StoppedRevision,
-	proven int64,
+	rollout *loco.RolloutStatus,
 ) ([]appsv1.ReplicaSet, *appsv1.ReplicaSet, error) {
 	// The revisions this reconcile recorded must be seen, so the read skips the cache.
 	sets, err := replicaSets(ctx, r.APIReader, namespace, name)
@@ -130,23 +132,34 @@ func (r *PlacementReconciler) stoppedReplicaSets(
 		return nil, nil, err
 	}
 	var current []appsv1.ReplicaSet
-	var serving, provenSet *appsv1.ReplicaSet
+	var serving, provenSet, deployedSet *appsv1.ReplicaSet
 	for i := range sets {
 		set := &sets[i]
 		switch setRevision := replicaSetRevision(set); {
-		case setRevision == stopped.PlacementRevision:
+		case setRevision == rollout.Stopped.PlacementRevision:
 			current = append(current, *set)
 		case ptr.Deref(set.Spec.Replicas, 0) > 0 &&
 			(serving == nil || deploymentRevision(set) > deploymentRevision(serving)):
 			serving = set
-		case proven != 0 && setRevision == proven:
+		case setRevision == 0:
+		case setRevision == rollout.ProvenRevision:
 			provenSet = set
+		case setRevision == rollout.DeployedRevision:
+			deployedSet = set
 		}
 	}
 	if serving != nil {
 		return current, serving, nil
 	}
+	released := rollout.DeployedRevision > rollout.ProvenRevision
+	if released && provenSet != nil && mountsVolume(provenSet) {
+		return current, deployedSet, nil
+	}
 	return current, provenSet, nil
+}
+
+func mountsVolume(set *appsv1.ReplicaSet) bool {
+	return set.Spec.Template.Labels[locolabels.LabelVolumeID] != ""
 }
 
 func deploymentRevision(set *appsv1.ReplicaSet) int64 {
