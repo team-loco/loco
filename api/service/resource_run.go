@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -20,6 +21,7 @@ import (
 
 // pinRunBuild pins the image a run update saves, or the stored one it keeps, before the update's
 // transaction: a public image resolves through its registry. It returns nil when neither names one.
+// It returns nil for a kept image whose build is unusable: a save that names no image does not check it.
 func (s *ResourceServer) pinRunBuild(
 	ctx context.Context,
 	resourceID uuid.UUID,
@@ -48,14 +50,24 @@ func (s *ResourceServer) pinRunBuild(
 	if err != nil {
 		return nil, err
 	}
-	return pinBuildSource(
+	pinned, err := pinBuildSource(
 		ctx, s.queries, s.deployments.resolver, s.deployments.registryHost, resourceID, build, platform,
 	)
+	if req.GetRun().GetBuild() == nil && unusableBuild(err) {
+		return nil, nil
+	}
+	return pinned, err
+}
+
+// unusableBuild reports whether err refuses a build that can never be deployed.
+func unusableBuild(err error) bool {
+	return errors.Is(err, errBuildNotSucceeded) || errors.Is(err, errBuildImageDeleted) ||
+		errors.Is(err, ErrBuildNotFound)
 }
 
 // updateRun saves what a service or job runs in one environment, checked the same way whether or
 // not it runs there. Each deployment that runs it there rolls out again with the saved settings;
-// where nothing runs, the next deploy runs them. pinned is the image pinRunBuild pinned.
+// where nothing runs, they are only stored. pinned is the image pinRunBuild pinned.
 func (s *ResourceServer) updateRun(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -86,7 +98,10 @@ func (s *ResourceServer) updateRun(
 		return nil, err
 	}
 	run := proto.CloneOf(req.GetRun())
-	run.Build = storedBuild(pinned)
+	run.Build = before.GetBuild()
+	if req.GetRun().GetBuild() != nil {
+		run.Build = storedBuild(pinned)
+	}
 	if proto.Equal(run, before) {
 		return map[string]audit.Change{}, nil
 	}
@@ -125,7 +140,8 @@ func (s *ResourceServer) checkRun(
 }
 
 // rollOutRun deploys each deployment running the resource in the environment again, in the regions
-// it runs, with the saved run settings and pinned, their image.
+// it runs, with the saved run settings and pinned, their image. With pinned nil each deployment
+// keeps the image it runs.
 func (s *ResourceServer) rollOutRun(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -138,9 +154,6 @@ func (s *ResourceServer) rollOutRun(
 	if err != nil || len(live) == 0 {
 		return err
 	}
-	if pinned == nil {
-		return errNothingToDeploy
-	}
 	env, err := qtx.GetEnvironmentByID(ctx, environmentID)
 	if err != nil {
 		return fmt.Errorf("get environment: %w", err)
@@ -150,7 +163,11 @@ func (s *ResourceServer) rollOutRun(
 		if decodeErr != nil {
 			return fmt.Errorf("decode deployment %s: %w", running.deployment.ID, decodeErr)
 		}
-		spec := specWithRun(snapshot, run, pinned, running.regions)
+		image := pinned
+		if image == nil {
+			image = deploymentBuild(snapshot)
+		}
+		spec := specWithRun(snapshot, run, image, running.regions)
 		if job := spec.GetJob(); job != nil {
 			// A save changes what the job runs, never when: its schedule, timeout, retries and
 			// sizes come from the stored job settings, not from a version a cancel may have left.
@@ -159,7 +176,7 @@ func (s *ResourceServer) rollOutRun(
 		input := deploymentInput{spec: spec, platform: workloadplatform.Platform(deploymentPlatform(spec))}
 		// The commit describes the image, so it stays only while the image does.
 		sha := running.deployment.CommitSha
-		if sha != nil && deploymentBuild(snapshot).GetImage() == pinned.GetImage() {
+		if sha != nil && deploymentBuild(snapshot).GetImage() == image.GetImage() {
 			input.commit = &deploymentv1.SourceCommit{Sha: *sha, Dirty: running.deployment.CommitDirty}
 		}
 		d := deploymentRequest{
@@ -171,6 +188,7 @@ func (s *ResourceServer) rollOutRun(
 			env:      env,
 			trigger:  genDb.DeploymentTriggerDeploy,
 			input:    input,
+			saved:    run,
 		}
 		if _, err = s.deployments.deploy(ctx, qtx, d); err != nil {
 			return err
