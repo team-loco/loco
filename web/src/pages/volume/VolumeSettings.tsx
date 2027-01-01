@@ -131,6 +131,8 @@ export function VolumeSettingsView({
 	const user = state?.usedBy;
 	let deleteBlocked: string | null = null;
 	if (!canDelete) deleteBlocked = NEEDS_ADMIN;
+	else if (user?.detached === true)
+		deleteBlocked = `${user.resourceName} still runs a version with this volume. Delete it once that version stops.`;
 	else if (user !== undefined) deleteBlocked = `${user.resourceName} uses this volume. Detach it first.`;
 	let deleteNote = `You can restore a deleted volume for ${retention ?? "a limited time"}.`;
 	if (deletion === "now") deleteNote = "Delete the volume and its files right away. This can't be undone.";

@@ -9,7 +9,7 @@ import { renderResource, settingsFixture } from "../settings/settings-fixture";
 
 const ROUTE = "/org/org-1/wks/ws-1/resource/res-1?env=production";
 
-function volumeFixture({ usedBy = false, deleting = false } = {}) {
+function volumeFixture({ usedBy = false, detached = false, deleting = false } = {}) {
 	const fixture = settingsFixture({ deployed: false });
 	const volume = create(ResourceSchema, {
 		id: "res-1",
@@ -29,6 +29,7 @@ function volumeFixture({ usedBy = false, deleting = false } = {}) {
 									resourceSlug: "api",
 									resourceName: "api",
 									resourceType: ResourceType.SERVICE,
+									detached,
 								},
 							}
 						: {}),
@@ -90,6 +91,12 @@ test("a preview's volume is not promised back after a delete", async () => {
 		.element(page.getByText("Delete the volume and its files right away. This can't be undone.", { exact: true }))
 		.toBeVisible();
 	await expect.element(page.getByText("You can restore", { exact: false })).not.toBeInTheDocument();
+});
+
+test("a volume still held by an older version says to wait, not to detach", async () => {
+	await renderResource(volumeFixture({ usedBy: true, detached: true }), { route: ROUTE });
+	await expect.element(page.getByText("still runs a version that uses this volume", { exact: false })).toBeVisible();
+	await expect.element(page.getByText("detach it in the settings", { exact: false })).not.toBeInTheDocument();
 });
 
 test("a volume being deleted can be restored", async () => {

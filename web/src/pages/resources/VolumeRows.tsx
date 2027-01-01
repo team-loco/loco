@@ -32,7 +32,7 @@ function UsedByCell({ row }: { row: ListRow }) {
 	if (user === undefined) return <span className="text-[12.5px] text-fg3">Not attached</span>;
 	return (
 		<CellText
-			text={user.resourceName}
+			text={user.detached ? `${user.resourceName}, detached and still running` : user.resourceName}
 			render={
 				<Link
 					to={resourcePath(orgId, workspaceId, user.resourceId, {

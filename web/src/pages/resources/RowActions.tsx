@@ -340,7 +340,11 @@ function VolumeActions({ row }: { row: ResourceRow }) {
 				>
 					<Trash2Icon />
 					<span className="flex-1">{deleting ? "Delete now" : "Delete volume"}</span>
-					{user !== undefined && <span className="text-[11.5px] text-fg3">{`Used by ${user.resourceName}`}</span>}
+					{user !== undefined && (
+						<span className="text-[11.5px] text-fg3">
+							{user.detached ? `Still running on ${user.resourceName}` : `Used by ${user.resourceName}`}
+						</span>
+					)}
 				</DropdownMenuItem>
 			</RowMenu>
 			{env !== undefined && (

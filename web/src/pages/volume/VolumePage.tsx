@@ -88,12 +88,15 @@ export function VolumePage({
 		if (user === undefined) return "Not attached";
 		if (!hasWs) return user.resourceName;
 		return (
-			<Link
-				to={resourcePath(activeOrgId, activeWorkspaceId, user.resourceId, env === null ? {} : { env })}
-				className="underline underline-offset-2"
-			>
-				{user.resourceName}
-			</Link>
+			<>
+				<Link
+					to={resourcePath(activeOrgId, activeWorkspaceId, user.resourceId, env === null ? {} : { env })}
+					className="underline underline-offset-2"
+				>
+					{user.resourceName}
+				</Link>
+				{user.detached && <span className="text-fg3"> (detached, still running)</span>}
+			</>
 		);
 	};
 
@@ -206,10 +209,16 @@ export function VolumePage({
 							},
 						]}
 					/>
-					{user !== undefined && (
+					{user !== undefined && !user.detached && (
 						<p className="m-0 text-[13px] text-fg3">
 							To delete <InlineCode>{resource.name}</InlineCode>, detach it in the settings of{" "}
 							<InlineCode>{user.resourceName}</InlineCode> first.
+						</p>
+					)}
+					{user?.detached === true && (
+						<p className="m-0 text-[13px] text-fg3">
+							<InlineCode>{user.resourceName}</InlineCode> is detached and still runs a version that uses this volume.
+							You can delete it once that version stops.
 						</p>
 					)}
 					<VolumeUsageSection resourceId={resource.id} environmentId={shown.environmentId} />
