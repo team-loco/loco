@@ -70,6 +70,7 @@ func TestDiffRolloutProblemAndScale(t *testing.T) {
 		want     []string
 	}{
 		{"scale", rolloutSnapshot{}, &agentv1.PlacementStatus{DesiredReplicas: 3}, []string{"Scaled to 3 replicas"}},
+		{"scale to one", rolloutSnapshot{}, &agentv1.PlacementStatus{DesiredReplicas: 1}, []string{"Scaled to 1 replica"}},
 		{"problem", rolloutSnapshot{}, &agentv1.PlacementStatus{Problem: problem}, []string{message}},
 		{"clear", rolloutSnapshot{Problem: problem}, &agentv1.PlacementStatus{}, []string{"Problem cleared"}},
 		{

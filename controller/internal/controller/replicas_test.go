@@ -66,18 +66,20 @@ func TestReplicaState(t *testing.T) {
 		t.Fatal("unknown readiness")
 	}
 	for _, tt := range []struct {
+		phase                 corev1.PodPhase
 		reason, message, want string
+		state                 loco.ReplicaState
 	}{
-		{"", "", "Pending"},
-		{"Preempted", "", "Pending: Preempted"},
-		{"", "waiting for a volume", "Pending: waiting for a volume"},
-		{"Preempted", "by a higher priority pod", "Pending: Preempted by a higher priority pod"},
+		{corev1.PodPending, "", "", "", loco.ReplicaStarting},
+		{corev1.PodPending, "", "waiting for a volume", "waiting for a volume", loco.ReplicaStarting},
+		{corev1.PodFailed, "", "", "Failed", loco.ReplicaUnknown},
+		{corev1.PodFailed, "Preempted", "by another pod", "Failed: Preempted by another pod", loco.ReplicaUnknown},
 	} {
 		p = base.DeepCopy()
 		p.Status.Conditions = p.Status.Conditions[:1]
-		p.Status.Phase, p.Status.Reason, p.Status.Message = corev1.PodPending, tt.reason, tt.message
-		if got := replicaState(p, nil, now).Detail; got != tt.want {
-			t.Fatalf("detail = %q, want %q", got, tt.want)
+		p.Status.Phase, p.Status.Reason, p.Status.Message = tt.phase, tt.reason, tt.message
+		if got := replicaState(p, nil, now); got.State != tt.state || got.Detail != tt.want {
+			t.Fatalf("%s: state=%s detail=%q, want %s %q", tt.phase, got.State, got.Detail, tt.state, tt.want)
 		}
 	}
 	for _, tt := range []struct {
