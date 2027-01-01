@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
 	addBelow,
-	countChanges,
+	differs,
 	growWidget,
 	removeWidget,
 	settle,
@@ -25,7 +25,6 @@ const boxes = (widgets: readonly DashboardWidget[]) =>
 
 /** A tile above a map and a list side by side. */
 const layout = [widget("tile", [0, 0, 6, 5], "requests"), widget("map", [0, 5, 14, 9]), widget("list", [14, 5, 10, 9])];
-const none = new Set<string>();
 
 /** The layout with one widget dropped at a place. */
 function drop(widgets: readonly DashboardWidget[], id: string, x: number, y: number) {
@@ -116,26 +115,14 @@ describe("the arrow keys", () => {
 	});
 });
 
-describe("counting changes", () => {
-	const moved = withLayout(
-		layout,
-		toLayout(layout).map((item) => ({ ...item, y: item.i === "tile" ? 9 : 0 })),
-	);
-
-	test("a moved widget counts, and those it pushed do not", () => {
-		expect(countChanges(layout, moved, new Set(["tile"]))).toBe(1);
-		expect(countChanges(layout, moved, new Set(["tile", "map"]))).toBe(2);
-		expect(countChanges(layout, layout, new Set(["tile"]))).toBe(0);
-	});
-
-	test("a widget put back counts once while the others are still displaced", () => {
-		const back = moved.map((w) => (w.id === "tile" ? layout[0]! : w));
-		expect(countChanges(layout, back, new Set(["tile"]))).toBe(1);
-	});
-
-	test("added, removed and edited widgets count once each", () => {
-		const edited = { ...layout[1]!, rangeSeconds: 3600 };
-		const added = widget("new", [0, 30, 6, 5]);
-		expect(countChanges(layout, [edited, layout[2]!, added], none)).toBe(3);
+describe("telling whether a layout changed", () => {
+	test("a moved, edited, added or removed widget differs, and one put back does not", () => {
+		const moved = stepWidget(layout, "tile", 1, 0);
+		expect(differs(layout, moved)).toBe(true);
+		expect(differs(layout, stepWidget(moved, "tile", -1, 0))).toBe(false);
+		expect(differs(layout, [{ ...layout[0]!, rangeSeconds: 3600 }, ...layout.slice(1)])).toBe(true);
+		expect(differs(layout, [...layout, widget("new", [0, 30, 6, 5])])).toBe(true);
+		expect(differs(layout, layout.slice(1))).toBe(true);
+		expect(differs(layout, [widget("new", [0, 0, 6, 5], "requests"), ...layout.slice(1)])).toBe(true);
 	});
 });

@@ -93,14 +93,11 @@ export function CustomizeGrid({
 	scope,
 	disabled,
 	onEdit,
-	onPlace,
 }: {
 	widgets: readonly DashboardWidget[];
 	scope: DashboardScope;
 	disabled: boolean;
 	onEdit: Edit;
-	/** An edit of the place or size of one widget. */
-	onPlace: (id: string, change: (draft: DashboardWidget[]) => DashboardWidget[]) => void;
 }) {
 	const { width, containerRef, mounted } = useContainerWidth({ measureBeforeMount: true });
 	// The widget whose settings are open.
@@ -126,7 +123,7 @@ export function CustomizeGrid({
 	};
 	const letGo = (layout: Layout, _from: LayoutItem | null, item: LayoutItem | null) => {
 		heldRef.current = undefined;
-		if (item !== null) onPlace(item.i, (draft) => withLayout(draft, settle(layout)));
+		if (item !== null) onEdit((draft) => withLayout(draft, settle(layout)));
 	};
 	const [compactor] = useState(() => ({
 		type: null,
@@ -143,7 +140,7 @@ export function CustomizeGrid({
 		if (step === undefined) return;
 		event.preventDefault();
 		const edit = event.shiftKey ? growWidget : stepWidget;
-		onPlace(id, (draft) => edit(draft, id, ...step));
+		onEdit((draft) => edit(draft, id, ...step));
 	};
 	const toolbar = (widget: DashboardWidget) => {
 		const label = labels.get(widget.id)!;

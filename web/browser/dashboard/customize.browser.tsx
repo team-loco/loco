@@ -32,7 +32,7 @@ const names = () =>
 		.elements()
 		.map((element) => element.getAttribute("aria-label")!.replace(/ widget$/, ""));
 const section = (name: string) => page.getByRole("region", { name, exact: true });
-const bar = () => page.getByText(/unsaved changes?$/);
+const bar = () => page.getByText("Unsaved changes", { exact: true });
 const saved = (api: FakeApi) => api.preferences.dashboards.get("env-1");
 const kinds = (widgets: DashboardWidget[] | undefined) => widgets?.map((w) => w.settings.case);
 const pick = (...ids: string[]) => ids.map((id) => widgetDefaults(true).find((w) => w.id === id)!);
@@ -54,7 +54,7 @@ test("a saved layout is what the next load draws", async () => {
 	const { api } = await customize();
 	expect(names()).toEqual(DEFAULT_NAMES);
 	await button("Remove Errors").click();
-	await expect.element(bar()).toMatchTextContent("1 unsaved change");
+	await expect.element(bar()).toBeVisible();
 	await button("Save").click();
 	await expect.element(button("Dashboard actions")).toBeVisible();
 	await expect.element(page.getByRole("group", { name: /^Errors: / })).not.toBeInTheDocument();
@@ -117,7 +117,7 @@ test("a tile dragged to the left of a wide widget stays there after a reload", a
 	const from = centre(button("Move Requests").element());
 	const target = box(widget("Builds").element());
 	await drag(from, { x: from.x, y: target.top + 60 });
-	await expect.element(bar()).toMatchTextContent("1 unsaved change");
+	await expect.element(bar()).toBeVisible();
 	await button("Save").click();
 	await expect.element(button("Dashboard actions")).toBeVisible();
 
@@ -183,6 +183,30 @@ test("the arrow keys move a widget, and with Shift resize it", async () => {
 	await expect.poll(() => place(api, "builds")).toEqual([1, 7, 13, 10]);
 });
 
+test("Before shows the layout the changes started from, and After brings them back", async () => {
+	const api = dashboardApi();
+	api.preferences.dashboards.set("env-1", [at("builds", 0, 0, 12, 9), at("jobs", 12, 0, 12, 9)]);
+	await customize(api);
+	const start = box(widget("Builds").element());
+	button("Move Builds").element().focus();
+	await userEvent.keyboard("{Shift>}{ArrowDown}{/Shift}");
+	await button("Remove Jobs").click();
+
+	await button("Before").click();
+	await expect.element(section("Jobs")).toBeVisible();
+	expect(box(section("Builds").element()).height).toBeCloseTo(start.height, 0);
+	await expect.element(button("Move Builds")).not.toBeInTheDocument();
+	await expect.element(button("Add widget")).toBeDisabled();
+	await expect.element(button("Save")).toBeDisabled();
+
+	await button("After").click();
+	await expect.element(widget("Builds")).toBeVisible();
+	await expect.element(section("Jobs")).not.toBeInTheDocument();
+	await button("Save").click();
+	await expect.poll(() => place(api, "builds")).toEqual([0, 0, 12, 10]);
+	expect(saved(api)).toHaveLength(1);
+});
+
 test("narrow windows stack the widgets, which can still be removed", async () => {
 	const api = dashboardApi();
 	api.preferences.dashboards.set("env-1", [at("builds", 0, 0, 12, 9), at("jobs", 12, 0, 12, 7)]);
@@ -191,7 +215,7 @@ test("narrow windows stack the widgets, which can still be removed", async () =>
 	expect(box(widget("Jobs").element()).top).toBeGreaterThan(box(widget("Builds").element()).bottom);
 	await expect.element(button("Move Jobs")).not.toBeInTheDocument();
 	await button("Remove Jobs").click();
-	await expect.element(bar()).toMatchTextContent("1 unsaved change");
+	await expect.element(bar()).toBeVisible();
 });
 
 test("a kind is added twice, each widget under its own id", async () => {
@@ -202,7 +226,7 @@ test("a kind is added twice, each widget under its own id", async () => {
 	await sheet.getByRole("button", { name: "Add Deployments", exact: true }).click();
 	await expect.element(sheet).toMatchTextContent("3 on the dashboard");
 	await userEvent.keyboard("{Escape}");
-	await expect.element(bar()).toMatchTextContent("2 unsaved changes");
+	await expect.element(bar()).toBeVisible();
 	await expect.element(widget("Deployments 3")).toBeVisible();
 	await button("Save").click();
 	await expect.element(button("Dashboard actions")).toBeVisible();
@@ -237,7 +261,7 @@ test("a failed save keeps the draft and says why", async () => {
 	await button("Save").click();
 	await expect.element(page.getByRole("alert")).toMatchTextContent("Couldn’t save your layout");
 	await expect.element(widget("Jobs")).not.toBeInTheDocument();
-	await expect.element(bar()).toMatchTextContent("1 unsaved change");
+	await expect.element(bar()).toBeVisible();
 	await button("Discard").click();
 	await expect.element(section("Jobs")).toBeVisible();
 	await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
@@ -263,7 +287,7 @@ test("a failed refresh of the workspace keeps the draft", async () => {
 	await queryClient.invalidateQueries();
 	expect(api.requests(WorkspaceService, "getWorkspace").length).toBeGreaterThan(1);
 	await button("Remove Builds").click();
-	await expect.element(bar()).toMatchTextContent("2 unsaved changes");
+	await expect.element(bar()).toBeVisible();
 });
 
 for (const [name, code] of [
@@ -296,7 +320,7 @@ test("an edited draft counts its own changes after a save from elsewhere", async
 	await button("Remove Jobs").click();
 	api.preferences.dashboards.set("env-1", pick("builds"));
 	await queryClient.invalidateQueries();
-	await expect.element(bar()).toMatchTextContent("1 unsaved change");
+	await expect.element(bar()).toBeVisible();
 	expect(names()).toEqual(DEFAULT_NAMES.filter((name) => name !== "Jobs"));
 	await button("Save").click();
 	await expect.poll(() => saved(api)).toHaveLength(DEFAULT_COUNT - 1);
@@ -314,7 +338,7 @@ test("leaving while a save is under way asks first", async () => {
 	await expect.element(dialog).toBeVisible();
 	held.fail(new ConnectError("store is down", Code.Unavailable));
 	await dialog.getByRole("button", { name: "Keep editing" }).click();
-	await expect.element(bar()).toMatchTextContent("1 unsaved change");
+	await expect.element(bar()).toBeVisible();
 });
 
 test("a failed reset says so", async () => {
@@ -392,7 +416,7 @@ test("an empty layout offers to add a widget", async () => {
 	await button("Add Builds").click();
 	await userEvent.keyboard("{Escape}");
 	await expect.element(widget("Builds")).toBeVisible();
-	await expect.element(bar()).toMatchTextContent("1 unsaved change");
+	await expect.element(bar()).toBeVisible();
 });
 
 test("the range switch shows only while a widget follows it", async () => {

@@ -26,7 +26,7 @@ const GONE = "00000000-0000-4000-8000-0000000000ff";
 const button = (name: string | RegExp) => page.getByRole("button", { name, exact: true });
 const section = (name: string) => page.getByRole("region", { name, exact: true });
 const card = (name: string) => page.getByRole("group", { name: new RegExp(`^${name}: `) });
-const bar = () => page.getByText(/unsaved changes?$/);
+const bar = () => page.getByText("Unsaved changes", { exact: true });
 
 function widget(
 	id: string,
@@ -71,7 +71,7 @@ test("settings are a draft: the preview obeys them, and Save stores them", async
 	await startCustomizing();
 	await button("Builds settings").click();
 	await button("Failed only").click();
-	await expect.element(bar()).toMatchTextContent("1 unsaved change");
+	await expect.element(bar()).toBeVisible();
 	await expect.poll(() => fake.requests(BuildService, "listBuilds").at(-1)?.statuses).toEqual([BuildStatus.FAILED]);
 	await button("Close").click();
 	await expect.element(section("Builds")).toMatchTextContent("No failed builds in production");

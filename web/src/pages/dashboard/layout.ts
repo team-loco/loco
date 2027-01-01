@@ -140,27 +140,14 @@ export function growWidget(widgets: readonly DashboardWidget[], id: string, colu
 	return withLayout(widgets, settle(layout, { ...from, w, h }));
 }
 
-const unplaced = (widget: DashboardWidget) => ({ ...widget, x: 0, y: 0, width: 0, height: 0 });
-
-const same = (a: DashboardWidget, b: DashboardWidget) => equals(DashboardWidgetSchema, a, b);
-
-/**
- * How many widgets the person changed. Moving one pushes others, which count only when the person moved or resized them
- * too: `placed` holds the ones they did.
- */
-export function countChanges(
-	saved: readonly DashboardWidget[],
-	draft: readonly DashboardWidget[],
-	placed: ReadonlySet<string>,
-): number {
-	const before = new Map(saved.map((widget) => [widget.id, widget]));
-	const after = new Set(draft.map((widget) => widget.id));
-	const changed = draft.filter((widget) => {
-		const old = before.get(widget.id);
-		if (old === undefined) return true;
-		return placed.has(widget.id) ? !same(widget, old) : !same(unplaced(widget), unplaced(old));
-	}).length;
-	const removed = saved.filter((widget) => !after.has(widget.id)).length;
-	const pushed = draft.some((widget) => !same(widget, before.get(widget.id) ?? widget));
-	return changed + removed || Number(pushed);
+/** Whether the two layouts hold other widgets, or the same ones with another place, size or setting. */
+export function differs(a: readonly DashboardWidget[], b: readonly DashboardWidget[]): boolean {
+	const others = new Map(b.map((widget) => [widget.id, widget]));
+	return (
+		a.length !== b.length ||
+		a.some((widget) => {
+			const other = others.get(widget.id);
+			return other === undefined || !equals(DashboardWidgetSchema, widget, other);
+		})
+	);
 }

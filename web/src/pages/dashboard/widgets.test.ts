@@ -2,7 +2,7 @@ import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import { DashboardWidgetSchema, ErrorStatuses, type DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
 import { describe, expect, test } from "bun:test";
 
-import { countChanges as count } from "./layout";
+import { differs } from "./layout";
 import {
 	namedResources,
 	pickSetting,
@@ -13,8 +13,6 @@ import {
 	withRange,
 	withSetting,
 } from "./widgets";
-
-const countChanges = (saved: DashboardWidget[], draft: DashboardWidget[]) => count(saved, draft, new Set());
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -44,10 +42,10 @@ describe("editing a widget", () => {
 
 	test("counts as a change until it is put back", () => {
 		const resourced = withSetting(errors, "resourceIds", ["a"]);
-		expect(countChanges([errors], [resourced])).toBe(1);
-		expect(countChanges([errors], [withSetting(resourced, "resourceIds", [])])).toBe(0);
-		expect(countChanges([errors], [withRange(errors, 3600)])).toBe(1);
-		expect(countChanges([errors], [withRange(withRange(errors, 3600), undefined)])).toBe(0);
+		expect(differs([errors], [resourced])).toBe(true);
+		expect(differs([errors], [withSetting(resourced, "resourceIds", [])])).toBe(false);
+		expect(differs([errors], [withRange(errors, 3600)])).toBe(true);
+		expect(differs([errors], [withRange(withRange(errors, 3600), undefined)])).toBe(false);
 	});
 
 	test("names the resources of whichever setting lists them", () => {
