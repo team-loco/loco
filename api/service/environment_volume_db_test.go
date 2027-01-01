@@ -78,6 +78,32 @@ func TestAnAddedServiceGetsItsOwnEmptyVolume(t *testing.T) {
 	}
 }
 
+func TestAnAddedServicesVolumeIsEmptyWhenTheSourceWasRestored(t *testing.T) {
+	t.Parallel()
+	f := newBackedUpVolume(t)
+	restored, err := f.restore(t, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.volumeID = restored
+	f.attach(t)
+	if f.placedVolumeSpec(t, f.clusterID).RestoreFrom == nil {
+		t.Fatal("the source volume has no backup to start from")
+	}
+	staging := f.addStagingEnvironment(t)
+	if err = f.addTo(t, staging); err != nil {
+		t.Fatalf("add the service to staging: %v", err)
+	}
+	f.envID = staging
+	volume := f.environment(t).GetSpec().GetVolume()
+	if want := (&deploymentv1.VolumeSpec{Region: testRegion, SizeGib: testVolumeSize}); !proto.Equal(volume, want) {
+		t.Errorf("settings in staging = %v, want %v", volume, want)
+	}
+	if from := f.placedVolumeSpec(t, f.clusterID).RestoreFrom; from != nil {
+		t.Errorf("the disk in staging starts from %+v, want it empty", from)
+	}
+}
+
 func TestAServiceNotAddedForItsVolumeLeavesNothing(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
