@@ -163,6 +163,7 @@ type Querier interface {
 	DeleteResource(ctx context.Context, id uuid.UUID) error
 	DeleteResourceDomain(ctx context.Context, id uuid.UUID) error
 	DeleteResourceEnvironment(ctx context.Context, arg DeleteResourceEnvironmentParams) (int64, error)
+	DeleteResourceEnvironmentDeployments(ctx context.Context, arg DeleteResourceEnvironmentDeploymentsParams) error
 	DeleteSecrets(ctx context.Context, arg DeleteSecretsParams) ([]string, error)
 	// Deletes the environment's own secrets whose names are not in keep; bucket keys stay.
 	DeleteSecretsExcept(ctx context.Context, arg DeleteSecretsExceptParams) ([]string, error)
@@ -551,6 +552,8 @@ type Querier interface {
 	LockOrgForSuspension(ctx context.Context, id uuid.UUID) (Organization, error)
 	LockOrgForUpdate(ctx context.Context, id uuid.UUID) (Organization, error)
 	LockOrgResources(ctx context.Context, orgID uuid.UUID) error
+	// Orders the transactions that create or grow an organization's volumes.
+	LockOrgVolumeStorage(ctx context.Context, arg LockOrgVolumeStorageParams) error
 	LockOrgWorkspacesForDeletion(ctx context.Context, orgID uuid.UUID) error
 	LockPlacementResource(ctx context.Context, arg LockPlacementResourceParams) (uuid.UUID, error)
 	// Held for the session: a pull request's preview update spans transactions and GitHub calls.

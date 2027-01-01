@@ -104,7 +104,7 @@ type ResourceServer struct {
 	clusterSilentAfter time.Duration
 	counts             *configv1.CountLimits
 	purges             *purge.Queue
-	placer             *BucketPlacer
+	placer             *StoragePlacer
 	// deployments pins the images run settings name and rolls saved run settings out.
 	deployments *DeploymentServer
 }
@@ -119,7 +119,7 @@ func NewResourceServer(
 	counts *configv1.CountLimits,
 	clickhouse *chClient.Client,
 	purges *purge.Queue,
-	placer *BucketPlacer,
+	placer *StoragePlacer,
 	deployments *DeploymentServer,
 ) *ResourceServer {
 	return &ResourceServer{
@@ -854,6 +854,8 @@ func (s *ResourceServer) ListRegions(
 				Name:   cluster.Name,
 				Builds: runsBuilds(cluster.Role),
 			},
+			Volumes:                cluster.Volumes,
+			VolumeLargestFreeBytes: cluster.VolumeLargestFreeBytes,
 		})
 	}
 	return &resourcev1.ListRegionsResponse{Regions: regions}, nil

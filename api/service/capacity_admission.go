@@ -140,8 +140,9 @@ func clusterRoom(ctx context.Context, q genDb.Querier, clusterID uuid.UUID) (cap
 // regions ran before the canceled deployment, whose room is already taken.
 func admitDeployment(ctx context.Context, qtx *genDb.Queries, d newDeployment) (map[uuid.UUID]admission, error) {
 	admitted := make(map[uuid.UUID]admission, len(d.targets))
-	// A bucket's pod size is a setting of its worker cluster, which the API does not size.
-	if d.restores || d.bucket != nil {
+	// A bucket's pod size is a setting of its worker cluster, which the API does not size, and a volume
+	// runs nothing.
+	if d.restores || d.storage != nil {
 		return admitted, nil
 	}
 	running, err := qtx.ListRunningPlacements(ctx, genDb.ListRunningPlacementsParams{

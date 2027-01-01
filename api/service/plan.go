@@ -65,7 +65,7 @@ type PlanServer struct {
 	silentAfter  time.Duration
 	counts       *configv1.CountLimits
 	purges       *purge.Queue
-	placer       *BucketPlacer
+	placer       *StoragePlacer
 	// github is nil on a server without the GitHub App.
 	github *githubapp.App
 	builds buildRecorder
@@ -89,7 +89,7 @@ func NewPlanServer(
 	github *githubapp.App,
 	builds BuildConfig,
 	jobs *river.Client[pgx.Tx],
-	placer *BucketPlacer,
+	placer *StoragePlacer,
 ) *PlanServer {
 	return &PlanServer{
 		placer:       placer,

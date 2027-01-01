@@ -65,7 +65,7 @@ type applier struct {
 	// deleted lists the resources the operations deleted, whose telemetry the apply purges.
 	deleted []uuid.UUID
 	counts  limits.Effective
-	placer  *BucketPlacer
+	placer  *StoragePlacer
 	// bucketKeys is the environment's data key, unwrapped when the operations add buckets.
 	bucketKeys bucketKeys
 	// referencesStale is set once an operation adds a bucket, whose outputs resolved lacks.

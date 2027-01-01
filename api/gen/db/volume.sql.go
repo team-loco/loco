@@ -30,6 +30,20 @@ func (q *Queries) AttachVolume(ctx context.Context, arg AttachVolumeParams) erro
 	return err
 }
 
+const deleteResourceEnvironmentDeployments = `-- name: DeleteResourceEnvironmentDeployments :exec
+DELETE FROM deployment_requests WHERE resource_id = $1 AND environment_id = $2
+`
+
+type DeleteResourceEnvironmentDeploymentsParams struct {
+	ResourceID    uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+}
+
+func (q *Queries) DeleteResourceEnvironmentDeployments(ctx context.Context, arg DeleteResourceEnvironmentDeploymentsParams) error {
+	_, err := q.db.Exec(ctx, deleteResourceEnvironmentDeployments, arg.ResourceID, arg.EnvironmentID)
+	return err
+}
+
 const detachVolume = `-- name: DetachVolume :exec
 DELETE FROM volume_mounts WHERE resource_id = $1 AND environment_id = $2
 `
@@ -215,10 +229,26 @@ func (q *Queries) ListVolumeUsers(ctx context.Context, volumeIds []uuid.UUID) ([
 	return items, nil
 }
 
+const lockOrgVolumeStorage = `-- name: LockOrgVolumeStorage :exec
+SELECT pg_advisory_xact_lock($1::int, hashtext($2::uuid::text))
+`
+
+type LockOrgVolumeStorageParams struct {
+	Class int32     `json:"class"`
+	OrgID uuid.UUID `json:"orgId"`
+}
+
+// Orders the transactions that create or grow an organization's volumes.
+func (q *Queries) LockOrgVolumeStorage(ctx context.Context, arg LockOrgVolumeStorageParams) error {
+	_, err := q.db.Exec(ctx, lockOrgVolumeStorage, arg.Class, arg.OrgID)
+	return err
+}
+
 const lockVolume = `-- name: LockVolume :one
 SELECT r.id, r.slug, r.name, re.spec, re.revision, re.volume_delete_after, p.cluster_id, COALESCE(p.region, '')::text AS region,
        (cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat,
-           $1::float8) IS TRUE)::boolean AS cluster_available
+           $1::float8) IS TRUE)::boolean AS cluster_available,
+       COALESCE(c.volumes, false)::boolean AS cluster_volumes, c.volume_largest_free_bytes
 FROM resource_environments re
 JOIN resources r ON r.id = re.resource_id
 LEFT JOIN placements p ON p.resource_id = re.resource_id AND p.environment_id = re.environment_id
@@ -236,15 +266,17 @@ type LockVolumeParams struct {
 }
 
 type LockVolumeRow struct {
-	ID                uuid.UUID  `json:"id"`
-	Slug              string     `json:"slug"`
-	Name              string     `json:"name"`
-	Spec              []byte     `json:"spec"`
-	Revision          int64      `json:"revision"`
-	VolumeDeleteAfter *time.Time `json:"volumeDeleteAfter"`
-	ClusterID         *uuid.UUID `json:"clusterId"`
-	Region            string     `json:"region"`
-	ClusterAvailable  bool       `json:"clusterAvailable"`
+	ID                     uuid.UUID  `json:"id"`
+	Slug                   string     `json:"slug"`
+	Name                   string     `json:"name"`
+	Spec                   []byte     `json:"spec"`
+	Revision               int64      `json:"revision"`
+	VolumeDeleteAfter      *time.Time `json:"volumeDeleteAfter"`
+	ClusterID              *uuid.UUID `json:"clusterId"`
+	Region                 string     `json:"region"`
+	ClusterAvailable       bool       `json:"clusterAvailable"`
+	ClusterVolumes         bool       `json:"clusterVolumes"`
+	VolumeLargestFreeBytes *int64     `json:"volumeLargestFreeBytes"`
 }
 
 // The volume in one environment with its placement and whether that cluster takes deploys. The lock
@@ -262,6 +294,8 @@ func (q *Queries) LockVolume(ctx context.Context, arg LockVolumeParams) (LockVol
 		&i.ClusterID,
 		&i.Region,
 		&i.ClusterAvailable,
+		&i.ClusterVolumes,
+		&i.VolumeLargestFreeBytes,
 	)
 	return i, err
 }

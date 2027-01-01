@@ -43,18 +43,18 @@ type newDeployment struct {
 	service *deploymentv1.ServiceDeploymentSpec
 	// job is set in place of service for a job.
 	job *deploymentv1.JobDeploymentSpec
-	// bucket is set in place of service for a bucket, which runs on bucketPlatform.
-	bucket         *deploymentv1.BucketSpec
-	bucketPlatform string
-	resolved       varref.Resolved
-	targets        []placementTarget
-	render         func(spec *deploymentv1.DeploymentSpec, deploymentID uuid.UUID, region string) ([]byte, error)
-	restores       bool
+	// storage is set in place of service for a bucket or volume, which runs on storagePlatform.
+	storage         *deploymentv1.DeploymentSpec
+	storagePlatform string
+	resolved        varref.Resolved
+	targets         []placementTarget
+	render          func(spec *deploymentv1.DeploymentSpec, deploymentID uuid.UUID, region string) ([]byte, error)
+	restores        bool
 	// run is what the deployment stores as the resource's run settings. A deployment someone asked
 	// for, by a deploy, redeploy, rollback, push or apply, sets it. A region rollout, a scale and a
 	// cancel leave it nil and the stored settings as they are.
 	run *resourcev1.RunSettings
-	// placed marks targets that already hold the resource, such as a bucket's cluster, which takes
+	// placed marks targets that already hold the resource, such as a bucket's or volume's cluster, which takes
 	// the new placement even while paused.
 	placed bool
 }
@@ -211,8 +211,8 @@ func createDeployment(
 }
 
 func (d newDeployment) spec() *deploymentv1.DeploymentSpec {
-	if d.bucket != nil {
-		return &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Bucket{Bucket: d.bucket}}
+	if d.storage != nil {
+		return d.storage
 	}
 	if d.job != nil {
 		return &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Job{Job: d.job}}
@@ -221,8 +221,11 @@ func (d newDeployment) spec() *deploymentv1.DeploymentSpec {
 }
 
 func (d newDeployment) specJSON() ([]byte, error) {
-	if d.bucket != nil {
-		return deploymentSpecJSON(d.bucket)
+	if volume := d.storage.GetVolume(); volume != nil {
+		return deploymentSpecJSON(volume)
+	}
+	if bucket := d.storage.GetBucket(); bucket != nil {
+		return deploymentSpecJSON(bucket)
 	}
 	if d.job != nil {
 		return deploymentSpecJSON(d.job)
@@ -246,8 +249,8 @@ func (d newDeployment) build() *deploymentv1.BuildSource {
 }
 
 func (d newDeployment) platform() string {
-	if d.bucket != nil {
-		return d.bucketPlatform
+	if d.storage != nil {
+		return d.storagePlatform
 	}
 	if d.job != nil {
 		return d.job.GetPlatform()
@@ -566,6 +569,13 @@ func (r placementRenderer) placementSpec(
 			BucketName:  r.bucket.BucketName,
 			ExpiryRules: bucketExpiryRules(deploymentSpec.GetBucket().GetExpiryRules()),
 			CORSRules:   bucketCORSRules(deploymentSpec.GetBucket().GetCorsRules()),
+		}
+
+	case genDb.ResourceTypeVolume:
+		appSpec.Type = locoControllerV1.ResourceTypeVolume
+		appSpec.Disk = ""
+		appSpec.VolumeSpec = &locoControllerV1.VolumeSpec{
+			Size: fmt.Sprintf("%dGi", deploymentSpec.GetVolume().GetSizeGib()),
 		}
 
 	default:

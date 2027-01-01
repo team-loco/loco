@@ -172,9 +172,10 @@ func (q *Queries) GetWorkspaceOrganizationIDByResourceID(ctx context.Context, id
 }
 
 const listClusterRegions = `-- name: ListClusterRegions :many
-SELECT id, name, role, region, health_status, available
+SELECT id, name, role, region, health_status, available, volumes, volume_largest_free_bytes
 FROM (
     SELECT DISTINCT ON (r.code) c.id, c.name, c.role, r.code AS region, h.health_status,
+           c.volumes, c.volume_largest_free_bytes,
            (cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat,
                $1::float8) IS TRUE)::boolean AS available
     FROM regions r JOIN clusters c ON c.region = r.code
@@ -194,12 +195,14 @@ type ListClusterRegionsParams struct {
 }
 
 type ListClusterRegionsRow struct {
-	ID           uuid.UUID   `json:"id"`
-	Name         string      `json:"name"`
-	Role         ClusterRole `json:"role"`
-	Region       string      `json:"region"`
-	HealthStatus *string     `json:"healthStatus"`
-	Available    bool        `json:"available"`
+	ID                     uuid.UUID   `json:"id"`
+	Name                   string      `json:"name"`
+	Role                   ClusterRole `json:"role"`
+	Region                 string      `json:"region"`
+	HealthStatus           *string     `json:"healthStatus"`
+	Available              bool        `json:"available"`
+	Volumes                bool        `json:"volumes"`
+	VolumeLargestFreeBytes *int64      `json:"volumeLargestFreeBytes"`
 }
 
 func (q *Queries) ListClusterRegions(ctx context.Context, arg ListClusterRegionsParams) ([]ListClusterRegionsRow, error) {
@@ -218,6 +221,8 @@ func (q *Queries) ListClusterRegions(ctx context.Context, arg ListClusterRegions
 			&i.Region,
 			&i.HealthStatus,
 			&i.Available,
+			&i.Volumes,
+			&i.VolumeLargestFreeBytes,
 		); err != nil {
 			return nil, err
 		}

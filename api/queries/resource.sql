@@ -67,9 +67,10 @@ WHERE cluster_is_eligible(is_active, removed_at, health_status, last_heartbeat, 
 ORDER BY region ASC, is_default DESC, created_at ASC, id;
 
 -- name: ListClusterRegions :many
-SELECT id, name, role, region, health_status, available
+SELECT id, name, role, region, health_status, available, volumes, volume_largest_free_bytes
 FROM (
     SELECT DISTINCT ON (r.code) c.id, c.name, c.role, r.code AS region, h.health_status,
+           c.volumes, c.volume_largest_free_bytes,
            (cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat,
                sqlc.arg(silent_after_seconds)::float8) IS TRUE)::boolean AS available
     FROM regions r JOIN clusters c ON c.region = r.code

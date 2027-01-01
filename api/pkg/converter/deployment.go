@@ -27,7 +27,7 @@ var (
 )
 
 // DeserializeResourceSpec deserializes a ResourceSpec from the JSON bytes stored in the database.
-// Only services, jobs and buckets have a spec; any other type is an error.
+// Only services, jobs, buckets and volumes have a spec; any other type is an error.
 //
 //nolint:dupl // DeserializeDeploymentSpec reads the deployment messages of the same types.
 func DeserializeResourceSpec(specBytes []byte, resourceType genDb.ResourceType) (*resourcev1.ResourceSpec, error) {
@@ -50,6 +50,12 @@ func DeserializeResourceSpec(specBytes []byte, resourceType genDb.ResourceType) 
 			return nil, err
 		}
 		return &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Bucket{Bucket: &bucket}}, nil
+	case genDb.ResourceTypeVolume:
+		var volume deploymentv1.VolumeSpec
+		if err := unmarshalInto(specBytes, &volume); err != nil {
+			return nil, err
+		}
+		return &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Volume{Volume: &volume}}, nil
 	default:
 		return nil, fmt.Errorf("unsupported resource type: %s", resourceType)
 	}
@@ -82,6 +88,12 @@ func DeserializeDeploymentSpec(
 			return nil, err
 		}
 		return &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Bucket{Bucket: &bucket}}, nil
+	case genDb.ResourceTypeVolume:
+		var volume deploymentv1.VolumeSpec
+		if err := unmarshalInto(specBytes, &volume); err != nil {
+			return nil, err
+		}
+		return &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Volume{Volume: &volume}}, nil
 	default:
 		return nil, fmt.Errorf("unsupported resource type: %s", resourceType)
 	}

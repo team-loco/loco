@@ -173,6 +173,10 @@ service ResourceService {
   // RestoreVolume keeps a volume that DeleteVolume or a loco.yaml apply deleted less than 48 hours
   // ago. It fails with FailedPrecondition when the volume is not being deleted.
   rpc RestoreVolume(RestoreVolumeRequest) returns (RestoreVolumeResponse);
+  // ListVolumeUsage returns how full volumes of one environment were when last measured. A volume is
+  // measured while a service or job mounts it; one never measured in the last 30 days is left out,
+  // and so is one the caller cannot read.
+  rpc ListVolumeUsage(ListVolumeUsageRequest) returns (ListVolumeUsageResponse);
 }
 
 // RoutingConfig defines routing configuration for a resource. A service without a port is a
@@ -719,6 +723,10 @@ message RegionInfo {
   // the cluster the health status and availability describe; the region's deploys land on it
   // while its health status is healthy and its availability is not offline
   RegionCluster cluster = 5;
+  // Whether that cluster has storage for volumes.
+  bool volumes = 6;
+  // The largest volume that fits on that cluster, as it last reported. Unset when it does not know.
+  optional int64 volume_largest_free_bytes = 7;
 }
 
 // RegionCluster is the cluster that represents a region in ListRegions.
@@ -1374,3 +1382,29 @@ message RestoreVolumeRequest {
 }
 
 message RestoreVolumeResponse {}
+
+// ListVolumeUsageRequest names the environment and the volumes to read.
+message ListVolumeUsageRequest {
+  string environment_id = 1 [(buf.validate.field).string.uuid = true];
+  repeated string resource_ids = 2 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 200
+    unique: true
+    items: {
+      string: {uuid: true}
+    }
+  }];
+}
+
+message ListVolumeUsageResponse {
+  repeated VolumeUsage volumes = 1;
+}
+
+// VolumeUsage is how full a volume was at measured_at.
+message VolumeUsage {
+  string resource_id = 1;
+  int64 used_bytes = 2;
+  // The space files can use, slightly less than the volume's size.
+  int64 capacity_bytes = 3;
+  google.protobuf.Timestamp measured_at = 4;
+}

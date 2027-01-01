@@ -3,7 +3,8 @@
 -- on its settings orders attaching, resizing, deleting and restoring it.
 SELECT r.id, r.slug, r.name, re.spec, re.revision, re.volume_delete_after, p.cluster_id, COALESCE(p.region, '')::text AS region,
        (cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat,
-           sqlc.arg(silent_after_seconds)::float8) IS TRUE)::boolean AS cluster_available
+           sqlc.arg(silent_after_seconds)::float8) IS TRUE)::boolean AS cluster_available,
+       COALESCE(c.volumes, false)::boolean AS cluster_volumes, c.volume_largest_free_bytes
 FROM resource_environments re
 JOIN resources r ON r.id = re.resource_id
 LEFT JOIN placements p ON p.resource_id = re.resource_id AND p.environment_id = re.environment_id
@@ -34,6 +35,13 @@ WHERE m.volume_id = $1 AND m.environment_id = $2;
 SELECT m.volume_id, m.environment_id, r.id, r.slug, r.name, r.type FROM volume_mounts m
 JOIN resources r ON r.id = m.resource_id
 WHERE m.volume_id = ANY(sqlc.arg(volume_ids)::uuid[]);
+
+-- name: DeleteResourceEnvironmentDeployments :exec
+DELETE FROM deployment_requests WHERE resource_id = $1 AND environment_id = $2;
+
+-- name: LockOrgVolumeStorage :exec
+-- Orders the transactions that create or grow an organization's volumes.
+SELECT pg_advisory_xact_lock(sqlc.arg(class)::int, hashtext(sqlc.arg(org_id)::uuid::text));
 
 -- name: SetVolumeDeleteAfter :exec
 UPDATE resource_environments SET volume_delete_after = sqlc.narg(delete_after), updated_at = NOW()

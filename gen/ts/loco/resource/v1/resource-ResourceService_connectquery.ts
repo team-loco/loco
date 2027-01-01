@@ -271,3 +271,12 @@ export const deleteVolume = ResourceService.method.deleteVolume;
  * @generated from rpc loco.resource.v1.ResourceService.RestoreVolume
  */
 export const restoreVolume = ResourceService.method.restoreVolume;
+
+/**
+ * ListVolumeUsage returns how full volumes of one environment were when last measured. A volume is
+ * measured while a service or job mounts it; one never measured in the last 30 days is left out,
+ * and so is one the caller cannot read.
+ *
+ * @generated from rpc loco.resource.v1.ResourceService.ListVolumeUsage
+ */
+export const listVolumeUsage = ResourceService.method.listVolumeUsage;

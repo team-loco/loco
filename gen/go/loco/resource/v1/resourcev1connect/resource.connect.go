@@ -119,6 +119,9 @@ const (
 	// ResourceServiceRestoreVolumeProcedure is the procedure name of the ResourceService's
 	// RestoreVolume RPC.
 	ResourceServiceRestoreVolumeProcedure = "/loco.resource.v1.ResourceService/RestoreVolume"
+	// ResourceServiceListVolumeUsageProcedure is the procedure name of the ResourceService's
+	// ListVolumeUsage RPC.
+	ResourceServiceListVolumeUsageProcedure = "/loco.resource.v1.ResourceService/ListVolumeUsage"
 )
 
 var (
@@ -346,6 +349,13 @@ var (
 			Procedure:  ResourceServiceRestoreVolumeProcedure,
 		}
 	})
+	resourceServiceListVolumeUsageSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("ListVolumeUsage"),
+			Procedure:  ResourceServiceListVolumeUsageProcedure,
+		}
+	})
 )
 
 // ResourceServiceClient is a client for the loco.resource.v1.ResourceService service.
@@ -459,6 +469,10 @@ type ResourceServiceClient interface {
 	// RestoreVolume keeps a volume that DeleteVolume or a loco.yaml apply deleted less than 48 hours
 	// ago. It fails with FailedPrecondition when the volume is not being deleted.
 	RestoreVolume(context.Context, *v1.RestoreVolumeRequest) (*v1.RestoreVolumeResponse, error)
+	// ListVolumeUsage returns how full volumes of one environment were when last measured. A volume is
+	// measured while a service or job mounts it; one never measured in the last 30 days is left out,
+	// and so is one the caller cannot read.
+	ListVolumeUsage(context.Context, *v1.ListVolumeUsageRequest) (*v1.ListVolumeUsageResponse, error)
 }
 
 // NewResourceServiceClient constructs a client for the loco.resource.v1.ResourceService service.
@@ -578,6 +592,10 @@ type ResourceServiceHandler interface {
 	// RestoreVolume keeps a volume that DeleteVolume or a loco.yaml apply deleted less than 48 hours
 	// ago. It fails with FailedPrecondition when the volume is not being deleted.
 	RestoreVolume(context.Context, *v1.RestoreVolumeRequest) (*v1.RestoreVolumeResponse, error)
+	// ListVolumeUsage returns how full volumes of one environment were when last measured. A volume is
+	// measured while a service or job mounts it; one never measured in the last 30 days is left out,
+	// and so is one the caller cannot read.
+	ListVolumeUsage(context.Context, *v1.ListVolumeUsageRequest) (*v1.ListVolumeUsageResponse, error)
 }
 
 // RegisterResourceServiceHandler registers svc as the loco.resource.v1.ResourceService
@@ -617,6 +635,7 @@ func RegisterResourceServiceHandler(server *connect.Server, svc ResourceServiceH
 		connect.Method{Spec: resourceServiceAbortBucketUploadSpec(), Handler: adapter.abortBucketUpload},
 		connect.Method{Spec: resourceServiceDeleteVolumeSpec(), Handler: adapter.deleteVolume},
 		connect.Method{Spec: resourceServiceRestoreVolumeSpec(), Handler: adapter.restoreVolume},
+		connect.Method{Spec: resourceServiceListVolumeUsageSpec(), Handler: adapter.listVolumeUsage},
 	)
 }
 
@@ -749,6 +768,10 @@ func (UnimplementedResourceServiceHandler) DeleteVolume(context.Context, *v1.Del
 
 func (UnimplementedResourceServiceHandler) RestoreVolume(context.Context, *v1.RestoreVolumeRequest) (*v1.RestoreVolumeResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.RestoreVolume is not implemented")
+}
+
+func (UnimplementedResourceServiceHandler) ListVolumeUsage(context.Context, *v1.ListVolumeUsageRequest) (*v1.ListVolumeUsageResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.ListVolumeUsage is not implemented")
 }
 
 type resourceServiceClient struct {
@@ -1006,6 +1029,14 @@ func (c *resourceServiceClient) DeleteVolume(ctx context.Context, req *v1.Delete
 func (c *resourceServiceClient) RestoreVolume(ctx context.Context, req *v1.RestoreVolumeRequest) (*v1.RestoreVolumeResponse, error) {
 	var res v1.RestoreVolumeResponse
 	if err := c.client.CallUnary(ctx, resourceServiceRestoreVolumeSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *resourceServiceClient) ListVolumeUsage(ctx context.Context, req *v1.ListVolumeUsageRequest) (*v1.ListVolumeUsageResponse, error) {
+	var res v1.ListVolumeUsageResponse
+	if err := c.client.CallUnary(ctx, resourceServiceListVolumeUsageSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -1391,6 +1422,18 @@ func (h resourceServiceHandler) restoreVolume(ctx context.Context, _ connect.Spe
 		return err
 	}
 	res, err := h.svc.RestoreVolume(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h resourceServiceHandler) listVolumeUsage(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListVolumeUsageRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListVolumeUsage(ctx, &req)
 	if err != nil {
 		return err
 	}

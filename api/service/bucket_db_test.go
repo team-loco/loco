@@ -75,7 +75,7 @@ func newBucketFixture(t *testing.T) *bucketFixture {
 		provider:      provider,
 		resources: NewResourceServer(
 			f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), nil, nil,
-			NewBucketPlacer(f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), BucketConfig{
+			NewStoragePlacer(f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), BucketConfig{
 				LinkTTL: time.Hour, Provider: provider,
 			}),
 			nil,
