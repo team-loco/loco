@@ -34,6 +34,15 @@ eg
 {{- list (include "loco-worker.gatewayPodPort" (include "loco-worker.gatewayHTTPPort" .)) (include "loco-worker.gatewayPodPort" (include "loco-worker.gatewayHTTPSPort" .)) | join "," -}}
 {{- end -}}
 
+{{/* The namespace of the Service that agent.controlPlaneAddress names; empty when the address names none. */}}
+{{- define "loco-worker.controlPlaneNamespace" -}}
+{{- $host := splitList ":" .Values.agent.controlPlaneAddress | first | trimSuffix ".cluster.local" -}}
+{{- $labels := splitList "." $host -}}
+{{- if and $host (eq (len $labels) 1) }}{{ .Release.Namespace }}
+{{- else if and (eq (len $labels) 3) (eq (last $labels) "svc") }}{{ index $labels 1 }}
+{{- end -}}
+{{- end -}}
+
 {{- define "loco-worker.gatewayClass" -}}
 eg
 {{- end -}}

@@ -34,10 +34,15 @@ tests:
   - it: renders nothing for builds for the apps role
     set:
       cluster.role: apps
+      env.CONTROL_PLANE_URL: https://api.example.test
+      agent.controlPlaneAddress: loco-control-plane.loco-system.svc:443
     asserts:
       - hasDocuments:
           count: 0
         template: templates/builds/agent-rbac.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/builds/control-plane-egress.yaml
       - hasDocuments:
           count: 0
         template: templates/builds/deployment.yaml
@@ -200,3 +205,56 @@ tests:
       - matchRegex:
           path: spec.template.spec.containers[0].env[?(@.name == "LOCO_BUILD_CONFIG")].value
           pattern: '"railpackImage":\{"pullPolicy":"IfNotPresent","repository":"ghcr.io/railwayapp/railpack-frontend","tag":"v[0-9.]+@sha256:[a-f0-9]{64}"\}'
+
+  - it: admits build pods to the control plane's gateway on the same cluster, and not to the worker's gateway
+    set:
+      agent.controlPlaneAddress: edge.loco-control-plane.svc:443
+    template: templates/builds/control-plane-egress.yaml
+    asserts:
+      - equal: {path: metadata.namespace, value: loco-builds}
+      - equal:
+          path: spec
+          value:
+            podSelector: {}
+            policyTypes: [Egress]
+            egress:
+              - to:
+                  - namespaceSelector:
+                      matchLabels: {kubernetes.io/metadata.name: loco-control-plane}
+                    podSelector:
+                      matchExpressions:
+                        - {key: gateway.envoyproxy.io/owning-gateway-name, operator: Exists}
+                        - {key: gateway.envoyproxy.io/owning-gateway-name, operator: NotIn, values: [eg]}
+                ports:
+                  - {protocol: TCP, port: 10443}
+
+  - it: reads the namespace of a control plane address with the cluster's domain
+    set:
+      agent.controlPlaneAddress: edge.loco-control-plane.svc.cluster.local:8443
+    template: templates/builds/control-plane-egress.yaml
+    asserts:
+      - equal:
+          path: spec.egress[0].to[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
+          value: loco-control-plane
+      - equal: {path: "spec.egress[0].ports[0].port", value: 8443}
+
+  - it: takes a control plane address without a namespace as a Service of the release's namespace
+    set:
+      agent.controlPlaneAddress: edge:443
+    template: templates/builds/control-plane-egress.yaml
+    asserts:
+      - equal:
+          path: spec.egress[0].to[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
+          value: loco-system
+
+  - it: opens no private address to build pods without a control plane address
+    template: templates/builds/control-plane-egress.yaml
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: opens no private address to build pods for a control plane address outside the cluster
+    set:
+      agent.controlPlaneAddress: api.internal.example.test:443
+    template: templates/builds/control-plane-egress.yaml
+    asserts:
+      - hasDocuments: {count: 0}

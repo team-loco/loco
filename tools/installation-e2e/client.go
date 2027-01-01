@@ -135,7 +135,7 @@ func clientFlow(ctx context.Context, audit *leakAudit) error {
 	}
 	// The build controller creates namespace policies before its first real Build Job.
 	operatorPhase(phaseNetworkPolicy)
-	if err = probeNetworkPolicy(ctx); err != nil {
+	if err = probeNetworkPolicy(ctx, "registry.installation.localhost", "5000"); err != nil {
 		return err
 	}
 	operatorPhase(phaseSecretChange)
@@ -593,7 +593,9 @@ func fixtureRoots(ctx context.Context) (*x509.CertPool, error) {
 	return roots, nil
 }
 
-func probeNetworkPolicy(ctx context.Context) (result error) {
+// probeNetworkPolicy checks that a build pod reaches host at port and no Kubernetes API, and that a pod without
+// policies reaches both.
+func probeNetworkPolicy(ctx context.Context, host, port string) (result error) {
 	image := os.Getenv("E2E_PROBE_IMAGE")
 	namespace := os.Getenv("E2E_BUILD_NAMESPACE")
 	if image == "" || namespace == "" {
@@ -639,54 +641,16 @@ func probeNetworkPolicy(ctx context.Context) (result error) {
 		); checkErr != nil {
 			return checkErr
 		}
-		if _, checkErr := kubectl(ctx, "-n",
-			target,
-			"exec",
-			"installation-network-probe",
-			"--",
-			"nc",
-			"-z",
-			"-w",
-			"3",
-			"registry.installation.localhost",
-			"5000",
-		); checkErr != nil {
-			return fmt.Errorf("network-policy probe cannot reach registry from %s: %w", target, checkErr)
-		}
 	}
-	if _, checkErr := kubectl(ctx, "-n",
-		fixtureNamespace,
-		"exec",
-		"installation-network-probe",
-		"--",
-		"nc",
-		"-z",
-		"-w",
-		"3",
-		fixtureKubernetesHost,
-		fixtureKubernetesPort,
-	); checkErr != nil {
+	if err := probeAddress(ctx, fixtureNamespace, fixtureKubernetesHost, fixtureKubernetesPort); err != nil {
 		return errUnrestrictedProbeFailed
 	}
+	// A denied connection shows that the build pod's policies are in force.
 	deadline := time.NewTimer(time.Minute)
 	defer deadline.Stop()
 	retry := time.NewTicker(time.Second)
 	defer retry.Stop()
-	for {
-		if _, checkErr := kubectl(ctx, "-n",
-			namespace,
-			"exec",
-			"installation-network-probe",
-			"--",
-			"nc",
-			"-z",
-			"-w",
-			"3",
-			fixtureKubernetesHost,
-			fixtureKubernetesPort,
-		); checkErr != nil {
-			break
-		}
+	for probeAddress(ctx, namespace, fixtureKubernetesHost, fixtureKubernetesPort) == nil {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
@@ -695,8 +659,18 @@ func probeNetworkPolicy(ctx context.Context) (result error) {
 		case <-retry.C:
 		}
 	}
-
+	for _, target := range []string{fixtureNamespace, namespace} {
+		if err := probeAddress(ctx, target, host, port); err != nil {
+			return fmt.Errorf("network-policy probe cannot reach %s:%s from %s: %w", host, port, target, err)
+		}
+	}
 	return nil
+}
+
+func probeAddress(ctx context.Context, namespace, host, port string) error {
+	_, err := kubectl(ctx, "-n", namespace, "exec", "installation-network-probe", "--",
+		"nc", "-z", "-w", "3", host, port)
+	return err
 }
 
 func kubectl(ctx context.Context, args ...string) ([]byte, error) {
