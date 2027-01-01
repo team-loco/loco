@@ -327,3 +327,25 @@ test("a status with a note shows it and a click on it opens the resource", async
 	await badge.click();
 	await expect.poll(() => router.state.location.pathname).toBe("/org/org-1/wks/wks-1/resource/res-0");
 });
+
+test("a narrow column of the jobs table has room for its sort arrow", async () => {
+	const job = create(ResourceSchema, {
+		id: "res-0",
+		workspaceId: "wks-1",
+		slug: longName,
+		name: longName,
+		type: ResourceType.JOB,
+	});
+	const api = dashboardApi().on(ResourceService, {
+		listWorkspaceResources: () => ({ resources: [job], totalCount: 1 }),
+	});
+	await setup("resources", desktop, api);
+	const table = page.getByRole("table", { name: "Jobs", exact: true });
+	for (const name of ["Status", "Region"]) {
+		const header = table.getByRole("columnheader", { name, exact: true });
+		await header.getByRole("button", { name, exact: true }).click();
+		await expect.element(header).toHaveAttribute("aria-sort");
+		const arrow = header.element().querySelector("svg")!.getBoundingClientRect();
+		expect(arrow.right, name).toBeLessThanOrEqual(header.element().getBoundingClientRect().right);
+	}
+});
