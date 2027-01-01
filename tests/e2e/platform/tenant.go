@@ -105,6 +105,19 @@ func (p *Platform) newWorkspace(t *testing.T, orgID, orgName, name string) *Work
 	return w
 }
 
+// DeleteVolume deletes the production environment's volume and its disk for good. A workspace that still
+// holds a volume cannot be deleted.
+func (w *Workspace) DeleteVolume(tb testing.TB, volumeID, name string) {
+	tb.Helper()
+	for _, forGood := range []bool{false, true} {
+		if _, err := w.p.User.Resource.DeleteVolume(tb.Context(), &resourcev1.DeleteVolumeRequest{
+			ResourceId: volumeID, EnvironmentId: w.EnvironmentID, ConfirmSlug: name, SkipRetention: forGood,
+		}); err != nil {
+			tb.Fatalf("delete volume %s, for good %t: %v", name, forGood, err)
+		}
+	}
+}
+
 // delete removes the workspace and its apps.
 func (w *Workspace) delete(tb testing.TB) {
 	tb.Helper()

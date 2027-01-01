@@ -236,8 +236,9 @@ func declareImageFolder(t *testing.T, dockerfile string) {
 // requireVolumeRefused deploys the build with a volume above imageFolder.
 func requireVolumeRefused(t *testing.T, w *platform.Workspace, resourceID, buildID string) {
 	t.Helper()
+	const name = "built-files"
 	volume, err := p.User.Resource.CreateResource(t.Context(), &resourcev1.CreateResourceRequest{
-		WorkspaceId: w.ID, EnvironmentId: w.EnvironmentID, Name: "built-files",
+		WorkspaceId: w.ID, EnvironmentId: w.EnvironmentID, Name: name,
 		Type: resourcev1.ResourceType_RESOURCE_TYPE_VOLUME,
 		Spec: &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Volume{
 			Volume: &deploymentv1.VolumeSpec{Region: p.Region, SizeGib: 1},
@@ -260,6 +261,7 @@ func requireVolumeRefused(t *testing.T, w *platform.Workspace, resourceID, build
 		!strings.Contains(err.Error(), imageFolder) {
 		t.Fatalf("mount above the image's folder = %v, want INVALID_ARGUMENT that names %s", err, imageFolder)
 	}
+	w.DeleteVolume(t, volume.GetResourceId(), name)
 }
 
 // TestCLIRailpackDeploy deploys a source directory without a Dockerfile: the CLI picks Railpack, the

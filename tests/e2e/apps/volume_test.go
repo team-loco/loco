@@ -71,12 +71,12 @@ func TestVolumeKeepsFilesUntilItIsDeletedForGood(t *testing.T) {
 		t.Fatalf("%s after the resize = %q, want %q", file, kept, written)
 	}
 
-	if _, err := a.deleteVolume(t, volume, false); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+	if _, err := a.deleteVolume(t, volume); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("delete a volume in use = %v, want FAILED_PRECONDITION", err)
 	}
 	a.saveRun(t, nil)
 	a.waitFree(t)
-	deleted, err := a.deleteVolume(t, volume, false)
+	deleted, err := a.deleteVolume(t, volume)
 	if err != nil || deleted.GetDeleteAfter() == nil {
 		t.Fatalf("delete the detached volume = %v, %v, want the time its disk goes", deleted, err)
 	}
@@ -90,11 +90,7 @@ func TestVolumeKeepsFilesUntilItIsDeletedForGood(t *testing.T) {
 
 	a.saveRun(t, nil)
 	a.waitFree(t)
-	for _, forGood := range []bool{false, true} {
-		if _, err = a.deleteVolume(t, volume, forGood); err != nil {
-			t.Fatalf("delete the volume, for good %t: %v", forGood, err)
-		}
-	}
+	a.w.DeleteVolume(t, a.volumeID, volume)
 	platform.Eventually(t, volumeTimeout, "the disk to go", func(ctx context.Context) error {
 		var claims corev1.PersistentVolumeClaimList
 		if listErr := p.Get(ctx, &claims, "-n", a.w.Namespace, "persistentvolumeclaims"); listErr != nil {
@@ -113,8 +109,8 @@ func TestVolumeKeepsFilesUntilItIsDeletedForGood(t *testing.T) {
 // the folder is refused, and a mount at it keeps its files.
 func TestAVolumeAboveAFolderTheImageKeepsIsRefused(t *testing.T) {
 	t.Parallel()
-	const file = platform.VolumeImageFolder + "/kept"
-	a := newVolumeApp(t, "volume-image", "image-files", p.VolumeImage)
+	const volume, file = "image-files", platform.VolumeImageFolder + "/kept"
+	a := newVolumeApp(t, "volume-image", volume, p.VolumeImage)
 	mount := &deploymentv1.VolumeMount{VolumeId: a.volumeID, Path: volumeFolder, User: new(int64(101))}
 	err := a.trySaveRun(t, mount)
 	if connect.CodeOf(err) != connect.CodeInvalidArgument ||
@@ -132,6 +128,10 @@ func TestAVolumeAboveAFolderTheImageKeepsIsRefused(t *testing.T) {
 	written := a.exec(t, "cat", file)
 	p.MustKubectl(t, "-n", a.w.Namespace, "delete", "pod", a.exec(t, "hostname"))
 	a.waitFile(t, file, written)
+
+	a.saveRun(t, nil)
+	a.waitFree(t)
+	a.w.DeleteVolume(t, a.volumeID, volume)
 }
 
 // newVolumeApp creates a volume and a service that runs the image in a new tenant.
@@ -231,12 +231,10 @@ func (a *volumeApp) waitFree(t *testing.T) {
 	})
 }
 
-func (a *volumeApp) deleteVolume(
-	t *testing.T, name string, forGood bool,
-) (*resourcev1.DeleteVolumeResponse, error) {
+func (a *volumeApp) deleteVolume(t *testing.T, name string) (*resourcev1.DeleteVolumeResponse, error) {
 	t.Helper()
 	return p.User.Resource.DeleteVolume(t.Context(), &resourcev1.DeleteVolumeRequest{
-		ResourceId: a.volumeID, EnvironmentId: a.w.EnvironmentID, ConfirmSlug: name, SkipRetention: forGood,
+		ResourceId: a.volumeID, EnvironmentId: a.w.EnvironmentID, ConfirmSlug: name,
 	})
 }
 
