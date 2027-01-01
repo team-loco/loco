@@ -18,7 +18,7 @@ import { isRevisionConflict } from "@/lib/github-source";
 import { resourceConfiguration } from "@/lib/resource-regions";
 import { derivedSlugError, nameError } from "@/lib/slug";
 import { toast } from "@/lib/toast";
-import { configuredVolume, sizeError, volumeState } from "@/lib/volume";
+import { configuredVolume, sizeError, sizeLabel, volumeState } from "@/lib/volume";
 import { ChangedNotice } from "@/pages/resource/ChangedNotice";
 import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 import { SettingsNav } from "@/pages/resource/SettingsNav";
@@ -90,7 +90,7 @@ export function VolumeSettingsView({
 	const nameProblem = nameEdited
 		? (nameError(form.name.trim(), taken.names) ?? derivedSlugError(form.name.trim(), taken.slugs))
 		: null;
-	const sizeProblem = sizeEdited ? sizeError(form.size, Math.max(1, state?.minSizeGib ?? 1)) : null;
+	const sizeProblem = sizeEdited ? sizeError(form.size, state?.minSizeGib) : null;
 	let blocked: string | null = null;
 	if (nameEdited && !taken.ready) blocked = "Resource names must load before saving.";
 	else if (nameProblem !== null || sizeProblem !== null) blocked = "Fix the highlighted fields first.";
@@ -129,6 +129,10 @@ export function VolumeSettingsView({
 	const disabled = !canWrite || saving;
 	const deleting = state?.deleteAfter !== undefined;
 	const user = state?.usedBy;
+	let sizeHint = "A disk can grow, and never shrinks.";
+	if (state !== undefined && state.minSizeGib < savedSize)
+		sizeHint = `The disk hasn't taken this size yet. You can go back to as little as ${sizeLabel(state.minSizeGib)}.`;
+	if (deleting) sizeHint = "Restore the volume to change its size.";
 	let deleteBlocked: string | null = null;
 	if (!canDelete) deleteBlocked = NEEDS_ADMIN;
 	else if (user?.detached === true)
@@ -151,11 +155,7 @@ export function VolumeSettingsView({
 			<div className="grid grid-cols-1 items-start gap-8 md:grid-cols-[170px_minmax(0,1fr)]">
 				<SettingsNav sections={NAV} />
 				<div className="flex min-w-0 flex-col">
-					<SettingsBlock
-						id="set-size"
-						title="Size"
-						hint={deleting ? "Restore the volume to grow it." : "A disk can grow, and never shrinks."}
-					>
+					<SettingsBlock id="set-size" title="Size" hint={sizeHint}>
 						<VolumeSizeInput
 							value={form.size}
 							hideLabel

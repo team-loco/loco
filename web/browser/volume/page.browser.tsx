@@ -132,9 +132,18 @@ test("a volume with a disk problem says what and why", async () => {
 	await expect.element(page.getByText(detail, { exact: true })).toBeVisible();
 });
 
+const NOT_TAKEN = "The disk hasn't taken this size yet. You can go back to as little as 10 GiB.";
+
+test("a size the disk has taken is not said to be waiting", async () => {
+	await renderResource(volumeFixture({ sizeGib: 10, minSizeGib: 10 }), { route: `${ROUTE}&tab=settings` });
+	await expect.element(page.getByText("A disk can grow, and never shrinks.", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("hasn't taken this size", { exact: false })).not.toBeInTheDocument();
+});
+
 test("a size the disk hasn't taken can be taken back, no lower than the API allows", async () => {
 	const fixture = volumeFixture({ sizeGib: 20, minSizeGib: 10 });
 	await renderResource(fixture, { route: `${ROUTE}&tab=settings` });
+	await expect.element(page.getByText(NOT_TAKEN, { exact: true })).toBeVisible();
 	const size = page.getByRole("textbox", { name: "Size" });
 	const tooSmall = page.getByText("A disk never shrinks. Enter at least 10 GiB.", { exact: true });
 	await size.fill("9");

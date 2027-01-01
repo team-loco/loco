@@ -24,7 +24,7 @@ describe("sizeError", () => {
 		for (const text of ["", "0", "1.5", "-1", "10Gi", "2147483648"]) expect(sizeError(text)).not.toBeNull();
 	});
 
-	test("refuses a size below the volume's", () => {
+	test("refuses a size below the smallest allowed", () => {
 		expect(sizeError("10", 10)).toBeNull();
 		expect(sizeError("9", 10)).toBe("A disk never shrinks. Enter at least 10 GiB.");
 	});
