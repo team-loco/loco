@@ -9,11 +9,6 @@ spec:
     app: {{ .Release.Name }}-obs-proxy-ingest
   type: ClusterIP
   ports:
-    - name: otlp-grpc
-      protocol: TCP
-      appProtocol: grpc
-      port: {{ .Values.obsProxy.ingest.grpcPort }}
-      targetPort: otlp-grpc
     - name: otlp-http
       protocol: TCP
       port: {{ .Values.obsProxy.ingest.httpPort }}

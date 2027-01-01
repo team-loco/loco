@@ -15,8 +15,6 @@ spec:
         - podSelector: {}
       ports:
         - protocol: TCP
-          port: {{ .Values.obsProxy.ingest.grpcPort }}
-        - protocol: TCP
           port: {{ .Values.obsProxy.ingest.httpPort }}
     {{- if include "loco-control-plane.ingestRouted" . }}
     - from:

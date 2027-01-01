@@ -33,7 +33,6 @@ type values struct {
 	clickhouseDB      string
 	openbaoImage      string
 	ingestPort        int
-	ingestGRPCPort    int
 	ingestHTTPPort    int
 	ingestTokenSecret string
 	ingestTokenKey    string
@@ -86,7 +85,6 @@ type controlPlaneValues struct {
 	ObsProxy struct {
 		Ingest struct {
 			Port     int `json:"port"`
-			GRPCPort int `json:"grpcPort"`
 			HTTPPort int `json:"httpPort"`
 		} `json:"ingest"`
 	} `json:"obsProxy"`
@@ -122,7 +120,6 @@ func readValues(root string) values {
 		clickhouseDB:      controlPlane.ClickHouse.ClickHouse.Database,
 		openbaoImage:      controlPlane.OpenBao.Image,
 		ingestPort:        controlPlane.ObsProxy.Ingest.Port,
-		ingestGRPCPort:    controlPlane.ObsProxy.Ingest.GRPCPort,
 		ingestHTTPPort:    controlPlane.ObsProxy.Ingest.HTTPPort,
 		ingestTokenSecret: worker.Global.Exporter.IngestToken.SecretName,
 		ingestTokenKey:    worker.Global.Exporter.IngestToken.SecretKey,

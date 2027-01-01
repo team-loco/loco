@@ -26,20 +26,13 @@ import (
 	"go.opentelemetry.io/collector/pdata/plog/plogotlp"
 	"go.opentelemetry.io/collector/pdata/pmetric"
 	"go.opentelemetry.io/collector/pdata/ptrace"
-	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	spb "google.golang.org/genproto/googleapis/rpc/status"
-	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/metadata"
-	"google.golang.org/grpc/status"
-	"google.golang.org/grpc/test/bufconn"
 	"google.golang.org/protobuf/proto"
 )
 
 const (
 	testMaxRequestBytes = 1 << 16
-	testBufferBytes     = 1 << 20
 	testLogBody         = "hello"
 )
 
@@ -243,164 +236,40 @@ func TestHTTPExportRejectsOtherMethods(t *testing.T) {
 	}
 }
 
-func grpcClient(t *testing.T, service *Service) plogotlp.GRPCClient {
-	t.Helper()
-	listener := bufconn.Listen(testBufferBytes)
-	server := service.GRPCServer()
-	go func() {
-		if err := server.Serve(listener); err != nil {
-			t.Errorf("serve: %v", err)
-		}
-	}()
-	t.Cleanup(server.Stop)
-	dial := func(ctx context.Context, _ string) (net.Conn, error) { return listener.DialContext(ctx) }
-	conn, err := grpc.NewClient(
-		"passthrough:///bufnet",
-		grpc.WithContextDialer(dial),
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
-	if err != nil {
-		t.Fatalf("dial: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := conn.Close(); err != nil {
-			t.Errorf("close conn: %v", err)
-		}
-	})
-	return plogotlp.NewGRPCClient(conn)
-}
-
-func grpcAuthorized(t *testing.T, cp *controlPlane) context.Context {
-	t.Helper()
-	return metadata.AppendToOutgoingContext(t.Context(), authorizationMetadata, cp.bearer())
-}
-
-func TestGRPCExportStatusCodes(t *testing.T) {
-	for _, test := range []struct {
-		name        string
-		consumerErr error
-		want        codes.Code
-	}{
-		{name: "accepted", want: codes.OK},
-		{name: "storage unavailable is retryable", consumerErr: errStorageDown, want: codes.Unavailable},
-		{
-			name: "permanent consumer error is not retryable", consumerErr: consumererror.NewPermanent(errStorageDown),
-			want: codes.InvalidArgument,
-		},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			service, recorder, cp := newTestService(t, test.consumerErr)
-			client := grpcClient(t, service)
-			_, err := client.Export(grpcAuthorized(t, cp), testLogsRequest())
-			if got := status.Code(err); got != test.want {
-				t.Fatalf("code = %s, want %s (%v)", got, test.want, err)
+func TestIngestFailuresStayDiagnosticWithoutFeedingBack(t *testing.T) {
+	for _, failure := range []struct {
+		name string
+		auth bool
+	}{{name: "storage"}, {name: "auth", auth: true}} {
+		t.Run(failure.name, func(t *testing.T) {
+			service, recorder, cp := newTestService(t, errStorageDown)
+			diagnostic := errStorageDown.Error()
+			if failure.auth {
+				cp.Update(func(state *ingesttest.State) { state.Outage = true })
+				diagnostic = ErrAuthUnavailable.Error()
 			}
-			if len(recorder.received) != 1 {
-				t.Fatalf("consumer received %d requests, want 1", len(recorder.received))
+			var output bytes.Buffer
+			previous := slog.Default()
+			slog.SetDefault(slog.New(slog.NewJSONHandler(&output, nil)))
+			t.Cleanup(func() { slog.SetDefault(previous) })
+			response := post(t, service, cp.bearer(), protobufContentType, "", protoBody(t))
+			if response.Code != http.StatusServiceUnavailable {
+				t.Fatalf("failure status=%d", response.Code)
 			}
-			if err != nil && strings.Contains(err.Error(), errStorageDown.Error()) {
-				t.Fatalf("error exposes the storage error: %v", err)
+			if failure.auth && len(recorder.received) != 0 {
+				t.Fatal("auth outage reached storage instead of testing the pre-admission boundary")
+			}
+			var record map[string]any
+			if err := json.Unmarshal(output.Bytes(), &record); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(fmt.Sprint(record["error"]), diagnostic) {
+				t.Fatalf("actual failure was hidden: %s", &output)
+			}
+			if record[feedbackLogAttribute] != true {
+				t.Fatalf("ingest failure can feed back: %s", &output)
 			}
 		})
-	}
-}
-
-func TestGRPCRejectsOversizedMessages(t *testing.T) {
-	service, recorder, cp := newTestService(t, nil)
-	client := grpcClient(t, service)
-	logs := plog.NewLogs()
-	record := logs.ResourceLogs().AppendEmpty().ScopeLogs().AppendEmpty().LogRecords().AppendEmpty()
-	oversized := strings.Repeat("a", testMaxRequestBytes+1)
-	record.Body().SetStr(oversized)
-	request := plogotlp.NewExportRequestFromLogs(logs)
-	_, err := client.Export(grpcAuthorized(t, cp), request)
-	if got := status.Code(err); got != codes.ResourceExhausted {
-		t.Fatalf("code = %s, want %s", got, codes.ResourceExhausted)
-	}
-	if len(recorder.received) != 0 {
-		t.Fatalf("consumer received %d requests, want 0", len(recorder.received))
-	}
-}
-
-func TestIngestFailuresStayDiagnosticWithoutFeedingBack(t *testing.T) {
-	for _, transport := range []string{"HTTP", "gRPC"} {
-		for _, failure := range []struct {
-			name string
-			auth bool
-		}{{name: "storage"}, {name: "auth", auth: true}} {
-			t.Run(transport+"/"+failure.name, func(t *testing.T) {
-				service, recorder, cp := newTestService(t, errStorageDown)
-				diagnostic := errStorageDown.Error()
-				if failure.auth {
-					cp.Update(func(state *ingesttest.State) { state.Outage = true })
-					diagnostic = ErrAuthUnavailable.Error()
-				}
-				var output bytes.Buffer
-				previous := slog.Default()
-				slog.SetDefault(slog.New(slog.NewJSONHandler(&output, nil)))
-				t.Cleanup(func() { slog.SetDefault(previous) })
-				if transport == "HTTP" {
-					response := post(t, service, cp.bearer(), protobufContentType, "", protoBody(t))
-					if response.Code != http.StatusServiceUnavailable {
-						t.Fatalf("failure status=%d", response.Code)
-					}
-				} else {
-					_, err := grpcClient(t, service).Export(grpcAuthorized(t, cp), testLogsRequest())
-					if status.Code(err) != codes.Unavailable {
-						t.Fatalf("failure code=%v", err)
-					}
-				}
-				if failure.auth && len(recorder.received) != 0 {
-					t.Fatal("auth outage reached storage instead of testing the pre-admission boundary")
-				}
-				var record map[string]any
-				if err := json.Unmarshal(output.Bytes(), &record); err != nil {
-					t.Fatal(err)
-				}
-				if !strings.Contains(fmt.Sprint(record["error"]), diagnostic) {
-					t.Fatalf("actual failure was hidden: %s", &output)
-				}
-				if record[feedbackLogAttribute] != true {
-					t.Fatalf("ingest failure can feed back: %s", &output)
-				}
-				t.Logf(
-					"%s %s outage: stdout preserves diagnostic, internal marker prevents re-ingestion",
-					transport,
-					failure.name,
-				)
-			})
-		}
-	}
-}
-
-func TestGRPCExportAnswers(t *testing.T) {
-	service, recorder, cp := newTestService(t, nil)
-	client := grpcClient(t, service)
-	logs := plog.NewLogs()
-	addRecords(logs, testWorkspaceID, 1)
-	addRecords(logs, testOtherWorkspaceID, 2)
-	for _, encoding := range []string{"identity", gzipEncoding} {
-		response, err := client.Export(grpcAuthorized(t, cp),
-			plogotlp.NewExportRequestFromLogs(logs), grpc.UseCompressor(encoding))
-		if err != nil {
-			t.Fatalf("%s: %v", encoding, err)
-		}
-		if got := response.PartialSuccess().RejectedLogRecords(); got != 2 {
-			t.Errorf("%s: rejected %d records, want 2", encoding, got)
-		}
-	}
-	if got := len(recorder.received); got != 2 {
-		t.Fatalf("stored %d requests, want 2", got)
-	}
-
-	recorder.err = errStorageDown
-	_, err := client.Export(grpcAuthorized(t, cp), testLogsRequest())
-	details := status.Convert(err).Details()
-	if len(details) != 1 {
-		t.Fatalf("details = %v, want a retry delay", details)
-	}
-	if retry, ok := details[0].(*errdetails.RetryInfo); !ok || !allowedRetryWait(retry.GetRetryDelay().AsDuration()) {
-		t.Errorf("details = %v, want a retry delay of %s to %s", details, testRetryAfter/2, testRetryAfter)
 	}
 }
 

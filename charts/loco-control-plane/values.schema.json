@@ -861,9 +861,6 @@
                 "type": "string"
               }
             },
-            "grpcPort": {
-              "type": "integer"
-            },
             "hostname": {
               "type": "string"
             },

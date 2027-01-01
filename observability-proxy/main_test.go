@@ -55,7 +55,7 @@ func testConfig(ingestURL, migratorURL, database string, retryBudget time.Durati
 
 func testListeners(t *testing.T, main net.Listener) listeners {
 	t.Helper()
-	return listeners{main: main, otlpGRPC: localListener(t), otlpHTTP: localListener(t)}
+	return listeners{main: main, otlpHTTP: localListener(t)}
 }
 
 func silentListener(t *testing.T) net.Listener {

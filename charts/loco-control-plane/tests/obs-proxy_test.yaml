@@ -180,7 +180,7 @@ tests:
 
   - it: listens for HTTP and OTLP on the ingest container ports
     set:
-      obsProxy.ingest: {port: 18080, grpcPort: 14317, httpPort: 14318}
+      obsProxy.ingest: {port: 18080, httpPort: 14318}
     template: templates/obs-proxy-ingest-deployment.yaml
     asserts:
       - contains:
@@ -188,13 +188,10 @@ tests:
           content: {name: PORT, value: "18080"}
       - contains:
           path: spec.template.spec.containers[0].env
-          content: {name: OTLP_GRPC_PORT, value: "14317"}
-      - contains:
-          path: spec.template.spec.containers[0].env
           content: {name: OTLP_HTTP_PORT, value: "14318"}
       - equal:
           path: spec.template.spec.containers[0].ports
-          value: [{name: http, containerPort: 18080}, {name: otlp-grpc, containerPort: 14317}, {name: otlp-http, containerPort: 14318}]
+          value: [{name: http, containerPort: 18080}, {name: otlp-http, containerPort: 14318}]
 
   - it: limits the ingest proxy's Go memory below its container memory
     template: templates/obs-proxy-ingest-deployment.yaml
@@ -231,10 +228,7 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.ports
-          count: 3
-      - contains:
-          path: spec.ports
-          content: {name: otlp-grpc, protocol: TCP, appProtocol: grpc, port: 4317, targetPort: otlp-grpc}
+          count: 2
       - contains:
           path: spec.ports
           content: {name: otlp-http, protocol: TCP, port: 4318, targetPort: otlp-http}
@@ -255,7 +249,7 @@ tests:
           value: [{podSelector: {}}]
       - equal:
           path: spec.ingress[0].ports
-          value: [{protocol: TCP, port: 4317}, {protocol: TCP, port: 4318}]
+          value: [{protocol: TCP, port: 4318}]
       - equal:
           path: spec.ingress[1]
           value:
